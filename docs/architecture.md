@@ -96,7 +96,8 @@ terminals and DNP footprints).
   hold a call. **K_S is force-guided** (Finder 50.14, EN 61810-3 type A, 12 V coil on its
   own V_KS boost with over-voltage protection; a V_KS fault blocks cooling), so
   W1 + Y1 overlap is 0 for any single fault including a weld; at rest it
-  selects W1 and it also releases on GAP.
+  selects W1. On GAP it holds its last selection (SEL is retained); it moves
+  only under the transfer gate in power-architecture §5.3.
 - **Life:** target 1,000,000 operations at the real 24 VAC inductive load;
   minimum 300,000. The relays are **candidates, unverified for the
   application**, until the Finder/Omron 24 VAC enquiry and bench life test R13
@@ -218,8 +219,11 @@ terminals and DNP footprints).
    transformer VA; Sun Peaks transformer VA for 5 units and zone-controller
    inputs. Each needs Stefan's approval.
 3. **Custom PCB + enclosure + firmware**, bench validated.
-4. **Installation:** separate approval. Sun Peaks also waits for the backstop
-   bench tests and the HA/ntfy alerts.
+4. **Installation:** separate approval, behind the install hold in
+   [requirements.md](requirements.md) (Freeze resilience) at every site: backstop
+   bench tests passed, room-air envelope verified, same-transformer R–C with VA
+   headroom, manual R–W override, and offline/cold alerts proven through an
+   observer independent of the thermostat.
 
 ## Unresolved
 
