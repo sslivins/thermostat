@@ -14,8 +14,11 @@ Confirmed with Stefan on 2026-12-10 unless marked otherwise.
 | Transformer | Single R wire, so assume one furnace transformer powering all calls (**unconfirmed**) |
 | Existing Nest | Power-steals on these wires with no clicking or battery problems reported |
 
-A later install at Sun Peaks is planned. Its equipment is unknown; the design
-must keep equipment type, terminals and units (°C/°F) configurable.
+A later install at Sun Peaks is planned. Wires there (Stefan, 2026-12-10):
+`Rh`, `C`, `W1`, `Y1` — **C present, no G**. So the design must also run
+from a C wire (no power stealing needed there) and hide fan-only mode when no
+G wire is configured. Equipment behind W1/Y1 at Sun Peaks is unconfirmed. The
+design must keep equipment type, terminals and units (°C/°F) configurable.
 
 ## Functional
 
