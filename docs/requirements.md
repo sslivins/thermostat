@@ -116,8 +116,17 @@ sites) as a backstop; at Sun Peaks it is not expected to trigger.
   - **Field recovery:** installation docs describe a manual heat override at
     the zone controller (a labelled R–W switch) and recommend one spare
     thermostat at multi-zone sites.
-  - Sun Peaks installation waits until the backstop passes its bench tests and
-    the monitoring alerts are in place.
+  - **Room-air envelope:** the backstop thresholds and the 5 °C frost floor are
+    provisional until bench TH3 measures the enclosure offset, sensor error and
+    gradients and a room-air envelope (backstop on/off and its separation below
+    the firmware floor) is frozen and verified after trim.
+  - **Install hold (every site):** installation waits until the backstop passes
+    its bench tests, the room-air envelope is verified, the site's R and C are
+    confirmed to come from the same transformer with VA headroom for all
+    thermostats on it, the manual R–W override exists, and offline/cold alerts
+    are proven to arrive through an observer independent of the thermostat
+    (a dead thermostat cannot send ntfy). Offline means unknown, not unpowered.
+    Monitoring and a manual switch supplement the backstop; they do not replace it.
 
 ## Open
 
