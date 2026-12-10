@@ -22,10 +22,10 @@ governs and the difference is a defect to report.
 ```
  Thermostat (wall), 24 VAC R–C (C direct only)
  ┌──────────────────────────────────────────────────────────────────┐
- │ R,C ─► PTC + TVS + inrush (bypassed) ─► bridge ─► 220 µF          │
+ │ R,C ─► PTC + TVS + inrush (bypassed) ─► bridge ─► 680 µF bulk     │
  │          ├─► buck 3.5 V ─► TPS61094 ─► V_SYS ◄─► 18 F hold-up cell │
  │          ├─► AC_FAIL detector (drops cooling, GAP latch, timer)   │
- │          └─► V_COIL 5 V boost (enabled by V_SYS supervisor)       │
+ │          └─► BUCK_C coil rail (CR_EN: bulk > 15 V; AC only)       │
  │                                                                  │
  │ R ─► K_M master ─┬─► K_C call ─► K_S changeover (force-guided)   │
  │                  │                 ├─ NC ─► W1 (heat)            │
@@ -61,22 +61,31 @@ terminals and DNP footprints).
 
 ## Power (power-architecture §2–§4)
 
-- **24 VAC R–C only, no stealing.** Input **≤ 4.5 VA worst case** (4.04 VA calculated with the baseline
+- **24 VAC R–C only, no stealing.** Input **≤ 4.5 VA RMS over any 10 s window, peaks ≤ 6.7 VA for ≤ 200 ms**
+  (provisional until bench P1; 4.04 VA calculated with the baseline
   hardware charge inhibit, 4.42 VA if it fails open); a firmware backlight/charge
   governor keeps normal use near **3.5 VA** (3.87 VA for up to ~24 min while
   the cell recharges). Neither can block a call or the backstop.
   Each site checks transformer VA against all thermostats on it (Sun Peaks: 5).
 - Input stage: PTC, TVS ≥ 45 V, 15 Ω inrush resistor with a hardware-timed
-  bypass, bridge, 220 µF, ≥ 60 V buck to 3.5 V (≥ 1.5 A: four coil kicks can overlap, 1.30 A peak).
+  bypass, bridge, 680 µF ≥ 63 V bulk, ≥ 60 V buck to 3.5 V for the logic, and a
+  separate **coil buck BUCK_C** from the bulk, enabled by its own comparator
+  CR_EN (V_bus > 15 V). **Every relay coil runs only from AC**; no coil can draw
+  on V_SYS or the hold-up cell. One coil kick at a time, enforced in hardware.
 - **Hold-up:** TPS61094 and one **18 F** cell, sized from the lowest "ready"
-  charge for ride-through and an orderly shutdown with one best-effort alert.
+  charge; it funds logic, radio and panel only (7.20 J needed, 11.1 J
+  available) for ride-through and an orderly shutdown with one best-effort alert.
   Time to ready ≤ 30 min (M17/A23 limit).
 - **Power loss:** the AC_FAIL detector (dead input > 3.3 ms or low peaks)
   stops cooling at once, sets the GAP latch (firmware restarts compressor
   min-off) and starts a hardware hold timer that clears ARM 1.30–1.60 s later.
-  No new relay closes during AC_FAIL. **Requirement ≤ 2.0 s from loss of
-  24 VAC to de-energised terminals; design worst case 1.624 s** [calculated].
-  Safe state is all relays released, needing no stored energy.
+  No new relay closes during AC_FAIL. **Two independent cut-off paths:** the
+  hold timer (≤ 1.624 s) and the coil rail itself (bulk below 15 V: ≤ 1.40 s,
+  ≤ 1.65 s if CR_EN fails on) [calculated]. **Requirement ≤ 2.0 s from loss of
+  24 VAC to de-energised terminals.** Relay calls ride through only while the
+  bulk holds (≈ 76 ms at full load); a longer gap drops every relay, latches
+  RAIL_DROP and re-sequences when AC returns. Safe state is all relays
+  released, needing no stored energy.
 - 24 VAC sense blocks new calls below 18.7 VAC; A72 after more than 3 dips in
   24 h. No RTC: time from NTP.
 
@@ -89,13 +98,24 @@ terminals and DNP footprints).
   W1 + Y1 overlap is 0 for any single fault including a weld; at rest it
   selects W1 and it also releases on GAP.
 - **Life:** target 1,000,000 operations at the real 24 VAC inductive load;
-  minimum 300,000 at 1 A inductive backed by a published curve (Finder 40
-  AC15 data is the best evidence; no maker publishes 24 VAC life). Gate 2
-  asks Finder/Omron for 24 VAC data. Firmware counts operations per relay.
+  minimum 300,000. The relays are **candidates, unverified for the
+  application**, until the Finder/Omron 24 VAC enquiry and bench life test R13
+  at the real load pass, before BOM freeze. Firmware counts operations per relay.
 - **Interlock:** K_S pole A steers the load; pole B steers the K_C coil feed
   so a K_S in the wrong position starves K_C rather than making a wrong call.
-  K_S and K_M never switch current in normal operation. One sequencing time,
-  **t_bbm = 60 ms ± 15 %**, everywhere.
+  K_S and K_M never switch current in normal operation. **K_S moves only with
+  K_M and K_C released and the Rh_sw and HC nodes sensed dead in hardware**, so
+  every heat↔cool change drops G for ≤ 0.30 s. One sequencing time,
+  **t_bbm = 60 ms ± 15 %**, everywhere; one hardware truth table (power-arch
+  §5.12) covers every drive and supply.
+- **Fault model (power-arch §5.11):** for any in-scope single fault, W1 + Y1
+  overlap is 0; an unrequested terminal is energised ≤ 60 ms once, then
+  latched off; a requested terminal is de-energised ≤ 80 ms late once, then
+  latched off. External bridges, a broken force guide and double faults are
+  out of model (detected where possible). Terminal order keeps no two of Rh,
+  W1, Y1 and G adjacent.
+- **Clears:** one addressed clear per latch, each with its own hardware gate;
+  no clear can reach an unrelated latch.
 - **Watchdog and ARM:** TPS3430 window watchdog fed by one 10–100 µs pulse per
   1 s tick (falling edges 950–1300 ms apart); WDO clears ARM and resets the
   MCU. A V_SYS supervisor drops every coil within ~10 ms of a rail collapse.
@@ -115,15 +135,18 @@ terminals and DNP footprints).
   bench TH3 measures the enclosure offset.
 - Calls W1 through the normal K_M + K_C path and K_S at rest; never Y.
   **Not gated by ARM or the watchdog**, so a hung MCU drops normal calls but
-  not the backstop.
+  not the backstop. It cannot run from the hold-up cell (coils run from AC only).
+- The hot and fault cut-outs act through a **second series switch (Q_BS2)**
+  driven by the other comparator package, independent of BS_EN.
 - Blocked only by a detected W1 short or weld, a master fault, its own faults,
   power-loss hold, or the **BS_DISABLE installer jumper**. The admin "frost
   off" setting affects only firmware frost. An open W1 wire or K_C coil defeats
   it; both are detected while firmware runs.
 - Status bits (calling, blocked, fault) and a BACKSTOP_TRIPPED latch that
   survives an MCU reset, so firmware and HA report trips after the fact.
-  Daily in-service self-test injects cold then hot; a test can only force on
-  and never interrupts a real call.
+  Daily in-service self-test injects cold then hot. It is refused while a real
+  request is set, never reaches BS_CALL (so it cannot stop cooling) or the M22
+  fault, and a stuck injection switch is visible (INJ_ON).
 - Outer layers (requirements): HA alerts when a thermostat is offline or an
   independent room sensor is cold; direct ntfy push from the device; a manual
   R–W switch at the zone controller and a spare unit at multi-zone sites.

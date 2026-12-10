@@ -59,10 +59,13 @@ sites) as a backstop; at Sun Peaks it is not expected to trigger.
    connector pins), but v1 documents and boards carry no adapter design.
    The device never assumes a C wire from a voltage reading alone. On loss of 24 VAC: Y off at once, all load
    terminals de-energised within 2.0 s of 24 VAC loss at the thermostat input (ride-through
-   window, enforced in hardware), then an orderly shutdown with one alert publish, powered by a small supercap
+   window, enforced in hardware; relay coils run only from AC, so relay calls ride through only while the
+   input bulk holds, about 76 ms at full load, and longer gaps drop every relay and re-sequence when AC
+   returns; the logic and display ride through on the hold-up), then an orderly shutdown with one alert publish, powered by a small supercap
    hold-up (Stefan, 2026-12-10). The hold-up never keeps a call on beyond that window.
    v1 limits: no heat-pump heating (O/B), no multi-stage, single transformer only.
-   Input power from R–C: at most **4.5 VA worst case** (hold-up charging plus coils plus display), and about
+   Input power from R–C: at most **4.5 VA RMS over any 10 s window, with peaks ≤ 6.7 VA for ≤ 200 ms**
+   (hold-up charging plus coils plus display; provisional until bench P1), and about
    3.5 VA in normal use through a firmware charge governor (lead ruling on power-architecture v5). Each site
    must check its transformer VA against all thermostats on it (Sun Peaks: 5 units).
 8. Status shown on the device and in Home Assistant describes what the
@@ -79,7 +82,8 @@ sites) as a backstop; at Sun Peaks it is not expected to trigger.
    1,000,000 operations**; **minimum, backed by a published curve, 300,000 operations at 1 A inductive**
    (about 17 years at an average of 2 cycles per hour on the shared call relay). No surveyed datasheet
    states life at 24 VAC, so Gate 2 asks the maker for 24 VAC inductive data before the BOM is frozen.
-   The heat/cool steering relay is force-guided. Firmware counts operations per relay. Stuck or welded
+   Relay parts are candidates until the maker enquiry and a bench life test at the real load (R13,
+   ≥ 300k cycles) pass. The heat/cool steering relay is force-guided (EN 61810-3 type A). Firmware counts operations per relay. Stuck or welded
    contacts must be detected by read-back.
 
 ## Safety and protection (initial, to be refined in review)
@@ -89,8 +93,12 @@ sites) as a backstop; at Sun Peaks it is not expected to trigger.
   Demand-signal profile: no plant protection (owned upstream).
 - Outputs go to a defined safe state on reset, brown-out or firmware hang.
 - No-call limit: at most 8 µA rms into any terminal that is not being called.
-- Single-fault overlap allowance between heat and cool: at most 30 ms at any
-  terminal, once, then latched off.
+- For any single fault in power-architecture §5.11 (lead ruling on v6): no
+  simultaneous heat and cool at the terminals; an unrequested terminal is
+  energised for ≤ 60 ms, once, then latched off; a requested terminal is
+  de-energised ≤ 80 ms late, once, then latched off. Faults outside that model
+  (external bridges, a broken force guide, double faults) are detected where
+  possible but not bounded.
 - The thermostat never passes current through an equipment input to power
   itself (no power stealing).
 - The furnace and the Sun Peaks plant keep their own safety controls; the
