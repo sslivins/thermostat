@@ -17,8 +17,11 @@ Confirmed with Stefan on 2026-12-10 unless marked otherwise.
 A later install at Sun Peaks is planned. Wires there (Stefan, 2026-12-10):
 `Rh`, `C`, `W1`, `Y1` — **C present, no G**. So the design must also run
 from a C wire (no power stealing needed there) and hide fan-only mode when no
-G wire is configured. Equipment behind W1/Y1 at Sun Peaks is unconfirmed. The
-design must keep equipment type, terminals and units (°C/°F) configurable.
+G wire is configured. Sun Peaks is **radiant** (no fan); what Y1 drives there
+is unconfirmed. Radiant needs a slower control strategy (long cycles,
+anticipation) and, if Y1 is radiant cooling, dew-point protection using
+humidity. The design must keep equipment type, terminals and units (°C/°F)
+configurable.
 
 ## Functional
 
