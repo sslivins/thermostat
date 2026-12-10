@@ -1,4 +1,10 @@
-# Control specification (draft v3)
+# Control specification (draft v4)
+
+v4 (2026-12-10 ~11:05 Pacific) applies the hw-lead rulings on UX v3 §8.9
+(`docs/gate1` @ 28f06c7): E25 re-arm class, adapter and unconfirmed wording,
+condition holds without time, the A21 outage bound before sync, M15 warning
+only, observation-step durations, the commissioning-record date and
+`R_NOT_READY`. Answers are in §10. Nothing else changed from v3.
 
 Status: **proposal by hw-firmware for Gate 1 delta review, round 2** (issue #1:
 delta findings 12 firmware side, 14, 15, and the open parts of 7, 8, 9).
@@ -255,6 +261,21 @@ All `remaining_s` values are exact (timers). There are no estimated holds: the
 v1 `R_CHARGING` estimate was removed with steal mode, which also answers UX
 §8.8 concern 3.
 
+**Condition reasons never carry a primary time.** `remaining_s` belongs to
+timer reasons only. A condition reason (`R_NOT_READY`, `R_FAULT`, `R_LOW_AC`,
+`R_OTHER_ON`, `R_NO_TEMP`, `R_DP_*`, `R_FROST`, `R_FAN_FAULT`, `R_READBACK`)
+has no `remaining_s`. The only time it may carry is the secondary "longest
+remaining timer" above, which the UI shows in detail only (UX §8.2). In
+particular `R_LOW_AC` never has a countdown: its end depends on the supply
+(UX §8.9 item 4).
+
+**`R_NOT_READY` is never the only signal for safe mode or setup** (UX §8.9
+item 9, lead-confirmed). `control = safe_mode` and `control = commissioning`
+are published as `control` (§2.1) and are what the UI and HA render; the
+per-channel `R_NOT_READY` that they also cause is secondary. On its own,
+`R_NOT_READY` means only "boot self-test not yet passed / ARM not yet set"
+(UX: "starting up").
+
 ### 2.3 Output confidence: switched channels (W1 always; Y1 and G in `c_direct`)
 
 This section covers each switched channel, using the read-back of
@@ -287,7 +308,7 @@ installation, so `on_unconfirmed` exists **only on the `dc_injected` bench**.
 | Commanded | Read-back [pa §5.4] | `out[ch]` | Firmware response | UI/HA |
 |---|---|---|---|---|
 | on | neither polarity seen, `ac = ok/low` | `on_confirmed` | none | "Calling for …" |
-| on | neither polarity seen, `ac = unknown` (bench) | `on_unconfirmed` | Keep commanding; A70 after 10 min | "… call sent · can't confirm" |
+| on | neither polarity seen, `ac = unknown` (bench) | `on_unconfirmed` | Keep commanding; A70 after 10 min | "<Heat/Cooling/Fan> call sent · can't confirm" (UX §8.4 owns the text) |
 | on | a commanded polarity seen after blanking | `faulted` | **M7** (hardware BLOCK_x, ≤ 25 ms): `F_NO_RESPONSE_x`; **this channel only** | Output fault |
 | off, master closed | a polarity not seen | `faulted` (attributed channel) | **M6** (hardware trip, ARM cleared, ≤ 25 ms); firmware classifies with a post-trip PCT (§5.2) | Output fault, or A72 |
 | off | both polarities seen (master closed), or PCT healthy (master open) | `off_confirmed` | none | — |
@@ -530,6 +551,20 @@ the default HA thermostat card is tested in §9.2 group 11 and §9.3.
     stored with the installer settings. **Without it, the device cannot leave
     commissioning in `c_adapter`.** This is the only check for swapped adapter
     outputs and swapped W/Y conductors [pa §6.5].
+  - **Observation step durations** (UX §8.9 item 7, accepted by the lead as
+    defaults; installer-editable): `fan` 5 min, `cool` 10 min, W1 heat 10 min.
+    A step ends at its duration or when the installer records the result,
+    whichever is first, but never before the channel's min-run (`Y_MIN_RUN`,
+    `W_MIN_RUN`); it then ends like a normal call (`cool` → `fan` for
+    `FAN_OVERRUN` → `idle`). The next step waits for its own timers
+    (`Y_MIN_OFF`, `CHANGEOVER`). A step whose output fault trips (M7, M19 …)
+    fails the check.
+  - **Record date while `time = unknown`** (UX §8.9 item 8, lead ruling): the
+    record is stamped `(boot_no, op_time)` and flagged `date_pending`; the UI
+    shows "date pending". On the first sync of that boot it is restamped with
+    wall time back-computed from op_time (§2.9) and re-persisted. A record
+    still `date_pending` at a later boot keeps its `(boot_no, op_time)` stamp;
+    that is valid, because a pending date never blocks leaving commissioning.
 - `control = commissioning` while installer settings are edited or checked: ARM
   is clear, except for the single commanded output of an observation step.
   Leaving commissioning applies boot rules (full lockout, §3.8).
@@ -579,7 +614,7 @@ monitor (§1.2) at pick + 50 ms + 3 cycles and then every 50 ms:
 
 | Line current on that polarity | `out[ch]` | `confirm_scope` | Response | UI/HA |
 |---|---|---|---|---|
-| ≥ I_CONF | `on_confirmed` | `adapter` | none | "Calling for cooling" / "Fan on" |
+| ≥ I_CONF | `on_confirmed` | `adapter` | none | Same words as switched channels: "Calling for cooling" / "Calling for fan" (exact text is UX's, §8.4); the adapter confirms its output is energised, not that the blower or condenser runs |
 | I_LINK ≤ I < I_CONF for ≥ 3 cycles | `faulted` | `adapter` | **M19 `F_ADAPTER_NO_OUTPUT`**: REQ_Y and REQ_G cleared ≤ 200 ms; YG line blocked | E24 (kind `no_output`) |
 | < I_LINK | `faulted` | `adapter` | **M19 `F_ADAPTER_LINK`**: same | E24 (kind `link`) |
 
@@ -604,7 +639,8 @@ And at the thermostat's own switch (SEEN±, as §2.3):
   plausibility warning (§5.2).
 - **FB0 fallback.** If FB1 fails bench AD9, firmware falls back to
   `confirm_scope = line` and `out = on_line_only` (not a fault, no A70). The UI
-  wording for that case is Q-A2. This is a build-time option, not a runtime
+  follows UX §8.4 ("Cooling call sent to adapter" / "Fan call sent to
+  adapter", half-filled icon; Q-A2 closed by lead ruling). This is a build-time option, not a runtime
   mode.
 
 **Sequencing in adapter mode:**
@@ -637,9 +673,7 @@ hold-up does not keep time.
 - **On sync:**
   - Alerts and log entries stamped during `unknown` get wall-clock stamps
     back-filled from `op_time`.
-  - The outage behind A21 gets a bounded duration: from the last persisted
-    wall time before the loss to the sync time, minus the boot's op_time. It is
-    reported as "up to N min".
+  - The outage behind A21 gets a bounded duration (A21 rule below).
   - **Night setback** (UX §4.5) evaluates the current period. If no user or
     HA change has been made since boot, the current period's setpoint is
     applied as a `schedule` change. If one has, it is a hold until the next
@@ -647,6 +681,26 @@ hold-up does not keep time.
 - `time = unknown` for more than 10 min after boot raises **A31** (info: "Clock
   not set · schedule paused"). It clears on sync.
 - The UI shows no clock while `unknown`.
+
+**A21 outage duration** (UX §8.9 item 5; firmware proposal consistent with UX):
+
+- While `synced`, every persist also stores `(wall_time, op_time)` as the
+  "last known wall time" anchor.
+- A21 is raised at boot with `outage = unknown` (UX: "Off for an unknown
+  time"). It is published like any alert; HA receives `outage_s: null`.
+- On the **first sync of a boot**, firmware computes
+  `outage_max = sync_wall − anchor_wall − (op_time_now − anchor_op_time)`,
+  i.e. all dark time since the anchor. The open A21 is updated in place
+  (same alert id, `outage_max_s` set, re-published; UX: "Off for up to N
+  min"). It is an upper bound, because it includes every outage since the
+  anchor.
+- If several boots pass without a sync, each boot's A21 stays `unknown`. The
+  first sync computes one combined bound; the latest A21 carries it and the
+  earlier ones are marked `outage: combined` with a reference to it.
+- If the boot never syncs, A21 stays `unknown` (and A31 is also active after
+  10 min). No bound is invented. No anchor (never synced since install) →
+  `unknown` permanently for that A21.
+- The anchor is never moved by a value that was not from SNTP.
 
 ---
 
@@ -915,7 +969,7 @@ detection, response, call states and alert codes.
 | M1 | MCU hang, wrong task feeding, PWM on WDI | TPS3430 WDO → ARM cleared, ≤ 1.84 s after the last valid kick | Next boot: reset reason | Boot rules; count towards the reboot loop (§3.8) | all | AUTO after reboot and self-test | A50 if looping |
 | M2 | 3.3 V brown-out / POR | Rail supervisor, ≤ 50 µs | Next boot: reset reason and power history | Boot rules | all | AUTO | A21 if PF preceded it |
 | **M3** | **Input power failing** (C or R loss, deep sag) | PF → EN_YA off + `Y_PF` ≤ 50 µs; hold timer clears ARM 1.2–2.0 s after PF | PF IRQ; V_bus ADC | §2.4: Y1 stopped at PF; **T_C_LOST = 1.0 s** → shutdown sequence Y → W1 → G, persist, one publish ≤ 5 s, power off | all (while PF) | **AUTO** when V_bus > 20 V for ≥ 1 s, then boot rules. `Y_PF` cleared by FW after the Y1 min-off. | A21 |
-| M3 (`F_PF_HW`) | PF comparator and V_bus ADC disagree ≥ 1 s; or boot proof test P7 (forced PF via TEST, ARM must fall in 1.2–2.0 s) fails | — | Every full tick; boot | ARM refused | all | INSTALLER [proposal; matrix says only "ARM refused", R3] | E25 |
+| M3 (`F_PF_HW`) | PF comparator and V_bus ADC disagree ≥ 1 s; or boot proof test P7 (forced PF via TEST, ARM must fall in 1.2–2.0 s) fails | — | Every full tick; boot | ARM refused | all | **ACK**; **INSTALLER** after 3 occurrences in 7 days of op_time (lead ruling R3) | E25 |
 | M4 | Primary interlock fails (EN_W1 ∧ EN_YA) | Redundant AND, ≤ 20 µs | Fault register | `F_INTERLOCK`; `safe_mode` | all | INSTALLER | E11 |
 | M5 | Shorted channel FET, TVS or drive, before a call | PCT denies PERMIT: zero call, zero overlap | PCT: CS_x not seen and TS_x not seen | `F_STUCK_ON`; **not attributable** to a channel | **all, frost included** | ACK + PCT pass; a 2nd within 24 h (op_time) → INSTALLER | **E26** |
 | M5b | Shorted master, master TVS or master drive | PCT: no channel enabled | MS not seen, CS seen | `F_MASTER_SHORT`; ARM refused | **all, frost included** (lead ruling Q-M2b) | INSTALLER | E10 |
@@ -978,7 +1032,13 @@ overlap.
 - Every re-arm applies the boot lockout timers (§3.8) [pa §5.5].
 - Escalations (24 h windows in op_time, §2.9): M5 a second time → INSTALLER.
   `F_STUCK_ON_x` (M6) a second time → INSTALLER. `F_AC_INTERRUPT` more than 3
-  times → ACK. `F_G_OPEN` more than 2 times → ACK.
+  times → ACK. `F_G_OPEN` more than 2 times → ACK. **`F_PF_HW` (E25): ACK;
+  the 3rd occurrence within a 7-day op_time window → INSTALLER** (lead ruling
+  R3). op_time is used for consistency with the other windows; it is the
+  conservative direction (§2.9). "Condition cleared" for E25 means the P7
+  proof test re-run at the acknowledgement passes and the ADC/comparator agree.
+- **M15 (A74) is a warning only** (lead ruling): no output change, ACK class,
+  not auto-cleared.
 
 **Blocking scope** [pa §5.5]. A hardware trip that clears ARM is global for an
 instant, because the master is shared. Firmware then runs the post-trip PCT and
@@ -1009,7 +1069,7 @@ changed in v3.
 | A10 | No valid temperature: heat and cool calls off (fan-only continues) | degraded |
 | A11 / A12 | Built-in sensor fault / BLE sensor lost | degraded |
 | A20 | (retired: energy stop; steal mode removed) | — |
-| **A21** | Power lost (M3). Raised at shutdown and published if MQTT is connected; otherwise reported at the next boot, with the outage duration bounded after time sync | degraded |
+| **A21** | Power lost (M3). Raised at shutdown and published if MQTT is connected; otherwise reported at the next boot. Outage `unknown` until the first sync of a boot, then "up to N min" (§2.9) | degraded |
 | **A23** | Hold-up degraded, hot, or charging > 20 min (M17). Calls continue; a power cut may not be reported until power returns. | service |
 | **A24** | Hold-up disabled: cell overvoltage (M18). Calls continue. Service needed. | service |
 | A30 | Update rolled back | info |
@@ -1033,7 +1093,7 @@ changed in v3.
 | **E22** | Commissioning failure (no load seen, R/C swapped, adapter observation check missing) | untrustworthy |
 | **E23** | Output or **MODE link** configuration mismatch (M12); absorbs the v2 "C setting mismatch" | untrustworthy |
 | **E24** | Adapter line fault, with **kind** ∈ {`open` (M16), `no_response` (M7), `short` (M6 on QA: all blocked), `short_g` (M6 on QB), `link`, `no_output` (M19)} | channel (YG line); `short`: untrustworthy scope |
-| **E25** | Power-fail detector fault (`F_PF_HW`, M3) | untrustworthy |
+| **E25** | Power-fail detector fault (`F_PF_HW`, M3); ACK, INSTALLER after 3 in 7 days | untrustworthy |
 | **E26** | Output short, channel not identified (M5): all outputs off, frost included | untrustworthy |
 
 ### 5.5 Persistence, OTA self-test
@@ -1083,12 +1143,12 @@ v4.1. The G5 remainder (passive PCT without TEST) is closed by derivation in
 |---|---|---|
 | R1 | How the device restarts if V_bus returns after firmware put the TPS61094 into true shutdown (EN = 0, MODE = 1) [pa §4]: what re-asserts EN? | Without it the device could stay dark with power present. Firmware's fallback is a software reset if V_SYS has not collapsed 1.0 s after shutdown (§2.4); it only works if the MCU is still powered. |
 | R2 | A self-test for the FB1 comparators (I_LINK, I_CONF), e.g. a switchable test load on the shunt | A stuck-high I_CONF fakes `on_confirmed` and hides M19. Not a safety path (the series Y contacts are), but it is the confirmation the UI shows. |
-| R3 | Re-arm class for `F_PF_HW` | The matrix says "ARM refused" only. Firmware proposes INSTALLER (a safety element failed). Lead/electronics to confirm. |
+| R3 | Re-arm class for `F_PF_HW` | **Closed** (lead ruling R3): ACK, INSTALLER after 3 in 7 days (§5.3). |
 | R4 | `Y_PF`, BLOCK_x and PF release must be readable by firmware, and `Y_PF`/BLOCK_x clearable only by firmware | §2.4 and §5.3 depend on reading and clearing them. |
 | R5 | Fault-register content after M6/M7: which channel and which polarity | Scope (all vs G only) depends on attribution (QA vs QB). |
 | R6 | ADC scaling and tolerance for V_bus, R–C (18 VAC threshold), V_SUP and the cell NTC; the I_CHG tolerance for C_est | `ac = low`, `F_PF_HW` cross-check, `holdup` and M17. |
 | R7 | M17 trigger excludes normal post-outage charging (firmware's choice, §2.4); confirm the matrix agrees | Avoids A23 after every outage. |
-| R8 | **Lead/hw-ux:** the M15 plausibility thresholds are firmware proposals with known false-positive cases | Site tuning; warning only. |
+| R8 | M15 plausibility thresholds are firmware proposals with known false-positive cases. M15 accepted as warning only (lead ruling). | Site tuning from traces. |
 
 ### 5.7 Per-site response and limits
 
@@ -1302,7 +1362,7 @@ Acknowledgement (device → HA), **labelled honestly**:
 | Frost setpoint (°C stored; HA `temperature_unit` per device; read-only unless the installer allows) | ✓ | ✓ | ✓ |
 | Problem binary sensor per alert class; alert list with `report` level | ✓ | ✓ | ✓ |
 | `power`, `power_source`, `holdup` (diagnostic), `ac`, `time`, `ota`, `ha_link`, `ha_ack_pkg`, `control` | ✓ | ✓ | ✓ |
-| Adapter commissioning record (date, result; diagnostic) | ✓ in `c_adapter` | — | — |
+| Adapter commissioning record (date or `date_pending`, result; diagnostic) | ✓ in `c_adapter` | — | — |
 | Acknowledge button (ACK class only; exists only if the installer enabled it) | ✓ | ✓ | ✓ |
 | Heartbeat `last_seen`, RSSI, firmware version, update entity | ✓ | ✓ | ✓ |
 
@@ -1412,6 +1472,13 @@ descriptions say "thermostat call", not equipment state.
    - HA ACK only when the installer has enabled it, and never for
      INSTALLER-class faults;
    - the 24 h escalations in op_time, across a simulated reboot;
+   - E25: ACK on the 1st and 2nd occurrence, INSTALLER on the 3rd within 7
+     days of op_time, ACK again when the oldest falls out of the window; ACK
+     refused while P7 still fails;
+   - no condition reason ever publishes a `remaining_s` (property test over
+     all §3.5 rows; `R_LOW_AC` explicitly);
+   - `control ∈ {safe_mode, commissioning}` is always published alongside
+     `R_NOT_READY`;
    - the M6 classification (short / healthy / PF);
    - M19 from simulated comparator streams: link, no_output, and a
      confirmation exactly at 3 cycles;
@@ -1421,8 +1488,11 @@ descriptions say "thermostat call", not equipment state.
 10. **Wall time (§2.9):** with `time = unknown`, no setback transition runs
     and the last setpoint is kept; on sync, the current period is applied
     unless a user/HA change happened since boot; A31 after 10 min; alert
-    timestamps back-filled; the A21 outage bound; HA freshness
-    `transport_only`.
+    timestamps back-filled; HA freshness `transport_only`.
+    **A21 outage:** `unknown` before sync; updated in place on the first sync
+    of a boot with the bound from the anchor; several unsynced boots give one
+    combined bound; no anchor or no sync → stays `unknown`; a non-SNTP value
+    never moves the anchor.
 11. **Dew point:** Magnus reference values; margin hysteresis and hold; each
     input crossing `DP_MAX_AGE` separately; a missing commissioning record.
 12. **BLE:** simulated advert streams with jitter, drift and gaps; window
@@ -1437,7 +1507,11 @@ descriptions say "thermostat call", not equipment state.
       frost` and the binary sensor on.
 14. **Commissioning:** `c_adapter` cannot leave commissioning without the
     observation record; `c_adapter` without both Y1 and G is rejected; MODE
-    link mismatch → M12.
+    link mismatch → M12. Observation steps: 5/10/10 min defaults, ended by
+    the installer's result but never before min-run, normal call end, next
+    step waits for `Y_MIN_OFF`/`CHANGEOVER`, a trip fails the check. Record
+    stamped `(boot_no, op_time)` + `date_pending` while `time = unknown` and
+    restamped on sync.
 15. **Persistence:** CRC and torn-write cases for every record, including the
     power history and op_time.
 16. A regression test with every bug fix, for its class.
@@ -1491,8 +1565,13 @@ Still open from earlier revisions:
   prerequisite, §7.3).
 - Q-HA4: can HA command templates render the current time?
 - Q-B2: BLE encryption.
-- Q-A2: UI wording for `on_line_only`. Now relevant **only** if FB1 fails bench
-  AD9 and an FB0 build is made.
+
+Closed in v4 (lead rulings on UX §8.9, 2026-12-10 ~11:00 Pacific):
+
+- Q-A2 (`on_line_only` wording): UX §8.4 wording adopted (§2.8).
+- Q-M15: M15 accepted as a warning only (§5.3). Thresholds (R8) stay
+  proposals, to be tuned from site traces.
+- R3 (`F_PF_HW` re-arm class): ACK, INSTALLER after 3 in 7 days (§5.3).
 
 Closed in v3:
 
@@ -1511,8 +1590,7 @@ New in v3:
 | ID | Question | For |
 |---|---|---|
 | Q-S1 | On time sync, apply the current night-setback period unless the user changed something since boot (§2.9)? | hw-ux, lead |
-| Q-M15 | Accept the M15 plausibility rules and thresholds (§5.2) as a warning with known false positives? | lead, hw-ux |
-| R1–R7 | Electronics items in §5.6 (restart after shutdown, FB1 self-test, `F_PF_HW` re-arm class, register access, attribution, ADC scaling, M17 charging) | hw-electronics, lead (R3) |
+| R1, R2, R4–R7 | Electronics items in §5.6 (restart after shutdown, FB1 self-test, register access, attribution, ADC scaling, M17 charging); in progress on `docs/gate1-power3` | hw-electronics |
 
 UX §8.8 concerns, answered (v2, updated for v3):
 
@@ -1526,3 +1604,17 @@ UX §8.8 concerns, answered (v2, updated for v3):
 | 6 | "Reported" depends on the HA package | Install prerequisite, plus `ha_ack_pkg` detection (§7.3). |
 | 7 | `t_settle` bound | `T_SETTLE_MAX` = 2 fast ticks, then E16 (§2.3). |
 | 8 | Single-channel `off_unknown` vs A71 | `off_no_ac` is device-wide; A71 is bench only (§2.3). |
+
+UX v3 §8.9 concerns, answered in v4 (lead rulings):
+
+| # | Concern | Answer |
+|---|---|---|
+| 1 | E25 re-arm class | ACK; INSTALLER after 3 in 7 days, op_time window (§5.2 M3 row, §5.3). |
+| 2 | Adapter fan word | Same words as switched channels, "Calling for fan"; text owned by UX (§2.8). |
+| 3 | Sent-but-not-confirmed wording | Follows UX §8.4 for `on_unconfirmed` and `on_line_only` (§2.3, §2.8). |
+| 4 | `R_LOW_AC` time | Condition; never carries `remaining_s` (§2.2). |
+| 5 | A21 before sync | `outage = unknown` until the first sync of a boot, then updated in place to "up to N min"; never-synced stays unknown (§2.9). |
+| 6 | M15 false positives | Warning only, ACK class, not auto-cleared (§5.3). A74 HA notification is UX Q23 (Stefan). |
+| 7 | Observation-step duration | 5 / 10 / 10 min defaults, not before min-run, then a normal call end (§2.7). |
+| 8 | Record date while clock unset | `(boot_no, op_time)` + `date_pending`, restamped on sync (§2.7). |
+| 9 | `R_NOT_READY` as the only signal | Never; `control` is the signal for safe mode and setup (§2.2). |
