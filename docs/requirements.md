@@ -32,6 +32,11 @@ furnace, condenser, fan, with compressor timers) and *demand signal to a zone
 controller* (Sun Peaks). Predictive early shut-off for slow radiant zones is
 wanted later, not in v1, but the control architecture must allow for it.
 
+Condensation at Sun Peaks is already handled upstream: a mixing valve keeps
+supply water above the dew point using main-floor humidity. The thermostat
+still includes its own dew-point protection (configurable, for other radiant
+sites) as a backstop; at Sun Peaks it is not expected to trigger.
+
 ## Functional
 
 1. Heat, cool, off and **fan-only** modes. Fan-only is used often and must be kept.
