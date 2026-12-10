@@ -55,7 +55,7 @@ sites) as a backstop; at Sun Peaks it is not expected to trigger.
      (R, W, Y, G, no C) into R, C, W and a multiplexed Y/G on the thermostat side (the same idea as the ecobee
      PEK or Nest Power Connector). Fan-only, cooling-only and fan + cooling must all still work.
    The installer sets the power path (MODE link plus setting, which must agree); the device never assumes a C wire
-   from a voltage reading alone. On loss of 24 VAC: Y off at once, all calls off within 2.0 s (ride-through
+   from a voltage reading alone. On loss of 24 VAC: Y off at once, all load terminals de-energised within 2.0 s of 24 VAC loss at the thermostat input, adapter included (ride-through
    window, enforced in hardware), then an orderly shutdown with one alert publish, powered by a small supercap
    hold-up (Stefan, 2026-12-10). The hold-up never keeps a call on beyond that window.
    Adapter limits: no heat-pump heating (O/B), no multi-stage, single transformer only. The installer's
