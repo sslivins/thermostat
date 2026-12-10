@@ -135,6 +135,9 @@ terminals and DNP footprints).
   panel does not fit the S3 alongside the safety I/O. **Alternative: ESP32-P4
   + C6** (as in the Arctic controller) if no suitable QSPI panel exists.
   Safety lines stay on glitch-free direct GPIOs; never on an expander.
+- Panel ≥ 300 cd/m² at full white (400 preferred) behind an anti-reflective or
+  optically bonded cover with ≤ 2 % reflectance, so the screen stays legible in
+  a bright room at the coil-load backlight caps (ux-direction §3.4a, calculated).
 - SHT4x-class temperature/RH on a vented, thermally separated tab;
   compensation keyed on backlight level **and relay coil state** (coils are
   now the largest switchable heat, up to 0.94 W during cool + fan; backlight
