@@ -1,22 +1,31 @@
-# UX and industrial-design direction (draft v5)
+# UX and industrial-design direction (draft v6)
 
-Status: **proposal by hw-ux, Gate 1 round 5 (issue #1: delta review #2 F21
-and F24 UX parts; control-spec v6 U8–U14; Q-S3 reversed).** Design
+Status: **proposal by hw-ux, Gate 1 round 6 (issue #1: control-spec v7
+U15–U19, the lead rulings on UX v5 §8.9).** Design
 direction only: nothing
 here has been built, rendered on a panel or tried by a person. Numbers marked
 *est.* are estimates for hw-electronics/hw-mechanical to replace with
 datasheet calculations and then bench measurements. Panel families are
 examples; **availability, pricing and exact specifications are unverified**.
 
-Inputs read, all on `docs/gate1` at `2b9ce40`:
-- `control-spec.md` v6: §2 shared state map (incl. §2.4 `ac_gap`, §2.5 OTA idle, §2.7 commissioning, §2.8 adapter line and A75), §4 dew point, §5.4 alerts, §5.5 daily tests and §10 (U8–U14).
+Inputs read, all on `docs/gate1` at `1534b88`:
+- `control-spec.md` v7: §2 shared state map (incl. §2.4 `ac_gap`, §2.5 OTA idle and its `R_ADAPTER_CHECK` exception, §2.7 commissioning, leaving the step and the void split, §2.8 adapter line, A75 re-test admission and the fan re-drive, §2.9 A21 outage), §3.5 prerequisites (`R_RECHECK`), §4 dew point, §5.3–5.5 alerts and daily tests and §10 (U15–U19).
 - Delta review #2 (issue #1 comment 7597551047), findings 20, 21 and 24.
 - `power-architecture.md` v4.2 (as cited by control-spec v5: §3 hold-up, §6.4–6.6 adapter and FB1 self-test).
 - `requirements.md` and `architecture.md` v3.1.
-- hw-lead rulings on issue #1: R3 (`F_PF_HW` re-arm class), the v4 rulings on UX v3 §8.9, and F20 (reverses Q-S3: **cooling is held while A75 is active**; fan and heat continue).
+- hw-lead rulings on issue #1: R3 (`F_PF_HW` re-arm class), the v4 rulings on UX v3 §8.9, F20 (reverses Q-S3: **cooling is held while A75 is active**; fan and heat continue), and the rulings on UX v5 §8.9 items 1–4 (control-spec v7). Lead rulings 2026-12-10 ~11:30 Pacific: with fan-with-heat set, an adapter-side void is treated as W1-side; `T_RETEST_PAUSE` is 1.5 s, provisional.
 
-Changes from v4 (control-spec v6 §10 U8–U14):
-- U8/U9: A75 now holds cooling (`⏸ Cooling held · adapter check failed`, `R_ADAPTER_CHECK`, no countdown); only the fan call can read `◑ Fan call sent to adapter` (§4.0, §4.4, §4.14, §8.3, §8.4). The v4 cooling form of that word and guideline 30 are withdrawn/reworded.
+Changes from v5 (control-spec v7 §10 U15–U19):
+- U15: A75 Reset runs the re-test even while cooling is held by A75; in Fan mode the fan pauses for up to 1.5 s (`Retesting the adapter…`); otherwise `Retest pending · waits for <cause>`; a pause overrun shows `Retest couldn't run` (§4.14, §8.4, §8.7). OTA no longer waits for a cooling demand held only by A75 (§4.13, §8.5).
+- U16: through the mid-call re-drive the fan line keeps its word (`settling`) and goes straight to `◑ Fan call sent to adapter` (§4.4, §8.4).
+- U17: "leaving the step" is navigation or an explicit installer sign-out only; the step screen keeps the PIN session alive (§4.7.1).
+- U18: void split. Adapter-side: cooling and fan `⏸ … held · adapter re-check needed` (`R_RECHECK`), heat and frost keep working, E22 `recheck`. W1-side (or any void with fan-with-heat set): setup, all calls off, E22 `recheck_all`, pre-save warning. `Adapter or wiring replaced` asks which (§4.7.1, §4.14, §8.3, §8.7).
+- U19: A60 stays raised and reported during setup and any void (§4.7.1, §4.14).
+- A75's short reason is now `adapter self-test failed` (was `adapter check failed`), so it can't be confused with the commissioning adapter check or the new re-check.
+- §8.9: v5 items 1–4 closed by the rulings; A21 `combined` and `outage_s`/`outage_max_s` stay open (v7 does not change §2.9); two new items.
+
+Changes in v5 (control-spec v6 §10 U8–U14; A75 retest and void parts superseded by v6 above):
+- U8/U9: A75 now holds cooling (`⏸ Cooling held · adapter self-test failed`, `R_ADAPTER_CHECK`, no countdown); only the fan call can read `◑ Fan call sent to adapter` (§4.0, §4.4, §4.14, §8.3, §8.4). The v4 cooling form of that word and guideline 30 are withdrawn/reworded.
 - U10: commissioning protective stop (immediate, no min-run), per-step evidence (adapter feedback for fan/cooling, read-back for W1), no check during A75/E24 and restart from step 1, record tied to the wiring with a warning before a voiding change, FB0 builds can't finish (§4.7.1).
 - U11: short 24 V gaps restart the compressor rest and show it; A72 after more than 3 in 24 h (§3.7, §4.14).
 - U12: fan claims are "fan call confirmed", never "fan running"; the adapter fan code is described as signalling, not an interlock (§4.3, §4.4, §3.7).
@@ -24,7 +33,7 @@ Changes from v4 (control-spec v6 §10 U8–U14):
 - U14: dew-point copy never presents the backstop as protection (§4.16).
 - §8.9 v4 items 2–6 resolved or narrowed; new item on the A75 retest vs held cooling.
 
-Changes in v4 (control-spec v5 §10 U1–U7; U1/U2 cooling parts superseded by v5 above):
+Changes in v4 (control-spec v5 §10 U1–U7; U1/U2 cooling parts superseded by v5):
 - U1: `… call sent to adapter` (`on_line_only`) also appears at runtime after an adapter self-test failure, with A75; cooling may start on it (§4.0, §4.4, §8.4, §8.8).
 - U2: new A75 card (§4.14).
 - U3: new E24 kind `selftest` (§4.14).
@@ -421,11 +430,11 @@ observed (§0.2).
 |---|---|---|
 | **Calling for heat / cooling / fan** | `CALLING` **and** `out = on_confirmed`. Direct mode: the thermostat's own switch conducts with 24 VAC present. Adapter mode: adapter feedback confirms the adapter's Y or G output is energised (`confirm_scope = adapter`). Neither proves the equipment runs. | `● Calling for heat`, `● Calling for cooling`, `● Calling for fan` |
 | **… call sent · can't confirm** | **Bench only** (`power = dc_injected`): `CALLING` and `out = on_unconfirmed` (no 24 V reference). Hollow icon. A70 after 10 min. Never shown on an installed unit. | `◌ Heat call sent · can't confirm` |
-| **Fan call sent to adapter** | Adapter mode, G `out = on_line_only` (`confirm_scope = line`) while the **adapter confirmation self-test has failed** (M20 L1/L2/dynamic, A75 shown). The thermostat confirms its own line but can't confirm the adapter switched. Half-filled icon. Fan-only and fan overrun continue; **cooling is held** (`R_ADAPTER_CHECK`, lead ruling F20). Wording adopted by control-spec (Q-A2). An FB0 build never reaches normal operation in adapter mode (§4.7.1), so there is no cooling form of this word. | `◑ Fan call sent to adapter` with `⏸ Cooling held · adapter check failed` |
+| **Fan call sent to adapter** | Adapter mode, G `out = on_line_only` (`confirm_scope = line`) while the **adapter confirmation self-test has failed** (M20 L1/L2/dynamic, A75 shown). The thermostat confirms its own line but can't confirm the adapter switched. Half-filled icon. Fan-only and fan overrun continue; **cooling is held** (`R_ADAPTER_CHECK`, lead ruling F20). Wording adopted by control-spec (Q-A2). An FB0 build never reaches normal operation in adapter mode (§4.7.1), so there is no cooling form of this word. | `◑ Fan call sent to adapter` with `⏸ Cooling held · adapter self-test failed` |
 | **Not calling** | `NOT_CALLING`, mode on | `○ Not calling · at 20°` |
 | **Waiting** | `WAITING`: call needed, held only by **this thermostat's** timer, with an exact remaining time | `◔ Waiting · cooling call in about 4 min` |
 | **Ending** | `ENDING`: no longer needed, held on by minimum-run, demand minimum-on or fan overrun; exact time | `◔ Ending · heat call ends in about 2 min` |
-| **Held** | `HELD`: call needed, blocked by a condition with no fixed end; reason always shown (§8.3) | `⏸ Cooling held · condensation backstop`, `⏸ Heating held · 24 V low`, `⏸ Cooling held · adapter check failed` |
+| **Held** | `HELD`: call needed, blocked by a condition with no fixed end; reason always shown (§8.3) | `⏸ Cooling held · condensation backstop`, `⏸ Heating held · 24 V low`, `⏸ Cooling held · adapter self-test failed`, `⏸ Fan held · adapter re-check needed` |
 | **Off** | `mode = off` (frost wording §4.1) | `Off`, `Off · frost protection 7°C` |
 | **Unavailable** | `FAULTED` (channel or line fault), or mode not installed | `Cooling unavailable · output fault` |
 | **… not connected** | `out = open`: the pre-close test sees the terminal unloaded (E12–E14 kind `open`; adapter E24 kind `open`) | `Cooling unavailable · Y1 not connected` |
@@ -616,7 +625,7 @@ settings and HA fan entities are **hidden, not disabled**.
   "fan running") and cooling shows its compressor-rest wait (§3.7).
 - **Adapter, self-test failed (A75):** cooling is **held**; fan-only, fan
   overrun and heat continue (lead ruling F20).
-  - Cool mode: `⏸ Cooling held · adapter check failed` (`R_ADAPTER_CHECK`,
+  - Cool mode: `⏸ Cooling held · adapter self-test failed` (`R_ADAPTER_CHECK`,
     no countdown). Detail: `The adapter's confirmation circuit failed its
     self-test. Without it the thermostat can't prove the fan is called
     with cooling, so cooling stays off until a retest passes. Fan and heat
@@ -626,9 +635,12 @@ settings and HA fan entities are **hidden, not disabled**.
   - **Failure found mid-call:** everything on the adapter line stops at
     once. Cooling ends as a protective stop (no minimum run) and its
     compressor rest starts then. If a fan call is still wanted (Fan mode or
-    fan overrun) it restarts after a fraction of a second as `◑ Fan call
-    sent to adapter`. The line goes straight from `● Calling for cooling`
-    to `⏸ Cooling held · adapter check failed`; it never shows
+    fan overrun), the fan output is off for under half a second and then
+    re-driven, but the fan **call** never drops (`call[G]` stays `CALLING`,
+    `out = settling`): the fan word goes straight from `● Calling for fan`
+    to `◑ Fan call sent to adapter`, with no `Not calling` frame
+    (control-spec §2.8, U16). The cooling line goes straight from `● Calling for cooling`
+    to `⏸ Cooling held · adapter self-test failed`; it never shows
     `unavailable` for this (the output isn't proven bad).
 
 ### 4.5 Schedule (minimal proposal) and the clock
@@ -864,16 +876,23 @@ Rules for the steps:
   call ends in about 2 min`, then fan overrun. The next step shows its own
   wait (`◔ Next step in about 4 min · compressor rest`).
 - **`[ Stop ]`, an unexpected result, missing evidence, any output fault,
-  A75, or leaving the screen** is a **protective stop**: the step's output
+  A75, or leaving the step** is a **protective stop**: the step's output
   turns off **at once** (no minimum run; after an unexpected result no fan
   overrun either, because the fan output may not be driving the fan). The
   screen says `Stopped · all outputs off` immediately, never `Ending`. The
   check fails and the record says which step and why. Restart protection
   is kept: a new attempt shows `◔ Check can start in about 5 min ·
   compressor rest` (and changeover) as a countdown.
-- **The screen stays on during a step** (day brightness, no timeout, no
-  night cap), so a display timeout never counts as leaving the screen
-  (§8.9 item 3).
+- **Leaving the step** means only `Back`, `Home`, exiting Settings, or an
+  explicit installer `Lock` / sign-out (control-spec §2.7, U17). The step
+  screen keeps the installer PIN session alive, so the session can't time
+  out mid-step. The screen stays on during a step (day brightness, no
+  timeout, no night cap); a display timeout, an alert card appearing over
+  the step, or a lost network is **not** leaving, and the step continues.
+  - `Back`, `Home` and `Lock` on a running step ask first: `Leaving stops
+    this step at once and the check fails. [ Stay ]  [ Stop step ]`.
+    `Stay` is the default. An alert card over the step has only `OK` /
+    `Details` and returns to the step.
 - **The check can't start or advance while A75 or any adapter line fault
   (E24) is active.** Start button disabled with `Adapter check can't run ·
   <A75 adapter confirmation not working | E24 title>. Fix it, then retest.`
@@ -933,27 +952,68 @@ Rules for the steps:
   and from the A74 card. It needs the installer PIN and enters setup (all
   outputs off except the step). A failed re-run replaces the stored record,
   so the device stays in setup (E22) until a check passes.
-- **The record is tied to the wiring.** Changing the profile, terminals,
-  power source, fan-with-heat setting, or the board/adapter revision (or a
-  MODE link change found at boot) voids it. So does the installer action
-  `Adapter or wiring replaced` (Installer settings). Before saving such a
-  change the device warns:
+- **The record is tied to the wiring.** A change that voids it is either
+  on the **adapter side** or the **thermostat (W1) side**, and the two are
+  handled differently (control-spec §2.7, U18):
+
+  | Void | Caused by | What keeps working | Shown as |
+  |---|---|---|---|
+  | Adapter side | Y1 or G terminal settings, the adapter revision, `Adapter only` replaced, or a boot mismatch in those only | Heat and frost protection (W1 is wired directly, not through the adapter). Cooling and fan are held. | Cool: `⏸ Cooling held · adapter re-check needed`; Fan: `⏸ Fan held · adapter re-check needed` (`R_RECHECK`, no countdown); E22 `recheck` card |
+  | Thermostat side | Profile, W1 terminal, power source, MODE link, board revision, `Thermostat wiring` replaced, a boot mismatch in any of those, **or any void while fan-with-heat is on** | Nothing: setup, all calls off, frost protection included, until the check passes | `⚙ Setup check needed · wiring changed`; E22 `recheck_all` card |
+
+  - With fan-with-heat on, heat without the fan is not what was set up, so
+    an adapter-side change is treated as thermostat-side (lead ruling;
+    control-spec §2.7 [proposal]). The pre-save warning says so.
+  - In both cases **A60 (room cold) still works** (U19): it is raised,
+    shown and reported to HA as normal, so a cold room is never hidden by
+    setup or a void.
+  - The installer action is **`Adapter or wiring replaced`** (Installer
+    settings). It asks `What was replaced?` with two buttons, `[ Adapter
+    only ]` and `[ Thermostat wiring ]`; `Thermostat wiring` is the
+    default (highlighted), because it is the safe answer. Below the buttons: `Adapter only keeps heat and
+    frost protection on until the check. Choose it only if nothing at the
+    thermostat or furnace W wire changed.`
+  - **Adapter-side changes** save with a short notice, no extra step:
+    `Cooling and fan will be held until the adapter check passes. Heat
+    keeps working.` Then Home shows the held words above and the E22
+    `recheck` card:
+
+```
+┌──────────────────────────────────────────────┐
+│ ⚠ Adapter re-check needed               E22  │
+│ The adapter or its wiring changed since the  │
+│ last check. Cooling and fan are held until   │
+│ an installer runs the adapter check again.   │
+│ Heat and frost protection still work.        │
+│ [ Details ]    [ Run check ]         [ OK ]  │
+└──────────────────────────────────────────────┘
+```
+
+  - **Thermostat-side changes** (and any change with fan-with-heat on) get
+    the pre-save warning, and only these do:
 
 ```
 ┌──────────────────────────────────────────────┐
 │ This change needs a new adapter check        │
 │ Saving returns the thermostat to setup. All  │
 │ calls stop, frost protection included, until │
-│ the adapter check passes again.              │
+│ the adapter check passes again. A cold room  │
+│ is still reported (A60).                     │
 │ Have someone ready at the furnace.           │
 │──────────────────────────────────────────────│
 │ [ Cancel ]                 [ Save and check ]│
 └──────────────────────────────────────────────┘
 ```
 
-  If the mismatch is found at boot (no one changed a setting), Home shows
-  E22 `Setup check needed · wiring or board changed` with the same
-  consequence and `Installer: run the adapter check.`
+  - **Found at boot** (no one changed a setting): an adapter-side mismatch
+    shows the E22 `recheck` card above; a thermostat-side one shows E22
+    `Setup check needed · wiring or board changed` with `All calls are off,
+    frost protection included. A cold room is still reported. Installer:
+    run the adapter check.`
+  - **While the re-check runs**, the device is in setup for both kinds, so
+    frost heat waits for the attended check (the installer is present);
+    A60 still applies. A passing check stores the new record and clears
+    E22; held cooling and fan then start through their normal waits.
 
 #### 4.7.2 Plausibility warning (A74, M15)
 
@@ -1103,13 +1163,16 @@ Words follow control-spec `ota` (§2.5). Admission is the spec's, not the
 UI's. **There is no energy test**: downloads may run any time on bench or C
 power; the restart waits until nothing is waiting: no call, no demand
 waiting on a timer or held, no frost or fan overrun, no setup and no daily
-self-test (control-spec §2.5).
+self-test (control-spec §2.5). One exception: cooling held **only** by A75
+(`R_ADAPTER_CHECK`, no timer running) doesn't count, so an update can
+install while A75 lasts; after the restart A75 is retested at boot (U15).
+Cooling held by a re-check (`R_RECHECK`) does count.
 
 | `ota` | Settings › Update / status icon |
 |---|---|
 | `idle` | `Up to date · 1.2.3` |
 | `downloading(pct)` | `Downloading update 45%. Calls continue.` |
-| `ready_wait_idle` | `Update ready · installs when nothing is waiting`. Details names what it is waiting for: a call or an ending call, a call waiting on a timer or held (`Cooling held · …` counts), frost protection or fan overrun, setup, or the daily self-test (control-spec §2.5, U13). |
+| `ready_wait_idle` | `Update ready · installs when nothing is waiting`. Details names what it is waiting for: a call or an ending call, a call waiting on a timer or held (`Cooling held · …` counts, except a hold only for A75), frost protection or fan overrun, setup, or the daily self-test (control-spec §2.5, U13). |
 | `restarting` | Full screen: `Installing update — back in about 1 min. All calls are off during restart.` Direct profile adds `Calls may wait up to 5 min after restart (equipment protection).`; demand profile `… up to 10 min …` (every boot starts the min-off timers). |
 | `verifying` | Status icon `Checking update…`; Settings: `New version 1.3.0 running · checking (about 10 min)`. Calls work normally; boot timers show as Waiting. |
 | `rolled_back(ver)` | Persistent alert A30 `Update didn't pass its checks. Restored version 1.2.3.` until acknowledged |
@@ -1171,23 +1234,41 @@ and heat continue; acknowledge class: Reset runs the self-test again):
 
 ```
 ┌──────────────────────────────────────────────┐
-│ ⚠ Cooling held · adapter check failed   A75  │
+│ ⚠ Cooling held · adapter self-test failed A75│
 │ The circuit that confirms the adapter        │
 │ switched failed its self-test.               │
 │ Cooling is held. Fan and heat still work;    │
 │ the fan call shows as "sent to adapter".     │
-│ Press Reset to retest when no call is on.    │
+│ Press Reset to retest. The fan may pause for │
+│ a moment during the test.                    │
 │ [ Details ]       [ Reset ]          [ OK ]  │
 └──────────────────────────────────────────────┘
 ```
 
 - Line 2 per control-spec U9: cooling held; fan and heat continue; fan
   shown as sent to the adapter.
-- Reset doesn't interrupt a call: `Retest waits until no call is active.`
-  The self-test runs only with every channel idle (control-spec §5.5). If it
-  passes, A75 clears, cooling may start (after its compressor rest) and the
-  fan word returns to `● Calling for fan`. Whether a held cooling demand
-  counts as "a call" that blocks the retest is open (§8.9 item 1).
+- **Reset** (control-spec §2.8 re-test admission, U15):
+  - Cooling held by this alert never blocks the retest; it runs at once
+    when nothing else is on. The card's Reset line shows `Retesting the adapter…`
+    for the moment it takes.
+  - **Fan mode:** the fan is paused for up to 1.5 s (`T_RETEST_PAUSE`,
+    provisional) for the test and then called again. The fan line keeps
+    `◑ Fan call sent to adapter` throughout (`settling`); the card shows
+    `Retesting the adapter… the fan pauses for a moment`.
+  - **Something else is on:** the retest waits and the card shows `Retest
+    pending · waits for <cause>`, cause one of `heat call to end`, `fan
+    run-on to end`, `setup to finish`, `power to return`. It runs by itself
+    when the cause ends; Reset doesn't need pressing again.
+  - **Passes:** A75 clears; cooling starts through its normal waits (shown
+    as Waiting with its compressor-rest countdown) and the fan word returns
+    to `● Calling for fan`.
+  - **Fails:** the card stays with `Retest failed at 14:02.` and the
+    Details text below.
+  - **Couldn't run** (the fan pause ran over its limit): the fan is called
+    again at once, the card stays with `Retest couldn't run · fan
+    restarted. Try Reset again later.`
+  - The daily retest never pauses the fan; it waits for an idle moment and
+    is not shown.
 - Details: `Until this is fixed, the thermostat can't tell whether the
   adapter's outputs actually switched. A stuck or swapped adapter output
   would go unnoticed. Run the adapter check after the repair.`
@@ -1238,13 +1319,13 @@ reset needed. This has happened 3 times in 7 days.` (control-spec §5.3, R3.)
 | A40 | Cooling held · condensation backstop | Heat, Off | AUTO |
 | A41 | Cooling held · humidity reading too old | Heat, Off | AUTO |
 | A50 | Restarted 3 times in 30 min | Per control state; safe mode follows if it repeats (E21) | — |
-| A60 | Room is cold / frost protection heating | Shows the heat call word | AUTO |
+| A60 | Room is cold / frost protection heating | Shows the heat call word; raised and reported in setup and during a re-check too | AUTO |
 | A61 | Heat call not warming the room | Heat call continues | AUTO |
 | A70 | Can't confirm calls *(bench only)* | Calls continue unconfirmed | AUTO |
 | A71 | No 24 V detected on the wires *(bench only)* | — | AUTO |
 | A72 | 24 V interrupted during a call (also: more than 3 short 24 V interruptions in 24 h; Details lists them) | Calls restart after the start-up wait; cooling waits its restarted compressor rest | AUTO; Reset after 3 in 24 h |
 | A73 | 24 V low · new calls held (below 18.7 VAC; Details only) | Calls already running | AUTO, once above 19.2 VAC |
-| A75 | Cooling held · adapter check failed | Fan (`◑ Fan call sent to adapter`) and heat, frost included; cooling held | Reset (retest when idle) |
+| A75 | Cooling held · adapter self-test failed | Fan (`◑ Fan call sent to adapter`) and heat, frost included; cooling held | Reset (retest now; in Fan mode the fan pauses ≤ 1.5 s; waits for heat, fan run-on, setup or ride-through) |
 | A74 | Check the adapter wiring *(warning)* | Everything; calls unchanged | OK (§4.7.2) |
 | E10 | Safety cut-off stuck on | Nothing: all calls off, **frost protection included** | Installer |
 | E11 | Interlock fault | Nothing: all calls off | Installer |
@@ -1258,7 +1339,8 @@ reset needed. This has happened 3 times in 7 days.` (control-spec §5.3, R3.)
 | E19 | Safety timer self-test failed | Nothing: all calls off | Installer |
 | E20 | Installer settings invalid | Nothing: all calls off | Installer |
 | E21 | Safe mode | Nothing: all calls off, **frost protection included** | Installer |
-| E22 | Setup check failed (`No equipment seen with 24 V present` / `R and C may be swapped` / `Adapter check not done` / `Adapter check failed`) | Nothing: all calls off | Installer (re-run setup) |
+| E22 | Setup check failed (`No equipment seen with 24 V present` / `R and C may be swapped` / `Adapter check not done` / `Adapter check failed`), or kind `recheck_all` `Setup check needed · wiring changed` | Nothing: all calls off, frost included; A60 still raised | Installer (re-run setup) |
+| E22 `recheck` | Adapter re-check needed | Heat and frost protection; cooling and fan `⏸ … held · adapter re-check needed` | Installer (run the adapter check) |
 | E23 | Settings don't match the board (output or MODE link) | Nothing: all calls off | Installer |
 | E24 | Adapter line fault (kind as above) | Heat and frost (YG line kinds); nothing for `short` | Reset; `short`: 2nd in 24 h installer; `selftest`: installer |
 | E25 | Power-fail detector fault | Nothing: all calls off, frost included | Reset; installer after 3 in 7 days |
@@ -1358,6 +1440,7 @@ calling for heat while the mode is Off, Cool or Fan.
   are off.` · `Not calling for heat: output fault (E10/E26). All outputs
   are off.` · `Not calling for heat: no valid temperature (A10).` · `Not
   calling for heat: heat output fault (E12).` · `Not calling for heat:
+  setup check needed (E22). All calls are off.` · `Not calling for heat:
   frost protection is turned off. [ Turn heat on ]`. A cooling or fan
   channel fault of kind `open`, `no_response`, `link`, `no_output` or
   `short_g`, or a G short, does not stop frost heat (control-spec §5.3).
@@ -1589,7 +1672,8 @@ without a spec value, is a finding.
 | `R_FROST` | condition | Cooling: `⏸ Cooling held · frost protection`; W1 calling for frost: `● Calling for heat (frost protection)` | A60 |
 | `R_FAN_FAULT` | condition | `⏸ Cooling held · fan not responding` | E14 (`no_response`) / E24 |
 | `R_READBACK` | condition | `⏸ Cooling held · output check fault` | E16 |
-| `R_ADAPTER_CHECK` | condition (no time) | `⏸ Cooling held · adapter check failed` (adapter mode, while A75 is active; fan and heat continue) | A75 |
+| `R_ADAPTER_CHECK` | condition (no time) | `⏸ Cooling held · adapter self-test failed` (adapter mode, while A75 is active; fan and heat continue) | A75 |
+| `R_RECHECK` | condition (no time) | Y1: `⏸ Cooling held · adapter re-check needed`; G: `⏸ Fan held · adapter re-check needed` (adapter-side void; heat and frost continue) | E22 `recheck` |
 | `R_FAN_FIRST` | sequence (≤ 2 s) | `◔ Waiting · fan starts first` (no countdown; transient) | — |
 | `R_BOOT` | timer | Waiting detail `After restart` | — |
 | `R_MIN_OFF` | timer | Waiting detail `Compressor rest` (Y1), `Furnace rest` (W1), `Minimum off time` (demand) | — |
@@ -1613,7 +1697,7 @@ exist and have no wording.
 | `open` | `<Channel> unavailable · <Channel> not connected` (E12–E14 `open`; adapter `Adapter not found`, E24 `open`) |
 | `off_confirmed` | — (call word comes from `call`) |
 | `off_no_ac` | `⚠ No 24 V detected`; A71 after 60 s (bench). During a ride-through: nothing (display unchanged, §3.7) |
-| `settling` | Previous word held (bounded; E16 after `T_SETTLE_MAX`) |
+| `settling` | Previous word held (bounded; E16 after `T_SETTLE_MAX`). Two cases keep G's word with `call[G] = CALLING`: the mid-call M20 re-drive (≤ ~0.4 s, U16) and the A75 Reset re-test pause (bounded by `T_RETEST_PAUSE` 1.5 s, not `T_SETTLE_MAX`; the A75 card shows `Retesting the adapter…`, U15) |
 | `not_present` | Hidden |
 
 `confirm_scope` (`adapter` / `line`; switched channels confirm at their own
@@ -1639,7 +1723,7 @@ checks`, then Home with Waiting `After restart` and the A21 card (§3.7).
 |---|---|
 | `idle` | `Up to date · <ver>` |
 | `downloading(pct)` | `Downloading update <pct>%. Calls continue.` |
-| `ready_wait_idle` | `Update ready · installs when nothing is waiting` (Details: call, ending call, waiting/held demand, frost, fan overrun, setup or daily self-test) |
+| `ready_wait_idle` | `Update ready · installs when nothing is waiting` (Details: call, ending call, waiting/held demand other than an A75-only cooling hold, frost, fan overrun, setup or daily self-test) |
 | `restarting` | Full-screen `Installing update…` |
 | `verifying` | `Checking update…` |
 | `rolled_back(ver)` | A30 card `Restored version <ver>` |
@@ -1670,6 +1754,8 @@ frost` and `binary_sensor.<name>_frost_protection_active` on.
 | A21 `outage = unknown` (`outage_s` null) | `Off for an unknown time` (+ `· clock not set yet` while `time = unknown`) |
 | A21 `outage_max_s` set | `Off for up to N min` (rounded up; ≥ 120 min as `up to N h`), updated in place on the same card |
 | A21 `outage = combined` (+ reference to the latest A21) | Grouped into the latest A21 card: `Power was lost N times`, `Off for up to N min in total` (§3.7); listed in Details as `included in the total` |
+| E22 `kind` | `recheck`: `Adapter re-check needed` (channel scope, amber outline; heat and frost continue); `recheck_all` and the setup failures: red outline, all calls off |
+| A75 Reset re-test | No published field yet (§8.9 item 1). Until there is one, the UI shows `Retesting the adapter…` while its own Reset request is open and `out[G] = settling`, and `Retest pending` while the request is open and G or W1 is still calling |
 | `acked` | Card collapsed to banner; condition not cleared |
 | `report = not_sent` | `Not reported` |
 | `report = sent_to_broker` | `Sent · not confirmed by Home Assistant` |
@@ -1694,7 +1780,7 @@ installed`; alert cards never show a missing `Reported` as a failure.
   "thermostat call", never equipment state; for `line_only` the HA
   description is `fan call sent to adapter (not confirmed)`. While A75 is
   active `hvac_action` is never `cooling`; the HA card shows `Cooling held
-  · adapter check failed`.
+  · adapter self-test failed`.
 - A21 attributes: `outage_s` (null until a bound exists), `outage_max_s`
   (upper bound after sync) and `outage: combined` with the reference. HA
   text uses "up to", never an exact duration.
@@ -1705,52 +1791,51 @@ installed`; alert cards never show a missing `Reported` as a failure.
 
 ### 8.9 UX concerns about control-spec (for hw-firmware/hw-lead; not edited here)
 
-Closed earlier: v2 items 1–9 (control-spec v3) and v3 items 1–9
-(control-spec v4). v6 U8–U14 are applied (header list).
+Closed earlier: v2 and v3 items (control-spec v3, v4) and v4 items 1, 5, 6
+(control-spec v6). v7 U15–U19 are applied (header list).
 
-v4 items, status against control-spec v6:
+v5 items, status against control-spec v7 (lead rulings on UX v5 §8.9):
 
-| # (v4) | Concern | Status |
+| # (v5) | Concern | Status |
 |---|---|---|
-| 1 | Adapter check while A75 is latched | **Closed** (§2.7, F21): no start or progress during A75/E24; restart from step 1. UI in §4.7.1. |
-| 2 | A75 retest during a call | **Replaced by new item 1** (a real conflict, not just wording). |
-| 3 | A21 `combined`: reference field and group acknowledgement | **Open, tracked** (review F24 allows). UI groups and acknowledges the group (§3.7). |
-| 4 | `outage_s` vs `outage_max_s` | **Open, tracked.** UI renders either. |
-| 5 | Mid-call M20 change | **Closed** (§2.8): ISR clears the line, Y1 protective stop, Y1 `HELD (R_ADAPTER_CHECK)` not `FAULTED`, fan re-driven after `T_YG_QUIET`. UI in §4.4. Rendering of the 200 ms gap: new item 2. |
-| 6 | A23 hot vs NTC fault | **Closed for UX:** both are `holdup = hot` and clear the same way. UI uses one phrase, `too hot or its temperature sensor failed` (§3.7). |
+| 1 | A75 retest blocked by the cooling it holds | **Closed** (§2.8, §5.3, U15): `R_ADAPTER_CHECK`-only demand isn't pending; Reset may pause fan-only ≤ 1.5 s. UI in §4.14; the retest status itself is new item 1. |
+| 2 | Fan word through the `T_YG_QUIET` re-drive | **Closed** (§2.8, U16): `call[G]` stays `CALLING`, `out = settling`. UI in §4.4, §8.4. |
+| 3 | What counts as leaving the step | **Closed** (§2.7, U17). UI in §4.7.1, with a confirm on Back/Home/Lock. |
+| 4 | A void stops frost protection | **Closed** (§2.7, U18, U19): adapter-side void keeps W1 and frost; W1-side and fan-with-heat go to setup; A60 never suppressed. UI in §4.7.1. |
 
-Open, new in v5:
+Still open (v4 items 3 and 4; control-spec v7 leaves §2.9 unchanged):
 
-1. **A75 retest can be blocked by the cooling it holds.** §5.5 runs the
-   daily FB1 test only with no call on any channel **and none pending**, and
-   §2.5 counts `HELD` demand as pending. While A75 holds cooling and the room
-   stays warm, cooling demand is always `HELD (R_ADAPTER_CHECK)`, so the
-   retest that would lift the hold may never run; the user's Reset appears
-   to do nothing for as long as it is hot. UX proposal: demand held **only**
-   by `R_ADAPTER_CHECK` does not count as pending for the FB1 retest (the
-   line is idle by construction), and a Reset requested while fan-only runs
-   may pause the fan for the test (a few seconds, shown as `Retesting the
-   adapter…`). Until settled, Details shows `Retest pending · waits for no
-   call` and the A75 card stays.
-2. **Fan word during the `T_YG_QUIET` re-drive** after a mid-call M20. G is
-   briefly not driven (≥ 200 ms) before `fan` is re-driven `on_line_only`.
-   UX asks that `call[G]` stays `CALLING` through the re-drive (out
-   `settling` or equivalent), so the fan word goes `● Calling for fan` →
-   `◑ Fan call sent to adapter` without a `Not calling` frame. UI does not
-   debounce on its own (rule 26).
-3. **"Leaving the screen" as a protective abort (§2.7).** UX keeps the
-   screen on and the step screen in front for the whole step (no idle
-   timeout, no dimming below the day level, no night cap), so a display
-   timeout is never a "leave". Confirm firmware treats only navigation
-   (Back, Home, settings exit, PIN timeout) as leaving, and states what
-   happens to a step if the installer PIN session expires mid-step (UX
-   proposal: the step screen keeps the session alive while a step runs).
-4. **Voiding the record stops frost protection** until the check passes
-   (commissioning clears ARM). UX warns before saving (§4.7.1). For a boot
-   mismatch nobody chose, the unit sits in setup with frost off. Confirm
-   that this is intended for the adapter installation (Mercer Island,
-   forced air), or whether a boot-time hash mismatch should keep W1 frost
-   heat available. Lead decision.
+- **A21 `combined`:** §2.9 says the earlier A21s are marked `outage:
+  combined` "with a reference" to the latest one, but names no field, and
+  says nothing about acknowledging a group. UX groups them into one card
+  and `[ OK ]` acknowledges the group (§3.7); firmware to name the
+  reference field and confirm that acknowledging the latest A21
+  acknowledges the ones that point to it (on the device and in HA).
+- **`outage_s` vs `outage_max_s`:** §2.9 publishes `outage_s: null` while
+  unknown and sets `outage_max_s` after sync, but never says whether
+  `outage_s` is ever non-null. UX renders either and never shows an exact
+  length; firmware to say whether `outage_s` is retired (always null) or
+  means something else.
+
+New in v6:
+
+1. **The A75 retest status isn't published.** U15 has the UI show
+   `Retesting the adapter…`, `Retest pending · waits for no call` and a
+   "failed to run" result, but no §2 or §5.4 field carries them, so the
+   UI can only infer them from its own Reset request and `out[G]`. That
+   can't tell "failed" from "couldn't run", can't name what it waits for,
+   and HA sees none of it. Proposal: an A75 field `retest` ∈ {`idle`,
+   `pending(cause)`, `running`, `failed(t)`, `not_run(t)`}, cause ∈
+   {`w1`, `fan_overrun`, `commissioning`, `ride_through`}. §8.7 holds the
+   interim rule.
+2. **An adapter-side void can block updates for as long as it lasts.**
+   `R_RECHECK` holds count as pending for the OTA restart (§2.5 exempts only
+   `R_ADAPTER_CHECK`), so in warm weather, or in Fan mode, an update
+   waits until an installer runs the re-check. The YG line is idle by
+   construction during a void, as it is during A75. UX would prefer the
+   same exception for `R_RECHECK`-only holds; if declined, Details already
+   names the cause (`Update ready · installs when nothing is waiting`,
+   `cooling or fan held · adapter re-check needed`). Lead/firmware decision.
 ---
 
 ## 9. UX acceptance criteria (prototype, Gate 5 bench; proposals)
@@ -1768,7 +1853,10 @@ These need a physical prototype and a person; none is met yet.
 | Tasks | Family member and a first-time guest, unaided: read room temperature, change the setpoint, turn fan on/off (MI), state what "Waiting" means, find what an alert asks them to do |
 | Sensor display | Displayed temperature equals the value used by control (same source, same rounding) in firmware screenshots |
 | Adapter check | An installer (not the designer) completes the three-step observation check from the screens alone, on a simulated load first; a deliberately swapped Y/G pair on the bench is caught at step 1 and the failure screen is understood |
-| Adapter self-test failed | With the FB1 self-test failure injected on the bench (A75): firmware screenshots show `⏸ Cooling held · adapter check failed`, `◑ Fan call sent to adapter` in Fan mode, the A75 card, the adapter check refused, and cooling and `●` restored after a passing retest; a mid-call injection goes from `● Calling for cooling` to Held with no `unavailable` or `Not calling` frame; a person reads the A75 card and can say what still works |
+| A75 retest | On the bench with A75 injected: Reset with cooling held runs at once; Reset in Fan mode pauses the fan ≤ 1.5 s (logic-analyser trace) with the fan word unchanged and `Retesting the adapter…` shown; Reset during a heat call shows `Retest pending · waits for heat call to end` and runs by itself after; a forced pause overrun shows `Retest couldn't run` and the fan is called again |
+| Record void | For each hash field and both `Adapter or wiring replaced` answers (firmware screenshots): adapter-side shows the held cooling/fan words and the E22 `recheck` card with heat still calling; thermostat-side (and adapter-side with fan-with-heat on) shows the pre-save warning, setup and `recheck_all`; A60 is raised in both with the room below its limit |
+| Leaving the step | Back, Home and Lock during a step ask first and then stop at once; a display timeout, an alert card and a network loss during a step don't stop it (bench, simulated load) |
+| Adapter self-test failed | With the FB1 self-test failure injected on the bench (A75): firmware screenshots show `⏸ Cooling held · adapter self-test failed`, `◑ Fan call sent to adapter` in Fan mode, the A75 card, the adapter check refused, and cooling and `●` restored after a passing retest; a mid-call injection goes from `● Calling for cooling` to Held with no `unavailable` or `Not calling` frame; a person reads the A75 card and can say what still works |
 | Protective stop | In the adapter check, Stop and `Something else` turn the stepped output off at once on the bench load (logic-analyser trace with the screenshot), the screen reads `Stopped · all outputs off`, and the next attempt shows the compressor-rest countdown |
 | Several power cuts | Three power cycles with the network blocked, then the network restored: one grouped A21 card, `unknown` before sync and `up to N min in total` after (firmware screenshots) |
 | Clock unset | After a power cycle with the network blocked: no time of day shown anywhere, schedule shown paused, A31 at 10 min, stamps back-filled after the network returns (firmware screenshots) |
@@ -1789,12 +1877,12 @@ UX's part is the last two rows and the mounting-height question (Q3).
   bench so A75 and E24 `selftest` screens can be captured (§9).
 - **hw-mechanical:** 2.8" vs 3.5" face, Nest-mark coverage, matte cover,
   recessed service button, sensor tab away from the backlight and processor.
-- **hw-firmware:** §8 is checked one-to-one against control-spec v6 §2 and
-  §5.4; please answer §8.9 new items 1–3 (A75 retest vs held cooling, fan
-  word through the `T_YG_QUIET` re-drive, what counts as leaving the step
-  screen) and the tracked v4 items 3–4 (A21 `combined`, `outage_s`).
+- **hw-firmware:** §8 is checked one-to-one against control-spec v7 §2 and
+  §5.4; please answer §8.9 new item 1 (publish the A75 retest status) and
+  the two still-open items (A21 `combined` reference field and group
+  acknowledgement; whether `outage_s` is ever non-null).
   Fan hidden without G, no compressor timers in the demand profile,
   `call_confidence`/`call_reason`/frost sensor on HA.
-- **hw-lead:** Stefan questions Q6, Q11, Q21–Q24 (§7); §8.9 item 1 (A75
-  retest can be blocked by held cooling) and item 4 (frost off after a
-  boot-time record mismatch) need rulings.
+- **hw-lead:** Stefan questions Q6, Q11, Q21–Q24 (§7); §8.9 new item 2
+  (OTA blocked while an adapter-side void holds cooling or fan) needs a
+  ruling.
