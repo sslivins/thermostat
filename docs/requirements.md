@@ -94,12 +94,9 @@ sites) as a backstop; at Sun Peaks it is not expected to trigger.
 - Screen size and shape; always-on information vs wake on approach.
 - Repo is public; permanent product name to be chosen later.
 
-## Future compatibility (not v1 scope)
+## Out of scope: line voltage
 
-- **Line-voltage loads** (e.g. a friend's hydronic wall heaters with fans, today on a King
-  HW120-FS two-circuit 120 V thermostat): supported by installation, not by the thermostat.
-  A listed pilot relay with a built-in 120 to 24 VAC transformer (RIB-style) replaces the old
-  thermostat as the 120 V switch and supplies R and C; our thermostat drives its 24 VAC coil(s)
-  from W1 (and G if fan and valve are switched separately). Mount in a divided two-gang box or
-  a nearby concealed box; 120 V wiring by an electrician. The thermostat never handles line
-  voltage. Enclosure consideration: faceplate able to cover a two-gang box.
+- The thermostat supports 24 VAC systems only. No line-voltage (120/240 V) support is designed:
+  no line-voltage switching, no pilot-relay integration and no two-gang faceplate requirement.
+  Installers with line-voltage equipment may add their own listed 24 VAC pilot relay, but that
+  setup is not designed, documented or tested by this project.
