@@ -119,8 +119,10 @@ terminals and DNP footprints).
 - **Watchdog and ARM:** TPS3430 window watchdog fed by one 10–100 µs pulse per
   1 s tick (falling edges 950–1300 ms apart); WDO clears ARM and resets the
   MCU. A V_SYS supervisor drops every coil within ~10 ms of a rail collapse.
-- **Read-back:** contact and terminal sense strings detect welds, opens and
-  shorts; continuous idle weld/master detectors; dynamic pre-close test at boot
+- **Read-back:** contact and terminal sense strings (with a TS_HI comparator
+  that tells an outside feed from an open wire) detect welds, opens and
+  shorts; an open Y1 wire is not detectable at idle and is caught by the
+  commissioning cool test and the room-not-cooling check (M15); continuous idle weld/master detectors; dynamic pre-close test at boot
   and daily; coil-continuity bits. The **fault matrix (power-architecture
   §5.9) and timing/permission table (§5.10) are the single source**;
   control-spec §5 aligns to them.
