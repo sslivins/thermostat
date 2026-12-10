@@ -1068,8 +1068,8 @@ the v2 adapter (§2.8) or a new cable run.
 
 Each relay start counts towards its rated electrical life (requirements
 F10). Firmware keeps a persisted **operation counter per relay** and shows
-it in diagnostics; an end-of-life warning threshold comes with the relay
-choice [pending power5, P5-9]. The protection timers below already bound the
+it in diagnostics. It sets no limit; a service warning threshold, if any,
+comes with the relay choice [pending power5, P5-9]. The protection timers below already bound the
 start rate.
 
 Hysteresis, forced air [proposal]:
