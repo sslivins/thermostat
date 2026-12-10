@@ -10,7 +10,7 @@ Confirmed with Stefan on 2026-12-10 unless marked otherwise.
 | Cooling | Heat pump used for cooling only; no heat-pump heating, no dual fuel |
 | Heat and cool together | Never |
 | Wires at thermostat | `Rh` (24 VAC), `W1` (heat), `Y1` (cool), `G` (fan) |
-| C wire | **Assume a spare conductor gives C direct** (Stefan, 2026-12-10; to be confirmed on site). The furnace adapter stays a supported path for other houses (see Functional 7). |
+| C wire | **Assume a spare conductor gives C direct** (Stefan, 2026-12-10; to be confirmed on site). Houses without a C conductor need the furnace adapter, which is v2 (see Functional 7). |
 | Transformer | Single R wire, so assume one furnace transformer powering all calls (**unconfirmed**) |
 | Existing Nest | Power-steals on these wires with no clicking or battery problems reported (not a design target; see Functional 7) |
 
@@ -53,22 +53,28 @@ sites) as a backstop; at Sun Peaks it is not expected to trigger.
 6. Must keep controlling the house without Wi-Fi or Home Assistant.
 7. Power: **24 VAC C wire only; no power stealing** (Stefan, 2026-12-10, superseding the earlier steal-mode
    requirement, because stealing is unreliable on modern electronic furnace boards and the design is open source
-   for many houses). Two supported paths:
-   - **C direct:** a real C conductor (Sun Peaks, or any house with a spare conductor).
-   - **C via furnace adapter:** a companion open-source adapter board at the furnace that turns a 4-wire run
-     (R, W, Y, G, no C) into R, C, W and a multiplexed Y/G on the thermostat side (the same idea as the ecobee
-     PEK or Nest Power Connector). Fan-only, cooling-only and fan + cooling must all still work.
-   The installer sets the power path (MODE link plus setting, which must agree); the device never assumes a C wire
-   from a voltage reading alone. On loss of 24 VAC: Y off at once, all load terminals de-energised within 2.0 s of 24 VAC loss at the thermostat input, adapter included (ride-through
+   for many houses). **v1 requires a real C conductor** (Sun Peaks, Mercer Island via a spare conductor, or any
+   house with one). The **furnace adapter** (a companion board that creates C from a 4-wire R/W/Y/G run, like the
+   ecobee PEK or Nest Power Connector) **moves to v2** (Stefan, 2026-12-10). v1 must not preclude it (keep spare
+   connector pins), but v1 documents and boards carry no adapter design.
+   The device never assumes a C wire from a voltage reading alone. On loss of 24 VAC: Y off at once, all load
+   terminals de-energised within 2.0 s of 24 VAC loss at the thermostat input (ride-through
    window, enforced in hardware), then an orderly shutdown with one alert publish, powered by a small supercap
    hold-up (Stefan, 2026-12-10). The hold-up never keeps a call on beyond that window.
-   Adapter limits: no heat-pump heating (O/B), no multi-stage, single transformer only. The installer's
-   fan-only / cool / heat observation check is mandatory when commissioning an adapter.
+   v1 limits: no heat-pump heating (O/B), no multi-stage, single transformer only.
 8. Status shown on the device and in Home Assistant describes what the
    thermostat is **calling for**, not whether equipment is running, which it
    usually cannot observe.
 9. **Frost protection:** default 5 °C (Stefan, 2026-12-10). It calls for heat
-   in every mode, including Off, while heat is permitted.
+   in every mode, including Off, while heat is permitted. Only an admin can
+   change or disable it; guests cannot (Stefan, 2026-12-10).
+10. **Output switching: relays** (Stefan, 2026-12-10: quality and long life over
+   silence; the click is acceptable). Sealed PCB relays from a major
+   manufacturer, with an electrical life at the actual 24 VAC inductive load
+   (with contact protection) of at least **1,000,000 operations**, which covers
+   20 years at 6 cycles per hour on one channel. Datasheet life must be derated
+   for the real load, not taken at the resistive rating. Stuck or welded
+   contacts must be detected by read-back.
 
 ## Safety and protection (initial, to be refined in review)
 
@@ -76,20 +82,30 @@ sites) as a backstop; at Sun Peaks it is not expected to trigger.
 - Direct-equipment profile: compressor minimum off and minimum run time.
   Demand-signal profile: no plant protection (owned upstream).
 - Outputs go to a defined safe state on reset, brown-out or firmware hang.
-- No-call limit: at most 8 µA rms into any terminal that is not being called,
-  including the adapter's outputs.
+- No-call limit: at most 8 µA rms into any terminal that is not being called.
 - Single-fault overlap allowance between heat and cool: at most 30 ms at any
-  terminal, adapter included, once, then latched off (power-architecture v4.3).
+  terminal, once, then latched off.
 - The thermostat never passes current through an equipment input to power
-  itself (no power stealing). The adapter's Y/G multiplexing must not
-  false-trigger, chatter or half-energise any load it drives.
+  itself (no power stealing).
 - The furnace and the Sun Peaks plant keep their own safety controls; the
   thermostat only makes calls.
-- **The thermostat is not freeze protection.** "All calls off" is the safe
-  response when its control is untrustworthy, so unoccupied cold sites need
-  independent freeze protection and low-temperature alerting. Until that is
-  confirmed for Sun Peaks, Sun Peaks installation is on hold. The thermostat
-  adds its own persistent cold-room alert as a supplement.
+- **Freeze resilience (Stefan, 2026-12-10).** Mercer Island rarely freezes.
+  Sun Peaks has 5 zones, 5 thermostats and no manual way to heat a zone without
+  one, so a failed thermostat leaves a zone unheated. Design to avoid that:
+  - **Independent frost backstop** in each thermostat: a hardware circuit with
+    its own temperature sensor that calls W1 when the room falls below about
+    4 °C and releases with hysteresis. It works with the MCU, firmware, display
+    or Wi-Fi dead or hung, never closes Y, and goes through the hardware
+    heat/cool interlock. It cannot survive loss of 24 VAC or a failed W1 path.
+    A detected W1 short still blocks it.
+  - **Independent monitoring:** the Home Assistant integration alerts when any
+    thermostat is offline longer than a set time, or when an independent room
+    sensor (e.g. Shelly BLU) reads below the cold threshold.
+  - **Field recovery:** installation docs describe a manual heat override at
+    the zone controller (a labelled R–W switch) and recommend one spare
+    thermostat at multi-zone sites.
+  - Sun Peaks installation waits until the backstop passes its bench tests and
+    the monitoring alerts are in place.
 
 ## Open
 
@@ -98,8 +114,6 @@ sites) as a backstop; at Sun Peaks it is not expected to trigger.
 - Sun Peaks zone-controller model and input ratings; existing freeze
   protection and alerting there.
 - Screen size (square); always-on information vs wake on approach.
-- Whether guests may lower or disable frost protection.
-- Output switching: solid-state vs relay comparison requested (Stefan, 2026-12-10).
 - Bench testing by Stefan; instrument list to be agreed before Gate 5.
 - Repo is public; permanent product name to be chosen later.
 
