@@ -108,8 +108,8 @@ terminals and DNP footprints).
 
 ## Frost backstop (power-architecture §6)
 
-- Two NTCs in two comparator packages. **On below 4.0 °C, off above 6.0 °C
-  (± 0.7 K at the sensor)**; the second NTC must confirm (< 8 °C); a 30 °C
+- Two NTCs in two comparator packages. **On below 3.0 °C, off above 5.0 °C
+  (± 0.7 K at the sensor)**; the second NTC must confirm (< 7 °C); a 30 °C
   cut-out on either sensor removes a fail-on. Room-air thresholds are set after
   bench TH3 measures the enclosure offset.
 - Calls W1 through the normal K_M + K_C path and K_S at rest; never Y.
@@ -152,7 +152,8 @@ terminals and DNP footprints).
 - Untrusted firmware state → safe mode, all firmware calls off; the hardware
   backstop stays armed.
 - Frost protection 5 °C default, 5–12 °C (41–53 °F), admin or installer only;
-  floor = backstop on-threshold upper tolerance + 1 °C.
+  floor = backstop on-threshold upper tolerance + 1 °C (3.7 + 1 = 4.7 °C, so
+  the 5 °C default is valid).
 - **Home Assistant:** HACS custom integration with local push over WebSocket
   (hass-macon pattern); paired token, 2 clients max, admin-only frost changes.
   The integration raises offline (15 min) and cold-sensor (7 °C) alerts.

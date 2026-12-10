@@ -100,7 +100,8 @@ sites) as a backstop; at Sun Peaks it is not expected to trigger.
   one, so a failed thermostat leaves a zone unheated. Design to avoid that:
   - **Independent frost backstop** in each thermostat: a hardware circuit with
     its own temperature sensor that calls W1 when the room falls below about
-    4 °C and releases with hysteresis. It works with the MCU, firmware, display
+    3 °C and releases above about 5 °C (set so the 5 °C firmware frost default
+    sits above the backstop's worst-case on-threshold + 1 °C; lead ruling Q-F8). It works with the MCU, firmware, display
     or Wi-Fi dead or hung, never closes Y, and goes through the hardware
     heat/cool interlock. It cannot survive loss of 24 VAC or a failed W1 path.
     A detected W1 short still blocks it.
