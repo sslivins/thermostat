@@ -802,11 +802,11 @@ enclosure heating at 1 W delivered.
 |---|---|
 | False call on an electronic input (leakage, senses) | §2.5, §8.4; bench §6.2 |
 | Contactor fails to release / hold-in | §3.3; bench §6.1 |
-| W1/Y1 overlap | §8.2, §8.6; bench §6.4, §7 |
+| W1/Y1 overlap | §8.2, §8.6; bench §6.3, §7 |
 | Shorted switch, TVS or drive | §8.5; bench §7 |
-| Store exhaustion during cooling | §4.2, §7.4; bench §6.6 |
-| C-mode miswire call | §9.4; bench §6.8 |
-| Self-heating near the sensor | §3.2, §5.6; bench §6.9 |
+| Store exhaustion during cooling | §4.2, §7.4; bench §6.5 |
+| C-mode miswire call | §9.4; bench §6.7 |
+| Self-heating near the sensor | §3.2, §5.6; bench §6.8 |
 | Double faults outside the single-fault contract | §8.6 |
 | Patent exposure (Nest power-stealing patents) | personal one-off build; IP review if distributed (not legal advice) |
 
