@@ -1,26 +1,39 @@
-# UX and industrial-design direction (draft v1)
+# UX and industrial-design direction (draft v2)
 
-Status: **proposal by hw-ux, Gate 1 rework after review (issue #1, finding 9;
-wording for findings 6 and 7).** Design direction only: nothing here has
-been built, rendered on a panel or tried by a person. Numbers marked *est.*
-are estimates for hw-electronics/hw-mechanical to replace with datasheet
+Status: **proposal by hw-ux, Gate 1 round 2 (issue #1 delta finding 14;
+lead ruling 7595359999).** Design direction only: nothing here has been
+built, rendered on a panel or tried by a person. Numbers marked *est.* are
+estimates for hw-electronics/hw-mechanical to replace with datasheet
 calculations and then bench measurements. Panel families are examples;
 **availability, pricing and exact specifications are unverified**.
 
-Inputs read: `docs/requirements.md`, `docs/architecture.md` and
-`docs/power-stealing-study.md` on `docs/gate1` at `bdda4d4`; the Gate 1
-review (issue #1 comment 7593972072) and hw-lead assignment
-(7593994222). `docs/control-spec.md` (hw-firmware) was being written in
-parallel and was **not** available; §8 lists the assumptions this document
-makes about it. Nest is a usability reference only (what people already
-expect from a wall thermostat), not a design to copy.
+Inputs read: `docs/control-spec.md` v1 on `docs/gate1-control2` at
+`095f957` (§2 shared state map, §3, §5.4, §5.7, §7.3–7.4), and
+`requirements.md`, `architecture.md`, `power-stealing-study.md` from
+`docs/gate1` at `fb15673`; the delta review (issue #1 comment 7595342773),
+the lead ruling (7595359999) and hw-firmware's note (7595569429). Nest is a
+usability reference only, not a design to copy.
 
-Changes from v0: status words describe **calls/demands this thermostat
-sends**, never equipment running (§4.0); one profile contract for Mercer
-Island (direct equipment) and Sun Peaks (demand signal) (§0); C-wire loss and
-OTA wording aligned with the power design (§3.6, §4.13); persistent,
-actionable fault and low-temperature alerts (§4.17); UX acceptance criteria
-(§9); state mapping assumptions for the control spec (§8).
+**Authority:** `control-spec.md` §2 is the single state map for firmware, UI
+and HA. This document defines **words and layout only**. Where the two
+disagree, control-spec governs behaviour and this document is corrected;
+UX concerns about §2 are listed in §8.8, not edited into the spec.
+
+**First bench baseline** (lead ruling): logic rail from isolated DC
+injection (`power = dc_injected`). Steal-mode and C-mode screens below
+are **[later rev]** like their control-spec states.
+
+Changes from v1: C loss has no fallback to stealing (§3.6); OTA admission
+follows control-spec §2.5 (§3.6, §4.13); A10 keeps fan-only (§4.10);
+"Calling" needs `on_confirmed`, new "call sent · can't confirm" (§4.0);
+Off shows frost protection (§4.1, §4.17); "Reported" needs
+`ha_acknowledged` (§4.17); §8 maps one-to-one onto control-spec §2;
+steal-mode cooling follows the cooling admission policy (§3.4).
+
+Changes from v0 (kept): status words describe **calls/demands this
+thermostat sends**, never equipment running; one profile contract for Mercer
+Island (direct) and Sun Peaks (demand); persistent, actionable alerts; UX
+acceptance criteria (§9).
 
 ---
 
@@ -39,7 +52,7 @@ Facts are from `requirements.md` (Stefan, 2026-12-10) unless marked.
 | G | Fan call; **fan-only one tap from Home** | Absent: **no fan anywhere** (screen, settings, HA) |
 | Who protects equipment | Thermostat applies compressor min-off/min-run and furnace min-run [fact; values provisional] | Zone controller and ECO-0600 plant [fact]; thermostat applies **no compressor timers** to zone demands |
 | Response speed | Forced air, minutes | Radiant, hours [fact] → "slow system" wording (§4.15) |
-| Condensation | Not applicable | Mixing valve upstream handles dew point [fact]; thermostat backstop is configurable and **not expected to fire** (§4.16) |
+| Condensation | Not applicable | Mixing valve upstream handles dew point [fact]; thermostat backstop is a configurable secondary that can still trip (§4.16) |
 | Units | °F [**assumption**, Q13] | °C [fact] |
 | Users | Family | Family and guests |
 
@@ -54,7 +67,7 @@ profile, terminals, power mode and units. It is not two products.
 | Known to the thermostat | Not known (no plant feedback) |
 |---|---|
 | Its own mode and setpoint | Whether the furnace, condenser, blower, pump or heat source is running |
-| Whether it is **calling** on W1/Y1/G (commanded state, confirmed by per-channel switch read-back) | How long the plant takes to respond, or whether a zone controller accepted the demand |
+| Whether it is **calling** on W1/Y1/G: commanded state, and whether read-back **confirms** the switch is closed with 24 VAC present (`on_confirmed`) or **can't confirm** it (`on_unconfirmed`, no AC reference) | How long the plant takes to respond, whether a zone controller accepted the demand, or whether a load draws current |
 | Remaining time on **its own** timers (min-off, min-run, changeover, restart lockout) | Delays inside the furnace, condenser, zone controller or plant |
 | Its sensor readings and their age | Whether every surface is safe from condensation (a humidity reading alone cannot show that) |
 | Its power source state as reported by the power manager | Whether an alert sent to HA reached a person |
@@ -212,9 +225,16 @@ behaviour:
 - hw-electronics should reserve energy for one minimal frame above the
   control reserve, so a touched thermostat is not simply unresponsive in
   Critical.
-- Harvest varies with call state (idle vs active steal, and a reduced-power
-  mode during cooling if active steal is not proven). The UI must not show
-  a fault just because a call is active.
+- Harvest varies with call state; in steal mode a cooling call runs on the
+  store under the cooling admission policy (control-spec §3.7, [later rev]). The UI must not show a fault
+  just because a call is active; it shows the admission result instead
+  (`Cooling held · not set up for this power mode` or `Cooling waiting ·
+  charging`, §4.0).
+- The tiers map to control-spec `power`: Normal = `steal_normal`, Reduced =
+  `steal_reduced`, Critical = `steal_critical` (cooling ends, A20; heat and
+  fan continue), Floor = `steal_floor` (calls end Y1, G, W1; dark). All
+  are **[later rev]**: the first bench build is `dc_injected` and shows
+  `Bench power` with no tiers.
 - Illustrative only (est.): screen-on ~300 mW × 8 s GLANCE ≈ 2.4 J per
   walk-by. Rate limit (proposal): ≤ 1 approach-GLANCE per 60 s; continued
   motion extends it up to 20 s.
@@ -232,53 +252,61 @@ behaviour:
 
 ### 3.6 Power modes: C wire vs power stealing
 
-Aligned with the power design (`architecture.md` Power; study §§2.3, 7).
-The power mode is a power-manager state. The UI shows it; it does not
-decide it.
+Aligned with control-spec §2.4 (power) and §2.5 (OTA admission). The power
+mode is a power-manager state. The UI shows it; it does not decide it.
 
-| Behaviour | Steal mode (Mercer Island) | C-wire mode (Sun Peaks) |
-|---|---|---|
-| Default display | DARK | DARK |
-| Approach wake | Optional, rate-limited, off at night (alerts excepted) | On, no rate limit; off at night (alerts excepted) |
-| `T_glance` / `T_active` | 8 s / 30 s | 20 s / 60 s |
-| Settings/pairing screens | Time out; pause when energy is short | Stay on until left |
-| Always-on glance | Not offered unless Stefan accepts cost and display option (§3.5) | Offered, **off by default**: dim Home by day; at night off or very low cap |
-| Energy tiers (§3.4) | Apply | Not shown while C power is present |
-| OTA download | Only when store ≥ 80 %, chunked with pauses | No store threshold |
-| OTA restart | Only when **no call is active** and the store holds the restart reserve | Only when **no call is active** |
-| Settings › Power | `Power: from control wires (no C)` · energy level · savings in effect | `Power: C wire (set by installer) · voltage present` |
+| Behaviour | Bench (`dc_injected`, first build) | Steal mode (Mercer Island) [later rev] | C-wire mode (Sun Peaks) [later rev] |
+|---|---|---|---|
+| Default display | DARK | DARK | DARK |
+| Approach wake | As C mode | Optional, rate-limited, off at night (alerts excepted) | On, no rate limit; off at night (alerts excepted) |
+| `T_glance` / `T_active` | 20 s / 60 s | 8 s / 30 s | 20 s / 60 s |
+| Settings/pairing screens | Stay on until left | Time out; pause when energy is short | Stay on until left |
+| Always-on glance | Offered for bench use, off by default | Not offered unless Stefan accepts cost and display option (§3.5) | Offered, **off by default**: dim Home by day; at night off or very low cap |
+| Energy tiers (§3.4) | None (test hooks only) | Apply | Not shown while `c_ok` |
+| OTA download | Any time (aborted if it would exceed the blocking budget) | Only when **every channel is Not calling and** the energy check passes (≥ 1.5 × update energy plus call energy). A new demand stops the download; it resumes later. A call is never delayed for an update. | Any time, as bench |
+| OTA restart | Only when every channel is Not calling (frost included) | Same energy check, re-tested, and every channel Not calling | Only when every channel is Not calling |
+| Settings › Power | `Bench power` (shown also as a small status chip on Home so a bench unit is never mistaken for an installed one) | `Power: from control wires (no C)` · energy level · savings in effect | `Power: C wire (set by installer) · voltage present` |
+| C lost / C mismatch | — | — | No OTA download or restart |
 
-Rules that do **not** relax with a C wire: dark by default, static screens,
-wake-only first touch, control first.
+Rules that do **not** relax with a C wire or on the bench: dark by default,
+static screens, wake-only first touch, control first.
 
 **C wire identity is installer-attested.** Voltage on the C terminal is
 corroboration only; the UI never says `C wire detected`. It says
 `C wire: set by installer` plus `voltage present` / `no voltage`.
 
-**Loss of C power** (installer set C mode, no voltage now). Per the lead's
-power direction the device drops to **reduced power** and runs from its
-store, using steal harvest **only** where steal is enabled and verified for
-that profile and wiring (the power design decides; harvesting from Sun Peaks
-zone-controller inputs is unverified and locked out until qualified). The
-UI shows a persistent alert (§4.17):
+**Loss of C power** (`power = c_lost`: installer set C mode and fitted the
+link, no R–C voltage now). There is **no fallback to power stealing**.
+Control continues on the energy store and calls follow the store's energy
+bands (control-spec §2.4): as the store drains, cooling ends first (A20),
+and at the floor every call ends (cooling, then fan, then heat) and the
+screen goes dark. The device publishes this alert once if it is connected,
+then turns Wi-Fi and Bluetooth off; touch shows only the minimal frame
+(§4.12). No update is downloaded or installed. At Sun Peaks losing C most
+likely means the transformer is down, so the zone controller is probably
+unpowered too; the alert says that.
 
 ```
 ┌──────────────────────────────────────────────┐
 │ ⚠ No power on the C wire                A21  │
-│ Running on reserve power. Screen and Wi-Fi   │
-│ are limited.                                 │
-│ If reserve runs out, all calls turn off and  │
-│ the screen goes dark.                        │
-│ Check the C wire at the thermostat and at    │
-│ the zone controller / transformer.           │
-│ Since 14:02 · Reported to Home Assistant     │
+│ Running on stored energy. It does not        │
+│ switch to the heating wires for power.       │
+│ Wi-Fi and Bluetooth are off; when the store  │
+│ runs out all calls end and the screen goes   │
+│ dark.                                        │
+│ Check the 24 V transformer and the C wire at │
+│ the thermostat and zone controller.          │
+│ Since 14:02 · Sent · not confirmed by HA     │
 │ [ Details ]                          [ OK ]  │
 └──────────────────────────────────────────────┘
 ```
 
-The text follows the actual power-manager state: if a verified steal path
-is active, the second line becomes `Running on power from the control
-wires (reduced).` The device never silently switches power mode.
+The reporting line shows exactly one of the §4.17 reporting words; because
+the radio turns off right after the single publish, `Sent · not confirmed
+by Home Assistant` is the usual best case here. On the minimal frame the
+alert is reduced to `⚠ No C power · stored energy`. The device never
+silently switches power mode. `c_mismatch` (link and settings disagree)
+shows E22 (§4.17) with all outputs off.
 
 ---
 
@@ -300,16 +328,24 @@ observed (§0.2).
 
 **Status vocabulary** (fixed; generic so it maps onto the control spec, §8):
 
-| Word on screen | Meaning (evidence) | Example |
+| Word on screen | Meaning (evidence; control-spec `call` / `out`) | Example |
 |---|---|---|
-| **Calling for heat / cooling / fan** | That output is commanded on **and** its read-back confirms the switch is closed | `● Calling for heat` |
-| **Not calling** | Mode on, no call needed | `○ Not calling · at 20°` |
-| **Waiting** | Call needed, held by **this thermostat's** timer; remaining time is exact | `◔ Waiting · cooling call in about 4 min` |
-| **Ending** | Call no longer needed but held on by a minimum-run timer | `◔ Ending · heat call ends in about 2 min` |
-| **Held** | Call needed, blocked by a condition with no fixed end (condensation backstop, missing input, power) | `⏸ Held · condensation backstop` |
-| **Off** | Mode off; no calls | `Off` |
-| **Unavailable** | Mode cannot run (fault, lockout, not configured) | `Cooling unavailable · output fault` |
-| **Output fault** | Command and read-back disagree | §4.14 |
+| **Calling for heat / cooling / fan** | `CALLING` **and** `out = on_confirmed`: switch closed and 24 VAC present. Not proof the equipment runs. | `● Calling for heat` |
+| **… call sent · can't confirm** | `CALLING` and `out = on_unconfirmed`: commanded on, but there is no 24 V reference to confirm it. Icon is hollow, not filled. After 10 min alert A70. | `◌ Heat call sent · can't confirm` |
+| **Not calling** | `NOT_CALLING`, mode on | `○ Not calling · at 20°` |
+| **Waiting** | `WAITING`: call needed, held only by **this thermostat's** timer; remaining time is exact | `◔ Waiting · cooling call in about 4 min` |
+| **Ending** | `ENDING`: no longer needed, held on by minimum-run, demand minimum-on or fan overrun; exact time | `◔ Ending · heat call ends in about 2 min` |
+| **Held** | `HELD`: call needed, blocked by a condition with no fixed end; reason always shown (§8.3) | `⏸ Cooling held · condensation backstop` |
+| **Off** | `mode = off` (frost wording §4.1) | `Off`, `Off · frost protection 7°` |
+| **Unavailable** | `FAULTED`, or mode not installed / not admitted | `Cooling unavailable · output fault` |
+| **Output fault** | `out = contradicted` (read-back disagrees with command) → E12/E13/E14 | §4.14 |
+| **No 24 V detected** | Outputs off and `out = off_unknown` on every channel (no AC seen); alert A71 after 60 s | `⚠ No 24 V detected` |
+
+`out = settling` (just after a switch edge) keeps the **previous word** so
+the line does not flicker. `out = not_configured` channels are hidden.
+When a timer and a condition both apply, the line shows **Held** with the
+reason; the timer is in the detail text (`also waiting 3 min for minimum off
+time`).
 
 Profile-specific detail (tap the status line):
 
@@ -372,8 +408,21 @@ Sun Peaks (demand, no G):
   condition clears (§4.17).
 - **Fan shortcut** only when G is configured. Without G the space stays
   empty.
-- In **Off**: setpoint control replaced by `Off · no calls` with
-  `[ Turn on ]` → Mode.
+- In **Off**: setpoint control replaced by the Off line plus
+  `[ Turn on ]` → Mode. The Off line follows `frost`:
+  - `disabled`: `Off`
+  - `armed`: `Off · frost protection 7°C` (frost setpoint in the device
+    unit, e.g. `41°F` at Mercer Island)
+  - `active`: `● Off · calling for heat (frost protection)` on the status
+    band with the A60 banner (§4.17). Heat is still a confirmed-call word:
+    if `out = on_unconfirmed` it reads `◌ Off · heat call sent (frost
+    protection) · can't confirm`.
+- In **Cool** or **Fan** mode with frost `active`: cooling is shown
+  `⏸ Cooling held · frost protection`, the fan keeps its own word, and the
+  heat call is shown on a second status line `● Calling for heat (frost
+  protection)`.
+- In **safe mode** frost protection does not run: the Off line reads
+  `All outputs off · safe mode` with E21 (§4.17), never `frost protection`.
 
 ### 4.2 Adjust setpoint
 
@@ -419,6 +468,12 @@ at ~4 steps/s). While adjusting, the setpoint becomes the large number:
   **Heat, Cool, Off**. A mode whose output isn't configured is **hidden**.
 - Configured but currently unavailable (fault, lockout): shown disabled with
   a reason line; tapping shows the reason.
+- **Steal-mode cooling [later rev]:** until Stefan sets the cooling energy
+  policy (control-spec §3.7), Cool stays selectable but the call is `⏸
+  Cooling held · not set up for this power mode` with an installer hint
+  (`Installer: set cooling energy limit`). Once set, a short store shows
+  `◔ Cooling waiting · charging` (no countdown; the time is not known).
+  Never on bench power or C power.
 - Selecting a mode applies it (no confirm) and returns to Home.
 - **Changeover is never shown as immediate.** The Mode screen shows the
   control spec's answer for both calls, e.g. MI:
@@ -443,7 +498,7 @@ settings and HA fan entities are **hidden, not disabled**.
 │                       │   Until stopped   │  │
 │                       └───────────────────┘  │
 │──────────────────────────────────────────────│
-│ ● Calling for fan          [ Stop fan → Heat ]│  returns to previous mode
+│ ● Calling for fan         [ Stop fan → Heat ]│  returns to previous mode
 └──────────────────────────────────────────────┘
 ```
 
@@ -451,9 +506,12 @@ settings and HA fan entities are **hidden, not disabled**.
   the mode it returns to. Any heat/cool call ends per the control spec's
   transition rules, shown as in §4.3.
 - Optional duration (proposal): `Until stopped · 1 h · 4 h` (Q2).
-- `Calling for fan` only after G read-back confirms. Detail text:
-  `The thermostat is calling for the fan on G. It can't see whether the
-  blower is running.`
+- `Calling for fan` only when G is `on_confirmed`; otherwise `◌ Fan call
+  sent · can't confirm`. Detail text: `The thermostat is calling for the
+  fan on G. It can't see whether the blower is running.`
+- In Cool mode the fan call comes first. If G is not confirmed within 2 s
+  the cooling call is not started: `⏸ Cooling held · fan call not
+  confirmed` plus E14 (§4.14).
 
 ### 4.5 Schedule (minimal proposal)
 
@@ -469,11 +527,11 @@ only if the controller does that (Q4).
 ```
 ┌──────────────────────────────────────────────┐
 │ Temperature source                    [ ✕ ]  │
-│ (•) Hall (built-in)       21.5°   now         │
-│ ( ) Bedroom  BLU H&T      20.1°   6 min  ▮▮▮▯ │  battery
-│ ( ) Kitchen  BLU H&T      —       2 h ⚠ stale │
-│ ( ) Average of selected…                      │
-│ If chosen sensor goes quiet: use Hall         │
+│ (•) Hall (built-in)       21.5°   now        │
+│ ( ) Bedroom  BLU H&T      20.1°   6 min ▮▮▮▯ │  battery
+│ ( ) Kitchen  BLU H&T      —       2 h ⚠ stale│
+│ ( ) Average of selected…                     │
+│ If chosen sensor goes quiet: use Hall        │
 └──────────────────────────────────────────────┘
 ```
 
@@ -516,7 +574,7 @@ Sun Peaks:
           (radiant cooling)
  G        Not connected → Fan hidden        —
  Profile: Demand signal · radiant · slow system
- Condensation backstop: On (not expected to trigger here)
+ Condensation backstop: On (mixing valve is primary; backstop can still trip)
 ```
 
 **First-boot setup** (units and profile/terminals required; rest skippable):
@@ -561,25 +619,35 @@ equipment without the authorization defined in the hardware gates.
 | Chosen BLE sensor older than its stale threshold (control spec) | Source amber: `Bedroom · 32 min ⚠` |
 | Past fallback threshold | `Using Hall — Bedroom not heard since 13:30` |
 | BLE battery low | Badge on Sensors; HA attribute |
-| Built-in sensor fault, BLE valid | `Built-in sensor fault — using Bedroom` + alert A1x |
-| **No valid temperature** | Persistent alert (below) |
+| Built-in sensor fault, BLE valid | `Built-in sensor fault — using Bedroom` + alert A11 |
+| Chosen BLE sensor lost, built-in valid | `Using Hall — Bedroom lost` + alert A12 |
+| **No valid temperature** | Persistent alert A10 (below) |
+
+Stale thresholds are the control spec's and differ by power mode (BLE
+sensors are read less often in steal mode); the UI shows the age, not the
+threshold.
 
 Without a valid reading the measured value is `—`, never the last value.
 
 ```
 ┌──────────────────────────────────────────────┐
 │ ⚠ No valid temperature reading          A10  │
-│ All calls are off. This thermostat is not    │  ← matches the actual
-│ heating or cooling the house.                │    fail-off behaviour
-│ Since 03:12 · Not reported (offline)         │
+│ Heat and cooling calls are off. This         │  ← control-spec A10
+│ thermostat is not heating or cooling the     │
+│ house. Fan-only still works.                 │  ← only if G configured
+│ Since 03:12 · Not reported                   │
 │ Check: built-in sensor, Bluetooth sensors.   │
 │ [ Choose sensor ]   [ Details ]     [ OK ]   │
 └──────────────────────────────────────────────┘
 ```
 
-If the control spec defines a different behaviour for a profile, the text
-follows it; the UI never promises freeze protection the device does not
-provide (§4.17).
+- In Fan mode the fan call continues (`● Calling for fan`); the alert banner
+  sits above it. Without G (Sun Peaks) the `Fan-only still works` line is
+  omitted.
+- Frost protection needs a temperature, so it cannot act during A10; Details
+  says so: `Frost protection can't run without a temperature reading.`
+- The UI never promises freeze protection the device does not provide
+  (§4.17).
 
 ### 4.11 Timer holds (direct profile)
 
@@ -596,39 +664,52 @@ provide (§4.17).
 - **Demand profile: no compressor timers.** Sun Peaks shows Waiting/Ending
   only for timers the demand profile defines (e.g. a minimum cycle, if any).
 
-### 4.12 Energy (steal mode)
+### 4.12 Energy (steal mode) [later rev]
 
-Reduced: energy icon; tap: `Saving energy: screen dimmer and wakes on touch;
-Wi-Fi updates less often; Bluetooth sensors may update less often. Calls are
-not reduced.` (The last sentence must match the power manager; if a tier
-ever limits calls, the text says so.)
+Not shown on bench power or C power. Maps to `power = steal_*` (§3.4).
 
-Critical minimal frame (lowest brightness, ~3 s):
+Reduced (`steal_reduced`): energy icon; tap: `Saving energy: screen wakes on
+touch only; Wi-Fi reconnects less often; Bluetooth sensors may update less
+often; updates wait. Calls are not reduced.`
+
+Critical (`steal_critical`) and C lost (`c_lost`) minimal frame (lowest
+brightness, ~3 s, on touch only):
 
 ```
 ┌──────────────────────────────────────────────┐
-│ Low power · screen limited                   │
+│ Low stored energy · screen limited           │  or `No C power · stored energy`
 │ Heat to 70°   ·   Inside 68°F                │
-│ ● Calling for heat                           │  actual call state
-│ ⚠ A10 No valid temperature  (if any alert)   │
+│ ● Calling for heat                           │  actual call word (§4.0)
+│ ⚠ A20 Cooling stopped: low energy            │  highest active alert
 └──────────────────────────────────────────────┘
 ```
 
-No "screen back in N min" unless the power manager gives a time.
+- In Critical, cooling ends as a protective stop and no new cooling call
+  starts (A20 `Cooling stopped: not enough stored energy. Heat and fan
+  continue.`). Heat and fan calls continue.
+- Floor (`steal_floor`): every call ends (cooling, then fan, then heat) and
+  the screen stays dark. After recovery, A20 `Calls stopped: power ran
+  out at 02:10` is shown until acknowledged.
+- No "screen back in N min" unless the power manager gives a time.
 
 ### 4.13 Update
 
-- **Download:** steal mode only with store ≥ 80 % (chunked); C mode
-  unrestricted. Status icon; Settings shows `Downloading update 45%. Calls
-  continue.`
-- **Restart:** only when no call is active (both modes) and, in steal mode,
-  the store holds the restart reserve. Otherwise: `Update ready · will
-  install when no call is active` / `… when enough power is stored`.
-- Restart screen: `Installing update — back in about 1 min. All calls are
-  off during restart.` Direct profile adds, if the control spec applies a
-  restart lockout: `Cooling may wait up to 5 min after restart.`
-- **Rollback:** persistent notice A30 `Update didn't start correctly.
-  Restored version 1.2.3.` until acknowledged; reported to HA.
+Words follow control-spec `ota` (§2.5); admission is the spec's, not the
+UI's (§3.6 table).
+
+| `ota` | Settings › Update / status icon |
+|---|---|
+| `idle` | `Up to date · 1.2.3` |
+| `downloading(pct)` | `Downloading update 45%. Calls continue.` Steal mode: if a call starts, `Download paused · resumes when no call is active` |
+| `ready_wait_idle` | `Update ready · installs when no call is active` (frost-protection heat counts as a call) |
+| `ready_wait_energy` [later rev] | `Update ready · waiting for enough stored energy` |
+| `restarting` | Full screen: `Installing update — back in about 1 min. All calls are off during restart.` Direct profile adds `Calls may wait up to 5 min after restart (equipment protection).`; demand profile `… up to 10 min …` (boot starts every min-off timer). |
+| `verifying` | Status icon `Checking update…`; Settings: `New version 1.3.0 running · checking (about 10 min)`. Calls work normally; boot timers show as Waiting. |
+| `rolled_back(ver)` | Persistent alert A30 `Update didn't pass its checks. Restored version 1.2.3.` until acknowledged |
+| any, `power = c_lost` / `c_mismatch` | `Updates paused · power problem` |
+
+- Steal mode never says `downloading` while a call is active, and an update
+  never delays a call.
 - Automatic vs tap-to-install: Q5.
 
 ### 4.14 Faults
@@ -640,15 +721,65 @@ Template (all faults and alerts):
 │ ⚠ Heat output fault                     E12  │  what, words + code
 │ Heat calls are off for safety.               │  what the device did
 │ Cooling and fan calls are still available.   │  what still works
-│ Since 14:02 · Reported to Home Assistant     │  when; reporting state
+│ Since 14:02 · Reported to HA at 14:03        │  when; reporting state
 │ Call the owner and quote E12.                │  what to do
 │ [ Details ]                          [ OK ]  │
 └──────────────────────────────────────────────┘
 ```
 
 - "Still available" lists only functions the control spec keeps enabled in
-  that fault.
+  that fault. Untrustworthy-class faults (E10, E11, E15, E20, E21, E22)
+  say `All outputs are off.` and nothing is listed as available.
 - Codes are documented so a guest can read one to Stefan by phone.
+- Latched output faults are re-armed **only by the installer on the
+  device**; the card says `Installer reset needed` and HA shows no reset.
+
+**Confidence alerts** (control-spec §2.3):
+
+```
+┌──────────────────────────────────────────────┐
+│ ⚠ Can't confirm calls                   A70  │
+│ The heat call has been sent for 10 min, but  │
+│ the thermostat can't see 24 V to confirm it. │
+│ It keeps calling. Heating may or may not be  │
+│ running.                                     │
+│ Since 14:12 · Not reported                   │
+│ Check the 24 V transformer and wiring.       │
+│ [ Details ]                          [ OK ]  │
+└──────────────────────────────────────────────┘
+```
+
+- The status line already reads `◌ Heat call sent · can't confirm` from
+  the first second; A70 only adds the persistent card after 10 min.
+- A71 `No 24 V detected on the wires`: `Outputs are off and no 24 V is
+  seen. The heating/cooling transformer may be off or a fuse blown. Calls
+  can't reach the equipment.` Next step: check the transformer, the
+  furnace door switch (MI), or the zone controller power (SP).
+
+**Code list (wording owned here; numbering per control-spec §5.4):**
+
+| Code | Title on screen | What still works (line 3) |
+|---|---|---|
+| A10 | No valid temperature reading | Fan-only (if G) |
+| A11 | Built-in sensor fault | Control on a Bluetooth sensor if one is valid |
+| A12 | Bluetooth sensor lost | Control on the built-in sensor |
+| A20 | Calls stopped: low stored energy [later rev] | Heat and fan (Critical); nothing (Floor) |
+| A21 | No power on the C wire [later rev] | Calls on stored energy, until it runs out |
+| A30 | Update rolled back | Everything, previous version |
+| A40 | Cooling held · condensation backstop | Heat, Off |
+| A41 | Cooling held · humidity reading too old | Heat, Off |
+| A50 | Restarted 3 times in 30 min | Per control state; safe mode follows if it repeats (E21) |
+| A60 | Room is cold / frost protection heating | Shows the heat call word |
+| A61 | Heat call not warming the room | Heat call continues |
+| A70 | Can't confirm calls | Calls continue unconfirmed |
+| A71 | No 24 V detected on the wires | — |
+| E10 | Safety cut-off fault | Nothing: all outputs off |
+| E11 | Interlock fault | Nothing: all outputs off |
+| E12/E13/E14 | Heat / cooling / fan output fault | The other configured outputs (E14 also holds cooling on MI) |
+| E15 | Safety self-test failed | Nothing: all outputs off |
+| E20 | Installer settings invalid | Nothing: all outputs off |
+| E21 | Safe mode | Nothing: all outputs off, **frost protection included** |
+| E22 | C wire setting mismatch / commissioning failed | Nothing: all outputs off |
 
 ### 4.15 Slow systems (radiant, Sun Peaks)
 
@@ -660,34 +791,41 @@ Template (all faults and alerts):
   show the slow-system note once; no confirm.
 - Turning heat off: `Heat demand off. Radiant floors keep giving off heat
   for a while.`
-- If the controller cycles demand (long cycles, later predictive shut-off),
-  the status line shows the actual demand state with a reason the control
-  spec provides (e.g. `○ Not calling · slow-system cycle`), never `Calling`
-  while the output is off.
+- If the controller ends demand early (later predictive stop, reserved
+  reason in the control spec), the status line shows the actual call state
+  with that reason (e.g. `○ Not calling · stopping early, floor still
+  warm`), never `Calling` while the output is off.
+- `A61 Heat call not warming the room` after the control spec's limit (6 h
+  radiant, 45 min forced air): `The heat call has been on for 6 h and the
+  room has not warmed. The plant may not be responding. Check the zone
+  controller and heat source.`
 
 ### 4.16 Condensation backstop (radiant cooling)
 
-At Sun Peaks the mixing valve keeps supply water above the dew point; the
-thermostat's backstop is configurable and **not expected to fire**. So if
-it fires there, something upstream may be wrong. Treat it as an alert, not a
-normal pause.
+At Sun Peaks the mixing valve keeps supply water above the dew point and is
+the primary protection; the thermostat's backstop is a configurable
+secondary. It **can** trip on humid days that the valve handles, and it
+trips whenever its inputs are too old. Treat it as an alert so repeats are
+noticed, but do not imply that something is broken.
 
 ```
 ┌──────────────────────────────────────────────┐
 │ ⚠ Cooling held · condensation backstop  A40  │
 │ Room 26.0°C, 64% RH. The thermostat stopped  │
-│ calling for cooling. At this site the mixing │
-│ valve normally prevents this.                │
+│ calling for cooling to avoid condensation.   │
+│ The mixing valve is the main protection;     │
+│ this is a second check.                      │
 │ Cooling demand resumes when the backstop     │
 │ clears. Tell the owner if this repeats.      │
-│ Since 15:20 · Reported to Home Assistant     │
+│ Since 15:20 · Sent · not confirmed by HA     │
 │ [ Details ]                          [ OK ]  │
 └──────────────────────────────────────────────┘
 ```
 
-- Status line while active: `⏸ Held · condensation backstop`.
-- Stale/missing humidity with the backstop enabled: `⏸ Held · no recent
-  humidity reading` (if the control spec inhibits cooling then; expected).
+- Status line while active: `⏸ Cooling held · condensation backstop`.
+- Stale/missing humidity or surface input with the backstop enabled:
+  `⏸ Cooling held · humidity reading too old` plus A41. Neither A40 nor A41
+  can be overridden from the screen or HA; heating is never affected.
 - The UI never says surfaces are safe or dry. It reports only that the
   backstop is or isn't holding the call.
 - Thresholds/margins are the control spec's; Details shows the inputs used
@@ -703,32 +841,48 @@ normal pause.
 | Acknowledge | `OK` collapses the full card to a Home banner; it does **not** clear an active condition. |
 | Cleared | When the condition clears, the banner becomes `Resolved 16:40` for the next wake, then moves to Settings › Alerts history. |
 | Times | Start time and clear time as recorded by the device. No predictions. |
-| Reporting | `Reported to Home Assistant at 14:05` only after HA acknowledges, else `Not reported (offline)`. Never "owner notified". |
+| Reporting | Exactly one of, per control-spec `report`: `not_sent` → `Not reported`; `sent_to_broker` → `Sent · not confirmed by Home Assistant`; `ha_acknowledged` → `Reported to Home Assistant at 14:05`. "Reported" only with the HA acknowledgement. Cards may shorten "Home Assistant" to "HA". Never "owner notified" or "Stefan was told". |
 | Actionable | Every alert states what the device did, what still works, and one concrete next step. |
 | Wake | Active alerts allow approach-wake at night (§3.3). |
-| Repeated restarts | `Restarted 3 times in 10 min` (alert A50) with the last reset reason. |
+| Repeated restarts | `Restarted 3 times in 30 min` (alert A50) with the last reset reason. |
 
-**Low room temperature / freeze risk.** Installer-set limit (e.g. 7 °C /
-45 °F, Q17):
+**Low room temperature / frost protection (A60).** Two triggers, one code:
+the room is below the cold limit (installer-set, Q17), or the frost floor
+(control-spec §2.6/§3.6; proposal 7 °C Sun Peaks, 5 °C Mercer Island) is
+calling for heat while the mode is Off, Cool or Fan.
 
 ```
 ┌──────────────────────────────────────────────┐
-│ ⚠ Room is cold: 6.5°C (limit 7°C)       A60  │
-│ Calling for heat.                            │  ← actual call state, or the
-│ The house may be losing heat faster than it  │    reason there is no call
+│ ⚠ Room is cold: 6.5°C                   A60  │
+│ Mode is Off. Frost protection is calling for │  ← actual call word and
+│ heat until the room reaches 7.5°C.           │    why it is calling
+│ The house may be losing heat faster than it  │
 │ is being heated, or the heating plant isn't  │
 │ responding. Check the heating system.        │
-│ Since 02:40 · Reported to Home Assistant     │
+│ Since 02:40 · Reported to Home Assistant at  │
+│ 02:41                                        │
+│ [ Details ]                          [ OK ]  │
 └──────────────────────────────────────────────┘
 ```
 
-- If there is no call (mode Off, fault, no valid temperature) the second line
-  says so: `Not calling for heat: mode is Off. [ Turn heat on ]`.
+- Line 2 always gives the real call state and reason, one of:
+  `Calling for heat.` (mode Heat) · `Mode is Off. Frost protection is
+  calling for heat…` · `Heat call sent · can't confirm (A70).` · `Not calling
+  for heat: safe mode (E21). All outputs are off.` · `Not calling for heat:
+  no valid temperature (A10).` · `Not calling for heat: heat output fault
+  (E12).` · `Not calling for heat: frost protection is turned off. [ Turn
+  heat on ]`.
+- In Cool mode frost protection first holds cooling (`⏸ Cooling held ·
+  frost protection`), then calls for heat; Fan mode keeps the fan on.
+- HA shows mode `off` with action `heating` and reason `frost`; the screen
+  never shows `Heat` mode while frost protection runs.
 - **Limit of the device, stated in Details and docs:** `This thermostat can
   only warn on its screen and through Home Assistant while it has power and a
-  connection. It is not independent freeze protection.` Independent freeze
-  protection and remote alerting for an unoccupied cold site are outside
-  this device (review finding 6; owner: hw-lead/hw-firmware).
+  connection. Frost protection is a supplement; it does not run in safe
+  mode, without a temperature reading, or without power. It is not
+  independent freeze protection.` Independent freeze protection and remote
+  alerting for an unoccupied cold site are outside this device (control-spec
+  §5.7; owner: hw-lead).
 
 ---
 
@@ -753,8 +907,9 @@ prototype touch test with gloves and guests (Q10). No space reserved in v1.
    biggest, unboxed, with source. Requested = boxed, with a verb. Call =
    status line with icon and a fixed word.
 2. **Never claim equipment is running.** Status words describe what this
-   thermostat is calling for, confirmed by read-back. Detail text says what
-   it can't see.
+   thermostat is calling for. `Calling for …` only when read-back confirms
+   the switch closed with 24 V present; otherwise `… call sent · can't
+   confirm`. Detail text says what it can't see.
 3. **Only real times.** Countdowns only for the thermostat's own timers;
    alert times are recorded times. No plant delays or time-to-target.
 4. **Waiting, Ending, Held.** Timer hold before a call = Waiting; timer hold
@@ -793,6 +948,15 @@ prototype touch test with gloves and guests (Q10). No space reserved in v1.
 23. **Evidence labels.** UX reviews state whether they inspected a mockup, a
     firmware screenshot, prototype photos/video or a person using it.
     Legibility, glare, touch and tactility are confirmed only on hardware.
+24. **"Reported" means Home Assistant acknowledged.** Broker receipt is
+    `Sent · not confirmed by Home Assistant`; no connection is `Not
+    reported`.
+25. **Off is honest about frost protection.** Off shows whether frost
+    protection is armed or calling; safe mode says all outputs are off,
+    frost included.
+26. **The UI renders the shared state map; it derives nothing.** Words map
+    one-to-one from control-spec signals (§8). A state without a word is a
+    finding, not something the UI invents.
 
 ---
 
@@ -821,34 +985,186 @@ prototype touch test with gloves and guests (Q10). No space reserved in v1.
 16. **Alerts:** who should get HA notifications (Stefan's phone, a property
     manager)? Relates to the freeze-alert owner in review finding 6.
 17. **Low-temperature alert limit** per site (e.g. 7 °C at Sun Peaks)?
+18. **Frost protection while Off:** on by default at both sites (proposal
+    7 °C Sun Peaks, 5 °C / 41 °F Mercer Island)? May guests turn it off?
+19. **Steal-mode cooling at Mercer Island [later rev]:** until you set the
+    cooling energy limit, Cool shows `Cooling held · not set up for this
+    power mode`. Acceptable as the shipped default?
+20. **Home Assistant acknowledgement automation:** OK to install the repo's
+    HA package? Without it, alerts never show `Reported`.
 
 ---
 
-## 8. State model and mapping assumptions (for `control-spec.md`)
+## 8. Mapping onto control-spec §2 (shared state map)
 
-UX names are generic so they map onto the firmware's state/transition
-matrix. When `control-spec.md` lands, hw-ux will check this table against it
-and file any mismatch as a finding rather than rename silently.
+`control-spec.md` §2 (hw-firmware, `docs/gate1-control2` @ `095f957`) is the
+single state map. The UI renders these signals and derives nothing (rule
+26). Every value below has exactly one UI rendering; `—` means "nothing
+shown" by design. A spec value missing here, or a word here without a spec
+value, is a finding.
 
-| UI concept | Assumed firmware signal | Assumption |
+### 8.1 Top-level signals (§2.1)
+
+| Signal | Value | UI |
 |---|---|---|
-| Mode | `mode ∈ {heat, cool, fan, off}` ∩ configured outputs | Fan exists only with G configured |
-| Call state per output | `call[W1|Y1|G] ∈ {off, on}` from **commanded and read-back agree** | Read-back exists per channel (architecture); disagreement raises an output-fault alert |
-| Waiting / Ending | `hold = {kind: pre_call|keep_on, reason, remaining_s}` | `remaining_s` only for thermostat-owned timers (min-off, min-run, changeover, restart lockout); exact, not estimated |
-| Held | `hold = {kind: inhibit, reason}` with no time | Reasons include `condensation_backstop`, `humidity_missing`, `power`, `fault` |
-| Effect line (§4.2, §4.3) | A pure query: "if setpoint/mode became X, what happens to each call?" | Firmware can answer without acting, so the UI never guesses |
-| Profile | `profile ∈ {direct, demand}`, `delivery ∈ {forced_air, radiant}` | Compressor timers only in `direct` |
-| Temperature source | `source{id, value, age_s, state ∈ fresh|stale|fallback|none}` | Thresholds defined in control spec |
-| Power | `power ∈ {c_mode, c_lost, steal_normal, steal_reduced, steal_critical, steal_floor}`; `c_attested`, `c_voltage_present` | Power manager owns transitions; UI only renders |
-| Update | `ota ∈ {idle, downloading(pct), ready_wait_idle, ready_wait_energy, restarting, rolled_back(ver)}` | Restart only with no call active |
-| Alerts | `alert{code, severity, started_at, cleared_at?, acked, reported_at?}` persisted in non-volatile storage | Survives restart; `reported_at` set only on HA acknowledgement |
-| Remote change | `last_change{source ∈ local|ha|schedule, at}` | — |
+| `profile` | `direct` | MI wording: "calling the furnace / heat pump / fan"; compressor timers shown (§4.11) |
+| | `demand` | SP wording: "demand sent to the zone controller"; no compressor timers |
+| `delivery` | `forced_air` | — |
+| | `radiant` | `· slow system` suffix on heat/cool call words; §4.15 notes |
+| `terminals` | W1 / Y1 / G present | Heat / Cool / Fan mode shown; absent → hidden everywhere incl. HA |
+| | `c_attested` | Settings › Terminals `C wire: set by installer` |
+| | `c_link` | Settings › Terminals `link fitted` / `link not fitted` (installer view only) |
+| `mode` | `off` / `heat` / `cool` / `fan` | Mode chip `OFF` / `HEAT` / `COOL` / `FAN`; Off line per §8.6 |
+| `control` | `normal` | — |
+| | `safe_mode` | E21 card; Home `All outputs off · safe mode`; setpoint and mode controls disabled with reason |
+| | `commissioning` | Full screen `Installer setup · all outputs off` |
+| `frost` | `disabled` / `armed` / `active` | §8.6 |
+| `source` | `fresh` | `Hall · now` / `Bedroom · 6 min` |
+| | `stale` | Amber age `Bedroom · 32 min ⚠` |
+| | `fallback` | `Using Hall — Bedroom not heard since 13:30` |
+| | `none` | Measured `—` + A10 |
+| `last_change` | `local` | — |
+| | `ha` | `Set to 20° by Home Assistant at 14:05` (next wake) |
+| | `frost` | `Heat call started by frost protection at 02:40` (detail) |
+| | `installer` | `Changed by installer at 09:12` |
+| `preview(mode', sp')` | result | Effect line (§4.2) and Mode reason line (§4.3); words per §8.2 in future tense (`Will call for heat`, `Cooling call can start in about 4 min`, `Cooling would be held · condensation backstop`) |
 
-HA note: HA's climate `hvac_action` ("heating", "cooling", "fan") will be
-fed from **call state**. The integration should label it as the
-thermostat's call (attribute or entity description) so HA dashboards don't
-imply plant telemetry.
+### 8.2 `call[ch]` (§2.2) with `hold[ch]`
 
+| `call` | `hold` | UI status word |
+|---|---|---|
+| `NOT_CALLING` | none | `○ Not calling · at 20°` (or Off line if `mode = off`) |
+| `WAITING` | timer, `remaining_s` | `◔ Waiting · cooling call in about 4 min` (+ reason detail, §4.11) |
+| `HELD` | condition, reason (+ longest timer as secondary) | `⏸ <Channel> held · <reason word>` (§8.3); timer in detail only |
+| `CALLING` | none | word per `out[ch]` (§8.4) |
+| `ENDING` | timer, `remaining_s` | `◔ Ending · heat call ends in about 2 min` |
+| `FAULTED` | — | `<Channel> unavailable · output fault` + E12/E13/E14 |
+
+### 8.3 Hold reasons → words
+
+| Reason | Word after `held ·` | Alert |
+|---|---|---|
+| `R_DP_RISK` | `condensation backstop` | A40 |
+| `R_DP_INPUT` | `humidity reading too old` | A41 |
+| `R_FROST` | `frost protection` (cooling only) | A60 |
+| `R_G_NOT_CONFIRMED` | `fan call not confirmed` | E14 |
+| `R_POLICY_UNSET` [later rev] | `not set up for this power mode` | — (installer hint) |
+| `R_CHARGING` [later rev] | rendered as `◔ Cooling waiting · charging` (no countdown) | — |
+| `R_PREDICTIVE_STOP` [reserved] | `○ Not calling · stopping early, floor still warm` | — |
+| Timer reasons (`Y_MIN_OFF`, `W_MIN_OFF`, changeover, `BOOT_HOLD`, `D_MIN_OFF`) | Waiting detail: `Compressor rest`, `Furnace rest`, `Switching heat/cool`, `After restart`, `Minimum off time` | — |
+| Timer reasons (`Y_MIN_RUN`, `W_MIN_RUN`, `D_MIN_ON`, fan overrun) | Ending detail: `Minimum run`, `Minimum on time`, `Fan overrun` | — |
+
+`R_CHARGING` is a condition in the spec but rendered with the Waiting icon
+and the word `waiting`, because to a user "charging" reads as temporary and
+self-resolving. No countdown is shown since the spec gives no time (flag in
+§8.7).
+
+### 8.4 `out[ch]` (§2.3) when `call = CALLING` or after it ends
+
+| `out` | UI |
+|---|---|
+| `on_confirmed` | `● Calling for heat / cooling / fan` (SP: `● Calling for heat · slow system`) |
+| `on_unconfirmed` | `◌ Heat call sent · can't confirm`; A70 card after 10 min |
+| `contradicted` | `<Channel> output fault` → E12/E13/E14 card (§4.14) |
+| `off_confirmed` | — (call word comes from `call`) |
+| `off_unknown` | All channels: `⚠ No 24 V detected` + A71 after 60 s; single channel: detail text only |
+| `settling` | Previous word held (no flicker) |
+| `not_configured` | Hidden |
+
+### 8.5 `power` (§2.4) and `ota` (§2.5)
+
+| `power` | UI |
+|---|---|
+| `dc_injected` | `Bench power` chip on Home and in Settings › Power; no energy tiers |
+| `c_ok` [later rev] | Settings › Power `C wire: set by installer · voltage present` |
+| `c_lost` [later rev] | A21 card (§3.6); minimal frame only; Wi-Fi/BLE icons off |
+| `c_mismatch` [later rev] | E22 card; all outputs off |
+| `steal_normal` [later rev] | — |
+| `steal_reduced` [later rev] | Energy icon (§4.12) |
+| `steal_critical` [later rev] | Minimal frame; A20 when cooling ends |
+| `steal_floor` [later rev] | Dark; A20 after recovery |
+| `uvlo` | Dark (no UI possible) |
+| `restart` | Boot screen `Starting · calls wait for safety checks`; A20 if the restart followed a power stop |
+
+| `ota` | UI (§4.13) |
+|---|---|
+| `idle` | `Up to date · <ver>` |
+| `downloading(pct)` | `Downloading update <pct>%` |
+| `ready_wait_idle` | `Update ready · installs when no call is active` |
+| `ready_wait_energy` [later rev] | `Update ready · waiting for enough stored energy` |
+| `restarting` | Full-screen `Installing update…` |
+| `verifying` | `Checking update…` |
+| `rolled_back(ver)` | A30 card `Restored version <ver>` |
+
+### 8.6 Off, frost and safe mode (§2.6)
+
+| State | Home / status line | Alert |
+|---|---|---|
+| `mode = off`, `frost = disabled` | `Off` | — |
+| `mode = off`, `frost = armed` | `Off · frost protection 7°C` (device unit) | — |
+| `mode = off`, `frost = active`, W1 `on_confirmed` | `● Off · calling for heat (frost protection)` | A60 |
+| `mode = off`, `frost = active`, W1 `on_unconfirmed` | `◌ Off · heat call sent (frost protection) · can't confirm` | A60 (+A70 after 10 min) |
+| `mode = cool` / `fan`, `frost = active` | Cooling `⏸ Cooling held · frost protection`; fan keeps its word; second line `● Calling for heat (frost protection)` | A60 |
+| `control = safe_mode` (any mode, frost included) | `All outputs off · safe mode` | E21 |
+| `power = steal_floor` / `uvlo` | Dark | A20 after recovery |
+
+Safe mode stays all-off: no frost word is ever shown in safe mode.
+
+### 8.7 `alerts[]` (§5.4) and `ha_link` (§7.2)
+
+| Field | UI |
+|---|---|
+| `code`, `severity` | Title and code per §4.14 code list; severity sets amber (degraded/info) or red outline (channel/untrustworthy) |
+| `started_at` / `cleared_at` | `Since 14:02` / `Resolved 16:40` |
+| `acked` | Card collapsed to banner; condition not cleared |
+| `report = not_sent` | `Not reported` |
+| `report = sent_to_broker` | `Sent · not confirmed by Home Assistant` |
+| `report = ha_acknowledged` + `reported_at` | `Reported to Home Assistant at 14:05` |
+
+| `ha_link` | UI |
+|---|---|
+| `online` | — |
+| `shed` | Network icon with `Wi-Fi off to save energy` (steal / C lost) |
+| `lost` | Crossed network icon; §4.9 text |
+| `reconnecting` | Network icon animated only on redraw (no continuous animation) |
+
+HA: `hvac_action` comes from `call` = `CALLING`. The attributes
+`call_confidence` (confirmed/unconfirmed) and `call_reason` (demand/frost)
+must be shown on the HA card description so dashboards do not imply plant
+telemetry.
+
+### 8.8 UX concerns about control-spec §2 (for hw-firmware/hw-lead; not edited here)
+
+1. **G unconfirmed blocks cooling.** A G output that is `on_unconfirmed`
+   (no AC reference) also blocks Y1. The spec raises E14, but the user
+   sees only `Cooling held · fan call not confirmed`. Proposed: confirm
+   the reason code and that E14 is raised for `on_unconfirmed` as well as
+   for `contradicted`, or give it a separate reason so the card can say
+   "can't confirm" instead of "fault".
+2. **A70 delay.** The status line shows `can't confirm` immediately, but
+   the persistent alert arrives after 10 min. Fine for the screen; HA
+   automations should not key on the status before A70.
+3. **`R_CHARGING` has no time.** "Cooling waiting · charging" can't have a
+   countdown; the spec could expose an energy fraction or a coarse ETA if
+   it wants one shown.
+4. **HA `off` + `heating`.** Some HA dashboards may render this as an
+   error. Keep `call_reason: frost` mandatory and test with the default
+   thermostat card.
+5. **Frost setpoint units.** §2.6 shows "Off · frost protection 7°" with
+   no unit; the UI shows it in the device unit. The spec value should be
+   stored in °C and converted, with a 1 °F / 0.5 °C display step.
+6. **"Reported" depends on the HA package.** Without the repo's HA
+   acknowledgement automation, no alert ever shows `Reported`. That
+   dependency should be in the HA install checklist (Q20).
+7. **`settling` holds the previous word.** If settling never ends
+   (stuck switch), the spec should bound `t_settle` so the UI doesn't hold
+   a stale word indefinitely.
+8. **Single-channel `off_unknown`.** §2.3 defines `off_unknown` per
+   channel, but A71 reads as a system state. The UI shows `No 24 V
+   detected` only when every configured channel is `off_unknown`; confirm
+   this matches firmware's A71 trigger.
+9. **Code numbering.** The spec says hw-ux may renumber; this document
+   keeps the spec's numbers unchanged to avoid drift.
 ---
 
 ## 9. UX acceptance criteria (prototype, Gate 5 bench; proposals)
@@ -877,10 +1193,12 @@ UX's part is the last two rows and the mounting-height question (Q3).
 
 - **hw-electronics:** panel/interface (SPI/QSPI with GRAM); backlight and
   touch sleep currents; wake sensor; power tiers incl. minimal-frame reserve;
-  `power` states and C-loss behaviour as in §3.6; per-channel read-back;
-  optional status LED.
+  `power` states and C-loss behaviour as in §3.6 (no fallback to stealing);
+  per-channel read-back and AC reference (drives confirmed vs can't
+  confirm); optional status LED.
 - **hw-mechanical:** 2.8" vs 3.5" face, Nest-mark coverage, matte cover,
   recessed service button, sensor tab away from the backlight.
-- **hw-firmware:** §8 signals, especially the effect query, hold reasons with
-  exact remaining time, persisted alerts, `hvac_action` = call state, fan
-  hidden without G, no compressor timers in the demand profile.
+- **hw-firmware:** §8 is checked one-to-one against control-spec §2;
+  please answer the §8.8 concerns (G-unconfirmed reason, `t_settle` bound,
+  A71 trigger scope, `R_CHARGING` time). Fan hidden without G, no compressor
+  timers in the demand profile, `call_confidence`/`call_reason` on HA.
