@@ -1,10 +1,19 @@
-# Control specification (draft v4)
+# Control specification (draft v5)
 
-v4 (2026-12-10 ~11:05 Pacific) applies the hw-lead rulings on UX v3 §8.9
+v5 (2026-12-10 ~11:20 Pacific) aligns to **power-architecture v4.2** and
+bench-plan v4 (`docs/gate1` @ 4ff9c81, power merge 342d200) per its §7.1
+table: shutdown step 5 releases `RUN_HOLD` (R1); measured thresholds V_AC
+18.7 / 19.2 VAC, hold-up ready 2.39 / 2.30 V, charge stop 57 / resume 52 °C,
+M17 C_est < 6.6 F; M3 `F_PF_HW` bands, M17 and the new M20 (FB1 self-test)
+rows; the boot order with the latch test; latch access through the status
+chain (R4) and attribution (R5). R1, R2, R4–R7 are closed; R8–R10 remain
+(§5.6). UX-visible changes are listed in §10.
+
+v4 (2026-12-10 ~11:05 Pacific) applied the hw-lead rulings on UX v3 §8.9
 (`docs/gate1` @ 28f06c7): E25 re-arm class, adapter and unconfirmed wording,
 condition holds without time, the A21 outage bound before sync, M15 warning
 only, observation-step durations, the commissioning-record date and
-`R_NOT_READY`. Answers are in §10. Nothing else changed from v3.
+`R_NOT_READY`. Answers are in §10.
 
 Status: **proposal by hw-firmware for Gate 1 delta review, round 2** (issue #1:
 delta findings 12 firmware side, 14, 15, and the open parts of 7, 8, 9).
@@ -24,13 +33,14 @@ bucket are all gone. Where a v1 item was removed, the section says so.
 
 Inputs:
 
-- `docs/gate1` @ `5a80a1f`: [requirements](requirements.md),
-  [architecture v2](architecture.md), [bench plan v3](bench-plan.md),
-  [UX v2](ux-direction.md).
-- **[power-architecture v4.1](power-architecture.md)** (bcf7497, merged in
-  5a80a1f). It is the single source for the power path, hold-up, enable chain,
-  watchdog, read-back, the fault matrix (§5.5, rows M1–M19 with the blocking
-  scope) and the adapter (§6, scheme 1 with FB1 feedback). Where this document
+- `docs/gate1` @ `4ff9c81`: [requirements](requirements.md),
+  [architecture v2](architecture.md), [bench plan v4](bench-plan.md),
+  [UX v3](ux-direction.md).
+- **[power-architecture v4.2](power-architecture.md)** (merged in 342d200).
+  It is the single source for the power path, hold-up, enable chain,
+  watchdog, read-back, the fault matrix (§5.5, rows M1–M20 with the blocking
+  scope; status register and attribution §5.7) and the adapter (§6, scheme 1
+  with FB1 feedback and its self-test). Where this document
   disagrees with it, this document is wrong.
 - Lead rulings, issue #1 comment 7596588189 (10:41 Pacific):
   - FB1 adapter feedback adopted, so `confirm_scope = adapter`.
@@ -53,7 +63,7 @@ Tags:
 
 - **[proposal]**: firmware's starting value with its rationale, not a fact.
 - **[req]**: `requirements.md`.
-- **[pa §n]**: power-architecture v4.1 section n.
+- **[pa §n]**: power-architecture v4.2 section n.
 - **[derived]**: calculated here, with the working shown.
 - **[open]**: listed in §10.
 - **Mn**: power-architecture §5.5 matrix row. Row IDs are stable [pa §5.5].
@@ -75,7 +85,7 @@ Owned elsewhere and only referenced here:
 - **hw-electronics:** power architecture (C direct, adapter, hold-up), the
   adapter encoding, enable chain, watchdog, read-back and the fault matrix.
   Firmware's needs are listed as **HD-n** (§9.1); what remains open after
-  v4.1 is in §5.6.
+  v4.2 is in §5.6.
 - **hw-ux:** words and layout. This spec defines signals and reason codes.
 - **hw-lead / Stefan:** site facts, owner policies and site holds.
 
@@ -122,12 +132,12 @@ This reconciles the 1 s control tick, the TPS3430 window (kicks must land
 
 | Activity | Period / trigger | Work | Gates WDI? |
 |---|---|---|---|
-| **Fast tick** | every **1.0 s**; the timer is re-anchored to the previous kick | Check ARM and REQ pin state against the L3 command. Read and clear the hardware fault register and read-back latches. Run one timer step. Check that the last full tick is ≤ 12 s old. Then toggle WDI. | Yes, last step |
+| **Fast tick** | every **1.0 s**; the timer is re-anchored to the previous kick | Check ARM and REQ pin state against the L3 command. Read the status register chain [pa §5.7] and check its integrity bits (fixed 1 / fixed 0; mismatch → `F_READBACK_HW`). Latches are only read here; they are cleared only by the CLR_BLK / CLR_YPF strobes under their hardware gates (§5.3). FB1 idle check in `c_adapter` (line idle → I_LINK± = I_CONF± = 0, else M20). Run one timer step. Check that the last full tick is ≤ 12 s old. Then toggle WDI. | Yes, last step |
 | **Full tick** | every **10 s** and on events, run inside a fast tick | L1 evaluation (sensor values and ages), L2 demand, L3 supervisor, L4 command, state-map publish to UI/HA queues | The fast tick refuses to kick if no full tick has run for > 12 s |
 | Event ticks | sensor reading, user or HA command, hardware-trip IRQ, power-state change, BLE result | Full tick at the next fast tick (≤ 1 s); a trip IRQ or PF is handled at once (§2.4) | — |
-| **YG line monitor** (`c_adapter` only) | every **50 ms** while `yg ≠ idle`, and a one-shot at pick + 50 ms + 3 cycles after every line change | Sample the FB1 current-comparator latches (§2.8); on M19 clear REQ_Y and REQ_G at once and flag the control task. IRAM-resident timer ISR, ≤ 50 µs. | No |
+| **YG line monitor** (`c_adapter` only) | samples every **4 ms** while `yg ≠ idle` [pa §5.7: the FB1 bits have ≥ 12 ms pulse stretchers so a 4 ms poll sees every half-cycle]; evaluates per cycle | Reads the four FB1 bits (I_LINK±, I_CONF±), counts per-polarity cycles since the pick, applies the §2.8 table and the M20 dynamic checks; on M19 or M20 clears REQ_Y and REQ_G at once and flags the control task. IRAM-resident timer ISR, ≤ 20 µs per sample. Bit access path: §5.6 R9. | No |
 | Built-in T/RH read | 30 s [proposal] | I²C read inside a full tick | — |
-| Hold-up housekeeping | every full tick | V_SUP, cell NTC, charge enable (§2.4) | — |
+| Hold-up housekeeping | every full tick | V_SUP, cell NTC, CHG_INH (§2.4); `RUN_HOLD` is set once at boot and never toggled here | — |
 | BLE windows | §6 | Radio | — |
 | Wi-Fi | ESP-IDF automatic light sleep, DTIM 3 (for self-heating, §1.3) | — | — |
 
@@ -136,7 +146,8 @@ Watchdog service:
 - WDI is a plain GPIO that only the control task toggles, as the last step of a
   fast tick whose checks passed [pa §5.3]. No peripheral, ISR or other task
   drives it. A build-time check confirms that no LEDC/RMT/MCPWM/GPIO-matrix
-  route reaches WDI, ARM, REQ or TEST [pa §5.2, §5.3]. In adapter mode the
+  route reaches WDI, ARM, REQ, TEST, RUN_HOLD, CHG_INH, CLR_BLK, CLR_YPF,
+  BLK_TEST or FB_TEST/FB_POL [pa §5.2, §5.3, §5.7, §6.6]. In adapter mode the
   REQ_Y (QA) and REQ_G (QB) pins are covered by the same check (§2.8).
 - **The only ISR that touches an output pin** is the YG line monitor, and it can
   only **clear** REQ_Y and REQ_G (never set them, never touch ARM or WDI). It is
@@ -292,13 +303,14 @@ This section covers each switched channel, using the read-back of
   conduction, ARM cleared) and M7 (commanded polarity not conducting, BLOCK_x
   only), each ≤ 25 ms [pa §5.5].
 
-**Device-level AC signal** `ac`, from the R–C sense and the V_bus ADC
-[pa §2, §4]:
+**Device-level AC signal** `ac`, from the dedicated V_AC sense (R–C,
+average-responding, ±0.7 VAC uncalibrated, ±0.3 VAC after the P11 one-point
+calibration) [pa §3.7, §4]. V_bus is not used for it.
 
-| `ac` | Condition | Effect |
+| `ac` | Condition (measured V_AC) | Effect |
 |---|---|---|
-| `ok` | R–C ≥ 18 VAC | none |
-| `low` | R–C between the PF level (≈ 11.6 VAC) and 18 VAC, for ≥ 2 full ticks | **New calls refused** (`R_LOW_AC`); running calls continue until PF [pa §4]. A73 after 60 s. |
+| `ok` | ≥ 18.7 VAC; after `low`, only once > **19.2 VAC** | none |
+| `low` | < **18.7 VAC** for ≥ 2 full ticks, PF released (true ≥ 18.0 VAC at the edge, uncalibrated) | **New calls refused** (`R_LOW_AC`); running calls continue until PF [pa §4]. A73 after 60 s. |
 | `absent` | PF asserted (§2.4) | §2.4 governs |
 | `unknown` | `dc_injected` bench with no R–C connected | calls run unconfirmed (bench only) |
 
@@ -393,13 +405,16 @@ PF and flags the control task:
 **PF released before `T_C_LOST`:** back to `c_ok` without a reset. An event
 `power_dip{duration}` is logged (not an alert). `Y_PF` stays set.
 
-**Clearing `Y_PF`:** firmware clears the latch only when **both** hold:
+**Clearing `Y_PF`:** firmware clears the latch with the **CLR_YPF** strobe
+[pa §5.7] only when **both** hold:
 
 - the Y1 min-off that started at PF has elapsed; and
 - PF has been released (V_bus > 20 V for ≥ 1 s, [pa §3.5]).
 
-Until then Y1 cannot start, whatever the prerequisites say (the hardware
-enforces it).
+CLR_YPF is gated in hardware to PF = 0, and the latch is set-dominant. Until
+it is cleared, Y1 cannot start, whatever the prerequisites say (the hardware
+enforces it). A CLR_YPF line stuck high would let `Y_PF` clear on PF release;
+the boot P7 check catches that (§5.5), and the firmware min-off still applies.
 
 **Shutdown sequence (PF ≥ `T_C_LOST`).** Once committed, it always completes,
 even if power returns [pa §4]:
@@ -410,7 +425,7 @@ even if power returns [pa §4]:
 | 2 | Wait for any flash operation already in its slot to finish; abandon any OTA write | ≤ 0.6 s (§1.2 slot worst case) |
 | 3 | Persist the `power_lost` event, power history, op-time counter (§2.9), call states and timer origins | ≤ 0.3 s |
 | 4 | Backlight off. If MQTT is connected at this moment, publish A21 once at QoS 1. No new Wi-Fi association or MQTT connect is attempted. | publish time-boxed so that steps 1–4 total **≤ 5.5 s** from commit; never more than 5.0 s for the publish itself |
-| 5 | TPS61094 to true shutdown (EN = 0, MODE = 1) [pa §4] | — |
+| 5 | **Release `RUN_HOLD`** [pa §3.6, §4 step (4)]. With the input still absent, EN = VIN_OK ∨ RUN_HOLD falls and the TPS61094 enters true shutdown (MODE is tied high in hardware). Firmware never drives EN or MODE. | — |
 
 - The 5.5 s total is the shutdown phase in the hold-up sizing [pa §3.2]. Step
   2 can use up to 0.6 s of it; electronics sized persist ≤ 0.3 s and publish
@@ -420,27 +435,42 @@ even if power returns [pa §4]:
   publish did not complete, A21 is re-sent at the next boot.
 - The hardware hold timer clears ARM 1.2–2.0 s after PF whatever firmware does
   (single-fault cover for a firmware hang), and the M1 watchdog is behind it.
-- **Power returns after step 5:** see §5.6 R1 (how the converter restarts is
-  owed by electronics). Firmware's rule: if V_SYS has not collapsed 1.0 s after
-  step 5, firmware performs a software reset, so the device boots normally.
+- **Power returns** [pa §3.6, R1 closed]:
+  - *After the device went dark:* VIN_OK re-enables the converter in hardware
+    and the MCU boots normally (boot rules, §3.8). No firmware action.
+  - *During the sequence (before step 5):* the sequence still completes
+    (outputs stay off, A21 stands). At step 5, VIN_OK keeps EN high, so the
+    device stays powered. **Defined path:** if V_SYS has not collapsed 1.0 s
+    after step 5, firmware performs a software reset and boots normally.
+  - *Before firmware has set `RUN_HOLD` (early boot):* the device goes dark at
+    once with no ride-through or publish; ARM is not yet set, so outputs are
+    off. A21 is raised at the next boot.
+- `RUN_HOLD` is set once at boot, before ARM is first set (§5.5), and released
+  only at step 5. Any MCU reset drops it (hardware pull-down).
 
-**Hold-up state `holdup`** [pa §3.3–§3.4]:
+**Hold-up state `holdup`** [pa §3.3, §3.4, §3.7]. All thresholds are
+**measured** values; electronics derived them from the true limits with the
+ADC tolerance:
 
 | `holdup` | Condition | Firmware action | Alert |
 |---|---|---|---|
-| `charging` | V_SUP < 2.35 V, cell ≤ 60 °C | none; calls are **not** delayed | none, unless charging lasts > 20 min (expected ≤ 13 min [pa §3.3]): then A23 |
-| `ready` | V_SUP ≥ 2.35 V | none | — |
-| `hot` | cell NTC > 60 °C | **Stop charging**: TPS61094 to forced bypass (EN = 0, MODE = 0). Resume below 55 °C. | A23 (M17) |
-| `degraded` | capacitance estimate below 8.7 J usable | none (service item) | A23 (M17, `F_HOLDUP_DEGRADED`) |
-| `disabled` | OV cut-off opened (M18) | none; calls unaffected | A24 (`F_HOLDUP_OV`, INSTALLER) |
+| `charging` | V_SUP < **2.39 V** (from `ready`: < **2.30 V**), cell < 57 °C | none; calls are **not** delayed | none, unless charging lasts > **20 min** (worst-case full charge 16.3 min [pa §3.3]): then A23 (M17) |
+| `ready` | V_SUP ≥ **2.39 V**; stays ready until < **2.30 V** | none | — |
+| `hot` | cell NTC ≥ **57 °C** measured, or NTC fault (reading outside −20…+100 °C; an open NTC reads hot) | **Stop charging: assert CHG_INH** (opens Q_CELL). Resume (release CHG_INH) below **52 °C**. The cell can still discharge through Q_CELL's body diode, so a degraded ride-through remains, but firmware takes no credit for it. | A23 (M17) |
+| `degraded` | calibrated unit and C_est < **6.6 F** | none (service item) | A23 (M17, `F_HOLDUP_DEGRADED`) |
+| `disabled` | OV cut-off latched (M18, LATCH_M18) | none; calls unaffected | A24 (`F_HOLDUP_OV`, INSTALLER) |
 
-- **Capacitance estimate:** on every boot where V_SUP starts below 1.0 V,
-  firmware times the constant-current charge from 1.0 V to 2.0 V and computes
-  `C_est = I_CHG × Δt / ΔV`, then the usable energy from 2.45 V to 1.75 V,
-  `E = ½ C_est (2.45² − 1.75²)` [pa §3.4]. Below 8.7 J → `degraded`.
-- M17 in the matrix covers "charging" as well. Firmware does not alert on
-  normal charging after power-up, because that would raise A23 on every outage
-  [proposal; noted for electronics].
+- **Capacitance estimate** [pa §3.4]: on every boot where V_SUP starts below
+  **0.9 V**, firmware times the constant-current charge from **0.9 V to 2.3 V**
+  and computes `C_est = I_CHG_cal × Δt / ΔV`. `I_CHG_cal` and the two-point
+  V_SUP calibration come from bench P8(a) and are stored in the calibration
+  record (§5.5). **Uncalibrated unit:** C_est is logged for information only
+  and never raises `degraded`.
+- **M17 never fires for normal charging** (R7 agreed [pa §6.8]); its triggers
+  are exactly the four above (> 20 min charging, hot, NTC fault, calibrated
+  C_est < 6.6 F).
+- While `ready`, ≥ 7.4 J is usable on the worst-case cell against a 6.97 J
+  need [pa §3.7], so the publish is expected to fit.
 - In any `holdup` state other than `ready`, C loss still gets the ordered
   all-off (hardware guarantees it). Only ride-through and the publish are at
   risk, and A21 then goes out at the next boot.
@@ -610,13 +640,21 @@ I_LINK ≥ 2 mA (decoder present) and I_CONF ≥ 12 mA (output energised)
 [pa §6.6].
 
 Per commanded polarity (Y: positive; G: negative), evaluated by the line
-monitor (§1.2) at pick + 50 ms + 3 cycles and then every 50 ms:
+monitor (§1.2; 4 ms samples, per-cycle evaluation) [pa §6.6, §6.7 G11]:
+
+| Window after the polarity is first driven | Expected | Otherwise |
+|---|---|---|
+| Cycles 1–2 (≤ 33 ms) | I_CONF = 0 (R_SIG cannot be switched in yet: adapter 3-cycle filter + relay time) | I_CONF = 1 → **M20** dynamic (stuck I_CONF) |
+| By the end of cycle 2 | I_LINK = 1 | **M19 `F_ADAPTER_LINK`** |
+| After the 50 ms pick, I_LINK ≤ I < I_CONF for ≥ 3 cycles; or I_CONF still 0 at 200 ms | — | **M19 `F_ADAPTER_NO_OUTPUT`** |
+| Steady state | I_CONF = 1 every cycle | as above, mid-call |
 
 | Line current on that polarity | `out[ch]` | `confirm_scope` | Response | UI/HA |
 |---|---|---|---|---|
 | ≥ I_CONF | `on_confirmed` | `adapter` | none | Same words as switched channels: "Calling for cooling" / "Calling for fan" (exact text is UX's, §8.4); the adapter confirms its output is energised, not that the blower or condenser runs |
-| I_LINK ≤ I < I_CONF for ≥ 3 cycles | `faulted` | `adapter` | **M19 `F_ADAPTER_NO_OUTPUT`**: REQ_Y and REQ_G cleared ≤ 200 ms; YG line blocked | E24 (kind `no_output`) |
+| I_LINK ≤ I < I_CONF (timing above) | `faulted` | `adapter` | **M19 `F_ADAPTER_NO_OUTPUT`**: REQ_Y and REQ_G cleared ≤ 200 ms; YG line blocked | E24 (kind `no_output`) |
 | < I_LINK | `faulted` | `adapter` | **M19 `F_ADAPTER_LINK`**: same | E24 (kind `link`) |
+| any, while M20 (L1/L2/dynamic) is latched | `on_line_only` | `line` | Calls continue; confirmation rests on SEEN± only; M19 is not evaluated (the comparators are not trusted) | UX §8.4 `on_line_only` wording; A75 |
 
 And at the thermostat's own switch (SEEN±, as §2.3):
 
@@ -637,6 +675,12 @@ And at the thermostat's own switch (SEEN±, as §2.3):
   swapped adapter outputs are **invisible** to the thermostat [pa §6.5, §6.6].
   They are covered only by the commissioning check (§2.7) and the M15
   plausibility warning (§5.2).
+- **`on_line_only` at runtime (M20).** If the FB1 self-test fails at L1/L2 or
+  a dynamic check (§5.2 M20), the YG line drops to `confirm_scope = line` and
+  `out = on_line_only` until an ACK re-test passes. Calls continue: the series
+  Y contacts, not FB1, are the containment [pa §6.6]. An **L3** failure
+  instead blocks the YG line (INSTALLER), because YG–C short protection is not
+  proven. **New in v5:** `on_line_only` is no longer FB0-build-only.
 - **FB0 fallback.** If FB1 fails bench AD9, firmware falls back to
   `confirm_scope = line` and `out = on_line_only` (not a fault, no A70). The UI
   follows UX §8.4 ("Cooling call sent to adapter" / "Fan call sent to
@@ -646,7 +690,13 @@ And at the thermostat's own switch (SEEN±, as §2.3):
 **Sequencing in adapter mode:**
 
 - G first: `idle` → `fan`. When G is `on_confirmed` at adapter scope for ≥ 1 s,
-  `fan` → `cool`.
+  `fan` → `cool`. While M20 (L1/L2/dynamic) is latched, G `on_line_only` for
+  ≥ 1 s is accepted instead [proposal: cooling is not withheld for a
+  confirmation-path fault, matching pa §6.6 "calls continue"].
+- The daily FB1 self-test (§5.5) runs only with **no call on any channel**
+  (W1 included, because the L3 step trips M8-YG and clears ARM by design) and
+  no call pending; a call that becomes due waits ≤ 0.2 s for the test and the
+  re-arm (not shown as a hold).
 - End of a cooling call: `cool` → `fan` for `FAN_OVERRUN`, then `idle`.
 - PF during `cool`: hardware drops QA, so the line becomes `fan` and the
   blower keeps running (§2.4).
@@ -942,8 +992,9 @@ is never affected, and the backstop never adds a demand.
 
 ## 5. Faults and responses (aligned to the fault matrix)
 
-Source: power-architecture v4.1 §5.5 (matrix and blocking scope) and §6.5–6.7
-(adapter). Row IDs M1–M19 are the matrix's and are stable. Deadlines, latches
+Source: power-architecture **v4.2** §5.5 (matrix and blocking scope), §5.7
+(status register, latch access, attribution) and §6.5–6.8 (adapter, FB1
+self-test). Row IDs M1–M20 are the matrix's and are stable. Deadlines, latches
 and re-arm classes are the matrix's; this section adds only firmware's
 detection, response, call states and alert codes.
 
@@ -969,13 +1020,13 @@ detection, response, call states and alert codes.
 | M1 | MCU hang, wrong task feeding, PWM on WDI | TPS3430 WDO → ARM cleared, ≤ 1.84 s after the last valid kick | Next boot: reset reason | Boot rules; count towards the reboot loop (§3.8) | all | AUTO after reboot and self-test | A50 if looping |
 | M2 | 3.3 V brown-out / POR | Rail supervisor, ≤ 50 µs | Next boot: reset reason and power history | Boot rules | all | AUTO | A21 if PF preceded it |
 | **M3** | **Input power failing** (C or R loss, deep sag) | PF → EN_YA off + `Y_PF` ≤ 50 µs; hold timer clears ARM 1.2–2.0 s after PF | PF IRQ; V_bus ADC | §2.4: Y1 stopped at PF; **T_C_LOST = 1.0 s** → shutdown sequence Y → W1 → G, persist, one publish ≤ 5 s, power off | all (while PF) | **AUTO** when V_bus > 20 V for ≥ 1 s, then boot rules. `Y_PF` cleared by FW after the Y1 min-off. | A21 |
-| M3 (`F_PF_HW`) | PF comparator and V_bus ADC disagree ≥ 1 s; or boot proof test P7 (forced PF via TEST, ARM must fall in 1.2–2.0 s) fails | — | Every full tick; boot | ARM refused | all | **ACK**; **INSTALLER** after 3 occurrences in 7 days of op_time (lead ruling R3) | E25 |
+| M3 (`F_PF_HW`) | PF comparator and V_bus ADC disagree for ≥ 1 s: PF asserted while the **100 ms minimum** of V_bus (≥ 2 kS/s) is > **21.0 V**, or PF released while it is < **14.0 V** [pa §3.7]; or boot proof test P7 (forced PF via TEST: ARM must fall in 1.2–2.0 s **and** `Y_PF` must stay set until CLR_YPF) fails | — | Every full tick; boot | ARM refused | all | **ACK** (re-runs P7 and the cross-check; re-arms only if both pass); **INSTALLER** after 3 occurrences in 7 days of op_time (lead ruling R3) | E25 |
 | M4 | Primary interlock fails (EN_W1 ∧ EN_YA) | Redundant AND, ≤ 20 µs | Fault register | `F_INTERLOCK`; `safe_mode` | all | INSTALLER | E11 |
 | M5 | Shorted channel FET, TVS or drive, before a call | PCT denies PERMIT: zero call, zero overlap | PCT: CS_x not seen and TS_x not seen | `F_STUCK_ON`; **not attributable** to a channel | **all, frost included** | ACK + PCT pass; a 2nd within 24 h (op_time) → INSTALLER | **E26** |
 | M5b | Shorted master, master TVS or master drive | PCT: no channel enabled | MS not seen, CS seen | `F_MASTER_SHORT`; ARM refused | **all, frost included** (lead ruling Q-M2b) | INSTALLER | E10 |
-| M6 | Uncommanded conduction during another call, per polarity | Mismatch trip, ARM cleared, ≤ 25 ms | Fault register (which channel and polarity, R5), then a post-trip PCT | Classify: short → `F_STUCK_ON_x`; healthy → `F_AC_INTERRUPT`; PF seen → M3 instead | W1 or Y code: **all**. G (direct) or G code only (QB): **G / YG line only** | `F_STUCK_ON_x`: ACK (2nd in 24 h → INSTALLER). `F_AC_INTERRUPT`: AUTO ≤ 3 per 24 h, then ACK | E12–E14 / E24 (kind `short`/`short_g`) / A72 |
-| M7 | Commanded polarity not conducting (open FET, open drive; wrong code in adapter mode) | BLOCK_x, **no ARM clear**, ≤ 25 ms | Fault register; clamp self-test separates a stuck detector | `F_NO_RESPONSE_x`; stuck detector → `F_READBACK_HW` | **that channel only** (adapter: YG line) | ACK | E12–E14 / E24 (kind `no_response`) / E16 |
-| M8 | Overcurrent: terminal short, YG or a call wire shorted to C, transformer fault | Bus shunt > 5 A peak, or YG shunt > 100 mA peak, ≤ 10 µs | Fault register | `F_OVERCURRENT`; `safe_mode` | all | INSTALLER | E17 |
+| M6 | Uncommanded conduction during another call, per polarity | Mismatch trip, ARM cleared, ≤ 25 ms | Attribution bits M6_x± [pa §5.7, R5], frozen by the trip; then a post-trip PCT | **One channel** set: that channel; post-trip PCT short → `F_STUCK_ON_x`, healthy → `F_AC_INTERRUPT`. **Two or more channels** set: not a single switch short; PF seen → M3; else post-trip PCT healthy → `F_AC_INTERRUPT`, short signature → M5 (all). Attribution never unblocks anything by itself. | W1 or Y1+ (QA / Y code): **all**. G (direct) or Y1− only (QB / G code): **G / YG line only** | `F_STUCK_ON_x`: ACK (2nd in 24 h → INSTALLER). `F_AC_INTERRUPT`: AUTO ≤ 3 per 24 h, then ACK | E12–E14 / E24 (kind `short`/`short_g`) / A72 |
+| M7 | Commanded polarity not conducting (open FET, open drive; wrong code in adapter mode) | BLOCK_x, **no ARM clear**, ≤ 25 ms | Attribution bits M7_x± (adapter: Y1+ = Y code, Y1− = G code); clamp self-test separates a stuck detector | `F_NO_RESPONSE_x` with the polarity recorded; stuck detector → `F_READBACK_HW` | **that channel only** (adapter: YG line) | ACK | E12–E14 / E24 (kind `no_response`) / E16 |
+| M8 | Overcurrent: terminal short, YG or a call wire shorted to C, transformer fault | Bus shunt > 5 A peak, or YG shunt > 100 mA peak, ≤ 10 µs | TRIP_M8_BUS / TRIP_M8_YG | `F_OVERCURRENT`; `safe_mode`. **Exception:** TRIP_M8_YG set by the FB1 L3 self-test step is expected, is cleared with CLR_BLK and is not counted (§5.5) | all | INSTALLER | E17 |
 | M9 | Switch-block overtemperature | NTC comparator > 100 °C, ≤ 1 s | Fault register | `F_OVERTEMP` | all | ACK below 70 °C | E18 |
 | M10 | Dead-time timer short | — | Boot and daily self-test in TEST mode, with no call | ARM refused; `safe_mode` | all | INSTALLER | E19 |
 | M11 | Watchdog stuck "OK" | — | Boot self-test (deliberately late kick) | ARM refused; `safe_mode` | all | INSTALLER | E15 |
@@ -984,18 +1035,19 @@ detection, response, call states and alert codes.
 | M14 | TVS open | none in service | — | latent; bench T-F10 | — | — | — |
 | **M15** | Adapter relay stuck or welded, decoder stuck, adapter outputs swapped | none at the thermostat | **Plausibility rules below** (adapter mode only) | `F_EQUIP_PLAUSIBILITY` warning; no output change | none | ACK | **A74** |
 | **M16** | Open load or open line (terminal not connected, YG open, adapter missing, input > ~1 MΩ) | PCT: master never closes for x | TS_x seen, CS_x seen | `F_OPEN_x`; BLOCK_x | **that channel only** (adapter: YG line); W1 and frost remain if W1 is healthy | ACK + PCT pass | E12–E14 (kind `open`) / E24 (kind `open`) |
-| **M17** | Hold-up not ready or degraded | — | V_SUP, cell NTC, C_est (§2.4) | `F_HOLDUP_DEGRADED`; charging stopped while hot | none (calls not blocked) | AUTO when cleared | **A23** (not for normal charging, §2.4) |
-| **M18** | Hold-up cell overvoltage | OV comparator opens the series switch, ≤ 1 ms | Status input | `F_HOLDUP_OV`; hold-up disabled | none | INSTALLER (service) | **A24** |
-| **M19** | Adapter feedback mismatch (FB1) | — (firmware row) | YG line monitor (§1.2, §2.8) | I < I_LINK → `F_ADAPTER_LINK`; I_LINK ≤ I < I_CONF ≥ 3 cycles → `F_ADAPTER_NO_OUTPUT`; REQ_Y/REQ_G cleared **≤ 200 ms** | YG line (Y1 and G) | ACK | E24 (kind `link` / `no_output`) |
+| **M17** | Hold-up warning: charging (V_SUP < 2.39 V measured) for > 20 min; cell ≥ 57 °C measured or NTC fault; calibrated C_est < 6.6 F. **Never for normal charging.** | — | V_SUP, cell NTC, C_est (§2.4) | `F_HOLDUP_DEGRADED`; CHG_INH asserted while hot | none (calls not blocked) | AUTO when cleared | **A23** |
+| **M18** | Hold-up cell overvoltage | OV comparator (2.65 V) opens Q_CELL, ≤ 1 ms; LATCH_M18 | Status register | `F_HOLDUP_OV`; hold-up disabled | none | INSTALLER (service) | **A24** |
+| **M19** | Adapter feedback mismatch (FB1) | — (firmware row) | YG line monitor (§1.2, §2.8) | I < I_LINK by cycle 2 → `F_ADAPTER_LINK`; I_LINK ≤ I < I_CONF ≥ 3 cycles after the pick, or no I_CONF by 200 ms → `F_ADAPTER_NO_OUTPUT`; REQ_Y/REQ_G cleared **≤ 200 ms**. Not evaluated while M20 L1/L2 is latched. | YG line (Y1 and G) | ACK | E24 (kind `link` / `no_output`) |
+| **M20** | FB1 comparator self-test failure [pa §6.6, R2] | — (firmware row) | Boot (before the first ARM) and daily, line idle and no call: injection L1 = 6 mA (expect I_LINK = 1, I_CONF = 0, no OC), L2 = 20 mA (I_LINK = I_CONF = 1, no OC), L3 = 150 mA (all three, TRIP_M8_YG, ARM cleared), per polarity. Every command: idle → all four bits 0 (fast tick); cycles 1–2 after a drive → I_CONF = 0 (§2.8). | **L1/L2/dynamic:** `F_FB1_SELFTEST` warning; YG line `confirm_scope = line`, `on_line_only`; calls continue. **L3:** YG line blocked (YG–C short protection not proven). Boot failure is found before ARM. | L1/L2/dynamic: none. **L3: YG line** (Y1 and G); W1 and frost remain | L1/L2/dynamic: **ACK** (re-test passes). **L3: INSTALLER** | L1/L2/dynamic: **A75**. L3: **E24** (kind `selftest`) |
 
 Firmware-only rows (not matrix rows):
 
 | Fault | Detection | Response | Scope | Re-arm | Alert |
 |---|---|---|---|---|---|
-| `F_READBACK_HW` | `T_SETTLE_MAX` exceeded, clamp self-test, "nothing seen with R–C absent" while powered from C (§2.3, §3.5) | Latched | all | INSTALLER | E16 |
+| `F_READBACK_HW` | `T_SETTLE_MAX` exceeded, clamp self-test, "nothing seen with R–C absent" while powered from C (§2.3, §3.5); status-chain integrity bits wrong; boot latch test fails (a latch does not set, hold, read or clear); P7 finds `Y_PF` cleared without a CLR_YPF strobe [pa §5.7] | Latched | all | INSTALLER | E16 |
 | Commissioning failure | PCT "nothing seen" with R–C present; adapter observation check missing or failed | ARM refused | all | INSTALLER | E22 |
 | `F_G_OPEN` | G faults or stops being confirmed during cooling | Protective stop of Y1 (min-run ignored) | Y1 (G per its own row) | AUTO when G is confirmed again; > 2 in 24 h → ACK | E14 / E24 |
-| `ac = low` | R–C < 18 VAC (§2.3) | New calls refused; running calls continue | none | AUTO | A73 |
+| `ac = low` | V_AC < 18.7 VAC measured; release > 19.2 VAC (§2.3) | New calls refused; running calls continue | none | AUTO | A73 |
 | Reboot loop | §3.8 | Rollback, then `safe_mode` | all | INSTALLER | A50 / E21 |
 | Settings corrupt | §5.5 | User: defaults. Installer: `safe_mode` | — / all | — / INSTALLER | info / E20 |
 | Time unknown | §2.9 | Last setpoint kept; no schedule | none | AUTO on sync | A31 (info) |
@@ -1051,7 +1103,27 @@ keeps only the block below; it re-arms the unblocked channels AUTO.
 | **M5b** | all channels (lead ruling: no degraded frost exception) | **blocked** | all `FAULTED` |
 | M6 attributed to G (direct) or the G code only (QB) | G; in adapter mode the YG line | available | G (adapter: Y1 and G) `FAULTED`. Firmware expects the fan to run whenever the master is closed. |
 | M7, M16, M19 | that channel only; in adapter mode the YG line (Y1 and G) | available unless the channel is W1 | that channel `FAULTED`; others normal |
-| M15, M17, M18 | none | available | unchanged |
+| **M20 L3** | YG line (Y1 and G) | available | Y1 and G `FAULTED` |
+| M15, M17, M18, **M20 L1/L2/dynamic** | none (M20: YG `confirm_scope = line`) | available | unchanged (M20: `on_line_only`) |
+
+**Latch access and clearing** [pa §5.7, R4]:
+
+- All latches are hardware, set-dominant, and read through the status chain
+  (§1.2). Firmware never writes them directly.
+- **CLR_BLK** clears BLOCK_x, TRIP_M4, TRIP_M8_BUS, TRIP_M8_YG, TRIP_M9,
+  TRIP_PFHOLD, the 12 attribution bits and LATCH_M18. It is effective only
+  while ARM = 0. Firmware strobes it only when the re-arm class above allows,
+  then re-reads the chain; a latch still set (its cause is still present) means
+  no re-arm.
+- **CLR_YPF** clears `Y_PF`, effective only while PF = 0 (§2.4).
+- **Attribution** bits (M6_x±, M7_x±) are snapshot into the fault log before
+  any CLR_BLK. They select the scope (§5.2 M6/M7) and never unblock anything by
+  themselves.
+- **Self-test re-arm.** The daily FB1 self-test (L3 trips M8-YG) and the daily
+  M10 test clear ARM by design. If they pass, firmware clears the test trip
+  with CLR_BLK and re-arms without BOOT_HOLD: no call was active, and every
+  channel's min-off keeps running from its own origin [proposal]. The re-arm
+  still requires a PCT pass.
 
 ### 5.4 Alerts (persisted, shared with UI/HA)
 
@@ -1070,7 +1142,7 @@ changed in v3.
 | A11 / A12 | Built-in sensor fault / BLE sensor lost | degraded |
 | A20 | (retired: energy stop; steal mode removed) | — |
 | **A21** | Power lost (M3). Raised at shutdown and published if MQTT is connected; otherwise reported at the next boot. Outage `unknown` until the first sync of a boot, then "up to N min" (§2.9) | degraded |
-| **A23** | Hold-up degraded, hot, or charging > 20 min (M17). Calls continue; a power cut may not be reported until power returns. | service |
+| **A23** | Hold-up warning (M17): charging > 20 min, cell hot or NTC fault (not charging), or measured capacitance low. Calls continue; a power cut may not be reported until power returns. | service |
 | **A24** | Hold-up disabled: cell overvoltage (M18). Calls continue. Service needed. | service |
 | A30 | Update rolled back | info |
 | **A31** | Clock not set: schedule paused, holding the last setpoint (§2.9) | info |
@@ -1080,8 +1152,9 @@ changed in v3.
 | A61 | Heat demand not effective (§5.7) | degraded |
 | **A70 / A71** | Can't confirm calls / no 24 V detected: **both bench only** (`dc_injected`) | degraded |
 | A72 | 24 V interrupted during a call (`F_AC_INTERRUPT`) | degraded |
-| **A73** | 24 V low: new calls refused (R–C < 18 VAC) | degraded |
+| **A73** | 24 V low: new calls refused (V_AC < 18.7 VAC measured; clears above 19.2 VAC) | degraded |
 | **A74** | Equipment behaviour implausible (M15): run the adapter check | service |
+| **A75** | Adapter confirmation self-test failed (M20 L1/L2/dynamic): calls continue, sent-to-adapter only (`on_line_only`) | service |
 | E10 | Master cut-off fault (M5b). **All outputs off, frost included.** | untrustworthy |
 | E11 | Interlock fault (M4) | untrustworthy |
 | **E12 / E13 / E14** | W1 / Y1 / G output fault, with **kind** ∈ {`short` (M6), `no_response` (M7), `open` (M16)}; E14 also `F_G_OPEN`. In `c_adapter`, Y1 and G use E24 instead. | channel (`short` on W1/Y1: untrustworthy scope) |
@@ -1092,7 +1165,7 @@ changed in v3.
 | E21 | Safe mode | untrustworthy |
 | **E22** | Commissioning failure (no load seen, R/C swapped, adapter observation check missing) | untrustworthy |
 | **E23** | Output or **MODE link** configuration mismatch (M12); absorbs the v2 "C setting mismatch" | untrustworthy |
-| **E24** | Adapter line fault, with **kind** ∈ {`open` (M16), `no_response` (M7), `short` (M6 on QA: all blocked), `short_g` (M6 on QB), `link`, `no_output` (M19)} | channel (YG line); `short`: untrustworthy scope |
+| **E24** | Adapter line fault, with **kind** ∈ {`open` (M16), `no_response` (M7), `short` (M6 on QA: all blocked), `short_g` (M6 on QB), `link`, `no_output` (M19), `selftest` (M20 L3)} | channel (YG line); `short`: untrustworthy scope |
 | **E25** | Power-fail detector fault (`F_PF_HW`, M3); ACK, INSTALLER after 3 in 7 days | untrustworthy |
 | **E26** | Output short, channel not identified (M5): all outputs off, frost included | untrustworthy |
 
@@ -1104,18 +1177,35 @@ changed in v3.
   - Both installer copies bad → E20, `safe_mode`.
 - Writes are debounced (30 s) and go through flash slots (§1.2). The shutdown
   sequence (§2.4) writes immediately.
-- Boot self-test, in order, with no call:
-  - settings valid;
-  - MODE link and PRESENT mask readback (M12);
-  - watchdog late-kick test (M11);
-  - dead-time test in TEST mode (M10);
-  - **PF and hold-timer proof test P7**: force PF through TEST, time ARM
-    falling; pass 1.2–2.0 s, else `F_PF_HW` [pa §3.5];
-  - read-back clamp test, including TS_x;
-  - PCT, including the master check (M5/M5b) and open-load check (M16);
-  - in `c_adapter`: FB1 comparator check (R2);
-  - hold-up: capacitance estimate if V_SUP < 1.0 V (§2.4);
-  - one built-in sensor read.
+- Boot self-test, in order, with no call [pa §7.1 boot order]:
+  1. set `RUN_HOLD` (§2.4; before anything that can take time);
+  2. settings valid; calibration record read (below);
+  3. status-chain integrity bits (fixed 1/0) correct, else `F_READBACK_HW`;
+  4. MODE link and PRESENT mask readback (M12);
+  5. **latch test** (bench I9): BLK_TEST sets every latch; firmware reads all
+     set, strobes CLR_BLK, reads all clear. Any mismatch → `F_READBACK_HW`;
+  6. watchdog late-kick test (M11);
+  7. dead-time test in TEST mode (M10);
+  8. **PF and hold-timer proof test P7**: force PF through TEST; ARM must fall
+     in 1.2–2.0 s **and** `Y_PF` must still read set after PF is released,
+     until firmware strobes CLR_YPF (then it must read clear). Timing fail →
+     `F_PF_HW`; `Y_PF` behaviour fail → `F_READBACK_HW` [pa §3.5, §5.7];
+  9. read-back clamp test, including TS_x;
+  10. in `c_adapter`: **FB1 self-test L1–L3** per polarity (M20). The L3 trip
+      of TRIP_M8_YG is expected and cleared with CLR_BLK;
+  11. PCT, including the master check (M5/M5b) and open-load check (M16);
+  12. first ARM (boot lockout timers apply, §3.8);
+  13. one built-in sensor read.
+- **While charging after boot:** if V_SUP started below 0.9 V, the C_est
+  measurement runs from 0.9 to 2.3 V (§2.4). It does not delay ARM or calls.
+- **Daily tests** (with no call on any channel and none pending, §2.8): M10
+  dead-time and, in `c_adapter`, FB1 L1–L3. Re-arm per §5.3.
+- **Calibration record** (NVS, A/B with CRC, written at bench P8(a) and P11,
+  never by the control loop): `I_CHG_cal`, two-point V_SUP, one-point V_AC,
+  board serial and date. Missing or corrupt → `uncalibrated`: C_est is
+  information only (no `degraded`), and V_AC uses the same 18.7 / 19.2 VAC
+  thresholds (they were set for the uncalibrated ±0.7 VAC; calibration only
+  narrows the true band). Logged as info; not a fault.
 - An OTA image is marked valid only after this passes and the control loop has
   then run 10 min with no untrustworthy-class fault. Otherwise it is rolled
   back and A30 is raised.
@@ -1123,7 +1213,7 @@ changed in v3.
 ### 5.6 Gaps: G8–G15 closed; what remains
 
 v1 gaps G1–G7 were closed by study v3 and remain closed in power-architecture
-v4.1. The G5 remainder (passive PCT without TEST) is closed by derivation in
+v4.2. The G5 remainder (passive PCT without TEST) is closed by derivation in
 §2.3, to be confirmed in the Gate 2 schematic review.
 
 | Gap | Status | Answer [pa §6.7] | Used in |
@@ -1135,20 +1225,27 @@ v4.1. The G5 remainder (passive PCT without TEST) is closed by derivation in
 | G12 adapter reports state | **Closed** | FB1 adopted (lead ruling) | §2.8 |
 | G13 adapter-side containment | **Closed**, with stated residuals | Series Y contacts, own interlock, fused contact common. Residual: latent single weld, idle G weld, swapped outputs (commissioning check + M15) | §2.7, §5.2 |
 | G14 C loss and hold-up | **Closed** | PF 15 V; T_C_LOST 1.0 s; hold timer 1.2–2.0 s; 12 F hold-up; ordered shutdown with one 5 s publish; adapter link loss via M19 | §2.4 |
-| G15 matrix rows | **Closed** | M3 redefined, M5 narrowed, M13 retired, M15–M19 added, scope table | §5.2, §5.3 |
+| G15 matrix rows | **Closed** | M3 redefined, M5 narrowed, M13 retired, M15–M20 added (M20 in v4.2), scope table | §5.2, §5.3 |
 
-**What remains** (for hw-electronics at Gate 2 unless marked):
+**R items** (v4.2 answers in [pa §6.8]):
 
-| ID | Item | Why firmware needs it |
-|---|---|---|
-| R1 | How the device restarts if V_bus returns after firmware put the TPS61094 into true shutdown (EN = 0, MODE = 1) [pa §4]: what re-asserts EN? | Without it the device could stay dark with power present. Firmware's fallback is a software reset if V_SYS has not collapsed 1.0 s after shutdown (§2.4); it only works if the MCU is still powered. |
-| R2 | A self-test for the FB1 comparators (I_LINK, I_CONF), e.g. a switchable test load on the shunt | A stuck-high I_CONF fakes `on_confirmed` and hides M19. Not a safety path (the series Y contacts are), but it is the confirmation the UI shows. |
-| R3 | Re-arm class for `F_PF_HW` | **Closed** (lead ruling R3): ACK, INSTALLER after 3 in 7 days (§5.3). |
-| R4 | `Y_PF`, BLOCK_x and PF release must be readable by firmware, and `Y_PF`/BLOCK_x clearable only by firmware | §2.4 and §5.3 depend on reading and clearing them. |
-| R5 | Fault-register content after M6/M7: which channel and which polarity | Scope (all vs G only) depends on attribution (QA vs QB). |
-| R6 | ADC scaling and tolerance for V_bus, R–C (18 VAC threshold), V_SUP and the cell NTC; the I_CHG tolerance for C_est | `ac = low`, `F_PF_HW` cross-check, `holdup` and M17. |
-| R7 | M17 trigger excludes normal post-outage charging (firmware's choice, §2.4); confirm the matrix agrees | Avoids A23 after every outage. |
-| R8 | M15 plausibility thresholds are firmware proposals with known false-positive cases. M15 accepted as warning only (lead ruling). | Site tuning from traces. |
+| ID | Item | Status | Used in |
+|---|---|---|---|
+| R1 | Restart after true shutdown | **Closed** [pa §3.6]: EN = VIN_OK ∨ RUN_HOLD, MODE tied high; step 5 releases RUN_HOLD; hardware restarts on input return; software reset 1.0 s after step 5 if still powered | §2.4, §5.5 |
+| R2 | FB1 comparator self-test | **Closed** [pa §6.6]: L1/L2/L3 injection via FB_TEST/FB_POL, hardware-gated to EN_YA = EN_YB = 0; boot + daily; dynamic checks per command → M20 | §2.8, §5.2, §5.5 |
+| R3 | Re-arm class for `F_PF_HW` | **Closed** (lead ruling): ACK, INSTALLER after 3 in 7 days | §5.3 |
+| R4 | Latch read and clear access | **Closed** [pa §5.7]: 74HC165 chain with integrity bits; set-dominant latches; CLR_BLK (ARM = 0), CLR_YPF (PF = 0); boot latch test via BLK_TEST | §1.2, §2.4, §5.3, §5.5 |
+| R5 | Attribution after M6/M7 | **Closed** [pa §5.7]: 12 bits M6/M7 × W1/Y1/G × ±; Y1+ = QA = Y code, Y1− = QB = G code; ≥ 2 channels → PF/PCT classification | §5.2, §5.3 |
+| R6 | ADC scaling and tolerance | **Closed** [pa §3.7]: V_AC 18.7/19.2 VAC; V_SUP 2.39/2.30 V; NTC 57/52 °C; `F_PF_HW` 14.0/21.0 V bands; I_CHG via `I_CHG_cal` | §2.3, §2.4, §5.2 |
+| R7 | M17 excludes normal charging | **Closed** [pa §5.5 M17] | §2.4 |
+| R8 | M15 plausibility thresholds | **Open** (firmware-owned): proposals with known false-positive cases; site tuning from traces. Warning only (lead ruling). | §5.2 |
+| **R9** | FB1 bit access path for the 4 ms line monitor | **Open (electronics, Gate 2).** The monitor ISR needs I_LINK± / I_CONF± every 4 ms. Either (a) a register-level SPI read of the whole status chain from IRAM (~43 bits at ≥ 10 MHz ≈ 5 µs, sharing the bus with the 10 ms fast tick under a lock-free ownership rule), or (b) four direct GPIOs in parallel with the chain. Firmware prefers (b): simpler and independent of the SPI driver; it costs four pins. Electronics to choose and record it in the pin table. | §1.2, §2.8 |
+| **R10** | Calibration record | **Open (firmware, Gate 4)**: NVS layout of §5.5 (I_CHG_cal, V_SUP two-point, V_AC one-point), written by a bench tool at P8(a)/P11. Needs the bench plan to name the tool and the measurement points. | §2.4, §5.5 |
+
+**Gate 2 checks** (not open questions): TPS61094 start-up with MODE tied
+high and EN following VIN_OK ∨ RUN_HOLD (bench P10); the PF/V_bus ADC bands
+against real transformer sag (P3/P4); hardware gating of CLR_BLK, CLR_YPF and
+FB_TEST (I9, AD14).
 
 ### 5.7 Per-site response and limits
 
@@ -1164,7 +1261,8 @@ v4.1. The G5 remainder (passive PCT without TEST) is closed by derivation in
 | No valid temperature | A10: heat and cool calls off, fan-only continues | A10. **Freeze risk** unless HD-7 exists |
 | Open or non-responding output (M7, M16) | That channel only; on the YG line both Y and G; heat continues | **Open Y1 blocks Y1 only; frost heat on W1 continues** |
 | Short (M5, M6 on W1/Y) or master short (M5b) | All off, ACK or INSTALLER | All off, **frost included. Freeze risk.** |
-| Adapter fault (M19, E24) | Y and G off; heat continues | — |
+| Adapter fault (M19, E24; M20 L3) | Y and G off; heat continues | — |
+| Adapter confirmation self-test (M20 L1/L2, A75) | Calls continue, shown as sent-to-adapter only | — |
 | Equipment plausibility (M15) | Warning A74; check the adapter | — |
 | Furnace / plant lockout | Not detectable; A61 after 45 min | Not detectable; A61 after 6 h, A60 |
 | Wi-Fi / HA lost | Control unaffected; no remote alerts | Same; **no remote alerts from the thermostat** |
@@ -1352,7 +1450,7 @@ Acknowledgement (device → HA), **labelled honestly**:
 |---|---|---|---|
 | `climate` `modes` | off, heat, cool, fan_only | off, heat, cool | off, heat, cool |
 | climate `action` (= `CALLING` on some channel; HA values off/idle/heating/cooling/fan) | ✓ | no `fan` | no `fan` |
-| Attributes `call_reason` (demand/frost; mandatory when calling), `call_confidence` (`confirmed`; `unconfirmed` bench only; `line_only` only in an FB0 build) | ✓ | ✓ | ✓ |
+| Attributes `call_reason` (demand/frost; mandatory when calling), `call_confidence` (`confirmed`; `unconfirmed` bench only; `line_only` in an FB0 build or while M20 L1/L2 is latched (§2.8)) | ✓ | ✓ | ✓ |
 | `binary_sensor` frost protection active | ✓ | ✓ | ✓ |
 | Control T, humidity, source id, source age/state | ✓ | ✓ | ✓ |
 | Built-in T/RH, each BLE sensor T/RH/battery/age (diagnostic) | ✓ | ✓ | ✓ |
@@ -1389,12 +1487,12 @@ descriptions say "thermostat call", not equipment state.
 
 ### 9.1 Needs from hw-electronics
 
-| ID | Need | Status after power-architecture v4.1 |
+| ID | Need | Status after power-architecture v4.2 |
 |---|---|---|
-| HD-1 | Outputs off in hardware during reset, boot, brown-out and watchdog timeout (adapter line `idle`). TPS3430 window limits. Firmware-readable ARM, WDO and fault register. | Answered [pa §5.2–5.3, §6.7]; register content is R4/R5 |
+| HD-1 | Outputs off in hardware during reset, boot, brown-out and watchdog timeout (adapter line `idle`). TPS3430 window limits. Firmware-readable ARM, WDO and fault register. | Answered [pa §5.2–5.3, §5.7, §6.7] |
 | HD-2 | W1/Y1 interlock with ≥ 50 ms break-before-make, extended to the adapter `cool` state. | Answered [pa §5.2, §5.6] |
 | HD-3 | Read-back; passive PCT without TEST; line read-back in adapter mode. | Answered [pa §5.4, §6.6]; passive PCT derived (§2.3) |
-| HD-4 | C-loss detection, hold-up, adapter link-loss signal. | Answered [pa §3–4, §5.5]; restart path is R1 |
+| HD-4 | C-loss detection, hold-up, adapter link-loss signal. | Answered [pa §3–4, §5.5]; restart path R1 closed [pa §3.6] |
 | HD-5 | No RTC. | Closed: none in Rev A (lead ruling) |
 | HD-6 | Humidity accuracy and self-heating at the sensor tab. | Open (bench) |
 | HD-7 | Optional coarse frost-temperature element and an optional surface/supply probe input. | Open (Gate 2) |
@@ -1402,7 +1500,7 @@ descriptions say "thermostat call", not equipment state.
 | HD-9 | Self-heating budget for radio duty, screen, the power path and the hold-up cell. | Open (bench TH2) |
 | HD-10 | The chosen flash part's maximum 4 KB sector-erase and page-program times (§1.2 flash slot; also shutdown step 2). | Open (Gate 2) |
 | HD-11 | The adapter encoding and its fail-safe properties. | Answered [pa §6] |
-| HD-12 | FB1 comparator self-test; ADC scaling; Y_PF/BLOCK/fault-register access. | New: R2, R4–R6 (§5.6) |
+| HD-12 | FB1 comparator self-test; ADC scaling; Y_PF/BLOCK/fault-register access. | Answered [pa §3.7, §5.7, §6.6] (R2, R4–R6 closed); FB1 bit access path for the 4 ms monitor is R9 (§5.6) |
 
 ### 9.2 Deterministic host tests (CI, no hardware)
 
@@ -1442,11 +1540,25 @@ descriptions say "thermostat call", not equipment state.
      total ≤ 5.5 s with the publish time-box shortened accordingly; no Wi-Fi
      association attempted; power returning mid-sequence does not abort it;
    - A21 published when MQTT was connected, otherwise raised at the next boot;
-   - `F_PF_HW` from ADC/comparator disagreement ≥ 1 s and from a P7 result
-     outside 1.2–2.0 s;
-   - `holdup`: charge stop above 60 °C and resume below 55 °C; C_est
-     arithmetic against reference values; no A23 for normal charging ≤ 20 min;
+   - `F_PF_HW` from ADC/comparator disagreement ≥ 1 s on the 100 ms minimum
+     (PF asserted with min > 21.0 V; PF released with min < 14.0 V; values at
+     each band edge ± one LSB; a 0.9 s disagreement does not fault), from a P7
+     result outside 1.2–2.0 s, and `F_READBACK_HW` from P7 when `Y_PF` reads
+     clear before CLR_YPF;
+   - `holdup` with measured-value thresholds: ready at 2.39 V, not ready below
+     2.30 V (no flicker for a 2.315–2.39 V top-off ripple); CHG_INH asserted
+     at 57 °C and released below 52 °C; NTC readings outside −20…+100 °C and
+     an open NTC → `hot`; C_est from a 0.9 → 2.3 V timing with `I_CHG_cal`
+     against reference values; `degraded` below 6.6 F only when calibrated;
+     uncalibrated logs only; no A23 for charging ≤ 20 min, A23 at > 20 min;
      A24 on M18;
+   - `ac` from V_AC: `low` below 18.7 VAC for ≥ 2 full ticks, back to `ok`
+     only above 19.2 VAC; a value oscillating between 18.7 and 19.2 does not
+     toggle;
+   - `RUN_HOLD` (model of EN = VIN_OK ∨ RUN_HOLD): set before the first ARM;
+     released only at step 5; input returns during the sequence → software
+     reset 1.0 s after step 5; input returns after dark → normal boot; input
+     lost before `RUN_HOLD` → dark, A21 at the next boot;
    - power-loss resets excluded from the reboot loop.
 7. **OTA:**
    - downloads allowed during calls and while `holdup ≠ ready`;
@@ -1479,8 +1591,25 @@ descriptions say "thermostat call", not equipment state.
      all §3.5 rows; `R_LOW_AC` explicitly);
    - `control ∈ {safe_mode, commissioning}` is always published alongside
      `R_NOT_READY`;
-   - the M6 classification (short / healthy / PF);
-   - M19 from simulated comparator streams: link, no_output, and a
+   - the M6 classification from the attribution bits: one channel (short /
+     healthy), two or more channels (PF seen → M3; healthy PCT →
+     `F_AC_INTERRUPT`; short signature → M5), and attribution never clearing
+     a block;
+   - latches: CLR_BLK has no effect in the model while ARM = 1 and CLR_YPF
+     none while PF = 1; firmware never strobes CLR_BLK before snapshotting
+     attribution; a latch still set after CLR_BLK prevents re-arm; boot latch
+     test pass, stuck-set and stuck-clear cases; integrity-bit corruption →
+     `F_READBACK_HW`;
+   - boot order exactly as §5.5 (a recorded call trace; no ARM before the
+     latch test, P7, FB1 and PCT pass);
+   - M20: each of L1/L2/L3 failing per polarity; L1/L2 → A75, `on_line_only`,
+     calls continue, M19 suppressed; L3 → E24 `selftest`, YG blocked, W1 and
+     frost available; the expected L3 TRIP_M8_YG not counted as M8; daily
+     test deferred while any channel calls; re-arm without BOOT_HOLD after a
+     passing daily test; dynamic checks (idle bit set; I_CONF within cycles
+     1–2; I_LINK missing at cycle 2; I_CONF absent at 200 ms);
+   - M19 from simulated 4 ms comparator sample streams at 50 Hz and 60 Hz
+     (cycle counting, ≥ 12 ms stretched pulses): link, no_output, and a
      confirmation exactly at 3 cycles;
    - M15 rules P-COOL, P-FAN, P-NOCOOL with recorded temperature traces,
      including an open-window false-positive case (warning only, no output
@@ -1518,23 +1647,28 @@ descriptions say "thermostat call", not equipment state.
 
 ### 9.3 Only target, HIL or bench can show (reported separately)
 
-Bench IDs are bench-plan v3's.
+Bench IDs are bench-plan v4's.
 
 - Outputs off during reset, boot, brown-out and watchdog. Interlock and
   break-before-make. PCT, TS open-load and mismatch-trip timing (T-F tests,
   T-F16).
+- Status chain and latches: integrity bits, BLK_TEST / CLR_BLK / CLR_YPF
+  hardware gating, attribution bits after real M6/M7 events (I9).
 - Watchdog never fed by a peripheral. Kick-interval histogram on the target
-  under Wi-Fi + BLE + LVGL + OTA flash writes. YG line-monitor latency during
-  flash writes.
+  under Wi-Fi + BLE + LVGL + OTA flash writes. YG line-monitor 4 ms sampling
+  jitter and latency during flash writes (depends on R9).
 - Read-back on real AC with coil and electronic loads: settling and the
   passive PCT.
-- PF threshold and timing, `Y_PF`, the hold timer (P7), ride-through without
-  reset, and whether the shutdown sequence with one publish fits the hold-up
-  at end-of-life capacitance (P-tests). The restart behaviour after shutdown
-  (R1).
+- PF threshold and timing, `Y_PF`, the hold timer (P7), the `F_PF_HW` bands
+  against real transformer sag (P3/P4), ride-through without reset, and
+  whether the shutdown sequence with one publish fits the hold-up at
+  end-of-life capacitance (P-tests). Restart behaviour with `RUN_HOLD` and
+  MODE tied high (P10).
+- Hold-up calibration and C_est (P8(a)); V_AC one-point calibration and the
+  18.7 / 19.2 VAC edges (P11); NTC charge stop at 57 / 52 °C.
 - Adapter: encoding, fail-safe decode on open/short/reset, interlock with W1,
-  FB1 thresholds and M19 timing, commissioning observation (AD tests), all on
-  fixtures only.
+  FB1 thresholds, FB1 self-test L1–L3 including the expected L3 trip (AD14),
+  M19 timing, commissioning observation (AD tests), all on fixtures only.
 - BLE hit rate and duty (HD-8); self-heating with real radio, screen and
   hold-up charging (HD-9); dew point compared with self-heating (HD-6).
 - HA latency and LWT timing on a real AP and broker. The default thermostat
@@ -1590,7 +1724,30 @@ New in v3:
 | ID | Question | For |
 |---|---|---|
 | Q-S1 | On time sync, apply the current night-setback period unless the user changed something since boot (§2.9)? | hw-ux, lead |
-| R1, R2, R4–R7 | Electronics items in §5.6 (restart after shutdown, FB1 self-test, register access, attribution, ADC scaling, M17 charging); in progress on `docs/gate1-power3` | hw-electronics |
+
+New in v5:
+
+| ID | Question | For |
+|---|---|---|
+| R9 | FB1 bit access path for the 4 ms monitor: IRAM SPI read of the chain, or four direct GPIOs (firmware prefers GPIOs) (§5.6) | hw-electronics |
+| R10 | Calibration record and bench tool for P8(a)/P11 (§5.5) | firmware (Gate 4), bench plan |
+| Q-S2 | Daily self-tests (M10, FB1) re-arm without BOOT_HOLD when no call was active (§5.3) [proposal] | hw-electronics, reviewer |
+| Q-S3 | During M20 L1/L2, cooling may start on G `on_line_only` (§2.8) [proposal] | lead |
+
+R1, R2, R4–R7: closed by power-architecture v4.2 (§5.6). R8 stays open
+(firmware, site tuning).
+
+**UX-visible changes in v5** (for hw-ux):
+
+| # | Change | Where |
+|---|---|---|
+| U1 | `on_line_only` can now occur **at runtime** in an FB1 build after an M20 L1/L2 failure, not only in an FB0 build. `call_confidence = line_only` in both cases. UX §8.4 says FB0 only. | §2.8, §7.4 |
+| U2 | New alert **A75** (service): adapter confirmation self-test failed, calls continue, shown as sent to the adapter. | §5.4 |
+| U3 | New E24 kind **`selftest`** (M20 L3): YG line blocked, heat continues, INSTALLER. | §5.4 |
+| U4 | A73 threshold: V_AC < 18.7 VAC measured, clears above 19.2 VAC (was "R–C < 18 VAC"). | §2.3, §5.4 |
+| U5 | A23 trigger list: charging > 20 min; cell hot or NTC fault (**charging stopped**, hold-up degraded, calls unaffected); calibrated capacitance low. | §2.4, §5.4 |
+| U6 | The daily self-test may hold a call that comes due for ≤ 0.2 s; not shown. | §2.8 |
+| U7 | Still owed by UX: the A21 `combined` outage state for several unsynced boots (§2.9). | UX |
 
 UX §8.8 concerns, answered (v2, updated for v3):
 
