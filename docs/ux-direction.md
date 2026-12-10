@@ -1,4 +1,4 @@
-# UX and industrial-design direction (draft v9)
+# UX and industrial-design direction (draft v9.1)
 
 Status: **proposal by hw-ux, Gate 1 round 9 (issue #1: control-spec v11
 U55–U66, power-architecture v6, design review #3 F7/F8, lead ruling Q-K5
@@ -27,7 +27,8 @@ Inputs read, all on `docs/gate1` at `898a4fd`:
 - **E27** (U58, Q-K4): `<Terminal> powered from outside the thermostat` card, `out = external`, installer clear (§4.14, §8.4).
 - **Relay drop in dips** (U56, Q-K5): dips longer than about 76 ms click the relays off and on with no screen reset; the word is held via `settling`; History entry; counted toward A72, with no alert of its own (§3.7, §8.5).
 - **Fan blip** (U55): at most 0.3 s on changeover, not shown (§3.7).
-- **Power v6.1** (lead, after the first push of v9): no `Y1 not connected` state (open Y1 found only by the equipment check's cooling step and the proposed `not cooling` alert, M15; §4.7, §4.15); new **E28 (proposed) `Relay driver fault`** for `F_KICK_ARB`, backstop `cannot heat` (§4.14); E27 on Y1 blocks the backstop (§4.14). Names are proposals until control11.1 (§8.9 items 4–6).
+- **v9.1, control-spec v11.1 (U67–U72):** placeholder names replaced by the spec's (E28, `blocked{kick_arb}`, `blocked{ext_y1}`, A61 `cool`); A61 `cool` limits; E13 `steering` recovery after ACK and the relay check, with no power cycle (U72); §8.9 v9 items closed.
+- **Power v6.1** (lead, after the first push of v9): no `Y1 not connected` state (open Y1 found only by the equipment check's cooling step and the A61 `cool` alert, M15; §4.7, §4.15); new **E28 `Relay driver fault`** for `F_KICK_ARB`, backstop `cannot heat` (§4.14); E27 on Y1 blocks the backstop (§4.14).
 - **Service menu** (U57): one `[ Clear ]` per latch, refused while the cause is present, no "Clear all" (§4.14).
 - **Caps** (U59): 30 % with four coils when the cell is ready, 25 % while charging. Legible at 30 % in a 2000-lux room with a ≤ 2 % cover and a ≥ 260 cd/m² panel; 25 % and 20 % stay marginal (§3.4a).
 - **A68** is a warning, pushed per the ntfy level (U60). **A60** limit default 7 °C / 45 °F, 5–15 °C, admin or installer, a new row in Settings › Frost (U61; §4.7.2, §4.17; old Q16 closed).
@@ -798,8 +799,8 @@ Off, with the frost backstop calling (any profile, any control state):
   | `blocked{w1_no_response}` | `Frost backstop cannot heat: heat relay not responding` | On the E12 card | Settings › Frost |
   | `blocked{kc_coil}` | `Frost backstop cannot heat: relay coil open` | On the E12 card; A64 `blocked` | Settings › Frost |
   | `blocked{pf_hold}` | `Frost backstop held off until 24 V is back` | On the A73 `brownout` card | Settings › Frost |
-  | `blocked{kick_arb}` *(proposed name, control11.1)* | `Frost backstop cannot heat: relay driver fault` | On the E28 card | Settings › Frost |
-  | `blocked{ext_y1}` *(proposed name, control11.1)* | `Frost backstop blocked: Y1 powered from outside` | On the E27 card | Settings › Frost |
+  | `blocked{kick_arb}` | `Frost backstop cannot heat: relay driver fault` | On the E28 card | Settings › Frost |
+  | `blocked{ext_y1}` | `Frost backstop blocked: Y1 powered from outside` | On the E27 card | Settings › Frost |
   | `fault{kind}` | `Frost backstop fault · <kind words>` (§4.7.2) | A64 card (§4.14) | Settings › Frost: `Problem · <kind words>` |
   | `no_power` | `Frost backstop has no power` (in practice the screen is already off; the next boot's A21 says it couldn't call) | — | HA: as below |
   | `unknown` | `Frost backstop state unknown` | E16 card | Settings › Frost |
@@ -1368,8 +1369,8 @@ The UI has no control for the backstop. **Only the installer jumper
   | `blocked{w1_no_response}` | `Cannot heat: heat relay not responding (E12)` |
   | `blocked{kc_coil}` | `Cannot heat: relay coil open (E12)` |
   | `blocked{pf_hold}` | `Held off until 24 V is back` (brownout; A73) |
-  | `blocked{kick_arb}` *(proposed)* | `Cannot heat: relay driver fault (E28)` |
-  | `blocked{ext_y1}` *(proposed)* | `Blocked · Y1 powered from outside (E27)` |
+  | `blocked{kick_arb}` | `Cannot heat: relay driver fault (E28)` |
+  | `blocked{ext_y1}` | `Blocked · Y1 powered from outside (E27)` |
   | `blocked{pct_invalid}` | `Blocked · relay check not passed` (A64 `blocked` after 60 s) |
   | `blocked{other}` | `Blocked · see the fault list` (A64 `blocked` after 60 s) |
   | `no_power` | `No power` (published on the way down only; the screen is off then. HA offline afterwards reads `state unknown`, not `no power`) |
@@ -1901,7 +1902,11 @@ Backstop effects by kind (control-spec §5.3):
   open>.` and line 3 adds `Nothing can heat this house until this is fixed.`
 - E13 `no_response` `steering` (the changeover relay stuck on the heat side,
   or its supply failed) loses **cooling only**: heat, fan, frost and the
-  backstop continue.
+  backstop continue. **Recovery (U72):** after `OK` (acknowledge), cooling
+  returns by itself once the relay check passes; no power cycle. Until
+  then the cooling line reads `Cooling unavailable · waiting for relay
+  check`; if the check fails, the card stays and says `Relay check failed ·
+  contact the installer and quote E13`.
 
 **E25, power-fail detector fault** (acknowledge class on the first
 occurrence, installer class after 3 within 7 days):
@@ -2056,15 +2061,16 @@ installer; Q-K4 wording):
   protection is off; Details says so.
 - **Backstop line.** With Y1 powered from outside, the hardware won't let
   the backstop call on W1 (power v6.1, `BS_EN` needs Y1 not energised), so
-  the line reads `Frost backstop blocked: Y1 powered from outside` (reason
-  name pending control11.1; until then it renders as `blocked{other}`,
-  `Frost backstop blocked`). For W1 or G the line is whatever
-  `frost_backstop` reads, usually `still armed`.
+  the line reads `Frost backstop blocked: Y1 powered from outside`
+  (`blocked{ext_y1}`, control-spec v11.1 U70; the spec's short form
+  `Frost backstop blocked` with the reason added, as for other reasons). For
+  W1 or G the line is whatever `frost_backstop` reads, usually `still
+  armed`. E27 is the only code a bridge raises.
 - `[ OK ]` collapses it to a banner; it stays until an installer clears it
   in the service menu once the wiring is fixed and the idle check passes.
 - Pushed by ntfy at `high`, like other E-codes.
 
-**E28 (proposed number), Relay driver fault** (`F_KICK_ARB`, power v6.1
+**E28, Relay driver fault** (`F_KICK_ARB`, power v6.1
 §5.4; untrustworthy; installer). The circuit that lets one relay switch at a
 time is stuck, so **no relay can switch**: not the thermostat's calls and not
 the frost backstop.
@@ -2101,8 +2107,7 @@ the frost backstop.
   measure, show alerts and report to Home Assistant.`
 - Pushed by ntfy at `high`; an alarm-class card (red outline), because the
   frost backstop is out too.
-- Code number, class and backstop reason name are proposals until firmware's
-  control11.1 assigns them (§8.9).
+- Code, class and backstop reason as adopted in control-spec v11.1 (U69).
 
 **A69, Push notifications failing** (info): `Phone push by ntfy has failed
 since 14:05 · <reason>.` Next step: `Check Settings › Notifications.`
@@ -2180,7 +2185,7 @@ if something else is wrong.
 | E25 | Power-fail detector fault | Nothing: thermostat calls stopped | Not blocked; **blocked** if the AC sense is stuck "absent" (the card then is an alarm) | Reset; installer after 3 in 7 days |
 | E26 | Relay contact closed while idle | Nothing: thermostat calls stopped | **Blocked** | Reset after the check passes; installer on the 2nd in 24 h |
 | E27 | `<Terminal>` powered from outside the thermostat | Nothing: thermostat calls stopped. The named terminal **stays on**; the thermostat can't switch it off. | **Y1: blocked** (hardware won't join a backstop W1 call to a powered Y1; power v6.1). W1 or G: not blocked, unless the outside power trips a latch. | Installer, after the wiring is fixed and an idle check passes |
-| E28 *(proposed number; firmware assigns it in control11.1)* | Relay driver fault (`F_KICK_ARB`) | **Nothing can switch**: thermostat calls stopped and no relay can operate | **Cannot heat** (the backstop needs a relay too) | Installer |
+| E28 | Relay driver fault (`F_KICK_ARB`) | **Nothing can switch**: thermostat calls stopped and no relay can operate | **Cannot heat** (the backstop needs a relay too) | Installer |
 
 ### 4.15 Slow systems (radiant, Sun Peaks)
 
@@ -2201,10 +2206,12 @@ if something else is wrong.
   limit (6 h radiant, 45 min forced air): `The heat call has been on for 6 h
   and the room has not warmed. The plant may not be responding. Check the
   zone controller and heat source.`
-- **Cooling not cooling the room** (proposed: A61 kind `cool`, the same M15
-  plausibility row; firmware sets the limit in control11.1). Title `Cooling
-  call not cooling the room`. Line 2: `The cooling call has been on for
-  <time> and the room has not cooled.` Next step: `The cooling equipment may
+- **`A61 Cooling call not cooling the room`** (kind `cool`, M15; degraded,
+  alert only; control-spec v11.1 U68): raised when the cooling call has
+  been on for **45 min (direct) / 6 h (demand)** and the room has fallen
+  **less than 0.2 °C** (0.4 °F). The installer can adjust the time, 30 min to
+  12 h (Settings › Equipment). Line 2: `The cooling call has been on for
+  45 min and the room has not cooled.` Next step: `The cooling equipment may
   not be responding, or the Y1 wire may not be connected. Check the Y1 wire
   at both ends and the cooling equipment.` (Sun Peaks: `… check the Y1 wire
   and the zone controller.`) This is the only way an open Y1 shows up after
@@ -2690,9 +2697,9 @@ Decided (removed from the list):
 
 ## 8. Mapping onto control-spec §2 (shared state map)
 
-`control-spec.md` v11, §1.4, §2 (including the §2.11 layers and wording
+`control-spec.md` v11.1, §1.4, §2 (including the §2.11 layers and wording
 rules), §3.5, §5.3, §5.4 and §7.2–7.6 (hw-firmware, `docs/gate1` @
-`898a4fd`), is the single state map and alert table. The UI renders these
+`89176f5`), is the single state map and alert table. The UI renders these
 signals and derives nothing (rule 26).
 
 - Every value below has exactly one UI rendering.
@@ -2879,8 +2886,8 @@ fault, and no frost-protection word is shown there. HA shows `hvac_mode` off,
 | `blocked{kc_coil}` | E12 card and line `Frost backstop cannot heat: relay coil open` |
 | `blocked{pf_hold}` | A73 `brownout` card `Frost backstop held off until 24 V is back` (also E25 with the AC sense stuck "absent": `Frost backstop blocked`) |
 | `blocked{pct_invalid}` | `Frost backstop blocked: relay check not passed` (after 1 s); A64 `blocked` after 60 s; Settings › Frost `Blocked · relay check not passed` |
-| `blocked{kick_arb}` *(proposed, control11.1)* | E28 card and line `Frost backstop cannot heat: relay driver fault` |
-| `blocked{ext_y1}` *(proposed, control11.1)* | E27 card and line `Frost backstop blocked: Y1 powered from outside` |
+| `blocked{kick_arb}` | E28 card and line `Frost backstop cannot heat: relay driver fault` |
+| `blocked{ext_y1}` | E27 card and line `Frost backstop blocked: Y1 powered from outside` |
 | `blocked{other}` | `Frost backstop blocked`; A64 `blocked` after 60 s if no E-code says it (includes M7 on K_M) |
 | `no_power` | From `shutdown` on (24 V gone; it never runs on the hold-up cell, never `armed`). The screen is dark; the next boot's A21 says it couldn't call. HA shows the last value `No power` with its time, then the integration's `offline` row below. |
 | HA `offline` (integration, §2.11) | HA only: `Frost backstop state unknown · thermostat offline since <t>`. Never armed, calling or no power: offline means unknown. |
@@ -2915,8 +2922,8 @@ diagnostics only (§4.7.2).
 | `push`, `pushed_at` | ntfy line on the card (§4.8.1): `off` none; `not_sent` `ntfy push waiting`; `failed` `ntfy push failed · will retry`; `accepted` `Pushed by ntfy at <t>` |
 | A73 kind `low` / `brownout` | §4.14 table |
 | E12–E14 kind `open` (E12, E14 only) / `no_response` (`relay_coil` / `steering`) / `short` / `welded` | §4.14 kinds table |
-| A61 (and proposed kind `cool`, M15) | §4.15: `Heat call not warming the room` / `Cooling call not cooling the room` |
-| E28 *(proposed number)* `F_KICK_ARB` | §4.14 E28 card `Relay driver fault`; installer; backstop `cannot heat` |
+| A61 kind `heat` / `cool` (M15) | §4.15: `Heat call not warming the room` / `Cooling call not cooling the room` |
+| E28 `F_KICK_ARB` | §4.14 E28 card `Relay driver fault`; installer; backstop `cannot heat` |
 | E22 | `Setup check failed · <reason>`, including `Equipment check failed · <step>` |
 | `report = not_sent` | `Not reported` |
 | `report = sent` | `Sent · not confirmed by Home Assistant` |
@@ -3025,39 +3032,12 @@ The custom integration uses a local WebSocket only.
 1. **Q-HA2** (guest locks): UX's default is mode and setpoint only, within
    installer limits (§7 Q9).
 
-**New in v9** (spec text that conflicts with §2.11's wording rules; UX
-renders §2.11 and asks firmware to align the text):
-
-1. **§2.6 situation table, `F_EXT_ENERGISED` row:** "E27; 'frost backstop
-   still armed'" is fixed text. Under rule 3 it is the live line (a W1 or G
-   bridge can also latch M5 and block it, per Q-K3). Please reword to
-   "E27; the backstop line (§2.11 rule 3)".
-2. **§2.10 `no_power` row:** "after that HA infers 'unpowered' from the
-   device being offline". §2.11 and review F7 say offline means unknown, not
-   unpowered. UX's HA text says `state unknown` (§4.18, §8.8). Please align
-   the row.
-3. **E27 with a W1 or G bridge** (Q-K3 derivation, v11): power v6.1 makes
-   `F_EXT_ENERGISED` (TS_HI) and M16 disjoint, so this may be moot. Please
-   confirm in control11.1 whether a W1 or G bridge raises E27 only.
-
-**For control11.1** (power v6.1 §9.1 items affecting the UI; UX's
-assumptions until firmware names them):
-
-4. **`F_KICK_ARB`:** UX assumes a new E-code (proposed **E28**, `Relay driver
-   fault`), installer class, untrustworthy/alarm severity, ntfy `high`, all
-   channels `FAULTED`, and a backstop reason `blocked{kick_arb}` rendered
-   `cannot heat: relay driver fault`. Please assign the code, class and
-   reason name.
-5. **E27 on Y1 blocks the backstop** (power v6.1 `BS_EN` gains
-   ¬TS_HI_Y1). v11 says the backstop "continues" for E27. UX assumes a
-   reason `blocked{ext_y1}` (or `blocked{other}` until named). This also
-   replaces v9 item 1's "still armed" for the Y1 case.
-6. **No open Y1.** `F_OPEN_Y1` can't occur; E13 loses its `open` kind and
-   `out[Y1]` never reads `open`. Open Y1 is found by the equipment check's
-   cooling step and by M15. v11's A61 covers heat only: UX proposes an A61
-   kind `cool` (`Cooling call not cooling the room`, §4.15) with a
-   firmware-set limit; the demand profile (no equipment check) depends on
-   it entirely.
+**Closed by v11.1** (v9 items 1–6, U67–U71): the §2.6 E27 row follows the
+live line; `no_power` then offline reads unknown; a bridge raises E27 only;
+E28 `Relay driver fault` with `blocked{kick_arb}`; `blocked{ext_y1}`; E13
+without `open` and A61 kind `cool` (45 min / 6 h, < 0.2 °C, installer
+30 min–12 h). U72 (E13 `steering` recovers after ACK and a passing relay
+check) is in §4.14.
 
 ## 9. UX acceptance criteria (prototype, Gate 5 bench; proposals)
 
@@ -3083,7 +3063,7 @@ These need a physical prototype and a person. None is met yet.
 | Relay drop in a dip | A bench 24 V dip longer than about 76 ms at full load with W1 calling: the relays click off and on, the screen doesn't reset or change, the call word is held, a History entry appears, and the fourth such dip in 24 h raises A72 (no other alert) |
 | E27 | Bench T-F17 (R jumpered to Y1 at idle): the E27 card names Y1, says calls stopped and the live backstop line (`blocked: Y1 powered from outside`; a backstop call injected meanwhile doesn't close W1); the service menu refuses the clear while the jumper is fitted and allows it after removal and an idle check |
 | Relay driver fault | With `F_KICK_ARB` injected on the bench (KICK_BUSY held): the E28 card, every channel unavailable, the backstop line `cannot heat: relay driver fault`, and A60 still raised when the room is cold (firmware screenshots) |
-| Open Y1 | With Y1 disconnected at the bench load: setup shows no `Y1 not connected` result; the equipment check's cooling step answered `Nothing` gives the Y1 fix text; in normal use the `not cooling` alert appears after firmware's limit |
+| Open Y1 | With Y1 disconnected at the bench load: setup shows no `Y1 not connected` result; the equipment check's cooling step answered `Nothing` gives the Y1 fix text; in normal use A61 `cool` appears after 45 min of cooling call (direct) with < 0.2 °C fall |
 | Service menu | One `[ Clear ]` per latch; no "Clear all" anywhere (firmware screenshot) |
 | HA offline | With the integration's session cut: every entity unavailable within 90 s, the device reads `Offline since <t> · state unknown`, and no entity or card shows armed, off, calling or no power as current |
 | Frost floor | Frost `−` is greyed out at 5 °C / 41 °F, a tap explains why, and 53 °F is the top in °F. An HA admin set below the floor shows `Lowest frost setting is 5°C`; an automation is refused. |
@@ -3126,14 +3106,9 @@ UX's part is the last row and the mounting-height question (Q3).
   - **Bench:** a 24 V dip longer than about 76 ms at full load
     (`RAIL_DROP`) and the T-F17 jumper, for the §9 rows.
 - **hw-firmware:**
-  - §8 is mapped one-to-one against control-spec v11 §1.4, §2 (with §2.11),
+  - §8 is mapped one-to-one against control-spec v11.1 §1.4, §2 (with §2.11),
     §3.5, §5.3, §5.4 and §7.
-  - Please align the spec text in §8.9 "New in v9" items 1–3: the §2.6 E27
-    row's fixed `still armed`, the §2.10 `no_power` "HA infers unpowered"
-    note, and whether a W1/G bridge raises E26, E27 or both.
-  - control11.1: §8.9 items 4–6: the `F_KICK_ARB` code, class and backstop
-    reason (UX proposes E28, `blocked{kick_arb}`); the E27/Y1 backstop
-    reason (`blocked{ext_y1}`); E13 without `open`; an A61 `cool` kind.
+  - No open spec-text items from UX (§8.9 v9 items closed by v11.1).
 - **hw-lead:**
   - Stefan's §7 questions (all on defaults);
   - Q-HA2 (§8.9);
