@@ -62,18 +62,24 @@ sites) as a backstop; at Sun Peaks it is not expected to trigger.
    window, enforced in hardware), then an orderly shutdown with one alert publish, powered by a small supercap
    hold-up (Stefan, 2026-12-10). The hold-up never keeps a call on beyond that window.
    v1 limits: no heat-pump heating (O/B), no multi-stage, single transformer only.
+   Input power from R–C: at most **4.5 VA worst case** (hold-up charging plus coils plus display), and about
+   3.5 VA in normal use through a firmware charge governor (lead ruling on power-architecture v5). Each site
+   must check its transformer VA against all thermostats on it (Sun Peaks: 5 units).
 8. Status shown on the device and in Home Assistant describes what the
    thermostat is **calling for**, not whether equipment is running, which it
    usually cannot observe.
 9. **Frost protection:** default 5 °C (Stefan, 2026-12-10). It calls for heat
    in every mode, including Off, while heat is permitted. Only an admin can
-   change or disable it; guests cannot (Stefan, 2026-12-10).
+   change or disable it; guests cannot (Stefan, 2026-12-10). Turning frost protection off in settings
+   affects only the firmware frost call; the hardware frost backstop can be disabled only by an installer
+   jumper inside the device.
 10. **Output switching: relays** (Stefan, 2026-12-10: quality and long life over
    silence; the click is acceptable). Sealed PCB relays from a major
-   manufacturer, with an electrical life at the actual 24 VAC inductive load
-   (with contact protection) of at least **1,000,000 operations**, which covers
-   20 years at 6 cycles per hour on one channel. Datasheet life must be derated
-   for the real load, not taken at the resistive rating. Stuck or welded
+   manufacturer. Electrical life at the real 24 VAC inductive load (with contact protection): **target
+   1,000,000 operations**; **minimum, backed by a published curve, 300,000 operations at 1 A inductive**
+   (about 17 years at an average of 2 cycles per hour on the shared call relay). No surveyed datasheet
+   states life at 24 VAC, so Gate 2 asks the maker for 24 VAC inductive data before the BOM is frozen.
+   The heat/cool steering relay is force-guided. Firmware counts operations per relay. Stuck or welded
    contacts must be detected by read-back.
 
 ## Safety and protection (initial, to be refined in review)
