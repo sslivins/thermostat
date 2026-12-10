@@ -61,11 +61,12 @@ terminals and DNP footprints).
 
 ## Power (power-architecture §2–§4)
 
-- **24 VAC R–C only, no stealing.** Input **≤ 4.5 VA worst case**; a firmware
-  charge governor keeps normal use near **3.5 VA** and can never block a call.
+- **24 VAC R–C only, no stealing.** Input **≤ 4.5 VA worst case** (4.42 VA calculated
+  ungoverned, 4.04 VA with the hardware charge inhibit); a firmware charge
+  governor keeps normal use near **3.5 VA** and can never block a call.
   Each site checks transformer VA against all thermostats on it (Sun Peaks: 5).
 - Input stage: PTC, TVS ≥ 45 V, 15 Ω inrush resistor with a hardware-timed
-  bypass, bridge, 220 µF, ≥ 60 V buck to 3.5 V.
+  bypass, bridge, 220 µF, ≥ 60 V buck to 3.5 V (≥ 1.5 A: four coil kicks can overlap, 1.30 A peak).
 - **Hold-up:** TPS61094 and one **18 F** cell, sized from the lowest "ready"
   charge for ride-through and an orderly shutdown with one best-effort alert.
   Time to ready ≤ 30 min (M17/A23 limit).
@@ -82,8 +83,10 @@ terminals and DNP footprints).
 
 - **Relays:** K_M master, K_C call (heat or cool), K_G fan, K_S heat/cool
   changeover. Every load path has two contacts in series, so one weld cannot
-  hold a call. **K_S is force-guided**, and its changeover contact makes
-  W1 + Y1 overlap impossible for any single fault; at rest it selects W1.
+  hold a call. **K_S is force-guided** (Finder 50.14, EN 61810-3 type A, 12 V coil on its
+  own V_KS boost with over-voltage protection; a V_KS fault blocks cooling), so
+  W1 + Y1 overlap is 0 for any single fault including a weld; at rest it
+  selects W1 and it also releases on GAP.
 - **Life:** target 1,000,000 operations at the real 24 VAC inductive load;
   minimum 300,000 at 1 A inductive backed by a published curve (Finder 40
   AC15 data is the best evidence; no maker publishes 24 VAC life). Gate 2
@@ -133,7 +136,8 @@ terminals and DNP footprints).
   Safety lines stay on glitch-free direct GPIOs; never on an expander.
 - SHT4x-class temperature/RH on a vented, thermally separated tab;
   compensation keyed on backlight level **and relay coil state** (coils are
-  now the largest switchable heat, up to 0.83 W during cool + fan).
+  now the largest switchable heat, up to 0.94 W during cool + fan; backlight
+  capped at 25 % while all coils are held).
 - Proximity / ambient light for wake and brightness. Recessed recovery button
   on a non-strapping GPIO with no path to relays or backstop.
 - BLE: Shelly BLU H&T via BTHome (control-spec §6).
