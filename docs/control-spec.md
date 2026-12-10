@@ -1,6 +1,17 @@
-# Control specification (draft v6)
+# Control specification (draft v7)
 
-v6 (2026-12-10 ~11:50 Pacific) answers Gate 1 delta review #2 (issue #1
+v7 (2026-12-10 ~11:40 Pacific) applies the hw-lead rulings on UX v5 §8.9
+(`docs/gate1` @ cc7bb06, UX v5 0cddf8e): **item 1**: the A75 re-test is not
+blocked by the cooling it holds; Reset may pause fan-only ≤ 1.5 s; OTA treats
+`R_ADAPTER_CHECK`-only holds as not pending (§2.5, §2.8, §5.3). **Item 2**:
+`call[G]` stays `CALLING` through the mid-call re-drive (§2.8). **Item 3**:
+"leaving the step" is navigation or the PIN session ending only (§2.7).
+**Item 4**: a voided check record keeps W1 and frost heat unless W1's side
+changed; new `R_RECHECK`, E22 kinds `recheck` / `recheck_all`; A60 stays
+(§2.7, §3.5, §5). Power4 (F18/F19/F20 details) still pending. UX-visible
+changes U15–U19 are in §10.
+
+v6 (2026-12-10 ~11:25 Pacific) answers Gate 1 delta review #2 (issue #1
 comment 7597551047) per the hw-lead rulings: **F17** short AC interruptions
 without PF restart the compressor min-off (`ac_gap`, §2.4) and the ≤ 2.0 s
 input-loss deadline; **F20** cooling held while A75 is active
@@ -293,7 +304,7 @@ v1 `R_CHARGING` estimate was removed with steal mode, which also answers UX
 **Condition reasons never carry a primary time.** `remaining_s` belongs to
 timer reasons only. A condition reason (`R_NOT_READY`, `R_FAULT`, `R_LOW_AC`,
 `R_OTHER_ON`, `R_NO_TEMP`, `R_DP_*`, `R_FROST`, `R_FAN_FAULT`, `R_READBACK`,
-`R_ADAPTER_CHECK`) has no `remaining_s`. The only time it may carry is the secondary "longest
+`R_ADAPTER_CHECK`, `R_RECHECK`) has no `remaining_s`. The only time it may carry is the secondary "longest
 remaining timer" above, which the UI shows in detail only (UX §8.2). In
 particular `R_LOW_AC` never has a countdown: its end depends on the supply
 (UX §8.9 item 4).
@@ -585,7 +596,13 @@ C-loss behaviour, summarised:
   no demand pending on any channel, frost and fan overrun included; no
   commissioning step or daily self-test in progress; ARM state settled (no
   re-arm sequence running). A demand that is only waiting on a timer or a hold
-  therefore defers the restart.
+  therefore defers the restart. **Exception** (lead ruling on UX v5 §8.9
+  item 1): a cooling demand that is `HELD` **only** by `R_ADAPTER_CHECK` (no
+  other condition, no timer running) does not count as pending. While A75
+  lasts, the YG line cannot drive `cool` at all, so that hold could otherwise
+  block updates for as long as the room stays warm. After the restart, Y1
+  starts again from the boot rules (full lockout, §3.8) and A75 is re-tested
+  at boot (§5.5).
 - In `ride_through`, `shutdown`, `safe_mode`, or with an INSTALLER-class fault
   latched, there is no download or restart. The exception is safe-mode
   recovery by the installer (§5.3).
@@ -687,19 +704,57 @@ the default HA thermostat card is tested in §9.2 group 11 and §9.3.
   - **Protective abort** (lead ruling F21): the installer's Stop, an
     "unexpected" observation (wrong equipment runs, or something runs that
     should not), missing FB1/read-back evidence, any output fault (M6, M7,
-    M16, M19 …), A75, or leaving the screen ends the step **at once as a
+    M16, M19 …), A75, or **leaving the step** ends the step **at once as a
     protective stop**: min-run is ignored, no fan overrun on an unexpected
     result (all of the YG line's codes are released; a wrong-device result
     may mean the fan is not what G drives). Restart lockouts are **kept**:
     `Y_MIN_OFF`/`W_MIN_OFF` start at the stop, and the next attempt also waits
     for `CHANGEOVER`. The check fails; the record says which step and why.
   - The next step waits for its own timers (`Y_MIN_OFF`, `CHANGEOVER`).
+  - **"Leaving the step"** (UX v5 §8.9 item 3, lead ruling) means only: an
+    explicit navigation away from the step screen (Back, Home, settings
+    exit), or the installer PIN session ending. The step screen keeps the
+    PIN session alive while a step runs, so the session can end mid-step
+    only by an explicit lock/sign-out or a reboot (a reboot ends the step by
+    the boot rules anyway, §3.8). A display timeout, dimming or night cap is
+    never "leaving" (UX keeps the step screen on for the whole step), nor is
+    an alert overlay or an HA/network event. Firmware owns this list; the UI
+    reports navigation and session-end events to it.
   - **Record invalidation:** the stored record is bound to a hash of profile,
     configured terminals, `power_source`, the MODE link reading, the
     fan-with-heat setting and the adapter/board revisions. Any change to these,
-    or the installer action "adapter or wiring replaced", invalidates it: the
-    device returns to commissioning (E22) and the check must be redone. A
-    mismatch found at boot does the same.
+    or the installer action "adapter or wiring replaced", invalidates (voids)
+    it and the check must be redone. A mismatch found at boot does the same.
+  - **What a void blocks** (lead ruling on UX v5 §8.9 item 4: frost
+    protection is not removed by a void). W1 is a direct conductor, not an
+    adapter output, so the void is split by cause:
+    - **Adapter-side void** (adapter revision, Y1/G terminal configuration,
+      the installer action "adapter replaced", or a boot-time mismatch in
+      those fields only): `control` stays `normal`; the YG line is blocked
+      (firmware never asserts REQ_Y/REQ_G; Y1 and G `HELD (R_RECHECK)`, a new
+      condition reason without time); **W1 heat, frost included, stays
+      available** while W1's own read-back and the pre-close PCT pass. E22 is
+      raised with kind `recheck` (channel scope: YG line, not untrustworthy).
+    - **W1-side void** (profile, W1 terminal configuration, `power_source`,
+      MODE link, board revision, the installer action "thermostat wiring
+      replaced", or a boot-time mismatch in any of those): W1 waits too. The
+      device enters `control = commissioning` (ARM clear), E22 kind
+      `recheck_all` (untrustworthy scope). Frost heat is unavailable until
+      the check passes.
+    - **Fan-with-heat configured:** W1 heat would run without the configured
+      blower while G is blocked, so an adapter-side void is treated as
+      W1-side [proposal; Mercer Island's gas furnace runs its own blower and
+      normally has fan-with-heat off].
+    - In every case **A60 (room cold) is evaluated and stays raised** as
+      normal; commissioning and voids never suppress it, so a cold room is
+      still reported (on the device and through HA) while frost heat is
+      unavailable.
+    - The installer's "adapter or wiring replaced" action therefore asks
+      which: "adapter only" or "thermostat wiring"; the default is the
+      conservative "thermostat wiring" (UX owns the wording).
+    - While the re-check itself runs, `control = commissioning` and ARM is
+      clear except for the step output (as below), so frost heat waits for
+      the attended check; A60 still applies.
   - **Record date while `time = unknown`** (UX §8.9 item 8, lead ruling): the
     record is stamped `(boot_no, op_time)` and flagged `date_pending`; the UI
     shows "date pending". On the first sync of that boot it is restamped with
@@ -806,6 +861,15 @@ And at the thermostat's own switch (SEEN±, as §2.3):
   fan call (fan-only, or `FAN_OVERRUN`) is still wanted. This reconciles "ISR
   clears" with "fan and heat continue": nothing is re-driven by the ISR, and
   cooling is not re-driven at all.
+  **Fan state through the re-drive** (UX v5 §8.9 item 2, lead ruling): if a
+  fan call is still wanted, `call[G]` stays `CALLING` throughout; `out[G]` is
+  `settling` from the ISR clear until the re-driven `fan` is confirmed
+  `on_line_only` (≤ `T_YG_QUIET` + 200 ms ≈ 0.4 s, inside `T_SETTLE_MAX`), so
+  the UI keeps its previous word and goes straight from `Calling for fan` to
+  `Fan call sent to adapter` with no `Not calling` frame. If the fan call is
+  no longer wanted, `call[G]` goes to `NOT_CALLING` as usual. Y1 goes
+  `CALLING` → `HELD (R_ADAPTER_CHECK)` directly (the protective stop is
+  recorded; min-off runs underneath as the secondary timer).
 - **Pre-existing signature and rapid restart** [proposal; align to power4's
   per-cycle FB1 freshness and decoder release time]. The cycle 1–2 "I_CONF = 0"
   check applies only if that polarity was undriven for ≥ `T_YG_QUIET` (200 ms,
@@ -831,6 +895,29 @@ And at the thermostat's own switch (SEEN±, as §2.3):
   (W1 included, because the L3 step trips M8-YG and clears ARM by design) and
   no call pending; a call that becomes due waits ≤ 0.2 s for the test and the
   re-arm (not shown as a hold).
+- **A75 re-test admission** (lead ruling on UX v5 §8.9 item 1). The FB1 test
+  that can lift A75 runs at the daily slot, at boot, and when the user or
+  installer presses Reset on A75. For this test:
+  - a cooling demand `HELD` only by `R_ADAPTER_CHECK` does **not** count as
+    a call or as pending (the line cannot drive `cool` while A75 lasts);
+  - a **fan-only** call (G `CALLING` for fan mode, not `FAN_OVERRUN`) does
+    not block a **Reset-requested** re-test: firmware pauses it. `call[G]`
+    stays `CALLING`, `out[G] = settling` (the UI shows `Retesting the
+    adapter…`, UX §8.9 item 1), G is released, the line is held idle for
+    `T_YG_QUIET`, the test and the §5.3 re-arm run, and `fan` is re-driven.
+    The pause is bounded by `T_RETEST_PAUSE` = **1.5 s** [proposal: 200 ms
+    quiet + ≤ 0.2 s test and re-arm + PCT + ≤ 200 ms confirmation, with
+    margin; to be confirmed on the bench, AD14]. This `settling` is a
+    commanded pause, so it is bounded by `T_RETEST_PAUSE` and is not checked
+    against `T_SETTLE_MAX` (§2.3). If the bound is exceeded, the
+    fan is re-driven anyway and the re-test is reported failed-to-run
+    (A75 stays). The daily slot never pauses a fan call; it waits;
+  - anything else still blocks the re-test and Reset waits (UX: `Retest
+    pending · waits for no call`): W1 `CALLING` or `ENDING` (the L3 step
+    clears ARM, which would cut the heat), `FAN_OVERRUN` (bounded, it
+    ends first), a commissioning step, or ride-through;
+  - a W1 or G demand that becomes due during the test waits ≤
+    `T_RETEST_PAUSE` (not shown as a hold).
 - End of a cooling call: `cool` → `fan` for `FAN_OVERRUN`, then `idle`.
 - PF during `cool`: hardware drops QA, so the line becomes `fan`: the G code
   stays driven and FB1 can confirm G-out at adapter scope; the blower itself
@@ -994,6 +1081,7 @@ The failing row with the highest precedence sets the reason.
 | Dew-point backstop not inhibiting (if enabled) | — | ✓ | — | condition | `R_DP_RISK` / `R_DP_INPUT` |
 | **Direct + G configured: G `on_confirmed` for ≥ 1 s** (`c_direct`: switch read-back; `c_adapter`: FB1 at adapter scope, §2.8) | — | ✓ | — | sequence | `R_FAN_FIRST` (transient) |
 | `c_adapter`: A75 not active (no M20 L1/L2/dynamic latched), unless `ADAPTER_G_INTERLOCK` (§2.8) | — | ✓ | — | condition | `R_ADAPTER_CHECK` |
+| `c_adapter`: check record valid (no adapter-side void, §2.7) | — | ✓ | ✓ | condition | `R_RECHECK` |
 
 The v1 row "energy admission for cooling" is removed.
 
@@ -1183,7 +1271,8 @@ Firmware-only rows (not matrix rows):
 | Fault | Detection | Response | Scope | Re-arm | Alert |
 |---|---|---|---|---|---|
 | `F_READBACK_HW` | `T_SETTLE_MAX` exceeded, clamp self-test, "nothing seen with R–C absent" while powered from C (§2.3, §3.5); status-chain integrity bits wrong; boot latch test fails (a latch does not set, hold, read or clear); P7 finds `Y_PF` cleared without a CLR_YPF strobe [pa §5.7] | Latched | all | INSTALLER | E16 |
-| Commissioning failure | PCT "nothing seen" with R–C present; adapter observation check missing or failed | ARM refused | all | INSTALLER | E22 |
+| Commissioning failure | PCT "nothing seen" with R–C present; adapter observation check missing or failed; W1-side void (§2.7) | ARM refused | all | INSTALLER | E22 |
+| Adapter-side void of the check record (§2.7) | Record hash mismatch in adapter-only fields, or "adapter replaced" | REQ_Y/REQ_G never asserted; Y1 and G `HELD (R_RECHECK)` | YG line; W1 and frost remain while W1 read-back and PCT pass | INSTALLER (re-check passes) | E22 (kind `recheck`) |
 | `F_G_OPEN` | G faults or stops being confirmed during cooling | Protective stop of Y1 (min-run ignored) | Y1 (G per its own row) | AUTO when G is confirmed again; > 2 in 24 h → ACK | E14 / E24 |
 | `ac = low` | V_AC < 18.7 VAC measured; release > 19.2 VAC (§2.3) | New calls refused; running calls continue | none | AUTO | A73 |
 | Reboot loop | §3.8 | Rollback, then `safe_mode` | all | INSTALLER | A50 / E21 |
@@ -1236,7 +1325,8 @@ keeps only the block below; it re-arms the unblocked channels AUTO.
 
 | Rows | Blocks | Frost heat (W1) | `call` states |
 |---|---|---|---|
-| M1, M2, M3, M4, M8, M9, M10, M11, M12, `F_READBACK_HW`, commissioning failure | all channels | **blocked** | all `FAULTED` (or dark) |
+| M1, M2, M3, M4, M8, M9, M10, M11, M12, `F_READBACK_HW`, commissioning failure (incl. W1-side void) | all channels | **blocked** | all `FAULTED` (or dark) |
+| Adapter-side void (§2.7) | YG line (Y1 and G) | available | Y1 and G `HELD (R_RECHECK)` (not `FAULTED`) |
 | M5; M6 attributed to W1 or the Y code (direct Y1, or QA in adapter mode) | all channels | **blocked** | all `FAULTED` |
 | **M5b** | all channels (lead ruling: no degraded frost exception) | **blocked** | all `FAULTED` |
 | M6 attributed to G (direct) or the G code only (QB) | G; in adapter mode the YG line | available | G (adapter: Y1 and G) `FAULTED`. While the master is closed, the shorted G switch (or G code) is energised; firmware claims nothing about whether the blower runs. Whether W1 may re-arm with a persistent G/QB short is electronics' F19 permission table (power4); until then W1 re-arm also requires the pre-close PCT to pass, which a persistent short fails (M5). |
@@ -1263,7 +1353,11 @@ keeps only the block below; it re-arms the unblocked channels AUTO.
   design. Firmware may clear the expected test trip with CLR_BLK and re-arm
   without BOOT_HOLD only if **all** hold:
   1. **Idle-only:** the test started with every channel `NOT_CALLING`, no
-     pending demand (§2.5 definition), no commissioning step and no A75.
+     pending demand (§2.5 definition) and no commissioning step. Two
+     exceptions, both for the A75 re-test only (§2.8): a cooling demand held
+     only by `R_ADAPTER_CHECK` is not pending, and a fan-only call paused by
+     a Reset-requested re-test counts as idle (G released and line quiet for
+     `T_YG_QUIET` before the test; verified by condition 4).
   2. **Min-off origins preserved:** each channel's min-off keeps running from
      its own persisted origin; the test does not restart or shorten any timer.
   3. **No coincident real fault:** firmware snapshots the whole status chain
@@ -1319,7 +1413,7 @@ changed in v3.
 | E17 / E18 / E19 | Overcurrent (M8) / overtemperature (M9) / dead-time fault (M10) | untrustworthy |
 | E20 | Installer configuration invalid | untrustworthy |
 | E21 | Safe mode | untrustworthy |
-| **E22** | Commissioning failure (no load seen, R/C swapped, adapter observation check missing) | untrustworthy |
+| **E22** | Commissioning failure (no load seen, R/C swapped, adapter observation check missing), with **kind** `recheck` (adapter-side void: YG line blocked, W1 and frost available) or `recheck_all` (W1-side void: all blocked) (§2.7) | untrustworthy; `recheck`: channel (YG line) |
 | **E23** | Output or **MODE link** configuration mismatch (M12); absorbs the v2 "C setting mismatch" | untrustworthy |
 | **E24** | Adapter line fault, with **kind** ∈ {`open` (M16), `no_response` (M7), `short` (M6 on QA: all blocked), `short_g` (M6 on QB), `link`, `no_output` (M19), `selftest` (M20 L3)} | channel (YG line); `short`: untrustworthy scope |
 | **E25** | Power-fail detector fault (`F_PF_HW`, M3); ACK, INSTALLER after 3 in 7 days | untrustworthy |
@@ -1848,8 +1942,18 @@ descriptions say "thermostat call", not equipment state.
     and next-step refused while A75 or E24 is active; A75 mid-check aborts
     and forces a restart from step 1. Record invalidation: each field in the
     configuration hash changed one at a time, and "adapter or wiring
-    replaced", returns to commissioning with E22; a hash mismatch at boot
+    replaced", voids the record (split below); a hash mismatch at boot
     does the same. An FB0 build in `c_adapter` never leaves commissioning.
+    Void split (§2.7): for each hash field and each installer action, an
+    adapter-side void keeps W1 heat and frost available (with W1 read-back
+    and PCT passing; a W1 PCT failure blocks W1 by its own row), Y1 and G
+    `HELD (R_RECHECK)`, REQ_Y/REQ_G never asserted, E22 `recheck`; a W1-side
+    void (and an adapter-side void with fan-with-heat set) enters
+    commissioning with ARM clear and E22 `recheck_all`; A60 is raised and
+    published in all cases when the room is below its limit. "Leaving the
+    step": Back/Home/settings exit and an explicit session end abort the
+    step; a display timeout, dimming, night cap, alert overlay or HA/network
+    loss does not; the PIN session does not time out while a step runs.
     Record stamped `(boot_no, op_time)` + `date_pending` while `time =
     unknown` and restamped on sync.
 15. **Adapter self-test and A75 (F18/F20)**:
@@ -1861,7 +1965,22 @@ descriptions say "thermostat call", not equipment state.
       of it, normal row and class, BOOT_HOLD path; snapshot before/after
       compared bit by bit; min-off origins unchanged by any test;
     - the cycle 1–2 I_CONF check skipped when the polarity was driven
-      within `T_YG_QUIET`, applied otherwise.
+      within `T_YG_QUIET`, applied otherwise;
+    - A75 re-test admission (§2.8): a cooling demand held only by
+      `R_ADAPTER_CHECK` does not block the daily, boot or Reset re-test; a
+      Reset during fan-only pauses G with `call[G]` `CALLING` and `out[G]`
+      `settling` throughout, re-drives within `T_RETEST_PAUSE`, and never
+      raises `F_READBACK_HW` for that pause; pause overrun → fan re-driven,
+      re-test failed-to-run, A75 kept; the daily slot never pauses a fan
+      call; W1 `CALLING`/`ENDING`, `FAN_OVERRUN`, commissioning or
+      ride-through defer the re-test; a passing re-test lifts the hold and
+      cooling starts through the normal prerequisites;
+    - mid-call M20 with a fan call still wanted: the published `call[G]`
+      trace never contains `NOT_CALLING` between `CALLING`/`on_confirmed`
+      and `CALLING`/`on_line_only`; Y1 goes `CALLING` → `HELD
+      (R_ADAPTER_CHECK)` with no intermediate state;
+    - OTA restart allowed with cooling `HELD` only by `R_ADAPTER_CHECK`, and
+      refused if that demand also has another condition or a running timer.
 16. **Persistence:** CRC and torn-write cases for every record, including the
     power history, op_time and the commissioning record's configuration hash.
 17. A regression test with every bug fix, for its class.
@@ -1982,6 +2101,17 @@ Closed in v6 (lead rulings on delta #2, 2026-12-10 ~11:17 Pacific):
   never cleared by the test's CLR_BLK (§5.3).
 - **Q-S3** reversed: cooling is held while A75 is active unless a separately
   validated G-output interlock exists (§2.8, §3.5).
+
+**UX-visible changes in v7** (lead rulings on UX v5 §8.9):
+
+| # | Change | Where |
+|---|---|---|
+| U15 | A75 re-test: not blocked by `R_ADAPTER_CHECK`-only cooling demand. Reset during fan-only pauses the fan ≤ `T_RETEST_PAUSE` 1.5 s with `call[G] = CALLING`, `out[G] = settling` (show `Retesting the adapter…`). Reset still waits for W1 heat, fan overrun, commissioning or ride-through (`Retest pending · waits for no call`). Pause overrun → re-test failed to run, A75 stays. | §2.8 |
+| U16 | Mid-call M20 re-drive: `call[G]` stays `CALLING` (`out = settling`, ≤ ~0.4 s); Y1 goes straight to `HELD (R_ADAPTER_CHECK)`. | §2.8 |
+| U17 | "Leaving the step" = Back, Home, settings exit, or an explicit PIN-session end; the step screen keeps the session alive. Display timeout, alert overlays and network events are not leaving. | §2.7 |
+| U18 | Void split: new condition reason **`R_RECHECK`** (Y1 and G, no time); E22 kinds **`recheck`** (adapter side; W1 and frost available; channel scope) and **`recheck_all`** (W1 side or fan-with-heat; setup, all blocked). The "adapter or wiring replaced" action asks "adapter only" vs "thermostat wiring" (default: thermostat wiring). The UX §4.7.1 pre-save warning applies only to the W1-side case. | §2.7, §5.4 |
+| U19 | A60 (room cold) is never suppressed by commissioning or a void. | §2.7 |
+| — | U6 (daily self-test ≤ 0.2 s, not shown) is unchanged; the Reset re-test pause (U15) **is** shown. | §2.8 |
 
 **UX-visible changes in v6** (for hw-ux):
 
