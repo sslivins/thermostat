@@ -1,32 +1,67 @@
-# UX and industrial-design direction (draft v0)
+# UX and industrial-design direction (draft v1)
 
-Status: **proposal by hw-ux for Gate 1 review, not yet reviewed or
-approved.** Design direction only: nothing here has been built, rendered on a
-panel or tried by a person. Numbers marked *est.* are estimates for
-hw-electronics/hw-mechanical to replace with datasheet calculations and
-then bench measurements. Panel families are examples; **availability,
-pricing and exact specifications are unverified**.
+Status: **proposal by hw-ux, Gate 1 rework after review (issue #1, finding 9;
+wording for findings 6 and 7).** Design direction only: nothing here has
+been built, rendered on a panel or tried by a person. Numbers marked *est.*
+are estimates for hw-electronics/hw-mechanical to replace with datasheet
+calculations and then bench measurements. Panel families are examples;
+**availability, pricing and exact specifications are unverified**.
 
-Inputs read: [requirements.md](requirements.md) at `22a125a` (includes Sun
-Peaks wiring and radiant system), [architecture.md](architecture.md) at
-`bb0c253`, issue #1 brief and hw-lead updates (2026-12-10 08:53/08:54
-Pacific). Nest is used only as a usability reference (what people already
-expect from a wall thermostat), not as a design to copy.
+Inputs read: `docs/requirements.md`, `docs/architecture.md` and
+`docs/power-stealing-study.md` on `docs/gate1` at `bdda4d4`; the Gate 1
+review (issue #1 comment 7593972072) and hw-lead assignment
+(7593994222). `docs/control-spec.md` (hw-firmware) was being written in
+parallel and was **not** available; §8 lists the assumptions this document
+makes about it. Nest is a usability reference only (what people already
+expect from a wall thermostat), not a design to copy.
 
-### Two sites, one product
+Changes from v0: status words describe **calls/demands this thermostat
+sends**, never equipment running (§4.0); one profile contract for Mercer
+Island (direct equipment) and Sun Peaks (demand signal) (§0); C-wire loss and
+OTA wording aligned with the power design (§3.6, §4.13); persistent,
+actionable fault and low-temperature alerts (§4.17); UX acceptance criteria
+(§9); state mapping assumptions for the control spec (§8).
 
-| | Mercer Island (first) | Sun Peaks (later) |
+---
+
+## 0. Equipment profiles and what the UI can know
+
+### 0.1 Profile contract (UX view)
+
+Facts are from `requirements.md` (Stefan, 2026-12-10) unless marked.
+
+| | **Direct equipment** — Mercer Island | **Demand signal** — Sun Peaks |
 |---|---|---|
-| Wires | Rh, W1, Y1, G — **no C** | Rh, **C**, W1, Y1 — **no G** |
-| Power | Power stealing (tight budget) | C wire (relaxed budget) |
-| Heating | Gas furnace, forced air | **Radiant** (slow, hours) |
-| Cooling | Heat pump, forced air | Y1 equipment **unconfirmed**; if radiant cooling, dew-point protection applies |
-| Fan / fan-only | Yes, used often | **None — fan-only hidden** |
-| Units | °F (assumed, Q13) | **°C** |
-| Users | Family | Family + guests |
+| Wires | Rh, W1, Y1, G; **no C** [fact] | Rh, C, W1, Y1; **no G** [fact] |
+| Power | Power stealing [fact] | C wire [fact; installer-attested, see §3.6] |
+| W1 | Call to gas furnace [fact] | Heat **demand** to the zone controller [fact] |
+| Y1 | Call toward the heat-pump condenser (cooling only) [fact]; whether it goes to a contactor or electronics is **open** | Radiant cooling **demand** to the zone controller [fact] |
+| G | Fan call; **fan-only one tap from Home** | Absent: **no fan anywhere** (screen, settings, HA) |
+| Who protects equipment | Thermostat applies compressor min-off/min-run and furnace min-run [fact; values provisional] | Zone controller and ECO-0600 plant [fact]; thermostat applies **no compressor timers** to zone demands |
+| Response speed | Forced air, minutes | Radiant, hours [fact] → "slow system" wording (§4.15) |
+| Condensation | Not applicable | Mixing valve upstream handles dew point [fact]; thermostat backstop is configurable and **not expected to fire** (§4.16) |
+| Units | °F [**assumption**, Q13] | °C [fact] |
+| Users | Family | Family and guests |
 
-The UI is one design whose content is driven by the configured equipment,
-power source and units, not two products.
+Open choices (not facts): exact timer values, auto mode, schedule, HA
+method, panel size, wake sensor.
+
+The UI is one design. Its content follows the installer-configured
+profile, terminals, power mode and units. It is not two products.
+
+### 0.2 What the thermostat can and cannot observe
+
+| Known to the thermostat | Not known (no plant feedback) |
+|---|---|
+| Its own mode and setpoint | Whether the furnace, condenser, blower, pump or heat source is running |
+| Whether it is **calling** on W1/Y1/G (commanded state, confirmed by per-channel switch read-back) | How long the plant takes to respond, or whether a zone controller accepted the demand |
+| Remaining time on **its own** timers (min-off, min-run, changeover, restart lockout) | Delays inside the furnace, condenser, zone controller or plant |
+| Its sensor readings and their age | Whether every surface is safe from condensation (a humidity reading alone cannot show that) |
+| Its power source state as reported by the power manager | Whether an alert sent to HA reached a person |
+
+UI rule that follows: **show only what is in the left column, and say so
+when it matters.** Status words describe the call. Detail screens state the
+limit (e.g. `The thermostat can't see whether the furnace is running`).
 
 ---
 
@@ -34,24 +69,24 @@ power source and units, not two products.
 
 | Aspect | Assumption / requirement | Design consequence |
 |---|---|---|
-| Mounting | Wall, hallway, replacing the Nest at its current location (Mercer Island); Sun Peaks later | Enclosure must cover the old Nest footprint/marks (size **unconfirmed**, see Q3). Mount height is inherited, typically ~1.3–1.5 m (**unconfirmed**) |
-| Viewing distance | **Glance:** 1–3 m while walking past. **Interact:** 0.3–0.5 m, standing in front | Two type tiers: one glance value readable at 2 m, everything else readable at arm's length |
-| Viewing angle | Viewed from above (tall adults), below (children, seated), and from the side along the hallway | Wide-angle panel (IPS or OLED). No TN panels |
-| Lighting | Hallway: dark at night, mixed daylight/artificial by day, possible window glare | Ambient-light-driven brightness; a low night cap so the device never lights up the hall; dark theme by default; matte/anti-glare cover preferred |
-| Users | Stefan (expert, installer), family (casual, want "warmer/cooler/fan"), children, later **guests at Sun Peaks** (unfamiliar, metric, may not read English fluently) | Every control has a word **and** an icon; no hidden gestures; installer settings protected; units per site |
-| Frequency | A few interactions per day; fan-only used often; most time nobody looks at it | Optimise the 3 common tasks: check temperature, change setpoint, toggle fan |
+| Mounting | Wall, hallway, replacing the Nest at its current location (Mercer Island); existing thermostat locations at Sun Peaks | Enclosure must cover the old Nest footprint/marks (size **unconfirmed**, Q3). Mount height inherited, typically ~1.3–1.5 m (**unconfirmed**) |
+| Viewing distance | **Glance:** 1–3 m while walking past. **Interact:** 0.3–0.5 m, standing in front | Two type tiers: one glance value readable at 2 m, everything else at arm's length |
+| Viewing angle | From above (tall adults), below (children, seated), and from the side along a hallway | Wide-angle panel (IPS or OLED). No TN panels |
+| Lighting | Dark at night; mixed daylight/artificial by day; possible window glare | Ambient-driven brightness; low night cap; dark theme; matte/anti-glare cover preferred |
+| Users | Stefan (expert, installer), family (casual), children, **guests at Sun Peaks** (unfamiliar, metric, may not read English fluently) | Every control has a word **and** an icon; no hidden gestures for user tasks; installer settings protected |
+| Frequency | A few interactions per day; fan-only often at Mercer Island; usually nobody is looking | Optimise: check temperature, change setpoint, toggle fan (where fitted), notice an alert |
 | Accessibility | Older relatives/guests, low vision, colour-vision deficiency, gloves/cold hands at a ski lodge | Large targets, high contrast, colour never the only cue, no time-pressured input, no gesture-only actions |
-| Connectivity | Home Assistant optional; device fully usable standalone | Nothing on the device requires a phone or HA to operate day-to-day; setup may offer a phone path but not require one for control |
+| Connectivity | Home Assistant optional; device fully usable standalone | No daily task needs a phone or HA; setup may offer a phone path |
 
 ### Legibility targets (derived, to verify on a prototype)
 
-20/20 acuity resolves ~5 arcmin (≈1.45 mm letter height per metre). For
-comfortable reading by people with reduced vision, use about 3–4× that.
+20/20 acuity resolves ~5 arcmin (≈ 1.45 mm letter height per metre). For
+comfortable reading with reduced vision, use about 3–4× that.
 
 | Tier | Viewing distance | Minimum cap height | Used for |
 |---|---|---|---|
-| Glance | 2 m | **≥ 12 mm** | The one primary value on the home screen |
-| Primary | 0.5 m | **≥ 6 mm** | Setpoint, mode name, equipment state word |
+| Glance | 2 m | **≥ 12 mm** | The one primary value on Home |
+| Primary | 0.5 m | **≥ 6 mm** | Setpoint, mode name, call-state word, alert title |
 | Secondary | 0.5 m | **≥ 2.5 mm** | Labels, source name, countdowns |
 | Floor | 0.4 m | **≥ 2.0 mm** | Nothing smaller anywhere, including settings |
 
@@ -71,54 +106,44 @@ Touch targets: **≥ 9 mm** square everywhere, **≥ 12 mm** for setpoint
 | Example families (**unverified availability**) | GC9A01 + CST816 touch | ST7701S RGB + CST820/GT911 (several ESP32-S3 dev boards) | ILI9341 / ST7789 (2.8") or ST7796 (3.5") + FT6336/GT911/CST328 cap touch | CO5300 / SH8601 / RM67162 driver families on ESP32-S3 AMOLED dev boards | Sharp LS013B7DH03 / LS027B7DH01 MIP; small SPI e-paper; touch usually needs a separate overlay |
 | 2 m glance number (≥ 12 mm) | Barely; nothing else fits | Yes | Yes | Yes | Yes (reflective, needs room light) |
 | ≥ 9 mm targets | ~3 targets max; cramped | OK in centre, clipped near edge | Comfortable | OK | Overlay-dependent |
-| Room for honest words ("Cooling starts in 4 min — compressor resting") | No | Limited by circle | **Yes** | Limited | Yes but slow refresh |
+| Room for honest words ("Cooling call in about 4 min · compressor rest") | No | Limited by circle | **Yes** | Limited | Yes but slow refresh |
 | Interface / GPIO | SPI, few pins | **RGB parallel ~16–18 data pins + PSRAM framebuffer** | SPI, few pins | QSPI, few pins | SPI, few pins |
-| Can the ESP32 sleep while an image is shown? | Yes (panel has GRAM) | **No** — RGB must be streamed continuously | **Yes** (panel has GRAM) | Yes (panel has GRAM) | Yes; image persists with ~zero power |
-| Screen-on power (est.) | Low | Highest (streaming + backlight) | Backlight-dominated, dimmable by PWM | Scales with lit pixels; dark UI is cheap | µW static (MIP), zero static (e-paper) |
-| Night behaviour | Backlight bleed | Backlight bleed | Backlight bleed on black (IPS glow) | True black, nothing glows | Invisible in the dark without a front light |
-| Risks | Too small | GPIO budget vs harvester/sensors, power, Nest look-alike | Larger enclosure than a Nest | Burn-in if static; fewer touch-panel variants; sourcing | No integrated touch, mono, slow, poor for interaction |
+| ESP32 can sleep while an image is shown? | Yes (panel GRAM) | **No** — RGB streamed continuously | **Yes** (panel GRAM) | Yes (panel GRAM) | Yes; image persists at ~zero power |
+| Screen-on power (est.) | Low | Highest (streaming + backlight) | Backlight-dominated, PWM-dimmable | Scales with lit pixels | µW static (MIP), zero static (e-paper) |
+| Night behaviour | Backlight bleed | Backlight bleed | IPS glow on black | True black | Invisible in the dark without a front light |
+| Risks | Too small | GPIO budget, power, Nest look-alike | Larger enclosure than a Nest | Burn-in; fewer touch variants; sourcing | No integrated touch, mono, slow |
 
 ### Recommendation
 
 **C: rectangular landscape IPS panel, 2.8" (320×240) baseline, up to 3.5"
-(480×320), SPI interface with on-panel GRAM, integrated capacitive touch.**
+(480×320), SPI with on-panel GRAM, integrated capacitive touch.** Same panel
+for both profiles.
 
 - Active area **≈ 58×43 mm to 74×49 mm**; pixel pitch ≈ 0.18 mm (2.8") to
   0.15 mm (3.5"). At 0.18 mm, a 9 mm target is ≥ 50 px and a 12 mm glance
-  digit is ≈ 67 px cap height — 320×240 is the minimum that fits the home
-  screen below; 3.5" gives breathing room for guests and longer words.
-- Rectangular gives the most usable area per enclosure size for **words**,
-  which this device needs more than a Nest does: waiting states, sensor
-  staleness, faults and guest-facing explanations.
-- SPI + GRAM lets the ESP32 render once and return to light sleep while the
-  image stays on screen. An RGB round panel (B) keeps the CPU and PSRAM busy
-  streaming the whole time the screen is on, which is the wrong trade on a
-  power-stolen budget, and also eats GPIOs needed by the harvester and
-  sensors (for hw-electronics to confirm).
-- A rectangle with labelled controls is clearly not a Nest look-alike.
-- Expected enclosure (for hw-mechanical to refine): roughly 85×75 mm (2.8")
-  to 100×75 mm (3.5") face, softly rounded corners, **must cover the old Nest
-  mounting marks** (Q3). Thin bezel; screen centre near the enclosure centre.
-- Cover glass/film: matte or anti-glare preferred over glossy for a hallway
-  with windows. Optical bonding is nice-to-have, not required for a
-  prototype.
+  digit ≈ 67 px cap height. 320×240 is the minimum that fits Home; 3.5"
+  gives room for guests and longer words.
+- Rectangular gives the most area per enclosure size for **words**, which
+  this device needs: call holds, sensor staleness, alerts, guest
+  explanations.
+- SPI + GRAM lets the ESP32 render once and light-sleep while the image
+  stays. A round RGB panel (B) streams continuously and uses GPIOs needed
+  elsewhere (for hw-electronics to confirm).
+- Not a Nest look-alike.
+- Enclosure (hw-mechanical to refine): roughly 85×75 mm (2.8") to
+  100×75 mm (3.5") face, softly rounded corners, **covers old Nest marks**
+  (Q3). Matte/anti-glare cover preferred; optical bonding optional.
+- Choose a panel whose backlight dims smoothly to a very low level (night
+  cap; optional C-wire glance).
 
-**Keep D (AMOLED) as the evaluated alternative**, chosen only if Stefan wants
-an always-visible night glance (§3.5) or hw-electronics finds the IPS
-backlight too costly. **Reject A** (too small for targets and words). **Do not
-default to B** (power/GPIO, look-alike). **E** only as a separate
-always-on secondary display if Stefan values always-visible temperature
-over cost and complexity (§3.5).
+**D (AMOLED)** stays the evaluated alternative if an always-visible night
+glance is wanted in steal mode. **Reject A.** **Do not default to B.** **E**
+only as a separate always-on secondary display if Stefan values it over
+cost and complexity.
 
 Bench questions for hw-electronics: backlight current at the brightness
-levels below; panel + touch controller sleep current; whether the touch
-controller can stay in a low-power "wake on touch" mode within budget.
-
-**Same panel for both sites.** The power-steal site (Mercer Island) sets the
-constraint; a C-wire site (Sun Peaks) gets longer screen-on and an optional
-always-on glance from the same IPS panel (§3.6) without needing option D or
-E. Pick a panel whose backlight dims smoothly to a very low level so the
-C-wire always-on glance is not too bright at night.
+levels below; panel and touch-controller sleep current; low-power
+wake-on-touch current.
 
 ---
 
@@ -127,15 +152,16 @@ C-wire always-on glance is not too bright at night.
 ### 3.1 Principles
 
 1. **Control first, screen second.** The control loop, output safety and
-   equipment protection never wait for, or are starved by, the UI. The UI is
+   protection timers never wait for, or are starved by, the UI. The UI is
    the first load shed when energy is short.
-2. **Screen dark by default.** No always-on display unless Stefan chooses one
-   with its stated cost (§3.5).
-3. **Static when lit.** No continuous animations; redraw only when a value
-   changes (countdowns update at most every 10 s). This lets the ESP32 sleep
-   while the panel holds the image.
+2. **Screen dark by default.**
+3. **Static when lit.** No continuous animation; redraw only on change
+   (countdowns at most every 10 s), so the ESP32 can sleep while the panel
+   holds the image.
 4. **The first touch on a dark screen only wakes it.** It never changes a
-   setting. Prevents accidental changes when brushing or cleaning the device.
+   setting.
+5. **Alerts are not shed.** An active alert is shown on every wake, at any
+   power tier that allows a frame (§3.4, §4.17).
 
 ### 3.2 Display states
 
@@ -143,195 +169,238 @@ C-wire always-on glance is not too bright at night.
              approach (far-field)                 touch
    ┌──────┐ ───────────────────► ┌────────┐ ───────────────► ┌──────────┐
    │ DARK │                      │ GLANCE │                  │ ACTIVE   │
-   │ off  │ ◄─── 8 s no motion ──│ read   │ ◄── 20 s idle ───│ interact │
-   └──────┘                      │ only*  │                  └──────────┘
+   │ off  │ ◄── no motion ────── │ read   │ ◄── idle ─────── │ interact │
+   └──────┘     T_glance         │ only*  │     T_glance     └──────────┘
       ▲  ▲         touch (wake only)  └────────────────────────────▲
       │  └─────────────────────────────────────────────────────────┘
-      └──── 30 s after last touch (fade out ~0.5 s) from ACTIVE
+      └──── T_active after last touch (fade ~0.5 s) from ACTIVE
 ```
 \* In GLANCE the screen is already visible, so a touch acts normally.
 
 | State | Shows | Brightness | Exit |
 |---|---|---|---|
 | DARK | Nothing (backlight off, panel sleep) | 0 | Approach → GLANCE (unless suppressed); touch → ACTIVE |
-| GLANCE | Home screen | Ambient-scaled, capped lower at night | No motion 8 s → DARK; touch → ACTIVE |
-| ACTIVE | Any screen | Ambient-scaled | 30 s since last touch → home → DARK. Settings/setup screens: 60 s, return to home first |
+| GLANCE | Home, with any active alert banner | Ambient-scaled, capped at night | No motion `T_glance` → DARK; touch → ACTIVE |
+| ACTIVE | Any screen | Ambient-scaled | `T_active` since last touch → Home → DARK |
 
-All timeouts are proposals for prototype tuning, not requirements.
+Timeouts per power mode are in §3.6. All are proposals for prototype tuning.
 
 ### 3.3 Wake sources
 
-- **Approach** needs a far-field sensor to work at 1–2 m. A short-range IR
-  proximity sensor (~10–20 cm) only wakes when a hand is already near the
-  screen. This is a decision for hw-electronics with UX impact:
-  - *Far-field (low-power PIR class):* the Nest-like experience; walk-bys in a
-    hallway will wake it often, which costs energy (§3.4).
-  - *Near-field (IR proximity):* fewer false wakes, much less energy; the user
-    sees the screen light as their hand approaches, before touching.
-  - **UX recommendation:** far-field if the budget allows, with walk-by
-    mitigation (short GLANCE, rate limit, night suppression). Otherwise
-    near-field. Touch always works as a wake source either way.
-- **Touch** anywhere on the screen.
-- **Event wakes (optional, off by default):** a fault the user must see
-  (§4.13) may wake to GLANCE once when motion is next detected, not
-  spontaneously in an empty hallway.
+- **Approach** at 1–2 m needs a far-field sensor (low-power PIR class). A
+  short-range IR proximity sensor (~10–20 cm) only wakes when a hand is near.
+  **UX recommendation:** far-field if the steal budget allows, with walk-by
+  mitigation (short GLANCE, rate limit, night suppression); otherwise
+  near-field. Decision for hw-electronics.
+- **Touch** anywhere on the screen, always.
+- **Alert wake:** with an active alert, the next detected approach wakes to
+  GLANCE even at night (at the night brightness cap). Never spontaneously in
+  an empty room.
 
-### 3.4 Energy-aware tiers
+### 3.4 Energy tiers (power-steal mode)
 
-The power manager (architecture §Firmware) exposes an energy level; UX
-behaviour per tier. Thresholds are for hw-electronics to set.
+The power manager reports a tier; thresholds belong to hw-electronics. UX
+behaviour:
 
 | Tier | Screen behaviour | User sees |
 |---|---|---|
 | **Normal** | As §3.2 | Nothing about energy |
-| **Reduced** | Approach-wake off (touch only); max brightness capped; ACTIVE timeout 15 s; no OTA; Wi-Fi reconnect throttled | Small "energy saving" icon in the status bar; Settings › Power explains it |
-| **Critical** | Screen will not fully wake. On touch, show **one** minimal frame at the lowest usable brightness for ~3 s (§4.12), then dark | "Low power. Still controlling heat/cool. Screen back in about N min." |
-| **Floor** | No screen at all | Optional: one short low-current LED blink on touch so the user knows the device is alive (Q6) |
+| **Reduced** | Approach-wake off except for alerts; brightness capped; `T_active` 15 s; no OTA download; Wi-Fi reconnect throttled | "Energy saving" icon; Settings › Power explains (§4.12) |
+| **Critical** | One minimal frame on touch at lowest usable brightness for ~3 s, then dark | §4.12 minimal frame: actual call state, setpoint, room temperature, any alert title |
+| **Floor** | No screen | Optional single low-current LED blink on touch (Q6) |
 
-- hw-electronics should **reserve energy for one minimal "low power" frame**
-  above the control floor, so a touched thermostat is never simply
-  unresponsive in Critical.
-- Energy available varies with what the HVAC is doing (idle steal vs active
-  steal). The UI must not suggest a fault just because a call is running.
-- Illustrative arithmetic only (est.): if screen-on costs ~300 mW total and a
-  GLANCE lasts 8 s, a walk-by costs ~2.4 J; with ~20 mW net surplus that is
-  ~2 min to recover. Ten walk-bys an hour would be a large share of the
-  budget, which is why GLANCE is short and rate-limited. Replace with real
-  numbers.
-- Rate limit (proposal): no more than one approach-GLANCE per 60 s; repeated
-  motion while lit extends it, up to 20 s.
+- hw-electronics should reserve energy for one minimal frame above the
+  control reserve, so a touched thermostat is not simply unresponsive in
+  Critical.
+- Harvest varies with call state (idle vs active steal, and a reduced-power
+  mode during cooling if active steal is not proven). The UI must not show
+  a fault just because a call is active.
+- Illustrative only (est.): screen-on ~300 mW × 8 s GLANCE ≈ 2.4 J per
+  walk-by. Rate limit (proposal): ≤ 1 approach-GLANCE per 60 s; continued
+  motion extends it up to 20 s.
 
-### 3.5 Night and idle; always-on tradeoff
+### 3.5 Night and always-on
 
-- **Night** (ambient light below a threshold, or a night schedule):
-  approach-wake suppressed by default; touch wakes at a low brightness cap;
-  dark theme. Goal: the thermostat never lights up a dark hallway or
-  bedroom doorway by itself.
-- **Always-on glance is not the default.** If Stefan wants room temperature
-  always visible, the options and their costs are:
+- **Night** (ambient below a threshold): approach-wake suppressed except for
+  alerts; touch wakes at a low brightness cap; dark theme. The thermostat
+  does not light a dark room on its own except to show an active alert to
+  someone who approached.
+- **Always-on is not the default in either mode.** Steal-mode options and
+  est. cost: IPS backlight at minimum, tens of mW (likely over budget);
+  AMOLED digits only, ~single-digit to 10 mW; MIP secondary display, µW.
+  Measurements needed before any is promised.
 
-| Option | Est. continuous cost | Notes |
+### 3.6 Power modes: C wire vs power stealing
+
+Aligned with the power design (`architecture.md` Power; study §§2.3, 7).
+The power mode is a power-manager state. The UI shows it; it does not
+decide it.
+
+| Behaviour | Steal mode (Mercer Island) | C-wire mode (Sun Peaks) |
 |---|---|---|
-| IPS backlight at minimum | Tens of mW (est.) + CPU can sleep | Likely exceeds the budget on its own; whole panel glows |
-| AMOLED (option D), digits only, low luminance | Single-digit to ~10 mW (est.) | True black; burn-in risk — shift the digits periodically |
-| MIP secondary display (option E) | µW (est.) | Readable only with room light; added part, separate window or a hybrid layout |
+| Default display | DARK | DARK |
+| Approach wake | Optional, rate-limited, off at night (alerts excepted) | On, no rate limit; off at night (alerts excepted) |
+| `T_glance` / `T_active` | 8 s / 30 s | 20 s / 60 s |
+| Settings/pairing screens | Time out; pause when energy is short | Stay on until left |
+| Always-on glance | Not offered unless Stefan accepts cost and display option (§3.5) | Offered, **off by default**: dim Home by day; at night off or very low cap |
+| Energy tiers (§3.4) | Apply | Not shown while C power is present |
+| OTA download | Only when store ≥ 80 %, chunked with pauses | No store threshold |
+| OTA restart | Only when **no call is active** and the store holds the restart reserve | Only when **no call is active** |
+| Settings › Power | `Power: from control wires (no C)` · energy level · savings in effect | `Power: C wire (set by installer) · voltage present` |
 
-Measurements needed before any of these is promised. These costs matter
-for **power-steal** installs; on a C-wire install see §3.6.
+Rules that do **not** relax with a C wire: dark by default, static screens,
+wake-only first touch, control first.
 
-### 3.6 C-wire powered vs power stealing
+**C wire identity is installer-attested.** Voltage on the C terminal is
+corroboration only; the UI never says `C wire detected`. It says
+`C wire: set by installer` plus `voltage present` / `no voltage`.
 
-The power source is a device state (detected or configured by
-hw-electronics' design) and the UI policy follows it. §3.1–3.5 describe the
-power-steal case; with a C wire:
+**Loss of C power** (installer set C mode, no voltage now). Per the lead's
+power direction the device drops to **reduced power** and runs from its
+store, using steal harvest **only** where steal is enabled and verified for
+that profile and wiring (the power design decides; harvesting from Sun Peaks
+zone-controller inputs is unverified and locked out until qualified). The
+UI shows a persistent alert (§4.17):
 
-| Behaviour | Power stealing (e.g. Mercer Island) | C wire (e.g. Sun Peaks) |
-|---|---|---|
-| Default display | DARK | DARK (same default, so the house stays dark at night) |
-| Approach wake | Optional, rate-limited, off at night | On; no rate limit |
-| GLANCE / ACTIVE timeouts | 8 s / 30 s | 20 s / 60 s (proposal) |
-| Settings/pairing screens | Time out, pause when energy is short | Stay on until left |
-| Always-on glance | Not offered unless Stefan accepts the cost and display option (§3.5) | **Offered, off by default:** dimmed Home (measured temp + state) by day; at night either off or a very low cap, user choice |
-| Energy tiers (§3.4) | Apply | Not shown. If C power is lost: error below; if the hardware can fall back to stealing it does so, and the screen says so |
-| OTA | Gated on energy | Gated only on idle equipment |
-| Settings › Power | Energy level, savings in effect | `Powered by C wire` |
+```
+┌──────────────────────────────────────────────┐
+│ ⚠ No power on the C wire                A21  │
+│ Running on reserve power. Screen and Wi-Fi   │
+│ are limited.                                 │
+│ If reserve runs out, all calls turn off and  │
+│ the screen goes dark.                        │
+│ Check the C wire at the thermostat and at    │
+│ the zone controller / transformer.           │
+│ Since 14:02 · Reported to Home Assistant     │
+│ [ Details ]                          [ OK ]  │
+└──────────────────────────────────────────────┘
+```
 
-Rules that do **not** relax with a C wire: dark default at night, static
-screens, wake-only first touch, control-before-UI.
-
-If the device can detect a C wire, setup shows `Power: C wire detected`;
-otherwise the installer sets it and the screen says `set by installer`.
-A device configured for C wire that sees no C power shows an error (§4.14):
-`No power on C wire — check wiring`, not a silent fallback.
+The text follows the actual power-manager state: if a verified steal path
+is active, the second line becomes `Running on power from the control
+wires (reduced).` The device never silently switches power mode.
 
 ---
 
 ## 4. Screen inventory and states
 
-All wireframes are for 320×240 landscape. A 480×320 panel keeps the same
-layout with more margin. `[ ]` = touch target (≥ 9 mm; `[+]`/`[−]`/Fan ≥
-12 mm).
+All wireframes are 320×240 landscape. A 480×320 panel keeps the layout with
+more margin. `[ ]` = touch target (≥ 9 mm; `[+]`/`[−]`/Fan ≥ 12 mm).
 
 ### 4.0 Three things that are never confused
 
 | Concept | Visual rule | Example |
 |---|---|---|
-| **Measured** room temperature | Largest number, no border, labelled with its source | `21.5°` / `Inside · Hall` |
-| **Requested** setpoint | Inside a bordered control, always prefixed by a verb | `Heat to 20.0°`, `Cool to 24°` |
-| **Actual** equipment state | Status line, icon + word, separate colour band | `● Heating`, `○ Idle`, `◔ Waiting 4 min` |
+| **Measured** room temperature | Largest number, unboxed, labelled with its source | `21.5°` / `Inside · Hall` |
+| **Requested** setpoint | Inside a bordered control, prefixed with a verb | `Heat to 20.0°`, `Cool to 24°` |
+| **Call** this thermostat is sending | Status line, icon + fixed words, separate band | `● Calling for heat`, `○ Not calling`, `◔ Waiting · cooling call in about 4 min` |
 
-Status words (fixed vocabulary): **Heating**, **Cooling**, **Fan running**,
-**Idle** (mode on, no call needed), **Waiting** (call needed, held by a
-timer that will end on its own), **Paused** (call needed, blocked by a
-condition such as condensation risk that has no fixed end time),
-**Stopping** (call ended, held by minimum run), **Off**, **Unavailable**
-(with reason).
+There is **no "equipment state"** on the thermostat. Equipment is not
+observed (§0.2).
 
-Units: °F setpoints in 1 °F steps, integers; °C setpoints in 0.5 °C steps.
-Measured values shown to the same resolution, with display hysteresis so
-the number does not flicker between two values. The unit symbol appears
-on the measured value. Unit choice is per device (site), set in setup.
+**Status vocabulary** (fixed; generic so it maps onto the control spec, §8):
+
+| Word on screen | Meaning (evidence) | Example |
+|---|---|---|
+| **Calling for heat / cooling / fan** | That output is commanded on **and** its read-back confirms the switch is closed | `● Calling for heat` |
+| **Not calling** | Mode on, no call needed | `○ Not calling · at 20°` |
+| **Waiting** | Call needed, held by **this thermostat's** timer; remaining time is exact | `◔ Waiting · cooling call in about 4 min` |
+| **Ending** | Call no longer needed but held on by a minimum-run timer | `◔ Ending · heat call ends in about 2 min` |
+| **Held** | Call needed, blocked by a condition with no fixed end (condensation backstop, missing input, power) | `⏸ Held · condensation backstop` |
+| **Off** | Mode off; no calls | `Off` |
+| **Unavailable** | Mode cannot run (fault, lockout, not configured) | `Cooling unavailable · output fault` |
+| **Output fault** | Command and read-back disagree | §4.14 |
+
+Profile-specific detail (tap the status line):
+
+- Direct (MI): `The thermostat is calling the furnace on W1. It can't see
+  whether the furnace is running. The furnace may wait before its blower
+  starts.`
+- Demand (SP): `Heat demand sent to the zone controller. The zone
+  controller and heating plant decide when the pump and heat source run.`
+
+Countdowns appear only for timers the thermostat owns (§0.2). No estimates of
+plant delays or time to reach the setpoint.
+
+Units: °F setpoints in 1 °F steps; °C setpoints in 0.5 °C steps. Measured
+values at the same resolution with display hysteresis (no flicker). Unit
+symbol on the measured value. Unit is a device setting.
 
 Colour (secondary cue only, always with a word and an icon): heat = warm
-orange, cool = blue, fan = neutral teal, off/idle = grey, warnings = amber,
-faults = red outline with ⚠ icon. Orange/blue is distinguishable for the
-common colour-vision deficiencies; verify on the prototype.
+orange, cool = blue, fan = neutral teal, off/not calling = grey, warnings =
+amber, faults = red outline with ⚠. Verify with colour-vision simulation and
+on the prototype.
 
-### 4.1 Home (normal)
+### 4.1 Home
+
+Mercer Island (direct, G fitted):
 
 ```
 ┌──────────────────────────────────────────────┐
-│ [ HEAT ▾ ]                     Hall · now  ≋ │  mode chip │ source · age │ net
+│ [ HEAT ▾ ]                     Hall · now    │  mode chip │ source · age
 │                                              │
-│   21.5°C              ┌───────────────────┐  │
+│   68°F                ┌───────────────────┐  │
 │   Inside              │      Heat to      │  │
-│                       │ [ − ]  20.0  [ + ]│  │
+│                       │ [ − ]   70   [ + ]│  │
 │                       └───────────────────┘  │
 │──────────────────────────────────────────────│
-│ ● Heating                       [ ✣ Fan ]    │  equipment state │ fan shortcut
+│ ● Calling for heat              [ ✣ Fan ]    │  call state │ fan shortcut
 └──────────────────────────────────────────────┘
 ```
 
-- **Mode chip** (top-left) opens Mode (§4.3).
-- **Source** shows which sensor controls and its age: `Hall · now`,
-  `Bedroom · 6 min`, `Avg 2 sensors`. Age appears in amber when stale
+Sun Peaks (demand, no G):
+
+```
+┌──────────────────────────────────────────────┐
+│ [ HEAT ▾ ]                   Living · 3 min  │
+│                                              │
+│   20.5°C              ┌───────────────────┐  │
+│   Inside              │      Heat to      │  │
+│                       │ [ − ]  21.5  [ + ]│  │
+│                       └───────────────────┘  │
+│──────────────────────────────────────────────│
+│ ● Calling for heat · slow system             │  no fan control at all
+└──────────────────────────────────────────────┘
+```
+
+- **Mode chip** opens Mode (§4.3).
+- **Source** shows the controlling sensor and its age; amber when stale
   (§4.10).
-- **Network icon** only appears when something is wrong (§4.9). No clutter
-  for the normal case.
-- **Fan shortcut** visible in Heat, Cool and Off **only when a fan (G) is
-  configured** (§4.4). Without G the space stays empty; nothing replaces it
-  so muscle memory does not carry a different action between sites.
-- In **Off** mode the setpoint control is replaced by `Heating and cooling
-  off` with `[ Turn on ]` → Mode.
+- **Status-bar icons** appear only when relevant: network problem (§4.9),
+  energy saving (§4.12), update (§4.13).
+- **Active alert**: an amber/red banner replaces the top line until the
+  condition clears (§4.17).
+- **Fan shortcut** only when G is configured. Without G the space stays
+  empty.
+- In **Off**: setpoint control replaced by `Off · no calls` with
+  `[ Turn on ]` → Mode.
 
 ### 4.2 Adjust setpoint
 
-Tapping `[+]`/`[−]` on Home changes the setpoint directly (one step per tap;
-press-and-hold repeats after 0.5 s at ~4 steps/s). While adjusting, the
-setpoint becomes the large number and the measured value shrinks, so the
-user is never unsure which number they are changing:
+`[+]`/`[−]` change the setpoint (one step per tap; hold repeats after 0.5 s
+at ~4 steps/s). While adjusting, the setpoint becomes the large number:
 
 ```
 ┌──────────────────────────────────────────────┐
-│ Heat to                          Inside 21.5° │
+│ Heat to                          Inside 68°F │
 │                                              │
-│  [ − ]          22.0°C            [ + ]      │
+│  [ − ]            71°F            [ + ]      │
 │                                              │
-│                Will start heating            │  predicted effect, honest
+│            Will call for heat                │  effect on the CALL only
 │──────────────────────────────────────────────│
-│ ○ Idle                              [ Done ] │
+│ ○ Not calling                       [ Done ] │
 └──────────────────────────────────────────────┘
 ```
 
-- Change is saved locally immediately; the controller acts on it after
-  1.5 s with no further input (debounce). Returns to Home after 3 s idle or
-  `Done`.
-- Predicted-effect line: `Will start heating`, `Will stop heating`,
-  `Cooling starts in about 4 min — compressor resting`, `No change needed`.
-- At a limit: `Highest heat setting is 30°C` instead of silently ignoring
-  taps. Limits are configurable (guest limits, Q9).
-- If HA changed the setpoint since the last wake, Home shows a one-line note
-  for the next GLANCE/ACTIVE: `Set to 20° by Home Assistant at 14:05`.
+- Saved locally at once; the controller acts after 1.5 s without input.
+  Back to Home after 3 s idle or `Done`.
+- Effect line describes the call, from the control spec's answer:
+  `Will call for heat`, `Heat call will end`, `Waiting · cooling call in
+  about 4 min (compressor rest)`, `No change to calls`. Sun Peaks adds the
+  slow-system note (§4.15).
+- At a limit: `Highest heat setting is 30°C`.
+- Remote change attribution on the next wake: `Set to 20° by Home Assistant
+  at 14:05`.
 
 ### 4.3 Mode
 
@@ -339,76 +408,61 @@ user is never unsure which number they are changing:
 ┌──────────────────────────────────────────────┐
 │ Mode                                  [ ✕ ]  │
 │ ┌─────────┐ ┌─────────┐ ┌─────────┐ ┌───────┐│
-│ │  ▲ heat │ │  ❄ cool │ │  ✣ fan  │ │ ⏻ off ││  4 large buttons, word + icon
+│ │  ▲      │ │  ❄      │ │  ✣      │ │ ⏻     ││
 │ │  Heat   │ │  Cool   │ │  Fan    │ │  Off  ││  current mode outlined
 │ └─────────┘ └─────────┘ └─────────┘ └───────┘│
-│ Cooling: compressor resting, ready in 4 min  │  reason line when relevant
+│ Cool: call can start in about 4 min          │  reason line when relevant
 └──────────────────────────────────────────────┘
 ```
 
-- Modes: **Heat, Cool, Fan, Off** — each shown only if its equipment is
-  configured. Sun Peaks (no G) shows **Heat, Cool, Off** (or **Heat, Off** if
-  Y1 turns out not to be cooling). Selecting applies immediately and returns
-  to Home; no extra confirm.
-- **Equipment not installed** (e.g. no G at Sun Peaks → no Fan): the
-  button is **hidden**.
-- **Equipment installed but temporarily unavailable** (fault, lockout): the
-  button is shown disabled with a reason line; tapping it shows the reason.
-- Switching Heat ↔ Cool while a call is running shows what happens:
-  `Heating stops now. Cooling can start in 5 min.`
-- **Heat/Cool auto: not offered in v1** (recommendation). It adds a second
-  setpoint, a minimum gap and changeover rules, and increases the chance of
-  confusion for guests; Stefan's equipment never needs both on one day
-  often enough to justify it (assumption, Q1). If added later: two
-  setpoints shown as `Heat to 20° · Cool to 24°` with an enforced minimum
-  gap.
+- **Shown per profile:** Mercer Island **Heat, Cool, Fan, Off**; Sun Peaks
+  **Heat, Cool, Off**. A mode whose output isn't configured is **hidden**.
+- Configured but currently unavailable (fault, lockout): shown disabled with
+  a reason line; tapping shows the reason.
+- Selecting a mode applies it (no confirm) and returns to Home.
+- **Changeover is never shown as immediate.** The Mode screen shows the
+  control spec's answer for both calls, e.g. MI:
+  `Heat call ends in about 2 min (minimum run). Cooling call can start in
+  about 7 min.` or `Heat call ends now. Cooling call can start in about
+  5 min.` SP shows only the times the demand profile actually defines; if
+  none, `Heat demand ends now. Cooling demand starts now.`
+- **Heat/cool auto: not offered in v1** (recommendation; Q1).
 
-### 4.4 Fan-only
+### 4.4 Fan-only (direct profile with G only)
 
-Fan-only is used often at Mercer Island, so it is **one tap from Home** in
-any mode — **when a fan (G terminal) is configured.** With no G configured
-(Sun Peaks), Fan mode, the Home fan shortcut, fan rows in settings and the
-HA fan controls are **hidden, not disabled**: there is nothing the user can
-do to make it work, so showing it only invites confusion.
+**Mercer Island:** one tap from Home in Heat, Cool and Off.
+**Sun Peaks / any install without G:** Fan mode, the Home shortcut, fan
+settings and HA fan entities are **hidden, not disabled**.
 
 ```
 ┌──────────────────────────────────────────────┐
 │ [ FAN ▾ ]                      Hall · now    │
 │                                              │
-│   21.5°C              ┌───────────────────┐  │
+│   68°F                ┌───────────────────┐  │
 │   Inside              │   Fan only        │  │
-│                       │   Runs until you  │  │
-│                       │   stop it         │  │
+│                       │   Until stopped   │  │
 │                       └───────────────────┘  │
 │──────────────────────────────────────────────│
-│ ✣ Fan running              [ Stop fan → Heat ]│  returns to previous mode
+│ ● Calling for fan          [ Stop fan → Heat ]│  returns to previous mode
 └──────────────────────────────────────────────┘
 ```
 
-- Home `[✣ Fan]` → Fan mode; previous mode remembered. `[Stop fan → Heat]`
-  returns to it (label names the mode it returns to).
-- Optional duration (proposal): long-press `[✣ Fan]` or a row in Fan mode
-  offering `Until stopped · 1 h · 4 h`. Default `Until stopped` (Q2).
-- Question whether Stefan also wants the fan to run continuously *while*
-  in Heat/Cool (HA `fan_mode: on` vs `fan_only` mode) (Q2). v1 proposal: no;
-  Fan is its own mode, matching how he uses it.
-- If the fan call is delayed by protection or energy, status shows
-  `◔ Fan starting…` / reason, never `Fan running` before G is actually on.
+- `[✣ Fan]` → Fan mode; previous mode remembered; `[Stop fan → Heat]` names
+  the mode it returns to. Any heat/cool call ends per the control spec's
+  transition rules, shown as in §4.3.
+- Optional duration (proposal): `Until stopped · 1 h · 4 h` (Q2).
+- `Calling for fan` only after G read-back confirms. Detail text:
+  `The thermostat is calling for the fan on G. It can't see whether the
+  blower is running.`
 
 ### 4.5 Schedule (minimal proposal)
 
-Requirements do not ask for a schedule. Proposal: **no on-device schedule
-editor in v1.** HA can schedule when present. For standalone operation offer
-one optional, off-by-default feature:
-
-```
-Night setback   [ Off | On ]
-  From [ 22:00 ]  to [ 06:30 ]   Heat to [ 17° ]   Cool to [ 26° ]
-```
-
-Home shows `Night setting until 06:30` under the setpoint when active, and
-any manual change is a temporary hold until the next transition
-(`Holding 21° until 22:00`). Decision for Stefan (Q4).
+No on-device schedule editor in v1; HA can schedule. Optional, off by
+default, for standalone use: **Night setback** (one time window, heat and
+cool setpoints). Home shows `Night setting until 06:30`; a manual change is a
+hold until the next transition. For radiant profiles a setback needs early
+start, which is a control feature; the UI would show `Warming up for 06:30`
+only if the controller does that (Q4).
 
 ### 4.6 Sensor selection
 
@@ -423,249 +477,258 @@ any manual change is a temporary hold until the next transition
 └──────────────────────────────────────────────┘
 ```
 
-- Each row: name, value, age, battery (BLE), stale/fault badge.
-- Fallback is always the built-in sensor and is stated on screen.
-- Adding/renaming sensors happens in Settings (scan list shows nearby BTHome
-  devices by name/MAC suffix and current reading so the user can match
-  physically: "breathe on it / move it and watch the value change").
+- Row: name, value, age, battery (BLE), stale/fault badge.
+- Fallback rule stated on screen (from control spec).
+- Adding sensors (Settings): scan list with name/MAC suffix and live value
+  so the user can match the physical device.
 
 ### 4.7 Settings and setup
 
-Two levels:
+- **User settings:** units, brightness/night, approach wake, temperature
+  source, network status, alerts list, about/version.
+- **Installer settings** (protected, Q8): profile, terminals, power mode,
+  delivery type, timers (read-only unless unlocked), setpoint limits,
+  low-temperature alert limit, condensation backstop, sensor offset, HA
+  reset, factory reset, diagnostics.
 
-- **User settings** (anyone): units, brightness/night behaviour, wake on
-  approach on/off, temperature source, network status, about/version.
-- **Installer settings** (protected: 5 s press on *About* or a 4-digit PIN,
-  Q8): equipment and wiring, protection timers (read-only display of
-  compressor min off/run unless explicitly unlocked), setpoint limits,
-  sensor calibration offset, HA pairing reset, factory reset, diagnostics.
+Terminals screen. Each row distinguishes **set by installer** from **sensed**
+(voltage present). Voltage never identifies a wire.
 
-Wiring/equipment screen (installer), Mercer Island example:
-
-```
-Terminals         Connected   Controls
- Rh  24 VAC          ✓        power
- W1  Heat            ✓        Gas furnace · forced air
- Y1  Cool            ✓        Heat pump (cooling only) · forced air
- G   Fan             ✓        Blower
- C   Common          —        Power: stealing
- ...  (Rc, W2, Y2, O/B listed as "not used")
-```
-
-Sun Peaks example:
+Mercer Island:
 
 ```
- Rh  24 VAC          ✓        power
- C   Common          ✓        Power: C wire
- W1  Heat            ✓        Radiant · slow response
- Y1  Cool            ✓        [ choose: radiant cooling / other / not used ]
- G   Fan             —        Not connected → Fan hidden
+Terminal  Installer setting                 Sensed
+ Rh       24 VAC supply                     voltage present
+ W1       Heat call · gas furnace           —
+ Y1       Cool call · heat pump (cool only) —
+ G        Fan call                          —
+ C        Not connected · power from wires  no voltage
+ Profile: Direct equipment
 ```
 
-Each heat/cool output has a **delivery type** (`forced air` / `radiant`)
-because it changes on-screen expectations (§4.15) and enables dew-point
-protection for radiant cooling (§4.16). Unconfirmed equipment is chosen by
-the installer, never guessed.
+Sun Peaks:
 
-Whether "✓ Connected" can be **detected** (voltage presence) or is only
-**declared** depends on hw-electronics; the screen must say which (`detected`
-vs `set by installer`).
+```
+ Rh       24 VAC supply                     voltage present
+ C        Common (C wire)                   voltage present
+ W1       Heat demand · zone controller     —
+ Y1       Cool demand · zone controller     —
+          (radiant cooling)
+ G        Not connected → Fan hidden        —
+ Profile: Demand signal · radiant · slow system
+ Condensation backstop: On (not expected to trigger here)
+```
 
-**First-boot setup flow** (each step skippable except units and equipment):
+**First-boot setup** (units and profile/terminals required; rest skippable):
 
-1. Units: °C / °F (also sets 12/24 h default). Sun Peaks: °C.
-2. Equipment and wiring (above), including power source (C wire / stealing)
-   and delivery type. Confirms mutual exclusivity in words:
-   `Heat and cool will never run together.`
-3. Wi-Fi (optional, §4.8). `Skip — works without Wi-Fi.`
-4. Home Assistant (optional).
-5. Bluetooth sensors (optional).
-6. Summary → Home.
+1. Units °C/°F (and 12/24 h).
+2. Profile: `Direct equipment` or `Demand signal to a zone controller`.
+3. Terminals and power mode as above. Unsupported combinations (per power
+   and control design) are refused with the reason, not accepted silently.
+   Shows `Heat and cool will never be called together.`
+4. Wi-Fi (optional, §4.8). `Skip — control works without Wi-Fi.`
+5. Home Assistant (optional).
+6. Bluetooth sensors (optional).
+7. Summary → Home.
 
-An equipment "test outputs" step is a product feature to design later; it
-must not be run on real equipment without the authorization defined in the
-hardware gates.
+An output test step is a later feature; it must never run on real
+equipment without the authorization defined in the hardware gates.
 
 ### 4.8 Wi-Fi and Home Assistant pairing
 
-- Typing a Wi-Fi password on a 320×240 keyboard is error-prone. Preferred:
-  provisioning from a phone (BLE provisioning or Improv-style flow, or a
-  SoftAP captive portal), with the device showing a **QR code** and a short
-  code. On-device keyboard as fallback only (Q7).
-- HA pairing screen content depends on the integration method still open in
-  the architecture (ESPHome API, MQTT discovery or custom). Whichever is
-  chosen, show: state (`Not paired / Waiting for Home Assistant / Paired`),
-  the device name as it will appear in HA, and an unpair action.
-
-```
-┌──────────────────────────────────────────────┐
-│ Connect to Wi-Fi                      [ ✕ ]  │
-│ ┌────────┐  1. On your phone, scan this code │
-│ │ ▓▒▓░▓▒ │  2. Pick your Wi-Fi network       │
-│ │ ░▓▒▓░▓ │  Code: 4821                       │
-│ └────────┘  [ Use on-screen keyboard ]       │
-└──────────────────────────────────────────────┘
-```
-
-Pairing screens keep the screen on (no 30 s timeout) while energy allows,
-and say so if energy forces them to pause.
+- Preferred: provisioning from a phone (BLE provisioning, Improv-style, or
+  SoftAP portal) with an on-screen **QR code** and short code. On-screen
+  keyboard as fallback (Q7).
+- HA pairing depends on the open integration method. Show state
+  (`Not paired / Waiting for Home Assistant / Paired`), device name as it
+  will appear in HA, unpair action.
+- Pairing screens stay on in C mode; in steal mode they pause with a
+  message when energy requires.
 
 ### 4.9 Offline
 
-- Wi-Fi or HA lost: home status bar shows a single crossed-network icon.
-  Tapping it: `Not connected to Home Assistant since 14:02. The thermostat
-  is still controlling the house.`
-- Never show offline as an error colour. It is informational unless a
-  BLE sensor relayed through HA goes stale as a result, in which case §4.10
-  applies.
+- Wi-Fi/HA lost: one crossed-network icon. Tap: `Not connected to Home
+  Assistant since 14:02. Temperature control runs on this thermostat and
+  doesn't need Home Assistant. Alerts can't be reported until it
+  reconnects.`
+- Informational, not an error colour, unless it causes stale sensors (§4.10)
+  or blocks reporting of an active alert (§4.17 shows `Not reported`).
 
-### 4.10 Sensor stale or fault
+### 4.10 Sensor stale or missing
 
-| Situation | Home shows | Behaviour (from controller, shown honestly) |
-|---|---|---|
-| Chosen BLE sensor older than threshold (proposal: 25 min, i.e. > 2 missed ~10 min reads) | Source turns amber: `Bedroom · 32 min ⚠` | — |
-| Past fallback threshold | `Using Hall — Bedroom not heard for 45 min` | Controller falls back to built-in |
-| BLE sensor battery low | Badge on Sensors screen; HA alert | — |
-| Built-in sensor fault, BLE OK | `Built-in sensor fault — using Bedroom` | — |
-| No valid temperature at all | Full-width banner, see below | Whatever the controller's defined safe behaviour is (**open in requirements**, freeze risk) |
+| Situation | Home shows |
+|---|---|
+| Chosen BLE sensor older than its stale threshold (control spec) | Source amber: `Bedroom · 32 min ⚠` |
+| Past fallback threshold | `Using Hall — Bedroom not heard since 13:30` |
+| BLE battery low | Badge on Sensors; HA attribute |
+| Built-in sensor fault, BLE valid | `Built-in sensor fault — using Bedroom` + alert A1x |
+| **No valid temperature** | Persistent alert (below) |
 
-```
-┌──────────────────────────────────────────────┐
-│ ⚠ No temperature reading                     │
-│   Heating and cooling paused.                │  ← text must match the actual
-│   Fan: off.                                  │    defined safe behaviour
-│   [ Details ]           [ Choose sensor ]    │
-└──────────────────────────────────────────────┘
-```
-
-The measured temperature is shown as `—` (never the last value) once it is
-stale beyond the fallback threshold with no alternative.
-
-### 4.11 Equipment waiting (protection timers)
-
-- Compressor minimum off: `◔ Waiting · Cooling starts in about 4 min`,
-  subtitle `Compressor resting (protects the equipment)`.
-- Minimum run: when the user turns cooling off or the room reaches setpoint
-  early: `◔ Stopping · Cooling stops in about 2 min`.
-- Furnace minimum run: same pattern with `Heating`.
-- Countdown in whole minutes, rounding up; switch to `less than 1 min` in the
-  last minute. Updated at most every 10 s (static-screen rule).
-- The setpoint is accepted and shown as set; it is never rolled back or
-  greyed because of a wait.
-- After a restart (power loss, update) the protection timer restarts and is
-  shown the same way, with `after restart` in the subtitle.
-
-### 4.12 Energy low
-
-Reduced tier: amber leaf/battery-style icon in the status bar; tap:
-`Saving energy: screen dimmer, wakes on touch only. Heating and cooling are
-not affected.`
-
-Critical tier minimal frame (pre-rendered, minimal pixels, lowest
-brightness, ~3 s):
+Without a valid reading the measured value is `—`, never the last value.
 
 ```
 ┌──────────────────────────────────────────────┐
-│                                              │
-│      Low power — still controlling           │
-│      Heat to 20°   ·   Inside 21°            │
-│      Screen back in about 5 min              │
-│                                              │
+│ ⚠ No valid temperature reading          A10  │
+│ All calls are off. This thermostat is not    │  ← matches the actual
+│ heating or cooling the house.                │    fail-off behaviour
+│ Since 03:12 · Not reported (offline)         │
+│ Check: built-in sensor, Bluetooth sensors.   │
+│ [ Choose sensor ]   [ Details ]     [ OK ]   │
 └──────────────────────────────────────────────┘
 ```
 
-Settings › Power (when the screen is available) shows energy level trend,
-what is being saved, and the likely cause if known (e.g. long call with
-active stealing).
+If the control spec defines a different behaviour for a profile, the text
+follows it; the UI never promises freeze protection the device does not
+provide (§4.17).
 
-### 4.13 Update in progress
+### 4.11 Timer holds (direct profile)
 
-- Updates never start in Reduced/Critical tiers and prefer starting when no
-  call is running.
-- Downloading (control continues): status-bar icon; Settings shows
-  `Downloading update 45%. Heating continues.`
-- Restart step: full screen `Installing update — back in about 1 min.
-  Heating/cooling pause briefly and the compressor rest timer restarts.`
-- Rollback: `Update didn't start correctly. Restored previous version
-  (1.2.3).` shown once on next wake and reported to HA.
-- Whether updates are automatic or need a tap: Q5.
+- Compressor min-off: `◔ Waiting · cooling call in about 4 min`, detail
+  `Compressor rest (protects the equipment).`
+- Min-run: `◔ Ending · cooling call ends in about 2 min`.
+- Furnace min-run: same pattern for heat.
+- Restart lockout (after reboot, power loss, update or rollback, if the
+  control spec applies one): `◔ Waiting · cooling call in about 5 min ·
+  after restart`.
+- Whole minutes, rounded up; `less than 1 min` in the last minute; updated at
+  most every 10 s. Times come only from the thermostat's own timers.
+- The setpoint is shown as set; never rolled back or greyed by a hold.
+- **Demand profile: no compressor timers.** Sun Peaks shows Waiting/Ending
+  only for timers the demand profile defines (e.g. a minimum cycle, if any).
 
-### 4.14 Error
+### 4.12 Energy (steal mode)
 
-Template for any fault the user must know about:
+Reduced: energy icon; tap: `Saving energy: screen dimmer and wakes on touch;
+Wi-Fi updates less often; Bluetooth sensors may update less often. Calls are
+not reduced.` (The last sentence must match the power manager; if a tier
+ever limits calls, the text says so.)
+
+Critical minimal frame (lowest brightness, ~3 s):
 
 ```
 ┌──────────────────────────────────────────────┐
-│ ⚠ Heating output problem            E12      │  what, in words + code
-│ Heating is off for safety.                   │  what the device did
-│ Fan and cooling still work.                  │  what still works
-│ [ Details ]                       [ OK ]     │  what to do / where to look
+│ Low power · screen limited                   │
+│ Heat to 70°   ·   Inside 68°F                │
+│ ● Calling for heat                           │  actual call state
+│ ⚠ A10 No valid temperature  (if any alert)   │
 └──────────────────────────────────────────────┘
 ```
 
-- After `OK`, a persistent amber/red line remains on Home until resolved.
-- Fault codes are listed in project docs so a guest can read the code to
-  Stefan over the phone.
-- Unavailable equipment (e.g. interlock or lockout) uses the same template
-  plus the Mode button reason line (§4.3).
+No "screen back in N min" unless the power manager gives a time.
 
-### 4.15 Slow systems (radiant)
+### 4.13 Update
 
-Radiant heat responds over hours. A forced-air UI that implies "press + and
-it gets warmer soon" leads people (especially guests) to crank the setpoint
-up, overshoot and then complain. When the active output's delivery type is
-**radiant**:
+- **Download:** steal mode only with store ≥ 80 % (chunked); C mode
+  unrestricted. Status icon; Settings shows `Downloading update 45%. Calls
+  continue.`
+- **Restart:** only when no call is active (both modes) and, in steal mode,
+  the store holds the restart reserve. Otherwise: `Update ready · will
+  install when no call is active` / `… when enough power is stored`.
+- Restart screen: `Installing update — back in about 1 min. All calls are
+  off during restart.` Direct profile adds, if the control spec applies a
+  restart lockout: `Cooling may wait up to 5 min after restart.`
+- **Rollback:** persistent notice A30 `Update didn't start correctly.
+  Restored version 1.2.3.` until acknowledged; reported to HA.
+- Automatic vs tap-to-install: Q5.
 
-- Status line adds the qualifier: `● Heating · slow system`. Tapping it:
-  `Radiant heat warms the room over several hours. Raising the setting
-  further won't make it faster.`
-- Adjust-setpoint predicted-effect line (§4.2) says `Room will warm slowly,
-  over a few hours`, never `Will start heating` alone. No time-to-target
-  estimate unless the controller has a measured basis for one (later
-  feature).
-- **Large jumps:** if a single adjustment moves the setpoint more than a
-  configurable amount (proposal 2 °C) above the measured temperature, show
-  the slow-system note once per adjustment. No blocking or confirm dialog.
-- **Off and mode changes:** `Heating off. The floor stays warm for hours.`
-  so nobody thinks the change didn't work.
-- **Equipment state honesty:** if the controller uses long cycles or
-  anticipation (requirements: slower control strategy), the status line
-  shows what the output is actually doing (`Heating` vs `Idle · resting
-  between cycles`), not the demand. Room below setpoint with output idle
-  must show a reason (`Idle · slow-system cycle` or similar, wording to
-  match firmware behaviour).
-- Night setback (§4.5) with radiant: transitions need to start earlier
-  than the clock time; the screen says `Warming up for 06:30`. Whether v1
-  offers setback on radiant at all is part of Q4.
+### 4.14 Faults
 
-### 4.16 Cooling paused: condensation risk (radiant cooling)
-
-Applies only if Y1 at Sun Peaks is confirmed as radiant cooling and dew-point
-protection is enabled (requirements). It is a **Paused** state: the request
-stands, the equipment is held off by a condition with no fixed end time.
+Template (all faults and alerts):
 
 ```
 ┌──────────────────────────────────────────────┐
-│ [ COOL ▾ ]                    Living · 4 min │
-│   26.0°C              ┌───────────────────┐  │
-│   Inside · 62% RH     │     Cool to       │  │  humidity shown in this state
-│                       │ [ − ]  24.0  [ + ]│  │
-│                       └───────────────────┘  │
-│──────────────────────────────────────────────│
-│ ⏸ Paused · condensation risk      [ Why? ]   │
+│ ⚠ Heat output fault                     E12  │  what, words + code
+│ Heat calls are off for safety.               │  what the device did
+│ Cooling and fan calls are still available.   │  what still works
+│ Since 14:02 · Reported to Home Assistant     │  when; reporting state
+│ Call the owner and quote E12.                │  what to do
+│ [ Details ]                          [ OK ]  │
 └──────────────────────────────────────────────┘
 ```
 
-- `Why?`: `The air is humid enough that cooling surfaces could get wet.
-  Cooling resumes automatically when it's drier. Opening windows in humid
-  weather makes this last longer.` Wording to be checked against the actual
-  protection rule (dew point vs surface/supply temperature) once defined.
-- Shows the humidity value and which sensor it comes from. If humidity data
-  is stale or missing, the screen says so and shows whatever the controller
-  then does (expected: cooling stays paused; to confirm with firmware).
-- Partial protection (cooling allowed at a reduced level, if the controller
-  supports it): `Cooling · limited (humidity)`.
-- Reported to HA as a distinct reason, not as a fault.
+- "Still available" lists only functions the control spec keeps enabled in
+  that fault.
+- Codes are documented so a guest can read one to Stefan by phone.
+
+### 4.15 Slow systems (radiant, Sun Peaks)
+
+- Status: `● Calling for heat · slow system`. Detail: `Radiant heat warms
+  the room over several hours. A higher setting won't make it faster.`
+- Effect line on adjust: `Will call for heat. Rooms warm slowly, over
+  hours.` No time-to-target.
+- Large jump (proposal: > 2 °C above room temperature in one adjustment):
+  show the slow-system note once; no confirm.
+- Turning heat off: `Heat demand off. Radiant floors keep giving off heat
+  for a while.`
+- If the controller cycles demand (long cycles, later predictive shut-off),
+  the status line shows the actual demand state with a reason the control
+  spec provides (e.g. `○ Not calling · slow-system cycle`), never `Calling`
+  while the output is off.
+
+### 4.16 Condensation backstop (radiant cooling)
+
+At Sun Peaks the mixing valve keeps supply water above the dew point; the
+thermostat's backstop is configurable and **not expected to fire**. So if
+it fires there, something upstream may be wrong. Treat it as an alert, not a
+normal pause.
+
+```
+┌──────────────────────────────────────────────┐
+│ ⚠ Cooling held · condensation backstop  A40  │
+│ Room 26.0°C, 64% RH. The thermostat stopped  │
+│ calling for cooling. At this site the mixing │
+│ valve normally prevents this.                │
+│ Cooling demand resumes when the backstop     │
+│ clears. Tell the owner if this repeats.      │
+│ Since 15:20 · Reported to Home Assistant     │
+│ [ Details ]                          [ OK ]  │
+└──────────────────────────────────────────────┘
+```
+
+- Status line while active: `⏸ Held · condensation backstop`.
+- Stale/missing humidity with the backstop enabled: `⏸ Held · no recent
+  humidity reading` (if the control spec inhibits cooling then; expected).
+- The UI never says surfaces are safe or dry. It reports only that the
+  backstop is or isn't holding the call.
+- Thresholds/margins are the control spec's; Details shows the inputs used
+  (temperature, RH, their sources and ages) and the configured limit.
+
+### 4.17 Alerts: persistence and freeze risk
+
+**Model** (applies to every ⚠ above):
+
+| Property | Rule |
+|---|---|
+| Persistent | Stored across restarts and power loss (control spec/firmware to persist). Shown on Home and every wake until the condition clears. |
+| Acknowledge | `OK` collapses the full card to a Home banner; it does **not** clear an active condition. |
+| Cleared | When the condition clears, the banner becomes `Resolved 16:40` for the next wake, then moves to Settings › Alerts history. |
+| Times | Start time and clear time as recorded by the device. No predictions. |
+| Reporting | `Reported to Home Assistant at 14:05` only after HA acknowledges, else `Not reported (offline)`. Never "owner notified". |
+| Actionable | Every alert states what the device did, what still works, and one concrete next step. |
+| Wake | Active alerts allow approach-wake at night (§3.3). |
+| Repeated restarts | `Restarted 3 times in 10 min` (alert A50) with the last reset reason. |
+
+**Low room temperature / freeze risk.** Installer-set limit (e.g. 7 °C /
+45 °F, Q17):
+
+```
+┌──────────────────────────────────────────────┐
+│ ⚠ Room is cold: 6.5°C (limit 7°C)       A60  │
+│ Calling for heat.                            │  ← actual call state, or the
+│ The house may be losing heat faster than it  │    reason there is no call
+│ is being heated, or the heating plant isn't  │
+│ responding. Check the heating system.        │
+│ Since 02:40 · Reported to Home Assistant     │
+└──────────────────────────────────────────────┘
+```
+
+- If there is no call (mode Off, fault, no valid temperature) the second line
+  says so: `Not calling for heat: mode is Off. [ Turn heat on ]`.
+- **Limit of the device, stated in Details and docs:** `This thermostat can
+  only warn on its screen and through Home Assistant while it has power and a
+  connection. It is not independent freeze protection.` Independent freeze
+  protection and remote alerting for an unoccupied cold site are outside
+  this device (review finding 6; owner: hw-lead/hw-firmware).
 
 ---
 
@@ -673,148 +736,151 @@ stands, the equipment is held off by a condition with no fixed end time.
 
 | Option | For | Against |
 |---|---|---|
-| **Touch only** + large +/− targets | Fewest parts; no moving parts to wear or wobble on a 3D-printed prototype; enclosure stays thin; cap touch controllers can wake on touch at low current (to confirm); clearly different from a Nest | Not usable by feel; gloves/wet hands; accidental touches (mitigated by wake-only first touch) |
-| Rotating ring around a round screen | Fast, tactile setpoint; familiar to Nest users | Forces round form (§2 B and its costs); bearing, detents and encoder; hard to make feel good when printed; strongest Nest resemblance |
-| Two physical up/down buttons beside the screen | Usable by feel and with gloves; universally understood; contact switches can wake the MCU with ~zero standby power | Extra openings, wiring and parts; duplicates on-screen +/−; buttons without a lit screen give no feedback |
-| Recessed service button (pinhole or edge) | Needed anyway for factory reset/recovery without the UI | Not an everyday control |
+| **Touch only** + large +/− targets | Fewest parts; no moving parts on a printed prototype; thin; wake-on-touch at low current (to confirm); clearly not a Nest | Not usable by feel; gloves/wet hands; accidental touches (mitigated by wake-only first touch) |
+| Rotating ring around a round screen | Fast tactile setpoint | Forces round form (§2 B); bearing/detents/encoder; strongest Nest resemblance |
+| Physical up/down buttons | Usable by feel/gloves; zero-standby wake | Extra openings and parts; no feedback without a lit screen |
+| Recessed service button | Reset/recovery without the UI | Not an everyday control |
 
 **Recommendation: touch-only for everyday use in prototype v1, plus one
-recessed service button for reset/recovery.** Justification: it serves the
-three common tasks (check, adjust, fan) with large labelled targets, keeps
-the rectangular form that gives room for honest status words, minimises
-mechanical risk on the first enclosure, and is distinct from Nest. Revisit
-physical up/down buttons **after** the prototype touch test if gloves at Sun
-Peaks, older guests or accidental touches turn out to be real problems
-(Q10). hw-mechanical should not need to reserve space for them in v1.
+recessed service button.** Revisit physical up/down buttons after the
+prototype touch test with gloves and guests (Q10). No space reserved in v1.
 
 ---
 
 ## 6. Draft project UX guidelines
 
-Project-owned rules for all user-facing work on this device. Reviewers check
-designs and screenshots against these.
-
-1. **Measured, requested and actual are always visually distinct.** Measured
-   = biggest, unboxed, labelled with source. Requested = boxed, prefixed with
-   a verb ("Heat to"). Actual = status line with icon + fixed word.
-2. **Never claim equipment is running before it is.** Show `Waiting`/
-   `Stopping` with the reason and an honest countdown.
-3. **Control beats UI.** UI is shed first under low energy; nothing on screen
-   may block or delay a control decision.
-4. **Dark by default; static when lit.** No continuous animations; redraw on
-   change only; countdowns at most every 10 s.
-5. **The first touch on a dark screen only wakes.**
-6. **Words and icons, never colour alone.** Every mode, state and fault has a
-   word.
-7. **Sizes:** glance value ≥ 12 mm cap height; primary ≥ 6 mm; secondary ≥
-   2.5 mm; nothing below 2 mm. Touch targets ≥ 9 mm (≥ 12 mm for +/− and
-   Fan) with ≥ 2 mm gaps. Sizes are in millimetres on the glass, converted
-   per panel.
-8. **No gesture-only actions.** Swipes, long-presses and holds are shortcuts
-   to something also reachable by a visible button (installer entry
-   excepted).
-9. **Fan is one tap from Home** in every mode where a fan is configured.
-10. **Hide what isn't installed; explain what is unavailable.** No G wire →
-    no fan anywhere (screen and HA).
-11. **Show staleness.** Any value older than its expected refresh shows its
-    age; beyond its threshold it shows `—`, never the last value.
-12. **Say what still works.** Every error states what the device did, what
-    still works and where to look; with a code a guest can read out.
-13. **Works without Wi-Fi or Home Assistant.** No daily task requires a phone
-    or HA. Offline is information, not an error.
-14. **Units are a device setting** (°C 0.5 steps / °F 1 steps) and appear on
-    the measured value.
-15. **Night-safe.** The device never lights a dark room on its own by default;
-    night brightness is capped.
-16. **Changes from elsewhere are attributed** ("by Home Assistant at 14:05").
-17. **Installer settings are protected** from guests; user settings are not.
-18. **Set expectations for slow systems.** On radiant outputs, never imply
-    quick response; say it is slow, and that a higher setting won't speed it
-    up.
-19. **Waiting vs Paused.** A timer hold is `Waiting` with a countdown; a
-    condition hold (e.g. condensation risk) is `Paused` with the reason and
-    no invented time.
-20. **Power source sets the screen policy, not the rules.** A C wire allows
-    longer screen time and an optional always-on glance; dark-at-night,
-    static screens and wake-only first touch still apply.
-21. **Evidence labels.** UX reviews state whether they inspected a mockup, a
-    firmware screenshot, a photo/video of a prototype or a person using it.
-    Legibility, glare, touch accuracy and tactility are only confirmed on a
-    physical prototype.
+1. **Measured, requested and call are always visually distinct.** Measured =
+   biggest, unboxed, with source. Requested = boxed, with a verb. Call =
+   status line with icon and a fixed word.
+2. **Never claim equipment is running.** Status words describe what this
+   thermostat is calling for, confirmed by read-back. Detail text says what
+   it can't see.
+3. **Only real times.** Countdowns only for the thermostat's own timers;
+   alert times are recorded times. No plant delays or time-to-target.
+4. **Waiting, Ending, Held.** Timer hold before a call = Waiting; timer hold
+   keeping a call on = Ending; condition hold = Held with reason, no time.
+5. **Control first.** UI is shed first; nothing on screen delays control.
+6. **Dark by default; static when lit.** Redraw on change only.
+7. **The first touch on a dark screen only wakes.**
+8. **Words and icons, never colour alone.**
+9. **Sizes:** glance ≥ 12 mm cap; primary ≥ 6 mm; secondary ≥ 2.5 mm; nothing
+   < 2 mm. Targets ≥ 9 mm (≥ 12 mm for +/− and Fan), ≥ 2 mm gaps. Measured on
+   the glass.
+10. **No gesture-only actions** for user tasks.
+11. **Profile drives content.** Hide what isn't configured (no G → no fan
+    anywhere, including HA); explain what is configured but unavailable. Fan
+    one tap from Home where G exists.
+12. **Show staleness.** Values past their threshold show `—`, not the last
+    value.
+13. **Alerts persist and are actionable**: what happened, what the device
+    did, what still works, next step, since when, reported or not. OK hides
+    the card; only the condition clearing resolves it.
+14. **Don't over-promise.** No claims of freeze protection, condensation
+    safety, notification delivery or power-mode changes beyond what the
+    device has done.
+15. **Works without Wi-Fi or Home Assistant.** Offline is information.
+16. **Installer-attested vs sensed.** Wiring and power source show who said
+    so; voltage never names a wire.
+17. **Units are a device setting** (°C 0.5 / °F 1 steps).
+18. **Night-safe.** Never lights a dark room on its own, except an active
+    alert to someone who approached.
+19. **Slow systems set expectations** (radiant): say it is slow and that a
+    higher setting won't speed it up.
+20. **Remote changes are attributed.**
+21. **Installer settings are protected.**
+22. **Power mode sets screen policy, not rules.** C mode allows longer screen
+    time and optional always-on; the other rules still apply.
+23. **Evidence labels.** UX reviews state whether they inspected a mockup, a
+    firmware screenshot, prototype photos/video or a person using it.
+    Legibility, glare, touch and tactility are confirmed only on hardware.
 
 ---
 
 ## 7. Open questions for Stefan
 
-1. **Auto (heat/cool) mode:** OK to leave it out of v1? (Recommendation:
-   yes.)
-2. **Fan-only use:** run until stopped, or with a timer (1 h / 4 h)? Do you
-   ever want the fan on continuously *during* heating or cooling?
-3. **Mounting:** keep the Nest location? Approximate size of the marks/holes
-   the new enclosure must cover, and mount height. Is the spot near a window,
-   heat source or bedroom door?
-4. **Schedule:** none on the device (HA schedules), or the minimal Night
-   setback in §4.5? Did you use Nest schedules/Eco at either site?
-5. **Updates:** automatic when idle, or only when you tap Install?
-6. **Wake:** should walking past light it up (costs energy, may wake it
-   often in the hallway) or only a hand near it / touch? Is a tiny status LED
-   acceptable for the "alive but no screen" case?
-7. **Wi-Fi setup:** OK for setup to use a phone (QR / BLE provisioning), with
-   the on-screen keyboard as fallback?
-8. **Installer lock:** hidden long-press, or a PIN? Also a child/guest lock
-   for the whole screen?
-9. **Guests (Sun Peaks):** setpoint limits for guests? Reset to a default
-   setpoint after a stay? Languages other than English (e.g. French)?
-10. **Physical controls:** OK with touch-only for the first prototype and
-    revisiting physical up/down buttons after trying it with gloves?
-11. **Always-on temperature:** is "dark until approached" acceptable at
-    Mercer Island, or is an always-visible temperature worth the extra power
-    and an AMOLED or MIP display (§3.5)? At Sun Peaks (C wire), do you want
-    the optional dim always-on glance (§3.6)?
-12. **Screen size:** 2.8" (smaller enclosure, tighter layout) or 3.5" (more
-    readable, ~100 mm wide enclosure)?
+1. **Auto (heat/cool) mode:** leave out of v1? (Recommend yes.)
+2. **Fan-only (MI):** until stopped, or timer (1 h / 4 h)? Fan on during
+   heating/cooling ever wanted?
+3. **Mounting:** keep the Nest location? Size of marks/holes to cover;
+   mount height; near a window, heat source or bedroom door?
+4. **Schedule:** none (HA), or the minimal night setback (§4.5)?
+5. **Updates:** automatic when allowed, or only on tap?
+6. **Wake:** walking past lights it (costs energy) or only a hand/touch?
+   Tiny status LED acceptable for "alive but no screen"?
+7. **Wi-Fi setup** from a phone (QR/BLE), keyboard as fallback?
+8. **Installer lock:** hidden long-press or PIN? Child/guest lock?
+9. **Guests (Sun Peaks):** setpoint limits? Reset after a stay? Languages?
+10. **Physical controls:** touch-only first, revisit buttons after a glove
+    test?
+11. **Always-on:** dark-until-approached at Mercer Island OK? At Sun Peaks
+    (C wire), want the optional dim always-on glance?
+12. **Screen size:** 2.8" or 3.5"?
 13. **Units at Mercer Island:** °F assumed. Correct?
-14. **Sun Peaks Y1:** what does it drive — radiant cooling, a separate air
-    conditioner, or nothing? If radiant cooling, is there an existing
-    dew-point/condensation control on the equipment side?
-15. **Sun Peaks radiant type:** in-floor slab, thin floor or wall/ceiling
-    panels? Is there a floor sensor? (Sets how slow, and whether the UI can
-    show floor temperature.)
-16. **Sun Peaks mount location:** where is the existing thermostat (sun,
-    fireplace, entry door with cold drafts, ski-boot area)?
+14. **Sun Peaks radiant type:** slab, thin floor or panels? Floor sensor?
+15. **Sun Peaks mount locations:** sun, fireplace, entry drafts, boot area?
+16. **Alerts:** who should get HA notifications (Stefan's phone, a property
+    manager)? Relates to the freeze-alert owner in review finding 6.
+17. **Low-temperature alert limit** per site (e.g. 7 °C at Sun Peaks)?
 
 ---
 
-## Usability questions that need a physical prototype
+## 8. State model and mapping assumptions (for `control-spec.md`)
 
-These cannot be answered from wireframes or renders:
+UX names are generic so they map onto the firmware's state/transition
+matrix. When `control-spec.md` lands, hw-ux will check this table against it
+and file any mismatch as a finding rather than rename silently.
 
-- Glance number legible at 2 m in the actual hallway, day and night, from
-  above/below/side; glare from nearby windows.
-- Night brightness cap: visible enough without lighting the hallway.
-- Touch accuracy and mis-taps on 9–12 mm targets, including with cold hands
-  and gloves.
-- Approach-wake false-wake rate from hallway traffic and its energy effect.
-- Accidental changes when cleaning or brushing past (wake-only first touch).
-- Whether family and a first-time guest can, unaided: read the room
-  temperature, raise the setpoint, turn the fan on and off (where fitted),
-  understand a `Waiting` state, and (Sun Peaks) understand that radiant heat
-  is slow without cranking the setpoint.
-- Sun Peaks: whether the C-wire always-on glance is welcome or annoying at
-  night.
+| UI concept | Assumed firmware signal | Assumption |
+|---|---|---|
+| Mode | `mode ∈ {heat, cool, fan, off}` ∩ configured outputs | Fan exists only with G configured |
+| Call state per output | `call[W1|Y1|G] ∈ {off, on}` from **commanded and read-back agree** | Read-back exists per channel (architecture); disagreement raises an output-fault alert |
+| Waiting / Ending | `hold = {kind: pre_call|keep_on, reason, remaining_s}` | `remaining_s` only for thermostat-owned timers (min-off, min-run, changeover, restart lockout); exact, not estimated |
+| Held | `hold = {kind: inhibit, reason}` with no time | Reasons include `condensation_backstop`, `humidity_missing`, `power`, `fault` |
+| Effect line (§4.2, §4.3) | A pure query: "if setpoint/mode became X, what happens to each call?" | Firmware can answer without acting, so the UI never guesses |
+| Profile | `profile ∈ {direct, demand}`, `delivery ∈ {forced_air, radiant}` | Compressor timers only in `direct` |
+| Temperature source | `source{id, value, age_s, state ∈ fresh|stale|fallback|none}` | Thresholds defined in control spec |
+| Power | `power ∈ {c_mode, c_lost, steal_normal, steal_reduced, steal_critical, steal_floor}`; `c_attested`, `c_voltage_present` | Power manager owns transitions; UI only renders |
+| Update | `ota ∈ {idle, downloading(pct), ready_wait_idle, ready_wait_energy, restarting, rolled_back(ver)}` | Restart only with no call active |
+| Alerts | `alert{code, severity, started_at, cleared_at?, acked, reported_at?}` persisted in non-volatile storage | Survives restart; `reported_at` set only on HA acknowledgement |
+| Remote change | `last_change{source ∈ local|ha|schedule, at}` | — |
+
+HA note: HA's climate `hvac_action` ("heating", "cooling", "fan") will be
+fed from **call state**. The integration should label it as the
+thermostat's call (attribute or entity description) so HA dashboards don't
+imply plant telemetry.
+
+---
+
+## 9. UX acceptance criteria (prototype, Gate 5 bench; proposals)
+
+These need a physical prototype and a person; none is met yet.
+
+| Area | Criterion (proposal) |
+|---|---|
+| Wake latency | Touch on a dark screen → first frame ≤ 0.5 s; approach → visible ≤ 1 s (far-field option) |
+| Wake-only first touch | 0 setting changes from a touch on a dark screen in a 50-touch test |
+| Touch accuracy | ≥ 95 % first-try hits on 9 mm targets, ≥ 98 % on 12 mm, bare hand; report gloved results separately |
+| Legibility | Glance value read correctly at 2 m by 5 adults with normal/corrected vision, day and night lighting, ±45° horizontal |
+| Contrast | Primary text ≥ 7:1, secondary ≥ 4.5:1 (computed from rendered colours; confirmed visually on the panel) |
+| Night | At the night cap, screen does not visibly light the hallway (observer judgement, then a luminance number once measured) |
+| Tasks | Family member and a first-time guest, unaided: read room temperature, change the setpoint, turn fan on/off (MI), state what "Waiting" means, find what an alert asks them to do |
+| Sensor display | Displayed temperature equals the value used by control (same source, same rounding) in firmware screenshots |
+| Face temperature | Front face not noticeably warm to touch; numeric limit set with hw-electronics/hw-mechanical together with the sensor self-heating limit |
+
+Sensor accuracy/self-heating, thermal limits and mounting tolerances are
+product requirements owned by hw-lead with hw-electronics/hw-mechanical;
+UX's part is the last two rows and the mounting-height question (Q3).
+
+---
 
 ## Handoffs
 
-- **hw-electronics:** panel family/interface (SPI/QSPI with GRAM preferred);
-  backlight and touch sleep currents; wake-sensor choice (far vs near field);
-  energy tiers and a reserve for the minimal low-power frame; whether
-  terminal connection and C-wire presence can be detected; power-source
-  state exposed to firmware; humidity sensing accuracy for dew-point use;
+- **hw-electronics:** panel/interface (SPI/QSPI with GRAM); backlight and
+  touch sleep currents; wake sensor; power tiers incl. minimal-frame reserve;
+  `power` states and C-loss behaviour as in §3.6; per-channel read-back;
   optional status LED.
-- **hw-mechanical:** face size for 2.8" vs 3.5", Nest-footprint coverage,
-  matte cover, recessed service button, sensor tab away from the backlight
-  (more important with a longer-lit screen on C wire).
-- **hw-firmware:** LVGL static-screen rule, display state machine (§3.2,
-  §3.6), fixed status vocabulary including `Paused`, equipment-driven mode
-  list (fan hidden without G), delivery type (forced air / radiant) and
-  reason codes the UI can show honestly, attribution of remote changes.
+- **hw-mechanical:** 2.8" vs 3.5" face, Nest-mark coverage, matte cover,
+  recessed service button, sensor tab away from the backlight.
+- **hw-firmware:** §8 signals, especially the effect query, hold reasons with
+  exact remaining time, persisted alerts, `hvac_action` = call state, fan
+  hidden without G, no compressor timers in the demand profile.
