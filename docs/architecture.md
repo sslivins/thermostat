@@ -61,9 +61,10 @@ terminals and DNP footprints).
 
 ## Power (power-architecture §2–§4)
 
-- **24 VAC R–C only, no stealing.** Input **≤ 4.5 VA worst case** (4.42 VA calculated
-  ungoverned, 4.04 VA with the hardware charge inhibit); a firmware charge
-  governor keeps normal use near **3.5 VA** and can never block a call.
+- **24 VAC R–C only, no stealing.** Input **≤ 4.5 VA worst case** (4.04 VA calculated with the baseline
+  hardware charge inhibit, 4.42 VA if it fails open); a firmware backlight/charge
+  governor keeps normal use near **3.5 VA** (3.87 VA for up to ~24 min while
+  the cell recharges). Neither can block a call or the backstop.
   Each site checks transformer VA against all thermostats on it (Sun Peaks: 5).
 - Input stage: PTC, TVS ≥ 45 V, 15 Ω inrush resistor with a hardware-timed
   bypass, bridge, 220 µF, ≥ 60 V buck to 3.5 V (≥ 1.5 A: four coil kicks can overlap, 1.30 A peak).
