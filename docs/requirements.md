@@ -17,11 +17,20 @@ Confirmed with Stefan on 2026-12-10 unless marked otherwise.
 A later install at Sun Peaks is planned. Wires there (Stefan, 2026-12-10):
 `Rh`, `C`, `W1`, `Y1` — **C present, no G**. So the design must also run
 from a C wire (no power stealing needed there) and hide fan-only mode when no
-G wire is configured. Sun Peaks is **radiant** (no fan); what Y1 drives there
-is unconfirmed. Radiant needs a slower control strategy (long cycles,
-anticipation) and, if Y1 is radiant cooling, dew-point protection using
-humidity. The design must keep equipment type, terminals and units (°C/°F)
-configurable.
+G wire is configured. Sun Peaks is **radiant** (no fan). Radiant needs a
+slower control strategy (long cycles, anticipation) and, for radiant cooling,
+dew-point protection using humidity. The design must keep equipment type,
+terminals and units (°C/°F) configurable.
+
+Sun Peaks detail (Stefan, 2026-12-10): each thermostat's W1/Y1 is only a
+**demand signal** to a zone controller that runs that zone's pump. The pumps
+draw from a buffer tank; the ECO-0600 controller keeps the tank at setpoint by
+staging one heat pump, then two, then (heating only) an electric boiler. So
+there the thermostat does not protect equipment directly; Y1 is radiant
+cooling demand. Equipment profiles needed: *direct equipment* (Mercer Island:
+furnace, condenser, fan, with compressor timers) and *demand signal to a zone
+controller* (Sun Peaks). Predictive early shut-off for slow radiant zones is
+wanted later, not in v1, but the control architecture must allow for it.
 
 ## Functional
 
