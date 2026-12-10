@@ -1,0 +1,47 @@
+# Requirements
+
+Confirmed with Stefan on 2026-12-10 unless marked otherwise.
+
+## Site and equipment (first install: Mercer Island)
+
+| Item | Value |
+|---|---|
+| Heating | Gas furnace (stages: **unconfirmed**, assume single stage) |
+| Cooling | Heat pump used for cooling only; no heat-pump heating, no dual fuel |
+| Heat and cool together | Never |
+| Wires at thermostat | `Rh` (24 VAC), `W1` (heat), `Y1` (cool), `G` (fan) |
+| C wire | **None.** Design for power stealing. |
+| Transformer | Single R wire, so assume one furnace transformer powering all calls (**unconfirmed**) |
+| Existing Nest | Power-steals on these wires with no clicking or battery problems reported |
+
+A later install at Sun Peaks is planned. Its equipment is unknown; the design
+must keep equipment type, terminals and units (°C/°F) configurable.
+
+## Functional
+
+1. Heat, cool, off and **fan-only** modes. Fan-only is used often and must be kept.
+2. Control from the built-in sensor and/or Bluetooth room sensors.
+3. Bluetooth sensors: off-the-shelf, BTHome format, first target Shelly BLU H&T
+   (advertises about once a minute). Reading them every ~10 minutes is acceptable.
+4. Small capacitive touch screen.
+5. Home Assistant integration: setpoints, mode, fan, temperatures, humidity,
+   equipment state, faults.
+6. Must keep controlling the house without Wi-Fi or Home Assistant.
+7. Power: power stealing from the control wires only, like the Nest.
+
+## Safety and protection (initial, to be refined in review)
+
+- Heat and cool calls must be mutually exclusive in hardware, not just firmware.
+- Compressor protection: minimum off time and minimum run time.
+- Outputs go to a defined safe state on reset, brown-out or firmware hang.
+- Power stealing must not false-trigger the furnace, fan or compressor
+  contactor, or cause audible chatter.
+- The furnace keeps its own safety controls; the thermostat only makes calls.
+
+## Open
+
+- Furnace model and control board (W/Y/G input type and impedance).
+- Heat pump / condenser contactor coil rating.
+- Behaviour on sensor or controller failure in cold weather (freeze risk at Sun Peaks).
+- Screen size and shape; always-on information vs wake on approach.
+- Repo is public; permanent product name to be chosen later.
