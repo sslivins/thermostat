@@ -1,74 +1,65 @@
-# UX and industrial-design direction (draft v7)
+# UX and industrial-design direction (draft v8)
 
-Status: **proposal by hw-ux, Gate 1 round 7 (issue #1: control-spec v8
-U20–U30, Stefan's answers of 2026-12-10, and the lead rulings since UX
-v6).** This is design direction only. Nothing here has been built, shown on
-a panel or tried by a person. Numbers marked *est.* are estimates; hw-electronics
-and hw-mechanical replace them with datasheet calculations and then bench
-measurements. Panel families are examples only: **availability, pricing and
-exact specifications are unverified**. Values marked **[pending power5]**
-are placeholders until power-architecture v5 (relays, frost backstop) lands.
+Status: **proposal by hw-ux, Gate 1 round 8 (issue #1: control-spec v9
+U31–U46 and v10 U47–U54, power-architecture v5.2, architecture v4 and the
+lead's ux8 brief).** This is design direction only. Nothing here has been
+built, shown on a panel or tried by a person. Numbers marked *est.* are
+estimates; hw-electronics and hw-mechanical replace them with datasheet
+calculations and then bench measurements. Panel families are examples only:
+**availability, pricing and exact specifications are unverified**. Every
+"pending power5" placeholder of v7 is resolved.
 
-Inputs read, all on `docs/gate1` at `733c4b8`:
-- `control-spec.md` v8:
-  - §2: the shared state map, including §2.4 `brownout`, §2.6 frost floor and roles, §2.7 roles and the equipment observation check, §2.8 (adapter moved to v2), §2.9 A21 `combined_into`, and §2.10 frost backstop;
-  - §3.4–3.6;
-  - §5.3–5.4: blocking scope with the backstop column, and the code list;
-  - §7: the WebSocket integration, pairing, report levels and the §7.5 offline/cold alerts;
-  - §10: U20–U30.
-- `requirements.md` (F4 square touch, F5 WebSocket, F7 C only with the adapter in v2, F9 frost, F10 relays, freeze resilience).
-- `architecture.md` v3.1.
-- hw-lead rulings, 2026-12-10:
-  - UX v6 §8.9 items accepted.
-  - Adapter moved to v2.
-  - Frost is admin-only, with the floor ruling (`FROST_SP_MIN` = backstop on-threshold upper tolerance + 1 °C, 5 °C today) and a 12 °C maximum.
-  - Backstop answers: a dedicated status bit; fixed thresholds of about 4 °C on and 6 °C off, shown read-only; works in safe mode, in all-off E faults, with the screen off and with the MCU hung; blocked only by a detected W1 short or master fault, or by loss of 24 VAC; a latched trip flag.
-  - Role names: user, admin, installer.
-  - The equipment observation check is prompted at setup and skippable, but a skip is recorded and leaves a low-priority reminder.
-  - HA offline (15 min) and cold (7 °C) defaults are configurable in the integration.
+Inputs read, all on `docs/gate1` at `bf7e3fb`:
+- `control-spec.md` v10:
+  - §1.4 the charge governor (backlight caps) and the hardware charge inhibit (A25);
+  - §2.1 the state map; §2.4 power (`brownout`, `CLR_PFH`); §2.6 frost floor; §2.7 roles, PIN lockout and recovery, the observation check and A66; §2.10 the frost backstop (states, thresholds, A62 window, self-test, trip points);
+  - §5.3 blocking scope with the backstop column; §5.4 the code table;
+  - §7.2–7.6: capabilities, the primary HA client, report levels, entities, the §7.5 offline/cold alerts and §7.6 ntfy;
+  - §10: U31–U54.
+- `power-architecture.md` v5.2 (§2.2 VA budget and backlight full scale, §2.2.1 the hardware charge inhibit, §6 the backstop).
+- `architecture.md` v4 (the system summary; checked for contradictions, §0.3).
+- `requirements.md` (F4 square touch, F5 WebSocket, F7 C only with the adapter in v2, F9 frost, F10 relays, freeze resilience; Q-F8 ruling 9781131).
+- hw-lead ux8 brief, 2026-12-10:
+  - backstop **about 3 °C on, 5 °C off at its sensor**; the room-air value follows bench TH3;
+  - frost default 5 °C / 41 °F, `FROST_SP_MIN` 5.0 °C / 41 °F on screen, in HA and in the API, °F range 41–53;
+  - backlight caps ≤ 50 % with 2–3 coils held, ≤ 25 % with all four, ≤ 20 % at AC_FAIL; UX confirms legibility at 25 % (§3.4a);
+  - admin "frost off" is firmware frost only; the `BS_DISABLE` jumper shows a persistent warning;
+  - Stefan has not answered §7 yet: the defaults stand, marked as defaults.
 
-### Changes from v6
+### Changes from v7
 
-Control-spec v8 §10:
+Control-spec v9 (U31–U46) and v10 (U47–U54), with the superseded items
+(U33–U35, U41, U44) applied in their v10 form:
 
-- **U20, adapter moved to v2.** Removed:
-  - the adapter commissioning screens, the mandatory adapter observation check, the void split and `Adapter or wiring replaced`;
-  - A74, A75 and A76, E24, E22 `recheck` / `recheck_all`, `R_ADAPTER_CHECK` and `R_RECHECK`;
-  - `on_line_only` and `◑ Fan call sent to adapter`;
-  - the A75 Reset retest UI, the `Powered by adapter` path, and the terminals layout with the YG line.
+- **New alerts:**
+  - A25 `Charge-inhibit fault` (U48; §3.7);
+  - A63 `Frost backstop disabled by jumper`, persistent and not acknowledgeable (U31; §4.14);
+  - A66 `Equipment check not done`, replacing v7's local reminder (U31, U38; §4.7.1);
+  - A67 `PINs reset with the reset button` and A68 `Repeated wrong PIN entries` (U31, U37; §4.7);
+  - A69 `Push notifications failing` (U31, U40; §4.8.1).
+- **Backstop states** (U32, U44, U45, U53): `testing` (detail only), `disabled_jumper`, `blocked{reason}` with words per reason, `blocked{kc_coil}`, `fault{kind}`; brown-out is `blocked{pf_hold}` until 24 V has been back ≥ 1 s at ≥ 19.2 VAC, not "no power" (§4.1, §4.7.2, §8.6a).
+- **Backstop scope** (U45, U46): blocked also by E11, E17 and a Y1 `short`/`welded`; `cannot heat` for a W1 `open`/`no_response` and an open K_C coil; continues for E15, E19, E23, E25 and safe mode. E18 retired. New E-code names for E10, E11 and E26 (§4.14).
+- **A64 kinds** (U33, U51): `implausible` above 7 °C for 2 min, `blocked`, `sensor`/`disagree`, `selftest`, `failon`, and the info kind `drift` (§4.14).
+- **Thresholds** (U49, lead): `about 3°C` on and `about 5°C` off **at its sensor**; no room-air claim until bench TH3 (`room_air_known`). Every 4 °C / 6 °C example is replaced (§4.7.2, §4.14, §4.17, §4.18).
+- **Frost setpoint** (U50, lead): default 5 °C / 41 °F; minimum 5.0 °C / 41 °F everywhere; 41–53 °F. `[pending power5]` tags removed (§4.7.2).
+- **Frost off and the jumper** (U36, lead): frost off says the backstop is still armed; only the jumper disables it, shown as A63 (§4.1, §4.7.2).
+- **PINs** (U37): lockout 5 wrong → 30 s, doubling to 15 min, surviving a restart; installer resets the admin PIN; the reset-button flow clears both PINs only. Lockout and recovery screens added (§4.7, §5). The service button's v7 restart and recovery-menu functions are removed: the button has no other function in v1.
+- **Observation check** (U38): `commissioning_check_due` and A66 replace the local reminder; acknowledging A66 hides it from Home for 30 days (§4.7.1). Old Q19 is closed.
+- **HA icon** (U39): follows the primary client only (lost > 90 s); Settings shows the other client and lets an admin change the primary (§4.8, §4.9).
+- **ntfy** (U40): `push` per alert, device `ntfy` status and reasons, `clock not set`, rate limits, HA admin users may set it write-only (§4.8.1).
+- **Backlight caps** (U41 → U47, lead): the brightness control shows the cap; legibility at 25 % checked with numbers; it is **not** assured in a bright room (§3.4a).
+- **A23** after 30 min of charge-allowed time (U42); **A62 `after_the_fact`** window and `window_max_s` (U43; §4.14).
+- **E13 `no_response` `steering`** also covers a failed K_S supply; only cooling is lost (U54).
+- **Diagnostics** (U52): backstop NTC readings and measured trip points (§4.7.2, §8.8).
 
-  One v2 note remains (§0.1).
-- **U21, frost backstop.**
-  - `⚠ Frost backstop calling for heat` appears on Home in every state, safe mode included (§4.1).
-  - Every E-code card and every all-off screen shows the backstop state (§4.14).
-  - New alerts A62, A64 and A65 (§4.14, §4.17).
-  - `⏸ Cooling held · frost backstop calling` (`R_BACKSTOP`).
-  - HA entities (§8.8).
-- **U22:** "frost included" became `Thermostat frost protection off · frost backstop still armed`, except for E10, E26, W1 `short`/`welded`, `brownout` and power loss (§4.14, §4.17).
-- **U23:** three roles (user, admin, installer), with separate PIN session timeouts set here (§4.7).
-- **U24:** frost settings screen: 5–12 °C, steps below the floor greyed out, the disabled state says the backstop is still armed, and the A65 card (§4.7.2).
-- **U25:** E12–E14 kind `welded` (§4.14).
-- **U26:** HA through the custom integration over a local WebSocket:
-  - 8-digit pairing by an admin or the installer, and `Forget Home Assistant` (§4.8);
-  - report levels `not_sent` / `sent` / `ha_acknowledged`;
-  - `ha_link` `connected` / `lost` / `never`;
-  - MQTT and `ha_ack_pkg` removed (§8.7–8.8).
-- **U27:** integration notification texts for offline, cold and cold-sensor-lost (§4.18).
-- **U28:** `brownout`: A73 kind `brownout`, all calls stopped, backstop without power (§3.7, §4.14).
-- **U29:** A21 `combined_into` / `combined_count`, group acknowledge, `outage` ∈ {unknown, bounded, combined}, and `outage_s` retired (§3.7, §8.7). This closes both items still open from v6.
-- **U30:** A72 also after more than 3 short dips in 24 h. The A23 charging time is now "over 25 min".
+Architecture v4 alignment (§0.3): v1 has **no power-path strap** (E23 is now
+the PRESENT readback only), the panel baseline is a QSPI 480×480 with frame
+memory, and the input budget is ≤ 4.5 VA (about 3.5 VA in normal use).
 
-Stefan's answers and lead rulings:
+§8.9: v7 items 1–8 are closed by control-spec v9/v10 (item 8: a W1 `open`
+does defeat the backstop). New items are listed there.
 
-- **Square touch screen** (about 3.5–4", 480×480 class), touch only, no dial. §2 and §5 are rewritten and every wireframe is re-laid square (§4).
-- Mercer Island is assumed `c_direct` on a spare conductor (§0).
-- The power-path strap replaces the "MODE link" (E23).
-- Frost defaults to 5 °C / 41 °F, admin or installer only. Old Q18 is closed (§7 renumbered).
-- The direct-profile **equipment observation check** is prompted at setup and skippable. A skip is recorded and leaves a low-priority reminder (§4.7.1).
-- Mapping note: `ac_gap` sources are `gap` / `pf` / `trip`.
-- **Phone alerts** (lead, late addition): HA notifications and/or an optional direct **ntfy** push from the device. Admin settings row with server, masked topic, `Send test` and last sent / last error (§4.8.1). Notification titles match the on-screen alert titles (§4.18, rule 34). There is no spec signal yet (§8.9 item 6).
-
-The full v0–v6 change history is in git (`git log -p docs/ux-direction.md`).
+The full v0–v7 change history is in git (`git log -p docs/ux-direction.md`).
 These durable decisions carry forward from it:
 
 - Status words describe the **calls this thermostat sends**, never equipment running.
@@ -76,6 +67,7 @@ These durable decisions carry forward from it:
 - Alerts persist and are actionable.
 - "Reported" requires the HA acknowledgement.
 - The hold-up is diagnostic only.
+- The frost backstop is always accounted for, and never as a user control.
 - §8 maps one-to-one onto the spec.
 
 Nest is a usability reference only, not a design to copy.
@@ -132,17 +124,36 @@ profile, terminals, power source and units. It is not two products.
 |---|---|
 | Its own mode and setpoint | Whether the furnace, condenser, blower, pump or heat source is running |
 | Whether it is **calling** on W1/Y1/G: what it commanded, plus relay read-back confirming that **its own** contact conducts with 24 VAC present (`on_confirmed`). `on_unconfirmed` exists only on the bench. | How long the plant takes to respond, whether a zone controller accepted the demand, whether a load draws current |
-| Whether a terminal is **not connected** (open load), or a contact is **shorted** or **welded** (pre-close test, read-back) [pending power5] | Swapped W/Y conductors at the furnace, or a G wire that isn't the blower. Only the optional observation check (§4.7.1) covers these. |
-| Whether its **hardware frost backstop** is armed, calling, blocked, unpowered or faulted (status bit) and whether it called while firmware wasn't running (latched flag) [pending power5] | The backstop's own temperature reading (it has its own sensor; only its state is exposed) |
+| Whether a terminal is **not connected** (open load), or a contact is **shorted** or **welded** (pre-close test, idle weld detectors, read-back) | Swapped W/Y conductors at the furnace, or a G wire that isn't the blower. Only the optional observation check (§4.7.1) covers these. A W1 wire that opens **during** a call is seen only when the call ends. |
+| Whether its **hardware frost backstop** is armed, calling, testing, blocked (and why), disabled by the installer jumper, unpowered or faulted (status bits), and whether it called while firmware wasn't running (latched flag, with a time window) | The **room-air** temperature at which the backstop acts, until bench TH3 has trimmed that board revision (`room_air_known`). Its two sensors' readings exist as diagnostics only; they read warm inside the enclosure. |
 | Whether 24 V is present and adequate (`ac`: ok / low / absent) | Transformer load from other equipment |
 | Remaining time on **its own** timers (min-off, min-run, changeover, restart lockout) | Delays inside the furnace, condenser, zone controller or plant |
 | Its sensor readings and their age | Whether every surface is safe from condensation (a humidity reading alone cannot show that) |
-| Its power source as set by the installer, the power-path strap, and whether they agree | Whether an alert sent to HA reached a person |
+| Its power source as set by the installer, and which terminals are wired (PRESENT readback) | Whether an alert sent to HA or pushed by ntfy reached a person |
 | Wall-clock time **only after network time sync** (no RTC) | The time of day before sync, after a restart |
 
 UI rule: **show only what is in the left column, and say so when it
 matters.** Status words describe the call. Detail screens state the limit
 (e.g. `The thermostat can't see whether the furnace is running`).
+
+### 0.3 Consistency with architecture v4
+
+Checked against `architecture.md` v4 (`docs/gate1` @ `bf7e3fb`). No
+contradiction remains:
+
+| Architecture v4 | This document |
+|---|---|
+| No adapter in v1; v1 needs a real C conductor | Adapter screens, words and alerts removed; one v2 note (§0.1); `c_adapter` has no rendering (§8.1) |
+| Relays; a click per call is accepted | Rule: the click is expected and the UI adds no sound of its own (§3.1, §5) |
+| ESP32-S3 with a square 480×480 **QSPI panel with frame memory**; P4 + C6 the alternative | §2.2 lists that baseline first; the RGB-parallel panel is no longer the reference |
+| ≤ 4.5 VA, about 3.5 VA normal; backlight capped at 25 % with all coils held | §3.4 and §3.4a |
+| Backstop on below 3.0 °C, off above 5.0 °C (± 0.7 K at the sensor); room-air thresholds after TH3 | `about 3°C` / `about 5°C` **at its sensor** (§4.7.2) |
+| Backstop blocked by a W1 short or weld, a master fault, its own faults, power-loss hold, or the `BS_DISABLE` jumper; an open W1 or K_C coil defeats it | Backstop lines per code (§4.14) and per state (§8.6a). The spec's longer list (E11, E17, Y1 `short`/`welded`) is followed. |
+| Frost 5 °C default, 5–12 °C (41–53 °F), admin or installer | §4.7.2 |
+| HA custom integration over WebSocket; 2 clients; offline (15 min) and cold (7 °C) alerts; ntfy | §4.8, §4.8.1, §4.18 |
+| Roles user, household admin, installer; lockout and recovery-button PIN reset; no "owner" | §4.7, §5 |
+| OTA restart only when no channel or backstop is calling | §4.13 (stricter: also waits for held or waiting demand) |
+| Recovery button on a non-strapping GPIO with no path to relays or backstop | §5: PIN reset only |
 
 ---
 
@@ -211,14 +222,16 @@ What square means for the layout:
 
 | Family | Interface | Notes for hw-electronics |
 |---|---|---|
-| ST7701S 480×480, 4" IPS with GT911 or similar capacitive touch (several ESP32-S3 development boards use it) | **RGB parallel**, about 16–18 data pins plus SPI init; frame buffer in PSRAM (480×480×2 ≈ 460 KB) | The panel has no frame memory to self-refresh from, so the MCU streams every frame. That costs GPIO (relays, read-back, sensors and wake also need pins) and continuous PSRAM/LCD-peripheral activity. Power is not limited with C direct, but **heat at the built-in sensor** is (§3.4). |
-| Square panels with a SPI/QSPI controller that has on-panel frame memory (search needed) | SPI/QSPI, few pins | Would let the MCU render once and idle. Whether a 3.5–4" 480×480 part with integrated capacitive touch exists at hobby quantities is **unverified**. |
+| **Baseline (architecture v4):** square 480×480, 3.5–4" IPS with a **QSPI controller that has on-panel frame memory** and an integrated capacitive touch controller (search needed) | QSPI, few pins | The MCU renders once and idles; the panel refreshes itself. Whether a 3.5–4" part with integrated touch exists at hobby quantities is **unverified**. |
+| ST7701S 480×480, 4" IPS with GT911 or similar (several ESP32-S3 development boards use it) | RGB parallel, about 16–18 data pins plus SPI init; frame buffer in PSRAM | **Doesn't fit the S3 GPIO budget** with the relays, read-back and backstop status lines (architecture v4). Listed only as a reference for look and size. |
+| Same RGB panel on an **ESP32-P4 + C6** (as in the Arctic controller) | MIPI-DSI or RGB | The architecture's fallback if no suitable QSPI panel exists. UX impact: none beyond heat at the sensor (§3.4). |
 | Square AMOLED | QSPI | True black at night and heat that scales with lit pixels, but burn-in and few square sizes. Evaluate only if night digits are wanted (Q11). |
 
-The panel choice is hw-electronics' (GPIO budget, PSRAM, EMI from a
-parallel bus near the relays, heat). UX needs a wide viewing angle (IPS or
-OLED), smooth backlight dimming to a very low level (night cap, dim
-always-on), and a matte or anti-glare cover if one is available.
+The panel choice is hw-electronics' (GPIO budget, PSRAM, EMI near the relays,
+heat). UX needs a wide viewing angle (IPS or OLED), smooth backlight dimming
+to a very low level (night cap, dim always-on), and **enough luminance and a
+low-reflectance cover to stay legible under the backlight caps** (§3.4a: full
+white ≥ 300 cd/m², cover reflectance ≤ 2 %).
 
 ### 2.3 Enclosure (for hw-mechanical)
 
@@ -226,7 +239,9 @@ always-on), and a matte or anti-glare cover if one is available.
   the old Nest marks (Q3).
 - The built-in sensor sits away from the backlight and processor, behind a
   vent, low on the enclosure (hot air rises).
-- A recessed service button (§5).
+- A recessed **recovery button** (§5) and the **`BS_DISABLE` jumper**, both
+  reachable only with the body off the wall plate (installer). Neither is a
+  user control.
 - Not a Nest look-alike: square, flat face, no ring.
 
 Bench questions for hw-electronics: backlight current, and **enclosure
@@ -299,9 +314,10 @@ always-on glance enabled (§3.5), DARK is replaced by a dim GLANCE.
 
 ### 3.4 Screen heat
 
-The input budget (≤ 2.5 VA, power-architecture §2.2) covers the panel and
-backlight at full brightness with the radio on. The remaining limit is
-**heat**: backlight and processor heat (and RGB streaming, §2.2) reach the
+The input budget (≤ 4.5 VA worst case, about 3.5 VA in normal use;
+power-architecture §2.2, control-spec §1.4) covers the panel and backlight
+with the radio on, **under the backlight caps of §3.4a**. Beyond those caps
+the remaining limit is **heat**: backlight and processor heat reach the
 built-in sensor (bench TH2 / HD-9).
 
 UX rules, until bench data replaces them:
@@ -315,6 +331,94 @@ UX rules, until bench data replaces them:
 - No UI feature may rely on the screen being lit for control or safety. The
   hardware frost backstop has its own sensor and doesn't depend on the
   screen or the MCU.
+
+### 3.4a Backlight caps and legibility
+
+The firmware charge governor (control-spec §1.4) caps the backlight by the
+number of relay coils held. It is a power-budget rule, not a safety
+function, and it never touches a call.
+
+| Coils held | Typical state | Cap | What the UI does |
+|---|---|---|---|
+| 0 | idle | none | Normal brightness levels (§3.4) |
+| 2–3 | heat, fan only, backstop, heat + fan, cool | **≤ 50 %** | ACTIVE is limited to 50 %. Usually not noticeable indoors. |
+| 4 | cool + fan | **≤ 25 %** | ACTIVE brightness is not available. The high-contrast rendering below is used. |
+| any, at AC_FAIL (power manager, not the governor) | `ride_through`, then all of `brownout` | **≤ 20 %** | As for 25 %. In `shutdown` the backlight is off. |
+
+**The cap overrides the UI, and the UI shows it.** The brightness control
+never silently ignores input:
+
+```
+┌────────────────────────────────────────┐
+│ Brightness                             │
+│ ━━━━━━━━━━━━━━━━━━━━━━━━━━━●┊          │  ← ┊ marks the cap
+│ Limited to 25 % while calling for      │
+│ cooling and fan (power limit).         │
+│ Back to normal when the call ends.     │
+└────────────────────────────────────────┘
+```
+
+- Cap text by cause:
+  - `Limited to 50 % while calling (power limit).`
+  - `Limited to 25 % while calling for cooling and fan (power limit).`
+  - `Limited to 20 % · 24 V low.`
+- The slider may be dragged past the mark. The stored preference is kept and
+  applied when the cap lifts; the lit level stops at the mark.
+- Home shows no indicator for the cap: dim is not a fault.
+- If an installer disables the governor (bench P1), Settings › Power ›
+  Diagnostics shows the persisted warning `Brightness power limit off
+  (installer test)`. A user never sees that setting.
+
+**Is Home legible at 25 % in a bright room? Not assured.** The panel is not
+chosen, so these are *est.* figures from a reflected-light model. Full white
+is assumed to be 250–400 cd/m² (typical IPS module), IPS black is 1/1000 of
+white, and the reflected luminance is `L_r = R × E / π`, where R is the cover
+reflectance (2 % with AR or optical bonding; about 4 % for a plain glass or
+acrylic front) and E the illuminance on the face.
+
+| Ambient E | Cover R | White at 25 % (full 250 → 400) | Contrast | Verdict |
+|---|---|---|---|---|
+| 100 lux (dim hallway, evening) | 2–4 % | 62 → 100 cd/m² | 48–137 : 1 | Legible |
+| 500 lux (bright interior) | 2 % | 62 → 100 | 20–31 : 1 | Legible |
+| 500 lux | 4 % | 62 → 100 | 11–16 : 1 | Legible |
+| **2000 lux** (sun-lit hallway, summer: when cool + fan runs) | 2 % | 62 → 100 | **5.9–8.8 : 1** | Marginal: glance digits OK, secondary text weak |
+| **2000 lux** | 4 % | 62 → 100 | **3.4–4.9 : 1** | **Fails** the 7 : 1 target for primary text; digits only just readable |
+| 2000 lux, **20 % cap** (A73 card) | 2 % / 4 % | 50 → 80 | 4.9–7.2 / 3.0–4.1 : 1 | Marginal / fails |
+
+The need, at 2000 lux, with 7 : 1 for primary text: white ≥ 77 cd/m² at the
+cap with R = 2 % (full white ≥ 310 cd/m² at 25 %), or ≥ 154 cd/m² with R =
+4 % (full white ≥ 615 cd/m²). For 4.5 : 1 (secondary text): ≥ 45 / 90 cd/m².
+
+So, under the caps:
+
+- **Normal room light (≤ 500 lux): legible** with either cover.
+- **Bright, sun-lit room (≈ 2000 lux): marginal with an AR cover and a
+  ≥ 300 cd/m² panel; fails with a plain cover.** The case is real: cool + fan
+  runs on bright summer days.
+
+UX mitigations (in this document, rule 35):
+
+- Under any cap, render **high-contrast**: near-white on black, no
+  essential text in mid-grey, the status band and alert titles at full
+  white, the secondary line promoted to primary weight. Glance digits
+  (≥ 12 mm) stay readable at about 3–4 : 1.
+- Alert cards under a cap use the same rendering. No alert relies on colour
+  alone (rule 8).
+
+Asks (handoffs):
+
+- **hw-electronics:** panel full white **≥ 300 cd/m²**, preferably ≥ 400; a
+  cover with **reflectance ≤ 2 %** (AR coating or optical bonding); an
+  ambient light sensor (already planned for wake).
+- **hw-firmware / hw-electronics (optional, their call):** with four coils
+  and the cell `ready`, allow **≤ 30 %** instead of 25 %. *Est.*
+  (0.861 − 0.70 × 0.33 + 0.955) W × 2.225 = 3.53 VA, still "about 3.5 VA",
+  and below the hardware inhibit's 35 % lower corner, so `CHG_INH_HW` stays
+  idle. That gives +20 % luminance (contrast 6.9–10.4 : 1 at 2000 lux, 2 %).
+  Keep 25 % while the cell recharges.
+- **Bench (§9):** read Home and an alert card at 25 % and 20 % with ≥ 2000
+  lux on the face, by a person at 1.5 m, before the panel and cover are
+  frozen.
 
 ### 3.5 Night and always-on
 
@@ -349,10 +453,11 @@ from the power manager. The UI shows it; it does not decide it.
 | OTA download | Any time, except in `ride_through`, `brownout`, `shutdown`, safe mode or with an installer-reset fault | Same |
 | OTA restart | Only when nothing is waiting (§4.13) | Same |
 
-**The power source is installer-set**, and it must match the **power-path
-strap** on the board [pending power5]. Voltage on C only corroborates it;
-the UI never says `C wire detected`. A mismatch between the setting and the
-strap is E23, with all outputs off (§4.14). It is not a power state.
+**The power source is installer-set** (`c_direct` or `dc_injected`). v1
+has no power-path strap. Voltage on C only corroborates the setting; the UI
+never says `C wire detected`. E23 is only a mismatch between the wired
+terminals (PRESENT readback) and the output configuration (§4.14). It is not
+a power state.
 
 **24 V low** (`ac = low`):
 
@@ -372,14 +477,15 @@ strap is E23, with all outputs off (§4.14). It is not a power state.
 The hold-up (a supercap) does one job: ride through short dips, and turn
 everything off in order when power is lost. It never runs a call, never
 delays a call and is not a power source for the UI. **The hardware frost
-backstop needs 24 VAC too: it has no power in `brownout`, `shutdown` or
-`dark`.**
+backstop needs 24 VAC too.** In `brownout` it is held off
+(`blocked{pf_hold}`) until 24 V has been back ≥ 1 s at ≥ 19.2 VAC; in
+`shutdown` and `dark` it has no power.
 
 | `power` | What happens | Screen |
 |---|---|---|
-| `ride_through` (dip < 1.0 s) | Cooling stops at once (in hardware). Heat and fan continue. If cooling is still wanted, it waits its compressor rest, restarted from the dip. | **Unchanged** during the dip. Afterwards Home shows the honest wait: `◔ Waiting · cooling call in about 5 min` (detail `Compressor rest · restarted after a power dip`). A `power dip` entry goes into History; it is not an alert. |
+| `ride_through` (dip < 1.0 s) | Cooling stops at once (in hardware). Heat and fan continue. If cooling is still wanted, it waits its compressor rest, restarted from the dip. | Otherwise unchanged during the dip; the backlight is capped at 20 % (§3.4a). Afterwards Home shows the honest wait: `◔ Waiting · cooling call in about 5 min` (detail `Compressor rest · restarted after a power dip`). A `power dip` entry goes into History; it is not an alert. |
 | `ac_gap` event, source `gap` / `pf` / `trip` | A 24 V interruption long enough for the equipment to drop out. Cooling stops at once and its compressor rest **restarts from the gap**. A `gap` event doesn't stop heat or fan. | Same as a dip: `◔ Waiting · cooling call in about 5 min`, detail `Compressor rest · restarted after a 24 V interruption`. History entry `24 V interruption (<source>)`. No alert, except A72 for `trip`, or after **more than 3 short dips in 24 h**; `pf` follows A21/E25 (§4.14). |
-| `brownout` (24 V absent ≥ 1.0 s, device still up) | Every call stops in order (cooling, heat, fan) as a protective stop. The device stays on and refuses calls until 24 V has been back ≥ 1 s at ≥ 19.2 VAC [pending power5]. The backstop has no power. | Screen works normally. Each channel with demand shows `⏸ <Channel> held · 24 V low` (no countdown), with the A73 `brownout` card (below). When 24 V returns: `◔ Waiting · … after restart` as at boot, without a reboot. |
+| `brownout` (24 V absent ≥ 1.0 s, device still up) | Every call stops in order (cooling, heat, fan) as a protective stop. The device stays on and refuses calls until 24 V has been back ≥ 1 s at ≥ 19.2 VAC. The backstop is held off (`blocked{pf_hold}`) until then too; after that it is released even if an installer fault still holds normal calls. | Screen works normally, backlight ≤ 20 %. Each channel with demand shows `⏸ <Channel> held · 24 V low` (no countdown), with the A73 `brownout` card (below). When 24 V returns: `◔ Waiting · … after restart` as at boot, without a reboot. |
 | `shutdown` (no power ≥ 1.0 s, running on the hold-up) | All calls off in order (cooling, heat, fan) and state saved. A21 is sent once **only if a Home Assistant session is already open**. Then off. | Backlight off at once. Nothing is shown. |
 | `dark` | Off in hardware (the rail collapsed). | Nothing. |
 | Power returns | Normal start: start-up wait and the full lockout (§4.11). A21 is shown on the first wake. If it was not sent at shutdown, it is sent now. | §4.11, then Home with the A21 card. |
@@ -391,8 +497,8 @@ A73 `brownout` card:
 │ ⚠ 24 V too low · all calls stopped A73 │
 │ The 24 V supply dropped too low, so    │
 │ the thermostat stopped every call.     │
-│ The frost backstop has no power        │
-│ either.                                │
+│ The frost backstop is held off too     │
+│ until 24 V has been back for a second. │
 │ Calls restart by themselves when 24 V  │
 │ is back.                               │
 │ Since 14:02 · Not reported             │
@@ -411,9 +517,9 @@ A21 card:
 │ turned every call off. Power is back;  │
 │ calls restart after the start-up wait. │
 │ Off for up to 12 min                   │
-│ Nothing heated this room while the     │
-│ power was off, the frost backstop      │
-│ included.                              │
+│ This thermostat couldn't call for heat │
+│ while the power was off, and neither   │
+│ could its frost backstop.              │
 │ Check the 24 V transformer if this     │
 │ repeats.                               │
 │ Sent · not confirmed by Home Assistant │
@@ -475,16 +581,28 @@ an HA diagnostic entity. It never appears on Home, never as a status word and
 never as a wait reason. Only its service faults are alerts:
 
 - **A23** `Power backup needs service`. Line 2 names one of three causes:
-  - `Charging has taken over 25 min.` Normal charging never raises it.
+  - `Charging has taken over 30 min.` Only time in which charging was
+    allowed counts. Normal charging never raises it.
   - `Backup too hot or its temperature sensor failed · charging stopped.`
     (`holdup = hot`; charging resumes by itself once it cools.)
   - `Backup capacity is low.` (Calibrated units only.)
 
   Calls continue in every case. It clears by itself when the cause clears.
 - **A24** `Power backup disabled`: cell overvoltage. Calls continue.
+- **A25** `Charge-inhibit fault` (warning, acknowledge). The hardware circuit
+  that pauses charging during cool + fan disagrees with what firmware
+  expects. Calls continue. Line 2 by kind:
+  - `stuck_inhibit`: `Charging is blocked.` The risk line below applies,
+    and A23 usually follows.
+  - `stuck_allow`: `Charging isn't paused when it should be. Only the power
+    margin is affected.` No risk line.
 
-Both cards state the risk in plain words: `If power is cut, the thermostat
-may not report it until power returns.` (§4.14).
+  Line 3: `Contact the installer and quote A25.` The condition clears by itself
+  when the circuit agrees for 2 s; the card stays until acknowledged.
+
+A23, A24 and A25 `stuck_inhibit` cards state the risk in plain words: `If
+power is cut, the thermostat may not report it until power returns.`
+(§4.14).
 
 ---
 
@@ -529,7 +647,7 @@ on a second line or behind a tap.
 | **Output fault** | `out = faulted`: short, welded, no response or read-back fault (E12–E14, E16) | §4.14 |
 | **No 24 V detected** | **Bench only** in practice: `out = off_no_ac` on every channel (no AC seen while the logic rail is up). A71 after 60 s. On an installed unit, losing 24 V is `brownout` or a power loss (§3.7). | `⚠ No 24 V detected` |
 | **Setup in progress** | `control = commissioning`: installer settings are open, or a configuration change hasn't been finished. Every thermostat output is off except an observation step. | `⚙ Setup in progress · outputs off` |
-| **Frost backstop calling for heat** | `frost_backstop = calling`. The independent hardware circuit is closing W1 itself. Its own line, separate from the call band. | `⚠ Frost backstop calling for heat` |
+| **Frost backstop calling for heat** | `frost_backstop = calling`. The independent hardware circuit is closing W1 itself. Its own line, separate from the call band. A daily self-test (`testing`, under 200 ms) is **not** shown here. | `⚠ Frost backstop calling for heat` |
 
 Display rules:
 
@@ -619,9 +737,9 @@ Off, with the frost backstop calling (any profile, any control state):
 ```
 ┌────────────────────────────────────────┐
 │ ⚠ Frost backstop calling for heat      │  ← own band, above everything
-│   Room is near freezing      [ Info ]  │
+│   Its own sensor is cold     [ Info ]  │
 │                                        │
-│                 3.5°C                  │
+│                 2.5°C                  │
 │                Inside                  │
 │                                        │
 │     ┌────────────────────────────┐     │
@@ -654,7 +772,7 @@ Off, with the frost backstop calling (any profile, any control state):
   |---|---|
   | `armed` | `Off · frost protection 5°C` (in the device unit: `41°F` at Mercer Island) |
   | `active` | `● Off · calling for heat (frost protection)` on the call band, with the A60 banner (§4.17). This is the confirmed-call word; on the bench an unconfirmed call reads `◌ Off · heat call sent (frost protection) · can't confirm`. |
-  | `disabled` | `Off · frost protection off`, second line `Frost backstop still armed` (an admin or installer turned the thermostat's frost protection off, §4.7.2) |
+  | `disabled` | `Off · frost protection off`, second line `Frost backstop still armed` (an admin or installer turned the thermostat's frost protection off, §4.7.2). The second line follows `frost_backstop`: with the jumper fitted it reads `Frost backstop disabled by jumper` in amber, so nothing protects the house from freezing and the screen says so. |
 - **In Cool or Fan mode with frost `active`:**
   - cooling shows `⏸ Cooling held · frost protection`;
   - the fan keeps its own word;
@@ -667,9 +785,15 @@ Off, with the frost backstop calling (any profile, any control state):
   |---|---|---|
   | `armed` | Nothing | Details and Settings › Frost: `Frost backstop armed` |
   | `calling` | `⚠ Frost backstop calling for heat` band at the top, in **every** control state: normal, Off, commissioning, safe mode, all-off E faults. The screen wakes to GLANCE on the next approach, even at night (§3.3). | A62 is raised (§4.14). Cooling shows `⏸ Cooling held · frost backstop calling` (`R_BACKSTOP`, no countdown). A firmware fan call keeps its own word. |
-  | `blocked` | Shown on the fault card that blocks it: `Frost backstop blocked` with that code (E10, E12 W1 `short`/`welded`, E26) | Settings › Frost |
-  | `no_power` | Shown on the A73 `brownout` card and in Settings › Frost: `Frost backstop has no power` | — |
-  | `fault` | A64 card (§4.14) | Settings › Frost: `Frost backstop problem` |
+  | `testing` | Nothing (the daily self-test lasts ≤ 200 ms) | Settings › Frost: `Frost backstop self-test running`, if it happens to be open |
+  | `disabled_jumper` | A63 banner, persistent: `⚠ Frost backstop disabled by jumper` (amber). It can't be acknowledged; it goes when the jumper is removed. | Settings › Frost, every E-code screen |
+  | `blocked{reason}` with an E-code | On the fault card that blocks it: `Frost backstop blocked` (E10, E11, E17, E26, E12/E13 `short`/`welded`, E25 with the AC sense stuck "absent") | Settings › Frost: `Frost backstop blocked · <reason words>` (§4.7.2) |
+  | `blocked{w1_open}`, `blocked{w1_no_response}` | On the E12 card: `Frost backstop cannot heat: W1 open` / `Frost backstop cannot heat: heat relay not responding` | Settings › Frost |
+  | `blocked{kc_coil}` | On the E12 card: `Frost backstop cannot heat: relay coil open` | Settings › Frost |
+  | `blocked{pf_hold}` | On the A73 `brownout` card: `Frost backstop held off until 24 V is back` | Settings › Frost |
+  | `blocked{other}` with no E-code for 60 s | A64 `blocked` card (§4.14) | Settings › Frost |
+  | `no_power` | — (the screen is off in `shutdown`/`dark`; A21 says so afterwards) | HA: device offline |
+  | `fault{kind}` | A64 card (§4.14) | Settings › Frost: `Frost backstop problem · <kind words>` |
   | `unknown` | — (E16 is shown) | Settings › Frost: `Frost backstop status unknown` |
 
   `call[W1]` (the thermostat's own heat word) shows only the firmware's
@@ -682,12 +806,14 @@ Off, with the frost backstop calling (any profile, any control state):
   | Case | Call band | Second line |
   |---|---|---|
   | Safe mode | `Thermostat stopped · safe mode` | `Frost backstop still armed` (or `calling` with the band above) |
-  | E10, E26, E12 W1 `short`/`welded` | `All outputs off · output fault` | `Frost backstop blocked` |
-  | Any other all-off E fault (E11, E13, E14, E15–E17, E19, E20, E22, E23, E25) | `All outputs off · <short fault name>` | `Frost backstop still armed` (E17: per power5) |
-  | `brownout` | `⏸ … held · 24 V low` per channel | `Frost backstop has no power` |
+  | E10, E11, E17, E26, E12/E13 `short`/`welded` | `All outputs off · output fault` | `Frost backstop blocked` |
+  | E12 W1 `open`, `no_response`, K_C coil open | `Heating unavailable · <kind words>` (only W1 and Y1 are off for a K_C coil) | `Frost backstop cannot heat: W1 open` / `… heat relay not responding` / `… relay coil open` |
+  | Any other all-off E fault (E15, E16, E19, E20, E22, E23, E25) | `All outputs off · <short fault name>` | `Frost backstop still armed`. E16: `Frost backstop status unknown`. E25 with the AC sense stuck "absent": `Frost backstop blocked`. |
+  | `brownout` | `⏸ … held · 24 V low` per channel | `Frost backstop held off until 24 V is back` |
 
-  The thermostat's own frost protection doesn't run in any of these; the
-  wording never says it does.
+  In every row except E16, the jumper overrides the second line with `Frost
+  backstop disabled by jumper`. The thermostat's own frost protection doesn't run in
+  any of these; the wording never says it does.
 
 ### 4.2 Adjust setpoint
 
@@ -890,21 +1016,53 @@ PIN sessions:
 
   A display timeout to DARK doesn't end a session early, but the screen wakes
   back to Home, not into the settings.
-- **Lockout.** After 5 wrong PINs, entry is locked for 5 min, with a
-  countdown on screen (proposal; same as pairing, §4.8).
+- **Lockout** (control-spec §2.7). Each PIN has its own counter.
+  - After 5 consecutive wrong entries, entry is locked for 30 s. Each further
+    wrong entry doubles the lock, up to 15 min.
+  - The lock survives a restart or power cut. A correct entry resets the
+    counter.
+  - The lock never affects control, alerts or the backstop: every user
+    control and alert `OK` still works.
+  - On the tenth consecutive wrong entry, info alert A68 `Repeated wrong PIN
+    entries` is raised (§4.14). It clears on the next correct entry.
+
+```
+┌────────────────────────────────────────┐
+│ 🔒 Admin PIN                           │
+│                                        │
+│ Too many wrong entries.                │
+│ Try again in 1 min 50 s.               │
+│                                        │
+│ Each further wrong entry doubles the   │
+│ wait, up to 15 min.                    │
+│                                        │
+│ Forgot the admin PIN? The installer    │
+│ can reset it.                          │
+│                                        │
+│ [ Back ]                               │
+└────────────────────────────────────────┘
+```
+
+  For the installer PIN the last lines read `Forgot the installer PIN? See
+  the reset button in the installer guide.` The screen never shows the
+  number of failures.
 - **Signing out.** The session is ended by `Done` / `Sign out`, by returning
   to Home, or by the timeout.
-- **Recovery.** Admin PIN recovery: §8.9 item 4. The installer can reset the admin
-  PIN.
+- **Recovery** (control-spec §2.7):
+  - **Admin PIN:** the installer resets it in an installer session
+    (`Settings › Installer › Reset admin PIN`, confirm, then the admin sets a
+    new one or `Later`). There is no recovery from Home Assistant.
+  - **Installer PIN:** the recessed reset button (§5). It clears **both PINs
+    and nothing else**.
 
 Every change is attributed by role and origin on the next wake and in
-History: `Frost set to 6°C by admin at 14:05`, `Set to 20° by Home Assistant
+History: `Frost set to 7°C by admin at 14:05`, `Set to 20° by Home Assistant
 at 14:05`.
 
 **`control = commissioning`.** This is entered whenever wiring settings are
 being edited, or when a configuration change (profile, terminals, power
-source, strap reading, board revision) hasn't been finished (control-spec
-§2.7).
+source, a change in the wired terminals seen by the PRESENT readback, board
+revision) hasn't been finished (control-spec §2.7).
 
 - Every thermostat output is off, except the single output of an observation
   step.
@@ -929,7 +1087,7 @@ Terminal  Installer setting           Sensed
  Y1       Cool call · heat pump       —
           (cooling only)
  G        Fan call                    —
- Power:   C wire · strap: C ✓
+ Power:   C wire
  Profile: Direct equipment
  Check:   passed 12 Dec 2026 · or "skipped 12 Dec 2026"
 ```
@@ -943,7 +1101,7 @@ Sun Peaks:
  Y1       Cool demand · zone controller —
           (radiant cooling)
  G        Not connected → Fan hidden  —
- Power:   C wire · strap: C ✓
+ Power:   C wire
  Profile: Demand signal · radiant · slow system
  Condensation backstop: On (the mixing valve is primary)
 ```
@@ -958,8 +1116,8 @@ required; the rest can be skipped.
    the reason, never accepted silently:
    - `Direct equipment needs heat (W1) or cooling (Y1).`
    - Demand profile: `No fan in the demand profile.`
-   - `The power-source setting doesn't match the power strap on the board.`
-     (E23 if it happens later.)
+   - `The wired terminals don't match these settings.` (PRESENT readback;
+     E23 if it happens later.)
 
    The screen also shows `Heat and cool will never be called together.`
 5. **Connection check** for each configured channel (the pre-close test):
@@ -1063,14 +1221,17 @@ Step screen. An example; the steps are fan, then cooling, then heat:
 - **Skipped:**
   - Setup finishes normally.
   - The record reads `Equipment check: skipped 12 Dec 2026 (date pending)`.
-  - A **low-priority reminder** appears. It is not an alert card and never
-    wakes the screen. It shows as a line in Settings and a dot on the
-    Settings icon (admin or installer screens only): `Equipment check not
-    done · [ Run now ]`.
-  - It appears again after any configuration change, and once more 30 days
-    later if still not done (proposal; Q19).
-  - In HA it is a diagnostic attribute only.
-  - The spec has no signal for this yet (§8.9 item 1).
+  - `commissioning_check_due` is true and info alert **A66** `Equipment
+    check not done` is raised (control-spec §2.7). It never affects control
+    and never wakes the screen (rule 36). Card line 2: `Swapped heat and
+    cooling wires at the furnace can't be ruled out.` Line 3: `Ask the
+    installer to run the equipment check.` with `[ Run now ]` (installer
+    PIN).
+  - `OK` hides it from Home for **30 days**; then it returns. It stays in the
+    alert list, as a dot on the Settings icon and in HA as a diagnostic
+    (`binary_sensor` equipment check due).
+  - It is raised again after any configuration change that voids the record,
+    and clears when the check passes.
 - **After a configuration change** the check is prompted again, with the same
   skip rule.
 - **Authorization.** Running the check on live equipment is physical work and
@@ -1092,8 +1253,9 @@ floor and the maximum.
 │                                        │
 ├────────────────────────────────────────┤
 │ Frost backstop (hardware)              │
-│ Armed · heats below about 4°C,         │
-│ stops above about 6°C                  │
+│ Armed · heats below about 3°C and      │
+│ stops above about 5°C, at its own      │
+│ sensor (it reads a little warm)        │
 │ Fixed in hardware · can't be changed   │
 │ Works even if this thermostat stops.   │
 │ [ What is this? ]                      │
@@ -1103,54 +1265,121 @@ floor and the maximum.
 **Frost setpoint:**
 
 - **Range:** `FROST_SP_MIN` to 12 °C. `FROST_SP_MIN` is the backstop's
-  on-threshold upper tolerance + 1 °C: 5 °C today, **[pending power5]**. It
-  is read from `capabilities`, never hard-coded in the UI.
+  on-threshold upper tolerance + 1 °C: **5.0 °C / 41 °F**, the same on the
+  screen, in HA and in the API. It is read from `capabilities`, never
+  hard-coded in the UI.
 - **Default:** 5.0 °C / 41 °F. Steps are 0.5 °C or 1 °F.
 - **Below the floor:** `[ − ]` is **greyed out** at the floor. The value is
   refused, not clamped. A tap on the greyed button shows `5°C is the lowest
   setting. Below it, the frost backstop would start heating first.`
 - **°F:** the range is 41–53 °F. 54 °F is 12.2 °C, above the maximum, so it
-  isn't offered (§8.9 item 2).
+  isn't offered; a stored 12.0 °C displays as 53 °F.
 - **Who:** user screens show the setting read-only: `Frost protection 5°C ·
   ask the admin to change`.
 
-**On/off switch.** Turning it off asks for confirmation:
+**On/off switch.** Turning it off affects **only the thermostat's own frost
+protection**. It asks for confirmation:
 
 ```
 Turn off thermostat frost protection?
 This thermostat will no longer heat to 5°C while Off.
-The frost backstop is still armed and heats below
-about 4°C, with no setpoint control.
+The frost backstop is still armed. It heats when its
+own sensor falls below about 3°C, with no setpoint
+control.
 [ Turn off ]  [ Cancel ]
 ```
 
+With the jumper fitted, the last part reads `The frost backstop is disabled
+by the installer jumper, so nothing will heat this house to protect it from
+freezing.` and the confirm button reads `[ Turn off anyway ]`.
+
 After that, Home's Off line reads `Off · frost protection off · frost
 backstop still armed` (§4.1). Turning it off never disables the backstop.
-The UI has no control for the backstop.
+The UI has no control for the backstop. **Only the installer jumper
+(`BS_DISABLE`) disables it**, and that is always shown (A63, below).
 
-**Backstop block** (read-only, from `frost_backstop` and power5):
+**Backstop block** (read-only, from `frost_backstop` and
+`capabilities.frost_backstop`):
 
-- **Thresholds:** `heats below about 4°C, stops above about 6°C`,
-  **[pending power5]**: final values and tolerances come from power5. The
-  word "about" stays because of the tolerance.
+- **Thresholds:** `heats below about 3°C, stops above about 5°C, at its own
+  sensor` (°F: `about 37°F` / `about 41°F`). The values come from
+  `capabilities` (`on_c`, `off_c`, `at: "ntc"`). The word "about" stays
+  because of the ± 0.7 K tolerance.
+  - While `room_air_known` is false (until bench TH3 trims that board
+    revision), the UI **never states a room temperature at which the
+    backstop acts**. It adds `(it reads a little warm, so the room may be a
+    bit colder when it starts)`.
+  - Once `room_air_known` is true, the line becomes `heats when the room
+    falls below about 3°C`.
 - **State words:**
 
   | `frost_backstop` | Words |
   |---|---|
   | `armed` | `Armed` |
   | `calling` | `Calling for heat now` |
-  | `blocked` | `Blocked by <fault> · fix the fault to restore it` |
-  | `no_power` | `No power · 24 V too low` |
-  | `fault` | `Problem · see alert A64` |
+  | `testing` | `Self-test running` (≤ 200 ms; rarely seen) |
+  | `disabled_jumper` | `Disabled by jumper · nothing backs up frost protection` (amber) |
+  | `blocked{weld}` | `Blocked · a relay contact is stuck closed (E26 / E12–E13)` |
+  | `blocked{master}` | `Blocked · master relay fault (E10)` |
+  | `blocked{sequencer}` | `Blocked · relay sequencing fault (E11)` |
+  | `blocked{uncommanded}` | `Blocked · output on without a call (E12–E14 short)` |
+  | `blocked{overcurrent}` | `Blocked · overcurrent (E17)` |
+  | `blocked{w1_open}` | `Cannot heat: W1 open (E12)` |
+  | `blocked{w1_no_response}` | `Cannot heat: heat relay not responding (E12)` |
+  | `blocked{kc_coil}` | `Cannot heat: relay coil open (E12)` |
+  | `blocked{pf_hold}` | `Held off until 24 V is back` (brownout; A73) |
+  | `blocked{other}` | `Blocked · see the fault list` (A64 `blocked` after 60 s) |
+  | `no_power` | `No power` (seen only in HA as "offline", or on the way down) |
+  | `fault{open}` | `Problem · sensor open (A64)` |
+  | `fault{short_or_hot}` | `Problem · sensor shorted or hot (A64)` |
+  | `fault{disagree}` | `Problem · its two sensors disagree (A64)` |
+  | `fault{selftest}` | `Problem · daily self-test failed (A64)` |
+  | `fault{failon}` | `Problem · it could call without cold (A64)` |
   | `unknown` | `Status unknown · see alert E16` |
 
-- **Last call:** `Last called 3 Jan, 02:10–05:40, lowest 3.6°C`, or
-  `Called while the thermostat was off · found 3 Jan 07:12` (A62
-  `after_the_fact`).
+  Every blocked and fault row ends with `· fix the fault to restore it` on a
+  second line in Settings.
+- **Last call:** `Last called 3 Jan, 02:10–05:40, lowest room reading 2.6°C`
+  (the minimum T_ctrl in the trip log), or `Called while the thermostat
+  wasn't running · between 2 Jan 23:40 and 3 Jan 07:12` (A62
+  `after_the_fact`, §4.14).
+- **Installer diagnostics** (installer screens and HA diagnostics only):
+  - `Sensor 1 4.8°C · Sensor 2 4.9°C` (NTC1/NTC2; `at its sensor`, not room
+    air);
+  - `Measured trip points: on 3.2°C, off 5.1°C (self-test, 3 Jan)` from
+    `trip_on_c_measured` / `trip_off_c_measured`, with `outside its band` in
+    amber when A64 `drift` is raised.
+
+  These are never on Home and never presented as the room temperature.
 - **`[ What is this? ]`:** `A separate circuit in this thermostat with its own
-  temperature sensor. If the room gets close to freezing it calls the
+  temperature sensors. If its sensor gets close to freezing it calls the
   heating directly, even if the thermostat's software has stopped. It can't
-  work without 24 V power or if the heat wire is shorted.`
+  heat without 24 V power, if the heat wire or a relay contact is shorted or
+  stuck, if the heat wire is open (not connected), or if the installer has
+  fitted the disable jumper. Each of these is shown as an alert.`
+
+**A63 card** (warning; persistent; can't be acknowledged):
+
+```
+┌────────────────────────────────────────┐
+│ ⚠ Frost backstop disabled by       A63 │
+│   jumper                               │
+│ The installer jumper is fitted, so the │
+│ hardware frost backstop won't heat if  │
+│ the house gets near freezing.          │
+│ Thermostat frost protection: On · 5°C  │
+│ Ask the installer to remove the        │
+│ jumper unless this is a bench unit.    │
+│ Reported to Home Assistant             │
+│ [ Details ]                 [ Close ]  │
+└────────────────────────────────────────┘
+```
+
+- `[ Close ]` returns to Home; it is not an acknowledgement. The Home banner
+  stays while the jumper is fitted, and the alert clears when it is removed.
+- If the thermostat's own frost protection is also off, the frost line reads
+  `Thermostat frost protection: Off` in amber, and the card adds `Nothing
+  protects this house from freezing.`
 
 **A65 card** (info). The boot check found the stored frost setpoint below the
 floor, e.g. after a firmware change raised the floor:
@@ -1208,13 +1437,35 @@ the card on the device; the alert stays until a confirm.
   pairing is refused with `Already paired with 2 Home Assistant servers.
   Forget one first.`
 - **Settings › Home Assistant** lists each client, its state and when it was
-  last seen:
+  last seen. The **primary** client (the first one paired) is tagged; only
+  it drives the Home icon (§4.9):
+
+```
+┌────────────────────────────────────────┐
+│ Home Assistant             🔓 Admin     │
+│                                        │
+│ homeassistant.local · Primary          │
+│   Connected                            │
+│ ha-test.local                          │
+│   Not connected since 14:02            │
+│   [ Make primary ]                     │
+│                                        │
+│ Alerts confirmed by either count as    │
+│ reported.                              │
+│ [ Pair another ]  [ Forget all ]       │
+└────────────────────────────────────────┘
+```
 
   | `ha_link` | Words |
   |---|---|
   | `connected` | `Connected` |
   | `lost` | `Not connected since 14:02` |
   | `never` | `Paired · never connected` |
+
+  - `[ Make primary ]` (admin or installer) asks `Make ha-test.local the
+    primary? The status icon will follow it.` An HA admin user can do the
+    same from that client (`set_primary`).
+  - Forgetting the primary makes the remaining client primary.
 - **`[ Forget Home Assistant ]`** (admin or installer) revokes **every** token,
   after a confirmation: `Home Assistant will lose access until you pair
   again. Temperature control keeps working.`
@@ -1259,15 +1510,21 @@ Settings › Notifications › Phone push (ntfy). Admin or installer:
 - **Topic and token are masked.** After saving, only the last 2 characters of
   the topic are shown. Editing replaces the whole value; there is no
   reveal. They are never shown in HA entities or logs, and never sent
-  anywhere except to the configured server. Treat them as a secret
-  (hw-firmware to confirm storage; §8.9 item 6).
+  anywhere except to the configured server. HA sees only the server, the
+  masked topic and `token set`. They are stored encrypted (control-spec
+  §7.6). A PIN reset by the button keeps them; a factory reset erases them.
+- **From Home Assistant:** an HA admin user can set these fields
+  write-only (`set_ntfy`) and run `Send test` (`test_ntfy`, at most once per
+  30 s). HA never reads the secrets back.
 - **Send** chooses which alerts are pushed:
 
   | Choice | Pushes |
   |---|---|
   | `Warnings and faults` (default) | degraded, service and untrustworthy alerts, plus resolved notices |
   | `Faults only` | untrustworthy alerts and the frost alerts A60 and A62 (frost alerts are always included) |
-  | `Everything` | also info alerts (A30, A31, A65) |
+  | `Everything` | also info alerts (A30, A31, A65, A66, A68, A64 `drift`) |
+
+  A69 `Push notifications failing` is never pushed (it could not be).
 - **`[ Send test ]`** sends `Test from Hall thermostat · <time>`. The result
   shows in place:
   - `Test accepted by the server at 14:05. Check that your phone received it.`
@@ -1275,23 +1532,32 @@ Settings › Notifications › Phone push (ntfy). Admin or installer:
     unreachable`, `not authorised (check the token)`, `topic rejected`, `no
     internet`, `Wi-Fi not connected` or `rate limited by the server`.
 
-  While the clock is unset, an HTTPS send may fail certificate checks. The
-  reason is then `clock not set`, and queued pushes are sent after sync.
-- **Status lines:**
-  - `Last sent: <time> · accepted by server`;
+  While the clock is unset, certificate checks can't be trusted, so pushes
+  are queued with the reason `clock not set` and sent after sync, frost
+  alerts first.
+- **Status lines** (device `ntfy` ∈ off / ok / failing{reason}, with
+  `last_sent_at`, `last_error_at`, `last_error`):
+  - `Off`, or `Working · last sent <time> · accepted by server`;
+  - `Failing · <reason> since <time>`;
   - `Last error: <time> · <reason>`, or `none`.
+
+  When pushes have failed for 1 h, or 5 in a row, info alert **A69** `Push
+  notifications failing` is raised (§4.14). It clears on the next success.
 
   "Accepted by server" is the strongest claim the device can make. It never
   says `delivered` or `notified`.
 - **On the alert card** a push is a separate line under the HA reporting
-  word, shown only when ntfy is on:
-  - `Pushed by ntfy at 14:05` (accepted);
-  - `ntfy push failed · will retry`;
-  - `ntfy push not sent` (no connection).
+  word, from the alert's `push` and `pushed_at`, shown only when ntfy is on:
+
+  | `push` | Line |
+  |---|---|
+  | `off` | (none: ntfy off, or the alert is below the Send level) |
+  | `not_sent` | `ntfy push waiting` (`· clock not set` when that is the reason) |
+  | `failed` | `ntfy push failed · will retry` (retries back off up to 30 min, for 24 h) |
+  | `accepted` | `Pushed by ntfy at 14:05` |
 
   It never replaces or upgrades the HA word: `Reported` still means only
-  the HA acknowledgement (§4.17). The spec has no signal for this yet (§8.9
-  item 6).
+  the HA acknowledgement (§4.17).
 - **Wording** is the same as the HA notifications (§4.18):
   - title: the on-screen alert title and code;
   - body: the card's line 2, then the device name and the start time.
@@ -1300,24 +1566,31 @@ Settings › Notifications › Phone push (ntfy). Admin or installer:
 
   | Alerts | ntfy priority |
   |---|---|
-  | A60, A62, A73 `brownout`, E-codes | high (`urgent` for A62 and A60) |
-  | Other degraded and service alerts | default |
+  | A60, A62 | urgent |
+  | E-codes, A73 `brownout` | high |
+  | Other degraded, alarm and service alerts | default |
   | Info alerts | low |
 - **Sends:** one push per alert raise and one per clear (`Resolved: <title>`).
-  A combined A21 group is one push. Repeats inside an escalation window
-  (e.g. A72 dips) update nothing until the alert itself changes.
+  A combined A21 group is one push. An update that only refines a field
+  (e.g. the A21 bound) is not pushed again.
+  - **Rate limits:** the same code at most once per 30 min; at most 10
+    pushes an hour, then one summary push `N more alerts on Hall
+    thermostat`.
+  - **No push during shutdown or a brown-out.** An A21 raised at shutdown
+    is pushed after the next boot.
 - **Limits** (shown in `[ What is this? ]`): `The thermostat can only push
   while it has power, Wi-Fi and internet. If it is off or offline, it can't
   tell you. Use the Home Assistant offline alert for that.`
 
 ### 4.9 Offline
 
-- **Home's crossed-network icon** shows when **no paired client is
-  `connected`** (all `lost`). It is not shown when nothing is paired, or when
-  every client is `never`: those are setup states and live in Settings. With
-  two clients and one connected, the icon is not shown, but Settings lists
-  the other as `Not connected` (mapping assumption; §8.9 item 3).
-- **Tapping the icon:** `Not connected to Home Assistant since 14:02.
+- **Home's crossed-network icon** follows the **primary client only**
+  (control-spec §7.3): it shows when the primary has been `lost` for more
+  than 90 s. It is not shown when nothing is paired, or when the primary is
+  `never` connected: those are setup states and live in Settings. The
+  secondary client's state never changes the icon; Settings lists it
+  (§4.8).
+- **Tapping the icon:** `Not connected to Home Assistant (homeassistant.local) since 14:02.
   Temperature control runs on this thermostat and doesn't need Home
   Assistant. Alerts can't be reported until it reconnects.` Wi-Fi down adds
   `Wi-Fi not connected.`
@@ -1403,7 +1676,6 @@ Nothing about power appears on Home except:
 │                                        │
 │ Powered by C wire                      │
 │ 24 V OK                                │
-│ Power strap: C ✓ (matches setting)     │
 │                                        │
 ├────────────────────────────────────────┤
 │ Diagnostics                            │
@@ -1417,8 +1689,7 @@ Nothing about power appears on Home except:
 
 - **Top part, for everyone:**
   - power source (`Powered by C wire` / `Bench power`);
-  - 24 V state (`ac`): `24 V OK` / `24 V low` / `No 24 V`;
-  - whether the power strap agrees with the setting.
+  - 24 V state (`ac`): `24 V OK` / `24 V low` / `No 24 V`.
 - **Diagnostics** (below the line; also HA diagnostic entities):
   - The hold-up state in plain words:
 
@@ -1432,8 +1703,12 @@ Nothing about power appears on Home except:
 
   - The last power cut (its bounded length, §3.7), the power-dip and 24 V
     interruption counts, and the measured 24 V.
+  - `Charge pause circuit: OK` / `fault (A25)` (`CHG_INH_HW` cross-check).
+  - `Brightness power limit: on` (normal), or the persisted warning
+    `Brightness power limit off (installer test)` in amber when an
+    installer disabled the governor (§3.4a).
 - **The hold-up** is never a status word, never a wait reason and never on
-  Home. Its only alerts are A23 and A24.
+  Home. Its only alerts are A23, A24 and A25.
 
 ### 4.13 Update
 
@@ -1497,14 +1772,23 @@ Card lines:
    calls are off.`
 4. **Backstop line** (every E-code, and every all-off screen), from
    `frost_backstop` (control-spec §5.4):
-   - `Frost backstop still armed.` for `armed` and `calling`. While it is
-     calling, the backstop band (§4.1) is also shown.
-   - `Frost backstop blocked too.` for `blocked`: E10, E26, and E12 W1
-     `short`/`welded`.
-   - `Frost backstop has no power.` for `no_power`.
+   - `Frost backstop still armed.` for `armed`, `testing` and `calling`.
+     While it is calling, the backstop band (§4.1) is also shown.
+   - `Frost backstop blocked too.` for `blocked{weld, master, sequencer,
+     uncommanded, overcurrent, other}`: E10, E11, E17, E26, E12/E13
+     `short`/`welded`, E25 with the AC sense stuck "absent".
+   - `Frost backstop cannot heat: W1 open.` / `…: heat relay not
+     responding.` / `…: relay coil open.` for `blocked{w1_open}`,
+     `blocked{w1_no_response}`, `blocked{kc_coil}` (E12).
+   - `Frost backstop held off until 24 V is back.` for `blocked{pf_hold}`
+     (A73 `brownout`).
+   - `Frost backstop disabled by jumper.` for `disabled_jumper` (A63), in
+     amber.
+   - `Frost backstop problem · see A64.` for `fault{kind}`.
    - `Frost backstop status unknown.` for `unknown` (E16).
-   - E17 (wiring short): the line follows the live signal. power5 decides
-     whether it is blocked.
+
+   The line is rendered from the live `frost_backstop` signal, never from the
+   code. The code table below gives the expected line.
 
    The line never says `frost included`. The thermostat's own frost
    protection is off in every all-off fault, and the card says so only in
@@ -1534,7 +1818,8 @@ Further rules:
 | Kind | Title pattern | Fix line |
 |---|---|---|
 | `open` | `<Channel> not connected` (`W1 not connected`) | `Check the <W1> wire at both ends.` |
-| `no_response` | `<Channel> output not responding` | `Check the <W1> wire, then press Reset.` |
+| `no_response`, relay `relay_coil` | `<Channel> output not responding` · Details `The <heat> relay coil isn't responding.` | `Contact the installer and quote <code>.` |
+| `no_response`, relay `steering` | `<Channel> output not responding` · Details `The heat/cool changeover relay or its supply isn't responding.` | `Contact the installer and quote <code>.` |
 | `short` | `<Channel> output stuck on` | `Installer: check the wiring for a short to R.` |
 | `welded` | `<Channel> relay stuck closed` | `Installer reset needed. The relay may need replacing. Quote <code>.` |
 
@@ -1543,8 +1828,16 @@ Channel words:
 - Y1 is `Cooling` (`Cooling demand`);
 - G is `Fan`.
 
-A W1 `short` or `welded` fault adds `Frost backstop blocked too: it uses the
-same heat wire.`
+Backstop effects by kind (control-spec §5.3):
+
+- A W1 or **Y1** `short` or `welded` fault adds `Frost backstop blocked too:
+  a contact in its heat path may be closed.`
+- A W1 `open` or `no_response` fault, or an open K_C coil, adds `Frost
+  backstop cannot heat: <W1 open / heat relay not responding / relay coil
+  open>.` and line 3 adds `Nothing can heat this house until this is fixed.`
+- E13 `no_response` `steering` (the changeover relay stuck on the heat side,
+  or its supply failed) loses **cooling only**: heat, fan, frost and the
+  backstop continue.
 
 **E25, power-fail detector fault** (acknowledge class on the first
 occurrence, installer class after 3 within 7 days):
@@ -1575,9 +1868,10 @@ device; persists after the call ends until acknowledged):
 ```
 ┌────────────────────────────────────────┐
 │ ⚠ Frost backstop called for heat   A62 │
-│ The room fell to about 4°C, so the     │
-│ backup frost circuit called for heat.  │
-│ 02:10–05:40 · lowest 3.6°C             │  ← from the trip log
+│ Its own sensor fell below about 3°C,   │
+│ so the backup frost circuit called for │
+│ heat.                                  │
+│ 02:10–05:40 · room lowest 2.6°C        │  ← from the trip log
 │ The heating may not be keeping up, or  │
 │ the thermostat wasn't controlling.     │
 │ Check the heating system and why the   │
@@ -1589,27 +1883,77 @@ device; persists after the call ends until acknowledged):
 
 - **While the backstop is still calling:** line 4 reads `Since 02:10 ·
   still calling`, and the Home band (§4.1) is shown.
+- **The card never states the room temperature at which the backstop
+  acted.** Line 2 names its own sensor; the room figure on line 5 is the
+  lowest valid room reading (T_ctrl) in the trip log, or `no room reading`.
+  Details adds the backstop sensor's lowest reading, labelled `its own
+  sensor (reads a little warm)`. Once `room_air_known` is true, line 2 may
+  read `The room fell below about 3°C`.
 - **Kind `after_the_fact`.** The backstop called while the thermostat's
   software wasn't running (found from the latched flag at boot). The time of
-  the call is unknown, and the UI never invents one. Line 4 reads `Found at
-  07:12 after a restart · time of the call unknown`. Details adds `It
-  happened while the thermostat was off for up to 47 min` (the outage
-  bound, if known), and `The thermostat's own log can't show when.`
-- **`[ OK ]`** acknowledges the alert. Firmware has already recorded the trip
-  and cleared its latch (control-spec §2.10), so OK has no hardware effect.
-  The trip stays in History with its start, end and lowest temperature.
+  the call is unknown, and the UI never invents one.
+  - Line 5 reads `Found at 07:12 after a restart · time of the call
+    unknown`.
+  - The `window` gives the bound: `It called at some time between 23:40
+    (last check) and 07:12`, or `in the 7 h 32 min before 07:12` from
+    `window_max_s`. While `window_max_s` is null (clock not set), it reads
+    `at some time before 07:12 · how long before is known once the clock is
+    set`.
+  - With an `outage_ref`, Details adds `The thermostat was off for up to
+    47 min then (A21)` and a link to that card.
+  - `The thermostat's own log can't show when, or for how long.`
+- **`[ OK ]`** acknowledges the alert (any role). Firmware has already
+  recorded the trip and cleared its latch (control-spec §2.10), so OK has no
+  hardware effect. The trip stays in History with its start, end and lowest
+  room and sensor readings. Pushed by ntfy at `urgent`.
 - The card never says the room is now safe.
 
-**A64, Frost backstop problem** (service; ACK):
+**A64, Frost backstop problem** (kind in the title's Details; control-spec
+§2.10):
 
-| Kind | Line 2 | Next step |
-|---|---|---|
-| `implausible` | `The backup frost circuit is calling for heat, but every sensor reads 10°C or more.` | `It may be faulty and could keep heating. Contact the installer and quote A64.` |
-| `sensor` | `The backup frost circuit's sensor has a fault. It may not heat if the room gets cold.` | `Contact the installer and quote A64.` [pending power5] |
+| Kind | Class | Line 2 | Next step |
+|---|---|---|---|
+| `implausible` | alarm, ACK | `The backup frost circuit is calling for heat, but the room reads above 7°C.` | `It may be faulty and could keep heating. Contact the installer and quote A64.` |
+| `blocked` | alarm, ACK | `The backup frost circuit has been blocked for over a minute.` (K_C coil: `…can't heat: relay coil open.`) | `It can't heat if the house gets cold. Contact the installer and quote A64.` |
+| `sensor` (`fault{open}`, `fault{short_or_hot}`) | installer | `The backup frost circuit's sensor has a fault. It may not heat if the house gets cold.` | `Installer reset needed. Quote A64.` |
+| `disagree` | installer | `The backup frost circuit's two sensors disagree.` | As `sensor` |
+| `selftest` | installer | `The backup frost circuit failed its daily self-test. It may not heat if the house gets cold.` | As `sensor` |
+| `failon` | installer | `The backup frost circuit tried to heat when it wasn't cold. A cut-out stopped it.` | As `sensor` |
+| `drift` | info, AUTO | `The backup frost circuit switches at a slightly different temperature than stated (on at 3.9°C at its own sensor).` | `It still works. Mention A64 at the next service.` |
 
-Both say `The thermostat's own frost protection still works while the
-thermostat is running.`, unless that is also off (Off with frost disabled,
-or a fault), in which case they say so.
+Every kind except `drift` says `The thermostat's own frost protection still
+works while the thermostat is running.`, unless that is also off (Off with
+frost disabled, or a fault), in which case it says so. `drift` is info: it
+never wakes the screen and isn't pushed at the default Send level.
+
+**A63, Frost backstop disabled by jumper** (warning; persistent; not
+acknowledgeable): card and Home banner in §4.7.2 and §4.1.
+
+**A66, Equipment check not done** (info): §4.7.1.
+
+**A67, PINs reset with the reset button** (warning; ACK, any role):
+
+```
+┌────────────────────────────────────────┐
+│ ⚠ PINs reset with the reset button A67 │
+│ Someone held the reset button after a  │
+│ restart. The admin and installer PINs  │
+│ were cleared; nothing else changed.    │
+│ The installer must set a new PIN.      │
+│ 14:02 · Reported to Home Assistant     │
+│ If this wasn't you, check who had      │
+│ access to the thermostat.              │
+│ [ Details ]                    [ OK ]  │
+└────────────────────────────────────────┘
+```
+
+**A68, Repeated wrong PIN entries** (info; any role may OK): `10 wrong
+<admin/installer> PIN entries in a row. Entry is locked for <time>.` It
+clears on the next correct entry. It never shows the PIN digits tried.
+
+**A69, Push notifications failing** (info): `Phone push by ntfy has failed
+since 14:05 · <reason>.` Next step: `Check Settings › Notifications.`
+`[ Open ]` (admin). It is never pushed itself; HA shows it.
 
 **A65, Frost setpoint raised to the minimum** (info): see the card in
 §4.7.2.
@@ -1618,8 +1962,8 @@ or a fault), in which case they say so.
 
 | Kind | Title | Behaviour |
 |---|---|---|
-| `low` | `24 V low · new calls held` | Calls already running continue. AUTO, once above 19.2 VAC. Details shows the measured voltage. |
-| `brownout` | `24 V too low · all calls stopped` | Card in §3.7. Every call is stopped, and the frost backstop has no power. AUTO when 24 V is back. |
+| `low` | `24 V low · new calls held` | Calls already running continue, and the frost backstop can still call. AUTO, once above 19.2 VAC. Details shows the measured voltage. |
+| `brownout` | `24 V too low · all calls stopped` | Card in §3.7. Every call is stopped, and the frost backstop is held off until 24 V has been back ≥ 1 s at ≥ 19.2 VAC. AUTO then. |
 
 **Bench-only alerts** (`power = dc_injected`; never on an installed unit):
 
@@ -1638,9 +1982,10 @@ from control-spec §5.3–5.4. "Backstop" is the card's backstop line.
 | A11 | Built-in sensor fault | Control on a Bluetooth sensor, if one is valid | — | AUTO |
 | A12 | Bluetooth sensor lost | Control on the built-in sensor | — | AUTO |
 | A20 | *(retired; not shown)* | — | — | — |
-| A21 | Power was lost (`… 3 times` when combined) | Everything, after the start-up wait | Card says it had no power either | Shown until OK. On the group card, OK acknowledges the group. |
-| A23 | Power backup needs service (line 2 names the cause: charging over 25 min, too hot · charging stopped, or capacity low; §3.7) | Everything. `If power is cut, the thermostat may not report it until power returns.` | — | AUTO |
+| A21 | Power was lost (`… 3 times` when combined) | Everything, after the start-up wait | Card says it couldn't call either | Shown until OK. On the group card, OK acknowledges the group. |
+| A23 | Power backup needs service (line 2 names the cause: charging over 30 min, too hot · charging stopped, or capacity low; §3.7) | Everything. `If power is cut, the thermostat may not report it until power returns.` | — | AUTO |
 | A24 | Power backup disabled | Everything. Same risk line as A23. | — | Installer (service) |
+| A25 | Charge-inhibit fault (kind `stuck_inhibit`: risk line as A23; `stuck_allow`: power margin only) | Everything | — | OK (ACK), once the circuit agrees |
 | A30 | Update rolled back | Everything, on the previous version | — | OK |
 | A31 | Clock not set · schedule paused | Everything except the night setting | — | AUTO on sync |
 | A40 | Cooling held · condensation backstop | Heat, Off | — | AUTO |
@@ -1649,29 +1994,34 @@ from control-spec §5.3–5.4. "Backstop" is the card's backstop line.
 | A60 | Room is cold / frost protection heating | Shows the heat call word. Raised in setup and in faults too. | Stated | AUTO |
 | A61 | Heat call not warming the room | The heat call continues | — | AUTO |
 | A62 | Frost backstop called for heat (kind `after_the_fact`: `found after a restart`) | Everything | The card is about it | OK (ACK) |
-| A64 | Frost backstop problem (kind `implausible` / `sensor`) | Everything | The card is about it | OK (ACK) |
+| A63 | Frost backstop disabled by jumper | Everything | The card is about it | Persistent; clears when the jumper is removed |
+| A64 | Frost backstop problem (kind per the table above) | Everything | The card is about it | `implausible`/`blocked`: OK (ACK). `sensor`/`disagree`/`selftest`/`failon`: installer. `drift`: AUTO (info). |
 | A65 | Frost setpoint raised to 5°C | Everything, at the floor | — | `Confirm` (admin or installer); info |
+| A66 | Equipment check not done | Everything | — | Clears when the check passes; OK hides it from Home for 30 days (info) |
+| A67 | PINs reset with the reset button | Everything | — | OK (ACK) |
+| A68 | Repeated wrong PIN entries | Everything | — | AUTO on a correct entry; any role may OK (info) |
+| A69 | Push notifications failing | Everything | — | AUTO on the next successful push (info) |
 | A70 | Can't confirm calls *(bench only)* | Calls continue, unconfirmed | — | AUTO |
 | A71 | No 24 V detected on the wires *(bench only)* | — | — | AUTO |
 | A72 | 24 V interrupted during a call (also: more than 3 short 24 V dips in 24 h; Details lists them) | Calls restart after the start-up wait; cooling waits its restarted compressor rest | — | AUTO; Reset after more than 3 in 24 h |
-| A73 | 24 V low · new calls held / 24 V too low · all calls stopped | `low`: calls already running. `brownout`: nothing. | `brownout`: no power | AUTO |
-| E10 | Safety cut-off fault | Nothing: all calls off | **Blocked** | Installer |
-| E11 | Interlock fault | Nothing: all calls off | Still armed | Installer |
-| E12 | Heat output fault (kind as above) | `open`/`no_response`: cooling and fan. `short`/`welded`: nothing. | `short`/`welded`: **blocked**. Otherwise: still armed, but the W1 path may not work (Details). | `open`/`no_response`: Reset. `short`: Reset, installer on the 2nd in 24 h. `welded`: installer. |
-| E13 | Cooling output fault (kind) | `open`/`no_response`: heat, fan, frost. `short`/`welded`: nothing. | Still armed | As E12 |
+| A73 | 24 V low · new calls held / 24 V too low · all calls stopped | `low`: calls already running. `brownout`: nothing. | `low`: still armed. `brownout`: held off until 24 V is back. | AUTO |
+| E10 | Master relay fault | Nothing: all calls off | **Blocked** | Installer |
+| E11 | Relay sequencing fault | Nothing: all calls off | **Blocked** | Installer |
+| E12 | Heat output fault (kind as above) | `open`: cooling and fan. `no_response`: fan, plus cooling when the relay is `steering`. `short`/`welded`: nothing. | `short`/`welded`: **blocked**. `open`/`no_response`/K_C coil: **cannot heat**. | `open`/`no_response`: Reset. `short`: Reset, installer on the 2nd in 24 h. `welded`: installer. |
+| E13 | Cooling output fault (kind; `no_response` names `relay_coil` or `steering`) | `open`/`no_response`: heat, fan, frost. `short`/`welded`: nothing. | `short`/`welded`: **blocked**. Otherwise still armed. | As E12 |
 | E14 | Fan output fault (kind); also `Fan stopped responding during cooling` | Heat and frost; cooling held while G is faulted | Still armed | Reset. The mid-cooling case clears by itself; Reset after 2 in 24 h. |
 | E15 | Safety self-test failed | Nothing: all calls off | Still armed | Installer |
 | E16 | Output check hardware fault | Nothing: all calls off | **Status unknown** | Installer |
-| E17 | Wiring short (too much current) | Nothing: all calls off | Per the signal (power5) | Installer |
-| E18 | Output switch too hot | Nothing: all calls off | Still armed | Reset once below 70 °C |
+| E17 | Wiring short (too much current) | Nothing: all calls off | **Blocked** | Installer |
+| E18 | *(retired; not shown)* | — | — | — |
 | E19 | Safety timer self-test failed | Nothing: all calls off | Still armed | Installer |
 | E20 | Installer settings invalid | Nothing: all calls off | Still armed | Installer |
 | E21 | Safe mode | Nothing: `Thermostat stopped` | Still armed | Installer |
 | E22 | Setup check failed (`No equipment seen with 24 V present` / `R and C may be swapped` / `Equipment check failed · <step>`) | Nothing: all calls off; A60 still raised | Still armed | Installer (re-run setup) |
-| E23 | Settings don't match the board (outputs or power strap) | Nothing: all calls off | Still armed | Installer |
+| E23 | Wired terminals don't match the settings | Nothing: all calls off | Still armed | Installer |
 | E24 | *(reserved for v2; not shown)* | — | — | — |
-| E25 | Power-fail detector fault | Nothing: all calls off | Still armed | Reset; installer after 3 in 7 days |
-| E26 | Output stuck on · channel unknown | Nothing: all calls off | **Blocked** (it may be the heat wire) | Reset after the check passes; installer on the 2nd in 24 h |
+| E25 | Power-fail detector fault | Nothing: all calls off | Still armed; **blocked** if the AC sense is stuck "absent" (the card then is an alarm) | Reset; installer after 3 in 7 days |
+| E26 | Relay contact closed while idle | Nothing: all calls off | **Blocked** | Reset after the check passes; installer on the 2nd in 24 h |
 
 ### 4.15 Slow systems (radiant, Sun Peaks)
 
@@ -1744,9 +2094,9 @@ are noticed, but nothing implies that something is broken.
 | Cleared | When the condition clears, the banner becomes `Resolved 16:40` for the next wake, then moves to Settings › Alerts history. |
 | Times | The start and clear times as recorded by the device. Before the clock syncs, `since restart` / `N min ago`, back-filled with clock times after sync (§4.5). No predictions. |
 | Reporting to HA | Exactly one word, from control-spec `report`. "Reported" is used only with the HA acknowledgement, and the acknowledgement never means a person saw it. Cards may shorten "Home Assistant" to "HA". Never claims that a person was notified ("Stefan was told"). |
-| Push (ntfy) | A separate line, only if ntfy is on (§4.8.1): `Pushed by ntfy at 14:05` / `ntfy push failed · will retry` / `ntfy push not sent`. It never changes the HA word. |
+| Push (ntfy) | A separate line from `push`, only if ntfy is on (§4.8.1): `Pushed by ntfy at 14:05` / `ntfy push failed · will retry` / `ntfy push waiting`. It never changes the HA word. |
 | Actionable | Every alert states what the device did, what still works, the backstop state (E-codes), and one concrete next step. |
-| Wake | Active alerts allow approach-wake at night (§3.3). |
+| Wake | Active alerts allow approach-wake at night (§3.3), **except info alerts** (A30, A31, A64 `drift`, A65, A66, A68, A69), which wait for the next ordinary wake (rule 36). |
 | Repeated restarts | `Restarted 3 times in 30 min` (alert A50), with the last reset reason. |
 
 | `report` | Word |
@@ -1784,8 +2134,8 @@ triggers:
 - `Calling for heat.` (mode Heat)
 - `Mode is Off. Frost protection is calling for heat…`
 - `Not calling for heat: safe mode (E21). Frost backstop still armed.`
-- `Not calling for heat: output fault (E10/E26). Frost backstop blocked
-  too.`
+- `Not calling for heat: output fault (E10, E11, E17, E26). Frost
+  backstop blocked too.`
 - `Not calling for heat: no valid temperature (A10). Frost backstop still
   armed.`
 - `Not calling for heat: heat output fault (E12).` followed by the backstop
@@ -1794,8 +2144,11 @@ triggers:
   backstop still armed.`
 - `Not calling for heat: thermostat frost protection is off. Frost backstop
   still armed. [ Turn heat on ]`
-- `Not calling for heat: 24 V too low (A73). Frost backstop has no power
-  either.`
+- `Not calling for heat: 24 V too low (A73). Frost backstop held off until
+  24 V is back.`
+
+In every case where the backstop line would say `still armed`, a fitted
+jumper changes it to `Frost backstop disabled by jumper.`
 
 When the backstop is calling, the A60 card adds `Frost backstop calling for
 heat`. A62 follows.
@@ -1817,9 +2170,11 @@ short, does not stop frost heat (control-spec §5.3).
 Frost protection in three layers:
 1. This thermostat's frost setting (5°C) - needs the thermostat running
    with a temperature reading.
-2. The frost backstop (about 4°C) - a separate circuit in this
-   thermostat. Works even if the software stops. Doesn't work without
-   24 V power or if the heat wire is shorted.
+2. The frost backstop (about 3°C at its own sensor) - a separate circuit
+   in this thermostat. Works even if the software stops. Can't heat
+   without 24 V power, if the heat wire or a relay contact is shorted or
+   stuck, if the heat wire is open, or if the installer's disable jumper
+   is fitted.
 3. Home Assistant alerts if this thermostat goes offline or an
    independent sensor reads cold - needs Home Assistant, the network
    and the internet.
@@ -1851,7 +2206,8 @@ the card title, code, line 2, device name and start time:
 
 ```
 ⚠ Frost backstop called for heat (A62) · Bedroom 2
-The room fell to about 4°C, so the backup frost circuit called for heat.
+Its own sensor fell below about 3°C, so the backup frost circuit called
+for heat.
 Since 02:10 · still calling
 ```
 
@@ -1918,8 +2274,8 @@ checking an unoccupied house in winter.`
 ## 5. Physical interaction
 
 **Decision (Stefan, 2026-12-10): touch only.** There is no dial, ring or
-physical up/down buttons. A recessed **service button** remains for
-recovery, as before.
+physical up/down buttons. A recessed **reset button** exists for PIN
+recovery only.
 
 | Concern | How touch-only handles it |
 |---|---|
@@ -1930,13 +2286,45 @@ recovery, as before.
 | No tactile confirmation | A visible change within 100 ms (target highlight). The relay click confirms a call change; the UI adds no beep of its own (§3.1). |
 | Wet or dirty screen | Matte cover; palm rejection (large-area touches ignored). |
 
-**Recessed service button** (pin-press, side or bottom):
+**Recessed reset button** (control-spec §2.7; reachable by the installer
+only, §2.3). It has **one function in v1: clearing both PINs**. It doesn't
+wake the screen, restart the device, factory-reset, or touch any output or
+the backstop. A press outside the window below does nothing and shows
+nothing.
 
-| Press | Action |
-|---|---|
-| Short | Wake |
-| 10 s | Restart |
-| 30 s at boot | Recovery menu (installer PIN) |
+Firmware accepts it only if all of these hold:
+
+1. 24 VAC is present (an installed, powered unit);
+2. the press starts within **120 s** of boot;
+3. it is held **continuously for 10 s** (any release restarts the count).
+
+Screens. During the first 120 s after boot, a press shows:
+
+```
+┌────────────────────────────────────────┐
+│ Reset PINs?                            │
+│                                        │
+│ Keep holding the reset button.         │
+│                                        │
+│ ━━━━━━━━━━━━━━━━━━━━━━━──────── 7 s    │
+│                                        │
+│ This clears the admin and installer    │
+│ PINs. Settings, Home Assistant pairing │
+│ and alerts are kept.                   │
+│                                        │
+│ Release to cancel.                     │
+└────────────────────────────────────────┘
+```
+
+- Release before 10 s: `Cancelled · nothing changed` for 3 s, then back.
+- Press after 120 s: nothing on screen. The installer guide says `Restart
+  the thermostat (remove it from the wall plate and put it back), then hold
+  the button within 2 minutes.`
+- No 24 VAC (bench `dc_injected`): `Reset button works only on an installed
+  thermostat with 24 V.`
+- After 10 s: `PINs cleared`. The next installer screen forces a new
+  installer PIN (`Set a new installer PIN`); the admin PIN is set again
+  from there or `Later`. A67 is raised (§4.14) and sent to HA and ntfy.
 
 It never changes the mode or setpoint.
 
@@ -1964,7 +2352,7 @@ It never changes the mode or setpoint.
 5. **Control first.** Nothing on screen delays or refuses a call.
 6. **Dark when nobody is there (unless always-on is chosen); static when
    lit.** Redraw on change only. Brightness stays within the heat limit at
-   the sensor.
+   the sensor and under the power caps (§3.4a).
 7. **The first touch on a dark screen only wakes it.**
 8. **Words and icons, never colour alone.**
 9. **Sizes, measured on the glass:**
@@ -2042,77 +2430,79 @@ It never changes the mode or setpoint.
       never described as guarantees.
 32. **The frost backstop is always accounted for.**
     - When it calls, it is on Home in every state.
-    - Every all-off screen and E-code card says whether it is armed, blocked
-      or without power.
+    - Every all-off screen and E-code card says whether it is armed,
+      blocked, unable to heat, held off, disabled by the jumper or of
+      unknown state.
     - It is never merged into the thermostat's own heat word.
-    - It is never described as something the user can turn off.
+    - It is never described as something the user can turn off. Only the
+      installer jumper disables it, and that is a persistent warning that
+      can't be acknowledged away.
 33. **Limits are refused visibly, not clamped silently.** Steps beyond a hard
     limit (the frost floor) are greyed out, and a tap explains why.
 34. **Notifications use the screen's words.** HA and ntfy notification titles
     are the on-screen alert titles and codes, so one event reads the same
     everywhere.
+35. **Limits on the screen itself are shown, not hidden.** When a power cap
+    limits brightness, the brightness control marks the cap and says why.
+    Under any cap, text is rendered high-contrast: no essential information
+    in mid-grey.
+36. **Info alerts don't light the room.** Info alerts (setup reminders,
+    clock, PIN entries, push failures, drift) never trigger an approach-wake
+    at night and never wake the screen by themselves; they appear on the
+    next ordinary wake.
+37. **Say where a value was measured.** A temperature the device doesn't
+    know in room air (the frost backstop's own sensor) is labelled `at its
+    own sensor` and is never presented as the room temperature.
 
 ---
 
 ## 7. Open questions for Stefan
 
-Decided since v6 (removed from the list):
+Stefan has not answered these yet. **Each one has a default that this
+document uses until he does** (lead, ux8 brief); the default is marked as
+such and is not a decision.
 
-| Old Q | Decision |
+Decided (removed from the list):
+
+| Earlier Q (v6/v7 numbering) | Decision |
 |---|---|
-| Q10 | Touch only |
-| Q12 | Square, about 3.5–4" |
-| Q18 | Frost 5 °C at both sites; guests can't change it (admin-only) |
-| Q20 | No HA package: acknowledgement is built into the integration |
-| Q21 | C direct at Mercer Island; adapter in v2 |
-| Q22, Q23 | Adapter questions moved to v2 |
+| v6 Q10 | Touch only |
+| v6 Q12 | Square, about 3.5–4" |
+| v6 Q18 | Frost 5 °C at both sites; guests can't change it (admin-only) |
+| v7 Q19 | Equipment check reminder: A66, raised after a skip or a voiding configuration change; acknowledging hides it from Home for 30 days, then it returns (control-spec §2.7) |
+| v6 Q20 | No HA package: acknowledgement is built into the integration |
+| v6 Q21 | C direct at Mercer Island; adapter in v2 |
+| v6 Q22, Q23 | Adapter questions moved to v2 |
 
-1. **Auto (heat/cool) mode:** leave it out of v1? (Recommend yes.)
-2. **Fan-only at Mercer Island:** until stopped, or a timer (1 h / 4 h)? Is
-   fan-with-heat or fan-with-cooling ever wanted?
-3. **Mounting:** keep the Nest location? What size of marks and holes must be
-   covered? Mount height? Is it near a window, a heat source or a bedroom
-   door?
-4. **Schedule:** none (HA does it), or the minimal night setback (§4.5)?
-5. **Updates:** automatic when allowed, or only on tap?
-6. **Wake:** should walking past light the screen, or only a hand or touch?
-   The trade-off is light in the hallway and screen heat.
-7. **Wi-Fi setup** from a phone (QR or BLE), with the keyboard as a fallback?
-8. **Gloves at Sun Peaks:** is bare-hand or thin-glove use enough?
-9. **Guests (Sun Peaks):** setpoint limits? Reset after a stay? Languages?
-10. **PINs:** who holds the admin PIN at each site? Should the installer PIN
-    be Stefan's alone? Is a child lock (`Hold to change`) wanted at Mercer
-    Island?
-11. **Always-on:** default `Off` until the bench measures screen heat at the
-    sensor, then `Daytime` or `Always`? Night digits would favour an AMOLED
-    panel (§2.2).
-12. **Units at Mercer Island:** °F assumed. Correct?
-13. **Sun Peaks radiant type:** slab, thin floor or panels? Is there a floor
-    sensor?
-14. **Sun Peaks mount locations:** sun, fireplace, entry drafts, boot area?
-15. **Who gets notifications** (Stefan's phone, a property manager)? Through
-    HA, ntfy, or both?
-16. **Low-temperature alert limit** on the device (A60) per site? The HA cold
-    alert defaults to 7 °C (§4.18).
-17. **Site recovery line** for the HA offline and cold notifications at Sun
-    Peaks: is the zone controller's manual R–W switch the right instruction,
-    and who may operate it?
-18. **Site contact line** on installer-class fault cards (e.g. `Call
-    Stefan`), and should it differ per site?
-19. **Equipment observation check reminder:** after a skip, remind again at
-    30 days, or only after configuration changes?
-20. **ntfy:** a self-hosted server or ntfy.sh with an access token? Which
-    alerts (§4.8.1 `Send` default)?
-21. **Clock after a power cut:** if nobody changed anything since the
-    restart, apply the night setting as soon as the clock syncs? (UX and
-    firmware both propose yes.)
+| # | Question | Default until Stefan answers |
+|---|---|---|
+| 1 | **Auto (heat/cool) mode** in v1? | Not offered in v1. |
+| 2 | **Fan-only at Mercer Island:** until stopped, or a timer (1 h / 4 h)? Fan-with-heat or fan-with-cooling ever wanted? | Until stopped, with `1 h` / `4 h` offered; fan-with-heat as configured by the installer (off). |
+| 3 | **Mounting:** keep the Nest location? Size of the marks and holes to cover? Mount height? Near a window, heat source or bedroom door? | Same location; face 85–100 mm square; height as found. |
+| 4 | **Schedule:** none (HA does it), or the minimal night setback (§4.5)? | Night setback available, off by default. |
+| 5 | **Updates:** automatic when allowed, or only on tap? | Tap to install; download automatic. |
+| 6 | **Wake:** should walking past light the screen, or only a hand or touch? | Far-field approach by day, none at night. |
+| 7 | **Wi-Fi setup** from a phone (QR or BLE), keyboard fallback? | Phone first, keyboard fallback. |
+| 8 | **Gloves at Sun Peaks:** is bare-hand or thin-glove use enough? | Thin gloves; ski gloves not supported. |
+| 9 | **Guests (Sun Peaks):** setpoint limits? Reset after a stay? Languages? | Installer setpoint limits; no reset; English only. |
+| 10 | **PINs:** who holds the admin PIN at each site? Installer PIN Stefan's alone? Child lock at Mercer Island? | Stefan holds both PINs at both sites; child lock off. |
+| 11 | **Always-on:** default `Off` until the bench measures screen heat, then `Daytime` or `Always`? AMOLED for night digits? | `Off` until bench TH2; IPS panel. |
+| 12 | **Units at Mercer Island:** °F? | °F at Mercer Island, °C at Sun Peaks. |
+| 13 | **Sun Peaks radiant type:** slab, thin floor or panels? Floor sensor? | Slab; no floor sensor (slowest case). |
+| 14 | **Sun Peaks mount locations:** sun, fireplace, entry drafts, boot area? | Existing locations; checked at install. |
+| 15 | **Who gets notifications** (Stefan's phone, a property manager)? Through HA, ntfy, or both? | Stefan, through HA; ntfy off. |
+| 16 | **Low-temperature alert limit** on the device (A60) per site? | 7 °C / 45 °F (installer-set), the same as the HA cold alert (§4.18). The spec has no default yet (§8.9). |
+| 17 | **Site recovery line** for the HA offline and cold notifications at Sun Peaks: is the zone controller's manual R–W switch the right instruction, and who may operate it? | No line until confirmed. |
+| 18 | **Site contact line** on installer-class fault cards (e.g. `Call Stefan`), per site? | `Contact the installer` with no name. |
+| 19 | **ntfy:** self-hosted server or ntfy.sh with an access token? Which alerts? | Off. When on: a self-hosted server or a token, Send `Warnings and faults`. |
+| 20 | **Clock after a power cut:** if nobody changed anything since the restart, apply the night setting as soon as the clock syncs? | Yes (UX and firmware both propose it; control-spec Q-S1 still open). |
 
 ---
 
 ## 8. Mapping onto control-spec §2 (shared state map)
 
-`control-spec.md` v8, §2, §3.5, §5.4 and §7.3–7.5 (hw-firmware, `docs/gate1`
-@ `733c4b8`), is the single state map and alert table. The UI renders these
+`control-spec.md` v10, §1.4, §2, §3.5, §5.4 and §7.2–7.6 (hw-firmware,
+`docs/gate1` @ `bf7e3fb`), is the single state map and alert table. The UI renders these
 signals and derives nothing (rule 26).
 
 - Every value below has exactly one UI rendering.
@@ -2138,6 +2528,14 @@ signals and derives nothing (rule 26).
 | | `commissioning` | Setup screens (§4.7). Home and HA `⚙ Setup in progress · outputs off`, or `⚙ Setup needs finishing` after a configuration change. |
 | `power` | §8.5 | |
 | `holdup` | `charging` / `ready` / `hot` / `degraded` / `disabled` | **Diagnostic only**: Settings › Power › Diagnostics (§4.12). Never on Home. Alerts A23 and A24 only. |
+| `CHG_INH_HW` cross-check (§1.4) | agrees / `F_CHG_INH_HW` | Diagnostics `Charge pause circuit: OK` / `fault (A25)`; A25 kind `stuck_inhibit` / `stuck_allow` |
+| Backlight cap (§1.4) | none / 50 % / 25 % / 20 % (AC_FAIL) | Brightness control marks the cap with its reason (§3.4a); Home shows nothing |
+| Governor disabled (installer diagnostic) | persisted flag | Diagnostics `Brightness power limit off (installer test)` in amber |
+| `commissioning_check_due` | `true` / `false` | A66 while true (§4.7.1); Settings dot; HA `binary_sensor` equipment check due |
+| `pin_lockout` (device-local; HA sees `active` only) | per PIN `{locked_until, failures}` | Lockout screen with the remaining time, never the count (§4.7); HA shows `PIN entry locked` while active; A68 at 10 |
+| `ntfy` | `off` / `ok` / `failing{reason}` + `last_sent_at`, `last_error_at`, `last_error` | Settings › Notifications status lines (§4.8.1); A69 |
+| `capabilities.frost_backstop` | `on_c`, `off_c`, `tol_k`, `confirm_c`, `at`, `room_air_known` | Settings › Frost thresholds `about 3°C` / `about 5°C` `at its own sensor` until `room_air_known` (§4.7.2) |
+| `capabilities` frost limits | `FROST_SP_MIN` 5.0 °C, max 12 °C | Frost setpoint range; 41–53 °F (§4.7.2) |
 | `ac` | `ok` | Settings › Power `24 V OK` |
 | | `low` (< 18.7 VAC; back to `ok` above 19.2 VAC) | Settings › Power `24 V low`. New calls `⏸ <Channel> held · 24 V low` (`R_LOW_AC`, no countdown). A73 `low` after 60 s. |
 | | `absent` | Not rendered by itself: `power` governs (§8.5) |
@@ -2224,9 +2622,9 @@ W1 conducting because of the backstop is not shown through `out[W1]` or
 |---|---|
 | `dc_injected` | `Bench power` chip on Home and in Settings › Power |
 | `c_ok` | Settings › Power `Powered by C wire` |
-| `ride_through` | Display unchanged. Afterwards a `power dip` History entry and the Y1 compressor-rest wait (§3.7). |
+| `ride_through` | Display unchanged except the backlight is capped at 20 %. Afterwards a `power dip` History entry and the Y1 compressor-rest wait (§3.7). |
 | `ac_gap{t, source}` (event) | No screen change at the event. History `24 V interruption (gap / power-fail / trip)`. Y1 `WAITING (R_MIN_OFF)` with the restarted countdown. A72 for `trip`, or after more than 3 dips in 24 h. `pf` follows A21/E25. |
-| `brownout` | Screen normal. Every channel with demand `⏸ … held · 24 V low`. A73 `brownout` card. `frost_backstop = no_power`. Recovery without a reboot: boot-rule waits as `◔ Waiting · … after restart`. |
+| `brownout` | Screen normal, backlight ≤ 20 %. Every channel with demand `⏸ … held · 24 V low`. A73 `brownout` card. `frost_backstop = blocked{pf_hold}` until 24 V has been back ≥ 1 s at ≥ 19.2 VAC. Recovery without a reboot: boot-rule waits as `◔ Waiting · … after restart`. |
 | `shutdown` | Backlight off. A21 is published once, only if HA was already connected; otherwise at the next boot. |
 | `dark` | Nothing (no UI is possible); A21 at the next boot |
 
@@ -2247,14 +2645,14 @@ checks`, then Home with Waiting `After restart` and the A21 card (§3.7).
 
 | State | Home / status line | Alert |
 |---|---|---|
-| `mode = off`, `frost = disabled` | `Off · frost protection off`, with `Frost backstop still armed` | — |
+| `mode = off`, `frost = disabled` | `Off · frost protection off`, with `Frost backstop still armed` (or `Frost backstop disabled by jumper`, A63) | — (A63 if the jumper is fitted) |
 | `mode = off`, `frost = armed` | `Off · frost protection 5°C` (device unit; °C stored, shown in 0.5 °C / 1 °F steps) | — |
 | `mode = off`, `frost = active`, W1 `on_confirmed` | `● Off · calling for heat (frost protection)` | A60 |
 | `mode = off`, `frost = active`, W1 `on_unconfirmed` (bench only) | `◌ Off · heat call sent (frost protection) · can't confirm` | A60 (+ A70 after 10 min) |
 | `mode = cool` / `fan`, `frost = active` | Cooling `⏸ Cooling held · frost protection`; the fan keeps its word; second line `● Calling for heat (frost protection)` | A60 |
 | `control = safe_mode` (any mode) | `Thermostat stopped · safe mode`, with the backstop line | E21 |
 | All-scope fault | `All outputs off · <fault>`, with the backstop line (§4.1 table) | the E-code |
-| `power = brownout` | Per-channel `24 V low` holds; `Frost backstop has no power` | A73 `brownout` |
+| `power = brownout` | Per-channel `24 V low` holds; `Frost backstop held off until 24 V is back` | A73 `brownout` |
 | `power` ∈ `shutdown` / `dark` | Dark | A21 |
 
 The thermostat's frost protection never runs in safe mode or an all-scope
@@ -2268,13 +2666,23 @@ fault, and no frost-protection word is shown there. HA shows `hvac_mode` off,
 |---|---|
 | `armed` | Detail screens only: `Frost backstop armed` (Settings › Frost; all-off screens `still armed`) |
 | `calling` | Home band `⚠ Frost backstop calling for heat` in every `control` state. Y1 `⏸ Cooling held · frost backstop calling`. A62. |
-| `blocked` | On the blocking fault's card and all-off line: `Frost backstop blocked` (E10, E26, E12 W1 `short`/`welded`) |
-| `no_power` | A73 `brownout` card (`… has no power either`); `shutdown` is dark, so the next boot's A21 says it |
-| `fault` | A64 card; Settings › Frost `Problem` |
+| `testing` | Not on Home or cards (≤ 200 ms); Settings › Frost `Self-test running` |
+| `disabled_jumper` | Persistent Home banner and A63 card `Frost backstop disabled by jumper`; all-off lines say it |
+| `blocked{weld}` / `{master}` / `{sequencer}` / `{uncommanded}` / `{overcurrent}` | On the blocking fault's card and all-off line: `Frost backstop blocked` (weld M5, master M5b, sequencer M4/E11, uncommanded M6, overcurrent M8/E17; card per the §4.14 code list); Settings › Frost reason words (§4.7.2) |
+| `blocked{w1_open}` | E12 card and line `Frost backstop cannot heat: W1 open` |
+| `blocked{w1_no_response}` | E12 card and line `Frost backstop cannot heat: heat relay not responding` |
+| `blocked{kc_coil}` | E12 card and line `Frost backstop cannot heat: relay coil open` |
+| `blocked{pf_hold}` | A73 `brownout` card `Frost backstop held off until 24 V is back` (also E25 with the AC sense stuck "absent": `Frost backstop blocked`) |
+| `blocked{other}` | `Frost backstop blocked`; A64 `blocked` after 60 s if no E-code says it (includes M7 on K_M) |
+| `no_power` | Only on the way down (`shutdown`); the screen is dark, and the next boot's A21 says it couldn't call. HA: device offline. |
+| `fault{open}` / `{short_or_hot}` | A64 `sensor` card; Settings › Frost `Problem · sensor …` |
+| `fault{disagree}` / `{selftest}` / `{failon}` | A64 card of that kind; Settings › Frost problem words |
 | `unknown` | E16 card `Frost backstop status unknown` |
 
-Thresholds `about 4°C on / 6°C off` are shown read-only from `capabilities`
-**[pending power5]**.
+Thresholds `about 3°C on / 5°C off at its own sensor` are shown read-only
+from `capabilities.frost_backstop` (§8.1). NTC1/NTC2 readings and
+`trip_on_c_measured` / `trip_off_c_measured` are installer and HA
+diagnostics only (§4.7.2).
 
 ### 8.7 `alerts[]` (§5.4) and `ha_link` (§7.3)
 
@@ -2288,9 +2696,13 @@ Thresholds `about 4°C on / 6°C off` are shown read-only from `capabilities`
 | A21 `combined_count` (latest) | Group card `Power was lost N times`, `Off for up to N min in total` (§3.7). OK acknowledges the group. |
 | A21 `outage = combined`, `combined_into` (earlier) | Not shown as its own card; in the group's Details as `included in the total` |
 | A62 kind `after_the_fact` | `Found at <t> after a restart · time of the call unknown` |
-| A64 kind `implausible` / `sensor` | §4.14 table |
+| A62 `window`, `window_max_s`, `outage_ref` | `between <start> and <found>` / `in the <N h> before <found>`; null `window_max_s` → `how long before is known once the clock is set`; link to the A21 (§4.14) |
+| A64 kind `implausible` / `blocked` / `sensor` / `disagree` / `selftest` / `failon` / `drift` | §4.14 A64 table |
+| A25 kind `stuck_inhibit` / `stuck_allow` | §3.7 |
+| A63, A66, A67, A68, A69 | §4.7.2, §4.7.1, §4.14 |
+| `push`, `pushed_at` | ntfy line on the card (§4.8.1): `off` none; `not_sent` `ntfy push waiting`; `failed` `ntfy push failed · will retry`; `accepted` `Pushed by ntfy at <t>` |
 | A73 kind `low` / `brownout` | §4.14 table |
-| E12–E14 kind `open` / `no_response` / `short` / `welded` | §4.14 kinds table |
+| E12–E14 kind `open` / `no_response` (`relay_coil` / `steering`) / `short` / `welded` | §4.14 kinds table |
 | E22 | `Setup check failed · <reason>`, including `Equipment check failed · <step>` |
 | `report = not_sent` | `Not reported` |
 | `report = sent` | `Sent · not confirmed by Home Assistant` |
@@ -2299,7 +2711,8 @@ Thresholds `about 4°C on / 6°C off` are shown read-only from `capabilities`
 | `ha_link` (per paired client) | UI |
 |---|---|
 | `connected` | — on Home. Settings `Connected`. |
-| `lost` | Home crossed-network icon **only if no client is `connected`** (§4.9). Settings `Not connected since 14:02`. |
+| `lost` | Home crossed-network icon **only if it is the primary client and `lost` > 90 s** (§4.9). Settings `Not connected since 14:02`. |
+| primary flag | Settings tag `Primary`; `[ Make primary ]` on the other (admin, installer; HA `set_primary`) |
 | `never` | Settings `Paired · never connected`. No Home icon. |
 
 Pairing (§7.3): the code, lockout and client count render as in §4.8. They are
@@ -2335,8 +2748,17 @@ The custom integration uses a local WebSocket; there is no MQTT.
   `outage_max_s`, `combined_into`, `combined_count`. HA text uses "up to" and
   never an exact duration.
 - **Diagnostic entities:** `power`, `power_source`, `holdup`, `ac`, `time`,
-  `ota`, `control`, the paired-client count, and the commissioning record
-  (passed / failed / skipped, date or `date pending`).
+  `ota`, `control`, the paired-client count and which one is primary, the
+  commissioning record (passed / failed / skipped, date or `date pending`),
+  backstop NTC1 / NTC2 and `trip_on_c_measured` / `trip_off_c_measured`
+  (named `Frost backstop sensor 1/2` and `… measured switch-on / switch-off`,
+  never "room"), and the `ntfy` push status (off / ok / failing).
+- **`binary_sensor` equipment check due** (`commissioning_check_due`), and
+  `PIN entry locked` while `pin_lockout` is active (no counts).
+- **Commands with UI wording:** `set_primary` (`Make primary`), `set_ntfy`
+  (write-only; the reply shows the server, `••••` plus the last 2 topic
+  characters and `token set / not set`), `test_ntfy` (result `Test sent` or
+  the §4.8.1 reason; once per 30 s).
 - **Integration-side:**
   - `binary_sensor.<name>_offline`;
   - `binary_sensor.<zone>_cold`;
@@ -2348,67 +2770,52 @@ The custom integration uses a local WebSocket; there is no MQTT.
 
 ### 8.9 UX concerns about control-spec (for hw-firmware and hw-lead; not edited here)
 
-**Closed by v8:**
-- the v6 A21 `combined` reference and group acknowledgement (U29);
-- `outage_s` versus `outage_max_s` (U29);
-- the v6 new items 1 (A75 retest status) and 2 (`R_RECHECK` OTA), both void
-  with the adapter (U20).
+**Closed by v9/v10** (v7 items):
 
-**New in v7:**
+1. Skipped observation check: `commissioning_check_due` and A66 (U38).
+2. °F frost range: FROST_SP_MIN 5.0 °C / 41 °F, max 12 °C shown as 53 °F;
+   UI and HA cap °F entry at 41–53 (U36).
+3. Offline icon with two clients: follows the primary client (U42).
+4. Admin PIN recovery: the installer resets it; no HA recovery; the reset
+   button clears both PINs (U34, U35).
+5. PIN lockout: 5 wrong → 30 s doubling to 15 min, persisted (U33).
+6. ntfy signals: §7.6 (U40).
+7. A62 `after_the_fact`: `window`, `window_max_s`, `outage_ref` (U45).
+8. W1 open and the backstop: `blocked{w1_open}`, "cannot heat" (U32).
 
-1. **No signal for a skipped observation check.**
-   - Lead ruling: the check is prompted and skippable, the skip is recorded,
-     and a low-priority reminder appears.
-   - control-spec §2.7 defines only a pass/fail record.
-   - Proposal:
-     - a record `result ∈ {passed, failed, skipped}` with the date or
-       `date_pending`;
-     - a published `commissioning_check_due: bool`, set after a skip and
-       after any configuration change, and cleared by a pass;
-     - in HA, a diagnostic attribute only (not an alert).
-   - Until then the UI keeps the skip and the reminder locally.
-2. **°F maximum for frost.**
-   - 12 °C displays as 54 °F (53.6 rounds half up), but 54 °F entered is
-     12.2 °C, which the device rejects (`rejected_out_of_range`).
-   - UX caps °F entry at 53 °F.
-   - Proposal: the spec states that °F entry converts and then compares
-     with tolerance. Or capabilities publishes `frost_max_f = 53` and
-     `frost_min_f = ceil(floor in °F)`, so that the UI and HA agree.
-   - The same check applies to the floor if power5 moves it off a whole °F
-     (e.g. 5.5 °C = 41.9 °F → minimum 42 °F).
-3. **Home's offline icon with two clients.** UX shows it only when no client
-   is `connected` (§4.9). Please confirm, or add a device-level summary
-   (`ha_any_connected`) so HA and UI agree.
-4. **Admin PIN recovery** isn't specified. Proposal: the installer can reset
-   the admin PIN; there is no recovery from HA. A factory reset clears both,
-   but keeps nothing of the installer configuration, so the unit goes back
-   to commissioning.
-5. **PIN lockout** (5 wrong → 5 min) is UX's proposal for both PINs. The spec
-   only says the PINs are never sent or logged. Please confirm, and that
-   lockout survives a restart.
-6. **ntfy direct push** (lead, 2026-12-10) has no spec signals. Proposal:
-   - an admin settings record `ntfy{enabled, server, topic (secret), token
-     (secret), level}`;
-   - a per-alert `push ∈ {off, not_sent, failed, accepted}` with `pushed_at`,
-     kept separate from `report`;
-   - a device-level `ntfy_status{last_sent_at, last_error_at, last_error}`;
-   - a `test` command.
+**New in v8:**
 
-   Also:
-   - Topic and token are stored as secrets: never published, never in logs
-     or `snapshot`, only `set` / `not set`.
-   - Whether HA admin users may set them through the integration (UX: yes,
-     write-only) is a firmware/lead decision.
-   - TLS needs the clock, so pushes queue until `time = synced`.
-7. **A62 `after_the_fact` wording** relies on the outage bound in the alert.
-   Please confirm A62 carries `outage_max_s` (or a reference to the A21 of
-   the same boot), so the UI doesn't have to join them.
-8. **E12 W1 `open` / `no_response`** and the backstop: the backstop drives W1
-   through the same terminal, so an open W1 likely defeats it too, though
-   §5.3 says "continues". UX shows `still armed` with a Details caveat
-   (`the heat wire may not be connected`). Please confirm with power5.
-
----
+1. **Backlight caps versus legibility** (§3.4a). At 25 % (all four coils)
+   or 20 % (AC_FAIL), contrast in a ≥ 2000-lux room is 3.0–8.8 : 1 depending
+   on panel luminance and cover reflectance; below the 7 : 1 target unless
+   the panel is ≥ ~310 cd/m² full white with a ≤ 2 % reflectance cover.
+   Asks:
+   - electronics: panel ≥ 300 cd/m² (400 preferred) and an AR-treated or
+     optically bonded cover (≤ 2 % reflectance), plus an ambient light
+     sensor so the cap is only hit when needed;
+   - firmware: when the hold-up cell is `ready`, allow a 30 % cap with all
+     four coils (~3.53 VA against the 4.5 VA budget), or confirm 25 % stays.
+   Rendering mitigations are in §3.4a and rule 35. Not a blocker for
+   Gate 1; it is a §9 bench criterion.
+2. **A68 and the ntfy level.** §2.7 says A68 is "sent to HA and ntfy", but
+   A68 is info, and info alerts are pushed only at `level = everything`
+   (§7.6). UX assumes the level applies (not pushed at the default level).
+   Please say which wins.
+3. **E14 `welded` scope.** §5.3 lists M5 (weld) as blocking the backstop
+   without naming a channel. A welded G contact doesn't touch W1. UX shows
+   `Frost backstop blocked` for any `blocked{weld}` (trusting the signal),
+   but the E14 card would then read oddly. Please confirm whether a G weld
+   sets `BS_BLOCKED`.
+4. **`room_air_known`.** Until bench TH3, the backstop thresholds are at its
+   own sensor, and the UI never states a room temperature for them (rule
+   37). Please publish `room_air_known = true` with `on_c_room` /
+   `off_c_room` after TH3, rather than changing the meaning of `on_c`.
+5. **A60 limit default.** §5.4 has "T below the limit" with no default or
+   range. UX's default is 7 °C / 45 °F, installer-set (§7 Q16).
+6. **Q-S1** (night setting at clock sync) is still open in the spec; UX's
+   default is yes (§7 Q20).
+7. **Q-HA2** (guest locks) remains open; UX's default is mode and setpoint
+   only, within installer limits (§7 Q9).
 
 ## 9. UX acceptance criteria (prototype, Gate 5 bench; proposals)
 
@@ -2422,10 +2829,15 @@ These need a physical prototype and a person. None is met yet.
 | Legibility | The glance value is read correctly at 2 m by 5 adults with normal or corrected vision, in day and night lighting, at ±45° horizontal |
 | Contrast | Primary text ≥ 7:1, secondary ≥ 4.5:1 (computed from the rendered colours; confirmed visually on the panel) |
 | Night | At the night cap the screen doesn't visibly light the hallway (observer judgement, then a luminance number once measured) |
+| Legibility under caps | At the 25 % cap (four coils) and the 20 % AC_FAIL cap, in a room lit to ≥ 2000 lux on the face (and ≤ 500 lux), a person at 1.5 m reads the glance value, the call word and an alert title correctly; measured contrast reported (§3.4a target 7 : 1 primary) |
+| PIN lockout | 5 wrong → 30 s countdown; 6th wrong → 60 s; survives a power cycle; A68 at 10; a correct entry clears it |
+| Reset button | Held 10 s within 120 s of boot on 24 VAC: both PINs cleared, settings and pairing kept, A67 shown, new installer PIN forced. Outside 120 s or on bench DC: nothing changes. Release at 7 s: `Cancelled · nothing changed`. |
+| Jumper | With BS_DISABLE fitted: the A63 banner on Home in every state, no OK button, the Off line and all-off lines say `disabled by jumper` |
+| Primary client | Primary HA client stopped: the Home offline icon after 90 s; secondary stopped: no icon |
 | Tasks | A family member and a first-time guest, unaided: read the room temperature, change the setpoint, turn the fan on and off (Mercer Island), say what "Waiting" means, and find what an alert asks them to do |
 | Sensor display | The displayed temperature equals the value used by control (same source, same rounding) in firmware screenshots |
 | Backstop shown | With `BACKSTOP_CALL` injected on the bench: the band is on Home in normal, Off, commissioning and safe mode, and with an all-off E fault (firmware screenshots of each). Cooling shows `held · frost backstop calling`. A62 persists after release until OK. An `after_the_fact` A62 appears after a power cycle with the latch set. |
-| Backstop line on faults | Every E-code card in firmware screenshots carries the right backstop line (`still armed` / `blocked` / `no power` / `unknown`) per the §4.14 table |
+| Backstop line on faults | Every E-code card in firmware screenshots carries the right backstop line (`still armed` / `blocked` / `cannot heat` / `held off until 24 V is back` / `disabled by jumper` / `unknown`) per the §4.14 table |
 | Frost floor | Frost `−` is greyed out at 5 °C / 41 °F, a tap explains why, and 53 °F is the top in °F. An HA admin set below the floor shows `Lowest frost setting is 5°C`; an automation is refused. |
 | Roles | A user can't reach frost or wiring settings. An admin can't reach wiring. Sessions time out at 2 / 10 min; an observation step keeps the installer session alive. |
 | Observation check | An installer (not the designer) completes it from the screens alone on a simulated load. A deliberately swapped W1/Y1 on the bench is caught at step 2. A skip shows the reminder in Settings and not on Home. |
@@ -2447,30 +2859,30 @@ UX's part is the last row and the mounting-height question (Q3).
 ## Handoffs
 
 - **hw-electronics:**
-  - **Panel:** square 480×480, about 3.5–4". The RGB parallel interface's GPIO
-    count against relays, read-back, sensors and the wake sensor; PSRAM frame
-    buffer; EMI near the relays; heat. Is there a SPI/QSPI square option with
-    frame memory (§2.2)?
-  - **Heat:** backlight current and **sensor self-heating at the three
-    brightness levels** (TH2 / HD-9), which decides the always-on default.
-  - **Backstop status:** bits and latch (`BACKSTOP_CALL`, `BACKSTOP_TRIPPED`,
-    the sensor fault), with thresholds and tolerances (they set the frost
-    floor and the read-only text). A bench injection that causes a backstop
-    call, so the §9 screenshots can be captured.
-  - **Wake:** far-field wake sensor.
+  - **Panel:** square 480×480, about 3.5–4", QSPI with frame memory
+    (§2.2); full white **≥ 300 cd/m² (400 preferred)**.
+  - **Cover:** AR-treated or optically bonded, reflectance **≤ 2 %**,
+    matte or anti-glare (§3.4a).
+  - **Ambient light sensor**, so caps and day brightness track the room.
+  - **Heat:** sensor self-heating at the three brightness levels (TH2),
+    which decides the always-on default.
+  - **Backstop:** a bench injection that causes a backstop call, and the
+    jumper, for the §9 screenshots; TH3 for the room-air thresholds.
 - **hw-mechanical:**
   - square face about 85–100 mm *est.*, covering the Nest marks;
   - matte cover;
-  - a recessed service button;
+  - the recessed reset button and BS_DISABLE jumper reachable by the
+    installer only (off the wall);
   - the sensor vent low and away from the backlight and processor;
   - corner radius versus touch targets (≥ 3 mm clear).
 - **hw-firmware:**
-  - §8 is mapped one-to-one against control-spec v8 §2, §3.5, §5.4 and §7.
-  - Please answer §8.9 items 1–8: the skipped-check record, the °F frost max,
-    the offline icon with two clients, admin PIN recovery, PIN lockout, ntfy
-    signals, the A62 outage bound, and W1 `open` with the backstop.
+  - §8 is mapped one-to-one against control-spec v10 §1.4, §2, §3.5, §5.4
+    and §7.
+  - Please answer §8.9 new items 1–5: the 30 % cap option, A68 and the
+    ntfy level, the E14 weld scope, `room_air_known` fields, and the A60
+    limit default.
 - **hw-lead:**
-  - Stefan questions Q8, Q10, Q15–Q20 (§7);
-  - the ntfy spec items (§8.9 item 6);
-  - the power5 placeholders: backstop thresholds and tolerances, the frost
-    floor, E17 backstop scope, and the power strap.
+  - Stefan's §7 questions (all on defaults);
+  - Q-S1 and Q-HA2 (§8.9 items 6–7);
+  - the legibility verdict in §3.4a, and whether the panel/cover asks are
+    accepted.
