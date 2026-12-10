@@ -10,13 +10,13 @@ Confirmed with Stefan on 2026-12-10 unless marked otherwise.
 | Cooling | Heat pump used for cooling only; no heat-pump heating, no dual fuel |
 | Heat and cool together | Never |
 | Wires at thermostat | `Rh` (24 VAC), `W1` (heat), `Y1` (cool), `G` (fan) |
-| C wire | **None.** Design for power stealing. |
+| C wire | **None** at the thermostat. Check for a spare conductor; otherwise use the furnace adapter board (see Functional 7). |
 | Transformer | Single R wire, so assume one furnace transformer powering all calls (**unconfirmed**) |
-| Existing Nest | Power-steals on these wires with no clicking or battery problems reported |
+| Existing Nest | Power-steals on these wires with no clicking or battery problems reported (not a design target; see Functional 7) |
 
 A later install at Sun Peaks is planned. Wires there (Stefan, 2026-12-10):
 `Rh`, `C`, `W1`, `Y1` — **C present, no G**. So the design must also run
-from a C wire (no power stealing needed there) and hide fan-only mode when no
+from a C wire and hide fan-only mode when no
 G wire is configured. Sun Peaks is **radiant** (no fan). Radiant needs a
 slower control strategy (long cycles, anticipation) and, for radiant cooling,
 dew-point protection using humidity. The design must keep equipment type,
@@ -47,9 +47,15 @@ sites) as a backstop; at Sun Peaks it is not expected to trigger.
 5. Home Assistant integration: setpoints, mode, fan, temperatures, humidity,
    equipment state, faults.
 6. Must keep controlling the house without Wi-Fi or Home Assistant.
-7. Power: one board supports both **steal mode** (no C wire, Mercer Island)
-   and **C-wire mode** (Sun Peaks). C-wire mode is set by the installer; the
-   device never assumes a C wire from a voltage reading alone.
+7. Power: **24 VAC C wire only; no power stealing** (Stefan, 2026-12-10, superseding the earlier steal-mode
+   requirement, because stealing is unreliable on modern electronic furnace boards and the design is open source
+   for many houses). Two supported paths:
+   - **C direct:** a real C conductor (Sun Peaks, or any house with a spare conductor).
+   - **C via furnace adapter:** a companion open-source adapter board at the furnace that turns a 4-wire run
+     (R, W, Y, G, no C) into R, C, W and a multiplexed Y/G on the thermostat side (the same idea as the ecobee
+     PEK or Nest Power Connector). Fan-only, cooling-only and fan + cooling must all still work.
+   The installer sets the power path; the device never assumes a C wire from a voltage reading alone. On C loss
+   all calls go off.
 8. Status shown on the device and in Home Assistant describes what the
    thermostat is **calling for**, not whether equipment is running, which it
    usually cannot observe.
@@ -60,9 +66,9 @@ sites) as a backstop; at Sun Peaks it is not expected to trigger.
 - Direct-equipment profile: compressor minimum off and minimum run time.
   Demand-signal profile: no plant protection (owned upstream).
 - Outputs go to a defined safe state on reset, brown-out or firmware hang.
-- Power stealing must not false-trigger any input (contactor coil or
-  electronic input) or cause audible chatter. Harvest from a wire stays
-  disabled until that wire's load is characterised.
+- The thermostat never passes current through an equipment input to power
+  itself (no power stealing). The adapter's Y/G multiplexing must not
+  false-trigger, chatter or half-energise any load it drives.
 - The furnace and the Sun Peaks plant keep their own safety controls; the
   thermostat only makes calls.
 - **The thermostat is not freeze protection.** "All calls off" is the safe
@@ -73,7 +79,7 @@ sites) as a backstop; at Sun Peaks it is not expected to trigger.
 
 ## Open
 
-- Furnace model and control board (W/Y/G input type and impedance).
+- Furnace model and control board (W/Y/G input type and impedance); spare conductor in the Mercer Island cable?
 - Heat pump / condenser contactor coil rating.
 - Sun Peaks zone-controller model and input ratings; existing freeze
   protection and alerting there.
