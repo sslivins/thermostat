@@ -47,21 +47,35 @@ sites) as a backstop; at Sun Peaks it is not expected to trigger.
 5. Home Assistant integration: setpoints, mode, fan, temperatures, humidity,
    equipment state, faults.
 6. Must keep controlling the house without Wi-Fi or Home Assistant.
-7. Power: power stealing from the control wires only, like the Nest.
+7. Power: one board supports both **steal mode** (no C wire, Mercer Island)
+   and **C-wire mode** (Sun Peaks). C-wire mode is set by the installer; the
+   device never assumes a C wire from a voltage reading alone.
+8. Status shown on the device and in Home Assistant describes what the
+   thermostat is **calling for**, not whether equipment is running, which it
+   usually cannot observe.
 
 ## Safety and protection (initial, to be refined in review)
 
 - Heat and cool calls must be mutually exclusive in hardware, not just firmware.
-- Compressor protection: minimum off time and minimum run time.
+- Direct-equipment profile: compressor minimum off and minimum run time.
+  Demand-signal profile: no plant protection (owned upstream).
 - Outputs go to a defined safe state on reset, brown-out or firmware hang.
-- Power stealing must not false-trigger the furnace, fan or compressor
-  contactor, or cause audible chatter.
-- The furnace keeps its own safety controls; the thermostat only makes calls.
+- Power stealing must not false-trigger any input (contactor coil or
+  electronic input) or cause audible chatter. Harvest from a wire stays
+  disabled until that wire's load is characterised.
+- The furnace and the Sun Peaks plant keep their own safety controls; the
+  thermostat only makes calls.
+- **The thermostat is not freeze protection.** "All calls off" is the safe
+  response when its control is untrustworthy, so unoccupied cold sites need
+  independent freeze protection and low-temperature alerting. Until that is
+  confirmed for Sun Peaks, Sun Peaks installation is on hold. The thermostat
+  adds its own persistent cold-room alert as a supplement.
 
 ## Open
 
 - Furnace model and control board (W/Y/G input type and impedance).
 - Heat pump / condenser contactor coil rating.
-- Behaviour on sensor or controller failure in cold weather (freeze risk at Sun Peaks).
+- Sun Peaks zone-controller model and input ratings; existing freeze
+  protection and alerting there.
 - Screen size and shape; always-on information vs wake on approach.
 - Repo is public; permanent product name to be chosen later.

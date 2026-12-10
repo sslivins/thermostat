@@ -129,7 +129,9 @@ unrestricted OTA within ≤ 2 W [assumption: transformer headroom].
 2. **Furnace characterisation** at Mercer Island: needs Stefan's approval for
    that specific test.
 3. **Custom PCB + enclosure + firmware**, bench validated.
-4. **Installation:** separate approval.
+4. **Installation:** separate approval. Sun Peaks is additionally on hold
+   until independent freeze protection and low-temperature alerting there is
+   confirmed (the thermostat is not freeze protection).
 
 ## Unresolved (inputs needed)
 
