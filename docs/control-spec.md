@@ -1,810 +1,950 @@
-# Control specification (draft v0)
+# Control specification (draft v1)
 
-Status: **proposal by hw-firmware for Gate 1 delta review** (issue #1,
-review findings 6, 7 and the BLE / Home Assistant part of 8). This is a
-specification only. No firmware exists, nothing has been built, simulated
-or measured, and no hardware or HVAC equipment has been touched.
+Status: **proposal by hw-firmware for Gate 1 delta review, round 2** (issue #1:
+delta findings 12 firmware side, 14, 15, and the open parts of 7, 8, 9).
+Specification only. No firmware exists. Nothing has been built, simulated or
+measured, and no hardware or HVAC equipment has been touched.
 
-Inputs: [requirements](requirements.md), [architecture v1](architecture.md),
-[power-stealing study](power-stealing-study.md), [UX direction](ux-direction.md)
-at `docs/gate1` `bdda4d4`, and the Gate 1 review on issue #1.
+Inputs: `docs/gate1` @ `fb15673` ([requirements](requirements.md),
+[architecture v2](architecture.md), [power study v2](power-stealing-study.md),
+[bench plan](bench-plan.md), [UX v1](ux-direction.md)), the delta review
+(issue #1 comment 7595342773) and the lead's ruling (7595359999).
 Target: ESP32-S3, ESP-IDF + LVGL (proposed, not final).
 
-Tags used for every number:
+**First bench baseline (lead ruling):** active Y1 chopping is **omitted**, so
+firmware has no chop path at all. The logic rail runs from **isolated DC
+injection**. The harvest and C-mode front ends are measured subcircuits only
+and are never the logic supply. Unpowered self-start from harvest or C is out
+of scope. Behaviour below that applies only to later revisions is marked
+**[later rev]**.
 
-- **[proposal]** a starting value chosen by firmware, with a rationale. Not a
-  fact. To be confirmed by the lead/Stefan, equipment documentation or bench data.
-- **[req]** from `requirements.md` (Stefan, 2026-12-10).
-- **[study]** from the power-stealing study, carrying its own tag.
-- **[open]** needs a decision or a fact; listed in §10.
-- **[derived]** calculated in this document; the calculation is shown.
+**Master-trip fault matrix:** hw-electronics is writing it on
+`docs/gate1-power2`. That branch was **not pushed** when this revision was
+written (checked 2026-12-10 ~10:20 Pacific). §5 therefore keys to the v2
+study §8.4–8.5 rows (F1–F15) and bench T-F tests, states what firmware does
+for each, and lists in §5.6 what the matrix must define. When the matrix
+lands, its row IDs, deadlines and latch rules govern and §5 is updated to
+match. Any conflict counts as a defect.
 
-Nothing in this document claims equipment behaviour. "Call" or "demand"
-means the thermostat closed its switch. Switch read-back shows the switch
-state, not that a furnace, compressor, fan, pump or plant is running.
+Tags: **[proposal]** firmware's starting value with its rationale, not a fact.
+**[req]** = `requirements.md`. **[study]** = power study v2 with its own tag.
+**[derived]** = calculated here, with the working shown. **[open]** = listed in
+§10. **[matrix]** = to be set by the hw-electronics fault matrix.
+
+"Call" or "demand" means that the thermostat commanded its switch. Read-back
+shows the state of the switch, not of the equipment. No state in this
+document claims that a furnace, condenser, blower, pump or plant is running.
 
 ---
 
-## 0. Scope and what this document does not decide
+## 0. Scope
 
-In scope: firmware control behaviour, protection timers, fault and recovery
-rules, dew-point backstop, BLE acquisition, Home Assistant contract, tests.
+In scope: firmware control behaviour, the shared state map, the scheduler and
+energy envelope, fault responses, dew-point backstop, BLE, the Home Assistant
+contract and tests.
 
 Owned elsewhere and only referenced here:
 
-- Electrical interface contract per profile, harvest, chopping, energy store,
-  hardware interlock and watchdog circuit (hw-electronics, findings 1–5, 8 power).
-  Where this spec needs something from hardware it is listed as a
-  **hardware dependency (HD-n)** in §9.
-- Screen wording and layout (hw-ux, finding 9). This spec gives the
-  **reason codes** the UI may show; it does not set wording.
-- Site facts and site-level protection (hw-lead / Stefan).
+- **hw-electronics:** interface contract, harvest, energy store, power-state
+  thresholds and admission energies, enable chain, watchdog, read-back, and
+  the master-trip fault matrix. Firmware needs from them are listed as
+  **HD-n** in §9.1.
+- **hw-ux:** words and layout. This spec defines signals and reason codes.
+  hw-ux checks UX §8 against §2 afterwards (lead ruling).
+- **hw-lead / Stefan:** site facts, owner policies and site holds.
 
 Not assumed:
 
-- That switching every output off is safe for every installation. It is the
-  safe *electrical* state; at an unoccupied cold site it is not a safe
-  *thermal* state (§5).
-- That Wi-Fi, Home Assistant or cloud is available. No control function
-  depends on them.
+- That all outputs off is a safe *thermal* state. It is the safe *electrical*
+  state. Sun Peaks stays on hold until independent freeze protection and
+  alerting are verified [req].
+- That Wi-Fi, HA or the cloud is present. No control function depends on them.
 
 ---
 
-## 1. Control architecture (firmware layers)
+## 1. Firmware structure and scheduler
+
+### 1.1 Layers
 
 ```
- sensors ──► [1 Sensing & selection] ──► T_ctrl, RH, quality, age
-                                         │
- setpoints, mode ──► [2 Demand controller] (replaceable; §8 hooks)
-                                         │ desired demand per channel + reason
-                                         ▼
-                 [3 Supervisor] timers, interlock, changeover, frost floor,
-                                dew-point, faults, energy policy
-                                         │ permitted outputs + reason codes
-                                         ▼
-                 [4 Output driver] W1 / Y1 / G, read-back, HW-watchdog service
+ sensors ─► [L1 Sensing & selection] ─► T_ctrl, RH, ages, quality
+ mode/SP ─► [L2 Demand controller] (replaceable; §8) ─► desired demand + reason
+            [L3 Supervisor] state map (§2), timers, prerequisites, frost,
+                            dew-point, admission, fault responses (§5)
+            [L4 Output driver] REQ/ARM pins, read-back evaluation, WDI
 ```
+
+- Only L3 writes L4. L2 cannot bypass L3. L3 can remove a demand at any time
+  for a protective reason, delay one for a timer or prerequisite, and add heat
+  demand only for the frost floor (§3.6).
+- Timers use the monotonic `esp_timer` clock, never wall time. SNTP time is
+  only for display, logs, HA and command freshness (§7.3).
+- L1–L3 are plain C with an injected clock, sensor feed and output model, so
+  the same code runs in host tests (§9.2).
+
+### 1.2 Scheduler (one envelope, replaces v0's "1 s complete loop")
+
+This reconciles the study's 10 s control wake (§5.2), the ≤ 2 s watchdog
+service bound (study §8.3) and v0's 1 s loop (delta finding 15).
+
+| Activity | Period / trigger | Work | Gates WDI? |
+|---|---|---|---|
+| **Fast tick** | every **1.0 s** [proposal], timer wake | Check ARM and REQ pin state against the L3 command. Check latched read-back fault flags. Run one timer step. Check that the last full tick is ≤ 12 s old. Then toggle WDI. | Yes, last step |
+| **Full tick** | every **10 s** [study §5.2] and on events | L1 evaluation (latest sensor values and ages), L2 demand, L3 supervisor, L4 command, state-map publish to UI/HA queues | Fast tick refuses to kick if no full tick has run for > 12 s |
+| Event ticks | sensor reading arrives, user or HA command, read-back IRQ, power-band change, BLE result | Full tick immediately | — |
+| Built-in T/RH read | 60 s in steal mode, 30 s with C/DC [proposal] | I²C read inside a full tick | — |
+| BLE windows | §6, through the BLE energy bucket | Radio | — |
+| Wi-Fi | ESP-IDF automatic light sleep, DTIM 3 [study] | — | — |
+
+Watchdog service:
+
+- WDI is a plain GPIO that only the control task toggles, as the last step of a
+  fast tick whose checks passed [study §8.3]. No peripheral, ISR or other task
+  drives it. A build-time check confirms that no LEDC/RMT/MCPWM/GPIO-matrix
+  route reaches WDI or ARM [study §8.3].
+- Kick period 1.0 s against the ≤ 2 s upper bound leaves ≥ 1 s for wake
+  jitter and blocking. The window's lower bound comes from the TPS3430
+  configuration [matrix/HD-1]. Firmware never kicks twice inside one window.
+- **Blocking budget:** no code path may block the control task for > 500 ms
+  [proposal]. Flash erase and write are the main risk because the cache is
+  disabled during SPI flash operations. NVS and OTA writes are therefore
+  chunked to ≤ 4 KB per operation and yield between chunks, and the OTA
+  writer runs at lower priority than the control task. Radio coexistence,
+  LVGL rendering and TLS handshakes run in other tasks at lower priority.
+- If a check fails, the control task does not kick. It clears ARM itself (the
+  second path) and records the reason. The window watchdog then clears ARM
+  independently (the first path) [study §8.3].
+
+Timer granularity: protection timers are checked on every fast tick (1 s), so
+a timer ends at most 1 s late. A late end is always the conservative
+direction for min-off, min-run and changeover.
+
+### 1.3 Energy envelope (steal mode; firmware's share)
+
+Rail figures come from study §5.2 unless derived. The power manager's
+admission (§2.4) governs. This table defines what firmware **adds** and caps.
+
+| Item | Rate | Energy | Average | Tag |
+|---|---|---|---|---|
+| Fast tick | 1 / s | ≤ 0.3 ms at 25 mA → ≤ 25 µJ | ≤ 25 µW | [proposal; study estimated ≈ 10 µW; bench measures] |
+| Full tick incl. sensor read | 1 / 10 s | 20 ms at 25 mA = 1.65 mJ | 0.17 mW | [study] |
+| BLE tracking, 4 sensors | 1 window / sensor / 10 min | 2 s nominal, 4 s worst | 4.1 / 8.2 mW | [study] |
+| BLE wide scan (reacquisition) | ≤ 1 / 2 h | 21.5 J | ≤ 3.0 mW | [study cap; derived 21.5 J / 7200 s] |
+| **BLE bucket (all BLE radio time)** | rolling 1 h | ≤ 40 J / h | ≤ 11.2 mW | [derived: (8.2 + 3.0) mW × 3600 s] |
+| Wi-Fi associated + HA traffic | continuous | — | 8.2–13.8 mW | [study, nominal–worst] |
+| HA state publishes | on change, ≥ 60 s apart per entity, plus a heartbeat every 5 min | inside the HA traffic figure | — | [proposal] |
+| Wi-Fi reconnect | backoff 30 s → cap 5 min | 0.83 J each | ≤ 2.8 mW at the cap | [study] |
+| Screen wake | per UX tiers | 15 J | — | [study] |
+| OTA | per §2.5 | ≈ 62 J | — | [study] |
 
 Rules:
 
-1. Layer 3 is the only path to layer 4. It can **remove** a demand at any time
-   for a protective reason, **delay** a demand for a timer, and **add** heat
-   demand only for the frost floor (§5.3). Layer 2 can never bypass layer 3.
-2. All timers use a monotonic boot-relative clock (`esp_timer`), never wall
-   time. SNTP time is only for display, logs and HA timestamps.
-3. The control loop runs at a fixed period, **1 s [proposal]** (fast enough for
-   timers and read-back checks, cheap in light sleep). Sensors update at their
-   own rates (§6); the controller uses the latest valid value and its age.
-4. The hardware watchdog (HD-1) is refreshed **only** by the control task at
-   the end of a complete loop iteration in which: sensors were evaluated, the
-   supervisor ran, the output command was written, and the read-back
-   consistency check did not find an unexplained mismatch. No ISR, timer
-   callback, LEDC/PWM peripheral or other task refreshes it. Autonomous PWM
-   must not keep outputs alive (review finding 4).
-5. Every permitted/blocked decision carries a **reason code** (§7.6) used by
-   the UI, HA and logs, so the screen can say *why* without guessing.
+- All BLE radio time (tracking windows, retries and wide scans) draws on **one
+  token bucket** of 40 J per rolling hour in steal mode. A window that the
+  bucket cannot pay for is skipped and counted as a miss. This one rule
+  replaces v0's separate per-tier caps.
+- Wide scans never exceed 1 per 2 h in steal mode in any tier [study §11.12].
+  In the Reduced tier there are no wide scans. In Critical and Floor there is
+  no BLE.
+- **No faster BLE reads during calls in steal mode.** v0 proposed 2-minute
+  reads during forced-air calls. That would add ≈ 5–10 mW per sensor, which
+  the study does not budget [derived: 93 mA × 3.3 V × (2–4 s / 120 s)]. It is
+  withdrawn. In steal mode the read interval stays 10 min. With C or DC
+  power it may be 2 min. Whether forced-air control at Mercer Island
+  should use the built-in sensor during calls is Q-B1.
+- Every activity above is reported per hour in a diagnostics counter (radio
+  time, wake count, kick count), so bench work can compare measurement with
+  this table.
 
 ---
 
-## 2. Equipment profiles and configuration
+## 2. Shared state map (firmware, UI and HA use the same signals)
 
-| Item | Direct equipment (Mercer Island) | Demand signal (Sun Peaks) |
+This is the single contract for delta finding 14. The UI and HA render these
+signals and derive nothing themselves. A state that this section marks
+**[provisional, disabled]** is not shipped behaviour. Firmware rejects or
+hides it until its owner decision is made.
+
+### 2.1 Top-level signals
+
+| Signal | Values | Owner |
 |---|---|---|
-| Terminals | Rh, W1, Y1, G; no C [req] | Rh, C, W1, Y1; no G [req] |
-| W1 means | Gas furnace heat call [req] | Heat demand to zone controller [req] |
-| Y1 means | Condenser (heat pump used for cooling only) [req]; whether Y1 lands on the contactor or on electronics is **[open]** (review finding 1) | Radiant cooling demand to zone controller [req] |
-| G | Fan, fan-only used often [req] | Not present; no fan behaviour anywhere [req] |
-| Delivery | Forced air | Radiant, lag of hours [req] |
-| Equipment protection by thermostat | Compressor min-off/min-run, furnace min-run, fan sequencing | None for plant (upstream owns it); demand min on/off only |
-| Dew-point backstop | Disabled (not radiant) | Enabled, configurable, not expected to fire [req] |
-| Power | Steal mode | C-wire mode |
-| Frost floor | Enabled, low default | Enabled, installer-locked (§5.3) |
+| `profile` | `direct`, `demand` | installer |
+| `delivery` | `forced_air`, `radiant` | installer |
+| `terminals` | set ⊆ {W1, Y1, G}, plus `c_attested`, `c_link` | installer + hardware link |
+| `mode` | `off`, `heat`, `cool`, `fan` (`fan` only if G is configured) | user, HA |
+| `control` | `normal`, `safe_mode`, `commissioning` | L3 |
+| `power` | §2.4 | power manager |
+| `frost` | `disabled`, `armed`, `active` | L3 |
+| `call[ch]` for each configured ch | §2.2 | L3 + L4 |
+| `out[ch]` | §2.3 | L4 |
+| `hold[ch]` | `{kind ∈ timer, condition, none; reason; remaining_s?}` | L3 |
+| `source` | `{id, value, age_s, state ∈ fresh, stale, fallback, none}` | L1 |
+| `ota` | §2.5 | OTA manager |
+| `alerts[]` | §5.4 | L3 |
+| `ha_link` | §7.2 | HA client |
+| `last_change` | `{origin ∈ local, ha, frost, installer; at}` | L3 |
 
-Configuration rules:
+The **effect query** `preview(mode', setpoint') → {per-channel call, hold}`
+is a pure function of L2 and L3 on the current state. The UI uses it for the
+predicted-effect line without acting (UX §8).
 
-- Profile, terminals present, delivery type, power mode and units are
-  **installer settings**, PIN-protected on device, not writable from HA by
-  default.
-- Validation at save time: Direct needs at least one of W1/Y1; Demand rejects
-  G. A profile whose terminal set fails validation cannot be activated.
-- Changing profile or terminals: all outputs off immediately (protective), all
-  timers reset to full lockout as after boot (§4.1), dew-point state reset.
-- Installer settings are stored twice (A/B records, each with schema version
-  and CRC32) separately from user settings (§5.5).
+### 2.2 Call state per channel
+
+Names follow the UX vocabulary (UX §4.0) so that no translation layer can
+drift.
+
+| `call[ch]` | Output commanded | Meaning | UX word |
+|---|---|---|---|
+| `NOT_CALLING` | off | No demand | Not calling |
+| `WAITING` | off | Demand present, held only by thermostat-owned timers; `remaining_s` exact | Waiting |
+| `HELD` | off | Demand present, blocked by a condition with no fixed end (reason) | Held |
+| `CALLING` | on | Commanded on; evidence in `out[ch]` | Calling for … (§2.3) |
+| `ENDING` | on | Demand ended, held on by min-run, `D_MIN_ON` or fan overrun; `remaining_s` exact | Ending |
+| `FAULTED` | off (or unknown if stuck) | Channel latched by a fault (§5) | Output fault / Unavailable |
+
+**WAITING ↔ HELD** (delta finding 7):
+
+- When a timer and a condition both hold a demand, the state is `HELD`. The
+  condition is what the user can act on, and its end time is unknown. Timers
+  keep running underneath, and `hold` carries the condition reason plus the
+  longest remaining timer as a secondary field.
+- When the condition clears (after its own hysteresis): if a timer still runs,
+  the state becomes `WAITING`; if not, prerequisites are checked (§3.5) and the
+  state becomes `CALLING`.
+- When a timer expires while a condition holds, the state stays `HELD`.
+- If demand drops while `WAITING` or `HELD`, the state becomes `NOT_CALLING`.
+  If demand rises again, the timers are re-evaluated, not restarted.
+
+### 2.3 Output confidence (commanded vs confirmed vs unknown)
+
+Per configured channel. Evaluated only on full-cycle evidence (≥ 2 half-cycles)
+[study §8.4]. An **AC reference** is evidence, independent of the channel
+itself, that 24 VAC is present: another configured channel that is off and
+reads line voltage on both polarities, or the R–C sense in C mode. The
+harvester sense counts once it qualifies [HD-3].
+
+| Commanded | Read-back | AC reference | `out[ch]` | Firmware response | UI/HA |
+|---|---|---|---|---|---|
+| on | ≈ 0 V both polarities | yes | `on_confirmed` | none | "Calling for …" |
+| on | ≈ 0 V both polarities | no | `on_unconfirmed` | Keep commanding. After 10 min [proposal], raise alert A70 "can't confirm calls". | "… call sent · can't confirm" |
+| on | line voltage, either polarity | any | `contradicted` | §5: channel off, latch [study §8.4] | Output fault |
+| off | line voltage, both polarities | — | `off_confirmed` | none | — |
+| off | neither polarity | yes | `contradicted` | §5: possible short → master trip [matrix] | Output fault |
+| off | neither polarity | no | `off_unknown` | No trip (could be no AC). Alert A71 "no 24 V on outputs" after 60 s. | "No 24 V detected" |
+| off | one polarity only | any | `contradicted` | §5: half-wave short → master trip | Output fault |
+| any | within the settling time after a REQ edge | — | `settling` | Decide after `t_settle` [HD-3] | Previous word |
+| channel not configured | ignored | never an AC reference | `not_configured` | Excluded from mismatch logic | Hidden |
+
+Rules:
+
+- **An unconfigured or absent channel never looks like a short.** Its read-back
+  is logged but feeds neither decisions nor references (delta finding 12).
+- **Commissioning check:** a channel can be configured only if, at
+  commissioning with all outputs off, it reads line voltage on both
+  polarities while an AC reference exists. That proves a load path is
+  present. After that, an off-channel ≈ 0 V reading means short **or** broken
+  wire, and both are faults. Read-back cannot tell these apart [study §8.4].
+- `on_confirmed` means the switch is closed and AC is present. It does not
+  mean the load draws current or the equipment runs.
+
+### 2.4 Power state (firmware view)
+
+Thresholds are hw-electronics' (HD-4). The band names follow study §7.3. The
+full power-state and admission table is being written by hw-electronics
+(delta finding 13). This table is firmware's behaviour per state and must
+match it.
+
+| `power` | Entry | Calls | Bursts (screen, Wi-Fi, BLE, OTA) | UI/HA |
+|---|---|---|---|---|
+| `dc_injected` | First bench build: logic rail from isolated DC; configuration flag | Normal | Normal; no energy tiers; tier logic exercised only by test hooks | "Bench power" |
+| `c_ok` [later rev] | Link fitted, settings agree, R–C voltage present [study §9.4] | Normal | Normal | "C wire: set by installer · voltage present" |
+| `c_lost` [later rev] | Link + setting, no R–C voltage | Control continues on the store. Calls follow the steal bands below. **No automatic switch to stealing** [study §9.4] | One alert publish if associated, then radio off. BLE off. Screen: minimal frame only. | Alert A21 (persistent) |
+| `c_mismatch` [later rev] | Link and settings disagree | All outputs off (commissioning fault) | Normal if powered | Alert E22 |
+| `steal_normal` [later rev] | Burst band above the Normal threshold | Normal; cooling only per admission (§3.7) | Admitted per joule test [study §7.4] | — |
+| `steal_reduced` [later rev] | Burst band below the Normal threshold | Normal | Touch wake only. No OTA. No wide BLE scans. Reconnect throttled. | Energy icon |
+| `steal_critical` [later rev] | Stack < 3.0 V (control reserve) | Heat and fan calls continue. **Cooling ends** (protective stop, A20). No new cooling starts. | No bursts except one minimal frame. Radio off. No BLE. | Minimal frame |
+| `steal_floor` [later rev] | Stack < 2.4 V (shutdown margin) | All calls end in order: Y1, then G, then W1. State persisted. | None | Dark |
+| `uvlo` | Stack ≤ 2.0 V: hardware clears ARM | Off (hardware) | — | — |
+| restart | After UVLO, MCU re-enabled at stack ≥ 3.3 V [study §7.5] | Boot rules (§3.8) | Per band | Alert A20 if it was a power stop |
+
+- The C-loss text in UX §3.6 ("steal harvest where verified") is **superseded**
+  by this table and by study §9.4: no fallback to stealing. UX needs to change.
+- At Sun Peaks, losing C most likely means the transformer is down, so the
+  zone controller is unpowered as well. Continuing to call on store energy
+  does no harm and preserves the alert.
+- Cold start from an empty store is excluded from the first bench design
+  (lead ruling) and behaves as **[later rev]**.
+
+### 2.5 OTA state and the single admission decision
+
+| `ota` | Meaning |
+|---|---|
+| `idle` | — |
+| `downloading(pct)` | Image being written to the inactive slot |
+| `ready_wait_idle` | Image verified; waiting for no call on any channel (including frost) |
+| `ready_wait_energy` | Waiting for the energy admission (steal) |
+| `restarting` | All calls off; rebooting |
+| `verifying` | New image running; self-test not yet passed (§5.5) |
+| `rolled_back(ver)` | Previous image restored; alert A30 |
+
+**One decision (delta finding 13, firmware side):**
+
+| Power | Download | Restart |
+|---|---|---|
+| `dc_injected`, `c_ok` | Any time; aborted if the blocking budget would be exceeded | Only when all channels are `NOT_CALLING` |
+| `steal_*` [later rev] | Only when all channels are `NOT_CALLING` **and** the burst band holds ≥ 1.5 × E_OTA,measured plus the energy committed to calls [study §7.4]. A demand that appears aborts the download (resumable); the call is never delayed for OTA. | Same condition, re-checked |
+| `c_lost`, `c_mismatch` | Never | Never |
+
+The "store ≥ 80 %" rule in architecture v2 and UX §3.6/§4.13 is replaced by
+this joule test. Those documents need updating.
+
+### 2.6 Off, frost floor and safe mode
+
+| Situation | Heat calls | Cool/fan calls | Shown |
+|---|---|---|---|
+| `mode = off`, frost `disabled` | none | none | "Off" |
+| `mode = off`, frost `armed` | Only if the frost floor triggers (§3.6) | none | "Off · frost protection 7°" |
+| `mode = off`, frost `active` | W1 `CALLING` with reason `R_FROST` | none | "Off · calling for heat (frost protection)" + alert A60 |
+| `mode = cool` or `fan`, frost `active` | W1 per §3.6 (cooling ends first) | Cooling `HELD` with `R_FROST`; G stays on in fan mode | as above |
+| `control = safe_mode` | **none, frost included** | none | Alert E21; all off |
+| `power = steal_floor` / `uvlo` | none (energy) | none | Dark |
+
+- **Safe mode stays all-off.** There is no frost-only path; the lead and the
+  reviewer closed Q-F3 that way.
+- In HA, `hvac_mode` stays `off` while `hvac_action` is `heating`, and the
+  attribute `call_reason: frost` explains why.
+- The frost floor is a supplement. It is not freeze protection (§5.7).
+
+### 2.7 Configuration and commissioning
+
+- Profile, terminals, delivery type, power mode, units, frost settings and
+  the dew-point configuration are **installer settings**: PIN-protected on the
+  device, and not writable from HA unless the installer allows it.
+- Validation: the direct profile needs at least one of W1/Y1; the demand
+  profile rejects G. The commissioning check of §2.3 must pass for each
+  configured channel, and in C mode the link and setting must agree.
+- `control = commissioning` while installer settings are being edited or
+  checked: ARM is clear and all outputs are off. Leaving commissioning
+  applies boot rules (full lockout, §3.8).
 
 ---
 
-## 3. State machines and transitions
+## 3. Control behaviour per profile
 
 ### 3.1 Modes
 
 | Mode | Direct | Demand |
 |---|---|---|
-| Heat | ✓ | ✓ |
-| Cool | ✓ | ✓ |
-| Fan (fan-only) | ✓ only if G configured | — (hidden: no G) |
-| Off | ✓ | ✓ |
-| Auto (heat/cool) | not in v1 [open, UX Q] | not in v1 |
+| Heat, Cool, Off | ✓ | ✓ |
+| Fan (fan-only) | ✓ only if G is configured | — (no G) |
+| Auto | not in v1 [open, UX] | not in v1 |
 
-"Off" still runs the frost floor (§5.3) unless the installer disables it.
+### 3.2 Direct equipment profile (Mercer Island)
 
-### 3.2 Call (demand) states per channel
+Hysteresis, forced air [proposal; rationale unchanged from v0]:
 
-Each output channel (W1, Y1, G) has its own state. Names match the UX status
-vocabulary where one exists.
+| Parameter | Value |
+|---|---|
+| Heat demand on / off | T_ctrl ≤ SP − 0.3 °C / T_ctrl ≥ SP + 0.2 °C |
+| Cool demand on / off | T_ctrl ≥ SP + 0.3 °C / T_ctrl ≤ SP − 0.2 °C |
 
-| State | Output | Meaning |
+Protection timers [proposal; replace with OEM values, Q-T1]:
+
+| Timer | Value | Applies |
 |---|---|---|
-| `IDLE` | off | No demand. |
-| `WAITING` | off | Demand present, held by a timer with a known end (min-off, changeover, boot hold). |
-| `PAUSED` | off | Demand present, held by a condition with no fixed end (dew-point, invalid sensor, fault, energy). |
-| `CALLING` | on | Switch commanded on and read-back consistent. UI wording "Heating/Cooling" is UX's call; it means *call active*, not equipment confirmed. |
-| `STOPPING` | on | Demand ended, held on by a min-run or fan-overrun timer. |
-| `FAULTED` | off (or unknown if stuck) | Channel fault (§5.2). |
+| `Y_MIN_OFF` | 5 min | After every Y1 off, and from every boot |
+| `Y_MIN_RUN` | 5 min | Ends on satisfaction or user change; never on a protective stop |
+| `Y_CYCLES` | ≤ 3 starts / rolling 60 min | Extra starts are `WAITING` (cycle limit) |
+| `W_MIN_RUN` | 4 min | As `Y_MIN_RUN` |
+| `W_MIN_OFF` | 2 min | After every W1 off, and from every boot |
+| `CHANGEOVER` | 5 min after the last W1 or Y1 off before the other starts | Both directions; in addition to `Y_MIN_OFF` and the hardware 50 ms break-before-make |
+| `BOOT_HOLD` | 60 s | All channels |
+| `FAN_OVERRUN` | 0 s default, range 0–300 s | G after a Y1 call ends |
 
-Transitions (all channels; timer names per profile in §3.3/§3.4):
+Fan: the furnace board runs the blower in heat [assumption, Q-T1]. G is
+asserted for cooling and fan-only, and with heat only if "fan with heat" is
+set by the installer.
 
-| From | Event | To | Notes |
-|---|---|---|---|
-| IDLE | demand ↑, all holds clear | CALLING | |
-| IDLE | demand ↑, a timer holds | WAITING | countdown = largest remaining timer |
-| IDLE | demand ↑, a condition holds | PAUSED | reason code |
-| WAITING | timers expire, no condition | CALLING | |
-| WAITING / PAUSED | demand ↓ | IDLE | |
-| PAUSED | condition clears (with its hysteresis) | WAITING or CALLING | timers re-checked |
-| CALLING | demand ↓, min-run not met | STOPPING | |
-| CALLING | demand ↓, min-run met | IDLE (or STOPPING for fan overrun) | |
-| STOPPING | min-run met / overrun done | IDLE | |
-| STOPPING | demand ↑ again | CALLING | no new cycle counted |
-| CALLING / STOPPING | **protective stop** (§3.6) | PAUSED or FAULTED | immediate; min-run ignored |
-| any | channel fault | FAULTED | §5.2 |
+Mode changes mid-call (unchanged from v0, using v1 names): Heat→Off and
+Cool→Off go through `ENDING` until min-run is met. Heat↔Cool ends the old call
+via `ENDING`, then the new one is `WAITING` for `CHANGEOVER` (and `Y_MIN_OFF`
+for Y1). Fan→Off turns G off immediately. Cool→Fan: Y1 goes through `ENDING`
+and G stays on. Min-run applies to user changes and never to protective stops.
 
-### 3.3 Direct equipment profile (Mercer Island)
+### 3.3 Demand signal profile (Sun Peaks)
 
-**Thermostat demand (hysteresis), forced air**
+| Parameter | Value [proposal] |
+|---|---|
+| Heat demand on / off | T_ctrl ≤ SP − 0.3 °C / ≥ SP − 0.1 °C |
+| Cool demand on / off | T_ctrl ≥ SP + 0.3 °C / ≤ SP + 0.1 °C |
+| `D_MIN_ON` | 20 min. Overridden by user Off (not equipment protection) and by any protective stop. |
+| `D_MIN_OFF` | 10 min, and from every boot |
+| Heat ↔ cool changeover | 60 min, **subject to the zone controller / ECO-0600 rule [open, Q-T3]**; the plant's rule wins |
+| `BOOT_HOLD` | 60 s |
 
-| Parameter | Value | Rationale |
-|---|---|---|
-| Heat demand on / off | T_ctrl ≤ SP − 0.3 °C / T_ctrl ≥ SP + 0.2 °C [proposal] | ≈ 0.9 °F total band, typical for forced air; slightly asymmetric because the furnace board's fan-off delay adds heat after the call ends. Tune on site. |
-| Cool demand on / off | T_ctrl ≥ SP + 0.3 °C / T_ctrl ≤ SP − 0.2 °C [proposal] | Mirror. |
-| Minimum T_ctrl resolution | 0.1 °C | SHT4x and BTHome both report ≥ 0.01 °C; 0.1 °C avoids noise-driven toggles. |
-| Sensor read rate during an active call | ≤ 2 min when the control source is BLE [proposal] | A 10-min read during a forced-air call can overshoot by more than the band. Energy cost must be accepted by hw-electronics (HD-4). |
+There are no compressor timers and no plant protection [req].
 
-**Protection timers**
+### 3.4 Precedence (highest first)
 
-| Timer | Value | Applies to | Rationale |
-|---|---|---|---|
-| Compressor min-off `Y_MIN_OFF` | 5 min [proposal] | Y1 after any Y1 off, and from **every boot** | Common anti-short-cycle value (also architecture v1); lets refrigerant pressures equalise. Replace with the condenser manual's value once the model is known [open]. |
-| Compressor min-run `Y_MIN_RUN` | 5 min [proposal] | Y1, ends on satisfaction or user change only | Oil return and avoiding short cycles. Condenser manual [open]. |
-| Compressor max cycles | 3 starts / rolling 60 min [proposal] | Y1 | Second guard against short cycling if hysteresis is set narrow. Excess → `WAITING` (cycle limit). |
-| Furnace min-run `W_MIN_RUN` | 4 min [proposal] | W1, ends on satisfaction or user change only | Lets the heat exchanger get past condensing temperature; avoids ignition-only cycles. Furnace manual [open]. |
-| Furnace min-off `W_MIN_OFF` | 2 min [proposal], and from every boot | W1 | Limits ignition cycles in a reboot loop and in rapid user toggling. |
-| Heat ↔ cool changeover `CHANGEOVER` | 5 min [proposal] after the last W1 or Y1 off before the other may start | W1→Y1, Y1→W1 | Avoids cooling into a hot heat exchanger / blower post-purge and heat immediately after a compressor stop; additive to `Y_MIN_OFF`. Hardware interlock still enforces no overlap (HD-2). |
-| Boot hold `BOOT_HOLD` | 60 s [proposal] | all channels | Sensor settling, settings load, read-back baseline, HW watchdog armed before any call. |
+1. Hardware: reset, UVLO, watchdog, ARM, interlock, break-before-make,
+   master trip (independent path) [study §8.2; matrix].
+2. `control = safe_mode` → all off (§5.2).
+3. Channel faults → latched off per §5 and the matrix.
+4. Protective conditions → immediate stop, min-run ignored: dew-point inhibit
+   (§4), invalid T_ctrl for cooling, energy stop (§2.4), G not confirmed
+   during cooling (§3.5), configuration change, commissioning.
+5. Frost floor heat demand (§3.6). It overrides mode, not levels 1–4.
+6. Prerequisites and timers (§3.5, §3.2/3.3).
+7. User mode/setpoint (local or HA, last writer wins).
+8. L2 demand.
 
-**Fan (G) sequencing**
+### 3.5 Start prerequisites (delta finding 7)
 
-The furnace board, not the thermostat, runs the blower during heat (gas
-furnace "fan type: gas" behaviour [assumption; confirm with furnace board,
-open]). The thermostat drives G for cooling and fan-only.
+A channel moves to `CALLING` only when **all** of its rows hold in the same full
+tick. Otherwise it is `WAITING` (timer rows) or `HELD` (condition rows). The
+failing row with the highest precedence sets the reason.
 
-| Situation | G behaviour | Rationale |
-|---|---|---|
-| Fan mode | G on until mode changes (optional timer, UX Q2 [open]) | Fan-only used often [req]. |
-| Cool call | G asserted at the same loop tick as Y1, or before it (`G_LEAD` = 0 s [proposal]) | Blower must run with the compressor; coil freeze risk otherwise. |
-| End of cool call | G held for `FAN_OVERRUN` = 0 s default, range 0–300 s [proposal] | Many furnace boards already add a cooling fan-off delay; adding our own doubles it and re-evaporates coil moisture. Default 0 until the board is known [open]. |
-| Heat call | G not asserted by default; installer option "fan with heat" for electric/air-handler systems | Gas furnace board controls blower; asserting G with W1 is unnecessary. |
-| Fan mode + frost floor heat | G stays on, W1 on | Normal "fan on" with heat on a furnace. |
-| Mode Fan → Cool | G stays on; Y1 after `Y_MIN_OFF` / `CHANGEOVER` | |
-| Mode Cool → Fan | Y1 → `STOPPING` until `Y_MIN_RUN`, G stays on | |
-| G read-back conclusively off while Y1 calling | **protective stop** of Y1, fault `F_G_OPEN` | Compressor without blower risks coil icing. Detection limits per HD-3. |
+| Prerequisite | W1 | Y1 | G | Kind |
+|---|---|---|---|---|
+| `control = normal`, ARM set, boot self-test passed this boot | ✓ | ✓ | ✓ | condition |
+| Channel configured, not `FAULTED`; master not tripped | ✓ | ✓ | ✓ | condition |
+| `BOOT_HOLD` elapsed | ✓ | ✓ | ✓ | timer |
+| Own min-off elapsed (`W_MIN_OFF` / `Y_MIN_OFF` / `D_MIN_OFF`) | ✓ | ✓ | — | timer |
+| `CHANGEOVER` since the other of W1/Y1 last ended | ✓ | ✓ | — | timer |
+| Other of W1/Y1 is `out = off_confirmed` (or `off_unknown` with no AC reference anywhere) for ≥ 2 full cycles | ✓ | ✓ | — | condition |
+| `Y_CYCLES` not exceeded | — | ✓ (direct) | — | timer |
+| Valid T_ctrl, i.e. source state `fresh` or `stale` (frost: any frost-eligible valid source) | ✓ | ✓ | — (fan-only needs no temperature) | condition |
+| Dew-point backstop not inhibiting (if enabled) | — | ✓ | — | condition |
+| Energy admission for cooling (steal, §3.7) | — | ✓ | — | condition |
+| **Direct + G configured: G `on_confirmed` for ≥ 2 full cycles** | — | ✓ | — | sequence |
 
-**Mode changes mid-call (direct)**
+**G then Y1 sequence (direct, G configured):**
 
-| Change | W1 | Y1 | G |
-|---|---|---|---|
-| Heat → Off | `STOPPING` until `W_MIN_RUN`, then off | — | unchanged (off) |
-| Heat → Cool | as Heat → Off; Y1 `WAITING` for `CHANGEOVER` and `Y_MIN_OFF` | | G with Y1 when it starts |
-| Heat → Fan | as Heat → Off | — | on immediately |
-| Cool → Off | — | `STOPPING` until `Y_MIN_RUN`, then off | off after `FAN_OVERRUN` |
-| Cool → Heat | W1 `WAITING` for `CHANGEOVER` | as Cool → Off | as Cool → Off |
-| Cool → Fan | — | as Cool → Off | stays on |
-| Fan → Off | — | — | off immediately (no protection need) |
-| Setpoint change | demand re-evaluated; min-run/min-off still apply | | |
+1. With the Y1 prerequisites met except G, command G on.
+2. When G reads `on_confirmed` (≥ 2 full cycles, about 33 ms at 60 Hz), command
+   Y1 on in the next fast tick. The effective G lead is ≤ 1 s.
+3. If G is not `on_confirmed` within 2 s: G off, Y1 not started, G channel
+   fault (E14), and cooling `HELD` with `R_G_NOT_CONFIRMED`.
+4. If G is `on_unconfirmed` (no AC reference), Y1 still does not start
+   [proposal]: without a confirmed blower call the compressor may run with no
+   airflow. This can only happen if every other configured channel is
+   unusable as a reference, which is itself alert A71.
+5. During a Y1 call, if G becomes `contradicted`: protective stop of Y1
+   (min-run ignored) and fault E14.
+6. End of the call: Y1 off first, then G after `FAN_OVERRUN`.
 
-Min-run applies to a user change, not only to satisfaction. That is the
-single rule for both screen and HA, replacing the "immediate changeover" vs
-"minimum run" inconsistency noted in review finding 7. The UI shows
-`STOPPING` with the remaining time. **Min-run never applies to a protective
-stop** (§3.6).
+### 3.6 Frost floor transitions (delta finding 7)
 
-### 3.4 Demand signal profile (Sun Peaks)
+- `frost = armed` when enabled and a heat output exists. Input: the minimum
+  of the valid frost-eligible sources. `FROST_SP`: 7 °C at Sun Peaks, 5 °C at
+  Mercer Island [proposal, Q-F4]; hysteresis ±0.5 °C.
+- **armed → active** when T_frost ≤ FROST_SP − 0.5 °C:
+  - Mode heat: no effect beyond a heat demand that already exists.
+  - Mode off or fan: W1 demand with `R_FROST`, subject to §3.5.
+  - Mode cool with Y1 `CALLING`: cooling demand ends and Y1 goes through
+    `ENDING` (min-run is honoured; a few minutes do not matter for frost).
+    Then `CHANGEOVER`, then W1. Cooling stays `HELD (R_FROST)` until frost
+    clears. In the demand profile the 60 min changeover applies, unless Q-T3
+    sets a different plant rule.
+  - Mode cool, Y1 not calling: cooling `HELD (R_FROST)`, W1 per §3.5.
+- **active → armed** when T_frost ≥ FROST_SP + 0.5 °C and `W_MIN_RUN` /
+  `D_MIN_ON` is met. Then the mode's own behaviour resumes, including the
+  changeover back to cooling.
+- **Any → none:** with no valid frost-eligible source, frost cannot act. This
+  is alert A10, and §5.7 applies.
+- Frost never acts in safe mode, `steal_floor` or `uvlo`. In
+  `steal_critical`, frost heat continues, because heat calls are allowed
+  there [proposal].
 
-No compressor timers: the zone controller and ECO-0600 own pump, heat-pump
-and boiler protection [req]. The thermostat's own timers exist only to avoid
-pointless short demands to a slow radiant zone and to limit demand chatter
-during faults or reboot loops.
+### 3.7 Cooling energy admission (steal mode) [later rev; provisional, disabled]
 
-| Parameter | Value | Rationale |
-|---|---|---|
-| Heat demand on / off | T_ctrl ≤ SP − 0.3 °C / T_ctrl ≥ SP − 0.1 °C [proposal] | Ends early because radiant keeps delivering heat for hours after the demand ends (overshoot). Placeholder for the predictive controller (§8). |
-| Cool demand on / off | T_ctrl ≥ SP + 0.3 °C / T_ctrl ≤ SP + 0.1 °C [proposal] | Mirror. |
-| Demand min-on `D_MIN_ON` | 20 min [proposal] | Shorter demands deliver little to a slab and only cycle the zone pump. |
-| Demand min-off `D_MIN_OFF` | 10 min [proposal], and from every boot | Limits pump cycling, including in a reboot loop. |
-| Heat ↔ cool changeover | 60 min [proposal] | Avoids asking the plant to reverse while the slab still holds the opposite energy. **Whether, when and how often the zone controller / ECO-0600 permits heat↔cool reversal is [open]** (review finding 7); the plant's own rule wins. |
-| Sensor read rate | 10 min from BLE is acceptable [req]; C mode allows faster (§6) | Radiant lag ≫ read interval. |
-| Boot hold | 60 s [proposal] | As direct. |
+Per study §4.4, cooling without harvest runs on the store under an owner
+policy (T_max, features retained, minimum starting energy, visible stop).
+Stefan has **not** set T_max. Until he does, steal-mode builds treat
+cooling as **disabled**: cooling demand is `HELD (R_POLICY_UNSET)`, which is
+shown and reported, never silent. Once T_max is set:
 
-Mode changes mid-demand follow the direct table with `D_MIN_ON` in place of
-min-run and no fan rows. `D_MIN_ON` is *not* equipment protection and is
-therefore overridden by any user Off as well as by protective stops
-[proposal; rationale: a guest pressing Off at a slow site should see the
-demand end; nothing upstream is harmed]. Open for Stefan in §10.
+- A cooling call starts only if the burst band holds E(T_max, features) plus
+  the control reserve [study §4.4]. Otherwise `HELD (R_CHARGING)`,
+  "Cooling waiting · charging".
+- At the end of the burst band the call ends as a protective stop (A20).
+  `Y_MIN_OFF` follows. Cooling never restarts silently and is never cycled to
+  recharge.
 
-### 3.5 Reboot and power-loss recovery
+`dc_injected` and `c_ok` do not apply this admission.
 
-The device has no RTC battery [assumption, HD-5], so it cannot know how long
-it was off. Rules:
+### 3.8 Reboot and power-loss recovery
 
-1. Outputs are off in hardware during reset/boot (HD-1). Firmware does not
-   drive any output before `BOOT_HOLD` ends.
-2. **Every boot is treated as "every channel just stopped":** `Y_MIN_OFF`,
-   `W_MIN_OFF`, `CHANGEOVER` (both directions) and `D_MIN_OFF` start at boot.
-   This covers power loss, brown-out, watchdog reset, crash, OTA and rollback
-   uniformly; no persisted timestamp is trusted to shorten a lockout.
-3. Persisted (wear-levelled NVS, debounced): mode, setpoints, source selection,
-   fault log, reset-reason ring (last 16), boot counter in a rolling window,
-   cycle counters, `last_outputs` (which channels were on at the last
-   persisted point, diagnostic only).
-4. After boot hold the control loop resumes in the persisted mode with the
-   persisted setpoints. Faults that are latched (§5.2) stay latched.
-5. Reboot loop: ≥ 3 unplanned resets (watchdog, panic, brown-out) within
-   30 min [proposal] → fault `F_REBOOT_LOOP`. If the running image is a new
-   OTA image not yet confirmed, the bootloader rolls back (§5.6). If the
-   loop persists on the rolled-back image, firmware is **untrustworthy** and
-   enters safe mode (§5.1). The boot-time min-off timers already bound how
-   often a looping device can start the compressor (≤ 1 per `Y_MIN_OFF` +
-   uptime) or ignite the furnace.
+Unchanged from v0, using v1 names:
 
-### 3.6 Precedence
-
-Highest first. A higher rule always wins; min-run timers sit below every
-protective stop.
-
-1. **Hardware**: reset/brown-out/watchdog fail-off, W1/Y1 interlock (HD-1, HD-2).
-   Firmware cannot override.
-2. **Untrustworthy control → safe mode**: all calls off (§5.1).
-3. **Channel faults**: stuck, read-back mismatch, G-open-during-cool (§5.2).
-4. **Protective conditions**: dew-point inhibit (§4), invalid control sensor
-   for cooling, energy exhaustion stop (§5.4), configuration change.
-5. **Frost floor** heat demand (§5.3). Can override Off/Cool/Fan mode; cannot
-   override 1–4.
-6. **Protection timers**: min-off, changeover, boot hold, cycle limit (delay
-   a start), min-run / `D_MIN_ON` / fan overrun (delay a stop).
-7. **User mode and setpoint** (local or HA, last writer wins, §7.4).
-8. **Demand controller** output.
+- Outputs are off in hardware during reset and boot. Nothing is requested
+  before `BOOT_HOLD` and the boot self-test (§5.5).
+- Every boot counts as "every channel just stopped". All min-off and
+  changeover timers start at boot. No persisted timestamp may shorten a
+  lockout (no RTC is assumed, HD-5).
+- Persisted state: mode, setpoints, source selection, alerts (§5.4), reset
+  reasons, boot counter, cycle counters, latched faults, re-arm count.
+- Reboot loop: ≥ 3 unplanned resets in 30 min [proposal] → A50. If the new
+  OTA image is unconfirmed, it is rolled back. If the loop continues on the
+  rolled-back image, the device enters safe mode.
 
 ---
 
 ## 4. Dew-point backstop (radiant cooling)
 
-Purpose: stop cooling demand when a cooled surface could be below the dew
-point of the room air. At Sun Peaks the mixing valve already holds supply
-water above dew point using main-floor humidity [req], so this is a backstop
-for other radiant sites and should not fire there.
+At Sun Peaks the mixing valve keeps supply water above the dew point [req].
+The backstop is for other radiant sites, and at Sun Peaks it is a second
+line of protection. **This spec does not promise that it will not trip at
+Sun Peaks** (delta finding 7). With only a fixed commissioned surface bound,
+it can trip on humid days that the valve handles. It also trips whenever its
+inputs are too old.
 
-### 4.1 Inputs
+### 4.1 Inputs and maximum ages
 
-| Input | Source | Notes |
-|---|---|---|
-| Air T and RH | The zone's selected humidity source: built-in SHT4x or a BLE sensor flagged "humidity source" | Dew point is computed from the **same sensor's raw T and RH**. Self-heating changes a sensor's T and RH together and leaves its computed dew point roughly unchanged, so self-heating compensation must **not** be applied to T before this calculation [derived from psychrometrics; bench check in §9]. |
-| Coldest surface bound T_surf | Either (a) a measured supply-water or floor-surface temperature (optional wired NTC or BLE probe; hardware [open]), or (b) a **commissioned** lower bound entered by the installer: the lowest supply/surface temperature the system can deliver | Without (a), the backstop only knows a fixed bound, not the valve's current output. |
+Each input has its own **safety maximum age**. This is separate from the
+display thresholds (amber, fallback), which do not apply here.
 
-**Assumption, stated as required by review finding 7:** the zone air's
-humidity at the thermostat's sensor represents the air in contact with the
-cooled surfaces of that zone. Main-floor humidity, which the Sun Peaks mixing
-valve uses, is **not** surface-specific: bathrooms, entries, kitchens and
-rooms with open windows can be wetter. Neither the valve nor this backstop
-can verify every surface. Humidity alone cannot prove the margin.
+| Input | Source | Max age `DP_MAX_AGE` [proposal] | Rationale |
+|---|---|---|---|
+| Air T and RH, raw, from the **same** sensor | Built-in SHT4x | 3 min | 3 missed 60 s reads |
+| | BLE sensor flagged "humidity source" | 20 min | One missed 10-min read; humidity changes slowly, but the dew point drives a safety stop |
+| Surface bound T_surf, measured | Wired probe [HD-7/open] | 3 min | As built-in |
+| | BLE probe | 20 min | As BLE |
+| Surface bound T_surf, commissioned | Installer value plus a commissioning record (value, basis, who, date) | No age; invalid if the record is missing | Fixed bound |
 
-### 4.2 Margin
+Dew point is calculated from raw T and RH taken from one sensor in one read.
+Self-heating compensation is **not** applied first, because self-heating
+moves T and RH together and leaves the dew point almost unchanged (bench check,
+HD-6).
 
-```
-T_dp   = Magnus(T_air_raw, RH_raw)          a = 17.62, b = 243.12 °C
-margin = T_surf − T_dp
-```
+Assumption (stated): the humidity of the zone air at the chosen sensor
+represents the air at the cooled surfaces of that zone. Main-floor humidity is
+not surface-specific. Humidity alone cannot prove the margin.
 
-Sensitivity [derived]: at 25 °C / 60 % RH, T_dp ≈ 16.7 °C and
-dT_dp/dRH ≈ 0.26 °C per %RH. An RH error of ±2 %RH (order of a good digital
-sensor; SHT4x datasheet figure to be cited by hw-electronics, HD-6) gives
-≈ ±0.5 °C in T_dp, plus about ±0.2 °C from T.
+### 4.2 Margin, hysteresis, enable
 
-| Parameter | Value | Rationale |
-|---|---|---|
-| Inhibit when margin < `DP_MARGIN_ON` | 2.0 °C [proposal] | ≈ 0.7 °C sensor uncertainty + ≈ 1.3 °C allowance for spatial humidity variation and surface/bound uncertainty. Not validated; needs a qualified/commissioned bound per site. |
-| Release when margin ≥ `DP_MARGIN_ON + DP_HYST` for `DP_HOLD` | hysteresis 1.0 °C, hold 15 min [proposal] | Prevents chatter; humidity changes slowly. |
-| Profile enable | Demand profile with radiant cooling: on by default; Direct (forced air): off and hidden | Forced-air coil condensation is normal and drained. |
+`T_dp = Magnus(T_raw, RH_raw)` with a = 17.62 and b = 243.12 °C, and
+`margin = T_surf − T_dp`. Sensitivity: about 0.26 °C per %RH at 25 °C and
+60 % RH [derived, v0].
 
-### 4.3 Stale or missing inputs
+| Parameter | Value [proposal] |
+|---|---|
+| Inhibit when margin < `DP_MARGIN_ON` | 2.0 °C |
+| Release when margin ≥ 3.0 °C, continuously for 15 min | Hysteresis 1.0 °C, hold 15 min |
+| Enable | Demand profile with radiant cooling: on by default, installer may disable (logged). Direct/forced air: off and hidden. |
 
-When the backstop is enabled:
+### 4.3 Missing or old inputs
 
-- If the humidity source is stale (§6.4 thresholds), faulted, or T_surf is
-  not configured / its sensor is stale → cooling demand is **inhibited**
-  (`PAUSED`, reason `R_DP_INPUT_MISSING`), distinct from `R_DP_RISK`.
-- The inhibit cannot be overridden by the user or HA. The installer can
-  disable the backstop entirely (logged, shown in Settings and HA).
-- The backstop never adds a demand and never affects heating.
-
-Consequence for Sun Peaks: if the zone humidity sensor goes stale, cooling
-stops even though the valve would have coped. With only a fixed commissioned
-T_surf, a fixed bound may also fire on a humid day that the valve handles.
-"Should not fire at Sun Peaks" therefore needs either a measured supply
-temperature or a commissioned bound plus margin chosen with the site data.
-**[open, Q-DP1/Q-DP2]**
+If any input is past `DP_MAX_AGE`, faulted, or missing (no commissioning
+record), cooling is `HELD (R_DP_INPUT)` with alert A41. That is separate
+from `R_DP_RISK` (alert A40). Neither can be overridden from the UI or HA.
+Heating is never affected. The backstop never adds a demand.
 
 ---
 
-## 5. Failure and recovery rules
+## 5. Faults and responses (aligned to the master-trip matrix)
 
-### 5.1 Two classes of failure
+### 5.1 Two classes
 
-| Class | Examples | Rule |
-|---|---|---|
-| **Control untrustworthy** | Reboot loop after rollback; settings unreadable with no valid backup; installer profile invalid; output driver self-test fails; interlock inconsistency (both W1 and Y1 read on); HW watchdog cannot be serviced; control task overrun | **Safe mode: all calls off.** Persistent fault on screen and HA (if networking still works). No heat, including no frost floor, because the firmware cannot be trusted to bound a W1 call. Recovery only by installer action or verified restart (§5.7). |
-| **Only inputs, network or energy degraded** | Selected sensor stale; all BLE lost; built-in faulted but BLE valid; Wi-Fi/HA lost; Reduced/Critical energy tier | **Keep controlling** on the best valid source (§6.5); keep the frost floor; raise actionable faults; never depend on network. |
-
-Uncontrolled W1-on is never a fallback. Whether safe mode should retain a
-**minimal frost-only path** (W1 only, frost setpoint, `W_MIN_RUN`/`W_MIN_OFF`,
-built-in sensor only) is a trade-off between freeze risk and trusting a
-partly failed firmware **[open, Q-F3]**. Default in this spec: no.
-
-### 5.2 Fault table
-
-Latched faults need an acknowledgement and the condition to clear; transient
-faults clear automatically with hysteresis but stay in the persisted log.
-
-| Code | Condition | Action | Latched | Freeze impact |
-|---|---|---|---|---|
-| `F_SAFE_MODE` | §5.1 untrustworthy class | all calls off | yes, installer | **heat lost** |
-| `F_CFG_INVALID` | installer A and B records fail CRC/validation | safe mode | yes | heat lost |
-| `F_USER_CFG_RESTORED` | user settings A/B failed, defaults loaded | continue with defaults (frost floor and installer settings intact) | no (info) | none |
-| `F_STUCK_ON_<ch>` | channel commanded off, read-back conclusively on for > 5 s [proposal] (HD-3) | all other channels off; keep trying off; cannot stop it | yes | depends; W1 stuck on = overheat (furnace limit protects equipment, not comfort) |
-| `F_NO_RESPONSE_<ch>` | channel commanded on, read-back conclusively off for > 5 s | keep commanding (read-back may be the faulty part); report | no, but repeated → yes | heat may be lost |
-| `F_READBACK_INCONCLUSIVE` | read-back cannot decide (no Rh AC, zero crossing, chop) beyond its known limits | report; no action by itself | no | — |
-| `F_INTERLOCK` | W1 and Y1 both read on, or firmware attempted both | safe mode | yes | heat lost |
-| `F_G_OPEN` | Y1 calling, G conclusively off | protective stop of Y1 | yes | none |
-| `F_SENSOR_<src>` | a source stale/faulted (§6.4) | fall back (§6.5) | no | none if fallback exists |
-| `F_NO_TEMP` | no valid temperature source | all demands `PAUSED` (heat and cool); frost floor cannot act | no | **heat lost** |
-| `F_DP_INPUT` | §4.3 | cooling inhibited | no | none |
-| `F_HEAT_NOT_EFFECTIVE` | heat calling for `NP_T` with T_ctrl rise < 0.2 °C [proposal]: `NP_T` = 45 min forced air, 6 h radiant | alert only; keep calling | no | **early warning** of furnace lockout, zone-controller or plant failure |
-| `F_LOW_TEMP` | any frost-eligible valid source < `FROST_SP − 1 °C` for 30 min [proposal] | alert; frost floor already calling | no | alert |
-| `F_ENERGY_STOP` | §5.4 | calls stopped | no, repeated → yes | **heat lost while stopped** (direct only) |
-| `F_REBOOT_LOOP` | §3.5 | rollback, then safe mode | yes | heat lost |
-| `F_OTA_ROLLBACK` | new image failed self-test | info | no | none |
-
-Equipment lockouts (e.g. furnace ignition lockout, zone-controller fault,
-plant fault) are **not detectable** by the thermostat; only their effect is,
-via `F_HEAT_NOT_EFFECTIVE` and `F_LOW_TEMP`.
-
-All faults: shown on device using the UX error template with code (persistent
-line on Home until resolved), published to HA as a problem binary sensor plus
-fault code list, persisted in a 64-entry ring with boot-relative time and SNTP
-time when known.
-
-### 5.3 Frost floor (minimum heat)
-
-- Active whenever a heat output exists and the frost floor is enabled, in
-  **every mode including Off, Cool and Fan**. It adds heat demand only.
-- `FROST_SP` = 7 °C (≈ 45 °F) at Sun Peaks, 5 °C at Mercer Island
-  [proposal]. Rationale: margin above 0 °C at the sensor for colder exterior
-  walls and plumbing; MI is mild and occupied.
-- Hysteresis ±0.5 °C; uses the profile's own timers (`W_MIN_RUN`/`D_MIN_ON` etc.).
-- Input: the **minimum** of all valid sources flagged *frost-eligible*
-  (installer flag per sensor; a sensor placed outdoors or in a fridge must
-  not be eligible). Protects the coldest monitored room.
-- Installer setting at Sun Peaks: guests and HA cannot disable or lower it
-  below the installer minimum [proposal].
-- Needs at least one valid temperature. With `F_NO_TEMP` it cannot act. An
-  independent coarse temperature element on the board (separate from the
-  SHT4x) would let it act in that case **[open, HD-7]**.
-
-### 5.4 Energy exhaustion (steal mode only)
-
-Depends on hw-electronics' energy model (review findings 2–3); firmware side:
-
-- Power manager sheds screen, Wi-Fi and BLE before control, per UX tiers.
-- If stored energy falls to the **control reserve** (threshold from HD-4),
-  firmware performs a protective stop of all calls (min-run ignored), records
-  `F_ENERGY_STOP`, persists state, and waits in the Floor tier. It resumes
-  only above a restart threshold with hysteresis, then all boot-style
-  min-off timers apply.
-- This is visible and counted, never silent. Firmware never cycles cooling
-  to recharge as a strategy (review finding 2). If more than 2 energy stops
-  occur in 24 h [proposal], the fault latches.
-- At Sun Peaks (C mode) this does not apply; loss of C is a power loss.
-
-### 5.5 Persistence corruption
-
-- NVS records: installer (A/B), user (A/B), runtime counters, fault log. Each
-  record has schema version, sequence number and CRC32. Writes alternate A/B;
-  read picks the newest valid.
-- Setpoint/mode writes are debounced (30 s of no change [proposal]) to limit
-  flash wear from HA automations.
-- User settings both invalid → defaults, `F_USER_CFG_RESTORED`, control
-  continues (installer profile and frost floor are separate). Installer
-  settings both invalid → `F_CFG_INVALID`, safe mode: without a valid
-  profile firmware cannot know what Y1 drives.
-- Schema migration on OTA is forward-only and tested; the old image after
-  rollback must read records written by the new one or ignore them safely.
-
-### 5.6 Updates and rollback
-
-- ESP-IDF A/B OTA with app rollback. The restart step happens only when all
-  channels are `IDLE` (no demand at all, including frost floor) and, in steal
-  mode, in energy tier Normal with the store reserve hw-electronics sets
-  [study; review finding 3]. Download may proceed during a call if energy allows.
-- New image is marked valid only after self-test: settings loaded and
-  validated, built-in sensor read, output driver read-back baseline sane,
-  control loop ran 10 min [proposal] without watchdog or fault in the
-  untrustworthy class. Otherwise reboot → rollback → `F_OTA_ROLLBACK`.
-- After any OTA reboot, boot rules §3.5 apply (full lockout).
-
-### 5.7 Return to service
-
-| From | Requirement |
+| Class | Rule |
 |---|---|
-| Transient fault | Condition clears with its hysteresis; logged. |
-| Latched channel fault | Condition clears **and** user/installer acknowledges on device or via an HA button that the installer enabled. |
-| Safe mode | Installer action on device (service menu) or a power cycle followed by a clean boot. A second safe-mode entry within 24 h requires on-device installer action. |
-| After acknowledgement | All boot timers apply as if rebooted. |
+| **Control untrustworthy** → `safe_mode` | All calls off, frost included. Persistent alert. Re-arm per §5.3. |
+| **Inputs, network or energy degraded** | Keep controlling on the best valid source. Frost stays armed. Actionable alerts. |
 
-### 5.8 Per-site failure response
+### 5.2 Fault responses keyed to study §8.5 (to be re-keyed to the matrix)
+
+"HW" = independent hardware path. "FW" = firmware's response, which is always
+a second path and never the only containment. Deadlines marked [matrix] are
+set by hw-electronics; firmware states only its own.
+
+| Study row | Fault | HW containment | FW detection | FW response (deadline) | Latch / re-arm | Test |
+|---|---|---|---|---|---|---|
+| F1 | CPU hang, peripheral still running | Watchdog → ARM cleared, master open [matrix deadline] | — (FW is hung) | On next boot: reset reason → alert A50 count | ARM re-armed only after self-test | T-F1 |
+| F2 | Watchdog stuck "OK" | — | Boot self-test: deliberately miss a kick, expect ARM to clear | Self-test fail → `safe_mode`, E15 | Latched; installer | T-F2 |
+| F3 | Interlock output stuck (W1 enabled with Y1 requested) | Master opens on read-back mismatch [matrix] | Y1 REQ while W1 is not `off_confirmed` is prevented by §3.5. Any W1 and Y1 both not `off_*` → mismatch | Clear ARM ≤ 100 ms after full-cycle evidence [proposal]; `safe_mode`, E11 | Latched; installer | T-F3 |
+| F4 | Dead-time timer short | — (bench measurement) | §3.5 requires the previous channel `off_confirmed` for ≥ 2 full cycles before the next REQ, so firmware never relies on the RC dead time | — | — | T-F4 |
+| F5 | Channel MOSFET short (one or both) | Master opens [matrix] | `contradicted` while off (§2.3) | Clear ARM ≤ 100 ms; channel `FAULTED`, E12/E13/E14 | Latched; §5.3 | T-F5 |
+| F6 | Master MOSFET short | Channel switches still control | Boot proof test **[gap G1]** | Proof-test fail → no ARM; `safe_mode`, E10 | Latched; installer | T-F6 |
+| F7 | Gate drive secondary stuck on | Master opens [matrix] | As F5 | As F5 | As F5 | T-F7 |
+| F8 | TVS short | PTC/fuse only above clearing current **[gap G4]** | Off channel `contradicted` | As F5. Alert says the call **cannot be stopped by the thermostat** if the master is also ineffective. | Latched | T-F8 |
+| F9 | TVS open | Avalanche rating | — | — | — | T-F9 |
+| F10 | Chop stuck | **N/A: chopping omitted** | — | — | — | — |
+| F11 | Store UVLO during a call [later rev] | Supervisor clears ARM at 2.0 V | Band thresholds before UVLO (§2.4) | Calls end in order; alert A20; boot lockout on restart | Auto when energy returns; latched after > 2 in 24 h | T-F11 |
+| F12 | Boot glitch | ARM sequence and pin choice | — | REQ low until `BOOT_HOLD` ends | — | T-F12 |
+| F13 | Miswire (W/Y swap, R on a call terminal, call wire on C) | C path default-off | Commissioning check (§2.3) and C consistency (§2.4) | `commissioning` blocks ARM; E22 | Installer | T-F13 |
+| F14 | Backfeed on an off channel | — | Unexpected pattern, e.g. a one-polarity or out-of-phase reading | Treat as `contradicted` → master trip | Latched | T-F14 |
+| — | Commanded on, reads line voltage (switch not conducting) | — | `contradicted` while on | Channel REQ off, `FAULTED` (E12–E14). Do **not** keep commanding (replaces v0). | Latched; §5.3 | [matrix] |
+| — | No AC reference (`off_unknown` / `on_unconfirmed`) | — | §2.3 | No trip. A71/A70. Calls continue; UI shows "can't confirm". | Auto-clear | [matrix] |
+
+Replaced from v0: no more "> 5 s before stuck-on", no more "keep commanding a
+non-responding output", and no more "no action on inconclusive". Each case
+now has a defined response.
+
+Overlap: in normal operation W1/Y1 overlap is **zero** (hardware interlock plus
+the §3.5 confirmed-off rule). Firmware takes no credit for containing overlap
+in a fault case. Whether any single-fault overlap allowance exists, and how
+long it may be, is for the matrix and requirements to define **[gap G3]**.
+Firmware's ≤ 100 ms ARM clear is a second path only.
+
+### 5.3 Latch and re-arm authority
+
+| Fault class | Who may re-arm | Conditions |
+|---|---|---|
+| Channel or master `contradicted`, interlock, watchdog self-test | Installer on the device (service menu, PIN), never HA | Condition gone, boot-style self-test (watchdog miss, master proof test [G1], read-back baseline) passes |
+| Second trip of the same class within 24 h | Installer, after a power cycle | As above, with the fault log reviewed on screen |
+| Energy stop, A70/A71, sensor and network alerts | Automatic when the condition clears, with hysteresis | — |
+| `safe_mode` from a reboot loop or invalid configuration | Installer | Valid configuration and a clean boot |
+
+After any re-arm, boot rules apply (full lockout, §3.8).
+
+### 5.4 Alerts (persisted, shared with UI/HA)
+
+`alert{code, severity, started_at, cleared_at?, acked, report ∈ {not_sent,
+sent_to_broker, ha_acknowledged}, reported_at?}` is stored in NVS (A/B with
+CRC) and survives restart and power loss (UX §4.17). `reported_at` is set
+**only** on `ha_acknowledged` (§7.3).
+
+Proposed code table (hw-ux owns the wording and may renumber):
+
+| Code | Alert | Class |
+|---|---|---|
+| A10 | No valid temperature: all temperature-dependent calls off (fan-only continues) | degraded |
+| A11 / A12 | Built-in sensor fault / BLE sensor lost | degraded |
+| A20 | Calls stopped: power (energy stop, UVLO) [later rev] | degraded |
+| A21 | No power on the C wire [later rev] | degraded |
+| A30 | Update rolled back | info |
+| A40 / A41 | Dew-point backstop holding cooling / input too old or missing | degraded |
+| A50 | Repeated restarts | degraded → safe mode |
+| A60 | Room cold (frost floor active or T below limit) | degraded |
+| A61 | Heat demand not effective (§5.7) | degraded |
+| A70 / A71 | Can't confirm calls / no 24 V detected on outputs | degraded |
+| E10 | Master cut-off fault | untrustworthy |
+| E11 | Interlock fault | untrustworthy |
+| E12 / E13 / E14 | W1 / Y1 / G output fault | channel |
+| E15 | Watchdog self-test failed | untrustworthy |
+| E20 | Installer configuration invalid | untrustworthy |
+| E21 | Safe mode | untrustworthy |
+| E22 | C wire / link / settings mismatch, or commissioning failure | untrustworthy |
+
+### 5.5 Persistence, OTA self-test
+
+- NVS records (installer A/B, user A/B, alerts, counters) carry a schema
+  version, a sequence number and CRC32. Both user copies bad → defaults plus
+  an info alert; control continues. Both installer copies bad → E20,
+  `safe_mode`.
+- Writes are debounced (30 s) and chunked (§1.2 blocking budget).
+- Boot self-test: settings valid, watchdog miss test (F2), master proof test
+  (F6, [G1]), read-back baseline consistent with the commissioning record, a
+  built-in sensor read. An OTA image is marked valid only after this passes
+  and the control loop then runs 10 min with no fault of the untrustworthy
+  class. Otherwise: rollback, A30.
+
+### 5.6 Gaps the hw-electronics matrix must close
+
+| Gap | Needed |
+|---|---|
+| G1 | An **observable** master proof test. With the channels off, the voltage across them does not show a shorted master (delta finding 12). A read-back point between the master and the channel switches, or an equivalent, plus the firmware sequence and pass criteria. |
+| G2 | The trip source and deadline for each row. Which faults the independent hardware path trips on its own, and which need firmware. The firmware ARM-clear deadline (proposed ≤ 100 ms) must be accepted or replaced. |
+| G3 | Whether any single-fault W1/Y1 overlap allowance exists, its bound, and the bench criterion (T-F3 currently allows a half-cycle that full-cycle diagnosis cannot prove). |
+| G4 | A shorted TVS on a normal coil may not clear the fuse. Containment, and the honest alert text, when neither the master nor the fuse removes the call. |
+| G5 | Read-back `t_settle` after REQ edges, and the AC-reference rules: which sense points qualify (harvester sense, R–C sense), with what thresholds. |
+| G6 | Master trip latch: hardware-latched until firmware re-arm, or re-armable by firmware alone? This spec assumes hardware-latched, with re-arm only through the ARM sequence after self-test. |
+| G7 | Absent or unconfigured channels: confirm the hardware treats them the same way (no master trip from an unloaded G). |
+
+### 5.7 Per-site response and limits
 
 | Event | Mercer Island (direct, steal, occupied, mild) | Sun Peaks (demand, C, may be unoccupied, freeze risk) |
 |---|---|---|
-| Thermostat power loss / long outage | Outputs off (HW). Nothing the thermostat can do or report. | Same. **Freeze risk unmanaged by the thermostat.** |
-| Power returns | Boot hold, full lockout, resume persisted mode. | Same; frost floor resumes after boot hold. |
-| Repeated reboot | Rollback, then safe mode (no heat). | Same. **Freeze risk.** |
-| Bad/default user settings | Defaults, frost floor on, fault. | Same; installer frost setting preserved. |
-| Bad installer settings | Safe mode. | Safe mode. **Freeze risk.** |
-| Selected sensor stale | Fall back (§6.5). | Same. |
-| No valid temperature | All demands paused; fault. | Same. **Freeze risk** unless HD-7 exists. |
-| Stuck-on output | Others off; fault. | Same; a stuck W1 demand keeps the zone heating (zone controller/plant limits apply). |
-| Output does not respond | Keep commanding; fault. | Same. |
-| Furnace / plant lockout | Not detectable; `F_HEAT_NOT_EFFECTIVE` after 45 min. | Not detectable; `F_HEAT_NOT_EFFECTIVE` after 6 h, `F_LOW_TEMP`. |
-| Wi-Fi / HA lost | Control unaffected; no remote alerts. | Same; **no remote alerts from the thermostat.** |
-| Energy exhaustion | Calls stopped, resumes when recharged. | N/A (C wire). |
+| Thermostat power loss | Outputs off (hardware). Nothing to do or report. | Same. **Freeze risk not managed by the thermostat.** |
+| Power returns | Boot hold, full lockout, persisted mode resumes | Same; frost armed after boot hold |
+| C lost | — | `c_lost`: control on the store, one alert publish, no stealing; then `steal_floor` → all off |
+| Repeated reboot | Rollback, then safe mode (all off) | Same. **Freeze risk.** |
+| Bad user settings | Defaults, frost armed, info alert | Same; installer frost setting kept |
+| Bad installer settings | E20, safe mode | Same. **Freeze risk.** |
+| Selected sensor stale | Fallback (§6.4) | Same |
+| No valid temperature | A10: temperature-dependent calls off, fan-only continues | A10. **Freeze risk** unless HD-7 exists |
+| Output contradicted (short, stuck, not conducting) | Master trip and/or channel latched per §5.2; installer re-arm | Same. If the master cannot remove a stuck W1, heat demand continues (plant limits apply) |
+| No AC reference | A71; calls continue unconfirmed | Same |
+| Furnace / plant lockout | Not detectable; A61 after 45 min | Not detectable; A61 after 6 h, A60 |
+| Wi-Fi / HA lost | Control unaffected; no remote alerts | Same; **no remote alerts from the thermostat** |
+| Energy stop [later rev] | Cooling ends at `steal_critical`, all at `steal_floor`; A20 | N/A while C present |
 
-### 5.9 What the thermostat cannot guarantee
+A61 (heat not effective): heat `CALLING` for 45 min (forced air) or 6 h
+(radiant) [proposal] with a T_ctrl rise < 0.2 °C → alert only; the call
+continues.
 
-Stated explicitly as review finding 6 requires:
+**What the thermostat cannot guarantee:**
 
-1. It cannot heat or alert while it has no power, is resetting, is in safe
-   mode, or has no valid temperature.
-2. It cannot confirm that the furnace, condenser, blower, zone pump, ECO-0600
-   plant or boiler is running. Read-back proves only its own switch state.
-3. It cannot detect equipment lockouts directly, nor freezing of pipes in
-   exterior walls, crawlspaces or unheated rooms where it has no sensor.
-4. It cannot deliver an alert without Wi-Fi, Home Assistant, the site
-   internet link and a notification path all working. **No claim of alert
-   delivery from an unpowered or disconnected thermostat.**
-5. Turning all outputs off is the safe electrical state, not a safe thermal
-   state at an unoccupied cold site.
+1. Heating or alerting while it has no power, is resetting, is in safe mode,
+   or has no valid temperature.
+2. That any equipment runs. Read-back shows its own switch (§2.3), and
+   `on_unconfirmed` does not even show that.
+3. Detection of equipment lockouts, or of pipes freezing where it has no
+   sensor.
+4. Alert delivery without Wi-Fi, HA, the site uplink and a notification path.
+   `ha_acknowledged` means HA processed the alert, not that a person was told.
+5. That all outputs off is thermally safe at an unoccupied cold site.
 
-**Site requirement / installation hold (flag for lead and Stefan):**
-independent freeze protection and independent alerting at any unoccupied cold
-site (Sun Peaks) are a **site requirement**, outside this device: for example
-a plant/zone-controller frost function, a separately powered low-temperature
-alarm with its own communications, and an external missing-heartbeat monitor
-on the thermostat. The responsible responder and maximum notification time
-must be named. Until that is in place and reviewed by a qualified person, this
-spec recommends an **installation hold at Sun Peaks** **[open, Q-F1, Q-F2]**.
-What is already in place there (ECO-0600 or zone-controller frost functions,
-existing alarms) was requested from Stefan by the lead and is not known here.
+**Sun Peaks installation hold** until independent freeze protection and
+alerting, a named responder and a maximum notification time are verified
+[req; site hold remains].
 
 ---
 
 ## 6. BLE room sensors
 
-Shelly BLU H&T, BTHome v2, nominal advert every ~1 min [study S5]; reading
-every ~10 min is acceptable [req]. Advert period stability and hit rate under
-Wi-Fi coexistence are **not documented** and must be measured (HD-8).
-
-### 6.1 Per-sensor state machine
-
-```
-UNPAIRED ─pair─► ACQUIRING ─2 adverts, period estimated─► TRACKING
-                     ▲                                       │ window miss
-                     │                                       ▼
-                 REACQUIRING ◄── k missed read cycles ── MISSING
-                     │ budget exhausted
-                     ▼
-                   LOST (backoff, periodic retry)
-```
+### 6.1 Per-sensor state machine (unchanged structure, bounded windows)
 
 | State | Behaviour |
 |---|---|
-| `ACQUIRING` | At pairing or boot: scan until two adverts with distinct BTHome packet ids are heard, giving period P and phase. Bounded by `ACQ_MAX` = 3 min [proposal]. One scan serves all sensors being acquired. |
-| `TRACKING` | Every read interval R, open one window centred on the predicted advert time. Window half-width w = 1 s + drift allowance (1 % of time since last hit, capped at 5 s) [proposal]. Each hit re-estimates P (median of last 8 intervals) and phase. |
-| `MISSING` | On a miss, retry at the next predicted advert (P later) with w doubled, up to 2 retries in the same read cycle. A cycle is "missed" if all fail. |
-| `REACQUIRING` | After `k` = 2 consecutive missed cycles: one wide scan of P + 10 s, which listens for all sensors at once. |
-| `LOST` | If reacquisition fails, retry with exponential backoff 10 → 20 → 40 → 60 min cap [proposal], subject to the energy budget. |
+| `ACQUIRING` | At pairing (or at boot with C/DC power): scan until 2 adverts with distinct packet ids give a period P and a phase; ≤ 3 min; one scan serves every sensor. In steal mode at boot: one wide scan charged to the bucket. |
+| `TRACKING` | One window per read interval R at the predicted time. Window 2 s nominal; widened to at most **4 s** with drift [study]. P is re-estimated as the median of the last 8 intervals. |
+| `MISSING` | Up to 2 retries in the same cycle at +P, each ≤ 4 s, paid from the bucket. If the bucket is empty, the cycle counts as missed. |
+| `REACQUIRING` | After 2 consecutive missed cycles: a wide scan of P + 10 s (≈ 70 s) that serves all sensors, subject to the cap (steal: ≤ 1 per 2 h, none in Reduced). |
+| `LOST` | Backoff 2 h → 4 h cap in steal mode; 10 → 60 min with C or DC power [proposal]. |
 
-### 6.2 Bounded reacquisition (energy)
+If keeping a window ≤ 4 s would need a phase uncertainty larger than the
+window, the sensor goes to `MISSING` rather than opening a wider window.
 
-[derived] One wide scan of ~70 s at 93 mA × 3.3 V [study S1] ≈ 21 J,
-about 40 % of the ~52.5 J usable that the review computed for the proposed
-10 F store (review finding 3). Therefore, in steal mode:
+### 6.2 Freshness and availability targets (for bench B-tests)
 
-- All scanning passes through an **admission check** against a BLE energy
-  allowance per rolling hour, `E_BLE_MAX`, set by hw-electronics from the
-  energy model (HD-4). Wide scans are refused when the allowance or the
-  energy tier does not permit them.
-- Tier rules: Normal — tracking + reacquisition within allowance; Reduced —
-  tracking only, reacquisition at most 1 per hour; Critical/Floor — no BLE;
-  control uses the built-in sensor.
-- Reacquisition is shared: one wide scan updates every sensor.
-- C mode: continuous or high-duty scanning allowed; R may be 1 min.
-
-### 6.3 Packet handling
-
-- Identity by MAC address [assumption that Shelly BLU uses a stable address;
-  verify, HD-8]. BTHome encryption (AES-CCM bind key) supported and
-  recommended so neighbours cannot spoof a sensor at a rental.
-- Dedupe by BTHome packet id. Reject values outside −30…60 °C, 0…100 %RH,
-  or a jump > 3 °C between consecutive reads at R = 10 min [proposal].
-- Battery level reported; low battery → info fault.
-
-### 6.4 Staleness thresholds
-
-Measured from the last accepted reading, per source. Values align with the UX
-draft (§4.10) and are proposals.
-
-| Threshold | BLE (R = 10 min) | Built-in SHT4x |
+| Target | Steal | C / DC |
 |---|---|---|
-| Expected refresh | 10 min (2 min during a forced-air call) | 30 s C mode / 60 s steal [proposal] |
-| `STALE` (shown amber) | > 25 min | > 3 min |
-| `FALLBACK` (not used for control) | > 45 min | > 5 min, or 3 consecutive I²C errors, or out of range |
-| `LOST` fault (actionable) | > 2 h | immediately on `FALLBACK` |
+| Read interval R | 10 min | 2 min [proposal] |
+| Fresh-read fraction per sensor in range | ≥ 95 % of cycles | ≥ 98 % |
+| `FALLBACK` events per sensor | ≤ 1 per week | ≤ 1 per week |
+| BLE average energy | ≤ 11.2 mW (bucket) | thermal budget [HD-9] |
 
-Targets for review (must be confirmed by bench measurement HD-8):
-in steal mode, ≥ 95 % of 10-min read cycles produce a fresh reading per
-sensor, and no sensor in range reaches `FALLBACK` more than once a week.
+These are targets to measure (HD-8), not claims.
 
-### 6.5 Selection, averaging and fallback
+### 6.3 Thresholds (display and control; dew point uses §4.1)
 
-- User selects a control set: one sensor, or several averaged (built-in may
-  be included). Average uses only sources below `FALLBACK`.
-- When the set's membership changes (a sensor drops out or returns), T_ctrl
-  would step. To avoid a spurious call, the controller blends from old to new
-  value over 10 min [proposal]; the frost floor and dew-point backstop use
-  unblended values.
-- Fallback order: control set → installer-designated backup BLE sensors →
-  built-in (marked lower confidence: self-heating compensated) → `F_NO_TEMP`.
-- The screen and HA always show the source actually used and its age.
+| Threshold | BLE (R = 10 min) | Built-in |
+|---|---|---|
+| `STALE` (amber) | > 25 min | > 3 min |
+| `FALLBACK` (not used for control) | > 45 min | > 5 min, 3 I²C errors, or out of range |
+| Lost alert | > 2 h (A12) | at `FALLBACK` (A11) |
+
+With C/DC power and R = 2 min, the BLE thresholds scale: amber at > 5 min,
+fallback at > 9 min, lost at > 30 min [proposal].
+
+### 6.4 Packets, selection, fallback
+
+As in v0: dedupe by BTHome packet id; range and rate-of-change checks;
+encrypted BTHome supported (Q-B2); identity by MAC address (stability to be
+verified, HD-8). The control set is averaged over sources below `FALLBACK`,
+and a change in membership is blended over 10 min (not for frost or dew
+point). Fallback order: control set → backup BLE → built-in → A10.
 
 ---
 
 ## 7. Home Assistant contract
 
-### 7.1 Principles
+### 7.1 Method (settled as a proposal, delta finding 15)
 
-- HA is optional. Control, timers, frost floor, dew-point and faults never
-  wait for HA. HA cannot bypass anything in §3.6 levels 1–6.
-- The device is the source of truth. HA displays device-reported state; no
-  optimistic state in HA.
-- Commands are applied only if received **while connected**, never replayed
-  after a disconnect.
-
-### 7.2 Availability while the device sleeps
-
-| Device condition | HA sees | How |
-|---|---|---|
-| Wi-Fi associated with auto light-sleep (normal, steal or C) | **available**; command latency ≲ 1–2 s at DTIM 3 [estimate, to measure] | Connection kept alive; light sleep is not "offline". |
-| Radio shed deliberately by power manager (Reduced/Critical tier) | **unavailable** with a published reason `power_saving` and an expected-back hint, sent *before* shedding when energy allows | Distinguishes deliberate shedding from loss (review finding 8). |
-| Connection lost (AP loss, crash, power loss) | **unavailable** after the keepalive/LWT timeout | Last-will (MQTT) or connection drop (API). |
-| Reconnect | Device publishes full state first, then subscribes to commands | Device state wins after any gap. |
-
-Reconnect backoff: steal mode capped at ≥ 5 min [study]; C mode capped at
-60 s [proposal]. Each reconnect publishes state as one batch to save energy.
-
-### 7.3 Command expiry and rejection
-
-- Command topics are **not retained**; HA's MQTT `retain` defaults to false
-  and must stay false; the device connects with a **clean session** so the
-  broker queues nothing while it is away; and any retained message found on a
-  command topic is ignored and cleared by the device [HA MQTT climate docs,
-  `retain` and `message_expiry_interval` options, accessed 2026-12-10].
-- If MQTT 5 is available, HA's `message_expiry_interval` is set to 30 s
-  [proposal] as a second guard [same source]. Whether both sites' brokers run
-  MQTT 5 is [open].
-- Validation: setpoint within user limits and installer limits; mode must
-  exist in this profile (`fan_only` rejected without G); installer settings
-  rejected unless the installer enabled HA access. Rejected → device
-  republishes its unchanged state (HA snaps back) and publishes an event with
-  the reason (`rejected_out_of_range`, `rejected_not_installed`,
-  `rejected_locked`).
-- Accepted but held (timers, dew-point, faults) → state shows the new mode/
-  setpoint and the `WAITING`/`PAUSED` reason; it is not a rejection.
-- Rate limit: commands beyond 10 / min [proposal] are rejected
-  (`rejected_rate`); persistence is debounced (§5.5).
-
-### 7.4 Local control precedence
-
-- Last writer wins, ordered by device receive time. Every change is
-  attributed (`local`, `ha`, `frost`, `installer`) and the screen shows
-  remote changes as such (UX attribution).
-- While the screen is in an active touch session, a remote change is still
-  applied but highlighted on screen [proposal]; locking HA out is an installer
-  option per setting, for guests at a rental [open, UX Q9].
-- Protection, frost floor and dew-point outrank both local and HA.
-
-### 7.5 Entities per profile
-
-| Entity | Direct (G) | Direct (no G) | Demand |
-|---|---|---|---|
-| `climate` with `modes` | off, heat, cool, fan_only | off, heat, cool | off, heat, cool |
-| climate `action` | off / idle / heating / cooling / fan — means **call active**, documented as such | same without fan | off / idle / heating / cooling |
-| Control temperature, humidity, control source, source age | ✓ | ✓ | ✓ |
-| Built-in T/RH (diagnostic), each BLE sensor T/RH/battery/age | ✓ | ✓ | ✓ |
-| Dew point, dew-point margin, `dew-point pause` binary sensor | — | — | ✓ if backstop enabled |
-| Call binary sensors W1, Y1 | ✓ | ✓ | ✓ |
-| Call binary sensor G, fan timer | ✓ | — | — |
-| Channel state + reason code (`WAITING 3 min`, `PAUSED dew_point`) | ✓ | ✓ | ✓ |
-| Protection timer remaining | ✓ | ✓ | ✓ (demand timers) |
-| Problem binary sensor, fault code list, acknowledge button (if enabled) | ✓ | ✓ | ✓ |
-| Frost setpoint (read-only unless installer allows) | ✓ | ✓ | ✓ |
-| Power mode, energy tier, store voltage (diagnostic) | ✓ (steal) | ✓ | C mode only |
-| Heartbeat (`last_seen`), Wi-Fi RSSI, firmware version, update | ✓ | ✓ | ✓ |
-
-No fan entity, fan mode or fan attribute exists anywhere without G. No
-`fan_modes` (auto/on during heat/cool) in v1 unless Stefan wants fan-with-call
-(UX Q2) [open].
-
-### 7.6 Reason codes (shared by UI, HA and logs)
-
-`R_IDLE`, `R_MIN_OFF`, `R_MIN_RUN`, `R_CHANGEOVER`, `R_BOOT_HOLD`,
-`R_CYCLE_LIMIT`, `R_FAN_OVERRUN`, `R_D_MIN_ON`, `R_D_MIN_OFF`, `R_DP_RISK`,
-`R_DP_INPUT_MISSING`, `R_NO_TEMP`, `R_FROST`, `R_ENERGY_STOP`, `R_FAULT_<code>`,
-`R_SAFE_MODE`, `R_PREDICTIVE_STOP` (reserved, §8). hw-ux maps these to words.
-
-### 7.7 Integration method comparison
+**MQTT discovery is firmware's proposal for Gate 2, not a final choice.** The
+lead decides, conditional on a broker at both sites (Q-HA1). Architecture v2
+both "selects MQTT" and "leaves the method open"; that is a defect for the
+lead to fix.
 
 | Criterion | ESPHome native API | MQTT discovery | Custom HA integration |
 |---|---|---|---|
-| Device firmware | ESPHome firmware, or reimplementing its API in ESP-IDF [assumption: no stable third-party spec; not verified this session] | `esp-mqtt` in ESP-IDF; plain JSON | Any protocol we design |
-| Fits ESP-IDF + LVGL plan | Only by switching framework to ESPHome (a scope/architecture change) | Yes | Yes |
-| Extra infrastructure | None (HA connects to device) | MQTT broker at each site [open: present at MI and Sun Peaks?] | None |
-| Availability semantics | Connection-based | Availability topic + LWT + explicit `power_saving` reason; broker keeps last state | Fully custom |
-| Stale command risk | Low: commands only on a live connection | Low **if** non-retained commands, clean session, optional MQTT 5 expiry (§7.3) | Our design |
-| Energy while associated in light sleep | TCP keepalive from HA [assumption] | TCP keepalive to broker, interval set by device | Our design |
-| "Call active" vs "running" semantics | Climate action as defined by ESPHome | Climate `action` plus our own binary sensors/attributes | Exact |
-| Effort / maintenance | Low if all-ESPHome; high otherwise | Low–medium | High (Python integration tracking HA releases) |
-| Works without HA (other tools, logging) | No | Yes (any MQTT client) | No |
+| Device firmware | ESPHome firmware, or reimplementing its API in ESP-IDF [assumption: no stable third-party spec; not verified] | `esp-mqtt` in ESP-IDF; JSON | Any protocol we design |
+| Fits ESP-IDF + LVGL plan | Only by switching framework to ESPHome (architecture change) | Yes | Yes |
+| Extra infrastructure | None | MQTT broker at each site [Q-HA1] | None |
+| Availability | Connection-based | Availability topic + LWT + `power_saving` reason; broker keeps last state | Custom |
+| Stale commands | Low: live connection only | Low with §7.3 rules | Our design |
+| End-to-end alert acknowledgement | Not built in | Needs the HA ack automation (§7.3) | Built in, our design |
+| Effort / maintenance | Low if all-ESPHome, high otherwise | Low–medium (+ one HA automation package) | High (Python integration tracking HA releases) |
+| Works without HA (other tools, logging) | No | Yes | No |
 
-**Recommendation [proposal]:** MQTT discovery with the rules in §7.2–7.3,
-because it fits the ESP-IDF + LVGL architecture, survives device sleep with a
-broker-held last state and explicit availability reasons, and needs no HA-side
-code. Conditional on a broker being available at both sites. Reconsider
-ESPHome only if the lead changes the firmware framework to ESPHome for other
-reasons. Custom integration: not for v1.
+Reason for the proposal: it fits ESP-IDF + LVGL, survives device sleep with a
+broker-held last state and explicit availability reasons, and needs only one
+small HA automation for acknowledgements. Reconsider ESPHome only if the
+framework changes. Custom integration: not for v1.
+
+### 7.2 Availability, latency, reconnect
+
+| `ha_link` | Meaning | HA sees | Bound [proposal; measure] |
+|---|---|---|---|
+| `online` | Associated, MQTT connected, light sleep | available | Command → state echo ≤ 3 s p95 at DTIM 3 |
+| `shed` | Radio off by the power manager (Reduced/Critical/c_lost) | unavailable, `reason: power_saving` published before shedding when the energy check allows | Steal Reduced: reconnect at least every 30 min to publish state and heartbeat if admitted. Critical/Floor: unbounded (energy). |
+| `lost` | Unplanned (AP loss, crash, power loss) | unavailable via LWT | Broker detects ≤ 1.5 × keepalive. Keepalive 60 s → ≤ 90 s. |
+| `reconnecting` | Backoff | unavailable | 30 s doubling to a 5 min cap (steal) / 60 s (C, DC). Unavailable ≤ cap + association after the AP returns. |
+
+- Heartbeat: a `last_seen` publish every 5 min while `online`. HA (and,
+  recommended, an external monitor) alerts when it is > 15 min old. A heartbeat
+  monitor that runs on the same HA/uplink is **not independent** (§5.7).
+- Resync on reconnect: publish the full state and all active alerts first,
+  then subscribe to commands. Device state wins.
+
+### 7.3 Commands: freshness and end-to-end acknowledgement
+
+Freshness (HA → device):
+
+1. Transport: command topics are not retained, the device uses a clean session
+   (nothing is queued while it is away), and retained messages found on
+   command topics are ignored and cleared. If MQTT 5 is available, HA's
+   `message_expiry_interval` is 30 s [HA MQTT climate docs, accessed
+   2026-12-10].
+2. Payload: HA command templates add an issue timestamp
+   (`{"v": …, "ts": <unix>}`) [assumption: HA command templates can render
+   the current time; verify]. With SNTP synced (offset known to ≤ 2 s),
+   the device rejects commands with `ts` older than 30 s or more than 5 s in
+   the future (`rejected_stale`). If the device is not synced, it relies on
+   rule 1 alone and flags `freshness: transport_only`.
+3. Validation: setpoint within the installer range, mode installed for the
+   profile, not installer-locked, ≤ 1 setpoint change per 2 s (coalesced).
+   Failures publish `rejected_*` events (out_of_range, not_installed, locked,
+   rate, stale) and the current state is re-published.
+
+Acknowledgement (device → HA), **labelled honestly**:
+
+| `report` level | Evidence | UI/HA wording |
+|---|---|---|
+| `not_sent` | Not connected | "Not reported" |
+| `sent_to_broker` | QoS 1 PUBACK from the broker | "Sent · not confirmed by Home Assistant" |
+| `ha_acknowledged` | The device received `…/ack` carrying the alert id, published by the repo-provided HA automation (package) when HA processes the alert | "Reported to Home Assistant at hh:mm" |
+
+- Broker receipt does **not** prove HA receipt. `reported_at` and "Reported"
+  require `ha_acknowledged`.
+- The HA ack automation is part of the integration deliverable. Without it the
+  device never shows "Reported". `ha_acknowledged` means that HA processed the
+  alert, **not** that a person was notified. No UI or HA text claims the
+  owner was notified.
+- HA's MQTT birth message (`homeassistant/status online`) shows only that
+  HA's MQTT client is connected. It is used to re-publish discovery and state,
+  never as an acknowledgement.
+- State (not alerts) needs no acknowledgement. HA displays the state the
+  device publishes, never an optimistic state.
+
+### 7.4 Precedence, entities
+
+Last writer wins, ordered by device receive time, with attribution
+(`last_change`). HA cannot bypass precedence levels 1–6 (§3.4), cannot re-arm
+latched faults (§5.3), and cannot change installer settings unless the
+installer allows it.
+
+| Entity | Direct (G) | Direct (no G) | Demand |
+|---|---|---|---|
+| `climate` `modes` | off, heat, cool, fan_only | off, heat, cool | off, heat, cool |
+| climate `action` (= `CALLING` on some channel; HA values off/idle/heating/cooling/fan) | ✓ | no `fan` | no `fan` |
+| Attributes `call_confidence` (confirmed/unconfirmed), `call_reason` (demand/frost) | ✓ | ✓ | ✓ |
+| Control T, humidity, source id, source age/state | ✓ | ✓ | ✓ |
+| Built-in T/RH, each BLE sensor T/RH/battery/age (diagnostic) | ✓ | ✓ | ✓ |
+| Dew point, margin, input ages, backstop state | — | — | ✓ if enabled |
+| Per-channel `call` state + `hold` reason + `remaining_s` | W1, Y1, G | W1, Y1 | W1, Y1 |
+| Per-channel `out` confidence (diagnostic) | W1, Y1, G | W1, Y1 | W1, Y1 |
+| Frost state and setpoint (read-only unless installer allows) | ✓ | ✓ | ✓ |
+| Problem binary sensor per alert class; alert list with `report` level | ✓ | ✓ | ✓ |
+| `power`, `ota`, `ha_link` reason, `control` (normal/safe_mode/commissioning) | ✓ | ✓ | ✓ |
+| Heartbeat `last_seen`, RSSI, firmware version, update entity | ✓ | ✓ | ✓ |
+
+No fan entity, fan mode or fan attribute exists anywhere without G. No
+`fan_modes` in v1 unless Stefan wants fan-with-call (UX Q2). Entity
+descriptions say "thermostat call", not equipment state.
 
 ---
 
-## 8. Hooks for predictive early shut-off (later, not v1)
+## 8. Hooks for predictive early shut-off (later)
 
-Requirement: radiant zones need predictive early shut-off later; the v1
-structure must allow it [req].
-
-1. **Controller interface** (layer 2) is a pure function, replaceable without
-   touching the supervisor:
-   `decide(setpoints, mode, T_ctrl, dT/dt, source_quality, time_in_state,
-   history, optional_hints) → {demand per channel, reason}`.
-   v1 implements `HysteresisController`. Later `PredictiveController` may end a
-   heat demand early with `R_PREDICTIVE_STOP` when predicted overshoot exceeds
-   a threshold.
-2. **Supervisor rules still apply:** predictive stop cannot shorten `D_MIN_ON`
-   or a direct-profile min-run and cannot suppress the frost floor.
-3. **Estimator:** layer 1 publishes a filtered `dT/dt` (e.g. regression over
-   the last 30–60 min [proposal]) with a confidence value; unused in v1 except
-   for `F_HEAT_NOT_EFFECTIVE`.
-4. **History:** a ring buffer of 7 days [proposal] of {T_ctrl, RH, demand per
-   channel, reason, source} at 5-min resolution in RAM/flash, and the same
-   data published to HA so a model can be fitted off-device. Optional hints
-   (outdoor temperature from HA, occupancy) are inputs with expiry; a missing
-   hint must leave the controller in its non-predictive behaviour.
-5. **UX honesty:** a predictive stop is a distinct state (`Idle · anticipating`)
-   so the UI never shows "Idle" with no reason below setpoint (UX §4.15).
+Unchanged from v0: L2 is a replaceable pure function. `R_PREDICTIVE_STOP` is
+reserved. A predictive stop cannot shorten `D_MIN_ON` or a min-run, and cannot
+suppress frost. L1 publishes a filtered dT/dt with a confidence. A 7-day
+5-minute history goes to HA for model fitting. Hints from HA expire, and a
+missing hint means non-predictive behaviour. The UI shows the predictive state
+as "Not calling · anticipating", never as a bare idle below setpoint.
 
 ---
 
-## 9. Hardware dependencies and test plan
+## 9. Hardware dependencies and tests
 
-### 9.1 Hardware dependencies (owned by hw-electronics)
+### 9.1 Needs from hw-electronics
 
-| ID | Firmware needs |
+| ID | Need |
 |---|---|
-| HD-1 | Outputs off in hardware during reset, boot, brown-out, sleep without drive and watchdog timeout; HW watchdog refresh pin with timing limits; firmware must be able to read the watchdog state. |
-| HD-2 | W1/Y1 hardware interlock with break-before-make; firmware-visible interlock fault signal if feasible. |
-| HD-3 | Read-back: what it can and cannot decide (on/off/inconclusive) across AC phase, load type and chopping; settling time. Defines when `F_STUCK_ON`/`F_NO_RESPONSE` may be raised. |
-| HD-4 | Energy model: tier thresholds, control reserve, restart hysteresis, `E_BLE_MAX`, cost of faster BLE reads during a call. |
-| HD-5 | RTC: confirm none is battery-backed (this spec assumes none). |
-| HD-6 | Humidity sensor accuracy and self-heating at the sensor tab (cite datasheet). |
-| HD-7 | Optional independent coarse temperature element for frost floor when the main sensors fail. |
-| HD-8 | Bench measurement: Shelly advert period/jitter over 24 h, MAC stability, hit rate of tracked windows with Wi-Fi associated. |
+| HD-1 | Outputs off in hardware during reset, boot, UVLO, sleep without kicks, and watchdog timeout. TPS3430 window limits. Firmware-readable ARM and WDO state. |
+| HD-2 | W1/Y1 interlock with ≥ 50 ms break-before-make [study]. |
+| HD-3 | Read-back: polarity outputs, `t_settle`, AC-reference sources and thresholds (G5), and an IRQ line for a change of mismatch state. |
+| HD-4 | Power-state table: band thresholds, hysteresis, E_x per burst, E(T_max, features), restart threshold, and the ADC channel for stack voltage. |
+| HD-5 | Confirm there is no battery-backed RTC. |
+| HD-6 | Humidity accuracy, and self-heating at the sensor tab. |
+| HD-7 | Optional coarse frost-temperature element and an optional surface/supply probe input. |
+| HD-8 | Bench: Shelly advert period and jitter, MAC stability, window hit rate with Wi-Fi associated. |
+| HD-9 | C/DC-mode thermal budget for BLE duty and screen time. |
+| Matrix | Gaps G1–G7 (§5.6). |
 
 ### 9.2 Deterministic host tests (CI, no hardware)
 
-Control core (layers 1–3) is written as plain C with an injected clock,
-sensor feed and output/read-back model, and built for the host.
+1. **State map:** every `call[ch]` transition, including WAITING↔HELD with
+   timers and conditions overlapping; `out[ch]` for every row of §2.3; an
+   unconfigured channel never trips anything.
+2. **Prerequisites:** each §3.5 row is blocked in turn → correct state and
+   reason; the G-then-Y1 sequence, including G not confirmed within 2 s and G
+   contradicted mid-call.
+3. **Timers and hysteresis** at boundaries (t−1 s, t, t+1 s) for both profiles.
+4. **Frost:** every mode × frost transition, including mid-cooling
+   (`ENDING` → `CHANGEOVER` → W1) and the return; frost disabled in safe mode.
+5. **Power states:** every §2.4 row and edge with hysteresis, including C loss
+   (no switch to stealing), `c_mismatch`, energy stop order, restart lockout,
+   and `R_POLICY_UNSET`.
+6. **OTA:** the §2.5 decision table; a demand during download aborts it; no
+   restart with any call active; rollback; schema compatibility.
+7. **Scheduler:** with a simulated clock, the fast tick kicks only when the full
+   tick is ≤ 12 s old; injected blocking of 500 ms is tolerated and 1.6 s
+   causes a missed kick (expected watchdog); kick-period jitter stays within
+   the window; the build-time check rejects any peripheral route to WDI/ARM.
+8. **Fault responses:** every §5.2 row via the output model, with latch and
+   re-arm authority (installer only; never HA); the 24 h second-trip rule.
+9. **Dew point:** Magnus reference values; margin hysteresis and hold; each
+   input crossing `DP_MAX_AGE` separately; a missing commissioning record.
+10. **BLE:** simulated advert streams with jitter, drift and gaps; window
+    ≤ 4 s; bucket accounting; ≤ 1 wide scan per 2 h; none in Reduced.
+11. **HA:** a simulated broker with retained and queued commands (never
+    applied), stale `ts` rejected, `transport_only` when unsynced, the
+    `report` levels (PUBACK ≠ ack), resync order, and per-profile discovery.
+12. **Persistence:** CRC and torn-write cases for every record.
+13. A regression test with every bug fix, for its class.
 
-1. **Transition matrix**: every row of §3.2 and every mode-change row of §3.3
-   and §3.4, per profile, with expected outputs and reason codes at each tick.
-2. **Timers**: min-off, min-run, changeover, cycle limit, fan lead/overrun,
-   `D_MIN_ON`/`D_MIN_OFF` boundaries (t−1 s, t, t+1 s).
-3. **Hysteresis**: noise around both thresholds causes no extra transitions;
-   sensor membership change blending (§6.5).
-4. **Reboot recovery**: reboot at every point of a cycle (in each channel
-   state) → all lockouts restart from boot; persisted mode/setpoints restored;
-   reboot loop → rollback request → safe mode.
-5. **Precedence**: each protective stop during `CALLING` and `STOPPING`
-   ignores min-run; frost floor overrides Off/Cool/Fan but not faults; HA
-   cannot bypass levels 1–6.
-6. **Fault injection**: stuck-on and no-response read-back per channel, read-
-   back inconclusive, G open during cool, interlock inconsistency, I²C errors,
-   out-of-range and jumping sensor values, all BLE lost, `F_NO_TEMP`, energy
-   stop and restart hysteresis.
-7. **Dew point**: Magnus against reference table values; margin inhibit/
-   release with hysteresis and hold; stale RH / missing T_surf inhibit;
-   heating unaffected; disabled in direct profile.
-8. **Frost floor**: minimum of eligible sources; ineligible sensor ignored;
-   active in every mode; cannot be lowered from HA.
-9. **Persistence**: CRC corruption of A, B, both; torn write; schema
-   migration and old-image read after rollback; write debounce.
-10. **BLE scheduler**: simulated advert streams with jitter, drift, missed
-    adverts and long gaps; asserts state machine, window sizes, bounded
-    reacquisition and energy admission.
-11. **HA contract**: command validation and rejection reasons, no replay after
-    reconnect (simulated broker with retained/queued commands), state-first
-    resync, profile-dependent discovery payloads (no fan entities without G).
-12. **Regression class**: one test per reported bug class (a "would have
-    caught it" test with every fix).
+### 9.3 Only target, HIL or bench can show (reported separately)
 
-### 9.3 Only target, simulator-in-the-loop, HIL or bench can show
-
-These are **not** provable by host tests and must be reported separately:
-
-- Outputs actually off during reset, boot transient, brown-out, light sleep
-  and watchdog timeout; interlock and break-before-make timing (HD-1, HD-2).
-- Watchdog not fed by autonomous PWM or a hung task (fault-inject a hang on
-  target).
-- Read-back accuracy and inconclusive regions on real AC loads (HD-3).
-- Energy: tier transitions, control reserve, reconnect and BLE costs (HD-4).
-- BLE hit rate and advert stability with Wi-Fi associated (HD-8).
-- Dew-point invariance to self-heating on the real sensor tab (HD-6).
-- HA availability timing, command latency in light sleep, reconnect.
-- OTA rollback on real flash including power loss mid-update.
-- Anything involving real equipment: furnace, condenser, blower, zone
-  controller. Requires Gate 5/6 authorization; none is given here.
+- Outputs off during reset, boot, UVLO, sleep and watchdog; interlock and
+  break-before-make; master trip timing and the proof test (T-F1–T-F14).
+- Watchdog not fed by a peripheral; real flash-erase blocking compared with
+  the 500 ms budget; fast-tick energy.
+- Read-back decisions on real AC with coil and electronic loads; settling;
+  AC-reference behaviour.
+- Energy and power-state transitions on a real store [later rev]; on the first
+  bench, DC-injected only.
+- BLE hit rate (HD-8); dew point compared with self-heating (HD-6); HA latency
+  and LWT timing on a real AP and broker; OTA power-loss rollback.
+- Anything with real equipment needs Gate 5/6 authorization. None is given.
 
 ---
 
-## 10. Open questions for lead / Stefan
+## 10. Open questions
 
-| ID | Question | Why it matters |
-|---|---|---|
-| Q-F1 | What independent freeze protection and alerting exists at Sun Peaks today (ECO-0600 / zone-controller frost function, separate low-temp alarm, its power and comms)? | Decides whether an installation hold is needed (§5.9). |
-| Q-F2 | Who is the responder at Sun Peaks when unoccupied, and what maximum notification time is acceptable? | Sizes heartbeat and low-temp alert timeouts. |
-| Q-F3 | Should safe mode keep a minimal frost-only W1 path, or stay all-off? | Freeze risk vs trusting a partly failed firmware (§5.1). |
-| Q-F4 | Frost setpoints 7 °C Sun Peaks / 5 °C Mercer Island acceptable? Installer-locked at Sun Peaks? | §5.3. |
-| Q-F5 | Add an independent coarse temperature element (HD-7)? | Frost floor with all main sensors failed. |
-| Q-T1 | Furnace and condenser models: manufacturer min-run/min-off, built-in anti-short-cycle timer, furnace board cooling fan-off delay, "fan with heat" needs. | Replaces §3.3 proposals. |
-| Q-T2 | Is min-run on user Off/mode change acceptable (shown as "Stopping")? At Sun Peaks, should Off end demand immediately (this spec: yes)? | Single rule for screen/HA. |
-| Q-T3 | Does the Sun Peaks zone controller / ECO-0600 allow heat↔cool reversal on a zone, and with what delay? Any requirement on demand min on/off? | §3.4 changeover. |
-| Q-DP1 | Sun Peaks: is there a supply-water or floor temperature that can be measured, or what is the lowest supply temperature the system can deliver (for a commissioned bound)? | §4; avoids the backstop firing when the valve copes. |
-| Q-DP2 | Which sensor(s) represent humidity at the cooled surfaces in each Sun Peaks zone? | §4.1 assumption. |
-| Q-HA1 | Is an MQTT broker (Mosquitto add-on or other) running at both sites, MQTT 5 capable? | §7.7 recommendation. |
-| Q-HA2 | Should guests be able to change mode/setpoint from HA (if exposed) and on device; which settings are HA-locked? | §7.4. |
-| Q-B1 | Accept 2-min BLE reads during forced-air calls at MI (energy cost)? Or control from the built-in sensor during calls? | §3.3 overshoot vs energy. |
-| Q-B2 | Will BLU sensors be paired with encryption (bind keys)? | Spoofing at a rental. |
+Carried over from v0 and still open: Q-F1/Q-F2 (Sun Peaks freeze
+protection, responder and notification time; this is a site hold), Q-F4
+(frost setpoints), Q-F5 (coarse frost sensor), Q-T1 (OEM timers and the
+furnace fan behaviour), Q-T2 (min-run on user Off), Q-T3 (zone/plant
+reversal), Q-DP1/Q-DP2 (Sun Peaks surface bound and representative humidity),
+Q-HA1 (broker and MQTT 5 at both sites), Q-HA2 (guest and HA locks),
+Q-B2 (BLE encryption).
+
+Closed or changed in v1:
+
+- Q-F3: closed. Safe mode is all-off (lead and reviewer).
+- Q-B1: changed. Faster steal-mode reads are withdrawn. The remaining question
+  is whether Mercer Island forced air should control from the built-in sensor
+  during calls.
+
+New:
+
+| ID | Question |
+|---|---|
+| Q-P1 | T_max and the features kept for steal-mode cooling (study §4.4). Until answered, steal-mode cooling is disabled (§3.7). |
+| Q-HA3 | Accept that "Reported to Home Assistant" needs the repo-provided HA ack automation, and that without it the device shows "Sent · not confirmed"? |
+| Q-HA4 | Can HA MQTT command templates render the current time? To be verified in a test HA before relying on payload freshness. |
+| Q-M1 | Matrix gaps G1–G7 (§5.6), for hw-electronics. |
