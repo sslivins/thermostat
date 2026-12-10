@@ -1,4 +1,4 @@
-# Architecture (draft v3)
+# Architecture (draft v3.1)
 
 Status: **proposal by hw-lead for Gate 1 delta review. Bench-only baseline:
 no physical work is authorised.** Inputs: [requirements](requirements.md),
@@ -64,15 +64,18 @@ only when G is configured.
 - Input stage: PTC, TVS ≥ 45 V stand-off, inrush resistor, bridge, 220 µF bulk,
   ≥ 60 V buck delivering ≥ 800 mA at 3.5 V.
 - **Hold-up (Stefan, Q-C1):** TPS61094-class converter and one 12 F 2.7 V cell
-  charged to 2.5 V at 50 mA; ≥ 8.7 J usable at end of life and 0 °C against
-  6.97 J needed (2.0 s ride-through plus 5.5 s orderly shutdown with one Wi-Fi
+  charged to 2.5 V at 50 mA; 10.6 J usable at end of life and 0 °C [calculated] against a
+  ≥ 8.7 J requirement and 6.97 J needed (2.0 s ride-through plus 5.5 s orderly shutdown with one Wi-Fi
   alert publish) [calculated]. Independent 2.65 V over-voltage cut-off;
-  charging stops above 60 °C; capacitance health estimate; the cell is a
+  charging stops at a measured 57 °C (resumes at 52 °C) via a series cell switch; capacitance health estimate; the cell is a
   service item.
-- **Power fail:** at V_bus < 15 V, Y turns off at once. Firmware turns all
+- **Restart:** power return re-enables the hold-up converter in hardware
+  (EN = VIN_OK ∨ RUN_HOLD), so the device always boots; firmware never drives EN.
+- **24 VAC sense:** a dedicated V_AC sense blocks new calls below 18.7 VAC (release 19.2 VAC).
+- **Power fail:** at V_bus < 15 V, Y turns off at once and Y_PF is set (PF does not clear ARM). Firmware turns all
   calls off at T_C_LOST = 1.0 s (Y → W1 → G), persists state and publishes one
   alert within a 5 s time-box. A hardware hold timer, independent of the MCU,
-  clears ARM 1.2–2.0 s after PF. **No call outlasts 2.0 s after power fail.**
+  clears ARM 1.2–2.0 s after PF. **No call outlasts 2.0 s after power fail at the thermostat; in adapter mode the furnace terminals may see it up to 60 ms longer.**
   Safe state on power loss is all-off in hardware with no stored energy
   needed.
 - No RTC in Rev A: time from NTP; until time is known, the last setpoint holds
@@ -88,11 +91,12 @@ only when G is configured.
   interlock, fail-safe to all-off ≤ 60 ms on loss of signal.
 - **FB1 feedback (adopted):** the adapter senses each output it drives and
   loads one polarity of YG through R_SIG; the thermostat measures per-polarity
-  current to confirm each output and detect link loss within ≤ 3 cycles. It
+  current to confirm each output and detect link loss within ≤ 3 cycles after the 50 ms pick time (line dropped within 200 ms). A self-test injects a test current at three levels per polarity while idle, at boot and daily (fault M20). It
   cannot see a welded G relay while idle or swapped adapter outputs, so the
   installer's fan-only / cool / heat observation check at commissioning is
   mandatory.
-- Unsupported: heat-pump heating (O/B), multi-stage, multiple transformers.
+- Unsupported: heat-pump heating (O/B), multi-stage, multiple transformers,
+  communicating equipment, furnaces with no accessible C terminal.
 - Serial adapter link (scheme 5) deferred to v2. Installing the adapter in a
   furnace cabinet is a Gate 6 action by a qualified person, low voltage only.
 
@@ -103,14 +107,18 @@ only when G is configured.
   channel is enabled. No triacs or latching relays; no fuse credit.
 - Hardware enable chain: ARM latch, W1/Y1 exclusion (redundant package),
   ≥ 50 ms break-before-make, TPS3430 window watchdog fed only by the 1 s task,
-  PF and hold timer clear ARM, TEST mode for proof tests at boot.
+  the hold timer clears ARM (PF only drops Y), TEST mode for proof tests at boot.
+- Latch status is read through a shift-register chain with integrity bits;
+  BLOCK latches clear only while ARM is off and Y_PF only while PF is released.
+  M6/M7 are latched per channel and polarity (12 bits) for attribution.
 - Polarity-resolved read-back, per-channel open-load sense, pre-close test,
   mismatch trips and per-channel BLOCK latches. The **fault matrix
   (power-architecture §5.5) is the single source**; control-spec §5 aligns to
   it.
 - Blocking scope: an open or unresponsive channel blocks only that channel; a
-  short on W1 or the Y line blocks everything (the shared master would
-  re-energise it). **No frost heat after a master-switch short** (lead ruling):
+  short on W1 or the Y code blocks everything (the shared master would
+  re-energise it); a G-code short in adapter mode blocks only the YG line, and a
+  direct G short blocks only G. **No frost heat after a master-switch short** (lead ruling):
   block all and alert.
 - Single-fault overlap allowance: direct ≤ 25 ms, adapter ≤ 85 ms at the
   furnace terminals, once, then latched.
