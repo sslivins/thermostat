@@ -1,4 +1,15 @@
-# Control specification (draft v5)
+# Control specification (draft v6)
+
+v6 (2026-12-10 ~11:50 Pacific) answers Gate 1 delta review #2 (issue #1
+comment 7597551047) per the hw-lead rulings: **F17** short AC interruptions
+without PF restart the compressor min-off (`ac_gap`, §2.4) and the ≤ 2.0 s
+input-loss deadline; **F20** cooling held while A75 is active
+(`R_ADAPTER_CHECK`, Q-S3 reversed); **F21** commissioning protective abort,
+per-step evidence, no check during A75, record invalidation; **F24** OTA idle
+definition and confirmed-output wording; **F18** Q-S2 conditions. Electronics'
+power4 (F18 WDI waveform, F19 timing/permission table, F20 G-out proof and FB1
+freshness) was not on origin; placeholders are listed in §5.6. New R11.
+UX-visible changes U8–U14 are in §10.
 
 v5 (2026-12-10 ~11:20 Pacific) aligns to **power-architecture v4.2** and
 bench-plan v4 (`docs/gate1` @ 4ff9c81, power merge 342d200) per its §7.1
@@ -132,7 +143,7 @@ This reconciles the 1 s control tick, the TPS3430 window (kicks must land
 
 | Activity | Period / trigger | Work | Gates WDI? |
 |---|---|---|---|
-| **Fast tick** | every **1.0 s**; the timer is re-anchored to the previous kick | Check ARM and REQ pin state against the L3 command. Read the status register chain [pa §5.7] and check its integrity bits (fixed 1 / fixed 0; mismatch → `F_READBACK_HW`). Latches are only read here; they are cleared only by the CLR_BLK / CLR_YPF strobes under their hardware gates (§5.3). FB1 idle check in `c_adapter` (line idle → I_LINK± = I_CONF± = 0, else M20). Run one timer step. Check that the last full tick is ≤ 12 s old. Then toggle WDI. | Yes, last step |
+| **Fast tick** | every **1.0 s**; the timer is re-anchored to the previous kick | Check ARM and REQ pin state against the L3 command. Read the status register chain [pa §5.7] and check its integrity bits (fixed 1 / fixed 0; mismatch → `F_READBACK_HW`). Latches are only read here; they are cleared only by the CLR_BLK / CLR_YPF strobes under their hardware gates (§5.3). FB1 idle check in `c_adapter` (line idle → I_LINK± = I_CONF± = 0, else M20). Run one timer step. Check that the last full tick is ≤ 12 s old. Then pulse WDI (one falling edge; waveform per power4, F18). | Yes, last step |
 | **Full tick** | every **10 s** and on events, run inside a fast tick | L1 evaluation (sensor values and ages), L2 demand, L3 supervisor, L4 command, state-map publish to UI/HA queues | The fast tick refuses to kick if no full tick has run for > 12 s |
 | Event ticks | sensor reading, user or HA command, hardware-trip IRQ, power-state change, BLE result | Full tick at the next fast tick (≤ 1 s); a trip IRQ or PF is handled at once (§2.4) | — |
 | **YG line monitor** (`c_adapter` only) | samples every **4 ms** while `yg ≠ idle` [pa §5.7: the FB1 bits have ≥ 12 ms pulse stretchers so a 4 ms poll sees every half-cycle]; evaluates per cycle | Reads the four FB1 bits (I_LINK±, I_CONF±), counts per-polarity cycles since the pick, applies the §2.8 table and the M20 dynamic checks; on M19 or M20 clears REQ_Y and REQ_G at once and flags the control task. IRAM-resident timer ISR, ≤ 20 µs per sample. Bit access path: §5.6 R9. | No |
@@ -141,16 +152,23 @@ This reconciles the 1 s control tick, the TPS3430 window (kicks must land
 | BLE windows | §6 | Radio | — |
 | Wi-Fi | ESP-IDF automatic light sleep, DTIM 3 (for self-heating, §1.3) | — | — |
 
-Watchdog service:
+Watchdog service (**F18: the WDI waveform is electronics' contract on power4**.
+The TPS3430 acts on a falling WDI edge, so a toggle per 1 s tick gives a
+falling edge only every 2 s, outside the window. Until power4 specifies the
+waveform, firmware's working assumption is **one short high-then-low pulse per
+valid fast tick**, so each tick produces exactly one falling edge; pulse width
+and jitter limits come from power4):
 
-- WDI is a plain GPIO that only the control task toggles, as the last step of a
+- WDI is a plain GPIO that only the control task drives, as the last step of a
   fast tick whose checks passed [pa §5.3]. No peripheral, ISR or other task
   drives it. A build-time check confirms that no LEDC/RMT/MCPWM/GPIO-matrix
   route reaches WDI, ARM, REQ, TEST, RUN_HOLD, CHG_INH, CLR_BLK, CLR_YPF,
   BLK_TEST or FB_TEST/FB_POL [pa §5.2, §5.3, §5.7, §6.6]. In adapter mode the
   REQ_Y (QA) and REQ_G (QB) pins are covered by the same check (§2.8).
-- **The only ISR that touches an output pin** is the YG line monitor, and it can
-  only **clear** REQ_Y and REQ_G (never set them, never touch ARM or WDI). It is
+- **The only ISRs that touch an output pin** are the YG line monitor and, if
+  R11 provides only a status bit, the AC-gap ISR (§2.4). They can only
+  **clear** REQ pins (the line monitor REQ_Y and REQ_G; the AC-gap ISR REQ_Y),
+  never set them, never touch ARM or WDI. The line monitor is
   IRAM-resident with its data in DRAM, so it keeps running during a flash slot
   and the M19 deadline (≤ 200 ms, [pa §5.5]) holds while flash is busy.
 - **Kick timing:** the window accepts a kick 920–1360 ms after the previous one.
@@ -274,8 +292,8 @@ v1 `R_CHARGING` estimate was removed with steal mode, which also answers UX
 
 **Condition reasons never carry a primary time.** `remaining_s` belongs to
 timer reasons only. A condition reason (`R_NOT_READY`, `R_FAULT`, `R_LOW_AC`,
-`R_OTHER_ON`, `R_NO_TEMP`, `R_DP_*`, `R_FROST`, `R_FAN_FAULT`, `R_READBACK`)
-has no `remaining_s`. The only time it may carry is the secondary "longest
+`R_OTHER_ON`, `R_NO_TEMP`, `R_DP_*`, `R_FROST`, `R_FAN_FAULT`, `R_READBACK`,
+`R_ADAPTER_CHECK`) has no `remaining_s`. The only time it may carry is the secondary "longest
 remaining timer" above, which the UI shows in detail only (UX §8.2). In
 particular `R_LOW_AC` never has a countdown: its end depends on the supply
 (UX §8.9 item 4).
@@ -393,7 +411,8 @@ longer a separate `c_mismatch` power state.
 PF and flags the control task:
 
 1. Hardware has already cleared EN_YA and set `Y_PF` (≤ 50 µs). In adapter
-   mode the line drops from `cool` to `fan`, so the blower keeps running.
+   mode the line drops from `cool` to `fan` (only the G code stays driven);
+   whether the blower runs is not observed.
 2. Firmware sets logical Y1 to "stopped by protection" now: `Y_MIN_OFF` (direct)
    or `D_MIN_OFF` (demand) starts at the PF timestamp, and Y1's call state
    becomes `WAITING (R_MIN_OFF)` if demand remains. Min-run is not honoured;
@@ -404,6 +423,62 @@ PF and flags the control task:
 
 **PF released before `T_C_LOST`:** back to `c_ok` without a reset. An event
 `power_dip{duration}` is logged (not an alert). `Y_PF` stays set.
+
+**Short AC interruptions without PF (review F17; lead ruling).** The bulk bus
+can ride through an R or C interruption that is too short to assert PF but
+long enough for a 24 VAC relay or contactor to drop out and re-pick when AC
+returns. A compressor restarted that way would bypass its min-off. Rule:
+**any interruption that the read-back shows dropped the load restarts the
+compressor min-off, even without PF.** Firmware raises one internal event,
+`ac_gap{t, source}`, from any of:
+
+| Source | Evidence | Covers |
+|---|---|---|
+| `pf` | PF asserted (above) | ≥ PF delay |
+| `trip` | Mismatch trip with M6 attribution on ≥ 2 channels, classified `F_AC_INTERRUPT` (§5.2) | ≥ the 20 ms SEEN window, while the master is closed and at least one configured channel is open (W1 always is while Y1 calls, interlock) |
+| `gap_latch` | Hardware AC-gap latch (§5.6 **R11**, electronics, power4): set when the R–C supply misses ≥ the dropout floor; raises an IRQ like PF and is cleared with its own strobe | gaps below 20 ms down to the latch floor |
+| `fb1` (`c_adapter`) | On the Y polarity, while `cool` is driven, one or more cycles with I_CONF = 0 after it was 1 (one cycle is enough; M19 needs 3); detected in the 4 ms line-monitor ISR | interruptions at the adapter, including a Y-out drop the thermostat's own senses cannot see |
+
+Response:
+
+1. **Stop Y at once.** `pf`: hardware already dropped EN_YA. `trip`: ARM is
+   already clear. `fb1`: the line-monitor ISR clears REQ_Y in the same sample
+   (line `cool` → `fan`; it may only clear, §1.2). `gap_latch`: preferably
+   hardware drops EN_YA (R11); otherwise its IRAM ISR clears REQ_Y within
+   ≤ 1 ms (a second clear-only ISR, same rules as the line monitor). The
+   control task then records a **protective stop of Y1** (min-run ignored)
+   at its next fast tick.
+2. `Y_MIN_OFF` (direct) or `D_MIN_OFF` (demand) **restarts from the event
+   timestamp `t`** (taken in the ISR), never from the later processing time.
+   If Y1 was already off, a running min-off is extended to `t + min-off` if
+   that is later.
+3. `ac_gap` is logged with its source; `pf` and `trip` keep their existing
+   alerts (A21/A72); `gap_latch` and `fb1` events are logged only, but more
+   than 3 in 24 h of op_time raise A72 [proposal].
+4. W1 and G are not stopped by `gap_latch`/`fb1` events (the furnace board
+   owns its own sequencing; the fan has no lockout).
+
+**Re-pick window.** A load that dropped out re-picks as soon as AC returns if
+Y is still driven. With a hardware EN_YA drop (`pf`, `trip`, R11 preferred)
+there is no re-pick. With a firmware clear (`fb1`, or `gap_latch` as a status
+bit only) the re-pick lasts until the ISR clears REQ_Y (≤ one 16.7 ms cycle
+for `fb1`, ≤ 1 ms for `gap_latch`) plus the driver and relay release time.
+That is a stated residual which bench P3 must show does not restart the
+compressor.
+
+**Below the detection floor** an interruption is assumed not to drop the load
+[assumption; bench P3 phase-angle and low-load cases must show it]. Repeated
+dips each restart min-off; `Y_CYCLES` counts only commanded starts.
+
+**Deadline (lead ruling on F17).** The requirement is **≤ 2.0 s from loss of
+24 VAC at the thermostat input to de-energised load terminals, adapter
+included**, with no extra adapter allowance. Electronics owns the end-to-end
+budget (PF delay, hold timer, driver and relay, adapter fail-safe) on
+power4. Firmware treats `T_C_LOST` and the hold-timer window as board
+constants from that budget; it adds at most 0.1 s from `T_C_LOST` to all REQ
+low (step 1 below). `T_C_LOST = 1.0 s` stands until power4 says otherwise. An
+empty hold-up cell still guarantees fail-off in hardware; only the ordered
+sequence and the publish are lost.
 
 **Clearing `Y_PF`:** firmware clears the latch with the **CLR_YPF** strobe
 [pa §5.7] only when **both** hold:
@@ -495,7 +570,7 @@ C-loss behaviour, summarised:
 |---|---|
 | `idle` | — |
 | `downloading(pct)` | Image being written to the inactive slot through flash slots (§1.2) |
-| `ready_wait_idle` | Image verified; waiting until no channel is calling and no demand is active (frost included) |
+| `ready_wait_idle` | Image verified; waiting for the no-pending-demand idle state below |
 | `restarting` | All calls off; rebooting |
 | `verifying` | New image running; self-test not yet passed (§5.5) |
 | `rolled_back(ver)` | Previous image restored; alert A30 |
@@ -504,8 +579,13 @@ C-loss behaviour, summarised:
 
 - Download is allowed at any time in `dc_injected` and `c_ok`. It does not
   wait for `holdup = ready`.
-- Restart happens only when every channel is `NOT_CALLING` and no demand is
-  pending (frost included). It is never during `ENDING`.
+- Restart happens only in the **no-pending-demand idle** state, and this is
+  what power-architecture's "idle" shorthand means (lead ruling F24). All of:
+  every channel `NOT_CALLING` (not `WAITING`, `HELD`, `CALLING` or `ENDING`);
+  no demand pending on any channel, frost and fan overrun included; no
+  commissioning step or daily self-test in progress; ARM state settled (no
+  re-arm sequence running). A demand that is only waiting on a timer or a hold
+  therefore defers the restart.
 - In `ride_through`, `shutdown`, `safe_mode`, or with an INSTALLER-class fault
   latched, there is no download or restart. The exception is safe-mode
   recovery by the installer (§5.3).
@@ -576,19 +656,50 @@ the default HA thermostat card is tested in §9.2 group 11 and §9.3.
   - **Adapter observation check (mandatory in `c_adapter`)** [pa §6.4]: the
     commissioning screen drives `fan`, then `cool`, then W1 heat, one at a
     time, with an observer at the equipment confirming "blower only",
-    "condenser + blower", "furnace, no condenser". Each step also requires the
-    FB1 confirmation of §2.8. The record (result per step, installer, date) is
-    stored with the installer settings. **Without it, the device cannot leave
-    commissioning in `c_adapter`.** This is the only check for swapped adapter
-    outputs and swapped W/Y conductors [pa §6.5].
+    "condenser + blower", "furnace, no condenser". **Evidence per step** (lead
+    ruling F21): `fan` and `cool` need FB1 `on_confirmed` at adapter scope
+    (§2.8) **and** the observer; W1 heat needs the thermostat's own switch
+    read-back `on_confirmed` (W1 is not on the adapter) **and** the observer.
+    The record (result and evidence per step, installer, date, the
+    configuration hash below) is stored with the installer settings.
+    **Without it, the device cannot leave commissioning in `c_adapter`.** This
+    is the only check for swapped adapter outputs and swapped W/Y conductors
+    [pa §6.5].
+  - **No check while the confirmation path is doubtful:** the check cannot
+    start, and a running check cannot progress to its next step, while A75
+    (M20 L1/L2/dynamic) or any YG-line fault (E24) is active. A check in
+    progress when A75 appears is aborted (protective stop, below) and must be
+    restarted from step 1 after the re-test passes.
+  - **FB0 builds** cannot complete the mandatory adapter check: FB0 is not an
+    automatic fallback for FB1 commissioning (lead ruling F21; any FB0
+    commissioning path is held for separate scope approval). An FB0 build in
+    `c_adapter` stays in commissioning with E22.
+  - **Authority:** running this check on live equipment is physical work
+    that needs Stefan's authorization for the identified site, revision and
+    equipment, and a qualified person for any work at the equipment
+    (hardware-design gates). The spec defines behaviour only.
   - **Observation step durations** (UX §8.9 item 7, accepted by the lead as
     defaults; installer-editable): `fan` 5 min, `cool` 10 min, W1 heat 10 min.
-    A step ends at its duration or when the installer records the result,
-    whichever is first, but never before the channel's min-run (`Y_MIN_RUN`,
-    `W_MIN_RUN`); it then ends like a normal call (`cool` → `fan` for
-    `FAN_OVERRUN` → `idle`). The next step waits for its own timers
-    (`Y_MIN_OFF`, `CHANGEOVER`). A step whose output fault trips (M7, M19 …)
-    fails the check.
+    A step with a **good** result ends at its duration or when the installer
+    records it, whichever is first, but never before the channel's min-run
+    (`Y_MIN_RUN`, `W_MIN_RUN`); it then ends like a normal call (`cool` →
+    `fan` for `FAN_OVERRUN` → `idle`).
+  - **Protective abort** (lead ruling F21): the installer's Stop, an
+    "unexpected" observation (wrong equipment runs, or something runs that
+    should not), missing FB1/read-back evidence, any output fault (M6, M7,
+    M16, M19 …), A75, or leaving the screen ends the step **at once as a
+    protective stop**: min-run is ignored, no fan overrun on an unexpected
+    result (all of the YG line's codes are released; a wrong-device result
+    may mean the fan is not what G drives). Restart lockouts are **kept**:
+    `Y_MIN_OFF`/`W_MIN_OFF` start at the stop, and the next attempt also waits
+    for `CHANGEOVER`. The check fails; the record says which step and why.
+  - The next step waits for its own timers (`Y_MIN_OFF`, `CHANGEOVER`).
+  - **Record invalidation:** the stored record is bound to a hash of profile,
+    configured terminals, `power_source`, the MODE link reading, the
+    fan-with-heat setting and the adapter/board revisions. Any change to these,
+    or the installer action "adapter or wiring replaced", invalidates it: the
+    device returns to commissioning (E22) and the check must be redone. A
+    mismatch found at boot does the same.
   - **Record date while `time = unknown`** (UX §8.9 item 8, lead ruling): the
     record is stamped `(boot_no, op_time)` and flagged `date_pending`; the UI
     shows "date pending". On the first sync of that boot it is restamped with
@@ -654,7 +765,7 @@ monitor (§1.2; 4 ms samples, per-cycle evaluation) [pa §6.6, §6.7 G11]:
 | ≥ I_CONF | `on_confirmed` | `adapter` | none | Same words as switched channels: "Calling for cooling" / "Calling for fan" (exact text is UX's, §8.4); the adapter confirms its output is energised, not that the blower or condenser runs |
 | I_LINK ≤ I < I_CONF (timing above) | `faulted` | `adapter` | **M19 `F_ADAPTER_NO_OUTPUT`**: REQ_Y and REQ_G cleared ≤ 200 ms; YG line blocked | E24 (kind `no_output`) |
 | < I_LINK | `faulted` | `adapter` | **M19 `F_ADAPTER_LINK`**: same | E24 (kind `link`) |
-| any, while M20 (L1/L2/dynamic) is latched | `on_line_only` | `line` | Calls continue; confirmation rests on SEEN± only; M19 is not evaluated (the comparators are not trusted) | UX §8.4 `on_line_only` wording; A75 |
+| any, while M20 (L1/L2/dynamic) is latched (A75) | G: `on_line_only` | `line` | **Cooling is held** (`R_ADAPTER_CHECK`, lead ruling F20); fan-only and W1 heat continue. G confirmation rests on SEEN± only; M19 is not evaluated on the G polarity (the comparators are not trusted) | UX §8.4 `on_line_only` wording; A75 |
 
 And at the thermostat's own switch (SEEN±, as §2.3):
 
@@ -677,10 +788,34 @@ And at the thermostat's own switch (SEEN±, as §2.3):
   plausibility warning (§5.2).
 - **`on_line_only` at runtime (M20).** If the FB1 self-test fails at L1/L2 or
   a dynamic check (§5.2 M20), the YG line drops to `confirm_scope = line` and
-  `out = on_line_only` until an ACK re-test passes. Calls continue: the series
-  Y contacts, not FB1, are the containment [pa §6.6]. An **L3** failure
-  instead blocks the YG line (INSTALLER), because YG–C short protection is not
-  proven. **New in v5:** `on_line_only` is no longer FB0-build-only.
+  G runs `on_line_only` until an ACK re-test passes. **Cooling is held while
+  A75 is active** (lead ruling on review F20, reversing the v5 proposal
+  Q-S3). The adapter's code is not a physical fan interlock: full wave needs
+  both polarities, but neither Y series path proves that K_G actually
+  energised G-out, so without FB1 an open K_G could leave Y-out on with no
+  blower. Fan-only and W1 heat (frost included) continue. The hold lifts only
+  when the re-test passes, or if a hardware revision declares a separately
+  validated G-output interlock (board constant `ADAPTER_G_INTERLOCK`, false in
+  Rev A; its proof is electronics' on power4). An **L3** failure instead
+  blocks the YG line (INSTALLER), because YG–C short protection is not proven.
+- **M20 detected mid-call** (a dynamic check fails while `fan` or `cool` is
+  driven). The line-monitor ISR clears REQ_Y and REQ_G at once (§1.2): it
+  cannot tell a stuck comparator from a real fault. The control task then
+  records a protective stop of Y1 (min-run ignored, `Y_MIN_OFF` from the ISR
+  timestamp), raises A75, and may re-drive `fan` only, after `T_YG_QUIET`, if a
+  fan call (fan-only, or `FAN_OVERRUN`) is still wanted. This reconciles "ISR
+  clears" with "fan and heat continue": nothing is re-driven by the ISR, and
+  cooling is not re-driven at all.
+- **Pre-existing signature and rapid restart** [proposal; align to power4's
+  per-cycle FB1 freshness and decoder release time]. The cycle 1–2 "I_CONF = 0"
+  check applies only if that polarity was undriven for ≥ `T_YG_QUIET` (200 ms,
+  longer than T_A_FAILSAFE 60 ms plus relay release) before the drive. Within that
+  window a latched decoder may legitimately show I_CONF early, so the check is
+  skipped and the 200 ms confirmation rule alone applies. Firmware never
+  re-drives `cool` within `T_YG_QUIET` of leaving it (Y min-off makes that
+  impossible anyway); `fan` may be re-driven. Each FB1 observation is counted
+  once per polarity cycle, keyed to the cycle reference power4 defines; a
+  stretched pulse seen on several 4 ms samples is one observation.
 - **FB0 fallback.** If FB1 fails bench AD9, firmware falls back to
   `confirm_scope = line` and `out = on_line_only` (not a fault, no A70). The UI
   follows UX §8.4 ("Cooling call sent to adapter" / "Fan call sent to
@@ -690,16 +825,16 @@ And at the thermostat's own switch (SEEN±, as §2.3):
 **Sequencing in adapter mode:**
 
 - G first: `idle` → `fan`. When G is `on_confirmed` at adapter scope for ≥ 1 s,
-  `fan` → `cool`. While M20 (L1/L2/dynamic) is latched, G `on_line_only` for
-  ≥ 1 s is accepted instead [proposal: cooling is not withheld for a
-  confirmation-path fault, matching pa §6.6 "calls continue"].
+  `fan` → `cool`. While A75 (M20 L1/L2/dynamic) is active, `cool` is never
+  driven: Y1 is `HELD (R_ADAPTER_CHECK)` (§3.5).
 - The daily FB1 self-test (§5.5) runs only with **no call on any channel**
   (W1 included, because the L3 step trips M8-YG and clears ARM by design) and
   no call pending; a call that becomes due waits ≤ 0.2 s for the test and the
   re-arm (not shown as a hold).
 - End of a cooling call: `cool` → `fan` for `FAN_OVERRUN`, then `idle`.
-- PF during `cool`: hardware drops QA, so the line becomes `fan` and the
-  blower keeps running (§2.4).
+- PF during `cool`: hardware drops QA, so the line becomes `fan`: the G code
+  stays driven and FB1 can confirm G-out at adapter scope; the blower itself
+  is not observed (§2.4).
 - All Y1 timers (`Y_MIN_OFF`, `Y_MIN_RUN`, `Y_CYCLES`, `CHANGEOVER`) apply to
   logical Y1 unchanged.
 
@@ -858,6 +993,7 @@ The failing row with the highest precedence sets the reason.
 | Valid T_ctrl: source `fresh` or `stale` (frost: any frost-eligible valid source) | ✓ | ✓ | — (fan-only needs none) | condition | `R_NO_TEMP` |
 | Dew-point backstop not inhibiting (if enabled) | — | ✓ | — | condition | `R_DP_RISK` / `R_DP_INPUT` |
 | **Direct + G configured: G `on_confirmed` for ≥ 1 s** (`c_direct`: switch read-back; `c_adapter`: FB1 at adapter scope, §2.8) | — | ✓ | — | sequence | `R_FAN_FIRST` (transient) |
+| `c_adapter`: A75 not active (no M20 L1/L2/dynamic latched), unless `ADAPTER_G_INTERLOCK` (§2.8) | — | ✓ | — | condition | `R_ADAPTER_CHECK` |
 
 The v1 row "energy admission for cooling" is removed.
 
@@ -945,7 +1081,9 @@ The backstop is for other radiant sites, and at Sun Peaks it is a second line
 of protection. **This spec does not promise that it will not trip at Sun
 Peaks** (delta finding 7). With only a fixed commissioned surface bound, it can
 trip on humid days that the valve handles. It also trips whenever its inputs
-are too old.
+are too old. Nor is the backstop a site assurance: the thermostat cannot
+guarantee that no surface condenses (its humidity is not surface-specific,
+§4), and the upstream mixing valve remains the site's protection (F24).
 
 ### 4.1 Inputs and maximum ages
 
@@ -1038,7 +1176,7 @@ detection, response, call states and alert codes.
 | **M17** | Hold-up warning: charging (V_SUP < 2.39 V measured) for > 20 min; cell ≥ 57 °C measured or NTC fault; calibrated C_est < 6.6 F. **Never for normal charging.** | — | V_SUP, cell NTC, C_est (§2.4) | `F_HOLDUP_DEGRADED`; CHG_INH asserted while hot | none (calls not blocked) | AUTO when cleared | **A23** |
 | **M18** | Hold-up cell overvoltage | OV comparator (2.65 V) opens Q_CELL, ≤ 1 ms; LATCH_M18 | Status register | `F_HOLDUP_OV`; hold-up disabled | none | INSTALLER (service) | **A24** |
 | **M19** | Adapter feedback mismatch (FB1) | — (firmware row) | YG line monitor (§1.2, §2.8) | I < I_LINK by cycle 2 → `F_ADAPTER_LINK`; I_LINK ≤ I < I_CONF ≥ 3 cycles after the pick, or no I_CONF by 200 ms → `F_ADAPTER_NO_OUTPUT`; REQ_Y/REQ_G cleared **≤ 200 ms**. Not evaluated while M20 L1/L2 is latched. | YG line (Y1 and G) | ACK | E24 (kind `link` / `no_output`) |
-| **M20** | FB1 comparator self-test failure [pa §6.6, R2] | — (firmware row) | Boot (before the first ARM) and daily, line idle and no call: injection L1 = 6 mA (expect I_LINK = 1, I_CONF = 0, no OC), L2 = 20 mA (I_LINK = I_CONF = 1, no OC), L3 = 150 mA (all three, TRIP_M8_YG, ARM cleared), per polarity. Every command: idle → all four bits 0 (fast tick); cycles 1–2 after a drive → I_CONF = 0 (§2.8). | **L1/L2/dynamic:** `F_FB1_SELFTEST` warning; YG line `confirm_scope = line`, `on_line_only`; calls continue. **L3:** YG line blocked (YG–C short protection not proven). Boot failure is found before ARM. | L1/L2/dynamic: none. **L3: YG line** (Y1 and G); W1 and frost remain | L1/L2/dynamic: **ACK** (re-test passes). **L3: INSTALLER** | L1/L2/dynamic: **A75**. L3: **E24** (kind `selftest`) |
+| **M20** | FB1 comparator self-test failure [pa §6.6, R2] | — (firmware row) | Boot (before the first ARM) and daily, line idle and no call: injection L1 = 6 mA (expect I_LINK = 1, I_CONF = 0, no OC), L2 = 20 mA (I_LINK = I_CONF = 1, no OC), L3 = 150 mA (all three, TRIP_M8_YG, ARM cleared), per polarity. Every command: idle → all four bits 0 (fast tick); cycles 1–2 after a drive from quiet → I_CONF = 0 (§2.8). | **L1/L2/dynamic:** `F_FB1_SELFTEST`; YG line `confirm_scope = line`; G `on_line_only`; **cooling held (`R_ADAPTER_CHECK`)**, fan-only and heat continue (lead ruling F20). **L3:** YG line blocked (YG–C short protection not proven). Boot failure is found before ARM. | L1/L2/dynamic: **Y1 only** (G and W1 remain). **L3: YG line** (Y1 and G); W1 and frost remain | L1/L2/dynamic: **ACK** (re-test passes). **L3: INSTALLER** | L1/L2/dynamic: **A75**. L3: **E24** (kind `selftest`) |
 
 Firmware-only rows (not matrix rows):
 
@@ -1101,10 +1239,11 @@ keeps only the block below; it re-arms the unblocked channels AUTO.
 | M1, M2, M3, M4, M8, M9, M10, M11, M12, `F_READBACK_HW`, commissioning failure | all channels | **blocked** | all `FAULTED` (or dark) |
 | M5; M6 attributed to W1 or the Y code (direct Y1, or QA in adapter mode) | all channels | **blocked** | all `FAULTED` |
 | **M5b** | all channels (lead ruling: no degraded frost exception) | **blocked** | all `FAULTED` |
-| M6 attributed to G (direct) or the G code only (QB) | G; in adapter mode the YG line | available | G (adapter: Y1 and G) `FAULTED`. Firmware expects the fan to run whenever the master is closed. |
+| M6 attributed to G (direct) or the G code only (QB) | G; in adapter mode the YG line | available | G (adapter: Y1 and G) `FAULTED`. While the master is closed, the shorted G switch (or G code) is energised; firmware claims nothing about whether the blower runs. Whether W1 may re-arm with a persistent G/QB short is electronics' F19 permission table (power4); until then W1 re-arm also requires the pre-close PCT to pass, which a persistent short fails (M5). |
 | M7, M16, M19 | that channel only; in adapter mode the YG line (Y1 and G) | available unless the channel is W1 | that channel `FAULTED`; others normal |
 | **M20 L3** | YG line (Y1 and G) | available | Y1 and G `FAULTED` |
-| M15, M17, M18, **M20 L1/L2/dynamic** | none (M20: YG `confirm_scope = line`) | available | unchanged (M20: `on_line_only`) |
+| **M20 L1/L2/dynamic** (A75) | Y1 (cooling) only; G runs line-confirmed | available | Y1 `HELD (R_ADAPTER_CHECK)` (not `FAULTED`: the output is not proven bad); G `on_line_only` |
+| M15, M17, M18 | none | available | unchanged |
 
 **Latch access and clearing** [pa §5.7, R4]:
 
@@ -1119,11 +1258,28 @@ keeps only the block below; it re-arms the unblocked channels AUTO.
 - **Attribution** bits (M6_x±, M7_x±) are snapshot into the fault log before
   any CLR_BLK. They select the scope (§5.2 M6/M7) and never unblock anything by
   themselves.
-- **Self-test re-arm.** The daily FB1 self-test (L3 trips M8-YG) and the daily
-  M10 test clear ARM by design. If they pass, firmware clears the test trip
-  with CLR_BLK and re-arms without BOOT_HOLD: no call was active, and every
-  channel's min-off keeps running from its own origin [proposal]. The re-arm
-  still requires a PCT pass.
+- **Self-test re-arm** (Q-S2, accepted with conditions by lead ruling F18).
+  The daily FB1 self-test (L3 trips M8-YG) and the daily M10 test clear ARM by
+  design. Firmware may clear the expected test trip with CLR_BLK and re-arm
+  without BOOT_HOLD only if **all** hold:
+  1. **Idle-only:** the test started with every channel `NOT_CALLING`, no
+     pending demand (§2.5 definition), no commissioning step and no A75.
+  2. **Min-off origins preserved:** each channel's min-off keeps running from
+     its own persisted origin; the test does not restart or shorten any timer.
+  3. **No coincident real fault:** firmware snapshots the whole status chain
+     (latches and attribution bits) before the test. After the test, the only
+     new latches may be the ones the test is expected to set (L3: TRIP_M8_YG
+     with the QA/QB OC bits of the polarity under test; M10: its own trip).
+     Any other latch, any attribution bit, any latch that was already set
+     before the test, any new `F_*` from the fast tick during the test, or a
+     PF/`ac_gap` during the test means a **real fault**: no CLR_BLK for it, the
+     normal row and re-arm class apply, and the re-arm (if any) takes the
+     conservative BOOT_HOLD path.
+  4. **Verified no output energised:** read-back shows every switch open and
+     all REQ pins low before CLR_BLK.
+  5. **PCT pass** before ARM.
+  Exact expected-latch sets per test step come from power4's permission
+  table (F19) and are a board-revision constant.
 
 ### 5.4 Alerts (persisted, shared with UI/HA)
 
@@ -1154,7 +1310,7 @@ changed in v3.
 | A72 | 24 V interrupted during a call (`F_AC_INTERRUPT`) | degraded |
 | **A73** | 24 V low: new calls refused (V_AC < 18.7 VAC measured; clears above 19.2 VAC) | degraded |
 | **A74** | Equipment behaviour implausible (M15): run the adapter check | service |
-| **A75** | Adapter confirmation self-test failed (M20 L1/L2/dynamic): calls continue, sent-to-adapter only (`on_line_only`) | service |
+| **A75** | Adapter confirmation self-test failed (M20 L1/L2/dynamic): **cooling held**; fan and heat continue, fan shown as sent-to-adapter only (`on_line_only`) | service |
 | E10 | Master cut-off fault (M5b). **All outputs off, frost included.** | untrustworthy |
 | E11 | Interlock fault (M4) | untrustworthy |
 | **E12 / E13 / E14** | W1 / Y1 / G output fault, with **kind** ∈ {`short` (M6), `no_response` (M7), `open` (M16)}; E14 also `F_G_OPEN`. In `c_adapter`, Y1 and G use E24 instead. | channel (`short` on W1/Y1: untrustworthy scope) |
@@ -1239,8 +1395,18 @@ v4.2. The G5 remainder (passive PCT without TEST) is closed by derivation in
 | R6 | ADC scaling and tolerance | **Closed** [pa §3.7]: V_AC 18.7/19.2 VAC; V_SUP 2.39/2.30 V; NTC 57/52 °C; `F_PF_HW` 14.0/21.0 V bands; I_CHG via `I_CHG_cal` | §2.3, §2.4, §5.2 |
 | R7 | M17 excludes normal charging | **Closed** [pa §5.5 M17] | §2.4 |
 | R8 | M15 plausibility thresholds | **Open** (firmware-owned): proposals with known false-positive cases; site tuning from traces. Warning only (lead ruling). | §5.2 |
-| **R9** | FB1 bit access path for the 4 ms line monitor | **Open (electronics, Gate 2).** The monitor ISR needs I_LINK± / I_CONF± every 4 ms. Either (a) a register-level SPI read of the whole status chain from IRAM (~43 bits at ≥ 10 MHz ≈ 5 µs, sharing the bus with the 10 ms fast tick under a lock-free ownership rule), or (b) four direct GPIOs in parallel with the chain. Firmware prefers (b): simpler and independent of the SPI driver; it costs four pins. Electronics to choose and record it in the pin table. | §1.2, §2.8 |
+| **R9** | FB1 bit access path for the 4 ms line monitor | **Open (electronics, Gate 2).** The monitor ISR needs I_LINK± / I_CONF± every 4 ms. Either (a) a register-level SPI read of the whole status chain from IRAM (~43 bits at ≥ 10 MHz ≈ 5 µs, sharing the bus with the 1 s fast tick under a lock-free ownership rule), or (b) four direct GPIOs in parallel with the chain. Firmware prefers (b): simpler and independent of the SPI driver; it costs four pins. Electronics to choose and record it in the pin table. | §1.2, §2.8 |
 | **R10** | Calibration record | **Open (firmware, Gate 4)**: NVS layout of §5.5 (I_CHG_cal, V_SUP two-point, V_AC one-point), written by a bench tool at P8(a)/P11. Needs the bench plan to name the tool and the measurement points. | §2.4, §5.5 |
+| **R11** | AC-gap detection below the M6/M7 20 ms window (F17) | **Open (electronics, power4).** Firmware needs to know when 24 VAC dropped long enough to release a load relay without PF or a trip. Preferred: a set-dominant AC-gap latch on the status chain with an IRQ, which also drops EN_YA in hardware, with a stated dropout floor (the shortest gap it catches) relative to typical contactor dropout. Acceptable: status bit + IRQ only (firmware clears REQ_Y ≤ 1 ms). Without R11, `c_direct` relies on `pf` and `trip` only, and gaps between the contactor dropout time and 20 ms are undetected (§2.4). | §1.2, §2.4 |
+
+**Pending power4** (lead rulings on delta #2; hw-electronics, `docs/gate1-power4`, not on origin at v6 push):
+
+| Item | Firmware placeholder until power4 | Used in |
+|---|---|---|
+| F17 deadline | ≤ 2.0 s from loss of 24 VAC at the input to de-energised load terminals, adapter included, no extra adapter allowance. Firmware keeps T_C_LOST = 1.0 s and adds ≤ 0.1 s to all REQ low; the budget split is electronics'. | §2.4 |
+| F18 WDI waveform; TPSI3050 loss-of-supply turn-off timing | One short high-then-low WDI pulse per valid fast tick (falling edge every 1.0 s inside the 920–1360 ms window); width and jitter limits from power4. | §1.2 |
+| F19 terminal-level fault timing and permission table | M4 zero-overlap claim, M6 timing, G-short re-arm vs PCT, one dead-time value: §5.2/§5.3 keep v4.2 values; the M6-G row defers W1 re-arm permission to the table. M5b all-block and M16 channel-only stay. Expected-latch sets for the Q-S2 self-test re-arm come from this table. | §5.2, §5.3 |
+| F20 G-out proof; FB1 per-cycle freshness | Cooling held while A75 (done). `ADAPTER_G_INTERLOCK` false; `T_YG_QUIET` 200 ms and the "drive from quiet" rule for the cycle 1–2 check are proposals. | §2.8 |
 
 **Gate 2 checks** (not open questions): TPS61094 start-up with MODE tied
 high and EN following VIN_OK ∨ RUN_HOLD (bench P10); the PF/V_bus ADC bands
@@ -1262,7 +1428,7 @@ FB_TEST (I9, AD14).
 | Open or non-responding output (M7, M16) | That channel only; on the YG line both Y and G; heat continues | **Open Y1 blocks Y1 only; frost heat on W1 continues** |
 | Short (M5, M6 on W1/Y) or master short (M5b) | All off, ACK or INSTALLER | All off, **frost included. Freeze risk.** |
 | Adapter fault (M19, E24; M20 L3) | Y and G off; heat continues | — |
-| Adapter confirmation self-test (M20 L1/L2, A75) | Calls continue, shown as sent-to-adapter only | — |
+| Adapter confirmation self-test (M20 L1/L2, A75) | Cooling held; fan and heat continue (fan shown as sent-to-adapter only) | — |
 | Equipment plausibility (M15) | Warning A74; check the adapter | — |
 | Furnace / plant lockout | Not detectable; A61 after 45 min | Not detectable; A61 after 6 h, A60 |
 | Wi-Fi / HA lost | Control unaffected; no remote alerts | Same; **no remote alerts from the thermostat** |
@@ -1450,7 +1616,7 @@ Acknowledgement (device → HA), **labelled honestly**:
 |---|---|---|---|
 | `climate` `modes` | off, heat, cool, fan_only | off, heat, cool | off, heat, cool |
 | climate `action` (= `CALLING` on some channel; HA values off/idle/heating/cooling/fan) | ✓ | no `fan` | no `fan` |
-| Attributes `call_reason` (demand/frost; mandatory when calling), `call_confidence` (`confirmed`; `unconfirmed` bench only; `line_only` in an FB0 build or while M20 L1/L2 is latched (§2.8)) | ✓ | ✓ | ✓ |
+| Attributes `call_reason` (demand/frost; mandatory when calling), `call_confidence` (`confirmed`; `unconfirmed` bench only; `line_only` in an FB0 build, or for G while M20 L1/L2 is latched (§2.8)) | ✓ | ✓ | ✓ |
 | `binary_sensor` frost protection active | ✓ | ✓ | ✓ |
 | Control T, humidity, source id, source age/state | ✓ | ✓ | ✓ |
 | Built-in T/RH, each BLE sensor T/RH/battery/age (diagnostic) | ✓ | ✓ | ✓ |
@@ -1560,9 +1726,35 @@ descriptions say "thermostat call", not equipment state.
      reset 1.0 s after step 5; input returns after dark → normal boot; input
      lost before `RUN_HOLD` → dark, A21 at the next boot;
    - power-loss resets excluded from the reboot loop.
+   - **Short AC interruptions without PF (F17, §2.4)**, for each `ac_gap`
+     source (`pf`, `trip`, `gap_latch`, `fb1`) during a Y1 call in both
+     power sources and both profiles:
+     - Y1 recorded as a protective stop in the same control step, min-run
+       ignored; `Y_MIN_OFF`/`D_MIN_OFF` runs from the ISR timestamp `t`, not
+       the control-task time; restart refused at `t + min_off − 1 s` and
+       allowed at `t + min_off` (+ tick lateness);
+     - a gap while Y1 is already off **extends** a running min-off and never
+       shortens it;
+     - a gap during re-pick of the same call (load dropped and re-picked
+       without PF): min-off still restarts and the call goes `WAITING
+       (R_MIN_OFF)` — the regression for the class of bug in F17;
+     - repeated gaps (every 30 s for 10 min) keep Y1 off; `Y_CYCLES` counts
+       only commanded starts;
+     - W1 and G calls are unaffected by `gap_latch`/`fb1`; `trip` follows
+       its matrix scope;
+     - `fb1`: one missing I_CONF cycle on the Y polarity while `cool` →
+       REQ_Y cleared in the same 4 ms sample, REQ_G kept;
+     - A72 raised after the 4th sub-trip gap in 24 h of op_time, not before;
+       `trip`/`pf` gaps raise their own codes at once;
+     - gaps just below/at/above T_C_LOST (0.99/1.00/1.01 s) still follow the
+       §2.4 rules; the all-REQ-low time after T_C_LOST is ≤ 0.1 s in the
+       model (the ≤ 2.0 s terminal deadline itself is bench only).
 7. **OTA:**
    - downloads allowed during calls and while `holdup ≠ ready`;
-   - restart only with no call or demand (never in `ENDING`);
+   - restart only in the no-pending-demand idle state (§2.5): refused with
+     any channel `WAITING`, `HELD`, `CALLING` or `ENDING`, with a pending
+     frost or fan-overrun demand, during a commissioning step, during the
+     daily self-test, or while a re-arm is running;
    - none in `ride_through`, `shutdown`, safe mode or with an INSTALLER-class
      fault;
    - C loss during download (partial image never bootable) and during
@@ -1570,6 +1762,8 @@ descriptions say "thermostat call", not equipment state.
    - schema compatibility.
 8. **Scheduler**, with a simulated clock:
    - kick intervals stay in 950–1360 ms under injected latency up to 80 ms;
+     each kick is exactly one WDI falling edge (pulse model; width per
+     power4), never a level toggle;
    - the tick waits rather than kicking early;
    - a missed full tick for > 12 s stops kicking;
    - flash-slot operations never overlap a kick deadline;
@@ -1602,8 +1796,13 @@ descriptions say "thermostat call", not equipment state.
      `F_READBACK_HW`;
    - boot order exactly as §5.5 (a recorded call trace; no ARM before the
      latch test, P7, FB1 and PCT pass);
-   - M20: each of L1/L2/L3 failing per polarity; L1/L2 → A75, `on_line_only`,
-     calls continue, M19 suppressed; L3 → E24 `selftest`, YG blocked, W1 and
+   - M20: each of L1/L2/L3 failing per polarity; L1/L2 → A75, cooling
+     `HELD (R_ADAPTER_CHECK)` and never driven (property test over every
+     state while A75 is active), fan-only and heat continue with G
+     `on_line_only`, M19 suppressed on G; mid-call dynamic failure → both REQ
+     cleared by the ISR, Y1 protective stop with min-off from the ISR
+     timestamp, `fan` re-driven only after `T_YG_QUIET`; `ADAPTER_G_INTERLOCK`
+     = true lifts the hold (hook only); L3 → E24 `selftest`, YG blocked, W1 and
      frost available; the expected L3 TRIP_M8_YG not counted as M8; daily
      test deferred while any channel calls; re-arm without BOOT_HOLD after a
      passing daily test; dynamic checks (idle bit set; I_CONF within cycles
@@ -1636,14 +1835,36 @@ descriptions say "thermostat call", not equipment state.
       frost` and the binary sensor on.
 14. **Commissioning:** `c_adapter` cannot leave commissioning without the
     observation record; `c_adapter` without both Y1 and G is rejected; MODE
-    link mismatch → M12. Observation steps: 5/10/10 min defaults, ended by
-    the installer's result but never before min-run, normal call end, next
-    step waits for `Y_MIN_OFF`/`CHANGEOVER`, a trip fails the check. Record
-    stamped `(boot_no, op_time)` + `date_pending` while `time = unknown` and
-    restamped on sync.
-15. **Persistence:** CRC and torn-write cases for every record, including the
-    power history and op_time.
-16. A regression test with every bug fix, for its class.
+    link mismatch → M12. Observation steps: 5/10/10 min defaults; a good
+    result ends at the duration or the installer's record, never before
+    min-run, with a normal call end; next step waits for
+    `Y_MIN_OFF`/`CHANGEOVER`. **Protective abort (F21):** Stop, an
+    unexpected observation, missing evidence, any output fault or A75 ends
+    the step in the same control step with min-run ignored, no fan overrun
+    after an unexpected result, and min-off started at the stop (next
+    attempt refused until it elapses). Evidence: `fan`/`cool` steps fail
+    without FB1 adapter-scope `on_confirmed` even if the observer says good;
+    the W1 step needs switch read-back `on_confirmed` and ignores FB1. Start
+    and next-step refused while A75 or E24 is active; A75 mid-check aborts
+    and forces a restart from step 1. Record invalidation: each field in the
+    configuration hash changed one at a time, and "adapter or wiring
+    replaced", returns to commissioning with E22; a hash mismatch at boot
+    does the same. An FB0 build in `c_adapter` never leaves commissioning.
+    Record stamped `(boot_no, op_time)` + `date_pending` while `time =
+    unknown` and restamped on sync.
+15. **Adapter self-test and A75 (F18/F20)**:
+    - cooling never driven in any state while A75 is active (property test),
+      `R_ADAPTER_CHECK` shown; fan-only, fan overrun and W1 heat continue;
+    - Q-S2 re-arm without BOOT_HOLD only when all five §5.3 conditions hold;
+      a real trip injected during the L3 step (an extra latch, an
+      attribution bit, a pre-existing latch, a PF or `ac_gap`) → no CLR_BLK
+      of it, normal row and class, BOOT_HOLD path; snapshot before/after
+      compared bit by bit; min-off origins unchanged by any test;
+    - the cycle 1–2 I_CONF check skipped when the polarity was driven
+      within `T_YG_QUIET`, applied otherwise.
+16. **Persistence:** CRC and torn-write cases for every record, including the
+    power history, op_time and the commissioning record's configuration hash.
+17. A regression test with every bug fix, for its class.
 
 ### 9.3 Only target, HIL or bench can show (reported separately)
 
@@ -1674,6 +1895,19 @@ Bench IDs are bench-plan v4's.
 - HA latency and LWT timing on a real AP and broker. The default thermostat
   card rendering of Off + heating on a real HA instance (no hardware needed).
 - OTA power-loss rollback.
+- **F17 short interruptions (P3, fixtures only):** 24 VAC dips of 5, 10, 20,
+  50, 100, 500 ms and 0.9/1.1 s at several mains phases, with a real
+  contactor and a low-load (electronic) case; for each, whether the load
+  dropped, which `ac_gap` source fired, and that the compressor-stand-in
+  contactor was not re-picked inside min-off. Re-pick residual (≤ one cycle
+  for `fb1`, ≤ 1 ms + release for `gap_latch`). The ≤ 2.0 s input-loss →
+  de-energised terminals deadline, adapter included, measured at the
+  terminals for R-only, C-only and source cuts.
+- **WDI waveform (W-tests):** the pulse meets power4's width and jitter
+  limits on the target; a stuck-high or stuck-low WDI resets within the
+  window.
+- **A75 cooling hold and G-out proof (AD tests)** on the adapter fixture,
+  once power4 defines the proof.
 - M15 plausibility thresholds need real site traces; host tests use recorded
   or synthetic traces only.
 - Anything with real equipment needs Gate 5/6 authorization. None has been
@@ -1731,8 +1965,35 @@ New in v5:
 |---|---|---|
 | R9 | FB1 bit access path for the 4 ms monitor: IRAM SPI read of the chain, or four direct GPIOs (firmware prefers GPIOs) (§5.6) | hw-electronics |
 | R10 | Calibration record and bench tool for P8(a)/P11 (§5.5) | firmware (Gate 4), bench plan |
-| Q-S2 | Daily self-tests (M10, FB1) re-arm without BOOT_HOLD when no call was active (§5.3) [proposal] | hw-electronics, reviewer |
-| Q-S3 | During M20 L1/L2, cooling may start on G `on_line_only` (§2.8) [proposal] | lead |
+
+Q-S2 and Q-S3 are closed in v6 (below).
+
+New in v6:
+
+| ID | Question | For |
+|---|---|---|
+| R11 | AC-gap latch + IRQ below the 20 ms trip window, ideally dropping EN_YA in hardware; dropout floor (§5.6, F17) | hw-electronics (power4) |
+| Q-C2 | A72 for `gap_latch`/`fb1` gaps only after > 3 in 24 h of op_time [proposal]: acceptable alert threshold? | lead |
+
+Closed in v6 (lead rulings on delta #2, 2026-12-10 ~11:17 Pacific):
+
+- **Q-S2** accepted with conditions: idle-only, min-off origins preserved,
+  verified no output energised, PCT pass, and a coincident real fault is
+  never cleared by the test's CLR_BLK (§5.3).
+- **Q-S3** reversed: cooling is held while A75 is active unless a separately
+  validated G-output interlock exists (§2.8, §3.5).
+
+**UX-visible changes in v6** (for hw-ux):
+
+| # | Change | Where |
+|---|---|---|
+| U8 | New condition reason **`R_ADAPTER_CHECK`**: cooling held while A75 is active (no time; condition hold). Fan-only and heat continue. | §2.2, §3.5 |
+| U9 | **A75 text:** "cooling held; fan and heat continue; fan shown as sent to adapter" (was "calls continue"). U1/U2 of v5 are superseded for cooling: `line_only` now applies to G only. | §2.8, §5.4 |
+| U10 | **Commissioning:** Stop or an unexpected observation ends the step **immediately** (protective stop, no min-run wait, no fan overrun after an unexpected result); the next attempt still shows the min-off/changeover countdown. W1 step evidence = thermostat read-back + observer (no adapter confirmation). The check cannot start or advance while A75/E24 is active, and restarts from step 1. Record invalidation after wiring/config changes or "adapter or wiring replaced" → back to commissioning (E22). An FB0 build cannot finish adapter commissioning. | §2.7 |
+| U11 | Short-gap events (`ac_gap`): logged; Y1 shows `WAITING (R_MIN_OFF)` with the restarted countdown; A72 only after > 3 in 24 h for sub-trip gaps. | §2.4 |
+| U12 | Wording: fan claims are "fan call confirmed" (G output/code energised), never "fan is running" or "blower keeps running", including after PF in adapter mode. | §2.4, §2.8, §5.3 |
+| U13 | OTA "waiting to restart" also covers demand that is waiting on a timer or hold (`WAITING`/`HELD`), commissioning and the daily self-test. | §2.5 |
+| U14 | Dew-point copy must not present the backstop as a site assurance against condensation. | §4 |
 
 R1, R2, R4–R7: closed by power-architecture v4.2 (§5.6). R8 stays open
 (firmware, site tuning).
