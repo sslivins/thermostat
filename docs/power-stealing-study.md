@@ -1,513 +1,721 @@
-# Power-stealing feasibility study
+# Power, harvesting and output-switching study (v2)
 
-Status: **Gate 1 analysis by hw-electronics, for review.** No CAD, no hardware,
-no measurements. Task record: <https://github.com/sslivins/thermostat/issues/1>.
-Base: `origin/main` at `22a125a` (requirements incl. Sun Peaks C-wire update).
+Status: **Gate 1 rework by hw-electronics, for delta review.** Analysis only. No
+CAD, no hardware, no measurements. Task record:
+<https://github.com/sslivins/thermostat/issues/1>. Base: `origin/docs/gate1` at
+`bdda4d4`. Answers review
+[7593972072](https://github.com/sslivins/thermostat/issues/1#issuecomment-7593972072)
+findings 1–5, the power part of 8, and 10 (the bench plan is in
+[bench-plan.md](bench-plan.md)).
+
+**The baseline is bench-only.** Nothing here authorises connecting anything to
+the Mercer Island furnace, the Sun Peaks zone controller, or any energised
+equipment.
 
 Every number is tagged:
 
-- **[datasheet]** taken from a cited primary source (datasheet, vendor doc, patent text).
-- **[calculated]** derived here from tagged inputs; the formula is shown.
-- **[estimate]** engineering judgement, no source; to be replaced by a measurement.
-- **[assumption]** a fact about Stefan's equipment we do not know; must be confirmed.
+- **[datasheet]**: from a cited primary source (datasheet, vendor document,
+  patent text), under the conditions stated there.
+- **[calculated]**: derived here from tagged inputs. The formula or inputs are
+  shown.
+- **[estimate]**: engineering judgement with no source. It must be replaced by a
+  measurement.
+- **[assumption]**: an unconfirmed fact about Stefan's equipment.
+- **[design limit]**: a value this design chooses and must meet. It is a
+  requirement, not a fact.
 
-Nothing in this document is a bench or field measurement. Simulations and
-calculations here are not evidence that the design is safe for the equipment.
+Calculations are not measurements. Nothing here shows the design is safe for
+any equipment.
 
-## 0. Summary and verdict
+## 0. Response to review findings
 
-**Feasible with constraints** for Mercer Island (no C wire), and
-straightforward for Sun Peaks (C wire present).
+| # | Finding | Status | What changed / why |
+|---|---|---|---|
+| 1 | Interface and harvest authority | **Fixed (analysis); site facts still open** | Interface contract per profile, with load classes and named, bounded bench substitutes (§2). All harvest paths are **locked out by default in hardware**. W1/G are never harvest sources. Y1 can be harvested only on a load classified as a coil that has passed the bench, and on site only after qualified signoff. The 50 mW and 5–10 mA figures are now hypotheses. VA is separated from delivered watts (108 mVA → about 43 mW at the store, §3.2). G7L numbers are indicative only. Nest figures are precedent only. Pickup/release/chatter/hold-in/false-Y criteria are defined in bench-plan §6. |
+| 2 | Active Y1 and cooling fallback | **Fixed (bounds and policy); experimental status kept** | Hardware-bounded gap (one-shot ≤ 100 µs), active gate pull-down independent of the pump clock, minimum on-time, rate cap, transition inhibits, TVS/clamp energy bounds and fail behaviour (§4.1–4.3). Active harvest gets **no budget credit**. The cooling fallback is an explicit owner-approved policy: maximum call duration, retained features, minimum starting energy, a visible stop and recovery (§4.4). Cooling is never cycled silently. If Stefan's required cooling duration cannot be met, the no-C scope must change (§4.5). |
+| 3 | Store overstated | **Fixed** | Round-1 arithmetic acknowledged (§7.1). New rail-referred worst-case model with named cells (KYOCERA AVX SCC series), tolerance, aging, ESR, leakage, balancing, per-cell OVP, regulator UVLO, droop, cold start and restart hysteresis (§7). Store re-sized to a **50 F class** stack. Energy bands with a protected control reserve, joule admission and mutually exclusive bursts. OTA reboot/rollback test added. LiFePO4 is presented as a **lead decision** with its safety scope, not adopted (§7.6). |
+| 4 | Interlock, watchdog, diagnostics | **Fixed (design contract); bench proof pending** | Replaces "one steered clock". Adds hardware break-before-make with a dead-time timer, a series master cut-off, a window watchdog fed only by a software-toggled GPIO, an ARM latch cleared by watchdog/UVLO/reset, polarity-resolved read-back with stated limits, defined responses to mismatches, a fault table with tests, and a rating-verification list (§8). |
+| 5 | C-wire detection | **Fixed** | Stepped-load probe removed. C mode needs an installer-set hardware link plus an attestation in settings. Voltage sensing is corroborative only, ≤ 15 µA. No automatic boost and no automatic fallback to stealing. Source paths are default-off and mutually exclusive. Debug supplies must be isolated. C-loss, replug, ambiguous, short and open behaviour defined. C budget expressed as apparent VA with headroom checks (§9). |
+| 8 | Load budget (power part) | **Fixed (estimates); measurements pending** | Peak droop (1.35 W rail peak, §5.1). Per-state average budget including drive, watchdog, panel wake, BLE acquisition/miss storms under Wi-Fi, AP loss and HA traffic. Associated light sleep vs radio-off shedding. Dev-kit overhead separate (§5). The ESP32-H2 footprint is deferred until there is a measured need. BLE reacquisition caps and HA expiry are firmware's (control-spec.md); this study supplies only their energy cost. |
+| 10 | Gate criteria and bench | **Fixed** | New [bench-plan.md](bench-plan.md): bench-only scope, operator Stefan or a person he names (TBD), isolation, named fixtures and instruments, corner/fault matrix, pre-power inspection, stop conditions, numeric pass/fail, required logs and waveforms, revision matching, and separation of Gates 2/5/6. |
 
-The design is feasible only if:
+Declined: none. Partly open: every site fact (§12). They cannot be closed by
+analysis.
 
-1. Average load in power-steal mode stays at or below **50 mW** [estimate,
-   design target] (screen off by default, Wi-Fi light sleep, BLE in short timed
-   windows, low-power gate drive).
-2. While idle, heating or running the fan, the thermostat harvests from the
-   **Y1 contactor coil**, which has a low impedance. W1 and G (furnace-board
-   inputs) get no harvest current until they have been measured.
-3. While cooling (Y1 + G on), there is no low-impedance idle path. Full
-   function then needs **active stealing on Y1**: brief interruptions of the
-   closed switch. This is the main unproven item and needs a bench test and a
-   test on the furnace.
-4. A **supercapacitor** (≈ 10 F at 5 V) covers bursts such as the screen, OTA
-   and Wi-Fi reconnects. If active stealing on Y1 fails, cooling calls fall back
-   to a reduced-power mode. A lithium cell would need its own safety review.
+## 1. Summary and verdict
 
-The full list of architecture constraints is in §7.
+| Profile | Verdict |
+|---|---|
+| **Sun Peaks, C-wire mode** (demand signal, Rh/C/W1/Y1) | **Feasible with constraints.** Nothing is harvested. Before the C budget is adopted we need the installer-verified common, the transformer VA and the zone-controller input data (§9). |
+| **Mercer Island, no C** (direct equipment, Rh/W1/Y1/G) | **Not yet shown feasible.** Feasibility depends on bench results and site facts not yet available. Two conditions are required: (a) MI Y1 must turn out to be a coil load (not furnace electronics) whose idle harvest passes the bench criteria (bench-plan H1–H3); and (b) Stefan must accept a maximum continuous cooling-call duration that the store can carry (§4.4), *or* active Y1 harvest must pass the bench and later be signed off on site. If (a) fails, or (b) is unacceptable and active harvest fails, the no-C scope must change (§4.5). |
 
-The existing Nest shows that power stealing works on these wires. It does not
-tell us the current limits. The Nest's own Technical Info screen may show them
-(§6.3, zero-risk step).
+The design keeps both profiles on one board. Unqualified features are locked
+out in hardware, not just disabled in firmware.
 
-## 1. Harvest mechanisms
+## 2. Interface contract per profile
 
-### 1.1 Circuit facts that frame everything
+### 2.1 Load classes
 
-- With no C wire, current can only return to the transformer through a load:
-  the W1/G furnace-board inputs or the Y1 contactor coil. All harvested current
-  passes through one of these loads. [physics]
-- 24 VAC nominal at Rh [requirements]. The design range is **20–30 VAC rms**
-  (34 V peak nominal, up to about 42 V peak with a lightly loaded transformer at
-  high line) [assumption: typical class-2 transformer regulation; transformer
-  VA and model unknown].
-- Calls at Mercer Island are idle (none), heat (W1), cool (Y1 + G) and fan only
-  (G) [requirements]. W1 and Y1 are never on together [requirements].
-- Wiring [assumption]: Y1 at the thermostat reaches the condenser contactor
-  coil, either directly or through the furnace terminal strip. W1 and G go to
-  furnace control-board inputs. If Y1 instead goes into an electronic input on
-  the board, §1.2 changes and Y1 must be measured like W1/G.
+| Class | Meaning | Harvest allowed | Chopping allowed |
+|---|---|---|---|
+| **C (coil)** | A 24 VAC relay or contactor coil driven directly by the call wire, with nothing electronic in between | idle only, after bench qualification of a representative coil (bench-plan H1–H3) **and** qualified site signoff | experimental, bench only, no credit |
+| **E (electronic input)** | Opto/resistor/MCU-sampled input on a furnace board, zone controller, ECM or other controller | **never** | **never** |
+| **U (unknown)** | Not yet classified | treated as E | never |
 
-### 1.2 Idle (inactive) stealing: current through a load whose call is off
+Every terminal starts as U. Classification is an installer/commissioning record
+with evidence (a label photo, the board model and its documentation, or a
+measurement). It is not inferred by the thermostat.
 
-The harvester draws a small, current-limited AC current through an off call
-wire. The load is low impedance compared with the harvester, so the thermostat
-sees almost the full R voltage. Available input power ≈ V_R × I_steal.
+### 2.2 Bounded bench substitutes
 
-| I_steal (rms) | P_in at 21.6 VAC | P_out at η = 0.7 |
+These represent each class on the bench. They bound the qualification; they do
+not prove that Stefan's equipment behaves the same way.
+
+| ID | Substitute | Why | Known data |
+|---|---|---|---|
+| FX-C1 | Schneider Electric (Square D) **8910DPA32V14** definite-purpose contactor, 2-pole, 30 A, 24 VAC 50/60 Hz coil [datasheet: S13 listing] | typical condenser contactor | Coil VA, pickup and dropout **not published in an accessible source**. Measure on the bench. |
+| FX-C2 | Omron **G7L-2A-TUB AC24** power relay | mid-size coil, lowest published must-release (15 %) | 71 mA rated, must operate ≤ 75 %, must release ≥ 15 %, at 23 °C [datasheet: S10] |
+| FX-C3 | Omron **G2R-1A AC24** relay | small, high-impedance coil, like a fan/blower relay | 37.5 mA at 60 Hz, ≈ 0.9 VA, must operate ≤ 80 %, must release ≥ 30 %, at 23 °C [datasheet: S14] |
+| FX-E1…E4 | Electronic-input simulator (rev-controlled, bench-plan §3.3): bridge + series resistance **2.2 kΩ / 10 kΩ / 47 kΩ / 220 kΩ**, threshold detector at **3.6 / 7.2 / 12 V rms-equivalent**, with optional 1 µF parallel filter, and a fast detector that flags any excursion above threshold lasting ≥ 10 µs | bounds opto/resistive inputs from about 11 mA down to about 0.1 mA at 24 V | [design limit]. Real boards may be more sensitive than E4. Such a board is outside the qualified envelope and needs its own measurement. |
+
+Datasheet coil figures apply at 23 °C, sinusoidal excitation and the stated
+armature state. They do **not** cover non-sinusoidal (chopped or rectified)
+steal current, hot coils, or other coils. All coil limits used for
+qualification are measured on the bench (bench-plan §6).
+
+### 2.3 Profile contracts
+
+| Field | Mercer Island: direct equipment | Sun Peaks: demand signal |
 |---|---|---|
-| 1 mA | 22 mW | 15 mW |
-| 2 mA | 43 mW | 30 mW |
-| 5 mA | 108 mW | 76 mW |
-| 10 mA | 216 mW | 151 mW |
-| 16 mA | 346 mW | 242 mW |
+| Terminals | Rh, W1, Y1, G; no C [requirements] | Rh, C, W1, Y1; no G [requirements] |
+| Transformer | one transformer assumed because there is one R wire [assumption]; VA unknown | VA unknown; whether R and C come from the same transformer is **unknown** and must be installer-verified (§9) |
+| Voltage / frequency | 24 VAC nominal; qualification envelope **20–30 VAC rms, 60 Hz** [design limit; actual unknown] | same |
+| Common | none at the thermostat. Harvest current returns through a load. | C terminal, used only after verification (§9) |
+| W1 | furnace-board input, class **U → treat as E** [assumption] | zone-controller heat-demand input, class **U → E** |
+| Y1 | contactor coil directly **or** a furnace-board pass-through/electronic input: **unknown** [assumption]; class U until classified | zone-controller cool-demand input, class **U → E** |
+| G | furnace-board fan input, class **U → E**; furnace board owns blower timing | absent; fan UI hidden |
+| O/B, reversing valve | no O/B wire. The outdoor unit's own default must give cooling on Y alone, as it does today with the Nest [clue, not verified]. The thermostat has no O/B output in v1. | n/a: zone controller and ECO-0600 own the plant [requirements] |
+| Compressor protection | thermostat min-off/min-run (firmware); outdoor-unit protection unknown | none at the thermostat; zone/plant controllers arbitrate [requirements] |
+| Arbitration | single zone; furnace board arbitrates the blower | the zone controller decides the pump; ECO-0600 stages heat pumps/boiler. Permitted heat↔cool reversals are a firmware/lead item (control-spec). |
+| Switching / inrush limits | to be measured. Coil inrush is a few × sealed VA [estimate]. Switch qualified to ≥ 2 A rms continuous and ≥ 10 A for 1 cycle [design limit, §8.6]. | input current unknown; same switch limits apply until data arrives |
+| Harvest | **locked** until Y1 is classified C and passes the bench; then idle-Y1 only | **locked permanently** (C mode) |
+| Unsupported wiring (locked out) | two transformers (Rc separate from Rh), heat-pump heating, O/B, multi-stage, any wiring not in this table | anything other than R+C+demand inputs |
 
-[calculated] P_in = 21.6 V × I. 21.6 VAC is 24 VAC − 10 % [assumption, low
-line]. η = 0.7 is the efficiency of the rectifier plus high-voltage buck at light
-load [estimate].
+Unsupported wiring is refused at commissioning (settings) **and** cannot be
+selected by hardware. There is one R feed and one Rc-to-Rh link position, with
+no second-transformer mode.
 
-**What limits I_steal**
+### 2.4 Nest evidence: what it is and isn't
 
-- **Relay or contactor coil (Y1).** A coil that has just been released must not
-  pull in again, and a coil that is held must drop out when the call ends.
-  The conservative limit is to keep the coil voltage below the guaranteed
-  must-release voltage.
-  - Representative 24 VAC power relay, Omron G7L
-    ([S10](#sources)): rated 71 mA [datasheet], must operate ≤ 75 %, must
-    release ≥ 15 % of rated voltage [datasheet]. That gives
-    Z ≈ 24 V / 71 mA = 338 Ω and I ≤ 3.6 V / 338 Ω = **10.6 mA** [calculated].
-  - Definite-purpose condenser contactor: sealed coil about 4–10 VA at 24 VAC
-    [assumption, unsourced, see the note below]. That gives Z ≈ 58–144 Ω and
-    I(15 %) ≈ **25–63 mA** [calculated from assumption].
-  - Nest's published design uses **8–16 mA** inactive stealing through "the
-    coil of the selected call relay" [datasheet: S7, US8511577B2], and 20–40 mA
-    at its 4.45 V internal rail [datasheet: S7]. That is consistent with the
-    figures above.
-- **Furnace control-board inputs (W1, G).** These may be high-impedance sensing
-  inputs (resistor/opto/MCU) rather than relay coils. Their call-detect
-  threshold could be a few mA or less [assumption]. This is unknown for
-  Stefan's board. Until measured, the design limit is **≤ 1 mA → ≤ 15 mW**
-  [assumption → calculated], and the shipped default is 0 mA on W1/G.
-- **Nest's own envelope.** Power stealing is "often limited to … 100 mW–200 mW"
-  to avoid false tripping of HVAC relays [datasheet: S9, US9026232B2]. Nest's
-  "safe" level is about **90 mW** (20 mA at 4.45 V), raised to about **180 mW**
-  only after it detects that the Y lead is "strong enough" [datasheet: S7].
+The existing Nest works on these wires without clicking. That suggests some
+path on this furnace tolerates a steal current, but we don't know which path or
+what current. Its Technical-info power readings (requested from Stefan) are
+**clues for planning bench corners, not thresholds**. Nest patents
+([S7](#sources)–[S9](#sources)) describe Nest's implementation (8–16 mA idle,
+8–10 V bridge, 10–100 µs gaps, about 90/180 mW). They are precedent, not limits
+for any piece of equipment.
 
-**Design value:** plan on a **sustained harvest of 50 mW** [estimate,
-≈ 55 % of Nest's 90 mW baseline]. Treat 90 mW as a stretch target that must be
-proven on the bench.
+## 3. Idle harvesting (a call is off, current through its load)
 
-> Source gap: Schneider 8910DP, Eaton C25 and Resideo R8222 coil data pages
-> refused automated access (HTTP 403/404) on 2026-12-10. The contactor coil VA
-> range above is therefore an **assumption**. The reviewer or Stefan should
-> replace it with the label rating of the actual condenser contactor, and with a
-> bench measurement of the representative contactor (§6.2).
+### 3.1 What may be harvested
 
-### 1.3 Active stealing: harvesting from a call that is on
+- **Nothing in the baseline.** The idle-harvest input stage sits behind a
+  normally-open hardware enable. A populated link (or DNP resistor) on the
+  board is needed before it can run. Bench boards fit the link. A site board
+  fits it only after Gate 6 signoff.
+- When enabled: **Y1 only, class C only**, never W1/G, never during a Y1 call
+  (that would be active harvest, §4).
+- The hardware limits the steal current, independent of firmware. Limits are
+  set by a resistor, not code: **I_rms ≤ 5 mA and I_peak ≤ 8 mA** [design limit,
+  provisional until bench H1].
 
-A closed solid-state switch has almost no voltage across it, so there is nothing
-to harvest. There are two ways to create some voltage.
+### 3.2 Apparent vs delivered power (corrects round 1)
 
-**(a) Series voltage drop.** The switch is held partly on so that a fixed drop
-appears in series with the load. Power = V_drop × I_load.
+Round 1 multiplied V_rms × I_rms and called it power. That product is
+**apparent power (VA)**. What can be credited is the DC power delivered into the
+store.
 
-- With a 250 mA coil [assumption] and a 2 V drop, that is 500 mW
-  [calculated], plenty.
-- The drop is a low AC voltage, so it needs a boost stage. Any linear part
-  becomes heat inside the thermostat enclosure, next to the temperature sensor.
-  The drop also lowers the coil voltage at low line. Through a furnace-board
-  input drawing about 5 mA [assumption] it yields only about 10 mW
-  [calculated].
-- **Not recommended** as the main method.
+Reference harvester for the calculation: bridge → linear constant-current
+limit → intermediate bus V_b → buck (η = 0.85 [estimate]; LM5165-class,
+10.5 µA I_Q [datasheet: S21]) → store. With
+V_R = 21.6 V rms (24 V − 10 %) [assumption], conduction happens only while
+|v| > V_b + 1.4 V.
 
-**(b) Brief interruption (chopping).** The switch is opened briefly so that
-the load current flows into the harvester's bridge capacitor, then it is closed
-again. Nest describes this method:
+| V_b | I_rms in coil | Apparent | Line power into harvester | Delivered to store | Crest factor | Dissipated in limiter |
+|---|---|---|---|---|---|---|
+| 8 V | 5 mA | 108 mVA | 103 mW | **30 mW** | 1.12 | ≈ 67 mW |
+| 12 V | 5 mA | 108 mVA | 104 mW | **43 mW** | 1.19 | ≈ 53 mW |
+| 18 V | 5 mA | 108 mVA | 100 mW | **57 mW** | 1.33 | ≈ 33 mW |
+| 12 V | 2 mA | 43 mVA | 42 mW | **17 mW** | 1.19 | ≈ 21 mW |
+| 12 V | 10 mA | 216 mVA | 207 mW | **86 mW** | 1.19 | ≈ 106 mW |
 
-- The FET stays on until the bridge capacitor falls to about 8 V. It then opens
-  until the capacitor is back at about 10 V.
-- Charging takes **10–100 µs** and draining takes **1–10 ms**. The current
-  through the coil is 50–1500 mA [datasheet: S7].
-- Output is capped at about 20 mA at 4.45 V (**≈ 90 mW**) [datasheet: S7].
+[calculated: numerical integration over a half-cycle; conduction fraction 0.56–0.80]
 
-Notes for our design:
+The current is roughly square, so the harvester's own power factor is high
+(≈ 0.93–0.96) [calculated]. The useful fraction, delivered ÷ apparent, is only
+0.28–0.53. The rest is heat inside the enclosure near the temperature sensor.
+A switching front end would waste less but changes the current waveform. Either
+way the waveform has to be qualified against the coil.
 
-- Interrupting exactly at the zero crossing harvests almost nothing, because
-  the voltage there is zero. Timing must follow the capacitor voltage, as in
-  the Nest method, not the zero crossing.
-- A coil is inductive, so its current lags its voltage. Opening the switch while
-  current flows makes the coil push that current into the bridge, which is the
-  harvested energy. The voltage is clamped by the bridge capacitor and a TVS.
-  The switch and TVS must be rated for this; see §5.
-- The coil's L/R time constant (ms) is much longer than the 10–100 µs gaps
-  [estimate], so a contactor should not respond. An **electronic board input**
-  may see the gaps as pulses. This must be measured.
-- Recommended method: **(b) on Y1 only**, during cooling calls, with the
-  average current capped in hardware.
+**Hypotheses, not budget values:**
 
-### 1.4 Harvest available in each call state (Mercer Island)
+- **H-I1:** ≥ 30 mW delivered to the store at I_rms ≤ 5 mA through a class-C
+  coil at 20 VAC.
+- **H-I2:** that current meets the coil criteria in bench-plan §6.1 at all
+  corners.
 
-| State | Wires closed | Off, low-impedance path | Harvest plan | Expected sustained P_out |
+**Credit rule:** credited idle harvest = 0.8 × the minimum measured delivered
+power across bench corners, and only for the classified load [design limit].
+
+### 3.3 Coil behaviour that must be measured
+
+| Effect | Why datasheet ratios don't settle it | Criterion (bench-plan §6.1) |
+|---|---|---|
+| False pickup from released state | an open-armature AC coil has lower impedance and different flux; square or rectified current is not covered | zero pickups at max steal + 10 %, 30 VAC, cold and hot coil |
+| Hold-in after release | must-release is given at 23 °C as a percent of rated voltage. Indicative steal-current equivalents: G7L ≈ 10.6 mA, G2R ≈ 11.2 mA [calculated, linear impedance, **not warranted**]. | steal-induced coil voltage ≤ 50 % of the measured must-release voltage (hot coil, 30 VAC); release time ≤ baseline + 20 ms |
+| Chatter / hum | partial flux at low line | no contact-monitor bounce events in 1 h at 20 VAC; acoustic ≤ baseline + 3 dB |
+| False Y during heat | Y1 idle steal continues while W1 is on (furnace running) | same no-pickup criterion with W1 closed on the bench |
+| Transition | a steal current applied just after a call ends | steal inhibited for ≥ 2 s after Y1 opens and ramped up over ≥ 1 s [design limit]; verified on the bench |
+
+Indicative figures are only for choosing bench corners.
+
+## 4. Active Y1 harvesting (chopping) and the cooling fallback
+
+**Status: experimental. No budget credit.** It is allowed only on a class-C
+bench fixture. It is never allowed on class E or U.
+
+### 4.1 Bounded mechanism
+
+While the Y1 call is on, the Y1 switch is briefly opened. The coil current is
+diverted into the harvester bridge capacitor, then the switch recloses.
+
+| Bound | Value | Enforced by |
+|---|---|---|
+| Maximum gap | **≤ 100 µs** [design limit; Nest's 10–100 µs is precedent [datasheet: S7], not a limit] | hardware one-shot (SN74LVC1G123-class monostable [datasheet: S18], RC-set), independent of MCU and comparator. Gap ends at whichever comes first: bridge reaches V_hi, or the one-shot expires. |
+| Minimum on-time between gaps | ≥ 2 ms [design limit] | second hardware timer; at most one gap per half-cycle at 60 Hz |
+| Maximum gap duty | ≤ 1.2 % (100 µs × 120 s⁻¹) [calculated] | follows from the two timers |
+| Gate turn-off after a gap starts | ≤ 5 µs [design limit] | **active gate pull-down** on the switch secondary, a dedicated discharge path that does not depend on the pump clock stopping. TPSI3050 shows 2.4–3 µs EN-to-gate off [datasheet: S16]; a custom drive must show the same on the bench. |
+| Reclose after gap | ≤ 20 µs [design limit] | drive design; measured |
+| Bridge-capacitor rise per gap | ΔV ≈ i·t/C ≈ 3.5 V at 0.354 A peak, 100 µs, 10 µF [calculated; 0.354 A = 6 VA coil [assumption]] | C_bridge sized so V_hi + ΔV < TVS stand-off |
+| TVS energy if the bridge path is open (fault) | ≈ 1.6 mJ per gap, ≈ 0.19 W at 120 gaps/s [calculated: 45 V × 0.354 A × 100 µs] | TVS rated for that repetitive dissipation. Bridge-voltage watchdog: if the bridge does not rise within one gap, chopping is disabled and latched off. |
+| Current gate | chop only when \|i_coil\| > I_min (shunt-sensed) [design limit] | hardware comparator; no gaps near current zero, where they deliver nothing |
+
+### 4.2 Transition inhibits
+
+- No chopping for ≥ 5 s after the Y1 call starts (the contactor must seal; inrush must decay) [design limit].
+- Chopping stops ≥ 50 ms before a commanded release.
+- No chopping while any other channel is changing state, during break-before-make dead time, or within 30 s of reset/boot [design limit].
+- Chopping is disabled in C mode and on any channel not classified C.
+
+### 4.3 Fail behaviour
+
+| Fault | Bounded outcome | Detection and response |
+|---|---|---|
+| Comparator stuck "harvest" | gaps limited to ≤ 100 µs and ≤ 120/s by the hardware timers | harvest-rate monitor; chopping latched off and fault logged |
+| Gap drive stuck on (switch held open) | the Y1 call drops (fails safe toward no call) | read-back shows Y1 voltage while commanded on → chopping off; Y1 marked faulted and the "Cooling stopped: output fault" state shown |
+| One-shot fails long | the min-on timer cannot end it; the master cut-off and fault response apply (§8) | read-back plus bridge voltage |
+| No recharge (light load, current near zero) | harvest ≈ 0 | delivered-power monitor < threshold for 60 s → chopping disabled for that call; store policy (§4.4) applies |
+| Clamp/TVS overheating | bounded by the duty cap | thermistor near the clamp (bench); chopping off above the limit |
+| Electronic input on Y1 | must never be chopped | class gating in hardware (link) and firmware; bench test confirms E-fixtures see no gaps |
+
+### 4.4 Cooling fallback with no harvest credited (owner policy)
+
+During an MI cooling call, Y1 and G are closed and W1 is class E (locked). **No
+harvest is credited**, so the store carries the whole call. The fallback is
+acceptable only if Stefan approves these four parameters. Firmware implements
+them; they are recorded in control-spec.
+
+1. **Maximum continuous cooling-call duration T_max**, within the table below.
+2. **Features kept during the call** (one row of the table).
+3. **Minimum starting energy:** a call starts only if the store holds
+   E(T_max, features) + the control reserve. Otherwise the UI shows **"Cooling
+   waiting · charging"**, logged and reported to HA.
+4. **Exhaustion and recovery:** at the end of the burst band, firmware ends the
+   call explicitly and shows **"Cooling stopped · power"** (logged, HA). The
+   compressor min-off then applies. Recharge uses qualified idle Y1 harvest.
+   Cooling never restarts silently. The UI says why it is waiting.
+
+Ride-through from a full burst band, no harvest [calculated from §5 and §7
+figures; leakage at datasheet maximum]:
+
+| Features kept during the call | Rail load | 25 F stack | **50 F stack (2s2p)** |
+|---|---|---|---|
+| F0: control only (local sensor, outputs, watchdog, custom low-power drive on Y1+G) | 3.3 mW | 6.1 h | **11.4 h** |
+| F1: F0 + BLE timed windows (4 sensors) | 7.4 mW | 2.9 h | **5.5 h** |
+| F2: F1 + Wi-Fi associated + HA traffic (worst-case real network) | 25.3 mW | 1.0 h | **2.0 h** |
+| F0 with TPSI3050 drivers instead of a custom drive | 22.7 mW | 1.0 h | **1.9 h** |
+
+Recharge of a 50 F burst band at 30 mW credited idle harvest takes ≈ 1.8 h
+[calculated], and only if H-I1 passes.
+
+### 4.5 If the policy is not acceptable: scope options for the lead
+
+If Stefan needs unlimited continuous cooling with full features at MI and active
+harvest does not qualify, no-C operation does not meet the requirement. Options,
+none adopted here:
+
+1. Add a C conductor: a spare conductor in the existing cable, a new cable, or an
+   add-a-wire accessory. Then MI uses C mode.
+2. A separate plug-in 24 VAC transformer used as C (an isolated supply at the
+   thermostat location).
+3. A LiFePO4 store (§7.6), with its safety review.
+4. Accept F0/F1 for long calls (Wi-Fi off during cooling) with a documented
+   T_max.
+
+## 5. Load budget
+
+### 5.1 Peak and droop
+
+| Item | Value | Tag |
+|---|---|---|
+| Wi-Fi TX peak (802.11b, 21 dBm) | 340 mA → 1.12 W at 3.3 V | [datasheet: S1 Table 5-7] |
+| Panel + backlight during wake | 60 mA | [estimate] |
+| Other rail loads at peak | 10 mA | [estimate] |
+| **Rail peak** | **410 mA, 1.35 W** | [calculated] |
+| Store current at 3.0 V stack (η 0.85) | 0.53 A | [calculated] |
+| ESR droop, 50 F 2s2p at end of life (2 × 18 mΩ × 200 % ÷ 2 parallel = 36 mΩ) | 19 mV | [calculated; ESR from S15] |
+| Regulator capability needed | ≥ 600 mA at V_in = 3.0 V (≥ 1.5 × peak) | [design limit] |
+
+The TPS63900 gives "> 400 mA for V_I ≥ 2.0 V, V_O = 3.3 V" [datasheet: S17]. One
+device is **not enough** for 410 mA with margin. Use two stacked (the datasheet
+allows parallel devices), or choose another part at Gate 2. Alternatively, make
+Wi-Fi TX and backlight mutually exclusive in time. Firmware can't guarantee
+that, so the hardware rating governs.
+
+### 5.2 Component figures (3.3 V rail)
+
+| Item | Rail figure | Tag |
+|---|---|---|
+| ESP32-S3 light sleep 240 µA + octal PSRAM 140 µA | 1.25 mW | [datasheet: S1 Table 5-10] |
+| Control wake every 10 s, 20 ms at 25 mA (sensor read, control, watchdog kick) | 0.17 mW | [estimate] |
+| TPS3430 window watchdog, I_DD max 19 µA | 0.06 mW | [datasheet: S19] |
+| Supervisors, interlock logic, ARM latch | 0.03 mW | [estimate] |
+| T/RH, proximity/ALS, touch controller asleep | 0.30 mW | [estimate] |
+| Panel controller asleep (backlight off) | 0.20 mW | [estimate] |
+| Harvester control (steal mode only) | 0.30 mW | [estimate] |
+| **Base, control-only, no outputs on** | **2.3 mW** | [calculated] |
+| Gate drive per **on** channel: custom low-power isolated drive | ≤ 0.5 mW | [estimate; unproven, bench item] |
+| Gate drive per on channel: TI TPSI3050 at lowest power-transfer setting (3.1 mA at 3.3 V) | 10.2 mW | [datasheet: S16] |
+| Wi-Fi associated, auto light sleep, DTIM3, increment above chip sleep, shielded box | 3.6 mW ((1.33 − 0.24) mA × 3.3 V) | [datasheet: S2; calculated] |
+| The same on a real home network (broadcast/multicast, beacon misses) | ×2 nominal / ×3 worst → 7.2 / 10.8 mW | [estimate] |
+| HA protocol traffic (keep-alive, state publish ~1/min, TCP) | 1 nominal / 3 worst mW | [estimate] |
+| BLE timed windows, 4 sensors: 2 s each per 10 min (nominal), 4 s each with Wi-Fi coexistence (worst) | 4.1 / 8.2 mW | [calculated: 93 mA [datasheet: S1 Table 5-8]] |
+| BLE reacquisition: 70 s continuous scan | 21.5 J each | [calculated] |
+| Screen wake: 30 s at 0.5 W | 15 J each | [estimate] |
+| Wi-Fi reconnect attempt (scan + associate + DHCP) | 0.83 J | [estimate] |
+| OTA worst case: 2 MB at 150 mA for 120 s, plus reboot, re-associate and one rollback reboot | ≈ 62 J | [estimate → calculated] |
+
+Two Wi-Fi states are distinguished:
+
+- **Associated light sleep:** the radio wakes on DTIM; HA is reachable with
+  latency.
+- **Radio-off shedding:** Wi-Fi stopped by the power manager; HA shows the
+  device unavailable; rejoining costs ≈ 0.83 J + resync.
+
+HA expiry and resync rules belong to firmware (control-spec).
+
+### 5.3 Per-state averages (steal mode, custom drive)
+
+| State / scenario | Rail avg | Store-side avg (η 0.8 + 50 F leakage 0.72 mW) | Notes |
+|---|---|---|---|
+| Control only, no output | 2.3 mW | 3.6 mW | floor |
+| Control only, cooling (Y1+G on) | 3.3 mW | 4.9 mW | F0 |
+| Idle day, nominal: Wi-Fi ×2, HA 1, BLE 4.1, reacq 1 per 10 h, 10 wakes | 16.8 mW | 21.8 mW | [calculated] |
+| Idle day, worst: Wi-Fi ×3, HA 3, BLE 8.2, reacq 1 per 2 h, 10 wakes | 29.0 mW | 37.0 mW | [calculated] |
+| Heavy day, worst: as above + 1 channel + 60 wakes | 38.2 mW | **48.5 mW** | [calculated] |
+| Heavy day, worst, TPSI3050 drive | 47.9 mW | 60.6 mW | [calculated] |
+| AP loss, backoff capped at 5 min (radio off between tries) | 10.9 mW | 14.4 mW | [calculated] |
+| AP loss, uncapped 10 s retry | 85 mW | 107 mW | **not allowed** |
+| BLE misses, reacquire every 10 min (uncapped) | +35.8 mW | — | **not allowed**; cap ≤ 1 per 2 h in steal mode [design limit] |
+
+Result: a worst-case heavy day needs about **48 mW** at the store. That is at the
+top of the idle-harvest hypothesis (§3.2). The power manager must therefore set
+features from the **measured** harvest and the store band (§7.4), not from this
+table. Steal mode cannot assume full features.
+
+### 5.4 Dev-kit overhead (bench only, kept separate)
+
+Dev kits add an LDO, power LED and USB-UART bridge (a few mA [estimate]). Bench
+current figures must be taken at the module supply pin with the kit overhead
+removed or metered separately (bench-plan §5). Kit totals are never used as
+board figures.
+
+### 5.5 C-wire mode
+
+- Input limited to **≤ 100 mA rms, ≤ 2.4 VA apparent per thermostat**
+  [design limit]. At PF ≈ 0.55 for a capacitor-input rectifier [estimate] and
+  η 0.8, that is **≈ 1.0 W delivered** [calculated]. Round 1's "2 W ≈ 85 mA"
+  is withdrawn.
+- It covers an always-on screen (0.5 W), continuous BLE (0.31 W), Wi-Fi DTIM1
+  and TPSI3050 drives. TX peaks come from the store.
+- Before this is adopted: transformer VA, waveform and **total load across all
+  zone thermostats on a shared transformer** (e.g. 6 × 2.4 VA = 14.4 VA
+  [calculated]) must be confirmed (§9.4).
+
+## 6. BLE reception (energy only)
+
+| Option | Average added (4 sensors) | Status |
+|---|---|---|
+| A. ESP32-S3 continuous 60 s / 10 min | 30.7 mW [calculated] | C mode only, or acquisition |
+| **B. ESP32-S3 phase-tracked windows** | 4.1–8.2 mW [calculated, §5.2] | **Recommended.** Hit rate under Wi-Fi coexistence is unmeasured (bench-plan B-tests). |
+| C. ESP32-H2 coprocessor | 1.3–8.2 mW [calculated; S4] | **Footprint deferred** until a measured need and a GPIO/RF budget exist (review 8) |
+| D. HA relay with local fallback | ≈ 0 while HA is up [estimate] | cross-check only, not on the control path |
+
+Freshness targets, reacquisition caps and fallback to the local sensor belong to
+firmware (control-spec). This study supplies only the energy per action (§5.2).
+
+## 7. Energy store
+
+### 7.1 Round-1 errors (acknowledged)
+
+10 F from 5.0 to 2.5 V is 93.75 J nominal. With the 0.7 × 0.8 factors it is
+52.5 J, which is ≈ 7.3 h at 2 mW, not 8 h. 80 % of 52.5 J is 42 J, below the
+45 J claimed for OTA + screen. The 432 J case needs ≈ 82 F with those factors.
+The round-1 store is withdrawn.
+
+### 7.2 Named cells and worst-case factors
+
+| Parameter | 2s **SCCV40B506SRB** (25 F) | 2s2p **SCCV40B506SRB** (50 F) | 2s **SCCV60B107SRB** (50 F) | Tag |
 |---|---|---|---|---|
-| Idle | none | Y1 coil | idle steal on Y1 at 5–10 mA | 76–151 mW [calculated]; design for 50 mW |
-| Fan only | G | Y1 coil | idle steal on Y1 | as idle |
-| Heat | W1 (± G) | Y1 coil | idle steal on Y1 | as idle |
-| Cool | Y1 + G | none (W1 is a board input) | **active steal on Y1** plus optional ≤ 1 mA on W1 | ~90 mW if active works [datasheet: S7]; **≤ 15 mW** without it [calculated from assumption] |
+| Cell | 50 F, 2.7 V, Ø18 × 40 mm | same ×4 | 100 F, 2.7 V, Ø18 × 60 mm | [datasheet: S15] |
+| Tolerance | +30 / −10 % | | | [datasheet: S15] |
+| End of life (1000 h at 65 °C, rated V) | C ≥ 70 %, ESR ≤ 200 % | | | [datasheet: S15] |
+| Cold-temperature capacitance factor | 0.9 | | | [estimate] |
+| Worst-case capacitance | 0.9 × 0.7 × 0.9 × C_nom = **0.567 × C_nom** | 28.4 F | 28.4 F | [calculated] |
+| ESR DC 10 ms, per cell max | 18 mΩ | 18 mΩ | 14 mΩ | [datasheet: S15] |
+| DCL max at 72 h, per cell | 75 µA | 150 µA per string | 260 µA | [datasheet: S15] |
+| Leakage power at 4.8 V | 0.36 mW | **0.72 mW** | 1.25 mW | [calculated] |
+| Operating V per cell | ≤ 2.4 V (stack 4.8 V), derated from 2.7 V for life and wall heat | | | [design limit] |
+| Balancing | ALD810025 SAB MOSFET per cell: about 1 µA at 2.5 V, about one decade per 100 mV, so about 0.1 µA at 2.4 V | | | [datasheet: S20] |
+| Hard per-cell OVP | shunt clamp per cell rated for the full charge current, trips at 2.6 V/cell and latches the charger off | | | [design limit] |
 
-Idle stealing on Y1 during a heat call passes current through the condenser
-contactor while the furnace runs. At the limits in §1.2 it is the same
-situation as an ordinary idle period.
+**Recommendation: 50 F class.** Use 2s2p SCCV40B506SRB (lower leakage) unless
+mechanical fit favours 2s SCCV60B107SRB. Either way, hw-mechanical must
+confirm the space for four Ø18 × 40 mm or two Ø18 × 60 mm cans. Availability
+of these parts is **unverified**.
 
-**Cooling is the critical state.** On hot days cooling calls can last for hours
-[assumption]. Without active stealing, the deficit is about 15 mW for 8 h,
-which is **432 J** [calculated].
+### 7.3 Voltage bands and energy (rail-referred, worst case)
 
-## 2. Load budget (3.3 V rail)
+E = η × ½ C_wc (V_a² − V_b²), η = 0.80 [estimate, buck-boost at low V_in].
 
-### 2.1 Component figures
-
-| Item | Figure | Tag / source |
-|---|---|---|
-| ESP32-S3 Wi-Fi associated, auto light-sleep, DTIM1 / DTIM3 / DTIM10 | 2.45 / 1.33 / 0.93 mA avg = 8.1 / 4.4 / 3.1 mW | [datasheet: S2, shielded box, no traffic] |
-| The same figure on a real home network (broadcast traffic, beacon misses) | ×2 → ~9 mW at DTIM3 | [estimate] |
-| Octal 8 MB PSRAM in light-sleep (if fitted) | +0.14 mA = 0.46 mW | [datasheet: S1 Table 5-10 note] |
-| ESP32-S3 light-sleep, Wi-Fi off | 0.24 mA = 0.8 mW | [datasheet: S1 Table 5-10] |
-| Wi-Fi TX peak, 802.11b at 21 dBm | 340 mA | [datasheet: S1 Table 5-7] |
-| Wi-Fi RX | 88 mA | [datasheet: S1 Table 5-7] |
-| BLE RX (scan) | 93 mA | [datasheet: S1 Table 5-8] |
-| CPU active, 160 MHz dual core | 49.6–64.1 mA | [datasheet: S1 Table 5-9] |
-| HA / MQTT keep-alive and state publish, about 1/min | ~50 ms at 120 mA per min → ~0.3 mW; budget 1 mW | [estimate] |
-| Screen burst: panel + backlight + CPU rendering | ~500 mW | [estimate]; Nest cites "on the order of 250 mW" each for LCD and CPU [datasheet: S7] |
-| Temp/RH sensor, proximity/ALS, touch controller asleep | ~0.6 mW total | [estimate] |
-| Harvester control and regulator quiescent | ~0.5 mW | [estimate] |
-| Gate drive, photovoltaic driver (VOM1271), per **on** channel | I_F 5–10 mA → 16–33 mW | [datasheet: S11 V_OC/I_SC at I_F; calculated at 3.3 V] |
-| Gate drive, capacitor-coupled charge pump, per on channel | ≤ 0.5 mW | [estimate] |
-
-Two points to note:
-
-- **Photovoltaic gate drivers alone can use the whole idle budget.** Cooling
-  has two channels on (Y1 + G), which would be about 66 mW. See §5.
-- **Wi-Fi reconnect cost.** One scan-and-associate attempt is about 2.5 s at
-  about 100 mA, which is ≈ 0.83 J [estimate].
-
-### 2.2 Scenarios (power-steal mode, average power)
-
-| Scenario | Composition | Average |
-|---|---|---|
-| **Idle day** | Wi-Fi DTIM3 real network 9 + PSRAM 0.5 + HA traffic 1 + BLE timed windows for 4 sensors 4.1 + screen 10 × 20 s at 0.5 W (1.2) + sensors 0.6 + supply 0.5 + gate drive 0.5 | **≈ 17 mW** [calculated from the inputs above] |
-| **Heavy-use day** | as idle, but HA traffic 3 + screen 60 × 30 s at 0.5 W (10.4) + gate drive 1 | **≈ 29 mW** [calculated] |
-| Very heavy (150 wakes × 30 s) | screen alone 26 mW | **≈ 45 mW**, close to the target; the power manager must limit it [calculated] |
-| **OTA update** | 2 MB image, 30–60 s at ~150 mA (RX, CPU, flash writes) | **15–30 J** per update, from the store [estimate → calculated] |
-| **Wi-Fi reconnect storm**, fixed 10 s retry | 0.83 J / 10 s | **≈ 83 mW, not sustainable** [calculated] |
-| Reconnect with backoff capped at 5 min | 0.83 J / 300 s + Wi-Fi-off light sleep 0.8 | **≈ 3.6 mW** [calculated] |
-| Same idle day with **ESP32-S3 continuous 60 s / 10 min BLE scan** | replace 4.1 with 30.7 | **≈ 44 mW, no margin** [calculated] |
-| Same idle day with **photovoltaic gate drivers**, fan on | add 33 mW | **≈ 50 mW, no margin** [calculated] |
-
-**Result.** A disciplined firmware/hardware design fits in the 50 mW target
-with roughly 2–3× margin on a normal day. Either continuous BLE scanning or
-photovoltaic gate drive uses up that margin.
-
-### 2.3 C-wire mode (Sun Peaks)
-
-- With a C wire, power is drawn from R–C directly and no load is in the path.
-- Nest limits its internal current to 100 mA at 4.45 V (≈ 445 mW) when C is
-  present [datasheet: S7], and charges at about 100 mA versus 20–40 mA when
-  harvesting [datasheet: S8].
-- Our proposed allocation: **≤ 2 W from R–C** (≈ 85 mA at 24 VAC)
-  [assumption: the transformer has ≥ 10 VA spare; Sun Peaks transformer VA
-  unknown].
-- In this mode the screen can stay on or always-on (~0.5 W), BLE can scan
-  continuously, OTA has no limits, and Wi-Fi can use DTIM1 for faster response.
-- The same board serves both sites. The C-mode budget is about 40× the
-  steal-mode budget [calculated: 2 W / 50 mW].
-
-## 3. BLE sensor reception options
-
-Shelly BLU H&T (SBHT-003C) facts:
-
-- It sends BTHome adverts **every 1 minute** with temperature, humidity and
-  battery [datasheet: S5]. Beacon mode is always on [datasheet: S5].
-- It also sends a device-info packet every 6 h [datasheet: S12]. AES-CCM
-  encryption is optional [datasheet: S6, S12].
-- The requirement is one reading per sensor per ~10 min [requirements].
-
-| Option | Average added power (4 sensors) | Notes |
-|---|---|---|
-| A. ESP32-S3 continuous scan 60 s every 10 min | 93 mA × 10 % = **30.7 mW** [calculated] | Simplest. The radio is shared with Wi-Fi (time-division coexistence), so Wi-Fi beacons and scanning compete. Uses most of the budget. |
-| B. ESP32-S3 **phase-tracked windows**: learn each sensor's advert time, then open a ~2 s window per sensor every 10 min; fall back to A on a miss | 93 mA × (4 × 2 s) / 600 s = **4.1 mW** [calculated], plus occasional re-acquisition | No extra hardware. Relies on stable advert timing; the interval tolerance is not documented [assumption]. BLE adds a random 0–10 ms delay to each advert [estimate: from memory of the Bluetooth Core spec, which was not fetched here], much smaller than a 2 s window. |
-| C. ESP32-H2 coprocessor, continuous 60 s / 10 min | 24 mA × 10 % + 85 µA sleep = **8.2 mW** [calculated; datasheet S4] | Adds a second MCU, firmware and link. With timed windows it drops to ≈ 1.3 mW [calculated]. |
-| C'. ESP32-C6 coprocessor | 71 mA RX → 23.4 mW at 10 % [calculated; datasheet S3] | Little better than A. Rejected. |
-| C''. nRF52-class coprocessor | **not verified**: Nordic's product specification refused automated access (HTTP 403) on 2026-12-10 | Expected to be at or below the H2 figure [estimate]. Verify before choosing. |
-| D. Values relayed by Home Assistant (HA's own BT proxies), local fallback | ≈ 0 mW extra while HA is up (uses the existing connection) [estimate]; on fallback, cost as A or B | Breaks the "works without HA" requirement unless local scanning remains. Gives two sources of truth. |
-
-**Recommendation: B** (ESP32-S3 phase-tracked windows), with A used only to
-acquire and re-acquire sensors. In C-wire mode, A runs all the time.
-
-- No coprocessor is needed. Readings work without HA.
-- The cost is about 1 mW per sensor [calculated].
-- D can be added later as a cross-check, but it is not on the control path.
-- **Bench check before PCB:**
-  - ESP32-S3 current with Wi-Fi associated plus timed scan windows.
-  - Shelly advert period stability over 24 h.
-  - Hit rate at the intended window length.
-- If B fails, fall back to C (ESP32-H2) and keep a DNP footprint for it on the
-  first PCB. That is a decision for the architecture review.
-
-## 4. Energy store
-
-### 4.1 Requirements
-
-| Need | Energy | Tag |
-|---|---|---|
-| Screen burst, 30 s at 0.5 W with no harvest credit | 15 J | [calculated] |
-| OTA update | 15–30 J | [calculated from estimate] |
-| One reconnect attempt | 0.8 J | [estimate] |
-| Save state on brown-out | < 0.1 J | [estimate] |
-| **Bursts, combined design need** | **45 J usable** (OTA + screen at the same time) | [calculated] |
-| Ride through an 8 h cooling call **without** active stealing, full function | 432 J | [calculated] |
-| Same 8 h, **reduced-power mode** (Wi-Fi off, screen off, light sleep ≈ 2 mW) | 58 J | [calculated] |
-
-### 4.2 Supercapacitor sizing
-
-Usable energy E = ½ C (V_max² − V_min²). With two 2.7 V cells in series
-derated to 2.5 V per cell (V_max = 5.0 V) and a buck-boost down to
-V_min = 2.5 V, E = 9.375 J per farad [calculated].
-
-- Bursts: 45 J, ÷ 0.7 for end-of-life capacitance, ÷ 0.8 for ESR and
-  temperature (both [estimate]), gives 80 J and **C ≈ 8.5 F → choose about
-  10 F at 5 V** (for example two 22 F cells in series, with balancing)
-  [calculated].
-- Full-function 8 h cooling ride-through: 432 J needs **≈ 46 F** [calculated].
-  That is two large cells and physically awkward in a thermostat [estimate].
-  Not recommended.
-- Reduced-power cooling ride-through: 58 J fits in the 10 F store [calculated].
-
-### 4.3 Li-ion versus supercapacitor
-
-| | Li-ion (small cell, e.g. 100–300 mAh) | Supercapacitor (~10 F, 5 V) |
-|---|---|---|
-| Energy | 432 J is only ~32 mAh at 3.7 V [calculated]; covers days | covers bursts; covers cooling only in reduced-power mode |
-| Charging safety | needs a protection IC (OV/UV/OC), a cell to IEC 62133 / UL 1642, temperature-qualified charging (no charging below 0 °C or above ~45 °C, NTC) [estimate of typical cell limits]. Thermal-runaway hazard inside a wall enclosure. Requires the specialist safety review set by the hardware-design rules. | no thermal runaway. Hazards: over-voltage venting (needs balancing and a hard voltage limit), leakage, ageing accelerated by heat and voltage |
-| Cold (an unheated cabin at Sun Peaks) | cannot charge below about 0 °C (plating) [estimate] | works well below 0 °C [estimate] |
-| Life | calendar ageing, swelling | long cycle life; capacitance fades [estimate] |
-| Nest precedent | Nest uses a rechargeable battery [datasheet: S7, S8] | — |
-
-**Recommendation: supercapacitor (~10 F at 5 V)**, with these conditions:
-
-- Active stealing on Y1 must be shown to work (§6), or Stefan must accept the
-  reduced-power cooling mode.
-- If neither holds, the choice reverts to Li-ion. That requires a scope change
-  and a lithium safety review before any design work.
-- At Sun Peaks (C wire, cold risk) the store matters much less, and a
-  supercapacitor is the safer choice there.
-
-## 5. Switch technology per call channel
-
-### 5.1 Ratings needed (all channels)
-
-| Parameter | Value | Tag |
-|---|---|---|
-| Working voltage | 30 VAC rms, 42 V peak | [assumption: §1.1 range] |
-| Blocking voltage including inductive kick (TVS clamped) | ≥ 100 V MOSFET V_DS with a bidirectional TVS ≥ 45 V stand-off | [estimate: stand-off above the 42 V peak, clamp below V_DS] |
-| Continuous current | ≥ 2 A | [estimate: covers Nest's 50–1500 mA coil range [datasheet: S7] with margin] |
-| Inrush / fault | coordinated with a resettable fuse on Rh; to be sized with the actual loads | [assumption] |
-| On resistance | ≤ 0.2 Ω per pair, so drop < 0.3 V at 1.5 A | [calculated] |
-| Off-state leakage | ≪ 100 µA at 42 V, far below any input threshold | [estimate] |
-| Isolation from the 3.3 V domain | none needed. The thermostat's DC ground comes from the same R supply through the bridge, but gate drive must be floating per switch | [design note] |
-| Sun Peaks W1 load (radiant: zone valve or boiler relay) | **unknown**. Zone-valve motors and thermal actuators can draw more than relay coils | [assumption] |
-
-### 5.2 Options
-
-| Technology | Active stealing | Gate/drive power | Default off | Verdict |
+| Band | Stack voltage | Use | 25 F stack | **50 F stack** |
 |---|---|---|---|---|
-| **Back-to-back N-MOSFETs (common source) + capacitor-coupled charge-pump gate drive** clocked by the MCU | yes, µs switching | ≤ 0.5 mW per channel [estimate] | yes: gate pull-down; without the clock the gate discharges within ms [estimate] | **Recommended** |
-| Back-to-back MOSFETs + photovoltaic driver (Vishay VOM1271) | yes; t_on 53 µs, t_off 65 µs [datasheet: S11] | **16–33 mW per on channel** (I_F 5–10 mA) [calculated] | yes, the LED must be lit to stay on | Too much power for steal mode. Acceptable in C-wire mode, or for test fixtures. |
-| PhotoMOS SSR | switching typically ms, too slow for 10–100 µs chopping [estimate] | LED current several mA continuous [estimate] | yes | Rejected for active channels. Possible for G if G is never a steal source. |
-| Triac (optotriac-driven) | no: it only turns off at a current zero, so no controlled interruption | gate current each half cycle | yes | **Rejected.** Its holding current is typically ≥ several mA [estimate], so it can drop out on a high-impedance furnace-board input, and off-state leakage and dv/dt add false-trigger risk. |
-| Mechanical relay (latching) | no | ~0 when latched | **no defined state on reset** (latching) | Rejected for these channels. Usable only as a separate safety cut-off. |
+| Burst band | 4.8 → 3.0 V | screen, Wi-Fi, BLE acquisition, OTA, cooling ride-through | 79.6 J | **159.2 J** |
+| Control reserve (protected) | 3.0 → 2.4 V | control only: ≈ 2.6 h at 3.3 mW rail + leakage (50 F) [calculated: 36.7 J ÷ 3.9 mW] | 18.4 J | **36.7 J** |
+| Shutdown margin | 2.4 → 2.1 V | save state, outputs off, sleep | 7.7 J | 15.3 J |
+| Hardware UVLO | ≤ 2.0 V: the supervisor clears ARM (outputs off), before the TPS63900 UVLO at 1.73–1.77 V rising, 100 mV hysteresis [datasheet: S17] | | | |
 
-### 5.3 Default-off behaviour and hardware W1/Y1 interlock
+Nominal 50 F 4.8 → 2.4 V would be 432 J. Worst-case derating leaves 196 J
+(159 + 37). [calculated]
 
-- **Dynamic drive.** A switch is on only while the MCU supplies a clock
-  (≈ 100 kHz [estimate]) to its charge pump.
-  - A reset, brown-out, firmware hang or static GPIO level stops the clock and
-    the gate discharges. This makes it a built-in watchdog.
-  - ESP32-S3 GPIOs 1–14 and 17 show 60 µs low glitches at power-up
-    [datasheet: S1 Table 2-2]. With an AC-coupled drive these cannot turn a
-    switch on. Still avoid strap pins for drive signals.
-- **External hardware watchdog.** It gates every clock in one logic stage, so
-  all outputs go off on timeout.
-- **W1/Y1 interlock in hardware.** A single "HEAT/COOL select" line steers one
-  drive-clock source to either the W1 or the Y1 charge pump through a 2:1 gate.
-  Electrically, both cannot receive a clock at once. Use a separate enable for
-  G.
-- **Read-back.** Sense the AC voltage across each switch to verify the actual
-  state and detect a stuck-on switch. The same sense input supports wire
-  detection (§5.4).
+### 7.4 Admission and burst rules
 
-### 5.4 C-wire detection and mode selection
+- Every burst type has a bench-measured energy E_x (screen wake, reacquisition,
+  reconnect, OTA). It is admitted only if the burst band holds
+  ≥ 1.5 × E_x + the energy committed to an active call (§4.4) [design limit].
+- Bursts are **mutually exclusive**: no OTA during screen wake or BLE
+  acquisition. A screen wake during OTA shows a static "Updating" frame.
+- The control reserve is never spent on bursts. Below 3.0 V only control runs.
+  Below 2.4 V outputs go off in order. Below 2.0 V the hardware forces them off.
+- **OTA** (steal mode): admitted only when idle (no call), with the burst band
+  ≥ 1.5 × E_OTA,measured. The 50 F band (159 J) covers the 62 J estimate
+  × 1.5 = 93 J. The 25 F band (79.6 J) does not [calculated]. **Bench test:**
+  start OTA at the minimum admitted energy, force a reboot and a rollback, and
+  confirm the store stays above 3.0 V (bench-plan §6.7).
+- Wi-Fi reconnect backoff ≥ 5 min in steal mode; BLE reacquisition ≤ 1 per 2 h
+  (energy caps; firmware owns the policy).
 
-- **Detection must not rely on voltage alone.** A call wire landed on the C
-  terminal by mistake also shows about 24 VAC to R through its low-impedance
-  load.
-- Required sequence:
-  1. The installer selects "C wire present" in settings.
-  2. The board measures R–C open-circuit voltage through a high-impedance sense
-     (≤ 50 µA [estimate]).
-  3. It applies a stepped load test (for example 5 → 20 → 50 mA) and confirms
-     the voltage sags less than a set threshold (C is stiff; a coil path is
-     not) [estimate thresholds to be set on the bench].
-  4. Only then does it raise the current limit.
-- **Power path.** A separate bridge from R–C feeds the DC bus through an
-  ideal-diode OR with the steal harvester. In C mode, firmware sets the steal
-  current to 0, and the hardware current limit for each source stays in place.
-- **Budget switch.** The power manager reads the mode and selects the C-mode
-  policy (§2.3) or the steal policy (§2.2).
-- **No G at Sun Peaks.** Leave the G channel unconfigured. Firmware hides
-  fan-only (UX). The G switch stays off by hardware default.
+### 7.5 Cold start, restart hysteresis, inrush, short
 
-## 6. Risks and required measurements
+- **Cold start (steal):** filling 50 F to 3.3 V takes 272 J ≈ 2.5 h at 30 mW
+  [calculated]. That is too long. Gate 2 must provide a power path: a small
+  boot buffer charged first, so control (outputs off, "charging" shown) starts
+  in minutes, with the bulk store charging afterwards. Cold-start time is a
+  bench measurement.
+- **Restart hysteresis:** after a UVLO shutdown the MCU is re-enabled only at
+  stack ≥ 3.3 V (hardware detector), so a boot cannot drop straight back into
+  UVLO.
+- **Inrush:** the charger input current is limited in both modes (steal ≤ the
+  §3.1 limit; C mode ≤ 100 mA rms). An empty 50 F stack must never act as an
+  unlimited load.
+- **Short protection:** a fuse/PTC in series with the stack, sized for the
+  0.53 A peak plus margin. Each converter has output short protection
+  (TPS63900 [datasheet: S17]).
+- **C mode:** 50 F to 3.3 V at 0.5 W takes ≈ 9 min [calculated].
 
-### 6.1 Risks
+### 7.6 Lithium option (for the lead, not adopted)
 
-| Risk | Mechanism | Mitigation in architecture |
+A LiFePO4 cell (for example a 14500-size cell of about 600 mAh at 3.2 V ≈ 6.9 kJ
+[calculated; no cell selected, no datasheet cited]) would carry about 77 h at
+25 mW. That covers full-feature cooling for any realistic call. Its safety
+scope, which the hardware-design rules require to be set by the lead with a
+competent reviewer:
+
+- a cell certified to IEC 62133-2 / UL 1642;
+- a protection IC (OV/UV/OC/short) plus a charger with temperature-qualified
+  charging (no charge below about 0 °C, NTC on the cell [estimate of typical
+  limits]);
+- wall-cavity thermal analysis; venting and enclosure behaviour in a fault;
+- transport/shipping, end of life and replacement;
+- Sun Peaks cold exposure if the house is unheated.
+
+Supercapacitors remain the baseline.
+
+## 8. Output switching, interlock, watchdog and diagnostics
+
+### 8.1 Switch block
+
+- Per channel: back-to-back N-MOSFETs (common source), isolated gate drive with
+  **active gate pull-down on the secondary**, and a per-channel bidirectional
+  TVS.
+- Drive options:
+  - **custom low-power drive** (required for steal-mode budgets, unproven);
+  - **TPSI3050** (3 kV basic isolation, 10 V gate, 1.5/3 A source/sink, EN→gate
+    off 2.4–3 µs, 3.1 mA at 3.3 V lowest power setting [datasheet: S16]).
+    TPSI3050 is acceptable in C mode and on the bench, but too costly for
+    steal-mode cooling (§4.4).
+- **Master cut-off:** a second back-to-back MOSFET pair in series with Rh to all
+  call switches (not the harvester), with its own drive enabled only by the ARM
+  latch. It removes call power if a channel switch shorts.
+- Triacs, latching relays and photoMOS are still rejected for the reasons in
+  round 1. Photovoltaic drive (VOM1271) is rejected for steal mode on power.
+
+### 8.2 Enable chain (hardware, not firmware)
+
+```
+EN_master = ARM
+EN_W1 = ARM ∧ REQ_W1 ∧ ¬REQ_Y1 ∧ DEADTIME_OK(Y1)
+EN_Y1 = ARM ∧ REQ_Y1 ∧ ¬REQ_W1 ∧ DEADTIME_OK(W1)
+EN_G  = ARM ∧ REQ_G
+ARM: set only by an explicit two-pin sequence after self-test;
+     cleared by POR, supervisor UVLO (2.0 V), watchdog WDO, or firmware.
+DEADTIME_OK(x): true only when EN_x has been low continuously for
+                ≥ t_bbm = 50 ms (RC timer) [design limit].
+```
+
+- **Break-before-make:** the dead-time timer starts when EN falls, not when the
+  request falls. It is ≥ 1000 × the worst-case gate turn-off (≤ 5 µs incl.
+  tolerance) and spans ≥ 3 AC half-cycles. Bench: 1000 transitions per corner,
+  zero overlap (bench-plan §6.4).
+- **Gate discharge:** the secondary pull-down works without primary power (fails
+  off). Measure gate voltage vs time after EN falls with the primary
+  unpowered.
+- REQ/ARM/WDI use GPIOs **not** in the ESP32-S3 power-up glitch list (GPIO1–14,
+  17 [datasheet: S1 Table 2-2]) and not strapping pins, with pull-downs. ARM
+  needs a sequence, so a single glitch can't set it. Bench: 100 power cycles
+  with every EN and gate captured.
+
+### 8.3 Watchdog
+
+- **TPS3430 window watchdog** [datasheet: S19]. Pulses that are too early or too
+  late fault. WDO clears ARM. ARM stays cleared after WDO releases until
+  firmware re-arms by sequence after a full self-test.
+- WDI is a **plain GPIO toggled only by the control task** after its health
+  checks (sensor read, store voltage, read-back consistent). LEDC, RMT, MCPWM
+  and the GPIO matrix must never route a peripheral to WDI or ARM. This is
+  enforced by a firmware build-time check and a bench test: halt the CPU with
+  LEDC running → outputs off within t_WDU,max + 5 µs. A periodic peripheral
+  signal outside the window is rejected by the window logic. A peripheral that
+  happens to fall inside the window is a residual risk, covered by the
+  build-time check.
+- **Sleep:** REQ levels are held with GPIO hold in light sleep. The MCU wakes on
+  a timer to kick within the window (≤ 2 s upper bound [design limit]; cost
+  ≈ 10 µW [estimate]). A failed wake leads to a watchdog fault and outputs off.
+
+### 8.4 Read-back: what it can and cannot tell
+
+Per channel, a ≥ 2 MΩ differential sense across the switch (≤ 15 µA at 30 V,
+§2.2 E4 criterion) and a comparator that captures **each half-cycle polarity**
+separately.
+
+| Observation (commanded state) | Possible causes | Response |
 |---|---|---|
-| False call on the furnace board (W1/G) | the idle-steal current or chopping gaps exceed the board's detect threshold | default 0 mA on W1/G; per-wire hardware-capped current; measure each input's V–I curve before enabling |
-| Contactor fails to drop out (compressor runs on) | idle steal on Y1 above the hold current | cap I_steal at ≤ 50 % of the measured must-release current; verify drop-out at maximum steal and high line |
-| Contactor chatter or hum | chopping gaps or the series drop disturb a coil near pull-in; low line | short gaps, ramp-in delay after a call starts (Nest uses delays at transitions [datasheet: S7]); test at 20 VAC |
-| Electronic fan relay / ECM blower input on G | an MCU-sampled input may read 10–100 µs gaps or idle µA as toggling | no stealing on G by default; G is never an active-steal source |
-| Board fault or odd sequence | the board sees W1 leakage during a Y1 call (W+Y) | W1 stealing during cooling off by default; enable only after observing the board on the bench and at the furnace |
-| Self-heating error | harvester, regulator and backlight losses near the sensor | low steal-mode losses (≪ 100 mW total); thermal layout; compensation (architecture) |
-| Brown-out mid-call | store depleted | outputs off; persist the compressor min-off timer and assume "just stopped" after reset |
-| Reconnect storm or OTA drains the store | firmware policy | backoff ≥ 5 min cap; OTA gated on store ≥ 80 % or C mode, chunked with pauses |
-| Patent exposure | Nest/Google patents (for example US8511577B2, US8788103B2) cover specific power-stealing methods [datasheet: S7, S8] | personal one-off build; needs IP review if the design is ever distributed (not legal advice) |
+| Off: both polarities show line voltage | switch off, load connected, AC present | normal |
+| Off: neither polarity shows voltage | switch shorted **or** load open/unconnected **or** no AC | if AC is confirmed elsewhere (harvester or another channel), treat as a possible short: open the master, latch the channel off, show "Output fault" |
+| Off: one polarity only | one FET shorted (half-wave conduction) | open the master, latch off, fault |
+| On: ≈ 0 V | normal, or AC absent | can't confirm the load is drawing current. Read-back is **not equipment telemetry** (UX: "call active") |
+| On: line voltage | switch not conducting (drive fault, chop stuck) | channel off, fault |
+| Any, near a zero crossing | indeterminate | decide only on full-cycle (≥ 2 half-cycles) evidence |
 
-### 6.2 Bench (needs a prototype and an operator; Gate 5)
+Limits: read-back cannot see an open load while on, cannot measure load current,
+and cannot tell no-AC from shorted when no other AC reference exists.
 
-The setup uses an isolated bench 24 VAC transformer (current-limited, with a
-fuse), with the line voltage adjustable from 20 to 30 VAC (variac or tapped
-transformer).
+### 8.5 Fault table
 
-**Loads:**
+| # | Fault | Effect if not contained | Containment | Test (bench-plan §7) |
+|---|---|---|---|---|
+| F1 | CPU hang, LEDC running | outputs held | watchdog → ARM cleared → all EN low, master open | T-F1 |
+| F2 | Watchdog IC stuck "OK" | loss of F1 coverage | power-on self-test: firmware deliberately misses a kick at boot and checks that ARM clears; boot refuses ARM on failure | T-F2 |
+| F3 | Interlock gate output stuck high (W1) | possible W1+Y1 overlap | master + read-back: Y1 request with W1 read-back "on" → master open | T-F3 |
+| F4 | Dead-time timer short | overlap during changeover | bench measurement of t_bbm per corner; read-back confirms the previous channel off before REQ of the next (firmware layer) | T-F4 |
+| F5 | Channel MOSFET short (one or both) | uncommanded or half-wave call | polarity read-back → master open, latch | T-F5 |
+| F6 | Master MOSFET short | loses the second barrier | channel switches still control; self-test toggles the master with channels off and checks read-back | T-F6 |
+| F7 | Gate drive secondary stuck on | channel stuck on | master open on read-back mismatch | T-F7 |
+| F8 | TVS short | permanent call on that channel | Rh PTC/fuse; read-back shows "off" without voltage → fault | T-F8 |
+| F9 | TVS open | overvoltage on the switch at turn-off | bench check of clamp energy margin; MOSFET avalanche rating as second line | T-F9 |
+| F10 | Chop one-shot/comparator stuck | §4.3 | §4.3 | T-F10 |
+| F11 | Store UVLO during a call | uncontrolled off | supervisor clears ARM at 2.0 V; persisted "power" fault; min-off assumed | T-F11 |
+| F12 | Boot glitch | brief call | ARM sequence + pin choice | T-F12 |
+| F13 | Miswire: R on a call terminal, call wire on C, Y1/W1 swapped | wrong call or backfeed | C path default-off (§9), read-back sanity at commissioning, installer checklist | T-F13 |
+| F14 | Backfeed from equipment (voltage on an off channel's load side from another source) | false read-back | read-back flags "unexpected voltage pattern"; commissioning blocks | T-F14 |
+| F15 | Debug USB connected to a live board | ground loop through the bridge | isolated USB required (bench-plan §3.4) | procedure |
 
-- a representative definite-purpose contactor with a 24 VAC coil;
-- a representative 24 VAC fan relay;
-- if obtainable, a spare furnace control board of the same family as Stefan's.
+### 8.6 Ratings to verify (not just 100 V / 2 A)
 
-Measure:
+- **Voltage:** MOSFET V_DS ≥ 100 V. TVS stand-off ≥ 45 V (above the 42 V peak at
+  30 VAC + 10 %) [design limit]. Worst clamp voltage at peak current is below
+  0.8 × V_DS.
+- **Repetitive TVS energy:** ≥ 2 × the §4.1 fault case (0.19 W average) at
+  the max enclosure temperature.
+- **SOA:** turn-off of the inrush current into the clamp (coil inrush up to
+  ≈ 2.5 A for 1–3 cycles [estimate]) within the MOSFET's SOA and avalanche
+  rating.
+- **Inrush:** ≥ 10 A for one cycle without the fuse/PTC tripping [design limit,
+  to be checked against the measured FX-C1 inrush].
+- **Fuse/thermal coordination:** fuse I²t below the MOSFET I²t at the
+  transformer's prospective fault current (unknown; 40 VA class transformer
+  short-circuit current ≈ 5–10 A [estimate]). PTC hold current above the
+  maximum call current.
 
-1. Pull-in and drop-out voltage and current of the contactor and relay, at 20
-   and 30 VAC.
-2. Hum and chatter with idle steal from 0 to 20 mA.
-3. Furnace-board W/G input V–I curve and detect threshold, with the board's
-   own call indication.
-4. Active chopping on the contactor: harvested power against gap length and
-   repetition rate, audible noise, coil-voltage waveform, TVS clamp energy.
-5. Furnace-board Y/G behaviour with chopping or idle current present.
-6. ESP32-S3 module current: DTIM3 light sleep on Stefan's AP, the scan-window
-   scheme, OTA energy, reconnect energy.
-7. Shelly advert period stability.
-8. Supercapacitor charge, discharge and brown-out behaviour.
-9. Default-off behaviour under reset, brown-out, a firmware hang and power-up
-   glitches.
+## 9. C-wire mode
 
-### 6.3 Mercer Island furnace (each step needs Stefan's explicit approval; Gate 6 for anything live)
+### 9.1 Prerequisites (installer-verified, not sensed)
 
-0. **Zero risk, available now:** if the Nest model shows Settings → Technical
-   info → Power (input current/voltage and battery voltage), record those values
-   in each state: idle, heat, cool and fan. This gives Nest's real steal
-   current and voltage on these wires without touching equipment. Also record
-   the Nest model and which wire it reports for power stealing.
-1. Furnace and control-board model, transformer VA, and condenser contactor
-   label ratings. Reading labels may mean opening the furnace panel, which
-   exposes mains. Stefan decides who does this and how.
-2. Measured at the thermostat sub-base with the thermostat removed
-   (24 VAC only): R–W1, R–Y1 and R–G open-circuit voltages and each input's V–I
-   curve at µA–mA levels, using an instrument with limited current. This is
-   physical work on the installed system and needs Gate 6 authorisation.
-3. Whether Y1 goes straight to the contactor or into the furnace board.
+1. The installer verifies at the equipment that the wire on C is the common of
+   the **same transformer** as R (zone-controller terminal documentation or a
+   measurement by a qualified person).
+2. The installer fits the **C-mode link** on the wall plate/board (hardware).
+   The link closes the C-path enable and opens the steal-path enable (one
+   changeover, so both paths can't be enabled).
+3. The installer confirms "C wire verified" in settings. Settings and link must
+   agree.
 
-## 7. Verdict and constraints for the architecture
+The UI shows **"C wire: installer-verified"**. It never shows "C detected".
 
-**Feasible with constraints.**
+### 9.2 Corroborative sensing only
 
-- An ESP32-S3 with a small touch screen, BLE sensor reception and Wi-Fi/HA can
-  run from power stealing. Average load is ≈ 17–29 mW against a 50 mW design
-  harvest [calculated/estimate].
-- This holds only with the constraints below.
-- The unproven item is **active stealing on Y1 during cooling calls**. If the
-  bench or the furnace rules it out, cooling calls run in a reduced-power mode:
-  Wi-Fi and screen sleep, and control continues.
+- R–C voltage is sensed through ≥ 2 MΩ (≤ 15 µA at 30 V) [design limit]. This
+  stays below the E4 no-call criterion. It is the **qualified no-call limit**
+  for any current the thermostat draws through an un-attested terminal.
+- **No active probing, no stepped load, no automatic boost.** Voltage presence
+  only flags inconsistencies. It cannot tell C from a call wire landed on C.
 
-Constraints the architecture must adopt:
+### 9.3 Path isolation
 
-1. **Power budget.** Steal-mode average ≤ 50 mW [design target]. The power
-   manager enforces it, using the store state and the harvest measurement.
-2. **Harvest sources.**
-   - Idle steal on Y1 (contactor) in the idle, heat and fan states.
-   - Active (chopping) steal on Y1 in the cooling state only.
-   - W1 and G steal default to 0 and are enabled per wire only after
-     measurement.
-   - The steal current is limited in hardware, independent of firmware.
-3. **No series-drop stealing; chopping timing follows the bridge-capacitor
-   voltage, not the zero crossing.** Transition delays apply when calls change.
-4. **Switches.** Back-to-back N-MOSFETs per channel (W1, Y1, G) with dynamic
-   (charge-pump) gate drive.
-   - Ratings: ≥ 100 V, ≥ 2 A, with a TVS.
-   - No triacs, no latching relays, and no photovoltaic or photoMOS drive in
-     steal mode.
-5. **Fail-safe.** Default off on reset, brown-out, firmware hang and watchdog
-   timeout. The hardware watchdog gates all drive.
-6. **Interlock.** A hardware W1/Y1 interlock using a single steered drive clock.
-   Switch-state read-back on every channel.
-7. **Energy store.** Supercapacitor ≈ 10 F at 5 V (two cells, balanced,
-   hard voltage limit) and a buck-boost to 3.3 V. **No lithium cell** unless the
-   lead opens a lithium safety review.
-8. **Screen.** Off by default in steal mode and woken by proximity or touch.
-   Each burst is gated on store energy.
-9. **Wi-Fi.** Auto light-sleep with DTIM ≥ 3 and reduced TX power.
-   Reconnect backoff capped at ≥ 5 min. OTA only with store ≥ 80 % or in C mode,
-   downloaded in chunks with pauses.
-10. **BLE.** ESP32-S3 phase-tracked scan windows (≈ 1 mW per sensor). Continuous
-    scanning only in C mode or for acquisition. Keep an ESP32-H2 DNP footprint
-    open as a review decision.
-11. **C-wire mode on the same board.**
-    - Separate R–C bridge with ideal-diode OR.
-    - Detection by installer setting plus a stepped load test.
-    - C mode allows an always-on screen, continuous BLE and unrestricted OTA,
-      within ≤ 2 W [assumption: transformer headroom].
-12. **Configurable terminals.** G is optional and fan-only is hidden without it.
-    Switch ratings must be re-checked for Sun Peaks W1 and Y1 loads (radiant,
-    unknown).
-13. **Thermal.** Steal-mode losses are small. Keep the harvester, regulators and
-    backlight away from the sensor tab, and budget their dissipation in C mode,
-    where it is larger.
+- Each source path (R–C bridge, R–Y1 harvester) has its own series default-off
+  element on the AC side. They are hardware-exclusive (link, §9.1). Without
+  power, both are off except the ≤ 15 µA sense.
+- Bridges sharing a DC return create terminal-to-terminal paths through the DC
+  bus. The default-off elements and the exclusive link break those paths during
+  boot, faults and debug.
+- Debug/bench DC supplies and USB connect only through isolation
+  (bench-plan §3.4).
+- The C-path start-up current is limited to ≤ 100 mA rms by hardware.
 
-### Unresolved electrical assumptions (must be confirmed)
+### 9.4 Behaviour table
 
-- Transformer model and VA at both sites. Whether a single transformer serves
-  all calls at Mercer Island.
-- Furnace control-board model and its W1/G (and Y) input type, impedance and
-  threshold.
-- Condenser contactor coil VA, pull-in and drop-out. The 4–10 VA range here is
-  unsourced.
-- Whether Y1 goes directly to the contactor or through the furnace board.
-- Whether the fan relay or ECM input is electronic.
-- R voltage range, 20–30 VAC.
-- Sun Peaks W1/Y1 loads (radiant zone valve, boiler or actuator ratings).
-- Shelly advert period stability.
-- Real-network ESP32-S3 light-sleep current.
+| Situation | Behaviour |
+|---|---|
+| Link fitted, settings agree, R–C voltage present | C mode |
+| Link fitted, no R–C voltage | "C wire verified but no power": stay on store, control-only, outputs off at the reserve floor; no fallback to stealing |
+| No link, voltage seen on C | "Voltage on C terminal (C not configured)": not used; steal rules apply |
+| Link and settings disagree | outputs off; commissioning fault |
+| C lost during operation | store carries control (control reserve); persisted fault; HA reports while energy allows; no automatic switch to stealing |
+| C restored | resume C mode only if link and settings still agree; no probing |
+| R–C short | C-path PTC/fuse; fault |
+| Miswire: call wire on C, link fitted (wrong attestation) | **Residual risk.** The C path draws up to 100 mA through that load and may assert a call. Mitigated only by installer verification and a commissioning step in which the installer watches the equipment while C mode first enables. Demonstrated on the bench (bench-plan C3). |
+| Miswire: call wire on C, no link | call-free: only the ≤ 15 µA sense. Demonstrated on the bench (bench-plan C2). |
+
+**Before adopting the C budget:** transformer VA and waveform at Sun Peaks; the
+number of thermostats per transformer (multi-zone headroom); zone-controller
+input current; per-cell charge limit at the 100 mA input; enclosure heating at
+1 W delivered.
+
+## 10. Risks (summary)
+
+Mitigations are in the referenced sections. The tests are in
+[bench-plan.md](bench-plan.md).
+
+| Risk | Section |
+|---|---|
+| False call on an electronic input (idle leakage, read-back sense, chop gaps) | §2, §3.1, §4, §8.4; bench §6.1–6.2 |
+| Contactor fails to release / hold-in | §3.3; bench §6.1 |
+| Chatter/hum | §3.3, §4; bench §6.1, §6.3 |
+| Overlap of W1/Y1 | §8.2; bench §6.4 |
+| Shorted switch | §8.1, §8.5; bench §7 |
+| Store exhaustion during cooling | §4.4, §7; bench §6.6 |
+| C-mode miswire call | §9; bench §6.8 |
+| Self-heating near the sensor (limiter loss 33–106 mW, C mode ≈ 1 W) | §3.2, §5.5; bench §6.9 |
+| Patent exposure (Nest power-stealing patents) | personal one-off build; IP review if distributed (not legal advice) |
+
+## 11. Constraints for the architecture (replaces round-1 list)
+
+1. **Harvest locked by default in hardware.** W1/G are never harvested. Y1 idle
+   harvest only on a class-C load after bench qualification and site signoff.
+   No credit until measured; credit = 0.8 × the worst measured delivered power.
+2. **Steal current limited by hardware:** I_rms ≤ 5 mA, I_pk ≤ 8 mA
+   (provisional), with transition inhibits.
+3. **Active Y1 harvest is experimental, bench-only, with no credit.** Hardware
+   one-shot ≤ 100 µs gap, ≥ 2 ms min-on, active gate pull-down ≤ 5 µs, current
+   gate, never on class E/U.
+4. **Cooling fallback by explicit owner policy** (T_max, features, starting
+   energy, visible stop/recovery). No silent cycling. If unacceptable, the lead
+   chooses a scope option (§4.5).
+5. **Store:** 50 F class supercap stack (named cells, §7.2), ≤ 2.4 V/cell,
+   per-cell hard OVP, SAB balancing. Banded energy with a protected control
+   reserve. Joule admission. Mutually exclusive bursts. Restart hysteresis.
+   Power path for cold start. No lithium unless the lead opens the §7.6 scope.
+6. **Regulator** rated ≥ 600 mA at 3.0 V input (e.g. two TPS63900 stacked or an
+   alternative).
+7. **Switching:** back-to-back MOSFETs with active secondary pull-down, a master
+   series cut-off, TVS, and an Rh PTC/fuse coordinated per §8.6.
+8. **Hardware enable chain:** ARM latch, mutual exclusion, dead-time
+   break-before-make ≥ 50 ms, window watchdog fed only by a software-toggled
+   GPIO, UVLO clearing ARM, glitch-safe pins.
+9. **Read-back:** polarity-resolved, ≥ 2 MΩ, decisions on full-cycle evidence.
+   Mismatch opens the master and latches the channel. UI says "call active", not
+   "running".
+10. **No-call limit:** any thermostat-induced current into a non-calling
+    terminal is ≤ 15 µA rms, except qualified class-C harvest [design limit, to
+    be confirmed on FX-E4].
+11. **C mode:** installer verification + hardware link + settings. Voltage is
+    corroborative only. No probing, boost or automatic fallback. Exclusive
+    default-off source paths. ≤ 100 mA rms / 2.4 VA input. Adopted only after
+    the §9.4 checks.
+12. **Power manager** sets features from measured harvest and store band. Wi-Fi
+    reconnect backoff ≥ 5 min; BLE reacquisition ≤ 1 per 2 h in steal mode.
+    "Associated" and "radio-off" are distinct states.
+13. **BLE:** ESP32-S3 phase-tracked windows. The H2 footprint is deferred.
+14. **Low-power isolated gate drive** is a required bench item for steal mode.
+    TPSI3050 is acceptable for C mode and the bench.
+15. **Debug isolation:** USB/debug only through an isolator when 24 VAC is
+    connected.
+16. **Thermal:** harvester limiter and C-mode losses are budgeted against the
+    sensor tab (bench-plan §6.9).
+
+## 12. Unresolved electrical assumptions and owner decisions
+
+Site facts (Stefan has been asked; none can be closed by analysis):
+
+- MI: Y1 destination (contactor coil directly or furnace electronics); furnace
+  board model and W1/G/Y input type; contactor label VA; transformer VA; single
+  transformer; Nest model and Technical-info power readings (clues only).
+- MI: outdoor unit reversing-valve default (cools on Y alone today: clue).
+- Sun Peaks: zone-controller model and input ratings; whether R and C come from
+  the same transformer; transformer VA; number of thermostats per transformer.
+- Both: actual R voltage range and frequency (qualification envelope
+  20–30 VAC, 60 Hz).
+
+Owner decisions:
+
+- T_max and the feature row for cooling without harvest (§4.4).
+- If (§4.5) applies: the scope option (add C, plug-in transformer, LiFePO4, or
+  reduced features).
+- Bench operator (Stefan or a person he names), and Gate 5 approval for an
+  identified revision.
+
+Unverified sources: Schneider 8910DPA32V14 coil data; part availability for
+SCC cells, TPS63900, TPSI3050, TPS3430 and ALD810025; Nordic nRF52 currents.
 
 ## Sources
 
@@ -515,20 +723,28 @@ All accessed 2026-12-10.
 
 | ID | Source | Used for |
 |---|---|---|
-| S1 | Espressif, *ESP32-S3 Series Datasheet* v2.2, Tables 2-2, 5-7, 5-8, 5-9, 5-10. <https://documentation.espressif.com/esp32-s3_datasheet_en.pdf> | radio, CPU and sleep currents; power-up glitches |
-| S2 | Espressif, ESP-IDF (stable, v6.1.1) *Introduction to Low Power Mode in Wi-Fi Scenarios*, ESP32-S3. <https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-guides/low-power-mode/low-power-mode-wifi.html> | DTIM light-sleep average currents |
-| S3 | Espressif, *ESP32-C6 Series Datasheet* v1.6, Tables 5-8, 5-11. <https://documentation.espressif.com/esp32-c6_datasheet_en.pdf> | BLE RX current |
-| S4 | Espressif, *ESP32-H2 Series Datasheet* v1.3, Tables 5-6, 5-9. <https://documentation.espressif.com/esp32-h2_datasheet_en.pdf> | BLE RX current, light-sleep |
-| S5 | Shelly, *Shelly BLU H&T (SBHT-003C)* BLE API doc. <https://shelly-api-docs.shelly.cloud/docs-ble/Devices/BLU/ht> | 1-minute BTHome adverts |
-| S6 | Shelly KB, *Shelly BLU H&T*. <https://kb.shelly.cloud/knowledge-base/shelly-blu-h-t> | model, BLE 4.2, CR2032, AES-CCM |
-| S7 | US 8,511,577 B2 (Nest Labs), *Thermostat with power stealing delay interval…*. <https://patents.google.com/patent/US8511577B2/en> | inactive steal 8–16 mA, 20/40 mA at 4.45 V (≈ 90/180 mW), active chopping 8–10 V, 10–100 µs / 1–10 ms, coil 50–1500 mA, C-wire 100 mA, 250 mW LCD/CPU |
-| S8 | US 8,788,103 B2 (Nest Labs), *Power management in energy buffered building control unit*. <https://patents.google.com/patent/US8788103B2/en> | charge current 20–40 mA harvested versus ~100 mA with C |
-| S9 | US 9,026,232 B2 (Nest Labs), *Thermostat user interface*. <https://patents.google.com/patent/US9026232B2/en> | "100 mW–200 mW" typical power-steal limit |
-| S10 | Omron, *G7L Power Relay* datasheet, Cat. No. J055-E1-15, Coil ratings table. <https://omronfs.omron.com/en_US/ecb/products/pdf/en-g7l.pdf> | 24 VAC coil 71 mA, must operate ≤ 75 %, must release ≥ 15 % |
-| S11 | Vishay, *VOM1271* datasheet Rev. 1.9 (08-Aug-2023), doc 83469. <https://www.vishay.com/docs/83469/vom1271.pdf> | V_OC/I_SC against I_F, t_on 53 µs / t_off 65 µs |
-| S12 | Shelly, *BLU common features*. <https://shelly-api-docs.shelly.cloud/docs-ble/common> | 6 h device-info packet, encryption |
+| S1 | Espressif, *ESP32-S3 Series Datasheet* v2.2, Tables 2-2, 5-7, 5-8, 5-9, 5-10. <https://documentation.espressif.com/esp32-s3_datasheet_en.pdf> | TX 340 mA, BLE RX 93 mA, light sleep 240 µA, PSRAM 140 µA, power-up glitches |
+| S2 | Espressif, ESP-IDF v6.1.1 *Low Power Mode in Wi-Fi Scenarios* (ESP32-S3). <https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-guides/low-power-mode/low-power-mode-wifi.html> | DTIM1/3/10 shielded-box averages |
+| S3 | Espressif, *ESP32-C6 Series Datasheet* v1.6. <https://documentation.espressif.com/esp32-c6_datasheet_en.pdf> | BLE RX 71 mA |
+| S4 | Espressif, *ESP32-H2 Series Datasheet* v1.3. <https://documentation.espressif.com/esp32-h2_datasheet_en.pdf> | BLE RX 24 mA |
+| S5 | Shelly, *BLU H&T* BLE API. <https://shelly-api-docs.shelly.cloud/docs-ble/Devices/BLU/ht> | nominal 1-min adverts |
+| S6 | Shelly KB, *Shelly BLU H&T*. <https://kb.shelly.cloud/knowledge-base/shelly-blu-h-t> | model facts |
+| S7 | US 8,511,577 B2 (Nest Labs). <https://patents.google.com/patent/US8511577B2/en> | precedent: 8–16 mA idle, 8–10 V bridge, 10–100 µs / 1–10 ms, ≈ 90/180 mW |
+| S8 | US 8,788,103 B2 (Nest Labs). <https://patents.google.com/patent/US8788103B2/en> | precedent: harvested charge current |
+| S9 | US 9,026,232 B2 (Nest Labs). <https://patents.google.com/patent/US9026232B2/en> | precedent: 100–200 mW typical steal limit |
+| S10 | Omron, *G7L* datasheet, Cat. No. J055-E1-15. <https://omronfs.omron.com/en_US/ecb/products/pdf/en-g7l.pdf> | 24 VAC coil 71 mA, ≤ 75 % / ≥ 15 % at 23 °C |
+| S11 | Vishay, *VOM1271* Rev. 1.9. <https://www.vishay.com/docs/83469/vom1271.pdf> | photovoltaic driver (rejected for steal mode) |
+| S12 | Shelly, *BLU common features*. <https://shelly-api-docs.shelly.cloud/docs-ble/common> | 6 h info packet |
+| S13 | Schneider Electric product page *8910DPA32V14*. <https://www.se.com/us/en/product/8910DPA32V14/> | MPN, 2-pole 30 A, 24 VAC 50/60 Hz coil (no coil VA) |
+| S14 | Omron, *G2R* datasheet, Cat. No. K013-E1-20, Coil ratings. <https://omronfs.omron.com/en_US/ecb/products/pdf/en-g2r.pdf> | 24 VAC 37.5 mA @ 60 Hz, ≤ 80 % / ≥ 30 %, ≈ 0.9 VA at 23 °C |
+| S15 | KYOCERA AVX, *SCC Series* datasheet TDS-SC-0001 Rev 11. <http://datasheets.kyocera-avx.com/AVX-SCC.pdf> | SCCV40B506SRB / SCCV60B107SRB C, tolerance, ESR, DCL, life criteria |
+| S16 | TI, *TPSI3050* SLVSGO9C (Aug 2023). <https://www.ti.com/lit/ds/symlink/tpsi3050.pdf> | 3.1 mA at 3.3 V, EN→gate off 2.4–3 µs, 1.5/3 A |
+| S17 | TI, *TPS63900* SLVSET3D (Oct 2020). <https://www.ti.com/lit/ds/symlink/tps63900.pdf> | 1.8–5.5 V in, > 400 mA at V_I ≥ 2.0 V, UVLO 1.73–1.77 V, 100 mV hysteresis, stackable |
+| S18 | TI, *SN74LVC1G123* SCES586E (Mar 2024). <https://www.ti.com/lit/ds/symlink/sn74lvc1g123.pdf> | monostable with clear, glitch-free power-up |
+| S19 | TI, *TPS3430* SBVS366A (Oct 2021). <https://www.ti.com/lit/ds/symlink/tps3430.pdf> | window watchdog, early/late faults, I_DD 10/19 µA, reset delay |
+| S20 | Advanced Linear Devices, *ALD8100xx/ALD9100xx SAB MOSFET family* v2.2. <https://www.aldinc.com/pdf/ALD8100xxFamily.pdf> | ALD810025 V_t 2.5 V at 1 µA, about a decade per 100 mV |
+| S21 | TI, *LM5165* SNVSA47D (Dec 2022). <https://www.ti.com/lit/ds/symlink/lm5165.pdf> | candidate harvester buck: 3–65 V in, 10.5 µA I_Q, programmable current limit |
 
-Sources attempted but not reachable by automated fetch on 2026-12-10: Schneider
-8910DP contactor datasheet and catalog (403), Eaton C25 (403), Nordic nRF52840
-Product Specification (403), Resideo R8222 (404). The figures that depended on
-them are marked [assumption] or "not verified" above.
+Not reachable by automated fetch on 2026-12-10: Schneider 8910DP coil data,
+Eaton C25, Resideo R8222, Nordic nRF52840 PS. Figures depending on them remain
+[assumption] or are deferred to the bench.
