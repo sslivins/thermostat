@@ -84,7 +84,8 @@ sites) as a backstop; at Sun Peaks it is not expected to trigger.
    states life at 24 VAC, so Gate 2 asks the maker for 24 VAC inductive data before the BOM is frozen.
    Relay parts are candidates until the maker enquiry and a bench life test at the real load (R13,
    ≥ 300k cycles) pass. The heat/cool steering relay is force-guided (EN 61810-3 type A). Firmware counts operations per relay. Stuck or welded
-   contacts must be detected by read-back.
+   contacts must be detected by read-back. Open-wire detection: W1 and G at idle; Y1 only by the
+   commissioning cooling test and the 'cooling call not cooling the room' alert.
 
 ## Safety and protection (initial, to be refined in review)
 
