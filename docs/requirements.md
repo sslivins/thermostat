@@ -101,6 +101,11 @@ sites) as a backstop; at Sun Peaks it is not expected to trigger.
   - **Independent monitoring:** the Home Assistant integration alerts when any
     thermostat is offline longer than a set time, or when an independent room
     sensor (e.g. Shelly BLU) reads below the cold threshold.
+    Alerts are delivered by an app or external push service: Home Assistant
+    notifications (companion app) and/or ntfy (Stefan, 2026-12-10). The device
+    can also push its own alerts straight to a configured ntfy topic, so cold
+    and backstop alerts still arrive when Home Assistant is down. Offline
+    detection needs an outside observer (HA, or a ntfy-side heartbeat check).
   - **Field recovery:** installation docs describe a manual heat override at
     the zone controller (a labelled R–W switch) and recommend one spare
     thermostat at multi-zone sites.
