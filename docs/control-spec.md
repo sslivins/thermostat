@@ -1,90 +1,90 @@
-# Control specification (draft v8)
+# Control specification (draft v9)
 
 Status: **proposal by hw-firmware for Gate 1** (issue #1). Specification
 only. No firmware exists. Nothing has been built, simulated or measured, and
 no hardware or HVAC equipment has been touched.
 
-Target: ESP32-S3, ESP-IDF + LVGL (proposed, not final).
+Target: **ESP32-S3** with a QSPI 480 × 480 panel that has on-panel frame
+memory and an external SPI ADC (lead ruling on power5; pa §8.2), ESP-IDF +
+LVGL. The documented alternative is **ESP32-P4 + ESP32-C6** (radio as a
+co-processor). Nothing in L1–L3 depends on the choice; L4 and the radio
+glue would change (§1.1).
 
-**v8 (2026-12-10 Pacific)**, on `docs/gate1` @ 7d15069 (Stefan's scope
-change of 2026-12-10, relayed by hw-lead):
+**v9 (2026-12-10 Pacific)**, on `docs/gate1` @ a2ecadd: aligned to
+**power-architecture v5** (relays, the hardware frost backstop, the fault
+matrix pa §5.9 and the timing table pa §5.10) and bench-plan v6, with the
+queued lead rulings and UX v7 (b1343ac) §8.9 items 1–7:
 
-- **v1 is C direct only.** The furnace adapter moves to v2 (requirements
-  F7). All adapter content is removed:
-  - the multiplexed YG line and FB1 feedback;
-  - A74, A75, A76 and E24;
-  - `R_ADAPTER_CHECK` and `R_RECHECK`, and the E22 kinds `recheck` and
-    `recheck_all`;
-  - the adapter observation check, the void split and `adapter_retest`;
-  - matrix rows M15, M19 and M20.
-
-  §2.8 keeps a one-paragraph v2 note. Codes and row IDs stay reserved, so v2
-  can reuse them.
-- **Relays replace the MOSFET switches** (requirements F10), and
-  hw-electronics is redoing the power architecture (**power5**). The
-  following stay **pending power5**:
-  - the read-back signals;
-  - the fault-matrix rows, trip timing and latches;
-  - the watchdog contract;
-  - the AC-loss detector;
-  - the boot self-test list.
-
-  Where this document still quotes power-architecture v4.3 (MOSFET
-  switches), it is marked *[pending power5]*. The behavioural rules (call
-  states, blocking-scope classes, re-arm classes, alert codes and precedence)
-  stand. They will be re-keyed when power5 lands, not redesigned.
-- **Hardware frost backstop** (requirements, Freeze resilience). The
-  firmware side is in §2.10: firmware observes the backstop, publishes it
-  and keeps a trip record, and **cannot disable it**. Safe mode and the
-  all-off E faults do not stop it. Only a detected W1 short or master fault,
-  or loss of 24 VAC, does.
-- **Frost setpoint**:
-  - default 5 °C;
-  - changed only by an admin or the installer, never a guest;
-  - never below the backstop's on-threshold upper tolerance + 1 °C (lead
-    ruling; currently 5 °C, pending power5);
-  - enforced on the device and in the API (§2.6, §7.3).
-- **Roles** (§2.7): user (guest), admin (household: a device admin PIN, plus
-  HA admin users) and installer (a separate PIN).
-- **Home Assistant**: a HACS custom integration with local push over a
-  WebSocket, **no MQTT** (§7). It adds offline and cold-room alerts on the
-  integration side (§7.5).
-- Kept from the first v8 draft (81aeb75, power4 alignment):
-  - A21 `combined_into` with group acknowledge, and `outage_s` retired
-    (§2.9);
-  - the `brownout` power state (§2.4);
-  - Q-C2 (A72 after more than 3 short dips in 24 h).
-
-  The latter two rest on pa v4.3's AC-loss detector and are re-checked
-  against power5.
+- **Every "pending power5" marker is resolved.** §5.6 now records how
+  P5-1…P5-9 closed. The hardware facts are pa v5's:
+  - relays K_M (master), K_C (call contact), K_S (force-guided heat/cool
+    steering, lead ruling) and K_G;
+  - one sequencing value **t_bbm = 60 ms ± 15 %** (≥ 50 ms);
+  - continuous idle weld detectors, the release check, the dynamic
+    pre-close test (PCT) and coil-continuity bits;
+  - the status chain with `CLR_BLK`, `CLR_YPF` and `CLR_BS`.
+- **Fault matrix re-keyed** (§5.2): M9, M13, M19 and M20 are retired; M4 is
+  the sequencer fault; M5 is the weld / idle detector; M6 deadlines are
+  ≤ 32 / ≤ 60 ms; M12 is PRESENT only; M21 (backstop sensor) and M22
+  (backstop fail-on) are new. The blocking-scope table follows pa §5.9,
+  backstop column included.
+- **Frost backstop, firmware side** (§2.10), to pa §6:
+  - it reads `BACKSTOP_CALL`, `BS_REQ`, `BS_BLOCKED`, `BS_FAULT` and
+    `BS_DISABLE`;
+  - it persists `BACKSTOP_TRIPPED` before `CLR_BS`;
+  - it runs a daily `BS_TEST`, which can only make the backstop see cold;
+  - it alarms when the backstop is blocked outside a test, and when the
+    backstop calls while the main sensor reads > 8 °C;
+  - it shows and alerts the **BS_DISABLE jumper** (new A63).
+- **Admin "frost off" disables only the firmware frost call.** Only the
+  installer jumper disables the backstop (lead ruling).
+- **Frost floor:** pa v5's on-threshold is 4.0 °C ± 0.7 K at the NTC. That
+  makes the floor 5.7 °C, which is **above the 5 °C default**. This is
+  flagged as Q-F8 (§2.6), with an interim rule.
+- **Firmware charge governor** (§1.4, lead ruling). It holds about 3.5 VA in
+  normal use within the 4.5 VA worst case. It is never a safety function and
+  never blocks or delays a call.
+- **Hold-up cell 18 F** (lead ruling). The time-to-ready limit for A23 (M17)
+  is 30 min, and the C_est threshold is 9.2 F. The backlight is dimmed to
+  ≤ 20 % at AC_FAIL.
+- **Relay operation counters** per relay, logged (§3.2).
+- **Roles and PINs** (§2.7):
+  - PIN lockout;
+  - the installer can reset the admin PIN;
+  - installer PIN recovery uses the recessed reset button (HD-15);
+  - new alerts A67 and A68.
+- **Equipment observation check:** prompted and skippable. A skip is
+  recorded and leaves the reminder A66 (Q-C3 ruling).
+- **ntfy direct push** from the device (§7.6; Q-F1 answered).
+- **Primary HA client** for the offline icon. Frost limits in °F are
+  published in `capabilities` (41–53 °F at a 5 °C floor).
+- **A62 `after_the_fact`** carries the window in which the call happened.
 - UX-visible changes are listed in §10.
 
-Earlier revisions (v1–v7 and the power4 draft) are in git history. Their
-rulings that still apply are cited where they are used.
+Earlier revisions (v1–v8) are in git history. Their rulings that still
+apply are cited where they are used.
 
-Inputs (`docs/gate1` @ 7d15069):
+Inputs (`docs/gate1` @ a2ecadd):
 
 - [requirements](requirements.md);
-- [architecture v3.2](architecture.md);
-- [UX v6](ux-direction.md);
-- [bench plan v5](bench-plan.md);
-- [power-architecture v4.3](power-architecture.md). Its switch, read-back,
-  latch, timing and adapter content is superseded by the power5 rework; its
-  fault-matrix row IDs are kept as placeholders.
+- [architecture](architecture.md);
+- [UX v7](ux-direction.md) (b1343ac);
+- [bench plan v6](bench-plan.md);
+- [power-architecture v5](power-architecture.md).
 
 Tags:
 
 - **[proposal]**: firmware's starting value with its rationale, not a fact.
 - **[req]**: `requirements.md`.
-- **[pa §n]**: power-architecture v4.3, section n.
-- **[pending power5]**: hardware facts to be re-keyed to power5.
+- **[pa §n]**: power-architecture v5, section n.
 - **[derived]**: calculated here, with the working shown.
 - **[open]**: listed in §10.
-- **Mn**: a power-architecture fault-matrix row. The IDs are stable;
-  power5 may add rows.
+- **Mn**: a row of the pa §5.9 fault matrix. Row IDs are stable; retired
+  rows stay retired.
+- **Bench IDs** (P, I, W, R, BS, RB, TH, T-F) are bench-plan v6's.
 
 "Call" or "demand" means that the thermostat commanded its output.
-Read-back shows the state of the thermostat's own relay contact. No state in
+Read-back shows the state of the thermostat's own relay contacts. No state in
 this document claims that a furnace, condenser, blower, pump or plant is
 running.
 
@@ -106,8 +106,8 @@ Owned elsewhere and only referenced here:
   - the hardware frost backstop circuit;
   - the fault matrix.
 
-  Firmware's needs are listed as **HD-n** (§9.1); what waits for power5 is
-  in §5.6.
+  Firmware's needs are listed as **HD-n** (§9.1); how the power5 items
+  closed is in §5.6.
 - **hw-ux:** words and layout. This spec defines signals and reason codes.
 - **hw-lead / Stefan:** site facts, household policies and site holds.
 
@@ -136,16 +136,19 @@ Not assumed:
                             dew-point, fault responses (§5)
             [L4 Output driver] logical channels → relays,
                                REQ/ARM pins, read-back evaluation, WDI
+            [power manager] hold-up, AC loss, charge governor (§1.4, §2.4)
 
- outside firmware: [hardware frost backstop] ─► W1 via the interlock (§2.10)
+ outside firmware: [hardware frost backstop] ─► K_M + K_C ─► W1 via the interlock (§2.10)
 ```
 
 - Only L3 writes L4. L2 cannot bypass L3. L3 can remove a demand at any time
   for a protective reason, delay one for a timer or prerequisite, and add heat
   demand only for the frost floor (§3.6).
 - L1–L3 work on **logical channels** W1, Y1 and G. Only L4 maps them to the
-  relays (one per channel in v1 [pending power5]), which keeps the v2 adapter
-  open (§2.8).
+  relays (§2.3: W1 = K_M + K_C; Y1 = K_M + K_S + K_C; G = K_M + K_G) through
+  the hardware sequencer pins `REQ_W1`, `REQ_Y`, `REQ_G` and `ARM` [pa §5.3].
+  Firmware never drives a relay coil directly; the sequencer owns the order
+  and t_bbm. This keeps the v2 adapter open (§2.8).
 - The **hardware frost backstop** is outside L1–L4. Firmware only reads its
   status (§2.10); no layer can command or inhibit it.
 - Timers use the monotonic `esp_timer` clock, never wall time. Wall time
@@ -160,29 +163,27 @@ Not assumed:
 This reconciles the 1 s control tick, the hardware watchdog window and the
 10 s sensor/control work (delta finding 15).
 
-> **[pending power5]** The watchdog part, its window and WDI waveform, the
-> status-chain signal names and the latch strobes below are aligned to
-> power-architecture v4.3 (MOSFET switches). The relay redesign (power5)
-> may change them (§5.6, P5-4). The structure (fast tick, full tick, flash
-> slot, no peripheral route to safety pins) stays.
+The watchdog contract is unchanged in power5 [pa §5.4: TPS3430, same window
+and WDI rules]. Status-chain names and strobes are pa v5's [pa §5.8].
 
 | Activity | Period / trigger | Work | Gates WDI? |
 |---|---|---|---|
-| **Fast tick** | every **1.0 s**; the timer is re-anchored to the previous WDI falling edge | Check ARM and REQ pin state against the L3 command. Read the status register chain [pa §5.7] and check its integrity bits (fixed 1 / fixed 0; mismatch → `F_READBACK_HW`). Latches are only read here; they are cleared only by their strobes under their hardware gates (§5.3). Read `BACKSTOP_CALL` and `BACKSTOP_TRIPPED` (§2.10). AC_FAIL / V_AC and PF / V_bus cross-checks (§2.4). Run one timer step. Check that the last full tick is ≤ 12 s old. Then emit one WDI pulse (contract below). | Yes, last step |
+| **Fast tick** | every **1.0 s**; the timer is re-anchored to the previous WDI falling edge | Check ARM and REQ pin state against the L3 command. Read the status chain (≈ 56 bits [pa §5.8]) and check its integrity bits (fixed 1 / fixed 0; mismatch → `F_READBACK_HW`): senses, `KS_POS`, `COIL_OK_x`, the latches and attribution bits, PRESENT (M12), and the backstop group (`BACKSTOP_CALL`, `BS_REQ`, `BS_BLOCKED`, `HOTx`, `OPENx`, `NTC2_CONFIRM`, `BS_DISABLE`, `BS_TEST_ACTIVE`, `BACKSTOP_TRIPPED`, `BS_FAULT`; §2.10). Latches are only read here; they are cleared only by their strobes under their hardware gates (§5.3). AC_FAIL / V_AC and PF / V_bus cross-checks (§2.4). Run one timer step. Run the charge governor (§1.4). Check that the last full tick is ≤ 12 s old. Then emit one WDI pulse (contract below). | Yes, last step |
 | **Full tick** | every **10 s** and on events, run inside a fast tick | L1 evaluation (sensor values and ages), L2 demand, L3 supervisor, L4 command, state-map publish to UI/HA queues | The fast tick refuses to kick if no full tick has run for > 12 s |
 | Event ticks | sensor reading, user or HA command, hardware-trip IRQ, AC_FAIL/PF IRQ, power-state change, BLE result | Full tick at the next fast tick (≤ 1 s); a trip or AC_FAIL/PF IRQ is timestamped in its ISR and handled at once (§2.4) | — |
 | Built-in T/RH read | 30 s [proposal] | I²C read inside a full tick | — |
-| Hold-up housekeeping | every full tick | V_SUP, cell NTC, CHG_INH (§2.4); `RUN_HOLD` is set once at boot and never toggled here | — |
+| Hold-up housekeeping | every full tick | V_SUP, cell NTC, CHG_INH (§2.4, §1.4); `RUN_HOLD` is set once at boot and never toggled here | — |
+| Backstop NTC ADC | every full tick | NTC1/NTC2 through 4.7 MΩ + 100 nF, display and plausibility only (§2.10) [pa §3.7] | — |
 | BLE windows | §6 | Radio | — |
 | Wi-Fi | ESP-IDF automatic light sleep, DTIM 3 (for self-heating, §1.3) | — | — |
 
-Watchdog service (**F18; WDI contract per [pa §5.3]**). The TPS3430 acts only
+Watchdog service (**F18; WDI contract per [pa §5.4]**). The TPS3430 acts only
 on a **falling** WDI edge (CWD open, SET0 = SET1 = 1 strapped): an edge earlier
 than tWDL (680–920 ms) or none before tWDU (1360–1840 ms) asserts WDO, which
 clears ARM (M1). v4.2's "toggle per tick" gave an edge only every 2 s and is
 withdrawn.
 
-| Item | Firmware rule [pa §5.3 contract] |
+| Item | Firmware rule [pa §5.4 contract] |
 |---|---|
 | Idle level | WDI **low** between kicks (pull-down; low through reset and boot) |
 | Kick | one pulse per valid fast tick: drive high, busy-wait, drive low; width **10–100 µs**; exactly **one falling edge per tick**. The three steps run with interrupts masked (≤ 100 µs) so an ISR cannot stretch the pulse past 100 µs. |
@@ -192,12 +193,23 @@ withdrawn.
 | Source | the control task's GPIO write only; no LEDC/RMT/MCPWM/GPIO-matrix route (build-time check below) |
 
 - WDI is a plain GPIO that only the control task drives, as the last step of a
-  fast tick whose checks passed [pa §5.3]. No peripheral, ISR or other task
-  drives it. A build-time check confirms that no LEDC/RMT/MCPWM/GPIO-matrix
-  route reaches WDI, ARM, REQ, TEST, RUN_HOLD, CHG_INH, CLR_BLK, CLR_YPF or
-  BLK_TEST [pa §5.2, §5.3, §5.7; names pending power5]. The same check
-  confirms that **no firmware route can inhibit the frost backstop**, and that
-  any backstop test injection is cause-only (§2.10).
+  fast tick whose checks passed [pa §5.4]. No peripheral, ISR or other task
+  drives it.
+- **Build-time route check** [pa §8.2]. No LEDC/RMT/MCPWM/GPIO-matrix route
+  may reach the direct GPIOs `WDI`, `ARM`, `REQ_W1`, `REQ_Y`, `REQ_G`,
+  `RUN_HOLD` or the 74HC595 `OE`. The strobes and low-rate outputs (`CLR_BLK`,
+  `CLR_YPF`, `CLR_BS`, `BS_TEST`, `TEST`, `BLK_TEST`, `CHG_INH`, `KS_CHECK`)
+  go through the 74HC595, whose OE is held off until firmware enables it
+  after boot; every strobe is gated in hardware [pa §5.8]. Firmware writes the
+  595 only from the control task.
+- The same check confirms that **no firmware route can inhibit the frost
+  backstop**: the only backstop-related outputs are `BS_TEST` (edge-triggered,
+  cold-then-hot injection, refused during a call [pa §6.5]), `BLK_TEST` and the
+  P7 forced AC_FAIL (both gated to `BACKSTOP_CALL` = 0), and `CLR_BS` (gated
+  to `BS_EN` = 0). Each of those can delay a backstop call only while it is
+  not calling, and each is visible as `BS_BLOCKED` or `BS_TEST_ACTIVE`.
+- The **reset button** GPIO (HD-15) is an input only, read by the PIN
+  recovery rule (§2.7). It has no route to a safety pin [pa §8.2].
 - **No ISR touches an output pin.** The AC_FAIL/PF and trip ISRs only
   timestamp and flag; AC loss drops Y in hardware (R11, §2.4).
 - **Kick timing:** the fast-tick timer is set 1000 ms after the **actual**
@@ -229,8 +241,12 @@ direction for min-off, min-run and changeover.
 
 With C power, energy no longer limits features. The binding limits are:
 
-- **Self-heating at the built-in sensor** (HD-9): radio duty, CPU duty, screen
-  backlight and the power path all warm the enclosure.
+- **Self-heating at the built-in sensor** (HD-9): relay coils, radio duty,
+  CPU duty, the screen backlight and the power path all warm the enclosure.
+  The relay coils are the largest switchable source (0.36–0.83 W during a
+  call) [pa §8.3].
+- **Input VA** (§1.4): ≤ 4.5 VA worst case, about 3.5 VA in normal use
+  through the charge governor [req F7].
 - **Radio coexistence:** BLE scanning shares the 2.4 GHz radio with Wi-Fi.
 
 | Item | Rate / cap [proposal] | Reason |
@@ -240,17 +256,73 @@ With C power, energy no longer limits features. The binding limits are:
 | **BLE duty cap** | Total scan time ≤ 10 % of any rolling hour | One rule for all BLE (tracking, retries, scans). Over the cap, a window is skipped and counted as a miss. |
 | Wi-Fi | Associated, light sleep, DTIM 3 | Self-heating; HA latency bound in §7.2 |
 | HA push (WebSocket, §7.2) | `state` deltas coalesced ≥ 1 s per field; sensor values ≥ 10 s apart; `heartbeat` after 30 s without another message | HA load; session liveness (§7.3) |
+| ntfy push (§7.6) | Per alert change; same code ≤ 1 per 30 min; ≤ 10 per hour | Rate limit, not energy |
 | Wi-Fi reconnect | Backoff 30 s doubling to a 60 s cap | — |
-| Screen | Per UX; backlight timeout is the self-heating lever | HD-9 |
+| Screen | Per UX; backlight timeout is the self-heating lever; governor caps (§1.4) | HD-9, VA |
+| Display | QSPI panel with frame memory: render on change, then idle (no frame streaming) [pa §8.2, §8.3] | Self-heating, CPU |
 
-Removed with steal mode: the 40 J/h BLE bucket, per-tier caps, reads
-withdrawn during calls, reconnect throttling for energy, and minimal frames.
-Q-B1 (control from the built-in sensor during calls) is closed. With 2-minute
-BLE reads, a BLE control source is fresh enough for forced air.
+**Room-temperature compensation** [pa §8.3; HD-9]. The built-in reading is
+corrected for self-heating by a model keyed on **backlight level and coil
+state** (idle, heat, heat + fan, cool, cool + fan, fan only, backstop), with
+the radio duty as a minor term. The coefficients come from bench TH2 and
+are stored per board revision. Until TH2 exists the correction is zero and
+the built-in sensor's quality is published as `uncompensated`. The dew point
+uses raw values (§4.1).
 
 Every activity is counted per hour in diagnostics (radio time, wake count,
-kick count, kick-interval histogram). Bench work compares those counts with
-this table.
+kick count, kick-interval histogram, governor actions). Bench work compares
+those counts with this table.
+
+### 1.4 Charge governor (input VA; lead ruling on power5)
+
+Requirement: input ≤ **4.5 VA worst case**, and about **3.5 VA in normal
+use** through a firmware governor [req F7; pa §2.2]. The governor is a
+**firmware power-budget rule. It is not a safety function**, and nothing in
+the fault matrix relies on it.
+
+Inputs, read every fast tick: the coil drive bits `DRV_KM`, `DRV_KC`,
+`DRV_KS` and `DRV_KG` from the status chain, which include a backstop call;
+the backlight level; `holdup`.
+
+Rules [proposal; derived from pa §2.2 estimates, bench P1 decides]:
+
+| Coils held (from `DRV_*`) | Example | Backlight cap | Hold-up charging | Predicted input [derived] |
+|---|---|---|---|---|
+| 0 | idle | none | allowed | ≤ 2.7 VA |
+| 2 | heat, fan only, backstop | none | allowed | ≤ 3.1 VA |
+| 3 | heat + fan, cool | **≤ 50 %** | allowed | ≤ 3.4 VA |
+| 4 | cool + fan | **≤ 50 %** | **paused** (`CHG_INH`) | ≤ 3.4 VA |
+
+Working: pa §2.2 gives 0.861 W non-coil rail load at full backlight
+(backlight 0.33 W), buck η 0.85, and 1.891 VA per buck-input watt (3.79 VA at
+2.004 W). Charging adds 0.20 W at the buck input. For example, cool + fan at
+50 % backlight: (0.696 + 0.832 + 0.010) W / 0.85 × 1.891 = 3.42 VA; with
+charging, 3.80 VA, so charging pauses. Heat + fan at 50 % with charging:
+3.34 VA. pa's governed figure (3.42 VA) used a stricter rule: backlight cap
+from 2 coils and no charging with any coil. The table keeps the same
+worst case but **lets the cell charge during long heat calls** (radiant
+calls at Sun Peaks last hours). If bench P1 measures more than predicted,
+the table falls back to pa's rule.
+
+- **The governor never touches REQ, ARM, a timer or the backstop.** It
+  never delays, holds or shortens a call, and no call state or hold reason
+  refers to it. It acts only on the backlight PWM and `CHG_INH`.
+- It runs after L3 in the fast tick. It follows the coil state; it does not
+  predict it. During the ≤ 150 ms kick the peak is carried by C_bulk and the
+  buck, not the rms budget [pa §2.2].
+- `CHG_INH` has two owners: the cell-temperature rule (§2.4) and the
+  governor. Either can assert it. The temperature rule wins on release
+  (charging resumes only when both allow it).
+- **M17 / A23 timing counts only time in which charging was allowed.** A
+  governor pause does not count towards the 30 min limit (§2.4).
+- The backlight cap overrides the UI's brightness, never the reverse. The
+  screen stays legible at 50 %. UX owns whether it says so.
+- **At AC_FAIL** the power manager caps the backlight at **≤ 20 %** for the
+  ride-through (pa §3.2: the ride-through margin is 69 mV), and turns it off
+  at shutdown step 4 (§2.4). This rule is separate from the governor and
+  applies even if the governor is disabled.
+- A diagnostic setting (installer) can disable the governor for bench P1
+  ("ungoverned" run). It is persisted with a warning in diagnostics.
 
 ---
 
@@ -265,7 +337,7 @@ signals and derive nothing themselves.
 |---|---|---|
 | `profile` | `direct`, `demand` | installer |
 | `delivery` | `forced_air`, `radiant` | installer |
-| `power_source` | `c_direct` in v1 (bench: `dc_injected`); must match the hardware power-path strap [pending power5]; `c_adapter` reserved for v2 (§2.8) | installer + hardware |
+| `power_source` | `c_direct` in v1 (bench: `dc_injected`); `c_adapter` reserved for v2 (§2.8) | installer |
 | `terminals` | set ⊆ {W1, Y1, G} | installer |
 | `mode` | `off`, `heat`, `cool`, `fan` (`fan` only if G is configured) | user, HA |
 | `control` | `normal`, `safe_mode`, `commissioning` | L3 |
@@ -274,7 +346,10 @@ signals and derive nothing themselves.
 | `ac` | `ok`, `low`, `absent`, `unknown` (§2.3, §2.4) | L4 |
 | `time` | `unknown`, `synced` (§2.9) | time service |
 | `frost` | `disabled`, `armed`, `active`, with `setpoint` (°C) and the floor (§2.6); changed only by an admin or the installer | L3 |
-| `frost_backstop` | `armed`, `calling`, `blocked`, `no_power`, `fault`, `unknown` (§2.10) | L4 (read-only from hardware) |
+| `frost_backstop` | `armed`, `calling`, `blocked{reason}`, `disabled_jumper`, `testing`, `no_power`, `fault{kind}`, `unknown` (§2.10) | L4 (read-only from hardware) |
+| `commissioning_check_due` | bool: the equipment observation check was skipped or voided (§2.7) | L3 |
+| `ntfy` | `off`, `ok`, `failing{reason}` (§7.6) | push service |
+| `pin_lockout` | per PIN: `{locked_until?, failures}`; device-local, never published in full (§2.7) | UI |
 | `call[ch]` for each configured logical ch | §2.2 | L3 + L4 |
 | `out[ch]` | §2.3 | L4 |
 | `hold[ch]` | `{kind ∈ timer, condition, none; reason; remaining_s?}` | L3 |
@@ -336,141 +411,187 @@ per-channel `R_NOT_READY` that they also cause is secondary. On its own,
 
 ### 2.3 Output confidence: switched channels (W1, Y1, G)
 
-> **[pending power5]** The read-back signals, times and fault signatures in
-> this section are power-architecture v4.3's MOSFET design. v1 uses relays
-> (requirements F10), so power5 will redefine them (P5-1, P5-2). These
-> things stay: the `out[ch]` values and their meaning; `on_confirmed` means
-> "the switch conducts and AC is present", not "the equipment runs"; the
-> device-level `ac`; the per-channel versus all-channel scopes; and the rule
-> that an absent channel never looks like a fault. Relays add a **`welded`**
-> kind (contact fails to open; E12–E14 kind `welded`; scope as a W1/master
-> short when it is W1 [pending power5]).
->
-> **W1 conducting while `BACKSTOP_CALL` = 1 is not a fault** (§2.10).
+v1 switches with relays [req F10; pa §5.1–§5.6]:
 
-This section covers each switched channel, using the read-back of
-[pa §5.4]:
+```
+R ─ K_M (master) ─ Rh_sw ─┬─ K_C ─ HC ─ K_S pole A: NC → W1, NO → Y1
+                          └─ K_G ──────────────────────────────── G
+```
 
-- **Polarity-resolved senses.** MS (across the master) and CS_x (across each
-  channel) each give `SEEN+` and `SEEN−`. A polarity is `SEEN` if it appeared
-  across the **open** switch within t_seen = 18–22 ms [pa §5.4]. Expected pattern per
-  channel: `SEEN+ = ¬EN_A`, `SEEN− = ¬EN_B`. For a direct channel, EN_A = EN_B =
-  EN_x.
-- **TS_x** (terminal to C, per channel) separates an **open** terminal from a
-  **shorted** switch while the master is open (M16 versus M5).
-- Mismatches with the master closed (> t_gate = 22.5–27.5 ms) trip in hardware:
-  M6 (uncommanded conduction, ARM cleared) and M7 (commanded polarity not
-  conducting, BLOCK_x only), each ≤ 28 ms from fault to de-energised terminal
-  [pa §5.5, §5.8].
+- Two contacts in series in every load path (K_M plus K_C or K_G).
+- **K_S** (DPDT, force-guided, lead ruling) steers K_C's load to W1 or Y1
+  with pole A, and K_C's coil feed with pole B. De-energised selects W1.
+- K_M and K_S are "dry": in normal operation they never make or break load
+  current. K_C and K_G switch the load.
+- Logical channel to relays (L4): W1 = K_M + K_C with K_S released; Y1 =
+  K_M + K_S + K_C; G = K_M + K_G.
+
+**Senses** [pa §5.6]. Each is a ≥ 10 MΩ string into one comparator; "seen"
+means a peak above about 15 % of the minimum within t_seen = 18–22 ms.
+Polarity is no longer resolved.
+
+| Sense | Across | Idle (K_M open), healthy | During a call |
+|---|---|---|---|
+| MS | K_M | seen | not seen |
+| CC | K_C | seen | not seen if K_C is closed |
+| CG | K_G | seen (also with G absent, by string ratio) | not seen if K_G is closed |
+| TS_W1, TS_Y1, TS_G | terminal to C | not seen with a load (≤ 1 MΩ); **seen if open** | seen if energised |
+| KS_POS | K_S pole B position | from the dynamic PCT check load | — |
+| COIL_OK_KM/KC/KS/KG | coil continuity (≤ 50 µA bias) | live; low = open coil, within ≤ 1 s | live |
+
+**Hardware does the fast work** [pa §5.6, §5.8, §5.9]:
+
+- **Idle detectors** run whenever K_M has been undriven for ≥ t_bbm + t_rel
+  + t_seen, with no MCU involvement. `WELD_DET` (MS seen and CC or CG not
+  seen) sets `LATCH_M5`. K_C and K_G cannot be told apart at idle, so it
+  blocks everything, the backstop included. `MASTER_DET` (MS not seen and
+  CC or CG seen) sets `LATCH_M5b`.
+- **`PCT_VALID`:** after power-up nothing closes, the backstop included,
+  until the detectors have run ≥ 100 ms.
+- **Release check:** at every channel drive drop, CC or CG must reappear
+  within t_rel + t_seen (≤ 32 ms). If not, `LATCH_M5`, and K_M opens anyway
+  at t_bbm: the terminal is de-energised ≤ 79 ms after the drive drop.
+- **Mismatch trips** with K_M closed, armed t_gate = 22.5–27.5 ms after
+  K_M closes: M6 (uncommanded or wrong terminal: ARM cleared, K_M dropped)
+  and M7 (commanded, not energised: BLOCK per scope).
 
 **Device-level AC signal** `ac`, from the dedicated V_AC sense (R–C,
 average-responding, ±0.7 VAC uncalibrated, ±0.3 VAC after the P11 one-point
-calibration) [pa §3.7, §4]. V_bus is not used for it.
+calibration) [pa §3.7]. V_bus is not used for it.
 
 | `ac` | Condition (measured V_AC) | Effect |
 |---|---|---|
 | `ok` | ≥ 18.7 VAC; after `low`, only once > **19.2 VAC** | none |
-| `low` | < **18.7 VAC** for ≥ 2 full ticks, AC_FAIL clear (true ≥ 18.0 VAC at the edge, uncalibrated) | **New calls refused** (`R_LOW_AC`); running calls continue unless AC_FAIL fires [pa §4]. A73 (kind `low`) after 60 s. |
+| `low` | < **18.7 VAC** for ≥ 2 full ticks, AC_FAIL clear | **New calls refused** (`R_LOW_AC`); running calls continue unless AC_FAIL fires [pa §4]. A73 (kind `low`) after 60 s. The backstop is not gated by V_AC. |
 | `absent` | AC_FAIL asserted (`ride_through`, `brownout`, `shutdown`; §2.4) | §2.4 governs |
 | `unknown` | `dc_injected` bench with no R–C connected | calls run unconfirmed (bench only) |
 
 The R–C sense is present whenever the device is powered from the
 installation, so `on_unconfirmed` exists **only on the `dc_injected` bench**.
 
-| Commanded | Read-back [pa §5.4] | `out[ch]` | Firmware response | UI/HA |
+**Read-back to `out[ch]`** (firmware reads the chain every fast tick and at
+`T_SETTLE_MAX` after each drive edge):
+
+| Commanded | Read-back | `out[ch]` | Firmware response | UI/HA |
 |---|---|---|---|---|
-| on | neither polarity seen, `ac = ok/low` | `on_confirmed` | none | "Calling for …" |
-| on | neither polarity seen, `ac = unknown` (bench) | `on_unconfirmed` | Keep commanding; A70 after 10 min | "<Heat/Cooling/Fan> call sent · can't confirm" (UX §8.4 owns the text) |
-| on | a commanded polarity seen after blanking | `faulted` | **M7** (hardware BLOCK_x, ≤ 28 ms): `F_NO_RESPONSE_x`; **this channel only** | Output fault |
-| off, master closed | a polarity not seen | `faulted` (attributed channel) | **M6** (hardware trip, ARM cleared, ≤ 28 ms); firmware classifies with a post-trip PCT (§5.2) | Output fault, or A72 |
-| off | both polarities seen (master closed), or PCT healthy (master open) | `off_confirmed` | none | — |
-| off, PCT | CS_x not seen (or one polarity) **and** TS_x not seen | `faulted` (all present channels: not attributable) | **M5** `F_STUCK_ON`: PERMIT denied, **all channels blocked** | Output fault (E26) |
-| off, PCT | CS_x seen **and** TS_x seen | `open` | **M16** `F_OPEN_x`: BLOCK_x, **this channel only** | "<Channel> not connected" (E12–E14) |
-| off, PCT | MS not seen, CS seen | all `faulted` | **M5b** `F_MASTER_SHORT`: ARM refused, **all blocked**, firmware frost and the hardware backstop included | E10 |
-| off, PCT | nothing seen, R–C present | all `faulted` | Every load open, or R/C swapped: commissioning fault | E22 |
-| off, PCT | nothing seen, R–C absent, device powered from C | all `faulted` | Impossible while powered from C (outside ride-through): `F_READBACK_HW` | E16 |
-| off, PCT | nothing seen, `ac = absent` during ride-through or brown-out, or `ac = unknown` on the bench | `off_no_ac` | No fault. On the bench, A71 after 60 s. | "No 24 V detected" |
-| any | from a REQ or master edge until resolved | `settling` | Bounded by `T_SETTLE_MAX` | Previous word |
-| channel not present | ignored | `not_present` | Excluded from trips and from `ac` (PRESENT mask) [pa §5.2] | Hidden |
+| on | channel contact closed (CC or CG not seen) **and** its terminal TS seen, the other K_S-selected terminal not seen, `ac = ok/low` | `on_confirmed` | none | "Calling for …" |
+| on | as above but `ac = unknown` (bench) | `on_unconfirmed` | Keep commanding; A70 after 10 min | "<Heat/Cooling/Fan> call sent · can't confirm" |
+| on | contact still open or terminal not energised after t_gate | `faulted` | **M7** (hardware BLOCK per scope, ≤ 32 ms): `F_NO_RESPONSE_x`; scope per §5.3 (K_C → W1 and Y1; K_S → the side it can't reach; K_G → G) | Output fault |
+| on | wrong terminal energised (pole A and pole B disagree) | all `faulted` | **M6**, ≤ 60 ms at a call start; post-trip PCT (§5.2) | Output fault |
+| off, K_M closed for another call | its contact closed or its terminal energised | `faulted` (attributed) | **M6** (hardware trip, ARM cleared, K_M dropped, ≤ 32 ms); firmware classifies with the post-trip PCT (§5.2) | Output fault, or A72 |
+| off, idle | `LATCH_M5` (K_C or K_G closed; not distinguishable) | all `faulted` | **M5** `F_STUCK_ON`: nothing closes, **all blocked, backstop included** | E26 |
+| off, end of call | release check failed for this channel | all `faulted` | **M5** `F_STUCK_ON_x` kind `welded` (the channel that just dropped is known) | E12–E14 kind `welded` |
+| off, idle | `LATCH_M5b` | all `faulted` | **M5b** `F_MASTER_SHORT`: all blocked, backstop included | E10 |
+| off, idle | TS_x seen (terminal open) | `open` | **M16** `F_OPEN_x`: BLOCK_x, **this channel only** (W1 also blocks the backstop) | "<Channel> not connected" (E12–E14) |
+| off, idle | `COIL_OK_x` low | channels needing that relay `faulted` | M7 scope for that relay (K_M → all; K_C → W1, Y1 and the backstop; K_S → Y1; K_G → G), raised before the next call | E12–E14 kind `no_response` (E10-class wording for K_M) |
+| off, idle | MS, CC, CG all not seen, R–C present | all `faulted` | every load open, or R/C swapped: commissioning fault | E22 |
+| off, idle | nothing seen, `ac = absent` (ride-through, brown-out) or `ac = unknown` (bench) | `off_no_ac` | No fault. On the bench, A71 after 60 s. | "No 24 V detected" |
+| off | idle signature healthy | `off_confirmed` | none | — |
+| any | from a drive edge until resolved | `settling` | Bounded by `T_SETTLE_MAX` | Previous word |
+| channel not present | ignored | `not_present` | Excluded from trips and from `ac` (PRESENT mask) | Hidden |
 
-`out[ch]` value `tripped` (v2) is renamed `faulted`, and `open` is new; both
-map to `call[ch] = FAULTED` unless the scope table (§5.3) says otherwise.
+- **W1 energised while `BACKSTOP_CALL` = 1 is not a fault.** In hardware
+  the backstop drives K_M, `HEAT_FEED` and Q_KC through the normal
+  sequencer (BS_EN is a term of the feeds) [pa §6.3], so for the mismatch
+  detectors it is a commanded heat call [derived; confirm in the Gate 2
+  schematic review]. Firmware likewise never raises M6 or E12 for W1 while
+  `BACKSTOP_CALL` = 1. W1 energised with neither a firmware call nor
+  `BACKSTOP_CALL` remains M6.
+- **Attribution aid** (diagnostic only) [pa §5.6]: with `LATCH_M5` set and
+  no call, firmware drops ARM; if the weld signature clears, the cause was on
+  the Q_ARM side (a K_G driver), not a weld. It is logged; it never
+  unblocks anything.
 
-Answers to UX §8.8 (kept from v2):
+**`T_SETTLE_MAX`** (UX §8.8 concern 7). Hardware decides within t_bbm (K_M
+lead, ≤ 69 ms) + t_gate (≤ 27.5 ms) + t_seen (≤ 22 ms) ≈ 119 ms of a drive
+edge, and the release check within ≤ 32 ms of a drop [pa §5.5]. Firmware
+samples at the next fast tick ≥ 150 ms after the edge. `T_SETTLE_MAX` is 2
+fast ticks (≤ 2.6 s). A channel still unresolved after that contradicts the
+hardware contract: `F_READBACK_HW` (E16, latched, §5.2).
 
-- **Concern 7, bounded `t_settle`.** Hardware gating is t_gate ≤ 27.5 ms and t_seen ≤ 22
-  ms, so the hardware decides within about 50 ms of an edge [pa §5.4, §5.8].
-  Firmware samples at the next fast tick after ≥ 50 ms. `T_SETTLE_MAX` is 2
-  fast ticks (≤ 2.72 s at the window maximum). A channel still unresolved after
-  that contradicts the hardware contract, so firmware raises `F_READBACK_HW`
-  (E16, latched, §5.2).
-- **Concern 8, A71 is device-level.** `off_no_ac` derives only from the
-  device-level `ac`, never from one channel. With C power it occurs only
-  during the ≤ 1.0 s ride-through or a brown-out, which §2.4 handles, so A71 is now a bench
-  alert. A single channel whose sense is missing while others see AC is M5,
-  never `off_no_ac`.
+**A71 is device-level** (UX §8.8 concern 8). `off_no_ac` derives only from
+the device-level `ac`, never from one channel. With C power it occurs only in
+ride-through or brown-out, so A71 is a bench alert.
 
 Rules:
 
 - **An absent or unconfigured channel never looks like a fault.** Firmware
   writes the PRESENT mask from the installer configuration only while ARM is
   clear, and reads it back every fast tick (M12).
-- **Commissioning check:** a channel can be configured only if a PCT with all
-  outputs off shows it healthy: CS_x seen on both polarities and TS_x **not**
-  seen. A load input above about 1 MΩ (some electronic inputs) reads as open
-  (M16) and cannot be commissioned [pa §5.4]. Commissioning then shows E12–E14
-  with kind `open` and the installer note "input impedance too high or not
-  connected".
-- `on_confirmed` means the switch conducts and AC is present. It does not mean
-  the load draws current or the equipment runs [pa §5.4 limit].
-- **Passive PCT.** The master conducts only while some channel is enabled
-  (EN_M = ARM ∧ PERMIT ∧ (any EN) ∧ ¬TEST [pa §5.2]). With no call, the master
-  is therefore open without TEST, and firmware reads the PCT signature passively
-  every full tick to keep `ac`, `off_confirmed` and M16 current [derived; G5
-  remainder, confirm in Gate 2 schematic review]. Only a commanded PCT
-  immediately before a master close grants PERMIT [pa §5.4].
+- **Commissioning check:** a channel can be configured only if the idle
+  signature shows it healthy: TS_x **not** seen. A load input above about
+  1 MΩ reads as open (M16) and cannot be commissioned [pa §5.6]. Commissioning
+  then shows E12–E14 kind `open` with the installer note "input impedance too
+  high or not connected".
+- `on_confirmed` means the contacts closed and the terminal is energised. It
+  does not mean the load draws current or the equipment runs [pa §5.6].
+- **Passive and commanded PCT.** With no call, K_M is open and the idle
+  detectors run continuously; firmware reads the signature every full tick to
+  keep `ac`, `off_confirmed`, M16 and the coil bits current. Before every
+  K_M close, firmware checks the signature in the same fast tick as the REQ
+  edge; hardware gates the close anyway (the latches).
+- **Dynamic PCT** [pa §5.6] at boot and daily, only when idle (no channel
+  calling or pending, K_M open) and `BACKSTOP_CALL` = 0. Each relay is
+  actuated in turn with K_M open, and the matching sense must change on
+  operate and return on release (K_M: MS; K_C: CC; K_G: CG; K_S: KS_POS via
+  pole B with the check load). No terminal is energised. A failure names the
+  relay: the M7 scope for that relay (§5.3), `F_NO_RESPONSE_x`, ACK. If no
+  idle window occurs, the daily run waits; after 72 h of op_time without one
+  it is logged as overdue (no alert) [proposal]. Its actuations count in the
+  relay operation counters (§3.2).
 
 ### 2.4 Power state
 
 v1 has one power mode, **C direct**, plus the bench mode (requirements F7;
 the adapter is v2, §2.8).
 
-> **[pending power5]** The detectors, latches, thresholds, hold-up cell and
-> times below are power-architecture v4.3's. power5 (relays, backstop) may
-> change any of them (P5-5, P5-6). The rules stay: Y stops at once on AC
-> loss; min-off runs from the latched event time; `T_C_LOST` 1.0 s;
-> shutdown order Y → W1 → G; the 5 s publish time-box; the publish never
-> extends a call. **The hardware frost backstop also has no power once
-> 24 VAC is lost** (`frost_backstop = no_power` in `brownout` and
-> `shutdown`, §2.10).
-
 The hardware is [pa §3.5–§4]:
 
 - **AC_FAIL** at the R–C input: DEAD (|v| < 6.4 V for > t_DEAD 2.7–3.3 ms)
-  OR LOWPK (no peak above 16.5–17.5 VAC for 11.25–13.75 ms). In hardware, with
-  no firmware in the path, it drops **EN_YA** at once (Y de-energised
-  ≤ 0.1 ms), sets the set-dominant **GAP** latch, raises an IRQ (the same line
-  as PF) and charges the hold timer.
+  OR LOWPK (no half-cycle peak above 17.0 VAC ± 3 % for 11.25–13.75 ms). In
+  hardware, with no firmware in the path, it:
+  - drops **COOL_FEED** at once, so K_C releases and **Y is de-energised
+    ≤ 10.1 ms after AC_FAIL** (≤ 23.9 ms from the loss);
+  - sets the set-dominant **GAP** latch, which keeps COOL_FEED off until
+    `CLR_YPF`;
+  - **refuses every new close** (`NEWCLOSE_OK`): a relay not already driven
+    stays open while AC_FAIL is asserted, the backstop included. Relays
+    already held stay held, so W1, G and a running backstop call ride
+    through;
+  - raises an IRQ (the same line as PF) and charges the hold timer.
 - The integrating hardware **hold timer** T_HOLD_HW: continuous AC_FAIL trips
-  it 1.30–1.60 s after the loss (`TRIP_PFHOLD`, ARM cleared). Repeated dips
-  accumulate, so a chopped loss still trips it.
-- **PF** on V_bus (< 15 V): a second, independent Y drop through `Y_PF`, and
-  firmware's "running on the cell" signal (shutdown versus brown-out). It is
-  **no longer the start of any timer**, except as the backup when AC_FAIL
-  failed "AC present" (below).
-- A **15 F** supercap hold-up behind a TPS61094 (`RUN_HOLD`, EN = VIN_OK ∨
-  RUN_HOLD) [pa §3.2–§3.6].
-- The **V_SYS supervisor** (3.10 V ± 1.5 %): ARM cleared and every EN low
-  (M2) [pa §5.3].
+  it 1.30–1.60 s after the loss (`TRIP_PFHOLD`: **ARM cleared and the
+  backstop blocked**). Repeated dips accumulate, so a chopped loss still
+  trips it.
+- **PF** on V_bus (< 15 V): a second, independent COOL_FEED drop through
+  `Y_PF`, and firmware's "running on the cell" signal (shutdown versus
+  brown-out). It is not the start of any timer, except as the backup when
+  AC_FAIL failed "AC present" (below).
+- An **18 F** supercap hold-up (lead ruling on power5) behind a TPS61094
+  (`RUN_HOLD`, EN = VIN_OK ∨ RUN_HOLD) [pa §3.1–§3.6].
+- The **V_SYS supervisor** (3.10 V ± 1.5 %): ARM cleared, every relay drive
+  off, the backstop included (M2) [pa §3.5].
+- **A power-up clears every latch** (POR) [pa §4].
 
 AC_FAIL and PF are live status bits that firmware cannot clear. GAP, `Y_PF`
-and `TRIP_PFHOLD` are latches read in the status chain [pa §5.7].
+and `TRIP_PFHOLD` are latches read in the status chain [pa §5.8].
+
+**The frost backstop in a supply event** [pa §4, §6.1]:
+
+- A dip that recovers within `T_C_LOST` leaves a backstop call running (it
+  rides through like W1).
+- On a longer loss a backstop call runs until `TRIP_PFHOLD` (≤ 1.60 s after
+  AC_FAIL), not until firmware's ordered all-off, because it is not ARM-gated.
+- After `TRIP_PFHOLD` the backstop is blocked until firmware clears the latch
+  (`CLR_BLK`, below) or power cycles (POR).
+- Between 17 and 18.7 VAC (`ac = low`) the backstop can still call: it is
+  gated by AC_FAIL, not by V_AC. Firmware's own new calls are refused there.
 
 | `power` | Entry | Calls | Radio, screen, OTA | UI/HA |
 |---|---|---|---|---|
 | `dc_injected` | Rev A bench: logic rail from isolated DC (configuration flag) | Normal | Normal | "Bench power" |
-| `c_ok` | `power_source` setting equals the MODE link (M12), AC_FAIL clear, `ac ∈ {ok, low}` | Normal (`ac = low`: no new calls) | Normal | "Powered by C wire" |
-| `ride_through` | AC_FAIL asserted, for < `T_C_LOST` | **Y1 off at once in hardware** (EN_YA, GAP); W1 and G continue | Normal; no new flash ops start; no OTA restart | unchanged; event logged |
+| `c_ok` | `power_source = c_direct`, AC_FAIL clear, `ac ∈ {ok, low}` | Normal (`ac = low`: no new calls) | Normal | "Powered by C wire" |
+| `ride_through` | AC_FAIL asserted, for < `T_C_LOST` | **Y1 off at once in hardware** (COOL_FEED, GAP); W1, G and a backstop call continue; **no new closes** (hardware; firmware raises no new REQ) | Normal; backlight capped at 20 % (§1.4); no new flash ops start; no OTA restart | unchanged; event logged |
 | `brownout` | AC_FAIL asserted continuously for `T_C_LOST` = 1.0 s **with PF released** (the buck still carries V_SYS) | Ordered all-off (Y → W1 → G); **every call refused** (`R_LOW_AC`) until AC_FAIL has been clear ≥ 1 s **and** V_AC ≥ 19.2 VAC measured | Device stays up; radio and screen normal; flash slots allowed; no OTA restart | A73 kind `brownout` |
 | `shutdown` | AC_FAIL asserted continuously for `T_C_LOST` **with PF asserted** (running on the cell: C loss confirmed); or PF asserting while in `brownout` | All off (order below) | Shutdown sequence | A21 |
 | `dark` | Rail collapsed, or held in reset by the V_SYS supervisor (M2) | Off in hardware | — | — (A21 at the next boot) |
@@ -478,8 +599,8 @@ and `TRIP_PFHOLD` are latches read in the status chain [pa §5.7].
 - v7's `brownout` row (the logic-rail supervisor, M2) is folded into `dark`:
   firmware is not running in it. The name `brownout` now means power-
   architecture's input brown-out [pa §4].
-- A `power_source` / MODE-link mismatch is M12 (safe mode, E23, §5.2), not a
-  power state.
+- A PRESENT readback mismatch is M12 (safe mode, E23, §5.2), not a power
+  state. v1 has no power-path strap; the v4.3 MODE link is gone.
 - **`T_C_LOST` timing:** it runs from the AC_FAIL IRQ timestamp while AC_FAIL
   stays asserted. If PF asserts while AC_FAIL is clear (the AC_FAIL detector
   failed "AC present"), `T_C_LOST` runs from PF instead [pa §3.5 single
@@ -489,7 +610,12 @@ and `TRIP_PFHOLD` are latches read in the status chain [pa §5.7].
 it only timestamps the edge and flags the control task. It touches no pin: the
 Y drop is in hardware, so v6's clear-only "AC-gap ISR" no longer exists.
 
-1. Hardware has already dropped EN_YA and set GAP.
+1. Hardware has already dropped COOL_FEED, set GAP and blocked new closes.
+   Firmware raises **no new REQ** while AC_FAIL is asserted. If a REQ edge
+   raced the IRQ, the refused close is **not a fault**: firmware never counts
+   a close that `NEWCLOSE_OK` refused as M7 (the read-back is ignored for a
+   channel whose drive edge fell inside AC_FAIL), and the channel returns to
+   `WAITING`/`HELD` under the ride-through rules.
 2. Firmware records a **protective stop of Y1** (min-run ignored) with an
    `ac_gap{t, source = gap}` event at the IRQ timestamp (F17 below). Y1's
    call state becomes `WAITING (R_MIN_OFF)` if demand remains.
@@ -506,8 +632,8 @@ can end W1 and G too (ARM cleared by `TRIP_PFHOLD`, AUTO re-arm per M3).
 **Short AC interruptions (review F17; R11 closed in its preferred form).**
 Rule: **any interruption that can have dropped the load restarts the
 compressor min-off.** GAP makes that a hardware fact for every gap ≥ 3.3 ms
-and every sag below 16.5–17.5 VAC for ≥ 13.75 ms: EN_YA is held off until
-firmware strobes CLR_YPF, so **Y never re-picks** at the thermostat.
+and every sag below 16.5–17.5 VAC for ≥ 13.75 ms: COOL_FEED is held off until
+firmware strobes CLR_YPF, so **Y never re-picks** at the thermostat [pa §3.5].
 Firmware raises one internal event `ac_gap{t, source}`:
 
 | Source | Evidence | Covers |
@@ -518,8 +644,8 @@ Firmware raises one internal event `ac_gap{t, source}`:
 
 Response:
 
-1. **Y is already stopped**: `gap` and `pf` in hardware (EN_YA); `trip` by
-   the ARM clear. The control task records a **protective stop of Y1**
+1. **Y is already stopped**: `gap` and `pf` in hardware (COOL_FEED); `trip`
+   by the ARM clear. The control task records a **protective stop of Y1**
    (min-run ignored) at its next fast tick.
 2. `Y_MIN_OFF` (direct) or `D_MIN_OFF` (demand) **restarts from the event
    timestamp `t`** (taken in the IRQ, or the latch time), never from the later processing
@@ -534,8 +660,10 @@ Response:
    own sequencing; the fan has no lockout). They stop only at `T_C_LOST` or
    when the hold timer trips.
 
-**Re-pick residual.** None at the thermostat: GAP holds EN_YA off in
-hardware [pending power5: the relay design must keep this property, P5-5].
+**Re-pick residual.** None at the thermostat: GAP holds COOL_FEED off in
+hardware until `CLR_YPF` [pa §3.5, §5.3]. On an M2 collapse during cooling,
+pa estimates a W1 pulse of ≤ 5 ms is possible while K_S releases (bench
+R10); it does not affect Y.
 
 **Below the detection floor.** A notch < 2.7 ms is indistinguishable from a
 zero crossing and is assumed not to drop a coil [pa §3.5 assumption; bench P3
@@ -547,13 +675,19 @@ and any change to V_LOW returns to review). Repeated dips each restart
 min-off; `Y_CYCLES` counts only commanded starts.
 
 **Deadline (lead ruling on F17).** The requirement is **≤ 2.0 s from loss of
-24 VAC at the thermostat input to de-energised load terminals**. v4.3's
-designed worst case was **1.614 s** [pa §3.5]: Y ≤ 13.9 ms; W1 and G
-≤ 1.614 s through the hold timer. The normal path (firmware `T_C_LOST` plus
-the ordered off) is ≈ 1.11 s. Relays add their release time [pending power5]. Firmware adds at most **0.1 s** from
-`T_C_LOST` to all REQ low (step 1 below). A hung MCU **and** an open hold-timer
-resistor is a double fault (M1 ≤ 1.84 s after the last kick, which can exceed
-2.0 s): stated, not claimed. An empty hold-up cell still guarantees fail-off in
+24 VAC at the thermostat input to de-energised load terminals**. The designed
+worst case [pa §3.5], relay release included:
+
+- Y ≤ **23.9 ms** (≤ 93 ms with K_C welded);
+- W1, G and a backstop call ≤ **1.624 s** through the hold timer (≤ 1.693 s
+  with a weld);
+- the normal path (firmware `T_C_LOST`, the ordered off, release) ≈ 1.12 s.
+
+Firmware adds at most **0.1 s** from `T_C_LOST` to all REQ low (step 1
+below). A hung MCU **and** an open hold-timer resistor is a double fault:
+normal calls end at M1 (≤ 1.85 s after the last kick), and a backstop call is
+not ended by the hold timer (it ends at M2 or when its sensor passes 6 °C).
+Stated, not claimed. An empty hold-up cell still guarantees fail-off in
 hardware (V_SYS supervisor); only the ordered sequence and the publish are
 lost.
 
@@ -565,7 +699,12 @@ lost.
   while it is < **14.0 V**, for ≥ 1 s;
 - the boot proof test **P7** (§5.5) fails.
 
-**Clearing GAP and `Y_PF`.** Firmware strobes **CLR_YPF** [pa §5.7], which
+An ACS stuck "AC absent" (AC_FAIL asserted with a healthy V_AC) also leaves
+the backstop blocked by `TRIP_PFHOLD`. That `F_PF_HW` is therefore raised as
+an **alarm** with `frost_backstop = blocked{pf_hold}`, not only as a service
+item [pa §3.5].
+
+**Clearing GAP and `Y_PF`.** Firmware strobes **CLR_YPF** [pa §5.8], which
 clears both latches, only when **all** hold:
 
 - the Y1 min-off that started at the latest `ac_gap` has elapsed;
@@ -573,7 +712,7 @@ clears both latches, only when **all** hold:
   ≥ 1 s).
 
 CLR_YPF is gated in hardware to AC_FAIL = 0 **and** PF = 0, and both latches
-are set-dominant. Until they are cleared EN_YA stays low in hardware, whatever
+are set-dominant. Until they are cleared COOL_FEED stays low in hardware, whatever
 the prerequisites say. A CLR_YPF line stuck high would let the latches clear
 as soon as the input recovers, leaving the min-off to firmware alone; the boot
 P7 check finds that (`F_READBACK_HW`, §5.5).
@@ -583,15 +722,27 @@ P7 check finds that (`F_READBACK_HW`, §5.5).
 1. Ordered all-off as shutdown step 1 (Y1, then W1, then G; REQ low, then ARM
    clear) within 0.1 s. Every channel records a protective stop; min-run is
    ignored and every min-off starts at the all-off time. The hold timer trips
-   anyway 1.30–1.60 s after the loss (`TRIP_PFHOLD`), which is expected here.
+   anyway 1.30–1.60 s after the loss (`TRIP_PFHOLD`), which is expected here,
+   and ends a backstop call (`frost_backstop = blocked{pf_hold}`).
 2. The device stays up. Calls are refused with `R_LOW_AC` (a condition: no
    countdown, §2.2). A73 is raised with kind `brownout` ("24 V too low · all
    calls stopped").
 3. **Recovery:** AC_FAIL clear ≥ 1 s **and** V_AC ≥ 19.2 VAC measured → CLR_BLK
    (ARM = 0) clears `TRIP_PFHOLD`; then the boot rules apply without a reboot
-   [pa §5.5 M3]: `BOOT_HOLD`, a PCT and the AUTO re-arm. All min-off timers run
-   from step 1 [pa §5.8 row 12]; CLR_YPF follows the rule above. A73 clears;
+   [pa §5.9 M3]: `BOOT_HOLD`, a PCT and the AUTO re-arm. All min-off timers run
+   from step 1 [pa §5.10 row 12]; CLR_YPF follows the rule above. A73 clears;
    the event stays in History.
+   - **Backstop first** [proposal]. `TRIP_PFHOLD` blocks the backstop, so
+     firmware strobes `CLR_BLK` as soon as AC_FAIL has been clear ≥ 1 s,
+     **without** waiting for V_AC ≥ 19.2 VAC (the backstop is not gated by
+     V_AC [pa §4]). Normal calls still wait for 19.2 VAC.
+   - `CLR_BLK` clears every block latch at once [pa §5.8]. Set-dominant
+     latches whose cause is still present re-set at once. Firmware strobes it
+     only if every **other** latch that is set is one whose fault firmware
+     still enforces through REQ and its own fault record (§5.3). If a latch
+     with INSTALLER re-arm that blocks the backstop is set (TRIP_M4, TRIP_M8,
+     LATCH_M5b), it is not strobed: the backstop is blocked by that latch
+     anyway. HD-17 asks for a `TRIP_PFHOLD`-only clear.
 4. If PF asserts while in `brownout` (V_bus falls under 15 V), the device goes
    to `shutdown` from step 2 (outputs are already off).
 
@@ -602,7 +753,7 @@ completes, even if power returns [pa §4]:
 |---|---|---|
 | 1 | Calls off in order **Y1, then W1, then G** (each REQ low, then ARM clear). | ≤ 0.1 s |
 | 2 | Wait for any flash operation already in its slot to finish; abandon any OTA write | ≤ 0.6 s (§1.2 slot worst case) |
-| 3 | Persist the `power_lost` event, power history, op-time counter (§2.9), call states and timer origins | ≤ 0.3 s |
+| 3 | Persist the `power_lost` event, power history, op-time counter (§2.9), call states, timer origins, the relay operation counters (§3.2) and `BACKSTOP_TRIPPED` if set (§2.10) | ≤ 0.3 s |
 | 4 | Backlight off. If an HA session (§7.2) is open at this moment, send A21 once on it and wait for `alert_received`, **best effort**. No new Wi-Fi association or session is attempted. | publish time-boxed so that steps 1–4 total **≤ 5.5 s** from commit; never more than 5.0 s for the publish itself |
 | 5 | **Release `RUN_HOLD`** [pa §3.6, §4 step (4)]. With the input still absent, EN = VIN_OK ∨ RUN_HOLD falls and the TPS61094 enters true shutdown (MODE is tied high in hardware). Firmware never drives EN or MODE. | — |
 
@@ -614,9 +765,11 @@ completes, even if power returns [pa §4]:
 - A21 reaches `sent` when written to the open session and `ha_acknowledged`
   only if `alert_received` arrives inside the time-box (§7.3). Otherwise it
   goes out again in the first `snapshot` after the next boot.
-- The hardware hold timer clears ARM 1.30–1.60 s after AC_FAIL whatever
-  firmware does (single-fault cover for a firmware hang), with the M1 watchdog
-  behind it.
+- The hardware hold timer clears ARM and blocks the backstop 1.30–1.60 s
+  after AC_FAIL whatever firmware does (single-fault cover for a firmware
+  hang), with the M1 watchdog behind it for normal calls.
+- A backstop call that was running at step 1 continues until `TRIP_PFHOLD`.
+  Firmware records it (A62) but cannot and does not end it.
 - **Power returns** [pa §3.6, R1 closed]:
   - *After the device went dark:* VIN_OK re-enables the converter in hardware
     and the MCU boots normally (boot rules, §3.8). No firmware action.
@@ -630,16 +783,16 @@ completes, even if power returns [pa §4]:
 - `RUN_HOLD` is set once at boot, before ARM is first set (§5.5), and released
   only at step 5. Any MCU reset drops it (hardware pull-down).
 
-**Hold-up state `holdup`** [pa §3.3, §3.4, §3.7]. The cell is **15 F**. All
-thresholds are **measured** values; electronics derived them from the true
-limits with the ADC tolerance:
+**Hold-up state `holdup`** [pa §3.2–§3.4, §3.7]. The cell is **18 F** (lead
+ruling on power5; same Ø12.5 × 30 mm can). All thresholds are **measured**
+values; electronics derived them from the true limits with the ADC tolerance:
 
 | `holdup` | Condition | Firmware action | Alert |
 |---|---|---|---|
-| `charging` | V_SUP < **2.39 V** (from `ready`: < **2.30 V**), cell < 57 °C | none; calls are **not** delayed | none, unless charging lasts > **25 min** (worst-case 15 F to ready 19.1 min, full 20.3 min [pa §3.3]): then A23 (M17) |
+| `charging` | V_SUP < **2.39 V** (from `ready`: < **2.30 V**), cell < 57 °C | none; calls are **not** delayed | none, unless charging lasts > **30 min** of charge-allowed time (lead ruling; worst-case 18 F to ready 23.3 min [pa §3.3]; governor pauses, §1.4, do not count): then A23 (M17) |
 | `ready` | V_SUP ≥ **2.39 V**; stays ready until < **2.30 V** | none | — |
-| `hot` | cell NTC ≥ **57 °C** measured, or NTC fault (reading outside −20…+100 °C; an open NTC reads hot) | **Stop charging: assert CHG_INH** (opens Q_CELL). Resume (release CHG_INH) below **52 °C**. The cell can still discharge through Q_CELL's body diode, so a degraded ride-through remains, but firmware takes no credit for it. | A23 (M17) |
-| `degraded` | calibrated unit and C_est < **8.3 F** | none (service item) | A23 (M17, `F_HOLDUP_DEGRADED`) |
+| `hot` | cell NTC ≥ **57 °C** measured, or NTC fault (reading outside −20…+100 °C; an open NTC reads hot) | **Stop charging: assert CHG_INH** (opens Q_CELL). Resume (release CHG_INH) below **52 °C**, and only if the governor (§1.4) also allows it. The cell can still discharge through Q_CELL's body diode, so a degraded ride-through remains, but firmware takes no credit for it. | A23 (M17) |
+| `degraded` | calibrated unit and C_est < **9.2 F** (18 F cell [pa §3.4 option a]) | none (service item) | A23 (M17, `F_HOLDUP_DEGRADED`) |
 | `disabled` | OV cut-off latched (M18, LATCH_M18) | none; calls unaffected | A24 (`F_HOLDUP_OV`, INSTALLER) |
 
 - **Capacitance estimate** [pa §3.4]: on every boot where V_SUP starts below
@@ -649,11 +802,13 @@ limits with the ADC tolerance:
   record (§5.5). **Uncalibrated unit:** C_est is logged for information only
   and never raises `degraded`.
 - **M17 never fires for normal charging** (R7 agreed); its triggers are
-  exactly the four above (> 25 min charging, hot, NTC fault, calibrated C_est
-  < 8.3 F).
-- While `ready`, ≥ 9.28 J is usable on the worst-case cell against a 6.12 J
-  cell-side need (7.65 J with the 1.25 factor) [pa §3.7], so the publish is
-  expected to fit.
+  exactly the four above (> 30 min of charge-allowed time, hot, NTC fault,
+  calibrated C_est < 9.2 F).
+- While `ready`, ≥ 11.1 J is usable on the worst-case 18 F cell against a
+  6.81 J cell-side need (8.51 J with the 1.25 factor) [pa §3.2], so the
+  publish is expected to fit. The ride-through peak margin is thin (pa §3.2:
+  69 mV on 15 F, more on the adopted 18 F); the 20 % backlight cap at AC_FAIL (§1.4) is part of it and
+  bench P8(d) measures it.
 - In any `holdup` state other than `ready`, C loss still gets the ordered
   all-off (hardware guarantees it). Only ride-through and the publish are at
   risk, and A21 then goes out at the next boot.
@@ -661,12 +816,14 @@ limits with the ADC tolerance:
 C-loss behaviour, summarised:
 
 - Outputs are safe all-off. Firmware never keeps a call running on the
-  hold-up: Y1 stops at AC_FAIL in hardware, everything stops at `T_C_LOST`
-  (1.0 s) in firmware and ≤ 1.614 s in hardware [pa §3.5; pending power5].
-- The hardware frost backstop has no power either; it resumes with 24 VAC.
+  hold-up: Y1 stops at AC_FAIL in hardware, everything firmware commands
+  stops at `T_C_LOST` (1.0 s), and everything including a backstop call stops
+  ≤ 1.624 s from the loss in hardware [pa §3.5].
+- The frost backstop is then blocked (`TRIP_PFHOLD`) and loses power with
+  V_SYS. It resumes with 24 VAC (POR clears the latch).
 - **C returns:** boot rules apply (§3.8): full lockout, `BOOT_HOLD`, PCT.
 - There is no fallback to any other power source. `F_C_LOST` and
-  `F_ENERGY_STOP` no longer exist; C loss is matrix row M3 [pa §5.5].
+  `F_ENERGY_STOP` no longer exist; C loss is matrix row M3 [pa §5.9].
 
 ### 2.5 OTA state and admission
 
@@ -687,10 +844,11 @@ C-loss behaviour, summarised:
   what power-architecture's "idle" shorthand means (lead ruling F24). All of:
   every channel `NOT_CALLING` (not `WAITING`, `HELD`, `CALLING` or `ENDING`);
   no demand pending on any channel, frost and fan overrun included; no
-  commissioning step or daily self-test in progress; ARM state settled (no
-  re-arm sequence running); **the frost backstop not calling** (a restart
-  while it calls is harmless to W1, but a calling backstop means the room is
-  near freezing, and that is no time to update [proposal]). A demand that is
+  commissioning step or daily self-test (dynamic PCT, `BS_TEST`, §5.5) in
+  progress; ARM state settled (no re-arm sequence running); **`BACKSTOP_CALL`
+  = 0** [pa §4 states it too]. A restart while the backstop calls would not
+  stop it (it is not MCU-gated), but a calling backstop means the room is near
+  freezing, and that is no time to update. A demand that is
   only waiting on a timer or a hold therefore defers the restart, including
   a cooling demand `HELD (R_BACKSTOP)`. The v7 exceptions for
   `R_ADAPTER_CHECK` / `R_RECHECK` holds went with the adapter (§2.8).
@@ -705,6 +863,7 @@ C-loss behaviour, summarised:
   update is offered again. This is conservative: a good image can be rolled
   back by an unlucky outage, but an unverified image is never kept.
 - Every boot, including after an update, applies all min-off timers (§3.8).
+- Bench O1 proves that an OTA restart with the backstop calling is refused.
 
 There is no energy test.
 
@@ -717,45 +876,73 @@ step) or a 0.5 °C step. This answers UX §8.8 concern 5.
 
 **Frost settings** are `frost_enabled` and `FROST_SP`.
 
-- **Default:** enabled, `FROST_SP` = **5.0 °C** (shown as 41 °F) at both
-  sites (requirements F9).
+- **Default:** enabled, `FROST_SP` = **5.0 °C** (41 °F) at both sites
+  (requirements F9), subject to the floor below (Q-F8).
 - **Who may change them:** only an **admin** or the **installer** (§2.7
   roles; requirements F9). A user (guest) cannot change or disable frost
   protection, on the device or from HA.
-- **Floor** (lead ruling). The **floor** is
-  `FROST_SP_MIN = BACKSTOP_ON_MAX + 1.0 °C`, where `BACKSTOP_ON_MAX` is the
-  upper tolerance of the hardware backstop's on-threshold (§2.10).
-  `BACKSTOP_ON_MAX` is a board-revision constant from power5; it is 4.0 °C
-  for now, so the floor is **5.0 °C**.
+- **Floor** (lead ruling). `FROST_SP_MIN = BACKSTOP_ON_MAX + 1.0 °C`, where
+  `BACKSTOP_ON_MAX` is the upper tolerance of the backstop's on-threshold,
+  a **board-revision constant** in the calibration record's board section.
+  - power-architecture v5 states **4.0 °C ± 0.7 K at the NTC** [pa §6.2],
+    so `BACKSTOP_ON_MAX` = **4.7 °C** and the floor is **5.7 °C** [derived].
+  - The figure that matters is the **room-air** on-threshold. The NTC reads
+    warm (the enclosure dissipates 1–3 W), so an untrimmed board's room-air
+    threshold is at or below its NTC threshold, and 4.7 °C is a safe upper
+    bound until bench TH3 measures the offset and the threshold is trimmed
+    [pa §6.2]. After TH3, `BACKSTOP_ON_MAX` becomes the room-air upper
+    tolerance for that board revision.
+  - **Conflict (Q-F8):** a 5.7 °C floor is above the 5.0 °C default.
+    **Interim firmware rule** [proposal] until the lead or Stefan rules:
+    the effective default is the lowest selectable step at or above the
+    floor, i.e. **6.0 °C / 43 °F** with a 5.7 °C floor. The firmware
+    frost floor then still acts before the backstop. No A65 is raised for a
+    default (A65 is only for a stored value that the floor overtakes).
   - The firmware frost floor therefore always acts before the backstop
     does, and the backstop stays a backstop.
-  - The upper limit is 12 °C [proposal].
-  - The device refuses a value below the floor: it is not clamped, and the
-    UI greys out the steps below it. The API rejects it with
-    `rejected_below_floor` (§7.3).
+- **Range:** `FROST_SP_MIN` ≤ `FROST_SP` ≤ **12.0 °C** (Q-F7 closed). The
+  device refuses a value outside the range: it is not clamped, and the UI
+  greys out the steps below the floor. The API rejects it with
+  `rejected_below_floor` or `rejected_out_of_range` (§7.3).
+- **°F** (UX v7 §8.9 item 2, accepted). The API is °C only. In °F mode the
+  device offers only whole-°F steps whose °C value lies within
+  [`FROST_SP_MIN`, 12.0 °C]: `frost_sp_min_f` = ceil(floor in °F),
+  `frost_sp_max_f` = floor(12.0 °C in °F) = **53 °F**. Both are published
+  in `capabilities` (§7.2).
+  - With a 5.0 °C floor this is **41–53 °F** (as accepted). With the
+    power5 floor of 5.7 °C (42.3 °F) it is **43–53 °F** (42 °F = 5.6 °C is
+    below the floor).
+  - 54 °F (12.2 °C) sent through the API → `rejected_out_of_range`.
+  - A stored 12.0 °C is displayed as 53 °F (53.6 rounds down to stay in
+    range on display) [proposal: display of a stored frost value rounds
+    towards the range, so the shown value is always a selectable step].
 - **Boot check.** If the persisted `FROST_SP` is below the floor at boot
   (for example after a board-revision change raised the floor), firmware
-  uses the floor and raises info alert A65 ("Frost setpoint raised to the
-  minimum"). The stored value is rewritten only when an admin or the
-  installer confirms it.
-- **Disabling** (admin or installer) turns off the **firmware** frost floor
-  only. The hardware backstop cannot be disabled by firmware, a setting or
-  HA (§2.10). The UI says so when frost is disabled.
+  uses the floor (rounded up to a step) and raises info alert A65 ("Frost
+  setpoint raised to the minimum"). The stored value is rewritten only when
+  an admin or the installer confirms it.
+- **Disabling** (admin or installer) turns off the **firmware** frost call
+  only (lead ruling on power5). **The hardware backstop is disabled only by
+  the installer jumper `BS_DISABLE`** inside the device, which firmware reads
+  and alerts (A63, §2.10). No setting, PIN or HA command reaches it. The UI
+  says so when frost is disabled.
 
 | Situation | Firmware heat calls | Cool/fan calls | Hardware backstop (§2.10) | Shown |
 |---|---|---|---|---|
 | `mode = off`, frost `disabled` | none | none | armed | "Off" (frost off, backstop still armed) |
-| `mode = off`, frost `armed` | Only if the frost floor triggers (§3.6) | none | armed | "Off · frost protection 5 °C" (or "41 °F") |
+| `mode = off`, frost `armed` | Only if the frost floor triggers (§3.6) | none | armed | "Off · frost protection 6 °C" (or the set value) |
 | `mode = off`, frost `active` | W1 `CALLING` with reason `R_FROST` | none | armed | "Off · calling for heat (frost protection)" + alert A60 |
 | `mode = cool` or `fan`, frost `active` | W1 per §3.6 (cooling ends first) | Cooling `HELD` with `R_FROST`; G stays on in fan mode | armed | as above |
-| `control = safe_mode` | **none** (firmware frost included) | none | **armed; calls W1 if the room falls below its threshold** | Alert E21; "Thermostat stopped · frost backstop still armed" |
-| A latched fault whose scope blocks all channels (§5.3) | none (firmware frost included) | none | armed, **except** a W1 short or a master fault (M5 on W1 or unattributed, M5b, M6 on W1) [pending power5] | the fault's E-code, with the backstop state |
-| `power = brownout` (24 V too low, device up) | none, until recovery (§2.4) | none | no 24 V: cannot act | A73 kind `brownout` |
-| `power` ∈ {`shutdown`, `dark`} | none | none | no 24 V: cannot act | A21, or dark |
+| `control = safe_mode`, M1, M10, M11, M12, `F_READBACK_HW`, `F_PF_HW` (no `TRIP_PFHOLD`), commissioning | **none** (firmware frost included) | none | **armed; calls W1 if its sensor is cold** | the E-code or E21; "frost backstop still armed" |
+| M4, M5, M5b, M6 on W1 or Y1, M8 (latched) | none | none | **blocked** (pa §5.9 scope) | the E-code; "Frost backstop blocked" |
+| M7 on K_C, M16 on W1, `COIL_OK_KC` low | W1 blocked | per scope | **blocked** (W1 cannot be reached) | E12; "Frost backstop cannot heat: W1 …" |
+| `BS_DISABLE` jumper fitted | normal | normal | **disabled** | A63 "Frost backstop disabled by jumper" |
+| `power = brownout` (24 V too low, device up) | none, until recovery (§2.4) | none | blocked by `TRIP_PFHOLD`; no 24 V to heat with | A73 kind `brownout` |
+| `power` ∈ {`shutdown`, `dark`} | none | none | no power | A21, or dark |
 
 - **Safe mode stays all-off for firmware** (Q-F3 closed). There is no
   firmware frost-only path. The hardware backstop is outside firmware and
-  continues.
+  continues unless the table says otherwise.
 - The frost floor and the backstop are supplements to the site's own
   protection; neither is a guarantee (§5.7).
 
@@ -783,35 +970,70 @@ Rendering on the default HA thermostat card is tested in §9.2 group 13 and
 | Role | How | May change |
 |---|---|---|
 | **User** (guest) | No PIN | Mode, setpoint, fan (if G), and acknowledging ACK-class alerts on the device (§5.3) |
-| **Admin** (household) | Device **admin PIN**; in HA, **HA admin users** (§7.3) | Everything a user can, plus frost settings (§2.6), night setback, display and lock options, HA pairing, and the "HA may acknowledge" switch |
-| **Installer** | Separate **installer PIN** on the device only | Wiring and commissioning: profile, terminals, delivery type, `power_source`, units, the dew-point configuration, re-arm of INSTALLER-class faults. Frost settings too. |
+| **Admin** (household) | Device **admin PIN**; in HA, **HA admin users** (§7.3) | Everything a user can, plus frost settings (§2.6), night setback, display and lock options, HA pairing and the primary client, ntfy (§7.6), and the "HA may acknowledge" switch |
+| **Installer** | Separate **installer PIN** on the device only | Wiring and commissioning: profile, terminals, delivery type, `power_source`, units, the dew-point configuration, re-arm of INSTALLER-class faults, `CLR_BS` for backstop faults (service menu). Frost settings and ntfy too. Can reset the admin PIN. |
 
-- Frost settings need admin **or** installer. Wiring and commissioning
-  settings need the installer.
+- Frost and ntfy settings need admin **or** installer. Wiring and
+  commissioning settings need the installer.
 - Every change records its role and origin (`last_change`, §2.1).
 - HA can never act as the installer.
 - An admin PIN session and an installer PIN session time out separately
   (UX owns the times).
-- Neither PIN is ever sent over the API or logged.
+- Neither PIN is ever sent over the API or logged. They are stored as salted
+  hashes (Gate 2: the KDF) in the installer record (§5.5).
+
+**PIN lockout** (UX v7 §8.9 item 5, accepted):
+
+- Separate counters for the admin PIN and the installer PIN.
+- After **5** consecutive wrong entries, entry is locked for **30 s**. Each
+  further wrong entry doubles the lockout, to a **15 min** cap. The screen
+  shows the remaining time.
+- The counter and the lockout end (in op_time) are **persisted**, so a power
+  cycle does not reset them. A correct entry resets the counter.
+- **10** consecutive failures on either PIN raise info alert **A68** ("Repeated
+  wrong PIN entries"), sent to HA and ntfy. It clears on the next correct
+  entry, and acknowledging it is allowed for any role.
+- Lockout never affects control, alerts or the backstop.
+
+**PIN recovery** (UX v7 §8.9 item 4, accepted):
+
+- **Admin PIN:** the installer (installer PIN session) can reset it. There is
+  no recovery from HA.
+- **Installer PIN:** the **recessed reset button** (HD-15; a readable,
+  non-strapping GPIO that reaches only the MCU [pa §8.2]). Firmware accepts it
+  only if **all** hold:
+  1. 24 VAC is present (`power = c_ok`), so it is someone at a powered,
+     installed unit;
+  2. the button is pressed within the first **120 s** after boot;
+  3. it is held continuously for **10 s** (debounced; any release restarts
+     the count).
+
+  Effect: **both PINs are cleared, nothing else.** Settings, HA pairing,
+  ntfy, the commissioning record and every latched fault are kept. The next
+  installer screen forces a new installer PIN. The event is logged and
+  raises warning **A67** ("PINs reset with the reset button"), sent to HA
+  and ntfy. A67 is ACK.
+- The button has no other function in v1 (it never factory-resets settings
+  and never touches outputs). Bench RB1–RB3 prove that it has no path to the
+  relay logic or the backstop.
 
 Validation:
 
 - The direct profile needs at least one of W1/Y1.
 - The demand profile rejects G.
-- `power_source` is `c_direct` (or `dc_injected` on the bench). It must
-  equal the hardware power-path strap [pending power5; v4.3's MODE link,
-  M12].
-- The PCT commissioning check (§2.3) must pass for each configured channel
-  [pending power5: the relay read-back defines the check].
+- `power_source` is `c_direct` (or `dc_injected` on the bench).
+- The PRESENT readback must match the configured terminals (M12).
+- The commissioning check (§2.3) must pass for each configured channel, and
+  the dynamic PCT must pass.
 
-**Equipment observation check** (direct profile; **recommended, not
-required** in v1 [proposal; Q-C3]). The commissioning screen drives `fan`,
+**Equipment observation check** (direct profile; Q-C3 ruling: **prompted,
+can be skipped**). The commissioning flow prompts for it. It drives `fan`,
 then cooling, then W1 heat, one at a time. An observer at the equipment
 confirms "blower only", "condenser + blower" and "furnace, no condenser".
 
 - **Evidence per step:** the thermostat's own read-back `on_confirmed` **and**
   the observer. This catches swapped W/Y conductors and a G wire that is not
-  the blower.
+  the blower. It is the only check for swapped W/Y at the furnace.
 - The rules kept from v6/v7 (lead rulings F21; UX v5 §8.9 item 3):
   - **Step durations:** 5 / 10 / 10 min defaults, installer-editable.
   - **Good result:** the step ends at its duration or when the installer
@@ -830,16 +1052,28 @@ confirms "blower only", "condenser + blower" and "furnace, no condenser".
     Home, settings exit) or the installer PIN session ending. The step
     screen keeps the session alive. A display timeout, dimming, night cap,
     alert overlay or network event is not leaving.
-  - **Record:** the result and evidence per step, installer, and date. While
-    `time = unknown` the date is `(boot_no, op_time)` + `date_pending`,
-    restamped on sync (UX v3 §8.9 item 8).
+- **Record** `commissioning.observation`:
+  - `result` ∈ {`passed`, `failed`, `skipped`, `not_applicable`}
+    (`not_applicable` on the demand profile);
+  - per step: result and evidence; which steps were skipped;
+  - `by` (installer), `at`: while `time = unknown` the stamp is
+    `(boot_no, op_time)` + `date_pending`, restamped on sync;
+  - published as `commissioning_check_due: bool` (UX v7 §8.9 item 1): true
+    after a skip, and after any configuration change that voids the record;
+    false after a pass.
+- **Skipped check:** commissioning completes and the device runs normally.
+  Info alert **A66** ("Equipment check not done") is raised and stays until
+  the check passes. Acknowledging A66 hides it from the main screen for
+  **30 days** (it then returns); it stays in the alert list and in HA as a
+  diagnostic attribute. A66 never affects control.
+- A failed check is E22 (`Equipment check failed · <step>`), as before.
 - **Authority:** running this check on live equipment is physical work. It
   needs Stefan's authorization for the identified site, revision and
   equipment (hardware-design gates). The spec defines behaviour only.
 
 **Configuration change.** A change to the profile, terminals,
-`power_source`, the strap reading or the board revision returns the device to
-`control = commissioning`. A boot-time mismatch does the same.
+`power_source`, the PRESENT readback or the board revision returns the
+device to `control = commissioning`. A boot-time mismatch does the same.
 
 - ARM is clear while in commissioning, except for the single commanded
   output of an observation step.
@@ -847,7 +1081,6 @@ confirms "blower only", "condenser + blower" and "furnace, no condenser".
 - **A60 (room cold) is never suppressed** by commissioning (lead ruling on UX
   v5 §8.9 item 4, kept).
 - Leaving commissioning applies the boot rules (full lockout, §3.8).
-- The v7 void split (adapter side versus W1 side) is gone with the adapter.
 - Commissioning steps obey the same timers as normal calls (`Y_MIN_OFF`,
   `CHANGEOVER`); the screen shows the countdown.
 
@@ -861,15 +1094,16 @@ commissioning.
 
 So that v2 is not precluded:
 
-- L1–L3 work on logical channels (§1.1). Only L4 maps them to outputs.
+- L1–L3 work on logical channels (§1.1). Only L4 maps them to relays.
 - The state map keeps `power_source` as an enum, and `capabilities` (§7.2)
   can grow an `adapter` entry.
 - The alert codes A74–A76 and E24, the reasons `R_ADAPTER_CHECK` and
-  `R_RECHECK`, and the matrix rows M15, M19 and M20 stay **reserved** for v2.
+  `R_RECHECK`, and the retired rows M19 and M20 stay **reserved** for v2.
+- pa §7 keeps the hardware hooks (spare terminals, DNP steering diodes, a
+  MODE strap footprint, a spare ADC channel and status bits).
 
-The v2 design (encoding, feedback, confirmation semantics, interlock and
-commissioning) restarts from power-architecture v4.3 §6 and the v7 spec in
-git history, and needs its own review.
+The v2 design restarts from pa §7, power-architecture v4.3 §6 and the v7
+spec in git history, and needs its own review.
 
 ### 2.9 Wall time (no RTC)
 
@@ -946,106 +1180,215 @@ hold-up does not keep time.
 
 ### 2.10 Hardware frost backstop (firmware side)
 
-Requirements (Freeze resilience): each thermostat has a **hardware** circuit,
-with its own temperature sensor, that calls W1 when the room falls below
-about 4 °C and releases with hysteresis. It:
+Requirements (Freeze resilience) and pa §6: each thermostat has a
+**hardware** circuit with its own two NTCs that calls W1 when its sensor is
+cold, with the MCU, firmware, display or Wi-Fi dead, hung or in reset. It:
 
-- works with the MCU, firmware, display or Wi-Fi dead or hung;
-- never closes Y;
-- goes through the hardware heat/cool interlock;
-- does not survive loss of 24 VAC or a failed W1 path;
-- is blocked by a detected W1 short.
+- calls through K_M + K_C with K_S released (pole A on W1), through the
+  normal sequencer and the hardware interlock; **it never energises K_S, so
+  it never closes Y**, and it forces COOL_FEED off while it requests
+  (`BS_CALL`);
+- is **not gated by ARM, WDO or PRESENT**;
+- needs 24 VAC (it is powered from V_SYS);
+- has **no max-on timer** (pa §6.3: a timer would stop heat in a genuine
+  long freeze).
 
-The circuit, its thresholds and its status signals are hw-electronics'
-(**pending power5**). This section defines only what firmware does with it.
+The circuit is hw-electronics'. This section defines only what firmware does
+with it.
 
-**What firmware cannot do (a design rule, checked at build time):**
+**Thresholds** [pa §6.2]: on (set `BS_REQ`) below **4.0 °C**, off above
+**6.0 °C**, each **± 0.7 K at the NTC**; the confirm NTC must read below
+8.0 °C; `HOTx` above 30 °C; `OPENx` below −30 °C (an open NTC). The NTC reads
+warm in the enclosure. The **room-air** threshold is unknown until bench TH3
+measures the offset and a resistor trim sets the room-air on threshold to
+about 4 °C. Until then firmware publishes `room_air_known: false` (§7.2), and
+the UI must not state a room temperature at which the backstop acts.
 
-- No GPIO, peripheral route or configuration value can **disable, inhibit,
-  bias or delay** the backstop. Firmware has no "backstop off", "test
-  override" or calibration write.
-- If power5 provides a test injection, it may only **cause** a backstop call
-  (to prove it on the bench). It can never suppress one. The same build-time
-  route check as WDI and ARM (§1.2) covers it.
-- Safe mode, ARM clear, commissioning, OTA, a firmware hang and every
-  all-off E fault leave the backstop armed. It is stopped only by:
-  - a **detected W1 short or master fault** (hardware blocks it; firmware's
-    M5 on W1 or unattributed, M5b, M6 on W1 [pending power5]);
-  - **loss of 24 VAC** (`brownout`, `shutdown`, `dark`).
-
-**Inputs from hardware [pending power5, HD-13]:**
+**Inputs from hardware** (status chain, read every fast tick [pa §6.4]):
 
 | Signal | Kind | Use |
 |---|---|---|
-| `BACKSTOP_CALL` | live status bit, read every fast tick (§1.2) | Backstop is calling W1 now |
-| `BACKSTOP_TRIPPED` | set-dominant latch, readable at boot, cleared by a firmware strobe under a hardware gate (no call active) | The backstop called at some time since the last clear, including while firmware was not running |
-| Backstop sensor fault (if power5 provides it) | status bit | Backstop cannot act |
+| `BACKSTOP_CALL` | live | BS_EN asserted: the backstop is calling W1 now |
+| `BS_REQ` | live | NTC1 latch says cold (raw request) |
+| `BS_BLOCKED` | live | some fault, latch or configuration term of BS_EN is active, whether or not the sensor is cold (excludes the sensor terms and the transient sequencing terms) |
+| `NTC2_CONFIRM`, `HOT1`, `HOT2`, `OPEN1`, `OPEN2` | live | diagnostics, M21 |
+| `BS_DISABLE` | live | the installer jumper is fitted |
+| `BS_TEST_ACTIVE` | live | a self-test window is running |
+| `BACKSTOP_TRIPPED` | latch, set-dominant, survives MCU reset or hang (not total power loss) | the backstop called since the last clear; cleared by `CLR_BS` only while BS_EN = 0 |
+| `BS_FAULT` | latch | set by OPEN1/OPEN2 and by M22; cleared by `CLR_BS` from the service menu only, while the cause is absent |
+| NTC1, NTC2 temperature | ADC (4.7 MΩ + 100 nF) | display and plausibility only; never used for control |
 
-**State `frost_backstop`** (in the state map, §2.1):
+**The block terms** [pa §6.3]. BS_EN requires none of: `LATCH_M5` (weld or
+idle-detector fault), `LATCH_M5b` (master), `TRIP_M4`, `TRIP_M6`, `TRIP_M8`,
+`BLOCK_W1`, `TRIP_PFHOLD`, `BS_FAULT`, `HOTx`, `OPENx`, `BS_DISABLE`, a
+`BS_TEST` inhibit. It also needs V_SYS, `PCT_VALID` (≥ 100 ms after
+power-up), K_S drive low for t_bbm, and `NEWCLOSE_OK` (no new close during
+AC_FAIL).
+
+**What firmware cannot do (a design rule, checked at build time, §1.2):**
+
+- No GPIO, peripheral route or configuration value can disable, bias or
+  delay a backstop call **that is in progress**. Firmware has no "backstop
+  off", override or threshold write. The admin "frost off" setting disables
+  only firmware's frost call (§2.6).
+- The only firmware outputs that touch the backstop are gated in hardware so
+  that they act only while `BACKSTOP_CALL` = 0, and each is visible:
+  - `BS_TEST` (cold then hot injection; refused during a call; ≥ 10 s
+    lockout). Any test input may only make the backstop see cold or exercise
+    its cut-out; it cannot suppress a real call (Q-F6 ruling).
+  - `BLK_TEST` and the P7 forced AC_FAIL (boot only).
+  - `CLR_BS` (only while BS_EN = 0).
+  - `CLR_BLK` clears `TRIP_PFHOLD` and the block latches: it can only
+    **un**block the backstop.
+- **Only the installer jumper `BS_DISABLE` disables the backstop** (lead
+  ruling). Firmware reads it, shows it and alerts it (A63). It cannot set or
+  clear it.
+
+**State `frost_backstop`** (state map §2.1). Evaluated every fast tick, first
+match wins:
 
 | Value | Condition | Shown (device and HA) |
 |---|---|---|
-| `armed` | 24 VAC present, `BACKSTOP_CALL` = 0, no blocking fault, sensor OK | "Frost backstop armed" (detail screens only) |
-| `calling` | `BACKSTOP_CALL` = 1 | **"Frost backstop calling for heat"**, on the main screen in every `control` state, safe mode included |
-| `blocked` | A W1 short or master fault is latched (above) | With the fault's E-code: "Frost backstop blocked" |
-| `no_power` | `power` ∈ {`brownout`, `shutdown`} | With A73/A21 |
-| `fault` | Backstop sensor fault (if exposed) | A64 |
-| `unknown` | Status chain unreadable (`F_READBACK_HW`) | E16 |
+| `unknown` | status chain unreadable (`F_READBACK_HW`) | E16 |
+| `no_power` | `power` ∈ {`shutdown`, `dark`} (firmware publishes it on the way down; after that HA infers "unpowered" from the device being offline [pa §6.4]) | with A21 |
+| `calling` | `BACKSTOP_CALL` = 1 | **"Frost backstop calling for heat"**, on the main screen in every `control` state, safe mode included; A62 |
+| `testing` | `BS_TEST_ACTIVE` = 1 (≤ 200 ms; normally not seen in HA because of coalescing) | detail screen only |
+| `disabled_jumper` | `BS_DISABLE` = 1 | **"Frost backstop disabled by jumper"**; A63 |
+| `fault{kind}` | `BS_FAULT` = 1, or an M21 condition (`OPENx`, `HOTx` while the main sensor reads < 25 °C, NTC ADC disagreement, self-test failure); kind ∈ `open`, `short_or_hot`, `disagree`, `selftest`, `failon` | A64 (kind); INSTALLER service |
+| `blocked{reason}` | `BS_BLOCKED` = 1 for any other reason; reason from the latches: `weld` (LATCH_M5), `master` (LATCH_M5b), `sequencer` (TRIP_M4), `uncommanded` (TRIP_M6), `overcurrent` (TRIP_M8), `w1_open` (BLOCK_W1 from M16), `w1_no_response` (BLOCK_W1 from M7), `pf_hold` (TRIP_PFHOLD), `other` | with the fault's E-code: "Frost backstop blocked"; for `w1_open`: **"Frost backstop cannot heat: W1 open"** |
+| `blocked{kc_coil}` | `COIL_OK_KC` low: the K_C coil is open, so the backstop would close K_M but K_C cannot pick [pa §6.6]. Firmware-derived: hardware `BS_BLOCKED` may read 0. | **"Frost backstop cannot heat: relay coil open"** |
+| `armed` | none of the above | "Frost backstop armed" (detail screens only) |
+
+- `brownout` is not a separate value: in a brown-out the backstop is blocked
+  by `TRIP_PFHOLD` (`blocked{pf_hold}`) until firmware clears it (§2.4).
+- **`BS_BLOCKED` alarm** [pa §6.4]. `BS_BLOCKED` = 1 continuously for
+  **≥ 60 s** [proposal] outside a firmware-initiated test (boot `BLK_TEST`,
+  P7) raises **A64 kind `blocked`** (alarm) unless an E-code that already
+  says "Frost backstop blocked" is raised. Every `blocked` state is therefore
+  both visible and alerted.
+- **The W1 path faults that defeat the backstop** [pa §6.6]: an open W1 wire
+  at the furnace and an open K_C coil. Firmware detects the wire at idle only
+  (TS_W1 → M16, `BLOCK_W1`); a W1 wire that opens **during** a call is not
+  seen until the call ends. It detects the coil within ≤ 1 s
+  (`COIL_OK_KC`). Both raise E12 with the backstop line above. An electronic
+  W1 input above about 1 MΩ also reads as open (an installer check).
 
 **Firmware behaviour while `calling`:**
 
-- **W1 is energised by the backstop.** Read-back shows W1 conducting without a
-  firmware command. Hardware must exclude a backstop call from the
-  uncommanded-conduction trip (M6), and firmware likewise does not raise M6
-  or `F_STUCK_ON_W1` for W1 while `BACKSTOP_CALL` = 1 [HD-13]. W1 conducting
-  with neither firmware nor `BACKSTOP_CALL` remains M6.
-- **Cooling stops and is held.** A Y1 call gets a protective stop (min-run
-  ignored). Y1 is `HELD (R_BACKSTOP)`, a condition with no time, until
-  `BACKSTOP_CALL` clears. Then W1's min-off and `CHANGEOVER` run from the
-  release time. The hardware interlock enforces this anyway; firmware keeps
-  its state honest.
+- **W1 is energised by the backstop.** For the hardware mismatch detectors
+  it is a commanded heat call (BS_EN drives the sequencer) [pa §6.3], so no
+  M6. Firmware likewise does not raise M6 or `F_STUCK_ON_W1` for W1 while
+  `BACKSTOP_CALL` = 1, and the release check at its end is hardware's. W1
+  energised with neither firmware nor `BACKSTOP_CALL` remains M6.
+- **Cooling stops and is held.** Hardware drops COOL_FEED on `BS_CALL`,
+  releases K_C, then K_S after t_bbm, then closes K_C onto W1 after another
+  t_bbm [pa §6.3]. Firmware records a **protective stop of Y1** (min-run
+  ignored; `Y_MIN_OFF` from the release) and holds Y1 `HELD (R_BACKSTOP)`, a
+  condition with no time, until `BACKSTOP_CALL` clears. Then W1's min-off and
+  `CHANGEOVER` run from the release time.
 - **G is not driven by the backstop.** A firmware fan-only call continues.
   Fan-with-heat is firmware's job and follows the configuration as for any
-  W1 call (if firmware is running).
-- **Firmware's own W1 call is independent.** If the firmware frost floor (set
-  above the backstop, §2.6) is already calling, both energise W1, which is
-  harmless. `call[W1]` shows firmware's call. The backstop is shown
+  W1 call, if firmware is running.
+- **Firmware's own W1 call is independent.** If the firmware frost floor is
+  already calling, both request heat through the same path, which is one
+  heating action. `call[W1]` shows firmware's call; the backstop is shown
   separately, never as `call[W1]`.
-- **Alert A62** ("Frost backstop called for heat"):
-  - Raised on the `calling` edge (degraded class, persisted, sent to HA).
-  - Stays raised after the call ends until acknowledged (ACK by user, admin
-    or installer), because it means firmware's frost floor did not keep the
-    room warm.
-  - Logged with the start, the end and the minimum T_ctrl seen.
-- **Trip record after the fact.** At boot (§5.5), and at every fast tick
-  while firmware runs, firmware reads `BACKSTOP_TRIPPED`. If it is set and no
-  A62 covers it (the backstop called while firmware was dead, hung or
-  rebooting), firmware raises **A62 kind `after_the_fact`** with:
-  - when it was found;
-  - the outage bound, if any (§2.9);
-  - "time of call unknown".
-
-  It then strobes the clear. A latch that will not clear while
-  `BACKSTOP_CALL` = 0 raises `F_READBACK_HW`.
+- **The relay operation counters** (§3.2) count backstop operations too
+  (firmware sees them in the drive bits).
+- **The charge governor** (§1.4) counts the backstop's coils like any other.
 - **A60** (room cold) is raised as usual. The backstop calling never
   suppresses it.
 
-**Plausibility (warning only)** [proposal; thresholds tuned on site]:
-`BACKSTOP_CALL` = 1 while every valid temperature source reads ≥ 10 °C for
-10 min raises A64 kind `implausible` (service). Firmware takes no action
-against the backstop (it cannot). A backstop that never calls cannot be
-detected by firmware in service; only a bench test (§9.3) or a periodic
-field test (Q-F6) shows it.
+**Alert A62** ("Frost backstop called for heat"):
+
+- Raised on the `calling` edge (degraded class, persisted, sent to HA and
+  ntfy at `urgent`). Stays raised after the call ends until acknowledged (ACK
+  by user, admin or installer), because it means firmware's frost floor did
+  not keep the room warm.
+- Logged with the start, the end and the minimum T_ctrl and NTC readings seen.
+
+**Trip record and `CLR_BS`** [pa §6.4]:
+
+1. At boot **before anything else that touches the latches** (§5.5 step 2),
+   and at every fast tick, firmware reads `BACKSTOP_TRIPPED`.
+2. If it is set and no open A62 covers it, firmware **persists the trip
+   record to NVS first**, then raises A62. A trip found at boot is kind
+   **`after_the_fact`** (the backstop called while firmware was dead, hung or
+   rebooting).
+3. Only after the record is persisted, and only while `BACKSTOP_CALL` = 0,
+   does firmware strobe `CLR_BS` (hardware also gates it to BS_EN = 0). A
+   power cut between persist and clear gives one A62, not zero or two (the
+   record carries the boot number that found it).
+4. A latch that will not clear while `BACKSTOP_CALL` = 0 raises
+   `F_READBACK_HW` (CLR_BS stuck). A latch that never sets after a
+   `calling` edge is found by bench BS9 and at boot (`BLK_TEST`).
+5. `CLR_BS` never clears `BS_FAULT` automatically; that is the installer's
+   service-menu action, refused while the cause is present.
+
+**A62 `after_the_fact` window** (UX v7 §8.9 item 7, accepted). Firmware
+stores a "latch seen clear" stamp `(boot_no, op_time, wall_time?)` at every
+persist and at least every **10 min** while `BACKSTOP_TRIPPED` reads 0. The
+A62 record carries:
+
+- `window`: from the last "latch seen clear" stamp to the time it was found;
+- `window_max_s`: that interval in seconds, wall time if both ends are
+  known, otherwise `null` until the next sync, when it is computed like the
+  A21 bound (§2.9);
+- `outage_ref`: the id of the A21 for the same boot, if any;
+- "time of call unknown". The latch says only that it happened in the
+  window, not when or for how long.
+
+**Plausibility and self-test (M21, M22)** [pa §6.4, §6.5]:
+
+- **Implausible call** (alarm): `BACKSTOP_CALL` = 1 while the main control
+  sensor (T_ctrl, any valid source) reads **> 8 °C** for **≥ 2 min**
+  [proposal: 2 min rides out the T_ctrl lag after a door opening] → **A64 kind
+  `implausible`**. It replaces v8's 10 °C / 10 min warning. Firmware takes no
+  action against the call (it cannot).
+- **M21 cross-checks** (each persisting ≥ 2 full ticks): `OPENx`; `HOTx` while
+  the main sensor reads < 25 °C; the NTC1 and NTC2 ADC readings differing by
+  > 3 K, or either differing from T_ctrl by > 8 K, for ≥ 30 min at idle
+  [proposal; thresholds tuned after TH3]. → `F_BACKSTOP_SENSOR`, INSTALLER,
+  `frost_backstop = fault{…}`, A64.
+- **Daily self-test `BS_TEST`** (pa §6.5 leaves the timing to firmware):
+  - Scheduled once per 24 h of op_time [proposal], in the first idle window
+    after the due time: no channel calling or pending, K_M open,
+    `BACKSTOP_CALL` = 0, `BS_REQ` = 0, not in a flash slot, not in the first
+    5 min after boot (§5.5 runs its own). Never twice within the hardware's
+    10 s lockout.
+  - Firmware raises one edge and samples the status chain in each phase:
+    phase A (0–100 ms, sample at ≈ 70 ms): `BS_REQ` = 1, `NTC2_CONFIRM` = 1,
+    `BS_TEST_ACTIVE` = 1, `BACKSTOP_CALL` = 0 (inhibited); phase B (100–200 ms,
+    sample at ≈ 170 ms): `HOT1` = `HOT2` = 1 and `BS_REQ` = 0 (the latch
+    reset); after 250 ms: `BS_TEST_ACTIVE` = 0 and everything back as before.
+    The sampling uses a timer task for the two reads only; it touches no
+    output.
+  - If `BS_TEST_ACTIVE` does not set (the test was refused because a call
+    started) the run is retried at the next idle window; it is not a fault.
+  - Any other mismatch → **M21 `F_BACKSTOP_SELFTEST`**, INSTALLER, A64 kind
+    `selftest`.
+  - `BS_REQ` = 1 outside a test while NTC2 is warm (no call) for ≥ 10 min →
+    M21 kind `disagree` (the stuck-cold injection switch case of pa §6.5).
+  - If no idle window occurs for 72 h of op_time, the test is logged as
+    overdue (no alert) [proposal]; a radiant heat call that runs for days is
+    the expected cause.
+- **M22 fail-on** (hardware: `BS_REQ` ∧ `HOT` → removed and `BS_FAULT`
+  latched [pa §6.6]): firmware raises A64 kind **`failon`**, INSTALLER.
+- **A backstop that never calls** cannot be detected in service except by
+  the daily self-test (which proves the comparators, latch and injection,
+  not the NTC placement) and the installer field test (Q-F6 ruling: chill
+  the sensor; bench BS1).
 
 **HA** (§7.4):
 
 - `binary_sensor.<name>_frost_backstop_calling` (device class `heat`);
-- an enum sensor for `frost_backstop`;
-- A62 and A64 as alerts with report levels;
+- an enum sensor for `frost_backstop` with the reason as an attribute;
+- A62, A63 and A64 as alerts with report levels;
 - `call_reason = backstop` on the climate entity.
 
 The integration's own offline alert (§7.5) covers the case where the
-thermostat is dead and only the backstop is running.
+thermostat is dead and only the backstop is running, and HA's "unpowered"
+state is inferred from that.
 
 ---
 
@@ -1066,10 +1409,19 @@ that gives C direct (Stefan, 2026-12-10; to be confirmed on site). v1 needs a
 real C conductor (requirements F7); if there is none, Mercer Island waits for
 the v2 adapter (§2.8) or a new cable run.
 
-Each relay start counts towards its rated electrical life (requirements
-F10). Firmware keeps a persisted **operation counter per relay** and shows
-it in diagnostics. It sets no limit; a service warning threshold, if any,
-comes with the relay choice [pending power5, P5-9]. The protection timers below already bound the
+**Relay operation counters** (requirements F10; lead ruling on power5).
+Firmware counts operations **per relay** (K_M, K_C, K_S, K_G) from the
+rising edges of the drive bits in the status chain, so every operation
+counts: normal calls, the backstop, the dynamic PCT, `BLK_TEST` and
+commissioning. The counters are persisted with the other counters (at least
+every 10 min and at shutdown step 3; at most one persist interval of
+operations can be lost on a hard reset). They are shown in diagnostics, sent
+in the HA diagnostics payload, and logged (one log line per relay per day
+and on every 10 000 operations). Firmware sets **no limit and takes no
+action** on them. The rated life is the relay choice's (target 1 M, minimum
+300 k electrical operations at the real load [req F10; bench R-series and
+the cycling rig]). K_M and K_S are dry-switched, so they wear mechanically,
+not electrically [pa §5.3]. The protection timers below already bound the
 start rate.
 
 Hysteresis, forced air [proposal]:
@@ -1088,7 +1440,7 @@ Protection timers [proposal; replace with OEM values, Q-T1]:
 | `Y_CYCLES` | ≤ 3 starts / rolling 60 min | Extra starts are `WAITING` (cycle limit) |
 | `W_MIN_RUN` | 4 min | As `Y_MIN_RUN` |
 | `W_MIN_OFF` | 2 min | After every W1 off, and from every boot |
-| `CHANGEOVER` | 5 min after the last W1 or Y1 off before the other starts | Both directions; in addition to `Y_MIN_OFF` and the hardware 50 ms break-before-make |
+| `CHANGEOVER` | 5 min after the last W1 or Y1 off before the other starts | Both directions; in addition to `Y_MIN_OFF` and the hardware sequencing (t_bbm = 60 ms ± 15 %, ≥ 50 ms [pa §5.3]) |
 | `BOOT_HOLD` | 60 s | All channels |
 | `FAN_OVERRUN` | 0 s default, range 0–300 s | G after a Y1 call ends |
 
@@ -1120,13 +1472,26 @@ There are no compressor timers and no plant protection [req].
 
 ### 3.4 Precedence (highest first)
 
-1. Hardware: reset, V_SYS supervisor, watchdog, ARM, the AC_FAIL detector
-   with GAP, the PF comparator with `Y_PF`, the hold timer, the W1/Y1
-   interlock (≤ 30 ms overlap at any terminal [req]), PCT/PERMIT, mismatch
-   trips and BLOCK latches (M1–M12, M16) [pa §5.8; pending power5 for the
-   relay versions]. **The hardware frost backstop** sits alongside these,
-   outside firmware precedence: nothing at levels 2–9 can stop it, and it
-   can only call W1 through the interlock (§2.10).
+1. Hardware [pa §5.3–§5.9]: reset, V_SYS supervisor, watchdog, ARM, the
+   AC_FAIL detector with GAP and `NEWCLOSE_OK`, the PF comparator with
+   `Y_PF`, the hold timer, the sequencer (K_M leads and lags by t_bbm; K_S
+   changes only with K_C open), the W1/Y1 interlock, the idle detectors and
+   `PCT_VALID`, the release check, the mismatch trips and the BLOCK latches
+   (M1–M8, M10–M12, M16, M18).
+   - **W1/Y1 interlock.** K_S pole A is a changeover, so W1 and Y1 cannot be
+     energised together by the thermostat: designed overlap is **0**. The
+     requirement's bound (≤ 30 ms at any terminal [req]) stays the acceptance
+     limit under a forced fault (bench T-F3). K_S is force-guided (lead
+     ruling), so pole B (the K_C coil feed) follows pole A.
+   - `REQ_W1` ∧ `REQ_Y` together produce **no** call (both feeds require the
+     other's absence) [pa §5.3]. Firmware never raises both; if it did, no
+     relay would move and firmware logs an internal error (host-tested,
+     §9.2).
+   - COOL_FEED requires ¬`BS_CALL`: a backstop request removes cooling in
+     hardware.
+   - **The hardware frost backstop** sits alongside these, outside firmware
+     precedence: nothing at levels 2–9 can stop it, and it can only call W1
+     through the interlock (§2.10).
 2. `power` ∈ {`ride_through` (Y1 only), `brownout`, `shutdown`} → §2.4.
 3. `control = safe_mode` → all off (§5.1).
 4. Latched faults → off with the scope of §5.3 (all channels, or one
@@ -1173,8 +1538,8 @@ The v1 row "energy admission for cooling" is removed.
    with `R_FAN_FIRST` (transient, ≤ 2 s).
 2. When G reads `on_confirmed` for ≥ 1 s, command Y1 on in the next fast
    tick.
-3. If G is not conducting, the hardware blocks G (M7, BLOCK_G, no ARM clear)
-   within ≤ 28 ms [pa §5.8]. This produces `F_NO_RESPONSE_G` (E14, kind
+3. If G is not energised, the hardware blocks G (M7, BLOCK_G, no ARM clear)
+   within ≤ 32 ms of t_gate [pa §5.9]. This produces `F_NO_RESPONSE_G` (E14, kind
    `no_response`), and cooling is `HELD (R_FAN_FAULT)`. W1 stays available
    (scope §5.3). E14 is raised only for this hardware-proven case.
 4. **G `on_unconfirmed` cannot occur here (UX §8.8 concern 1).** While G is on,
@@ -1214,11 +1579,13 @@ The v1 row "energy admission for cooling" is removed.
   non-responding **Y1 or G** blocks only that channel, so at Sun Peaks an
   open Y1 input never blocks frost heat on W1 (Q-M2 closed).
 - These are limits of the firmware floor only. **The hardware backstop
-  (§2.10) continues in all of those states**, except a detected W1 short or
-  master fault (M5 on W1 or unattributed, M5b, W1 `welded` [pending power5])
-  and loss of 24 VAC. An open W1 (M16) leaves nothing for it to drive.
-- Only an admin or the installer can disable the firmware floor (§2.6); the
-  backstop cannot be disabled.
+  (§2.10) continues in safe mode and through M1, M10, M11, M12, M7 on Y1 or
+  G, and M16 on Y1 or G.** It is blocked by the pa §5.9 backstop column: M4,
+  M5, M5b, M6 (latched), M8, BLOCK_W1 (M7 or M16 on W1), M21, M22,
+  `TRIP_PFHOLD` (M3) and the `BS_DISABLE` jumper; and it has no power at M2
+  or without 24 VAC.
+- Only an admin or the installer can disable the firmware floor (§2.6). Only
+  the installer jumper disables the backstop.
 
 ### 3.7 (removed) Steal-mode cooling admission
 
@@ -1227,14 +1594,20 @@ Removed by the scope change: no store-powered cooling, no T_max, no
 
 ### 3.8 Reboot and power-loss recovery
 
-- Outputs are off in hardware during reset and boot. Nothing is requested
-  before `BOOT_HOLD` and the boot self-test (§5.5). The hardware frost
-  backstop is unaffected by reset and boot; firmware reads its latch at boot
-  and reports any call it missed (A62 `after_the_fact`, §2.10).
+- Outputs are off in hardware during reset and boot (ARM low, the 595 OE
+  held off, every latch POR-cleared). Nothing is requested before
+  `BOOT_HOLD` and the boot self-test (§5.5). The hardware frost backstop is
+  unaffected by an MCU reset; after a full power-up it waits `PCT_VALID`
+  (≥ 100 ms). Firmware reads and persists its latch first at boot and reports
+  any call it missed (A62 `after_the_fact`, §2.10).
 - Every boot counts as "every channel just stopped". All min-off and
-  changeover timers start at boot [pa §5.5: every re-arm applies the min-off
+  changeover timers start at boot [pa §5.10: every re-arm applies the min-off
   timers]. No persisted timestamp may shorten a lockout. There is no RTC (lead
   ruling), and wall time is unknown at boot (§2.9).
+- If the backstop is calling when firmware boots, W1 is already energised by
+  it. Firmware does not count that as a firmware call; `BOOT_HOLD` and
+  `W_MIN_OFF` apply to firmware's own W1 call, and Y1 is `HELD
+  (R_BACKSTOP)` as in §2.10.
 - Persisted state: mode, setpoints, source selection, alerts (§5.4), reset
   reasons, power history (for A21, with the last known wall time), boot
   counter, op_time (§2.9), cycle counters, latched faults with their scope,
@@ -1305,72 +1678,80 @@ is never affected, and the backstop never adds a demand.
 
 ## 5. Faults and responses (aligned to the fault matrix)
 
-**[pending power5]** The fault matrix is hw-electronics'. power-architecture
-v4.3 defined rows M1–M20 for MOSFET switches and the adapter. With relays
-(requirements F10) and the adapter in v2, power5 will redefine:
-
-- detection (contact read-back instead of polarity-resolved SEEN±);
-- trip timing and the latches;
-- the attribution bits;
-- the boot tests.
-
-It will also add weld detection. Until then this section keeps v4.3's **row
-IDs** as placeholders, and firmware's responses, scopes, re-arm classes and
-alert codes, which carry over. The adapter rows M15, M19 and M20 are reserved
-for v2. M13 stays retired.
+The fault matrix is hw-electronics' (pa §5.9, with the timing and permission
+table pa §5.10). This section is firmware's response to each row. Row IDs
+are stable: M9, M13, M19 and M20 are retired (M19/M20 reserved for the v2
+adapter); M4 is redefined as the sequencer fault; M15 is the generic
+equipment-plausibility row; M21 and M22 are new (the backstop).
 
 ### 5.1 Three classes
 
 | Class | Rule |
 |---|---|
-| **Control untrustworthy** → `safe_mode` or "all blocked" | Every firmware call off, firmware frost included. Persistent alert. Re-arm per §5.3. **The hardware frost backstop continues** unless the fault is a W1 short or master fault, or 24 VAC is lost (§2.10). |
+| **Control untrustworthy** → `safe_mode` or "all blocked" | Every firmware call off, firmware frost included. Persistent alert. Re-arm per §5.3. **The hardware frost backstop continues** unless its column in §5.3 says blocked (pa §5.9 "Blocks BS?"), or 24 VAC is lost (§2.10). |
 | **Channel fault** | That channel is `FAULTED`; the others continue (scope table §5.3). |
 | **Inputs or network degraded** | Keep controlling on the best valid source. Frost stays armed. Actionable alerts. |
 
 ### 5.2 Firmware response per matrix row
 
-- "HW" is the independent hardware path. "FW" is firmware's response. FW is
-  always a second path, never the only containment, except where the matrix
-  itself names firmware.
+- "HW" is the independent hardware path [pa §5.9]. "FW" is firmware's
+  response. FW is always a second path, never the only containment, except
+  where the matrix itself names firmware (M10, M11, M12, M15, M17).
 - Firmware's own ARM clear, when it sees a condition first, happens within
   one fast tick.
-- "Scope" is the latched block after the post-trip PCT (§5.3).
-- HW containment and timing cells quote pa v4.3 and are **[pending power5]**.
+- "Scope" is the latched block after the post-trip dynamic PCT (§5.3).
+- Deadlines are pa §5.9's, from the fault to the de-energised terminal,
+  relay release included. Firmware adds nothing to them.
+- The permission column ("allowed after") is pa §5.10's timing and
+  permission table, which is firmware's single reference for what may run
+  after each fault. §9.2 group 6 tests each of its 17 rows.
 
-| Row | Fault | HW containment [pa v4.3; pending power5] | FW detection | FW response | Scope | Re-arm | Alert |
+| Row | Fault | HW containment, deadline [pa §5.9] | FW detection | FW response | Scope (firmware calls / backstop) | Re-arm | Alert |
 |---|---|---|---|---|---|---|---|
-| M1 | MCU hang, wrong task feeding, extra or missing WDI edges | Window watchdog → ARM cleared | Next boot: reset reason | Boot rules; counts towards the reboot loop (§3.8) | all (backstop continues) | AUTO after reboot and self-test | A50 if looping |
-| M2 | V_SYS brown-out / POR / empty cell | Rail supervisor turns every output driver off | Next boot: reset reason and power history | Boot rules (`power = dark` while it lasts) | all | AUTO | A21 if AC loss preceded it |
-| M3 | Input power failing (C or R loss, gap, deep sag) | AC-loss detector drops Y at once and sets GAP; hold timer clears ARM; ≤ 2.0 s to de-energised terminals [req] | AC-loss and PF IRQ; V_AC and V_bus ADC | §2.4: Y1 stopped in hardware; `T_C_LOST` = 1.0 s → `brownout` or `shutdown`, Y → W1 → G. A gap < 1.0 s gives `ac_gap` (F17): Y1 min-off restarted from the time GAP was set. | all (while 24 VAC is lost; the backstop has no power either) | AUTO when AC has been back ≥ 1 s and V_AC ≥ 19.2 VAC, then the boot rules | A21 (shutdown); A73 kind `brownout`; A72 (> 3 short dips in 24 h) |
-| M3 (`F_PF_HW`) | Detector cross-checks disagree for ≥ 1 s, or the boot proof test P7 fails on timing | — | Every full tick; boot | ARM refused | all (backstop continues) | **ACK** (re-runs P7 and the cross-check); **INSTALLER** after 3 occurrences in 7 days of op_time (lead ruling R3) | E25 |
-| M4 | Primary heat/cool interlock fails | Independent arbiter holds both final enables low. ≤ 30 ms overlap at any terminal is the claim until bench T-F3 [req] | Fault register | `F_INTERLOCK`; `safe_mode` | all (backstop continues: it never closes Y) | INSTALLER | E11 |
-| M5 | Output shorted or **contact welded** before a call | PCT denies PERMIT: zero call | PCT signature [pending power5] | `F_STUCK_ON` (channel not identified) or `F_STUCK_ON_x` kind `welded` (identified) | **all**. Backstop: blocked if the short or weld is on W1 or not attributable [pending power5] | ACK + PCT pass; a 2nd within 24 h (op_time) → INSTALLER | E26, or E12–E14 kind `welded` |
-| M5b | Master switch shorted or welded | PCT | PCT signature | `F_MASTER_SHORT`; ARM refused | **all, backstop included** (lead ruling Q-M2b; requirements) | INSTALLER | E10 |
-| M6 | Uncommanded conduction during another call | Mismatch trip, ARM cleared | Attribution [pending power5]; then a post-trip PCT. W1 conducting while `BACKSTOP_CALL` = 1 is **not** M6 (§2.10). | Short signature at the post-trip PCT → **M5 (all)**. Healthy PCT and one channel → `F_STUCK_ON_x` (intermittent). Two or more channels, or GAP set → `F_AC_INTERRUPT` and the `ac_gap` rule (§2.4). Attribution never unblocks anything by itself. | `F_STUCK_ON_x` on W1 or Y1: **all** (backstop blocked if on W1). On G, intermittent with a healthy PCT: **G only**. | `F_STUCK_ON_x`: ACK (2nd in 24 h → INSTALLER). `F_AC_INTERRUPT`: AUTO ≤ 3 per 24 h, then ACK | E12–E14 (kind `short`) / A72 |
-| M7 | Commanded output not conducting (open contact, failed coil drive) | Channel block, no ARM clear | Read-back [pending power5] | `F_NO_RESPONSE_x` | **that channel only** | ACK | E12–E14 (kind `no_response`) |
-| M8 | Overcurrent: terminal short, transformer fault | Bus current trip | Fault register | `F_OVERCURRENT`; `safe_mode` | all (backstop per power5) | INSTALLER | E17 |
-| M9 | Output-block overtemperature | Comparator trip | Fault register | `F_OVERTEMP` | all | ACK when cooled | E18 |
-| M10 | Break-before-make (dead-time) timer short | — (FW self-test; no latch, no ARM clear) | Boot and daily self-test, with no call | ARM refused; `safe_mode` | all (backstop continues) | INSTALLER | E19 |
-| M11 | Watchdog stuck "OK" | — | Boot self-test (deliberately late kick) | ARM refused; `safe_mode` | all | INSTALLER | E15 |
-| M12 | PRESENT or power-path strap readback ≠ configuration | — | Every fast tick | `safe_mode` | all | INSTALLER | E23 |
-| M14 | Surge protector open | none in service | — | latent; bench | — | — | — |
-| M16 | Open load (terminal not connected, input > ~1 MΩ) | PCT: output never closes | PCT signature | `F_OPEN_x`; channel blocked | **that channel only**; W1 and frost remain if W1 is healthy | ACK + PCT pass | E12–E14 (kind `open`) |
-| M17 | Hold-up warning: charging too long, cell hot or NTC fault, low capacitance (calibrated). Never for normal charging. | — | V_SUP, cell NTC, C_est (§2.4) | `F_HOLDUP_DEGRADED`; charging inhibited while hot | none | AUTO when cleared | A23 |
-| M18 | Hold-up cell overvoltage | OV cut-off, latched | Status register | `F_HOLDUP_OV`; hold-up disabled | none | INSTALLER (service) | A24 |
+| M1 | MCU hang, wrong task feeding, extra or missing WDI edges | WDO → ARM cleared, ≤ 1.85 s | Next boot: reset reason | Boot rules; counts towards the reboot loop (§3.8) | all / **continues** | AUTO after reboot and self-test | A50 if looping |
+| M2 | V_SYS brown-out / POR / empty cell | supervisor: every drive off, ≤ 10.1 ms; latches POR-cleared | Next boot: reset reason and power history | Boot rules (`power = dark` while it lasts) | all / no power | AUTO | A21 if AC loss preceded it |
+| M3 | Input power failing (C or R loss, gap, deep sag) | AC_FAIL: COOL_FEED off, GAP, no new closes; hold timer → `TRIP_PFHOLD`. Y ≤ 23.9 ms; W1/G/BS ≤ 1.624 s (≤ 1.693 s with a weld) | AC_FAIL and PF IRQ; V_AC and V_bus ADC | §2.4: Y1 stopped in hardware; `T_C_LOST` = 1.0 s → `brownout` or `shutdown`, Y → W1 → G. A gap < 1.0 s gives `ac_gap` (F17): Y1 min-off restarted from the time GAP was set. | all / continues during ride-through, **blocked after `TRIP_PFHOLD`** until `CLR_BLK` (§2.4) | AUTO when AC_FAIL clear ≥ 1 s and V_AC ≥ 19.2 VAC, then the boot rules | A21 (shutdown); A73 kind `brownout`; A72 (> 3 short dips in 24 h) |
+| M3 (`F_PF_HW`) | Detector cross-checks disagree for ≥ 1 s, or the boot proof test P7 fails | — | Every full tick; boot | ARM refused | all / continues, unless the cause is an ACS stuck "absent" (then `TRIP_PFHOLD` blocks it: alarm, §2.4) | **ACK** (re-runs P7 and the cross-check); **INSTALLER** after 3 occurrences in 7 days of op_time (R3) | E25 |
+| M4 | **Sequencer fault** (redefined in power5): K_S drive changes while K_C is driven or shows closed | edge detector → ARM clear ≤ 20 µs; K_C release ≤ 10 ms. W1+Y1 overlap 0 | `TRIP_M4` | `F_INTERLOCK`; `safe_mode` | all / **blocked** | INSTALLER | E11 |
+| M5 | **K_C or K_G closed while undriven** (weld, driver or feed short) at idle, or the release check failed at the end of a call | idle: nothing closes (`LATCH_M5`); release fail: K_M opens, ≤ 79 ms after the drive drop | `LATCH_M5`; which channel had just dropped (release check) | Idle: `F_STUCK_ON` (K_C and K_G not distinguishable; firmware's attribution aid is logged only, §2.3). Release check: `F_STUCK_ON_x` kind `welded` for the channel that just dropped. | **all / blocked** | ACK + dynamic PCT pass; a 2nd within 24 h (op_time) → INSTALLER | E26 (idle), or E12–E14 kind `welded` (release check) |
+| M5b | K_M closed while undriven | `LATCH_M5b`; channels still gate | `LATCH_M5b` | `F_MASTER_SHORT`; ARM refused | **all / blocked** (lead ruling Q-M2b) | INSTALLER | E10 |
+| M6 | Uncommanded or wrong terminal during a call: K_G closed while undriven, K_C closed while undriven during a G call, poles A/B disagree | `TRIP_M6`: ARM cleared, K_M dropped. ≤ 32 ms; wrong terminal at a call start ≤ 60 ms | `TRIP_M6` + attribution bits `M6_x`; then a post-trip dynamic PCT. W1 energised while `BACKSTOP_CALL` = 1 is **not** M6 (§2.10). | Post-trip PCT: persistent signature → **M5 (all)**. Healthy, G only → `F_STUCK_ON_G`. Healthy, W1 or Y1 → `F_STUCK_ON_x` kind `short`, all blocked. ≥ 2 channels or GAP set → `F_AC_INTERRUPT` and the `ac_gap` rule (§2.4). | W1 or Y1: **all / blocked**. G with a healthy PCT: **G only / continues** (the backstop is blocked only while `TRIP_M6` is latched, i.e. until the post-trip clear). | `F_STUCK_ON_x`: ACK (2nd in 24 h → INSTALLER). `F_AC_INTERRUPT`: AUTO ≤ 3 per 24 h, then ACK | E12–E14 (kind `short`) / A72 |
+| M7 | Commanded, not energised: coil open, contact open, K_S stuck, V_COIL failed | BLOCK per scope, ≤ 32 ms; no ARM clear | `BLOCK_x`, `M7_x`, then a dynamic PCT and `COIL_OK_x` to name the relay | `F_NO_RESPONSE_x` with the relay named | **the function that cannot be reached** (§5.3): K_C → W1 and Y1; K_S stuck at W1 → Y1; K_S stuck at Y1 → W1; K_G → G. Backstop **blocked only if W1 is blocked** | ACK + dynamic PCT | E12–E14 (kind `no_response`) |
+| M8 | Overcurrent > 5 A peak: terminal short, call wire to C, transformer fault | `TRIP_M8`; K_M dropped, ≤ 10 µs + 10 ms | `TRIP_M8` | `F_OVERCURRENT`; `safe_mode` | all / **blocked** | INSTALLER | E17 |
+| M9 | *(retired in power5: no power semiconductors)* | — | — | — | — | — | (E18 retired) |
+| M10 | t_bbm timer short (< 50 ms) | — (FW self-test with TEST, no call) | Boot and daily self-test | ARM refused; `safe_mode` | all / **continues** (pa: only extra K_M contact wear) | INSTALLER | E19 |
+| M11 | Watchdog stuck "OK" | — | Boot self-test (deliberately late kick) | ARM refused; `safe_mode` | all / continues | INSTALLER | E15 |
+| M12 | PRESENT readback ≠ installer configuration | — | Every fast tick | `safe_mode` within ≤ 1 s | all / continues | INSTALLER | E23 |
+| M14 | TVS open (latent) / short (looks like M5) | none / `WELD_DET` | as M5 | as M5 | as M5 | as M5 | as M5 |
+| M15 | Equipment plausibility (generic; firmware owns thresholds) | — | §5.7: A61 (heat not effective) is this row | Warning only; the call continues | none | ACK | A61 |
+| M16 | Open load: terminal unconnected, broken wire, input > ≈ 1 MΩ | `BLOCK_x` at idle: x never closes | TS_x seen at idle | `F_OPEN_x` | **that channel only**; backstop **blocked if x = W1** | ACK + PCT pass | E12–E14 (kind `open`) |
+| M17 | Hold-up warning: charging > 30 min of charge-allowed time, cell hot or NTC fault, low capacitance (calibrated). Never for normal charging. | — | V_SUP, cell NTC, C_est (§2.4) | `F_HOLDUP_DEGRADED`; charging inhibited while hot | none | AUTO when cleared | A23 |
+| M18 | Hold-up cell overvoltage | OV comparator → Q_CELL, ≤ 1 ms | `LATCH_M18` | `F_HOLDUP_OV`; hold-up disabled | none | INSTALLER (service) | A24 |
+| M21 | **Backstop sensor fault**: NTC open or shorted, HOTx while the main sensor reads < 25 °C, NTC disagreement, failed `BS_TEST` | `BS_FAULT` (open) / inhibited (hot) | OPENx, HOTx, ADC cross-checks, `BS_TEST` (§2.10) | `F_BACKSTOP_SENSOR` / `F_BACKSTOP_SELFTEST` | **backstop only**; normal heating unaffected | INSTALLER (service; `CLR_BS` while the cause is absent) | A64 kind `sensor` / `selftest` / `disagree` |
+| M22 | **Backstop fail-on**: `BS_REQ` while an NTC reads > 30 °C | BS drive removed ≤ 1 ms + t_rel; `BS_FAULT` | `BS_FAULT` with HOTx | `F_BACKSTOP_FAILON` | **backstop only** | INSTALLER (service) | A64 kind `failon` |
+
+M13 (harvest), M19 and M20 (adapter) are retired; M19/M20 are reserved for
+v2.
 
 Firmware-only rows (not matrix rows):
 
-| Fault | Detection | Response | Scope | Re-arm | Alert |
+| Fault | Detection | Response | Scope (firmware / backstop) | Re-arm | Alert |
 |---|---|---|---|---|---|
-| `F_READBACK_HW` | `T_SETTLE_MAX` exceeded; clamp self-test; "nothing seen" while powered from C; status-chain integrity; boot latch test; a latch that will not clear (including `BACKSTOP_TRIPPED`) | Latched | all (backstop continues; its state shows `unknown`) | INSTALLER | E16 |
-| Commissioning failure | PCT "nothing seen" with R–C present; observation check failed (if run, §2.7) | ARM refused | all (backstop continues) | INSTALLER | E22 |
+| `F_READBACK_HW` | `T_SETTLE_MAX` exceeded; clamp self-test; status-chain integrity; boot latch test; a latch that will not clear (including `BACKSTOP_TRIPPED`); a strobe stuck (P7) | Latched | all / continues (its state shows `unknown`) | INSTALLER | E16 |
+| Commissioning failure | Idle signature "nothing seen" with R–C present; dynamic PCT failure at commissioning; observation check failed (if run, §2.7) | ARM refused | all / continues | INSTALLER | E22 |
 | `F_G_OPEN` | G faults or stops being confirmed during cooling | Protective stop of Y1 (min-run ignored) | Y1 (G per its own row) | AUTO when G is confirmed again; > 2 in 24 h → ACK | E14 |
-| `ac = low` | V_AC < 18.7 VAC measured; release > 19.2 VAC (§2.3) | New calls refused; running calls continue | none | AUTO | A73 |
+| `ac = low` | V_AC < 18.7 VAC measured; release > 19.2 VAC (§2.3) | New firmware calls refused; running calls continue | none / continues (not V_AC-gated) | AUTO | A73 |
 | Backstop calling | `BACKSTOP_CALL` = 1 (§2.10) | Y1 protective stop, `HELD (R_BACKSTOP)` | Y1 | AUTO on release | A62 |
-| Backstop called while firmware was not running | `BACKSTOP_TRIPPED` set at boot or tick with no A62 covering it | Record, then clear the latch | none | — | A62 kind `after_the_fact` |
-| Backstop implausible or sensor fault | §2.10 | Warning only (firmware cannot act on the backstop) | none | ACK | A64 |
+| Backstop called while firmware was not running | `BACKSTOP_TRIPPED` set with no A62 covering it | Persist, then `CLR_BS` | none | — | A62 kind `after_the_fact` |
+| Backstop calling implausibly | `BACKSTOP_CALL` while T_ctrl > 8 °C for ≥ 2 min (§2.10) | Alarm only (firmware cannot act on the backstop) | none | ACK | A64 kind `implausible` |
+| Backstop blocked outside a test | `BS_BLOCKED` ≥ 60 s, or `blocked{kc_coil}`, not already explained by an E-code (§2.10) | Alarm | none (it *is* the backstop's state) | AUTO when it clears | A64 kind `blocked` |
+| Backstop disabled by jumper | `BS_DISABLE` = 1 | Warning, persistent while fitted | none | AUTO when removed | **A63** |
 | Frost setpoint below floor | §2.6 boot check | Use the floor | none | admin/installer confirms | A65 (info) |
-| Reboot loop | §3.8 | Rollback, then `safe_mode` | all (backstop continues) | INSTALLER | A50 / E21 |
+| Observation check skipped or voided | §2.7 | Reminder | none | AUTO when the check passes | **A66** (info) |
+| PINs reset with the reset button | §2.7 | Logged | none | ACK | **A67** |
+| Repeated wrong PINs | §2.7 | Lockout | none | AUTO on a correct entry | **A68** (info) |
+| ntfy failing | §7.6 | Retry with backoff | none | AUTO on a success | **A69** (info) |
+| Reboot loop | §3.8 | Rollback, then `safe_mode` | all / continues | INSTALLER | A50 / E21 |
 | Settings corrupt | §5.5 | User: defaults. Installer: `safe_mode` | — / all | — / INSTALLER | info / E20 |
 | Time unknown | §2.9 | Last setpoint kept; no schedule | none | AUTO on sync | A31 (info) |
 
@@ -1378,18 +1759,18 @@ Firmware-only rows (not matrix rows):
 
 - `F_C_LOST` (C loss is M3) and `F_ENERGY_STOP` (there is no energy store
   for calls).
-- With the adapter (v2): `F_ADAPTER_*`, `F_FB1_SELFTEST`,
-  `F_EQUIP_PLAUSIBILITY` (M15) and the YG-line kinds.
+- `F_OVERTEMP` (M9, retired with the MOSFETs; E18 is retired and reserved).
+- With the adapter (v2): `F_ADAPTER_*`, `F_FB1_SELFTEST` and the YG-line
+  kinds. M15 is now the generic plausibility row (A61), not the adapter's.
 
-**Overlap:**
+**Overlap** [pa §5.3, §5.9 M4, §5.10]:
 
-- Zero in normal operation.
-- For a single fault that starts mid-call, **≤ 30 ms once at any terminal**,
-  then latched (requirements).
-- Zero overlap under the arbiter (M4) is a target only until bench T-F3
-  demonstrates it.
-- The break-before-make time is a hardware value [pending power5; v4.3:
-  60 ms ± 15 %, guaranteed ≥ 50 ms].
+- **W1+Y1 overlap is 0 by design** in every row of pa §5.10: K_S pole A is
+  a changeover, and K_S never switches under load (K_C opens first, M4
+  enforces it).
+- The requirement's **≤ 30 ms at any terminal** [req] stays the acceptance
+  limit under a forced fault until bench T-F3 demonstrates the design value.
+- One sequencing value: **t_bbm = 60 ms ± 15 %, ≥ 50 ms** (M10 self-test).
 - Firmware takes no credit for containing overlap.
 
 ### 5.3 Latch, re-arm authority and blocking scope
@@ -1397,8 +1778,8 @@ Firmware-only rows (not matrix rows):
 | Class | Who | Conditions |
 |---|---|---|
 | **AUTO** | Firmware | The condition has cleared and a PCT passes |
-| **ACK** | User, admin or installer on the device. HA only through an acknowledge button that an **admin or the installer enabled** (default: disabled) | The condition has cleared and a PCT passes. The acknowledgement is logged with its role and origin. |
-| **INSTALLER** | Service menu on the device (installer PIN). Never HA, never admin. | Condition gone, and the boot-style self-test passes (§5.5). The fault log is shown on screen. |
+| **ACK** | User, admin or installer on the device. HA only through an acknowledge button that an **admin or the installer enabled** (default: disabled) | The condition has cleared and a PCT passes (a **dynamic** PCT for M5 and M7). The acknowledgement is logged with its role and origin. |
+| **INSTALLER** | Service menu on the device (installer PIN). Never HA, never admin. | Condition gone, and the boot-style self-test passes (§5.5). The fault log is shown on screen. For M21/M22 the service action also strobes `CLR_BS` for `BS_FAULT`, refused while the cause is present. |
 
 - Every re-arm applies the boot lockout timers (§3.8).
 - Escalations use 24 h windows in op_time (§2.9):
@@ -1407,51 +1788,61 @@ Firmware-only rows (not matrix rows):
   - `F_AC_INTERRUPT` more than 3 times → ACK.
   - `F_G_OPEN` more than 2 times → ACK.
   - **`F_PF_HW` (E25):** ACK; the 3rd occurrence within a 7-day op_time
-    window → INSTALLER (lead ruling R3). "Condition cleared" means that the
-    P7 proof test, re-run at the acknowledgement, passes.
+    window → INSTALLER (R3). "Condition cleared" means that the P7 proof
+    test, re-run at the acknowledgement, passes.
 
-**Blocking scope.** A hardware trip that clears ARM is global for an
-instant. Firmware then runs the post-trip PCT, keeps only the block below,
-and re-arms the unblocked channels AUTO. The backstop column is
-**[pending power5]**: it states the requirement, and power5 states how the
-hardware meets it.
+**Blocking scope** [pa §5.9 scope table and "Blocks BS?" column]. A hardware
+trip that clears ARM is global for an instant. Firmware then runs the
+post-trip dynamic PCT, keeps only the block below, and re-arms the
+unblocked channels AUTO.
 
-| Rows | Blocks (firmware calls) | Firmware frost heat (W1) | Hardware backstop | `call` states |
+| Rows | Firmware calls blocked | Firmware frost heat (W1) | Hardware backstop | `call` states |
 |---|---|---|---|---|
-| M1, M4, M9, M10, M11, M12, `F_READBACK_HW`, commissioning failure, safe mode | all channels | blocked | **continues** | all `FAULTED` (or `R_NOT_READY` in commissioning) |
-| M2, M3 (24 VAC lost) | all channels | blocked | no power | dark, or all off |
-| M3 `F_PF_HW` | all channels | blocked | continues | all `FAULTED` |
-| M5 unattributed; M5 or M6 on W1 | all channels | blocked | **blocked** (W1 short) | all `FAULTED` |
-| M5 or M6 on Y1 | all channels | blocked | continues (W1 path healthy; the interlock keeps Y off) [pending power5] | all `FAULTED` |
-| **M5b** | all channels (lead ruling: no degraded frost exception) | blocked | **blocked** (master fault) | all `FAULTED` |
-| M8 | all channels | blocked | per power5 (a terminal short may be on W1) | all `FAULTED` |
-| M6 on G, **intermittent** (post-trip PCT healthy) | G | available | continues | G `FAULTED`. A **persistent** G short shows the M5 signature at the PCT and blocks all (row M5). |
-| M7, M16 | that channel only | available unless the channel is W1 | continues unless the channel is W1 | that channel `FAULTED`; others normal |
-| M17, M18, A62, A64 | none | available | — | unchanged |
+| M1, M10, M11, M12, `F_READBACK_HW`, commissioning failure, safe mode | all channels | blocked | **continues** | all `FAULTED` (or `R_NOT_READY` in commissioning) |
+| M2, M3 (24 VAC lost) | all channels | blocked | no power / **blocked after `TRIP_PFHOLD`** | dark, or all off |
+| M3 `F_PF_HW` | all channels | blocked | continues (except ACS stuck "absent": blocked, alarm) | all `FAULTED` |
+| **M4, M5, M5b, M6 on W1 or Y1, M8** | all channels | blocked | **blocked** (a closed or uncontrolled contact in the shared path; the backstop must not close K_M onto it) | all `FAULTED` |
+| M6 on G with a healthy post-trip PCT | G | available | continues once the post-trip clear has run | G `FAULTED`. A **persistent** fault shows the M5 signature at the PCT and blocks all. |
+| M7 on K_C | W1 and Y1 | blocked | **blocked** (`BLOCK_W1`) | W1, Y1 `FAULTED` |
+| M7 on K_S stuck at the W1 side | Y1 | available | continues | Y1 `FAULTED` |
+| M7 on K_S stuck at the Y1 side | W1 | blocked | **blocked** (`BLOCK_W1`; also starved by pole B) | W1 `FAULTED` |
+| M7 on K_G | G (and Y1 is `HELD (R_FAN_FAULT)`, §3.5) | available | continues | G `FAULTED` |
+| M7 on K_M | all channels | blocked | **cannot heat** (K_M is in its path; `blocked{other}`) | all `FAULTED` |
+| M16 | that terminal only | available unless it is W1 | **blocked if it is W1** (`blocked{w1_open}`) | that channel `FAULTED` |
+| M21, M22 | none | available | **blocked** (its own fault) | unchanged |
+| M15, M17, M18, A62, A64 | none | available | — | unchanged |
 
-**Latch access and clearing [pending power5].**
+- **Changed from v8:** M6 on **Y1** now blocks the backstop too (pa §5.9:
+  a closed or uncontrolled contact in the shared path). M4 now blocks it.
+  M10, M11 and M12 leave it running.
 
-- In pa v4.3 every latch is hardware, set-dominant, and read through the
-  status chain (§1.2). Firmware never writes a latch directly; it uses
-  clear strobes that are gated in hardware:
-  - CLR_BLK: fault latches, only while ARM = 0;
-  - CLR_YPF: GAP and `Y_PF`, only while AC is present;
-  - the new backstop-latch clear, only while `BACKSTOP_CALL` = 0.
-- These rules carry over to power5. The latch set and the strobes are
-  re-keyed when it lands.
-- Firmware strobes a clear only when the re-arm class allows it, then
-  re-reads the chain. A latch still set means no re-arm.
+**Latch access and clearing** [pa §5.8]:
+
+- Every latch is hardware, set-dominant and read through the status chain
+  (§1.2). Firmware never writes a latch directly. It uses three clear
+  strobes, each gated in hardware:
+  - `CLR_BLK`: BLOCK_W1/Y1/G, TRIP_M4, LATCH_M5, LATCH_M5b, TRIP_M6,
+    TRIP_M8, TRIP_PFHOLD, the attribution bits and LATCH_M18; only while
+    ARM = 0;
+  - `CLR_YPF`: GAP and `Y_PF`; only while PF = 0 and AC_FAIL = 0;
+  - `CLR_BS`: `BACKSTOP_TRIPPED` only while BS_EN = 0; `BS_FAULT` from the
+    service menu only, while its cause is absent.
+- Firmware strobes a clear only when the re-arm class of **every** latch it
+  would clear allows it (`CLR_BLK` clears a group; §2.4 has the
+  `TRIP_PFHOLD` case), then re-reads the chain. A latch still set means no
+  re-arm.
 - Attribution bits are copied into the fault log before any clear. They
   select the scope and never unblock anything by themselves.
+- `BACKSTOP_TRIPPED` is persisted to NVS before `CLR_BS` (§2.10).
 
 **Self-test re-arm** (Q-S2, accepted with conditions by lead ruling F18).
-With FB1 gone, the only daily test is M10, which sets no latch and does not
-clear ARM, so no re-arm path is needed today. If power5 adds a daily test
-that clears ARM, firmware may re-arm without BOOT_HOLD only if **all** of
-these hold:
+The daily tests are M10 (t_bbm), the dynamic PCT and `BS_TEST` (§5.5). None
+of them clears ARM or sets a latch when it passes, so no re-arm path is
+needed. If a future test does, firmware may re-arm without BOOT_HOLD only if
+**all** of these hold:
 
 1. **Idle only:** no channel calling, no demand pending (§2.5 definition), no
-   commissioning step, and `frost_backstop ≠ calling`.
+   commissioning step, and `BACKSTOP_CALL` = 0.
 2. **Min-off origins preserved:** the test does not restart or shorten any
    timer.
 3. **No coincident real fault:** firmware snapshots the status chain before
@@ -1473,7 +1864,7 @@ report ∈ {not_sent, sent, ha_acknowledged}, reported_at?}` is stored in NVS
   back-filled (§2.9).
 
 Code table: the numbers are kept stable, and hw-ux owns the wording.
-**Bold** marks codes that are new or changed in v8.
+**Bold** marks codes that are new or changed in v9.
 
 | Code | Alert | Class |
 |---|---|---|
@@ -1489,26 +1880,32 @@ Code table: the numbers are kept stable, and hw-ux owns the wording.
 | A50 | Repeated restarts | degraded → safe mode |
 | A60 | Room cold (frost floor active or T below the limit). Never suppressed by commissioning or a fault. | degraded |
 | A61 | Heat demand not effective (§5.7) | degraded |
-| **A62** | **Frost backstop called for heat** (§2.10): the room fell below the backstop threshold. Kind `after_the_fact`: it called while the thermostat was not running; time unknown. ACK. | degraded |
-| **A64** | **Frost backstop problem**: kind `implausible` (calling while the room reads warm) or `sensor` (backstop sensor fault, if exposed) [pending power5]. ACK. | service |
-| **A65** | **Frost setpoint raised to the minimum** (§2.6). | info |
+| A62 | Frost backstop called for heat (§2.10): its sensor fell below the backstop threshold. **Kind `after_the_fact`**: it called while the thermostat was not running; time unknown; **carries `window`, `window_max_s` and `outage_ref`** (§2.10). ACK. | degraded |
+| **A63** | **Frost backstop disabled by jumper** (`BS_DISABLE` fitted). Persistent while fitted; cannot be acknowledged away. | warning |
+| **A64** | **Frost backstop problem**, kind ∈ {`implausible` (calling while T_ctrl > 8 °C), `blocked` (blocked ≥ 60 s outside a test, or K_C coil open), `sensor` / `disagree` (M21), `selftest` (M21, daily `BS_TEST` failed), `failon` (M22)}. `implausible` and `blocked` are alarms; the M21/M22 kinds need the installer (service). | alarm / service |
+| A65 | Frost setpoint raised to the minimum (§2.6). | info |
+| **A66** | **Equipment check not done** (observation check skipped or voided, §2.7). Ack hides it from the main screen for 30 days. | info |
+| **A67** | **PINs reset with the reset button** (§2.7). ACK. | warning |
+| **A68** | **Repeated wrong PIN entries** (10 consecutive, §2.7). | info |
+| **A69** | **Push notifications failing** (ntfy, §7.6). One alert, not one per failed push. | info |
 | A70 / A71 | Can't confirm calls / no 24 V detected: both bench only (`dc_injected`) | degraded |
 | A72 | 24 V interrupted: during a call (`F_AC_INTERRUPT`), or more than 3 short 24 V dips in 24 h of op_time (Q-C2) | degraded |
-| A73 | 24 V low, kind `low` (new calls refused) or `brownout` (every call stopped until 24 V is back; the backstop has no 24 V either) | degraded |
+| A73 | 24 V low, kind `low` (new calls refused; the backstop can still call) or `brownout` (every call stopped until 24 V is back; the backstop is blocked by the hold timer until firmware clears it, §2.4) | degraded |
 | A74–A76 | (reserved for the v2 adapter) | — |
-| E10 | Master cut-off fault (M5b). **All outputs off; the frost backstop is also blocked.** | untrustworthy |
-| E11 | Interlock fault (M4) | untrustworthy |
-| **E12 / E13 / E14** | W1 / Y1 / G output fault, kind ∈ {`short` (M6), **`welded`** (M5 identified), `no_response` (M7), `open` (M16)}; E14 also `F_G_OPEN`. A W1 `short`/`welded` also blocks the backstop. | channel (`short`/`welded` on W1/Y1: untrustworthy scope) |
+| E10 | Master relay fault (M5b). **All outputs off; the frost backstop is also blocked.** | untrustworthy |
+| **E11** | **Relay sequencing fault** (M4, redefined: K_S moved with K_C driven). **The frost backstop is also blocked.** | untrustworthy |
+| **E12 / E13 / E14** | W1 / Y1 / G output fault, kind ∈ {`short` (M6), `welded` (M5 at the release check), `no_response` (M7, with the relay named: `relay_coil` from COIL_OK, `steering` for K_S), `open` (M16)}; E14 also `F_G_OPEN`. A W1 or Y1 `short`/`welded` blocks the backstop; a W1 `open` or `no_response` means "Frost backstop cannot heat". | channel (`short`/`welded` on W1/Y1: untrustworthy scope) |
 | E15 | Watchdog self-test failed (M11) | untrustworthy |
 | E16 | Read-back hardware fault (`F_READBACK_HW`) | untrustworthy |
-| E17 / E18 / E19 | Overcurrent (M8) / overtemperature (M9) / dead-time fault (M10) | untrustworthy |
+| E17 / E19 | Overcurrent (M8; **the backstop is blocked**) / dead-time fault (M10; the backstop continues) | untrustworthy |
+| E18 | (retired with M9; reserved) | — |
 | E20 | Installer configuration invalid | untrustworthy |
 | E21 | Safe mode (frost backstop still armed) | untrustworthy |
 | **E22** | Commissioning failure (no load seen, R/C swapped, observation check failed). The v7 kinds `recheck` / `recheck_all` are retired with the adapter. | untrustworthy |
-| E23 | Output or power-path strap configuration mismatch (M12) | untrustworthy |
+| E23 | Output configuration mismatch (PRESENT readback, M12) | untrustworthy |
 | E24 | (reserved for the v2 adapter) | — |
 | E25 | Power-fail detector fault (`F_PF_HW`); ACK, INSTALLER after 3 in 7 days | untrustworthy |
-| **E26** | Output short, channel not identified (M5): all firmware outputs off; the backstop is blocked too, because W1 cannot be excluded [pending power5] | untrustworthy |
+| E26 | Relay contact closed while idle, relay not identified (M5: K_C or K_G): all outputs off; **the backstop is blocked too** | untrustworthy |
 
 Every E-code screen and HA alert also shows `frost_backstop` (§2.10), so "all
 off" is never shown without saying whether the backstop is still armed.
@@ -1516,60 +1913,77 @@ off" is never shown without saying whether the backstop is still armed.
 ### 5.5 Persistence, OTA self-test
 
 - NVS records carry a schema version, a sequence number and CRC32. The
-  records are: installer A/B, admin/user A/B, alerts, counters, power
-  history, op_time, the backstop trip log and the calibration record.
+  records are: installer A/B, admin/user A/B, alerts, counters (including the
+  relay operation counters), power history, op_time, the backstop trip log
+  and its "latch seen clear" stamp, the PIN hashes and lockout state, the
+  ntfy secrets (encrypted, §7.6) and the calibration record.
   - Both user copies bad → defaults plus an info alert; control continues.
   - Both installer copies bad → E20, `safe_mode`.
   - Frost settings live in the admin record. If both copies are bad, frost
-    goes back to its default (enabled, 5 °C, never below the floor).
+    goes back to its default (enabled, the default of §2.6, never below the
+    floor).
 - Writes are debounced (30 s) and go through flash slots (§1.2). The shutdown
   sequence (§2.4) writes immediately.
-- **Boot self-test**, in order, with no call. The list is pa v4.3's and is
-  **[pending power5]**:
-  1. set `RUN_HOLD` (§2.4);
-  2. settings valid; calibration record read;
-  3. status-chain integrity bits correct, else `F_READBACK_HW`;
-  4. **read `BACKSTOP_CALL` and `BACKSTOP_TRIPPED`** (§2.10). Record or
-     raise A62 as needed **before** any test that clears latches;
-  5. power-path strap and PRESENT mask readback (M12);
-  6. latch test (each strobe clears only its own latches, under its gate);
-  7. watchdog late-kick test (M11);
-  8. dead-time test (M10);
-  9. AC-loss detector and hold-timer proof test (P7);
-  10. read-back clamp test;
-  11. PCT, including the master check (M5/M5b) and the open-load check (M16);
-  12. first ARM (boot lockout timers apply, §3.8);
-  13. one built-in sensor read.
+- **Boot self-test**, in order, with no call [pa §5.8, §5.6, §3.5, §8.2]:
+  1. set `RUN_HOLD` (§2.4); keep the 74HC595 OE off;
+  2. **read `BACKSTOP_CALL` and `BACKSTOP_TRIPPED` and persist a trip record
+     to NVS** (§2.10). This is first because every later step that touches
+     latches could clear it;
+  3. settings valid; calibration record read;
+  4. status-chain integrity bits correct, else `F_READBACK_HW`;
+  5. PRESENT readback against the configuration (M12);
+  6. enable the 595 OE (all strobes low);
+  7. **latch test** (only if ARM = 0 and `BACKSTOP_CALL` = 0; if the backstop
+     is calling, the test is deferred until it releases and ARM stays
+     refused for firmware calls meanwhile): pulse `BLK_TEST`, read every
+     BLOCK, TRIP, attribution latch and `BACKSTOP_TRIPPED` set; strobe
+     `CLR_BLK` and `CLR_BS`; read them all clear. Otherwise
+     `F_READBACK_HW`;
+  8. watchdog late-kick test (M11);
+  9. t_bbm test with TEST (M10);
+  10. AC-loss detector and hold-timer proof test **P7** (only if ARM = 0 and
+      `BACKSTOP_CALL` = 0; deferred like step 7): COOL_FEED low, GAP set,
+      the IRQ, ARM low after 1.30–1.60 s, `BS_BLOCKED` set while
+      `TRIP_PFHOLD` is latched; then `CLR_BLK` and `CLR_YPF`;
+  11. read-back clamp test;
+  12. **dynamic PCT** (each relay operated in turn with K_M open, its sense
+      checked; `KS_POS`; `COIL_OK_x`), only if `BACKSTOP_CALL` = 0;
+  13. idle signature (M5, M5b, M16; `PCT_VALID`);
+  14. first ARM (boot lockout timers apply, §3.8);
+  15. one built-in sensor read.
 
-  No boot step may inhibit the backstop or depend on its state, except step
-  4, which only reads.
-- **Daily test** (with no call on any channel, none pending, and the
-  backstop not calling): M10. Re-arm per §5.3.
-- **Calibration record** (NVS, A/B with CRC, written at bench P8(a) and P11,
-  never by the control loop): `I_CHG_cal`, two-point V_SUP, one-point V_AC,
-  board serial and date. Missing or corrupt → `uncalibrated` (§2.4).
+  Steps 7, 10 and 12 are the only boot steps that can delay a backstop call
+  (by ≤ 1.6 s for P7, and only if the room crosses the threshold during the
+  test). Each is gated in hardware to `BACKSTOP_CALL` = 0, so none can
+  interrupt one. No other step depends on the backstop's state.
+- **Daily tests** (each in an idle window: no channel calling or pending, K_M
+  open, `BACKSTOP_CALL` = 0; spread so that no two run in the same minute):
+  M10 (t_bbm), the dynamic PCT (§2.3) and `BS_TEST` (§2.10). P7 and the latch
+  test run at boot only. Re-arm per §5.3.
+- **Calibration record** (NVS, A/B with CRC, written at bench P8(a), P11 and
+  TH2/TH3, never by the control loop): `I_CHG_cal`, two-point V_SUP,
+  one-point V_AC, the self-heating coefficients, board revision (which sets
+  `BACKSTOP_ON_MAX`, §2.6), board serial and date. Missing or corrupt →
+  `uncalibrated` (§2.4).
 - An OTA image is marked valid only after the self-test passes **and** the
   control loop has then run 10 min with no untrustworthy-class fault.
   Otherwise it is rolled back and A30 is raised.
 
-### 5.6 Pending power5
+### 5.6 power5 items: closed
 
-power-architecture v4.3 (the power4 merge) closed G1–G15 and R1–R11 for the
-MOSFET-plus-adapter design. With relays and the adapter in v2, the following
-are **re-opened as pending power5**. The firmware behaviour in this spec is
-written so that only constants and signal names change.
+All P5 items of v8 are closed against power-architecture v5 (a2ecadd).
 
-| Item | Firmware needs from power5 | Used in |
+| Item | Closed by | Used in |
 |---|---|---|
-| P5-1 Relay read-back | How a closed contact, an open contact, a weld and an open load are seen. The PCT signature and its timing; `T_SETTLE_MAX` from relay operate/release and bounce times | §2.3, §5.2 M5–M7, M16 |
-| P5-2 Fault matrix | Rows, deadlines, latches, attribution and scopes for relays (incl. weld → M5/M6), and the backstop column of §5.3 | §5.2, §5.3 |
-| P5-3 Interlock | Break-before-make time; the arbiter; ≤ 30 ms overlap at any terminal [req]; how the backstop's W1 call passes through it | §3.4, §5.2 M4, §2.10 |
-| P5-4 Watchdog | The WDI contract (v4.3: 10–100 µs pulse, 950–1300 ms) | §1.2 |
-| P5-5 AC loss | Detector, GAP latch, hold timer, the 2.0 s deadline, the `F_PF_HW` bands and P7. v4.3's AC_FAIL is the placeholder. Relays add release time to the deadline. | §2.4, §5.2 M3 |
-| P5-6 Hold-up | Cell, thresholds, `RUN_HOLD` restart (v4.3: 15 F, R1) | §2.4 |
-| P5-7 Status chain | Latch set, clear strobes and their hardware gates, integrity bits, boot latch test | §1.2, §5.3, §5.5 |
-| **P5-8 Frost backstop** (HD-13) | `BACKSTOP_CALL`, `BACKSTOP_TRIPPED` and its gated clear; any sensor-fault bit; `BACKSTOP_ON_MAX` (sets the frost floor, §2.6); exclusion of backstop calls from M6; what blocks it (W1 short, master fault); any cause-only test injection; proof that no MCU pin can inhibit it | §2.6, §2.10, §5.3 |
-| P5-9 Relay life | Contact protection and the derated ≥ 1,000,000-operation life at the real load [req F10]; whether firmware needs a cycle counter per relay (proposed: yes, logged, no limit) | §3.2, §9.3 |
+| P5-1 Relay read-back | pa §5.6: senses MS/CC/CG/TS_x, idle detectors, release check, dynamic PCT, COIL_OK_x; `T_SETTLE_MAX` 2 fast ticks | §2.3, §5.2 |
+| P5-2 Fault matrix | pa §5.9 rows and scope table, §5.10 timing and permission table | §5.2, §5.3 |
+| P5-3 Interlock | pa §5.3: K_S changeover (overlap 0), sequencer, M4; t_bbm 60 ms ± 15 %; the backstop calls through the same path | §3.4, §5.2, §2.10 |
+| P5-4 Watchdog | pa §5.4: unchanged contract | §1.2 |
+| P5-5 AC loss | pa §3.5: AC_FAIL, GAP, `NEWCLOSE_OK`, T_HOLD_HW (blocks the backstop), deadlines with relay release; P7 gated | §2.4 |
+| P5-6 Hold-up | pa §3: 18 F (lead ruling), thresholds unchanged, 30 min M17 limit (lead ruling), C_est 9.2 F | §2.4 |
+| P5-7 Status chain | pa §5.8: ≈ 56 bits, `CLR_BLK`/`CLR_YPF`/`CLR_BS`, boot latch test | §1.2, §5.3, §5.5 |
+| P5-8 Frost backstop | pa §6: signals, BS_EN, blocks, `BS_TEST`, `BS_DISABLE`, 4.0 °C ± 0.7 K at the NTC | §2.6, §2.10 |
+| P5-9 Relay life | requirements F10 (target 1 M, minimum 300 k); counters per relay, logged, no limit (lead ruling) | §3.2 |
 
 Still firmware's, unaffected by power5:
 
@@ -1583,16 +1997,17 @@ proof (AD15–AD17).
 | Event | Mercer Island (direct, `c_direct`; occupied, mild) | Sun Peaks (demand, `c_direct`, may be unoccupied, freeze risk; 5 zones, 5 thermostats) |
 |---|---|---|
 | Short dip (24 VAC loss < 1.0 s) | Y1 stops in hardware; Y1 min-off restarts from GAP. W1 and G continue. A72 after > 3 dips in 24 h | Y1 demand stops for `D_MIN_OFF`; W1 continues |
-| Brown-out (≥ 1.0 s, device still powered) | All off (Y → W1 → G); A73 `brownout`; boot rules when 24 V returns, without a reboot | Same. Backstop has no 24 V. **Freeze risk**; HA offline/cold alerts (§7.5) are the cover |
+| Brown-out (≥ 1.0 s, device still powered) | All off (Y → W1 → G); A73 `brownout`; boot rules when 24 V returns, without a reboot | Same. The backstop is blocked by the hold timer (`TRIP_PFHOLD`) until firmware clears it once 24 V is back (backstop-first rule, §2.4). **Freeze risk** while 24 V is missing; HA offline/cold alerts (§7.5) and the device ntfy push (§7.6) are the cover |
 | Thermostat power loss | All off; A21 sent if an HA session is open, else at the next boot | Same. **The integration's offline alert (§7.5) is the only notice while it lasts.** |
 | Power returns | Boot hold, full lockout, persisted mode resumes; schedule waits for time sync | Same; frost armed after the boot hold; backstop armed at once (hardware) |
-| Firmware hang, repeated reboot, safe mode, bad installer settings | All firmware calls off | Same. **Backstop keeps the zone above about 4 °C**; integration offline/cold alerts |
-| Bad user or admin settings | Defaults, frost armed (5 °C), info alert | Same |
+| Firmware hang, repeated reboot, safe mode, bad installer settings | All firmware calls off | Same. **Backstop keeps the zone above about 4 °C at its sensor** (room-air offset unknown until bench TH3); integration offline/cold alerts |
+| Bad user or admin settings | Defaults, frost armed (default of §2.6, never below the floor), info alert | Same |
+| Backstop jumper `BS_DISABLE` fitted | A63 warning, persistent; firmware frost unaffected | Same. **Not acceptable for an unoccupied winter install** (installation hold below) |
 | Selected sensor stale | Fallback (§6.4) | Same |
 | No valid temperature | A10: heat and cool calls off, fan-only continues | A10. Backstop continues on its own sensor |
 | Open or non-responding output (M7, M16) | That channel only; heat continues if W1 is healthy | Open Y1 blocks Y1 only; frost heat and the backstop on W1 continue |
-| Short or weld on Y1 (M5, M6) | All firmware calls off | Same; backstop continues [pending power5] |
-| Short or weld on W1, unattributed short, or master short (M5b) | All off, backstop included | All off, **backstop included. Freeze risk**; integration cold alert; field recovery: the zone controller's manual R–W switch [req] |
+| Short or weld on W1 or Y1, unattributed weld, sequencer, overcurrent or master fault (M4, M5, M5b, M6 on W1/Y1, M8) | All off, backstop included | All off, **backstop included. Freeze risk**; integration and ntfy cold alerts; field recovery: the zone controller's manual R–W switch [req] |
+| K_C coil open or K_S stuck at Y1 (M7) | Heat and cool unavailable (K_C) / heat unavailable (K_S) | Heat and backstop cannot reach the zone (`blocked{kc_coil}` / `blocked{w1_no_response}`). **Freeze risk**; cold alert; manual R–W switch |
 | W1 path open (M16 on W1) | Heat unavailable | Heat and backstop cannot reach the zone. **Freeze risk**; cold alert; manual R–W switch |
 | Furnace / plant lockout | Not detectable; A61 after 45 min | Not detectable; A61 after 6 h, A60, backstop call (A62) if it gets that cold |
 | Wi-Fi / HA lost | Control unaffected; no remote alerts from the thermostat | Same; the integration's offline alert fires (if HA and its uplink are up) |
@@ -1620,9 +2035,10 @@ continues.
    notification path.
 3. That any equipment runs. Read-back shows the thermostat's own relay
    contact.
-4. That the backstop works. Firmware cannot test it in service without a
-   power5 test injection (Q-F6), and it cannot detect a backstop that never
-   calls.
+4. That the backstop works at the room. The daily `BS_TEST` (§2.10) proves
+   its comparator, logic and drive path, and the NTC readings are
+   cross-checked (M21). Neither proves that its sensor is where the cold is,
+   or that the zone heats when W1 closes.
 5. Detection of equipment lockouts, or of pipes freezing where it has no
    sensor.
 6. That a person was told. `ha_acknowledged` means that HA processed the
@@ -1632,8 +2048,9 @@ continues.
    until then.
 
 **Sun Peaks installation hold** [req]: installation waits until the backstop
-passes its bench tests and the monitoring alerts (§7.5) are in place, with a
-named responder and a notification path. The installation documents describe
+passes its bench tests (BS1–BS15, TH3), `BS_DISABLE` is not fitted, and the
+monitoring alerts (§7.5, and optionally §7.6) are in place, with a named
+responder and a notification path. The installation documents describe
 the zone controller's labelled manual R–W switch, and recommend one spare
 thermostat.
 
@@ -1760,20 +2177,27 @@ ack package and the method comparison are withdrawn.
   `unsupported_api {supported: [...]}` and the integration raises a HA
   repair ("update the integration" or "update the thermostat").
 - The device may serve the previous major for one release after a bump
-  [proposal]. `capabilities` lists what this device has (G present,
-  dew-point backstop enabled, `frost_backstop`, BLE sensors, and the frost
-  limits `frost_sp_min` / `frost_sp_max`), so the integration creates
-  entities from it (§7.4), not from assumptions. v2 may add `adapter`
-  (§2.8).
+  [proposal]. `capabilities` lists what this device has, so the integration
+  creates entities from it (§7.4), not from assumptions. v2 may add
+  `adapter` (§2.8). In v9 it carries:
+  - G present, dew-point backstop enabled, BLE sensors;
+  - the frost limits `frost_sp_min_c` (the floor, §2.6), `frost_sp_max_c`
+    (12.0), and the °F steps `frost_sp_min_f` / `frost_sp_max_f` (43 / 53
+    at the 5.7 °C floor);
+  - `frost_backstop {present, on_c: 4.0, off_c: 6.0, tol_k: 0.7,
+    at: "ntc", room_air_known}`. `room_air_known` is false until bench TH3
+    has trimmed that board revision (§2.6), so HA never presents the
+    thresholds as room temperatures before then;
+  - `ntfy` (supported; its configuration is never readable, §7.6).
 
 **Device → client messages.** Every message carries `seq`, which increases
 by one per message within a session.
 
 | Message | When | Content |
 |---|---|---|
-| `snapshot` | After `welcome`, and on `resync` | The full §2.1 state map: mode, setpoints, `call[ch]` with `hold`/`remaining_s`, `out[ch]`, `power`, `ac`, `time`, `ota`, `control`, `frost` (`enabled`, `setpoint`, `active`), `frost_backstop`, sensors and ages, dew-point block, configuration visible to HA, `last_change`, and **every open or unacknowledged alert** with its `report` level |
+| `snapshot` | After `welcome`, and on `resync` | The full §2.1 state map: mode, setpoints, `call[ch]` with `hold`/`remaining_s`, `out[ch]`, `power`, `ac`, `time`, `ota`, `control`, `frost` (`enabled`, `setpoint`, `active`), `frost_backstop`, `commissioning_check_due`, `ntfy` status, `pin_lockout` (active, no counts), relay operation counters (diagnostic), sensors and ages, dew-point block, configuration visible to HA, `last_change`, and **every open or unacknowledged alert** with its `report` level and `push` status |
 | `state` | On change | Only the changed fields of the state map. Coalesced to ≥ 1 s per field; sensor values ≥ 10 s apart (§1.2) |
-| `alert` | Raised, updated (e.g. A21 bound, `combined_into`), cleared or acknowledged | `{alert_id, rev, code, kind?, class, raised_at, cleared_at?, ack, report, fields…}`. `rev` increases on every change of that alert |
+| `alert` | Raised, updated (e.g. A21 bound, `combined_into`), cleared or acknowledged | `{alert_id, rev, code, kind?, class, raised_at, cleared_at?, ack, report, push, pushed_at?, fields…}`. `push` ∈ {`off`, `not_sent`, `failed`, `accepted`} is the ntfy status of that alert (§7.6). `rev` increases on every change of that alert |
 | `command_result` | For every command | `{id, result, state_seq?}` (§7.3) |
 | `heartbeat` | Every 30 s with no other message | `{uptime, op_time, time, boot_no, control, frost_backstop}` (also used by §7.5) |
 
@@ -1789,7 +2213,10 @@ value.
 | `set_mode`, `set_setpoint` | User control | §7.3 validation and freshness |
 | `set_fan` | Fan-only on/off | Exists only when G is configured |
 | `ack_alert` | Acknowledge an alert (user acknowledgement, not the HA receipt) | ACK-class faults only if an admin or the installer enabled HA re-arm (§5.3); group acknowledge for A21 (§2.9) |
-| `set_frost` | `{enabled?, setpoint?, actor: {ha_user_id, admin}}` | **HA admin users only** (§7.3 rule 6); setpoint in °C, `frost_sp_min` ≤ value ≤ `frost_sp_max` |
+| `set_frost` | `{enabled?, setpoint?, actor: {ha_user_id, admin}}` | **HA admin users only** (§7.3 rule 6); setpoint in °C only, `frost_sp_min_c` ≤ value ≤ `frost_sp_max_c`. 54 °F converted by HA (12.2 °C) → `rejected_out_of_range` |
+| `set_ntfy` | `{enabled?, server?, topic?, token?, level?, actor}` | **HA admin users only**; write-only: the reply and later snapshots show only `server`, the masked topic (last 2 characters) and whether a token is set (§7.6) |
+| `test_ntfy` | Send a test push | HA admin users only; result in `command_result` (`accepted` or a failure reason, §7.6); rate-limited to 1 per 30 s |
+| `set_primary` | Make this client the primary client | Admin only (§7.3 availability) |
 | `alert_received` | **HA receipt** of `{alert_id, rev}` | §7.3; idempotent |
 | `resync` | Ask for a new `snapshot` | — |
 | `hint` | Predictive hints (later, §8) | Reserved; expires |
@@ -1815,6 +2242,20 @@ request; their shape is a Gate 2 item.
 - HA's own availability says nothing about the room or the equipment. A
   heartbeat watcher in the same HA is **not independent** of HA or the
   uplink (§5.7).
+
+**Primary client and the on-device HA icon** (UX v7 §8.9 item 3, accepted).
+With two paired clients (production and test, Q-HA5), the device's HA-link
+icon follows **one primary client** only:
+
+- The first client paired is primary. An admin or the installer can make
+  the other one primary (on the device, or `set_primary` from that client).
+  Unpairing the primary makes the remaining client primary.
+- The icon shows "Home Assistant offline" when the primary client's
+  session has been `lost` for more than **90 s** (the same bound as HA's
+  side). The secondary client's state never changes the icon; it is shown
+  in the HA settings screen only.
+- Alert receipts (`ha_acknowledged`) from **either** client count, and the
+  alert records which one.
 
 **Command freshness (HA → device).** No offline command is ever replayed:
 
@@ -1848,7 +2289,8 @@ request; their shape is a Gate 2 item.
      assertion: the token holder is the HA instance an admin paired. It logs
      `ha_user_id` in `last_change`.
    - A setpoint below `FROST_SP_MIN` (the floor, §2.6) is rejected
-     `rejected_below_floor`, never clamped; above 12 °C → `rejected_out_of_range`.
+     `rejected_below_floor`, never clamped; above 12.0 °C (for example 54 °F
+     = 12.2 °C) → `rejected_out_of_range`. The API is °C only.
    - `enabled: false` turns off only the firmware frost floor; the hardware
      backstop is unaffected and stays published.
    - HA can never change the floor itself, the backstop or any installer
@@ -1899,7 +2341,8 @@ request; their shape is a Gate 2 item.
 | climate `action` (= `CALLING` on some channel, or the backstop calling; HA values off/idle/heating/cooling/fan) | ✓ | no `fan` | no `fan` |
 | Attributes `call_reason` (`demand`/`frost`/`backstop`; mandatory when calling), `call_confidence` (`confirmed`; `unconfirmed` bench only) | ✓ | ✓ | ✓ |
 | `binary_sensor` frost protection active; `binary_sensor` **frost backstop calling** (device class `heat`) | ✓ | ✓ | ✓ |
-| `sensor` **frost backstop state** (enum: armed / calling / blocked / no_power / fault / unknown) and last backstop call (timestamp or `after_the_fact`) | ✓ | ✓ | ✓ |
+| `sensor` **frost backstop state** (enum: armed / calling / testing / blocked / disabled_jumper / no_power / fault / unknown; attributes `reason` for blocked, `kind` for fault) and last backstop call (timestamp, or `after_the_fact` with its window) | ✓ | ✓ | ✓ |
+| `binary_sensor` equipment check due (`commissioning_check_due`, §2.7); `sensor` push status (`ntfy`: off / ok / failing; diagnostic) | ✓ | ✓ | ✓ |
 | Frost enabled switch and frost setpoint `number` (min = the device's floor from `capabilities`, max 12 °C; stored in °C; writable only by HA admin users) | ✓ | ✓ | ✓ |
 | Control T, humidity, source id, source age/state | ✓ | ✓ | ✓ |
 | Built-in T/RH, each BLE sensor T/RH/battery/age (diagnostic) | ✓ | ✓ | ✓ |
@@ -1907,7 +2350,7 @@ request; their shape is a Gate 2 item.
 | Per-channel `call` state + `hold` reason + `remaining_s` | W1, Y1, G | W1, Y1 | W1, Y1 |
 | Per-channel `out` confidence (diagnostic) | W1, Y1, G | W1, Y1 | W1, Y1 |
 | Problem binary sensor per alert class; alert list with `report` level | ✓ | ✓ | ✓ |
-| `power`, `power_source`, `holdup` (diagnostic), `ac`, `time`, `ota`, `control`; API version and paired-client count (diagnostic) | ✓ | ✓ | ✓ |
+| `power`, `power_source`, `holdup` (diagnostic), `ac`, `time`, `ota`, `control`; API version, paired-client count and which client is primary; relay operation counters (diagnostic) | ✓ | ✓ | ✓ |
 | Commissioning record (date or `date_pending`, result; diagnostic) | ✓ if run | ✓ if run | ✓ if run |
 | Acknowledge button (ACK class only; exists only if an admin or the installer enabled it) | ✓ | ✓ | ✓ |
 | Connectivity binary sensor (from the session, §7.3), `last_seen`, RSSI, firmware version, update entity | ✓ | ✓ | ✓ |
@@ -1946,7 +2389,7 @@ work when the thermostat is dead, which is the case they exist for.
 | Item | Rule [proposal] |
 |---|---|
 | Liveness | Socket open and a message within 90 s (§7.3) |
-| `T_OFFLINE` | **15 min** of continuous unavailability (configurable per thermostat, 5–120 min). Short Wi-Fi or HA-restart blips below it do not alert. |
+| `T_OFFLINE` | **15 min** of continuous unavailability (default accepted, Q-HA7; configurable per thermostat, 5–120 min). Short Wi-Fi or HA-restart blips below it do not alert. |
 | Raises | A `binary_sensor.<name>_offline` problem sensor, plus an HA repair issue / persistent notification naming the zone and the last-seen time; fires an HA event that automations can route to phones |
 | Clears | Session back and a `snapshot` received; the notification says how long it was offline, and whether A21/A50/A62 arrived with the snapshot |
 | HA restart | The timer starts at integration start-up, with `last_seen` restored. A thermostat offline before the restart alerts after `T_OFFLINE` from start-up at the latest. |
@@ -1960,9 +2403,11 @@ work when the thermostat is dead, which is the case they exist for.
   BTHome integration and a Bluetooth proxy), **never** through the
   thermostat's BLE path, because that path dies with the thermostat. The
   same Shelly can serve both: it broadcasts, and both receivers hear it.
-- `T_COLD`: default **7 °C** [proposal: above the 5 °C frost setpoint and
+- `T_COLD`: default **7 °C** (accepted, Q-HA7: above the frost setpoint and
   the backstop's ~4 °C, so the alert comes before the backstop needs to
-  act], configurable per zone. Release at `T_COLD` + 1 °C.
+  act), configurable per zone. Release at `T_COLD` + 1 °C. If a zone's
+  frost setpoint is raised to or above `T_COLD`, the integration warns in
+  its options that the cold alert will fire before frost heat starts.
 - Raises: `binary_sensor.<zone>_cold` (problem), a notification and an
   event, as for offline.
 - **The sensor itself going silent** (no update for > 60 min, or
@@ -1976,9 +2421,95 @@ entities and events; the delivery chain is configured per site. For Sun
 Peaks it is part of the installation hold (§5.7).
 
 Not provided by the integration: anything that keeps working when HA, the
-LAN or the uplink is down. An external watchdog (for example a cloud
-heartbeat monitor pinged by HA) would cover that; it is a site option
-[open, Q-F1].
+LAN or the uplink is down.
+
+- **The device's own ntfy push (§7.6; Q-F1 closed)** keeps the device's
+  alerts (cold room, backstop calling or tripped, E-codes) working when HA
+  is down, as long as the device, the LAN and the uplink are up.
+- **Offline detection stays with HA.** A device cannot report its own
+  death, so an install that uses **ntfy only** (no HA) has **no offline
+  alert** unless an external heartbeat check is used (for example a cloud
+  heartbeat monitor that HA or another always-on host pings). That is a
+  site option, and for Sun Peaks part of the installation hold (§5.7).
+
+### 7.6 Direct ntfy push (optional; Q-F1 closed)
+
+Requirements (alerts delivered through HA notifications and/or ntfy) and
+the lead's ruling: the device may push **its own alerts** straight to an
+ntfy server, so cold-room, backstop and E-code alerts still reach phones
+when HA is down. It is optional, off by default, and **best effort**: it
+needs the device powered, on Wi-Fi with internet, and the server up. UX
+§4.8.1 owns the screens and wording.
+
+**Settings** (admin record, §5.5; admin or installer on the device, or an
+HA admin user through `set_ntfy`, §7.2):
+
+| Field | Rule |
+|---|---|
+| `enabled` | Default off |
+| `server` | `https://` URL only; no default; the server's certificate is verified against the built-in CA bundle |
+| `topic` | **Secret.** Required. Shown after saving only as `••••` plus its last 2 characters |
+| `token` | **Secret,** optional (access token, sent as a bearer header). Shown only as `set` / `not set` |
+| `level` | `warnings_and_faults` (default) / `faults_only` / `everything` (UX §4.8.1 table). A60 and A62 are always included |
+
+**Secret storage.**
+
+- The topic and token are stored in the encrypted NVS partition (flash
+  encryption with the NVS key, Gate 2 detail), never in plain text, and
+  never in a backup or settings export.
+- They are never logged, never sent to HA (the snapshot carries only
+  `server`, the masked topic and `token_set`), never in diagnostics or crash
+  dumps, and never sent anywhere except to the configured server.
+- Editing replaces the whole value; there is no read-back path. A PIN reset
+  by the button (§2.7) keeps them; "Forget Home Assistant" does not touch
+  them; a full factory reset erases them.
+
+**Sending.**
+
+- **One push per alert raise and one per clear** (`Resolved: <title>`), for
+  alerts at or above `level`. An A21 group is one push. An update that only
+  refines a field (e.g. the A21 outage bound) is not re-pushed.
+- **Priority** (ntfy `Priority` header): A60 and A62 `urgent`; E-codes and
+  A73 `brownout` `high`; other degraded, alarm and service alerts
+  `default`; info `low`.
+- **Text** is the on-screen title and code; the body is the card's line 2,
+  the device name and the start time (UX rule 34). No secrets, no location
+  beyond the device name.
+- **Rate limit:** the same code at most once per 30 min (a raise inside
+  that window after a clear is folded into one push when the window ends);
+  at most 10 pushes per hour in total, after which one summary push
+  ("N more alerts on <device>") is sent when the hour ends. `test_ntfy` is
+  limited to 1 per 30 s and does not count.
+- **Never in the control path.** Pushes run in the network task with a
+  bounded queue (16 entries; on overflow the oldest non-frost entry is
+  dropped and counted). A push never delays a control tick, a call, a
+  protective stop or a fault response. No push is attempted during the
+  shutdown sequence (§2.4) or a brown-out; an A21 raised at shutdown is
+  pushed after the next boot.
+- **Retries:** a failed push is retried with backoff (30 s doubling to
+  30 min) until it succeeds or 24 h pass. Queued pushes survive a restart
+  (persisted with the alert's `push = not_sent`).
+- **Clock:** while `time = unknown` (§2.9) HTTPS certificate checks cannot
+  be trusted, so pushes stay queued (`not_sent`, reason `clock not set`)
+  until SNTP succeeds. Frost alerts then go first.
+
+**Status.**
+
+- Per alert: `push` ∈ {`off` (ntfy off or below `level`), `not_sent`,
+  `failed`, `accepted`} and `pushed_at`. `accepted` means only that the
+  server answered 2xx; it is never shown as "delivered" or "notified", and it
+  never changes the HA `report` level (§7.3).
+- Device: `ntfy` ∈ {`off`, `ok`, `failing{reason}`} with `last_sent_at`,
+  `last_error_at` and `last_error`. Reasons (UX §4.8.1): `server
+  unreachable`, `not authorised`, `topic rejected`, `no internet`, `Wi-Fi
+  not connected`, `rate limited by the server`, `clock not set`.
+- **A69** (info, "Push notifications failing") is raised when pushes have
+  failed for 1 h, or 5 consecutive pushes failed, and clears on the next
+  success. A69 itself is not pushed (it could not be).
+
+**What ntfy cannot do:** tell anyone that the thermostat is dead, without
+power or offline (§7.5). It is an extra path for the device's own alerts,
+not a monitor.
 
 ---
 
@@ -2001,32 +2532,37 @@ heartbeat monitor pinged by HA) would cover that; it is a site option
 
 | ID | Need | Status |
 |---|---|---|
-| HD-1 | Outputs off in hardware during reset, boot, brown-out and watchdog timeout. Watchdog window limits. Firmware-readable ARM, WDO and fault register. | Pending power5 (v4.3 answered it for MOSFETs) |
-| HD-2 | W1/Y1 interlock with break-before-make; ≤ 30 ms overlap at any terminal [req]. | Pending power5 (P5-3) |
-| HD-3 | Relay read-back: closed, open, welded, open load; passive PCT. | Pending power5 (P5-1) |
-| HD-4 | C-loss detection and hold-up. | Pending power5 (P5-5, P5-6) |
+| HD-1 | Outputs off in hardware during reset, boot, brown-out and watchdog timeout. Watchdog window limits. Firmware-readable ARM, WDO and fault register. | Closed: pa v5 §5.4, §5.8 (relays de-energise; status chain) |
+| HD-2 | W1/Y1 interlock with break-before-make; ≤ 30 ms overlap at any terminal [req]. | Closed: pa v5 §5.3 (K_S changeover, overlap 0 by design, t_bbm 60 ms ± 15 %, M4); bench T-F3 |
+| HD-3 | Relay read-back: closed, open, welded, open load; passive and dynamic PCT. | Closed: pa v5 §5.6 |
+| HD-4 | C-loss detection and hold-up. | Closed: pa v5 §3.5 and §3 (18 F, lead ruling) |
 | HD-5 | No RTC. | Closed: none in Rev A (lead ruling) |
 | HD-6 | Humidity accuracy and self-heating at the sensor tab. | Open (bench) |
 | HD-7 | Optional coarse frost-temperature element and an optional surface/supply probe input. | Open (Gate 2); the backstop's own sensor is separate (HD-13) |
 | HD-8 | Bench: Shelly advert period and jitter, MAC stability, window hit rate with Wi-Fi associated. | Open (bench) |
-| HD-9 | Self-heating budget for radio duty, screen, the power path, relay coils and the hold-up cell. | Open (bench TH2) |
+| HD-9 | Self-heating budget for radio duty, screen (backlight level), the power path, **relay coils (by count)** and the hold-up cell; the compensation model in §1.3 is keyed on them. | Open (bench TH2) |
 | HD-10 | The chosen flash part's maximum 4 KB sector-erase and page-program times (§1.2 flash slot; shutdown step 2). | Open (Gate 2) |
 | HD-11, HD-12 | Adapter encoding; FB1. | Moved to v2 with the adapter |
-| **HD-13** | Frost backstop status: `BACKSTOP_CALL`, the `BACKSTOP_TRIPPED` latch with a gated clear, any sensor-fault bit, `BACKSTOP_ON_MAX`, M6 exclusion while it calls, what blocks it, any cause-only test injection, and the guarantee that no MCU pin can inhibit it. | Pending power5 (P5-8) |
-| **HD-14** | Relay electrical life at the real load (≥ 1,000,000 operations derated) and contact protection [req F10]. | Pending power5 (P5-9) |
+| HD-13 | Frost backstop status: `BACKSTOP_CALL`, the `BACKSTOP_TRIPPED` latch with a gated clear, sensor-fault bits, `BACKSTOP_ON_MAX`, M6 exclusion while it calls, what blocks it, a cause-only test injection, and the guarantee that no MCU pin can inhibit it. | Closed: pa v5 §6 (`BS_TEST` force-cold only, Q-F6; `BS_DISABLE` jumper only) |
+| HD-14 | Relay electrical life at the real load (≥ 1,000,000 operations derated) and contact protection [req F10]. | Closed: pa v5 §5.1 and requirements F10; counters per relay (lead ruling, §3.2) |
+| HD-15 | Readable GPIO for the recessed reset button (PIN recovery, §2.7). | Closed: pa v5 §8.2 (bench RB1–RB3) |
+| **HD-16** | The backstop NTC readings that firmware cross-checks (M21 `disagree`, A64 `implausible`): which ADC path (MCU ADC or the status chain), resolution and the reading's accuracy at 0–10 °C. | **New**, open (Gate 2) |
+| **HD-17** | A clear strobe for `TRIP_PFHOLD` alone (§2.4), so the backstop can be released after a brown-out without also clearing an INSTALLER-class latch. Until then firmware uses `CLR_BLK` under the backstop-first rule. | **New**, open (electronics) |
 
 ### 9.2 Deterministic host tests (CI, no hardware)
 
-Tests that model hardware signals use the power5 names and values once
-power5 lands. Until then the hardware-signal items are written against the
-v4.3 model and marked **[pending power5]**. The logic they test stays the
-same: min-off origins, scope, authority and publishing.
+Tests that model hardware signals use power-architecture v5's names and
+values (the status chain of pa §5.8, the matrix of pa §5.9 and the timing
+and permission table of pa §5.10). A simulated status chain drives them.
 
 1. **State map:**
    - every `call[ch]` transition, including WAITING↔HELD with overlapping
      timers and conditions;
    - `out[ch]` for every row of §2.3, including `open` (M16) versus
-     `faulted` (M5) [pending power5 for the relay signature, P5-1];
+     `faulted` (M5), from the simulated MS/CC/CG/TS_x senses, idle
+     detectors and release check (pa §5.6);
+   - a close refused by `NEWCLOSE_OK` (REQ edge racing the AC_FAIL IRQ) is
+     never counted as M7; the channel returns to `WAITING`/`HELD` (§2.4);
    - `off_no_ac` only device-wide, and only in ride-through or on the bench;
    - an absent channel never trips anything;
    - `T_SETTLE_MAX` → E16.
@@ -2046,8 +2582,8 @@ same: min-off origins, scope, authority and publishing.
      all-scope fault including M5b; not blocked by M7/M16 on Y1 or G (the
      Sun Peaks open-Y1 case);
    - °C storage with °F display rounding.
-6. **Power and hold-up [pending power5 for thresholds and signal names]**,
-   with simulated AC-loss, GAP, PF, V_AC and V_bus lines and a clock:
+6. **Power and hold-up** (pa §3.5 signals: AC_FAIL, GAP, PF, `NEWCLOSE_OK`,
+   `TRIP_PFHOLD`, V_AC and V_bus), with a simulated clock:
    - AC loss for 0.5 s during cooling: Y1 off at the AC-loss time, W1 and G
      continue, no reset, `power_dip` logged; Y restart refused until min-off
      from the GAP time and AC present ≥ 1 s;
@@ -2065,8 +2601,14 @@ same: min-off origins, scope, authority and publishing.
      receipt inside the time-box), otherwise at the next boot;
    - detector/ADC disagreement ≥ 1 s → `F_PF_HW`; 0.9 s does not fault;
    - `holdup` ready/not-ready hysteresis with no flicker on top-off ripple;
-     charge inhibit on temperature; C_est; A23 only after 25 min of
-     charging; A24;
+     charge inhibit on temperature; C_est (9.2 F threshold); A23 only after
+     30 min of charge-allowed time (time with `CHG_INH` set by the governor
+     does not count); A24;
+   - **brownout and the backstop:** `TRIP_PFHOLD` set → `frost_backstop =
+     blocked{pf_hold}`; with AC back for ≥ 1 s and no INSTALLER-class latch
+     that blocks the backstop, firmware strobes `CLR_BLK` without waiting
+     for 19.2 VAC (backstop-first rule, §2.4); with such a latch set, no
+     clear and A64 `blocked`;
    - `ac` low/ok hysteresis with no toggling between the thresholds;
    - the `RUN_HOLD` restart semantics: input returns during the sequence →
      reset after step 5; input returns after dark → normal boot;
@@ -2103,8 +2645,7 @@ same: min-off origins, scope, authority and publishing.
    - C loss during download (a partial image is never bootable) and during
      `verifying` (rollback, A30);
    - schema compatibility.
-8. **Scheduler [pending power5 for the WDI waveform, P5-4]**, with a
-   simulated clock:
+8. **Scheduler** (WDI contract of pa §5.4), with a simulated clock:
    - the kick model: one pulse per kick in the contract's shape; edges at
      least the minimum apart under injected latency; **no kick at all if the
      tick would land past the window** (the watchdog is then allowed to
@@ -2115,9 +2656,9 @@ same: min-off origins, scope, authority and publishing.
    - the build-time check:
      - rejects any peripheral route to WDI, ARM, REQ or the latch clears;
      - finds **no firmware route that can inhibit or clear the backstop's
-       call** (power5 signal list);
-     - finds that any backstop test injection is cause-only and owned by
-       one module.
+       call** (pa §6 signal list: only `BS_TEST`, which can only force
+       "cold", and `CLR_BS`, gated on BS_EN = 0);
+     - finds that `BS_TEST` is driven by one module only.
 9. **Fault responses:**
    - every §5.2 row via the output model, with its scope, AUTO/ACK/INSTALLER
      authority and alert code (including E26 and the E12–E14 kind
@@ -2136,16 +2677,32 @@ same: min-off origins, scope, authority and publishing.
    - the M6 classification: a short signature → M5 (all); one channel → stuck
      on; two or more channels, or GAP set → `F_AC_INTERRUPT`; attribution
      never clears a block; **W1 conducting while `BACKSTOP_CALL` is set is
-     never M6 or E12** [pending power5, P5-8];
+     never M6 or E12**; G only with a healthy post-trip PCT → G scope only;
+   - every row of the pa §5.10 timing and permission table (1–17): what
+     firmware allows after each fault (row 15, t_bbm short: the backstop
+     only);
+   - scopes: M4 → all + backstop; M6 on Y1 → all + backstop (changed from
+     v8); M7 per relay (K_C → W1 + Y1 + backstop; K_S stuck at the W1 side →
+     Y1; at the Y1 side → W1 + backstop; K_G → G with Y1 `HELD
+     (R_FAN_FAULT)`); M16 on W1 → backstop `blocked{w1_open}`;
+   - M5 at idle → E26; at the release check → E12–E14 `welded` for the
+     channel that just dropped; a 2nd within 24 h → INSTALLER;
+   - **`REQ_W1 ∧ REQ_Y` raised together** (an internal firmware error) →
+     no relay moves in the model, an internal error is logged, and no
+     output fault is raised (§3.4);
    - latches: no clear while ARM is set; never clear before the snapshot; a
-     latch still set after a clear prevents re-arm; boot latch test pass,
-     stuck-set and stuck-clear cases; integrity-bit corruption →
-     `F_READBACK_HW` [pending power5 for the latch set];
+     latch still set after a clear prevents re-arm; `CLR_YPF` only with PF
+     = 0 and AC_FAIL = 0; `CLR_BS` only with BS_EN = 0; boot latch test
+     (`BLK_TEST`) pass, stuck-set and stuck-clear cases, and skipped while
+     `BACKSTOP_CALL` = 1; integrity-bit corruption → `F_READBACK_HW`;
+   - P7 and the dynamic PCT refused while ARM = 1 or `BACKSTOP_CALL` = 1,
+     and retried afterwards; a dynamic PCT not run for 72 h is logged;
    - the Q-S2 self-test re-arm happens only when all §5.3 conditions hold. A
      real fault injected during the test is never cleared by it, and min-off
      origins are unchanged by any test;
    - boot order exactly as §5.5 (a recorded call trace; no ARM before the
-     latch test and PCT pass; the backstop latch read at step 4).
+     latch test and PCT pass; the backstop latch read and persisted at
+     step 2, before any clear).
 10. **Wall time (§2.9):**
     - With `time = unknown`, no setback transition runs and the last
       setpoint is kept.
@@ -2208,7 +2765,19 @@ same: min-off origins, scope, authority and publishing.
       - wiring, profile and commissioning refused in an admin session;
       - the admin PIN and installer PIN are distinct (setting one equal to
         the other is refused);
-      - PIN lockout after repeated wrong entries;
+    - **PIN lockout (§2.7):** 5 wrong entries → 30 s, doubling per further
+      wrong entry to a 15 min cap; the state survives a restart and a power
+      loss (a reboot does not reset the counter); a correct entry clears it;
+      A68 on the 10th consecutive failure; PINs never logged;
+    - **PIN recovery:** the installer PIN resets the admin PIN; the reset
+      button clears both PINs only when 24 VAC is present, within 120 s of
+      boot, and after a 10 s hold (9.9 s does nothing; without 24 VAC
+      nothing); frost settings, ntfy, pairings, the commissioning record and
+      latched faults are kept; A67 raised and ACK;
+    - **observation check (Q-C3):** prompted at commissioning; a skip is
+      recorded, sets `commissioning_check_due` and raises A66 (info); an
+      A66 acknowledgement hides it for 30 days, then it returns; a passed
+      check clears both; a voided record sets them again;
     - observation steps: 5/10/10 min defaults. A good result ends at the
       duration or at the installer's record, never before min-run, with a
       normal call end. The next step waits for `Y_MIN_OFF`/`CHANGEOVER`;
@@ -2233,8 +2802,7 @@ same: min-off origins, scope, authority and publishing.
       - the backstop state is still published throughout;
     - the record is stamped `(boot_no, op_time)` + `date_pending` while
       `time = unknown`, and restamped on sync.
-15. **Frost backstop (firmware side, §2.10) [pending power5 for signal
-    names, P5-8]:**
+15. **Frost backstop (firmware side, §2.10; pa §6 signals):**
     - `BACKSTOP_CALL` rising during a Y1 call → Y1 protective stop in the
       same control step, `HELD (R_BACKSTOP)`, min-off from that time; Y1
       never `WAITING` on any other reason while the backstop calls; fan-only
@@ -2249,79 +2817,103 @@ same: min-off origins, scope, authority and publishing.
       after the record is persisted (a power cut between persist and clear
       gives one A62, not zero or two);
     - `frost_backstop` published in every `control` state, **including safe
-      mode, commissioning and every all-off E-code**, as `armed`/`calling`,
-      and as `blocked` for E10/E26/W1 `short`/`welded`; `no_power` in
-      `brownout` and `shutdown`;
-    - plausibility: calling while every valid source reads ≥ 10 °C for
-      10 min → A64 `implausible` (not at 9 min 59 s); a sensor-fault bit →
-      `fault` and A64; neither changes any output;
+      mode, commissioning and every all-off E-code**: the full mapping table
+      of §2.10 in its priority order (`unknown`, `no_power`, `calling`,
+      `testing`, `disabled_jumper`, `fault{kind}`, `blocked{reason}`,
+      `blocked{kc_coil}`, `armed`), every blocked reason from its latch,
+      `blocked{pf_hold}` in a brownout, `no_power` with 24 VAC gone;
+    - `BACKSTOP_TRIPPED` persisted to NVS before `CLR_BS`, and the A62
+      `after_the_fact` window from the "latch seen clear" stamp to the boot
+      (§2.10);
+    - plausibility: calling while T_ctrl > 8 °C for 2 min → A64
+      `implausible` (not at 1 min 59 s); `BS_BLOCKED` ≥ 60 s outside a test
+      and not explained by an E-code → A64 `blocked` (not at 59 s);
+      neither changes any output;
+    - M21 (open, hot, NTC1/NTC2 > 3 K apart, or > 8 K from T_ctrl for
+      ≥ 30 min at idle; failed `BS_TEST`) and M22 (`BS_FAULT` with HOTx) →
+      `fault{kind}`, A64 kind, INSTALLER; normal heating unaffected;
+    - `BS_TEST`: once per 24 h of op_time at idle, never in the first
+      5 min after boot, never while any channel calls or is pending, never
+      while `BACKSTOP_CALL` = 1; refused → retried; overdue after 72 h is
+      logged; `testing` published during it; a missing phase-A call or
+      phase-B release → A64 `selftest`;
+    - `BS_DISABLE` = 1 → `disabled_jumper` and A63 (not acknowledgeable);
+      the admin "frost off" setting never changes `frost_backstop`;
     - boot check: a stored frost setpoint below `FROST_SP_MIN` → raised to
       the floor and A65; a floor change in a firmware update follows the
       same path;
     - the firmware frost floor disabled → the backstop is still `armed`.
 16. **Persistence:** CRC and torn-write cases for every record, including the
     power history, op_time, the commissioning record's configuration hash,
-    the frost settings and the A62 record.
-17. A regression test with every bug fix, for its class.
+    the frost settings, the A62 record and its "latch seen clear" stamp,
+    the PIN lockout state, the relay counters and the ntfy secrets.
+17. **Charge governor (§1.4):** for every coil count (0–4) × backlight ×
+    AC_FAIL state: the backlight cap and `CHG_INH` follow the §1.4 table;
+    the governor **never** refuses, delays or ends a call, a frost call or
+    a backstop call (a property test over all states); at AC_FAIL the
+    backlight is capped at 20 %.
+18. **Frost limits and units:**
+    - the interim default 6.0 °C with a 5.7 °C floor (Q-F8), and 5.0 °C
+      with a 5.0 °C floor; no A65 for a default;
+    - °F steps 43–53 at the 5.7 °C floor and 41–53 at a 5.0 °C floor;
+      `capabilities` publishes them;
+    - the API: 12.0 °C accepted; 54 °F sent as 12.2 °C →
+      `rejected_out_of_range`; 5.6 °C → `rejected_below_floor`; °F values
+      are never accepted by the API.
+19. **HA primary client and ntfy:**
+    - icon: primary `lost` for 90 s → icon shown (not at 89 s); the
+      secondary's state never changes it; unpairing the primary promotes
+      the other; a receipt from either client gives `ha_acknowledged`;
+    - ntfy: the topic and token never appear in logs, snapshots, diagnostics
+      or crash dumps (a log grep over a full scripted run); masking shows
+      only the last 2 characters; `set_ntfy`/`test_ntfy` refused for
+      non-admin actors;
+    - rate limit (same code ≤ 1 per 30 min, ≤ 10 per hour then one
+      summary); one push per raise and per clear; an A21 group is one push;
+    - non-blocking: a server that never answers does not delay a control
+      tick, a call or a protective stop (timed against the simulated clock);
+      no push during shutdown or brownout;
+    - queued while `time = unknown`, sent after sync, frost alerts first;
+      retries survive a restart; A69 after 1 h or 5 consecutive failures,
+      cleared on a success;
+    - `push` and `report` are independent: `accepted` never sets
+      `ha_acknowledged`.
+20. **Relay counters (§3.2):** one count per commanded operation per relay;
+    persisted at least every 10 min and at shutdown; never lost or doubled
+    across a torn write; logged daily and every 10 000 operations; no limit
+    acts on them.
+21. A regression test with every bug fix, for its class.
 
 ### 9.3 Only target, HIL or bench can show (reported separately)
 
-Bench IDs are bench-plan v5's where they still apply. Relay, backstop and
-read-back tests get new IDs in the power5 bench plan **[pending power5]**.
+Bench IDs are bench-plan v6's. None of these has been run; host tests cannot
+show any of them. All are on fixtures and stand-in loads, never on
+installed equipment.
 
-- Outputs off during reset, boot, brown-out and watchdog. Interlock and
-  break-before-make, and the ≤ 30 ms overlap claim at any terminal under a
-  forced primary-interlock fault (T-F3).
-- Relay read-back on real AC with coil and electronic loads: settling with
-  contact bounce, weld detection (a welded-contact fixture), open-load
-  detection and the passive PCT.
-- Relay life and contact protection at the real load (P5-9; a cycling rig,
-  not the installed equipment).
-- Status chain and latches, including the backstop latch and its gated
-  clear.
-- Watchdog never fed by a peripheral; kick-interval histogram on the target
-  under Wi-Fi + BLE + LVGL + OTA flash writes; WDI waveform per the power5
-  contract.
-- AC-loss detection, GAP, the hold timer and the ≤ 2.0 s input-loss →
-  de-energised-terminal deadline (with relay release time), the `F_PF_HW`
-  bands against real transformer sag, ride-through without reset, and
-  whether the shutdown sequence with one publish fits the hold-up at
-  end-of-life capacitance. Restart behaviour.
-- **F17 short interruptions (fixtures only):** 24 VAC dips of 5, 10, 20, 50,
-  100 and 500 ms and 0.9/1.1 s at several mains phases, with a real
-  contactor and a low-load (electronic) case. For each dip: whether the load
-  dropped, which `ac_gap` source fired, and that the compressor stand-in was
-  not re-picked inside min-off. Coils holding to the detector floor.
-- Hold-up calibration and C_est (P8(a)); V_AC one-point calibration (P11).
-- **Frost backstop** (fixtures and a temperature chamber or cold plate; no
-  real equipment):
-  - on- and release thresholds and their tolerance (sets `BACKSTOP_ON_MAX`
-    and so the frost floor);
-  - it calls W1 with the MCU held in reset, erased, hung (watchdog
-    disabled on a bench build only, if power5 allows), in safe mode, and
-    with the display unplugged;
-  - it never closes Y; it is blocked by a W1 short and a master fault; it
-    stops with 24 VAC lost;
-  - `BACKSTOP_CALL` and `BACKSTOP_TRIPPED` read correctly, including a call
-    that happened while the MCU was off;
-  - no firmware action (every GPIO state, a fuzzed build) can inhibit it.
+| Area | Bench IDs | What firmware needs from it |
+|---|---|---|
+| Input VA and the charge governor | **P1**, P2 | ≤ 4.5 VA worst case; about 3.5 VA in normal use with the §1.4 governor table; if P1 exceeds, the governor falls back to pa's stricter rule (§1.4) |
+| Short dips, gaps, sags; AC loss → de-energised terminals | **P3**, **P4**, T-F15, BS14 | F17: which `ac_gap` source fires per dip; Y ≤ 23.9 ms; W1/G/BS ≤ 1.624 s (1.693 s with a weld), pass ≤ 1.80 s; the compressor stand-in is never re-picked inside min-off |
+| AC_FAIL, hold timer and PF proof test | **P7**, T-F17, T-F23 | 1.30–1.60 s band; ACS stuck faults → E25 |
+| Hold-up cell (18 F) and calibration | **P8** (with 18 F), P9, P10, **P11** | Time to ready within the 30 min M17/A23 limit; C_est; V_AC and V_SUP calibration; restart semantics (`RUN_HOLD`) |
+| Interlock, t_bbm, sequencing, overlap | **I1**, I2, **I4**, R3, R4, **T-F3** (= R11) | t_bbm ≥ 50 ms; overlap 0 measured; the ≤ 30 ms requirement bound under a forced fault; `REQ_W1 ∧ REQ_Y` moves nothing |
+| Read-back, PCT, latches and strobes | I5, I6, I7, **I9**, I10, T-F16, T-F21 | Signatures behind §2.3 and §5.2; the boot latch test with `BACKSTOP_TRIPPED` set; strobe gating |
+| Relays | R1, R2, **R5–R12**, R13, T-F5–T-F8, T-F12 | Weld, coil-open, K_S stuck, ARM removal, dynamic PCT/KS_POS, V_SYS collapse, M4 and M6 injections: the firmware scope and E-code for each |
+| Relay life | requirements F10 (cycling rig) | Counter values against the rig's count (§3.2) |
+| Watchdog | **W1–W6** | Kick histogram on the target under Wi-Fi + BLE + LVGL + OTA flash writes; edge spacing 950–1300 ms; never fed by a peripheral |
+| Overcurrent | T-F9 (threshold injection), T-F9R | E17 and the backstop block |
+| Frost backstop | **BS1–BS15**, T-F25, T-F26 | Thresholds and tolerance (`BACKSTOP_ON_MAX`, so the frost floor, Q-F8); independence from the MCU (halted, reset, erased); Y never closes; every block term; fail-on; the `BACKSTOP_TRIPPED` latch; `BS_TEST`; cooling → backstop; `BS_DISABLE`; power-up; open W1. **These gate the Sun Peaks installation** [req]. |
+| Self-heating and the backstop's room-air offset | **TH2**, **TH3** | The compensation model's inputs (backlight, coil count, charging; HD-9); `room_air_known` and the trimmed threshold |
+| Reset button | **RB1–RB3** | PIN recovery input (§2.7): netlist, held-through-boot and noise cases never trigger a reset outside the 24 VAC + 120 s + 10 s rule |
+| OTA | **O1** | Rollback on power loss; refused while `BACKSTOP_CALL` = 1 |
+| Commissioning and wiring | **C1–C6**, P5, P6 | PRESENT, R/C swapped, C-loss, USB isolation |
+| BLE | HD-8 | Hit rate and duty with Wi-Fi associated |
+| Humidity and dew point | HD-6 | Self-heating against the RH reading |
+| Home Assistant (real AP, HA instance and the integration; needs the integration repo) | — | Command → echo ≤ 3 s p95 at DTIM 3; 90 s loss detection and reconnect; the primary-client icon; the offline alert at `T_OFFLINE` after pulling power; the cold-room alert from an independent Shelly via HA's BTHome; sensor-lost; the default thermostat card with `call_reason = backstop` |
+| ntfy | — | A real push to a test server: `Send test` succeeds, a bad token shows `not authorised`; the title and code match the screen; the topic is never visible after saving (screenshot plus a log grep); pushes resume after an HA outage |
 
-  These tests gate the Sun Peaks installation [req].
-- BLE hit rate and duty (HD-8); self-heating with real radio, screen, relay
-  coils and hold-up charging (HD-9); dew point compared with self-heating
-  (HD-6).
-- HA, on a real AP and HA instance with the integration (needs the
-  integration repo):
-  - latency (command → echo ≤ 3 s p95 at DTIM 3);
-  - 90 s loss detection and reconnect;
-  - the offline alert at `T_OFFLINE` after pulling the thermostat's power;
-  - the cold-room alert from an independent Shelly via HA's BTHome, and the
-    sensor-lost alert;
-  - the default thermostat card rendering Off + heating, including
-    `call_reason = backstop`.
-- OTA power-loss rollback.
-- Anything with real equipment needs Gate 5/6 authorization. None has been
-  given.
+Anything with real equipment needs Gate 5/6 authorization. None has been
+given.
 
 ---
 
@@ -2331,23 +2923,46 @@ read-back tests get new IDs in the power5 bench plan **[pending power5]**.
 
 | ID | Question | For |
 |---|---|---|
-| Q-F1 | Sun Peaks: named responder, notification path and maximum notification time for the §7.5 alerts. Is an external (off-site) watchdog wanted for the case where HA or the uplink is down? | Stefan, lead (site hold) |
+| **Q-F8** | **Frost floor vs the 5 °C default.** pa v5's backstop is 4.0 °C ± 0.7 K at its NTC, so the ruled floor (upper tolerance + 1 °C) is **5.7 °C**, above the 5.0 °C default in requirements F9. Options: (a) raise the default to 6 °C / 43 °F (the interim firmware rule, §2.6); (b) lower the backstop threshold so that the floor is ≤ 5 °C (electronics); (c) define the floor on the room-air tolerance after TH3 trims it. Firmware ships (a) until ruled; a ruling may also need a requirements edit. | lead, Stefan, electronics |
+| **HD-17** | A `TRIP_PFHOLD`-only clear strobe, so the backstop can be released after a brown-out without clearing an INSTALLER-class latch (§2.4). Until then firmware uses `CLR_BLK` under the backstop-first rule. | electronics |
+| **HD-16** | The backstop NTC read path and accuracy for the M21/A64 cross-checks (§9.1) | electronics (Gate 2) |
 | Q-F5 | Coarse frost sensor for the firmware floor (HD-7), now that the backstop has its own sensor | lead, electronics |
-| **Q-F6** | Periodic in-service proof of the backstop: an installer field test (chill the backstop sensor), or a power5 cause-only test injection that firmware runs, for example monthly? Firmware can only observe the backstop. | lead, electronics |
-| **Q-F7** | Frost setpoint upper limit: 12 °C proposed (§2.6) | lead |
-| **Q-HA6** | HA admin attribution: the integration asserts `admin: true` from HA's user context, and the device trusts the paired token for it. Automations and scripts with no user cannot change frost. Acceptable? | lead, Stefan |
-| **Q-HA7** | `T_OFFLINE` default of 15 min and `T_COLD` default of 7 °C (§7.5) | Stefan |
-| **Q-C3** | Equipment observation check in v1 (C direct): recommended only (proposed), or required at first commissioning? It is the only check for swapped W/Y conductors at the furnace. | lead |
 | Q-HA2 | Guest and HA locks (what a guest may change beyond mode and setpoint) | lead, UX |
-| Q-HA5 | Maximum paired clients (2 proposed) | lead |
 | Q-T1 | OEM timers and the furnace fan behaviour | Stefan |
 | Q-T2 | Min-run on user Off | lead |
 | Q-T3 | Zone/plant reversal rule at Sun Peaks | Stefan |
 | Q-DP1/Q-DP2 | Sun Peaks surface bound and representative humidity | Stefan |
 | Q-B2 | BLE encryption | Stefan |
 | Q-S1 | On time sync, apply the current night-setback period unless the user changed something since boot (§2.9)? | UX, lead |
-| R10 | Calibration record and bench tool for P8(a)/P11 | firmware (Gate 4), bench plan |
-| P5-1…P5-9 | Pending power5 (§5.6) | hw-electronics |
+| R10 | Calibration record and bench tool for P8(a)/P11 (and TH2/TH3 trims) | firmware (Gate 4), bench plan |
+
+**Closed in v9:**
+
+- **power5:** P5-1…P5-9 closed against power-architecture v5 (§5.6); with
+  them G14, G15, R1, R4–R7, R11 and the F18/F19 alignment that v8 re-opened
+  (watchdog pa §5.4; terminal timing and permissions pa §5.10; latch access
+  pa §5.8; short-dip latch pa §3.5). HD-1–HD-4, HD-13, HD-14 and HD-15
+  closed (§9.1).
+- **Lead rulings on power5:** ≤ 4.5 VA with the charge governor (§1.4);
+  18 F and the 30 min M17/A23 limit (Q-C1 closed); K_S force-guided;
+  "frost off" is firmware-only and `BS_DISABLE` is the only backstop
+  disable (A63); MCU baseline ESP32-S3 with a frame-memory QSPI panel, P4 +
+  C6 as the alternative (§1.1); relay operation counters (§3.2).
+- **Q-F1:** alerts reach phones through HA notifications and/or the
+  device's optional ntfy push (§7.6); offline detection stays with HA
+  (§7.5).
+- **Q-F6:** `BS_TEST` can only force "cold" (pa §6); firmware runs it daily
+  (§2.10); the installer field test stays available.
+- **Q-F7:** frost maximum 12 °C. **Q-HA5:** 2 clients. **Q-HA6:** accepted.
+  **Q-HA7:** 15 min and 7 °C defaults, configurable.
+- **Q-C3:** the observation check is prompted and skippable; a skip is
+  recorded with a reminder (A66).
+- **UX v7 §8.9 items 1–7** (accepted as proposed): skip signals; °F 41–53
+  (43–53 at a 5.7 °C floor) with 54 °F rejected; the primary-client icon
+  rule; PIN recovery (installer resets admin; reset button with 24 VAC,
+  within 120 s of boot, 10 s hold); PIN lockout; ntfy signals and secret
+  storage; the A62 `after_the_fact` window.
+- **Dead time:** t_bbm 60 ms ± 15 % (pa §5.3), one value everywhere.
 
 **Closed or superseded in v8:**
 
@@ -2361,8 +2976,8 @@ read-back tests get new IDs in the power5 bench plan **[pending power5]**.
   - the void split (UX v5 item 4);
   - the Reset pause (`T_RETEST_PAUSE`);
   - the commissioning FB1 evidence.
-- **Re-opened as pending power5:** G14, G15, R1, R4–R7, R11, and the F18/F19
-  alignment (§5.6).
+- **Re-opened as pending power5** (closed in v9, above): G14, G15, R1,
+  R4–R7, R11, and the F18/F19 alignment.
 - **Frost:**
   - Q-F4 closed: 5 °C default; admin or installer only; the floor is the
     backstop upper tolerance + 1 °C (lead ruling).
@@ -2375,7 +2990,7 @@ read-back tests get new IDs in the power5 bench plan **[pending power5]**.
 - **A21:** `combined_into` with group acknowledge, and `outage_s` retired
   (§2.9; UX v6 §2.9 items).
 - **Q-C2:** A72 after more than 3 short dips in 24 h (lead ruling).
-- **Q-C1:** the hold-up stays; the cell value is pending power5.
+- **Q-C1:** the hold-up stays (cell value 18 F, closed in v9).
 - Kept from earlier revisions:
   - Q-F3 (safe mode all-off for firmware);
   - Q-S2 (self-test re-arm conditions, §5.3);
@@ -2396,7 +3011,38 @@ the first v8 draft):
 | U25 | New E-code kind **`welded`** (E12–E14) for relays. | §5.4 |
 | U26 | **HA transport:** custom integration over a local WebSocket, no MQTT.<br>- Report levels `not_sent` / `sent` ("Sent · not confirmed by Home Assistant") / `ha_acknowledged`; no HA package.<br>- Pairing is an admin action on the device (8-digit code, lockout after 5 wrong codes); "Forget Home Assistant".<br>- HA unavailable after 90 s of silence. | §7 |
 | U27 | **Integration-side alerts:** thermostat offline (after `T_OFFLINE`, 15 min) and zone cold / cold sensor lost (`T_COLD` 7 °C, from independent HA sensors). UX owns the notification text. | §7.5 |
-| U28 | `brownout` power state with A73 kind `brownout` (device up, every call stopped) [pending power5]. | §2.4 |
+| U28 | `brownout` power state with A73 kind `brownout` (device up, every call stopped). Updated by U44. | §2.4 |
 | U29 | A21 `combined_into` and group acknowledge; `outage_s` retired. | §2.9 |
-| U30 | A72 also covers more than 3 short 24 V dips in 24 h; A23 timing pending power5. | §5.4 |
+| U30 | A72 also covers more than 3 short 24 V dips in 24 h; A23 timing in U45. | §5.4 |
 | — | Mercer Island is `c_direct` ("Powered by C wire"); there is no adapter path in v1. | §3.2 |
+
+**UX-visible changes in v9** (for hw-ux):
+
+| # | Change | Where |
+|---|---|---|
+| U31 | **New alerts:** A63 "Frost backstop disabled by jumper" (warning, persistent, not acknowledgeable); A66 "Equipment check not done" (info; ack hides it for 30 days); A67 "PINs reset with the reset button" (warning, ACK); A68 "Repeated wrong PIN entries" (info); A69 "Push notifications failing" (info). | §5.4 |
+| U32 | **`frost_backstop` values:** adds `testing` (daily self-test, under a second), `disabled_jumper`, `blocked{reason}` (`weld`, `master`, `sequencer`, `uncommanded`, `overcurrent`, `w1_open`, `w1_no_response`, `pf_hold`, `other`) and `fault{kind}`. New texts: "Frost backstop cannot heat: W1 open" and "…: relay coil open". | §2.10 |
+| U33 | **A64 kinds:** `implausible` (now > 8 °C for 2 min), `blocked`, `sensor`, `disagree`, `selftest`, `failon`. The M21/M22 kinds need the installer. | §5.4 |
+| U34 | **Backstop thresholds** shown as "about 4 °C at its sensor" (on 4.0, off 6.0, ± 0.7 K at the NTC); no room-air claim until TH3 (`room_air_known`). | §2.6, §7.2 |
+| U35 | **Frost setpoint:** floor 5.7 °C, so the interim default is **6 °C / 43 °F** (Q-F8) and the °F range is 43–53 (41–53 if the floor ends up at 5 °C); 54 °F is rejected. Replaces U24's "5 °C / 41 °F" until Q-F8 is ruled. | §2.6 |
+| U36 | **"Frost off"** says the backstop is still armed; only the jumper disables it, and that shows A63. | §2.6 |
+| U37 | **PIN lockout:** 5 wrong → 30 s, doubling to 15 min, survives restart (replaces UX's 5 min proposal). **PIN recovery:** installer PIN resets the admin PIN; reset-button flow (24 VAC present, within 120 s of boot, hold 10 s) clears both PINs only. | §2.7 |
+| U38 | **Observation check:** prompted at setup, skippable; `commissioning_check_due` and A66 while skipped or voided. | §2.7 |
+| U39 | **HA icon:** follows the primary client only (offline after 90 s); Settings shows the other client and lets an admin change the primary. | §7.3 |
+| U40 | **ntfy:** settings (server, masked topic, token set/not set, Send level), `Send test` results, per-alert `push` line, device `ntfy` status and failure reasons including `clock not set`. | §7.6 |
+| U41 | **Governor:** backlight capped at 50 % while 3 or 4 relay coils are on, and at 20 % during AC loss; charging pauses with 4 coils. The brightness control shows the cap rather than silently ignoring it. | §1.4 |
+| U42 | **A23** after 30 min of charge-allowed time (was 25 min). | §2.4 |
+| U43 | **A62 `after_the_fact`** carries a window (from "last seen clear" to the boot) and its maximum. | §2.10 |
+| U44 | **Brownout:** the backstop shows `blocked{pf_hold}` (not `no_power`) until firmware clears the hold once 24 V is back; A73 `brownout` text says so. | §2.4, §5.4 |
+| U45 | **Scope wording (U22 update):** the backstop is also blocked by E11 (sequencer), E17 (overcurrent), a **Y1** `short`/`welded` and a W1 `open`/`no_response`; it keeps running for E15, E19, E23 and safe mode. E18 is retired. | §5.3, §5.4 |
+| U46 | **E-code names:** E10 "Master relay fault", E11 "Relay sequencing fault", E26 "Relay contact closed while idle"; E12–E14 `no_response` names the relay. | §5.4 |
+
+**Other documents that need a matching change** (not edited here):
+
+- **architecture.md:** the dead time is t_bbm 60 ms ± 15 % (one value); input
+  ≤ 4.5 VA with the charge governor; MCU baseline ESP32-S3 with a
+  frame-memory QSPI panel, P4 + C6 as the alternative.
+- **ux-direction.md:** U31–U46, in particular the backstop threshold text
+  and the frost default and °F range (Q-F8).
+- **requirements.md:** the frost default (F9) if Q-F8 is ruled (a) or (c).
+- **power-architecture.md:** HD-16 and HD-17.
