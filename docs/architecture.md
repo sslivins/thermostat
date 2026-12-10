@@ -46,18 +46,18 @@ scope (Stefan, 2026-12-10).
           │    sense, MODE link read-back            │
           │                                          │
           │  SHT4x on isolated tab ─┐ ┌────────────┐ │
-          │  proximity / ALS ───────┼─┤ ESP32-S3   ├─┼─ 2.8–3.5" IPS touch
+          │  proximity / ALS ───────┼─┤ ESP32-S3   ├─┼─ square IPS touch   
           │  debug USB via isolator ┘ │ Wi-Fi + BLE│ │
           │                           └────────────┘ │
           └──────────────────────────────────────────┘
-              Wi-Fi ─► Home Assistant (MQTT)   BLE ◄─ Shelly BLU H&T (BTHome)
+              Wi-Fi ─► HA integration (WS)     BLE ◄─ Shelly BLU H&T (BTHome)
 ```
 
 ## Equipment profiles and power paths
 
 | Profile | Site | Terminals | Power path | Thermostat responsibilities |
 |---|---|---|---|---|
-| Direct equipment | Mercer Island | R, W1, Y1, G; no C conductor | **C via adapter** (or C direct if a spare conductor exists) | Furnace/condenser/fan calls; compressor min-off/min-run; furnace min-run; fan-only |
+| Direct equipment | Mercer Island | R, W1, Y1, G; C from a spare conductor (assumed, to confirm) | **C direct** (adapter if the spare is missing) | Furnace/condenser/fan calls; compressor min-off/min-run; furnace min-run; fan-only |
 | Demand signal | Sun Peaks | R, C, W1, Y1; no G | **C direct** | Heat/cool demand to the zone controller only; ECO-0600 manages heat pumps and boiler; radiant-tuned control; dew-point backstop |
 
 Profile, terminals present, power path (MODE link plus setting, which must
@@ -178,9 +178,10 @@ BLE limits in control-spec §1 and §6. Summary:
 - Untrusted firmware state → safe mode, all calls off (frost included).
   Sensor/network faults → keep controlling on the best valid sensor with a
   frost floor.
-- Home Assistant via **MQTT discovery (proposal; final once Stefan confirms a
-  broker at both sites)**. Commands sent while offline are never replayed;
-  "Reported" only after HA acknowledges.
+- Home Assistant via a **custom integration (HACS) with local push over
+  WebSocket**, the hass-macon pattern (Stefan, 2026-12-10); no MQTT broker.
+  Commands sent while offline are never replayed; "Reported" only after HA
+  acknowledges.
 - OTA with rollback: download any time; restart only when no channel is
   calling and no demand is pending.
 - Dew-point backstop for radiant cooling (configurable; not expected to fire at
@@ -188,8 +189,9 @@ BLE limits in control-spec §1 and §6. Summary:
 
 ## UX (summary of ux-direction.md)
 
-- Rectangular landscape 2.8" (320×240) to 3.5" (480×320) IPS touch; screen
-  may be always-on within the thermal budget.
+- **Square** IPS capacitive touch (Stefan, 2026-12-10; size picked in Gate 2,
+  ~3.5–4" 480×480 class); touch only, no rotating ring. Screen may be
+  always-on within the thermal budget.
 - Room temperature is the largest number; setpoint is "Heat to 20°". Status
   says only what the thermostat is calling for and whether the call is
   confirmed ("Calling for heat", "Heat call sent · can't confirm", Off with
@@ -213,7 +215,7 @@ BLE limits in control-spec §1 and §6. Summary:
 1. **Rev A bench prototype** (thermostat board plus adapter board) per
    [bench-plan.md](bench-plan.md): isolated bench 24 VAC through R–C, named
    coil loads and an electronic-input substitute, pass/fail limits and stop
-   conditions. Operator: Stefan or a person he names (TBD). Needs Stefan's
+   conditions. Operator: Stefan. Needs Stefan's
    approval to buy parts and energise. No furnace connection.
 2. **Site checks** at Mercer Island (furnace board, C terminal, transformer VA,
    spare conductor): needs Stefan's approval for that specific test.
@@ -225,15 +227,15 @@ BLE limits in control-spec §1 and §6. Summary:
 ## Unresolved (inputs needed)
 
 Stefan decisions and site facts:
-- MI: spare conductor in the thermostat cable (if present, C direct and no
-  adapter); furnace model/board, its C terminal and input types; transformer
+- MI: confirm the spare conductor (design assumes C direct); furnace model/board, its C terminal and input types; transformer
   VA; condenser contactor coil.
 - Sun Peaks: zone-controller model and inputs; C from the same transformer as
   R; transformer VA and thermostats per transformer; existing freeze
   protection and alerting; whether zones may switch heat↔cool freely.
-- MQTT broker at both sites; installing the HA acknowledgement package.
-- Frost-protection defaults and whether guests may turn it off (UX Q18).
-- Bench operator.
+- Frost protection defaults to 5 °C (Stefan); whether guests may lower or
+  disable it (UX Q18).
+- Bench operator: Stefan (instrument list before Gate 5).
+- Output switching: solid-state vs relay comparison (Stefan asked).
 - Screen size and remaining UX questions (ux-direction.md §7).
 
 Other:

@@ -10,7 +10,7 @@ Confirmed with Stefan on 2026-12-10 unless marked otherwise.
 | Cooling | Heat pump used for cooling only; no heat-pump heating, no dual fuel |
 | Heat and cool together | Never |
 | Wires at thermostat | `Rh` (24 VAC), `W1` (heat), `Y1` (cool), `G` (fan) |
-| C wire | **None** at the thermostat. Check for a spare conductor; otherwise use the furnace adapter board (see Functional 7). |
+| C wire | **Assume a spare conductor gives C direct** (Stefan, 2026-12-10; to be confirmed on site). The furnace adapter stays a supported path for other houses (see Functional 7). |
 | Transformer | Single R wire, so assume one furnace transformer powering all calls (**unconfirmed**) |
 | Existing Nest | Power-steals on these wires with no clicking or battery problems reported (not a design target; see Functional 7) |
 
@@ -43,9 +43,13 @@ sites) as a backstop; at Sun Peaks it is not expected to trigger.
 2. Control from the built-in sensor and/or Bluetooth room sensors.
 3. Bluetooth sensors: off-the-shelf, BTHome format, first target Shelly BLU H&T
    (advertises about once a minute). Reading them every ~10 minutes is acceptable.
-4. Small capacitive touch screen.
-5. Home Assistant integration: setpoints, mode, fan, temperatures, humidity,
-   equipment state, faults.
+4. **Square** capacitive touch screen; all interaction by touch, no rotating
+   ring or dial (Stefan, 2026-12-10).
+5. Home Assistant integration through a **custom integration (HACS) that talks
+   to the thermostat directly over the LAN with local push (WebSocket)**, the
+   same pattern as hass-macon for the Arctic controller. No MQTT broker is
+   required (Stefan, 2026-12-10). Exposes setpoints, mode, fan, temperatures,
+   humidity, equipment state and faults.
 6. Must keep controlling the house without Wi-Fi or Home Assistant.
 7. Power: **24 VAC C wire only; no power stealing** (Stefan, 2026-12-10, superseding the earlier steal-mode
    requirement, because stealing is unreliable on modern electronic furnace boards and the design is open source
@@ -63,6 +67,8 @@ sites) as a backstop; at Sun Peaks it is not expected to trigger.
 8. Status shown on the device and in Home Assistant describes what the
    thermostat is **calling for**, not whether equipment is running, which it
    usually cannot observe.
+9. **Frost protection:** default 5 °C (Stefan, 2026-12-10). It calls for heat
+   in every mode, including Off, while heat is permitted.
 
 ## Safety and protection (initial, to be refined in review)
 
@@ -72,8 +78,8 @@ sites) as a backstop; at Sun Peaks it is not expected to trigger.
 - Outputs go to a defined safe state on reset, brown-out or firmware hang.
 - No-call limit: at most 8 µA rms into any terminal that is not being called,
   including the adapter's outputs.
-- Single-fault overlap allowance between heat and cool: direct at most 25 ms,
-  adapter at most 85 ms at the furnace terminals, once, then latched off.
+- Single-fault overlap allowance between heat and cool: at most 30 ms at any
+  terminal, adapter included, once, then latched off (power-architecture v4.3).
 - The thermostat never passes current through an equipment input to power
   itself (no power stealing). The adapter's Y/G multiplexing must not
   false-trigger, chatter or half-energise any load it drives.
@@ -87,11 +93,14 @@ sites) as a backstop; at Sun Peaks it is not expected to trigger.
 
 ## Open
 
-- Furnace model and control board (W/Y/G input type and impedance); spare conductor in the Mercer Island cable?
+- Furnace model and control board (W/Y/G input type and impedance); confirm the spare conductor at Mercer Island.
 - Heat pump / condenser contactor coil rating.
 - Sun Peaks zone-controller model and input ratings; existing freeze
   protection and alerting there.
-- Screen size and shape; always-on information vs wake on approach.
+- Screen size (square); always-on information vs wake on approach.
+- Whether guests may lower or disable frost protection.
+- Output switching: solid-state vs relay comparison requested (Stefan, 2026-12-10).
+- Bench testing by Stefan; instrument list to be agreed before Gate 5.
 - Repo is public; permanent product name to be chosen later.
 
 ## Out of scope: line voltage
