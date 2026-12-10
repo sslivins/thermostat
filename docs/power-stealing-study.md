@@ -846,7 +846,7 @@ Constraints (replace the v2 list):
 15. Debug isolation: USB/debug only through an isolator when 24 VAC is
     connected.
 16. Thermal: limiter and C-mode losses are budgeted against the sensor (bench
-    §6.9).
+    §6.8).
 17. **Rev A:** logic from FX-DC, front ends as measured subcircuits, no
     self-start claim (DF-2).
 
