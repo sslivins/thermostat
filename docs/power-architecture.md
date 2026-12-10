@@ -1078,7 +1078,7 @@ BS_CALL = BS_REQ (used to force COOL_FEED off and SEL_d low before BS_EN)
 |---|---|---|
 | **BACKSTOP_CALL** | live | BS_EN asserted: the backstop is calling W1 |
 | BS_REQ | live | NTC1 latch says cold (raw request) |
-| **BS_BLOCKED** | live | any blocking term of BS_EN is active (whether or not the sensor is cold), so HA can show "backstop not armed" before it is needed |
+| **BS_BLOCKED** | live | any fault, latch or configuration term of BS_EN is active: every term except the sensor terms (BS_REQ, NTC2_CONFIRM) and the transient sequencing terms (STABLE, NEWCLOSE_OK, PCT_VALID). Valid whether or not the sensor is cold, so HA can show "backstop not armed" before it is needed |
 | HOT1, HOT2, NTC2_CONFIRM, OPEN1, OPEN2, BS_DISABLE, BS_TEST_ACTIVE | live | diagnostics |
 | **BACKSTOP_TRIPPED** | latch, set-dominant, on V_SYS | set by BS_EN; survives MCU reset or hang (not total power loss); cleared by CLR_BS only while BS_EN = 0. Firmware reads it and persists it to NVS before clearing, so HA can report a trip after the fact. |
 | **BS_FAULT** | latch | set by OPEN1/OPEN2 and by M22; cleared by CLR_BS from the service menu only, while the cause is absent |
