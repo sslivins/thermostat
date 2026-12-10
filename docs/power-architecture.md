@@ -64,7 +64,7 @@ version, v3, is preserved in history at commit `c1e67c4` on this branch.
 | Profile | Verdict |
 |---|---|
 | **C direct** (Sun Peaks: Rh, C, W1, Y1, no G) | **Feasible with constraints.** Before adoption we need: an installer-verified C from the same transformer as R; the transformer VA; the headroom check (§2.3); and the total load where several thermostats share one transformer. |
-| **C via adapter** (Mercer Island: R, W, Y, G conductors, no C) | **Feasible with constraints as a concept.** It needs: an accessible C terminal at the furnace; a single transformer; no O/B and no multi-stage (§6.3); a hardware W/Y interlock **on the adapter** as well; and a bench-qualified decoder (bench §6.9). The adapter is a second board with its own failure modes (§6.5). Some of them (swapped adapter outputs, a latent single relay weld, a G relay stuck while idle) cannot be detected electrically at the thermostat; FB1 feedback (§6.6) is recommended for the rest. |
+| **C via adapter** (Mercer Island: R, W, Y, G conductors, no C) | **Feasible with constraints as a concept.** It needs: an accessible C terminal at the furnace; a single transformer; no O/B and no multi-stage (§6.3); a hardware W/Y interlock **on the adapter** as well; and a bench-qualified decoder (bench §6.5). The adapter is a second board with its own failure modes (§6.5). Some of them (swapped adapter outputs, a latent single relay weld, a G relay stuck while idle) cannot be detected electrically at the thermostat; FB1 feedback (§6.6) is recommended for the rest. |
 | **Rev A bench prototype** | **Feasible as a bench design**: thermostat board plus adapter board, powered from the bench 24 VAC through R–C. |
 | **Hold-up** (Q-C1) | **Feasible**: one 12 F 2.7 V cell with a TPS61094 gives ≥ 10.6 J usable at end of life and 0 °C, against a 6.97 J need (2.0 s ride-through + 5.5 s shutdown with one publish). Hardware limits any call to ≤ 2.0 s after PF (§3). |
 
@@ -639,7 +639,7 @@ Connector install documents could not be retrieved by automated fetch on
 | 4 | Duty or phase coding (fraction of half-cycles) | e.g. 1 of 2 / 1 of 4 half-cycles | more states (could add O/B) | needs a timing decoder (MCU or timers) at the adapter; slower; more verification | Deferred |
 | 5 | Digital serial link over YG | framed data, CRC | any number of outputs; telemetry back (relay state, adapter health); can detect M15 faults | adapter MCU and firmware; comms-loss fail-safe; most verification | **Deferred: v2 candidate if O/B or adapter feedback becomes a requirement** |
 
-**Scheme 1 parameters** [design limits, to be qualified on bench §6.9]:
+**Scheme 1 parameters** [design limits, to be qualified on bench §6.5]:
 
 - **Decoder input.** 4.7 kΩ in series with each opto LED gives 5.5 mA peak at
   20 VAC and 8.5 mA peak at 30 VAC [calculated]. Dissipation ≈ 0.1 W at 30 VAC
