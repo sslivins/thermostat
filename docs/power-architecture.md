@@ -1,6 +1,6 @@
-# Power architecture: C-powered thermostat, relay outputs and frost backstop (v5.1)
+# Power architecture: C-powered thermostat, relay outputs and frost backstop (v5.2)
 
-Status: **Gate 1, v5.1, for delta review.**
+Status: **Gate 1, v5.2, for delta review.**
 v4.1 added the supercap hold-up (§3). v4.2 and v4.3 answered control-spec R1–R11
 and Gate 1 delta review #2 (F17–F23). **v5 applies Stefan's scope decisions
 of 2026-12-10** (requirements.md at docs/gate1 `7d15069`, Functional 7, 9 and
@@ -34,23 +34,42 @@ of 2026-12-10** (requirements.md at docs/gate1 `7d15069`, Functional 7, 9 and
   alternative (§8.2).
 - The Sun Peaks transformer VA is on Stefan's site-check list (§2.3).
 
+**v5.2 folds in the lead's rulings on v5.1** (issue #1, 2026-12-10) and three
+later asks:
+
+- **Option A accepted** (Finder 50.14 type A + V_KS). No change.
+- **Hardware charge inhibit is baseline** (§2.2.1): the hold-up stops charging
+  in hardware while cool + fan is held with the backlight above 40 %. **Worst
+  case 4.04 VA** with no reliance on firmware. It acts on the charge path
+  only, so it cannot block a call or the backstop. The hold-up still reaches
+  "ready" ≤ 23.3 min in the worst governed duty cycle (§3.3).
+- **Q-F8:** backstop **on below 3.0 °C, off above 5.0 °C (± 0.7 K), confirm
+  < 7.0 °C**; the 30 °C cut-out is unchanged (§6.2).
+- **HD-17:** a new strobe **CLR_PFH** releases only TRIP_PFHOLD (the
+  post-brown-out backstop hold), leaving the installer-level latches set (§6.8).
+- **HD-16:** firmware reads both backstop NTC nodes through 10 MΩ-isolated
+  followers on the external ADC, ± 0.25 K chain accuracy (§6.7).
+- v5.1 open items 1, 2, 5, 6 and 7 move to the Gate 2 list (§10).
+
 Headline results:
 
 - **Relay life:** the **300,000-operation minimum at 1 A inductive is met by a
   published curve** (Finder 40 AC15, at 230 VAC: ≈ 7 × 10⁵ at 1 A read from
   the graph). The **1,000,000 target is supported by inference, not
   demonstrated**: no surveyed datasheet states life at 24 VAC (§5.1).
-- **Input: 4.42 VA worst case** ungoverned (charging, cool + fan, full
-  backlight) against the 4.5 VA limit, **1.8 % margin** [calculated; PF
-  estimate]. Governed: **3.49 VA** (§2.2). The force-guided K_S added 0.25 VA.
+- **Input: 4.04 VA worst case** with the baseline hardware charge inhibit
+  (cool + fan, full backlight, Wi-Fi RX), against the 4.5 VA limit: **10 %
+  margin** [calculated; PF estimate]. Without the inhibit it would be 4.42 VA.
+  Governed: **3.49 VA** with the cell ready; ≤ 3.87 VA during the ≤ 24 min
+  recharge after a power-up (§2.2).
 - The **W1 + Y1 overlap is 0 for any single fault, a contact weld included**:
   W1 and Y1 are fed by separate force-guided contacts (one NC, one NO) of the
   same EN 61810-3 type A relay (§5.3).
 - **≤ 1.624 s** from loss of 24 VAC to de-energised terminals; Y in
   ≤ 23.9 ms (§3.5). Unchanged in v5.1.
-- Frost backstop: on **4.0 °C**, off **6.0 °C**, each **± 0.7 K** worst case at
-  the sensor (±0.35 K RSS), plus a room-to-sensor offset to be measured
-  (§6.3).
+- Frost backstop: on **below 3.0 °C**, off **above 5.0 °C**, each **± 0.7 K**
+  worst case at the sensor (± 0.34 K RSS), plus a room-to-sensor offset to be
+  measured (§6.2, Q-F8).
 
 Author: hw-electronics. This is analysis only. **It authorises no physical
 work**: no purchase, no fabrication, no energising, no connection to equipment.
@@ -78,6 +97,7 @@ No number in this file is a measurement.
 | later (v5) | Relays replace MOSFET/TPSI3050 switches (Functional 10: quality and long life; the click is acceptable) | TPSI3050 drives, back-to-back MOSFETs, split Y drive, package-2 arbiter, polarity-resolved read-back, M9 overtemperature, TRIP_TEST/CLR_TEST | same |
 | later (v5) | Independent frost backstop (Freeze resilience) | — (added §6) | — |
 | later (v5.1) | Lead rulings on v5 (requirements `a2ecadd`): 4.5 VA + governor; relay-life minimum; force-guided K_S; 18 F; BS_DISABLE only; S3 + QSPI baseline | the G2RL K_S (not force-guided); the 15 F cell; "proposed" wording on 4.5 VA | power-architecture v5 on docs/gate1 (`a2ecadd`) |
+| later (v5.2) | Lead rulings on v5.1: option A; hardware charge inhibit baseline; Q-F8 backstop 3.0/5.0 °C; HD-16, HD-17 | the "any coil → charge inhibit" fallback and the governor's "CHG_INH while any coil is held" (both could hold the cell below ready for a whole long call); thresholds 4.0/6.0/8.0 °C | power-architecture v5.1 on docs/gate1 (`e693615`) |
 
 ## 1. Verdict
 
@@ -86,7 +106,7 @@ No number in this file is a measurement.
 | **v1: C direct** (Sun Peaks: Rh, C, W1, Y1, no G; any house with a spare conductor) | **Feasible with constraints.** Needed before an install: an installer-verified C from the same transformer as R; the transformer VA; the headroom check (§2.3) with the **new 4.5 VA per thermostat**; and the total load where several thermostats share a transformer (Sun Peaks has 5 zones). |
 | **Mercer Island** (R, W, Y, G, no C) | **Not supported by v1** unless a spare conductor exists in the run. It waits for the v2 adapter (§7). |
 | **Relay outputs** | **Feasible.** Every load path has two contacts in series; a force-guided K_S selects W1 or Y1. **The 300,000 minimum is met by a published curve; the 1,000,000 target is supported by inference, not demonstrated** (§5.1). Gate 2 asks Finder and Omron for 24 VAC data. |
-| **Input budget** | **Meets 4.5 VA** with 1.8 % margin (4.42 VA worst case, PF estimate; bench P1 decides). Governed 3.49 VA (§2.2). |
+| **Input budget** | **Meets 4.5 VA** with 10 % margin: **4.04 VA worst case** with the baseline hardware charge inhibit (PF estimate; bench P1 decides). Governed 3.49 VA, cell ready (§2.2). |
 | **Hold-up** | **Feasible**: the 18 F cell gives 11.1 J from the ready floor against an 8.51 J design requirement (× 1.31) (§3.2), coil holds included. |
 | **Frost backstop** | **Feasible as a hardware block** (§6). Its accuracy in room air depends on the sensor placement and self-heating, to be measured on the bench (TH3). |
 | **Rev A bench prototype** | **Feasible as a bench design**, powered from the bench 24 VAC through R–C (bench-plan v6.1). |
@@ -181,22 +201,84 @@ The buck requirement rises from 1.2 A to **1.5 A**.
 **≤ 4.5 VA worst case and ≤ 225 mA rms** at 20–30 VAC, and **about 3.5 VA in
 normal use** through a firmware charge governor.
 
-| Variant (v5.1, force-guided K_S) | Worst case | vs limit | Tag |
-|---|---|---|---|
-| Set B (chosen, §5.1), ungoverned | **4.42 VA** (charging) / 4.04 VA; **221 mA** at 20 VAC | 4.5 VA: **1.8 % margin**; 225 mA: 1.8 % | [calculated] |
-| Set B + v5 governor (backlight ≤ 50 % while ≥ 2 coils are held; CHG_INH while any coil is held) | 3.67 VA (cool + fan) | above "about 3.5" | [calculated] |
-| **Set B + v5.1 governor**: as v5, plus **backlight ≤ 25 % while all four coils are held** (cool + fan) | **3.49 VA** (cool + fan); cool 3.09 VA; heat + fan 2.97 VA | meets ≈ 3.5 VA | [calculated] |
-| Set A (G5Q for K_C and K_G), ungoverned | 3.72 VA | — | [calculated] |
-| Set A + v5.1 governor | 2.80 VA | — | [calculated] |
+Conversion used below: **1 W on the rail = 2.225 VA at the input** (buck η
+0.85, bridge + 4 %, PF 0.55) [calculated from the table above]. Charging adds
+0.170 W on the rail at +20 % I_CHG (0.378 VA).
 
-- **The ungoverned margin is thin (1.8 %)** and rests on the PF 0.55
-  [estimate]. **Bench P1 runs both modes** (governor off and on). If the
-  ungoverned measurement exceeds 4.5 VA, the fallback is to make the charge
-  inhibit a hardware gate (any coil drive → Q_CELL open), which removes 0.38 VA
-  from the worst case without firmware; lead decision if P1 needs it.
-- The governor is a firmware rule for transformer headroom; **it is not a
-  safety function**. A failed governor costs VA margin, never a call or the
-  safe state.
+| Variant (v5.2) | Worst case | vs limit | Tag |
+|---|---|---|---|
+| **Set B, ungoverned, hardware charge inhibit (baseline, §2.2.1)** | **4.04 VA**, 202 mA at 20 VAC (cool + fan, full backlight, not charging). Highest charging state: cool, full backlight, 3.84 VA; cool + fan at the 45 % inhibit corner, 4.01 VA | 4.5 VA: **10 % margin**; 225 mA: 10 % | [calculated] |
+| Set B, ungoverned, inhibit failed open (single fault) | 4.42 VA (the v5.1 figure) | still ≤ 4.5 VA (1.8 %) | [calculated] |
+| **Set B + v5.2 governor** (firmware, backlight only: ≤ 50 % while ≥ 2 coils are held, ≤ 25 % while all four are held) | **3.49 VA** with the cell ready (charger terminated); **≤ 3.87 VA** in cool + fan while the cell recharges (≤ 24.4 min after a power-up or an outage); cool 3.47 VA and heat + fan 3.35 VA while charging | ≈ 3.5 VA in normal use | [calculated] |
+| Set A (G5Q for K_C and K_G), ungoverned | 3.72 VA | — | [calculated] |
+
+- **The v5.1 governor's "CHG_INH while any coil is held" is dropped.** A long
+  call (a heat-wave cooling run, a winter heating run at Sun Peaks) could last
+  far longer than 30 min, so that rule could hold the cell below "ready" for
+  the whole call. The hardware inhibit (§2.2.1) is narrower: it acts only in
+  the one state where charging would push the input past 4.04 VA.
+- **The governor is a firmware rule for transformer headroom; it is not a
+  safety function.** A failed governor costs VA margin (back to the 4.04 VA
+  worst case), never a call or the safe state. Firmware keeps CHG_INH for the
+  hot cell only (§3.4).
+
+#### 2.2.1 Hardware charge inhibit (baseline, lead ruling on v5.1)
+
+```
+CHG_INH_HW = DRV_KS ∧ DRV_KG ∧ BL_HI            (cool + fan with a bright backlight)
+BL_HI      = backlight LED current, RC-averaged (τ ≈ 100 ms), > 40 % ± 5 % of full scale
+Q_CELL open (charging stops) = LATCH_M18 ∨ ((CHG_INH ∨ CHG_INH_HW) ∧ ¬AC_FAIL ∧ VIN_OK)
+```
+
+**Why this condition.** The non-coil load (Wi-Fi RX, CPU, panel, logic) is
+the same in every coil state; only the coils and the backlight vary.
+Charging (+0.170 W rail) fits under the 4.04 VA worst case (1.816 W rail)
+in every coil state at full backlight except cool + fan [calculated]:
+
+| State, full backlight | Rail without charge | + charge | Input VA | Charging allowed? |
+|---|---|---|---|---|
+| idle | 0.876 W | 1.046 W | 2.33 | yes |
+| heat, fan only, **backstop** | 1.240 W | 1.410 W | 3.14 | yes |
+| heat + fan | 1.500 W | 1.670 W | 3.72 | yes |
+| cool | 1.556 W | 1.726 W | 3.84 | yes |
+| cool + fan, backlight ≤ 45 % | ≤ 1.635 W | ≤ 1.805 W | ≤ 4.01 | yes |
+| **cool + fan, backlight > 45 %** | ≤ 1.816 W | — | **≤ 4.04** | **no (inhibited)** |
+
+The 40 % ± 5 % threshold [design limit] is set so the upper corner (45 %)
+still fits; the full-scale reference is the design's 100 mA backlight
+[estimate; panel not chosen], re-scaled at Gate 2 for the chosen panel.
+
+**It can never block a call or the backstop** [design claim; bench P1(c),
+P13]:
+
+1. **Its only output is the Q_CELL gate.** It has no connection to ARM, WDO,
+   Q_ARM, REQ_x, the feeds, the drives, BS_EN, the sequencer or any latch;
+   the status register reads it (bit CHG_INH_HW, §5.8), read-only.
+2. **Its inputs are taps.** DRV_KS and DRV_KG reach its CMOS gate through
+   100 kΩ each, so a shorted gate input draws ≤ 35 µA from a push-pull drive
+   line and cannot change its level. BL_HI comes from the backlight driver's
+   own sense resistor through an RC.
+3. **Its supply** is V_SYS through 100 Ω with local decoupling, so a shorted
+   package draws ≤ 34 mA and cannot pull V_SYS to the 3.10 V supervisor
+   threshold [calculated].
+4. **No call path depends on charge state.** No term of ARM, PCT_VALID,
+   NEWCLOSE_OK, COOL_FEED, HEAT_FEED or BS_EN uses "ready" or V_SUP;
+   control-spec §2.4 states calls are not delayed by `charging`.
+5. **The backstop never asserts it.** The backstop never drives K_S, so
+   DRV_KS = 0 while it calls; heat + fan with the backstop also charges.
+6. **It stops charging, never discharging.** AC_FAIL or a VIN_OK loss closes
+   Q_CELL (unless M18 is latched), so a ride-through during an inhibited call
+   gets the cell's full energy, not a body-diode-degraded share.
+
+**Single faults:**
+
+| Fault | Effect | Seen by |
+|---|---|---|
+| Stuck "inhibit" | no charging in any state; cell never ready; ride-through and the shutdown publish lost; calls and backstop unaffected; safe state unaffected (it needs no stored energy) | firmware cross-check (CHG_INH_HW = 1 with DRV_KS ∧ DRV_KG false) ≥ 2 s → `F_CHG_INH_HW` (warning); M17 after 30 min of expected-allowed charging |
+| Stuck "allow" | worst case returns to 4.42 VA (≤ 4.5 VA); the governor still caps the backlight | firmware cross-check (cool + fan, backlight > 45 %, bit 0) ≥ 2 s → `F_CHG_INH_HW` |
+| BL_HI sense open | reads dark → stuck "allow" | as above |
+| AC_FAIL override failed (inhibit never lifted on loss) | ride-through during cool + fan through the Q_CELL body diode only | bench P1(d); latent in service |
+
 - The v5.1 governor's 25 % cap during cool + fan is a visible change: UX to
   confirm (§9.1).
 - The buck must deliver **≥ 1.5 A at 3.50 V** from V_bus ≥ 8 V [design limit]
@@ -214,7 +296,7 @@ not appear in the AC rms figure.
 
 | Added load | Worst case | Tag |
 |---|---|---|
-| Thermostat (v5.1, relays) | **4.5 VA** worst case; ≈ 3.5 VA governed | [design limit, lead ruling] |
+| Thermostat (v5.2, relays) | **4.5 VA** limit; **4.04 VA** predicted worst case with the hardware charge inhibit; ≈ 3.5 VA governed | [design limit, lead ruling; calculated] |
 
 **Pass rule:** worst existing load + all thermostats on that transformer
 ≤ **0.8 × the transformer's nameplate VA** [design limit]. "Worst existing
@@ -279,7 +361,7 @@ BUCK (V_bus → 3.50 V, ≥ 1.5 A) ─ V_IN35 ─┬─ VIN ┐
                                           │      │  MODE ◄── 100 kΩ pull-up to V_SYS
                                           │      │  SUP
                                           │      └─ Q_CELL (series switch; body diode cell → SUP) ─ C_HU (one 2.7 V EDLC cell, 18 F)
-                                          │            ▲ opened by OV comparator (2.65 V, M18) ∨ CHG_INH (firmware: hot, or governor)
+                                          │            ▲ open = M18 ∨ ((CHG_INH (firmware: hot) ∨ CHG_INH_HW (§2.2.1)) ∧ ¬AC_FAIL ∧ VIN_OK)
                                           └─ VIN_OK supervisor (powered from V_IN35, push-pull, 3.0 V) ─┘
 V_SUP ─ ADC (firmware: charge state, capacitance estimate)
 NTC at C_HU (high side of its divider) ─ ADC (firmware: cell temperature)
@@ -290,10 +372,12 @@ NTC at C_HU (high side of its divider) ─ ADC (firmware: cell temperature)
 - **MODE is tied high** through 100 kΩ to V_SYS [datasheet: S23 §7.3.3]; true
   shutdown needs EN < 0.2 V **and** MODE > 0.58 V while VOUT > 1.8 V
   [datasheet: S23 §7.3.2].
-- **Charging stops** on overtemperature, on OV (M18) or under the VA governor
-  by opening **Q_CELL**. Its body diode still lets the cell discharge into SUP,
-  so a stopped charger keeps a degraded hold-up (no energy credit taken).
-  Q_CELL carries ≤ 1.4 A [design limit].
+- **Charging stops** on overtemperature (firmware CHG_INH), on OV (M18) or
+  under the hardware charge inhibit (CHG_INH_HW, §2.2.1) by opening
+  **Q_CELL**. **v5.2: AC_FAIL or a VIN_OK loss closes Q_CELL again** (except
+  after M18), so an inhibit never costs ride-through energy. The body diode
+  remains a backup discharge path (no energy credit taken for it). Q_CELL
+  carries ≤ 1.4 A [design limit].
 
 The **TPS61094** (TI, SLVSFH6C) is a buck/boost converter with supercap
 management and a VIN→VOUT bypass switch [datasheet: S23 §7.1]:
@@ -403,10 +487,24 @@ better than v4.3's × 1.21.
   2.5 V and **23.3 min** to the ready threshold [calculated:
   1.3 × 18 F × V / 40 mA]. Firmware's M17/A23 limit is **30 min** (lead
   ruling; v5: 25 min), so a healthy worst-case cell never raises it.
-- **Effect on the VA budget:** + 0.20 W at the buck input at +20 % I_CHG, so
-  4.42 VA against 4.04 VA (§2.2). The current is the same as with 15 F; only
-  the duration grows. The governor inhibits charging while coils
-  are held; charging then resumes at idle.
+- **Effect on the VA budget:** + 0.20 W at the buck input at +20 % I_CHG
+  (0.378 VA). The hardware inhibit (§2.2.1) keeps the total ≤ 4.04 VA.
+- **Time to ready with the inhibit active, worst duty cycle** (lead ruling on
+  v5.1) [calculated; bench P12]. Worst cell (23.4 F), worst I_CHG (40 mA), empty at
+  power-up, **cool + fan held for the whole 30 min** (the only state the
+  inhibit acts in), Wi-Fi RX continuous:
+  - **Governed** (the baseline firmware: backlight ≤ 25 % with all four coils
+    held, below the 35 % lower corner of BL_HI): the inhibit never asserts, so
+    **ready ≤ 23.3 min**, 6.7 min inside the 30 min limit.
+  - **Ungoverned** (governor absent or broken): charging pauses only while the
+    backlight is above 40 % ± 5 %, i.e. in UX ACTIVE (60 s after the last
+    touch). Ready ≤ 30 min holds if the backlight is bright for **≤ 6.7 min in
+    total** in that 30 min (for example ≤ 6 separate touch sessions). A user
+    who keeps the screen bright longer delays "ready"; control-spec counts
+    only charge-allowed time towards M17, so no false A23 is raised, and the
+    cost is hold-up energy only, never a call.
+  - **Every other state**, including heat + fan and the backstop, charges
+    without interruption: ready ≤ 23.3 min.
 - **"Hold-up ready"**: ready at a measured V_SUP ≥ 2.39 V; not ready below
   2.30 V (§3.7). **Calls do not wait for "ready."**
 
@@ -513,7 +611,7 @@ thermostat's timers end the call.
   test at boot (P7). With a hung MCU too (a double fault), the normal calls end
   at M1 (≤ 1.85 s after the last kick), and **the frost backstop would not be
   ended by the hold timer**; it ends when V_SYS falls (M2) or when the room
-  passes 6 °C. Stated, not claimed: a double fault.
+  passes 5 °C. Stated, not claimed: a double fault.
 - **ACS failed "AC present":** PF (V_bus < 15 V, 44–130 ms) is the backup
   start for firmware and drops COOL_FEED; the W1/G deadline then rests on
   firmware (≈ 1.13–1.23 s) and the rail supervisor. Found at boot by P7; the
@@ -557,9 +655,11 @@ Thresholds: `ac = low` below 18.7 VAC measured (released above 19.2 VAC);
 AC_FAIL cross-check bands 19.0 / 15.0 VAC; PF cross-check 21.0 / 14.0 V;
 V_SUP ready 2.39 V, not ready 2.30 V; cell charging stops at 57 °C measured.
 
-**v5 additions:** the two backstop NTC nodes (§6.5) are read by ADC through
-4.7 MΩ + 100 nF for display and plausibility only. ADC1 use: V_bus, V_AC,
-V_SUP, cell NTC, V_REF, NTC1, NTC2 = **7 of 10 channels**.
+**v5.2 (HD-16):** the baseline (S3 + QSPI panel, §8.2) uses an **external
+8-channel SPI ADC**: V_bus, V_AC, V_SUP, cell NTC, V_REF, NTC1, NTC2 = 7, with
+**1 spare** (reserved for v2, §7). The two backstop NTC nodes are read through
+10 MΩ-isolated followers (§6.7), not the v5 4.7 MΩ + 100 nF path, whose
+error from ADC input leakage was unbounded.
 
 ## 4. C loss and brown-out behaviour
 
@@ -1004,11 +1104,14 @@ read by SPI with two integrity bits (`F_READBACK_HW`).
 | **CLR_BLK** | BLOCK_W1/Y1/G, TRIP_M4, LATCH_M5, LATCH_M5b, TRIP_M6, TRIP_M8, TRIP_PFHOLD, attribution, LATCH_M18 | only while ARM = 0 | set-dominant latches still hold any present fault; found by the boot latch test |
 | **CLR_YPF** | `Y_PF`, GAP | only while PF = 0 and AC_FAIL = 0 | GAP would clear on recovery; found at boot (P7) → `F_READBACK_HW` |
 | **CLR_BS** (new) | BACKSTOP_TRIPPED; BS_FAULT (service menu only, firmware-enforced) | TRIPPED: only while BS_EN = 0. BS_FAULT: only while its cause is absent (§6.4) | TRIPPED would not latch; found by the boot test (BLK_TEST must set it and it must hold) → `F_READBACK_HW` |
+| **CLR_PFH** (v5.2, HD-17) | **TRIP_PFHOLD only** | only while AC_FAIL = 0 ∧ PF = 0 (the hold timer's cause is absent). Not ARM-gated. | TRIP_PFHOLD would not hold once AC returns: the backstop could re-arm without the 1 s qualification; found by the boot test → `F_READBACK_HW` (§6.8) |
 
 - **Boot latch test** (ARM = 0, BACKSTOP_CALL = 0): firmware **first reads and
   persists BACKSTOP_TRIPPED to NVS**, then pulses BLK_TEST, which sets every
   BLOCK, TRIP, attribution latch and BACKSTOP_TRIPPED. Firmware reads them all
-  set, clears with CLR_BLK and CLR_BS, and reads them all clear (bench I9).
+  set, **pulses CLR_PFH and reads TRIP_PFHOLD clear with every other latch
+  still set** (v5.2: proves CLR_PFH is selective), then clears with CLR_BLK
+  and CLR_BS, and reads them all clear (bench I9).
   BLK_TEST is gated to ARM = 0 ∧ BACKSTOP_CALL = 0.
 - **CLR_TEST and TRIP_TEST are removed** (they served FB1).
 
@@ -1016,7 +1119,7 @@ read by SPI with two integrity bits (`F_READBACK_HW`).
 
 | Group | Bits |
 |---|---|
-| Live, power | PF, AC_FAIL, VIN_OK, V_COIL_OK, OV comparator |
+| Live, power | PF, AC_FAIL, VIN_OK, V_COIL_OK, OV comparator, **CHG_INH_HW** (v5.2) |
 | Live, control | ARM, WDO, TEST, PRESENT_W1/Y1/G, HEAT_FEED, COOL_FEED, DRV_KM, DRV_KC, DRV_KS, DRV_KG, KS_POS |
 | Live, senses | MS, CC, CG, TS_W1, TS_Y1, TS_G, COIL_OK_KM/KC/KS/KG |
 | Live, backstop (§6.4) | BACKSTOP_CALL, BS_REQ, BS_BLOCKED, HOT1, HOT2, NTC2_CONFIRM, OPEN1, OPEN2, BS_DISABLE, BS_TEST_ACTIVE |
@@ -1041,7 +1144,7 @@ passes), **INSTALLER** (service menu). Every re-arm applies the min-off timers.
 |---|---|---|---|---|---|---|---|---|---|
 | **M1** | MCU hang, wrong task feeding, PWM or extra edges on WDI | HW: TPS3430 WDO | no falling WDI edge in 920–1360 ms, or an edge < 680 ms after the previous | ≤ 1.84 s after the last valid kick + 20 µs + t_rel 10 ms = **≤ 1.85 s** | ARM cleared | AUTO after reboot and self-test; `F_REBOOT_LOOP` rule | W1–W6 | WDO unreadable → ARM refused | **No** (intended: a hung MCU keeps the backstop) |
 | **M2** | V_SYS brown-out / POR / empty cell | HW: supervisor | V_SYS < 3.10 V ± 1.5 % | ≤ 10.1 ms | ARM powers up cleared; latches POR-cleared | AUTO (boot) | W3, R10, P8(e) | — | yes (no power) |
-| **M3** | Input power failing (gap, sag, C or R loss) | HW: AC_FAIL → COOL_FEED off, GAP, no new closes, IRQ; hold timer → ARM; FW T_C_LOST. Backup PF → `Y_PF` | AC_FAIL per §3.5 | Y ≤ 23.9 ms from the loss; W1/G/BS ≤ 1.624 s (≤ 1.693 s with a weld) | GAP, `Y_PF`, TRIP_PFHOLD | AUTO when AC_FAIL clear ≥ 1 s and V_AC ≥ 19.2 VAC. `F_PF_HW`: ACK → INSTALLER after 3 in 7 days (R3) | P3, P4, P7, P11 | AC_FAIL vs V_AC, or PF vs V_bus, disagree ≥ 1 s → `F_PF_HW`, ARM refused | new closes during AC_FAIL; **yes after TRIP_PFHOLD** |
+| **M3** | Input power failing (gap, sag, C or R loss) | HW: AC_FAIL → COOL_FEED off, GAP, no new closes, IRQ; hold timer → ARM; FW T_C_LOST. Backup PF → `Y_PF` | AC_FAIL per §3.5 | Y ≤ 23.9 ms from the loss; W1/G/BS ≤ 1.624 s (≤ 1.693 s with a weld) | GAP, `Y_PF`, TRIP_PFHOLD | AUTO when AC_FAIL clear ≥ 1 s and V_AC ≥ 19.2 VAC; TRIP_PFHOLD by **CLR_PFH**, which leaves installer latches set (§6.8). `F_PF_HW`: ACK → INSTALLER after 3 in 7 days (R3) | P3, P4, P7, P11 | AC_FAIL vs V_AC, or PF vs V_bus, disagree ≥ 1 s → `F_PF_HW`, ARM refused | new closes during AC_FAIL; **yes after TRIP_PFHOLD** |
 | **M4** | **(redefined)** Sequencer fault: K_S drive changes while K_C is driven or CC shows closed | HW: edge detector | K_S drive edge ∧ (DRV_KC ∨ ¬CC) | ≤ 20 µs → ARM clear; K_C release ≤ 10 ms. **W1+Y1 overlap 0** (force-guided NO1/NC1, any single fault); the hazard is K_S breaking load current (its AC15 life is ≈ 1 × 10⁵ at 1 A, S36). | TRIP_M4; `F_INTERLOCK` | INSTALLER | R11 | — | **yes** |
 | **M5** | K_C or K_G closed while undriven (weld, driver or feed short), or release check failed | HW: WELD_DET / release check | §5.6 | idle: 0 (nothing closes). Release fail: ≤ 79 ms after the drive drop (K_M opens) | LATCH_M5; `F_STUCK_ON` | ACK + dynamic PCT pass; a 2nd in 24 h → INSTALLER | R5 | K_C and K_G not distinguishable → all blocked | **yes** |
 | **M5b** | K_M closed while undriven | HW: MASTER_DET | ¬MS ∧ (CC ∨ CG) | 0 (channels still gate) | LATCH_M5b; `F_MASTER_SHORT` | INSTALLER | R5 | — | **yes** (lead ruling: no frost heat after M5b) |
@@ -1055,7 +1158,7 @@ passes), **INSTALLER** (service menu). Every re-arm applies the min-off timers.
 | M13 | *(retired: harvest)* | — | — | — | — | — | — | — | — |
 | **M14** | TVS open (latent: more contact wear); TVS short → looks like M5 | none / WELD_DET | — | latent / as M5 | — | — | N2 (leakage), R5 | — | as M5 |
 | **M15** | Equipment plausibility (generic, firmware) | FW | room temperature moves the wrong way for ≥ 30 min under a call (control-spec owns thresholds) | — | warning | ACK | — | not electrical | no |
-| **M16** | Open load: terminal unconnected, broken wire, input > ≈ 1 MΩ | HW: TS_x at idle | TS_x seen, K_M open | x never closes | BLOCK_x; `F_OPEN_x` | ACK + PCT | T-F16 | a high-impedance electronic input reads open | **if x = W1: yes**, and visible (§6.8) |
+| **M16** | Open load: terminal unconnected, broken wire, input > ≈ 1 MΩ | HW: TS_x at idle | TS_x seen, K_M open | x never closes | BLOCK_x; `F_OPEN_x` | ACK + PCT | T-F16 | a high-impedance electronic input reads open | **if x = W1: yes**, and visible (§6.6) |
 | **M17** | Hold-up not ready too long, hot or degraded (warning) | FW | charging > 30 min (18 F, lead ruling); cell ≥ 57 °C or NTC fault; C_est below threshold (§3.4) | — | warning; CHG_INH while hot | AUTO | P8, P11 | — | no |
 | **M18** | Cell overvoltage | HW: OV comparator → Q_CELL | > 2.65 V | ≤ 1 ms | LATCH_M18 | INSTALLER | P9 | — | no |
 | M19, M20 | *(retired v5: adapter FB1, moved to v2 §7)* | — | — | — | — | — | — | — | — |
@@ -1131,39 +1234,42 @@ cold, with the MCU, firmware, display or Wi-Fi dead, hung or in reset.**
   comparator references come from a separate 0.1 % divider chain on the same
   rail, so V_SYS cancels).
 - Computed NTC resistance [calculated: R = 10 kΩ × exp(B(1/T − 1/298.15 K))]:
-  4 °C 23.94 kΩ; 6 °C 21.91 kΩ; 8 °C 20.07 kΩ; 10 °C 18.41 kΩ; 30 °C 8.27 kΩ;
-  −30 °C 135.5 kΩ.
+  **3 °C 25.04 kΩ; 5 °C 22.90 kΩ; 7 °C 20.96 kΩ**; 10 °C 18.41 kΩ;
+  23 °C 10.92 kΩ; 30 °C 8.27 kΩ; −30 °C 135.5 kΩ (v5.1: 4 °C 23.94, 6 °C
+  21.91, 8 °C 20.07 kΩ).
 - **NTC1 (main):** two comparators drive an SR latch: **set (BS_REQ) below
-  4.0 °C, reset above 6.0 °C** (2 K hysteresis); a third comparator gives HOT1
-  (> 30 °C); a fourth gives OPEN1 (< −30 °C, i.e. an open NTC).
-- **NTC2 (confirm):** NTC2_CONFIRM below 8.0 °C; HOT2 (> 30 °C); OPEN2.
+  3.0 °C, reset above 5.0 °C** (2 K hysteresis; Q-F8); a third comparator
+  gives HOT1 (> 30 °C); a fourth gives OPEN1 (< −30 °C, i.e. an open NTC).
+- **NTC2 (confirm):** NTC2_CONFIRM below **7.0 °C**; HOT2 (> 30 °C); OPEN2.
 - **Two packages:** NTC1's comparators in one quad package, NTC2's in another,
   each with its own reference divider, so one failed package cannot both
   request and confirm.
 
-**Tolerance at the sensor** (at 4 °C; the slope is 37 mV/K at 3.3 V
-[calculated]):
+**Tolerance at the sensor** (v5.2, recomputed at 3 °C and 5 °C; slope 37.0
+and 36.6 mV/K at 3.3 V [calculated]):
 
-| Contribution | Effect |
-|---|---|
-| R25 ± 1 % | ± 0.22 K |
-| B ± 1 % | ± 0.19 K |
-| Comparator offset ± 5 mV [estimate; part at Gate 2] | ± 0.14 K |
-| 0.1 % dividers | ± 0.05 K |
-| **Worst-case sum** | **± 0.60 K** |
-| **RSS** | **± 0.33 K** |
-| Self-heating (72 µA, 0.12 mW, ≈ 1.5 mW/K dissipation constant [estimate]) | + 0.08 K (reads warm) |
+| Contribution | at 3.0 °C (on) | at 5.0 °C (off) |
+|---|---|---|
+| R25 ± 1 % | ± 0.22 K | ± 0.23 K |
+| B ± 1 % | ± 0.20 K | ± 0.19 K |
+| Comparator offset ± 5 mV [estimate; part at Gate 2] | ± 0.14 K | ± 0.14 K |
+| 0.1 % dividers | ± 0.04 K | ± 0.05 K |
+| **Worst-case sum** | **± 0.61 K** | **± 0.60 K** |
+| **RSS** | **± 0.34 K** | **± 0.33 K** |
+| Self-heating (70 µA, 0.12 mW, ≈ 1.5 mW/K dissipation constant [estimate]) | + 0.08 K (reads warm) | + 0.08 K |
 
-**Stated thresholds** [design limit]: **on at 4.0 °C ± 0.7 K, off at 6.0 °C
-± 0.7 K, at the NTC** (worst case including self-heating; ± 0.35 K RSS). The
-confirm threshold 8.0 °C ± 0.7 K keeps ≥ 2.6 K above the worst-case on
-threshold, so it never prevents a genuine call [calculated].
+**Stated thresholds** [design limit; Q-F8]: **on below 3.0 °C ± 0.7 K, off
+above 5.0 °C ± 0.7 K, at the NTC** (worst case including self-heating; ± 0.35 K
+RSS). The **confirm threshold 7.0 °C ± 0.7 K** keeps ≥ 2.6 K above the
+worst-case on threshold (3.7 °C vs 6.3 °C), so it never prevents a genuine
+call [calculated]. UX's frost floor: `FROST_SP_MIN` = 3.0 + 0.7 + 1 = 4.7 °C,
+so the 5 °C frost default stands (lead ruling Q-F8).
 
 **At the NTC is not in the room.** The enclosure dissipates 1–3 W (§8.3), so
 the NTC may read 1–3 K or more above room air [estimate]. Bench TH3 measures
 the offset at each brightness level and coil state. The thresholds are then
 trimmed by a resistor change per board revision so the **room-air** on
-threshold is about 4 °C. Until TH3, the room-air threshold is unknown and is
+threshold is about **3 °C** (Q-F8). Until TH3, the room-air threshold is unknown and is
 reported as such. UX's frost floor (`FROST_SP_MIN` = backstop on upper
 tolerance + 1 °C) should use the room-air figure once measured.
 
@@ -1233,16 +1339,21 @@ power-up and the room-air offset (TH3).
   at the edge. If it was, the test is refused (BS_TEST_ACTIVE stays low), so a
   test never interrupts a real call.
 - **Phase A (0–100 ms): cold injection.** A switch normally shorting a 22 kΩ
-  resistor in series with each NTC opens. Any room 10–30 °C then reads below
-  4 °C (≥ 30.3 kΩ vs 23.94 kΩ) [calculated]. Expect BS_REQ and NTC2_CONFIRM.
+  resistor in series with each NTC opens. Any room 10–30 °C then reads
+  between −7.2 and −1.1 °C (30.27–40.41 kΩ vs the 25.04 kΩ on threshold)
+  [calculated]: **≥ 4.1 K below the nominal on threshold, ≥ 3.4 K below its
+  −0.7 K corner**, and far below the 7.0 °C confirm. At a 35 °C room it reads
+  −0.1 °C (2.4 K margin to the corner). Expect BS_REQ and NTC2_CONFIRM.
 - **Phase B (100–200 ms): hot injection.** 4.7 kΩ is switched in parallel with
-  each NTC, which then reads > 30 °C (≤ 3.9 kΩ vs 8.27 kΩ) [calculated]. Expect
-  HOT1, HOT2, and the SR latch reset (this exercises the reset comparator).
+  each NTC. Any room 0–30 °C then reads 50.5–59.8 °C (3.00–4.04 kΩ vs 8.27 kΩ)
+  [calculated]: **≥ 20 K above the 30 °C cut-out**, and above the 5.0 °C reset.
+  Expect HOT1, HOT2, and the SR latch reset (this exercises the reset
+  comparator). (Injection values unchanged from v5.1; only the margins move.)
 - Firmware samples the status chain in each phase. A failure raises M21
   (`F_BACKSTOP_SELFTEST`, INSTALLER).
 - **Single faults in the injection switches:** the series switch stuck open
   makes NTC1 read cold permanently, but NTC2_CONFIRM still requires NTC2 below
-  8 °C, and the self-test sees BS_REQ outside the window → alarm. The parallel
+  7 °C, and the self-test sees BS_REQ outside the window → alarm. The parallel
   switch stuck closed makes the NTC read hot → inhibited and visible
   (BS_BLOCKED, HOTx at room temperature → M21).
 - Schedule: daily at idle, when BACKSTOP_CALL = 0 (control-spec owns timing).
@@ -1251,7 +1362,7 @@ power-up and the room-air offset (TH3).
 
 | Fault | Result | Bound |
 |---|---|---|
-| NTC1 comparator or latch stuck "cold" | NTC2_CONFIRM still required; with NTC2 warm (> 8 °C) no call. If NTC2 is also cold (real cold), heat runs until **HOT1/HOT2 > 30 °C** → removed, BS_FAULT latched (M22). | room ≲ 30 °C + sensor offset |
+| NTC1 comparator or latch stuck "cold" | NTC2_CONFIRM still required; with NTC2 warm (> 7 °C) no call. If NTC2 is also cold (real cold), heat runs until **HOT1/HOT2 > 30 °C** → removed, BS_FAULT latched (M22). | room ≲ 30 °C + sensor offset |
 | One package dead (outputs stuck) | the other package's HOT and CONFIRM terms bound it | as above |
 | NTC open | OPEN → BS_FAULT, visible (M21) | no call |
 | NTC short | reads hot → inhibited, visible | no call |
@@ -1268,6 +1379,66 @@ the backstop. Both are detectable by firmware while it runs: the coil within
 ≤ 1 s (COIL_OK_KC), the wire at idle (TS_W1 open-load sense, M16). With the
 MCU dead neither is reported, which is why HA's offline and cold alerts remain
 the outer layer.
+
+### 6.7 Firmware read of the backstop NTCs (HD-16)
+
+**Path.** Each NTC divider node → **10 MΩ** → a CMOS follower (one dual
+op-amp, ≤ 10 pA input bias, ≤ ± 1 mV offset [requirement; part at Gate 2]) →
+an **external SPI ADC** channel (8 channels, 12-bit, referenced to V_SYS so
+the reading is ratiometric like the comparators) [requirement; part at
+Gate 2]. NTC1 and NTC2 use one channel each (§3.7).
+
+**Why the isolation.** The comparators must not depend on the ADC. A
+follower input failed to either rail injects ≤ 3.3 V / 10 MΩ = 0.33 µA into
+the ≈ 11.7 kΩ node, a shift of ≤ 0.10 K at the threshold [calculated], inside
+the ± 0.7 K statement. Bias error is ≤ 10 pA × 10 MΩ = 0.1 mV (0.003 K).
+
+**Accuracy** [calculated from the requirements above; bench P11(e)]:
+
+| Contribution | Effect at 3–23 °C |
+|---|---|
+| ADC ± 5 LSB total (0.8 mV/LSB) | ± 0.11 K |
+| Follower offset ± 1 mV | ± 0.03 K |
+| 0.1 % divider | ± 0.05 K |
+| **Read chain, worst case** | **± 0.19 K** (stated ± 0.25 K) |
+| NTC part (R25, B) | ± 0.42 K at 3 °C; ± 0.23 K at 23 °C |
+| **Total vs the true NTC temperature** | **± 0.67 K at 3 °C; ± 0.48 K at 23 °C** |
+
+**What firmware can do with it** (control-spec owns the rules):
+
+- **M21 cross-check** against the main sensor (several K thresholds, so
+  ± 0.5 K is ample) and NTC1 vs NTC2 (both in the same air: ≤ 1.5 K apart
+  [estimate; bench TH3 sets the limit]).
+- **In-service threshold check.** Logging the ADC reading at each BS_REQ set
+  and reset edge gives each board's actual comparator thresholds to the read
+  chain's ± 0.25 K (the shared NTC error cancels), so drift can be reported.
+- **It cannot change the backstop.** The read path has no output into the
+  comparators, the latch or BS_EN.
+
+**Deferral:** the concept and limits are fixed here; the op-amp and ADC parts
+are Gate 2 (open items, §10).
+
+### 6.8 Releasing the post-brown-out backstop hold (HD-17)
+
+**Yes, it can be done** with one strobe. **CLR_PFH** (§5.8) clears
+**TRIP_PFHOLD only**:
+
+- **Gate:** AC_FAIL = 0 ∧ PF = 0, in hardware. TRIP_PFHOLD is set-dominant, so
+  a pulse during a continuing loss does nothing.
+- **Not ARM-gated.** The point is to restore the backstop while normal calls
+  stay blocked by an installer-level latch (LATCH_M5b, TRIP_M4, TRIP_M8 …).
+  Those latches are cleared only by CLR_BLK, which keeps its ARM = 0 gate,
+  and every one of them is still a term of BS_EN (§6.3), so CLR_PFH cannot
+  re-enable the backstop past a real fault.
+- **Firmware rule** (control-spec): pulse CLR_PFH once 24 VAC has been back
+  ≥ 1 s at ≥ 19.2 VAC (the M3 AUTO rule), regardless of other latches.
+- **Pin:** one more 74HC595 output (§8.2); no GPIO.
+- **Proof:** the boot latch test (§5.8) checks that CLR_PFH clears
+  TRIP_PFHOLD and nothing else; bench I9(e) and BS16.
+- **Stuck high:** TRIP_PFHOLD would release as soon as AC_FAIL clears, so the
+  backstop could re-arm without the 1 s qualification. The consequence is an
+  early heat call on returned power, not a wrong call. Found by the boot test
+  → `F_READBACK_HW`.
 
 ## 7. v2: furnace adapter (deferred)
 
@@ -1335,7 +1506,7 @@ GPIO1–10 only [datasheet: S1 Table 2-8].
 | IRQ (AC_FAIL / PF) | 1 | yes |
 | **Reset/recovery button (HD-15)** | 1 | yes; **non-strapping** (not GPIO0, so holding it at reset cannot enter download mode); pull-up, RC debounce, ESD. **It connects only to the MCU pin: no path to the relay logic, the latches or the backstop** [design limit]. |
 | Status chain SPI (SCK, MOSI, MISO) + 165 load + 595 latch | 5 | yes |
-| Strobes and low-rate outputs via a 74HC595 output register (OE held off until firmware enables it): CLR_BLK, CLR_YPF, CLR_BS, BS_TEST, TEST, BLK_TEST, CHG_INH, KS_CHECK, panel reset, touch reset, panel init SPI (bit-banged) | 0 extra | no: every strobe is hardware-gated (§5.8), and a power-up glitch is covered because latches are POR-cleared and the 595 output enable is held off |
+| Strobes and low-rate outputs via a 74HC595 output register (OE held off until firmware enables it): CLR_BLK, CLR_YPF, CLR_BS, **CLR_PFH** (v5.2), BS_TEST, TEST, BLK_TEST, CHG_INH, KS_CHECK, panel reset, touch reset, panel init SPI (bit-banged, 3) = 14 of 16 outputs (two stages) | 0 extra | no: every strobe is hardware-gated (§5.8), and a power-up glitch is covered because latches are POR-cleared and the 595 output enable is held off |
 | ADC (V_bus, V_AC, V_SUP, cell NTC, V_REF, NTC1, NTC2) | 7 | yes (GPIO1–10), or 1 CS for an external SPI ADC |
 | I²C (touch, room T/RH sensor, ambient light) + touch INT | 3 | yes |
 | Backlight PWM | 1 | yes |
@@ -1413,8 +1584,10 @@ before its room-air threshold is stated.
    inrush resistor with hardware-timed bypass, bridge, 220 µF ≥ 63 V, ≥ 60 V
    buck ≥ **1.5 A** at 3.50 V (four-kick peak 1.30 A). Hold-up TPS61094 +
    **18 F** (lead ruling). **Input ≤ 4.5 VA and ≤ 225 mA rms worst case**
-   (adopted, requirements `a2ecadd`; predicted 4.42 VA), plus the firmware
-   charge governor at ≈ 3.5 VA (predicted 3.49 VA). P1 tests both.
+   (requirements `a2ecadd`; **predicted 4.04 VA with the hardware charge
+   inhibit**), plus the firmware governor (backlight only) at ≈ 3.5 VA
+   (predicted 3.49 VA, cell ready). P1 tests ungoverned, governed and the
+   inhibit.
 3. Transformer headroom check per site with 4.5 VA per thermostat (§2.3).
 4. AC_FAIL / GAP / hold timer / V_SYS supervisor as §3.5, now also gating the
    backstop (no new closes during AC_FAIL; blocked after TRIP_PFHOLD).
@@ -1436,10 +1609,13 @@ before its room-air threshold is stated.
    idle detectors (WELD_DET, MASTER_DET); release check; dynamic PCT boot and
    daily; coil-continuity bits.
 10. No-call ≤ 8 µA; **no RC snubbers**; low-C TVS only (§5.7).
-11. Status register per §5.8 (≈ 56 bits; CLR_BLK, CLR_YPF, CLR_BS).
+11. Status register per §5.8 (≈ 57 bits incl. CHG_INH_HW; strobes CLR_BLK,
+    CLR_YPF, CLR_BS, **CLR_PFH**).
 12. Fault matrix §5.9 and timing table §5.10 are the single source.
-13. **Frost backstop per §6:** two NTCs in two comparator packages; on 4.0 °C,
-    off 6.0 °C, confirm < 8 °C, cut-out > 30 °C; not ARM-gated; status bits,
+13. **Frost backstop per §6:** two NTCs in two comparator packages; **on
+    below 3.0 °C, off above 5.0 °C (± 0.7 K), confirm < 7.0 °C** (Q-F8),
+    cut-out > 30 °C; firmware reads both nodes via isolated followers (§6.7);
+    CLR_PFH releases only the post-brown-out hold (§6.8); not ARM-gated; status bits,
     BACKSTOP_TRIPPED latch, in-service self-test; BS_DISABLE jumper.
 14. Relay life (requirements `a2ecadd`): target 1 × 10⁶; **minimum 300,000
     at 1 A inductive from a published curve: met** by K_C/K_G (Finder 40
@@ -1454,41 +1630,48 @@ before its room-air threshold is stated.
 17. Reset/recovery button on a dedicated non-strapping GPIO, no path to the
     relays or the backstop (§8.2).
 18. Debug only through an isolator when 24 VAC is connected.
+19. **Hardware charge inhibit per §2.2.1** (baseline): CHG_INH_HW = DRV_KS ∧
+    DRV_KG ∧ backlight > 40 % ± 5 %; acts on Q_CELL only; AC_FAIL or VIN_OK
+    loss closes Q_CELL; read-only status bit. Never a term of any call or
+    backstop path.
 
 ### 9.1 Changes other documents need (not edited here)
 
 | Document | Change |
 |---|---|
-| `control-spec.md` | **v5.1:** M17/A23 charge limit **30 min**; C_est threshold **9.2 F** (8.3 F retired); governor adds backlight ≤ 25 % while all four coils are held (and keeps CHG_INH while any coil is held); K_S released t_bbm after K_C at GAP (SEL_d ∧ ¬GAP: no firmware action, but don't fight it); COOL_FEED needs V_KS_PG (a V_KS fault reads as M7 → BLOCK_Y1; new timing row 18); per-relay operation counters (K_M, K_C, K_G, K_S) in NVS, reported to HA; M4 overlap claim now rests on force guidance. **From v5:** Relay timings (§5.5): t_bbm 60 ms ± 15 % for every sequencing interval; operate/release limits; no new closes during AC_FAIL. Fault rows per §5.9: **M9, M13, M19, M20 retired; M4 redefined (K_S under load); M5 = weld/idle detector; M6 deadlines ≤ 32 / ≤ 60 ms; M12 PRESENT only; new M21, M22.** Remove FB1, A75, `F_ADAPTER_*`, CLR_TEST, TRIP_TEST, MODE. Backstop: read BACKSTOP_CALL, BS_REQ, BS_BLOCKED, BS_FAULT; persist BACKSTOP_TRIPPED to NVS before clearing it with CLR_BS; alarm on BS_BLOCKED outside a test and on backstop-calling with the main sensor > 8 °C; daily BS_TEST self-test; BLK_TEST and the P7 forced AC_FAIL only with BACKSTOP_CALL = 0. Dynamic PCT boot and daily. Backlight ≤ 20 % at AC_FAIL. Firmware charge governor (§2.2; adopted). OTA restart also requires BACKSTOP_CALL = 0. Room-temperature compensation keyed on coil state as well as brightness (§8.3). |
-| `architecture.md` | **v5.1:** K_S = Finder 50.14.9.012.4220 force-guided (2 NO + 2 NC) with a V_KS boost (12 V kick / 6.6 V hold); buck ≥ 1.5 A; 18 F cell; 4.5 VA worst case (4.42 VA predicted) + governor ≈ 3.5 VA (3.49 VA predicted); W1 + Y1 overlap 0 for any single fault incl. a weld. From v5: relays replace MOSFETs; backstop block (§6); worst case 1.624 s; adapter to v2; S3 + QSPI baseline. |
-| `ux-direction.md` | **v5.1:** backlight capped at 25 % while cool + fan with K_M and K_S held (governor on; ≈ the dim-glance level), so "active" brightness is not available during that state. **From v5:** Backstop thresholds "4 °C on, 6 °C off, ± 0.7 K at the sensor; room-air value after bench TH3"; `FROST_SP_MIN` from the room-air figure; BS_DISABLE warning; "frost backstop cannot heat: W1 open" and "backstop sensor fault" messages. |
+| `control-spec.md` | **v5.2:** governor is **backlight only** (drop "CHG_INH while any coil is held"; firmware CHG_INH = hot cell only); read **CHG_INH_HW** and raise `F_CHG_INH_HW` (warning, ACK) on a ≥ 2 s mismatch with DRV_KS ∧ DRV_KG ∧ backlight (> 45 % must be 1, < 35 % must be 0); count M17 time only while the inhibit is not expected (as today: charge-allowed time). **CLR_PFH** (HD-17): pulse when AC has been back ≥ 1 s at ≥ 19.2 VAC, independent of other latches; boot latch test adds the CLR_PFH step (§5.8). Backstop thresholds 3.0/5.0 °C, confirm 7.0 °C. NTC ADC read (HD-16, §6.7): ± 0.25 K chain, ± 0.7 K absolute at 3 °C; log the reading at each BS_REQ edge. **v5.1:** M17/A23 charge limit **30 min**; C_est threshold **9.2 F** (8.3 F retired); governor adds backlight ≤ 25 % while all four coils are held (and keeps CHG_INH while any coil is held); K_S released t_bbm after K_C at GAP (SEL_d ∧ ¬GAP: no firmware action, but don't fight it); COOL_FEED needs V_KS_PG (a V_KS fault reads as M7 → BLOCK_Y1; new timing row 18); per-relay operation counters (K_M, K_C, K_G, K_S) in NVS, reported to HA; M4 overlap claim now rests on force guidance. **From v5:** Relay timings (§5.5): t_bbm 60 ms ± 15 % for every sequencing interval; operate/release limits; no new closes during AC_FAIL. Fault rows per §5.9: **M9, M13, M19, M20 retired; M4 redefined (K_S under load); M5 = weld/idle detector; M6 deadlines ≤ 32 / ≤ 60 ms; M12 PRESENT only; new M21, M22.** Remove FB1, A75, `F_ADAPTER_*`, CLR_TEST, TRIP_TEST, MODE. Backstop: read BACKSTOP_CALL, BS_REQ, BS_BLOCKED, BS_FAULT; persist BACKSTOP_TRIPPED to NVS before clearing it with CLR_BS; alarm on BS_BLOCKED outside a test and on backstop-calling with the main sensor > 8 °C; daily BS_TEST self-test; BLK_TEST and the P7 forced AC_FAIL only with BACKSTOP_CALL = 0. Dynamic PCT boot and daily. Backlight ≤ 20 % at AC_FAIL. Firmware charge governor (§2.2; adopted). OTA restart also requires BACKSTOP_CALL = 0. Room-temperature compensation keyed on coil state as well as brightness (§8.3). |
+| `architecture.md` | **v5.2:** hardware charge inhibit baseline, 4.04 VA worst case (10 % margin), governor backlight-only; backstop 3.0/5.0 °C, confirm 7.0 °C; CLR_PFH; NTC read path. **v5.1:** K_S = Finder 50.14.9.012.4220 force-guided (2 NO + 2 NC) with a V_KS boost (12 V kick / 6.6 V hold); buck ≥ 1.5 A; 18 F cell; 4.5 VA worst case (4.42 VA predicted) + governor ≈ 3.5 VA (3.49 VA predicted); W1 + Y1 overlap 0 for any single fault incl. a weld. From v5: relays replace MOSFETs; backstop block (§6); worst case 1.624 s; adapter to v2; S3 + QSPI baseline. |
+| `ux-direction.md` | **v5.2:** backstop "on below 3 °C, off above 5 °C, ± 0.7 K at the sensor; room-air value after TH3"; `FROST_SP_MIN` 4.7 °C (Q-F8, already ruled). **v5.1:** backlight capped at 25 % while cool + fan with K_M and K_S held (governor on; ≈ the dim-glance level), so "active" brightness is not available during that state. **From v5:** Backstop thresholds "4 °C on, 6 °C off, ± 0.7 K at the sensor; room-air value after bench TH3"; `FROST_SP_MIN` from the room-air figure; BS_DISABLE warning; "frost backstop cannot heat: W1 open" and "backstop sensor fault" messages. |
 | hw-mechanical | **v5.1:** K_S is a **Finder 50.14** (40 × 13 × 16.5 mm + 3.3 mm pins; replaces the G2RL); add the V_KS boost (SOT-23-class IC + ≈ 4 × 4 mm inductor) and **C_KS ≥ 2.2 mF 16 V** (≈ Ø10 × 13 mm electrolytic [estimate]); the 18 F cell is the same Ø12.5 × 30 mm can. Relay footprints: Finder 40.31 (×2), G5Q, Finder 50.14; **two backstop NTCs** on a thermally separated vented tab, away from the relays, buck, backlight and cell; cell Ø12.5 × 30 mm; BS_DISABLE jumper access; recessed reset button. |
-| `requirements.md` | None for v5.1 (a2ecadd already holds 4.5 VA + governor, the 300k/1M life wording and BS_DISABLE). Optionally record "K_S force-guided, EN 61810-3 type A" under Functional 10. |
+| `requirements.md` | v5.2: none (Q-F8 already at 9781131). v5.1: none (a2ecadd already holds 4.5 VA + governor, the 300k/1M life wording and BS_DISABLE). Optionally record "K_S force-guided, EN 61810-3 type A" under Functional 10. |
 
 ## 10. Open items
 
 - **v5 lead decisions: all ruled** (requirements `a2ecadd`): 4.5 VA + governor
   ≈ 3.5 VA; life target 1M / minimum 300k at 1 A from a published curve;
   force-guided K_S; 18 F; BS_DISABLE jumper only; S3 + QSPI baseline.
-- **v5.1 open items:**
-  1. **Gate 2 enquiry to Finder and Omron** (§5.1 item 5): electrical life at
-     24 VAC inductive (0.1–1.5 A, 2–4 × inrush, cosφ ≈ 0.4) for 40.31, 50.14,
-     G5Q and G6B; coil-resistance tolerance; Finder 50 insulation resistance.
-     Owner: lead (or Stefan); before the BOM freeze.
-  2. **K_S option B** (Finder 50.12, 5 V, type B; no V_KS boost, 25 mm tall,
-     weaker overlap claim) if mechanical rejects the 50.14 length or the lead
-     rejects the V_KS rail. Default: option A.
-  3. **VA margin 1.8 %** (4.42 vs 4.5 VA) rests on the PF 0.55 estimate. If P1
-     exceeds 4.5 VA ungoverned: a hardware charge inhibit (any coil drive →
-     Q_CELL open) saves ≈ 0.38 VA. Default: none until P1.
-  4. **TPS61094 bypass at 1.3 A** (four-kick peak): confirm in Gate 2
-     (≈ 0.195 V drop, V_SYS ≥ 3.31 V).
-  5. **18 F cell** SCCT30B186SRB: ESR and leakage figures, and availability.
-  6. Panasonic SF / Omron G7SA force-guided datasheets (not retrieved) for a
-     second source of K_S.
+- **v5.1 rulings (v5.2):** option A accepted; the hardware charge inhibit is
+  baseline (§2.2.1; resolves the 1.8 % margin); Q-F8 thresholds.
+- **Gate 2 open items (lead ruling 3 on v5.1):**
+  1. **Availability unverified for every part**, including Finder
+     50.14.9.012.4220 and the SCCT30B186SRB 18 F cell (with its ESR and
+     leakage row of S15).
+  2. **24 VAC inductive life data**: enquiry to Finder and Omron (§5.1 item 5)
+     for 40.31, 50.14, G5Q and G6B (0.1–1.5 A, 2–4 × inrush, cosφ ≈ 0.4) and
+     coil-resistance tolerance. Owner: lead (or Stefan); before the BOM
+     freeze.
+  3. **EN 61810-3 text and the Omron G7SA / Panasonic SF datasheets** were not
+     retrieved; the type A claim is Finder's. A second K_S source needs them.
+  4. **TPS61094 bypass at 1.3 A** (four-kick peak): ≈ 0.195 V drop, V_SYS
+     ≥ 3.31 V.
+  5. **Finder 50 insulation resistance** (assumed ≥ 1000 MΩ in §5.7; bench N2
+     measures the total).
+  6. **v5.2 parts:** the charge-inhibit gate and BL_HI comparator; the NTC
+     follower op-amp (≤ 10 pA, ≤ 1 mV) and the 8-channel ratiometric SPI ADC
+     (± 5 LSB); BL_HI full scale for the chosen panel.
 - **Site facts:** Sun Peaks transformer VA and how many of the 5 zone
-  thermostats and valves share it (§2.3: 22.5 VA added is likely to fail a
-  40 VA unit); zone-controller inputs; same-transformer C. Mercer Island
+  thermostats and valves share it (§2.3: 22.5 VA added at the limit, 20.2 VA
+  at the 4.04 VA prediction, is likely to fail a 40 VA unit); zone-controller inputs; same-transformer C. Mercer Island
   waits for v2.
 - **Gate 2:** buck part; PTC1, F1, TVS (≤ 150 pF, ≤ 1 µA); Q_byp timing; relay
   order codes (Finder 40.31 RT III sensitive 5 V; Finder 50.14.9.012.4220);
