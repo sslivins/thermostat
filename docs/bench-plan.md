@@ -1,17 +1,33 @@
-# Bench plan: rev A C-powered thermostat, hold-up, furnace adapter and fault matrix (draft v3)
+# Bench plan: rev A C-powered thermostat, hold-up, furnace adapter and fault matrix (draft v4)
 
-Status: **Gate 1 rework 2, after Stefan's scope change, for delta review.**
+Status: **Gate 1, v4 for delta review** (follows the lead's rulings of
+2026-12-10 and control-spec v3 §5.6 R1–R8).
 Author: hw-electronics. This is a plan. **It authorises no physical work**: no
 purchase, no fabrication, no energising.
 
-It is the companion to [power-architecture.md](power-architecture.md) v4.1.
+It is the companion to [power-architecture.md](power-architecture.md) v4.2.
 Section references to that file are written "arch §x". Task record:
 <https://github.com/sslivins/thermostat/issues/1>.
 
 Tags are as in arch. Every pass/fail limit is a **[design limit]**: a chosen
 requirement that still needs review. **No result in this file exists yet.**
 
-## 0. Changes from v2
+## 0. Changes
+
+### 0.1 Changes from v3 (v4)
+
+| v3 item | v4 | Reason |
+|---|---|---|
+| P2, P8 limits "Gate 2 tolerance"; ready at 2.35 V; ≤ 13 min; NTC 61/54 °C; C_est ±10 % | ICHG 50 mA ± 20 % and VCHG ± 2 % [datasheet]; ready at a measured 2.39 V; ≤ 16.3 min; NTC injection at 58 °C / 51 °C plus open/short; C_est ±6 % after calibration; P8 now calibrates I_CHG_cal and V_SUP | arch §3.3, §3.4, §3.7 (R6, R7) |
+| — | New **P10** restart after shutdown (R1) | arch §3.6 |
+| — | New **P11** ADC scaling, `ac = low` edge and `F_PF_HW` bands (R6) | arch §3.7 |
+| — | New **I9** boot latch test and attribution (R5); **I10** clear-strobe gating (R4) | arch §5.7 |
+| — | New **AD14 / T-F20** FB1 comparator self-test (R2, M20) | arch §6.6 |
+| AD9 "if FB1 is adopted"; T-F6 Q-M2b exception | FB1 adopted; no frost heat after M5b | lead rulings |
+| P8(e) "NTC injection" stopped charging by forced bypass | Q_CELL opens (CHG_INH) | arch §3.1 |
+| §9 logs | add the status-register dump | arch §5.7 |
+
+### 0.2 Changes from v2 (v3)
 
 | v2 item | v3 | Reason |
 |---|---|---|
@@ -260,7 +276,7 @@ separately.
   hot (after 1 h energised);
 - hold-up "ready", unless the test says "not ready".
 
-### 6.1 C input stage and hold-up (P1–P9)
+### 6.1 C input stage and hold-up (P1–P11)
 
 **Coil characterisation first.** No DUT is involved. For each FX-C coil, cold
 and hot, measure:
@@ -272,14 +288,16 @@ and hot, measure:
 | ID | Test | Pass/fail |
 |---|---|---|
 | P1 | **Input VA and current at the corners.** Worst-load state: screen full brightness, Wi-Fi TX test pattern, BLE window, all drives on, **cell charging from empty**. Then the same with the cell full. | **≤ 2.5 VA and ≤ 150 mA rms** at every corner (arch §2.2: 2.33 VA and 117 mA predicted at 20 VAC while charging). Record PF and crest factor. |
-| P2 | **Inrush.** Cold plug-in through FX-DIP at 0° and 90° phase, 20 repeats at 30 VAC, cell empty. Then cell empty and C_bulk charged. | Peak ≤ 3.5 A, I²t recorded (for the transformer and PTC1). No M8 trip, no FX-E detect, no output conduction. Cell charge current 50 mA ± the Gate 2 tolerance; the record notes that tolerance. |
+| P2 | **Inrush.** Cold plug-in through FX-DIP at 0° and 90° phase, 20 repeats at 30 VAC, cell empty. Then cell empty and C_bulk charged. | Peak ≤ 3.5 A, I²t recorded (for the transformer and PTC1). No M8 trip, no FX-E detect, no output conduction. Cell charge current **50 mA ± 20 %** (40–60 mA) [datasheet: arch S23, specified at VIN = 5 V; here VIN = 3.5 V]. |
 | P3 | **Dips and brown-outs**, R+C interruptions through FX-DIP: 1, 2 and 5 cycles; 0.5 and 0.9 s. Slow ramps 24 → 15 → 24 VAC and 24 → 10 → 24 VAC over 60 s. Each with a W1 call, a G call and a Y call (direct), and `fan` and `cool` (adapter). | **No reset** for any interruption ≤ 0.9 s with the cell ready (the firmware log is continuous). Loss to PF within the arch §3.5 range (44–130 ms) [record]. **PF → EN_YA low ≤ 50 µs**; `Y_PF` set; Y re-requested only after the compressor min-off. W1 and G requests are held through ≤ 0.9 s (the loads drop and re-pick with R, as FX-CM records). New calls refused below 18 VAC on the ramp. |
 | P4 | **C loss**: the thermostat's C lead only is opened through FX-DIP (1.1, 2.5 and 10 s, and permanent), with W1 + G, then Y (direct); and `cool` (adapter). Repeat (a) with the cell ready, (b) with the cell not ready (within 5 min of power-up), and (c) with a **test build that hangs** after PF. | (a) Firmware all-off at **T_C_LOST = 1.0 s ± 0.1 s** after PF, in the order Y → W1 → G. State persisted (checked after restore). FX-MQTT receives the alert ≤ 5.0 s after T_C_LOST. Device dark ≤ 7.5 s after PF. (b) All-off as (a); the publish may fail; A21 reported at the next boot. (c) The **hardware** clears ARM **1.2–2.0 s** after PF. **In every run, no gate is on and no channel conducts later than 2.0 s after PF** (scope on every gate and terminal; adapter mode: FX-AD outputs off ≤ 2.0 s + 60 ms). |
 | P5 | **R/C swapped** at the thermostat (= T-F13d) | no damage; PCT blocks ARM; commissioning fault; 0 FX-E detects and 0 pickups |
 | P6 | **MODE mismatch**: link DIRECT with setting ADAPTER, and the reverse (= T-F13c) | M12 safe mode ≤ 1 s; INSTALLER re-arm |
 | P7 | **Hold-timer and PF proof test** (M3). (a) Boot self-test result vs the scope. (b) FX-SH: timing C open; timing C shorted; timing R open; PF comparator forced low with V_bus actually low (stuck comparator). | (a) Self-test time within 1.2–2.0 s and equal to the scope within 10 ms. (b) C open → trips at once, so the self-test reads out of band → `F_PF_HW`, ARM refused. C shorted → ARM never allowed → `F_PF_HW`. R open → no trip by 2.0 s → `F_PF_HW`, ARM refused. Stuck comparator → ADC cross-check `F_PF_HW` ≤ 1 s. |
-| P8 | **Hold-up cell.** (a) From 0 V: measure I_CHG, the time to "ready" (2.35 V) and the termination voltage. (b) Cell isolated by its test link: constant-current discharge with FX-LOAD, 2.45 → 1.75 V, at 23 °C and at 0 °C (if a cold chamber is available; otherwise record "not tested"). (c) Firmware C_est vs the measured C. (d) V_SYS at the module during a 1.73 W peak (TX + backlight) with the cell at 1.75 V OCV and VIN removed. (e) NTC injection 61 °C, then 54 °C. (f) DCL after 72 h at 2.5 V. | (a) Termination 2.5 V within the Gate 2 tolerance, and ≤ 2.55 V in any case. Time to ready ≤ 13 min. (b) Measured C ≥ 0.9 × 12 F = 10.8 F at 23 °C. Usable energy at 23 °C ≥ 8.7 J / (0.70 × 0.95) = **13.1 J** [calculated: the new-cell energy needed to still give 8.7 J at end of life and 0 °C]. (c) C_est within ±10 % of the measured value. (d) V_SYS ≥ 3.0 V throughout; no brown-out. (e) Charging stops at 61 °C (M17), resumes at 54 °C. (f) ≤ 30 µA (arch S15). |
-| P9 | **Cell OV** (M18): test voltage injected into the OV comparator input (FX-SH). **No real overvoltage is applied to the cell.** | the series switch opens ≤ 1 ms after the injected 2.65 V; `F_HOLDUP_OV`; calls unaffected |
+| P8 | **Hold-up cell.** (a) From 0 V (below the 0.8 V ICHG test condition, so record the current there separately): measure I_CHG over 0.9–2.3 V and store it as `I_CHG_cal`; two-point V_SUP calibration (≈ 1.0 V and ≈ 2.4 V) against the DMM; the time to "ready" (measured 2.39 V) and the termination voltage. (b) Cell isolated by its test link: constant-current discharge with FX-LOAD, 2.45 → 1.75 V, at 23 °C and at 0 °C (if a cold chamber is available; otherwise record "not tested"). (c) Firmware C_est vs the measured C. (d) V_SYS at the module during a 1.73 W peak (TX + backlight) with the cell at 1.75 V OCV and VIN removed. (e) NTC injection (FX-SH resistor substitutes): 58 °C, then 51 °C; then open and short. (f) DCL after 72 h at 2.5 V. | (a) I_CHG 40–60 mA from 0.8 V up; the < 0.8 V current recorded. Termination **2.45–2.55 V** (VCHG ± 2 % [datasheet]). Time to ready ≤ **16.3 min** (and so < the 20 min M17 limit; no M17 raised). (b) Measured C ≥ 0.9 × 12 F = 10.8 F at 23 °C. Usable energy at 23 °C ≥ 8.7 J / (0.70 × 0.95) = **13.1 J** [calculated: the new-cell energy needed to still give 8.7 J at end of life and 0 °C]. (c) C_est within **±6 %** of the measured value (calibrated unit). An uncalibrated build never raises degraded. (d) V_SYS ≥ 3.0 V throughout; no brown-out. (e) At 58 °C Q_CELL opens (charge current < 1 mA), hold-up not ready, M17 raised; resumes at 51 °C. Open and short → NTC fault, treated as hot (charging stopped, M17). (f) ≤ 30 µA (arch S15). |
+| P9 | **Cell OV** (M18): test voltage injected into the OV comparator input (FX-SH). **No real overvoltage is applied to the cell.** | Q_CELL opens ≤ 1 ms after the injected 2.65 V; LATCH_M18 set and read back; `F_HOLDUP_OV`; calls unaffected |
+| P10 | **Restart after shutdown (R1, arch §3.6).** FX-DIP opens R–C (all with the cell ready): (a) restore 30 s after the device is dark; (b) restore during the publish step; (c) restore within 0–20 ms of RUN_HOLD release (FX-DIP triggered from the RUN_HOLD line, 10 phases); (d) test build that hangs with RUN_HOLD high after PF, input left off; then restore. (e) Input lost during early boot (before RUN_HOLD is set). | (a) boots with no firmware action; normal boot rules (min-off timers) in the log. (b) sequence completes, software reset ≤ 1.0 s after the last step + boot time, then a normal boot. (c) boots in every phase; **never stays dark with power present** (observe 60 s). (d) calls off by 2.0 s (hold timer); the converter runs until the cell UVLO; on restore it boots. (e) dark at once; no output conduction. EN, VIN_OK, RUN_HOLD, V_SYS captured each time. |
+| P11 | **ADC scaling (R6, arch §3.7).** (a) V_bus: bench DC injection at 10, 15, 21, 40 V (thermostat from FX-DC, comparator inputs live). (b) V_AC: one-point calibration at 24.0 VAC (meter), then a slow 24 → 17 VAC ramp and back. (c) V_SUP and NTC ratio: compare to the DMM at five points. (d) `F_PF_HW` bands: FX-SH forces PF while V_bus = 22 V, and releases it (comparator output forced high-side) while V_bus = 13 V. | (a) reading within ±0.5 V; PF trips at 15.0 ± 0.3 V and releases at 20.0 ± 0.4 V. (b) `ac = low` asserted when the meter reads 18.7 ± 0.3 VAC (calibrated), released ≤ 19.2 + 0.3 VAC; new calls refused below it, running calls continue. Uncalibrated reading within ±0.7 VAC (recorded). (c) V_SUP within ±35 mV uncalibrated, ±5 mV calibrated; NTC temperature within ±2.5 K of the reference thermometer. (d) `F_PF_HW` ≤ 1 s + 100 ms in both; ARM refused; ACK re-arm runs P7 first. |
 
 ### 6.2 No-call on electronic inputs (N1–N2)
 
@@ -288,7 +306,7 @@ and hot, measure:
 | N1 | DUT channels W1, Y1 and G (direct) and the adapter outputs Y-out and G-out (adapter mode) on every FX-E setting. Run all non-call states: boot, power cycling, PCT every tick, OTA, P3 ride-through, P4 shutdown, P7 self-test, TEST-mode self-tests. | **0 detects** (threshold and fast detectors) over 1 h per corner. Induced voltage across Rn ≤ 50 % of the lowest threshold (≤ 1.8 V rms on E4). |
 | N2 | Off-state current into each non-calling terminal, through all paths at once (senses, TS strings, switch, TVS, R–C sense), at 30 VAC and 40 °C board ambient, with the master open and closed (another channel calling) | **≤ 8.0 µA rms**, with the §3.5 guard band: reading ≤ 7.2 µA. The method and the FX-REF check are recorded. |
 
-### 6.3 Interlock, break-before-make, PCT and open-load (I1–I7)
+### 6.3 Interlock, break-before-make, PCT, open-load and status register (I1–I10)
 
 | ID | Test | Pass/fail |
 |---|---|---|
@@ -300,6 +318,8 @@ and hot, measure:
 | I6 | **Absent channel.** G with PRESENT = 0 and nothing connected; then 24 VAC applied to the absent G terminal | no fault and no "short" for the absent channel. Voltage on the absent terminal → commissioning fault, ARM refused. |
 | I7 | **Open-load discrimination** (TS_x, M16 = T-F16). For each channel and for 1, 2 and 3 present channels: load = FX-C1/C2/C3, E1–E4, **E5 (1 MΩ)**, open | Coils and E1–E4 → "loaded". Open → `F_OPEN_x`. TS margin: open ≥ 2 × threshold, loaded ≤ 0.5 × threshold (arch §5.4). E5 result recorded: it defines the high-impedance limit. **Blocking scope:** an open Y1 blocks only Y1, and a W1 call (frost heat) still runs. |
 | I8 | **Y-only unrepresentable** (adapter mode): a test build requests Y without G; then EN_YB is forced low during `cool` | the line never carries the positive half alone. EN_YA falls with EN_YB (scope, ≤ 1 µs). The adapter shows idle. |
+| I9 | **Status register and attribution (R4, R5; arch §5.7).** (a) Boot latch test: BLK_TEST, read, CLR_BLK, read. (b) Integrity bits: the chain's data line held high, then low (FX-SH). (c) For each channel x and polarity: FX-SH shorts that MOSFET (one polarity) during another channel's call; and opens it (M7) while commanded. (d) R–C interrupted mid-call (FX-DIP, 2 cycles and 0.5 s). | (a) every latch reads set, then clear. (b) `F_READBACK_HW`, ARM refused. (c) exactly the expected M6_x± or M7_x± bit set; no other channel's bit; adapter: Y1+ = Y code, Y1− = G code; firmware's scope matches arch §5.5. (d) if M6 bits set they span ≥ 2 channels and firmware classifies `F_AC_INTERRUPT` (post-trip PCT) or M3; never a single-channel short. |
+| I10 | **Clear-strobe gating (R4).** (a) With ARM = 1 and a call on, BLOCK_G set by FX-SH, then CLR_BLK pulsed and then held high (test build). (b) CLR_YPF held high through a P3 dip. (c) While PF is asserted, CLR_YPF pulsed. | (a) BLOCK_G stays set while ARM = 1 (the G channel stays off); it clears only after ARM falls. A held CLR_BLK is found by the next boot latch test (`F_READBACK_HW`). (b) `Y_PF` clears when PF releases; firmware raises `F_READBACK_HW` at the next boot (P7 forced PF). Y still waits for min-off (firmware). (c) `Y_PF` stays set. |
 
 ### 6.4 Watchdog, reset and UVLO (W1–W5)
 
@@ -314,7 +334,7 @@ TPS3430 strapped SET0 = SET1 = 1: lower window 680–920 ms, upper
 | W4 | Calls on for 8 h, normal operation | call held; every kick in the window; 0 faults |
 | W5 | The boot self-test deliberately misses one kick | WDO observed; ARM clears and is refused until the self-test passes |
 
-### 6.5 Furnace adapter (AD1–AD13)
+### 6.5 Furnace adapter (AD1–AD14)
 
 FX-AD on the bench, thermostat in MODE = ADAPTER, connected through FX-RUN.
 Corner matrix as above.
@@ -329,11 +349,12 @@ Corner matrix as above.
 | AD6 | **Adapter outputs swapped** (Y-out ↔ G-out) | not electrically detectable. Pass = the AD1 procedure finds it (blind operator). |
 | AD7 | **YG open or adapter missing.** (a) Before a call; (b) mid-call (with FB1) | (a) PCT: `F_OPEN_Y1` (M16); only the YG line is blocked; a W1 call still runs. (b) M19 `F_ADAPTER_LINK` ≤ 200 ms; the line dropped. |
 | AD8 | **YG shorted to C.** First by test-current injection into the YG-shunt OC comparator; then a **real short behind the 120 Ω limiter only** (peak ≤ 0.33 A at 30 VAC [calculated]) | M8 trip ≤ 10 µs in both; INSTALLER re-arm; no damage |
-| AD9 | **FB1 thresholds and mismatch** (if FB1 is adopted). Per-polarity YG current at 20/24/30 VAC, RUN-L and RUN-S, for: decoder only; decoder + R_SIG. Then: adapter R–C removed; a relay coil opened. | Decoder only: < I_CONF − 2 mA and > I_LINK + 2 mA. With R_SIG: > I_CONF + 2 mA (arch §6.6). 1000 decisions, 0 errors. Mismatch → M19 ≤ 200 ms. |
+| AD9 | **FB1 thresholds and mismatch** (FB1 adopted). Per-polarity YG current at 20/24/30 VAC, RUN-L and RUN-S, for: decoder only; decoder + R_SIG. Then: adapter R–C removed; a relay coil opened. | Decoder only: < I_CONF − 2 mA and > I_LINK + 2 mA. With R_SIG: > I_CONF + 2 mA (arch §6.6). 1000 decisions, 0 errors. Mismatch → M19 ≤ 200 ms. |
 | AD10 | **Adapter outputs on loads:** Y-out and G-out on FX-C1, C3 and E1–E4 | contacts close and open reliably (FX-CM). FX-E detects when on and **0 detects** when off. Off-state leakage per output ≤ 8 µA (§3.5 method and guard band). Chatter and hum on coils ≤ the baseline + 3 dB (FX-MIC). |
 | AD11 | **Adapter thermal**: 4 h in the heat box at 70 °C with `cool` continuous and FB1 active | every component ≤ its rating − 20 °C |
 | AD12 | **Power:** adapter R–C input at the corners with both outputs on | ≤ 2.5 VA (arch §2.3). Thermostat + adapter ≤ 5 VA. |
 | AD13 | **Adapter supply loss**: adapter R–C opened through FX-DIP mid-`cool` | relays drop, Y-out and G-out off. With FB1: M19. W1 unaffected. |
+| AD14 | **FB1 comparator self-test (R2, M20; arch §6.6).** (a) Boot and daily self-test, both polarities, levels L1/L2/L3, with the comparator outputs captured. (b) Attempt the injection during `fan` and during `cool` (test build). (c) Each comparator output forced stuck high, then stuck low (FX-SH); the YG OC comparator disabled. (d) YG shunt opened; shunt shorted. | (a) L1: I_LINK only; L2: I_LINK + I_CONF; L3: OC trip, ARM cleared, not counted as M8. ≤ 100 ms. (b) injection blocked by hardware (no change in the line current or comparator outputs). (c) stuck high → caught by the idle check or the first-2-cycles check: `F_FB1_SELFTEST`, `confirm_scope = line`. Stuck low → self-test fails (and M19 at the next command). OC disabled → L3 fails: YG line blocked, W1 still available, INSTALLER. (d) both → M19 at the next command. |
 
 ### 6.6 OTA reboot and rollback (O1)
 
@@ -383,7 +404,7 @@ channels are blocked after the trip, and that the others re-arm AUTO.
 | T-F5a | P | M5 | One MOSFET of a channel pair shorted (half-wave) before a call | PCT one-polarity signature; PERMIT denied; `F_STUCK_ON` |
 | T-F5b | P | M6 | Short applied across S_W1 (relay in FX-SH) **during** a Y call | trip ≤ 25 ms; overlap at the W1 terminal ≤ 25 ms, once; latched. The post-trip PCT classifies a short; all blocked. In adapter mode, the overlap at the FX-AD outputs is ≤ 85 ms. |
 | T-F5g | P | M6 | Short across S_G (direct), or QB only (adapter), **during** a W1 call | trip ≤ 25 ms; **only G (or the YG line) blocked**; W1 re-arms AUTO (fan expected whenever the master is closed) |
-| T-F6 | P | M5b | Master switch shorted | PCT "MS not seen"; `F_MASTER_SHORT`; ARM refused; no call. Frost-W1 exception only if the lead adopts Q-M2b. |
+| T-F6 | P | M5b | Master switch shorted | PCT "MS not seen"; `F_MASTER_SHORT`; ARM refused; no call, **frost heat included** (lead ruling) |
 | T-F7a | P | M5 | A channel gate-driver secondary forced on before a call | as T-F4a |
 | T-F7b | P | M6 | The same driver forced on during another channel's call | as T-F5b |
 | T-F8 | P | M5 | Channel TVS shorted | as T-F4a; no thermal event (FX-T) |
@@ -402,10 +423,13 @@ channels are blocked after the trip, and that the others re-arm AUTO.
 | T-F17 | P | M3 | Hold-timer and PF faults | = P7 |
 | T-F18 | P | M18 | Cell OV | = P9 |
 | T-F19 | P | M19 | Adapter feedback mismatch | = AD9, AD13 |
+| T-F20 | P | M20 | FB1 comparator self-test failure | = AD14 |
+| T-F21 | P | M6/M7 attribution; R4 latches | Attribution and clear gating | = I9, I10 |
+| T-F22 | P | — (R1) | Restart after shutdown | = P10 |
 | TH1 | P | M9 | see §6.8 | see §6.8 |
 
 The M1/M2 proof tests are W1, W2, W3 and W5. M15 is covered by AD5 and AD6.
-M17 is covered by P8.
+M17 is covered by P8 (and its 20 min charging trigger by P8(a) with FX-SH holding V_SUP below 2.39 V for 21 min: M17 raised at > 20 min, not before).
 
 **Double faults** are out of the single-fault contract and are not tested for
 a bound. When one is encountered, the result is recorded.
@@ -446,8 +470,10 @@ containing the revision block (§2) and:
   At least one capture per corner, plus every fault or stop event. **Every
   T-F and P3/P4/P7 test needs a capture showing the deadline.**
 - **Logs:**
-  - the DUT firmware log: power state, V_bus, V_SUP, cell temperature,
-    C_est, PCT results, fault register, fault codes and blocking scope;
+  - the DUT firmware log: power state, V_bus, V_AC, V_SUP, cell temperature,
+    C_est, `I_CHG_cal`, PCT results, the **full status-register dump** (arch
+    §5.7) before and after every fault event, fault codes and blocking scope;
+  - EN, VIN_OK and RUN_HOLD captures for P10;
   - FX-MQTT receive log;
   - power-analyser logs (V_rms, I_rms, I_pk, VA, W, PF);
   - DC energy logs (B4) and FX-LOAD logs (P8);
@@ -467,7 +493,10 @@ containing the revision block (§2) and:
 - Schematics for FX-E, FX-SH, FX-RUN and FX-DIP, at Gate 2.
 - The reference-node decision (arch §8), at Gate 2.
 - The expected T-F13e outcome, from the Gate 2 schematic.
-- The TPS61094 VCHG and ICHG tolerances (for P2 and P8 limits), at Gate 2.
-- Whether FB1 is adopted (AD9, T-F19), and Q-M2b (T-F6): lead decisions.
+- Resolved in v4: the TPS61094 VCHG (±2 %) and ICHG (±20 %) tolerances
+  [datasheet]; FB1 adopted; no frost exception after M5b (lead rulings).
+- Whether ICHG holds its tolerance at VIN = 3.5 V and below V_SUP = 0.8 V:
+  measured in P8(a).
+- The FB1 injection network and the shift-register chain, at Gate 2 (AD14, I9).
 - Availability of FX-C1–C3, the TPS61094, the SCCS30B126SRB cell, the
   TPSI3050, the TPS3430 and the adapter relays is **unverified**.
