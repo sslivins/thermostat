@@ -1,6 +1,6 @@
-# Power architecture: C-powered thermostat, relay outputs and frost backstop (v5)
+# Power architecture: C-powered thermostat, relay outputs and frost backstop (v5.1)
 
-Status: **Gate 1, for delta review.**
+Status: **Gate 1, v5.1, for delta review.**
 v4.1 added the supercap hold-up (§3). v4.2 and v4.3 answered control-spec R1–R11
 and Gate 1 delta review #2 (F17–F23). **v5 applies Stefan's scope decisions
 of 2026-12-10** (requirements.md at docs/gate1 `7d15069`, Functional 7, 9 and
@@ -17,20 +17,37 @@ of 2026-12-10** (requirements.md at docs/gate1 `7d15069`, Functional 7, 9 and
 3. **New: an independent hardware frost backstop** (§6). It has its own NTCs
    and comparators and calls W1 with the MCU dead, hung or in reset.
 
+**v5.1 folds in the lead's rulings on v5** (requirements.md at docs/gate1
+`a2ecadd`; issue #1):
+
+- **Input:** ≤ 4.5 VA worst case, plus a firmware charge governor for about
+  3.5 VA in normal use (§2.2).
+- **Relay life:** target 1,000,000 operations; minimum, backed by a published
+  curve, 300,000 at 1 A inductive; a Gate 2 enquiry to Finder and Omron for
+  24 VAC data; firmware counts operations per relay (§5.1).
+- **K_S is force-guided.** Chosen: **Finder 50.14.9.012.4220** (2 NO + 2 NC,
+  EN 61810-3 type A, 12 V coil). It needs its own 12 V kick / 6.6 V hold
+  supply, V_KS (§5.1, §5.3, §5.4).
+- **18 F hold-up cell** (SCCT30B186SRB); M17/A23 limit 30 min (§3).
+- The backstop is disabled only by the BS_DISABLE installer jumper (§6.4).
+- MCU baseline: ESP32-S3 + QSPI panel with frame memory; P4 + C6 is the
+  alternative (§8.2).
+- The Sun Peaks transformer VA is on Stefan's site-check list (§2.3).
+
 Headline results:
 
-- **1,000,000 operations at the real load is not proven by any surveyed
-  datasheet.** No surveyed small relay publishes life at 24 VAC. The best
-  evidence is the Finder 40 series AC15 curve (about 1×10⁶ operations at
-  about 0.8 A, 230 VAC), which is a much more severe duty than ours. §5.1
-  gives the honest figures and the chosen parts.
-- **The 2.5 VA input limit cannot be met with relays** (worst case
-  4.17 VA [calculated], §2.2). Proposed: **4.5 VA**, with a firmware governor
-  (≈ 3.4 VA) as the fallback. This is a lead decision.
-- The **W1 + Y1 overlap is 0 for any single fault** that keeps the relay's
-  form-C geometry, because one changeover contact selects W1 or Y1 (§5.2).
+- **Relay life:** the **300,000-operation minimum at 1 A inductive is met by a
+  published curve** (Finder 40 AC15, at 230 VAC: ≈ 7 × 10⁵ at 1 A read from
+  the graph). The **1,000,000 target is supported by inference, not
+  demonstrated**: no surveyed datasheet states life at 24 VAC (§5.1).
+- **Input: 4.42 VA worst case** ungoverned (charging, cool + fan, full
+  backlight) against the 4.5 VA limit, **1.8 % margin** [calculated; PF
+  estimate]. Governed: **3.49 VA** (§2.2). The force-guided K_S added 0.25 VA.
+- The **W1 + Y1 overlap is 0 for any single fault, a contact weld included**:
+  W1 and Y1 are fed by separate force-guided contacts (one NC, one NO) of the
+  same EN 61810-3 type A relay (§5.3).
 - **≤ 1.624 s** from loss of 24 VAC to de-energised terminals; Y in
-  ≤ 23.9 ms (§3.5).
+  ≤ 23.9 ms (§3.5). Unchanged in v5.1.
 - Frost backstop: on **4.0 °C**, off **6.0 °C**, each **± 0.7 K** worst case at
   the sensor (±0.35 K RSS), plus a room-to-sensor offset to be measured
   (§6.3).
@@ -60,6 +77,7 @@ No number in this file is a measurement.
 | later (v5) | Adapter moves to v2; v1 is C direct only | adapter board, FB1, Y/G encoding, M19, M20, A75, MODE link | power-architecture v4.3 on docs/gate1 (`7d15069`) |
 | later (v5) | Relays replace MOSFET/TPSI3050 switches (Functional 10: quality and long life; the click is acceptable) | TPSI3050 drives, back-to-back MOSFETs, split Y drive, package-2 arbiter, polarity-resolved read-back, M9 overtemperature, TRIP_TEST/CLR_TEST | same |
 | later (v5) | Independent frost backstop (Freeze resilience) | — (added §6) | — |
+| later (v5.1) | Lead rulings on v5 (requirements `a2ecadd`): 4.5 VA + governor; relay-life minimum; force-guided K_S; 18 F; BS_DISABLE only; S3 + QSPI baseline | the G2RL K_S (not force-guided); the 15 F cell; "proposed" wording on 4.5 VA | power-architecture v5 on docs/gate1 (`a2ecadd`) |
 
 ## 1. Verdict
 
@@ -67,11 +85,11 @@ No number in this file is a measurement.
 |---|---|
 | **v1: C direct** (Sun Peaks: Rh, C, W1, Y1, no G; any house with a spare conductor) | **Feasible with constraints.** Needed before an install: an installer-verified C from the same transformer as R; the transformer VA; the headroom check (§2.3) with the **new 4.5 VA per thermostat**; and the total load where several thermostats share a transformer (Sun Peaks has 5 zones). |
 | **Mercer Island** (R, W, Y, G, no C) | **Not supported by v1** unless a spare conductor exists in the run. It waits for the v2 adapter (§7). |
-| **Relay outputs** | **Feasible.** Every load path has two contacts in series, and one changeover contact selects W1 or Y1. **The ≥ 1,000,000-operation requirement is supported by inference, not demonstrated** (§5.1): lead decision. |
-| **Input budget** | **2.5 VA is not met** (worst case 4.17 VA). Proposed limit: 4.5 VA (§2.2); lead decision. |
-| **Hold-up** | **Feasible**: the 15 F cell gives 9.28 J from the ready floor against an 8.51 J design requirement (§3.2), now including the coil hold currents. |
+| **Relay outputs** | **Feasible.** Every load path has two contacts in series; a force-guided K_S selects W1 or Y1. **The 300,000 minimum is met by a published curve; the 1,000,000 target is supported by inference, not demonstrated** (§5.1). Gate 2 asks Finder and Omron for 24 VAC data. |
+| **Input budget** | **Meets 4.5 VA** with 1.8 % margin (4.42 VA worst case, PF estimate; bench P1 decides). Governed 3.49 VA (§2.2). |
+| **Hold-up** | **Feasible**: the 18 F cell gives 11.1 J from the ready floor against an 8.51 J design requirement (× 1.31) (§3.2), coil holds included. |
 | **Frost backstop** | **Feasible as a hardware block** (§6). Its accuracy in room air depends on the sensor placement and self-heating, to be measured on the bench (TH3). |
-| **Rev A bench prototype** | **Feasible as a bench design**, powered from the bench 24 VAC through R–C (bench-plan v6). |
+| **Rev A bench prototype** | **Feasible as a bench design**, powered from the bench 24 VAC through R–C (bench-plan v6.1). |
 
 ## 2. C-powered input stage
 
@@ -81,13 +99,14 @@ No number in this file is a measurement.
 R ──PTC1──┬──────────────────────── (to the relay block, via F1 and the bus shunt; §5.2)
           │
           ├─ TVS_in (R–C) ─┐
-          └─ R_inrush ∥ Q_byp ─ BRIDGE ─ C_bulk 220 µF ─ BUCK (≥ 60 V in, 3.50 V, ≥ 1.2 A) ─ TPS61094 ─ V_SYS
-C ────────────────────────┘        │                                                        └─ hold-up cell, 15 F (§3)
+          └─ R_inrush ∥ Q_byp ─ BRIDGE ─ C_bulk 220 µF ─ BUCK (≥ 60 V in, 3.50 V, ≥ 1.5 A) ─ TPS61094 ─ V_SYS
+C ────────────────────────┘        │                                                        └─ hold-up cell, 18 F (§3)
                                    ├─ PF comparator: V_bus < 15 V → COOL_FEED off + Y_PF (backup; firmware shutdown reason)
                                    └─ R–C sense (≥ 30 MΩ) → AC reference, C-present
 R, C ── own diode pair ── ACS sense (§3.5) ─ DEAD (|v| < 6.4 V for > 3.3 ms) ∨ LOWPK (no peak > 17 VAC for > 13.75 ms)
                                             = AC_FAIL → COOL_FEED off + GAP latch + IRQ + no new closes; hold timer → ARM clear 1.30–1.60 s (M3)
 V_SYS ── V_COIL boost (5.0 V, ≥ 300 mA; enabled by the V_SYS supervisor, not a GPIO) ── coil kick (§5.4)
+Q_ARM ── V_KS boost (12.0 V kick / 6.6 V hold, K_S coil only; enabled by the K_S drive; OVP ≤ 14.4 V) (§5.4)
 ```
 
 - **One supply path, plus a small hold-up.** No harvester, no adapter mode, no
@@ -98,7 +117,9 @@ V_SYS ── V_COIL boost (5.0 V, ≥ 300 mA; enabled by the V_SYS supervisor, n
   alternate half-cycles, so it is neither R nor C.
 - **Isolation of the switched outputs.** The switched terminals are isolated
   from the logic by the relays' coil-to-contact insulation (5–6 kV impulse
-  class, §5.1 table). No coil drive is referenced to a switched terminal. The
+  class, §5.1 table), and on K_S also by the contact-to-contact insulation
+  between the 24 VAC contacts and the coil-feed contacts (basic, 2500 VAC
+  dielectric [datasheet: S36]). No coil drive is referenced to a switched terminal. The
   only DC paths from the switched terminals to the logic are the ≥ 10 MΩ
   read-back strings, inside the no-call allocation (§5.7).
 - **USB and debug** connect only through an isolator while 24 VAC is connected.
@@ -113,25 +134,26 @@ V_SYS ── V_COIL boost (5.0 V, ≥ 300 mA; enabled by the V_SYS supervisor, n
   MCU. A bypass that fails open leaves the resistor in circuit, so R_inrush is
   rated ≥ 2 W [design limit]: a failed bypass costs efficiency, not safety.
 
-### 2.2 Worst-case budget (v5: with relay coils)
+### 2.2 Worst-case budget (v5.1: force-guided K_S)
 
 **Coil hold power at V_SYS** = 3.42 V (bypass, §3.1), coil resistance at
-−10 % tolerance [datasheet tolerance class; calculated]:
+−10 % tolerance [datasheet tolerance class; calculated]. K_S is held from its
+own V_KS rail at 6.6 V (§5.4); its figure is the V_SYS-side power:
 
 | Relay (role) | Part (§5.1) | Coil | Hold power at 3.42 V |
 |---|---|---|---|
 | K_M (master) | Omron G5Q-1A4 DC5 | 125 Ω, 200 mW rated [datasheet: S30] | 104 mW |
 | K_C (call contact, heat and cool) | Finder 40.31, 5 V sensitive coil | 0.5 W rated → 50 Ω [datasheet: S35; R calculated] | 260 mW |
 | K_G (fan) | Finder 40.31, 5 V sensitive coil | 50 Ω | 260 mW |
-| K_S (heat/cool steering, DPDT) | Omron G2RL-24 DC5 | 62.5 Ω, 400 mW rated [datasheet: S33] | 208 mW |
+| K_S (heat/cool steering, force-guided 2 NO + 2 NC) | Finder 50.14.9.012.4220 | 180 Ω, 0.8 W rated at 12 V [datasheet: S36]; held at **6.6 V** from V_KS (§5.4) | 269 mW in the coil; **316 mW from V_SYS** (V_KS boost η 0.85 [estimate]) |
 
 | Coil state | Relays held | Coil power |
 |---|---|---|
 | idle | none | 0 |
 | heat | K_M, K_C | 364 mW |
 | heat + fan | K_M, K_C, K_G | 624 mW |
-| cool | K_M, K_C, K_S | 572 mW |
-| **cool + fan (worst)** | K_M, K_C, K_S, K_G | **832 mW** |
+| cool | K_M, K_C, K_S | 680 mW |
+| **cool + fan (worst)** | K_M, K_C, K_S, K_G | **940 mW** (v5: 832 mW) |
 | fan only | K_M, K_G | 364 mW |
 | frost backstop | K_M, K_C | 364 mW |
 
@@ -143,46 +165,56 @@ V_SYS ── V_COIL boost (5.0 V, ≥ 300 mA; enabled by the V_SYS supervisor, n
 | Panel and backlight, full brightness | 100 mA | — | [estimate; panel not chosen] |
 | Sensors, touch, logic, watchdog, comparators, backstop | 10 mA | — | [estimate] |
 | **Non-coil subtotal** | **261 mA = 0.861 W** | 1.68 W with TX | [calculated] |
-| Coil hold, cool + fan | 0.832 W | — | [calculated, above] |
-| Coil-drive logic, kick timers, V_COIL boost quiescent | 0.010 W | — | [estimate] |
-| Coil kick (§5.4): two 50 Ω coils at 5.0 V for ≤ 150 ms, V_COIL boost η 0.85 | — | 2 × 0.556 W ÷ 0.85 = 1.31 W | [calculated] |
-| **Rail total** | **1.703 W** | **3.30 W** for ≤ 150 ms (TX + two kicks + two holds) | [calculated] |
-| Hold-up charge, only while charging (≤ 20.3 min after power-up) | 0.17 W at +20 % I_CHG, rail side → **0.20 W** at the buck input | — | [calculated] |
-| Buck DC input (η 0.85) | 2.004 W; **2.204 W while charging** | 3.88 W for ≤ 150 ms | [calculated; η estimate] |
-| **AC input**, PF 0.55 (capacitor-input bridge), + 4 % bridge loss (Q_byp closed) | **3.79 VA** not charging; **4.17 VA while charging**: 208 mA rms at 20 VAC, 139 mA at 30 VAC | — | [calculated; PF estimate] |
+| Coil hold, cool + fan | 0.940 W | — | [calculated, above] |
+| Coil-drive logic, kick timers, V_COIL and V_KS boost quiescent | 0.015 W | — | [estimate] |
+| Coil kicks (§5.4), all four overlapping (K_M and K_S at t0; K_C and K_G from t0 + t_bbm, while the first two are still kicking): K_M 0.222 W + K_C 0.556 W + K_G 0.556 W at 5.0 V via V_COIL (η 0.85) = 1.569 W; K_S 0.889 W at 12.0 V via V_KS (η 0.85) = 1.046 W | — | **2.615 W** for ≤ 99 ms | [calculated] |
+| **Rail total** | **1.816 W** | **4.31 W** for ≤ 99 ms (non-coil + TX + four kicks): **1.30 A** at V_SYS ≥ 3.31 V | [calculated] |
+| Hold-up charge, only while charging (≤ 24.4 min after power-up, 18 F) | 0.17 W at +20 % I_CHG, rail side → **0.20 W** at the buck input | — | [calculated] |
+| Buck DC input (η 0.85) | 2.137 W; **2.337 W while charging** | 5.07 W for ≤ 99 ms | [calculated; η estimate] |
+| **AC input**, PF 0.55 (capacitor-input bridge), + 4 % bridge loss (Q_byp closed) | **4.04 VA** not charging; **4.42 VA while charging**: 221 mA rms at 20 VAC, 147 mA at 30 VAC | — | [calculated; PF estimate] |
 
-**Finding: the 2.5 VA limit cannot be met with relays.** Even with the
-lowest-power parts (Set A, §5.1: 3.47 VA) and a governor, the worst case stays
-above 2.5 VA:
+**v5 peak corrected.** v5 counted two kicks (3.30 W). The sequencer allows
+four to overlap (above), so the v5 peak was understated even with the G2RL.
+The buck requirement rises from 1.2 A to **1.5 A**.
 
-| Variant | Worst case | Tag |
-|---|---|---|
-| Set B (chosen, §5.1), ungoverned | **4.17 VA** (charging) / 3.79 VA | [calculated] |
-| Set B + **governor**: backlight ≤ 50 % while ≥ 2 coils are held; charging inhibited (CHG_INH) while any coil is held | **3.42 VA** | [calculated] |
-| Set A (G5Q for K_C and K_G), ungoverned | 3.47 VA | [calculated] |
-| Set A + governor | 2.73 VA | [calculated] |
+**Limits (lead ruling on v5, requirements Functional 7 at `a2ecadd`):**
+**≤ 4.5 VA worst case and ≤ 225 mA rms** at 20–30 VAC, and **about 3.5 VA in
+normal use** through a firmware charge governor.
 
-**Proposed design limits (lead decision, replaces 2.5 VA / 150 mA):**
+| Variant (v5.1, force-guided K_S) | Worst case | vs limit | Tag |
+|---|---|---|---|
+| Set B (chosen, §5.1), ungoverned | **4.42 VA** (charging) / 4.04 VA; **221 mA** at 20 VAC | 4.5 VA: **1.8 % margin**; 225 mA: 1.8 % | [calculated] |
+| Set B + v5 governor (backlight ≤ 50 % while ≥ 2 coils are held; CHG_INH while any coil is held) | 3.67 VA (cool + fan) | above "about 3.5" | [calculated] |
+| **Set B + v5.1 governor**: as v5, plus **backlight ≤ 25 % while all four coils are held** (cool + fan) | **3.49 VA** (cool + fan); cool 3.09 VA; heat + fan 2.97 VA | meets ≈ 3.5 VA | [calculated] |
+| Set A (G5Q for K_C and K_G), ungoverned | 3.72 VA | — | [calculated] |
+| Set A + v5.1 governor | 2.80 VA | — | [calculated] |
 
-- thermostat input **≤ 4.5 VA continuous and ≤ 225 mA rms** at 20–30 VAC
-  [design limit]. Set B ungoverned has 8 % margin.
-- The PF of 0.55 is an [estimate]. **Bench P1 decides:** if Set B measures
-  above 4.5 VA, the governor becomes mandatory (≈ 3.4 VA). The governor is a
-  firmware rule; it is not a safety function.
-- The buck must deliver **≥ 1.2 A at 3.50 V** from V_bus ≥ 8 V [design limit].
-  The 150 ms peak is 3.30 W ≈ 965 mA. Candidate: a 60 V-input synchronous buck,
-  1.5 A class (for example the TI LMR36015 family) [candidate; **datasheet not
-  reviewed in this round**]. The LM5165 (150 mA) is not suitable [datasheet: S21].
+- **The ungoverned margin is thin (1.8 %)** and rests on the PF 0.55
+  [estimate]. **Bench P1 runs both modes** (governor off and on). If the
+  ungoverned measurement exceeds 4.5 VA, the fallback is to make the charge
+  inhibit a hardware gate (any coil drive → Q_CELL open), which removes 0.38 VA
+  from the worst case without firmware; lead decision if P1 needs it.
+- The governor is a firmware rule for transformer headroom; **it is not a
+  safety function**. A failed governor costs VA margin, never a call or the
+  safe state.
+- The v5.1 governor's 25 % cap during cool + fan is a visible change: UX to
+  confirm (§9.1).
+- The buck must deliver **≥ 1.5 A at 3.50 V** from V_bus ≥ 8 V [design limit]
+  (v5: 1.2 A). The 99 ms four-kick peak is 4.31 W ≈ 1.30 A. Candidate: a 60 V-input
+  synchronous buck, 1.5 A class (for example the TI LMR36015 family)
+  [candidate; **datasheet not reviewed in this round**]. The LM5165 (150 mA) is
+  not suitable [datasheet: S21]. Gate 2 also confirms that the TPS61094 bypass
+  path carries 1.3 A (150 mΩ → 0.195 V drop, V_SYS ≥ 3.31 V [calculated]).
 - PTC1 hold current rises with the input current (§2.4).
 
-The 150 ms kick and the TX peaks are carried by C_bulk and the buck. They do
+The kick and the TX peaks are carried by C_bulk and the buck. They do
 not appear in the AC rms figure.
 
 ### 2.3 Transformer headroom (to be checked per site)
 
 | Added load | Worst case | Tag |
 |---|---|---|
-| Thermostat (v5, relays) | **4.5 VA** | [design limit, proposed] |
+| Thermostat (v5.1, relays) | **4.5 VA** worst case; ≈ 3.5 VA governed | [design limit, lead ruling] |
 
 **Pass rule:** worst existing load + all thermostats on that transformer
 ≤ **0.8 × the transformer's nameplate VA** [design limit]. "Worst existing
@@ -194,11 +226,12 @@ board + gas valve + inducer relay, or board + contactor coil + blower relay.
 - Existing loads are unknown (requirements Open). They come from nameplates or
   a Gate 6 measurement, not from this file.
 - **Sun Peaks:** if all 5 zone thermostats share one transformer, they add
-  5 × 4.5 = **22.5 VA** (governed: 5 × 3.42 = 17.1 VA) [calculated]. On a
+  5 × 4.5 = **22.5 VA** (governed: 5 × 3.49 = 17.5 VA) [calculated]. On a
   40 VA transformer that leaves ≤ 9.5 VA for the zone valves or controller
   under the 0.8 rule [calculated]. **That is likely to fail** if the zone
-  valves are on the same transformer [assumption]. The site check must be done
-  before the transformer question is closed. Options if it fails: the
+  valves are on the same transformer [assumption]. **The Sun Peaks transformer
+  VA (nameplate, and which zones and valves share it) is on Stefan's
+  site-check list** (lead ruling); the question stays open until then. Options if it fails: the
   governor; a dedicated thermostat transformer (C and R from the same
   transformer still required); or one transformer per zone group.
 
@@ -237,15 +270,15 @@ state (M17). Latching relays are rejected for that reason (§5.1).
 ### 3.1 Topology
 
 Unchanged from v4.3 except that the TPSI3050 VDDP load is gone and the coil
-holds and the V_COIL boost are added on V_SYS.
+holds and the V_COIL and V_KS boosts are added on V_SYS. **v5.1: 18 F cell.**
 
 ```
-BUCK (V_bus → 3.50 V, ≥ 1.2 A) ─ V_IN35 ─┬─ VIN ┐
+BUCK (V_bus → 3.50 V, ≥ 1.5 A) ─ V_IN35 ─┬─ VIN ┐
                                           │      TPS61094 ── VOUT = V_SYS (3.3–3.45 V) ─ ESP32-S3, panel, logic, coil holds, V_COIL boost
                                           │      │  EN ◄── VIN_OK ∨ RUN_HOLD          (§3.6, R1)
                                           │      │  MODE ◄── 100 kΩ pull-up to V_SYS
                                           │      │  SUP
-                                          │      └─ Q_CELL (series switch; body diode cell → SUP) ─ C_HU (one 2.7 V EDLC cell, 15 F)
+                                          │      └─ Q_CELL (series switch; body diode cell → SUP) ─ C_HU (one 2.7 V EDLC cell, 18 F)
                                           │            ▲ opened by OV comparator (2.65 V, M18) ∨ CHG_INH (firmware: hot, or governor)
                                           └─ VIN_OK supervisor (powered from V_IN35, push-pull, 3.0 V) ─┘
 V_SUP ─ ADC (firmware: charge state, capacitance estimate)
@@ -282,10 +315,13 @@ management and a VIN→VOUT bypass switch [datasheet: S23 §7.1]:
   not justify).
 
 Gate 2 candidates: TPS61094 (**availability unverified**); KYOCERA AVX
-**SCCT30B156SRB**, 15 F, 2.7 V, +30 %/−10 %, Ø12.5 × 30 mm, DCL ≤ 50 µA,
-DC ESR ≤ 35 mΩ [datasheet: S15] (**availability unverified**).
+**SCCT30B186SRB**, **18 F** (lead ruling), 2.7 V, +30 %/−10 %, Ø12.5 × 30 mm
+(the same can as the 15 F SCCT30B156SRB) [datasheet: S15]
+(**availability unverified**). The ESR and DCL used below are the series
+figures quoted for the 15 F part in v5 (≤ 35 mΩ, ≤ 50 µA); **Gate 2 confirms
+the 18 F row of S15**.
 
-### 3.2 Sizing from the load budget (v5: with coil holds, at the ready floor)
+### 3.2 Sizing from the load budget (v5.1: 18 F, force-guided K_S)
 
 **Two energy figures, never mixed.** **E_rail** is energy delivered on V_SYS
 (bench B4 measures it). **E_cell** = E_rail / η_boost, with η_boost = 0.85
@@ -293,10 +329,13 @@ DC ESR ≤ 35 mΩ [datasheet: S15] (**availability unverified**).
 availability.
 
 **Coil state during a C loss.** AC_FAIL drops COOL_FEED at once (§3.5), so a
-cooling call releases K_C immediately; K_S and K_G (if fan) stay held until
-firmware's ordered all-off. The worst coil load during the ride-through is
-therefore **heat + fan, 624 mW** (cool + fan falls to 572 mW at AC_FAIL)
-[calculated, §2.2]. No relay may be kicked while AC_FAIL is asserted (§5.4), so
+cooling call releases K_C immediately. **v5.1: GAP also clears the K_S select
+(SEL_d, §5.3), so K_S is released t_bbm (≤ 69 ms) after K_C's drive drops.**
+Without that, cool + fan after AC_FAIL would hold K_M + K_S + K_G = 680 mW,
+above heat + fan. With it, cool + fan holds 680 mW for ≤ 70 ms and then
+364 mW (0.459 J over 1.2 s, against 0.749 J for heat + fan). The worst coil
+load during the ride-through therefore stays **heat + fan, 624 mW**
+[calculated, §2.2], and the v5 energy figures below are unchanged. No relay may be kicked while AC_FAIL is asserted (§5.4), so
 no kick energy is drawn from the cell.
 
 | Phase | Load on V_SYS | Duration | E_rail | E_cell (÷ 0.85) | Tag |
@@ -327,8 +366,8 @@ hardware fail-off.
 | Cell | Effective C, worst case (−10 % × 0.70 EOL × 0.95 at 0 °C) | Usable from the ready floor, 2.265 → 1.75 V | vs ≥ 8.51 J |
 |---|---|---|---|
 | 12 F (SCCS30B126SRB) | 7.18 F | 7.42 J | **fails** |
-| **15 F (SCCT30B156SRB, Ø12.5 × 30)** | **8.98 F** | **9.28 J** | **passes: × 1.09 over the design target, × 1.36 over the need** |
-| 18 F (SCCT30B186SRB, Ø12.5 × 30) | 10.77 F | 11.1 J | passes; longer charge |
+| 15 F (SCCT30B156SRB, Ø12.5 × 30) | 8.98 F | 9.28 J | passes, × 1.09 (v5 choice) |
+| **18 F (SCCT30B186SRB, Ø12.5 × 30), adopted** | **10.77 F** | **11.1 J** | **passes: × 1.31 over the design target, × 1.64 over the need** |
 
 [calculated: E = C_eff × (V1² − V2²) / 2.]
 
@@ -337,8 +376,11 @@ coil holds, so its peak is the highest load the cell sees: 1.495 W + TX
 (249 mA extra × 3.3 V = 0.82 W) = **2.31 W** [calculated]. At I_SUP ≤ 1.4 A
 that needs a terminal voltage ≥ 1.94 V, so an OCV ≥ 1.94 + 1.4 × 0.105 =
 **2.09 V** [calculated]. At the end of the 1.2 s ride-through, starting from
-the ready floor, the cell is at √(2.265² − 2 × 2.111 / 8.98) = **2.159 V**
-[calculated]: **69 mV of margin, which is thin.** Mitigations:
+the ready floor, the 18 F cell is at √(2.265² − 2 × 2.111 / 10.77) =
+**2.177 V** [calculated]: **87 mV of margin** (15 F: 2.159 V, 69 mV). The
+brief cool + fan tail (680 mW coils for ≤ 70 ms after AC_FAIL) peaks at
+2.37 W, needing OCV ≥ 2.14 V; the cell is then still within 10 mV of the
+ready floor (≥ 2.25 V) [calculated]. Mitigations:
 
 - firmware dims the backlight to ≤ 20 % at AC_FAIL (saves ≈ 0.26 W
   [estimate]); bench P8(d) measures the minimum V_SYS during a ride-through
@@ -347,22 +389,23 @@ the ready floor, the cell is at √(2.265² − 2 × 2.111 / 8.98) = **2.159 V**
   all relays released), not a hazard. The publish is then lost and reported at
   the next boot (A21).
 
-**Margin is smaller than v4.3** (× 1.09 against × 1.21), because the coils
-draw from the cell during the ride-through. If the lead wants v4.3's margin
-back, the 18 F can (same Ø12.5 × 30 mm) gives × 1.30 [calculated].
+**v5.1:** with the 18 F cell the margin is × 1.31 over the design target,
+better than v4.3's × 1.21.
 
 ### 3.3 Charge current and power-up inrush
 
 - **Constant-current charge at 50 mA ± 20 %** [datasheet: S23 Table 7-3,
   §6.5 ICHG_ACY; at VIN 3.5 V an assumption checked by bench P8].
 - **Start-up:** the TPS61094 pre-charges VOUT at 300 mA [datasheet: S23 §6.5,
-  I_SS], inside the buck's 1.2 A. The AC inrush is set by R_inrush into
+  I_SS], inside the buck's 1.5 A. The AC inrush is set by R_inrush into
   C_bulk (2.9 A peak), not by the cell.
-- **Time to charge (15 F):** worst case (19.5 F at 40 mA) **20.3 min** to
-  2.5 V and **19.1 min** to the ready threshold [calculated]. Firmware's
-  M17/A23 limit is **25 min** (unchanged).
+- **Time to charge (18 F):** worst case (23.4 F at 40 mA) **24.4 min** to
+  2.5 V and **23.3 min** to the ready threshold [calculated:
+  1.3 × 18 F × V / 40 mA]. Firmware's M17/A23 limit is **30 min** (lead
+  ruling; v5: 25 min), so a healthy worst-case cell never raises it.
 - **Effect on the VA budget:** + 0.20 W at the buck input at +20 % I_CHG, so
-  4.17 VA against 3.79 VA (§2.2). The governor inhibits charging while coils
+  4.42 VA against 4.04 VA (§2.2). The current is the same as with 15 F; only
+  the duration grows. The governor inhibits charging while coils
   are held; charging then resumes at idle.
 - **"Hold-up ready"**: ready at a measured V_SUP ≥ 2.39 V; not ready below
   2.30 V (§3.7). **Calls do not wait for "ready."**
@@ -382,17 +425,12 @@ Unchanged from v4.3:
 | Polarity | silkscreen and assembly drawing mark; incoming inspection | [design limit] |
 
 **Health estimate (M17):** C_est = I_CHG_cal × Δt / ΔV from 0.9 V to 2.3 V on
-calibrated units only; `F_HOLDUP_DEGRADED` when **C_est < 8.3 F**
-(unchanged; see v4.3 derivation, which used the 7.65 J target). **v5 update:**
-the 8.51 J target from the ready floor needs C_eff ≥ 8.24 F at 0 °C,
-8.67 F at room temperature, so with the ±6 % error the threshold rises to
-**C_est < 9.2 F** [calculated]. A cell at the datasheet end-of-life point
-(15 F × 0.9 × 0.7 = 9.45 F) reads ≥ 8.88 F, so **it would now false-alarm.**
-Two options for the lead: (a) the 18 F cell (EOL point 11.3 F reads ≥ 10.6 F,
-no false alarm) [calculated]; or (b) keep 15 F and the 8.3 F threshold,
-accepting that an end-of-life 15 F cell covers the need (6.81 J) but not the
-× 1.25 margin. **Recommended: (a), the 18 F cell in the same can.** Until the
-lead rules, the threshold stays 8.3 F.
+calibrated units only. The 8.51 J target from the ready floor needs
+C_eff ≥ 8.24 F at 0 °C, 8.67 F at room temperature, so with the ±6 % error
+`F_HOLDUP_DEGRADED` is raised when **C_est < 9.2 F** [calculated]. **v5.1
+(18 F adopted):** a cell at the datasheet end-of-life point
+(18 F × 0.9 × 0.7 = 11.3 F) reads ≥ 10.6 F, so **no false alarm** over the
+qualified life [calculated]. The v5 8.3 F threshold is retired.
 
 ### 3.5 Loss detection and the 2.0 s terminal deadline (F17, R11)
 
@@ -421,10 +459,12 @@ detected; bench P3 must show no FX coil dropout on such notches.
 1. **COOL_FEED off at once** and the **GAP** latch set. K_C releases
    ≤ 10 ms later (§5.5), so **Y is de-energised ≤ 10.1 ms after AC_FAIL**
    [design limit]. GAP tells firmware to restart compressor min-off from the
-   event (R11, control-spec §2.4).
+   event (R11, control-spec §2.4). **v5.1:** GAP also clears SEL_d, so K_S
+   returns to the W1 side t_bbm after K_C's drive dropped (dry, §5.3).
 2. **No new closes.** Every relay drive that is not already on is held off
    while AC_FAIL is asserted (§5.4). This includes the frost backstop. Relays
-   already held stay held (W1 and G ride through).
+   already held stay held (W1 and G ride through); K_S is the one exception
+   (item 1).
 3. **IRQ** to the MCU.
 4. Drives the **integrating hold timer**.
 
@@ -460,7 +500,7 @@ thermostat's timers end the call.
 |---|---|---|---|
 | Loss → AC_FAIL | ≤ 13.75 ms | ≤ 13.75 ms | [design limit] |
 | AC_FAIL → drive off | ≤ 0.1 ms (COOL_FEED) | ≤ 1.60 s (T_HOLD_HW max) | [design limit] |
-| Drive off → contact open (release with clamp, §5.5) | ≤ 10 ms | ≤ 10 ms | [design limit; datasheet release ≤ 3–5 ms, S30, S33, S35] |
+| Drive off → contact open (release with clamp, §5.5) | ≤ 10 ms | ≤ 10 ms | [design limit; datasheet release ≤ 3–5 ms, S30, S35] |
 | **Total** | **≤ 23.9 ms** | **≤ 1.624 s** | [calculated] |
 | Margin to 2.0 s | — | **≥ 376 ms (19 %)** | [calculated] |
 | Same, with K_C or K_G welded (K_M opens at t_bbm after the drive drop, §5.4) | ≤ 13.75 + 0.1 + 69 + 10 = **≤ 93 ms** | 13.75 ms + 1.60 s + 69 ms + 10 ms = **≤ 1.693 s** | [calculated] |
@@ -556,11 +596,16 @@ hardware (§3.6).
 
 ### 5.1 Relay survey and life verdict (Functional 10)
 
-**Requirement** (Stefan, 2026-12-10): sealed PCB relays from a major
-manufacturer, **≥ 1,000,000 operations electrical life at the real 24 VAC
-inductive load** (contactor coil, gas valve or fan relay coil: roughly
-0.1–1.5 A with inrush), with contact protection, derated rather than taken at
-the resistive rating.
+**Requirement** (requirements Functional 10 at `a2ecadd`, lead ruling on v5):
+sealed PCB relays from a major manufacturer. Electrical life at the real
+24 VAC inductive load (contactor coil, gas valve or fan relay coil: roughly
+0.1–1.5 A with inrush), with contact protection: **target 1,000,000
+operations; minimum, backed by a published curve, 300,000 operations at 1 A
+inductive** (about 17 years at an average of 2 cycles per hour on the shared
+call relay). No surveyed datasheet states life at 24 VAC, so **Gate 2 asks the
+maker for 24 VAC inductive data** before the BOM is frozen. **The heat/cool
+steering relay is force-guided.** Firmware counts operations per relay. Stuck
+or welded contacts must be detected by read-back.
 
 **What the load is** [assumption; site values unknown]: a 24 VAC coil or a
 furnace-board input. Inrush is typically 2–4 × the sealed current for an
@@ -575,8 +620,10 @@ could not be retrieved by the automated fetch, so they are not assessed):
 | Omron **G5Q-1A4** | sealed (1a version) | SPST-NO | 40 mA, 125 Ω, 200 mW; must operate 75 %; holding ≥ 40 % of rated after ≥ 100 ms at rated | 10 / 5 ms | list only, no curve: 200 k at 3 A 125 VAC resistive. Mechanical 10 M. Minimum load 10 mA at 5 VDC (P level). | S30 |
 | Omron **G5LE** | flux-tight / sealed options | SPDT / SPST | 400 mW | 10 / 5 ms | curve: ≈ 0.45 M at 1 A, 120 VAC **inductive** cosφ 0.4; ≈ 0.3 M at 2 A. 100 k minimum at rated. P level 100 mA. | S31 |
 | Omron **G6B-1114P-US** | sealed | SPST-NO | 200 mW class | — | curve at 250 VAC **inductive**: ≈ 1 M at 0.3 A, 0.3 M at 1 A, 0.1 M at 2 A. 100 k minimum at rated; mechanical 50 M. | S32 |
-| Omron **G2RL-24** | flux-tight; sealed RT III ratings "contact Omron" (**unverified**) | **DPDT** | 62.5 Ω, 400 mW; must operate 70 %; **holding ≥ 55 % of rated** after ≥ 100 ms at rated | 15 / 5 ms | not needed (K_S switches no current, §5.3). Dielectric coil–contact 5 kV; **between contacts of different poles 2,500 VAC**. | S33 |
+| Omron **G2RL-24** (v5 K_S; **rejected in v5.1: not force-guided**) | flux-tight; sealed RT III ratings "contact Omron" (**unverified**) | **DPDT** | 62.5 Ω, 400 mW; must operate 70 %; **holding ≥ 55 % of rated** after ≥ 100 ms at rated | 15 / 5 ms | not needed (K_S switches no current, §5.3). Dielectric coil–contact 5 kV; **between contacts of different poles 2,500 VAC**. | S33 |
 | Omron G5NB | flux-tight | SPST | — | — | resistive curve only (≈ 0.35 M at 1 A 125 VAC). Not selected. | S34 |
+| **Finder 50.14** (force-guided, **EN 61810-3 type A**) | **RT III wash-tight** | **2 NO + 2 NC** (…4220) or 3 NO + 1 NC, 8 A AgSnO2; every contact force-guided | **DC 12/24/48/110 V only**; 12 V: 180 Ω, 66.6 mA, 0.8 W; operate 0.75–1.2 UN (9–14.4 V); **holding 0.4 UN**; drop-out 0.1 UN | 10 / 4 ms; bounce NO/NC 2/10 ms | AC15 curve: ≈ 1 × 10⁵ at 1 A (read from the graph [estimate]); AC1 rated-load 100 k; **mechanical 10 M**. Minimum load 50 mW (5 V / 10 mA). Coil–contact reinforced, 6 kV (8 mm); **between adjacent contacts basic, 2500 VAC**; open contacts 1500 VAC. −40…+70 °C. 40 × 13 × 16.5 mm. | S36 |
+| **Finder 50.12** (force-guided, **EN 61810-3 type B**) | RT II flux-proof | 2 CO, 8 A; **only 1 NO + 1 NC (11-14 with 21-22, or 11-12 with 21-24) may be used as the force-guided pair** | **5 V available**: 35 Ω, 143 mA, 0.7 W; holding 0.4 UN | 10 / 4 ms | AC1 rated-load 100 k; mechanical 10 M; min load 500 mW (10 V / 10 mA) for AgNi | S36 |
 | **Finder 40.31** (40.51 at 5 mm pitch) | RT II standard; **RT III wash-tight option** (ordering digit D = 1) | SPST-NO or SPDT, 10 A AgNi | **sensitive DC 0.5 W** (code 7); holding 0.4 UN, drop-out 0.1 UN | 10 / 3 ms (sensitive; table values) | **AC15 curve (230 VAC): ≈ 1 × 10⁶ at ≈ 0.8 A; ≈ 3 × 10⁵ at 2 A.** AC1 rated-load life 200 k. Mechanical 20 M (40.51) / 10 M (40.31). Minimum load 300 mW (5 V / 5 mA). Coil–contact 6 kV impulse. Ambient −40…+85 °C. | S35 |
 
 **Why AC15 matters.** AC15 is the IEC 60947-5-1 utilisation category for
@@ -592,22 +639,30 @@ half-cycle draws no arc at all.
 **Verdict, honestly stated:**
 
 1. **No surveyed datasheet states electrical life at 24 VAC.**
-2. The only surveyed curve that reaches 1 × 10⁶ at an inductive current
-   ≥ 0.8 A is **Finder 40 AC15**, at 230 VAC. By the argument above, ≥ 1 × 10⁶
-   at our load is **likely [estimate]**, but it is an inference, not a
-   published figure.
-3. Taking the Omron curves at face value at 1 A inductive (at 120–250 VAC):
-   **0.3–0.45 × 10⁶**. That is the conservative published figure.
+2. **Minimum (300,000 at 1 A inductive, published curve): met by K_C and K_G.**
+   The Finder 40 AC15 curve gives ≈ 7 × 10⁵ at 1 A (read from the graph,
+   between ≈ 1 × 10⁶ at 0.8 A and ≈ 3 × 10⁵ at 2 A) [datasheet curve: S35;
+   reading an estimate], at 230 VAC. The Omron G6B curve gives 0.3 × 10⁶ at
+   1 A, 250 VAC inductive [datasheet: S32], exactly at the minimum.
+3. **Target (1,000,000): supported by inference, not demonstrated.** The only
+   surveyed curve that reaches 1 × 10⁶ at an inductive current ≥ 0.8 A is
+   Finder 40 AC15, at 230 VAC; by the argument above ≥ 1 × 10⁶ at our load is
+   **likely [estimate]**.
 4. What that means in service [calculated]: K_C carries every heat **and**
    every cool cycle. At a continuous 6 cycles per hour, 0.3 × 10⁶ lasts
    5.7 years and 1 × 10⁶ lasts 19 years; at an average of 2 cycles per hour,
    17 and 57 years.
-5. **To close the gap** (Gate 2, before the BOM is frozen): ask Finder (and
-   Omron) for 24 VAC inductive application data; or run a life test (1 × 10⁶
-   cycles at 6 s per cycle is ≈ 70 days on a fixture; **not in the bench
-   plan**, which is not authorised for it); or accept item 3. **Relay life is
-   cited, not bench-tested.**
-6. **Availability is unverified for every part.**
+5. **Gate 2 enquiry (lead ruling; before the BOM is frozen):** ask **Finder**
+   (40.31 for K_C/K_G; 50.14 for K_S) and **Omron** (G5Q for K_M; G6B as the
+   alternate) for electrical-life data at **24 VAC inductive, 0.1–1.5 A with
+   2–4 × inrush, cosφ ≈ 0.4**, with the contact TVS fitted, and for the
+   coil-resistance tolerance of the 40.31 sensitive and 50.14 12 V coils. A
+   life test (1 × 10⁶ cycles at 6 s per cycle ≈ 70 days) stays **outside the
+   bench plan**. **Relay life is cited, not bench-tested.**
+6. **Operation counters:** firmware counts closes per relay (K_M, K_C, K_G,
+   K_S) in NVS and reports them to HA, so service life is tracked against the
+   cited figures (control-spec, §9.1).
+7. **Availability is unverified for every part.**
 
 **Chosen parts (Set B)** [design limit; Gate 2 confirms]:
 
@@ -616,10 +671,20 @@ half-cycle draws no arc at all.
 | **K_M** master (dry: never makes or breaks load current in normal operation, §5.4) | Omron **G5Q-1A4 DC5** | sealed, low coil power (104 mW held); only mechanical life matters (10 M) |
 | **K_C** call contact (heat and cool) | **Finder 40.31 RT III, 5 V sensitive coil**, NO, AgNi (constructed order code 40.31.7.005.1321 — **confirm with Finder**) | the life evidence above |
 | **K_G** fan | same as K_C | same |
-| **K_S** steering (heat/cool), DPDT | Omron **G2RL-24 DC5** | two poles on one armature: pole A steers the load, pole B steers the K_C coil feed (§5.3). Switches no current. |
+| **K_S** steering (heat/cool), **force-guided** | **Finder 50.14.9.012.4220** (2 NO + 2 NC, EN 61810-3 type A, 12 V DC coil, AgSnO2, RT III) | the only surveyed force-guided relay with two NO and two NC contacts, all guided: NO1/NC1 steer the load, NO2/NC2 steer the K_C coil feed (§5.3). Switches no current (its AC15 life, ≈ 1 × 10⁵ at 1 A, is why it must stay dry; M4 enforces it). Needs the V_KS supply (§5.4). |
 
 **Set A** (G5Q for K_C and K_G as well) saves 0.7 VA (§2.2) but has only a
-resistive life list, so it is not recommended.
+resistive life list, so it does not meet the published-curve minimum and is
+not recommended.
+
+**Why the 50.14 and not the alternatives (force-guided K_S, lead ruling):**
+
+| Option | Force-guided claim | Cost | Verdict |
+|---|---|---|---|
+| **A. Finder 50.14 2 NO + 2 NC, 12 V coil (chosen)** | **All four contacts guided** (type A): W1/Y1 load pair **and** HEAT_FEED/COOL_FEED coil-feed pair | a V_KS boost (12 V kick, 6.6 V hold) and C_KS; +0.11 W hold vs the G2RL; 40 × 13 × 16.5 mm | **chosen** |
+| B. Finder 50.12 2 CO, 5 V coil | only **one** NO + NC pair may be claimed (type B). Wired as v5 (pole A = load CO, pole B = coil-feed CO), the claimable pair is **Y1 (11-14) with HEAT_FEED (21-22)**: a welded Y1 contact keeps HEAT_FEED open, so heat and the backstop can never feed K_C onto Y1. **W1 + Y1 overlap then still rests on the pole-A changeover geometry**, as in v5. | no new rail (5 V kick, 3.42 V hold = 0.68 UN, 371 mW); 29 × 12.4 × **25 mm tall** | fallback if mechanical cannot take the 50.14 length or the lead rejects V_KS |
+| C. Two separate relays | not guided to each other | — | rejected: does not meet "force-guided" |
+| D. Omron G7SA / Panasonic SF series | likely 2a2b with lower coil voltages | — | **datasheets not retrieved** (automated fetch blocked, 403); Gate 2 may revisit |
 
 **Rejected:**
 
@@ -637,13 +702,17 @@ Gate 2]. It clamps the coil's inductive kick at break, which limits the
 voltage across the opening gap. At 24 VAC the current zero ends any arc within
 8.3 ms. K_S has no TVS: it never switches current. **The protection that
 matters most is the topology:** K_M is dry, K_S is dry, and K_C/K_G switch
-only the load.
+only the load. K_S coil-feed contacts (NO2/NC2) carry the K_C coil current
+(5 V kick, 3.42 V hold, ≤ 111 mA) but never switch it (Q_KC is off whenever
+K_S moves); the 3.42 V hold is below the 50.14's 5 V minimum *switching*
+voltage, which does not apply to a contact that only carries current. The
+5 V kick wets the contact each close; bench R1 records its voltage drop.
 
 ### 5.2 Topology
 
 ```
-R ─ F1 ─ R_bus(shunt) ─[ K_M (NO) ]─ Rh_sw ─┬─[ K_C (NO) ]─ HC ─ K_S pole A COM ─ NC ─ W1
-                         TVS_M, MS            │   TVS_C, CC                          └ NO ─ Y1
+R ─ F1 ─ R_bus(shunt) ─[ K_M (NO) ]─ Rh_sw ─┬─[ K_C (NO) ]─ HC ─┬─ K_S NC1 ─ W1
+                         TVS_M, MS            │   TVS_C, CC        └─ K_S NO1 ─ Y1   (force-guided pair)
                                               └─[ K_G (NO) ]──────────────────────────── G
                                                   TVS_G, CG
 Read-back: MS across K_M, CC across K_C, CG across K_G (≥ 10 MΩ strings);
@@ -653,41 +722,59 @@ Read-back: MS across K_M, CC across K_C, CG across K_G (≥ 10 MΩ strings);
 - **Two contacts in series in every load path** (K_M plus K_C or K_G). A
   single weld therefore cannot hold a call: the other contact still opens.
 - **K_S de-energised selects W1.** The frost backstop never energises K_S.
-- **Pole A is a changeover contact**, so W1 and Y1 cannot both be connected to
-  HC at the same time while the contact keeps its form-C geometry
-  (break-before-make by construction).
+- **W1 and Y1 are fed by separate force-guided contacts** of K_S: NC1 to W1,
+  NO1 to Y1, both commons on HC. By EN 61810-3, a welded NO keeps every NC
+  open and a welded NC keeps every NO open, so W1 and Y1 are never both
+  connected to HC, even with a weld (§5.3).
 - **Master still needed?** Yes. With relays, the dominant failure is a weld.
   K_M is the second contact that contains it, and it gives the welded-contact
   read-back (§5.6) a reference. It costs 104 mW and one relay.
 
 ### 5.3 Hardware heat/cool interlock
 
-**Contact level (pole A).** One changeover contact selects W1 or Y1. Overlap of
-W1 and Y1 at the terminals is **0** for any single fault that keeps the
-form-C geometry [design limit]. A contact deformed so that it bridges NC and
-NO is outside the claim. Force-guided relays (EN 61810-3) would close that
-gap; none of the surveyed parts is force-guided. Option for the lead.
-
-**Coil level (pole B).** K_S pole B steers the K_C coil feed:
+**K_S is force-guided** (lead ruling; Finder 50.14.9.012.4220, EN 61810-3
+type A, all four contacts guided [datasheet: S36]). "Pole A" and "pole B" in
+earlier versions are now two **contact pairs**, each an NC and an NO with
+their commons joined:
 
 ```
-K_S pole B:  COM → K_C coil (+)       NC ← HEAT_FEED       NO ← COOL_FEED
+Load pair (24 VAC):   HC ─┬─ NC1 ─ W1           Coil-feed pair (logic):  K_C coil (+) ─┬─ NC2 ─ HEAT_FEED
+                          └─ NO1 ─ Y1                                                └─ NO2 ─ COOL_FEED
 K_C coil (−) → low-side driver Q_KC
 ```
+
+**What force guidance adds** (EN 61810-3: if a make contact fails to open, no
+break contact can close, and vice versa, with a contact gap ≥ 0.5 mm
+[standard; **EN 61810-3 not retrieved**; Finder states compliance, S36]):
+
+| Single fault | Guided consequence | Result | Seen by |
+|---|---|---|---|
+| NO1 (Y1) welded | NC1 (W1) and NC2 (HEAT_FEED) stay open | **heat and the backstop cannot feed K_C**; Y1 never energised by a heat request; cooling still possible | KS_POS "cool side" with K_S undriven → M7 scope: W1 blocked → BS_BLOCKED |
+| NC1 (W1) welded | NO1 (Y1) and NO2 (COOL_FEED) stay open | no cooling; heat unaffected | M7 on a cool request → BLOCK_Y1 |
+| NO2 (COOL_FEED) welded | NC1 and NC2 stay open | no heat, no backstop | KS_POS, M7 → W1 blocked |
+| NC2 (HEAT_FEED) welded | NO1 and NO2 stay open | no cooling | KS_POS, M7 → BLOCK_Y1 |
+| Contact deformed to bridge | **not possible as a single fault**: W1 and Y1 are on separate contacts, not on one blade | — | — |
+
+**W1 + Y1 overlap at the terminals is 0 for any single fault, a weld
+included** [design claim resting on the type A property, S36]. This replaces
+v5's "keeps the form-C geometry" claim.
+
+**Coil level (NO2/NC2).** The coil-feed pair steers the K_C coil feed:
 
 - K_C can be energised only when **K_S is in the position that matches the
   active feed, and** Q_KC is on. Two independent elements are needed, so no
   single driver fault energises K_C.
-- Pole A and pole B share one armature. **A K_S stuck in the wrong position
-  (welded, jammed or with an open coil) feeds K_C from the inactive feed, so
-  K_C stays open: M7 (commanded, not energised), never a wrong call.** A broken
-  actuator card that lets the poles disagree is a single fault; it is caught by
-  the terminal senses within ≤ 60 ms (M6, §5.9).
-- The K_C coil current (≈ 100 mA) wets pole B; the G2RL minimum load is 10 mA
-  [datasheet: S33].
+- **A K_S stuck in the wrong position (welded, jammed or with an open coil)
+  feeds K_C from the inactive feed, so K_C stays open: M7 (commanded, not
+  energised), never a wrong call.** With force guidance, the load pair and the
+  coil-feed pair cannot disagree through a weld. A broken guide (a mechanical
+  failure outside the standard's single-fault model) is still caught by the
+  terminal senses within ≤ 60 ms (M6, §5.9).
+- The K_C coil current (≤ 111 mA) wets the coil-feed pair; the 50.14 minimum
+  load is 50 mW (5 V / 10 mA) [datasheet: S36].
 - **Position check at idle** (dynamic PCT, §5.6): with Q_KC off, enable one
   feed and a switched 330 Ω check load (≥ 10 mA wetting); the K_C coil (+)
-  node shows which pole-B contact is made (KS_POS bit).
+  node shows which coil-feed contact is made (KS_POS bit).
 
 **Feeds and drive logic** (hardware; REQ, ARM and WDI are glitch-free,
 non-strapping GPIOs with pull-downs [datasheet: S1]):
@@ -695,8 +782,8 @@ non-strapping GPIOs with pull-downs [datasheet: S1]):
 ```
 Q_ARM      = high-side switch, on only while ARM = 1; feeds the K_S coil, the K_G coil and COOL_FEED
 HEAT_FEED  = (ARM ∧ REQ_W1 ∧ ¬REQ_Y ∧ ¬BLOCK_W1) ∨ BS_EN                  (§6.4)
-COOL_FEED  = Q_ARM ∧ REQ_Y ∧ ¬REQ_W1 ∧ ¬Y_PF ∧ ¬GAP ∧ ¬AC_FAIL ∧ ¬BLOCK_Y1 ∧ ¬BS_CALL
-SEL_d      = REQ_Y ∧ ¬REQ_W1 ∧ ¬BS_CALL                                      (K_S wanted position)
+COOL_FEED  = Q_ARM ∧ REQ_Y ∧ ¬REQ_W1 ∧ ¬Y_PF ∧ ¬GAP ∧ ¬AC_FAIL ∧ ¬BLOCK_Y1 ∧ ¬BS_CALL ∧ V_KS_PG
+SEL_d      = REQ_Y ∧ ¬REQ_W1 ∧ ¬BS_CALL ∧ ¬GAP                               (K_S wanted position; v5.1 adds ¬GAP)
 SEL        = latch of SEL_d, transparent only while K_C has been undriven ≥ t_bbm
 K_S drive  = SEL ∧ STRETCH(ARM, t_bbm)          (fed through Q_ARM)
 Q_KC on    = (HEAT_FEED ∨ COOL_FEED) ∧ STABLE(K_S drive, t_bbm) ∧ K_M driven ≥ t_bbm ∧ NEWCLOSE_OK(KC)
@@ -711,9 +798,12 @@ t_bbm = 60 ms ± 15 % (51–69 ms): guaranteed ≥ 50 ms. The single sequencing/
 - **REQ_W1 and REQ_Y both high → no call** (each term excludes the other).
 - **K_S never switches current:** it may change only after K_C has been
   undriven ≥ t_bbm (≥ K_C release ≤ 10 ms + margin), and K_C may close only
-  after the K_S drive has been stable ≥ t_bbm (≥ G2RL operate 15 ms
-  [datasheet: S33] or its diode-clamped release ≤ 40 ms [design limit,
-  bench R1], plus bounce).
+  after the K_S drive has been stable ≥ t_bbm: ≥ 50.14 operate 10 ms + NO
+  bounce 2 ms [datasheet: S36], or its diode-clamped release **≤ 35 ms**
+  [design limit, bench R1] + NC bounce 10 ms [datasheet: S36] = **≤ 45 ms**,
+  inside t_bbm min 51 ms (6 ms margin) [calculated].
+- **V_KS_PG** (V_KS above 6.0 V, §5.4) gates COOL_FEED: a failing V_KS drops
+  K_C before K_S can lose its hold (§5.4).
 - **K_M stays dry:** it closes t_bbm before any channel and opens t_bbm after
   the last channel drive drops. It breaks current only on a trip (M6, M8) or
   a weld.
@@ -724,10 +814,13 @@ t_bbm = 60 ms ± 15 % (51–69 ms): guaranteed ≥ 50 ms. The single sequencing/
   closed** → TRIP_M4 (ARM cleared, backstop blocked, INSTALLER). It detects a
   sequencer fault that would make K_S switch under load.
 - **Residual on V_SYS collapse (M2) during cooling.** All drives drop at once.
-  K_C (fast clamp) is expected to open before K_S (diode-only clamp) moves; if
-  K_S moved first, W1 would see a pulse of at most the K_C release time.
-  **≤ 5 ms [estimate]; bench R10 measures it. Zero is a target, not a claim.**
-  No W1 + Y1 overlap arises either way (pole A is a changeover).
+  K_C (fast clamp, ≤ 10 ms) opens; K_S is held by C_KS for ≥ 20 ms after its
+  supply stops (§5.4), so K_S moves after K_C by design. **The W1 pulse is
+  expected to be 0; bench R10 measures it.** The remaining exposure is a V_KS
+  output **short** (C_KS discharged at once) during cooling: K_S releases at
+  once, its coil-feed pair removes K_C's feed at the same moment, and W1 can
+  see HC for at most K_C's release time (**≤ 10 ms**) [estimate]. No W1 + Y1
+  overlap arises in either case (force-guided).
 
 ### 5.4 Coil drive, watchdog and ARM chain
 
@@ -735,15 +828,36 @@ t_bbm = 60 ms ± 15 % (51–69 ms): guaranteed ≥ 50 ms. The single sequencing/
   supervisor (not a GPIO)**. It supplies the **kick**: each coil gets 5.0 V
   for **≥ 150 ms** from its own kick monostable when its drive turns on
   (individual timers, not a shared rail).
-- **Hold:** after the kick, each coil is held from V_SYS through a low-drop
-  path: ≥ 3.05 V at the supervisor threshold (§3.5), so **≥ 61 % of rated**
-  [calculated]. That meets the G2RL's 55 % holding minimum and the G5Q (40 %)
-  and Finder (40 %) holding voltages [datasheet: S30, S33, S35]. All three
-  datasheets require the holding reduction only after ≥ 100 ms at rated
-  voltage, which the 150 ms kick gives.
+- **Hold:** after the kick, K_M, K_C and K_G are held from V_SYS through a
+  low-drop path: ≥ 3.05 V at the supervisor threshold (§3.5), so **≥ 61 % of
+  rated** [calculated]. That meets the G5Q (40 %) and Finder 40 (40 %)
+  holding voltages [datasheet: S30, S35]. Both datasheets require the holding
+  reduction only after ≥ 100 ms at rated voltage, which the 150 ms kick gives.
+- **V_KS (new in v5.1, K_S only).** A small boost from **Q_ARM** (so a hung MCU
+  or WDO removes it), enabled by the K_S drive:
+  - **kick 12.0 V ± 3 %** for ≥ 150 ms from the K_S kick monostable
+    (operate ≥ 9 V = 0.75 UN [datasheet: S36]; ≥ 11.6 V gives margin for a
+    hot coil);
+  - **hold 6.6 V ± 3 %** (0.55 UN; a switched feedback divider). The holding
+    voltage is 0.4 UN = 4.8 V [datasheet: S36], so the hold survives a coil
+    resistance rise of × 1.33 at the −3 % corner (≈ +85 K of copper rise)
+    [calculated];
+  - **OVP ≤ 14.4 V** (UMAX = 1.2 UN [datasheet: S36]) [design limit];
+  - **C_KS ≥ 2.2 mF** at the output: if V_KS stops (supply removed, boost
+    stopped), C_KS keeps the coil above the hot holding voltage (5.55 V at
+    +40 K) for ≥ 20 ms from the PG threshold [calculated: 1.76 mF (−20 %) ×
+    0.45 V / 37 mA];
+  - **V_KS_PG** = V_KS > 6.0 V, gates COOL_FEED (§5.3), so K_C releases
+    (≤ 10 ms) before K_S can drop;
+  - the K_S coil has a diode-only clamp; release ≤ 35 ms [design limit, R1].
+  - **Failure modes:** V_KS low or open → K_S cannot operate → cooling
+    unavailable (M7, BLOCK_Y1), fail-off; V_KS high → OVP; V_KS shorted → see
+    the M2 residual (§5.3). Coil power from V_SYS: 1.046 W kick, 0.316 W hold
+    (η 0.85 [estimate]).
 - **Release clamps:** K_C, K_G and K_M use diode + Zener (fast release; the
   release-time design limit is **t_rel ≤ 10 ms**, bench R1); K_S uses a diode
-  only (slow, ≤ 40 ms, so it moves after K_C on a rail collapse).
+  only (≤ 35 ms; on a supply collapse C_KS also delays it, so it moves after
+  K_C).
 - **Watchdog: TPS3430**, unchanged contract (F18) [datasheet: S19]:
   CWD open, SET0 = SET1 = 1 strapped. Window lower boundary tWDL 680 / 800 /
   920 ms, upper tWDU 1360 / 1600 / 1840 ms (min / typ / max). **Only a falling
@@ -770,11 +884,12 @@ t_bbm = 60 ms ± 15 % (51–69 ms): guaranteed ≥ 50 ms. The single sequencing/
 
 | Quantity | Value | Basis |
 |---|---|---|
-| Operate, max | G5Q 10 ms; Finder 40 (sensitive) 10 ms; G2RL 15 ms | [datasheet: S30, S35, S33] |
-| Release, max (datasheet) | G5Q 5 ms; Finder 3 ms; G2RL 5 ms | [datasheet] |
+| Operate, max | G5Q 10 ms; Finder 40 (sensitive) 10 ms; Finder 50.14 10 ms | [datasheet: S30, S35, S36] |
+| Release, max (datasheet) | G5Q 5 ms; Finder 40 3 ms; Finder 50.14 4 ms | [datasheet] |
+| Bounce, K_S | NO 2 ms, NC 10 ms | [datasheet: S36] |
 | **t_rel**, release with our clamp (K_C, K_G, K_M) | **≤ 10 ms** | [design limit; bench R1] |
-| K_S release, diode only | ≤ 40 ms | [design limit; bench R1] |
-| Kick | ≥ 150 ms at 5.0 V | [design limit] |
+| K_S release, diode only | **≤ 35 ms** (+ 10 ms NC bounce = ≤ 45 ms < t_bbm min 51 ms) | [design limit; bench R1] |
+| Kick | ≥ 150 ms at 5.0 V (K_S: 12.0 V) | [design limit] |
 | **t_bbm** | **60 ms ± 15 % (51–69 ms)**; the single value for the K_M lead, the K_M lag, the K_S change and K_S settling | [design limit] |
 | t_seen (sense persistence) | 18–22 ms | [design limit] |
 | t_gate (mismatch detectors armed after K_M closes) | 22.5–27.5 ms | [design limit] |
@@ -834,12 +949,13 @@ idle detector outputs plus TS_x.
 **Dynamic PCT** (boot and daily, idle, K_M open, BACKSTOP_CALL = 0): actuate
 each relay in turn with K_M open and check the matching sense changes on
 operate and returns on release (K_M: MS; K_C: CC; K_G: CG; K_S: KS_POS via
-pole B). This proves coil, driver, kick, operate and release for every relay.
+the NO2/NC2 coil-feed pair). This proves coil, driver, kick, operate and release for every relay.
 No terminal is energised: with K_M open, only the ≥ 10 MΩ strings conduct.
 
 **During a call:** the energised terminal must show TS seen, and the other
-selected-by-K_S terminal must not. A wrong terminal (poles A and B disagree)
-→ M6.
+selected-by-K_S terminal must not. A wrong terminal (the K_S load and
+coil-feed pairs disagree: a broken guide, outside the type A single-fault
+model) → M6.
 
 **Coil continuity (new, answers UX v7 (a)).** Each coil carries a ≤ 50 µA
 bias at idle from V_SYS through a resistor, far below any must-operate
@@ -860,14 +976,14 @@ once** [design limit; basis unchanged: FX-E4 220 kΩ, 1.8 V ÷ 220 kΩ].
 
 | Path | Allocation | Basis |
 |---|---|---|
-| Open relay contact (≥ 1000 MΩ insulation resistance) | ≤ 0.1 µA | [datasheet: S30, S33 1000 MΩ; 30 V / 1000 MΩ = 0.03 µA] |
+| Open relay contact (≥ 1000 MΩ insulation resistance) | ≤ 0.1 µA | [datasheet: S30 1000 MΩ; 30 V / 1000 MΩ = 0.03 µA. Finder 40/50 insulation resistance **not stated in the retrieved data**: assumed ≥ 1000 MΩ, Gate 2 enquiry; bench N2 measures the total] |
 | Read-back strings, ≥ 10 MΩ | ≤ 3 µA | [calculated] |
 | TVS across K_C (and K_M in series when K_M is open): ≤ 150 pF, ≤ 1 µA DC | ≤ 2 µA | 150 pF at 60 Hz = 17.7 MΩ → 1.7 µA at 30 VAC [calculated] |
 | R–C sense (≥ 30 MΩ) | ≤ 1 µA | [calculated] |
 | **Margin** | **≥ 1.9 µA** | [calculated] |
 
-K_S has no TVS. The non-selected pole-A terminal sees HC only through an open
-contact. The coil-continuity bias (§5.6) is on the coil side, insulated from
+K_S has no TVS. The non-selected load terminal sees HC only through an open
+K_S contact (NC1 or NO1). The coil-continuity bias (§5.6) is on the coil side, insulated from
 the contacts (5–6 kV), and adds nothing.
 
 **Residual miswire:** a call conductor landed on the C terminal draws the
@@ -926,11 +1042,11 @@ passes), **INSTALLER** (service menu). Every re-arm applies the min-off timers.
 | **M1** | MCU hang, wrong task feeding, PWM or extra edges on WDI | HW: TPS3430 WDO | no falling WDI edge in 920–1360 ms, or an edge < 680 ms after the previous | ≤ 1.84 s after the last valid kick + 20 µs + t_rel 10 ms = **≤ 1.85 s** | ARM cleared | AUTO after reboot and self-test; `F_REBOOT_LOOP` rule | W1–W6 | WDO unreadable → ARM refused | **No** (intended: a hung MCU keeps the backstop) |
 | **M2** | V_SYS brown-out / POR / empty cell | HW: supervisor | V_SYS < 3.10 V ± 1.5 % | ≤ 10.1 ms | ARM powers up cleared; latches POR-cleared | AUTO (boot) | W3, R10, P8(e) | — | yes (no power) |
 | **M3** | Input power failing (gap, sag, C or R loss) | HW: AC_FAIL → COOL_FEED off, GAP, no new closes, IRQ; hold timer → ARM; FW T_C_LOST. Backup PF → `Y_PF` | AC_FAIL per §3.5 | Y ≤ 23.9 ms from the loss; W1/G/BS ≤ 1.624 s (≤ 1.693 s with a weld) | GAP, `Y_PF`, TRIP_PFHOLD | AUTO when AC_FAIL clear ≥ 1 s and V_AC ≥ 19.2 VAC. `F_PF_HW`: ACK → INSTALLER after 3 in 7 days (R3) | P3, P4, P7, P11 | AC_FAIL vs V_AC, or PF vs V_bus, disagree ≥ 1 s → `F_PF_HW`, ARM refused | new closes during AC_FAIL; **yes after TRIP_PFHOLD** |
-| **M4** | **(redefined)** Sequencer fault: K_S drive changes while K_C is driven or CC shows closed | HW: edge detector | K_S drive edge ∧ (DRV_KC ∨ ¬CC) | ≤ 20 µs → ARM clear; K_C release ≤ 10 ms. **W1+Y1 overlap 0** (pole A changeover); the hazard is K_S breaking load current. | TRIP_M4; `F_INTERLOCK` | INSTALLER | R11 | — | **yes** |
+| **M4** | **(redefined)** Sequencer fault: K_S drive changes while K_C is driven or CC shows closed | HW: edge detector | K_S drive edge ∧ (DRV_KC ∨ ¬CC) | ≤ 20 µs → ARM clear; K_C release ≤ 10 ms. **W1+Y1 overlap 0** (force-guided NO1/NC1, any single fault); the hazard is K_S breaking load current (its AC15 life is ≈ 1 × 10⁵ at 1 A, S36). | TRIP_M4; `F_INTERLOCK` | INSTALLER | R11 | — | **yes** |
 | **M5** | K_C or K_G closed while undriven (weld, driver or feed short), or release check failed | HW: WELD_DET / release check | §5.6 | idle: 0 (nothing closes). Release fail: ≤ 79 ms after the drive drop (K_M opens) | LATCH_M5; `F_STUCK_ON` | ACK + dynamic PCT pass; a 2nd in 24 h → INSTALLER | R5 | K_C and K_G not distinguishable → all blocked | **yes** |
 | **M5b** | K_M closed while undriven | HW: MASTER_DET | ¬MS ∧ (CC ∨ CG) | 0 (channels still gate) | LATCH_M5b; `F_MASTER_SHORT` | INSTALLER | R5 | — | **yes** (lead ruling: no frost heat after M5b) |
-| **M6** | Uncommanded or wrong terminal during a call: K_G closed while undriven; K_C closed while undriven during a G call; poles A/B disagree | HW: mismatch on CC/CG and TS_x, armed after t_gate | e.g. CG not seen with K_G undriven; TS_Y1 seen during heat | drive fault: ≤ t_seen 22 + t_rel 10 = **≤ 32 ms**. Weld: TRIP_M6 drops K_M at once → **≤ 32 ms**. Wrong terminal at call start: ≤ t_gate 27.5 + 22 + 10 = **≤ 60 ms** | TRIP_M6 (ARM cleared, K_M dropped, BS blocked) + attribution | post-trip dynamic PCT: persistent → M5 signature → all; healthy and G only → `F_STUCK_ON_G`, G-only scope (ACK; 2nd in 24 h → INSTALLER); healthy on W1 or Y1 → all blocked, ACK; ≥ 2 channels or GAP set → `F_AC_INTERRUPT` (AUTO ≤ 3/24 h) | R12 | AC loss mid-call resolved by GAP and the PCT | **yes** while TRIP_M6 is latched |
-| **M7** | Commanded, not energised: coil open, contact open, K_S stuck (K_C unfed), V_COIL failed | HW: mismatch → BLOCK | CC (or CG) still seen, or the target TS not seen, > t_gate after the drive | ≤ 32 ms (drive dropped) | BLOCK per scope; `F_NO_RESPONSE_x` | ACK + dynamic PCT | R6, R7 | dynamic PCT separates K_C (blocks W1 and Y1) from K_S (blocks the side it cannot reach); COIL_OK_x names an open coil | only if W1 is blocked |
+| **M6** | Uncommanded or wrong terminal during a call: K_G closed while undriven; K_C closed while undriven during a G call; K_S load and coil-feed pairs disagree (broken guide) | HW: mismatch on CC/CG and TS_x, armed after t_gate | e.g. CG not seen with K_G undriven; TS_Y1 seen during heat | drive fault: ≤ t_seen 22 + t_rel 10 = **≤ 32 ms**. Weld: TRIP_M6 drops K_M at once → **≤ 32 ms**. Wrong terminal at call start: ≤ t_gate 27.5 + 22 + 10 = **≤ 60 ms** | TRIP_M6 (ARM cleared, K_M dropped, BS blocked) + attribution | post-trip dynamic PCT: persistent → M5 signature → all; healthy and G only → `F_STUCK_ON_G`, G-only scope (ACK; 2nd in 24 h → INSTALLER); healthy on W1 or Y1 → all blocked, ACK; ≥ 2 channels or GAP set → `F_AC_INTERRUPT` (AUTO ≤ 3/24 h) | R12 | AC loss mid-call resolved by GAP and the PCT | **yes** while TRIP_M6 is latched |
+| **M7** | Commanded, not energised: coil open, contact open, K_S stuck or welded (K_C unfed, force-guided), V_COIL or V_KS failed (V_KS_PG low) | HW: mismatch → BLOCK | CC (or CG) still seen, or the target TS not seen, > t_gate after the drive | ≤ 32 ms (drive dropped) | BLOCK per scope; `F_NO_RESPONSE_x` | ACK + dynamic PCT | R6, R7 | dynamic PCT separates K_C (blocks W1 and Y1) from K_S (blocks the side it cannot reach); COIL_OK_x names an open coil | only if W1 is blocked |
 | **M8** | Overcurrent: terminal short, call wire to C, transformer fault | HW: bus shunt comparator | \|I_bus\| > 5 A peak (≤ 3.5 A inrush allowance) | ≤ 10 µs + t_rel 10 ms (K_M dropped at once) | TRIP_M8 | INSTALLER | T-F9, T-F9R | relay contact rating vs prospective fault current: Gate 2 | **yes** |
 | M9 | *(retired v5: no power semiconductors to overheat)* | — | — | — | — | — | — | — | — |
 | **M10** | t_bbm timer short | FW self-test (TEST mode, no call) | measured < 50 ms | boot and daily | ARM refused | INSTALLER | I1, I4 | — | no (BS sequencing shares the timer; a short timer only costs K_M contact wear) |
@@ -940,7 +1056,7 @@ passes), **INSTALLER** (service menu). Every re-arm applies the min-off timers.
 | **M14** | TVS open (latent: more contact wear); TVS short → looks like M5 | none / WELD_DET | — | latent / as M5 | — | — | N2 (leakage), R5 | — | as M5 |
 | **M15** | Equipment plausibility (generic, firmware) | FW | room temperature moves the wrong way for ≥ 30 min under a call (control-spec owns thresholds) | — | warning | ACK | — | not electrical | no |
 | **M16** | Open load: terminal unconnected, broken wire, input > ≈ 1 MΩ | HW: TS_x at idle | TS_x seen, K_M open | x never closes | BLOCK_x; `F_OPEN_x` | ACK + PCT | T-F16 | a high-impedance electronic input reads open | **if x = W1: yes**, and visible (§6.8) |
-| **M17** | Hold-up not ready too long, hot or degraded (warning) | FW | charging > 25 min; cell ≥ 57 °C or NTC fault; C_est below threshold (§3.4) | — | warning; CHG_INH while hot | AUTO | P8, P11 | — | no |
+| **M17** | Hold-up not ready too long, hot or degraded (warning) | FW | charging > 30 min (18 F, lead ruling); cell ≥ 57 °C or NTC fault; C_est below threshold (§3.4) | — | warning; CHG_INH while hot | AUTO | P8, P11 | — | no |
 | **M18** | Cell overvoltage | HW: OV comparator → Q_CELL | > 2.65 V | ≤ 1 ms | LATCH_M18 | INSTALLER | P9 | — | no |
 | M19, M20 | *(retired v5: adapter FB1, moved to v2 §7)* | — | — | — | — | — | — | — | — |
 | **M21** | **(new)** Backstop sensor fault: NTC open or shorted, or NTC1/NTC2 disagree beyond range | HW: OPEN1/2 comparators; HOT1/2 at room temperature (firmware cross-check) | open: reads < −30 °C; short: reads > 30 °C | — | BS_FAULT (open) / BS inhibited (hot) | INSTALLER (service) | BS4 | firmware flags HOTx while the main sensor reads < 25 °C | **yes**, visible |
@@ -973,17 +1089,18 @@ furnace-side column. Every row has a bench test.
 | 4 | K_C weld found at release | end of a call | release check | ≤ 79 ms after the drive drop (K_M) | 0 | **nothing** | ACK; 2nd → INSTALLER | R5 |
 | 5 | K_G closes uncommanded | during heat or cool | M6 (CG) | ≤ 32 ms | 0 | G-only if the PCT is healthy; else nothing | ACK | R12 |
 | 6 | K_C closes uncommanded | during a G call | M6 (CC, TS) | ≤ 32 ms | 0 | **nothing** | ACK | R12 |
-| 7 | Wrong terminal (poles disagree) | at a heat or cool start | M6 (TS) | ≤ 60 ms | **0** (changeover) | **nothing** | ACK | R7, R12 |
+| 7 | Wrong terminal (K_S pairs disagree: broken guide) | at a heat or cool start | M6 (TS) | ≤ 60 ms | **0** (force-guided) | **nothing** | ACK | R7, R12 |
 | 8 | K_S moves with K_C driven | any | M4 | ≤ 10 ms (K_C) | 0 | **nothing** | INSTALLER | R11 |
 | 9 | Commanded, not energised | at a close | M7 | ≤ 32 ms | 0 | everything not needing the failed part | ACK | R6, R7 |
 | 10 | Overcurrent | any | M8 | ≤ 10 ms | 0 | **nothing** | INSTALLER | T-F9, T-F9R |
 | 11 | Input gap ≥ 3.3 ms or sag, recovering | any | AC_FAIL → GAP | Y ≤ 10.1 ms after AC_FAIL; W1, G, BS continue | 0 | everything; Y after min-off from the GAP time | AUTO | P3 |
 | 12 | Loss of 24 VAC | any | AC_FAIL, T_C_LOST, hold timer | Y ≤ 23.9 ms; W1, G, BS ≤ 1.624 s | 0 | after recovery: everything, all min-off | AUTO | P4, P7 |
-| 13 | V_SYS collapse | any | M2 | ≤ 10.1 ms | 0 (W1 pulse ≤ 5 ms possible during cooling, R10) | after boot: everything | AUTO | R10, P8(e) |
+| 13 | V_SYS collapse | any | M2 | ≤ 10.1 ms | 0 (C_KS holds K_S ≥ 20 ms: W1 pulse expected 0, R10) | after boot: everything | AUTO | R10, P8(e) |
 | 14 | MCU hang / bad WDI | any | M1 | ≤ 1.85 s; **backstop continues** | 0 | after reboot | AUTO | W1–W6, BS5 |
 | 15 | t_bbm short | boot / daily | M10 | not armed | 0 | backstop only | INSTALLER | I1, I4 |
 | 16 | Backstop NTC open | any | M21 | BS never closes | 0 | everything except BS | INSTALLER | BS4 |
 | 17 | Backstop fail-on | while BS calls | M22 | ≤ 11 ms after the hot threshold | 0 | everything except BS | INSTALLER | BS8 |
+| 18 | V_KS low, open or shorted | a cool start or during cooling | V_KS_PG → COOL_FEED off; M7 if K_S cannot operate | K_C ≤ 10 ms after V_KS_PG falls; short: W1 may see HC ≤ 10 ms | 0 | everything except Y1 (BLOCK_Y1) | ACK + dynamic PCT | R14 |
 
 ## 6. Independent frost backstop (Freeze resilience)
 
@@ -994,8 +1111,9 @@ cold, with the MCU, firmware, display or Wi-Fi dead, hung or in reset.**
 
 - It **never closes Y**: it never energises K_S, it forces COOL_FEED off
   (¬BS_CALL) and the K_S drive low (SEL_d), and it feeds K_C only through
-  K_S pole B's NC contact, so a K_S stuck on the Y1 side starves it (§5.3).
-- It **goes through the hardware interlock** (pole A and pole B) and the same
+  K_S's NC2 contact, and a welded or stuck Y1 contact (NO1) holds NC2 open by
+  force guidance, so it starves (§5.3).
+- It **goes through the hardware interlock** (both K_S contact pairs) and the same
   K_M + K_C series path as a normal heat call.
 - **It is blocked by** a detected W1 short or weld (LATCH_M5, TRIP_M6), a
   master fault (LATCH_M5b), TRIP_M4, TRIP_M8, BLOCK_W1, TRIP_PFHOLD, its own
@@ -1061,7 +1179,7 @@ BS_CALL = BS_REQ (used to force COOL_FEED off and SEL_d low before BS_EN)
 
 - BS_EN drives K_M (through the normal sequencer: K_M first, K_C t_bbm
   later) and puts **HEAT_FEED** high and **Q_KC** on. K_C's coil is fed only
-  through K_S pole B NC.
+  through K_S NC2 (force-guided against NO1, the Y1 contact).
 - **A single shorted backstop driver cannot make a call:** K_M, HEAT_FEED and
   Q_KC are separate elements, and the others remain under BS_EN or the normal
   logic.
@@ -1265,7 +1383,7 @@ results.
 | Backlight, **night cap** (≈ 5 %) | ≈ 0.02 W |
 | RGB streaming (MCU + PSRAM + LCD peripheral), whenever the panel is lit | ≈ 0.15–0.2 W; ≈ 0 with a frame-memory panel |
 | Baseline: MCU, radio (modem sleep to continuous RX), buck and bridge losses | ≈ 0.5–1.0 W |
-| **Relay coils during a call** (§2.2) | 0.36 W (heat) to 0.83 W (cool + fan) |
+| **Relay coils during a call** (§2.2, v5.1) | 0.36 W (heat) to 0.94 W (cool + fan; the 50.14 K_S hold via V_KS is 0.32 W) |
 
 Thermal model [estimate]: a ≈ 80 × 80 × 25 mm wall enclosure rejects heat at
 roughly 6 K/W average internal rise; a sensor on a thermally separated,
@@ -1274,11 +1392,11 @@ dissipation.
 
 | Brightness | Added by the display (RGB panel) | Sensor offset from the display alone | Total with baseline, idle | Total during cool + fan |
 |---|---|---|---|---|
-| Night cap | ≈ 0.19 W | ≈ 0.1–0.4 K | ≈ 0.4–2.4 K | ≈ 0.9–4.0 K |
-| Dim glance | ≈ 0.24 W | ≈ 0.15–0.5 K | ≈ 0.45–2.5 K | ≈ 0.95–4.2 K |
-| Active | ≈ 0.50 W | ≈ 0.3–1.0 K | ≈ 0.6–3.0 K | ≈ 1.1–4.7 K |
+| Night cap | ≈ 0.19 W | ≈ 0.1–0.4 K | ≈ 0.4–2.4 K | ≈ 1.0–4.2 K |
+| Dim glance | ≈ 0.24 W | ≈ 0.15–0.5 K | ≈ 0.45–2.5 K | ≈ 1.0–4.4 K |
+| Active | ≈ 0.50 W | ≈ 0.3–1.0 K | ≈ 0.6–3.0 K | ≈ 1.2–4.9 K |
 
-**The relay coils are now the largest switchable heat source**: up to 0.83 W
+**The relay coils are now the largest switchable heat source**: up to 0.94 W
 for the length of a call, bigger than the backlight. Firmware compensation
 must therefore be keyed on the coil state as well as the brightness. The
 frost backstop NTCs see the same heat (§6.2), which is why TH3 is required
@@ -1293,20 +1411,26 @@ before its room-air threshold is stated.
    weld).
 2. Input stage per §2: PTC1 ≥ 0.35 A hold, TVS ≥ 45 V stand-off, 15 Ω
    inrush resistor with hardware-timed bypass, bridge, 220 µF ≥ 63 V, ≥ 60 V
-   buck ≥ 1.2 A at 3.50 V. Hold-up TPS61094 + 15 F (18 F recommended, §3.4).
-   **Input ≤ 4.5 VA and ≤ 225 mA rms (proposed)**; governor if P1 exceeds it.
+   buck ≥ **1.5 A** at 3.50 V (four-kick peak 1.30 A). Hold-up TPS61094 +
+   **18 F** (lead ruling). **Input ≤ 4.5 VA and ≤ 225 mA rms worst case**
+   (adopted, requirements `a2ecadd`; predicted 4.42 VA), plus the firmware
+   charge governor at ≈ 3.5 VA (predicted 3.49 VA). P1 tests both.
 3. Transformer headroom check per site with 4.5 VA per thermostat (§2.3).
 4. AC_FAIL / GAP / hold timer / V_SYS supervisor as §3.5, now also gating the
    backstop (no new closes during AC_FAIL; blocked after TRIP_PFHOLD).
 5. **Relay block per §5.2:** K_M (G5Q) + K_C, K_G (Finder 40.31 RT III
-   sensitive) + K_S (G2RL DPDT). Two contacts in series in every path; K_S
+   sensitive) + **K_S force-guided Finder 50.14.9.012.4220** (2 NO + 2 NC,
+   EN 61810-3 type A). Two contacts in series in every path; K_S
    de-energised = W1.
-6. **Interlock per §5.3:** pole A changeover for the load; pole B steers the
-   K_C coil feed; Q_ARM feeds K_S, K_G and COOL_FEED; single t_bbm = 60 ms
+6. **Interlock per §5.3:** force-guided NO1/NC1 for the load (W1 + Y1
+   overlap 0 for any single fault, weld included); NO2/NC2 steer the K_C coil
+   feed; SEL_d includes ¬GAP; COOL_FEED requires V_KS_PG; Q_ARM feeds K_S, K_G and COOL_FEED; single t_bbm = 60 ms
    ± 15 % for every sequencing interval; K_S and K_M never switch current in
    normal operation.
 7. **Coil drive per §5.4:** V_COIL 5 V boost enabled by the supervisor; ≥ 150 ms
    kick; hold from V_SYS (≥ 61 %); fast clamps on K_C/K_G/K_M, diode on K_S.
+   **V_KS** boost from Q_ARM for K_S only: 12.0 V kick, 6.6 V hold, OVP
+   ≤ 14.4 V, C_KS ≥ 2.2 mF, V_KS_PG at 6.0 V.
 8. TPS3430 watchdog contract (§5.4); WDO clears ARM.
 9. **Read-back per §5.6:** MS, CC, CG and TS_x strings; continuous hardware
    idle detectors (WELD_DET, MASTER_DET); release check; dynamic PCT boot and
@@ -1317,11 +1441,16 @@ before its room-air threshold is stated.
 13. **Frost backstop per §6:** two NTCs in two comparator packages; on 4.0 °C,
     off 6.0 °C, confirm < 8 °C, cut-out > 30 °C; not ARM-gated; status bits,
     BACKSTOP_TRIPPED latch, in-service self-test; BS_DISABLE jumper.
-14. Relay life: **not proven at 1 × 10⁶ for 24 VAC** (§5.1); lead decision.
+14. Relay life (requirements `a2ecadd`): target 1 × 10⁶; **minimum 300,000
+    at 1 A inductive from a published curve: met** by K_C/K_G (Finder 40
+    AC15 ≈ 7 × 10⁵ [read from graph]); target supported by inference only.
+    Gate 2 enquiry to Finder/Omron for 24 VAC data; per-relay operation
+    counters. K_S and K_M stay dry.
 15. v2 adapter provisions per §7 (spare terminals, DNP footprints, spare
     ADC/comparator).
-16. **MCU/display:** an RGB-parallel 480 × 480 panel does not fit the
-    ESP32-S3 pin budget (§8.2); QSPI-with-frame-memory or ESP32-P4 + C6.
+16. **MCU/display (lead ruling):** baseline ESP32-S3 + a QSPI 480 × 480 panel
+    with frame memory; ESP32-P4 + C6 is the alternative (§8.2). RGB-parallel
+    does not fit the S3 pin budget.
 17. Reset/recovery button on a dedicated non-strapping GPIO, no path to the
     relays or the backstop (§8.2).
 18. Debug only through an isolator when 24 VAC is connected.
@@ -1330,33 +1459,46 @@ before its room-air threshold is stated.
 
 | Document | Change |
 |---|---|
-| `control-spec.md` | Relay timings (§5.5): t_bbm 60 ms ± 15 % for every sequencing interval; operate/release limits; no new closes during AC_FAIL. Fault rows per §5.9: **M9, M13, M19, M20 retired; M4 redefined (K_S under load); M5 = weld/idle detector; M6 deadlines ≤ 32 / ≤ 60 ms; M12 PRESENT only; new M21, M22.** Remove FB1, A75, `F_ADAPTER_*`, CLR_TEST, TRIP_TEST, MODE. Backstop: read BACKSTOP_CALL, BS_REQ, BS_BLOCKED, BS_FAULT; persist BACKSTOP_TRIPPED to NVS before clearing it with CLR_BS; alarm on BS_BLOCKED outside a test and on backstop-calling with the main sensor > 8 °C; daily BS_TEST self-test; BLK_TEST and the P7 forced AC_FAIL only with BACKSTOP_CALL = 0. Dynamic PCT boot and daily. Backlight ≤ 20 % at AC_FAIL. Optional VA governor (§2.2). OTA restart also requires BACKSTOP_CALL = 0. Hold-up: C_est threshold per the lead's choice (§3.4). Room-temperature compensation keyed on coil state as well as brightness (§8.3). |
-| `architecture.md` | Relays replace MOSFETs (§5.2–5.4); backstop block (§6); input ≤ 4.5 VA proposed; worst case 1.624 s; adapter to v2 with the §7 provisions; MCU/display pin-budget finding (§8.2). |
-| `ux-direction.md` | Backstop thresholds "4 °C on, 6 °C off, ± 0.7 K at the sensor; room-air value after bench TH3"; `FROST_SP_MIN` from the room-air figure; BS_DISABLE warning; "frost backstop cannot heat: W1 open" and "backstop sensor fault" messages. |
-| hw-mechanical | Relay footprints: Finder 40.31 (×2), G5Q, G2RL; **two backstop NTCs** on a thermally separated vented tab, away from the relays, buck, backlight and cell; cell Ø12.5 × 30 mm; BS_DISABLE jumper access; recessed reset button. |
-| `requirements.md` | Input VA limit (2.5 → 4.5 VA proposed); relay life wording (1 × 10⁶ "supported by AC15 data, not proven at 24 VAC"); admin frost-disable does not disable the backstop (BS_DISABLE jumper). |
+| `control-spec.md` | **v5.1:** M17/A23 charge limit **30 min**; C_est threshold **9.2 F** (8.3 F retired); governor adds backlight ≤ 25 % while all four coils are held (and keeps CHG_INH while any coil is held); K_S released t_bbm after K_C at GAP (SEL_d ∧ ¬GAP: no firmware action, but don't fight it); COOL_FEED needs V_KS_PG (a V_KS fault reads as M7 → BLOCK_Y1; new timing row 18); per-relay operation counters (K_M, K_C, K_G, K_S) in NVS, reported to HA; M4 overlap claim now rests on force guidance. **From v5:** Relay timings (§5.5): t_bbm 60 ms ± 15 % for every sequencing interval; operate/release limits; no new closes during AC_FAIL. Fault rows per §5.9: **M9, M13, M19, M20 retired; M4 redefined (K_S under load); M5 = weld/idle detector; M6 deadlines ≤ 32 / ≤ 60 ms; M12 PRESENT only; new M21, M22.** Remove FB1, A75, `F_ADAPTER_*`, CLR_TEST, TRIP_TEST, MODE. Backstop: read BACKSTOP_CALL, BS_REQ, BS_BLOCKED, BS_FAULT; persist BACKSTOP_TRIPPED to NVS before clearing it with CLR_BS; alarm on BS_BLOCKED outside a test and on backstop-calling with the main sensor > 8 °C; daily BS_TEST self-test; BLK_TEST and the P7 forced AC_FAIL only with BACKSTOP_CALL = 0. Dynamic PCT boot and daily. Backlight ≤ 20 % at AC_FAIL. Firmware charge governor (§2.2; adopted). OTA restart also requires BACKSTOP_CALL = 0. Room-temperature compensation keyed on coil state as well as brightness (§8.3). |
+| `architecture.md` | **v5.1:** K_S = Finder 50.14.9.012.4220 force-guided (2 NO + 2 NC) with a V_KS boost (12 V kick / 6.6 V hold); buck ≥ 1.5 A; 18 F cell; 4.5 VA worst case (4.42 VA predicted) + governor ≈ 3.5 VA (3.49 VA predicted); W1 + Y1 overlap 0 for any single fault incl. a weld. From v5: relays replace MOSFETs; backstop block (§6); worst case 1.624 s; adapter to v2; S3 + QSPI baseline. |
+| `ux-direction.md` | **v5.1:** backlight capped at 25 % while cool + fan with K_M and K_S held (governor on; ≈ the dim-glance level), so "active" brightness is not available during that state. **From v5:** Backstop thresholds "4 °C on, 6 °C off, ± 0.7 K at the sensor; room-air value after bench TH3"; `FROST_SP_MIN` from the room-air figure; BS_DISABLE warning; "frost backstop cannot heat: W1 open" and "backstop sensor fault" messages. |
+| hw-mechanical | **v5.1:** K_S is a **Finder 50.14** (40 × 13 × 16.5 mm + 3.3 mm pins; replaces the G2RL); add the V_KS boost (SOT-23-class IC + ≈ 4 × 4 mm inductor) and **C_KS ≥ 2.2 mF 16 V** (≈ Ø10 × 13 mm electrolytic [estimate]); the 18 F cell is the same Ø12.5 × 30 mm can. Relay footprints: Finder 40.31 (×2), G5Q, Finder 50.14; **two backstop NTCs** on a thermally separated vented tab, away from the relays, buck, backlight and cell; cell Ø12.5 × 30 mm; BS_DISABLE jumper access; recessed reset button. |
+| `requirements.md` | None for v5.1 (a2ecadd already holds 4.5 VA + governor, the 300k/1M life wording and BS_DISABLE). Optionally record "K_S force-guided, EN 61810-3 type A" under Functional 10. |
 
 ## 10. Open items
 
-- **Lead decisions (v5):**
-  1. Input limit **4.5 VA / 225 mA** (or the governor at ≈ 3.4 VA, or both).
-  2. Accept the relay-life evidence (§5.1) or require manufacturer 24 VAC data
-     or a life test before Gate 2.
-  3. Force-guided K_S (EN 61810-3) to cover a deformed contact, or accept.
-  4. Hold-up cell: **18 F** (recommended) or 15 F with the 8.3 F threshold
-     (§3.4).
-  5. BS_DISABLE installer jumper vs admin frost-disable (§6.4).
-  6. MCU/display path (§8.2).
+- **v5 lead decisions: all ruled** (requirements `a2ecadd`): 4.5 VA + governor
+  ≈ 3.5 VA; life target 1M / minimum 300k at 1 A from a published curve;
+  force-guided K_S; 18 F; BS_DISABLE jumper only; S3 + QSPI baseline.
+- **v5.1 open items:**
+  1. **Gate 2 enquiry to Finder and Omron** (§5.1 item 5): electrical life at
+     24 VAC inductive (0.1–1.5 A, 2–4 × inrush, cosφ ≈ 0.4) for 40.31, 50.14,
+     G5Q and G6B; coil-resistance tolerance; Finder 50 insulation resistance.
+     Owner: lead (or Stefan); before the BOM freeze.
+  2. **K_S option B** (Finder 50.12, 5 V, type B; no V_KS boost, 25 mm tall,
+     weaker overlap claim) if mechanical rejects the 50.14 length or the lead
+     rejects the V_KS rail. Default: option A.
+  3. **VA margin 1.8 %** (4.42 vs 4.5 VA) rests on the PF 0.55 estimate. If P1
+     exceeds 4.5 VA ungoverned: a hardware charge inhibit (any coil drive →
+     Q_CELL open) saves ≈ 0.38 VA. Default: none until P1.
+  4. **TPS61094 bypass at 1.3 A** (four-kick peak): confirm in Gate 2
+     (≈ 0.195 V drop, V_SYS ≥ 3.31 V).
+  5. **18 F cell** SCCT30B186SRB: ESR and leakage figures, and availability.
+  6. Panasonic SF / Omron G7SA force-guided datasheets (not retrieved) for a
+     second source of K_S.
 - **Site facts:** Sun Peaks transformer VA and how many of the 5 zone
   thermostats and valves share it (§2.3: 22.5 VA added is likely to fail a
   40 VA unit); zone-controller inputs; same-transformer C. Mercer Island
   waits for v2.
 - **Gate 2:** buck part; PTC1, F1, TVS (≤ 150 pF, ≤ 1 µA); Q_byp timing; relay
-  order codes (Finder RT III sensitive 5 V; G2RL sealed rating); V_COIL boost;
+  order codes (Finder 40.31 RT III sensitive 5 V; Finder 50.14.9.012.4220);
+  V_COIL and V_KS boosts and C_KS;
   kick monostables and clamps; comparator parts and offsets for the backstop;
   NTC part (B 3435 ± 1 %); string ratios with an absent G terminal; status
   chain; relay contact rating vs prospective fault current; external ADC part.
-- **Unverified:** availability of every part; Panasonic and TE relay data (not
+- **Unverified:** availability of every part (incl. Finder 50.14.9.012.4220
+  and the 18 F cell); EN 61810-3 text (not retrieved; Finder's type A claim
+  relied on); Panasonic and TE relay data (not
   retrieved); IEC 60947-5-1 AC15 test conditions (not retrieved); ESP32-P4 and
   C6 datasheet facts; QSPI 480 × 480 panel availability.
 - **Escalation:** none new. Scope stays low-voltage, bench only.
@@ -1380,10 +1522,11 @@ All accessed 2026-12-10. IDs are kept from earlier versions where reused.
 | S30 | Omron, *G5Q*, J155-E1-16. <https://omronfs.omron.com/en_US/ecb/products/pdf/en-g5q.pdf> | K_M: coil, holding ≥ 40 %, timings, life list, 1000 MΩ |
 | S31 | Omron, *G5LE*. <https://omronfs.omron.com/en_US/ecb/products/pdf/en-g5le.pdf> | inductive life curve (120 VAC) |
 | S32 | Omron, *G6B*, K021-E1-16. <https://omronfs.omron.com/en_US/ecb/products/pdf/en-g6b.pdf> | inductive life curve (250 VAC) |
-| S33 | Omron, *G2RL*. <https://omronfs.omron.com/en_US/ecb/products/pdf/en-g2rl.pdf> | K_S: coil, holding ≥ 55 %, timings, inter-pole 2,500 VAC, 1000 MΩ |
+| S33 | Omron, *G2RL*. <https://omronfs.omron.com/en_US/ecb/products/pdf/en-g2rl.pdf> | **history**: v5 K_S (not force-guided; replaced in v5.1) |
 | S34 | Omron, *G5NB*. <https://omronfs.omron.com/en_US/ecb/products/pdf/en-g5nb.pdf> | resistive-only curve; not selected |
 | S35 | Finder, *40 Series* (S40EN). <https://cdn.findernet.com/app/uploads/S40EN.pdf> | K_C/K_G: AC15 life curve, sensitive coil, holding 0.4 UN, RT III option, 7/3 and 10/3 ms, 6 kV, −40…+85 °C |
+| S36 | Finder, *50 Series — relays with forcibly guided contacts*, edition I-2026 (S50EN). <https://cdn.findernet.com/app/uploads/S50EN.pdf> | K_S: 50.14 2 NO + 2 NC EN 61810-3 type A; 50.12 type B pair rule; 12 V coil 180 Ω / 0.8 W, operate 0.75–1.2 UN, holding 0.4 UN, drop-out 0.1 UN; 10/4 ms; bounce 2/10 ms; AC15 curve; 50 mW min load; insulation 6 kV / 2500 VAC / 1500 VAC; RT III; outline 40 × 13 × 16.5 mm |
 
-Not retrieved: Panasonic and TE relay datasheets; IEC 60947-5-1; ecobee PEK
+Not retrieved: Panasonic (incl. SF force-guided) and TE relay datasheets; Omron G7SA; EN 61810-3; IEC 60947-5-1; ecobee PEK
 and Nest Power Connector guides (v2). Withdrawn sources S2–S9, S11, S12, S17,
 S18, S20 remain in commit `c1e67c4`.
