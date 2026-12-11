@@ -1,0 +1,464 @@
+# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1)
+
+Issue #6, hw-ux section. Owner: hw-ux. Status: **proposal for hw-lead and
+hw-reviewer review**. This is UX direction in words and numbers. It
+contains no schematic, firmware or CAD.
+
+**Inputs read (2026-12-11):**
+
+| Input | Where |
+|---|---|
+| Issue #6: line-draw cap ≤ 3.0 VA (stretch 2.0 VA), energy buffer, screen sleep | issue body |
+| Gate 1 UX: §1 legibility, §2 form factor, §3 wake model, §5 touch | `docs/ux-direction.md` v10.9 on `main` @ 0befcca |
+| Option E: ESP32-S31 driving the Newhaven NHD-4.0-480480AF-ASXP-CTP over RGB (no panel frame memory), FT5426G touch, EKMC1603111 PIR; 6.87 / 5.76 / 3.61 VA rows; hardware low-line shed; Q-E14, Q-E18, Q-E24 | `docs/parts-selection.md` v0.5 on `hw/g2a-parts` @ 45afacd |
+| Touch-latency path estimate 40–80 ms; Q-S31-2 | `docs/firmware-mcu-eval.md` on `fw/g2a-s31-eval` |
+| Face 100 / 109 / 101 mm (P35 / P40 / P40U), PIR window (Q-M2, O7), antenna route B | `docs/mechanical-concept.md` v1.1 on `mech/g2a-concept` |
+
+**Evidence types used here:**
+- **[est]**: a UX estimate from the datasheet figures above, shown only to give
+  the scale. Electronics owns every energy and power number.
+- **[proposal]**: a value to tune on the prototype.
+
+Nothing here has been seen on hardware.
+
+---
+
+## 1. Summary of recommendations
+
+1. **Dark is the normal state.**
+   - The panel sleeps: backlight off, RGB scan-out stopped, panel in sleep.
+   - The touch controller stays in its low-power monitor mode, and the PIR
+     stays on.
+   - Nothing is lit when nobody is there. That includes the optional
+     always-on mode, which is not offered at power-capped sites (§3.5).
+2. **Wake sources:**
+   - **Touch** always wakes the screen.
+   - **PIR approach** wakes it to a read-only glance, at most once per 60 s,
+     never at night except with an alert.
+   - Keep the PIR (mechanical O7). Without it the "read it from the
+     hallway" task fails, and guests think a dark unit is dead.
+3. **Timing:**
+   - A glance stays lit 15 s with no touch.
+   - An interactive session lasts until 30 s after the last touch.
+   - Settings and setup screens last until 120 s after the last touch.
+   - Each timer starts with a 2 s fade.
+4. **Brightness:** the awake through-cover luminance floor is kept: **full
+   white ≥ 300 cd/m² measured through the cover**, available whenever the
+   buffer is above its UI floor. Lower levels are ambient-scaled (night
+   cap) and are never a power measure by themselves.
+5. **Buffer sizing:** electronics sizes the buffer for the session profile
+   in §4. Its key point:
+   - The size is set by the **longest continuous session**, which is
+     **3 min at the floor brightness**, not by the daily total.
+   - The daily total is small: about 35 min lit per day [proposal]
+     (§4.3).
+6. **Low buffer degrades in steps, never to a dead UI** (§5):
+   - shorter timeouts first;
+   - then no PIR wake;
+   - then a **minimum sustainable UI** that runs from line power within the
+     cap, below the brightness floor and labelled as such.
+   - Touch always produces a visible response within 0.3 s.
+7. **Q-E24 (dark screen at the low-line shed):**
+   - **Acceptable for transients** (seconds), with four conditions (§6).
+   - **Not acceptable as a steady state.** With the line cap the shed
+     must not hold the screen dark at any steady supply ≥ 17.5 VAC.
+8. **Touch latency (Q-S31-2):** touch-to-pixel ≤ 100 ms p95 when lit;
+   touch-to-first-frame from dark ≤ 300 ms p95; PIR wake lit before
+   arrival (§7).
+9. **Face:**
+   - **109 mm is acceptable for v1, but not preferred.**
+   - Pursue the 101 mm route (P40U: external antenna, mechanical route B).
+   - Decide 101 vs 109 with a printed face on the wall at both sites, not
+     from a render (§8).
+
+---
+
+## 2. What the user sees
+
+| State | Panel | What the user sees | Leaves by |
+|---|---|---|---|
+| **DARK** | Backlight off, scan-out stopped, panel asleep; CTP monitor mode; PIR on | Nothing: a plain black glass face | PIR approach → GLANCE; touch → ACTIVE |
+| **GLANCE** | Lit at the ambient level (§3) | Home, read-only, with any alert banner | 15 s with no touch → fade → DARK; touch → ACTIVE |
+| **ACTIVE** | Lit at the ambient level | Any user screen | 30 s after the last touch → Home → DARK |
+| **LONG** | Lit | Settings, Wi-Fi/HA pairing, frost, PIN entry, installer setup and wiring check | 120 s after the last touch → DARK. Partial entries are kept for 10 min; the next wake returns to the same step |
+| **SAVING** (low buffer, §5) | Reduced | Home with `Saving power` | As §5 |
+| **SHED** (low line, §6) | Backlight forced off by hardware | Nothing | Hardware releases and firmware re-lights (§6) |
+
+Rules carried over from Gate 1 (ux-direction §3.1), unchanged:
+- The first touch on a dark screen only wakes it.
+- Alerts show on every wake.
+- A frozen MCU never leaves a stale image lit.
+- No sound.
+
+**The fade is the warning.** The screen dims to half over 2 s before going
+dark. A touch during the fade restores it and counts as a touch, not a
+wake. No countdown is shown.
+
+**No always-visible minimal state (recommendation).**
+- An RGB panel without frame memory needs scan-out and backlight to show
+  anything, so a "dim clock" costs about the same as the lit panel's
+  logic and part of its backlight [est]. That is the wrong place to spend
+  a capped budget.
+- The PIR gives the same result when someone is actually there.
+- **Optional, for Stefan (Q-W1):** a single low-current alarm LED behind
+  the chin, lit only while an alarm-class alert is active (for example a
+  2 % duty blink). It is not in the baseline. It would need an electronics
+  current figure and a mechanical window.
+
+---
+
+## 3. Wake, brightness and timing
+
+### 3.1 Wake sources
+
+| Source | Wakes to | Limits |
+|---|---|---|
+| **Touch** (CTP INT from monitor mode) | ACTIVE. The waking touch is consumed (it only wakes) | Always, in every state except SHED. In SHED it is queued for nothing: it is discarded (§6) |
+| **PIR approach** | GLANCE | At most one per 60 s. None at night (ambient below the night threshold) unless an alert other than info is active. None in SAVING. Setting `Display › Wake on approach`: `On` (default), `Alerts only`, `Off` (admin) |
+| **Alert raised** | Nothing by itself. The screen never lights an empty room; the next approach or touch shows it | — |
+| **Remote change** (HA, schedule) | Nothing | — |
+
+**PIR placement and range** (mechanical §14.2):
+- Lens axis horizontal at about 1.3–1.5 m.
+- The aim is detection by 1.5–2 m, so the screen is lit when the person
+  arrives, plus no wake from someone walking past at 3–5 m where possible.
+- Electronics to state the EKMC1603111 detection pattern and whether a
+  shorter-range Panasonic variant fits the same TO-5 footprint [unverified].
+  The window design follows that.
+
+**Hallway walk-pasts** are the main energy risk, and the profile budgets for
+them (§4). The 60 s limit and night suppression keep them bounded.
+
+### 3.2 Brightness levels
+
+| Level | Through-cover white | Used for | Power to size [est] |
+|---|---|---|---|
+| **Floor** (bright room) | **≥ 300 cd/m²** | Awake, bright ambient. The capability must exist whenever the buffer is above its UI floor | Size at this level |
+| **Ambient-scaled** | Down to about 80 cd/m² as ambient falls | Awake in ordinary indoor light | Lower; electronics may take credit only when measured |
+| **Night cap** | About 10–20 cd/m² [proposal] | Awake at night | Small |
+| **L_min** (minimum sustainable UI, §5) | **≈ 80 cd/m²** | SAVING level 3 only | Must fit inside the line cap (§5.2) |
+
+- **Why 80 cd/m².** At 2000 lux on the face with a 2 % cover, 7 : 1 primary
+  text needs about 77 cd/m² (ux-direction §3.4). So 80 cd/m² is legible
+  in a bright room, though not in direct sun.
+- **The floor stays as stated.** Q-E14 stands: any LED limit below what
+  gives 300 cd/m² through the cover on a minimum-luminance panel breaks it.
+- **Floor LED current [est].** Newhaven minimum is 595 cd/m² at 140 mA. An
+  assumed 0.9 cover transmission gives **≈ 78 mA LED** at the floor and
+  **≈ 21 mA** at L_min.
+- The fade to DARK and the wake ramp each take ≤ 150 ms (no flash at full).
+
+### 3.3 Timing (all [proposal]; tune on the prototype)
+
+| Timer | Value | Gate 1 value | Why changed |
+|---|---|---|---|
+| `T_glance` (PIR, no touch) | **15 s** | 20 s | Enough to read Home and an alert title; saves 25 % per walk-past |
+| `T_active` (after the last touch) | **30 s** | 60 s | A setpoint change takes 5–15 s; 30 s covers a pause to think |
+| `T_long` (Settings, pairing, setup) | **120 s** | until left | A dead-man timer; entries are kept, so nothing is lost |
+| Fade before dark | 2 s to half | — | Warning without a countdown |
+| PIR re-arm | 60 s | 60 s | Same |
+| Return to Home | at `T_active` | same | Same |
+
+**Installer setup** is the one long flow. Each step saves on completion, and
+the dark screen resumes at the same step. The wiring and equipment checks
+keep running while the screen is dark: the check never depends on the
+screen (control first, ux-direction §3.1 rule 1).
+
+### 3.4 Panel dark-state requirements (for electronics and firmware)
+
+- **Backlight:** off, at 0 mA.
+- **Panel:** in sleep (ST7701 sleep-in). The RGB pixel clock and PSRAM
+  scan-out are stopped.
+- **Touch:** the FT5426G is in monitor mode, with INT wired to a
+  wake-capable GPIO.
+- **PIR:** output wired to a wake-capable GPIO.
+- **Dark draw:** these four drive the dark-state draw. Electronics states
+  the figures (the CTP monitor and PIR currents are not in the 3.61 VA
+  row's breakdown).
+- **Wake path:**
+  1. panel sleep-out (the ST7701 needs about 120 ms [datasheet value to be
+     confirmed]);
+  2. draw the first frame from current state;
+  3. then the backlight comes on.
+- Firmware never lights the backlight before a fresh frame (Gate 1 rule
+  kept).
+
+### 3.5 Always-on
+
+- Gate 1 offered `Display › Always on` (Off / Daytime / Always).
+- **At a power-capped install it is hidden.** That is every install until
+  electronics shows the cap leaves headroom for it.
+- If a future install has headroom, it returns as an admin setting at the
+  night-cap level only, and is shown with its line-draw cost.
+- Default **Off** everywhere.
+
+---
+
+## 4. Session profile for sizing the buffer
+
+This replaces the issue's placeholder (2 min × 20 sessions, 10 min
+continuous). Electronics sizes against **design points A–D**; §4.3 shows
+the scale only.
+
+### 4.1 Session types
+
+| Type | Lit time each | Level to size at | Per day (typical) |
+|---|---|---|---|
+| **G** Glance (PIR, no touch) | 15 s + 2 s fade + ≈ 0.3 s wake | Floor | 60 (busy hallway; the 60 s limit caps it) |
+| **I** Interactive (setpoint, mode, fan) | 45 s (≈ 15 s of use + 30 s) | Floor | 20 |
+| **L** Long (Settings, pairing, frost, alerts reading) | 3 min continuous | Floor | 2 |
+| **S** Installer setup | 15 min, steps separated by short darks | Floor for the first 3 min, then may degrade (§5) | Rare (commissioning, repairs) |
+
+### 4.2 Design points
+
+| # | Requirement on the buffer | Must / should |
+|---|---|---|
+| **A** | From **Full**, one L session (3 min continuous at the floor) ends with the buffer **above Low** (§5.1). No degradation is visible | **Must** |
+| **B** | **Busy hour** (12 G + 4 I + 1 L within 60 min), repeated three times a day with normal days between, never reaches Low | **Must** |
+| **C** | **Recharge** from the UI floor to Full within **30 min** of dark, within the line cap, without delaying a call or an alert | **Must** |
+| **D** | Installer setup S (15 min) completes. The first 3 min are at the floor; after that the UI may step down to SAVING levels 1–3, and the minimum sustainable UI must carry the rest indefinitely | **Must** (degraded is acceptable) |
+| E | A 10 min continuous session at the floor with no degradation | Should; report the brightness that 10 min can sustain |
+
+**What sets the size:** design point A, the longest continuous session. Daily
+energy is not the limit: recharge (C) between sessions is easy at a few
+hundred mW of headroom.
+
+### 4.3 Scale [est; electronics replaces every number]
+
+- **Awake power over dark, at the floor:** ≈ 0.8–1.0 W rail. This is
+  ≈ 0.53 W of LED, ≈ 0.25 W of panel logic and touch, plus the MCU's
+  scan-out delta (not known).
+- **Per-session energy:** G ≈ 15 J, I ≈ 40 J, L ≈ 160 J. A 10 min session
+  is ≈ 540 J.
+- **Usable UI energy for design point A:** ≈ 220–250 J above the UI floor.
+  That is **in addition to** the Gate 1 hold-up reserve, which the UI
+  never touches.
+- **Daily lit time:** 60 G + 20 I + 2 L ≈ 35 min, or ≈ 2 kJ/day. That is
+  ≈ 25 mW averaged over the day.
+- **Busy hour:** ≈ 0.5 kJ, ≈ 0.14 W averaged over the hour.
+
+---
+
+## 5. Low buffer: degrade in steps, never a dead UI
+
+### 5.1 Levels
+
+The buffer thresholds are expressed as **seconds of awake time at the floor
+left above the UI floor**, so electronics can set the energy and UX keeps
+the meaning. Values are [proposal].
+
+| Level | Threshold | What changes | What the user sees |
+|---|---|---|---|
+| **Full / OK** | > 120 s | Nothing | Normal |
+| **1 · Low** | ≤ 120 s | `T_glance` 8 s, `T_active` 15 s, `T_long` 60 s; ambient-scaled brightness is not raised above what the ambient needs; the floor is still available | Nothing on Home. Settings › Power: `Power reserve low · saving` |
+| **2 · Very low** | ≤ 45 s | **No PIR wake** (touch only); `T_active` 10 s. The floor is still available | Home chip `◐ Saving power` (bottom band, info style, not amber) |
+| **3 · Minimum UI** | ≤ 10 s (the UI floor) | Brightness **L_min (≈ 80 cd/m²)**, below the floor (the one exception, §5.2); touch wakes only a static Home with setpoint `−`/`+`, Mode and Fan; Settings shows `Screen is saving power · changes are still saved` and stays usable; 10 s timeout | `◐ Saving power · screen dimmed` |
+| **Recovering** | back above Low + 30 s of hysteresis | Normal timers return | Chip clears; nothing is announced |
+
+- **Calls and alerts are never delayed** by any level. The buffer is a UI
+  budget, not a control input.
+- **The UI floor is above the hold-up reserve.** The UI never draws on the
+  reserve; the Gate 1 guarantees (outputs off, persist, ≥ 25 % reserve)
+  are untouched.
+- **A session already in progress** at a level change stays lit. It only
+  dims or shortens, never cuts to dark mid-use, except for a shed (§6).
+
+### 5.2 The minimum sustainable UI (the "never dead" contract)
+
+- **Need.** When the buffer is at the UI floor, a touch must still give a
+  readable, usable Home. **Requirement for electronics:** the line cap
+  minus the dark-state draw leaves enough headroom to run the panel
+  logic, touch, scan-out and the backlight at L_min **continuously from
+  the line**, with the buffer neither charging nor discharging.
+- **Scale [est].** About 0.4–0.6 W rail: ≈ 0.14 W LED, ≈ 0.25 W panel and
+  touch, and the MCU delta.
+- **Fallback if headroom is short.** If electronics shows the cap cannot
+  carry L_min, the fallback is a **protected UI slice**: a small part of
+  the buffer, above the hold-up reserve, kept for touch wakes only. It
+  must allow at least 20 × 10 s at L_min (about 1–1.5 kJ [est]). If even
+  that is not possible, UX needs to know before the cap is frozen. A
+  touch that gives no visible response fails the requirement.
+- **Below the floor.** L_min is the only place the UI goes below the
+  300 cd/m² floor. It is labelled. It is legible indoors (§3.2) but not
+  in sun.
+  - **Question for the lead and the reviewer:** is this exception
+    accepted? The alternative at the UI floor is a dark screen.
+
+### 5.3 HA and diagnostics
+
+- **New diagnostic entities** (names for firmware to set):
+  - `display_state`: `dark`, `glance`, `active`, `saving`, `shed`.
+  - `ui_reserve`: `ok`, `low`, `very_low`, `minimum`.
+  - Both are diagnostic only; no alert.
+- **Warning alert, proposed:** if `ui_reserve` reaches `minimum` more than
+  3 times in 24 h, raise `Screen power reserve often low` (warning, not
+  pushed). The line-2 text points to Settings › Power. Firmware assigns
+  the code.
+- **Power screen** (ux-direction §4.12) gains a row: `Screen reserve: ready
+  / low / saving / minimum`.
+
+---
+
+## 6. Q-E24: dark screen when the hardware low-line shed acts
+
+**What happens** (parts-selection §14.4.2):
+- Below V_bus ≈ 18.0 V (band 16.95–19.05 V) the hardware shed forces the
+  backlight off and pauses charging.
+- It is latched until firmware re-enables with LL_OK = 1, and it is the
+  reset default.
+- On the dcea504 load it could act below about 21–22 VAC under a heavy load.
+
+**Answer:**
+- **Acceptable as a transient protective action** (a sag of seconds, and
+  every boot until firmware clears it), on four conditions.
+- **Not acceptable as a steady state.** A weak transformer that keeps the
+  screen dark makes the thermostat unusable.
+
+**Conditions:**
+
+1. **It must not act at any steady supply ≥ 17.5 VAC with the new line
+   cap.**
+   - With the draw capped, the bus load no longer rises with the
+     backlight, so this should hold by design.
+   - Electronics to confirm with the cap in the model.
+   - If the buffer feeds the backlight, the shed should only pause
+     charging and leave the backlight on from the buffer. It should force
+     the backlight off only when the buffer is also at the UI floor.
+     *Preferred; electronics to judge.*
+2. **No blind input.**
+   - Touches during a shed are discarded, never queued.
+   - A session in progress returns to the same screen when the shed ends,
+     with nothing changed.
+3. **Re-light at once.**
+   - Firmware re-enables within 0.5 s of LL_OK = 1 if a session is open,
+     or if a touch or PIR wake arrived during the shed.
+   - Afterwards the screen shows an info line: `Screen was off · 24 V was
+     low` (Details: time and length).
+4. **Visible elsewhere.**
+   - HA `display_state = shed` while it lasts.
+   - A shed longer than 10 s, or more than 3 in 24 h, raises the existing
+     24 V-low path (A6 `24 V low · Check the C wire`) rather than a new
+     code.
+   - The shed is logged with its time and length.
+
+**Boot:** the shed is the reset default, which is consistent with the Gate 1
+rule that the screen stays dark until a fresh frame is drawn. The "about
+2–3 s dark at power-up" wording (ux-direction §5) covers it if firmware
+clears the shed at the first frame.
+
+---
+
+## 7. Touch latency target (Q-S31-2, for gate G-E4)
+
+| Measure | Target (p95) | Hard limit (max) | Notes |
+|---|---|---|---|
+| **Touch to visible feedback, screen lit** (pressed state or value change) | **≤ 100 ms** | 150 ms | Gate 1 §5 "visible change within 100 ms". The firmware estimate of 40–80 ms fits |
+| **Touch to first frame, from DARK** (panel sleep-out, frame, backlight) | **≤ 300 ms** | 500 ms | Includes the ST7701 sleep-out. A user must never touch twice to see whether it is alive |
+| **PIR detection to lit** | **≤ 400 ms** | 600 ms | So it is lit before the person arrives at 1.5–2 m |
+| **Hold-repeat on `−`/`+`** | Starts at 0.5 s, then 5 steps/s | — | Unchanged |
+| **Setpoint change to control** | Effective at the next control tick; shown as requested at once | — | The call word still follows evidence (ux-direction §4.0) |
+
+**How to measure (G-E4):**
+- Use a 240 fps or faster camera on the face, with a touch marker (a finger
+  with a contrasting tip, or an LED driven from the CTP INT line).
+- Run 50 touches per measure, in every SAVING level and after a shed
+  release.
+- Report the distribution, not only the mean.
+- This is a firmware measurement with the UX criteria above. A render or a
+  host screenshot does not count.
+
+---
+
+## 8. The face: about 109 mm against the 100 mm target
+
+**What the numbers say** (mechanical §3.3, §14.3):
+- The 4" panel's height sets the face at **109 mm** with the internal
+  antenna band (P40).
+- With the external antenna, route B, it is **101 mm** (P40U).
+- The 3.5" panel (P35) is 100 mm, but Stefan has chosen the 4" panel.
+
+**UX view:**
+
+- **The 4" panel is better for users.**
+  - It has about 72 mm of active area, against 63 mm on the 3.5" panel.
+  - It meets every Gate 1 legibility and target size with room to spare:
+    12 mm targets are about 80 px.
+  - It suits gloves at Sun Peaks.
+- **109 mm is acceptable for v1, but not preferred.**
+  - It is 9 % wider and 19 % more area than the target.
+  - On a hallway wall it reads as a "panel" rather than a "thermostat".
+  - It is still smaller than the trim plates mechanical already rules out
+    covering.
+  - It covers a Nest 4th gen (Ø 98 mm) with full margin, which 100 mm
+    does not.
+- **Prefer P40U (101 mm).** Ask electronics to accept antenna route B
+  (mechanical §14.3, RF1) mainly for this reason.
+- **Either way:**
+  - Keep the bezel equal on the top and sides, with the chin no taller than
+    the PIR/ALS/vent needs.
+  - Keep the depth ≤ 30 mm.
+  - Use a flat, matte face.
+  - Make no part of the extra width look like a frame around the glass.
+- **The decision needs a physical check, not a render.**
+  - Print P40 and P40U faces (FDM, the right colour) and tape each one
+    over the Nest location at Mercer Island and at one Sun Peaks location
+    (mechanical F3/F8).
+  - Stefan picks, looking from 2 m and from the hallway approach.
+  - Until then the UX face range becomes **≤ 101 mm preferred, ≤ 109 mm
+    accepted**.
+
+The panel's active area is 72.68 × 71.18 mm, not exactly square
+(datasheet via parts-selection §3.1). At 480 × 480 the pixels are slightly
+non-square (≈ 0.151 × 0.148 mm). This is invisible in text. Circles and
+the layout grid should use the measured pitch, and firmware should take
+the pitch from the panel's numbers, not assume square pixels.
+
+---
+
+## 9. Changes to existing UX documents
+
+- **`ux-direction.md`:**
+  - §3.2 and §3.3 timers: replaced by §3.3 here.
+  - §3.5 always-on: hidden at power-capped installs (§3.5 here).
+  - §2 face range: becomes ≤ 101 mm preferred, ≤ 109 mm accepted.
+  - §4.12 gains the `Screen reserve` row.
+  - The next ux-direction revision folds this file in. Until then this file
+    wins where they differ.
+- **Interface-contract inputs** (for the lead):
+  - CTP INT and PIR OUT on wake-capable GPIOs.
+  - Backlight driver able to reach the L_min current (≈ 21 mA) with
+    stable dimming.
+  - Ambient light sensor kept (it is needed for the night cap and ambient
+    scaling).
+  - A readable "UI reserve" level from the buffer.
+  - Shed status (bit 3 `LL_SHED`, already in the status byte) readable by
+    firmware.
+
+---
+
+## 10. Open questions
+
+| # | For | Question | UX default |
+|---|---|---|---|
+| Q-W1 | Stefan | Alarm LED on a dark face (§2)? | None |
+| Q-W2 | Stefan | Wake on approach in a busy hallway: `On` or `Alerts only` by default at Sun Peaks (guests)? | `On` |
+| Q-W3 | lead / reviewer | Is L_min (≈ 80 cd/m²) accepted as the one labelled exception to the 300 cd/m² floor at the UI floor (§5.2)? | Yes |
+| Q-W4 | electronics | Can the cap carry the minimum sustainable UI from the line (§5.2)? If not, the protected UI slice size | Line-carried |
+| Q-W5 | electronics | With a buffer, can the shed pause charging only and leave the backlight on from the buffer (§6, condition 1)? | Preferred |
+| Q-W6 | electronics | PIR detection pattern and a shorter-range variant (§3.1) | — |
+| Q-W7 | Stefan | Face P40U (101 mm) or P40 (109 mm), after the wall mock-up (§8) | P40U |
+
+---
+
+## 11. Prototype usability checks (need hardware)
+
+| Check | Pass |
+|---|---|
+| Walk-up | Screen lit before arrival at 1.5 m from three approach directions; no wake from 4 m walk-pasts in ≥ 8 of 10 trials |
+| Dark-touch | First touch on a dark screen shows a frame within 300 ms; 10 naïve users never touch twice to "check" |
+| Fade | 5 of 5 users notice the fade and touch to keep it; nobody reads the fade as a fault |
+| Floor | ≥ 300 cd/m² through the cover (meter on a full-white patch), and Home legible at 2 m at 2000 lux |
+| L_min | Home legible at 0.5 m at 2000 lux; `Saving power` understood by 4 of 5 users |
+| Shed | A simulated 3 s sag during a setpoint change: no change applied, screen returns to the same screen, `Screen was off` line shown |
+| Installer setup | A full setup runs to the end with the buffer starting at Low (design point D), with no lost steps |
+| Face | Stefan's choice between the 101 mm and 109 mm printed faces at both sites, with photos |
