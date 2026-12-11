@@ -38,6 +38,10 @@ typedef struct {
   bool freeze_frame;      /* re-deliver the last frame unchanged (stale sense task) */
   cc_ms_t frame_age_ms;   /* frames end this long before now (late sense task) */
   bool internal_err;      /* board port reports an internal error */
+  /* Round 3 F2: the control step runs this long (0-9 ms) after the last
+   * 10 ms fast tick (the tasks are not phase-locked on the target), so a
+   * master edge made in the step is off the fast-tick grid. */
+  cc_ms_t step_skew_ms;
 } sim_world_t;
 
 typedef struct {
@@ -63,7 +67,14 @@ typedef struct {
   int tear_write;          /* > 0: the Nth next slot write lands torn (garbage) and power is cut there */
   int reset_after_erases;  /* > 0: after N more erases land, power is cut */
   bool power_cut;
+  /* Round 3 F4: > 0: the board resets (WDO) at this time; a write that
+   * would complete after it lands torn and power is cut at the deadline. */
+  cc_ms_t wdo_deadline;
+  /* Round 3: LOCKOUT_BOTH reads 1 whatever the pins (sticky injection) */
+  bool lockout_sticky;
   unsigned nwrites; /* slot writes that landed */
+  /* Round 3 F8: called after a slot write lands (test hook; may change the world) */
+  void (*write_hook)(void *s, unsigned slot);
   /* TPS3430 model (opt-in): no WDI edge for SIM_TWDU_MS since the last kick
    * or reset -> WDO: ARM cleared, WDT_RST latched, drive rail down, reboot */
   bool wdo_model;

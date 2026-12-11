@@ -262,6 +262,57 @@ Previous archive (round 1): `components-3686f3a_test-195ce23.log`, 45 mutations,
 
 Legacy mutations re-run: M_origin_frozen_at_loss, M_no_proof_hold_on_nonpass, M_ride_through_reverted (all killed). The per-mutant `:FAIL` lines in the log name the catching tests.
 
+## Review round 3 (hw-reviewer on 3b4b297, issue #5 comment 7636818416)
+
+Lead rulings on #4 and #6: issue #5 comment 7636832039. Tests are in `test/host/test_review3.c`
+(35, integration on the sim). Each fix has a reverting `M_r3_*` mutant in the archived run below;
+"fails before" means that reversion fails the named test.
+
+| # | Fix | Tests | Reverting mutation |
+|---|---|---|---|
+| 1 **blocker** | The kick re-reads status and the REQ/REQ_M read-back inside the 10 ms tick that pulses WDI; it never uses values cached by the last control step. A pin stuck, REQ_M dropped or a status read failure since the step withholds the kick | test_r3_f1_kick_control, _kick_pin_stuck_since_step, _kick_m_dropped_since_step, _kick_status_fail_since_step | M_r3_f1_kick_cached |
+| 2 **blocker** | Phase 2 of the reservation re-evaluates every master-close gate on the edge step (prereqs, lockout, read-back, ARM, AC_FAIL, HOM veto) through one `close_gates_ok`; a gate that fails withdraws. During PROVING the gates are held, and a lockout or read-back loss aborts the proof. The probe ignores a window that reports NO_AC. The REQ_M cut is swept at off-grid phases | test_r3_f2_ac_return_prereq_at_edge, _ac_return_control, _lockout_in_proof_aborts, _readback_loss_in_proof_aborts, _probe_skips_no_ac_window, _m_cut_off_grid_sweep | M_r3_f2_edge_gates_partial, _step2_gate_not_held, _cut_past_deadline, _probe_no_ac_used, _proof_readback_ignored |
+| 3 | R4 (mask-changed) is made durable before anything is erased: under a reservation the record is rewritten flagged mask_changed (boot reads it as installer-only), then the gate is flushed. If the gate does not land, the reservation is not withdrawn but kept in NVS as evidence (orphan) until a later gate flush lands; the attempt stays counted. Boot honours the flag and a torn record. Cut/fail at every point is covered. If both writes fail and a reset follows, the outcome is INTERRUPTED (open question 1) | test_r3_f3_r4_* (8) | M_r3_f3_flag_not_written, _flag_ignored_at_boot, _torn_ignored_at_boot, _orphan_erased |
+| 4 | AC_FAIL wall bound restated per the lead ruling: report at the first dispatch after a bounded dead interval. The boot-time hidden charge is `min(tWDU_max − ckpt_at, CKPT + POLL + 2·FLASH_OP) + tRST_max + now`, which is ≥ the real dead time. Bound **12.64 s** (derivation below); 18-case sweep of WDO phase, boot latency and flash time | test_r3_f4_ac_fail_wall_sweep; wdproof:test_ac_fail_stuck_* | M_r3_f4_boot_time_uncharged |
+| 5 | An undriven G that Y1 relies on stops Y1 unless G is *qualified* energised: status failure, no frames, reference fault or AMBIGUOUS all count as unconfirmed. An AC loss is the control (handled by the power path, not a fan fault) | test_r3_f5_undriven_fan_status_fail, _no_frames, _ref_fault, _ac_loss_control | M_r3_f5_fan_authority_unqualified, M_r3_f5_no_frame_is_blank |
+| 6 | A check window delivered after the check ceiling gives no verdict (TRUST_RETURN), never a late pass. CHECK and G interruption bounds measured (below) | test_r3_f6_check_late_delivery, _g_interruption_bound, _g_interruption_bound_y1_admission | M_r3_f6_late_delivery_verdict |
+| 7 **blocker** | A staged config is installed at the first step with no proof or check running, independent of the re-close flag, so an AC loss that ends a proof (proof_hold, cause interrupted) cannot strand it. A config change in `lost`/`shutdown` does not drop W1/G (§3.4 precedence 2 over 5); the protective stop and re-close are taken at the AC return, and the shutdown drops everything itself | test_r3_f7_staged_cfg_survives_ac_loss, _cfg_change_in_lost_rides_through, _cfg_change_in_lost_then_shutdown | M_r3_f7_staged_cfg_stranded, _cfg_stop_in_lost_at_set, _cfg_stop_in_lost_protect |
+| 8 | The Y1 charge write and the edge are at different steps: the edge step re-evaluates every prerequisite on a fresh window taken after the write. A change during the charge, or a torn charge, gives no edge; a stale pending charge is re-stamped, not a new start; a reset while pending keeps the charge | test_r3_f8_prereq_change_during_charge, _charge_torn_no_edge, _reset_while_pending_keeps_charge | M_r3_f8_edge_with_charge |
+| 9 | Last-gasp V0 is edge-relative: the newest mean must end within the edge tolerance and the window must be gap-free; V0 = max(slot 4, slot 5), conservative at every phase and ±1 ms jitter | test_r3_f9_newest_not_at_edge, _gap_in_window, _v0_conservative_any_phase | M_r3_f9_v0_slot5_only |
+| 10 | mut.sh: any bare harness crash sets the failing exit; `MUT_DRY=1` checks every anchor without building; 8 stale anchors fixed; two mutants rewritten to build under `-Werror` (M_f8_external_fan_loss_ignored, M_r2_f13_phase_unchecked). Totals in this file now match the archived log | archived log | — |
+
+**Port timing contract.** Written in `cc_hal.h`: `now_ms` from reset release, `tick10` ≤ 10 ms,
+step lag 0–9 ms (sim `step_skew_ms`), flash op ≤ 600 ms, reset release to proof step 1 ≤ 1200 ms.
+These are allocations to be confirmed on the bench (W9, HD-5); 1200 ms must stay below tWDU min.
+
+**#4 derivation (CC_WD_AC_FAIL_WALL_MAX_MS).** 10000 (charged wait) + 10 (poll) + 600 (checkpoint
+write in progress at the last live poll) + 230 (tRST max) + 1200 (boot to step 1) + 600 (terminal
+write) = **12640 ms ≤ 13 s** (the lead's limit). Sweep: raised between 3417 and 10360 ms of wall time
+over 18 cases. The early end is the conservative over-charge: with WDOs every 400 ms, hidden time is
+charged at its allocation, so F_AC_SENSE can be raised after as little as 3.4 s of real wait.
+
+**#6 bounds (measured on the sim).**
+- CHECK: verdict or no-verdict by 1000 + 100 ms (window ceiling + step); a late window is no verdict.
+- G interruption = check ceiling + gate + re-close (≤ `G_RECLOSE_MAX_MS` 2000):
+  - Y1 not configured: gate = TRUST_RETURN 10 s; G back at **11.7 s** (gate 11.1 s, re-close ≈ 0.6 s).
+  - Y1 configured and the probe not gating the close: gate = Y1 min-off 5 min from the master open;
+    G back at **301.7 s** (gate 300 s).
+- A sampler stall during a check is not bounded by this: kicks stop at CLASS_MAX_AGE 200 ms and the
+  WD_LATE_OFF / WDO path takes over.
+
+**Mutation set changes, round 3.** 19 `M_r3_*` mutants added (88 total). A Y1 charge-slack mutant
+was tried and dropped: the slack is conservative and no test observable distinguishes it.
+
+**Found by the full run.** `M_r2_f10_boot_hold_floor_off` survived: round 3 F2 put BOOT_HOLD in
+`close_gates_ok`, which shadowed the REQ_M-rise check in test_r2_f10_early_cfg_change_no_y1_holds_boot.
+The master_step floor still matters (with it removed, ARM_SET is pulsed before BOOT_HOLD). The test
+now samples every step until the hold ends and asserts no ARM_SET pulse and the master open; the
+mutant is killed again.
+
+**Board-port items (round 3 additions).** Q-E17 (backlight off at AC_FAIL, Wi-Fi TX cap during
+hold-up, last-gasp energy 0.16 J) and Q-E13 (low-line TX cap and charge pause) remain board-port
+items, recorded in the round-1/round-2 tables above.
+
 ## Known implementation gaps
 
 1. Reboot-loop / OTA rollback (A12, E9) come with the board port (lead ruling).

@@ -498,11 +498,20 @@ static void test_r2_f10_early_cfg_change_no_y1_holds_boot(void) {
   sim_run_ms(&S, 5000);
   S.cfg.frost_sp = (cc_c10_t)(S.cfg.frost_sp + 10);
   TEST_ASSERT_TRUE(cc_core_set_cfg(C, &S.cfg));
+  /* Round 3: the edge gate (close_gates_ok) also holds BOOT_HOLD, so the
+   * REQ_M rise alone no longer shows the master_step floor. "Nothing is
+   * driven before BOOT_HOLD" covers ARM_SET and the probe too: sample every
+   * step until the hold ends. */
+  const unsigned arm0 = S.hw.pulses[CC_PIN_ARM_SET];
+  while (S.now - boot < CC_BOOT_HOLD_MS - 100) {
+    sim_run_ms(&S, 100);
+    TEST_ASSERT_EQUAL_UINT(arm0, S.hw.pulses[CC_PIN_ARM_SET]);
+    TEST_ASSERT_EQUAL(CC_M_OPEN, C->master);
+  }
   TEST_ASSERT_TRUE(sim_run_until(&S, 5 * MIN_MS, p_closed));
   const cc_ms_t rise = first_trace(&S, CC_PIN_REQ_M, true, 0);
   TEST_ASSERT_TRUE(rise != CC_NEVER);
   TEST_ASSERT_TRUE(rise - boot >= CC_BOOT_HOLD_MS);
-  TEST_ASSERT_TRUE(S.hw.pulses[CC_PIN_ARM_SET] == 0 || first_trace(&S, CC_PIN_REQ_M, true, 0) >= CC_BOOT_HOLD_MS);
 }
 
 /* A mains_hz change staged during a proof is installed at the start of the
@@ -605,7 +614,8 @@ static void test_r2_f13_cadence_ok(void) {
   TEST_ASSERT_TRUE(cc_vring_valid(&o));
   float v0;
   TEST_ASSERT_TRUE(cc_vring_v0(&o, &v0));
-  TEST_ASSERT_FLOAT_WITHIN(1e-6f, 2.40f + 0.001f * 4, v0); /* 50-60 ms before */
+  /* round 3 F9: V0 = max of the two means bracketing 50-60 ms (slots 4, 5) */
+  TEST_ASSERT_FLOAT_WITHIN(1e-6f, 2.40f + 0.001f * 5, v0);
 }
 static void test_r2_f13_compressed(void) {
   cc_ms_t t[10];

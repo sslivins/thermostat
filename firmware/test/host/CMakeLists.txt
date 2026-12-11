@@ -44,6 +44,7 @@ set(CC_TESTS
   test_core
   test_review
   test_review2
+  test_review3
   test_property
 )
 foreach(t ${CC_TESTS})

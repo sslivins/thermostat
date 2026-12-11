@@ -34,7 +34,8 @@ static bool load_att(const cc_hal_t *hal, cc_wd_att_t *a) {
    * out-of-range count (e.g. 255, which would wrap to 0 on increment) or a
    * non-boolean flag is an NVS failure, never a fresh budget. */
   if (a->attempts > CC_WD_MAX_ATTEMPTS || a->late > 1 || a->confirmed > 1 || a->ac_waiting > 1 ||
-      a->ac_wait_ms > CC_WD_AC_WAIT_MAX_MS || a->t_commit_ms > CC_WD_SELFTEST_ALIVE_MS)
+      a->ac_wait_ms > CC_WD_AC_WAIT_MAX_MS || a->t_commit_ms > CC_WD_SELFTEST_ALIVE_MS ||
+      a->ac_ckpt_at_ms > CC_WD_AC_WAIT_MAX_MS + CC_WD_BOOT_WRITE_MAX_MS + CC_WD_FLASH_OP_MAX_MS)
     return false;
   return true;
 }
@@ -83,6 +84,7 @@ static cc_wdp_state_t enter_wait_ac(cc_wdp_t *w, const cc_hal_t *hal, cc_ms_t ba
   }
   a.ac_waiting = 1;
   a.ac_wait_ms = (uint32_t)base;
+  a.ac_ckpt_at_ms = (uint32_t)w->t_wait_ac;
   if (!store_att(hal, &a)) return fail(w, CC_WDF_NVS);
   return w->state;
 }
@@ -148,13 +150,17 @@ static cc_wdp_state_t step1(cc_wdp_t *w, const cc_hal_t *hal, cc_last_reset_t re
     if (!read_st(hal, &st)) return fail(w, CC_WDF_SELFTEST);
     if (st.ac_fail) {
       w->attempts = prev.attempts;
-      /* Round 2 F8: the checkpoint is a lower bound. Charge, on top of it,
-       * the most the WDO cycle can have hidden: the uncheckpointed tail of
-       * the last boot (one checkpoint period plus one poll), the WDO low
-       * time tRST(max), and this boot's own time from reset release to
-       * here (its clock). The 10 s bound then holds against wall time,
-       * and every WDO cycle makes progress toward it. */
-      const cc_ms_t hidden = CC_WD_AC_CKPT_MS + CC_WD_POLL_MAX_MS + CC_WD_TRST_MAX_MS + hal->now_ms(hal->ctx);
+      /* Round 2 F8 / round 3 F4: the checkpoint is a lower bound. Charge,
+       * on top of it, the most the WDO cycle can have hidden: the
+       * uncheckpointed tail of the last boot (bounded both by tWDU max on
+       * that boot's clock and by one checkpoint period, one poll and two
+       * flash operations), the WDO low time tRST(max), and this boot's own
+       * time from reset release to here (its clock, which includes its
+       * boot-time flash operations). See CC_WD_AC_FAIL_WALL_MAX_MS. */
+      cc_ms_t tail = CC_WD_AC_CKPT_MS + CC_WD_POLL_MAX_MS + 2 * CC_WD_FLASH_OP_MAX_MS;
+      if ((cc_ms_t)prev.ac_ckpt_at_ms <= CC_WD_TWDU_MAX_MS && CC_WD_TWDU_MAX_MS - (cc_ms_t)prev.ac_ckpt_at_ms < tail)
+        tail = CC_WD_TWDU_MAX_MS - (cc_ms_t)prev.ac_ckpt_at_ms;
+      const cc_ms_t hidden = tail + CC_WD_TRST_MAX_MS + hal->now_ms(hal->ctx);
       return enter_wait_ac(w, hal, (cc_ms_t)prev.ac_wait_ms + hidden);
     }
   }
@@ -283,6 +289,7 @@ cc_wdp_state_t cc_wdp_poll(cc_wdp_t *w, const cc_hal_t *hal, cc_ms_t now) {
         a.attempts = w->attempts;
         a.ac_waiting = 1;
         a.ac_wait_ms = (uint32_t)waited;
+        a.ac_ckpt_at_ms = (uint32_t)now;
         if (!store_att(hal, &a)) return fail(w, CC_WDF_NVS);
         w->ac_ckpt = now;
       }
@@ -318,6 +325,13 @@ cc_last_reset_t cc_attribute_reset(cc_rst_reason_t esp, bool wdt_rst, bool flag_
 }
 
 void cc_kick_init(cc_kick_t *k) { memset(k, 0, sizeof(*k)); }
+
+bool cc_kick_due(const cc_kick_t *k, cc_ms_t now) {
+  if (!k->enabled || k->late || k->withheld) return false;
+  if (!k->first_done) return now >= CC_WD_FIRST_KICK_MIN_MS && now <= CC_WD_FIRST_KICK_MAX_MS;
+  const cc_ms_t d = now - k->last;
+  return d >= CC_WD_SPACING_TARGET_MS && d <= CC_WD_SPACING_MAX_MS;
+}
 
 bool cc_kick_poll(cc_kick_t *k, cc_ms_t now, bool checks_ok) {
   if (!k->enabled || k->late || k->withheld) return false;

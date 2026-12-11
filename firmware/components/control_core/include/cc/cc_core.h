@@ -25,7 +25,7 @@ extern "C" {
 #endif
 
 #define CC_GATE_SCHEMA 1
-#define CC_RESV_SCHEMA 1
+#define CC_RESV_SCHEMA 2 /* round 3 F3: flags byte */
 
 typedef struct {
   cc_profile_t profile;
@@ -113,9 +113,14 @@ typedef struct {
 typedef struct {
   uint32_t epoch, attempt;
   uint8_t cause; /* close type */
-  uint8_t pad[7];
+  uint8_t flags; /* CC_RESV_F_* (schema 2) */
+  uint8_t pad[6];
   int64_t at;
 } cc_resv_rec_t;
+/* Round 3 F3: the probe under this reservation read r4 (mask changed). Set
+ * by rewriting the record before the gate write, so a reset at any point
+ * after either write lands is read at boot as installer-only. */
+#define CC_RESV_F_MASK_CHANGED 0x01
 
 /* CC_KEY_COUNTERS (§2.9 op_time; Q-FW-30 daily master test; §2.9 cycle
  * counters: the Y_CYCLES window spans resets, finding 12). */
@@ -299,6 +304,15 @@ typedef struct {
   bool g_for_y1;            /* G driven for a Y1 call (G then Y1) */
   cc_ms_t y1_starts[CC_Y_CYCLES_MAX + 1];
   unsigned y1_nstarts;
+  /* Round 3 F8: a Y1 start is charged durably at one step and the edge is
+   * made only at a later step, on a fresh window, re-evaluating every
+   * prerequisite after the write. The persisted stamp is the charge step;
+   * the edge follows within CC_Y1_CHARGE_SLACK_MS or the charge is
+   * re-stamped, and the rolling window keeps an entry for WINDOW + SLACK so
+   * it never expires before the actual edge is 60 min old. */
+  bool y1_charge_pending;
+  cc_ms_t y1_charge_step;   /* c->now of the step whose charge write landed (= stamp) */
+  cc_ms_t y1_charge_at;     /* HAL time after that write: the edge window starts later */
 
   /* climate */
   bool heat_dem, cool_dem;
@@ -322,6 +336,8 @@ typedef struct {
   /* round 2 F3: proof_resv written for this close and no edge yet; the edge
    * waits for a fresh probe window that started after the write. */
   bool resv_held;
+  cc_resv_rec_t resv_rec;   /* the record as written (round 3 F3 rewrite) */
+  bool resv_orphan;         /* left in NVS after a failed R4 gate write; erased once the gate lands */
   bool proof_m_cut;         /* REQ_M dropped at the T_PROOF deadline (10 ms tick) */
   bool hal_incomplete;      /* read_pin missing: fail closed */
 } cc_core_t;

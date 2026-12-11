@@ -77,7 +77,7 @@ static bool h_read_status(void *ctx, cc_status_t *o) {
   o->gap = s->hw.gap;
   o->hold_trip = s->hw.hold_trip;
   o->pf = false;
-  o->lockout_both = s->hw.lockout_both;
+  o->lockout_both = s->hw.lockout_both || s->hw.lockout_sticky;
   o->v_drv_pg = s->hw.arm;
   o->wdt_rst = s->hw.wdt_rst;
   o->acf_seen = s->hw.acf_seen;
@@ -103,6 +103,15 @@ static int h_slot_write(void *ctx, unsigned slot, const void *buf, size_t len) {
     return -1;
   }
   if (s->hw.power_cut) return (int)len; /* power lost: the write never lands (Q-FW-20 race) */
+  if (s->hw.wdo_deadline > 0 && s->now + s->hw.write_delay_ms > s->hw.wdo_deadline) {
+    /* the WDO resets the board mid-write: the new copy is torn */
+    memcpy(s->hw.slot[slot], buf, len);
+    for (size_t i = len / 2; i < len; i++) s->hw.slot[slot][i] ^= 0xA5;
+    s->hw.slot_len[slot] = (int)len;
+    s->hw.power_cut = true;
+    s->now = s->hw.wdo_deadline;
+    return (int)len;
+  }
   if (s->hw.tear_write > 0 && --s->hw.tear_write == 0) {
     /* torn: part of the new copy landed, the rest is garbage; power is cut */
     memcpy(s->hw.slot[slot], buf, len);
@@ -120,6 +129,7 @@ static int h_slot_write(void *ctx, unsigned slot, const void *buf, size_t len) {
     s->hw.arm = false;
   }
   if (s->hw.reset_after_writes > 0 && --s->hw.reset_after_writes == 0) s->hw.power_cut = true;
+  if (s->hw.write_hook) s->hw.write_hook(s, slot);
   return (int)len;
 }
 
@@ -299,9 +309,14 @@ void sim_step(sim_t *s) {
       }
     } else if (s->hw.acf_accum > 0) {
       s->hw.acf_accum -= 10;
+      /* the HOLD_TRIP node is an integrator (§2.4): it reads 0 again once
+       * the accumulated AC_FAIL time has bled away with AC present */
+      if (s->hw.acf_accum == 0) s->hw.hold_trip = false;
     }
     cc_core_tick10(&s->core, s->now, s->vsup_trace ? s->vsup_trace(s->now) : s->vsup, true);
   }
+  const cc_ms_t skew = s->w.step_skew_ms;
+  s->now += skew;
   memset(&s->in, 0, sizeof(s->in));
   s->in.status_ok = h_read_status(s, &s->in.st);
   s->in.acf_edge_valid = s->acf_prev;
@@ -329,6 +344,7 @@ void sim_step(sim_t *s) {
   s->in.cell_ntc_c = 25.0f;
   s->in.holdup_ready = true;
   cc_core_step(&s->core, &s->in);
+  s->now -= skew; /* the fast-tick grid continues (skew < 10 ms) */
 }
 
 void sim_run_ms(sim_t *s, cc_ms_t ms) {

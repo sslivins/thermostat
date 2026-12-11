@@ -28,22 +28,37 @@ void cc_vring_snapshot_before(const cc_vring_t *r, cc_ms_t edge, cc_vring_t *out
     }
   }
   if (k0 >= r->n) return;
-  const cc_ms_t t0 = r->t[(r->head + CC_VRING_N - 1 - k0) % CC_VRING_N];
-  /* Round 2 F13, cadence contract: the newest pre-edge mean ends within one
-   * period (plus CC_VRING_TOL_MS) before the edge (the sampling-grid phase),
-   * and the mean j slots older ends j x CC_VRING_PERIOD_MS before it, within
-   * CC_VRING_TOL_MS, anchored to the newest (no accumulated drift). Slot 5
-   * is then the mean 50-60 ms before the newest sample. A compressed, gapped,
-   * out-of-order or jittered sequence breaks it and is copied as invalid, so
-   * RING_VALID fails and the no-history path is used. */
-  const bool phase_ok = edge - t0 <= CC_VRING_PERIOD_MS + CC_VRING_TOL_MS;
-  for (unsigned k = r->n; k-- > k0;) {
+  /* Round 3 F9, edge-relative contract: slot j (0 = newest) is the mean that
+   * ends inside [edge - 10(j+1), edge - 10j], so every slot is placed
+   * against the AC_FAIL edge, not against the newest sample; and each pair
+   * of neighbours is 10 ms +- CC_VRING_TOL_MS apart (no compressed, gapped
+   * or out-of-order run). A sequence that breaks either is copied as
+   * invalid, so RING_VALID fails and the no-history path is used. */
+  cc_ms_t newer = CC_NEVER;
+  bool chain = true;
+  for (unsigned k = k0; k < r->n; k++) {
     const unsigned idx = (r->head + CC_VRING_N - 1 - k) % CC_VRING_N;
-    const cc_ms_t want = (cc_ms_t)(k - k0) * CC_VRING_PERIOD_MS;
-    const cc_ms_t got = t0 - r->t[idx];
-    const bool ok = r->valid[idx] && phase_ok && r->t[idx] <= t0 && got + CC_VRING_TOL_MS >= want &&
-                    got <= want + CC_VRING_TOL_MS;
-    cc_vring_push_at(out, r->t[idx], r->mean[idx], ok);
+    const cc_ms_t j = (cc_ms_t)(k - k0);
+    const cc_ms_t t = r->t[idx];
+    bool ok = chain && r->valid[idx] && t <= edge - j * CC_VRING_PERIOD_MS &&
+              t >= edge - (j + 1) * CC_VRING_PERIOD_MS;
+    if (ok && newer != CC_NEVER) {
+      const cc_ms_t gap = newer - t;
+      ok = gap >= CC_VRING_PERIOD_MS - CC_VRING_TOL_MS && gap <= CC_VRING_PERIOD_MS + CC_VRING_TOL_MS;
+    }
+    chain = ok;
+    newer = t;
+    /* stored newest-first here; reversed below so out's slot 0 is newest */
+    out->mean[k - k0] = r->mean[idx];
+    out->valid[k - k0] = ok;
+    out->t[k - k0] = t;
+  }
+  {
+    /* reorder to ring order: push oldest first */
+    cc_vring_t tmp = *out;
+    const unsigned n = r->n - k0;
+    cc_vring_init(out);
+    for (unsigned i = n; i-- > 0;) cc_vring_push_at(out, tmp.t[i], tmp.mean[i], tmp.valid[i]);
   }
 }
 
@@ -62,7 +77,15 @@ bool cc_vring_valid(const cc_vring_t *r) {
 
 bool cc_vring_v0(const cc_vring_t *r, float *v0) {
   if (!cc_vring_valid(r)) return false;
-  return cc_vring_get(r, 5, v0);
+  /* Round 3 F9: with the grid at any phase against the edge, slot 5 ends in
+   * [edge-60, edge-50] and slot 4 in [edge-50, edge-40]; together they
+   * bracket the 50-60 ms interval, so the larger of the two is >= the true
+   * 50-60 ms mean on a monotone rising or falling ramp (conservative V0). */
+  float a, b;
+  cc_vring_get(r, 4, &a);
+  cc_vring_get(r, 5, &b);
+  if (v0) *v0 = a > b ? a : b;
+  return true;
 }
 
 float cc_vring_max50(const cc_vring_t *r) {

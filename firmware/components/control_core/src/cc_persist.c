@@ -105,6 +105,11 @@ cc_pr_t cc_rec_write(const cc_hal_t *hal, cc_key_t key, uint16_t schema, const v
   return CC_PR_OK;
 }
 
+bool cc_rec_has_torn_copy(const cc_hal_t *hal, cc_key_t key) {
+  rec_buf_t r;
+  return read_copy(hal, (unsigned)key * 2u, &r) == RC_CORRUPT || read_copy(hal, (unsigned)key * 2u + 1u, &r) == RC_CORRUPT;
+}
+
 cc_pr_t cc_rec_erase(const cc_hal_t *hal, cc_key_t key) {
   int e1 = hal->slot_erase(hal->ctx, (unsigned)key * 2u);
   int e2 = hal->slot_erase(hal->ctx, (unsigned)key * 2u + 1u);

@@ -63,7 +63,8 @@ static void test_vring(void) {
   TEST_ASSERT_TRUE(cc_vring_valid(&r));
   float v0;
   TEST_ASSERT_TRUE(cc_vring_v0(&r, &v0));
-  TEST_ASSERT_FLOAT_WITHIN(1e-6f, 2.30f, v0); /* 50-60 ms before the edge */
+  /* 50-60 ms before the edge; round 3 F9: max of slots 4 and 5 */
+  TEST_ASSERT_FLOAT_WITHIN(1e-6f, 2.301f, v0);
   TEST_ASSERT_FLOAT_WITHIN(1e-6f, 2.31f, cc_vring_max50(&r));
   cc_vring_push(&r, 2.2f, false);
   TEST_ASSERT_FALSE(cc_vring_valid(&r));

@@ -71,8 +71,8 @@ typedef struct {
   uint8_t pad[2];
 } cc_wd_flag_t;
 
-/* PROOF_ATTEMPTS record (schema 3). */
-#define CC_WD_ATT_SCHEMA 3
+/* PROOF_ATTEMPTS record (schema 4: round 3 F4 adds ac_ckpt_at_ms). */
+#define CC_WD_ATT_SCHEMA 4
 typedef struct {
   uint8_t attempts;
   uint8_t late;       /* this attempt's flag commit was late (Q-FW-20): failed, counted */
@@ -81,6 +81,7 @@ typedef struct {
   uint32_t proof_seq;   /* the flag this confirmation belongs to */
   uint32_t t_commit_ms; /* measured after the flag write and read-back */
   uint32_t ac_wait_ms;  /* AC_FAIL wait accumulated over the boots of this attempt (Q-FW-11) */
+  uint32_t ac_ckpt_at_ms; /* round 3 F4: that boot's clock (ms since reset release) when ac_wait_ms was taken */
 } cc_wd_att_t;
 #define CC_WD_AC_CKPT_MS 200 /* AC-wait checkpoint period (lower bound: never over-counts) */
 /* Round 2 F8: the uncheckpointed time a WDO cycle can hide. tRST max is the
@@ -88,6 +89,27 @@ typedef struct {
  * port contract for the cc_wdp_poll period (the 10 ms fast tick). */
 #define CC_WD_TRST_MAX_MS 230
 #define CC_WD_POLL_MAX_MS 10
+/* Round 3 F4 (lead ruling: report at the first dispatch after a bounded
+ * dead interval, bound <= 13 s). Worst-case inputs:
+ *  - tWDU max: a session that withholds kicks is reset by WDO no later than
+ *    1840 ms after its reset release (TPS3430 first window, power §5.6).
+ *  - one flash operation (write + read-back, or erase) <= 600 ms (HD-5).
+ *  - reset release to the step 1 decision of the next boot, including its
+ *    boot-time flash operations, <= 1200 ms (allocation; bench W9).
+ * The hidden time charged on resume is
+ *   min(tWDU_max - ckpt_at, CKPT + POLL + 2 x FLASH_OP) + tRST_max + now
+ * (now = that boot's clock at step 1), which is >= the real dead time, so
+ * the charged wait never falls behind wall time. The outcome is raised at
+ * the first dispatch after the charge reaches 10 s; the latest that can be
+ * is the end of one dead interval and the terminal write:
+ *   10000 + POLL + FLASH_OP (a checkpoint in progress at the last live poll)
+ *   + tRST_max + BOOT + FLASH_OP (the terminal write) = 12640 ms. */
+#define CC_WD_TWDU_MAX_MS 1840
+#define CC_WD_FLASH_OP_MAX_MS 600
+#define CC_WD_BOOT_WRITE_MAX_MS 1200
+#define CC_WD_AC_FAIL_WALL_MAX_MS                                                                         \
+  (CC_WD_AC_WAIT_MAX_MS + CC_WD_POLL_MAX_MS + 2 * CC_WD_FLASH_OP_MAX_MS + CC_WD_TRST_MAX_MS +             \
+   CC_WD_BOOT_WRITE_MAX_MS)
 
 typedef struct {
   cc_wdp_state_t state;
@@ -132,6 +154,10 @@ typedef struct {
 void cc_kick_init(cc_kick_t *k);
 /* now = ms since reset release. Returns true when WDI must be pulsed now. */
 bool cc_kick_poll(cc_kick_t *k, cc_ms_t now, bool checks_ok);
+/* Side-effect-free: would cc_kick_poll pulse now if the checks passed?
+ * Round 3 F1: the caller re-reads the checks it can only make fresh (status
+ * byte, request read-back) only when a kick is due. */
+bool cc_kick_due(const cc_kick_t *k, cc_ms_t now);
 
 #ifdef __cplusplus
 }

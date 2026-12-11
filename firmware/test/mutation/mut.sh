@@ -50,6 +50,11 @@ run() {
       return
     fi
   done
+  # MUT_DRY=1: check that every anchor applies, without building
+  if [ -n "${MUT_DRY:-}" ]; then
+    echo "$name: sed ok"
+    return
+  fi
   if ! { cmake -S "$work/mut/test/host" -B "$work/build" -G Ninja >/dev/null 2>&1 &&
     cmake --build "$work/build" -j "$(nproc)" >"$work/build.log" 2>&1; }; then
     echo "$name: BUILD FAILED"
@@ -98,6 +103,12 @@ run() {
     got=crashed
   fi
   ncrash=$((ncrash + crashed))
+  # Round 3 F10: any bare harness crash fails the run, whatever the other
+  # suites reported for this mutation.
+  if [ "$crashed" -gt 0 ]; then
+    echo "$name: HARNESS CRASH in $crashed suite(s)"
+    bad=1
+  fi
   if [ "$got" = killed-sanitizer ] && [ "$expect" = killed ]; then
     echo "$name: killed by sanitizer report (expected killed)"
     return
@@ -258,8 +269,8 @@ run M_f7_mask_changed_autolifts killed cc_core.c \
   '/never auto-lifts, even if the old mask/,/gate_dirty/ s#c->gate.ph_installer_only = 1;#c->gate.ph_installer_only = 0;#' \
   test_review
 run M_f8_external_fan_loss_ignored killed cc_core.c \
-  's#: (!cc_powered(c, CC_G) \&\& g->out != CC_OUT_NO_AC))) {#: false)) {#' \
-  test_review test_review2
+  's#if (!confirmed \&\& !ac_lost \&\& !real_blank(c, CC_G) \&\& !(c->have_frame \&\& in_blank(c, CC_G)))#if (0 \&\& real_blank(c, CC_G) \&\& confirmed \&\& ac_lost)#' \
+  test_review test_review2 test_review3
 
 # --- review round 2 (each removes one round-2 fix) ---
 run M_r2_f2_late_kick_no_all_off killed cc_core.c \
@@ -275,14 +286,14 @@ run M_r2_f2_power_before_frame killed cc_core.c \
   's#^  frame_install(c, in); /\* round 2 F2.*$##; s#^  power_step(c, in, dt);$#  power_step(c, in, dt);\n  frame_install(c, in);#' \
   test_review2
 run M_r2_f3_req_m_not_cut killed cc_core.c \
-  's#if (c->master == CC_M_PROVING \&\& c->m_cmd \&\& !c->proof_window_ok \&\& now - c->cl_t0 >= t_proof(c)) {#if (0) {#' \
-  test_review2
+  's#now - c->cl_t0 + CC_TICK10_MS > t_proof(c)) {#0) {#' \
+  test_review2 test_review3
 run M_r2_f3_no_ac_after_blank_ignored killed cc_core.c \
   's#if (c->now - c->cl_t0 >= t_blank(c) \&\& in->v_ac < CC_V_AC_NO_AC) {#if (0) {#' \
   test_review2
 run M_r2_f3_edge_status_unchecked killed cc_core.c \
-  's#if (!c->hal->read_status || !c->hal->read_status(c->hal->ctx, \&st) || !st.arm || st.ac_fail) edge_ok = false;#(void)st;#' \
-  test_review2
+  's#if (!c->hal->read_status || !c->hal->read_status(c->hal->ctx, \&st)) edge_ok = false;#st.arm = true;#; s#if (!st->arm || st->ac_fail || st->lockout_both || st->hold_trip) return false;#(void)st;#' \
+  test_review2 test_review3
 # Two layers stop a heat_on_master edge after demand is withdrawn: the
 # close veto in master_step and the phase-2 re-check at the edge. Each
 # alone is redundant on the same step's input.
@@ -320,7 +331,7 @@ run M_r2_f10_boot_hold_floor_off killed cc_core.c \
   '/^static void master_step/,/^}/ s#^  if (c->now - c->boot_ms < CC_BOOT_HOLD_MS) {$#  if (0) {#' \
   test_review2
 run M_r2_f10_stage_after_window killed cc_core.c \
-  '/^void cc_core_step/,$ s#^  cfg_stage_install(c);$##; s#^  c->win_new = frame_acceptable(c, in, c->now);$#  c->win_new = frame_acceptable(c, in, c->now);\n  cfg_stage_install(c);#' \
+  '/^void cc_core_step/,$ s#^  (void)cfg_stage_install(c);$##; s#^  c->win_new = frame_acceptable(c, in, c->now);$#  c->win_new = frame_acceptable(c, in, c->now);\n  (void)cfg_stage_install(c);#; s#^  if (cfg_stage_install(c)) {$#  if (0) {#' \
   test_review2
 run M_r2_f10_dc_from_low_ignored killed cc_core.c \
   's#(c->power == CC_POWER_OK || c->power == CC_POWER_LOW || c->power == CC_POWER_DC_INJECTED)#(c->power == CC_POWER_OK || c->power == CC_POWER_DC_INJECTED)#' \
@@ -329,14 +340,14 @@ run M_r2_f10_dc_at_return_ignored killed cc_core.c \
   's#c->power = c->cfg.dc_injected ? CC_POWER_DC_INJECTED /\* round 2 F10: changed during the loss \*/#c->power = 0 ? CC_POWER_DC_INJECTED#' \
   test_review2
 run M_r2_f12_charge_failure_ignored killed cc_core.c \
-  's#^      if (!counters_persist(c)) {$#      if (!counters_persist(c) \&\& 0) {#' \
+  's#^        if (!counters_persist(c)) {$#        if (!counters_persist(c) \&\& 0) {#' \
   test_review2
 run M_r2_f13_phase_unchecked killed cc_lastgasp.c \
-  's#const bool phase_ok = edge - t0 <= CC_VRING_PERIOD_MS + CC_VRING_TOL_MS;#const bool phase_ok = true; (void)edge;#' \
-  test_review2
+  's#t <= edge - j \* CC_VRING_PERIOD_MS \&\&$#t <= edge + 0 * j \&\&#; s#^              t >= edge - (j + 1) \* CC_VRING_PERIOD_MS;$#              1;#' \
+  test_review2 test_review3
 run M_r2_f13_spacing_unchecked killed cc_lastgasp.c \
-  's#got + CC_VRING_TOL_MS >= want \&\&#got + 1000 >= want \&\&#; s#got <= want + CC_VRING_TOL_MS;#got <= want + 1000;#' \
-  test_review2
+  's#ok = gap >= CC_VRING_PERIOD_MS - CC_VRING_TOL_MS \&\& gap <= CC_VRING_PERIOD_MS + CC_VRING_TOL_MS;#ok = gap >= 0;#' \
+  test_review2 test_review3
 run M_f9_check_unbounded killed cc_core.c \
   's#if (c->now - c->chk_t0 >= lim) check_no_verdict(c);#if (0 \&\& c->now - c->chk_t0 >= lim) check_no_verdict(c);#' \
   test_review
@@ -352,11 +363,89 @@ run M_f12_counters_unbounded killed cc_core.c \
 # Round 2 F12 moved the Y1 persist before the edge; reverting it to "not
 # persisted" means the start is charged in RAM only (the write is skipped).
 run M_f12_y1_starts_not_persisted killed cc_core.c \
-  's#^      if (!counters_persist(c)) {$#      if (0) {#' \
+  's#^        if (!counters_persist(c)) {$#        if (0) {#' \
   test_review test_review2
 run M_f13_v0_at_commit killed cc_core.c \
   's#edge_ok ? in->acf_edge_ms : CC_NEVER#edge_ok ? c->now : c->now#' \
   test_review test_lastgasp
+
+# --- review round 3 (each removes one round-3 fix) ---
+# F1: the kick's status read and REQ read-back taken from the cached step
+run M_r3_f1_kick_cached killed cc_core.c \
+  's#kick_ok = st_ok \&\& rb_all_ok(c) \&\& no_ierr;#kick_ok = true; (void)st_ok; (void)no_ierr;#' \
+  test_review3
+# F2: only ARM/AC_FAIL re-checked at the edge (no close gates or prerequisites)
+run M_r3_f2_edge_gates_partial killed cc_core.c \
+  's#if (!close_gates_ok(c, in, \&st)) edge_ok = false;#(void)close_gates_ok; if (!st.arm || st.ac_fail) edge_ok = false;#' \
+  test_review3
+# F2: an E5/E6 fault or LOCKOUT_BOTH during the probe/proof does not end it
+run M_r3_f2_step2_gate_not_held killed cc_core.c \
+  's#if (e5e6(c) || lock) {#if (0) { (void)lock;#' \
+  test_review3
+# F2: the REQ_M cut made on the first tick past T_PROOF (off-grid overrun)
+run M_r3_f2_cut_past_deadline killed cc_core.c \
+  's#now - c->cl_t0 + CC_TICK10_MS > t_proof(c)) {#now - c->cl_t0 >= t_proof(c)) {#' \
+  test_review3
+# F2: a probe window taken below NO_AC used as evidence
+run M_r3_f2_probe_no_ac_used killed cc_core.c \
+  's#^  if (!in->status_ok || in->v_ac < CC_V_AC_NO_AC) return;$##' \
+  test_review3
+# F2: a read-back loss during the proof does not end it
+run M_r3_f2_proof_readback_ignored killed cc_core.c \
+  '/^static void proof_step/,/^}/ s#^  if (!c->readback_ok) {$#  if (0) {#' \
+  test_review3
+# F3: the R4 reservation rewrite (mask_changed flag) not made
+run M_r3_f3_flag_not_written killed cc_core.c \
+  's#^      if (c->resv_held) {$#      if (0) {#' \
+  test_review3
+# F3: a flagged reservation read at boot as interrupted
+run M_r3_f3_flag_ignored_at_boot killed cc_core.c \
+  's#if ((r == CC_PR_OK \&\& (rv.flags \& CC_RESV_F_MASK_CHANGED)) || (r == CC_PR_OK \&\& torn)) {#if ((0) || (r == CC_PR_OK \&\& torn)) {#' \
+  test_review3
+# F3: a torn rewrite next to a valid copy read as interrupted
+run M_r3_f3_torn_ignored_at_boot killed cc_core.c \
+  's#|| (r == CC_PR_OK \&\& torn)) {#|| (0 \&\& torn)) {#' \
+  test_review3
+# F3: the reservation erased although the installer latch did not land
+run M_r3_f3_orphan_erased killed cc_core.c \
+  's#c->resv_held = false; /\* not withdrawn: kept as durable evidence \*/#(void)0;#' \
+  test_review3
+# F4: the resumed AC wait not charged for the boot's own elapsed time
+run M_r3_f4_boot_time_uncharged killed cc_wdproof.c \
+  's#const cc_ms_t hidden = tail + CC_WD_TRST_MAX_MS + hal->now_ms(hal->ctx);#const cc_ms_t hidden = tail + CC_WD_TRST_MAX_MS;#' \
+  test_review3
+# F5: the undriven fan keeps Y1 authority when sense is unqualified or blank (round 2 form)
+run M_r3_f5_fan_authority_unqualified killed cc_core.c \
+  's#const bool confirmed = c->qualified \&\& c->have_frame \&\& in->status_ok \&\& cc_powered(c, CC_G);#const bool confirmed = !c->qualified || in_blank(c, CC_G) || cc_powered(c, CC_G);#' \
+  test_review3
+# F5: no frame taken as a switching blank (frame presence, not time)
+run M_r3_f5_no_frame_is_blank killed cc_core.c \
+  's#if (!confirmed \&\& !ac_lost \&\& !real_blank(c, CC_G) \&\& !(c->have_frame \&\& in_blank(c, CC_G)))#if (!confirmed \&\& !ac_lost \&\& !in_blank(c, CC_G) \&\& (1 || real_blank(c, CC_G)))#' \
+  test_review3
+# F6: a window delivered after the check bound taken as a verdict
+run M_r3_f6_late_delivery_verdict killed cc_core.c \
+  's# || c->now > c->chk_t0 + lim) {#) {#' \
+  test_review3
+# F7: a staged configuration stranded by the AC loss that ended the proof
+run M_r3_f7_staged_cfg_stranded killed cc_core.c \
+  '/^static void cfg_reclose_step/,/^}/ s#^  if (c->power == CC_POWER_LOST || c->power == CC_POWER_SHUTDOWN) return;$#  c->cfg_reclose_pending = false;#; s#if (!c->cfg_next_valid || cfg_busy(c)) return false;#if (!c->cfg_next_valid || cfg_busy(c) || !c->cfg_reclose_pending) return false;#; s#^  if (cfg_stage_install(c)) {$#  if (0) {#' \
+  test_review3
+# F7: the configuration stop taken at set_cfg in `lost`
+run M_r3_f7_cfg_stop_in_lost_at_set killed cc_core.c \
+  's#if (c->power != CC_POWER_LOST \&\& c->power != CC_POWER_SHUTDOWN) drop_all_calls(c, CC_R_NOT_READY);#drop_all_calls(c, CC_R_NOT_READY);#' \
+  test_review3
+# F7: the configuration stop taken by protect_step in `lost`
+run M_r3_f7_cfg_stop_in_lost_protect killed cc_core.c \
+  's#c->cfg_reclose_pending) \&\& c->power != CC_POWER_LOST) {#c->cfg_reclose_pending)) {#' \
+  test_review3
+# F8: the Y1 edge made in the same step as the charge (no fresh window)
+run M_r3_f8_edge_with_charge killed cc_core.c \
+  '/the edge decision runs at the next step/,/return;/ s#^        return;$#        (void)0;#; s#if (!c->win_new || c->frame.t_start < c->y1_charge_at) {#if (0) {#' \
+  test_review3
+# F9: V0 from slot 5 only (not conservative at every phase)
+run M_r3_f9_v0_slot5_only killed cc_lastgasp.c \
+  's#if (v0) \*v0 = a > b ? a : b;#(void)a; if (v0) *v0 = b;#' \
+  test_review3
 
 rm -rf "$work/mut" "$work/build"
 echo "HARNESS CRASHES (bare, not counted as kills): $ncrash"

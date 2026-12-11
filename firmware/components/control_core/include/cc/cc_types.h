@@ -34,6 +34,7 @@ typedef enum { CC_POS = 0, CC_NEG = 1 } cc_pol_t; /* R-positive / C-positive hal
 /* ---- scheduler and deadlines (ms) ---- */
 #define CC_CLASSIFY_PERIOD_MS 100   /* §1.2: classification every <= 100 ms */
 #define CC_FAST_TICK_MS 1000        /* §1.2 */
+#define CC_TICK10_MS 10             /* HAL contract: cc_core_tick10 runs at least every 10 ms */
 #define CC_FULL_TICK_MS 10000       /* §1.2 */
 #define CC_FULL_TICK_MAX_AGE_MS 12000 /* §1.3 kick check */
 #define CC_CLASS_MAX_AGE_MS 200     /* §1.3 kick check */
@@ -75,6 +76,10 @@ typedef enum { CC_POS = 0, CC_NEG = 1 } cc_pol_t; /* R-positive / C-positive hal
 #define CC_CHANGEOVER_DIRECT_MS (5 * 60 * 1000)
 #define CC_Y_CYCLES_MAX 3
 #define CC_Y_CYCLES_WINDOW_MS ((cc_ms_t)60 * 60 * 1000)
+/* Round 3 F8: the Y1 edge follows its durable charge within this time (one
+ * control step plus a worst-case flash op, HD-5 600 ms, rounded up), else
+ * the charge is re-stamped. Entries stay counted for WINDOW + SLACK. */
+#define CC_Y1_CHARGE_SLACK_MS 1000
 #define CC_FAN_OVERRUN_MAX_S 300
 /* Demand profile, §3.3 [proposal] */
 #define CC_D_MIN_ON_MS (20 * 60 * 1000)

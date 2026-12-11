@@ -29,6 +29,8 @@ cc_pr_t cc_rec_read(const cc_hal_t *hal, cc_key_t key, uint16_t schema, void *pa
                     uint32_t *seq_out);
 /* Write a new copy and verify it by read-back. */
 cc_pr_t cc_rec_write(const cc_hal_t *hal, cc_key_t key, uint16_t schema, const void *payload, size_t len);
+/* True if either copy is present but invalid (a torn or interrupted write). */
+bool cc_rec_has_torn_copy(const cc_hal_t *hal, cc_key_t key);
 /* Erase both copies and verify they read absent. */
 cc_pr_t cc_rec_erase(const cc_hal_t *hal, cc_key_t key);
 

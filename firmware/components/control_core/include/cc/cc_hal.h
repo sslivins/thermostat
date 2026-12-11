@@ -101,6 +101,24 @@ typedef enum {
 #define CC_SLOT_ABSENT (-1)
 #define CC_SLOT_IO (-2)
 
+/* Port timing contract (round 3 F1, F2, F4). The board port must meet these;
+ * the host tests assume them and the bench (W9, HD-5) must confirm them.
+ *  - now_ms: monotonic ms since this boot's reset release (the watchdog
+ *    windows and the AC-wait charge run from it). Never goes backwards.
+ *  - cc_core_tick10 is called at least every CC_TICK10_MS (10 ms), and
+ *    cc_wdp_poll at least every CC_WD_POLL_MAX_MS while the proof waits for
+ *    AC. The kick's status read and REQ read-back are made inside the tick
+ *    itself, not taken from the last control step.
+ *  - cc_core_step runs every 100 ms and may lag its tick by 0-9 ms (the host
+ *    sim's step_skew_ms covers that range); the REQ_M cut at T_PROOF is made
+ *    by the tick, so the pulse never exceeds T_PROOF for off-grid edges.
+ *  - slot_write/slot_erase (one operation incl. read-back) complete within
+ *    CC_WD_FLASH_OP_MAX_MS (600 ms), and reset release to the watchdog
+ *    proof's step 1 decision, boot-time flash included, within
+ *    CC_WD_BOOT_WRITE_MAX_MS (1200 ms); this must stay below tWDU min. These
+ *    are allocations, not measurements. With them, a stuck AC_FAIL is
+ *    reported no later than CC_WD_AC_FAIL_WALL_MAX_MS (12.64 s) of wall time
+ *    after the wait began (cc_wdproof.h). */
 typedef struct cc_hal {
   void *ctx;
   cc_ms_t (*now_ms)(void *ctx);
