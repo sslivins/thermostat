@@ -108,8 +108,10 @@ Houses with no C conductor wait for the v2 furnace adapter (power-architecture Â
     master with the W1 timers.
   - **Shorted G switch:** alarm only; the master stays closed (a running fan
     is benign).
-  - **Terminal live with the master open:** outside power (W1: probably the
-    low-limit, `LOW_LIMIT_CALLING`); cooling held, information only.
+  - **Terminal live with the master open:** outside power; the master
+    re-closes. W1: probably the low-limit (A20 `LOW_LIMIT_CALLING`), cooling
+    held, information only. Y1: E2 alarm, our W1 blocked while it lasts (and
+    300 ms after), fan available. G: E3 alarm, calls continue.
   - **Shorted master:** found by the daily master test.
   - Double faults are out of scope; the equipment's own safeties (furnace
     high-limit, condenser protection) remain.
