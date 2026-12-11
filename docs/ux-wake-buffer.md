@@ -392,7 +392,10 @@ clears the shed at the first frame.
   - It covers a Nest 4th gen (Ø 98 mm) with full margin, which 100 mm
     does not.
 - **Prefer P40U (101 mm).** Ask electronics to accept antenna route B
-  (mechanical §14.3, RF1) mainly for this reason.
+  (mechanical §14.3, RF1) mainly for this reason. The cost: mechanical
+  says only P40 covers a Nest 4th gen with full margin. Mercer Island's
+  Nest model is still open (ux-direction Q3); if it is a 4th gen, the
+  wall mock-up decides.
 - **Either way:**
   - Keep the bezel equal on the top and sides, with the chin no taller than
     the PIR/ALS/vent needs.

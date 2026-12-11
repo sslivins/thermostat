@@ -354,6 +354,11 @@ reachable only with the body off the wall plate (§5). No jumper.
 
 ## 3. Wake model and power-aware behaviour
 
+> **Gate 2a (issue #6):** `docs/ux-wake-buffer.md` revises this section's
+> timers, always-on, low-buffer behaviour and the face range (§2) for the
+> line-draw cap and energy buffer. Where they differ, it wins until the next
+> revision of this file folds it in.
+
 ### 3.1 Principles
 
 1. **Control first.** The control loop, interlock, timers and alarms never
