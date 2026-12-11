@@ -1,4 +1,15 @@
-# Bench plan: rev A C-powered thermostat, solid-state outputs and hold-up (draft v8.2)
+# Bench plan: rev A C-powered thermostat, solid-state outputs and hold-up (draft v8.3)
+
+**v8.3 (2026-12-10): delta review #6** (issue #1 comment 7606441004), matched
+to arch v7.3.
+
+| Item | Change in this plan |
+|---|---|
+| 1 Sense reference | New **T6**: a fault applied near a command edge, a compromised reference (TS_R/TS_C string open, V_OFS lost, buffer stuck), partial and high-impedance feeds, half-wave feeds, and the discarded-burst rate. Pass limits per path: A/A′ ≤ 0.6 s, B ≤ 2.5 s. |
+| 3 Restart | **P5** measures min-off from **AC return**. **P3b** adds 17.5/18 VAC, the LOWPK threshold edge and notch starts at the DEAD crossing phases, then reruns at the 2.2 ms fallback if needed. The site condition is in arch §4.1. |
+| 4 Watchdog | New **W10**: MCU-only resets (panic, software, OTA, internal WDT) at random kick phases. **W5** adds the cold-boot latch check and the CLR_WDR 1 → 0 edge, and a run with W1 powered from outside (proof must still pass). **P7** separates the firmware ACS cross-check from the PF backup bound. **L1/L5** share one overlap criterion. |
+| 5 Fixtures | **FX-1A is defined by its measured current** (1.00 A ± 5 % at the test voltage and frequency), with R/L settings per test point. **FX-LIM is 2.8 A**, with a proof that reconciles FX-2A at 30 VAC. F6 bypasses FX-LIM explicitly. N1, T5 and C2 gate on E1–E4; E5 is recorded. Fixture contract **FC-6**. |
+| 6 Power | **P1** gates on the **full-airtime** corner (≤ 4.5 VA RMS, prediction ≤ 4.26 VA), records AC-return windows, and has (b) at 30 % airtime. **P2** checks the 8.2 Ω inrush (≤ 6.0 A). **P8** runs the same full-airtime overlap with cold/EOL ESR (FX-ESR) and checks the 25 % reserve with the V_SUP stop. **B4** includes persist and the TX allowance. |
 
 **v8.2 (2026-12-10): full Gate 1 review** (issue #1 comment 7605729958),
 matched to arch v7.2.
@@ -17,7 +28,7 @@ from Y. T3 expects the master to re-close on outside power and W1 to be
 blocked while Y1 is live. New W8 for the WDT_RST latch.
 
 Status: **Gate 1.** v8 was a rewrite for arch v7 (conventional solid-state,
-issue #1 comment 7604882437). Every limit cites the arch v7.2 section it comes
+issue #1 comment 7604882437). Every limit cites the arch v7.3 section it comes
 from. No result here exists yet: this is a plan. **Stefan is the operator.**
 Nothing is bought, built or energised without his explicit approval of the
 identified revision, BOM, fixtures and test list.
@@ -61,24 +72,28 @@ identified revision, BOM, fixtures and test list.
 Every record carries:
 
 - `board_rev`, `bom_rev`, `fw_commit` (full SHA), `fw_build_id`;
-- `arch_rev`, `plan_rev`, `fixture_contract_rev` (**FC-5**) and each
+- `arch_rev`, `plan_rev`, `fixture_contract_rev` (**FC-6**) and each
   `fixture_rev`;
 - the ID, serial number and calibration date of every instrument and probe;
 - the cell lot and its P8 capacitance;
 - the date codes of the TPSI3050s, the MOSFETs and the TVSs.
 
-**Fixture contract FC-5 (versioned, review item 8):**
+**Fixture contract FC-6 (versioned; FC-5 was v8.2):**
 
 - Each FX item in §3.2 has its own `fixture_rev` and states its interface:
   leads, levels and trigger. It also states the arch revision it was designed
   for.
-- FC-5 adds FX-2A, FX-WDK and FX-FET; resizes FX-1A, FX-LIM and FX-SHORT;
-  and redefines T-tests on TS states.
+- FC-5 added FX-2A, FX-WDK and FX-FET; resized FX-1A, FX-LIM and FX-SHORT;
+  and redefined T-tests on TS states.
+- **FC-6 (v8.3)** defines FX-1A by measured current, moves FX-LIM to 2.8 A,
+  and adds FX-PART (partial feeds), FX-REFX (reference faults), FX-ESR (cell
+  ESR emulation) and FX-RST (MCU-only reset injection).
 - A record is valid only when its FC and arch revisions match this plan.
 
 A change to the power, switch, lockout or sense section, a fixture, or the
 power/output firmware invalidates dependent results. At boot, firmware reports
-T_C_LOST, the TS state thresholds, the PROBE/OPEN bands and the fault table.
+T_C_LOST, the TS state thresholds, the burst validity limits, T_BLANK, T_AMB,
+the PROBE/OPEN bands and the fault table.
 They must match `arch_rev`.
 
 ## 3. Setup
@@ -89,12 +104,17 @@ They must match `arch_rev`.
   enclosed 24 VAC transformer, **≥ 100 VA**. This gives 16.5–30 VAC at
   60 Hz (and 50 Hz if a source is available), floating, with leads SRC-R and
   SRC-COM. One **3.15 A time-lag** source fuse.
-- **FX-LIM.** An enclosed current-monitoring relay plus a contactor. It opens
-  SRC-R at **> 2.5 A rms for > 1.0 s**, latching, above the 2.0 A master
-  corner (FX-2A). Inrush windows ≤ 200 ms pass.
-  - **Proof each session:** 8.2 Ω resistive at 24 VAC (2.9 A) must trip in
-    1.0–1.5 s; FX-2A for 10 s must not trip. Otherwise no energised test that
-    session.
+- **FX-LIM (v8.3).** An enclosed current-monitoring relay plus a contactor.
+  It opens SRC-R at **> 2.8 A rms for > 1.0 s**, latching. Inrush windows
+  ≤ 200 ms pass.
+  - **Highest expected load current:** FX-2A (two legs at 1.00 A each, set
+    by current, §3.2) plus the DUT's supply current (≤ 0.20 A at 24 VAC) is
+    ≤ 2.2 A arithmetic, and ≤ 2.35 A with the ± 5 % settings. That is 16 %
+    below 2.8 A, allowing for a ± 5 % relay tolerance.
+  - **Proof each session:** 7.5 Ω resistive at 24 VAC (3.2 A) must trip in
+    1.0–1.5 s. FX-2A plus the DUT at **30 VAC, 60 Hz** for 10 s must not
+    trip. Otherwise no energised test that session.
+  - The 3.15 A T source fuse carries 2.35 A continuously (75 %).
 - **Other source items:**
   - a first-power limiter of 120 Ω ≥ 25 W until §4 passes;
   - an emergency-off switch within reach;
@@ -108,10 +128,15 @@ They must match `arch_rev`.
   - the **CSD19538Q3A / CSD19537Q3 SOA** at that current for F1's clearing
     time, at worst phase and for a startup into the short (arch §2.3).
 
-  F6 runs only if the record shows every part inside its rating. **FX-LIM is
-  bypassed only for F6**, with the source fuse as the limit.
+  F6 runs only if the record shows every part inside its rating.
+- **F6 authority (v8.3).** **FX-LIM is bypassed for F6 only**; this section is
+  authoritative over any "all F tests" line. The safe stop for F6 is the
+  e-stop, the 3.15 A T source fuse and the FX-SHORT relay's own ≤ 1.5 s
+  timer. The record states which of F1, the source fuse or the timer ended
+  each event. Fuse coordination stays a downstream hold (arch §10): F6 does
+  not run until Gate 2 closes it.
 
-### 3.2 Fixtures (FC-5)
+### 3.2 Fixtures (FC-6)
 
 | ID | Item | Use |
 |---|---|---|
@@ -119,9 +144,13 @@ They must match `arch_rev`.
 | FX-C2 | Omron G7L-2A-TUB AC24 [S10] | default W1 load |
 | FX-C3 | Omron G2R-1A AC24 [S14] | default G load |
 | FX-GV | optional 24 VAC gas-valve-class solenoid (0.3–0.5 A) [assumption; Gate 2 part] | W1 load variant |
-| **FX-1A** | **1 A inductive corner, executable:** either (a) a bank of real 24 VAC contactor coils totalling 1.0–1.2 A sealed at 24 VAC (preferred: it includes real inrush), or (b) **9.1 Ω ≥ 25 W in series with 58 mH** (air- or gapped-core, ≥ 1.5 A rms and ≥ 2.1 A peak without saturation): Z ≈ 23.7 Ω, PF ≈ 0.38, 1.01 A at 24 VAC [calculated]. The v8.1 "24 Ω + inductor" could not give 1 A at PF 0.4. | S1–S4, F1h |
-| **FX-2A** | **2 A master corner:** FX-1A on Y1 plus a second FX-1A on G (heat corner: FX-1A on W1 plus FX-1A on G) | S4 (Q_M), S5, F1h, FX-LIM proof |
-| FX-E | electronic-input simulator: E1 2.2 kΩ, E2 10 kΩ, E3 47 kΩ, E4 220 kΩ, E5 1 MΩ to SRC-COM, ± 1 µF; **half-wave-sensitive** threshold detectors 3.6 / 7.2 / 12 V that respond to either polarity; self-check each session | N1, T1, F1h |
+| **FX-1A** | **1 A inductive corner, defined by current (v8.3): 1.00 A ± 5 % rms at the test voltage and frequency, PF 0.35–0.45.** A rheostat (≥ 25 W) plus a tapped, gapped-core inductor (≥ 1.5 A rms, ≥ 2.1 A peak without saturation). The setting is verified with the DUT disconnected before each session. Settings [calculated]: 24 VAC/60 Hz 9.1 Ω + 58 mH; **30 VAC/60 Hz 11.4 Ω + 73.6 mH**; 30 VAC/50 Hz 11.4 Ω + 88 mH; 17.5 VAC/60 Hz 6.6 Ω + 42 mH. v8.2's fixed 9.1 Ω + 58 mH drew 1.26 A at 30 VAC/60 Hz and 1.47 A at 50 Hz, which is wrong. **Coil-bank variant** (real inrush): sized to 1.00 A at the highest test voltage; at lower voltages its current is recorded, not adjusted. | S1–S4, F1h |
+| **FX-2A** | **2 A master corner:** FX-1A on Y1 plus a second FX-1A on G, each set to 1.00 A at the test point (heat corner: FX-1A on W1 plus FX-1A on G). The total is ≤ 2.1 A; with the DUT ≤ 2.35 A. | S4 (Q_M), S5, F1h, FX-LIM proof |
+| FX-E | electronic-input simulator: E1 2.2 kΩ, E2 10 kΩ, E3 47 kΩ, E4 220 kΩ, E5 1 MΩ to SRC-COM, ± 1 µF; **half-wave-sensitive** threshold detectors 3.6 / 7.2 / 12 V that respond to either polarity; self-check each session. **E1–E4 are the compatibility envelope; E5 is outside it (arch §2.3) and is recorded, never gating.** | N1, T1, T5, T6, C2, F1h |
+| **FX-PART** (v8.3) | partial-feed set from SRC-R to a terminal: 10 kΩ, 47 kΩ, 100 kΩ, 470 kΩ, 1 MΩ and 4.7 MΩ (≥ 0.5 W, ≥ 100 V); a series diode (1N4007 class) for a half-wave feed; switched by a logged relay with timestamp | T6 |
+| **FX-REFX** (v8.3) | reference fault forces on rev A test pads: TS_R string open, TS_C string open, V_OFS forced to 0 V and to 1.0 V, one TS buffer forced to a rail, VREF shifted ± 5 % | T6 |
+| **FX-ESR** (v8.3) | a series resistor between the cell and SUP that brings the total cell ESR to 0.15 Ω (measured), plus a pre-discharge to set the starting OCV | P8 |
+| **FX-RST** (v8.3) | test-build hooks: a debugger or GPIO trigger that causes a panic, `esp_restart()`, an OTA-style reboot or an internal-WDT reset at a programmed delay after a kick (0–1300 ms in 50 ms steps); WDI, WDO and CHIP_PU logged | W10 |
 | FX-CM | contact monitor, 5 V / 10 mA through each load-fixture contact, ≥ 10 kS/s | pickup/release timestamps |
 | FX-RC | differential probes (≥ 100 V) on: Rh_sw; W1, Y1 and G to SRC-COM; across each switch (Q_M, Q_W, Q_Y, Q_G); each EN; VDRV and V_GS of each pair (board test points) | S, L, F, P4, B5 |
 | FX-H | keyed harness with an inline open-link per lead, cable-length inserts of 3 m and 15 m, and labelled jumper sets for miswires (W1/Y1 swap, R/C swap, call wire on C) | T, C |
@@ -129,7 +158,7 @@ They must match `arch_rev`.
 | FX-SAG | sag source, 18.0 / 17.5 / 17.0 / 16.5 / 15.0 VAC, in-phase changeover | P3 |
 | **FX-SHORT** | rated relay applying W1/Y1/G → SRC-COM through R_F so that the fault current is **≈ 8 A** (≈ 3 × F1): total loop ≈ 3.75 Ω at 30 VAC, R_F ≥ 100 W pulse, ≥ 300 J / 1.5 s | F6 only |
 | **FX-FET** (new) | **single-FET short links**: a low-inductance link across D–S of **each FET separately** in Q_W, Q_Y, Q_G and Q_M (the Rh_sw-side FET and the terminal-side FET), on rev A test pads | F1h, T5 |
-| FX-SH | **fault forces** (labelled links or logger-driven small relays): a jumper across each whole switch; each switch's gate held off; one FET's gate held off (half-output); each REQ pin forced high / floating / shorted to the other; each EN forced high; the ARM latch output forced high; WDI stuck high/low; ACS, PF and HOLD_TRIP comparator outputs forced; **HOLD_TRIP disabled**; hold-timer R/C open and short; a short across each TVS; each TS buffer forced high/low; V_DRV forced off; R_probe open/shorted | L, W, F, P4, P7, T |
+| FX-SH | **fault forces** (labelled links or logger-driven small relays): ACS comparator output forced "present"; a jumper across each whole switch; each switch's gate held off; one FET's gate held off (half-output); each REQ pin forced high / floating / shorted to the other; each EN forced high; the ARM latch output forced high; WDI stuck high/low; ACS, PF and HOLD_TRIP comparator outputs forced; **HOLD_TRIP disabled**; hold-timer R/C open and short; a short across each TVS; each TS buffer forced high/low; V_DRV forced off; R_probe open/shorted | L, W, F, P4, P7, T |
 | **FX-WDK** (new) | an external, isolated 1 Hz WDI pulse source (10–100 µs pulses, 1000 ms spacing) that can replace the MCU's WDI drive through a link | P4(b) |
 | FX-LL | **low-limit stand-in**: an SPST contact wired from the harness **R lead to the W1 lead at the load end**; plus, if a candidate is chosen at Gate 2, the real low-limit device | LL1, LL2, T3, F8 |
 | FX-USB | USB isolator | every debug connection with 24 VAC present |
@@ -175,6 +204,10 @@ They must match `arch_rev`.
      other than the TS strings (≥ 20 MΩ, measured);
    - R_pd measured at 4.7 MΩ ± 5 % to C;
    - R_probe 9.4 MΩ ± 5 % from the F1 side to Rh_sw;
+   - **R_S 8.2 Ω ± 5 % in the supply path; no bypass part fitted** (arch
+     §2.1);
+   - **six TS strings (R, C, W1, Y1, G, Rh_sw)** with matched ratios within
+     ± 0.6 %; V_OFS 0.30 V ± 1 % with the board on FX-DC;
    - the gate–source resistors present.
 3. The 10 kΩ pull-down present on each of the nine safety inputs (including
    CLR_WDR).
@@ -182,7 +215,8 @@ They must match `arch_rev`.
    reaches only its GPIO, pull-up, debounce and ESD. It has no path to the
    REQ/ARM/EN logic.
 5. **RB4 netlist check:** each REQ/ARM_SET/CLR_GAP/WDI net goes from its GPIO
-   to the lockout/ARM logic only. Each GPIO is non-strapping.
+   to the lockout/ARM logic only. Each GPIO is non-strapping. **TPS3430 SET0
+   and SET1 are tied to V_SYS with no GPIO or jumper path** (arch §5.6).
 6. Power through the first-power limiter. V_SYS 3.28–3.45 V. Current within
    the P1 prediction ± 30 %.
 
@@ -193,7 +227,7 @@ They must match `arch_rev`.
 | B1 | V_SYS load per state (idle, RX, TX, panel 0/20/100 %, drivers powered/unpowered) | within ± 30 % of arch §2.2 rows. **TPSI3050 IVDDP with EN high and low, at 3.3 V and at the hottest S5 temperature**, recorded; must be ≤ 6.2 mA each (the arch budget at 2 × typ) |
 | B2 | Lockout truth table: all 16 combinations of REQ_W1, REQ_Y1, ARM, GAP (AC_FAIL forced 0); read each EN | matches arch §5.4 exactly |
 | B3 | ARM latch: set refused with WDO low, supervisor low or HOLD_TRIP forced; cleared by each | as arch §5.6 |
-| B4 | DC energy of flash completion (0.6 s) + last gasp at t_pub = 5.0 s, backlight off; and at 20 % if UX asks | E_rail ≤ 4.06 J (0.42 + 3.64) |
+| B4 | DC energy of flash completion (0.6 s) + persist (0.3 s) + last gasp at t_pub = 5.0 s, backlight off, with FX-WS; and at 20 % if UX asks. TX airtime logged from the radio's TX-active signal or a sniffer. | E_rail ≤ 4.35 J (1.228 + 2.71 + 0.411, arch §3.2); last-gasp **TX airtime ≤ 0.5 s** (the arch allowance). If airtime is higher, the V_SUP stop still applies; record it and tell the lead. |
 
 ## 6. Energised tests (Gate 5)
 
@@ -201,15 +235,15 @@ They must match `arch_rev`.
 
 | ID | Test | Pass (arch ref) |
 |---|---|---|
-| P1 | Input at 17.5, 20, 24 and 30 VAC; record **W, VA and PF**, and η (V_SYS power / input W). (a) every call state × backlight 0/100 %, RX continuous, cell charged and charging; (b) **TX 30 % airtime** (iperf from FX-WS) while charging; (c) **TX 50 % airtime** (admission limit) while charging; (d) sliding 200 ms peaks over 10 min of (c), with TX bursts at 100 %; (e) TX 100 % for 10 s while charging (test build, stress only); (f) firmware build with the admission limit active under a forced reconnect storm and OTA | (a) ≤ 2.50 VA predicted, recorded; (b) ≤ 4.5 VA RMS (10 s), prediction 3.05 VA; (c) **≤ 4.5 VA RMS**, prediction 3.42 VA; (d) **≤ 6.7 VA**, prediction ≤ 5.63 VA; (e) recorded against 4.34 VA, not gating; (f) measured airtime ≤ 50 % per 10 s and ≤ 4.5 VA. Measured PF < 0.45 or η < 0.80 → escalate to the lead (arch §2.2 sensitivity). **Predictions are provisional; these readings replace them.** |
-| P2 | Power-up inrush at 30 VAC, 10 cycles, empty cell; and AC return after 2 s | peak ≤ 3.2 A (prediction ≤ 2.9 A); Q_byp closes ≥ 100 ms after V_bus > 20 V; **excluded from the 200 ms peak limit, counted in the 10 s RMS**; FX-LIM does not trip; no terminal energised (FX-RC) |
+| P1 | Input at 17.5, 20, 24 and 30 VAC, 60 Hz (and 50 Hz if available); record **W, VA, PF, sliding 10 s RMS and sliding 200 ms**, η (V_SYS power / input W) and V_bus min. (a) every call state × backlight 0/100 %, RX continuous, cell charged and charging; (b) **TX 30 % airtime** (iperf from FX-WS) while charging; (c) **TX 100 % airtime, 11b 1 Mbps at 21 dBm** (test build, `esp_wifi_80211_tx` or iperf with 11b forced), while charging, for ≥ 60 s; (d) sliding 200 ms over 10 min of (c); (e) **AC-return windows**: FX-DIP 0.5 s C-loss during (c), once, then the P6 pattern; (f) the release build with the stack TX caps (arch §9.1) under a forced reconnect storm and OTA | (a) recorded against the arch §2.2 rows; (b) ≤ 4.5 VA RMS (prediction 3.13 VA worst); **(c) ≤ 4.5 VA RMS (prediction ≤ 4.26 VA at 30 VAC, η 0.80), gating**; (d) **≤ 6.7 VA**; (e) one return ≤ 4.7 VA (proposed requirement, prediction ≤ 4.63 VA); repeated returns recorded; (f) recorded, not gating (defence in depth). **η < 0.77 → escalate** (arch §2.2). V_bus min at 17.5 VAC in (c) recorded against 15.0 V (a PF trip there is fail-off; record it). **Predictions are provisional; these readings replace them.** |
+| P2 | Power-up inrush at 30 VAC, 10 cycles, empty cell, with the cut timed at the voltage peak; and AC return after 2 s | peak **≤ 6.0 A** (prediction ≤ 5.1 A through R_S); R_S temperature rise recorded; **excluded from the 200 ms peak limit, counted in the 10 s RMS**; FX-LIM does not trip; no terminal energised (FX-RC) |
 | P3 | Dips: FX-DIP 1, 2, 5 cycles; FX-SAG 17.5, 17.0, 16.5 and 15 VAC; with heat + fan and with cool + fan | each multi-cycle gap: AC_FAIL and GAP set; **Q_Y off ≤ 10 µs after AC_FAIL**; Y not re-energised until firmware clears GAP after min-off; W1/G stay on; MCU does not reset. 17.5 VAC: no AC_FAIL; ≤ 17.0 VAC: may be AC_FAIL (record); 15 VAC: AC_FAIL. |
-| **P3b** | **Notch sweep with load-contact monitoring** (arch §4.1): cool + fan with FX-C1 on Y1, then FX-1A (coil bank variant); notches 1.0–6.0 ms in 0.25 ms steps at phases 0–345° in 15° steps, 20 repeats each, at 20 and 30 VAC. Record each FX-C* release time once from a clean coil cut (S3). | **No FX-CM release on any notch unless AC_FAIL and GAP fired for that notch.** Record the longest notch with no AC_FAIL (≤ 3.3 ms expected) and the shortest that drops a contact. If any contact drops without AC_FAIL, fail → T_DEAD fallback 2.2 ms (arch §4.1) and repeat. |
+| **P3b** | **Notch sweep with load-contact monitoring** (arch §4.1): cool + fan with FX-C1 on Y1, then FX-1A (coil-bank variant); notches 1.0–6.0 ms in 0.25 ms steps, 20 repeats each. (i) Phases 0–345° in 15° steps at **17.5, 18, 20 and 30 VAC**. (ii) **Notch starts at the 6.4 V crossing phases** (where DEAD's timer starts latest), ± 0.5 ms in 0.1 ms steps. (iii) **LOWPK threshold edge:** supply at 16.5, 17.0 and 17.5 VAC with a notch at each peak phase. Record each FX-C* release time once from a clean coil cut (S3). | **No FX-CM release on any notch unless AC_FAIL and GAP fired for that notch.** Record the longest notch with no AC_FAIL (≤ 3.3 ms expected) and the shortest that drops a contact. If any contact drops without AC_FAIL: fail → set the T_DEAD fallback 2.2 ms (arch §4.1) and **repeat (i)–(iii)**. A fixture pass does not qualify a site: arch §4.1 site acceptance still applies. |
 | P4 | **AC-loss cut-off.** C-only loss with R live, then R+C loss, 10 each, with heat + fan and cool + fan (FX-2A): (a) normal firmware; **(b) MCU halted (debugger) with FX-WDK feeding WDI**; (c) as (b) with HOLD_TRIP disabled (FX-SH) and FX-WDK stopped; (d) as (b) with REQ pins forced high (FX-SH) | every thermostat-fed terminal de-energised (FX-RC terminal voltage < 2 V rms and load current < 10 mA) **≤ 1.80 s** after the cut (limit 2.0 s; guard band). (a) ≈ 1.1 s via firmware. **(b), (d): ARM falls at the HOLD_TRIP crossing with WDO high throughout** (the waveform must show WDO); 1.30–1.60 s. (c) proves the WDO path only (not the requirement): ARM falls at WDO. FX-LL is open (the low-limit branch is outside the requirement). |
-| P5 | Return: AC back at 0.5, 1.1 and 2.5 s, and after 10 s, with requests standing | before HOLD_TRIP: W1/G continue, and Y waits for min-off from the AC_FAIL event. After HOLD_TRIP: pre-close probe, Q_M, then W1/G, and Y after min-off. No output before re-arm. A stale REQ_Y never energises Y before GAP is cleared. |
+| P5 | Return: AC back at 0.5, 1.1 and 2.5 s, and after 10 s, with requests standing; then 3 dips 2 s apart | before HOLD_TRIP: W1/G continue, and **Y waits for min-off measured from AC return** (the AC_FAIL falling edge; with repeated dips, the last return), checked on FX-RC/FX-CM, not from the log. After HOLD_TRIP: pre-close probe, Q_M, then W1/G, and Y after min-off. No output before re-arm. A stale REQ_Y never energises Y before GAP is cleared. |
 | P6 | Repeated dips: 20 × 0.3 s gaps every 0.6 s | HOLD_TRIP integrates and trips; outputs end ≤ 2.0 s after the cumulative fail time reaches 1.60 s |
-| P7 | HOLD_TRIP and PF injection (FX-SH): ACS forced "present" during a C loss at the two §4.2 corners (fast: 16.5 VAC, max load; slow: 30 VAC, idle with a cool call); hold timer R open / C short | PF catches the loss: Y off ≤ 15 ms (fast corner) and ≤ 0.70 s (slow corner); an open hold timer → firmware all-off ≤ 1.1 s (record the FM17 residual); a shorted hold timer → `F_HOLD_TIMER` |
-| P8 | **Hold-up and last gasp.** (a) cell C via FX-LOAD; charge time from empty at 20 VAC; (b) at 0 °C if FX-COLD is available; (c) C loss at the ready floor (V_SUP set to 2.265 V OCV) with the panel at 100 % and TX bursts: minimum V_SYS through 1.2 s; (d) last gasp from full charge and from the ready floor: flash completion, then HA event and ntfy POST at FX-WS; energy from V_SUP before/after; firmware's computed t_pub logged; (e) with a flash erase forced in flight at the loss | (a) ≤ 30 min to ready (prediction ≤ 15.5 min); C_est within ± 10 % of FX-LOAD; (c) V_SYS ≥ 3.15 V (no brown-out); (d) t_pub matches arch §3.2 within ± 0.2 s (5.0 s full; ≥ 4.78 s at the floor with worst-case C); **V_SUP after the sequence ≥ the 25 % reserve voltage**; messages logged (best effort: a miss is recorded, not a fail); (e) the write completes, and the outputs were already off (cut-off independent of the cell) |
+| P7 | HOLD_TRIP and PF injection (FX-SH): ACS forced "present" during a C loss at the two §4.2 corners (fast: 17.5 VAC, charging; slow: 30 VAC, idle with a cool call, screen dark). (a) normal firmware; (b) firmware TS_R/TS_C loss check disabled (test build). Hold timer R open / C short. | (a) **firmware path:** `F_AC_SENSE`, all thermostat-fed terminals off **≤ 1.4 s** (arch §4, 3a: ≈ 1.2 s). (b) **hardware backup bound:** PF crosses ≤ 20 ms (fast) / ≤ 1.1 s (slow), and every terminal is off **≤ 2.6 s** at the slow corner. This is recorded against the backup bound, not the 2.0 s requirement. An open hold timer → firmware all-off ≤ 1.1 s (record the FM17 residual); a shorted hold timer → `F_HOLD_TIMER` |
+| P8 | **Hold-up and last gasp (15 F; v8.3).** (a) cell C via FX-LOAD; charge time from empty at 20 VAC. (b) at 0 °C if FX-COLD is available. (c) **Worst overlap:** C loss with the cell at the ready floor (2.265 V OCV), FX-ESR fitted (0.15 Ω total), panel at 100 %, **TX at 100 % airtime** (test build) through ride-through, flash and persist; minimum V_SYS and V_SUP. (d) last gasp from full charge and from the ready floor, with FX-ESR: flash completion, persist, then the HA event and the ntfy POST at FX-WS; V_SUP before and after; firmware's t_pub and V_STOP logged. (e) as (d) with TX forced to 100 % airtime during publish (test build). (f) a flash erase forced in flight at the loss. | (a) ≤ 30 min to ready (prediction ≤ 19.4 min); C_est within ± 10 % of FX-LOAD. (c) V_SYS ≥ 3.15 V throughout (no brown-out). (d) t_pub matches arch §3.2 for the measured C within ± 0.2 s (5.0 s full; ≈ 3.5 s at the floor with worst C); **V_SUP OCV after the sequence ≥ the 25 % reserve voltage** for the measured C and starting OCV; messages logged (best effort: a miss is recorded, not a fail). (e) RUN_HOLD released at **V_STOP**, so the reserve is still met. (f) the write completes, and the outputs were already off (cut-off independent of the cell). |
 | P9 | Cell OV: force V_SUP to 2.70 V through a 10 Ω source | Q_CELL latched open at 2.65 V ± 2 %; `F_CELL_OV` |
 | P10 | **Restart: each row of arch §3.6** (rows 1–7) and the §3.5 power-up table, including the software-reset row (ARM reads 1, outputs open) | as the tables |
 
@@ -223,18 +257,24 @@ They must match `arch_rev`.
 | S4 | **Turn-off clamp**: voltage across each switch at turn-off of FX-C1 and FX-1A at peak current, 30 VAC, 100 events; **Q_M opened under FX-2A** (ARM loss with two calls on), 20 events | peak across the switch **≤ 80 V** (< 100 V BV_DSS); TVS temperature rise and pulse energy recorded (arch: ≈ 0.115 J provisional); no FET failure. **Clamp and TVS-capacitance claims stay provisional until this passes with the fitted TVS.** |
 | S5 | **Thermal (TH1)**: cool + fan at FX-2A for 4 h at 40 °C ambient | every FET and TVS ≤ 85 °C; the board-temperature map recorded for TH2 |
 | **B5** | **Cut-path discharge across real loads**: with FX-C1 and FX-1A on Y1, and FX-2A through Q_M: (a) EN dropped; (b) V_DRV removed with EN forced high (FX-SH); (c) ARM cleared by WDO. Measure V_GS, VDRV, VDDH and the switch voltage. Repeat with C_GS DNP and fitted. | (a) V_GS < 1 V ≤ 10 µs; (b) VDRV low ≤ **2.75 ms** and V_GS never between 2.0 V and 6.0 V for > 10 µs (no linear dwell); (c) as (a). **Hold-off:** with the driver unpowered, V_GS stays < 1.5 V through every clamp event. If not, fit C_GS and repeat. Clamp across the switch ≤ 80 V. |
-| N1 | No induced pickup: W1, Y1, G on every FX-E setting through boot, power cycling, the pre-close probe, the daily master test and the discrimination test | detector below 50 % of threshold on E1–E5 (either polarity) |
+| N1 | No induced pickup: W1, Y1, G on every FX-E setting through boot, power cycling, the pre-close probe, the daily master test and the discrimination test | detector below 50 % of threshold on **E1–E4** (either polarity). **E5 recorded only** (outside the envelope; arch §2.3 predicts ≈ 4.6 V peak at idle). |
 | N2 | Off-state current into each non-called terminal, all paths, at 30 VAC and 40 °C, Q_M closed and open | **reading ≤ 7.2 µA** (8 µA − 0.8 µA guard band); prediction ≤ 6.5 µA (provisional until this test with the fitted parts) |
 
 ### 6.3 Lockout (L)
 
 | ID | Test | Pass |
 |---|---|---|
-| L1 | Firmware test build requests W1 and Y1 together (simultaneously; W1 then Y1; Y1 then W1) with FX-C2 on W1 and FX-C1 on Y1 | **both terminals de-energised** while both are requested; LOCKOUT_BOTH = 1; `F_LOCKOUT_BOTH`; **W1 and Y1 never energised at the same instant** (FX-RC) |
+| L1 | Firmware test build requests W1 and Y1 together (simultaneously; W1 then Y1; Y1 then W1) with FX-C2 on W1 and FX-C1 on Y1 | **both terminals de-energised** while both are requested; LOCKOUT_BOTH = 1; `F_LOCKOUT_BOTH`. **No simultaneous energisation** per the shared criterion below. Sub-ms transients at the request edges are recorded, not failed. |
 | L2 | REQ_W1 and REQ_Y1 pins shorted together by FX-SH, driven high and low by either side | both off in every case |
 | L3 | Each REQ pin floating (MCU held in reset; trace open via FX-SH) | output off |
-| L4 | REQ_W1 forced high during a cooling call | both off (lockout); `F_LOCKOUT_BOTH`. With cooling not requested: W1 on → FM5 path → Q_M opens ≤ 1.5 s from onset. |
-| **L5** | **Simultaneous edges:** firmware switches heat → cool and cool → heat with the dead time set to 0 (test build), 100 ×; FX-RC on both terminals | record the worst overlap of terminal voltage (expected ≤ a few µs). It passes if the overlap is < 1 ms and no FX-CM shows both contacts closed. Otherwise the lead decides on a hardware non-overlap delay (arch §5.5). |
+| L4 | REQ_W1 forced high during a cooling call | both off (lockout); `F_LOCKOUT_BOTH`. With cooling not requested: W1 on → FM5 path → Q_M opens, load released ≤ 0.6 s from onset. |
+| **L5** | **Simultaneous edges:** firmware switches heat → cool and cool → heat with the dead time set to 0 (test build), 100 ×; FX-RC on both terminals | record the worst overlap of terminal voltage (expected ≤ a few µs). Pass by the shared criterion below. Otherwise the lead decides on a hardware non-overlap delay (arch §5.5). |
+
+**Shared overlap criterion (L1, L5; v8.3).** "Simultaneous energisation"
+means **both** terminals above 50 % of |v_RC| for **≥ 1 ms**, or both FX-CM
+contacts closed at the same time. Shorter overlaps of terminal voltage are
+recorded as transients. L1 and L5 judge with this one rule, so a harmless
+switching transient cannot pass one test and fail the other.
 
 ### 6.4 Watchdog (W)
 
@@ -244,32 +284,34 @@ They must match `arch_rev`.
 | W2 | Kicks every 600 ms (early), 1900 ms (late), 2 Hz and 0.5 Hz PWM, a doubled pulse | WDO in every case |
 | W3 | 100 power cycles and 100 brown-outs (cell isolated) | 0 terminal energisations during power-up or brown-out |
 | W4 | 8 h normal operation, edge spacing logged | every edge 950–1300 ms; 0 WDO |
-| W5 | **Boot ARM proof** (arch §5.6), 20 boots; then with ARM forced high (FX-SH), and with WDO held off | normal: ARM 1 → 0 across the WDO reset, WDT_RST = 1, V_DRV_PG 1 → 0, pass logged; **no terminal or Rh_sw energised** (FX-RC). ARM forced: `F_ARM_STUCK`, ARM refused. WDO held off: `F_WDT_SELFTEST`, ARM refused. A pass on reset reason alone is a fail. |
+| W5 | **Boot ARM proof** (arch §5.6), 20 boots; then with ARM forced high (FX-SH), with WDO held off, with CLR_WDR's latch input open (FX-SH), and **with FX-LL closed** (W1 powered from outside) | normal: step 0 on cold boots reads ARM = 0 and GAP = 1; ARM 1 → 0 across the WDO reset, WDT_RST = 1, V_DRV_PG 1 → 0; **then WDT_RST 1 → 0 on CLR_WDR**; pass logged; **no terminal or Rh_sw energised by the DUT** (FX-RC). ARM forced: `F_ARM_STUCK`, ARM refused. WDO held off: `F_WDT_SELFTEST`, ARM refused. CLR open: `F_WDT_LATCH` (alarm only). **FX-LL closed: the proof still passes**, then the pre-close probe reports `LOW_LIMIT_CALLING` or `F_RC_SWAPPED` (per the control-spec rules). A pass on reset reason alone is a fail. |
 | W6 | Contract corners: spacing 950 ms and 1300 ms, pulse width 10 µs and 100 µs, 1000 kicks each | 0 WDO |
 | W7 | **Panel blanking (UX v10):** "Calling for heat" displayed, then CPU halted | backlight off ≤ 100 ms after WDO; the panel held in reset; after reboot the backlight stays off until a fresh frame is drawn; the stale screen is never visible (video) |
 | W8 | **WDT_RST latch:** (a) cold power-up, 20 ×; (b) CPU halted → WDO; (c) boot self-test; (d) CLR_WDR floating and pulsed; (e) CLR_WDR toggled at 1 kHz during a call | (a) **reads 0** (CLR POR ≥ 300 ms > tRST); (b) reads 1 after reboot, also across 10 s in reset; (c) set, then cleared by firmware; (d) floating does not clear, a pulse does; (e) no output effect, no ARM change |
-| **W9** | **First service and WDI idle:** scope WDO, CHIP_PU and WDI from cold power-up and from a WDO reset, 50 × each, with release and debug builds (and secure boot if used) | WDI idle **low** with the MCU in reset; first falling edge **1200–1300 ms** after CHIP_PU rises; 0 WDO. Boot-to-kick-capable time recorded; if > 1.1 s → Gate 2 CWD change. |
+| **W9** | **First service and WDI idle (cold and WDO resets):** scope WDO, CHIP_PU and WDI from cold power-up and from a WDO reset, 50 × each, with release and debug builds (and secure boot if used) | WDI idle **low** with the MCU in reset; first falling edge **1200–1300 ms** after CHIP_PU rises; 0 WDO. Boot-to-kick-capable time recorded; if > 1.1 s → Gate 2 CWD change. |
+| **W10** | **MCU-only resets at any kick phase (v8.3):** FX-RST triggers a panic, `esp_restart()`, an OTA reboot and an internal-WDT reset at 0–1300 ms after a kick in 50 ms steps, 3 × each, with cool + fan running | no kick before the boot ARM proof completes (WDI scope); **exactly one WDO** follows each reset, ≤ 1.84 s after the last pre-reset kick; if it arrives before the proof's flag is written, the next boot restarts the proof (≤ 1 extra WDO); outputs open throughout the reset (REQ pull-downs; FX-RC); 0 WDO in the 60 s after the proof passes; first kick after the proof is in 1200–1300 ms from that WDO's release |
 
 ### 6.5 Output faults (F, arch §6)
 
-All F tests: FX-LIM armed (2.5 A), loads FX-C* or FX-1A as stated, R live.
+All F tests **except F6**: FX-LIM armed (2.8 A). F6 bypasses it (§3.1). Loads FX-C* or FX-1A as stated, R live.
+**Pass times (arch §5.7):** onset to load release ≤ 0.6 s for paths A/A′, and ≤ 2.5 s for path B.
 **Timing is measured at endpoints:** fault closure (FX-FET/FX-SH contact,
 or the FX-RC terminal onset) → load-contact release (FX-CM) and Rh_sw dead
 (FX-RC). Status bits and logs are secondary evidence.
 
 | ID | Fault | Pass |
 |---|---|---|
-| F1 | Jumper across the whole Q_W at idle, Q_M closed (FM1); repeat during a Y call | `F_STUCK_ON_W1`; **Q_M open and load released ≤ 1.5 s** from jumper closure; all terminals off. During the Y call: Y dropped; **W1 + Y1 overlap measured, ≤ 1.5 s**. |
-| **F1h** | **Single-FET shorts** (FX-FET), each separately: Q_W Rh_sw-side, Q_W terminal-side, Q_Y Rh_sw-side, Q_Y terminal-side. Loads: FX-C2/FX-C1, FX-1A, then FX-E2 and FX-E3. Each with **no call**, then with an **opposing call** (W1 short during cool; Y1 short during heat). 10 × each, applied at random phase. | the terminal reads **HALF_POS or HALF_NEG** (the polarity matching the shorted FET). `F_STUCK_ON_x` (class HALF). **Q_M open ≤ 1.5 s** from the FX-FET closure to FX-CM release / Rh_sw dead. Opposing-call overlap measured, ≤ 1.5 s. Record whether each load **actually actuated on half-wave** (closes the arch assumption). Then reboot with the link still fitted: **pre-close probe → `F_STUCK_ON_UNKNOWN`, Q_M never closes** (FX-RC: the load never energised). |
+| F1 | Jumper across the whole Q_W at idle, Q_M closed (FM1); repeat during a Y call | `F_STUCK_ON_W1`; **Q_M open and load released ≤ 0.6 s** from jumper closure; all terminals off. During the Y call: Y dropped; **W1 + Y1 overlap measured, ≤ 0.6 s**. |
+| **F1h** | **Single-FET shorts** (FX-FET), each separately: Q_W Rh_sw-side, Q_W terminal-side, Q_Y Rh_sw-side, Q_Y terminal-side. Loads: FX-C2/FX-C1, FX-1A, then FX-E2 and FX-E3. Each with **no call**, then with an **opposing call** (W1 short during cool; Y1 short during heat). 10 × each, applied at random phase. | the terminal reads **HALF_POS or HALF_NEG** (the polarity matching the shorted FET). `F_STUCK_ON_x` (class HALF). **Q_M open ≤ 0.6 s** from the FX-FET closure to FX-CM release / Rh_sw dead. Opposing-call overlap measured, ≤ 0.6 s. Record whether each load **actually actuated on half-wave** (closes the arch assumption). Then reboot with the link still fitted: **pre-close probe → `F_STUCK_ON_UNKNOWN`, Q_M never closes** (FX-RC: the load never energised). |
 | F1m | Single-FET shorts of Q_M (FX-FET), each FET | pre-close probe and daily test → `F_MASTER_SHORT` (TS_RHSW HALF with Q_M open); outputs still work |
 | F2 | Jumper across Q_Y (FM2); EN_W/EN_Y forced high (FM9) | as F1 for that terminal |
-| F2b | Jumper across Q_G (FM3), and a single G FET (FX-FET), at idle, then during heat and cool calls; EN_G forced high | `F_G_UNREQUESTED` ≤ 1.5 s; **Q_M stays closed** during the calls (heat/cool uninterrupted, FX-CM). The discrimination test runs only once no call is active → `F_STUCK_ON_G`; Q_M re-closed afterwards. |
+| F2b | Jumper across Q_G (FM3), and a single G FET (FX-FET), at idle, then during heat and cool calls; EN_G forced high | `F_G_UNREQUESTED` ≤ 0.6 s; **Q_M stays closed** during the calls (heat/cool uninterrupted, FX-CM). The discrimination test runs only once no call is active → `F_STUCK_ON_G`; Q_M re-closed afterwards. |
 | F3 | Jumper across Q_M (FM4); boot and the daily master test | `F_MASTER_SHORT` at the pre-close probe; outputs still work |
 | F4 | Gate of each switch held off; then V_DRV forced off, during its call (FM10). One FET's gate held off (FM10h). | `F_NO_OUTPUT_x` ≤ 1.5 s; V_DRV_PG = 0 for the V_DRV case. One FET off → `F_HALF_OUTPUT_x`, call dropped. |
 | F5 | TVS shorted across Q_Y (FM19) | as F2 |
-| F6 | FX-SHORT on W1 during a heat call (only with the §3.1 record complete), at the voltage peak and at a zero crossing | F1 clears; the FETs survive (post-test R_DS(on) and IDSS within the datasheet); I²t recorded |
+| F6 | FX-SHORT on W1 during a heat call (only with the §3.1 record complete and fuse coordination closed at Gate 2), at the voltage peak and at a zero crossing. **FX-LIM bypassed**; safe stop per §3.1. | F1 (or the recorded device) clears; the FETs survive (post-test R_DS(on) and IDSS within the datasheet); I²t recorded |
 | F7 | TS buffer forced high / low (FM21), each terminal | forced high: `F_SENSE_HW` after the discrimination test (HALF that persists with Q_M open and Rh_sw in PROBE); never `LOW_LIMIT_CALLING` or `F_EXT_*` from it. Forced low with a request: `F_NO_OUTPUT_x`. |
-| F8 | FX-LL closed during a cooling call (FM23) | `LOW_LIMIT_CALLING`; **Y de-energised ≤ 1.5 s**; overlap measured; Q_M re-closes; G continues |
+| F8 | FX-LL closed during a cooling call (FM23) | `LOW_LIMIT_CALLING`; **Y de-energised ≤ 0.6 s**; overlap measured; Q_M re-closes; G continues |
 | F9 | R_probe open, then shorted (FX-SH) (FM31/32) | open: `F_STUCK_ON_UNKNOWN` at boot, Q_M never closes; shorted: `F_MASTER_SHORT` |
 
 ### 6.6 Terminal sense and wiring check (T)
@@ -280,9 +322,10 @@ or the FX-RC terminal onset) → load-contact release (FX-CM) and Rh_sw dead
 | T2 | Each terminal on, with each load | `FULL` on both polarities |
 | T3 | **Master open:** Q_M opened by firmware; FX-LL closed vs a jumper across Q_W; then an external SRC-R jumper to Y1, then to G | FX-LL: TS_W1 stays FULL, TS_RHSW in PROBE → `LOW_LIMIT_CALLING`, Q_M re-closed. Jumper across Q_W: TS_W1 falls to OFF → `F_STUCK_ON_W1`, Q_M stays open. Y1 external: `F_EXT_ENERGISED_Y1`, **Q_M re-closed**, a heat request is **refused while TS_Y1 is FULL** and for 3 cycles after the jumper is removed (W1 never energised, FX-RC); G still works. G external: `F_EXT_ENERGISED_G`, Q_M re-closed, heat and cool work. |
 | T4 | **AC_FAIL state:** during a C-only loss with W1 and G calls standing | TS states report `NO_AC`, never OFF, until AC returns |
-| **T5** | **Pre-close probe:** boot with (a) no fault; (b) FX-FET on each output FET in turn with its load fitted; (c) the same with the terminal open; (d) Q_M jumpered | (a) TS_RHSW in PROBE, Q_M closes; (b) `F_STUCK_ON_UNKNOWN`, Q_M never closes, no FX-CM pickup and no FX-E detector above 50 % (either polarity); (c) PROBE (harmless; recorded); (d) `F_MASTER_SHORT`. Record the PROBE band at 17.5 and 30 VAC. |
+| **T5** | **Pre-close probe:** boot with (a) no fault; (b) FX-FET on each output FET in turn with its load fitted; (c) the same with the terminal open; (d) Q_M jumpered | (a) TS_RHSW in PROBE, Q_M closes; (b) `F_STUCK_ON_UNKNOWN`, Q_M never closes, no FX-CM pickup and no **FX-E1–E3** detector above 50 % (either polarity); **E4 and E5 voltages recorded** (arch §2.3: E4 ≈ 3.4 V peak, marginal; if E4 trips, Gate 2 picks a lower-Coss Q_M); (c) PROBE (harmless; recorded); (d) `F_MASTER_SHORT`. Record the PROBE band at 17.5 and 30 VAC. |
+| **T6** | **Sense reference and boundary cases (v8.3; arch §5.7):** (a) FX-FET short on Q_W and on Q_Y applied 0, 10, 30, 50 and 70 ms after that terminal's REQ falls, and after an opposing REQ rises, 10 × each, at 60 and 50 Hz; (b) FX-REFX: TS_R open, TS_C open, V_OFS at 0 V and 1.0 V, a TS buffer at each rail, VREF ± 5 %, each at idle and during a heat call; (c) FX-PART from SRC-R to W1 and to Y1 (each value, plus the half-wave diode feed), with FX-C2 and with FX-E3 as the load, at idle and during an opposing call; (d) discarded-burst and invalid-window rate logged for 10 min in each P1(a) state at 17.5, 24 and 30 VAC | (a) outside T_BLANK: path A, ≤ 0.6 s onset → release; inside: path A′, ≤ 0.6 s. (b) `F_SENSE_REF` (or invalid windows) within 3 half-cycles; every terminal reported AMBIGUOUS/unknown; **path B: Q_M open ≤ 2.5 s** if a W1/Y1 output was unrequested; **no close or re-close while invalid**; heat during (b) stops (fail-off). (c) each feed classified FULL, HALF or AMBIGUOUS and handled as powered within its path deadline (A ≤ 0.6 s, B ≤ 2.5 s); **no feed ever produces OFF, PROBE-pass or a re-close while the feed is present**; the lowest-current feed that FX-E3 registers is recorded (residual). (d) < 5 % discarded bursts and 0 invalid windows in normal states; otherwise the lead reviews T_AMB. |
 | C1 | Correct C; commissioning (MI and Sun Peaks configurations) | passes; P1 limits hold |
-| **C2** | **R/C swapped** (FX-H) | `F_RC_SWAPPED` before Q_M ever closes; no FX-CM pickup; FX-E1–E4 below 50 %; E5 voltage recorded (expected ≈ 5 V; bounded) |
+| **C2** | **R/C swapped** (FX-H) | `F_RC_SWAPPED` before Q_M ever closes; no FX-CM pickup; **FX-E1–E4 below 50 %**; E5 voltage recorded (expected ≈ 5 V; outside the envelope); the installer message does not instruct a wire swap (arch §9.1) |
 | **C3** | **Call wire on C** (W1 lead on the C terminal, FX-C2 and FX-E3 as the W1 load) | record whether the load energises from power-up (**expected possible; the thermostat cannot prevent it**); `F_SUPPLY_LOW` or no boot; FX-LIM does not trip. Bounded miswire: pass = the result is recorded and the installer message appears if the device boots. |
 | C4 | G unwired (Sun Peaks configuration); W1/Y1 swapped | G reads `OPEN`, not an error. Swap: found by the commissioning response check. |
 
@@ -304,7 +347,7 @@ or the FX-RC terminal onset) → load-contact release (FX-CM) and Rh_sw dead
 
 | ID | Test | Pass |
 |---|---|---|
-| O1 | OTA with no call; a forced reboot mid-write; a rollback; a C loss during the download | outputs re-sequence with min-off; no terminal energised during reboot; P1(f) airtime limit holds |
+| O1 | OTA with no call; a forced reboot mid-write; a rollback; a C loss during the download | outputs re-sequence with min-off; no terminal energised during reboot; P1 limits hold |
 | C6 | Debug through FX-USB while powered | ≤ 10 µA between USB ground and any 24 VAC lead |
 | RB2 | Button held through power-up / the 10 s boot window, and for 60 s during a heat call | PIN-reset path only; no output effect |
 | RB3 | Button node driven 1 Hz–1 kHz for 60 s during cool + fan | no output effect, no WDO |
@@ -326,7 +369,7 @@ or the FX-RC terminal onset) → load-contact release (FX-CM) and Rh_sw dead
 | FM11 | W1, W7 |
 | FM12 / FM13 | W5, B3 |
 | FM14 | W3 |
-| FM15 / FM16 / FM17 / FM18 | P7 |
+| FM15 / FM16 / FM17 / FM18 | P7 (FM15: firmware path (a) and backup bound (b)) |
 | FM19 | F5 |
 | FM20 | S4 (clamp margin; no in-service test) |
 | FM21 | F7 |
@@ -340,13 +383,15 @@ or the FX-RC terminal onset) → load-contact release (FX-CM) and Rh_sw dead
 | FM29 | W8 |
 | FM30 | C3 |
 | FM31 / FM32 | F9 |
-| FM33 | T4, plus an injected partial feed (a 100 kΩ SRC-R → W1 link) recorded as AMBIGUOUS → `F_SENSE_AMBIG_W1` |
+| FM33 | T4, **T6(c)** |
+| FM34 | **T6(b)** |
+| §5.6 MCU-only resets | **W10** |
 
 ## 8. Stop conditions (stop, de-energise, record)
 
-- **W1 and Y1 energised at the same instant** in any test other than F1, F1h,
-  F2 and F8 (where the overlap is the measured quantity), or an overlap
-  > 1.5 s in those tests. Escalate to the lead.
+- **W1 and Y1 simultaneously energised** (the L1/L5 shared criterion, §6) in any test
+  other than F1, F1h, F2, F8 and T6 (where the overlap is the measured
+  quantity), or an overlap > 2.5 s in those tests. Escalate to the lead.
 - Any thermostat-fed terminal still energised **> 2.0 s** after an FX-DIP cut
   (pass is ≤ 1.80 s).
 - Any unexpected terminal energisation (FX-RC), including any load pickup
@@ -389,7 +434,7 @@ or the FX-RC terminal onset) → load-contact release (FX-CM) and Rh_sw dead
 - Instruments available: TBD (equivalents meeting §3.4).
 - Gate 2 fixture schematics: FX-1A (coil bank or R + L), FX-2A, FX-FET test
   pads on rev A, FX-SH, FX-WDK, FX-LL, FX-RC test points, FX-DIP phase
-  control.
+  control, and (v8.3) FX-PART, FX-REFX test pads, FX-ESR and FX-RST hooks.
 - F1 part and curve, and the SOA record (§3.1).
 - The low-limit candidate for LL2.
 - A 50 Hz source is optional; without it the 50 Hz rows are "not tested".
