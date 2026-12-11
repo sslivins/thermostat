@@ -1,0 +1,580 @@
+{
+ "fetched_utc": "2026-12-11T18:47:15Z",
+ "parts": {
+  "0906-0-15-20-76-14-11-0": [
+   {
+    "lcsc": "C20770803",
+    "library": "expand",
+    "manufacturer": "Mill-Max Mfg. Corp.",
+    "p10": 1.2488,
+    "p100": 0.9612,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/pogo-pin-spring-probe-connector_mill-max-mfg-corp-0906-0-15-20-76-14-11-0_C20770803.html"
+   }
+  ],
+  "0951-0-15-20-71-14-11-0": [
+   {
+    "lcsc": "C21193364",
+    "library": "expand",
+    "manufacturer": "Mill-Max Mfg. Corp.",
+    "p10": 1.2652,
+    "p100": 1.2652,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/pogo-pin-spring-probe-connector_mill-max-mfg-corp-0951-0-15-20-71-14-11-0_C21193364.html"
+   }
+  ],
+  "0988-0-15-20-89-14-11-0": [
+   {
+    "lcsc": "C22311474",
+    "library": "expand",
+    "manufacturer": "Mill-Max Mfg. Corp.",
+    "p10": 1.1638,
+    "p100": 1.1638,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/pogo-pin-spring-probe-connector_mill-max-mfg-corp-0988-0-15-20-89-14-11-0_C22311474.html"
+   }
+  ],
+  "1812L035/60MR": [
+   {
+    "lcsc": "C3761431",
+    "library": "expand",
+    "manufacturer": "Littelfuse",
+    "p10": 0.2297,
+    "p100": 0.1831,
+    "stock": 4199,
+    "url": "https://www.lcsc.com/product-detail/resettable-fuses_littelfuse-1812l035-60mr_C3761431.html"
+   }
+  ],
+  "1812L050/60MR": [
+   {
+    "lcsc": "C87383",
+    "library": "expand",
+    "manufacturer": "Littelfuse",
+    "p10": 0.7639,
+    "p100": 0.6898,
+    "stock": 2212,
+    "url": "https://www.lcsc.com/product-detail/resettable-fuses_littelfuse-1812l050-60mr_C87383.html"
+   }
+  ],
+  "2601-3107": [
+   {
+    "lcsc": "C20252918",
+    "library": "expand",
+    "manufacturer": "WAGO",
+    "p10": 8.2709,
+    "p100": 6.5709,
+    "stock": 25,
+    "url": "https://www.lcsc.com/product-detail/spring-clamp-system-terminal-block_wago-2601-3107_C20252918.html"
+   }
+  ],
+  "5051104091": [
+   {
+    "lcsc": "C588009",
+    "library": "expand",
+    "manufacturer": "MOLEX",
+    "p10": 0.3835,
+    "p100": 0.3201,
+    "stock": 2833,
+    "url": "https://www.lcsc.com/product-detail/ffc-fpc-flat-flexible-connector-assemblies_molex-5051104091_C588009.html"
+   }
+  ],
+  "522710679": [
+   {
+    "lcsc": "C293742",
+    "library": "expand",
+    "manufacturer": "MOLEX",
+    "p10": 0.2797,
+    "p100": 0.2261,
+    "stock": 5098,
+    "url": "https://www.lcsc.com/product-detail/ffc-fpc-flat-flexible-connector-assemblies_molex-522710679_C293742.html"
+   }
+  ],
+  "524352471": [
+   {
+    "lcsc": "C122394",
+    "library": "expand",
+    "manufacturer": "MOLEX",
+    "p10": 0.479,
+    "p100": 0.4675,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/ffc-fpc-flat-flexible-connector-assemblies_molex-524352471_C122394.html"
+   }
+  ],
+  "74LVC1G17GV,125": [
+   {
+    "lcsc": "C6076",
+    "library": "expand",
+    "manufacturer": "Nexperia",
+    "p10": 0.1266,
+    "p100": 0.1002,
+    "stock": 3043,
+    "url": "https://www.lcsc.com/product-detail/buffers-drivers-receivers-transceivers_nexperia-74lvc1g17gv-125_C6076.html"
+   }
+  ],
+  "ABM8-12.000MHZ-B2-T": [
+   {
+    "lcsc": "C596894",
+    "library": "expand",
+    "manufacturer": "Abracon LLC",
+    "p10": 0.4071,
+    "p100": 0.3237,
+    "stock": 1608,
+    "url": "https://www.lcsc.com/product-detail/crystals_abracon-llc-abm8-12-000mhz-b2-t_C596894.html"
+   }
+  ],
+  "B3U-3000P": [
+   {
+    "lcsc": "C963349",
+    "library": "expand",
+    "manufacturer": "Omron Electronics",
+    "p10": 0.4772,
+    "p100": 0.3706,
+    "stock": 3973,
+    "url": "https://lcsc.com/product-detail/tactile-switches_omron-electronics-b3u-3000p_C963349.html"
+   }
+  ],
+  "BT817Q-R": [
+   {
+    "lcsc": "C3228617",
+    "library": "expand",
+    "manufacturer": "Bridgetek",
+    "p10": 4.4853,
+    "p100": 4.3381,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/microcontrollers-mcu-mpu-soc_bridgetek-bt817q-r_C3228617.html"
+   },
+   {
+    "lcsc": "C20613585",
+    "library": "expand",
+    "manufacturer": "FTDI",
+    "p10": 14.5214,
+    "p100": 12.1987,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/microcontrollers-mcu-mpu-soc_ftdi-bt817q-r_C20613585.html"
+   }
+  ],
+  "BT817Q-T": [
+   {
+    "lcsc": "C3228597",
+    "library": "expand",
+    "manufacturer": "Bridgetek",
+    "p10": 12.6204,
+    "p100": 12.6204,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/microcontrollers-mcu-mpu-soc_bridgetek-bt817q-t_C3228597.html"
+   }
+  ],
+  "CSD19538Q3A": [
+   {
+    "lcsc": "C478471",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 5.3467,
+    "p100": 4.4035,
+    "stock": 4289,
+    "url": "https://www.lcsc.com/product-detail/mosfets_texas-instruments-csd19538q3a_C478471.html"
+   }
+  ],
+  "EEUFR1J331": [
+   {
+    "lcsc": "C242149",
+    "library": "expand",
+    "manufacturer": "PANASONIC",
+    "p10": 0.5117,
+    "p100": 0.3874,
+    "stock": 3,
+    "url": "https://www.lcsc.com/product-detail/aluminum-electrolytic-capacitors-leaded_panasonic-eeufr1j331_C242149.html"
+   }
+  ],
+  "EKMC1603111": [
+   {
+    "lcsc": "C7588226",
+    "library": "expand",
+    "manufacturer": "PANASONIC",
+    "p10": 5.8321,
+    "p100": 4.8187,
+    "stock": 80,
+    "url": "https://www.lcsc.com/product-detail/accelerometers_panasonic-ekmc1603111_C7588226.html"
+   }
+  ],
+  "ERJP08J103V": [
+   {
+    "lcsc": "C2088065",
+    "library": "expand",
+    "manufacturer": "PANASONIC",
+    "p10": 0.0298,
+    "p100": 0.0298,
+    "stock": 4191,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_panasonic-erjp08j103v_C2088065.html"
+   }
+  ],
+  "ESP32-C6-MINI-1U-H4": [
+   {
+    "lcsc": "C20627095",
+    "library": "expand",
+    "manufacturer": "Espressif Systems",
+    "p10": 3.6762,
+    "p100": 3.1956,
+    "stock": 1848,
+    "url": null
+   }
+  ],
+  "ESP32-P4NRW32X": [
+   {
+    "lcsc": "C54540373",
+    "library": "expand",
+    "manufacturer": "Espressif Systems",
+    "p10": 5.3499,
+    "p100": 4.4624,
+    "stock": 0,
+    "url": null
+   },
+   {
+    "lcsc": "C9900318630",
+    "library": "expand",
+    "manufacturer": "JLCPCB Assembly",
+    "p10": 0.0398,
+    "p100": 0.0205,
+    "stock": 0,
+    "url": null
+   }
+  ],
+  "ESP32-S3-WROOM-1-N16R8": [
+   {
+    "lcsc": "C2913202",
+    "library": "expand",
+    "manufacturer": "Espressif Systems",
+    "p10": 4.7762,
+    "p100": 3.7987,
+    "stock": 33238,
+    "url": "https://www.lcsc.com/product-detail/wifi-modules_espressif-systems-esp32-s3-wroom-1-n16r8_C2913202.html"
+   }
+  ],
+  "ESP32-S3-WROOM-1U-N16R2": [
+   {
+    "lcsc": "C3013945",
+    "library": "expand",
+    "manufacturer": "Espressif Systems",
+    "p10": 4.5604,
+    "p100": 3.9655,
+    "stock": 1269,
+    "url": "https://www.lcsc.com/product-detail/wifi-modules_espressif-systems-esp32-s3-wroom-1u-n16r2_C3013945.html"
+   }
+  ],
+  "ESP32-S3-WROOM-1U-N16R8": [
+   {
+    "lcsc": "C3013946",
+    "library": "expand",
+    "manufacturer": "Espressif Systems",
+    "p10": 4.634,
+    "p100": 3.8004,
+    "stock": 9710,
+    "url": "https://www.lcsc.com/product-detail/wifi-modules_espressif-systems-esp32-s3-wroom-1u-n16r8_C3013946.html"
+   }
+  ],
+  "EVQP7C01P": [
+   {
+    "lcsc": "C388883",
+    "library": "expand",
+    "manufacturer": "PANASONIC",
+    "p10": 0.1828,
+    "p100": 0.1473,
+    "stock": 11530,
+    "url": "https://www.lcsc.com/product-detail/tactile-switches_panasonic-evqp7c01p_C388883.html"
+   }
+  ],
+  "FH12-40S-0.5SH(55)": [
+   {
+    "lcsc": "C202114",
+    "library": "expand",
+    "manufacturer": "HRS(Hirose)",
+    "p10": 0.5493,
+    "p100": 0.4185,
+    "stock": 7376,
+    "url": "https://www.lcsc.com/product-detail/ffc-fpc-flat-flexible-connector-assemblies_hrs-hirose-fh12-40s-0-5sh-55_C202114.html"
+   }
+  ],
+  "FXP73.07.0100A": [
+   {
+    "lcsc": "C6865979",
+    "library": "expand",
+    "manufacturer": "Taoglas",
+    "p10": 6.7524,
+    "p100": 6.7524,
+    "stock": 0,
+    "url": null
+   }
+  ],
+  "FXP73.09.0100A": [
+   {
+    "lcsc": "C3285167",
+    "library": "expand",
+    "manufacturer": "Taoglas",
+    "p10": 6.1639,
+    "p100": 6.1639,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/antennas_taoglas-fxp73-09-0100a_C3285167.html"
+   }
+  ],
+  "MBRS2H100T3G": [
+   {
+    "lcsc": "C83299",
+    "library": "expand",
+    "manufacturer": "onsemi",
+    "p10": 0.3701,
+    "p100": 0.2936,
+    "stock": 8369,
+    "url": "https://www.lcsc.com/product-detail/schottky-diodes_onsemi-mbrs2h100t3g_C83299.html"
+   }
+  ],
+  "MCA1206MD5004BP500": [
+   {
+    "lcsc": "C3983762",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 0.3351,
+    "p100": 0.2469,
+    "stock": 8296,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_vishay-intertech-mca1206md5004bp500_C3983762.html"
+   }
+  ],
+  "MF-MSMF050/60X-2": [],
+  "MF-R040": [
+   {
+    "lcsc": "C208475",
+    "library": "expand",
+    "manufacturer": "BOURNS",
+    "p10": 0.1298,
+    "p100": 0.1024,
+    "stock": 16194,
+    "url": "https://www.lcsc.com/product-detail/resettable-fuses_bourns-mf-r040_C208475.html"
+   }
+  ],
+  "MF-R050": [
+   {
+    "lcsc": "C208476",
+    "library": "expand",
+    "manufacturer": "BOURNS",
+    "p10": 0.153,
+    "p100": 0.128,
+    "stock": 3051,
+    "url": "https://www.lcsc.com/product-detail/resettable-fuses_bourns-mf-r050_C208476.html"
+   }
+  ],
+  "PESD5V0S1BL,315": [
+   {
+    "lcsc": "C84374",
+    "library": "expand",
+    "manufacturer": "Nexperia",
+    "p10": 0.0332,
+    "p100": 0.0332,
+    "stock": 60896,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_nexperia-pesd5v0s1bl-315_C84374.html"
+   }
+  ],
+  "REF3025AIDBZR": [
+   {
+    "lcsc": "C11334",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.4365,
+    "p100": 0.3286,
+    "stock": 6,
+    "url": "https://www.lcsc.com/product-detail/voltage-reference_texas-instruments-ref3025aidbzr_C11334.html"
+   }
+  ],
+  "REF3125AIDBZR": [
+   {
+    "lcsc": "C33297",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.8713,
+    "p100": 0.6457,
+    "stock": 28112,
+    "url": "https://www.lcsc.com/product-detail/voltage-reference_texas-instruments-ref3125aidbzr_C33297.html"
+   }
+  ],
+  "REF3325AIDBZR": [
+   {
+    "lcsc": "C69039",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.564,
+    "p100": 0.4397,
+    "stock": 10901,
+    "url": "https://www.lcsc.com/product-detail/voltage-reference_texas-instruments-ref3325aidbzr_C69039.html"
+   }
+  ],
+  "SKRTLAE010": [
+   {
+    "lcsc": "C110293",
+    "library": "expand",
+    "manufacturer": "ALPSALPINE",
+    "p10": 0.1437,
+    "p100": 0.1163,
+    "stock": 9162,
+    "url": "https://www.lcsc.com/product-detail/tactile-switches_alpsalpine-skrtlae010_C110293.html"
+   }
+  ],
+  "SN74LV165APWR": [
+   {
+    "lcsc": "C201716",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.3363,
+    "p100": 0.263,
+    "stock": 6077,
+    "url": "https://www.lcsc.com/product-detail/shift-registers_texas-instruments-sn74lv165apwr_C201716.html"
+   }
+  ],
+  "SN74LVC1G17DBVR": [
+   {
+    "lcsc": "C7836",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.1709,
+    "p100": 0.1356,
+    "stock": 2,
+    "url": "https://www.lcsc.com/product-detail/buffers-drivers-receivers-transceivers_texas-instruments-sn74lvc1g17dbvr_C7836.html"
+   },
+   {
+    "lcsc": "C19829662",
+    "library": "expand",
+    "manufacturer": "TECH PUBLIC",
+    "p10": 0.0463,
+    "p100": 0.0362,
+    "stock": 44617,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_tech-public-sn74lvc1g17dbvr_C19829662.html"
+   }
+  ],
+  "SN74LVC1G17DCKR": [
+   {
+    "lcsc": "C10425",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.1244,
+    "p100": 0.1022,
+    "stock": 36250,
+    "url": "https://www.lcsc.com/product-detail/buffers-drivers-receivers-transceivers_texas-instruments-sn74lvc1g17dckr_C10425.html"
+   },
+   {
+    "lcsc": "C19829631",
+    "library": "expand",
+    "manufacturer": "TECH PUBLIC",
+    "p10": 0.0375,
+    "p100": 0.0326,
+    "stock": 12777,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_tech-public-sn74lvc1g17dckr_C19829631.html"
+   }
+  ],
+  "SN74LVC2G74DCTR": [
+   {
+    "lcsc": "C79339",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.9203,
+    "p100": 0.6866,
+    "stock": 3,
+    "url": "https://www.lcsc.com/product-detail/flip-flops_texas-instruments-sn74lvc2g74dctr_C79339.html"
+   }
+  ],
+  "SN74LVC2G74DCUR": [
+   {
+    "lcsc": "C7851",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.9922,
+    "p100": 0.7552,
+    "stock": 6803,
+    "url": "https://www.lcsc.com/product-detail/flip-flops_texas-instruments-sn74lvc2g74dcur_C7851.html"
+   },
+   {
+    "lcsc": "C7850",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.1341,
+    "p100": 0.1161,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/specialty-logic_texas-instruments-sn74lvc2g74dcur_C7850.html"
+   }
+  ],
+  "SS2H10-E3/52T": [
+   {
+    "lcsc": "C435843",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 0.1947,
+    "p100": 0.1575,
+    "stock": 2061,
+    "url": "https://www.lcsc.com/product-detail/schottky-diodes_vishay-intertech-ss2h10-e3-52t_C435843.html"
+   }
+  ],
+  "TCA6408ARGTR": [
+   {
+    "lcsc": "C181499",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.5901,
+    "p100": 0.4528,
+    "stock": 15157,
+    "url": "https://www.lcsc.com/product-detail/i-o-expanders_texas-instruments-tca6408argtr_C181499.html"
+   }
+  ],
+  "TCA6416ARTWR": [
+   {
+    "lcsc": "C182336",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.6931,
+    "p100": 0.546,
+    "stock": 24612,
+    "url": "https://www.lcsc.com/product-detail/i-o-expanders_texas-instruments-tca6416artwr_C182336.html"
+   }
+  ],
+  "TNPW12061M00BEEA": [
+   {
+    "lcsc": "C511360",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 0.2591,
+    "p100": 0.2018,
+    "stock": 34701,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_vishay-intertech-tnpw12061m00beea_C511360.html"
+   }
+  ],
+  "TPS3430WDRCR": [
+   {
+    "lcsc": "C2870545",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 3.5536,
+    "p100": 2.8605,
+    "stock": 5,
+    "url": "https://www.lcsc.com/product-detail/timers-counters_texas-instruments-tps3430wdrcr_C2870545.html"
+   }
+  ],
+  "UVZ1J331MPD": [
+   {
+    "lcsc": "C445111",
+    "library": "expand",
+    "manufacturer": "Nichicon",
+    "p10": 0.3198,
+    "p100": 0.2539,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/aluminum-electrolytic-capacitors-leaded_nichicon-uvz1j331mpd_C445111.html"
+   }
+  ],
+  "VEML7700-TT": [
+   {
+    "lcsc": "C1850416",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 0.9988,
+    "p100": 0.7487,
+    "stock": 3884,
+    "url": "https://www.lcsc.com/product-detail/ambient-light-sensors_vishay-intertech-veml7700-tt_C1850416.html"
+   }
+  ]
+ },
+ "source": "jlcpcb parts library (LCSC prices, USD)"
+}

@@ -9,6 +9,7 @@ quantity break shown. They are a snapshot, not a quote.
 | `octopart-2026-12-11.json` | Octopart search pages, **authorized sellers only** | `tools/fetch_octopart.ps1` (plain GET from the laptop; Octopart serves a captcha to builder.mi) then `tools/octopart_parse.py` on builder.mi in Docker. After ~55 queries Octopart returned HTTP 403, so the rest came from JLC. |
 | `findchips-2026-12-11.json` | findchips.com static pages, authorized distributors, USD only | same tools with `-Source findchips`. Coverage is poor: the large distributors are not in the static page. Kept for traceability; few BOM prices use it. |
 | `jlc-2026-12-11a.json`, `jlc-2026-12-11b.json` | JLCPCB parts library (LCSC stock and price; `library` = `base` or `expand`) | `tools/jlc_fetch.py` on builder.mi in Docker (read-only public search; no account or cart calls). |
+| `jlc-2026-12-11c.json` (+ `.mpns.txt`, the query list) | JLCPCB parts library, v0.1 additions: display/MCU options A–D, alternates for thin-stock parts (Q-E4), Rubycon C_bulk, Molex flex antenna, Hirose FFC | same public search endpoint, queried by MPN. Maker-site prices (Newhaven, Crystalfontz) and stock flags quoted in `docs/parts-selection.md` §3.8 were read from the maker product pages on 2026-12-11 and are not captured here. |
 
 Selection rule used in the CSV (`src10`/`src100`):
 

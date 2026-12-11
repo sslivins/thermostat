@@ -1,42 +1,64 @@
-"""Per-unit cost roll-up for hardware/bom/bom-v0.csv.
+"""Per-unit cost roll-up for hardware/bom/bom-v0.csv, at qty 1, 10 and 100.
 
 Usage (builder.mi, Docker):
   docker run --rm -v "$PWD":/w -w /w python:3.12-slim \
       python hardware/bom/tools/bom_totals.py hardware/bom/bom-v0.csv
 
-Parts prices come from the CSV (p10_usd / p100_usd; src = oct, jlc or est).
-Fabrication and assembly are a cost MODEL, not a quote: every constant
-below is an [estimate] from JLCPCB's published fee structure as Stefan's
-team understands it. No quote was requested. Replace them with a real
-quote before any order decision.
+Parts prices come from the CSV (p10_usd / p100_usd; src = oct, jlc, mfr or
+est). The `variant` column is "all" or a "|"-separated list of the display
+options a, b, c, d (docs/parts-selection.md section 3).
+
+Fabrication and assembly are a cost MODEL, not a quote: every constant below
+is an [estimate] from JLCPCB's published fee structure as the team
+understands it. No quote was requested. Replace them with a real quote
+before any order decision.
 """
 import csv
 import sys
 
+VARIANTS = (
+    ("a", "A: ESP32-P4 + C6, Newhaven 4in 480x480 MIPI-DSI"),
+    ("b", "B: ESP32-S3 N16R8 + 4in 480x480 RGB (RGB444 compromise)"),
+    ("c", "C: ESP32-S3 + small QSPI panel (placeholder; fails UX)"),
+    ("d", "D: ESP32-S3 + BT817 EVE + 4in 480x480 RGB (recommended)"),
+)
+
 # ---- fabrication / assembly model [estimate; no quote requested] ----------
 FAB = {
     # order-level costs in USD, keyed by build quantity
-    10: {"pcb_main_4l": 45.0,     # ~80x80 mm 4-layer ENIG, 10 pcs
-         "pcb_plate_2l": 12.0,    # ~70x70 mm 2-layer, 10 pcs
-         "pcba_setup": 50.0,      # two assembly jobs (main + plate)
+    1: {"pcb_main_4l": 25.0,      # JLC minimum 5 boards, ~95x83 mm 4-layer ENIG
+        "pcb_plate_2l": 5.0,      # minimum 5 boards, 52x30 mm 2-layer
+        "pcba_setup": 50.0,       # two assembly jobs (main + plate)
+        "stencil": 16.0,
+        "shipping_duty": 40.0},
+    10: {"pcb_main_4l": 45.0,
+         "pcb_plate_2l": 8.0,
+         "pcba_setup": 50.0,
          "stencil": 16.0,
          "shipping_duty": 70.0},
     100: {"pcb_main_4l": 160.0,
-          "pcb_plate_2l": 45.0,
+          "pcb_plate_2l": 30.0,
           "pcba_setup": 50.0,
           "stencil": 16.0,
           "shipping_duty": 220.0},
 }
-EXT_PART_FEE = 3.0         # per unique extended/global part per order
-EXT_MISC_UNIQUE = 12       # unique extended parts hidden in MISC lines
-SMT_JOINT = 0.0017         # per joint
-SMT_JOINTS_PER_UNIT = {"s3": 650, "p4": 900}
-THT_JOINT = 0.0173         # hand-solder per joint
-THT_JOINTS_PER_UNIT = 30   # terminal, C_BULK, cell, R_S, PIR, (button if THT)
-ATTRITION = 0.05           # extra parts bought for loss / MOQ rounding
-GLOBAL_SOURCING_PER_UNIT = {10: 2.0, 100: 0.5}  # TI parts not stocked at LCSC
-HAND_ASSEMBLY_PER_UNIT = 0.0  # display + cell fitting done by Stefan (labour not costed)
-EXCLUDED = "enclosure (hw-mechanical #4), low-limit thermostat (site item), labour, tax"
+QTY1_ASSEMBLED_MIN = 2      # JLC PCBA minimum; the second board is a spare
+QTY1_PRICE_PREMIUM = 1.15   # qty-1 vs qty-10 unit price, small-quantity breaks
+HAND_FIT_PREFIXES = ("DS", "ANT")  # bought once per unit, not per assembled board
+EXT_PART_FEE = 3.0          # per unique extended/global part per order
+EXT_MISC_UNIQUE = 12        # unique extended parts hidden in MISC lines
+SMT_JOINT = 0.0017          # per joint
+SMT_JOINTS_PER_UNIT = {"a": 900, "b": 700, "c": 650, "d": 730}
+THT_JOINT = 0.0173          # hand-solder per joint
+THT_JOINTS_PER_UNIT = 30    # terminal, C_BULK, cell, R_S, PIR
+ATTRITION = 0.05            # extra parts bought for loss / MOQ rounding
+# maker-direct / non-LCSC parts (Newhaven, Mill-Max, Taoglas, TI): per order
+GLOBAL_SOURCING_ORDER = {1: 35.0, 10: 40.0, 100: 60.0}
+# all-in items that are not on the BOM (Stefan's "all-in", issue #3)
+ALL_IN = {
+    "enclosure_print": {1: 40.0, 10: 20.0, 100: 10.0},   # [estimate; hw-mechanical to confirm]
+    "low_limit_thermostat": {1: 80.0, 10: 80.0, 100: 70.0},  # [unverified; section 6]
+}
 
 
 def load(path):
@@ -44,21 +66,39 @@ def load(path):
         return list(csv.DictReader(f))
 
 
-def parts_cost(rows, variant, col):
+def in_variant(r, v):
+    return r["variant"] == "all" or v in r["variant"].split("|")
+
+
+def parts_cost(rows, v, col, src):
     total, est = 0.0, 0.0
     for r in rows:
-        if r["variant"] not in ("all", variant) or r["dnp"] == "yes":
+        if not in_variant(r, v) or r["dnp"] == "yes":
             continue
-        v = float(r[col]) * int(r["qty"])
-        total += v
-        if r["src10" if col == "p10_usd" else "src100"] == "est":
-            est += v
+        x = float(r[col]) * int(r["qty"])
+        total += x
+        if r[src] == "est":
+            est += x
     return total, est
 
 
-def unique_extended(rows, variant):
-    n = sum(1 for r in rows if r["variant"] in ("all", variant)
-            and not r["ref"].startswith(("MISC", "DS", "J"))
+def parts_cost_qty1(rows, v):
+    """Parts for QTY1_ASSEMBLED_MIN boards (hand-fit parts once), at p10 x premium."""
+    total, est = 0.0, 0.0
+    for r in rows:
+        if not in_variant(r, v) or r["dnp"] == "yes":
+            continue
+        n = 1 if r["ref"].startswith(HAND_FIT_PREFIXES) else QTY1_ASSEMBLED_MIN
+        x = float(r["p10_usd"]) * int(r["qty"]) * n * QTY1_PRICE_PREMIUM
+        total += x
+        if r["src10"] == "est":
+            est += x
+    return total, est
+
+
+def unique_extended(rows, v):
+    n = sum(1 for r in rows if in_variant(r, v)
+            and not r["ref"].startswith(("MISC", "DS", "ANT"))
             and r["dnp"] != "yes")
     return n + EXT_MISC_UNIQUE
 
@@ -66,31 +106,38 @@ def unique_extended(rows, variant):
 def main():
     rows = load(sys.argv[1])
     print(f"BOM: {sys.argv[1]}   lines: {len(rows)}")
-    print("Fab/assembly figures are a MODEL [estimate], not a quote.")
-    print(f"Excluded: {EXCLUDED}\n")
-    for variant, label in (("s3", "S3 baseline (placeholder panel; infeasible at 480x480, see parts-selection)"),
-                           ("p4", "P4 + C6 with 4in 720x720 MIPI-DSI panel (recommended, conditional)")):
+    print("Fab/assembly and all-in figures are a MODEL [estimate], not a quote.\n")
+    hdr = (f"  {'qty':>3} | {'parts':>7} {'(est)':>7} | {'+attr':>7} | {'fab+asm':>7} | "
+           f"{'BOARD/unit':>10} | {'encl':>5} {'lowlim':>6} | {'ALL-IN/unit':>11}")
+    for v, label in VARIANTS:
         print(f"== {label}")
-        n_ext = unique_extended(rows, variant)
-        for qty, col in ((10, "p10_usd"), (100, "p100_usd")):
-            parts, est = parts_cost(rows, variant, col)
-            parts_att = parts * (1 + ATTRITION)
+        print(hdr)
+        n_ext = unique_extended(rows, v)
+        smt = SMT_JOINT * SMT_JOINTS_PER_UNIT[v]
+        tht = THT_JOINT * THT_JOINTS_PER_UNIT
+        for qty in (1, 10, 100):
             fab = FAB[qty]
-            order_level = sum(fab.values()) + EXT_PART_FEE * n_ext
-            per_unit_asm = (SMT_JOINT * SMT_JOINTS_PER_UNIT[variant]
-                            + THT_JOINT * THT_JOINTS_PER_UNIT
-                            + GLOBAL_SOURCING_PER_UNIT[qty] + HAND_ASSEMBLY_PER_UNIT)
-            fab_unit = order_level / qty + per_unit_asm
-            print(f"  qty {qty:>3}: parts {parts:7.2f} (of which estimates {est:6.2f}); "
-                  f"+{ATTRITION:.0%} attrition {parts_att:7.2f}; "
-                  f"fab+assembly {fab_unit:6.2f} (order-level {order_level:7.2f}, "
-                  f"{n_ext} extended parts); TOTAL/unit {parts_att + fab_unit:7.2f}")
-        print()
-    print("== Top 12 parts contributors at qty 10 (P4 + C6 variant)")
+            order_level = sum(fab.values()) + EXT_PART_FEE * n_ext + GLOBAL_SOURCING_ORDER[qty]
+            if qty == 1:
+                parts, est = parts_cost_qty1(rows, v)
+                parts_att = parts  # attrition is inside the 2-board buy
+                fab_unit = order_level + (smt + tht) * QTY1_ASSEMBLED_MIN
+            else:
+                col, src = ("p10_usd", "src10") if qty == 10 else ("p100_usd", "src100")
+                parts, est = parts_cost(rows, v, col, src)
+                parts_att = parts * (1 + ATTRITION)
+                fab_unit = order_level / qty + smt + tht
+            board = parts_att + fab_unit
+            encl = ALL_IN["enclosure_print"][qty]
+            ll = ALL_IN["low_limit_thermostat"][qty]
+            print(f"  {qty:>3} | {parts:7.2f} {est:7.2f} | {parts_att:7.2f} | {fab_unit:7.2f} | "
+                  f"{board:10.2f} | {encl:5.0f} {ll:6.0f} | {board + encl + ll:11.2f}")
+        print(f"  ({n_ext} unique extended parts; order-level fees spread over qty)\n")
+    print("== Top 12 parts contributors at qty 10 (variant d)")
     lines = [(float(r["p10_usd"]) * int(r["qty"]), r["ref"], r["mpn"][:40], r["src10"])
-             for r in rows if r["variant"] in ("all", "p4")]
-    for v, ref, mpn, src in sorted(lines, reverse=True)[:12]:
-        print(f"  {v:6.2f}  {ref:10s} {mpn:40s} [{src}]")
+             for r in rows if in_variant(r, "d") and r["dnp"] != "yes"]
+    for x, ref, mpn, src in sorted(lines, reverse=True)[:12]:
+        print(f"  {x:6.2f}  {ref:10s} {mpn:40s} [{src}]")
 
 
 if __name__ == "__main__":

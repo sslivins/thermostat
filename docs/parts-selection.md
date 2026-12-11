@@ -1,345 +1,794 @@
-# Parts selection v0 (Gate 2a)
+# Parts selection v0.1 (Gate 2a)
 
 Status: **proposed** (hw-electronics, issue #3). Baseline: `main` @ 0befcca
 (power-architecture v7.6, architecture, bench-plan v8.6, control-spec
-v13.8.1, ux-direction v10.9). This document picks exact parts. It does
+v13.8.1, ux-direction v10.9). Mechanical input: `mech/g2a-concept` @ dfdf575
+(mechanical-concept v1.1, P35). This document picks exact parts. It does
 not change any Gate 1 decision; where a real part conflicts with one, the
-conflict is listed in §8 as a question for the lead.
+conflict is listed in §12 as a question for the lead.
+
+v0.1 changes from v0 (cd7a6ba): display trade study A/B/C/D (§3) and the
+widened panel survey (§3.8: 3.5" SPI, 4.3", 4" RGB, 4" MIPI), lead
+rulings Q-E2 (2.5 V reference, §8), Q-E3 (§9), Q-E4 (§10), the quality rule
+(established makers, authorized sources: §2 and §5 re-checked), the
+mechanical v1.1 items (§11), a qty-1 cost column (§7). **Correction:** v0
+stated the PTC hold requirement as 0.40 A at 40 °C; Gate 1 says **0.35 A**
+(power-arch §2.3, line 324).
 
 Evidence types used here: **[datasheet]** (primary manufacturer document,
-revision given, all accessed 2026-12-11), **[distributor]** (price/stock
-snapshot 2026-12-11, raw files in `hardware/bom/evidence/`),
-**[calculated]**, **[estimate]**, **[unverified]**. Nothing here has been
-built or measured.
+revision given, all accessed 2026-12-11), **[maker web]** (manufacturer
+product page, no PDF), **[distributor]** (price/stock snapshot
+2026-12-11; raw files in `hardware/bom/evidence/`), **[calculated]**,
+**[estimate]**, **[unverified]**. Nothing here has been built or measured.
+Simulations and rule checks are not bench measurements; none were run for
+this gate.
+
+**Quality rule (Stefan, #3).** Every part below is from an established
+maker with a published datasheet, intended to be bought from that maker or
+an authorized distributor. LCSC/JLC prices are used as the reference price
+because they were the only machine-readable source available on
+2026-12-11 (Octopart returned 403; Mouser/DigiKey blocked automated
+retrieval); LCSC is a franchised distributor for some but not all of these
+makers, so **the purchase source for each part is to be confirmed at order
+time**. The v0 cost-down candidate "generic 3.5 mm terminal" is withdrawn.
+No exceptions to the rule are requested.
 
 ## 1. Summary
 
 | Item | Result |
 |---|---|
-| Recommended display + MCU | **ESP32-P4 + ESP32-C6, 4" 720×720 IPS MIPI-DSI panel (ST7703 class) with capacitive touch**, conditional on two lead rulings (§3.4) |
-| Why not the Gate 1 baseline | No 480×480 QSPI panel with on-panel frame memory exists in the 3.5–4" class (§3.2). S3 + RGB parallel does not fit the pin budget (§3.3). |
-| Parts cost, qty 10 | **$136/unit (P4 + C6)**; $121 S3 with a placeholder panel. **~$29 of the P4 figure is estimate.** |
-| Per-unit total, qty 10 | **≈ $184 (P4 + C6)**, ≈ $167 (S3 placeholder): parts + 5 % attrition + fab/assembly **model** |
-| Per-unit total, qty 100 | ≈ $123 (P4 + C6), ≈ $110 (S3 placeholder) |
-| Earlier figure given to Stefan | $55–80 parts, $80–130 per unit at qty 10. **Corrected upward** (§7). |
-| Blocking questions | Q-E1 (panel/MCU and VA budget), Q-E2 (ADC reference vs ADS7953), Q-E3 (PTC trip). §8. |
+| Recommended display + MCU (first choice) | **Option D: ESP32-S3-WROOM-1U-N16R2 + Bridgetek BT817Q (EVE) + Newhaven NHD-4.0-480480AF-ASXP-CTP** (4", 480×480 IPS, RGB, capacitive touch). BT817 datasheet now read (BRT_000302 v1.1). Conditional on the VA ruling (Q-E7) and BT817 stock (§3.6). |
+| Panel | **Newhaven NHD-4.0-480480AF-ASXP-CTP** [datasheet: spec rev "-" 09/03/2025]; second footprint **Crystalfontz CFAF480480A0-040TC** [datasheet rev A0 2020-09-29] |
+| Fallback (widened study, §3.8) | **Same D electronics with Crystalfontz CFAF480272H0-043SC** (4.3" 480×272 IPS, 850 cd/m², 455 in stock, $32.82 at 10): a common resolution in a rectangular window, needs a ≈ 115–120 mm face (hw-ux and hw-mechanical to accept). **VA escape, not yet qualified:** a 3.5" 320×480 IPS SPI panel straight on the S3 (Winstar WF35UTYAIDNN0 class); no approved-maker part with capacitive touch, a read datasheet and stock was found. A (P4) and B (S3 RGB direct) stay behind these. C (square QSPI) fails. |
+| Per-unit cost, option D (board, parts + fab/assembly model) | **qty 1: $718** (first build buys 2 assembled boards); **qty 10: $230**; **qty 100: $172** |
+| All-in per unit, option D (+ enclosure print + low-limit thermostat) | **qty 1: $838; qty 10: $330; qty 100: $252** |
+| Against Stefan's ≤ $500 all-in for one unit | **Not met at qty 1** under the cost model: fab/assembly minimums and order fees are ≈ $370 of the board figure. Two complete units from the same order come to ≈ $505 each. Question Q-C1 (§12). |
+| Earlier figure given to Stefan | $55–80 parts, $80–130 per unit at qty 10. **Corrected upward**: $176 parts, $230 board, $330 all-in at qty 10 (§7). |
+| VA | Every 4" and 4.3" panel exceeds the 4.5 VA limit at the worst corner unless the backlight is capped (D 5.25, B 5.21, A 5.70; 4.3" 4.97–6.37 VA). Only the 3.5" SPI class lands near 4.5 VA uncapped. **Q-E7** (§12). |
+| Body-detect → ARM | Hardware path, no firmware: loop open to all gates off ≤ 0.05 ms; to outputs off ≤ 3.05 ms vs the ≥ 5 ms target (§11.1). |
 
 ## 2. Block-by-block selection
 
 Ratings are checked against the Gate 1 requirement named in the
 "Design" column. "Count provisional" means the schematic sets the final
-quantity. Prices are qty 10 / qty 100, USD, per part.
+quantity. Prices are qty 10 / qty 100, USD, per part. Full list with
+references and DNP status: `hardware/bom/bom-v0.csv`.
 
 ### 2.1 Input, protection and power
 
-| Block | Design (Gate 1) | Chosen MPN | Key ratings [datasheet] | Alternate | Price | Stock / notes |
+| Block | Design (Gate 1) | Chosen MPN | Key ratings | Alternate | Price | Stock / notes |
 |---|---|---|---|---|---|---|
-| Wall terminal J1 (plate board) | 7 positions: R, C, W1, Y1, G, 2 spare (§8 of power-arch) | WAGO 2601-3107 | 3.5 mm push-in THR [unverified] | WAGO 2604-3107 | 8.27 / 6.57 (LCSC) | LCSC 25. Datasheet not retrieved. Cost-down candidate (§7.2). |
-| Plate-to-body contacts J2 | 7 circuits; R/C carry up to 2.35 A | Mill-Max 0906-series spring pin, MPN TBD | [unverified] | Preci-Dip 90155 [unverified] | 0.80 / 0.60 each [estimate] | Rating and hot-unplug behaviour open (Q-M1) |
-| F1 | 2.5 A time-lag | Littelfuse 454 series 2.5 A (`04542.50MR`, orderable code **unverified**) | 125 V [unverified] | Bel 0697H series | 0.32 / 0.25 (price of 0454002.MR, 2 A, as proxy) | Clearing at 10–20 A prospective is the open Gate 2 SOA item (power-arch §2.3) |
-| PTC1 | hold ≥ 0.40 A at 40 °C, trip ≤ 0.9 A, ≥ 60 V | Bourns MF-MSMF050/60X-2 | 60 V; hold 0.44 A at 40 °C; **trip 1.00 A at 23 °C** [datasheet: MF-MSMF Rev BE 09/26] | MF-MSMF035/60X (hold 0.30 A at 40 °C: fails); MF-R040 (radial; 40 °C derating not retrieved) | 0.37 / 0.27 | **Q-E3**: no 1812 60 V part found that meets both hold and trip |
-| Bridge D1–D4 | ≥ 100 V Schottky | onsemi MBRA1H100T3G | 100 V, 1 A, SMA | Vishay SS1H10-E3/61T | 0.21 / 0.17 | LCSC 10 545 |
-| TVS_in | ≥ 45 V | Bourns SMBJ45CA | VRWM 45 V, VC ≈ 72.7 V at IPP | Littelfuse SMBJ45CA | 0.02 / 0.02 | VC exceeds a 60 V buck; resolved by the 80 V buck below |
-| Master TVS | SMBJ48CA | Littelfuse SMBJ48CA | VRWM 48 V, 600 W | Bourns | 0.05 / 0.04 | |
-| Output TVS ×3 | SMAJ48CA | Littelfuse SMAJ48CA | VRWM 48 V, 400 W | Bourns | 0.04 / 0.04 | TVS datasheets themselves not retrieved |
-| R_S | 8.2 Ω series | Vishay AC03 8.2 Ω 5 % (AC03000008208JAC00) | 3 W axial | Vishay AC05 | 0.65 / 0.46 | Pulse rating vs the cold-start energy to check at schematic |
-| C_bulk | 330 µF ≥ 63 V | Panasonic EEUFR1J331 | 63 V low-ESR, radial | Nichicon UVZ1J331MPD | 0.51 / 0.39 | LCSC 3 (low). **Height** is an interface item. |
-| Buck to 3.5 V | ≥ 60 V input | **TI LMR38020SDDAR** | 4.2–80 V, 2 A, 40 µA Iq, PFM, spread spectrum [datasheet: SNVSC40E] | TI LMR38010SDDAR (1 A: no margin over the TX + backlight + charge peak) | 1.84 / 1.48 | LCSC 16 201, DigiKey 2485. **80 V** rating sits above the SMBJ45CA clamp (≈ 72.7 V). |
-| Buck inductor | — | Sunlord SWPA4030S150MT (placeholder) | 15 µH; **Isat must exceed the LMR38020 current limit** [unverified] | Coilcraft XGL4030-153MEC | 0.30 / 0.20 [estimate] | Final L at schematic |
-| Hold-up | TPS61094 | **TI TPS61094DSSR** | [datasheet: SLVSFH6C] | — | 2.30 / 1.89 | |
-| Hold-up inductor | — | Sunlord SWPA4020S1R0NT | 1 µH; Isat vs TPS61094 limit [unverified] | Coilcraft XGL4020-102MEC | 0.06 / 0.04 | |
-| Cell | 15 F Ø12.5×30 (kept, power-arch §3) | **Eaton SCCT30B156SRB** | 15 F 3.0 V [datasheet not retrieved this gate; Gate 1 values used] | SCCS30B126SRB (12 F: not admitted for HA) | 2.51 / 1.27 | authorized 1106 |
-| V_SYS supervisor | 3.10 V ± 1.5 %, delay ≥ 300 ms | **TI TPS389001DSER** (adjustable) | VIT 1.15 V ± 1 % max; CT sets delay [datasheet: SLVSD65A] | — | 1.28 / 1.04 | No fixed 3.1 V option exists; the fixed 3.0 V part trips at 2.89 V. 0.1 % divider gives ≈ ± 1.3 % [calculated]. |
-| VIN_OK supervisor | 3.0 V | TI TPS3840PL30DBVR | push-pull, active-low [datasheet: SNVSB03E] | — | 0.63 / 0.49 | |
-| Watchdog | TPS3430 | **TI TPS3430WDRCR** | [datasheet: SBVS366A] | — | 2.00 / 1.64 | LCSC 5; Mouser stocked |
-| V_DRV load switch | quick discharge | TI TPS22918DBVR | 5.5 V, 2 A, QOD [datasheet: SLVSD76C] | — | 0.35 / 0.28 | |
-| Cell OV comparator | M18 | TI TLV3012AIDBVR | comparator + 1.242 V ref [datasheet: SBOS300C] | — | 1.91 / 1.56 | |
-| Q_CELL | P-FET | Diodes DMG2305UX-7 | −20 V [datasheet: DMG2305UX] | — | 0.10 / 0.08 | |
+| Wall terminal J1 (plate board) | 7 positions | **WAGO 2601-3107** (lead ruling) | 3.5 mm push-in THR [datasheet not retrieved] | WAGO 2604-3107 (LCSC 0) | 8.27 / 6.57 | LCSC 25: thin (§10) |
+| Plate-to-body contacts J2 | 7 circuits + 2 detect; R/C up to 2.35 A | **Mill-Max 0951-0-15-20-71-14-11-0 ×9** | 8 A at 30 °C rise, 6.4 A derated, 100k cycles, −55…+125 °C [maker web, 0951 series] | Mill-Max 0988-0-15-20-89-14-11-0 (11 A) | 1.27 | §11.2 |
+| F1 | 2.5 A time-lag | Littelfuse 454 series 2.5 A (`04542.50MR`, orderable code **unverified**) | 125 V [unverified] | Bel 0697H series | 0.32 / 0.25 (0454002.MR price as proxy) | Clearing at 10–20 A prospective is the open Gate 2 SOA item |
+| PTC1 | **hold ≥ 0.35 A at 40 °C**, trip ≤ 0.9 A, ≥ 60 V | Bourns MF-MSMF050/60X-2 | 60 V; hold 0.44 A at 40 °C; trip 1.00 A at 23 °C [MF-MSMF Rev BE 09/26] | Bourns MF-R050 (radial) | 0.37 / 0.27 | **Q-E3, §9** |
+| Bridge D1–D4 | ≥ 100 V Schottky | onsemi MBRA1H100T3G | 100 V, 1 A, SMA | onsemi MBRS2H100T3G (2 A, proposed in §9) | 0.21 / 0.17 | LCSC 10 545 |
+| TVS_in | ≥ 45 V | Bourns SMBJ45CA | VRWM 45 V, VC ≈ 72.7 V | Littelfuse SMBJ45CA | 0.02 | |
+| Master TVS | SMBJ48CA | Littelfuse SMBJ48CA | 48 V, 600 W | Bourns | 0.05 / 0.04 | |
+| Output TVS ×3 | SMAJ48CA | Littelfuse SMAJ48CA | 48 V, 400 W | Bourns | 0.04 | TVS datasheets not retrieved |
+| R_S | 8.2 Ω | Vishay AC03000008208JAC00 | 3 W axial | Vishay AC05 | 0.65 / 0.46 | pulse rating at schematic |
+| C_bulk | 330 µF ≥ 63 V | Panasonic EEUFR1J331 | 63 V low-ESR, 10 × 20 mm | **Rubycon 63ZLJ330M10X20** (10 × 20, 5 mm pitch, low-ESR, LCSC C437643, 7896) | 0.51 / 0.39 | Panasonic LCSC 3 (§10) |
+| Buck 3.5 V | ≥ 60 V in | **TI LMR38020SDDAR** | 4.2–80 V, 2 A, 40 µA Iq [SNVSC40E] | LMR38010 (1 A) | 1.84 / 1.48 | 80 V clears the SMBJ45CA clamp |
+| Buck inductor | — | Sunlord SWPA4030S150MT (placeholder) | 15 µH; Isat [unverified] | Coilcraft XGL4030-153MEC | 0.30 [estimate] | final at schematic |
+| Hold-up | TPS61094 | **TI TPS61094DSSR** | [SLVSFH6C] | — | 2.30 / 1.89 | |
+| Hold-up inductor | — | Sunlord SWPA4020S1R0NT | 1 µH [Isat unverified] | Coilcraft XGL4020-102MEC | 0.06 | |
+| Cell | 15 F Ø12.5×30 | **Eaton SCCT30B156SRB** | 15 F 3.0 V [Gate 1 values] | — (12 F not admitted) | 2.51 / 1.27 | authorized 1106 |
+| V_SYS supervisor | 3.10 V ± 1.5 %, ≥ 300 ms | **TI TPS389001DSER** | VIT 1.15 V ± 1 % [SLVSD65A] | — | 1.28 / 1.04 | 0.1 % divider ≈ ± 1.3 % |
+| VIN_OK supervisor | 3.0 V | TI TPS3840PL30DBVR | [SNVSB03E] | — | 0.63 / 0.49 | |
+| Watchdog | TPS3430 | **TI TPS3430WDRCR** | [SBVS366A] | none (§10) | 2.00 / 1.64 | single source |
+| V_DRV load switch | QOD | TI TPS22918DBVR | [SLVSD76C] | — | 0.35 / 0.28 | |
+| Cell OV comparator | M18 | TI TLV3012AIDBVR | own 1.242 V ref [SBOS300C] | — | 1.91 / 1.56 | unaffected by Q-E2 |
+| Q_CELL | P-FET | Diodes DMG2305UX-7 | −20 V | — | 0.10 | |
 
 ### 2.2 AC switches
 
 | Block | Chosen MPN | Ratings [datasheet] | Alternate | Price | Notes |
 |---|---|---|---|---|---|
-| FETs ×8 (Q_M, Q_W, Q_Y, Q_G pairs) | **TI CSD19538Q3A** | 100 V, 49/59 mΩ at 10 V, Coss 69/90 pF at 50 V, IDSS ≤ 1 µA, EAS 8.1 mJ [SLPS583B] | CSD19537Q3 [SLPS549B]: breaks the leakage budget (Coss 251/326 pF) | 1.33 / 1.18 (LCSC price of the CSD19538Q3AT reel variant) | **Availability:** no authorized US distributor stock on 2026-12-11; LCSC 6 (AT) / 4289 (A at $5.35, an outlier price); TI direct 128. Flagged. |
-| Drivers ×4 | **TI TPSI3050DWZR** | three-wire mode, [SLVSGO9C] | TPSI3050QDWZRQ1 (automotive grade, +$2.4) | 4.01 / 3.48 | LCSC 1091, Mouser 426, TI 23 632 |
-| G–S clamp ×4 | Diodes AZ23C12-7-F (dual 12 V) | [AZ23C2V7–C51 datasheet] | — | 0.18 / 0.12 | |
+| FETs ×8 | **TI CSD19538Q3A** | 100 V, 49/59 mΩ, Coss 69/90 pF, IDSS ≤ 1 µA [SLPS583B] | none admitted (CSD19537Q3 breaks the leakage budget) | 1.33 / 1.18 (reel price) | LCSC C478471 4289 at $5.35; TI direct 128. Single source (§10). |
+| Drivers ×4 | **TI TPSI3050DWZR** | [SLVSGO9C] | TPSI3050QDWZRQ1 | 4.01 / 3.48 | LCSC 1091, Mouser 426, TI 23 632 |
+| G–S clamp ×4 | Diodes AZ23C12-7-F | 12 V dual | — | 0.18 / 0.12 | |
 
-### 2.3 Sensing, logic and ADC
+### 2.3 Sensing, logic, ADC and user parts
 
-| Block | Design | Chosen MPN | Ratings [datasheet] | Alternate | Price | Notes |
+| Block | Design | Chosen MPN | Ratings | Alternate | Price | Notes |
 |---|---|---|---|---|---|---|
-| External ADC | ≥ 12 ch (16 preferred), 12 bit, SPI, sequencer, ≥ 100 kS/s in burst | **TI ADS7953SDBTR** | 16 ch, 12 bit, 1 MS/s, auto-sequence; **REFP 2.0–3.0 V max, 2.5 V nominal** [SLAS605C] | ADS7952 (12 ch); ADI AD7490 / MAX11131 (datasheets not retrievable: analog.com timed out) | 7.85 / 5.04 | 10 used + 2 v2 spares + 4 free. See **Q-E2** on VREF. |
-| ADC reference | 3.0 V ± 0.5 % | TI REF3030AIDBZR (0.2 %) | 3.000 V ± 0.2 % → up to 3.006 V | TI REF3025AIDBZR (2.5 V) | 0.39 / 0.29 | 3.006 V can exceed the ADS7953's 3.0 V REFP maximum: **Q-E2** |
-| TS buffers + V_OFS buffer | rail-to-rail CMOS, ≤ 1 nA bias, ± 1 mV offset budget | **TI OPA4388IPWR ×2** | Vos ± 8 µV, Ib ± 500 pA (± 600 pA 0–85 °C) [SBOS777D] | TLV9064 **fails**: Vos ± 1.6 mV at 25 °C, ± 2 mV over temperature [SBOS839N] | 3.75 / 3.18 | 7 of 8 channels used |
-| TS strings, 6 × 20 MΩ | ≥ 20 MΩ ± 0.5 %, series chain | **Vishay MCA1206MD5004BP500 ×4 per string** | 5 MΩ, ± 0.1 %, 25 ppm/K thin film [distributor listing; datasheet not retrieved] | Susumu RG3216P-5004-B-T5 (0 stock) | 0.34 / 0.25 each | ± 0.1 % also meets the tighter Gate 2 option (power-arch §5.7). 24 parts. Max working voltage per resistor to confirm (string sees ≤ 47.6 V). |
-| TS taps ×6 | 1.00 MΩ ± 0.1 % | Vishay TNPW12061M00BEEA | 0.1 %, 25 ppm | — | 0.26 / 0.20 | |
-| Tap capacitors ×6 | 100 pF ± 2 % C0G | Murata GRM1885C1H101GA01D | 50 V C0G | — | 0.10 / 0.08 | |
-| R_probe, R_pd | 4.7 MΩ | Vishay CRCW12064M70FKEA (generic) | 1 % 1206 | any | ≈ 0.02 [estimate] | count provisional |
-| Comparators (AC_FAIL, PF, HOLD_TRIP, LOWPK) | push-pull | TI TLV7034PWR | quad push-pull [SLVSE13J]; TLV704x is open-drain | — | 1.76 / 1.44 | count provisional |
-| Hold timer | one-shot | TI SN74LVC1G123DCUR | [SCES586E] | DCTR reel | 1.06 / 1.03 | authorized stock 18; LCSC 1377 |
-| WDT_RST + ACF_SEEN | 74LVC2G74 | TI SN74LVC2G74DCUR | [SCES203Q] | SN74LVC2G74DCTR | 0.99 / 0.76 | no authorized US stock; LCSC 6808 |
-| Other latches ×3 | D FF | TI SN74LVC1G74DCUR | [SCES794G] | — | 0.37 / 0.30 | count provisional |
-| Gating | AND / 3-AND / INV | SN74LVC1G08DBVR ×4, SN74LVC1G11DBVR ×2, SN74LVC1G04DBVR ×2 | [SCES217AA, SCES487J] | — | ≤ 0.14 | count provisional |
-| Status registers ×2 | 74HC165 | TI SN74HC165PWR | [SCLS116H] | SN74LV165A | 0.33 / 0.26 | |
-| **MISO share buffer (new)** | — | TI SN74LVC1G126DBVR, OE = ADC_CS (inverted sense as needed) | 3-state buffer | — | 0.07 / 0.05 | The 74HC165 QH output does not tri-state, so it would fight the ADS7953 on a shared MISO. A design detail, not a Gate 1 change. |
-| Temp / RH | SHT4x | **Sensirion SHT45-AD1B-R2** | [datasheet not retrieved this gate] | SHT41-AD1B-R2 | 3.45 / 3.45 | On the thermal tab (interface contract §6) |
-| Ambient light | ALS | TI OPT3001DNPR | photopic [SBOS681C] | **Vishay VEML7700-TT** (in stock) | 1.95 / 1.53 | OPT3001: no authorized US stock, LCSC 3. Switch to VEML7700 if still short at order time. |
-| Proximity (wake on approach) | prox | Panasonic EKMC1603111 (PIR, digital) | [datasheet not retrieved] | EKMB1303111K (lower current) | 5.83 / 4.82 | Needs a lens window: mechanical item (Q-M2). A cost-down candidate if UX accepts touch/ALS wake only. |
-| Backlight | boost LED driver | TI TPS61169DCKR | [SNVSA40B] | TPS61160ADRVR [SLVS937C] | 0.49 / 0.38 | Panel LED string to confirm with the chosen panel |
-| Recovery button | rear, recessed | C&K PTS810SJM250SMTRLFS | 50 mA 16 V | — | 0.52 / 0.40 | |
-| Debug | isolated | Tag-Connect TC2030 footprint (no part) | — | — | 0 | No USB receptacle: logic ground is the bridge negative (bench-plan §3.3). USB D+/D− go to test pads; debug always through FX-USB. |
+| External ADC | ≥ 12 ch, 12 bit, SPI | **TI ADS7953SDBTR** | 16 ch, 1 MS/s; REFP 2.0–3.0 V, 2.5 V nominal [SLAS605C] | ADS7952 | 7.85 / 5.04 | |
+| ADC reference | **2.5 V (Q-E2 ruling)** | **TI REF3125AIDBZR** | 2.500 V ± 0.2 %, 20 ppm/K max | REF3025AIDBZR (LCSC 6), REF3325AIDBZR (10 901) | 0.87 / 0.65 | LCSC 28 112. §8. |
+| TS buffers + V_OFS | ≤ 1 nA, ± 1 mV | **TI OPA4388IPWR ×2** (Q-E5 accepted) | Vos ± 8 µV, Ib ± 500 pA [SBOS777D] | — | 3.75 / 3.18 | 7 of 8 used |
+| TS strings, 6 × 25 MΩ | ± 0.5 % | **Vishay MCA1206MD5004BP500 ×5 per string (30)** | 5 MΩ ± 0.1 % 25 ppm | Susumu RG3216P-5004-B-T5 | 0.34 / 0.25 | ratio 1/26 (§8) |
+| TS taps ×6 | 1.00 MΩ ± 0.1 % | Vishay TNPW12061M00BEEA | | — | 0.26 / 0.20 | |
+| Tap caps ×6 | 100 pF C0G | Murata GRM1885C1H101GA01D | | — | 0.10 | |
+| Comparators | push-pull | TI TLV7034PWR | [SLVSE13J] | — | 1.76 / 1.44 | thresholds §8.4 |
+| Hold timer | one-shot | TI SN74LVC1G123DCUR | [SCES586E] | DCTR (LCSC 1071) | 1.06 / 1.03 | |
+| WDT_RST + ACF_SEEN | 2G74 | TI SN74LVC2G74DCUR | [SCES203Q] | DCTRE6 (LCSC 252) | 0.99 / 0.76 | |
+| Latches ×3, gates | | SN74LVC1G74 ×3, **1G08 ×5** (+1 body-detect), 1G11 ×2, 1G04 ×2 | | | ≤ 0.37 | count provisional |
+| Body-detect buffer | — | **TI SN74LVC1G17DBVR** | VT+ 1.48–1.92 V, VT− 0.89–1.20 V at 3 V [SCES351Y] | Nexperia 74LVC1G17GV | 0.05 | §11.1 |
+| Detect clamp / series R | — | Nexperia PESD5V0S1BL ×2; Panasonic ERJ-P08J103V ×2 | 0.66 W anti-surge 1206 | — | 0.03 each | §11.1 |
+| MISO share buffer | — | TI SN74LVC1G126DBVR (Q-E6 accepted) | | — | 0.07 | |
+| Status registers ×2 | 74HC165 | TI SN74HC165PWR | [SCLS116H] | SN74LV165APWR | 0.33 / 0.26 | BODY_OK on a spare bit |
+| Temp / RH | SHT4x | **Sensirion SHT45-AD1B-R2** | [datasheet not retrieved] | SHT41-AD1B-R2 | 3.45 | 25 mm from heat (§11.5) |
+| Ambient light | ALS | TI OPT3001DNPR | [SBOS681C] | **Vishay VEML7700-TT on a second footprint (DNP)** | 1.95 / 1.53 | §10 |
+| Proximity | PIR | Panasonic EKMC1603111 | lens height [unverified] | Panasonic EKMB1303111K | 5.83 / 4.82 | LCSC 80 |
+| Backlight | boost LED driver | TI TPS61169DCKR | [SNVSA40B] | TPS61160ADRVR | 0.49 / 0.38 | Newhaven LED 6.1 V / 140 mA |
+| Recovery button | side-actuated | **Alps Alpine SKRTLAE010** | side push 4.5 × 3.4 × 3.3 mm, 1.63 N, 100k cycles, −40…+90 °C [distributor listing] | Panasonic EVQP7C01P (second footprint) | 0.14 / 0.12 | §11.4 |
+| Antenna | — | **Taoglas FXP73.07.0100A** (U.FL flex) | 2.4 GHz [datasheet not retrieved] | Molex 1461530050 (2.4/5 GHz flex, 34.9 × 9 mm, LCSC 43) | 6.75 | §11.3 |
+| Debug | isolated | Tag-Connect TC2030 footprint | | | 0 | unchanged |
 
-## 3. Display and MCU
+## 3. Display and MCU trade study
 
-### 3.1 Requirement
+### 3.1 Requirement and what changed
 
-UX (§2): square, about 3.5–4", 480×480 class, capacitive touch, ≥ 300 cd/m²
-(400 preferred), smooth dimming. Gate 1 baseline: ESP32-S3 with a QSPI
-480×480 panel that has **on-panel frame memory** (rendered once, panel
-self-refreshes; a hung MCU can't leave a stale image lit). Alternative
-named in architecture: ESP32-P4 + C6.
+UX (§2): square, 3.5–4", 480×480 class, capacitive touch, ≥ 300 cd/m²
+(400 preferred), smooth dimming. Gate 1 baseline: S3 + QSPI 480×480 panel
+with on-panel frame memory. v0 showed that panel does not exist at 3.5–4"
+(Sitronix ST77903/16/22, Solomon SPD2010 datasheets; table kept in §3.5).
+Per the lead (#3): design risk, availability, VA and screen quality are
+weighed above cost; the ≤ $500 target is a ceiling, not a driver.
 
-### 3.2 Controller survey (QSPI with frame memory) [datasheet]
+**Panels from approved makers.** No 720×720 4" panel from Newhaven, Focus
+LCDs, Riverdi, Winstar, Raystar or Crystalfontz was found, so v0's 720×720
+recommendation (a Waveshare-class panel) is **withdrawn under the quality
+rule**. All options below use 4" 480×480 IPS glass:
 
-| Controller | Interface | Frame memory | Max resolution | Fits 480×480? |
-|---|---|---|---|---|
-| Sitronix ST77903 (spec P0.5) | QSPI | **none** (RAM-less; MCU streams every frame) | 400×480 | no (and no memory) |
-| Sitronix ST77916 (V1.0) | QSPI | yes | 360×390 | no |
-| Sitronix ST77922 (V0.1) | QSPI | yes | ≤ 400×400 (with RAM) | no |
-| Solomon SPD2010 (L-WEA2010 rev 0.50) | QSPI | yes | 454×454 | close, but no 3.5–4" square glass found [unverified] |
-| Sitronix ST7701S (V1.4) | RGB / MIPI | **none** | 480×864 | resolution yes, frame memory no |
-| Square AMOLED (CO5300/SH8601 class) | QSPI | yes | ≈ 466×466 at ≤ 2" | size no |
-
-**Conclusion [datasheet]: an ESP32-S3 + 480×480 QSPI frame-memory panel at
-3.5–4" is not available.** The baseline cannot be built as written.
-
-### 3.3 Options
-
-| Option | Panel | Pins / fit | Frame memory | Notes |
-|---|---|---|---|---|
-| A. S3 + smaller QSPI panel | ≤ 400×400 (ST77922) or 454×454 (SPD2010) | fits (map in §4) | yes | Breaks UX "3.5–4", 480×480" unless UX accepts ≈ 2.8–3.4" glass. No verified panel MPN. |
-| B. S3 + 480×480 ST7701S RGB | 4" (e.g. the Waveshare ESP32-S3-Touch-LCD-4 reference) | **does not fit**: 16-bit RGB + sync uses ≈ 20 GPIO; the reference board uses almost every GPIO plus a TCA9554 expander; our design needs 29 | no (MCU streams at PCLK ≈ 21 MHz; 26 fps LVGL on the reference) | Moving safety outputs to an expander is a Gate 1 change (direct, non-strapping safety pins). Rejected. |
-| **C. P4 + C6 + MIPI-DSI** | **4" 720×720 IPS (ST7703 class)**; or 4" 480×480 MIPI (ST7701S MIPI) | P4 has 55 GPIO: no pin pressure | no (DSI streams from PSRAM; the P4 has a DMA2D and PPA) | Reference: Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (ESP32-P4NRW32 + ESP32-C6-MINI-1U over SDIO). Espressif ships `esp_lcd_st7703`. |
-
-**Frame memory.** Gate 1 credited frame memory with "a hung MCU can't leave a
-stale image lit", but the same paragraph also relies on the watchdog reset
-pulling the backlight and panel reset off until a fresh frame. On option C,
-PANEL_RST and BL_PWM keep their pull-downs, so the stale-image rule still
-holds through the reset path. Firmware must not light the backlight before
-the first frame; this is unchanged.
-
-### 3.4 Recommendation
-
-**Option C: ESP32-P4NRW32X + ESP32-C6-MINI-1-N4, 4" 720×720 IPS MIPI-DSI
-panel with capacitive touch.** Conditional on:
-
-1. **Q-E1 power.** P4 + C6 draw more than the S3 [datasheet, estimate]:
-   C6 TX 802.11b at 20.5 dBm 382 mA vs S3 340 mA (C6 v1.5, S3 v2.2); P4 at
-   400 MHz 56–150 mA (P4 v0.7 Table 5-7) vs the 60 mA CPU line in the
-   Gate 1 budget; plus the DSI PHY and the P4 core DC-DC. Estimate
-   **+≈ 100 mA at 3.3 V ≈ +0.33 W**, which takes the 1.946 W bound to
-   ≈ 2.28 W and the worst-case input from 4.26 VA to **≈ 4.9 VA, over the
-   4.5 VA limit** (≈ 2.2 VA per W at that corner) [calculated from Gate 1
-   §2.2]. A C6 TX power cap would recover most of it, but Gate 1 treats
-   stack caps as defence in depth only. The lead must re-run §2.2 or rule.
-2. **Chip-down P4.** No P4 module exists: QFN-104, external flash
-   (W25Q128JVSIQ), 40 MHz crystal, external DC-DC for VDD_HP and a 2.5 V
-   supply for the MIPI PHY (topology to confirm against Espressif's P4
-   hardware design guidelines, not retrieved). 4-layer board required
-   (assumed in the cost model anyway).
-3. **Availability.** ESP32-P4NRW32X shows **no stock** at LCSC or
-   authorized US distributors (2026-12-11). P4 datasheet is v0.7
-   pre-release (chip revision v3.x).
-4. **Panel MPN.** No bare-panel vendor MPN or panel datasheet is verified.
-   Luminance ≥ 300 cd/m² and cover reflectance are unverified.
-5. **BLE.** The Shelly BLU (BTHome) path moves to the C6 (BLE 5) over
-   ESP-Hosted. Firmware feasibility is hw-firmware's call.
-
-If Q-E1 cannot close, the fallback is **option A** with UX accepting a
-smaller panel, which keeps the S3 GPIO map in §4.
-
-## 4. ESP32-S3 GPIO map (option A / Gate 1 baseline)
-
-Module ESP32-S3-WROOM-1-N16R2 (quad PSRAM, so GPIO35–37 are free; GPIO47/48
-are 3.3 V on R2) [datasheet: WROOM-1 v1.8, S3 v2.2 Tables 2-1, 2-2]. 29
-functions per power-arch §9 plus USB/UART/BOOT test access. Reset-state
-notes: WPU at reset on GPIO0, 43, 44 (39 eFuse-dependent); WPD on 45, 46;
-GPIO18–20 glitch high at power-up; GPIO1–14 and 17 have 60 µs low glitches
-(harmless on pull-down outputs). Strapping pins: 0, 3, 45, 46.
-
-| GPIO | Signal | Dir | Ext. pull | Why this pin |
-|---|---|---|---|---|
-| 4 | REQ_W1 | out | 10 k down | non-strapping, no high glitch |
-| 5 | REQ_Y1 | out | 10 k down | " |
-| 6 | REQ_G | out | 10 k down | " |
-| 7 | REQ_M | out | 10 k down | " |
-| 15 | ARM_SET | out | 10 k down | " |
-| 16 | WDI | out | 10 k down | " |
-| 17 | CLR_GAP | out | 10 k down | low glitch only |
-| 21 | RUN_HOLD | out | 10 k down | no power-up glitch listed |
-| 1 | CLR_WDR | out | 10 k down | low glitch only |
-| 2 | CHG_INH | out | per power-arch | " |
-| 8 | I²C SDA | io | 2.2 k up | |
-| 18 | I²C SCL | out | 2.2 k up | high glitch is harmless on I²C |
-| 10 / 12 / 11 / 13 / 14 / 9 | Panel QSPI CS / CLK / D0 / D1 / D2 / D3 | out/io | — | SPI2 IO_MUX pins (full speed) |
-| 35 / 36 / 37 | ADC + 165 SPI3 SCK / MOSI / MISO | io | — | GPIO matrix; ≤ 20 MHz is enough for the burst |
-| 40 | ADC_CS | out | 10 k up | |
-| 41 | STAT_LD | out | 10 k up | |
-| 38 | AC_FAIL | in (IRQ) | per power-arch | |
-| 39 | PIR_OUT (proximity) | in | — | input only role; eFuse WPU irrelevant |
-| 42 | TOUCH_INT | in | 10 k up | |
-| 45 | PANEL_RST | out | 10 k down | strap needs low at reset: pull-down agrees |
-| 46 | TOUCH_RST | out | 10 k down | strap: same |
-| 47 | RECOVERY_BTN | in | 10 k up | non-strapping; no path to drive logic |
-| 48 | BL_PWM | out | 10 k down | |
-| 19 / 20 | USB D− / D+ | — | — | **test pads only** (debug via FX-USB) |
-| 43 / 44 | UART0 TX / RX | — | — | TC2030 |
-| 0 | BOOT | strap | 10 k up | TC2030 / test pad |
-| 3 | spare (strap) | — | — | leave unconnected |
-
-30 functions assigned; GPIO3 (strap) is the only unused GPIO. The 6 spare bits of the second 74HC165 cover
-v2 slow inputs (power-arch §8). If option C is chosen, a P4 map follows;
-the P4 has no pin pressure.
-
-## 5. Panel shortlist
-
-| # | Panel | Controller | MCU | Status |
-|---|---|---|---|---|
-| 1 (**recommended**) | 4" 720×720 IPS MIPI-DSI + CTP | ST7703 class | P4 + C6 | reference board exists; bare-panel MPN unverified |
-| 2 | 4" 480×480 IPS MIPI-DSI + CTP | ST7701S (MIPI) | P4 + C6 | panel family common [unverified MPN] |
-| 3 | 4" 480×480 IPS RGB + GT911 | ST7701S | S3 | rejected: pin budget (§3.3 B) |
-| 4 | ≈ 2.8–3.4" ≤ 400×400 QSPI | ST77922 / ST77916 | S3 | needs a UX waiver |
-| 5 | ≈ 3.4" 454×454 QSPI | SPD2010 | S3 | no square glass found |
-
-Price for #1: **$20 (qty 10) / $15 (qty 100) [estimate]**; no distributor
-price was retrievable.
-
-## 6. Off-board mechanical low-limit survey
-
-Requirement (power-arch §7, requirements §Freeze): SPST/SPDT closes on fall,
-≈ 4–5 °C (≈ 40 °F) fixed or lockable, differential ≤ 3 K, contacts ≥ 30 VAC
-≥ 1 A pilot duty at 24 VAC with a stated low-voltage minimum load, senses
-the protected zone, wired R–W at the equipment on the same R. Stefan
-confirmed (2026-12-11) it stays at both sites.
-
-**Method and limits.** Manufacturer sites (Copeland/White-Rodgers, Johnson
-Controls, Resideo) and the distributors that carry these parts (SupplyHouse,
-Grainger, Mouser, DigiKey) blocked or soft-404'd automated retrieval on
-2026-12-11. **No low-limit datasheet was obtained.** Every value below is
-[unverified] and must be checked from the manufacturer's literature before
-the site qualification in requirements §Freeze.
-
-| Candidate | Class | Believed range / action | Concern to verify |
+| Panel | Interface | Data | Source |
 |---|---|---|---|
-| Johnson Controls A19 family (e.g. A19ABC-24C) | line-voltage room/remote-bulb, SPDT | wide range reaching below 40 °F [unverified] | silver contacts: minimum load at 24 VAC into a furnace-board W input (tens of mA); differential |
-| White-Rodgers 1F56N-444 | low-voltage mechanical heat thermostat | lowest setpoint may be 45–50 °F [unverified]; may not reach 40 °F | range; lockable setpoint |
-| Honeywell T6031 / similar remote-bulb | line-voltage | wide range [unverified] | same as A19 |
-| Snap-disc fixed 40 °F close-on-fall (Sensata/Airpax, Portage, Elmwood class) | fixed bimetal | fixed 40 °F, but differential typically 10–20 °F [unverified] | differential > 3 K; mounting |
+| **Newhaven NHD-4.0-480480AF-ASXP-CTP** | 18/24-bit RGB + 3-wire SPI init, ST7701SN; CTP FT5426G on 6-pin 1.0 mm | 850 cd/m² typ (595 min) at 140 mA; LED 5.4/6.1/6.8 V at 117/140/168 mA; VDD 2.5–3.6 V, IDD 39 typ / 59 max mA; CTP 15.85 mA; 77.86 × 81.84 × 4.15 mm, VA 72.68 × 71.18 mm, EMI shield; 40-pin 0.5 mm FFC (Molex 5051104091); −20…+70 °C; $45.88 list, "Low Stock" | [datasheet: spec rev "-" 09/03/2025] |
+| Newhaven NHD-4.0-480480AF-MSXP-CTP | MIPI-DSI 2-lane, same glass; 24-pin Molex 524352471 | as above | [datasheet: spec rev 1 02/18/2026] |
+| **Crystalfontz CFAF480480A0-040TC** | RGB + SPI init (ST7701S), CTP; 45-pin FPC; LED 15 V 40 mA | $42.81 / 34.81 / 32.02 at qty 1/10/100; 410 in stock (Crystalfontz) | [datasheet: rev A0 2020-09-29] |
 
-**Recommendation (provisional).** A **Johnson Controls A19-family room
-thermostat with an SPDT snap switch, set ≈ 40 °F and locked**, because it
-is the only class that plausibly meets range and lockability together.
-Before Gate 6 someone with browser access pulls the A19 bulletin and
-confirms: range, differential, contact material and minimum load at
-24 VAC, and NEMA enclosure. If the minimum load is not stated for low
-voltage, choose a variant with gold contacts or a low-voltage model.
-No purchase.
+### 3.2 The four options
+
+- **A — ESP32-P4NRW32X + ESP32-C6-MINI-1U-H4, Newhaven MSXP (MIPI).**
+  P4 has 55 GPIO: no pin pressure. DSI streams from in-package PSRAM. BLE
+  and Wi-Fi move to the C6 over ESP-Hosted (SDIO).
+- **B — ESP32-S3-WROOM-1U-N16R8 + Newhaven ASXP RGB, MCU streams the frame.**
+  Non-safety lines on a TI TCA6408A expander (lead's rules).
+- **C — ESP32-S3 + smaller QSPI frame-memory panel.** Gate 1 architecture.
+- **D — ESP32-S3-WROOM-1U-N16R2 + Bridgetek BT817Q + Newhaven ASXP RGB.**
+  The BT817 (EVE) holds the whole 480×480 frame in its 1 MB RAM_G, drives
+  the RGB timing itself and is reached over QSPI on the existing §4 pins.
+  This restores the Gate 1 property "display has its own frame memory",
+  keeps the S3 and its GPIO map, and removes PSRAM-bandwidth and flash-stall
+  risk. Existence proof of the panel + EVE combination: Crystalfontz
+  CFA480480E0-040TW (a 4" 480×480 module with an on-board EVE) [maker web].
+
+### 3.3 Pin closure
+
+ESP32-S3-WROOM-1/1U exposes IO0–IO21 and IO35–IO48: **36 GPIO** on N16R2;
+octal PSRAM (N16R8) takes IO35–37: **33 GPIO** [datasheet: WROOM-1/1U v1.8].
+Both counts include the four strapping pins (0, 3, 45, 46), USB (19, 20) and
+UART0 (43, 44).
+
+Direct pins the Gate 1 design needs on every S3 option (safety lines stay
+on direct non-strapping GPIO): 9 safety (REQ_W1/Y1/G/M, ARM_SET, WDI,
+CLR_GAP, RUN_HOLD, CLR_WDR) + AC_FAIL + SPI3 SCK/MOSI/MISO + ADC_CS +
+STAT_LD + I²C SDA/SCL + BL_PWM + CHG_INH = **19** (18 if STAT_LD is derived
+from ADC_CS in logic).
+
+| Option | Display pins | Other pins | Total | Available | Closes? |
+|---|---|---|---|---|---|
+| A (P4) | DSI is dedicated PHY pins; I²C touch | 19 + touch/PIR/ALS etc. | — | 55 | **yes**, ample |
+| B, RGB565 HV (16 data + PCLK + HSYNC + VSYNC; DE unused) | 19 | 18 | 37 | 33 | **no** |
+| B, RGB565 DE-only (16 + PCLK + DE), N16R8 | 18 | 18 | 36 | 33 | **no** |
+| B, RGB565 DE-only, N16R2 (quad PSRAM) | 18 | 18 | 36 | 36 | yes, **0 spare**, uses all straps + USB + UART0; DE-only unverified on ST7701S |
+| B, RGB444 HV (12 + PCLK + HS + VS), N16R8 | 15 | 18 | 33 | 33 | yes, **0 spare**, uses all straps + USB + UART0; 4096 colours |
+| C (QSPI) | 6 | 19 + 6 non-safety | 31 | 36 | yes (v0 §4) |
+| **D (BT817 QSPI)** | 6 QSPI + EVE_INT + EVE_PD_N + ST7701 CSX/RST | 19 + 4 | 36 incl. 4 strap/USB/UART test-only pins | 36 | **yes**, map in §4; 0 spare GPIO, 6 spare 165 bits |
+
+On B the expander (TCA6408A, RESET tied to system reset, all I/O inputs at
+reset with external pull-downs) carries touch INT/RST, PIR, ALS INT,
+backlight enable, recovery-button sense and panel reset. The ST7701 3-wire
+init SPI is bit-banged on RGB data pins before the RGB peripheral starts
+(Espressif's ST7701 example pattern).
+
+**DE-only timing [datasheet: ESP-IDF v6.1.1 `esp_lcd_rgb_panel` source and
+API docs, accessed 2026-12-11].** `esp_lcd_rgb_panel_config_t` accepts
+`hsync_gpio_num` and `vsync_gpio_num` = −1 (the driver then emits no sync)
+and `de_gpio_num` = −1 for HV mode. **Whether the ST7701S runs in DE-only
+mode is not stated in its datasheet (V1.4) or the Newhaven spec: unverified.**
+HV mode is confirmed by both.
+
+### 3.4 Trade table
+
+VA uses Gate 1 §2.2 (bound 1.946 W → 4.26 VA, slope ≈ 1.97 VA/W) with the
+real Newhaven panel (§3.7). Costs: board per unit, parts + fab/assembly
+model (§7); qty 1 buys two assembled boards.
+
+| | **A** P4 + C6 + MIPI | **B** S3 RGB direct | **C** S3 small QSPI | **D** S3 + BT817 + RGB |
+|---|---|---|---|---|
+| Pin closure | yes (55 GPIO) | **no** at RGB565 on N16R8; yes only as RGB444 or DE-only N16R2 with 0 spare | yes | **yes**, 0 spare GPIO |
+| Frame memory (Gate 1 property) | no (PSRAM streaming) | no (PSRAM streaming) | yes | **yes** (BT817 RAM_G) |
+| PSRAM / bus load | DSI from 32 MB in-package PSRAM; P4 has DMA2D | 480×480×2 B × 30–34 Hz = **13.8–15.6 MB/s** continuous; flash writes (OTA, NVS) stall the panel unless `CONFIG_SPIRAM_XIP_FROM_PSRAM`; bounce buffers + `CONFIG_LCD_RGB_RESTART_IN_VSYNC` needed | QSPI writes only on change | QSPI writes only on change; no PSRAM framebuffer |
+| Wi-Fi/BLE coexistence | Wi-Fi + BLE on C6; SDIO link adds latency | S3 single 2.4 GHz radio time-shares Wi-Fi/BLE (unchanged from Gate 1); PSRAM contention with Wi-Fi buffers is a known RGB-panel issue | unchanged from Gate 1 | unchanged from Gate 1 |
+| ΔP vs Gate 1 panel budget, worst | +0.73 W (+0.33 P4/C6 +0.40 panel) | +0.48 W (+0.08 RGB +0.40 panel) | ≈ 0 | +0.50 W (+0.10 BT817: Icc 30 mA [datasheet BRT_000302 v1.1] +0.40 panel) |
+| VA worst / typical | **5.70 / 5.28** | **5.21 / 4.79** | ≈ 4.26 | **5.25 / 4.83** |
+| VA with backlight capped to half + CHG_INH | 4.89 (fails) | 4.40 | — | **4.45** |
+| Board cost per unit, qty 1 / 10 / 100 | $730 / $233 / $174 | $704 / $224 / $167 | $653 / $186 / $127 (placeholder panel) | **$718 / $230 / $172** |
+| Stock (2026-12-11) | **P4: 0** (LCSC + authorized); Molex 24-pin: 0 | S3 N16R8 9710; panel "Low Stock" + Crystalfontz 410 | n/a | S3 N16R2 1269 (N16R8 9710 same footprint); **BT817Q: 0 at LCSC, authorized not retrievable**; panel as B |
+| Design risk | **high**: chip-down QFN-104, P4 datasheet v0.7 pre-release, external DC-DC + 2.5 V PHY supply, 4-layer fan-out | medium-high: 0 spare pins, bandwidth and flash-stall behaviour, RGB444 banding or unverified DE-only | low electrically, but **fails UX** | **medium**: one extra VQFN-64; well-trodden (Bridgetek + Crystalfontz/Riverdi ship EVE modules); datasheet read; 0 spare GPIO |
+| Panel (approved maker, MPN, datasheet) | Newhaven MSXP, spec rev 1 | Newhaven ASXP, rev "-"; Crystalfontz CFAF480480A0-040TC | **none found** from an approved maker | Newhaven ASXP; Crystalfontz second footprint |
+| Screen quality | 480×480 24-bit, 850 cd/m² | 480×480; RGB444 = 4096 colours (visible banding on gradients) or 16-bit if DE-only works | ≤ 400×400 at ≤ 3.4" | **480×480 24-bit**, 850 cd/m²; EVE does anti-aliased widgets and smooth PWM |
+| Face size | 4" panel → 101–109 mm face (P40 class) | same | 3.5" → 100 mm (P35) | same as A/B |
+
+### 3.5 Option C: why it fails
+
+| Controller | Frame memory | Max resolution | 3.5–4" square glass from an approved maker? |
+|---|---|---|---|
+| Sitronix ST77903 (P0.5) | none | 400×480 | no |
+| Sitronix ST77916 (V1.0) | yes | 360×390 | no |
+| Sitronix ST77922 (V0.1) | yes | ≤ 400×400 | no |
+| Solomon SPD2010 (rev 0.50) | yes | 454×454 | no |
+
+C breaks UX 480×480 and has no approved-maker MPN. Its BOM line is a
+placeholder ($12 / $9 [estimate]) for cost comparison only.
+
+### 3.6 Recommendation
+
+**Option D: ESP32-S3-WROOM-1U-N16R2 + Bridgetek BT817Q-R + 12 MHz crystal
+(Abracon ABM8-12.000MHZ-B2-T) + Newhaven NHD-4.0-480480AF-ASXP-CTP**,
+Crystalfontz CFAF480480A0-040TC on a second footprint.
+
+Why: it is the only option that keeps Gate 1's frame-memory property and
+the S3 safety pin map, closes pins without touching a safety line, gives
+24-bit colour at 480×480, and carries less design risk than a chip-down
+pre-release P4. It costs about the same as B.
+
+Conditions (each is open, §12):
+
+1. **VA (Q-E7).** 5.25 VA worst case with the real panel. Closes to 4.45 VA
+   only with a backlight cap at half (≈ 425 cd/m² typ, 300 min — still
+   ≥ 300 cd/m² typ) plus CHG_INH during calls. Gate 1 says "no backlight
+   cap", so the lead must rule.
+2. **BT817 stock.** Datasheet now read [datasheet: Bridgetek BT817/8
+   BRT_000302 v1.1, Clearance BRT#154, via Crystalfontz
+   `https://www.crystalfontz.com/controllers/uploaded/DS_BT817_8.pdf`]:
+   VQFN-64 9 × 9 mm; 1 MB RAM_G; RGB 565/666/888 output with programmable
+   HSYNC/VSYNC timing; external 12 MHz crystal with PLL (system clock
+   60 MHz); internal 1.2 V regulator (VOUT1V2 → VCC1V2, 0.1 µF + 1 µF);
+   VCC 3.0–3.6 V, VCCIO 1.8/2.5/3.3 V; Icc 30 mA operating, 3.6 mA standby,
+   0.2 mA power-down; −40…85 °C. **The capacitive touch host supports
+   FocalTech (I²C 0x38) and Goodix controllers, so the FT5426G works on
+   the EVE touch host** and the MCU needs no touch pin. PD_N is the
+   power-down/reset input (drives the §4 EVE_PD_N plan). BT818 shares the
+   pin-out but has a resistive touch host only, so it is **not** an
+   alternate. BT817Q stock: 0 at LCSC; authorized stock not retrievable.
+   Alternate if BT817Q stays unavailable: the Crystalfontz
+   CFA480480E0-040TW module (§3.8), which carries its own BT817.
+3. **Panel stock.** Newhaven shows "Low Stock"; Crystalfontz is the
+   second footprint.
+
+**Stale-image rule (Gate 1).** Unchanged in effect: WDO drives EVE_PD_N low
+(BT817 powered down, RGB outputs stop) and the backlight-enable and
+BL_PWM pull-downs turn the LED off; the panel is reset through PANEL_RST.
+Firmware must not light the backlight before the first frame.
+
+### 3.7 VA calculation with the real panel [calculated]
+
+Gate 1 budgeted the panel + backlight at 0.33 W. Newhaven ASXP at
+300 cd/m² (worst case 595 cd/m² min at 140 mA → 70.6 mA needed): LED
+70.6 mA × 5.8 V = 0.41 W, ÷ 0.85 driver efficiency = 0.48 W; VDD 59 mA ×
+3.3 V = 0.195 W; CTP 15.85 mA × 3.3 V = 0.052 W. Total 0.73 W → **+0.40 W**
+worst (+0.19 W typical; +0.56 W at 400 cd/m²).
+
+| Option | Worst case | Typical | − CHG_INH (0.17 W) | Backlight cap ½ + CHG_INH |
+|---|---|---|---|---|
+| B | 5.21 VA | 4.79 VA | 4.87 VA | 4.40 VA |
+| D | 5.25 VA | 4.83 VA | 4.91 VA | 4.45 VA |
+| A | 5.70 VA | 5.28 VA | 5.36 VA | 4.89 VA |
+
+### 3.8 Widened panel survey (Stefan, #3, 2026-12-11)
+
+Stefan's scope change: the panel need not be square or 480×480, and no
+premium for an unusual resolution. A square face is still the UX
+preference; a rectangular panel in a square face is acceptable if hw-ux
+agrees. Makers checked: Newhaven, Crystalfontz, Winstar, Riverdi, Focus
+LCDs and Raystar. **Riverdi and Focus LCDs returned HTTP 403 and the
+Raystar catalogue URL returned 404 to automated retrieval on 2026-12-11,
+so those three are not covered** apart from the Riverdi parts listed at
+LCSC (RVT43HLTNWC00, 4.3" 480×272 CTP, $142.97, stock 0).
+
+**How the columns are computed.**
+- **VA** [calculated] uses the §3.7 method: brightness held at 300 cd/m²
+  against the datasheet *minimum* luminance, LED driver efficiency 0.85,
+  maximum logic and touch current. ΔP is measured against the Gate 1
+  panel budget of 0.33 W, and VA = 4.26 + 1.97 × ΔP. The BT817 adds
+  +0.10 W and an RGB stream on the S3 adds +0.08 W. Rows marked
+  [estimate] are missing a minimum luminance or a logic current in the
+  datasheet that was read, and assume minimum = 0.8 × typical luminance
+  and 30 mA logic current.
+- **Cost** is the panel price at qty 1 / 10 from the maker, and the board
+  cost per unit at qty 1 / 10. The board figure is option D's modelled
+  board cost (§7) adjusted by the price difference [calculated, not
+  re-run through `bom_totals.py`].
+- **Face** is the smallest face that fits the panel outline plus about
+  6 mm a side [estimate]. hw-mechanical owns the real number; their 4"
+  figure is 101–109 mm.
+- **Pins close** refers to the §3.3 count: 19 direct pins plus the
+  display pins, against 36 GPIO on N16R2 or 33 on N16R8.
+
+| # | Panel: maker, MPN, datasheet | Size, resolution, glass | Interface → S3 path | S3 pins close? | VA worst (300 cd/m²) | Stock 2026-12-11 | Panel $ qty 1 / 10 | Board $/unit qty 1 / 10 | Design risk | Face forced |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | **Newhaven NHD-4.0-480480AF-ASXP-CTP** (spec rev "-" 09/03/2025) | 4.0" 480×480 IPS, 595 min / 850 typ cd/m², FT5426G | RGB + 3-wire init → **BT817** (option D) | **yes** (36/36) | **5.25** [calculated] | Newhaven "Low Stock" | 45.88 / 45.88 | 718 / 230 | medium (BT817 VQFN-64) | square, 101–109 mm (mech) |
+| 2 | Crystalfontz CFAF480480A0-040TC (rev A0 2020-09-29) | 4.0" 480×480 IPS, CTP | RGB → BT817 (D, second footprint) | yes | ≈ D [luminance min not read] | Crystalfontz 410 | 42.81 / 34.81 | 714 / 218 | medium | square, 101–109 mm |
+| 3 | Newhaven NHD-4.0-480480AF-ASXP-CTP direct | as 1 | RGB on S3 (option B) | only RGB444, or DE-only N16R2 [unverified] | 5.21 | as 1 | as 1 | 704 / 224 | medium-high | square, 101–109 mm |
+| 4 | Newhaven NHD-4.0-480480AF-MSXP-CTP (spec rev 1 02/18/2026) | as 1 | MIPI-DSI → **P4 + C6** (option A) | n/a (P4, 55 GPIO) | 5.70 | panel Low Stock; **P4 0**; Molex 24p 0 | 45.88 / 45.88 | 730 / 233 | **high** | square, 101–109 mm |
+| 5 | 4" 720×720 MIPI | — | P4 | — | — | **none from an approved maker** | — | — | — | — |
+| 6 | **Crystalfontz CFAF480272H0-043SC** (datasheet doc 4930, read) | 4.3" 480×272 IPS, 850 typ cd/m², CTP; LED 40 mA at 16.2–21 V | RGB → **BT817** (same D board, different FFC) | **yes** (as D) | ≈ 4.97 [estimate] | **Crystalfontz 455** | 33.85 / 32.82 | 705 / 216 | medium (as D) | rectangle in a square face ≈ 115–120 mm [estimate] |
+| 7 | Crystalfontz CFAF480272H0-043SC direct | as 6 | RGB on S3 | as row 3 (same pin count at 16 bpp) | ≈ 4.93 [estimate] | as 6 | as 6 | ≈ 692 / 211 | medium-high (as B) | ≈ 115–120 mm |
+| 8 | Newhaven NHD-4.3-480272EF-ASXP-CTP (spec read) | 4.3" 480×272 IPS, 656 min / 1000 typ, SC7283 (DE mode supported), FT5426G; IDD 56 mA max | RGB → BT817 | yes | 5.40 [calculated] | Newhaven (stock not retrieved) | **price not retrieved** | — | medium | ≈ 115–120 mm |
+| 9 | Newhaven NHD-4.3-800480CF-ASXP-CTP (spec rev 11 05/18/2026) | 4.3" 800×480 IPS, 816 min / 1020 typ, EK79716B; **IDD 240 mA max** | RGB → BT817 (RAM_G holds 768 KB at 16 bpp) | yes | **6.37** [calculated] | "Low Stock"; LCSC non-CTP 0 | 54.10 / — | 726 / 238 | medium, fails VA badly | ≈ 115–120 mm |
+| 10 | Winstar WF43XSWAGDNG0 [maker web table; datasheet PDF linked, not read] | 4.3" 800×480 IPS, 900 cd/m², PCAP, HX8264 | RGB → BT817 | yes | not computed | not retrieved | not retrieved | — | medium | ≈ 115–120 mm |
+| 11 | Newhaven NHD-4.3-800480FT-CSXP-CTP / -480272FT- (FT813 EVE modules; spec rev 8 09/16/2026) | 4.3" 800×480 or 480×272, 1020 / 1000 typ; backlight 3.3 V 520 mA full | SPI/QSPI to the module's own FT813 | yes (as C) | ≈ 5.11 [estimate] | "Low Stock" | 75.14 / 74.76 (list) | 741 / 254 | **low** electrically (no chip-down EVE), but **16 mm thick** | ≥ 125–130 mm wide (120.6 mm module) + depth |
+| 12 | Crystalfontz CFA480480E0-040TW (BT817 module; release 2025-01-29) | 4.0" 480×480 IPS; **300 typ cd/m² with touch** | QSPI to the module's BT817 | yes (as C) | 5.42 (full backlight needed) | **Built to Order** | 104.08 / 101.11 | 770 / 281 | low electrically; **fails ≥ 300 cd/m² min** | square, ≈ 98–101 mm (86 × 86 mm module) |
+| 13 | Crystalfontz CFA800480E0-043SC / CFA480272E0-043SC (BT817 modules) | 4.3", IPS 850 typ | QSPI to module | yes | ≈ 5.23 [estimate] | **Built to Order** | 91.13 / 88.22; 69.98 / 67.74 | 763 / 266; 741 / 245 | low electrically | ≈ 115–120 mm |
+| 14 | Crystalfontz CFAF320480C7-035TC (release 2023-06-30) | 3.5" 320×480, **TN**, 250 min / 300 typ cd/m², 6 o'clock, 70°/50°; FT5436 CTP | SPI (ILI9488, on-glass frame memory) direct on S3 | **yes** (as C, ≥ 5 spare) | 4.69 (at full backlight; cannot reach 300 min) | **Crystalfontz 98** | 40.35 / 39.19 | 681 / 215 | low; **fails UX** (TN, brightness) | portrait 55.5 × 85 mm → ≈ 97–100 mm square [estimate] |
+| 15 | Winstar WF35UTYAIDNN0 [maker web table; datasheet not retrieved] | 3.5" 320×480 **IPS**, 600 cd/m², ILI9488; **no touch** in this MPN; a CTP variant was not identified | SPI direct on S3 (or RGB → BT817) | yes | ≈ 4.3–4.6 [estimate] | not retrieved | not retrieved | ≈ 670 / 200 [estimate] | low, **not qualified** | ≈ 97–100 mm square [estimate] |
+| 16 | Winstar WF40ETWAA6DNN0 [maker web table] | 4.0" 480×480 IPS, 500 cd/m², ST7701S SPI + RGB, **no touch** | RGB → BT817 | yes | not computed | not retrieved | not retrieved | — | medium; needs a separate CTP | 101–109 mm |
+
+**Notes on the table.**
+- **3.5" SPI (rows 14–15): the only class near 4.5 VA with no cap.**
+  - It closes the S3 pins with no RGB and no BT817, which is the Gate 1
+    architecture, and the panel fits a face of about 100 mm.
+  - Two costs:
+    - **ILI9488 SPI is 18 bits per pixel only.** A full frame is 461 KB:
+      about 9 fps at 40 MHz and about 4 fps at 15 MHz [calculated]. The
+      ILI9488 serial-clock limit was not re-read [unverified]. Partial
+      updates suit a thermostat UI, but full-screen transitions would be
+      visibly slow.
+    - **No approved-maker part is qualified.** The Crystalfontz part
+      fails UX (TN, 250 cd/m² minimum). The Winstar IPS part has no
+      capacitive-touch variant identified, and its datasheet and stock
+      were not retrieved.
+  - No 3.5" 320×480 IPS ST7796 panel from an approved maker was found;
+    Newhaven makes no 3.5" 320×480 panel.
+- **4.3" 480×272 is the common, cheap, well-stocked class.** Row 6 is
+  datasheet-read, and Crystalfontz holds 455. Its VA is lower than the
+  4" panel's because the glass is efficient (850 cd/m² from 40 mA), but
+  it still exceeds 4.5 VA uncapped. Its width forces the largest face of
+  the RGB panels.
+- **800×480 (rows 9, 10, 13)** is not worth it here. Newhaven's glass
+  draws 240 mA of logic current, and the pixel density gains nothing at
+  thermostat viewing distance.
+- **Ready EVE modules (rows 11–13)** remove the chip-down BT817 risk but
+  are built to order, cost $25–70 more, and are either dimmer (row 12) or
+  16 mm deep (row 11).
+
+**Recommendation.**
+1. **First choice: option D unchanged.** S3-N16R2 + BT817Q + Newhaven
+   NHD-4.0-480480AF-ASXP-CTP, with the Crystalfontz CFAF480480A0-040TC as
+   a second footprint.
+   - It is the only path with square 480×480, 24-bit colour, frame memory
+     and a closed safety pin map.
+   - The BT817 datasheet is now read and confirms the FT5426 touch host.
+   - VA is 5.25 uncapped and 4.45 with the half-backlight cap plus
+     CHG_INH (Q-E7).
+2. **Fallback: the same D board with the Crystalfontz CFAF480272H0-043SC
+   4.3" 480×272.**
+   - It covers the 4" panels' "Low Stock" risk with a datasheet-read,
+     in-stock, common-resolution panel.
+   - Only the panel FFC footprint and the BT817 timing registers change;
+     the MCU, pin map and firmware architecture stay the same.
+   - It needs hw-ux to accept a rectangular window and hw-mechanical to
+     accept a face of about 115–120 mm (Q-U1, Q-M8).
+3. **If the lead rules that VA cannot be met with a cap:** qualify a 3.5"
+   320×480 IPS SPI panel with capacitive touch from an approved maker
+   (Winstar first: ask for a CTP variant of WF35UTYAIDNN0) and revert to
+   the Gate 1 QSPI/SPI architecture. That gives up square 480×480 and
+   smooth full-screen animation.
+4. **Not recommended:**
+   - A — the P4 has no stock, and the part is high-risk chip-down.
+   - B — RGB444 or unverified DE-only timing.
+   - 800×480 — VA.
+   - EVE modules — built to order, depth or brightness.
+   - 720×720 — no approved-maker part.
+
+## 4. ESP32-S3 GPIO map (option D)
+
+Module ESP32-S3-WROOM-1U-N16R2 [datasheet: WROOM-1/1U v1.8, S3 v2.2
+Tables 2-1/2-2]. Reset-state notes as v0: WPU at reset on 0, 43, 44; WPD on
+45, 46; 18–20 glitch high at power-up; 1–14 and 17 have 60 µs low glitches.
+Changes from v0 are in **bold**.
+
+| GPIO | Signal | Dir | Ext. pull | Note |
+|---|---|---|---|---|
+| 4 / 5 / 6 / 7 | REQ_W1 / REQ_Y1 / REQ_G / REQ_M | out | 10 k down | safety, direct, non-strapping |
+| 15 / 16 / 17 / 21 / 1 | ARM_SET / WDI / CLR_GAP / RUN_HOLD / CLR_WDR | out | 10 k down | safety, direct |
+| 2 | CHG_INH | out | per power-arch | |
+| 8 / 18 | I²C SDA / SCL | io | 2.2 k up | SHT45, ALS, CTP if polled |
+| 10 / 12 / 11 / 13 / 14 / 9 | **BT817 QSPI** CS / CLK / IO0 / IO1 / IO2 / IO3 | io | CS 10 k up | SPI2 IO_MUX pins |
+| 35 / 36 / 37 | SPI3 SCK / MOSI / MISO (ADC + 165) | io | — | **SCK/MOSI also clock the ST7701 9-bit 3-wire init, write-only** |
+| 40 / 41 | ADC_CS / STAT_LD | out | 10 k up | |
+| 38 | AC_FAIL | in (IRQ) | per power-arch | |
+| 39 | PIR_OUT | in | — | |
+| 42 | **EVE_INT** (BT817 INT_N; touch events) | in | 10 k up | was TOUCH_INT |
+| 46 | **EVE_PD_N** | out | 10 k down | strap; low at reset keeps EVE off; WDO also forces it low |
+| 45 | PANEL_RST (ST7701 RESX) | out | 10 k down | strap: pull-down agrees |
+| 3 | **ST7701_CSX** | out | 10 k up | strap only matters if the JTAG-select eFuse is burned (it is not) |
+| 47 | RECOVERY_BTN | in | 10 k up | |
+| 48 | **BL_EN** | out | 10 k down | ANDed (1G08) with the BT817 PWM into TPS61169 CTRL |
+| 19 / 20 | USB D− / D+ | — | — | test pads only |
+| 43 / 44 | UART0 TX / RX | — | — | TC2030 |
+| 0 | BOOT | strap | 10 k up | TC2030 |
+
+CTP: on the BT817 touch host (FocalTech supported, BRT_000302 v1.1), so
+touch needs no MCU pin. BODY_OK goes to a
+spare 74HC165 bit (no GPIO). 0 spare GPIO; 5 spare 165 bits after BODY_OK.
+
+## 5. Panel shortlist (approved makers only)
+
+| # | Panel | MCU option | Status |
+|---|---|---|---|
+| 1 (**recommended**) | Newhaven NHD-4.0-480480AF-ASXP-CTP | D (or B) | datasheet ✓, low stock |
+| 2 (second footprint) | Crystalfontz CFAF480480A0-040TC | D (or B) | datasheet ✓, 410 in stock; 45-pin FPC; LED 15 V 40 mA needs the TPS61169 set for that string |
+| 3 (**fallback**, widened study) | Crystalfontz CFAF480272H0-043SC 4.3" 480×272 IPS | D board, different FFC | datasheet ✓, 455 in stock; rectangular; face ≈ 115–120 mm (Q-U1, Q-M8) |
+| 4 (VA escape, not qualified) | Winstar WF35UTYAIDNN0 class 3.5" 320×480 IPS SPI | C (Gate 1 SPI path) | no CTP variant identified; datasheet and stock not retrieved |
+| 5 | Newhaven NHD-4.0-480480AF-MSXP-CTP | A | datasheet ✓; 24-pin Molex connector stock 0 |
+| — | Crystalfontz CFAF320480C7-035TC 3.5" TN | C | **rejected**: TN, 250 cd/m² min |
+| — | Ready EVE modules (Newhaven FT813 4.3", Crystalfontz BT817 4"/4.3") | SPI | not preferred: built to order / 16 mm deep / 300 cd/m² typ (§3.8) |
+| — | 720×720 4" (v0 pick) | A | **withdrawn**: no approved-maker part |
+| — | ≤ 3.4" QSPI square | C | none from an approved maker |
+
+## 6. Off-board mechanical low-limit survey (provisional)
+
+Unchanged from v0, now **provisional per the lead**: Johnson Controls A19
+family SPDT room thermostat set ≈ 40 °F and locked. **Unverified**: no
+low-limit datasheet was obtained (manufacturer and distributor sites blocked
+automated retrieval). Before fabrication someone with browser access
+confirms range, differential ≤ 3 K, contact material and minimum load at
+24 VAC, and enclosure. Candidates also considered: White-Rodgers 1F56N-444
+(range may not reach 40 °F), Honeywell T6031 (line-voltage, same contact
+question), fixed snap discs (differential typically 10–20 °F). Priced at
+$80 [unverified] in the all-in cost.
 
 ## 7. Cost
 
 ### 7.1 Summary [distributor + estimate]
 
 From `hardware/bom/bom-v0.csv` via `hardware/bom/tools/bom_totals.py`
-(run on builder.mi, `python:3.12-slim`, 2026-12-11):
+(builder.mi, `python:3.12-slim`, 2026-12-11). Board = parts (+ 5 %
+attrition at 10/100) + fab/assembly model. All-in adds enclosure print and
+the low-limit thermostat.
 
-| Variant | Qty | Parts | of which estimate | Parts + 5 % attrition | Fab + assembly (model) | **Per unit** |
-|---|---|---|---|---|---|---|
-| S3 (placeholder panel) | 10 | 120.88 | 20.35 | 126.93 | 40.02 | **166.95** |
-| S3 (placeholder panel) | 100 | 96.55 | 15.00 | 101.38 | 8.74 | **110.12** |
-| **P4 + C6, 4" 720×720** | 10 | 135.83 | 29.70 | 142.62 | 41.65 | **184.27** |
-| **P4 + C6, 4" 720×720** | 100 | 108.03 | 21.95 | 113.43 | 9.29 | **122.72** |
+| Option | Qty | Parts | of which estimate | Fab + asm | **Board / unit** | Enclosure | Low-limit | **All-in / unit** |
+|---|---|---|---|---|---|---|---|---|
+| **D (recommended)** | 1 | 345.00 (2 boards) | 8.39 | 372.52 | **717.52** | 40 | 80 | **837.52** |
+| **D** | 10 | 176.31 | 3.65 | 44.46 | **229.59** | 20 | 80 | **329.59** |
+| **D** | 100 | 155.10 | 2.50 | 9.10 | **171.96** | 10 | 70 | **251.96** |
+| A | 1 / 10 / 100 | 350.49 / 178.70 / 156.32 | | | 729.59 / 232.99 / 173.59 | | | 849.59 / 332.99 / 253.59 |
+| B | 1 / 10 / 100 | 334.32 / 171.67 / 150.42 | | | 703.74 / 224.37 / 166.96 | | | 823.74 / 324.37 / 246.96 |
+| C (placeholder) | 1 / 10 / 100 | 292.33 / 136.47 / 112.71 | | | 652.57 / 186.42 / 127.19 | | | 772.57 / 286.42 / 207.19 |
 
-**Fab/assembly model assumptions [estimate; no quote requested]:**
-JLCPCB; main board 4-layer ≈ 80×80 mm, plate board 2-layer ≈ 70×70 mm;
-two PCBA jobs ($50 setup), stencils $16; $3 per unique extended part per
-order (57–61 parts); SMT $0.0017/joint (650 S3 / 900 P4 joints); THT
-hand-solder 30 joints at $0.0173; global sourcing for TI parts not stocked
-at LCSC $2/unit at 10, $0.50 at 100; shipping and duty $70 (10) / $220
-(100). **Excluded:** enclosure (#4), the low-limit (a site item), labour,
-tax. Display fitting and cell fitting are by hand.
+**Model assumptions [estimate; no quote requested]:** JLCPCB. Main board
+4-layer ENIG 94.6 × 82.6 mm, plate board 2-layer 52 × 30 mm. Order-level:
+PCBs $25 + $5 (qty 1, 5-board minimum) / $45 + $8 / $160 + $30; two PCBA
+setups $50; stencil $16; shipping/duty $40 / $70 / $220; **$3 per unique
+extended part per order (66 for D: $198)**; maker-direct sourcing (Newhaven,
+Mill-Max, Taoglas, TI direct) $35 / $40 / $60 per order. SMT $0.0017 per
+joint (730 for D); 30 THT joints hand-soldered at $0.0173. **Qty 1:** the
+PCBA minimum is two assembled boards, so two sets of board parts are bought
+at qty-10 price × 1.15; panel and antenna once. Enclosure print $40 / $20 /
+$10 [estimate; hw-mechanical to confirm]; low-limit $80 / $80 / $70
+[unverified]. Excluded: labour, tax, test equipment.
 
-**Correction.** Stefan was told $55–80 parts and $80–130 per unit at qty 10.
-The priced BOM gives **≈ $136 parts and ≈ $184 per unit at qty 10** for the
-recommended variant; ≈ $123 per unit at qty 100. The earlier range was low
-because it did not price the four isolated drivers, eight switch FETs, 24
-precision string resistors and the panel at their real cost.
+**Against ≤ $500 all-in for one unit:** the model gives **$838** for the
+first unit, of which ≈ $372 is order-level fab/assembly cost and ≈ $172 is
+the second board's parts (a spare). Completing the spare as a second unit
+(panel $53, antenna $8, enclosure $40, low-limit $80) gives two units for
+≈ $1019, **≈ $510 each**. Levers, each needing a ruling: fewer unique
+extended parts (consolidate logic, −$3 each), assembling one board by hand
+(labour), or accepting two units as the first build. Q-C1.
 
-### 7.2 Largest contributors (qty 10, P4 + C6)
+**Correction to the figure given to Stefan** ($55–80 parts, $80–130 per
+unit at qty 10): the real figure is **$176 parts, $230 board, $330 all-in
+at qty 10** for option D. The earlier range did not include the real panel
+($45.88 vs a $20 guess), nine Mill-Max pins ($11.43), the antenna ($6.75),
+four isolated drivers ($16), eight FETs, thirty 0.1 % string resistors,
+order-level fees, the enclosure or the low-limit.
 
-| $ | Part | Cost-down option (each needs a ruling) |
+### 7.2 Largest contributors (qty 10, option D)
+
+| $ | Part | Note |
 |---|---|---|
-| 20.00 | panel (estimate) | 480×480 MIPI panel may be cheaper [unverified] |
-| 16.04 | 4 × TPSI3050 | none without a Gate 1 change |
-| 10.64 | 8 × CSD19538Q3A | TI direct pricing may be lower; not retrieved |
-| 8.27 | WAGO 2601-3107 | a generic 3.5 mm pluggable/push-in terminal (≈ $1–2) [unverified] |
-| 8.16 | 24 × 5 MΩ 0.1 % | ± 0.5 % thick film (KOA RS73, 0 stock today) |
-| 7.85 | ADS7953 | — |
-| 7.50 | 2 × OPA4388 | needs a ± 1 mV-class quad; few cheaper |
-| 5.83 | PIR | drop if UX accepts touch/ALS wake |
-| 5.60 | 7 spring pins (estimate) | depends on Q-M1 |
+| 45.88 | Newhaven panel | maker list price at qty 1; volume price not retrieved |
+| 16.04 | 4 × TPSI3050 | Gate 1 |
+| 11.43 | 9 × Mill-Max 0951 | quality rule |
+| 10.64 | 8 × CSD19538Q3A | reel price; LCSC cut-tape is $5.35 each |
+| 10.20 | 30 × 5 MΩ 0.1 % | Q-E2 adds 6 |
+| 8.27 | WAGO 2601-3107 | lead ruling |
+| 7.85 | ADS7953 | |
+| 7.50 | 2 × OPA4388 | Q-E5 |
+| 6.75 | Taoglas FXP73 | 200-pc price $2.70 |
+| 5.83 | PIR | |
+| 4.56 / 4.49 | S3 module / BT817 | |
 
-## 8. Questions for the lead
+## 8. Q-E2: 2.5 V reference, rescaled thresholds
 
-Electrical (mine to raise, not to decide):
+Ruling: 2.5 V reference with a rescaled divider. **Part:** TI REF3125AIDBZR
+(2.500 V ± 0.2 %, 20 ppm/K max), alternates REF3025AIDBZR and REF3325AIDBZR
+(same SOT-23-3 DBZ footprint; pinout believed 1 IN, 2 OUT, 3 GND — verify
+at schematic). ADS7953 REFP 2.5 V is its nominal value [SLAS605C].
 
-- **Q-E1 (blocker): display/MCU.** 480×480 QSPI frame-memory panels do not
-  exist at 3.5–4". Recommend P4 + C6 + 4" MIPI-DSI (§3.4). That needs
-  a ruling on the 4.5 VA budget (≈ 4.9 VA estimated without a TX cap)
-  and acceptance of a chip-down P4 whose availability is unverified.
-  Alternatively UX accepts a smaller QSPI panel on the S3.
-- **Q-E2 (blocker): ADC reference.** Gate 1 says VREF 3.0 V ± 0.5 %. The
-  ADS7953's REFP maximum is 3.0 V [SLAS605C]; a 3.0 V ± 0.2 % reference
-  can reach 3.006 V. Options: (a) REF3025 (2.5 V) with the string ratio
-  rescaled so the 2.57 V worst-case tap fits under ≈ 2.45 V (≈ 1/23–1/25;
-  recompute the e error bound and δ),
-  (b) REF3030 and accept up to 0.2 % above the recommended-operating
-  maximum (not recommended), (c) a different ADC whose reference range covers 3.0 V
-  (ADI parts not retrievable today).
-- **Q-E3: PTC1 trip.** No 1812 60 V PTC found that holds ≥ 0.40 A at 40 °C
-  and trips ≤ 0.9 A. MF-MSMF050/60X: hold 0.44 A at 40 °C, trip 1.00 A.
-  Accept trip ≤ 1.0 A or relax hold?
-- **Q-E4: availability.** CSD19538Q3A (no authorized US stock),
-  SN74LVC2G74 (LCSC only), OPT3001 (LCSC 3), ESP32-P4NRW32X (no stock),
-  TPS3430 (LCSC 5). None is ordered; re-check before any build.
-- **Q-E5: TS buffer.** TLV9064 fails the ± 1 mV offset; OPA4388 chosen
-  (+$5.6/unit for two). Confirm.
-- **Q-E6: MISO buffer.** SN74LVC1G126 added so the 74HC165 does not
-  contend with the ADC on MISO. Confirm as a design detail.
+### 8.1 Terminal sense strings
 
-Cross-discipline (for hw-mechanical via the lead):
+Each string becomes **5 × 5 MΩ = 25 MΩ** into the existing 1.00 MΩ tap
+(an 825 kΩ 0.1 % tap was out of stock): ratio **1/21 → 1/26**. 30 string
+resistors instead of 24.
 
-- **Q-M1:** plate-to-body contacts: spring pins vs a board-to-board
-  connector; ≥ 2.35 A on R/C; arcing if the body is pulled off with a call
-  on (the switch is solid state, so the contact breaks load current).
-- **Q-M2:** PIR lens window and field of view in the front face.
-- **Q-M3:** interface-contract items in `docs/interface-contract.md` §9.
+| Quantity | Old (3.0 V, 1/21) | New (2.5 V, 1/26) | Effect |
+|---|---|---|---|
+| Tap at 33 VAC (47.6 V pk) | 2.57 V | 2.12 V | fits under 2.5 V FS with offset |
+| Tap at 30 VAC | 2.37 V | 1.96 V | |
+| Tap minimum (V_OFS) | 0.25 V | 0.25 V | unchanged |
+| Upper clip, terminal volts (99 % FS) | 56.4 V | 56.85 V | **no loss** |
+| Lower clip, terminal volts | −5.4 V | −6.6 V | improves |
+| Terminal LSB | 15.4 mV | 15.9 mV | +3 % |
+| δ term: buffer offset + INL | 0.1035 V | 0.1155 V | +0.012 V |
+| **Total δ (bound 0.9 V)** | 0.8635 V | 0.8755 V | **margin 0.0365 → 0.0245 V: FLAG** (−33 %; still inside the bound) |
+| e bound offset/INL term | 0.007 | ≈ 0.008 | |
+| **e at e = 1 (limit 0.03)** | 0.024 | 0.025 | **margin 0.006 → 0.005: FLAG** |
+| **e at e = 0 (limit 0.04)** | 0.030 | 0.031 | **margin 0.010 → 0.009: FLAG** |
+| String mismatch | ± 0.57 V | ± 0.57 V | unchanged (0.1 % parts) |
+| Window rule | ≥ 8 V | ≥ 8 V | unchanged |
+| Tap τ | ≈ 96 µs | ≈ 96 µs | unchanged (1 MΩ ∥ 25 MΩ × 100 pF) |
 
-## 9. Datasheet index (all accessed 2026-12-11)
+The three flagged margins shrink because the terminal-referred LSB, offset
+and INL grow by 26/21 × 2.5/3.0 = 1.032. None goes negative. If the lead
+wants the old margins, a 0.825 MΩ tap (ratio ≈ 1/21.6 at 25 MΩ… not
+stocked) or 0.05 % string parts would restore them.
+
+### 8.2 V_OFS
+
+0.30 V from a 0.120 ratio of VREF (e.g. 22.0 kΩ / 3.00 kΩ, 0.1 %). The ± 1 %
+requirement is met and improves (REF3125 0.2 % vs REF3030 0.2 %, smaller
+absolute drift).
+
+### 8.3 V_SUP (cell) and the hold-up stop
+
+V_SUP (up to 3.0 V) no longer fits a 2.5 V full scale directly. Proposed
+0.1 % divider at **0.75–0.80** (3.0 V → 2.25–2.40 V), with a 100 nF ADC-input
+cap or the spare OPA4388 channel as a buffer. The ± 20 mV reading
+requirement holds (reference drift 2.1 mV vs 5.2 mV before; divider 0.1 %
+adds ≤ 3 mV), so **V_STOP, V_MAX50, E_adm and the 0.020 V reading-error term
+are unchanged**; the worked example V_STOP = 1.939 V (power-arch §3.4) is
+unchanged.
+
+### 8.4 V_AC, V_bus and the comparators
+
+| Signal | Old | New | Effect |
+|---|---|---|---|
+| V_AC / V_bus to ADC | ratio not fixed in Gate 1 | **1/22** (47.6 V → 2.16 V) | new value for firmware |
+| LOWPK (TLV7034) | 16.0 VAC ± 3 % | 16.0 VAC ± 3 % | threshold node voltage kept; VREF tap scaled × 1.2 |
+| PF | 13.5 V ± 3 % | 13.5 V ± 3 % | same method |
+| HOLD_TRIP, DEAD / ACF | Gate 1 values | unchanged | same method |
+| TLV3012 cell OV (M18, 2.65 V) | own 1.242 V ref | unchanged | not on VREF |
+| TPS389001 V_SYS (3.10 V) | own ref | unchanged | not on VREF |
+
+Assumption: the comparator references derive from VREF (Gate 1 did not
+say). If they do, only the reference-tap resistors change; the thresholds
+and their tolerances do not. **No threshold loses margin silently**: the
+only margins that shrink are the three flagged in §8.1.
+
+## 9. Q-E3: PTC coordination
+
+Requirement (Gate 1, power-arch §2.3): **hold ≥ 0.35 A at 40 °C, trip ≤
+0.9 A, ≥ 60 V.** Every polymer PTC found has Itrip/Ihold = 2.0 at a given
+temperature, so hold and trip can only both pass if they are read at
+different temperatures.
+
+| Part | Package | Hold / trip at 0 °C | 23 °C | 40 °C | Source |
+|---|---|---|---|---|---|
+| Bourns MF-MSMF050/60X-2 | 1812 | — | 0.50 / 1.00 | 0.44 / ≈ 0.88 [trip inferred] | MF-MSMF Rev BE 09/26 |
+| Bourns MF-R050 | radial 7.9 × 13.7 mm | 0.60 / 1.20 | 0.50 / 1.00 | **0.41 / 0.82** | MF-R Rev AR 09/26 |
+| Bourns MF-R040 | radial | — | 0.40 / 0.80 | 0.32 / 0.64 (hold fails) | MF-R Rev AR |
+| Littelfuse 1812L035/60MR | 1812 | — | 0.35 / 0.70 | < 0.35 (hold fails) | distributor listing |
+| Littelfuse 1812L050/60MR | 1812 | — | 0.50 / 1.00 | ≈ 0.44 / 0.88 [unverified] | distributor listing |
+| 1206/1210/2920 60 V | — | none found with hold ≥ 0.35 A at 40 °C | | | LCSC/maker search |
+
+**Proposal (lead to rule; the requirement is not relaxed here):**
+
+1. Read the trip limit at the same 40 °C design ambient as the hold. Then
+   MF-R050 meets both (verified table) and MF-MSMF050/60X-2 meets both with
+   the trip inferred.
+2. Below 40 °C the trip current rises: 1.00 A at 23 °C, 1.20 A at 0 °C.
+   Coordinate the downstream parts to that: upgrade bridge D1–D4 from
+   MBRA1H100T3G (1 A) to **onsemi MBRS2H100T3G** (2 A, 100 V, SMB; LCSC
+   C83299, 8369; +$0.6/unit; alternate Vishay SS2H10). R_S, the bulk cap
+   ripple and the buck input see the same RMS current as before; only the
+   fault-current path changes.
+3. If trip ≤ 0.9 A must hold at 23 °C, no polymer PTC meets hold and trip
+   together; the alternative is a lower hold (Gate 1 change) or an active
+   current limit.
+
+The BOM keeps MF-MSMF050/60X-2 (SMD, primary) and lists MF-R050 (radial,
+13.7 mm tall: over the 13.5 mm zone, would need bending) as the alternate.
+
+## 10. Q-E4: thin-stock parts and alternates
+
+Stock is LCSC unless stated, 2026-12-11 (`hardware/bom/evidence/jlc-2026-12-11c.json`).
+
+| Part | Stock | Approved alternate (pin/footprint) | Status |
+|---|---|---|---|
+| CSD19538Q3A | 4289 (cut tape $5.35; AT reel 6); TI direct 128 | none: CSD19537Q3 breaks leakage | **flag**: buy build quantity early |
+| TPS3430WDRCR | 5 (Mouser stocked per Octopart earlier) | none with the same timing | **flag** |
+| SN74LVC2G74DCUR | 6803 | SN74LVC2G74DCTRE6 (252) — different package (SM8) → second footprint, or DCUR only | ok |
+| OPT3001DNPR | 3 | **VEML7700-TT second footprint** (3884), DNP | ok |
+| SN74LVC1G123DCUR | 1377 | DCTR (1071), different package → second footprint | ok |
+| EEUFR1J331 | 3 | **Rubycon 63ZLJ330M10X20** (7896), same 10 × 20 / 5 mm | ok |
+| REF3025AIDBZR | 6 | REF3125 primary (28 112), REF3325 (10 901) | ok |
+| SN74HC165PWR | stocked | SN74LV165APWR (6077), same TSSOP-16 | ok |
+| SN74LVC1G17DBVR | 44 617 (C19829662) | Nexperia 74LVC1G17GV (3043) | ok |
+| BT817Q-R | **0** | BT817Q-T tray (0) | **flag** (option D condition) |
+| Newhaven ASXP | "Low Stock" | Crystalfontz CFAF480480A0-040TC (410), second footprint | ok |
+| Molex 524352471 (option A) | 0 | Hirose FH12-24S-0.5SH(55) C202112 (2707) [contact side unverified] | flag (option A only) |
+| WAGO 2601-3107 | 25 | WAGO 2604-3107 (0) | **flag**: buy build quantity early |
+| Mill-Max 0951 | 0 at LCSC; Mill-Max/authorized not retrievable | Mill-Max 0988 | **flag** |
+| Taoglas FXP73.07 | 0 | Molex 1461530050 (43) | **flag** |
+| EKMC1603111 | 80 | EKMB1303111K, same TO-5 | ok |
+| SKRTLAE010 | 9162 | Panasonic EVQP7C01P (11 530), second footprint | ok |
+| ESP32-S3-WROOM-1U-N16R2 | 1269 | N16R8 (9710), same footprint | ok |
+
+## 11. Mechanical v1.1 items
+
+### 11.1 Body-detect loop → ARM clear in hardware
+
+Two detect pins at the ends of the J2 row, looped on the plate board.
+
+```
+DET_A pin ── 10 kΩ ERJ-P08 ── logic GND
+DET_B pin ── 10 kΩ ERJ-P08 ──┬── node ── SN74LVC1G17 ── BODY_OK (high = body on plate)
+                             ├── 330 kΩ to V_SYS
+                             ├── 100 pF C0G to GND
+                             └── PESD5V0S1BL to GND
+BODY_OK ── SN74LVC1G08 input; output = existing ARM CLR term (WDO ∧ SUP_OK ∧ ¬HOLD_TRIP) ∧ BODY_OK
+BODY_OK ── spare 74HC165 bit (firmware reads it; firmware is not in the path)
+```
+
+- **Loop closed:** node = 3.3 V × 20 k / 350 k = 0.19 V, below VT− min 0.89 V
+  [SCES351Y]: 0.70 V margin.
+- **Loop open, timing [calculated]:** τ = 330 kΩ × 1.01 × 110 pF ≈ 37 µs;
+  node reaches VT+ max (1.92 V at VCC 3.0 V; ≈ 2.25 V interpolated at
+  3.6 V) after ≈ 0.96 τ ≈ **35–40 µs**. Gates and latch < 20 ns.
+  TPSI3050 turn-off ≤ 3 µs. All FET gates off within **≈ 0.05 ms**.
+  Load current decays within ≤ 3 ms (inductive). **Loop open → outputs off
+  ≤ 3.05 ms vs the ≥ 5 ms target: 1.95 ms margin.** This replaces
+  mechanical's 3.1 ms estimate.
+- **ARM cannot set while the loop is open**: CLR is dominant on the
+  1G74 latch; ARM is 0 at power-on.
+- **Faults:** detect line shorted to 30 VAC → 4.2 mA in the clamp,
+  0.09 W in the 10 kΩ (ERJ-P08 is 0.66 W), ARM clears: fail-safe. Open
+  pull-up or a node stuck low is latent (body-present forever) — covered by
+  bench F9 (pull the body under a call); the 165 bit lets firmware detect a
+  disagreement with its own state.
+- **Contact order:** power pins make first and break last; detect pins
+  are at the row ends and break first when the body is rocked off
+  (mechanical to confirm the pin-length or plate-relief that guarantees it).
+
+### 11.2 Spring contacts
+
+**Mill-Max 0951-0-15-20-71-14-11-0 × 9** (7 circuits + 2 detect), SMT, gold.
+Written rating [maker web, 0951 series page, accessed 2026-12-11]: **8 A at
+30 °C rise, 6.4 A derated**, 100k cycles, −55…+125 °C, no discontinuity
+> 1 µs at 10–2000 Hz 20 G. Alternate: Mill-Max 0988 (11 A, 8.8 A derated,
+100k–1M cycles). **No break-under-load (hot-unplug) rating is published**
+by Mill-Max for any series. **Unverified:** free length and stroke against
+mechanical's 11.5 mm / ≥ 2.5 mm (the maker drawing needs a browser); a
+custom length may be needed. Ask Mill-Max in writing for a break statement
+at the current below.
+
+**Current broken on pull-off.** Because ARM clears ≤ 0.05 ms after the
+detect loop opens, the R/C pins break only the supply current, not a call:
+
+| Case | Supply current, rms |
+|---|---|
+| Typical (cell charging, RX, backlight full, 24 VAC) | ≈ 0.11 A |
+| Worst (real panel, TX, 17.5 VAC low line, PF ≈ 0.63) | ≈ 0.27 A (≈ 0.22 A at 24 V); peaks ≈ 3 × rms [estimate] |
+| Cell charging alone adds | ≈ +0.01–0.02 A |
+
+0.27 A at ≤ 33 VAC is near typical minimum-arc conditions for gold
+contacts: **flag**; a maker statement is needed.
+
+### 11.3 Antenna RF call
+
+ESP32-S3-WROOM-1U (19.2 × 18 × 3.2 mm) is too tall for the 2.5 mm
+under-panel zone, so it sits **outside the panel area**, in the right tall
+zone (x +27…+47.3, y −19…+25; a 20.3 mm band fits). U.FL to a Taoglas
+FXP73.07.0100A flex on the inner left wall (mechanical route B); board
+copper pulled back to **x ≥ −33 on all layers** gives ≈ 15.8 mm clearance
+to the flex. **Call: acceptable for the prototype, conditional on RF1**
+(bench return-loss/RSSI check). Concern: the 4" panel's metal frame and
+EMI shield edge at x ≈ −38.9 is only ≈ 9 mm from the flex at x ≈ −47.8,
+with z overlap; if RF1 fails, move the flex to the top wall. FXP73
+dimensions and cable route unverified (datasheet not retrieved);
+mechanical to confirm.
+
+### 11.4 Small parts
+
+- **SW1:** Alps Alpine SKRTLAE010, side-actuated, actuator facing −y at the
+  button-tab tip; pinhole per mechanical at x −32. Second footprint
+  Panasonic EVQP7C01P.
+- **PIR lens height:** Panasonic EKMC1603111 datasheet **not retrieved**
+  (Panasonic site 403/404). Mechanical's H ≈ 10.2 mm stands as
+  [unverified]; > 10.7 mm needs a cut-out.
+- **Supply current while the cell charges:** §11.2 table.
+
+### 11.5 P35 outline
+
+Adopted into `docs/interface-contract.md` v0.1: 94.6 × 82.6 mm
+(x ± 47.3, y −35.3…+47.3), 4 × M2.5 (Ø 2.7) at (± 39.8, +31.5) and
+(± 39.8, −30.5), sensor-to-heat 25 mm. **Note:** the 4" panel outline
+(77.86 × 81.84 mm) exceeds the P35 72 × 72 mm pocket; with a 4" panel the
+face is 101–109 mm (P40 class). Q-M4.
+
+## 12. Questions for the lead
+
+- **Q-E1 (display):** first choice D (§3.6); fallback the same D board
+  with the Crystalfontz 4.3" 480×272 panel; 3.5" SPI as the VA escape
+  (§3.8).
+- **Q-E7 (VA, blocker for every 4" and 4.3" option):** real-panel worst case 5.21 (B)
+  / 5.25 (D) / 5.70 (A) VA vs 4.5. D closes at 4.45 VA only with a backlight
+  cap at half (still ≥ 300 cd/m² typ) + CHG_INH during calls. Gate 1 says
+  "no backlight cap": rule or re-run §2.2.
+- **Q-E3:** rule that trip ≤ 0.9 A is read at 40 °C, with the bridge
+  upgrade to MBRS2H100T3G (§9).
+- **Q-E2 follow-up:** accept the three shrunken margins in §8.1, and
+  confirm the comparator references derive from VREF.
+- **Q-E8:** BT817 datasheet now read (FT5426 supported on the touch host);
+  **BT817Q stock still unverified** (LCSC 0, authorized not retrievable),
+  no pin-compatible capacitive-touch alternate (BT818 is resistive only),
+  so the fallback for the chip is a ready Crystalfontz BT817 module. ST7701S DE-only mode
+  unverified (option B only). Riverdi, Focus LCDs and Raystar catalogues
+  were not reachable; someone with browser access should check them for
+  a 3.5" 320×480 IPS CTP part.
+- **Q-E9:** single-source / thin parts with no alternate: CSD19538Q3A,
+  TPS3430, WAGO 2601-3107, Mill-Max 0951, Taoglas FXP73 (§10).
+- **Q-E10:** spring-pin break-under-load statement and length/stroke
+  variant (§11.2).
+- **Q-C1 (cost):** ≤ $500 all-in for one unit is not met by the model at
+  qty 1 ($838; ≈ $510 each for two). Choose: two-unit first build, fewer
+  unique extended parts, or a different assembler.
+- **Low-limit:** provisional A19, unverified; checked before fabrication.
+- Q-E5 and Q-E6: accepted (no action).
+
+Cross-discipline (hw-mechanical via the lead):
+
+- **Q-M4:** 4" panel needs a 101–109 mm face; the P35 pocket is 72 × 72.
+- **Q-M8:** fallback 4.3" panel (105.5 × 67.2 mm class) needs a face of
+  ≈ 115–120 mm [estimate]; a 3.5" 320×480 portrait panel (≈ 55 × 85 mm)
+  ≈ 97–100 mm [estimate]. Please confirm.
+- **Q-U1 (hw-ux via the lead):** is a rectangular 480×272 window in a
+  square face acceptable for the fallback?
+- **Q-M5:** antenna flex ≈ 9 mm from the panel frame (§11.3).
+- **Q-M6:** detect pins must break first (§11.1); spring-pin free length.
+- **Q-M7:** PIR lens height unverified; enclosure print cost estimate.
+
+## 13. Datasheet index (all accessed 2026-12-11)
 
 TI: CSD19538Q3A SLPS583B; CSD19537Q3 SLPS549B; TPSI3050 SLVSGO9C; TPS3430
-SBVS366A; TPS61094 SLVSFH6C; LMR38010 SNVSC73B; LMR38020 SNVSC40E; LMR36015
-SNVSB49D; TPS3890 SLVSD65A; TPS3840 SNVSB03E; TPS3839 SBVS193D; TPS22918
-SLVSD76C; TLV7034 SLVSE13J; TLV9064 SBOS839N; OPA4388 SBOS777D; ADS7953
-SLAS605C; TLV3012 SBOS300C; SN74LVC2G74 SCES203Q; SN74LVC1G74 SCES794G;
-SN74LVC1G08 SCES217AA; SN74LVC1G11 SCES487J; SN74LVC1G123 SCES586E;
+SBVS366A; TPS61094 SLVSFH6C; LMR38010 SNVSC73B; LMR38020 SNVSC40E; TPS3890
+SLVSD65A; TPS3840 SNVSB03E; TPS22918 SLVSD76C; TLV7034 SLVSE13J; TLV9064
+SBOS839N; OPA4388 SBOS777D; ADS7953 SLAS605C; TLV3012 SBOS300C; SN74LVC2G74
+SCES203Q; SN74LVC1G74 SCES794G; SN74LVC1G08 SCES217AA; SN74LVC1G11
+SCES487J; SN74LVC1G123 SCES586E; **SN74LVC1G17 SCES351Y (Oct 2025)**;
 SN74HC165 SCLS116H; OPT3001 SBOS681C; TPS61169 SNVSA40B; TPS61160A
-SLVS937C. Espressif: ESP32-S3-WROOM-1 v1.8; ESP32-S3 v2.2; ESP32-P4 v0.7
-(pre-release); ESP32-C6-MINI-1 v1.5. Bourns MF-MSMF Rev BE 09/26. Diodes
-DMG2305UX, AZ23C2V7–C51. Vishay VEML7700. Display controllers: Sitronix
-ST77903 P0.5, ST77916 V1.0, ST77922 V0.1, ST7701S V1.4; Solomon SPD2010
-L-WEA2010 rev 0.50.
+SLVS937C. Espressif: ESP32-S3-WROOM-1/1U v1.8; ESP32-S3 v2.2; ESP32-P4 v0.7
+(pre-release); ESP32-C6-MINI-1 v1.5; **ESP-IDF v6.1.1 `esp_lcd` RGB
+driver source/API**. **Bourns MF-MSMF Rev BE 09/26; MF-R Rev AR 09/26.**
+**Newhaven NHD-4.0-480480AF-ASXP-CTP spec rev "-" 09/03/2025;
+NHD-4.0-480480AF-MSXP-CTP spec rev 1 02/18/2026. Crystalfontz
+CFAF480480A0-040TC rev A0 2020-09-29.** **Mill-Max 0951/0988/0985/0914
+series web pages** (ratings only). Diodes DMG2305UX, AZ23C2V7–C51. Vishay
+VEML7700. Display controllers: Sitronix ST77903 P0.5, ST77916 V1.0, ST77922
+V0.1, ST7701S V1.4; Solomon SPD2010 rev 0.50.
 
-**Not retrieved:** Analog Devices AD7490/MAX11131 (site timeout), TVS
-(SMAJ/SMBJ), WAGO, Mill-Max, Littelfuse 454, Panasonic EEUFR and PIR,
-Sensirion SHT4x, Eaton SCCT (Gate 1 values used), Vishay MCA/TNPW/AC03,
-all low-limit thermostats, the panels.
+**Widened display study:** Bridgetek BT817/8 BRT_000302 v1.1 (BRT#154, via
+Crystalfontz); Newhaven NHD-4.3-800480CF-ASXP-CTP spec rev 11 05/18/2026,
+NHD-4.3-480272EF-ASXP-CTP spec, NHD-4.3-800480FT-CSXP-CTP spec rev 8
+09/16/2026; Crystalfontz CFAF320480C7-035TC (2023-06-30),
+CFA480480E0-040Tx family (2025-01-29), CFA800480E0-043SC (doc 5201),
+CFAF480272H0-043SC (doc 4930). Winstar IPS TFT catalogue table (maker web
+only).
+
+**Not retrieved:** Bridgetek site (BT817 obtained via Crystalfontz), Riverdi, Focus LCDs, Raystar catalogues, Winstar datasheets, Panasonic PIR
+and EEUFR, Alps SKRT, Taoglas FXP73, Molex 1461530050, Mill-Max drawings,
+WAGO, Littelfuse 454 and 1812L, TVS, Sensirion SHT4x, Eaton SCCT (Gate 1
+values used), Vishay MCA/TNPW/AC03, Rubycon ZLJ, all low-limit thermostats.
