@@ -327,6 +327,53 @@ static void test_proof_p6_exhaustive(void) {
   TEST_ASSERT_FALSE(cc_prow_non_passing(CC_P6));
 }
 
+/* ---- t1 exclusion ---- */
+/* t1 exclusion of G (lead): G's ambiguity no longer blocks the close, but a
+ * powered excluded G is still evaluated, in stage 2 and in the proof. */
+static void test_g_excluded(void) {
+  cc_s2_out_t o;
+  cc_s2_in_t in = s2_base();
+  in.ts[CC_G] = CC_TS_AMBIGUOUS;
+  in.excluded[CC_G] = true;
+  cc_probe_stage2(&in, &o);
+  TEST_ASSERT_EQUAL(CC_S2_T7, o.row);
+  /* another terminal ambiguous: still t1, for it only */
+  in.ts[CC_W1] = CC_TS_AMBIGUOUS;
+  cc_probe_stage2(&in, &o);
+  TEST_ASSERT_EQUAL(CC_S2_T1, o.row);
+  TEST_ASSERT_EQUAL_UINT8(1u << CC_W1, o.terms);
+  /* powered excluded G: never t7 */
+  in = s2_base();
+  in.excluded[CC_G] = true;
+  in.ts[CC_G] = CC_TS_HALF_POS;
+  cc_probe_stage2(&in, &o);
+  TEST_ASSERT_EQUAL(CC_S2_T2, o.row);
+  in.ts[CC_G] = CC_TS_FULL;
+  in.ts[CC_W1] = CC_TS_FULL;
+  cc_probe_stage2(&in, &o);
+  TEST_ASSERT_EQUAL(CC_S2_T3, o.row);
+
+  int t;
+  cc_proof_in_t p = proof_base();
+  p.excluded[CC_G] = true;
+  p.ts[CC_G] = CC_TS_AMBIGUOUS;
+  TEST_ASSERT_EQUAL(CC_P6, cc_proof_eval(&p, &t));
+  p.excluded[CC_G] = false;
+  TEST_ASSERT_EQUAL(CC_P1B, cc_proof_eval(&p, &t));
+  p.excluded[CC_G] = true;
+  p.ts[CC_G] = CC_TS_FULL;
+  TEST_ASSERT_EQUAL(CC_P2, cc_proof_eval(&p, &t));
+  TEST_ASSERT_EQUAL(CC_G, t);
+  p.ts[CC_G] = CC_TS_HALF_NEG;
+  TEST_ASSERT_EQUAL(CC_P2, cc_proof_eval(&p, &t));
+  /* exclusion never hides W1 */
+  p = proof_base();
+  p.excluded[CC_G] = true;
+  p.ts[CC_W1] = CC_TS_AMBIGUOUS;
+  TEST_ASSERT_EQUAL(CC_P1B, cc_proof_eval(&p, &t));
+  TEST_ASSERT_EQUAL(CC_W1, t);
+}
+
 /* ---- §2.3.1 check ---- */
 static cc_ckr_in_t ck_base(void) {
   cc_ckr_in_t in;
@@ -420,6 +467,7 @@ int main(void) {
   RUN_TEST(test_proof_rows);
   RUN_TEST(test_proof_p5_first_exhaustive);
   RUN_TEST(test_proof_p6_exhaustive);
+  RUN_TEST(test_g_excluded);
   RUN_TEST(test_check_rows);
   RUN_TEST(test_check_external_exhaustive);
   return UNITY_END();

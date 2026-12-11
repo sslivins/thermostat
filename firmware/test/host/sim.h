@@ -48,6 +48,7 @@ typedef struct {
   int slot_len[SIM_SLOTS];
   int fail_writes; /* next N slot writes fail */
   int fail_erases;
+  cc_ms_t write_delay_ms; /* each slot write advances the clock (slow flash) */
   /* invariants */
   unsigned viol_both_high;
   unsigned viol_m_without_resv;

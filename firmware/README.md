@@ -13,6 +13,7 @@ port: no pins, parts or board revision are chosen yet (hw-electronics, #3).
 | `main/` | ESP-IDF esp32s3 skeleton with a **stub HAL that drives nothing** |
 | `scripts/host-tests.sh`, `scripts/idf-build.sh` | The build and test entry points CI uses |
 | `TRACEABILITY.md` | Map from spec §9.2 to tests, gaps and open questions |
+| `test/mutation/mut.sh` | Mutation check (not in CI): each listed code mutation must be killed by a named test, or survive where documented |
 
 ## HAL contract
 

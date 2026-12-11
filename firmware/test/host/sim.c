@@ -99,6 +99,7 @@ static int h_slot_write(void *ctx, unsigned slot, const void *buf, size_t len) {
   }
   memcpy(s->hw.slot[slot], buf, len);
   s->hw.slot_len[slot] = (int)len;
+  s->now += s->hw.write_delay_ms; /* slow flash model */
   return (int)len;
 }
 

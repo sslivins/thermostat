@@ -81,7 +81,12 @@ typedef enum {
   CC_LOG_WDO_UNPLANNED,
   CC_LOG_PREV_SESSION_ARMED,
   CC_LOG_RELEASED,
-  CC_LOG_OFF_OPEN_SHIFT
+  CC_LOG_OFF_OPEN_SHIFT,
+  CC_LOG_WD_FLAG_LATE,     /* §5.5 step 2 commit > 1.20 s: failed attempt (a = t_flag or -1, b = attempts) */
+  CC_LOG_DAILY_TEST,       /* §5.1 daily master test (a = stage-1 row, b = verdict 0 none/1 ok/2 short) */
+  CC_LOG_RECHECK,          /* §2.3.1 T_RECHECK of external terminals (a = terms) */
+  CC_LOG_CONFIG_CHANGE,    /* §2.7 configuration change -> commissioning (a = changed-field mask) */
+  CC_LOG_HOM_VETO          /* §2.3.2 heat_on_master veto during the close (a = master state) */
 } cc_log_ev_t;
 
 typedef struct cc_hal {

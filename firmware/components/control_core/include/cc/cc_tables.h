@@ -50,6 +50,7 @@ typedef struct {
   cc_ts_t ts[CC_NCH];
   bool qm_closed_this_boot;
   bool stage1_clean; /* r9 (else masked r10 or master short r6/r7) */
+  bool excluded[CC_NCH]; /* G excluded from this close after t1 (F_SENSE_AMBIG_G) */
 } cc_s2_in_t;
 
 typedef struct {
@@ -73,6 +74,9 @@ typedef struct {
   cc_cls_t k_cls[CC_NCH];
   bool external[CC_NCH];
   cc_ts_t ts[CC_NCH];
+  /* Excluded from this close at t1 (G only): its ambiguity is not a p1b
+   * abort, but a powered reading is still p2 (never good evidence). */
+  bool excluded[CC_NCH];
 } cc_proof_in_t;
 
 /* Evaluate one valid post-blank classification. *term is set for p2/p3/p4. */

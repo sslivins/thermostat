@@ -15,6 +15,10 @@ static void test_class_edges(void) {
   TEST_ASSERT_EQUAL(CC_PC_POWERED, cc_class_from_e(0.80f, 1.0f, 30.0f, false));
   TEST_ASSERT_EQUAL(CC_PC_AMBIGUOUS, cc_class_from_e(0.79f, 1.0f, 30.0f, false));
   TEST_ASSERT_EQUAL(CC_PC_OFF, cc_class_from_e(0.0f, 0.10f, 1.5f, true));
+  /* off edge is e_max <= 0.10 (control-spec v13.8.1 §2.3 table, line 592;
+   * power v7.6 §5.7 CONFIRMED_OFF): just above it is ambiguous, not off/open (Q-FW-4) */
+  TEST_ASSERT_EQUAL(CC_PC_AMBIGUOUS, cc_class_from_e(0.0f, 0.1001f, 1.0f, true));
+  TEST_ASSERT_EQUAL(CC_PC_AMBIGUOUS, cc_class_from_e(0.0f, 0.14f, 1.0f, true));
   /* off needs peak <= 1.5 V and coverage */
   TEST_ASSERT_EQUAL(CC_PC_AMBIGUOUS, cc_class_from_e(0.0f, 0.10f, 1.6f, true));
   TEST_ASSERT_EQUAL(CC_PC_AMBIGUOUS, cc_class_from_e(0.0f, 0.05f, 1.0f, false));

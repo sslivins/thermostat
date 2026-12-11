@@ -79,14 +79,98 @@ static void test_nvs_failure(void) {
   TEST_ASSERT_EQUAL(CC_WDF_NVS, W.fail);
 }
 
-/* AC_FAIL at step 1: deferred, not failed (Q-FW-11). */
+/* AC_FAIL at step 1: deferred, not failed (Q-FW-11). The deferral counts:
+ * the return of AC restarts step 1 with a new count. */
 static void test_ac_fail_defers(void) {
   S.w.ac_fail = true;
   TEST_ASSERT_EQUAL(CC_WDP_WAIT_AC, cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON));
   TEST_ASSERT_FALSE(S.hw.arm);
+  TEST_ASSERT_EQUAL_UINT8(1, W.attempts);
   TEST_ASSERT_EQUAL(CC_WDP_WAIT_AC, cc_wdp_poll(&W, &S.hal, 100));
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_AC, cc_wdp_poll(&W, &S.hal, 150));
+  TEST_ASSERT_EQUAL_UINT8(1, W.attempts); /* waiting itself does not count */
   S.w.ac_fail = false;
   TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_poll(&W, &S.hal, 200));
+  TEST_ASSERT_EQUAL_UINT8(2, W.attempts);
+}
+
+/* Q-FW-11 (lead): repeated AC_FAIL deferrals are bounded by PROOF_ATTEMPTS.
+ * Flapping AC: each deferral, and each restart when AC returns, is counted. */
+static void test_ac_fail_deferrals_bounded(void) {
+  S.w.ac_fail = true;
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_AC, cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON));
+  TEST_ASSERT_EQUAL_UINT8(1, W.attempts);
+  S.w.ac_fail = false;
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_poll(&W, &S.hal, 100));
+  TEST_ASSERT_EQUAL_UINT8(2, W.attempts);
+  /* AC fails again before the WDO: MCU-only reset (no WDT_RST), AC_FAIL at step 1 */
+  S.hw.arm = false;
+  S.w.ac_fail = true;
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_AC, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+  TEST_ASSERT_EQUAL_UINT8(3, W.attempts);
+  S.w.ac_fail = false;
+  TEST_ASSERT_EQUAL(CC_WDP_FAILED, cc_wdp_poll(&W, &S.hal, 100));
+  TEST_ASSERT_EQUAL(CC_WDF_SELFTEST, W.fail);
+}
+
+/* Q-FW-20 (lead): a flag commit later than 1.20 s is a failed, counted
+ * attempt. Late evidence is never good: no pass on it, and repeated late
+ * commits end in F_WDT_SELFTEST. */
+static void test_flag_late_is_failed_attempt(void) {
+  /* already past the deadline before the write: no flag written */
+  S.now = CC_WD_FLAG_COMMIT_MAX_MS + 1;
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON));
+  TEST_ASSERT_TRUE(W.flag_late);
+  TEST_ASSERT_EQUAL_INT(0, S.hw.slot_len[CC_KEY_WD_FLAG * 2]);
+  TEST_ASSERT_EQUAL_INT(0, S.hw.slot_len[CC_KEY_WD_FLAG * 2 + 1]);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_WD_FLAG_LATE, CC_WD_FLAG_COMMIT_MAX_MS + 1));
+  wdo_fires();
+  /* the next boot: no pass, flag_late recorded, not an unplanned episode, counted */
+  S.now = 0;
+  S.hw.write_delay_ms = 0;
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+  TEST_ASSERT_TRUE(W.flag_late);
+  TEST_ASSERT_EQUAL_UINT(0, W.episodes_unplanned);
+  TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_WDO_UNPLANNED, CC_RST_OTHER));
+  TEST_ASSERT_EQUAL_UINT8(2, W.attempts);
+}
+
+static void test_flag_late_after_write_erased_and_bounded(void) {
+  /* the commit itself completes late (slow flash): the flag is erased */
+  S.now = 800;
+  S.hw.write_delay_ms = 150; /* cold-boot attempts reset ->950, count ->1100, flag commit ->1250 */
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON));
+  TEST_ASSERT_TRUE(W.flag_late);
+  TEST_ASSERT_TRUE(W.t_flag > CC_WD_FLAG_COMMIT_MAX_MS);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_WD_FLAG_LATE, 1250)); /* written, then erased */
+  TEST_ASSERT_EQUAL_INT(0, S.hw.slot_len[CC_KEY_WD_FLAG * 2]);
+  TEST_ASSERT_EQUAL_INT(0, S.hw.slot_len[CC_KEY_WD_FLAG * 2 + 1]);
+  for (int a = 2; a <= CC_WD_MAX_ATTEMPTS; a++) {
+    wdo_fires();
+    S.now = 1000;
+    TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+    TEST_ASSERT_NOT_EQUAL(CC_WDP_PASS, W.state);
+    TEST_ASSERT_TRUE(W.flag_late);
+    TEST_ASSERT_EQUAL_UINT8(a, W.attempts);
+  }
+  wdo_fires();
+  S.now = 1000;
+  TEST_ASSERT_EQUAL(CC_WDP_FAILED, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+  TEST_ASSERT_EQUAL(CC_WDF_SELFTEST, W.fail);
+}
+
+/* An on-time commit after a late attempt passes and resets the count. */
+static void test_flag_late_then_on_time_passes(void) {
+  S.now = CC_WD_FLAG_COMMIT_MAX_MS + 1;
+  cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON);
+  TEST_ASSERT_TRUE(W.flag_late);
+  wdo_fires();
+  S.now = 0;
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+  TEST_ASSERT_EQUAL_UINT8(2, W.attempts);
+  wdo_fires();
+  TEST_ASSERT_EQUAL(CC_WDP_PASS, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+  TEST_ASSERT_FALSE(W.flag_late);
 }
 
 /* WDO never arrives: F_WDT_SELFTEST after 2.5 s. */
@@ -161,6 +245,10 @@ int main(void) {
   RUN_TEST(test_cold_boot_without_gap);
   RUN_TEST(test_nvs_failure);
   RUN_TEST(test_ac_fail_defers);
+  RUN_TEST(test_ac_fail_deferrals_bounded);
+  RUN_TEST(test_flag_late_is_failed_attempt);
+  RUN_TEST(test_flag_late_after_write_erased_and_bounded);
+  RUN_TEST(test_flag_late_then_on_time_passes);
   RUN_TEST(test_wdo_never_arrives);
   RUN_TEST(test_arm_set_needs_reqs_low);
   RUN_TEST(test_torn_flag);

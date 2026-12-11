@@ -5,7 +5,7 @@
 #include "cc/cc_persist.h"
 
 #define WD_FLAG_SCHEMA 1
-#define WD_ATT_SCHEMA 1
+#define WD_ATT_SCHEMA 2 /* {attempts, late} (Q-FW-20) */
 
 static void logx(const cc_hal_t *hal, cc_log_ev_t ev, int32_t a, int32_t b) {
   if (hal->log) hal->log(hal->ctx, ev, a, b);
@@ -22,14 +22,40 @@ static bool read_st(const cc_hal_t *hal, cc_status_t *st) {
   return hal->read_status(hal->ctx, st);
 }
 
-static uint8_t load_attempts(const cc_hal_t *hal) {
-  uint8_t a = 0;
-  if (cc_rec_read(hal, CC_KEY_WD_ATTEMPTS, WD_ATT_SCHEMA, &a, sizeof(a), NULL) != CC_PR_OK) a = 0;
+/* PROOF_ATTEMPTS record. `late` marks that the previous attempt's flag commit
+ * was later than CC_WD_FLAG_COMMIT_MAX_MS (Q-FW-20): that attempt failed and
+ * its flag was erased, so the WDO it was waiting for is not unplanned. */
+typedef struct {
+  uint8_t attempts;
+  uint8_t late;
+} wd_att_t;
+
+static wd_att_t load_att(const cc_hal_t *hal) {
+  wd_att_t a;
+  if (cc_rec_read(hal, CC_KEY_WD_ATTEMPTS, WD_ATT_SCHEMA, &a, sizeof(a), NULL) != CC_PR_OK) memset(&a, 0, sizeof(a));
   return a;
 }
 
-static bool store_attempts(const cc_hal_t *hal, uint8_t a) {
+static bool store_att(const cc_hal_t *hal, uint8_t attempts, bool late) {
+  const wd_att_t a = {attempts, (uint8_t)(late ? 1 : 0)};
   return cc_rec_write(hal, CC_KEY_WD_ATTEMPTS, WD_ATT_SCHEMA, &a, sizeof(a)) == CC_PR_OK;
+}
+
+/* Q-FW-20 (lead): a flag commit later than 1.20 s after reset release is a
+ * failed proof outcome; late evidence is never good. The flag is erased (or
+ * never written) so the next boot cannot pass on it, the attempt stays
+ * counted and the late marker is recorded. The WDO still follows (kicks are
+ * withheld); the next boot logs flag_late and starts a new counted attempt,
+ * so a repeatedly late commit ends in F_WDT_SELFTEST after
+ * CC_WD_MAX_ATTEMPTS. Residual: a WDO between a late commit and its erase
+ * leaves a flag that was committed before the WDO (TRACEABILITY Q-FW-20). */
+static cc_wdp_state_t flag_late(cc_wdp_t *w, const cc_hal_t *hal, bool written) {
+  w->flag_late = true;
+  if (written && cc_rec_erase(hal, CC_KEY_WD_FLAG) != CC_PR_OK) return fail(w, CC_WDF_NVS);
+  if (!store_att(hal, w->attempts, true)) return fail(w, CC_WDF_NVS);
+  logx(hal, CC_LOG_WD_FLAG_LATE, (int32_t)w->t_flag, w->attempts);
+  w->state = CC_WDP_WAIT_WDO;
+  return w->state;
 }
 
 /* Step 1 after the count (CLR_WDR edge and witness) and step 2. */
@@ -58,19 +84,22 @@ static cc_wdp_state_t step1_clear_and_arm(cc_wdp_t *w, const cc_hal_t *hal, cc_l
   f.arm = 1;
   f.v_drv_pg = 1;
   f.reason = (uint8_t)reason;
+  /* Already past the deadline: do not write evidence that would be late. */
+  w->t_flag = hal->now_ms(hal->ctx);
+  if (w->t_flag > CC_WD_FLAG_COMMIT_MAX_MS) return flag_late(w, hal, false);
   /* The commit is the last act: no status read after it. */
   if (cc_rec_write(hal, CC_KEY_WD_FLAG, WD_FLAG_SCHEMA, &f, sizeof(f)) != CC_PR_OK) return fail(w, CC_WDF_NVS);
   w->t_flag = hal->now_ms(hal->ctx);
-  w->flag_late = w->t_flag > CC_WD_FLAG_COMMIT_MAX_MS;
+  if (w->t_flag > CC_WD_FLAG_COMMIT_MAX_MS) return flag_late(w, hal, true);
   w->state = CC_WDP_WAIT_WDO;
   return w->state;
 }
 
 static cc_wdp_state_t step1(cc_wdp_t *w, const cc_hal_t *hal, cc_last_reset_t reason) {
   /* Count first, read back (an attempt is counted before anything it could repeat). */
-  w->attempts = (uint8_t)(load_attempts(hal) + 1);
+  w->attempts = (uint8_t)(load_att(hal).attempts + 1);
   if (w->attempts > CC_WD_MAX_ATTEMPTS) return fail(w, CC_WDF_SELFTEST);
-  if (!store_attempts(hal, w->attempts) || load_attempts(hal) != w->attempts) return fail(w, CC_WDF_NVS);
+  if (!store_att(hal, w->attempts, false) || load_att(hal).attempts != w->attempts) return fail(w, CC_WDF_NVS);
   w->pending_reason = reason;
   return step1_clear_and_arm(w, hal, reason);
 }
@@ -78,7 +107,7 @@ static cc_wdp_state_t step1(cc_wdp_t *w, const cc_hal_t *hal, cc_last_reset_t re
 static cc_wdp_state_t step0(cc_wdp_t *w, const cc_hal_t *hal, cc_rst_reason_t esp, const cc_status_t *st) {
   const bool cold = esp == CC_RST_POWER_ON && !st->wdt_rst;
   if (cold) {
-    if (!store_attempts(hal, 0)) return fail(w, CC_WDF_NVS);
+    if (!store_att(hal, 0, false)) return fail(w, CC_WDF_NVS);
     if (st->arm) return fail(w, CC_WDF_ARM_STUCK);
     if (!st->gap) return fail(w, CC_WDF_AC_SENSE);
   } else if (st->arm) {
@@ -99,7 +128,13 @@ cc_wdp_state_t cc_wdp_boot(cc_wdp_t *w, const cc_hal_t *hal, cc_rst_reason_t esp
   w->flag_found = pr == CC_PR_OK;
   if (!w->flag_found) {
     if (pr != CC_PR_ABSENT) (void)cc_rec_erase(hal, CC_KEY_WD_FLAG); /* torn flag: a WDO during the commit */
-    if (st.wdt_rst) {
+    const wd_att_t prev = load_att(hal);
+    if (st.wdt_rst && prev.late) {
+      /* The WDO of an attempt whose flag commit was late (Q-FW-20): that
+       * attempt failed and stays counted; not an unplanned episode. */
+      w->flag_late = true;
+      logx(hal, CC_LOG_WD_FLAG_LATE, -1, prev.attempts);
+    } else if (st.wdt_rst) {
       /* WDO before the commit (or a hang): unplanned, a new attempt. */
       w->episodes_unplanned = 1;
       logx(hal, CC_LOG_WDO_UNPLANNED, (int32_t)esp, 0);
@@ -128,7 +163,7 @@ cc_wdp_state_t cc_wdp_boot(cc_wdp_t *w, const cc_hal_t *hal, cc_rst_reason_t esp
   cc_status_t st2;
   if (!read_st(hal, &st2)) return fail(w, CC_WDF_SELFTEST);
   if (st2.wdt_rst) return fail(w, CC_WDF_LATCH);
-  if (!store_attempts(hal, 0)) return fail(w, CC_WDF_NVS);
+  if (!store_att(hal, 0, false)) return fail(w, CC_WDF_NVS);
   w->episodes_intentional = 1;
   w->last_reset = cc_attribute_reset(esp, true, true, true, (cc_last_reset_t)f.reason, false, false);
   w->wdo_follow = f.reason != CC_LR_WATCHDOG_TEST;
@@ -137,7 +172,16 @@ cc_wdp_state_t cc_wdp_boot(cc_wdp_t *w, const cc_hal_t *hal, cc_rst_reason_t esp
 }
 
 cc_wdp_state_t cc_wdp_poll(cc_wdp_t *w, const cc_hal_t *hal, cc_ms_t now) {
-  if (w->state == CC_WDP_WAIT_AC) return step1_clear_and_arm(w, hal, w->pending_reason);
+  if (w->state == CC_WDP_WAIT_AC) {
+    /* Q-FW-11 (lead): every deferred read counts toward PROOF_ATTEMPTS. The
+     * deferral consumed the attempt counted at step 1; when AC_FAIL clears
+     * the proof restarts at step 1 with a new count, so repeated AC_FAIL
+     * deferrals end in F_WDT_SELFTEST rather than an unbounded wait. */
+    cc_status_t st;
+    if (!read_st(hal, &st)) return fail(w, CC_WDF_SELFTEST);
+    if (st.ac_fail) return w->state;
+    return step1(w, hal, w->pending_reason);
+  }
   if (w->state == CC_WDP_WAIT_WDO && now - w->t_flag >= CC_WD_SELFTEST_ALIVE_MS) return fail(w, CC_WDF_SELFTEST);
   return w->state;
 }

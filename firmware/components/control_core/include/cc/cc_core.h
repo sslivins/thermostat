@@ -38,6 +38,11 @@ typedef struct {
   cc_c10_t a13_limit;
   bool dp_enabled;
   bool dc_injected;            /* power = dc_injected (bench) */
+  /* §2.7 configuration identity: a change of profile, configured terminals,
+   * power source or board revision is a configuration change. Opaque ids
+   * (their encodings belong to the commissioning record / board port). */
+  uint8_t power_source;
+  uint16_t board_rev;
 } cc_cfg_t;
 
 typedef struct {
@@ -218,6 +223,18 @@ typedef struct {
   cc_cls_t chk_cls[CC_NCH];
   cc_ms_t chk_t0;
   bool chk_g_deferred;
+  bool chk_daily;           /* row 7: the daily master test, not a §2.3.1 check */
+  cc_ms_t daily_last;       /* last daily master test (boot counts as one; RAM only) */
+  cc_ms_t recheck_last;     /* last T_RECHECK of `external` (or since external began) */
+
+  /* this close */
+  bool g_excluded;          /* t1: G excluded from this close (F_SENSE_AMBIG_G) */
+  /* inputs latched each step (heat_on_master T_ctrl veto) */
+  bool tc_valid, tf_valid;
+  /* §2.7: a configuration change happened; leaving commissioning applies the
+   * boot rules (§3.8), which include the boot self-test, so the port must
+   * restart the device (a planned reset). Until then every call stays off. */
+  bool cfg_restart_pending;
 
   cc_gate_rec_t gate;
   bool gate_dirty;
@@ -249,6 +266,13 @@ void cc_core_init(cc_core_t *c, const cc_hal_t *hal, const cc_cfg_t *cfg, const 
 /* The boot watchdog proof (§5.5) passed: ARM is proven this boot. */
 void cc_core_selftest_done(cc_core_t *c, bool arm_proven, bool passed);
 void cc_core_set_user(cc_core_t *c, const cc_user_t *user);
+/* Configuration change (§2.7: profile, terminals, power source, board
+ * revision). A change of any of these returns the device to
+ * control = commissioning with a protective stop of every call (§3.4
+ * precedence 5; min-run ignored) and vetoes heat_on_master. Other fields
+ * (setpoints, frost, A13, fan overrun) are applied without a stop.
+ * Returns true when it was a §2.7 configuration change. */
+bool cc_core_set_cfg(cc_core_t *c, const cc_cfg_t *cfg);
 /* Every 10 ms: push the V_SUP mean and poll the WDI kick (§1.3 needs
  * 10 ms resolution for the 1.2-1.3 s first-kick window). */
 void cc_core_tick10(cc_core_t *c, cc_ms_t now, float vsup_mean, bool vsup_valid);

@@ -44,6 +44,8 @@ typedef enum { CC_POS = 0, CC_NEG = 1 } cc_pol_t; /* R-positive / C-positive hal
 #define CC_AC_CLEAR_MIN_MS 1000     /* §2.4: AC_FAIL clear >= 1 s */
 #define CC_T_CHECK_MS 1000          /* §2.3.2 row 7 */
 #define CC_T_RECHECK_MS (10 * 60 * 1000) /* §2.3.1 [proposal] */
+#define CC_T_RECHECK_G_MS (60 * 60 * 1000) /* §2.3.1: after 60 min a G call may be interrupted (Q-FW-28) */
+#define CC_DAILY_TEST_MS 1000       /* §2.3.2 row 7: daily master test REQ_M = 0 for <= 1 s */
 #define CC_TRUST_RETURN_MS 10000    /* §2.3.2 [proposal] */
 #define CC_ROW5_WINDOW_MS (60 * 60 * 1000) /* 3 row-5 opens in 1 h -> F_SENSE_HW */
 #define CC_ROW5_MAX 3

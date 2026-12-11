@@ -25,6 +25,7 @@ static bool p_admitting(const sim_t *s) { return s->core.master == CC_M_ADMITTIN
 static bool p_proving(const sim_t *s) { return s->core.master == CC_M_PROVING; }
 static bool p_y1_high(const sim_t *s) { return s->hw.pin[CC_PIN_REQ_Y1]; }
 static bool p_w1_high(const sim_t *s) { return s->hw.pin[CC_PIN_REQ_W1]; }
+static bool p_g_high(const sim_t *s) { return s->hw.pin[CC_PIN_REQ_G]; }
 static bool p_shutdown(const sim_t *s) { return s->core.power == CC_POWER_SHUTDOWN; }
 static bool p_run_hold_low(const sim_t *s) { return !s->hw.pin[CC_PIN_RUN_HOLD]; }
 
@@ -517,6 +518,282 @@ static void test_external_w1(void) {
   TEST_ASSERT_EQUAL(CC_SRC_EXTERNAL, C->ch[CC_W1].src);
 }
 
+/* ---------------------------------------------------------------- */
+/* heat_on_master veto re-check while the close runs (§2.3.2; lead). */
+static bool p_hom_admitting(const sim_t *s) {
+  return s->core.ctype == CC_CT_HEAT_ON_MASTER && s->core.master == CC_M_ADMITTING;
+}
+static bool p_hom_probing(const sim_t *s) {
+  return s->core.ctype == CC_CT_HEAT_ON_MASTER && s->core.master == CC_M_PROBING;
+}
+static bool p_hom_proving(const sim_t *s) {
+  return s->core.ctype == CC_CT_HEAT_ON_MASTER && s->core.master == CC_M_PROVING;
+}
+static bool p_hom_closed(const sim_t *s) { return s->core.master == CC_M_CLOSED_HOM; }
+
+static void hom_setup(void) {
+  sim_init(&S, true, true, true, CC_PROFILE_DIRECT);
+  S.w.short_cls[CC_W1] = CC_CLS_FULL;
+  cc_gate_rec_t g = gate_k(CC_W1, CC_CLS_FULL);
+  write_gate(&g);
+  sim_reboot(&S, true);
+  sim_set_temp(&S, 15.0f);
+  sim_set_mode(&S, CC_MODE_HEAT, CC_FAN_AUTO);
+}
+
+/* Heat no longer wanted while admitting: the close ends; no REQ_M pulse. */
+static void test_hom_veto_admitting_not_wanted(void) {
+  hom_setup();
+  TEST_ASSERT_TRUE(sim_run_until(&S, 3 * MIN_MS, p_hom_admitting));
+  sim_set_temp(&S, 25.0f);
+  sim_run_ms(&S, 30 * 1000);
+  TEST_ASSERT_EQUAL(CC_M_OPEN, C->master);
+  TEST_ASSERT_EQUAL(CC_CL_IDLE, C->cl);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_HOM_VETO, CC_M_ADMITTING));
+  sim_run_ms(&S, 10 * MIN_MS);
+  TEST_ASSERT_EQUAL_UINT(0, S.hw.m_rises);
+}
+
+/* Commissioning entered while probing: the close ends at this classification. */
+static void test_hom_veto_probing_commissioning(void) {
+  hom_setup();
+  TEST_ASSERT_TRUE(sim_run_until(&S, 10 * MIN_MS, p_hom_probing));
+  S.user.control = CC_CONTROL_COMMISSIONING;
+  cc_core_set_user(C, &S.user);
+  sim_step(&S);
+  TEST_ASSERT_EQUAL(CC_M_OPEN, C->master);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_HOM_VETO, CC_M_PROBING));
+  sim_run_ms(&S, 10 * MIN_MS);
+  TEST_ASSERT_EQUAL_UINT(0, S.hw.m_rises);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_W1]);
+}
+
+/* T_ctrl invalid (no frost demand) while proving: REQ_M low at once, a
+ * non-passing proof -> proof_hold (Q-FW-26), never CLOSED_HOM. */
+static void test_hom_veto_proving_tctrl_invalid(void) {
+  hom_setup();
+  TEST_ASSERT_TRUE(sim_run_until(&S, 10 * MIN_MS, p_hom_proving));
+  TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_M]);
+  S.t_ctrl_valid = false;
+  sim_step(&S);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
+  TEST_ASSERT_EQUAL(CC_M_OPEN, C->master);
+  TEST_ASSERT_EQUAL_UINT8(1, C->gate.proof_hold);
+  TEST_ASSERT_EQUAL_UINT8(CC_CAUSE_INCOMPLETE, C->gate.ph_cause);
+  TEST_ASSERT_FALSE(sim_resv_present(&S));
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_HOM_VETO, CC_M_PROVING));
+  sim_run_ms(&S, 5 * MIN_MS);
+  TEST_ASSERT_EQUAL_UINT(1, S.hw.m_rises);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_W1]);
+}
+
+/* No veto: the same setup still reaches CLOSED_HOM (control for the three above). */
+static void test_hom_no_veto_closes(void) {
+  hom_setup();
+  TEST_ASSERT_TRUE(sim_run_until(&S, 10 * MIN_MS, p_hom_closed));
+  TEST_ASSERT_EQUAL_UINT(1, S.hw.m_rises);
+  TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_HOM_VETO, CC_M_PROVING));
+}
+
+/* ---------------------------------------------------------------- */
+/* t1 with only G ambiguous: G excluded from this close (FAULTED, alarm), the
+ * close goes on and W1 heat works; G is never driven. */
+static void test_g_ambiguous_excluded_at_t1(void) {
+  sim_init(&S, true, true, true, CC_PROFILE_DIRECT);
+  S.w.force_amb[CC_G] = true;
+  TEST_ASSERT_TRUE(sim_run_until(&S, 10 * MIN_MS, p_closed));
+  TEST_ASSERT_EQUAL_UINT(1, S.hw.m_rises);
+  TEST_ASSERT_TRUE(C->ch[CC_G].f_sense_ambig);
+  TEST_ASSERT_TRUE(C->ch[CC_G].faulted);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_FAULT, 60));
+  TEST_ASSERT_FALSE(cc_core_k_has(C, CC_G));
+  sim_set_temp(&S, 15.0f);
+  sim_set_mode(&S, CC_MODE_HEAT, CC_FAN_ON);
+  TEST_ASSERT_TRUE(sim_run_until(&S, 5 * MIN_MS, p_w1_high));
+  sim_run_ms(&S, MIN_MS);
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, last_rise(&S, CC_PIN_REQ_G));
+}
+
+/* The exclusion is for G only: W1 ambiguous at t1 is still no close. */
+static void test_w1_ambiguous_t1_no_close(void) {
+  sim_init(&S, true, true, true, CC_PROFILE_DIRECT);
+  S.w.force_amb[CC_W1] = true;
+  sim_run_ms(&S, 10 * MIN_MS);
+  TEST_ASSERT_EQUAL_UINT(0, S.hw.m_rises);
+  TEST_ASSERT_TRUE(cc_core_k_has(C, CC_W1));
+}
+
+/* ---------------------------------------------------------------- */
+/* Daily master test (§2.3.2 row 7, §5.1). */
+static bool p_check(const sim_t *s) { return s->core.master == CC_M_CHECK; }
+static bool p_not_check(const sim_t *s) { return s->core.master != CC_M_CHECK; }
+
+static void test_daily_master_test(void) {
+  sim_init(&S, true, true, true, CC_PROFILE_DIRECT);
+  sim_boot_to_closed(&S);
+  sim_run_ms(&S, MIN_MS);
+  TEST_ASSERT_TRUE(p_closed(&S));
+  TEST_ASSERT_FALSE(sim_run_until(&S, MIN_MS, p_check)); /* not before 24 h */
+  C->daily_last = S.now - CC_OP_DAY_MS + 1000;        /* due in 1 s */
+  S.hw.nlog = 0;
+  const unsigned rises = S.hw.m_rises;
+  TEST_ASSERT_TRUE(sim_run_until(&S, 2000, p_check));
+  const cc_ms_t t_open = S.now;
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
+  TEST_ASSERT_TRUE(sim_run_until(&S, 3000, p_not_check));
+  TEST_ASSERT_TRUE(S.now - t_open <= CC_DAILY_TEST_MS);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_DAILY_TEST, CC_S1_R9));
+  TEST_ASSERT_EQUAL_UINT8(0, C->gate.master_short);
+  TEST_ASSERT_TRUE(C->daily_last >= t_open);
+  /* recheck close: full probe and proof, one pulse */
+  TEST_ASSERT_TRUE(sim_run_until(&S, 10 * MIN_MS, p_closed));
+  TEST_ASSERT_EQUAL_UINT(rises + 1, S.hw.m_rises);
+  /* not again for 24 h */
+  TEST_ASSERT_FALSE(sim_run_until(&S, 30 * MIN_MS, p_check));
+}
+
+/* Master shorted: TS_RHSW stays powered with REQ_M low -> F_MASTER_SHORT (E7
+ * stuck_closed, degraded); the master re-closes, outputs still work. */
+static void test_daily_master_test_finds_short(void) {
+  sim_init(&S, true, true, true, CC_PROFILE_DIRECT);
+  sim_boot_to_closed(&S);
+  S.w.master_short = true;
+  sim_run_ms(&S, MIN_MS);
+  C->daily_last = S.now - CC_OP_DAY_MS;
+  TEST_ASSERT_TRUE(sim_run_until(&S, 2000, p_check));
+  TEST_ASSERT_TRUE(sim_run_until(&S, 3000, p_not_check));
+  TEST_ASSERT_NOT_EQUAL(0, C->gate.master_short);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_FAULT, 71));
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_DAILY_TEST, CC_S1_R6));
+  /* sense still qualifies with REQ_M low (the short's class is expected), so
+   * the Y1 origin holds and the recheck close completes */
+  TEST_ASSERT_TRUE(sim_run_until(&S, 10 * MIN_MS, p_closed));
+  sim_set_temp(&S, 15.0f);
+  sim_set_mode(&S, CC_MODE_HEAT, CC_FAN_AUTO);
+  TEST_ASSERT_TRUE(sim_run_until(&S, 5 * MIN_MS, p_w1_high));
+}
+
+/* Never during a call: the test waits for a no-call moment. */
+static void test_daily_master_test_waits_for_no_call(void) {
+  sim_init(&S, true, true, true, CC_PROFILE_DIRECT);
+  sim_set_temp(&S, 15.0f);
+  sim_set_mode(&S, CC_MODE_HEAT, CC_FAN_AUTO);
+  sim_boot_to_closed(&S);
+  TEST_ASSERT_TRUE(sim_run_until(&S, 3 * MIN_MS, p_w1_high));
+  C->daily_last = S.now - CC_OP_DAY_MS;
+  TEST_ASSERT_FALSE(sim_run_until(&S, 5 * MIN_MS, p_check));
+  TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_W1]);
+  sim_set_temp(&S, 25.0f);
+  TEST_ASSERT_TRUE(sim_run_until(&S, 10 * MIN_MS, p_check));
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_W1]);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_G]);
+}
+
+/* ---------------------------------------------------------------- */
+/* T_RECHECK of `external` (§2.3.1): every 10 min at a no-W1/Y1-call moment;
+ * a G call is interrupted only after 60 min (Q-FW-28). */
+static bool p_w1_external(const sim_t *s) { return s->core.ch[CC_W1].external; }
+
+static void test_recheck_external(void) {
+  sim_init(&S, true, true, true, CC_PROFILE_DIRECT);
+  sim_boot_to_closed(&S);
+  sim_run_ms(&S, MIN_MS);
+  S.w.ext[CC_W1] = true;
+  TEST_ASSERT_TRUE(sim_run_until(&S, 5000, p_w1_external));
+  const cc_ms_t t_ext = S.now;
+  TEST_ASSERT_TRUE(sim_run_until(&S, 2 * MIN_MS, p_closed));
+  S.hw.nlog = 0;
+  TEST_ASSERT_FALSE(sim_run_until(&S, 9 * MIN_MS, p_check));
+  TEST_ASSERT_TRUE(sim_run_until(&S, 2 * MIN_MS, p_check));
+  TEST_ASSERT_TRUE(S.now - t_ext >= CC_T_RECHECK_MS);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_RECHECK, 1 << CC_W1));
+  /* still fed: external again, master re-closes */
+  TEST_ASSERT_TRUE(sim_run_until(&S, 2 * MIN_MS, p_closed));
+  TEST_ASSERT_TRUE(C->ch[CC_W1].external);
+  TEST_ASSERT_FALSE(cc_core_k_has(C, CC_W1));
+  /* feed removed: not_energised with the master closed ends it; no more rechecks */
+  S.w.ext[CC_W1] = false;
+  sim_run_ms(&S, 2000);
+  TEST_ASSERT_FALSE(C->ch[CC_W1].external);
+  S.hw.nlog = 0;
+  TEST_ASSERT_FALSE(sim_run_until(&S, 30 * MIN_MS, p_check));
+  TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_RECHECK, 1 << CC_W1));
+}
+
+static void test_recheck_g_call_waits_60_min(void) {
+  sim_init(&S, true, true, true, CC_PROFILE_DIRECT);
+  sim_set_mode(&S, CC_MODE_FAN, CC_FAN_AUTO);
+  sim_boot_to_closed(&S);
+  sim_run_ms(&S, MIN_MS);
+  S.w.ext[CC_W1] = true;
+  TEST_ASSERT_TRUE(sim_run_until(&S, 5000, p_w1_external));
+  const cc_ms_t t_ext = S.now;
+  TEST_ASSERT_TRUE(sim_run_until(&S, 2 * MIN_MS, p_closed));
+  TEST_ASSERT_TRUE(sim_run_until(&S, MIN_MS, p_g_high));
+  S.hw.nlog = 0;
+  TEST_ASSERT_FALSE(sim_run_until(&S, 30 * MIN_MS, p_check)); /* fan running: no recheck at 10 min */
+  TEST_ASSERT_TRUE(sim_run_until(&S, 35 * MIN_MS, p_check));
+  TEST_ASSERT_TRUE(S.now - t_ext >= CC_T_RECHECK_G_MS);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_G]);
+  /* interrupted <= T_CHECK, then the fan comes back after the recheck close */
+  TEST_ASSERT_TRUE(sim_run_until(&S, 2 * MIN_MS, p_g_high));
+}
+
+/* ---------------------------------------------------------------- */
+/* Configuration change (§2.7): commissioning, every call off at once (min-run
+ * ignored), heat_on_master vetoed, no call until the restart (Q-FW-29). */
+static void test_config_change_protective_stop(void) {
+  sim_init(&S, true, true, true, CC_PROFILE_DIRECT);
+  sim_set_temp(&S, 27.0f);
+  sim_set_mode(&S, CC_MODE_COOL, CC_FAN_AUTO);
+  sim_boot_to_closed(&S);
+  TEST_ASSERT_TRUE(sim_run_until(&S, MIN_MS, p_y1_high));
+  sim_run_ms(&S, 10 * 1000); /* well inside Y_MIN_RUN */
+  cc_cfg_t same = S.cfg;
+  TEST_ASSERT_FALSE(cc_core_set_cfg(C, &same)); /* no change, no stop */
+  sim_step(&S);
+  TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_Y1]);
+  cc_cfg_t nc = S.cfg;
+  nc.board_rev = 2;
+  TEST_ASSERT_TRUE(cc_core_set_cfg(C, &nc));
+  sim_step(&S);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_Y1]);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_G]);
+  TEST_ASSERT_EQUAL(CC_CONTROL_COMMISSIONING, C->user.control);
+  TEST_ASSERT_TRUE(C->cfg_restart_pending);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_CONFIG_CHANGE, 8));
+  /* the UI returning to normal does not resume control before the restart */
+  S.user.control = CC_CONTROL_NORMAL;
+  cc_core_set_user(C, &S.user);
+  sim_run_ms(&S, 15 * MIN_MS);
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, last_rise(&S, CC_PIN_REQ_W1));
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_Y1]);
+  TEST_ASSERT_EQUAL(CC_R_NOT_READY, C->ch[CC_Y1].reason);
+  /* the restart applies the boot rules (§3.8): normal control again */
+  sim_reboot(&S, false);
+  TEST_ASSERT_FALSE(C->cfg_restart_pending);
+}
+
+static void test_config_change_opens_hom(void) {
+  hom_setup();
+  TEST_ASSERT_TRUE(sim_run_until(&S, 10 * MIN_MS, p_hom_closed));
+  sim_run_ms(&S, 1000);
+  /* heat through the known W1 short (W1 is in K: REQ_W1 is never driven) */
+  TEST_ASSERT_EQUAL(CC_TS_FULL, C->ch[CC_W1].raw);
+  cc_cfg_t nc = S.cfg;
+  nc.configured[CC_G] = false;
+  TEST_ASSERT_TRUE(cc_core_set_cfg(C, &nc));
+  sim_step(&S);
+  TEST_ASSERT_EQUAL(CC_M_OPEN, C->master);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
+  sim_run_ms(&S, 300);
+  TEST_ASSERT_NOT_EQUAL(CC_TS_FULL, C->ch[CC_W1].raw);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_CONFIG_CHANGE, 2));
+  const unsigned rises = S.hw.m_rises;
+  sim_run_ms(&S, 15 * MIN_MS);
+  TEST_ASSERT_EQUAL_UINT(rises, S.hw.m_rises);
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_boot_admission_then_closed);
@@ -543,5 +820,18 @@ int main(void) {
   RUN_TEST(test_changeover);
   RUN_TEST(test_stuck_on_detected);
   RUN_TEST(test_external_w1);
+  RUN_TEST(test_hom_veto_admitting_not_wanted);
+  RUN_TEST(test_hom_veto_probing_commissioning);
+  RUN_TEST(test_hom_veto_proving_tctrl_invalid);
+  RUN_TEST(test_hom_no_veto_closes);
+  RUN_TEST(test_g_ambiguous_excluded_at_t1);
+  RUN_TEST(test_w1_ambiguous_t1_no_close);
+  RUN_TEST(test_daily_master_test);
+  RUN_TEST(test_daily_master_test_finds_short);
+  RUN_TEST(test_daily_master_test_waits_for_no_call);
+  RUN_TEST(test_recheck_external);
+  RUN_TEST(test_recheck_g_call_waits_60_min);
+  RUN_TEST(test_config_change_protective_stop);
+  RUN_TEST(test_config_change_opens_hom);
   return UNITY_END();
 }

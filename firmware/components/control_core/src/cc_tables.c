@@ -97,7 +97,9 @@ void cc_probe_stage2(const cc_s2_in_t *in, cc_s2_out_t *out) {
   uint8_t bad = 0, half = 0, full = 0, open = 0;
   for (int c = 0; c < CC_NCH; c++) {
     if (!(cand & (1u << c))) continue;
-    if (ts_bad(in->ts[c])) bad |= (uint8_t)(1u << c);
+    /* t1 exclusion (G only): its ambiguity no longer blocks the close; a
+     * powered reading on it is still evaluated (t2/t3/t5/t6). */
+    if (ts_bad(in->ts[c]) && !in->excluded[c]) bad |= (uint8_t)(1u << c);
     if (in->ts[c] == CC_TS_HALF_POS || in->ts[c] == CC_TS_HALF_NEG) half |= (uint8_t)(1u << c);
     if (in->ts[c] == CC_TS_FULL) full |= (uint8_t)(1u << c);
     if (in->ts[c] == CC_TS_OPEN) open |= (uint8_t)(1u << c);
@@ -144,7 +146,8 @@ void cc_probe_stage2(const cc_s2_in_t *in, cc_s2_out_t *out) {
   for (int c = 0; c < CC_NCH; c++) {
     if (c == out->external) continue;
     if (cand & (1u << c)) {
-      if (in->ts[c] != CC_TS_OFF && in->ts[c] != CC_TS_OPEN) {
+      const bool amb_excluded = in->excluded[c] && ts_bad(in->ts[c]);
+      if (in->ts[c] != CC_TS_OFF && in->ts[c] != CC_TS_OPEN && !amb_excluded) {
         out->row = CC_S2_NONE;
         return;
       }
@@ -178,9 +181,9 @@ cc_prow_t cc_proof_eval(const cc_proof_in_t *in, int *term) {
     return CC_P1;
   /* p5: valid on both polarities and not full */
   if (in->rh_ts != CC_TS_FULL) return CC_P5;
-  /* p1b */
+  /* p1b (a terminal excluded from this close at t1 is not evaluated here) */
   for (int c = 0; c < CC_NCH; c++)
-    if (in->configured[c] && ts_bad(in->ts[c])) {
+    if (in->configured[c] && !in->excluded[c] && ts_bad(in->ts[c])) {
       *term = c;
       return CC_P1B;
     }
@@ -208,6 +211,8 @@ cc_prow_t cc_proof_eval(const cc_proof_in_t *in, int *term) {
     if (in->in_k[c]) continue; /* checked by p3 */
     if (in->external[c]) {
       ok = in->ts[c] == CC_TS_FULL || in->ts[c] == CC_TS_OFF || in->ts[c] == CC_TS_OPEN;
+    } else if (in->excluded[c]) {
+      ok = !cc_ts_powered(in->ts[c]); /* powered was p2 */
     } else if (in->configured[c]) {
       ok = in->ts[c] == CC_TS_OFF || in->ts[c] == CC_TS_OPEN;
     } else {
