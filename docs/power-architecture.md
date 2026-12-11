@@ -1,4 +1,9 @@
-# Power architecture: C-powered thermostat, solid-state outputs (v7.4)
+# Power architecture: C-powered thermostat, solid-state outputs (v7.4.1)
+
+**v7.4.1 (2026-12-10, firmware Q-W8):** can OPEN be treated as safe? Not as
+`TS_SAFE`. An E1–E3 load **without** an outside feed never reads OPEN. One
+**with** an outside partial feed can read OPEN while it is picked up. The
+answer and a proposed split of the rule are in §9.1, "Q-W8".
 
 **v7.4 (2026-12-10): delta review #7** (issue #1 comment 7607116191). This
 round covers items 1, 4 (hardware side) and 6, with the lead's item 6 ruling.
@@ -1707,6 +1712,68 @@ diodes, as the relays could.
     - **Limit (unchanged):** with no load on that terminal (OPEN), there is
       no clamp current path, so the probe reads PROBE. That is harmless
       (no load) and shows as HALF once Q_M closes (FM1h).
+  - **v7.4.1, Q-W8 (is OPEN safe on a wired output?).** [estimate: Q_x Coss +
+    TVS ≈ 350 pF (Xc ≈ 7.6 MΩ at 60 Hz, 9.1 MΩ at 50 Hz); R_pd 4.7 MΩ in
+    parallel with the TS string, ≈ 3.8 MΩ; idle bound ≤ 6.5 µA at 30 VAC
+    (§2.3); error ± 0.04 in e (§5.7). T1 and T6(c) measure all of it.]
+    - **The OPEN band** is 0.15 ≤ e_max ≤ 0.70 and e_min ≥ 0.05. A true open
+      wire reads e ≈ 0.45 at 60 Hz and ≈ 0.39 at 50 Hz: about 11 V peak at
+      17.5 VAC [estimate].
+    - **1. E1–E3 with no outside feed never read OPEN.** The load holds the
+      terminal at C. At idle the worst case is 6.5 µA × 47 kΩ = 0.31 V on
+      42 V, so e ≤ 0.01, or ≤ 0.05 with error. That is a **margin of ≥ 0.10 in
+      e to the 0.15 edge**: ≥ 2.5 V at 17.5 VAC, ≥ 4.2 V at 30 VAC. It is the
+      same with Q_M open. A shorted own switch reads FULL or HALF, never
+      OPEN.
+    - **But a picked-up E1–E3 can read OPEN.** Pickup on a supported input
+      needs an **outside feed**, because the thermostat's own idle paths give
+      ≤ 0.31 V. A resistive feed R_f from R into an E3 load gives
+      e = 47 kΩ / (47 kΩ + R_f):
+      - **R_f ≈ 20–270 kΩ puts e in the OPEN band**, at 3.7–17 V peak at
+        17.5 VAC, which is **above the 3.6 V pickup**;
+      - the same applies to E1 and E2 with proportionally lower R_f;
+      - a coil needs a near-hard feed (R_f ≲ 6 × Z_coil, about 150 Ω) for
+        e ≥ 0.15. At the top of the band (e up to 0.70) a contactor can stay
+        held in, and may pick up [assumption: typical pickup ≤ 85 %,
+        dropout ≈ 50–60 % of rated].
+
+      Such a feed is itself a fault or miswire: damaged or wet cable,
+      another controller sharing the wire, or a partial path from R. It is
+      not a supported installation.
+    - **2. So OPEN does not mean "no supported load"**, and it cannot join
+      `TS_SAFE_x` without letting that case through. **Proposed split** for
+      firmware and the lead:
+      - **(a) Master close:** OPEN on a wired output **may be accepted**, with
+        `F_OPEN_x` (alarm). Closing Q_M adds no energy to a healthy off
+        output, and an outside feed is present whether or not Q_M closes. A
+        shorted output switch is still caught by the TS_RHSW probe before the
+        close (§5.7). After the close it shows as FULL or HALF on that
+        terminal (FM1, FM1h), which is not OPEN.
+      - **(b) Opposing-call authorisation** (W1 needing Y1 safe, or Y1
+        needing W1 safe): keep `TS_SAFE_x`. OPEN is not enough, because an
+        outside-fed, picked-up opposing input is exactly the overlap case.
+        If the lead accepts the residual for availability, OPEN may
+        authorise the opposing call with `F_OPEN_x` raised. **Residual:** an
+        outside partial feed of ≈ 20–270 kΩ into a supported electronic input
+        on the opposing terminal, which is a fault plus a miswire, would not
+        be seen as a call. That is the lead's decision. I recommend (a) and
+        keeping (b) strict. A heat call is then blocked only by an open *Y1*
+        wire, which is a real wiring fault the installer must fix.
+      - **Possible Gate 2 discriminator (not relied on):** an open wire's
+        reading is capacitively coupled from Rh_sw, so it leads v_RC by about
+        60°. A resistive outside feed into a resistive input is in phase.
+        The burst samples could separate them; T6(c) would have to prove it.
+    - **3. E4 and E5 (outside the envelope, bleed required):**
+      - **E4 (220 kΩ), no feed:** e ≈ 0.03 (≈ 1.2–1.4 V peak at 30 VAC),
+        or ≤ 0.07 with error. It reads OFF or AMBIGUOUS, **never OPEN**, and
+        it is not picked up.
+      - **E5 (1 MΩ), no feed:** e ≈ 0.11 at 60 Hz and ≈ 0.09 at 50 Hz,
+        ≈ 4.6 V peak at 30 VAC. With error it can read **OPEN or AMBIGUOUS
+        while picked up** (above 3.6 V). **That is accepted only because E5
+        is outside the envelope and must have the installer bleed**, which
+        brings it inside (10 kΩ → E1 class).
+      - With an outside feed, both behave like E3 above, with a wider R_f
+        range.
 - **Discrimination test:** blank 3 cycles, read 6 (≈ 150 ms; was 300 ms).
   - Outside power needs TS_x `FULL` **and** TS_RHSW in `PROBE` **and** no
     other terminal FULL.
