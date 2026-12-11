@@ -72,8 +72,8 @@ def worst_steady(Pw, C, volts=(24, 30), eta=0.80):
     r = max((run(v, f, c, rs, 0.5, Pw, eta)['va'] for v, f, c, rs in
              itertools.product(volts, (50, 60), (C*0.8, C, C*1.2), (8.2*0.95, 8.2, 8.2*1.05))))
     return r
-def lowline(Pw, C, vrms=17.5, eta=0.80):
-    rs = [run(vrms, f, C*0.8, 8.2*1.05, 5.0, Pw, eta) for f in (50, 60)]
+def lowline(Pw, C, vrms=17.5, eta=0.80, freqs=(50, 60), rsrc=5.0):
+    rs = [run(vrms, f, C*0.8, 8.2*1.05, rsrc, Pw, eta) for f in freqs]
     return min(x['vmin'] for x in rs), min(x['vterm_pk'] for x in rs)
 def solve_vg(Pw, C, target):
     lo, hi = 17.5, 30.0
@@ -83,9 +83,9 @@ def solve_vg(Pw, C, target):
         if lowline(Pw, C, m)[0] >= target: hi = m
         else: lo = m
     return hi
-def ret(Pw, C, vrms=30, eta=0.80):
+def ret(Pw, C, vrms=30, eta=0.80, freqs=(50, 60)):
     best = {}
-    for f, c, rs in itertools.product((50, 60), (C*0.8, C*1.2), (8.2*0.95,)):
+    for f, c, rs in itertools.product(freqs, (C*0.8, C*1.2), (8.2*0.95,)):
         o = run(vrms, f, c, rs, 0.5, Pw, eta, vc0=0.0, T=10.0, n=400, wins=(0.2, 10.0))
         for k in ("va_0.2", "va_10.0"): best[k] = max(best.get(k, 0), o[k])
     return best

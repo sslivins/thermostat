@@ -16,7 +16,8 @@ Architecture (docs/energy-buffer.md section 3), "branch throttle":
 Every load term is tagged [B] bounded by a datasheet maximum or set point, or [E] estimate.
 """
 import math, itertools, sys
-from envelope import run, T, LED_mA, TX_mA, ret, lowline
+from envelope import run, T, LED_mA, TX_mA, ret, lowline as _lowline
+def lowline(Pw, C, vrms=17.5, rsrc=5.0): return _lowline(Pw, C, vrms=vrms, freqs=FREQS, rsrc=rsrc)
 
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 500   # integration steps per cycle
 
@@ -24,10 +25,13 @@ N = int(sys.argv[1]) if len(sys.argv) > 1 else 500   # integration steps per cyc
 SUPPLIES = [(17.5, 5.0), (20.0, 0.5), (24.0, 0.5), (26.4, 0.5), (30.0, 0.5), (33.0, 0.5)]
 C_BULK = 330e-6
 ETA = 0.80
+# v0.2 (lead ruling #3 7636665849): the supported line frequency is 60 Hz only; 50 Hz is unsupported
+# (not a pass). Gate 2a scripts that took the worst of 50/60 Hz stay as they are (conservative).
+FREQS = (60,)
 
 def va_worst(Pw, vrms, rsrc):
     return max(run(vrms, f, c, rs, rsrc, Pw, ETA, n=N)['va']
-               for f, c, rs in itertools.product((50, 60), (C_BULK*0.8, C_BULK*1.2), (8.2*0.95, 8.2*1.05)))
+               for f, c, rs in itertools.product(FREQS, (C_BULK*0.8, C_BULK*1.2), (8.2*0.95, 8.2*1.05)))
 
 def p_for_va(target, vrms, rsrc):
     lo, hi = 0.05, 3.5
@@ -101,6 +105,22 @@ REST_MAX = REST_AWAKE + L["HOLDCHG"][0]           # steady, outside the branch
 LED_FLOOR, LED_LMIN, LED_MAX = 78, 21, 140         # mA, ux-wake-buffer 3.2 / 5.2
 def led_w(mA): return LED_mA(mA) * 0.85/0.83   # driver input at V_BR 3.0 V: eta 0.83 vs 0.85 at 3.45 V [E]
 
+# v0.2 Q-B2: TX reserve in the throttle set point (see main section 2)
+TX_RES_D = 0.05
+P_TXBURST = REST_AWAKE - L["TXAVG"][0] + TX_mA(0.377)
+def derate(p): return (p - TX_RES_D*P_TXBURST)/(1 - TX_RES_D)
+
+# v0.2 Q-B4: computed V_LL band (replaces the +-5.8 % allocation) and the foldback ramp
+VLL_NOM = 18.0
+VLL_ERR = 0.002 + 0.002 + 0.008/2.5     # REF3125 0.2 %, divider ratio 2 x 0.1 %, TLV7011 VIO 8 mV max at the 2.5 V node
+VLL_HYS = 0.015/2.5/2                    # TLV7011 VHYS 15 mV max, half below the reference on the falling edge
+VLL_LO, VLL_HI = VLL_NOM*(1 - VLL_ERR - VLL_HYS), VLL_NOM*(1 + VLL_ERR)
+FB0_K, FB1_K, FB_REL = 1.02, 1.08, 0.003  # foldback zero / full points as multiples of V_LL; relative error [E]
+V_BR_LMIN = 3.30                           # V_BR with the throttle out of limit at L_min (VBUCK_min - TPS2553 and FET drops)
+def lmin_line_w(): return led_w(LED_LMIN) * VBUCK_MAX / V_BR_LMIN
+# v0.2 (f): firmware low-line charge inhibit on the V_bus valley (ADS7953 CH1)
+V_CI_ON, V_CI_OFF = 20.0, 21.0
+
 # ---------------- 4. Charger ----------------
 KISET = (270, 300, 330)          # A*Ohm [SLUSDY6 7.5]
 R_ISET = 2.00e3                  # Ohm, 1 % -> 150 mA nominal
@@ -121,7 +141,7 @@ STORES = [
   "Richardson RFPD 400, Vyrian 9075 (broker), TME 2", "EDLC"),
  ("S4", "1 x Kyocera AVX SCCV40B506SRB 50 F 2.7 V, Dia 18 x 40", 1, 50, 5.5, "needs +5.5 mm depth", None,
   "Avnet 150 (partner stock), Newark 0", "EDLC"),
- ("S5", "1 x Eaton HV1840-2R7606-R 60 F 2.7 V, Dia 18 x 42, 18 mOhm", 1, 60, 5.5, "needs +5.5 mm depth", 6.35,
+ ("S5", "1 x Eaton HV1840-2R7606-R 60 F 2.7 V, Dia 18 x 42, 18 mOhm", 1, 60, 5.5, "yes: board slot x 29..47, y -30..+16 + 2.0 mm plate pocket (mech #6 7636734101); +5.5 mm depth is the fallback", 6.35,
   "Newark (authorised) 215 at CAD 9.13 @1; Richardson RFPD 120 at USD 6.35 @1; TME 34 at USD 6.62", "EDLC"),
 ]
 HYBRIDS = [
@@ -136,7 +156,7 @@ def e_store(n, c, vtop, vcut, cfac):
 
 def main():
     print("# Issue #6 line cap and UI buffer, calculation output (buffer.py)\n")
-    print(f"Model: envelope.run, steps/cycle {N}, C_bulk 330 uF +-20 %, R_S 8.2 ohm +-5 %, 50/60 Hz, eta {ETA}. "
+    print(f"Model: envelope.run, steps/cycle {N}, C_bulk 330 uF +-20 %, R_S 8.2 ohm +-5 %, 60 Hz only (v0.2; 50 Hz unsupported), eta {ETA}. "
           "17.5 VAC with a 5 ohm source; 20-33 VAC with 0.5 ohm. VA = Vrms x Irms, steady state. "
           "Calculations, not measurements. Tags: [B] bounded by a datasheet limit or set point, [E] estimate.\n")
 
@@ -150,11 +170,19 @@ def main():
     print("\n## 2. Rail power allowed by each cap\n")
     print("| Cap | " + " | ".join(f"{v} VAC" for v, _ in SUPPLIES) + " | Allowed rail W (min) |")
     print("|---" * (len(SUPPLIES)+2) + "|")
-    caps = {}
+    caps = {}; caps_raw = {}
     for tgt in (3.0, 2.5, 2.0):
         ps = {v: p_for_va(tgt, v, s) for v, s in SUPPLIES}
-        caps[tgt] = min(ps.values())
-        print(f"| {tgt:.1f} VA | " + " | ".join(f"{ps[v]:.3f}" for v, _ in SUPPLIES) + f" | **{caps[tgt]:.3f}** |", flush=True)
+        caps_raw[tgt] = min(ps.values())
+        caps[tgt] = derate(caps_raw[tgt])
+        print(f"| {tgt:.1f} VA | " + " | ".join(f"{ps[v]:.3f}" for v, _ in SUPPLIES) + f" | **{caps_raw[tgt]:.3f}** |", flush=True)
+    print(f"\n**TX reserve (v0.2, Q-B2).** The throttle cannot starve the rest of the board, so sustained Wi-Fi TX above the line share "
+          f"adds to the line draw. The set point keeps a reserve for a sustained TX airtime of D = {TX_RES_D*100:.0f} % (any window >= 200 ms) "
+          f"at 21 dBm: P_set = (P_allowed - D x P_burst) / (1 - D), P_burst = REST awake with continuous TX = {P_TXBURST:.3f} W "
+          f"[E: average-power approximation of the bursty line current].\n")
+    print("| Cap | Allowed rail W | Set-point rail W after the TX reserve |\n|---|---|---|")
+    for tgt in (3.0, 2.5, 2.0):
+        print(f"| {tgt:.1f} VA | {caps_raw[tgt]:.3f} | **{caps[tgt]:.3f}** |")
 
     print("\n## 3. Throttle set point (total VBUCK current)\n")
     print("Error budget, worst-case linear sum:\n")
@@ -216,12 +244,7 @@ def main():
         e1 = e_store(n, c, V_TOP[0], V_CUT, 0.63)*ETA_BOOST
         ok = "yes" if e1 >= need[3.0][0] else ("new only" if e0 >= need[3.0][0] else "no")
         print(f"| {key} | {lab} | {fit} | {e0:.0f} | {e1:.0f} | {ok} (margin {e1-need[3.0][0]:+.0f} J) | {'%.2f' % pr if pr else 'n/a'} | {src} |")
-    print("\nLithium-class options (specialist review required before any use; hardware-design skill):\n")
-    print("| Key | Store | Fit | Window V | J new (nominal C) | J at C x 0.8 [E] | Notes |\n|---|---|---|---|---|---|---|")
-    for key, lab, n, c, dz, fit, note, vt, vc in HYBRIDS:
-        e0 = e_store(n, c, vt, vc, 1.0)*ETA_BOOST
-        e1 = e_store(n, c, vt, vc, 0.8)*ETA_BOOST
-        print(f"| {key} | {lab} | {fit} | {vc:.1f}-{vt:.1f} | {e0:.0f} | {e1:.0f} | {note}; max top {vt:.1f} V because V_BR 3.33 V - RON drop |")
+    print("\nLithium-class options H1/H2: **rejected** by the lead (#6 ruling 7636666456, no lithium). Not evaluated further.")
 
     print("\n## 7. Recovery (C) and busy hour (B) for S5 and S4 at end of life, 3.0 VA\n")
     imin = lim[3.0][0]
@@ -265,56 +288,82 @@ def main():
     print(f"- Charger dissipation, worst (store at cut-off): ({vbr_unthr+0.1:.2f} - {V_CUT:.2f}) x {I_CHG[2]:.3f} = {(vbr_unthr+0.1-V_CUT)*I_CHG[2]:.3f} W; average over a recharge ~ {(vbr_unthr+0.1-1.75)*I_CHG[1]:.3f} W.")
     print("- V_SYS: unchanged from Gate 2a (U2 still fed straight from VBUCK; R_TOT sits inside the buck FB loop).\n")
 
-    print("## 9. Low line (Q-E24 condition 1): bus valley at 17.5 VAC\n")
-    print("Bus valley = envelope.lowline (17.5 VAC, C -20 %, R_S +5 %, 5 ohm source, worst of 50/60 Hz). The shed comparator "
-          "(U78) sees the valley; its threshold band is 16.95-19.05 V (parts-selection 14.4.2). Foldback target: valley >= 19.05 + 1.0 V.\n")
-    print("| Rail state | Rail W | V_bus valley V | vs 19.05 V | vs 20.05 V |\n|---|---|---|---|---|")
-    cases = [("Rail at the 3.0 VA cap (no foldback)", lim[3.0][2]*VBUCK_MAX),
-             ("Rail at the 2.0 VA cap", lim[2.0][2]*VBUCK_MAX),
+    print("## 9. Low line at 17.5 VAC, 60 Hz (Q-E24 condition 1, Q-B4)\n")
+    print(f"Bus valley = envelope.lowline (17.5 VAC, 60 Hz, C -20 %, R_S +5 %, source 5.0 ohm; 5.7 ohm sensitivity = "
+          f"PTC1 R1max 1.7 ohm instead of 1.0 ohm with the wiring allowance unchanged). "
+          f"V_LL falling band (v0.2, computed): **{VLL_LO:.2f}-{VLL_HI:.2f} V** = 18.00 V x (1 +- {VLL_ERR*100:.2f} %), "
+          f"falling edge a further -{VLL_HYS*100:.2f} % (REF3125 0.2 %, 0.1 % divider pair, TLV7011 VIO 8 mV max and "
+          f"VHYS 15 mV max at the 2.5 V node; SBOS990B). This replaces the +-5.8 % allocation (16.95-19.05 V).\n")
+    print("| Rail state | Rail W | Valley 5.0 ohm | Valley 5.7 ohm | vs V_LL top |\n|---|---|---|---|---|")
+    cases = [("Rail at the 3.0 VA cap set point (no foldback)", caps[3.0]),
              ("REST dark", REST_DARK), ("REST awake (branch folded back to 0)", REST_AWAKE),
              ("REST awake + hold-up recharge", REST_MAX),
-             ("REST awake, TX 21 dBm continuous (Gate 2a convention)", REST_AWAKE - L["TXAVG"][0] + TX_mA(0.377)),
-             ("REST awake, TX_CAP 15 continuous", REST_AWAKE - L["TXAVG"][0] + TX_mA(0.265))]
+             ("REST awake, TX 21 dBm continuous", P_TXBURST)]
     for nm, pw in cases:
-        v = lowline(pw, C_BULK)[0]
-        print(f"| {nm} | {pw:.3f} | {v:.2f} | {v-19.05:+.2f} | {v-20.05:+.2f} |", flush=True)
-    lo, hi = 0.2, 2.0
-    for _ in range(18):
-        m = (lo+hi)/2
-        if lowline(m, C_BULK)[0] >= 20.05: lo = m
-        else: hi = m
-    print(f"\nLargest rail at 17.5 VAC with valley >= 20.05 V: **{lo:.3f} W**; branch share after REST awake: {lo-REST_AWAKE:+.3f} W; "
-          f"after REST awake + hold-up recharge: {lo-REST_MAX:+.3f} W.")
+        v5 = lowline(pw, C_BULK)[0]; v57 = lowline(pw, C_BULK, rsrc=5.7)[0]
+        print(f"| {nm} | {pw:.3f} | {v5:.2f} | {v57:.2f} | {min(v5, v57)-VLL_HI:+.2f} |", flush=True)
 
-    print("\n### 9b. Foldback from the shed divider tap (proposal)\n")
-    print("Foldback zero point V_FB0 = 1.05 x V_LL, from the same 0.1 % divider tap and VREF as U78, so the two thresholds track. "
-          "V_LL band 16.95-19.05 V -> V_FB0 17.80-20.00 V (relative error between them taken as +-0.5 % [E: comparator offsets, "
-          "second divider]). Branch line power at 17.5 VAC, 5 ohm source = largest rail with valley >= V_FB0, minus REST.\n")
-    st5 = [s for s in STORES if s[0] == "S5"][0]
-    e5 = e_store(st5[2], st5[3], V_TOP[0], V_CUT, 0.63)*ETA_BOOST
-    print("| V_LL corner | V_FB0 V | Largest rail W | Branch W awake | Branch W dark | L_min carried? | Floor seconds on S5 at EOL (from Full) | Dark recharge S5 (C_max) min |")
+    print("\n### 9b. Q-B4: L_min carried by the line, buffer depleted, steady 17.5 VAC\n")
+    print(f"Foldback ramp from the shed divider tap: zero at V_FB0 = {FB0_K} x V_LL, full I_CAP at {FB1_K} x V_LL, same VREF and "
+          f"0.1 % tap as U78 so it tracks V_LL; relative error +-{FB_REL*100:.1f} % [E: second TLV/OPA offset, 0.1 % resistors]. "
+          f"Worst case uses the top of the V_LL band, so V_FB0 = {VLL_HI*FB0_K*(1+FB_REL):.2f} V. The equilibrium sits on the ramp; "
+          f"branch line power is taken (conservatively) as the largest rail whose valley stays >= V_FB0, minus REST. "
+          f"Store empty: the TPS61021A is off (BUF_LOW), the BQ25173 is gated off by U95 (V_BR < 3.17 V on the ramp), so the "
+          f"LED driver is fed from the line only. L_min = {LED_LMIN} mA LED (ux-wake-buffer 5.2, ~80 cd/m2 through the cover [E]); "
+          f"need at the branch = {led_w(LED_LMIN):.3f} W at V_BR = {lmin_line_w():.3f} W of VBUCK power "
+          f"(branch current x VBUCK_max, V_BR {V_BR_LMIN:.2f} V).\n")
+    print("| Source ohm | REST state | V_FB0 worst V | Largest rail W | Branch W (VBUCK side) | Need W | Margin W | L_min carried? |")
     print("|---|---|---|---|---|---|---|---|")
-    for nm, vll in (("bottom 16.95", 16.95), ("nominal 18.0", 18.0), ("top 19.05", 19.05)):
-        vfb = vll*1.05*1.005
+    vfb = VLL_HI*FB0_K*(1+FB_REL)
+    qb4 = {}
+    for rsrc in (5.0, 5.7):
         lo, hi = 0.2, 2.0
         for _ in range(18):
             m = (lo+hi)/2
-            if lowline(m, C_BULK)[0] >= vfb: lo = m
+            if lowline(m, C_BULK, rsrc=rsrc)[0] >= vfb: lo = m
             else: hi = m
-        lo = min(lo, lim[3.0][2]*VBUCK_MAX)
-        bw = max(0.0, lo - REST_AWAKE); bd = max(0.0, lo - REST_DARK)
-        lmin_ok = bw*V_SUP_MIN/VBUCK_MIN >= led_w(LED_LMIN)
-        drain = max(1e-9, led_w(LED_FLOOR) - bw*V_SUP_MIN/VBUCK_MIN)
-        secs = e5/drain - 10
-        ich = min(I_CHG[0], bd/VBUCK_MIN)
-        t = st5[2]*st5[3]*1.3*(V_TOP[2]-1.1)/ich/60 if ich > 0 else float("inf")
-        print(f"| {nm} | {vfb:.2f} | {lo:.3f} | {bw:.3f} | {bd:.3f} | {'yes' if lmin_ok else 'no'} | {secs:.0f} | {t:.1f} |", flush=True)
+        lo = min(lo, caps[3.0])
+        for nm, rest in (("awake, hold-up recharge inhibited (CHG_INH, 9c)", REST_AWAKE),
+                         ("awake + hold-up recharge (cell below ready)", REST_MAX),
+                         ("awake, TX at the 5 % airtime limit, recharge inhibited", REST_AWAKE + (TX_RES_D - 0.02)*TX_mA(0.377)),
+                         ("awake + recharge + TX at the 5 % limit", REST_MAX + (TX_RES_D - 0.02)*TX_mA(0.377))):
+            bw = lo - rest
+            need_w = lmin_line_w()
+            qb4[(rsrc, nm)] = bw - need_w
+            print(f"| {rsrc:.1f} | {nm} | {vfb:.2f} | {lo:.3f} | {bw:.3f} | {need_w:.3f} | {bw-need_w:+.3f} | "
+                  f"{'yes' if bw >= need_w else 'NO (gap)'} |", flush=True)
+    print("\nTPS61169 constant-power collapse check: the driver draws constant power, so when the branch current is limited "
+          "the driver input current rises as V_BR falls. On the ramp the throttle sets the branch current, not V_BR; the "
+          "check is that the branch current at the equilibrium (Branch W / VBUCK_max) is at least the L_min input current "
+          f"at V_BR {V_BR_LMIN:.2f} V. That is the same inequality as the table, so 'yes' rows have no collapse.\n")
 
+    print("### 9c. Firmware low-line hold-up charge inhibit (#6 ruling f)\n")
+    print(f"CHG_INH is asserted by firmware when the V_bus valley (ADS7953 CH1, min over each 100 ms) is < {V_CI_ON:.1f} V "
+          f"for 1 s and released when it is > {V_CI_OFF:.1f} V for 10 s. Exception: CHG_INH is released whenever V_CELL "
+          "(CH10) is below 'ready' (2.39 V), so the cell has priority and the UI folds back instead. "
+          "VAC at which the valley crosses each threshold, 60 Hz, C -20 %, R_S +5 %:\n")
+    print("| Rail state | Source ohm | VAC at valley = enter | VAC at valley = exit | Hysteresis VAC |\n|---|---|---|---|---|")
+    def vac_for(pw, target, rsrc):
+        lo, hi = 15.0, 33.0
+        for _ in range(18):
+            m = (lo+hi)/2
+            if lowline(pw, C_BULK, vrms=m, rsrc=rsrc)[0] >= target: hi = m
+            else: lo = m
+        return hi
+    for nm, pw in (("at the 3.0 VA cap set point", caps[3.0]), ("REST_MAX (branch folded back)", REST_MAX)):
+        for rsrc in (0.5, 5.0):
+            a = vac_for(pw, V_CI_ON, rsrc); bq = vac_for(pw, V_CI_OFF, rsrc)
+            print(f"| {nm} | {rsrc} | {a:.2f} | {bq:.2f} | {bq-a:.2f} |", flush=True)
+    print(f"\nThe enter threshold {V_CI_ON:.1f} V is above the V_LL band top {VLL_HI:.2f} V by {V_CI_ON-VLL_HI:.2f} V, so the "
+          "hold-up recharge is removed before the shed comparator and the foldback ramp act; the exit threshold leaves "
+          f"{V_CI_OFF-V_CI_ON:.1f} V hysteresis on the measured valley (ADS7953 + divider error <= 0.1 V [E]).\n")
     print("\n## 10. Boot and return windows at the cap (bulk inrush is ahead of the throttle)\n")
+    print("Windows start at t = 0 and include the bulk inrush (Gate 2a convention). Ruling #3 7636665849 measures the cap "
+          "from 1 s after power-up with no rms window: see foldin.out.md section 1 (2.92 VA worst).\n")
     print("| Cap | Rail W at cap | Return VA 200 ms | Return VA 10 s |\n|---|---|---|---|")
     for tgt in (3.0, 2.0):
         pw = lim[tgt][2]*VBUCK_MAX
-        rr = ret(pw, C_BULK)
+        rr = ret(pw, C_BULK, freqs=FREQS)
         print(f"| {tgt:.1f} VA | {pw:.3f} | {rr['va_0.2']:.2f} | {rr['va_10.0']:.2f} |", flush=True)
 
 if __name__ == "__main__":

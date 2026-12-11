@@ -16,12 +16,13 @@ from this directory:
 `envelope.py`. `buffer.py` (issue #6) also imports it and takes the step count as an argument:
 
     docker run --rm -v $PWD:/w -w /w python:3.12-slim sh -c "python buffer.py 500 > buffer.out.md"
+    docker run --rm -v $PWD:/w -w /w python:3.12-slim sh -c "python foldin.py > foldin.out.md"
 
 ## Current (v0.4)
 
 | File | Finding | What it does |
 |---|---|---|
-| `envelope.py` | F7, F3 | One bridge model with every rail term tagged **B** (bounded by a datasheet maximum) or **E** (estimate). Envelope = all terms at max: LED 140 mA × Vf max 6.8 V / 0.85, TX 21 dBm 11b 377 mA + 10 %, charging at ICHG +20 %. Steady VA (24/30 VAC, 50/60 Hz, C ±20 %, R_S ±5 %, η 0.80), 200 ms and 10 s return windows from an empty bulk cap at 30 VAC, the 17.5 VAC low-line bus (5 Ω source), terminal peak, and the lowest supply for PF max / P1(g). Both cap fits. |
+| `envelope.py` | F7, F3 | One bridge model with every rail term tagged **B** (bounded by a datasheet maximum) or **E** (estimate). Envelope = all terms at max: LED 140 mA × Vf max 6.8 V / 0.85, TX 21 dBm 11b 377 mA + 10 %, charging at ICHG +20 %. Steady VA (24/30 VAC, 50/60 Hz by default; `freqs` argument added in v0.6, 60 Hz is the supported input, C ±20 %, R_S ±5 %, η 0.80), 200 ms and 10 s return windows from an empty bulk cap at 30 VAC, the 17.5 VAC low-line bus (5 Ω source), terminal peak, and the lowest supply for PF max / P1(g). Both cap fits. |
 | `lowline_dyn.py` | F3 | Abrupt sag 24 → 17.5 VAC at 12 phases, with and without the hardware low-line shed (V_LL 16/17/18 V); steady state with the shed; start-up at 17.5 VAC with reset defaults; the supply at which the shed may act. |
 | `lowline_band.py` | F3 | Abrupt sag with V_LL at the bottom of its tolerance band (18.0 V −5.8 % = 16.95 V; ±5.8 % is an allocated band, and the TLV7011 offset/hysteresis + divider + reference stack must be shown inside it at schematic); worst-case V_bus minimum and margin to PF max for both fits. Results: 330 µF 14.34 V (+0.43 V), 560 µF 15.51 V (+1.60 V). |
 | `pf_inrush.py` | F4 | PF crossing time and the FM15 de-energised backup bound for both fits; minimum bus input power that keeps 2.603 s; inrush energy, I²t and peak; PTC hold requirement from the envelope input current; PTC coordination bound. |
@@ -29,7 +30,8 @@ from this directory:
 | `holdup_e2.py` | F6 | Hold-up with explicit stage loads, cell ESR + Q_CELL resistance and η 0.85 at the coincident current; Eq. 4 boost-input check; true reserve after persist; stop constants; ready floor; B4 limit. |
 | `lowpk_ptc.py` | v0.5 ruling (Q-E23, G4) | Lowest terminal half-cycle peak at 17.5 VAC EMF / 5 Ω for every hardware-reachable state and the abrupt sag; candidate LOWPK thresholds with margin and DEAD window; option (b) supported minimum; AC-return clear time; max steady supply current (0.373 A) and downstream-short current vs PTC trip. Cited in parts-selection §15. |
 | `body_decay.py` | F1 | Inductive load-current decay after the output FETs open (TVS clamp at VBR min). |
-| `buffer.py` | #6 (line cap, UI buffer) | Allowed rail W per VA cap (3.0/2.5/2.0); throttle error budget and set point; TPS2553 backstop; REST loads; design points A/C/E and Q-W4; store trade (EDLC and lithium-class); recovery C and busy-hour B for S2/S4/S5; branch-node margins and dissipation; 17.5 VAC valley and the foldback proposal; return windows. Imports `envelope.py`. Run `python buffer.py 500` (≈ 2 min). Cited in `docs/energy-buffer.md`. |
+| `buffer.py` | #6 (line cap, UI buffer) | Allowed rail W per VA cap (3.0/2.5/2.0); throttle error budget and set point; TPS2553 backstop; REST loads; design points A/C/E and Q-W4; store trade (EDLC and lithium-class); recovery C and busy-hour B for S2/S4/S5; branch-node margins and dissipation; 17.5 VAC valley and the foldback proposal; return windows. v0.2: **60 Hz only**, 5 % TX reserve in the set point, RILIM 76.8 k, computed V_LL band, Q-B4 table (§9b) and CHG_INH thresholds (§9c). Imports `envelope.py`. Run `python buffer.py 500` (≈ 2 min). Cited in `docs/energy-buffer.md`. |
+| `foldin.py` | #3/#6 fold-in rulings | §1 cap from 1 s after a cold start (Q-B2), 17.5–33 VAC, with single fault; §2 PTC1 candidates at 5 °C trip / 40 °C hold; §3 LOWPK at the capped rail (5.0 / 5.7 Ω); §4 lowline_band P1(g) recheck with the computed V_LL band. 60 Hz. Imports `envelope.py`. Cited in parts-selection §16. |
 
 ## Superseded (v0.3; do not cite)
 

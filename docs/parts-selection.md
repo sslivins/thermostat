@@ -1,4 +1,4 @@
-# Parts selection v0.5 (Gate 2a)
+# Parts selection v0.6 (Gate 2a)
 
 Status: **proposed** (hw-electronics, issue #3). Baseline: `main` @ 0befcca
 (power-architecture v7.6, architecture, bench-plan v8.6, control-spec
@@ -7,6 +7,27 @@ v13.8.1, ux-direction v10.9). Mechanical input: `mech/g2a-concept` @ dfdf575
 not change any Gate 1 decision itself; where a real part conflicts with
 one, the conflict is listed in §12 as a question for the lead, and the
 v0.4 proposed Gate 1 changes are G1–G6 in §14.
+
+v0.6 changes from v0.5 (45afacd): **fold-in of #6, §16.** hw/g2a-buffer
+(energy-buffer v0.2) is merged here, so #3 and #6 are one revision-matched
+package (lead #3 7636665849, #6 7636666456 and follow-ups (a)–(h)).
+- §16.1 **60 Hz only**; 50 Hz is unsupported.
+- §16.2 PTC1 → **MF-MSMF035/60X** (ruling option (b), datasheet caveat).
+  Options (a) and (c) assessed and not brought.
+- §16.3 V_LL band computed: **17.82–18.13 V** (was 16.95–19.05 V).
+- §16.4 Cap from 1 s: worst **2.92 VA**, single fault **4.90 VA**; LOWPK
+  margin at the capped rail +1.29 V.
+  Firmware limits: TX airtime ≤ 5 % (any ≥ 200 ms window); Q-B4 gap
+  ≤ 0.04 W during cell recharge at 17.5 VAC needs an LED cap ≤ 0.78 × L_min.
+- ADS7953 CH0–CH15 map: interface-contract §11a (2 spares, v2-reserved).
+- BOM: PTC1 MF-MSMF035/60X-2; RILIM 76.8 k; V_CELL divider; RTV staking
+  (MISC8). E all-in .62 / .19 / .09 at qty 2 / 10 / 100.
+- §16.5 **V_CELL on ADS7953 CH10** and the low-line charge inhibit.
+- §16.6 Layout (a)–(e): S31 module moves to the back top band.
+- Superseded by §16: §2.1 PTC1 row, §9 and §15.4 PTC pick and hold
+  numbers (0.373 A steady is now ≤ 0.171 A with the cap), §14.4.2 V_LL
+  band, the 50 Hz corners in every v0.4/v0.5 table (still valid as
+  conservative bounds).
 
 v0.5 changes from v0.4 (dcea504): **ruling follow-up, §15** (lead #3
 comment 7634817587).
@@ -130,7 +151,7 @@ references and DNP status: `hardware/bom/bom-v0.csv`.
 | Wall terminal J1 (plate board) | 7 positions | **WAGO 2601-3107** (lead ruling) | 3.5 mm push-in THR [datasheet not retrieved] | WAGO 2604-3107 (LCSC 0) | 8.27 / 6.57 | LCSC 25: thin (§10) |
 | Plate-to-body contacts J2 | 7 circuits + 2 detect; R/C up to 2.35 A | **Mill-Max 0951-0-15-20-71-14-11-0 ×9** | 8 A at 30 °C rise, 6.4 A derated, 100k cycles, −55…+125 °C [maker web, 0951 series] | Mill-Max 0988-0-15-20-89-14-11-0 (11 A) | 1.27 | §11.2 |
 | F1 | 2.5 A time-lag | Littelfuse 454 series 2.5 A (`04542.50MR`, orderable code **unverified**) | 125 V [unverified] | Bel 0697H series | 0.32 / 0.25 (0454002.MR price as proxy) | Clearing at 10–20 A prospective is the open Gate 2 SOA item |
-| PTC1 | **hold ≥ 0.35 A at 40 °C**, trip ≤ 0.9 A, ≥ 60 V | Bourns MF-MSMF050/60X-2 | 60 V; hold 0.44 A at 40 °C; trip 1.00 A at 23 °C [MF-MSMF Rev BE 09/26] | Bourns MF-R050 (radial) | 0.37 / 0.27 | **Q-E3, §9** |
+| PTC1 | hold ≥ 0.29 A at 40 °C (single fault under the 3.0 VA cap); trips at the 1.04 A minimum short current over 5–40 °C; ≥ 60 V | **Bourns MF-MSMF035/60X** (v0.6, §16.2) | 60 V, 10 A Imax; hold 0.40 / 0.35 / 0.30 A at 0 / 23 / 40 °C; trip 0.70 A at 23 °C; R1max 1.7 Ω [MF-MSMF Rev BE 09/26] | Bourns MF-MSMF030/60X (fails the single-fault hold at 40 °C; not admitted) | 0.37 / 0.27 [E: same series price] | **§16.2**; trip vs temperature is derived, not tabulated |
 | Bridge D1–D4 | ≥ 100 V Schottky | onsemi MBRA1H100T3G | 100 V, 1 A, SMA | onsemi MBRS2H100T3G (2 A, proposed in §9) | 0.21 / 0.17 | LCSC 10 545 |
 | TVS_in | ≥ 45 V | Bourns SMBJ45CA | VRWM 45 V, VC ≈ 72.7 V | Littelfuse SMBJ45CA | 0.02 | |
 | Master TVS | SMBJ48CA | Littelfuse SMBJ48CA | 48 V, 600 W | Bourns | 0.05 / 0.04 | |
@@ -161,7 +182,7 @@ references and DNP status: `hardware/bom/bom-v0.csv`.
 
 | Block | Design | Chosen MPN | Ratings | Alternate | Price | Notes |
 |---|---|---|---|---|---|---|
-| External ADC | ≥ 12 ch, 12 bit, SPI | **TI ADS7953SDBTR** | 16 ch, 1 MS/s; REFP 2.0–3.0 V, 2.5 V nominal [SLAS605C] | ADS7952 | 7.85 / 5.04 | |
+| External ADC | ≥ 12 ch, 12 bit, SPI | **TI ADS7953SDBTR** | 16 ch, 1 MS/s; REFP 2.0–3.0 V, 2.5 V nominal [SLAS605C] | ADS7952 | 7.85 / 5.04 | **14 used + 2 spare** (CH11, CH15, both v2-reserved); map in interface-contract §11a |
 | ADC reference | **2.5 V (Q-E2 ruling)** | **TI REF3125AIDBZR** | 2.500 V ± 0.2 %, 20 ppm/K max | REF3025AIDBZR (LCSC 6), REF3325AIDBZR (10 901) | 0.87 / 0.65 | LCSC 28 112. §8. |
 | TS buffers + V_OFS | ≤ 1 nA, ± 1 mV | **TI OPA4388IPWR ×2** (Q-E5 accepted) | Vos ± 8 µV, Ib ± 500 pA [SBOS777D] | — | 3.75 / 3.18 | 7 of 8 used |
 | TS strings, 6 × 25 MΩ | ± 0.5 % | **Vishay MCA1206MD5004BP500 ×5 per string (30)** | 5 MΩ ± 0.1 % 25 ppm | Susumu RG3216P-5004-B-T5 | 0.34 / 0.25 | ratio 1/26 (§8) |
@@ -177,7 +198,7 @@ references and DNP status: `hardware/bom/bom-v0.csv`.
 | Status registers ×2 | 74HC165 | TI SN74HC165PWR | [SCLS116H] | SN74LV165APWR | 0.33 / 0.26 | BODY_OK on a spare bit |
 | Temp / RH | SHT4x | **Sensirion SHT45-AD1B-R2** | [datasheet not retrieved] | SHT41-AD1B-R2 | 3.45 | 25 mm from heat (§11.5) |
 | Ambient light | ALS | TI OPT3001DNPR | [SBOS681C] | **Vishay VEML7700-TT on a second footprint (DNP)** | 1.95 / 1.53 | §10 |
-| Proximity / occupancy | PIR | **Panasonic EKMB1303111K** (#6: wide-angle, 6 µA, always on; energy-buffer §9) | lens height [unverified]; thin stock | Panasonic EKMC1603111 (same footprint; 170 µA, not 1 µA) | 15.92 (TME 2026-12-11) | RS 3, TME 1 |
+| Proximity / occupancy | PIR | **Panasonic EKMB1303111K** (#6: wide-angle, 6 µA, always on; energy-buffer §9) | 12 m, WL series, 6 µA, white lens (Panasonic model page, 2026-12-11); 102° × 92° [Newark listing; Panasonic datasheet download timed out, **unverified**]; lens height [unverified]; thin stock | Panasonic EKMC1603111 (same footprint; 170 µA, not 1 µA) | 15.92 (TME 2026-12-11) | RS 3, TME 1 |
 | Backlight | boost LED driver | TI TPS61169DCKR | [SNVSA40B] | TPS61160ADRVR | 0.49 / 0.38 | Newhaven LED 6.1 V / 140 mA |
 | Recovery button | side-actuated | **Alps Alpine SKRTLAE010** | side push 4.5 × 3.4 × 3.3 mm, 1.63 N, 100k cycles, −40…+90 °C [distributor listing] | Panasonic EVQP7C01P (second footprint) | 0.14 / 0.12 | §11.4 |
 | Antenna | — | **Taoglas FXP73.07.0100A** (U.FL flex) | 2.4 GHz [datasheet not retrieved] | Molex 1461530050 (2.4/5 GHz flex, 34.9 × 9 mm, LCSC 43) | 6.75 | §11.3 |
@@ -2249,3 +2270,237 @@ soaked at 0 °C; and steady 0.373 A at 40 °C ambient for 4 h. Pass: trip
 on the fault within a time set from the AC03 overload data at schematic;
 no trip in the hold run. If the lead prefers, the alternative is a
 thermal cut-off on R_S (part not yet chosen).
+## 16. Fold-in of #6 (v0.6)
+
+Rulings: lead #3 comment 7636665849 and #6 comment 7636666456. Follow-ups
+(a)–(e) come from mechanical (#6 7636734101) and (f)–(h) from the firmware
+round (#6 after 7636769892). The buffer study (`docs/energy-buffer.md`
+v0.2) is now part of this package. Calculations:
+`hardware/power/buffer.py` → `buffer.out.md`, and
+`hardware/power/foldin.py` → `foldin.out.md` (both 60 Hz, run on
+builder.mi in `python:3.12-slim`, 2026-12-11). These are calculations,
+not measurements.
+
+### 16.1 Line frequency
+
+**60 Hz only. 50 Hz is unsupported** (ruling 5). It is not a tested or
+claimed input; both sites are 60 Hz. `envelope.py` gains a `freqs`
+argument (default unchanged), and every v0.6 result uses 60 Hz. Earlier
+tables that took the worst of 50/60 Hz stay valid as conservative bounds
+and are not re-run. Interface-contract §11 and the bench delta record the
+60 Hz-only scope.
+
+### 16.2 PTC1: option (b), MF-MSMF035/60X
+
+Ruling 1 asks for one of three options, with 5 °C as the low end of
+ambient and no estimated thermal coupling.
+
+**(a) R_S and the bridge survive 1.08 A indefinitely at 40 °C.**
+Infeasible. R_S would dissipate 1.08² × 8.61 = **10.0 W** continuously,
+against 3 W for AC03. A resistor rated for that (a ≥ 20 W chassis-mount
+part on a heatsink) inside a thermostat would load the sensor and the
+enclosure. Not brought.
+
+**(c) A fuse or e-fuse.** Not brought. An e-fuse after the bridge
+doesn't cover a bridge short. The 60 V e-fuses (TI TPS1663, TPS26600)
+would also need datasheet review, and TI PDFs were not retrievable this
+round. A time-lag fuse ahead of the bridge would have to hold 0.29 A
+(single fault) and clear 1.04 A, a ratio of 3.6. I could not show that
+from a primary datasheet: the Littelfuse and Bel pages returned 403. If
+the lead prefers (c), it needs a retrieved datasheet first.
+
+**(b) A PTC that trips at the minimum fault current over 5–40 °C.**
+Proposed: **Bourns MF-MSMF035/60X** (1812, 60 V, I_max 10 A; MF-MSMF
+datasheet Rev BE 09/26).
+
+| | MF-MSMF030/60X | **MF-MSMF035/60X** | MF-MSMF050/60X (v0.5) |
+|---|---|---|---|
+| I_hold 0 / 23 / 40 °C | 0.36 / 0.30 / 0.26 A | **0.40 / 0.35 / 0.30 A** | 0.59 / 0.50 / 0.44 A |
+| I_trip at 23 °C | 0.60 A | **0.70 A** | 1.00 A |
+| R1max | 3.0 Ω | **1.7 Ω** | 1.0 Ω |
+| Trip at 5 °C (derived) | 0.69 A | **0.78 A** | 1.14 A |
+| Minimum short current (17.5 VAC, R_S +5 %, 5 Ω + R1max) | 0.96 A | **1.04 A** | 1.09 A |
+| Trip margin at 5 °C | +38 % | **+33 %** | **−5 % (fails)** |
+| Hold at 40 °C vs normal 0.171 A | ok | **ok (+75 %)** | ok |
+| Hold at 40 °C vs single fault 0.291 A (5.1 VA bound) | **fails** | **ok (+0.009 A)**; +0.022 A against the modelled 4.86 VA | ok |
+
+- **Datasheet gap (must be accepted or closed).** The MF-MSMF datasheet
+  tabulates **I_hold** against ambient (−40 to 85 °C). It gives
+  **I_trip only at 23 °C**. The 5 °C trip above is I_hold(5 °C) × the
+  23 °C trip/hold ratio (2.0). That follows Bourns's thermal-derating
+  practice, but it is **not a datasheet guarantee**. Linear
+  interpolation between 0 and 23 °C gives I_hold(5 °C) = 0.389 A. Even
+  at −40 °C the derived trip is 1.00 A, still below 1.04 A. The derived
+  margin tolerates a trip/hold ratio up to 2.67 at 5 °C.
+  **Close it with:** written confirmation from Bourns, or bench P-PTC at
+  5 °C. If the lead requires a tabulated guarantee, no MF-MSMF part meets
+  (b) as worded.
+- **Why the hold requirement could drop.** With the 3.0 VA cap holding
+  from 1 s (§16.4), the steady input is ≤ 3.0 / 17.5 = **0.171 A**,
+  replacing v0.5's 0.373 A at full envelope. Single fault (throttle FET
+  shorted, TPS2553 backstop at I_OS max) is ≤ 5.1 VA → **0.291 A** at
+  17.5 VAC; modelled at 4.86 VA → 0.278 A. The 40 °C hold of 0.30 A covers
+  both. The margin over the 5.1 VA bound is thin (+0.009 A). The board's
+  internal ambient is ≤ 40 °C at the 25 °C room basis [E, TH2].
+- **R1max 1.0 → 1.7 Ω.** The 5 Ω low-line source corner includes PTC1,
+  so the transformer and wiring allowance falls from 4.0 to 3.3 Ω. A
+  5.7 Ω sensitivity (wiring unchanged) is run throughout. LOWPK at the
+  capped rail keeps **+1.29 V** at 5.7 Ω (§16.4). Q-B4 at 5.7 Ω is in
+  §16.4.
+- **R_S during the time to trip.** At the minimum short current R_S
+  dissipates 9.3 W until PTC1 trips. Time to trip at 1.04 A is not
+  tabulated (0.15 s at 8 A). The AC03 short-time overload rating for
+  that duration is **not on file** (Q-E21 stays open). At 30 VAC the
+  short is ≈ 3.2 A, and the trip is faster than with the MSMF050.
+- **Bench P-PTC (revised).** Run with the board soaked at **5 °C**: a
+  bulk short via a current-limited switch at 17.5 VAC behind 5 Ω (plus
+  1.7 Ω sensitivity) must trip; record the time to trip. Soaked at
+  **40 °C**: 0.29 A rms steady (single-fault rail) must not trip in
+  30 min. Pass/fail limits are in the bench delta.
+- **Cut-off bounds (v0.5 §15.4) are unchanged.** ACS taps R and C
+  upstream of PTC1. A tripped MSMF035 (R_tripped higher than the
+  MSMF050's) passes even less power.
+- **Withdrawn:** the v0.5 proposal of an R_S → PTC1 thermal coupling (no
+  estimated coupling, per the ruling).
+
+### 16.3 V_LL band, computed
+
+The U78 shed comparator (TLV7011) compares the 0.1 % divider tap with
+the 2.5 V REF3125. Its stack:
+
+| Term | Value | Source |
+|---|---|---|
+| REF3125 initial accuracy | ±0.2 % | parts-selection §2.3 |
+| Divider ratio (two 0.1 % parts) | ±0.2 % | |
+| TLV7011 VIO | ±8 mV max at a 2.5 V node = ±0.32 % | TLV7011 datasheet (SBOS990B) |
+| TLV7011 VHYS | 15 mV max, half below on the falling edge = −0.30 % | same |
+
+Falling threshold: **17.82–18.13 V**, against the v0.4 allocation of
+16.95–19.05 V. The foldback zero point becomes **V_FB0 = 1.02 × V_LL**
+(18.55 V worst at the band top with ±0.3 % relative error [E]); it was
+1.05 × V_LL. P1(g), V_bus ≥ PF max + 0.4 V after an abrupt sag at 60 Hz:
+**15.04 V, +1.13 V** at either band bottom (foldin.out §4; full Gate 1
+envelope until the shed, which is conservative).
+
+### 16.4 Cap from 1 s, Q-B4 and LOWPK
+
+- **Q-B2 (ruling 3).** The cap is 3.0 VA steady in every state from 1 s
+  after power-up, with no rms window. Cold start (C_bulk from 0 V) with
+  the throttle at its top tolerance from t = 0, window 1–11 s:
+  **2.55–2.92 VA** over 17.5–33 VAC; single fault **4.60–4.90 VA**
+  (≤ 5.1). The first second (bulk inrush, ahead of the throttle) reaches
+  6.89 VA at 33 VAC; the ruling excludes it.
+  - **TX reserve.** REST is never starved, so sustained TX above the
+    REST allowance adds to the line. The set point now reserves
+    **D = 5 % TX airtime at 21 dBm** in any window ≥ 200 ms: rail set
+    point 1.271 → **1.232 W**, I_CAP max 0.3510 A, guaranteed line
+    1.130 W.
+  - **Firmware limit (to hw-firmware, Q-B7).** TX airtime ≤ 5 % in any
+    window ≥ 200 ms. Shorter bursts are transients inside the envelope.
+- **Q-B4 (ruling 2).** At a steady 17.5 VAC with the buffer depleted
+  (boost off, charger gated off), L_min (21 mA LED, ≈ 80 cd/m² [E]) needs
+  0.183 W of VBUCK power.
+
+  | Source | Recharge inhibited | + hold-up recharge (cell below ready) | TX at the 5 % limit, recharge inhibited | Both |
+  |---|---|---|---|---|
+  | 5.0 Ω | **+0.177 W** | +0.001 W | +0.136 W | **−0.040 W (gap)** |
+  | 5.7 Ω | **+0.137 W** | **−0.039 W (gap)** | +0.096 W | gap |
+
+  **Result:** L_min is carried at 17.5 VAC with the hold-up cell ready.
+  While the cell is below ready and recharging, which only happens after
+  an outage or at boot, L_min can't be guaranteed at the 5.7 Ω corner.
+  The gap is ≤ 0.04 W (≈ 20 % of L_min). Cell priority (§16.5) is
+  deliberate, so the UI dims below L_min for that interval, which lasts
+  until the cell reaches ready [E: ≤ 15 min at 50 mA charge].
+  The TPS61169 regulates LED current, so it won't dim on its own: an
+  unmet set point pulls V_BR to UVLO and the backlight drops out.
+  **Required firmware rule:** while the cell is below ready at low line,
+  cap the LED at **≤ 0.78 × L_min** (≈ 16 mA; ≤ 0.56 × L_min with TX at
+  the 5 % limit) [E]. **Lead/UX to accept** the dim interval or reopen
+  cell priority.
+- **LOWPK (Q-E23 band max 14.94 V) at the capped rail, 17.5 VAC, 60 Hz:**
+  +1.43 V (5.0 Ω) / +1.29 V (5.7 Ω); single fault +0.72 / +0.47 V.
+
+### 16.5 V_CELL sense and the low-line charge inhibit
+
+The existing V_SUP channel (CH2) is the TPS61094 SUP pin. It is
+separated from the cell by Q_CELL, so it doesn't see the cell while
+CHG_INH or SHED holds Q_CELL open. Firmware's concern is valid.
+
+- **V_CELL → ADS7953 CH10.** Taken at the cell + terminal, ahead of
+  Q_CELL.
+  - Divider: 249 kΩ over 750 kΩ, 0.1 %, 25 ppm (ratio 0.7508). The drain
+    on the cell is 2.5 µA.
+  - Filter: 100 nF C0G/X7R at the ADC pin. τ = 18.7 ms; charge sharing
+    with the ADS7953 sample capacitor is < 0.02 %.
+  - Full scale: 2.5 V × 0.75 = 1.88 V at the ADC, against 2.5 V REFP;
+    2.7 V cell rating = 2.03 V.
+  - Error: ±0.2 % ratio, ±0.2 % REF, ±1 LSB INL, so ≈ **±12 mV** at
+    the cell; ±20 mV is used.
+  - Test point TP_VCELL.
+- **"Cell ready" (prerequisite before closing any output; firmware
+  rule).** V_CELL ≥ **2.39 V** = ready; below **2.30 V** = not ready.
+  Thresholds are from power-architecture §3.4, and the 90 mV band is
+  the hysteresis. Read it with the charge current ≤ 50 mA. The ESR rise
+  while charging is ≤ 50 mA × ESR [ESR of SCCT30B156SRB unverified;
+  ≤ 10 mV at 0.2 Ω].
+- **Low-line charge inhibit (firmware, on CH1 V_bus).** The valley is
+  the minimum over each 100 ms.
+  - **Enter** CHG_INH when the valley is **< 20.0 V for 1 s**.
+  - **Exit** when the valley is **> 21.0 V for 10 s**.
+  - **Override:** CHG_INH is always released while V_CELL < 2.39 V, so
+    the cell has priority and the UI folds back.
+
+  Where the thresholds sit (60 Hz, C −20 %, R_S +5 %; buffer.out §9c):
+
+  | Rail | Source | Enter below | Exit above |
+  |---|---|---|---|
+  | At the cap | 0.5 Ω | 18.15 VAC | 18.79 VAC |
+  | At the cap | 5.0 Ω | 18.83 VAC | 19.46 VAC |
+  | REST_MAX | 0.5 Ω | 17.48 VAC | 18.14 VAC |
+  | REST_MAX | 5.0 Ω | 18.01 VAC | 18.66 VAC |
+
+  - The enter level is **1.87 V above the V_LL band top**, so the
+    inhibit acts before the foldback and the shed.
+  - The 1.0 V valley hysteresis is ≈ 0.64 VAC.
+  - No limit cycle in the dark at 17.5 VAC/5 Ω: the inhibited rail has a
+    21.12 V valley, and charging resumes at a 20.4 V valley [E], which
+    stays above enter. The 1 s / 10 s timers bound any toggling to one
+    cycle per 11 s.
+  - Reset default: CHG_INH pulled up (inhibit), per v0.5 §15.2.
+- **Bench:** the V_CELL calibration (two-point, against a DMM at the
+  cell) and the CHG_INH thresholds against a variac are added to the
+  bench delta.
+
+### 16.6 Layout follow-up (a)–(e)
+
+Details are in energy-buffer v0.2 §14 and interface-contract §7–§8.
+These are estimates on paper; layout (Gate 2b) closes them.
+
+- **(a) Heat sources** (buck, TPS61094, throttle, module, charger/boost)
+  fit at x ≤ +9 or y ≥ +36: about 13 cm² of footprints against about
+  40 cm² available. **The S31 module (18 × 20.5 × 3.2 mm) does not fit on
+  the front outside the panel at P40**, because the side strips are
+  ≈ 11 mm wide. It moves to the **back top band, x −20…+0.5,
+  y +33.8…+51.8**.
+- **(b) BT1** lies flat at lower left, x −50…−20, y −20…−7.5,
+  z 5.1–17.6. It is 2 mm from the wire bay and 17.5 mm from the moved
+  flex antenna. It fits.
+- **(c) Eaton HV1840 drawing: not retrieved** (Eaton, Mouser, TME and
+  Digi-Key returned 403 or empty pages). The length and diameter
+  tolerances are **unverified**. Two flags:
+  - The 18.0 mm slot equals the nominal diameter.
+  - A +2 mm length tolerance would put the can bottom at y −32, inside
+    the lower-right boss ring (top at −31).
+- **(d) NHD LED bar edge: not shown** on the NHD-4.0-480480AF-ASXP-CTP
+  drawing (rev "-", 09/03/2025). The FPC exits the ledge edge, so the
+  top edge is most likely (consistent with mechanical's keep-out), but
+  it is **unverified**.
+- **(e) Retention.** A strap does not fit: the under-panel gap is
+  1.2–1.7 mm. Proposed instead:
+  - RTV staking to the slot edges (DOWSIL 3145 RTV class [datasheet not
+    retrieved]);
+  - body-side cradle ribs (mechanical);
+  - formed leads.
+
+  The leads carry no load. BT1 is treated the same way.

@@ -1,25 +1,33 @@
-# bench-plan v8.8 delta: line cap and UI buffer (issue #6, proposed)
+# bench-plan v8.8 delta: line cap and UI buffer (issue #6, proposed, rev 2)
 
 This delta is proposed by hw-electronics and has not been applied. It builds
 on the v8.7 delta. All tests are on an isolated, current-limited bench
 supply with a human operator (bench-plan §1). No field equipment is
 involved. Nothing here is authorised to run until Stefan approves the
-revision and test scope.
+revision and test scope. **All tests are at 60 Hz; 50 Hz is unsupported and
+not tested.** Rev 2 applies the fold-in (energy-buffer v0.2,
+parts-selection v0.6 §16).
 
 | ID | Test | Procedure | Pass | Stop |
 |---|---|---|---|---|
-| P-CAP1 | Throttle set point | Variac 17.5 / 24 / 33 VAC, 50 and 60 Hz. Backlight at 140 mA, UI charger on (store at 1.0 V), TX continuous. Measure true VA at the terminals (power analyser, ≥ 10 s window after 60 s). | ≤ 3.0 VA at every point | > 3.3 VA, or V_SYS < 3.15 V |
-| P-CAP2 | Error budget | Measure R90, the INA186 output and the OPA388 reference on 3 boards. Compare I_CAP with 0.3439–0.3622 A. | inside the band | — |
-| P-CAP3 | Single fault | Short Q90 D-S (link pad). Repeat P-CAP1. | ≤ 5.1 VA; TPS2553 limits ≤ 0.410 A | > 5.5 VA or any part > 85 °C |
-| P-CAP4 | Return window | Remove AC for 10 s, then restore at 30 VAC. Record VA over 200 ms and 10 s. | ≤ 12.5 VA / 200 ms, ≤ 3.5 VA / 10 s (calc 11.92 / 3.36) | — |
-| P-BUF1 | Design point A | Store at Full (2.50 V). Floor brightness (78 mA) for 310 s at 24 VAC, cap at nominal. Log the store voltage (ADS7953 CH13) and the luminance through the cover. | Store > cut-off; luminance ≥ 300 cd/m² for 180 s | Store < 0.9 V |
+| P-CAP1 | Throttle set point | Variac 17.5 / 24 / 33 VAC, 60 Hz. Backlight at 140 mA, UI charger on (store at 1.0 V), TX at the 5 % airtime limit. Measure true VA at the terminals (power analyser, every 1 s window from 1 s after power-up, for 5 min). | ≤ 3.0 VA in every window | > 3.3 VA, or V_SYS < 3.15 V |
+| P-CAP2 | Error budget | Measure R90, the INA186 output and the OPA388 reference on 3 boards. | I_CAP inside 0.3332–0.3510 A | — |
+| P-CAP3 | Single fault | Short Q90 D-S (link pad). Repeat P-CAP1. | ≤ 5.1 VA; TPS2553 limits ≤ 0.392 A | > 5.5 VA or any part > 85 °C |
+| P-CAP4 | Cold start (Q-B2) | Bulk and hold-up cell discharged. Apply 17.5 (5 Ω), 24 and 33 VAC. Record VA per 1 s window from t = 1 s to 11 s; record the first-second peak for information. | ≤ 3.0 VA from 1 s (calc 2.55–2.92) | > 3.3 VA |
+| P-BUF1 | Design point A | Store at Full (2.50 V). Floor brightness (78 mA) for 310 s at 24 VAC, cap at nominal. Log the store voltage (CH13) and the luminance through the cover. | Store > cut-off; luminance ≥ 300 cd/m² for 180 s (calc margin +4 J at EOL) | Store < 0.9 V |
 | P-BUF2 | Design point C | From the UI floor, dark, 24 VAC. Time to Full. | ≤ 30 min (calc 14.4 min) | charger case > 70 °C |
 | P-BUF3 | Q-W4 | L_min (21 mA), store at the UI floor, 24 VAC, 15 min. | Store does not fall; brightness constant | — |
 | P-BUF4 | Q-W5 / shed | Force SHED (FX-LL) with the backlight on. | Backlight stays on from the store; charging stops; V_SYS unaffected | V_SYS < 3.15 V |
-| P-BUF5 | AC fail | Remove AC with the backlight on and the store full. | Backlight off within the Gate 1 sequence; no rise on VBUCK from the store; hold-up timing unchanged (P2) | any back-feed |
-| P-BUF6 | Low line + foldback | 17.5 VAC, 5 Ω source, awake, store full, then a 3 min session. | No SHED, no PF, no LOWPK; record the floor time (calc ≥ 118 s) | — |
+| P-BUF5 | AC fail / Q-B3 | Remove AC with the backlight on and the store full; repeat with the store empty and BT1 full. | Backlight off within the Gate 1 sequence; no rise on VBUCK or V_SUP from the store; V_BR stays at 0 from BT1; hold-up timing unchanged (P2) | any back-feed |
+| P-BUF6 | Low line + foldback | 17.5 VAC, 5 Ω and 5.7 Ω source, awake, store full, then a 3 min session. | No SHED, no PF, no LOWPK | — |
+| **P-QB4** | L_min at 17.5 VAC, buffer empty | Store at 0.9 V (BUF_LOW), 17.5 VAC behind 5.0 and 5.7 Ω, L_min set. (a) cell ready, CHG_INH asserted; (b) cell at 2.0 V recharging with the firmware brightness cap; (c) as (b) with TX at 5 %. 15 min each. | (a) LED 21 mA steady; (b)/(c) LED steady at the capped value, no dropout | V_BR at TPS61169 UVLO (flicker) |
+| **P-LL1** | V_LL band | Slow ramp of V_bus (DC injection at the tap, FX-LL) on 3 boards. | Falling threshold 17.82–18.13 V; V_FB0 / V_LL = 1.02 ± 0.3 % | — |
+| **P-VCELL** | V_CELL calibration | Two points (2.00 V and 2.50 V) with a DMM at the BT1 terminals vs ADS7953 CH10. | Error ≤ ±20 mV; ready/not-ready asserted at 2.39 / 2.30 V | — |
+| **P-CHGINH** | Low-line charge inhibit | Variac ramp down from 24 VAC (0.5 Ω and 5 Ω) with the cell ready, then back up. Log the CH1 valley and CHG_INH. | Enters between 18.0 and 18.9 VAC; exits between 18.7 and 19.5 VAC (calc §16.5); with the cell below 2.39 V, CHG_INH stays released | toggling faster than once per 11 s |
+| **P-PTC** (replaces v8.7 P-PTC) | PTC1 MF-MSMF035/60X | (a) Board soaked at **5 °C**: bulk short via a rated, current-limited switch at 17.5 VAC behind a 5.0 Ω external fixture (PTC1 on board adds up to 1.7 Ω: the calc 1.04 A minimum-current case); record time to trip and the R_S temperature. (b) 30 VAC / 0.5 Ω short. (c) Board soaked at **40 °C**: 0.29 A rms steady input (single-fault rail) for 30 min. | (a), (b) trip, R_S intact (no change > 1 %); (c) no trip | R_S > 200 °C or smoke |
 | P-BUF7 | Self-heating | Recharge from the UI floor in a 25 °C room. Record the SHT45 offset. | Feeds the firmware compensation term | — |
-| P-PIR1 | PIR range | EKMB1303111K behind the enclosure lens, walk test at 2, 5, 8 and 12 m and at ±45°. | Record the pattern (occupancy use) | — |
+| **TH2 add** | Charge-step self-heating | Within TH2 (23 °C, enclosure prototype): dark idle 1 h, then (i) UI store charge step from the UI floor and (ii) hold-up cell charge step from 2.0 V, separately. Log the SHT45 offset and board thermocouples at the BQ25173, Q90, TPS61094, C90 and BT1 for 2 h after each step. | Offset vs time recorded for each step (feeds the "charging" compensation term); cell ≤ 60 °C; C90 ≤ 45 °C | any part > 85 °C |
+| P-PIR1 | PIR range | EKMB1303111K behind the enclosure lens, walk test at 2, 5, 8 and 12 m and at ±45°; measure the horizontal and vertical angle. | Record the pattern (occupancy use); compare with 102° × 92° [unverified] | — |
 
 New test points (interface contract §10): V_BR, store +, R90 sense (Kelvin
-pair), INA186 out, Q90 D/S link pad, BUF_LOW, U95 out.
+pair), INA186 out, Q90 D/S link pad, BUF_LOW, U95 out, **TP_VCELL**.
