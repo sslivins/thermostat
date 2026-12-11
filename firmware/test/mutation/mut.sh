@@ -201,7 +201,7 @@ run M_flag_attempt_unchecked killed cc_wdproof.c \
   test_wdproof
 # AC_FAIL stuck: bounded wait (Q-FW-11)
 run M_ac_wait_unbounded killed cc_wdproof.c \
-  's#if (waited >= CC_WD_AC_WAIT_MAX_MS) {#if (0) {#; s#if (base >= CC_WD_AC_WAIT_MAX_MS) return fail(w, CC_WDF_AC_SENSE);##' \
+  's#if (waited >= CC_WD_AC_WAIT_MAX_MS) {#if (0) {#; s#if (base >= CC_WD_AC_WAIT_MAX_MS) {#if (0) {#' \
   test_wdproof
 
 # --- legacy safety regressions still cited in TRACEABILITY (finding 14) ---
@@ -233,7 +233,7 @@ run M_f2_stale_frame_ok killed cc_core.c \
   test_review test_core
 run M_f3_readback_ungated killed cc_core.c \
   's#^      if (any_high) {$#      if (0) {#' \
-  test_review
+  test_review test_review2
 run M_f4_io_is_absent killed cc_persist.c \
   's#if (n < 0) return RC_IO;#if (n < 0) return RC_ABSENT;#' \
   test_review test_persist test_wdproof
@@ -349,9 +349,11 @@ run M_f11_frost_runtime_unchecked killed cc_core.c \
 run M_f12_counters_unbounded killed cc_core.c \
   's#if (rc == CC_PR_OK \&\& cc_counters_valid(\&cr)) {#if (rc == CC_PR_OK) {#' \
   test_review
+# Round 2 F12 moved the Y1 persist before the edge; reverting it to "not
+# persisted" means the start is charged in RAM only (the write is skipped).
 run M_f12_y1_starts_not_persisted killed cc_core.c \
-  's#^        counters_persist(c); /\* finding 12.*$##' \
-  test_review
+  's#^      if (!counters_persist(c)) {$#      if (0) {#' \
+  test_review test_review2
 run M_f13_v0_at_commit killed cc_core.c \
   's#edge_ok ? in->acf_edge_ms : CC_NEVER#edge_ok ? c->now : c->now#' \
   test_review test_lastgasp

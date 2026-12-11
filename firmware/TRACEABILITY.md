@@ -186,6 +186,49 @@ marked *model*.
 | Last-gasp energy constant 0.16 J | `CC_LG_E_LB_J` = 0.16 | done; lastgasp:test_vstop_e_lb_016 |
 | Q-E13 low-line policy: measured AC low → TX cap and charge pause | — | **board port** (needs the board's V_AC measurement and charger control); not in control_core |
 
+## Review round 2 (hw-reviewer on 62a3fbf, issue #5 comment 7635294004)
+
+Every fix has a reverting mutant in the archived run below; "fails before" means **that
+reversion** fails the named assertion. The original 62a3fbf code was not replayed as a whole:
+the round-2 tests use HAL, sim and struct fields that 62a3fbf lacks. Integration (sim) unless
+marked *model*.
+
+| # | Fix | Tests | Reverting mutation |
+|---|---|---|---|
+| 1 (F1) | Cut matrix: power cut at every write and erase in the proof (lost and torn writes, the cleanup erase). The flag is never accepted without its matching confirmed record | wdproof:test_r2_f1_cut_matrix_lost, test_r2_f1_cut_matrix_torn, test_r2_f1_cleanup_cut | M_f1_confirm_unchecked, M_flag_* (unchanged anchors) |
+| 2 (F2) **blocker** | The first overdue fast tick latches `wd_off`: every REQ, REQ_M and BL_PWM is written low in that tick, calls drop, and there are no later kicks until the WDO resets the MCU. A window must have t_end > t_start, a T_WIN length within ±10 ms, and strictly advancing start and end. The new window is installed before power_step, so a sense cross-check loss acts in the same step | review2:test_r2_f2_* (9) | M_r2_f2_late_kick_no_all_off, M_r2_f2_window_len_unchecked, M_r2_f2_end_not_advancing_ok, M_r2_f2_power_before_frame |
+| 3 (F3/F6) **blocker** | REQ_M is cut at T_PROOF in the 10 ms tick (incomplete), so the high time is ≤ T_PROOF + 10 ms at 50/60 Hz for any step phase or delay. NO_AC after T_BLANK is p1, with or without a window. read_pin is required, and without it everything fails closed. Two-phase reservation: phase 2 re-reads REQ pins, status (ARM, AC_FAIL) and the HOM veto on the edge step, and otherwise withdraws the reservation | review2:test_r2_f3_* (6); wdproof:test_r2_f3_no_read_pin_no_arm | M_r2_f3_req_m_not_cut, M_r2_f3_no_ac_after_blank_ignored, M_r2_f3_edge_status_unchecked, M_r2_f3_hom_veto_both_off, M_r2_f3_missing_read_pin_reads_low |
+| 4 (F4) | An unreadable WD flag (I/O) is an NVS fault, not torn. A foreign-schema flag takes the torn path. Attempt-record fields are range-checked (attempts ≤ MAX, booleans 0/1). A core reset after the phase-1 reservation write is an interrupted proof | wdproof:test_r2_f4_*; review2:test_r2_f4_reset_after_resv_write; core:test_resv_at_boot | M_r2_f4_flag_io_is_absent, M_r2_f4_att_range_unchecked |
+| 5 (F5) | During a proof, only a genuine blank bridges the §3.7 origin (status, read-back, reference and AC trusted). A reference fault, read-back mismatch or published NO_AC inside the blank moves the origin to that step. Control: a clean blank keeps it (`origin_bridge`) | review2:test_r2_f5_* (4) | M_r2_f5_proving_bridges_any, M_r2_f5_no_ac_bridged |
+| 6 (F7) | The proof_hold lift is recorded only if the gate flush succeeds; otherwise RAM returns to the persisted hold. A mask-changed latch is flushed at once | review2:test_r2_f7_lift_flush_fail_keeps_hold | M_r2_f7_lift_not_durable, M_f7_* |
+| 7 (F8) | An undriven G that Y1 relies on stops Y1 when it is no longer confirmed powered (unknown/ambiguous too, not only not_energised; Q-FW-40). Wall bound: Q-FW-39 | review2:test_r2_f8_undriven_fan_unconfirmed_stops_y1; wdproof:test_ac_fail_stuck_* (4) | M_f8_external_fan_loss_ignored (re-anchored) |
+| 8 (F9) | The daily verdict needs a window acquired inside [t0, t0 + 1 s]. The test is done (and daily_last_op advanced) only if the gate flush is durable; otherwise it stays due and retries | review2:test_r2_f9_daily_gate_write_fails, test_r2_f9_daily_frame_after_deadline | M_r2_f9_daily_late_window_ok, M_r2_f9_daily_done_without_durable |
+| 9 (F10) **blocker** | BOOT_HOLD is a floor in master_step for every close type. A staged config, including mains_hz, is installed at the start of the step, before its window is judged. dc_injected applies from LOW, and from LOST at the AC return | review2:test_r2_f10_* (4) | M_r2_f10_boot_hold_floor_off, M_r2_f10_stage_after_window, M_r2_f10_dc_from_low_ignored, M_r2_f10_dc_at_return_ignored |
+| 10 (F12) | A Y1 start is charged by a durable counters write **before** the edge. A failed write rolls back and Y1 does not start (Y1_CHARGE_FAIL, R_NOT_READY). A reset at the edge keeps the charge | review2:test_r2_f12_* (2) | M_r2_f12_charge_failure_ignored |
+| 11 (F13) | vring cadence contract: the newest mean ends ≤ 12 ms before the edge, and slot j is 10j ± 2 ms older. Otherwise there is no history, and V0 = CC_LG_V0_NO_HISTORY (asserted through cc_lg_params) | review2:test_r2_f13_* (5) | M_r2_f13_phase_unchecked, M_r2_f13_spacing_unchecked |
+| 12 (F14) | mut.sh: a sanitizer abort is reported as `killed-sanitizer` and counted. A bare crash without a Unity summary or sanitizer report is `crashed`, always a mismatch, and totalled separately (`HARNESS CRASHES`) | this table; archived log | — |
+
+**Bug found by the round-2 tests.** A published NO_AC inside the proof blank was still bridged,
+so the origin did not move. test_r2_f5_no_ac_in_proof caught it, and `gap` now excludes NO_AC
+(M_r2_f5_no_ac_bridged).
+
+**Sim additions (test infrastructure).**
+- Opt-in TPS3430 WDO model: t_WD 1840 ms from the last WDI pulse. It resets the MCU.
+- Torn writes (the second half is corrupted, then power is cut).
+- A power cut after N erases, and a count of landed writes.
+- Tests that rely on a late kick being followed by a reset enable the model.
+
+**Limits.** These are host-model results. WDO timing, flash write/erase atomicity, tRST and boot
+latency on the S31 are bench items (G-E gates). The three-way layered defences (read_pin, HOM
+veto) are shown by combined mutants. The single-layer HOM edge re-check is a documented
+survivor.
+
+**Board-port items recorded here (not in control_core).**
+| Item | Source | Status |
+|---|---|---|
+| Stop RGB scan-out at AC_FAIL | Q-S31-3 (lead) | board port: LCD peripheral stop in the AC_FAIL ISR path; core already drops BL |
+| Low-line policy: TX cap and charge pause when measured AC is low | Q-E13 (lead) | board port: needs V_AC measurement and charger control |
+
 ### Mutation check: current run
 
 `firmware/test/mutation/mut.sh` runs on builder.mi in `espressif/idf:v6.1@sha256:81893c71…`. A
@@ -245,7 +288,15 @@ Nothing here is settled until the lead rules on it.
 | Q-FW-30 | Daily master test cadence across reboots | **Ruled:** persisted against op_time; a boot is not a test (round 3 table) |
 | Q-FW-31 | §2.3.1 attribution with `F_MASTER_SHORT` known | **Ruled:** never backfeed (round 3 table) |
 | Q-FW-32 | §3.7 CHANGEOVER after a reset: the other channel's origin is the boot time | Counted from the other channel's dropout origin, which is the boot time after a reset (`changeover_origin`) |
-| Q-FW-33 | `T_CHECK` (row 7 "within 1 s") has no window or ambiguity allowance | 1 s with no eligible window; 2.3 s ceiling while ambiguous (T_AMB path B); no verdict → re-close as TRUST_RETURN (`CC_CHECK_NO_WINDOW_MS`, `CC_CHECK_AMB_MAX_MS`) |
-| Q-FW-34 | Finding 10: a close type with stronger prerequisites (ac_return, installer_clear, trust_return, released) pending when the config changes | Keeps its own type; other states re-admit as RECHECK |
-| Q-FW-35 | A15 (frost setpoint clamped at boot): what clears it | Any accepted configuration write |
-| Q-FW-36 | Finding 12: unreadable counters → Y_CYCLES treated as spent for one 60 min window | As stated; confirm the conservative fallback |
+| Q-FW-33 | `T_CHECK` (row 7 "within 1 s") has no window or ambiguity allowance | **Ruled (subject to reviewer):** 1 s with no eligible window; 2.3 s ceiling while ambiguous; no verdict → re-close as TRUST_RETURN. Round 2: the verdict window must lie inside [t0, t0 + 1 s] |
+| Q-FW-34 | Finding 10: a close type with stronger prerequisites pending when the config changes | **Ruled:** a kept close type must be at least as strict as check. Round 2: BOOT is no longer kept (its BOOT_HOLD and ARM proof are universal floors), so it becomes RECHECK |
+| Q-FW-35 | A15 (frost setpoint clamped at boot): what clears it | **Ruled:** any accepted configuration write |
+| Q-FW-36 | Finding 12: unreadable counters → Y_CYCLES treated as spent for one 60 min window | **Ruled:** accepted |
+| Q-FW-37 | Round 2 F12: the Y1 start charge cannot be written | Y1 does not start: WAITING `R_NOT_READY`, `Y1_CHARGE_FAIL` logged, retried each step. Cooling is blocked while flash writes fail |
+| Q-FW-38 | Round 2 F10: §3.7 "nothing is driven before BOOT_HOLD" as a floor | Applied to every close type, heat_on_master included (master_step) |
+| Q-FW-39 | Round 2 F8: AC_FAIL-stuck 10 s bound across WDO resets | The checkpointed wait is a lower bound, so on resume the most a WDO cycle can hide is charged on top of it: CKPT 200 + POLL 10 + tRST_MAX 230 ms + this boot's uptime. F_AC_SENSE is therefore raised at or before 10 s of wall time (+ one poll). This over-charges: confirm the early verdict is acceptable |
+| Q-FW-40 | Round 2 F8: which fan states stop Y1 when Y1 relies on an undriven G | Any reading that is not confirmed powered (off, open, ambiguous, unknown) outside G's blanking; a published NO_AC is the AC-loss path instead |
+| Q-FW-41 | Round 2 F10: dc_injected changed while `lost` | Applied at the AC return (power becomes DC_INJECTED there); nothing changes during `lost` |
+| Q-FW-42 | Round 2 F4: an unreadable WD flag | NVS fault (`CC_WDF_NVS`, ARM never set this boot). A flag of a foreign schema (an update) takes the torn path: erased, and the attempt is counted |
+| Q-FW-43 | Round 2 F13: the vring cadence numbers | Period 10 ms ± 2 ms; the newest mean ends ≤ 12 ms before the edge. The board's sampler must meet this (bench item) |
+| Q-FW-44 | Round 2 F9: the gate flush lands but the following counters write fails | daily_last_op advances in RAM; the persisted stamp lags, so after a reset the test runs early (never late) |

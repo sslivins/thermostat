@@ -249,6 +249,29 @@ static void test_r2_f3_no_ac_no_window_aborts(void) {
   TEST_ASSERT_EQUAL_UINT8(CC_CAUSE_ABORT, C->gate.ph_cause);
 }
 
+/* Round 2 F3 / round 1 F3 layer: the wd_off latch (F2) now also stops an
+ * ARM_SET once a stuck REQ pin has cost a kick, which shadows the
+ * read-back gate for a pin stuck from boot. The gate still decides in the
+ * window before the kick goes late: a pin that sticks just before
+ * BOOT_HOLD ends must not get an ARM_SET pulse. Control (stuck = false):
+ * the pulse does come in the same span. */
+static void pin_sticks_at_boot_hold_end(bool stuck) {
+  sim_init(&S, true, false, true, CC_PROFILE_DIRECT);
+  sim_run_ms(&S, CC_BOOT_HOLD_MS - 500);
+  TEST_ASSERT_EQUAL_UINT(0, S.hw.pulses[CC_PIN_ARM_SET]);
+  TEST_ASSERT_FALSE(C->wd_off);
+  S.hw.pin_stuck_high[CC_PIN_REQ_G] = stuck;
+  sim_run_ms(&S, 3000);
+  if (stuck) {
+    TEST_ASSERT_EQUAL_UINT(0, S.hw.pulses[CC_PIN_ARM_SET]);
+    TEST_ASSERT_EQUAL_UINT(0, S.hw.m_rises);
+  } else {
+    TEST_ASSERT_TRUE(S.hw.pulses[CC_PIN_ARM_SET] > 0);
+  }
+}
+static void test_r2_f3_pin_sticks_at_boot_hold_end(void) { pin_sticks_at_boot_hold_end(true); }
+static void test_r2_f3_pin_sticks_control(void) { pin_sticks_at_boot_hold_end(false); }
+
 /* read_pin is REQUIRED: without it the core never sets ARM or raises REQ_M. */
 static void test_r2_f3_no_read_pin_fails_closed(void) {
   sim_init(&S, true, true, true, CC_PROFILE_DIRECT);
@@ -645,6 +668,8 @@ int main(void) {
   RUN_TEST(test_r2_f3_no_ac_after_blank_aborts);
   RUN_TEST(test_r2_f3_no_ac_no_window_aborts);
   RUN_TEST(test_r2_f3_no_read_pin_fails_closed);
+  RUN_TEST(test_r2_f3_pin_sticks_at_boot_hold_end);
+  RUN_TEST(test_r2_f3_pin_sticks_control);
   RUN_TEST(test_r2_f3_hom_withdrawn_after_reservation);
   RUN_TEST(test_r2_f3_arm_lost_after_reservation);
   RUN_TEST(test_r2_f4_reset_after_resv_write);
