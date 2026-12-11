@@ -297,6 +297,29 @@ static void test_r2_f3_hom_withdrawn_after_reservation(void) {
   TEST_ASSERT_EQUAL_UINT8(0, C->gate.proof_hold);
 }
 
+/* Round 2 F4: a core reset after the phase-1 reservation write, before any
+ * edge: the record found at boot is read as an interrupted proof (the safe
+ * reading), the reservation is erased and no REQ_M edge is made this boot
+ * until the hold is lifted. */
+static void test_r2_f4_reset_after_resv_write(void) {
+  sim_init(&S, true, false, true, CC_PROFILE_DIRECT);
+  S.hw.drop_arm_on_write = false;
+  bool held = false;
+  for (int i = 0; i < 3 * 60 * 10 && !held; i++) {
+    sim_step(&S);
+    held = C->resv_held && C->master == CC_M_PROBING;
+  }
+  TEST_ASSERT_TRUE(held);
+  TEST_ASSERT_TRUE(sim_resv_present(&S));
+  const unsigned rises = S.hw.m_rises;
+  sim_reboot(&S, false);
+  TEST_ASSERT_EQUAL_UINT8(1, C->gate.proof_hold);
+  TEST_ASSERT_EQUAL_UINT8(CC_CAUSE_INTERRUPTED, C->gate.ph_cause);
+  TEST_ASSERT_FALSE(sim_resv_present(&S));
+  sim_run_ms(&S, 2 * MIN_MS);
+  TEST_ASSERT_EQUAL_UINT(rises, S.hw.m_rises);
+}
+
 /* ARM lost between the reservation write and the edge (phase 2 re-reads
  * the status): withdrawn, no edge. */
 static void test_r2_f3_arm_lost_after_reservation(void) {
@@ -624,6 +647,7 @@ int main(void) {
   RUN_TEST(test_r2_f3_no_read_pin_fails_closed);
   RUN_TEST(test_r2_f3_hom_withdrawn_after_reservation);
   RUN_TEST(test_r2_f3_arm_lost_after_reservation);
+  RUN_TEST(test_r2_f4_reset_after_resv_write);
   RUN_TEST(test_r2_f5_blank_control);
   RUN_TEST(test_r2_f5_ref_fault_in_blank);
   RUN_TEST(test_r2_f5_readback_fault_in_blank);
