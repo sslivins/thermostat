@@ -1,4 +1,7 @@
-# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1)
+# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.1)
+
+v1.1: §5.2a answers Q-B4 (dimmer minimum while the backup charges at low
+line); Q-W8 added.
 
 Issue #6, hw-ux section. Owner: hw-ux. Status: **proposal for hw-lead and
 hw-reviewer review**. This is UX direction in words and numbers. It
@@ -284,10 +287,98 @@ the meaning. Values are [proposal].
   - **Question for the lead and the reviewer:** is this exception
     accepted? The alternative at the UI floor is a dark screen.
 
+### 5.2a Backup charging at low line (Q-B4, lead ruling 7637749006)
+
+**Situation.** At a steady 17.5 VAC, while the hold-up cell is not yet
+ready after an outage, the line can't carry the full L_min. Firmware caps
+the LED at:
+- **≤ 0.78 × L_min**, about **62 cd/m²**;
+- **≤ 0.56 × L_min**, about **45 cd/m²**, while Wi-Fi TX runs at its 5 %
+  airtime.
+
+The cap lifts when the cell is ready.
+
+**UX answer: accepted, on the conditions below.**
+
+**Legibility [calculated].** With a 2 % cover the reflected luminance is
+E × 0.02 / π, about 12.7 cd/m² at 2000 lux. White-on-black contrast is then:
+
+| Level | 500 lux (typical hallway) | 1000 lux | 2000 lux (bright, not sun) |
+|---|---|---|---|
+| 80 cd/m² (L_min) | 26 : 1 | 13.6 : 1 | 7.3 : 1 |
+| **62 cd/m² (0.78×)** | 20 : 1 | 10.7 : 1 | **5.9 : 1** |
+| **45 cd/m² (0.56×)** | 15 : 1 | 8.0 : 1 | **4.5 : 1** |
+
+Both levels stay legible indoors, but 45 cd/m² is only marginal in a bright
+room (4.5 : 1, below the 7 : 1 primary target). That is acceptable only
+because the state is short and labelled. The figures ignore the panel's own
+black level, so they are upper bounds; bench check L_min in §11.
+
+**Conditions:**
+
+1. **Time-bounded.**
+   - Electronics states the worst-case duration at 17.5 VAC.
+   - UX accepts **≤ 30 min**.
+   - If the duration is over 60 min, it comes back to UX. Between 30 and
+     60 min the lead decides.
+2. **Never dark from this cause** (lead ruling). Touch always gives a frame
+   within 300 ms (§7).
+3. **No visible pumping.** The backlight must not step between 0.78× and
+   0.56× with each radio burst.
+   - Firmware holds one level for the whole lit session. The preferred
+     level is 0.56× whenever TX may run while lit, or firmware defers
+     non-urgent TX while lit.
+   - Any change ramps over ≥ 1 s, at most once per 10 s.
+   - Alerts and HA reports are never delayed to keep the level.
+4. **High-contrast rendering** while the cap is on:
+   - primary text pure white on black;
+   - secondary text raised from grey to white;
+   - no gradients or thin weights.
+   - The glance and primary tiers are unchanged in size.
+5. **Applies only to its cause.** At normal line, or once the cell is
+   ready, the floor returns at once.
+   - If the buffer is also low (§5.1), the lower of the two brightness
+     limits applies.
+   - The label shows the cause that dims the screen more (if equal, this
+     one).
+
+**What the UI shows.**
+- **Home chip** (bottom band, info style, not amber, never an alert or a
+  push): `◐ Screen dimmed · power backup charging`.
+- **Details** (tap the chip): `After a power cut the thermostat recharges
+  its power backup first. The screen is dimmer until it's ready (usually
+  under N min). Heating and cooling are not affected.` N comes from
+  electronics' worst case, rounded up.
+- **Settings › Power:** the `Power backup` row reads `charging · screen
+  dimmed`.
+- **HA:**
+  - `display_state = limited`, with attribute `limit_reason =
+    backup_charging`;
+  - diagnostic only, no alert.
+  - If the state outlasts the stated worst case, raise A7 `Power backup
+    needs service` (`not charging`) as today. No new code.
+
+**What is suppressed** while the cap is on (each item shortens the state by
+not spending line power):
+
+| Suppressed | Why |
+|---|---|
+| PIR approach wake (touch still wakes) | Walk-pasts would slow the recharge |
+| Ambient brightness raise above the cap | Not available |
+| Always-on (where enabled) | Line headroom |
+| Timers: `T_active` 15 s, `T_long` 60 s (entries kept, as §3.3) | Shorter lit time |
+| Animations and the 2 s fade (the screen cuts to dark after a 0.5 s fade) | Fewer redraws |
+
+**Not suppressed:**
+- `−`/`+`, Mode, Fan, alerts and their details, Settings, installer setup;
+- alerts shown on every wake;
+- the A4 `Power was lost` card.
+
 ### 5.3 HA and diagnostics
 
 - **New diagnostic entities** (names for firmware to set):
-  - `display_state`: `dark`, `glance`, `active`, `saving`, `shed`.
+  - `display_state`: `dark`, `glance`, `active`, `saving`, `limited`
+    (§5.2a), `shed`.
   - `ui_reserve`: `ok`, `low`, `very_low`, `minimum`.
   - Both are diagnostic only; no alert.
 - **Warning alert, proposed:** if `ui_reserve` reaches `minimum` more than
@@ -450,6 +541,7 @@ the pitch from the panel's numbers, not assume square pixels.
 | Q-W5 | electronics | With a buffer, can the shed pause charging only and leave the backlight on from the buffer (§6, condition 1)? | Preferred |
 | Q-W6 | electronics | PIR detection pattern and a shorter-range variant (§3.1) | — |
 | Q-W7 | Stefan | Face P40U (101 mm) or P40 (109 mm), after the wall mock-up (§8) | P40U |
+| Q-W8 | electronics | Worst-case duration of the backup-charging cap at 17.5 VAC (§5.2a); UX accepts ≤ 30 min | — |
 
 ---
 
@@ -462,6 +554,7 @@ the pitch from the panel's numbers, not assume square pixels.
 | Fade | 5 of 5 users notice the fade and touch to keep it; nobody reads the fade as a fault |
 | Floor | ≥ 300 cd/m² through the cover (meter on a full-white patch), and Home legible at 2 m at 2000 lux |
 | L_min | Home legible at 0.5 m at 2000 lux; `Saving power` understood by 4 of 5 users |
+| Backup-charging cap | At 0.56× and 0.78× L_min (meter through the cover): Home primary values readable at 0.5 m at 1000 and 2000 lux; no visible brightness pumping during Wi-Fi traffic; the chip understood by 4 of 5 users |
 | Shed | A simulated 3 s sag during a setpoint change: no change applied, screen returns to the same screen, `Screen was off` line shown |
 | Installer setup | A full setup runs to the end with the buffer starting at Low (design point D), with no lost steps |
 | Face | Stefan's choice between the 101 mm and 109 mm printed faces at both sites, with photos |
