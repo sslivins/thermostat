@@ -1136,7 +1136,7 @@ event attempt of up to `T_HA` = 0.8 s**, leaving ≥ 25 % of the actual
 starting usable energy (½ C (V² − 1.75²)) with every error adverse. The
 energy is guaranteed; delivery depends on the network. Power v7.4 sizes it
 at the worst corner (cold, end of life, −10 %, 0.15 Ω ESR, ready floor
-2.27 V) with a **+9.1 %** margin [calculated]. ntfy is best effort. No
+2.27 V) with a **+4.5 %** margin (power v7.5) [calculated]. ntfy is best effort. No
 duration is promised; `t_pub` and "≥ 3.5 s" are withdrawn.
 
 ```
