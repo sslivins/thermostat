@@ -1,6 +1,6 @@
-# UX and industrial-design direction (draft v10.8)
+# UX and industrial-design direction (draft v10.9)
 
-Status: **proposal by hw-ux, Gate 1 round 10.8 (issue #1).** This is design
+Status: **proposal by hw-ux, Gate 1 round 10.9 (issue #1).** This is design
 direction only. Nothing here has been built, shown on a panel or tried by a
 person. Numbers marked *est.* are estimates; hw-electronics and
 hw-mechanical replace them with datasheet calculations and then bench
@@ -57,6 +57,23 @@ Inputs:
 **Codes** are control-spec v13.1's (§5.3): A1–A21 and E1–E11. Titles and
 wording are this document's (§4.14.3). The code is shown on every card and
 in HA and ntfy, so a guest can read it out over the phone.
+
+### Changes in v10.9
+
+Delta review #9 item 8 (issue #1 comment 7607833742) and the lead ruling
+(comment 7607839279); docs/gate1 @ f35fba9:
+
+- **The HA last-gasp event is best effort.** Only outputs off and the
+  saved state are assured; the thermostat makes one HA attempt when the
+  cell allows. Every power-loss and restart string says "attempt" or
+  "if it got through", never delivery (§3.6, §4.8.1, §4.18, §9).
+- **Return after the shutdown commit restarts** (watchdog reset, ≈ 2 s
+  dark); "no restart" now applies only to a dip under 1 s (§3.6).
+- **OPEN is a wiring alarm, never verified off.** An `open` terminal is
+  `not connected · no voltage check`, is listed on the `Not confirmed off`
+  line when calls stop, and never counts toward an "off" word (§4.0, §8.5).
+- §9 acceptance separates "attempt made" (device log) from "received"
+  (HA test instance).
 
 ### Changes in v10.8
 
@@ -424,15 +441,17 @@ through that equipment.)
 last gasp). Two phases, in this order: **`lost`** (0–1 s): cooling stops in
 hardware, heat and fan **ride through** (their calls continue), nothing is
 claimed off and nothing is published; then **`shutdown`** (at 1 s): every
-thermostat call stops and the last gasp goes out. `Power interrupted` is
+thermostat call stops, state is saved (assured, with a reserve) and the
+thermostat makes one last-gasp attempt to HA if the cell allows (best
+effort). `Power interrupted` is
 the terminal word in both phases (no evidence); it never means "off".
 
 | Phase | Device (control-spec §2.4) | Screen | HA / phone |
 |---|---|---|---|
 | **24 V gone** (`lost`) | Cooling (Y1) opens in hardware at once; heat (W1) and fan (G) ride through. No terminal reading is evidence now (`out = no_ac`): nothing is claimed off | Backlight off at once; touch does nothing | Nothing yet |
 | **Back within 1 s** (a dip) | Heat and fan never stopped. Cooling waits its full rest time, counted from when power returns | Next wake: `◔ Waiting · cooling call in about 5 min (compressor rest · after power dip)` | Dip recorded with its exact length (`last_dip`, `dips_24h`); A5 only above 3 in 24 h |
-| **Still gone at 1 s** (`shutdown`) | Every thermostat call stopped (this can't stop a low-limit or an outside feed); state saved; **last gasp**: one attempt to send A4 to HA on the open session, then one ntfy push if enabled and the cell has time (best effort, skipped when short). Neither is assured to arrive | Dark (no "Power lost" frame: lead ruling) | `Power lost at 14:02 (reported by the thermostat)`; terminals `power interrupted`, never off; ntfy `Power lost` |
-| **Back before the cell runs out** | No restart. Calls re-sequence after their rest times | `Power was lost · off for 40 s` (exact) | A4 updated (`exact`); `power` back to `ok` |
+| **Still gone at 1 s** (`shutdown`) | Every thermostat call stopped (this can't stop a low-limit or an outside feed); state saved; **last gasp** (best effort): one attempt to send A4 to HA on the open session, then one ntfy push if enabled, each only if the cell has time beyond the reserve. Neither is assured to be sent or to arrive | Dark (no "Power lost" frame: lead ruling) | If the attempt got through: `Power lost at 14:02 (reported by the thermostat)`; otherwise nothing yet (offline after 15 min, §4.18). Terminals `power interrupted`, never off; ntfy `Power lost` if sent |
+| **Back before the cell runs out** | The device restarts (watchdog reset, ≈ 2 s dark), then the start-up wait; every rest time counts from when power returns | `Power was lost · off for 40 s` (exact) | A4 on reconnect (`exact`); `power` back to `ok` |
 | **Cell runs out** | Device off | Dark | Unavailable after 90 s; integration offline alert after 15 min (§4.18) |
 | **Back after a restart** | ≈ 2 s watchdog self-test reset, then `Starting up`, the start-up wait and every rest time from boot (§5); Mercer Island heat may wait up to 5 min (§4.11) | Home with the A4 card; `◔ Starting up · heat resumes shortly` while heat waits | A4 on reconnect: `Off for an unknown time`, then `up to N min` after sync |
 
@@ -533,8 +552,10 @@ Display rules:
   line and is said as `possibly` (§8.5).
 - **"All outputs off" is never used.** Firmware stopping reads `Thermostat
   calls stopped`; any configured terminal not confirmed off is named on the
-  next line: `Not confirmed off: W1 (stuck on)`, `all outputs (state
-  unknown)`. During a power interruption no terminal is listed as off or
+  next line: `Not confirmed off: W1 (stuck on)`, `Y1 (not connected)`,
+  `all outputs (state unknown)`. A terminal reading `open` (no load seen)
+  is a wiring alarm, not a verified-off reading: it is always listed here
+  and never shown as `off`. During a power interruption no terminal is listed as off or
   not off; the line is `Power interrupted`.
 - **A timer and a condition together** show **Held** with the reason; Details
   adds the timer.
@@ -1095,7 +1116,7 @@ push from the device (needs power, Wi-Fi and internet).
 - **Wording** = on-screen title and code, then line 2, device name and start
   time. Priority from the spec severity: A13 and E1–E3 `stuck_on` `urgent`;
   other alarms `high`; warnings `default`; info `low`.
-- **Last gasp:** after one HA attempt, one ntfy `Power was lost` (A4) on
+- **Last gasp (best effort):** after one HA attempt, one ntfy `Power was lost` (A4) on
   the connection kept open for it, **best effort**: the thermostat skips it
   when the cell's remaining time is short, and a push can fail. Neither
   attempt implies delivery. If the push didn't go, A4 is pushed after power
@@ -1613,7 +1634,7 @@ outside** (`binary_sensor.<name>_w1_external`, A20; attribute `possible_cause: l
 
 | HA sees | Thermostat card in HA | Notification |
 |---|---|---|
-| Last-gasp received, then silence | `Power lost at 14:02 (reported by the thermostat) · state unknown since`; terminals `power interrupted`, never off | Immediately: `⚠ Power was lost (A4) · Hall thermostat` — `The thermostat reported losing 24 V at 14:02 and stopped its own calls. Until power returns it can't call for heat or send alerts. If the 24 V transformer is off, the heating can't run either.` |
+| Last-gasp attempt received, then silence | `Power lost at 14:02 (reported by the thermostat) · state unknown since`; terminals `power interrupted`, never off | Immediately: `⚠ Power was lost (A4) · Hall thermostat` — `The thermostat reported losing 24 V at 14:02 and stopped its own calls. Until power returns it can't call for heat or send alerts. If the 24 V transformer is off, the heating can't run either.` |
 | Silence without last-gasp | `Offline since 14:02 · state unknown` | After 15 min (configurable 5–120): offline text below |
 | Reconnect | Normal | `✓ Thermostat back online` with what was reported |
 
@@ -1824,6 +1845,9 @@ mode and setpoint only.)
 - `no_ac`, `ambiguous`, `unknown` and offline never read as off or calling;
   during `no_ac` the words are `Power interrupted`.
 - UX never uses `All outputs off`, even where the spec allows it.
+- `off_confirmed` includes `open` in the spec's interlock; UX never shows
+  an `open` terminal as off or verified off. It is a wiring alarm (`not
+  connected`) and appears on the `Not confirmed off` line.
 - A call word ("Calling for …", "Waiting", "Ending") is shown only from a
   snapshot whose control-tick stamp is < 5 s old; otherwise `Thermostat not
   responding` with the setpoint controls hidden (spec §1.3).
@@ -1950,7 +1974,7 @@ installer word in brackets):
 | `full` | No word by itself; the word comes from `call` and `src` (`powered`) |
 | `half_pos` / `half_neg` | Counts as powered; no word by itself; requested → E1–E3 `not_responding` cause `half_output` (`powered · half-wave`) |
 | `off` | — (`connected`); with `drv` = 1 see `src = not_responding` |
-| `open` | Configured, master closed: E1/E2/E3 `open` `<Heat> wire not connected`. Not configured: — (`not connected`) |
+| `open` | Configured, master closed: E1/E2/E3 `open` `<Heat> wire not connected` (wiring alarm). Not configured: — (`not connected`). Never `off` or verified off: Diagnostics `not connected · no voltage check`; listed on `Not confirmed off` (§4.0), even though control-spec's interlock treats it as unpowered |
 | `ambiguous` | Intent only (§4.0); never off or calling (`unknown`). Requested → E1–E3 `not_responding` cause `ambiguous`; unrequested W1/Y1 for `T_AMB` (2.0 s, ≤ 2.3 s) → the stuck-on check (path B); every terminal with `F_SENSE_REF` → E5 `sense_ref` |
 | `no_ac` | Screen dark; HA and Diagnostics `power interrupted`; never off, confirmed off or calling |
 | `unknown` | Blanking after a command (power's `NO_AC` for that reason; **not** `Power interrupted`), checking, probing, proving: intent only (§4.0), Diagnostics `checking`. Sense unqualified for longer: `? <Heat> output state unknown` (`unknown`) |
@@ -1972,8 +1996,9 @@ line, never folded into the call word):
 | `not_responding` | E1/E2/E3 `not_responding` |
 | `unknown` | No source line; the word comes from `out` |
 
-`Not confirmed off: …` names every configured terminal that isn't
-`off_confirmed` whenever calls are stopped. During `no_ac` the line is
+`Not confirmed off: …` names every configured terminal whose `out` isn't
+`off` with sense qualified (so `open` is listed, as `not connected`)
+whenever calls are stopped. During `no_ac` the line is
 `Power interrupted` instead; no terminal is listed either way.
 
 **Settings › Diagnostics › Outputs** (and the matching HA diagnostic
@@ -1997,7 +2022,7 @@ During `no_ac` every `Measured` cell reads `power interrupted` and
 | | `ok` | — | `ok` |
 | | `low` | `⏸ … held · 24 V low` + A6 | `low` |
 | | `lost` | Backlight off, no frame | — (never published; ≤ 1 s, shows afterwards as `last_dip`); terminals `no_ac`, nothing claimed off |
-| | `shutdown` | Dark | `lost` with `lost_at`, sent with the last gasp (A4); terminals `power interrupted` |
+| | `shutdown` | Dark | `lost` with `lost_at` if the last-gasp attempt got through (A4); terminals `power interrupted` |
 | `last_dip` | `{at, duration_s}` | A5 Details; Settings › Power `Last dip 0.4 s at 14:02` | diagnostic |
 | `dips_24h` | n | A5 shown when > 3; Settings › Power `· N in 24 h` | diagnostic |
 | `outage` (A4) | `exact` | `Off for 40 s` | same |
@@ -2171,7 +2196,7 @@ These need a physical prototype and a person. None is met yet.
 | Frozen screen | Control task halted on the bench: `Thermostat not responding` within 5 s; MCU halted: watchdog reset, panel dark until a fresh frame; no lit "Calling" left |
 | Stuck on | Bench switch shorted (simulated) per channel: the §4.14.1 card within about 1 s (up to about 3 s through an unclear reading, path B); W1 with heat wanted shows `Heat call continues`; Y1 stops every call; G leaves heat and cooling working, and cooling starts on the stuck fan |
 | Outside power | W1 energised from a bench "low-limit" switch: A20 info line, cooling held, no fault card while the room is cold; warning above 10 °C after 10 min. Y1 energised: E2, heat held, fan works. G energised during a heat call: E3 `Fan on without a request`, the call continues, the card is refined after it |
-| Power lost | 24 V removed for 0.5 s during a cooling call: cooling stops, heat and fan continue, rest countdown `· after power dip`, no A5 card; a 4th dip in 24 h shows A5. Removed for > 1 s: every output off (scope trace), backlight off, one last-gasp HA attempt seen at an HA test instance (`Power lost at …`; a missing one is not a failure if A4 arrives after power returns); return before the cell runs out: no restart, `off for N s`; return after: `Off for up to N min` after sync |
+| Power lost | 24 V removed for 0.5 s during a cooling call: cooling stops, heat and fan continue, rest countdown `· after power dip`, no A5 card; a 4th dip in 24 h shows A5. Removed for > 1 s: every output off (scope trace), backlight off, the device log shows one last-gasp HA attempt was made when the cell allowed it (pass/fail), and separately the HA test instance records whether it arrived (`Power lost at …`; characterise only, not a pass criterion; A4 must arrive after power returns); return before the cell runs out: one restart (≈ 2 s dark), `off for N s`; return after: `Off for up to N min` after sync |
 | Wiring check | Each §8.9 row produced on a bench load (missing G, extra wire, R–C absent, W1 live from outside); finishing blocked where stated |
 | Low-limit | `Not yet` raises A21 on Home; `Fitted and tested` clears it and Settings › Frost shows the date; a low-limit setting at or above the frost setting is refused |
 | Equipment check | An installer completes it from the screens alone; a swapped W1/Y1 caught at step 2; a protective stop turns the output off at once |
