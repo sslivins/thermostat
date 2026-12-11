@@ -1,4 +1,4 @@
-# Control specification (draft v13.6.2)
+# Control specification (draft v13.7.1)
 
 Firmware control behaviour for the DIY thermostat (issue #1, Gate 1). Owner:
 hw-firmware. Status: draft for the full Gate 1 review.
@@ -129,7 +129,7 @@ delta review #7 RETURNED (issue #1 comment 7607116191), firmware items #2,
   `N_POL_MIN` and `PROBE_LO/HI` are gone (PROBE band e 0.20–0.60,
   provisional to T5);
 - boot proof per power §5.6: flag `{proof_seq, WDT_RST=0, GAP=0, ARM=1,
-  V_DRV_PG=1}` erased first, `GAP` = 0 in the pass, `PROOF_ATTEMPTS` ≤ 3,
+  V_DRV_PG=1}` erased first, `GAP` = 0 in the pass (superseded in v13.7), `PROOF_ATTEMPTS` ≤ 3,
   `WDO_UNPLANNED`;
 - last gasp per power §3.2: `V0_meas`, `V_REQ`, `V_STOP`, `E_adm`,
   `LG_GUARANTEED`; HA attempt `T_HA` 0.8 s guaranteed at 15 F (Q-P2);
@@ -146,6 +146,31 @@ becomes `open_ok`, meaning `open` on both polarities from a valid window
 with no peak condition. It does not block the close, a re-close or the
 opposing call; `F_OPEN_x` blocks that output only. The opposing-call
 residual is recorded in §5.2, §5.6 and §10.1.
+
+**v13.7:** delta review #8 (comment 7607555659) and the lead's routing;
+`docs/gate1` @ 941cae0 merged.
+- **#2:** proof rows are evaluated on raw evidence in a fixed order (p1,
+  p5, p1b, p2, p3, p4, p6, p7), so `F_MASTER_OPEN` cannot be pre-empted;
+  p7 covers the deadline. `proof_resv` is written and verified before
+  `REQ_M` rises, so an interrupted proof is non-passing on the next boot.
+- **#4:** the proof never touches `GAP` (hardware Y1 hold kept through
+  min-off); one authoritative witness read immediately before the flag
+  commit.
+- **#6:** no valid ring → step 4 skipped; HA attempt only on an open
+  session, TX pause after its frame, burst allowance `ΔV_TX` (prov); supply
+  operation at 17.5 VAC is separate from call availability.
+- **#1:** quadrature outside-feed residual recorded beside Q-W8 (§5.2,
+  §5.6, §10.1).
+
+**v13.7.1:** power v7.5 (`docs/power73` @ 5ea0d50) merged and adopted:
+`ACF_SEEN` (byte 1 bit 1) and the v7.5 proof steps (`PROOF_ATTEMPTS`
+incremented first, both latches cleared and read 0, no read after the
+commit, pass needs `ACF_SEEN` = 0 ∧ `GAP` = 1); `OFF_COVERAGE` in `off`;
+the 70° phase bound in the residual; `RING_VALID` (no history: 2.55 V,
+nothing guaranteed), `V_MAX50`, the new `V_STOP` and `E_adm`,
+`LG_STOP_EARLY`; `F_HOLDUP_DEGRADED` at 10.0 F; backlight off with no lit
+frame. Q-P3 resolved. In the v13.7 paragraph above, "TX pause" and
+`ΔV_TX` are superseded.
 
 v12.1–v12.5 are in git history (2d2b2e5).
 
@@ -549,7 +574,7 @@ Three layers per channel, never merged into one word (review F8):
 |---|---|
 | `full` | R (from somewhere) on the terminal, both polarities. Not that equipment runs |
 | `half_pos` / `half_neg` | R on one polarity only: a single-FET short, one FET open while driven, or an outside half-wave. **Counts as powered** |
-| `off` | Held at C by a load: `CONFIRMED_OFF`, e_max ≤ 0.10 **and** per-half-cycle peak \|v_T − v_C\| ≤ `V_OFF_MAX` = 1.5 V (power v7.4; volts = e × \|v_R − v_C\| from the same burst, δ ≤ 0.9 V). A low-e reading above 1.5 V is `ambiguous` |
+| `off` | Held at C by a load: `CONFIRMED_OFF`, e_max ≤ 0.10 **and** per-half-cycle peak \|v_T − v_C\| ≤ `V_OFF_MAX` = 1.5 V (power v7.4; volts = e × \|v_R − v_C\| from the same burst, δ ≤ 0.9 V) **and `OFF_COVERAGE`** (power v7.5: a valid burst ≤ 24° after the window start and ≤ 24° before its end, no gap > 46° between valid bursts). A low-e reading above 1.5 V, or without coverage, is `ambiguous` |
 | `open` | No load seen. Master closed: configured → `F_OPEN_x` (best effort, below); master open: "not powered". On a configured terminal `open` is **not** `TS_SAFE`; from a valid window on both polarities it is `open_ok` (below; lead rulings Q-W7/Q-W8, §2.3.2 t6b) |
 | `ambiguous` | None of the above, an invalid window, or `F_SENSE_REF`. Never off, never open. Unrequested W1/Y1: treated as possibly powered (§2.3.1) |
 | `no_ac` | `AC_FAIL`, `V_AC` < 16 VAC or the AC-loss cross-check (§2.4): **no evidence**. W1/G may be riding through and an outside feed may be live |
@@ -826,7 +851,7 @@ made under a mask (§2.3.1; review #7 F2a). Permitted closes with `K` ≠ ∅
    | ρ | Meaning |
    |---|---|
    | `X` | invalid: fewer than 5 of 6 valid half-cycles on that polarity, `NO_AC` beyond the step's own blanking, `F_SENSE_REF`, `AC_FAIL` or a status-read failure |
-   | `O` | `CONFIRMED_OFF` (e_max ≤ 0.10 ∧ peak ≤ `V_OFF_MAX` 1.5 V) |
+   | `O` | `CONFIRMED_OFF` (e_max ≤ 0.10 ∧ peak ≤ `V_OFF_MAX` 1.5 V ∧ `OFF_COVERAGE`) |
    | `A` | `AMBIGUOUS` below the PROBE band (including e ≤ 0.10 above 1.5 V) |
    | `P` | the PROBE band, e 0.20–0.60 (power v7.4 §9.1, still provisional; HD-2, bench T5 sets it per board revision) |
    | `H` | above the PROBE band, below `POWERED` |
@@ -870,45 +895,71 @@ made under a mask (§2.3.1; review #7 F2a). Permitted closes with `K` ≠ ∅
    envelope; firmware makes no pickup claim of its own.
    The probe takes ≈ 0.25 s.
 
-5. **Proof** (`proving`): `REQ_M` = 1 with every `REQ_x` low for `T_PROOF`
-   = `T_BLANK` + `T_WIN` + one classification (≤ 0.27 / 0.31 s, path A′).
-   At every classification the first matching row decides; any row but p6
-   sets `REQ_M` = 0 at once (≤ `T_DETECT`):
+5. **Proof** (`proving`). **Reservation first** (review #8 F2b): before
+   `REQ_M` rises, firmware writes `proof_resv {epoch, attempt, cause,
+   at}` to NVS and reads it back. A failed write or read-back → no close
+   (E8). Then `REQ_M` = 1 with every `REQ_x` low for `T_PROOF` =
+   `T_BLANK` + `T_WIN` + one classification (≤ 0.27 / 0.31 s, path A′).
 
-   | # | Seen during the proof | Result |
-   |---|---|---|
-   | p1 | `TS_RHSW` or any configured terminal `X`/`ambiguous`; `NO_AC` beyond the proof's own blanking; `F_SENSE_REF`; `sense` unqualified; `AC_FAIL` | **abort**, no channel fault; a non-passing proof (below). Checked first, so an invalid Rh_sw is never `F_MASTER_OPEN` |
-   | p2 | a terminal not in `K` and not found `external` reads `full`/`half_*` | `F_STUCK_ON_x` (class), persisted, `found_at = proof`, `probe_read ∈ {off, open, masked}`. `off` at a clean probe = **probe miss**: effective `PROBE_GATES_CLOSE` forced to 0 (persisted) |
-   | p3 | a terminal in `K` not powered at its class | **mask changed** (as r4); a non-passing proof |
-   | p4 | a terminal found `external` at step 4 reads `half_*` | `F_SENSE_HW` (E5) |
-   | p5 | `TS_RHSW` valid and not `full` (`off`, `open`, PROBE band, `half_*`) | `F_MASTER_OPEN` (E7 `stuck_open`; class `HALF_*` if half), row 6 |
-   | p6 | `TS_RHSW` `full`; `K` terminals powered at their class; `external` terminals `full` or `off`/`open`; every other configured terminal `off` **or** `open` | continue; pass when `T_PROOF` ends |
+   The proof uses **raw** evidence only: per-polarity window validity
+   (≥ 5 of 6), `F_SENSE_REF`, `NO_AC` beyond the proof's own blanking,
+   `AC_FAIL` and the status read. The generic `sense` qualification
+   (§2.3), which expects Rh_sw `full` whenever the master is commanded
+   closed, is **not** evaluated while proving, so it cannot pre-empt p5
+   (review #8 F2a). At every classification the rows are evaluated **in
+   this order**, and the first match decides; any row but p6 sets `REQ_M`
+   = 0 at once (≤ `T_DETECT`):
+
+   | Order | # | Seen during the proof | Result |
+   |---|---|---|---|
+   | 1 | p1 | `TS_RHSW` `X` on either polarity, or `ambiguous`; `F_SENSE_REF`; `AC_FAIL`; a status-read failure | **abort**, no channel fault; a non-passing proof (below) |
+   | 2 | p5 | `TS_RHSW` valid on both polarities and not `full` (`off`, `open`, PROBE band, `half_*`) | `F_MASTER_OPEN` (E7 `stuck_open`; class `HALF_*` if half), row 6. Checked before any terminal row, so a terminal's state cannot hide it |
+   | 3 | p1b | any configured terminal `X` or `ambiguous` (Rh_sw `full`) | **abort**; a non-passing proof |
+   | 4 | p2 | a terminal not in `K` and not found `external` reads `full`/`half_*` | `F_STUCK_ON_x` (class), persisted, `found_at = proof`, `probe_read ∈ {off, open, masked}`. `off` at a clean probe = **probe miss**: effective `PROBE_GATES_CLOSE` forced to 0 (persisted) |
+   | 5 | p3 | a terminal in `K` not powered at its class | **mask changed** (as r4); a non-passing proof |
+   | 6 | p4 | a terminal found `external` at step 4 reads `half_*` | `F_SENSE_HW` (E5) |
+   | 7 | p6 | `TS_RHSW` `full`; `K` terminals powered at their class; `external` terminals `full` or `off`/`open`; every other configured terminal `off` **or** `open` | continue; pass when `T_PROOF` ends with at least one complete valid window |
+   | 8 | p7 | **deadline**: `T_PROOF` ends with no complete valid window, or a valid window matched no row | **abort**, cause `incomplete` or `unexplained`; a non-passing proof |
 
    **`off` ↔ `open` is not a change** for p6 (review #7 F2b): a loaded
    terminal should read `off` in both, so a shift to `open` during the
    proof is logged and left to the idle open-wire check (`F_OPEN_x`) and to
    the next close, which needs `TS_SAFE` or `open_ok` (t6b).
 
-   **Proof bound** (review #7 F2c): a load must not be pulsed repeatedly.
+   **Proof bound** (review #7 F2c, #8 F2b): a load must not be pulsed
+   repeatedly.
    - **One non-passing proof per epoch.** An epoch runs from a reset or an
-     AC return to the next. A non-passing proof is p1 or p3 (p2, p4 and p5
-     raise persisted faults that already block the master).
-   - It sets **`proof_hold`** (persisted, survives reset and AC return):
-     no `REQ_M` rising edge. It lifts only by an installer clear, or once
-     the readings have **changed and qualify**: the abort cause has been
+     AC return to the next. A non-passing proof is p1, p1b, p3 or p7, **or
+     a `proof_resv` found at boot or AC return** (a reset, WDO, AC loss or
+     power loss between `REQ_M` rising and the outcome commit). p2, p4 and
+     p5 raise persisted faults that already block the master.
+   - **Outcome commit:** on a non-passing proof, firmware writes
+     `proof_hold` and reads it back, **then** erases `proof_resv`. On a
+     pass it erases `proof_resv` and reads back the erase **before** §3.5
+     admits any call. An interruption at any point leaves `proof_resv` or
+     `proof_hold`, so the next boot treats it as non-passing; the cost is a
+     possible false hold, never a second unbudgeted pulse.
+   - **At boot or AC return**, before any probe: `proof_resv` present →
+     write `proof_hold` (cause `interrupted`), verify, erase `proof_resv`;
+     an unreadable record → `proof_hold` and E8.
+   - **`proof_hold`** (persisted, survives reset and AC return): no
+     `REQ_M` rising edge. It lifts only by an installer clear, or once the
+     readings have **changed and qualify**: the abort cause has been
      absent with `sense` qualified for 10 min [proposal] and two probes
      1 min apart are clean (r9) or permitted-masked (r10) with t7. The
      second way is allowed once per 24 h of op_time [proposal]; a second
      non-passing proof inside that 24 h holds until the installer clears.
      `master` = `open{fault}`, `cause = proof_hold`.
    - It also **restarts Y1's conservative min-off** from the abort time (a
-     possible pickup; §3.7) and the next close takes the step 3 gate,
-     whatever `PROBE_GATES_CLOSE` says.
+     possible pickup; §3.7); after an interrupted proof the origin is the
+     boot or AC return (§3.7), whichever is later. The next close takes
+     the step 3 gate, whatever `PROBE_GATES_CLOSE` says.
    - A passing proof always follows a clean or permitted-masked probe with
-     every configured terminal `TS_SAFE`, so passing proofs need no budget.
+     every configured terminal `TS_SAFE` or `open_ok`, so passing proofs
+     need no budget.
 
    A short can be energised by a close only if the probe could not see it
-   (`open` read, or masked) and only for ≤ `T_DETECT`, once.
+   (`open` read, or masked) and only for ≤ `T_DETECT`, once per hold.
 6. → `closed` (or `closed{heat_on_master}`). Calls are then admitted by
    §3.5 on re-evaluated demand.
 
@@ -986,7 +1037,7 @@ close it (review #7 F2). The cost is accepted (MI heat waits ≤ 5 min after a b
 return; Sun Peaks is unaffected). With it at 1, the residual is a Q_Y short
 into a Y1 that reads `open`: energised ≤ `T_DETECT`.
 
-**Persistence:** `F_STUCK_ON_x`, `F_BACKFEED`, `F_STUCK_ON_UNKNOWN`,
+**Persistence:** `proof_resv` (§2.3.2 step 5), `F_STUCK_ON_x`, `F_BACKFEED`, `F_STUCK_ON_UNKNOWN`,
 `F_UNEXPECTED_LIVE`, `F_EXT_ENERGISED_x`, `F_MASTER_SHORT`,
 `F_MASTER_OPEN`, `proof_hold` (with its epoch and 24 h window), the
 probe-miss flag and the `y1_load` /
@@ -1044,7 +1095,7 @@ the hardware `AC_FAIL` disagrees.
 |---|---|---|---|
 | `dc_injected` | Bench: logic from isolated DC (configuration flag) | `out` = `bench` | Normal; "Bench power" |
 | `ok` | `AC_FAIL` = 0 and `V_AC` above the `low` band | Normal | Normal |
-| `low` | `V_AC` < 18.7 VAC for 10 s with `AC_FAIL` = 0; back to `ok` above 19.2 VAC (power v7.2 §3.4). Operation is guaranteed ≥ 17.5 VAC with no `AC_FAIL`, LOWPK or PF (power v7.4: 1.0 VAC margin to LOWPK, 1.1 V to PF); below 16.5 VAC the supply may be treated as lost | New calls refused (`R_NO_AC`); running calls continue | A6 |
+| `low` | `V_AC` < 18.7 VAC for 10 s with `AC_FAIL` = 0; back to `ok` above 19.2 VAC (power v7.2 §3.4). **Supply operation** (the device stays up, no `AC_FAIL`, LOWPK or PF) is guaranteed ≥ 17.5 VAC (power v7.4: 1.0 VAC margin to LOWPK, 1.1 V to PF); below 16.5 VAC the supply may be treated as lost. **Call availability** is narrower: new calls need `power` = `ok` (above 18.7 VAC, back above 19.2 VAC) and a re-arm after `HOLD_TRIP` needs ≥ 19.2 VAC (review #8 F6) | New calls refused (`R_NO_AC`); running calls continue | A6 |
 | `lost` | AC loss (`AC_FAIL` rises, or the cross-check); `lost_at` = the IRQ or cross-check time | Y1 off in hardware; firmware drops `REQ_Y1`; **W1 and G ride through** | On the cell; backlight off; no new flash operations or OTA restart |
 | `shutdown` | AC loss for `T_C_LOST` = **1.0 s** (unchanged in v7.3) | Ordered all-off ≤ 0.1 s: `REQ_W1`, `REQ_G`, then `REQ_M` | Shutdown sequence below |
 
@@ -1078,7 +1129,7 @@ on the cell (v7 §3.1):
 | 4 | **Last gasp** (power v7.4 §3.2; lead Q-P1, review #7 F6 ruling): **one HA event attempt** (`alert` on the open session) if `LG_GUARANTEED`, or `E_adm` ≥ 0.67 J; **then ntfy**, one POST on the warm connection (§7.6), best effort, only if enabled and `E_adm` ≥ 1.56 J; no retries, no new association or TLS handshake. Backlight off. The `V_STOP` stop applies here (below) | HA ≤ `T_HA` 0.8 s; ntfy ≤ 2.5 s |
 | 5 | Drop `RUN_HOLD`. Without AC the device turns off. If input has returned, firmware withholds kicks 1.0 s after this step (power §3.6 row 5), so WDO resets the MCU and clears `ARM` (a planned reset, §1.3) | — |
 
-**Energy admission** (power v7.4 §3.2, whose code block is normative;
+**Energy admission** (power v7.5 §3.2, whose code block is normative;
 lead ruling on review #7 F6; **15 F** cell). **Guaranteed**, when
 `LG_GUARANTEED`: ride-through, flash completion, persist and **one HA
 event attempt of up to `T_HA` = 0.8 s**, leaving ≥ 25 % of the actual
@@ -1089,25 +1140,38 @@ at the worst corner (cold, end of life, −10 %, 0.15 Ω ESR, ready floor
 duration is promised; `t_pub` and "≥ 3.5 s" are withdrawn.
 
 ```
-V0_meas  V_SUP 10 ms mean taken 50–60 ms before the AC_FAIL edge (100 ms ring, sampled every 10 ms)
-         ring not valid (boot, ADC fault): V0_hi = V_SUP now + 0.070, admission only
-V0_hi    = V0_meas + 0.020
-C_low    = C_est / 1.1, × 0.95 if CELL_NTC < 5 °C
-V_REQ    = √(1.75² + 0.25 × (V0_hi² − 1.75²))
-V_STOP   = V_REQ + 0.025                       compared with the 10 ms mean of V_SUP
-E_adm(V) = 0.85 × 0.5 × C_low × ((V − 0.020)² − (V_STOP + 0.070)²)   rail J; V = latest 10 ms mean
-LG_GUARANTEED = (holdup = ready) ∧ ¬F_HOLDUP_DEGRADED
+V0_meas    V_SUP 10 ms mean taken 50–60 ms before the AC_FAIL edge (100 ms ring, sampled every 10 ms)
+RING_VALID ≥ 6 consecutive valid 10 ms means covering 0–60 ms before the AC_FAIL edge
+V0_hi      = V0_meas + 0.021 if RING_VALID, else 2.55 V
+C_low      = C_est / 1.1, × 0.95 if CELL_NTC < 5 °C
+V_REQ      = √(1.75² + 0.25 × (V0_hi² − 1.75²))
+V_STOP     = V_REQ + 0.020 + 0.15 / (C_low × 1.75)
+V_MAX50    = the highest of the last five 10 ms means of V_SUP
+E_adm(V)   = 0.85 × 0.5 × C_low × ((V − 0.020)² − (V_STOP + 0.077)²)   rail J; V = V_MAX50
+LG_GUARANTEED = (holdup = ready) ∧ ¬F_HOLDUP_DEGRADED ∧ RING_VALID
 ```
 
 - **Order:** step 2 flash completion always (≤ 0.6 s); step 3 persist if
   `LG_GUARANTEED` or `E_adm` ≥ 0.41 J; step 4 HA if `LG_GUARANTEED` or
   `E_adm` ≥ 0.67 J, then ntfy only if `E_adm` ≥ 1.56 J; step 5. `E_adm` is
-  evaluated at the start of each step from the latest 10 ms mean.
-- **Stop:** during step 4 only, `RUN_HOLD` is released at once when the
-  10 ms mean of `V_SUP` falls below `V_STOP`. It is never applied inside
-  a flash operation (steps 2–3 are bounded and budgeted).
-- **Not guaranteed** (below ready, `F_HOLDUP_DEGRADED`, or no valid ring
-  sample): step 2 still runs; steps 3–4 by admission only; the log records
+  evaluated at the start of each step from `V_MAX50`.
+- **Stop:** during the HA attempt and ntfy, `RUN_HOLD` is released at once
+  when `V_MAX50` < `V_STOP`. `V_MAX50` and the ESR term in `V_STOP` keep
+  a TX burst's sag from ending an admitted attempt (power v7.5 replaces the
+  v13.7 `ΔV_TX`/TX-pause proposal; no application TX rule). If the stop
+  does end the HA attempt, log **`LG_STOP_EARLY`** (expected only with
+  continuous TX). The stop is never applied inside a flash operation
+  (steps 2–3 are bounded and budgeted).
+- **No valid ring** (power v7.5): assume `V0_hi` = 2.55 V; nothing is
+  guaranteed (`LG_GUARANTEED` false); steps 3–4 run by `E_adm` only, and
+  "no history" is logged.
+- **HA attempt** (review #8 F6, F8): one frame on an **already open** HA
+  session; no session → no attempt (A4 goes out later). It is an
+  attempt, not delivery.
+- **Backlight** off for the whole last gasp; no lit "power lost" frame
+  (power v7.5, lead decision).
+- **Not guaranteed** (below ready, `F_HOLDUP_DEGRADED` or no valid ring):
+  step 2 still runs; steps 3–4 by admission only; the log records
   "not guaranteed". A persist not admitted → A4 at boot with
   `outage = unknown`; a persist without HA → A4 after AC returns or at
   boot.
@@ -1144,7 +1208,7 @@ v7.4 §3.4).
 |---|---|---|
 | `charging` | `V_SUP` < 2.39 V (2.5 V charge target; not ready again below 2.30 V; power v7.2 §3.4) | None; calls are never delayed. Not ready after 30 min (M17) → A7 `F_HOLDUP_CHARGE` |
 | `ready` | `V_SUP` ≥ 2.39 V | — |
-| `degraded` | Charge-time capacitance estimate `C_est` < **9.5 F** (power v7.4, lead ruling; may flag a cell near its datasheet end of life) | A7 `F_HOLDUP_DEGRADED`. `LG_GUARANTEED` false: the last gasp runs by admission only |
+| `degraded` | Charge-time capacitance estimate `C_est` < **10.0 F** (power v7.5, lead ruling; may flag a cell near its datasheet end of life) | A7 `F_HOLDUP_DEGRADED`. `LG_GUARANTEED` false: the last gasp runs by admission only |
 | `hot` | `CELL_NTC` ≥ 57 °C measured (power §3.4) | Firmware asserts `CHG_INH`; A7 `F_CELL_HOT` |
 | `fault` | `CELL_OV` (hardware latch opened the cell) | A7 `F_CELL_OV` |
 
@@ -1759,6 +1823,17 @@ Power v7.2 fault names (§6 FM rows) map to codes:
   heat pumps), so a brief overlap wastes energy rather than causing
   damage; heat with a broken Y1 wire is worth more. A possible Gate 2
   discriminator (phase of the reading) is not relied on.
+- **Accepted residual (lead ruling, review #8 F1):** an outside
+  **quadrature** (capacitive or phase-shifted) feed can actuate a supported
+  input while every sampling phase reads `off`, so it can pass as
+  `TS_SAFE`. Same fault class as Q-W8 (an outside feed on a wire, which
+  needs a separate wiring fault). **Detecting outside feeds is best
+  effort**, not a guarantee. What is guaranteed is that the thermostat
+  never energises an opposing call through its **own** switches (hardware
+  lockout and master). **Phase bound** (power v7.5 §5.7, lead-accepted):
+  `TS_SAFE_x` excludes a picked-up E1–E3 input fed from outside with
+  \|φ\| ≤ 70° from R; beyond 70° it may not. Bench T6 measures it.
+  `off` is never shown as verified voltage-off for an outside feed.
 - Detection: every protective path has one endpoint and deadline (§2.3,
   P1–P8; power v7.3 paths A/A′/B): onset to Rh_sw dead ≤ `T_DETECT` =
   0.27 / 0.31 s when the evidence is clear, ≤ 2.3 s on the ambiguous path
@@ -1897,32 +1972,47 @@ off" only if every configured terminal is `off_confirmed`; otherwise
         `ARM` must read 0 and `GAP` 1, their POR states; else
         `F_ARM_STUCK` (`ARM`) or `F_AC_SENSE` (`GAP`), refuse to arm.
         After a software, panic or OTA reset `ARM` may read 1; continue;
-     1. **witness the latch clear:** read `WDT_RST` (for §1.3
-        attribution). If 1, give `CLR_WDR` one clock edge and read again.
-        It must read 0, else `F_WDT_LATCH` and **refuse to arm** (no later
-        proof could be fresh). Then pulse `CLR_GAP` (with `AC_FAIL` = 0)
-        and read **`GAP` = 0**. Y1 stays held by firmware's min-off from
-        boot (§3.7; L3/L4), not by `GAP`;
+     1. **count, then clear the latches** (power v7.5): read `WDT_RST`
+        and `ACF_SEEN` (byte 1 bits 0/1) for §1.3 attribution. **Increment
+        `PROOF_ATTEMPTS` in NVS first** (read back; like `proof_resv`, an
+        attempt is counted before anything it could repeat), then give
+        `CLR_WDR` one clock edge, which clears `WDT_RST` and `ACF_SEEN`.
+        With `AC_FAIL` = 0, read **`WDT_RST` = 0 and `ACF_SEEN` = 0**, else
+        `F_WDT_LATCH` and **refuse to arm** (no later proof could be
+        fresh). **The proof never touches `GAP`**: hardware sets `GAP` on
+        POR, `AC_FAIL` and WDO, and firmware clears it only by the normal
+        `CLR_GAP` after Y1's min-off (§2.4, §3.7). A Y request during or
+        after the proof is held by `ARM` = 0, then by `GAP` = 1, until
+        admission;
      2. **arm with every `REQ` low:** pulse `ARM_SET`; read **`ARM` = 1 and
-        `V_DRV_PG` = 1** (else `F_ARM_STUCK` / E5). Write the flag to NVS
-        (not RTC memory): `{proof_seq, WDT_RST=0, GAP=0, ARM=1,
-        V_DRV_PG=1}`, plus `reason` of this boot for the log only; then
-        read **`WDT_RST` = 0** once more. Done ≤ 1000 ms after reset release
-        [proposal; bench W9 measures it]. Terminals are classified and
-        logged, but **no terminal criterion** applies;
+        `V_DRV_PG` = 1** (else `F_ARM_STUCK` / E5). **Commit** the flag
+        `{proof_seq, WDT_RST=0, ACF_SEEN=0, ARM=1, V_DRV_PG=1}` to NVS (not
+        RTC memory), plus `reason` of this boot for the log only, ≤ 1.20 s
+        after reset release (power v7.5; bench W9 measures it). The step 1
+        and step 2 reads are the **one authoritative witness**; there is no
+        read after the write. A WDO before or during the write leaves no
+        valid flag (CRC): logged as a WDO before the commit, a new attempt.
+        Terminals are classified and logged, but **no terminal criterion**
+        applies;
      3. **withhold kicks.** WDO fires ≤ tWDU (1.84 s), resets the MCU
         (CHIP_PU) and clears `ARM` and `V_DRV`. Still running 2.5 s after
         the flag write → `F_WDT_SELFTEST`;
      4. **after the reset, erase the flag first**, then evaluate.
-        **Pass only if** `WDT_RST` = 1 ∧ `ARM` = 0 ∧ `V_DRV_PG` = 0 ∧
-        **`GAP` = 0** ∧ supervisor OK ∧ `HOLD_TRIP` = 0. The latch was
-        witnessed 0 after the flag and only WDO sets it, so the 1 is fresh;
-        `GAP` = 0 shows no `AC_FAIL` during the proof. Otherwise:
+        **Pass only if** a valid flag ∧ `WDT_RST` = 1 ∧ `ARM` = 0 ∧
+        `V_DRV_PG` = 0 ∧ `ACF_SEEN` = 0 ∧ **`GAP` = 1** ∧ supervisor OK ∧
+        `HOLD_TRIP` = 0 (power v7.5). Both latches were witnessed 0 before
+        the commit; only WDO sets `WDT_RST` and only `AC_FAIL` sets
+        `ACF_SEEN`, so the 1 is fresh and no `AC_FAIL` happened during the
+        proof. `GAP` = 1 proves the WDO → `GAP` path. Otherwise:
         - `WDT_RST` = 0 (an MCU-only reset or a power interruption before
-          the WDO) or `GAP` = 1 (an `AC_FAIL` during it): **interrupted**,
-          not a pass and not a fault. `PROOF_ATTEMPTS` += 1 (NVS); restart
-          from step 0; after **3 attempts per power-up**, `F_WDT_SELFTEST`;
+          the WDO) or `ACF_SEEN` = 1 (an `AC_FAIL` during it):
+          **interrupted**, not a pass and not a fault; restart from step 0
+          (step 1 counts it);
+        - `WDT_RST` = 1 with no valid flag: a WDO before the commit;
+          logged, a new attempt;
+        - `GAP` = 0 → `F_WDT_SELFTEST` (WDO → `GAP` path);
         - `WDT_RST` = 1 ∧ `ARM` = 1 → `F_ARM_STUCK`;
+        - `PROOF_ATTEMPTS` > 3 per power-up at step 1 → `F_WDT_SELFTEST`;
         - anything else → `F_WDT_SELFTEST`;
      5. **clear and re-witness:** give `CLR_WDR` one clock edge and read
         **`WDT_RST` = 0** (a witnessed 1 → 0 edge). Still 1 →
@@ -1999,8 +2089,9 @@ off" only if every configured terminal is `off_confirmed`; otherwise
 3. **Zero W1+Y1 overlap** under every fault: firmware interlock plus the
    hardware lockout cover firmware and drive faults, not a shorted switch or
    an external feed (≤ 1.0 s, plus 2 s on an `ambiguous` reading), nor an
-   outside partial feed into an opposing input that reads `open` (the
-   accepted residual, §5.2).
+   outside partial feed into an opposing input that reads `open`, nor an
+   outside quadrature feed that reads `off` (accepted residuals, §5.2;
+   detecting outside feeds is best effort).
 4. **Alerting** when it has no power, Wi-Fi or uplink. A dead thermostat
    cannot send ntfy (review #4 F7). The HA offline alert (§7.5) is the cover,
    and it depends on HA, the site uplink and a notification path.
@@ -2461,11 +2552,21 @@ sense; no `WDO_SEEN`, the positive attribution is `WDT_RST` ∧ `V_DRV_PG` ∧
     a TPS3430 and latch model (power FX-SH can force `WDT_RST` = 1): step 0
     (cold boot resets `PROOF_ATTEMPTS`; `ARM` 0 and `GAP` 1); step 1 (`WDT_RST`
     1 → one `CLR_WDR` edge → 0, else `F_WDT_LATCH` and unarmed; a POR 0 is
-    never taken as a clocked clear; `GAP` cleared and read 0); step 2
-    (`ARM` = 1 ∧ `V_DRV_PG` = 1, flag written, `WDT_RST` re-read 0, ≤ 1000
-    ms); step 4 flag erased before evaluation; pass only with `WDT_RST` =
-    1 ∧ `ARM` = 0 ∧ `V_DRV_PG` = 0 ∧ `GAP` = 0 ∧ supervisor OK ∧
-    `HOLD_TRIP` = 0 (each one false → no pass); a **stale latch** never
+    never taken as a clocked clear; `PROOF_ATTEMPTS` incremented and read
+    back before `CLR_WDR`; `ACF_SEEN` cleared with `WDT_RST` and both read
+    0); **`GAP` untouched by the proof**: a
+    cold boot keeps `GAP` = 1 through the proof and the first master close,
+    and a `REQ_Y1` forced high during and after the proof (test build)
+    never reaches EN_Y until `CLR_GAP` after min-off, with every other
+    output inhibited until its own admission; step 2 (`ARM` = 1 ∧
+    `V_DRV_PG` = 1, flag commit ≤ 1.20 s, no read after the write);
+    **both sides of the commit**: a WDO injected just before, during (torn
+    write, CRC) and just after the flag write; step 4 flag erased before
+    evaluation; pass only with a valid flag ∧ `WDT_RST` = 1 ∧ `ARM` = 0 ∧
+    `V_DRV_PG` = 0 ∧ `ACF_SEEN` = 0 ∧ `GAP` = 1 ∧ supervisor OK ∧
+    `HOLD_TRIP` = 0 (each one false → no pass; `GAP` = 0 →
+    `F_WDT_SELFTEST`); an `AC_FAIL` pulse inside the proof sets `ACF_SEEN`
+    → interrupted; a reset at any point after the increment counts; a **stale latch** never
     passes; a power interruption, an MCU-only reset or an `AC_FAIL` inside
     the proof → interrupted and retried, ≤ 3 attempts per power-up, then
     `F_WDT_SELFTEST`; a flag consumed once (a second boot finds none);
@@ -2550,7 +2651,15 @@ sense; no `WDO_SEEN`, the positive attribution is `WDT_RST` ∧ `V_DRV_PG` ∧
     bound: one non-passing proof per epoch, `proof_hold` persisted across
     reset and AC return, lifted by installer clear or by changed, qualified
     readings at most once per 24 h, a second non-passing proof → installer
-    only; Y1 min-off restarted at each abort; a load that picks up
+    only; Y1 min-off restarted at each abort; **proof order** (review #8
+    F2a): Rh_sw valid and not `full` with a terminal `ambiguous` → p5
+    `F_MASTER_OPEN`, never an abort; p7 at the deadline (no complete
+    window; a valid window matching no row); **reservation**: a reset,
+    WDO, AC loss or power loss injected after the `proof_resv` write,
+    after `REQ_M` rises, during the outcome commit and between the pass
+    erase and the first admission → the next boot sets `proof_hold`
+    (cause `interrupted`) and never closes again in that epoch; a failed
+    `proof_resv` write → no close; a load that picks up
     intermittently is pulsed by at most one non-passing proof per 24 h;
     `TS_SAFE` alone used for opposing-call authorization, close and
     re-close: `off` with fewer than 5 of 6 valid half-cycles on either
@@ -2584,15 +2693,18 @@ sense; no `WDO_SEEN`, the positive attribution is `WDT_RST` ∧ `V_DRV_PG` ∧
     ring 50–60 ms before the `AC_FAIL` edge, `V0_hi`, `V_REQ`, `V_STOP`,
     `C_low` and `E_adm` match power's code block at the ready floor
     (2.2725 V), typical charge, a 15 F cell at end of life, `C_est` ± 10 %,
-    9.5 F, cold and warm; admission thresholds 0.41 / 0.67 / 1.56 J at
+    10.0 F, cold and warm; `V_MAX50` over the last five means; admission thresholds 0.41 / 0.67 / 1.56 J at
     their boundaries; `LG_GUARANTEED` runs persist and HA without
     admission; below ready or degraded → admission only; ring invalid →
-    `V_SUP` now + 0.070, admission only; a simulated `V_SUP` that falls
-    faster than planned stops at `V_STOP` during step 4 but never cuts a
+    `V0_hi` = 2.55 V, admission only; a simulated `V_SUP` that falls
+    faster than planned stops at `V_STOP` during step 4 (`LG_STOP_EARLY`
+    logged) but a single TX-burst dip that `V_MAX50` spans does not; never cuts a
     flash operation; persist over 0.3 s abandoned between pages with a
     failing CRC; a power-model check that the true reserve at the stop is
     ≥ 25 % for every true V0 and C within the stated errors;
-    `F_HOLDUP_DEGRADED` below `C_est` 9.5 F; no firmware airtime rule
+    `RING_VALID` needs ≥ 6 consecutive valid means (5 → invalid); an HA
+    attempt only on an open session; backlight off throughout;
+    `F_HOLDUP_DEGRADED` below `C_est` 10.0 F; no firmware airtime rule
     exists (a build check that the stack caps are configured, with no
     control dependence on them).
 27. **UX N3/N4:** A20 text and `binary_sensor.<name>_w1_external`; every
@@ -2623,7 +2735,7 @@ sense; no `WDO_SEEN`, the positive attribution is `WDT_RST` ∧ `V_DRV_PG` ∧
 | Group | What | Needs |
 |---|---|---|
 | S1 | Two-polarity classes and `TS_STATE_x` at 17.5–30 VAC, 50 and 60 Hz, with real loads, open terminals and 0/3/15 m cable (bench T1); the `PROBE` band (bench T5); burst validity and `F_SENSE_REF` with edge-timed FET shorts, reference faults, partial and half-wave feeds, and the discarded-burst rate (bench T6) | Isolated 24 VAC, simulated loads (resistive and relay-coil), bench operator |
-| S2 | Stuck-on and not-responding detection with an injected shorted / open switch **and a single shorted or open FET** (half-wave; bench F1h, F1m), onset FX-RC to release FX-CM ≤ 1.5 s; **pre-close probe finds an injected Q_Y short (full and single-FET) into a real contactor coil without energising it** (with T5, sets `PROBE_GATES_CLOSE`); **C2/T5 probe matrix** (review #6 F2, #7 F2d): either FET of each output, each polarity; a known W1 or G mask; bad reference; single and multiple loads; a low-limit active and releasing; R/C reversed; multiple and partial outside feeds; a proof abort with no repeated pickup; high-impedance inputs, with E4 pickup recorded (no-pickup is claimed only if the fitted design meets it); **PG1** (prov) for the Y1 min-off bypass; the discrimination test (bench T3, F2b deferred G check); an outside feed on each terminal, with `TS_RHSW` read during the check; master shorted (daily test) and open; **persisted shorts across reset and AC return; a short into an unloaded terminal found at the proof close; protective stops during `heat_on_master`** (bench F1/F2/F3/F8) | Same, fault jig |
+| S2 | Stuck-on and not-responding detection with an injected shorted / open switch **and a single shorted or open FET** (half-wave; bench F1h, F1m), onset FX-RC to release FX-CM ≤ 1.5 s; **pre-close probe finds an injected Q_Y short (full and single-FET) into a real contactor coil without energising it** (with T5, sets `PROBE_GATES_CLOSE`); **C2/T5 probe matrix** (review #6 F2, #7 F2d): either FET of each output, each polarity; a known W1 or G mask; bad reference; single and multiple loads; a low-limit active and releasing; R/C reversed; multiple and partial outside feeds; a proof abort with no repeated pickup; **an interrupted proof at each boundary** (power cut and WDO after `proof_resv`, after `REQ_M`, during the outcome commit) with masked and mixed loads, no second pulse (review #8 F2b); quadrature and phase-shifted outside feeds at the sampling-phase extreme (T6, review #8 F1, recorded as the accepted residual); high-impedance inputs, with E4 pickup recorded (no-pickup is claimed only if the fitted design meets it); **PG1** (prov) for the Y1 min-off bypass; the discrimination test (bench T3, F2b deferred G check); an outside feed on each terminal, with `TS_RHSW` read during the check; master shorted (daily test) and open; **persisted shorts across reset and AC return; a short into an unloaded terminal found at the proof close; protective stops during `heat_on_master`** (bench F1/F2/F3/F8) | Same, fault jig |
 | S3 | Hardware W1/Y1 lockout with both requests forced high by a test build; `LOCKOUT_BOTH` read | Same |
 | S4 | `AC_FAIL`, Y1 off at once, `GAP`, `HOLD_TRIP` and the ≤ 2.0 s cut for thermostat-fed calls with the MCU halted (≤ 1.63 s predicted); with the AC detector held "present": the firmware cross-check ≈ 1.2 s, and separately the PF + `HOLD_TRIP` backup ≤ 2.6 s (P7(a)/(b)); dips with W1/G riding through; last-gasp energy on the 15 F cell (persist + one HA attempt ≤ `T_HA` 0.8 s guaranteed when ready and not degraded, ntfy best effort, ≥ 25 % reserve; power v7.4 P8(c)–(h), B4). **P4 attribution build:** a test-only image keeps kicking and suppresses its own `T_C_LOST` all-off and `REQ_M` drop, logging the status bytes at 10 Hz, so the cut is attributable to `HOLD_TRIP` (WDO high, `WDT_RST` = 0); refused by a build-time check in release images. **P3b/P5:** phase and voltage edge cases, 1–6 ms notches every 15° of phase with a site-type contactor (FX-CM): any release ≤ 9.6 ms triggers the Q-M2 fallback; loaded-contactor dropout without `GAP`; the last-gasp admission on the 15 F cell (bench P10 restart rows); the G prerequisite across dips, restoration with stale demand | Programmable AC source; site-type contactor |
 | S5 | Watchdog (bench W3, W7, W8, W9; P4(b)–(d) with FX-WDK on `WDI`): halted MCU → reset, `ARM` cleared, every output and the master off; `WDI` polarity; boot-to-first-kick 1200–1300 ms on the release image (W9); window limits; boot self-test shows `ARM` 1 → 0 without actuating; `WDT_RST` witnessed 0 after the flag write, set by WDO, cleared by a clocked edge after (steps 1, 2, 5); a stale latch, a power interruption, an MCU-only reset and an `AC_FAIL` inside the proof, ≤ 3 attempts (W5 (i)–(viii), FX-SH); first service measured from reset release to the first `WDI` edge on the pass boot, after exactly one intentional WDO on a cold boot (W9); **synthetic MCU-only injection** in a test image (panic, task WDT, `esp_restart()`) at kick phases 0–1300 ms: at most one extra WDO, then the intentional one, outputs open, attribution (W10); **release OTA** separately: one planned WDO only; sliding-window VA RMS at 100 % airtime with repeated inrush at cold/EOL ESR, and the effect of the stack TX caps (P1, P1(f), P8). **Frozen screen** (bench v8 W7): halt the MCU, and separately the UI task, mid-call; the panel goes dark and never shows a stale "Calling for heat" | Debugger |
@@ -2661,6 +2773,14 @@ the opposing call; `F_OPEN_x` blocks that output only).
 **Accepted residual (lead, Q-W8):** `open` on the opposing terminal
 authorizes a W1/Y1 call, so an outside ≈ 20–270 kΩ feed into a supported
 electronic input on the opposing wire could overlap unseen (§5.2).
+
+**Accepted residual (lead, review #8 F1):** an outside quadrature feed
+shifted more than about 70° from R can actuate a supported input while
+reading `off` (power v7.5 phase bound); detecting outside feeds is best
+effort (§5.2). The guarantee is
+that the thermostat's own switches never energise an opposing call.
+Resolved in v13.7.1 (power v7.5): **Q-P3** (`V_MAX50` and the ESR term in `V_STOP` replace `ΔV_TX`/TX pause; no-ring rule `V0_hi` = 2.55 V; WDO sets `GAP` and the proof never touches it, `ACF_SEEN` witnesses `AC_FAIL`; `WDT_RST` cleared from a delayed V_SYS supervisor, so a rail ramp cannot leave a stale 1).
+
 Resolved in v13.6 (power v7.4): **Q-W6** (`TS_SAFE`, `V_OFF_MAX`, ≥ 5 of
 6 per polarity; PROBE band still provisional to T5) and **Q-P2** (`T_HA`
 0.8 s guaranteed at 15 F, +9.1 %).
@@ -2689,7 +2809,7 @@ single-FET probe estimate, §2.3.2; bench T5 measures it).
 1. The HA "power lost" event is guaranteed (energy for one attempt;
    delivery depends on the network) when the cell is ready and not
    degraded; ntfy is best effort. No duration is promised.
-2. `F_HOLDUP_DEGRADED` (A7) at `C_est` < 9.5 F; it may show near the
+2. `F_HOLDUP_DEGRADED` (A7) at `C_est` < 10.0 F; it may show near the
    cell's datasheet end of life.
 3. Boot may take up to 3 proof attempts after interruptions, each with its
    own watchdog reset.
