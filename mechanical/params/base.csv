@@ -1,0 +1,107 @@
+alias,value,unit,status,note
+body_wall,2.2,mm,design,Body side/top/bottom wall (FDM: >= 3 perimeters at 0.4 mm nozzle)
+front_t,1.2,mm,design,Front wall/bezel lip thickness in front of the panel cover glass
+plate_t,3.0,mm,design,Wall plate thickness
+plate_clr,0.3,mm,design,Nominal radial clearance plate edge to body skirt (per side)
+pocket_clr,0.3,mm,design,Nominal clearance panel cover glass to body pocket (per side)
+window_margin,0.5,mm,design,Viewing window beyond panel active area (per side)
+side_band_min,6.5,mm,design,Minimum band beside the panel for board-mount bosses
+top_band_h,11.0,mm,est,Band above the panel for the ESP32 module PCB antenna and panel FPC fold; antenna clearance to be confirmed by hw-electronics against Espressif module guidance
+chin_min,10.0,mm,design,Minimum inner height of the sensor chamber (chin)
+baffle_t,1.5,mm,design,Baffle between sensor chamber and main cavity
+ch_w,40.0,mm,design,Sensor chamber inner width
+ch_wall_t,1.2,mm,design,Sensor chamber wall thickness
+screw_head_h,3.0,mm,est,Pan-head 6-32 / #6 screw head height on the plate face (verify with chosen screw)
+screw_head_d,9.0,mm,est,Screw head keepout diameter (head about 7 mm + driver/tolerance)
+box_pitch,83.3,mm,convention,US single-gang device box screw centres 3-9/32 in (83.3 mm); industry convention not yet cited to a primary standard; measure on site
+box_hole_d,4.0,mm,design,Clearance for 6-32 box screws (3.5 mm major dia)
+box_slot,4.0,mm,design,Horizontal slot length on box holes for levelling (about +/-2.7 deg at 83.3 mm)
+anchor_x,38.0,mm,design,Drywall anchor holes at (+/-anchor_x; anchor_y)
+anchor_y,-25.0,mm,design,Drywall anchor hole height
+anchor_d,4.5,mm,design,Clearance for #6/#8 screw into plastic drywall anchor
+hole_edge_min,2.5,mm,design,Minimum material from hole edge to plate edge
+open_w,36.0,mm,design,Wire opening width in the wall plate
+open_h,18.0,mm,design,Wire opening height
+open_y,-10.0,mm,design,Wire opening centre height (origin = plate centre = box centre)
+tb_w,52.0,mm,design,Terminal board width (proposal; owned by hw-electronics)
+tb_h,30.0,mm,design,Terminal board height (proposal)
+tb_gap,2.0,mm,design,Wire opening top edge to terminal board bottom edge
+tb_t,1.6,mm,design,Terminal board thickness
+tb_standoff,1.5,mm,design,Terminal board standoff above plate face
+term_n,7,count,design,"Terminal positions: R, C, W1, Y1, G, S1, S2 (v2 spares per power-architecture s8)"
+term_pitch,5.0,mm,est,Push-in terminal pitch (horizontal-entry class; part not chosen)
+term_d,12.0,mm,est,Terminal block depth along y (wire entry faces the wire opening)
+term_h,10.5,mm,est,Terminal block height above terminal board
+cz_w,24.0,mm,design,Body-to-plate contact zone width (pogo pins or header; part not chosen)
+cz_h,8.0,mm,design,Contact zone height
+term_clr,1.0,mm,design,Clearance terminal top to main board back face
+back_tall_h,13.5,mm,est,Tall back-side zone height: 15 F cell lying flat (dia 12.5 mm) + 1 mm
+back_clr,1.0,mm,design,Clearance tall-zone parts to plate face
+tall_y0,-19.0,mm,design,Tall back-side zone bottom edge (clear of anchor heads)
+tall_y1,25.0,mm,design,Tall back-side zone top edge (clear of the antenna zone)
+tall_left,1,flag,design,1 = left tall zone exists (0 when the antenna uses the left side band)
+mb_t,1.6,mm,design,Main board thickness
+mb_edge_clr,0.5,mm,design,Main board edge to body inner wall
+front_comp_h,2.5,mm,design,Max component height on the main board front side under the panel
+front_clr,1.0,mm,design,Clearance front components to panel back
+panel_aa,63.0,mm,est,Panel active area (square); candidate value
+panel_ctp_w,72.0,mm,est,Panel cover-glass (CTP) outline width; candidate value
+panel_ctp_h,72.0,mm,est,Panel cover-glass outline height; candidate value
+panel_t,5.5,mm,est,Panel module thickness LCD + backlight + CTP; candidate value
+boss_d,5.0,mm,design,Board-mount boss diameter (M2 self-tapper or heat-set insert)
+boss_inset,5.0,mm,design,Boss centre inset from panel top/bottom edge
+tab_w,12.0,mm,design,Sensor tab width
+tab_bottom_clr,2.0,mm,design,Sensor tab tip to chamber floor
+slot_clr,0.5,mm,design,Clearance around tab in the baffle slot
+vent_w,1.6,mm,design,Vent slot width (FDM minimum 1.5)
+btn_x,-32.0,mm,design,Recovery button x (pin hole in the body underside)
+btntab_w,8.0,mm,design,Button tab width
+pinhole_d,2.0,mm,design,Recovery pin hole diameter (paper clip)
+als_x,30.0,mm,design,Ambient light / proximity window x in the chin
+als_d,8.0,mm,design,Ambient light / proximity window diameter (reserved; sensor not chosen)
+ant_w,30.0,mm,est,Antenna keepout width in the top band
+cell_d,12.5,mm,datasheet,15 F cell SCCT30B156SRB dia (power-architecture S15 table)
+cell_l,30.0,mm,datasheet,15 F cell length (power-architecture S15 table)
+hot_keep,25.0,mm,est,Minimum distance sensor centre to any heat source on the board (to be set by TH2)
+nest_cover_d,84.0,mm,cited,Largest round Nest to cover by default: 3rd gen / Nest Thermostat (2020) assembled diameter 84 mm (Google spec page)
+nest_margin,3.0,mm,design,Coverage margin beyond the Nest outline (per side)
+fdm_min_wall,1.2,mm,design,Prototype process minimum wall
+fdm_min_slot,1.5,mm,design,Prototype process minimum slot
+window,=panel_aa + 2*window_margin,mm,derived,Viewing window (square)
+lip,=(min(panel_ctp_w; panel_ctp_h) - window)/2,mm,derived,Bezel lip over the cover glass border
+inner_w_need,=panel_ctp_w + 2*pocket_clr + 2*side_band_min,mm,derived,Inner width needed by the panel
+inner_h_need,=top_band_h + panel_ctp_h + 2*pocket_clr + baffle_t + chin_min,mm,derived,Inner height needed by the stack
+plate_min,=box_pitch + box_hole_d + 2*hole_edge_min,mm,derived,Smallest plate that carries single-gang box holes
+face_panel,=max(inner_w_need; inner_h_need) + 2*body_wall,mm,derived,Face size driven by panel + bands
+face_box,=plate_min + 2*plate_clr + 2*body_wall,mm,derived,Face size driven by box mounting with a hidden plate
+face_nest,=nest_cover_d + 2*nest_margin,mm,derived,Face size driven by Nest coverage
+face,=ceil(max(face_panel; face_box; face_nest)),mm,derived,Square face size (rounded up to 1 mm)
+inner,=face - 2*body_wall,mm,derived,Body inner size
+plate_s,=inner - 2*plate_clr,mm,derived,Wall plate size (square)
+chin_h,=inner - top_band_h - panel_ctp_h - 2*pocket_clr - baffle_t,mm,derived,Sensor chamber inner height (extra face height goes here)
+panel_cy,=inner/2 - top_band_h - pocket_clr - panel_ctp_h/2,mm,derived,Panel centre y
+baffle_y0,=-inner/2 + chin_h,mm,derived,Baffle bottom
+baffle_y1,=baffle_y0 + baffle_t,mm,derived,Baffle top
+tb_y0,=open_y + open_h/2 + tb_gap,mm,derived,Terminal board bottom edge y
+term_top,=plate_t + tb_standoff + tb_t + term_h,mm,derived,Terminal block top z
+z_mb0,=ceil(10*max(term_top + term_clr; plate_t + back_clr + back_tall_h))/10,mm,derived,Main board back face z
+z_mb1,=z_mb0 + mb_t,mm,derived,Main board front face z
+z_pan0,=z_mb1 + front_comp_h + front_clr,mm,derived,Panel back z
+z_pan1,=z_pan0 + panel_t,mm,derived,Panel cover glass front z
+depth,=z_pan1 + front_t,mm,derived,Overall depth from wall
+mb_w,=inner - 2*mb_edge_clr,mm,derived,Main board width
+mb_y0,=baffle_y1 + mb_edge_clr,mm,derived,Main board bottom edge (excluding tabs)
+mb_y1,=inner/2 - mb_edge_clr,mm,derived,Main board top edge
+mb_h,=mb_y1 - mb_y0,mm,derived,Main board height (excluding tabs)
+boss_x,=panel_ctp_w/2 + pocket_clr + 1 + boss_d/2,mm,derived,Boss / board hole x (+/-)
+boss_yt,=panel_cy + panel_ctp_h/2 - boss_inset,mm,derived,Upper boss / board hole y
+boss_yb,=panel_cy - panel_ctp_h/2 + boss_inset,mm,derived,Lower boss / board hole y
+ch_rear_gap,=screw_head_h + 0.5,mm,derived,Gap plate face to chamber rear wall (clears the lower box screw head)
+ch_z0,=plate_t + ch_rear_gap,mm,derived,Chamber rear wall back face z
+tab_y0,=-inner/2 + tab_bottom_clr,mm,derived,Sensor tab tip y
+sht_y,=(tab_y0 + baffle_y0)/2,mm,derived,Sensor (SHT4x) centre y on the tab
+hot_y_min,=sht_y + hot_keep,mm,derived,No heat source on the board below this y
+ant_x0,=-inner/2,mm,derived,Antenna keepout x min
+ant_x1,=-inner/2 + ant_w,mm,derived,Antenna keepout x max
+ant_y0,=inner/2 - top_band_h,mm,derived,Antenna keepout y min
+ant_y1,=inner/2,mm,derived,Antenna keepout y max

@@ -1,0 +1,18 @@
+candidate,alias,value,note
+P35,panel_aa,63.0,3.5 in 480x480 class; active area estimated from diagonal (ux-direction s2)
+P35,panel_ctp_w,72.0,estimate: active area + 4.5 mm border per side; replace with the chosen module drawing (#3)
+P35,panel_ctp_h,72.0,estimate
+P35,top_band_h,11.0,ESP32 module PCB antenna in the top band
+P40,panel_aa,72.0,4.0 in 480x480 class; active area estimated from diagonal (ux-direction s2)
+P40,panel_ctp_w,81.0,estimate: active area + 4.5 mm border per side; replace with the chosen module drawing (#3)
+P40,panel_ctp_h,81.0,estimate
+P40,top_band_h,11.0,ESP32 module PCB antenna in the top band
+P40U,panel_aa,72.0,4.0 in 480x480 class
+P40U,panel_ctp_w,81.0,estimate
+P40U,panel_ctp_h,81.0,estimate
+P40U,top_band_h,3.0,Top band only for the panel FPC fold; antenna is an external u.FL flex antenna in the left side band
+P40U,tall_left,0,Left side band is the antenna zone
+P40U,ant_x0,=-inner/2,Antenna (flex on inner left wall) keepout
+P40U,ant_x1,=-(panel_ctp_w/2 + pocket_clr),Antenna keepout x max = panel edge
+P40U,ant_y0,=panel_cy,Antenna keepout y min (upper half; clear of anchor screws)
+P40U,ant_y1,=boss_yt - boss_d/2 - 3,Antenna keepout y max (clear of the upper boss screw)

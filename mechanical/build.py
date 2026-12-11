@@ -1,0 +1,736 @@
+# Thermostat enclosure skeleton: parametric FreeCAD model, checks and exports.
+#
+# Run headless with FreeCAD 1.0.2 (see docker/Dockerfile and run.sh):
+#   CANDIDATES=P35,P40,P40U freecadcmd build.py
+#
+# Units: mm. Origin: wall plane (z = 0) at the centre of the wall plate, which
+# is also the nominal centre of a single-gang box. +x right and +y up as seen
+# from the room, +z out of the wall toward the room.
+#
+# Every dimension lives in the "Params" spreadsheet (inputs and derived
+# formulas); every solid below binds its size and placement to spreadsheet
+# aliases by expression, so editing a cell in the FreeCAD GUI and pressing
+# recompute updates the model. Slot counts are fixed by this script.
+
+import csv
+import hashlib
+import json
+import math
+import os
+import sys
+
+import FreeCAD as App
+import Part
+import Import
+import Mesh
+import MeshPart
+
+HERE = os.path.dirname(os.path.abspath(__file__)) if "__file__" in dir() else os.getcwd()
+if not os.path.exists(os.path.join(HERE, "params", "base.csv")):
+    HERE = os.environ.get("MECH_DIR", os.getcwd())
+OUT = os.path.join(HERE, "out")
+EPS_VOL = 1e-3  # mm^3; solids sharing faces give ~0 common volume
+
+SHEET = "Params"
+
+
+def P(alias):
+    return f"{SHEET}.{alias}"
+
+
+# ---------------------------------------------------------------- parameters
+
+def load_params(candidate):
+    rows = []
+    with open(os.path.join(HERE, "params", "base.csv"), newline="") as f:
+        for r in csv.DictReader(f):
+            rows.append(dict(r))
+    over = {}
+    notes = {}
+    with open(os.path.join(HERE, "params", "candidates.csv"), newline="") as f:
+        for r in csv.DictReader(f):
+            if r["candidate"] == candidate:
+                over[r["alias"]] = r["value"]
+                notes[r["alias"]] = r["note"]
+    if not over:
+        raise SystemExit(f"unknown candidate {candidate}")
+    for r in rows:
+        if r["alias"] in over:
+            r["value"] = over.pop(r["alias"])
+            r["status"] = "candidate"
+            r["note"] = notes[r["alias"]]
+    if over:
+        raise SystemExit(f"overrides for unknown aliases: {sorted(over)}")
+    return rows
+
+
+def make_sheet(doc, rows):
+    sh = doc.addObject("Spreadsheet::Sheet", SHEET)
+    for col, title in zip("ABCDE", ["alias", "value", "unit", "status", "note"]):
+        sh.set(f"{col}1", title)
+    for i, r in enumerate(rows, start=2):
+        sh.set(f"A{i}", r["alias"])
+        sh.set(f"B{i}", r["value"])
+        sh.setAlias(f"B{i}", r["alias"])
+        sh.set(f"C{i}", r["unit"])
+        sh.set(f"D{i}", r["status"])
+        sh.set(f"E{i}", "'" + r["note"])
+    doc.recompute()
+    return sh
+
+
+def sheet_values(sh, rows):
+    vals = {}
+    for r in rows:
+        v = sh.get(r["alias"])
+        if hasattr(v, "Value"):
+            v = v.Value
+        vals[r["alias"]] = float(v)
+    return vals
+
+
+# ------------------------------------------------------------ geometry utils
+
+def box(doc, name, L, W, H, x, y, z):
+    """Part::Box bound to expressions: size L (x), W (y), H (z), corner (x,y,z)."""
+    o = doc.addObject("Part::Box", name)
+    for prop, e in (("Length", L), ("Width", W), ("Height", H),
+                    (".Placement.Base.x", x), (".Placement.Base.y", y),
+                    (".Placement.Base.z", z)):
+        o.setExpression(prop, str(e))
+    return o
+
+
+def cbox(doc, name, w, h, d, cx, cy, z0):
+    """Box centred on (cx, cy) in x/y, from z0 upward by d."""
+    return box(doc, name, w, h, d, f"({cx}) - ({w})/2", f"({cy}) - ({h})/2", z0)
+
+
+def cyl(doc, name, d, length, x, y, z, axis="z"):
+    o = doc.addObject("Part::Cylinder", name)
+    o.setExpression("Radius", f"({d})/2")
+    o.setExpression("Height", str(length))
+    if axis == "y":
+        o.Placement.Rotation = App.Rotation(App.Vector(1, 0, 0), -90)
+    elif axis == "x":
+        o.Placement.Rotation = App.Rotation(App.Vector(0, 1, 0), 90)
+    o.setExpression(".Placement.Base.x", str(x))
+    o.setExpression(".Placement.Base.y", str(y))
+    o.setExpression(".Placement.Base.z", str(z))
+    return o
+
+
+def fuse(doc, name, shapes):
+    o = doc.addObject("Part::MultiFuse", name)
+    o.Shapes = shapes
+    o.Refine = True
+    return o
+
+
+def cut(doc, name, base, tool):
+    o = doc.addObject("Part::Cut", name)
+    o.Base = base
+    o.Tool = tool
+    o.Refine = True
+    return o
+
+
+def slot_x(doc, name, length, d, cx, cy, z0, t):
+    """Slot elongated along x (stadium), through thickness t in z."""
+    b = cbox(doc, name + "_b", length, d, t, cx, cy, z0)
+    c1 = cyl(doc, name + "_c1", d, t, f"({cx}) - ({length})/2", cy, z0)
+    c2 = cyl(doc, name + "_c2", d, t, f"({cx}) + ({length})/2", cy, z0)
+    return fuse(doc, name, [b, c1, c2])
+
+
+# -------------------------------------------------------------------- model
+
+def build(doc, v):
+    parts = {}
+    tools = []
+    big = 50  # mm overshoot for through-cuts
+
+    # --- wall plate ----------------------------------------------------------
+    plate_blank = cbox(doc, "PlateBlank", P("plate_s"), P("plate_s"), P("plate_t"), 0, 0, 0)
+    ptools = [cbox(doc, "WireOpening", P("open_w"), P("open_h"), P("plate_t") + " + 2",
+                   0, P("open_y"), -1)]
+    for s, sy in (("T", P("box_pitch") + "/2"), ("B", "-" + P("box_pitch") + "/2")):
+        ptools.append(slot_x(doc, f"BoxSlot{s}", P("box_slot"), P("box_hole_d"), 0, sy,
+                             -1, P("plate_t") + " + 2"))
+    for s, sx in (("L", "-" + P("anchor_x")), ("R", P("anchor_x"))):
+        ptools.append(cyl(doc, f"Anchor{s}", P("anchor_d"), P("plate_t") + " + 2",
+                          sx, P("anchor_y"), -1))
+    plate = cut(doc, "WallPlate", plate_blank, fuse(doc, "PlateTools", ptools))
+    parts["WallPlate"] = plate
+
+    # Screw head keepouts (steel; also used by the antenna check)
+    heads = []
+    for s, (sx, sy) in {"BoxT": ("0", P("box_pitch") + "/2"),
+                        "BoxB": ("0", "-" + P("box_pitch") + "/2"),
+                        "AncL": ("-" + P("anchor_x"), P("anchor_y")),
+                        "AncR": (P("anchor_x"), P("anchor_y"))}.items():
+        heads.append(cyl(doc, f"Head{s}", P("screw_head_d"), P("screw_head_h"), sx, sy, P("plate_t")))
+    parts["ScrewHeads"] = fuse(doc, "ScrewHeads", heads)
+
+    # --- terminal board on the plate (envelopes) ------------------------------
+    tb_z = f"{P('plate_t')} + {P('tb_standoff')}"
+    parts["TerminalBoard"] = box(doc, "TerminalBoard", P("tb_w"), P("tb_h"), P("tb_t"),
+                                 "-" + P("tb_w") + "/2", P("tb_y0"), tb_z)
+    parts["Terminals"] = box(doc, "Terminals", f"{P('term_n')}*{P('term_pitch')}", P("term_d"),
+                             P("term_h"), f"-{P('term_n')}*{P('term_pitch')}/2", P("tb_y0"),
+                             f"{tb_z} + {P('tb_t')}")
+    parts["ContactZone"] = box(doc, "ContactZone", P("cz_w"), P("cz_h"),
+                               f"{P('z_mb0')} - ({tb_z} + {P('tb_t')})",
+                               "-" + P("cz_w") + "/2", f"{P('tb_y0')} + {P('tb_h')} - {P('cz_h')} - 1",
+                               f"{tb_z} + {P('tb_t')}")
+
+    # --- main board ---------------------------------------------------------
+    mb_main = box(doc, "MB_main", P("mb_w"), P("mb_h"), P("mb_t"), "-" + P("mb_w") + "/2",
+                  P("mb_y0"), P("z_mb0"))
+    mb_tab = box(doc, "MB_sensorTab", P("tab_w"), f"{P('mb_y0')} - {P('tab_y0')} + 0.01",
+                 P("mb_t"), "-" + P("tab_w") + "/2", P("tab_y0"), P("z_mb0"))
+    mb_btn = box(doc, "MB_buttonTab", P("btntab_w"), f"{P('mb_y0')} - (-{P('inner')}/2 + 4) + 0.01",
+                 P("mb_t"), f"{P('btn_x')} - {P('btntab_w')}/2", f"-{P('inner')}/2 + 4", P("z_mb0"))
+    mb = fuse(doc, "MainBoard", [mb_main, mb_tab, mb_btn])
+    holes = [cyl(doc, f"MBHole{i}", "2.2", f"{P('mb_t')} + 2", f"{sx}{P('boss_x')}", P(yy), f"{P('z_mb0')} - 1")
+             for i, (sx, yy) in enumerate((("-", "boss_yt"), ("", "boss_yt"), ("-", "boss_yb"), ("", "boss_yb")))]
+    parts["MainBoard"] = cut(doc, "MainBoardDrilled", mb, fuse(doc, "MBHoles", holes))
+
+    # Height-zone envelopes on the main board (proposals for the interface contract)
+    tall_x0 = f"{P('tb_w')}/2 + 1"
+    tall_w = f"{P('mb_w')}/2 - ({tall_x0})"
+    tall_z0 = f"{P('plate_t')} + {P('back_clr')}"
+    parts["Zone_BackTallR"] = box(doc, "Zone_BackTallR", tall_w, f"{P('tall_y1')} - {P('tall_y0')}",
+                                  f"{P('z_mb0')} - ({tall_z0})", tall_x0, P("tall_y0"), tall_z0)
+    if v["tall_left"] >= 0.5:
+        parts["Zone_BackTallL"] = box(doc, "Zone_BackTallL", tall_w, f"{P('tall_y1')} - {P('tall_y0')}",
+                                      f"{P('z_mb0')} - ({tall_z0})", f"-{P('mb_w')}/2",
+                                      P("tall_y0"), tall_z0)
+    parts["Zone_FrontUnderPanel"] = cbox(doc, "Zone_FrontUnderPanel", P("panel_ctp_w"), P("panel_ctp_h"),
+                                         P("front_comp_h"), 0, P("panel_cy"), P("z_mb1"))
+    parts["Zone_Antenna"] = box(doc, "Zone_Antenna", f"{P('ant_x1')} - {P('ant_x0')}",
+                                f"{P('ant_y1')} - {P('ant_y0')}", f"{P('z_pan1')} - {P('plate_t')}",
+                                P("ant_x0"), P("ant_y0"), P("plate_t"))
+    # 15 F cell reference envelope (metal can), lying along y in the right tall zone
+    parts["Cell15F"] = cyl(doc, "Cell15F", P("cell_d"), P("cell_l"),
+                           f"{tall_x0} + ({tall_w})/2", f"-{P('cell_l')}/2",
+                           f"{P('z_mb0')} - {P('cell_d')}/2 - 0.3", axis="y")
+    parts["SensorSHT4x"] = cbox(doc, "SensorSHT4x", "1.5", "1.5", "0.5", 0, P("sht_y"), P("z_mb1"))
+
+    # --- panel envelope -----------------------------------------------------
+    parts["Panel"] = cbox(doc, "Panel", P("panel_ctp_w"), P("panel_ctp_h"), P("panel_t"),
+                          0, P("panel_cy"), P("z_pan0"))
+
+    # --- body ---------------------------------------------------------------
+    outer = cbox(doc, "BodyOuter", P("face"), P("face"), P("depth"), 0, 0, 0)
+    cavity = cbox(doc, "BodyCavity", P("inner"), P("inner"), P("z_pan1"), 0, 0, -1)
+    cavity.setExpression("Height", f"{P('z_pan1')} + 1")
+    window = cbox(doc, "Window", P("window"), P("window"), P("front_t") + " + 2", 0, P("panel_cy"),
+                  f"{P('z_pan1')} - 1")
+    pocket = cbox(doc, "PanelPocket", f"{P('panel_ctp_w')} + 2*{P('pocket_clr')}",
+                  f"{P('panel_ctp_h')} + 2*{P('pocket_clr')}", P("panel_t"), 0, P("panel_cy"), P("z_pan0"))
+    shell = cut(doc, "BodyShell", outer, fuse(doc, "BodyVoids", [cavity, window]))
+
+    adds = []
+    for i, (sx, yy) in enumerate((("-", "boss_yt"), ("", "boss_yt"), ("-", "boss_yb"), ("", "boss_yb"))):
+        adds.append(cyl(doc, f"Boss{i}", P("boss_d"), f"{P('z_pan1')} - {P('z_mb1')} + 0.01",
+                        f"{sx}{P('boss_x')}", P(yy), P("z_mb1")))
+    chx = f"{P('ch_w')}/2 + {P('ch_wall_t')}"
+    ch_d = f"{P('z_pan1')} - {P('ch_z0')} + 0.01"
+    baffle = box(doc, "Baffle", f"2*({chx})", P("baffle_t"), ch_d, f"-({chx})", P("baffle_y0"), P("ch_z0"))
+    adds.append(baffle)
+    for s, x0 in (("L", f"-({chx})"), ("R", f"{P('ch_w')}/2")):
+        adds.append(box(doc, f"ChamberWall{s}", P("ch_wall_t"), f"{P('baffle_y0')} + {P('inner')}/2 + 0.01",
+                        ch_d, x0, f"-{P('inner')}/2 - 0.01", P("ch_z0")))
+    adds.append(box(doc, "ChamberRear", f"2*({chx})", f"{P('baffle_y1')} + {P('inner')}/2 + 0.01",
+                    P("ch_wall_t"), f"-({chx})", f"-{P('inner')}/2 - 0.01", P("ch_z0")))
+    body_solid = fuse(doc, "BodySolid", [shell] + adds)
+
+    vt = []
+    # sensor tab and button-tab slots through the baffle region
+    vt.append(box(doc, "TabSlot", f"{P('tab_w')} + 2*{P('slot_clr')}", f"{P('baffle_t')} + 2",
+                  f"{P('mb_t')} + 2*{P('slot_clr')}", f"-{P('tab_w')}/2 - {P('slot_clr')}",
+                  f"{P('baffle_y0')} - 1", f"{P('z_mb0')} - {P('slot_clr')}"))
+    # chamber inlets: underside slots
+    zin0 = f"{P('ch_z0')} + {P('ch_wall_t')} + 1"
+    zin_len = f"{P('z_pan1')} - 1 - ({zin0})"
+    for i in range(6):
+        xc = f"({i} - 2.5)*5"
+        vt.append(box(doc, f"VentIn{i}", P("vent_w"), f"{P('body_wall')} + 2", zin_len,
+                      f"{xc} - {P('vent_w')}/2", f"-{P('face')}/2 - 1", zin0))
+    # chamber outlets: front chin slots
+    for i in range(6):
+        xc = f"({i} - 2.5)*5"
+        vt.append(box(doc, f"VentChin{i}", P("vent_w"), f"{P('chin_h')} - 4", f"{P('front_t')} + 2",
+                      f"{xc} - {P('vent_w')}/2", f"-{P('inner')}/2 + 2", f"{P('z_pan1')} - 1"))
+    # main cavity intakes: lower side walls, above the baffle
+    for s, x0 in (("L", f"-{P('face')}/2 - 1"), ("R", f"{P('inner')}/2 - 1")):
+        for i in range(4):
+            vt.append(box(doc, f"VentSide{s}{i}", f"{P('body_wall')} + 2", P("vent_w"), "10",
+                          x0, f"{P('baffle_y1')} + 3 + {i}*4", f"{P('z_mb0')} - 5"))
+    # exhaust: top slots
+    for i in range(10):
+        xc = f"({i} - 4.5)*6"
+        vt.append(box(doc, f"VentTop{i}", P("vent_w"), f"{P('body_wall')} + 2", f"{P('depth')} - 8",
+                      f"{xc} - {P('vent_w')}/2", f"{P('inner')}/2 - 1", "4"))
+    # ambient light / proximity window and recovery pin hole
+    vt.append(cyl(doc, "ALSWindow", P("als_d"), f"{P('front_t')} + 2", P("als_x"),
+                  f"-{P('inner')}/2 + {P('chin_h')}/2", f"{P('z_pan1')} - 1"))
+    vt.append(cyl(doc, "RecoveryPinHole", P("pinhole_d"), f"{P('body_wall')} + 2", P("btn_x"),
+                  f"-{P('face')}/2 - 1", f"{P('z_mb0')} + {P('mb_t')}/2", axis="y"))
+    body = cut(doc, "Body", body_solid, fuse(doc, "BodyCuts", vt))
+    parts["Body"] = body
+    _ = pocket  # pocket is the cavity itself in this skeleton (panel held by lip + bosses)
+    doc.removeObject(pocket.Name)
+    return parts
+
+
+# ------------------------------------------------------------------- checks
+
+REAL = ["WallPlate", "ScrewHeads", "TerminalBoard", "Terminals", "MainBoard", "Cell15F",
+        "SensorSHT4x", "Panel", "Body"]
+# Intended contact pairs (touching faces or mating zones): common volume ignored.
+ALLOWED = {
+    frozenset(("ContactZone", "TerminalBoard")), frozenset(("ContactZone", "MainBoard")),
+    frozenset(("SensorSHT4x", "MainBoard")),
+    frozenset(("Zone_BackTallR", "Cell15F")), frozenset(("Zone_BackTallR", "MainBoard")),
+    frozenset(("Zone_BackTallL", "MainBoard")),
+    frozenset(("Zone_FrontUnderPanel", "MainBoard")),
+    frozenset(("ScrewHeads", "WallPlate")),
+    # antenna keepout is a volume that may contain the board and plastic, not metal
+    frozenset(("Zone_Antenna", "MainBoard")), frozenset(("Zone_Antenna", "Body")),
+    frozenset(("Zone_Antenna", "WallPlate")), frozenset(("Zone_Antenna", "TerminalBoard")),
+}
+
+
+def checks(parts, v):
+    res = {"interference": [], "rules": []}
+    names = sorted(parts)
+    for i, a in enumerate(names):
+        for b in names[i + 1:]:
+            if frozenset((a, b)) in ALLOWED:
+                continue
+            sa, sb = parts[a].Shape, parts[b].Shape
+            if not sa.BoundBox.intersect(sb.BoundBox):
+                continue
+            vol = sa.common(sb).Volume
+            if vol > EPS_VOL:
+                res["interference"].append({"a": a, "b": b, "volume_mm3": round(vol, 3)})
+
+    def rule(name, value, limit, ok, kind="calculated"):
+        res["rules"].append({"rule": name, "value": round(value, 3), "limit": limit,
+                             "pass": bool(ok), "evidence": kind})
+
+    # Negative control: the detector must flag a known overlap (main board pushed
+    # back onto the terminals by term_clr + 0.5 mm).
+    probe = parts["MainBoard"].Shape.copy()
+    probe.translate(App.Vector(0, 0, -(v["term_clr"] + 0.5)))
+    ctrl = probe.common(parts["Terminals"].Shape).Volume
+    res["detector_control"] = {"overlap_mm3": round(ctrl, 3), "pass": ctrl > EPS_VOL}
+
+    # Antenna keepout distance to metal (panel frame, 15 F cell can, screw heads): info for hw-electronics
+    za = parts["Zone_Antenna"].Shape
+    res["antenna_metal_distance_mm"] = {n: round(za.distToShape(parts[n].Shape)[0], 2)
+                                        for n in ("Panel", "Cell15F", "ScrewHeads")}
+
+    half = v["face"] / 2
+    rule("plate covers box holes with edge margin (mm)",
+         v["plate_s"] / 2 - (v["box_pitch"] / 2 + v["box_hole_d"] / 2), f">= {v['hole_edge_min']}",
+         v["plate_s"] / 2 - (v["box_pitch"] / 2 + v["box_hole_d"] / 2) >= v["hole_edge_min"] - 1e-6)
+    rule("bezel lip over cover-glass border (mm)", v["lip"], ">= 1.0", v["lip"] >= 1.0)
+    rule("sensor chamber inner height (mm)", v["chin_h"], f">= {v['chin_min']}", v["chin_h"] >= v["chin_min"] - 1e-6)
+    rule("boss fits in side band: inner/2 - (boss_x + boss_d/2) (mm)",
+         v["inner"] / 2 - (v["boss_x"] + v["boss_d"] / 2), ">= 0.5",
+         v["inner"] / 2 - (v["boss_x"] + v["boss_d"] / 2) >= 0.5)
+    rule("FDM wall >= min (mm)", min(v["body_wall"], v["ch_wall_t"], v["front_t"]),
+         f">= {v['fdm_min_wall']}", min(v["body_wall"], v["ch_wall_t"], v["front_t"]) >= v["fdm_min_wall"])
+    rule("FDM vent slot >= min (mm)", v["vent_w"], f">= {v['fdm_min_slot']}", v["vent_w"] >= v["fdm_min_slot"])
+    rule("main-board bottom edge above hot_y_min? (mm, board edge - hot_y_min; heat sources must stay above hot_y_min)",
+         v["mb_y0"] - v["hot_y_min"], "info", True, "requirement")
+    rule("UX face target 85-100 mm (mm)", v["face"], "<= 100", v["face"] <= 100)
+
+    # Nest coverage: body footprint (square, side = face) vs Nest outlines
+    nest = []
+    rounds = [("Nest Learning 3rd gen assembled dia", 84.0), ("Nest Learning 3rd gen base dia (as listed: 7.6 cm)", 76.0),
+              ("Nest Learning 2nd gen assembled dia", 83.0), ("Nest Learning 2nd gen base dia", 76.5),
+              ("Nest Thermostat E assembled dia", 81.0), ("Nest Thermostat E base dia", 72.0),
+              ("Nest Thermostat (2020) assembled dia", 84.0), ("Nest Learning 4th gen display dia", 98.0)]
+    for n, d in rounds:
+        m = half - d / 2
+        nest.append({"item": n, "size_mm": d, "margin_mm": round(m, 2), "covered": m >= v["nest_margin"] - 1e-6})
+    for n, w, h in [("Nest 3rd gen / E trim plate", 150.4, 110.4), ("Nest 2nd gen trim plate", 150.0, 112.0),
+                    ("Nest Thermostat (2020) trim plate", 180.0, 112.0),
+                    ("Nest Thermostat E steel plate (square, if fitted)", 100.0, 100.0)]:
+        m = min(half - w / 2, half - h / 2)
+        nest.append({"item": n, "size_mm": f"{w} x {h}", "margin_mm": round(m, 2),
+                     "covered": m >= v["nest_margin"] - 1e-6})
+    res["nest"] = nest
+    return res
+
+
+# ------------------------------------------------------------------ drawings
+
+def project_edges(shape, view):
+    """Return (visible, hidden) lists of 2D polylines for a view direction."""
+    import TechDraw
+    r = App.Rotation()
+    if view == "front":
+        r = App.Rotation()
+    elif view == "right":
+        r = App.Rotation(App.Vector(0, 1, 0), -90)
+    elif view == "top":
+        r = App.Rotation(App.Vector(1, 0, 0), 90)
+    elif view == "iso":
+        r = App.Rotation(App.Vector(1, 0, 0), 25).multiply(App.Rotation(App.Vector(0, 1, 0), -35))
+    s = shape.copy()
+    s.Placement = App.Placement(App.Vector(), r).multiply(s.Placement)
+    out = TechDraw.projectEx(s, App.Vector(0, 0, 1))
+    vis, hid = [], []
+    for idx, comp in enumerate(out):
+        if comp is None or comp.isNull():
+            continue
+        tgt = vis if idx in (0, 1, 3) else hid if idx in (5, 6, 8) else None
+        if tgt is None:
+            continue
+        for e in comp.Edges:
+            pts = e.discretize(Deflection=0.05)
+            tgt.append([(p.x, p.y) for p in pts])
+    return vis, hid
+
+
+def section_polys(shape, axis="x", at=0.0):
+    n = App.Vector(1, 0, 0) if axis == "x" else App.Vector(0, 1, 0)
+    polys = []
+    try:
+        wires = shape.slice(n, at)
+    except Exception:
+        return polys
+    for w in wires:
+        pts = w.discretize(Deflection=0.05)
+        # section on x=at: draw (z, y) with wall at left
+        polys.append([(p.z, p.y) for p in pts] if axis == "x" else [(p.x, p.z) for p in pts])
+    return polys
+
+
+class Svg:
+    def __init__(self, title, scale=4.0):
+        self.s = scale
+        self.items = []
+        self.title = title
+        self.minx = self.miny = 1e9
+        self.maxx = self.maxy = -1e9
+
+    def _pt(self, x, y):
+        X, Y = x * self.s, -y * self.s
+        self.minx, self.maxx = min(self.minx, X), max(self.maxx, X)
+        self.miny, self.maxy = min(self.miny, Y), max(self.maxy, Y)
+        return X, Y
+
+    def poly(self, pts, cls="v", close=False):
+        if len(pts) < 2:
+            return
+        d = " ".join(f"{x:.2f},{y:.2f}" for x, y in (self._pt(*p) for p in pts))
+        tag = "polygon" if close else "polyline"
+        self.items.append(f'<{tag} class="{cls}" points="{d}"/>')
+
+    def rect(self, x0, y0, x1, y1, cls):
+        self.poly([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], cls, close=True)
+
+    def circle(self, cx, cy, r, cls):
+        X, Y = self._pt(cx, cy)
+        self._pt(cx - r, cy - r); self._pt(cx + r, cy + r)
+        self.items.append(f'<circle class="{cls}" cx="{X:.2f}" cy="{Y:.2f}" r="{r * self.s:.2f}"/>')
+
+    def text(self, x, y, t, cls="t", anchor="middle"):
+        X, Y = self._pt(x, y)
+        tw = len(t) * 6.3  # approx DejaVu Sans 11 px advance; keeps labels inside the viewBox
+        lo = {"start": 0, "middle": -tw / 2, "end": -tw}[anchor]
+        self.minx, self.maxx = min(self.minx, X + lo), max(self.maxx, X + lo + tw)
+        self.miny = min(self.miny, Y - 12)
+        t = t.replace("&", "&amp;").replace("<", "&lt;")
+        self.items.append(f'<text class="{cls}" x="{X:.2f}" y="{Y:.2f}" text-anchor="{anchor}">{t}</text>')
+
+    def dim_h(self, x0, x1, y, label, ext_from=None):
+        self.poly([(x0, y), (x1, y)], "d")
+        for x in (x0, x1):
+            self.poly([(x, y - 1.5), (x, y + 1.5)], "d")
+            if ext_from is not None:
+                self.poly([(x, ext_from), (x, y)], "e")
+        self.text((x0 + x1) / 2, y + 1.2, label)
+
+    def dim_v(self, y0, y1, x, label, ext_from=None):
+        self.poly([(x, y0), (x, y1)], "d")
+        for y in (y0, y1):
+            self.poly([(x - 1.5, y), (x + 1.5, y)], "d")
+            if ext_from is not None:
+                self.poly([(ext_from, y), (x, y)], "e")
+        X, Y = self._pt(x - 1.2, (y0 + y1) / 2)
+        t = label.replace("&", "&amp;")
+        self.items.append(f'<text class="t" x="{X:.2f}" y="{Y:.2f}" text-anchor="middle" '
+                          f'transform="rotate(-90 {X:.2f} {Y:.2f})">{t}</text>')
+
+    def write(self, path, note):
+        pad = 40
+        x0, y0 = self.minx - pad, self.miny - pad - 30
+        w, h = self.maxx - self.minx + 2 * pad, self.maxy - self.miny + 2 * pad + 50
+        w = max(w, len(self.title) * 9.5 + 20, len(note) * 5.8 + 20)
+        css = ("polyline,polygon,circle{fill:none;stroke-linejoin:round}"
+               ".v{stroke:#111;stroke-width:1.1}.h{stroke:#888;stroke-width:0.6;stroke-dasharray:3 2}"
+               ".d{stroke:#0055aa;stroke-width:0.8}.e{stroke:#0055aa;stroke-width:0.4;stroke-dasharray:2 2}"
+               ".z{stroke:#c06000;stroke-width:0.8;stroke-dasharray:4 2;fill:#c0600014}"
+               ".a{stroke:#9b009b;stroke-width:0.8;stroke-dasharray:4 2;fill:#9b009b14}"
+               ".n{stroke:#c00;stroke-width:0.8;stroke-dasharray:6 3}"
+               ".s{stroke:#111;stroke-width:1.2;fill:#00000010}"
+               "text{font-family:DejaVu Sans,Arial,sans-serif;font-size:11px;fill:#0055aa}"
+               ".t{fill:#0055aa}.tt{font-size:15px;fill:#111;font-weight:bold}.tn{font-size:10px;fill:#444}")
+        body = "\n".join(self.items)
+        with open(path, "w") as f:
+            f.write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{x0:.1f} {y0:.1f} {w:.1f} {h:.1f}" '
+                    f'width="{w:.0f}" height="{h:.0f}"><style>{css}</style>'
+                    f'<rect x="{x0:.1f}" y="{y0:.1f}" width="{w:.1f}" height="{h:.1f}" fill="#fff"/>'
+                    f'<text class="tt" x="{x0 + 10:.1f}" y="{y0 + 22:.1f}">{self.title}</text>'
+                    f'<text class="tn" x="{x0 + 10:.1f}" y="{y0 + h - 10:.1f}">{note}</text>\n{body}</svg>\n')
+
+
+def drawings(cand, parts, v, outdir, rev):
+    note = (f"thermostat enclosure skeleton {cand} | units mm | source {rev} | FreeCAD 1.0.2 headless | "
+            "nominal CAD only: not a tolerance analysis or measured fit")
+    asm = Part.makeCompound([parts[n].Shape for n in ("WallPlate", "TerminalBoard", "Terminals",
+                                                       "MainBoard", "Panel", "Body")])
+    files = []
+    h, d, f_ = v["face"] / 2, v["depth"], v["face"]
+
+    # 1. front view with dimensions
+    s = Svg(f"{cand}: front view (body on wall)")
+    vis, hid = project_edges(parts["Body"].Shape, "front")
+    for p in vis: s.poly(p, "v")
+    s.dim_h(-h, h, -h - 10, f"{f_:.1f} face", ext_from=-h)
+    s.dim_v(-h, h, -h - 10, f"{f_:.1f}", ext_from=-h)
+    w2 = v["window"] / 2
+    s.dim_h(-w2, w2, h + 8, f"window {v['window']:.1f} (active area {v['panel_aa']:.0f})", ext_from=v["panel_cy"] + w2)
+    s.dim_v(-h, v["baffle_y1"], h + 10, f"chin {v['baffle_y1'] + h:.1f}", ext_from=h)
+    s.text(0, -h - 4, "chin: sensor-chamber outlet slots; circle: reserved ALS/PIR window", "tn")
+    files.append(("front", s)); 
+
+    # 2. side section A-A at x = 0
+    s = Svg(f"{cand}: section A-A at x = 0 (wall at left, room at right)")
+    colours = {"Body": "s", "WallPlate": "s", "MainBoard": "s", "Panel": "s", "TerminalBoard": "s",
+               "Terminals": "s"}
+    for n, c in colours.items():
+        for p in section_polys(parts[n].Shape, "x", 0.0):
+            s.poly(p, c)
+    for n in ("ContactZone",):
+        for p in section_polys(parts[n].Shape, "x", 0.0):
+            s.poly(p, "z")
+    s.poly([(0, -h - 6), (0, h + 6)], "e")
+    s.text(-2, h + 8, "wall", "tn")
+    s.dim_h(0, d, -h - 8, f"depth {d:.1f}", ext_from=-h)
+    zs = [("plate", v["plate_t"]), ("MB back", v["z_mb0"]), ("MB front", v["z_mb1"]),
+          ("panel back", v["z_pan0"]), ("glass front", v["z_pan1"])]
+    for i, (n, z) in enumerate(zs):
+        yy = h + 6 + 7 * (i + 1)
+        s.poly([(z, h), (z, yy)], "e")
+        s.text(z + 0.5, yy + 1, f"{n} z={z:.1f}", "t", anchor="start")
+    s.text(v["z_mb1"] + 3, v["sht_y"], "sensor tab in chamber", "tn", anchor="start")
+    s.text(v["plate_t"] + 1, v["tb_y0"] - 3, "terminal board + push-in terminals", "tn", anchor="start")
+    s.text(v["z_pan0"] - 0.5, -20, "panel", "tn", anchor="end")
+    s.text(v["z_mb1"] + 0.5, h - 4, "main board", "tn", anchor="start")
+    files.append(("section_AA", s))
+
+    # 3. wall plate front view with holes, opening, terminal board and Nest overlays
+    s = Svg(f"{cand}: wall plate, terminal board and Nest coverage (front)")
+    vis, hid = project_edges(parts["WallPlate"].Shape, "front")
+    for p in vis: s.poly(p, "v")
+    for n in ("TerminalBoard", "Terminals"):
+        vis, _ = project_edges(parts[n].Shape, "front")
+        for p in vis: s.poly(p, "v")
+    s.rect(-h, -h, h, h, "e")
+    s.text(0, h + 2, f"body footprint {f_:.0f} x {f_:.0f}", "t")
+    for dmm, lab in ((84, "Nest 3rd gen / 2020: dia 84"), (98, "Nest 4th gen: dia 98")):
+        s.circle(0, 0, dmm / 2, "n")
+    s.text(0, -42 - 3, "red dashed: Nest dia 84 and 98 (Google spec page)", "tn")
+    s.rect(-75.2, -55.2, 75.2, 55.2, "n")
+    s.text(-75, 57, "Nest 3rd gen / E trim plate 150.4 x 110.4", "tn", anchor="start")
+    s.dim_v(-v["box_pitch"] / 2, v["box_pitch"] / 2, 8, f"{v['box_pitch']} box")
+    s.dim_h(-v["anchor_x"], v["anchor_x"], v["anchor_y"] - 7, f"anchors {2 * v['anchor_x']:.0f}")
+    ps = v["plate_s"] / 2
+    s.dim_h(-ps, ps, -ps - 20, f"plate {v['plate_s']:.1f}", ext_from=-ps)
+    s.text(0, v["tb_y0"] + v["term_d"] / 2, "R C W1 Y1 G S1 S2", "t")
+    s.text(0, v["open_y"], "wire opening", "tn")
+    files.append(("wallplate_nest", s))
+
+    # 4. board interface drawing (front view of board-side zones)
+    s = Svg(f"{cand}: board-side needs (view from room; origin = plate centre)")
+    vis, _ = project_edges(parts["MainBoard"].Shape, "front")
+    for p in vis: s.poly(p, "v")
+    for n, cls in (("Zone_BackTallR", "z"), ("Zone_BackTallL", "z"), ("Zone_Antenna", "a")):
+        if n in parts:
+            bb = parts[n].Shape.BoundBox
+            s.rect(bb.XMin, bb.YMin, bb.XMax, bb.YMax, cls)
+    bb = parts["TerminalBoard"].Shape.BoundBox
+    s.rect(bb.XMin, bb.YMin, bb.XMax, bb.YMax, "e")
+    bb = parts["ContactZone"].Shape.BoundBox
+    s.rect(bb.XMin, bb.YMin, bb.XMax, bb.YMax, "z")
+    s.text(0, bb.YMin - 4, "contact zone (to terminal board)", "tn")
+    pc = v["panel_cy"]; pw = v["panel_ctp_w"] / 2; ph = v["panel_ctp_h"] / 2
+    s.rect(-pw, pc - ph, pw, pc + ph, "e")
+    s.text(0, pc + ph - 4, f"panel outline (front side <= {v['front_comp_h']:.1f} mm)", "tn")
+    s.poly([(-v["mb_w"] / 2, v["hot_y_min"]), (v["mb_w"] / 2, v["hot_y_min"])], "n")
+    s.text(v["mb_w"] / 2 + 1, v["hot_y_min"], f"no heat source below y={v['hot_y_min']:.1f}", "tn", anchor="start")
+    s.circle(0, v["sht_y"], 1.2, "n")
+    s.dim_h(-v["mb_w"] / 2, v["mb_w"] / 2, v["mb_y1"] + 8, f"board {v['mb_w']:.1f}", ext_from=v["mb_y1"])
+    s.dim_v(v["mb_y0"], v["mb_y1"], -v["mb_w"] / 2 - 10, f"{v['mb_h']:.1f}", ext_from=-v["mb_w"] / 2)
+    s.dim_h(-v["boss_x"], v["boss_x"], v["boss_yb"] - 4, f"holes {2 * v['boss_x']:.1f}")
+    s.dim_v(v["boss_yb"], v["boss_yt"], v["boss_x"] + 6, f"{v['boss_yt'] - v['boss_yb']:.1f}")
+    s.text(v["btn_x"], v["mb_y0"] - 3, "button", "tn")
+    s.text(0, v["tab_y0"] - 3, f"sensor tab {v['tab_w']:.0f} wide", "tn")
+    s.text(-v["mb_w"] / 2, v["tab_y0"] - 12, "orange: back-side tall zones (<= back_tall_h); purple: antenna keepout; red dot: sensor", "tn", anchor="start")
+    files.append(("board_interface", s))
+
+    # 5. exploded isometric
+    s = Svg(f"{cand}: exploded view (wireframe hidden-line, iso)")
+    offs = {"WallPlate": 0, "TerminalBoard": 12, "Terminals": 12, "Cell15F": 45, "MainBoard": 45,
+            "Panel": 70, "Body": 105}
+    comp = []
+    for n, dz in offs.items():
+        sh = parts[n].Shape.copy()
+        sh.translate(App.Vector(0, 0, dz))
+        comp.append(sh)
+    vis, hid = project_edges(Part.makeCompound(comp), "iso")
+    for p in vis: s.poly(p, "v")
+    files.append(("exploded_iso", s))
+
+    # 6. assembled iso
+    s = Svg(f"{cand}: assembled (iso, hidden lines removed)")
+    vis, hid = project_edges(parts["Body"].Shape, "iso")
+    for p in vis: s.poly(p, "v")
+    files.append(("assembled_iso", s))
+
+    out = []
+    for name, svg in files:
+        p = os.path.join(outdir, f"{cand}_{name}.svg")
+        svg.write(p, note)
+        out.append(os.path.basename(p))
+    return out
+
+
+# ------------------------------------------------------------------ exports
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        h.update(f.read())
+    return h.hexdigest()
+
+
+def export(doc, cand, parts, outdir):
+    files = {}
+    asm_names = ["WallPlate", "TerminalBoard", "Terminals", "MainBoard", "Cell15F", "Panel", "Body"]
+    step = os.path.join(outdir, f"{cand}_assembly.step")
+    Import.export([parts[n] for n in asm_names], step)
+    files["step_assembly"] = step
+    for n in ("WallPlate", "Body"):
+        p = os.path.join(outdir, f"{cand}_{n}.step")
+        Import.export([parts[n]], p)
+        files[f"step_{n}"] = p
+        m = MeshPart.meshFromShape(Shape=parts[n].Shape, LinearDeflection=0.02, AngularDeflection=0.2,
+                                   Relative=False)
+        stl = os.path.join(outdir, f"{cand}_{n}.stl")
+        m.write(stl)
+        files[f"stl_{n}"] = stl
+    # round trip: re-read the assembly STEP and compare solid volumes
+    rt = Part.Shape()
+    rt.read(step)
+    ref = sum(parts[n].Shape.Volume for n in asm_names)
+    files["_roundtrip"] = {"solids": len(rt.Solids), "expected_solids": len(asm_names),
+                           "volume_mm3": round(rt.Volume, 1), "model_volume_mm3": round(ref, 1),
+                           "rel_err": abs(rt.Volume - ref) / ref}
+    return files
+
+
+# --------------------------------------------------------------------- main
+
+def run(cand, rev):
+    outdir = os.path.join(OUT, cand)
+    os.makedirs(outdir, exist_ok=True)
+    doc = App.newDocument(f"thermostat_{cand}")
+    rows = load_params(cand)
+    sh = make_sheet(doc, rows)
+    v = sheet_values(sh, rows)
+    parts = build(doc, v)
+    doc.recompute()
+    bad = [o.Name for o in doc.Objects if "Invalid" in o.State or "Error" in o.State]
+    for n, o in parts.items():
+        if o.Shape.isNull() or not o.Shape.isValid():
+            bad.append(n)
+    if bad:
+        raise SystemExit(f"{cand}: recompute failed: {bad}")
+    fc = os.path.join(outdir, f"thermostat_{cand}.FCStd")
+    doc.saveAs(fc)
+
+    # parametric smoke test: bump a cell, recompute, confirm the body follows, restore
+    face0 = parts["Body"].Shape.BoundBox.XLength
+    r = next(i for i, x in enumerate(rows, start=2) if x["alias"] == "nest_cover_d")
+    old = sh.get(f"B{r}")
+    sh.set(f"B{r}", "110")
+    doc.recompute()
+    face1 = parts["Body"].Shape.BoundBox.XLength
+    sh.set(f"B{r}", str(old))
+    doc.recompute()
+    face2 = parts["Body"].Shape.BoundBox.XLength
+    param_ok = abs(face1 - 116.0) < 1e-6 and abs(face2 - face0) < 1e-6
+
+    res = checks(parts, v)
+    res["parametric_smoke"] = {"face_before": face0, "face_with_nest_cover_d_110": face1,
+                               "face_restored": face2, "pass": param_ok}
+    files = export(doc, cand, parts, outdir)
+    res["step_roundtrip"] = files.pop("_roundtrip")
+    res["step_roundtrip"]["pass"] = (res["step_roundtrip"]["solids"] >= res["step_roundtrip"]["expected_solids"]
+                                     and res["step_roundtrip"]["rel_err"] < 1e-3)
+    svgs = drawings(cand, parts, v, outdir, rev)
+    bbs = {n: [round(x, 3) for x in (o.Shape.BoundBox.XMin, o.Shape.BoundBox.XMax, o.Shape.BoundBox.YMin,
+                                     o.Shape.BoundBox.YMax, o.Shape.BoundBox.ZMin, o.Shape.BoundBox.ZMax)]
+           for n, o in sorted(parts.items())}
+    report = {
+        "candidate": cand, "source_rev": rev, "freecad": ".".join(App.Version()[:3]),
+        "units": "mm", "origin": "wall plane, plate centre; +x right, +y up, +z toward room",
+        "params": {k: round(x, 4) for k, x in v.items()},
+        "bounding_boxes_xmin_xmax_ymin_ymax_zmin_zmax": bbs,
+        "checks": res,
+        "files": sorted([os.path.basename(p) for p in files.values()] + svgs + [os.path.basename(fc)]),
+    }
+    report["pass"] = (not res["interference"] and all(x["pass"] for x in res["rules"] if x["limit"] != "<= 100")
+                      and res["parametric_smoke"]["pass"] and res["step_roundtrip"]["pass"]
+                      and res["detector_control"]["pass"])
+    with open(os.path.join(outdir, f"{cand}_report.json"), "w") as f:
+        json.dump(report, f, indent=1, sort_keys=True)
+    App.closeDocument(doc.Name)
+    return report
+
+
+def main():
+    cands = os.environ.get("CANDIDATES", "P35,P40,P40U").split(",")
+    rev = os.environ.get("SOURCE_REV", "unknown")
+    summary = {}
+    for c in cands:
+        rep = run(c.strip(), rev)
+        summary[c] = {"pass": rep["pass"], "face": rep["params"]["face"], "depth": rep["params"]["depth"],
+                      "interference": rep["checks"]["interference"],
+                      "failed_rules": [x for x in rep["checks"]["rules"] if not x["pass"]]}
+        print(f"[{c}] face={rep['params']['face']} depth={rep['params']['depth']:.1f} pass={rep['pass']}")
+        for x in rep["checks"]["interference"]:
+            print(f"   INTERFERENCE {x}")
+        for x in rep["checks"]["rules"]:
+            print(f"   {'ok  ' if x['pass'] else 'FAIL'} {x['rule']}: {x['value']} ({x['limit']})")
+        print(f"   param smoke: {rep['checks']['parametric_smoke']}")
+        print(f"   STEP roundtrip: {rep['checks']['step_roundtrip']}")
+    with open(os.path.join(OUT, "summary.json"), "w") as f:
+        json.dump(summary, f, indent=1, sort_keys=True)
+    ok = all(s["pass"] for s in summary.values())
+    print("ALL PASS" if ok else "SOME CHECKS FAILED")
+    return ok
+
+
+ok = main()
+if os.environ.get("EXIT_ON_DONE", "1") == "1":
+    os._exit(0 if ok else 1)
