@@ -13,7 +13,9 @@ from this directory:
     done
 
 `lowline_dyn.py`, `lowline_band.py`, `pf_inrush.py` and `lowpk_ptc.py` import the bridge model from
-`envelope.py`.
+`envelope.py`. `buffer.py` (issue #6) also imports it and takes the step count as an argument:
+
+    docker run --rm -v $PWD:/w -w /w python:3.12-slim sh -c "python buffer.py 500 > buffer.out.md"
 
 ## Current (v0.4)
 
@@ -27,6 +29,7 @@ from this directory:
 | `holdup_e2.py` | F6 | Hold-up with explicit stage loads, cell ESR + Q_CELL resistance and η 0.85 at the coincident current; Eq. 4 boost-input check; true reserve after persist; stop constants; ready floor; B4 limit. |
 | `lowpk_ptc.py` | v0.5 ruling (Q-E23, G4) | Lowest terminal half-cycle peak at 17.5 VAC EMF / 5 Ω for every hardware-reachable state and the abrupt sag; candidate LOWPK thresholds with margin and DEAD window; option (b) supported minimum; AC-return clear time; max steady supply current (0.373 A) and downstream-short current vs PTC trip. Cited in parts-selection §15. |
 | `body_decay.py` | F1 | Inductive load-current decay after the output FETs open (TVS clamp at VBR min). |
+| `buffer.py` | #6 (line cap, UI buffer) | Allowed rail W per VA cap (3.0/2.5/2.0); throttle error budget and set point; TPS2553 backstop; REST loads; design points A/C/E and Q-W4; store trade (EDLC and lithium-class); recovery C and busy-hour B for S2/S4/S5; branch-node margins and dissipation; 17.5 VAC valley and the foldback proposal; return windows. Imports `envelope.py`. Run `python buffer.py 500` (≈ 2 min). Cited in `docs/energy-buffer.md`. |
 
 ## Superseded (v0.3; do not cite)
 

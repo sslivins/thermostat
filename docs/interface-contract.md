@@ -1,4 +1,8 @@
-# Interface contract v0.3.1 (board side)
+# Interface contract v0.4-draft (board side)
+
+v0.4-draft (issue #6, `docs/energy-buffer.md` v0.1, proposed): PIR is
+EKMB1303111K (§6); UI store and the buffer heat sources (§6, §7); 3.0 VA cap,
+single fault and branch rows (§11); new test points (§10); Q-B1 depth (§12).
 
 v0.3.1 (parts-selection v0.5 §15): low-line row only (LOWPK 14.5 VAC ± 3 %, CHG_INH pull-up).
 
@@ -184,12 +188,13 @@ falls back to D, only these items change:
 |---|---|---|---|
 | Sensor tab B2 | 12 mm wide, x ±6, down to y −45.8; sensor centre (0, −41.55) | SHT45-AD1B-R2 | Isolation slots on both sides of the neck. No pours across the neck; minimum traces. **≥ 25 mm from every heat source** (sensor-to-heat, lead ruling). |
 | Button tab B3 | 8 mm wide, centred at x −32, down to y −43.8 | SW1 **Alps SKRTLAE010**, side-actuated, actuator facing −y at the tab tip (second footprint Panasonic EVQP7C01P); ALS on the front face | Aligned with the Ø 2 mm underside pinhole |
-| PIR tab B17 | 12 mm wide, centred at x +30, into the chin | Panasonic EKMC1603111 on the front face, lens axis +z | Lens height ≈ 10.2 mm **[unverified]**; datasheet not retrieved |
+| PIR tab B17 | 12 mm wide, centred at x +30, into the chin | Panasonic **EKMB1303111K** (v0.4-draft; was EKMC1603111, same TO-5 drawing) on the front face, lens axis +z. Wide-angle room coverage (12 m, 102° [unverified]); always on; occupancy sensor (#6) | Lens height ≈ 10.2 mm **[unverified]**; datasheet not retrieved |
 | ALS B18 | front of the button tab, behind a Ø 3 mm chin window | TI OPT3001DNPR (VEML7700 second footprint, DNP) | outside the panel footprint |
 
 Heat sources to keep ≥ 25 mm from the sensor: the S31 module,
 LMR38020 + inductor, the four TPSI3050, R_S, the TPS61169 and the
-TPS61094. (D fallback: also the BT817.)
+TPS61094. (D fallback: also the BT817.) **v0.4-draft:** also the BQ25173
+UI charger (≤ 0.40 W) and the throttle FET Q90 (≤ 0.21 W).
 
 ## 7. Height zones [mechanical B5/B7/B16]
 
@@ -199,6 +204,7 @@ TPS61094. (D fallback: also the BT817.)
 | Front, outside the panel | ≤ 3.2 mm | S31 module, 18.0 × 20.5 × 3.2 mm (right side, outside the panel footprint; 1.3 mm longer than the S3-1U) |
 | Back, right tall zone x +27 … +47.3, y −19 … +25 | ≤ 13.5 mm | 15 F cell (laid flat, along y), C_bulk (Ø 10 × 20, laid flat), R_S; **DNP second footprint** for 560 µF Ø 12.5 × 25 (laid flat: 12.5 mm high, 25 mm + leads long; hw-mechanical to confirm the zone length) |
 | Back, left tall zone | **removed** (antenna route B) | — |
+| Back, UI store (v0.4-draft, #6) | Ø 18 × 42 mm laid flat + leads, 7.5 mm pitch (S5 Eaton HV1840-2R7606-R); second footprint 8 mm pitch for S4 (Ø 18 × 40) | Needs **≈ 18.5 mm** of height: **+5.5 mm** over the 13.5 mm tall zone, or a re-plan of the zone (Q-B1, mechanical/UX). Keep it ≥ 25 mm from the sensor and away from the BQ25173. |
 | Back, contact zone B9 | per §4 | J2 |
 | Back, elsewhere | ≤ 3 mm | SMT |
 
@@ -237,6 +243,7 @@ TPS61094. (D fallback: also the BT817.)
 | FX-ESR / FX-DC | cell + and SUP (series link); V_SYS injection |
 | General | GND (several), V_SYS, 3.3 V, VREF, V_bus, AC_FAIL, STAT_LD, ADC_CS, VBUCK |
 | FX-LL (new) | LL_OK (TLV7011 out), LL_SHED Q, BL_EN_out, Q_CELL gate, MODE, RUN_ON_AC, DET_A and DET_B (main-board side) |
+| FX-BUF (v0.4-draft, #6) | V_BR, UI store +, R90 Kelvin pair, INA186 out, Q90 D/S link pad, BUF_LOW, U95 (charge enable) out |
 
 **Grounding note:** logic ground is the bridge negative (bench-plan §3.3).
 Every probe must be differential or isolated.
@@ -252,6 +259,8 @@ Every probe must be differential or isolated.
 | SP site budget | Caleffi ZSR106, 20 VA maximum transformer load. **(20 VA − panel load) / 5 ≤ 4.0 VA per thermostat** is an equal-allocation planning ceiling (open input, Q-E18). The VA controls are on by default at SP; **SP is not qualified** and no installation is implied. | Caleffi 01285/16 NA; #3 7632968885 |
 | Low line | Hardware shed below V_bus 18.0 V (±5.8 % band): backlight off, charge paused, latched until firmware re-enables; reset default = shed. **Proposed (v0.5):** at 17.5 VAC (5 Ω source) no PF (+0.43 V to PF max 13.91 V), no LOWPK (+0.85 V, LOWPK retuned to 14.5 VAC ± 3 %), hence no AC_FAIL, at start-up, reset, abrupt or slow sag, with the screen dark. CHG_INH has a 10 kΩ pull-up (charging inhibited through reset/boot). Lead ruling 7634817587; power delta D11–D12. | parts-selection §14.4, §15 |
 | Self-heating at the tab | baseline 0.5–1.0 W board + panel/backlight 0.73 W worst at 300 cd/m² + S31 RGB stream ≈ 0.08 W [estimate] | power-arch §9; parts-selection §3.7, §3.9.4 |
+| **Line cap (v0.4-draft, #6, proposed)** | **≤ 3.0 VA steady state**, 17.5–33 VAC, enforced in hardware (total-current throttle, I_CAP 0.3439–0.3622 A). Boot/return exempt (11.92 VA / 200 ms, 3.36 VA / 10 s). **Single fault ≤ 5.1 VA** (TPS2553 backstop). Replaces the 6.87 VA envelope as the normal-operation figure once accepted. 2.0 VA is not achievable. | energy-buffer §3; power delta B1 |
+| UI buffer (v0.4-draft) | Backlight runs from a separate 60 F store via V_BR; the shed stops charging only (Q-W5); AC fail turns the backlight off as before. At 17.5 VAC the UI is degraded (throttle foldback). | energy-buffer §2, §7 |
 | Body-detect | loop open → gates off ≤ 0.065 ms; load current zero ≤ 3.19 ms | parts-selection §14.1 |
 
 ## 12. Open items
@@ -260,6 +269,9 @@ Every probe must be differential or isolated.
   ≈ 115–120 mm). The board outline follows.
 - **Q-M5:** antenna-to-panel-frame distance. **Q-M6:** detect pins break
   first. **Q-M7:** PIR lens height.
+- **Q-B1 (v0.4-draft):** +5.5 mm depth (or a zone re-plan) for the 60 F UI
+  store; ADS7953 CH13 (store) and CH14 (throttle current) to be confirmed
+  spare by hw-firmware (Q-B7).
 - **Q-E10:** spring-pin length/stroke and break statement.
 - **VA:** the limit is reopened pending transformer ratings (Q-E7
   superseded). Low line: hardware shed and revised guarantee (Q-E22).

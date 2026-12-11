@@ -141,7 +141,7 @@ references and DNP status: `hardware/bom/bom-v0.csv`.
 | Buck inductor | — | Sunlord SWPA4030S150MT (placeholder) | 15 µH; Isat [unverified] | Coilcraft XGL4030-153MEC | 0.30 [estimate] | final at schematic |
 | Hold-up | TPS61094 | **TI TPS61094DSSR** | [SLVSFH6C] | — | 2.30 / 1.89 | |
 | Hold-up inductor | — | Sunlord SWPA4020S1R0NT | 1 µH [Isat unverified] | Coilcraft XGL4020-102MEC | 0.06 | |
-| Cell | 15 F Ø12.5×30 | **Eaton SCCT30B156SRB** | 15 F 3.0 V [Gate 1 values] | — (12 F not admitted) | 2.51 / 1.27 | authorized 1106 |
+| Cell | 15 F Ø12.5×30 | **Kyocera AVX SCCT30B156SRB** (corrected #6: was "Eaton") | 15 F **2.7 V** (corrected #6: was 3.0 V; VCHG 2.5 V stays inside the rating) | — (12 F not admitted) | 2.51 / 1.27 | authorized 1106 |
 | V_SYS supervisor | 3.10 V ± 1.5 %, ≥ 300 ms | **TI TPS389001DSER** | VIT 1.15 V ± 1 % [SLVSD65A] | — | 1.28 / 1.04 | 0.1 % divider ≈ ± 1.3 % |
 | VIN_OK supervisor | 3.0 V | TI TPS3840PL30DBVR | [SNVSB03E] | — | 0.63 / 0.49 | |
 | Watchdog | TPS3430 | **TI TPS3430WDRCR** | [SBVS366A] | none (§10) | 2.00 / 1.64 | single source |
@@ -177,7 +177,7 @@ references and DNP status: `hardware/bom/bom-v0.csv`.
 | Status registers ×2 | 74HC165 | TI SN74HC165PWR | [SCLS116H] | SN74LV165APWR | 0.33 / 0.26 | BODY_OK on a spare bit |
 | Temp / RH | SHT4x | **Sensirion SHT45-AD1B-R2** | [datasheet not retrieved] | SHT41-AD1B-R2 | 3.45 | 25 mm from heat (§11.5) |
 | Ambient light | ALS | TI OPT3001DNPR | [SBOS681C] | **Vishay VEML7700-TT on a second footprint (DNP)** | 1.95 / 1.53 | §10 |
-| Proximity | PIR | Panasonic EKMC1603111 | lens height [unverified] | Panasonic EKMB1303111K | 5.83 / 4.82 | LCSC 80 |
+| Proximity / occupancy | PIR | **Panasonic EKMB1303111K** (#6: wide-angle, 6 µA, always on; energy-buffer §9) | lens height [unverified]; thin stock | Panasonic EKMC1603111 (same footprint; 170 µA, not 1 µA) | 15.92 (TME 2026-12-11) | RS 3, TME 1 |
 | Backlight | boost LED driver | TI TPS61169DCKR | [SNVSA40B] | TPS61160ADRVR | 0.49 / 0.38 | Newhaven LED 6.1 V / 140 mA |
 | Recovery button | side-actuated | **Alps Alpine SKRTLAE010** | side push 4.5 × 3.4 × 3.3 mm, 1.63 N, 100k cycles, −40…+90 °C [distributor listing] | Panasonic EVQP7C01P (second footprint) | 0.14 / 0.12 | §11.4 |
 | Antenna | — | **Taoglas FXP73.07.0100A** (U.FL flex) | 2.4 GHz [datasheet not retrieved] | Molex 1461530050 (2.4/5 GHz flex, 34.9 × 9 mm, LCSC 43) | 6.75 | §11.3 |
