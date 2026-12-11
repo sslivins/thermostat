@@ -1,4 +1,17 @@
-# Power architecture: C-powered thermostat, solid-state outputs (v7.2)
+# Power architecture: C-powered thermostat, solid-state outputs (v7.3)
+
+**v7.3 (2026-12-10): delta review #6** (issue #1 comment 7606441004). This
+round covers items 1, 3, 4, 5 and 6. Item 2 (the master admission table and
+R/C inference) belongs to control-spec; the hardware facts it needs are in
+§2.3, §5.7 and §9.1. Item 8 belongs to control and UX.
+
+| Item | v7.3 change | Where |
+|---|---|---|
+| 1 Sense reference (blocker) | The POL channel is replaced by **TS_R and TS_C**. The R and C terminals are sampled through the same divider strings as the outputs, in one ≤ 80 µs burst with each terminal. e is now ratiometric to contemporaneous R and C readings, so it no longer depends on where the bridge holds logic ground. A diode-clamp argument bounds ADC headroom at every instant, charging or not. Also new: burst validity rules, an error bound (± 0.04) and **one deadline per protective path** (A ≤ 0.22 s; A′ ≤ 0.27 s with onset in blanking; B ≤ 2.3 s for ambiguous or invalid evidence), plus `F_SENSE_REF`. | §5.7, §6, §9.1 |
+| 3 Restart | The Y min-off origin is **AC return** (AC_FAIL falling edge). Low-line and threshold-edge notch coverage is added, and each site needs acceptance of its Y equipment's notch or restart behaviour. | §4.1, §4.4 |
+| 4 Watchdog and cut-off | **MCU-only resets at any kick phase:** firmware never kicks before the boot ARM proof completes, so every kicking session starts from a WDO or POR edge. The proof now shows a real CLR_WDR clear edge, reads the POR latch state on a cold boot, and does not need any terminal to be dead. The SET pins are hard-strapped. The **normal cut-off (≤ 1.63 s)** is stated separately from the **ACS-stuck backup bound (≤ 2.6 s)**. For that single fault, the primary path is a firmware cross-check on TS_R/TS_C (≈ 1.2 s). | §4, §4.2, §5.6 |
+| 5 Exposure | A probe and miswire exposure table that includes Q_M Coss and a shorted probe resistor. **E5 (1 MΩ) is outside the compatibility envelope.** Fixture changes are in bench v8.3. | §2.3 |
+| 6 Power and hold-up (blocker) | A **permanent 8.2 Ω series resistor** (Q_byp removed) and **C_bulk 330 µF**. VA now comes from a circuit model across the corners, budgeted at **full Wi-Fi airtime**: ≤ 4.26 VA, with no pacing or PF estimate relied on. True window RMS and AC-return windows are stated. Hold-up adds the persist step, defines the reserve as 25 % of the starting energy, budgets full-airtime ride-through, bounds the last-gasp TX and adds a measured V_SUP stop. **15 F recommended**: 12 F gives ≈ 1.4 s at the worst corner. | §2, §3 |
 
 **v7.2 (2026-12-10): full Gate 1 review** (issue #1 comment 7605729958).
 This round covers items 1, 3 (hardware part), 4, 5, 6 and the hardware parts
@@ -39,7 +52,7 @@ and referenced to C (§5.7), and the last-gasp budget is in §3.3. v6.1 is at
 - [candidate] is a part that has not been reviewed against its datasheet.
 
 Nothing here has been measured. Every number marked provisional waits for the
-bench test named beside it (bench-plan v8.2).
+bench test named beside it (bench-plan v8.3).
 
 ## 0. History: what v7 replaces
 
@@ -56,9 +69,9 @@ conventional thermostat practice, with solid-state switches instead of relays.
 | Addressed clears 1–15, decoder | **One** firmware-cleared latch (GAP, §4) and the ARM latch (§5.6) |
 | TS_HI_x, F_EXT vs M16 disjointness, WELD_DET, MASTER_DET, PCT_VALID | Terminal sense TS_x on the terminal side, referenced to C, read by ADC; firmware classifies at about 1 s (§5.7) |
 | §5.11 single-fault timing proofs (≤ 60/80 ms), M1–M22 fault matrix | **Short failure-mode table** (§6). Firmware detection at about 1 s. |
-| Hardware charge inhibit, charge governor, 4.04 VA | **Not needed.** Predicted ≤ 2.50 VA steady and ≤ 3.42 VA worst admitted window (§2.2, v7.2) |
-| 18 F hold-up cell | **12 F** (§3) |
-| C_bulk 680 µF, main buck plus BUCK_C | C_bulk 220 µF, one buck (§2) |
+| Hardware charge inhibit, charge governor, 4.04 VA | **Not needed.** ≤ 4.26 VA at the worst corner with full Wi-Fi airtime (§2.2, v7.3) |
+| 18 F hold-up cell | **15 F** recommended in v7.3 (12 F in v7.1–v7.2) (§3) |
+| C_bulk 680 µF, main buck plus BUCK_C | C_bulk 330 µF behind a permanent 8.2 Ω series resistor, one buck (§2, v7.3) |
 | M8 overcurrent comparator | Fuse F1 coordinated with MOSFET SOA at Gate 2 (§2.3) |
 | Kept | C-only input stage, ACS (DEAD/LOWPK), PF, hold timer, V_SYS supervisor, TPS3430 watchdog contract, TPS61094 hold-up, M18 cell OV, §3.6 restart, transformer-headroom rule, S3 + QSPI baseline, isolated debug, v2 adapter provisions |
 
@@ -71,13 +84,18 @@ carry over. The next review is a full Gate 1 review.
 required solid-state master switch, a hardware W1/Y1 lockout, a hardware
 watchdog, an AC-loss cut-off and two-polarity terminal sense fits the budget:
 
-- **≈ 2.13 VA** with everything running, **2.50 VA** while the hold-up
-  charges, and **3.42 VA** in the worst admitted 10 s window (charging, TX
-  airtime held to ≤ 50 % by firmware). Driver current is taken at 2 × typical.
-  Limits: ≤ 4.5 VA RMS over 10 s and ≤ 6.7 VA peaks. The margin holds down to
-  PF 0.44 at η 0.80. Without the TX admission limit, continuous TX gives
-  4.34 VA at PF 0.55, and the margin is lost below PF 0.53 (§2.2).
-  [calculated; PF and η estimates; **provisional until P1**]
+- **≤ 4.26 VA** at the worst corner: 30 VAC, η 0.80, hold-up charging and
+  **Wi-Fi TX at 100 % airtime** (802.11b, 21 dBm). That figure comes from a
+  circuit model of the input stage with a permanent 8.2 Ω series resistor.
+  - Nominal: ≈ 2.0 VA in a call with the screen on, and 2.35 VA while
+    charging.
+  - Limits: ≤ 4.5 VA RMS over 10 s and ≤ 6.7 VA peaks.
+  - Nothing relies on airtime pacing, a governor or a PF estimate. The margin
+    holds down to η ≈ 0.75.
+  - A 10 s window that contains an AC return reaches ≤ 4.63 VA. Requirements
+    wording for that is proposed in §9.1.
+
+  [calculated; model; **provisional until P1**]
 - The call state does not change the input power, because no coil is fed from
   the thermostat. No governor, inhibit or kick arbiter is needed.
 - Outputs are default-off on power-up and on any logic, watchdog or supply
@@ -87,9 +105,14 @@ watchdog, an AC-loss cut-off and two-polarity terminal sense fits the budget:
 
 Residual risks are listed in §6. The largest is that a shorted W1 or Y1 switch,
 including a **single shorted FET** (half-wave), runs its equipment until
-terminal sense detects it and the master opens. That takes ≈ 0.25 s predicted
-and ≤ 1.0 s by design. The pre-close probe also stops a known short being
-re-energised at boot.
+terminal sense detects it and the master opens:
+
+- ≤ 0.22 s to Rh_sw dead when the evidence is clear (path A);
+- ≤ 0.27 s if the fault starts inside a command's blanking (path A′);
+- ≤ 2.3 s when the evidence is ambiguous or the reference is invalid
+  (path B, §5.7).
+
+The pre-close probe also stops a known short being re-energised at boot.
 
 ## 2. Input stage and budget
 
@@ -97,43 +120,57 @@ re-energised at boot.
 
 ```
 R ─┬─ PTC1 ─┬─ TVS_in (R–C, ≥ 45 V stand-off) ─ C                       (supply path only)
-   │        └─ R_inrush 15 Ω ∥ Q_byp ─ BRIDGE ─ C_bulk 220 µF ≥ 63 V ─ BUCK (≥ 60 V in, 3.50 V, ≥ 1.0 A) ─ TPS61094 ─ V_SYS
-   │                                    │                                                         └─ Q_CELL ─ C_HU 12 F
-   │                                    └─ PF: V_bus < 15 V
-   └─ F1 2.5 A T ─ R_f ─┬─ Q_M (master) ─ Rh_sw ─┬─ Q_W ─ W1                (load path only)
-                        └─ R_probe 9.4 MΩ ───────┤ ├─ Q_Y ─ Y1
-                                                 │ └─ Q_G ─ G
-C ── bridge, TVS_in, R_pd returns
-R, C ── own diode pair ── ACS: DEAD ∨ LOWPK = AC_FAIL;  POL (R > C) → ADC channel
-W1, Y1, G, Rh_sw ── R_pd 4.7 MΩ to the C terminal; TS string ≥ 20 MΩ to a 1 MΩ tap → buffer → ADC (both polarities, §5.7)
+   │        └─ R_S 8.2 Ω ─ BRIDGE ─ C_bulk 330 µF ≥ 63 V ─ BUCK (≥ 60 V in, 3.50 V, ≥ 1.0 A) ─ TPS61094 ─ V_SYS
+   │                        │                                                          └─ Q_CELL ─ C_HU 15 F
+   │                        └─ PF: V_bus < 15 V
+   ├─ F1 2.5 A T ─ R_f ─┬─ Q_M (master) ─ Rh_sw ─┬─ Q_W ─ W1                (load path only)
+   │                    └─ R_probe 9.4 MΩ ───────┤ ├─ Q_Y ─ Y1
+   │                                             │ └─ Q_G ─ G
+   └─ TS string (TS_R, taken at the R terminal)
+C ── bridge, TVS_in, R_pd returns; TS string (TS_C)
+R, C ── own diode pair ── ACS: DEAD ∨ LOWPK = AC_FAIL;  V_AC → ADC
+W1, Y1, G, Rh_sw ── R_pd 4.7 MΩ to the C terminal
+R, C, W1, Y1, G, Rh_sw ── TS string ≥ 20 MΩ → 1 MΩ tap to V_OFS (0.30 V) → buffer → ADC (§5.7)
 V_SYS ── V_DRV load switch (EN = ARM, quick output discharge) ── VDDP of all four TPSI3050s
 ```
 
-- **F1/PTC1 fixed (review item 5).** R splits at the terminal. **F1 protects
-  only the load path** (Q_M and the outputs). **PTC1 protects only the
-  supply** (bridge, bulk). Neither carries the other's current. v7.1's
-  diagram drew F1 after PTC1, which contradicted §2.3.
+- **F1/PTC1 fixed (v7.2, review item 5).** R splits at the terminal. **F1
+  protects only the load path** (Q_M and the outputs). **PTC1 protects only
+  the supply** (bridge, bulk). Neither carries the other's current.
 - **C direct only.** No stealing and no adapter. The ACS and PF detectors stay
   as in v6.1 (§4).
-- **Logic ground** is the bridge negative. When R > C it sits ≈ V_f above C,
-  and when C > R it sits ≈ V_f above R. Between bulk-charging pulses it is
-  held there by the ACS divider and TS-string bleed returning through the
-  lower bridge diode (V_f ≈ 0.3–0.5 V at µA [estimate]). The terminal sense
-  uses that on both half-cycles (§5.7). A half-wave supply with logic ground
-  at C was considered and rejected, because its lower power factor costs
-  VA [estimate].
+- **Logic ground (v7.3, review item 1)** is the bridge negative, N. **The
+  bridge diodes clamp it**; nothing has to hold it there:
+  - the lower diodes give N ≤ min(v_R, v_C) + V_f;
+  - the upper diodes give N ≥ max(v_R, v_C) − V_f − V_bus.
+
+  Every terminal driven from R or C (through a load, a switch, R_pd or
+  R_probe) lies between v_R and v_C. So relative to N it lies in
+  **[−V_f, V_bus + V_f]** at every instant, whether or not the bridge is
+  charging C_bulk [calculated]. Exactly where N sits inside that range no
+  longer matters: v7.3 measures R and C in the same burst as each terminal
+  (§5.7). An outside source on another transformer can exceed the range; the
+  ADC clamps it and the burst is rejected (§5.7).
 - **USB and debug** only through an isolator while 24 VAC is connected
   (unchanged).
-- **Inrush:**
-  - R_inrush is 15 Ω, giving ≤ 2.9 A peak at 30 VAC [calculated].
-  - It absorbs ½ C V² = ½ × 264 µF (+20 %) × 42.4² ≈ **0.24 J** per power-up
-    [calculated], so it is pulse-rated for ≥ 0.3 J and ≥ 2 W.
-  - Q_byp bypasses it once V_bus has been > 20 V for ≥ 100 ms. The delay comes
-    from an RC on V_bus, not from the MCU.
-  - A bypass that fails open costs efficiency only.
-- **C_bulk 220 µF ± 20 % ≥ 63 V.** No coil peaks need it any more.
-  - Ripple at 2.2 W and 25 V is ≈ 1.7 V p-p [calculated].
-  - The PF decay corners are in §4.2.
+- **Series resistor R_S (v7.3; replaces R_inrush 15 Ω ∥ Q_byp):** 8.2 Ω
+  ± 5 %, ≥ 2 W continuous, ≥ 0.5 J single pulse, wirewound or MELF
+  [candidate class; Gate 2 part]. It is permanent.
+  - **Why:** it lengthens the bridge conduction angle. That raises the PF from
+    ≈ 0.45 (stiff source, capacitor input) to ≥ 0.56 at every corner. VA is
+    then bounded by the circuit model, not by a PF guess (§2.2).
+  - **Inrush:** ≤ 42.4 V / 8.3 Ω ≈ **5.1 A peak** at 30 VAC at the worst
+    phase. The energy per power-up or AC return is ½ × 396 µF × 42.4² ≈
+    **0.36 J** [calculated].
+  - **Dissipation:** ≤ 0.45 W at the worst corner and ≈ 0.15 W nominal
+    [calculated]. R_S sits away from the temperature sensor; TH2 includes it.
+  - **Repeated returns** (the P6 pattern, about 16 per 10 s) add ≈ 0.6 W on
+    average while that fault lasts, which the ≥ 2 W rating covers.
+  - **Q_byp and its RC are removed.** That is fewer parts and no bypass
+    state.
+- **C_bulk 330 µF ± 20 % ≥ 63 V (v7.3; was 220 µF).** With R_S in circuit, it
+  keeps V_bus above the PF threshold at low line (§2.2). The PF corners are in
+  §4.2.
 
 ### 2.2 Worst-case budget (every overlapping state)
 
@@ -144,69 +181,88 @@ V_SYS ── V_DRV load switch (EN = ARM, quick output discharge) ── VDDP of
 | ESP32-S3 Wi-Fi RX, continuous | 91 mA | 0.300 W | [datasheet: S1 Table 5-7] |
 | CPU active plus PSRAM | 60 mA | 0.198 W | [estimate] |
 | Panel and backlight, full brightness | 100 mA | 0.330 W | [estimate; panel not chosen] |
-| Sensors, touch, ADC (≈ 6 kS/s continuous scan), watchdog, comparators, TS buffers | 10 mA | 0.033 W | [estimate] |
+| Sensors, touch, ADC (≈ 8 kS/s burst scan, §5.7), watchdog, comparators, TS buffers, V_OFS | 10 mA | 0.033 W | [estimate] |
 | TPSI3050 × 4, three-wire mode. S16 gives IVDDP 3.1 mA **typical only** (no maximum) at 3.3 V with R_PXFR 7.32 kΩ. **Budgeted at 2 × typical = 6.2 mA each**, EN high or low; B1 measures it. | 24.8 mA | 0.082 W | [datasheet: S16 typ; × 2 design limit] |
 | Lockout and ARM logic, V_DRV switch | 3 mA | 0.010 W | [estimate] |
 | **Steady rail, not charging** | **289 mA** | **0.954 W** | [calculated] |
 | Hold-up charging, 50 mA + 20 % into ≈ 2.5 V, rail side | — | +0.170 W | [datasheet: S23 ICHG; calculated] |
-| Wi-Fi TX, 802.11b at 21 dBm, replacing RX, per 100 % airtime | +249 mA | +0.822 W | [datasheet: S1 Table 5-7] |
+| **Wi-Fi TX at 100 % airtime**, 802.11b 1 Mbps at 21 dBm (the highest S1 TX row), replacing RX | +249 mA | **+0.822 W** | [datasheet: S1 Table 5-7] |
+| (Defence in depth only) TX with the stack caps of §9.1: 802.11g 54 Mbps at 19 dBm row | +203 mA | +0.660 W | [datasheet: S1 Table 5-7] |
 
-**Conversion:** VA = P_rail / (η × 0.96 × PF), where 0.96 is the bridge loss.
-At the nominal η 0.85 and PF 0.55, 1 W on the rail = **2.228 VA** [calculated;
-η and PF estimates].
+**Method (v7.3, review item 6).** VA comes from a time-domain model of the
+input stage, not from rail watts divided by an assumed PF:
 
-**TX admission limit (new, firmware) [design limit].** Wi-Fi TX airtime is
-≤ 50 % in any 10 s window. Firmware paces its own outbound bulk transfers
-(log upload, OTA acknowledgements are small) and caps the transmit power at
-the S1 row used here. No real duty cycle in the requirements comes near it;
-the limit exists so the RMS bound does not rest on the PF estimate. P1(c)
-measures the unlimited case anyway.
+- sinusoidal source at 17.5–30 VAC, 50 and 60 Hz;
+- source resistance 0.5 Ω at the VA corner, or R_S + 5 Ω (PTC1, wiring,
+  transformer) at the low-line corner;
+- bridge diodes 0.8 V; R_S 8.2 Ω ± 5 %; C_bulk 330 µF ± 20 %;
+- a constant-power load of P_rail / η, with η = 0.80 (buck and TPS61094 in
+  series, worst case) and 0.85 nominal;
+- VA = V_rms × I_rms over whole cycles.
 
-| State (all overlaps) | Rail | Input (η 0.85, PF 0.55) | vs limit | Tag |
-|---|---|---|---|---|
-| Idle, screen dark, Wi-Fi associated (light sleep) | ≈ 0.25 W | ≈ 0.6 VA | — | [estimate] |
-| Any call state, full backlight, RX continuous, not charging | 0.954 W | **2.13 VA**, 106 mA at 20 VAC | 4.5 VA | [calculated] |
-| The same while charging (≤ 16.3 min after power-up or an outage) | 1.124 W | **2.50 VA** | 4.5 VA | [calculated] |
-| The same, TX at 30 % airtime (P1(b): OTA, reconnect storm) | 1.371 W | **3.05 VA** | 4.5 VA | [calculated; duty estimate] |
-| **Worst admitted 10 s window:** charging + TX 50 % airtime | 1.535 W | **3.42 VA**, 171 mA at 20 VAC | 4.5 VA | [calculated] |
-| Unadmitted bound: charging + TX 100 % for 10 s (P1(c) stress only) | 1.946 W | 4.34 VA | 4.5 VA (3 %) | [calculated] |
-| **Peak, sliding 200 ms:** charging + TX 100 % (bursts are allowed) | 1.946 W | 4.34 VA; **5.63 VA** at η 0.80, PF 0.45 | 6.7 VA | [calculated] |
-| Power-up / AC return, ≤ 200 ms: C_bulk inrush through R_inrush (2.9 A peak), then TPS61094 soft-start at 300 mA | — | **excluded from the 200 ms peak limit; included in the 10 s RMS** | P2 records it | [design limit; datasheet: S23 I_SS] |
+[calculated: Python model in the task record. Transformer leakage inductance
+is ignored; it would only raise the PF. Provisional until P1.]
 
-**Sensitivity to PF and η (review item 6) [calculated]:**
+**No airtime pacing is relied on.**
 
-| η | PF | VA per rail W | Admitted worst (1.535 W) | Unadmitted (1.946 W) |
-|---|---|---|---|---|
-| 0.85 | 0.55 | 2.228 | **3.42** | 4.34 |
-| 0.85 | 0.50 | 2.451 | 3.76 | 4.77 ✗ |
-| 0.85 | 0.45 | 2.723 | 4.18 | 5.30 ✗ |
-| 0.80 | 0.55 | 2.367 | 3.63 | 4.61 ✗ |
-| 0.80 | 0.50 | 2.604 | 4.00 | 5.07 ✗ |
-| 0.80 | 0.45 | 2.894 | **4.44** | 5.63 ✗ |
+- The worst rail state is TX at 100 % airtime at the highest S1 row, plus
+  hold-up charging. Retries, management frames and reassociation cannot
+  exceed 100 % airtime, so they are inside this bound.
+- In the model, VA rises monotonically with rail power. So for any mix of
+  states within a window, the **true sliding RMS** is √(Σ f_i × VA_i²)
+  ≤ max VA_i. The full-airtime row bounds every 10 s window that contains no
+  AC return. This replaces the v7.2 average-watts method that the review
+  showed could understate a TX/RX mix (4.60 vs 4.44 VA) [calculated].
+- The TX admission rule (≤ 50 % airtime per 10 s) is **removed**. The stack
+  caps in §9.1 stay as defence in depth only.
 
-- **Break-even PF for 4.5 VA:**
-  - admitted: 0.42 at η 0.85, 0.44 at η 0.80;
-  - unadmitted: 0.53 at η 0.85.
-- A capacitor-input bridge at this load is typically PF 0.5–0.65 [estimate].
-  P1 measures PF and η directly. If PF < 0.45, the input stage needs a series
-  inductor or a valley-fill (Gate 2 fallback), or a lower TX cap.
+| State (all overlaps) | Rail | Nominal (24 VAC, 60 Hz, η 0.85) | Worst corner (any of 24/30 VAC, 50/60 Hz, C ± 20 %, η 0.80, 0.5 Ω source) | V_bus min at 17.5 VAC (R_S + 5 Ω source, C −20 %) | Tag |
+|---|---|---|---|---|---|
+| Idle, screen dark, Wi-Fi associated (light sleep) | ≈ 0.25 W | ≈ 0.6 VA | — | — | [estimate] |
+| Any call, full backlight, RX continuous | 0.954 W | 2.04 VA (PF 0.61) | 2.29 VA | 18.7 V | [calculated] |
+| The same while charging (≤ 20.3 min after power-up or an outage) | 1.124 W | 2.35 VA | 2.64 VA | 18.1 V | [calculated] |
+| The same, TX 30 % airtime (P1(b): OTA, reconnect storm) | 1.371 W | 2.81 VA | 3.13 VA | 17.2 V | [calculated] |
+| **Charging + TX 100 % airtime, 11b 21 dBm (the bound)** | 1.946 W | 3.85 VA (PF 0.69) | **4.26 VA** (PF ≥ 0.63) | **15.0 V** | [calculated] |
+| **Peak, sliding 200 ms** | the same state | — | **4.26 VA** (constant at worst; no separate burst mechanism) | — | [calculated] |
+| **10 s window containing one AC return** (bulk charging from empty + the bound) | — | 4.27 VA at 24 VAC | **4.63 VA** at 30 VAC | — | [calculated; see below] |
+| Repeated returns (supply fault: 0.3 s gaps every 0.6 s, the P6 pattern) | — | 4.83 VA | 7.1 VA | — | [calculated; see below] |
 
-**Measurement windows (for P1 and the requirement):**
-
-- **RMS:** sliding 10 s.
-- **Peak:** sliding 200 ms.
-- **Exceptions:** the power-up and AC-return inrush (≤ 200 ms per event) is
-  excluded from the peak limit but counted in the 10 s RMS.
-
-**Other notes:**
-
-- **Load-path losses are not on this budget.** The switch on-resistance sits
-  in the R → load → C path: ≤ 0.27 W in cool + fan (§5.2), ≤ 0.25 V drop at
-  1 A, on the equipment side. It counts toward transformer headroom, not
+- **η sensitivity:** the bound is 4.26 VA at η 0.80, 4.51 VA at η 0.75 and
+  4.79 VA at η 0.70 [calculated]. P1 measures η. If η < 0.77, escalate to
+  the lead; the remedy is R_S 10 Ω with C_bulk 470 µF (Gate 2).
+- **Low-line corner:** at 17.5 VAC, with ≥ 5 Ω of outside source resistance,
+  C −20 % and full 11b airtime, V_bus reaches 15.0 V, which is inside the PF
+  threshold band (15 V ± 3 %). A trip there is fail-off: Y drops and GAP is
+  set. With 3 Ω outside, or with the stack TX cap, V_bus is ≥ 15.6 V.
+  P1 records V_bus min at 17.5 VAC. The fallback is C_bulk 470 µF, which
+  gives 16.4 V but adds ≈ 0.14 VA to return windows [calculated].
+- **AC-return windows (review item 6, "repeated inrush").** Each return
+  recharges C_bulk from the buck's UVLO through R_S. That adds ∫i² dt ≈
+  0.36 J / 8.3 Ω ≈ 0.044 A²s per event [calculated], all counted in the
+  sliding 10 s RMS.
+  - **One return:** ≤ 4.63 VA at 30 VAC. That is 0.13 VA over the 4.5 VA
+    limit, and only if full airtime coincides with charging for the whole
+    window. With the stack TX cap it is 4.34 VA. Holding off charging for
+    10 s would also bring it under 4.5 VA, but the TPS61094 cannot stop
+    charging without disconnecting the cell (S23 Table 7-4), which would
+    lose ride-through. So that option is rejected.
+  - **Repeated returns** come only from an intermittent supply. That is a
+    fault, and HOLD_TRIP ends the calls in it. Over 10 s the transformer's
+    copper sees ≤ 7.1 VA-equivalent RMS from one thermostat. The real power
+    stays below 2.5 W, because the source delivers nothing during the gaps.
+  - **Proposed requirement** (§9.1, lead's decision): ≤ 4.5 VA in windows
+    with no AC return; ≤ 4.7 VA in a window with one return; repeated returns
+    (supply fault) recorded, not limited.
+- **Power-up:** the inrush of ≤ 5.1 A peak lasts ≈ 15 ms. It is excluded from
+  the 200 ms peak limit and counted in the 10 s RMS (unchanged rule).
+- **Load-path losses are not in this budget.** The switch on-resistance sits
+  in the R → load → C path: ≤ 0.27 W in cool + fan (§5.2), and ≤ 0.25 V drop
+  at 1 A on the equipment side. It counts toward transformer headroom, not
   toward the 4.5 VA.
-- **Main buck ≥ 1.0 A at 3.50 V.** This covers the 0.59 A V_SYS peak plus the
-  300 mA TPS61094 soft-start [calculated].
-- **Not needed:** a governor, a charge inhibit or a kick arbiter.
+- **Main buck ≥ 1.0 A at 3.50 V.** That covers the 0.59 A V_SYS peak plus
+  the 300 mA TPS61094 soft-start [calculated].
+- **Not needed:** a governor, a charge inhibit, a kick arbiter or a TX
+  admission rule.
 
 ### 2.3 Protection, ratings and miswires
 
@@ -232,9 +288,38 @@ assumptions marked]:**
 
 | Miswire | What happens | Detection | Bound |
 |---|---|---|---|
-| **R/C swapped** | The bridge accepts either polarity. With Q_M closed, Rh_sw is the equipment's C, so no call can energise a load. With Q_M open, R_pd and R_probe feed ≤ 6.4 µA into terminals. | Before Q_M first closes, every loaded terminal reads **FULL** with no request (it sits at the thermostat's "R" label) → `F_RC_SWAPPED` (§5.7). Q_M is not closed. | No call works. An E5-class (1 MΩ) input can see ≈ 5 V through R_pd: a bounded miswire, the same as v7.1. |
+| **R/C swapped** | The bridge accepts either polarity. With Q_M closed, Rh_sw is the equipment's C, so no call can energise a load. Every loaded terminal is fed from the equipment's R through R_pd (4.7 MΩ). | Before Q_M first closes, every loaded terminal reads **FULL** with no request → `F_RC_SWAPPED` (§5.7). On a W1-only install this is indistinguishable from a calling low-limit (§9.1, v7.2.1). Q_M is not closed. | No call works. Exposure as in the table below: ≤ 6.4 µA per terminal; an E5-class (1 MΩ) input sees ≈ 5 V. The installer message must not tell anyone to swap wires blindly (§9.1). |
 | **Call wire on the C terminal** (e.g. W1 on C) | The thermostat's own supply current (≤ 225 mA, limited by PTC1 trip) flows through that equipment input. **It may energise the equipment from power-up**, and no sense can prevent that initial energisation. | V_AC low or abnormal (the load is in series) → `F_SUPPLY_LOW`; the thermostat may not boot at all | Prevented only by the installation procedure (meter check of C). Requirements must state this. |
 | **W1/Y1 swapped** | Heat calls cool, and the reverse | commissioning response check (C-tests) | commissioning only |
+
+**Probe, sense and miswire exposure (v7.3, review item 5).** This is the
+current into one equipment input, and the voltage across a high-impedance
+input, at 30 VAC and 60 Hz [calculated from the tagged capacitances;
+**provisional until N2 and T5 with fitted parts**; temperature raises IDSS
+and Coss]:
+
+| State | Paths into the terminal | Current | Voltage on E4 (220 kΩ) / E5 (1 MΩ), peak | Class |
+|---|---|---|---|---|
+| **Normal, Q_M closed, output off** | Q_x Coss + TVS ≈ 350 pF, IDSS, TS string (§5.3); R_probe is shorted by Q_M | **≤ 6.5 µA** | ≈ 1.2 V / **≈ 4.6 V** | normal operation |
+| Normal, Q_M open (probe, discrimination), outputs healthy | Q_M Coss in series with Q_x Coss, R_probe in series with Q_x off | < 1 µA | < 0.3 V / < 1.4 V | normal operation |
+| **Q_M open with an output switch shorted** (fault, probe) | R_probe 3.2 µA + Q_M Coss (≈ 1 nF at low V_DS [estimate]) 11.3 µA + TVS 1.1 + TS 1.5 | ≈ 17 µA | ≈ 3.4 V / ≈ 8.5 V | single fault |
+| The same, one of the two R_probe resistors shorted | + 3.2 µA | ≤ 20 µA | ≈ 3.8 V / ≈ 9 V | double fault |
+| **R/C swapped**, Q_M never closed | R_pd 4.7 MΩ from the equipment's R | ≤ 6.4 µA | ≈ 1.4 V / ≈ 5 V | bounded miswire |
+
+- **Voltage at a high-impedance input** is the source-impedance divider. In
+  normal idle the source is ≈ 7.6 MΩ (350 pF at 60 Hz) in parallel with
+  R_pd's pull-down. 30 VAC × 0.825 MΩ / 7.6 MΩ ≈ 3.3 V rms ≈ 4.6 V peak on
+  E5, against its 3.6 V detector threshold.
+- **Compatibility envelope (v7.3):** equipment inputs of **≤ 220 kΩ**
+  (E1–E4) see no pickup in any normal state. **A 1 MΩ-class input (E5) is
+  outside the envelope.** It may register in normal idle, and it needs an
+  installer bleed (for example 10 kΩ, 1 W, R_x–C at the equipment).
+  Requirements must state the envelope (§9.1).
+- **With a shorted output and Q_M open, E4 is marginal** (≈ 3.4 V against
+  3.6 V). The fault is already detected and the master is open; the residual
+  is that a 220 kΩ input may see the call. T5 measures it. A lower-Coss Q_M
+  part (Gate 2) is the fix if T5 shows pickup.
+- N1, T5(b) and C2 gate on E1–E4. E5 is recorded only.
 
 **Transformer headroom (unchanged rule).** The worst existing load plus every
 thermostat on that transformer must be ≤ 0.8 × nameplate VA [design limit].
@@ -252,7 +337,7 @@ thermostat on that transformer must be ≤ 0.8 × nameplate VA [design limit].
 ```
 BUCK 3.50 V ─┬─ VIN  TPS61094 ── VOUT = V_SYS 3.3 V ── MCU, panel, logic, V_DRV (driver VDDP)
              │      EN ◄── VIN_OK ∨ RUN_HOLD   MODE ◄── 100 kΩ to V_SYS
-             │      SUP ── Q_CELL ── C_HU 12 F (one 2.7 V EDLC)
+             │      SUP ── Q_CELL ── C_HU 15 F (one 2.7 V EDLC, v7.3)
              │               ▲ open = M18 (cell OV 2.65 V, latched) ∨ (CHG_INH (firmware: hot cell) ∧ ¬AC_FAIL ∧ VIN_OK)
              └─ VIN_OK supervisor (3.0 V)
 V_SYS supervisor 3.10 V ± 1.5 % ── clears ARM (brown-out path, §5.6)
@@ -270,103 +355,123 @@ V_SYS supervisor 3.10 V ± 1.5 % ── clears ARM (brown-out path, §5.6)
 - **Not lithium.** One EDLC cell needs no balancing and adds no
   charging-safety scope.
 
-### 3.2 Energy calculation
+### 3.2 Energy calculation (v7.3)
+
+**Review item 6 changes.**
+
+- Ride-through is budgeted at **full TX airtime**.
+- Flash completion (0.6 s) and the **separate persist step (0.3 s)** are both
+  funded.
+- The reserve is **25 % of the usable energy at the start of hold-up**: one
+  definition, used everywhere.
 
 E_rail is energy on V_SYS. E_cell = E_rail / 0.85 (η_boost [estimate]).
 
-| Phase | Load | Time | E_rail | E_cell | Tag |
-|---|---|---|---|---|---|
-| Ride-through, everything running (panel full, RX, drivers at 2 × typ) | 0.954 W | 1.2 s (T_C_LOST 1.0 s + all-off 0.1 s + 0.1 s) | 1.145 J | 1.347 J | [calculated] |
-| **Flash completion** (new, review item 6): outputs off, drivers off, backlight off; finish any in-flight flash write or erase, then persist state | 0.70 W | 0.6 s | 0.420 J | 0.494 J | [calculated; 0.6 s design limit for the longest sector erase plus persist, firmware] |
-| Last gasp: publish ≤ 5.0 s plus 0.2 s margin, backlight off | 0.70 W (RX/CPU/logic 0.53 W; TX at 20 % airtime 0.16 W; 0.01 W misc) | 5.2 s | 3.640 J | 4.282 J | [calculated; TX duty estimate] |
-| **Need** | | | 5.205 J | **6.123 J** | [calculated] |
-| **Design target, × 1.25** | | | | **7.65 J** | [design limit] |
+| Phase | Load (rail) | Time | E_rail | Tag |
+|---|---|---|---|---|
+| Ride-through, everything running: panel full, drivers at 2 × typ, **TX 100 % airtime** | 0.954 + 0.822 = 1.776 W | 1.2 s (T_C_LOST 1.0 s + all-off 0.1 s + 0.1 s) | **2.131 J** | [calculated] |
+| Flash completion: outputs, drivers and backlight off; finish any in-flight write or erase | 0.542 W + TX 100 % 0.822 W | 0.6 s | 0.818 J | [calculated; 0.6 s design limit, firmware] |
+| **Persist** (new): write the state record and the fault/NVS commit | 1.364 W | 0.3 s | 0.409 J | [calculated; 0.3 s design limit, firmware] |
+| Last gasp, base: RX, CPU, logic, panel idle, backlight off | 0.542 W | t_pub + 0.2 s margin | 0.542 × (t_pub + 0.2) | [calculated] |
+| **Last-gasp TX allowance**: an HA event (≤ 0.5 kB) and one ntfy HTTPS POST (≤ 2.5 kB with TLS records), each frame up to 8 attempts at 1 Mbps (≈ 0.16 s), plus 0.34 s for TCP ACKs and management | 0.822 W | ≤ 0.5 s airtime | 0.411 J | [calculated + estimate; enforced by the V_SUP stop below] |
 
-- **Backlight-off saving.** The 0.70 W rows assume the backlight is off and
-  the panel is idle. If UX wants a lit "power lost" frame (≤ 20 % backlight,
-  ≈ +0.066 W rail), the flash and publish rows rise by 0.44 J on the cell side
-  [calculated], and the admission rule below shortens the publish window to
-  match.
+TX during flash and persist is counted at 100 % even though firmware has
+stopped its network tasks by then. That covers frames queued in the stack.
 
-**Usable energy:**
+**Usable energy (cell side):**
 
 - The window runs from the "ready" floor (true OCV ≥ 2.265 V, §3.4) down to a
   1.75 V OCV floor.
 - Worst-case capacitance is C × 0.90 (tolerance) × 0.70 (end of life) × 0.95
   (0 °C) = **0.5985 C** [datasheet: S15; estimate for 0 °C].
-- E = 0.5985 C × (2.265² − 1.75²) / 2 = **0.6188 J per F** [calculated].
+- E_U = 0.5985 C × (2.265² − 1.75²) / 2 [calculated].
 
-| Cell (S15) | Size | Usable, worst case | vs need 6.12 J | vs target 7.65 J |
-|---|---|---|---|---|
-| 10 F SCCS30B106SRB | Ø10 × 30 mm | 6.19 J | × 1.01 | fails |
-| **12 F SCCS30B126SRB (ruled, v7.1)** | **Ø10 × 30 mm** | **7.43 J** | **× 1.21** | **fails by 0.22 J at the worst corner, so the admission limit applies** |
-| 15 F SCCT30B156SRB | Ø12.5 × 30 mm | 9.28 J | × 1.52 | × 1.21, passes |
-
-**Fix: an energy admission limit on the last gasp (recommended) [design
-limit].** The cut-off never depends on the cell (§3.3), so only the publish
-window needs bounding. Before publishing, firmware computes the energy it
-still has and shortens the window so that 25 % of the starting usable energy
-stays in reserve:
+**Publish time with a 25 % starting reserve:**
 
 ```
-E_avail = 0.5 × C_est × (V_SUP_ocv² − 1.75²) × 0.85        (rail side; C_est from M17, cold-derated if CELL_NTC < 5 °C)
-t_pub   = min(5.0 s, (E_avail / 1.25 − E_ride − E_flash) / 0.70 W − 0.2 s)
+t_pub = (0.75 × E_U × 0.85 − E_ride − E_flash − E_persist − E_tx) / 0.542 W − 0.2 s,  capped at 5.0 s
 ```
 
-- **At the worst corner** (ready floor, 0 °C, end of life): t_pub = **4.78 s**
-  [calculated].
-- **Typical** (charged to 2.5 V; even with the worst-case C): 11.4 J cell
-  usable, so t_pub = **5.0 s**.
+| Cell (S15) | Size | E_U worst | t_pub, true worst corner | t_pub as firmware computes it (C_est / 1.1, V − 39 mV) | Typical (nominal C at 0 °C, 2.5 V) |
+|---|---|---|---|---|---|
+| 12 F SCCS30B126SRB (v7.1) | Ø10 × 30 mm | 7.43 J | 1.58 s | ≈ 1.35 s → **HA event only** | 5.0 s (cap) |
+| **15 F SCCT30B156SRB (recommended, v7.3)** | **Ø12.5 × 30 mm** | **9.28 J** | **3.76 s** | **≈ 3.5 s** → HA and ntfy | 5.0 s (cap) |
+
+[calculated]
+
+- **Recommendation: 15 F.** The lead allowed it if it is simpler, and it is:
+  both messages fit at every corner, with the full ride-through and the 25 %
+  reserve. 12 F keeps the same rules but loses ntfy at the worst corner.
+  Mechanical needs the Ø12.5 mm can.
+- **The firmware rule stays.** The energy at loss depends on state, so
+  firmware still computes t_pub (below). What is removed is the TX admission
+  rule.
+
+**Firmware rule (enforceable without trusting airtime):**
+
+```
+E_U_est = 0.5 × (C_est / 1.1) × ((V_SUP_ocv − 0.039)² − 1.75²)      (cell side; C_est from M17; × 0.95 if CELL_NTC < 5 °C)
+t_pub   = min(5.0 s, (0.75 × E_U_est × 0.85 − 2.131 − 0.818 − 0.409 − 0.411) / 0.542 − 0.2)
+V_STOP  = √(1.75² + 0.25 × ((V_SUP_ocv − 0.039)² − 1.75²))           (OCV at which 25 % of the starting E_U remains)
+```
+
+- C_est / 1.1 and V − 39 mV make firmware's estimate low, so the true reserve
+  is ≥ 25 % (§3.4 accuracy; C_est within ± 10 %, bench P8(a)).
+- **Measured stop:** during flash, persist and publish, firmware averages
+  V_SUP over 100 ms with the radio idle, or corrects for I × 0.15 Ω. It
+  releases RUN_HOLD at once when that falls below V_STOP, whatever t_pub
+  says. That holds the reserve even if real airtime exceeds the allowance.
+  At the worst 15 F corner, V_STOP ≈ 1.89 V [calculated].
 - **If t_pub < 2.0 s**, publish the HA event only and skip ntfy.
-- **Lead option:** 15 F (Ø12.5 × 30 mm) gives the full 5.0 s at every corner
-  with a 25 % reserve and no admission rule. It needs a 2.5 mm larger can,
-  which matters to mechanical.
+- **Lit "power lost" frame (UX option):** + 0.066 W during flash, persist and
+  publish. With 15 F that gives t_pub 3.23 s at the worst corner
+  [calculated].
 
-**Peak check:**
+**Peak check (15 F):**
 
-- **Ride-through + TX:** (0.954 + 0.822) / 0.85 = 2.09 W from the cell.
-  - ESR: 12 F is ≤ 50 mΩ at 10 ms [datasheet: S15, column order as read from
-    the text extraction; confirm at Gate 2]. Allowing × 2 for end of life and
-    × 1.5 for cold gives 0.15 Ω.
-  - At I_SUP ≤ 1.4 A the cell needs an OCV ≥ 1.47 + 0.21 = **1.68 V**.
-  - After 1.2 s of ride-through the cell is still at
-    √(2.265² − 2 × 1.347 / 7.18) = **2.18 V** [calculated].
-- **Shutdown + TX** at the 1.75 V floor: 1.59 W, terminal 1.51 V, 1.05 A.
-  Passes [calculated].
+- **Ride-through + full TX:** 1.776 / 0.85 = 2.09 W from the cell.
+  - ESR: ≤ 0.15 Ω budgeted (end of life × 2, cold × 1.5, on the S15 10 ms
+    figure; confirm the 15 F row at Gate 2).
+  - I_SUP ≈ 1.0 A gives a terminal voltage of 1.95 V at the start. After
+    1.2 s from the ready floor, OCV is √(2.265² − 2 × 2.507 / 8.98) =
+    **2.14 V** [calculated].
+- **Flash or persist with full TX at the 1.75 V floor:** 1.60 W, about
+  1.0 A, terminal ≥ 1.45 V. That is inside the TPS61094 input range and the
+  1.7 A valley limit [datasheet: S23]. Passes [calculated].
 
-**Charge time (12 F).**
+**Charge time (15 F).**
 
-- The slowest corner is 15.6 F at 40 mA: **16.3 min** to 2.5 V, or ≤ 15.5 min
-  to the 2.39 V ready threshold [calculated: 1.3 × 12 × V / 0.040].
-- M17's 30 min charge limit is kept: no false alarm and no churn.
-- **C_est threshold** for `F_HOLDUP_DEGRADED`: **7.0 F**.
-  - At 7.0 F (and 0 °C) the admission rule gives t_pub ≈ 4.2 s from the ready
-    floor (6.88 J cell usable), so both messages still fit [calculated].
-  - A cell at the datasheet end-of-life point reads 12 × 0.9 × 0.7 = 7.56 F,
-    so it raises no false alarm [calculated].
-- **Calls never wait for "ready."**
+- The slowest corner is 19.5 F at 40 mA: **20.3 min** to 2.5 V, or
+  ≤ 19.4 min to the 2.39 V ready threshold [calculated: 1.3 × 15 × V /
+  0.040]. M17's 30 min limit is kept.
+- **C_est threshold for `F_HOLDUP_DEGRADED`: 8.0 F.** A cell at the datasheet
+  end-of-life point reads 15 × 0.9 × 0.7 = 9.45 F, so there is no false
+  alarm. Below ≈ 7.3 F, firmware's worst-corner t_pub drops below 2.0 s and
+  ntfy is skipped [calculated].
+- **Calls never wait for "ready".**
 
 ### 3.3 Last-gasp budget for UX and firmware
 
-- **What it funds:** one shutdown, then **t_pub ≤ 5.0 s of radio time** (≥ 4.78 s
-  at the worst corner, §3.2) after the outputs are off and flash writes are
-  complete:
+- **What it funds:** ride-through, then flash completion and persist, then
+  **t_pub ≤ 5.0 s of publishing**: ≥ 3.5 s at the worst corner with 15 F, and
+  the full 5.0 s typically.
   - one Home Assistant event on the existing WebSocket connection, first;
-  - then one ntfy HTTPS POST;
+  - then one ntfy HTTPS POST if t_pub ≥ 2.0 s;
   - no retries. Delivery is best effort.
+- **The 25 % reserve is kept by a measured V_SUP stop** (§3.2), not by trusting
+  airtime.
 - **Separate from the cut-off.** The ≤ 2.0 s AC-loss cut-off (§4) does not use
   the cell. An empty or failed cell means V_SYS falls, the supervisor clears
   ARM and the outputs open. A full cell can never extend a call past
   HOLD_TRIP.
 - **Keep the connections warm.** A cold TLS handshake to ntfy may not fit
-  [estimate]. Firmware should keep both connections open, or accept "HA only".
-- **Backlight off** during the last gasp (budgeted as off).
-- **Option for UX:** a "power lost" frame at ≤ 20 % backlight costs +0.44 J
-  (cell side). With 12 F, the admission rule then gives t_pub ≈ 4.3 s at the
-  worst corner [calculated]. **Lead/UX decision**; the default is backlight
-  off.
-- **No backlight cap anywhere else.** Full brightness fits in every call state
-  (§2.2). The ride-through budget already includes a full panel for 1.2 s.
+  [estimate]. Firmware should keep both connections open, or accept "HA
+  only".
+- **Backlight off** during the last gasp (budgeted as off). The "power lost"
+  frame at ≤ 20 % is a UX option: 3.2 s at the worst corner with 15 F.
+- **No backlight cap anywhere else.** Full brightness fits in every call
+  state (§2.2). The ride-through budget already includes a full panel for
+  1.2 s.
 
 ### 3.4 Ready threshold and measurement (replaces v6.1 §3.7)
 
@@ -377,7 +482,9 @@ t_pub   = min(5.0 s, (E_avail / 1.25 − E_ride − E_flash) / 0.70 W − 0.2 s)
   - So at "ready" the true OCV ≥ 2.39 − 0.015 − 0.024 − 0.0075 = **2.34 V**,
     above the 2.265 V floor used in §3.2 [calculated].
   - The 2.265 V energy floor therefore carries ≈ 0.08 V of slack. It is not
-    raised, so the admission rule stays conservative.
+    raised, so the t_pub rule stays conservative.
+- **Firmware's estimate error (v7.3):** V_SUP ± 39 mV and C_est ± 10 %. The
+  §3.2 rule subtracts both, so the true reserve is never below 25 %.
 - **Other thresholds** (unchanged from v6.1 §3.7):
   - `ac = low` below 18.7 VAC measured, released above 19.2 VAC;
   - AC_FAIL cross-check bands 19.0 / 15.0 VAC;
@@ -458,16 +565,29 @@ input **while R stays live** (a C-only loss). Y goes off at once.
 2. **W1 and G ride through** short gaps. Their switches stay on while V_SYS is
    held by the cell. A real loss ends them at T_C_LOST (firmware) or at
    HOLD_TRIP (hardware).
-3. **Worst-case chain**, C-only loss with R live and the MCU hung:
-   LOWPK ≤ 13.75 ms + 8.3 ms (the last good peak) + HOLD_TRIP ≤ 1.60 s + EN off
-   ≤ 10 µs + decay ≤ 3 ms ≈ **1.63 s ≤ 2.0 s** [calculated].
+3. **Normal cut-off (the ≤ 2.0 s requirement)**, C-only loss with R live and
+   the MCU hung: LOWPK ≤ 13.75 ms + 8.3 ms (the last good peak) + HOLD_TRIP
+   ≤ 1.60 s + EN off ≤ 10 µs + decay ≤ 3 ms ≈ **1.63 s ≤ 2.0 s**
+   [calculated]. Hardware alone; the ACS working.
+3a. **ACS stuck "present" (FM15), stated separately (v7.3, review item 4):**
+   - **Primary, firmware:** the TS_R/TS_C half-cycle peak (§5.7) is a second
+     measurement of |v_RC| on separate divider strings. Firmware treats
+     **no valid half-cycle peak ≥ 16 VAC (rms-equivalent) for 0.1 s** as a
+     loss, starts T_C_LOST and raises `F_AC_SENSE`. All-off ≤ 0.1 + 1.0 +
+     0.1 ≈ **1.2 s** [design limit].
+   - **Hardware backup bound:** PF crosses after ≤ 1.0 s (§4.2), then
+     HOLD_TRIP ≤ 1.60 s, giving **≤ 2.6 s**. That applies only if firmware
+     also fails, which is a second fault.
+   - Moving HOLD_TRIP to 1.05–1.30 s would give ≤ 2.3 s. Even that misses
+     2.0 s and adds nuisance-trip exposure, so it is **not** recommended. The
+     backup bound is stated as a backup, not as the requirement.
 4. **Brown-out is a separate path.** V_SYS < 3.10 V (cell exhausted, or a
    logic-rail fault) → the supervisor clears ARM. Source-loss timing (ACS/PF
    → HOLD_TRIP) and brown-out timing are separate circuits and separate status
    bits (HOLD_TRIP; SUP_OK via ARM refusal). They do share the ARM latch and
    its two cut paths (§5.6).
 
-### 4.1 Notches the ACS misses (review item 3)
+### 4.1 Notches the ACS misses (review items 3, v7.2 and v7.3)
 
 A notch shorter than DEAD's timer, or one whose sub-threshold window is too
 short, raises no AC_FAIL. Y then stays on, and the contactor sees the notch.
@@ -489,6 +609,22 @@ short, raises no AC_FAIL. Y then stays on, and the contactor sees the notch.
   thresholds change** (below).
 - **Bench P3b** sweeps 1–6 ms notches at every phase, with FX-CM on the load
   contacts. Pass: no load-contact release without AC_FAIL and GAP.
+  - **v7.3:** it also runs at the low end, 17.5 and 18 VAC, where the coil
+    holds with least margin. It runs at the LOWPK threshold edge (16.5, 17.0
+    and 17.5 VAC, where a notch can coincide with a LOWPK decision). Notch
+    starts are placed at the 6.4 V crossing phases, where DEAD's timer starts
+    latest. If any release occurs, the sweep is repeated at the 2.2 ms
+    fallback.
+- **Site acceptance (v7.3) [design limit].** A fixture result does not show
+  how the installed contactor or board behaves. Before Y is enabled at a
+  site, one of these must be on record:
+  - the measured notch behaviour of that site's Y equipment (Gate 6, FX-CM
+    on the real contactor, with a qualified person);
+  - documented OEM restart protection (anti-short-cycle or a minimum-off
+    delay in the condenser or the furnace board).
+
+  An unanswered site question is **not** confirmation. Without either, Y
+  stays disabled at that site.
 - **Fallback, if P3b fails:** T_DEAD = **2.2 ms ± 10 %** (1.98–2.42 ms). That
   is still above the 1.48 ms natural window at 16.5 VAC, so the margin against
   false trips at the low-line corner is ≈ 0.5 ms [calculated]. The largest
@@ -500,20 +636,21 @@ short, raises no AC_FAIL. Y then stays on, and the contactor sees the notch.
 
 ### 4.2 PF and LOWPK corners (review item 4)
 
-**PF crossing time** after the input stops (t = ½ C (V0² − 15²) / P_in)
-[calculated]:
+**PF crossing time** after the input stops (t = ½ C (V0² − 15²) / P_in),
+recomputed for 330 µF behind R_S (v7.3) [calculated]:
 
 | Corner | C_bulk | V0 | P_in | t to PF |
 |---|---|---|---|---|
-| Fastest | 176 µF (−20 %) | 21.9 V (16.5 VAC) | 2.4 W (worst admitted + peak) | **9.3 ms** |
-| Cool call, screen dark | 264 µF | 41 V (30 VAC) | 0.74 W | 0.26 s |
-| Slowest | 264 µF (+20 %) | 41 V | 0.3 W (idle) | **0.64 s** |
+| Fastest | 264 µF (−20 %) | 18.1 V (17.5 VAC, charging, §2.2) | 1.4 W | **≈ 10 ms** |
+| Cool call, screen dark | 330 µF | 41.5 V (30 VAC) | 0.74 W | 0.33 s |
+| Slowest | 396 µF (+20 %) | 41.5 V | 0.31 W (idle with a call, screen dark) | **≈ 1.0 s** |
 
-- PF is only the back-up for a stuck ACS (FM15). The residual becomes "Y drop
-  delayed ≤ 0.64 s", not the v7.1 ≈ 55 ms.
-- **Low-line ripple check:** at 16.5 VAC, 176 µF and 2.4 W, the V_bus valley is
-  ≈ 16.7 V, 1.7 V above PF [calculated]. That is not a false trip, and LOWPK
-  covers this region anyway (below).
+- PF is only the backup for a stuck ACS (FM15). There, the firmware
+  TS_R/TS_C check acts first (§4, 3a). PF alone delays the Y drop by
+  ≤ 1.0 s.
+- **Low-line check:** §2.2 gives V_bus min ≥ 15.0 V at 17.5 VAC at the full
+  airtime corner, which is inside the PF band, so it is fail-off.
+  Below 17.5 VAC LOWPK may trip anyway (below).
 
 **LOWPK corners:**
 
@@ -543,7 +680,8 @@ bench must show that the **hardware** chain does it:
 ### 4.4 On AC return and restart facts
 
 - **Before HOLD_TRIP:** W1/G are still on. Y stays off until firmware clears
-  GAP, which it does only after min-off has elapsed from the AC_FAIL event.
+  GAP, which it does only after min-off has elapsed from **AC return** (the
+  AC_FAIL falling edge, v7.3).
 - **After HOLD_TRIP (ARM = 0):** firmware re-arms only after AC_FAIL has been
   clear for ≥ 1 s and V_AC ≥ 19.2 VAC. Then:
   - pre-close probe (§5.7);
@@ -558,7 +696,7 @@ bench must show that the **hardware** chain does it:
 
 | Fact | Value |
 |---|---|
-| Y min-off origin after a supply event | the **AC_FAIL IRQ timestamp** (the moment EN_Y fell in hardware). After any MCU reset with no surviving timestamp: **boot time** (conservative). |
+| Y min-off origin after a supply event (v7.3) | **AC return**: the AC_FAIL **falling** edge (IRQ on both edges). It is the later of the two edges, so it covers a contactor that dropped at any point in the gap. With repeated dips, the origin is the last return. After any MCU reset with no surviving timestamp: **boot time**, which is later still. |
 | Y min-off origin after an external Y1 supply (`F_EXT_ENERGISED_Y1`) | the **last POWERED half-cycle** of TS_Y1 (8.3 ms resolution). If the trailing reads were AMBIGUOUS, the first OFF window. |
 | "Verified off" for an output | the first 6-cycle window that reads **OFF on both polarities** after its EN fell (§5.7). During AC_FAIL the state is `NO_AC`, **never** OFF. |
 | Latest plausible contactor dropout | ≤ 0.1 s after the coil voltage ends [assumption; measured in S3]. Firmware need not wait for it: min-off ≫ 0.1 s. |
@@ -633,8 +771,8 @@ continues into the TVS.
   (§5.7).
 - **ARM loss** opens it in hardware: WDO, V_SYS supervisor or HOLD_TRIP.
 - **What it bounds.** A single shorted Q_W or Q_Y, or a stuck driver or EN
-  line on W1/Y1, whether both FETs or one FET (half-wave), is ended ≤ 1.0 s
-  from onset (§5.7, §6). A short present at boot is found by the pre-close
+  line on W1/Y1, whether both FETs or one FET (half-wave), is ended within the
+  §5.7 path deadline: ≤ 0.22 s (A), ≤ 0.27 s (A′) or ≤ 2.3 s (B). A short present at boot is found by the pre-close
   probe and never energised. A shorted Q_G could be
   bounded the same way, but by the v7.1 ruling it is alarm only: the fan keeps
   running so heat and cool stay available (FM3).
@@ -771,6 +909,8 @@ shows that overlap matters.
 | Source | the control task's GPIO write only |
 | **First kick after MCU reset release** | **1200–1300 ms** after the MCU leaves reset (CHIP_PU high). The window starts when WDO goes high, which is when the MCU is released (WDO drives CHIP_PU), or up to tRST = 230 ms later if WDI is still ignored after release. A first kick at 1200–1300 ms is 970–1300 ms after the window start in both cases, inside the 920–1360 ms open window [calculated; datasheet: S19]. |
 | Boot time constraint | firmware must be able to kick by 1200 ms after reset release. W9 measures boot-to-first-kick. If that cannot be met (for example secure-boot verify of a large image), Gate 2 lengthens the window with C_WD [datasheet: S19 CWD] rather than kicking early from the bootloader. |
+| **MCU-only resets (v7.3)**: panic, software restart, OTA reboot, ESP32-S3 internal watchdogs, brown-out inside the chip | TPS3430 §7.4.1 treats the first falling edge after enable differently from later windowed edges. An MCU-only reset does not restart the TPS3430 window: its phase is wherever the last kick left it. **Rule: firmware never kicks until the boot ARM proof (below) has completed.** The proof itself withholds kicks, so WDO fires ≤ tWDU(max) = 1.84 s after the last pre-reset kick, at whatever phase the reset happened. Every session that kicks therefore starts from a WDO or POR edge, where the first-kick rule above holds [datasheet: S19 §7.3.3.2, §7.4.1]. If WDO fires before step 2 has written the flag, the next boot finds no flag and WDT_RST = 1. It runs the proof again from a known phase: at most one extra reset, ≈ 2 s. |
+| **SET pins** | SET0 and SET1 are **hard-strapped to V_SYS**, with no GPIO. SET0 = 1, SET1 = 0 would disable the watchdog [datasheet: S19 Table 7-1], so no firmware path may reach those pins. RB4 checks the netlist. |
 
 - **WDO resets the MCU** (open-drain to CHIP_PU) **and clears ARM** (UX v10:
   reset, not backlight blanking alone). Blanking follows from the reset in
@@ -795,12 +935,17 @@ shows that overlap matters.
   therefore removes the drivers' power as well as their EN. Both cuts come
   from one ARM (§5.5).
 
-**Boot ARM proof (v7.2, non-actuating; replaces "reset reason plus flag").**
-It proves that WDO really drives ARM high → low, without energising anything:
+**Boot ARM proof (v7.3, non-actuating).** It proves that WDO really drives
+ARM high → low, and that the WDT_RST latch really clears, without energising
+anything:
 
-1. Pulse CLR_WDR and read **WDT_RST = 0** (a cold start may have set it).
-   With every REQ low (Q_M open, no output can close), pulse ARM_SET. Read
-   **ARM = 1 and V_DRV_PG = 1**.
+0. **Cold-boot latch check.** If the ESP32 reset reason is power-on/CHIP_PU and
+   WDT_RST = 0 (so the boot was not caused by WDO), then **ARM must read 0 and
+   GAP must read 1**: their POR states (§3.5). Otherwise `F_ARM_STUCK` (ARM)
+   or `F_AC_SENSE` (GAP), and refuse to arm. After a software, panic or OTA
+   reset ARM may legitimately read 1 (§3.5), and the proof continues.
+1. With every REQ low (Q_M is open, so no output can close), pulse ARM_SET.
+   Read **ARM = 1 and V_DRV_PG = 1**.
 2. Write a self-test flag to NVS (flash) and withhold kicks. RTC memory is
    not used: a CHIP_PU reset is a full chip reset [estimate; Gate 2 confirms
    from the ESP32-S3 TRM].
@@ -810,12 +955,24 @@ It proves that WDO really drives ARM high → low, without energising anything:
    - **WDT_RST = 1**;
    - **ARM = 0**;
    - V_DRV_PG = 0;
-   - supervisor OK and HOLD_TRIP = 0 (so ARM was cleared by WDO, not by
-     another source).
-5. Clear WDT_RST (CLR_WDR) and the flag. Otherwise raise `F_WDT_SELFTEST`
-   (no WDO) or `F_ARM_STUCK` (ARM still 1), and refuse to arm.
+   - supervisor OK and HOLD_TRIP = 0, so ARM was cleared by WDO and not by
+     another source.
+5. Pulse CLR_WDR and read **WDT_RST = 0**. The latch was 1, so this shows a
+   real clear edge. A cold boot's 0 does not show one (v7.3, review item 4).
+   If it still reads 1: `F_WDT_LATCH`, alarm only. Then clear the flag and
+   start kicking (first kick per the table above).
+6. Otherwise raise `F_WDT_SELFTEST` (no WDO) or `F_ARM_STUCK` (ARM still 1),
+   and refuse to arm.
 
-The reset reason is logged, but it is not a pass criterion.
+- **Pass criteria are internal only.** They are ARM, V_DRV_PG, WDT_RST, the
+  flag, the supervisor and HOLD_TRIP. **No terminal has to be dead.** Q_M is
+  open throughout, so a terminal powered from outside (for example a calling
+  low-limit on W1) neither affects nor blocks the proof. The pre-close probe
+  that follows classifies it (§5.7).
+- The ARM and V_DRV discharge is attributed by the status bits, not inferred
+  from terminals. B5 and W5 measure it on the bench.
+- The reset reason is logged. It is a pass criterion only in step 0, to
+  select the cold-boot check.
 
 **Watchdog-reset latch WDT_RST (HD-3, v7.1).** It tells firmware, and HA after
 the fact, that the last reset came from the hardware watchdog.
@@ -853,89 +1010,131 @@ cannot show this fault.
 side**: at W1, Y1 and G after their switch, plus Rh_sw after Q_M. It reads the
 terminals with Q_M open.
 
-**Circuit:**
+**Circuit (v7.3, review item 1):**
 
 - **R_pd = 4.7 MΩ** from each terminal (and Rh_sw) to the C terminal
   (unchanged).
-- **R_probe = 9.4 MΩ (two 4.7 MΩ in series, for creepage and single-fault
-  tolerance) from the R side of Q_M (after F1) to Rh_sw. This is new.** With Q_M closed it is shorted out and
-  changes nothing. With Q_M open it holds Rh_sw at roughly a third of the way to R
-  (against R_pd and the switch capacitances), so the
-  master-open state can be read without energising any load (pre-close probe,
-  below). Through a shorted output switch into a load, its current is
-  ≤ 30 V / 9.4 MΩ = 3.2 µA; with the TS string, ≤ 4.7 µA, inside the 8 µA
-  no-call limit [calculated].
-- **TS string ≥ 20 MΩ** from each terminal, to a 1.0 MΩ tap to logic ground (≤ 2.1 V at 30 VAC peak),
-  with a ≤ 100 pF tap capacitor (τ ≈ 0.1 ms, 2° at 60 Hz), tap clamps to the rails, and a
-  CMOS op-amp buffer (≤ 1 nA bias [candidate]) into the external ADC. **No
-  polarity-gating switch.** The v7.1 clamp switch and peak detector are gone.
-- **POL** (R > C, from the ACS diode pair) goes into an **ADC channel**, so
-  each sample carries its polarity. No extra GPIO is needed.
-- **V_AC** (the ACS divider, |v_RC| + V_f) is sampled in the same scan.
+- **R_probe = 9.4 MΩ** (two 4.7 MΩ in series, for creepage and single-fault
+  tolerance) from the R side of Q_M (after F1) to Rh_sw (v7.2). With Q_M
+  closed it is shorted out. With Q_M open it holds Rh_sw in the PROBE band
+  (below). Exposure: §2.3.
+- **Six identical sense strings**, on **R (TS_R), C (TS_C)**, W1, Y1, G and
+  Rh_sw. Each is ≥ 20 MΩ (± 0.5 %, a series chain for creepage) to a
+  1.00 MΩ ± 0.1 % tap. **The tap returns to V_OFS = 0.30 V**, a buffered
+  reference shared by all six, not to logic ground. Each tap has a ≤ 100 pF
+  capacitor (τ ≈ 0.1 ms), clamps to the rails and a CMOS buffer (≤ 1 nA
+  bias [candidate]).
+- **ADC reference:** VREF 3.0 V (external or the ADC's own, ± 0.5 %).
+- **POL is removed.** Polarity comes from sign(v_R − v_C).
+- **V_AC** (the ACS divider) stays, as an independent cross-check.
 
-**Sampling (firmware, on the ADC stream):** ≥ 8 scans per half-cycle of {POL,
-V_AC, TS_W1, TS_Y1, TS_G, TS_RHSW}, i.e. ≥ 1 kS/s per channel and ≈ 6 kS/s
-aggregate [design limit]. Only samples with |v_RC| ≥ 50 % of that
-half-cycle's peak are used, which is the middle two-thirds of each
-half-cycle.
+**Headroom at every instant [calculated].** By the §2.1 clamp, every terminal
+is in [−V_f, V_bus + V_f] relative to logic ground. That is [−1.0, 43.4] V at
+30 VAC, and 47.6 V at 33 VAC (+10 %). With a ratio of 1/21.0 and the
+0.30 V offset, the taps span **0.25–2.37 V** (2.57 V at 33 VAC) inside the
+3.0 V reference. This holds whether or not the bridge is conducting, because
+it rests on diode clamps and not on bleed currents. A source outside the
+range (another transformer) clips; the burst is discarded.
 
-**Why both halves can be read against the bridge-negative ground.** Logic
-ground sits ≈ V_f above C on R-positive half-cycles and ≈ V_f above R on
-C-positive ones (§2.1). On each half, every terminal lies between R and C, so
-every tap reads between ≈ −V_f and V_pk. The per-sample energisation e (1 = at R,
-0 = at C) is:
+**Burst sampling.** Each burst converts **C, R, W1, Y1, G, Rh_sw, R, C** in
+≤ 80 µs (ADC ≥ 100 kS/s in the burst). There are ≥ 8 bursts per half-cycle:
+≥ 960 bursts/s at 60 Hz, ≈ 7.7 kS/s on average. Firmware interpolates R and
+C linearly to each terminal's sample instant.
 
 ```
-R-positive half (POL = 1):  e = (v_T + V_f) / |v_RC|
-C-positive half (POL = 0):  e = 1 − (v_T + V_f) / |v_RC|
+e = (v_T − v_C) / (v_R − v_C)        (all three from the same burst; VREF, V_OFS and ground cancel)
 ```
 
-(v_T is the tap reading scaled back to terminal volts and V_f the bridge drop;
-a terminal at the lower supply reads ≈ −V_f, which the buffer floors at 0.)
-So a terminal at C reads e ≈ 0 and a terminal at R reads e ≈ 1 on **both**
-halves, within ≈ ± 0.05 (V_f spread and the ADC) [estimate]. For each half-cycle
-firmware keeps e_max and e_min over its valid samples.
+So e = 1 at R and 0 at C, on **both** half-cycles, with no V_f term and no
+assumption about where logic ground sits.
 
-**Observation classes (per terminal, per polarity, per half-cycle):**
+**Burst validity.** Any failure discards the burst:
+
+| Check | Rule | Catches |
+|---|---|---|
+| Ground step | \|R2 − R1\| and \|C2 − C1\| ≤ the sine slope over the burst + 1 % FS | logic ground snapping when the bridge starts or stops conducting mid-burst |
+| Clipping | no channel within 1 % of either rail | outside sources beyond the clamp range; a buffer stuck at a rail |
+| Window | \|v_R − v_C\| ≥ **70 %** of that half-cycle's peak, and ≥ 8 V | low-slope, low-signal regions near zero crossings |
+
+**Half-cycle and reference validity:**
+
+- A half-cycle counts only with **≥ 4 valid bursts**.
+- **Reference check:** the half-cycle peak of |v_R − v_C| must match V_AC
+  (the ACS divider) within ± 10 %. If not, for 3 consecutive half-cycles,
+  raise **`F_SENSE_REF`**. Every terminal is then AMBIGUOUS until it clears.
+- **Window validity:** a 6-cycle window needs **≥ 10 of its 12 half-cycles
+  valid**; otherwise every terminal is AMBIGUOUS for that window.
+
+**Error bound** (e, at the 70 % window) [calculated]:
+
+| Source | At e = 1 | At e = 0 |
+|---|---|---|
+| String-ratio mismatch between channels (± 0.6 % each) | ± 0.012 | ± 0.018 (v_C up to 1.5 × \|v_RC\| from ground) |
+| R/C interpolation residual (20 µs skew × 12.8 V/ms slope, after interpolation) | ± 0.005 | ± 0.005 |
+| Buffer offsets (± 1 mV × 21) and ADC INL (± 2 LSB, 12 bit) | ± 0.007 | ± 0.007 |
+| **Total** | **± 0.03** | **± 0.04** |
+
+- **Load corner:** E4 (220 kΩ) on an idle terminal reads e ≤ 0.03 (§2.3)
+  + 0.04, which is ≤ 0.08 against the 0.10 OFF limit. E5 may read up to
+  ≈ 0.11 and fall out of OFF into AMBIGUOUS. That is consistent with E5 being
+  outside the envelope (§2.3).
+- **POWERED** (e_min ≥ 0.80) carries 0.16 of margin for the 0.25 V switch
+  drop and the error.
+- The bound is **provisional until T1/T6** with the fitted parts.
+
+**Observation classes (per terminal, per polarity, per valid half-cycle):**
 
 | Class | Condition | Meaning |
 |---|---|---|
 | **POWERED** | e_min ≥ 0.80 | terminal at R on that polarity |
 | **CONFIRMED_OFF** | e_max ≤ 0.10 | terminal held at C by a load (coil, valve, electronic input ≤ 220 kΩ) |
 | **OPEN** | 0.15 ≤ e_max ≤ 0.70 and e_min ≥ 0.05 | open terminal, capacitively coupled through the off switch against R_pd. **Provisional band**: Gate 2 sets it from fitted capacitances; bench T1 measures it. |
-| **AMBIGUOUS** | anything else | never counts as off or open |
-| (discarded) | any sample during AC_FAIL, V_AC < 16 VAC, or the 3 cycles after a command on that terminal | no evidence |
+| **AMBIGUOUS** | anything else, or the half-cycle is invalid | never counts as off or open |
+| (no evidence) | AC_FAIL, V_AC < 16 VAC, `F_SENSE_REF`, or the 3 cycles after a command on that terminal (**T_BLANK**) | `NO_AC` / blank |
 
-**Terminal states** (from **6 consecutive cycles**, i.e. 12 half-cycles,
-100 ms at 60 Hz or 120 ms at 50 Hz):
+**Terminal states** over **6 consecutive cycles** (12 half-cycles; 100 ms at
+60 Hz, 120 ms at 50 Hz):
 
 | State | Rule |
 |---|---|
 | **FULL** | POWERED on both polarities |
-| **HALF_POS / HALF_NEG** | POWERED on one polarity only, in every cycle of the window. This is a **single-FET short** signature, or an outside half-wave source. It is treated as powered. |
-| **OFF** | CONFIRMED_OFF on both polarities |
-| **OPEN** | OPEN on both polarities |
-| **AMBIGUOUS** | anything else. It keeps **no** prior state. If it persists for **2 s** (outside AC_FAIL) on an unrequested W1 or Y1, it is treated as powered (`F_SENSE_AMBIG_x`, master opened). On G it is an alarm only. |
+| **HALF_POS / HALF_NEG** | POWERED on one polarity only, in every valid cycle of the window. This is a **single-FET short** signature, or an outside half-wave source. It is treated as powered. |
+| **OFF** | CONFIRMED_OFF on both polarities, in a valid window |
+| **OPEN** | OPEN on both polarities, in a valid window |
+| **AMBIGUOUS** | anything else, including an invalid window or `F_SENSE_REF`. It keeps **no** prior state. |
 
-**Detection budget, physical onset → Q_M open (unrequested W1 or Y1 powered
-on either polarity):**
+**Evidence rule (v7.3).** **AMBIGUOUS, an invalid window, NO_AC and
+`F_SENSE_REF` never satisfy OFF, verified-off, PROBE-pass or any re-close
+condition.** Only a valid window does. On an unrequested W1 or Y1, AMBIGUOUS
+for **T_AMB = 2.0 s** (outside AC_FAIL) is treated as powered:
+`F_SENSE_AMBIG_x`, and the master opens. On G it is an alarm only.
 
-| Step | 60 Hz | 50 Hz | Tag |
-|---|---|---|---|
-| Onset → first valid sample on the affected polarity | ≤ 16.7 ms | ≤ 20 ms | [calculated] |
-| 6-cycle window | 100 ms | 120 ms | [design limit] |
-| Classification task period plus latency | ≤ 100 ms | ≤ 100 ms | [design limit; firmware] |
-| REQ_M low → Q_M off (EN path, §5.5) | ≤ 10 µs | ≤ 10 µs | [datasheet: S16] |
-| Load current decay into the TVS | ≤ 3 ms | ≤ 3 ms | [estimate] |
-| **Rh_sw dead, all thermostat-fed outputs off** | **≤ 0.22 s** | **≤ 0.25 s** | [calculated] |
-| Equipment contact release after its coil current stops | + ≤ 0.1 s | + ≤ 0.1 s | [assumption; measured in F1h] |
+**Deadlines, one per protective path (v7.3, review item 1).** Each is
+measured from **physical onset** (terminal voltage at FX-RC) to **Rh_sw
+dead** (Q_M off, load current decayed). Load release adds ≤ 0.1 s
+[assumption; measured in S3].
 
-- **Design claim:** ≤ 1.0 s from physical onset to load release.
-- **Bench pass:** ≤ 1.5 s, measured from the terminal-voltage onset (FX-RC)
-  to load-contact release (FX-CM). The claim covers settling, ADC, task delay
-  and release, with ≈ 3× margin.
+| Path | When | Onset → first valid evidence | Window + classify | Q_M off + decay | **Rh_sw dead** 60 Hz / 50 Hz | Load released |
+|---|---|---|---|---|---|---|
+| **A** | FULL/HALF, onset outside T_BLANK | ≤ 1 cycle (16.7 / 20 ms) | 100 + 100 ms / 120 + 100 ms | ≤ 3 ms | **≤ 0.22 / 0.25 s** | ≤ 0.32 / 0.35 s |
+| **A′** | onset inside T_BLANK (≤ 3 cycles after a command on that terminal) | + T_BLANK 50 / 60 ms | as A | as A | **≤ 0.27 / 0.31 s** | ≤ 0.37 / 0.41 s |
+| **B** | the waveform classifies AMBIGUOUS: partial or high-impedance feed, invalid windows, `F_SENSE_REF` | as A′ | first AMBIGUOUS window, then T_AMB 2.0 s | as A | **≤ 2.3 s** | ≤ 2.4 s |
+
+- **Requirement wording (§9.1):** ≤ 1.0 s for path A and A′ (load
+  released), and ≤ 2.5 s for path B.
+- **Option for the lead and firmware:** T_AMB = 0.6 s brings path B to
+  ≤ 0.9 s to Rh_sw dead and ≤ 1.0 s to load release, so a single ≤ 1.0 s
+  figure would cover every path. The cost is nuisance master-opens from noise
+  bursts, which T6(d) would quantify. The default stays 2.0 s.
+- **Bench pass:** from FX-RC onset to FX-CM release, **≤ 0.6 s** for paths A
+  and A′ (the 0.37/0.41 s prediction plus margin) and **≤ 2.5 s** for path B
+  (T6, F1, F1h).
 - The discrimination re-read (below) only **classifies** the fault after
-  Q_M is already open. It does not add to the exposure.
+  Q_M is already open. It adds nothing to the exposure.
+- **Residual:** an outside feed at high impedance can sit below the OFF band
+  and still register on a sensitive electronic input (E5-class). The
+  thermostat cannot stop a feed it does not supply, and never infers
+  "outside power absent" from sense alone.
 
 **Pre-close probe (master open, nothing energised).** With Q_M open and every
 EN low, R_probe, R_pd and the off-switch capacitances hold Rh_sw in a **PROBE
@@ -949,9 +1148,10 @@ fitted capacitances; bench T5 measures it]). The classes then read:
 | POWERED on both polarities | the terminals do not explain it | **Q_M shorted**: `F_MASTER_SHORT` |
 | POWERED | a terminal FULL | outside power **back-fed through a shorted output switch**, or a Q_M short: `F_BACKFEED`. Treat as stuck-on; do not attribute it to outside power. |
 
-- **The probe energises nothing.** Load current through a shorted switch is
-  ≤ 3.2 µA (≤ 4.7 µA with the TS string), below 8 µA and every FX-E1–E5
-  pickup (E5: 30 V × 1 MΩ / 10.4 MΩ ≈ 2.9 V < 3.6 V) [calculated].
+- **What the probe exposes (v7.3, corrected).** The v7.2 figure counted only
+  R_probe. With a shorted output, Q_M's own Coss also feeds the load: ≈ 17 µA
+  (≤ 20 µA with a shorted probe resistor). No contactor picks up at that
+  level, but E4 is marginal and E5 may register (§2.3). T5 measures it.
 - **Limit:** a switch shorted into an **open** terminal (no load) leaves
   Rh_sw in the PROBE band. It is harmless, because there is no load, and it
   shows as FULL once Q_M closes.
@@ -1013,13 +1213,13 @@ fan is configured absent, is flagged.
 ## 6. Failure-mode table
 
 Single faults. "Detected" means firmware via terminal sense, with the §5.7
-budget: **≤ 1.0 s design, ≈ 0.25 s predicted**, from physical onset to Q_M
-open. "Hardware" means no firmware is involved. Faults latch in NVS until
+path deadlines from physical onset to Rh_sw dead: **A ≤ 0.22 s, A′ ≤ 0.27 s,
+B ≤ 2.3 s**. "Hardware" means no firmware is involved. Faults latch in NVS until
 installer ACK unless noted. The firmware actions are named in §9.1.
 
 | # | Fault | Effect | Detection | Action | Residual |
 |---|---|---|---|---|---|
-| FM1 | **Q_W shorted, both FETs** (or EN_W / driver stuck on) | W1 energised without request | TS_W1 FULL, REQ_W1 = 0; discrimination: falls with Q_M open. At boot: pre-close probe (Rh_sw pulled to C). | `F_STUCK_ON_W1`; **Q_M latched open**; all outputs off; alert | heat runs ≤ 1.0 s; **if Y was on, W1 + Y1 overlap ≤ 1.0 s**; then no HVAC until repaired; the low-limit covers frost (§7) |
+| FM1 | **Q_W shorted, both FETs** (or EN_W / driver stuck on) | W1 energised without request | TS_W1 FULL, REQ_W1 = 0; discrimination: falls with Q_M open. At boot: pre-close probe (Rh_sw pulled to C). | `F_STUCK_ON_W1`; **Q_M latched open**; all outputs off; alert | heat runs until load release: ≤ 0.32 s on path A, ≤ 0.37 s on A′ and ≤ 2.4 s on B (§5.7); **if Y was on, W1 + Y1 overlap has the same bound**; then no HVAC until repaired; the low-limit covers frost (§7) |
 | FM1h | **One FET of Q_W, Q_Y or Q_M shorted** (the other blocks) | **half-wave** on that terminal (R-positive or C-positive halves, by which FET). Assumed able to actuate the load. | TS_x **HALF_POS / HALF_NEG** (both polarities are sampled, §5.7); same budget as FM1. For Q_M: TS_RHSW HALF with Q_M open (pre-close probe, daily test). | as FM1 / FM2 for W1/Y1 (`F_STUCK_ON_x`, class HALF); FM4 for Q_M | as FM1. This was undetectable in v7.1 for one of the two FETs. |
 | FM2 | **Q_Y shorted** (both or one FET) | Y1 energised (full or half-wave) | as FM1 / FM1h | `F_STUCK_ON_Y1`; Q_M open | as FM1. Compressor min-off is broken once; the condenser's own anti-short-cycle remains. |
 | FM3 | **Q_G shorted** (both or one FET) | fan runs (or hums on half-wave) | TS_G FULL/HALF, REQ_G = 0; discrimination deferred to a no-call moment | `F_STUCK_ON_G`; **alarm only, Q_M stays closed** (v7.1 ruling) | fan runs until repaired; heat and cool unaffected |
@@ -1035,7 +1235,7 @@ installer ACK unless noted. The firmware actions are named in §9.1.
 | FM12 | Watchdog failed (no WDO) | hang not caught | boot ARM proof (§5.6) | `F_WDT_SELFTEST`; ARM refused | latent between boots |
 | FM13 | ARM latch stuck set | WDO cannot cut either path | boot ARM proof: ARM must read 0 after WDO | `F_ARM_STUCK`; refuse operation | latent between boots |
 | FM14 | V_SYS brown-out | logic unreliable | hardware supervisor | ARM cleared, all off | none |
-| FM15 | ACS stuck "AC present" | DEAD/LOWPK miss a loss | PF catches it (9.3 ms–0.64 s, §4.2); firmware cross-checks V_AC against AC_FAIL | `F_AC_SENSE` | Y drop delayed ≤ 0.64 s |
+| FM15 | ACS stuck "AC present" | DEAD/LOWPK miss a loss | **firmware:** no valid TS_R/TS_C peak ≥ 16 VAC for 0.1 s (§4, 3a); hardware backup: PF (≈ 10 ms–1.0 s, §4.2) | `F_AC_SENSE`; T_C_LOST → all-off ≈ 1.2 s | with firmware also failed (a second fault), PF + HOLD_TRIP ≤ 2.6 s |
 | FM16 | ACS or PF stuck "fail" | Y blocked; HOLD_TRIP clears ARM | AC_FAIL with V_AC normal | `F_AC_SENSE`; no calls | fail-off |
 | FM17 | Hold timer open (never trips) | hardware cut-off lost | **not detected in service** (bench P4) | firmware T_C_LOST still ends calls at 1.1 s | with a hung MCU during a C loss, WDO still clears ARM ≤ 1.84 s + 230 ms, unless the hang keeps kicking (double fault) |
 | FM18 | Hold timer shorted (trips at once) | ARM lost on every dip | ARM lost with a short AC_FAIL | `F_HOLD_TIMER` | fail-off |
@@ -1043,7 +1243,7 @@ installer ACK unless noted. The firmware actions are named in §9.1.
 | FM20 | TVS open | turn-off spike may avalanche the FET | not in service | — | FET may fail short → FM1/FM1h |
 | FM21 | TS sense stuck high / low / buffer failed | false stuck-on, or masks faults | A stuck-high buffer reads e = 1 on one polarity and 0 on the other: a **HALF that persists with Q_M open and Rh_sw in the PROBE band**, which no real FET short can produce. A stuck-low buffer reads OFF while requested → FM10 class. | `F_SENSE_HW`; open Q_M if it is W1/Y1 | detection of FM1–3 lost for that terminal (latent until the next request) |
 | FM22 | Open load / wire | idle: OPEN band; during a call: none | idle check (§5.7 capability table); commissioning | `F_OPEN_x` | open wire during a call undetected; a far-end open on a long cable may be undetected |
-| FM23 | **Low-limit closes R–W** while cooling | W1 externally on + Y1 | TS_W1 FULL, stays with Q_M open, Rh_sw in PROBE band | `LOW_LIMIT_CALLING`; Y dropped ≤ 1.0 s | overlap ≤ 1.0 s (only below ≈ 4 °C at the equipment, where cooling is implausible) |
+| FM23 | **Low-limit closes R–W** while cooling | W1 externally on + Y1 | TS_W1 FULL, stays with Q_M open, Rh_sw in PROBE band | `LOW_LIMIT_CALLING`; Y dropped within the §5.7 path deadline | overlap ≤ 0.37 s (A/A′), ≤ 2.4 s (B) (only below ≈ 4 °C at the equipment, where cooling is implausible) |
 | FM24 | Supercap failed or empty | no ride-through or last gasp | C_est, M17 charge time | `F_HOLDUP_DEGRADED`; calls unaffected | dips reset the MCU (fail-off, re-sequence) |
 | FM25 | Cell overvoltage | — | hardware 2.65 V comparator | Q_CELL latched open (M18) | none |
 | FM26 | **R and C swapped** (bounded miswire) | no call can energise a load | pre-close probe: every loaded terminal FULL with no request before Q_M has closed | `F_RC_SWAPPED`; Q_M not closed; installer message | E5-class (≥ 1 MΩ) input sees ≈ 5 V via R_pd |
@@ -1053,7 +1253,8 @@ installer ACK unless noted. The firmware actions are named in §9.1.
 | FM30 | **Call wire on C** (bounded miswire) | the thermostat's supply current flows through that equipment input; it **may energise it from power-up** | V_AC low / abnormal → `F_SUPPLY_LOW`; the device may not boot | installer message | **not prevented by the thermostat**; the installation procedure (meter check of C) prevents it |
 | FM31 | R_probe open | pre-close probe reads Rh_sw at C, which looks like a hidden short | probe | `F_STUCK_ON_UNKNOWN`; Q_M not closed | fail-off; the installer replaces the unit |
 | FM32 | R_probe shorted | as Q_M shorted | as FM4 | `F_MASTER_SHORT` | as FM4 |
-| FM33 | Persistent AMBIGUOUS on an unrequested W1/Y1 (noise, partial feed) | unknown | ≥ 2 s AMBIGUOUS outside AC_FAIL | `F_SENSE_AMBIG_x`: treat as powered (master opens, discrimination) | ≤ 2 s plus the FM1 budget of exposure if it really was powered |
+| FM33 | Persistent AMBIGUOUS on an unrequested W1/Y1 (noise, partial feed) | unknown | T_AMB 2.0 s of AMBIGUOUS outside AC_FAIL | `F_SENSE_AMBIG_x`: treat as powered (master opens, discrimination) | path B: ≤ 2.3 s to Rh_sw dead |
+| FM34 | **Sense reference invalid** (TS_R or TS_C string open, V_OFS lost, a buffer stuck, VREF drift) | e unusable on every terminal | reference check fails (\|v_RC\| peak vs V_AC beyond ± 10 % for 3 half-cycles) or windows invalid | `F_SENSE_REF`; every terminal AMBIGUOUS → path B on any unrequested W1/Y1 (master opens); no close or re-close until valid | fail-off after ≤ 2.3 s; heat and cool are unavailable until repaired |
 
 **Summary.** The single faults that leave equipment on beyond firmware
 detection are:
@@ -1064,9 +1265,9 @@ detection are:
   thermostat cannot switch);
 - FM30, which the installation procedure must prevent.
 
-**The largest single-fault W1 + Y1 overlap is ≤ 1.0 s** (FM1, FM1h, FM2,
-FM23), detected by firmware, ≈ 0.25 s predicted. FM33 can add up to 2 s
-where the sense really is ambiguous. Requirements Safety text is in §9.1.
+**The largest single-fault W1 + Y1 overlap** is ≤ 0.32 s to load release on
+path A, ≤ 0.37 s on A′ (FM1, FM1h, FM2, FM23), and ≤ 2.4 s on path B (FM33,
+FM34). Requirements Safety text is in §9.1.
 
 ## 7. External mechanical low-limit (freeze protection)
 
@@ -1145,18 +1346,21 @@ diodes, as the relays could.
 | SPI (SCK, MOSI, MISO) + ADC_CS + STAT_LD (two cascaded 74HC165s: byte 0 ARM, AC_FAIL, GAP, HOLD_TRIP, PF, LOCKOUT_BOTH, CELL_OV, V_DRV_PG; byte 1 bit 0 WDT_RST, bits 1–7 spare) | 5 |
 | I²C + touch INT | 3 |
 | QSPI panel (CS, SCK, D0–D3) | 6 |
-| **Total** | **29** (unchanged: POL goes to an ADC channel, not a GPIO) |
+| **Total** | **29** (unchanged; TS_R/TS_C are ADC channels) |
 
 - **Fit:** 29 of 29 free pins with an octal-PSRAM module (no spare), or 29 of
   34 with a quad-PSRAM module [datasheet: S1 §2.3]. **Recommendation:** a
   quad-PSRAM module.
-- **External ADC (v7.2): ≥ 12 channels**, ≥ 10 kS/s aggregate, SPI, with a
-  sequencer. Uses: V_AC, V_bus, V_SUP, cell NTC, **POL**, TS_W1, TS_Y1, TS_G,
-  TS_RHSW (9), plus 2 spares for v2 (§8) and 1 more spare. The terminal
-  scan is 6 channels at ≥ 960 scans/s ≈ 5.8 kS/s [design limit]. A
-  12–16-channel 12-bit SAR ADC with ≥ 100 kS/s and an auto-sequence mode
-  fits [candidate class; Gate 2 picks the part]. The scan runs from a timer
-  with DMA; the CPU only classifies.
+- **External ADC (v7.3): ≥ 12 channels, 16 preferred**, 12 bit, SPI, with a
+  sequencer and **≥ 100 kS/s inside a burst**.
+  - Uses: V_AC, V_bus, V_SUP, cell NTC, **TS_R, TS_C**, TS_W1, TS_Y1, TS_G
+    and TS_RHSW (10), plus 2 spares for v2 (§8).
+  - The burst is 8 conversions in ≤ 80 µs, ≥ 960 bursts/s, ≈ 7.7 kS/s
+    average [design limit].
+  - A 12–16-channel SAR ADC with an auto-sequence mode fits [candidate class;
+    Gate 2 picks the part]. The burst runs from a timer with DMA; the CPU
+    only classifies.
+  - **V_OFS (0.30 V)** comes from a buffered divider of VREF.
 - **ESP32-P4 + C6** remains the alternative (lead ruling).
 
 **Heat at the sensor [estimate]:**
@@ -1179,27 +1383,39 @@ diodes, as the relays could.
   - `AC_FAIL` (IRQ and status).
   - Status byte 0: `ARM`, `AC_FAIL`, `GAP`, `HOLD_TRIP`, `PF`,
     `LOCKOUT_BOTH`, `CELL_OV`, `V_DRV_PG`. Byte 1 bit 0: `WDT_RST`.
-  - ADC: `V_AC`, `V_BUS`, `V_SUP`, `CELL_NTC`, **`POL` (new)**, `TS_W1`,
-    `TS_Y1`, `TS_G`, `TS_RHSW`.
-- **Terminal sense (v7.2, replaces the v7.1 ratio r, the 300 ms settle and the
-  < 10 / 20–75 / > 85 % bands):**
-  - Sample ≥ 8 scans per half-cycle. Use only samples with \|v_RC\| ≥ 50 % of
-    that half-cycle's peak.
-  - Per-sample energisation e: R-positive half (POL = 1): e = (v_T + V_f) /
-    \|v_RC\|; C-positive half: e = 1 − (v_T + V_f) / \|v_RC\|.
+  - ADC: `V_AC`, `V_BUS`, `V_SUP`, `CELL_NTC`, **`TS_R`, `TS_C` (v7.3; `POL`
+    removed)**, `TS_W1`, `TS_Y1`, `TS_G`, `TS_RHSW`.
+- **Terminal sense (v7.3; replaces the v7.2 POL/V_f formula):**
+  - **Bursts:** C, R, W1, Y1, G, RHSW, R, C in ≤ 80 µs; ≥ 8 bursts per
+    half-cycle. Interpolate R and C to each terminal's sample time.
+  - **e = (v_T − v_C) / (v_R − v_C)** on both polarities; polarity =
+    sign(v_R − v_C).
+  - **Burst valid** only if:
+    - \|R2 − R1\| and \|C2 − C1\| are ≤ slope + 1 % FS;
+    - no channel is within 1 % of a rail;
+    - \|v_RC\| ≥ 70 % of the half-cycle peak and ≥ 8 V.
+  - **Half-cycle valid** with ≥ 4 valid bursts. **Window valid** with ≥ 10 of
+    12 half-cycles valid.
+  - **`F_SENSE_REF`:** the half-cycle peak of \|v_RC\| differs from V_AC by
+    more than ± 10 % for 3 half-cycles. Every terminal is then AMBIGUOUS.
   - Per-polarity classes: `POWERED` e_min ≥ 0.80; `CONFIRMED_OFF`
     e_max ≤ 0.10; `OPEN` 0.15 ≤ e_max ≤ 0.70 and e_min ≥ 0.05 (provisional);
-    otherwise `AMBIGUOUS`.
+    otherwise `AMBIGUOUS`. Error bound ± 0.04 [calculated].
   - Terminal state `TS_STATE_x` over **6 cycles**: `FULL`, `HALF_POS`,
-    `HALF_NEG`, `OFF`, `OPEN`, `AMBIGUOUS`, and **`NO_AC`** (any sample in
-    AC_FAIL, V_AC < 16 VAC, or within 3 cycles of a command on that terminal).
-    `NO_AC` and `AMBIGUOUS` never count as off. During AC_FAIL a W/G/low-limit
-    terminal is "not confirmed", never "confirmed off".
+    `HALF_NEG`, `OFF`, `OPEN`, `AMBIGUOUS` and `NO_AC` (AC_FAIL,
+    V_AC < 16 VAC, or within **T_BLANK = 3 cycles** of a command on that
+    terminal).
+  - **AMBIGUOUS, an invalid window, NO_AC and F_SENSE_REF never satisfy OFF,
+    verified-off, PROBE-pass or re-close.**
   - HALF counts as powered for every stuck-on rule.
-  - AMBIGUOUS ≥ 2 s on an unrequested W1/Y1 → `F_SENSE_AMBIG_x`, handled as
-    powered.
-  - **Budget:** classify every ≤ 100 ms; onset → REQ_M low ≤ 0.22 s (60 Hz) /
-    0.25 s (50 Hz); design claim ≤ 1.0 s to load release.
+  - AMBIGUOUS for **T_AMB = 2.0 s** on an unrequested W1/Y1 →
+    `F_SENSE_AMBIG_x`, handled as powered.
+  - **Deadlines, onset → REQ_M low (Rh_sw dead):** path A ≤ 0.22 s (60 Hz) /
+    0.25 s (50 Hz); A′ (onset in T_BLANK) ≤ 0.27 / 0.31 s; B (AMBIGUOUS or
+    F_SENSE_REF) ≤ 2.3 s. Classify every ≤ 100 ms.
+  - **AC loss from sense (FM15 cross-check):** no valid half-cycle with a
+    \|v_RC\| peak ≥ 16 VAC rms-equivalent for 0.1 s → treat as AC_FAIL for
+    T_C_LOST and raise `F_AC_SENSE` if the hardware AC_FAIL disagrees.
 - **Pre-close probe (new):** before **every** REQ_M rising edge (boot, re-arm
   after HOLD_TRIP, re-close after a discrimination), read ≥ 6 cycles with Q_M
   open and every REQ low:
@@ -1276,16 +1492,35 @@ diodes, as the relays could.
   the last POWERED half-cycle of TS_Y1. GAP blocks EN_Y, not a shorted Q_Y.
 - **Watchdog:** WDI idle **low**; a kick is a 10–100 µs high pulse (falling
   edge counts); first kick **1200–1300 ms after reset release**, then every
-  1000 ms (950–1300 ms). Boot ARM proof per §5.6: the pass needs flag (NVS)
-  ∧ WDT_RST = 1 ∧ ARM = 0 ∧ V_DRV_PG = 0. The reset reason is not a pass
-  criterion.
-- **Power admission (new):**
-  - Wi-Fi TX airtime ≤ 50 % in any 10 s window (pace outbound bulk
-    transfers). TX power is capped at 21 dBm.
-  - Last-gasp window `t_pub` per §3.2 from V_SUP and C_est: ≤ 5.0 s, and
-    ≥ 4.78 s at the worst 12 F corner. HA event first, then ntfy if
-    t_pub ≥ 2.0 s.
-  - Flash completion ≤ 0.6 s before publishing. Backlight off.
+  1000 ms (950–1300 ms).
+  - **Never kick before the boot ARM proof completes**, after any reset,
+    including panic, software, OTA and internal-WDT resets (v7.3).
+  - Boot ARM proof per §5.6:
+    - step 0: on a cold boot (reset reason power-on and WDT_RST = 0), ARM must
+      read 0 and GAP 1;
+    - pass: flag (NVS) ∧ WDT_RST = 1 ∧ ARM = 0 ∧ V_DRV_PG = 0 ∧ supervisor OK
+      ∧ HOLD_TRIP = 0;
+    - then CLR_WDR must take WDT_RST from 1 to 0, else `F_WDT_LATCH`.
+  - **No terminal criterion:** an outside-powered terminal does not block the
+    proof.
+- **Power (v7.3):**
+  - **No TX airtime admission rule.** The VA budget assumes 100 % airtime.
+  - **Stack caps, defence in depth only:**
+    - `esp_wifi_set_max_tx_power(76)` (19 dBm);
+    - 802.11b rates disabled with `esp_wifi_config_11b_rate(WIFI_IF_STA, true)`,
+      where the AP allows it.
+
+    P1(f) records their effect. No limit depends on them.
+  - **Last gasp** per §3.2:
+    - `t_pub` from `V_SUP` and `C_est` (C_est / 1.1, V − 39 mV, × 0.95 cold);
+    - **`V_STOP`**: release RUN_HOLD at once when V_SUP (100 ms average,
+      ESR-corrected) falls below it;
+    - flash completion ≤ 0.6 s, **then persist ≤ 0.3 s**, then HA event
+      first, then ntfy if t_pub ≥ 2.0 s;
+    - backlight off.
+  - `F_HOLDUP_DEGRADED` below C_est **8.0 F** (15 F cell).
+  - **Y min-off origin = AC return** (the AC_FAIL falling edge; §4.4). After an
+    MCU reset with no surviving timestamp, boot time.
 - **Unchanged:**
   - `REQ_M` held on whenever armed;
   - the v7.1 Y1-external W1 block (now keyed on TS_Y1 `FULL` or `HALF`, and
@@ -1296,10 +1531,11 @@ diodes, as the relays could.
   - re-arm after HOLD_TRIP with AC clear ≥ 1 s and V_AC ≥ 19.2 VAC;
   - T_C_LOST 1.0 s;
   - the task watchdog on the UI task;
-  - M17 30 min; `C_est` threshold 7.0 F.
+  - M17 30 min.
 - **Fault names:**
-  - **New:** `F_HALF_OUTPUT_W1/Y1/G`, `F_STUCK_ON_UNKNOWN`, `F_RC_SWAPPED`,
-    `F_BACKFEED`, `F_SENSE_AMBIG_W1/Y1/G`, `F_SUPPLY_LOW`.
+  - **New in v7.3:** `F_SENSE_REF` (FM34).
+  - **New in v7.2:** `F_HALF_OUTPUT_W1/Y1/G`, `F_STUCK_ON_UNKNOWN`,
+    `F_RC_SWAPPED`, `F_BACKFEED`, `F_SENSE_AMBIG_W1/Y1/G`, `F_SUPPLY_LOW`.
   - `F_STUCK_ON_x` gains a class attribute (`FULL`, `HALF_POS`, `HALF_NEG`).
   - **Kept:** `F_STUCK_ON_W1/Y1/G`, `F_NO_OUTPUT_x`, `F_OPEN_x`,
     `F_MASTER_SHORT`, `F_MASTER_OPEN`, `F_EXT_ENERGISED_Y1/G`,
@@ -1307,13 +1543,19 @@ diodes, as the relays could.
     `F_AC_SENSE`, `F_HOLD_TIMER`, `F_SENSE_HW`, `F_G_UNREQUESTED`,
     `F_WDT_LATCH`, `F_HOLDUP_DEGRADED`, `F_HOLDUP_CHARGE`, `F_CELL_OV`,
     `F_CELL_HOT`.
-  - The fault table maps to FM1–FM33.
+  - The fault table maps to FM1–FM34.
 
 **UX (`ux-direction.md`):**
 
-- **Last gasp:** "up to 5 s, best effort" (≥ 4.78 s worst corner with 12 F).
-  HA first, then ntfy. Backlight off by default. A lit "power lost" frame at
-  ≤ 20 % is an option, giving ≈ 4.3 s worst corner.
+- **Last gasp:** "up to 5 s, best effort". With 15 F it is ≥ 3.5 s at the
+  worst corner; with 12 F ≈ 1.4 s, HA only. HA first, then ntfy. Backlight
+  off by default. A lit "power lost" frame at ≤ 20 % is an option: 3.2 s worst
+  corner with 15 F.
+- **E10 `rc_swapped`:** never instruct a blind swap. Use "R and C may be
+  swapped, or a wire is powered from outside. Check with a meter before
+  changing anything."
+- **`F_SENSE_REF`:** "Wiring sense fault. Heating and cooling are off.
+  Service needed." Terminal states show **unknown**.
 - **No backlight cap.**
 - **New messages:**
   - `F_RC_SWAPPED`: "R and C appear swapped. Nothing will run until the
@@ -1335,24 +1577,37 @@ diodes, as the relays could.
     branch is outside this requirement."
   - "Supply: guaranteed operation ≥ 17.5 VAC; 16.5–17.5 VAC may be treated as
     a loss (fail-off)."
-  - "Input ≤ 4.5 VA RMS over a sliding 10 s window and ≤ 6.7 VA over a
-    sliding 200 ms window, power-up/AC-return inrush (≤ 200 ms per event)
-    excepted from the 200 ms limit. Predicted 2.13 VA steady, 3.42 VA worst
-    admitted window (TX airtime ≤ 50 % per 10 s). Provisional until P1,
-    including PF and η."
+  - "Input ≤ 4.5 VA RMS over any sliding 10 s window that contains no AC
+    return, and ≤ 6.7 VA over a sliding 200 ms window. A 10 s window
+    containing one AC return (power-up or the end of an interruption) ≤ 4.7
+    VA. Repeated interruptions are a supply fault: recorded, not limited. The
+    inrush (≤ 200 ms per event) is excepted from the 200 ms limit. Budgeted at
+    100 % Wi-Fi TX airtime: ≤ 4.26 VA predicted. Provisional until P1,
+    including η."
   - "Last gasp: best effort, up to 5 s of radio time, independent of the
     output cut-off."
 - **Safety:**
   - "A shorted output switch, including a single shorted MOSFET (half-wave),
-    is detected by two-polarity terminal sense and the master opens ≤ 1.0 s
-    from onset (W1/Y1; a stuck G is alarm only). Worst single-fault W1 + Y1
-    overlap ≤ 1.0 s. A shorted switch found at the pre-close probe is never
+    is detected by two-polarity terminal sense, and the master opens (W1/Y1;
+    a stuck G is alarm only). The load is released ≤ 1.0 s from onset when
+    the sense evidence is clear, and ≤ 2.5 s when it is ambiguous or the
+    sense reference is invalid. The worst single-fault W1 + Y1 overlap has
+    the same bounds. A shorted switch found at the pre-close probe is never
     energised."
+  - "Equipment-input compatibility: inputs ≤ 220 kΩ see no pickup in normal
+    operation. Inputs of ≈ 1 MΩ or higher need an installer bleed."
+  - "Y is enabled at a site only with recorded notch behaviour of its Y
+    equipment, or documented OEM restart protection."
+  - "AC-loss cut-off ≤ 2.0 s (hardware). If the AC detector is stuck,
+    firmware cuts off at ≈ 1.2 s; the hardware backup bound is ≤ 2.6 s."
   - "R/C reversal is detected before any output is energised. A call wire
     landed on C may energise that equipment from power-up; installation
     procedure prevents it."
   - Keep the hardware lockout, watchdog and 8 µA no-call limit (now with
     R_probe, ≤ 6.5 µA predicted, provisional until N2).
+  - Last gasp: "Best effort, independent of the cut-off; 25 % of the starting
+    hold-up energy is kept in reserve."
+
 - **Idle-open capability (item 8):** replace the old Y-open exclusion with:
   "W1, Y1 and G: an open wire at or near the thermostat is detected at idle
   (best effort; a far-end open on a long cable may not be). An open wire
@@ -1360,13 +1615,19 @@ diodes, as the relays could.
 
 ## 10. Open items
 
-- **Lead decisions (v7.2):**
-  - 12 F with the energy admission rule (recommended), or 15 F (full 5.0 s at
-    every corner; a 2.5 mm larger can);
-  - accept the TX airtime admission limit (≤ 50 % per 10 s);
-  - accept R_probe (9.4 MΩ) and the pre-close probe;
-  - accept the ≥ 17.5 VAC guaranteed-operation wording;
-  - T_DEAD stays 3.0 ms unless P3b fails (fallback 2.2 ms).
+- **Lead decisions (v7.3):**
+  - **15 F** (recommended) or 12 F (HA only at the worst corner);
+  - R_S 8.2 Ω permanent, C_bulk 330 µF, and Q_byp removed;
+  - the AC-return window wording (≤ 4.7 VA for one return; repeated returns
+    recorded);
+  - T_AMB 2.0 s (path B ≤ 2.5 s) or 0.6 s (every path ≤ 1.0 s);
+  - the ACS-stuck backup bound ≤ 2.6 s, with the firmware cross-check at
+    ≈ 1.2 s as the single-fault path;
+  - the E5 compatibility limit (≤ 220 kΩ, or an installer bleed);
+  - per-site Y acceptance (measured notch behaviour or OEM restart
+    protection).
+- **Decided in v7.2 and kept:** R_probe and the pre-close probe; ≥ 17.5 VAC
+  guaranteed operation; T_DEAD 3.0 ms unless P3b fails (fallback 2.2 ms).
 - **Ruled in v7.1:** 12 F; FM3 alarm only; outside power on Y1 re-closes the
   master; WDT_RST latch.
 - **Open (UX):** the "power lost" frame (§3.3).
@@ -1381,11 +1642,17 @@ diodes, as the relays could.
   - ESP32-S3 CHIP_PU reset behaviour (RTC retention, reset reason);
   - TPS3430 CWD if boot-to-first-kick > 1.2 s (W9);
   - V_DRV switch with quick output discharge;
-  - ≥ 12-channel ADC; TS buffers; the PROBE and OPEN bands from fitted
-    capacitances;
-  - buck; C_bulk; F1 2.5 A T derating.
+  - ≥ 12-channel ADC with ≥ 100 kS/s bursts; VREF, V_OFS and the TS
+    buffers; string ratio matching ± 0.6 %; the PROBE and OPEN bands from
+    fitted capacitances;
+  - R_S part (≥ 2 W, ≥ 0.5 J pulse); buck; C_bulk 330 µF; F1 2.5 A T
+    derating;
+  - Q_M Coss at low V_DS (the E4 margin with a shorted output, §2.3);
+  - the 15 F ESR row in S15.
 - **Assumptions to measure:** contactor release ≥ 10 ms (S3, P3b); half-wave
-  actuation (F1h records whether FX-C1–C3 and FX-E pick up); PF and η (P1).
+  actuation (F1h records whether FX-C1–C3 and FX-E pick up); η and the
+  input-stage model (P1); the sense error bound (T1, T6); last-gasp airtime
+  (B4, P8).
 - **Low-limit:** candidate survey with datasheets (§7). Site location and
   wiring are Gate 6. Field qualification is a tracked hold (review item 7).
 - **Site facts:** transformer VA (Sun Peaks, 5 units); same-transformer C at
