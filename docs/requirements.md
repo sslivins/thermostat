@@ -10,13 +10,13 @@ Confirmed with Stefan on 2026-12-10 unless marked otherwise.
 | Cooling | Heat pump used for cooling only; no heat-pump heating, no dual fuel |
 | Heat and cool together | Never |
 | Wires at thermostat | `Rh` (24 VAC), `W1` (heat), `Y1` (cool), `G` (fan) |
-| C wire | **None.** Design for power stealing. |
+| C wire | **Assume a spare conductor gives C direct** (Stefan, 2026-12-10; to be confirmed on site). Houses without a C conductor need the furnace adapter, which is v2 (see Functional 7). |
 | Transformer | Single R wire, so assume one furnace transformer powering all calls (**unconfirmed**) |
-| Existing Nest | Power-steals on these wires with no clicking or battery problems reported |
+| Existing Nest | Power-steals on these wires with no clicking or battery problems reported (not a design target; see Functional 7) |
 
 A later install at Sun Peaks is planned. Wires there (Stefan, 2026-12-10):
 `Rh`, `C`, `W1`, `Y1` — **C present, no G**. So the design must also run
-from a C wire (no power stealing needed there) and hide fan-only mode when no
+from a C wire and hide fan-only mode when no
 G wire is configured. Sun Peaks is **radiant** (no fan). Radiant needs a
 slower control strategy (long cycles, anticipation) and, for radiant cooling,
 dew-point protection using humidity. The design must keep equipment type,
@@ -43,25 +43,155 @@ sites) as a backstop; at Sun Peaks it is not expected to trigger.
 2. Control from the built-in sensor and/or Bluetooth room sensors.
 3. Bluetooth sensors: off-the-shelf, BTHome format, first target Shelly BLU H&T
    (advertises about once a minute). Reading them every ~10 minutes is acceptable.
-4. Small capacitive touch screen.
-5. Home Assistant integration: setpoints, mode, fan, temperatures, humidity,
-   equipment state, faults.
+4. **Square** capacitive touch screen; all interaction by touch, no rotating
+   ring or dial (Stefan, 2026-12-10).
+5. Home Assistant integration through a **custom integration (HACS) that talks
+   to the thermostat directly over the LAN with local push (WebSocket)**, the
+   same pattern as hass-macon for the Arctic controller. No MQTT broker is
+   required (Stefan, 2026-12-10). Exposes setpoints, mode, fan, temperatures,
+   humidity, equipment state and faults.
 6. Must keep controlling the house without Wi-Fi or Home Assistant.
-7. Power: power stealing from the control wires only, like the Nest.
+7. Power: **24 VAC C wire only; no power stealing** (Stefan, 2026-12-10, superseding the earlier steal-mode
+   requirement, because stealing is unreliable on modern electronic furnace boards and the design is open source
+   for many houses). **v1 requires a real C conductor** (Sun Peaks, Mercer Island via a spare conductor, or any
+   house with one). The **furnace adapter** (a companion board that creates C from a 4-wire R/W/Y/G run, like the
+   ecobee PEK or Nest Power Connector) **moves to v2** (Stefan, 2026-12-10). v1 must not preclude it (keep spare
+   connector pins), but v1 documents and boards carry no adapter design.
+   The device never assumes a C wire from a voltage reading alone. On loss of 24 VAC: Y off at once;
+   W1 and G may stay driven through gaps up to 1.0 s; every thermostat-fed call de-energised ≤ 2.0 s
+   after loss at the thermostat input while R is live (AC-present detector, enforced in hardware; an
+   external low-limit feed is outside this; a hardware-only backup bound of ≤ 2.6 s applies if the
+   AC-present detector itself fails). Guaranteed operation at ≥ 17.5 VAC at the thermostat (AC-fail thresholds sit below this with margin). The logic and radio ride through
+   on a supercap hold-up (about 15 F; sized by power-architecture) that **guarantees** outputs off and the state-persist
+   step with ≥ 25 % of starting energy in reserve at the worst corner (cold, end of life, low line,
+   capacitance-estimate error). One HA last-gasp event is then **attempted** on the already-open
+   session (best effort, never drawing on the reserve; HA detects the loss through availability
+   timeout either way), ntfy only if energy remains (best effort), backlight off, then shut down in
+   order. When AC
+   returns, outputs re-sequence with compressor minimum-off counted from the latest plausible dropout
+   (AC return, end of an outside Y1 feed, or recovery of trustworthy sense), never from the loss.
+   v1 limits: no heat-pump heating (O/B), no multi-stage, single transformer only.
+   Input power from R–C: at most **4.5 VA RMS with no AC return in progress, ≤ 4.7 VA with one return
+   (supercap recharge), peaks ≤ 6.7 VA for ≤ 200 ms**, budgeted at 100 % radio airtime (predicted
+   4.26 VA worst case at PF ≥ 0.63; provisional until bench P1). Radio transmit power and rate are
+   also capped in the radio stack as defence in depth. No relay coils are fed
+   from the thermostat, so the call state does not change input power. Each site must check
+   its transformer VA against all thermostats on it (Sun Peaks: 5 units).
+8. Status shown on the device and in Home Assistant describes what the
+   thermostat is **calling for**, not whether equipment is running, which it
+   usually cannot observe.
+9. **Frost protection:** default 5 °C (Stefan, 2026-12-10). It calls for heat
+   in every mode, including Off, while heat is permitted. Only an admin can
+   change or disable it; guests cannot (Stefan, 2026-12-10). It works only
+   while the thermostat is powered and running; freeze protection for a dead
+   thermostat comes from the external low-limit (Safety, Freeze resilience).
+10. **Output switching: solid-state** (Stefan, 2026-12-10: no wear-out; this
+   was the intent of his earlier "high quality" comment). One isolated
+   solid-state AC switch per output (W1, Y1, G), back-to-back MOSFETs with an
+   isolated gate driver, plus a solid-state R-feed master switch, rated for a 24 VAC inductive load up to 1 A
+   continuous with inrush. No relays. Supported loads: relay/contactor/valve coils and electronic
+   inputs up to 47 kΩ with pickup ≥ 3.6 V peak (power-architecture envelope E1–E3); higher-impedance
+   electronic inputs need an installer bleed resistor. A terminal is reported off only when its
+   reading is below any supported load's pickup with margin.
+   Detecting voltage fed onto a wire from **outside** the thermostat (another controller, a low-limit,
+   a damaged cable) is best effort: some outside feeds can actuate a supported input while reading
+   off. The guarantee is that the thermostat never energises opposing calls through its own switches
+   (hardware lockout and master switch). Each load terminal has voltage sense for
+   the commissioning wiring check and for stuck-on / stuck-off detection.
+   Open-wire detection at idle: per terminal as stated in power-architecture
+   (terminal sense); where a terminal cannot be checked at idle, by the
+   commissioning test and the "call not effective" alert. Terminal status
+   keeps intent (what was commanded), voltage evidence (what was measured) and
+   inferred source separate; a terminal is reported confirmed off only on
+   qualified sense, never from AC loss alone.
 
-## Safety and protection (initial, to be refined in review)
+## Safety and protection
 
-- Heat and cool calls must be mutually exclusive in hardware, not just firmware.
-- Compressor protection: minimum off time and minimum run time.
-- Outputs go to a defined safe state on reset, brown-out or firmware hang.
-- Power stealing must not false-trigger the furnace, fan or compressor
-  contactor, or cause audible chatter.
-- The furnace keeps its own safety controls; the thermostat only makes calls.
+Conventional thermostat practice (lead ruling, Gate 1 rescope 2026-12-10):
+the thermostat makes calls; the equipment keeps its own safety controls.
+
+- **Heat/cool interlock:** a hardware lockout in the drive logic prevents
+  driving W1 and Y1 together: if both drives are asserted (firmware bug, hang,
+  stuck or shorted MCU pin), both outputs stay off (Stefan, 2026-12-10).
+  Firmware enforces the same rule. A shorted
+  output switch is a single fault that the lockout cannot prevent; it is
+  detected by terminal sense within about 1 s, alarmed (device, HA, ntfy), and
+  firmware or the watchdog opens the **required** R-feed master switch, a
+  solid-state series switch that de-energises all outputs. Worst single-fault
+  W1 + Y1 overlap is about 1 s. A stuck G (fan) is alarmed but does not open
+  the master. A W1 stuck on when heat is wanted keeps heating, cycled by the
+  master with the W1 timers.
+- Direct-equipment profile: compressor minimum off and minimum run time in
+  firmware. Demand-signal profile: no plant protection (owned upstream).
+- Outputs go to a defined off state on reset, brown-out, loss of 24 VAC or
+  firmware hang (the hardware watchdog resets the MCU and de-energises all
+  outputs; the screen never keeps showing a stale call).
+- No-call limit: at most 8 µA rms into any terminal that is not being called.
+- The thermostat never passes current through an equipment input to power
+  itself (no power stealing).
+- The furnace (high-limit), the condenser and the Sun Peaks plant keep their
+  own safety controls; the thermostat only makes calls.
+- **Freeze resilience (Stefan, 2026-12-10).** Mercer Island rarely freezes.
+  Sun Peaks has 5 zones, 5 thermostats and no manual way to heat a zone without
+  one, so a failed thermostat leaves a zone unheated. Design to avoid that:
+  - **External mechanical low-limit** at every site: a line-independent
+    bimetal low-limit thermostat that senses the zone it protects and is wired
+    across R–W **at the furnace or zone controller** on its own cable (not
+    through the thermostat), so a dead thermostat, a hung MCU or a cut
+    thermostat cable cannot defeat it (lead default; mounting per site
+    pending Stefan). Its set point sits below the
+    firmware frost floor. It is outside the device and not self-tested; the
+    device may show W1 activity it did not call (terminal sense) as
+    information only; outside W voltage identifies neither the low-limit nor
+    actual heat.
+    **Limits (stated, accepted):** the low-limit covers thermostat failure,
+    removal and a cut thermostat cable. It does **not** cover loss of the
+    shared equipment 24 V (transformer, fuse, or a short that takes it out),
+    nor equipment failure. Those are covered only by independent alerts and a
+    named responder.
+  - **Independent monitoring:** the Home Assistant integration alerts when any
+    thermostat is offline longer than a set time, or when an independent room
+    sensor (e.g. Shelly BLU) reads below the cold threshold.
+    Alerts are delivered by an app or external push service: Home Assistant
+    notifications (companion app) and/or ntfy (Stefan, 2026-12-10). The device
+    can also push its own alerts straight to a configured ntfy topic, so cold
+    and fault alerts still arrive when Home Assistant is down. Offline
+    detection needs an outside observer (HA, or a ntfy-side heartbeat check).
+  - **Field recovery:** installation docs describe the low-limit and a manual
+    heat override at the zone controller (a labelled R–W switch) and recommend
+    one spare thermostat at multi-zone sites. Each site names a responder who
+    receives the independent alerts and can attend.
+  - **Room-air envelope:** the 5 °C frost floor is provisional until bench TH3
+    measures the enclosure offset, sensor error and gradients, and the floor is
+    verified after trim.
+  - **Install hold (every site):** installation waits until the room-air
+    envelope is verified, the mechanical low-limit is fitted on the same R,
+    wired at the equipment and tested, the site's R and C are confirmed to come from the same
+    transformer with VA headroom for all thermostats on it, the manual R–W
+    override exists, and offline/cold alerts are proven to arrive through an
+    observer independent of the thermostat (a dead thermostat cannot send
+    ntfy). Offline means unknown, not unpowered. Field qualification of the
+    low-limit (exact part, contact minimum load at the equipment input,
+    tolerance, hysteresis, coldest-point placement, threshold ordering below
+    the thermostat floor with sensor and mounting error, same-transformer
+    wiring, behaviour with a concurrent external W and cooling call per
+    equipment profile, and a thermostat-removed / cable-open demonstration)
+    is part of the hold; setup confirmation on the device or bench tests
+    alone do not lift it.
 
 ## Open
 
-- Furnace model and control board (W/Y/G input type and impedance).
+- Furnace model and control board (W/Y/G input type and impedance); confirm the spare conductor at Mercer Island.
 - Heat pump / condenser contactor coil rating.
-- Behaviour on sensor or controller failure in cold weather (freeze risk at Sun Peaks).
-- Screen size and shape; always-on information vs wake on approach.
+- Sun Peaks zone-controller model and input ratings; existing freeze
+  protection and alerting there.
+- Screen size (square); always-on information vs wake on approach.
+- Bench testing by Stefan; instrument list to be agreed before Gate 5.
 - Repo is public; permanent product name to be chosen later.
+
+## Out of scope: line voltage
+
+- The thermostat supports 24 VAC systems only. No line-voltage (120/240 V) support is designed:
+  no line-voltage switching, no pilot-relay integration and no two-gang faceplate requirement.
+  Installers with line-voltage equipment may add their own listed 24 VAC pilot relay, but that
+  setup is not designed, documented or tested by this project.
