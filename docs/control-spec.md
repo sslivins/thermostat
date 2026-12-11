@@ -1,4 +1,4 @@
-# Control specification (draft v13.7.1)
+# Control specification (draft v13.8)
 
 Firmware control behaviour for the DIY thermostat (issue #1, Gate 1). Owner:
 hw-firmware. Status: draft for the full Gate 1 review.
@@ -171,6 +171,14 @@ nothing guaranteed), `V_MAX50`, the new `V_STOP` and `E_adm`,
 `LG_STOP_EARLY`; `F_HOLDUP_DEGRADED` at 10.0 F; backlight off with no lit
 frame. Q-P3 resolved. In the v13.7 paragraph above, "TX pause" and
 `ΔV_TX` are superseded.
+
+**v13.8:** delta #9 lead ruling (comment 7607839279); `docs/gate1` @
+f35fba9 merged. The last-gasp guarantee is outputs stopped plus the
+flash persist with ≥ 25 % reserve at the persist end. The HA event is
+one best-effort attempt, still gated by `V_MAX50` / `V_STOP` and never
+drawn from the reserve. This supersedes "guaranteed HA" in the v13.5,
+v13.6 and v13.6.x paragraphs above and in Q-P2. Wording only; the
+admission rules are unchanged.
 
 v12.1–v12.5 are in git history (2d2b2e5).
 
@@ -1126,15 +1134,22 @@ on the cell (v7 §3.1):
 | 1 | Ordered all-off: `REQ_W1`, `REQ_G` low, then `REQ_M` low (`master = open{ac_loss}`). Every min-off origin is set by §3.7 (AC return or boot) | ≤ 0.1 s (v7) |
 | 2 | **Flash completion** (power v7.3 §3.2): no new flash operation starts in `lost`, so normally none is in flight; one that is finishes; any OTA write is abandoned. Every flash operation is shorter than this budget (HD-5, a Gate 2 datasheet check on the fitted flash part) | ≤ 0.6 s |
 | 3 | **Persist** if `LG_GUARANTEED`, or `E_adm` ≥ 0.41 J: one shutdown record (≤ 512 B: A4 `not_sent`, `lost_at`, power history and wall-time anchor, op_time, dip counters, any fault/NVS commit pending) **programmed into a pre-erased shutdown sector**, page writes only, no erase; the sector is erased again at the next boot after it is read. The `V_STOP` stop is not applied here (a flash operation is never cut); over 0.3 s, firmware stops between page writes and the record is abandoned (its CRC fails) | ≤ 0.3 s, before any publish |
-| 4 | **Last gasp** (power v7.4 §3.2; lead Q-P1, review #7 F6 ruling): **one HA event attempt** (`alert` on the open session) if `LG_GUARANTEED`, or `E_adm` ≥ 0.67 J; **then ntfy**, one POST on the warm connection (§7.6), best effort, only if enabled and `E_adm` ≥ 1.56 J; no retries, no new association or TLS handshake. Backlight off. The `V_STOP` stop applies here (below) | HA ≤ `T_HA` 0.8 s; ntfy ≤ 2.5 s |
+| 4 | **Last gasp** (power §3.2; lead ruling on delta #9): **one HA event attempt, best effort** (`alert` on the already-open session) if `LG_GUARANTEED`, or `E_adm` ≥ 0.67 J; never guaranteed, and never drawn from the reserve (the `V_STOP` stop ends it first); **then ntfy**, one POST on the warm connection (§7.6), best effort, only if enabled and `E_adm` ≥ 1.56 J; no retries, no new association or TLS handshake. Backlight off. The `V_STOP` stop applies here (below) | HA ≤ `T_HA` 0.8 s; ntfy ≤ 2.5 s |
 | 5 | Drop `RUN_HOLD`. Without AC the device turns off. If input has returned, firmware withholds kicks 1.0 s after this step (power §3.6 row 5), so WDO resets the MCU and clears `ARM` (a planned reset, §1.3) | — |
 
 **Energy admission** (power v7.5 §3.2, whose code block is normative;
-lead ruling on review #7 F6; **15 F** cell). **Guaranteed**, when
-`LG_GUARANTEED`: ride-through, flash completion, persist and **one HA
-event attempt of up to `T_HA` = 0.8 s**, leaving ≥ 25 % of the actual
-starting usable energy (½ C (V² − 1.75²)) with every error adverse. The
-energy is guaranteed; delivery depends on the network. Power v7.4 sizes it
+lead ruling on delta #9; **15 F** cell). **Guaranteed**, when
+`LG_GUARANTEED`: outputs stopped (ride-through ends, ordered all-off),
+flash completion and the **persist** of state, fault and cause, leaving
+≥ 25 % of the actual starting usable energy (½ C (V² − 1.75²)) at the
+persist end with every error adverse. **The HA event is best effort**:
+one attempt of up to `T_HA` = 0.8 s on the already-open session, a
+design target gated by `V_MAX50` / `V_STOP`, which ends it before the
+reserve is touched. No requirement, test pass criterion or UI text may
+claim it. HA already sees the loss through availability / heartbeat
+timeout; the event only adds a cause. Contiguous radio burst timing
+against the 50 ms `V_MAX50` sample is a Gate 2 bench characterisation
+(power v7.6 / bench v8.6). Power sizes the energy
 at the worst corner (cold, end of life, −10 %, 0.15 Ω ESR, ready floor
 2.27 V) with a **+4.5 %** margin (power v7.5) [calculated]. ntfy is best effort. No
 duration is promised; `t_pub` and "≥ 3.5 s" are withdrawn.
@@ -2527,8 +2542,8 @@ sense; no `WDO_SEEN`, the positive attribution is `WDT_RST` ∧ `V_DRV_PG` ∧
    `CLR_GAP` only after min-off and with `AC_FAIL` = 0; 1.0 s → ordered
    all-off ≤ 0.1 s, `RUN_HOLD`, flash completion ≤ 0.6 s then persist
    ≤ 0.3 s into the pre-erased sector before publishing, record abandoned
-   by CRC when over budget, last gasp: one HA event if `LG_GUARANTEED`
-   or admitted, ntfy only if `E_adm` ≥ 1.56 J, step 4 stopped at
+   by CRC when over budget, last gasp: one best-effort HA event attempt
+   if `LG_GUARANTEED` or admitted (no test asserts delivery), ntfy only if `E_adm` ≥ 1.56 J, step 4 stopped at
    `V_STOP`; the AC-loss cross-check (no
    valid `TS_R`/`TS_C` peak ≥ 16 VAC for 0.1 s with `AC_FAIL` = 0) enters
    `lost` and `T_C_LOST`, drops `REQ_Y1` in firmware and raises
@@ -2694,8 +2709,11 @@ sense; no `WDO_SEEN`, the positive attribution is `WDT_RST` ∧ `V_DRV_PG` ∧
     `C_low` and `E_adm` match power's code block at the ready floor
     (2.2725 V), typical charge, a 15 F cell at end of life, `C_est` ± 10 %,
     10.0 F, cold and warm; `V_MAX50` over the last five means; admission thresholds 0.41 / 0.67 / 1.56 J at
-    their boundaries; `LG_GUARANTEED` runs persist and HA without
-    admission; below ready or degraded → admission only; ring invalid →
+    their boundaries; `LG_GUARANTEED` runs persist without admission
+    and then attempts HA (best effort, `V_STOP` stop); the model checks
+    ≥ 25 % reserve at the persist end and that the HA attempt never
+    takes the stop below it (no pass criterion on HA delivery or on
+    completing the attempt); below ready or degraded → admission only; ring invalid →
     `V0_hi` = 2.55 V, admission only; a simulated `V_SUP` that falls
     faster than planned stops at `V_STOP` during step 4 (`LG_STOP_EARLY`
     logged) but a single TX-burst dip that `V_MAX50` spans does not; never cuts a
@@ -2737,7 +2755,7 @@ sense; no `WDO_SEEN`, the positive attribution is `WDT_RST` ∧ `V_DRV_PG` ∧
 | S1 | Two-polarity classes and `TS_STATE_x` at 17.5–30 VAC, 50 and 60 Hz, with real loads, open terminals and 0/3/15 m cable (bench T1); the `PROBE` band (bench T5); burst validity and `F_SENSE_REF` with edge-timed FET shorts, reference faults, partial and half-wave feeds, and the discarded-burst rate (bench T6) | Isolated 24 VAC, simulated loads (resistive and relay-coil), bench operator |
 | S2 | Stuck-on and not-responding detection with an injected shorted / open switch **and a single shorted or open FET** (half-wave; bench F1h, F1m), onset FX-RC to release FX-CM ≤ 1.5 s; **pre-close probe finds an injected Q_Y short (full and single-FET) into a real contactor coil without energising it** (with T5, sets `PROBE_GATES_CLOSE`); **C2/T5 probe matrix** (review #6 F2, #7 F2d): either FET of each output, each polarity; a known W1 or G mask; bad reference; single and multiple loads; a low-limit active and releasing; R/C reversed; multiple and partial outside feeds; a proof abort with no repeated pickup; **an interrupted proof at each boundary** (power cut and WDO after `proof_resv`, after `REQ_M`, during the outcome commit) with masked and mixed loads, no second pulse (review #8 F2b); quadrature and phase-shifted outside feeds at the sampling-phase extreme (T6, review #8 F1, recorded as the accepted residual); high-impedance inputs, with E4 pickup recorded (no-pickup is claimed only if the fitted design meets it); **PG1** (prov) for the Y1 min-off bypass; the discrimination test (bench T3, F2b deferred G check); an outside feed on each terminal, with `TS_RHSW` read during the check; master shorted (daily test) and open; **persisted shorts across reset and AC return; a short into an unloaded terminal found at the proof close; protective stops during `heat_on_master`** (bench F1/F2/F3/F8) | Same, fault jig |
 | S3 | Hardware W1/Y1 lockout with both requests forced high by a test build; `LOCKOUT_BOTH` read | Same |
-| S4 | `AC_FAIL`, Y1 off at once, `GAP`, `HOLD_TRIP` and the ≤ 2.0 s cut for thermostat-fed calls with the MCU halted (≤ 1.63 s predicted); with the AC detector held "present": the firmware cross-check ≈ 1.2 s, and separately the PF + `HOLD_TRIP` backup ≤ 2.6 s (P7(a)/(b)); dips with W1/G riding through; last-gasp energy on the 15 F cell (persist + one HA attempt ≤ `T_HA` 0.8 s guaranteed when ready and not degraded, ntfy best effort, ≥ 25 % reserve; power v7.4 P8(c)–(h), B4). **P4 attribution build:** a test-only image keeps kicking and suppresses its own `T_C_LOST` all-off and `REQ_M` drop, logging the status bytes at 10 Hz, so the cut is attributable to `HOLD_TRIP` (WDO high, `WDT_RST` = 0); refused by a build-time check in release images. **P3b/P5:** phase and voltage edge cases, 1–6 ms notches every 15° of phase with a site-type contactor (FX-CM): any release ≤ 9.6 ms triggers the Q-M2 fallback; loaded-contactor dropout without `GAP`; the last-gasp admission on the 15 F cell (bench P10 restart rows); the G prerequisite across dips, restoration with stale demand | Programmable AC source; site-type contactor |
+| S4 | `AC_FAIL`, Y1 off at once, `GAP`, `HOLD_TRIP` and the ≤ 2.0 s cut for thermostat-fed calls with the MCU halted (≤ 1.63 s predicted); with the AC detector held "present": the firmware cross-check ≈ 1.2 s, and separately the PF + `HOLD_TRIP` backup ≤ 2.6 s (P7(a)/(b)); dips with W1/G riding through; last-gasp energy on the 15 F cell (persist guaranteed when ready and not degraded with ≥ 25 % reserve at the persist end; one HA attempt ≤ `T_HA` 0.8 s **characterised**, best effort, never below the reserve, including a contiguous radio burst against the 50 ms `V_MAX50` sample (Gate 2); ntfy best effort; power v7.6 P8(c)–(h), B4). **P4 attribution build:** a test-only image keeps kicking and suppresses its own `T_C_LOST` all-off and `REQ_M` drop, logging the status bytes at 10 Hz, so the cut is attributable to `HOLD_TRIP` (WDO high, `WDT_RST` = 0); refused by a build-time check in release images. **P3b/P5:** phase and voltage edge cases, 1–6 ms notches every 15° of phase with a site-type contactor (FX-CM): any release ≤ 9.6 ms triggers the Q-M2 fallback; loaded-contactor dropout without `GAP`; the last-gasp admission on the 15 F cell (bench P10 restart rows); the G prerequisite across dips, restoration with stale demand | Programmable AC source; site-type contactor |
 | S5 | Watchdog (bench W3, W7, W8, W9; P4(b)–(d) with FX-WDK on `WDI`): halted MCU → reset, `ARM` cleared, every output and the master off; `WDI` polarity; boot-to-first-kick 1200–1300 ms on the release image (W9); window limits; boot self-test shows `ARM` 1 → 0 without actuating; `WDT_RST` witnessed 0 after the flag write, set by WDO, cleared by a clocked edge after (steps 1, 2, 5); a stale latch, a power interruption, an MCU-only reset and an `AC_FAIL` inside the proof, ≤ 3 attempts (W5 (i)–(viii), FX-SH); first service measured from reset release to the first `WDI` edge on the pass boot, after exactly one intentional WDO on a cold boot (W9); **synthetic MCU-only injection** in a test image (panic, task WDT, `esp_restart()`) at kick phases 0–1300 ms: at most one extra WDO, then the intentional one, outputs open, attribution (W10); **release OTA** separately: one planned WDO only; sliding-window VA RMS at 100 % airtime with repeated inrush at cold/EOL ESR, and the effect of the stack TX caps (P1, P1(f), P8). **Frozen screen** (bench v8 W7): halt the MCU, and separately the UI task, mid-call; the panel goes dark and never shows a stale "Calling for heat" | Debugger |
 | S6 | Reset, brown-out and power-up: no output pulse at any terminal | Scope on all terminals |
 | S7 | Low-limit visibility: a low-limit (or switch) R–W at a simulated furnace terminal block, read as `LOW_LIMIT_CALLING` (A20) and the low-limit record (bench v8 LL1–LL2) | Simulated furnace terminals |
@@ -2783,7 +2801,8 @@ Resolved in v13.7.1 (power v7.5): **Q-P3** (`V_MAX50` and the ESR term in `V_STO
 
 Resolved in v13.6 (power v7.4): **Q-W6** (`TS_SAFE`, `V_OFF_MAX`, ≥ 5 of
 6 per polarity; PROBE band still provisional to T5) and **Q-P2** (`T_HA`
-0.8 s guaranteed at 15 F, +9.1 %).
+0.8 s guaranteed at 15 F, +9.1 %; superseded in v13.8: the HA attempt is
+best effort).
 Resolved in v13.1: **Q-M1** (lead ruling 7605954925; firmware keeps the
 wait until T5/S2 prove the probe, §2.3.2) and **Q-W1** (power v7.2).
 Resolved in v13.2: **Q-W2** (power v7.2.1; §2.3.2). Resolved in v13.3:
@@ -2804,11 +2823,18 @@ single-FET probe estimate, §2.3.2; bench T5 measures it).
   v13.3 (review #6 F8) replaces that: intent-only words, never the
   previous word (§2.3.2 rendering predicates). UX needs the change.
 
-### 10.3 UX-visible changes in v13.6
+### 10.3 UX-visible changes in v13.8
 
-1. The HA "power lost" event is guaranteed (energy for one attempt;
-   delivery depends on the network) when the cell is ready and not
-   degraded; ntfy is best effort. No duration is promised.
+1. **Last gasp:** the guarantee is outputs stopped and the shutdown
+   record persisted. The HA "power lost" event is **one best-effort
+   attempt**; no screen, HA text or documentation may promise it. Without
+   it, HA still sees the loss by availability timeout, and A4 goes out
+   after AC returns or at boot.
+
+### 10.3-v13.6 UX-visible changes in v13.6
+
+1. (Superseded by v13.8.) The HA "power lost" event was guaranteed;
+   it is now a best-effort attempt.
 2. `F_HOLDUP_DEGRADED` (A7) at `C_est` < 10.0 F; it may show near the
    cell's datasheet end of life.
 3. Boot may take up to 3 proof attempts after interruptions, each with its
@@ -2820,8 +2846,8 @@ single-FET probe estimate, §2.3.2; bench T5 measures it).
 
 ### 10.3a UX-visible changes in v13.5
 
-1. **Last gasp:** only persist + one HA event are guaranteed (where
-   admitted); ntfy is best effort. No publish-time figure ("≥ 3.5 s") may
+1. **Last gasp** (HA part superseded by v13.8): only persist + one HA
+   event are guaranteed (where admitted); ntfy is best effort. No publish-time figure ("≥ 3.5 s") may
    be shown or documented.
 2. **E11 causes:** `short`, `ambiguous`, `unexplained`, `proof_hold`, with
    "Thermostat calls stopped" (never "all equipment off"); `proof_hold` can
