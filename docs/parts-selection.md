@@ -42,14 +42,14 @@ No exceptions to the rule are requested.
 
 | Item | Result |
 |---|---|
-| Recommended display + MCU (first choice) | **Option D: ESP32-S3-WROOM-1U-N16R2 + Bridgetek BT817Q (EVE) + Newhaven NHD-4.0-480480AF-ASXP-CTP** (4", 480×480 IPS, RGB, capacitive touch). BT817 datasheet now read (BRT_000302 v1.1). Conditional on the VA ruling (Q-E7) and BT817 stock (§3.6). |
+| Recommended display + MCU (first choice) | **Option D: ESP32-S3-WROOM-1U-N16R2 + Bridgetek BT817Q (EVE) + Newhaven NHD-4.0-480480AF-ASXP-CTP** (4", 480×480 IPS, RGB, capacitive touch). BT817 datasheet now read (BRT_000302 v1.1). Conditional on the VA ruling (Q-E7). BT817Q stock resolved: Newark 80, Bridgetek direct (Q-E8, §3.6). |
 | Panel | **Newhaven NHD-4.0-480480AF-ASXP-CTP** [datasheet: spec rev "-" 09/03/2025]; second footprint **Crystalfontz CFAF480480A0-040TC** [datasheet rev A0 2020-09-29] |
 | Fallback (widened study, §3.8) | **Same D electronics with Crystalfontz CFAF480272H0-043SC** (4.3" 480×272 IPS, 850 cd/m², 455 in stock, $32.82 at 10): a common resolution in a rectangular window, needs a ≈ 115–120 mm face (hw-ux and hw-mechanical to accept). **VA escape, not yet qualified:** a 3.5" 320×480 IPS SPI panel straight on the S3 (Winstar WF35UTYAIDNN0 class); no approved-maker part with capacitive touch, a read datasheet and stock was found. A (P4) and B (S3 RGB direct) stay behind these. C (square QSPI) fails. |
 | Option E (ESP32-S31-WROOM-1U-N16R16V, RGB direct, §3.9) | **Not adopted yet; D stays.** Pins close with 2 spare; −$2.6 per unit at qty 10. But: **no S31 module seen in stock**, every S31 document is pre-release with no HW guide or errata, and **VA is 0.20 worse than D** (5.45 worst; 4.65 with the half-backlight cap, which fails 4.5 VA) because of the S31's 377 mA 11b TX row. Switch when stock, docs and a VA ruling (Q-E11) clear. |
-| Per-unit cost, option D (board, parts + fab/assembly model) | **qty 1: $718** (first build buys 2 assembled boards); **qty 2: $392**; **qty 10: $230**; **qty 100: $172** |
-| All-in per unit, option D (+ enclosure print + low-limit thermostat) | **qty 1: $838; qty 2: $512; qty 10: $330; qty 100: $252** (E: $825 / $505 / $326 / $249, module price estimated) |
-| Against Stefan's ≤ $500 all-in for one unit | **Not met at qty 1** under the cost model: fab/assembly minimums and order fees are ≈ $370 of the board figure. Two complete units from the same order come to ≈ $505 each. Question Q-C1 (§12). |
-| Earlier figure given to Stefan | $55–80 parts, $80–130 per unit at qty 10. **Corrected upward**: $176 parts, $230 board, $330 all-in at qty 10 (§7). |
+| Per-unit cost, option D (board, parts + fab/assembly model) | **qty 1: $721** (first build buys 2 assembled boards); **qty 2: $393**; **qty 10: $231**; **qty 100: $174** |
+| All-in per unit, option D (+ enclosure print + low-limit thermostat) | **qty 1: $841; qty 2: $513; qty 10: $331; qty 100: $254** (E: $825 / $505 / $326 / $249, module price estimated) |
+| Against Stefan's ≤ $500 all-in for one unit | **Not met at qty 1** under the cost model: fab/assembly minimums and order fees are ≈ $370 of the board figure. Two complete units from the same order come to ≈ $513 each. Question Q-C1 (§12). |
+| Earlier figure given to Stefan | $55–80 parts, $80–130 per unit at qty 10. **Corrected upward**: $178 parts, $231 board, $331 all-in at qty 10 (§7). |
 | VA | Every 4" and 4.3" panel exceeds the 4.5 VA limit at the worst corner unless the backlight is capped (D 5.25, B 5.21, A 5.70; 4.3" 4.97–6.37 VA). Only the 3.5" SPI class lands near 4.5 VA uncapped. **Q-E7** (§12). |
 | Body-detect → ARM | Hardware path, no firmware: loop open to all gates off ≤ 0.05 ms; to outputs off ≤ 3.05 ms vs the ≥ 5 ms target (§11.1). |
 
@@ -209,8 +209,8 @@ model (§7); qty 1 buys two assembled boards.
 | ΔP vs Gate 1 panel budget, worst | +0.73 W (+0.33 P4/C6 +0.40 panel) | +0.48 W (+0.08 RGB +0.40 panel) | ≈ 0 | +0.50 W (+0.10 BT817: Icc 30 mA [datasheet BRT_000302 v1.1] +0.40 panel) | +0.60 W (+0.08 RGB +0.12 radio +0.40 panel) |
 | VA worst / typical | **5.70 / 5.28** | **5.21 / 4.79** | ≈ 4.26 | **5.25 / 4.83** | **5.45 / 5.03** |
 | VA with backlight capped to half + CHG_INH | 4.89 (fails) | 4.40 | — | **4.45** | 4.65 (fails); 4.15 only with a TX cap (Q-E11) |
-| Board cost per unit, qty 1 / 10 / 100 | $730 / $233 / $174 | $704 / $224 / $167 | $653 / $186 / $127 (placeholder panel) | **$718 / $230 / $172** | $705 / $226 / $169 (module price [estimate]) |
-| Stock (2026-12-11) | **P4: 0** (LCSC + authorized); Molex 24-pin: 0 | S3 N16R8 9710; panel "Low Stock" + Crystalfontz 410 | n/a | S3 N16R2 1269 (N16R8 9710 same footprint); **BT817Q: 0 at LCSC, authorized not retrievable**; panel as B | **no S31 module seen in stock**; WROOM-1U not listed at LCSC |
+| Board cost per unit, qty 1 / 10 / 100 | $730 / $233 / $174 | $704 / $224 / $167 | $653 / $186 / $127 (placeholder panel) | **$721 / $231 / $174** | $705 / $226 / $169 (module price [estimate]) |
+| Stock (2026-12-11) | **P4: 0** (LCSC + authorized); Molex 24-pin: 0 | S3 N16R8 9710; panel "Low Stock" + Crystalfontz 410 | n/a | S3 N16R2 1269 (N16R8 9710 same footprint); BT817Q-T: Newark 80, Bridgetek direct (LCSC 0); panel as B | **no S31 module seen in stock**; WROOM-1U not listed at LCSC |
 | Design risk | **high**: chip-down QFN-104, P4 datasheet v0.7 pre-release, external DC-DC + 2.5 V PHY supply, 4-layer fan-out | medium-high: 0 spare pins, bandwidth and flash-stall behaviour, RGB444 banding or unverified DE-only | low electrically, but **fails UX** | **medium**: one extra VQFN-64; well-trodden (Bridgetek + Crystalfontz/Riverdi ship EVE modules); datasheet read; 0 spare GPIO | **medium-high now**: all S31 docs pre-release, no HW guide or errata, IDF preview; module (not chip-down) |
 | Panel (approved maker, MPN, datasheet) | Newhaven MSXP, spec rev 1 | Newhaven ASXP, rev "-"; Crystalfontz CFAF480480A0-040TC | **none found** from an approved maker | Newhaven ASXP; Crystalfontz second footprint | Newhaven ASXP; Crystalfontz second footprint |
 | Screen quality | 480×480 24-bit, 850 cd/m² | 480×480; RGB444 = 4096 colours (visible banding on gradients) or 16-bit if DE-only works | ≤ 400×400 at ≤ 3.4" | **480×480 24-bit**, 850 cd/m²; EVE does anti-aliased widgets and smooth PWM | 480×480 RGB565 (65k colours) at ≈ 60 Hz, 850 cd/m² |
@@ -257,7 +257,11 @@ Conditions (each is open, §12):
    the EVE touch host** and the MCU needs no touch pin. PD_N is the
    power-down/reset input (drives the §4 EVE_PD_N plan). BT818 shares the
    pin-out but has a resistive touch host only, so it is **not** an
-   alternate. BT817Q stock: 0 at LCSC; authorized stock not retrievable.
+   alternate. **BT817Q stock (Q-E8, resolved 2026-12-11, lead's Octopart
+   check):** BT817Q-T (tray) at Newark (authorized) has 80 in stock at
+   $10.41 for one, and Bridgetek sells direct at $5.90 for 1–24. LCSC
+   has 0. The BOM now lists BT817Q-T, with BT817Q-R (reel, same part) as
+   the alternate.
    Alternate if BT817Q stays unavailable: the Crystalfontz
    CFA480480E0-040TW module (§3.8), which carries its own BT817.
 3. **Panel stock.** Newhaven shows "Low Stock"; Crystalfontz is the
@@ -366,6 +370,8 @@ LCSC (RVT43HLTNWC00, 4.3" 480×272 CTP, $142.97, stock 0).
    - It is the only path with square 480×480, 24-bit colour, frame memory
      and a closed safety pin map.
    - The BT817 datasheet is now read and confirms the FT5426 touch host.
+   - BT817Q is stocked at an authorized source: Newark has 80 BT817Q-T,
+     and Bridgetek sells direct at $5.90 (Q-E8 resolved; §3.6).
    - VA is 5.25 uncapped and 4.45 with the half-backlight cap plus
      CHG_INH (Q-E7).
 2. **Fallback: the same D board with the Crystalfontz CFAF480272H0-043SC
@@ -708,10 +714,10 @@ the low-limit thermostat.
 
 | Option | Qty | Parts | of which estimate | Fab + asm | **Board / unit** | Enclosure | Low-limit | **All-in / unit** |
 |---|---|---|---|---|---|---|---|---|
-| **D (recommended)** | 1 | 345.00 (2 boards) | 8.39 | 372.52 | **717.52** | 40 | 80 | **837.52** |
-| **D** | 2 | 202.76 | 4.20 | 188.76 | **391.52** | 40 | 80 | **511.52** |
-| **D** | 10 | 176.31 | 3.65 | 44.46 | **229.59** | 20 | 80 | **329.59** |
-| **D** | 100 | 155.10 | 2.50 | 9.10 | **171.96** | 10 | 70 | **251.96** |
+| **D (recommended)** | 1 | 348.24 (2 boards) | 8.39 | 372.52 | **720.76** | 40 | 80 | **840.76** |
+| **D** | 2 | 204.38 | 4.20 | 188.76 | **393.14** | 40 | 80 | **513.14** |
+| **D** | 10 | 177.72 | 3.65 | 44.46 | **231.07** | 20 | 80 | **331.07** |
+| **D** | 100 | 156.66 | 2.50 | 9.10 | **173.60** | 10 | 70 | **253.60** |
 | **E** (S31; module price [estimate]) | 1 | 339.11 (2 boards) | 24.26 | 366.28 | **705.39** | 40 | 80 | **825.39** |
 | **E** | 2 | 199.82 | 12.13 | 185.64 | **385.46** | 40 | 80 | **505.46** |
 | **E** | 10 | 173.75 | 10.55 | 43.74 | **226.18** | 20 | 80 | **326.18** |
@@ -723,6 +729,12 @@ the low-limit thermostat.
 **Qty 2** = one order of two assembled boards, both completed as units
 (two panels, two antennas); all order-level fees split over two. Shipping
 is $45 for that order [estimate].
+
+**Q-E8 price update (2026-12-11):** U41 is now BT817Q-T at $5.90 from
+Bridgetek direct, replacing the $4.49 LCSC price, which had 0 stock. That
+raises D by $3.24 / $1.62 / $1.48 / $1.64 per unit at qty 1 / 2 / 10 / 100.
+The per-panel cost column in §3.8 and the D figures in §3.9 (parked by
+the lead) still use the earlier price and are low by up to that amount.
 
 **Model assumptions [estimate; no quote requested]:** JLCPCB. Main board
 4-layer ENIG 94.6 × 82.6 mm, plate board 2-layer 52 × 30 mm. Order-level:
@@ -736,16 +748,16 @@ at qty-10 price × 1.15; panel and antenna once. Enclosure print $40 / $20 /
 $10 [estimate; hw-mechanical to confirm]; low-limit $80 / $80 / $70
 [unverified]. Excluded: labour, tax, test equipment.
 
-**Against ≤ $500 all-in for one unit:** the model gives **$838** for the
-first unit, of which ≈ $372 is order-level fab/assembly cost and ≈ $172 is
+**Against ≤ $500 all-in for one unit:** the model gives **$841** for the
+first unit, of which ≈ $372 is order-level fab/assembly cost and ≈ $174 is
 the second board's parts (a spare). Completing the spare as a second unit
-(panel $53, antenna $8, enclosure $40, low-limit $80) gives two units for
-≈ $1019, **≈ $510 each**. Levers, each needing a ruling: fewer unique
+(panel, antenna, enclosure, low-limit) gives two units for
+≈ $1026, **≈ $513 each** (qty-2 row above). Levers, each needing a ruling: fewer unique
 extended parts (consolidate logic, −$3 each), assembling one board by hand
 (labour), or accepting two units as the first build. Q-C1.
 
 **Correction to the figure given to Stefan** ($55–80 parts, $80–130 per
-unit at qty 10): the real figure is **$176 parts, $230 board, $330 all-in
+unit at qty 10): the real figure is **$178 parts, $231 board, $331 all-in
 at qty 10** for option D. The earlier range did not include the real panel
 ($45.88 vs a $20 guess), nine Mill-Max pins ($11.43), the antenna ($6.75),
 four isolated drivers ($16), eight FETs, thirty 0.1 % string resistors,
@@ -883,7 +895,7 @@ Stock is LCSC unless stated, 2026-12-11 (`hardware/bom/evidence/jlc-2026-12-11c.
 | REF3025AIDBZR | 6 | REF3125 primary (28 112), REF3325 (10 901) | ok |
 | SN74HC165PWR | stocked | SN74LV165APWR (6077), same TSSOP-16 | ok |
 | SN74LVC1G17DBVR | 44 617 (C19829662) | Nexperia 74LVC1G17GV (3043) | ok |
-| BT817Q-R | **0** | BT817Q-T tray (0) | **flag** (option D condition) |
+| BT817Q-T | LCSC 0; **Newark 80** (authorized); Bridgetek direct $5.90 (2026-12-11, lead via Octopart) | BT817Q-R reel (same part); Crystalfontz BT817 module as chip fallback | ok (thin: buy build quantity early) |
 | Newhaven ASXP | "Low Stock" | Crystalfontz CFAF480480A0-040TC (410), second footprint | ok |
 | Molex 524352471 (option A) | 0 | Hirose FH12-24S-0.5SH(55) C202112 (2707) [contact side unverified] | flag (option A only) |
 | WAGO 2601-3107 | 25 | WAGO 2604-3107 (0) | **flag**: buy build quantity early |
@@ -998,11 +1010,14 @@ face is 101–109 mm (P40 class). Q-M4.
   upgrade to MBRS2H100T3G (§9).
 - **Q-E2 follow-up:** accept the three shrunken margins in §8.1, and
   confirm the comparator references derive from VREF.
-- **Q-E8:** BT817 datasheet now read (FT5426 supported on the touch host);
-  **BT817Q stock still unverified** (LCSC 0, authorized not retrievable),
-  no pin-compatible capacitive-touch alternate (BT818 is resistive only),
-  so the fallback for the chip is a ready Crystalfontz BT817 module. ST7701S DE-only mode
-  unverified (option B only). Riverdi, Focus LCDs and Raystar catalogues
+- **Q-E8: resolved** (lead, 2026-12-11). BT817Q-T is at Newark
+  (authorized): 80 in stock at $10.41 for one. Bridgetek sells direct at
+  $5.90 for 1–24. BOM U41 is now BT817Q-T from Bridgetek direct.
+  - Still no pin-compatible capacitive-touch alternate (BT818 is
+    resistive only), so the chip fallback remains a ready Crystalfontz
+    BT817 module.
+  - ST7701S DE-only mode is unverified (option B only).
+  - Riverdi, Focus LCDs and Raystar catalogues
   were not reachable; someone with browser access should check them for
   a 3.5" 320×480 IPS CTP part.
 - **Q-E9:** single-source / thin parts with no alternate: CSD19538Q3A,
@@ -1010,7 +1025,7 @@ face is 101–109 mm (P40 class). Q-M4.
 - **Q-E10:** spring-pin break-under-load statement and length/stroke
   variant (§11.2).
 - **Q-C1 (cost):** ≤ $500 all-in for one unit is not met by the model at
-  qty 1 ($838; ≈ $510 each for two). Choose: two-unit first build, fewer
+  qty 1 ($841; ≈ $513 each for two). Choose: two-unit first build, fewer
   unique extended parts, or a different assembler.
 - **Low-limit:** provisional A19, unverified; checked before fabrication.
 - Q-E5 and Q-E6: accepted (no action).
