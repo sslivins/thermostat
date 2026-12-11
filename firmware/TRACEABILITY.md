@@ -197,7 +197,7 @@ marked *model*.
 |---|---|---|---|
 | 1 (F1) | Cut matrix: power cut at every write and erase in the proof (lost and torn writes, the cleanup erase). The flag is never accepted without its matching confirmed record | wdproof:test_r2_f1_cut_matrix_lost, test_r2_f1_cut_matrix_torn, test_r2_f1_cleanup_cut | M_f1_confirm_unchecked, M_flag_* (unchanged anchors) |
 | 2 (F2) **blocker** | The first overdue fast tick latches `wd_off`: every REQ, REQ_M and BL_PWM is written low in that tick, calls drop, and there are no later kicks until the WDO resets the MCU. A window must have t_end > t_start, a T_WIN length within ±10 ms, and strictly advancing start and end. The new window is installed before power_step, so a sense cross-check loss acts in the same step | review2:test_r2_f2_* (9) | M_r2_f2_late_kick_no_all_off, M_r2_f2_window_len_unchecked, M_r2_f2_end_not_advancing_ok, M_r2_f2_power_before_frame |
-| 3 (F3/F6) **blocker** | REQ_M is cut at T_PROOF in the 10 ms tick (incomplete), so the high time is ≤ T_PROOF + 10 ms at 50/60 Hz for any step phase or delay. NO_AC after T_BLANK is p1, with or without a window. read_pin is required, and without it everything fails closed. Two-phase reservation: phase 2 re-reads REQ pins, status (ARM, AC_FAIL) and the HOM veto on the edge step, and otherwise withdraws the reservation | review2:test_r2_f3_* (6); wdproof:test_r2_f3_no_read_pin_no_arm | M_r2_f3_req_m_not_cut, M_r2_f3_no_ac_after_blank_ignored, M_r2_f3_edge_status_unchecked, M_r2_f3_hom_veto_both_off, M_r2_f3_missing_read_pin_reads_low |
+| 3 (F3/F6) **blocker** | REQ_M is cut at T_PROOF in the 10 ms tick (incomplete), so the high time is ≤ T_PROOF + 10 ms at 50/60 Hz for any step phase or delay. NO_AC after T_BLANK is p1, with or without a window. read_pin is required, and without it everything fails closed. Two-phase reservation: phase 2 re-reads REQ pins, status (ARM, AC_FAIL) and the HOM veto on the edge step, and otherwise withdraws the reservation | review2:test_r2_f3_* (8); wdproof:test_r2_f3_no_read_pin_no_arm | M_r2_f3_req_m_not_cut, M_r2_f3_no_ac_after_blank_ignored, M_r2_f3_edge_status_unchecked, M_r2_f3_hom_veto_both_off, M_r2_f3_missing_read_pin_reads_low, M_f3_readback_ungated |
 | 4 (F4) | An unreadable WD flag (I/O) is an NVS fault, not torn. A foreign-schema flag takes the torn path. Attempt-record fields are range-checked (attempts ≤ MAX, booleans 0/1). A core reset after the phase-1 reservation write is an interrupted proof | wdproof:test_r2_f4_*; review2:test_r2_f4_reset_after_resv_write; core:test_resv_at_boot | M_r2_f4_flag_io_is_absent, M_r2_f4_att_range_unchecked |
 | 5 (F5) | During a proof, only a genuine blank bridges the §3.7 origin (status, read-back, reference and AC trusted). A reference fault, read-back mismatch or published NO_AC inside the blank moves the origin to that step. Control: a clean blank keeps it (`origin_bridge`) | review2:test_r2_f5_* (4) | M_r2_f5_proving_bridges_any, M_r2_f5_no_ac_bridged |
 | 6 (F7) | The proof_hold lift is recorded only if the gate flush succeeds; otherwise RAM returns to the persisted hold. A mask-changed latch is flushed at once | review2:test_r2_f7_lift_flush_fail_keeps_hold | M_r2_f7_lift_not_durable, M_f7_* |
@@ -237,17 +237,31 @@ a harness error. It never counts as a survival. The raw log is archived in
 `firmware/mutation-runs/`, named by the git tree hashes of `firmware/components` and
 `firmware/test` it ran against (outside both trees, so archiving it does not change them).
 
-Run archived as `firmware/mutation-runs/components-3686f3a_test-195ce23.log` (commit `1a38d94`; the tree hashes match every later
-commit that changes neither tree). **45 mutations, all with the expected outcome: 42 killed, 3
-expected survivors.** No harness errors. The survivors are each a single layer of a two-layer defence:
+Run archived as `firmware/mutation-runs/components-ddb6793_test-eb496e4.log` (commit `decfcb3`; the tree hashes match every later
+commit that changes neither tree). **67 mutations, all with the expected outcome: 63 killed, 4
+expected survivors, 0 harness crashes.** No harness errors. The survivors are each a single layer of a two-layer defence:
 
 | Survivor | Why it survives | Combined mutant (killed) |
 |---|---|---|
 | M2_req_high_layer_off | prereqs OTHER_ON/CHANGEOVER already prevent W1+Y1 (lead ruling) | M2b_all_wy_layers_off |
 | M_f1_confirm_layer_off | an unconfirmed attempt also has proof_seq 0, which never matches (seq starts at 1) | M_f1_confirm_unchecked |
 | M_f7_lift_qual_break_layer_off | the qual_since check at each probe also resets the count | M_f7_lift_qual_break_kept |
+| M_r2_f3_edge_hom_veto_layer_off | the heat_on_master close veto in master_step sees the same step's input before the phase-2 edge re-check | M_r2_f3_hom_veto_both_off |
+
+Round 2 changes to the mutation set:
+- 24 new `M_r2_*` mutants.
+- `M_ac_wait_unbounded`, `M_f12_y1_starts_not_persisted`, `M_daily_not_persisted` and
+  `M_f8_external_fan_loss_ignored` were re-anchored to the round-2 code. A non-applying sed is a
+  harness error, and a first run caught two stale anchors that way.
+- `M_f3_readback_ungated` survived that first run. The F2 `wd_off` latch now also blocks ARM_SET
+  for a pin stuck from boot, which shadowed the read-back gate in the round-1 tests. The new
+  test_r2_f3_pin_sticks_at_boot_hold_end exercises the gate inside the window before the kick
+  goes late, and kills it.
+
+Previous archive (round 1): `components-3686f3a_test-195ce23.log`, 45 mutations, as expected.
 
 Legacy mutations re-run: M_origin_frozen_at_loss, M_no_proof_hold_on_nonpass, M_ride_through_reverted (all killed). The per-mutant `:FAIL` lines in the log name the catching tests.
+
 ## Known implementation gaps
 
 1. Reboot-loop / OTA rollback (A12, E9) come with the board port (lead ruling).
