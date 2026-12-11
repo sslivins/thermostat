@@ -3,6 +3,10 @@
 Firmware control behaviour for the DIY thermostat (issue #1, Gate 1). Owner:
 hw-firmware. Status: draft for the full Gate 1 review.
 
+**v12.4 (2026-12-10 Pacific):** closes UX v10.1 §8.12 F2–F4, F7–F9, F11,
+F12 and applies lead rulings F5 (display/brightness user; temperature source
+admin), F6 (fan-only is a mode; fan on/auto is admin), F10 (A5).
+
 **v12.3 (2026-12-10 Pacific):** aligned to power v7.1 @ dccae10: `WDT_RST`
 and `CLR_WDR`, `F_WDT_LATCH`, `F_G_UNREQUESTED` (G check deferred), W1 block
 300 ms after `TS_Y1` falls; G from outside re-closes the master (lead).
@@ -241,10 +245,11 @@ The UI and HA render these signals and derive nothing themselves.
 | `power_source` | `c_direct` (bench: `dc_injected`); `c_adapter` reserved for v2 (§2.8) | installer |
 | `terminals` | set ⊆ {W1, Y1, G} | installer |
 | `master` | `closed`, `open{reason ∈ daily_test, stuck_check, recheck, fault, ac_loss, boot}`, with `heat_on_master` (bool, §3.4); always fitted (required) | L4 |
-| `mode` | `off`, `heat`, `cool`, `fan` (`fan` only if G is configured) | user, HA |
+| `mode` | `off`, `heat`, `cool`, `fan` (`fan` = fan-only, only if G is configured) | user, HA |
+| `fan` | `auto`, `on` (only if G is configured; F6). `auto`: G per §3.2. `on`: G runs for the whole of every heat and cool call, overrun included | admin, HA admin |
 | `control` | `normal`, `safe_mode`, `commissioning` | L3 |
 | `power` | `dc_injected`, `ok`, `low`, `lost`, `shutdown` (§2.4), with `lost_at`, `last_dip {at, duration_s}` and `dips_24h` | power manager |
-| `last_reset` | `{reason ∈ power_on, ac_loss, watchdog, panic, brownout, ota, user; at}` (§1.3) | boot |
+| `last_reset` | `{reason ∈ power_on, ac_loss, watchdog_test, safety_watchdog, panic, task_wdt, brownout, ota, user, unexplained; at}` (§1.3) | boot |
 | `holdup` | `charging`, `ready`, `degraded`, `hot`, `fault` (§2.4) | power manager |
 | `time` | `unknown`, `synced` (§2.9) | time service |
 | `frost` | `disabled`, `armed`, `active`, with `setpoint` (°C) and the floor (§2.6) | L3 |
@@ -290,7 +295,11 @@ is a pure function of L2 and L3. The UI uses it for the predicted-effect line
   timer reasons only (`R_BOOT`, `R_MIN_OFF`, `R_CHANGEOVER`, `R_CYCLES`).
   Condition reasons: `R_NOT_READY`, `R_FAULT`, `R_NO_AC`, `R_OTHER_ON`,
   `R_W1_EXTERNAL`, `R_Y1_EXTERNAL`, `R_NO_TEMP`, `R_DP_RISK`, `R_DP_INPUT`, `R_FROST`,
-  `R_FAN_FAULT`, `R_FAN_FIRST` (transient).
+  `R_FAN_FAULT`, `R_FAN_FIRST` (transient), `R_CHECKING` (transient,
+  ≤ `T_CHECK`, §2.3.1).
+- **`R_MIN_OFF` cause** (F11): optional `cause ∈ {call_end, boot,
+  power_dip, protective_stop, fault}` so the UI can say why ("after power
+  dip"). It never changes the timer.
 - `R_NOT_READY` is never the only signal for safe mode or setup; those are
   published as `control`.
 
@@ -405,6 +414,14 @@ Results:
     honouring `W_MIN_RUN`/`W_MIN_OFF` (`D_MIN_ON`/`D_MIN_OFF`). This is
     `heat_on_master`. Y1 and G stay off throughout. Screen and HA show
     "heating continues".
+  - **What the state map reads** with `heat_on_master` (F2): `drv[W1]` = 0
+    always; `out[W1]` = `stuck_on` throughout; `master` = `closed` while
+    heat is wanted, else `open{fault}`. `call[W1]` = `CALLING` while the
+    master is closed for heat, `ENDING` / `WAITING (R_MIN_OFF)` per the W1
+    timers, `NOT_CALLING` when heat is not wanted. HA `hvac_action` =
+    `heating` while the master is closed and `TS_W1` is live (heat flows),
+    with `call_reason` (`demand` / `frost`). UX keys its words on
+    `heat_on_master` and `master`.
 - **Stuck-on alarm fields** (UX v10 §8.2 item 2): `{channel, fault
   (F_STUCK_ON_x), master_open, confirmed_off (the terminal read < 85 % with
   the master open), heat_on_master, since}`.
@@ -587,8 +604,8 @@ the device unit, converted for display only: whole °F, or 0.5 °C steps.
 
 | Role | How | May change |
 |---|---|---|
-| **User** (guest) | No PIN | **Mode and setpoint only** (lead, Q-HA2; within installer limits); acknowledge ACK-class alerts. The fan setting (`set_fan`) is admin |
-| **Admin** (household) | Device **admin PIN**; in HA, **HA admin users** | Everything a user can, plus the fan setting, frost settings, the A13 cold limit, night setback, display and lock options, HA pairing and the primary client, ntfy, "HA may acknowledge" |
+| **User** (guest) | No PIN | Mode (including fan-only) and setpoint (Q-HA2; within installer limits); display and brightness (F5); acknowledge ACK-class alerts |
+| **Admin** (household) | Device **admin PIN**; in HA, **HA admin users** | Everything a user can, plus the `fan` on/auto setting (F6), the temperature source (F5), frost settings, the A13 cold limit, night setback, lock options, HA pairing and the primary client, ntfy, "HA may acknowledge" |
 | **Installer** | **Installer PIN**, on the device only | Wiring and commissioning (profile, terminals, delivery, `power_source`, units, dew-point configuration), re-arm of INSTALLER-class faults, frost, A13 and ntfy; can reset the admin PIN |
 
 - Every change records role and origin (`last_change`). HA can never act as
@@ -889,16 +906,20 @@ highest failing row sets the reason.
 | `Y_CYCLES` not exceeded | — | ✓ (direct) | — | timer | `R_CYCLES` |
 | Valid T_ctrl: `fresh` or `stale` (frost: any valid frost-eligible source) | ✓ | ✓ | — | condition | `R_NO_TEMP` |
 | Dew-point backstop not inhibiting (if enabled) | — | ✓ | — | condition | `R_DP_RISK` / `R_DP_INPUT` |
-| Direct + G: G `on_confirmed` ≥ 1 s | — | ✓ | — | sequence | `R_FAN_FIRST` (transient) |
+| Direct + G: `TS_G` live ≥ 1 s (G energised by anything, F7) | — | ✓ | — | sequence | `R_FAN_FIRST` (transient) |
 
 **G then Y1** (direct, G configured):
 
 1. With every other Y1 prerequisite met, drive G. Y1 is `WAITING
    (R_FAN_FIRST)`, ≤ 2 s.
-2. When G is `on_confirmed` for ≥ 1 s, drive Y1 at the next fast tick.
+2. When `TS_G` has been live for ≥ 1 s, request Y1 at the next fast tick.
 3. If G goes `not_responding`: E3, cooling `HELD (R_FAN_FAULT)`; W1 stays available.
-4. If G stops being `on_confirmed` during a Y1 call: protective stop of Y1
+4. If `TS_G` stops being live during a Y1 call: protective stop of Y1
    (min-run ignored), then E3 per §5.2.
+5. **G `FAULTED` but live** (F7): with G `stuck_on`, `external` or
+   `unrequested`, the fan is powered, so cooling **starts** on that fan
+   (G is not requested). If G is `FAULTED` and not live, cooling is
+   `HELD (R_FAN_FAULT)`.
 5. End of call: Y1 off first, then G after `FAN_OVERRUN`.
 
 ### 3.6 Frost floor transitions
@@ -1064,7 +1085,7 @@ hw-ux owns the wording.
 | A2 | Built-in sensor fault | degraded | warning |
 | A3 | BLE sensor lost | degraded | warning |
 | A4 | Power lost; `lost_at`; `outage` ∈ {`exact` (device stayed up; `outage_s`), `bounded`, `unknown`, `combined`} (§2.4, §2.9) | none | warning |
-| A5 | 24 V interrupted: during a call, or > 3 dips in 24 h of op_time; carries `last_dip` | none | warning |
+| A5 | 24 V interrupted. Every dip during a call is **logged** (`last_dip`, `dips_24h`); A5 is **shown and pushed only when > 3 dips in 24 h** of op_time (F10). AUTO: clears when the 24 h count is ≤ 3 | none | warning |
 | A6 | 24 V low (`V_AC` < 19.2 VAC): new calls refused | degraded | warning |
 | A7 | Hold-up, kind `F_HOLDUP_CHARGE` / `F_HOLDUP_DEGRADED` / `F_CELL_HOT` / `F_CELL_OV`: a power cut may not be reported until power returns | none | info |
 | A8 | Update rolled back | none | info |
@@ -1079,7 +1100,7 @@ hw-ux owns the wording.
 | A17 | PINs reset with the reset button; ACK | none | warning |
 | A18 | Repeated wrong PIN entries (10 in a row) | none | warning |
 | A19 | Push notifications failing (ntfy) | none | info |
-| A20 | `LOW_LIMIT_CALLING`: "Furnace low-limit is heating; cooling held off" (W1 live with the master open). Carries `since`, `room_c` | degraded | info (warning when warm, §5.2) |
+| A20 | `LOW_LIMIT_CALLING`: "Low-limit calling for heat" (W1 live with the master open; cooling held). The thermostat does not know whether the furnace runs. Carries `since`, `room_c` | degraded | info (warning when warm, §5.2) |
 | A21 | Low-limit not confirmed by the installer (§2.7) | none | warning |
 | E1 / E2 / E3 | W1 / Y1 / G output fault, kind `stuck_on` (`F_STUCK_ON_x`; W1/Y1 untrustworthy, G channel; fields §2.3.1), `not_responding` (`F_NO_OUTPUT_x`, channel), `open` (`F_OPEN_x`, channel), `ext_energised` (`F_EXT_ENERGISED_Y1/G`; Y1 and G only), `unrequested` (`F_G_UNREQUESTED`, G only, until the deferred check) | per kind | alarm |
 | E4 | Watchdog/ARM fault, kind `F_WDT_SELFTEST` (boot test failed) or `F_ARM_STUCK`: `ARM` is refused, untrustworthy, alarm. Kind `F_WDT_LATCH` (latch stuck or misread, FM29): reset cause may be misreported; no control effect, warning | per kind | per kind |
@@ -1089,6 +1110,19 @@ hw-ux owns the wording.
 | E8 | Installer configuration invalid | untrustworthy → safe mode | alarm |
 | E9 | Safe mode | untrustworthy | alarm |
 | E10 | Commissioning / wiring, kind ∈ {`absent` (R–C), `no_wire_seen`, `wire_seen_not_set_up`, `energised_idle`, `wiring_changed`, `observation`} | untrustworthy | alarm |
+
+**Re-arm per code** (F9; §5.1 classes):
+
+| Code | Re-arm |
+|---|---|
+| A5 | AUTO (count ≤ 3 in 24 h) |
+| E1–E3 | `stuck_on`, `ext_energised`: INSTALLER. `not_responding`, `open`: ACK (3rd in 7 days → INSTALLER). `unrequested`: AUTO when refined or cleared |
+| E4 | `F_WDT_SELFTEST`, `F_ARM_STUCK`: INSTALLER. `F_WDT_LATCH`: ACK |
+| E5 | ACK; 3rd in 7 days → INSTALLER |
+| E6 | INSTALLER |
+| E7 | `stuck_open`, `stuck_closed`: INSTALLER |
+| E8, E9 | INSTALLER |
+| E10 | INSTALLER (finishing the wiring or equipment check clears it) |
 
 Every E-code screen and HA alert follows the §2.3 wording: "all outputs
 off" only if every terminal is `off_confirmed`; otherwise "thermostat calls
@@ -1343,7 +1377,7 @@ device's state always wins**: HA never shows an optimistic value.
 | `op` | Notes |
 |---|---|
 | `set_mode`, `set_setpoint` | §7.3 validation and freshness |
-| `set_fan` | Only when G is configured; HA admin users only (Q-HA2) |
+| `set_fan` | `auto`/`on`; only when G is configured; HA admin users only (F6). Fan-only is `set_mode` (any user) |
 | `ack_alert` | ACK-class only if an admin or the installer enabled HA acknowledge; group acknowledge for A4 (§2.9) |
 | `set_frost` | `{enabled?, setpoint?, actor: {ha_user_id, admin}}`; **HA admin users only**; °C only; < 5.0 → `rejected_below_floor`; > 12.0 (54 °F = 12.2 °C) → `rejected_out_of_range` |
 | `set_ntfy`, `test_ntfy` | HA admin users only; write-only (§7.6); `test_ntfy` ≤ 1 per 30 s |
@@ -1437,11 +1471,15 @@ not that a person was notified.
 | Dew point, margin, input ages, inhibit state | — | — | ✓ if enabled |
 | Per-channel `call` + `hold` reason + `remaining_s`; `out` (diagnostic) | W1, Y1, G | W1, Y1 | W1, Y1 |
 | Problem binary sensor per alert class; alert list with `report` | ✓ | ✓ | ✓ |
-| `power` (`ok`/`low`/`lost` with `lost_at`), `holdup`, `time`, `ota`, `control`, `master`, API version, clients (diagnostic) | ✓ | ✓ | ✓ |
+| `power` (HA values `ok` / `low` / `lost` / `bench`, F8), `lost_at`, `holdup`, `time`, `ota`, `control`, `master`, API version, clients (diagnostic) | ✓ | ✓ | ✓ |
 | Acknowledge button (ACK class; only if enabled) | ✓ | ✓ | ✓ |
 | Connectivity, `last_seen`, RSSI, firmware, update entity | ✓ | ✓ | ✓ |
 | **Integration-side** (§7.5): offline problem sensor; cold problem sensor per independent room sensor | ✓ | ✓ | ✓ |
 
+- **HA `power` mapping** (F8): `ok` → `ok`; `low` → `low`; `dc_injected`
+  → `bench`; `shutdown` → `lost` (sent with the last gasp, A4). The internal
+  `lost` (≤ 1 s ride-through) is never published; a dip shows afterwards as
+  `last_dip`. With no session HA shows unknown/offline, never "lost".
 - Entities come from `capabilities` and the profile, never assumptions. No
   fan entity, mode, attribute or `set_fan` exists without G.
 - Descriptions say "thermostat call", not equipment state.
@@ -1578,7 +1616,10 @@ Remaining needs:
    `REQ_W1 ∧ REQ_Y1` is never commanded; `T_DEAD` respected; Y1 never
    requested while W1 is energised; a forced both-high write is refused and
    logs E5; `LOCKOUT_BOTH` = 1 → `F_LOCKOUT_BOTH`.
-6. **G then Y1:** sequence, `R_FAN_FIRST`, G loss during cooling.
+6. **G then Y1:** sequence, `R_FAN_FIRST`, G loss during cooling; cooling
+   starts on a live `stuck_on`/`external`/`unrequested` G and is held
+   (`R_FAN_FAULT`) on a dead faulted G; `fan = on` drives G through heat and
+   cool calls; `set_fan` refused for non-admin and without G.
 7. **Sense classification and discrimination (fault injection):** bands
    and the 5-sample / 300 ms settle rule, gap-band hold and `F_SENSE_HW`;
    `F_NO_OUTPUT_x` at `T_STUCK` ± one poll; the §2.3.1 sequence
@@ -1591,7 +1632,8 @@ Remaining needs:
    with no call; daily master test → `F_MASTER_SHORT`; `F_MASTER_OPEN`;
    `F_OPEN_x` configured vs unconfigured.
 8. **Stuck-on responses:** W1 with heat wanted → `heat_on_master` cycling
-   with the W1 timers, Y1/G never requested; heat not wanted, no valid
+   with the W1 timers (state map per §2.3.1: `drv` 0, `out` `stuck_on`,
+   `call` and `hvac_action` follow the master), Y1/G never requested; heat not wanted, no valid
    T_ctrl without frost source → master open; safe mode with heat wanted
    → master stays closed (Q-E6 ruling). Y1 → master
    open, all calls stop. **G → master never held open, W1/Y1 calls still
@@ -1601,7 +1643,9 @@ Remaining needs:
    min-off and with `AC_FAIL` = 0; 1.0 s → ordered all-off ≤ 0.1 s, W1
    min-off from `lost_at`, `RUN_HOLD`, last gasp HA then ntfy within 5.0 s;
    re-arm order (`ARM_SET`, `REQ_M`, W1/G, Y1) only after 1 s clear and
-   `V_AC` ≥ 19.2 VAC; `last_dip` exact; A4 `outage = exact`; A5 counting;
+   `V_AC` ≥ 19.2 VAC; `last_dip` exact; A4 `outage = exact`; A5 logs every dip
+   during a call, shown/pushed only above 3 in 24 h; `R_MIN_OFF`
+   `cause = power_dip`; HA `power` mapping (internal `lost` never published);
    `F_AC_SENSE`, `F_HOLD_TIMER`. Reboot: full lockouts at every boot;
    reboot loop → A12 → rollback → E9.
 10. **Watchdog policy and display staleness:** no kick when a check fails,
@@ -1695,8 +1739,8 @@ check, site low-limit test) needs Stefan's authorization per site.
    (A62–A64), relay/latch/kick faults (E11, E17–E19, E24, E28), bench
    A70/A71, adapter codes. A severity column (alarm / warning / info,
    per UX v10 §4.14.3) is added; A13 is the only alarm-severity A-code.
-2. **A20** = `LOW_LIMIT_CALLING` ("Furnace low-limit is heating; cooling
-   held off"), W1 only: info, warning when the room is above 10 °C for
+2. **A20** = `LOW_LIMIT_CALLING` ("Low-limit calling for heat"; cooling
+   held), W1 only: info, warning when the room is above 10 °C for
    10 min. Y1/G fed from outside are E2/E3 kind `ext_energised`.
 3. E1–E3 kinds `stuck_on` ("Output stuck on"; fields `channel`, `fault`,
    `master_open`, `confirmed_off`, `heat_on_master`, `since`),
@@ -1710,7 +1754,8 @@ check, site low-limit test) needs Stefan's authorization per site.
    commissioning / wiring.
 5. No frost-backstop line, states or HA entities anywhere. Frost floor
    5.0 °C / 41 °F fixed (provisional until TH3); range 41–53 °F unchanged.
-6. `power` ∈ {`ok`, `low`, `lost`, `shutdown`, `dc_injected`} with
+6. HA `power` ∈ {`ok`, `low`, `lost`, `bench`} (§7.4 mapping, F8); device
+   `power` ∈ {`ok`, `low`, `lost`, `shutdown`, `dc_injected`} with
    `lost_at`, `last_dip {at, duration_s}` (exact "off for N s" when the
    device stayed up), `dips_24h`. A4 `outage` ∈ {`exact`, `bounded`,
    `unknown`, `combined`}. `holdup` ∈ {`charging`, `ready`, `degraded`, `hot`,
@@ -1730,7 +1775,8 @@ check, site low-limit test) needs Stefan's authorization per site.
 12. Hung device: the watchdog resets the MCU and the panel goes dark until a
     fresh frame is drawn (§1.3); `last_reset{reason}`; each power-up includes
     a ≈ 2 s watchdog self-test reset before "Starting up".
-13. Guests: mode and setpoint only; the fan setting is admin (Q-HA2).
+13. Guests (users): mode (fan-only included), setpoint, display and
+    brightness. Admin: `fan` on/auto, temperature source (F5, F6).
 14. Last gasp: backlight off, no "power lost" frame (Q-UX1); A4 to HA
     first, then ntfy. No backlight cap in any call state.
 15. Y1 fed from outside: E2 `ext_energised` alarm; heat shows held
@@ -1739,3 +1785,7 @@ check, site low-limit test) needs Stefan's authorization per site.
     `F_WDT_LATCH` is a warning ("Reset-cause record unreliable").
 17. G live while a heat or cool call runs: E3 `unrequested` alarm ("Fan on
     without a request"); the call continues; refined after the call.
+18. §8.12 closed in v12.4: F2 (`heat_on_master` state map, §2.3.1), F3
+    (`last_reset` list), F4 (`R_CHECKING`), F7 (cooling starts on a live
+    faulted G), F8 (HA `power`), F9 (re-arm table, §5.3), F11 (`R_MIN_OFF`
+    `cause`), F12 (A20 title), F10 (A5 shown > 3 dips/24 h).
