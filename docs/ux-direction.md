@@ -1,6 +1,6 @@
-# UX and industrial-design direction (draft v10.7)
+# UX and industrial-design direction (draft v10.8)
 
-Status: **proposal by hw-ux, Gate 1 round 10.7 (issue #1).** This is design
+Status: **proposal by hw-ux, Gate 1 round 10.8 (issue #1).** This is design
 direction only. Nothing here has been built, shown on a panel or tried by a
 person. Numbers marked *est.* are estimates; hw-electronics and
 hw-mechanical replace them with datasheet calculations and then bench
@@ -58,6 +58,15 @@ Inputs:
 wording are this document's (§4.14.3). The code is shown on every card and
 in HA and ntfy, so a guest can read it out over the phone.
 
+### Changes in v10.8
+
+Delta review #8 item 8 (issue #1 comment 7607555659), docs/gate1 @ 941cae0:
+
+- Compressor rest after a dip or outage counts **from AC return**, not
+  from the loss (§3.6, §4.11; control-spec §2.4/§3.7).
+- Last gasp: the thermostat makes **one HA attempt**, then a best-effort
+  ntfy push; nothing implies delivery (§3.6, §4.8.1, §9).
+
 ### Changes in v10.7
 
 Delta review #7 (issue #1 comment 7607116191), control-spec v13.4.1 on
@@ -66,7 +75,7 @@ docs/gate1 @ cc0d79a:
 - **#8:** the heat wait wording keys on `R_ADMISSION.cause` (`boot`,
   `ac_return`, `check`, `release`), not on the UI's own boot state
   (§4.11, §8.2, §8.5). N8 closed.
-- **#6 (lead ruling):** the only guaranteed last gasp is one HA event;
+- **#6 (lead ruling):** the last gasp is one HA attempt (v10.8 wording);
   ntfy is best effort and skipped when the cell is short (§3.6, §4.8.1).
   The "≥ 3.5 s" wording is removed.
 
@@ -88,7 +97,7 @@ docs/gate1 @ cc0d79a:
   for the Y1 load and restart protection (§4.7.1).
 - **Restarts:** planned restarts (update, Settings) also take ≈ 2 s longer;
   `wdo_follow` in Diagnostics (§8.6). **Last gasp:** 15 F cell, ≈ 5 s typical
-  (v10.7: one HA event guaranteed, ntfy best effort); A7 `capacity low` below 8.0 F (§3.6).
+  (one HA attempt, ntfy best effort); A7 `capacity low` below 8.0 F (§3.6).
 
 ### Changes in v10.5
 
@@ -171,7 +180,7 @@ docs/gate1 @ cc0d79a:
   ambiguity note are gone.
 - **Power lost** (§3.6): a dip under 1 s stops only cooling (Y1 opens in
   hardware); heat and fan ride through. At 1 s every call stops, the last
-  gasp (one HA event, guaranteed; ntfy best effort) goes out with the
+  gasp (one HA attempt; ntfy best effort) goes out with the
   backlight off, and the device turns off
   unless power returns first.
 - **Stuck on, per channel** (§4.14.1): W1 keeps a heat call while heat is
@@ -421,8 +430,8 @@ the terminal word in both phases (no evidence); it never means "off".
 | Phase | Device (control-spec §2.4) | Screen | HA / phone |
 |---|---|---|---|
 | **24 V gone** (`lost`) | Cooling (Y1) opens in hardware at once; heat (W1) and fan (G) ride through. No terminal reading is evidence now (`out = no_ac`): nothing is claimed off | Backlight off at once; touch does nothing | Nothing yet |
-| **Back within 1 s** (a dip) | Heat and fan never stopped. Cooling waits its rest time, counted from the loss | Next wake: `◔ Waiting · cooling call in about 5 min (compressor rest · after power dip)` | Dip recorded with its exact length (`last_dip`, `dips_24h`); A5 only above 3 in 24 h |
-| **Still gone at 1 s** (`shutdown`) | Every thermostat call stopped (this can't stop a low-limit or an outside feed); state saved; **last gasp**: one A4 event to HA on the open session (the guaranteed part), then one ntfy push if enabled and the cell has time (best effort, skipped when short) | Dark (no "Power lost" frame: lead ruling) | `Power lost at 14:02 (reported by the thermostat)`; terminals `power interrupted`, never off; ntfy `Power lost` |
+| **Back within 1 s** (a dip) | Heat and fan never stopped. Cooling waits its full rest time, counted from when power returns | Next wake: `◔ Waiting · cooling call in about 5 min (compressor rest · after power dip)` | Dip recorded with its exact length (`last_dip`, `dips_24h`); A5 only above 3 in 24 h |
+| **Still gone at 1 s** (`shutdown`) | Every thermostat call stopped (this can't stop a low-limit or an outside feed); state saved; **last gasp**: one attempt to send A4 to HA on the open session, then one ntfy push if enabled and the cell has time (best effort, skipped when short). Neither is assured to arrive | Dark (no "Power lost" frame: lead ruling) | `Power lost at 14:02 (reported by the thermostat)`; terminals `power interrupted`, never off; ntfy `Power lost` |
 | **Back before the cell runs out** | No restart. Calls re-sequence after their rest times | `Power was lost · off for 40 s` (exact) | A4 updated (`exact`); `power` back to `ok` |
 | **Cell runs out** | Device off | Dark | Unavailable after 90 s; integration offline alert after 15 min (§4.18) |
 | **Back after a restart** | ≈ 2 s watchdog self-test reset, then `Starting up`, the start-up wait and every rest time from boot (§5); Mercer Island heat may wait up to 5 min (§4.11) | Home with the A4 card; `◔ Starting up · heat resumes shortly` while heat waits | A4 on reconnect: `Off for an unknown time`, then `up to N min` after sync |
@@ -1086,11 +1095,11 @@ push from the device (needs power, Wi-Fi and internet).
 - **Wording** = on-screen title and code, then line 2, device name and start
   time. Priority from the spec severity: A13 and E1–E3 `stuck_on` `urgent`;
   other alarms `high`; warnings `default`; info `low`.
-- **Last gasp:** after the HA event, one ntfy `Power was lost` (A4) on the
-  connection kept open for it, **best effort**: the thermostat skips it
-  when the cell's remaining time is short, and a push can fail. Only the
-  HA event is guaranteed (if HA is connected). If the push didn't go, A4 is
-  pushed after power returns.
+- **Last gasp:** after one HA attempt, one ntfy `Power was lost` (A4) on
+  the connection kept open for it, **best effort**: the thermostat skips it
+  when the cell's remaining time is short, and a push can fail. Neither
+  attempt implies delivery. If the push didn't go, A4 is pushed after power
+  returns.
 - One push per raise and per clear (`Resolved: <title>`); the same alert at
   most once per 30 min; at most 10 an hour, then one summary. Failing for 1 h
   or 5 in a row raises info A19 `Push notifications failing` (never pushed).
@@ -1144,7 +1153,7 @@ thermostat's sensors.`
   about 2 min`. Furnace min-run the same for heat.
 - **Start-up wait** at every boot and after setup: `◔ Waiting · cooling call
   in about 5 min · after restart`. After a power dip without a restart only
-  cooling waits, with its compressor rest counted from the dip (§3.6).
+  cooling waits, with its compressor rest counted from when power returns (§3.6).
 - **Heat after a restart or power return (Mercer Island, direct):** the
   master switch closes only after the cooling output's 5 min rest, so heat
   may wait up to 5 min. Band: `◔ Starting up · heat resumes shortly`, no
@@ -2162,7 +2171,7 @@ These need a physical prototype and a person. None is met yet.
 | Frozen screen | Control task halted on the bench: `Thermostat not responding` within 5 s; MCU halted: watchdog reset, panel dark until a fresh frame; no lit "Calling" left |
 | Stuck on | Bench switch shorted (simulated) per channel: the §4.14.1 card within about 1 s (up to about 3 s through an unclear reading, path B); W1 with heat wanted shows `Heat call continues`; Y1 stops every call; G leaves heat and cooling working, and cooling starts on the stuck fan |
 | Outside power | W1 energised from a bench "low-limit" switch: A20 info line, cooling held, no fault card while the room is cold; warning above 10 °C after 10 min. Y1 energised: E2, heat held, fan works. G energised during a heat call: E3 `Fan on without a request`, the call continues, the card is refined after it |
-| Power lost | 24 V removed for 0.5 s during a cooling call: cooling stops, heat and fan continue, rest countdown `· after power dip`, no A5 card; a 4th dip in 24 h shows A5. Removed for > 1 s: every output off (scope trace), backlight off, last gasp received by an HA test instance (`Power lost at …`); return before the cell runs out: no restart, `off for N s`; return after: `Off for up to N min` after sync |
+| Power lost | 24 V removed for 0.5 s during a cooling call: cooling stops, heat and fan continue, rest countdown `· after power dip`, no A5 card; a 4th dip in 24 h shows A5. Removed for > 1 s: every output off (scope trace), backlight off, one last-gasp HA attempt seen at an HA test instance (`Power lost at …`; a missing one is not a failure if A4 arrives after power returns); return before the cell runs out: no restart, `off for N s`; return after: `Off for up to N min` after sync |
 | Wiring check | Each §8.9 row produced on a bench load (missing G, extra wire, R–C absent, W1 live from outside); finishing blocked where stated |
 | Low-limit | `Not yet` raises A21 on Home; `Fitted and tested` clears it and Settings › Frost shows the date; a low-limit setting at or above the frost setting is refused |
 | Equipment check | An installer completes it from the screens alone; a swapped W1/Y1 caught at step 2; a protective stop turns the output off at once |
