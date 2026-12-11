@@ -105,6 +105,61 @@ static void test_crc32_vector(void) {
   TEST_ASSERT_EQUAL_HEX32(0xCBF43926u, cc_crc32("123456789", 9));
 }
 
+/* Finding 4: an unreadable copy is an I/O error, never absence. */
+static void test_read_io_not_absent(void) {
+  pay_t p = {9, {0}}, q;
+  TEST_ASSERT_EQUAL(CC_PR_OK, cc_rec_write(&S.hal, CC_KEY_GATE, 1, &p, sizeof(p)));
+  /* both copies unreadable */
+  S.hw.read_io[CC_KEY_GATE * 2] = S.hw.read_io[CC_KEY_GATE * 2 + 1] = true;
+  TEST_ASSERT_EQUAL(CC_PR_IO, cc_rec_read(&S.hal, CC_KEY_GATE, 1, &q, sizeof(q), NULL));
+  /* never-written key with unreadable slots: still I/O, not absent */
+  S.hw.read_io[CC_KEY_PROOF_RESV * 2] = S.hw.read_io[CC_KEY_PROOF_RESV * 2 + 1] = true;
+  TEST_ASSERT_EQUAL(CC_PR_IO, cc_rec_read(&S.hal, CC_KEY_PROOF_RESV, 1, &q, sizeof(q), NULL));
+  /* one copy unreadable (it may hold the newer record): fail closed */
+  S.hw.read_io[CC_KEY_GATE * 2] = false;
+  TEST_ASSERT_EQUAL(CC_PR_IO, cc_rec_read(&S.hal, CC_KEY_GATE, 1, &q, sizeof(q), NULL));
+  /* and no blind write over the readable copy */
+  TEST_ASSERT_EQUAL(CC_PR_IO, cc_rec_write(&S.hal, CC_KEY_GATE, 1, &p, sizeof(p)));
+}
+
+/* Finding 4: an erase verifies true absence; losing access is not an erase. */
+static void test_erase_requires_absence(void) {
+  pay_t p = {3, {0}};
+  TEST_ASSERT_EQUAL(CC_PR_OK, cc_rec_write(&S.hal, CC_KEY_PROOF_RESV, 1, &p, sizeof(p)));
+  S.hw.erase_loses_access = true;
+  TEST_ASSERT_EQUAL(CC_PR_IO, cc_rec_erase(&S.hal, CC_KEY_PROOF_RESV));
+}
+
+/* Finding 12: sequence order by unsigned modular distance, at the boundary. */
+static void put_seq(unsigned copy, uint32_t seq, uint32_t val) {
+  uint8_t buf[256];
+  memset(buf, 0, sizeof(buf));
+  cc_rec_hdr_t *h = (cc_rec_hdr_t *)buf;
+  pay_t p = {val, {0}};
+  h->magic = CC_REC_MAGIC;
+  h->schema = 1;
+  h->len = sizeof(p);
+  h->seq = seq;
+  memcpy(buf + sizeof(*h), &p, sizeof(p));
+  h->crc = cc_crc32(buf, sizeof(*h) + sizeof(p));
+  memcpy(S.hw.slot[CC_KEY_GATE * 2 + copy], buf, sizeof(buf));
+  S.hw.slot_len[CC_KEY_GATE * 2 + copy] = (int)(sizeof(*h) + sizeof(p));
+}
+
+static void test_seq_half_range(void) {
+  pay_t q;
+  put_seq(0, 5, 1);
+  put_seq(1, 5u + 0x7FFFFFFFu, 2); /* B ahead by 2^31 - 1: B newer */
+  TEST_ASSERT_EQUAL(CC_PR_OK, cc_rec_read(&S.hal, CC_KEY_GATE, 1, &q, sizeof(q), NULL));
+  TEST_ASSERT_EQUAL_UINT32(2, q.a);
+  put_seq(1, 5u + 0x80000000u, 2); /* exactly half: A - B = 2^31 */
+  TEST_ASSERT_EQUAL(CC_PR_OK, cc_rec_read(&S.hal, CC_KEY_GATE, 1, &q, sizeof(q), NULL));
+  TEST_ASSERT_EQUAL_UINT32(2, q.a); /* A - B = 2^31 is not "A newer": B chosen, deterministically */
+  put_seq(1, 4, 2); /* B behind by one: A newer */
+  TEST_ASSERT_EQUAL(CC_PR_OK, cc_rec_read(&S.hal, CC_KEY_GATE, 1, &q, sizeof(q), NULL));
+  TEST_ASSERT_EQUAL_UINT32(1, q.a);
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_crc32_vector);
@@ -113,5 +168,8 @@ int main(void) {
   RUN_TEST(test_both_corrupt_and_schema);
   RUN_TEST(test_write_failure_and_erase);
   RUN_TEST(test_seq_wrap);
+  RUN_TEST(test_read_io_not_absent);
+  RUN_TEST(test_erase_requires_absence);
+  RUN_TEST(test_seq_half_range);
   return UNITY_END();
 }

@@ -18,7 +18,10 @@ extern "C" {
 #define CC_LG_COLD_FACTOR 0.95f
 #define CC_LG_COLD_C 5.0f
 #define CC_LG_READ_ERR 0.020f
-#define CC_LG_ESR_TERM 0.15f
+/* E_lb, the energy term of V_STOP (J). 0.15 J in power v7.5 §3.2; 0.16 J by
+ * lead ruling Q-E17 (#3) for option E: max(0.15, 0.09 * HA rail W / eta) =
+ * 0.157 J with the S31 radio (hardware/power/holdup_e.py @ cdf3b13). */
+#define CC_LG_E_LB_J 0.16f
 #define CC_LG_EARLIEST_STOP 0.077f
 #define CC_LG_EFF 0.85f
 #define CC_LG_E_PERSIST_J 0.41f
@@ -32,17 +35,28 @@ extern "C" {
 #define CC_LG_NTFY_BUDGET_MS 2500
 #define CC_LG_STEP1_BUDGET_MS 100
 
-/* 100 ms ring of 10 ms V_SUP means. */
-#define CC_VRING_N 10
+/* Ring of 10 ms V_SUP means. The spec's 100 ms of pre-edge history must
+ * still be in the ring when the classification that sees AC_FAIL runs (up
+ * to one step, <= 100 ms, after the edge), so it holds 320 ms (finding 13). */
+#define CC_VRING_N 32
 typedef struct {
   float mean[CC_VRING_N];
   bool valid[CC_VRING_N];
+  cc_ms_t t[CC_VRING_N]; /* end time of each 10 ms mean (0 when pushed without a time) */
   unsigned head; /* next write */
   unsigned n;
 } cc_vring_t;
 
 void cc_vring_init(cc_vring_t *r);
 void cc_vring_push(cc_vring_t *r, float mean, bool valid);
+void cc_vring_push_at(cc_vring_t *r, cc_ms_t t, float mean, bool valid);
+/* Copy into *out only the means that ended at or before the AC_FAIL edge,
+ * oldest first, so that out's slot 0 is the mean covering 0-10 ms before the
+ * edge. A mean that is not contiguous with the next (spacing > 15 ms), or a
+ * newest pre-edge mean ending more than 15 ms before the edge, is copied as
+ * invalid: RING_VALID then fails rather than read the wrong slice. An edge
+ * time of CC_NEVER gives an empty ring (no history). */
+void cc_vring_snapshot_before(const cc_vring_t *r, cc_ms_t edge, cc_vring_t *out);
 /* Mean k slots back (0 = most recent, covering 0-10 ms before now). */
 bool cc_vring_get(const cc_vring_t *r, unsigned k, float *v);
 /* RING_VALID: >= 6 consecutive valid means covering 0-60 ms before the edge. */

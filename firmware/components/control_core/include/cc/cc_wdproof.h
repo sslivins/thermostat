@@ -52,29 +52,45 @@ typedef enum {
   CC_WDP_FAILED
 } cc_wdp_state_t;
 
-/* §5.5 step 2 proof flag (schema 2, Q-FW-20). Written twice: the evidence
- * with committed = 0, then (only when that write was durable by
- * CC_WD_FLAG_COMMIT_MAX_MS) sealed with committed = 1 and t_commit = the time
- * the evidence was durable. On read a flag is valid only when it is sealed,
- * t_commit <= CC_WD_FLAG_COMMIT_MAX_MS and `attempt` matches the counted
- * PROOF_ATTEMPTS; otherwise it is invalid evidence (a failed attempt) and the
- * erase is only cleanup. */
-#define CC_WD_FLAG_SCHEMA 2
+/* §5.5 step 2 proof flag (schema 3, Q-FW-20, review finding 1). One write:
+ * the commit is this record being durable (written and read back). Its
+ * validity is granted only by the PROOF_ATTEMPTS record below, which is
+ * written *after* the commit with the commit time measured after the
+ * read-back. Validity is fail-closed: step 1 writes the attempts record with
+ * confirmed = 0 before the flag exists, so a flag is evidence only when a
+ * later confirmation for the same attempt and proof_seq landed with
+ * t_commit <= CC_WD_FLAG_COMMIT_MAX_MS. A late commit is never confirmed; a
+ * cut confirmation leaves confirmed = 0. Neither depends on the cleanup
+ * erase. */
+#define CC_WD_FLAG_SCHEMA 3
 typedef struct {
   uint32_t proof_seq;
   uint8_t wdt_rst, acf_seen, arm, v_drv_pg;
-  uint8_t reason; /* cc_last_reset_t written for the log (planned resets) */
-  uint8_t attempt;   /* PROOF_ATTEMPTS value this flag belongs to */
-  uint8_t committed; /* 1 = sealed (second write) */
-  uint8_t pad;
-  uint32_t t_commit_ms; /* ms since reset release when the evidence was durable */
+  uint8_t reason;  /* cc_last_reset_t written for the log (planned resets) */
+  uint8_t attempt; /* PROOF_ATTEMPTS value this flag belongs to */
+  uint8_t pad[2];
 } cc_wd_flag_t;
+
+/* PROOF_ATTEMPTS record (schema 3). */
+#define CC_WD_ATT_SCHEMA 3
+typedef struct {
+  uint8_t attempts;
+  uint8_t late;       /* this attempt's flag commit was late (Q-FW-20): failed, counted */
+  uint8_t confirmed;  /* this attempt's flag was durable by 1.20 s (written after the commit) */
+  uint8_t ac_waiting; /* step 1 deferred by AC_FAIL; the same counted attempt continues across WDOs */
+  uint32_t proof_seq;   /* the flag this confirmation belongs to */
+  uint32_t t_commit_ms; /* measured after the flag write and read-back */
+  uint32_t ac_wait_ms;  /* AC_FAIL wait accumulated over the boots of this attempt (Q-FW-11) */
+} cc_wd_att_t;
+#define CC_WD_AC_CKPT_MS 200 /* AC-wait checkpoint period (lower bound: never over-counts) */
 
 typedef struct {
   cc_wdp_state_t state;
   cc_wdf_t fail;
   cc_ms_t t_flag;
-  cc_ms_t t_wait_ac; /* when the step 1 read was deferred (AC_FAIL = 1) */
+  cc_ms_t t_wait_ac; /* when the step 1 read was deferred on this boot (AC_FAIL = 1) */
+  cc_ms_t ac_wait_base; /* AC_FAIL wait carried in from earlier boots of this attempt */
+  cc_ms_t ac_ckpt;      /* last persisted checkpoint (this boot's clock) */
   bool flag_found, flag_late;
   bool flag_invalid; /* this boot found a flag that failed validation (Q-FW-20) */
   bool interrupted; /* this boot found an interrupted attempt */

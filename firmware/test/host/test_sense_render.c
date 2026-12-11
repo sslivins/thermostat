@@ -1,5 +1,6 @@
 /* Terminal sense (§2.3) and the predicate split / rendering (§2.3, §2.3.2). */
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "control_core.h"
@@ -200,6 +201,92 @@ static void test_burst_validity(void) {
   TEST_ASSERT_EQUAL(CC_BV_LOW_ABS, cc_burst_validity(&SCFG, &b, 6.0f, 33.9f, 60));
 }
 
+/* Finding 2: non-finite samples are never evidence. Old behaviour: a NaN
+ * terminal sample was skipped, so an all-NaN terminal kept e_min = +Inf and
+ * classified POWERED; NaN also passed the step and rail checks. */
+static void test_nonfinite_samples(void) {
+  TEST_ASSERT_NOT_EQUAL(CC_PC_POWERED, cc_class_from_e(INFINITY, -INFINITY, 0.0f, true));
+  TEST_ASSERT_NOT_EQUAL(CC_PC_OFF, cc_class_from_e(NAN, NAN, NAN, true));
+  cc_burst_t b[12];
+  memset(b, 0, sizeof(b));
+  for (int i = 0; i < 12; i++) {
+    const float ph = 15.0f + 13.6f * (float)i;
+    const float v = 33.9f * sinf(ph * 3.14159265f / 180.0f);
+    b[i].v_r1 = b[i].v_r2 = v / 2.0f;
+    b[i].v_c1 = b[i].v_c2 = -v / 2.0f;
+    for (int t = 0; t < CC_NTERM; t++) b[i].v_t[t] = -v / 2.0f; /* every terminal at C: off */
+    b[i].v_t[CC_T_W1] = NAN;                                     /* W1 sample corrupt in every burst */
+    b[i].phase_deg = ph;
+  }
+  TEST_ASSERT_NOT_EQUAL(CC_BV_OK, cc_burst_validity(&SCFG, &b[5], 33.9f, 33.9f, 60));
+  cc_half_t h;
+  cc_half_classify(&SCFG, b, 12, 24.0f, 60, 100, &h);
+  TEST_ASSERT_NOT_EQUAL(CC_PC_POWERED, h.t[CC_T_W1].pc);
+  TEST_ASSERT_NOT_EQUAL(CC_PC_OFF, h.t[CC_T_W1].pc);
+  TEST_ASSERT_NOT_EQUAL(CC_PC_OFF, h.t[CC_T_Y1].pc); /* the burst is no evidence for any terminal */
+  TEST_ASSERT_FALSE(h.valid);
+  /* a NaN reference sample: the burst is invalid, not "within the rails" */
+  b[3].v_t[CC_T_W1] = 0.0f;
+  b[3].v_r2 = NAN;
+  TEST_ASSERT_NOT_EQUAL(CC_BV_OK, cc_burst_validity(&SCFG, &b[3], 33.9f, 33.9f, 60));
+  b[3].v_r2 = INFINITY;
+  TEST_ASSERT_NOT_EQUAL(CC_BV_OK, cc_burst_validity(&SCFG, &b[3], 33.9f, 33.9f, 60));
+}
+
+/* ---- predicate split (finding 14: independent expected outcomes) ----
+ * Hand-written from §2.3 "Derived predicates", not from the implementation:
+ *   not_energised = out in {off, open} and qualified
+ *   off_verified  = out = off and qualified (never open)
+ *   safe (TS_SAFE) = qualified, valid window, and (off, or open on a not-wired terminal)
+ *   open_ok       = configured, qualified, valid window, open
+ *   close_ok      = the interlock / close gate. */
+typedef struct {
+  cc_out_t o;
+  bool q, rv, cf, nw;
+  bool ne, ov, safe, open_ok, close_ok;
+} pred_row_t;
+
+static const pred_row_t PRED[] = {
+    /* out            q  rv cf nw   ne ov sf ok cl */
+    {CC_OUT_OFF,       1, 1, 1, 0,   1, 1, 1, 0, 1},
+    {CC_OUT_OFF,       1, 0, 1, 0,   1, 1, 0, 0, 0}, /* invalid window: not safe, still "off" by out */
+    {CC_OUT_OFF,       0, 1, 1, 0,   0, 0, 0, 0, 0},
+    {CC_OUT_OPEN,      1, 1, 1, 0,   1, 0, 0, 1, 1}, /* open_ok: closes, never "off" */
+    {CC_OUT_OPEN,      1, 1, 1, 1,   1, 0, 1, 1, 1}, /* not wired: TS_SAFE */
+    {CC_OUT_OPEN,      1, 1, 0, 0,   1, 0, 0, 0, 0}, /* unconfigured, wired: neither */
+    {CC_OUT_OPEN,      1, 0, 1, 0,   1, 0, 0, 0, 0}, /* one polarity only / invalid: blocks */
+    {CC_OUT_OPEN,      0, 1, 1, 0,   0, 0, 0, 0, 0},
+    {CC_OUT_FULL,      1, 1, 1, 0,   0, 0, 0, 0, 0},
+    {CC_OUT_HALF_POS,  1, 1, 1, 0,   0, 0, 0, 0, 0},
+    {CC_OUT_HALF_NEG,  1, 1, 1, 1,   0, 0, 0, 0, 0},
+    {CC_OUT_AMBIGUOUS, 1, 1, 1, 0,   0, 0, 0, 0, 0},
+    {CC_OUT_NO_AC,     1, 1, 1, 0,   0, 0, 0, 0, 0},
+    {CC_OUT_UNKNOWN,   1, 1, 1, 0,   0, 0, 0, 0, 0},
+    {CC_OUT_BENCH,     1, 1, 1, 0,   0, 0, 0, 0, 0},
+    {CC_OUT_NOT_PRESENT, 1, 1, 0, 0, 0, 0, 0, 0, 0},
+};
+
+static void test_predicate_table(void) {
+  static cc_core_t c;
+  for (size_t i = 0; i < sizeof(PRED) / sizeof(PRED[0]); i++) {
+    const pred_row_t *r = &PRED[i];
+    memset(&c, 0, sizeof(c));
+    c.qualified = r->q;
+    c.ch[CC_Y1].out = r->o;
+    c.ch[CC_Y1].raw_valid = r->rv;
+    c.cfg.configured[CC_Y1] = r->cf;
+    c.cfg.not_wired[CC_Y1] = r->nw;
+    char msg[32];
+    snprintf(msg, sizeof(msg), "row %u", (unsigned)i);
+    TEST_ASSERT_EQUAL_MESSAGE(r->ne, cc_not_energised(&c, CC_Y1), msg);
+    TEST_ASSERT_EQUAL_MESSAGE(!r->ne, cc_energised_or_unknown(&c, CC_Y1), msg);
+    TEST_ASSERT_EQUAL_MESSAGE(r->ov, cc_off_verified(&c, CC_Y1), msg);
+    TEST_ASSERT_EQUAL_MESSAGE(r->safe, cc_safe(&c, CC_Y1), msg);
+    TEST_ASSERT_EQUAL_MESSAGE(r->open_ok, cc_open_ok(&c, CC_Y1), msg);
+    TEST_ASSERT_EQUAL_MESSAGE(r->close_ok, cc_close_ok(&c, CC_Y1), msg);
+  }
+}
+
 /* ---- predicate split, exhaustive over out x qualified x raw_valid x configured x not_wired ---- */
 static void test_predicate_split_exhaustive(void) {
   static cc_core_t c;
@@ -221,8 +308,12 @@ static void test_predicate_split_exhaustive(void) {
             if (ov) TEST_ASSERT_TRUE(ne);
             TEST_ASSERT_EQUAL(ne, (o == CC_OUT_OFF || o == CC_OUT_OPEN) && q);
             TEST_ASSERT_EQUAL(!ne, cc_energised_or_unknown(&c, CC_W1));
-            /* close_ok = TS_SAFE || open_ok */
-            TEST_ASSERT_EQUAL(cc_safe(&c, CC_W1) || cc_open_ok(&c, CC_W1), cc_close_ok(&c, CC_W1));
+            /* close_ok: independent oracle in test_predicate_table; here only
+             * the spec's structural claims (nothing closes from an invalid
+             * window or unqualified sense; open closes only via open_ok or
+             * not-wired TS_SAFE) */
+            if (o == CC_OUT_OPEN && cf && !nw && q && rv) TEST_ASSERT_TRUE(cc_close_ok(&c, CC_W1));
+            if (o != CC_OUT_OFF && o != CC_OUT_OPEN) TEST_ASSERT_FALSE(cc_close_ok(&c, CC_W1));
             /* open counts as TS_SAFE only when configured as not wired */
             if (o == CC_OUT_OPEN && !nw) TEST_ASSERT_FALSE(cc_safe(&c, CC_W1));
             /* nothing is safe from an invalid window or unqualified sense */
@@ -261,6 +352,8 @@ int main(void) {
   RUN_TEST(test_sense_ref);
   RUN_TEST(test_ac_xcheck);
   RUN_TEST(test_burst_validity);
+  RUN_TEST(test_nonfinite_samples);
+  RUN_TEST(test_predicate_table);
   RUN_TEST(test_predicate_split_exhaustive);
   RUN_TEST(test_all_off);
   return UNITY_END();

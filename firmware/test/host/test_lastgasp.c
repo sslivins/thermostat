@@ -30,6 +30,17 @@ static void test_vstop_no_history(void) {
   TEST_ASSERT_FALSE(p.guaranteed);
 }
 
+/* Q-E17 (#3): V_STOP's energy term is 0.16 J for option E, an independent
+ * restatement of power v7.5 §3.2 with E_lb = 0.16 (not the 0.15 J constant). */
+static void test_vstop_e_lb_016(void) {
+  const float vm = 1.75f, v0 = 2.321f, cl = 8.98f;
+  const float vreq = sqrtf(vm * vm + 0.25f * (v0 * v0 - vm * vm));
+  cc_lg_params_t p;
+  cc_lg_params(true, 2.300f, cl * 1.1f, 25.0f, true, &p);
+  TEST_ASSERT_FLOAT_WITHIN(2e-5f, 0.16f / (cl * vm), p.v_stop - p.v_req - 0.020f);
+  TEST_ASSERT_FLOAT_WITHIN(1e-4f, vreq + 0.020f + 0.16f / (cl * vm), p.v_stop);
+}
+
 static void test_cold_and_degraded(void) {
   cc_lg_params_t warm, cold;
   cc_lg_params(true, 2.3f, 12.0f, 25.0f, true, &warm);
@@ -185,6 +196,7 @@ int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_vstop_worked_example);
   RUN_TEST(test_vstop_no_history);
+  RUN_TEST(test_vstop_e_lb_016);
   RUN_TEST(test_cold_and_degraded);
   RUN_TEST(test_vring);
   RUN_TEST(test_sequence_guaranteed);

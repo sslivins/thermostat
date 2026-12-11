@@ -174,17 +174,17 @@ static void test_flag_late_then_on_time_passes(void) {
 }
 
 /* Q-FW-20 race (lead): the evidence write lands late and power is lost
- * between that write and its erase. The flag left on flash is unsealed, so
- * the next boot rejects it: no pass, the attempt stays counted, a new
- * counted attempt starts. The erase was only cleanup. */
+ * right after it, so neither the late marker nor the erase lands. The
+ * attempts record still reads confirmed = 0 (written at step 1, before the
+ * flag existed), so the next boot rejects the flag: no pass, the attempt
+ * stays counted, a new counted attempt starts. The erase was only cleanup. */
 static void test_flag_race_reset_between_write_and_erase(void) {
   S.now = 800;
-  S.hw.write_delay_ms = 150;   /* attempts reset ->950, count ->1100, evidence ->1250 (late) */
-  S.hw.reset_after_writes = 3; /* power lost right after the evidence write lands */
+  S.hw.write_delay_ms = 150;   /* attempts reset ->950, count ->1100, flag ->1250 (late) */
+  S.hw.reset_after_writes = 3; /* power lost right after the flag write lands */
   cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON);
   TEST_ASSERT_TRUE(S.hw.power_cut);
   TEST_ASSERT_TRUE(S.hw.slot_len[CC_KEY_WD_FLAG * 2] > 0 || S.hw.slot_len[CC_KEY_WD_FLAG * 2 + 1] > 0);
-  /* the WDO / power return; flash state is what landed */
   wdo_fires();
   S.hw.power_cut = false;
   S.hw.write_delay_ms = 0;
@@ -201,45 +201,146 @@ static void test_flag_race_reset_between_write_and_erase(void) {
   TEST_ASSERT_EQUAL_UINT8(2, W.attempts); /* the failed attempt stayed counted */
 }
 
-/* Rewrite the committed flag of the current attempt (test helper). */
-static void tamper_flag(uint32_t t_commit, int attempt_delta) {
-  cc_wd_flag_t f;
-  TEST_ASSERT_EQUAL(CC_PR_OK, cc_rec_read(&S.hal, CC_KEY_WD_FLAG, CC_WD_FLAG_SCHEMA, &f, sizeof(f), NULL));
-  TEST_ASSERT_EQUAL_UINT8(1, f.committed);
-  TEST_ASSERT_EQUAL_UINT8(W.attempts, f.attempt);
-  f.t_commit_ms = t_commit;
-  f.attempt = (uint8_t)(f.attempt + attempt_delta);
-  TEST_ASSERT_EQUAL(CC_PR_OK, cc_rec_write(&S.hal, CC_KEY_WD_FLAG, CC_WD_FLAG_SCHEMA, &f, sizeof(f)));
+static cc_wd_att_t read_att(void) {
+  cc_wd_att_t a;
+  memset(&a, 0, sizeof(a));
+  TEST_ASSERT_EQUAL(CC_PR_OK, cc_rec_read(&S.hal, CC_KEY_WD_ATTEMPTS, CC_WD_ATT_SCHEMA, &a, sizeof(a), NULL));
+  return a;
 }
 
-/* A sealed flag whose commit time is later than 1.20 s is invalid on read. */
-static void test_flag_sealed_late_rejected(void) {
-  TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON));
-  tamper_flag(CC_WD_FLAG_COMMIT_MAX_MS + 1, 0);
+/* Finding 1: the bound is on the durable completion of the commit, measured
+ * after the write and its read-back. Cold boot writes: attempts := 0,
+ * attempts := 1, flag, confirmation; 100 ms each. Start 900 -> flag durable
+ * at exactly 1200 (on time, passes); start 901 -> 1201 (late, never passes). */
+static void boot_with_commit_at(cc_ms_t start) {
+  S.now = start;
+  S.hw.write_delay_ms = 100;
+  cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON);
+  S.hw.write_delay_ms = 0;
+}
+
+static void test_flag_commit_durable_1200_passes(void) {
+  boot_with_commit_at(900);
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, W.state);
+  TEST_ASSERT_FALSE(W.flag_late);
+  TEST_ASSERT_EQUAL_INT64(1200, W.t_flag);
+  const cc_wd_att_t a = read_att();
+  TEST_ASSERT_EQUAL_UINT8(1, a.confirmed);
+  TEST_ASSERT_EQUAL_UINT32(1200, a.t_commit_ms);
+  TEST_ASSERT_EQUAL_INT64(1300, S.now); /* the confirmation itself landed after 1.20 s: a measured fact */
   wdo_fires();
-  TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
-  TEST_ASSERT_TRUE(W.flag_invalid);
-  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_WD_FLAG_LATE, CC_WD_FLAG_COMMIT_MAX_MS + 1));
-  TEST_ASSERT_EQUAL_UINT8(2, W.attempts);
-  /* exactly at the limit is on time */
-  setUp();
-  TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON));
-  tamper_flag(CC_WD_FLAG_COMMIT_MAX_MS, 0);
-  wdo_fires();
+  S.now = 0;
   TEST_ASSERT_EQUAL(CC_WDP_PASS, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
 }
 
-/* A flag with no matching counted attempt is invalid on read. */
-static void test_flag_attempt_mismatch_rejected(void) {
-  TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON));
-  tamper_flag(100, -1); /* a flag of attempt 0: no such counted attempt */
+static void test_flag_commit_durable_1201_never_passes(void) {
+  boot_with_commit_at(901);
+  TEST_ASSERT_TRUE(W.flag_late);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_WD_FLAG_LATE, 1201));
+  TEST_ASSERT_EQUAL_UINT8(0, read_att().confirmed);
+  TEST_ASSERT_EQUAL_UINT8(1, read_att().late);
   wdo_fires();
-  TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+  S.now = 0;
+  TEST_ASSERT_NOT_EQUAL(CC_WDP_PASS, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+  TEST_ASSERT_TRUE(W.flag_late);
+  TEST_ASSERT_EQUAL_UINT8(2, W.attempts);
+  TEST_ASSERT_FALSE(S.hw.arm && W.state == CC_WDP_PASS);
+}
+
+/* Finding 1: an on-time flag whose confirmation never lands (WDO or power
+ * cut right after the flag write) is not evidence. Independent of cleanup:
+ * nothing after the flag write lands. */
+static void test_flag_confirmation_cut_rejected(void) {
+  S.now = 900;
+  S.hw.write_delay_ms = 100;
+  S.hw.reset_after_writes = 3; /* att0, att1, flag land; the confirmation is lost */
+  cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON);
+  TEST_ASSERT_TRUE(S.hw.power_cut);
+  wdo_fires();
+  S.hw.power_cut = false;
+  S.hw.write_delay_ms = 0;
+  S.now = 0;
+  TEST_ASSERT_NOT_EQUAL(CC_WDP_PASS, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
   TEST_ASSERT_TRUE(W.flag_invalid);
-  TEST_ASSERT_NOT_EQUAL(CC_WDP_PASS, W.state);
   TEST_ASSERT_EQUAL_UINT8(2, W.attempts);
 }
 
+/* Finding 1: a flag record alone (even with valid content) grants nothing
+ * without the confirmation of the same counted attempt and proof_seq. */
+static void test_flag_needs_matching_confirmation(void) {
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON));
+  cc_wd_att_t a = read_att();
+  TEST_ASSERT_EQUAL_UINT8(1, a.confirmed);
+  a.proof_seq += 1; /* a confirmation of another flag */
+  TEST_ASSERT_EQUAL(CC_PR_OK, cc_rec_write(&S.hal, CC_KEY_WD_ATTEMPTS, CC_WD_ATT_SCHEMA, &a, sizeof(a)));
+  wdo_fires();
+  TEST_ASSERT_NOT_EQUAL(CC_WDP_PASS, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+  TEST_ASSERT_TRUE(W.flag_invalid);
+  /* a confirmation whose recorded commit time is late */
+  setUp();
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON));
+  a = read_att();
+  a.t_commit_ms = CC_WD_FLAG_COMMIT_MAX_MS + 1;
+  TEST_ASSERT_EQUAL(CC_PR_OK, cc_rec_write(&S.hal, CC_KEY_WD_ATTEMPTS, CC_WD_ATT_SCHEMA, &a, sizeof(a)));
+  wdo_fires();
+  TEST_ASSERT_NOT_EQUAL(CC_WDP_PASS, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_WD_FLAG_LATE, CC_WD_FLAG_COMMIT_MAX_MS + 1));
+  /* a flag of attempt 0: no such counted attempt */
+  setUp();
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON));
+  cc_wd_flag_t f;
+  TEST_ASSERT_EQUAL(CC_PR_OK, cc_rec_read(&S.hal, CC_KEY_WD_FLAG, CC_WD_FLAG_SCHEMA, &f, sizeof(f), NULL));
+  f.attempt = 0;
+  TEST_ASSERT_EQUAL(CC_PR_OK, cc_rec_write(&S.hal, CC_KEY_WD_FLAG, CC_WD_FLAG_SCHEMA, &f, sizeof(f)));
+  wdo_fires();
+  TEST_ASSERT_NOT_EQUAL(CC_WDP_PASS, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+  TEST_ASSERT_TRUE(W.flag_invalid);
+  TEST_ASSERT_EQUAL_UINT8(2, W.attempts);
+}
+
+/* Finding 4: an unreadable PROOF_ATTEMPTS record is an NVS failure, never 0. */
+static void test_attempts_unreadable_is_nvs(void) {
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON));
+  S.hw.arm = false; /* MCU-only reset */
+  S.hw.read_io[CC_KEY_WD_ATTEMPTS * 2] = true;
+  S.hw.read_io[CC_KEY_WD_ATTEMPTS * 2 + 1] = true;
+  TEST_ASSERT_EQUAL(CC_WDP_FAILED, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+  TEST_ASSERT_EQUAL(CC_WDF_NVS, W.fail);
+  TEST_ASSERT_EQUAL_UINT(1, S.hw.pulses[CC_PIN_ARM_SET]); /* no new arming */
+}
+
+/* Finding 4: losing flash access during the flag erase is not an erase. */
+static void test_flag_erase_loses_access(void) {
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON));
+  wdo_fires();
+  S.hw.erase_loses_access = true;
+  TEST_ASSERT_EQUAL(CC_WDP_FAILED, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+  TEST_ASSERT_EQUAL(CC_WDF_NVS, W.fail);
+}
+
+/* Q-FW-11 / finding 8: AC_FAIL stuck 1 under the real cadence. Kicks are
+ * withheld while waiting, so a WDO resets the MCU every <= 1.84 s; the wait
+ * is carried across those boots and the ruled outcome is F_AC_SENSE (not
+ * F_WDT_SELFTEST from exhausted attempts). */
+static void test_ac_fail_stuck_across_wdos(void) {
+  S.w.ac_fail = true;
+  cc_wdp_state_t st = cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON);
+  int boots = 1;
+  while (st == CC_WDP_WAIT_AC && boots < 40) {
+    /* this boot: polled every 10 ms from 100 ms until the WDO at 1840 ms */
+    for (cc_ms_t t = 100; t < 1840 && st == CC_WDP_WAIT_AC; t += 10) st = cc_wdp_poll(&W, &S.hal, t);
+    if (st != CC_WDP_WAIT_AC) break;
+    wdo_fires();
+    S.now = 0;
+    st = cc_wdp_boot(&W, &S.hal, CC_RST_OTHER);
+    boots++;
+  }
+  TEST_ASSERT_EQUAL(CC_WDP_FAILED, st);
+  TEST_ASSERT_EQUAL(CC_WDF_AC_SENSE, W.fail);
+  TEST_ASSERT_EQUAL_UINT8(1, W.attempts); /* one counted attempt, the failed one */
+  TEST_ASSERT_TRUE(boots >= 6 && boots <= 8); /* >= 10 s of wait at 1.74 s per boot, checkpointed */
+  TEST_ASSERT_EQUAL_UINT(0, S.hw.pulses[CC_PIN_ARM_SET]);
+}
 /* Q-FW-11 (lead): AC_FAIL still 1 after 10 s -> failed attempt, F_AC_SENSE. */
 static void test_ac_fail_stuck_10s(void) {
   S.now = 500;
@@ -330,8 +431,13 @@ int main(void) {
   RUN_TEST(test_flag_late_after_write_erased_and_bounded);
   RUN_TEST(test_flag_late_then_on_time_passes);
   RUN_TEST(test_flag_race_reset_between_write_and_erase);
-  RUN_TEST(test_flag_sealed_late_rejected);
-  RUN_TEST(test_flag_attempt_mismatch_rejected);
+  RUN_TEST(test_flag_commit_durable_1200_passes);
+  RUN_TEST(test_flag_commit_durable_1201_never_passes);
+  RUN_TEST(test_flag_confirmation_cut_rejected);
+  RUN_TEST(test_flag_needs_matching_confirmation);
+  RUN_TEST(test_attempts_unreadable_is_nvs);
+  RUN_TEST(test_flag_erase_loses_access);
+  RUN_TEST(test_ac_fail_stuck_across_wdos);
   RUN_TEST(test_ac_fail_stuck_10s);
   RUN_TEST(test_wdo_never_arrives);
   RUN_TEST(test_arm_set_needs_reqs_low);

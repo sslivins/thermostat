@@ -142,13 +142,15 @@ static void test_soak_demand(void) {
   for (uint32_t seed = 201; seed <= 206; seed++) soak(seed * 3266489917u, HOURS(4), true, true, false, CC_PROFILE_DEMAND);
 }
 
-/* P4: with Rh_sw ambiguous through every proof, one failed proof, then proof_hold;
- * one automatic lift per 24 h of op_time; its proof fails too -> installer only.
- * Dips (new epochs) never earn another attempt while proof_hold is set. */
+/* P4 (finding 7, lead ruling): a proof epoch starts at admission and ends
+ * only at a proof_hold lift. Oracle: failed proof pulses per lift-delimited
+ * epoch <= 1, and no lift without two eligible probes since the previous
+ * lift. With Rh_sw ambiguous through every proof: one failed proof, then
+ * proof_hold; one automatic lift per 24 h of op_time; its proof fails too
+ * -> installer only. AC dips never delimit an epoch. */
 static void test_one_failed_proof_per_epoch(void) {
   sim_init(&S, true, true, true, CC_PROFILE_DIRECT);
-  unsigned rises_at_epoch_start = 0;
-  uint32_t epoch = S.core.epoch;
+  unsigned rises_at_lift = 0, probes_at_lift = 0, lifts = 0;
   unsigned max_in_epoch = 0;
   for (cc_ms_t t = 0; t < HOURS(3); t += 100) {
     S.w.force_amb[CC_T_RHSW] = (S.core.master == CC_M_PROVING);
@@ -156,16 +158,19 @@ static void test_one_failed_proof_per_epoch(void) {
     const cc_ms_t ph = S.now % (40 * 60 * 1000);
     S.w.ac_fail = ph >= 30 * 60 * 1000 && ph < 30 * 60 * 1000 + 400;
     sim_step(&S);
-    if (S.core.epoch != epoch) {
-      epoch = S.core.epoch;
-      rises_at_epoch_start = S.hw.m_rises;
+    if (S.hw.lifts != lifts) {
+      lifts = S.hw.lifts;
+      TEST_ASSERT_TRUE_MESSAGE(S.hw.lift_probes_ok - probes_at_lift >= 2, "lift without two eligible probes");
+      rises_at_lift = S.hw.m_rises;
+      probes_at_lift = S.hw.lift_probes_ok;
     }
-    const unsigned n = S.hw.m_rises - rises_at_epoch_start;
+    const unsigned n = S.hw.m_rises - rises_at_lift;
     if (n > max_in_epoch) max_in_epoch = n;
   }
   TEST_ASSERT_TRUE(S.core.epoch >= 4);
+  TEST_ASSERT_EQUAL_UINT_MESSAGE(1, S.hw.lifts, "one automatic lift in 3 h");
   TEST_ASSERT_EQUAL_UINT_MESSAGE(2, S.hw.m_rises, "one failed proof + one lifted retry in 3 h");
-  TEST_ASSERT_TRUE_MESSAGE(max_in_epoch <= 2, "more than one failed proof plus one lift in an epoch");
+  TEST_ASSERT_TRUE_MESSAGE(max_in_epoch <= 1, "more than one failed proof in a lift-delimited epoch");
   TEST_ASSERT_EQUAL_UINT8(1, S.core.gate.proof_hold);
   TEST_ASSERT_EQUAL_UINT8(1, S.core.gate.ph_installer_only);
   TEST_ASSERT_EQUAL_UINT(0, S.hw.viol_m_without_resv);

@@ -47,6 +47,15 @@ static void cfg_normalise(cc_cfg_t *f) {
   if (f->t_interlock_ms && f->t_interlock_ms < CC_T_INTERLOCK_MS) f->t_interlock_ms = CC_T_INTERLOCK_MS;
 }
 static cc_ch_t other_wy(cc_ch_t ch) { return ch == CC_W1 ? CC_Y1 : CC_W1; }
+/* §3.7 (finding 5): CHANGEOVER counts from the other channel's latest
+ * plausible dropout, which is its restart origin (later than or equal to the
+ * command time of its last end). Unconfigured: no changeover. */
+static cc_ms_t changeover_origin(const cc_core_t *c, cc_ch_t o) {
+  if (!c->cfg.configured[o]) return CC_NEVER;
+  const cc_chan_t *h = &c->ch[o];
+  if (h->last_end != CC_NEVER && h->last_end > h->origin) return h->last_end;
+  return h->origin;
+}
 static bool calling(const cc_chan_t *h) { return h->call == CC_CALL_CALLING || h->call == CC_CALL_ENDING; }
 
 bool cc_core_k_has(const cc_core_t *c, cc_ch_t ch) { return c->gate.k[ch].in_k != 0; }
@@ -86,14 +95,50 @@ static bool gate_flush(cc_core_t *c) {
   return true;
 }
 
-/* op_time checkpoint + daily-test time (Q-FW-30). Not a fault record: a
- * failure is logged and retried at the next checkpoint. */
+/* op_time checkpoint + daily-test time (Q-FW-30) + Y1 start history
+ * (finding 12). Not a fault record: a failure is logged and retried after
+ * CC_OP_RETRY_MS rather than a full checkpoint interval. */
+#define CC_OP_RETRY_MS (60 * 1000)
+static void counters_snapshot(const cc_core_t *c, cc_counters_rec_t *cr) {
+  memset(cr, 0, sizeof(*cr));
+  cr->op_time = cc_core_op_time(c);
+  cr->daily_last_op = c->daily_last_op;
+  cr->y1_n = c->y1_nstarts;
+  for (unsigned i = 0; i < c->y1_nstarts && i < CC_Y1_RING; i++) cr->y1_starts[i] = c->y1_starts[i];
+}
 static void counters_persist(cc_core_t *c) {
   c->op_persist_last = c->now;
   if (c->power == CC_POWER_LOST || c->power == CC_POWER_SHUTDOWN) return;
-  const cc_counters_rec_t cr = {.op_time = cc_core_op_time(c), .daily_last_op = c->daily_last_op};
+  cc_counters_rec_t cr;
+  counters_snapshot(c, &cr);
   const cc_pr_t r = cc_rec_write(c->hal, CC_KEY_COUNTERS, CC_COUNTERS_SCHEMA, &cr, sizeof(cr));
-  if (r != CC_PR_OK) logev(c, CC_LOG_OP_PERSIST_FAIL, CC_KEY_COUNTERS, r);
+  if (r != CC_PR_OK) {
+    logev(c, CC_LOG_OP_PERSIST_FAIL, CC_KEY_COUNTERS, r);
+    c->op_persist_last = c->now - CC_OP_PERSIST_MS + CC_OP_RETRY_MS;
+  }
+}
+
+/* A CRC-valid record is still bounded before any arithmetic (finding 12). */
+bool cc_counters_valid(const cc_counters_rec_t *r) {
+  if (r->op_time < 0 || r->op_time > CC_OP_TIME_MAX_MS) return false;
+  if (r->daily_last_op < -(int64_t)CC_OP_DAY_MS || r->daily_last_op > r->op_time) return false;
+  if (r->y1_n > CC_Y1_RING) return false;
+  for (uint32_t i = 0; i < r->y1_n; i++) {
+    if (r->y1_starts[i] < 0 || r->y1_starts[i] > r->op_time) return false;
+    if (i > 0 && r->y1_starts[i] < r->y1_starts[i - 1]) return false;
+  }
+  return true;
+}
+
+void cc_core_counters_snapshot(const cc_core_t *c, cc_counters_rec_t *out) { counters_snapshot(c, out); }
+
+cc_pr_t cc_counters_merge_shutdown(const cc_hal_t *hal, const cc_counters_rec_t *snap) {
+  if (!cc_counters_valid(snap)) return CC_PR_CORRUPT;
+  cc_counters_rec_t cur;
+  const cc_pr_t r = cc_rec_read(hal, CC_KEY_COUNTERS, CC_COUNTERS_SCHEMA, &cur, sizeof(cur), NULL);
+  if (r == CC_PR_IO) return r;
+  if (r == CC_PR_OK && cc_counters_valid(&cur) && cur.op_time >= snap->op_time) return CC_PR_OK;
+  return cc_rec_write(hal, CC_KEY_COUNTERS, CC_COUNTERS_SCHEMA, snap, sizeof(*snap));
 }
 
 static cc_cls_t cls_of_ts(cc_ts_t t) {
@@ -240,6 +285,17 @@ void cc_core_init(cc_core_t *c, const cc_hal_t *hal, const cc_cfg_t *cfg, const 
   c->user = *user;
   c->now = hal->now_ms(hal->ctx);
   c->boot_ms = c->now;
+  /* finding 11: the persisted frost setpoint is checked at boot: below the
+   * floor runs at the floor, above the range (corrupt) at the default, A15 */
+  {
+    bool a15 = false;
+    const cc_c10_t eff = cc_frost_boot_value(c->cfg.frost_sp, &a15);
+    if (a15) {
+      c->a15_frost = true;
+      logev(c, CC_LOG_A15_FROST_SP, c->cfg.frost_sp, eff);
+      c->cfg.frost_sp = eff;
+    }
+  }
   c->epoch = 1;
   c->power = cfg->dc_injected ? CC_POWER_DC_INJECTED : CC_POWER_OK;
   c->master = CC_M_OPEN;
@@ -253,6 +309,10 @@ void cc_core_init(cc_core_t *c, const cc_hal_t *hal, const cc_cfg_t *cfg, const 
   c->last_window_t_start = CC_NEVER;
   c->last_class_ms = c->now;
   c->ph_last_probe = CC_NEVER;
+  c->ph_qual_since = CC_NEVER;
+  c->daily_retry_at = CC_NEVER;
+  c->acf_clear_since = CC_NEVER;
+  c->hz_from = CC_NEVER;
   c->x_t0 = c->amb_t0 = CC_NEVER;
   c->recheck_last = c->now;
   c->op_persist_last = c->now;
@@ -289,14 +349,18 @@ void cc_core_init(cc_core_t *c, const cc_hal_t *hal, const cc_cfg_t *cfg, const 
     c->e8_nvs = true; /* unreadable fault record: row 3 */
     logev(c, CC_LOG_FAULT, 8, -1);
   }
-  /* op_time and the daily master test (Q-FW-30: persisted; a boot is not a
-   * daily test). Absent = first power-up: op_time and the 24 h period start
-   * now. Unreadable: op_time restarts at 0 and the daily test is due now. */
+  /* op_time, the daily master test and the Y1 start history (Q-FW-30;
+   * finding 12: bounded before use). Absent = first power-up: op_time and the
+   * 24 h period start now, no starts. Unreadable or out of bounds: op_time
+   * restarts at 0, the daily test is due now, and Y_CYCLES is taken as
+   * spent (conservative: no Y1 start for one window). */
   cc_counters_rec_t cr;
   const cc_pr_t rc = cc_rec_read(hal, CC_KEY_COUNTERS, CC_COUNTERS_SCHEMA, &cr, sizeof(cr), NULL);
-  if (rc == CC_PR_OK && cr.op_time >= 0 && cr.daily_last_op <= cr.op_time) {
+  if (rc == CC_PR_OK && cc_counters_valid(&cr)) {
     c->op_base = cr.op_time;
     c->daily_last_op = cr.daily_last_op;
+    c->y1_nstarts = cr.y1_n;
+    for (uint32_t i = 0; i < cr.y1_n; i++) c->y1_starts[i] = cr.y1_starts[i];
   } else if (rc == CC_PR_ABSENT) {
     c->op_base = 0;
     c->daily_last_op = 0;
@@ -304,9 +368,15 @@ void cc_core_init(cc_core_t *c, const cc_hal_t *hal, const cc_cfg_t *cfg, const 
   } else {
     c->op_base = 0;
     c->daily_last_op = -(int64_t)CC_OP_DAY_MS;
-    logev(c, CC_LOG_OP_PERSIST_FAIL, CC_KEY_COUNTERS, rc);
+    c->y1_nstarts = CC_Y_CYCLES_MAX;
+    for (unsigned i = 0; i < CC_Y_CYCLES_MAX; i++) c->y1_starts[i] = 0;
+    logev(c, CC_LOG_OP_PERSIST_FAIL, CC_KEY_COUNTERS, rc == CC_PR_OK ? CC_PR_CORRUPT : rc);
     counters_persist(c);
   }
+  /* the persisted auto-lift time is bounded the same way: out of range is
+   * taken as "used now" (no automatic lift for 24 h of op_time) */
+  if (c->gate.ph_auto_lift_op != -1 && (c->gate.ph_auto_lift_op < 0 || c->gate.ph_auto_lift_op > c->op_base))
+    c->gate.ph_auto_lift_op = c->op_base;
   resv_check(c, true);
 }
 
@@ -326,10 +396,42 @@ void cc_core_set_user(cc_core_t *c, const cc_user_t *user) {
   c->full_tick_req = true;
 }
 
+/* Install a configuration whose stop has been taken (finding 10). */
+static void cfg_install(cc_core_t *c, const cc_cfg_t *nf) {
+  const bool hz_changed = nf->mains_hz != c->cfg.mains_hz;
+  const bool dc_changed = nf->dc_injected != c->cfg.dc_injected;
+  c->cfg = *nf;
+  for (int i = 0; i < CC_NCH; i++) {
+    if (!c->cfg.configured[i]) c->ch[i].out = CC_OUT_NOT_PRESENT;
+    else if (c->ch[i].out == CC_OUT_NOT_PRESENT) c->ch[i].out = CC_OUT_UNKNOWN;
+  }
+  /* the power mode follows dc_injected at the transition, as at init */
+  if (dc_changed && (c->power == CC_POWER_OK || c->power == CC_POWER_DC_INJECTED))
+    c->power = c->cfg.dc_injected ? CC_POWER_DC_INJECTED : CC_POWER_OK;
+  if (hz_changed) {
+    /* T_BLANK / T_PROOF / windows follow mains_hz: no old-frequency window
+     * is evidence after the change; sense re-qualifies on new windows. */
+    c->hz_from = c->now;
+    c->qualified = false;
+    c->qual_since = CC_NEVER;
+  }
+}
+
+static bool cfg_busy(const cc_core_t *c) { return c->master == CC_M_PROVING || c->master == CC_M_CHECK; }
+
 bool cc_core_set_cfg(cc_core_t *c, const cc_cfg_t *cfg_in) {
   cc_cfg_t nf = *cfg_in;
   cfg_normalise(&nf);
-  const cc_cfg_t *o = &c->cfg;
+  /* finding 11: a frost setpoint outside 5..11.7 C is refused at the control
+   * boundary; the configuration in force (and its protection) is kept */
+  if (cc_frost_validate_c10(CC_ROLE_INSTALLER, nf.frost_sp) != CC_SET_OK) {
+    c->cfg_rejects++;
+    logev(c, CC_LOG_CONFIG_REJECTED, 64, nf.frost_sp);
+    return false;
+  }
+  c->a15_frost = false; /* a valid value is in force again */
+  /* compared with the configuration that will be in force */
+  const cc_cfg_t *o = c->cfg_next_valid ? &c->cfg_next : &c->cfg;
   int32_t changed = 0;
   if (nf.profile != o->profile) changed |= 1;
   for (int i = 0; i < CC_NCH; i++)
@@ -342,53 +444,63 @@ bool cc_core_set_cfg(cc_core_t *c, const cc_cfg_t *cfg_in) {
     changed |= 16;
   if (nf.t_interlock_ms != o->t_interlock_ms || nf.changeover_ms != o->changeover_ms) changed |= 32;
   if (nf.frost_enabled != o->frost_enabled || nf.frost_sp != o->frost_sp) changed |= 64;
-  const uint16_t hz = o->mains_hz;
-  const uint16_t hz_want = c->mains_hz_next ? c->mains_hz_next : hz;
-  if (nf.mains_hz != hz_want || nf.board_probe_qualified != o->board_probe_qualified) changed |= 128;
-  c->cfg = nf; /* fan overrun, A13 and dew point apply without a stop */
-  /* T_BLANK / T_PROOF follow mains_hz: a new value applies at the re-close,
-   * never inside a running proof or check. */
-  c->cfg.mains_hz = hz;
-  c->mains_hz_next = nf.mains_hz != hz ? nf.mains_hz : 0;
+  if (nf.mains_hz != o->mains_hz || nf.board_probe_qualified != o->board_probe_qualified) changed |= 128;
   c->full_tick_req = true;
-  if (!changed) return false;
+  if (!changed && !c->cfg_next_valid) {
+    c->cfg = nf; /* fan overrun, A13 and dew point apply without a stop */
+    return false;
+  }
+  if (!changed) {
+    c->cfg_next = nf; /* preferences ride with the staged configuration */
+    return false;
+  }
   /* Q-FW-29: protective stop (§3.4 precedence 5: every call off at once,
    * min-run ignored; min-off and CHANGEOVER count from the stop), then normal
    * re-admission through the close procedure with R_ADMISSION cause check.
    * No restart. heat_on_master is vetoed (configuration change) until the
-   * re-close; a wiring/profile/board change also returns to commissioning. */
+   * re-close; a wiring/profile/board change also returns to commissioning.
+   * Finding 10: during a proof or check the whole new configuration waits
+   * for the clean boundary (a heat_on_master proof is vetoed: non-pass). */
   logev(c, CC_LOG_CONFIG_CHANGE, changed, 0);
   if (changed & (1 | 2 | 4 | 8)) c->user.control = CC_CONTROL_COMMISSIONING;
   c->cfg_reclose_pending = true;
   drop_all_calls(c, CC_R_NOT_READY);
-  for (int i = 0; i < CC_NCH; i++) {
-    if (!c->cfg.configured[i]) c->ch[i].out = CC_OUT_NOT_PRESENT;
-    else if (c->ch[i].out == CC_OUT_NOT_PRESENT) c->ch[i].out = CC_OUT_UNKNOWN;
+  if (cfg_busy(c) || c->cfg_next_valid) {
+    c->cfg_next = nf;
+    c->cfg_next_valid = true;
+  } else {
+    cfg_install(c, &nf);
   }
   return true;
 }
 
 /* Q-FW-29: resolve a pending configuration re-close once no proof or check
- * is running. A closed master opens (CC_MOPEN_CONFIG) and re-closes through
- * the close procedure as a check close (R_ADMISSION cause check). */
+ * is running. The staged configuration is installed, and whatever the master
+ * was doing (closed, admitting, probing, or open for a non-fault reason) the
+ * next close is a fresh check close from t0 (R_ADMISSION cause check). A
+ * master held open by a fault row keeps its own release path. */
 static void open_master(cc_core_t *c, cc_mopen_t why, cc_cause_t cause);
+static bool row3(const cc_core_t *c);
 static void cfg_reclose_step(cc_core_t *c) {
   if (!c->cfg_reclose_pending) return;
-  if (c->master == CC_M_PROVING || c->master == CC_M_CHECK) return; /* finish first */
+  if (cfg_busy(c)) return; /* finish first */
   c->cfg_reclose_pending = false;
-  if (c->mains_hz_next) {
-    c->cfg.mains_hz = c->mains_hz_next;
-    c->mains_hz_next = 0;
+  if (c->cfg_next_valid) {
+    c->cfg_next_valid = false;
+    cfg_install(c, &c->cfg_next);
   }
-  if (c->master == CC_M_CLOSED || c->master == CC_M_CLOSED_HOM) {
-    open_master(c, CC_MOPEN_CONFIG, CC_CAUSE_NONE);
+  const bool was_closed = c->master == CC_M_CLOSED || c->master == CC_M_CLOSED_HOM;
+  if (c->master != CC_M_OPEN || c->cl != CC_CL_IDLE) open_master(c, CC_MOPEN_CONFIG, CC_CAUSE_NONE);
+  /* close types with their own stronger prerequisite keep it (ARM loss ->
+   * ac_return, trust_return, installer_clear, released) */
+  const bool own_path = !was_closed && (c->ctype == CC_CT_INSTALLER_CLEAR || c->ctype == CC_CT_AC_RETURN ||
+                                        c->ctype == CC_CT_TRUST_RETURN || c->ctype == CC_CT_RELEASED);
+  const bool fault_held = row3(c) || c->gate.master_open || c->gate.proof_hold;
+  if (!own_path && !fault_held) {
     c->ctype = CC_CT_RECHECK;
     c->pending_recheck = true;
-  } else if (c->cl != CC_CL_IDLE) {
-    open_master(c, CC_MOPEN_CONFIG, CC_CAUSE_NONE); /* a close in progress restarts from t0 */
   }
 }
-
 bool cc_core_probe_gates_close(const cc_core_t *c) {
   const bool load_ok =
       c->gate.y1_load == CC_Y1LOAD_CONTACTOR_QUALIFIED || c->gate.y1_restart_protection != 0;
@@ -455,7 +567,13 @@ static void power_step(cc_core_t *c, const cc_in_t *in, cc_ms_t dt) {
   const cc_status_t *st = &in->st;
   const bool xcheck = c->have_frame && c->frame.ac_xcheck_lost;
   c->ac_loss = (in->status_ok && st->ac_fail) || xcheck;
-
+  /* AC_FAIL read clear (finding 8): the `ac_return` close prerequisite
+   * (AC_FAIL clear >= 1 s) for every ARM loss, not only after `lost`. */
+  if (in->status_ok && !c->ac_loss) {
+    if (c->acf_clear_since == CC_NEVER) c->acf_clear_since = c->now;
+  } else {
+    c->acf_clear_since = CC_NEVER;
+  }
   /* F_HOLD_TIMER (E6): HOLD_TRIP with accumulated AC_FAIL well under 1.30 s (Q-FW-10). */
   if (in->status_ok && st->ac_fail) c->acf_accum_ms += dt;
   if (in->status_ok && st->hold_trip && c->acf_accum_ms < CC_HOLD_TIMER_MIN_MS && !c->f_hold_timer) {
@@ -498,6 +616,15 @@ static void power_step(cc_core_t *c, const cc_in_t *in, cc_ms_t dt) {
         c->lost_at = c->now;
         c->ac_clear_since = CC_NEVER;
         c->dips++;
+        {
+          /* Last-gasp V0 / RING_VALID come from the means before the AC_FAIL
+           * edge (§2.4; finding 13), frozen here so the ride-through samples
+           * never replace them. A loss seen only by the frame cross-check, or
+           * an edge time that is missing or implausible, has no history. */
+          const bool edge_ok = in->acf_edge_valid && in->status_ok && st->ac_fail && in->acf_edge_ms <= c->now &&
+                               c->now - in->acf_edge_ms <= CC_ACF_EDGE_MAX_AGE_MS;
+          cc_vring_snapshot_before(&c->vring, edge_ok ? in->acf_edge_ms : CC_NEVER, &c->vring_loss);
+        }
         /* 1. drop REQ_Y1; WAITING (R_MIN_OFF, power_dip). Origins move to the AC return (§3.7). */
         end_call(c, CC_Y1, CC_MO_POWER_DIP, CC_CALL_WAITING, CC_R_MIN_OFF);
         c->ch[CC_Y1].mo_cause = CC_MO_POWER_DIP;
@@ -528,7 +655,9 @@ static void power_step(cc_core_t *c, const cc_in_t *in, cc_ms_t dt) {
       }
       break;
     case CC_POWER_LOST:
-      if (!c->ac_loss) {
+      /* AC return needs a status read that shows AC_FAIL = 0: a failed read is
+       * never taken as AC return (finding 5); it counts as still lost. */
+      if (!c->ac_loss && in->status_ok) {
         if (c->ac_clear_since == CC_NEVER) c->ac_clear_since = c->now;
         if (c->now - c->ac_clear_since >= CC_AC_CLEAR_MIN_MS) {
           /* Dip ends (§2.4): epoch++, proof_resv check, demand re-evaluated. */
@@ -539,6 +668,8 @@ static void power_step(cc_core_t *c, const cc_in_t *in, cc_ms_t dt) {
           c->acf_accum_ms = 0;
           for (int i = 0; i < CC_NCH; i++) {
             if (c->ch[i].mo_cause != CC_MO_FAULT) c->ch[i].mo_cause = CC_MO_POWER_DIP;
+            /* §3.7 dip row: the origin is the AC return (AC_FAIL clear), never earlier */
+            if (c->ch[i].origin < c->ac_clear_since) c->ch[i].origin = c->ac_clear_since;
           }
           resv_check(c, false);
           if (c->master == CC_M_OPEN) c->ctype = CC_CT_AC_RETURN;
@@ -569,7 +700,7 @@ static void power_step(cc_core_t *c, const cc_in_t *in, cc_ms_t dt) {
           }
           cc_lg_params_t p;
           float v0 = 0.0f;
-          const bool rv = cc_vring_valid(&c->vring) && cc_vring_v0(&c->vring, &v0);
+          const bool rv = cc_vring_valid(&c->vring_loss) && cc_vring_v0(&c->vring_loss, &v0);
           cc_lg_params(rv, v0, in->c_est, in->cell_ntc_c, in->holdup_ready && !in->holdup_degraded, &p);
           if (!rv) logev(c, CC_LOG_LG_NO_HISTORY, 0, 0);
           if (!p.guaranteed) logev(c, CC_LOG_LG_NOT_GUARANTEED, 0, 0);
@@ -635,12 +766,29 @@ static bool in_blank(const cc_core_t *c, int term) {
   return c->frame.t_start < lc + t_blank(c);
 }
 
+/* A frame is evidence only if it is complete, newer than the last one used
+ * and fresh: it ended no more than CC_CLASS_MAX_AGE_MS ago and not in the
+ * future (review finding 2; §1.3 "a terminal classification ran within
+ * 200 ms"). Anything else is no window: sense is unqualified and nothing
+ * old is re-used as current evidence. */
+static bool frame_acceptable(const cc_core_t *c, const cc_in_t *in, cc_ms_t now) {
+  const cc_sense_frame_t *f = in->frame;
+  if (!f || !f->complete) return false;
+  if (c->last_window_t_start != CC_NEVER && f->t_start <= c->last_window_t_start) return false;
+  if (f->t_end > now || now - f->t_end > CC_CLASS_MAX_AGE_MS) return false;
+  /* finding 10: a window at the old mains frequency is never evidence */
+  if (f->mains_hz != c->cfg.mains_hz) return false;
+  if (c->hz_from != CC_NEVER && f->t_start < c->hz_from) return false;
+  return true;
+}
+
 static void sense_step(cc_core_t *c, const cc_in_t *in) {
-  if (in->frame && in->frame->complete) {
+  if (c->win_new) {
     c->frame = *in->frame;
-    c->have_frame = true;
     c->last_window_t_start = in->frame->t_start;
+    c->last_class_ms = c->now; /* only a valid new classification counts (§1.3) */
   }
+  c->have_frame = c->win_new; /* a stale, repeated or missing frame is no window */
   c->f_sense_ref = c->have_frame && c->frame.f_sense_ref;
   const cc_term_win_t *rh = &c->frame.t[CC_T_RHSW];
   c->rh_valid = c->have_frame && rh->valid[0] && rh->valid[1];
@@ -662,6 +810,7 @@ static void sense_step(cc_core_t *c, const cc_in_t *in) {
     rb = true;
     for (int i = 0; i < CC_NCH; i++)
       if (c->hal->read_pin(c->hal->ctx, REQ_PIN[i]) != c->ch[i].drv) rb = false;
+    if (c->hal->read_pin(c->hal->ctx, CC_PIN_REQ_M) != c->m_cmd) rb = false; /* REQ_M too (finding 2) */
   }
   c->readback_ok = rb;
 
@@ -682,6 +831,12 @@ static void sense_step(cc_core_t *c, const cc_in_t *in) {
   if (c->qualified) {
     if (!was || c->qual_since == CC_NEVER) c->qual_since = c->now;
     c->unqual_since = CC_NEVER;
+    /* finding 9: a call held only by `checking` is re-evaluated as soon as
+     * sense qualifies after a close, not at the next 10 s full tick. */
+    if (!was)
+      for (int i = 0; i < CC_NCH; i++)
+        if ((c->ch[i].call == CC_CALL_WAITING || c->ch[i].call == CC_CALL_HELD) && c->ch[i].reason == CC_R_CHECKING)
+          c->full_tick_req = true;
   } else {
     c->qual_since = CC_NEVER;
     if (c->unqual_since == CC_NEVER && q != CC_SQ_BLANK) c->unqual_since = c->now;
@@ -720,7 +875,11 @@ static void sense_step(cc_core_t *c, const cc_in_t *in) {
     if (gap && !ne) {
       h->origin_bridge = true;
     } else if (ne) {
-      if (h->origin_bridge && !c->last_ne[i]) h->origin = c->now;
+      /* §3.7 latest plausible dropout (finding 5): the first qualified
+       * not_energised classification after any reading that was not one
+       * (energised, untrusted, unknown, no window) is the origin. Only a
+       * blanking gap between two not_energised readings is bridged. */
+      if (!c->last_ne[i]) h->origin = c->now;
       h->origin_bridge = false;
       c->last_ne[i] = true;
     } else {
@@ -729,7 +888,6 @@ static void sense_step(cc_core_t *c, const cc_in_t *in) {
       c->last_ne[i] = false;
     }
   }
-  c->last_class_ms = c->now;
 }
 
 static void src_step(cc_core_t *c) {
@@ -789,6 +947,20 @@ static void start_check(cc_core_t *c, uint8_t terms) {
   c->chk = CC_CHK_BLANK;
   c->chk_terms = terms;
   c->chk_t0 = c->now;
+  c->chk_recheck = false;
+}
+
+/* No eligible window within row 7's bound (finding 9): no verdict. Nothing
+ * is inferred; the master stays open and re-closes only once sense has been
+ * trusted again for CC_TRUST_RETURN_MS, through the full probe and proof. */
+#define CC_CHECK_NO_WINDOW_MS 1000 /* §2.3.2 row 7: the master is open <= 1 s for a test */
+#define CC_CHECK_AMB_MAX_MS 2300   /* T_AMB path B ceiling (§2.3, "<= 2.3 s") */
+static void check_finish(cc_core_t *c, bool permit_recheck);
+static void check_no_verdict(cc_core_t *c) {
+  logev(c, CC_LOG_RECHECK, (int32_t)c->chk_terms, -1);
+  check_finish(c, false);
+  c->trust_wait = true;
+  c->ctype = CC_CT_TRUST_RETURN;
 }
 
 static void check_finish(cc_core_t *c, bool permit_recheck) {
@@ -827,8 +999,19 @@ static void daily_step(cc_core_t *c, bool new_window) {
   }
   if (verdict == 0 && c->now - c->chk_t0 < CC_DAILY_TEST_MS) return;
   logev(c, CC_LOG_DAILY_TEST, row, verdict);
-  c->daily_last_op = cc_core_op_time(c);
-  counters_persist(c); /* Q-FW-30 */
+  if (verdict != 0) {
+    /* Only a verdict is a daily test (finding 9): a timeout with no
+     * eligible window retries after CC_T_RECHECK_MS and keeps the 24 h
+     * period running from the last real test. */
+    c->daily_last_op = cc_core_op_time(c);
+    c->daily_retry_at = CC_NEVER;
+  } else {
+    c->daily_retry_at = c->now + CC_T_RECHECK_MS;
+  }
+  /* F_MASTER_SHORT first, then the timestamp (finding 9): a reset between
+   * the two never records a test whose result was lost. */
+  gate_flush(c);
+  if (verdict != 0) counters_persist(c); /* Q-FW-30 */
   check_finish(c, true);
 }
 
@@ -838,7 +1021,14 @@ static void check_step(cc_core_t *c, bool new_window, const cc_in_t *in) {
     daily_step(c, new_window);
     return;
   }
-  if (!new_window || in_blank(c, CC_T_RHSW) || c->frame.t_start < c->chk_t0) return;
+  if (!new_window || in_blank(c, CC_T_RHSW) || c->frame.t_start < c->chk_t0) {
+    /* finding 9: no eligible window within the bound -> no verdict. Before
+     * any window: 1 s (row 7). Waiting out an ambiguous reading (§2.3.1
+     * table: unresolved after T_AMB): T_AMB's 2.3 s path B ceiling. */
+    const cc_ms_t lim = c->chk == CC_CHK_BLANK ? CC_CHECK_NO_WINDOW_MS : CC_CHECK_AMB_MAX_MS;
+    if (c->now - c->chk_t0 >= lim) check_no_verdict(c);
+    return;
+  }
   c->chk = CC_CHK_READ;
   bool permit = true, wait = false;
   const cc_mask_t m = cur_mask(c);
@@ -866,6 +1056,14 @@ static void check_step(cc_core_t *c, bool new_window, const cc_in_t *in) {
       case CC_CKR_CLEAR:
         break; /* Q-FW-31: known master short, the terminal reads off now: nothing found */
       case CC_CKR_STUCK_ON:
+        if (c->chk_recheck && c->ch[x].external) {
+          /* finding 9: a T_RECHECK of an `external` terminal that reads off
+           * with the master open says only that the outside feed may have
+           * ended. Nothing new is inferred and `external` stays: §2.3.1 ends
+           * it only when the terminal is not_energised with the master
+           * closed, which the recheck close then shows. */
+          break;
+        }
         k_add(c, (cc_ch_t)x, CC_CK_STUCK_ON, c->chk_cls[x], CC_CAUSE_NONE);
         if (x != CC_G) permit = false; /* W1 row 4, Y1 row 3; G re-closes (lead) */
         break;
@@ -1003,10 +1201,12 @@ static void sched_step(cc_core_t *c) {
     if (c->g_excl_fault) (void)g_excl_try_clear(c);
     if (ext) {
       start_check(c, ext);
+      c->chk_recheck = true;
       return;
     }
   }
-  if (!g_busy && cc_core_op_time(c) - c->daily_last_op >= CC_OP_DAY_MS) {
+  if (!g_busy && cc_core_op_time(c) - c->daily_last_op >= CC_OP_DAY_MS &&
+      (c->daily_retry_at == CC_NEVER || c->now >= c->daily_retry_at)) {
     drop_all_calls(c, CC_R_CHECKING);
     m_write(c, false);
     c->master = CC_M_CHECK;
@@ -1034,7 +1234,18 @@ static bool installer_fault_other(const cc_core_t *c) {
          c->gate.stuck_unknown || c->e5_sense_hw || c->f_lockout_both;
 }
 
-static bool heat_wanted(const cc_core_t *c) { return c->ch[CC_W1].want; }
+/* Heat wanted for heat_on_master, evaluated with this step's inputs
+ * (finding 6): the L2 `want` is refreshed only at a full tick, so a mode
+ * change or a satisfied setpoint would otherwise reach the master one full
+ * tick late. Heat is wanted only if the last full tick wanted it AND the
+ * current inputs still want it (a new demand waits for the full tick). */
+static bool heat_wanted(const cc_core_t *c, const cc_in_t *in) {
+  if (!c->ch[CC_W1].want) return false;
+  const bool hd = in->t_ctrl_valid && cc_hyst_heat(c->cfg.profile, c->heat_dem, in->t_ctrl, c->user.sp_heat);
+  const bool mode_heat = c->user.mode == CC_MODE_HEAT && hd;
+  const bool frost = c->cfg.frost_enabled && c->frost.state == CC_FROST_ACTIVE && in->t_frost_valid;
+  return mode_heat || frost;
+}
 
 /* heat_on_master protective-stop vetoes (§2.3.2 first bullet; §3.4
  * precedence 5): power != ok, invalid T_ctrl without a valid frost source,
@@ -1056,6 +1267,29 @@ static bool hom_veto(const cc_core_t *c, bool closed) {
   for (int i = 0; i < CC_NCH; i++)
     if (c->cfg.configured[i] && c->ch[i].raw == CC_TS_AMBIGUOUS) return true;
   if (installer_fault_other(c)) return true;
+  return false;
+}
+
+/* Finding 6: the full heat_on_master veto list while a heat_on_master close
+ * runs, with the evidence each phase has. Admitting (master open): qualified
+ * sense and out[Y1] = off. Probing/proving: the raw window of Y1 must read
+ * OFF on both polarities (OPEN is a veto: Y1 must read off, not open); a
+ * terminal still in its blanking interval has no evidence yet and is
+ * judged at its first window. Any terminal ambiguous is a veto. */
+static bool hom_phase_veto(const cc_core_t *c, const cc_in_t *in) {
+  if (hom_stop_veto(c) || installer_fault_other(c) || !heat_wanted(c, in)) return true;
+  const bool raw_phase = c->master == CC_M_PROBING || c->master == CC_M_PROVING;
+  if (!raw_phase && !c->qualified) return true;
+  if (c->cfg.configured[CC_Y1]) {
+    const cc_chan_t *y = &c->ch[CC_Y1];
+    if (raw_phase) {
+      if (!in_blank(c, CC_Y1) && !(y->raw_valid && y->raw == CC_TS_OFF)) return true;
+    } else if (y->out != CC_OUT_OFF) {
+      return true;
+    }
+  }
+  for (int i = 0; i < CC_NCH; i++)
+    if (c->cfg.configured[i] && !in_blank(c, i) && c->ch[i].raw == CC_TS_AMBIGUOUS) return true;
   return false;
 }
 
@@ -1112,7 +1346,8 @@ static bool close_type_prereq(const cc_core_t *c, const cc_in_t *in) {
   switch (c->ctype) {
     case CC_CT_BOOT: return c->arm_proven && c->now - c->boot_ms >= CC_BOOT_HOLD_MS;
     case CC_CT_AC_RETURN:
-      return c->power == CC_POWER_OK && in->v_ac >= CC_V_AC_LOW_EXIT;
+      return c->power == CC_POWER_OK && in->v_ac >= CC_V_AC_LOW_EXIT && c->acf_clear_since != CC_NEVER &&
+             c->now - c->acf_clear_since >= CC_AC_CLEAR_MIN_MS;
     case CC_CT_RECHECK: return c->pending_recheck;
     case CC_CT_INSTALLER_CLEAR: return c->pending_installer;
     case CC_CT_TRUST_RETURN: return c->trust_wait && c->qual_since != CC_NEVER && c->now - c->qual_since >= CC_TRUST_RETURN_MS;
@@ -1148,6 +1383,8 @@ static bool proof_hold_lift_ready(const cc_core_t *c) {
 
 static void master_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
   const bool power_lost = c->power == CC_POWER_LOST;
+  /* finding 7: the lift probe count needs continuous qualification */
+  if (!c->qualified && !c->ph_probing) c->ph_probe_passes = 0;
 
   /* row 1 */
   if (!c->arm_proven || (in->status_ok && !in->st.arm && (m_high(c) || c->master == CC_M_CHECK))) {
@@ -1158,6 +1395,11 @@ static void master_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
       }
       open_master(c, CC_MOPEN_ARM, CC_CAUSE_NONE);
       c->chk = CC_CHK_IDLE;
+      /* finding 8: ARM lost with the device up (HOLD_TRIP, or ARM cleared
+       * without a reset) re-admits as `ac_return` (§2.4: AC_FAIL clear >= 1 s,
+       * V_AC >= 19.2 VAC, non-actuating ARM_SET, then probe and proof),
+       * whatever the master was doing and whenever AC returned. */
+      if (c->arm_proven) c->ctype = CC_CT_AC_RETURN;
     }
     if (!c->arm_proven) return;
   }
@@ -1194,19 +1436,19 @@ static void master_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
   /* row 4 */
   if (row4(c)) {
     if (c->master == CC_M_CLOSED_HOM) {
-      if (hom_veto(c, true) || !heat_wanted(c)) {
+      const bool hw = heat_wanted(c, in);
+      if (hom_veto(c, true) || !hw) {
         /* A veto opens at once (min-run ignored); "not wanted" waits for W1 ENDING to finish. */
         if (hom_veto(c, true) || !calling(&c->ch[CC_W1])) open_master(c, CC_MOPEN_FAULT, CC_CAUSE_NONE);
       }
       return;
     }
     /* Veto re-check while a heat_on_master close runs (admitting, probing,
-     * proving): a protective-stop veto, another installer fault, or heat no
-     * longer wanted ends the close at once. Sense-quality vetoes are the
-     * probe/proof tables' own rows. A veto during the proof is a non-passing
-     * proof (REQ_M low, proof_hold): the proof is incomplete (Q-FW-26). */
-    if (c->cl != CC_CL_IDLE && c->ctype == CC_CT_HEAT_ON_MASTER && !c->ph_probing &&
-        (hom_stop_veto(c) || installer_fault_other(c) || !heat_wanted(c))) {
+     * proving), with the full §2.3.2 veto list and this step's demand
+     * (finding 6). Before the edge, a veto ends the close without a pulse.
+     * During the proof it is a non-passing proof (REQ_M low, proof_hold):
+     * the proof is incomplete (Q-FW-26). */
+    if (c->cl != CC_CL_IDLE && c->ctype == CC_CT_HEAT_ON_MASTER && !c->ph_probing && hom_phase_veto(c, in)) {
       logev(c, CC_LOG_HOM_VETO, (int32_t)c->master, 0);
       if (c->master == CC_M_PROVING) {
         proof_nonpass(c, CC_CAUSE_INCOMPLETE);
@@ -1221,7 +1463,7 @@ static void master_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
       open_master(c, CC_MOPEN_FAULT, CC_CAUSE_NONE);
     }
     if (c->master == CC_M_OPEN && c->cl == CC_CL_IDLE) {
-      if (heat_wanted(c) && !hom_veto(c, false) && !power_lost) {
+      if (heat_wanted(c, in) && !hom_veto(c, false) && !power_lost) {
         const cc_ms_t wend = c->ch[CC_W1].origin + min_off(c, CC_W1);
         if (c->now >= wend) c->ctype = CC_CT_HEAT_ON_MASTER;
         else return;
@@ -1312,10 +1554,21 @@ static void master_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
     c->master = CC_M_OPEN;
     return;
   }
-  /* step 1: ARM proven this boot and set by a non-actuating ARM_SET */
+  /* step 1: ARM proven this boot and set by a non-actuating ARM_SET. The
+   * pulse is non-actuating only if every REQ pin (REQ_M included) is
+   * actually low: gate on the pin read-back, not on the command (finding 3). */
   if (in->status_ok && !in->st.arm) {
     for (int i = 0; i < CC_NCH; i++)
       if (c->ch[i].drv) return;
+    if (c->m_cmd) return;
+    if (c->hal->read_pin) {
+      bool any_high = c->hal->read_pin(c->hal->ctx, CC_PIN_REQ_M);
+      for (int i = 0; i < CC_NCH; i++) any_high = any_high || c->hal->read_pin(c->hal->ctx, REQ_PIN[i]);
+      if (any_high) {
+        c->readback_ok = false; /* a REQ pin high against a low command */
+        return;
+      }
+    }
     if (c->power != CC_POWER_OK || in->v_ac < CC_V_AC_LOW_EXIT) return;
     if (!c->arm_set_pending || c->now - c->arm_set_at >= 1000) {
       c->hal->pulse(c->hal->ctx, CC_PIN_ARM_SET);
@@ -1390,6 +1643,11 @@ static void probe_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
     case CC_S1_R4:
       for (int i = 0; i < CC_NCH; i++)
         if (c->gate.k[i].in_k) c->gate.k[i].cause = CC_CAUSE_MASK_CHANGED;
+      /* finding 7 (lead ruling): a changed mask needs the installer; it
+       * never auto-lifts, even if the old mask reappears later */
+      c->gate.proof_hold = 1;
+      c->gate.ph_cause = CC_CAUSE_MASK_CHANGED;
+      c->gate.ph_installer_only = 1;
       gate_dirty(c);
       logev(c, CC_LOG_FAULT, 12, -1);
       probe_fail(c);
@@ -1522,17 +1780,29 @@ static void probe_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
     c->ch[o.external].ext_off_count = 0;
   }
   if (c->ph_probing) {
-    /* proof_hold lift probe: no proof */
+    /* proof_hold lift probe: no proof. Finding 7 (lead ruling): only an
+     * eligible probe counts toward the lift: stage 1 r9, or r10 permitted
+     * for the mask, AND stage 2 t7. Any other outcome (t5 outside feed,
+     * a failed row), or a break in qualification since the first
+     * counted probe, restarts the count. */
     c->ph_last_probe = c->now;
     c->ph_probing = false;
     c->master = CC_M_OPEN;
     c->cl = CC_CL_IDLE;
-    if (++c->ph_probe_passes >= 2) {
+    const bool eligible = (r1 == CC_S1_R9 || r1 == CC_S1_R10) && o.row == CC_S2_T7;
+    if (!eligible || (c->ph_probe_passes > 0 && c->qual_since != c->ph_qual_since)) c->ph_probe_passes = 0;
+    if (eligible) {
+      if (c->ph_probe_passes == 0) c->ph_qual_since = c->qual_since;
+      c->ph_probe_passes++;
+    }
+    logev(c, CC_LOG_PROBE_RAW, 400 + (eligible ? 1 : 0), c->ph_probe_passes);
+    if (c->ph_probe_passes >= 2) {
       c->gate.proof_hold = 0;
       c->gate.ph_auto_lift_op = cc_core_op_time(c);
       c->ph_probe_passes = 0;
       gate_dirty(c);
       gate_flush(c);
+      logev(c, CC_LOG_RELEASED, 100, 0); /* proof_hold auto-lift: a new proof epoch */
     }
     return;
   }
@@ -1549,14 +1819,47 @@ static void probe_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
     probe_fail(c);
     return;
   }
+  /* Finding 3: the probe verdict and this step's status are from before the
+   * (possibly slow) reservation write. Re-check, immediately before the edge,
+   * that every REQ pin reads low and a fresh status read shows ARM = 1 and
+   * AC_FAIL = 0. Otherwise no edge: the reservation is withdrawn (no pulse
+   * happened, so this is not a proof attempt) and the close starts again. */
+  bool edge_ok = true;
+  if (c->hal->read_pin) {
+    if (c->hal->read_pin(c->hal->ctx, CC_PIN_REQ_M)) edge_ok = false;
+    for (int i = 0; i < CC_NCH; i++)
+      if (c->hal->read_pin(c->hal->ctx, REQ_PIN[i])) edge_ok = false;
+  }
+  cc_status_t st;
+  if (!c->hal->read_status || !c->hal->read_status(c->hal->ctx, &st) || !st.arm || st.ac_fail) edge_ok = false;
+  /* finding 6: a heat_on_master veto present before the edge prevents it */
+  if (c->ctype == CC_CT_HEAT_ON_MASTER && hom_phase_veto(c, in)) edge_ok = false;
+  if (!edge_ok) {
+    c->proof_attempt--;
+    logev(c, CC_LOG_PROBE_RAW, 300, 0);
+    if (cc_rec_erase(c->hal, CC_KEY_PROOF_RESV) != CC_PR_OK) {
+      c->e8_nvs = true;
+      logev(c, CC_LOG_FAULT, 8, -1);
+    }
+    c->master = CC_M_OPEN;
+    c->cl = CC_CL_IDLE;
+    return;
+  }
   c->master = CC_M_PROVING;
   c->cl = CC_CL_PROOF;
   c->proof_window_ok = false;
+  /* T_BLANK and T_PROOF run from the actual edge, after the write (finding 3) */
+  c->now = c->hal->now_ms(c->hal->ctx);
   m_write(c, true);
   c->cl_t0 = c->now;
 }
 
 static void proof_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
+  /* p1: a status-read failure aborts, window or not (finding 3) */
+  if (!in->status_ok) {
+    proof_nonpass(c, CC_CAUSE_ABORT);
+    return;
+  }
   if (new_window && c->frame.t_start >= c->cl_t0 + t_blank(c)) {
     cc_proof_in_t pi;
     memset(&pi, 0, sizeof(pi));
@@ -1588,6 +1891,7 @@ static void proof_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
       case CC_P3:
         for (int i = 0; i < CC_NCH; i++)
           if (c->gate.k[i].in_k) c->gate.k[i].cause = CC_CAUSE_MASK_CHANGED;
+        c->gate.ph_installer_only = 1; /* finding 7: installer only */
         proof_nonpass(c, CC_CAUSE_MASK_CHANGED);
         return;
       case CC_P5:
@@ -1662,11 +1966,19 @@ static cc_reason_t prereq(cc_core_t *c, cc_ch_t ch, cc_ms_t *rem, const cc_in_t 
       *rem = end - c->now;
       return CC_R_MIN_OFF;
     }
-    const cc_ch_t o = other_wy(ch);
-    if (c->ch[o].last_end != CC_NEVER && c->now < c->ch[o].last_end + changeover(c)) {
-      *rem = c->ch[o].last_end + changeover(c) - c->now;
+    /* §2.4 / §3.7: Y1 needs GAP released by CLR_GAP (finding 5). An event
+     * full tick before the fast tick's CLR_GAP, or an unreadable status,
+     * keeps Y1 waiting on its power_dip min-off. */
+    if (ch == CC_Y1 && (!in->status_ok || in->st.gap)) {
+      *rem = 0;
+      return CC_R_MIN_OFF;
+    }
+    const cc_ms_t o_end = changeover_origin(c, other_wy(ch));
+    if (o_end != CC_NEVER && c->now < o_end + changeover(c)) {
+      *rem = o_end + changeover(c) - c->now;
       return CC_R_CHANGEOVER;
     }
+    const cc_ch_t o = other_wy(ch);
     if (c->cfg.configured[o] &&
         (!cc_not_energised(c, o) || c->ch[o].drv || c->now - c->ch[o].req_low_since < t_interlock(c))) {
       if (o == CC_W1 && c->ch[CC_W1].external) return CC_R_W1_EXTERNAL;
@@ -1767,6 +2079,17 @@ static void call_update(cc_core_t *c, cc_ch_t ch, const cc_in_t *in) {
       cc_ms_t end = h->origin + min_off(c, ch);
       h->remaining_ms = end > c->now ? end - c->now : 0;
       if (h->want && h->remaining_ms == 0) h->reason = CC_R_CHECKING;
+      /* finding 10: a heat_on_master close in progress is the admission */
+      if (h->want && c->ctype == CC_CT_HEAT_ON_MASTER &&
+          (c->master == CC_M_ADMITTING || c->master == CC_M_PROBING || c->master == CC_M_PROVING)) {
+        h->reason = CC_R_ADMISSION;
+        h->adm_cause = CC_ADM_CHECK;
+        h->remaining_ms = 0;
+      }
+      if (h->want && (c->cfg_reclose_pending || c->user.control == CC_CONTROL_COMMISSIONING)) {
+        h->reason = CC_R_NOT_READY;
+        h->remaining_ms = 0;
+      }
     }
     return;
   }
@@ -1808,6 +2131,7 @@ static void call_update(cc_core_t *c, cc_ch_t ch, const cc_in_t *in) {
           c->y1_nstarts--;
         }
         c->y1_starts[c->y1_nstarts++] = cc_core_op_time(c);
+        counters_persist(c); /* finding 12: Y_CYCLES history spans resets (§2.9) */
       }
       return;
     }
@@ -1855,9 +2179,11 @@ static void protect_step(cc_core_t *c, const cc_in_t *in) {
   /* dew point */
   if (calling(y) && c->cfg.dp_enabled && c->dp_state != CC_DP_OK)
     protective_stop(c, CC_Y1, c->dp_state == CC_DP_RISK ? CC_R_DP_RISK : CC_R_DP_INPUT);
-  /* G not confirmed during a direct Y1 call */
-  if (calling(y) && y->drv && !demand_profile(c) && c->cfg.configured[CC_G] && g->drv && c->qualified &&
-      !in_blank(c, CC_G) && g->out != CC_OUT_FULL && g->out != CC_OUT_NO_AC) {
+  /* G not confirmed during a direct Y1 call. Finding 8: also when Y1 was
+   * admitted on a fan we do not drive (powered `external`, unrequested or
+   * in K): its loss (G reads not_energised) stops Y1 the same way. */
+  if (calling(y) && y->drv && !demand_profile(c) && c->cfg.configured[CC_G] && c->qualified && !in_blank(c, CC_G) &&
+      (g->drv ? (g->out != CC_OUT_FULL && g->out != CC_OUT_NO_AC) : cc_not_energised(c, CC_G))) {
     protective_stop(c, CC_Y1, CC_R_FAN_FAULT);
   }
   /* G full tracking for G then Y1 (restarted by a dip, unqualified sense or reset) */
@@ -1877,13 +2203,14 @@ static void protect_step(cc_core_t *c, const cc_in_t *in) {
     protective_stop(c, CC_G, CC_R_NOT_READY);
     if (w->drv) protective_stop(c, CC_W1, CC_R_NOT_READY);
   }
-  /* external Y1 ending count */
+  /* external Y1 ending count: one per new classification (finding 2), never
+   * per step, so a stalled sense task cannot count a stale reading */
   if (y->external) {
-    if (c->master == CC_M_CLOSED && cc_not_energised(c, CC_Y1)) {
+    if (c->master == CC_M_CLOSED && c->win_new && cc_not_energised(c, CC_Y1)) {
       y->external = false;
       y->ext_off_count = 0;
     }
-  } else if (y->ext_off_count < CC_Y1_EXT_CYCLES && cc_not_energised(c, CC_Y1)) {
+  } else if (y->ext_off_count < CC_Y1_EXT_CYCLES && c->win_new && cc_not_energised(c, CC_Y1)) {
     y->ext_off_count++;
   }
   if (w->external && c->master == CC_M_CLOSED && cc_not_energised(c, CC_W1)) w->external = false;
@@ -1942,11 +2269,27 @@ static void g_drive_step(cc_core_t *c) {
 /* ------------------------------------------------------------------ */
 
 bool cc_core_kick_checks_ok(const cc_core_t *c, cc_ms_t now) {
-  return now - c->last_full <= CC_FULL_TICK_MAX_AGE_MS && now - c->last_class_ms <= CC_CLASS_MAX_AGE_MS;
+  return now - c->last_full <= CC_FULL_TICK_MAX_AGE_MS && now - c->last_class_ms <= CC_CLASS_MAX_AGE_MS &&
+         c->step_clean && now - c->last_clean_ms <= CC_CLASS_MAX_AGE_MS;
+}
+
+/* End-of-step §1.3 checks: the status byte read, every request (REQ_M
+ * included) reads back as commanded after this step's writes, no internal
+ * error (board-reported, or a core invariant: W1 and Y1 both commanded). */
+static void step_checks(cc_core_t *c, const cc_in_t *in) {
+  bool rb = c->readback_ok;
+  if (c->hal->read_pin) {
+    for (int i = 0; i < CC_NCH; i++)
+      if (c->hal->read_pin(c->hal->ctx, REQ_PIN[i]) != c->ch[i].drv) rb = false;
+    if (c->hal->read_pin(c->hal->ctx, CC_PIN_REQ_M) != c->m_cmd) rb = false;
+  }
+  c->internal_err = in->internal_err || (c->ch[CC_W1].drv && c->ch[CC_Y1].drv);
+  c->step_clean = in->status_ok && rb && !c->internal_err;
+  if (c->step_clean) c->last_clean_ms = c->now;
 }
 
 void cc_core_tick10(cc_core_t *c, cc_ms_t now, float vsup_mean, bool vsup_valid) {
-  cc_vring_push(&c->vring, vsup_mean, vsup_valid);
+  cc_vring_push_at(&c->vring, now, vsup_mean, vsup_valid);
   if (c->lg_kick_hold_at != CC_NEVER && now >= c->lg_kick_hold_at) c->kick.withheld = true;
   if (cc_kick_poll(&c->kick, now, cc_core_kick_checks_ok(c, now))) c->hal->pulse(c->hal->ctx, CC_PIN_WDI);
 }
@@ -1955,10 +2298,14 @@ void cc_core_step(cc_core_t *c, const cc_in_t *in) {
   const cc_ms_t prev = c->now;
   c->now = c->hal->now_ms(c->hal->ctx);
   const cc_ms_t dt = c->now > prev ? c->now - prev : 0;
-  const bool new_window =
-      in->frame && in->frame->complete && (!c->have_frame || in->frame->t_start > c->last_window_t_start);
+  c->win_new = frame_acceptable(c, in, c->now);
+  const bool new_window = c->win_new;
   c->tc_valid = in->t_ctrl_valid;
   c->tf_valid = in->t_frost_valid;
+  if (c->full_tick_next) {
+    c->full_tick_next = false;
+    c->full_tick_req = true;
+  }
 
   power_step(c, in, dt);
   sense_step(c, in);
@@ -1979,8 +2326,10 @@ void cc_core_step(cc_core_t *c, const cc_in_t *in) {
   if (c->now - c->last_fast >= CC_FAST_TICK_MS) {
     c->last_fast = c->now;
     if (in->status_ok && in->st.gap && !in->st.ac_fail && c->power == CC_POWER_OK &&
-        c->now >= c->ch[CC_Y1].origin + min_off(c, CC_Y1))
+        c->now >= c->ch[CC_Y1].origin + min_off(c, CC_Y1)) {
       c->hal->pulse(c->hal->ctx, CC_PIN_CLR_GAP);
+      c->full_tick_next = true; /* re-evaluate Y1 once the release is read back */
+    }
     gate_flush(c);
     if (c->now - c->op_persist_last >= CC_OP_PERSIST_MS) counters_persist(c); /* §2.9 */
   }
@@ -2004,4 +2353,5 @@ void cc_core_step(cc_core_t *c, const cc_in_t *in) {
   }
   if (c->power != CC_POWER_LOST) g_drive_step(c);
   src_step(c);
+  step_checks(c, in);
 }

@@ -5,11 +5,41 @@
 
 void cc_vring_init(cc_vring_t *r) { memset(r, 0, sizeof(*r)); }
 
-void cc_vring_push(cc_vring_t *r, float mean, bool valid) {
+void cc_vring_push(cc_vring_t *r, float mean, bool valid) { cc_vring_push_at(r, 0, mean, valid); }
+
+void cc_vring_push_at(cc_vring_t *r, cc_ms_t t, float mean, bool valid) {
   r->mean[r->head] = mean;
-  r->valid[r->head] = valid;
+  r->valid[r->head] = valid && isfinite(mean);
+  r->t[r->head] = t;
   r->head = (r->head + 1) % CC_VRING_N;
   if (r->n < CC_VRING_N) r->n++;
+}
+
+void cc_vring_snapshot_before(const cc_vring_t *r, cc_ms_t edge, cc_vring_t *out) {
+  cc_vring_init(out);
+  if (edge == CC_NEVER) return;
+  /* newest pre-edge sample index (k slots back) */
+  unsigned k0 = r->n;
+  for (unsigned k = 0; k < r->n; k++) {
+    const unsigned idx = (r->head + CC_VRING_N - 1 - k) % CC_VRING_N;
+    if (r->t[idx] <= edge) {
+      k0 = k;
+      break;
+    }
+  }
+  if (k0 >= r->n) return;
+  /* push oldest .. newest pre-edge */
+  for (unsigned k = r->n; k-- > k0;) {
+    const unsigned idx = (r->head + CC_VRING_N - 1 - k) % CC_VRING_N;
+    bool ok = r->valid[idx];
+    if (k > k0) {
+      const unsigned nxt = (r->head + CC_VRING_N - 1 - (k - 1)) % CC_VRING_N;
+      if (r->t[nxt] - r->t[idx] > 15 || r->t[nxt] <= r->t[idx]) ok = false;
+    } else if (edge - r->t[idx] > 15) {
+      ok = false;
+    }
+    cc_vring_push_at(out, r->t[idx], r->mean[idx], ok);
+  }
 }
 
 bool cc_vring_get(const cc_vring_t *r, unsigned k, float *v) {
@@ -50,7 +80,7 @@ void cc_lg_params(bool ring_valid, float v0_meas, float c_est, float cell_ntc_c,
   p->c_low = c_est / CC_LG_C_DERATE;
   if (cell_ntc_c < CC_LG_COLD_C) p->c_low *= CC_LG_COLD_FACTOR;
   p->v_req = sqrtf(vm * vm + 0.25f * (p->v0_hi * p->v0_hi - vm * vm));
-  p->v_stop = p->v_req + CC_LG_READ_ERR + CC_LG_ESR_TERM / (p->c_low * vm);
+  p->v_stop = p->v_req + CC_LG_READ_ERR + CC_LG_E_LB_J / (p->c_low * vm);
   const bool degraded = c_est < CC_LG_DEGRADED_F;
   p->guaranteed = holdup_ready && !degraded && ring_valid;
 }

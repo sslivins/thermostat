@@ -42,6 +42,7 @@ set(CC_TESTS
   test_wdproof
   test_climate
   test_core
+  test_review
   test_property
 )
 foreach(t ${CC_TESTS})

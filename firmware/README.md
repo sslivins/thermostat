@@ -44,11 +44,11 @@ Run these only on builder.mi or in CI. Both use the same pinned image:
 
 ```sh
 # from the repo root
-docker run --rm -v "$PWD":/w -w /w espressif/idf:v6.1 bash -lc 'bash firmware/scripts/host-tests.sh /w/build-host'
-docker run --rm -v "$PWD":/w -w /w espressif/idf:v6.1 bash -lc 'bash firmware/scripts/idf-build.sh'
+docker run --rm -v "$PWD":/w -w /w espressif/idf:v6.1@sha256:81893c71bb5e570088901f21def8684c25cd2a9020281bd01b843a7655edb18c bash -lc 'bash firmware/scripts/host-tests.sh /w/build-host'
+docker run --rm -v "$PWD":/w -w /w espressif/idf:v6.1@sha256:81893c71bb5e570088901f21def8684c25cd2a9020281bd01b843a7655edb18c bash -lc 'bash firmware/scripts/idf-build.sh'
 ```
 
-CI is `.github/workflows/firmware.yml`. It runs on push and on PRs that touch `firmware/**`.
+CI is `.github/workflows/firmware.yml`. It runs on every push and every PR, with no path filters, so both jobs (`host-tests`, `idf-build`) always report and can be required checks on main. Actions are pinned to commit SHAs. Reproducibility scope: same image digest and same sources; no claim of bit-for-bit identical binaries between builder.mi and CI.
 It uploads these artifacts:
 - the test logs;
 - `thermostat.bin`, `.elf` and `.map`;

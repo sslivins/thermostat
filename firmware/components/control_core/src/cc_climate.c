@@ -26,12 +26,14 @@ cc_set_result_t cc_frost_validate_c10(cc_role_t role, int c10) {
 }
 
 cc_set_result_t cc_frost_validate_f(cc_role_t role, int f, cc_c10_t *c10_out) {
-  /* (f - 32) * 5/9 in tenths, rounded half away from zero */
-  const int num = (f - 32) * 50;
-  const int c10 = num >= 0 ? (num + 4) / 9 : -((-num + 4) / 9);
   if (role == CC_ROLE_USER) return CC_SET_REJECTED_ROLE;
+  /* range first (finding 11): the conversion below only sees 41..53 F, so
+   * no public input can overflow it */
   if (f < 41) return CC_SET_REJECTED_BELOW_FLOOR;
   if (f > 53) return CC_SET_REJECTED_OUT_OF_RANGE;
+  /* (f - 32) * 5/9 in tenths, rounded half away from zero (num >= 450) */
+  const int num = (f - 32) * 50;
+  const int c10 = (num + 4) / 9;
   cc_set_result_t r = cc_frost_validate_c10(role, c10);
   if (r == CC_SET_OK && c10_out) *c10_out = (cc_c10_t)c10;
   return r;

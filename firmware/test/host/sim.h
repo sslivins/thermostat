@@ -23,6 +23,7 @@ typedef struct {
   bool master_stuck_open, master_short;
   /* power */
   bool ac_fail;           /* AC lost (detector working) */
+  bool gap_stuck;         /* the GAP latch ignores CLR_GAP (finding 5 test) */
   bool detector_stuck;    /* FM15: AC lost but AC_FAIL stuck at 0 */
   float v_ac;
   /* sense fault injection */
@@ -32,6 +33,10 @@ typedef struct {
   bool f_sense_ref;
   bool status_fail;
   bool no_frames;
+  uint16_t sense_hz; /* nonzero: the sense task still runs at this mains_hz */
+  bool freeze_frame;      /* re-deliver the last frame unchanged (stale sense task) */
+  cc_ms_t frame_age_ms;   /* frames end this long before now (late sense task) */
+  bool internal_err;      /* board port reports an internal error */
 } sim_world_t;
 
 typedef struct {
@@ -48,13 +53,19 @@ typedef struct {
   int slot_len[SIM_SLOTS];
   int fail_writes; /* next N slot writes fail */
   int fail_erases;
+  bool read_io[SIM_SLOTS]; /* slot unreadable (I/O error, not absence) */
+  bool erase_loses_access; /* an erase "succeeds" but the slot then reads I/O error */
   cc_ms_t write_delay_ms; /* each slot write advances the clock (slow flash) */
+  bool pin_stuck_high[CC_PIN__COUNT]; /* read-back of this pin is high whatever is commanded */
+  bool drop_arm_on_write;  /* the next slot write clears ARM (ARM falls between probe and edge) */
   int reset_after_writes;  /* > 0: after N more slot writes land, power is cut (later writes/erases are lost) */
   bool power_cut;
   /* invariants */
   unsigned viol_both_high;
   unsigned viol_m_without_resv;
   unsigned m_rises;
+  unsigned lift_probes_ok; /* eligible proof_hold lift probes (log PROBE_RAW 401) */
+  unsigned lifts;          /* proof_hold automatic lifts (log RELEASED 100) */
   /* pin write trace */
   struct {
     cc_ms_t t;
@@ -86,6 +97,9 @@ typedef struct {
   float t_frost;
   bool t_frost_valid;
   float vsup;
+  float (*vsup_trace)(cc_ms_t t); /* if set, V_SUP mean at t (NaN = invalid sample) */
+  bool acf_prev;
+  cc_ms_t acf_edge;               /* sim time of the AC_FAIL edge (start of the 10 ms interval) */
 } sim_t;
 
 void sim_hal_init(sim_t *s);

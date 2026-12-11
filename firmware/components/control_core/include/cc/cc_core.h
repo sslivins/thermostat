@@ -15,6 +15,7 @@
 #include "cc/cc_climate.h"
 #include "cc/cc_hal.h"
 #include "cc/cc_lastgasp.h"
+#include "cc/cc_persist.h"
 #include "cc/cc_sense.h"
 #include "cc/cc_tables.h"
 #include "cc/cc_wdproof.h"
@@ -75,6 +76,14 @@ typedef struct {
   float c_est, cell_ntc_c;
   bool holdup_ready, holdup_degraded;
   bool flash_busy, persist_busy, ha_session_open, ha_busy, ntfy_enabled, ntfy_busy;
+  /* the board port has an internal error pending (task fault, queue
+   * overflow, failed peripheral call): no kick (§1.3) */
+  bool internal_err;
+  /* AC_FAIL edge time captured by the board port (GPIO interrupt timestamp).
+   * The last-gasp V0/RING_VALID are anchored here (§2.4); not valid -> no
+   * history (V0_hi = 2.55 V). */
+  bool acf_edge_valid;
+  cc_ms_t acf_edge_ms;
 } cc_in_t;
 
 /* Persisted master-gate record (§2.3.2 "Persistence"). */
@@ -108,11 +117,19 @@ typedef struct {
   int64_t at;
 } cc_resv_rec_t;
 
-/* CC_KEY_COUNTERS (§2.9 op_time; Q-FW-30 daily master test). */
-#define CC_COUNTERS_SCHEMA 1
+/* CC_KEY_COUNTERS (§2.9 op_time; Q-FW-30 daily master test; §2.9 cycle
+ * counters: the Y_CYCLES window spans resets, finding 12). */
+#define CC_COUNTERS_SCHEMA 2
+/* Upper bound accepted for a loaded op_time (about 1115 years): every
+ * op_time sum and difference stays far inside int64 (finding 12). */
+#define CC_OP_TIME_MAX_MS ((int64_t)1 << 45)
+#define CC_Y1_RING (CC_Y_CYCLES_MAX + 1)
 typedef struct {
   int64_t op_time;        /* ms of operation, checkpointed at least every 10 min */
   int64_t daily_last_op;  /* op_time of the last daily master test */
+  int64_t y1_starts[CC_Y1_RING]; /* op_time of the latest Y1 starts, oldest first */
+  uint32_t y1_n;
+  uint32_t reserved;
 } cc_counters_rec_t;
 
 typedef struct {
@@ -175,6 +192,7 @@ typedef struct {
   bool f_ac_sense, f_hold_timer, f_lockout_both, e8_nvs, e5_sense_hw;
   bool shutdown_done, ac_returned_after_release;
   cc_vring_t vring;
+  cc_vring_t vring_loss;    /* V_SUP ring frozen at the AC_FAIL edge (finding 13) */
   cc_lg_t lg;
   cc_lg_action_t lg_action;
   bool run_hold;
@@ -191,6 +209,13 @@ typedef struct {
   bool rh_valid;
   cc_ms_t last_cmd[CC_NTERM]; /* T_BLANK origins; [RHSW] = REQ_M */
   cc_ms_t last_window_t_start, last_class_ms;
+  bool win_new;             /* this step carries a complete, new, fresh window (finding 2) */
+  /* §1.3 kick checks beyond the two ages: the status byte was read this
+   * step, every request incl. REQ_M reads back as commanded at the end of
+   * the step, and no internal error is pending. */
+  bool step_clean;
+  cc_ms_t last_clean_ms;
+  bool internal_err;
   bool f_sense_ref;
   bool readback_ok;
   cc_sense_frame_t frame;   /* newest window */
@@ -228,6 +253,10 @@ typedef struct {
   bool hom_closed;          /* closed{heat_on_master} */
   /* proof_hold auto-lift */
   int ph_probe_passes;
+  cc_ms_t daily_retry_at;   /* a daily test with no verdict retries here (finding 9) */
+  cc_ms_t acf_clear_since;  /* AC_FAIL read clear since (finding 8) */
+  bool chk_recheck;         /* the running check is a T_RECHECK of external terminals */
+  cc_ms_t ph_qual_since;    /* qual_since at the first counted lift probe (finding 7) */
   cc_ms_t ph_last_probe;
   bool ph_probing;
 
@@ -251,7 +280,16 @@ typedef struct {
    * through the close procedure (R_ADMISSION cause check); no restart. Set
    * while a proof is running: the re-close follows when it ends. */
   bool cfg_reclose_pending;
-  uint16_t mains_hz_next;   /* new mains_hz, applied at the re-close (0 = none) */
+  bool a15_frost;           /* A15: persisted FROST_SP was invalid at boot */
+  uint32_t cfg_rejects;     /* set_cfg calls refused (frost setpoint out of range) */
+  /* Finding 10: a stopping change made while a proof or check runs is staged
+   * whole and installed at the clean re-close boundary, so the running
+   * procedure finishes on one configuration and no call sees a mix. */
+  bool cfg_next_valid;
+  cc_cfg_t cfg_next;
+  /* windows that started before this time (or at another mains_hz) are not
+   * accepted: no old-frequency evidence after a mains_hz change */
+  cc_ms_t hz_from;
 
   cc_gate_rec_t gate;
   bool gate_dirty;
@@ -272,6 +310,7 @@ typedef struct {
   /* scheduling */
   cc_ms_t last_fast, last_full;
   bool full_tick_req;
+  bool full_tick_next;      /* request a full tick at the next step (after CLR_GAP) */
 
   /* watchdog kicks */
   cc_kick_t kick;
@@ -295,10 +334,20 @@ void cc_core_set_user(cc_core_t *c, const cc_user_t *user);
  * Other fields (fan overrun, A13, dew point) apply without a stop.
  * Returns true when it was a stopping configuration change. */
 bool cc_core_set_cfg(cc_core_t *c, const cc_cfg_t *cfg);
+/* Finding 12: counters record bounds, and the shutdown-record path. The
+ * board's §2.4 shutdown record carries cc_core_counters_snapshot(); at the
+ * next boot, before cc_core_init, the board passes it to
+ * cc_counters_merge_shutdown(), which keeps whichever op_time is later. */
+bool cc_counters_valid(const cc_counters_rec_t *r);
+void cc_core_counters_snapshot(const cc_core_t *c, cc_counters_rec_t *out);
+cc_pr_t cc_counters_merge_shutdown(const cc_hal_t *hal, const cc_counters_rec_t *snap);
 /* Every 10 ms: push the V_SUP mean and poll the WDI kick (§1.3 needs
  * 10 ms resolution for the 1.2-1.3 s first-kick window). */
 void cc_core_tick10(cc_core_t *c, cc_ms_t now, float vsup_mean, bool vsup_valid);
-/* Kick preconditions (§1.3): full tick <= 12 s old, classification <= 200 ms old. */
+/* Kick preconditions (§1.3): full tick <= 12 s old, a valid new
+ * classification <= 200 ms old, and the last step (<= 200 ms old) read the
+ * status byte, read back every request incl. REQ_M as commanded and had no
+ * internal error pending. */
 bool cc_core_kick_checks_ok(const cc_core_t *c, cc_ms_t now);
 void cc_core_step(cc_core_t *c, const cc_in_t *in);
 /* Installer clear of master-gate faults and proof_hold (§2.3.2, §5.1). */
@@ -308,6 +357,18 @@ static inline cc_ms_t cc_core_op_time(const cc_core_t *c) { return c->op_base + 
 /* Effective PROBE_GATES_CLOSE (§2.3.2 Q-M1). */
 bool cc_core_probe_gates_close(const cc_core_t *c);
 bool cc_core_k_has(const cc_core_t *c, cc_ch_t ch);
+
+/* Hold-up load limits (lead ruling Q-E17, #3). From the AC_FAIL edge seen
+ * (power `lost`) through `shutdown`, the board port must keep the backlight
+ * off (the core drives CC_PIN_BL_PWM low at the loss; nothing may turn it
+ * back on) and apply the Wi-Fi TX power cap. Both end at the AC return.
+ * The low-line policy (Q-E13: TX cap and charge pause while measured AC is
+ * low) is a board-port control, not yet implemented here. */
+static inline bool cc_core_holdup_active(const cc_core_t *c) {
+  return c->power == CC_POWER_LOST || c->power == CC_POWER_SHUTDOWN;
+}
+static inline bool cc_core_backlight_allowed(const cc_core_t *c) { return !cc_core_holdup_active(c); }
+static inline bool cc_core_tx_cap(const cc_core_t *c) { return cc_core_holdup_active(c); }
 
 #ifdef __cplusplus
 }

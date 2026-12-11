@@ -88,8 +88,13 @@ typedef enum {
   CC_LOG_CONFIG_CHANGE,    /* §2.7 configuration change -> commissioning (a = changed-field mask) */
   CC_LOG_HOM_VETO,         /* §2.3.2 heat_on_master veto during the close (a = master state) */
   CC_LOG_G_EXCL_CLEARED,   /* Q-FW-27: excluded G's fault cleared at a T_RECHECK (a = G raw TS, b = drv) */
-  CC_LOG_OP_PERSIST_FAIL   /* op_time / daily-test record write failed (a = key) */
+  CC_LOG_OP_PERSIST_FAIL,  /* op_time / daily-test record write failed (a = key) */
+  CC_LOG_A15_FROST_SP,     /* boot: persisted FROST_SP invalid (a = persisted, b = effective) */
+  CC_LOG_CONFIG_REJECTED   /* set_cfg refused (a = field mask, b = value) */
 } cc_log_ev_t;
+
+#define CC_SLOT_ABSENT (-1)
+#define CC_SLOT_IO (-2)
 
 typedef struct cc_hal {
   void *ctx;
@@ -102,7 +107,9 @@ typedef struct cc_hal {
   /* Status bytes; false on a read failure. */
   bool (*read_status)(void *ctx, cc_status_t *out);
   /* Raw slot storage. Slot = key * 2 + copy (A = 0, B = 1).
-   * read returns bytes read, or < 0 if absent/unreadable. */
+   * read returns bytes read, CC_SLOT_ABSENT if the slot holds nothing (never
+   * written or erased), or CC_SLOT_IO (any other negative) if it could not be
+   * read. Only CC_SLOT_ABSENT is absence (review finding 4). */
   int (*slot_read)(void *ctx, unsigned slot, void *buf, size_t len);
   int (*slot_write)(void *ctx, unsigned slot, const void *buf, size_t len);
   int (*slot_erase)(void *ctx, unsigned slot);

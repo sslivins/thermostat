@@ -37,6 +37,7 @@ typedef enum { CC_POS = 0, CC_NEG = 1 } cc_pol_t; /* R-positive / C-positive hal
 #define CC_FULL_TICK_MS 10000       /* §1.2 */
 #define CC_FULL_TICK_MAX_AGE_MS 12000 /* §1.3 kick check */
 #define CC_CLASS_MAX_AGE_MS 200     /* §1.3 kick check */
+#define CC_ACF_EDGE_MAX_AGE_MS 200  /* AC_FAIL edge timestamp must be within two classifications of its detection */
 #define CC_T_AMB_MS 2000            /* §2.3 path B (lead ruling) */
 #define CC_T_NO_OUT_MS 1000         /* §2.3 [proposal] */
 #define CC_T_INTERLOCK_MS 300       /* §3.4 rule 2 */

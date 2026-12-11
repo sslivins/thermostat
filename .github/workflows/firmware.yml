@@ -1,14 +1,10 @@
 name: firmware
 
+# No path filters (finding 15): both jobs report on every push and PR,
+# including docs-only spec changes, so they can be required checks on main.
 on:
   push:
-    paths:
-      - "firmware/**"
-      - ".github/workflows/firmware.yml"
   pull_request:
-    paths:
-      - "firmware/**"
-      - ".github/workflows/firmware.yml"
   workflow_dispatch:
 
 permissions:
@@ -22,13 +18,13 @@ jobs:
       image: espressif/idf:v6.1@sha256:81893c71bb5e570088901f21def8684c25cd2a9020281bd01b843a7655edb18c
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Host tests (control_core, Unity, ASan/UBSan)
         shell: bash
         run: |
           set -o pipefail
           bash firmware/scripts/host-tests.sh "$GITHUB_WORKSPACE/build-host" 2>&1 | tee host-tests.log
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: host-tests-log-${{ github.sha }}
@@ -40,14 +36,14 @@ jobs:
       image: espressif/idf:v6.1@sha256:81893c71bb5e570088901f21def8684c25cd2a9020281bd01b843a7655edb18c
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Build esp32s3 skeleton
         shell: bash
         run: |
           set -o pipefail
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           bash firmware/scripts/idf-build.sh 2>&1 | tee idf-build.log
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: firmware-esp32s3-${{ github.sha }}

@@ -19,7 +19,7 @@ typedef enum {
   CC_PR_ABSENT,  /* neither copy present (never written or erased) */
   CC_PR_CORRUPT, /* something present, no copy valid */
   CC_PR_SCHEMA,  /* a valid copy with another schema */
-  CC_PR_IO       /* write or read-back failed */
+  CC_PR_IO       /* a copy unreadable, or a write/read-back/erase failed */
 } cc_pr_t;
 
 uint32_t cc_crc32(const void *data, size_t len);

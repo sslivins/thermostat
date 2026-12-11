@@ -47,8 +47,23 @@ static bool burst_step(const cc_sense_cfg_t *cfg, const cc_burst_t *b, float vpk
   return fabsf(b->v_r2 - b->v_r1) > slope_r + fs1 || fabsf(b->v_c2 - b->v_c1) > slope_c + fs1;
 }
 
+/* Every sample and every terminal's e finite (review finding 2). NaN fails
+ * every comparison, so without this a NaN burst would pass the step and rail
+ * checks and an all-NaN terminal would keep e_min = +Inf ("powered"). */
+static bool burst_finite(const cc_burst_t *b) {
+  if (!isfinite(b->v_r1) || !isfinite(b->v_r2) || !isfinite(b->v_c1) || !isfinite(b->v_c2) ||
+      !isfinite(b->phase_deg))
+    return false;
+  for (int t = 0; t < CC_NTERM; t++) {
+    if (!isfinite(b->v_t[t])) return false;
+    if (!isfinite(cc_burst_e(b, (cc_term_t)t, NULL, NULL))) return false;
+  }
+  return true;
+}
+
 cc_bv_t cc_burst_validity(const cc_sense_cfg_t *cfg, const cc_burst_t *b, float half_peak, float vpk_ref,
                           uint16_t mains_hz) {
+  if (!burst_finite(b)) return CC_BV_NONFINITE;
   if (burst_step(cfg, b, vpk_ref, mains_hz)) return CC_BV_RC_STEP;
   if (burst_rail(cfg, b)) return CC_BV_RAIL;
   const float v = fabsf(burst_vrc_mid(b));
@@ -58,6 +73,8 @@ cc_bv_t cc_burst_validity(const cc_sense_cfg_t *cfg, const cc_burst_t *b, float 
 }
 
 cc_pc_t cc_class_from_e(float e_min, float e_max, float v_peak, bool coverage) {
+  /* no finite evidence (e.g. no valid sample for this terminal): never a class */
+  if (!isfinite(e_min) || !isfinite(e_max) || !isfinite(v_peak)) return CC_PC_INVALID;
   if (e_min >= CC_E_POWERED_MIN) return CC_PC_POWERED;
   if (e_max <= CC_E_OFF_MAX && v_peak <= CC_V_OFF_MAX && coverage) return CC_PC_OFF;
   if (e_max >= CC_E_OPEN_MAX_LO && e_max <= CC_E_OPEN_MAX_HI && e_min >= CC_E_OPEN_MIN) return CC_PC_OPEN;
@@ -83,7 +100,7 @@ void cc_half_classify(const cc_sense_cfg_t *cfg, const cc_burst_t *b, size_t n, 
   /* Peak over bursts that pass the step and rail checks. */
   float peak = 0.0f, peak_signed = 0.0f;
   for (size_t i = 0; i < n; i++) {
-    if (burst_step(cfg, &b[i], vpk_ref, mains_hz) || burst_rail(cfg, &b[i])) continue;
+    if (!burst_finite(&b[i]) || burst_step(cfg, &b[i], vpk_ref, mains_hz) || burst_rail(cfg, &b[i])) continue;
     const float v = burst_vrc_mid(&b[i]);
     if (fabsf(v) > peak) {
       peak = fabsf(v);
@@ -105,8 +122,7 @@ void cc_half_classify(const cc_sense_cfg_t *cfg, const cc_burst_t *b, size_t n, 
     phases[nv++] = b[i].phase_deg;
     for (int t = 0; t < CC_NTERM; t++) {
       float vrc, vtc;
-      float e = cc_burst_e(&b[i], (cc_term_t)t, &vrc, &vtc);
-      if (isnan(e)) continue;
+      float e = cc_burst_e(&b[i], (cc_term_t)t, &vrc, &vtc); /* finite: checked by validity */
       if (e < out->t[t].e_min) out->t[t].e_min = e;
       if (e > out->t[t].e_max) out->t[t].e_max = e;
       if (fabsf(vtc) > out->t[t].v_peak) out->t[t].v_peak = fabsf(vtc);

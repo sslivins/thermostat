@@ -11,7 +11,7 @@
 # is expected to SURVIVE. M2b removes every layer and must be killed.
 #
 # Runs where host-tests.sh runs (espressif/idf image, or cmake+ninja+cc).
-# Usage: firmware/test/mutation/mut.sh [work-dir]   (not in CI: ~1 min/mutation)
+# Usage: [MUT_ONLY=regex] firmware/test/mutation/mut.sh [work-dir]   (not in CI: ~1 min/mutation)
 set -uo pipefail
 fw="$(cd "$(dirname "$0")/../.." && pwd)"
 work="${1:-$(mktemp -d)}"
@@ -27,15 +27,28 @@ bad=0
 run() {
   local name="$1" expect="$2" file="$3" expr="$4"
   shift 4
+  # MUT_ONLY=<regex>: run a subset (development only; an archived run is always complete)
+  if [ -n "${MUT_ONLY:-}" ] && ! [[ "$name" =~ $MUT_ONLY ]]; then return; fi
   rm -rf "$work/mut" "$work/build"
   mkdir -p "$work/mut"
   cp -r "$fw/components" "$fw/test" "$work/mut/"
-  sed -i "$expr" "$work/mut/$src/$file"
-  if cmp -s "$fw/$src/$file" "$work/mut/$src/$file"; then
-    echo "$name: SED DID NOT APPLY"
-    bad=1
-    return
-  fi
+  # Every sub-expression ("a; s#...") must change the file on its own, so a
+  # stale anchor can never leave a mutation half-applied (finding 14).
+  local rest="$expr" parts=() e
+  while [[ "$rest" =~ ^(.+)\;\ (s#.*)$ ]]; do
+    parts=("${BASH_REMATCH[2]}" "${parts[@]}")
+    rest="${BASH_REMATCH[1]}"
+  done
+  parts=("$rest" "${parts[@]}")
+  for e in "${parts[@]}"; do
+    cp "$work/mut/$src/$file" "$work/prev.c"
+    sed -i "$e" "$work/mut/$src/$file"
+    if cmp -s "$work/prev.c" "$work/mut/$src/$file"; then
+      echo "$name: SED DID NOT APPLY: $e"
+      bad=1
+      return
+    fi
+  done
   if ! { cmake -S "$work/mut/test/host" -B "$work/build" -G Ninja >/dev/null 2>&1 &&
     cmake --build "$work/build" -j "$(nproc)" >"$work/build.log" 2>&1; }; then
     echo "$name: BUILD FAILED"
@@ -43,16 +56,38 @@ run() {
     bad=1
     return
   fi
-  local out fails=0
+  # Harness errors are never a survival (finding 14): every suite must exist,
+  # run, and print its Unity summary. A crash (sanitizer abort, signal) with
+  # no summary is reported as "crashed": it counts as detection only for an
+  # expected kill, and is a mismatch for an expected survivor.
+  local out rc fails=0 crashed=0
   for s in "$@"; do
+    if [ ! -x "$work/build/$s" ]; then
+      echo "$name: SUITE $s MISSING"
+      bad=1
+      return
+    fi
     out="$("$work/build/$s" 2>&1)"
-    if grep -q ':FAIL' <<<"$out"; then
+    rc=$?
+    if ! grep -qE '^[0-9]+ Tests [0-9]+ Failures' <<<"$out"; then
+      crashed=$((crashed + 1))
+      echo "  $name: $s crashed (rc=$rc, no Unity summary)"
+      grep -m2 -E 'runtime error|ERROR: AddressSanitizer' <<<"$out" | sed "s/^/  $name: /"
+    elif grep -q ':FAIL' <<<"$out"; then
       fails=$((fails + 1))
       grep -m3 ':FAIL' <<<"$out" | sed "s/^/  $name: /"
+    elif [ "$rc" -ne 0 ]; then
+      crashed=$((crashed + 1))
+      echo "  $name: $s exited $rc with no FAIL line"
     fi
   done
   local got=survived
   [ "$fails" -gt 0 ] && got=killed
+  [ "$fails" -eq 0 ] && [ "$crashed" -gt 0 ] && got=crashed
+  if [ "$got" = crashed ] && [ "$expect" = killed ]; then
+    echo "$name: killed by crash (expected killed)"
+    return
+  fi
   if [ "$got" = "$expect" ]; then
     echo "$name: $got (expected)"
   else
@@ -66,18 +101,20 @@ run M2_req_high_layer_off survived cc_core.c \
   's#if (c->ch\[o\].drv) {#if (0) {#; s#if (!o_ok || c->now#(void)o_ok; if (0 \&\& c->now#' \
   test_core test_property
 run M2b_all_wy_layers_off killed cc_core.c \
-  's#if (c->ch\[o\].drv) {#if (0) {#; s#if (!o_ok || c->now#(void)o_ok; if (0 \&\& c->now#; s#^    if (c->cfg.configured\[o\] \&\&$#    if (0 \&\& c->cfg.configured[o] \&\&#; s#c->now < c->ch\[o\].last_end + changeover(c)#0#' \
+  's#if (c->ch\[o\].drv) {#if (0) {#; s#if (!o_ok || c->now#(void)o_ok; if (0 \&\& c->now#; s#^    if (c->cfg.configured\[o\] \&\&$#    if (0 \&\& c->cfg.configured[o] \&\&#; s#if (o_end != CC_NEVER \&\& c->now < o_end + changeover(c)) {#if (0) {#' \
   test_core test_property
 
 # --- heat_on_master veto re-check during the close ---
 run M_hom_close_veto_off killed cc_core.c \
-  's#(hom_stop_veto(c) || installer_fault_other(c) || !heat_wanted(c)))#0)#' \
+  's#if (hom_stop_veto(c) || installer_fault_other(c) || !heat_wanted(c, in)) return true;#if (0 \&\& !heat_wanted(c, in)) return true;#' \
   test_core
 run M_hom_cfg_veto_off killed cc_core.c \
   's#if (c->user.control == CC_CONTROL_COMMISSIONING || c->cfg_reclose_pending) return true;##' \
   test_core
-run M_tctrl_not_latched killed cc_core.c \
-  's#c->tc_valid = in->t_ctrl_valid;#c->tc_valid = true;#' \
+# invalid T_ctrl ignored by both the HOM stop veto and heat_wanted (each alone
+# is redundant with the other, so the mutation removes both)
+run M_tctrl_invalid_ignored killed cc_core.c \
+  's#c->tc_valid = in->t_ctrl_valid;#c->tc_valid = true;#; s#const bool hd = in->t_ctrl_valid \&\& #const bool hd = #' \
   test_core
 
 # --- G exclusion at t1 ---
@@ -90,10 +127,10 @@ run M_stage2_exclusion_hides_power killed cc_tables.c \
 
 # --- daily master test / T_RECHECK ---
 run M_daily_test_off killed cc_core.c \
-  's#if (!g_busy \&\& cc_core_op_time(c) - c->daily_last_op >= CC_OP_DAY_MS) {#if (0) {#' \
+  's#if (!g_busy \&\& cc_core_op_time(c) - c->daily_last_op >= CC_OP_DAY_MS \&\&#if (0 \&\&#' \
   test_core
 run M_daily_not_persisted killed cc_core.c \
-  's#^  counters_persist(c); /\* Q-FW-30 \*/$##' \
+  's#if (verdict != 0) counters_persist(c); /\* Q-FW-30 \*/##' \
   test_core
 run M_daily_test_during_call killed cc_core.c \
   's#  if (calling(w) || calling(y) || w->drv || y->drv) return;#  (void)w; (void)y;#' \
@@ -142,19 +179,91 @@ run M_flag_late_boot_off killed cc_wdproof.c \
   's#if (st.wdt_rst \&\& prev.late) {#if (0) {#' \
   test_wdproof
 # flag commit validated on read (Q-FW-20 race)
-run M_flag_seal_unchecked killed cc_wdproof.c \
-  's#if (!f.committed || f.t_commit_ms#if (f.t_commit_ms#' \
-  test_wdproof
 run M_flag_tcommit_unchecked killed cc_wdproof.c \
-  's#f.t_commit_ms > CC_WD_FLAG_COMMIT_MAX_MS || f.attempt#f.attempt#' \
+  's#cur.t_commit_ms > CC_WD_FLAG_COMMIT_MAX_MS || f.attempt#f.attempt#' \
   test_wdproof
 run M_flag_attempt_unchecked killed cc_wdproof.c \
-  's# || f.attempt != cur.attempts) {#) {#' \
+  's# || f.attempt != cur.attempts ||# ||#' \
   test_wdproof
 # AC_FAIL stuck: bounded wait (Q-FW-11)
 run M_ac_wait_unbounded killed cc_wdproof.c \
-  's#if (now - w->t_wait_ac >= CC_WD_AC_WAIT_MAX_MS) return fail(w, CC_WDF_AC_SENSE);##' \
+  's#if (waited >= CC_WD_AC_WAIT_MAX_MS) {#if (0) {#; s#if (base >= CC_WD_AC_WAIT_MAX_MS) return fail(w, CC_WDF_AC_SENSE);##' \
   test_wdproof
+
+# --- legacy safety regressions still cited in TRACEABILITY (finding 14) ---
+# Y1 min-off origin frozen while AC is lost and not moved to the AC return
+# (min-off counted from before the loss)
+run M_origin_frozen_at_loss killed cc_core.c \
+  's#^    if (!c->cfg.configured\[i\]) {$#    if (c->ac_loss) continue;\n    if (!c->cfg.configured[i]) {#; s#if (c->ch\[i\].origin < c->ac_clear_since) c->ch\[i\].origin = c->ac_clear_since;##' \
+  test_core test_review
+# a non-passing proof does not set proof_hold
+run M_no_proof_hold_on_nonpass killed cc_core.c \
+  '/^static void proof_nonpass/,/gate_dirty/ s#c->gate.proof_hold = 1;#c->gate.proof_hold = 0;#' \
+  test_core test_property
+# W1/G ride-through reverted: every REQ dropped while lost
+run M_ride_through_reverted killed cc_core.c \
+  '/^void cc_core_step/,$ s#^  if (c->power == CC_POWER_SHUTDOWN) {$#  if (c->power == CC_POWER_SHUTDOWN || c->power == CC_POWER_LOST) {#' \
+  test_core
+
+# --- review findings 1-13 (each removes the fix) ---
+# Two layers reject an unconfirmed attempt: confirmed = 0 and its proof_seq
+# (0, never issued: proof_seq starts at 1). Each alone is redundant.
+run M_f1_confirm_layer_off survived cc_wdproof.c \
+  's#if (!cur.confirmed || cur.late ||#if (cur.late ||#' \
+  test_wdproof
+run M_f1_confirm_unchecked killed cc_wdproof.c \
+  's#if (!cur.confirmed || cur.late ||#if (cur.late ||#; s#cur.proof_seq != f.proof_seq) {#0) {#' \
+  test_wdproof
+run M_f2_stale_frame_ok killed cc_core.c \
+  's#if (f->t_end > now || now - f->t_end > CC_CLASS_MAX_AGE_MS) return false;#(void)now;#; s#if (c->last_window_t_start != CC_NEVER \&\& f->t_start <= c->last_window_t_start) return false;##' \
+  test_review test_core
+run M_f3_readback_ungated killed cc_core.c \
+  's#^      if (any_high) {$#      if (0) {#' \
+  test_review
+run M_f4_io_is_absent killed cc_persist.c \
+  's#if (n < 0) return RC_IO;#if (n < 0) return RC_ABSENT;#' \
+  test_review test_persist test_wdproof
+run M_f5_y1_no_gap_gate killed cc_core.c \
+  's#if (ch == CC_Y1 \&\& (!in->status_ok || in->st.gap)) {#if (0) {#' \
+  test_review test_core
+run M_f6_hom_open_ok killed cc_core.c \
+  's#!(y->raw_valid \&\& y->raw == CC_TS_OFF)) return true;#!(y->raw_valid \&\& (y->raw == CC_TS_OFF || y->raw == CC_TS_OPEN))) return true;#' \
+  test_review
+# Two layers reset the lift probe count on a qualification break: the
+# per-step reset and the qual_since check at each probe. Each alone is redundant.
+run M_f7_lift_qual_break_layer_off survived cc_core.c \
+  's#if (!c->qualified \&\& !c->ph_probing) c->ph_probe_passes = 0;##' \
+  test_review
+run M_f7_lift_qual_break_kept killed cc_core.c \
+  's#if (!c->qualified \&\& !c->ph_probing) c->ph_probe_passes = 0;##; s# || (c->ph_probe_passes > 0 \&\& c->qual_since != c->ph_qual_since)##' \
+  test_review
+run M_f7_lift_one_probe killed cc_core.c \
+  's#if (c->ph_probe_passes >= 2) {#if (c->ph_probe_passes >= 1) {#' \
+  test_review test_core
+run M_f7_mask_changed_autolifts killed cc_core.c \
+  '/never auto-lifts, even if the old mask/,/gate_dirty/ s#c->gate.ph_installer_only = 1;#c->gate.ph_installer_only = 0;#' \
+  test_review
+run M_f8_external_fan_loss_ignored killed cc_core.c \
+  's#: cc_not_energised(c, CC_G))) {#: false)) {#' \
+  test_review
+run M_f9_check_unbounded killed cc_core.c \
+  's#if (c->now - c->chk_t0 >= lim) check_no_verdict(c);#if (0 \&\& c->now - c->chk_t0 >= lim) check_no_verdict(c);#' \
+  test_review
+run M_f10_cfg_not_staged killed cc_core.c \
+  's#if (cfg_busy(c) || c->cfg_next_valid) {#if (c->cfg_next_valid) {#' \
+  test_review
+run M_f11_frost_runtime_unchecked killed cc_core.c \
+  's#if (cc_frost_validate_c10(CC_ROLE_INSTALLER, nf.frost_sp) != CC_SET_OK) {#if (0) {#' \
+  test_review
+run M_f12_counters_unbounded killed cc_core.c \
+  's#if (rc == CC_PR_OK \&\& cc_counters_valid(\&cr)) {#if (rc == CC_PR_OK) {#' \
+  test_review
+run M_f12_y1_starts_not_persisted killed cc_core.c \
+  's#^        counters_persist(c); /\* finding 12.*$##' \
+  test_review
+run M_f13_v0_at_commit killed cc_core.c \
+  's#edge_ok ? in->acf_edge_ms : CC_NEVER#edge_ok ? c->now : c->now#' \
+  test_review test_lastgasp
 
 rm -rf "$work/mut" "$work/build"
 if [ "$bad" -ne 0 ]; then

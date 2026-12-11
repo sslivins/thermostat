@@ -24,11 +24,19 @@ static uint32_t rec_crc(const rec_buf_t *r) {
   return cc_crc32(&tmp, sizeof(cc_rec_hdr_t) + r->h.len);
 }
 
-/* 0 = valid, 1 = absent, 2 = corrupt */
+/* Sequence order without implementation-defined conversion (finding 12):
+ * a is newer or equal when (a - b) mod 2^32 is in the lower half. */
+static bool seq_newer_eq(uint32_t a, uint32_t b) { return (uint32_t)(a - b) < 0x80000000u; }
+
+enum { RC_VALID = 0, RC_ABSENT = 1, RC_CORRUPT = 2, RC_IO = 3 };
+
+/* Only CC_SLOT_ABSENT is absence; any other negative return is an I/O
+ * error and is never taken as "no record" (review finding 4). */
 static int read_copy(const cc_hal_t *hal, unsigned slot, rec_buf_t *r) {
   memset(r, 0, sizeof(*r));
   int n = hal->slot_read(hal->ctx, slot, r, sizeof(*r));
-  if (n < 0) return 1;
+  if (n == CC_SLOT_ABSENT) return RC_ABSENT;
+  if (n < 0) return RC_IO;
   if ((size_t)n < sizeof(cc_rec_hdr_t)) return 2;
   if (r->h.magic != CC_REC_MAGIC || r->h.len > CC_REC_MAX_PAYLOAD) return 2;
   if ((size_t)n < sizeof(cc_rec_hdr_t) + r->h.len) return 2;
@@ -41,14 +49,16 @@ cc_pr_t cc_rec_read(const cc_hal_t *hal, cc_key_t key, uint16_t schema, void *pa
   rec_buf_t a, b;
   int ra = read_copy(hal, (unsigned)key * 2u, &a);
   int rb = read_copy(hal, (unsigned)key * 2u + 1u, &b);
+  /* An unreadable copy may hold the newer record: fail closed. */
+  if (ra == RC_IO || rb == RC_IO) return CC_PR_IO;
   const rec_buf_t *best = NULL;
   if (ra == 0 && rb == 0)
-    best = (int32_t)(a.h.seq - b.h.seq) >= 0 ? &a : &b;
+    best = seq_newer_eq(a.h.seq, b.h.seq) ? &a : &b;
   else if (ra == 0)
     best = &a;
   else if (rb == 0)
     best = &b;
-  if (!best) return (ra == 1 && rb == 1) ? CC_PR_ABSENT : CC_PR_CORRUPT;
+  if (!best) return (ra == RC_ABSENT && rb == RC_ABSENT) ? CC_PR_ABSENT : CC_PR_CORRUPT;
   if (best->h.schema != schema || best->h.len != len) return CC_PR_SCHEMA;
   memcpy(payload, best->payload, len);
   if (seq_out) *seq_out = best->h.seq;
@@ -60,10 +70,13 @@ cc_pr_t cc_rec_write(const cc_hal_t *hal, cc_key_t key, uint16_t schema, const v
   rec_buf_t a, b;
   int ra = read_copy(hal, (unsigned)key * 2u, &a);
   int rb = read_copy(hal, (unsigned)key * 2u + 1u, &b);
+  /* Never overwrite blind: with a copy unreadable the target choice could
+   * destroy the only good copy. */
+  if (ra == RC_IO || rb == RC_IO) return CC_PR_IO;
   unsigned target;
   uint32_t seq;
   if (ra == 0 && rb == 0) {
-    bool a_newer = (int32_t)(a.h.seq - b.h.seq) >= 0;
+    bool a_newer = seq_newer_eq(a.h.seq, b.h.seq);
     target = a_newer ? 1u : 0u;
     seq = (a_newer ? a.h.seq : b.h.seq) + 1u;
   } else if (ra == 0) {
@@ -97,7 +110,8 @@ cc_pr_t cc_rec_erase(const cc_hal_t *hal, cc_key_t key) {
   int e2 = hal->slot_erase(hal->ctx, (unsigned)key * 2u + 1u);
   if (e1 < 0 || e2 < 0) return CC_PR_IO;
   rec_buf_t r;
-  if (read_copy(hal, (unsigned)key * 2u, &r) != 1 || read_copy(hal, (unsigned)key * 2u + 1u, &r) != 1)
+  /* true absence only: an I/O error is not proof of an erase */
+  if (read_copy(hal, (unsigned)key * 2u, &r) != RC_ABSENT || read_copy(hal, (unsigned)key * 2u + 1u, &r) != RC_ABSENT)
     return CC_PR_IO;
   return CC_PR_OK;
 }

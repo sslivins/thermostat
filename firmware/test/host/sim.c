@@ -37,20 +37,23 @@ static void h_set_pin(void *ctx, cc_pin_t p, bool level) {
   s->hw.lockout_both = s->hw.pin[CC_PIN_REQ_W1] && s->hw.pin[CC_PIN_REQ_Y1];
 }
 
-static bool h_read_pin(void *ctx, cc_pin_t p) { return ctx_sim(ctx)->hw.pin[p]; }
+static bool h_read_pin(void *ctx, cc_pin_t p) {
+  const sim_t *s = ctx_sim(ctx);
+  return s->hw.pin[p] || s->hw.pin_stuck_high[p];
+}
 
 static void h_pulse(void *ctx, cc_pin_t p) {
   sim_t *s = ctx_sim(ctx);
   s->hw.pulses[p]++;
   switch (p) {
     case CC_PIN_ARM_SET: {
-      const bool reqs_low = !s->hw.pin[CC_PIN_REQ_W1] && !s->hw.pin[CC_PIN_REQ_Y1] && !s->hw.pin[CC_PIN_REQ_G] &&
-                            !s->hw.pin[CC_PIN_REQ_M];
+      const bool reqs_low = !h_read_pin(s, CC_PIN_REQ_W1) && !h_read_pin(s, CC_PIN_REQ_Y1) &&
+                            !h_read_pin(s, CC_PIN_REQ_G) && !h_read_pin(s, CC_PIN_REQ_M);
       if (reqs_low && !s->w.ac_fail && !s->hw.arm_stuck) s->hw.arm = true;
       break;
     }
     case CC_PIN_CLR_GAP:
-      if (!s->w.ac_fail) s->hw.gap = false;
+      if (!s->w.ac_fail && !s->w.gap_stuck) s->hw.gap = false;
       break;
     case CC_PIN_CLR_WDR:
       if (!s->hw.wdt_latch_stuck) s->hw.wdt_rst = s->hw.acf_seen = false;
@@ -83,7 +86,8 @@ static bool h_read_status(void *ctx, cc_status_t *o) {
 
 static int h_slot_read(void *ctx, unsigned slot, void *buf, size_t len) {
   sim_t *s = ctx_sim(ctx);
-  if (slot >= SIM_SLOTS || s->hw.slot_len[slot] <= 0) return -1;
+  if (slot < SIM_SLOTS && s->hw.read_io[slot]) return CC_SLOT_IO;
+  if (slot >= SIM_SLOTS || s->hw.slot_len[slot] <= 0) return CC_SLOT_ABSENT;
   size_t n = (size_t)s->hw.slot_len[slot];
   if (n > len) n = len;
   memcpy(buf, s->hw.slot[slot], n);
@@ -101,6 +105,10 @@ static int h_slot_write(void *ctx, unsigned slot, const void *buf, size_t len) {
   memcpy(s->hw.slot[slot], buf, len);
   s->hw.slot_len[slot] = (int)len;
   s->now += s->hw.write_delay_ms; /* slow flash model */
+  if (s->hw.drop_arm_on_write) {
+    s->hw.drop_arm_on_write = false;
+    s->hw.arm = false;
+  }
   if (s->hw.reset_after_writes > 0 && --s->hw.reset_after_writes == 0) s->hw.power_cut = true;
   return (int)len;
 }
@@ -114,11 +122,14 @@ static int h_slot_erase(void *ctx, unsigned slot) {
   }
   if (s->hw.power_cut) return 0;
   s->hw.slot_len[slot] = 0;
+  if (s->hw.erase_loses_access) s->hw.read_io[slot] = true;
   return 0;
 }
 
 static void h_log(void *ctx, cc_log_ev_t ev, int32_t a, int32_t b) {
   sim_t *s = ctx_sim(ctx);
+  if (ev == CC_LOG_PROBE_RAW && a == 401) s->hw.lift_probes_ok++;
+  if (ev == CC_LOG_RELEASED && a == 100) s->hw.lifts++;
   if (s->hw.nlog < SIM_LOG_MAX) {
     s->hw.log[s->hw.nlog].ev = ev;
     s->hw.log[s->hw.nlog].a = a;
@@ -217,11 +228,13 @@ static cc_ts_t term_ts(const sim_t *s, int ch, bool m_eff) {
 
 void sim_build_frame(sim_t *s, cc_sense_frame_t *f) {
   memset(f, 0, sizeof(*f));
-  const cc_ms_t win = cc_t_win_ms(60);
+  /* the board's sense task follows the core's mains_hz; the sim can lag it */
+  const uint16_t hz = s->w.sense_hz ? s->w.sense_hz : (s->core.cfg.mains_hz ? s->core.cfg.mains_hz : 60);
+  const cc_ms_t win = cc_t_win_ms(hz);
   f->t_start = s->now - win;
   f->t_end = s->now;
   f->complete = true;
-  f->mains_hz = 60;
+  f->mains_hz = hz;
   f->f_sense_ref = s->w.f_sense_ref;
   f->ac_xcheck_lost = s->w.ac_fail;
   const bool m_eff =
@@ -253,6 +266,9 @@ void sim_build_frame(sim_t *s, cc_sense_frame_t *f) {
 void sim_step(sim_t *s) {
   for (int i = 0; i < 10; i++) {
     s->now += 10;
+    const bool acf_vis = s->w.ac_fail && !s->w.detector_stuck;
+    if (acf_vis && !s->acf_prev) s->acf_edge = s->now - 10;
+    s->acf_prev = acf_vis;
     /* HOLD_TRIP integrator model: 1.30 s of accumulated AC_FAIL clears ARM */
     if (s->w.ac_fail) {
       s->hw.acf_accum += 10;
@@ -265,16 +281,23 @@ void sim_step(sim_t *s) {
     } else if (s->hw.acf_accum > 0) {
       s->hw.acf_accum -= 10;
     }
-    cc_core_tick10(&s->core, s->now, s->vsup, true);
+    cc_core_tick10(&s->core, s->now, s->vsup_trace ? s->vsup_trace(s->now) : s->vsup, true);
   }
   memset(&s->in, 0, sizeof(s->in));
   s->in.status_ok = h_read_status(s, &s->in.st);
+  s->in.acf_edge_valid = s->acf_prev;
+  s->in.acf_edge_ms = s->acf_edge;
   s->in.v_ac = s->w.ac_fail ? 0.0f : s->w.v_ac;
   s->in.v_bus = s->w.ac_fail ? 12.0f : 30.0f;
   if (!s->w.no_frames) {
-    sim_build_frame(s, &s->frame);
+    if (!s->w.freeze_frame) {
+      sim_build_frame(s, &s->frame);
+      s->frame.t_start -= s->w.frame_age_ms;
+      s->frame.t_end -= s->w.frame_age_ms;
+    }
     s->in.frame = &s->frame;
   }
+  s->in.internal_err = s->w.internal_err;
   s->in.t_ctrl_valid = s->t_ctrl_valid;
   s->in.t_ctrl = (cc_c10_t)(s->t_ctrl * 10.0f + (s->t_ctrl >= 0 ? 0.5f : -0.5f));
   s->in.t_frost_valid = s->t_frost_valid;

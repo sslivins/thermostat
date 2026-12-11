@@ -62,7 +62,8 @@ typedef enum {
   CC_BV_RC_STEP, /* |R2-R1| or |C2-C1| > slope + 1 % FS */
   CC_BV_RAIL,    /* a channel within 1 % of a rail */
   CC_BV_LOW_PCT, /* |v_RC| < 70 % of the half-cycle peak */
-  CC_BV_LOW_ABS  /* |v_RC| < 8 V */
+  CC_BV_LOW_ABS, /* |v_RC| < 8 V */
+  CC_BV_NONFINITE /* a non-finite sample or e (finding 2): never evidence */
 } cc_bv_t;
 
 cc_bv_t cc_burst_validity(const cc_sense_cfg_t *cfg, const cc_burst_t *b, float half_peak, float vpk_ref,

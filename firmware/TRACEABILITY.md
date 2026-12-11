@@ -9,6 +9,15 @@ control_core does what the spec says *given the modelled readings*. It is not ev
 board, a relay, wiring, sense accuracy or timing on silicon. §9.3 (S1–S7, TH2/TH3) is bench-only
 and nothing here substitutes for it.
 
+**Model vs integration evidence (review finding 14).** Each row's tests are one of two kinds.
+- **Model**: a unit or table test against a pure function or a single decision. Examples are
+  tables:*, sense_render:*, climate:*, and the predicate table. It shows the decision is right
+  for the inputs given. It says nothing about when the supervisor calls it.
+- **Integration (sim)**: core:*, review:*, property:*, and wdproof:* through the sim. These drive
+  `cc_core_step` / `cc_core_tick10` with the sim's pins, latch, NVS and clock. They show the
+  sequence and timing in the model. They are still not board evidence.
+
+A row whose only tests are model tests does not establish supervisor timing.
 Status key: **covered** = the listed tests assert the item; **partial** = some sub-items covered,
 gaps listed; **deferred** = not in Gate 2a scope (no implementation yet); **Q** = blocked on a
 question below.
@@ -100,10 +109,10 @@ the expected open-master Rh_sw reading is powered in the short's class); mutatio
 | Q-FW-11 AC_FAIL stuck | WAIT_AC: AC_FAIL still 1 after `CC_WD_AC_WAIT_MAX_MS` (10 s) in one boot → failed attempt, F_AC_SENSE (`CC_WDF_AC_SENSE`) | wdproof:test_ac_fail_stuck_10s (9 999 ms waits, 10 000 ms fails) |
 | Q-FW-16 dedicated test | Blank on Y1 alone keeps the origin; the same blank with a status read failure inside it moves the origin | core:test_origin_bridges_blank_only |
 
-### Mutation check
+### Mutation check: historical run at 497944d (superseded)
 
-`firmware/test/mutation/mut.sh` (not in CI, about 1 min per mutation; run on builder.mi in
-`espressif/idf:v6.1`). 25 mutations, all with the expected outcome:
+This is the run reviewed at `497944d`. It is kept for history only. The current run is under
+"Review round 1" below. 25 mutations, all with the expected outcome at that revision:
 
 | Mutation | Expected | Result | Caught by |
 |---|---|---|---|
@@ -133,9 +142,59 @@ the expected open-master Rh_sw reading is powered in the short's class); mutatio
 | M_flag_attempt_unchecked | kill | killed | wdproof:test_flag_attempt_mismatch_rejected |
 | M_ac_wait_unbounded | kill | killed | wdproof:test_ac_fail_stuck_10s |
 
-Host test count: tables 12, sense_render 11, persist 6, lastgasp 9, wdproof 21, climate 7,
-core 46, property 4 = **116 tests** in 8 executables.
+Host test count at 497944d: 116 tests in 8 executables (current count under "Review round 1").
 
+## Review round 1 (hw-reviewer on 497944d, issue #5 comment 7632162439)
+
+Each finding maps to a fix, the tests that assert it, and the mutation that removes the fix
+again (current run below). "Fails before" is shown by the mutation: the listed tests fail when
+the fix is reverted. The new tests cannot be built against 497944d as-is (the HAL, record and
+core-struct changes are part of the fixes). All tests below are **integration (sim)** unless
+marked *model*.
+
+| # | Fix | Tests | Reverting mutation |
+|---|---|---|---|
+| 1 | Flag commit time is measured after the durable write. A matching `confirmed` attempt record is required on boot, independent of the cleanup erase. A late or torn seal is a counted, logged failure and never enables ARM | wdproof:test_flag_commit_durable_1200_passes, test_flag_commit_durable_1201_never_passes, test_flag_confirmation_cut_rejected, test_flag_needs_matching_confirmation | M_f1_confirm_unchecked; M_flag_* |
+| 2 | A frame must be complete, new (t_start after the last one), at most `CC_CLASS_MAX_AGE_MS` old and finite. `last_class_ms` advances only on a new valid window. The kick gate needs status, read-back (REQ_M included) and no internal error. The Y1-external count is per new frame. Non-finite samples invalidate the burst | review:test_f2_* (6); sense_render:test_nonfinite_samples (*model*) | M_f2_stale_frame_ok |
+| 3 | ARM_SET and the close are gated on the actual read-back of all four REQ pins and fresh status. The proof blank and deadline run from the actual REQ_M edge, after the reservation write. A status fault during the proof is a non-pass without a new frame | review:test_f3_* (7), both 50 and 60 Hz | M_f3_readback_ungated |
+| 4 | The HAL separates absent (`CC_SLOT_ABSENT`) from I/O error. A/B reads report `CC_PR_IO`. An erase is verified by true absence. An unreadable gate or reservation fails closed (E8 / proof_hold interrupted). Unreadable watchdog attempts are an NVS fault | review:test_f4_*; persist:test_read_io_not_absent, test_erase_requires_absence; wdproof:test_attempts_unreadable_is_nvs, test_flag_erase_loses_access | M_f4_io_is_absent |
+| 5 | Origin = the first qualified not_energised after any other reading (latest plausible dropout). A failed status read is never an AC return. CHANGEOVER counts from the other channel's dropout origin. Y1 needs GAP released by CLR_GAP | review:test_f5_* (6, incl. test_f5_gap_stuck_holds_y1) | M_f5_y1_no_gap_gate, M_origin_frozen_at_loss |
+| 6 | heat_on_master vetoes are re-evaluated in every phase with that phase's evidence: Y1 must read OFF (not OPEN) in the raw window. `want` is computed before the master step | review:test_f6_* (4) | M_f6_hom_open_ok, M_hom_close_veto_off |
+| 7 | Lead ruling: at most one failed pulse per lift-delimited epoch. A lift needs continuous qualification and two eligible (r9/permitted r10 with t7) probes. A qualification break resets the count. A changed mask is installer-only | review:test_f7_* (3); property:test_one_failed_proof_per_epoch (oracle: ≤ 1 per lift-delimited epoch) | M_f7_lift_qual_break_kept, M_f7_lift_one_probe, M_f7_mask_changed_autolifts, M_no_proof_hold_on_nonpass |
+| 8 | ARM loss with the device up re-admits as `ac_return` (AC clear ≥ 1 s). Y1 stops (fan fault) when an undriven G that the call relies on reads not_energised. AC_FAIL stuck across modelled WDO resets still reaches F_AC_SENSE within the attempt budget | review:test_f8_* (3); wdproof:test_ac_fail_stuck_across_wdos | M_f8_external_fan_loss_ignored, M_ac_wait_unbounded |
+| 9 | CHECK is bounded: 1 s with no window, 2.3 s for an ambiguous reading, then no verdict → re-close as TRUST_RETURN. An inconclusive daily test is not recorded. A fault record is flushed before the timestamp. A known external feed ending is not a stuck switch | review:test_f9_* (6) | M_f9_check_unbounded |
+| 10 | A stopping config change is staged during a proof/check and installed at the re-close boundary. The re-close reports cause `check`. `dc_injected` applies at the transition. Windows at the old mains frequency are rejected. A HOM veto in flight is a non-pass | review:test_f10_* (10; matrix of 5 states × 5 kinds of change) | M_f10_cfg_not_staged, M_cfg_reclose_off |
+| 11 | Boot clamps a bad persisted frost setpoint (below → 5 °C, above → default) and raises A15. A runtime value that fails validation is rejected (`CC_LOG_CONFIG_REJECTED`). °F is range-checked before the multiply | review:test_f11_* (4, incl. INT_MIN/INT_MAX under UBSan) | M_f11_frost_runtime_unchecked |
+| 12 | Counters schema 2 carries the Y1 start ring (persisted at each start), so Y_CYCLES spans resets. Loaded values are bounded (`cc_counters_valid`: op_time ≤ 2^45 ms, ordered starts ≤ op_time). Out of bounds or unreadable → op_time 0, daily test due, Y_CYCLES taken as spent for one window. ph_auto_lift_op > op_time is clamped. Shutdown-record API: `cc_core_counters_snapshot` / `cc_counters_merge_shutdown` (later op_time wins). Sequence order uses unsigned half-range compare, no signed cast | review:test_f12_* (5); persist:test_seq_half_range | M_f12_counters_unbounded, M_f12_y1_starts_not_persisted |
+| 13 | Last-gasp V0 and RING_VALID come from the six means before the AC_FAIL edge, frozen at the loss. No valid edge → no history | review:test_f13_* (4) | M_f13_v0_at_commit |
+| 14 | This section; predicate table with hand-written expected outcomes and two-way assertions (sense_render:test_predicate_table, *model*); mut.sh re-runs the legacy mutations and rejects harness errors; current run archived below | — | — |
+| 15 | No path filters; actions pinned to commit SHAs; README reproduction commands use the image digest. Branch protection is the lead's step | CI run on the pushed SHA | — |
+
+**Finding 12 limits (documented, not fixed).**
+- A checkpoint loses at most the op_time since the last successful write: ≤ 10 min if writes
+  succeed. A failed write is retried after 1 min.
+- Reboot loops shorter than the checkpoint interval do not advance op_time. They defer the daily
+  test; they never bring it forward.
+- The board's shutdown record must call `cc_core_counters_snapshot`, and the next boot must call
+  `cc_counters_merge_shutdown` before `cc_core_init`. That is a board-port item.
+
+**Q-E17 / Q-E13 (lead, issue #3 comment 7633048528).**
+| Item | Where | Status |
+|---|---|---|
+| Backlight off at AC_FAIL | power_step `lost`: BL_PWM low, `bl_on = false` | done in core; review:test_qe17_holdup_loads |
+| Wi-Fi TX cap during hold-up | `cc_core_radio_tx_capped()` true through `lost` and `shutdown`; board applies it | done in core; silicon behaviour is a bench item |
+| Last-gasp energy constant 0.16 J | `CC_LG_E_LB_J` = 0.16 | done; lastgasp:test_vstop_e_lb_016 |
+| Q-E13 low-line policy: measured AC low → TX cap and charge pause | — | **board port** (needs the board's V_AC measurement and charger control); not in control_core |
+
+### Mutation check: current run
+
+`firmware/test/mutation/mut.sh` runs on builder.mi in `espressif/idf:v6.1@sha256:81893c71…`. A
+suite that is missing, crashes without a Unity summary, or exits non-zero without a FAIL line is
+a harness error. It never counts as a survival. The raw log is archived in
+`firmware/mutation-runs/`, named by the git tree hashes of `firmware/components` and
+`firmware/test` it ran against (outside both trees, so archiving it does not change them).
+
+MUTRESULTS
 ## Known implementation gaps
 
 1. Reboot-loop / OTA rollback (A12, E9) come with the board port (lead ruling).
@@ -175,3 +234,8 @@ Nothing here is settled until the lead rules on it.
 | Q-FW-29 | Config change | **Ruled:** listed fields stop and re-admit through the close procedure (cause check); no reboot (round 3 table) |
 | Q-FW-30 | Daily master test cadence across reboots | **Ruled:** persisted against op_time; a boot is not a test (round 3 table) |
 | Q-FW-31 | §2.3.1 attribution with `F_MASTER_SHORT` known | **Ruled:** never backfeed (round 3 table) |
+| Q-FW-32 | §3.7 CHANGEOVER after a reset: the other channel's origin is the boot time | Counted from the other channel's dropout origin, which is the boot time after a reset (`changeover_origin`) |
+| Q-FW-33 | `T_CHECK` (row 7 "within 1 s") has no window or ambiguity allowance | 1 s with no eligible window; 2.3 s ceiling while ambiguous (T_AMB path B); no verdict → re-close as TRUST_RETURN (`CC_CHECK_NO_WINDOW_MS`, `CC_CHECK_AMB_MAX_MS`) |
+| Q-FW-34 | Finding 10: a close type with stronger prerequisites (ac_return, installer_clear, trust_return, released) pending when the config changes | Keeps its own type; other states re-admit as RECHECK |
+| Q-FW-35 | A15 (frost setpoint clamped at boot): what clears it | Any accepted configuration write |
+| Q-FW-36 | Finding 12: unreadable counters → Y_CYCLES treated as spent for one 60 min window | As stated; confirm the conservative fallback |
