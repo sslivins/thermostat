@@ -4,7 +4,7 @@
 
 #include "cc/cc_persist.h"
 
-#define WD_FLAG_SCHEMA 1
+#define WD_FLAG_SCHEMA CC_WD_FLAG_SCHEMA
 #define WD_ATT_SCHEMA 2 /* {attempts, late} (Q-FW-20) */
 
 static void logx(const cc_hal_t *hal, cc_log_ev_t ev, int32_t a, int32_t b) {
@@ -47,8 +47,9 @@ static bool store_att(const cc_hal_t *hal, uint8_t attempts, bool late) {
  * counted and the late marker is recorded. The WDO still follows (kicks are
  * withheld); the next boot logs flag_late and starts a new counted attempt,
  * so a repeatedly late commit ends in F_WDT_SELFTEST after
- * CC_WD_MAX_ATTEMPTS. Residual: a WDO between a late commit and its erase
- * leaves a flag that was committed before the WDO (TRACEABILITY Q-FW-20). */
+ * CC_WD_MAX_ATTEMPTS. A WDO between a late write and its erase cannot pass:
+ * the flag on flash is unsealed (or sealed with a late t_commit), so the
+ * boot read rejects it and the erase is only cleanup. */
 static cc_wdp_state_t flag_late(cc_wdp_t *w, const cc_hal_t *hal, bool written) {
   w->flag_late = true;
   if (written && cc_rec_erase(hal, CC_KEY_WD_FLAG) != CC_PR_OK) return fail(w, CC_WDF_NVS);
@@ -64,6 +65,7 @@ static cc_wdp_state_t step1_clear_and_arm(cc_wdp_t *w, const cc_hal_t *hal, cc_l
   if (!read_st(hal, &st)) return fail(w, CC_WDF_SELFTEST);
   if (st.ac_fail) {
     w->state = CC_WDP_WAIT_AC;
+    w->t_wait_ac = hal->now_ms(hal->ctx);
     return w->state;
   }
   hal->pulse(hal->ctx, CC_PIN_CLR_WDR);
@@ -84,13 +86,19 @@ static cc_wdp_state_t step1_clear_and_arm(cc_wdp_t *w, const cc_hal_t *hal, cc_l
   f.arm = 1;
   f.v_drv_pg = 1;
   f.reason = (uint8_t)reason;
+  f.attempt = w->attempts;
+  f.committed = 0;
   /* Already past the deadline: do not write evidence that would be late. */
   w->t_flag = hal->now_ms(hal->ctx);
   if (w->t_flag > CC_WD_FLAG_COMMIT_MAX_MS) return flag_late(w, hal, false);
-  /* The commit is the last act: no status read after it. */
+  /* Evidence write; no status read after it. */
   if (cc_rec_write(hal, CC_KEY_WD_FLAG, WD_FLAG_SCHEMA, &f, sizeof(f)) != CC_PR_OK) return fail(w, CC_WDF_NVS);
   w->t_flag = hal->now_ms(hal->ctx);
   if (w->t_flag > CC_WD_FLAG_COMMIT_MAX_MS) return flag_late(w, hal, true);
+  /* Seal: the commit time travels with the flag and is validated on read. */
+  f.committed = 1;
+  f.t_commit_ms = (uint32_t)w->t_flag;
+  if (cc_rec_write(hal, CC_KEY_WD_FLAG, WD_FLAG_SCHEMA, &f, sizeof(f)) != CC_PR_OK) return fail(w, CC_WDF_NVS);
   w->state = CC_WDP_WAIT_WDO;
   return w->state;
 }
@@ -146,6 +154,17 @@ cc_wdp_state_t cc_wdp_boot(cc_wdp_t *w, const cc_hal_t *hal, cc_rst_reason_t esp
   /* step 4: erase the flag first, then evaluate. */
   w->seq = f.proof_seq;
   if (cc_rec_erase(hal, CC_KEY_WD_FLAG) != CC_PR_OK) return fail(w, CC_WDF_NVS);
+  /* Q-FW-20: validate the commit against the counted attempt. An unsealed
+   * flag, a commit later than 1.20 s or a flag of another attempt is not
+   * evidence: that attempt failed and stays counted; a new attempt starts. */
+  const wd_att_t cur = load_att(hal);
+  if (!f.committed || f.t_commit_ms > CC_WD_FLAG_COMMIT_MAX_MS || f.attempt != cur.attempts) {
+    w->flag_invalid = true;
+    w->flag_late = true;
+    logx(hal, CC_LOG_WD_FLAG_LATE, f.committed ? (int32_t)f.t_commit_ms : -1, cur.attempts);
+    w->last_reset = cc_attribute_reset(esp, st.wdt_rst, false, false, CC_LR_WATCHDOG_TEST, false, false);
+    return step0(w, hal, esp, &st);
+  }
   const bool valid_witness = f.wdt_rst == 0 && f.acf_seen == 0 && f.arm == 1 && f.v_drv_pg == 1;
   if (!st.wdt_rst || st.acf_seen) {
     /* interrupted: an MCU-only reset or power interruption before the WDO,
@@ -179,7 +198,12 @@ cc_wdp_state_t cc_wdp_poll(cc_wdp_t *w, const cc_hal_t *hal, cc_ms_t now) {
      * deferrals end in F_WDT_SELFTEST rather than an unbounded wait. */
     cc_status_t st;
     if (!read_st(hal, &st)) return fail(w, CC_WDF_SELFTEST);
-    if (st.ac_fail) return w->state;
+    if (st.ac_fail) {
+      /* Q-FW-11 (lead): still AC_FAIL after 10 s -> the counted attempt
+       * failed and F_AC_SENSE. */
+      if (now - w->t_wait_ac >= CC_WD_AC_WAIT_MAX_MS) return fail(w, CC_WDF_AC_SENSE);
+      return w->state;
+    }
     return step1(w, hal, w->pending_reason);
   }
   if (w->state == CC_WDP_WAIT_WDO && now - w->t_flag >= CC_WD_SELFTEST_ALIVE_MS) return fail(w, CC_WDF_SELFTEST);

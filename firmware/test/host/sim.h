@@ -49,6 +49,8 @@ typedef struct {
   int fail_writes; /* next N slot writes fail */
   int fail_erases;
   cc_ms_t write_delay_ms; /* each slot write advances the clock (slow flash) */
+  int reset_after_writes;  /* > 0: after N more slot writes land, power is cut (later writes/erases are lost) */
+  bool power_cut;
   /* invariants */
   unsigned viol_both_high;
   unsigned viol_m_without_resv;

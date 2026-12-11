@@ -457,6 +457,57 @@ static void test_check_external_exhaustive(void) {
               }
 }
 
+/* Q-FW-31 (lead): with F_MASTER_SHORT known, R is always on the feed. The
+ * attribution uses the master-closed interpretation and never reports
+ * backfeed (nor external / unexpected-live / a second master short).
+ * Exhaustive over every TS, rho pair, K, other-full, ambiguous and window. */
+static void test_check_master_short_never_backfeed(void) {
+  unsigned n_stuck = 0, n_clear = 0, n_wait = 0;
+  for (unsigned t = 0; t < NT; t++)
+    for (unsigned a = 0; a < NR; a++)
+      for (unsigned b = 0; b < NR; b++)
+        for (int ke = 0; ke < 2; ke++)
+          for (int of = 0; of < 2; of++)
+            for (int am = 0; am < 2; am++)
+              for (int wo = 0; wo < 2; wo++) {
+                cc_ckr_in_t in = ck_base();
+                in.master_short = true;
+                in.tsx = TSS[t];
+                in.rh[0] = RHOS[a];
+                in.rh[1] = RHOS[b];
+                in.k_empty = ke;
+                if (!ke) in.m = mask1(CC_Y1, CC_CLS_FULL);
+                in.other_full = of;
+                in.any_ambiguous = am;
+                in.window_ok = wo;
+                bool ms = true;
+                const cc_ckr_t r = cc_check_decide(&in, &ms);
+                TEST_ASSERT_NOT_EQUAL(CC_CKR_BACKFEED, r);
+                TEST_ASSERT_FALSE(ms);
+                TEST_ASSERT_TRUE(r == CC_CKR_STUCK_ON || r == CC_CKR_CLEAR || r == CC_CKR_AMBIG_WAIT);
+                const bool readable = wo && !am && in.tsx != CC_TS_AMBIGUOUS && in.tsx != CC_TS_NO_AC;
+                if (!readable) {
+                  TEST_ASSERT_EQUAL(CC_CKR_AMBIG_WAIT, r);
+                  n_wait++;
+                } else if (cc_ts_powered(in.tsx)) {
+                  TEST_ASSERT_EQUAL(CC_CKR_STUCK_ON, r); /* fed through its own switch */
+                  n_stuck++;
+                } else {
+                  TEST_ASSERT_EQUAL(CC_CKR_CLEAR, r);
+                  n_clear++;
+                }
+              }
+  TEST_ASSERT_TRUE(n_stuck > 0 && n_clear > 0 && n_wait > 0);
+  /* the same Rh_sw-full reading without the known short is backfeed */
+  cc_ckr_in_t in = ck_base();
+  in.tsx = CC_TS_FULL;
+  in.rh[0] = in.rh[1] = CC_RHO_W;
+  bool ms;
+  TEST_ASSERT_EQUAL(CC_CKR_BACKFEED, cc_check_decide(&in, &ms));
+  in.master_short = true;
+  TEST_ASSERT_EQUAL(CC_CKR_STUCK_ON, cc_check_decide(&in, &ms));
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_mask_of);
@@ -470,5 +521,6 @@ int main(void) {
   RUN_TEST(test_g_excluded);
   RUN_TEST(test_check_rows);
   RUN_TEST(test_check_external_exhaustive);
+  RUN_TEST(test_check_master_short_never_backfeed);
   return UNITY_END();
 }

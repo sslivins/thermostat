@@ -86,7 +86,9 @@ typedef enum {
   CC_LOG_DAILY_TEST,       /* §5.1 daily master test (a = stage-1 row, b = verdict 0 none/1 ok/2 short) */
   CC_LOG_RECHECK,          /* §2.3.1 T_RECHECK of external terminals (a = terms) */
   CC_LOG_CONFIG_CHANGE,    /* §2.7 configuration change -> commissioning (a = changed-field mask) */
-  CC_LOG_HOM_VETO          /* §2.3.2 heat_on_master veto during the close (a = master state) */
+  CC_LOG_HOM_VETO,         /* §2.3.2 heat_on_master veto during the close (a = master state) */
+  CC_LOG_G_EXCL_CLEARED,   /* Q-FW-27: excluded G's fault cleared at a T_RECHECK (a = G raw TS, b = drv) */
+  CC_LOG_OP_PERSIST_FAIL   /* op_time / daily-test record write failed (a = key) */
 } cc_log_ev_t;
 
 typedef struct cc_hal {

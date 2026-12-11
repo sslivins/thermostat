@@ -19,6 +19,7 @@ extern "C" {
 #define CC_WD_FLAG_COMMIT_MAX_MS 1200
 #define CC_WD_SELFTEST_ALIVE_MS 2500
 #define CC_WD_MAX_ATTEMPTS 3
+#define CC_WD_AC_WAIT_MAX_MS 10000 /* Q-FW-11: AC_FAIL still 1 after 10 s -> failed attempt + F_AC_SENSE */
 
 typedef enum {
   CC_LR_POWER_ON = 0,
@@ -39,7 +40,7 @@ typedef enum {
   CC_WDF_SELFTEST, /* F_WDT_SELFTEST */
   CC_WDF_ARM_STUCK, /* F_ARM_STUCK */
   CC_WDF_LATCH,    /* F_WDT_LATCH */
-  CC_WDF_AC_SENSE, /* F_AC_SENSE: GAP not 1 at a cold boot */
+  CC_WDF_AC_SENSE, /* F_AC_SENSE: GAP not 1 at a cold boot, or AC_FAIL stuck 1 for 10 s (Q-FW-11) */
   CC_WDF_NVS       /* E8: attempts or flag could not be written */
 } cc_wdf_t;
 
@@ -51,18 +52,31 @@ typedef enum {
   CC_WDP_FAILED
 } cc_wdp_state_t;
 
+/* §5.5 step 2 proof flag (schema 2, Q-FW-20). Written twice: the evidence
+ * with committed = 0, then (only when that write was durable by
+ * CC_WD_FLAG_COMMIT_MAX_MS) sealed with committed = 1 and t_commit = the time
+ * the evidence was durable. On read a flag is valid only when it is sealed,
+ * t_commit <= CC_WD_FLAG_COMMIT_MAX_MS and `attempt` matches the counted
+ * PROOF_ATTEMPTS; otherwise it is invalid evidence (a failed attempt) and the
+ * erase is only cleanup. */
+#define CC_WD_FLAG_SCHEMA 2
 typedef struct {
   uint32_t proof_seq;
   uint8_t wdt_rst, acf_seen, arm, v_drv_pg;
   uint8_t reason; /* cc_last_reset_t written for the log (planned resets) */
-  uint8_t pad[3];
+  uint8_t attempt;   /* PROOF_ATTEMPTS value this flag belongs to */
+  uint8_t committed; /* 1 = sealed (second write) */
+  uint8_t pad;
+  uint32_t t_commit_ms; /* ms since reset release when the evidence was durable */
 } cc_wd_flag_t;
 
 typedef struct {
   cc_wdp_state_t state;
   cc_wdf_t fail;
   cc_ms_t t_flag;
+  cc_ms_t t_wait_ac; /* when the step 1 read was deferred (AC_FAIL = 1) */
   bool flag_found, flag_late;
+  bool flag_invalid; /* this boot found a flag that failed validation (Q-FW-20) */
   bool interrupted; /* this boot found an interrupted attempt */
   uint8_t attempts;
   cc_last_reset_t last_reset;

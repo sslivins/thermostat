@@ -173,6 +173,86 @@ static void test_flag_late_then_on_time_passes(void) {
   TEST_ASSERT_FALSE(W.flag_late);
 }
 
+/* Q-FW-20 race (lead): the evidence write lands late and power is lost
+ * between that write and its erase. The flag left on flash is unsealed, so
+ * the next boot rejects it: no pass, the attempt stays counted, a new
+ * counted attempt starts. The erase was only cleanup. */
+static void test_flag_race_reset_between_write_and_erase(void) {
+  S.now = 800;
+  S.hw.write_delay_ms = 150;   /* attempts reset ->950, count ->1100, evidence ->1250 (late) */
+  S.hw.reset_after_writes = 3; /* power lost right after the evidence write lands */
+  cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON);
+  TEST_ASSERT_TRUE(S.hw.power_cut);
+  TEST_ASSERT_TRUE(S.hw.slot_len[CC_KEY_WD_FLAG * 2] > 0 || S.hw.slot_len[CC_KEY_WD_FLAG * 2 + 1] > 0);
+  /* the WDO / power return; flash state is what landed */
+  wdo_fires();
+  S.hw.power_cut = false;
+  S.hw.write_delay_ms = 0;
+  S.hw.nlog = 0;
+  S.now = 0;
+  memset(&W, 0, sizeof(W));
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+  TEST_ASSERT_NOT_EQUAL(CC_WDP_PASS, W.state);
+  TEST_ASSERT_TRUE(W.flag_found);
+  TEST_ASSERT_TRUE(W.flag_invalid);
+  TEST_ASSERT_TRUE(W.flag_late);
+  TEST_ASSERT_EQUAL_UINT(0, W.episodes_intentional);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_WD_FLAG_LATE, -1));
+  TEST_ASSERT_EQUAL_UINT8(2, W.attempts); /* the failed attempt stayed counted */
+}
+
+/* Rewrite the committed flag of the current attempt (test helper). */
+static void tamper_flag(uint32_t t_commit, int attempt_delta) {
+  cc_wd_flag_t f;
+  TEST_ASSERT_EQUAL(CC_PR_OK, cc_rec_read(&S.hal, CC_KEY_WD_FLAG, CC_WD_FLAG_SCHEMA, &f, sizeof(f), NULL));
+  TEST_ASSERT_EQUAL_UINT8(1, f.committed);
+  TEST_ASSERT_EQUAL_UINT8(W.attempts, f.attempt);
+  f.t_commit_ms = t_commit;
+  f.attempt = (uint8_t)(f.attempt + attempt_delta);
+  TEST_ASSERT_EQUAL(CC_PR_OK, cc_rec_write(&S.hal, CC_KEY_WD_FLAG, CC_WD_FLAG_SCHEMA, &f, sizeof(f)));
+}
+
+/* A sealed flag whose commit time is later than 1.20 s is invalid on read. */
+static void test_flag_sealed_late_rejected(void) {
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON));
+  tamper_flag(CC_WD_FLAG_COMMIT_MAX_MS + 1, 0);
+  wdo_fires();
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+  TEST_ASSERT_TRUE(W.flag_invalid);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_WD_FLAG_LATE, CC_WD_FLAG_COMMIT_MAX_MS + 1));
+  TEST_ASSERT_EQUAL_UINT8(2, W.attempts);
+  /* exactly at the limit is on time */
+  setUp();
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON));
+  tamper_flag(CC_WD_FLAG_COMMIT_MAX_MS, 0);
+  wdo_fires();
+  TEST_ASSERT_EQUAL(CC_WDP_PASS, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+}
+
+/* A flag with no matching counted attempt is invalid on read. */
+static void test_flag_attempt_mismatch_rejected(void) {
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON));
+  tamper_flag(100, -1); /* a flag of attempt 0: no such counted attempt */
+  wdo_fires();
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+  TEST_ASSERT_TRUE(W.flag_invalid);
+  TEST_ASSERT_NOT_EQUAL(CC_WDP_PASS, W.state);
+  TEST_ASSERT_EQUAL_UINT8(2, W.attempts);
+}
+
+/* Q-FW-11 (lead): AC_FAIL still 1 after 10 s -> failed attempt, F_AC_SENSE. */
+static void test_ac_fail_stuck_10s(void) {
+  S.now = 500;
+  S.w.ac_fail = true;
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_AC, cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON));
+  TEST_ASSERT_EQUAL_UINT8(1, W.attempts);
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_AC, cc_wdp_poll(&W, &S.hal, 500 + CC_WD_AC_WAIT_MAX_MS - 1));
+  TEST_ASSERT_EQUAL(CC_WDP_FAILED, cc_wdp_poll(&W, &S.hal, 500 + CC_WD_AC_WAIT_MAX_MS));
+  TEST_ASSERT_EQUAL(CC_WDF_AC_SENSE, W.fail);
+  TEST_ASSERT_EQUAL_UINT8(1, W.attempts); /* the counted attempt is the failed one */
+  TEST_ASSERT_FALSE(S.hw.arm);
+}
+
 /* WDO never arrives: F_WDT_SELFTEST after 2.5 s. */
 static void test_wdo_never_arrives(void) {
   S.now = 300;
@@ -249,6 +329,10 @@ int main(void) {
   RUN_TEST(test_flag_late_is_failed_attempt);
   RUN_TEST(test_flag_late_after_write_erased_and_bounded);
   RUN_TEST(test_flag_late_then_on_time_passes);
+  RUN_TEST(test_flag_race_reset_between_write_and_erase);
+  RUN_TEST(test_flag_sealed_late_rejected);
+  RUN_TEST(test_flag_attempt_mismatch_rejected);
+  RUN_TEST(test_ac_fail_stuck_10s);
   RUN_TEST(test_wdo_never_arrives);
   RUN_TEST(test_arm_set_needs_reqs_low);
   RUN_TEST(test_torn_flag);

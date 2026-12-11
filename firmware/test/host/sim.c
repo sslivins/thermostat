@@ -97,9 +97,11 @@ static int h_slot_write(void *ctx, unsigned slot, const void *buf, size_t len) {
     s->hw.fail_writes--;
     return -1;
   }
+  if (s->hw.power_cut) return (int)len; /* power lost: the write never lands (Q-FW-20 race) */
   memcpy(s->hw.slot[slot], buf, len);
   s->hw.slot_len[slot] = (int)len;
   s->now += s->hw.write_delay_ms; /* slow flash model */
+  if (s->hw.reset_after_writes > 0 && --s->hw.reset_after_writes == 0) s->hw.power_cut = true;
   return (int)len;
 }
 
@@ -110,6 +112,7 @@ static int h_slot_erase(void *ctx, unsigned slot) {
     s->hw.fail_erases--;
     return -1;
   }
+  if (s->hw.power_cut) return 0;
   s->hw.slot_len[slot] = 0;
   return 0;
 }

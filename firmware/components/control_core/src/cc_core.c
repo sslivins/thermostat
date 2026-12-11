@@ -24,16 +24,27 @@ static cc_ms_t t_proof(const cc_core_t *c) { return cc_t_proof_ms(c->cfg.mains_h
 
 static bool demand_profile(const cc_core_t *c) { return c->cfg.profile == CC_PROFILE_DEMAND; }
 
+/* Configured protection timers (Q-FW-29): 0 = the spec default. */
+static cc_ms_t tmr(uint32_t v, cc_ms_t def) { return v ? (cc_ms_t)v : def; }
 static cc_ms_t min_off(const cc_core_t *c, cc_ch_t ch) {
-  if (demand_profile(c)) return CC_D_MIN_OFF_MS;
-  return ch == CC_Y1 ? CC_Y_MIN_OFF_MS : CC_W_MIN_OFF_MS;
+  if (demand_profile(c)) return tmr(c->cfg.d_min_off_ms, CC_D_MIN_OFF_MS);
+  return ch == CC_Y1 ? tmr(c->cfg.y_min_off_ms, CC_Y_MIN_OFF_MS) : tmr(c->cfg.w_min_off_ms, CC_W_MIN_OFF_MS);
 }
 static cc_ms_t min_run(const cc_core_t *c, cc_ch_t ch) {
-  if (demand_profile(c)) return CC_D_MIN_ON_MS;
-  return ch == CC_Y1 ? CC_Y_MIN_RUN_MS : (ch == CC_W1 ? CC_W_MIN_RUN_MS : 0);
+  if (demand_profile(c)) return tmr(c->cfg.d_min_on_ms, CC_D_MIN_ON_MS);
+  return ch == CC_Y1 ? tmr(c->cfg.y_min_run_ms, CC_Y_MIN_RUN_MS)
+                     : (ch == CC_W1 ? tmr(c->cfg.w_min_run_ms, CC_W_MIN_RUN_MS) : 0);
 }
 static cc_ms_t changeover(const cc_core_t *c) {
-  return demand_profile(c) ? CC_CHANGEOVER_DEMAND_MS : CC_CHANGEOVER_DIRECT_MS;
+  return tmr(c->cfg.changeover_ms, demand_profile(c) ? CC_CHANGEOVER_DEMAND_MS : CC_CHANGEOVER_DIRECT_MS);
+}
+static cc_ms_t t_interlock(const cc_core_t *c) { return tmr(c->cfg.t_interlock_ms, CC_T_INTERLOCK_MS); }
+/* Floors: Y_MIN_OFF / D_MIN_OFF are never shortened (§3.2); T_INTERLOCK is the §3.4 backstop. */
+static void cfg_normalise(cc_cfg_t *f) {
+  if (f->mains_hz != 50) f->mains_hz = 60;
+  if (f->y_min_off_ms && f->y_min_off_ms < CC_Y_MIN_OFF_MS) f->y_min_off_ms = CC_Y_MIN_OFF_MS;
+  if (f->d_min_off_ms && f->d_min_off_ms < CC_D_MIN_OFF_MS) f->d_min_off_ms = CC_D_MIN_OFF_MS;
+  if (f->t_interlock_ms && f->t_interlock_ms < CC_T_INTERLOCK_MS) f->t_interlock_ms = CC_T_INTERLOCK_MS;
 }
 static cc_ch_t other_wy(cc_ch_t ch) { return ch == CC_W1 ? CC_Y1 : CC_W1; }
 static bool calling(const cc_chan_t *h) { return h->call == CC_CALL_CALLING || h->call == CC_CALL_ENDING; }
@@ -73,6 +84,16 @@ static bool gate_flush(cc_core_t *c) {
   }
   c->gate_dirty = false;
   return true;
+}
+
+/* op_time checkpoint + daily-test time (Q-FW-30). Not a fault record: a
+ * failure is logged and retried at the next checkpoint. */
+static void counters_persist(cc_core_t *c) {
+  c->op_persist_last = c->now;
+  if (c->power == CC_POWER_LOST || c->power == CC_POWER_SHUTDOWN) return;
+  const cc_counters_rec_t cr = {.op_time = cc_core_op_time(c), .daily_last_op = c->daily_last_op};
+  const cc_pr_t r = cc_rec_write(c->hal, CC_KEY_COUNTERS, CC_COUNTERS_SCHEMA, &cr, sizeof(cr));
+  if (r != CC_PR_OK) logev(c, CC_LOG_OP_PERSIST_FAIL, CC_KEY_COUNTERS, r);
 }
 
 static cc_cls_t cls_of_ts(cc_ts_t t) {
@@ -144,7 +165,7 @@ static bool req_high(cc_core_t *c, cc_ch_t ch) {
       return false;
     }
     const bool o_ok = !c->cfg.configured[o] || cc_close_ok(c, o);
-    if (!o_ok || c->now - c->ch[o].req_low_since < CC_T_INTERLOCK_MS) return false;
+    if (!o_ok || c->now - c->ch[o].req_low_since < t_interlock(c)) return false;
   }
   pin_write(c, REQ_PIN[ch], true);
   h->drv = true;
@@ -215,7 +236,7 @@ void cc_core_init(cc_core_t *c, const cc_hal_t *hal, const cc_cfg_t *cfg, const 
   memset(c, 0, sizeof(*c));
   c->hal = hal;
   c->cfg = *cfg;
-  if (c->cfg.mains_hz != 50) c->cfg.mains_hz = 60;
+  cfg_normalise(&c->cfg);
   c->user = *user;
   c->now = hal->now_ms(hal->ctx);
   c->boot_ms = c->now;
@@ -233,7 +254,8 @@ void cc_core_init(cc_core_t *c, const cc_hal_t *hal, const cc_cfg_t *cfg, const 
   c->last_class_ms = c->now;
   c->ph_last_probe = CC_NEVER;
   c->x_t0 = c->amb_t0 = CC_NEVER;
-  c->daily_last = c->recheck_last = c->now;
+  c->recheck_last = c->now;
+  c->op_persist_last = c->now;
   for (int t = 0; t < CC_NTERM; t++) c->last_cmd[t] = CC_NEVER;
   for (int i = 0; i < CC_NCH; i++) {
     cc_chan_t *h = &c->ch[i];
@@ -267,6 +289,24 @@ void cc_core_init(cc_core_t *c, const cc_hal_t *hal, const cc_cfg_t *cfg, const 
     c->e8_nvs = true; /* unreadable fault record: row 3 */
     logev(c, CC_LOG_FAULT, 8, -1);
   }
+  /* op_time and the daily master test (Q-FW-30: persisted; a boot is not a
+   * daily test). Absent = first power-up: op_time and the 24 h period start
+   * now. Unreadable: op_time restarts at 0 and the daily test is due now. */
+  cc_counters_rec_t cr;
+  const cc_pr_t rc = cc_rec_read(hal, CC_KEY_COUNTERS, CC_COUNTERS_SCHEMA, &cr, sizeof(cr), NULL);
+  if (rc == CC_PR_OK && cr.op_time >= 0 && cr.daily_last_op <= cr.op_time) {
+    c->op_base = cr.op_time;
+    c->daily_last_op = cr.daily_last_op;
+  } else if (rc == CC_PR_ABSENT) {
+    c->op_base = 0;
+    c->daily_last_op = 0;
+    counters_persist(c);
+  } else {
+    c->op_base = 0;
+    c->daily_last_op = -(int64_t)CC_OP_DAY_MS;
+    logev(c, CC_LOG_OP_PERSIST_FAIL, CC_KEY_COUNTERS, rc);
+    counters_persist(c);
+  }
   resv_check(c, true);
 }
 
@@ -286,28 +326,67 @@ void cc_core_set_user(cc_core_t *c, const cc_user_t *user) {
   c->full_tick_req = true;
 }
 
-bool cc_core_set_cfg(cc_core_t *c, const cc_cfg_t *cfg) {
+bool cc_core_set_cfg(cc_core_t *c, const cc_cfg_t *cfg_in) {
+  cc_cfg_t nf = *cfg_in;
+  cfg_normalise(&nf);
+  const cc_cfg_t *o = &c->cfg;
   int32_t changed = 0;
-  if (cfg->profile != c->cfg.profile) changed |= 1;
+  if (nf.profile != o->profile) changed |= 1;
   for (int i = 0; i < CC_NCH; i++)
-    if (cfg->configured[i] != c->cfg.configured[i] || cfg->not_wired[i] != c->cfg.not_wired[i]) changed |= 2;
-  if (cfg->power_source != c->cfg.power_source) changed |= 4;
-  if (cfg->board_rev != c->cfg.board_rev || cfg->board_probe_qualified != c->cfg.board_probe_qualified) changed |= 8;
-  const uint16_t hz = c->cfg.mains_hz;
-  c->cfg = *cfg;
-  c->cfg.mains_hz = hz; /* timing constants (T_BLANK, T_PROOF) keep their boot value until the restart */
+    if (nf.configured[i] != o->configured[i] || nf.not_wired[i] != o->not_wired[i]) changed |= 2;
+  if (nf.power_source != o->power_source || nf.dc_injected != o->dc_injected) changed |= 4;
+  if (nf.board_rev != o->board_rev) changed |= 8;
+  if (nf.y_min_off_ms != o->y_min_off_ms || nf.y_min_run_ms != o->y_min_run_ms ||
+      nf.w_min_off_ms != o->w_min_off_ms || nf.w_min_run_ms != o->w_min_run_ms ||
+      nf.d_min_on_ms != o->d_min_on_ms || nf.d_min_off_ms != o->d_min_off_ms)
+    changed |= 16;
+  if (nf.t_interlock_ms != o->t_interlock_ms || nf.changeover_ms != o->changeover_ms) changed |= 32;
+  if (nf.frost_enabled != o->frost_enabled || nf.frost_sp != o->frost_sp) changed |= 64;
+  const uint16_t hz = o->mains_hz;
+  const uint16_t hz_want = c->mains_hz_next ? c->mains_hz_next : hz;
+  if (nf.mains_hz != hz_want || nf.board_probe_qualified != o->board_probe_qualified) changed |= 128;
+  c->cfg = nf; /* fan overrun, A13 and dew point apply without a stop */
+  /* T_BLANK / T_PROOF follow mains_hz: a new value applies at the re-close,
+   * never inside a running proof or check. */
+  c->cfg.mains_hz = hz;
+  c->mains_hz_next = nf.mains_hz != hz ? nf.mains_hz : 0;
   c->full_tick_req = true;
   if (!changed) return false;
-  /* §2.7: back to commissioning, every call off at once (§3.4 precedence 5,
-   * min-run ignored). heat_on_master is vetoed (configuration change) and
-   * the master table opens a heat_on_master master at this classification. */
+  /* Q-FW-29: protective stop (§3.4 precedence 5: every call off at once,
+   * min-run ignored; min-off and CHANGEOVER count from the stop), then normal
+   * re-admission through the close procedure with R_ADMISSION cause check.
+   * No restart. heat_on_master is vetoed (configuration change) until the
+   * re-close; a wiring/profile/board change also returns to commissioning. */
   logev(c, CC_LOG_CONFIG_CHANGE, changed, 0);
-  c->user.control = CC_CONTROL_COMMISSIONING;
-  c->cfg_restart_pending = true;
+  if (changed & (1 | 2 | 4 | 8)) c->user.control = CC_CONTROL_COMMISSIONING;
+  c->cfg_reclose_pending = true;
   drop_all_calls(c, CC_R_NOT_READY);
-  for (int i = 0; i < CC_NCH; i++)
+  for (int i = 0; i < CC_NCH; i++) {
     if (!c->cfg.configured[i]) c->ch[i].out = CC_OUT_NOT_PRESENT;
+    else if (c->ch[i].out == CC_OUT_NOT_PRESENT) c->ch[i].out = CC_OUT_UNKNOWN;
+  }
   return true;
+}
+
+/* Q-FW-29: resolve a pending configuration re-close once no proof or check
+ * is running. A closed master opens (CC_MOPEN_CONFIG) and re-closes through
+ * the close procedure as a check close (R_ADMISSION cause check). */
+static void open_master(cc_core_t *c, cc_mopen_t why, cc_cause_t cause);
+static void cfg_reclose_step(cc_core_t *c) {
+  if (!c->cfg_reclose_pending) return;
+  if (c->master == CC_M_PROVING || c->master == CC_M_CHECK) return; /* finish first */
+  c->cfg_reclose_pending = false;
+  if (c->mains_hz_next) {
+    c->cfg.mains_hz = c->mains_hz_next;
+    c->mains_hz_next = 0;
+  }
+  if (c->master == CC_M_CLOSED || c->master == CC_M_CLOSED_HOM) {
+    open_master(c, CC_MOPEN_CONFIG, CC_CAUSE_NONE);
+    c->ctype = CC_CT_RECHECK;
+    c->pending_recheck = true;
+  } else if (c->cl != CC_CL_IDLE) {
+    open_master(c, CC_MOPEN_CONFIG, CC_CAUSE_NONE); /* a close in progress restarts from t0 */
+  }
 }
 
 bool cc_core_probe_gates_close(const cc_core_t *c) {
@@ -349,6 +428,7 @@ void cc_core_installer_clear(cc_core_t *c) {
   c->gate.ph_installer_only = 0;
   c->e5_sense_hw = false;
   c->f_lockout_both = false;
+  c->g_excl_fault = false;
   for (int i = 0; i < CC_NCH; i++) {
     cc_chan_t *h = &c->ch[i];
     h->faulted = false;
@@ -747,7 +827,8 @@ static void daily_step(cc_core_t *c, bool new_window) {
   }
   if (verdict == 0 && c->now - c->chk_t0 < CC_DAILY_TEST_MS) return;
   logev(c, CC_LOG_DAILY_TEST, row, verdict);
-  c->daily_last = c->now;
+  c->daily_last_op = cc_core_op_time(c);
+  counters_persist(c); /* Q-FW-30 */
   check_finish(c, true);
 }
 
@@ -777,10 +858,13 @@ static void check_step(cc_core_t *c, bool new_window, const cc_in_t *in) {
         .other_full = other_full,
         .any_ambiguous = any_amb,
         .window_ok = in->status_ok && !c->f_sense_ref && !c->ac_loss && c->ch[x].raw_valid,
+        .master_short = c->gate.master_short != 0,
     };
     bool mshort = false;
     const cc_ckr_t r = cc_check_decide(&ci, &mshort);
     switch (r) {
+      case CC_CKR_CLEAR:
+        break; /* Q-FW-31: known master short, the terminal reads off now: nothing found */
       case CC_CKR_STUCK_ON:
         k_add(c, (cc_ch_t)x, CC_CK_STUCK_ON, c->chk_cls[x], CC_CAUSE_NONE);
         if (x != CC_G) permit = false; /* W1 row 4, Y1 row 3; G re-closes (lead) */
@@ -879,30 +963,50 @@ static void trigger_step(cc_core_t *c, bool new_window) {
   if (terms) start_check(c, terms);
 }
 
+/* Q-FW-27: at a T_RECHECK, an excluded G's fault clears when G is classified
+ * qualified (not ambiguous) and consistent with its commanded state. */
+static bool g_excl_try_clear(cc_core_t *c) {
+  cc_chan_t *g = &c->ch[CC_G];
+  if (!c->qualified || in_blank(c, CC_G) || !g->raw_valid) return false;
+  if (g->raw == CC_TS_AMBIGUOUS || g->raw == CC_TS_NO_AC) return false;
+  if (cc_ts_powered(g->raw) != g->drv) return false;
+  c->g_excl_fault = false;
+  g->f_sense_ambig = false;
+  if (g->nr_cause == CC_CAUSE_NONE && !c->gate.k[CC_G].in_k && !g->f_open && !g->external) g->faulted = false;
+  logev(c, CC_LOG_G_EXCL_CLEARED, (int32_t)g->raw, g->drv);
+  c->full_tick_req = true;
+  return true;
+}
+
 /* Scheduled checks with the master closed (not for heat_on_master):
- * T_RECHECK of `external` terminals (§2.3.1) and the daily master test
- * (§2.3.2 row 7, §5.1). Both run only at a moment with no W1/Y1 call; the
- * daily test also needs no G call or drive. A recheck overdue by
- * CC_T_RECHECK_G_MS (60 min since the last one) may interrupt a G call
- * (Q-FW-28). Each ends in a recheck close (full probe and proof). */
+ * T_RECHECK of `external` terminals (§2.3.1) and of an excluded G (Q-FW-27),
+ * and the daily master test (§2.3.2 row 7, §5.1). Both run only at a moment
+ * with no W1/Y1 call; the daily test also needs no G call or drive. A
+ * recheck overdue by CC_T_RECHECK_G_MS (60 min since the last one) may
+ * interrupt a G call (Q-FW-28). An external recheck ends in a recheck close
+ * (full probe and proof). The daily test runs every 24 h of op_time, counted
+ * from the last daily test (persisted; a boot is not a test, Q-FW-30). */
 static void sched_step(cc_core_t *c) {
   uint8_t ext = 0;
   for (int i = 0; i < CC_NCH; i++)
     if (c->cfg.configured[i] && c->ch[i].external) ext |= (uint8_t)(1u << i);
-  if (!ext) c->recheck_last = c->now; /* the period starts when a terminal becomes external */
+  if (!ext && !c->g_excl_fault) c->recheck_last = c->now; /* the period starts when a recheck is needed */
   if (c->master != CC_M_CLOSED || c->chk != CC_CHK_IDLE) return;
   if (!c->qualified || c->power != CC_POWER_OK) return;
   const cc_chan_t *w = &c->ch[CC_W1], *y = &c->ch[CC_Y1], *g = &c->ch[CC_G];
   if (calling(w) || calling(y) || w->drv || y->drv) return;
   const bool g_busy = calling(g) || g->drv;
-  if (ext && c->now - c->recheck_last >= CC_T_RECHECK_MS &&
+  if ((ext || c->g_excl_fault) && c->now - c->recheck_last >= CC_T_RECHECK_MS &&
       (!g_busy || c->now - c->recheck_last >= CC_T_RECHECK_G_MS)) {
     c->recheck_last = c->now;
     logev(c, CC_LOG_RECHECK, ext, g_busy);
-    start_check(c, ext);
-    return;
+    if (c->g_excl_fault) (void)g_excl_try_clear(c);
+    if (ext) {
+      start_check(c, ext);
+      return;
+    }
   }
-  if (!g_busy && c->now - c->daily_last >= CC_OP_DAY_MS) {
+  if (!g_busy && cc_core_op_time(c) - c->daily_last_op >= CC_OP_DAY_MS) {
     drop_all_calls(c, CC_R_CHECKING);
     m_write(c, false);
     c->master = CC_M_CHECK;
@@ -938,7 +1042,7 @@ static bool heat_wanted(const cc_core_t *c) { return c->ch[CC_W1].want; }
  * demand on a valid frost source counts as heat wanted. */
 static bool hom_stop_veto(const cc_core_t *c) {
   if (c->power != CC_POWER_OK) return true;
-  if (c->user.control == CC_CONTROL_COMMISSIONING || c->cfg_restart_pending) return true;
+  if (c->user.control == CC_CONTROL_COMMISSIONING || c->cfg_reclose_pending) return true;
   if (!c->tc_valid && !(c->tf_valid && c->frost.state == CC_FROST_ACTIVE)) return true;
   return false;
 }
@@ -1346,6 +1450,7 @@ static void probe_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
           c->ch[CC_G].f_sense_ambig = true;
           c->ch[CC_G].faulted = true;
           c->g_excluded = true;
+          c->g_excl_fault = true; /* cleared at a T_RECHECK (Q-FW-27) */
           logev(c, CC_LOG_FAULT, 60, CC_G);
           s2.excluded[CC_G] = true;
           cc_probe_stage2(&s2, &o);
@@ -1538,7 +1643,7 @@ static cc_reason_t prereq(cc_core_t *c, cc_ch_t ch, cc_ms_t *rem, const cc_in_t 
   cc_chan_t *h = &c->ch[ch];
   *rem = 0;
   const bool pw_ok = c->power == CC_POWER_OK || c->power == CC_POWER_DC_INJECTED || c->power == CC_POWER_LOW;
-  if (c->user.control != CC_CONTROL_NORMAL || c->cfg_restart_pending || !pw_ok || !c->selftest_passed)
+  if (c->user.control != CC_CONTROL_NORMAL || c->cfg_reclose_pending || !pw_ok || !c->selftest_passed)
     return CC_R_NOT_READY;
   if (!c->cfg.configured[ch] || h->faulted || all_scope_fault(c) || c->gate.k[ch].in_k) return CC_R_FAULT;
   if (c->power == CC_POWER_LOW) return CC_R_NO_AC;
@@ -1563,7 +1668,7 @@ static cc_reason_t prereq(cc_core_t *c, cc_ch_t ch, cc_ms_t *rem, const cc_in_t 
       return CC_R_CHANGEOVER;
     }
     if (c->cfg.configured[o] &&
-        (!cc_not_energised(c, o) || c->ch[o].drv || c->now - c->ch[o].req_low_since < CC_T_INTERLOCK_MS)) {
+        (!cc_not_energised(c, o) || c->ch[o].drv || c->now - c->ch[o].req_low_since < t_interlock(c))) {
       if (o == CC_W1 && c->ch[CC_W1].external) return CC_R_W1_EXTERNAL;
       if (o == CC_Y1 && c->ch[CC_Y1].external) return CC_R_Y1_EXTERNAL;
       return CC_R_OTHER_ON;
@@ -1767,7 +1872,7 @@ static void protect_step(cc_core_t *c, const cc_in_t *in) {
     c->full_tick_req = true;
   /* safe mode / commissioning / configuration change pending its restart:
    * all off except heat_on_master (whose own vetoes apply) */
-  if (c->user.control != CC_CONTROL_NORMAL || c->cfg_restart_pending) {
+  if (c->user.control != CC_CONTROL_NORMAL || c->cfg_reclose_pending) {
     protective_stop(c, CC_Y1, CC_R_NOT_READY);
     protective_stop(c, CC_G, CC_R_NOT_READY);
     if (w->drv) protective_stop(c, CC_W1, CC_R_NOT_READY);
@@ -1859,6 +1964,7 @@ void cc_core_step(cc_core_t *c, const cc_in_t *in) {
   sense_step(c, in);
   src_step(c);
   trigger_step(c, new_window);
+  cfg_reclose_step(c);
   sched_step(c);
   master_step(c, in, new_window);
   src_step(c);
@@ -1876,6 +1982,7 @@ void cc_core_step(cc_core_t *c, const cc_in_t *in) {
         c->now >= c->ch[CC_Y1].origin + min_off(c, CC_Y1))
       c->hal->pulse(c->hal->ctx, CC_PIN_CLR_GAP);
     gate_flush(c);
+    if (c->now - c->op_persist_last >= CC_OP_PERSIST_MS) counters_persist(c); /* §2.9 */
   }
   /* full tick (10 s, or on an event): demand and calls */
   if (c->full_tick_req || c->now - c->last_full >= CC_FULL_TICK_MS) {

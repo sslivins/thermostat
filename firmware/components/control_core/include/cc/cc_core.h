@@ -43,6 +43,13 @@ typedef struct {
    * (their encodings belong to the commissioning record / board port). */
   uint8_t power_source;
   uint16_t board_rev;
+  /* Protection timers (§3.2/§3.3 [proposal; Q-T1 OEM values]). 0 = the spec
+   * default. Y_MIN_OFF, D_MIN_OFF and T_INTERLOCK are never shortened below
+   * the spec value (§3.2 "never shortened"; §3.4 backstop). */
+  uint32_t y_min_off_ms, y_min_run_ms, w_min_off_ms, w_min_run_ms;
+  uint32_t d_min_on_ms, d_min_off_ms;
+  uint32_t changeover_ms;  /* both directions (direct or demand default) */
+  uint32_t t_interlock_ms; /* §3.4 rule 2 */
 } cc_cfg_t;
 
 typedef struct {
@@ -100,6 +107,13 @@ typedef struct {
   uint8_t pad[7];
   int64_t at;
 } cc_resv_rec_t;
+
+/* CC_KEY_COUNTERS (§2.9 op_time; Q-FW-30 daily master test). */
+#define CC_COUNTERS_SCHEMA 1
+typedef struct {
+  int64_t op_time;        /* ms of operation, checkpointed at least every 10 min */
+  int64_t daily_last_op;  /* op_time of the last daily master test */
+} cc_counters_rec_t;
 
 typedef struct {
   cc_call_t call;
@@ -224,17 +238,20 @@ typedef struct {
   cc_ms_t chk_t0;
   bool chk_g_deferred;
   bool chk_daily;           /* row 7: the daily master test, not a §2.3.1 check */
-  cc_ms_t daily_last;       /* last daily master test (boot counts as one; RAM only) */
+  int64_t daily_last_op;    /* op_time of the last daily master test (persisted; a boot is not a test, Q-FW-30) */
+  cc_ms_t op_persist_last;  /* last op_time checkpoint write (§2.9: at least every 10 min) */
   cc_ms_t recheck_last;     /* last T_RECHECK of `external` (or since external began) */
+  bool g_excl_fault;        /* G FAULTED by a t1 exclusion; cleared at a T_RECHECK (Q-FW-27) */
 
   /* this close */
   bool g_excluded;          /* t1: G excluded from this close (F_SENSE_AMBIG_G) */
   /* inputs latched each step (heat_on_master T_ctrl veto) */
   bool tc_valid, tf_valid;
-  /* §2.7: a configuration change happened; leaving commissioning applies the
-   * boot rules (§3.8), which include the boot self-test, so the port must
-   * restart the device (a planned reset). Until then every call stays off. */
-  bool cfg_restart_pending;
+  /* §2.7 / Q-FW-29: a configuration change stops every call and re-admits
+   * through the close procedure (R_ADMISSION cause check); no restart. Set
+   * while a proof is running: the re-close follows when it ends. */
+  bool cfg_reclose_pending;
+  uint16_t mains_hz_next;   /* new mains_hz, applied at the re-close (0 = none) */
 
   cc_gate_rec_t gate;
   bool gate_dirty;
@@ -266,12 +283,17 @@ void cc_core_init(cc_core_t *c, const cc_hal_t *hal, const cc_cfg_t *cfg, const 
 /* The boot watchdog proof (§5.5) passed: ARM is proven this boot. */
 void cc_core_selftest_done(cc_core_t *c, bool arm_proven, bool passed);
 void cc_core_set_user(cc_core_t *c, const cc_user_t *user);
-/* Configuration change (§2.7: profile, terminals, power source, board
- * revision). A change of any of these returns the device to
- * control = commissioning with a protective stop of every call (§3.4
- * precedence 5; min-run ignored) and vetoes heat_on_master. Other fields
- * (setpoints, frost, A13, fan overrun) are applied without a stop.
- * Returns true when it was a §2.7 configuration change. */
+/* Configuration change (§2.7; lead ruling Q-FW-29). A change of the terminal
+ * or wiring configuration (configured, not_wired, power_source/dc_injected),
+ * the equipment profile, board revision, the protection timers, the
+ * interlock (T_INTERLOCK, CHANGEOVER), the frost floor (frost_enabled,
+ * frost_sp) or the mains/board probe constants is a protective stop: every
+ * call off at once (min-run ignored, min-off and CHANGEOVER from the stop),
+ * a closed master (including heat_on_master) opens and is re-admitted
+ * through the close procedure (R_ADMISSION cause check). No restart.
+ * Wiring/profile/board changes also return control to commissioning.
+ * Other fields (fan overrun, A13, dew point) apply without a stop.
+ * Returns true when it was a stopping configuration change. */
 bool cc_core_set_cfg(cc_core_t *c, const cc_cfg_t *cfg);
 /* Every 10 ms: push the V_SUP mean and poll the WDI kick (§1.3 needs
  * 10 ms resolution for the 1.2-1.3 s first-kick window). */

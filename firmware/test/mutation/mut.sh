@@ -74,7 +74,7 @@ run M_hom_close_veto_off killed cc_core.c \
   's#(hom_stop_veto(c) || installer_fault_other(c) || !heat_wanted(c)))#0)#' \
   test_core
 run M_hom_cfg_veto_off killed cc_core.c \
-  's#if (c->user.control == CC_CONTROL_COMMISSIONING || c->cfg_restart_pending) return true;##' \
+  's#if (c->user.control == CC_CONTROL_COMMISSIONING || c->cfg_reclose_pending) return true;##' \
   test_core
 run M_tctrl_not_latched killed cc_core.c \
   's#c->tc_valid = in->t_ctrl_valid;#c->tc_valid = true;#' \
@@ -90,7 +90,10 @@ run M_stage2_exclusion_hides_power killed cc_tables.c \
 
 # --- daily master test / T_RECHECK ---
 run M_daily_test_off killed cc_core.c \
-  's#if (!g_busy \&\& c->now - c->daily_last >= CC_OP_DAY_MS) {#if (0) {#' \
+  's#if (!g_busy \&\& cc_core_op_time(c) - c->daily_last_op >= CC_OP_DAY_MS) {#if (0) {#' \
+  test_core
+run M_daily_not_persisted killed cc_core.c \
+  's#^  counters_persist(c); /\* Q-FW-30 \*/$##' \
   test_core
 run M_daily_test_during_call killed cc_core.c \
   's#  if (calling(w) || calling(y) || w->drv || y->drv) return;#  (void)w; (void)y;#' \
@@ -99,15 +102,36 @@ run M_master_short_qual_off killed cc_core.c \
   's#^  if (c->gate.master_short)$#  if (0)#' \
   test_core
 run M_recheck_off killed cc_core.c \
-  's#if (ext \&\& c->now - c->recheck_last >= CC_T_RECHECK_MS \&\&#if (0 \&\&#' \
+  's#if ((ext || c->g_excl_fault) \&\& c->now - c->recheck_last >= CC_T_RECHECK_MS \&\&#if (0 \&\&#' \
   test_core
 run M_recheck_ignores_g_call killed cc_core.c \
   's#(!g_busy || c->now - c->recheck_last >= CC_T_RECHECK_G_MS)#(1)#' \
   test_core
 
-# --- configuration change ---
-run M_cfg_restart_pending_ignored killed cc_core.c \
-  's#c->user.control != CC_CONTROL_NORMAL || c->cfg_restart_pending || !pw_ok#c->user.control != CC_CONTROL_NORMAL || !pw_ok#; s#if (c->user.control != CC_CONTROL_NORMAL || c->cfg_restart_pending) {#if (c->user.control != CC_CONTROL_NORMAL) {#' \
+# --- G exclusion clear at T_RECHECK (Q-FW-27) ---
+run M_g_excl_clear_ignores_consistency killed cc_core.c \
+  's#if (cc_ts_powered(g->raw) != g->drv) return false;##' \
+  test_core
+run M_g_excl_never_cleared killed cc_core.c \
+  's#if (c->g_excl_fault) (void)g_excl_try_clear(c);#if (0) (void)g_excl_try_clear(c);#' \
+  test_core
+
+# --- known master short is never backfeed (Q-FW-31) ---
+run M_master_short_attribution_off killed cc_tables.c \
+  's#^  if (in->master_short) {$#  if (0) {#' \
+  test_tables test_core
+
+# --- origin bridging only across the blanking window (Q-FW-16) ---
+run M_bridge_any_unqualified killed cc_core.c \
+  's#gap = in_blank(c, i) \&\& (c->qualified || q == CC_SQ_BLANK);#gap = in_blank(c, i);#' \
+  test_core
+
+# --- configuration change (Q-FW-29) ---
+run M_cfg_reclose_off killed cc_core.c \
+  's#^  c->cfg_reclose_pending = true;$##' \
+  test_core
+run M_cfg_timer_change_no_stop killed cc_core.c \
+  's#^    changed |= 16;$#    changed |= 0;#' \
   test_core
 
 # --- watchdog proof: late flag commit (Q-FW-20) ---
@@ -116,6 +140,20 @@ run M_flag_late_after_write_off killed cc_wdproof.c \
   test_wdproof
 run M_flag_late_boot_off killed cc_wdproof.c \
   's#if (st.wdt_rst \&\& prev.late) {#if (0) {#' \
+  test_wdproof
+# flag commit validated on read (Q-FW-20 race)
+run M_flag_seal_unchecked killed cc_wdproof.c \
+  's#if (!f.committed || f.t_commit_ms#if (f.t_commit_ms#' \
+  test_wdproof
+run M_flag_tcommit_unchecked killed cc_wdproof.c \
+  's#f.t_commit_ms > CC_WD_FLAG_COMMIT_MAX_MS || f.attempt#f.attempt#' \
+  test_wdproof
+run M_flag_attempt_unchecked killed cc_wdproof.c \
+  's# || f.attempt != cur.attempts) {#) {#' \
+  test_wdproof
+# AC_FAIL stuck: bounded wait (Q-FW-11)
+run M_ac_wait_unbounded killed cc_wdproof.c \
+  's#if (now - w->t_wait_ac >= CC_WD_AC_WAIT_MAX_MS) return fail(w, CC_WDF_AC_SENSE);##' \
   test_wdproof
 
 rm -rf "$work/mut" "$work/build"

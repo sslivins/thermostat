@@ -93,7 +93,8 @@ typedef enum {
   CC_CKR_SENSE_HW,
   CC_CKR_AMBIG_WAIT,
   CC_CKR_UNEXPECTED_LIVE,
-  CC_CKR_BACKFEED
+  CC_CKR_BACKFEED,
+  CC_CKR_CLEAR  /* F_MASTER_SHORT known: the terminal is no longer powered; nothing found (Q-FW-31) */
 } cc_ckr_t;
 
 typedef struct {
@@ -104,6 +105,7 @@ typedef struct {
   bool other_full;      /* another terminal full */
   bool any_ambiguous;   /* any terminal ambiguous */
   bool window_ok;       /* status read, no F_SENSE_REF, no AC_FAIL / NO_AC, tsx window valid */
+  bool master_short;    /* F_MASTER_SHORT known: R is always on the terminal feed (Q-FW-31) */
 } cc_ckr_in_t;
 
 cc_ckr_t cc_check_decide(const cc_ckr_in_t *in, bool *master_short);

@@ -228,6 +228,17 @@ cc_ckr_t cc_check_decide(const cc_ckr_in_t *in, bool *master_short) {
   const cc_rho_t rp = in->rh[0], rn = in->rh[1];
   const bool rh_probe = rp == CC_RHO_P && rn == CC_RHO_P;
   const bool rh_off = rp == CC_RHO_O || rn == CC_RHO_O;
+  if (in->master_short) {
+    /* Q-FW-31 (lead): with F_MASTER_SHORT known, R is always on the terminal
+     * feed, so opening the master cannot remove it. Use the master-closed
+     * interpretation: a powered undriven terminal is fed through its own
+     * switch (stuck_on); a terminal that now reads off was not stuck. Our
+     * own R is never reported as backfeed. */
+    if (!in->window_ok || in->tsx == CC_TS_AMBIGUOUS || in->tsx == CC_TS_NO_AC || in->any_ambiguous)
+      return CC_CKR_AMBIG_WAIT;
+    if (cc_ts_powered(in->tsx)) return CC_CKR_STUCK_ON;
+    return CC_CKR_CLEAR;
+  }
   if (!in->window_ok) {
     *master_short = cc_rho_powered(rp) || cc_rho_powered(rn);
     return CC_CKR_BACKFEED;
