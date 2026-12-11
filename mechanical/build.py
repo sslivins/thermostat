@@ -601,8 +601,8 @@ def drawings(cand, parts, v, outdir, rev):
     files.append(("exploded_iso", s))
 
     # 6. assembled iso
-    s = Svg(f"{cand}: assembled (iso, hidden lines removed)")
-    vis, hid = project_edges(parts["Body"].Shape, "iso")
+    s = Svg(f"{cand}: assembled (iso, hidden lines removed; body + panel)")
+    vis, hid = project_edges(Part.makeCompound([parts["Body"].Shape, parts["Panel"].Shape]), "iso")
     for p in vis: s.poly(p, "v")
     files.append(("assembled_iso", s))
 
