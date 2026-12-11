@@ -1,4 +1,17 @@
-# Power architecture: C-powered thermostat, solid-state outputs (v7.5)
+# Power architecture: C-powered thermostat, solid-state outputs (v7.6)
+
+**v7.6 (2026-12-10): delta #9 ruling, wording only** (issue #1 comments
+7607833742 and 7607839279). **The HA last-gasp event is best effort.**
+Guaranteed: outputs off (hardware, §4) and flash completion plus persist,
+with ≥ 25 % of the starting usable energy left at the end of persist. The
+one HA event attempt on an already-open session stays a **design target**:
+it is still sized (+4.5 % at the worst corner), still gated by `V_MAX50` /
+`V_STOP`, and never draws on the reserve, but nothing claims it. Radio
+contiguous-burst timing against the 50 ms `V_MAX50` sample becomes a Gate 2
+characterisation item (bench P8r). No circuit, threshold or formula changes;
+`LG_GUARANTEED` keeps its name and definition and now means "persist
+guaranteed; HA attempt admitted without E_adm".
+
 
 **v7.5 (2026-12-10): delta review #8** (issue #1 comment 7607555659 and the
 lead's routing comment after it). Items 1, 4 and 6. Minimal patch.
@@ -406,21 +419,26 @@ V_SYS supervisor 3.10 V ± 1.5 % ── clears ARM (brown-out path, §5.6)
 - **Not lithium.** One EDLC cell needs no balancing and adds no
   charging-safety scope.
 
-### 3.2 Energy calculation (v7.5)
+### 3.2 Energy calculation (v7.6)
 
-**What is guaranteed (lead ruling, review #7 item 6).**
+**What is guaranteed (lead ruling on delta #9, v7.6).**
 
-- **Guaranteed** at the worst corner:
-  1. ride-through;
-  2. flash completion;
-  3. persist;
-  4. **one Home Assistant event attempt of up to T_HA = 0.8 s, on the
-     already-open HA WebSocket session** (v7.5 wording).
+- **Guaranteed** at the worst corner (cell ready, not degraded,
+  `RING_VALID`):
+  1. outputs off (hardware, §4; independent of the cell);
+  2. ride-through;
+  3. flash completion;
+  4. persist (state, fault and cause).
 
-  At the end, ≥ 25 % of the **actual starting usable energy** is left. What
-  is guaranteed is the energy and time for the attempt. Delivery, and
-  whether the session is open at all, depend on the network and HA. If the
-  session is not open at the loss, there is no attempt to guarantee.
+  At the end of persist, ≥ 25 % of the **actual starting usable energy** is
+  left.
+- **Best effort, design target:** **one Home Assistant event attempt of up
+  to T_HA = 0.8 s on the already-open HA WebSocket session.** It is sized
+  below and normally fits, but it is not guaranteed and no pass criterion
+  depends on it. It is gated by the `V_MAX50` / `V_STOP` stop, so it never
+  draws on the reserve. Delivery, and whether the session is open at all,
+  depend on the network and HA. HA also detects the loss by its own
+  availability timeout.
 - **Best effort:** ntfy, only when the admission check below allows it.
 - **Withdrawn:** the v7.3 "t_pub ≥ 3.5 s" figure and the t_pub formula.
 - **Reserve definition (one, used everywhere):** usable energy is
@@ -434,7 +452,7 @@ E_rail is energy on V_SYS. E_cell = E_rail / 0.85 (η_boost [estimate]).
 | Ride-through, everything running: panel full, drivers at 2 × typ, **TX 100 % airtime** | 0.954 + 0.822 = 1.776 W | 1.2 s (T_C_LOST 1.0 s + all-off 0.1 s + 0.1 s) | **2.131 J** | [calculated] |
 | Flash completion: outputs, drivers and backlight off; finish any in-flight write or erase | 0.542 W + TX 100 % 0.822 W | 0.6 s | 0.818 J | [calculated; 0.6 s design limit, firmware] |
 | **Persist** (new): write the state record and the fault/NVS commit | 1.364 W | 0.3 s | 0.409 J | [calculated; 0.3 s design limit, firmware] |
-| **HA event attempt (guaranteed energy):** base (RX, CPU, logic, panel idle, backlight off) for T_HA 0.8 s + 0.2 s margin, plus ≤ 0.15 s of TX airtime (≤ 0.5 kB on the warm WebSocket, 8 attempts at 1 Mbps ≈ 0.03 s, plus ACKs and management) | 0.542 W; TX +0.822 W | 1.0 s | **0.665 J** (0.542 + 0.123) | [calculated + estimate; the V_STOP stop backs it] |
+| **HA event attempt (best effort, design target):** base (RX, CPU, logic, panel idle, backlight off) for T_HA 0.8 s + 0.2 s margin, plus ≤ 0.15 s of TX airtime (≤ 0.5 kB on the warm WebSocket, 8 attempts at 1 Mbps ≈ 0.03 s, plus ACKs and management) | 0.542 W; TX +0.822 W | 1.0 s | **0.665 J** (0.542 + 0.123) | [calculated + estimate; the V_STOP stop backs it] |
 | ntfy POST (best effort, admitted only) | 0.542 W; TX +0.822 W | ≤ 2.5 s, ≤ 0.25 s airtime | 1.56 J | [estimate] |
 
 TX during flash and persist is counted at 100 % even though firmware has
@@ -510,7 +528,16 @@ stopped its network tasks by then. That covers frames queued in the stack.
   ≥ V_REQ(V0_hi) ≥ V_REQ(true V0). **The true reserve is ≥ 25 % with every
   error adverse** [calculated].
 
-**Sizing proof (15 F, worst corner; v7.5) [calculated].**
+**Sizing (15 F, worst corner; v7.5 figures, v7.6 labels) [calculated].**
+
+- **Guaranteed part (persist).** Ride-through, flash and persist need
+  3.358 J rail, 3.951 J cell. No stop applies inside them, so the reserve
+  needs the energy from the 2.2725 V floor down to V_REQ(2.2725) = 1.894 V:
+  ½ × 8.98 × (2.2725² − 1.894²) = **7.08 J available, margin +79 %**. The
+  persist guarantee needs C_w ≥ 5.0 F cold.
+- **Design target (HA attempt), below.** The rest of this proof sizes the
+  HA attempt on top of persist. It is kept so the attempt normally fits; it
+  is not a guarantee.
 
 - **Earliest possible stop.** The maximum mean is at least the best TX-light
   mean: OCV − 0.049 V (0.32 A base current × 0.15 Ω) − 0.008 V (≤ 10 %
@@ -524,20 +551,24 @@ stopped its network tasks by then. That covers frames queued in the stack.
   the average publish current).
 - Worked sequence (true OCV): 2.2725 → ride-through 2.146 → flash 2.096 →
   persist 2.070 → HA attempt **2.027 V**, which is above the earliest stop
-  (2.016 V). **The HA attempt completes even with a full-TX burst at its
-  end:** the instantaneous terminal voltage then is ≈ 2.027 − 0.127 − 0.020
+  (2.016 V). **Design target (v7.6, not a guarantee): the HA attempt
+  completes even with a full-TX burst at its end:** the instantaneous terminal voltage then is ≈ 2.027 − 0.127 − 0.020
   = 1.88 V, but that mean is ignored by the maximum rule. The true reserve
   after the attempt is 50 % (≥ 25 %).
-- **C needed for the guarantee:** C_w ≥ 4.733 J / (½ × (2.2725² − 2.016²))
-  = **8.6 F cold**, or 9.0 F at room temperature.
-- **12 F does not meet it** (C_w 7.18 F, −16 %). **15 F is kept.**
+- **C needed for the HA design target:** C_w ≥ 4.733 J / (½ × (2.2725² −
+  2.016²)) = **8.6 F cold**, or 9.0 F at room temperature.
+- **12 F would meet the persist guarantee but not the HA target** (C_w
+  7.18 F, −16 %). **15 F is kept** (no scope change).
+- **Gate 2 characterisation (P8r):** the "earliest stop" figure assumes one
+  TX-light 10 ms mean in every 50 ms. Real contiguous airtime from the
+  ESP32-S3 stack on the HA attempt is measured there.
 
-| Cell (S15) | Size | C_w | Guaranteed sequence at the worst corner | ntfy at the worst corner | Typical (new cell, 20 °C, 2.5 V) |
+| Cell (S15) | Size | C_w | Persist (guaranteed) / HA attempt (target) at the worst corner | ntfy at the worst corner | Typical (new cell, 20 °C, 2.5 V) |
 |---|---|---|---|---|---|
-| 12 F SCCS30B126SRB (v7.1) | Ø10 × 30 mm | 7.18 F | **no** (−16 %) | no | yes |
-| **15 F SCCT30B156SRB (kept)** | **Ø12.5 × 30 mm** | **8.98 F** | **yes, +4.5 % (v7.5)** | no (≈ 0.7 s left, not admitted) | **yes**: ≈ 10 J spare after HA |
+| 12 F SCCS30B126SRB (v7.1) | Ø10 × 30 mm | 7.18 F | persist yes / HA **no** (−16 %) | no | yes |
+| **15 F SCCT30B156SRB (kept)** | **Ø12.5 × 30 mm** | **8.98 F** | **persist yes (+79 %) / HA fits (+4.5 %)** | no (≈ 0.7 s left, not admitted) | **yes**: ≈ 10 J spare after HA |
 
-**Firmware rule (v7.5; the doc and firmware use exactly this):**
+**Firmware rule (v7.5, unchanged in v7.6; the doc and firmware use exactly this):**
 
 ```
 Inputs
@@ -553,11 +584,11 @@ Thresholds
   V_STOP   = V_REQ + 0.020 + 0.15 / (C_low × 1.75)
   V_MAX50  = the highest of the last five 10 ms means (50 ms)
   E_adm(V) = 0.85 × 0.5 × C_low × ((V − 0.020)² − (V_STOP + 0.077)²)     rail J; V = V_MAX50
-LG_GUARANTEED = ready ∧ ¬F_HOLDUP_DEGRADED ∧ RING_VALID
+LG_GUARANTEED = ready ∧ ¬F_HOLDUP_DEGRADED ∧ RING_VALID     (persist guaranteed; HA attempt admitted without E_adm, best effort)
 Sequence (outputs are already off by hardware, §4)
   1 flash completion       always; runs to the end of the in-flight write or erase (≤ 0.6 s)
   2 persist (≤ 0.3 s)      if LG_GUARANTEED, or E_adm ≥ 0.41 J
-  3 HA attempt (≤ 0.8 s)   if the HA session is open and (LG_GUARANTEED, or E_adm ≥ 0.67 J)
+  3 HA attempt (≤ 0.8 s)   if the HA session is open and (LG_GUARANTEED, or E_adm ≥ 0.67 J); best effort
   4 ntfy (≤ 2.5 s)         only if E_adm ≥ 1.56 J (never guaranteed)
   5 release RUN_HOLD
 Stop  during 3 and 4: release RUN_HOLD at once when V_MAX50 < V_STOP.
@@ -572,16 +603,16 @@ Stop  during 3 and 4: release RUN_HOLD at once when V_MAX50 < V_STOP.
   upper bound on the starting OCV, so it is not used. Without `RING_VALID`
   firmware assumes the cell was at the charger's maximum, **V0_hi = 2.55 V**
   (V_REQ 1.981 V, V_STOP ≈ 2.011 V at C_low 8.2 F). That keeps ≥ 25 % of any
-  real starting energy. **Nothing is guaranteed:** persist, the HA attempt
-  and ntfy run only if admitted, and the log records `RING_VALID = 0`. The
+  real starting energy. **Persist is not guaranteed:** persist, the HA
+  attempt and ntfy run only if admitted, and the log records `RING_VALID = 0`. The
   typical case is a loss within ≈ 70 ms of boot, which follows a power
   interruption, so persist is usually still admitted from a charged cell.
 - **Admission uses C_low**, which already includes the ± 10 % C_est error.
-  Only best-effort steps depend on it. The guarantee depends on the sizing
-  and on `F_HOLDUP_DEGRADED` (below), not on C_est arithmetic.
+  Only best-effort steps depend on it. The persist guarantee depends on the
+  sizing and on `F_HOLDUP_DEGRADED` (below), not on C_est arithmetic.
 - **Lit "power lost" frame (UX option):** +0.066 W during steps 1–4. That
-  costs 0.15 J at the cell, and the margin falls to **+1.3 %** (v7.5). It is
-  still guaranteed, but with little headroom; the lead may prefer to keep
+  costs 0.15 J at the cell. The persist guarantee is unaffected; the HA
+  design-target margin falls to **+1.3 %**, so the lead may prefer to keep
   the backlight off.
 
 **Peak check (15 F):**
@@ -601,27 +632,31 @@ Stop  during 3 and 4: release RUN_HOLD at once when V_MAX50 < V_STOP.
 - The slowest corner is 19.5 F at 40 mA: **20.3 min** to 2.5 V, or
   ≤ 19.4 min to the 2.39 V ready threshold [calculated: 1.3 × 15 × V /
   0.040]. M17's 30 min limit is kept.
-- **`F_HOLDUP_DEGRADED` when C_est < 10.0 F (v7.5; was 9.5 F).** The
-  guarantee needs 9.0 F at room temperature (8.6 F cold). C_est / 1.1
+- **`F_HOLDUP_DEGRADED` when C_est < 10.0 F (v7.5; was 9.5 F).** The HA
+  design target needs 9.0 F at room temperature (8.6 F cold); the persist
+  guarantee alone needs ≈ 5.3 F. The threshold is kept at 10.0 F (v7.6, no
+  scope change). C_est / 1.1
   ≥ 9.05 F gives C_est ≥ 9.96 F. C_est is measured at room temperature during the M17
   charge. A cell at the datasheet end-of-life point (true 9.45 F at room
   temperature) reads 8.5–10.4 F, so it may flag at end of life. That is the
-  honest boundary: past it, the guarantee is no longer assured, and the
+  honest boundary: past it, the HA target is no longer sized, and the
   sequence falls back to admission [calculated].
 - **Calls never wait for "ready".**
 
 ### 3.3 Last-gasp budget for UX and firmware
 
-- **Guaranteed (15 F, ready, not degraded):**
-  1. ride-through;
-  2. flash completion;
-  3. persist;
-  4. **energy and time for one HA event attempt** of up to 0.8 s on the
-     **already-open** WebSocket session (v7.5 wording).
+- **Guaranteed (15 F, ready, not degraded, `RING_VALID`; v7.6):**
+  1. outputs off (hardware, independent of the cell);
+  2. ride-through;
+  3. flash completion;
+  4. persist.
 
-  ≥ 25 % of the starting energy stays in reserve. Delivery, and whether the
-  session is open, depend on the network and HA. Requires `RING_VALID`
-  (§3.2).
+  ≥ 25 % of the starting energy stays in reserve at the end of persist.
+- **Best effort (v7.6):** **one HA event attempt** of up to 0.8 s on the
+  **already-open** WebSocket session. It is sized to fit and gated by
+  `V_MAX50` / `V_STOP`, so it never uses the reserve, but it is an attempt
+  only. Delivery, and whether the session is open, depend on the network
+  and HA. HA's own availability timeout reports the loss anyway.
 - **Best effort:** one ntfy HTTPS POST, only if admitted (§3.2). It is
   typically admitted with a healthy cell, and **not** at the worst corner.
   No retries.
@@ -1999,7 +2034,7 @@ diodes, as the relays could.
       where the AP allows it.
 
     P1(f) records their effect. No limit depends on them.
-  - **Last gasp per §3.2 (v7.5; the code block there is normative):**
+  - **Last gasp per §3.2 (v7.5 rule, v7.6 wording; the code block there is normative). Guaranteed: persist with ≥ 25 % reserve. The HA attempt is best effort.**
     - `RING_VALID`: ≥ 6 consecutive valid 10 ms means covering 0–60 ms
       before the AC_FAIL edge.
     - `V0_hi` = V0_meas + **0.021** if `RING_VALID`, else **2.55 V**.
@@ -2009,10 +2044,11 @@ diodes, as the relays could.
       E_adm use `V_MAX50`, not the latest mean.
     - `C_low` = C_est / 1.1 (× 0.95 if CELL_NTC < 5 °C);
       `E_adm(V)` = 0.85 × ½ × C_low × ((V − 0.020)² − (V_STOP + 0.077)²).
-    - **`LG_GUARANTEED` = ready ∧ ¬`F_HOLDUP_DEGRADED` ∧ `RING_VALID`.**
+    - **`LG_GUARANTEED` = ready ∧ ¬`F_HOLDUP_DEGRADED` ∧ `RING_VALID`** (persist guaranteed; the HA attempt admitted without E_adm, best effort; v7.6).
     - Sequence: flash completion (always, ≤ 0.6 s), then persist (≤ 0.3 s;
       guaranteed, or E_adm ≥ 0.41 J), then the HA attempt (≤ 0.8 s; only on
-      an already-open session; guaranteed, or E_adm ≥ 0.67 J), then ntfy
+      an already-open session; best effort; if `LG_GUARANTEED` or
+      E_adm ≥ 0.67 J), then ntfy
       (E_adm ≥ 1.56 J only), then release RUN_HOLD.
     - The stop (`V_MAX50` < `V_STOP`) applies during the HA attempt and
       ntfy; never inside a flash operation.
@@ -2052,14 +2088,11 @@ diodes, as the relays could.
 
 **UX (`ux-direction.md`):**
 
-- **Last gasp (v7.5):** the **energy for one HA "power lost" attempt on the
-  already-open session** is guaranteed when the cell is ready, not degraded
-  and the V_SUP history is valid. Delivery is not guaranteed, and there is
-  no attempt if the session is closed. Do not describe the event itself as
-  guaranteed. ntfy is **best effort**: usually sent, not at the worst
-  corner. Do not promise a duration. Backlight off by default. A lit
-  "power lost" frame at ≤ 20 % is an option, and the guarantee still holds
-  with it.
+- **Last gasp (v7.6):** guaranteed: outputs off and the state persisted
+  (when the cell is ready, not degraded and the V_SUP history is valid).
+  **The HA "power lost" event is one best-effort attempt** on the
+  already-open session. UI and HA text may say it was attempted, never
+  that it was delivered or guaranteed.
 - **E10 `unexpected_live`:** never instruct a blind swap. Use the message
   below, and tell the installer to check with a meter before changing
   anything.
@@ -2094,11 +2127,12 @@ diodes, as the relays could.
     inrush (≤ 200 ms per event) is excepted from the 200 ms limit. Budgeted at
     100 % Wi-Fi TX airtime: ≤ 4.26 VA predicted. Provisional until P1,
     including η."
-  - "Last gasp (v7.4): on loss of 24 VAC, with the hold-up cell ready and not
-    degraded, the thermostat completes any flash write, persists its state
-    and makes one Home Assistant event attempt. ≥ 25 % of the starting
-    usable hold-up energy remains afterwards. ntfy is best effort. All of
-    it is independent of the output cut-off."
+  - "Last gasp (v7.6, as adopted on docs/gate1 f35fba9): on loss of 24 VAC,
+    with the hold-up cell ready and not degraded, the thermostat completes
+    any flash write and persists its state, with ≥ 25 % of the starting
+    usable hold-up energy left. One Home Assistant event attempt on the
+    already-open session and ntfy are best effort and never use the
+    reserve. All of it is independent of the output cut-off."
 - **Safety:**
   - "A shorted output switch, including a single shorted MOSFET (half-wave),
     is detected by two-polarity terminal sense, and the master opens (W1/Y1;
@@ -2131,8 +2165,9 @@ diodes, as the relays could.
   - Keep the hardware lockout, watchdog and 8 µA no-call limit (now with
     R_probe, ≤ 6.5 µA predicted, provisional until N2).
   - Last gasp: see Functional 7 (v7.4). The reserve is 25 % of the starting
-    usable hold-up energy. **v7.5 wording:** "energy for one HA event attempt
-    on an already-open session", not "HA event guaranteed".
+    usable hold-up energy. **v7.6 wording:** the HA event is "one
+    best-effort attempt on an already-open session"; only persist and the
+    reserve are guaranteed.
 
 - **Idle-open capability (item 8):** replace the old Y-open exclusion with:
   "W1, Y1 and G: an open wire at or near the thermostat is detected at idle
@@ -2141,6 +2176,7 @@ diodes, as the relays could.
 
 ## 10. Open items
 
+- **Gate 2 (v7.6):** P8r, contiguous radio-burst timing on the HA attempt vs the 50 ms `V_MAX50` sample.
 - **Lead decisions (v7.5):**
   - accept the 70° phase bound and its residual (§5.7);
   - GAP set by WDO and the `ACF_SEEN` latch (one 74LVC2G74);
