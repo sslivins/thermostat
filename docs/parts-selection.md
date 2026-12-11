@@ -1,11 +1,33 @@
-# Parts selection v0.3 (Gate 2a)
+# Parts selection v0.4 (Gate 2a)
 
 Status: **proposed** (hw-electronics, issue #3). Baseline: `main` @ 0befcca
 (power-architecture v7.6, architecture, bench-plan v8.6, control-spec
 v13.8.1, ux-direction v10.9). Mechanical input: `mech/g2a-concept` @ dfdf575
 (mechanical-concept v1.1, P35). This document picks exact parts. It does
-not change any Gate 1 decision; where a real part conflicts with one, the
-conflict is listed in §12 as a question for the lead.
+not change any Gate 1 decision itself; where a real part conflicts with
+one, the conflict is listed in §12 as a question for the lead, and the
+v0.4 proposed Gate 1 changes are G1–G6 in §14.
+
+v0.4 changes from v0.3 (cdf3b13): **review-1 fixes, §14** (hw-reviewer
+#3 comment 7633188534, findings 1–7, 9, 11; lead routing 7633200878).
+- §14.1 body detect re-drawn **non-inverting** (v0.3 was inverted), with a
+  fail-off truth table and a 3.19 ms budget.
+- §14.2 one SN74LVC1G74 per latch (SN74LVC2G74 is one flip-flop); gate
+  list and counts.
+- §14.3 TPS61094 MODE from logic; buck LMR38020FSDDAR at 3.45 V; L2
+  2.2 µH XGL4020.
+- §14.4 hardware low-line shed, a **revised 17.5 VAC guarantee** for the
+  lead, 560 µF as a DNP second footprint, PF bound per fit, inrush, PTC.
+- §14.5 hold-up with explicit stage loads; true reserve 37.2 % / 31.0 %;
+  B4 1.817 J.
+- §14.6 one VA envelope model: **6.87 VA** at the rated 140 mA backlight.
+- §14.7 pin/FFC map: DCX added (4-line init), 0 spare GPIO, board ID on
+  the ADC, 4.7 kΩ I²C.
+- §14.8 one scaling table; `purchase_path` in the BOM; a TECH PUBLIC
+  clone code removed.
+- §14.9 Gate 1 deltas drafted in `docs/deltas/`.
+- Superseded by §14: §1 VA/low-line/hold-up/body rows, §3.9.3, §3.9.9–
+  §3.9.12, §8.1 V_OFS, §9 PTC pick, §11.1. Older text kept for the record.
 
 v0.3 changes from v0.2 (3a5fb1c). Stefan's decision (#3 comment
 7632669609): **option E (ESP32-S31-WROOM-1U-N16R16V, RGB direct) is the
@@ -43,8 +65,9 @@ revision given, all accessed 2026-12-11), **[maker web]** (manufacturer
 product page, no PDF), **[distributor]** (price/stock snapshot
 2026-12-11; raw files in `hardware/bom/evidence/`), **[calculated]**,
 **[estimate]**, **[unverified]**. Nothing here has been built or measured.
-Simulations and rule checks are not bench measurements; none were run for
-this gate.
+Simulations and rule checks are not bench measurements. The v0.4
+calculations are time-domain Python models (`hardware/power/`), not
+SPICE; no ERC/DRC exists yet (no schematic).
 
 **Quality rule (Stefan, #3).** Every part below is from an established
 maker with a published datasheet, intended to be bought from that maker or
@@ -60,20 +83,20 @@ No exceptions to the rule are requested.
 
 | Item | Result |
 |---|---|
-| **Baseline display + MCU (Stefan, 2026-12-11)** | **Option E: ESP32-S31-WROOM-1U-N16R16V driving the Newhaven NHD-4.0-480480AF-ASXP-CTP directly** (4", 480×480 IPS, RGB565 HV mode, FT5426G touch on the MCU I²C; no BT817). Pin map §3.9.3 (2 spare GPIO). Module stock expected at Digi-Key **Dec 21** [Stefan; price unverified]. |
+| **Baseline display + MCU (Stefan, 2026-12-11)** | **Option E: ESP32-S31-WROOM-1U-N16R16V driving the Newhaven NHD-4.0-480480AF-ASXP-CTP directly** (4", 480×480 IPS, RGB565 HV mode, FT5426G touch on the MCU I²C; no BT817). Pin/FFC map **§14.7** (0 spare GPIO; 4-line init with DCX). Module stock expected at Digi-Key **Dec 21** [Stefan; price unverified]. |
 | Documented fallback | **Option D: ESP32-S3-WROOM-1U-N16R2 + Bridgetek BT817Q-T + the same panel** (§3.6, map §4). BT817Q-T: Newark 80, Bridgetek direct (Q-E8). |
 | Panel | **Newhaven NHD-4.0-480480AF-ASXP-CTP** [datasheet: spec rev "-" 09/03/2025]; second footprint **Crystalfontz CFAF480480A0-040TC** [datasheet rev A0 2020-09-29] |
 | Fallback (widened study, §3.8) | **Same D electronics with Crystalfontz CFAF480272H0-043SC** (4.3" 480×272 IPS, 850 cd/m², 455 in stock, $32.82 at 10): a common resolution in a rectangular window, needs a ≈ 115–120 mm face (hw-ux and hw-mechanical to accept). **VA escape, not yet qualified:** a 3.5" 320×480 IPS SPI panel straight on the S3 (Winstar WF35UTYAIDNN0 class); no approved-maker part with capacitive touch, a read datasheet and stock was found. A (P4) and B (S3 RGB direct) stay behind these. C (square QSPI) fails. |
 | Option E risks still open | All S31 documents are pre-release (no HW guide or errata yet); IDF preview target; no reset-glitch table; module price [estimate]. |
-| Per-unit cost, option E (board, parts + fab/assembly model) | **qty 1: $705** (first build buys 2 assembled boards); **qty 2: $385**; **qty 10: $226**; **qty 100: $169** (module $7.00 / $6.00 [estimate]) |
-| All-in per unit, option E (+ enclosure print + low-limit thermostat) | **qty 1: $825; qty 2: $505; qty 10: $326; qty 100: $249** (D fallback: $841 / $513 / $331 / $254) |
-| Against Stefan's ≤ $500 all-in for one unit | **Not met at qty 1** under the cost model: fab/assembly minimums and order fees are ≈ $370 of the board figure. Two complete units from the same order come to ≈ $513 each. Question Q-C1 (§12). |
+| Per-unit cost, option E (board, parts + fab/assembly model, v0.4 BOM) | **qty 1: $730** (first build buys 2 assembled boards); **qty 2: $398**; **qty 10: $235**; **qty 100: $176** (module $7.00 / $6.00 [estimate]) (§14.8) |
+| All-in per unit, option E (+ enclosure print + low-limit thermostat) | **qty 1: $850; qty 2: $518; qty 10: $335; qty 100: $256** (D fallback: $865 / $525 / $340 / $260) |
+| Against Stefan's ≤ $500 all-in for one unit | **Not met at qty 1** under the cost model: fab/assembly minimums and order fees are ≈ $370 of the board figure. Two complete units from the same order come to ≈ $518 each. Question Q-C1 (§12). |
 | Earlier figure given to Stefan | $55–80 parts, $80–130 per unit at qty 10. **Corrected upward**: $178 parts, $231 board, $331 all-in at qty 10 (§7). |
-| VA (limit reopened until transformer ratings are known) | E with no control: **5.41 VA worst**, 4.94 nominal [time-domain model, §3.9.9]. Firmware controls: TX_CAP 18 −0.49, TX_CAP 15 −0.71, CHG_INH −0.33, BL_MAX 300 typ −0.28. TX_CAP 15 + CHG_INH gives **4.37 VA** with full UX brightness. D: 5.21 worst. **SP (Caleffi ZSR106, 20 VA per panel): budget ≤ 4.0 VA per thermostat, minus the panel load (open input, Q-E18); the controls are required at SP.** |
-| Low line (new) | At 17.5 VAC, V_bus min is **12.5 V (E) / 12.9 V (D)**, below the 13.10–13.91 V PF trip. A firmware `low_line_policy` (TX_CAP 15 + CHG_INH when `ac = low`) gives 14.75 V. **Q-E13**, §3.9.10. |
-| Hold-up (E worst case) | Guarantee **passes, +44 %** (+34 % if the panel logic stays on). The HA best-effort target is −17.5 %; backlight off at AC_FAIL + TX_CAP 18 during hold-up recovers it to +8.5 %. §3.9.12. |
-| TPS61094 vs 0.6 A | ok in bypass (0.77 A, 0.116 V drop) and boost (IOUT(CL) ≥ 0.73 A at the floor); bypass-exit margin ≈ 30 mV (**Q-E16**). §3.9.11. |
-| Body-detect → ARM | Hardware path, no firmware: loop open to all gates off ≤ 0.05 ms; to outputs off ≤ 3.05 ms vs the ≥ 5 ms target (§11.1). |
+| VA (limit reopened until transformer ratings are known) | **v0.4 envelope (§14.6): 6.87 VA steady** at the rated 140 mA backlight, 21 dBm TX and charging (330 µF; 6.86 at 560 µF); 200 ms return 13.91 / 17.67 VA; 10 s return 7.07 / 7.24 VA. TX_CAP 15 + charge paused: 5.76 VA; screen dark as well: 3.61 VA. v0.3's 5.41 VA assumed a 70.6 mA backlight and is superseded. **SP (Caleffi ZSR106, 20 VA per panel): ≤ 4.0 VA per thermostat minus the panel load (Q-E18); SP is not qualified.** |
+| Low line | Firmware alone fails an abrupt sag (6.6 / 9.5 V). **Hardware low-line shed** (backlight off, charge paused below V_bus 18.0 V; reset default) gives **+0.43 V (330 µF) / +1.60 V (560 µF)** to PF max at 17.5 VAC, at start-up, reset, abrupt and slow sag. **Revised guarantee for the lead: no PF trip at 17.5 VAC with the screen dark**; LOWPK depends on the 17.5 VAC convention (Q-E23) (§14.4). |
+| Hold-up (E worst case) | Guaranteed sequence at 2.019 W with ESR: true reserve after persist **37.2 % (8.98 F) / 31.0 % (8.2 F)** vs ≥ 25 %. HA attempt is cut by the stop rule from the ready floor (best effort only). B4 allocation 1.817 J (§14.5). |
+| TPS61094 / V_SYS | MODE driven by logic (forced buck with AC present). Buck 3.45 V: V_SYS 3.200–3.533 V (+50 mV to P8 3.15 V, +67 mV to 3.6 V abs max). Bypass margin and MODE change are bench items (§14.3). |
+| Body-detect → ARM | **Re-drawn non-inverting** (v0.3 was inverted). Loop open to gates off ≤ 0.065 ms; to load current zero ≤ **3.19 ms** vs the 5 ms target; no break-current credit (§14.1). |
 
 ## 2. Block-by-block selection
 
@@ -486,6 +509,8 @@ datasheet, authorized channel. But the parts can't be bought today.
 
 #### 3.9.3 Pin map (deliverable 3)
 
+> **Superseded by §14.7 (v0.4):** DCX added on GPIO43, GPIO37 is a reserved strap, 0 spare GPIO, 4.7 kΩ I²C, 4-line init.
+
 Rules: the 9 safety lines go on **P2 HP-domain pins with no strap, LCD-IOMUX,
 JTAG, USB or UART function**; the RGB bus uses the LCD pads where it can.
 A pure-IOMUX RGB565 bus needs 33/34 (USB) and 36 (VDD_SPI strap), so **the
@@ -679,6 +704,8 @@ module.
 
 #### 3.9.9 VA mitigations as firmware-configurable controls (v0.3)
 
+> **Superseded by §14.6 (v0.4):** the 70.6 mA backlight ceiling below is not a bound; the envelope at 140 mA is 6.87 VA.
+
 **Ruling (Stefan, #3 comment 7632669609):**
 - E is the baseline.
 - The 4.5 VA limit is **reopened** until the VA ratings of the MI and SP
@@ -789,6 +816,8 @@ costs (Q-E15).
 
 #### 3.9.10 Low-line finding: PF trip margin (new, both D and E)
 
+> **Superseded by §14.4 (v0.4):** the firmware `low_line_policy` below fails an abrupt sag; replaced by a hardware shed.
+
 `hardware/power/va_lowline.py`. Conditions: 17.5 VAC (the Gate 1
 low-line case), C_bulk −20 %, R_S +5 % plus a 5 Ω source, η 0.80, worst
 of 50/60 Hz.
@@ -849,6 +878,8 @@ for hw-mechanical via the lead.
 
 #### 3.9.11 TPS61094 against the module's 0.6 A requirement
 
+> **Superseded by §14.3 (v0.4):** there is no 3.2 V OSEL; MODE is now driven by logic and the buck set to 3.45 V.
+
 Sources:
 - TPS61094 [datasheet SLVSFH6C, Dec 2021]: §7.3 electrical
   characteristics and §8.3.
@@ -898,6 +929,8 @@ credit (conservative).
   open item.
 
 #### 3.9.12 Hold-up re-run for E (power-arch §3.2 / §4 method)
+
+> **Superseded by §14.5 (v0.4):** "+44 %" below was headroom over demand, not reserve; the +8.5 % HA figure is withdrawn.
 
 `hardware/power/holdup_e.py`. Method as Gate 1 §3.2:
 - Cell: 8.98 F worst (15 F −40 %; 8.2 F cold for V_STOP), ESR 0.15 Ω,
@@ -1109,6 +1142,8 @@ at schematic). ADS7953 REFP 2.5 V is its nominal value [SLAS605C].
 
 ### 8.1 Terminal sense strings
 
+> **Superseded in part by §14.8 (v0.4):** V_OFS is 0.30 V (as §8.2 and Gate 1), not 0.25 V; clips 56.55 V / −7.8 V.
+
 Each string becomes **5 × 5 MΩ = 25 MΩ** into the existing 1.00 MΩ tap
 (an 825 kΩ 0.1 % tap was out of stock): ratio **1/21 → 1/26**. 30 string
 resistors instead of 24.
@@ -1169,6 +1204,8 @@ only margins that shrink are the three flagged in §8.1.
 
 ## 9. Q-E3: PTC coordination
 
+> **Superseded by §14.4.6 (v0.4):** E's 0.493 A rms at 17.5 VAC rules out MF-MSMF050/60X; proposal MF-R065 (Q-E19).
+
 Requirement (Gate 1, power-arch §2.3): **hold ≥ 0.35 A at 40 °C, trip ≤
 0.9 A, ≥ 60 V.** Every polymer PTC found has Itrip/Ihold = 2.0 at a given
 temperature, so hold and trip can only both pass if they are read at
@@ -1203,6 +1240,8 @@ The BOM keeps MF-MSMF050/60X-2 (SMD, primary) and lists MF-R050 (radial,
 
 ## 10. Q-E4: thin-stock parts and alternates
 
+> **v0.4:** the LCSC SN74LVC1G17DBVR code used below (C19829662) is a TECH PUBLIC clone; see §14.8. SN74LVC2G74 is replaced by 1G74 latches (§14.2).
+
 Stock is LCSC unless stated, 2026-12-11 (`hardware/bom/evidence/jlc-2026-12-11c.json`).
 
 | Part | Stock | Approved alternate (pin/footprint) | Status |
@@ -1229,6 +1268,8 @@ Stock is LCSC unless stated, 2026-12-11 (`hardware/bom/evidence/jlc-2026-12-11c.
 ## 11. Mechanical v1.1 items
 
 ### 11.1 Body-detect loop → ARM clear in hardware
+
+> **Superseded by §14.1 (v0.4): the circuit below is inverted** (closed loop gives BODY_OK = 0). Do not use.
 
 Two detect pins at the ends of the J2 row, looped on the plate board.
 
@@ -1319,6 +1360,40 @@ Adopted into `docs/interface-contract.md` v0.1: 94.6 × 82.6 mm
 face is 101–109 mm (P40 class). Q-M4.
 
 ## 12. Questions for the lead
+
+**New in v0.4 (review-1 fixes, §14):**
+
+- **Q-E22 (Gate 1 changes G1–G6, §14):** please rule on each: G1 MODE from
+  logic; G2 hardware low-line shed; G3 revised low-line guarantee; G4 PTC
+  hold 0.53 A; G5 B4 1.817 J; G6 Q_CELL term with RUN_ON_AC and SHED.
+- **Q-E19 (PTC, requirement change):** E needs hold ≥ 0.50 A at 40 °C at
+  low line. No part meets that with trip ≤ 0.9 A (r ≤ 1.92 needed at
+  0.35 A, and less at 0.5 A). MF-R065 trips at 1.30 A (23 °C) / 1.54 A
+  (0 °C). Either raise the trip requirement (and show F1 and the switch
+  path survive), or keep 0.9 A and accept low-line nuisance trips.
+- **Q-E20 (560 µF fit and the PF bound):** 560 µF breaks the 2.603 s
+  bound unless P_in ≥ 0.52–0.65 W. Choose (a) 330 µF default + 560 µF only
+  with a switched bleed, (b) a new bound for 560 µF, or (c) drop the
+  footprint. I recommend (a) or (c). E's minimum P_in with ACS stuck
+  present is not established for 330 µF either (0.307 W needed at 30 VAC).
+- **Q-E21 (inrush ratings, open):** AC03 pulse curve, bridge IFSM, F1 I²t,
+  cap ripple/life still to be checked against §14.4.6 before schematic
+  freeze.
+- **Q-E23 (17.5 VAC convention):** EMF behind 5 Ω or terminal voltage?
+  At the EMF the modelled terminal peak is below LOWPK max 16.48 V even
+  at the Gate 1 calibration load (15.91 V rms-eq), so P1(g)/P3 "0 LOWPK"
+  depends on this ruling; it predates E (§14.4.4).
+- **Q-E24 (UX, via hw-ux):** with the shed, the screen goes dark under
+  low line until firmware clears the latch; acceptable?
+- **Q-E25 (D fallback DCX):** D needs a DCX line too; BT817 GPIO or the
+  pin freed by the board-ID move. Only if D is revived.
+- **Q-E26 (CHG_INH default):** 10 kΩ pull-down (charge allowed once
+  firmware clears the shed). The shed covers reset; confirm.
+- **Q-E13: superseded** by the hardware shed (§14.4). **Q-E16:** stays a
+  bench check (§14.3); the "3.2 V target" option is withdrawn (no such
+  OSEL). **Q-E17:** ΔV_lb is now 16.9 mV with R_path (§14.5).
+
+**Earlier:**
 
 - **Q-E1 (display): decided.** E is the baseline, D the fallback (Stefan,
   #3 7632669609). The 4.3" Crystalfontz panel remains the panel fallback.
@@ -1446,7 +1521,549 @@ NHD-4.0-480480AF-ASXP-CTP spec re-read for RGB mode and recommended timing.
 **Not available:** S31 Hardware Design Guidelines and SoC Errata (URLs
 redirect, not published).
 
+**v0.4 (review-1):** Newhaven NHD-4.0-480480AF-ASXP-CTP spec rev "-" re-read
+for pins 5–40 and the 4-line serial mode (pp. 4, 7); TI SN74LVC2G74
+SCES203Q (one flip-flop), SN74LVC1G74 SCES794G, SN74LVC1G17 SCES351Y,
+TPS61094 SLVSFH6C Tables 7-1/7-4/8-2, LMR38020 SNVSC40E. **Cited but not
+re-read for v0.4 (revision to record at schematic):** TLV7011,
+SN74LVC1G04/1G32/1G07, Coilcraft XGL4020, Chemi-Con KZN, onsemi
+MBRS2H100, Nexperia PESD5V0S1BL.
+
 **Not retrieved:** Bridgetek site (BT817 obtained via Crystalfontz), Riverdi, Focus LCDs, Raystar catalogues, Winstar datasheets, Panasonic PIR
 and EEUFR, Alps SKRT, Taoglas FXP73, Molex 1461530050, Mill-Max drawings,
 WAGO, Littelfuse 454 and 1812L, TVS, Sensirion SHT4x, Eaton SCCT (Gate 1
 values used), Vishay MCA/TNPW/AC03, Rubycon ZLJ, all low-limit thermostats.
+
+## 14. Review-1 fixes (v0.4)
+
+This section answers hw-reviewer's RETURNED review of cdf3b13 (#3 comment
+7633188534), findings 1–7, 9 and 11, as routed by the lead (#3 comment
+7633200878). Where it conflicts with an earlier section, this section
+wins; the earlier sections carry a "superseded" note. Every number below
+is **[calculated]** from the scripts in `hardware/power/` (run on
+builder.mi, `python:3.12-slim`, Python 3.12.16) or cited to a datasheet.
+Nothing has been built or measured.
+
+**Gate 1 changes proposed here, for the lead's ruling** (none is made
+silently):
+
+| # | Change | Why | Section |
+|---|---|---|---|
+| G1 | TPS61094 MODE driven by logic (forced buck with AC present, auto on AC loss) instead of tied high | No OSEL setting gives both guaranteed bypass and a boost output above the supervisor (F5) | 14.3 |
+| G2 | Hardware low-line shed (backlight off and charge paused below V_bus 18.0 V), latched until firmware re-enables | A firmware-only response cannot survive an abrupt sag (F3) | 14.4 |
+| G3 | Revised low-line guarantee (no PF trip at 17.5 VAC **with the screen dark**; LOWPK per Q-E23) | The full-brightness guarantee cannot be shown (F3) | 14.4 |
+| G4 | PTC hold requirement 0.35 A → 0.53 A at 40 °C (MF-R065), trip read at 23 °C | E's input current at 17.5 VAC is 0.493 A rms (F4) | 14.4.6 |
+| G5 | B4 flash+persist energy gate 1.23 J → 1.817 J allocation (2.602 J limit) | E's 2.019 W stage load (F6) | 14.5 |
+| G6 | Q_CELL charge-inhibit term uses RUN_ON_AC = AC_OK ∧ PF_OK instead of ¬AC_FAIL, and includes LL_SHED | Hardware hand-over to the cell on genuine AC loss (F3) | 14.4.3 |
+
+### 14.1 Body-detect loop (finding 1, blocker)
+
+**The v0.3 circuit was inverted** (the reviewer is right): the closed loop
+pulled the node low, and the SN74LVC1G17 is non-inverting [TI SCES351Y
+Oct 2025, §1 and Function Table], so BODY_OK was low with the body fitted.
+
+**v0.4 circuit (non-inverting, fail-off).**
+
+```
+V_SYS ─ R47 10 kΩ (ERJ-P08) ─ DET_A ═ plate loop ═ DET_B ─ R48 10 kΩ ─┬─ NODE ─ U38 SN74LVC1G17 ─ BODY_OK
+                                                                     ├─ R 330 kΩ to GND
+                                                                     ├─ C 100 pF C0G to GND
+                                                                     └─ D18 PESD5V0S1BL to GND
+```
+
+- Loop closed (body fitted): NODE = V_SYS × 330/(330 + 20) = **0.943 ×
+  V_SYS** = 2.97 V at V_SYS 3.15 V, above VT+ max **1.92 V** at VCC 3.3 V
+  [SCES351Y §6.5]. BODY_OK = 1.
+- Loop open (body removed): NODE falls through 330 kΩ ∥ 100 pF + pin
+  capacitance; τ ≈ 51 µs (330 kΩ × 155 pF incl. 50 pF stray allowance
+  [estimate]). From 0.943 × 3.533 V it crosses VT− min [SCES351Y §6.5]
+  within **≤ 59 µs**. BODY_OK = 0.
+- **BODY_OK is an input to OK_ALL** (§14.2), which drives the ARM latch
+  CLR̄. ARM clears asynchronously: 1G74 CLR̄→Q t_pd **≤ 6.2 ns**
+  [SCES794G §6.6, 3.3 V]; EN_W/EN_Y/EN_G/EN_M gates (1G08/1G11) ≤ 5 ns
+  each; TPSI3050 EN→gate off **≤ 3 µs** [SLVSGO9C §6.6].
+
+**Truth table (fail-off proof).**
+
+| Case | NODE | BODY_OK | ARM | Outputs |
+|---|---|---|---|---|
+| Power-up (SUP_OK low) | any | any | **held clear** (OK_ALL low via SUP_OK) | off |
+| Watchdog reset (WDO low) | any | any | **held clear** (WDO in OK_ALL) | off |
+| Body fitted, loop closed | 0.943 V_SYS | 1 | settable by ARM_SET | as commanded |
+| Loop opens (body removed) | → 0 V | 0 within 59 µs | **cleared** | off |
+| Body refitted (bounce) | toggles | toggles | stays clear: ARM is a latch, re-set only by an ARM_SET edge | off |
+| NODE shorted to GND | 0 | 0 | clear | off (fail-off) |
+| DET_A/DET_B shorted to each other (loop bypass on the board) | high | 1 | settable | **latent**: board fault defeats detect |
+| 24 VAC on a detect line (miswire) | clamped by D18; every negative half-cycle pulls it below VT− | 0 at least once per cycle | cleared, cannot stay set | off; 34 V pk / 10 kΩ = 3.4 mA into D18; R48 58 mW |
+| R47 open | → 0 V | 0 | clear | off |
+| R 330 kΩ open, loop then opened | stays high (C holds) | **stuck 1** | not cleared by hardware | **latent**; firmware reads BODY_OK (165 byte 1 bit 2) and would not see the edge either → caught only by the bench / inspection |
+
+The two latent cases need a board fault plus a body removal. They are
+listed in the FMEA rows to be added to power-arch v7.7 (§14.9) with
+detection by the bench P-new body test and an assembly check of R/C.
+
+**Firmware rule:** ARM_SET only after BODY_OK has been 1 for ≥ 1 s
+(debounce for refit and rocking). Firmware is not in the cut-off path.
+
+**Time budget, loop open → outputs off (load current zero).**
+
+| Step | Bound | Source |
+|---|---|---|
+| NODE falls below VT− | 59 µs | above |
+| 1G17 + 1G08 (OK_ALL) + 1G74 CLR̄→Q + EN gates | < 0.03 µs | SCES351Y/794G/217AA |
+| TPSI3050 gate off | 3 µs | SLVSGO9C |
+| Contact bounce | none credited: the first open edge clears ARM; ARM cannot re-set without firmware | latch |
+| Load current decay (TVS clamp at VBR min) | **≤ 3.12 ms** (33 VAC 50 Hz, PF 0.35, FX-1A and 2.35 A corners); 2.60 ms at 60 Hz; 1.79 ms at 24 VAC | `body_decay.out.md` |
+| **Total** | **≤ 3.19 ms** vs the 5 ms lead target (mechanical: detect pins break ≥ 5 ms ahead of the power pins) | |
+
+**No reduced-break-current credit is claimed.** The spring pins (§11.2)
+are still treated as if they could break load current until the bench
+test shows the sequence. New bench item **P-BODY** (§14.9): remove the
+body under a simulated call at the 33 VAC 2.35 A corner and at the
+FX-1A corner, scope DET_B, BODY_OK, ARM, gate and load current; pass =
+load current < 10 mA before the first power pin breaks.
+
+### 14.2 Latches and safety gates (finding 2, blocker)
+
+**Correction.** SN74LVC2G74 is **one** D flip-flop with PRE̅/CLR̄ and
+complementary outputs [TI SCES203Q, §1 and Functional Block Diagram], not
+two latches. The v0.3 BOM line U14 is removed. The same error is in Gate 1
+power-arch ("share one 74LVC2G74", ≈ line 1285); the v7.7 delta (§14.9)
+corrects it. Each witness now has its own SN74LVC1G74DCUR [SCES794G].
+LOCKOUT_BOTH is combinational (REQ_W1 ∧ REQ_Y1) as in Gate 1, not a latch;
+the v0.3 BOM wording "LOCKOUT latch" was wrong.
+
+**Storage elements (6 × SN74LVC1G74).** Active-low PRE̅/CLR̄. With PRE̅
+and CLR̄ both low the 1G74 drives Q = Q̅ = 1 [SCES794G Function Table];
+each latch below is arranged so that state is the safe one.
+
+| Latch | PRE̅ | CLR̄ | D / CLK | Safe state | Both low → |
+|---|---|---|---|---|---|
+| ARM | high | **OK_ALL** = WDO ∧ SUP_OK ∧ HT_OK ∧ BODY_OK | D = OK_ALL ∧ AC_OK; CLK = ARM_SET ↑ | Q = 0 | n/a (PRE̅ tied high) |
+| GAP | AC_OK ∧ WDO ∧ SUP_OK (1G11) | high | D = 0; CLK = CLR_GAP ↑ | Q = 1 (gap active, EN_Y blocked) | n/a |
+| WDT_RST | **WDO** | delayed SUP_OK (power-on only) | D = 0; CLK = CLR_WDR ↑ | Q = 1 after any WDO | Q = 1 (witness reads "reset seen") |
+| ACF_SEEN | AC_OK (active-low AC_FAIL line) | high | D = 0; CLK = CLR_WDR ↑ | Q = 1 after any AC_FAIL | n/a |
+| LL_SHED | LL_OK ∧ SUP_OK ∧ WDO (1G11) | high | D = 0; CLK = BL_EN ↑ | Q = 1 (shed) | n/a |
+| M18 cell OV | ¬CELL_OV (U7 TLV3012 output) | delayed SUP_OK (power-on only) | CLK low | Q = 1 (Q_CELL open) | Q = 1 (open) |
+
+- WDT_RST and ACF_SEEN are cleared by the same CLR_WDR edge but are
+  **separate storage elements**; each keeps its own state, so the W5
+  proof cases (power-arch lines 1186–1201) carry forward unchanged: a
+  stale witness alone cannot pass (both must read 0 after a CLR_WDR edge
+  that follows the boot), and a reset reason alone cannot pass (it must
+  agree with WDT_RST).
+- **Simultaneous set and clear.** WDT_RST: if WDO falls while the
+  power-on CLR̄ is still low, Q = 1 (reads "reset seen", the conservative
+  answer). ARM: PRE̅ is tied high, so CLR̄ always wins.
+- **165 byte 1** (status shift register U29): bit 0 WDT_RST, bit 1
+  ACF_SEEN, **bit 2 BODY_OK, bit 3 LL_SHED, bit 4 MODE** (new); bits 5–7
+  spare.
+- **WDO** is the TPS3430 open-drain output: 10 kΩ pull-up to V_SYS
+  [SBVS366A §7.3]. WDO → ESP32 CHIP_PU goes through a SN74LVC1G07
+  open-drain buffer (U79) so the module's own CHIP_PU RC is not loaded by
+  the logic inputs.
+
+**Combinational gates.**
+
+| Part | Qty | Functions |
+|---|---|---|
+| SN74LVC1G08 (AND2) | 7 | EN_G, EN_M, LOCKOUT_BOTH, PANEL_RST_out = PANEL_RST ∧ WDO, OK_ALL final stage, ARM D, RUN_ON_AC = AC_OK ∧ PF_OK |
+| SN74LVC1G11 (AND3) | 8 | EN_W = REQ_W1 ∧ ¬REQ_Y1 ∧ ARM; EN_Y stage 1 = REQ_Y1 ∧ ¬REQ_W1 ∧ ARM; EN_Y stage 2 = (stage 1) ∧ AC_OK ∧ GAP̅; OK3 = WDO ∧ SUP_OK ∧ HT_OK; GAP PRE̅; BL_EN_out = BL_EN ∧ WDO ∧ SHED̅; LL_SHED PRE̅; Q_CELL inhibit = (CHG_INH ∨ SHED) ∧ RUN_ON_AC ∧ VIN_OK |
+| SN74LVC1G04 (INV) | 3 | REQ_W1̅, REQ_Y1̅, MODE = ¬RUN_ON_AC |
+| SN74LVC1G32 (OR2) | 2 | CHG_INH ∨ SHED; Q_CELL open = M18 ∨ inhibit |
+| SN74LVC1G17 | 1 | BODY_OK |
+| SN74LVC1G07 | 1 | WDO → CHIP_PU |
+| SN74LVC1G74 | 6 | latches above |
+
+All gates are single-gate TI LVC parts, 3.3 V on V_SYS; inputs that can
+float at power-up have 10 kΩ pull-downs (MCU-driven requests) so every
+enable is 0 until firmware drives it. Final gate topology is checked at
+schematic by a truth-table test bench in CI (planned: a small Python
+netlist evaluator over the KiCad netlist).
+
+### 14.3 V_SYS rail, MODE and the buck (finding 5, blocker)
+
+**Why the Gate 1/v0.3 arrangement fails.** TPS61094 [SLVSFH6C]: OSEL
+gives 3.3 V or 3.0 V (no 3.2 V; v0.3's "VOUT target 3.2 V" was wrong).
+In auto mode the part bypasses only when VIN ≥ VOUT target + bypass
+entry threshold (50–150 mV) [Table 7-1, §7.3.1]:
+
+- OSEL 3.3 V: guaranteed bypass needs VIN ≥ 3.399 + 0.150 = **3.549 V**,
+  so the buck must sit ≥ 3.55 V min, i.e. ≥ 3.66 V max: over the S31
+  module's **3.6 V absolute maximum** [S31-WROOM v0.5 Table 5-1].
+- OSEL 3.0 V: bypass is easy, but on AC loss the boost output is
+  **2.94 V** min, below the V_SYS supervisor max **3.137 V**: the hold-up
+  would reset the MCU.
+
+**v0.4 (Gate 1 change G1).** EN/MODE table [SLVSFH6C Table 7-4]: EN = 1,
+MODE = 0 → forced buck (VOUT follows VIN through the bypass FET while
+the cell is charged); EN = 1, MODE = 1 → auto. Wire
+**MODE = ¬RUN_ON_AC = AC_FAIL ∨ PF** (1G04). With AC present the part is
+in forced buck and V_SYS = VBUCK − I × R_byp; on AC loss MODE goes high
+and the part boosts from the cell at OSEL **3.3 V**. EN = VIN_OK ∨
+RUN_HOLD as Gate 1.
+
+**Buck set point: LMR38020FSDDAR at 3.45 V** (feedback 0.1 % pair, MISC3).
+
+| Item | Value | Margin | Source |
+|---|---|---|---|
+| VBUCK DC band | 3.391–3.509 V (±1.7 %) | FB reference tolerance + 0.1 % divider + load regulation, as encoded in 
+ail_e.py | SNVSC40E §6.5 |
+| V_SYS max (light load + 25 mV step overshoot) | **3.533 V** | **+67 mV** to 3.6 V abs max | `rail_e.out.md` |
+| V_SYS min at 0.698 A, R_byp 1.5 × typ (225 mΩ) | **3.200 V** | **+50 mV** to P8 3.15 V; +63 mV to supervisor max | `rail_e.out.md` |
+| R_byp that still meets P8 | 296 mΩ (typ 150 mΩ; no max in SLVSFH6C) | bench (Q-E16) | |
+| I_VBUCK (V_SYS 0.641 + charge 0.057 + LED driver 0.330) | **1.028 A** | vs 2 A rating; LS limit min 1.8 A | SNVSC40E |
+| Thermal rise (RθJA 42.9 °C/W, 70 % of loss in IC) | 19 °C at 13.1 V in, 27 °C at 41.5–46.7 V | | |
+| L2 XGL4020-222MEC peak | **3.31 A** (valley max 2.6 A + ripple at 0.5 MHz, 1.30 V) | Isat 4.4 A (25 %) | SLVSFH6C Table 8-2 |
+| Boost-mode current at the cell floor (Eq. 4, η 0.85, coincident load) | see §14.5: min V_t margin +0.089 V | | `holdup_e2.out.md` |
+
+- **Both buck variants.** LMR38020FSDDAR (FPWM, fixed frequency) is the
+  baseline because it removes light-load PFM ripple on V_SYS; its light-
+  load loss is not given numerically [SNVSC40E] and is a bench item.
+  LMR38020SDDAR (PFM) is the same die and pinout and is an approved
+  alternate with the same set point. The 1 A LMR38010 alternate is
+  dropped.
+- **Start-up.** TPS61094 ISS (VOUT soft-start current) is 300 mA typ at
+  VOUT < 0.4 V and ≥ 500 mA at 1.8 V, **no maximum** [SLVSFH6C §6.5];
+  the buck's LS limit (≥ 1.8 A) bounds it. Start-up droop and any hiccup
+  are bench item **P-START** (§14.9). The S31's ≥ 0.6 A supply
+  recommendation is met with 1.8 − 1.028 A in hand at full load.
+- **Not characterised by TI:** a MODE change while running. Bench item
+  **P-MODE**: toggle AC at full load, scope V_SYS for droop below 3.15 V.
+- **Backlight driver** (TPS61169) moves from V_SYS to **VBUCK**, so its
+  0.33 A is not in the bypass path and not on the cell.
+
+### 14.4 Low line, bulk capacitance, PF timing and PTC (findings 3 and 4, blockers)
+
+#### 14.4.1 What firmware alone can do
+
+Abrupt sag 24 VAC (0.5 Ω) → 17.5 VAC (5 Ω source), worst of 12 phases,
+50/60 Hz, C −20 %, R_S +5 %, at the full envelope load 3.315 W
+(`lowline_dyn.out.md`): V_bus min **6.60 V (330 µF) / 9.47 V (560 µF)**,
+well below the PF max 13.91 V. The `ac = low` state (10 s, needs
+AC_FAIL clear) cannot act in time. **A firmware-only low-line policy
+fails** (the reviewer is right).
+
+#### 14.4.2 Hardware low-line shed (Gate 1 change G2)
+
+- **TLV7011DCKR** (U78, push-pull, 3.3 V on V_SYS) compares a 0.1 %
+  divider tap of V_bus with VREF 2.5 V: **LL_OK = 0 when V_bus < V_LL =
+  18.0 V**. Hysteresis set by a feedback resistor at schematic.
+- LL_OK̅ presets **LL_SHED** (1G74, §14.2). SHED = 1 forces the backlight
+  off (BL_EN_out = BL_EN ∧ WDO ∧ SHED̅) and pauses charging through the
+  Q_CELL term. TX is not touched by hardware.
+- **Reset default = shed.** SUP_OK and WDO are in the PRE̅ term, so at
+  power-up and after any watchdog reset the backlight is off and charge
+  is paused until firmware clears the latch by a BL_EN rising edge with
+  LL_OK = 1. The latch cannot clear while LL_OK = 0 (PRE̅ wins).
+- **Tolerance band** of V_LL: **±5.8 % allocated** (16.95–19.05 V):
+  VREF 0.2 %, divider 0.2 %, TLV7011 offset and hysteresis to be shown
+  inside it at schematic [allocation, not yet a computed stack].
+- **The shed does not act at nominal supply.** The full envelope reaches
+  the top of the band (19.05 V) only below **22.2 VAC** with a 5 Ω
+  source (20.9 VAC at 0.5 Ω) for 330 µF, 21.6 / 20.2 VAC for 560 µF.
+
+| Case (worst of phases, 50/60 Hz, C −20 %, R_S +5 %, 5 Ω) | 330 µF | 560 µF | vs PF max 13.91 V |
+|---|---|---|---|
+| Abrupt sag 24 → 17.5 VAC, V_LL nominal 18.0 V | 14.70 V | 15.51 V | +0.79 / +1.60 V |
+| **Abrupt sag, V_LL at band bottom 16.95 V** | **14.34 V** | **15.51 V** | **+0.43 / +1.60 V** (`lowline_band.out.md`) |
+| Steady 17.5 VAC, shed held, TX 21 dBm envelope | 14.70 V | 15.51 V | +0.79 / +1.60 V |
+| Steady 17.5 VAC, shed held, TX_CAP 15 | 16.26 V | 16.89 V | +2.35 / +2.98 V |
+| Start-up / reset / reconnect at 17.5 VAC with reset defaults (backlight off, charge paused, radio off: 1.044 W) | 18.36 V | 18.77 V | +4.45 / +4.86 V |
+| Slow sag: same as steady (the shed acts at ≥ 16.95 V, before the bus reaches PF) | 14.70 V | 15.51 V | |
+
+V_LL at 16.0 V would fail 330 µF (13.81 V); V_LL ≥ 17.0 V is required.
+**Flag (margin lost against a Gate 1 target):** the P1(g) target is
+V_bus ≥ 14.4 V. 330 µF at the V_LL band bottom gives **14.34 V, −0.06 V**
+against it (still +0.43 V to PF max). Either tighten the V_LL band (a
+computed stack at schematic) or re-state P1(g) as PF max + guard; lead
+to rule (Q-E22, G3).
+
+#### 14.4.3 Charge pause hand-over and hard faults
+
+- Q_CELL open = M18 ∨ ((CHG_INH ∨ SHED) ∧ **RUN_ON_AC** ∧ VIN_OK)
+  (Gate 1 change G6: RUN_ON_AC = AC_OK ∧ PF_OK replaces ¬AC_FAIL). On a
+  genuine AC loss either AC_OK or PF_OK falls, the inhibit term goes to 0
+  and **Q_CELL closes in hardware**; MODE goes to auto in the same edge.
+  No firmware is in the hand-over. The cell-to-SUP reconnect step is in
+  bench P-MODE.
+- **Hard faults unchanged:** M18 (cell OV) still opens Q_CELL regardless;
+  ACS (DEAD/LOWPK), PF, hold timer, supervisor and watchdog paths are not
+  touched by the shed. A sag that does reach PF still trips; the shed
+  only changes how often a true 17.5 VAC supply gets there.
+
+#### 14.4.4 Revised low-line guarantee (Gate 1 change G3; lead ruling needed)
+
+The Gate 1 guarantee "no false AC trip at 17.5 VAC" with full UX
+**cannot be shown**: at full brightness and 21 dBm TX the bus reaches
+6.6–9.5 V on an abrupt sag. The guarantee I can show:
+
+> **At 17.5 VAC rms (source EMF, 5 Ω source), for both cap fits, the
+> board does not assert PF in any of: cold start, watchdog reset,
+> reconnect, abrupt sag from 24 VAC at any phase, slow sag; with no
+> firmware action. In that state the screen is dark (hardware shed) and
+> charging is paused; TX is unrestricted. Worst margin to PF max:
+> +0.43 V (330 µF, V_LL at band bottom).**
+
+**What this does not show: LOWPK.** LOWPK (15.52–16.48 VAC rms-
+equivalent, bench-plan P3) watches the terminal peak. In the same model
+the terminal peak at 17.5 VAC EMF behind 5 Ω is **16.15 V rms-eq in the
+shed state** and 15.91 V at the **Gate 1 calibration load** itself
+(`envelope.out.md`), both below LOWPK max 16.48 V. So under this
+convention Gate 1's own P1(g) "0 LOWPK" would not hold either; this is a
+convention question that predates E, not something the shed can fix
+(the shed lowers the load but the 5 Ω drop at the peak remains).
+**Q-E23:** is 17.5 VAC defined at the source EMF or at the terminal? If
+at the terminal, the 5 Ω drop is not added and the LOWPK margin must be
+recomputed from the terminal waveform (not yet done); if at the EMF, the
+LOWPK threshold or the 5 Ω source assumption needs the lead's review. I
+do not claim "no AC_FAIL" until this is ruled.
+
+UX impact: below ≈ 21–22 VAC under heavy load the screen may go dark
+until firmware clears the shed (it can only do so when LL_OK = 1). hw-ux
+to note (Q-E24).
+
+#### 14.4.5 Bulk cap fits and the PF backup bound
+
+**Exact 560 µF part:** Chemi-Con **EKZN630ELL561MK25S** (63 V, 560 µF,
+Ø 12.5 × 25 mm, KZN series) on a **second footprint, DNP by default**
+(BOM 10b). 330 µF EEU-FR1J331 stays fitted. Fit policy: 560 µF only by
+a lead decision after the P2/P7 bench rows (Q-E20).
+
+FM15 de-energised backup bound = t_PF + HOLD_TRIP 1.60 s + EN off + 3 ms
+decay; approved **2.603 s** (`pf_inrush.out.md`):
+
+| Fit | Corner | t_PF | Bound | vs 2.603 s |
+|---|---|---|---|---|
+| 330 µF | 30 VAC, P_in 0.31 W (Gate 1 slow corner) | 0.99 s | 2.59 s | ok |
+| 330 µF | 33 VAC, 0.31 W | 1.24 s | 2.84 s | exceeds |
+| 330 µF | 30 VAC, 0.20 W | 1.54 s | 3.14 s | exceeds |
+| 560 µF | 30 VAC, 0.31 W | 1.68 s | 3.28 s | exceeds |
+| 560 µF | 33 VAC, 0.20 W | 3.25 s | 4.85 s | exceeds |
+
+Minimum bus input power that keeps 2.603 s: **330 µF 0.307 W (30 VAC) /
+0.383 W (33 VAC); 560 µF 0.521 / 0.650 W.** E's minimum P_in with ACS
+stuck present is **not established** (the Gate 1 0.31 W slow corner was
+for S3/QSPI). Result: the 330 µF fit preserves the approved bound only
+at the Gate 1 corner; the 560 µF fit breaks it unless a bleed load of
+≥ 0.52–0.65 W is guaranteed. I do not change the bound. Options for the
+lead (Q-E20): (a) 330 µF default, 560 µF only with a hardware bleed that
+switches on at AC_FAIL; (b) accept a 560 µF bound of 3.3–4.9 s; (c)
+drop the 560 µF footprint. My recommendation: **(a) or (c)**; the hardware
+shed already gives 330 µF positive margin.
+
+#### 14.4.6 Inrush, stress and PTC (finding 4)
+
+| Fit | V_pk | I_pk | E in R_S | I²t | 5τ |
+|---|---|---|---|---|---|
+| 330 µF (+20 %) | 40.8 V (30 VAC) / 45.1 V (33 VAC) | 4.92 / 5.44 A | 0.330 / 0.402 J | 0.040 / 0.049 A²s | 16 ms |
+| 560 µF (+20 %) | same | 4.92 / 5.44 A | 0.560 / 0.682 J | 0.068 / 0.082 A²s | 28 ms |
+
+Not yet checked against the part ratings (not retrieved): AC03 8.2 Ω
+pulse energy curve, bridge IFSM (MBRA1H100: 1 A part; MBRS2H100T3G
+proposed), fuse I²t (F1 code unverified), cap ripple current and life.
+Repetition at 1 s gives a mean 0.33–0.68 W in R_S. These checks are
+listed as open (Q-E21) and must close before schematic freeze.
+
+**PTC.** E's envelope input current at 17.5 VAC is **0.493 A rms**
+(330 µF; 0.470 A at 560 µF), so the v0.3 MF-MSMF050/60X (hold 0.44 A at
+40 °C) would nuisance-trip at low line. With the Bourns derating factors
+(0.88 at 40 °C, 1.18 at 0 °C), hold ≥ 0.35 A and trip ≤ 0.90 A need
+trip/hold ratio r ≤ 1.92; MF-MSMF has r = 2.0. Proposal (Q-E19, Gate 1
+change G4): **Bourns MF-R065** (radial): hold 0.65 A / trip 1.30 A at
+23 °C; **0.53 A hold at 40 °C**; trip 1.54 A at 0 °C; 15.2 mm tall
+[MF-R Rev AR 09/26]. This **raises** the trip current, so the 0.9 A trip
+requirement cannot hold with it; the lead must rule whether the
+requirement is about downstream wiring (then F1 and the TPSI/FET path
+must be shown to survive 1.54 A for the PTC time-to-trip) or keep 0.9 A
+and accept low-line nuisance trips above 0.44 A. The bridge goes to
+MBRS2H100T3G (2 A) either way.
+
+### 14.5 Hold-up (finding 6, blocker)
+
+`holdup_e2.out.md`: explicit stage loads, cell ESR 0.15 Ω + Q_CELL
+0.10 Ω, η 0.85 at the coincident current (TI Eq. 4 estimate), C_w 8.98 F
+and C_low 8.2 F, no software shedding credited.
+
+- **Stage load 2.019 W** for ride-through (1.2 s), flash (0.6 s) and
+  persist (0.3 s): CPU 0.198 + sensors 0.033 + TPSI 0.082 + logic 0.010 +
+  panel logic 0.247 + RGB 0.080 + TX 1.369 (21 dBm 11b + 10 %). The
+  backlight is on VBUCK, not the cell. **No credit for shedding the
+  panel logic or capping TX.**
+- From the ready floor 2.2725 V:
+
+| C | after persist OCV | true reserve (of usable at V0) | Eq. 4 worst margin (persist) | I_cell peak |
+|---|---|---|---|---|
+| 8.98 F | 1.9609 V | **37.2 %** | +0.133 V | 1.50 A |
+| 8.2 F | 1.9272 V | **31.0 %** | +0.089 V | 1.54 A |
+
+- "Reserve" is now the energy left above the boost cut-off as a share
+  of the usable energy at V0, as Gate 1 defines it, **not** headroom
+  over demand (the v0.3 "44 %" was headroom; the reviewer is right).
+- **Lowest start OCV** that still leaves ≥ 25 %: **2.2034 V** (ready
+  floor 2.2725 V, +69 mV). Smallest effective C: **7.58 F**.
+- **HA attempt** (best effort, not guaranteed): V_STOP **1.9457 V**;
+  the earliest stop OCV is 2.1595 V, so from the ready floor the attempt
+  is **always cut** by the stop rule; it completes only from ≥ 2.55 V
+  (charger maximum). HA stays best effort and non-gating. v0.3's "+8.5 %
+  with mitigations" is withdrawn.
+- **No RING_VALID** (no history): V0_hi = 2.55 V gives V_STOP 2.0164 V;
+  nothing after flash is guaranteed; each step is admitted against the
+  stop. Below the ready floor, Gate 1's admission rule (no new call
+  until ready) is unchanged.
+- **V_SUP measurement allowance:** 20 mV in the stop formula vs VREF
+  0.2 % + divider 2 × 0.1 % + ADS7953 ±1 LSB at 2.2 V ≈ 9.4 mV.
+- **B4 (Gate 1 change G5):** flash + persist at 2.019 W may take up to
+  1.289 s, i.e. **2.602 J limit**; allocation 0.9 s = **1.817 J**
+  (Gate 1 B4: 1.23 J).
+- **Outputs off is independent of the cell** (unchanged): the AC-loss
+  cut-off (§4 of power-arch) and body detect act in hardware; the cell
+  only powers V_SYS.
+- **Caps:** any hold-up TX cap is min(hold-up cap, site cap, low-line
+  cap); a hold-up cap never relaxes a stricter one. TX18 during hold-up
+  is a sensitivity only (reserve 47.8 %), not credited.
+- P8 must prove completion and ≥ 25 % true reserve after persist **and**
+  after optional HA traffic (§14.9).
+
+### 14.6 VA envelope (finding 7)
+
+One model, `envelope.py`, with every rail term tagged **B** (bounded by
+a datasheet max) or **E** (estimate) (table in `hardware/power/README.md`).
+Brightness at the panel's rated **140 mA × Vf max 6.8 V**; TX at the S31's
+highest row (11b 21 dBm, 377 mA typ, +10 %); charging at ICHG +20 %.
+Corners: 24/30 VAC, 50/60 Hz, C ±20 %, R_S ±5 %, η 0.80.
+
+| State | Rail W | Steady VA (330/560) | 200 ms return (330/560) | 10 s return (330/560) |
+|---|---|---|---|---|
+| **Envelope (all max)** | 3.315 | **6.87 / 6.86** | **13.91 / 17.67** | **7.07 / 7.24** |
+| TX_CAP 18 | 3.035 | 6.34 / 6.33 | 13.59 / 17.39 | 6.56 / 6.73 |
+| TX_CAP 15 | 2.908 | 6.10 / 6.09 | 13.45 / 17.26 | 6.33 / 6.51 |
+| charge paused | 3.139 | 6.53 / 6.53 | 13.71 / 17.49 | 6.75 / 6.92 |
+| TX_CAP 15 + charge paused | 2.732 | 5.76 / 5.76 | 13.26 / 17.09 | 6.00 / 6.19 |
+| TX15 + paused + backlight off | 1.612 | 3.61 / 3.61 | 12.19 / 16.12 | 3.97 / 4.24 |
+| [cond.] LED 70.6 mA | 2.759 | 5.81 / 5.81 | 13.29 / 17.12 | 6.05 / 6.24 |
+
+- **v0.3's 5.41 VA used a 70.6 mA backlight ceiling; at the rated
+  140 mA E is 6.87 VA steady.** Rows at 70.6 mA are marked [cond.] and
+  earn no closure credit until through-cover luminance at that current
+  is measured above the UX floor (Q-E14).
+- **E terms are not bounds:** the S31 v0.6 Table 5-5 gives typical
+  currents at 25 °C, 3.3 V. The envelope is an envelope of the listed
+  inputs; P1/P3 close it. No TWT or duty-cycle credit is taken.
+- **Return windows** are simulated from an empty bulk cap at 30 VAC,
+  first-sample window: the 200 ms VA is dominated by the cap charge.
+- **SP:** at 6.87 VA a thermostat alone exceeds the ≤ 4.0 VA equal-
+  allocation ceiling (Q-E18) unless the screen is dark; SP remains
+  unqualified (finding 8 is the lead's).
+- Not modelled (open): RSSI-dependent TX time, BLE/802.15.4 rows
+  (lower than 11b 21 dBm in Table 5-5), cap persistence across reboots
+  (firmware: defaults are the SP-safe values until a valid config is
+  read; Q-E18 ruling).
+
+### 14.7 Pin and FFC contract (finding 9)
+
+**Init interface correction.** Newhaven NHD-4.0-480480AF-ASXP-CTP spec
+rev "-" p. 4 lists pin 38 **DCX** and p. 7 specifies the **4-line**
+serial write protocol ("4-Wire SPI", p. 2). v0.3 assumed 3-wire 9-bit;
+corrected: CSX + DCX + SCL + SDA, 8-bit, write only.
+
+**E pin map v0.4** (replaces §3.9.3; S31-WROOM-1U v0.5 pad names).
+
+| GPIO | Signal | Dir | Pull | FFC pin (TFT 40p / CTP 6p) | Note |
+|---|---|---|---|---|---|
+| 42, 46, 47, 48 | REQ_W1, REQ_Y1, REQ_G, REQ_M | out | 10 k down | — | safety; no strap/LCD/JTAG/USB function |
+| 49–53 | ARM_SET, WDI, CLR_GAP, RUN_HOLD, CLR_WDR | out | 10 k down | — | safety |
+| 0 | AC_FAIL | in | per power-arch | — | |
+| 1 | CHG_INH | out | 10 k down | — | 0 = charge allowed; shed still pauses in hardware |
+| 4 / 5 / 6 | SPI3 SCK / MOSI / MISO | io | — | 39 SCL / 40 SDA (via 1 kΩ) / — | ADC + 165 + ST7701 init (write only) |
+| 7 / 2 | ADC_CS / STAT_LD | out | 10 k up | — | |
+| 25 | ST7701 CSX | out | 10 k up | 37 | |
+| **43** | **ST7701 DCX** | out | — | **38** | was "DE spare" in v0.3 |
+| 8–12 | B3–B7 (DATA0–4) | out | — | 24–28 | 33 Ω arrays |
+| 13–18 | G2–G7 (DATA5–10) | out | — | 15–20 | |
+| 19, 35, 38, 39, 3 | R3–R7 (DATA11–15) | out | — | 8–12 | |
+| — | R0–R2, G0–G1, B0–B2 | — | GND | 5–7, 13–14, 21–23 | unused LSBs tied low: white = 248/252/248 of 255 |
+| 40 / 44 / 45 | PCLK / HS / VS | out | — | 30 / 32 / 33 | |
+| — | DE | — | 10 k to GND | 34 | HV mode (DE ignored, p. 9) |
+| 24 | PANEL_RST → (∧ WDO) → RESETX | out | 10 k down | 31 | |
+| 20 / 21 | I²C SDA / SCL | io | **4.7 kΩ** shared | CTP 4 / 3 | SHT45, OPT3001, FT5426G (0x38) |
+| 54 / 55 | TOUCH_RST / TOUCH_INT | out / in | 10 k down / 10 k up | CTP 6 / 5 | |
+| 22 / 23 | BL_PWM / BL_EN | out | 10 k down | — | BL_EN gated by WDO and SHED̅ |
+| 56 / 57 | PIR_OUT / RECOVERY_BTN | in | — / 10 k up | — | |
+| 33 / 34 | USB D− / D+ | — | — | — | test pads |
+| 58 / 59 | UART0 TX / RX | — | — | — | TC2030 |
+| 61 / 60 | BOOT / ROM-log straps | strap | 10 k up | — | TC2030 |
+| 36 | VDD_SPI strap | strap | 10 k up | — | |
+| 37 | **strap, reserved, NC** | — | — | — | not a spare |
+| — | Power | — | — | TFT 1 LED_K, 2 LED_A, 3/29/36 GND, 4 VDD; CTP 1 VDD, 2 GND | |
+
+- **Colour wiring:** COLMOD 24-bit (the panel's native bus) with RGB565
+  on the MSBs and LSBs tied low; the ST7701 then needs no 16-bit pin
+  remap. Polarities and PCLK edge are set in RGBCTRL during init
+  [ST7701S V1.4; module strapping unverified → bench P-PANEL].
+- **Spare GPIO: 0.** Board revision ID moves to ADS7953 **CH12** (0.1 %
+  divider pair, MISC3); `board_rev = round(code × 8 / 4096)`.
+- **I²C 4.7 kΩ** (Newhaven p. 4 "requires 4.7 kΩ"): t_r ≈ 0.847 × 4.7 kΩ
+  × 80 pF ≈ 318 ns [estimated bus C]. 100 kHz (t_r ≤ 1000 ns) is
+  guaranteed; 400 kHz (≤ 300 ns) only if the bench measures it.
+- **Reset ownership:** RESETX = PANEL_RST ∧ WDO (1G08), so the panel is in
+  reset whenever the watchdog fires or firmware holds it; no contention
+  (single driver per net). CHIP_PU is driven only by the 1G07 open drain
+  and the module RC.
+- **eFuse/recovery:** no eFuse is burnt in prototypes (JTAG stays on USB;
+  secure boot and flash encryption off). Recovery: TC2030 UART0 + BOOT
+  (GPIO61) or USB Serial/JTAG.
+- **Preview-driver stress checks (bench P-PANEL):** RGB at 25 MHz from
+  PSRAM during flash writes (NVS persist), Wi-Fi TX at 21 dBm, and a
+  watchdog reset mid-frame (image must blank: BL off, RESETX low).
+- **D fallback delta:** D also needs DCX. Options: a BT817 GPIO via
+  REG_GPIOX [unverified that it can be driven during init], or a pin
+  freed by the board-ID move to the ADC. To settle if D is revived.
+
+### 14.8 Scaling, sources and purchasing (finding 11)
+
+**One scaling table (V_OFS 0.30 V; replaces §8.1 where it used 0.25 V).**
+VREF REF3125 2.500 V ±0.2 % [TI REF31xx datasheet; revision to cite at schematic]; ADC full
+scale 2.5 V (ADS7953 range 1).
+
+| Quantity | Value |
+|---|---|
+| Terminal string tap at 33 VAC peak | 2.13 V (30 VAC: 1.93 V) |
+| Upper clip (2.475 − 0.30) × 26 | **56.55 V** (v0.3 §8.1: 56.07 V) |
+| Lower clip | **−7.8 V** (v0.3: −6.3 V) |
+| Comparator threshold nodes | unchanged in absolute volts, so offset, hysteresis and dynamic behaviour are unchanged from Gate 1; only VREF 0.2 % and tap 0.1 % tolerances enter, the same as Gate 1 |
+
+**Sources and purchasing.**
+
+- BOM column **`purchase_path`** added: maker direct, authorized
+  distributor (Octopart / findchips snapshot 2026-12-11), "TO CONFIRM:
+  LCSC reference price", or PLACEHOLDER. No listed quantity is a
+  purchase commitment.
+- **Clone caught:** LCSC C19829662 "SN74LVC1G17DBVR" is a **TECH PUBLIC**
+  part, not TI. The BOM now cites the TI part (C7836, 2 at LCSC; TME
+  12 049) and Nexperia 74LVC1G17GV as alternate. Every other logic code
+  was checked to be TI (`hardware/bom/evidence/jlc-2026-12-11d..g.json`).
+- **F1** (Littelfuse NANO2 454 2.5 A): orderable code **unverified**;
+  priced with a placeholder, purchase_path PLACEHOLDER.
+- **Low-limit thermostat:** procurement and installation **on hold**
+  until exact MPN, setpoint/differential, minimum load at 24 VAC,
+  life/mounting and independent heat-only wiring are verified (§6).
+- **Alternates are classified** in the BOM `alternate` column: pin- or
+  footprint-compatible qualified alternate, "second footprint", or
+  "none" (single source: CSD19538Q3A, TPS3430, TPS61094, Q-E9).
+- **Cost after the v0.4 BOM** (`bom_totals.py`, model, not a quote):
+
+| Option | Board qty 1 / 2 / 10 / 100 | All-in qty 1 / 2 / 10 / 100 |
+|---|---|---|
+| **E (baseline)** | $729.61 / 397.56 / 235.10 / 175.69 | **$849.61 / 517.56 / 335.10 / 255.69** |
+| D (fallback) | $744.97 / 405.25 / 239.99 / 180.38 | $864.97 / 525.25 / 339.99 / 260.38 |
+
+  +$24 at qty 1 vs v0.3 (extra logic, 2 A buck, XGL inductor, MF-R PTC,
+  DNP 560 µF not counted). The $500 one-off target is still not met
+  (finding 12 is the lead's).
+
+### 14.9 Power-architecture v7.7 and bench-plan v8.7 deltas (finding 13, draft)
+
+Drafted for the lead in `docs/deltas/power-architecture-v7.7-delta.md`
+and `docs/deltas/bench-plan-v8.7-delta.md`. They are proposals: main's
+Gate 1 files are not edited on this branch.

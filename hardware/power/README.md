@@ -1,25 +1,55 @@
 # Power calculations (Gate 2a, option E)
 
-These are calculations, not measurements. They supersede the linear VA
-estimate in parts-selection §3.4, §3.7 and §3.9.4. Results are cited in
-`docs/parts-selection.md` §3.9.9–3.9.12.
+These are calculations, not measurements. Nothing here has been built or
+measured. Results are cited in `docs/parts-selection.md` §14 (review-1
+fixes, v0.4). The v0.3 scripts are kept for the record and are
+**superseded** as noted below.
 
-Run on builder.mi with `python:3.12-slim` (Python 3.12.16, stdlib only):
+Run on builder.mi with `python:3.12-slim` (Python 3.12.16, stdlib only),
+from this directory:
 
-    docker run --rm -v $PWD:/w -w /w python:3.12-slim python va_mitigations.py > va_mitigations.out.md
-    docker run --rm -v $PWD:/w -w /w python:3.12-slim python va_lowline.py    > va_lowline.out.md
-    docker run --rm -v $PWD:/w -w /w python:3.12-slim python holdup_e.py      > holdup_e.out.md
+    for s in envelope rail_e holdup_e2 pf_inrush lowline_dyn lowline_band body_decay; do
+      docker run --rm -v $PWD:/w -w /w python:3.12-slim sh -c "python $s.py > $s.out.md"
+    done
 
-| File | What it does |
-|---|---|
-| `va.py` | Time-domain model of the capacitor-input bridge. Sinusoidal source (0.5 Ω, plus 5 Ω at low line); 2 × 0.8 V diodes; R_S; C_bulk; constant-power load P/η. `sim()` returns input VA and V_bus min over the last 10 of 40 cycles. Calibrated against Gate 1: 1.946 W gives 4.26 VA worst and 14.98 V at low line. |
-| `va_mitigations.py` | VA per firmware control. Worst corner over 24/30 VAC, 50/60 Hz, C ±20 %, R_S ±5 %, η 0.80. The one-return column is a 10 s window at 30 VAC. Its last column is V_bus at 17.5 VAC, 50 Hz, C −20 %, R_S nominal (use `va_lowline` for the guaranteed corner). |
-| `va_lowline.py` | V_bus min at 17.5 VAC: C −20 %, R_S +5 %, 5 Ω source, worst of 50/60 Hz. Also covers the C_bulk / R_S hardware variants. |
-| `holdup_e.py` | Gate 1 power-arch §3.2 hold-up method, re-run for D and E with the real panel, plus TPS61094 boost current-limit checks. |
+`lowline_dyn.py`, `lowline_band.py` and `pf_inrush.py` import the bridge model from
+`envelope.py`.
 
-Rail-term assumptions (W):
-- CPU 0.198, sensors 0.033, TPSI3050 0.082, logic 0.010, charging 0.170.
-- Panel VDD + CTP 0.247.
-- LED: mA × 5.8 / 0.85.
-- RGB stream 0.08 [estimate].
-- TX: datasheet row × 3.3 V (ESP32-S31 pre-release v0.6, Tables 5-5…5-8).
+## Current (v0.4)
+
+| File | Finding | What it does |
+|---|---|---|
+| `envelope.py` | F7, F3 | One bridge model with every rail term tagged **B** (bounded by a datasheet maximum) or **E** (estimate). Envelope = all terms at max: LED 140 mA × Vf max 6.8 V / 0.85, TX 21 dBm 11b 377 mA + 10 %, charging at ICHG +20 %. Steady VA (24/30 VAC, 50/60 Hz, C ±20 %, R_S ±5 %, η 0.80), 200 ms and 10 s return windows from an empty bulk cap at 30 VAC, the 17.5 VAC low-line bus (5 Ω source), terminal peak, and the lowest supply for PF max / P1(g). Both cap fits. |
+| `lowline_dyn.py` | F3 | Abrupt sag 24 → 17.5 VAC at 12 phases, with and without the hardware low-line shed (V_LL 16/17/18 V); steady state with the shed; start-up at 17.5 VAC with reset defaults; the supply at which the shed may act. |
+| `lowline_band.py` | F3 | Abrupt sag with V_LL at the bottom of its tolerance band (18.0 V −5.8 % = 16.95 V; ±5.8 % is an allocated band, and the TLV7011 offset/hysteresis + divider + reference stack must be shown inside it at schematic); worst-case V_bus minimum and margin to PF max for both fits. Results: 330 µF 14.34 V (+0.43 V), 560 µF 15.51 V (+1.60 V). |
+| `pf_inrush.py` | F4 | PF crossing time and the FM15 de-energised backup bound for both fits; minimum bus input power that keeps 2.603 s; inrush energy, I²t and peak; PTC hold requirement from the envelope input current; PTC coordination bound. |
+| `rail_e.py` | F5 | V_SYS band against the buck set point in forced-buck mode; why TPS61094 auto mode cannot be used with AC present; buck current/thermal; L2 peak current. |
+| `holdup_e2.py` | F6 | Hold-up with explicit stage loads, cell ESR + Q_CELL resistance and η 0.85 at the coincident current; Eq. 4 boost-input check; true reserve after persist; stop constants; ready floor; B4 limit. |
+| `body_decay.py` | F1 | Inductive load-current decay after the output FETs open (TVS clamp at VBR min). |
+
+## Superseded (v0.3; do not cite)
+
+| File | Superseded by | Why |
+|---|---|---|
+| `va.py` | `envelope.py` | `va.py:21` low-line helper used a different source resistance; the calibrated bridge lives in `envelope.py`. |
+| `va_mitigations.py` | `envelope.py` | LED capped at 70.6 mA (below the UX floor evidence), no 200 ms window, constant-state charging. |
+| `va_lowline.py` | `envelope.py`, `lowline_dyn.py` | Settled state only; no abrupt sag, start-up or reset case. |
+| `holdup_e.py` | `holdup_e2.py` | Energy integrated at rail/0.85 without ESR loss; shed panel logic without a hardware path; called energy headroom "reserve". |
+
+## Rail terms (W)
+
+| Term | W | Tag | Source |
+|---|---|---|---|
+| CPU | 0.198 | E | Gate 1 power-arch §2.2 |
+| Sensors | 0.033 | E | Gate 1 |
+| TPSI3050 ×2 | 0.082 | E | Gate 1 (typ) |
+| Logic | 0.010 | E | Gate 1 |
+| Panel VDD + CTP | 0.247 | B | Newhaven IDD 59 mA max × 3.3 V + CTP 0.052 W |
+| RGB stream | 0.080 | E | estimate |
+| Charging | 0.176 | B | TPS61094 ICHG 50 mA +20 % × 2.5 V / 0.85 (SLVSFH6C) |
+| TX | 1.369 | E | ESP32-S31 v0.6 Table 5-5, 11b 21 dBm 377 mA typ (25 °C, 3.3 V) + 10 % |
+| LED | 1.120 | B | 140 mA × Vf max 6.8 V (Newhaven rev "-") / 0.85 |
+
+E terms are estimates: the S31 datasheet gives typical values at 25 °C
+only. The envelope is therefore an envelope of the listed inputs, not a
+bound on the silicon; the bench (P1/P3) closes it.

@@ -10,6 +10,7 @@ quantity break shown. They are a snapshot, not a quote.
 | `findchips-2026-12-11.json` | findchips.com static pages, authorized distributors, USD only | same tools with `-Source findchips`. Coverage is poor: the large distributors are not in the static page. Kept for traceability; few BOM prices use it. |
 | `jlc-2026-12-11a.json`, `jlc-2026-12-11b.json` | JLCPCB parts library (LCSC stock and price; `library` = `base` or `expand`) | `tools/jlc_fetch.py` on builder.mi in Docker (read-only public search; no account or cart calls). |
 | `jlc-2026-12-11c.json` (+ `.mpns.txt`, the query list) | JLCPCB parts library, v0.1 additions: display/MCU options A–D, alternates for thin-stock parts (Q-E4), Rubycon C_bulk, Molex flex antenna, Hirose FFC | same public search endpoint, queried by MPN. Maker-site prices (Newhaven, Crystalfontz) and stock flags quoted in `docs/parts-selection.md` §3.8 were read from the maker product pages on 2026-12-11 and are not captured here. |
+| `jlc-2026-12-11d.json` … `-g.json` | JLCPCB parts library, review-1 additions (v0.4): 1G74/1G17/1G32/1G04/TLV7011, LMR38020FSDDAR, XGL4020-222MEC, 560 µF candidates, NANO2 2.5 A codes, MF-R065/075, and a **manufacturer check** of every TI logic MPN | same tool. `-g` lists every LCSC row per MPN with the `manufacturer` field. |
 
 Selection rule used in the CSV (`src10`/`src100`):
 
@@ -22,3 +23,16 @@ Selection rule used in the CSV (`src10`/`src100`):
 
 Reproduce: `docker run --rm -v "$PWD":/w -w /w python:3.12-slim python
 hardware/bom/tools/bom_totals.py hardware/bom/bom-v0.csv` (builder.mi).
+
+
+**Manufacturer check (quality rule).** LCSC lists some TI logic MPNs from
+second-source makers under the same part number (TECH PUBLIC, TWGMC). Those
+rows are **not** acceptable. Every BOM LCSC code is checked against
+`jlc-2026-12-11g.json` to be the named maker. v0.3 cited C19829662 for
+SN74LVC1G17DBVR, which is a TECH PUBLIC part; v0.4 corrects it (TI C7836,
+or Nexperia 74LVC1G17GV).
+
+**LCSC is a reference price, not a purchase path.** `jlc` prices show
+availability and a price level. Under Stefan's rule each part is bought
+from the maker or an authorized distributor; the CSV column
+`purchase_path` says which applies and marks the ones not yet confirmed.

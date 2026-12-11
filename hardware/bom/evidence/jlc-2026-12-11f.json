@@ -1,0 +1,104 @@
+{
+ "fetched_utc": "2026-12-11T20:44:28Z",
+ "parts": {
+  "0454002.5MR": [],
+  "045402.5MR": [],
+  "04542.5MR": [],
+  "BAT54W-7-F": [
+   {
+    "lcsc": "C134417",
+    "library": "expand",
+    "manufacturer": "Diodes Incorporated",
+    "p10": 0.0476,
+    "p100": 0.0476,
+    "stock": 1,
+    "url": "https://www.lcsc.com/product-detail/schottky-diodes_diodes-incorporated-bat54w-7-f_C134417.html"
+   }
+  ],
+  "LMR38020FSDDAR": [
+   {
+    "lcsc": "C5219334",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 3.8314,
+    "p100": 3.1204,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/dc-dc-converters_texas-instruments-lmr38020fsddar_C5219334.html"
+   }
+  ],
+  "MF-R065": [
+   {
+    "lcsc": "C208477",
+    "library": "expand",
+    "manufacturer": "BOURNS",
+    "p10": 0.1135,
+    "p100": 0.0955,
+    "stock": 16055,
+    "url": "https://www.lcsc.com/product-detail/resettable-fuses_bourns-mf-r065_C208477.html"
+   }
+  ],
+  "MF-R075": [
+   {
+    "lcsc": "C208478",
+    "library": "expand",
+    "manufacturer": "BOURNS",
+    "p10": 0.1768,
+    "p100": 0.147,
+    "stock": 2881,
+    "url": "https://www.lcsc.com/product-detail/resettable-fuses_bourns-mf-r075_C208478.html"
+   }
+  ],
+  "SN74LVC1G04DBVR": [
+   {
+    "lcsc": "C7827",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.0645,
+    "p100": 0.0507,
+    "stock": 86333,
+    "url": "https://www.lcsc.com/product-detail/inverters_texas-instruments-sn74lvc1g04dbvr_C7827.html"
+   },
+   {
+    "lcsc": "C5250996",
+    "library": "expand",
+    "manufacturer": "TWGMC",
+    "p10": 0.055,
+    "p100": 0.045,
+    "stock": 2554,
+    "url": "https://www.lcsc.com/product-detail/inverters_twgmc-sn74lvc1g04dbvr_C5250996.html"
+   },
+   {
+    "lcsc": "C19829658",
+    "library": "expand",
+    "manufacturer": "TECH PUBLIC",
+    "p10": 0.0494,
+    "p100": 0.0393,
+    "stock": 28251,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_tech-public-sn74lvc1g04dbvr_C19829658.html"
+   }
+  ],
+  "TLV7011DCKR": [
+   {
+    "lcsc": "C193688",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.3515,
+    "p100": 0.2567,
+    "stock": 7115,
+    "url": "https://www.lcsc.com/product-detail/comparators_texas-instruments-tlv7011dckr_C193688.html"
+   }
+  ],
+  "XGL4020-222MEC": [
+   {
+    "lcsc": "C6012410",
+    "library": "expand",
+    "manufacturer": "Coilcraft",
+    "p10": 4.2809,
+    "p100": 3.4326,
+    "stock": 2104,
+    "url": "https://www.lcsc.com/product-detail/power-inductors_coilcraft-xgl4020-222mec_C6012410.html"
+   }
+  ]
+ },
+ "source": "jlcpcb parts library (LCSC prices, USD)"
+}

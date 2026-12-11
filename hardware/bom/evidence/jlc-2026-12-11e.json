@@ -1,0 +1,79 @@
+{
+ "fetched_utc": "2026-12-11T20:38:40Z",
+ "parts": {
+  "63ZLH560MEFC12.5X20": [],
+  "63ZLJ560M12.5X20": [],
+  "860010781023": [],
+  "860080781022": [],
+  "EEU-FR1J471L": [],
+  "EEU-FR1J561LB": [],
+  "EKZE630ELL561MK25S": [],
+  "EKZN630ELL561MK25S": [
+   {
+    "lcsc": "C1669404",
+    "library": "expand",
+    "manufacturer": "NCC(Nippon Chemi-Con)",
+    "p10": 0.4054,
+    "p100": 0.3073,
+    "stock": 137,
+    "url": "https://www.lcsc.com/product-detail/aluminum-electrolytic-capacitors-leaded_ncc-nippon-chemi-con-ekzn630ell561mk25s_C1669404.html"
+   }
+  ],
+  "SN74LVC1G32DBVR": [
+   {
+    "lcsc": "C10096",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.0628,
+    "p100": 0.0499,
+    "stock": 125015,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_texas-instruments-sn74lvc1g32dbvr_C10096.html"
+   },
+   {
+    "lcsc": "C19829663",
+    "library": "expand",
+    "manufacturer": "TECH PUBLIC",
+    "p10": 0.0502,
+    "p100": 0.0399,
+    "stock": 7888,
+    "url": null
+   }
+  ],
+  "TLV7011DBVR": [
+   {
+    "lcsc": "C702117",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.6424,
+    "p100": 0.492,
+    "stock": 757,
+    "url": "https://www.lcsc.com/product-detail/comparators_texas-instruments-tlv7011dbvr_C702117.html"
+   }
+  ],
+  "TLV7011DCKR": [
+   {
+    "lcsc": "C193688",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.3515,
+    "p100": 0.2567,
+    "stock": 7115,
+    "url": "https://www.lcsc.com/product-detail/comparators_texas-instruments-tlv7011dckr_C193688.html"
+   }
+  ],
+  "UCZ1J561MNQ1MS": [
+   {
+    "lcsc": "C2163787",
+    "library": "expand",
+    "manufacturer": "Nichicon",
+    "p10": 0.7143,
+    "p100": 0.7143,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/aluminum-electrolytic-capacitors-smd_nichicon-ucz1j561mnq1ms_C2163787.html"
+   }
+  ],
+  "UHE1J561MHD": [],
+  "UPW1J561MHD6": []
+ },
+ "source": "jlcpcb parts library (LCSC prices, USD)"
+}
