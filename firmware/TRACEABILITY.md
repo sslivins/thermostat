@@ -318,6 +318,66 @@ mutant is killed again.
 hold-up, last-gasp energy 0.16 J) and Q-E13 (low-line TX cap and charge pause) remain board-port
 items, recorded in the round-1/round-2 tables above.
 
+## Round 4 (lead rulings on the round-3 questions, issue #5 comment 7639000123)
+
+Tests are in `test/host/test_review3.c` (4 new tests plus added asserts; 39 in the file). Each fix
+has a reverting `M_r4_*` mutant in the archived run.
+
+| # | Ruling | Change | Tests | Reverting mutation |
+|---|---|---|---|---|
+| Q1 | An intact reservation for a mask-change proof with no readable outcome is installer-only; ordinary interrupted proofs stay auto-liftable | The reservation is written with `CC_RESV_F_MASKED` when the proof runs under a mask (K ≠ ∅). The R4 result is only known during the probe, after the reservation is written, so every masked proof is marked: the masked condition is the only one known in advance. At boot, an intact reservation with that flag (or with an unreadable record, K ≠ ∅ from the gate) and no outcome → `proof_hold`, cause INTERRUPTED, installer-only. An unmasked one stays auto-liftable. In-session AC returns are unchanged (the outcome is still in RAM) | test_r4_q1_masked_resv_at_boot_installer_only, _unmasked_resv_at_boot_auto_liftable; test_r3_f3_r4_both_fail_reset (now: installer-only, no lift after 60 min, installer clear works) | M_r4_q1_masked_flag_not_set, M_r4_q1_masked_ignored_at_boot |
+| Q2 | Classify the heat_on_master veto during `lost` | `hom_unsafe_veto()` (classification below). In `lost` only that class opens the master; the rest wait for the AC return, which re-evaluates the full `hom_veto` | test_r4_q2_hom_rides_through_lost, _hom_unsafe_veto_in_lost | M_r4_q2_hom_lost_no_defer, M_r4_q2_hom_lost_unsafe_ignored |
+| Q3 | V0: the value that is conservative for the guaranteed-branch admission and V_STOP; min unless max is shown conservative | **Kept max(slot 4, slot 5)**, shown conservative below | test_r3_f9_v0_conservative_any_phase (both ramp directions, now also asserting V_STOP ≥ truth, E_adm ≤ truth, `guaranteed` unchanged) | M_r4_q3_v0_min (min fails: V0 below the start OCV on the rising ramp) |
+| Q4 | Re-close G fan-only first, Y1 follows its min-off | **Not implemented: challenged** (below) | — | — |
+| Q5–8 | Noted | HOLD_TRIP decay, the sampler-stall path and boot/flash timing are bench items (W9, HD-5, G-E1 to G-E5). The round-3 Y1 charge-slack mutant stays dropped: the slack is conservative and no test can see it | — | — |
+
+**Q2 classification (checked against control-spec §3.4: precedence 2, unsafe output state, above 5,
+ride-through).**
+
+| Veto | Class | In `lost` |
+|---|---|---|
+| Y1 driven, or Y1 reading FULL / HALF_POS / HALF_NEG / AMBIGUOUS under a W1-only close | unsafe output | opens at once |
+| Any configured terminal reading AMBIGUOUS | unsafe output (unknown terminal state) | opens at once |
+| Any installer fault (`installer_fault_other`: stuck, unexpected-live, master short, unknown, AC/hold-timer protections) | unsafe output | opens at once |
+| Row 3 faults (K ∋ Y1, stuck unknown, unexpected live, E8 NVS) | unsafe, handled by `row3()` before row 4 | opens at once (unchanged) |
+| power ≠ ok | stop (the loss itself) | deferred |
+| commissioning; configuration re-close pending | bookkeeping stop | deferred to the AC return (the round-3 F7 config path) |
+| T_ctrl invalid; sense not qualified; W1 not reading powered | no evidence while AC is gone | deferred |
+| Y1 `out` = NO_AC / UNKNOWN | no evidence either way | deferred (this is what `lost` publishes) |
+
+`lost` lasts until the AC returns or the shutdown, which opens everything itself.
+
+**Q3: why max is the conservative choice.** In this design V0 is used only through V0_hi → V_REQ → V_STOP,
+and E_adm follows from V_STOP. power-architecture.md §3.2 (l.492): "Firmware uses V0_hi = V0_meas + 0.020,
+so V_REQ(V0_hi) ≥ V_REQ(true V0)". V0_hi has to bound the true start OCV **from above**: a higher V0
+gives a higher V_REQ, so V_STOP is higher, the stop comes earlier and less is admitted. The same section
+sets V0_hi = 2.55 V (the charger maximum) when there is no valid history: the high value is the safe
+one. `LG_GUARANTEED` depends on RING_VALID, not on V0. Slot 5 ends in [edge−60, edge−50] ms and slot 4
+in [edge−50, edge−40] ms, so the true 50–60 ms mean lies between them on a monotone ramp. max is therefore
+≥ truth on rising and falling ramps alike. min is below truth on a rising ramp; it would under-state
+V_REQ and over-admit. The test asserts `v0 ≥ truth`, `V_STOP(est) ≥ V_STOP(truth)`,
+`E_adm(est) ≤ E_adm(truth)` at 2.40 V and equal `guaranteed`, for both directions at every phase and
+±1 ms jitter.
+
+**Q4: challenge (one round).** Re-closing the master fan-only before Y1's min-off conflicts with the
+spec of record:
+- control-spec §2.3.2 step 3 (l.858–861) applies the Y1 min-off gate to **every** close when Y1 is
+  configured and the effective `PROBE_GATES_CLOSE` is 0, or K ≠ ∅, or the last proof did not pass.
+- The K = {G} bullet (l.845–848) says step 3 applies "whatever `PROBE_GATES_CLOSE` says".
+- l.31: "Q-M1 decided: the Y1 min-off gate stays until bench T5/S2 prove the probe".
+
+G is powered only through the master. A fan-only close re-energises the master, so an undetected Q_Y
+short would start the compressor inside its min-off. The probe cannot rule that out until T5/S2 pass,
+and the proof finds it only after the edge (T_DETECT). That would defeat an equipment-protection gate.
+
+Options for the lead (or Stefan, for a spec change):
+- (a) keep Q-M1 and accept a G outage of about 5 min (measured 301.7 s, round 3 #6);
+- (b) re-close fan-only early only when the effective `PROBE_GATES_CLOSE` = 1, where step 3 already
+  does not wait, so nothing changes;
+- (c) a spec change after bench T5/S2.
+
+Firmware keeps (a) until the lead rules.
+
 ## Known implementation gaps
 
 1. Reboot-loop / OTA rollback (A12, E9) come with the board port (lead ruling).

@@ -621,6 +621,13 @@ static void resv_check(cc_core_t *c, bool at_boot) {
       if (c->gate.k[i].in_k) c->gate.k[i].cause = CC_CAUSE_MASK_CHANGED;
   } else if (!c->gate.ph_installer_only) {
     c->gate.ph_cause = CC_CAUSE_INTERRUPTED;
+    /* Round 4 Q1 (lead ruling): a masked proof (it could have ended in r4)
+     * found at boot with no readable outcome takes the conservative branch:
+     * installer-only. Ordinary proofs stay auto-liftable. An unreadable
+     * record falls back to the K loaded from the gate. In-session (an AC
+     * return) RAM still holds the outcome, so this applies at boot only. */
+    const bool masked = r == CC_PR_OK ? (rv.flags & CC_RESV_F_MASKED) != 0 : !k_empty(c);
+    if (at_boot && masked) c->gate.ph_installer_only = 1;
   }
   if (c->gate.ph_auto_lift_op >= 0 && cc_core_op_time(c) - c->gate.ph_auto_lift_op < CC_OP_DAY_MS)
     c->gate.ph_installer_only = 1;
@@ -1405,6 +1412,29 @@ static bool hom_stop_veto(const cc_core_t *c) {
   return false;
 }
 
+/* Round 4 Q2 (lead ruling): the heat_on_master vetoes that are evidence of
+ * an unsafe output state (Y1 not off under a W1-only close, a configured
+ * terminal ambiguous, any installer fault: a stuck, unexpected, shorted or
+ * unknown terminal, the master itself, the AC/hold-timer protections). They
+ * outrank the §3.4 ride-through and open the master at once, also in
+ * `lost`. The others (power != ok, commissioning, a configuration re-close,
+ * T_ctrl invalid, sense not qualified, W1 not reading powered) are stop or
+ * bookkeeping vetoes, or the plain absence of evidence while AC is gone;
+ * in `lost` they wait for the AC return. */
+static bool hom_unsafe_veto(const cc_core_t *c) {
+  /* Y1 reading powered (or driven) under a W1-only close. NO_AC/UNKNOWN in
+   * the loss is no evidence either way: not this class. */
+  if (c->cfg.configured[CC_Y1]) {
+    const cc_out_t o = c->ch[CC_Y1].out;
+    if (c->ch[CC_Y1].drv || o == CC_OUT_FULL || o == CC_OUT_HALF_POS || o == CC_OUT_HALF_NEG ||
+        o == CC_OUT_AMBIGUOUS)
+      return true;
+  }
+  for (int i = 0; i < CC_NCH; i++)
+    if (c->cfg.configured[i] && c->ch[i].raw == CC_TS_AMBIGUOUS) return true;
+  return installer_fault_other(c);
+}
+
 /* heat_on_master vetoes (§2.3.2). closed: the master is closed for it now. */
 static bool hom_veto(const cc_core_t *c, bool closed) {
   if (hom_stop_veto(c)) return true;
@@ -1621,9 +1651,12 @@ static void master_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
   if (row4(c)) {
     if (c->master == CC_M_CLOSED_HOM) {
       const bool hw = heat_wanted(c, in);
-      if (hom_veto(c, true) || !hw) {
+      /* Round 4 Q2: in `lost` only an unsafe-output veto acts (§3.4
+       * precedence 2: W1 rides through); the rest are taken at the return. */
+      const bool veto = power_lost ? hom_unsafe_veto(c) : hom_veto(c, true);
+      if (veto || !hw) {
         /* A veto opens at once (min-run ignored); "not wanted" waits for W1 ENDING to finish. */
-        if (hom_veto(c, true) || !calling(&c->ch[CC_W1])) open_master(c, CC_MOPEN_FAULT, CC_CAUSE_NONE);
+        if (veto || !calling(&c->ch[CC_W1])) open_master(c, CC_MOPEN_FAULT, CC_CAUSE_NONE);
       }
       return;
     }
@@ -2053,6 +2086,7 @@ static void probe_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
     rv.epoch = c->epoch;
     rv.attempt = ++c->proof_attempt;
     rv.cause = (uint8_t)c->ctype;
+    if (!k_empty(c)) rv.flags |= CC_RESV_F_MASKED; /* round 4 Q1 */
     rv.at = c->now;
     c->resv_rec = rv;
     if (cc_rec_write(c->hal, CC_KEY_PROOF_RESV, CC_RESV_SCHEMA, &rv, sizeof(rv)) != CC_PR_OK) {

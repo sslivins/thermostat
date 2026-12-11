@@ -298,10 +298,10 @@ static void r4_fault(int kind) {
   sim_reboot(&S, false);
   TEST_ASSERT_EQUAL_UINT8(1, C->gate.proof_hold);
   if (kind == 6) {
-    /* residual (open question): both R4 writes failed cleanly and a reset
-     * followed; the unflagged reservation reads as an interrupted proof */
-    printf("r4 kind 6: proof_hold cause %u installer_only %u\n", C->gate.ph_cause, C->gate.ph_installer_only);
-    return;
+    /* round 4 Q1 (lead ruling): both R4 writes failed cleanly and a reset
+     * followed. Nothing records r4, but the reservation is for a masked
+     * proof with no readable outcome: installer-only, cause interrupted. */
+    TEST_ASSERT_EQUAL_UINT8(CC_CAUSE_INTERRUPTED, C->gate.ph_cause);
   }
   TEST_ASSERT_EQUAL_UINT8(1, C->gate.ph_installer_only);
   const unsigned r0 = S.hw.m_rises;
@@ -321,6 +321,73 @@ static void test_r3_f3_r4_reset_after_gate(void) { r4_fault(4); }
 static void test_r3_f3_r4_reset_after_erase(void) { r4_fault(5); }
 static void test_r3_f3_r4_both_fail_reset(void) { r4_fault(6); }
 static void test_r3_f3_r4_orphan_erased_later(void) { r4_fault(7); }
+
+/* ================================================================ */
+/* Round 4 Q1 (lead ruling): a masked proof's reservation found at boot with
+ * no readable outcome is installer-only; an ordinary proof's stays
+ * auto-liftable (interrupted). */
+
+static bool p_resv_probing(const sim_t *s) { return s->core.resv_held && s->core.master == CC_M_PROBING; }
+static void test_r4_q1_masked_resv_at_boot_installer_only(void) {
+  hom_setup();
+  TEST_ASSERT_TRUE(sim_run_until(&S, 10 * MIN_MS, p_resv_held_hom));
+  TEST_ASSERT_TRUE(sim_resv_present(&S));
+  sim_reboot(&S, false); /* reset with the reservation intact, no outcome written */
+  TEST_ASSERT_EQUAL_UINT8(1, C->gate.proof_hold);
+  TEST_ASSERT_EQUAL_UINT8(CC_CAUSE_INTERRUPTED, C->gate.ph_cause);
+  TEST_ASSERT_EQUAL_UINT8(1, C->gate.ph_installer_only);
+  const unsigned r0 = S.hw.m_rises;
+  sim_run_ms(&S, 60 * MIN_MS);
+  TEST_ASSERT_EQUAL_UINT(r0, S.hw.m_rises);
+  TEST_ASSERT_EQUAL_UINT(0, S.hw.lifts);
+}
+static void test_r4_q1_unmasked_resv_at_boot_auto_liftable(void) {
+  sim_init(&S, true, true, true, CC_PROFILE_DIRECT); /* K empty */
+  TEST_ASSERT_TRUE(sim_run_until(&S, 10 * MIN_MS, p_resv_probing));
+  sim_reboot(&S, false);
+  TEST_ASSERT_EQUAL_UINT8(1, C->gate.proof_hold);
+  TEST_ASSERT_EQUAL_UINT8(CC_CAUSE_INTERRUPTED, C->gate.ph_cause);
+  TEST_ASSERT_EQUAL_UINT8(0, C->gate.ph_installer_only);
+}
+
+/* ================================================================ */
+/* Round 4 Q2 (lead ruling): with the master closed for heat_on_master, an
+ * AC loss (`lost`) does not open it on a stop/bookkeeping veto (power,
+ * configuration, no evidence); W1 rides through and the veto is taken at
+ * the return. A veto that is evidence of an unsafe output opens at once. */
+
+static bool p_hom_closed(const sim_t *s) { return s->core.master == CC_M_CLOSED_HOM; }
+static void hom_closed_then_lost(void) {
+  hom_setup();
+  TEST_ASSERT_TRUE(run_until_d(10 * MIN_MS, p_hom_closed, "hom closed"));
+  sim_run_ms(&S, 2000);
+  TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_M]); /* heat via the stuck W1 switch: REQ_W1 is not driven */
+  S.w.ac_fail = true;
+  TEST_ASSERT_TRUE(sim_run_until(&S, 1000, p_lost));
+  TEST_ASSERT_EQUAL(CC_M_CLOSED_HOM, C->master); /* the loss itself is no veto */
+}
+static void test_r4_q2_hom_rides_through_lost(void) {
+  hom_closed_then_lost();
+  S.cfg.frost_sp = (cc_c10_t)(S.cfg.frost_sp + 10); /* a configuration stop in lost */
+  TEST_ASSERT_TRUE(cc_core_set_cfg(C, &S.cfg));
+  for (int i = 0; i < 3 && C->power == CC_POWER_LOST; i++) {
+    sim_step(&S);
+    TEST_ASSERT_EQUAL(CC_M_CLOSED_HOM, C->master);
+    TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_M]);
+  }
+  S.w.ac_fail = false; /* AC returns: the deferred configuration stop is taken */
+  sim_run_ms(&S, 5000);
+  TEST_ASSERT_NOT_EQUAL(CC_M_CLOSED_HOM, C->master);
+  TEST_ASSERT_FALSE(C->cfg_reclose_pending); /* the stop was taken after the return */
+}
+static void test_r4_q2_hom_unsafe_veto_in_lost(void) {
+  hom_closed_then_lost();
+  C->gate.master_short = 1; /* model: unsafe-output evidence latched during the loss */
+  sim_step(&S);
+  TEST_ASSERT_EQUAL(CC_POWER_LOST, C->power);
+  TEST_ASSERT_EQUAL(CC_M_OPEN, C->master);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
+}
 
 /* ================================================================ */
 /* F4: AC_FAIL stuck at boot. The charged wait never falls behind the real
@@ -725,6 +792,13 @@ static void test_r3_f9_v0_conservative_any_phase(void) {
         cc_lg_params(true, v0, 15.0f, 25.0f, true, &pe);
         cc_lg_params(true, truth, 15.0f, 25.0f, true, &pt);
         TEST_ASSERT_TRUE(pe.v_req >= pt.v_req - 1e-6f);
+        /* round 4 Q3: V0 is used only through V0_hi -> V_REQ -> V_STOP (and
+         * E_adm through V_STOP); the guaranteed branch uses RING_VALID, not
+         * V0. Power §3.2: V0_hi must bound the true start from above, so a
+         * higher V0 stops earlier and admits less: max(slot 4, slot 5). */
+        TEST_ASSERT_TRUE(pe.v_stop >= pt.v_stop - 1e-6f);
+        TEST_ASSERT_TRUE(cc_lg_e_adm(&pe, 2.40f) <= cc_lg_e_adm(&pt, 2.40f) + 1e-6f);
+        TEST_ASSERT_EQUAL(pt.guaranteed, pe.guaranteed);
         checked++;
       }
   TEST_ASSERT_TRUE(checked >= 40);
@@ -750,6 +824,10 @@ int main(void) {
   RUN_TEST(test_r3_f3_r4_reset_after_erase);
   RUN_TEST(test_r3_f3_r4_both_fail_reset);
   RUN_TEST(test_r3_f3_r4_orphan_erased_later);
+  RUN_TEST(test_r4_q1_masked_resv_at_boot_installer_only);
+  RUN_TEST(test_r4_q1_unmasked_resv_at_boot_auto_liftable);
+  RUN_TEST(test_r4_q2_hom_rides_through_lost);
+  RUN_TEST(test_r4_q2_hom_unsafe_veto_in_lost);
   RUN_TEST(test_r3_f4_ac_fail_wall_sweep);
   RUN_TEST(test_r3_f5_undriven_fan_status_fail);
   RUN_TEST(test_r3_f5_undriven_fan_no_frames);

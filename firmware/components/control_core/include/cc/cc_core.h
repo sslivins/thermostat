@@ -121,6 +121,10 @@ typedef struct {
  * by rewriting the record before the gate write, so a reset at any point
  * after either write lands is read at boot as installer-only. */
 #define CC_RESV_F_MASK_CHANGED 0x01
+/* Round 4 Q1 (lead ruling): the reservation was written with K != {} (a
+ * masked proof, which can end in r4/p3 mask_changed). Found intact at boot
+ * with no readable outcome, it is installer-only: the outcome is unknown. */
+#define CC_RESV_F_MASKED 0x02
 
 /* CC_KEY_COUNTERS (§2.9 op_time; Q-FW-30 daily master test; §2.9 cycle
  * counters: the Y_CYCLES window spans resets, finding 12). */

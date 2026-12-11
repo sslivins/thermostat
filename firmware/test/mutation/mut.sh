@@ -447,6 +447,26 @@ run M_r3_f9_v0_slot5_only killed cc_lastgasp.c \
   's#if (v0) \*v0 = a > b ? a : b;#(void)a; if (v0) *v0 = b;#' \
   test_review3
 
+# ---- Round 4 (lead rulings on the round-3 questions, #5 7639000123) ----
+# Q1: the masked-proof flag is not written, or not honoured at boot
+run M_r4_q1_masked_flag_not_set killed cc_core.c \
+  's#^    if (!k_empty(c)) rv.flags |= CC_RESV_F_MASKED; /\* round 4 Q1 \*/$#    (void)0;#' \
+  test_review3
+run M_r4_q1_masked_ignored_at_boot killed cc_core.c \
+  's#^    if (at_boot \&\& masked) c->gate.ph_installer_only = 1;$#    if (0 \&\& at_boot \&\& masked) c->gate.ph_installer_only = 1;#' \
+  test_review3
+# Q2: heat_on_master opened by a stop veto in lost; or an unsafe veto ignored in lost
+run M_r4_q2_hom_lost_no_defer killed cc_core.c \
+  's#^      const bool veto = power_lost ? hom_unsafe_veto(c) : hom_veto(c, true);$#      const bool veto = (0 \&\& hom_unsafe_veto(c)) || hom_veto(c, true);#' \
+  test_review3
+run M_r4_q2_hom_lost_unsafe_ignored killed cc_core.c \
+  's#^      const bool veto = power_lost ? hom_unsafe_veto(c) : hom_veto(c, true);$#      const bool veto = power_lost ? (0 \&\& hom_unsafe_veto(c)) : hom_veto(c, true);#' \
+  test_review3
+# Q3: V0 = min(slot 4, slot 5) (the lower value; not an upper bound of the start OCV)
+run M_r4_q3_v0_min killed cc_lastgasp.c \
+  's#if (v0) \*v0 = a > b ? a : b;#if (v0) *v0 = a < b ? a : b;#' \
+  test_review3
+
 rm -rf "$work/mut" "$work/build"
 echo "HARNESS CRASHES (bare, not counted as kills): $ncrash"
 if [ "$bad" -ne 0 ]; then
