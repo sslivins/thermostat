@@ -3,6 +3,10 @@
 Firmware control behaviour for the DIY thermostat (issue #1, Gate 1). Owner:
 hw-firmware. Status: draft for the full Gate 1 review.
 
+**v12.1 (2026-12-10 Pacific):** aligned to power-architecture v7 (names,
+timings, watchdog, AC loss, 12 F cell) and lead rulings (comment
+7605206089; G stuck on never opens the master).
+
 **v12 (2026-12-10 Pacific)**, on `docs/gate1` @ 6b1c158. This is a rewrite for
 the lead's rescope ruling (issue #1 comment 7604882437, Stefan 2026-12-10). The
 design is now a conventional solid-state one:
@@ -40,11 +44,10 @@ Kept with no change in meaning:
 Error and alert codes are renumbered (§5.3, with an old-to-new map).
 UX-visible changes are in §10.3.
 
-**Signal names.** Hardware signal names are provisional and marked
-**(prov)** until power-architecture v7 (electronics, `docs/power7`) lands.
-They will then be aligned to its §9.1. Timing values that depend on v7 are
-marked **[pa7]**. Values marked [proposal] are firmware proposals with a
-rationale. They are not facts.
+**Signal names and timings** follow power-architecture v7 §9.1
+(`docs/power7` @ dda369f; issue #1 comment 7605232509). Values marked
+[proposal] are firmware proposals with a rationale; [Gate 2] values come
+with part selection. Neither is a fact.
 
 **Requirements.** `requirements.md` at 6b1c158 still describes relays, a
 hardware backstop and the ≤ 60/80 ms single-fault bounds. This spec follows the
@@ -96,7 +99,7 @@ Owned elsewhere:
  mode/SP ─► [L2 Demand controller] (replaceable; §8) ─► desired demand + reason
             [L3 Supervisor] state map (§2), timers, prerequisites, interlock,
                             frost, dew point, fault responses (§5)
-            [L4 Output driver] DRV_x (prov), MASTER_EN (prov), terminal sense
+            [L4 Output driver] REQ_W1/Y1/G, REQ_M, ARM_SET, CLR_GAP, terminal sense
                                evaluation, WDI
             [power manager] AC loss, hold-up, last gasp (§2.4)
 
@@ -107,7 +110,7 @@ Owned elsewhere:
   for a protective reason, delay one for a timer or a prerequisite, and add
   heat demand only for the frost floor (§3.6).
 - L1–L3 work on **logical channels** W1, Y1 and G. L4 maps each channel to
-  its drive pin `DRV_W1`, `DRV_Y1`, `DRV_G` (prov). This keeps the v2 adapter
+  its request pin `REQ_W1`, `REQ_Y1`, `REQ_G`. This keeps the v2 adapter
   possible (§2.8).
 - Timers use the monotonic `esp_timer` clock, never wall time. Wall time
   (SNTP only; there is no RTC) is used for display, logs, HA command freshness
@@ -119,70 +122,64 @@ Owned elsewhere:
 
 | Activity | Period | Work |
 |---|---|---|
-| **Sense poll** | every **100 ms** [proposal] | Read `TSENSE_W1/Y1/G` (prov) and `AC_OK` (prov); debounce; update the output supervisor (§2.3). No output changes except a protective drop (§2.3, §2.4). |
+| **Sense poll** | every **100 ms** (v7: ≥ 10 Hz) | Read `TS_W1/Y1/G`, `TS_RHSW`, `V_AC` from the external ADC and the status byte; classify; update the output supervisor (§2.3). No output changes except a protective drop (§2.3, §2.4). |
 | **Fast tick** | every **1.0 s**, re-anchored to the previous WDI edge | One timer step; the interlock check (§3.4); the full-tick age check (≤ 12 s); then one WDI kick (§1.3) |
 | **Full tick** | every **10 s** and on events, run inside a fast tick | L1 evaluation, L2 demand, L3 supervisor, L4 command, state-map publish |
-| Event ticks | user or HA command, sensor reading, AC_OK edge, a sense mismatch | Full tick at the next fast tick (≤ 1 s); an AC_OK fall is handled at once (§2.4) |
+| Event ticks | user or HA command, sensor reading, `AC_FAIL` IRQ, a sense mismatch | Full tick at the next fast tick (≤ 1 s); `AC_FAIL` is handled at once (§2.4) |
 | Built-in T/RH | 30 s [proposal] | I²C read inside a full tick |
 | BLE windows | §6 | Radio |
 | Wi-Fi | ESP-IDF light sleep, DTIM 3 | Self-heating (§1.4) |
 
 - The control task is the highest-priority application task. It is the only
-  writer of `DRV_x`, `MASTER_EN` and `WDI`. No ISR, peripheral (LEDC, RMT,
+  writer of `REQ_x`, `REQ_M`, `ARM_SET`, `CLR_GAP`, `RUN_HOLD` and `WDI`. No ISR, peripheral (LEDC, RMT,
   MCPWM) or GPIO-matrix route drives them. A build-time check enforces it.
-- The AC_OK ISR only timestamps and wakes the control task, which drops the
-  drives within **≤ 50 ms** [proposal] (§2.4).
+- The `AC_FAIL` ISR only timestamps and wakes the control task (Y1 is
+  already off in hardware; §2.4).
 - **Flash slot.** NVS and OTA flash operations run right after a kick, one
   ≤ 4 KB erase or write per slot. The operation's worst case must leave
   ≥ 300 ms before the next kick (the flash part's maximum erase time is
-  HD-8).
+  HD-5).
 - Protection timers are checked every fast tick. A timer ends at most ≈ 1.1 s
   late, which is the conservative direction for min-off, min-on and
   changeover.
 
 ### 1.3 Watchdog kick policy
 
-The watchdog IC (prov: a window watchdog such as the TPS3430, as in earlier
-revisions) cuts every drive (`OUT_EN` (prov) low) when it fires. The
-contract below assumes a window watchdog; **the window values are [pa7]**.
+The watchdog is a **TPS3430** (power v7 §5.6): window tWDL 680–920 ms,
+tWDU 1360–1840 ms; a **falling `WDI` edge** is the kick. On expiry its WDO
+**resets the MCU** (CHIP_PU) **and clears `ARM`**, which drops every EN
+(`REQ_M` included, so the master opens) and removes `V_DRV` from every
+driver.
 
 | Rule | Firmware |
 |---|---|
 | Who kicks | Only the control task, as the **last step of a fast tick whose checks passed**. Never a timer ISR, peripheral or other task. |
-| Checks before a kick | A full tick ran within 12 s; the sense poll ran within 300 ms; L3 and L4 agree on every drive (the read-back of `DRV_x` matches the command); no internal error is pending. |
-| Pulse | One pulse per tick on the edge the IC acts on. 10–100 µs, interrupts masked for the pulse. |
-| Spacing | Target 1000 ms edge to edge, never earlier than the window's minimum + 30 ms. Never "catch up" with an early or doubled pulse. |
-| Late | If a kick would be late, no pulse is sent and the watchdog is allowed to fire. Firmware also drops every drive and opens the master itself (second path), and turns the backlight off. |
-| First kick | After the boot self-test's watchdog step (§5.5) and the first complete fast tick. |
-| Firmware hang | The watchdog fires; every drive, `MASTER_EN` included, is cut in hardware [pa7]; the MCU is reset or the backlight gated (below). Boot rules apply (§3.7). |
+| Checks before a kick | A full tick ran within 12 s; the sense poll ran within 300 ms; L3 and L4 agree on every request (the `REQ_x` pin read-back matches the command); the status byte was read this tick; no internal error is pending. |
+| Pulse | Falling edge, 10–100 µs low, interrupts masked for the pulse. |
+| Spacing | Every 1000 ms; **never < 950 ms or > 1300 ms** edge to edge (v7). Never "catch up" with an early or doubled pulse. |
+| Late | If a kick would fall outside the spacing, no pulse is sent and the watchdog is allowed to fire. Firmware also drops every `REQ_x`, `REQ_M` and `BL_PWM` itself (second path). |
+| First kick | After the boot watchdog self-test (§5.5) and the first complete fast tick. |
+| Firmware hang | WDO resets the MCU and clears `ARM`: every output and the master off in hardware. Boot rules apply (§3.7). |
+| UI-task hang | The ESP-IDF task watchdog covers the UI task and resets the MCU the same way (v7 §9.1). |
 
-`WDO_RD` (prov) is read every fast tick. If WDO is asserted while firmware
-believes it has kicked on time, that is E4 (§5.3).
+**No stale "Calling" on a hung device** (lead, UX v10 §8.2 item 7; v7
+§5.6). `BL_PWM` and `PANEL_RST` have pull-downs, so the panel is dark and
+held in reset while the MCU is in reset. Firmware's side:
 
-**No stale "Calling" on a hung device** (lead, UX v10 §8.2 item 7).
-Electronics is asked to make a watchdog cut either reset the MCU or gate the
-backlight off (`BL_EN` through `OUT_EN` or WDO, (prov)). Firmware's side:
-
-1. **Reset variant:** at boot the backlight stays off until the first frame
-   is rendered, and that frame is "Starting up" (never a cached screen).
-   The reset reason is read from the ESP-IDF reset cause and the `WDO`
-   latch, if any [pa7], and recorded as `last_reset {reason ∈ power_on,
-   ac_loss, watchdog, panic, brownout, ota, user; at}`. A watchdog reset is
-   logged, counts toward A12 and A12's Details names `safety watchdog`.
-2. **Backlight-gate variant:** firmware never re-enables the backlight while
-   `WDO_RD` is asserted. After the watchdog releases (if the MCU was not
-   reset), firmware re-renders the whole screen from current state before
-   the backlight comes back.
-3. **Both variants, a UI-only hang or a control-only hang:** the display
-   task shows a call word ("Calling for …", "Waiting", "Ending") only from a
-   state snapshot whose control-tick stamp is < 5 s old [proposal]. An older
-   snapshot replaces every call word with "Thermostat not responding" and
-   hides the setpoint controls. If the control task is alive but the
-   display task stalls for > 5 s (its own heartbeat to the control task),
-   the control task turns the backlight off and logs it; it does not stop
-   control.
-4. The HA heartbeat carries the same control-tick stamp, so HA never shows
-   a call from a session whose control loop has stopped.
+1. At boot `BL_PWM` stays low until a frame has been **drawn from current
+   state** (the first one says "Starting up"; never a cached screen).
+2. The reset is recorded as `last_reset {reason ∈ power_on, ac_loss,
+   watchdog_test, panic, task_wdt, brownout, ota, user, unexplained; at}`.
+   A WDO reset outside the self-test cannot be told from a power-on by the
+   ESP32-S3 (CHIP_PU); a power-on with no AC-loss or brown-out record before
+   it and no self-test flag is `unexplained`. `panic`, `task_wdt` and
+   `unexplained` count toward A12, whose Details name `safety watchdog` for
+   `unexplained`.
+3. The display task shows a call word ("Calling for …", "Waiting",
+   "Ending") only from a state snapshot whose control-tick stamp is < 5 s
+   old [proposal]; otherwise "Thermostat not responding", with the setpoint
+   controls hidden. This covers the seconds before a reset fires.
+4. The HA heartbeat carries the same stamp (`ctrl_tick`, §7.2).
 
 ### 1.4 Resource envelope
 
@@ -190,7 +187,8 @@ With C power, energy does not limit features. The binding limits are:
 
 - **self-heating** at the built-in sensor: backlight, radio, CPU and the switch
   drivers warm the enclosure (HD-6);
-- **input VA**: ≤ 4.5 VA [req], with the numbers set by power v7 [pa7];
+- **input VA**: ≤ 4.5 VA RMS over 10 s [req]; v7 predicts 2.06 VA steady
+  and 4.26 VA worst bound, provisional until bench P1;
 - **radio coexistence**: BLE and Wi-Fi share 2.4 GHz.
 
 | Item | Rate / cap [proposal] |
@@ -203,8 +201,9 @@ With C power, energy does not limit features. The binding limits are:
 | ntfy | Per alert change; the same code ≤ 1 per 30 min; ≤ 10 per hour |
 | Display | QSPI panel with frame memory: render on change, then idle |
 
-v11's charge governor, backlight caps and charge inhibit are dropped (rescope
-ruling item 6). If power v7 needs a backlight cap, it comes back here.
+v11's charge governor, backlight caps and charge inhibit are dropped. Power
+v7 needs **no backlight cap in any call state** (v7 §3.3); the only
+firmware charge control is `CHG_INH` for a hot cell (§2.4).
 
 **Room-temperature compensation.** A model keyed on backlight level, output
 state (the gate drivers draw a little) and radio duty corrects the built-in
@@ -226,12 +225,12 @@ The UI and HA render these signals and derive nothing themselves.
 | `delivery` | `forced_air`, `radiant` | installer |
 | `power_source` | `c_direct` (bench: `dc_injected`); `c_adapter` reserved for v2 (§2.8) | installer |
 | `terminals` | set ⊆ {W1, Y1, G} | installer |
-| `master` | `closed`, `open{reason ∈ call_end_check, stuck_check, recheck, fault, ac_loss, watchdog, boot}`, with `heat_on_master` (bool, §3.4); always fitted (required) | L4 |
+| `master` | `closed`, `open{reason ∈ daily_test, stuck_check, recheck, fault, ac_loss, boot}`, with `heat_on_master` (bool, §3.4); always fitted (required) | L4 |
 | `mode` | `off`, `heat`, `cool`, `fan` (`fan` only if G is configured) | user, HA |
 | `control` | `normal`, `safe_mode`, `commissioning` | L3 |
-| `power` | `dc_injected`, `ok`, `low` (prov), `lost`, `shutdown` (§2.4), with `lost_at`, `last_dip {at, duration_s}` and `dips_24h` | power manager |
+| `power` | `dc_injected`, `ok`, `low`, `lost`, `shutdown` (§2.4), with `lost_at`, `last_dip {at, duration_s}` and `dips_24h` | power manager |
 | `last_reset` | `{reason ∈ power_on, ac_loss, watchdog, panic, brownout, ota, user; at}` (§1.3) | boot |
-| `holdup` | `charging`, `ready`, `degraded` (§2.4) | power manager |
+| `holdup` | `charging`, `ready`, `degraded`, `hot`, `fault` (§2.4) | power manager |
 | `time` | `unknown`, `synced` (§2.9) | time service |
 | `frost` | `disabled`, `armed`, `active`, with `setpoint` (°C) and the floor (§2.6) | L3 |
 | `w1_external` | `none`, `energised`: shorthand for `out[W1] = external` (§2.3; expected cause: the low-limit) | L4 |
@@ -282,106 +281,113 @@ is a pure function of L2 and L3. The UI uses it for the predicted-effect line
 
 ### 2.3 Output supervision from terminal sense
 
-**Topology** (rescope ruling; master required, lead message after UX v10;
-electronics to confirm in power v7):
+**Topology** (power v7 §5):
 
 ```
-R ─ MASTER ─ Rsw ─┬─ SW_W1 ─ W1      each SW_x: isolated MOSFET AC switch (e.g. TPSI3050 + MOSFETs)
-                  ├─ SW_Y1 ─ Y1      sense: TSENSE_x, terminal to C (prov)
-                  └─ SW_G  ─ G       master: MASTER_EN (prov), same switch type
-drive:  DRV_x ─► [W1/Y1 lockout: both asserted → both off] ─► [OUT_EN: watchdog ∧ AC_OK] ─► SW_x
+R ─ Q_M ─ Rh_sw ─┬─ Q_W ─ W1     Q_W/Q_Y/Q_G/Q_M: back-to-back MOSFETs + TPSI3050
+  (TS_RHSW)      ├─ Q_Y ─ Y1     TS_x: terminal side, referenced to C
+                 └─ Q_G ─ G
+EN_W = REQ_W1 ∧ ¬REQ_Y1 ∧ ARM          EN_G = REQ_G ∧ ARM
+EN_Y = REQ_Y1 ∧ ¬REQ_W1 ∧ ARM ∧ ¬AC_FAIL ∧ ¬GAP      EN_M = REQ_M ∧ ARM
+LOCKOUT_BOTH = REQ_W1 ∧ REQ_Y1 (status)
 ```
 
-- `OUT_EN` (prov) is cut by the watchdog IC and by the AC-present detector
-  (≤ 2.0 s after R/C loss) [req; pa7]. Whether it also opens the master is
-  [pa7]; firmware opens it anyway (§2.4, §1.3).
-- The hardware lockout holds **both** W1 and Y1 off while both drives are
-  asserted. Whether that state is readable is [pa7].
-- Each terminal sense reports whether the terminal is energised (24 VAC to C)
-  after a filter of ≥ 1 AC cycle (prov; filter time [pa7]). Whether it can
-  also see a wire (a load) at idle is per channel [pa7]; firmware publishes
-  it as `sense_caps[ch]` ∈ {`live_and_wire`, `live_only`}.
-- The low-limit closes R–W at the furnace or zone controller, so **W1 reads
-  live while the thermostat is not calling** whenever the low-limit calls
-  (lead; Q-E1 closed for the R–W-at-the-furnace wiring).
+- Every `REQ_x` has a 10 kΩ pull-down: a reset, floating or shorted pin
+  leaves outputs off. Both W1 and Y1 requested → **both off**.
+- `ARM` is a latch: set by an `ARM_SET` rising edge only while WDO is high,
+  the V_SYS supervisor is OK, `HOLD_TRIP` = 0 and `AC_FAIL` = 0; cleared by
+  WDO, brown-out or `HOLD_TRIP`.
+- **`REQ_M` is held high whenever armed** (v7 §9.1). Firmware drops it only
+  for: a latched `stuck_on` on W1 or Y1 (FM1/2/5/9/19), `F_EXT_ENERGISED_Y1`,
+  the 300 ms discrimination check, the daily master test (1 s), and
+  shutdown. **Never for G** (lead ruling, below).
+- The **status byte** (`ARM`, `AC_FAIL`, `GAP`, `HOLD_TRIP`, `PF`,
+  `LOCKOUT_BOTH`, `CELL_OV`, `V_DRV_PG`) is read every sense poll.
+- **Terminal sense** `TS_W1`, `TS_Y1`, `TS_G`, `TS_RHSW` are read by the
+  external ADC at 10 Hz (the sense poll) as the ratio
+  r = TS_x / V_RC peak. The low-limit closes R–W at the furnace or zone
+  controller, so W1 reads live while it calls.
 
-**Firmware classification** of `out[ch]` per configured channel, every sense
-poll (100 ms). These are the terminal states UX v10 §8.2 item 1 asked for:
+**Classification** (v7 §5.7): bands **< 10 %** (loaded, not live),
+**20–75 %** (open: no wire), **> 85 %** (live). A class needs **≥ 5
+consecutive samples**, taken **≥ 300 ms after any command** that affects the
+terminal (`T_SETTLE`). A reading in 10–20 % or 75–85 % keeps the previous
+class; if no class is reached for 10 s at idle [proposal], `out[ch]` =
+`unknown` and E5 `F_SENSE_HW`.
 
-| `out[ch]` | Drive | Sense | Notes |
+| `out[ch]` | `REQ_x` | r | Notes |
 |---|---|---|---|
-| `off_confirmed` | 0 | not live (and, with `live_and_wire`, a wire seen) | — |
-| `on_confirmed` | 1 | live | Proves the switch closed and R reaches the terminal. Not that the equipment runs |
-| `settling` | changed < `T_SETTLE` ago | any | `T_SETTLE` = 300 ms [proposal; pa7 filter + switch turn-on] |
-| `checking` | 0 | live, not driven; master opened for the check (§2.3.1) | ≤ `T_CHECK` |
-| `stuck_on` | 0 | live, and **drops when the master opens** | Own switch shorted; alarm (§5.2) |
-| `external` | 0 | live, and **stays live with the master open** | Powered from outside; W1: expected (low-limit). Info (§5.2) |
-| `not_responding` | 1 | not live for ≥ `T_STUCK` after settle, AC present, master closed | Fault (§5.2) |
-| `open` | 0 | no wire seen at idle | Only on `live_and_wire` channels |
-| `off_no_ac` | any | not live, `AC_OK` low | Not a fault (§2.4) |
-| `on_unconfirmed` | 1 | — | Bench `dc_injected` only: no AC, so the sense shows nothing |
-| `not_present` | — | — | Channel not configured |
-| `unknown` | — | sense or drive read-back untrusted (E5) | Previous values are withdrawn, never held over |
+| `off_confirmed` | 0 | < 10 % (master closed) | A wire and load present |
+| `open` | 0 | 20–75 % (master closed) | No wire. Configured → `F_OPEN_x` (E1–E3 kind `open`); unconfigured → normal ("open", not an error) |
+| `on_confirmed` | 1 | > 85 % | Switch closed and R reaches the terminal. Not that the equipment runs. An open wire past the terminal is not visible |
+| `settling` | changed < `T_SETTLE` ago | any | — |
+| `checking` | 0 | > 85 %, master opened for the check (§2.3.1) | ≤ `T_CHECK` |
+| `stuck_on` | 0 | > 85 %, **drops** with the master open | `F_STUCK_ON_x` |
+| `external` | 0 | > 85 %, **stays** with the master open | W1: `LOW_LIMIT_CALLING`; Y1, G: `F_EXT_ENERGISED_x` |
+| `not_responding` | 1 | < 10 % after settle, `ARM`, master closed, `AC_FAIL` = 0 | `F_NO_OUTPUT_x` (also `V_DRV_PG` low) |
+| `off_no_ac` | any | any, `AC_FAIL` = 1 | Not a fault (§2.4) |
+| `on_unconfirmed` | 1 | — | Bench `dc_injected` only |
+| `not_present` | — | — | Channel not configured, reads open |
+| `unknown` | — | untrusted (E5) | Previous values are withdrawn, never held over |
 
-- **`T_STUCK` = 1.0 s** [proposal, from the rescope ruling's "about 1 s"]:
-  long enough for the sense filter and switch timing with margin, short
-  enough that a stuck compressor switch is caught well inside any min-off.
-- Terminal sense never proves that equipment runs (A14 is the only
-  equipment-level check, §5.4).
+- **`T_STUCK` = 1.0 s** (v7 "at about 1 s": 300 ms settle + ≥ 5 samples with
+  margin). It applies to `not_responding` and to the live-undriven trigger.
+- Every channel can see a wire at idle (v7 §5.7), so there is no per-channel
+  capability flag; the check needs the master closed (its normal state).
+- Terminal sense never proves that equipment runs (A14, §5.4).
 
 #### 2.3.1 Unrequested live terminal: stuck switch or outside power
 
-Rule (lead): on any terminal live while not driven, open the master and
-re-read.
+v7 §5.7 discrimination test, run when r > 85 % with `REQ_x` = 0 for
+`T_STUCK`:
 
-| Step | Time from the terminal going live [proposal] | Action |
+| Step | Time | Action |
 |---|---|---|
-| 1 | 0 → `T_STUCK` (1.0 s) | Live and not driven, continuously. A shorter blip is logged only |
-| 2 | at `T_STUCK` | Every drive low (Y1 first if W1 is the live one, so cooling never overlaps). **Open the master** (`master = open{stuck_check}`); `out[ch]` = `checking` |
-| 3 | + `T_MASTER_OPEN` (0.3 s, [pa7]) + `T_SETTLE` (0.3 s) | Re-read the terminal for `T_REREAD` = 0.5 s |
-| 4 | ≤ `T_CHECK` = 2.1 s in total | **Drops → `stuck_on`**; **still live → `external`** |
+| 1 | 0 → `T_STUCK` (1.0 s) | Live and not requested. A shorter blip is logged only |
+| 2 | at `T_STUCK` | Drop `REQ_Y1` if x = W1 (and `REQ_W1` if x = Y1). Drop `REQ_M` (`master = open{stuck_check}`); `out[ch]` = `checking` |
+| 3 | + 300 ms | Re-read ≥ 5 samples (0.5 s) |
+| 4 | `T_CHECK` = 0.8 s after step 2 | **≤ 85 % → `stuck_on`**; **still > 85 % → `external`** |
 
-- **`external`** (outside power): close the master again (≤ `T_CHECK` after
-  step 2), so the other channels work. No fault alarm. Effects:
-  - W1 external: `w1_external = energised`, cooling `HELD (R_W1_EXTERNAL)`,
-    G allowed, firmware does not drive W1 (it is already live). Alert A20
-    kind `w1`, **info** while the room is cold; it becomes a **warning**
-    if T_ctrl > `A20_WARM` = 10 °C [proposal, UX v10 §4.14.2] continuously
-    for 10 min ("Something other than this thermostat is turning on W1, and
-    the room isn't cold").
-  - Y1 external: W1 `HELD (R_OTHER_ON)`; A20 kind `y1`, warning.
-  - G external: nothing held; A20 kind `g`, warning.
-  - **Re-check:** while `external` lasts, the master is opened again and
-    the terminal re-read every `T_RECHECK` = 10 min [proposal], only at a
-    moment when no thermostat call is `CALLING` or `ENDING` (or after 60 min
-    without one, with a G call accepted as interrupted for ≤ `T_CHECK`). A
-    terminal that now drops with the master open is a switch that has failed
-    since: `stuck_on`. The state ends when the terminal goes dead with the
-    master closed and no drive (A20 clears, AUTO).
-- **`stuck_on`** (own switch shorted): fault alarm E1/E2/E3 kind `stuck_on`
-  (untrustworthy, INSTALLER). **The master stays open**, so every thermostat
-  call stops, with one exception:
-  - **W1 stuck in a cold house is never forced off solely to stop heat**
-    (lead). If W1 is the stuck channel and heat is wanted (mode heat with a
-    heat demand, or the frost floor active), the master is closed again and
-    heat runs through the stuck switch; the master then opens when that heat
-    demand ends (the normal off threshold, or frost released), and closes
-    when it returns, honouring `W_MIN_RUN`/`W_MIN_OFF` (`D_MIN_ON`/`D_MIN_OFF`).
-    This is `heat_on_master` [proposal]: the master acts as W1's switch.
-    Y1 and G stay off throughout (Y1 by the interlock; G because the
-    master is a shared feed and the fan would follow the heat cycling)
-    [proposal; Q-E6].
-  - A stuck Y1 or G is never re-energised.
-- **Stuck-on alarm fields** (UX v10 §8.2 item 2): `{channel, master_fitted:
-  true, master_open, confirmed_off (the terminal reads not live after the
-  master opened), heat_on_master, since}`.
-- If the master itself fails (the terminal stays live because the master
-  did not open), the result reads as `external`. The master is checked
-  separately (§5.2: E7 `stuck_closed` at its idle check), and the re-check
-  above repeats.
-- Two live undriven terminals at once: one master open tests both.
-- **W1 and Y1 both live** (by any cause): Y1's drive goes low at once, then
-  the check runs for every undriven live terminal.
+Results:
+
+- **W1 `external` = `LOW_LIMIT_CALLING`** (status, not a fault): re-close
+  the master; cooling `HELD (R_W1_EXTERNAL)`; G allowed; firmware does not
+  request W1. Alert A20, **info** while the room is cold; **warning** if
+  T_ctrl > `A20_WARM` = 10 °C [proposal] for 10 min. That rests on the lead
+  default for Q-E5: the low-limit senses in the zone it protects (own cable
+  to the furnace or zone controller), so a warm zone with it calling is
+  suspicious.
+- **Y1 `external` = `F_EXT_ENERGISED_Y1`** (v7): the master stays open (no
+  heat request may meet an outside-powered compressor feed). E2 kind
+  `ext_energised`, installer.
+- **G `external` = `F_EXT_ENERGISED_G`**: re-close the master; G
+  `FAULTED`; W1 and Y1 stay available. E3 kind `ext_energised`.
+- **Re-check of `external`:** every `T_RECHECK` = 10 min [proposal], at a
+  moment with no call `CALLING` or `ENDING` (or after 60 min without one,
+  with a G call interrupted ≤ `T_CHECK`), the master opens for the same
+  check. A terminal that now drops is `stuck_on`. The state ends when the
+  terminal reads < 10 % with the master closed (A20 or the E-code clears;
+  E2/E3 `ext_energised` need installer ACK per §5.1).
+- **`stuck_on`** (`F_STUCK_ON_x`, E1/E2/E3 kind `stuck_on`, INSTALLER):
+  - **Y1:** the master stays open; every thermostat call stops.
+  - **G** (lead ruling, overriding v7 FM3): **the master is never kept open
+    for G.** It re-closes after the check; the fan runs; W1 and Y1 stay
+    available; E3 `stuck_on` alarm.
+  - **W1:** the master stays open unless heat is wanted. **W1 stuck in a
+    cold house is never forced off solely to stop heat** (lead; Q-E6
+    accepted): while heat is wanted (mode heat with demand, or the frost
+    floor active), the master closes and heat runs through the stuck switch;
+    the master opens when that demand ends and closes when it returns,
+    honouring `W_MIN_RUN`/`W_MIN_OFF` (`D_MIN_ON`/`D_MIN_OFF`). This is
+    `heat_on_master`. Y1 and G stay off throughout. Screen and HA show
+    "heating continues".
+- **Stuck-on alarm fields** (UX v10 §8.2 item 2): `{channel, fault
+  (F_STUCK_ON_x), master_open, confirmed_off (the terminal read < 85 % with
+  the master open), heat_on_master, since}`.
+- A master that failed closed makes a stuck switch read as `external`. The
+  daily master test (§5.2) finds it (`F_MASTER_SHORT`).
+- Two live unrequested terminals: one master open tests both. **W1 and Y1
+  both live:** `REQ_Y1` drops at once, then the check runs.
 
 **Shared layers** (one enum set for device, UI and HA; they are never merged
 into one word):
@@ -406,75 +412,79 @@ into one word):
 
 ### 2.4 Power: AC loss, ride-through, last gasp
 
-Power is C direct only, ≤ 4.5 VA [req]. A supercapacitor of about 10 F
-(rescope ruling; sized by electronics) gives ride-through for the logic and
-the last-gasp message. Outputs never run from it.
+Hardware (power v7 §4): `AC_FAIL` = DEAD ∨ LOWPK ∨ PF (status bit and IRQ).
+On `AC_FAIL`, **Y1 opens in hardware ≤ 10 µs** (EN_Y) and the `GAP` latch
+sets (also set at power-on); **W1 and G ride through** on the hold-up.
+`HOLD_TRIP` (an integrator, 1.30–1.60 s of accumulated `AC_FAIL`) clears
+`ARM` independently of the MCU. Worst case all-off ≈ 1.62 s ≤ 2.0 s.
 
 | `power` | Entry | Outputs | Device |
 |---|---|---|---|
 | `dc_injected` | Bench: logic from isolated DC (configuration flag) | `on_unconfirmed` | Normal; "Bench power" |
-| `ok` | `AC_OK` (prov) high, stable ≥ `T_AC_STABLE` = 2 s [proposal] | Normal | Normal |
-| `low` (prov) | V_AC below the new-call threshold (only with a V_AC sense, HD-8) | New calls refused (`R_NO_AC`); running calls continue | Normal; A6 |
-| `lost` | `AC_OK` falls; `lost_at` = the edge time | **All drives low at once** (≤ 50 ms after the edge; the hardware cut-off follows ≤ 2.0 s); master opened; min-off and `CHANGEOVER` restart from `lost_at` | On the supercap; backlight off; no new flash operations or OTA restart |
-| `shutdown` | `lost` for `T_COMMIT` = 1.0 s [proposal; pa7] | Off | Shutdown sequence below |
+| `ok` | `AC_FAIL` = 0 and `V_AC` ≥ 19.2 VAC | Normal | Normal |
+| `low` | `V_AC` < 19.2 VAC for 10 s with `AC_FAIL` = 0 [proposal; 19.2 VAC is v7's re-arm level] | New calls refused (`R_NO_AC`); running calls continue | A6 |
+| `lost` | `AC_FAIL` rises; `lost_at` = the IRQ time | Y1 off in hardware; firmware drops `REQ_Y1`; **W1 and G ride through** | On the cell; backlight off; no new flash operations or OTA restart |
+| `shutdown` | `AC_FAIL` for `T_C_LOST` = **1.0 s** (v7) | Ordered all-off ≤ 0.1 s: `REQ_W1`, `REQ_G`, then `REQ_M` | Shutdown sequence below |
 
-When the supply collapses the device is dark; nothing is published, and the
-next boot raises A4.
+**`AC_FAIL` rises (`ok` → `lost`).** The ISR timestamps the edge and wakes
+the control task, which:
 
-**AC_OK falls (`ok` → `lost`).** The ISR timestamps the edge. The control
-task then, in order:
+1. drops `REQ_Y1` (hardware has already opened Y1), sets Y1's call to
+   `WAITING (R_MIN_OFF)` with `Y_MIN_OFF` (`D_MIN_OFF`) from `lost_at`, and
+   restarts `CHANGEOVER` from `lost_at`;
+2. keeps `REQ_W1` and `REQ_G` as they are (ride-through);
+3. sets `BL_PWM` low.
 
-1. drives `DRV_Y1`, `DRV_W1`, `DRV_G` low, then opens the master
-   (`master = open{ac_loss}`);
-2. records `lost_at` and restarts every min-off and `CHANGEOVER` origin from
-   it: `Y_MIN_OFF` / `D_MIN_OFF` and `W_MIN_OFF` apply on return for every
-   channel that was `CALLING` or `ENDING`;
-3. returns each such `call[ch]` to its demand state (`WAITING (R_MIN_OFF)`
-   or `NOT_CALLING`);
-4. turns the backlight off (energy).
+**AC returns before `T_C_LOST`** (a dip; `AC_FAIL` = 0): W1 and G continued.
+`power` = `ok` once `AC_FAIL` has been clear 1 s. **`CLR_GAP` is pulsed only
+after `Y_MIN_OFF` (`D_MIN_OFF`) has elapsed from `lost_at`** and with
+`AC_FAIL` = 0 (v7 §9.1); then Y1 re-sequences through §3.5. The dip is
+recorded as `last_dip {at, duration_s}` (exact), counts toward `dips_24h` and
+A5. A `HOLD_TRIP` read with accumulated `AC_FAIL` well under 1.30 s is
+`F_HOLD_TIMER` (E6).
 
-**AC returns while the device is still up** (before `T_COMMIT`, or during or
-after the shutdown sequence but before the supercap runs out): after
-`AC_OK` has been high for `T_AC_STABLE`, the master closes, `power = ok`, and
-calls re-sequence through the normal prerequisites (§3.5), so Y1 waits out
-`Y_MIN_OFF` from `lost_at`. **There is no restart.** The event is recorded as
-`last_dip {at: lost_at, duration_s}` with the **exact** duration (op_time
-ran throughout) and counts toward `dips_24h` and A5. If the shutdown
-sequence had committed, A4 is raised with `outage = exact` and
-`outage_s` (UX: "off for N s"); a shorter dip raises no A4.
+**Shutdown sequence** (`AC_FAIL` for `T_C_LOST`). Once committed, steps
+1–4 always complete. `RUN_HOLD` is held high from step 1 so the boost stays
+on the cell (v7 §3.1):
 
-**Shutdown sequence** (`lost` for `T_COMMIT`). Once committed, steps 1–4
-always complete:
-
-| Step | Action | Budget [proposal; pa7] |
+| Step | Action | Budget |
 |---|---|---|
-| 1 | Confirm every drive low and the master open | — |
+| 1 | Ordered all-off: `REQ_W1`, `REQ_G` low, then `REQ_M` low (`master = open{ac_loss}`). W1 min-off (`W_MIN_OFF` / `D_MIN_OFF`) runs from `lost_at` | ≤ 0.1 s (v7) |
 | 2 | Let a flash operation already in its slot finish; abandon any OTA write | ≤ 0.6 s |
 | 3 | Persist: A4 (`not_sent`), `lost_at`, power history and wall-time anchor, op_time, call states, timer origins, dip counters | ≤ 0.3 s |
-| 4 | **Last gasp:** if an HA session is open, send A4 once on it and wait for `alert_received`; best effort. No new Wi-Fi association or HA session is attempted. ntfy: only if power v7's budget allows (Q-P1) | Steps 1–4 total ≤ `T_GASP` = 5.0 s [proposal; pa7 sizes the cap] |
-| 5 | Idle with the radio off until the supply collapses or AC returns (above) | — |
+| 4 | **Last gasp** (v7 §3.3; lead Q-P1): **HA first**, one `alert` on the open session; **then ntfy**, one POST on the warm connection (§7.6) if enabled; no retries, no new association or TLS handshake. Backlight off | ≤ **5.0 s** of radio time |
+| 5 | Drop `RUN_HOLD`. Without AC the device turns off; with AC back it carries on (below) | — |
+
+**AC returns after the shutdown commit or `HOLD_TRIP`** (`ARM` = 0, or the
+device still up): **no restart** if the MCU is still running. Re-arm only
+after `AC_FAIL` has been clear ≥ 1 s and `V_AC` ≥ 19.2 VAC (v7): `ARM_SET`,
+then `REQ_M` (master closes), then W1/G per current demand (after their
+min-off from `lost_at`), then Y1 after its min-off and `CLR_GAP`. Demand is
+re-evaluated from scratch. A4 is raised with `outage = exact` and
+`outage_s`.
 
 - The publish never extends a call: every output is already off.
-- A4 reaches `sent` when written and `ha_acknowledged` only if
-  `alert_received` arrives inside the time-box (§7.3). Otherwise it goes out
-  in the first `snapshot` after the next boot (or after AC returns).
-- AC loss before the shutdown persist can run (early boot, or a cap that is
-  not `ready`): the device goes dark without a publish; A4 is raised at the
-  next boot with `outage = unknown`.
+- A4 reaches `ha_acknowledged` only if `alert_received` arrives inside the
+  time-box (§7.3). Otherwise it goes out in the first `snapshot` after AC
+  returns or the next boot.
+- A loss before the shutdown persist can run (early boot, or a cell that is
+  not `ready`): the device goes dark; A4 at the next boot with
+  `outage = unknown`.
+- After a reboot, POR gives `ARM` = 0 and `GAP` = 1; every min-off starts at
+  boot (§3.7).
 
-**`AC_OK` that cannot be believed** (E6): with `AC_OK` high, every driven
-channel reads `not_responding` at the same moment and no terminal is energised.
-Firmware treats it as AC loss (all drives low, timers restart) and raises E6
-if it persists for > `T_COMMIT`. If `AC_OK` is low while a terminal reads
-energised, that is also E6. Either way, outputs are off.
+**Detector cross-checks** (E6): `AC_FAIL` = 1 with `V_AC` normal for > 1 s,
+or `AC_FAIL` = 0 with `V_AC` < 10 VAC [proposal] → `F_AC_SENSE`; no calls.
 
-**Hold-up state `holdup`** (prov, pending v7):
+**Hold-up** (one 12 F EDLC, lead ruling; `V_SUP`, `CELL_NTC`):
 
 | `holdup` | Condition | Effect |
 |---|---|---|
-| `charging` | V_CAP below the ready threshold [pa7] | None; calls are never delayed. A7 if charging lasts > 30 min |
-| `ready` | V_CAP ≥ ready threshold | — |
-| `degraded` | Charge-time capacitance estimate below its limit [pa7], or the cap does not reach ready | A7 (service). Only ride-through and the last gasp are at risk; AC loss still turns all outputs off in hardware |
+| `charging` | `V_SUP` below ready (2.5 V charge target, v7 §3.1; ready threshold [Gate 2]) | None; calls are never delayed. Not ready after 30 min (M17) → A7 `F_HOLDUP_CHARGE` |
+| `ready` | `V_SUP` at ready | — |
+| `degraded` | Charge-time capacitance estimate `C_est` < **7.0 F** (v7) | A7 `F_HOLDUP_DEGRADED`. Only ride-through and the last gasp are at risk |
+| `hot` | `CELL_NTC` above the limit [Gate 2] | Firmware asserts `CHG_INH`; A7 `F_CELL_HOT` |
+| `fault` | `CELL_OV` (hardware latch opened the cell) | A7 `F_CELL_OV` |
 
 ### 2.5 OTA
 
@@ -537,14 +547,15 @@ the device unit, converted for display only: whole °F, or 0.5 °C steps.
 | `power` ∈ {`lost`, `shutdown`} | none (no 24 V to heat with) | none | "Power lost" / A4 |
 | W1 `stuck_on`, heat wanted (§2.3.1) | W1 heat through the master (`heat_on_master`) | none | E1 + "heating continues" |
 
-- Safe mode stays all-off. There is no firmware frost-only path. The
-  external low-limit is the cover (§5.6).
+- Safe mode drives no output switch. There is no firmware frost-only path;
+  the external low-limit is the cover (§5.6). The one exception is
+  `heat_on_master` with W1 stuck on (§3.4).
 - **HA representation while Off:** `hvac_mode` stays `off`; `hvac_action` is
   `heating` while the firmware frost call runs, with the mandatory attribute
   `call_reason` ∈ {`demand`, `frost`}. `binary_sensor.<name>_frost_protection_active`
   (device class `heat`) exists on every profile with W1. A low-limit call is
   not reported as `hvac_action` (the thermostat is not calling); it is
-  `binary_sensor.<name>_w1_outside_power` and A20.
+  `binary_sensor.<name>_low_limit_calling` and A20.
 
 ### 2.7 Roles, commissioning, the low-limit
 
@@ -552,8 +563,8 @@ the device unit, converted for display only: whole °F, or 0.5 °C steps.
 
 | Role | How | May change |
 |---|---|---|
-| **User** (guest) | No PIN | Mode, setpoint, fan (if G); acknowledge ACK-class alerts |
-| **Admin** (household) | Device **admin PIN**; in HA, **HA admin users** | Everything a user can, plus frost settings, the A13 cold limit, night setback, display and lock options, HA pairing and the primary client, ntfy, "HA may acknowledge" |
+| **User** (guest) | No PIN | **Mode and setpoint only** (lead, Q-HA2; within installer limits); acknowledge ACK-class alerts. The fan setting (`set_fan`) is admin |
+| **Admin** (household) | Device **admin PIN**; in HA, **HA admin users** | Everything a user can, plus the fan setting, frost settings, the A13 cold limit, night setback, display and lock options, HA pairing and the primary client, ntfy, "HA may acknowledge" |
 | **Installer** | **Installer PIN**, on the device only | Wiring and commissioning (profile, terminals, delivery, `power_source`, units, dew-point configuration), re-arm of INSTALLER-class faults, frost, A13 and ntfy; can reset the admin PIN |
 
 - Every change records role and origin (`last_change`). HA can never act as
@@ -568,7 +579,7 @@ cleared by the next correct entry. Lockout never affects control or alerts.
 
 **PIN recovery.** The installer can reset the admin PIN. The installer PIN
 is reset with the **recessed reset button** (a readable, non-strapping GPIO,
-`RESET_BTN` (prov), reaching only the MCU), accepted only if all hold:
+the v7 §9 reset/recovery button GPIO, reaching only the MCU), accepted only if all hold:
 `power = ok`; pressed within the first 120 s after boot; held continuously
 10 s. Effect: **both PINs cleared, nothing else**. The event raises **A17**
 (warning, ACK). The button never touches outputs or other settings.
@@ -578,17 +589,16 @@ is reset with the **recessed reset button** (a readable, non-strapping GPIO,
 - Direct profile needs at least one of W1/Y1. Demand profile rejects G.
 - `power_source` is `c_direct` (or `dc_injected` on the bench).
 - **Wiring check** (UX v10 §4.7.1; idle, every drive off, master closed,
-  `AC_OK` stable; runs at commissioning and, without the blocking, on every
+  `AC_FAIL` = 0 for ≥ 1 s; runs at commissioning and, without the blocking, on every
   boot as part of §5.5). Results are stored as `wiring_check{at, by,
   rc, terminals[]}` and published (§7):
 
   | Item | Result | Meaning | Blocks finishing |
   |---|---|---|---|
-  | R–C | `present{v}` | 24 VAC seen (`v` only with a V_AC sense, prov) | — |
-  | R–C | `low{v}` (prov) | Below the A6 threshold | No (warning) |
-  | R–C | `absent` | `AC_OK` low with the device on C ("R or C not connected") | **Yes** |
-  | per terminal | `wire_seen` | Configured, and the sense shows a load (`live_and_wire` channels) | — |
-  | per terminal | `cannot_check` | Configured, sense is `live_only`: a wire cannot be seen at idle; proven on the first call | No (note) |
+  | R–C | `present{v}` | 24 VAC seen (`V_AC`) | — |
+  | R–C | `low{v}` | `V_AC` < 19.2 VAC | No (warning) |
+  | R–C | `absent` | `AC_FAIL` = 1 with the device on C ("R or C not connected") | **Yes** |
+  | per terminal | `wire_seen` | Configured, r < 10 % (loaded) | — |
   | per terminal | `no_wire_seen` | Configured, no load seen | **Yes** (fix, or un-configure the terminal) |
   | per terminal | `wire_seen_not_set_up` | Not configured, but a load is seen ("a wire is connected to G but G is not set up") | **Yes** (configure it, or remove and insulate the wire) |
   | per terminal | `energised_idle` | Live with no drive. The §2.3.1 master check runs: `stuck_on` → E1–E3; `external` → "powered from outside" (on W1: likely the low-limit; see below) | **Yes**, except W1 `external` when the installer records "low-limit calling now" (the check repeats once it clears) |
@@ -772,14 +782,16 @@ There are no compressor timers and no plant protection: upstream owns it
 **Firmware interlock** (in L4, checked every fast tick and before every drive
 write):
 
-1. `DRV_W1` and `DRV_Y1` are never both high. A write that would make them
+1. `REQ_W1` and `REQ_Y1` are never both high. A write that would make them
    both high is refused, both are driven low, and an internal error is
-   logged (E5; host-tested).
+   logged (E5; host-tested). `LOCKOUT_BOTH` read as 1 is `F_LOCKOUT_BOTH`
+   (E5).
 2. A drive for one of W1/Y1 goes high only if the other's `out` is
    `off_confirmed` (or `off_no_ac` is impossible here, since AC is present)
-   and its drive has been low for ≥ `T_DEAD` = **1.0 s** [proposal; pa7 may
-   set a hardware dead time]. `CHANGEOVER` (5 min) is much longer, so
-   `T_DEAD` matters only as a backstop of the rule.
+   and its request has been low for ≥ `T_DEAD` = **0.8 s** (v7: switch off
+   ≤ 10 µs plus ≤ 3 ms decay; the 0.8 s is `T_SETTLE` plus 5 samples to
+   confirm off). `CHANGEOVER` (5 min) is much longer, so `T_DEAD` matters only
+   as a backstop of the rule.
 3. **Y1 is never driven while W1 is energised by anything** (`out[W1]` ∈
    {`on_confirmed`, `settling`, `checking`, `stuck_on`, `external`}). If W1
    becomes energised during a Y1 call (for example the low-limit closes), Y1
@@ -787,7 +799,7 @@ write):
    check starts.
 4. **W1 is never driven while Y1 is energised by anything** (the same set for
    `out[Y1]`; `R_OTHER_ON`).
-5. If both terminals read energised together, `DRV_Y1` goes low at once;
+5. If both terminals read energised together, `REQ_Y1` goes low at once;
    after `T_STUCK` every undriven live terminal goes through the §2.3.1
    master check.
 
@@ -807,8 +819,11 @@ master follows the heat demand with the W1 timers (`W_MIN_RUN`/`W_MIN_OFF`
 direct; `D_MIN_ON`/`D_MIN_OFF` demand). Y1 and G are not driven and are
 unavailable (`R_FAULT`). When heat is not wanted, the master stays open.
 With no valid temperature, only frost demand on a valid frost-eligible
-source closes the master. In safe mode (E9) the master stays open: control
-itself is untrusted, and the low-limit is the cover (Q-E6).
+source closes the master. **Safe mode (E9) does not end it** (lead, Q-E6):
+the master opens only when heat is not wanted, so a stuck W1 keeps heating a
+cold house in safe mode. This is the only output action safe mode allows; it
+drives no switch, it only closes the master over a heat source that is
+already on.
 
 **Precedence** (highest first):
 
@@ -839,7 +854,7 @@ highest failing row sets the reason.
 |---|---|---|---|---|---|
 | `control = normal`; `power` = `ok` (or `dc_injected`); boot self-test passed | ✓ | ✓ | ✓ | condition | `R_NOT_READY` |
 | Channel configured, not `FAULTED`; no all-scope fault | ✓ | ✓ | ✓ | condition | `R_FAULT` |
-| V_AC above the new-call threshold (prov, only with a V_AC sense) | ✓ | ✓ | ✓ | condition | `R_NO_AC` |
+| `power` ≠ `low` (`V_AC` ≥ 19.2 VAC) | ✓ | ✓ | ✓ | condition | `R_NO_AC` |
 | `BOOT_HOLD` elapsed | ✓ | ✓ | ✓ | timer | `R_BOOT` |
 | Own min-off elapsed (from the last off, boot, or AC loss) | ✓ | ✓ | — | timer | `R_MIN_OFF` |
 | `CHANGEOVER` since the other of W1/Y1 last ended | ✓ | ✓ | — | timer | `R_CHANGEOVER` |
@@ -881,7 +896,8 @@ highest failing row sets the reason.
   frost enabled or not, never suppressed by commissioning or a fault.
   Published in `capabilities` as `a13_limit_c`. Provisional until TH3
   (review #4 F7).
-- The **firmware** floor never acts in safe mode, in `lost`/`shutdown`,
+- The **firmware** floor never drives W1 in safe mode (it still counts as
+  heat wanted for `heat_on_master`, §3.4), in `lost`/`shutdown`,
   with an all-scope fault, or with W1 `FAULTED`. A Y1 or G fault blocks only
   that channel. The external low-limit is independent of all of these, except
   that it needs 24 VAC and an intact W path at the furnace.
@@ -889,7 +905,7 @@ highest failing row sets the reason.
 ### 3.7 Reboot and power-loss recovery
 
 - Every drive is low through reset and boot (GPIO default, pull-downs, and
-  `OUT_EN` low until the watchdog is serviced; [pa7]). Nothing is driven
+  `ARM` = 0 and `GAP` = 1 at power-on; v7 §5.6). Nothing is driven
   before `BOOT_HOLD` and the boot self-test (§5.5).
 - **Every boot counts as "every channel just stopped"**: all min-off and
   changeover timers start at boot. No persisted timestamp may shorten a
@@ -925,11 +941,11 @@ valve remains the site's protection.
 |---|---|---|
 | Air T and RH, raw, from the **same** sensor and read | Built-in SHT4x | 2 min (3 missed 30 s reads) |
 | | BLE sensor flagged "humidity source" | 6 min (2 missed 2 min reads) |
-| Surface bound T_surf, measured | Wired probe (HD-5) / BLE probe | 2 min / 6 min |
+| Surface bound T_surf, measured | Wired probe (HD-4) / BLE probe | 2 min / 6 min |
 | Surface bound T_surf, commissioned | Installer value + record (value, basis, who, date) | No age; invalid without the record |
 
 The dew point uses raw T and RH (self-heating moves both together and
-barely changes it; bench check HD-6).
+barely changes it; bench check).
 
 **Stated assumption:** humidity at the chosen sensor represents the air at the
 cooled surfaces of the zone. Main-floor humidity is not surface-specific.
@@ -979,31 +995,34 @@ columns in §5.3.
 
 ### 5.2 Output faults from terminal sense
 
-| Detection | Response | Code |
+v7 fault names (§6 FM-rows) map to v12 codes:
+
+| Detection | Response | v7 name → code |
 |---|---|---|
-| **Not responding:** driven, master closed, AC present, terminal not live for ≥ `T_STUCK` after settle | Drive low; channel `FAULTED`; min-off from now. For G during cooling, Y1 stops first (§3.5) | E1 / E2 / E3 kind `not_responding` (channel) |
-| Two or more driven channels `not_responding` together, nothing live | Treated as AC loss (§2.4); not a channel fault | E6 if it persists > `T_COMMIT`; E7 `stuck_open` if a master check (below) also fails |
-| **Live while not driven** (any channel, ≥ `T_STUCK`) | The §2.3.1 master check (≤ `T_CHECK` = 2.1 s) | → next two rows |
-| … drops with the master open | Own switch shorted (`stuck_on`). Master stays open; no thermostat call runs, except W1 `heat_on_master` (§3.4) | E1 / E2 / E3 kind `stuck_on` (untrustworthy, INSTALLER) |
-| … stays live with the master open | Outside power (`external`). Master closes again. W1: cooling held. Y1: heat held. G: nothing held. Re-checked every `T_RECHECK` (§2.3.1) | A20 kind `w1`/`y1`/`g`; no E-code |
-| W1 `external` and T_ctrl > `A20_WARM` (10 °C) for ≥ 10 min [proposal] | Room not cold, so probably not the low-limit (or the low-limit's sensor is elsewhere, Q-E5) | A20 `w1` severity info → **warning** |
-| **Master check at call end:** when the last active channel ends, the master opens first and that terminal must drop within `T_MASTER_OPEN` + `T_SETTLE` while its drive is still high; then the drive goes low and the master closes. Skipped while another channel is active and in `heat_on_master` | Terminal stays live → the master did not open | E7 `stuck_closed` (untrustworthy; the thermostat can no longer cut a shorted switch) |
-| Master commanded closed, every driven channel `not_responding`, `AC_OK` high, and no terminal live with the master re-commanded | Master failed open | E7 `stuck_open` (untrustworthy) |
-| Drive read-back ≠ command; sense implausible (e.g. live with `AC_OK` low on 24 V); interlock rule 1 refused a write | All drives low, master open | E5 (untrustworthy; ACK, INSTALLER after 3 in 7 days) |
-| `open` at idle (prov; `live_and_wire` channels only) | Channel `FAULTED` | E1 / E2 / E3 kind `open` (channel) |
+| **No output:** requested, `ARM`, master closed, `AC_FAIL` = 0, r < 10 % for ≥ `T_STUCK` after settle (or `V_DRV_PG` low) | Request low; channel `FAULTED`; min-off from now. For G during cooling, Y1 stops first (§3.5) | `F_NO_OUTPUT_x` → E1/E2/E3 `not_responding` (channel) |
+| Every requested channel `not_responding` at once with `TS_RHSW` < 10 %, `REQ_M` and `ARM` high, `AC_FAIL` = 0 | Master failed open | `F_MASTER_OPEN` → E7 `stuck_open` (untrustworthy) |
+| **Live while not requested** (r > 85 %, ≥ `T_STUCK`) | §2.3.1 discrimination (`T_CHECK` = 0.8 s) | → next rows |
+| … drops with the master open | `stuck_on`. W1: master open except `heat_on_master`; Y1: master open, all calls stop; **G: master re-closed, W1/Y1 available** (lead ruling) | `F_STUCK_ON_x` → E1/E2/E3 `stuck_on` (W1, Y1 untrustworthy; G channel; INSTALLER) |
+| … W1 stays live | Low-limit (or another device) calling heat. Master re-closed; cooling held | `LOW_LIMIT_CALLING` → A20 (info; warning if T_ctrl > 10 °C for 10 min [proposal]) |
+| … Y1 stays live | Outside feed on the compressor. Master stays open (v7) | `F_EXT_ENERGISED_Y1` → E2 `ext_energised` (untrustworthy, INSTALLER) |
+| … G stays live | Outside feed on the fan. Master re-closed; G `FAULTED` | `F_EXT_ENERGISED_G` → E3 `ext_energised` (channel, INSTALLER) |
+| **Daily master test:** once per 24 h of op_time at a no-call moment, `REQ_M` = 0 for 1 s; `TS_RHSW` must fall < 75 % | Outputs still work; the master can no longer cut a shorted switch | `F_MASTER_SHORT` → E7 `stuck_closed` (degraded) |
+| `LOCKOUT_BOTH` = 1; request read-back ≠ command; TS inconsistent (e.g. live with the master open while `TS_RHSW` < 10 %, or no class for 10 s) | All requests low, master open | `F_LOCKOUT_BOTH`, `F_SENSE_HW` → E5 (untrustworthy; ACK, INSTALLER after 3 in 7 days) |
+| Configured terminal r 20–75 % at idle, master closed | Channel `FAULTED` | `F_OPEN_x` → E1/E2/E3 `open` (channel) |
 | Sensed wiring changed (§2.7) | Affected channel stops (W1/Y1: all) | E10 `wiring_changed` |
 
 **What firmware cannot do here:**
 
-- An outside feed keeps its terminal live whatever firmware does. Firmware
-  reports it, holds the opposing mode, and does not alarm (it is often the
-  low-limit doing its job).
-- A shorted switch with a master that also failed closed reads as outside
-  power until the next call-end master check (E7). Until then W1 stuck on
-  means uncontrolled heat (furnace high-limit relied on), Y1 stuck on means
-  the compressor runs (condenser protections relied on).
-- Detection takes ≈ `T_STUCK` + the master check (≤ about 3.1 s in total).
-  It is not a hardware bound.
+- An outside feed keeps its terminal live whatever firmware does.
+- A shorted switch with a master that also failed closed (double fault)
+  reads as outside power; the daily test finds the master (E7) within 24 h.
+  Until then W1 stuck on means uncontrolled heat (furnace high-limit relied
+  on), Y1 stuck on means the compressor runs (condenser protections relied
+  on).
+- An open wire during a call is not visible (v7 §5.7); A14 is the cover.
+- Detection takes `T_STUCK` + `T_CHECK` ≈ 1.8 s. The worst single-fault
+  W1 + Y1 overlap is ≈ 1 s (v7 FM1, FM23: Y1 is dropped at the start of the
+  check). It is not a hardware bound.
 
 ### 5.3 Alert and error codes (renumbered in v12)
 
@@ -1021,8 +1040,8 @@ hw-ux owns the wording.
 | A3 | BLE sensor lost | degraded | warning |
 | A4 | Power lost; `lost_at`; `outage` ∈ {`exact` (device stayed up; `outage_s`), `bounded`, `unknown`, `combined`} (§2.4, §2.9) | none | warning |
 | A5 | 24 V interrupted: during a call, or > 3 dips in 24 h of op_time; carries `last_dip` | none | warning |
-| A6 | 24 V low: new calls refused (prov, only with a V_AC sense) | degraded | warning |
-| A7 | Hold-up weak: a power cut may not be reported until power returns (prov) | none | info |
+| A6 | 24 V low (`V_AC` < 19.2 VAC): new calls refused | degraded | warning |
+| A7 | Hold-up, kind `F_HOLDUP_CHARGE` / `F_HOLDUP_DEGRADED` / `F_CELL_HOT` / `F_CELL_OV`: a power cut may not be reported until power returns | none | info |
 | A8 | Update rolled back | none | info |
 | A9 | Clock not set: schedule paused | degraded | info |
 | A10 | Dew point: cooling held (margin) | degraded | warning |
@@ -1035,13 +1054,13 @@ hw-ux owns the wording.
 | A17 | PINs reset with the reset button; ACK | none | warning |
 | A18 | Repeated wrong PIN entries (10 in a row) | none | warning |
 | A19 | Push notifications failing (ntfy) | none | info |
-| A20 | "<Terminal> wire on from outside" (kind `w1`/`y1`/`g`): live with the master open, not powered by the thermostat. W1: probably the low-limit; cooling held. Y1: heat held. Carries `since`, `room_c` | degraded (W1, Y1) / none (G) | W1 info (warning when warm, §5.2); Y1, G warning |
+| A20 | `LOW_LIMIT_CALLING`: "Furnace low-limit is heating; cooling held off" (W1 live with the master open). Carries `since`, `room_c` | degraded | info (warning when warm, §5.2) |
 | A21 | Low-limit not confirmed by the installer (§2.7) | none | warning |
-| E1 / E2 / E3 | W1 / Y1 / G output fault, kind `stuck_on` (untrustworthy; fields §2.3.1), `not_responding` (channel), `open` (prov; channel) | per kind | alarm |
-| E4 | Watchdog fault: boot test failed (prov), or the watchdog fired while firmware believed it was on time | untrustworthy | alarm |
-| E5 | Drive or sense hardware fault | untrustworthy | alarm |
-| E6 | 24 V detector disagrees with the terminals | untrustworthy | alarm |
-| E7 | Master switch fault, kind `stuck_open` / `stuck_closed` | untrustworthy | alarm |
+| E1 / E2 / E3 | W1 / Y1 / G output fault, kind `stuck_on` (`F_STUCK_ON_x`; W1/Y1 untrustworthy, G channel; fields §2.3.1), `not_responding` (`F_NO_OUTPUT_x`, channel), `open` (`F_OPEN_x`, channel), `ext_energised` (`F_EXT_ENERGISED_Y1/G`; Y1 and G only) | per kind | alarm |
+| E4 | Watchdog/ARM fault, kind `F_WDT_SELFTEST` (boot test failed) or `F_ARM_STUCK`; `ARM` is refused | untrustworthy | alarm |
+| E5 | Drive or sense hardware fault (`F_SENSE_HW`, `F_LOCKOUT_BOTH`, read-back mismatch) | untrustworthy | alarm |
+| E6 | 24 V detector fault (`F_AC_SENSE`, `F_HOLD_TIMER`) | untrustworthy | alarm |
+| E7 | Master switch fault, kind `stuck_open` (`F_MASTER_OPEN`, untrustworthy) / `stuck_closed` (`F_MASTER_SHORT`, degraded) | per kind | alarm |
 | E8 | Installer configuration invalid | untrustworthy → safe mode | alarm |
 | E9 | Safe mode | untrustworthy | alarm |
 | E10 | Commissioning / wiring, kind ∈ {`absent` (R–C), `no_wire_seen`, `wire_seen_not_set_up`, `energised_idle`, `wiring_changed`, `observation`} | untrustworthy | alarm |
@@ -1056,16 +1075,16 @@ stopped" and the terminals still live.
 |---|---|---|---|---|
 | A10 | A1 | | E10 master relay | E7 (master switch) |
 | A11 / A12 | A2 / A3 | | E11 sequencing | retired |
-| A21 | A4 | | E12 / E13 / E14 | E1 / E2 / E3 (`short`, `welded` → `stuck_on`; `no_response` → `not_responding`; `open` kept, prov) |
+| A21 | A4 | | E12 / E13 / E14 | E1 / E2 / E3 (`short`, `welded` → `stuck_on`; `no_response` → `not_responding`; `open` kept) |
 | A72 | A5 | | E15 / E16 | E5 |
-| A73 (`low`; `brownout` retired) | A6 (prov) | | E17 overcurrent | retired (unless v7 adds a current sense) |
-| A23 | A7 (prov) | | E18, E19 | retired |
+| A73 (`low`; `brownout` retired) | A6 | | E17 overcurrent | retired (unless v7 adds a current sense) |
+| A23 | A7 | | E18, E19 | retired |
 | A24 | retired | | E20 / E21 / E22 | E8 / E9 / E10 |
 | A30 / A31 | A8 / A9 | | E23 PRESENT mismatch | E10 (wiring check kinds) |
 | A40 / A41 | A10 / A11 | | E24 | retired |
 | A50 | A12 | | E25 PF detector | E6 |
 | A60 | A13 | | E26 unattributed weld | E1–E3 `stuck_on` (attributed by the master check) |
-| A61 (`heat`, `cool`) | A14 | | E27 external | A20 (kind per terminal; no E-code) |
+| A61 (`heat`, `cool`) | A14 | | E27 external | A20 (W1, `LOW_LIMIT_CALLING`); E2/E3 `ext_energised` (Y1, G) |
 | A62, A63, A64 (backstop) | retired | | E28 kick arbiter | retired |
 | A65 / A66 / A67 / A68 / A69 | A15 / A16 / A17 / A18 / A19 | | watchdog (in E15/E16) | E4 |
 | A70 / A71 (bench) | retired: `power = dc_injected`, `on_unconfirmed` | | — | — |
@@ -1098,16 +1117,27 @@ stopped" and the terminals still live.
 - **Boot self-test**, in order, every drive low throughout:
   1. settings valid; calibration record read (missing → built-in sensor
      `uncompensated`);
-  2. drive read-back: each `DRV_x` reads low (else E5);
-  3. **watchdog test** (prov, if v7 makes it testable without resetting
-     the MCU): withhold one kick, confirm `WDO_RD` asserts and `OUT_EN`
-     reads low within the window, then resume (else E4). Otherwise the test
-     is bench-only (W-series);
-  4. wiring check observations (§2.7) with `AC_OK` stable;
-  5. one built-in sensor read;
-  6. `BOOT_HOLD` continues; first drive only after it.
-- No boot step drives an output. The hardware lockout and the AC cut-off are
-  not tested at boot (they would need two outputs energised, or AC removed);
+  2. request read-back: each `REQ_x` and `REQ_M` reads low; status byte
+     `ARM` = 0, `GAP` = 1, `LOCKOUT_BOTH` = 0 (else E5);
+  3. **watchdog test** (v7 §5.6; Q-E4 answered): on a boot that is not
+     itself the test reset, firmware writes a test flag to NVS and
+     withholds kicks. WDO must reset the MCU within tWDU (≤ 1.84 s). If
+     firmware is still running 2.5 s after the last kick [proposal] →
+     `F_WDT_SELFTEST` (E4). On the next boot the flag means pass
+     (`last_reset = watchdog_test`); the flag is cleared. Every power-up
+     therefore includes one deliberate reset (≈ 2 s), and `ARM` is refused
+     until it passes;
+  4. **ARM check:** after the test reset `ARM` must read 0 (it was cleared
+     by WDO); else `F_ARM_STUCK` (E4). Then `ARM_SET` (with `AC_FAIL` = 0
+     for ≥ 1 s and `V_AC` ≥ 19.2 VAC) must give `ARM` = 1 and `V_DRV_PG` = 1
+     (else E5);
+  5. `REQ_M` high (master closed, `TS_RHSW` > 85 %, else E7 `stuck_open`);
+     wiring check observations (§2.7);
+  6. one built-in sensor read;
+  7. `BOOT_HOLD` continues; first request only after it. `CLR_GAP` only
+     after `Y_MIN_OFF` (`D_MIN_OFF`) from boot.
+- No boot step requests an output (the master is not a load output). The
+  hardware lockout, `HOLD_TRIP` and the AC cut-off are not tested at boot;
   they are bench tests (§9.3).
 - An OTA image is marked valid only after the self-test passes and 10 min of
   control with no untrustworthy fault. Otherwise rollback and A8.
@@ -1116,14 +1146,14 @@ stopped" and the terminals still live.
 
 | Event | Mercer Island (direct; occupied, mild) | Sun Peaks (demand; may be unoccupied, freeze risk; 5 zones) |
 |---|---|---|
-| 24 V dip (< `T_COMMIT`) | All drives off; min-off from the loss; re-sequence on return; A5 after > 3 in 24 h | Same; `D_MIN_OFF` from the loss |
-| 24 V loss | All off; last gasp (A4) if an HA session is open | Same. **No heat from anything** (the low-limit needs 24 V too). HA's offline alert (§7.5) is the only notice |
+| 24 V dip (< `T_C_LOST`) | Y1 off in hardware, `Y_MIN_OFF` from the loss; W1 and G ride through; A5 after > 3 in 24 h | Same; Y1 `D_MIN_OFF` from the loss |
+| 24 V loss | All off ≤ 1.1 s (hardware ≤ 1.62 s); last gasp A4 to HA, then ntfy | Same. **No heat from anything** (the low-limit needs 24 V too). HA's offline alert (§7.5) is the only notice |
 | Power returns | Boot hold, full lockout, mode resumes; schedule waits for sync | Same; frost armed after the boot hold |
 | Firmware hang, reboot loop, safe mode, bad installer settings | Every drive cut | Same. **The external low-limit is the only heat**; HA offline/cold alerts |
 | W1 stuck on | Master opens; E1 alarm. Heat wanted → `heat_on_master` (heat continues, cycled by the master); fan and cooling unavailable | Same; zone demand cycled by the master. **The low-limit still heats** |
-| Y1 or G stuck on | Master opens; all thermostat calls stop; E2/E3 INSTALLER | Y1: cooling demand stops; no heat from the thermostat until serviced; the low-limit heats |
-| Master stuck closed and a switch shorted | Reads as outside power until the call-end check (E7); then uncontrolled; equipment safeties relied on | Same; plant controls relied on |
-| Terminal powered from outside | A20; opposing mode held; no alarm | A20 `w1` is the expected low-limit call |
+| Y1 stuck on, or Y1 fed from outside | Master opens; all thermostat calls stop; E2 INSTALLER | Cooling demand stops; no heat from the thermostat until serviced; the low-limit heats |
+| G stuck on, or G fed from outside | **Master stays closed** (lead); fan runs; heat and cooling continue; E3 | n/a (no G) |
+| Master stuck closed and a switch shorted (double fault) | Reads as outside power; daily test finds the master (E7); uncontrolled until serviced; equipment safeties relied on | Same; plant controls relied on |
 | Output stuck off | That channel only; heat continues if W1 is healthy | Same |
 | Low-limit calling | A20 `w1` (info); cooling held; low-limit record | Same; A13 almost certainly active too |
 | No valid temperature | A1: heat and cool off | A1; the low-limit is the cover |
@@ -1133,8 +1163,8 @@ stopped" and the terminals still live.
 
 **What the thermostat cannot guarantee:**
 
-1. **Heating** without 24 VAC, with W1 `not_responding`, with Y1 or G
-   stuck on, with the master failed, in safe mode, during a hang, or with the furnace or plant locked out. Then
+1. **Heating** without 24 VAC, with W1 `not_responding`, with Y1 stuck on
+   or fed from outside, with the master failed, in safe mode, during a hang, or with the furnace or plant locked out. Then
    only the external low-limit heats, and only with 24 VAC and an intact W
    path at the furnace or zone controller.
 2. **Switching off** an externally fed terminal, or a shorted switch when the
@@ -1206,7 +1236,7 @@ week per sensor; BLE duty ≤ 10 % of any rolling hour.
 
 - Packets are deduplicated by BTHome packet id and pass range and
   rate-of-change checks. Encrypted BTHome is supported (Q-B2). Identity is
-  the MAC address (stability checked on the bench, HD-6).
+  the MAC address (stability checked on the bench).
 - The control set is averaged over sources below `FALLBACK`. A membership
   change is blended over 10 min, except for frost and the dew point.
 - Fallback order: control set → backup BLE → built-in → A1.
@@ -1257,7 +1287,7 @@ API versions only), the WebSocket `/api/v<major>/ws`, and the OTA upload
 unknown fields; an unknown command is `rejected {reason: unknown_command}`.
 A major mismatch closes with `unsupported_api {supported}` and an HA repair.
 
-**`capabilities`:** G present, `sense_caps` per channel, dew-point backstop enabled,
+**`capabilities`:** G present, dew-point backstop enabled,
 BLE sensors; `frost_sp_min_c` **5.0**, `frost_sp_max_c` 12.0,
 `frost_sp_min_f` / `frost_sp_max_f` **41 / 53**; `a13_limit_c`; `ntfy`
 supported. v2 may add `adapter`.
@@ -1281,7 +1311,7 @@ device's state always wins**: HA never shows an optimistic value.
 | `op` | Notes |
 |---|---|
 | `set_mode`, `set_setpoint` | §7.3 validation and freshness |
-| `set_fan` | Only when G is configured |
+| `set_fan` | Only when G is configured; HA admin users only (Q-HA2) |
 | `ack_alert` | ACK-class only if an admin or the installer enabled HA acknowledge; group acknowledge for A4 (§2.9) |
 | `set_frost` | `{enabled?, setpoint?, actor: {ha_user_id, admin}}`; **HA admin users only**; °C only; < 5.0 → `rejected_below_floor`; > 12.0 (54 °F = 12.2 °C) → `rejected_out_of_range` |
 | `set_ntfy`, `test_ntfy` | HA admin users only; write-only (§7.6); `test_ntfy` ≤ 1 per 30 s |
@@ -1366,7 +1396,7 @@ not that a person was notified.
 | `climate` modes | off, heat, cool, fan_only | off, heat, cool | off, heat, cool |
 | climate `action` (from `call` and `out`; `heating` only with `on_confirmed`) with `call_reason` (`demand` / `frost`) | ✓ | no `fan` | no `fan` |
 | `binary_sensor` frost protection active (device class `heat`) | ✓ | ✓ | ✓ |
-| `binary_sensor` **<terminal> on from outside** per configured terminal (`out[ch] = external`; W1 device class `heat`) | W1, Y1, G | W1, Y1 | W1, Y1 |
+| `binary_sensor` **low-limit calling** (`LOW_LIMIT_CALLING`; device class `heat`) | ✓ | ✓ | ✓ |
 | Low-limit: `confirmed` state and setting, last record (diagnostic); wiring-check results; `last_reset`; `last_dip` | ✓ | ✓ | ✓ |
 | Frost enabled switch and frost setpoint `number` (5.0–12.0 °C / 41–53 °F, from `capabilities`; HA admin users only) | ✓ | ✓ | ✓ |
 | `binary_sensor` equipment check due; `sensor` push status (diagnostic) | ✓ | ✓ | ✓ |
@@ -1451,8 +1481,12 @@ internet, server up). UX §4.8.1 owns screens and wording.
   30 min for up to 24 h; queued pushes survive a restart.
 - **Clock:** while `time = unknown`, pushes stay queued (`clock not set`);
   frost alerts go first after sync.
-- **Last gasp:** only if power v7's hold-up budget allows a TLS connection
-  (Q-P1); otherwise A4 is pushed after AC returns or at the next boot.
+- **Warm connection** (v7 §3.3): while ntfy is enabled the device keeps one
+  TLS connection to the server open (HTTP keep-alive; reconnect at most
+  every 5 min [proposal]), so the last gasp needs no handshake.
+- **Last gasp** (lead Q-P1): after the HA alert, one POST of A4 on the warm
+  connection inside the 5.0 s budget, no retries (§2.4). If it did not go,
+  A4 is pushed after AC returns or at the next boot.
 - **Status:** per alert `push` ∈ {`off`, `not_sent`, `failed`, `accepted`};
   `accepted` is never shown as "delivered". Device `ntfy` ∈ {`off`, `ok`,
   `failing{reason}`}. **A19** after 1 h of failures or 5 in a row; not
@@ -1477,22 +1511,27 @@ ntfy cannot tell anyone that the thermostat is dead.
 
 ## 9. Hardware dependencies and tests
 
-### 9.1 Needs from hw-electronics (power v7; all names (prov))
+### 9.1 Hardware interface used (power v7 §9.1) and remaining needs
 
-| ID | Need | Firmware use |
+| Group | v7 signals | Firmware use |
 |---|---|---|
-| HD-1 | `DRV_W1`, `DRV_Y1`, `DRV_G`: plain GPIO outputs, low by default through reset and boot (pull-downs), non-strapping pins | §1.2, §3.7 |
-| HD-2 | W1/Y1 hardware lockout in the drive path, holding **both** off when both drives are asserted (lead); whether that state is readable | §3.4 |
-| HD-3 | `TSENSE_W1/Y1/G`: per-terminal energised sense, filter time, and per channel whether a wire (load) is visible at idle (`sense_caps`, wiring check) | §2.3, §2.7 |
-| HD-4 | `AC_OK`: AC-present detector to a GPIO with interrupt, its assert/deassert time, and its independent cut of `OUT_EN` (≤ 2.0 s) | §2.4 |
-| HD-5 | `MASTER_EN` (R feed), **required** (lead): open/close time (`T_MASTER_OPEN`), default open through reset, whether `OUT_EN` (watchdog, AC cut) also opens it | §2.3.1, §5.2 |
-| HD-6 | Watchdog IC: part, window (min/max), `WDI` pin, `WDO_RD` read-back; on expiry it **resets the MCU or gates the backlight** (lead asked electronics; no stale "Calling" on a hung device), and whether a boot test is possible without a reset | §1.3, §5.5 |
-| HD-7 | Supercap: size, `V_CAP` ADC, ready threshold, ride-through and last-gasp energy, the time-to-ready | §2.4 |
-| HD-8 | Optional V_AC ADC and its thresholds (A6) | §2.4 |
-| HD-9 | `RESET_BTN`: readable, non-strapping, MCU only | §2.7 |
-| HD-10 | Wired surface probe (dew point), if any | §4.1 |
-| HD-11 | Flash part erase/program worst case | §1.2 |
-| HD-12 | Self-heating sources and TH2/TH3 bench data | §1.4, §2.6 |
+| Safety outputs (10 kΩ pull-downs, non-strapping) | `WDI`, `ARM_SET`, `REQ_M`, `REQ_W1`, `REQ_Y1`, `REQ_G`, `CLR_GAP`, `RUN_HOLD` | §1.3, §2.3, §2.4 |
+| Other outputs | `CHG_INH`, `BL_PWM` (pull-down), `PANEL_RST` (pull-down), `TOUCH_RST` | §1.3, §2.4 |
+| IRQ | `AC_FAIL` | §2.4 |
+| Status byte (74HC165) | `ARM`, `AC_FAIL`, `GAP`, `HOLD_TRIP`, `PF`, `LOCKOUT_BOTH`, `CELL_OV`, `V_DRV_PG` | §2.3, §2.4, §5.5 |
+| ADC (≥ 10 Hz) | `V_AC`, `V_BUS`, `V_SUP`, `CELL_NTC`, `TS_W1`, `TS_Y1`, `TS_G`, `TS_RHSW` | §2.3, §2.4 |
+| Button | reset/recovery GPIO (non-strapping, MCU only) | §2.7 |
+
+Remaining needs:
+
+| ID | Need | For |
+|---|---|---|
+| HD-1 | Gate 2: the open-terminal band from fitted capacitances; bench T1 confirms the 10 / 20–75 / 85 % bands | §2.3 |
+| HD-2 | Gate 2: cell ready threshold on `V_SUP`, `CELL_NTC` hot limit | §2.4 |
+| HD-3 | A readable WDO latch (optional): today a WDO reset outside the self-test reads as a power-on (`unexplained`) | §1.3 |
+| HD-4 | Wired surface probe (dew point), if any | §4.1 |
+| HD-5 | Flash part erase/program worst case | §1.2 |
+| HD-6 | Self-heating sources and TH2/TH3 bench data | §1.4, §2.6 |
 
 ### 9.2 Deterministic host tests (CI, injected clock and I/O model)
 
@@ -1504,37 +1543,41 @@ ntfy cannot tell anyone that the thermostat is dead.
    `BOOT_HOLD`, `FAN_OVERRUN`; min-run never delays a protective stop.
 4. **Mode changes mid-call:** every pair in §3.2/§3.3.
 5. **Interlock:** a property test over random command and fault sequences:
-   `DRV_W1 ∧ DRV_Y1` is never commanded; `T_DEAD` respected; Y1 never driven
-   while W1 is energised; a forced both-high write is refused and logs E5.
+   `REQ_W1 ∧ REQ_Y1` is never commanded; `T_DEAD` respected; Y1 never
+   requested while W1 is energised; a forced both-high write is refused and
+   logs E5; `LOCKOUT_BOTH` = 1 → `F_LOCKOUT_BOTH`.
 6. **G then Y1:** sequence, `R_FAN_FIRST`, G loss during cooling.
-7. **Stuck detection and discrimination (fault injection):** not-responding
-   and live-undriven per channel at `T_STUCK` ± one poll; the §2.3.1
-   sequence and its timings (`T_MASTER_OPEN`, `T_SETTLE`, `T_REREAD`,
-   `T_CHECK` ≤ 2.1 s): drops → `stuck_on` + E1–E3 with the alarm fields;
-   stays → `external` + A20 kind per terminal, master re-closed, no E-code;
-   W1 external holds Y1, Y1 external holds W1, G holds nothing; A20 `w1`
-   info → warning above 10 °C after 10 min; `T_RECHECK` re-check only at a
-   moment with no call, and an `external` turning into `stuck_on`; call-end
-   master check → E7 `stuck_closed`; `stuck_open`; simultaneous
-   `not_responding` → AC-loss handling and E6.
-8. **W1 cold-house exception:** W1 `stuck_on` with heat wanted → master
-   closes (`heat_on_master`) and cycles with the W1 timers; heat not wanted
-   → master open; Y1/G never driven; no valid T_ctrl and no frost source →
-   master open; safe mode → master open. Y1 or G `stuck_on` never
-   re-energised.
-9. **AC loss:** drives low and master open within one control step of the
-   `AC_OK` edge; min-off restarted from `lost_at`; dips of 0.2/0.9 s
-   re-sequence; ≥ 1.0 s commits the shutdown sequence; AC return during or
-   after it → no reset, `last_dip.duration_s` exact, A4 `outage = exact`;
-   A5 dip counting in op_time. Reboot recovery: every boot applies full
-   lockouts regardless of persisted timestamps; reboot loop → A12 →
-   rollback → E9.
+7. **Sense classification and discrimination (fault injection):** bands
+   and the 5-sample / 300 ms settle rule, gap-band hold and `F_SENSE_HW`;
+   `F_NO_OUTPUT_x` at `T_STUCK` ± one poll; the §2.3.1 sequence
+   (`T_CHECK` = 0.8 s): drops → `F_STUCK_ON_x` with the alarm fields;
+   W1 stays → `LOW_LIMIT_CALLING`/A20, master re-closed, Y1 held, info →
+   warning above 10 °C after 10 min; Y1 stays → `F_EXT_ENERGISED_Y1`, master
+   open; G stays → `F_EXT_ENERGISED_G`, master re-closed; `T_RECHECK` only
+   with no call; daily master test → `F_MASTER_SHORT`; `F_MASTER_OPEN`;
+   `F_OPEN_x` configured vs unconfigured.
+8. **Stuck-on responses:** W1 with heat wanted → `heat_on_master` cycling
+   with the W1 timers, Y1/G never requested; heat not wanted, no valid
+   T_ctrl without frost source → master open; safe mode with heat wanted
+   → master stays closed (Q-E6 ruling). Y1 → master
+   open, all calls stop. **G → master never held open, W1/Y1 calls still
+   run**, G never re-requested.
+9. **AC loss:** `AC_FAIL` → `REQ_Y1` low, Y1 `Y_MIN_OFF`/`D_MIN_OFF` and
+   `CHANGEOVER` from `lost_at`; W1/G kept through a dip; `CLR_GAP` only after
+   min-off and with `AC_FAIL` = 0; 1.0 s → ordered all-off ≤ 0.1 s, W1
+   min-off from `lost_at`, `RUN_HOLD`, last gasp HA then ntfy within 5.0 s;
+   re-arm order (`ARM_SET`, `REQ_M`, W1/G, Y1) only after 1 s clear and
+   `V_AC` ≥ 19.2 VAC; `last_dip` exact; A4 `outage = exact`; A5 counting;
+   `F_AC_SENSE`, `F_HOLD_TIMER`. Reboot: full lockouts at every boot;
+   reboot loop → A12 → rollback → E9.
 10. **Watchdog policy and display staleness:** no kick when a check fails,
     when a full tick is > 12 s old, or when the sense poll is stale; no
-    catch-up pulse; spacing ≥ window minimum + 30 ms under jittered ticks.
+    catch-up pulse; spacing within 950–1300 ms under jittered ticks;
+    boot self-test pass (flag after reset), fail (alive after 2.5 s →
+    `F_WDT_SELFTEST`), `F_ARM_STUCK`; `BL_PWM` stays low until a frame from
+    current state is drawn; `last_reset` classification.
     The display shows a call word only from a snapshot < 5 s old, else "Thermostat
-    not responding"; a stalled display task turns the backlight off;
-    `ctrl_tick` in `heartbeat`.
+    not responding"; `ctrl_tick` in `heartbeat`.
 11. **Frost:** transitions in every mode; floor and range validation (4.9 °C,
     5.0 °C, 12.0 °C, 12.2 °C; 41/53/54 °F); admin-only; boot check A15;
     A13 timing and hysteresis.
@@ -1559,8 +1602,8 @@ ntfy cannot tell anyone that the thermostat is dead.
 19. **PINs:** lockout doubling persisted across reboot; A18; button recovery
     gates (no 24 V, > 120 s, release before 10 s).
 20. **Wording conditions:** "all outputs off" and "calling" only per §2.3.
-21. **Wiring check:** every result of §2.7 from injected sense/`AC_OK`
-    states (per `sense_caps`); which results block finishing; W1
+21. **Wiring check:** every result of §2.7 from injected TS and
+    `AC_FAIL`/`V_AC` states; which results block finishing; W1
     `energised_idle` accepted as the low-limit; `wiring_changed` after 10 min
     stable at idle re-enters commissioning; low-limit record, A21 and the
     `setting_c` ≥ `FROST_SP` refusal.
@@ -1569,13 +1612,13 @@ ntfy cannot tell anyone that the thermostat is dead.
 
 | Group | What | Needs |
 |---|---|---|
-| S1 | Terminal sense thresholds and filter time at 18–30 VAC; `T_SETTLE`; real `T_STUCK` margin | Isolated 24 VAC, simulated loads (resistive and relay-coil), bench operator |
-| S2 | Stuck-on and not-responding detection with an injected shorted / open switch; master open time and the discriminator; an outside feed on each terminal (→ `external`); master stuck closed | Same, fault jig |
-| S3 | Hardware W1/Y1 lockout with both drives forced high by a test build | Same |
-| S4 | `AC_OK` and the ≤ 2.0 s hardware cut with the MCU halted; dips; ride-through and last-gasp energy on the supercap | Programmable AC source |
-| S5 | Watchdog: halted MCU cuts every drive and the master; window limits. **Frozen screen:** halt the MCU (and separately the display task) mid-call; the screen must not keep showing "Calling for heat" (reset to "Starting up", or backlight off) | Debugger |
+| S1 | Terminal sense bands at 18–30 VAC with real loads and open terminals; `T_SETTLE`; `T_STUCK` margin (bench v8 T1) | Isolated 24 VAC, simulated loads (resistive and relay-coil), bench operator |
+| S2 | Stuck-on and not-responding detection with an injected shorted / open switch; the discrimination test (bench v8 T3); an outside feed on each terminal; master shorted (daily test) and open | Same, fault jig |
+| S3 | Hardware W1/Y1 lockout with both requests forced high by a test build; `LOCKOUT_BOTH` read | Same |
+| S4 | `AC_FAIL`, Y1 off at once, `GAP`, `HOLD_TRIP` and the ≤ 2.0 s cut with the MCU halted; dips with W1/G riding through; last-gasp energy on the 12 F cell (HA then ntfy in 5.0 s) | Programmable AC source |
+| S5 | Watchdog: halted MCU → reset, `ARM` cleared, every output and the master off; window limits; boot self-test. **Frozen screen** (bench v8 W7): halt the MCU, and separately the UI task, mid-call; the panel goes dark and never shows a stale "Calling for heat" | Debugger |
 | S6 | Reset, brown-out and power-up: no output pulse at any terminal | Scope on all terminals |
-| S7 | Low-limit visibility: a low-limit (or switch) R–W at a simulated furnace terminal block, read as `external` with the master open (A20 `w1`), and the low-limit record | Simulated furnace terminals |
+| S7 | Low-limit visibility: a low-limit (or switch) R–W at a simulated furnace terminal block, read as `LOW_LIMIT_CALLING` (A20) and the low-limit record (bench v8 LL1–LL2) | Simulated furnace terminals |
 | TH2 / TH3 | Self-heating; built-in sensor room-air accuracy at low temperature (frost floor and A13 are provisional until TH3) | Climate chamber or cold room |
 | B | BLE freshness and duty with Wi-Fi active | Shelly BLU H&T |
 | HA | Real HA: entities per profile, offline and cold alerts, restart behaviour | HA test instance |
@@ -1591,13 +1634,9 @@ check, site low-limit test) needs Stefan's authorization per site.
 
 | ID | Question | For |
 |---|---|---|
-| Q-E3 | `T_STUCK` = 1.0 s, `T_DEAD` = 1.0 s, `T_MASTER_OPEN` = 0.3 s, `T_SETTLE` = 0.3 s against v7's sense filter and switch timing | electronics |
-| Q-E4 | Can the watchdog be tested at boot without an MCU reset (§5.5 step 3)? | electronics |
-| Q-E5 | Where is the low-limit's sensor at each site? If it is in a cold furnace room it can call while the zone is warm; A20 `w1` then escalates to warning (no alarm) | lead, Stefan |
-| Q-E6 | W1 cold-house exception mechanism (§3.4): heat cycled by the master with W1 timers; G off meanwhile (the master also feeds G); master open in safe mode. Accept? | lead |
-| Q-E7 | Per channel, can the sense see a wire at idle (`live_and_wire`) or only live (`live_only`)? Sets which wiring-check results exist | electronics |
-| Q-P1 | Last-gasp ntfy (a new TLS connection on the supercap), or HA only? Depends on v7's energy figure | lead, electronics |
-| Q-HA2 | Guest permissions: v12 adopts UX v10's default as a proposal (mode, setpoint, fan within installer limits; nothing else) | lead |
+| Q-E5 | Where each site's low-limit senses. **Default (lead) until Stefan answers:** in the zone it protects, at its coldest spot, own cable to the furnace or zone controller. With that default a warm zone and the low-limit calling escalates A20 to warning | Stefan |
+| Q-E8 | Y1 fed from outside keeps the master open (v7 `F_EXT_ENERGISED_Y1`), which also stops heat. v12 follows v7; confirm, since the earlier lead note said outside power is "info only" | lead |
+| Q-UX1 | "Power lost" frame at ≤ 20 % during the last gasp (v7 §3.3, +0.43 J, margin × 1.19); default is backlight off | lead, UX |
 | Q-T1 | OEM timers and the furnace fan behaviour | Stefan |
 | Q-T2 | Min-run on user Off | lead |
 | Q-T3 | Zone/plant reversal rule at Sun Peaks | Stefan |
@@ -1607,12 +1646,14 @@ check, site low-limit test) needs Stefan's authorization per site.
 
 ### 10.2 Conflicts with other documents (for the lead)
 
-- `requirements.md` @ 6b1c158 still has relay outputs (F10, relay life), the
-  hardware frost backstop (Freeze resilience) and the ≤ 60/80 ms single-fault
-  bounds. v12 follows ruling 7604882437: firmware detection in ≈ 1 s, the
-  mechanical low-limit, and no zero-overlap requirement under every fault.
-- The bench plan's relay, backstop and latch groups no longer apply; §9.3
-  lists what firmware needs from it.
+- `requirements.md` @ 6b1c158 is still relay/backstop based; v7 §9.1
+  proposes the replacement text.
+- **v7 FM3** opens the master for a G stuck on; v12 follows the lead ruling
+  (master never kept open for G). Electronics should update FM3.
+- **Resolved by v7:** Q-E3 (timings: 300 ms settle, ≥ 5 samples, `T_STUCK`
+  1.0 s, `T_CHECK` 0.8 s, `T_DEAD` 0.8 s, `T_C_LOST` 1.0 s), Q-E4 (watchdog
+  boot test by deliberate reset), Q-E7 (every channel sees a wire at idle).
+  Lead rulings closed Q-E6, Q-HA2 and Q-P1.
 
 ### 10.3 UX-visible changes in v12
 
@@ -1620,31 +1661,41 @@ check, site low-limit test) needs Stefan's authorization per site.
    (A62–A64), relay/latch/kick faults (E11, E17–E19, E24, E28), bench
    A70/A71, adapter codes. A severity column (alarm / warning / info,
    per UX v10 §4.14.3) is added; A13 is the only alarm-severity A-code.
-2. **A20** "<Terminal> wire on from outside" (kind `w1`/`y1`/`g`): no
-   E-code, no alarm. W1 info (warning when the room is above 10 °C for
-   10 min), cooling held; Y1 warning, heat held; G warning.
-3. E1–E3 kinds `stuck_on` (with `channel`, `master_fitted`, `master_open`,
-   `confirmed_off`, `heat_on_master`, `since`), `not_responding`, `open`
-   (prov). W1 stuck on with heat wanted shows "heating continues" (§3.4).
-4. E4 watchdog, E5 drive/sense, E6 24 V detector, E7 master switch
+2. **A20** = `LOW_LIMIT_CALLING` ("Furnace low-limit is heating; cooling
+   held off"), W1 only: info, warning when the room is above 10 °C for
+   10 min. Y1/G fed from outside are E2/E3 kind `ext_energised`.
+3. E1–E3 kinds `stuck_on` ("Output stuck on"; fields `channel`, `fault`,
+   `master_open`, `confirmed_off`, `heat_on_master`, `since`),
+   `not_responding`, `open` ("W1/Y1/G not connected"), `ext_energised`.
+   W1 stuck on with heat wanted shows "heating continues"; **G stuck on
+   leaves heat and cooling available** (fan runs), so "all equipment
+   switched off" (v7 wording) applies only to Y1, and to W1 when heat is
+   not wanted. An unconfigured G reads "open" and is not an error.
+4. E4 watchdog/ARM, E5 drive/sense, E6 24 V detector, E7 master switch
    (`stuck_open` / `stuck_closed`), E8 config, E9 safe mode, E10
    commissioning / wiring.
 5. No frost-backstop line, states or HA entities anywhere. Frost floor
    5.0 °C / 41 °F fixed (provisional until TH3); range 41–53 °F unchanged.
-6. `power` ∈ {`ok`, `low` (prov), `lost`, `shutdown`, `dc_injected`} with
+6. `power` ∈ {`ok`, `low`, `lost`, `shutdown`, `dc_injected`} with
    `lost_at`, `last_dip {at, duration_s}` (exact "off for N s" when the
    device stayed up), `dips_24h`. A4 `outage` ∈ {`exact`, `bounded`,
-   `unknown`, `combined`}. `holdup` loses `hot` and `disabled`. HA never shows "dark".
+   `unknown`, `combined`}. `holdup` ∈ {`charging`, `ready`, `degraded`, `hot`,
+   `fault`}; A7 kinds per v7 names. HA never shows "dark". In a dip only
+   cooling stops; heat and fan ride through up to 1 s.
 7. A60 → A13 (cold limit); A61 → A14 (`heat` / `cool`).
-8. HA: per-terminal "on from outside" binary sensors; low-limit, wiring-check,
+8. HA: "low-limit calling" binary sensor; low-limit, wiring-check,
    `last_reset`, `last_dip` diagnostics; `call_reason` loses `backstop`.
 9. Terminal states for display (UX v10 §8.2 item 1): `on_confirmed`,
    `off_confirmed`, `settling`, `checking`, `stuck_on`, `external`,
    `not_responding`, `open`, `off_no_ac`, `on_unconfirmed`, `not_present`,
    `unknown` (§2.3).
 10. Wiring-check results per UX v10 §4.7.1 (§2.7), with which block
-    finishing; `cannot_check` where the sense cannot see a wire.
+    finishing (`cannot_check` dropped: every terminal can be checked).
 11. Low-limit: installer confirmation record (`confirmed`, date, installer,
     setting) and A21 "Low-limit not confirmed"; per-event low-limit record.
-12. Hung device: no stale "Calling" (§1.3); `last_reset{reason}` with
-    `safety watchdog` in A12 details.
+12. Hung device: the watchdog resets the MCU and the panel goes dark until a
+    fresh frame is drawn (§1.3); `last_reset{reason}`; each power-up includes
+    a ≈ 2 s watchdog self-test reset before "Starting up".
+13. Guests: mode and setpoint only; the fan setting is admin (Q-HA2).
+14. Last gasp: backlight off; A4 to HA first, then ntfy (no "power lost"
+    frame unless Q-UX1 says so). No backlight cap in any call state.
