@@ -1,6 +1,6 @@
-# UX and industrial-design direction (draft v10.5)
+# UX and industrial-design direction (draft v10.6)
 
-Status: **proposal by hw-ux, Gate 1 round 10.5 (issue #1).** This is design
+Status: **proposal by hw-ux, Gate 1 round 10.6 (issue #1).** This is design
 direction only. Nothing here has been built, shown on a panel or tried by a
 person. Numbers marked *est.* are estimates; hw-electronics and
 hw-mechanical replace them with datasheet calculations and then bench
@@ -43,13 +43,40 @@ Inputs:
   installer message. control-spec v13.2 (`docs/control13` @ `9ff884f`)
   still calls it `F_RC_SWAPPED` / E10 `rc_swapped`; firmware is renaming
   it (e.g. `F_UNEXPECTED_LIVE`). This document uses kind
-  `unexpected_live` **[name pending the spec]**.
+  `unexpected_live`.
+- **control-spec v13.4** (`docs/control13` @ `5c6b974`; §10.3 v13.4 and
+  §10.3a v13.3 UX lists): `F_UNEXPECTED_LIVE` / E10 `unexpected_live`
+  final (scope `multiple` / `single_first`), E1–E3 kinds converged on
+  `src` with a `cause` field, rendering predicates (§2.3.2), E5
+  `sense_ref`, `T_BLANK` reported as `unknown`, path B (`T_AMB` 2.0 s),
+  `R_ADMISSION` on every close while the Y1 gate is on, `y1_load` /
+  `y1_restart_protection`, `wdo_follow`, 15 F last gasp.
 - `requirements.md` and `architecture.md` on `docs/gate1` @ `6b1c158` still
   describe the relay design; the ruling and v12.4 supersede them.
 
 **Codes** are control-spec v13.1's (§5.3): A1–A21 and E1–E11. Titles and
 wording are this document's (§4.14.3). The code is shown on every card and
 in HA and ntfy, so a guest can read it out over the phone.
+
+### Changes in v10.6
+
+- **E10 `unexpected_live` final** (scope `multiple` / `single_first`);
+  `single_first` releases itself with no low-limit history; N6, N7 closed.
+- **E1–E3 kinds** are `stuck_on`, `unresolved`, `ext_energised`,
+  `unrequested`, `not_responding`, `open`; `half_output` and `ambiguous`
+  are now `cause` lines under `not_responding` / `unresolved` (§4.14.3).
+- **Intent words** during blanking, checks, probe and proof: `call sent`,
+  `call stopping`, `checking` (§4.0, §8.5); blanking is never `Power
+  interrupted`.
+- **Path B:** an ambiguous reading may take up to 2.3 s before the master
+  opens; nothing affirmative meanwhile; a running call continues (§4.14.1).
+- **E5 `sense_ref`** `Wiring sense fault` (§4.14.3).
+- **Heat wait after a check or release** (`R_ADMISSION` outside start-up):
+  `◔ Heat resumes shortly · compressor rest` (§4.11); new installer fields
+  for the Y1 load and restart protection (§4.7.1).
+- **Restarts:** planned restarts (update, Settings) also take ≈ 2 s longer;
+  `wdo_follow` in Diagnostics (§8.6). **Last gasp:** 15 F cell, ≥ 3.5 s
+  worst case (≈ 5 s typical); A7 `capacity low` below 8.0 F (§3.6).
 
 ### Changes in v10.5
 
@@ -182,7 +209,7 @@ corrected; UX concerns go in §8.12.
 | | **Direct equipment** (Mercer Island) | **Demand signal** (Sun Peaks) |
 |---|---|---|
 | Wires | Rh, W1, Y1, G, plus **C on a spare conductor** [assumption, to confirm on site] | Rh, C, W1, Y1; **no G** [fact] |
-| Power | C wire, ≤ 4.5 VA, 12 F hold-up cell [ruling] | Same |
+| Power | C wire, ≤ 4.5 VA, 15 F hold-up cell [ruling] | Same |
 | W1 | Call to the gas furnace | Heat **demand** to the zone controller |
 | Y1 | Call toward the heat-pump condenser (cooling only) | Radiant cooling **demand** to the zone controller |
 | G | Fan call; **fan-only one tap from Home** | Absent: **no fan anywhere** (screen, settings, HA) |
@@ -382,7 +409,7 @@ the terminal word in both phases (no evidence); it never means "off".
 |---|---|---|---|
 | **24 V gone** (`lost`) | Cooling (Y1) opens in hardware at once; heat (W1) and fan (G) ride through. No terminal reading is evidence now (`out = no_ac`): nothing is claimed off | Backlight off at once; touch does nothing | Nothing yet |
 | **Back within 1 s** (a dip) | Heat and fan never stopped. Cooling waits its rest time, counted from the loss | Next wake: `◔ Waiting · cooling call in about 5 min (compressor rest · after power dip)` | Dip recorded with its exact length (`last_dip`, `dips_24h`); A5 only above 3 in 24 h |
-| **Still gone at 1 s** (`shutdown`) | Every thermostat call stopped (this can't stop a low-limit or an outside feed); state saved; **last gasp** (≤ 5 s): A4 to HA on the open session, then one ntfy push if enabled | Dark (no "Power lost" frame: lead ruling) | `Power lost at 14:02 (reported by the thermostat)`; terminals `power interrupted`, never off; ntfy `Power lost` |
+| **Still gone at 1 s** (`shutdown`) | Every thermostat call stopped (this can't stop a low-limit or an outside feed); state saved; **last gasp** (≥ 3.5 s at the worst corner, ≈ 5 s typical): A4 to HA on the open session, then one ntfy push if enabled | Dark (no "Power lost" frame: lead ruling) | `Power lost at 14:02 (reported by the thermostat)`; terminals `power interrupted`, never off; ntfy `Power lost` |
 | **Back before the cell runs out** | No restart. Calls re-sequence after their rest times | `Power was lost · off for 40 s` (exact) | A4 updated (`exact`); `power` back to `ok` |
 | **Cell runs out** | Device off | Dark | Unavailable after 90 s; integration offline alert after 15 min (§4.18) |
 | **Back after a restart** | ≈ 2 s watchdog self-test reset, then `Starting up`, the start-up wait and every rest time from boot (§5); Mercer Island heat may wait up to 5 min (§4.11) | Home with the A4 card; `◔ Starting up · heat resumes shortly` while heat waits | A4 on reconnect: `Off for an unknown time`, then `up to N min` after sync |
@@ -428,7 +455,8 @@ A4 card (after a restart):
 **Hold-up cell ("power backup")** is diagnostic only: Settings › Power ›
 Diagnostics and an HA diagnostic entity, never a status word or wait reason
 (`holdup` words in §8.6). Its faults raise **A7** `Power backup needs
-service` (info) with the kind on line 2 (`not charging`, `capacity low`,
+service` (info) with the kind on line 2 (`not charging`, `capacity low`
+(estimated capacity below 8.0 F; a phone push may be skipped on a cut),
 `too hot · charging paused`, `disconnected (over-voltage)`) and the risk
 line `If power is cut, the thermostat may not report it until power
 returns.` Calls are never delayed by the cell.
@@ -489,11 +517,14 @@ Display rules:
 - **A timer and a condition together** show **Held** with the reason; Details
   adds the timer.
 - **While evidence is invalid** (sense blanking after a command, a check,
-  probe or proof, `out` = `unknown`/`ambiguous`), no affirmative status is
-  shown: no `Calling`, `on`, `off` or `connected`, and no earlier word is
-  kept. The band shows intent only: `◌ <Heat> call sent` if driven,
-  otherwise `○ Not calling`; Diagnostics `Measured` reads `checking`. These
-  last under 1 s; the next valid reading sets the word.
+  probe or proof, `out` = `unknown`/`ambiguous`, or sense unqualified), no
+  affirmative status is shown: no `Calling`, `on`, `off` or `connected`,
+  and no earlier word is kept. The band shows intent only: `◌ <Heat> call
+  sent` (drive just turned on), `◌ <Heat> call stopping` (drive just turned
+  off), otherwise `◌ Checking outputs`; Diagnostics `Measured` reads
+  `checking`. Blanking is never `Power interrupted` (that is `no_ac`
+  only). Normally under 1 s; an unclear reading may last up to 2.3 s (path
+  B); the next valid reading sets the word.
 - Countdowns only for the thermostat's own timers: whole minutes, rounded up,
   `less than 1 min` at the end, updated at most every 10 s.
 
@@ -832,8 +863,14 @@ idle with the master closed; values in §8.9):
 | 24 V at idle | Any | `⚠ 24 V on <terminal> while not calling` | Blocks finishing; the master check then shows stuck on (§4.14.1) or from outside (§4.14.2). **W1 from outside** may finish if the installer records `Heat wire powered from outside now (possibly the low-limit)`; the check repeats once it stops |
 | R–C absent | — | `✗ No 24 V between R and C` | Blocks: `Check R and C at both ends and the transformer.` |
 | R–C low | — | `! 24 V low (17.9 V) · check the C wire` (below 18.7 V) | Warning; may finish |
-| Voltage on every loaded terminal at start-up | — | `✗ Unexpected voltage at start-up` (E10 `unexpected_live`) | Blocks: `Unexpected voltage on wires at start-up. Check wiring with a meter. Nothing will run until it's fixed.` Single heat wire: `Unexpected voltage on wires at start-up (possibly the low-limit). Check wiring with a meter. Nothing will run until it's fixed.` Never tells anyone to swap wires. A single wire clears by itself if its voltage stops (control-spec §2.3.2) |
+| Voltage on every loaded terminal at start-up | — | `✗ Unexpected voltage at start-up` (E10 `unexpected_live`) | Blocks: `Unexpected voltage on wires at start-up. Check wiring with a meter. Nothing will run until it's fixed.` Single heat wire: `Unexpected voltage on wires at start-up (possibly the low-limit). Check wiring with a meter. Nothing will run until it's fixed.` Never tells anyone to swap wires. Scope `single_first` clears by itself when that wire reads off, with no low-limit history (the release doesn't prove a cause); scope `multiple` needs the installer |
 
+- **Cooling equipment (installer, Settings › Wiring):** `Y1 load:
+  Contactor (tested type) · Electronic · Not known` (default `Not known`)
+  and `Compressor restart protection: Verified · Not verified`. Help line:
+  `Unless both the board and this load are qualified, heat waits up to 5
+  min after a restart so the compressor's rest time is kept.` No user
+  sees these.
 - The check closes no output. Each output's switch is first proven on its
   first real call (terminal sense confirms it); a failure then is E1/E2/E3
   `Output not responding` (§4.14.3).
@@ -1100,6 +1137,11 @@ thermostat's sensors.`
   heat waits up to 5 minutes so the cooling equipment's rest time is
   respected first.` Sun Peaks: its 10 min rest time already applies; no
   extra line. Not an error, never pushed.
+- The same gate applies to **every** master close while it is on, also
+  after an output check or a released start-up fault. Outside start-up the
+  band reads `◔ Heat resumes shortly · compressor rest` (Details: `Heat
+  resumes in about N min.`). The UI uses `Starting up` only for the first
+  wait after its own boot (N8).
 - The setpoint is shown as set; a hold never rolls it back.
 - Demand profile: only timers the demand profile defines; no compressor
   timers. Every hold reason's words are in §8.4.
@@ -1291,6 +1333,14 @@ G:
   another installer fault (E2, E4, E6, E7, E8, E10) or a protective stop.
   Band `⚠ Thermostat calls stopped · heat output stuck on`; Details names
   the veto. In safe mode the heat call continues only with no veto.
+- **Unclear reading (path B):** an unrequested W1/Y1 that reads unclear is
+  treated as possibly powered; the master opens after up to 2.3 s. A
+  running call continues meanwhile and nothing affirmative is shown. If
+  it is still unclear with the master open: kind `unresolved`, cause
+  `ambiguous`, line 2 `The thermostat couldn't read <T> clearly enough to
+  tell.`
+- **Found at the master close** (`found_at` = proof): Details adds `Found
+  when the master switch closed; the start-up check couldn't see it.`
 - **A half-wave stuck switch** (class `HALF_POS`/`HALF_NEG`) uses the same
   stuck-on text.
 
@@ -1363,7 +1413,7 @@ when it ends.` Next step: `No action needed now. If this card changes to
 "stuck on" or "from outside", contact the installer.` It is replaced (not
 stacked) by the refined E3 card.
 
-#### 4.14.3 Alert list (control-spec v13.1 §5.3)
+#### 4.14.3 Alert list (control-spec v13.4 §5.3)
 
 | Code | Title | Severity | What still works | Clears |
 |---|---|---|---|---|
@@ -1389,16 +1439,15 @@ stacked) by the refined E3 card.
 | A20 | Heat wire powered from outside | info / warning (§4.14.2) | Heat from the outside feed, fan; cooling held | AUTO |
 | A21 | Low-limit not confirmed | warning | Everything | When confirmed |
 | E1 / E2 / E3 `stuck_on` | Heat / Cooling / Fan output stuck on | alarm | Per §4.14.1 | Installer |
-| E1 / E2 / E3 `unresolved` | Heat / Cooling / Fan output may be stuck on | alarm | As `stuck_on` (§4.14.1) | Installer |
-| E1 / E2 / E3 `half_output` | Heat / Cooling / Fan output faulty | alarm | Other channels; line 2 `The <heat> switch only half works, so <heat> calls are stopped. The equipment's relay may chatter.` | Reset; installer on the 3rd in 7 days |
-| E1 / E2 / E3 `ambiguous` | Heat / Cooling / Fan output reading unclear | alarm | Other channels; line 2 `The thermostat can't read <W1> clearly, so it stopped the <heat> call.` (G: alarm only, the fan keeps working) | Reset; installer on the 3rd in 7 days |
-| E1 / E2 / E3 `not_responding` | Heat / Cooling / Fan output not responding | alarm | Other channels (cooling held if the fan output fails) | Reset; installer on the 3rd in 7 days |
+| E1 / E2 / E3 `unresolved` | Heat / Cooling / Fan output may be stuck on | alarm | As `stuck_on` (§4.14.1); line 2 by `cause` (`backfeed`, `ambiguous`) | Installer |
+| E1 / E2 / E3 `not_responding` | Heat / Cooling / Fan output not responding | alarm | Other channels (cooling held if the fan output fails). Line 2 by `cause`: `no_output` `The <heat> call isn't reaching <W1>, so <heat> calls are stopped.`; `half_output` `The <heat> switch only half works, so <heat> calls are stopped. The equipment's relay may chatter.`; `ambiguous` `The thermostat can't read <W1> clearly, so it stopped the <heat> call.` | Reset; installer on the 3rd in 7 days |
 | E1 / E2 / E3 `open` | Heat / Cooling / Fan wire not connected | alarm | Other channels | Reset; installer on the 3rd in 7 days |
 | E2 / E3 `ext_energised` | Cooling / Fan wire on from outside | alarm | Per §4.14.2 | Installer |
 | E3 `unrequested` | Fan on without a request | alarm | Everything; the running call continues | AUTO (refined or cleared) |
 | E4 `F_WDT_SELFTEST`, `F_ARM_STUCK` | Safety watchdog check failed | alarm | Nothing: `Thermostat calls stopped` | Installer |
 | E4 `F_WDT_LATCH` | Reset-cause record unreliable | warning | Everything (restart reasons may be wrong) | OK |
 | E5 | Output check fault · state unknown | alarm | Nothing: `? Output state unknown` | Reset; installer on the 3rd in 7 days |
+| E5 `sense_ref` | Wiring sense fault | alarm | Nothing: `Thermostat calls stopped`; every terminal `? state unknown`. Line 2 `The thermostat can't trust its wire readings, so it stopped every heating and cooling call.` Next step `Service needed. Contact the installer and quote E5.` | Per the E5 row |
 | E6 | Power-loss detector fault | alarm | Nothing | Installer |
 | E7 `stuck_open` | Master switch not closing | alarm | Nothing | Installer |
 | E7 `stuck_closed` | Master switch can't open | alarm | Everything, but a stuck output couldn't be cut | Installer |
@@ -1613,8 +1662,9 @@ otherwise, restarts, factory-resets or touches any output.
 Release early: `Cancelled · nothing changed`. Done: `PINs cleared`, new
 installer PIN forced, warning A17 `PINs reset with the reset button` raised.
 
-**Every power-up starts dark for about 2–3 s** (the boot watchdog self-test
-deliberately resets the controller once, about 2 s), then shows `Starting
+**Every power-up and every planned restart (update, Settings) starts dark
+for about 2–3 s** (the boot watchdog self-test deliberately resets the
+controller once, about 2 s), then shows `Starting
 up`, then Home with the start-up wait (§4.11; on Mercer Island heat may
 read `◔ Starting up · heat resumes shortly` for up to 5 min). A user switching the breaker
 back on sees a short dark gap; that is normal and Details on the power
@@ -1727,7 +1777,7 @@ mode and setpoint only.)
 
 ---
 
-## 8. Mapping onto the control spec (v13.1)
+## 8. Mapping onto the control spec (v13.4)
 
 ### 8.1 Rules
 
@@ -1756,11 +1806,11 @@ mode and setpoint only.)
 | | `dc_injected` | `Bench power` chip on Home |
 | `terminals` | set ⊆ {W1, Y1, G} | Modes and controls shown per §4.3–4.4; no G: no fan anywhere |
 | `master` | `closed` | — |
-| | `check{stuck_check}`, `check{recheck}`, `check{daily_test}` | ≤ 1 s: intent-only band (`◌ … call sent` / `○ Not calling`), Diagnostics `checking` (§4.0) |
+| | `check{stuck_check}`, `check{recheck}`, `check{daily_test}` | Intent-only band (`◌ Checking outputs`, §4.0), Diagnostics `checking` |
 | | `open{fault}` | Carried by the E1/E2 card (`The master switch is open.`) |
 | | `open{ac_loss}` | — (screen dark, §3.6); HA terminals `power interrupted` |
 | | `open{arm}` | `Starting up` (boot hold and self-test) |
-| | `admitting` | Heat wanted: `◔ Starting up · heat resumes shortly` (§4.11, `R_ADMISSION`); otherwise — |
+| | `admitting` | Heat wanted: first wait after boot `◔ Starting up · heat resumes shortly`; otherwise `◔ Heat resumes shortly · compressor rest` (§4.11, `R_ADMISSION`); nothing wanted: — |
 | | `probing`, `proving` | ≈ 0.25 s each: intent-only band, Diagnostics `checking` |
 | | `closed{heat_on_master}` | Call band per §8.3; card §4.14.1 |
 | `sense` | `qualified` | — |
@@ -1809,7 +1859,7 @@ mode and setpoint only.)
 | `HELD` | condition reason | `⏸ <Heating/Cooling/Fan> held · <reason>` (§8.4), no time |
 | `CALLING` | `on_confirmed` (`drv` = 1, `out = live`, `src = thermostat`) | `● Calling for heat / cooling / fan` |
 | | `out = bench` | `◌ <Heat> call sent · can't confirm` (bench) |
-| | `out = unknown` (blanking) or `src = checking` | `◌ <Heat> call sent` (intent only; §4.0) |
+| | `out` ∈ {`unknown`, `ambiguous`}, `src = checking` or sense unqualified | `◌ <Heat> call sent` (intent only; §4.0) |
 | | `out = no_ac` | — (screen dark); HA `power interrupted` |
 | | other | Per §8.5 |
 | `ENDING` | `on_confirmed` | `◔ Ending · heat call ends in about N min` |
@@ -1837,7 +1887,7 @@ veto.
 | Reason | Kind | Words (after `Waiting · … call in about N min` or `… held ·`) |
 |---|---|---|
 | `R_BOOT` | timer | `· after restart` |
-| `R_ADMISSION` | timer (`remaining_s`) | Replaces the `Waiting` form: `◔ Starting up · heat resumes shortly` (no countdown in the band); Details `Heat resumes in about N min` (§4.11) |
+| `R_ADMISSION` | timer (`remaining_s`) | Replaces the `Waiting` form: first wait after boot `◔ Starting up · heat resumes shortly`, otherwise `◔ Heat resumes shortly · compressor rest` (no countdown in the band); Details `Heat resumes in about N min` (§4.11) |
 | `R_MIN_OFF` | timer | `(compressor rest)` (Y1 direct), `(furnace rest)` (W1 direct), `(rest time)` (demand); with `cause`, a suffix inside the brackets: `call_end` none; `boot` `· after restart`; `power_dip` `· after power dip`; `protective_stop` `· after a protective stop`; `fault` `· after an output problem` (also the end of an outside feed, or trust regained). No `cause`: no suffix |
 | `R_CHANGEOVER` | timer | `(changeover from heating / cooling)` |
 | `R_CYCLES` | timer | `(start limit)`; Details `Too many compressor starts this hour.` |
@@ -1845,7 +1895,7 @@ veto.
 | `R_FAULT` | condition | Shown as `FAULTED` (§8.3) or the all-scope fault line |
 | `R_NO_AC` | condition | `24 V low` |
 | `R_OTHER_ON` | condition | `heat wire still on` / `cooling wire still on` |
-| `R_CHECKING` | condition (≤ 1 s) | `○ Not calling` (intent only); never `Calling` |
+| `R_CHECKING` | condition | `◌ Checking outputs` (intent only); never `Calling` |
 | `R_W1_EXTERNAL` | condition | `heat wire powered from outside` |
 | `R_Y1_EXTERNAL` | condition | `cooling wire on from outside` |
 | `R_NO_TEMP` | condition | `no temperature reading` |
@@ -1866,12 +1916,12 @@ installer word in brackets):
 | `out` | Rendering |
 |---|---|
 | `full` | No word by itself; the word comes from `call` and `src` (`powered`) |
-| `half_pos` / `half_neg` | Counts as powered; no word by itself; requested → E1–E3 `half_output` (`powered · half-wave`) |
+| `half_pos` / `half_neg` | Counts as powered; no word by itself; requested → E1–E3 `not_responding` cause `half_output` (`powered · half-wave`) |
 | `off` | — (`connected`); with `drv` = 1 see `src = not_responding` |
 | `open` | Configured, master closed: E1/E2/E3 `open` `<Heat> wire not connected`. Not configured: — (`not connected`) |
-| `ambiguous` | `? <Heat> output state unknown`; never off or calling; 2 s → E1–E3 `ambiguous` or the stuck-on check (`unknown`) |
+| `ambiguous` | Intent only (§4.0); never off or calling (`unknown`). Requested → E1–E3 `not_responding` cause `ambiguous`; unrequested W1/Y1 for `T_AMB` (2.0 s, ≤ 2.3 s) → the stuck-on check (path B); every terminal with `F_SENSE_REF` → E5 `sense_ref` |
 | `no_ac` | Screen dark; HA and Diagnostics `power interrupted`; never off, confirmed off or calling |
-| `unknown` | Within `T_BLANK` of a command: intent only (`◌ … call sent` / `○ Not calling`), Diagnostics `checking`. Otherwise `? <Heat> output state unknown` (`unknown`) |
+| `unknown` | Blanking after a command (power's `NO_AC` for that reason; **not** `Power interrupted`), checking, probing, proving: intent only (§4.0), Diagnostics `checking`. Sense unqualified for longer: `? <Heat> output state unknown` (`unknown`) |
 | `not_present` | Hidden |
 | `bench` | `◌ … call sent · can't confirm` |
 
@@ -1883,9 +1933,9 @@ line, never folded into the call word):
 | `none` | — |
 | `thermostat` | With `drv` = 1 and `out = full` (`on_confirmed`): `Calling for …` / `Ending` |
 | `unrequested` | — (≤ 1 s, then the check); G: E3 `Fan on without a request` |
-| `checking` | Intent only (≤ 0.5 s; §4.0); Diagnostics `checking` |
+| `checking` | Intent only (§4.0); Diagnostics `checking` |
 | `stuck_on` | §4.14.1 |
-| `unresolved` | §4.14.1 kind `unresolved` (`… may be stuck on`) |
+| `unresolved` | §4.14.1 kind `unresolved` (`… may be stuck on`), cause `backfeed` / `ambiguous` |
 | `external` | §4.14.2: W1 A20 `Heat wire powered from outside the thermostat (possibly the low-limit)`; Y1 E2; G E3 |
 | `not_responding` | E1/E2/E3 `not_responding` |
 | `unknown` | No source line; the word comes from `out` |
@@ -1934,8 +1984,10 @@ During `no_ac` every `Measured` cell reads `power interrupted` and
 | | `panic` | `software error`; counts toward A12 | diagnostic |
 | | `task_wdt` | `screen stopped responding`; counts toward A12 | diagnostic |
 | | `brownout` | `24 V dip (brown-out)` | diagnostic |
-| | `ota` | `update` | diagnostic |
+| | `ota` | `update` (≈ 2 s longer: a deliberate watchdog reset follows) | diagnostic |
 | | `user` | `restarted from Settings` | diagnostic |
+| | `wdo_follow = true` | Details adds `· followed by the watchdog check` to the reason above; not counted as a safety watchdog | diagnostic |
+| | log `wdt_latch_at_por` | Diagnostics log only | diagnostic |
 | | `unexplained` | `unexplained restart`; counts toward A12 | diagnostic |
 
 HA never shows "dark"; with no session it shows unknown/offline, never
@@ -1974,7 +2026,7 @@ HA never shows "dark"; with no session it shows unknown/offline, never
 | R–C | `present{v}` | `✓ 24 V present (26.1 V)` | — |
 | | `low{v}` | `! 24 V low (17.9 V) · check the C wire` | May finish |
 | | `absent` | `✗ No 24 V between R and C` (E10 `absent`) | Blocks |
-| | `swapped` (spec name; to be renamed) | `✗ Unexpected voltage at start-up` (E10 `unexpected_live`); single heat wire adds `(possibly the low-limit)` | Blocks |
+| | `unexpected_live` | `✗ Unexpected voltage at start-up` (E10 `unexpected_live`); scope `single_first` on W1 adds `(possibly the low-limit)` | Blocks |
 | per terminal | `wire_seen` | `✓ wire seen` | — |
 | | `no_wire_seen` | `✗ no wire seen` + fix text | Blocks |
 | | `wire_seen_not_set_up` | `! wire seen, not set up` | Blocks |
@@ -2054,6 +2106,16 @@ low-limit)` on W1) and shows one message otherwise.
 
 **v10.5 spec-text notes** (for firmware):
 
+**v10.6:** N6 and N7 are closed by control-spec v13.3 (`F_UNEXPECTED_LIVE`;
+`lost` = `Power interrupted`, W1/G riding through). New note:
+
+- **N8 `R_ADMISSION` cause.** The gate now applies to every close, not only
+  start-up. The UI says `Starting up` only for the first wait after its own
+  boot; a `cause` field (`boot`, `ac_return`, `check`, `release`) on
+  `R_ADMISSION` would let screen, HA and ntfy share one word.
+
+Closed v10.5 notes, for reference:
+
 - **N6** rename `F_RC_SWAPPED` / E10 `rc_swapped` (e.g. `F_UNEXPECTED_LIVE`
   / `unexpected_live`) and drop the `certain` text `R and C appear
   swapped`; the R–C wiring-check result `swapped` likewise.
@@ -2075,7 +2137,7 @@ These need a physical prototype and a person. None is met yet.
 | Contrast | Primary ≥ 7 : 1, secondary ≥ 4.5 : 1 |
 | Night | The night cap doesn't visibly light the hallway |
 | Frozen screen | Control task halted on the bench: `Thermostat not responding` within 5 s; MCU halted: watchdog reset, panel dark until a fresh frame; no lit "Calling" left |
-| Stuck on | Bench switch shorted (simulated) per channel: the §4.14.1 card within about 2 s; W1 with heat wanted shows `Heat call continues`; Y1 stops every call; G leaves heat and cooling working, and cooling starts on the stuck fan |
+| Stuck on | Bench switch shorted (simulated) per channel: the §4.14.1 card within about 1 s (up to about 3 s through an unclear reading, path B); W1 with heat wanted shows `Heat call continues`; Y1 stops every call; G leaves heat and cooling working, and cooling starts on the stuck fan |
 | Outside power | W1 energised from a bench "low-limit" switch: A20 info line, cooling held, no fault card while the room is cold; warning above 10 °C after 10 min. Y1 energised: E2, heat held, fan works. G energised during a heat call: E3 `Fan on without a request`, the call continues, the card is refined after it |
 | Power lost | 24 V removed for 0.5 s during a cooling call: cooling stops, heat and fan continue, rest countdown `· after power dip`, no A5 card; a 4th dip in 24 h shows A5. Removed for > 1 s: every output off (scope trace), backlight off, last gasp received by an HA test instance (`Power lost at …`); return before the cell runs out: no restart, `off for N s`; return after: `Off for up to N min` after sync |
 | Wiring check | Each §8.9 row produced on a bench load (missing G, extra wire, R–C absent, W1 live from outside); finishing blocked where stated |
