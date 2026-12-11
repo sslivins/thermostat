@@ -89,10 +89,13 @@ Conventional thermostat practice (lead ruling, Gate 1 rescope 2026-12-10):
 the thermostat makes calls; the equipment keeps its own safety controls.
 
 - **Heat/cool interlock:** a hardware lockout in the drive logic prevents
-  driving W1 and Y1 together, and firmware enforces the same rule. A shorted
+  driving W1 and Y1 together: if both drives are asserted (firmware bug, hang,
+  stuck or shorted MCU pin), both outputs stay off (Stefan, 2026-12-10).
+  Firmware enforces the same rule. A shorted
   output switch is a single fault that the lockout cannot prevent; it is
   detected by terminal sense within about 1 s, alarmed (device, HA, ntfy), and
-  firmware opens the R-feed master switch if one is fitted.
+  firmware or the watchdog opens the **required** R-feed master switch, a
+  solid-state series switch that de-energises all outputs.
 - Direct-equipment profile: compressor minimum off and minimum run time in
   firmware. Demand-signal profile: no plant protection (owned upstream).
 - Outputs go to a defined off state on reset, brown-out, loss of 24 VAC or
