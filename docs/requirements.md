@@ -61,7 +61,7 @@ sites) as a backstop; at Sun Peaks it is not expected to trigger.
    W1 and G may stay driven through gaps up to 1.0 s; every thermostat-fed call de-energised ≤ 2.0 s
    after loss at the thermostat input while R is live (AC-present detector, enforced in hardware; an
    external low-limit feed is outside this; a hardware-only backup bound of ≤ 2.6 s applies if the
-   AC-present detector itself fails). Guaranteed operation at ≥ 17.5 VAC at the thermostat. The logic and radio ride through
+   AC-present detector itself fails). Guaranteed operation at ≥ 17.5 VAC at the thermostat (AC-fail thresholds sit below this with margin). The logic and radio ride through
    on a supercap hold-up (about 15 F; sized by power-architecture) that **guarantees** the state-persist
    step plus one HA last-gasp event with ≥ 25 % of starting energy in reserve at the worst corner
    (cold, end of life, low line, capacitance-estimate error); ntfy is sent only if energy remains
@@ -87,7 +87,10 @@ sites) as a backstop; at Sun Peaks it is not expected to trigger.
    was the intent of his earlier "high quality" comment). One isolated
    solid-state AC switch per output (W1, Y1, G), back-to-back MOSFETs with an
    isolated gate driver, plus a solid-state R-feed master switch, rated for a 24 VAC inductive load up to 1 A
-   continuous with inrush. No relays. Each load terminal has voltage sense for
+   continuous with inrush. No relays. Supported loads: relay/contactor/valve coils and electronic
+   inputs up to 47 kΩ with pickup ≥ 3.6 V peak (power-architecture envelope E1–E3); higher-impedance
+   electronic inputs need an installer bleed resistor. A terminal is reported off only when its
+   reading is below any supported load's pickup with margin. Each load terminal has voltage sense for
    the commissioning wiring check and for stuck-on / stuck-off detection.
    Open-wire detection at idle: per terminal as stated in power-architecture
    (terminal sense); where a terminal cannot be checked at idle, by the
