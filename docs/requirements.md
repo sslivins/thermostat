@@ -82,8 +82,12 @@ sites) as a backstop; at Sun Peaks it is not expected to trigger.
    isolated gate driver, plus a solid-state R-feed master switch, rated for a 24 VAC inductive load up to 1 A
    continuous with inrush. No relays. Each load terminal has voltage sense for
    the commissioning wiring check and for stuck-on / stuck-off detection.
-   Open-wire detection: W1 and G at idle where the sense allows; Y1 by the
-   commissioning cooling test and the "cooling call not cooling the room" alert.
+   Open-wire detection at idle: per terminal as stated in power-architecture
+   (terminal sense); where a terminal cannot be checked at idle, by the
+   commissioning test and the "call not effective" alert. Terminal status
+   keeps intent (what was commanded), voltage evidence (what was measured) and
+   inferred source separate; a terminal is reported confirmed off only on
+   qualified sense, never from AC loss alone.
 
 ## Safety and protection
 
@@ -122,7 +126,13 @@ the thermostat makes calls; the equipment keeps its own safety controls.
     pending Stefan). Its set point sits below the
     firmware frost floor. It is outside the device and not self-tested; the
     device may show W1 activity it did not call (terminal sense) as
-    information only.
+    information only; outside W voltage identifies neither the low-limit nor
+    actual heat.
+    **Limits (stated, accepted):** the low-limit covers thermostat failure,
+    removal and a cut thermostat cable. It does **not** cover loss of the
+    shared equipment 24 V (transformer, fuse, or a short that takes it out),
+    nor equipment failure. Those are covered only by independent alerts and a
+    named responder.
   - **Independent monitoring:** the Home Assistant integration alerts when any
     thermostat is offline longer than a set time, or when an independent room
     sensor (e.g. Shelly BLU) reads below the cold threshold.
@@ -133,7 +143,8 @@ the thermostat makes calls; the equipment keeps its own safety controls.
     detection needs an outside observer (HA, or a ntfy-side heartbeat check).
   - **Field recovery:** installation docs describe the low-limit and a manual
     heat override at the zone controller (a labelled R–W switch) and recommend
-    one spare thermostat at multi-zone sites.
+    one spare thermostat at multi-zone sites. Each site names a responder who
+    receives the independent alerts and can attend.
   - **Room-air envelope:** the 5 °C frost floor is provisional until bench TH3
     measures the enclosure offset, sensor error and gradients, and the floor is
     verified after trim.
@@ -143,7 +154,14 @@ the thermostat makes calls; the equipment keeps its own safety controls.
     transformer with VA headroom for all thermostats on it, the manual R–W
     override exists, and offline/cold alerts are proven to arrive through an
     observer independent of the thermostat (a dead thermostat cannot send
-    ntfy). Offline means unknown, not unpowered.
+    ntfy). Offline means unknown, not unpowered. Field qualification of the
+    low-limit (exact part, contact minimum load at the equipment input,
+    tolerance, hysteresis, coldest-point placement, threshold ordering below
+    the thermostat floor with sensor and mounting error, same-transformer
+    wiring, behaviour with a concurrent external W and cooling call per
+    equipment profile, and a thermostat-removed / cable-open demonstration)
+    is part of the hold; setup confirmation on the device or bench tests
+    alone do not lift it.
 
 ## Open
 
