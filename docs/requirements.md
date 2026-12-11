@@ -60,15 +60,18 @@ sites) as a backstop; at Sun Peaks it is not expected to trigger.
    The device never assumes a C wire from a voltage reading alone. On loss of 24 VAC: Y off at once;
    W1 and G may stay driven through gaps up to 1.0 s; every thermostat-fed call de-energised ≤ 2.0 s
    after loss at the thermostat input while R is live (AC-present detector, enforced in hardware; an
-   external low-limit feed is outside this). Guaranteed operation at ≥ 17.5 VAC at the thermostat. The logic and radio ride through
-   on a supercap hold-up (12 F, with an energy admission rule so the last gasp keeps ≥ 25 % reserve at
-   cold/end of life; radio transmit limited to ≤ 50 % of any 10 s window) long enough for one
+   external low-limit feed is outside this; a hardware-only backup bound of ≤ 2.6 s applies if the
+   AC-present detector itself fails). Guaranteed operation at ≥ 17.5 VAC at the thermostat. The logic and radio ride through
+   on a supercap hold-up (15 F, budgeted with ≥ 25 % reserve from the start of hold-up at cold/end of
+   life, including the state-persist step; ≥ 3.5 s of last-gasp publishing at the worst corner) long enough for one
    last-gasp alert (HA first, then ntfy best effort, backlight off), then shut down in order. When AC
    returns, outputs re-sequence with compressor minimum-off counted from the latest plausible dropout
    (AC return, end of an outside Y1 feed, or recovery of trustworthy sense), never from the loss.
    v1 limits: no heat-pump heating (O/B), no multi-stage, single transformer only.
-   Input power from R–C: at most **4.5 VA RMS over any 10 s window, with peaks ≤ 6.7 VA for ≤ 200 ms**
-   (predicted 2.06 VA steady, 4.26 VA worst case; provisional until bench P1). No relay coils are fed
+   Input power from R–C: at most **4.5 VA RMS with no AC return in progress, ≤ 4.7 VA with one return
+   (supercap recharge), peaks ≤ 6.7 VA for ≤ 200 ms**, budgeted at 100 % radio airtime (predicted
+   4.26 VA worst case at PF ≥ 0.63; provisional until bench P1). Radio transmit power and rate are
+   also capped in the radio stack as defence in depth. No relay coils are fed
    from the thermostat, so the call state does not change input power. Each site must check
    its transformer VA against all thermostats on it (Sun Peaks: 5 units).
 8. Status shown on the device and in Home Assistant describes what the
