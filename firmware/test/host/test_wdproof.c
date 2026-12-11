@@ -1,4 +1,5 @@
 /* Boot watchdog/ARM proof (§5.5; power §5.6), kick policy (§1.3), attribution. */
+#include <stdio.h>
 #include <string.h>
 
 #include "sim.h"
@@ -247,6 +248,118 @@ static void test_flag_commit_durable_1201_never_passes(void) {
   TEST_ASSERT_FALSE(S.hw.arm && W.state == CC_WDP_PASS);
 }
 
+/* Round 2 F1: WDO before, during (torn) and after each durable write of a
+ * proof attempt, with valid copies of an earlier attempt's flag and
+ * confirmation in the other A/B slots. A pass needs this attempt's flag and
+ * its own confirmation; nothing stale, torn or unmatched enables ARM, and
+ * every failed attempt stays counted and logged. */
+static void cut_matrix(bool torn) {
+  /* baseline: how many slot writes boot B makes when nothing is cut */
+  setUp();
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON));
+  S.hw.arm = false;
+  const unsigned w0 = S.hw.nwrites;
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+  const int nb = (int)(S.hw.nwrites - w0);
+  TEST_ASSERT_TRUE(nb >= 3); /* count, flag, confirmation */
+  /* lost: cut after write n < nb (a later write is lost); torn: write n tears */
+  const int nmax = torn ? nb : nb - 1;
+  for (int n = 1; n <= nmax; n++) {
+    setUp();
+    /* attempt 1 completes to the confirmation (valid F1 + C1 in NVS) */
+    TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON));
+    /* MCU-only reset: boot B (interrupted -> attempt 2), cut at write n */
+    S.hw.arm = false;
+    if (torn) S.hw.tear_write = n;
+    else S.hw.reset_after_writes = n;
+    const cc_wdp_state_t sb = cc_wdp_boot(&W, &S.hal, CC_RST_OTHER);
+    const bool cut = S.hw.power_cut;
+    S.hw.tear_write = S.hw.reset_after_writes = 0;
+    S.hw.power_cut = false;
+    /* the WDO (unplanned, or the proof's own) */
+    wdo_fires();
+    S.now = 0;
+    S.hw.nlog = 0;
+    const cc_wdp_state_t sc = cc_wdp_boot(&W, &S.hal, CC_RST_OTHER);
+    if (!cut) {
+      /* every write of boot B landed: its own flag/confirmation pass */
+      TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, sb);
+      TEST_ASSERT_EQUAL(CC_WDP_PASS, sc);
+      continue;
+    }
+    char msg[48];
+    snprintf(msg, sizeof(msg), "%s at write %d", torn ? "torn" : "lost", n);
+    TEST_ASSERT_NOT_EQUAL_MESSAGE(CC_WDP_PASS, sc, msg);
+    if (sc != CC_WDP_FAILED) {
+      /* a new counted attempt: never a recovered budget */
+      TEST_ASSERT_TRUE_MESSAGE(W.attempts >= 2, "attempt counted");
+    }
+    /* logged: an invalid/late flag, an unplanned WDO or an NVS failure */
+    TEST_ASSERT_TRUE(W.flag_invalid || W.flag_late || W.episodes_unplanned || sc == CC_WDP_FAILED);
+  }
+}
+static void test_r2_f1_cut_matrix_lost(void) { cut_matrix(false); }
+static void test_r2_f1_cut_matrix_torn(void) { cut_matrix(true); }
+
+/* Round 2 F1: a reset at the cleanup boundary of a pass (after the flag
+ * erase, before the attempts reset) never passes twice on one flag. */
+static void test_r2_f1_cleanup_cut(void) {
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON));
+  wdo_fires();
+  S.hw.reset_after_erases = 1; /* the flag erase lands, nothing after it */
+  (void)cc_wdp_boot(&W, &S.hal, CC_RST_OTHER);
+  S.hw.power_cut = false;
+  S.hw.reset_after_erases = 0;
+  wdo_fires();
+  S.hw.arm = false;
+  TEST_ASSERT_NOT_EQUAL(CC_WDP_PASS, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+}
+
+/* Round 2 F4: an unreadable flag is not a torn flag: distinct log, fail
+ * closed, no ARM_SET. */
+static void test_r2_f4_flag_unreadable_fails_closed(void) {
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON));
+  wdo_fires();
+  S.hw.read_io[CC_KEY_WD_FLAG * 2] = true;
+  const unsigned arms = S.hw.pulses[CC_PIN_ARM_SET];
+  TEST_ASSERT_EQUAL(CC_WDP_FAILED, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+  TEST_ASSERT_EQUAL(CC_WDF_NVS, W.fail);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_WD_FLAG_UNREADABLE, CC_PR_IO));
+  TEST_ASSERT_EQUAL_UINT(arms, S.hw.pulses[CC_PIN_ARM_SET]);
+}
+
+/* Round 2 F4: a CRC-valid PROOF_ATTEMPTS out of range (255 would wrap to 0
+ * on increment) is an NVS failure, never a fresh budget. */
+static void test_r2_f4_attempts_out_of_range(void) {
+  cc_wd_att_t a;
+  memset(&a, 0, sizeof(a));
+  a.attempts = 255;
+  TEST_ASSERT_EQUAL(CC_PR_OK, cc_rec_write(&S.hal, CC_KEY_WD_ATTEMPTS, CC_WD_ATT_SCHEMA, &a, sizeof(a)));
+  S.hw.wdt_rst = true;
+  TEST_ASSERT_EQUAL(CC_WDP_FAILED, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+  TEST_ASSERT_EQUAL(CC_WDF_NVS, W.fail);
+  TEST_ASSERT_EQUAL_UINT(0, S.hw.pulses[CC_PIN_ARM_SET]);
+  a.attempts = CC_WD_MAX_ATTEMPTS + 1;
+  setUp();
+  TEST_ASSERT_EQUAL(CC_PR_OK, cc_rec_write(&S.hal, CC_KEY_WD_ATTEMPTS, CC_WD_ATT_SCHEMA, &a, sizeof(a)));
+  S.hw.wdt_rst = true;
+  TEST_ASSERT_EQUAL(CC_WDP_FAILED, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+  a.attempts = 1;
+  a.confirmed = 7; /* not a boolean */
+  setUp();
+  TEST_ASSERT_EQUAL(CC_PR_OK, cc_rec_write(&S.hal, CC_KEY_WD_ATTEMPTS, CC_WD_ATT_SCHEMA, &a, sizeof(a)));
+  S.hw.wdt_rst = true;
+  TEST_ASSERT_EQUAL(CC_WDP_FAILED, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+}
+
+/* Round 2 F3: read_pin is required; without it ARM is never set. */
+static void test_r2_f3_no_read_pin_no_arm(void) {
+  S.hal.read_pin = NULL;
+  TEST_ASSERT_EQUAL(CC_WDP_FAILED, cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON));
+  TEST_ASSERT_EQUAL(CC_WDF_SELFTEST, W.fail);
+  TEST_ASSERT_EQUAL_UINT(0, S.hw.pulses[CC_PIN_ARM_SET]);
+}
+
 /* Finding 1: an on-time flag whose confirmation never lands (WDO or power
  * cut right after the flag write) is not evidence. Independent of cleanup:
  * nothing after the flag write lands. */
@@ -318,28 +431,70 @@ static void test_flag_erase_loses_access(void) {
   TEST_ASSERT_EQUAL(CC_WDF_NVS, W.fail);
 }
 
-/* Q-FW-11 / finding 8: AC_FAIL stuck 1 under the real cadence. Kicks are
- * withheld while waiting, so a WDO resets the MCU every <= 1.84 s; the wait
- * is carried across those boots and the ruled outcome is F_AC_SENSE (not
- * F_WDT_SELFTEST from exhausted attempts). */
-static void test_ac_fail_stuck_across_wdos(void) {
+/* Q-FW-11 / finding 8, round 2: AC_FAIL stuck 1 under the real cadence.
+ * Kicks are withheld while waiting, so a WDO resets the MCU; the wait is
+ * carried across those boots and the ruled outcome is F_AC_SENSE. Round 2:
+ * the bound holds against one elapsed wall clock that includes the
+ * uncheckpointed tail, the WDO low time (tRST max) and the boot latency;
+ * WDOs at any phase (late, or early MCU-only resets) still make progress. */
+static void ac_stuck_wall(cc_ms_t boot_lat, cc_ms_t wdo_at, cc_ms_t *wall_fail, int *boots_out) {
   S.w.ac_fail = true;
+  S.now = boot_lat;
+  cc_ms_t wall = 0; /* wall time since the deferral began (this boot's boot_lat) */
   cc_wdp_state_t st = cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON);
   int boots = 1;
-  while (st == CC_WDP_WAIT_AC && boots < 40) {
-    /* this boot: polled every 10 ms from 100 ms until the WDO at 1840 ms */
-    for (cc_ms_t t = 100; t < 1840 && st == CC_WDP_WAIT_AC; t += 10) st = cc_wdp_poll(&W, &S.hal, t);
-    if (st != CC_WDP_WAIT_AC) break;
+  *wall_fail = -1;
+  while (boots < 200) {
+    cc_ms_t t = boot_lat;
+    for (t = boot_lat + 10; t <= wdo_at && st == CC_WDP_WAIT_AC; t += 10) st = cc_wdp_poll(&W, &S.hal, t);
+    if (st != CC_WDP_WAIT_AC) {
+      *wall_fail = wall + (t - 10 - boot_lat);
+      break;
+    }
+    const cc_ms_t wall_running = wall + (wdo_at - boot_lat); /* last instant the firmware ran */
+    wall += (wdo_at - boot_lat) + CC_WD_TRST_MAX_MS + boot_lat; /* WDO, reset low, next boot */
     wdo_fires();
-    S.now = 0;
+    S.now = boot_lat;
     st = cc_wdp_boot(&W, &S.hal, CC_RST_OTHER);
     boots++;
+    if (st != CC_WDP_WAIT_AC) {
+      /* the 10 s crossed while the MCU was in reset or booting: the first
+       * instant it runs again is the earliest the outcome can be raised */
+      TEST_ASSERT_LESS_THAN_INT64(CC_WD_AC_WAIT_MAX_MS + CC_WD_POLL_MAX_MS, wall_running);
+      *wall_fail = wall;
+      break;
+    }
   }
+  *boots_out = boots;
+  /* Bound: 10 s of wall time, plus at most one dead interval (tRST max and
+   * the boot latency) in which no firmware runs, plus one poll period. */
+  TEST_ASSERT_LESS_OR_EQUAL_INT64(CC_WD_AC_WAIT_MAX_MS + CC_WD_TRST_MAX_MS + boot_lat + CC_WD_POLL_MAX_MS, *wall_fail);
   TEST_ASSERT_EQUAL(CC_WDP_FAILED, st);
   TEST_ASSERT_EQUAL(CC_WDF_AC_SENSE, W.fail);
   TEST_ASSERT_EQUAL_UINT8(1, W.attempts); /* one counted attempt, the failed one */
-  TEST_ASSERT_TRUE(boots >= 6 && boots <= 8); /* >= 10 s of wait at 1.74 s per boot, checkpointed */
   TEST_ASSERT_EQUAL_UINT(0, S.hw.pulses[CC_PIN_ARM_SET]);
+  TEST_ASSERT_EQUAL_UINT(0, S.hw.pulses[CC_PIN_WDI]); /* no pre-proof kicks */
+}
+static void test_ac_fail_stuck_across_wdos(void) {
+  cc_ms_t wall;
+  int boots;
+  ac_stuck_wall(100, 1840, &wall, &boots);
+  TEST_ASSERT_GREATER_OR_EQUAL_INT64(0, wall);
+  TEST_ASSERT_LESS_OR_EQUAL_INT64(CC_WD_AC_WAIT_MAX_MS + 10, wall); /* wall-time bound */
+}
+static void test_ac_fail_stuck_early_resets(void) {
+  cc_ms_t wall;
+  int boots;
+  ac_stuck_wall(150, 400, &wall, &boots); /* resets long before tWDU */
+  TEST_ASSERT_GREATER_OR_EQUAL_INT64(0, wall);
+  TEST_ASSERT_LESS_OR_EQUAL_INT64(CC_WD_AC_WAIT_MAX_MS + 10, wall);
+  TEST_ASSERT_TRUE(boots < 40); /* progress on every cycle */
+}
+static void test_ac_fail_stuck_slow_boot(void) {
+  cc_ms_t wall;
+  int boots;
+  ac_stuck_wall(900, 1840, &wall, &boots); /* boot latency counted too */
+  TEST_ASSERT_GREATER_OR_EQUAL_INT64(0, wall);
 }
 /* Q-FW-11 (lead): AC_FAIL still 1 after 10 s -> failed attempt, F_AC_SENSE. */
 static void test_ac_fail_stuck_10s(void) {
@@ -438,6 +593,14 @@ int main(void) {
   RUN_TEST(test_attempts_unreadable_is_nvs);
   RUN_TEST(test_flag_erase_loses_access);
   RUN_TEST(test_ac_fail_stuck_across_wdos);
+  RUN_TEST(test_ac_fail_stuck_early_resets);
+  RUN_TEST(test_ac_fail_stuck_slow_boot);
+  RUN_TEST(test_r2_f1_cut_matrix_lost);
+  RUN_TEST(test_r2_f1_cut_matrix_torn);
+  RUN_TEST(test_r2_f1_cleanup_cut);
+  RUN_TEST(test_r2_f4_flag_unreadable_fails_closed);
+  RUN_TEST(test_r2_f4_attempts_out_of_range);
+  RUN_TEST(test_r2_f3_no_read_pin_no_arm);
   RUN_TEST(test_ac_fail_stuck_10s);
   RUN_TEST(test_wdo_never_arrives);
   RUN_TEST(test_arm_set_needs_reqs_low);

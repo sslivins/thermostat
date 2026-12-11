@@ -13,6 +13,7 @@
 #include "control_core.h"
 
 #define SIM_SLOTS (CC_KEY__COUNT * 2)
+#define SIM_TWDU_MS 1840 /* TPS3430 tWDU max */
 #define SIM_LOG_MAX 512
 
 typedef struct {
@@ -59,7 +60,15 @@ typedef struct {
   bool pin_stuck_high[CC_PIN__COUNT]; /* read-back of this pin is high whatever is commanded */
   bool drop_arm_on_write;  /* the next slot write clears ARM (ARM falls between probe and edge) */
   int reset_after_writes;  /* > 0: after N more slot writes land, power is cut (later writes/erases are lost) */
+  int tear_write;          /* > 0: the Nth next slot write lands torn (garbage) and power is cut there */
+  int reset_after_erases;  /* > 0: after N more erases land, power is cut */
   bool power_cut;
+  unsigned nwrites; /* slot writes that landed */
+  /* TPS3430 model (opt-in): no WDI edge for SIM_TWDU_MS since the last kick
+   * or reset -> WDO: ARM cleared, WDT_RST latched, drive rail down, reboot */
+  bool wdo_model;
+  cc_ms_t t_wdi;
+  unsigned wdo_count;
   /* invariants */
   unsigned viol_both_high;
   unsigned viol_m_without_resv;

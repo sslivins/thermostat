@@ -22,6 +22,7 @@ if ! command -v cmake >/dev/null 2>&1 && [ -n "${IDF_PATH:-}" ]; then
 fi
 src=components/control_core/src
 bad=0
+ncrash=0
 
 # run NAME EXPECT FILE SED SUITES...
 run() {
@@ -57,10 +58,9 @@ run() {
     return
   fi
   # Harness errors are never a survival (finding 14): every suite must exist,
-  # run, and print its Unity summary. A crash (sanitizer abort, signal) with
-  # no summary is reported as "crashed": it counts as detection only for an
-  # expected kill, and is a mismatch for an expected survivor.
-  local out rc fails=0 crashed=0
+  # run, and print its Unity summary. A sanitizer abort is an attributable
+  # result; a bare crash is reported as "crashed" and is always a mismatch.
+  local out rc fails=0 crashed=0 sanitized=0
   for s in "$@"; do
     if [ ! -x "$work/build/$s" ]; then
       echo "$name: SUITE $s MISSING"
@@ -70,9 +70,14 @@ run() {
     out="$("$work/build/$s" 2>&1)"
     rc=$?
     if ! grep -qE '^[0-9]+ Tests [0-9]+ Failures' <<<"$out"; then
-      crashed=$((crashed + 1))
-      echo "  $name: $s crashed (rc=$rc, no Unity summary)"
-      grep -m2 -E 'runtime error|ERROR: AddressSanitizer' <<<"$out" | sed "s/^/  $name: /"
+      if grep -qE 'runtime error|ERROR: AddressSanitizer' <<<"$out"; then
+        sanitized=$((sanitized + 1))
+        echo "  $name: $s sanitizer abort (rc=$rc)"
+        grep -m2 -E 'runtime error|ERROR: AddressSanitizer' <<<"$out" | sed "s/^/  $name: /"
+      else
+        crashed=$((crashed + 1))
+        echo "  $name: $s crashed (rc=$rc, no Unity summary, no sanitizer report)"
+      fi
     elif grep -q ':FAIL' <<<"$out"; then
       fails=$((fails + 1))
       grep -m3 ':FAIL' <<<"$out" | sed "s/^/  $name: /"
@@ -81,11 +86,20 @@ run() {
       echo "  $name: $s exited $rc with no FAIL line"
     fi
   done
+  # Round 2 finding 12: an attributable failure is a Unity :FAIL or a
+  # sanitizer report. A bare crash is a harness result, reported in its own
+  # category and never counted as a kill.
   local got=survived
-  [ "$fails" -gt 0 ] && got=killed
-  [ "$fails" -eq 0 ] && [ "$crashed" -gt 0 ] && got=crashed
-  if [ "$got" = crashed ] && [ "$expect" = killed ]; then
-    echo "$name: killed by crash (expected killed)"
+  if [ "$fails" -gt 0 ]; then
+    got=killed
+  elif [ "$sanitized" -gt 0 ]; then
+    got=killed-sanitizer
+  elif [ "$crashed" -gt 0 ]; then
+    got=crashed
+  fi
+  ncrash=$((ncrash + crashed))
+  if [ "$got" = killed-sanitizer ] && [ "$expect" = killed ]; then
+    echo "$name: killed by sanitizer report (expected killed)"
     return
   fi
   if [ "$got" = "$expect" ]; then
@@ -130,7 +144,7 @@ run M_daily_test_off killed cc_core.c \
   's#if (!g_busy \&\& cc_core_op_time(c) - c->daily_last_op >= CC_OP_DAY_MS \&\&#if (0 \&\&#' \
   test_core
 run M_daily_not_persisted killed cc_core.c \
-  's#if (verdict != 0) counters_persist(c); /\* Q-FW-30 \*/##' \
+  's#^    counters_persist(c); /\* Q-FW-30 \*/$##' \
   test_core
 run M_daily_test_during_call killed cc_core.c \
   's#  if (calling(w) || calling(y) || w->drv || y->drv) return;#  (void)w; (void)y;#' \
@@ -244,8 +258,85 @@ run M_f7_mask_changed_autolifts killed cc_core.c \
   '/never auto-lifts, even if the old mask/,/gate_dirty/ s#c->gate.ph_installer_only = 1;#c->gate.ph_installer_only = 0;#' \
   test_review
 run M_f8_external_fan_loss_ignored killed cc_core.c \
-  's#: cc_not_energised(c, CC_G))) {#: false)) {#' \
-  test_review
+  's#: (!cc_powered(c, CC_G) \&\& g->out != CC_OUT_NO_AC))) {#: false)) {#' \
+  test_review test_review2
+
+# --- review round 2 (each removes one round-2 fix) ---
+run M_r2_f2_late_kick_no_all_off killed cc_core.c \
+  's#if (!was_late \&\& c->kick.late \&\& !c->wd_off) {#if (0 \&\& !was_late \&\& c->kick.late \&\& !c->wd_off) {#' \
+  test_review2
+run M_r2_f2_window_len_unchecked killed cc_core.c \
+  's#if (len + CC_WIN_LEN_TOL_MS < w || len > w + CC_WIN_LEN_TOL_MS) return false;#(void)len; (void)w;#' \
+  test_review2
+run M_r2_f2_end_not_advancing_ok killed cc_core.c \
+  's#if (c->last_window_t_end != CC_NEVER \&\& f->t_end <= c->last_window_t_end) return false;##' \
+  test_review2
+run M_r2_f2_power_before_frame killed cc_core.c \
+  's#^  frame_install(c, in); /\* round 2 F2.*$##; s#^  power_step(c, in, dt);$#  power_step(c, in, dt);\n  frame_install(c, in);#' \
+  test_review2
+run M_r2_f3_req_m_not_cut killed cc_core.c \
+  's#if (c->master == CC_M_PROVING \&\& c->m_cmd \&\& !c->proof_window_ok \&\& now - c->cl_t0 >= t_proof(c)) {#if (0) {#' \
+  test_review2
+run M_r2_f3_no_ac_after_blank_ignored killed cc_core.c \
+  's#if (c->now - c->cl_t0 >= t_blank(c) \&\& in->v_ac < CC_V_AC_NO_AC) {#if (0) {#' \
+  test_review2
+run M_r2_f3_edge_status_unchecked killed cc_core.c \
+  's#if (!c->hal->read_status || !c->hal->read_status(c->hal->ctx, \&st) || !st.arm || st.ac_fail) edge_ok = false;#(void)st;#' \
+  test_review2
+# Two layers stop a heat_on_master edge after demand is withdrawn: the
+# close veto in master_step and the phase-2 re-check at the edge. Each
+# alone is redundant on the same step's input.
+run M_r2_f3_edge_hom_veto_layer_off survived cc_core.c \
+  's#if (c->ctype == CC_CT_HEAT_ON_MASTER \&\& (hom_phase_veto(c, in) || !heat_wanted(c, in))) edge_ok = false;##' \
+  test_review2
+run M_r2_f3_hom_veto_both_off killed cc_core.c \
+  's#if (c->ctype == CC_CT_HEAT_ON_MASTER \&\& (hom_phase_veto(c, in) || !heat_wanted(c, in))) edge_ok = false;##; s#if (hom_stop_veto(c) || installer_fault_other(c) || !heat_wanted(c, in)) return true;#if (0 \&\& !heat_wanted(c, in)) return true;#' \
+  test_review2
+run M_r2_f3_missing_read_pin_reads_low killed cc_core.c \
+  's#if (!c->hal->read_pin) return true;#if (!c->hal->read_pin) return false;#; /^static bool rb_all_ok/,/^}/ s#^  if (!c->hal->read_pin) return false;$#  if (0) return false;#; s#(!c->hal->read_pin || pin_rd(c, p) != level)#(c->hal->read_pin \&\& pin_rd(c, p) != level)#' \
+  test_review2
+run M_r2_f4_flag_io_is_absent killed cc_wdproof.c \
+  's#^  if (pr == CC_PR_IO) {$#  if (0) {#' \
+  test_wdproof
+run M_r2_f4_att_range_unchecked killed cc_wdproof.c \
+  's#if (a->attempts > CC_WD_MAX_ATTEMPTS || a->late > 1 || a->confirmed > 1 || a->ac_waiting > 1 ||#if (0 ||#' \
+  test_wdproof
+run M_r2_f5_proving_bridges_any killed cc_core.c \
+  's#gap = q == CC_SQ_BLANK \&\& in_blank(c, i) \&\& o != CC_OUT_NO_AC;#gap = in_blank(c, i);#' \
+  test_review2
+run M_r2_f5_no_ac_bridged killed cc_core.c \
+  's#gap = q == CC_SQ_BLANK \&\& in_blank(c, i) \&\& o != CC_OUT_NO_AC;#gap = q == CC_SQ_BLANK \&\& in_blank(c, i);#' \
+  test_review2
+run M_r2_f7_lift_not_durable killed cc_core.c \
+  's#^        c->gate.proof_hold = 1;$#        (void)0;#' \
+  test_review2
+run M_r2_f9_daily_late_window_ok killed cc_core.c \
+  's#c->frame.t_end <= c->chk_t0 + CC_DAILY_TEST_MS) {#1) {#' \
+  test_review2
+run M_r2_f9_daily_done_without_durable killed cc_core.c \
+  's#if (verdict != 0 \&\& durable) {#if (verdict != 0) { (void)durable;#' \
+  test_review2
+run M_r2_f10_boot_hold_floor_off killed cc_core.c \
+  '/^static void master_step/,/^}/ s#^  if (c->now - c->boot_ms < CC_BOOT_HOLD_MS) {$#  if (0) {#' \
+  test_review2
+run M_r2_f10_stage_after_window killed cc_core.c \
+  '/^void cc_core_step/,$ s#^  cfg_stage_install(c);$##; s#^  c->win_new = frame_acceptable(c, in, c->now);$#  c->win_new = frame_acceptable(c, in, c->now);\n  cfg_stage_install(c);#' \
+  test_review2
+run M_r2_f10_dc_from_low_ignored killed cc_core.c \
+  's#(c->power == CC_POWER_OK || c->power == CC_POWER_LOW || c->power == CC_POWER_DC_INJECTED)#(c->power == CC_POWER_OK || c->power == CC_POWER_DC_INJECTED)#' \
+  test_review2
+run M_r2_f10_dc_at_return_ignored killed cc_core.c \
+  's#c->power = c->cfg.dc_injected ? CC_POWER_DC_INJECTED /\* round 2 F10: changed during the loss \*/#c->power = 0 ? CC_POWER_DC_INJECTED#' \
+  test_review2
+run M_r2_f12_charge_failure_ignored killed cc_core.c \
+  's#^      if (!counters_persist(c)) {$#      if (!counters_persist(c) \&\& 0) {#' \
+  test_review2
+run M_r2_f13_phase_unchecked killed cc_lastgasp.c \
+  's#const bool phase_ok = edge - t0 <= CC_VRING_PERIOD_MS + CC_VRING_TOL_MS;#const bool phase_ok = true; (void)edge;#' \
+  test_review2
+run M_r2_f13_spacing_unchecked killed cc_lastgasp.c \
+  's#got + CC_VRING_TOL_MS >= want \&\&#got + 1000 >= want \&\&#; s#got <= want + CC_VRING_TOL_MS;#got <= want + 1000;#' \
+  test_review2
 run M_f9_check_unbounded killed cc_core.c \
   's#if (c->now - c->chk_t0 >= lim) check_no_verdict(c);#if (0 \&\& c->now - c->chk_t0 >= lim) check_no_verdict(c);#' \
   test_review
@@ -266,6 +357,7 @@ run M_f13_v0_at_commit killed cc_core.c \
   test_review test_lastgasp
 
 rm -rf "$work/mut" "$work/build"
+echo "HARNESS CRASHES (bare, not counted as kills): $ncrash"
 if [ "$bad" -ne 0 ]; then
   echo "MUTATION CHECK: MISMATCH"
   exit 1

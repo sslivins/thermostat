@@ -29,7 +29,14 @@ static bool load_att(const cc_hal_t *hal, cc_wd_att_t *a) {
     memset(a, 0, sizeof(*a));
     return true;
   }
-  return r == CC_PR_OK;
+  if (r != CC_PR_OK) return false;
+  /* Round 2 F4: a CRC-valid record is still bounded before use. An
+   * out-of-range count (e.g. 255, which would wrap to 0 on increment) or a
+   * non-boolean flag is an NVS failure, never a fresh budget. */
+  if (a->attempts > CC_WD_MAX_ATTEMPTS || a->late > 1 || a->confirmed > 1 || a->ac_waiting > 1 ||
+      a->ac_wait_ms > CC_WD_AC_WAIT_MAX_MS || a->t_commit_ms > CC_WD_SELFTEST_ALIVE_MS)
+    return false;
+  return true;
 }
 
 static bool store_att(const cc_hal_t *hal, const cc_wd_att_t *a) {
@@ -69,10 +76,14 @@ static cc_wdp_state_t enter_wait_ac(cc_wdp_t *w, const cc_hal_t *hal, cc_ms_t ba
   cc_wd_att_t a;
   memset(&a, 0, sizeof(a));
   a.attempts = w->attempts;
+  if (base >= CC_WD_AC_WAIT_MAX_MS) {
+    /* Q-FW-11: the counted attempt failed; no longer waiting */
+    (void)store_att(hal, &a);
+    return fail(w, CC_WDF_AC_SENSE);
+  }
   a.ac_waiting = 1;
   a.ac_wait_ms = (uint32_t)base;
   if (!store_att(hal, &a)) return fail(w, CC_WDF_NVS);
-  if (base >= CC_WD_AC_WAIT_MAX_MS) return fail(w, CC_WDF_AC_SENSE);
   return w->state;
 }
 
@@ -85,7 +96,9 @@ static cc_wdp_state_t step1_clear_and_arm(cc_wdp_t *w, const cc_hal_t *hal, cc_l
   if (!read_st(hal, &st)) return fail(w, CC_WDF_SELFTEST);
   if (st.wdt_rst || st.acf_seen) return fail(w, CC_WDF_LATCH);
   const bool wit_wdt = st.wdt_rst, wit_acf = st.acf_seen;
-  /* step 2: ARM_SET with every REQ low (caller guarantees; read back here) */
+  /* step 2: ARM_SET with every REQ low (caller guarantees; read back here).
+   * Round 2 F3: the read-back is required; without it ARM is never set. */
+  if (!hal->read_pin) return fail(w, CC_WDF_SELFTEST);
   for (int p = CC_PIN_REQ_W1; p <= CC_PIN_REQ_M; p++)
     if (hal->read_pin(hal->ctx, (cc_pin_t)p)) return fail(w, CC_WDF_SELFTEST);
   hal->pulse(hal->ctx, CC_PIN_ARM_SET);
@@ -135,7 +148,14 @@ static cc_wdp_state_t step1(cc_wdp_t *w, const cc_hal_t *hal, cc_last_reset_t re
     if (!read_st(hal, &st)) return fail(w, CC_WDF_SELFTEST);
     if (st.ac_fail) {
       w->attempts = prev.attempts;
-      return enter_wait_ac(w, hal, (cc_ms_t)prev.ac_wait_ms);
+      /* Round 2 F8: the checkpoint is a lower bound. Charge, on top of it,
+       * the most the WDO cycle can have hidden: the uncheckpointed tail of
+       * the last boot (one checkpoint period plus one poll), the WDO low
+       * time tRST(max), and this boot's own time from reset release to
+       * here (its clock). The 10 s bound then holds against wall time,
+       * and every WDO cycle makes progress toward it. */
+      const cc_ms_t hidden = CC_WD_AC_CKPT_MS + CC_WD_POLL_MAX_MS + CC_WD_TRST_MAX_MS + hal->now_ms(hal->ctx);
+      return enter_wait_ac(w, hal, (cc_ms_t)prev.ac_wait_ms + hidden);
     }
   }
   /* Count first, read back (an attempt is counted before anything it could repeat). */
@@ -170,8 +190,17 @@ cc_wdp_state_t cc_wdp_boot(cc_wdp_t *w, const cc_hal_t *hal, cc_rst_reason_t esp
   cc_wd_flag_t f;
   const cc_pr_t pr = cc_rec_read(hal, CC_KEY_WD_FLAG, CC_WD_FLAG_SCHEMA, &f, sizeof(f), NULL);
   w->flag_found = pr == CC_PR_OK;
+  if (pr == CC_PR_IO) {
+    /* Round 2 F4: an unreadable flag is not a torn one. What it held is
+     * unknown, so no disposition built on "no flag" applies: fail closed
+     * (NVS -> F_WDT_SELFTEST); ARM is never set this boot. A foreign-schema
+     * flag (an update) is no evidence for this image and takes the torn
+     * path: erased, and a fresh counted attempt. */
+    logx(hal, CC_LOG_WD_FLAG_UNREADABLE, (int32_t)pr, 0);
+    return fail(w, CC_WDF_NVS);
+  }
   if (!w->flag_found) {
-    /* torn flag (a WDO during the commit) or unreadable: erase, verified */
+    /* torn flag (a WDO during the commit): erase, verified */
     if (pr != CC_PR_ABSENT && cc_rec_erase(hal, CC_KEY_WD_FLAG) != CC_PR_OK) return fail(w, CC_WDF_NVS);
     cc_wd_att_t prev;
     if (!load_att(hal, &prev)) return fail(w, CC_WDF_NVS);

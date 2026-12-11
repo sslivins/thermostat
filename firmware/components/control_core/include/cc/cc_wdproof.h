@@ -83,6 +83,11 @@ typedef struct {
   uint32_t ac_wait_ms;  /* AC_FAIL wait accumulated over the boots of this attempt (Q-FW-11) */
 } cc_wd_att_t;
 #define CC_WD_AC_CKPT_MS 200 /* AC-wait checkpoint period (lower bound: never over-counts) */
+/* Round 2 F8: the uncheckpointed time a WDO cycle can hide. tRST max is the
+ * TPS3430 WDO low time (power §5.6, 170-230 ms); CC_WD_POLL_MAX_MS is the
+ * port contract for the cc_wdp_poll period (the 10 ms fast tick). */
+#define CC_WD_TRST_MAX_MS 230
+#define CC_WD_POLL_MAX_MS 10
 
 typedef struct {
   cc_wdp_state_t state;

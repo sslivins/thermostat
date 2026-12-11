@@ -120,6 +120,10 @@ static inline cc_ms_t cc_t_detect_ms(uint16_t hz) { return hz == 50 ? 310 : 270;
 static inline cc_ms_t cc_t_proof_ms(uint16_t hz) {
   return cc_t_blank_ms(hz) + cc_t_win_ms(hz) + CC_CLASSIFY_PERIOD_MS;
 }
+/* Round 2 F2: a window whose t_end - t_start differs from T_WIN by more than
+ * this is implausible (gapped, compressed or mis-stamped) and is no window.
+ * 10 ms covers the integer half-cycle rounding (12 x 8 ms = 96 ms at 60 Hz). */
+#define CC_WIN_LEN_TOL_MS 10
 
 /* Build a synthetic window entry for terminal t (tests and the stub port). */
 void cc_frame_set_ts(cc_sense_frame_t *f, cc_term_t t, cc_ts_t ts);

@@ -126,6 +126,7 @@ static void test_f2_readback_mismatch_stops_kicks(void) {
 
 static void test_f3_req_pin_high_blocks_arm_set(void) {
   sim_init(&S, true, false, true, CC_PROFILE_DIRECT);
+  S.hw.wdo_model = true; /* the missed kicks reset the board (round 2 F2) */
   S.hw.pin_stuck_high[CC_PIN_REQ_G] = true;
   sim_run_ms(&S, 5 * MIN_MS);
   TEST_ASSERT_EQUAL_UINT(0, S.hw.pulses[CC_PIN_ARM_SET]);
@@ -279,11 +280,15 @@ static void test_f5_y1_held_without_status(void) {
   sim_set_mode(&S, CC_MODE_COOL, CC_FAN_AUTO);
   sim_boot_to_closed(&S);
   sim_run_ms(&S, 10 * MIN_MS);
+  S.hw.wdo_model = true; /* round 2 F2: missed kicks latch all-off, then the WDO resets */
   S.w.status_fail = true;
   sim_set_temp(&S, 27.0f);
-  sim_run_ms(&S, 30 * 1000);
+  sim_run_ms(&S, 1000);
   TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_Y1]);
   TEST_ASSERT_EQUAL(CC_R_MIN_OFF, C->ch[CC_Y1].reason);
+  sim_run_ms(&S, 29 * 1000);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_Y1]);
+  TEST_ASSERT_TRUE(S.hw.wdo_count > 0);
   S.w.status_fail = false;
   /* the failed reads also unqualified sense; Y1 resumes after the re-close */
   TEST_ASSERT_TRUE(sim_run_until(&S, 20 * MIN_MS, p_y1_high));
@@ -793,6 +798,7 @@ static void test_f10_mains_hz_no_old_windows(void) {
   sim_init(&S, true, true, true, CC_PROFILE_DIRECT);
   sim_boot_to_closed(&S);
   sim_run_ms(&S, 2000);
+  S.hw.wdo_model = true; /* rejected 60 Hz windows stop the kicks: the WDO resets */
   S.w.sense_hz = 60;
   S.cfg.mains_hz = 50;
   TEST_ASSERT_TRUE(cc_core_set_cfg(C, &S.cfg));

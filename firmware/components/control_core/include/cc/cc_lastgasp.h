@@ -52,11 +52,14 @@ void cc_vring_push(cc_vring_t *r, float mean, bool valid);
 void cc_vring_push_at(cc_vring_t *r, cc_ms_t t, float mean, bool valid);
 /* Copy into *out only the means that ended at or before the AC_FAIL edge,
  * oldest first, so that out's slot 0 is the mean covering 0-10 ms before the
- * edge. A mean that is not contiguous with the next (spacing > 15 ms), or a
- * newest pre-edge mean ending more than 15 ms before the edge, is copied as
- * invalid: RING_VALID then fails rather than read the wrong slice. An edge
+ * edge. Means that break the cadence contract below (round 2 F13) are
+ * copied as invalid: RING_VALID then fails rather than read the wrong
+ * slice. An edge
  * time of CC_NEVER gives an empty ring (no history). */
 void cc_vring_snapshot_before(const cc_vring_t *r, cc_ms_t edge, cc_vring_t *out);
+/* Round 2 F13: the cadence contract the snapshot enforces (10 ms means). */
+#define CC_VRING_PERIOD_MS 10
+#define CC_VRING_TOL_MS 2
 /* Mean k slots back (0 = most recent, covering 0-10 ms before now). */
 bool cc_vring_get(const cc_vring_t *r, unsigned k, float *v);
 /* RING_VALID: >= 6 consecutive valid means covering 0-60 ms before the edge. */

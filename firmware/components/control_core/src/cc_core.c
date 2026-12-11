@@ -106,16 +106,18 @@ static void counters_snapshot(const cc_core_t *c, cc_counters_rec_t *cr) {
   cr->y1_n = c->y1_nstarts;
   for (unsigned i = 0; i < c->y1_nstarts && i < CC_Y1_RING; i++) cr->y1_starts[i] = c->y1_starts[i];
 }
-static void counters_persist(cc_core_t *c) {
+static bool counters_persist(cc_core_t *c) {
   c->op_persist_last = c->now;
-  if (c->power == CC_POWER_LOST || c->power == CC_POWER_SHUTDOWN) return;
+  if (c->power == CC_POWER_LOST || c->power == CC_POWER_SHUTDOWN) return false;
   cc_counters_rec_t cr;
   counters_snapshot(c, &cr);
   const cc_pr_t r = cc_rec_write(c->hal, CC_KEY_COUNTERS, CC_COUNTERS_SCHEMA, &cr, sizeof(cr));
   if (r != CC_PR_OK) {
     logev(c, CC_LOG_OP_PERSIST_FAIL, CC_KEY_COUNTERS, r);
     c->op_persist_last = c->now - CC_OP_PERSIST_MS + CC_OP_RETRY_MS;
+    return false;
   }
+  return true;
 }
 
 /* A CRC-valid record is still bounded before any arithmetic (finding 12). */
@@ -171,9 +173,23 @@ static void k_add(cc_core_t *c, cc_ch_t ch, cc_short_kind_t kind, cc_cls_t cls, 
 /* L4: the only writer of the request pins (§1.2, §3.4)                */
 /* ------------------------------------------------------------------ */
 
+/* Round 2 F3: read_pin is a required HAL entry. Missing, every request pin
+ * reads "high" (unverifiable): read-back fails, so sense never qualifies,
+ * ARM_SET and the master edge are refused and no kick is sent. */
+static bool pin_rd(const cc_core_t *c, cc_pin_t p) {
+  if (!c->hal->read_pin) return true;
+  return c->hal->read_pin(c->hal->ctx, p);
+}
+static bool rb_all_ok(const cc_core_t *c) {
+  if (!c->hal->read_pin) return false;
+  for (int i = 0; i < CC_NCH; i++)
+    if (pin_rd(c, REQ_PIN[i]) != c->ch[i].drv) return false;
+  return pin_rd(c, CC_PIN_REQ_M) == c->m_cmd; /* REQ_M too (finding 2) */
+}
+
 static void pin_write(cc_core_t *c, cc_pin_t p, bool level) {
   c->hal->set_pin(c->hal->ctx, p, level);
-  if (c->hal->read_pin && cc_pin_is_req(p) && c->hal->read_pin(c->hal->ctx, p) != level) c->readback_ok = false;
+  if (cc_pin_is_req(p) && (!c->hal->read_pin || pin_rd(c, p) != level)) c->readback_ok = false;
 }
 
 static void mark_unknown(cc_core_t *c, int term) {
@@ -200,6 +216,7 @@ static void req_low(cc_core_t *c, cc_ch_t ch) {
 static bool req_high(cc_core_t *c, cc_ch_t ch) {
   cc_chan_t *h = &c->ch[ch];
   if (h->drv) return true;
+  if (c->wd_off) return false; /* round 2 F2: all-off latched until the WDO */
   if (c->master != CC_M_CLOSED || c->power == CC_POWER_SHUTDOWN) return false;
   if (ch != CC_G) {
     const cc_ch_t o = other_wy(ch);
@@ -219,8 +236,23 @@ static bool req_high(cc_core_t *c, cc_ch_t ch) {
   return true;
 }
 
+/* req_high's conditions without its side effects (round 2 F12: a Y1 start
+ * is charged durably only when the edge will follow). */
+static bool can_raise(const cc_core_t *c, cc_ch_t ch) {
+  if (c->ch[ch].drv) return true;
+  if (c->wd_off || c->master != CC_M_CLOSED || c->power == CC_POWER_SHUTDOWN) return false;
+  if (ch != CC_G) {
+    const cc_ch_t o = other_wy(ch);
+    if (c->ch[o].drv) return false;
+    const bool o_ok = !c->cfg.configured[o] || cc_close_ok(c, o);
+    if (!o_ok || c->now - c->ch[o].req_low_since < t_interlock(c)) return false;
+  }
+  return true;
+}
+
 static void m_write(cc_core_t *c, bool level) {
   if (c->m_cmd == level) return;
+  if (level && c->wd_off) return; /* round 2 F2 */
   pin_write(c, CC_PIN_REQ_M, level);
   c->m_cmd = level;
   c->last_cmd[CC_T_RHSW] = c->now;
@@ -285,6 +317,10 @@ void cc_core_init(cc_core_t *c, const cc_hal_t *hal, const cc_cfg_t *cfg, const 
   c->user = *user;
   c->now = hal->now_ms(hal->ctx);
   c->boot_ms = c->now;
+  if (!hal->read_pin) {
+    c->hal_incomplete = true; /* round 2 F3: fail closed (pin_rd) */
+    logev(c, CC_LOG_HAL_INCOMPLETE, 0, 0);
+  }
   /* finding 11: the persisted frost setpoint is checked at boot: below the
    * floor runs at the floor, above the range (corrupt) at the default, A15 */
   {
@@ -307,6 +343,7 @@ void cc_core_init(cc_core_t *c, const cc_hal_t *hal, const cc_cfg_t *cfg, const 
   c->unqual_since = c->qual_since = CC_NEVER;
   c->lg_kick_hold_at = CC_NEVER;
   c->last_window_t_start = CC_NEVER;
+  c->last_window_t_end = CC_NEVER;
   c->last_class_ms = c->now;
   c->ph_last_probe = CC_NEVER;
   c->ph_qual_since = CC_NEVER;
@@ -386,6 +423,8 @@ void cc_core_selftest_done(cc_core_t *c, bool arm_proven, bool passed) {
   c->kick.enabled = true; /* kicks start only after the proof completed (§1.3) */
 }
 
+void cc_core_set_reset_time(cc_core_t *c, cc_ms_t rst_ms) { c->rst_ms = rst_ms; }
+
 void cc_core_set_user(cc_core_t *c, const cc_user_t *user) {
   const bool control_changed = user->control != c->user.control;
   c->user = *user;
@@ -405,9 +444,14 @@ static void cfg_install(cc_core_t *c, const cc_cfg_t *nf) {
     if (!c->cfg.configured[i]) c->ch[i].out = CC_OUT_NOT_PRESENT;
     else if (c->ch[i].out == CC_OUT_NOT_PRESENT) c->ch[i].out = CC_OUT_UNKNOWN;
   }
-  /* the power mode follows dc_injected at the transition, as at init */
-  if (dc_changed && (c->power == CC_POWER_OK || c->power == CC_POWER_DC_INJECTED))
+  /* the power mode follows dc_injected at the transition, as at init.
+   * Round 2 F10: from `low` too (bench power has no AC to be low on); in
+   * `lost` or `shutdown` the loss is resolved first: the AC-return branch
+   * picks the mode from the configuration then. */
+  if (dc_changed && (c->power == CC_POWER_OK || c->power == CC_POWER_LOW || c->power == CC_POWER_DC_INJECTED)) {
     c->power = c->cfg.dc_injected ? CC_POWER_DC_INJECTED : CC_POWER_OK;
+    c->low_since = CC_NEVER;
+  }
   if (hz_changed) {
     /* T_BLANK / T_PROOF / windows follow mains_hz: no old-frequency window
      * is evidence after the change; sense re-qualifies on new windows. */
@@ -481,20 +525,29 @@ bool cc_core_set_cfg(cc_core_t *c, const cc_cfg_t *cfg_in) {
  * master held open by a fault row keeps its own release path. */
 static void open_master(cc_core_t *c, cc_mopen_t why, cc_cause_t cause);
 static bool row3(const cc_core_t *c);
+/* Round 2 F10: a staged configuration is installed at the start of the
+ * first step at which no proof or check runs, before that step's window is
+ * accepted or classified, so no window is judged on the old mains_hz. */
+static void cfg_stage_install(cc_core_t *c) {
+  if (!c->cfg_reclose_pending || !c->cfg_next_valid || cfg_busy(c)) return;
+  c->cfg_next_valid = false;
+  cfg_install(c, &c->cfg_next);
+}
 static void cfg_reclose_step(cc_core_t *c) {
   if (!c->cfg_reclose_pending) return;
   if (cfg_busy(c)) return; /* finish first */
   c->cfg_reclose_pending = false;
-  if (c->cfg_next_valid) {
-    c->cfg_next_valid = false;
-    cfg_install(c, &c->cfg_next);
-  }
+  cfg_stage_install(c);
   const bool was_closed = c->master == CC_M_CLOSED || c->master == CC_M_CLOSED_HOM;
   if (c->master != CC_M_OPEN || c->cl != CC_CL_IDLE) open_master(c, CC_MOPEN_CONFIG, CC_CAUSE_NONE);
   /* close types with their own stronger prerequisite keep it (ARM loss ->
-   * ac_return, trust_return, installer_clear, released) */
-  const bool own_path = !was_closed && (c->ctype == CC_CT_INSTALLER_CLEAR || c->ctype == CC_CT_AC_RETURN ||
-                                        c->ctype == CC_CT_TRUST_RETURN || c->ctype == CC_CT_RELEASED);
+   * ac_return, trust_return, installer_clear, released). A `boot` close
+   * becomes a check close (Q-FW-34: at least as strict as check); its
+   * BOOT_HOLD and ARM proof are not bypassed because both are floors for
+   * every close in master_step (round 2 F10, §3.7). */
+  const bool own_path = !was_closed && (c->ctype == CC_CT_INSTALLER_CLEAR ||
+                                        c->ctype == CC_CT_AC_RETURN || c->ctype == CC_CT_TRUST_RETURN ||
+                                        c->ctype == CC_CT_RELEASED);
   const bool fault_held = row3(c) || c->gate.master_open || c->gate.proof_hold;
   if (!own_path && !fault_held) {
     c->ctype = CC_CT_RECHECK;
@@ -507,9 +560,30 @@ bool cc_core_probe_gates_close(const cc_core_t *c) {
   return c->cfg.board_probe_qualified && load_ok && !c->gate.probe_miss && k_empty(c);
 }
 
+/* Round 2 F3: withdraw a reservation that never had an edge (this session
+ * knows no REQ_M rise followed it). Erased and verified; failure is E8. */
+static void resv_withdraw(cc_core_t *c, int32_t why) {
+  if (!c->resv_held) return;
+  if (c->power == CC_POWER_LOST || c->power == CC_POWER_SHUTDOWN) return; /* no flash; a later boot finds it */
+  c->resv_held = false;
+  if (c->proof_attempt > 0) c->proof_attempt--;
+  logev(c, CC_LOG_RESV_WITHDRAWN, why, 0);
+  if (cc_rec_erase(c->hal, CC_KEY_PROOF_RESV) != CC_PR_OK) {
+    c->e8_nvs = true;
+    logev(c, CC_LOG_FAULT, 8, -1);
+  }
+}
+
 /* proof_resv found at boot or AC return -> proof_hold cause interrupted (§2.3.2 step 5). */
 static void resv_check(cc_core_t *c, bool at_boot) {
-  (void)at_boot;
+  if (!at_boot && c->resv_held && c->master == CC_M_PROBING) {
+    /* written this session before a loss that suspended the probe; no edge
+     * followed it, so it is not an interrupted proof */
+    resv_withdraw(c, 2);
+    c->master = CC_M_OPEN;
+    c->cl = CC_CL_IDLE;
+    return;
+  }
   cc_resv_rec_t rv;
   const cc_pr_t r = cc_rec_read(c->hal, CC_KEY_PROOF_RESV, CC_RESV_SCHEMA, &rv, sizeof(rv), NULL);
   if (r == CC_PR_ABSENT) return;
@@ -661,7 +735,9 @@ static void power_step(cc_core_t *c, const cc_in_t *in, cc_ms_t dt) {
         if (c->ac_clear_since == CC_NEVER) c->ac_clear_since = c->now;
         if (c->now - c->ac_clear_since >= CC_AC_CLEAR_MIN_MS) {
           /* Dip ends (§2.4): epoch++, proof_resv check, demand re-evaluated. */
-          c->power = in->v_ac < CC_V_AC_LOW_EXIT ? CC_POWER_LOW : CC_POWER_OK;
+          c->power = c->cfg.dc_injected ? CC_POWER_DC_INJECTED /* round 2 F10: changed during the loss */
+                     : in->v_ac < CC_V_AC_LOW_EXIT ? CC_POWER_LOW
+                                                    : CC_POWER_OK;
           c->low_since = CC_NEVER;
           c->epoch++;
           c->last_proof_failed_epoch = false;
@@ -774,7 +850,16 @@ static bool in_blank(const cc_core_t *c, int term) {
 static bool frame_acceptable(const cc_core_t *c, const cc_in_t *in, cc_ms_t now) {
   const cc_sense_frame_t *f = in->frame;
   if (!f || !f->complete) return false;
+  /* round 2 F2: the window's own timestamps are the evidence time; they
+   * must be plausible (start before end, the T_WIN length of the configured
+   * frequency within CC_WIN_LEN_TOL_MS) and advance in both start and end. */
+  if (f->t_end <= f->t_start) return false;
+  {
+    const cc_ms_t len = f->t_end - f->t_start, w = cc_t_win_ms(c->cfg.mains_hz);
+    if (len + CC_WIN_LEN_TOL_MS < w || len > w + CC_WIN_LEN_TOL_MS) return false;
+  }
   if (c->last_window_t_start != CC_NEVER && f->t_start <= c->last_window_t_start) return false;
+  if (c->last_window_t_end != CC_NEVER && f->t_end <= c->last_window_t_end) return false;
   if (f->t_end > now || now - f->t_end > CC_CLASS_MAX_AGE_MS) return false;
   /* finding 10: a window at the old mains frequency is never evidence */
   if (f->mains_hz != c->cfg.mains_hz) return false;
@@ -782,13 +867,20 @@ static bool frame_acceptable(const cc_core_t *c, const cc_in_t *in, cc_ms_t now)
   return true;
 }
 
-static void sense_step(cc_core_t *c, const cc_in_t *in) {
+/* Round 2 F2: the new window is installed before the power manager runs, so
+ * a cross-check-only AC loss acts on the step that carries it, and the
+ * classification time is the window's end (acquisition), not its receipt. */
+static void frame_install(cc_core_t *c, const cc_in_t *in) {
   if (c->win_new) {
     c->frame = *in->frame;
     c->last_window_t_start = in->frame->t_start;
-    c->last_class_ms = c->now; /* only a valid new classification counts (§1.3) */
+    c->last_window_t_end = in->frame->t_end;
+    c->last_class_ms = in->frame->t_end; /* only a valid new classification counts (§1.3) */
   }
   c->have_frame = c->win_new; /* a stale, repeated or missing frame is no window */
+}
+
+static void sense_step(cc_core_t *c, const cc_in_t *in) {
   c->f_sense_ref = c->have_frame && c->frame.f_sense_ref;
   const cc_term_win_t *rh = &c->frame.t[CC_T_RHSW];
   c->rh_valid = c->have_frame && rh->valid[0] && rh->valid[1];
@@ -804,14 +896,8 @@ static void sense_step(cc_core_t *c, const cc_in_t *in) {
     if (c->ac_loss) c->ch[i].raw = CC_TS_NO_AC;
   }
 
-  /* request read-back */
-  bool rb = c->readback_ok;
-  if (c->hal->read_pin) {
-    rb = true;
-    for (int i = 0; i < CC_NCH; i++)
-      if (c->hal->read_pin(c->hal->ctx, REQ_PIN[i]) != c->ch[i].drv) rb = false;
-    if (c->hal->read_pin(c->hal->ctx, CC_PIN_REQ_M) != c->m_cmd) rb = false; /* REQ_M too (finding 2) */
-  }
+  /* request read-back (round 2 F3: required; missing = not read back) */
+  const bool rb = rb_all_ok(c);
   c->readback_ok = rb;
 
   cc_sq_t q = CC_SQ_OK;
@@ -863,8 +949,14 @@ static void sense_step(cc_core_t *c, const cc_in_t *in) {
     }
     bool ne, gap;
     if (c->master == CC_M_PROVING && !c->ac_loss) {
-      gap = in_blank(c, i);
-      ne = !gap && in->status_ok && h->raw_valid && (h->raw == CC_TS_OFF || h->raw == CC_TS_OPEN);
+      /* Round 2 F5: during a proof only a genuine blank is bridged: the
+       * status read, read-back, reference and window are trusted (the
+       * sense qualification reached its BLANK row, which a proof always
+       * yields once every earlier row passed), and the terminal is inside
+       * its blanking interval. A published NO_AC is never not_energised. */
+      gap = q == CC_SQ_BLANK && in_blank(c, i) && o != CC_OUT_NO_AC;
+      ne = !gap && q == CC_SQ_BLANK && o != CC_OUT_NO_AC && h->raw_valid &&
+           (h->raw == CC_TS_OFF || h->raw == CC_TS_OPEN);
     } else {
       /* Q-FW-16 (lead): bridged only inside the blanking window; any other
        * unqualified reading (status, read-back, invalid window, mismatch)
@@ -981,7 +1073,9 @@ static void check_finish(cc_core_t *c, bool permit_recheck) {
  * close types: daily test result "F_MASTER_SHORT, nothing found"). */
 static void daily_step(cc_core_t *c, bool new_window) {
   int32_t row = -1, verdict = 0;
-  if (new_window && !in_blank(c, CC_T_RHSW) && c->frame.t_start >= c->chk_t0) {
+  /* round 2 F9: only a window acquired inside the 1 s bound is evidence */
+  if (new_window && !in_blank(c, CC_T_RHSW) && c->frame.t_start >= c->chk_t0 &&
+      c->frame.t_end <= c->chk_t0 + CC_DAILY_TEST_MS) {
     bool any_full = false;
     for (int i = 0; i < CC_NCH; i++)
       if (c->ch[i].raw == CC_TS_FULL) any_full = true;
@@ -999,19 +1093,20 @@ static void daily_step(cc_core_t *c, bool new_window) {
   }
   if (verdict == 0 && c->now - c->chk_t0 < CC_DAILY_TEST_MS) return;
   logev(c, CC_LOG_DAILY_TEST, row, verdict);
-  if (verdict != 0) {
+  /* F_MASTER_SHORT first, then the timestamp (finding 9). Round 2 F9: the
+   * test counts as done only once its result is durable; a failed fault
+   * commit keeps the daily test due (retried after T_RECHECK). */
+  const bool durable = gate_flush(c);
+  if (verdict != 0 && durable) {
     /* Only a verdict is a daily test (finding 9): a timeout with no
      * eligible window retries after CC_T_RECHECK_MS and keeps the 24 h
      * period running from the last real test. */
     c->daily_last_op = cc_core_op_time(c);
     c->daily_retry_at = CC_NEVER;
+    counters_persist(c); /* Q-FW-30 */
   } else {
     c->daily_retry_at = c->now + CC_T_RECHECK_MS;
   }
-  /* F_MASTER_SHORT first, then the timestamp (finding 9): a reset between
-   * the two never records a test whose result was lost. */
-  gate_flush(c);
-  if (verdict != 0) counters_persist(c); /* Q-FW-30 */
   check_finish(c, true);
 }
 
@@ -1021,11 +1116,14 @@ static void check_step(cc_core_t *c, bool new_window, const cc_in_t *in) {
     daily_step(c, new_window);
     return;
   }
-  if (!new_window || in_blank(c, CC_T_RHSW) || c->frame.t_start < c->chk_t0) {
-    /* finding 9: no eligible window within the bound -> no verdict. Before
-     * any window: 1 s (row 7). Waiting out an ambiguous reading (§2.3.1
-     * table: unresolved after T_AMB): T_AMB's 2.3 s path B ceiling. */
-    const cc_ms_t lim = c->chk == CC_CHK_BLANK ? CC_CHECK_NO_WINDOW_MS : CC_CHECK_AMB_MAX_MS;
+  /* finding 9: no eligible window within the bound -> no verdict. Before
+   * any window: 1 s (row 7). Waiting out an ambiguous reading (§2.3.1
+   * table: unresolved after T_AMB): T_AMB's 2.3 s path B ceiling.
+   * Round 2 F9: a window counts only if acquired inside the bound, and the
+   * deadline is checked first. */
+  const cc_ms_t lim = c->chk == CC_CHK_BLANK ? CC_CHECK_NO_WINDOW_MS : CC_CHECK_AMB_MAX_MS;
+  if (!new_window || in_blank(c, CC_T_RHSW) || c->frame.t_start < c->chk_t0 ||
+      c->frame.t_end > c->chk_t0 + lim) {
     if (c->now - c->chk_t0 >= lim) check_no_verdict(c);
     return;
   }
@@ -1300,6 +1398,12 @@ static bool type_permitted_for_k(const cc_core_t *c, cc_close_type_t t) {
   return true; /* K = {G}: every close type (lead) */
 }
 
+static bool any_type_permitted(const cc_core_t *c) {
+  for (int t = 0; t < CC_CT__COUNT; t++)
+    if (type_permitted_for_k(c, (cc_close_type_t)t)) return true;
+  return false;
+}
+
 static void persist_e11(cc_core_t *c, cc_cause_t cause) {
   c->gate.stuck_unknown = 1;
   c->gate.su_cause = (uint8_t)cause;
@@ -1383,6 +1487,18 @@ static bool proof_hold_lift_ready(const cc_core_t *c) {
 
 static void master_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
   const bool power_lost = c->power == CC_POWER_LOST;
+  /* round 2 F2: a late kick latched the software all-off; the WDO follows.
+   * The master is open and no close runs (a proof in flight keeps its
+   * proof_resv: the next boot finds it as interrupted). */
+  if (c->wd_off) {
+    m_write(c, false);
+    c->master = CC_M_OPEN;
+    c->open_reason = CC_MOPEN_FAULT;
+    c->hom_closed = false;
+    c->cl = CC_CL_IDLE;
+    c->chk = CC_CHK_IDLE;
+    return;
+  }
   /* finding 7: the lift probe count needs continuous qualification */
   if (!c->qualified && !c->ph_probing) c->ph_probe_passes = 0;
 
@@ -1550,6 +1666,13 @@ static void master_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
     }
     return;
   }
+  /* Round 2 F10 (§3.7: "nothing is driven before BOOT_HOLD"): a floor for
+   * every close type, whatever selected it (a configuration stop, an ARM
+   * loss, heat_on_master). */
+  if (c->now - c->boot_ms < CC_BOOT_HOLD_MS) {
+    c->master = CC_M_OPEN;
+    return;
+  }
   if (!close_type_prereq(c, in)) {
     c->master = CC_M_OPEN;
     return;
@@ -1561,7 +1684,10 @@ static void master_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
     for (int i = 0; i < CC_NCH; i++)
       if (c->ch[i].drv) return;
     if (c->m_cmd) return;
-    if (c->hal->read_pin) {
+    /* round 2 F3: without a pin read-back the pulse cannot be shown
+     * non-actuating; never pulse */
+    if (!c->hal->read_pin) return;
+    {
       bool any_high = c->hal->read_pin(c->hal->ctx, CC_PIN_REQ_M);
       for (int i = 0; i < CC_NCH; i++) any_high = any_high || c->hal->read_pin(c->hal->ctx, REQ_PIN[i]);
       if (any_high) {
@@ -1649,6 +1775,7 @@ static void probe_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
       c->gate.ph_cause = CC_CAUSE_MASK_CHANGED;
       c->gate.ph_installer_only = 1;
       gate_dirty(c);
+      gate_flush(c); /* round 2 F7: the latch is durable now, not at a later flush (E8 on failure) */
       logev(c, CC_LOG_FAULT, 12, -1);
       probe_fail(c);
       return;
@@ -1676,7 +1803,10 @@ static void probe_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
       clean = true;
       break;
     case CC_S1_R10:
-      if (!type_permitted_for_k(c, c->ph_probing ? CC_CT_RECHECK : c->ctype)) {
+      /* round 2 F7: the lift probe has no close type yet; r10 counts when
+       * the mask permits some close path (K = {W1} -> heat_on_master,
+       * K = {G} -> every type, K with Y1 -> none) */
+      if (c->ph_probing ? !any_type_permitted(c) : !type_permitted_for_k(c, c->ctype)) {
         probe_fail(c);
         return;
       }
@@ -1789,7 +1919,7 @@ static void probe_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
     c->ph_probing = false;
     c->master = CC_M_OPEN;
     c->cl = CC_CL_IDLE;
-    const bool eligible = (r1 == CC_S1_R9 || r1 == CC_S1_R10) && o.row == CC_S2_T7;
+    const bool eligible = (r1 == CC_S1_R9 || r1 == CC_S1_R10) && o.row == CC_S2_T7 && c->qualified;
     if (!eligible || (c->ph_probe_passes > 0 && c->qual_since != c->ph_qual_since)) c->ph_probe_passes = 0;
     if (eligible) {
       if (c->ph_probe_passes == 0) c->ph_qual_since = c->qual_since;
@@ -1797,58 +1927,75 @@ static void probe_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
     }
     logev(c, CC_LOG_PROBE_RAW, 400 + (eligible ? 1 : 0), c->ph_probe_passes);
     if (c->ph_probe_passes >= 2) {
+      const int64_t prev_lift = c->gate.ph_auto_lift_op;
       c->gate.proof_hold = 0;
       c->gate.ph_auto_lift_op = cc_core_op_time(c);
       c->ph_probe_passes = 0;
       gate_dirty(c);
-      gate_flush(c);
-      logev(c, CC_LOG_RELEASED, 100, 0); /* proof_hold auto-lift: a new proof epoch */
+      if (gate_flush(c)) {
+        logev(c, CC_LOG_RELEASED, 100, 0); /* proof_hold auto-lift: a new proof epoch */
+      } else {
+        /* round 2 F7: the lift is only real once it is durable; the RAM
+         * state stays at the persisted (held) state */
+        c->gate.proof_hold = 1;
+        c->gate.ph_auto_lift_op = prev_lift; /* gate_flush logged E8 */
+      }
     }
     return;
   }
-  /* step 5: reservation first */
-  cc_resv_rec_t rv;
-  memset(&rv, 0, sizeof(rv));
-  rv.epoch = c->epoch;
-  rv.attempt = ++c->proof_attempt;
-  rv.cause = (uint8_t)c->ctype;
-  rv.at = c->now;
-  if (cc_rec_write(c->hal, CC_KEY_PROOF_RESV, CC_RESV_SCHEMA, &rv, sizeof(rv)) != CC_PR_OK) {
-    c->e8_nvs = true;
-    logev(c, CC_LOG_FAULT, 8, -1);
-    probe_fail(c);
+  /* step 5, phase 1 (round 2 F3): write the reservation, then wait for a
+   * window acquired wholly after the write. The edge is decided on that
+   * fresh evidence, not on the verdict from before a (possibly slow) write. */
+  if (!c->resv_held) {
+    cc_resv_rec_t rv;
+    memset(&rv, 0, sizeof(rv));
+    rv.epoch = c->epoch;
+    rv.attempt = ++c->proof_attempt;
+    rv.cause = (uint8_t)c->ctype;
+    rv.at = c->now;
+    if (cc_rec_write(c->hal, CC_KEY_PROOF_RESV, CC_RESV_SCHEMA, &rv, sizeof(rv)) != CC_PR_OK) {
+      c->e8_nvs = true;
+      logev(c, CC_LOG_FAULT, 8, -1);
+      /* a torn or unverified write may still be found at the next boot:
+       * that is an interrupted proof there, which is the safe reading */
+      c->proof_attempt--;
+      probe_fail(c);
+      return;
+    }
+    c->resv_held = true;
+    c->cl_t0 = c->hal->now_ms(c->hal->ctx); /* the next window must start after this */
+    c->amb_t0 = c->x_t0 = CC_NEVER;
+    logev(c, CC_LOG_PROBE_RAW, 310, (int32_t)rv.attempt);
     return;
   }
-  /* Finding 3: the probe verdict and this step's status are from before the
-   * (possibly slow) reservation write. Re-check, immediately before the edge,
-   * that every REQ pin reads low and a fresh status read shows ARM = 1 and
-   * AC_FAIL = 0. Otherwise no edge: the reservation is withdrawn (no pulse
-   * happened, so this is not a proof attempt) and the close starts again. */
-  bool edge_ok = true;
-  if (c->hal->read_pin) {
+  /* step 5, phase 2: this clean probe is post-write. Immediately before the
+   * edge: every REQ pin reads low (read-back is required), a fresh status
+   * read shows ARM = 1 and AC_FAIL = 0, and no heat_on_master veto holds on
+   * the current input (finding 6). Otherwise no edge: the reservation is
+   * withdrawn and the close starts again. */
+  bool edge_ok = c->hal->read_pin != NULL;
+  if (edge_ok) {
     if (c->hal->read_pin(c->hal->ctx, CC_PIN_REQ_M)) edge_ok = false;
     for (int i = 0; i < CC_NCH; i++)
       if (c->hal->read_pin(c->hal->ctx, REQ_PIN[i])) edge_ok = false;
   }
   cc_status_t st;
   if (!c->hal->read_status || !c->hal->read_status(c->hal->ctx, &st) || !st.arm || st.ac_fail) edge_ok = false;
-  /* finding 6: a heat_on_master veto present before the edge prevents it */
-  if (c->ctype == CC_CT_HEAT_ON_MASTER && hom_phase_veto(c, in)) edge_ok = false;
+  if (c->ac_loss || !in->status_ok) edge_ok = false;
+  if (c->ctype == CC_CT_HEAT_ON_MASTER && (hom_phase_veto(c, in) || !heat_wanted(c, in))) edge_ok = false;
   if (!edge_ok) {
-    c->proof_attempt--;
     logev(c, CC_LOG_PROBE_RAW, 300, 0);
-    if (cc_rec_erase(c->hal, CC_KEY_PROOF_RESV) != CC_PR_OK) {
-      c->e8_nvs = true;
-      logev(c, CC_LOG_FAULT, 8, -1);
-    }
+    resv_withdraw(c, 1);
     c->master = CC_M_OPEN;
     c->cl = CC_CL_IDLE;
     return;
   }
+  c->resv_held = false; /* now an attempt: an edge follows */
   c->master = CC_M_PROVING;
   c->cl = CC_CL_PROOF;
   c->proof_window_ok = false;
-  /* T_BLANK and T_PROOF run from the actual edge, after the write (finding 3) */
+  c->proof_m_cut = false;
+  /* T_BLANK and T_PROOF run from the actual edge (finding 3) */
   c->now = c->hal->now_ms(c->hal->ctx);
   m_write(c, true);
   c->cl_t0 = c->now;
@@ -1860,6 +2007,16 @@ static void proof_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
     proof_nonpass(c, CC_CAUSE_ABORT);
     return;
   }
+  /* round 2 F3: the pin was cut at T_PROOF by the fast tick (no p6 by then) */
+  if (c->proof_m_cut) {
+    proof_nonpass(c, CC_CAUSE_INCOMPLETE);
+    return;
+  }
+  /* round 2 F3 (§2.3.2 step 5): NO_AC beyond the proof's own blanking is p1 */
+  if (c->now - c->cl_t0 >= t_blank(c) && in->v_ac < CC_V_AC_NO_AC) {
+    proof_nonpass(c, CC_CAUSE_ABORT);
+    return;
+  }
   if (new_window && c->frame.t_start >= c->cl_t0 + t_blank(c)) {
     cc_proof_in_t pi;
     memset(&pi, 0, sizeof(pi));
@@ -1867,7 +2024,7 @@ static void proof_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
     pi.rh[1] = c->rho[1];
     pi.rh_ts = c->rh_valid ? c->rh_ts : CC_TS_AMBIGUOUS;
     pi.f_sense_ref = c->f_sense_ref;
-    pi.ac_fail = c->ac_loss;
+    pi.ac_fail = c->ac_loss || in->v_ac < CC_V_AC_NO_AC;
     pi.status_ok = in->status_ok;
     for (int i = 0; i < CC_NCH; i++) {
       pi.configured[i] = c->cfg.configured[i];
@@ -1882,7 +2039,8 @@ static void proof_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
     logev(c, CC_LOG_PROOF_ROW, row, term);
     switch (row) {
       case CC_P6:
-        c->proof_window_ok = true;
+        /* round 2 F3: only a window acquired inside T_PROOF counts */
+        if (c->frame.t_end <= c->cl_t0 + t_proof(c)) c->proof_window_ok = true;
         break;
       case CC_P1:
       case CC_P1B:
@@ -2119,20 +2277,35 @@ static void call_update(cc_core_t *c, cc_ch_t ch, const cc_in_t *in) {
   cc_ms_t rem = 0;
   cc_reason_t r = prereq(c, ch, &rem, in);
   if (r == CC_R_NONE) {
+    /* Round 2 F12: a Y1 start is charged durably before its edge. If the
+     * counters record cannot be written the start is rolled back and Y1
+     * does not start (a reset after the edge can then never return the
+     * cycle budget). */
+    if (ch == CC_Y1 && !h->drv && can_raise(c, ch)) {
+      cc_ms_t save[CC_Y_CYCLES_MAX + 1];
+      const unsigned save_n = c->y1_nstarts;
+      memcpy(save, c->y1_starts, sizeof(save));
+      if (c->y1_nstarts == CC_Y_CYCLES_MAX + 1) {
+        memmove(c->y1_starts, c->y1_starts + 1, sizeof(c->y1_starts[0]) * CC_Y_CYCLES_MAX);
+        c->y1_nstarts--;
+      }
+      c->y1_starts[c->y1_nstarts++] = cc_core_op_time(c);
+      if (!counters_persist(c)) {
+        memcpy(c->y1_starts, save, sizeof(save));
+        c->y1_nstarts = save_n;
+        logev(c, CC_LOG_Y1_CHARGE_FAIL, 0, 0);
+        h->call = CC_CALL_WAITING;
+        h->reason = CC_R_NOT_READY;
+        h->remaining_ms = 0;
+        return;
+      }
+    }
     if (req_high(c, ch)) {
       h->call = CC_CALL_CALLING;
       h->reason = CC_R_NONE;
       h->remaining_ms = 0;
       h->call_start = c->now;
       h->nr_cause = CC_CAUSE_NONE;
-      if (ch == CC_Y1) {
-        if (c->y1_nstarts == CC_Y_CYCLES_MAX + 1) {
-          memmove(c->y1_starts, c->y1_starts + 1, sizeof(c->y1_starts[0]) * CC_Y_CYCLES_MAX);
-          c->y1_nstarts--;
-        }
-        c->y1_starts[c->y1_nstarts++] = cc_core_op_time(c);
-        counters_persist(c); /* finding 12: Y_CYCLES history spans resets (§2.9) */
-      }
       return;
     }
     r = CC_R_OTHER_ON; /* refused by L4 rule 2 */
@@ -2181,9 +2354,12 @@ static void protect_step(cc_core_t *c, const cc_in_t *in) {
     protective_stop(c, CC_Y1, c->dp_state == CC_DP_RISK ? CC_R_DP_RISK : CC_R_DP_INPUT);
   /* G not confirmed during a direct Y1 call. Finding 8: also when Y1 was
    * admitted on a fan we do not drive (powered `external`, unrequested or
-   * in K): its loss (G reads not_energised) stops Y1 the same way. */
+   * in K). Round 2 (F8): its loss stops Y1 whenever the fan is no longer
+   * confirmed powered, not only on a clean not_energised verdict (an
+   * ambiguous or unknown fan terminal is not a confirmed fan). */
   if (calling(y) && y->drv && !demand_profile(c) && c->cfg.configured[CC_G] && c->qualified && !in_blank(c, CC_G) &&
-      (g->drv ? (g->out != CC_OUT_FULL && g->out != CC_OUT_NO_AC) : cc_not_energised(c, CC_G))) {
+      (g->drv ? (g->out != CC_OUT_FULL && g->out != CC_OUT_NO_AC)
+              : (!cc_powered(c, CC_G) && g->out != CC_OUT_NO_AC))) {
     protective_stop(c, CC_Y1, CC_R_FAN_FAULT);
   }
   /* G full tracking for G then Y1 (restarted by a dip, unqualified sense or reset) */
@@ -2277,12 +2453,7 @@ bool cc_core_kick_checks_ok(const cc_core_t *c, cc_ms_t now) {
  * included) reads back as commanded after this step's writes, no internal
  * error (board-reported, or a core invariant: W1 and Y1 both commanded). */
 static void step_checks(cc_core_t *c, const cc_in_t *in) {
-  bool rb = c->readback_ok;
-  if (c->hal->read_pin) {
-    for (int i = 0; i < CC_NCH; i++)
-      if (c->hal->read_pin(c->hal->ctx, REQ_PIN[i]) != c->ch[i].drv) rb = false;
-    if (c->hal->read_pin(c->hal->ctx, CC_PIN_REQ_M) != c->m_cmd) rb = false;
-  }
+  const bool rb = c->readback_ok && rb_all_ok(c); /* round 2 F3: read-back required */
   c->internal_err = in->internal_err || (c->ch[CC_W1].drv && c->ch[CC_Y1].drv);
   c->step_clean = in->status_ok && rb && !c->internal_err;
   if (c->step_clean) c->last_clean_ms = c->now;
@@ -2291,13 +2462,49 @@ static void step_checks(cc_core_t *c, const cc_in_t *in) {
 void cc_core_tick10(cc_core_t *c, cc_ms_t now, float vsup_mean, bool vsup_valid) {
   cc_vring_push_at(&c->vring, now, vsup_mean, vsup_valid);
   if (c->lg_kick_hold_at != CC_NEVER && now >= c->lg_kick_hold_at) c->kick.withheld = true;
-  if (cc_kick_poll(&c->kick, now, cc_core_kick_checks_ok(c, now))) c->hal->pulse(c->hal->ctx, CC_PIN_WDI);
+  const bool was_late = c->kick.late;
+  const cc_ms_t since_rst = now - c->rst_ms; /* the kick window runs from reset release */
+  if (cc_kick_poll(&c->kick, since_rst, cc_core_kick_checks_ok(c, now))) c->hal->pulse(c->hal->ctx, CC_PIN_WDI);
+  /* Round 2 F2 (§1.3): the first overdue fast tick is the software all-off.
+   * The planned no-kick paths (withheld) never set late and stay distinct. */
+  if (!was_late && c->kick.late && !c->wd_off) {
+    c->wd_off = true;
+    /* every pin written low regardless of the cached command */
+    for (int i = 0; i < CC_NCH; i++) {
+      pin_write(c, REQ_PIN[i], false);
+      if (c->ch[i].drv) {
+        c->ch[i].drv = false;
+        c->ch[i].req_low_since = now;
+        c->last_cmd[i] = now;
+        mark_unknown(c, i);
+      }
+    }
+    pin_write(c, CC_PIN_REQ_M, false);
+    if (c->m_cmd) {
+      c->m_cmd = false;
+      c->last_cmd[CC_T_RHSW] = now;
+      mark_unknown(c, CC_T_RHSW);
+    }
+    c->hal->set_pin(c->hal->ctx, CC_PIN_BL_PWM, false);
+    c->bl_on = false;
+    logev(c, CC_LOG_WD_LATE_OFF, (int32_t)since_rst, (int32_t)c->kick.count);
+  }
+  /* Round 2 F3: REQ_M high is bounded by T_PROOF at the pin, not at the
+   * next 100 ms control step. With no p6 window by the deadline the pulse
+   * ends here; proof_step then records the incomplete outcome. */
+  if (c->master == CC_M_PROVING && c->m_cmd && !c->proof_window_ok && now - c->cl_t0 >= t_proof(c)) {
+    m_write(c, false);
+    c->proof_m_cut = true;
+  }
 }
 
 void cc_core_step(cc_core_t *c, const cc_in_t *in) {
   const cc_ms_t prev = c->now;
   c->now = c->hal->now_ms(c->hal->ctx);
   const cc_ms_t dt = c->now > prev ? c->now - prev : 0;
+  /* round 2 F10: a staged configuration (mains_hz included) is in force
+   * before this step's window is accepted or classified */
+  cfg_stage_install(c);
   c->win_new = frame_acceptable(c, in, c->now);
   const bool new_window = c->win_new;
   c->tc_valid = in->t_ctrl_valid;
@@ -2307,13 +2514,18 @@ void cc_core_step(cc_core_t *c, const cc_in_t *in) {
     c->full_tick_req = true;
   }
 
+  frame_install(c, in); /* round 2 F2: the power manager sees this step's window */
   power_step(c, in, dt);
   sense_step(c, in);
   src_step(c);
+  if (c->wd_off) drop_all_calls(c, CC_R_NOT_READY); /* round 2 F2: until the WDO */
   trigger_step(c, new_window);
   cfg_reclose_step(c);
   sched_step(c);
   master_step(c, in, new_window);
+  /* round 2 F3: a reservation without its edge is withdrawn whatever ended
+   * the probe (a probe row, a fault row, a config stop, the all-off) */
+  if (c->resv_held && c->master != CC_M_PROBING) resv_withdraw(c, 3);
   src_step(c);
   protect_step(c, in);
   output_checks(c, in);

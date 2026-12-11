@@ -90,7 +90,12 @@ typedef enum {
   CC_LOG_G_EXCL_CLEARED,   /* Q-FW-27: excluded G's fault cleared at a T_RECHECK (a = G raw TS, b = drv) */
   CC_LOG_OP_PERSIST_FAIL,  /* op_time / daily-test record write failed (a = key) */
   CC_LOG_A15_FROST_SP,     /* boot: persisted FROST_SP invalid (a = persisted, b = effective) */
-  CC_LOG_CONFIG_REJECTED   /* set_cfg refused (a = field mask, b = value) */
+  CC_LOG_CONFIG_REJECTED,  /* set_cfg refused (a = field mask, b = value) */
+  CC_LOG_WD_LATE_OFF,      /* §1.3: a kick fell outside the spacing: software all-off (a = ms since last kick or -1) */
+  CC_LOG_WD_FLAG_UNREADABLE, /* §5.5: the WD flag could not be read (I/O), distinct from absent (round 2 F4) */
+  CC_LOG_RESV_WITHDRAWN,   /* §2.3.2 step 5: a reservation withdrawn with no edge (a = reason) */
+  CC_LOG_Y1_CHARGE_FAIL,   /* §2.9: Y1 start could not be charged before the edge: no start */
+  CC_LOG_HAL_INCOMPLETE    /* a required HAL entry (read_pin) is missing: fail closed */
 } cc_log_ev_t;
 
 #define CC_SLOT_ABSENT (-1)
@@ -100,7 +105,9 @@ typedef struct cc_hal {
   void *ctx;
   cc_ms_t (*now_ms)(void *ctx);
   void (*set_pin)(void *ctx, cc_pin_t pin, bool level);
-  /* Read-back of an output pin as seen at the hardware (request read-back). */
+  /* Read-back of an output pin as seen at the hardware (request read-back).
+   * REQUIRED (round 2 F3): with it missing the core fails closed (no
+   * read-back, sense never qualifies, no ARM_SET, no master edge, no kick). */
   bool (*read_pin)(void *ctx, cc_pin_t pin);
   /* One edge pulse on ARM_SET, CLR_GAP, CLR_WDR or WDI. */
   void (*pulse)(void *ctx, cc_pin_t pin);

@@ -28,16 +28,21 @@ void cc_vring_snapshot_before(const cc_vring_t *r, cc_ms_t edge, cc_vring_t *out
     }
   }
   if (k0 >= r->n) return;
-  /* push oldest .. newest pre-edge */
+  const cc_ms_t t0 = r->t[(r->head + CC_VRING_N - 1 - k0) % CC_VRING_N];
+  /* Round 2 F13, cadence contract: the newest pre-edge mean ends within one
+   * period (plus CC_VRING_TOL_MS) before the edge (the sampling-grid phase),
+   * and the mean j slots older ends j x CC_VRING_PERIOD_MS before it, within
+   * CC_VRING_TOL_MS, anchored to the newest (no accumulated drift). Slot 5
+   * is then the mean 50-60 ms before the newest sample. A compressed, gapped,
+   * out-of-order or jittered sequence breaks it and is copied as invalid, so
+   * RING_VALID fails and the no-history path is used. */
+  const bool phase_ok = edge - t0 <= CC_VRING_PERIOD_MS + CC_VRING_TOL_MS;
   for (unsigned k = r->n; k-- > k0;) {
     const unsigned idx = (r->head + CC_VRING_N - 1 - k) % CC_VRING_N;
-    bool ok = r->valid[idx];
-    if (k > k0) {
-      const unsigned nxt = (r->head + CC_VRING_N - 1 - (k - 1)) % CC_VRING_N;
-      if (r->t[nxt] - r->t[idx] > 15 || r->t[nxt] <= r->t[idx]) ok = false;
-    } else if (edge - r->t[idx] > 15) {
-      ok = false;
-    }
+    const cc_ms_t want = (cc_ms_t)(k - k0) * CC_VRING_PERIOD_MS;
+    const cc_ms_t got = t0 - r->t[idx];
+    const bool ok = r->valid[idx] && phase_ok && r->t[idx] <= t0 && got + CC_VRING_TOL_MS >= want &&
+                    got <= want + CC_VRING_TOL_MS;
     cc_vring_push_at(out, r->t[idx], r->mean[idx], ok);
   }
 }

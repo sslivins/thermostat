@@ -209,6 +209,7 @@ typedef struct {
   bool rh_valid;
   cc_ms_t last_cmd[CC_NTERM]; /* T_BLANK origins; [RHSW] = REQ_M */
   cc_ms_t last_window_t_start, last_class_ms;
+  cc_ms_t last_window_t_end;  /* round 2 F2: windows must advance in t_end too */
   bool win_new;             /* this step carries a complete, new, fresh window (finding 2) */
   /* §1.3 kick checks beyond the two ages: the status byte was read this
    * step, every request incl. REQ_M reads back as commanded at the end of
@@ -314,6 +315,15 @@ typedef struct {
 
   /* watchdog kicks */
   cc_kick_t kick;
+  cc_ms_t rst_ms;           /* HAL time of reset release (kick timing, §1.3) */
+  /* round 2 F2: a late kick (§1.3 "Late") latches the software all-off:
+   * every REQ_x, REQ_M and BL_PWM low and kept low until the WDO resets. */
+  bool wd_off;
+  /* round 2 F3: proof_resv written for this close and no edge yet; the edge
+   * waits for a fresh probe window that started after the write. */
+  bool resv_held;
+  bool proof_m_cut;         /* REQ_M dropped at the T_PROOF deadline (10 ms tick) */
+  bool hal_incomplete;      /* read_pin missing: fail closed */
 } cc_core_t;
 
 /* Initialise at boot: every drive low, origins at boot, gate record and
@@ -321,6 +331,9 @@ typedef struct {
 void cc_core_init(cc_core_t *c, const cc_hal_t *hal, const cc_cfg_t *cfg, const cc_user_t *user);
 /* The boot watchdog proof (§5.5) passed: ARM is proven this boot. */
 void cc_core_selftest_done(cc_core_t *c, bool arm_proven, bool passed);
+/* HAL time of the reset release (default 0: the board clock starts there).
+ * The §1.3 first-kick window (1.2-1.3 s) is measured from it. */
+void cc_core_set_reset_time(cc_core_t *c, cc_ms_t rst_ms);
 void cc_core_set_user(cc_core_t *c, const cc_user_t *user);
 /* Configuration change (§2.7; lead ruling Q-FW-29). A change of the terminal
  * or wiring configuration (configured, not_wired, power_source/dc_injected),
@@ -367,7 +380,7 @@ bool cc_core_k_has(const cc_core_t *c, cc_ch_t ch);
 static inline bool cc_core_holdup_active(const cc_core_t *c) {
   return c->power == CC_POWER_LOST || c->power == CC_POWER_SHUTDOWN;
 }
-static inline bool cc_core_backlight_allowed(const cc_core_t *c) { return !cc_core_holdup_active(c); }
+static inline bool cc_core_backlight_allowed(const cc_core_t *c) { return !cc_core_holdup_active(c) && !c->wd_off; }
 static inline bool cc_core_tx_cap(const cc_core_t *c) { return cc_core_holdup_active(c); }
 
 #ifdef __cplusplus

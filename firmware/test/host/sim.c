@@ -59,6 +59,7 @@ static void h_pulse(void *ctx, cc_pin_t p) {
       if (!s->hw.wdt_latch_stuck) s->hw.wdt_rst = s->hw.acf_seen = false;
       break;
     case CC_PIN_WDI:
+      s->hw.t_wdi = s->now;
       if (s->hw.nkicks < 64) s->hw.kick_times[s->hw.nkicks] = s->now;
       s->hw.nkicks++;
       break;
@@ -102,8 +103,17 @@ static int h_slot_write(void *ctx, unsigned slot, const void *buf, size_t len) {
     return -1;
   }
   if (s->hw.power_cut) return (int)len; /* power lost: the write never lands (Q-FW-20 race) */
+  if (s->hw.tear_write > 0 && --s->hw.tear_write == 0) {
+    /* torn: part of the new copy landed, the rest is garbage; power is cut */
+    memcpy(s->hw.slot[slot], buf, len);
+    for (size_t i = len / 2; i < len; i++) s->hw.slot[slot][i] ^= 0xA5;
+    s->hw.slot_len[slot] = (int)len;
+    s->hw.power_cut = true;
+    return (int)len;
+  }
   memcpy(s->hw.slot[slot], buf, len);
   s->hw.slot_len[slot] = (int)len;
+  s->hw.nwrites++;
   s->now += s->hw.write_delay_ms; /* slow flash model */
   if (s->hw.drop_arm_on_write) {
     s->hw.drop_arm_on_write = false;
@@ -123,6 +133,7 @@ static int h_slot_erase(void *ctx, unsigned slot) {
   if (s->hw.power_cut) return 0;
   s->hw.slot_len[slot] = 0;
   if (s->hw.erase_loses_access) s->hw.read_io[slot] = true;
+  if (s->hw.reset_after_erases > 0 && --s->hw.reset_after_erases == 0) s->hw.power_cut = true;
   return 0;
 }
 
@@ -195,8 +206,10 @@ void sim_reboot(sim_t *s, bool por) {
   s->hw.arm = false;
   if (por) s->hw.gap = true;
   s->hw.nkicks = 0;
+  s->hw.t_wdi = s->now;
   /* time continues; the core sees boot at s->now */
   cc_core_init(&s->core, &s->hal, &s->cfg, &s->user);
+  cc_core_set_reset_time(&s->core, s->now); /* the kick window runs from this reset */
   cc_core_selftest_done(&s->core, true, true);
 }
 
@@ -264,6 +277,12 @@ void sim_build_frame(sim_t *s, cc_sense_frame_t *f) {
 }
 
 void sim_step(sim_t *s) {
+  if (s->hw.wdo_model && s->now - s->hw.t_wdi >= SIM_TWDU_MS) {
+    /* the external watchdog fires (latest tWDU): hardware reset */
+    s->hw.wdo_count++;
+    s->hw.wdt_rst = true;
+    sim_reboot(s, false);
+  }
   for (int i = 0; i < 10; i++) {
     s->now += 10;
     const bool acf_vis = s->w.ac_fail && !s->w.detector_stuck;
