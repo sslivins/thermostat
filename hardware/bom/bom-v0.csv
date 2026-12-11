@@ -1,0 +1,59 @@
+line,ref,qty,variant,block,mfr,mpn,package,ratings_vs_design,dnp,p10_usd,src10,p100_usd,src100,stock_2026-12-11,alternate,datasheet,notes
+1,J1,1,all,wall plate terminal,WAGO,2601-3107,"THR 7-pole 3.5 mm push-in",160 V/10 A class vs 30 VAC/2 A [rating unverified],no,8.27,jlc,6.57,jlc,"LCSC 25",WAGO 2604-3107,not retrieved,"plate board; order R C W1 Y1 G S1 S2 (interface-contract J1); LCSC price high, DigiKey not retrieved"
+2,J2,7,all,plate-to-body contacts,Mill-Max,0906 series spring pin (MPN TBD),"SMT pogo, gold",≥2 A on R needed [unverified],no,0.80,est,0.60,est,unverified,Preci-Dip 90155 [unverified],not retrieved,"hot-unplug under load is an open question for mechanical/lead"
+3,F1,1,all,input fuse,Littelfuse,04542.50MR,"NANO2 454, 2410",2.5 A T 125 V vs 2.5 A T design,no,0.32,jlc,0.25,jlc,"price is 0454002.MR (2 A) proxy; 2.5 A orderable code unverified",Bel 0697H2500-02 [unverified],not retrieved,"clearing I2t at 10-20 A prospective is Gate 2 SOA work (power-arch 2.3)"
+4,PTC1,1,all,PTC,Bourns,MF-MSMF050/60X-2,1812,"60 V; hold 0.44 A @40 C (>=0.40 ok); trip 1.00 A vs <=0.9 A design (FAILS)",no,0.37,oct,0.27,oct,authorized stock yes,MF-R040 (radial; 40 C hold unverified),Bourns MF-MSMF Rev BE 09/26,"Q-E3: accept trip 1.0 A or choose another part"
+5,D1-D4,4,all,bridge,onsemi,MBRA1H100T3G,SMA,100 V 1 A Schottky,no,0.21,jlc,0.17,jlc,"LCSC 10545",Vishay SS1H10-E3/61T,not retrieved,
+6,D5,1,all,TVS_in,Bourns,SMBJ45CA,SMB,"VRWM 45 V, Vc ~72.7 V @Ipp; buck rated 80 V",no,0.02,oct,0.02,oct,"Arrow 4363",Littelfuse SMBJ45CA,not retrieved,
+7,D6,1,all,master TVS,Littelfuse,SMBJ48CA,SMB,VRWM 48 V 600 W,no,0.053,jlc,0.043,jlc,"LCSC 22184",Bourns SMBJ48CA,not retrieved,"0.115 J inductive event ~15% of rating [estimate, power-arch 2.3]"
+8,D7-D9,3,all,output TVS,Littelfuse,SMAJ48CA,SMA,VRWM 48 V 400 W,no,0.04,jlc,0.04,jlc,"LCSC 11128",Bourns SMAJ48CA,not retrieved,
+9,R_S,1,all,inrush series resistor,Vishay,AC03000008208JAC00,"AC03 axial 3 W",8.2 ohm 5% 3 W,no,0.65,oct,0.46,oct,authorized stock yes,Vishay AC05 8R2,not retrieved,"surge/pulse rating vs 0.36 J cold-start to confirm at schematic"
+10,C_BULK,1,all,bulk capacitor,Panasonic,EEUFR1J331,"radial 10x20 (height TBC)",330 uF 63 V low-ESR vs >=63 V,no,0.51,jlc,0.39,jlc,"LCSC 3 (low)",Nichicon UVZ1J331MPD,not retrieved,"height is an interface-contract item"
+11,U1,1,all,buck 3.5 V,TI,LMR38020SDDAR,SO-8 PowerPAD,"4.2-80 V in, 2 A, 40 uA Iq",no,1.84,jlc,1.48,jlc,"LCSC 16201; DigiKey 2485",TI LMR38010SDDAR (1 A),TI SNVSC40E,"80 V part clears the SMBJ45CA clamp (~72.7 V)"
+12,L1,1,all,buck inductor,Sunlord,SWPA4030S150MT (placeholder),4x4x3 mm,15 uH; Isat must exceed U1 current limit [unverified],no,0.30,est,0.20,est,LCSC 2608 for placeholder,Coilcraft XGL4030-153MEC,not retrieved,"final L and Isat at schematic"
+13,U2,1,all,hold-up boost/charger,TI,TPS61094DSSR,WSON-12,per Gate 1,no,2.30,jlc,1.89,jlc,"LCSC 9454; authorized 71418",-,TI SLVSFH6C,
+14,L2,1,all,hold-up inductor,Sunlord,SWPA4020S1R0NT,4x4x2 mm,1 uH; Isat vs TPS61094 limit [unverified],no,0.06,jlc,0.04,jlc,"LCSC 7139",Coilcraft XGL4020-102MEC,not retrieved,
+15,BT1,1,all,hold-up cell,Eaton,SCCT30B156SRB,"radial 12.5x30 mm",15 F 3.0 V,no,2.51,oct,1.27,oct,"authorized 1106",Eaton SCCS30B126SRB (12 F; not admitted for HA),not retrieved,"laid flat; height zone in interface contract"
+16,U3,1,all,V_SYS supervisor,TI,TPS389001DSER,WSON-6,"adjustable, VIT 1.15 V +-1%; set 3.10 V with 0.1% divider",no,1.28,oct,1.04,oct,"authorized 599",TI TPS3890 fixed (2.89 V trip; does not meet 3.10 V),TI SLVSD65A,"CT cap sets >=300 ms"
+17,U4,1,all,VIN_OK supervisor,TI,TPS3840PL30DBVR,SOT-23-5,"3.0 V nominal, push-pull active-low",no,0.63,oct,0.49,oct,authorized stock yes,-,TI SNVSB03E,"confirm the 3.0 V option matches the power-arch threshold"
+18,U5,1,all,window watchdog,TI,TPS3430WDRCR,VSON-10,per Gate 1 (CWD open SET0=SET1=1),no,2.00,oct,1.64,oct,"Mouser stock; LCSC 5",-,TI SBVS366A,
+19,U6,1,all,V_DRV load switch,TI,TPS22918DBVR,SOT-23-6,5.5 V 2 A QOD,no,0.35,oct,0.28,oct,authorized stock yes,-,TI SLVSD76C,
+20,U7,1,all,cell OV comparator,TI,TLV3012AIDBVR,SOT-23-6,comparator + 1.242 V ref,no,1.91,oct,1.56,oct,authorized stock yes,-,TI SBOS300C,
+21,Q1,1,all,Q_CELL,Diodes,DMG2305UX-7,SOT-23,P-FET -20 V,no,0.10,oct,0.08,oct,authorized stock yes,-,Diodes DMG2305UX,
+22,U8,1,all,ADC reference,TI,REF3030AIDBZR,SOT-23-3,"3.0 V 0.2%; ADS7953 REFP max 3.0 V (Q-E2)",no,0.39,jlc,0.29,jlc,"LCSC 129979",TI REF3025AIDBZR (2.5 V),TI REF30xx (rev not recorded),"Q-E2 decides 3.0 V vs 2.5 V"
+23,U9,1,all,external ADC,TI,ADS7953SDBTR,TSSOP-38,"16 ch 12 bit 1 MSPS SPI, auto-sequence",no,7.85,oct,5.04,oct,authorized stock yes; LCSC 7,TI ADS7952 (12 ch) / AD7490 (not retrieved),TI SLAS605C,"10 used + 2 v2 spare + 4 free"
+24,U10-U11,2,all,TS buffers + V_OFS,TI,OPA4388IPWR,TSSOP-14,"Vos 8 uV, Ib 500 pA (<=1 nA ok)",no,3.75,jlc,3.18,jlc,"LCSC 269",TI TLV9064 (fails +-1 mV),TI SBOS777D,"7 of 8 channels used"
+25,U12,1,all,comparators (AC_FAIL/PF/HOLD/LOWPK),TI,TLV7034PWR,TSSOP-14,"quad push-pull, 1.6-6.5 V",no,1.76,oct,1.44,oct,authorized stock yes,-,TI SLVSE13J,"count provisional"
+26,U13,1,all,hold timer,TI,SN74LVC1G123DCUR,VSSOP-8,one-shot,no,1.06,oct,1.03,jlc,"authorized 18; LCSC 1377",SN74LVC1G123DCTR,TI SCES586E,
+27,U14,1,all,WDT_RST + ACF_SEEN,TI,SN74LVC2G74DCUR,VSSOP-8,dual D FF,no,0.99,jlc,0.76,jlc,"LCSC 6808; no authorized US stock",SN74LVC2G74DCTR,TI SCES203Q,
+28,U15-U17,3,all,ARM/GAP/LOCKOUT latches,TI,SN74LVC1G74DCUR,VSSOP-8,D FF,no,0.37,oct,0.30,oct,authorized stock yes,-,TI SCES794G,"count provisional"
+29,U18-U21,4,all,EN gating,TI,SN74LVC1G08DBVR,SOT-23-5,AND,no,0.05,jlc,0.04,jlc,"LCSC 205777",-,TI SCES217AA,"count provisional"
+30,U22-U23,2,all,interlock gating,TI,SN74LVC1G11DBVR,SOT-23-6,3-AND,no,0.14,jlc,0.11,jlc,"LCSC 26444",-,TI SCES487J,"count provisional"
+31,U24-U25,2,all,inverters,TI,SN74LVC1G04DBVR,SOT-23-5,INV,no,0.06,jlc,0.05,jlc,"LCSC 86636",-,TI (rev not recorded),"count provisional"
+32,U26,1,all,MISO share buffer,TI,SN74LVC1G126DBVR,SOT-23-5,3-state buffer (OE=ADC_CS),no,0.07,jlc,0.05,jlc,"LCSC 21929",-,TI (rev not recorded),"new: HC165 QH does not tri-state"
+33,U27-U28,2,all,status shift registers,TI,SN74HC165PWR,TSSOP-16,PISO,no,0.33,oct,0.26,oct,authorized stock yes,SN74LV165A,TI SCLS116H,
+34,U29-U32,4,all,isolated switch drivers,TI,TPSI3050DWZR,SOIC-8 wide,per Gate 1 (three-wire R_PXFR 7.32k),no,4.01,jlc,3.48,jlc,"LCSC 1091; Mouser 426; TI 23632",TPSI3050QDWZRQ1,TI SLVSGO9C,
+35,Q2-Q9,8,all,AC switch FETs,TI,CSD19538Q3A,VSON-CLIP 3.3x3.3,"100 V, 49/59 mohm, IDSS <=1 uA",no,1.33,jlc,1.18,jlc,"price from CSD19538Q3AT (LCSC 6); no authorized US stock; TI direct 128",CSD19537Q3 (breaks leakage budget),TI SLPS583B,"availability flag"
+36,D10-D13,4,all,G-S zener,Diodes,AZ23C12-7-F,SOT-23 dual,12 V,no,0.18,oct,0.12,oct,authorized stock yes,-,Diodes AZ23C2V7-C51,
+37,D14-D17,4,all,ACS diodes,Diodes,BAS21-7-F,SOT-23,250 V,no,0.01,oct,0.01,oct,authorized stock yes,-,not retrieved,"count provisional"
+38,R1-R24,24,all,TS strings (6 x 4 x 5 Mohm),Vishay,MCA1206MD5004BP500,1206,"5 Mohm 0.1% 25 ppm; meets +-0.1% option",no,0.34,jlc,0.25,jlc,"LCSC 8296",Susumu RG3216P-5004-B-T5,not retrieved,"string = 20 Mohm (ratio 1/21)"
+39,R25-R30,6,all,TS taps,Vishay,TNPW12061M00BEEA,1206,1.00 Mohm 0.1% 25 ppm,no,0.26,jlc,0.20,jlc,"LCSC 34701",-,not retrieved,
+40,C1-C6,6,all,TS tap caps,Murata,GRM1885C1H101GA01D,0603,100 pF 2% C0G 50 V,no,0.10,jlc,0.08,jlc,"LCSC 2999",-,not retrieved,
+41,R31-R40,10,all,R_probe/R_pd high-ohm,Vishay,CRCW12064M70FKEA,1206,4.7 Mohm 1% 200 V,no,0.02,est,0.01,est,generic,any 1206 4.7M 1%,not retrieved,"count provisional"
+42,U33,1,all,temp/RH sensor,Sensirion,SHT45-AD1B-R2,DFN-4 1.5x1.5,+-0.1 C typ,no,3.45,oct,3.45,oct,authorized stock yes,Sensirion SHT41-AD1B-R2,not retrieved,"on thermal tab (interface contract)"
+43,U34,1,all,ambient light,TI,OPT3001DNPR,USON-6,"photopic, I2C",no,1.95,jlc,1.53,jlc,"LCSC 3; no authorized US stock",Vishay VEML7700-TT (in stock),TI SBOS681C,"availability flag"
+44,U35,1,all,PIR proximity,Panasonic,EKMC1603111,"TO-5 PIR, 3 pin",digital out 1 uA standby,no,5.83,jlc,4.82,jlc,"LCSC 80",Panasonic EKMB1303111K,not retrieved,"lens window is a mechanical item"
+45,U36,1,all,backlight driver,TI,TPS61169DCKR,SC-70-5,boost LED driver,no,0.49,jlc,0.38,jlc,"LCSC 10238",TPS61160ADRVR,TI SNVSA40B,
+46,MISC1,1,all,backlight L + D + passives,various,(L 10 uH SWPA4030S100MT; Schottky; caps),-,-,no,0.15,est,0.10,est,-,-,-,
+47,SW1,1,all,recovery button,C&K,PTS810SJM250SMTRLFS,SMT 4.2x3.2,"50 mA 16 V",no,0.52,jlc,0.40,jlc,"LCSC 16; Sager",-,not retrieved,"rear-facing (interface contract)"
+48,MISC2,1,all,generic passives,various,"~140 x 0402/0603 R/C (JLC basic) + ~8 x 100 V 1206 X7R",-,-,no,1.50,est,1.00,est,-,-,-,"estimate; set at schematic"
+49,MISC3,1,all,precision dividers,various,"0.1% resistors for U3 and VREF/V_OFS divider (~6)",0402,0.1%,no,0.60,est,0.40,est,-,-,-,
+50,U40,1,s3,MCU module,Espressif,ESP32-S3-WROOM-1-N16R2,module 18x25.5,"quad PSRAM, 16 MB flash",no,4.41,oct,3.97,jlc,"Schukat 4639; LCSC 7762",ESP32-S3-WROOM-1-N8R2,Espressif v1.8,
+51,DS1,1,s3,display (QSPI frame memory),-,"no 480x480 QSPI frame-memory panel exists (see parts-selection 3)",-,breaks UX 480x480 if downsized,no,12.00,est,9.00,est,unverified,ST77916 360x390 / ST77922 400x400 class,-,"placeholder only"
+52,U50,1,p4,MCU,Espressif,ESP32-P4NRW32X,QFN-104 10x10,"32 MB PSRAM in-package, MIPI-DSI",no,5.35,jlc,4.46,jlc,"no stock at LCSC or authorized (2026-12-11)",ESP32-P4NRW16X,Espressif ESP32-P4 v0.7 (pre-release),"availability flag"
+53,U51,1,p4,Wi-Fi radio,Espressif,ESP32-C6-MINI-1-N4,module 13.2x16.6,"Wi-Fi 6 2.4 GHz, SDIO slave",no,2.79,oct,2.55,oct,authorized stock yes; LCSC 2209,ESP32-C6-WROOM-1-N4,Espressif v1.5,
+54,U52,1,p4,P4 flash,Winbond,W25Q128JVSIQ,SOIC-8,128 Mbit QSPI 3.3 V,no,1.87,jlc,1.49,jlc,"LCSC 72726 (basic)",GD25Q128E,not retrieved,
+55,Y1,1,p4,P4 crystal,TBD,40 MHz 3225 crystal (MPN TBD),3225,"40 MHz, CL per P4 HW guide",no,0.25,est,0.15,est,-,-,-,
+56,U53-U54,1,p4,P4 VDD_HP DCDC + 2.5 V MIPI LDO,TI,TLV62569DBVR + LDO (TBD),SOT-23,per P4 HW guide [unverified],no,0.40,est,0.30,est,"TLV62569 LCSC 281032",-,-,"topology to confirm against Espressif P4 HW design guidelines"
+57,MISC4,1,p4,P4 extra passives + FPC connector,various,"~35 passives + 0.5 mm DSI FPC",-,-,no,0.70,est,0.50,est,-,-,-,
+58,DS2,1,p4,display 4in 720x720 MIPI-DSI IPS + CTP,-,"ST7703-class module (vendor MPN not verified)",-,meets UX 3.5-4in; resolution above 480x480,no,20.00,est,15.00,est,unverified,4in 480x480 MIPI (ST7701S MIPI),-,"reference: Waveshare ESP32-P4-WIFI6-Touch-LCD-4B"

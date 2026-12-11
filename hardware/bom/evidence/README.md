@@ -1,0 +1,23 @@
+# Price evidence (Gate 2a)
+
+Raw, dated price captures behind `hardware/bom/bom-v0.csv`. All were
+fetched on **2026-12-11** (Pacific). Prices are in USD per unit at the
+quantity break shown. They are a snapshot, not a quote.
+
+| File | Source | Method |
+|---|---|---|
+| `octopart-2026-12-11.json` | Octopart search pages, **authorized sellers only** | `tools/fetch_octopart.ps1` (plain GET from the laptop; Octopart serves a captcha to builder.mi) then `tools/octopart_parse.py` on builder.mi in Docker. After ~55 queries Octopart returned HTTP 403, so the rest came from JLC. |
+| `findchips-2026-12-11.json` | findchips.com static pages, authorized distributors, USD only | same tools with `-Source findchips`. Coverage is poor: the large distributors are not in the static page. Kept for traceability; few BOM prices use it. |
+| `jlc-2026-12-11a.json`, `jlc-2026-12-11b.json` | JLCPCB parts library (LCSC stock and price; `library` = `base` or `expand`) | `tools/jlc_fetch.py` on builder.mi in Docker (read-only public search; no account or cart calls). |
+
+Selection rule used in the CSV (`src10`/`src100`):
+
+- `oct`: cheapest authorized Octopart offer with stock ≥ the quantity
+  (if none, the cheapest priced offer, flagged in `stock_2026-12-11`).
+- `jlc`: LCSC price for the exact MPN; used when it is lower or when
+  Octopart had no in-stock authorized offer.
+- `est`: no exact MPN or no retrievable price; an engineering estimate.
+  `bom_totals.py` reports how much of each total is estimate.
+
+Reproduce: `docker run --rm -v "$PWD":/w -w /w python:3.12-slim python
+hardware/bom/tools/bom_totals.py hardware/bom/bom-v0.csv` (builder.mi).

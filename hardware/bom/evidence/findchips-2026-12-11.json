@@ -1,0 +1,722 @@
+[
+ {
+  "mpn": "0454002.5MR",
+  "source": "findchips",
+  "status": "no authorized USD offer (findchips)"
+ },
+ {
+  "mpn": "04542.50MR",
+  "source": "findchips",
+  "status": "no authorized USD offer (findchips)"
+ },
+ {
+  "mpn": "1F56N-444",
+  "source": "findchips",
+  "status": "no authorized USD offer (findchips)"
+ },
+ {
+  "mpn": "2601-3107",
+  "source": "findchips",
+  "status": "no authorized USD offer (findchips)"
+ },
+ {
+  "mpn": "2604-3107",
+  "source": "findchips",
+  "status": "no authorized USD offer (findchips)"
+ },
+ {
+  "authorized_stock_total": 0,
+  "best_p10": null,
+  "best_p100": {
+   "no_stock": true,
+   "p100": 30.0,
+   "seller": "Sager",
+   "sku": "000000000006318496",
+   "stock": 0,
+   "updated": null
+  },
+  "manufacturer": null,
+  "median_price_1000": null,
+  "mpn": "858-22-008-30-001101",
+  "offers": [
+   {
+    "moq": 50,
+    "p10": null,
+    "p100": 30.0,
+    "packaging": null,
+    "seller": "Sager",
+    "sku": "000000000006318496",
+    "stock": 0,
+    "updated": null
+   }
+  ],
+  "source": "findchips",
+  "status": "ok"
+ },
+ {
+  "mpn": "A19AAF-2C",
+  "source": "findchips",
+  "status": "no authorized USD offer (findchips)"
+ },
+ {
+  "mpn": "A19ABC-24C",
+  "source": "findchips",
+  "status": "no authorized USD offer (findchips)"
+ },
+ {
+  "mpn": "CSD19538Q3A",
+  "source": "findchips",
+  "status": "no authorized USD offer (findchips)"
+ },
+ {
+  "authorized_stock_total": 9,
+  "best_p10": {
+   "no_stock": true,
+   "p10": 0.517,
+   "seller": "TME",
+   "sku": "CSD19538Q3AT",
+   "stock": 9,
+   "updated": null
+  },
+  "best_p100": {
+   "no_stock": true,
+   "p100": 0.516,
+   "seller": "TME",
+   "sku": "CSD19538Q3AT",
+   "stock": 9,
+   "updated": null
+  },
+  "manufacturer": null,
+  "median_price_1000": null,
+  "mpn": "CSD19538Q3AT",
+  "offers": [
+   {
+    "moq": 1,
+    "p10": 0.517,
+    "p100": 0.516,
+    "packaging": null,
+    "seller": "TME",
+    "sku": "CSD19538Q3AT",
+    "stock": 9,
+    "updated": null
+   }
+  ],
+  "source": "findchips",
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 0,
+  "best_p10": null,
+  "best_p100": null,
+  "manufacturer": null,
+  "median_price_1000": null,
+  "mpn": "EEU-FC1J331",
+  "offers": [
+   {
+    "moq": 1000,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Avnet Americas",
+    "sku": "EEU-FC1J331",
+    "stock": 0,
+    "updated": null
+   }
+  ],
+  "source": "findchips",
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 0,
+  "best_p10": null,
+  "best_p100": null,
+  "manufacturer": null,
+  "median_price_1000": null,
+  "mpn": "EEU-FR1J331",
+  "offers": [
+   {
+    "moq": 1000,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Avnet Americas",
+    "sku": "EEU-FR1J331",
+    "stock": 0,
+    "updated": null
+   }
+  ],
+  "source": "findchips",
+  "status": "ok"
+ },
+ {
+  "mpn": "EEU-FR1J331L",
+  "source": "findchips",
+  "status": "no authorized USD offer (findchips)"
+ },
+ {
+  "authorized_stock_total": 1,
+  "best_p10": {
+   "no_stock": true,
+   "p10": 15.92,
+   "seller": "TME",
+   "sku": "EKMB1303111K",
+   "stock": 1,
+   "updated": null
+  },
+  "best_p100": {
+   "no_stock": true,
+   "p100": 15.92,
+   "seller": "TME",
+   "sku": "EKMB1303111K",
+   "stock": 1,
+   "updated": null
+  },
+  "manufacturer": null,
+  "median_price_1000": null,
+  "mpn": "EKMB1303111K",
+  "offers": [
+   {
+    "moq": 50,
+    "p10": null,
+    "p100": 16.6892,
+    "packaging": null,
+    "seller": "Avnet Americas",
+    "sku": "EKMB1303111K",
+    "stock": 0,
+    "updated": null
+   },
+   {
+    "moq": 50,
+    "p10": null,
+    "p100": 17.15,
+    "packaging": null,
+    "seller": "Sager",
+    "sku": "000000000007254605",
+    "stock": 0,
+    "updated": null
+   },
+   {
+    "moq": 1,
+    "p10": 15.92,
+    "p100": 15.92,
+    "packaging": null,
+    "seller": "TME",
+    "sku": "EKMB1303111K",
+    "stock": 1,
+    "updated": null
+   }
+  ],
+  "source": "findchips",
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 19,
+  "best_p10": {
+   "no_stock": false,
+   "p10": 8.21,
+   "seller": "TME",
+   "sku": "EKMC1603111",
+   "stock": 19,
+   "updated": null
+  },
+  "best_p100": {
+   "no_stock": true,
+   "p100": 7.3378,
+   "seller": "Avnet Americas",
+   "sku": "EKMC1603111",
+   "stock": 0,
+   "updated": null
+  },
+  "manufacturer": null,
+  "median_price_1000": null,
+  "mpn": "EKMC1603111",
+  "offers": [
+   {
+    "moq": 50,
+    "p10": null,
+    "p100": 7.3378,
+    "packaging": null,
+    "seller": "Avnet Americas",
+    "sku": "EKMC1603111",
+    "stock": 0,
+    "updated": null
+   },
+   {
+    "moq": 1,
+    "p10": 8.21,
+    "p100": 7.57,
+    "packaging": null,
+    "seller": "TME",
+    "sku": "EKMC1603111",
+    "stock": 19,
+    "updated": null
+   },
+   {
+    "moq": 50,
+    "p10": null,
+    "p100": 7.76,
+    "packaging": null,
+    "seller": "Sager",
+    "sku": "000000000007254690",
+    "stock": 0,
+    "updated": null
+   }
+  ],
+  "source": "findchips",
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 0,
+  "best_p10": null,
+  "best_p100": null,
+  "manufacturer": null,
+  "median_price_1000": null,
+  "mpn": "GRM1885C1H101GA01D",
+  "offers": [
+   {
+    "moq": 4000,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Avnet Americas",
+    "sku": "GRM1885C1H101GA01D",
+    "stock": 0,
+    "updated": null
+   }
+  ],
+  "source": "findchips",
+  "status": "ok"
+ },
+ {
+  "mpn": "LMR38010SDDAR",
+  "source": "findchips",
+  "status": "no authorized USD offer (findchips)"
+ },
+ {
+  "mpn": "OPT3001DNPR",
+  "source": "findchips",
+  "status": "no authorized USD offer (findchips)"
+ },
+ {
+  "mpn": "OPT3001DNPT",
+  "source": "findchips",
+  "status": "no authorized USD offer (findchips)"
+ },
+ {
+  "authorized_stock_total": 0,
+  "best_p10": {
+   "no_stock": true,
+   "p10": 0.3179,
+   "seller": "Sager",
+   "sku": "000000000003921194",
+   "stock": 0,
+   "updated": null
+  },
+  "best_p100": {
+   "no_stock": true,
+   "p100": 0.3179,
+   "seller": "Sager",
+   "sku": "000000000003921194",
+   "stock": 0,
+   "updated": null
+  },
+  "manufacturer": null,
+  "median_price_1000": null,
+  "mpn": "PTS810SJM250SMTRLFS",
+  "offers": [
+   {
+    "moq": 1,
+    "p10": 0.3179,
+    "p100": 0.3179,
+    "packaging": null,
+    "seller": "Sager",
+    "sku": "000000000003921194",
+    "stock": 0,
+    "updated": null
+   }
+  ],
+  "source": "findchips",
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 0,
+  "best_p10": {
+   "no_stock": true,
+   "p10": 2.51,
+   "seller": "Avnet Americas",
+   "sku": "84AJ1388",
+   "stock": 0,
+   "updated": null
+  },
+  "best_p100": {
+   "no_stock": true,
+   "p100": 1.92,
+   "seller": "Avnet Americas",
+   "sku": "84AJ1388",
+   "stock": 0,
+   "updated": null
+  },
+  "manufacturer": null,
+  "median_price_1000": null,
+  "mpn": "SCCT30B156SRB",
+  "offers": [
+   {
+    "moq": 480,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Avnet Americas",
+    "sku": "SCCT30B156SRB",
+    "stock": 0,
+    "updated": null
+   },
+   {
+    "moq": 1,
+    "p10": 2.51,
+    "p100": 1.92,
+    "packaging": null,
+    "seller": "Avnet Americas",
+    "sku": "84AJ1388",
+    "stock": 0,
+    "updated": null
+   },
+   {
+    "moq": 480,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "TME",
+    "sku": "SCCT30B156SRB",
+    "stock": 0,
+    "updated": null
+   }
+  ],
+  "source": "findchips",
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 0,
+  "best_p10": {
+   "no_stock": true,
+   "p10": 0.89,
+   "seller": "TME",
+   "sku": "SN74LVC1G123DCUR",
+   "stock": 0,
+   "updated": null
+  },
+  "best_p100": {
+   "no_stock": true,
+   "p100": 0.75,
+   "seller": "TME",
+   "sku": "SN74LVC1G123DCUR",
+   "stock": 0,
+   "updated": null
+  },
+  "manufacturer": null,
+  "median_price_1000": null,
+  "mpn": "SN74LVC1G123DCUR",
+  "offers": [
+   {
+    "moq": 1,
+    "p10": 0.89,
+    "p100": 0.75,
+    "packaging": null,
+    "seller": "TME",
+    "sku": "SN74LVC1G123DCUR",
+    "stock": 0,
+    "updated": null
+   }
+  ],
+  "source": "findchips",
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 6907,
+  "best_p10": {
+   "no_stock": false,
+   "p10": 0.084,
+   "seller": "TME",
+   "sku": "SN74LVC1G126DBVR",
+   "stock": 3907,
+   "updated": null
+  },
+  "best_p100": {
+   "no_stock": false,
+   "p100": 0.0566,
+   "seller": "TME",
+   "sku": "SN74LVC1G126DBVR",
+   "stock": 3907,
+   "updated": null
+  },
+  "manufacturer": null,
+  "median_price_1000": null,
+  "mpn": "SN74LVC1G126DBVR",
+  "offers": [
+   {
+    "moq": 100,
+    "p10": null,
+    "p100": 0.0611,
+    "packaging": null,
+    "seller": "Rochester Electronics",
+    "sku": "",
+    "stock": 3000,
+    "updated": null
+   },
+   {
+    "moq": 1,
+    "p10": 0.084,
+    "p100": 0.0566,
+    "packaging": null,
+    "seller": "TME",
+    "sku": "SN74LVC1G126DBVR",
+    "stock": 3907,
+    "updated": null
+   }
+  ],
+  "source": "findchips",
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 2179,
+  "best_p10": {
+   "no_stock": false,
+   "p10": 0.516,
+   "seller": "TME",
+   "sku": "SN74LVC2G74DCTR",
+   "stock": 2178,
+   "updated": null
+  },
+  "best_p100": {
+   "no_stock": false,
+   "p100": 0.452,
+   "seller": "TME",
+   "sku": "SN74LVC2G74DCTR",
+   "stock": 2178,
+   "updated": null
+  },
+  "manufacturer": null,
+  "median_price_1000": null,
+  "mpn": "SN74LVC2G74DCTR",
+  "offers": [
+   {
+    "moq": 1,
+    "p10": 0.516,
+    "p100": 0.452,
+    "packaging": null,
+    "seller": "TME",
+    "sku": "SN74LVC2G74DCTR",
+    "stock": 2178,
+    "updated": null
+   },
+   {
+    "moq": 1,
+    "p10": 0.606,
+    "p100": 0.426,
+    "packaging": null,
+    "seller": "Maritex",
+    "sku": "SN74LVC2G74DCTR-U1",
+    "stock": 1,
+    "updated": null
+   }
+  ],
+  "source": "findchips",
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 2,
+  "best_p10": {
+   "no_stock": true,
+   "p10": 0.265,
+   "seller": "TME",
+   "sku": "SN74LVC2G74DCUR",
+   "stock": 2,
+   "updated": null
+  },
+  "best_p100": {
+   "no_stock": true,
+   "p100": 0.195,
+   "seller": "TME",
+   "sku": "SN74LVC2G74DCUR",
+   "stock": 2,
+   "updated": null
+  },
+  "manufacturer": null,
+  "median_price_1000": null,
+  "mpn": "SN74LVC2G74DCUR",
+  "offers": [
+   {
+    "moq": 1,
+    "p10": 0.265,
+    "p100": 0.195,
+    "packaging": null,
+    "seller": "TME",
+    "sku": "SN74LVC2G74DCUR",
+    "stock": 2,
+    "updated": null
+   }
+  ],
+  "source": "findchips",
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 40000,
+  "best_p10": {
+   "no_stock": true,
+   "p10": 0.59,
+   "seller": "Avnet Americas",
+   "sku": "35M3804",
+   "stock": 0,
+   "updated": null
+  },
+  "best_p100": {
+   "no_stock": true,
+   "p100": 0.408,
+   "seller": "Avnet Americas",
+   "sku": "35M3804",
+   "stock": 0,
+   "updated": null
+  },
+  "manufacturer": null,
+  "median_price_1000": null,
+  "mpn": "TNPW12061M00BEEA",
+  "offers": [
+   {
+    "moq": 5000,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Avnet Americas",
+    "sku": "TNPW12061M00BEEA",
+    "stock": 0,
+    "updated": null
+   },
+   {
+    "moq": 1,
+    "p10": 0.59,
+    "p100": 0.408,
+    "packaging": null,
+    "seller": "Avnet Americas",
+    "sku": "35M3804",
+    "stock": 0,
+    "updated": null
+   },
+   {
+    "moq": 5000,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "TME",
+    "sku": "TNPW12061M00BEEA-0",
+    "stock": 40000,
+    "updated": null
+   }
+  ],
+  "source": "findchips",
+  "status": "ok"
+ },
+ {
+  "mpn": "TPS389001DSER",
+  "source": "findchips",
+  "status": "no authorized USD offer (findchips)"
+ },
+ {
+  "authorized_stock_total": 0,
+  "best_p10": null,
+  "best_p100": null,
+  "manufacturer": null,
+  "median_price_1000": null,
+  "mpn": "TPS61160ADRVR",
+  "offers": [
+   {
+    "moq": 3000,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "TME",
+    "sku": "TPS61160ADRVR",
+    "stock": 0,
+    "updated": null
+   }
+  ],
+  "source": "findchips",
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 10782,
+  "best_p10": {
+   "no_stock": false,
+   "p10": 0.459,
+   "seller": "Maritex",
+   "sku": "TPS61169DCKR-U2",
+   "stock": 8788,
+   "updated": null
+  },
+  "best_p100": {
+   "no_stock": false,
+   "p100": 0.351,
+   "seller": "Maritex",
+   "sku": "TPS61169DCKR-U2",
+   "stock": 8788,
+   "updated": null
+  },
+  "manufacturer": null,
+  "median_price_1000": null,
+  "mpn": "TPS61169DCKR",
+  "offers": [
+   {
+    "moq": 1,
+    "p10": 0.763,
+    "p100": 0.562,
+    "packaging": null,
+    "seller": "TME",
+    "sku": "TPS61169DCKR",
+    "stock": 1994,
+    "updated": null
+   },
+   {
+    "moq": 1,
+    "p10": 0.459,
+    "p100": 0.351,
+    "packaging": null,
+    "seller": "Maritex",
+    "sku": "TPS61169DCKR-U2",
+    "stock": 8788,
+    "updated": null
+   }
+  ],
+  "source": "findchips",
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 0,
+  "best_p10": null,
+  "best_p100": null,
+  "manufacturer": null,
+  "median_price_1000": null,
+  "mpn": "W25Q128JVSIQ",
+  "offers": [
+   {
+    "moq": 300,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "NAC",
+    "sku": "",
+    "stock": 0,
+    "updated": null
+   }
+  ],
+  "source": "findchips",
+  "status": "ok"
+ },
+ {
+  "mpn": "XGL4020-102MEC",
+  "source": "findchips",
+  "status": "no authorized USD offer (findchips)"
+ },
+ {
+  "mpn": "XGL4030-153MEC",
+  "source": "findchips",
+  "status": "no authorized USD offer (findchips)"
+ }
+]
