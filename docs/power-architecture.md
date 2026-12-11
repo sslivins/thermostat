@@ -1211,6 +1211,41 @@ diodes, as the relays could.
   - Every loaded terminal FULL before Q_M has ever closed this boot →
     `F_RC_SWAPPED`; do not close.
   - A terminal FULL and TS_RHSW in PROBE → outside power (as discrimination).
+  - **v7.2.1, Q-W2 (R/C swap vs a low-limit at first boot).**
+    - **What TS_RHSW reads:** the PROBE band, the same as for outside
+      power. e is referenced to the terminal labels, and with R and C
+      swapped every node that Rh_sw couples to sits at the same labelled
+      potential as in the outside-power case:
+      - R_probe goes to the "R" label;
+      - Q_M Coss goes to the "R" label;
+      - the off Q_W capacitance goes to W1, which is at the "R" label either
+        through its load or through the low-limit contact;
+      - R_pd goes to "C".
+      Estimate: e ≈ 0.55 in both cases, against ≈ 0.4 for a normal idle
+      W1-only install. All three are in PROBE. [estimate, from 4.7/9.4 MΩ
+      and ≈ 250–500 pF switch capacitance at 60 Hz; T5 measures it]
+    - **Can firmware tell them apart with TS_RHSW alone? No, not at the
+      probe.** On a W1-only install the swap and a calling low-limit
+      present identical node voltages: W1 FULL, other terminals OPEN,
+      TS_RHSW in PROBE. No static voltage reading separates them, and
+      nothing in hardware measures source impedance or current.
+    - **What does separate them:**
+      1. **Two or more loaded terminals FULL ⇒ swap, reliably.** A low-limit
+         wired R–W feeds only W1. So with Y1 or G wired and loaded, all of
+         them FULL means `F_RC_SWAPPED`. [calculated]
+      2. **W1 later reads OFF, with no rewiring, ⇒ it was outside power.**
+         With R and C swapped, W1's load ties it permanently to the "R"
+         label, so it can never read OFF. A low-limit opens once the space
+         warms. Firmware may then clear `F_RC_SWAPPED`, reclassify the event
+         as `LOW_LIMIT_CALLING` and close Q_M after a normal pre-close probe.
+         [calculated; the rule needs firmware ownership]
+    - **Default:** keep `F_RC_SWAPPED` for a single FULL W1 with nothing
+      else loaded, and do not close Q_M. This is harmless in both cases:
+      - if it is a swap, no call could work anyway;
+      - if it is a low-limit, the furnace is already being called by it.
+      The only cost is a wrong installer message until rule 2 resolves it.
+      UX should word E10 `rc_swapped` on a W1-only install as "R and C may
+      be swapped, or the heat wire is powered from outside".
 - **Discrimination test:** blank 3 cycles, read 6 (≈ 150 ms; was 300 ms).
   - Outside power needs TS_x `FULL` **and** TS_RHSW in `PROBE` **and** no
     other terminal FULL.
