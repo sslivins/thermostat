@@ -1,4 +1,6 @@
-# Interface contract v0.3 (board side)
+# Interface contract v0.3.1 (board side)
+
+v0.3.1 (parts-selection v0.5 §15): low-line row only (LOWPK 14.5 VAC ± 3 %, CHG_INH pull-up).
 
 Status: **proposed** by hw-electronics (issue #3, Gate 2a). hw-mechanical
 owns the enclosure side (issue #4, `docs/mechanical-concept.md` v1.1 on
@@ -248,7 +250,7 @@ Every probe must be differential or isolated.
 | Per output | ≤ 1 A rms, PF ≥ 0.35 | bench-plan FX-1A |
 | Input VA | **The 4.5 VA limit is reopened** (Stefan, #3 7632669609) until the MI and SP transformer ratings are known. E's computed envelope (rated 140 mA backlight, 21 dBm TX, charging; estimates tagged): **6.87 VA steady**, 13.91 VA over a 200 ms return window, 7.07 VA over 10 s (330 µF). Not a bound until P1/P3 measure it. | parts-selection §14.6 |
 | SP site budget | Caleffi ZSR106, 20 VA maximum transformer load. **(20 VA − panel load) / 5 ≤ 4.0 VA per thermostat** is an equal-allocation planning ceiling (open input, Q-E18). The VA controls are on by default at SP; **SP is not qualified** and no installation is implied. | Caleffi 01285/16 NA; #3 7632968885 |
-| Low line | Hardware shed below V_bus 18.0 V (±5.8 % band): backlight off, charge paused, latched until firmware re-enables; reset default = shed. **Proposed guarantee:** no PF at 17.5 VAC (5 Ω source) at start-up, reset, abrupt or slow sag, with the screen dark; worst margin +0.43 V (330 µF) to PF max 13.91 V. LOWPK depends on the 17.5 VAC convention (Q-E23). Lead ruling pending (Q-E22). | parts-selection §14.4 |
+| Low line | Hardware shed below V_bus 18.0 V (±5.8 % band): backlight off, charge paused, latched until firmware re-enables; reset default = shed. **Proposed (v0.5):** at 17.5 VAC (5 Ω source) no PF (+0.43 V to PF max 13.91 V), no LOWPK (+0.85 V, LOWPK retuned to 14.5 VAC ± 3 %), hence no AC_FAIL, at start-up, reset, abrupt or slow sag, with the screen dark. CHG_INH has a 10 kΩ pull-up (charging inhibited through reset/boot). Lead ruling 7634817587; power delta D11–D12. | parts-selection §14.4, §15 |
 | Self-heating at the tab | baseline 0.5–1.0 W board + panel/backlight 0.73 W worst at 300 cd/m² + S31 RGB stream ≈ 0.08 W [estimate] | power-arch §9; parts-selection §3.7, §3.9.4 |
 | Body-detect | loop open → gates off ≤ 0.065 ms; load current zero ≤ 3.19 ms | parts-selection §14.1 |
 

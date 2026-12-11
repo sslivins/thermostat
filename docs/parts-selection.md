@@ -1,4 +1,4 @@
-# Parts selection v0.4 (Gate 2a)
+# Parts selection v0.5 (Gate 2a)
 
 Status: **proposed** (hw-electronics, issue #3). Baseline: `main` @ 0befcca
 (power-architecture v7.6, architecture, bench-plan v8.6, control-spec
@@ -7,6 +7,24 @@ v13.8.1, ux-direction v10.9). Mechanical input: `mech/g2a-concept` @ dfdf575
 not change any Gate 1 decision itself; where a real part conflicts with
 one, the conflict is listed in §12 as a question for the lead, and the
 v0.4 proposed Gate 1 changes are G1–G6 in §14.
+
+v0.5 changes from v0.4 (dcea504): **ruling follow-up, §15** (lead #3
+comment 7634817587).
+- §15.1 Q-E23 (a): **LOWPK retuned 16.0 → 14.5 VAC rms-eq ± 3 %**
+  (14.06–14.94). Steady and sagged 17.5 VAC then has **+0.85 V** margin
+  (worst terminal peak 15.79 V); genuine-loss detection time unchanged.
+  Option (b) for reference: ≥ 18.9 VAC supported minimum.
+- §15.2 Q-E26: CHG_INH pull changed to **10 kΩ up (inhibit by default)**;
+  the shed does not cover a software reset.
+- §15.3 P1(g) restated: V_bus min ≥ PF max + 0.4 V (≥ 14.31 V); +0.43 V
+  passes.
+- §15.4 G4 withdrawn: the shed caps steady input at 0.373 A, so PTC1 goes
+  back to MF-MSMF050/60X-2. Cut-off bounds are independent of PTC1. The
+  downstream-short trip at 0 °C is a coordination gap; proposed fix is a
+  bounded R_S → PTC1 thermal coupling (lead to rule; bench P-PTC).
+- Superseded by §15: §8.4 LOWPK row, §12 Q-E19/Q-E23/Q-E26 text, §14.4.2
+  flag, §14.4.4 "what this does not show", §14.4.6 PTC pick, §14.7 CHG_INH
+  pull.
 
 v0.4 changes from v0.3 (cdf3b13): **review-1 fixes, §14** (hw-reviewer
 #3 comment 7633188534, findings 1–7, 9, 11; lead routing 7633200878).
@@ -1191,7 +1209,7 @@ unchanged.
 | Signal | Old | New | Effect |
 |---|---|---|---|
 | V_AC / V_bus to ADC | ratio not fixed in Gate 1 | **1/22** (47.6 V → 2.16 V) | new value for firmware |
-| LOWPK (TLV7034) | 16.0 VAC ± 3 % | 16.0 VAC ± 3 % | threshold node voltage kept; VREF tap scaled × 1.2 |
+| LOWPK (TLV7034) | 16.0 VAC ± 3 % | 16.0 VAC ± 3 % → **14.5 VAC ± 3 % (v0.5, §15.1)** | v0.4: node kept, VREF tap scaled × 1.2; v0.5: divider retuned for 14.5 |
 | PF | 13.5 V ± 3 % | 13.5 V ± 3 % | same method |
 | HOLD_TRIP, DEAD / ACF | Gate 1 values | unchanged | same method |
 | TLV3012 cell OV (M18, 2.65 V) | own 1.242 V ref | unchanged | not on VREF |
@@ -1204,7 +1222,7 @@ only margins that shrink are the three flagged in §8.1.
 
 ## 9. Q-E3: PTC coordination
 
-> **Superseded by §14.4.6 (v0.4):** E's 0.493 A rms at 17.5 VAC rules out MF-MSMF050/60X; proposal MF-R065 (Q-E19).
+> **Superseded by §14.4.6 (v0.4) and §15.4 (v0.5):** with the hardware shed the steady input is ≤ 0.373 A, so MF-MSMF050/60X-2 is back; G4/MF-R065 withdrawn.
 
 Requirement (Gate 1, power-arch §2.3): **hold ≥ 0.35 A at 40 °C, trip ≤
 0.9 A, ≥ 60 V.** Every polymer PTC found has Itrip/Ihold = 2.0 at a given
@@ -1389,6 +1407,9 @@ face is 101–109 mm (P40 class). Q-M4.
   pin freed by the board-ID move. Only if D is revived.
 - **Q-E26 (CHG_INH default):** 10 kΩ pull-down (charge allowed once
   firmware clears the shed). The shed covers reset; confirm.
+  **v0.5: ruled (inhibit by default); now a 10 kΩ pull-up, §15.2.**
+  **Q-E23 v0.5:** ruled (17.5 VAC is supported); LOWPK retuned, §15.1.
+  **Q-E19 v0.5:** G4 withdrawn, §15.4.
 - **Q-E13: superseded** by the hardware shed (§14.4). **Q-E16:** stays a
   bench check (§14.3); the "3.2 V target" option is withdrawn (no such
   OSEL). **Q-E17:** ΔV_lb is now 16.9 mV with R_path (§14.5).
@@ -1777,7 +1798,8 @@ V_LL at 16.0 V would fail 330 µF (13.81 V); V_LL ≥ 17.0 V is required.
 V_bus ≥ 14.4 V. 330 µF at the V_LL band bottom gives **14.34 V, −0.06 V**
 against it (still +0.43 V to PF max). Either tighten the V_LL band (a
 computed stack at schematic) or re-state P1(g) as PF max + guard; lead
-to rule (Q-E22, G3).
+to rule (Q-E22, G3). **v0.5: ruled; P1(g) is now PF max + 0.4 V
+(14.31 V), +0.43 V passes (§15.3).**
 
 #### 14.4.3 Charge pause hand-over and hard faults
 
@@ -1817,7 +1839,8 @@ convention question that predates E, not something the shed can fix
 at the terminal, the 5 Ω drop is not added and the LOWPK margin must be
 recomputed from the terminal waveform (not yet done); if at the EMF, the
 LOWPK threshold or the 5 Ω source assumption needs the lead's review. I
-do not claim "no AC_FAIL" until this is ruled.
+do not claim "no AC_FAIL" until this is ruled. **v0.5: ruled (EMF, 17.5 VAC
+supported); LOWPK retuned to 14.5 VAC ± 3 %, §15.1.**
 
 UX impact: below ≈ 21–22 VAC under heavy load the screen may go dark
 until firmware clears the shed (it can only do so when LL_OK = 1). hw-ux
@@ -1877,7 +1900,9 @@ requirement cannot hold with it; the lead must rule whether the
 requirement is about downstream wiring (then F1 and the TPSI/FET path
 must be shown to survive 1.54 A for the PTC time-to-trip) or keep 0.9 A
 and accept low-line nuisance trips above 0.44 A. The bridge goes to
-MBRS2H100T3G (2 A) either way.
+MBRS2H100T3G (2 A) either way. **v0.5: superseded by §15.4** (0.493 A
+was the full envelope at 17.5 VAC, which the shed does not allow; the
+hardware-reachable maximum is 0.373 A; MF-MSMF050/60X-2 is back).
 
 ### 14.5 Hold-up (finding 6, blocker)
 
@@ -1974,7 +1999,7 @@ corrected: CSX + DCX + SCL + SDA, 8-bit, write only.
 | 42, 46, 47, 48 | REQ_W1, REQ_Y1, REQ_G, REQ_M | out | 10 k down | — | safety; no strap/LCD/JTAG/USB function |
 | 49–53 | ARM_SET, WDI, CLR_GAP, RUN_HOLD, CLR_WDR | out | 10 k down | — | safety |
 | 0 | AC_FAIL | in | per power-arch | — | |
-| 1 | CHG_INH | out | 10 k down | — | 0 = charge allowed; shed still pauses in hardware |
+| 1 | CHG_INH | out | **10 k up** (v0.5) | — | 1 = inhibit (default through reset/boot); firmware drives 0 to allow charging; shed still pauses in hardware (§15.2) |
 | 4 / 5 / 6 | SPI3 SCK / MOSI / MISO | io | — | 39 SCL / 40 SDA (via 1 kΩ) / — | ADC + 165 + ST7701 init (write only) |
 | 7 / 2 | ADC_CS / STAT_LD | out | 10 k up | — | |
 | 25 | ST7701 CSX | out | 10 k up | 37 | |
@@ -2060,10 +2085,167 @@ scale 2.5 V (ADS7953 range 1).
 
   +$24 at qty 1 vs v0.3 (extra logic, 2 A buck, XGL inductor, MF-R PTC,
   DNP 560 µF not counted). The $500 one-off target is still not met
-  (finding 12 is the lead's).
+  (finding 12 is the lead's). **v0.5 re-run** (PTC back to MF-MSMF050):
+  E $850.20 / 517.86 / 335.37 / 255.87 all-in; D $865.57 / 525.55 /
+  340.26 / 260.55.
 
 ### 14.9 Power-architecture v7.7 and bench-plan v8.7 deltas (finding 13, draft)
 
 Drafted for the lead in `docs/deltas/power-architecture-v7.7-delta.md`
 and `docs/deltas/bench-plan-v8.7-delta.md`. They are proposals: main's
 Gate 1 files are not edited on this branch.
+
+## 15. Ruling follow-up (v0.5)
+
+Lead rulings #3 comment 7634817587. Model: `hardware/power/lowpk_ptc.py`
+→ `lowpk_ptc.out.md` (builder.mi, python:3.12-slim, same bridge model as
+`envelope.py`). Calculations, not measurements.
+
+### 15.1 Q-E23 (a): LOWPK retune
+
+Ruling: 17.5 VAC is a supported supply, so neither PF nor AC_FAIL may
+assert there. Convention used: 17.5 VAC rms **source EMF behind 5 Ω**
+(power-arch §2.2), terminal waveform as seen by the ACS.
+
+**Terminal peak at 17.5 VAC** (rms-equivalent; corners 50/60 Hz, C ±20 %,
+R_S ±5 %, η 0.80; `lowpk_ptc.out.md` A, B):
+
+| Case | 330 µF | 560 µF | vs old LOWPK max 16.48 |
+|---|---|---|---|
+| Steady, hardware shed (2.019 W, worst state the hardware holds) | 15.81 V | 15.79 V | −0.67 / −0.69 V |
+| Steady, Gate 1 calibration load (1.946 W) | 15.87 V | 15.84 V | −0.61 / −0.64 V |
+| Steady, shed + TX_CAP 15 (1.612 W) | 16.10 V | 16.08 V | −0.38 / −0.40 V |
+| Steady, reset defaults (1.044 W) | 16.50 V | 16.49 V | +0.02 / +0.01 V |
+| Abrupt sag 24 → 17.5 VAC, 12 phases, V_LL 16.95 / 19.05 V | 15.82 V | 15.80 V | −0.66 / −0.68 V |
+
+Worst: **15.79 V**. The old LOWPK (16.0 ± 3 %) fails at 17.5 VAC in every
+loaded state, including Gate 1's own calibration load; it is not an E
+effect.
+
+**Candidates** (± 3 %, timer 12.5 ms ± 10 % unchanged; DEAD window taken
+at the LOWPK band minimum with DEAD max 6.72 V):
+
+| LOWPK nominal | Band | Margin at 17.5 VAC | DEAD window 60 / 50 Hz | vs DEAD min 2.70 ms | vs fallback 1.98 ms |
+|---|---|---|---|---|---|
+| 14.0 VAC | 13.58–14.42 | +1.37 V | 1.90 / 2.28 ms | +0.80 / +0.42 | +0.08 / −0.30 |
+| **14.5 VAC (proposed)** | **14.06–14.94** | **+0.85 V** | 1.83 / 2.19 ms | +0.87 / +0.51 | +0.15 / −0.21 |
+| 15.0 VAC | 14.55–15.45 | +0.34 V | 1.76 / 2.12 ms | +0.94 / +0.58 | +0.22 / −0.14 |
+
+**Proposal: LOWPK 14.5 VAC rms-eq ± 3 % (14.06–14.94).** +0.85 V margin
+is close to Gate 1's intended 1.0 V and is measured at the terminal (Gate
+1's 1.0 V ignored the 5 Ω drop). 15.0 leaves only +0.34 V; 14.0 gives more
+margin but its band reaches below the 14 VAC contactor-dropout figure.
+
+**Genuine loss still asserts within the approved time.** LOWPK on a loss
+to 0 V is limited by the timer, not the threshold: ≤ 12.5 ms + 10 % after
+the last good peak (+ ≤ 8.3 ms to that peak), as v7.6. The PF → AC_FAIL →
+cut-off chain (≤ 1.63 s, 2.603 s backup) is unchanged. A collapse to an
+intermediate voltage now asserts in hardware only below 14.06–14.94 VAC
+(terminal); light load: EMF ≈ threshold; heavy load: at a higher EMF.
+
+**AC return / cold start** (`lowpk_ptc.out.md` E): at 17.5 VAC/5 Ω the
+time until every peak clears the band max drops from 75 / 150 ms (old) to
+**8 / 25 ms** (330 / 560 µF); 0 ms at 24 and 30 VAC.
+
+**Option (b) for reference:** keeping 16.0 ± 3 % with the same +0.85 V
+margin would need a supported minimum of **≥ 18.9 VAC** (shed state only;
+the sag adds more). Not proposed.
+
+**Flags (margin reduced; not silent):**
+1. **Contactor dropout.** v7.6 had LOWPK ≥ 15.52 V; the new minimum is
+   14.06 V, just above the 14 VAC end of the 12–14 VAC dropout range.
+   Sags between ≈ 14.1 and 17.5 VAC are now handled by firmware (`low`
+   state, 18.7 VAC for 10 s) instead of LOWPK. Hardware still cuts on PF.
+2. **DEAD fallback at 50 Hz.** With the 1.98 ms fallback minimum the 50 Hz
+   window is 0.21 ms short (was 0.4 ms margin at 60 Hz, now +0.15 ms). NA
+   sites are 60 Hz; the primary 2.70 ms DEAD passes at both. At 17.5 VAC
+   itself the window is 1.46 / 1.75 ms, so DEAD stays quiet.
+3. **C-open residual.** With LOWPK lower, the equipment-capacitance
+   residual v_RC seen with C open must stay below 14.06 V rms-eq; R_pd
+   4.7 MΩ is the only drain. ACS input-impedance check at Gate 2b.
+
+**Firmware constants that move with LOWPK** (16 → 14.5 VAC rms-eq; the
+firmware sees the same terminal waveform, so at 16 it would also flag a
+supported 17.5 VAC supply): control-spec lines 85, 137, 595, 695, 1098,
+1113, 2528, 2565; power-arch lines 282, 752, 777, 1423, 1625, 1809,
+1820, 2060, 2189. `low` (18.7 / 19.2 VAC) is unchanged. Needs a firmware
+brief (lead).
+
+**Explicit statement for power-arch v7.7:** "At 17.5 VAC rms (source EMF,
+5 Ω source), both cap fits, every hardware-reachable state, at cold
+start, watchdog reset, reconnect, abrupt sag at any phase and slow sag,
+with no firmware action: no PF (margin +0.43 V), no LOWPK (+0.85 V), no
+DEAD, hence no AC_FAIL." Delta D11.
+
+### 15.2 Q-E26: CHG_INH default
+
+The shed latch (LL_SHED) is preset by SUP_OK low (POR) and by WDO. It
+does **not** cover an MCU software reset, panic or other internal reset
+without WDO: LL_SHED keeps its pre-reset state, and if firmware had
+cleared it, a pulled-down CHG_INH would let charging run through boot.
+So the shed does not cover boot.
+
+Change: **CHG_INH 10 kΩ pull-up to V_SYS (1 = inhibit)**. GPIO1 is not a
+strap (S31 straps 36, 37, 60, 61, §14.7). An internal reset-state pull of
+≈ 45 kΩ either way still leaves ≥ 2.8 V (V_IH of SN74LVC1G32 at 3.3 V is
+2.0 V). Firmware drives 0 to allow charging. Cost when driven low:
+0.35 mA.
+
+Hand-over is unchanged: Q_CELL open = M18 ∨ ((CHG_INH ∨ SHED) ∧ RUN_ON_AC
+∧ VIN_OK), so with CHG_INH = 1 during boot, an AC loss still closes
+Q_CELL in hardware. A hung firmware holding CHG_INH = 0 keeps charging
+(as before); M18 still caps cell voltage. VA during boot is the lower
+(no-charge) state.
+
+### 15.3 P1(g) restated
+
+P1(g) gating: **V_bus min ≥ PF max + 0.4 V = 13.91 + 0.4 = 14.31 V**.
+Prediction 14.34 V (330 µF, V_LL band bottom): **+0.43 V, passes**;
+560 µF 15.51 V (+1.60 V). Bench delta updated.
+
+### 15.4 G4 / PTC: cut-off bounds and coordination
+
+**G4 withdrawn.** 0.493 A was the full envelope at 17.5 VAC, which the
+hardware shed never lets run (V_bus < V_LL). The highest steady current
+the hardware can hold is the full envelope just above the shed, at
+18.5–20.5 VAC: **0.373 A rms** (0.5 Ω, 560 µF; `lowpk_ptc.out.md` F). That
+is below MF-MSMF050/60X-2's 0.44 A hold at 40 °C (18 % margin) and
+MF-R050's 0.41 A. **PTC1 back to MF-MSMF050/60X-2** (1812, 60 V, authorised
+stock; Bourns MF-MSMF Rev BE 09/26). R_S steady ≤ 1.19 W (AC03 3 W at
+40 °C, Vishay 28730 Rev 05-Dec-2024).
+
+**Cut-off bounds do not depend on PTC1.** The ACS taps R and C upstream
+of PTC1; PTC1 is in the supply branch only. A tripped PTC passes at most
+V²/(4·R_tripped) ≈ 0.22 W (R ≈ 640 Ω from 24²/Pd 0.90 W), below the
+≈ 0.71 W minimum input, so V_bus falls to PF: AC_FAIL → GAP / T_C_LOST /
+HOLD_TRIP gives the same ≤ 2.603 s backup bound measured from the trip.
+The ≤ 1.63 s AC-loss chain is untouched.
+
+**Coordination gap (pre-existing, Q-E3).** A downstream short (bridge,
+bulk, buck input) at 17.5 VAC/5 Ω draws only **≈ 1.0–1.08 A** (R_S
+8.61 Ω limits it). MSMF050 trips at 1.00 A (23 °C) but ≈ 1.18 A at 0 °C
+[inferred]; MF-R050 1.20 A at 0 °C. So at a cold ambient the PTC may not
+trip and R_S dissipates ≈ 10 W (3.3 × its 3 W rating) indefinitely.
+AC03 is inorganic and flameproof (UL94 V-0), and AC03-CS only fuses at
+≥ 45 W (Vishay 28909), so neither a fusible R_S nor F1 (2.5 A) covers it.
+At 30 VAC the short is 3.2–3.3 A and the PTC trips (≤ 4.0 s at 2.5 A);
+the adiabatic R_S energy ≈ 215 J exceeds the AC03 10 × P40 / 5 s overload
+test (150 J): add to Q-E21.
+
+**Proposed coordination change (lead to rule):** replace "trip ≤ 0.9 A"
+with "PTC1 trips on a downstream short at the 17.5 VAC/5 Ω minimum
+current at 0 °C ambient", met by a bounded thermal coupling R_S → PTC1
+(same copper pour, placement set at layout):
+
+| Bound | Condition | θ(R_S → PTC1) |
+|---|---|---|
+| Trip on fault | PTC at ≥ 23 °C from 0 °C with R_S at 1.00 A (8.6 W) | **≥ 2.7 °C/W** |
+| No nuisance trip | PTC ≤ 59 °C (hold ≥ 0.373 A) with R_S 1.19 W, enclosure internal 50 °C | **≤ 7.5 °C/W** (≤ 16 °C/W at 40 °C) |
+
+Derating beyond the 0/23/40 °C rows is a linear extrapolation [estimate]:
+check against the full MF-MSMF table at schematic. Bench **P-PTC**
+(new): bulk short via a current-limited switch at 17.5 VAC/5 Ω, board
+soaked at 0 °C; and steady 0.373 A at 40 °C ambient for 4 h. Pass: trip
+on the fault within a time set from the AC03 overload data at schematic;
+no trip in the hold run. If the lead prefers, the alternative is a
+thermal cut-off on R_S (part not yet chosen).

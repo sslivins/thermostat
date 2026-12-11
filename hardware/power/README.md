@@ -8,11 +8,11 @@ fixes, v0.4). The v0.3 scripts are kept for the record and are
 Run on builder.mi with `python:3.12-slim` (Python 3.12.16, stdlib only),
 from this directory:
 
-    for s in envelope rail_e holdup_e2 pf_inrush lowline_dyn lowline_band body_decay; do
+    for s in envelope rail_e holdup_e2 pf_inrush lowline_dyn lowline_band body_decay lowpk_ptc; do
       docker run --rm -v $PWD:/w -w /w python:3.12-slim sh -c "python $s.py > $s.out.md"
     done
 
-`lowline_dyn.py`, `lowline_band.py` and `pf_inrush.py` import the bridge model from
+`lowline_dyn.py`, `lowline_band.py`, `pf_inrush.py` and `lowpk_ptc.py` import the bridge model from
 `envelope.py`.
 
 ## Current (v0.4)
@@ -25,6 +25,7 @@ from this directory:
 | `pf_inrush.py` | F4 | PF crossing time and the FM15 de-energised backup bound for both fits; minimum bus input power that keeps 2.603 s; inrush energy, I²t and peak; PTC hold requirement from the envelope input current; PTC coordination bound. |
 | `rail_e.py` | F5 | V_SYS band against the buck set point in forced-buck mode; why TPS61094 auto mode cannot be used with AC present; buck current/thermal; L2 peak current. |
 | `holdup_e2.py` | F6 | Hold-up with explicit stage loads, cell ESR + Q_CELL resistance and η 0.85 at the coincident current; Eq. 4 boost-input check; true reserve after persist; stop constants; ready floor; B4 limit. |
+| `lowpk_ptc.py` | v0.5 ruling (Q-E23, G4) | Lowest terminal half-cycle peak at 17.5 VAC EMF / 5 Ω for every hardware-reachable state and the abrupt sag; candidate LOWPK thresholds with margin and DEAD window; option (b) supported minimum; AC-return clear time; max steady supply current (0.373 A) and downstream-short current vs PTC trip. Cited in parts-selection §15. |
 | `body_decay.py` | F1 | Inductive load-current decay after the output FETs open (TVS clamp at VBR min). |
 
 ## Superseded (v0.3; do not cite)

@@ -31,13 +31,13 @@ Known failing corners are labelled "expected fail (characterise)", never
   characterise; the limit is open); (d) 200 ms **13.91 / 17.67 VA**;
   (e) 10 s with one return **7.07 / 7.24 VA**; controls-on rows from the
   same table.
-- (g) low line, 17.5 VAC + 5 Ω: gating **0 PF events** with the shed
-  active (prediction V_bus min 14.70 / 15.51 V at nominal V_LL). **Flag:**
-  at the V_LL band bottom the 330 µF prediction is 14.34 V, 0.06 V under
-  the v8.6 P1(g) 14.4 V target (still +0.43 V to PF max); the lead either
-  tightens the V_LL band or re-states the target as PF max + guard;
-  controls off and shed defeated (test link): expected fail,
-  characterise. LOWPK: recorded; gating per the Q-E23 ruling.
+- (g) low line, 17.5 VAC + 5 Ω: gating **0 PF, 0 LOWPK, 0 AC_FAIL**
+  with the shed active, and **V_bus min ≥ PF max + 0.4 V (14.31 V)**
+  (v0.5 ruling; was 14.4 V). Predictions: V_bus min 14.70 / 15.51 V at
+  nominal V_LL, 14.34 V (330 µF) at the V_LL band bottom (+0.43 V: pass);
+  worst terminal peak 15.79 V rms-eq vs LOWPK max 14.94 V (+0.85 V,
+  LOWPK 14.5 ± 3 %, power delta D11). Controls off and shed defeated
+  (test link): expected fail, characterise.
 - (h, new) the supply at which the shed acts: sweep 24 → 17.5 VAC at the
   envelope load; record LL_OK edge (prediction ≤ 22.2 VAC at 5 Ω, 330 µF).
 
@@ -53,6 +53,22 @@ Known failing corners are labelled "expected fail (characterise)", never
   population, shed enabled: gating 0 PF; record V_bus min (prediction
   14.34 V at V_LL band bottom, 330 µF). Add cold start and watchdog reset
   at 17.5 VAC: 0 PF (prediction ≥ 18.36 V).
+- **v0.5 (LOWPK 14.5 ± 3 %):** FX-SAG levels become 18.0 / 17.5 / 17.0 /
+  16.0 / 15.0 / 14.5 / 14.0 / 13.5 VAC. Gating: **17.5 VAC and above: 0
+  AC_FAIL** (steady and abrupt, all phases); 17.0–15.0 VAC: record (none
+  expected at light load); 14.5 VAC: record the trip point (expected
+  terminal 14.06–14.94 V rms-eq); **≤ 14.0 VAC: AC_FAIL**. Cold start and
+  AC return at 17.5 VAC: record the time until LOWPK clears (prediction
+  ≤ 8 / 25 ms, 330 / 560 µF).
+
+## P3b (line 280)
+
+- (iii) LOWPK threshold edge: supply at **14.0, 14.5 and 15.0 VAC** (was
+  15.5 / 16.0 / 16.5) with a notch at each peak phase; run at 60 Hz and,
+  if available, 50 Hz. Note: with the 2.2 ms DEAD fallback the 50 Hz
+  window at the LOWPK band minimum is predicted 0.21 ms short (power
+  delta D11): if the fallback is ever set, 50 Hz rows are expected fail
+  (characterise).
 
 ## P7 (line 284)
 
@@ -83,6 +99,7 @@ Known failing corners are labelled "expected fail (characterise)", never
 | **P-BYP** (Q-E16) | Bypass margin: V_SYS vs load 0–0.75 A in forced buck; R_byp from the slope | R_byp ≤ 296 mΩ; V_SYS ≤ 3.6 V at no load |
 | **P-LL** | V_LL trip and release points vs V_bus (DC injection), 3 boards | trip within 16.95–19.05 V |
 | **P-PANEL** | RGB 25 MHz from PSRAM during NVS writes and TX 21 dBm; watchdog reset mid-frame; I²C rise time at 4.7 kΩ | no visible tear/stall recorded; on WDO the backlight is off and RESETX low within 1 ms; t_r ≤ 300 ns to enable 400 kHz |
-| **P10** (amend) | Add rows: power-up with LL_SHED preset (backlight off until firmware), WDT reset with LL_SHED and ARM cleared | as power-arch v7.7 |
+| **P10** (amend) | Add rows: power-up with LL_SHED preset (backlight off until firmware), WDT reset with LL_SHED and ARM cleared; **software reset and panic with LL_SHED previously cleared: CHG_INH reads 1 and charging is paused from the reset edge until firmware drives it 0** (v0.5, Q-E26) | as power-arch v7.7 |
+| **P-PTC** (v0.5) | (a) Downstream short (bulk, via a rated switch; the only limit is the fixture source impedance) at 17.5 VAC / 5 Ω with the board soaked at 0 °C, then at 23 °C; (b) 30 VAC / 0.5 Ω short; (c) steady 0.373 A rms input (full envelope at 18.5–20.5 VAC) at 40 °C ambient for 4 h. Thermocouples on R_S and PTC1 | (a), (b) PTC1 trips; R_S temperature and time-to-trip within the limit set from the AC03 overload data at schematic; (c) no trip. Prediction: without the R_S → PTC1 coupling (2.7–7.5 °C/W) (a) at 0 °C is expected fail |
 
 F9 (line 355) stays an R_probe test; body removal is P-BODY.
