@@ -25,8 +25,8 @@ governs and the difference is a defect to report.
 ```
  Thermostat (wall), 24 VAC R–C (C direct only)
  ┌──────────────────────────────────────────────────────────────────┐
- │ R,C ─► PTC + TVS + inrush (bypassed) ─► bridge ─► 220 µF bulk     │
- │          ├─► buck 3.5 V ─► TPS61094 ─► V_SYS ◄─► 12 F hold-up cell │
+ │ R,C ─► PTC + TVS + 8.2 Ω series ─► bridge ─► 330 µF bulk          │
+ │          ├─► buck 3.5 V ─► TPS61094 ─► V_SYS ◄─► 15 F hold-up cell │
  │          └─► AC_FAIL (DEAD/LOWPK/PF) ─► Y off, GAP, HOLD_TRIP     │
  │                                                                  │
  │ R ─► Q_M master ─► Rh_sw ─┬─► Q_W ─► W1 (heat)                    │
@@ -68,17 +68,21 @@ Houses with no C conductor wait for the v2 furnace adapter (power-architecture �
   thermostat, so the call state does not change input power and no governor,
   charge inhibit or kick arbiter is needed. Each site checks transformer VA
   against all thermostats on it (Sun Peaks: 5).
-- Input stage: PTC, TVS ≥ 45 V, 15 Ω inrush resistor with an RC-timed bypass,
-  bridge, 220 µF ≥ 63 V bulk, ≥ 60 V buck to 3.5 V.
-- **Hold-up:** TPS61094 and one **12 F** cell (27 % end-of-life margin at
-  0 °C) for logic and radio ride-through and the last gasp: HA event first,
-  then ntfy best effort, within 5 s, backlight off.
+- Input stage: PTC, TVS ≥ 45 V, permanent 8.2 Ω series resistor, bridge,
+  330 µF ≥ 63 V bulk, ≥ 60 V buck to 3.5 V (power-architecture v7.3).
+- **Hold-up:** TPS61094 and one **15 F** cell (≥ 25 % reserve from the start
+  of hold-up at cold/end of life, including the state-persist step) for logic
+  and radio ride-through and the last gasp: HA event first, then ntfy best
+  effort, ≥ 3.5 s worst case / about 5 s typical, backlight off. VA is
+  budgeted at 100 % radio airtime.
 - **Power loss:** AC_FAIL turns Y off at once and sets GAP, which holds Y off
   until firmware has served compressor min-off from the event. W1 and G ride
   through short gaps. Firmware turns everything off at 1.0 s (T_C_LOST); the
   hardware HOLD_TRIP clears ARM at 1.30–1.60 s independently of the MCU.
-  **Thermostat-fed calls de-energised ≤ 1.62 s with R live** (requirement
-  ≤ 2.0 s; the external low-limit branch is outside the thermostat) [calculated].
+  **Thermostat-fed calls de-energised ≤ 1.63 s with R live** (requirement
+  ≤ 2.0 s; the external low-limit branch is outside the thermostat); if the
+  AC-present detector itself fails, a hardware-only backup bound of ≤ 2.6 s
+  applies [calculated].
   On return the master closes first, then W1/G, then Y after min-off;
   requests are re-evaluated from scratch. Brown-out of V_SYS clears ARM on a
   separate path.
