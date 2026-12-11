@@ -1,6 +1,6 @@
-# UX and industrial-design direction (draft v10.4)
+# UX and industrial-design direction (draft v10.5)
 
-Status: **proposal by hw-ux, Gate 1 round 10.4 (issue #1).** This is design
+Status: **proposal by hw-ux, Gate 1 round 10.5 (issue #1).** This is design
 direction only. Nothing here has been built, shown on a panel or tried by a
 person. Numbers marked *est.* are estimates; hw-electronics and
 hw-mechanical replace them with datasheet calculations and then bench
@@ -37,7 +37,13 @@ Inputs:
 - **control-spec v13.1** (`docs/control13` @ `be16a63`), §10.3 UX list:
   power v7.2 terminal states for `out`, `src` `unresolved`, E1–E3
   `half_output` and `ambiguous`, E11, E10 `rc_swapped`, A6 at 18.7 VAC,
-  `master = probing`, `R_ADMISSION`; lead wording for `rc_swapped`.
+  `master = probing`, `R_ADMISSION`.
+- Delta review #6 items 2 and 8 (issue #1 comment 7606441004) and the lead
+  ruling on R/C: live terminals at start-up don't prove R/C reversal; one
+  installer message. control-spec v13.2 (`docs/control13` @ `9ff884f`)
+  still calls it `F_RC_SWAPPED` / E10 `rc_swapped`; firmware is renaming
+  it (e.g. `F_UNEXPECTED_LIVE`). This document uses kind
+  `unexpected_live` **[name pending the spec]**.
 - `requirements.md` and `architecture.md` on `docs/gate1` @ `6b1c158` still
   describe the relay design; the ruling and v12.4 supersede them.
 
@@ -45,11 +51,23 @@ Inputs:
 wording are this document's (§4.14.3). The code is shown on every card and
 in HA and ntfy, so a guest can read it out over the phone.
 
+### Changes in v10.5
+
+- **No R/C swap claim.** E10 `unexpected_live` (was `rc_swapped`) has one
+  installer message: `Unexpected voltage on wires at start-up. Check wiring with a meter. Nothing will run until it's fixed.` A single heat wire adds `(possibly the
+  low-limit)`. `R and C are swapped` / `may be swapped` and the
+  "swap the wires" step are gone (§4.7.1, §4.14.3, §8.9).
+- **No affirmative status while evidence is invalid.** During sense
+  blanking and checks the band shows intent only (`◌ Heat call sent`,
+  `○ Not calling`), never `Calling`, `on`, `off` or `connected`; the
+  previous word is no longer kept (§4.0, §8.2–8.5).
+- **`lost` then `shutdown`** stated in order, consistent with W1/G
+  ride-through (§3.6, §8.6).
+- N5 closed by the ruling.
+
 ### Changes in v10.4
 
-- **E10 `rc_swapped`:** one powered terminal (W1-only install) reads `R
-  and C may be swapped, or the heat wire is powered from outside`; two or
-  more read `R and C are swapped` (§4.7.1, §4.14.3).
+- **E10 `rc_swapped`** (superseded in v10.5).
 - **`out` uses the v13.1 terminal states** (`full`, `half_pos`/`half_neg`,
   `off`, `open`, `ambiguous`, `no_ac`, `unknown`, …); Diagnostics uses the
   installer words connected / not connected / powered / unknown (§8.5).
@@ -354,7 +372,11 @@ the C wire and the transformer.` (A call wire landed on C puts the supply
 through that equipment.)
 
 **Power lost** (24 V gone; the hold-up cell keeps the logic up for the
-last gasp):
+last gasp). Two phases, in this order: **`lost`** (0–1 s): cooling stops in
+hardware, heat and fan **ride through** (their calls continue), nothing is
+claimed off and nothing is published; then **`shutdown`** (at 1 s): every
+thermostat call stops and the last gasp goes out. `Power interrupted` is
+the terminal word in both phases (no evidence); it never means "off".
 
 | Phase | Device (control-spec §2.4) | Screen | HA / phone |
 |---|---|---|---|
@@ -466,8 +488,12 @@ Display rules:
   not off; the line is `Power interrupted`.
 - **A timer and a condition together** show **Held** with the reason; Details
   adds the timer.
-- Short transitions after a switch edge keep the previous word (no flicker);
-  firmware bounds them.
+- **While evidence is invalid** (sense blanking after a command, a check,
+  probe or proof, `out` = `unknown`/`ambiguous`), no affirmative status is
+  shown: no `Calling`, `on`, `off` or `connected`, and no earlier word is
+  kept. The band shows intent only: `◌ <Heat> call sent` if driven,
+  otherwise `○ Not calling`; Diagnostics `Measured` reads `checking`. These
+  last under 1 s; the next valid reading sets the word.
 - Countdowns only for the thermostat's own timers: whole minutes, rounded up,
   `less than 1 min` at the end, updated at most every 10 s.
 
@@ -806,8 +832,7 @@ idle with the master closed; values in §8.9):
 | 24 V at idle | Any | `⚠ 24 V on <terminal> while not calling` | Blocks finishing; the master check then shows stuck on (§4.14.1) or from outside (§4.14.2). **W1 from outside** may finish if the installer records `Heat wire powered from outside now (possibly the low-limit)`; the check repeats once it stops |
 | R–C absent | — | `✗ No 24 V between R and C` | Blocks: `Check R and C at both ends and the transformer.` |
 | R–C low | — | `! 24 V low (17.9 V) · check the C wire` (below 18.7 V) | Warning; may finish |
-| R–C swapped, one powered terminal | — | `✗ R and C may be swapped, or the heat wire is powered from outside` (E10 `rc_swapped`) | Blocks: `Check R and C with a meter. If they are right, the heat wire may be powered from outside (possibly the low-limit): check again when it stops.` |
-| R–C swapped, two or more powered terminals | — | `✗ R and C are swapped` (E10 `rc_swapped`) | Blocks: `Swap the R and C wires, then check again.` |
+| Voltage on every loaded terminal at start-up | — | `✗ Unexpected voltage at start-up` (E10 `unexpected_live`) | Blocks: `Unexpected voltage on wires at start-up. Check wiring with a meter. Nothing will run until it's fixed.` Single heat wire: `Unexpected voltage on wires at start-up (possibly the low-limit). Check wiring with a meter. Nothing will run until it's fixed.` Never tells anyone to swap wires. A single wire clears by itself if its voltage stops (control-spec §2.3.2) |
 
 - The check closes no output. Each output's switch is first proven on its
   first real call (terminal sense confirms it); a failure then is E1/E2/E3
@@ -1380,7 +1405,7 @@ stacked) by the refined E3 card.
 | E8 | Installer settings invalid | alarm | Nothing: safe mode | Installer |
 | E9 | Safe mode | alarm | Nothing except a stuck heat call continuing (§4.14.1): `Thermostat stopped · safe mode` | Installer |
 | E11 | Output stuck on · which one unknown | alarm | Nothing from this thermostat, heat included (§4.14.1) | Installer, after a passing probe |
-| E10 | Setup or wiring problem, by kind: `No 24 V between R and C`, `<T> wire not seen`, `Wire on <T> not set up`, `24 V on <T> while not calling`, `Wiring changed · setup needs finishing`, `Equipment check failed`, `rc_swapped`: `R and C may be swapped, or the heat wire is powered from outside` (one powered terminal) / `R and C are swapped` (two or more; line 2 `Nothing will run until the wiring is fixed.`) | alarm | Nothing (`wiring_changed`: the affected channel; W1 or Y1: all) | Installer |
+| E10 | Setup or wiring problem, by kind: `No 24 V between R and C`, `<T> wire not seen`, `Wire on <T> not set up`, `24 V on <T> while not calling`, `Wiring changed · setup needs finishing`, `Equipment check failed`, `unexpected_live`: `Unexpected voltage at start-up` (line 2 `Unexpected voltage on wires at start-up. Check wiring with a meter. Nothing will run until it's fixed.`; a single heat wire adds `(possibly the low-limit)`) | alarm | Nothing (`wiring_changed`: the affected channel; W1 or Y1: all) | Installer |
 
 Bench only, no alert: `Bench power` chip (`dc_injected`) and `◌ <Ch> call
 sent · can't confirm` (`out = bench`).
@@ -1731,12 +1756,12 @@ mode and setpoint only.)
 | | `dc_injected` | `Bench power` chip on Home |
 | `terminals` | set ⊆ {W1, Y1, G} | Modes and controls shown per §4.3–4.4; no G: no fan anywhere |
 | `master` | `closed` | — |
-| | `check{stuck_check}`, `check{recheck}`, `check{daily_test}` | — (≤ 1 s, previous words kept) |
+| | `check{stuck_check}`, `check{recheck}`, `check{daily_test}` | ≤ 1 s: intent-only band (`◌ … call sent` / `○ Not calling`), Diagnostics `checking` (§4.0) |
 | | `open{fault}` | Carried by the E1/E2 card (`The master switch is open.`) |
 | | `open{ac_loss}` | — (screen dark, §3.6); HA terminals `power interrupted` |
 | | `open{arm}` | `Starting up` (boot hold and self-test) |
 | | `admitting` | Heat wanted: `◔ Starting up · heat resumes shortly` (§4.11, `R_ADMISSION`); otherwise — |
-| | `probing`, `proving` | — (≈ 0.25 s each; previous words kept) |
+| | `probing`, `proving` | ≈ 0.25 s each: intent-only band, Diagnostics `checking` |
 | | `closed{heat_on_master}` | Call band per §8.3; card §4.14.1 |
 | `sense` | `qualified` | — |
 | | `unqualified{reason}` | Terminals `out = unknown`: `? <Heat> output state unknown` (§8.5); Details gives the reason |
@@ -1784,7 +1809,7 @@ mode and setpoint only.)
 | `HELD` | condition reason | `⏸ <Heating/Cooling/Fan> held · <reason>` (§8.4), no time |
 | `CALLING` | `on_confirmed` (`drv` = 1, `out = live`, `src = thermostat`) | `● Calling for heat / cooling / fan` |
 | | `out = bench` | `◌ <Heat> call sent · can't confirm` (bench) |
-| | `out = unknown` within `T_BLANK` of a command, `src = checking` | Previous word kept |
+| | `out = unknown` (blanking) or `src = checking` | `◌ <Heat> call sent` (intent only; §4.0) |
 | | `out = no_ac` | — (screen dark); HA `power interrupted` |
 | | other | Per §8.5 |
 | `ENDING` | `on_confirmed` | `◔ Ending · heat call ends in about N min` |
@@ -1820,7 +1845,7 @@ veto.
 | `R_FAULT` | condition | Shown as `FAULTED` (§8.3) or the all-scope fault line |
 | `R_NO_AC` | condition | `24 V low` |
 | `R_OTHER_ON` | condition | `heat wire still on` / `cooling wire still on` |
-| `R_CHECKING` | condition (≤ 1 s) | — (previous word kept) |
+| `R_CHECKING` | condition (≤ 1 s) | `○ Not calling` (intent only); never `Calling` |
 | `R_W1_EXTERNAL` | condition | `heat wire powered from outside` |
 | `R_Y1_EXTERNAL` | condition | `cooling wire on from outside` |
 | `R_NO_TEMP` | condition | `no temperature reading` |
@@ -1828,7 +1853,7 @@ veto.
 | `R_DP_INPUT` | condition | `humidity reading too old` |
 | `R_FROST` | condition | `frost protection` (cooling) |
 | `R_FAN_FAULT` | condition | `fan output fault` (G faulted and not live) |
-| `R_FAN_FIRST` | sequence (≤ 2 s, until `TS_G` live 1 s) | — (previous word kept) |
+| `R_FAN_FIRST` | sequence (≤ 2 s, until `TS_G` powered 1 s) | `◌ Fan call sent · cooling next` |
 
 A timer and a condition together: `HELD` with the condition; Details adds
 the timer.
@@ -1846,7 +1871,7 @@ installer word in brackets):
 | `open` | Configured, master closed: E1/E2/E3 `open` `<Heat> wire not connected`. Not configured: — (`not connected`) |
 | `ambiguous` | `? <Heat> output state unknown`; never off or calling; 2 s → E1–E3 `ambiguous` or the stuck-on check (`unknown`) |
 | `no_ac` | Screen dark; HA and Diagnostics `power interrupted`; never off, confirmed off or calling |
-| `unknown` | `? <Heat> output state unknown`, except within `T_BLANK` of a command (previous word kept) (`unknown`) |
+| `unknown` | Within `T_BLANK` of a command: intent only (`◌ … call sent` / `○ Not calling`), Diagnostics `checking`. Otherwise `? <Heat> output state unknown` (`unknown`) |
 | `not_present` | Hidden |
 | `bench` | `◌ … call sent · can't confirm` |
 
@@ -1858,7 +1883,7 @@ line, never folded into the call word):
 | `none` | — |
 | `thermostat` | With `drv` = 1 and `out = full` (`on_confirmed`): `Calling for …` / `Ending` |
 | `unrequested` | — (≤ 1 s, then the check); G: E3 `Fan on without a request` |
-| `checking` | Previous word kept (≤ 0.8 s) |
+| `checking` | Intent only (≤ 0.5 s; §4.0); Diagnostics `checking` |
 | `stuck_on` | §4.14.1 |
 | `unresolved` | §4.14.1 kind `unresolved` (`… may be stuck on`) |
 | `external` | §4.14.2: W1 A20 `Heat wire powered from outside the thermostat (possibly the low-limit)`; Y1 E2; G E3 |
@@ -1949,8 +1974,7 @@ HA never shows "dark"; with no session it shows unknown/offline, never
 | R–C | `present{v}` | `✓ 24 V present (26.1 V)` | — |
 | | `low{v}` | `! 24 V low (17.9 V) · check the C wire` | May finish |
 | | `absent` | `✗ No 24 V between R and C` (E10 `absent`) | Blocks |
-| | `swapped` (one powered terminal) | `✗ R and C may be swapped, or the heat wire is powered from outside` (E10 `rc_swapped`) | Blocks |
-| | `swapped` (two or more) | `✗ R and C are swapped` (E10 `rc_swapped`) | Blocks |
+| | `swapped` (spec name; to be renamed) | `✗ Unexpected voltage at start-up` (E10 `unexpected_live`); single heat wire adds `(possibly the low-limit)` | Blocks |
 | per terminal | `wire_seen` | `✓ wire seen` | — |
 | | `no_wire_seen` | `✗ no wire seen` + fix text | Blocks |
 | | `wire_seen_not_set_up` | `! wire seen, not set up` | Blocks |
@@ -2023,15 +2047,18 @@ behaviour described here until they are settled):
 `binary_sensor.<name>_w1_external`) and N4 (`R_ADMISSION` with
 `remaining_s`) are closed by control-spec v13.1.
 
-**v10.4 spec-text note** (not blocking):
+**v10.4 note N5** (`rc_swapped` certainty) is closed by the lead's ruling
+(v10.5): live terminals at start-up never prove an R/C reversal, so the UI
+needs only `swap = single` with the terminal (to add `(possibly the
+low-limit)` on W1) and shows one message otherwise.
 
-- **N5 `rc_swapped` certainty.** The wording depends on how many
-  terminals were powered at the probe (one: `may be swapped, or the heat
-  wire is powered from outside`; two or more: `are swapped`). The UI
-  derives nothing (rule 26), so the E10 `rc_swapped` alert needs a field,
-  e.g. `powered[]` or `certain: bool`. Until it exists the UI uses the
-  `may be` wording whenever only one terminal is configured. Q-W2 (does
-  `TS_RHSW` read powered with R/C swapped?) could make it certain.
+**v10.5 spec-text notes** (for firmware):
+
+- **N6** rename `F_RC_SWAPPED` / E10 `rc_swapped` (e.g. `F_UNEXPECTED_LIVE`
+  / `unexpected_live`) and drop the `certain` text `R and C appear
+  swapped`; the R–C wiring-check result `swapped` likewise.
+- **N7** control-spec §3.4 precedence item 2 says `power` ∈ {`lost`,
+  `shutdown`} → all off; `lost` rides W1/G through (§2.4). UX follows §2.4.
 
 ---
 
