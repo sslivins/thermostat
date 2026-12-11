@@ -1,4 +1,4 @@
-# Control specification (draft v13.4)
+# Control specification (draft v13.4.1)
 
 Firmware control behaviour for the DIY thermostat (issue #1, Gate 1). Owner:
 hw-firmware. Status: draft for the full Gate 1 review.
@@ -92,6 +92,11 @@ resolved):
   `F_HOLDUP_DEGRADED` below 8.0 F (§2.4);
 - the radio stack TX caps are defence in depth; no application airtime
   rule (§1.4).
+
+**v13.4.1 (2026-12-10 Pacific)** merges power v7.3.1 (`docs/power73` @
+c8f6858): E5 `sense_ref` text "Thermostat calls stopped" (UX v10.6);
+`R_ADMISSION` gains `cause` (N8); Q-W5 answered by power v7.3.1 (§2.3.2);
+power now uses `F_UNEXPECTED_LIVE`, so no swap wording remains.
 
 v12.1–v12.5 are in git history (2d2b2e5).
 
@@ -386,7 +391,7 @@ is a pure function of L2 and L3. The UI uses it for the predicted-effect line
 - If demand drops while `WAITING` or `HELD`, the state is `NOT_CALLING`. If
   it returns, timers are re-evaluated, not restarted.
 - **Condition reasons never carry a primary time.** `remaining_s` belongs to
-  timer reasons only (`R_BOOT`, `R_ADMISSION`, `R_MIN_OFF`, `R_CHANGEOVER`, `R_CYCLES`). `R_ADMISSION` is the start-up wait of §2.3.2 admission step 3 (`master` = `admitting`).
+  timer reasons only (`R_BOOT`, `R_ADMISSION`, `R_MIN_OFF`, `R_CHANGEOVER`, `R_CYCLES`). `R_ADMISSION {remaining_s, cause ∈ boot, ac_return, check, release}` is the Y1 min-off wait of §2.3.2 close step 3 (`master` = `admitting`).
   Condition reasons: `R_NOT_READY`, `R_FAULT`, `R_NO_AC`, `R_OTHER_ON`,
   `R_W1_EXTERNAL`, `R_Y1_EXTERNAL`, `R_NO_TEMP`, `R_DP_RISK`, `R_DP_INPUT`, `R_FROST`,
   `R_FAN_FAULT`, `R_FAN_FIRST` (transient), `R_CHECKING` (transient,
@@ -699,10 +704,18 @@ terminal pulls Rh_sw to C through that load, so with the master open
 `TS_RHSW` reads `off` on the polarities of its class (both for `FULL`, one
 for `HALF_*`). That is the **masked** pattern: expected, not a new fault,
 and it hides any further short on another channel. Power v7.3 (FM1)
-confirms that a shorted output switch pulls Rh_sw to C at the probe. It
-does not state what a `HALF_*` short reads on its other polarity; the
-safe default is that the other polarity must read `PROBE`, and any other
-reading is rule g (no close). Q-W5 stays open for that case. Sense qualification
+confirms that a shorted output switch pulls Rh_sw to C at the probe.
+Power v7.3.1 (Q-W5, FM1h; estimate, bench T5) answers the single-FET case:
+the conducting polarity reads `CONFIRMED_OFF` with a coil or E1–E3 load
+(`AMBIGUOUS` with an E4 load); the blocking polarity reads `PROBE` or
+above, never `CONFIRMED_OFF`. So `TS_RHSW` is never `PROBE` on both
+polarities. For a `HALF_*` short already in `K` the masked pattern is
+`off` on its conducting polarity and `PROBE` on the other; anything above
+`PROBE` on the other polarity, or an `AMBIGUOUS` conducting half, is rule
+g (no close). An unknown single-FET short is `F_STUCK_ON_UNKNOWN` (E11) or
+rule g; the master closes only on `PROBE` on both polarities. With no load
+on that terminal the probe reads `PROBE` (harmless); the short shows as
+`HALF` once the master closes and the proof catches it. Sense qualification
 (§2.3) accepts it with the master open. Permitted closes with `K` ≠ ∅
 (review #6 F2 "G containment versus continued heat"):
 
@@ -724,7 +737,10 @@ reading is rule g (no close). Q-W5 stays open for that case. Sense qualification
    **effective** `PROBE_GATES_CLOSE` is 0, or `K` ≠ ∅, wait until
    `Y_MIN_OFF` (`D_MIN_OFF`) has run from Y1's latest plausible dropout
    (§3.7). Throughout, `master` = `admitting` and each waiting channel shows
-   `R_ADMISSION` with `remaining_s` (UX N4).
+   `R_ADMISSION` with `remaining_s` (UX N4) and **`cause`** (UX N8):
+   `boot` (close type `boot`), `ac_return` (`ac_return`), `check`
+   (`recheck`, `trust_return`, `installer_clear`, `heat_on_master`) or
+   `release` (`released`).
 4. **Pre-close probe** (`probing`; power v7.3 §5.7). Every `REQ_x` and
    `REQ_M` low, `AC_FAIL` = 0; blank `T_BLANK`, read one `T_WIN`. Raw
    observations (`TS_RHSW` and each terminal's class) are logged as such;
@@ -1638,7 +1654,7 @@ hw-ux owns the wording.
 | A21 | Low-limit not confirmed by the installer (§2.7) | none | warning |
 | E1 / E2 / E3 | W1 / Y1 / G output fault, kind `stuck_on` (`F_STUCK_ON_x` with class `FULL`/`HALF_POS`/`HALF_NEG`, persisted; W1/Y1 untrustworthy, G channel; fields §2.3.1; same text for a half-wave), `unresolved` (as `stuck_on`; attribution impossible; `cause` ∈ {`backfeed` (`F_BACKFEED`), `ambiguous` (`F_SENSE_AMBIG_x`, unrequested W1/Y1)}), `not_responding` (channel; `cause` ∈ {`no_output` (`F_NO_OUTPUT_x`), `half_output` (`F_HALF_OUTPUT_x`, "output faulty"), `ambiguous` (`F_SENSE_AMBIG_x`, requested)}), `open` (`F_OPEN_x`, channel), `ext_energised` (`F_EXT_ENERGISED_Y1/G`; Y1 and G only), `unrequested` (`F_G_UNREQUESTED`, G only, until the deferred check) | per kind | alarm |
 | E4 | Watchdog/ARM fault, kind `F_WDT_SELFTEST` (boot test failed) or `F_ARM_STUCK`: `ARM` is refused, untrustworthy, alarm. Kind `F_WDT_LATCH` (latch stuck or misread, FM29): reset cause may be misreported; no control effect, warning | per kind | per kind |
-| E5 | Drive or sense hardware fault (`F_SENSE_HW`, `F_LOCKOUT_BOTH`, read-back mismatch; `F_SENSE_REF`, kind `sense_ref`: "Wiring sense fault. Heating and cooling are off. Service needed.", terminal states shown as unknown) | untrustworthy | alarm |
+| E5 | Drive or sense hardware fault (`F_SENSE_HW`, `F_LOCKOUT_BOTH`, read-back mismatch; `F_SENSE_REF`, kind `sense_ref`: "Wiring sense fault. Thermostat calls stopped. Service needed." (never "off": nothing is confirmed off without valid sense), terminal states shown as unknown) | untrustworthy | alarm |
 | E6 | 24 V detector fault (`F_AC_SENSE`, `F_HOLD_TIMER`) | untrustworthy | alarm |
 | E7 | Master switch fault, kind `stuck_open` (`F_MASTER_OPEN`, untrustworthy) / `stuck_closed` (`F_MASTER_SHORT`, degraded) | per kind | alarm |
 | E8 | Installer configuration invalid | untrustworthy → safe mode | alarm |
@@ -2421,14 +2437,14 @@ check, site low-limit test) needs Stefan's authorization per site.
 | Q-B2 | BLE encryption | Stefan |
 | R10 | Calibration record and bench tool for TH2/TH3 | firmware (Gate 4), bench plan |
 | Q-M2 | **Site check:** does the Mercer Island condenser have its own anti-short-cycle delay? Default (lead): no contactor dropout on missed notches (≤ 3.3 ms); bench P3b verifies; fallback DEAD 2.2 ms or an MI cooling hold (§3.7) | Stefan |
-| Q-W5 | Masked probe: power v7.3 FM1 confirms a full load-side short pulls Rh_sw to C (`TS_RHSW` `OFF`) with the master open. Still open: what a `HALF` short reads on its other polarity. Safe default kept: it must read `PROBE`, else probe rule g (no close) (§2.3.2); bench T5/T6 | electronics |
 
 Resolved in v13.1: **Q-M1** (lead ruling 7605954925; firmware keeps the
 wait until T5/S2 prove the probe, §2.3.2) and **Q-W1** (power v7.2).
 Resolved in v13.2: **Q-W2** (power v7.2.1; §2.3.2). Resolved in v13.3:
 **Q-W3** (lead: the `single_first` release applies to W1, Y1 and G).
 Resolved in v13.4: **Q-W4** (power v7.3 §9.1; HD-5 stays a Gate 2
-flash-part check, §9.1).
+flash-part check, §9.1). Resolved in v13.4.1: **Q-W5** (power v7.3.1
+single-FET probe estimate, §2.3.2; bench T5 measures it).
 
 - **Fan-only timer:** v12 has none (fan-only runs until stopped); adding one depends on Stefan's answer to UX Q2.
 
@@ -2441,22 +2457,21 @@ flash-part check, §9.1).
 - UX §8.5 keeps the previous word while the classification is uncertain.
   v13.3 (review #6 F8) replaces that: intent-only words, never the
   previous word (§2.3.2 rendering predicates). UX needs the change.
-- Power v7.3 §9.1 still names `F_RC_SWAPPED` with the text "R and C appear
-  swapped". The lead's ruling (multiple live terminals are not proof of
-  reversal) supersedes it: `F_UNEXPECTED_LIVE` / E10 `unexpected_live`
-  (§2.3.2). Power needs the rename.
 
 ### 10.3 UX-visible changes in v13.4
 
 1. **Last gasp:** 15 F cell; HA then ntfy, backlight off; ≥ 3.5 s of
    publish time at the worst corner (≈ 5 s typical). `F_HOLDUP_DEGRADED`
    now below 8.0 F.
-2. **`F_SENSE_REF`** → E5 kind `sense_ref`: "Wiring sense fault. Heating
-   and cooling are off. Service needed." Every terminal shows unknown.
+2. **`F_SENSE_REF`** → E5 kind `sense_ref`: "Wiring sense fault.
+   Thermostat calls stopped. Service needed." (v13.4.1, UX v10.6). Every
+   terminal shows unknown.
 3. **Ambiguous readings** no longer open the master at once: up to 2.3 s
    (`T_AMB`); no affirmative word meanwhile.
 4. **Restarts:** every power-up and every planned restart includes one
    deliberate watchdog reset (≈ 2 s added to boot).
+5. **N8 (v13.4.1):** `R_ADMISSION` carries `cause` ∈ {`boot`,
+   `ac_return`, `check`, `release`} so the UI can word the wait.
 
 ### 10.3a UX-visible changes in v13.3
 
