@@ -3,8 +3,9 @@
 Working name. A DIY ESP32 thermostat to replace a Nest: small touch screen,
 Bluetooth room sensors and Home Assistant integration. Powered from 24 VAC
 through a real C wire only (no power stealing); a companion furnace adapter
-for houses without C is deferred to v2. Relay outputs and an independent
-hardware frost backstop.
+for houses without C is deferred to v2. Silent solid-state (MOSFET) outputs
+with a hardware heat/cool lockout, plus an external mechanical low-limit at
+the furnace for freeze protection.
 
 Status: **requirements and architecture**. Nothing has been built or tested.
 
