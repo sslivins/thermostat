@@ -57,14 +57,16 @@ sites) as a backstop; at Sun Peaks it is not expected to trigger.
    house with one). The **furnace adapter** (a companion board that creates C from a 4-wire R/W/Y/G run, like the
    ecobee PEK or Nest Power Connector) **moves to v2** (Stefan, 2026-12-10). v1 must not preclude it (keep spare
    connector pins), but v1 documents and boards carry no adapter design.
-   The device never assumes a C wire from a voltage reading alone. On loss of 24 VAC: all outputs open
-   within 2.0 s of loss at the thermostat input (AC-present detector, enforced in hardware); the logic,
-   radio and display ride through on a small supercap hold-up long enough for one last-gasp alert, then
-   shut down in order. The hold-up never keeps a call on. When AC returns, outputs re-sequence with
-   compressor minimum-off counted from the loss.
+   The device never assumes a C wire from a voltage reading alone. On loss of 24 VAC: Y off at once;
+   W1 and G may stay driven through gaps up to 1.0 s; all load terminals de-energised ≤ 2.0 s after loss
+   at the thermostat input (AC-present detector, enforced in hardware). The logic and radio ride through
+   on a supercap hold-up (about 12 F) long enough for one last-gasp alert (HA first, then ntfy best
+   effort, backlight off), then shut down in order. When AC returns, outputs re-sequence with compressor
+   minimum-off counted from the loss.
    v1 limits: no heat-pump heating (O/B), no multi-stage, single transformer only.
    Input power from R–C: at most **4.5 VA RMS over any 10 s window, with peaks ≤ 6.7 VA for ≤ 200 ms**
-   (hold-up charging plus display plus radio; provisional until bench measurement). Each site must check
+   (predicted 2.06 VA steady, 4.26 VA worst case; provisional until bench P1). No relay coils are fed
+   from the thermostat, so the call state does not change input power. Each site must check
    its transformer VA against all thermostats on it (Sun Peaks: 5 units).
 8. Status shown on the device and in Home Assistant describes what the
    thermostat is **calling for**, not whether equipment is running, which it
@@ -76,8 +78,8 @@ sites) as a backstop; at Sun Peaks it is not expected to trigger.
    thermostat comes from the external low-limit (Safety, Freeze resilience).
 10. **Output switching: solid-state** (Stefan, 2026-12-10: no wear-out; this
    was the intent of his earlier "high quality" comment). One isolated
-   solid-state AC switch per output (W1, Y1, G), e.g. back-to-back MOSFETs with
-   an isolated gate driver, rated for a 24 VAC inductive load up to 1 A
+   solid-state AC switch per output (W1, Y1, G), back-to-back MOSFETs with an
+   isolated gate driver, plus a solid-state R-feed master switch, rated for a 24 VAC inductive load up to 1 A
    continuous with inrush. No relays. Each load terminal has voltage sense for
    the commissioning wiring check and for stuck-on / stuck-off detection.
    Open-wire detection: W1 and G at idle where the sense allows; Y1 by the
@@ -95,11 +97,15 @@ the thermostat makes calls; the equipment keeps its own safety controls.
   output switch is a single fault that the lockout cannot prevent; it is
   detected by terminal sense within about 1 s, alarmed (device, HA, ntfy), and
   firmware or the watchdog opens the **required** R-feed master switch, a
-  solid-state series switch that de-energises all outputs.
+  solid-state series switch that de-energises all outputs. Worst single-fault
+  W1 + Y1 overlap is about 1 s. A stuck G (fan) is alarmed but does not open
+  the master. A W1 stuck on when heat is wanted keeps heating, cycled by the
+  master with the W1 timers.
 - Direct-equipment profile: compressor minimum off and minimum run time in
   firmware. Demand-signal profile: no plant protection (owned upstream).
 - Outputs go to a defined off state on reset, brown-out, loss of 24 VAC or
-  firmware hang (hardware watchdog cuts all drives).
+  firmware hang (the hardware watchdog resets the MCU and de-energises all
+  outputs; the screen never keeps showing a stale call).
 - No-call limit: at most 8 µA rms into any terminal that is not being called.
 - The thermostat never passes current through an equipment input to power
   itself (no power stealing).
@@ -109,9 +115,11 @@ the thermostat makes calls; the equipment keeps its own safety controls.
   Sun Peaks has 5 zones, 5 thermostats and no manual way to heat a zone without
   one, so a failed thermostat leaves a zone unheated. Design to avoid that:
   - **External mechanical low-limit** at every site: a line-independent
-    bimetal low-limit thermostat wired across R–W **at the furnace or zone
-    controller** (not at the thermostat), so a dead thermostat, a hung MCU or a
-    cut thermostat cable cannot defeat it. Its set point sits below the
+    bimetal low-limit thermostat that senses the zone it protects and is wired
+    across R–W **at the furnace or zone controller** on its own cable (not
+    through the thermostat), so a dead thermostat, a hung MCU or a cut
+    thermostat cable cannot defeat it (lead default; mounting per site
+    pending Stefan). Its set point sits below the
     firmware frost floor. It is outside the device and not self-tested; the
     device may show W1 activity it did not call (terminal sense) as
     information only.
@@ -130,8 +138,8 @@ the thermostat makes calls; the equipment keeps its own safety controls.
     measures the enclosure offset, sensor error and gradients, and the floor is
     verified after trim.
   - **Install hold (every site):** installation waits until the room-air
-    envelope is verified, the mechanical low-limit is fitted at the equipment
-    and tested, the site's R and C are confirmed to come from the same
+    envelope is verified, the mechanical low-limit is fitted on the same R,
+    wired at the equipment and tested, the site's R and C are confirmed to come from the same
     transformer with VA headroom for all thermostats on it, the manual R–W
     override exists, and offline/cold alerts are proven to arrive through an
     observer independent of the thermostat (a dead thermostat cannot send
