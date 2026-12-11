@@ -1,4 +1,14 @@
-# Power architecture: C-powered thermostat, solid-state outputs (v7.4.1)
+# Power architecture: C-powered thermostat, solid-state outputs (v7.5)
+
+**v7.5 (2026-12-10): delta review #8** (issue #1 comment 7607555659 and the
+lead's routing comment after it). Items 1, 4 and 6. Minimal patch.
+
+| Item | v7.5 change | Where |
+|---|---|---|
+| 1 Sampled peak vs pickup peak (accepted residual) | The v7.4 "0.15 V quadrature margin" is **withdrawn**: a valid burst schedule can miss the window edge. **Achieved bound:** an outside feed shifted **\|φ\| ≤ 70°** from v_RC that has picked up an E1–E3 input never reads `OFF` or `TS_SAFE` [calculated]. At 8 bursts per half-cycle this holds for every valid half-cycle; at faster burst rates a new coverage rule (`OFF_COVERAGE`) keeps it. **Residual (accepted):** a feed shifted more than 70° (a quadrature, capacitive feed) may actuate a supported input while reading `OFF`. Detecting outside feeds is best effort; T6 measures it. OPEN is never "verified off". | §5.7, §9.1 |
+| 4 GAP through the boot proof | **The proof no longer clears GAP.** GAP is now also **set by WDO**, so every reset leaves the hardware Y hold set until firmware clears it after Y min-off. The proof's "no AC_FAIL" witness moves to a new latch **`ACF_SEEN`** (second half of a 74LVC2G74 with WDT_RST, byte 1 bit 1, cleared by the same `CLR_WDR` edge; no new pin). **One authoritative witness:** the values read before the flag write are the witness, the NVS write is the commit, and the post-write WDT_RST re-read is removed. **PRE/CLR order:** WDT_RST's CLR̄ comes from the V_SYS supervisor's delayed output (≥ 300 ms after V_SYS ≥ 3.10 V), which by construction releases after the TPS3430's WDO on any ramp. | §4, §5.6, FM29, §9.1 |
+| 6 HA attempt vs TX burst (blocker) | **The stop now looks at the highest 10 ms mean in the last 50 ms**, so a TX burst cannot cut the attempt, and V_STOP adds a lookback drain term. The guaranteed HA attempt then completes at the worst corner with **+4.5 %** energy margin on 15 F, and the true reserve stays ≥ 25 %. `F_HOLDUP_DEGRADED` moves to C_est < 10.0 F. **No valid V0 history:** nothing is guaranteed; V0_hi = 2.55 V (the charger's maximum) and every step after flash completion runs by admission. `LG_GUARANTEED` now includes `RING_VALID`. The guarantee is the energy for **one attempt on the already-open HA session**, not delivery. **17.5 VAC** is the supply-operation guarantee; call availability follows firmware rules. The ACS-stuck backup bound is **2.603 s, ending at load de-energised**. | §3.2–§3.4, §4, §4.2, §9.1 |
+
 
 **v7.4.1 (2026-12-10, firmware Q-W8):** can OPEN be treated as safe? Not as
 `TS_SAFE`. An E1–E3 load **without** an outside feed never reads OPEN. One
@@ -396,7 +406,7 @@ V_SYS supervisor 3.10 V ± 1.5 % ── clears ARM (brown-out path, §5.6)
 - **Not lithium.** One EDLC cell needs no balancing and adds no
   charging-safety scope.
 
-### 3.2 Energy calculation (v7.4)
+### 3.2 Energy calculation (v7.5)
 
 **What is guaranteed (lead ruling, review #7 item 6).**
 
@@ -404,10 +414,13 @@ V_SYS supervisor 3.10 V ± 1.5 % ── clears ARM (brown-out path, §5.6)
   1. ride-through;
   2. flash completion;
   3. persist;
-  4. **one Home Assistant event attempt of up to T_HA = 0.8 s**.
+  4. **one Home Assistant event attempt of up to T_HA = 0.8 s, on the
+     already-open HA WebSocket session** (v7.5 wording).
 
-  At the end, ≥ 25 % of the **actual starting usable energy** is left. The
-  energy is guaranteed; delivery depends on the network.
+  At the end, ≥ 25 % of the **actual starting usable energy** is left. What
+  is guaranteed is the energy and time for the attempt. Delivery, and
+  whether the session is open at all, depend on the network and HA. If the
+  session is not open at the loss, there is no attempt to guarantee.
 - **Best effort:** ntfy, only when the admission check below allows it.
 - **Withdrawn:** the v7.3 "t_pub ≥ 3.5 s" figure and the t_pub formula.
 - **Reserve definition (one, used everywhere):** usable energy is
@@ -421,7 +434,7 @@ E_rail is energy on V_SYS. E_cell = E_rail / 0.85 (η_boost [estimate]).
 | Ride-through, everything running: panel full, drivers at 2 × typ, **TX 100 % airtime** | 0.954 + 0.822 = 1.776 W | 1.2 s (T_C_LOST 1.0 s + all-off 0.1 s + 0.1 s) | **2.131 J** | [calculated] |
 | Flash completion: outputs, drivers and backlight off; finish any in-flight write or erase | 0.542 W + TX 100 % 0.822 W | 0.6 s | 0.818 J | [calculated; 0.6 s design limit, firmware] |
 | **Persist** (new): write the state record and the fault/NVS commit | 1.364 W | 0.3 s | 0.409 J | [calculated; 0.3 s design limit, firmware] |
-| **HA event (guaranteed):** base (RX, CPU, logic, panel idle, backlight off) for T_HA 0.8 s + 0.2 s margin, plus ≤ 0.15 s of TX airtime (≤ 0.5 kB on the warm WebSocket, 8 attempts at 1 Mbps ≈ 0.03 s, plus ACKs and management) | 0.542 W; TX +0.822 W | 1.0 s | **0.665 J** (0.542 + 0.123) | [calculated + estimate; the V_STOP stop backs it] |
+| **HA event attempt (guaranteed energy):** base (RX, CPU, logic, panel idle, backlight off) for T_HA 0.8 s + 0.2 s margin, plus ≤ 0.15 s of TX airtime (≤ 0.5 kB on the warm WebSocket, 8 attempts at 1 Mbps ≈ 0.03 s, plus ACKs and management) | 0.542 W; TX +0.822 W | 1.0 s | **0.665 J** (0.542 + 0.123) | [calculated + estimate; the V_STOP stop backs it] |
 | ntfy POST (best effort, admitted only) | 0.542 W; TX +0.822 W | ≤ 2.5 s, ≤ 0.25 s airtime | 1.56 J | [estimate] |
 
 TX during flash and persist is counted at 100 % even though firmware has
@@ -459,57 +472,95 @@ stopped its network tasks by then. That covers frames queued in the stack.
   0.020 + 0.0075 (error plus charging I × ESR). That sample is fresh, so
   charging between sample and loss is negligible (≤ 0.3 mV).
 - Firmware uses **V0_hi = V0_meas + 0.020**, so V_REQ(V0_hi) ≥ V_REQ(true V0).
-- It stops when the measured V_SUP (10 ms mean, sampled every 10 ms) falls
-  below **V_STOP = V_REQ(V0_hi) + 0.025 V**. That is 20 mV of reading error
-  plus 5 mV for 30 ms of sample, average and shutdown latency at ≤ 1.6 W
-  (≤ 0.05 J, ≤ 4 mV at 7.3 F and 1.9 V).
-- **Why the reserve holds:** a loaded reading is never above OCV. So when
-  the stop fires, true OCV ≥ V_STOP − 0.020 − 0.005 = V_REQ(V0_hi)
-  ≥ V_REQ(true V0). **The true reserve is ≥ 25 % with every error adverse**
-  [calculated].
+- **Starting-OCV guards (v7.5).** Between the sample and the real start of
+  discharge the cell can only gain charge: ≤ 82 ms (60 ms sample age plus
+  ≤ 22 ms AC_FAIL detection) at ≤ 65 mA [assumption: ICHG 50 mA + 30 %]
+  into ≥ 5.3 F, ≤ 1 mV. So **V0_hi = V0_meas + 0.021** (0.020 reading error
+  + 0.001 charging). Any discharge before the AC_FAIL edge only lowers the
+  true start, which is conservative.
+- **Stop rule (v7.5, review #8 item 6).** Every 10 ms, firmware takes the
+  **highest of the last five 10 ms means of V_SUP (the last 50 ms)**. It
+  releases RUN_HOLD when that maximum is below
 
-**Sizing proof (15 F, worst corner) [calculated].**
+  ```
+  V_STOP = V_REQ(V0_hi) + 0.020 + ΔV_lb,     ΔV_lb = 0.15 / (C_low × 1.75)   [V]
+  ```
 
-- The stop can fire as early as true OCV = V_STOP + 0.020 + 0.05 (reading
-  error plus ESR drop).
-- V0_meas can read 27.5 mV high, so V0_hi = 2.2725 + 0.0475 = 2.320 V. Then
-  V_REQ = 1.909 V, V_STOP = 1.934 V, and the earliest stop is at an OCV of
-  2.004 V.
-- Energy from 2.2725 V down to 2.004 V at 8.98 F: **5.16 J** available,
-  against **4.733 J** needed. **Margin +9.1 %.**
+  - 0.020 V is the reading error.
+  - ΔV_lb covers the OCV the cell can lose after the sample that set the
+    maximum: ≤ 60 ms of lookback plus ≤ 30 ms of averaging and shutdown
+    latency, at ≤ 1.60 W from the cell (full TX), is ≤ 0.144 J, taken as
+    0.15 J at V ≥ 1.75 V. At the guaranteed corner (C_low ≥ 8.2 F) ΔV_lb
+    ≤ 10.5 mV.
+- **Why a maximum.** A 10 ms mean taken during a TX burst sits up to
+  ≈ 0.85 A × 0.15 Ω ≈ 0.13 V below OCV; a mean without TX sits ≈ 0.05 V
+  below. The maximum over 50 ms therefore ignores bursts, as long as one
+  10 ms mean in every 50 ms has ≤ 10 % TX airtime; a quiet gap of ≥ 20 ms
+  in every 50 ms guarantees that at any alignment. The HA attempt's
+  ≤ 0.15 s of airtime is spread over ≤ 1.0 s in frames of ≤ 5.5 ms (the
+  802.11 maximum PPDU time), so that holds [estimate; P8(d′) tests the
+  adverse packing, 30 ms TX / 20 ms quiet at the end of the attempt]. If
+  the radio transmits continuously for 50 ms (the full-airtime case, P8(e)),
+  the stop may end the attempt early. The reserve is still kept; the log
+  records it.
+- **Why the reserve holds:** a loaded reading is never above OCV. When the
+  stop fires, the previous check (10 ms earlier) still had a mean
+  ≥ V_STOP within the 60 ms before it. So the OCV then was
+  ≥ V_STOP − 0.020, and it has since fallen by ≤ ΔV_lb. True OCV at release
+  ≥ V_REQ(V0_hi) ≥ V_REQ(true V0). **The true reserve is ≥ 25 % with every
+  error adverse** [calculated].
+
+**Sizing proof (15 F, worst corner; v7.5) [calculated].**
+
+- **Earliest possible stop.** The maximum mean is at least the best TX-light
+  mean: OCV − 0.049 V (0.32 A base current × 0.15 Ω) − 0.008 V (≤ 10 %
+  airtime × the 0.52 A TX increment × 0.15 Ω) − 0.020 V (reading error). So
+  the stop can fire at a true OCV as high as **V_STOP + 0.077 V**.
+- V0_meas can read 27.5 mV high, so V0_hi = 2.2725 + 0.0275 + 0.021 =
+  2.321 V. Then V_REQ = 1.909 V, ΔV_lb = 0.010 V, **V_STOP = 1.939 V**, and
+  the earliest stop is at an OCV of **2.016 V**.
+- Energy from 2.2725 V down to 2.016 V at 8.98 F: **4.95 J** available,
+  against **4.733 J** needed. **Margin +4.5 %** (v7.4: +9.1 %, which assumed
+  the average publish current).
 - Worked sequence (true OCV): 2.2725 → ride-through 2.146 → flash 2.096 →
-  persist 2.070 → HA event 2.027 V. At the end of the HA event the worst
-  reading is 2.027 − 0.05 − 0.02 = 1.957 V, which is > V_STOP 1.934 V, so
-  the HA attempt completes. The true reserve is then 50 % (≥ 25 %).
-- **C needed for the guarantee:** C_w ≥ 4.733 J / (½ × (2.2725² − 2.004²))
-  = **8.2 F cold**, or 8.6 F at room temperature.
-- **12 F does not meet it** (C_w 7.18 F). **15 F is kept.**
+  persist 2.070 → HA attempt **2.027 V**, which is above the earliest stop
+  (2.016 V). **The HA attempt completes even with a full-TX burst at its
+  end:** the instantaneous terminal voltage then is ≈ 2.027 − 0.127 − 0.020
+  = 1.88 V, but that mean is ignored by the maximum rule. The true reserve
+  after the attempt is 50 % (≥ 25 %).
+- **C needed for the guarantee:** C_w ≥ 4.733 J / (½ × (2.2725² − 2.016²))
+  = **8.6 F cold**, or 9.0 F at room temperature.
+- **12 F does not meet it** (C_w 7.18 F, −16 %). **15 F is kept.**
 
 | Cell (S15) | Size | C_w | Guaranteed sequence at the worst corner | ntfy at the worst corner | Typical (new cell, 20 °C, 2.5 V) |
 |---|---|---|---|---|---|
-| 12 F SCCS30B126SRB (v7.1) | Ø10 × 30 mm | 7.18 F | **no** (−12 %) | no | yes |
-| **15 F SCCT30B156SRB (kept)** | **Ø12.5 × 30 mm** | **8.98 F** | **yes, +9.1 %** | no (≈ 0.7 s left, not admitted) | **yes**: ≈ 10 J spare after HA |
+| 12 F SCCS30B126SRB (v7.1) | Ø10 × 30 mm | 7.18 F | **no** (−16 %) | no | yes |
+| **15 F SCCT30B156SRB (kept)** | **Ø12.5 × 30 mm** | **8.98 F** | **yes, +4.5 % (v7.5)** | no (≈ 0.7 s left, not admitted) | **yes**: ≈ 10 J spare after HA |
 
-**Firmware rule (v7.4; the doc and firmware use exactly this):**
+**Firmware rule (v7.5; the doc and firmware use exactly this):**
 
 ```
 Inputs
-  V0_meas  V_SUP 10 ms mean taken 50–60 ms before the AC_FAIL edge (100 ms ring buffer)
-           if the ring is not valid (boot, ADC fault): V0_hi = (V_SUP now) + 0.070, and nothing is guaranteed
-  V0_hi = V0_meas + 0.020
-  C_low = C_est / 1.1, × 0.95 if CELL_NTC < 5 °C
+  V_SUP      10 ms means, one every 10 ms, kept in a 100 ms ring
+  RING_VALID the ring holds ≥ 6 consecutive valid means covering 0–60 ms before the AC_FAIL edge
+             (false within ≈ 70 ms of ADC start after boot, or on an ADC fault)
+  V0_meas    the mean taken 50–60 ms before the AC_FAIL edge (only if RING_VALID)
+  V0_hi      = V0_meas + 0.021                if RING_VALID
+             = 2.55                            otherwise (charger maximum: VCHG 2.5 V + 2 % [assumption, S23])
+  C_low      = C_est / 1.1, × 0.95 if CELL_NTC < 5 °C
 Thresholds
-  V_REQ  = √(1.75² + 0.25 × (V0_hi² − 1.75²))
-  V_STOP = V_REQ + 0.025                      (10 ms mean of V_SUP, sampled every 10 ms)
-  E_adm(V) = 0.85 × 0.5 × C_low × ((V − 0.020)² − (V_STOP + 0.070)²)     rail J; V = latest 10 ms mean
-GUARANTEED = ready ∧ ¬F_HOLDUP_DEGRADED
+  V_REQ    = √(1.75² + 0.25 × (V0_hi² − 1.75²))
+  V_STOP   = V_REQ + 0.020 + 0.15 / (C_low × 1.75)
+  V_MAX50  = the highest of the last five 10 ms means (50 ms)
+  E_adm(V) = 0.85 × 0.5 × C_low × ((V − 0.020)² − (V_STOP + 0.077)²)     rail J; V = V_MAX50
+LG_GUARANTEED = ready ∧ ¬F_HOLDUP_DEGRADED ∧ RING_VALID
 Sequence (outputs are already off by hardware, §4)
-  1 flash completion   always; runs to the end of the in-flight write or erase (≤ 0.6 s)
-  2 persist (≤ 0.3 s)  if GUARANTEED, or E_adm ≥ 0.41 J
-  3 HA event (≤ 0.8 s) if GUARANTEED, or E_adm ≥ 0.67 J
-  4 ntfy (≤ 2.5 s)     only if E_adm ≥ 1.56 J (never guaranteed)
+  1 flash completion       always; runs to the end of the in-flight write or erase (≤ 0.6 s)
+  2 persist (≤ 0.3 s)      if LG_GUARANTEED, or E_adm ≥ 0.41 J
+  3 HA attempt (≤ 0.8 s)   if the HA session is open and (LG_GUARANTEED, or E_adm ≥ 0.67 J)
+  4 ntfy (≤ 2.5 s)         only if E_adm ≥ 1.56 J (never guaranteed)
   5 release RUN_HOLD
-Stop  during 3 and 4: release RUN_HOLD at once when V_SUP (10 ms mean) < V_STOP.
+Stop  during 3 and 4: release RUN_HOLD at once when V_MAX50 < V_STOP.
       It is not applied inside steps 1–2 (a flash operation is never cut); they are bounded and budgeted.
 ```
 
@@ -517,15 +568,21 @@ Stop  during 3 and 4: release RUN_HOLD at once when V_SUP (10 ms mean) < V_STOP.
   an in-flight flash operation is never abandoned; it can then eat into the
   reserve. Steps 2–4 run only if admitted. Nothing is guaranteed, and the
   log records it.
-- **No valid ring sample:** V0_hi = V_SUP now + 0.070 (reading error plus
-  the ESR drop under load) is still ≥ the true OCV. The admission rules
-  apply, and the margin at the worst corner would be +3 % [calculated].
+- **No valid V0 history (v7.5).** A reading taken after the loss is not an
+  upper bound on the starting OCV, so it is not used. Without `RING_VALID`
+  firmware assumes the cell was at the charger's maximum, **V0_hi = 2.55 V**
+  (V_REQ 1.981 V, V_STOP ≈ 2.011 V at C_low 8.2 F). That keeps ≥ 25 % of any
+  real starting energy. **Nothing is guaranteed:** persist, the HA attempt
+  and ntfy run only if admitted, and the log records `RING_VALID = 0`. The
+  typical case is a loss within ≈ 70 ms of boot, which follows a power
+  interruption, so persist is usually still admitted from a charged cell.
 - **Admission uses C_low**, which already includes the ± 10 % C_est error.
   Only best-effort steps depend on it. The guarantee depends on the sizing
   and on `F_HOLDUP_DEGRADED` (below), not on C_est arithmetic.
 - **Lit "power lost" frame (UX option):** +0.066 W during steps 1–4. That
-  costs 0.15 J at the cell, and the margin falls to +5.8 %.
-  It is still guaranteed.
+  costs 0.15 J at the cell, and the margin falls to **+1.3 %** (v7.5). It is
+  still guaranteed, but with little headroom; the lead may prefer to keep
+  the backlight off.
 
 **Peak check (15 F):**
 
@@ -544,9 +601,9 @@ Stop  during 3 and 4: release RUN_HOLD at once when V_SUP (10 ms mean) < V_STOP.
 - The slowest corner is 19.5 F at 40 mA: **20.3 min** to 2.5 V, or
   ≤ 19.4 min to the 2.39 V ready threshold [calculated: 1.3 × 15 × V /
   0.040]. M17's 30 min limit is kept.
-- **`F_HOLDUP_DEGRADED` when C_est < 9.5 F (v7.4).** The guarantee needs
-  8.6 F at room temperature (8.17 F cold). C_est / 1.1 ≥ 8.6 F gives
-  C_est ≥ 9.46 F. C_est is measured at room temperature during the M17
+- **`F_HOLDUP_DEGRADED` when C_est < 10.0 F (v7.5; was 9.5 F).** The
+  guarantee needs 9.0 F at room temperature (8.6 F cold). C_est / 1.1
+  ≥ 9.05 F gives C_est ≥ 9.96 F. C_est is measured at room temperature during the M17
   charge. A cell at the datasheet end-of-life point (true 9.45 F at room
   temperature) reads 8.5–10.4 F, so it may flag at end of life. That is the
   honest boundary: past it, the guarantee is no longer assured, and the
@@ -559,11 +616,12 @@ Stop  during 3 and 4: release RUN_HOLD at once when V_SUP (10 ms mean) < V_STOP.
   1. ride-through;
   2. flash completion;
   3. persist;
-  4. **one HA event** on the existing WebSocket connection, an attempt of up
-     to 0.8 s.
+  4. **energy and time for one HA event attempt** of up to 0.8 s on the
+     **already-open** WebSocket session (v7.5 wording).
 
-  ≥ 25 % of the starting energy stays in reserve. Delivery still depends on
-  the network.
+  ≥ 25 % of the starting energy stays in reserve. Delivery, and whether the
+  session is open, depend on the network and HA. Requires `RING_VALID`
+  (§3.2).
 - **Best effort:** one ntfy HTTPS POST, only if admitted (§3.2). It is
   typically admitted with a healthy cell, and **not** at the worst corner.
   No retries.
@@ -659,7 +717,7 @@ input **while R stays live** (a C-only loss). Y goes off at once.
 | **LOWPK** | no half-cycle peak > **16.0 VAC** (rms-equivalent) ± 3 % (15.52–16.48) for > 12.5 ms ± 10 % (v7.4; was 17.0) | [design limit] |
 | **PF** | V_bus < **13.5 V** ± 3 % (13.10–13.91 V), own divider (v7.4; was 15 V). Backs up a stuck ACS. | [design limit] |
 | **AC_FAIL** | DEAD ∨ LOWPK ∨ PF. Readable status, plus an IRQ to the MCU. | [design limit] |
-| **GAP** | latch, set by AC_FAIL, **set at power-on**. Cleared by a CLR_GAP rising edge only while AC_FAIL = 0. **Blocks EN_Y** (the request path, not a shorted Q_Y). | [design limit] |
+| **GAP** | latch, set by AC_FAIL, **set at power-on, and set by WDO = 0 (v7.5)**. Cleared by a CLR_GAP rising edge only while AC_FAIL = 0 and WDO = 1. **Blocks EN_Y** (the request path, not a shorted Q_Y). Every reset path either runs a WDO (§5.6) or is a POR, so GAP is 1 after every reset until firmware clears it after Y min-off. | [design limit] |
 | **HOLD_TRIP** | RC integrator charged while AC_FAIL = 1 and discharged slowly otherwise, so repeated dips accumulate. Trips at **1.30–1.60 s** of AC_FAIL → **clears ARM** (§5.6). Independent of the MCU. | [design limit] |
 | **T_C_LOST** (firmware) | AC_FAIL for 1.0 s → ordered all-off ≤ 0.1 s → flash completion and last gasp (§3.3) | [design limit] |
 
@@ -670,7 +728,7 @@ input **while R stays live** (a C-only loss). Y goes off at once.
      the switch is off ≤ 10 µs [estimate] and the inductive current decays
      through the TVS in ≤ 3 ms [estimate].
    - GAP holds Y off until firmware has served compressor min-off from the
-     event and cleared GAP.
+     event and cleared GAP. The boot ARM proof never clears GAP (v7.5).
 2. **W1 and G ride through** short gaps. Their switches stay on while V_SYS is
    held by the cell. A real loss ends them at T_C_LOST (firmware) or at
    HOLD_TRIP (hardware).
@@ -685,8 +743,11 @@ input **while R stays live** (a C-only loss). Y goes off at once.
      loss, starts T_C_LOST and raises `F_AC_SENSE`. All-off ≤ 0.1 + 1.0 +
      0.1 ≈ **1.2 s** [design limit].
    - **Hardware backup bound:** PF crosses after ≤ 1.0 s (§4.2), then
-     HOLD_TRIP ≤ 1.60 s, giving **≤ 2.6 s**. That applies only if firmware
-     also fails, which is a second fault.
+     HOLD_TRIP ≤ 1.60 s, EN off ≤ 10 µs and inductive decay ≤ 3 ms, giving
+     **≤ 2.603 s from the loss to load de-energised** (load current zero at
+     the terminal), not to latch-off [calculated; v7.5]. ARM latches off at
+     ≤ 2.600 s. That applies only if firmware also fails, which is a second
+     fault.
    - Moving HOLD_TRIP to 1.05–1.30 s would give ≤ 2.3 s. Even that misses
      2.0 s and adds nuisance-trip exposure, so it is **not** recommended. The
      backup bound is stated as a backup, not as the requirement.
@@ -770,6 +831,12 @@ for 330 µF behind R_S and V_PF 13.10–13.91 V (v7.4) [calculated]:
 - **Requirement (unchanged):** guaranteed operation ≥ 17.5 VAC. The text
   becomes "16.5–17.5 VAC: operation not guaranteed; below 16.5 VAC may be
   treated as a loss" (§9.1).
+- **What "operation" means (v7.5).** 17.5 VAC is the **supply-operation**
+  guarantee: the logic, radio and panel run, and there is no false AC_FAIL,
+  LOWPK or PF. **Call availability is a firmware rule on top of it:**
+  firmware refuses new calls below 18.7 VAC measured (`ac = low`) and
+  re-allows them above 19.2 VAC. Between 17.5 and 19.2 VAC the thermostat is
+  powered and reporting, but new heat or cool calls may be held.
 - **Why the guarantee did not move:** 17.5 VAC is the long-standing
   requirement and the bench test point. Moving two thresholds costs nothing.
 - **Effect on brown-outs:** a sag between 16.5 and 17.5 VAC is no longer an
@@ -1052,10 +1119,14 @@ shows that overlap matters.
   therefore removes the drivers' power as well as their EN. Both cuts come
   from one ARM (§5.5).
 
-**Boot ARM proof (v7.4, non-actuating; fresh WDO only).** It proves that a
+**Boot ARM proof (v7.5, non-actuating; fresh WDO only).** It proves that a
 **fresh** WDO drives ARM high → low and V_DRV off. Nothing is energised. A
-WDO counts only if the latch was **witnessed 0 after the proof was armed** and
-reads 1 afterwards. A stale latch can never count.
+WDO counts only if the latch was **witnessed 0 before the flag was
+committed** and reads 1 afterwards. A stale latch can never count. **GAP is
+never cleared by the proof (v7.5)**: it stays 1 from the reset (or POR)
+through the proof and until firmware clears it after Y min-off, so the
+hardware Y hold is never removed early. The "no AC_FAIL during the proof"
+witness is **`ACF_SEEN`** (below).
 
 0. **Entry and cold-boot check.**
    - If a proof flag is present in NVS, go to step 4.
@@ -1066,28 +1137,49 @@ reads 1 afterwards. A stale latch can never count.
    - If WDT_RST = 1 (a watchdog reset that was not a proof, or a stale
      latch), log it as a watchdog reset, give CLR_WDR one clock edge and read
      again.
+   - **Increment `PROOF_ATTEMPTS` in NVS first** (v7.5), so an attempt is
+     reserved before anything can reset.
+   - The CLR_WDR edge also clears `ACF_SEEN`. With AC_FAIL = 0, read
+     **WDT_RST = 0 and ACF_SEEN = 0**.
    - **WDT_RST must read 0.** Otherwise `F_WDT_LATCH`: **refuse to arm** (v7.4;
      was alarm only), because no later proof could be fresh.
-   - Clear GAP (CLR_GAP edge with AC_FAIL = 0) and read **GAP = 0**.
+   - ACF_SEEN = 1 with AC_FAIL = 0 after the edge: `F_WDT_LATCH` (the dual
+     latch is suspect); refuse to arm. ACF_SEEN = 1 with AC_FAIL = 1: wait
+     for AC and retry (not counted as a fault).
+   - **GAP is left as it is (1).**
 2. **Arm with every REQ low** (Q_M open, so no output can close).
    - Pulse ARM_SET and read **ARM = 1 and V_DRV_PG = 1**.
-   - Write the flag to NVS: `{proof_seq, WDT_RST=0, GAP=0, ARM=1, V_DRV_PG=1}`.
-   - Then read WDT_RST once more; it must still be 0 (no WDO during the write).
+   - **Commit:** write the flag to NVS,
+     `{proof_seq, WDT_RST=0, ACF_SEEN=0, ARM=1, V_DRV_PG=1}`. The values in
+     the flag are the step 1–2 reads; they are the **one authoritative
+     witness**. The NVS write is atomic, so the flag is either present or
+     absent. There is no read after the write (v7.5; the v7.4 re-read is
+     removed).
+   - The commit must complete ≤ 1.20 s after reset release, inside tWDU min
+     (1.36 s). If it cannot, do not write the flag; let the WDO happen; the
+     next boot finds no flag (below).
 3. **Withhold kicks.** WDO fires ≤ tWDU max (1.84 s) and resets the MCU.
 4. **After the reset: consume the flag first** (erase it before anything
    else), then evaluate:
    - **Pass** only if all of these hold:
      - WDT_RST = 1, ARM = 0 and V_DRV_PG = 0;
-     - **GAP = 0**, so no AC_FAIL occurred during the proof and ARM was not
-       cleared by HOLD_TRIP;
-     - supervisor OK and HOLD_TRIP = 0.
+     - **ACF_SEEN = 0**, so no AC_FAIL occurred between the witness and now,
+       and ARM cannot have been cleared by HOLD_TRIP (it needs AC_FAIL);
+     - supervisor OK and HOLD_TRIP = 0;
+     - GAP = 1 (the proof WDO set it; GAP = 0 here means the WDO → GAP path
+       failed: `F_WDT_SELFTEST`).
    - **WDT_RST = 0 with the flag present** means the proof was interrupted:
      an MCU-only reset or a power interruption (POR clears the latch through
      CLR̄) before the WDO. **Not a pass and not a fault.** Restart from
      step 0, at most **3 attempts per power-up** (count in NVS, cleared on
      pass), then `F_WDT_SELFTEST`.
-   - **GAP = 1** means an AC_FAIL during the proof. Not a pass; retry as
-     above.
+   - **ACF_SEEN = 1** means an AC_FAIL during the proof. Not a pass; retry
+     as above.
+   - **Both sides of the commit (v7.5):** a WDO before the flag is
+     committed leaves no flag. The next boot sees WDT_RST = 1 with no flag,
+     logs it, and starts a new attempt (counted). A WDO during or after the
+     commit leaves the flag, and the witness in it was read before the WDO,
+     so it is a fresh WDO and evaluates as above.
    - Otherwise: `F_WDT_SELFTEST` (WDT_RST stayed 0 across repeated attempts,
      so no WDO) or `F_ARM_STUCK` (WDT_RST = 1 and ARM = 1); refuse to arm.
 5. **Clear and re-witness.** Give CLR_WDR one clock edge and read
@@ -1100,14 +1192,15 @@ reads 1 afterwards. A stale latch can never count.
     WDO sets it. So a 1 at step 4 means a WDO happened after that point.
   - Both the flag and the NVS attempt counter are consumed once.
   - A POR during the proof clears WDT_RST and ARM and sets GAP, so it reads
-    as interrupted, never as a pass.
+    as interrupted, never as a pass. A V_SYS brown-out below 3.10 V does the
+    same: the supervisor drives WDT_RST's CLR̄ (below).
   - **Residual (two coincident faults):** a V_SYS supervisor dip that does
     not reset the MCU, during the ≤ 2 s proof, together with a broken WDO → ARM
     clear path. V_DRV_PG = 0 is a corroborating read. Not covered further.
 - **First-service measurement.** W9 times from the WDO rising edge (MCU
   release) to the first WDI falling edge: 1200–1300 ms.
-- **Pass criteria are internal only.** They are ARM, V_DRV_PG, WDT_RST, the
-  flag, the supervisor and HOLD_TRIP. **No terminal has to be dead.** Q_M is
+- **Pass criteria are internal only.** They are ARM, V_DRV_PG, WDT_RST,
+  ACF_SEEN, GAP, the flag, the supervisor and HOLD_TRIP. **No terminal has to be dead.** Q_M is
   open throughout, so a terminal powered from outside (for example a calling
   low-limit on W1) neither affects nor blocks the proof. The pre-close probe
   that follows classifies it (§5.7).
@@ -1125,21 +1218,48 @@ the fact, that the last reset came from the hardware watchdog.
 - **Clear:** a rising edge on **CLR_WDR** clocks in D = 0. The pin has a 10 kΩ
   pull-down.
 - **Two clear paths (v7.4, named separately):** the **POR clear** is the
-  asynchronous CLR̄ pin, held low by an RC. The **firmware clear** is one
-  rising edge on CLR_WDR at the clock pin, with D = 0. Only the clocked edge
-  counts as a witnessed clear (§5.6 step 5). A cold boot's 0 comes from the
-  POR clear and proves nothing about CLR_WDR.
-- **Power-on:** the RC holds CLR̄ low for **≥ 300 ms** after V_SYS is
-  valid. That is longer than the TPS3430's power-up tRST (≤ 230 ms), during
-  which WDO is low and presets the latch. CLR is released last, so **a cold
-  start reads 0** [design limit; datasheet: S19 tRST]. No real WDO can occur
-  in those 300 ms: the watchdog cannot expire before tWDU min, 1360 ms after
-  release. W8(a)
-  confirms it.
+  asynchronous CLR̄ pin. The **firmware clear** is one rising edge on CLR_WDR
+  at the clock pin, with D = 0. Only the clocked edge counts as a witnessed
+  clear (§5.6 step 5). A cold boot's 0 comes from the POR clear and proves
+  nothing about CLR_WDR.
+- **Power-on order, PRE vs CLR̄ (v7.5, review #8 item 4).** SN74LVC1G74
+  Table 8-1 gives no defined state while PRE̅ and CLR̄ are both low, and an
+  undefined one if they release together. So the order is made structural,
+  not an RC race against a nominal tRST:
+  - **CLR̄ = the V_SYS supervisor's output** (3.10 V ± 1.5 %), with its
+    release delay set to **≥ 300 ms min** (capacitor-set delay, TPS3890-class
+    [candidate]). The same delayed output gates ARM; a 300 ms ARM hold-off at
+    power-up costs nothing.
+  - **PRE̅ = WDO.** The TPS3430 releases WDO tRST ≤ 230 ms after its own VDD
+    is valid (≤ 1.7 V class [datasheet: S19, confirm at Gate 2]).
+  - On any monotonic V_SYS ramp, V_SYS passes the TPS3430's VDD minimum
+    before 3.10 V, so WDO releases ≤ 230 ms after an earlier instant than
+    the supervisor's ≥ 300 ms delay starts. **Guard band ≥ 70 ms plus the
+    ramp time from ≈ 1.7 V to 3.10 V** [calculated]. CLR̄ always releases
+    last, so **a cold start reads 0**. No real WDO can occur before CLR̄
+    releases: tWDU min is 1360 ms after WDO release.
+  - **Non-monotonic ramp or brown-out:** any dip below 3.10 V re-asserts
+    CLR̄ for ≥ 300 ms, which again outlasts a tRST restarted by the same dip.
+    The latch then reads 0. A brown-out is logged as a POR, which is
+    conservative for the proof (interrupted, never a pass).
+  - W8(a) and W8(f) confirm the order on the bench, including a slow ramp.
 - **Why a latch at all:** the ESP32-S3 reports a CHIP_PU reset as a power-on
   reset [estimate; Gate 2 confirms], so the reset reason alone cannot tell a
   watchdog reset from a cold start.- **Read:** bit 0 of the second cascaded 74HC165.
 - **No safety role.** WDT_RST feeds nothing in the lockout or ARM logic.
+- **Package (v7.5):** WDT_RST and ACF_SEEN share one **74LVC2G74** [candidate].
+
+**AC-fail witness ACF_SEEN (v7.5).** The boot ARM proof's evidence that no
+AC_FAIL occurred, which GAP gave in v7.4.
+
+- **Set:** asynchronously by AC_FAIL = 1 (PRE̅ = the active-low AC_FAIL
+  line), held while AC_FAIL lasts.
+- **Clear:** the same CLR_WDR rising edge as WDT_RST (D = 0). The clocked
+  clear has no effect while AC_FAIL holds PRE̅ low. CLR̄ is tied high; there
+  is no POR clear, because firmware always clears and witnesses it before
+  use.
+- **Read:** bit 1 of the second 74HC165. No new MCU pin.
+- **No safety role.** It feeds nothing in ARM, the lockout or GAP.
 
 ### 5.7 Terminal sense (TS_W1, TS_Y1, TS_G, TS_RHSW): both polarities (v7.2)
 
@@ -1291,18 +1411,43 @@ ground [calculated]:
   - authorising a close after the pre-close probe (every wired loaded
     terminal);
   - any re-close.
-- **Why it is pickup-safe.** Any input inside the envelope that has picked up
-  has ≥ 3.6 V peak on some polarity.
-  - **In-phase feed** (resistive, or through a load): the ≥ 70 % window
-    contains the peak. It reads ≥ 3.6 − 0.9 = 2.7 V > 1.5 V, so it is never
-    `OFF`. **Margin 1.2 V.**
-  - **Pure quadrature feed** (capacitive): the window edge sees ≥ 0.71 of
-    the peak. It reads ≥ 2.55 − 0.9 = 1.65 V > 1.5 V. **Margin 0.15 V.** A
-    capacitive feed strong enough to pick up E3 needs ≈ 3.4 nF at 30 VAC,
-    about 70 m of cable. That is outside the installation envelope
-    [estimate].
-  - The review's counterexample, 470 kΩ into E3 at 30 VAC, is ≈ 3.8 V. It
-    reads ≥ 2.9 V: **AMBIGUOUS**, not `OFF` [calculated].
+- **What is pickup-safe, and what is not (v7.5, review #8 item 1).** Any
+  input inside the envelope that has picked up has ≥ 3.6 V peak on some
+  polarity. `OFF` needs every reading ≤ 1.5 V, with up to 0.9 V of error.
+  So it is safe whenever some valid burst sees ≥ (1.5 + 0.9) / 3.6 = 0.667
+  of the feed's peak, i.e. lies within **48.2°** of that peak.
+  - **Achieved phase bound [calculated]:** with the window at 44.4°–135.6°
+    of each half-cycle and the coverage below, the outermost valid bursts
+    are within 24° of the window edges. A feed whose peak is shifted
+    **\|φ\| ≤ 70°** from v_RC (69.8° computed) is therefore never read
+    `OFF` or `TS_SAFE` while it has picked up an E1–E3 input. In-phase
+    feeds (resistive, or through a load) have margin 1.2 V, as in v7.4.
+  - **Coverage rule `OFF_COVERAGE` (v7.5).** A half-cycle can count as
+    CONFIRMED_OFF only if its valid bursts include one ≤ 24° after the
+    window start, one ≤ 24° before the window end, and no gap > 46° between
+    consecutive valid bursts. At exactly 8 bursts per half-cycle (22.5°
+    spacing), every valid half-cycle meets it, with any one burst
+    discarded. At faster burst rates, ≥ 4 valid bursts could cluster at one
+    end, and the rule keeps the 70° bound. A half-cycle that fails it is not
+    invalid; it simply cannot support OFF.
+  - **Accepted residual (lead ruling, review #8).** A feed shifted
+    **> 70°** can actuate a supported input while reading `OFF`. The
+    reviewer's example is a 3.6 V pure quadrature feed sampled at 56.25°,
+    78.75°, 101.25° and 123.75°: it reads ≈ 2.0 V at best, ≈ 1.1 V with
+    adverse error, so `OFF`. A capacitive feed into a resistive E3 input is
+    close to quadrature (≈ 85° at pickup) and needs ≈ 5 nF of coupling at
+    30 VAC, tens of metres of parallel cable [estimate]. **Detecting outside
+    feeds is best effort.** The guarantee that stays is that the thermostat
+    never energises an opposing call through its own switches (hardware
+    lockout plus Q_M). T6(c1) measures the real bound.
+  - The v7.4 "0.15 V quadrature margin" and "3.4 nF" figures are withdrawn:
+    they assumed a burst at the window edge.
+  - The review #7 counterexample, 470 kΩ into E3 at 30 VAC, is in phase and
+    ≈ 3.8 V. It reads ≥ 2.9 V: **AMBIGUOUS**, not `OFF` [calculated].
+  - **OPEN is never "verified off".** Where firmware authorises on
+    `TS_SAFE_x ∨ open_ok_x` (the Q-W8 ruling), the OPEN branch is an
+    accepted single-channel residual with `F_OPEN_x`, not a voltage-off
+    claim.
 - **Non-actuating feeds may legitimately be `OFF`.** The same 470 kΩ into a
   coil is millivolts. T6 tests actuating and non-actuating injections
   separately.
@@ -1456,7 +1601,7 @@ installer ACK unless noted. The firmware actions are named in §9.1.
 | FM26 | **R and C swapped** (bounded miswire) | no call can energise a load | pre-close probe: every loaded terminal FULL with no request before Q_M has closed | `F_UNEXPECTED_LIVE`; Q_M not closed; installer message | E5-class (≥ 1 MΩ) input sees ≈ 5 V via R_pd |
 | FM27 | Shorted load / wire with an output on | transformer short current | F1 / furnace fuse | — | FET survives only within SOA (Gate 2, §2.3) |
 | FM28 | **Y1 (or G) powered from outside** (miswire, foreign source) | equipment on that terminal runs; the thermostat cannot stop it | TS_x FULL, stays with Q_M open, Rh_sw in PROBE band | `F_EXT_ENERGISED_x`; **Q_M re-closed** (v7.1); for Y1, **firmware blocks W1 while TS_Y1 is FULL** | Y1 runs until the wiring is fixed. The W1 block is firmware only, so an overlap would need a second fault. |
-| FM29 | WDT_RST latch stuck or misread | reset cause misreported; a stale 1 could fake a proof | boot ARM proof steps 1, 2 and 5 (witnessed 0 before, witnessed 1 → 0 after) | `F_WDT_LATCH`; **refuse to arm** (v7.4) | none (no safety role) |
+| FM29 | WDT_RST or ACF_SEEN latch stuck or misread | reset cause misreported; a stale 1 could fake a proof; a stuck-0 ACF_SEEN hides an AC_FAIL during the proof | boot ARM proof steps 1, 2 and 5 (witnessed 0 before the commit, witnessed 1 → 0 after); ACF_SEEN stuck 1 at step 1 | `F_WDT_LATCH`; **refuse to arm** (v7.4) | ACF_SEEN stuck 0 together with a HOLD_TRIP clear of ARM and a broken WDO → ARM path during one proof (three coincident faults): not covered |
 | FM30 | **Call wire on C** (bounded miswire) | the thermostat's supply current flows through that equipment input; it **may energise it from power-up** | V_AC low / abnormal → `F_SUPPLY_LOW`; the device may not boot | installer message | **not prevented by the thermostat**; the installation procedure (meter check of C) prevents it |
 | FM31 | R_probe open | pre-close probe reads Rh_sw at C, which looks like a hidden short | probe | `F_STUCK_ON_UNKNOWN`; Q_M not closed | fail-off; the installer replaces the unit |
 | FM32 | R_probe shorted | as Q_M shorted | as FM4 | `F_MASTER_SHORT` | as FM4 |
@@ -1546,11 +1691,11 @@ diodes, as the relays could.
 | Group | Pins |
 |---|---|
 | Safety outputs (direct, non-strapping, 10 kΩ pull-down): WDI, ARM_SET, REQ_M, REQ_W1, REQ_Y1, REQ_G, CLR_GAP, RUN_HOLD | 8 |
-| CLR_WDR (10 kΩ pull-down; clears WDT_RST only, v7.1) | 1 |
+| CLR_WDR (10 kΩ pull-down; clears WDT_RST and, v7.5, ACF_SEEN) | 1 |
 | CHG_INH, BL_PWM (pull-down), PANEL_RST (pull-down), TOUCH_RST | 4 |
 | AC_FAIL IRQ | 1 |
 | Reset/recovery button (non-strapping; no path to the drive logic) | 1 |
-| SPI (SCK, MOSI, MISO) + ADC_CS + STAT_LD (two cascaded 74HC165s: byte 0 ARM, AC_FAIL, GAP, HOLD_TRIP, PF, LOCKOUT_BOTH, CELL_OV, V_DRV_PG; byte 1 bit 0 WDT_RST, bits 1–7 spare) | 5 |
+| SPI (SCK, MOSI, MISO) + ADC_CS + STAT_LD (two cascaded 74HC165s: byte 0 ARM, AC_FAIL, GAP, HOLD_TRIP, PF, LOCKOUT_BOTH, CELL_OV, V_DRV_PG; byte 1 bit 0 WDT_RST, bit 1 ACF_SEEN (v7.5), bits 2–7 spare) | 5 |
 | I²C + touch INT | 3 |
 | QSPI panel (CS, SCK, D0–D3) | 6 |
 | **Total** | **29** (unchanged; TS_R/TS_C are ADC channels) |
@@ -1589,7 +1734,8 @@ diodes, as the relays could.
 - **Inputs:**
   - `AC_FAIL` (IRQ and status).
   - Status byte 0: `ARM`, `AC_FAIL`, `GAP`, `HOLD_TRIP`, `PF`,
-    `LOCKOUT_BOTH`, `CELL_OV`, `V_DRV_PG`. Byte 1 bit 0: `WDT_RST`.
+    `LOCKOUT_BOTH`, `CELL_OV`, `V_DRV_PG`. Byte 1 bit 0: `WDT_RST`;
+    **bit 1: `ACF_SEEN` (v7.5)**.
   - ADC: `V_AC`, `V_BUS`, `V_SUP`, `CELL_NTC`, **`TS_R`, `TS_C` (v7.3; `POL`
     removed)**, `TS_W1`, `TS_Y1`, `TS_G`, `TS_RHSW`.
 - **Terminal sense (v7.3; replaces the v7.2 POL/V_f formula):**
@@ -1608,15 +1754,21 @@ diodes, as the relays could.
   - Per-polarity classes:
     - `POWERED`: e_min ≥ 0.80.
     - `CONFIRMED_OFF`: e_max ≤ 0.10 **and** the per-half-cycle peak
-      \|v_T − v_C\| ≤ **`V_OFF_MAX` = 1.5 V** (v7.4). Volts =
+      \|v_T − v_C\| ≤ **`V_OFF_MAX` = 1.5 V** (v7.4) **and
+      `OFF_COVERAGE`** (v7.5: a valid burst ≤ 24° after the window start and
+      ≤ 24° before its end, no gap > 46° between valid bursts). Volts =
       e × \|v_R − v_C\| from the same burst.
     - `OPEN`: 0.15 ≤ e_max ≤ 0.70 and e_min ≥ 0.05 (provisional).
     - Otherwise `AMBIGUOUS`.
 
     Error bounds: ± 0.04 in e and δ ± 0.9 V absolute [calculated].
   - **`TS_SAFE_x` (v7.4):** state `OFF` from a valid window, or `OPEN` on a
-    terminal configured as not wired. It is the only predicate for
-    opposing-call authorisation, close after the probe, and re-close.
+    terminal configured as not wired. It is the only voltage-off predicate.
+    Where the Q-W8 ruling allows `TS_SAFE_x ∨ open_ok_x`, OPEN is an accepted
+    residual, never "verified off".
+  - **Phase bound (v7.5):** `TS_SAFE_x` excludes a picked-up E1–E3 input fed
+    from outside with \|φ\| ≤ 70°. Beyond 70° it may not (accepted residual;
+    outside-feed detection is best effort).
   - Terminal state `TS_STATE_x` over **6 cycles**: `FULL`, `HALF_POS`,
     `HALF_NEG`, `OFF`, `OPEN`, `AMBIGUOUS` and `NO_AC` (AC_FAIL,
     V_AC < 16 VAC, or within **T_BLANK = 3 cycles** of a command on that
@@ -1810,16 +1962,22 @@ diodes, as the relays could.
   - **Boot ARM proof per §5.6 (v7.4, fresh WDO only):**
     - **step 0:** if the flag is present, go to step 4. On a cold boot
       (reset reason power-on and WDT_RST = 0), ARM must read 0 and GAP 1.
-    - **step 1:** if WDT_RST = 1, clock CLR_WDR once. WDT_RST must read 0,
-      else `F_WDT_LATCH` and **refuse to arm**. Then clear GAP and read
-      GAP = 0.
+    - **step 1 (v7.5):** increment `PROOF_ATTEMPTS` in NVS; clock CLR_WDR
+      once (clears WDT_RST and ACF_SEEN); with AC_FAIL = 0 read WDT_RST = 0
+      and ACF_SEEN = 0, else `F_WDT_LATCH` and **refuse to arm**.
+      **Do not touch GAP.**
     - **step 2:** with every REQ low, ARM_SET; read ARM = 1 and
-      V_DRV_PG = 1; write the flag `{proof_seq, WDT_RST=0, GAP=0, ARM=1,
-      V_DRV_PG=1}`; re-read WDT_RST = 0.
+      V_DRV_PG = 1; **commit** the flag `{proof_seq, WDT_RST=0, ACF_SEEN=0,
+      ARM=1, V_DRV_PG=1}` ≤ 1.20 s after reset release. These reads are the
+      one authoritative witness; there is no read after the write.
     - **step 3:** withhold kicks.
     - **step 4:** erase the flag first. Pass = WDT_RST = 1 ∧ ARM = 0 ∧
-      V_DRV_PG = 0 ∧ GAP = 0 ∧ supervisor OK ∧ HOLD_TRIP = 0.
-      - WDT_RST = 0 or GAP = 1: interrupted, retry from step 0.
+      V_DRV_PG = 0 ∧ ACF_SEEN = 0 ∧ GAP = 1 ∧ supervisor OK ∧
+      HOLD_TRIP = 0.
+      - WDT_RST = 0 or ACF_SEEN = 1: interrupted, retry from step 0.
+      - WDT_RST = 1 with no flag: a WDO before the commit; logged, new
+        attempt.
+      - GAP = 0: `F_WDT_SELFTEST` (WDO → GAP path).
       - Allow ≤ 3 attempts per power-up, counted in NVS as
         `PROOF_ATTEMPTS`; then `F_WDT_SELFTEST`.
       - WDT_RST = 1 with ARM = 1: `F_ARM_STUCK`.
@@ -1829,6 +1987,10 @@ diodes, as the relays could.
       (anything else). Log `WDO_UNPLANNED` with the reset reason.
   - **No terminal criterion:** an outside-powered terminal does not block the
     proof.
+  - **GAP after any reset (v7.5):** hardware sets GAP on POR, AC_FAIL and
+    WDO. Firmware clears it (`CLR_GAP`) only after Y min-off from the boot
+    or AC-return origin, never in the proof. A Y request during or after the
+    proof is held off by ARM = 0, then by GAP = 1, until admission.
 - **Power (v7.3):**
   - **No TX airtime admission rule.** The VA budget assumes 100 % airtime.
   - **Stack caps, defence in depth only:**
@@ -1837,25 +1999,28 @@ diodes, as the relays could.
       where the AP allows it.
 
     P1(f) records their effect. No limit depends on them.
-  - **Last gasp per §3.2 (v7.4; the code block there is normative):**
-    - `V0_meas`: the V_SUP 10 ms mean taken 50–60 ms before the AC_FAIL
-      edge (100 ms ring). If the ring is invalid: `V0_hi` = V_SUP now +
-      0.070, and the sequence runs by admission only.
-    - `V0_hi` = V0_meas + 0.020; `V_REQ` = √(1.75² + 0.25 (V0_hi² − 1.75²));
-      **`V_STOP` = V_REQ + 0.025**. V_SUP is a 10 ms mean, sampled every
-      10 ms.
+  - **Last gasp per §3.2 (v7.5; the code block there is normative):**
+    - `RING_VALID`: ≥ 6 consecutive valid 10 ms means covering 0–60 ms
+      before the AC_FAIL edge.
+    - `V0_hi` = V0_meas + **0.021** if `RING_VALID`, else **2.55 V**.
+      `V_REQ` = √(1.75² + 0.25 (V0_hi² − 1.75²)).
+    - **`V_STOP` = V_REQ + 0.020 + 0.15 / (C_low × 1.75)**.
+    - **`V_MAX50`** = the highest of the last five 10 ms means. The stop and
+      E_adm use `V_MAX50`, not the latest mean.
     - `C_low` = C_est / 1.1 (× 0.95 if CELL_NTC < 5 °C);
-      `E_adm(V)` = 0.85 × ½ × C_low × ((V − 0.020)² − (V_STOP + 0.070)²).
-    - `LG_GUARANTEED` = ready ∧ ¬`F_HOLDUP_DEGRADED`.
+      `E_adm(V)` = 0.85 × ½ × C_low × ((V − 0.020)² − (V_STOP + 0.077)²).
+    - **`LG_GUARANTEED` = ready ∧ ¬`F_HOLDUP_DEGRADED` ∧ `RING_VALID`.**
     - Sequence: flash completion (always, ≤ 0.6 s), then persist (≤ 0.3 s;
-      guaranteed, or E_adm ≥ 0.41 J), then the HA event (≤ 0.8 s;
-      guaranteed, or E_adm ≥ 0.67 J), then ntfy (E_adm ≥ 1.56 J only), then
-      release RUN_HOLD.
-    - The V_STOP stop applies during the HA event and ntfy; never inside a
-      flash operation.
+      guaranteed, or E_adm ≥ 0.41 J), then the HA attempt (≤ 0.8 s; only on
+      an already-open session; guaranteed, or E_adm ≥ 0.67 J), then ntfy
+      (E_adm ≥ 1.56 J only), then release RUN_HOLD.
+    - The stop (`V_MAX50` < `V_STOP`) applies during the HA attempt and
+      ntfy; never inside a flash operation.
+    - Log `LG_STOP_EARLY` if the stop ends the HA attempt (expected only
+      with continuous TX).
     - Backlight off.
     - `t_pub` is removed.
-  - `F_HOLDUP_DEGRADED` below C_est **9.5 F** (v7.4; 15 F cell).
+  - `F_HOLDUP_DEGRADED` below C_est **10.0 F** (v7.5; was 9.5 F).
   - **AC thresholds (v7.4):** LOWPK 16.0 VAC ± 3 %, PF 13.5 V ± 3 %. The PF
     cross-check band becomes 19.0 / 13.0 V. The `ac = low` warning (18.7 /
     19.2 VAC) is unchanged.
@@ -1887,9 +2052,11 @@ diodes, as the relays could.
 
 **UX (`ux-direction.md`):**
 
-- **Last gasp (v7.4):** the HA "power lost" event is **guaranteed** (energy
-  for one attempt; delivery depends on the network) when the cell is ready
-  and not degraded. ntfy is **best effort**: usually sent, not at the worst
+- **Last gasp (v7.5):** the **energy for one HA "power lost" attempt on the
+  already-open session** is guaranteed when the cell is ready, not degraded
+  and the V_SUP history is valid. Delivery is not guaranteed, and there is
+  no attempt if the session is closed. Do not describe the event itself as
+  guaranteed. ntfy is **best effort**: usually sent, not at the worst
   corner. Do not promise a duration. Backlight off by default. A lit
   "power lost" frame at ≤ 20 % is an option, and the guarantee still holds
   with it.
@@ -1945,17 +2112,27 @@ diodes, as the relays could.
     polarity. Such an input sees no pickup in normal operation, and if it
     has picked up, the thermostat never reports it as off. Higher-impedance
     inputs need an installer bleed resistor at the equipment."
+  - **Add (v7.5):** "Outside feeds on W1, Y1 or G are detected on a best-effort
+    basis. A feed shifted more than about 70° from R (for example through
+    cable capacitance) may actuate a supported input while the thermostat
+    reads the terminal as off. The thermostat never energises an opposing
+    call through its own switches."
+  - **Replace the supply line (v7.5):** "Supply operation is guaranteed
+    ≥ 17.5 VAC (no false power-loss detection). New heat or cool calls are
+    available ≥ 19.2 VAC and may be held below 18.7 VAC."
   - "Y is enabled at a site only with recorded notch behaviour of its Y
     equipment, or documented OEM restart protection."
   - "AC-loss cut-off ≤ 2.0 s (hardware). If the AC detector is stuck,
-    firmware cuts off at ≈ 1.2 s; the hardware backup bound is ≤ 2.6 s."
+    firmware cuts off at ≈ 1.2 s; the hardware backup bound is ≤ 2.61 s
+    (2.603 s, loss to load de-energised)."
   - "R/C reversal is detected before any output is energised. A call wire
     landed on C may energise that equipment from power-up; installation
     procedure prevents it."
   - Keep the hardware lockout, watchdog and 8 µA no-call limit (now with
     R_probe, ≤ 6.5 µA predicted, provisional until N2).
   - Last gasp: see Functional 7 (v7.4). The reserve is 25 % of the starting
-    usable hold-up energy.
+    usable hold-up energy. **v7.5 wording:** "energy for one HA event attempt
+    on an already-open session", not "HA event guaranteed".
 
 - **Idle-open capability (item 8):** replace the old Y-open exclusion with:
   "W1, Y1 and G: an open wire at or near the thermostat is detected at idle
@@ -1964,6 +2141,12 @@ diodes, as the relays could.
 
 ## 10. Open items
 
+- **Lead decisions (v7.5):**
+  - accept the 70° phase bound and its residual (§5.7);
+  - GAP set by WDO and the `ACF_SEEN` latch (one 74LVC2G74);
+  - `F_HOLDUP_DEGRADED` at 10.0 F; the lit "power lost" frame now leaves only
+    +1.3 % margin;
+  - WDT_RST CLR̄ from a delayed V_SYS supervisor (TPS3890-class, ≥ 300 ms).
 - **Lead decisions (v7.4):**
   - the envelope narrowed to E1–E3 (≤ 47 kΩ, pickup ≥ 3.6 V), with E4
     needing a bleed unless Gate 2 restores it;
