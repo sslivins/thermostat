@@ -62,10 +62,12 @@ sites) as a backstop; at Sun Peaks it is not expected to trigger.
    after loss at the thermostat input while R is live (AC-present detector, enforced in hardware; an
    external low-limit feed is outside this; a hardware-only backup bound of ≤ 2.6 s applies if the
    AC-present detector itself fails). Guaranteed operation at ≥ 17.5 VAC at the thermostat (AC-fail thresholds sit below this with margin). The logic and radio ride through
-   on a supercap hold-up (about 15 F; sized by power-architecture) that **guarantees** the state-persist
-   step plus one HA last-gasp event with ≥ 25 % of starting energy in reserve at the worst corner
-   (cold, end of life, low line, capacitance-estimate error); ntfy is sent only if energy remains
-   (best effort), backlight off, then shut down in order. When AC
+   on a supercap hold-up (about 15 F; sized by power-architecture) that **guarantees** outputs off and the state-persist
+   step with ≥ 25 % of starting energy in reserve at the worst corner (cold, end of life, low line,
+   capacitance-estimate error). One HA last-gasp event is then **attempted** on the already-open
+   session (best effort, never drawing on the reserve; HA detects the loss through availability
+   timeout either way), ntfy only if energy remains (best effort), backlight off, then shut down in
+   order. When AC
    returns, outputs re-sequence with compressor minimum-off counted from the latest plausible dropout
    (AC return, end of an outside Y1 feed, or recovery of trustworthy sense), never from the loss.
    v1 limits: no heat-pump heating (O/B), no multi-stage, single transformer only.

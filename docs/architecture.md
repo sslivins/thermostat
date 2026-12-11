@@ -71,12 +71,13 @@ Houses with no C conductor wait for the v2 furnace adapter (power-architecture �
 - Input stage: PTC, TVS ≥ 45 V, permanent 8.2 Ω series resistor, bridge,
   330 µF ≥ 63 V bulk, ≥ 60 V buck to 3.5 V (power-architecture v7.3).
 - **Hold-up:** TPS61094 and one **15 F** cell (≥ 25 % reserve from the start
-  of hold-up at cold/end of life, including the state-persist step) for logic
-  and radio ride-through and the last gasp: HA event first, then ntfy best
-  effort, ≥ 3.5 s worst case / about 5 s typical, backlight off. VA is
+  of hold-up at cold/end of life, after the guaranteed state-persist step) for
+  logic and radio ride-through and the last gasp: one HA event attempt, then
+  ntfy, both best effort and never drawing on the reserve; backlight off. VA is
   budgeted at 100 % radio airtime.
 - **Power loss:** AC_FAIL turns Y off at once and sets GAP, which holds Y off
-  until firmware has served compressor min-off from the event. W1 and G ride
+  until firmware has served compressor min-off counted from AC return (or the latest
+  plausible dropout). W1 and G ride
   through short gaps. Firmware turns everything off at 1.0 s (T_C_LOST); the
   hardware HOLD_TRIP clears ARM at 1.30–1.60 s independently of the MCU.
   **Thermostat-fed calls de-energised ≤ 1.63 s with R live** (requirement
