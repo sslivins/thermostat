@@ -1,6 +1,6 @@
-# UX and industrial-design direction (draft v10.6)
+# UX and industrial-design direction (draft v10.7)
 
-Status: **proposal by hw-ux, Gate 1 round 10.6 (issue #1).** This is design
+Status: **proposal by hw-ux, Gate 1 round 10.7 (issue #1).** This is design
 direction only. Nothing here has been built, shown on a panel or tried by a
 person. Numbers marked *est.* are estimates; hw-electronics and
 hw-mechanical replace them with datasheet calculations and then bench
@@ -58,6 +58,18 @@ Inputs:
 wording are this document's (§4.14.3). The code is shown on every card and
 in HA and ntfy, so a guest can read it out over the phone.
 
+### Changes in v10.7
+
+Delta review #7 (issue #1 comment 7607116191), control-spec v13.4.1 on
+docs/gate1 @ cc0d79a:
+
+- **#8:** the heat wait wording keys on `R_ADMISSION.cause` (`boot`,
+  `ac_return`, `check`, `release`), not on the UI's own boot state
+  (§4.11, §8.2, §8.5). N8 closed.
+- **#6 (lead ruling):** the only guaranteed last gasp is one HA event;
+  ntfy is best effort and skipped when the cell is short (§3.6, §4.8.1).
+  The "≥ 3.5 s" wording is removed.
+
 ### Changes in v10.6
 
 - **E10 `unexpected_live` final** (scope `multiple` / `single_first`);
@@ -75,8 +87,8 @@ in HA and ntfy, so a guest can read it out over the phone.
   `◔ Heat resumes shortly · compressor rest` (§4.11); new installer fields
   for the Y1 load and restart protection (§4.7.1).
 - **Restarts:** planned restarts (update, Settings) also take ≈ 2 s longer;
-  `wdo_follow` in Diagnostics (§8.6). **Last gasp:** 15 F cell, ≥ 3.5 s
-  worst case (≈ 5 s typical); A7 `capacity low` below 8.0 F (§3.6).
+  `wdo_follow` in Diagnostics (§8.6). **Last gasp:** 15 F cell, ≈ 5 s typical
+  (v10.7: one HA event guaranteed, ntfy best effort); A7 `capacity low` below 8.0 F (§3.6).
 
 ### Changes in v10.5
 
@@ -159,7 +171,8 @@ in HA and ntfy, so a guest can read it out over the phone.
   ambiguity note are gone.
 - **Power lost** (§3.6): a dip under 1 s stops only cooling (Y1 opens in
   hardware); heat and fan ride through. At 1 s every call stops, the last
-  gasp goes to HA then ntfy with the backlight off, and the device turns off
+  gasp (one HA event, guaranteed; ntfy best effort) goes out with the
+  backlight off, and the device turns off
   unless power returns first.
 - **Stuck on, per channel** (§4.14.1): W1 keeps a heat call while heat is
   wanted (`heat_on_master`); Y1 stops every call; G is an alarm only, heat
@@ -409,7 +422,7 @@ the terminal word in both phases (no evidence); it never means "off".
 |---|---|---|---|
 | **24 V gone** (`lost`) | Cooling (Y1) opens in hardware at once; heat (W1) and fan (G) ride through. No terminal reading is evidence now (`out = no_ac`): nothing is claimed off | Backlight off at once; touch does nothing | Nothing yet |
 | **Back within 1 s** (a dip) | Heat and fan never stopped. Cooling waits its rest time, counted from the loss | Next wake: `◔ Waiting · cooling call in about 5 min (compressor rest · after power dip)` | Dip recorded with its exact length (`last_dip`, `dips_24h`); A5 only above 3 in 24 h |
-| **Still gone at 1 s** (`shutdown`) | Every thermostat call stopped (this can't stop a low-limit or an outside feed); state saved; **last gasp** (≥ 3.5 s at the worst corner, ≈ 5 s typical): A4 to HA on the open session, then one ntfy push if enabled | Dark (no "Power lost" frame: lead ruling) | `Power lost at 14:02 (reported by the thermostat)`; terminals `power interrupted`, never off; ntfy `Power lost` |
+| **Still gone at 1 s** (`shutdown`) | Every thermostat call stopped (this can't stop a low-limit or an outside feed); state saved; **last gasp**: one A4 event to HA on the open session (the guaranteed part), then one ntfy push if enabled and the cell has time (best effort, skipped when short) | Dark (no "Power lost" frame: lead ruling) | `Power lost at 14:02 (reported by the thermostat)`; terminals `power interrupted`, never off; ntfy `Power lost` |
 | **Back before the cell runs out** | No restart. Calls re-sequence after their rest times | `Power was lost · off for 40 s` (exact) | A4 updated (`exact`); `power` back to `ok` |
 | **Cell runs out** | Device off | Dark | Unavailable after 90 s; integration offline alert after 15 min (§4.18) |
 | **Back after a restart** | ≈ 2 s watchdog self-test reset, then `Starting up`, the start-up wait and every rest time from boot (§5); Mercer Island heat may wait up to 5 min (§4.11) | Home with the A4 card; `◔ Starting up · heat resumes shortly` while heat waits | A4 on reconnect: `Off for an unknown time`, then `up to N min` after sync |
@@ -1073,9 +1086,11 @@ push from the device (needs power, Wi-Fi and internet).
 - **Wording** = on-screen title and code, then line 2, device name and start
   time. Priority from the spec severity: A13 and E1–E3 `stuck_on` `urgent`;
   other alarms `high`; warnings `default`; info `low`.
-- **Last gasp:** after the HA message, one ntfy `Power was lost` (A4) on the
-  connection kept open for it; if it didn't go, A4 is pushed after power
-  returns.
+- **Last gasp:** after the HA event, one ntfy `Power was lost` (A4) on the
+  connection kept open for it, **best effort**: the thermostat skips it
+  when the cell's remaining time is short, and a push can fail. Only the
+  HA event is guaranteed (if HA is connected). If the push didn't go, A4 is
+  pushed after power returns.
 - One push per raise and per clear (`Resolved: <title>`); the same alert at
   most once per 30 min; at most 10 an hour, then one summary. Failing for 1 h
   or 5 in a row raises info A19 `Push notifications failing` (never pushed).
@@ -1137,11 +1152,19 @@ thermostat's sensors.`
   heat waits up to 5 minutes so the cooling equipment's rest time is
   respected first.` Sun Peaks: its 10 min rest time already applies; no
   extra line. Not an error, never pushed.
-- The same gate applies to **every** master close while it is on, also
-  after an output check or a released start-up fault. Outside start-up the
-  band reads `◔ Heat resumes shortly · compressor rest` (Details: `Heat
-  resumes in about N min.`). The UI uses `Starting up` only for the first
-  wait after its own boot (N8).
+- The same gate applies to **every** master close while it is on. The band
+  follows `R_ADMISSION.cause` (control-spec §2.3.2 step 3), never the UI's
+  own boot state:
+
+  | `cause` | Band | Details |
+  |---|---|---|
+  | `boot` | `◔ Starting up · heat resumes shortly` | As above |
+  | `ac_return` | `◔ Power back · heat resumes shortly` | `Power came back. Heat waits up to 5 minutes so the cooling equipment's rest time is respected first.` |
+  | `check` | `◔ Heat resumes shortly · compressor rest` | `After an output check, heat waits about N min for the cooling equipment's rest time.` |
+  | `release` | `◔ Heat resumes shortly · compressor rest` | `The unexpected voltage has gone. Heat waits about N min for the cooling equipment's rest time.` |
+
+  No countdown in the band, no amber, no card, never pushed. An unknown
+  `cause` value shows the `check` wording.
 - The setpoint is shown as set; a hold never rolls it back.
 - Demand profile: only timers the demand profile defines; no compressor
   timers. Every hold reason's words are in §8.4.
@@ -1810,7 +1833,7 @@ mode and setpoint only.)
 | | `open{fault}` | Carried by the E1/E2 card (`The master switch is open.`) |
 | | `open{ac_loss}` | — (screen dark, §3.6); HA terminals `power interrupted` |
 | | `open{arm}` | `Starting up` (boot hold and self-test) |
-| | `admitting` | Heat wanted: first wait after boot `◔ Starting up · heat resumes shortly`; otherwise `◔ Heat resumes shortly · compressor rest` (§4.11, `R_ADMISSION`); nothing wanted: — |
+| | `admitting` | Heat wanted: band by `R_ADMISSION.cause` (§4.11); nothing wanted: — |
 | | `probing`, `proving` | ≈ 0.25 s each: intent-only band, Diagnostics `checking` |
 | | `closed{heat_on_master}` | Call band per §8.3; card §4.14.1 |
 | `sense` | `qualified` | — |
@@ -1887,7 +1910,7 @@ veto.
 | Reason | Kind | Words (after `Waiting · … call in about N min` or `… held ·`) |
 |---|---|---|
 | `R_BOOT` | timer | `· after restart` |
-| `R_ADMISSION` | timer (`remaining_s`) | Replaces the `Waiting` form: first wait after boot `◔ Starting up · heat resumes shortly`, otherwise `◔ Heat resumes shortly · compressor rest` (no countdown in the band); Details `Heat resumes in about N min` (§4.11) |
+| `R_ADMISSION` | timer (`remaining_s`) | Replaces the `Waiting` form; band by `cause` (§4.11 table: `boot` `◔ Starting up · heat resumes shortly`, `ac_return` `◔ Power back · heat resumes shortly`, `check`/`release` `◔ Heat resumes shortly · compressor rest`) (no countdown in the band); Details `Heat resumes in about N min` (§4.11) |
 | `R_MIN_OFF` | timer | `(compressor rest)` (Y1 direct), `(furnace rest)` (W1 direct), `(rest time)` (demand); with `cause`, a suffix inside the brackets: `call_end` none; `boot` `· after restart`; `power_dip` `· after power dip`; `protective_stop` `· after a protective stop`; `fault` `· after an output problem` (also the end of an outside feed, or trust regained). No `cause`: no suffix |
 | `R_CHANGEOVER` | timer | `(changeover from heating / cooling)` |
 | `R_CYCLES` | timer | `(start limit)`; Details `Too many compressor starts this hour.` |
@@ -2110,9 +2133,9 @@ low-limit)` on W1) and shows one message otherwise.
 `lost` = `Power interrupted`, W1/G riding through). New note:
 
 - **N8 `R_ADMISSION` cause.** The gate now applies to every close, not only
-  start-up. The UI says `Starting up` only for the first wait after its own
-  boot; a `cause` field (`boot`, `ac_return`, `check`, `release`) on
-  `R_ADMISSION` would let screen, HA and ntfy share one word.
+  start-up. A `cause` field (`boot`, `ac_return`, `check`, `release`) on
+  `R_ADMISSION` would let screen, HA and ntfy share one word. **Closed in
+  v10.7:** control-spec v13.4.1 adds it; §4.11 keys on it.
 
 Closed v10.5 notes, for reference:
 
