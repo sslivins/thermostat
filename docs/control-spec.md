@@ -1,4 +1,4 @@
-# Control specification (draft v13.6)
+# Control specification (draft v13.6.1)
 
 Firmware control behaviour for the DIY thermostat (issue #1, Gate 1). Owner:
 hw-firmware. Status: draft for the full Gate 1 review.
@@ -135,6 +135,11 @@ delta review #7 RETURNED (issue #1 comment 7607116191), firmware items #2,
   `LG_GUARANTEED`; HA attempt `T_HA` 0.8 s guaranteed at 15 F (Q-P2);
   `V_STOP_G` dropped; `F_HOLDUP_DEGRADED` at 9.5 F;
 - LOWPK 16.0 VAC, PF 13.5 V, PF cross-check 19.0 / 13.0 V.
+
+**v13.6.1:** lead ruling Q-W7: a wired `open` terminal with peak ≤
+`V_OFF_MAX` on both polarities (`open_low`) does not block the close; it
+raises `F_OPEN_x` and blocks that output only (§2.3, t6b, §3.4, §5.2).
+Q-W8 asks electronics whether `open_low` can occur with v7.4's bands.
 
 v12.1–v12.5 are in git history (2d2b2e5).
 
@@ -539,7 +544,7 @@ Three layers per channel, never merged into one word (review F8):
 | `full` | R (from somewhere) on the terminal, both polarities. Not that equipment runs |
 | `half_pos` / `half_neg` | R on one polarity only: a single-FET short, one FET open while driven, or an outside half-wave. **Counts as powered** |
 | `off` | Held at C by a load: `CONFIRMED_OFF`, e_max ≤ 0.10 **and** per-half-cycle peak \|v_T − v_C\| ≤ `V_OFF_MAX` = 1.5 V (power v7.4; volts = e × \|v_R − v_C\| from the same burst, δ ≤ 0.9 V). A low-e reading above 1.5 V is `ambiguous` |
-| `open` | No load seen. Master closed: configured → `F_OPEN_x` (best effort, below); master open: "not powered". On a configured terminal `open` is **not** `TS_SAFE` (below), so it blocks a close (§2.3.2 t6b) |
+| `open` | No load seen. Master closed: configured → `F_OPEN_x` (best effort, below); master open: "not powered". On a configured terminal `open` is **not** `TS_SAFE`; it is `open_low` (below) only if its peak is ≤ `V_OFF_MAX` on both polarities (Q-W7 ruling, §2.3.2 t6b) |
 | `ambiguous` | None of the above, an invalid window, or `F_SENSE_REF`. Never off, never open. Unrequested W1/Y1: treated as possibly powered (§2.3.1) |
 | `no_ac` | `AC_FAIL`, `V_AC` < 16 VAC or the AC-loss cross-check (§2.4): **no evidence**. W1/G may be riding through and an outside feed may be live |
 | `unknown` | `T_BLANK` after a command (power's `NO_AC` for that reason), no complete window yet since it, or `sense` unqualified. Previous values withdrawn; nothing affirmative is shown (§2.3.2 rendering) |
@@ -577,7 +582,15 @@ Three layers per channel, never merged into one word (review F8):
   2), a close after the probe, and any re-close (§2.3.2). Power v7.4: an
   E1–E3 input (≤ 47 kΩ, pickup ≥ 3.6 V peak) that has picked up reads
   ≥ 2.7 V, so it is never `off` (1.2 V margin) [calculated]. Display words
-  use `off_confirmed`, which also accepts `open`. The supported load
+  use `off_confirmed`, which also accepts `open`.
+- `open_low(ch)` (lead ruling Q-W7): a **configured** terminal reading
+  `open` from a valid window (≥ 5 of 6 per polarity) whose per-half-cycle
+  peak \|v_T − v_C\| is ≤ `V_OFF_MAX` on **both** polarities. Nothing on
+  it can pick up, so for close, re-close and opposing-call authorization
+  it counts like `TS_SAFE`; but the channel itself is `FAULTED`
+  (`F_OPEN_x`, alarm) and its own calls are blocked. `open` above
+  `V_OFF_MAX` is handled as `ambiguous` (no close). See Q-W8 for whether
+  `open_low` can occur with power's v7.4 bands. The supported load
   envelope is E1–E3; E4/E5 inputs need an installer bleed (lead ruling on
   power v7.4).
 
@@ -835,8 +848,8 @@ made under a mask (§2.3.1; review #7 F2a). Permitted closes with `K` ≠ ∅
    | t4 | exactly one `full`, Q_M not yet closed this boot, and it is the **only** configured loaded terminal | **`F_UNEXPECTED_LIVE`** scope `single_first`, persisted; no close (released below) |
    | t5 | exactly one `full`, stage 1 **clean** (r9) | `external` on it (§2.3.1 results); expected powered or `off`/`open` at the proof |
    | t6 | exactly one `full`, stage 1 masked (r10) or master short (r6/r7) | `unresolved` cause `masked` (row 3 for Y1, row 4 for W1, G alarm); no close this attempt; never `external` |
-   | t6b | a configured terminal `open` (no `full`) | no close: not `TS_SAFE` (an open wire, or an input outside the E1–E3 envelope); retry every window; after 10 s → `F_OPEN_x` (E1/E2/E3 `open`). Releases when it reads `off`, or when the installer reconfigures it as not wired (Q-W7) |
-   | t7 | every configured terminal `TS_SAFE` (`off`); unconfigured terminals `off` or `open` | step 5 |
+   | t6b | a configured terminal `open` (no `full`) | **`open_low`** (peak ≤ `V_OFF_MAX` on both polarities): `F_OPEN_x` (E1/E2/E3 `open`, alarm) at once, that channel `FAULTED` and its calls blocked; it counts as safe for this close, so go on to t7. **Above `V_OFF_MAX`**: as `ambiguous` (t1): no close, retry every window. `F_OPEN_x` releases when the terminal reads `off`; the installer may instead mark it not wired (lead ruling Q-W7) |
+   | t7 | every configured terminal `TS_SAFE` (`off`) or `open_low` (t6b); unconfigured terminals `off` or `open` | step 5 |
 
    **Probe current** (power v7.3 §2.3): < 1 µA into a healthy terminal
    with Q_M open, ≈ 17 µA with an output switch shorted (≤ 20 µA with one
@@ -863,7 +876,7 @@ made under a mask (§2.3.1; review #7 F2a). Permitted closes with `K` ≠ ∅
    **`off` ↔ `open` is not a change** for p6 (review #7 F2b): a loaded
    terminal should read `off` in both, so a shift to `open` during the
    proof is logged and left to the idle open-wire check (`F_OPEN_x`) and to
-   the next close, which needs `TS_SAFE` (t6b).
+   the next close, which needs `TS_SAFE` or `open_low` (t6b).
 
    **Proof bound** (review #7 F2c): a load must not be pulsed repeatedly.
    - **One non-passing proof per epoch.** An epoch runs from a reset or an
@@ -1429,7 +1442,7 @@ write):
    logged (E5; host-tested). `LOCKOUT_BOTH` read as 1 is `F_LOCKOUT_BOTH`
    (E5).
 2. A drive for one of W1/Y1 goes high only if the other is
-   `TS_SAFE` (`safe`, §2.3; valid window on both polarities) and its request has been
+   `TS_SAFE` or `open_low` (§2.3; valid window on both polarities) and its request has been
    low for ≥ `T_INTERLOCK` = **0.3 s** (switch off ≤ 10 µs plus ≤ 3 ms
    decay; then `T_BLANK` and one `T_WIN` to confirm `off`, ≤ 0.28 s at
    50 Hz). Renamed from v13's `T_DEAD` so it is not confused with the
@@ -1712,7 +1725,7 @@ Power v7.2 fault names (§6 FM rows) map to codes:
 | **Daily master test:** once per 24 h of op_time at a no-call moment, `REQ_M` = 0 for 1 s; `TS_RHSW` must enter `PROBE` | Outputs still work; the master can no longer cut a shorted switch | `F_MASTER_SHORT` → E7 `stuck_closed` (degraded) |
 | **`F_SENSE_REF`** (FM34): \|v_RC\| peak vs `V_AC` beyond ± 10 % for 3 half-cycles; every terminal `AMBIGUOUS` | Path B: master open ≤ 2.3 s (P3B); no close or re-close until valid; heat and cool unavailable | `F_SENSE_REF` → E5 (untrustworthy) |
 | `LOCKOUT_BOTH` = 1; request read-back ≠ command; a channel `ambiguous` for 10 s at idle with the master closed; status byte unreadable. (A terminal `full` with `TS_RHSW` = `PROBE` is **outside power**, not E5) | All requests low, master open | `F_LOCKOUT_BOTH`, `F_SENSE_HW` → E5 (untrustworthy; ACK, INSTALLER after 3 in 7 days) |
-| Configured terminal `open` for 10 s at idle, master closed | Channel `FAULTED` | `F_OPEN_x` → E1/E2/E3 `open` (channel) |
+| Configured terminal `open` for 10 s at idle, master closed; or `open_low` at the pre-close probe (t6b) | Channel `FAULTED`, its calls blocked; other outputs run | `F_OPEN_x` → E1/E2/E3 `open` (channel) |
 | `V_AC` < 18.7 VAC at the wiring check or for 10 s in service | New calls refused | `F_SUPPLY_LOW` → A6 |
 | Sensed wiring changed (§2.7) | Affected channel stops (W1/Y1: all) | E10 `wiring_changed` |
 
@@ -2518,8 +2531,10 @@ sense; no `WDO_SEEN`, the positive attribution is `WDT_RST` ∧ `V_DRV_PG` ∧
     intermittently is pulsed by at most one non-passing proof per 24 h;
     `TS_SAFE` alone used for opposing-call authorization, close and
     re-close: `off` with fewer than 5 of 6 valid half-cycles on either
-    polarity, a low-e reading above `V_OFF_MAX`, or `open` on a configured
-    terminal (t6b) never authorizes.
+    polarity, a low-e reading above `V_OFF_MAX`, or `open` above
+    `V_OFF_MAX` on a configured terminal never authorizes; `open_low`
+    authorizes the close but raises `F_OPEN_x` and blocks that channel's
+    calls while the others run (t6b).
 23. **External attribution (false and ambiguous evidence):** outside power
     only with qualified sense, `TS_x` `full`, `TS_RHSW` = `PROBE` and no
     other terminal `full`; a back-feed through a shorted switch
@@ -2612,10 +2627,12 @@ check, site low-limit test) needs Stefan's authorization per site.
 | Q-DP1 / Q-DP2 | Sun Peaks surface bound and representative humidity | Stefan |
 | Q-B2 | BLE encryption | Stefan |
 | R10 | Calibration record and bench tool for TH2/TH3 | firmware (Gate 4), bench plan |
-| Q-W7 | `TS_SAFE` makes a configured terminal that reads `open` block every master close (t6b), so an open wire on Y1 or G stops heat too. Accept, or let the installer mark the terminal not wired from the device? | lead |
+| Q-W8 | **Can `open_low` occur?** Power v7.4 classes `OPEN` at e ≥ 0.15 and a half-cycle is valid only at \|v_RC\| ≥ 8 V (≥ 70 % of peak), so a valid `OPEN` reads ≥ 1.2 V, and ≈ 3.7 V or more at 17.5 VAC. That is above `V_OFF_MAX` 1.5 V, so as written an open wire always reads `ambiguous`/no close and the Q-W7 ruling never applies. What does an open wire, and an E4/E5 input, read at the probe? Electronics: a per-polarity peak, or a distinct class, that separates "no load" from "a load that could pick up" | electronics, lead |
 | Q-PG1 | Bench plan: add PG1 (min-off bypass qualification per named board and contactor family). Bench v8.4 does not have it; until it does, `PROBE_GATES_CLOSE` stays 0 | electronics |
 | Q-M2 | **Site check:** does the Mercer Island condenser have its own anti-short-cycle delay? Default (lead): no contactor dropout on missed notches (≤ 3.3 ms); bench P3b verifies; fallback DEAD 2.2 ms or an MI cooling hold (§3.7) | Stefan |
 
+Resolved in v13.6.1: **Q-W7** (lead: `open_low` closes, `F_OPEN_x`
+blocks that output only; above `V_OFF_MAX` is no close).
 Resolved in v13.6 (power v7.4): **Q-W6** (`TS_SAFE`, `V_OFF_MAX`, ≥ 5 of
 6 per polarity; PROBE band still provisional to T5) and **Q-P2** (`T_HA`
 0.8 s guaranteed at 15 F, +9.1 %).
@@ -2648,8 +2665,10 @@ single-FET probe estimate, §2.3.2; bench T5 measures it).
    cell's datasheet end of life.
 3. Boot may take up to 3 proof attempts after interruptions, each with its
    own watchdog reset.
-4. A configured terminal reading `open` at the probe blocks the close and
-   becomes E1/E2/E3 `open` after 10 s (Q-W7).
+4. A configured terminal reading `open` with a low peak (`open_low`) does
+   not block the close: E1/E2/E3 `open` (alarm) at once, that output's
+   calls blocked, the others run. Above `V_OFF_MAX` it blocks the close
+   with nothing affirmative shown (v13.6.1; Q-W8).
 
 ### 10.3a UX-visible changes in v13.5
 
