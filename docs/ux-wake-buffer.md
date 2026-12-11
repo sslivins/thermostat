@@ -1,7 +1,11 @@
-# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.1)
+# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.2)
 
 v1.1: §5.2a answers Q-B4 (dimmer minimum while the backup charges at low
 line); Q-W8 added.
+
+v1.2: §8.1 answers the FPC-up window offset (mechanical study 7637895214
+on #6). §8 now uses the drawing's active area and pixel pitch. Q-W9 and
+Q-W10 added, and two prototype checks.
 
 Issue #6, hw-ux section. Owner: hw-ux. Status: **proposal for hw-lead and
 hw-reviewer review**. This is UX direction in words and numbers. It
@@ -73,6 +77,10 @@ Nothing here has been seen on hardware.
    - Pursue the 101 mm route (P40U: external antenna, mechanical route B).
    - Decide 101 vs 109 with a printed face on the wall at both sites, not
      from a render (§8).
+   - **FPC-up panel (§8.1):** the 2.88 mm offset is not acceptable as
+     it stands. Centre the visible window on the face by moving the
+     module up (it may sit up to 1 mm high, never low). Do not compensate
+     with an asymmetric face graphic or by blanking pixels.
 
 ---
 
@@ -471,7 +479,7 @@ clears the shed at the first frame.
 **UX view:**
 
 - **The 4" panel is better for users.**
-  - It has about 72 mm of active area, against 63 mm on the 3.5" panel.
+  - It has about 71 × 70 mm of active area, against 63 mm on the 3.5" panel.
   - It meets every Gate 1 legibility and target size with room to spare:
     12 mm targets are about 80 px.
   - It suits gloves at Sun Peaks.
@@ -501,11 +509,99 @@ clears the shed at the first frame.
   - Until then the UX face range becomes **≤ 101 mm preferred, ≤ 109 mm
     accepted**.
 
-The panel's active area is 72.68 × 71.18 mm, not exactly square
-(datasheet via parts-selection §3.1). At 480 × 480 the pixels are slightly
-non-square (≈ 0.151 × 0.148 mm). This is invisible in text. Circles and
-the layout grid should use the measured pitch, and firmware should take
-the pitch from the panel's numbers, not assume square pixels.
+**Pixel pitch.** The Newhaven drawing gives the active area as
+**71.86 × 70.18 mm** [cited by mechanical, 7637895214]. Parts-selection
+§3.1 gave 72.68 × 71.18 mm, which may be the viewing area; the drawing
+wins, and electronics should correct §3.1. At 480 × 480 the pixels are
+slightly non-square (≈ 0.150 × 0.146 mm) [calculated]. This is invisible
+in text. Circles and the layout grid should use the measured pitch, and
+firmware should take the pitch from the panel's numbers, not assume
+square pixels. A 12 mm target is about 80 px wide and 82 px tall.
+
+### 8.1 FPC-up mounting: where the window sits on the face
+
+**Inputs** [cited or calculated by mechanical, 7637895214]:
+- Module 77.86 × 81.84 mm (not 81 × 81).
+- Active area 71.86 × 70.18 mm, centred in x (3.00 mm borders).
+- In y the glass borders are 2.95 mm on one edge and 8.71 mm on the
+  FPC edge.
+- Mounted FPC-up, the active area sits 2.88 mm below the module centre.
+- The skeleton puts the module centre at y +0.5.
+- The window is the active area + 1 mm, under a printed bezel lip
+  (mechanical §10), so the window is 72.86 × 71.18 mm.
+
+**Visible borders on a 109 mm face** [calculated; assumes the face is
+centred on the plate origin, which mechanical should confirm (Q-W9)]:
+
+| Layout | Window centre y | Top border | Bottom border (chin) | Sides |
+|---|---|---|---|---|
+| Native, FPC down, module at +0.5 | +3.38 | 15.5 | 22.3 | 18.1 |
+| **FPC-up, module at +0.5 (as proposed)** | **−2.38** | **21.3** | **16.5** | 18.1 |
+| **FPC-up, module moved up 2.88 → +3.38** | **0.00** | **18.9** | **18.9** | 18.1 |
+| FPC-up, module moved up 3.88 → +4.38 (1 mm high) | +1.00 | 17.9 | 19.9 | 18.1 |
+
+**UX answer** (rule 2 is the design target; rule 5 is the fallback):
+
+1. **The offset as proposed is not acceptable.**
+   - It leaves the top border 4.8 mm taller than the chin.
+   - The window then looks as if it has slipped down the face. It is the
+     opposite of the usual layout, where the bottom band is the larger
+     one, and it reads as an assembly error.
+   - On a dark face the only visible line is the window edge, so the eye
+     judges the borders directly. A few millimetres is noticeable from
+     the 0.5–1 m use distance.
+2. **Centre the window on the face. Correct it mechanically, not with
+   graphics.**
+   - Move the module up so that the window centre sits at the face
+     centre: about 2.88 mm on the skeleton, giving a module centre of
+     ≈ +3.38.
+   - **Tolerance:** the window centre may sit 0 to +1.0 mm above the
+     face centre, which is optical centring. It must **never sit below**
+     it by more than 0.3 mm (the print tolerance class).
+   - The borders then come out nearly even (18.9 / 18.9 / 18.1). That
+     matches the §8 rule of equal top and sides, with the chin no
+     smaller than the top.
+   - What this means for mechanical:
+     - The lip is asymmetric over the glass: about 8.2 mm at the FPC
+       edge and 2.45 mm at the other. Users don't see this, and it meets
+       the ≥ 1.0 mm lip rule.
+     - The module top edge rises to about y +44.3.
+     - The likely LED zone moves up with it, which also adds margin to
+       the EDLC (≈ 23.6 mm against 20.7) [calculated].
+     - Whether the top band, the S31 module and the antenna checks still
+       fit inside 109 mm is mechanical's call (Q-W9).
+3. **No asymmetric face graphic.**
+   - Do not add a printed frame, a contrasting ring or a step to the face
+     to "balance" the borders. Any extra line makes the asymmetry easier
+     to see, and §8 already says no part of the face should read as a
+     frame.
+   - The face stays one flat, matte, uniform colour up to the window
+     edge.
+4. **No software compensation.**
+   - Don't blank pixel rows to recentre the lit image. It would lose
+     about 39 px (5.8 mm) of the active area.
+   - Unlit rows inside the window would also show as a dark band that
+     doesn't match the lip.
+   - The UI is laid out on the active area. The window is centred on it
+     to within the lip tolerance, so layout needs no offset.
+5. **If mechanical can't move the module the full 2.88 mm** without
+   growing the face:
+   - Up to 1.0 mm low (top border ≤ 2 mm taller than the chin) is
+     acceptable.
+   - Beyond that, it comes back to UX and the lead with two options
+     side by side: the face growth that centring needs, or the remaining
+     offset. Decide with the printed-face mock-up (§8), not from a render.
+   - Do not grow the face by default; 109 mm is already above the target.
+6. **The same rule applies to P40U (101 mm).** Mechanical should check
+   that the shifted module still fits that face's top band.
+7. **The 180° rotation must be invisible** (firmware/electronics, Q-W10):
+   - Touch coordinates rotate with the image.
+   - No tearing.
+   - The §7 latency targets still hold. Use a hardware scan-direction
+     flip if the ST7701S allows it. Software rotation is acceptable only
+     if the bench still meets §7.
+   - Boot and recovery screens (before LVGL runs) are also the right way
+     up.
 
 ---
 
@@ -542,6 +638,8 @@ the pitch from the panel's numbers, not assume square pixels.
 | Q-W6 | electronics | PIR detection pattern and a shorter-range variant (§3.1) | — |
 | Q-W7 | Stefan | Face P40U (101 mm) or P40 (109 mm), after the wall mock-up (§8) | P40U |
 | Q-W8 | electronics | Worst-case duration of the backup-charging cap at 17.5 VAC (§5.2a); UX accepts ≤ 30 min | — |
+| Q-W9 | mechanical | With FPC-up, can the module move up ≈ 2.88 mm so that the window is centred on the face (0 to +1.0 mm high), inside 109 mm and 101 mm? Is the face centred on the plate origin? (§8.1) | Centred, no face growth |
+| Q-W10 | firmware / electronics | 180° rotation: hardware scan flip or software; touch rotated; §7 latency still met; boot screens upright (§8.1) | Hardware flip |
 
 ---
 
@@ -558,3 +656,5 @@ the pitch from the panel's numbers, not assume square pixels.
 | Shed | A simulated 3 s sag during a setpoint change: no change applied, screen returns to the same screen, `Screen was off` line shown |
 | Installer setup | A full setup runs to the end with the buffer starting at Low (design point D), with no lost steps |
 | Face | Stefan's choice between the 101 mm and 109 mm printed faces at both sites, with photos |
+| Window centring | On the printed face, measured with calipers: window centre 0 to +1.0 mm above the face centre; nobody of 5 viewers at 1 m calls the window "off-centre" |
+| Rotation | Touch accuracy within 1.5 mm at the four corners and the centre of the rotated panel; no tearing on a scroll; boot screen upright |
