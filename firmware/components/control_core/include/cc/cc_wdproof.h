@@ -1,0 +1,104 @@
+/*
+ * Boot watchdog/ARM proof (§5.5 step 4; power v7.5/v7.6 §5.6), kick policy
+ * (§1.3) and last_reset attribution (§1.3 item 2).
+ */
+#ifndef CC_WDPROOF_H
+#define CC_WDPROOF_H
+
+#include "cc/cc_hal.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define CC_WD_FIRST_KICK_MIN_MS 1200
+#define CC_WD_FIRST_KICK_MAX_MS 1300
+#define CC_WD_SPACING_MIN_MS 950
+#define CC_WD_SPACING_TARGET_MS 1000
+#define CC_WD_SPACING_MAX_MS 1300
+#define CC_WD_FLAG_COMMIT_MAX_MS 1200
+#define CC_WD_SELFTEST_ALIVE_MS 2500
+#define CC_WD_MAX_ATTEMPTS 3
+
+typedef enum {
+  CC_LR_POWER_ON = 0,
+  CC_LR_AC_LOSS,
+  CC_LR_WATCHDOG_TEST,
+  CC_LR_SAFETY_WATCHDOG,
+  CC_LR_PANIC,
+  CC_LR_TASK_WDT,
+  CC_LR_BROWNOUT,
+  CC_LR_OTA,
+  CC_LR_USER,
+  CC_LR_UNEXPLAINED,
+  CC_LR_SOFTWARE /* test images only */
+} cc_last_reset_t;
+
+typedef enum {
+  CC_WDF_NONE = 0,
+  CC_WDF_SELFTEST, /* F_WDT_SELFTEST */
+  CC_WDF_ARM_STUCK, /* F_ARM_STUCK */
+  CC_WDF_LATCH,    /* F_WDT_LATCH */
+  CC_WDF_AC_SENSE, /* F_AC_SENSE: GAP not 1 at a cold boot */
+  CC_WDF_NVS       /* E8: attempts or flag could not be written */
+} cc_wdf_t;
+
+typedef enum {
+  CC_WDP_IDLE = 0,
+  CC_WDP_WAIT_AC,  /* step 1 read deferred while AC_FAIL = 1 (Q-FW-11) */
+  CC_WDP_WAIT_WDO, /* step 3: kicks withheld */
+  CC_WDP_PASS,
+  CC_WDP_FAILED
+} cc_wdp_state_t;
+
+typedef struct {
+  uint32_t proof_seq;
+  uint8_t wdt_rst, acf_seen, arm, v_drv_pg;
+  uint8_t reason; /* cc_last_reset_t written for the log (planned resets) */
+  uint8_t pad[3];
+} cc_wd_flag_t;
+
+typedef struct {
+  cc_wdp_state_t state;
+  cc_wdf_t fail;
+  cc_ms_t t_flag;
+  bool flag_found, flag_late;
+  bool interrupted; /* this boot found an interrupted attempt */
+  uint8_t attempts;
+  cc_last_reset_t last_reset;
+  cc_last_reset_t pending_reason;
+  bool wdo_follow;
+  uint32_t seq;
+  unsigned episodes_intentional, episodes_unplanned; /* this boot's attribution */
+} cc_wdp_t;
+
+/* Run at boot with every REQ low. Executes steps 0-2 (-> WAIT_WDO) or 4-5
+ * (-> PASS / FAILED / back to 0-2 on an interrupted attempt).
+ * planned_reason != CC_LR_WATCHDOG_TEST marks a planned reset (OTA/user/last gasp). */
+cc_wdp_state_t cc_wdp_boot(cc_wdp_t *w, const cc_hal_t *hal, cc_rst_reason_t esp_reason);
+/* Called while WAIT_AC / WAIT_WDO. */
+cc_wdp_state_t cc_wdp_poll(cc_wdp_t *w, const cc_hal_t *hal, cc_ms_t now);
+/* A planned reset (release OTA, user, last gasp): steps 1-3 with that reason. */
+cc_wdp_state_t cc_wdp_planned(cc_wdp_t *w, const cc_hal_t *hal, cc_last_reset_t reason);
+
+cc_last_reset_t cc_attribute_reset(cc_rst_reason_t esp, bool wdt_rst, bool flag_valid, bool flag_pass,
+                                   cc_last_reset_t flag_reason, bool wdt_latch_fault, bool shutdown_record);
+
+/* ---- kick policy ---- */
+typedef struct {
+  bool enabled; /* only after the proof completed, pass or fail */
+  bool first_done;
+  bool late;    /* a kick fell outside the window: never kick again */
+  bool withheld; /* planned reset / last-gasp step 5 */
+  cc_ms_t last;
+  unsigned count;
+} cc_kick_t;
+
+void cc_kick_init(cc_kick_t *k);
+/* now = ms since reset release. Returns true when WDI must be pulsed now. */
+bool cc_kick_poll(cc_kick_t *k, cc_ms_t now, bool checks_ok);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

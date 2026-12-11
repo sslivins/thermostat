@@ -1,0 +1,108 @@
+/*
+ * control_core HAL. The only boundary between control_core and a board.
+ *
+ * Signal names follow power-architecture.md v7.6 §9.1. Which GPIO, expander
+ * bit or ADC channel carries each one is a board-revision fact (issue #3),
+ * not a control_core fact: a board port fills this struct.
+ */
+#ifndef CC_HAL_H
+#define CC_HAL_H
+
+#include "cc/cc_types.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Output and pulse pins driven by the control task (§1.2: only writer). */
+typedef enum {
+  CC_PIN_REQ_W1 = 0,
+  CC_PIN_REQ_Y1,
+  CC_PIN_REQ_G,
+  CC_PIN_REQ_M,
+  CC_PIN_ARM_SET,  /* rising edge sets ARM (pulse) */
+  CC_PIN_CLR_GAP,  /* pulse clears GAP */
+  CC_PIN_CLR_WDR,  /* one clock edge clears WDT_RST and ACF_SEEN */
+  CC_PIN_RUN_HOLD, /* level: keep the boost on the cell through the last gasp */
+  CC_PIN_WDI,      /* kick: 10-100 us high pulse; the falling edge is the kick */
+  CC_PIN_BL_PWM,   /* level here; the board port maps it to its dimmer */
+  CC_PIN_CHG_INH,  /* level */
+  CC_PIN__COUNT
+} cc_pin_t;
+
+static inline bool cc_pin_is_req(cc_pin_t p) { return p <= CC_PIN_REQ_M; }
+
+/* Decoded status bytes (§2.3; power §9.1 byte 0 and byte 1 bits 0/1).
+ * Bit positions are decoded by the HAL. */
+typedef struct {
+  bool arm;
+  bool ac_fail;
+  bool gap;
+  bool hold_trip;
+  bool pf;
+  bool lockout_both;
+  bool cell_ov;
+  bool v_drv_pg;
+  bool wdt_rst; /* byte 1 bit 0 */
+  bool acf_seen; /* byte 1 bit 1 */
+  bool sup_ok;   /* V_SYS supervisor OK (power §5.6 "supervisor OK") */
+} cc_status_t;
+
+/* ESP32 reset reason, mapped by the port (§1.3 attribution). */
+typedef enum {
+  CC_RST_POWER_ON = 0,
+  CC_RST_SOFTWARE,
+  CC_RST_PANIC,
+  CC_RST_TASK_WDT,
+  CC_RST_BROWNOUT,
+  CC_RST_OTHER
+} cc_rst_reason_t;
+
+/* NVS keys owned by control_core. Each is an A/B record (cc_persist). */
+typedef enum {
+  CC_KEY_GATE = 1,      /* §2.3.2 persistence: K, master-gate faults, proof_hold, probe miss, y1_load */
+  CC_KEY_PROOF_RESV = 2, /* §2.3.2 step 5 reservation */
+  CC_KEY_WD_FLAG = 3,    /* §5.5 step 2 proof flag */
+  CC_KEY_WD_ATTEMPTS = 4, /* PROOF_ATTEMPTS */
+  CC_KEY_COUNTERS = 5,   /* op_time, Y1 start ring */
+  CC_KEY_SETTINGS = 6,   /* admin/user settings incl. frost */
+  CC_KEY__COUNT = 7
+} cc_key_t;
+
+typedef enum {
+  CC_LOG_INFO = 0,
+  CC_LOG_E5_BOTH_REFUSED,  /* §3.4 rule 1 */
+  CC_LOG_PROBE_RAW,        /* §2.3.2: raw probe observation (a = rho+ | rho- << 8, b = row) */
+  CC_LOG_PROOF_ROW,        /* a = row id */
+  CC_LOG_FAULT,            /* a = fault id, b = channel or -1 */
+  CC_LOG_LG_STOP_EARLY,
+  CC_LOG_LG_NO_HISTORY,
+  CC_LOG_LG_NOT_GUARANTEED,
+  CC_LOG_WDO_UNPLANNED,
+  CC_LOG_PREV_SESSION_ARMED,
+  CC_LOG_RELEASED,
+  CC_LOG_OFF_OPEN_SHIFT
+} cc_log_ev_t;
+
+typedef struct cc_hal {
+  void *ctx;
+  cc_ms_t (*now_ms)(void *ctx);
+  void (*set_pin)(void *ctx, cc_pin_t pin, bool level);
+  /* Read-back of an output pin as seen at the hardware (request read-back). */
+  bool (*read_pin)(void *ctx, cc_pin_t pin);
+  /* One edge pulse on ARM_SET, CLR_GAP, CLR_WDR or WDI. */
+  void (*pulse)(void *ctx, cc_pin_t pin);
+  /* Status bytes; false on a read failure. */
+  bool (*read_status)(void *ctx, cc_status_t *out);
+  /* Raw slot storage. Slot = key * 2 + copy (A = 0, B = 1).
+   * read returns bytes read, or < 0 if absent/unreadable. */
+  int (*slot_read)(void *ctx, unsigned slot, void *buf, size_t len);
+  int (*slot_write)(void *ctx, unsigned slot, const void *buf, size_t len);
+  int (*slot_erase)(void *ctx, unsigned slot);
+  void (*log)(void *ctx, cc_log_ev_t ev, int32_t a, int32_t b);
+} cc_hal_t;
+
+#ifdef __cplusplus
+}
+#endif
+#endif

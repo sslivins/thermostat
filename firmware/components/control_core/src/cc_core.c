@@ -1,0 +1,1734 @@
+/*
+ * control_core supervisor. See cc_core.h and docs/control-spec.md v13.8.1.
+ * Section references are to the spec unless prefixed "power".
+ */
+#include "cc/cc_core.h"
+
+#include <string.h>
+
+#include "cc/cc_persist.h"
+#include "cc/cc_render.h"
+
+static const cc_pin_t REQ_PIN[CC_NCH] = {CC_PIN_REQ_W1, CC_PIN_REQ_Y1, CC_PIN_REQ_G};
+
+/* ------------------------------------------------------------------ */
+/* small helpers                                                       */
+/* ------------------------------------------------------------------ */
+
+static void logev(cc_core_t *c, cc_log_ev_t ev, int32_t a, int32_t b) {
+  if (c->hal->log) c->hal->log(c->hal->ctx, ev, a, b);
+}
+
+static cc_ms_t t_blank(const cc_core_t *c) { return cc_t_blank_ms(c->cfg.mains_hz); }
+static cc_ms_t t_proof(const cc_core_t *c) { return cc_t_proof_ms(c->cfg.mains_hz); }
+
+static bool demand_profile(const cc_core_t *c) { return c->cfg.profile == CC_PROFILE_DEMAND; }
+
+static cc_ms_t min_off(const cc_core_t *c, cc_ch_t ch) {
+  if (demand_profile(c)) return CC_D_MIN_OFF_MS;
+  return ch == CC_Y1 ? CC_Y_MIN_OFF_MS : CC_W_MIN_OFF_MS;
+}
+static cc_ms_t min_run(const cc_core_t *c, cc_ch_t ch) {
+  if (demand_profile(c)) return CC_D_MIN_ON_MS;
+  return ch == CC_Y1 ? CC_Y_MIN_RUN_MS : (ch == CC_W1 ? CC_W_MIN_RUN_MS : 0);
+}
+static cc_ms_t changeover(const cc_core_t *c) {
+  return demand_profile(c) ? CC_CHANGEOVER_DEMAND_MS : CC_CHANGEOVER_DIRECT_MS;
+}
+static cc_ch_t other_wy(cc_ch_t ch) { return ch == CC_W1 ? CC_Y1 : CC_W1; }
+static bool calling(const cc_chan_t *h) { return h->call == CC_CALL_CALLING || h->call == CC_CALL_ENDING; }
+
+bool cc_core_k_has(const cc_core_t *c, cc_ch_t ch) { return c->gate.k[ch].in_k != 0; }
+
+static void k_entries(const cc_core_t *c, cc_kent_t k[CC_NCH]) {
+  for (int i = 0; i < CC_NCH; i++) {
+    k[i].in_k = c->gate.k[i].in_k != 0;
+    k[i].kind = (cc_short_kind_t)c->gate.k[i].kind;
+    k[i].cls = (cc_cls_t)c->gate.k[i].cls;
+    k[i].cause = (cc_cause_t)c->gate.k[i].cause;
+  }
+}
+static cc_mask_t cur_mask(const cc_core_t *c) {
+  cc_kent_t k[CC_NCH];
+  k_entries(c, k);
+  return cc_mask_of(k);
+}
+static bool k_empty(const cc_core_t *c) {
+  for (int i = 0; i < CC_NCH; i++)
+    if (c->gate.k[i].in_k) return false;
+  return true;
+}
+
+static void gate_dirty(cc_core_t *c) { c->gate_dirty = true; }
+
+/* Persist the gate record in the first flash slot after the action; no new
+ * flash operation starts in `lost` or `shutdown` (§2.4). */
+static bool gate_flush(cc_core_t *c) {
+  if (!c->gate_dirty) return true;
+  if (c->power == CC_POWER_LOST || c->power == CC_POWER_SHUTDOWN) return false;
+  if (cc_rec_write(c->hal, CC_KEY_GATE, CC_GATE_SCHEMA, &c->gate, sizeof(c->gate)) != CC_PR_OK) {
+    c->e8_nvs = true;
+    logev(c, CC_LOG_FAULT, 8, -1);
+    return false;
+  }
+  c->gate_dirty = false;
+  return true;
+}
+
+static cc_cls_t cls_of_ts(cc_ts_t t) {
+  if (t == CC_TS_HALF_POS) return CC_CLS_HALF_POS;
+  if (t == CC_TS_HALF_NEG) return CC_CLS_HALF_NEG;
+  return CC_CLS_FULL;
+}
+
+static void k_add(cc_core_t *c, cc_ch_t ch, cc_short_kind_t kind, cc_cls_t cls, cc_cause_t cause) {
+  c->gate.k[ch].in_k = 1;
+  c->gate.k[ch].kind = (uint8_t)kind;
+  c->gate.k[ch].cls = (uint8_t)cls;
+  c->gate.k[ch].cause = (uint8_t)cause;
+  gate_dirty(c);
+  logev(c, CC_LOG_FAULT, kind == CC_CK_STUCK_ON ? 1 : 2, ch);
+}
+
+/* ------------------------------------------------------------------ */
+/* L4: the only writer of the request pins (§1.2, §3.4)                */
+/* ------------------------------------------------------------------ */
+
+static void pin_write(cc_core_t *c, cc_pin_t p, bool level) {
+  c->hal->set_pin(c->hal->ctx, p, level);
+  if (c->hal->read_pin && cc_pin_is_req(p) && c->hal->read_pin(c->hal->ctx, p) != level) c->readback_ok = false;
+}
+
+static void mark_unknown(cc_core_t *c, int term) {
+  if (term == CC_T_RHSW) {
+    for (int i = 0; i < CC_NCH; i++)
+      if (c->cfg.configured[i]) c->ch[i].out = CC_OUT_UNKNOWN;
+  } else if (c->cfg.configured[term]) {
+    c->ch[term].out = CC_OUT_UNKNOWN;
+  }
+}
+
+static void req_low(cc_core_t *c, cc_ch_t ch) {
+  cc_chan_t *h = &c->ch[ch];
+  if (!h->drv) return;
+  pin_write(c, REQ_PIN[ch], false);
+  h->drv = false;
+  h->req_low_since = c->now;
+  c->last_cmd[ch] = c->now;
+  mark_unknown(c, ch);
+}
+
+/* Raise a request. Rule 1: never W1 and Y1 both high (refused, both low, E5
+ * log). Rule 2: the other of W1/Y1 close_ok and low for >= T_INTERLOCK. */
+static bool req_high(cc_core_t *c, cc_ch_t ch) {
+  cc_chan_t *h = &c->ch[ch];
+  if (h->drv) return true;
+  if (c->master != CC_M_CLOSED || c->power == CC_POWER_SHUTDOWN) return false;
+  if (ch != CC_G) {
+    const cc_ch_t o = other_wy(ch);
+    if (c->ch[o].drv) {
+      req_low(c, CC_W1);
+      req_low(c, CC_Y1);
+      logev(c, CC_LOG_E5_BOTH_REFUSED, ch, o);
+      return false;
+    }
+    const bool o_ok = !c->cfg.configured[o] || cc_close_ok(c, o);
+    if (!o_ok || c->now - c->ch[o].req_low_since < CC_T_INTERLOCK_MS) return false;
+  }
+  pin_write(c, REQ_PIN[ch], true);
+  h->drv = true;
+  c->last_cmd[ch] = c->now;
+  mark_unknown(c, ch);
+  return true;
+}
+
+static void m_write(cc_core_t *c, bool level) {
+  if (c->m_cmd == level) return;
+  pin_write(c, CC_PIN_REQ_M, level);
+  c->m_cmd = level;
+  c->last_cmd[CC_T_RHSW] = c->now;
+  mark_unknown(c, CC_T_RHSW);
+}
+
+static bool m_high(const cc_core_t *c) {
+  return c->master == CC_M_CLOSED || c->master == CC_M_CLOSED_HOM || c->master == CC_M_PROVING;
+}
+
+/* ------------------------------------------------------------------ */
+/* calls                                                               */
+/* ------------------------------------------------------------------ */
+
+static void end_call(cc_core_t *c, cc_ch_t ch, cc_minoff_cause_t mo, cc_call_t next, cc_reason_t r) {
+  cc_chan_t *h = &c->ch[ch];
+  const bool was = calling(h);
+  req_low(c, ch);
+  if (was) {
+    h->last_end = c->now;
+    if (ch == CC_Y1 && c->g_for_y1) {
+      c->g_for_y1 = false;
+      c->ch[CC_G].overrun_until = c->now + (cc_ms_t)c->cfg.fan_overrun_s * 1000;
+    }
+  }
+  if (ch == CC_Y1 && next != CC_CALL_CALLING && c->g_for_y1 && !was) c->g_for_y1 = false;
+  h->call = next;
+  h->reason = r;
+  h->remaining_ms = 0;
+  h->mo_cause = mo;
+  if (ch == CC_W1) c->frost_call = false;
+}
+
+/* Protective stop: immediate, min-run ignored (§3.4 precedence 5). */
+static void protective_stop(cc_core_t *c, cc_ch_t ch, cc_reason_t r) {
+  if (!calling(&c->ch[ch]) && !c->ch[ch].drv) return;
+  end_call(c, ch, CC_MO_PROTECTIVE_STOP, cc_reason_is_timer(r) ? CC_CALL_WAITING : CC_CALL_HELD, r);
+  c->full_tick_req = true;
+}
+
+static void drop_all_calls(cc_core_t *c, cc_reason_t r) {
+  /* Ordered: W1, G, then Y1 is already handled by hardware in AC loss. */
+  protective_stop(c, CC_Y1, r);
+  protective_stop(c, CC_W1, r);
+  protective_stop(c, CC_G, r);
+  c->g_for_y1 = false;
+  c->ch[CC_G].overrun_until = CC_NEVER;
+  req_low(c, CC_G);
+}
+
+/* ------------------------------------------------------------------ */
+/* init / config                                                       */
+/* ------------------------------------------------------------------ */
+
+static void resv_check(cc_core_t *c, bool at_boot);
+
+void cc_core_init(cc_core_t *c, const cc_hal_t *hal, const cc_cfg_t *cfg, const cc_user_t *user) {
+  memset(c, 0, sizeof(*c));
+  c->hal = hal;
+  c->cfg = *cfg;
+  if (c->cfg.mains_hz != 50) c->cfg.mains_hz = 60;
+  c->user = *user;
+  c->now = hal->now_ms(hal->ctx);
+  c->boot_ms = c->now;
+  c->epoch = 1;
+  c->power = cfg->dc_injected ? CC_POWER_DC_INJECTED : CC_POWER_OK;
+  c->master = CC_M_OPEN;
+  c->open_reason = CC_MOPEN_ARM;
+  c->ctype = CC_CT_BOOT;
+  c->readback_ok = true;
+  c->lost_at = c->ac_clear_since = c->low_since = c->xcheck_lost_since = CC_NEVER;
+  c->acs_bad_since = c->pf_bad_since = CC_NEVER;
+  c->unqual_since = c->qual_since = CC_NEVER;
+  c->lg_kick_hold_at = CC_NEVER;
+  c->last_window_t_start = CC_NEVER;
+  c->last_class_ms = c->now;
+  c->ph_last_probe = CC_NEVER;
+  c->x_t0 = c->amb_t0 = CC_NEVER;
+  for (int t = 0; t < CC_NTERM; t++) c->last_cmd[t] = CC_NEVER;
+  for (int i = 0; i < CC_NCH; i++) {
+    cc_chan_t *h = &c->ch[i];
+    h->out = cfg->configured[i] ? CC_OUT_UNKNOWN : CC_OUT_NOT_PRESENT;
+    h->origin = c->now; /* §3.7: any reset -> boot */
+    h->mo_cause = CC_MO_BOOT;
+    h->req_low_since = c->now;
+    h->last_end = CC_NEVER;
+    h->pwr_unreq_since = h->amb_since = h->open_since = CC_NEVER;
+    h->g_full_since = CC_NEVER;
+    h->overrun_until = CC_NEVER;
+    h->ext_off_count = CC_Y1_EXT_CYCLES;
+    /* every drive low through boot */
+    hal->set_pin(hal->ctx, REQ_PIN[i], false);
+  }
+  hal->set_pin(hal->ctx, CC_PIN_REQ_M, false);
+  c->last_cmd[CC_T_RHSW] = c->now;
+  c->last_fast = c->last_full = c->now;
+  c->full_tick_req = true;
+  c->frost.state = CC_FROST_DISABLED;
+  cc_vring_init(&c->vring);
+  cc_kick_init(&c->kick);
+  c->gate.ph_auto_lift_op = -1;
+
+  /* Gate record (§2.3.2 Persistence; §5.5 fault records read at boot). */
+  cc_gate_rec_t g;
+  const cc_pr_t r = cc_rec_read(hal, CC_KEY_GATE, CC_GATE_SCHEMA, &g, sizeof(g), NULL);
+  if (r == CC_PR_OK) {
+    c->gate = g;
+  } else if (r != CC_PR_ABSENT) {
+    c->e8_nvs = true; /* unreadable fault record: row 3 */
+    logev(c, CC_LOG_FAULT, 8, -1);
+  }
+  resv_check(c, true);
+}
+
+void cc_core_selftest_done(cc_core_t *c, bool arm_proven, bool passed) {
+  c->arm_proven = arm_proven;
+  c->selftest_passed = passed;
+  c->kick.enabled = true; /* kicks start only after the proof completed (§1.3) */
+}
+
+void cc_core_set_user(cc_core_t *c, const cc_user_t *user) {
+  const bool control_changed = user->control != c->user.control;
+  c->user = *user;
+  if (control_changed && user->control != CC_CONTROL_NORMAL) {
+    /* Safe mode / commissioning: protective stop (heat_on_master is evaluated by the master table). */
+    drop_all_calls(c, CC_R_NOT_READY);
+  }
+  c->full_tick_req = true;
+}
+
+bool cc_core_probe_gates_close(const cc_core_t *c) {
+  const bool load_ok =
+      c->gate.y1_load == CC_Y1LOAD_CONTACTOR_QUALIFIED || c->gate.y1_restart_protection != 0;
+  return c->cfg.board_probe_qualified && load_ok && !c->gate.probe_miss && k_empty(c);
+}
+
+/* proof_resv found at boot or AC return -> proof_hold cause interrupted (§2.3.2 step 5). */
+static void resv_check(cc_core_t *c, bool at_boot) {
+  (void)at_boot;
+  cc_resv_rec_t rv;
+  const cc_pr_t r = cc_rec_read(c->hal, CC_KEY_PROOF_RESV, CC_RESV_SCHEMA, &rv, sizeof(rv), NULL);
+  if (r == CC_PR_ABSENT) return;
+  c->gate.proof_hold = 1;
+  c->gate.ph_cause = CC_CAUSE_INTERRUPTED;
+  if (c->gate.ph_auto_lift_op >= 0 && cc_core_op_time(c) - c->gate.ph_auto_lift_op < CC_OP_DAY_MS)
+    c->gate.ph_installer_only = 1;
+  c->last_proof_failed_epoch = true;
+  if (r != CC_PR_OK) {
+    c->e8_nvs = true;
+    logev(c, CC_LOG_FAULT, 8, -1);
+  }
+  gate_dirty(c);
+  if (gate_flush(c)) {
+    if (cc_rec_erase(c->hal, CC_KEY_PROOF_RESV) != CC_PR_OK) c->e8_nvs = true;
+  }
+  logev(c, CC_LOG_PROOF_ROW, 100, CC_CAUSE_INTERRUPTED);
+}
+
+void cc_core_installer_clear(cc_core_t *c) {
+  memset(c->gate.k, 0, sizeof(c->gate.k));
+  c->gate.ext_energised = 0;
+  c->gate.unexpected_live = 0;
+  c->gate.stuck_unknown = 0;
+  c->gate.master_short = 0;
+  c->gate.master_open = 0;
+  c->gate.proof_hold = 0;
+  c->gate.ph_installer_only = 0;
+  c->e5_sense_hw = false;
+  c->f_lockout_both = false;
+  for (int i = 0; i < CC_NCH; i++) {
+    cc_chan_t *h = &c->ch[i];
+    h->faulted = false;
+    h->f_sense_ambig = false;
+    h->nr_cause = CC_CAUSE_NONE;
+    h->external = false;
+    /* §3.7: installer clears a stuck-on -> first qualified not_energised after the clear */
+    h->origin = c->now;
+    c->last_ne[i] = false;
+    h->mo_cause = CC_MO_FAULT;
+  }
+  c->pending_installer = true;
+  c->ctype = CC_CT_INSTALLER_CLEAR;
+  gate_dirty(c);
+  gate_flush(c);
+  c->full_tick_req = true;
+}
+
+/* ------------------------------------------------------------------ */
+/* §2.4 power                                                          */
+/* ------------------------------------------------------------------ */
+
+static void power_step(cc_core_t *c, const cc_in_t *in, cc_ms_t dt) {
+  const cc_status_t *st = &in->st;
+  const bool xcheck = c->have_frame && c->frame.ac_xcheck_lost;
+  c->ac_loss = (in->status_ok && st->ac_fail) || xcheck;
+
+  /* F_HOLD_TIMER (E6): HOLD_TRIP with accumulated AC_FAIL well under 1.30 s (Q-FW-10). */
+  if (in->status_ok && st->ac_fail) c->acf_accum_ms += dt;
+  if (in->status_ok && st->hold_trip && c->acf_accum_ms < CC_HOLD_TIMER_MIN_MS && !c->f_hold_timer) {
+    c->f_hold_timer = true;
+    logev(c, CC_LOG_FAULT, 60, -1);
+  }
+  /* Detector cross-checks (E6). */
+  if (in->status_ok) {
+    const bool bad = (st->ac_fail && in->v_ac >= CC_V_AC_SENSE_HI) || (!st->ac_fail && in->v_ac < CC_V_AC_SENSE_LO) ||
+                     (xcheck && !st->ac_fail);
+    const bool pbad = (st->pf && in->v_bus >= CC_V_BUS_SENSE_HI) || (!st->pf && in->v_bus < CC_V_BUS_SENSE_LO);
+    if (bad) {
+      if (c->acs_bad_since == CC_NEVER) c->acs_bad_since = c->now;
+    } else {
+      c->acs_bad_since = CC_NEVER;
+    }
+    if (pbad) {
+      if (c->pf_bad_since == CC_NEVER) c->pf_bad_since = c->now;
+    } else {
+      c->pf_bad_since = CC_NEVER;
+    }
+    if ((c->acs_bad_since != CC_NEVER && c->now - c->acs_bad_since > CC_AC_SENSE_DWELL_MS) ||
+        (c->pf_bad_since != CC_NEVER && c->now - c->pf_bad_since > CC_AC_SENSE_DWELL_MS)) {
+      if (!c->f_ac_sense) logev(c, CC_LOG_FAULT, 61, -1);
+      c->f_ac_sense = true;
+    }
+    if (st->lockout_both && !c->f_lockout_both) {
+      c->f_lockout_both = true;
+      logev(c, CC_LOG_FAULT, 51, -1);
+    }
+  }
+
+  if (c->power == CC_POWER_DC_INJECTED) return;
+
+  switch (c->power) {
+    case CC_POWER_OK:
+    case CC_POWER_LOW:
+      if (c->ac_loss) {
+        c->power = CC_POWER_LOST;
+        c->lost_at = c->now;
+        c->ac_clear_since = CC_NEVER;
+        c->dips++;
+        /* 1. drop REQ_Y1; WAITING (R_MIN_OFF, power_dip). Origins move to the AC return (§3.7). */
+        end_call(c, CC_Y1, CC_MO_POWER_DIP, CC_CALL_WAITING, CC_R_MIN_OFF);
+        c->ch[CC_Y1].mo_cause = CC_MO_POWER_DIP;
+        c->ch[CC_G].g_full_since = CC_NEVER;
+        /* 2. W1 and G ride through. 3. backlight off. */
+        c->hal->set_pin(c->hal->ctx, CC_PIN_BL_PWM, false);
+        c->bl_on = false;
+        /* A proof in flight is aborted without flash; proof_resv stays for the AC-return check. */
+        if (c->master == CC_M_PROVING) {
+          m_write(c, false);
+          c->master = CC_M_OPEN;
+          c->open_reason = CC_MOPEN_AC_LOSS;
+          c->cl = CC_CL_IDLE;
+        }
+        break;
+      }
+      if (c->power == CC_POWER_OK) {
+        if (in->v_ac < CC_V_AC_LOW_ENTER) {
+          if (c->low_since == CC_NEVER) c->low_since = c->now;
+          if (c->now - c->low_since >= CC_LOW_DWELL_MS) c->power = CC_POWER_LOW;
+        } else {
+          c->low_since = CC_NEVER;
+        }
+      } else if (in->v_ac > CC_V_AC_LOW_EXIT) {
+        c->power = CC_POWER_OK;
+        c->low_since = CC_NEVER;
+        c->full_tick_req = true;
+      }
+      break;
+    case CC_POWER_LOST:
+      if (!c->ac_loss) {
+        if (c->ac_clear_since == CC_NEVER) c->ac_clear_since = c->now;
+        if (c->now - c->ac_clear_since >= CC_AC_CLEAR_MIN_MS) {
+          /* Dip ends (§2.4): epoch++, proof_resv check, demand re-evaluated. */
+          c->power = in->v_ac < CC_V_AC_LOW_EXIT ? CC_POWER_LOW : CC_POWER_OK;
+          c->low_since = CC_NEVER;
+          c->epoch++;
+          c->last_proof_failed_epoch = false;
+          c->acf_accum_ms = 0;
+          for (int i = 0; i < CC_NCH; i++) {
+            if (c->ch[i].mo_cause != CC_MO_FAULT) c->ch[i].mo_cause = CC_MO_POWER_DIP;
+          }
+          resv_check(c, false);
+          if (c->master == CC_M_OPEN) c->ctype = CC_CT_AC_RETURN;
+          c->full_tick_req = true;
+        }
+      } else {
+        c->ac_clear_since = CC_NEVER;
+        if (c->now - c->lost_at >= CC_T_C_LOST_MS) {
+          /* Shutdown commit (§2.4 step 1): REQ_W1, REQ_G, then REQ_M; RUN_HOLD high. */
+          c->power = CC_POWER_SHUTDOWN;
+          c->hal->set_pin(c->hal->ctx, CC_PIN_RUN_HOLD, true);
+          c->run_hold = true;
+          protective_stop(c, CC_W1, CC_R_NO_AC);
+          req_low(c, CC_W1);
+          c->g_for_y1 = false;
+          c->ch[CC_G].overrun_until = CC_NEVER;
+          protective_stop(c, CC_G, CC_R_NO_AC);
+          req_low(c, CC_G);
+          req_low(c, CC_Y1);
+          m_write(c, false);
+          c->master = CC_M_OPEN;
+          c->open_reason = CC_MOPEN_AC_LOSS;
+          c->cl = CC_CL_IDLE;
+          c->chk = CC_CHK_IDLE;
+          c->hom_closed = false;
+          for (int i = 0; i < CC_NCH; i++) {
+            c->ch[i].mo_cause = CC_MO_POWER_DIP;
+          }
+          cc_lg_params_t p;
+          float v0 = 0.0f;
+          const bool rv = cc_vring_valid(&c->vring) && cc_vring_v0(&c->vring, &v0);
+          cc_lg_params(rv, v0, in->c_est, in->cell_ntc_c, in->holdup_ready && !in->holdup_degraded, &p);
+          if (!rv) logev(c, CC_LOG_LG_NO_HISTORY, 0, 0);
+          if (!p.guaranteed) logev(c, CC_LOG_LG_NOT_GUARANTEED, 0, 0);
+          cc_lg_begin(&c->lg, &p, c->now);
+        }
+      }
+      break;
+    case CC_POWER_SHUTDOWN: {
+      if (c->lg.step == CC_LG_STEP_DONE) {
+        if (!c->ac_loss && c->lg_kick_hold_at == CC_NEVER) c->lg_kick_hold_at = c->lg.t_released + CC_KICK_HOLD_AFTER_LG_MS;
+        if (c->lg_kick_hold_at != CC_NEVER && c->now >= c->lg_kick_hold_at) c->kick.withheld = true;
+        break;
+      }
+      cc_lg_in_t li = {
+          .v_max50 = cc_vring_max50(&c->vring),
+          .flash_busy = in->flash_busy,
+          .persist_busy = in->persist_busy,
+          .ha_session_open = in->ha_session_open,
+          .ha_busy = in->ha_busy,
+          .ntfy_enabled = in->ntfy_enabled,
+          .ntfy_busy = in->ntfy_busy,
+      };
+      c->lg_action = cc_lg_step(&c->lg, c->now, &li);
+      if (c->lg_action == CC_LGA_RELEASE || c->lg.released) {
+        if (c->run_hold) {
+          c->hal->set_pin(c->hal->ctx, CC_PIN_RUN_HOLD, false);
+          c->run_hold = false;
+          if (c->lg.stop_early) logev(c, CC_LOG_LG_STOP_EARLY, 0, 0);
+        }
+      }
+      break;
+    }
+    default:
+      break;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* §2.3 sense qualification, out, src and §3.7 origins                 */
+/* ------------------------------------------------------------------ */
+
+static cc_out_t out_of_ts(cc_ts_t t) {
+  switch (t) {
+    case CC_TS_FULL: return CC_OUT_FULL;
+    case CC_TS_HALF_POS: return CC_OUT_HALF_POS;
+    case CC_TS_HALF_NEG: return CC_OUT_HALF_NEG;
+    case CC_TS_OFF: return CC_OUT_OFF;
+    case CC_TS_OPEN: return CC_OUT_OPEN;
+    case CC_TS_NO_AC: return CC_OUT_NO_AC;
+    default: return CC_OUT_AMBIGUOUS;
+  }
+}
+
+static bool e5e6(const cc_core_t *c) {
+  return c->e5_sense_hw || c->f_lockout_both || c->f_ac_sense || c->f_hold_timer;
+}
+
+static bool in_blank(const cc_core_t *c, int term) {
+  if (!c->have_frame) return true;
+  cc_ms_t lc = c->last_cmd[CC_T_RHSW];
+  if (term != CC_T_RHSW && c->last_cmd[term] > lc) lc = c->last_cmd[term];
+  if (lc == CC_NEVER) return false;
+  return c->frame.t_start < lc + t_blank(c);
+}
+
+static void sense_step(cc_core_t *c, const cc_in_t *in) {
+  if (in->frame && in->frame->complete) {
+    c->frame = *in->frame;
+    c->have_frame = true;
+    c->last_window_t_start = in->frame->t_start;
+  }
+  c->f_sense_ref = c->have_frame && c->frame.f_sense_ref;
+  const cc_term_win_t *rh = &c->frame.t[CC_T_RHSW];
+  c->rh_valid = c->have_frame && rh->valid[0] && rh->valid[1];
+  c->rh_ts = c->have_frame ? rh->ts : CC_TS_AMBIGUOUS;
+  for (int p = 0; p < 2; p++) {
+    cc_rho_t r = c->have_frame ? rh->rho[p] : CC_RHO_X;
+    if (!in->status_ok || c->ac_loss || c->f_sense_ref || !c->have_frame || !rh->valid[p]) r = CC_RHO_X;
+    c->rho[p] = r;
+  }
+  for (int i = 0; i < CC_NCH; i++) {
+    c->ch[i].raw = c->have_frame ? c->frame.t[i].ts : CC_TS_AMBIGUOUS;
+    c->ch[i].raw_valid = c->have_frame && c->frame.t[i].valid[0] && c->frame.t[i].valid[1];
+    if (c->ac_loss) c->ch[i].raw = CC_TS_NO_AC;
+  }
+
+  /* request read-back */
+  bool rb = c->readback_ok;
+  if (c->hal->read_pin) {
+    rb = true;
+    for (int i = 0; i < CC_NCH; i++)
+      if (c->hal->read_pin(c->hal->ctx, REQ_PIN[i]) != c->ch[i].drv) rb = false;
+  }
+  c->readback_ok = rb;
+
+  cc_sq_t q = CC_SQ_OK;
+  if (!in->status_ok) q = CC_SQ_STATUS;
+  else if (!rb) q = CC_SQ_READBACK;
+  else if (!c->have_frame) q = CC_SQ_NO_WINDOW;
+  else if (c->f_sense_ref) q = CC_SQ_SENSE_REF;
+  else if (c->ac_loss || c->rh_ts == CC_TS_NO_AC || c->rh_ts == CC_TS_AMBIGUOUS) q = CC_SQ_RHSW;
+  else if (!c->rh_valid) q = CC_SQ_INVALID_WINDOW;
+  else if (in_blank(c, CC_T_RHSW) || c->master == CC_M_PROVING) q = CC_SQ_BLANK; /* not evaluated while proving */
+  else if (m_high(c) ? c->rh_ts != CC_TS_FULL : !cc_rhsw_open_pattern_ok(c->rho[0], c->rho[1], cur_mask(c)))
+    q = CC_SQ_MASTER_MISMATCH;
+  else if (e5e6(c)) q = CC_SQ_E5E6;
+  c->sq = q;
+  const bool was = c->qualified;
+  c->qualified = q == CC_SQ_OK;
+  if (c->qualified) {
+    if (!was || c->qual_since == CC_NEVER) c->qual_since = c->now;
+    c->unqual_since = CC_NEVER;
+  } else {
+    c->qual_since = CC_NEVER;
+    if (c->unqual_since == CC_NEVER && q != CC_SQ_BLANK) c->unqual_since = c->now;
+    if (q == CC_SQ_BLANK) c->unqual_since = CC_NEVER;
+  }
+
+  for (int i = 0; i < CC_NCH; i++) {
+    cc_chan_t *h = &c->ch[i];
+    cc_out_t o;
+    if (!c->cfg.configured[i]) o = CC_OUT_NOT_PRESENT;
+    else if (c->power == CC_POWER_DC_INJECTED) o = CC_OUT_BENCH;
+    else if (c->ac_loss || (in->status_ok && in->v_ac < CC_V_AC_NO_AC)) o = CC_OUT_NO_AC;
+    else if (in_blank(c, i) || !c->qualified) o = CC_OUT_UNKNOWN;
+    else o = out_of_ts(h->raw);
+    h->out = o;
+
+    /* §3.7 origin: moved to now at every classification at which the channel is
+     * not not_energised under qualified sense. A blanking gap between two
+     * not_energised readings is bridged (Q-FW-16). During proving the raw
+     * proof window is the evidence. */
+    if (!c->cfg.configured[i]) {
+      h->origin = c->boot_ms;
+      continue;
+    }
+    bool ne, gap;
+    if (c->master == CC_M_PROVING && !c->ac_loss) {
+      gap = in_blank(c, i);
+      ne = !gap && in->status_ok && h->raw_valid && (h->raw == CC_TS_OFF || h->raw == CC_TS_OPEN);
+    } else {
+      gap = h->out == CC_OUT_UNKNOWN && (c->qualified || q == CC_SQ_BLANK);
+      ne = cc_not_energised(c, (cc_ch_t)i);
+    }
+    if (gap && !ne) {
+      h->origin_bridge = true;
+    } else if (ne) {
+      if (h->origin_bridge && !c->last_ne[i]) h->origin = c->now;
+      h->origin_bridge = false;
+      c->last_ne[i] = true;
+    } else {
+      h->origin = c->now;
+      h->origin_bridge = false;
+      c->last_ne[i] = false;
+    }
+  }
+  c->last_class_ms = c->now;
+}
+
+static void src_step(cc_core_t *c) {
+  for (int i = 0; i < CC_NCH; i++) {
+    cc_chan_t *h = &c->ch[i];
+    cc_src_t s;
+    h->src_cause = CC_CAUSE_NONE;
+    if (!c->cfg.configured[i]) s = CC_SRC_NONE;
+    else if (c->chk != CC_CHK_IDLE && (c->chk_terms & (1u << i))) s = CC_SRC_CHECKING;
+    else if (c->gate.k[i].in_k) {
+      s = c->gate.k[i].kind == CC_CK_STUCK_ON ? CC_SRC_STUCK_ON : CC_SRC_UNRESOLVED;
+      h->src_cause = (cc_cause_t)c->gate.k[i].cause;
+    } else if (h->external) s = CC_SRC_EXTERNAL;
+    else if (h->nr_cause != CC_CAUSE_NONE) {
+      s = CC_SRC_NOT_RESPONDING;
+      h->src_cause = h->nr_cause;
+    } else if (h->out == CC_OUT_AMBIGUOUS || h->out == CC_OUT_NO_AC || h->out == CC_OUT_UNKNOWN) {
+      s = (h->out == CC_OUT_AMBIGUOUS && i != CC_G && h->amb_since != CC_NEVER &&
+           c->now - h->amb_since >= CC_T_AMB_MS && !h->drv)
+              ? CC_SRC_UNREQUESTED
+              : CC_SRC_UNKNOWN;
+    } else if (cc_powered(c, (cc_ch_t)i)) {
+      s = (h->drv && c->master == CC_M_CLOSED) ? CC_SRC_THERMOSTAT : CC_SRC_UNREQUESTED;
+    } else {
+      s = CC_SRC_NONE;
+    }
+    h->src = s;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* §2.3.1 check                                                        */
+/* ------------------------------------------------------------------ */
+
+static void open_master(cc_core_t *c, cc_mopen_t why, cc_cause_t cause) {
+  if (m_high(c)) m_write(c, false);
+  if (c->master == CC_M_CLOSED || c->master == CC_M_CLOSED_HOM) {
+    drop_all_calls(c, why == CC_MOPEN_FAULT ? CC_R_FAULT : CC_R_CHECKING);
+  }
+  c->master = CC_M_OPEN;
+  c->open_reason = why;
+  c->open_cause = cause;
+  c->hom_closed = false;
+  c->cl = CC_CL_IDLE;
+}
+
+static void start_check(cc_core_t *c, uint8_t terms) {
+  /* 1. drop the opposing call; W1 and Y1 both powered: REQ_Y1 at once. */
+  if (terms & (1u << CC_W1)) protective_stop(c, CC_Y1, CC_R_W1_EXTERNAL);
+  if (terms & (1u << CC_Y1)) protective_stop(c, CC_W1, CC_R_Y1_EXTERNAL);
+  for (int i = 0; i < CC_NCH; i++)
+    if (terms & (1u << i)) c->chk_cls[i] = cls_of_ts(c->ch[i].raw);
+  drop_all_calls(c, CC_R_CHECKING);
+  m_write(c, false);
+  c->master = CC_M_CHECK;
+  c->hom_closed = false;
+  c->chk = CC_CHK_BLANK;
+  c->chk_terms = terms;
+  c->chk_t0 = c->now;
+}
+
+static void check_finish(cc_core_t *c, bool permit_recheck) {
+  c->chk = CC_CHK_IDLE;
+  c->chk_terms = 0;
+  c->master = CC_M_OPEN;
+  c->open_reason = CC_MOPEN_FAULT;
+  c->ctype = permit_recheck ? CC_CT_RECHECK : CC_CT__COUNT;
+  c->pending_recheck = permit_recheck;
+  c->full_tick_req = true;
+}
+
+static void check_step(cc_core_t *c, bool new_window, const cc_in_t *in) {
+  if (c->chk == CC_CHK_IDLE) return;
+  if (!new_window || in_blank(c, CC_T_RHSW) || c->frame.t_start < c->chk_t0) return;
+  c->chk = CC_CHK_READ;
+  bool permit = true, wait = false;
+  const cc_mask_t m = cur_mask(c);
+  for (int x = 0; x < CC_NCH; x++) {
+    if (!(c->chk_terms & (1u << x))) continue;
+    bool other_full = false, any_amb = false;
+    for (int o = 0; o < CC_NCH; o++) {
+      if (!c->cfg.configured[o] && c->ch[o].raw != CC_TS_FULL) continue;
+      if (o != x && c->ch[o].raw == CC_TS_FULL) other_full = true;
+      if (c->ch[o].raw == CC_TS_AMBIGUOUS) any_amb = true;
+    }
+    cc_ckr_in_t ci = {
+        .tsx = c->ch[x].raw,
+        .rh = {c->rho[0], c->rho[1]},
+        .m = m,
+        .k_empty = k_empty(c),
+        .other_full = other_full,
+        .any_ambiguous = any_amb,
+        .window_ok = in->status_ok && !c->f_sense_ref && !c->ac_loss && c->ch[x].raw_valid,
+    };
+    bool mshort = false;
+    const cc_ckr_t r = cc_check_decide(&ci, &mshort);
+    switch (r) {
+      case CC_CKR_STUCK_ON:
+        k_add(c, (cc_ch_t)x, CC_CK_STUCK_ON, c->chk_cls[x], CC_CAUSE_NONE);
+        if (x != CC_G) permit = false; /* W1 row 4, Y1 row 3; G re-closes (lead) */
+        break;
+      case CC_CKR_EXTERNAL:
+        c->ch[x].external = true;
+        c->ch[x].ext_off_count = 0;
+        if (x != CC_W1) c->gate.ext_energised |= (uint8_t)(1u << x), gate_dirty(c);
+        if (x == CC_G) c->ch[CC_G].faulted = true;
+        break;
+      case CC_CKR_UNRESOLVED_MASKED:
+        k_add(c, (cc_ch_t)x, CC_CK_UNRESOLVED, c->chk_cls[x], CC_CAUSE_MASKED);
+        if (x != CC_G) permit = false;
+        break;
+      case CC_CKR_SENSE_HW:
+        c->e5_sense_hw = true;
+        logev(c, CC_LOG_FAULT, 50, x);
+        permit = false;
+        break;
+      case CC_CKR_AMBIG_WAIT:
+        if (c->now - c->chk_t0 >= CC_T_AMB_MS) {
+          k_add(c, (cc_ch_t)x, CC_CK_UNRESOLVED, CC_CLS_FULL, CC_CAUSE_AMBIGUOUS);
+          c->ch[x].f_sense_ambig = true;
+          if (x != CC_G) permit = false;
+        } else {
+          wait = true;
+        }
+        break;
+      case CC_CKR_UNEXPECTED_LIVE:
+        c->gate.unexpected_live = 2;
+        c->gate.ul_term = (uint8_t)x;
+        gate_dirty(c);
+        permit = false;
+        break;
+      case CC_CKR_BACKFEED:
+      default:
+        k_add(c, (cc_ch_t)x, CC_CK_UNRESOLVED, c->chk_cls[x], CC_CAUSE_BACKFEED);
+        if (mshort) {
+          c->gate.master_short = (uint8_t)(CC_CLS_FULL + 1);
+          gate_dirty(c);
+        }
+        if (x != CC_G) permit = false;
+        break;
+    }
+  }
+  if (wait) return;
+  /* After any check Y1 is conservative: §3.7 origins moved by sense. */
+  check_finish(c, permit);
+}
+
+/* Unrequested powered terminals (§2.3.1 trigger, P1/P1B) with the master closed. */
+static void trigger_step(cc_core_t *c, bool new_window) {
+  if (c->chk != CC_CHK_IDLE) return;
+  if (!(c->master == CC_M_CLOSED || c->master == CC_M_CLOSED_HOM)) return;
+  if (!c->qualified || c->power == CC_POWER_LOST || c->power == CC_POWER_SHUTDOWN) return;
+  uint8_t terms = 0;
+  bool wy_calling = calling(&c->ch[CC_W1]) || calling(&c->ch[CC_Y1]);
+  for (int i = 0; i < CC_NCH; i++) {
+    cc_chan_t *h = &c->ch[i];
+    if (!c->cfg.configured[i] && !cc_ts_powered(h->raw)) continue;
+    if (h->drv || h->external || c->gate.k[i].in_k) {
+      h->pwr_unreq_since = CC_NEVER;
+      h->amb_since = CC_NEVER;
+      continue;
+    }
+    if (i == CC_W1 && c->master == CC_M_CLOSED_HOM) continue;
+    if (i == CC_G && c->g_for_y1) continue;
+    if (in_blank(c, i)) continue;
+    if (cc_ts_powered(h->raw)) {
+      if (h->pwr_unreq_since == CC_NEVER) h->pwr_unreq_since = c->now;
+      if (new_window) {
+        if (i == CC_G && wy_calling) {
+          h->faulted = true; /* F_G_UNREQUESTED; check deferred */
+          c->chk_g_deferred = true;
+          continue;
+        }
+        terms |= (uint8_t)(1u << i);
+      }
+    } else {
+      h->pwr_unreq_since = CC_NEVER;
+    }
+    if (i != CC_G && h->raw == CC_TS_AMBIGUOUS) {
+      if (h->amb_since == CC_NEVER) h->amb_since = c->now;
+      if (c->now - h->amb_since >= CC_T_AMB_MS) {
+        h->f_sense_ambig = true;
+        terms |= (uint8_t)(1u << i);
+      }
+    } else {
+      h->amb_since = CC_NEVER;
+    }
+  }
+  if (c->chk_g_deferred && !wy_calling && cc_ts_powered(c->ch[CC_G].raw) && !c->ch[CC_G].drv) {
+    terms |= (uint8_t)(1u << CC_G);
+    c->chk_g_deferred = false;
+  }
+  if (terms) start_check(c, terms);
+}
+
+/* ------------------------------------------------------------------ */
+/* §2.3.2 master table and close procedure                             */
+/* ------------------------------------------------------------------ */
+
+static bool row3(const cc_core_t *c) {
+  return c->gate.k[CC_Y1].in_k || c->gate.stuck_unknown || c->gate.unexpected_live || c->e8_nvs;
+}
+static bool row4(const cc_core_t *c) { return c->gate.k[CC_W1].in_k != 0; }
+
+static bool installer_fault_other(const cc_core_t *c) {
+  /* E2, E4, E6, E7, E8, E10, E11 (E1 and E9 excepted). E5 added (Q-FW-12). */
+  return c->gate.k[CC_Y1].in_k || (c->gate.ext_energised & (1u << CC_Y1)) || c->f_ac_sense || c->f_hold_timer ||
+         c->gate.master_short || c->gate.master_open || c->e8_nvs || c->gate.unexpected_live ||
+         c->gate.stuck_unknown || c->e5_sense_hw || c->f_lockout_both;
+}
+
+static bool heat_wanted(const cc_core_t *c) { return c->ch[CC_W1].want; }
+
+/* heat_on_master vetoes (§2.3.2). closed: the master is closed for it now. */
+static bool hom_veto(const cc_core_t *c, bool closed) {
+  if (c->power != CC_POWER_OK) return true;
+  if (c->user.control == CC_CONTROL_COMMISSIONING) return true;
+  if (!c->qualified) return true;
+  if (closed && !cc_ts_powered(c->ch[CC_W1].raw) && !in_blank(c, CC_W1)) return true;
+  if (c->cfg.configured[CC_Y1] && c->ch[CC_Y1].out != CC_OUT_OFF) return true;
+  for (int i = 0; i < CC_NCH; i++)
+    if (c->cfg.configured[i] && c->ch[i].raw == CC_TS_AMBIGUOUS) return true;
+  if (installer_fault_other(c)) return true;
+  return false;
+}
+
+static bool type_permitted_for_k(const cc_core_t *c, cc_close_type_t t) {
+  if (k_empty(c)) return t != CC_CT_HEAT_ON_MASTER;
+  if (c->gate.k[CC_Y1].in_k) return false;
+  if (c->gate.k[CC_W1].in_k) return t == CC_CT_HEAT_ON_MASTER;
+  return true; /* K = {G}: every close type (lead) */
+}
+
+static void persist_e11(cc_core_t *c, cc_cause_t cause) {
+  c->gate.stuck_unknown = 1;
+  c->gate.su_cause = (uint8_t)cause;
+  gate_dirty(c);
+  logev(c, CC_LOG_FAULT, 11, cause);
+}
+
+static void proof_nonpass(cc_core_t *c, cc_cause_t cause) {
+  m_write(c, false);
+  c->gate.proof_hold = 1;
+  c->gate.ph_cause = (uint8_t)cause;
+  if (c->gate.ph_auto_lift_op >= 0 && cc_core_op_time(c) - c->gate.ph_auto_lift_op < CC_OP_DAY_MS)
+    c->gate.ph_installer_only = 1;
+  c->last_proof_failed_epoch = true;
+  gate_dirty(c);
+  /* Outcome commit: proof_hold written and read back, then proof_resv erased. */
+  if (gate_flush(c)) {
+    if (cc_rec_erase(c->hal, CC_KEY_PROOF_RESV) != CC_PR_OK) c->e8_nvs = true;
+  }
+  /* §3.7: Y1 conservative min-off from the abort time. */
+  c->ch[CC_Y1].origin = c->now;
+  c->ch[CC_Y1].mo_cause = CC_MO_FAULT;
+  c->master = CC_M_OPEN;
+  c->open_reason = CC_MOPEN_FAULT;
+  c->open_cause = cause;
+  c->cl = CC_CL_IDLE;
+}
+
+static void proof_end_other(cc_core_t *c) {
+  /* p2/p4/p5 raise persisted faults that block the master; not a non-passing proof. */
+  m_write(c, false);
+  if (gate_flush(c)) {
+    if (cc_rec_erase(c->hal, CC_KEY_PROOF_RESV) != CC_PR_OK) c->e8_nvs = true;
+  }
+  c->master = CC_M_OPEN;
+  c->open_reason = CC_MOPEN_FAULT;
+  c->cl = CC_CL_IDLE;
+}
+
+static void probe_step(cc_core_t *c, const cc_in_t *in, bool new_window);
+static void proof_step(cc_core_t *c, const cc_in_t *in, bool new_window);
+
+static bool close_type_prereq(const cc_core_t *c, const cc_in_t *in) {
+  switch (c->ctype) {
+    case CC_CT_BOOT: return c->arm_proven && c->now - c->boot_ms >= CC_BOOT_HOLD_MS;
+    case CC_CT_AC_RETURN:
+      return c->power == CC_POWER_OK && in->v_ac >= CC_V_AC_LOW_EXIT;
+    case CC_CT_RECHECK: return c->pending_recheck;
+    case CC_CT_INSTALLER_CLEAR: return c->pending_installer;
+    case CC_CT_TRUST_RETURN: return c->trust_wait && c->qual_since != CC_NEVER && c->now - c->qual_since >= CC_TRUST_RETURN_MS;
+    case CC_CT_RELEASED: return c->pending_released;
+    case CC_CT_HEAT_ON_MASTER: return true;
+    default: return false;
+  }
+}
+
+static cc_adm_cause_t adm_cause(cc_close_type_t t) {
+  switch (t) {
+    case CC_CT_BOOT: return CC_ADM_BOOT;
+    case CC_CT_AC_RETURN: return CC_ADM_AC_RETURN;
+    case CC_CT_RELEASED: return CC_ADM_RELEASE;
+    default: return CC_ADM_CHECK;
+  }
+}
+
+/* Remaining Y1 min-off for the step 3 gate, or 0 when it does not apply. */
+static cc_ms_t admission_remaining(const cc_core_t *c) {
+  if (!c->cfg.configured[CC_Y1]) return 0;
+  if (cc_core_probe_gates_close(c) && k_empty(c) && !c->last_proof_failed_epoch) return 0;
+  const cc_ms_t end = c->ch[CC_Y1].origin + min_off(c, CC_Y1);
+  return end > c->now ? end - c->now : 0;
+}
+
+/* proof_hold automatic lift: 10 min qualified, then two probes 1 min apart. */
+static bool proof_hold_lift_ready(const cc_core_t *c) {
+  if (!c->gate.proof_hold || c->gate.ph_installer_only) return false;
+  if (c->gate.ph_auto_lift_op >= 0 && cc_core_op_time(c) - c->gate.ph_auto_lift_op < CC_OP_DAY_MS) return false;
+  return c->qual_since != CC_NEVER && c->now - c->qual_since >= CC_PROOF_HOLD_QUAL_MS;
+}
+
+static void master_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
+  const bool power_lost = c->power == CC_POWER_LOST;
+
+  /* row 1 */
+  if (!c->arm_proven || (in->status_ok && !in->st.arm && (m_high(c) || c->master == CC_M_CHECK))) {
+    if (c->master != CC_M_OPEN || c->open_reason != CC_MOPEN_ARM) {
+      if (c->master == CC_M_PROVING) {
+        /* ARM lost mid-proof: proof_resv stays; the next boot or AC return finds it. */
+        c->cl = CC_CL_IDLE;
+      }
+      open_master(c, CC_MOPEN_ARM, CC_CAUSE_NONE);
+      c->chk = CC_CHK_IDLE;
+    }
+    if (!c->arm_proven) return;
+  }
+  /* row 2 */
+  if (c->power == CC_POWER_SHUTDOWN) {
+    if (c->master != CC_M_OPEN) open_master(c, CC_MOPEN_AC_LOSS, CC_CAUSE_NONE);
+    return;
+  }
+  /* check in progress (row 7) */
+  if (c->master == CC_M_CHECK) {
+    check_step(c, new_window, in);
+    return;
+  }
+  /* row 3 */
+  if (row3(c)) {
+    if (c->master != CC_M_OPEN || c->cl != CC_CL_IDLE) {
+      if (c->master == CC_M_PROVING) c->cl = CC_CL_IDLE;
+      open_master(c, CC_MOPEN_FAULT, CC_CAUSE_NONE);
+    }
+    /* F_UNEXPECTED_LIVE single_first release (§2.3.2). */
+    if (c->gate.unexpected_live == 1 && !c->gate.k[CC_Y1].in_k && !c->gate.stuck_unknown && !c->e8_nvs) {
+      const unsigned t = c->gate.ul_term;
+      if (new_window && t < CC_NCH && c->qualified && !c->ac_loss && c->ch[t].raw == CC_TS_OFF &&
+          c->ch[t].raw_valid) {
+        c->gate.unexpected_live = 0;
+        gate_dirty(c);
+        logev(c, CC_LOG_RELEASED, (int32_t)t, 0);
+        c->pending_released = true;
+        c->ctype = CC_CT_RELEASED;
+      }
+    }
+    return;
+  }
+  /* row 4 */
+  if (row4(c)) {
+    if (c->master == CC_M_CLOSED_HOM) {
+      if (hom_veto(c, true) || !heat_wanted(c)) {
+        /* A veto opens at once (min-run ignored); "not wanted" waits for W1 ENDING to finish. */
+        if (hom_veto(c, true) || !calling(&c->ch[CC_W1])) open_master(c, CC_MOPEN_FAULT, CC_CAUSE_NONE);
+      }
+      return;
+    }
+    if (c->master == CC_M_CLOSED || (c->cl == CC_CL_IDLE && c->master != CC_M_OPEN)) {
+      open_master(c, CC_MOPEN_FAULT, CC_CAUSE_NONE);
+    }
+    if (c->master == CC_M_OPEN && c->cl == CC_CL_IDLE) {
+      if (heat_wanted(c) && !hom_veto(c, false) && !power_lost) {
+        const cc_ms_t wend = c->ch[CC_W1].origin + min_off(c, CC_W1);
+        if (c->now >= wend) c->ctype = CC_CT_HEAT_ON_MASTER;
+        else return;
+      } else {
+        return;
+      }
+    }
+  }
+  /* row 5 */
+  if (c->master == CC_M_CLOSED && !power_lost) {
+    const bool unq = c->unqual_since != CC_NEVER && c->now - c->unqual_since >= CC_T_AMB_MS;
+    if (unq || c->f_sense_ref || e5e6(c)) {
+      const bool hw = e5e6(c);
+      open_master(c, CC_MOPEN_FAULT, CC_CAUSE_NONE);
+      if (!hw) {
+        /* 3 row-5 opens in 1 h -> F_SENSE_HW (E5) */
+        unsigned n = 0;
+        for (unsigned i = 0; i < CC_ROW5_MAX - 1; i++) c->row5_times[i] = c->row5_times[i + 1];
+        c->row5_times[CC_ROW5_MAX - 1] = c->now;
+        for (unsigned i = 0; i < CC_ROW5_MAX; i++)
+          if (c->row5_times[i] != 0 && c->now - c->row5_times[i] <= CC_ROW5_WINDOW_MS) n++;
+        c->row5_count = n;
+        if (n >= CC_ROW5_MAX) {
+          c->e5_sense_hw = true;
+          logev(c, CC_LOG_FAULT, 50, -1);
+        } else {
+          c->trust_wait = true;
+          c->ctype = CC_CT_TRUST_RETURN;
+        }
+      }
+      return;
+    }
+    /* P3: master closed and TS_RHSW off/open/probe -> E7 stuck_open (immediate) */
+    if (c->qualified == false && c->sq == CC_SQ_MASTER_MISMATCH && c->rh_valid &&
+        (c->rh_ts == CC_TS_OFF || c->rh_ts == CC_TS_OPEN || c->rh_ts == CC_TS_HALF_POS ||
+         c->rh_ts == CC_TS_HALF_NEG)) {
+      c->gate.master_open = (uint8_t)(cls_of_ts(c->rh_ts) + 1);
+      gate_dirty(c);
+      logev(c, CC_LOG_FAULT, 7, -1);
+      open_master(c, CC_MOPEN_FAULT, CC_CAUSE_NONE);
+      return;
+    }
+  }
+  /* row 6 */
+  if (c->gate.master_open) {
+    if (c->master != CC_M_OPEN) open_master(c, CC_MOPEN_FAULT, CC_CAUSE_NONE);
+    return;
+  }
+  /* row 8: hold */
+  if (c->master == CC_M_CLOSED || c->master == CC_M_CLOSED_HOM) return;
+
+  /* row 9: close procedure; suspended in `lost` */
+  if (power_lost) return;
+  if (c->master == CC_M_PROVING) {
+    proof_step(c, in, new_window);
+    return;
+  }
+  if (c->master == CC_M_PROBING) {
+    probe_step(c, in, new_window);
+    return;
+  }
+  /* step 2: fault gate (evaluated before the non-actuating ARM_SET of step 1,
+   * so ARM is never set for a close that cannot proceed) */
+  if (e5e6(c)) {
+    c->master = CC_M_OPEN;
+    c->open_reason = CC_MOPEN_FAULT;
+    return;
+  }
+  if (!type_permitted_for_k(c, c->ctype)) {
+    c->master = CC_M_OPEN;
+    c->open_reason = CC_MOPEN_FAULT;
+    return;
+  }
+  if (c->gate.proof_hold) {
+    c->master = CC_M_OPEN;
+    c->open_reason = CC_MOPEN_FAULT;
+    c->open_cause = CC_CAUSE_NONE;
+    if (proof_hold_lift_ready(c) && (c->ph_last_probe == CC_NEVER || c->now - c->ph_last_probe >= CC_PROOF_HOLD_PROBE_GAP_MS)) {
+      c->ph_probing = true;
+      c->master = CC_M_PROBING;
+      c->cl = CC_CL_PROBE;
+      c->cl_t0 = c->now;
+      c->amb_t0 = c->x_t0 = CC_NEVER;
+    }
+    return;
+  }
+  if (!close_type_prereq(c, in)) {
+    c->master = CC_M_OPEN;
+    return;
+  }
+  /* step 1: ARM proven this boot and set by a non-actuating ARM_SET */
+  if (in->status_ok && !in->st.arm) {
+    for (int i = 0; i < CC_NCH; i++)
+      if (c->ch[i].drv) return;
+    if (c->power != CC_POWER_OK || in->v_ac < CC_V_AC_LOW_EXIT) return;
+    if (!c->arm_set_pending || c->now - c->arm_set_at >= 1000) {
+      c->hal->pulse(c->hal->ctx, CC_PIN_ARM_SET);
+      c->arm_set_pending = true;
+      c->arm_set_at = c->now;
+    }
+    return;
+  }
+  c->arm_set_pending = false;
+  /* step 3: Y1 min-off gate */
+  const cc_ms_t rem = admission_remaining(c);
+  if (rem > 0) {
+    c->master = CC_M_ADMITTING;
+    c->cl = CC_CL_ADMIT;
+    return;
+  }
+  /* step 4: pre-close probe; every REQ low, AC_FAIL = 0 */
+  for (int i = 0; i < CC_NCH; i++)
+    if (c->ch[i].drv) req_low(c, (cc_ch_t)i);
+  if (c->ac_loss) return;
+  c->master = CC_M_PROBING;
+  c->cl = CC_CL_PROBE;
+  c->cl_t0 = c->now;
+  c->amb_t0 = c->x_t0 = CC_NEVER;
+  c->ph_probing = false;
+}
+
+static bool retry_timeout(cc_core_t *c, cc_ms_t *t0, cc_ms_t limit) {
+  if (*t0 == CC_NEVER) *t0 = c->now;
+  return c->now - *t0 >= limit;
+}
+
+static void probe_fail(cc_core_t *c) {
+  c->master = CC_M_OPEN;
+  c->open_reason = CC_MOPEN_FAULT;
+  c->cl = CC_CL_IDLE;
+  c->ph_probing = false;
+  c->ph_probe_passes = 0;
+}
+
+static void probe_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
+  (void)in;
+  if (!new_window || c->frame.t_start < c->cl_t0 || in_blank(c, CC_T_RHSW)) return;
+  for (int i = 0; i < CC_NCH; i++)
+    if (in_blank(c, i)) return;
+  const cc_mask_t m = cur_mask(c);
+  bool any_full = false;
+  for (int i = 0; i < CC_NCH; i++)
+    if (c->ch[i].raw == CC_TS_FULL) any_full = true;
+  const cc_s1_t r1 = cc_probe_stage1(c->rho[0], c->rho[1], m, any_full);
+  logev(c, CC_LOG_PROBE_RAW, (int32_t)c->rho[0] | ((int32_t)c->rho[1] << 8), r1);
+  bool clean = false;
+  switch (r1) {
+    case CC_S1_R1:
+      if (c->f_sense_ref ? retry_timeout(c, &c->amb_t0, CC_T_AMB_MS) : retry_timeout(c, &c->x_t0, CC_PROBE_X_TO_E5_MS)) {
+        c->e5_sense_hw = true;
+        logev(c, CC_LOG_FAULT, 50, -1);
+        probe_fail(c);
+      }
+      return;
+    case CC_S1_R2:
+      persist_e11(c, CC_CAUSE_NONE);
+      probe_fail(c);
+      return;
+    case CC_S1_R3:
+      if (retry_timeout(c, &c->amb_t0, CC_T_AMB_MS)) {
+        persist_e11(c, CC_CAUSE_AMBIGUOUS);
+        probe_fail(c);
+      }
+      return;
+    case CC_S1_R4:
+      for (int i = 0; i < CC_NCH; i++)
+        if (c->gate.k[i].in_k) c->gate.k[i].cause = CC_CAUSE_MASK_CHANGED;
+      gate_dirty(c);
+      logev(c, CC_LOG_FAULT, 12, -1);
+      probe_fail(c);
+      return;
+    case CC_S1_R5:
+      for (int i = 0; i < CC_NCH; i++)
+        if (c->ch[i].raw == CC_TS_FULL) k_add(c, (cc_ch_t)i, CC_CK_UNRESOLVED, CC_CLS_FULL, CC_CAUSE_BACKFEED);
+      probe_fail(c);
+      return;
+    case CC_S1_R6:
+    case CC_S1_R7: {
+      const cc_cls_t cls = r1 == CC_S1_R6 ? CC_CLS_FULL : (c->rho[0] == CC_RHO_W ? CC_CLS_HALF_POS : CC_CLS_HALF_NEG);
+      c->gate.master_short = (uint8_t)(cls + 1);
+      gate_dirty(c);
+      logev(c, CC_LOG_FAULT, 71, cls);
+      break;
+    }
+    case CC_S1_R8:
+    case CC_S1_R11:
+      if (retry_timeout(c, &c->amb_t0, CC_T_AMB_MS)) {
+        persist_e11(c, CC_CAUSE_UNEXPLAINED);
+        probe_fail(c);
+      }
+      return;
+    case CC_S1_R9:
+      clean = true;
+      break;
+    case CC_S1_R10:
+      if (!type_permitted_for_k(c, c->ph_probing ? CC_CT_RECHECK : c->ctype)) {
+        probe_fail(c);
+        return;
+      }
+      break;
+  }
+  /* stage 2 */
+  cc_s2_in_t s2;
+  memset(&s2, 0, sizeof(s2));
+  for (int i = 0; i < CC_NCH; i++) {
+    s2.configured[i] = c->cfg.configured[i];
+    s2.in_k[i] = c->gate.k[i].in_k != 0;
+    s2.ts[i] = c->ch[i].raw_valid || c->ch[i].raw == CC_TS_AMBIGUOUS ? c->ch[i].raw : CC_TS_AMBIGUOUS;
+  }
+  s2.qm_closed_this_boot = c->qm_closed_this_boot;
+  s2.stage1_clean = clean;
+  c->probe_clean = clean;
+  for (int i = 0; i < CC_NCH; i++) c->probe_ts[i] = s2.ts[i];
+  cc_s2_out_t o;
+  cc_probe_stage2(&s2, &o);
+  logev(c, CC_LOG_PROBE_RAW, 200 + o.row, o.terms);
+  switch (o.row) {
+    case CC_S2_T1:
+      if (retry_timeout(c, &c->amb_t0, CC_T_AMB_MS)) {
+        for (int i = 0; i < CC_NCH; i++) {
+          if (!(o.terms & (1u << i))) continue;
+          c->ch[i].f_sense_ambig = true;
+          if (i == CC_G) c->ch[i].faulted = true; /* alarm; G not requested */
+          else k_add(c, (cc_ch_t)i, CC_CK_UNRESOLVED, CC_CLS_FULL, CC_CAUSE_AMBIGUOUS);
+        }
+        probe_fail(c);
+      }
+      return;
+    case CC_S2_T2:
+      c->e5_sense_hw = true;
+      logev(c, CC_LOG_FAULT, 50, o.terms);
+      probe_fail(c);
+      return;
+    case CC_S2_T3:
+    case CC_S2_T4:
+      c->gate.unexpected_live = o.row == CC_S2_T3 ? 2 : 1;
+      for (int i = 0; i < CC_NCH; i++)
+        if (o.terms & (1u << i)) c->gate.ul_term = (uint8_t)i;
+      gate_dirty(c);
+      logev(c, CC_LOG_FAULT, 10, o.terms);
+      probe_fail(c);
+      return;
+    case CC_S2_T6:
+      for (int i = 0; i < CC_NCH; i++) {
+        if (!(o.terms & (1u << i))) continue;
+        if (i == CC_G) c->ch[i].faulted = true;
+        else k_add(c, (cc_ch_t)i, CC_CK_UNRESOLVED, CC_CLS_FULL, CC_CAUSE_MASKED);
+      }
+      probe_fail(c);
+      return;
+    case CC_S2_NONE:
+      /* Default: anything not listed is no close; retried, then E11 unexplained (Q-FW-18). */
+      if (retry_timeout(c, &c->amb_t0, CC_T_AMB_MS)) {
+        persist_e11(c, CC_CAUSE_UNEXPLAINED);
+        probe_fail(c);
+      }
+      return;
+    case CC_S2_T5:
+    case CC_S2_T7:
+    default:
+      break;
+  }
+  for (int i = 0; i < CC_NCH; i++) {
+    c->ext_found[i] = o.row == CC_S2_T5 && o.external == i;
+    if (o.open_ok & (1u << i)) {
+      c->ch[i].f_open = true; /* t6b: F_OPEN_x, FAULTED, counts as safe for this close */
+      c->ch[i].faulted = true;
+    }
+  }
+  if (o.row == CC_S2_T5 && o.external >= 0) {
+    c->ch[o.external].external = true;
+    c->ch[o.external].ext_off_count = 0;
+  }
+  if (c->ph_probing) {
+    /* proof_hold lift probe: no proof */
+    c->ph_last_probe = c->now;
+    c->ph_probing = false;
+    c->master = CC_M_OPEN;
+    c->cl = CC_CL_IDLE;
+    if (++c->ph_probe_passes >= 2) {
+      c->gate.proof_hold = 0;
+      c->gate.ph_auto_lift_op = cc_core_op_time(c);
+      c->ph_probe_passes = 0;
+      gate_dirty(c);
+      gate_flush(c);
+    }
+    return;
+  }
+  /* step 5: reservation first */
+  cc_resv_rec_t rv;
+  memset(&rv, 0, sizeof(rv));
+  rv.epoch = c->epoch;
+  rv.attempt = ++c->proof_attempt;
+  rv.cause = (uint8_t)c->ctype;
+  rv.at = c->now;
+  if (cc_rec_write(c->hal, CC_KEY_PROOF_RESV, CC_RESV_SCHEMA, &rv, sizeof(rv)) != CC_PR_OK) {
+    c->e8_nvs = true;
+    logev(c, CC_LOG_FAULT, 8, -1);
+    probe_fail(c);
+    return;
+  }
+  c->master = CC_M_PROVING;
+  c->cl = CC_CL_PROOF;
+  c->proof_window_ok = false;
+  m_write(c, true);
+  c->cl_t0 = c->now;
+}
+
+static void proof_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
+  if (new_window && c->frame.t_start >= c->cl_t0 + t_blank(c)) {
+    cc_proof_in_t pi;
+    memset(&pi, 0, sizeof(pi));
+    pi.rh[0] = c->rho[0];
+    pi.rh[1] = c->rho[1];
+    pi.rh_ts = c->rh_valid ? c->rh_ts : CC_TS_AMBIGUOUS;
+    pi.f_sense_ref = c->f_sense_ref;
+    pi.ac_fail = c->ac_loss;
+    pi.status_ok = in->status_ok;
+    for (int i = 0; i < CC_NCH; i++) {
+      pi.configured[i] = c->cfg.configured[i];
+      pi.in_k[i] = c->gate.k[i].in_k != 0;
+      pi.k_cls[i] = (cc_cls_t)c->gate.k[i].cls;
+      pi.external[i] = c->ext_found[i];
+      pi.ts[i] = c->ch[i].raw_valid || c->ch[i].raw == CC_TS_AMBIGUOUS ? c->ch[i].raw : CC_TS_AMBIGUOUS;
+    }
+    int term = -1;
+    const cc_prow_t row = cc_proof_eval(&pi, &term);
+    logev(c, CC_LOG_PROOF_ROW, row, term);
+    switch (row) {
+      case CC_P6:
+        c->proof_window_ok = true;
+        break;
+      case CC_P1:
+      case CC_P1B:
+        proof_nonpass(c, CC_CAUSE_ABORT);
+        return;
+      case CC_P3:
+        for (int i = 0; i < CC_NCH; i++)
+          if (c->gate.k[i].in_k) c->gate.k[i].cause = CC_CAUSE_MASK_CHANGED;
+        proof_nonpass(c, CC_CAUSE_MASK_CHANGED);
+        return;
+      case CC_P5:
+        c->gate.master_open = (uint8_t)(cls_of_ts(pi.rh_ts) + 1);
+        gate_dirty(c);
+        proof_end_other(c);
+        return;
+      case CC_P2:
+        k_add(c, (cc_ch_t)term, CC_CK_STUCK_ON, cls_of_ts(pi.ts[term]), CC_CAUSE_NONE);
+        if (c->probe_clean && c->probe_ts[term] == CC_TS_OFF) c->gate.probe_miss = 1; /* probe miss */
+        proof_end_other(c);
+        return;
+      case CC_P4:
+        c->e5_sense_hw = true;
+        proof_end_other(c);
+        return;
+      case CC_P7:
+      default:
+        proof_nonpass(c, CC_CAUSE_UNEXPLAINED);
+        return;
+    }
+  }
+  if (c->now - c->cl_t0 >= t_proof(c)) {
+    if (!c->proof_window_ok) {
+      proof_nonpass(c, CC_CAUSE_INCOMPLETE);
+      return;
+    }
+    /* pass: erase proof_resv and read back before §3.5 admits any call */
+    if (cc_rec_erase(c->hal, CC_KEY_PROOF_RESV) != CC_PR_OK) {
+      c->e8_nvs = true;
+      m_write(c, false);
+      probe_fail(c);
+      return;
+    }
+    c->master = c->ctype == CC_CT_HEAT_ON_MASTER ? CC_M_CLOSED_HOM : CC_M_CLOSED;
+    c->hom_closed = c->master == CC_M_CLOSED_HOM;
+    c->qm_closed_this_boot = true;
+    c->cl = CC_CL_IDLE;
+    c->pending_recheck = c->pending_installer = c->pending_released = false;
+    c->trust_wait = false;
+    c->ctype = CC_CT__COUNT; /* the next close needs a new close type */
+    c->full_tick_req = true;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* §3.5 prerequisites and calls                                        */
+/* ------------------------------------------------------------------ */
+
+static bool all_scope_fault(const cc_core_t *c) { return row3(c) || c->gate.proof_hold || c->gate.master_open; }
+
+static cc_reason_t prereq(cc_core_t *c, cc_ch_t ch, cc_ms_t *rem, const cc_in_t *in) {
+  cc_chan_t *h = &c->ch[ch];
+  *rem = 0;
+  const bool pw_ok = c->power == CC_POWER_OK || c->power == CC_POWER_DC_INJECTED || c->power == CC_POWER_LOW;
+  if (c->user.control != CC_CONTROL_NORMAL || !pw_ok || !c->selftest_passed) return CC_R_NOT_READY;
+  if (!c->cfg.configured[ch] || h->faulted || all_scope_fault(c) || c->gate.k[ch].in_k) return CC_R_FAULT;
+  if (c->power == CC_POWER_LOW) return CC_R_NO_AC;
+  if (c->now - c->boot_ms < CC_BOOT_HOLD_MS) {
+    *rem = CC_BOOT_HOLD_MS - (c->now - c->boot_ms);
+    return CC_R_BOOT;
+  }
+  if (c->master == CC_M_ADMITTING) {
+    *rem = admission_remaining(c);
+    h->adm_cause = adm_cause(c->ctype);
+    return CC_R_ADMISSION;
+  }
+  if (ch != CC_G) {
+    const cc_ms_t end = h->origin + min_off(c, ch);
+    if (c->now < end) {
+      *rem = end - c->now;
+      return CC_R_MIN_OFF;
+    }
+    const cc_ch_t o = other_wy(ch);
+    if (c->ch[o].last_end != CC_NEVER && c->now < c->ch[o].last_end + changeover(c)) {
+      *rem = c->ch[o].last_end + changeover(c) - c->now;
+      return CC_R_CHANGEOVER;
+    }
+    if (c->cfg.configured[o] &&
+        (!cc_not_energised(c, o) || c->ch[o].drv || c->now - c->ch[o].req_low_since < CC_T_INTERLOCK_MS)) {
+      if (o == CC_W1 && c->ch[CC_W1].external) return CC_R_W1_EXTERNAL;
+      if (o == CC_Y1 && c->ch[CC_Y1].external) return CC_R_Y1_EXTERNAL;
+      return CC_R_OTHER_ON;
+    }
+  }
+  if (c->master != CC_M_CLOSED || !c->qualified) {
+    const bool transient = c->master == CC_M_PROBING || c->master == CC_M_PROVING || c->master == CC_M_CHECK ||
+                           (c->master == CC_M_CLOSED && c->sq == CC_SQ_BLANK);
+    return transient ? CC_R_CHECKING : CC_R_FAULT;
+  }
+  if (ch == CC_Y1 && c->cfg.configured[CC_W1] && (!cc_not_energised(c, CC_W1) || c->ch[CC_W1].external))
+    return CC_R_W1_EXTERNAL;
+  if (ch == CC_W1 && c->cfg.configured[CC_Y1] && (c->ch[CC_Y1].external || c->ch[CC_Y1].ext_off_count < CC_Y1_EXT_CYCLES))
+    return CC_R_Y1_EXTERNAL;
+  if (ch == CC_Y1 && !demand_profile(c)) {
+    unsigned n = 0;
+    cc_ms_t oldest = CC_NEVER;
+    const cc_ms_t op = cc_core_op_time(c);
+    for (unsigned i = 0; i < c->y1_nstarts; i++) {
+      if (op - c->y1_starts[i] < CC_Y_CYCLES_WINDOW_MS) {
+        n++;
+        if (oldest == CC_NEVER || c->y1_starts[i] < oldest) oldest = c->y1_starts[i];
+      }
+    }
+    if (n >= CC_Y_CYCLES_MAX) {
+      *rem = oldest + CC_Y_CYCLES_WINDOW_MS - op;
+      return CC_R_CYCLES;
+    }
+  }
+  if (ch != CC_G) {
+    const bool frost = ch == CC_W1 && c->frost_call;
+    if (frost ? !in->t_frost_valid : !in->t_ctrl_valid) return CC_R_NO_TEMP;
+  }
+  if (ch == CC_Y1 && c->cfg.dp_enabled) {
+    if (c->dp_state == CC_DP_RISK) return CC_R_DP_RISK;
+    if (c->dp_state == CC_DP_INPUT) return CC_R_DP_INPUT;
+  }
+  if (ch == CC_Y1 && !demand_profile(c) && c->cfg.configured[CC_G]) {
+    cc_chan_t *g = &c->ch[CC_G];
+    const bool g_powered_fault =
+        (c->gate.k[CC_G].in_k || g->external || g->src == CC_SRC_UNREQUESTED) && cc_powered(c, CC_G);
+    if (g->faulted && !g_powered_fault) return CC_R_FAN_FAULT;
+    if (!g_powered_fault) {
+      if (g->g_full_since == CC_NEVER || c->now - g->g_full_since < CC_G_FIRST_MS) return CC_R_FAN_FIRST;
+    }
+  }
+  return CC_R_NONE;
+}
+
+static void demand_step(cc_core_t *c, const cc_in_t *in) {
+  const cc_user_t *u = &c->user;
+  if (in->t_ctrl_valid) {
+    c->heat_dem = cc_hyst_heat(c->cfg.profile, c->heat_dem, in->t_ctrl, u->sp_heat);
+    c->cool_dem = cc_hyst_cool(c->cfg.profile, c->cool_dem, in->t_ctrl, u->sp_cool);
+  } else {
+    c->heat_dem = c->cool_dem = false;
+  }
+  const cc_chan_t *w = &c->ch[CC_W1];
+  const bool w_run_met = !calling(w) || c->now - w->call_start >= min_run(c, CC_W1);
+  const cc_frost_t fs = cc_frost_step(&c->frost, c->cfg.frost_enabled, c->cfg.configured[CC_W1], in->t_frost_valid,
+                                      in->t_frost, c->cfg.frost_sp, w_run_met);
+  const bool frost_active = fs == CC_FROST_ACTIVE;
+  const bool normal = u->control == CC_CONTROL_NORMAL;
+  const bool mode_heat = u->mode == CC_MODE_HEAT && c->heat_dem;
+  c->ch[CC_W1].want = (mode_heat || frost_active) && (normal || c->hom_closed || row4(c));
+  c->frost_call = frost_active && !mode_heat;
+  c->ch[CC_Y1].want = normal && u->mode == CC_MODE_COOL && c->cool_dem && !frost_active;
+  c->ch[CC_G].want = normal && (u->mode == CC_MODE_FAN || (u->fan == CC_FAN_ON && u->mode != CC_MODE_OFF));
+  if (c->cfg.dp_enabled)
+    c->dp_state = cc_dp_step(&c->dp, c->now, true, in->dp_inputs_ok, in->dp_t, in->dp_rh, in->dp_surf);
+  else
+    c->dp_state = CC_DP_OK;
+}
+
+static void call_update(cc_core_t *c, cc_ch_t ch, const cc_in_t *in) {
+  cc_chan_t *h = &c->ch[ch];
+  if (!c->cfg.configured[ch]) {
+    h->call = CC_CALL_NOT_CALLING;
+    h->reason = CC_R_NONE;
+    return;
+  }
+  if (ch == CC_W1 && row4(c)) {
+    /* heat_on_master state map: drv[W1] = 0; CALLING while closed for heat. */
+    if (c->master == CC_M_CLOSED_HOM) {
+      if (!calling(h)) h->call_start = c->now;
+      if (h->want) h->call = CC_CALL_CALLING;
+      else if (calling(h) && c->now - h->call_start < min_run(c, ch)) h->call = CC_CALL_ENDING;
+      else {
+        h->call = CC_CALL_NOT_CALLING;
+        h->last_end = c->now;
+      }
+      h->reason = CC_R_NONE;
+    } else {
+      h->call = h->want ? CC_CALL_WAITING : CC_CALL_NOT_CALLING;
+      h->reason = h->want ? CC_R_MIN_OFF : CC_R_NONE;
+      cc_ms_t end = h->origin + min_off(c, ch);
+      h->remaining_ms = end > c->now ? end - c->now : 0;
+      if (h->want && h->remaining_ms == 0) h->reason = CC_R_CHECKING;
+    }
+    return;
+  }
+  if (calling(h)) {
+    if (h->want) {
+      h->call = CC_CALL_CALLING;
+      return;
+    }
+    const bool user_off_demand = demand_profile(c) && c->user.mode == CC_MODE_OFF; /* Q-T2 */
+    if (user_off_demand || c->now - h->call_start >= min_run(c, ch)) {
+      end_call(c, ch, CC_MO_CALL_END, CC_CALL_NOT_CALLING, CC_R_NONE);
+      c->full_tick_req = true;
+    } else {
+      h->call = CC_CALL_ENDING;
+      h->reason = CC_R_MIN_RUN;
+      h->remaining_ms = h->call_start + min_run(c, ch) - c->now;
+    }
+    return;
+  }
+  if (!h->want) {
+    h->call = h->faulted ? CC_CALL_FAULTED : CC_CALL_NOT_CALLING;
+    h->reason = CC_R_NONE;
+    h->remaining_ms = 0;
+    if (ch == CC_Y1) c->g_for_y1 = false;
+    return;
+  }
+  cc_ms_t rem = 0;
+  cc_reason_t r = prereq(c, ch, &rem, in);
+  if (r == CC_R_NONE) {
+    if (req_high(c, ch)) {
+      h->call = CC_CALL_CALLING;
+      h->reason = CC_R_NONE;
+      h->remaining_ms = 0;
+      h->call_start = c->now;
+      h->nr_cause = CC_CAUSE_NONE;
+      if (ch == CC_Y1) {
+        if (c->y1_nstarts == CC_Y_CYCLES_MAX + 1) {
+          memmove(c->y1_starts, c->y1_starts + 1, sizeof(c->y1_starts[0]) * CC_Y_CYCLES_MAX);
+          c->y1_nstarts--;
+        }
+        c->y1_starts[c->y1_nstarts++] = cc_core_op_time(c);
+      }
+      return;
+    }
+    r = CC_R_OTHER_ON; /* refused by L4 rule 2 */
+  }
+  if (ch == CC_Y1 && r == CC_R_FAN_FIRST) {
+    /* G then Y1: drive G with every other Y1 prerequisite met. */
+    cc_ms_t grem;
+    if (prereq(c, CC_G, &grem, in) == CC_R_NONE && req_high(c, CC_G)) c->g_for_y1 = true;
+  } else if (ch == CC_Y1) {
+    c->g_for_y1 = false;
+  }
+  if (ch == CC_Y1 && c->frost.state == CC_FROST_ACTIVE) r = CC_R_FROST;
+  h->reason = r;
+  h->remaining_ms = rem;
+  h->call = (cc_reason_is_timer(r) || r == CC_R_FAN_FIRST) ? CC_CALL_WAITING : CC_CALL_HELD;
+}
+
+/* Immediate protective conditions (§3.4 precedence 5, §3.5 G then Y1). */
+static void protect_step(cc_core_t *c, const cc_in_t *in) {
+  cc_chan_t *y = &c->ch[CC_Y1], *w = &c->ch[CC_W1], *g = &c->ch[CC_G];
+  if (c->power == CC_POWER_LOST && (calling(y) || y->drv)) {
+    end_call(c, CC_Y1, CC_MO_POWER_DIP, CC_CALL_WAITING, CC_R_MIN_OFF);
+  }
+  /* rule 1 backstop */
+  if (w->drv && y->drv) {
+    req_low(c, CC_Y1);
+    logev(c, CC_LOG_E5_BOTH_REFUSED, 0, 0);
+  }
+  if (calling(y) && c->cfg.configured[CC_W1] && c->power != CC_POWER_LOST) {
+    /* rule 3: W1 powered -> stop now; W1 ambiguous/unknown -> path B after T_AMB */
+    if (cc_powered(c, CC_W1) || cc_ts_powered(w->raw)) {
+      protective_stop(c, CC_Y1, CC_R_W1_EXTERNAL);
+    } else if (!cc_not_energised(c, CC_W1) && w->amb_since != CC_NEVER && c->now - w->amb_since >= CC_T_AMB_MS) {
+      protective_stop(c, CC_Y1, CC_R_W1_EXTERNAL);
+    }
+  }
+  /* rule 4 */
+  if (calling(w) && w->drv && c->cfg.configured[CC_Y1] && cc_ts_powered(y->raw) && !y->drv && c->qualified)
+    protective_stop(c, CC_W1, CC_R_OTHER_ON);
+  /* invalid T_ctrl: heat and cool stop (frost: valid frost source) */
+  if (calling(y) && !in->t_ctrl_valid) protective_stop(c, CC_Y1, CC_R_NO_TEMP);
+  if (calling(w) && w->drv && !(c->frost_call ? in->t_frost_valid : in->t_ctrl_valid))
+    protective_stop(c, CC_W1, CC_R_NO_TEMP);
+  /* dew point */
+  if (calling(y) && c->cfg.dp_enabled && c->dp_state != CC_DP_OK)
+    protective_stop(c, CC_Y1, c->dp_state == CC_DP_RISK ? CC_R_DP_RISK : CC_R_DP_INPUT);
+  /* G not confirmed during a direct Y1 call */
+  if (calling(y) && y->drv && !demand_profile(c) && c->cfg.configured[CC_G] && g->drv && c->qualified &&
+      !in_blank(c, CC_G) && g->out != CC_OUT_FULL && g->out != CC_OUT_NO_AC) {
+    protective_stop(c, CC_Y1, CC_R_FAN_FAULT);
+  }
+  /* G full tracking for G then Y1 (restarted by a dip, unqualified sense or reset) */
+  if (g->drv && g->out == CC_OUT_FULL && c->qualified) {
+    if (g->g_full_since == CC_NEVER) g->g_full_since = c->now;
+  } else {
+    g->g_full_since = CC_NEVER;
+  }
+  /* G confirmed >= 1 s: request Y1 at the next fast tick (§3.5 step 2) */
+  if (c->g_for_y1 && y->reason == CC_R_FAN_FIRST && g->g_full_since != CC_NEVER &&
+      c->now - g->g_full_since >= CC_G_FIRST_MS)
+    c->full_tick_req = true;
+  /* safe mode: all off except heat_on_master */
+  if (c->user.control != CC_CONTROL_NORMAL) {
+    protective_stop(c, CC_Y1, CC_R_NOT_READY);
+    protective_stop(c, CC_G, CC_R_NOT_READY);
+    if (w->drv) protective_stop(c, CC_W1, CC_R_NOT_READY);
+  }
+  /* external Y1 ending count */
+  if (y->external) {
+    if (c->master == CC_M_CLOSED && cc_not_energised(c, CC_Y1)) {
+      y->external = false;
+      y->ext_off_count = 0;
+    }
+  } else if (y->ext_off_count < CC_Y1_EXT_CYCLES && cc_not_energised(c, CC_Y1)) {
+    y->ext_off_count++;
+  }
+  if (w->external && c->master == CC_M_CLOSED && cc_not_energised(c, CC_W1)) w->external = false;
+  if (g->external && c->master == CC_M_CLOSED && cc_not_energised(c, CC_G)) g->external = false;
+}
+
+/* P5 not responding and the idle open-wire check (§2.3). */
+static void output_checks(cc_core_t *c, const cc_in_t *in) {
+  for (int i = 0; i < CC_NCH; i++) {
+    cc_chan_t *h = &c->ch[i];
+    if (!c->cfg.configured[i]) continue;
+    if (h->drv && c->master == CC_M_CLOSED && c->qualified && !c->ac_loss && !in_blank(c, i)) {
+      const bool bad = h->out != CC_OUT_FULL || (in->status_ok && !in->st.v_drv_pg);
+      if (bad) {
+        if (h->nr_cause == CC_CAUSE_NONE && c->now - c->last_cmd[i] >= t_blank(c) + CC_T_NO_OUT_MS) {
+          h->nr_cause = (h->out == CC_OUT_HALF_POS || h->out == CC_OUT_HALF_NEG) ? CC_CAUSE_HALF_OUTPUT
+                        : h->out == CC_OUT_AMBIGUOUS                          ? CC_CAUSE_AMBIGUOUS
+                                                                             : CC_CAUSE_NO_OUTPUT;
+          h->faulted = true;
+          logev(c, CC_LOG_FAULT, 30 + h->nr_cause, i);
+          protective_stop(c, (cc_ch_t)i, CC_R_FAULT);
+          if (i == CC_G && calling(&c->ch[CC_Y1])) protective_stop(c, CC_Y1, CC_R_FAN_FAULT);
+        }
+      }
+    }
+    /* idle open wire: master closed, qualified, not driven */
+    if (!h->drv && c->master == CC_M_CLOSED && c->qualified && h->out == CC_OUT_OPEN && !c->cfg.not_wired[i]) {
+      if (h->open_since == CC_NEVER) h->open_since = c->now;
+      if (!h->f_open && c->now - h->open_since >= CC_OPEN_IDLE_MS) {
+        h->f_open = true;
+        h->faulted = true;
+        logev(c, CC_LOG_FAULT, 40, i);
+      }
+    } else if (h->out != CC_OUT_OPEN) {
+      h->open_since = CC_NEVER;
+    }
+    /* F_OPEN_x releases when the terminal reads off */
+    if (h->f_open && cc_off_verified(c, (cc_ch_t)i)) {
+      h->f_open = false;
+      if (h->nr_cause == CC_CAUSE_NONE && !c->gate.k[i].in_k && !h->f_sense_ambig) h->faulted = false;
+    }
+  }
+}
+
+static void g_drive_step(cc_core_t *c) {
+  cc_chan_t *g = &c->ch[CC_G];
+  if (!c->cfg.configured[CC_G]) return;
+  const bool keep = calling(g) || (c->g_for_y1 && (calling(&c->ch[CC_Y1]) || c->ch[CC_Y1].want)) ||
+                    (g->overrun_until != CC_NEVER && c->now < g->overrun_until);
+  if (!keep && g->drv) req_low(c, CC_G);
+  if (g->overrun_until != CC_NEVER && c->now >= g->overrun_until) g->overrun_until = CC_NEVER;
+}
+
+/* ------------------------------------------------------------------ */
+/* step                                                                */
+/* ------------------------------------------------------------------ */
+
+bool cc_core_kick_checks_ok(const cc_core_t *c, cc_ms_t now) {
+  return now - c->last_full <= CC_FULL_TICK_MAX_AGE_MS && now - c->last_class_ms <= CC_CLASS_MAX_AGE_MS;
+}
+
+void cc_core_tick10(cc_core_t *c, cc_ms_t now, float vsup_mean, bool vsup_valid) {
+  cc_vring_push(&c->vring, vsup_mean, vsup_valid);
+  if (c->lg_kick_hold_at != CC_NEVER && now >= c->lg_kick_hold_at) c->kick.withheld = true;
+  if (cc_kick_poll(&c->kick, now, cc_core_kick_checks_ok(c, now))) c->hal->pulse(c->hal->ctx, CC_PIN_WDI);
+}
+
+void cc_core_step(cc_core_t *c, const cc_in_t *in) {
+  const cc_ms_t prev = c->now;
+  c->now = c->hal->now_ms(c->hal->ctx);
+  const cc_ms_t dt = c->now > prev ? c->now - prev : 0;
+  const bool new_window =
+      in->frame && in->frame->complete && (!c->have_frame || in->frame->t_start > c->last_window_t_start);
+
+  power_step(c, in, dt);
+  sense_step(c, in);
+  src_step(c);
+  trigger_step(c, new_window);
+  master_step(c, in, new_window);
+  src_step(c);
+  protect_step(c, in);
+  output_checks(c, in);
+
+  /* A13 runs in every mode, never suppressed (§3.6). */
+  cc_a13_step(&c->a13, c->now, in->t_frost_valid, in->t_frost, c->cfg.a13_limit,
+              c->frost.state == CC_FROST_ACTIVE);
+
+  /* fast tick: CLR_GAP after Y1 min-off from its restart origin with AC_FAIL = 0 (§2.4, §3.7) */
+  if (c->now - c->last_fast >= CC_FAST_TICK_MS) {
+    c->last_fast = c->now;
+    if (in->status_ok && in->st.gap && !in->st.ac_fail && c->power == CC_POWER_OK &&
+        c->now >= c->ch[CC_Y1].origin + min_off(c, CC_Y1))
+      c->hal->pulse(c->hal->ctx, CC_PIN_CLR_GAP);
+    gate_flush(c);
+  }
+  /* full tick (10 s, or on an event): demand and calls */
+  if (c->full_tick_req || c->now - c->last_full >= CC_FULL_TICK_MS) {
+    c->full_tick_req = false;
+    c->last_full = c->now;
+    demand_step(c, in);
+    if (c->power == CC_POWER_LOST) {
+      /* §2.4 step 2 / §3.4 precedence 2: W1 and G ride through on their current
+       * request; no new calls; Y1 stays WAITING (R_MIN_OFF, power_dip) as set
+       * at the loss. Calls are re-evaluated at the AC return or the shutdown. */
+    } else if (c->power != CC_POWER_SHUTDOWN) {
+      call_update(c, CC_G, in);
+      call_update(c, CC_W1, in);
+      call_update(c, CC_Y1, in);
+    }
+  }
+  if (c->power == CC_POWER_SHUTDOWN) {
+    for (int i = 0; i < CC_NCH; i++) req_low(c, (cc_ch_t)i);
+  }
+  if (c->power != CC_POWER_LOST) g_drive_step(c);
+  src_step(c);
+}

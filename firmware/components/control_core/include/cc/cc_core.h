@@ -1,0 +1,269 @@
+/*
+ * control_core supervisor (L3/L4 of §1.2): power (§2.4), sense
+ * qualification and the out/src layers (§2.3), the §2.3.1 check, the
+ * master table and close procedure (§2.3.2), interlock (§3.4), start
+ * prerequisites and calls (§3.2-§3.5), frost (§3.6), restart origins
+ * (§3.7), kicks (§1.3) and the last-gasp sequencer (§2.4).
+ *
+ * One task owns a cc_core_t; nothing here blocks. The board port calls
+ * cc_core_step() at every classification (<= 100 ms) and pushes V_SUP
+ * means every 10 ms with cc_core_vsup().
+ */
+#ifndef CC_CORE_H
+#define CC_CORE_H
+
+#include "cc/cc_climate.h"
+#include "cc/cc_hal.h"
+#include "cc/cc_lastgasp.h"
+#include "cc/cc_sense.h"
+#include "cc/cc_tables.h"
+#include "cc/cc_wdproof.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define CC_GATE_SCHEMA 1
+#define CC_RESV_SCHEMA 1
+
+typedef struct {
+  cc_profile_t profile;
+  bool configured[CC_NCH];
+  bool not_wired[CC_NCH];      /* configured as not wired: `open` counts as TS_SAFE */
+  uint16_t mains_hz;           /* 50 or 60 */
+  bool board_probe_qualified;  /* Q-M1 condition 1, a board-revision constant (default false) */
+  uint16_t fan_overrun_s;      /* 0-300 */
+  bool frost_enabled;
+  cc_c10_t frost_sp;
+  cc_c10_t a13_limit;
+  bool dp_enabled;
+  bool dc_injected;            /* power = dc_injected (bench) */
+} cc_cfg_t;
+
+typedef struct {
+  cc_mode_t mode;
+  cc_fan_t fan;
+  cc_c10_t sp_heat, sp_cool;
+  cc_control_t control;
+} cc_user_t;
+
+/* Inputs for one classification. */
+typedef struct {
+  bool status_ok;
+  cc_status_t st;
+  float v_ac, v_bus;
+  const cc_sense_frame_t *frame; /* newest complete window, or NULL */
+  bool t_ctrl_valid;
+  cc_c10_t t_ctrl;
+  bool t_frost_valid;
+  cc_c10_t t_frost;
+  bool dp_inputs_ok;
+  float dp_t, dp_rh, dp_surf;
+  /* hold-up / last gasp */
+  float c_est, cell_ntc_c;
+  bool holdup_ready, holdup_degraded;
+  bool flash_busy, persist_busy, ha_session_open, ha_busy, ntfy_enabled, ntfy_busy;
+} cc_in_t;
+
+/* Persisted master-gate record (§2.3.2 "Persistence"). */
+typedef struct {
+  uint8_t in_k, kind, cls, cause;
+} cc_kpers_t;
+
+typedef struct {
+  cc_kpers_t k[CC_NCH];
+  uint8_t ext_energised; /* bit per channel (Y1, G: E2/E3 ext_energised) */
+  uint8_t unexpected_live; /* 0 none, 1 single_first, 2 multiple */
+  uint8_t ul_term;
+  uint8_t stuck_unknown;   /* E11; cause in su_cause */
+  uint8_t su_cause;
+  uint8_t master_short;    /* 0 none, else cls+1 */
+  uint8_t master_open;     /* 0 none, else cls+1 */
+  uint8_t proof_hold;
+  uint8_t ph_cause;
+  uint8_t ph_installer_only;
+  uint8_t probe_miss;
+  uint8_t y1_load;
+  uint8_t y1_restart_protection;
+  uint8_t pad[2];
+  int64_t ph_auto_lift_op; /* op_time of the last automatic lift, or -1 */
+} cc_gate_rec_t;
+
+typedef struct {
+  uint32_t epoch, attempt;
+  uint8_t cause; /* close type */
+  uint8_t pad[7];
+  int64_t at;
+} cc_resv_rec_t;
+
+typedef struct {
+  cc_call_t call;
+  cc_reason_t reason;
+  cc_ms_t remaining_ms;      /* timer reasons only */
+  cc_adm_cause_t adm_cause;  /* R_ADMISSION */
+  cc_minoff_cause_t mo_cause;
+  bool want;                 /* L2 demand at the last full tick */
+  bool drv;                  /* commanded request */
+  cc_ms_t req_low_since, call_start;
+  cc_ts_t raw;               /* raw window TS (no blanking/qualification) */
+  bool raw_valid;            /* window valid on both polarities */
+  cc_out_t out;
+  cc_src_t src;
+  cc_cause_t src_cause;
+  cc_ms_t origin;            /* min-off / changeover origin (§3.7) */
+  bool origin_bridge;        /* blanking gap since a not_energised reading */
+  cc_ms_t last_end;          /* last call end (changeover) */
+  bool faulted;
+  bool f_open;
+  cc_ms_t open_since;
+  bool f_sense_ambig;
+  cc_cause_t nr_cause;       /* not_responding: CC_CAUSE_NO_OUTPUT / HALF_OUTPUT / AMBIGUOUS */
+  cc_ms_t pwr_unreq_since, amb_since;
+  bool external;             /* src = external (outside feed) */
+  unsigned ext_off_count;    /* qualified not_energised classifications since the external feed ended */
+  cc_ms_t g_full_since;      /* G: out full and qualified since */
+  cc_ms_t overrun_until;
+} cc_chan_t;
+
+typedef enum {
+  CC_SQ_OK = 0,
+  CC_SQ_STATUS,
+  CC_SQ_READBACK,
+  CC_SQ_NO_WINDOW,
+  CC_SQ_INVALID_WINDOW,
+  CC_SQ_SENSE_REF,
+  CC_SQ_RHSW,
+  CC_SQ_MASTER_MISMATCH,
+  CC_SQ_E5E6,
+  CC_SQ_BLANK
+} cc_sq_t;
+
+typedef enum { CC_CHK_IDLE = 0, CC_CHK_BLANK, CC_CHK_READ } cc_chk_phase_t;
+typedef enum { CC_CL_IDLE = 0, CC_CL_ADMIT, CC_CL_PROBE, CC_CL_PROOF } cc_cl_phase_t;
+
+typedef struct {
+  const cc_hal_t *hal;
+  cc_cfg_t cfg;
+  cc_user_t user;
+  cc_ms_t now, boot_ms;
+  int64_t op_base;
+  uint32_t epoch;
+
+  /* power */
+  cc_power_t power;
+  cc_ms_t lost_at, ac_clear_since, low_since, xcheck_lost_since;
+  cc_ms_t acs_bad_since, pf_bad_since, acf_accum_ms;
+  bool f_ac_sense, f_hold_timer, f_lockout_both, e8_nvs, e5_sense_hw;
+  bool shutdown_done, ac_returned_after_release;
+  cc_vring_t vring;
+  cc_lg_t lg;
+  cc_lg_action_t lg_action;
+  bool run_hold;
+  bool bl_on;
+  unsigned dips;
+
+  /* sense */
+  cc_sq_t sq;
+  bool qualified;
+  cc_ms_t unqual_since;     /* master closed: row 5 timer */
+  cc_ms_t qual_since;       /* qualified continuously since */
+  cc_rho_t rho[2];
+  cc_ts_t rh_ts;
+  bool rh_valid;
+  cc_ms_t last_cmd[CC_NTERM]; /* T_BLANK origins; [RHSW] = REQ_M */
+  cc_ms_t last_window_t_start, last_class_ms;
+  bool f_sense_ref;
+  bool readback_ok;
+  cc_sense_frame_t frame;   /* newest window */
+  bool have_frame;
+  bool ac_loss;             /* AC_FAIL or the cross-check, this classification */
+  bool last_ne[CC_NCH];     /* last real evidence was not_energised */
+  cc_ms_t lg_kick_hold_at;  /* withhold kicks from here (last-gasp step 5 with AC back) */
+  bool m_cmd;               /* commanded REQ_M */
+  cc_ts_t probe_ts[CC_NCH]; /* terminal readings at the last probe (p2 probe miss) */
+  bool probe_clean;         /* last probe stage 1 was r9 */
+
+  /* master */
+  cc_master_t master;
+  cc_mopen_t open_reason;
+  cc_cause_t open_cause;
+  bool arm_proven;
+  bool selftest_passed;
+  bool qm_closed_this_boot;
+  bool arm_set_pending;
+  cc_ms_t arm_set_at;       /* last ARM_SET pulse (retried once per second) */
+  cc_close_type_t ctype;
+  cc_cl_phase_t cl;
+  cc_ms_t cl_t0, amb_t0, x_t0;
+  bool ext_found[CC_NCH];
+  int proof_rows_seen;
+  bool proof_window_ok;
+  bool last_proof_failed_epoch;
+  uint32_t proof_attempt;
+  unsigned row5_count;
+  cc_ms_t row5_times[CC_ROW5_MAX];
+  bool trust_wait;          /* row-5 open without E5/E6: trust_return pending */
+  bool pending_recheck;     /* recheck close permitted */
+  bool pending_released;
+  bool pending_installer;
+  bool hom_closed;          /* closed{heat_on_master} */
+  /* proof_hold auto-lift */
+  int ph_probe_passes;
+  cc_ms_t ph_last_probe;
+  bool ph_probing;
+
+  /* §2.3.1 */
+  cc_chk_phase_t chk;
+  uint8_t chk_terms;        /* channels under check */
+  cc_cls_t chk_cls[CC_NCH];
+  cc_ms_t chk_t0;
+  bool chk_g_deferred;
+
+  cc_gate_rec_t gate;
+  bool gate_dirty;
+
+  cc_chan_t ch[CC_NCH];
+  bool g_for_y1;            /* G driven for a Y1 call (G then Y1) */
+  cc_ms_t y1_starts[CC_Y_CYCLES_MAX + 1];
+  unsigned y1_nstarts;
+
+  /* climate */
+  bool heat_dem, cool_dem;
+  cc_frost_sm_t frost;
+  cc_a13_t a13;
+  cc_dp_sm_t dp;
+  cc_dp_t dp_state;
+  bool frost_call;          /* W1 call is a frost call */
+
+  /* scheduling */
+  cc_ms_t last_fast, last_full;
+  bool full_tick_req;
+
+  /* watchdog kicks */
+  cc_kick_t kick;
+} cc_core_t;
+
+/* Initialise at boot: every drive low, origins at boot, gate record and
+ * proof_resv read from NVS (§2.3.2 step 5 "at boot"). */
+void cc_core_init(cc_core_t *c, const cc_hal_t *hal, const cc_cfg_t *cfg, const cc_user_t *user);
+/* The boot watchdog proof (§5.5) passed: ARM is proven this boot. */
+void cc_core_selftest_done(cc_core_t *c, bool arm_proven, bool passed);
+void cc_core_set_user(cc_core_t *c, const cc_user_t *user);
+/* Every 10 ms: push the V_SUP mean and poll the WDI kick (§1.3 needs
+ * 10 ms resolution for the 1.2-1.3 s first-kick window). */
+void cc_core_tick10(cc_core_t *c, cc_ms_t now, float vsup_mean, bool vsup_valid);
+/* Kick preconditions (§1.3): full tick <= 12 s old, classification <= 200 ms old. */
+bool cc_core_kick_checks_ok(const cc_core_t *c, cc_ms_t now);
+void cc_core_step(cc_core_t *c, const cc_in_t *in);
+/* Installer clear of master-gate faults and proof_hold (§2.3.2, §5.1). */
+void cc_core_installer_clear(cc_core_t *c);
+
+static inline cc_ms_t cc_core_op_time(const cc_core_t *c) { return c->op_base + (c->now - c->boot_ms); }
+/* Effective PROBE_GATES_CLOSE (§2.3.2 Q-M1). */
+bool cc_core_probe_gates_close(const cc_core_t *c);
+bool cc_core_k_has(const cc_core_t *c, cc_ch_t ch);
+
+#ifdef __cplusplus
+}
+#endif
+#endif
