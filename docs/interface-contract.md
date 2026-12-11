@@ -23,6 +23,9 @@ interface below except §5 and the face size.
 - Antenna is a U.FL flex on the inner left wall.
 - VA is updated with the real panel.
 
+**v0.1 addendum (parts-selection v0.2):** §5 now notes the option E
+(ESP32-S31) delta. It is informational only, and option D still applies.
+
 ## 1. Assemblies
 
 | Assembly | What | Boards |
@@ -113,6 +116,24 @@ body off.
 | Second footprint | Crystalfontz CFAF480480A0-040TC (45-pin FPC; LED 15 V / 40 mA) |
 | Fallback panel | Crystalfontz CFAF480272H0-043SC (40-pin FPC); connector and pinout per its datasheet at layout |
 | Clearance | Front components under the panel ≤ **2.5 mm** (mechanical B5). The S3 module (3.2 mm) and the BT817 crystal are outside the panel footprint. |
+
+**Option E delta (not adopted; parts-selection §3.9).** If the lead
+switches to the ESP32-S31-WROOM-1U-N16R16V, only these items change. The
+panel, the panel FFC, the touch FFC, the backlight, J1, J2, the tabs and
+the antenna are unchanged.
+- **Module.** 18.0 × 20.5 × 3.2 mm, which is 1.3 mm longer than the S3-1U.
+  Same U.FL antenna, still outside the panel footprint [layout to
+  confirm].
+- **No BT817 or 12 MHz crystal.** The board area under the panel is
+  freed.
+- **Display.** 16-bit RGB565 comes from the S31. The panel is set to
+  16 bpp (ST7701S VIPF), and its pin mapping is set at schematic
+  [unverified]. The ST7701 init lines come from the S31 GPIO.
+- **Touch.** The FT5426G is on the MCU I²C at 0x38, with INT and RST on
+  direct GPIO.
+- **Heat sources.** BT817 0.10 W is removed. The S31 radio and RGB add
+  about 0.20 W (parts-selection §3.9.4).
+- **Board revision ID.** It moves to the 2 spare GPIO (37, 43).
 
 ## 6. Tabs, sensors and thermal
 

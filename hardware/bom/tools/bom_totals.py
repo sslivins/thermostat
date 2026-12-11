@@ -1,4 +1,4 @@
-"""Per-unit cost roll-up for hardware/bom/bom-v0.csv, at qty 1, 10 and 100.
+"""Per-unit cost roll-up for hardware/bom/bom-v0.csv, at qty 1, 2, 10 and 100.
 
 Usage (builder.mi, Docker):
   docker run --rm -v "$PWD":/w -w /w python:3.12-slim \
@@ -6,7 +6,7 @@ Usage (builder.mi, Docker):
 
 Parts prices come from the CSV (p10_usd / p100_usd; src = oct, jlc, mfr or
 est). The `variant` column is "all" or a "|"-separated list of the display
-options a, b, c, d (docs/parts-selection.md section 3).
+options a, b, c, d, e (docs/parts-selection.md section 3).
 
 Fabrication and assembly are a cost MODEL, not a quote: every constant below
 is an [estimate] from JLCPCB's published fee structure as the team
@@ -21,7 +21,9 @@ VARIANTS = (
     ("b", "B: ESP32-S3 N16R8 + 4in 480x480 RGB (RGB444 compromise)"),
     ("c", "C: ESP32-S3 + small QSPI panel (placeholder; fails UX)"),
     ("d", "D: ESP32-S3 + BT817 EVE + 4in 480x480 RGB (recommended)"),
+    ("e", "E: ESP32-S31 WROOM-1U + 4in 480x480 RGB direct (module price is an estimate)"),
 )
+QTYS = (1, 2, 10, 100)
 
 # ---- fabrication / assembly model [estimate; no quote requested] ----------
 FAB = {
@@ -36,6 +38,11 @@ FAB = {
          "pcba_setup": 50.0,
          "stencil": 16.0,
          "shipping_duty": 70.0},
+    2: {"pcb_main_4l": 25.0,      # same order as qty 1; both assembled boards used
+        "pcb_plate_2l": 5.0,
+        "pcba_setup": 50.0,
+        "stencil": 16.0,
+        "shipping_duty": 45.0},
     100: {"pcb_main_4l": 160.0,
           "pcb_plate_2l": 30.0,
           "pcba_setup": 50.0,
@@ -48,16 +55,16 @@ HAND_FIT_PREFIXES = ("DS", "ANT")  # bought once per unit, not per assembled boa
 EXT_PART_FEE = 3.0          # per unique extended/global part per order
 EXT_MISC_UNIQUE = 12        # unique extended parts hidden in MISC lines
 SMT_JOINT = 0.0017          # per joint
-SMT_JOINTS_PER_UNIT = {"a": 900, "b": 700, "c": 650, "d": 730}
+SMT_JOINTS_PER_UNIT = {"a": 900, "b": 700, "c": 650, "d": 730, "e": 660}
 THT_JOINT = 0.0173          # hand-solder per joint
 THT_JOINTS_PER_UNIT = 30    # terminal, C_BULK, cell, R_S, PIR
 ATTRITION = 0.05            # extra parts bought for loss / MOQ rounding
 # maker-direct / non-LCSC parts (Newhaven, Mill-Max, Taoglas, TI): per order
-GLOBAL_SOURCING_ORDER = {1: 35.0, 10: 40.0, 100: 60.0}
+GLOBAL_SOURCING_ORDER = {1: 35.0, 2: 35.0, 10: 40.0, 100: 60.0}
 # all-in items that are not on the BOM (Stefan's "all-in", issue #3)
 ALL_IN = {
-    "enclosure_print": {1: 40.0, 10: 20.0, 100: 10.0},   # [estimate; hw-mechanical to confirm]
-    "low_limit_thermostat": {1: 80.0, 10: 80.0, 100: 70.0},  # [unverified; section 6]
+    "enclosure_print": {1: 40.0, 2: 40.0, 10: 20.0, 100: 10.0},   # [estimate; hw-mechanical to confirm]
+    "low_limit_thermostat": {1: 80.0, 2: 80.0, 10: 80.0, 100: 70.0},  # [unverified; section 6]
 }
 
 
@@ -82,13 +89,19 @@ def parts_cost(rows, v, col, src):
     return total, est
 
 
-def parts_cost_qty1(rows, v):
-    """Parts for QTY1_ASSEMBLED_MIN boards (hand-fit parts once), at p10 x premium."""
+def parts_cost_small(rows, v, units):
+    """Parts for a small build of `units` complete units (1 or 2).
+
+    The PCBA minimum is QTY1_ASSEMBLED_MIN boards, so that many sets of board
+    parts are bought; hand-fit parts (panel, antenna) are bought once per unit.
+    Priced at p10 x QTY1_PRICE_PREMIUM. Returns the TOTAL for the build.
+    """
     total, est = 0.0, 0.0
+    boards = max(units, QTY1_ASSEMBLED_MIN)
     for r in rows:
         if not in_variant(r, v) or r["dnp"] == "yes":
             continue
-        n = 1 if r["ref"].startswith(HAND_FIT_PREFIXES) else QTY1_ASSEMBLED_MIN
+        n = units if r["ref"].startswith(HAND_FIT_PREFIXES) else boards
         x = float(r["p10_usd"]) * int(r["qty"]) * n * QTY1_PRICE_PREMIUM
         total += x
         if r["src10"] == "est":
@@ -115,13 +128,15 @@ def main():
         n_ext = unique_extended(rows, v)
         smt = SMT_JOINT * SMT_JOINTS_PER_UNIT[v]
         tht = THT_JOINT * THT_JOINTS_PER_UNIT
-        for qty in (1, 10, 100):
+        for qty in QTYS:
             fab = FAB[qty]
             order_level = sum(fab.values()) + EXT_PART_FEE * n_ext + GLOBAL_SOURCING_ORDER[qty]
-            if qty == 1:
-                parts, est = parts_cost_qty1(rows, v)
+            if qty in (1, 2):
+                # per-unit figures: the whole small build divided by the units it yields
+                parts, est = parts_cost_small(rows, v, qty)
+                parts, est = parts / qty, est / qty
                 parts_att = parts  # attrition is inside the 2-board buy
-                fab_unit = order_level + (smt + tht) * QTY1_ASSEMBLED_MIN
+                fab_unit = (order_level + (smt + tht) * QTY1_ASSEMBLED_MIN) / qty
             else:
                 col, src = ("p10_usd", "src10") if qty == 10 else ("p100_usd", "src100")
                 parts, est = parts_cost(rows, v, col, src)
@@ -133,11 +148,19 @@ def main():
             print(f"  {qty:>3} | {parts:7.2f} {est:7.2f} | {parts_att:7.2f} | {fab_unit:7.2f} | "
                   f"{board:10.2f} | {encl:5.0f} {ll:6.0f} | {board + encl + ll:11.2f}")
         print(f"  ({n_ext} unique extended parts; order-level fees spread over qty)\n")
-    print("== Top 12 parts contributors at qty 10 (variant d)")
-    lines = [(float(r["p10_usd"]) * int(r["qty"]), r["ref"], r["mpn"][:40], r["src10"])
-             for r in rows if in_variant(r, "d") and r["dnp"] != "yes"]
-    for x, ref, mpn, src in sorted(lines, reverse=True)[:12]:
-        print(f"  {x:6.2f}  {ref:10s} {mpn:40s} [{src}]")
+    for v in ("d", "e"):
+        print(f"== Top 12 parts contributors at qty 10 (variant {v})")
+        lines = [(float(r["p10_usd"]) * int(r["qty"]), r["ref"], r["mpn"][:40], r["src10"])
+                 for r in rows if in_variant(r, v) and r["dnp"] != "yes"]
+        for x, ref, mpn, src in sorted(lines, reverse=True)[:12]:
+            print(f"  {x:6.2f}  {ref:10s} {mpn:40s} [{src}]")
+    print("\n== BOM delta E vs D at qty 10 / 100 (lines in one variant only)")
+    for r in rows:
+        d, e = in_variant(r, "d"), in_variant(r, "e")
+        if d != e and r["dnp"] != "yes":
+            sign = "+" if e else "-"
+            print(f"  {sign} {r['ref']:8s} {r['mpn'][:40]:40s} "
+                  f"{float(r['p10_usd']) * int(r['qty']):6.2f} / {float(r['p100_usd']) * int(r['qty']):6.2f} [{r['src10']}]")
 
 
 if __name__ == "__main__":

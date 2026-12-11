@@ -1,4 +1,4 @@
-# Parts selection v0.1 (Gate 2a)
+# Parts selection v0.2 (Gate 2a)
 
 Status: **proposed** (hw-electronics, issue #3). Baseline: `main` @ 0befcca
 (power-architecture v7.6, architecture, bench-plan v8.6, control-spec
@@ -6,6 +6,11 @@ v13.8.1, ux-direction v10.9). Mechanical input: `mech/g2a-concept` @ dfdf575
 (mechanical-concept v1.1, P35). This document picks exact parts. It does
 not change any Gate 1 decision; where a real part conflicts with one, the
 conflict is listed in §12 as a question for the lead.
+
+v0.2 changes from v0.1 (e1a02c7): **option E, ESP32-S31 driving the RGB
+panel directly (§3.9)**, an E column in the trade table (§3.4), E rows and a
+qty-2 column in the cost summary (§7.1), Q-E11/Q-E12 (§12), S31 documents
+(§13). The D recommendation stands; E has switch conditions (§3.9.8).
 
 v0.1 changes from v0 (cd7a6ba): display trade study A/B/C/D (§3) and the
 widened panel survey (§3.8: 3.5" SPI, 4.3", 4" RGB, 4" MIPI), lead
@@ -40,8 +45,9 @@ No exceptions to the rule are requested.
 | Recommended display + MCU (first choice) | **Option D: ESP32-S3-WROOM-1U-N16R2 + Bridgetek BT817Q (EVE) + Newhaven NHD-4.0-480480AF-ASXP-CTP** (4", 480×480 IPS, RGB, capacitive touch). BT817 datasheet now read (BRT_000302 v1.1). Conditional on the VA ruling (Q-E7) and BT817 stock (§3.6). |
 | Panel | **Newhaven NHD-4.0-480480AF-ASXP-CTP** [datasheet: spec rev "-" 09/03/2025]; second footprint **Crystalfontz CFAF480480A0-040TC** [datasheet rev A0 2020-09-29] |
 | Fallback (widened study, §3.8) | **Same D electronics with Crystalfontz CFAF480272H0-043SC** (4.3" 480×272 IPS, 850 cd/m², 455 in stock, $32.82 at 10): a common resolution in a rectangular window, needs a ≈ 115–120 mm face (hw-ux and hw-mechanical to accept). **VA escape, not yet qualified:** a 3.5" 320×480 IPS SPI panel straight on the S3 (Winstar WF35UTYAIDNN0 class); no approved-maker part with capacitive touch, a read datasheet and stock was found. A (P4) and B (S3 RGB direct) stay behind these. C (square QSPI) fails. |
-| Per-unit cost, option D (board, parts + fab/assembly model) | **qty 1: $718** (first build buys 2 assembled boards); **qty 10: $230**; **qty 100: $172** |
-| All-in per unit, option D (+ enclosure print + low-limit thermostat) | **qty 1: $838; qty 10: $330; qty 100: $252** |
+| Option E (ESP32-S31-WROOM-1U-N16R16V, RGB direct, §3.9) | **Not adopted yet; D stays.** Pins close with 2 spare; −$2.6 per unit at qty 10. But: **no S31 module seen in stock**, every S31 document is pre-release with no HW guide or errata, and **VA is 0.20 worse than D** (5.45 worst; 4.65 with the half-backlight cap, which fails 4.5 VA) because of the S31's 377 mA 11b TX row. Switch when stock, docs and a VA ruling (Q-E11) clear. |
+| Per-unit cost, option D (board, parts + fab/assembly model) | **qty 1: $718** (first build buys 2 assembled boards); **qty 2: $392**; **qty 10: $230**; **qty 100: $172** |
+| All-in per unit, option D (+ enclosure print + low-limit thermostat) | **qty 1: $838; qty 2: $512; qty 10: $330; qty 100: $252** (E: $825 / $505 / $326 / $249, module price estimated) |
 | Against Stefan's ≤ $500 all-in for one unit | **Not met at qty 1** under the cost model: fab/assembly minimums and order fees are ≈ $370 of the board figure. Two complete units from the same order come to ≈ $505 each. Question Q-C1 (§12). |
 | Earlier figure given to Stefan | $55–80 parts, $80–130 per unit at qty 10. **Corrected upward**: $176 parts, $230 board, $330 all-in at qty 10 (§7). |
 | VA | Every 4" and 4.3" panel exceeds the 4.5 VA limit at the worst corner unless the backlight is capped (D 5.25, B 5.21, A 5.70; 4.3" 4.97–6.37 VA). Only the 3.5" SPI class lands near 4.5 VA uncapped. **Q-E7** (§12). |
@@ -194,21 +200,21 @@ VA uses Gate 1 §2.2 (bound 1.946 W → 4.26 VA, slope ≈ 1.97 VA/W) with the
 real Newhaven panel (§3.7). Costs: board per unit, parts + fab/assembly
 model (§7); qty 1 buys two assembled boards.
 
-| | **A** P4 + C6 + MIPI | **B** S3 RGB direct | **C** S3 small QSPI | **D** S3 + BT817 + RGB |
-|---|---|---|---|---|
-| Pin closure | yes (55 GPIO) | **no** at RGB565 on N16R8; yes only as RGB444 or DE-only N16R2 with 0 spare | yes | **yes**, 0 spare GPIO |
-| Frame memory (Gate 1 property) | no (PSRAM streaming) | no (PSRAM streaming) | yes | **yes** (BT817 RAM_G) |
-| PSRAM / bus load | DSI from 32 MB in-package PSRAM; P4 has DMA2D | 480×480×2 B × 30–34 Hz = **13.8–15.6 MB/s** continuous; flash writes (OTA, NVS) stall the panel unless `CONFIG_SPIRAM_XIP_FROM_PSRAM`; bounce buffers + `CONFIG_LCD_RGB_RESTART_IN_VSYNC` needed | QSPI writes only on change | QSPI writes only on change; no PSRAM framebuffer |
-| Wi-Fi/BLE coexistence | Wi-Fi + BLE on C6; SDIO link adds latency | S3 single 2.4 GHz radio time-shares Wi-Fi/BLE (unchanged from Gate 1); PSRAM contention with Wi-Fi buffers is a known RGB-panel issue | unchanged from Gate 1 | unchanged from Gate 1 |
-| ΔP vs Gate 1 panel budget, worst | +0.73 W (+0.33 P4/C6 +0.40 panel) | +0.48 W (+0.08 RGB +0.40 panel) | ≈ 0 | +0.50 W (+0.10 BT817: Icc 30 mA [datasheet BRT_000302 v1.1] +0.40 panel) |
-| VA worst / typical | **5.70 / 5.28** | **5.21 / 4.79** | ≈ 4.26 | **5.25 / 4.83** |
-| VA with backlight capped to half + CHG_INH | 4.89 (fails) | 4.40 | — | **4.45** |
-| Board cost per unit, qty 1 / 10 / 100 | $730 / $233 / $174 | $704 / $224 / $167 | $653 / $186 / $127 (placeholder panel) | **$718 / $230 / $172** |
-| Stock (2026-12-11) | **P4: 0** (LCSC + authorized); Molex 24-pin: 0 | S3 N16R8 9710; panel "Low Stock" + Crystalfontz 410 | n/a | S3 N16R2 1269 (N16R8 9710 same footprint); **BT817Q: 0 at LCSC, authorized not retrievable**; panel as B |
-| Design risk | **high**: chip-down QFN-104, P4 datasheet v0.7 pre-release, external DC-DC + 2.5 V PHY supply, 4-layer fan-out | medium-high: 0 spare pins, bandwidth and flash-stall behaviour, RGB444 banding or unverified DE-only | low electrically, but **fails UX** | **medium**: one extra VQFN-64; well-trodden (Bridgetek + Crystalfontz/Riverdi ship EVE modules); datasheet read; 0 spare GPIO |
-| Panel (approved maker, MPN, datasheet) | Newhaven MSXP, spec rev 1 | Newhaven ASXP, rev "-"; Crystalfontz CFAF480480A0-040TC | **none found** from an approved maker | Newhaven ASXP; Crystalfontz second footprint |
-| Screen quality | 480×480 24-bit, 850 cd/m² | 480×480; RGB444 = 4096 colours (visible banding on gradients) or 16-bit if DE-only works | ≤ 400×400 at ≤ 3.4" | **480×480 24-bit**, 850 cd/m²; EVE does anti-aliased widgets and smooth PWM |
-| Face size | 4" panel → 101–109 mm face (P40 class) | same | 3.5" → 100 mm (P35) | same as A/B |
+| | **A** P4 + C6 + MIPI | **B** S3 RGB direct | **C** S3 small QSPI | **D** S3 + BT817 + RGB | **E** S31 RGB direct (§3.9) |
+|---|---|---|---|---| ---|
+| Pin closure | yes (55 GPIO) | **no** at RGB565 on N16R8; yes only as RGB444 or DE-only N16R2 with 0 spare | yes | **yes**, 0 spare GPIO | **yes, 2 spare** (§3.9.3) |
+| Frame memory (Gate 1 property) | no (PSRAM streaming) | no (PSRAM streaming) | yes | **yes** (BT817 RAM_G) | no (PSRAM frame buffer) |
+| PSRAM / bus load | DSI from 32 MB in-package PSRAM; P4 has DMA2D | 480×480×2 B × 30–34 Hz = **13.8–15.6 MB/s** continuous; flash writes (OTA, NVS) stall the panel unless `CONFIG_SPIRAM_XIP_FROM_PSRAM`; bounce buffers + `CONFIG_LCD_RGB_RESTART_IN_VSYNC` needed | QSPI writes only on change | QSPI writes only on change; no PSRAM framebuffer | 27.6 MB/s at 60 Hz = 5.5 % of 500 MB/s raw octal DDR; separate flash and PSRAM MSPI (no flash stall [claimed]) |
+| Wi-Fi/BLE coexistence | Wi-Fi + BLE on C6; SDIO link adds latency | S3 single 2.4 GHz radio time-shares Wi-Fi/BLE (unchanged from Gate 1); PSRAM contention with Wi-Fi buffers is a known RGB-panel issue | unchanged from Gate 1 | unchanged from Gate 1 | one RF path time-shared by Wi-Fi/BLE/802.15.4 [IDF-COEX]; Wi-Fi + BLE stable |
+| ΔP vs Gate 1 panel budget, worst | +0.73 W (+0.33 P4/C6 +0.40 panel) | +0.48 W (+0.08 RGB +0.40 panel) | ≈ 0 | +0.50 W (+0.10 BT817: Icc 30 mA [datasheet BRT_000302 v1.1] +0.40 panel) | +0.60 W (+0.08 RGB +0.12 radio +0.40 panel) |
+| VA worst / typical | **5.70 / 5.28** | **5.21 / 4.79** | ≈ 4.26 | **5.25 / 4.83** | **5.45 / 5.03** |
+| VA with backlight capped to half + CHG_INH | 4.89 (fails) | 4.40 | — | **4.45** | 4.65 (fails); 4.15 only with a TX cap (Q-E11) |
+| Board cost per unit, qty 1 / 10 / 100 | $730 / $233 / $174 | $704 / $224 / $167 | $653 / $186 / $127 (placeholder panel) | **$718 / $230 / $172** | $705 / $226 / $169 (module price [estimate]) |
+| Stock (2026-12-11) | **P4: 0** (LCSC + authorized); Molex 24-pin: 0 | S3 N16R8 9710; panel "Low Stock" + Crystalfontz 410 | n/a | S3 N16R2 1269 (N16R8 9710 same footprint); **BT817Q: 0 at LCSC, authorized not retrievable**; panel as B | **no S31 module seen in stock**; WROOM-1U not listed at LCSC |
+| Design risk | **high**: chip-down QFN-104, P4 datasheet v0.7 pre-release, external DC-DC + 2.5 V PHY supply, 4-layer fan-out | medium-high: 0 spare pins, bandwidth and flash-stall behaviour, RGB444 banding or unverified DE-only | low electrically, but **fails UX** | **medium**: one extra VQFN-64; well-trodden (Bridgetek + Crystalfontz/Riverdi ship EVE modules); datasheet read; 0 spare GPIO | **medium-high now**: all S31 docs pre-release, no HW guide or errata, IDF preview; module (not chip-down) |
+| Panel (approved maker, MPN, datasheet) | Newhaven MSXP, spec rev 1 | Newhaven ASXP, rev "-"; Crystalfontz CFAF480480A0-040TC | **none found** from an approved maker | Newhaven ASXP; Crystalfontz second footprint | Newhaven ASXP; Crystalfontz second footprint |
+| Screen quality | 480×480 24-bit, 850 cd/m² | 480×480; RGB444 = 4096 colours (visible banding on gradients) or 16-bit if DE-only works | ≤ 400×400 at ≤ 3.4" | **480×480 24-bit**, 850 cd/m²; EVE does anti-aliased widgets and smooth PWM | 480×480 RGB565 (65k colours) at ≈ 60 Hz, 850 cd/m² |
+| Face size | 4" panel → 101–109 mm face (P40 class) | same | 3.5" → 100 mm (P35) | same as A/B | same as A/B/D |
 
 ### 3.5 Option C: why it fails
 
@@ -382,6 +388,257 @@ LCSC (RVT43HLTNWC00, 4.3" 480×272 CTP, $142.97, stock 0).
    - EVE modules — built to order, depth or brightness.
    - 720×720 — no approved-maker part.
 
+### 3.9 Option E: ESP32-S31 driving the RGB panel directly (Stefan, #3)
+
+Brief: #3 comment 7632172561. An ESP32-S31 module drives the same 4"
+480×480 RGB panel itself: no BT817, touch on the MCU's I²C. IDF
+preview-only support is a schedule risk, not a blocker. **D stays the
+fallback until E is shown to be at least as good.** Same quality and
+budget rules.
+
+**Sources** (all accessed 2026-12-11; every Espressif S31 document is
+marked PRELIMINARY):
+- [S31-DS] *ESP32-S31 Series Datasheet* **pre-release v0.6**,
+  `documentation.espressif.com/esp32-s31_datasheet_en.pdf`
+- [S31-W1] *ESP32-S31-WROOM-1 & WROOM-1U Datasheet* **pre-release v0.5**,
+  `documentation.espressif.com/esp32-s31-wroom-1_wroom-1u_datasheet_en.pdf`
+- [S31-W3] *ESP32-S31-WROOM-3 & WROOM-3U Datasheet* **pre-release v0.7**
+- [S31-TRM] *ESP32-S31 Technical Reference Manual* **pre-release v0.2**
+- [IDF-RGB] ESP-IDF `latest` docs for esp32s31, *RGB Interfaced LCD*;
+  [IDF-COEX] *RF Coexistence* — `docs.espressif.com/projects/esp-idf/en/latest/esp32s31/…`
+- **Not published yet** (URL redirects): the ESP32-S31 *Hardware Design
+  Guidelines* and *SoC Errata*.
+
+#### 3.9.1 Module choice and availability (deliverable 1)
+
+| MPN | Antenna | Flash / PSRAM | Size (mm) | Fit here | Stock / price, 2026-12-11 |
+|---|---|---|---|---|---|
+| **ESP32-S31-WROOM-1U-N16R16V** (recommended for E) | U.FL ("first generation"; U.FL / MHF I / AMC compatible) | 16 MB quad / 16 MB octal in package | **18.0 × 20.5 × 3.2** | same zone as the S3-1U (18 × 19.2); the only 1U variant | **Not listed** at LCSC/JLC; Digi-Key 403, Mouser and Arrow gave no machine-readable result → **unverified** |
+| ESP32-S31-WROOM-1-N16R16V (footprint-compatible alternate) | PCB | as above | 18.0 × 25.5 × 3.1 | same pad pattern per [S31-W1] pin diagram; needs an antenna keepout instead of the flex | LCSC C55371224 listed, **stock 0** |
+| ESP32-S31-WROOM-3U-N16R16V | U.FL | as above | 22.0 × 24 × 3.5 | larger, different footprint: **not** an alternate | LCSC C9900343060, stock 0 |
+| ESP32-S31NRV16 (bare chip) | — | — | QFN-80 8 × 8 | chip-down: rejected (same reasoning as A) | LCSC C55601453 $5.80, stock 0; the lead saw the chip at Digi-Key/Mouser at about $4.4 sample |
+
+**Availability flag (all S31 parts):** no S31 module was seen in stock
+at any source we could read. LCSC lists the S31 family at stock 0; WROOM-1U
+is not listed at all. **NRND/EOL status:** none shown, which is expected
+for a new part. **Price:** the BOM uses **$7.00 at 10 / $6.00 at 100
+[estimate]**, based on the LCSC listings for WROOM-3-N16R16V ($6.08) and
+the bare NRV16 ($5.80), both at stock 0. The quality rule is met: maker
+datasheet, authorized channel. But the parts can't be bought today.
+
+#### 3.9.2 Datasheet facts (deliverable 2)
+
+| Item | Fact | Source |
+|---|---|---|
+| CPU | dual-core RISC-V up to 320 MHz + LP RISC-V | [S31-DS] |
+| Memory | 512 KB SRAM; PSRAM **in package only, 8-bit DDR at 250 MHz** (≈ 500 MB/s raw); flash external on dedicated SPI0/1 pins (no numbered GPIO lost); **two MSPI controllers, "concurrent access to flash and PSRAM"** | [S31-DS] §1, features |
+| GPIO | **54 on the module**: IO0–25, IO33–40, IO42–61 (no IO26–32, which are flash, and no IO41) | [S31-W1] pin table |
+| Straps | GPIO60/61 boot mode (both internal pull-up; 61 = 1 → SPI boot); GPIO60 also ROM log; **GPIO36 = VDD_SPI voltage** (must be 1 for 3.3 V flash with default eFuse); **GPIO37 = JTAG source, ignored with default eFuse**; strap hold 3 ms after CHIP_PU | [S31-DS] Ch. 3, Tables 3-4/3-7 |
+| Restricted (P3) | 33/34 USB Serial/JTAG; 54–57 JTAG (MTDO/MTCK/MTDI/MTMS); 58/59 UART0; 36/37/60/61 straps | [S31-DS] §2.3.4, Table 2-8 |
+| Reset state | **no pin has an output enabled or a pull-down at reset**; 60/61 pull-up; 33/34 USB pull-up; others IE only or floating | [S31-DS] Table 2-1 |
+| Reset glitches | **v0.6 has no glitch table** (the S3 datasheet has one) → [unverified]; the safety lines keep their 10 k pull-downs and the hardware ARM gate | — |
+| SDIO pins IO20–25 | separate VDDPST_SD domain from an internal LDO, **3.3 V after reset**, can be set to 1.8 V | [S31-DS] Table 2-11 |
+| LCD | LCD_CAM: 8/16/24-bit parallel; RGB / i8080 / MOTO6800; GDMA-AXI from internal or external memory. Clock source XTAL, PLL_F160M or APLL. **No maximum pclk in the datasheet or TRM**; [IDF-RGB] recommends **pclk < 40 MHz at 16-bit** (< 80 MHz at 8-bit). Dedicated IOMUX pads: DATA0–15 = 8–19, 33, 34, 35, 36; PCLK 40, DE 43, HSYNC 44, VSYNC 45. **The driver falls back to the GPIO matrix if any pin differs** | [S31-DS] Table 2-2; [S31-TRM] Ch. 24; [IDF-RGB] |
+| PSRAM bandwidth for 480×480 RGB565 | 60 Hz: 27.6 MB/s = **5.5 % of the 500 MB/s raw**; [IDF-RGB] says CPU and EDMA share the PSRAM bandwidth **half each**, so 11 % of the EDMA half; 30 Hz: 13.8 MB/s | [calculated] |
+| ADC | two 12-bit SAR ADCs, up to 16 channels; ADC2 works alongside Wi-Fi. **Not used**: the Gate 1 external ADS7953 stays (thresholds §8 unchanged) | [S31-DS] |
+| Supply | VDD33 3.0–3.6 V; **external supply ≥ 0.6 A** (S3 module: 0.5 A) | [S31-W1] Table 6-2 |
+| Radio current, peak at 3.3 V | Wi-Fi TX 11b 21 dBm **377 mA**, 11g 18 dBm 297, 11n HT20 MCS7 18 dBm 299, HT40 17 dBm 300; RX 110–117 (module 119.5 HT40). BLE 20 dBm 340, 11 dBm 225. 802.15.4 19 dBm 310, 13 dBm 230. **S3 for comparison: 11b 21 dBm 340, RX 88–91** | [S31-DS] Tables 5-5…5-8; [S31-W1] Table 6-4; S3 v2.2 Table 5-7 |
+| CPU current | modem-sleep, dual-core CoreMark: 91 mA at 320 MHz, 74 at 240 MHz; **S3** dual 128-bit at 240 MHz 91.7 mA → same class | [S31-DS] Table 5-9; S3 v2.2 Table 5-9 |
+| Sleep | light-sleep 1 mA (GPIOs Hi-Z, supplies on); deep-sleep 12 µA | [S31-DS] Table 5-10 |
+
+#### 3.9.3 Pin map (deliverable 3)
+
+Rules: the 9 safety lines go on **P2 HP-domain pins with no strap, LCD-IOMUX,
+JTAG, USB or UART function**; the RGB bus uses the LCD pads where it can.
+A pure-IOMUX RGB565 bus needs 33/34 (USB) and 36 (VDD_SPI strap), so **the
+bus goes through the GPIO matrix**. That works at 25 MHz, within [IDF-RGB]'s
+< 40 MHz at 16-bit, and the S3 has no LCD IOMUX at all. **Panel mode: HV**
+(Newhaven: HS + VS always used; DE ignored in HV mode).
+
+| GPIO | Signal | Dir | Ext. pull | Note |
+|---|---|---|---|---|
+| 42 / 46 / 47 / 48 | REQ_W1 / REQ_Y1 / REQ_G / REQ_M | out | 10 k down | safety; VDDPST_3; no strap, LCD, JTAG or USB function |
+| 49 / 50 / 51 / 52 / 53 | ARM_SET / WDI / CLR_GAP / RUN_HOLD / CLR_WDR | out | 10 k down | safety; VDDPST_3/4 |
+| 0 | AC_FAIL | in (IRQ) | per power-arch | LP GPIO: can wake from sleep; no 32 kHz crystal fitted |
+| 1 | CHG_INH | out | per power-arch | |
+| 4 / 5 / 6 | SPI3 SCK / MOSI / MISO (ADC + 165) | io | — | SCK/MOSI also clock the ST7701 9-bit init, write-only (as in D) |
+| 7 / 2 | ADC_CS / STAT_LD | out | 10 k up | |
+| 8–19, 35, 38, 39, 3 | RGB565 DATA0–15 | out | — | GPIO matrix; 33 Ω series arrays (MISC6) |
+| 40 / 44 / 45 | PCLK / HSYNC / VSYNC | out | — | the LCD pads |
+| 43 | DE (optional) | out | — | **spare** in HV mode |
+| 20 / 21 | I²C SDA / SCL | io | 2.2 k up | SHT45, OPT3001, **FT5426G touch (0x38)**; VDDPST_SD, 3.3 V after reset |
+| 22 | BL_PWM | out | 10 k down | LEDC |
+| 23 | BL_EN | out | 10 k down | ANDed with **WDO-not** (1G08): the backlight goes off on a watchdog reset |
+| 24 | PANEL_RST (ST7701 RESX) | out | 10 k down | also held low by WDO |
+| 25 | ST7701_CSX | out | 10 k up | |
+| 54 / 55 | TOUCH_RST / TOUCH_INT | out / in | 10 k down / 10 k up | JTAG pins; JTAG stays on USB by default eFuse, so these are free |
+| 56 / 57 | PIR_OUT / RECOVERY_BTN | in | — / 10 k up | |
+| 33 / 34 | USB D− / D+ | — | — | USB Serial/JTAG test pads |
+| 58 / 59 | UART0 TX / RX | — | — | TC2030 |
+| 61 / 60 | BOOT / ROM-log straps | strap | 10 k up | TC2030 |
+| 36 | VDD_SPI strap | strap | 10 k up | must be 1 at boot (3.3 V flash); **not used** |
+| 37 | spare | — | — | strap ignored with default eFuse |
+
+**Count:** Gate 1 needs 19 direct pins. The panel takes 19 (HV mode), panel
+and touch control take 4, and PIR, recovery and BL_EN take 3, for **45 in
+total**. Available: 42 P2 pins plus the 4 JTAG pins = 46.
+**Spare: GPIO43 and GPIO37 (2)**. No safety line sits on a strap or
+restricted pin. Compare D: 0 spare GPIO.
+
+#### 3.9.4 VA (deliverable 4) [calculated, §3.7 method]
+
+| Term | D | E | Basis |
+|---|---|---|---|
+| Panel at 300 cd/m² worst | +0.40 W | +0.40 W | §3.7 |
+| Display engine | BT817 +0.10 W | RGB stream from PSRAM **+0.08 W** [estimate, as B] | BRT_000302; — |
+| Radio bound (TX 100 % airtime, highest row) | S3 11b 21 dBm 340 mA (Gate 1 bound) | S31 11b 21 dBm **377 mA** → **+0.122 W** | [S31-DS] Table 5-5 |
+| CPU | Gate 1 60 mA | same class → 0 | Table 5-9 both |
+| **ΔP vs Gate 1** | +0.50 W | **+0.60 W** | |
+| **VA worst / typical** | 5.25 / 4.83 | **5.45 / 5.03** | 4.26 + 1.97 × ΔP |
+| − CHG_INH | 4.91 | 5.11 | |
+| Backlight cap ½ + CHG_INH | **4.45** | **4.65 — fails 4.5** | |
+| As above, with an **S31 TX cap**: no 11b, ≤ 17–18 dBm OFDM, BLE ≤ 11 dBm, 802.15.4 ≤ 13 dBm (highest row 300 mA) | — | 4.95 uncapped / **4.15** capped | firmware PHY limit |
+
+**Finding:** E is **0.20 VA worse than D** in every row. The cause is
+the S31's 11b 21 dBm row: 377 mA against the S3's 340 mA.
+- With the half-backlight cap that closes D (Q-E7), **E still fails
+  4.5 VA**.
+- E closes only with a firmware TX-power limit. Gate 1 §2.2 treats stack
+  caps as defence in depth only.
+- So E needs a lead ruling (**Q-E11**): accept a PHY TX-power limit as a
+  VA control, or re-run §2.2.
+
+Hold-up energy also rises: the TX term is +0.122 W, which adds
+**+0.15 J** over the 1.2 s ride-through (2.131 J) and **+0.07 J** over the
+0.6 s flash completion [calculated]. Gate 1 §4 must be re-run for E. Also
+unverified: the module's ≥ 0.6 A supply recommendation against the
+TPS61094 boost-mode output current.
+
+#### 3.9.5 Panel compatibility (deliverable 5)
+
+- **Newhaven NHD-4.0-480480AF-ASXP-CTP** [spec rev "-" 09/03/2025]:
+  - ST7701SN, configured over the 3-wire 9-bit SPI (CSX + SCL + SDA), then
+    RGB. Both DE mode and HV mode are supported, and **"PCLK, HS and VS …
+    must always be used by host controller"**.
+  - So DE-only (no sync) is ruled out for this panel; E uses HV mode.
+  - The ST7701S pixel format register (0x3A, VIPF) selects 16 bpp, which
+    matches IDF `data_width = 16`.
+  - The R/G/B-to-pin mapping for 16 bpp is set at schematic [unverified].
+- **Recommended timing:** HS total 790 (HFP 150, HBP 150, HS 10), VS total
+  530 (VFP 20, VBP 20, VS 10), **PCLK 25 MHz → 59.7 Hz**.
+  - 25 MHz is below the IDF < 40 MHz limit.
+  - Shorter porches (minimum 2) allow ≈ 16 MHz at 60 Hz if needed.
+- **Crystalfontz CFAF480480A0-040TC** [rev A0 2020-09-29]: ST7701S, RGB +
+  SPI init, 45-pin FPC.
+  - Same path as above; the second footprint as in D.
+  - LED string 15 V / 40 mA on the same TPS61169.
+- **Touch:** the FT5426G (Newhaven) sits on the MCU I²C at 0x38, with INT
+  and RST. In D it sat on the BT817 touch host.
+- **Firmware differences from D:**
+  - LVGL or `esp_lcd` with a PSRAM frame buffer replaces EVE display lists.
+  - The S31's separate flash and PSRAM MSPI controllers should remove B's
+    flash-write panel stall [datasheet claim; IDF behaviour unverified].
+  - The panel needs continuous refresh, so the MCU cannot light-sleep
+    while the screen is lit. The same was true of B.
+- **Stale image:** on WDO, BL_EN is gated off in hardware and PANEL_RST is
+  held low; the RGB stream stops with the MCU. Same effect as D's EVE_PD_N
+  rule.
+
+#### 3.9.6 Antenna and coexistence (deliverable 6)
+
+- **One RF path:** [IDF-COEX] says each ESP chip "has only one RF path",
+  shared by Wi-Fi, BLE and 802.15.4 with time-division arbitration.
+  - Wi-Fi STA + BLE: supported and stable.
+  - Wi-Fi + Thread/Zigbee end device: stable.
+  - Thread/Zigbee **router** with Wi-Fi: "C1, unstable". Espressif
+    recommends a two-SoC design for border routers.
+  - Gate 1 needs Wi-Fi + BLE only, so 802.15.4 is a bonus, not a
+    requirement.
+  - Because the radio is time-shared, the VA bound is the single highest
+    TX row (§3.9.4).
+- **Antenna:**
+  - The WROOM-1U uses ANT1 on U.FL; ANT2 needs Espressif ("contact us").
+  - The **Taoglas FXP73 flex on the inner left wall, with board copper at
+    x ≥ −33, is unchanged from §11.3**.
+  - The module is **1.3 mm longer** than the S3-1U. It still sits outside
+    the panel area in the right tall zone (20.3 mm band); hw-mechanical
+    to confirm.
+  - The certification antenna listed is a monopole (TFPD05H08750011).
+  - Using the flex is fine for a personal prototype; for any product
+    certification it is a permissive-change question [unverified].
+  - RF1 bench check as for D.
+
+#### 3.9.7 BOM delta and cost (deliverable 7)
+
+`bom_totals.py` on builder.mi, 2026-12-11 (§7 model; qty 2 added). The E
+module price is an [estimate].
+
+| Delta E vs D | qty 10 | qty 100 |
+|---|---|---|
+| − U40 ESP32-S3-WROOM-1U-N16R2 | −4.56 | −3.97 |
+| − U41 BT817Q-R | −4.49 | −4.34 |
+| − Y2 12 MHz crystal | −0.41 | −0.32 |
+| − MISC5 EVE passives | −0.40 | −0.30 |
+| + U40E ESP32-S31-WROOM-1U-N16R16V [est] | +7.00 | +6.00 |
+| + MISC6 RGB series arrays [est] | +0.30 | +0.20 |
+| **Net parts** | **−2.56** | **−2.73** |
+| Unique extended parts | 66 → 64 (−$6 per order) | |
+
+| Per unit | qty 1 | qty 2 | qty 10 | qty 100 |
+|---|---|---|---|---|
+| D board / all-in | 717.52 / 837.52 | 391.52 / 511.52 | 229.59 / 329.59 | 171.96 / 251.96 |
+| **E board / all-in** | **705.39 / 825.39** | **385.46 / 505.46** | **226.18 / 326.18** | **168.91 / 248.91** |
+
+Both are below $500 all-in only from the second unit on. At qty 2, E is
+$505 per unit against D's $512 (Q-C1 unchanged).
+
+#### 3.9.8 Risk table and recommendation (deliverable 8)
+
+| Risk | D (S3 + BT817) | E (S31 direct) |
+|---|---|---|
+| Document maturity | S3 v2.2 / module v1.8 released; BT817 v1.1 released | **all pre-release** (DS v0.6, module v0.5, TRM v0.2); **no HW design guidelines, no errata yet** |
+| Toolchain | IDF stable for S3; EVE driver in firmware | IDF **preview** target (v6.1); RGB, Wi-Fi and coex docs exist for esp32s31 |
+| MCU stock | S3-1U N16R2 LCSC 1269 (N16R8 9710, same footprint) | **none seen anywhere**; the 1U variant is not listed at LCSC |
+| Display chip stock | **BT817Q LCSC 0, authorized not retrievable**; fallback is a Crystalfontz BT817 module | none needed |
+| Single-source parts on the display path | BT817 (no capacitive-touch alternate) + crystal | none beyond the module; the WROOM-1 (PCB antenna) shares the footprint |
+| VA | 5.25 worst / **4.45 with the cap** (Q-E7) | 5.45 worst / **4.65 with the cap: fails** unless the TX cap is ruled (Q-E11) |
+| Hold-up energy | Gate 1 as approved | +0.15 J ride-through: re-run power-arch §4 |
+| Pins | 0 spare GPIO; 5 spare 165 bits | **2 spare**; no strap or restricted pin on a safety line; JTAG pins used for non-safety I/O |
+| Display path | frame memory in BT817 (Gate 1 property kept); EVE display-list firmware | PSRAM frame buffer (Gate 1 "own frame memory" property **not** kept, same as A/B); LVGL; 5.5 % PSRAM load; no flash stall [claimed] |
+| Parts count / cost | +VQFN-64, crystal, ~12 passives | simpler board; −$2.6 per unit at qty 10 |
+| Reset behaviour | S3 glitch table known | no glitch table yet; bench check |
+| Design risk overall | **medium** | **medium-high now** (maturity, stock, VA); **low-medium once released** |
+
+**Recommendation: keep D as the Gate 2 working design; do not switch to E
+yet.** E is the better architecture on paper:
+- fewer parts and no BT817 single source;
+- 2 spare pins;
+- 16 MB PSRAM with separate flash and PSRAM controllers;
+- the same panel and touch;
+- slightly cheaper.
+
+But today it is **not at least as good as D** on three counts, each
+checkable:
+1. **Stock.** No S31 module is purchasable from an authorized source we
+   could read. The 1U variant is not listed at all.
+2. **Maturity.** Every document is pre-release, and the HW design
+   guidelines and errata are unpublished.
+3. **VA.** 0.20 VA worse, and it fails 4.5 VA with the backlight cap that
+   closes D (Q-E11).
+
+**Switch to E when all three clear:**
+- WROOM-1U-N16R16V is in stock at an authorized distributor;
+- the HW design guidelines and errata are published, with no blocker for
+  this pin map;
+- the lead rules on VA (a TX-power limit as a VA control, or a re-run of
+  §2.2/§4 with S31 currents).
+
+The panel, FFC, touch, backlight and every non-MCU block are common to D
+and E, so a switch changes only the MCU/display sheet. Note that D's own
+BT817 stock is also unverified (Q-E8). If BT817 can't be bought and the
+S31 becomes available first, E is the way out, ahead of the Crystalfontz
+module.
+
 ## 4. ESP32-S3 GPIO map (option D)
 
 Module ESP32-S3-WROOM-1U-N16R2 [datasheet: WROOM-1/1U v1.8, S3 v2.2
@@ -452,11 +709,20 @@ the low-limit thermostat.
 | Option | Qty | Parts | of which estimate | Fab + asm | **Board / unit** | Enclosure | Low-limit | **All-in / unit** |
 |---|---|---|---|---|---|---|---|---|
 | **D (recommended)** | 1 | 345.00 (2 boards) | 8.39 | 372.52 | **717.52** | 40 | 80 | **837.52** |
+| **D** | 2 | 202.76 | 4.20 | 188.76 | **391.52** | 40 | 80 | **511.52** |
 | **D** | 10 | 176.31 | 3.65 | 44.46 | **229.59** | 20 | 80 | **329.59** |
 | **D** | 100 | 155.10 | 2.50 | 9.10 | **171.96** | 10 | 70 | **251.96** |
-| A | 1 / 10 / 100 | 350.49 / 178.70 / 156.32 | | | 729.59 / 232.99 / 173.59 | | | 849.59 / 332.99 / 253.59 |
-| B | 1 / 10 / 100 | 334.32 / 171.67 / 150.42 | | | 703.74 / 224.37 / 166.96 | | | 823.74 / 324.37 / 246.96 |
-| C (placeholder) | 1 / 10 / 100 | 292.33 / 136.47 / 112.71 | | | 652.57 / 186.42 / 127.19 | | | 772.57 / 286.42 / 207.19 |
+| **E** (S31; module price [estimate]) | 1 | 339.11 (2 boards) | 24.26 | 366.28 | **705.39** | 40 | 80 | **825.39** |
+| **E** | 2 | 199.82 | 12.13 | 185.64 | **385.46** | 40 | 80 | **505.46** |
+| **E** | 10 | 173.75 | 10.55 | 43.74 | **226.18** | 20 | 80 | **326.18** |
+| **E** | 100 | 152.37 | 8.40 | 8.92 | **168.91** | 10 | 70 | **248.91** |
+| A | 1 / 2 / 10 / 100 | 350.49 / 205.51 / 178.70 / 156.32 | | | 729.59 / 397.56 / 232.99 / 173.59 | | | 849.59 / 517.56 / 332.99 / 253.59 |
+| B | 1 / 2 / 10 / 100 | 334.32 / 197.42 / 171.67 / 150.42 | | | 703.74 / 384.63 / 224.37 / 166.96 | | | 823.74 / 504.63 / 324.37 / 246.96 |
+| C (placeholder) | 1 / 2 / 10 / 100 | 292.33 / 156.94 / 136.47 / 112.71 | | | 652.57 / 339.57 / 186.42 / 127.19 | | | 772.57 / 459.57 / 286.42 / 207.19 |
+
+**Qty 2** = one order of two assembled boards, both completed as units
+(two panels, two antennas); all order-level fees split over two. Shipping
+is $45 for that order [estimate].
 
 **Model assumptions [estimate; no quote requested]:** JLCPCB. Main board
 4-layer ENIG 94.6 × 82.6 mm, plate board 2-layer 52 × 30 mm. Order-level:
@@ -748,6 +1014,26 @@ face is 101–109 mm (P40 class). Q-M4.
   unique extended parts, or a different assembler.
 - **Low-limit:** provisional A19, unverified; checked before fabrication.
 - Q-E5 and Q-E6: accepted (no action).
+- **Q-E11 (option E VA):** the S31's 11b 21 dBm row is 377 mA against the
+  S3's 340 mA, so E is 5.45 VA worst and 4.65 VA with the half-backlight
+  cap + CHG_INH, which fails 4.5 VA. It closes (4.15 VA) only with a
+  PHY TX-power limit: no 11b, OFDM ≤ 17–18 dBm, BLE ≤ 11 dBm,
+  802.15.4 ≤ 13 dBm. Gate 1 treats stack caps as defence in depth only.
+  - Rule: either accept a TX-power limit as a VA control for E, or re-run
+    power-arch §2.2 and §4 with S31 currents. Hold-up adds +0.15 J over
+    the ride-through.
+  - Also unverified: the TPS61094 boost-mode current against the
+    module's ≥ 0.6 A supply recommendation.
+- **Q-E12 (option E switch):** keep D for the schematic. Switch to E when
+  three things are true:
+  - WROOM-1U-N16R16V is stocked at an authorized distributor;
+  - the S31 HW design guidelines and errata are published;
+  - Q-E11 is ruled.
+  Someone with browser access should check Digi-Key, Mouser and Arrow for
+  the S31 modules; automated retrieval failed.
+  - E also gives up the Gate 1 "display has its own frame memory"
+    property: the frame buffer is in PSRAM, as in A and B. Please confirm
+    that is acceptable if E is adopted.
 
 Cross-discipline (hw-mechanical via the lead):
 
@@ -787,6 +1073,14 @@ NHD-4.3-480272EF-ASXP-CTP spec, NHD-4.3-800480FT-CSXP-CTP spec rev 8
 CFA480480E0-040Tx family (2025-01-29), CFA800480E0-043SC (doc 5201),
 CFAF480272H0-043SC (doc 4930). Winstar IPS TFT catalogue table (maker web
 only).
+
+**Option E (v0.2):** Espressif ESP32-S31 Series Datasheet pre-release v0.6;
+ESP32-S31-WROOM-1 & WROOM-1U pre-release v0.5; ESP32-S31-WROOM-3 &
+WROOM-3U pre-release v0.7; ESP32-S31 TRM pre-release v0.2; ESP-IDF `latest`
+esp32s31 docs *RGB Interfaced LCD* and *RF Coexistence*. Newhaven
+NHD-4.0-480480AF-ASXP-CTP spec re-read for RGB mode and recommended timing.
+**Not available:** S31 Hardware Design Guidelines and SoC Errata (URLs
+redirect, not published).
 
 **Not retrieved:** Bridgetek site (BT817 obtained via Crystalfontz), Riverdi, Focus LCDs, Raystar catalogues, Winstar datasheets, Panasonic PIR
 and EEUFR, Alps SKRT, Taoglas FXP73, Molex 1461530050, Mill-Max drawings,
