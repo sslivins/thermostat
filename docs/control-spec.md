@@ -1,4 +1,4 @@
-# Control specification (draft v13.1)
+# Control specification (draft v13.2)
 
 Firmware control behaviour for the DIY thermostat (issue #1, Gate 1). Owner:
 hw-firmware. Status: draft for the full Gate 1 review.
@@ -35,6 +35,13 @@ comments 7605954925, 7606133185) and UX v10.3 N3/N4:
   rule (§1.4, §2.4);
 - A20 renamed "Heat wire powered from outside", HA entity
   `binary_sensor.<name>_w1_external` (N3); `R_ADMISSION` (N4).
+
+**v13.2 (2026-12-10 Pacific)** adopts electronics' Q-W2 answer (power
+v7.2.1, `docs/power72` @ 341c287, §9.1): a swap and a calling low-limit
+read the same at the probe on a W1-only install. Two or more loaded
+terminals `full` is a swap; a single `full` terminal is still
+`F_RC_SWAPPED` by default, and is resolved as outside power when it later
+reads `off` (§2.3.2 "Resolving a single-terminal `F_RC_SWAPPED`").
 
 No **(prov)** names remain. v12.1–v12.5 are in git history (2d2b2e5).
 
@@ -542,7 +549,7 @@ Results (the master's response is in §2.3.2):
 |---|---|---|---|
 | 1 | `ARM` = 0 (POR, WDO, brown-out, `HOLD_TRIP`), or `ARM` = 1 not yet proven this boot (software reset, §5.5) | 0; left only through admission (row 8) | `open{arm}` |
 | 2 | `power` = `shutdown` | 0 | `open{ac_loss}` |
-| 3 | **Persisted or active:** Y1 `stuck_on`/`unresolved`; `F_STUCK_ON_UNKNOWN`; `F_RC_SWAPPED` | 0 until the installer clears it (lead). **This also stops W1 heat**; accepted, alarm with the E-code | `open{fault}` |
+| 3 | **Persisted or active:** Y1 `stuck_on`/`unresolved`; `F_STUCK_ON_UNKNOWN`; `F_RC_SWAPPED` | 0 until the installer clears it (lead), except a single-terminal `F_RC_SWAPPED` that firmware resolves (§2.3.2). **This also stops W1 heat**; accepted, alarm with the E-code | `open{fault}` |
 | 4 | Persisted or active W1 `stuck_on`/`unresolved` | 0, **except** `heat_on_master` (below) | `open{fault}` / `closed{heat_on_master}` |
 | 5 | Master closed and `sense` unqualified for > `T_WIN`, or E5/E6 | 0 | `open{fault}` |
 | 6 | E7 `stuck_open` | 0 (keep commanding open) | `open{fault}` |
@@ -610,7 +617,7 @@ the W1 timers, `NOT_CALLING` when heat is not wanted. HA `hvac_action` =
 
    | # | Reading | Result |
    |---|---|---|
-   | a | Q_M has not closed this boot, and **every** configured loaded terminal `full` | `F_RC_SWAPPED` (E10 `rc_swapped`), persisted; no close |
+   | a | Q_M has not closed this boot, and **every** configured loaded terminal `full` | `F_RC_SWAPPED` (E10 `rc_swapped`), persisted; no close. **Two or more** terminals: `swap` = `certain` (a low-limit feeds only W1). **One** terminal (W1-only install, or the only loaded one): `swap` = `single`; it cannot be told from outside power at the probe (power v7.2.1: `TS_RHSW` reads `PROBE` either way), resolved below |
    | b | `TS_RHSW` `off` on either polarity, not explained by a known W1 short (above) | **`F_STUCK_ON_UNKNOWN`** (E11), persisted; no close. Hardware cannot say which output; with one configured terminal firmware names it, otherwise the installer finds it with a meter |
    | c | `TS_RHSW` powered, a terminal `full` | `F_BACKFEED` on that terminal (`unresolved`, row 3/4); no close |
    | d | `TS_RHSW` powered, no terminal `full` | `F_MASTER_SHORT` (E7 `stuck_closed`, degraded); go on to step 5 (closing a shorted switch changes nothing) |
@@ -618,6 +625,33 @@ the W1 timers, `NOT_CALLING` when heat is not wanted. HA `hvac_action` =
    | f | `TS_RHSW` = `PROBE`, a terminal `half_*` | `F_SENSE_HW` (E5); no close |
    | g | Any `ambiguous` | no close; re-read each window; after 2 s `F_SENSE_AMBIG_x`, handled as `unresolved` on W1/Y1 (G: alarm, ignored for the close) |
    | h | `TS_RHSW` = `PROBE`, every other terminal `off`/`open` (or `external`) | step 5 |
+
+   **Resolving a single-terminal `F_RC_SWAPPED`** (power v7.2.1 Q-W2,
+   lead). With R and C swapped, the terminal's load ties it to the "R"
+   label, so it can never read `off`. While `swap` = `single` is set, the
+   master stays open and firmware classifies that terminal every window.
+   Once it reads **`off`** (not `open`) for one full window with
+   `AC_FAIL` = 0 and sense qualified, firmware:
+   1. clears `F_RC_SWAPPED` itself (no installer clear needed) and logs
+      the result;
+   2. attributes the event. If no reset, power loss, `open` reading on
+      that terminal or wiring-check edit has happened since the fault was
+      raised, it was **outside power**. On W1 that is the external W1 feed:
+      A20 `LOW_LIMIT_CALLING`, with `since` = when the fault was raised and
+      `until` = now, written to the low-limit record. On Y1 or G it is
+      E2/E3 `ext_energised` history. Otherwise it was "**wiring changed or
+      outside power ended**" (no attribution);
+   3. runs the normal admission (row 8): persisted-fault gate, Y1 min-off,
+      then a **fresh pre-close probe**. Only that probe closes the master.
+      If the terminal reads `full` again, the probe runs its rules from
+      scratch (Q_M has not closed, so a single `full` terminal is
+      `F_RC_SWAPPED` again).
+
+   The check also runs at boot from the persisted record, where the reset
+   makes the result "wiring changed or outside power ended". A terminal
+   that stays `full` keeps the default (master open, E10). That costs
+   nothing either way: with a swap no call can work, and with a low-limit
+   the furnace is already being called.
 
    The probe energises nothing: ≤ 3.2 µA into a load (≤ 4.7 µA with the TS
    string), under every pickup threshold (power §5.7). It takes ≈ 0.25 s.
@@ -1345,7 +1379,7 @@ Power v7.2 fault names (§6 FM rows) map to codes:
 | … Y1 stays `full`, `TS_RHSW` = `PROBE` | Outside feed on the compressor. Master re-closed; W1 blocked while `TS_Y1` is `full`/`half_*` and 3 cycles after; G available (Q-E8) | `F_EXT_ENERGISED_Y1` → E2 `ext_energised` (alarm, INSTALLER) |
 | … G stays `full`, `TS_RHSW` = `PROBE` | Outside feed on the fan (check deferred until no W1/Y1 call; `F_G_UNREQUESTED` meanwhile). Master re-closed; G `FAULTED` | `F_EXT_ENERGISED_G` → E3 `ext_energised` (channel, INSTALLER) |
 | **Pre-close probe** (§2.3.2 step 4): `TS_RHSW` `off` | No close; persisted | `F_STUCK_ON_UNKNOWN` → **E11** (untrustworthy, INSTALLER) |
-| … every configured loaded terminal `full` before the first close | No close; persisted | `F_RC_SWAPPED` → E10 `rc_swapped` |
+| … every configured loaded terminal `full` before the first close | No close; persisted; `single` is resolved by firmware when the terminal reads `off` (§2.3.2) | `F_RC_SWAPPED` → E10 `rc_swapped` (`swap` = `certain`/`single`) |
 | … `TS_RHSW` powered, no terminal `full` | Close goes ahead (no effect) | `F_MASTER_SHORT` → E7 `stuck_closed` |
 | **Proof close** finds a terminal newly powered that read `open` at the probe | Master reopened at once; energised ≤ `T_PROOF`, only into a load the probe could not see | `F_STUCK_ON_x` (persisted) |
 | **Daily master test:** once per 24 h of op_time at a no-call moment, `REQ_M` = 0 for 1 s; `TS_RHSW` must enter `PROBE` | Outputs still work; the master can no longer cut a shorted switch | `F_MASTER_SHORT` → E7 `stuck_closed` (degraded) |
@@ -1412,7 +1446,7 @@ hw-ux owns the wording.
 | E7 | Master switch fault, kind `stuck_open` (`F_MASTER_OPEN`, untrustworthy) / `stuck_closed` (`F_MASTER_SHORT`, degraded) | per kind | alarm |
 | E8 | Installer configuration invalid | untrustworthy → safe mode | alarm |
 | E9 | Safe mode | untrustworthy | alarm |
-| E10 | Commissioning / wiring, kind ∈ {`absent` (R–C), `rc_swapped` (`F_RC_SWAPPED`, "R and C appear swapped. Nothing will run until the wiring is fixed", persisted), `no_wire_seen`, `wire_seen_not_set_up`, `energised_idle`, `wiring_changed`, `observation`} | untrustworthy | alarm |
+| E10 | Commissioning / wiring, kind ∈ {`absent` (R–C), `rc_swapped` (`F_RC_SWAPPED`, persisted; `swap` = `certain`: "R and C appear swapped. Nothing will run until the wiring is fixed"; `swap` = `single`: "R and C may be swapped, or the heat wire is powered from outside" (power v7.2.1; wording for Y1/G-only installs uses that wire's name)), `no_wire_seen`, `wire_seen_not_set_up`, `energised_idle`, `wiring_changed`, `observation`} | untrustworthy | alarm |
 | E11 | `F_STUCK_ON_UNKNOWN`: "An output is stuck on. All equipment is switched off. Service needed." Found by the pre-close probe; channel unknown (named only if one terminal is configured); persisted; blocks the master like a Y1 short | untrustworthy | alarm |
 
 **Re-arm per code** (F9; §5.1 classes):
@@ -1426,7 +1460,7 @@ hw-ux owns the wording.
 | E6 | INSTALLER |
 | E7 | `stuck_open`, `stuck_closed`: INSTALLER |
 | E8, E9 | INSTALLER |
-| E10 | INSTALLER (finishing the wiring or equipment check clears it; `rc_swapped` needs a passing probe) |
+| E10 | INSTALLER (finishing the wiring or equipment check clears it; `rc_swapped` needs a passing probe; `single` also clears itself, §2.3.2) |
 | E11 | INSTALLER, after a passing pre-close probe |
 
 Every E-code screen and HA alert follows the §2.3 wording: "all outputs
@@ -2052,7 +2086,13 @@ sense; no `WDO_SEEN`, the positive attribution is `WDT_RST` ∧ `V_DRV_PG` ∧
     **pre-close probe, every rule a–h** (`F_RC_SWAPPED`,
     `F_STUCK_ON_UNKNOWN`, `F_BACKFEED`, `F_MASTER_SHORT`, external,
     `F_SENSE_HW`, `ambiguous` retry, close) and that it runs before every
-    `REQ_M` rising edge including re-close after a check; no output
+    `REQ_M` rising edge including re-close after a check; **Q-W2:** two
+    or more `full` → `swap` = `certain`, one → `single`; a `single` terminal
+    reading `off` clears the fault, attributes outside power (W1 → A20
+    and the low-limit record) only with no reset, power loss, `open`
+    reading or wiring edit in between, then admits through a fresh probe;
+    one reading `full` again → `F_RC_SWAPPED` again; a `certain` swap never
+    clears itself; no output
     request at any probe step; `TS_RHSW` not `full` at the proof → E7
     `stuck_open`; G `stuck_on` and every `external` → closed.
 23. **External attribution (false and ambiguous evidence):** outside power
@@ -2115,10 +2155,11 @@ check, site low-limit test) needs Stefan's authorization per site.
 | Q-B2 | BLE encryption | Stefan |
 | R10 | Calibration record and bench tool for TH2/TH3 | firmware (Gate 4), bench plan |
 | Q-M2 | **Site check:** does the Mercer Island condenser have its own anti-short-cycle delay? Default (lead): no contactor dropout on missed notches (≤ 3.3 ms); bench P3b verifies; fallback DEAD 2.2 ms or an MI cooling hold (§3.7) | Stefan |
-| Q-W2 | With R and C swapped, does `TS_RHSW` read powered at the probe? If so, `F_RC_SWAPPED` can also require `TS_RHSW` ≠ `PROBE`, which separates it from a low-limit calling on a W1-only install at first boot. Until answered, that case reads `F_RC_SWAPPED` (blocks; nothing else would run anyway) | electronics |
+| Q-W3 | The single-terminal `F_RC_SWAPPED` rule also resolves a lone Y1 or G that later reads `off` (the same physics: a swapped load can never read `off`). The lead's ruling named W1. Confirm that Y1/G may use it, or restrict it to W1 | lead |
 
 Resolved in v13.1: **Q-M1** (lead ruling 7605954925; firmware keeps the
 wait until T5/S2 prove the probe, §2.3.2) and **Q-W1** (power v7.2).
+Resolved in v13.2: **Q-W2** (power v7.2.1; §2.3.2).
 
 - **Fan-only timer:** v12 has none (fan-only runs until stopped); adding one depends on Stefan's answer to UX Q2.
 
@@ -2141,8 +2182,11 @@ wait until T5/S2 prove the probe, §2.3.2) and **Q-W1** (power v7.2).
    output faulty") and `ambiguous` (`F_SENSE_AMBIG_x`). `F_STUCK_ON_x`
    carries a class; the text is the same for a half-wave.
 3. New **E11** `F_STUCK_ON_UNKNOWN` ("An output is stuck on. All equipment
-   is switched off. Service needed."); E10 kind `rc_swapped` ("R and C
-   appear swapped. Nothing will run until the wiring is fixed."); A6 now
+   is switched off. Service needed."); E10 kind `rc_swapped` with `swap`
+   = `certain` ("R and C appear swapped. Nothing will run until the wiring
+   is fixed.") or `single` ("R and C may be swapped, or the heat wire is
+   powered from outside"; clears itself when the wire reads off, then A20
+   history and the low-limit record; v13.2); A6 now
    carries `F_SUPPLY_LOW` ("24 V supply abnormal. Check the C wire.") at
    18.7 VAC; wiring check R–C results gain `swapped`.
 4. `master` gains `probing`. **N4:** the start-up wait (≤ 5 min on the
