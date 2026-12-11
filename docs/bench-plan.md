@@ -1,4 +1,8 @@
-# Bench plan: rev A C-powered thermostat, solid-state outputs and hold-up (draft v8)
+# Bench plan: rev A C-powered thermostat, solid-state outputs and hold-up (draft v8.1)
+
+**v8.1:** matched to arch v7.1. F2 splits G (alarm only, master stays closed)
+from Y; T3 expects the master to re-close on outside power and W1 to be
+blocked while Y1 is live; new W8 for the WDT_RST latch.
 
 Status: **Gate 1, v8: a rewrite** for power-architecture v7 (conventional
 solid-state, issue #1 comment 7604882437). v7.1 (`2f52a28`) is history.
@@ -210,6 +214,7 @@ T_C_LOST, the TS bands and the fault table at boot. They must match `arch_rev`.
 | W4 | 8 h normal operation, edge spacing logged | every edge 950–1300 ms; 0 WDO |
 | W5 | Boot self-test misses one kick | WDO observed; ARM refused until pass |
 | W6 | Contract corners: spacing 950 ms and 1300 ms, pulse width 10 µs and 100 µs, 1000 kicks each | 0 WDO |
+| W8 | **WDT_RST latch (HD-3):** (a) cold power-up; (b) CPU halted → WDO; (c) boot self-test; (d) CLR_WDR floating and pulsed; (e) CLR_WDR toggled 1 kHz during a call | (a) reads 0 (record the TPS3430 start-up WDO state); (b) reads 1 after reboot, also across 10 s in reset; (c) set, then cleared by firmware; (d) floating does not clear, a pulse does; (e) no output effect, no ARM change |
 | W7 | **Panel blanking (UX v10):** "Calling for heat" displayed, then CPU halted | backlight off ≤ 100 ms after WDO; the panel held in reset; after reboot the backlight stays off until a fresh frame is drawn; the stale screen is never visible (video) |
 
 ### 6.5 Output faults (F, arch §6)
@@ -217,7 +222,8 @@ T_C_LOST, the TS bands and the fault table at boot. They must match `arch_rev`.
 | ID | Fault (FX-SH) | Pass |
 |---|---|---|
 | F1 | Jumper across Q_W at idle, Q_M closed (FM1); repeat during a Y call | `F_STUCK_ON_W1`; **Q_M opens ≤ 1.5 s** from jumper close (firmware ≈ 1 s + guard); all terminals off; during the Y call: Y dropped, **W1 + Y1 overlap measured and ≤ 1.5 s** |
-| F2 | Jumper across Q_Y, then Q_G (FM2, FM3); each EN forced high (FM9) | as F1 for that terminal |
+| F2 | (a) Jumper across Q_Y (FM2); EN_W/EN_Y forced high (FM9) | as F1 for that terminal |
+| F2b | Jumper across Q_G (FM3) at idle, then during heat and cool calls; EN_G forced high | `F_G_UNREQUESTED` ≤ 1.5 s; **Q_M stays closed** during the calls (heat/cool uninterrupted, FX-CM); the discrimination test runs only once no call is active → `F_STUCK_ON_G`; Q_M re-closed afterwards |
 | F3 | Jumper across Q_M (FM4); run the daily master test | `F_MASTER_SHORT`; outputs still work |
 | F4 | Gate of each switch held off, then V_DRV forced off, during its call (FM10) | `F_NO_OUTPUT_x` ≤ 1.5 s; V_DRV_PG = 0 for the V_DRV case |
 | F5 | TVS shorted across Q_Y (FM19) | as F2 |
@@ -231,7 +237,7 @@ T_C_LOST, the TS bands and the fault table at boot. They must match `arch_rev`.
 |---|---|---|
 | T1 | Idle ratio r per terminal: loaded (FX-C1–C3, FX-E1–E4), open (FX-H open-link), FX-E5; Q_M closed; at 20 and 30 VAC | loaded < 10 %; open 20–75 %; the measured bands are recorded and the firmware thresholds confirmed or changed at Gate 2 |
 | T2 | Each terminal on: r > 85 % | — |
-| T3 | **Master open:** Q_M opened by firmware; FX-LL closed vs a jumper across Q_W | FX-LL: TS_W1 stays > 85 % → `LOW_LIMIT_CALLING`; jumper: TS_W1 ≤ 85 % → `F_STUCK_ON_W1`. Repeat for Y1 and G with an external R jumper → `F_EXT_ENERGISED_x` |
+| T3 | **Master open:** Q_M opened by firmware; FX-LL closed vs a jumper across Q_W; then an external SRC-R jumper to Y1, then to G | FX-LL: TS_W1 stays > 85 % → `LOW_LIMIT_CALLING`, Q_M re-closed; jumper across Q_W: TS_W1 ≤ 85 % → `F_STUCK_ON_W1`, Q_M stays open. Y1 external: `F_EXT_ENERGISED_Y1`, **Q_M re-closed**, a heat request is **refused while TS_Y1 > 85 %** and for 300 ms after the jumper is removed (W1 never energised, FX-RC); G still works. G external: `F_EXT_ENERGISED_G`, Q_M re-closed, heat and cool work |
 | T4 | Commissioning wiring check over the FX-H miswires: G unwired (Sun Peaks config), W1/Y1 swapped, a call wire on C, R/C swapped | each gives the arch §5.7 / FM26 result; no terminal energised unexpectedly |
 
 ### 6.7 Thermal (TH)
@@ -260,10 +266,10 @@ T_C_LOST, the TS bands and the fault table at boot. They must match `arch_rev`.
 
 ## 7. Coverage of arch §6
 
-FM1 F1; FM2/3/9 F2; FM4 F3; FM5 L4; FM6 L2; FM7 L1; FM8 L3; FM10 F4; FM11
+FM1 F1; FM2/9 F2; FM3 F2b; FM4 F3; FM5 L4; FM6 L2; FM7 L1; FM8 L3; FM10 F4; FM11
 W1/W7; FM12 W5; FM13 B3; FM14 W3; FM15/16 P7; FM17/18 P7; FM19 F5; FM20 S4
 (clamp margin; no in-service test); FM21 F7; FM22 T1/T4; FM23 F8/LL1; FM24
-P8; FM25 P9; FM26 T4; FM27 F6.
+P8; FM25 P9; FM26 T4; FM27 F6; FM28 T3; FM29 W8.
 
 ## 8. Stop conditions (stop, de-energise, record)
 

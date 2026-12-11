@@ -1,4 +1,12 @@
-# Power architecture: C-powered thermostat, solid-state outputs (v7)
+# Power architecture: C-powered thermostat, solid-state outputs (v7.1)
+
+**v7.1 (lead rulings, 2026-12-10):**
+
+- FM3, G stuck on: alarm only; the master stays closed (§6).
+- Y1 powered from outside: the master re-closes after the discrimination
+  check, and firmware blocks W1 while TS_Y1 is live (§5.7, FM28).
+- HD-3: a readable watchdog-reset latch, WDT_RST (§5.6).
+- 12 F confirmed (§3.2).
 
 Status: **Gate 1, v7: a rewrite, not a patch.** It follows the rescope ruling
 (issue #1 comment 7604882437), the lead's v7 brief, and two later rulings: the
@@ -61,7 +69,7 @@ watchdog, an AC-loss cut-off and per-terminal sense fits the budget easily:
 - Freeze protection is the firmware frost floor plus an external mechanical
   low-limit that works with the thermostat dead or removed.
 
-Residual risks are listed in §6. The largest: a shorted output switch runs
+Residual risks are listed in §6. The largest: a shorted W1 or Y1 switch runs
 its equipment until firmware detects it (≈ 1 s) and opens the master.
 
 ## 2. Input stage and budget
@@ -222,18 +230,17 @@ E_rail is energy on V_SYS. E_cell = E_rail / 0.85 (η_boost [estimate]).
 | Cell (S15) | Size | Usable, worst case | vs need 5.83 J | vs target 7.29 J |
 |---|---|---|---|---|
 | 10 F SCCS30B106SRB | Ø10 × 30 mm | 6.19 J | × 1.06 | **fails** |
-| **12 F SCCS30B126SRB (proposed)** | **Ø10 × 30 mm** | **7.43 J** | **× 1.27** | **× 1.02, passes** |
+| **12 F SCCS30B126SRB (chosen)** | **Ø10 × 30 mm** | **7.43 J** | **× 1.27** | **× 1.02, passes** |
 | 15 F SCCT30B156SRB | Ø12.5 × 30 mm | 9.28 J | × 1.59 | × 1.27 |
 
-**Proposal: 12 F, in the same can as 10 F.**
+**Chosen: 12 F, in the same can as 10 F (lead ruling, v7.1).**
 
 - 10 F covers the need only with a 6 % margin at end of life and 0 °C.
   Shortening the publish window to 4 s does not fix that: it still fails the
   target (6.26 J needed vs 6.19 J).
-- The lead's "about 10 F" is an overridable default. If 10 F is wanted, the
-  cost is the margin, not safety: an empty cell loses only the last gasp,
-  never the safe state.
-- **Lead decision.**
+- 10 F would have cost margin, not safety: an empty cell loses only the last
+  gasp, never the safe state.
+- **Decided: 12 F** (lead, v7.1).
 
 **Peak check:**
 
@@ -389,11 +396,14 @@ continues into the TVS.
 **Master switch: required (lead ruling).**
 
 - **Firmware command (REQ_M).** In normal operation REQ_M is held on while
-  ARMed, whether or not a call is active. Firmware drops it on a stuck-on
-  detection or for the daily master test (§5.7).
+  ARMed, whether or not a call is active. Firmware drops it on a stuck-on W1
+  or Y1, briefly for the discrimination test, and for the daily master test
+  (§5.7).
 - **ARM loss** opens it in hardware: WDO, V_SYS supervisor or HOLD_TRIP.
-- **What it bounds.** A single shorted Q_W, Q_Y or Q_G, or a stuck driver or
-  EN line, is ended ≤ 1 s after detection (§6).
+- **What it bounds.** A single shorted Q_W or Q_Y, or a stuck driver or EN
+  line on W1/Y1, is ended ≤ 1 s after detection (§6). A shorted Q_G could be
+  bounded the same way, but by the v7.1 ruling it is alarm only: the fan keeps
+  running so heat and cool stay available (FM3).
 - **What it does not bound.** A shorted Q_M is caught by the daily test, not
   ended. Q_M plus an output both shorted is a double fault (§6).
 
@@ -504,6 +514,26 @@ The **firmware interlock** is the second layer:
   - WDO must reset the MCU within tWDU;
   - on reboot, reset reason plus flag = pass; otherwise `F_WDT_SELFTEST`;
   - ARM is refused until the test passes.
+- **Watchdog-reset latch WDT_RST (HD-3, v7.1).** It tells firmware, and HA
+  after the fact, that the last reset came from the hardware watchdog.
+  - **Part:** a second 74LVC1G74-class flip-flop [candidate], powered from
+    V_SYS, so it survives the MCU reset (V_SYS stays up through a WDO reset).
+  - **Set:** asynchronously by WDO = 0 (preset, dominant while WDO is low).
+  - **Clear:** a rising edge on a new GPIO **CLR_WDR** clocks in D = 0. The
+    pin has a 10 kΩ pull-down, so a floating pin cannot clear it.
+  - **Power-on:** an RC on the flip-flop's CLR input resets it at POR, so a
+    cold start reads 0. If WDO asserts during the TPS3430 start-up, a cold
+    start would read 1. Gate 2 confirms the TPS3430 start-up WDO state
+    [datasheet check: S19]; firmware also cross-checks the ESP32 reset
+    reason.
+  - **Read:** bit 0 of a second 74HC165 cascaded on the same STAT_LD/SPI
+    (its QH into the first one's SER). No extra read pin.
+  - **Firmware:** read the status at boot, record the cause, then pulse
+    CLR_WDR. The boot self-test sets it on purpose: firmware clears it after
+    the test passes.
+  - **No safety role.** WDT_RST feeds nothing in the lockout or ARM logic.
+    CLR_WDR has no path to ARM, the REQ inputs or the drivers. A stuck
+    latch only misreports the reset cause.
 
 ### 5.7 Terminal sense (TS_W1, TS_Y1, TS_G, TS_RHSW)
 
@@ -544,17 +574,30 @@ open-terminal band from the fitted capacitances, and bench T1 confirms them.
 
 **Discrimination test.** Firmware runs it when TS_x > 85 % with REQ_x = 0:
 
-1. Drop REQ_Y1 if x = W1.
+1. Drop the opposing call first:
+   - x = W1: drop REQ_Y1;
+   - x = Y1: drop REQ_W1 (v7.1 ruling: W1 is blocked while TS_Y1 is live);
+   - x = G: **defer the test to a moment with no W1/Y1 call** (FM3 is alarm
+     only, so there is no reason to interrupt a heat or cool call). The alarm
+     is raised at once as `F_G_UNREQUESTED`, refined to the class below when
+     the test runs.
 2. Open the master (REQ_M = 0) and wait 300 ms.
 3. Re-read TS_x:
-   - **still > 85 %:** the terminal is powered from outside.
+   - **still > 85 %:** the terminal is powered from outside. **Re-close Q_M
+     in every case** (v7.1).
      - For W1: `LOW_LIMIT_CALLING` (expected when the mechanical low-limit
-       closes, §7). Re-close Q_M, hold Y off while it lasts, alert.
-     - For Y1 or G: `F_EXT_ENERGISED_x` (a miswire or a foreign source). Hold
-       the master open and alert the installer.
+       closes, §7). Hold Y off while it lasts, alert.
+     - For Y1: `F_EXT_ENERGISED_Y1` (a miswire or a foreign source). Alert
+       the installer. **Firmware blocks W1 while TS_Y1 > 85 %** (and for 300 ms
+       after it falls), so heat and the outside Y1 never overlap through this
+       thermostat. G stays available.
+     - For G: `F_EXT_ENERGISED_G`. Alert only; heat and cool stay available.
    - **now ≤ 85 %** (normally < 10 %; 20–75 % if that terminal is also
-     unloaded): our switch path is on. `F_STUCK_ON_x`: Q_M stays latched open
-     and the installer is alerted.
+     unloaded): our switch path is on.
+     - W1 or Y1: `F_STUCK_ON_x`. Q_M stays latched open and the installer is
+       alerted.
+     - G: `F_STUCK_ON_G`. **Alarm only: re-close Q_M** (v7.1). The fan runs
+       until repaired; heat and cool stay available.
 
 **Master checks:**
 
@@ -578,7 +621,7 @@ latch until installer ACK unless noted.
 |---|---|---|---|---|---|
 | FM1 | **Q_W shorted** (or EN_W / driver stuck on) | W1 energised without request | TS_W1 > 85 %, REQ_W1 = 0; discrimination: drops with Q_M open | `F_STUCK_ON_W1`; **Q_M latched open**; all outputs off; alert | heat runs ≤ ≈ 1 s plus the remainder of a call; **if Y was on, W1 + Y1 overlap ≤ ≈ 1 s**; then no HVAC until repaired; the low-limit covers frost (§7) |
 | FM2 | **Q_Y shorted** | Y1 energised | as FM1 | `F_STUCK_ON_Y1`; Q_M open | as FM1; compressor min-off broken once; the condenser's own anti-short-cycle remains |
-| FM3 | **Q_G shorted** | fan runs | as FM1 | `F_STUCK_ON_G`; Q_M open (the ruling: no equipment stuck on) | heat and cool unavailable until repaired (option §10) |
+| FM3 | **Q_G shorted** | fan runs | TS_G > 85 %, REQ_G = 0; discrimination deferred to a no-call moment | `F_STUCK_ON_G`; **alarm only, Q_M stays closed** (v7.1 ruling) | fan runs continuously until repaired; heat and cool unaffected |
 | FM4 | **Q_M shorted** | master cannot open | daily test, TS_RHSW > 75 % with REQ_M = 0 | `F_MASTER_SHORT`; outputs still work; alert | latent until the daily test; then a second fault (FM1–3) is unbounded |
 | FM5 | MCU pin REQ_x **stuck high** | that output on without request | TS_x without REQ_x | open Q_M (as FM1) | as FM1 |
 | FM6 | REQ_W1 and REQ_Y1 **pins shorted together** | inputs always equal | hardware: both off; LOCKOUT_BOTH when driven | `F_LOCKOUT_BOTH`; heat and cool unavailable | none (fail-off) |
@@ -603,11 +646,14 @@ latch until installer ACK unless noted.
 | FM25 | Cell overvoltage | — | hardware 2.65 V comparator | Q_CELL latched open (M18) | none |
 | FM26 | R and C swapped | no call can energise | commissioning (no response) | installer message | none |
 | FM27 | Shorted load / wire with a switch on | transformer short current | F1 / furnace fuse | — | FET survives only within SOA (Gate 2, §2.3) |
+| FM28 | **Y1 (or G) powered from outside** (miswire, foreign source) | equipment on that terminal runs; the thermostat cannot stop it | TS_x > 85 %, stays with Q_M open | `F_EXT_ENERGISED_x`; **Q_M re-closed** (v7.1); for Y1, **firmware blocks W1 while TS_Y1 is live** | Y1 runs until the wiring is fixed. The W1 block is firmware only (the hardware lockout sees requests, not terminals), so overlap would need a second fault. W1 + Y1 overlap from the thermostat ≤ ≈ 1 s (detection) |
+| FM29 | WDT_RST latch stuck or misread | reset cause misreported | cross-check with the ESP32 reset reason | log `F_WDT_LATCH` | none (no safety role) |
 
 The only single faults that leave equipment on beyond firmware detection are
-FM4 (latent until the next fault) and FM17 (needs a second failure). **The
-largest single-fault W1 + Y1 overlap is ≈ 1 s** (FM1, FM23), detected by
-firmware. Requirements Safety text proposed in §9.1.
+FM4 (latent until the next fault), FM17 (needs a second failure), and, by
+the v7.1 rulings, FM3 (the fan only) and FM28 (outside power the thermostat
+cannot switch). **The largest single-fault W1 + Y1 overlap is ≈ 1 s** (FM1,
+FM23), detected by firmware. Requirements Safety text proposed in §9.1.
 
 ## 7. External mechanical low-limit (freeze protection)
 
@@ -678,16 +724,17 @@ diodes, as the relays could.
 | Group | Pins |
 |---|---|
 | Safety outputs (direct, non-strapping, 10 kΩ pull-down): WDI, ARM_SET, REQ_M, REQ_W1, REQ_Y1, REQ_G, CLR_GAP, RUN_HOLD | 8 |
+| CLR_WDR (10 kΩ pull-down; clears WDT_RST only, v7.1) | 1 |
 | CHG_INH, BL_PWM (pull-down), PANEL_RST (pull-down), TOUCH_RST | 4 |
 | AC_FAIL IRQ | 1 |
 | Reset/recovery button (non-strapping; no path to the drive logic) | 1 |
-| SPI (SCK, MOSI, MISO) + ADC_CS + STAT_LD (one 74HC165: ARM, AC_FAIL, GAP, HOLD_TRIP, PF, LOCKOUT_BOTH, CELL_OV, V_DRV_PG) | 5 |
+| SPI (SCK, MOSI, MISO) + ADC_CS + STAT_LD (two cascaded 74HC165s: byte 0 ARM, AC_FAIL, GAP, HOLD_TRIP, PF, LOCKOUT_BOTH, CELL_OV, V_DRV_PG; byte 1 bit 0 WDT_RST, bits 1–7 spare) | 5 |
 | I²C + touch INT | 3 |
 | QSPI panel (CS, SCK, D0–D3) | 6 |
-| **Total** | **28** |
+| **Total** | **29** |
 
-- **Fit:** 28 of 29 free pins with an octal-PSRAM module, or of 34 with a
-  quad-PSRAM module [datasheet: S1 §2.3].
+- **Fit:** 29 of 29 free pins with an octal-PSRAM module (no spare), or 29 of
+  34 with a quad-PSRAM module [datasheet: S1 §2.3].
 - **Recommendation:** a quad-PSRAM module. The panel holds the frame, so 2 MB
   quad PSRAM is enough [estimate].
 - **External ADC:** ≥ 10 channels. Uses: V_AC, V_bus, V_SUP, cell NTC, TS_W1,
@@ -708,17 +755,27 @@ diodes, as the relays could.
 **Firmware (`control-spec.md`), exact names:**
 
 - **Outputs (GPIO):** `WDI`, `ARM_SET`, `REQ_M`, `REQ_W1`, `REQ_Y1`, `REQ_G`,
-  `CLR_GAP`, `RUN_HOLD`, `CHG_INH`, `BL_PWM`, `PANEL_RST`, `TOUCH_RST`.
+  `CLR_GAP`, `RUN_HOLD`, `CLR_WDR` (v7.1), `CHG_INH`, `BL_PWM`, `PANEL_RST`,
+  `TOUCH_RST`.
 - **Inputs:**
   - `AC_FAIL` (IRQ and status).
   - Status byte: `ARM`, `AC_FAIL`, `GAP`, `HOLD_TRIP`, `PF`, `LOCKOUT_BOTH`,
-    `CELL_OV`, `V_DRV_PG`.
+    `CELL_OV`, `V_DRV_PG`; second byte bit 0 `WDT_RST` (v7.1).
   - ADC: `V_AC`, `V_BUS`, `V_SUP`, `CELL_NTC`, `TS_W1`, `TS_Y1`, `TS_G`,
     `TS_RHSW`.
 - **Rules:**
-  - `REQ_M` is held on whenever armed. Drop it only for FM1–3/5/9/19
-    (latched), for the discrimination test (300 ms), and for the daily master
-    test (1 s, no call).
+  - `REQ_M` is held on whenever armed. Drop it only:
+    - for FM1/2/5/9/19 on W1 or Y1 (latched);
+    - for the discrimination test (300 ms), then re-close for outside power
+      and for `F_STUCK_ON_G`;
+    - for the daily master test (1 s, no call).
+    - FM3 (G stuck on) is alarm only (v7.1).
+  - While `TS_Y1` > 85 % without `REQ_Y1` (`F_EXT_ENERGISED_Y1`), block
+    `REQ_W1`, and keep it blocked for 300 ms after TS_Y1 falls (v7.1).
+  - Run the G discrimination test only when no W1/Y1 call is active;
+    meanwhile raise `F_G_UNREQUESTED`.
+  - `WDT_RST`: read it at boot, record the reset cause (publish to HA), then
+    pulse `CLR_WDR`. Clear it after the boot self-test too.
   - Never assert `REQ_W1` and `REQ_Y1` together.
   - Clear `GAP` only after compressor min-off has elapsed from the AC_FAIL
     event. GAP is set at boot.
@@ -741,9 +798,9 @@ diodes, as the relays could.
   - `F_EXT_ENERGISED_Y1`, `F_EXT_ENERGISED_G`;
   - `LOW_LIMIT_CALLING` (status/alert, not a fault);
   - `F_LOCKOUT_BOTH`, `F_WDT_SELFTEST`, `F_ARM_STUCK`, `F_AC_SENSE`,
-    `F_HOLD_TIMER`, `F_SENSE_HW`;
+    `F_HOLD_TIMER`, `F_SENSE_HW`, `F_G_UNREQUESTED`, `F_WDT_LATCH`;
   - `F_HOLDUP_DEGRADED`, `F_HOLDUP_CHARGE`, `F_CELL_OV`, `F_CELL_HOT`.
-  - The fault table maps to FM1–FM27.
+  - The fault table maps to FM1–FM29.
 - **Remove:**
   - K_M/K_C/K_G/K_S, every kick and V_KS item, KICK_BUSY/KICK_WAIT;
   - CR_EN, RAIL_OK, RAIL_DROP, RH_DEAD, HC_DEAD, TRANSFER_PENDING;
@@ -758,11 +815,17 @@ diodes, as the relays could.
 
 - Full brightness is allowed in every call state; there is no backlight cap.
 - The last gasp is backlight off by default. A "power lost" frame at
-  ≤ 20 % is an option that needs a lead/UX decision (§3.3).
+  ≤ 20 % is a UX option (§3.3).
 - After a watchdog reset the screen is dark until the boot redraw.
 - New messages:
   - `LOW_LIMIT_CALLING` ("Furnace low-limit is heating; cooling held off");
-  - `F_STUCK_ON_x` ("Output stuck on; all equipment switched off");
+  - `F_STUCK_ON_W1`/`F_STUCK_ON_Y1` ("Output stuck on; all equipment switched
+    off");
+  - `F_STUCK_ON_G` ("Fan output stuck on; heating and cooling still work";
+    alarm only, v7.1);
+  - `F_EXT_ENERGISED_Y1` ("Cooling is powered from outside the thermostat;
+    heating blocked while it is on");
+  - a watchdog-reset notice from `WDT_RST` (HA history; HD-3);
   - `F_OPEN_x` ("W1/Y1/G not connected").
 - An unconfigured G reads "open" and is not an error.
 - Remove all backstop, relay-click and fan-blip messages.
@@ -775,8 +838,7 @@ diodes, as the relays could.
     T_C_LOST on the hold-up."
   - "Input ≤ 4.5 VA RMS over 10 s, peaks ≤ 6.7 VA for ≤ 200 ms (predicted
     2.06 VA steady, 4.26 VA worst bound; provisional until P1)."
-  - Remove the governor and the relay-coil wording. Supercap ≈ 12 F
-    (decision §3.2).
+  - Remove the governor and the relay-coil wording. Supercap 12 F (ruled).
 - **Functional 10:** "Solid-state outputs: back-to-back MOSFETs with an
   isolated driver per output, plus a solid-state R-feed master switch. No
   relays." Remove the relay life text.
@@ -784,7 +846,10 @@ diodes, as the relays could.
   - "W1/Y1 lockout in hardware logic (both requested → both off) plus a
     firmware interlock."
   - "A shorted output switch is detected by terminal sense within ≈ 1 s, and
-    the master opens; worst single-fault W1 + Y1 overlap ≈ 1 s."
+    the master opens (W1/Y1; a stuck G is alarm only); worst single-fault
+    W1 + Y1 overlap ≈ 1 s."
+  - "A terminal powered from outside the thermostat is alarmed. While Y1 is
+    powered from outside, the thermostat does not call W1."
   - "Watchdog resets the MCU and de-energises all outputs."
   - Keep the 8 µA no-call limit. Remove the §5.11 timing bounds.
 - **Freeze resilience:** "Firmware frost floor (admin) plus an external
@@ -795,16 +860,19 @@ diodes, as the relays could.
 
 ## 10. Open items
 
-- **Lead decisions:**
-  - 12 F (proposed) vs 10 F (§3.2).
-  - Whether a G stuck on (FM3) should open the master (ruling as written) or
-    leave heat and cool available with the fan running.
-  - The UX "power lost" frame (§3.3).
+- **Ruled in v7.1:**
+  - 12 F;
+  - FM3 is alarm only;
+  - outside power on Y1 re-closes the master;
+  - the WDT_RST latch is added.
+- **Open (UX):** the "power lost" frame (§3.3).
+- **Gate 2:** the TPS3430 WDO state during start-up (decides what WDT_RST
+  reads at a cold start).
 - **Gate 2:**
   - MOSFET SOA vs F1 at the prospective transformer current (§2.3);
   - TVS part, capacitance and pulse derating;
   - TPSI3050 C_DIV, R_PXFR and the EN-low VDDP current;
-  - lockout logic and ARM latch parts;
+  - lockout logic, ARM latch and WDT_RST latch parts;
   - V_DRV switch;
   - TS clamp switch and peak detector, and the open-terminal band from the
     fitted capacitances;
