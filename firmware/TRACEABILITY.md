@@ -194,7 +194,17 @@ a harness error. It never counts as a survival. The raw log is archived in
 `firmware/mutation-runs/`, named by the git tree hashes of `firmware/components` and
 `firmware/test` it ran against (outside both trees, so archiving it does not change them).
 
-MUTRESULTS
+Run archived as `firmware/mutation-runs/components-3686f3a_test-195ce23.log` (commit `1a38d94`; the tree hashes match every later
+commit that changes neither tree). **45 mutations, all with the expected outcome: 42 killed, 3
+expected survivors.** No harness errors. The survivors are each a single layer of a two-layer defence:
+
+| Survivor | Why it survives | Combined mutant (killed) |
+|---|---|---|
+| M2_req_high_layer_off | prereqs OTHER_ON/CHANGEOVER already prevent W1+Y1 (lead ruling) | M2b_all_wy_layers_off |
+| M_f1_confirm_layer_off | an unconfirmed attempt also has proof_seq 0, which never matches (seq starts at 1) | M_f1_confirm_unchecked |
+| M_f7_lift_qual_break_layer_off | the qual_since check at each probe also resets the count | M_f7_lift_qual_break_kept |
+
+Legacy mutations re-run: M_origin_frozen_at_loss, M_no_proof_hold_on_nonpass, M_ride_through_reverted (all killed). The per-mutant `:FAIL` lines in the log name the catching tests.
 ## Known implementation gaps
 
 1. Reboot-loop / OTA rollback (A12, E9) come with the board port (lead ruling).
