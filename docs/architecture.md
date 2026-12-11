@@ -77,7 +77,8 @@ Houses with no C conductor wait for the v2 furnace adapter (power-architecture �
   until firmware has served compressor min-off from the event. W1 and G ride
   through short gaps. Firmware turns everything off at 1.0 s (T_C_LOST); the
   hardware HOLD_TRIP clears ARM at 1.30–1.60 s independently of the MCU.
-  **All terminals de-energised ≤ 1.62 s** (requirement ≤ 2.0 s) [calculated].
+  **Thermostat-fed calls de-energised ≤ 1.62 s with R live** (requirement
+  ≤ 2.0 s; the external low-limit branch is outside the thermostat) [calculated].
   On return the master closes first, then W1/G, then Y after min-off;
   requests are re-evaluated from scratch. Brown-out of V_SYS clears ARM on a
   separate path.
@@ -123,8 +124,10 @@ Houses with no C conductor wait for the v2 furnace adapter (power-architecture �
 - **External mechanical low-limit** (power-architecture §7): closes on fall,
   about 4–5 °C, wired R–W at the furnace or zone controller on its own cable
   and on the same R, sensing the zone it protects. It works with the
-  thermostat dead, removed or its cable cut. Not self-tested; verified at
-  installation. Candidates surveyed at Gate 2.
+  thermostat dead, removed or its cable cut. It does not cover loss of the
+  shared equipment 24 V or equipment failure; those rely on independent
+  alerts and a named responder. Not self-tested; field-qualified at
+  installation (requirements, install hold). Candidates surveyed at Gate 2.
 - **Outer layers:** HA alerts when a thermostat is offline or an independent
   room sensor is cold; direct ntfy push from the device; a manual R–W switch
   at the zone controller and a spare unit at multi-zone sites.
