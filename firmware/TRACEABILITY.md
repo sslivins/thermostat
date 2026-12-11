@@ -237,9 +237,14 @@ a harness error. It never counts as a survival. The raw log is archived in
 `firmware/mutation-runs/`, named by the git tree hashes of `firmware/components` and
 `firmware/test` it ran against (outside both trees, so archiving it does not change them).
 
-Run archived as `firmware/mutation-runs/components-ddb6793_test-eb496e4.log` (commit `decfcb3`; the tree hashes match every later
-commit that changes neither tree). **67 mutations, all with the expected outcome: 63 killed, 4
-expected survivors, 0 harness crashes.** No harness errors. The survivors are each a single layer of a two-layer defence:
+Run archived as `firmware/mutation-runs/components-fb6bbfa_test-41bb8e7.log` (commit `316e3c0`, round 3; the tree hashes
+match every later commit that changes neither tree). **88 mutations, all with the expected outcome:
+84 killed, 4 expected survivors, 0 harness crashes.** No harness errors. `MUT_DRY=1` confirms every
+anchor applies without building.
+
+Previous archive (round 2): `components-ddb6793_test-eb496e4.log`, **69** mutations (65 killed, 4
+expected survivors). The round-2 text here said 67/63; the log was right and the text was stale
+(round 3 finding 10). Round 3 adds 19 `M_r3_*` mutants: 69 + 19 = 88. The survivors are each a single layer of a two-layer defence:
 
 | Survivor | Why it survives | Combined mutant (killed) |
 |---|---|---|
