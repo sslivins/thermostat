@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-275.2 -308.0 872.6 599.2" width="873" height="599"><style>polyline,polygon,circle{fill:none;stroke-linejoin:round}.v{stroke:#111;stroke-width:1.1}.h{stroke:#888;stroke-width:0.6;stroke-dasharray:3 2}.d{stroke:#0055aa;stroke-width:0.8}.e{stroke:#0055aa;stroke-width:0.4;stroke-dasharray:2 2}.z{stroke:#c06000;stroke-width:0.8;stroke-dasharray:4 2;fill:#c0600014}.a{stroke:#9b009b;stroke-width:0.8;stroke-dasharray:4 2;fill:#9b009b14}.n{stroke:#c00;stroke-width:0.8;stroke-dasharray:6 3}.s{stroke:#111;stroke-width:1.2;fill:#00000010}text{font-family:DejaVu Sans,Arial,sans-serif;font-size:11px;fill:#0055aa}.t{fill:#0055aa}.tt{font-size:15px;fill:#111;font-weight:bold}.tn{font-size:10px;fill:#444}</style><rect x="-275.2" y="-308.0" width="872.6" height="599.2" fill="#fff"/><text class="tt" x="-265.2" y="-286.0">P35: board-side needs (view from room; origin = plate centre)</text><text class="tn" x="-265.2" y="281.2">thermostat enclosure skeleton P35 | units mm | source 4b6ab0c | FreeCAD 1.0.2 headless | nominal CAD only: not a tolerance analysis or measured fit</text>
+<polyline class="v" points="-112.00,141.20 -24.00,141.20"/>
+<polyline class="v" points="-24.00,183.20 -24.00,141.20"/>
+<polyline class="v" points="-189.20,-189.20 189.20,-189.20"/>
+<polyline class="v" points="189.20,141.20 189.20,-189.20"/>
+<polyline class="v" points="-189.20,141.20 -189.20,-189.20"/>
+<polyline class="v" points="24.00,141.20 189.20,141.20"/>
+<polyline class="v" points="-189.20,141.20 -144.00,141.20"/>
+<polyline class="v" points="24.00,183.20 24.00,141.20"/>
+<polyline class="v" points="-144.00,175.20 -144.00,141.20"/>
+<polyline class="v" points="-24.00,183.20 24.00,183.20"/>
+<polyline class="v" points="-144.00,175.20 -112.00,175.20"/>
+<polyline class="v" points="-112.00,175.20 -112.00,141.20"/>
+<polyline class="v" points="-154.80,122.00 -155.50,124.38 -157.37,126.00 -159.83,126.36 -162.08,125.33 -163.42,123.24 -163.42,120.76 -162.08,118.67 -159.83,117.64 -157.37,118.00 -155.50,119.62 -154.80,122.00"/>
+<polyline class="v" points="163.60,122.00 162.90,124.38 161.03,126.00 158.57,126.36 156.32,125.33 154.98,123.24 154.98,120.76 156.32,118.67 158.57,117.64 161.03,118.00 162.90,119.62 163.60,122.00"/>
+<polyline class="v" points="-154.80,-126.00 -155.50,-123.62 -157.37,-122.00 -159.83,-121.64 -162.08,-122.67 -163.42,-124.76 -163.42,-127.24 -162.08,-129.33 -159.83,-130.36 -157.37,-130.00 -155.50,-128.38 -154.80,-126.00"/>
+<polyline class="v" points="163.60,-126.00 162.90,-123.62 161.03,-122.00 158.57,-121.64 156.32,-122.67 154.98,-124.76 154.98,-127.24 156.32,-129.33 158.57,-130.36 161.03,-130.00 162.90,-128.38 163.60,-126.00"/>
+<polygon class="z" points="108.00,76.00 189.20,76.00 189.20,-100.00 108.00,-100.00"/>
+<polygon class="z" points="-189.20,76.00 -108.00,76.00 -108.00,-100.00 -189.20,-100.00"/>
+<polygon class="a" points="-191.20,-147.20 -71.20,-147.20 -71.20,-191.20 -191.20,-191.20"/>
+<polygon class="e" points="-104.00,-4.00 104.00,-4.00 104.00,-124.00 -104.00,-124.00"/>
+<polygon class="z" points="-48.00,-88.00 48.00,-88.00 48.00,-120.00 -48.00,-120.00"/>
+<text class="tn" x="0.00" y="-72.00" text-anchor="middle">contact zone (to terminal board)</text>
+<polygon class="e" points="-144.00,142.00 144.00,142.00 144.00,-146.00 -144.00,-146.00"/>
+<text class="tn" x="0.00" y="-130.00" text-anchor="middle">panel outline (front side &lt;= 2.5 mm)</text>
+<polyline class="n" points="-189.20,66.20 189.20,66.20"/>
+<text class="tn" x="193.20" y="66.20" text-anchor="start">no heat source below y=-16.5</text>
+<circle class="n" cx="0.00" cy="166.20" r="4.80"/>
+<polyline class="d" points="-189.20,-221.20 189.20,-221.20"/>
+<polyline class="d" points="-189.20,-215.20 -189.20,-227.20"/>
+<polyline class="e" points="-189.20,-189.20 -189.20,-221.20"/>
+<polyline class="d" points="189.20,-215.20 189.20,-227.20"/>
+<polyline class="e" points="189.20,-189.20 189.20,-221.20"/>
+<text class="t" x="0.00" y="-226.00" text-anchor="middle">board 94.6</text>
+<polyline class="d" points="-229.20,141.20 -229.20,-189.20"/>
+<polyline class="d" points="-235.20,141.20 -223.20,141.20"/>
+<polyline class="e" points="-189.20,141.20 -229.20,141.20"/>
+<polyline class="d" points="-235.20,-189.20 -223.20,-189.20"/>
+<polyline class="e" points="-189.20,-189.20 -229.20,-189.20"/>
+<text class="t" x="-234.00" y="-24.00" text-anchor="middle" transform="rotate(-90 -234.00 -24.00)">82.6</text>
+<polyline class="d" points="-159.20,138.00 159.20,138.00"/>
+<polyline class="d" points="-159.20,144.00 -159.20,132.00"/>
+<polyline class="d" points="159.20,144.00 159.20,132.00"/>
+<text class="t" x="0.00" y="133.20" text-anchor="middle">holes 79.6</text>
+<polyline class="d" points="183.20,122.00 183.20,-126.00"/>
+<polyline class="d" points="177.20,122.00 189.20,122.00"/>
+<polyline class="d" points="177.20,-126.00 189.20,-126.00"/>
+<text class="t" x="178.40" y="-2.00" text-anchor="middle" transform="rotate(-90 178.40 -2.00)">62.0</text>
+<text class="tn" x="-128.00" y="153.20" text-anchor="middle">button</text>
+<text class="tn" x="0.00" y="195.20" text-anchor="middle">sensor tab 12 wide</text>
+<text class="tn" x="-189.20" y="231.20" text-anchor="start">orange: back-side tall zones (&lt;= back_tall_h); purple: antenna keepout; red dot: sensor</text></svg>

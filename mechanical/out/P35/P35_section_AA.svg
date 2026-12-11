@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-60.6 -450.0 872.6 748.0" width="873" height="748"><style>polyline,polygon,circle{fill:none;stroke-linejoin:round}.v{stroke:#111;stroke-width:1.1}.h{stroke:#888;stroke-width:0.6;stroke-dasharray:3 2}.d{stroke:#0055aa;stroke-width:0.8}.e{stroke:#0055aa;stroke-width:0.4;stroke-dasharray:2 2}.z{stroke:#c06000;stroke-width:0.8;stroke-dasharray:4 2;fill:#c0600014}.a{stroke:#9b009b;stroke-width:0.8;stroke-dasharray:4 2;fill:#9b009b14}.n{stroke:#c00;stroke-width:0.8;stroke-dasharray:6 3}.s{stroke:#111;stroke-width:1.2;fill:#00000010}text{font-family:DejaVu Sans,Arial,sans-serif;font-size:11px;fill:#0055aa}.t{fill:#0055aa}.tt{font-size:15px;fill:#111;font-weight:bold}.tn{font-size:10px;fill:#444}</style><rect x="-60.6" y="-450.0" width="872.6" height="748.0" fill="#fff"/><text class="tt" x="-50.6" y="-428.0">P35: section A-A at x = 0 (wall at left, room at right)</text><text class="tn" x="-50.6" y="288.0">thermostat enclosure skeleton P35 | units mm | source 4b6ab0c | FreeCAD 1.0.2 headless | nominal CAD only: not a tolerance analysis or measured fit</text>
+<polyline class="s" points="117.60,-130.00 112.80,-130.00 112.80,-191.20 0.00,-191.20 0.00,-200.00 117.60,-200.00 117.60,-130.00"/>
+<polyline class="s" points="78.80,143.20 112.80,143.20 112.80,126.00 117.60,126.00 117.60,200.00 0.00,200.00 0.00,191.20 26.00,191.20 26.00,143.20 68.40,143.20 68.40,149.20 30.80,149.20 30.80,191.20 112.80,191.20 112.80,149.20 78.80,149.20 78.80,143.20"/>
+<polyline class="s" points="12.00,174.60 12.00,190.00 0.00,190.00 0.00,174.60 12.00,174.60"/>
+<polyline class="s" points="12.00,-190.00 12.00,-174.60 3.00,-174.60 0.00,-174.60 0.00,-190.00 12.00,-190.00"/>
+<polyline class="s" points="12.00,-158.60 12.00,4.00 0.00,4.00 0.00,-158.60 12.00,-158.60"/>
+<polyline class="s" points="12.00,76.00 12.00,158.60 0.00,158.60 0.00,76.00 12.00,76.00"/>
+<polyline class="s" points="70.40,183.20 70.40,-189.20 76.80,-189.20 76.80,183.20 70.40,183.20"/>
+<polyline class="s" points="112.80,-146.00 112.80,142.00 90.80,142.00 90.80,-146.00 112.80,-146.00"/>
+<polyline class="s" points="24.40,-124.00 24.40,-4.00 18.00,-4.00 18.00,-124.00 24.40,-124.00"/>
+<polyline class="s" points="66.40,-52.00 66.40,-4.00 24.40,-4.00 24.40,-52.00 66.40,-52.00"/>
+<polyline class="z" points="70.40,-120.00 70.40,-88.00 24.40,-88.00 24.40,-120.00 70.40,-120.00"/>
+<polyline class="e" points="0.00,224.00 0.00,-224.00"/>
+<text class="tn" x="-8.00" y="-232.00" text-anchor="middle">wall</text>
+<polyline class="d" points="0.00,232.00 117.60,232.00"/>
+<polyline class="d" points="0.00,238.00 0.00,226.00"/>
+<polyline class="e" points="0.00,200.00 0.00,232.00"/>
+<polyline class="d" points="117.60,238.00 117.60,226.00"/>
+<polyline class="e" points="117.60,200.00 117.60,232.00"/>
+<text class="t" x="58.80" y="227.20" text-anchor="middle">depth 29.4</text>
+<polyline class="e" points="12.00,-200.00 12.00,-252.00"/>
+<text class="t" x="14.00" y="-256.00" text-anchor="start">plate z=3.0</text>
+<polyline class="e" points="70.40,-200.00 70.40,-280.00"/>
+<text class="t" x="72.40" y="-284.00" text-anchor="start">MB back z=17.6</text>
+<polyline class="e" points="76.80,-200.00 76.80,-308.00"/>
+<text class="t" x="78.80" y="-312.00" text-anchor="start">MB front z=19.2</text>
+<polyline class="e" points="90.80,-200.00 90.80,-336.00"/>
+<text class="t" x="92.80" y="-340.00" text-anchor="start">panel back z=22.7</text>
+<polyline class="e" points="112.80,-200.00 112.80,-364.00"/>
+<text class="t" x="114.80" y="-368.00" text-anchor="start">glass front z=28.2</text>
+<text class="tn" x="88.80" y="166.20" text-anchor="start">sensor tab in chamber</text>
+<text class="tn" x="16.00" y="8.00" text-anchor="start">terminal board + push-in terminals</text>
+<text class="tn" x="88.80" y="80.00" text-anchor="end">panel</text>
+<text class="tn" x="78.80" y="-184.00" text-anchor="start">main board</text></svg>

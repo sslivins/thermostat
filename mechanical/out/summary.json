@@ -1,0 +1,39 @@
+{
+ "P35": {
+  "depth": 29.4,
+  "face": 100.0,
+  "failed_rules": [],
+  "interference": [],
+  "pass": true
+ },
+ "P40": {
+  "depth": 29.4,
+  "face": 109.0,
+  "failed_rules": [
+   {
+    "evidence": "calculated",
+    "limit": "<= 100",
+    "pass": false,
+    "rule": "UX face target 85-100 mm (mm)",
+    "value": 109.0
+   }
+  ],
+  "interference": [],
+  "pass": true
+ },
+ "P40U": {
+  "depth": 29.4,
+  "face": 101.0,
+  "failed_rules": [
+   {
+    "evidence": "calculated",
+    "limit": "<= 100",
+    "pass": false,
+    "rule": "UX face target 85-100 mm (mm)",
+    "value": 101.0
+   }
+  ],
+  "interference": [],
+  "pass": true
+ }
+}

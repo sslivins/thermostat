@@ -42,6 +42,10 @@ fit. Nothing here has been printed or assembled.
 - `<cand>_report.json`: resolved parameters, bounding boxes, checks and file list.
 
 `out/summary.json` lists every candidate with its pass flag and key sizes.
+`out/SHA256SUMS` covers the STEP, STL and FCStd files, and `out/run.log` is
+the container log. Committed outputs carry the source commit they were built
+from in every drawing footer and report (`source_rev`). Regenerate after any
+source change.
 
 ## Regenerate (builder.mi only)
 

@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-340.8 -310.0 872.6 646.0" width="873" height="646"><style>polyline,polygon,circle{fill:none;stroke-linejoin:round}.v{stroke:#111;stroke-width:1.1}.h{stroke:#888;stroke-width:0.6;stroke-dasharray:3 2}.d{stroke:#0055aa;stroke-width:0.8}.e{stroke:#0055aa;stroke-width:0.4;stroke-dasharray:2 2}.z{stroke:#c06000;stroke-width:0.8;stroke-dasharray:4 2;fill:#c0600014}.a{stroke:#9b009b;stroke-width:0.8;stroke-dasharray:4 2;fill:#9b009b14}.n{stroke:#c00;stroke-width:0.8;stroke-dasharray:6 3}.s{stroke:#111;stroke-width:1.2;fill:#00000010}text{font-family:DejaVu Sans,Arial,sans-serif;font-size:11px;fill:#0055aa}.t{fill:#0055aa}.tt{font-size:15px;fill:#111;font-weight:bold}.tn{font-size:10px;fill:#444}</style><rect x="-340.8" y="-310.0" width="872.6" height="646.0" fill="#fff"/><text class="tt" x="-330.8" y="-288.0">P35: wall plate, terminal board and Nest coverage (front)</text><text class="tn" x="-330.8" y="326.0">thermostat enclosure skeleton P35 | units mm | source 4b6ab0c | FreeCAD 1.0.2 headless | nominal CAD only: not a tolerance analysis or measured fit</text>
+<polyline class="v" points="-190.00,190.00 -190.00,-190.00"/>
+<polyline class="v" points="-190.00,190.00 190.00,190.00"/>
+<polyline class="v" points="-190.00,-190.00 190.00,-190.00"/>
+<polyline class="v" points="190.00,190.00 190.00,-190.00"/>
+<polyline class="v" points="-143.00,100.00 -143.78,103.66 -145.98,106.69 -149.22,108.56 -152.94,108.95 -156.50,107.79 -159.28,105.29 -160.80,101.87 -160.80,98.13 -159.28,94.71 -156.50,92.21 -152.94,91.05 -149.22,91.44 -145.98,93.31 -143.78,96.34 -143.00,100.00"/>
+<polyline class="v" points="8.00,174.60 -8.00,174.60"/>
+<polyline class="v" points="8.00,158.60 11.06,159.21 13.66,160.94 15.39,163.54 16.00,166.60 15.39,169.66 13.66,172.26 11.06,173.99 8.00,174.60"/>
+<polyline class="v" points="8.00,158.60 -8.00,158.60"/>
+<polyline class="v" points="-8.00,174.60 -11.06,173.99 -13.66,172.26 -15.39,169.66 -16.00,166.60 -15.39,163.54 -13.66,160.94 -11.06,159.21 -8.00,158.60"/>
+<polyline class="v" points="72.00,76.00 -72.00,76.00"/>
+<polyline class="v" points="72.00,76.00 72.00,4.00"/>
+<polyline class="v" points="72.00,4.00 -72.00,4.00"/>
+<polyline class="v" points="-72.00,76.00 -72.00,4.00"/>
+<polyline class="v" points="161.00,100.00 160.22,103.66 158.02,106.69 154.78,108.56 151.06,108.95 147.50,107.79 144.72,105.29 143.20,101.87 143.20,98.13 144.72,94.71 147.50,92.21 151.06,91.05 154.78,91.44 158.02,93.31 160.22,96.34 161.00,100.00"/>
+<polyline class="v" points="8.00,-158.60 -8.00,-158.60"/>
+<polyline class="v" points="8.00,-174.60 11.06,-173.99 13.66,-172.26 15.39,-169.66 16.00,-166.60 15.39,-163.54 13.66,-160.94 11.06,-159.21 8.00,-158.60"/>
+<polyline class="v" points="8.00,-174.60 -8.00,-174.60"/>
+<polyline class="v" points="-8.00,-158.60 -11.06,-159.21 -13.66,-160.94 -15.39,-163.54 -16.00,-166.60 -15.39,-169.66 -13.66,-172.26 -11.06,-173.99 -8.00,-174.60"/>
+<polyline class="v" points="-104.00,-4.00 -104.00,-124.00"/>
+<polyline class="v" points="104.00,-4.00 104.00,-124.00"/>
+<polyline class="v" points="-104.00,-4.00 104.00,-4.00"/>
+<polyline class="v" points="-104.00,-124.00 104.00,-124.00"/>
+<polyline class="v" points="-70.00,-4.00 -70.00,-52.00"/>
+<polyline class="v" points="70.00,-4.00 70.00,-52.00"/>
+<polyline class="v" points="-70.00,-4.00 70.00,-4.00"/>
+<polyline class="v" points="-70.00,-52.00 70.00,-52.00"/>
+<polygon class="e" points="-200.00,200.00 200.00,200.00 200.00,-200.00 -200.00,-200.00"/>
+<text class="t" x="0.00" y="-208.00" text-anchor="middle">body footprint 100 x 100</text>
+<circle class="n" cx="0.00" cy="0.00" r="168.00"/>
+<circle class="n" cx="0.00" cy="0.00" r="196.00"/>
+<text class="tn" x="0.00" y="180.00" text-anchor="middle">red dashed: Nest dia 84 and 98 (Google spec page)</text>
+<polygon class="n" points="-300.80,220.80 300.80,220.80 300.80,-220.80 -300.80,-220.80"/>
+<text class="tn" x="-300.00" y="-228.00" text-anchor="start">Nest 3rd gen / E trim plate 150.4 x 110.4</text>
+<polyline class="d" points="32.00,166.60 32.00,-166.60"/>
+<polyline class="d" points="26.00,166.60 38.00,166.60"/>
+<polyline class="d" points="26.00,-166.60 38.00,-166.60"/>
+<text class="t" x="27.20" y="-0.00" text-anchor="middle" transform="rotate(-90 27.20 -0.00)">83.3 box</text>
+<polyline class="d" points="-152.00,128.00 152.00,128.00"/>
+<polyline class="d" points="-152.00,134.00 -152.00,122.00"/>
+<polyline class="d" points="152.00,134.00 152.00,122.00"/>
+<text class="t" x="0.00" y="123.20" text-anchor="middle">anchors 76</text>
+<polyline class="d" points="-190.00,270.00 190.00,270.00"/>
+<polyline class="d" points="-190.00,276.00 -190.00,264.00"/>
+<polyline class="e" points="-190.00,190.00 -190.00,270.00"/>
+<polyline class="d" points="190.00,276.00 190.00,264.00"/>
+<polyline class="e" points="190.00,190.00 190.00,270.00"/>
+<text class="t" x="0.00" y="265.20" text-anchor="middle">plate 95.0</text>
+<text class="t" x="0.00" y="-28.00" text-anchor="middle">R C W1 Y1 G S1 S2</text>
+<text class="tn" x="0.00" y="40.00" text-anchor="middle">wire opening</text></svg>

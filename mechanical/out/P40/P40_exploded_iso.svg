@@ -1,0 +1,220 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-526.9 -308.9 872.6 805.5" width="873" height="805"><style>polyline,polygon,circle{fill:none;stroke-linejoin:round}.v{stroke:#111;stroke-width:1.1}.h{stroke:#888;stroke-width:0.6;stroke-dasharray:3 2}.d{stroke:#0055aa;stroke-width:0.8}.e{stroke:#0055aa;stroke-width:0.4;stroke-dasharray:2 2}.z{stroke:#c06000;stroke-width:0.8;stroke-dasharray:4 2;fill:#c0600014}.a{stroke:#9b009b;stroke-width:0.8;stroke-dasharray:4 2;fill:#9b009b14}.n{stroke:#c00;stroke-width:0.8;stroke-dasharray:6 3}.s{stroke:#111;stroke-width:1.2;fill:#00000010}text{font-family:DejaVu Sans,Arial,sans-serif;font-size:11px;fill:#0055aa}.t{fill:#0055aa}.tt{font-size:15px;fill:#111;font-weight:bold}.tn{font-size:10px;fill:#444}</style><rect x="-526.9" y="-308.9" width="872.6" height="805.5" fill="#fff"/><text class="tt" x="-516.9" y="-286.9">P40: exploded view (wireframe hidden-line, iso)</text><text class="tn" x="-516.9" y="486.5">thermostat enclosure skeleton P40 | units mm | source 4b6ab0c | FreeCAD 1.0.2 headless | nominal CAD only: not a tolerance analysis or measured fit</text>
+<polyline class="v" points="-177.27,-111.06 -177.27,-234.78"/>
+<polyline class="v" points="-170.38,-238.93 -177.27,-234.78"/>
+<polyline class="v" points="170.38,238.93 163.50,243.09"/>
+<polyline class="v" points="26.10,202.43 163.50,243.09"/>
+<polyline class="v" points="-177.27,-234.78 163.50,-133.94"/>
+<polyline class="v" points="163.50,243.09 163.50,-133.94"/>
+<polyline class="v" points="52.10,90.49 26.10,82.80"/>
+<polyline class="v" points="52.10,90.49 52.10,25.23"/>
+<polyline class="v" points="52.10,25.23 47.34,23.82"/>
+<polyline class="v" points="125.00,133.81 124.29,137.11 122.28,139.34"/>
+<polyline class="v" points="122.28,139.34 119.67,140.07 116.65,139.42 113.63,137.30 111.29,133.92 110.27,130.03 110.78,126.60 112.98,123.93"/>
+<polyline class="v" points="112.98,123.93 115.59,123.19 118.61,123.84 121.63,125.96 123.97,129.34 125.00,133.81"/>
+<polyline class="v" points="-0.33,-137.65 -13.44,-141.53"/>
+<polyline class="v" points="-0.33,-152.15 2.56,-150.55 4.97,-147.59 6.16,-143.94 5.84,-140.62 3.80,-138.05"/>
+<polyline class="v" points="3.80,-138.05 1.33,-137.39 -0.33,-137.65"/>
+<polyline class="v" points="-0.33,-152.15 -13.44,-156.03"/>
+<polyline class="v" points="-13.44,-141.53 -16.33,-143.13 -18.74,-146.08 -19.93,-149.73 -19.60,-153.05 -17.57,-155.63"/>
+<polyline class="v" points="-17.57,-155.63 -15.10,-156.28 -13.44,-156.03"/>
+<polyline class="v" points="-170.38,-238.93 170.38,-138.09"/>
+<polyline class="v" points="170.38,-138.09 163.50,-133.94"/>
+<polyline class="v" points="170.38,238.93 170.38,-138.09"/>
+<polyline class="v" points="52.10,84.30 26.10,76.60"/>
+<polyline class="v" points="124.78,135.71 121.70,134.18 118.99,131.25 117.38,127.45 117.35,123.40"/>
+<polyline class="v" points="6.15,-141.92 -6.55,-145.68"/>
+<polyline class="v" points="-6.55,-145.68 -9.45,-147.28 -11.85,-150.24 -13.05,-153.88 -13.04,-155.91"/>
+<polyline class="v" points="6.09,-141.52 -0.33,-137.65"/>
+<polyline class="v" points="-6.55,-145.68 -13.44,-141.53"/>
+<polyline class="v" points="-126.72,-96.10 -126.72,-112.53"/>
+<polyline class="v" points="-123.05,-114.74 -126.72,-112.53"/>
+<polyline class="v" points="47.34,44.43 43.66,46.65"/>
+<polyline class="v" points="43.66,46.65 43.66,-62.11"/>
+<polyline class="v" points="47.34,-64.32 43.66,-62.11"/>
+<polyline class="v" points="47.34,44.43 47.34,-64.32"/>
+<polyline class="v" points="26.10,41.45 43.66,46.65"/>
+<polyline class="v" points="-123.05,-114.74 47.34,-64.32"/>
+<polyline class="v" points="-126.72,-112.53 43.66,-62.11"/>
+<polyline class="v" points="-313.35,-151.33 26.10,-50.88"/>
+<polyline class="v" points="26.10,281.20 26.10,-50.88"/>
+<polyline class="v" points="1.41,260.47 -0.66,259.04 -1.96,256.49 -2.07,255.62 -2.02,254.79"/>
+<polyline class="v" points="1.41,3.08 -0.66,1.65 -1.96,-0.90 -2.07,-1.77 -2.02,-2.60"/>
+<polyline class="v" points="-288.90,-82.83 -290.97,-84.26 -292.27,-86.81 -292.38,-87.68 -292.33,-88.51"/>
+<polyline class="v" points="-317.02,-149.11 22.43,-48.66"/>
+<polyline class="v" points="22.43,283.41 22.43,-48.66"/>
+<polyline class="v" points="-317.02,-74.70 -317.02,-149.11"/>
+<polyline class="v" points="-62.33,258.33 22.43,283.41"/>
+<polyline class="v" points="1.46,259.80 1.11,261.41 0.13,262.51"/>
+<polyline class="v" points="0.13,262.51 -1.75,262.82 -3.87,261.73 -5.44,259.37 -5.64,256.73 -4.41,254.97"/>
+<polyline class="v" points="-4.41,254.97 -2.53,254.66 -0.42,255.75 1.16,258.11 1.46,259.80"/>
+<polyline class="v" points="-288.84,-83.49 -289.19,-81.88 -290.17,-80.79"/>
+<polyline class="v" points="-290.17,-80.79 -292.06,-80.48 -294.17,-81.57 -295.75,-83.93 -295.94,-86.57 -294.72,-88.33"/>
+<polyline class="v" points="-294.72,-88.33 -292.84,-88.64 -290.72,-87.55 -289.15,-85.19 -288.84,-83.49"/>
+<polyline class="v" points="1.46,2.41 1.11,4.02 0.13,5.11"/>
+<polyline class="v" points="0.13,5.11 -1.75,5.43 -3.87,4.34 -5.44,1.98 -5.64,-0.66 -4.41,-2.42"/>
+<polyline class="v" points="-4.41,-2.42 -2.53,-2.73 -0.42,-1.64 1.16,0.71 1.46,2.41"/>
+<polyline class="v" points="26.10,-50.88 22.43,-48.66"/>
+<polyline class="v" points="-313.35,-151.33 -317.02,-149.11"/>
+<polyline class="v" points="26.10,281.20 22.43,283.41"/>
+<polyline class="v" points="-358.00,241.72 -358.00,37.29"/>
+<polyline class="v" points="-358.00,241.72 -188.76,291.81"/>
+<polyline class="v" points="-200.49,398.51 -204.13,399.11 -208.19,398.31 -212.34,396.00 -216.10,392.26 -218.89,387.46 -220.29,382.26 -220.15,377.41 -218.65,373.49 -217.83,372.35 -216.87,371.36"/>
+<polyline class="v" points="-188.76,349.53 -425.20,279.57"/>
+<polyline class="v" points="-425.20,279.57 -425.20,17.40"/>
+<polyline class="v" points="-412.27,283.39 -412.27,21.23"/>
+<polyline class="v" points="-219.81,384.75 -203.66,375.00"/>
+<polyline class="v" points="-188.76,322.51 -218.81,340.64"/>
+<polyline class="v" points="-325.28,279.94 -357.74,299.53"/>
+<polyline class="v" points="-325.28,279.94 -188.76,320.34"/>
+<polyline class="v" points="-307.40,312.47 -264.80,325.08"/>
+<polyline class="v" points="-264.80,325.08 -258.84,321.48"/>
+<polyline class="v" points="-301.43,308.87 -258.84,321.48"/>
+<polyline class="v" points="-307.40,312.47 -301.43,308.87"/>
+<polyline class="v" points="-421.91,258.34 -422.63,254.42 -425.20,250.11"/>
+<polyline class="v" points="-424.94,264.48 -422.94,262.43 -421.91,258.34"/>
+<polyline class="v" points="-196.95,389.65 -197.67,394.17 -199.63,397.63 -200.64,398.64 -201.79,399.46"/>
+<polyline class="v" points="-201.79,399.46 -205.18,400.67 -209.08,400.52 -213.24,398.89 -217.24,395.77 -220.54,391.37 -222.60,386.26 -223.15,381.17 -222.22,376.78 -220.12,373.49 -218.32,372.07"/>
+<polyline class="v" points="-218.32,372.07 -214.93,370.86 -211.03,371.02 -206.87,372.64 -202.87,375.77 -199.58,380.16 -197.51,385.27 -196.95,389.65"/>
+<polyline class="v" points="-188.76,352.01 -427.95,281.23"/>
+<polyline class="v" points="-425.20,279.57 -427.95,281.23"/>
+<polyline class="v" points="-188.76,352.01 -188.76,87.37"/>
+<polyline class="v" points="-427.95,281.23 -427.95,16.59"/>
+<polyline class="v" points="-188.76,87.37 -427.95,16.59"/>
+<polyline class="v" points="-419.48,-105.02 -62.33,0.67"/>
+<polyline class="v" points="-62.33,395.82 -62.33,0.67"/>
+<polyline class="v" points="-390.27,-43.96 -385.02,-42.41"/>
+<polyline class="v" points="-385.02,-42.41 -335.93,-72.04"/>
+<polyline class="v" points="-341.17,-68.88 -341.17,-73.59"/>
+<polyline class="v" points="-341.17,-73.59 -335.93,-72.04"/>
+<polyline class="v" points="-390.27,-43.96 -341.17,-73.59"/>
+<polyline class="v" points="-370.61,-38.14 -365.36,-36.59"/>
+<polyline class="v" points="-365.36,-36.59 -316.27,-66.22"/>
+<polyline class="v" points="-321.51,-63.06 -321.51,-67.77"/>
+<polyline class="v" points="-321.51,-67.77 -316.27,-66.22"/>
+<polyline class="v" points="-370.61,-38.14 -321.51,-67.77"/>
+<polyline class="v" points="-350.95,-32.32 -345.71,-30.77"/>
+<polyline class="v" points="-345.71,-30.77 -296.61,-60.41"/>
+<polyline class="v" points="-301.85,-57.24 -301.85,-61.96"/>
+<polyline class="v" points="-301.85,-61.96 -296.61,-60.41"/>
+<polyline class="v" points="-350.95,-32.32 -301.85,-61.96"/>
+<polyline class="v" points="-331.29,-26.51 -326.05,-24.95"/>
+<polyline class="v" points="-326.05,-24.95 -276.95,-54.59"/>
+<polyline class="v" points="-282.19,-51.42 -282.19,-56.14"/>
+<polyline class="v" points="-282.19,-56.14 -276.95,-54.59"/>
+<polyline class="v" points="-331.29,-26.51 -282.19,-56.14"/>
+<polyline class="v" points="-311.63,-20.69 -306.39,-19.14"/>
+<polyline class="v" points="-306.39,-19.14 -257.29,-48.77"/>
+<polyline class="v" points="-262.53,-45.61 -262.53,-50.32"/>
+<polyline class="v" points="-262.53,-50.32 -257.29,-48.77"/>
+<polyline class="v" points="-311.63,-20.69 -262.53,-50.32"/>
+<polyline class="v" points="-291.97,-14.87 -286.73,-13.32"/>
+<polyline class="v" points="-286.73,-13.32 -237.63,-42.95"/>
+<polyline class="v" points="-242.87,-39.79 -242.87,-44.50"/>
+<polyline class="v" points="-242.87,-44.50 -237.63,-42.95"/>
+<polyline class="v" points="-291.97,-14.87 -242.87,-44.50"/>
+<polyline class="v" points="-272.31,-9.05 -267.07,-7.50"/>
+<polyline class="v" points="-267.07,-7.50 -217.97,-37.13"/>
+<polyline class="v" points="-223.21,-33.97 -223.21,-38.69"/>
+<polyline class="v" points="-223.21,-38.69 -217.97,-37.13"/>
+<polyline class="v" points="-272.31,-9.05 -223.21,-38.69"/>
+<polyline class="v" points="-252.65,-3.23 -247.41,-1.68"/>
+<polyline class="v" points="-247.41,-1.68 -198.31,-31.32"/>
+<polyline class="v" points="-203.55,-28.15 -203.55,-32.87"/>
+<polyline class="v" points="-203.55,-32.87 -198.31,-31.32"/>
+<polyline class="v" points="-252.65,-3.23 -203.55,-32.87"/>
+<polyline class="v" points="-232.99,2.58 -227.75,4.13"/>
+<polyline class="v" points="-227.75,4.13 -178.65,-25.50"/>
+<polyline class="v" points="-183.89,-22.34 -183.89,-27.05"/>
+<polyline class="v" points="-183.89,-27.05 -178.65,-25.50"/>
+<polyline class="v" points="-232.99,2.58 -183.89,-27.05"/>
+<polyline class="v" points="-213.33,8.40 -208.09,9.95"/>
+<polyline class="v" points="-208.09,9.95 -158.99,-19.68"/>
+<polyline class="v" points="-164.23,-16.52 -164.23,-21.23"/>
+<polyline class="v" points="-164.23,-21.23 -158.99,-19.68"/>
+<polyline class="v" points="-213.33,8.40 -164.23,-21.23"/>
+<polyline class="v" points="-91.24,301.61 -91.24,307.41"/>
+<polyline class="v" points="-97.68,305.50 -91.24,307.41"/>
+<polyline class="v" points="-91.24,301.61 -114.18,315.46"/>
+<polyline class="v" points="-114.18,315.46 -114.18,321.26"/>
+<polyline class="v" points="-91.24,307.41 -114.18,321.26"/>
+<polyline class="v" points="-91.24,316.11 -91.24,321.91"/>
+<polyline class="v" points="-97.68,320.00 -91.24,321.91"/>
+<polyline class="v" points="-91.24,316.11 -114.18,329.96"/>
+<polyline class="v" points="-114.18,329.96 -114.18,335.76"/>
+<polyline class="v" points="-91.24,321.91 -114.18,335.76"/>
+<polyline class="v" points="-91.24,330.61 -91.24,336.41"/>
+<polyline class="v" points="-97.68,334.50 -91.24,336.41"/>
+<polyline class="v" points="-91.24,330.61 -114.18,344.46"/>
+<polyline class="v" points="-114.18,344.46 -114.18,350.26"/>
+<polyline class="v" points="-91.24,336.41 -114.18,350.26"/>
+<polyline class="v" points="-91.24,345.11 -91.24,350.91"/>
+<polyline class="v" points="-97.68,349.00 -91.24,350.91"/>
+<polyline class="v" points="-91.24,345.11 -114.18,358.96"/>
+<polyline class="v" points="-114.18,358.96 -114.18,364.76"/>
+<polyline class="v" points="-91.24,350.91 -114.18,364.76"/>
+<polyline class="v" points="-301.43,314.24 -301.43,308.87"/>
+<polyline class="v" points="-486.93,330.84 -486.93,-64.31"/>
+<polyline class="v" points="-486.93,-64.31 -129.78,41.38"/>
+<polyline class="v" points="-486.93,330.84 -129.78,436.53"/>
+<polyline class="v" points="-129.78,436.53 -129.78,41.38"/>
+<polyline class="v" points="-346.69,357.12 -351.93,355.56"/>
+<polyline class="v" points="-346.69,357.12 -346.69,333.55"/>
+<polyline class="v" points="-346.69,333.55 -351.93,332.00"/>
+<polyline class="v" points="-351.93,355.56 -351.93,332.00"/>
+<polyline class="v" points="-330.31,361.96 -335.55,360.41"/>
+<polyline class="v" points="-330.31,361.96 -330.31,338.40"/>
+<polyline class="v" points="-330.31,338.40 -335.55,336.85"/>
+<polyline class="v" points="-335.55,360.41 -335.55,336.85"/>
+<polyline class="v" points="-313.92,366.81 -319.17,365.26"/>
+<polyline class="v" points="-313.92,366.81 -313.92,343.25"/>
+<polyline class="v" points="-313.92,343.25 -319.17,341.70"/>
+<polyline class="v" points="-319.17,365.26 -319.17,341.70"/>
+<polyline class="v" points="-297.54,371.66 -302.78,370.11"/>
+<polyline class="v" points="-297.54,371.66 -297.54,348.10"/>
+<polyline class="v" points="-297.54,348.10 -302.78,346.54"/>
+<polyline class="v" points="-302.78,370.11 -302.78,346.54"/>
+<polyline class="v" points="-281.16,376.51 -286.40,374.96"/>
+<polyline class="v" points="-281.16,376.51 -281.16,352.94"/>
+<polyline class="v" points="-281.16,352.94 -286.40,351.39"/>
+<polyline class="v" points="-286.40,374.96 -286.40,351.39"/>
+<polyline class="v" points="-264.78,381.36 -270.02,379.80"/>
+<polyline class="v" points="-264.78,381.36 -264.78,357.79"/>
+<polyline class="v" points="-264.78,357.79 -270.02,356.24"/>
+<polyline class="v" points="-270.02,379.80 -270.02,356.24"/>
+<polyline class="v" points="-419.48,-105.02 -486.93,-64.31"/>
+<polyline class="v" points="-62.33,0.67 -129.78,41.38"/>
+<polyline class="v" points="-62.33,395.82 -129.78,436.53"/>
+<polyline class="v" points="-349.18,353.90 -351.93,355.56"/>
+<polyline class="v" points="-346.69,354.64 -349.18,353.90"/>
+<polyline class="v" points="-349.18,353.90 -349.18,332.81"/>
+<polyline class="v" points="-332.80,358.75 -335.55,360.41"/>
+<polyline class="v" points="-330.31,359.49 -332.80,358.75"/>
+<polyline class="v" points="-332.80,358.75 -332.80,337.66"/>
+<polyline class="v" points="-316.41,363.60 -319.17,365.26"/>
+<polyline class="v" points="-313.92,364.34 -316.41,363.60"/>
+<polyline class="v" points="-316.41,363.60 -316.41,342.51"/>
+<polyline class="v" points="-300.03,368.45 -302.78,370.11"/>
+<polyline class="v" points="-297.54,369.18 -300.03,368.45"/>
+<polyline class="v" points="-300.03,368.45 -300.03,347.36"/>
+<polyline class="v" points="-283.65,373.29 -286.40,374.96"/>
+<polyline class="v" points="-281.16,374.03 -283.65,373.29"/>
+<polyline class="v" points="-283.65,373.29 -283.65,352.21"/>
+<polyline class="v" points="-267.27,378.14 -270.02,379.80"/>
+<polyline class="v" points="-264.78,378.88 -267.27,378.14"/>
+<polyline class="v" points="-267.27,378.14 -267.27,357.06"/>
+<polyline class="v" points="-332.80,355.98 -330.31,354.48"/>
+<polyline class="v" points="-316.41,346.09 -313.92,344.59"/>
+<polyline class="v" points="-332.80,351.26 -330.31,349.76"/>
+<polyline class="v" points="-316.41,360.83 -313.92,359.33"/>
+<polyline class="v" points="-300.03,350.94 -297.54,349.44"/>
+<polyline class="v" points="-316.41,356.11 -313.92,354.61"/>
+<polyline class="v" points="-300.03,365.68 -297.54,364.17"/>
+<polyline class="v" points="-283.65,355.79 -281.16,354.29"/>
+<polyline class="v" points="-300.03,360.96 -297.54,359.46"/>
+<polyline class="v" points="-283.65,370.52 -281.16,369.02"/>
+<polyline class="v" points="-267.27,360.64 -264.78,359.13"/>
+<polyline class="v" points="-283.65,365.81 -281.16,364.31"/>
+<polyline class="v" points="-267.27,375.37 -264.78,373.87"/>
+<polyline class="v" points="-267.27,370.66 -264.78,369.15"/>
+<polyline class="v" points="-349.18,341.41 -346.69,339.90"/>
+<polyline class="v" points="-425.20,264.63 -424.94,264.48"/></svg>

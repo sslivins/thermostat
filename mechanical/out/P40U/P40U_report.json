@@ -1,0 +1,394 @@
+{
+ "bounding_boxes_xmin_xmax_ymin_ymax_zmin_zmax": {
+  "Body": [
+   -50.5,
+   50.5,
+   -50.5,
+   50.5,
+   0.0,
+   29.4
+  ],
+  "Cell15F": [
+   31.15,
+   43.65,
+   -15.0,
+   15.0,
+   4.8,
+   17.3
+  ],
+  "ContactZone": [
+   -12.0,
+   12.0,
+   22.0,
+   30.0,
+   6.1,
+   17.6
+  ],
+  "MainBoard": [
+   -47.8,
+   47.8,
+   -46.3,
+   47.8,
+   17.6,
+   19.2
+  ],
+  "Panel": [
+   -40.5,
+   40.5,
+   -36.0,
+   45.0,
+   22.7,
+   28.2
+  ],
+  "ScrewHeads": [
+   -42.5,
+   42.5,
+   -46.15,
+   46.15,
+   3.0,
+   6.0
+  ],
+  "SensorSHT4x": [
+   -0.75,
+   0.75,
+   -42.8,
+   -41.3,
+   19.2,
+   19.7
+  ],
+  "TerminalBoard": [
+   -26.0,
+   26.0,
+   1.0,
+   31.0,
+   4.5,
+   6.1
+  ],
+  "Terminals": [
+   -17.5,
+   17.5,
+   1.0,
+   13.0,
+   6.1,
+   16.6
+  ],
+  "WallPlate": [
+   -48.0,
+   48.0,
+   -48.0,
+   48.0,
+   0.0,
+   3.0
+  ],
+  "Zone_Antenna": [
+   -48.3,
+   -40.8,
+   4.5,
+   34.5,
+   3.0,
+   28.2
+  ],
+  "Zone_BackTallR": [
+   27.0,
+   47.8,
+   -19.0,
+   25.0,
+   4.0,
+   17.6
+  ],
+  "Zone_FrontUnderPanel": [
+   -40.5,
+   40.5,
+   -36.0,
+   45.0,
+   19.2,
+   21.7
+  ]
+ },
+ "candidate": "P40U",
+ "checks": {
+  "antenna_metal_distance_mm": {
+   "Cell15F": 71.95,
+   "Panel": 0.3,
+   "ScrewHeads": 25.13
+  },
+  "detector_control": {
+   "overlap_mm3": 210.0,
+   "pass": true
+  },
+  "interference": [],
+  "nest": [
+   {
+    "covered": true,
+    "item": "Nest Learning 3rd gen assembled dia",
+    "margin_mm": 8.5,
+    "size_mm": 84.0
+   },
+   {
+    "covered": true,
+    "item": "Nest Learning 3rd gen base dia (as listed: 7.6 cm)",
+    "margin_mm": 12.5,
+    "size_mm": 76.0
+   },
+   {
+    "covered": true,
+    "item": "Nest Learning 2nd gen assembled dia",
+    "margin_mm": 9.0,
+    "size_mm": 83.0
+   },
+   {
+    "covered": true,
+    "item": "Nest Learning 2nd gen base dia",
+    "margin_mm": 12.25,
+    "size_mm": 76.5
+   },
+   {
+    "covered": true,
+    "item": "Nest Thermostat E assembled dia",
+    "margin_mm": 10.0,
+    "size_mm": 81.0
+   },
+   {
+    "covered": true,
+    "item": "Nest Thermostat E base dia",
+    "margin_mm": 14.5,
+    "size_mm": 72.0
+   },
+   {
+    "covered": true,
+    "item": "Nest Thermostat (2020) assembled dia",
+    "margin_mm": 8.5,
+    "size_mm": 84.0
+   },
+   {
+    "covered": false,
+    "item": "Nest Learning 4th gen display dia",
+    "margin_mm": 1.5,
+    "size_mm": 98.0
+   },
+   {
+    "covered": false,
+    "item": "Nest 3rd gen / E trim plate",
+    "margin_mm": -24.7,
+    "size_mm": "150.4 x 110.4"
+   },
+   {
+    "covered": false,
+    "item": "Nest 2nd gen trim plate",
+    "margin_mm": -24.5,
+    "size_mm": "150.0 x 112.0"
+   },
+   {
+    "covered": false,
+    "item": "Nest Thermostat (2020) trim plate",
+    "margin_mm": -39.5,
+    "size_mm": "180.0 x 112.0"
+   },
+   {
+    "covered": false,
+    "item": "Nest Thermostat E steel plate (square, if fitted)",
+    "margin_mm": 0.5,
+    "size_mm": "100.0 x 100.0"
+   }
+  ],
+  "parametric_smoke": {
+   "face_before": 101.0,
+   "face_restored": 101.0,
+   "face_with_nest_cover_d_110": 116.0,
+   "pass": true
+  },
+  "rules": [
+   {
+    "evidence": "calculated",
+    "limit": ">= 2.5",
+    "pass": true,
+    "rule": "plate covers box holes with edge margin (mm)",
+    "value": 4.35
+   },
+   {
+    "evidence": "calculated",
+    "limit": ">= 1.0",
+    "pass": true,
+    "rule": "bezel lip over cover-glass border (mm)",
+    "value": 4.0
+   },
+   {
+    "evidence": "calculated",
+    "limit": ">= 10.0",
+    "pass": true,
+    "rule": "sensor chamber inner height (mm)",
+    "value": 10.5
+   },
+   {
+    "evidence": "calculated",
+    "limit": ">= 0.5",
+    "pass": true,
+    "rule": "boss fits in side band: inner/2 - (boss_x + boss_d/2) (mm)",
+    "value": 1.5
+   },
+   {
+    "evidence": "calculated",
+    "limit": ">= 1.2",
+    "pass": true,
+    "rule": "FDM wall >= min (mm)",
+    "value": 1.2
+   },
+   {
+    "evidence": "calculated",
+    "limit": ">= 1.5",
+    "pass": true,
+    "rule": "FDM vent slot >= min (mm)",
+    "value": 1.6
+   },
+   {
+    "evidence": "requirement",
+    "limit": "info",
+    "pass": true,
+    "rule": "main-board bottom edge above hot_y_min? (mm, board edge - hot_y_min; heat sources must stay above hot_y_min)",
+    "value": -18.75
+   },
+   {
+    "evidence": "calculated",
+    "limit": "<= 100",
+    "pass": false,
+    "rule": "UX face target 85-100 mm (mm)",
+    "value": 101.0
+   }
+  ],
+  "step_roundtrip": {
+   "expected_solids": 7,
+   "model_volume_mm3": 117067.8,
+   "pass": true,
+   "rel_err": 4.226313550808615e-15,
+   "solids": 7,
+   "volume_mm3": 117067.8
+  }
+ },
+ "files": [
+  "P40U_Body.step",
+  "P40U_Body.stl",
+  "P40U_WallPlate.step",
+  "P40U_WallPlate.stl",
+  "P40U_assembled_iso.svg",
+  "P40U_assembly.step",
+  "P40U_board_interface.svg",
+  "P40U_exploded_iso.svg",
+  "P40U_front.svg",
+  "P40U_section_AA.svg",
+  "P40U_wallplate_nest.svg",
+  "thermostat_P40U.FCStd"
+ ],
+ "freecad": "1.0.2",
+ "origin": "wall plane, plate centre; +x right, +y up, +z toward room",
+ "params": {
+  "als_d": 8.0,
+  "als_x": 30.0,
+  "anchor_d": 4.5,
+  "anchor_x": 38.0,
+  "anchor_y": -25.0,
+  "ant_w": 30.0,
+  "ant_x0": -48.3,
+  "ant_x1": -40.8,
+  "ant_y0": 4.5,
+  "ant_y1": 34.5,
+  "back_clr": 1.0,
+  "back_tall_h": 13.5,
+  "baffle_t": 1.5,
+  "baffle_y0": -37.8,
+  "baffle_y1": -36.3,
+  "body_wall": 2.2,
+  "boss_d": 5.0,
+  "boss_inset": 5.0,
+  "boss_x": 44.3,
+  "boss_yb": -31.0,
+  "boss_yt": 40.0,
+  "box_hole_d": 4.0,
+  "box_pitch": 83.3,
+  "box_slot": 4.0,
+  "btn_x": -32.0,
+  "btntab_w": 8.0,
+  "cell_d": 12.5,
+  "cell_l": 30.0,
+  "ch_rear_gap": 3.5,
+  "ch_w": 40.0,
+  "ch_wall_t": 1.2,
+  "ch_z0": 6.5,
+  "chin_h": 10.5,
+  "chin_min": 10.0,
+  "cz_h": 8.0,
+  "cz_w": 24.0,
+  "depth": 29.4,
+  "face": 101.0,
+  "face_box": 97.3,
+  "face_nest": 90.0,
+  "face_panel": 100.5,
+  "fdm_min_slot": 1.5,
+  "fdm_min_wall": 1.2,
+  "front_clr": 1.0,
+  "front_comp_h": 2.5,
+  "front_t": 1.2,
+  "hole_edge_min": 2.5,
+  "hot_keep": 25.0,
+  "hot_y_min": -17.05,
+  "inner": 96.6,
+  "inner_h_need": 96.1,
+  "inner_w_need": 94.6,
+  "lip": 4.0,
+  "mb_edge_clr": 0.5,
+  "mb_h": 83.6,
+  "mb_t": 1.6,
+  "mb_w": 95.6,
+  "mb_y0": -35.8,
+  "mb_y1": 47.8,
+  "nest_cover_d": 84.0,
+  "nest_margin": 3.0,
+  "open_h": 18.0,
+  "open_w": 36.0,
+  "open_y": -10.0,
+  "panel_aa": 72.0,
+  "panel_ctp_h": 81.0,
+  "panel_ctp_w": 81.0,
+  "panel_cy": 4.5,
+  "panel_t": 5.5,
+  "pinhole_d": 2.0,
+  "plate_clr": 0.3,
+  "plate_min": 92.3,
+  "plate_s": 96.0,
+  "plate_t": 3.0,
+  "pocket_clr": 0.3,
+  "screw_head_d": 9.0,
+  "screw_head_h": 3.0,
+  "sht_y": -42.05,
+  "side_band_min": 6.5,
+  "slot_clr": 0.5,
+  "tab_bottom_clr": 2.0,
+  "tab_w": 12.0,
+  "tab_y0": -46.3,
+  "tall_left": 0.0,
+  "tall_y0": -19.0,
+  "tall_y1": 25.0,
+  "tb_gap": 2.0,
+  "tb_h": 30.0,
+  "tb_standoff": 1.5,
+  "tb_t": 1.6,
+  "tb_w": 52.0,
+  "tb_y0": 1.0,
+  "term_clr": 1.0,
+  "term_d": 12.0,
+  "term_h": 10.5,
+  "term_n": 7.0,
+  "term_pitch": 5.0,
+  "term_top": 16.6,
+  "top_band_h": 3.0,
+  "vent_w": 1.6,
+  "window": 73.0,
+  "window_margin": 0.5,
+  "z_mb0": 17.6,
+  "z_mb1": 19.2,
+  "z_pan0": 22.7,
+  "z_pan1": 28.2
+ },
+ "pass": true,
+ "source_rev": "4b6ab0c",
+ "units": "mm"
+}

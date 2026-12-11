@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-286.0 -318.8 872.6 624.8" width="873" height="625"><style>polyline,polygon,circle{fill:none;stroke-linejoin:round}.v{stroke:#111;stroke-width:1.1}.h{stroke:#888;stroke-width:0.6;stroke-dasharray:3 2}.d{stroke:#0055aa;stroke-width:0.8}.e{stroke:#0055aa;stroke-width:0.4;stroke-dasharray:2 2}.z{stroke:#c06000;stroke-width:0.8;stroke-dasharray:4 2;fill:#c0600014}.a{stroke:#9b009b;stroke-width:0.8;stroke-dasharray:4 2;fill:#9b009b14}.n{stroke:#c00;stroke-width:0.8;stroke-dasharray:6 3}.s{stroke:#111;stroke-width:1.2;fill:#00000010}text{font-family:DejaVu Sans,Arial,sans-serif;font-size:11px;fill:#0055aa}.t{fill:#0055aa}.tt{font-size:15px;fill:#111;font-weight:bold}.tn{font-size:10px;fill:#444}</style><rect x="-286.0" y="-318.8" width="872.6" height="624.8" fill="#fff"/><text class="tt" x="-276.0" y="-296.8">P35: front view (body on wall)</text><text class="tn" x="-276.0" y="296.0">thermostat enclosure skeleton P35 | units mm | source 4b6ab0c | FreeCAD 1.0.2 headless | nominal CAD only: not a tolerance analysis or measured fit</text>
+<polyline class="v" points="136.00,170.20 135.22,175.14 132.94,179.60 129.40,183.14 124.94,185.42 120.00,186.20 115.06,185.42 110.60,183.14 107.06,179.60 104.78,175.14 104.00,170.20 104.78,165.26 107.06,160.80 110.60,157.26 115.06,154.98 120.00,154.20 124.94,154.98 129.40,157.26 132.94,160.80 135.22,165.26 136.00,170.20"/>
+<polyline class="v" points="128.00,126.00 -128.00,126.00"/>
+<polyline class="v" points="128.00,126.00 128.00,-130.00"/>
+<polyline class="v" points="-128.00,126.00 -128.00,-130.00"/>
+<polyline class="v" points="128.00,-130.00 -128.00,-130.00"/>
+<polyline class="v" points="-200.00,200.00 -200.00,-200.00"/>
+<polyline class="v" points="-200.00,-200.00 200.00,-200.00"/>
+<polyline class="v" points="-200.00,200.00 200.00,200.00"/>
+<polyline class="v" points="200.00,200.00 200.00,-200.00"/>
+<polyline class="v" points="-46.80,183.20 -53.20,183.20"/>
+<polyline class="v" points="-46.80,183.20 -46.80,157.20"/>
+<polyline class="v" points="-46.80,157.20 -53.20,157.20"/>
+<polyline class="v" points="-53.20,183.20 -53.20,157.20"/>
+<polyline class="v" points="-26.80,183.20 -33.20,183.20"/>
+<polyline class="v" points="-26.80,183.20 -26.80,157.20"/>
+<polyline class="v" points="-26.80,157.20 -33.20,157.20"/>
+<polyline class="v" points="-33.20,183.20 -33.20,157.20"/>
+<polyline class="v" points="-6.80,183.20 -13.20,183.20"/>
+<polyline class="v" points="-6.80,183.20 -6.80,157.20"/>
+<polyline class="v" points="-6.80,157.20 -13.20,157.20"/>
+<polyline class="v" points="-13.20,183.20 -13.20,157.20"/>
+<polyline class="v" points="13.20,183.20 6.80,183.20"/>
+<polyline class="v" points="13.20,183.20 13.20,157.20"/>
+<polyline class="v" points="13.20,157.20 6.80,157.20"/>
+<polyline class="v" points="6.80,183.20 6.80,157.20"/>
+<polyline class="v" points="33.20,183.20 26.80,183.20"/>
+<polyline class="v" points="33.20,183.20 33.20,157.20"/>
+<polyline class="v" points="33.20,157.20 26.80,157.20"/>
+<polyline class="v" points="26.80,183.20 26.80,157.20"/>
+<polyline class="v" points="53.20,183.20 46.80,183.20"/>
+<polyline class="v" points="53.20,183.20 53.20,157.20"/>
+<polyline class="v" points="53.20,157.20 46.80,157.20"/>
+<polyline class="v" points="46.80,183.20 46.80,157.20"/>
+<polyline class="d" points="-200.00,240.00 200.00,240.00"/>
+<polyline class="d" points="-200.00,246.00 -200.00,234.00"/>
+<polyline class="e" points="-200.00,200.00 -200.00,240.00"/>
+<polyline class="d" points="200.00,246.00 200.00,234.00"/>
+<polyline class="e" points="200.00,200.00 200.00,240.00"/>
+<text class="t" x="0.00" y="235.20" text-anchor="middle">100.0 face</text>
+<polyline class="d" points="-240.00,200.00 -240.00,-200.00"/>
+<polyline class="d" points="-246.00,200.00 -234.00,200.00"/>
+<polyline class="e" points="-200.00,200.00 -240.00,200.00"/>
+<polyline class="d" points="-246.00,-200.00 -234.00,-200.00"/>
+<polyline class="e" points="-200.00,-200.00 -240.00,-200.00"/>
+<text class="t" x="-244.80" y="-0.00" text-anchor="middle" transform="rotate(-90 -244.80 -0.00)">100.0</text>
+<polyline class="d" points="-128.00,-232.00 128.00,-232.00"/>
+<polyline class="d" points="-128.00,-226.00 -128.00,-238.00"/>
+<polyline class="e" points="-128.00,-130.00 -128.00,-232.00"/>
+<polyline class="d" points="128.00,-226.00 128.00,-238.00"/>
+<polyline class="e" points="128.00,-130.00 128.00,-232.00"/>
+<text class="t" x="0.00" y="-236.80" text-anchor="middle">window 64.0 (active area 63)</text>
+<polyline class="d" points="240.00,200.00 240.00,143.20"/>
+<polyline class="d" points="234.00,200.00 246.00,200.00"/>
+<polyline class="e" points="200.00,200.00 240.00,200.00"/>
+<polyline class="d" points="234.00,143.20 246.00,143.20"/>
+<polyline class="e" points="200.00,143.20 240.00,143.20"/>
+<text class="t" x="235.20" y="171.60" text-anchor="middle" transform="rotate(-90 235.20 171.60)">chin 14.2</text>
+<text class="tn" x="0.00" y="216.00" text-anchor="middle">chin: sensor-chamber outlet slots; circle: reserved ALS/PIR window</text></svg>
