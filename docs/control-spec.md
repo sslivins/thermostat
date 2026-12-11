@@ -1,4 +1,4 @@
-# Control specification (draft v13.5)
+# Control specification (draft v13.6)
 
 Firmware control behaviour for the DIY thermostat (issue #1, Gate 1). Owner:
 hw-firmware. Status: draft for the full Gate 1 review.
@@ -118,6 +118,23 @@ delta review #7 RETURNED (issue #1 comment 7607116191), firmware items #2,
 - **#6:** guaranteed last gasp = persist + one HA event with ≥ 25 % of the
   true starting energy left at a guarded stop; ntfy best effort; "≥ 3.5 s"
   withdrawn (§2.4; test 26).
+
+**v13.6 (2026-12-10 Pacific)** aligns to power v7.4 (`docs/power73` @
+1adb08d, merged; lead rulings 7607373796):
+
+- `TS_SAFE_x` (`safe`) is the only predicate for opposing calls, close and
+  re-close: `off` = e ≤ 0.10 ∧ peak ≤ `V_OFF_MAX` 1.5 V, ≥ 5 of 6 valid
+  half-cycles per polarity; `open` counts only on an unconfigured
+  terminal (new row t6b). Envelope E1–E3; `pickup_safe`, `V_NOPICK`,
+  `N_POL_MIN` and `PROBE_LO/HI` are gone (PROBE band e 0.20–0.60,
+  provisional to T5);
+- boot proof per power §5.6: flag `{proof_seq, WDT_RST=0, GAP=0, ARM=1,
+  V_DRV_PG=1}` erased first, `GAP` = 0 in the pass, `PROOF_ATTEMPTS` ≤ 3,
+  `WDO_UNPLANNED`;
+- last gasp per power §3.2: `V0_meas`, `V_REQ`, `V_STOP`, `E_adm`,
+  `LG_GUARANTEED`; HA attempt `T_HA` 0.8 s guaranteed at 15 F (Q-P2);
+  `V_STOP_G` dropped; `F_HOLDUP_DEGRADED` at 9.5 F;
+- LOWPK 16.0 VAC, PF 13.5 V, PF cross-check 19.0 / 13.0 V.
 
 v12.1–v12.5 are in git history (2d2b2e5).
 
@@ -275,7 +292,7 @@ driver.
 | Late | If a kick would fall outside the spacing, no pulse is sent and the watchdog is allowed to fire. Firmware also drops every `REQ_x`, `REQ_M` and `BL_PWM` itself (second path). |
 | **No kick before the proof** (power v7.3 §5.6) | After **any** reset (POR, WDO, panic, task WDT, ESP32 brown-out, software, OTA, user) firmware sends **no** kick until the boot `ARM` proof (§5.5) has completed, pass or fail. The proof withholds kicks, so WDO fires ≤ tWDU (1.84 s) after the last kick at whatever phase the reset happened (an MCU-only reset does not restart the TPS3430 window, TI TPS3430 §7.4.1). Every session that kicks therefore starts from a WDO or POR edge. No kick from the bootloader or a boot stage |
 | First service | On the boot where the proof completes: **1200–1300 ms after the MCU leaves reset** (CHIP_PU high), timed from boot (power §5.6: 970–1300 ms into the 920–1360 ms open window whether WDI is ignored for tRST after release or not). The proof's pass check and `CLR_WDR` step finish before 1200 ms. Bench W9 measures boot-to-first-kick; if the image cannot reach it, Gate 2 lengthens the window with C_WD |
-| **Planned resets** (release OTA, user, last-gasp step 5) | Every request low; proof steps 1–3 (§5.5: witnessed clear, `ARM` read, flag committed with the planned reason); then kicks withheld, so WDO resets the MCU and serves as the next boot's proof WDO. `esp_restart()` is not used in release images. MCU-only resets (panic, task WDT, ESP32 brown-out, and `esp_restart()` in test images only) are faults or synthetic injections, never a release path |
+| **Planned resets** (release OTA, user, last-gasp step 5) | Every request low; proof steps 1–3 (§5.5: witnessed clear, `ARM` read, flag written with the planned reason for the log); then kicks withheld, so WDO resets the MCU and serves as the next boot's proof WDO. `esp_restart()` is not used in release images. MCU-only resets (panic, task WDT, ESP32 brown-out, and `esp_restart()` in test images only) are faults or synthetic injections, never a release path |
 | Firmware hang | WDO resets the MCU and clears `ARM`: every output and the master off in hardware. Boot rules apply (§3.7). |
 | UI-task hang | The ESP-IDF task watchdog covers the UI task and resets the MCU the same way (v7 §9.1). |
 
@@ -296,22 +313,24 @@ held in reset while the MCU is in reset. Firmware's side:
    - ESP32 reason power-on and `WDT_RST` = 0 → `power_on` (or `ac_loss`
      with a shutdown record), subject to the proof's step 0 check. A 0 at
      power-on is **not** a clear edge and is never used as one;
-   - `WDT_RST` = 1 with an **admitted** self-test flag (§5.5 step 5) →
+   - `WDT_RST` = 1 with a self-test flag that passes (§5.5 step 4) →
      `watchdog_test`; the flag carries the reason of the boot that wrote
      it, so a planned or MCU-only reset is reported as that reason with
      `wdo_follow = true` and does not count as a safety watchdog;
-   - `WDT_RST` = 1 with no flag → `safety_watchdog` (a hang, or the extra
-     WDO that follows an MCU-only reset before its flag was committed; the
-     conservative reading);
+   - `WDT_RST` = 1 with no flag → `safety_watchdog` (a hang, or the
+     unplanned WDO that follows an MCU-only reset before its flag was
+     written; the conservative reading), logged `WDO_UNPLANNED` with the
+     ESP32 reason;
    - ESP32 reason panic, task WDT, brown-out or software → that reason; the
      proof then runs on this boot;
    - while `F_WDT_LATCH` holds, `WDT_RST` is not trusted: resets are
      `unexplained` unless the ESP32 reason names them.
 
    `WDT_RST` = 1 counts as evidence only if this device **witnessed it at
-   0** after a `CLR_WDR` pulse earlier in the same proof (§5.5 steps 1 and
-   3); a latch that will not clear is `F_WDT_LATCH` and the device stays
-   unarmed (review #7 F4). The ESP32 reset reason is the cross-check
+   0** after the flag was written (§5.5 steps 1–2; power v7.4 §5.6). Only a
+   clocked `CLR_WDR` edge is a firmware clear; the POR clear proves
+   nothing. A latch that will not clear is `F_WDT_LATCH` and the device
+   stays unarmed (review #7 F4). The ESP32 reset reason is the cross-check
    (FM29). `panic`, `task_wdt` and `safety_watchdog` count toward A12.
 3. The display task shows a call word ("Calling for …", "Waiting",
    "Ending") only from a state snapshot whose control-tick stamp is < 5 s
@@ -519,8 +538,8 @@ Three layers per channel, never merged into one word (review F8):
 |---|---|
 | `full` | R (from somewhere) on the terminal, both polarities. Not that equipment runs |
 | `half_pos` / `half_neg` | R on one polarity only: a single-FET short, one FET open while driven, or an outside half-wave. **Counts as powered** |
-| `off` | Held at C by a load; no voltage |
-| `open` | No load seen. Master closed: configured → `F_OPEN_x` (best effort, below); master open: only "not powered" |
+| `off` | Held at C by a load: `CONFIRMED_OFF`, e_max ≤ 0.10 **and** per-half-cycle peak \|v_T − v_C\| ≤ `V_OFF_MAX` = 1.5 V (power v7.4; volts = e × \|v_R − v_C\| from the same burst, δ ≤ 0.9 V). A low-e reading above 1.5 V is `ambiguous` |
+| `open` | No load seen. Master closed: configured → `F_OPEN_x` (best effort, below); master open: "not powered". On a configured terminal `open` is **not** `TS_SAFE` (below), so it blocks a close (§2.3.2 t6b) |
 | `ambiguous` | None of the above, an invalid window, or `F_SENSE_REF`. Never off, never open. Unrequested W1/Y1: treated as possibly powered (§2.3.1) |
 | `no_ac` | `AC_FAIL`, `V_AC` < 16 VAC or the AC-loss cross-check (§2.4): **no evidence**. W1/G may be riding through and an outside feed may be live |
 | `unknown` | `T_BLANK` after a command (power's `NO_AC` for that reason), no complete window yet since it, or `sense` unqualified. Previous values withdrawn; nothing affirmative is shown (§2.3.2 rendering) |
@@ -550,16 +569,17 @@ Three layers per channel, never merged into one word (review F8):
 - `on_confirmed(ch)` ≡ `drv` = 1 ∧ `out` = `full` ∧ `src` = `thermostat`.
 - `energised_or_unknown(ch)` ≡ ¬`off_confirmed(ch)`. The interlock uses
   this, so a missing reading blocks the other channel.
-- `pickup_safe(ch)` ≡ `off_confirmed(ch)` ∧ on **each** polarity the
-  terminal's peak voltage plus its uncertainty is below the qualified load
-  envelope's no-pickup voltage (`V_NOPICK` **(prov)**, power v7.4, review
-  #7 F1), each polarity with its own minimum valid evidence. `OFF` alone
-  (e ≤ 0.10) is **not** enough: a partial feed into a sensitive input can
-  read `OFF` and still register. Opposing-call authorization (§3.4 rule 2)
-  and every "terminal off" condition of the close procedure (§2.3.2) use
-  `pickup_safe`; display words use `off_confirmed`. Until power defines
-  `V_NOPICK`, `pickup_safe` ≡ `off_confirmed` and the gap is an open item
-  (§10.1 Q-W6).
+- `safe(ch)` ≡ **`TS_SAFE_x`** (power v7.4 §9.1): `out` = `off` from a
+  valid window (≥ 5 of 6 valid half-cycles **on each polarity**), or `open`
+  only on a terminal **configured as not wired**. Never during `T_BLANK`,
+  `no_ac`, `ambiguous`, `unknown`, an invalid window or `F_SENSE_REF`.
+  **It is the only predicate** for opposing-call authorization (§3.4 rule
+  2), a close after the probe, and any re-close (§2.3.2). Power v7.4: an
+  E1–E3 input (≤ 47 kΩ, pickup ≥ 3.6 V peak) that has picked up reads
+  ≥ 2.7 V, so it is never `off` (1.2 V margin) [calculated]. Display words
+  use `off_confirmed`, which also accepts `open`. The supported load
+  envelope is E1–E3; E4/E5 inputs need an installer bleed (lead ruling on
+  power v7.4).
 
 Map from v13 `out` (for UX): `dead` → `off`; `open` → `open`; `not_live` →
 `off` or `open`; `live` → `full` (or `half_*`); `between` → `ambiguous`;
@@ -776,15 +796,15 @@ made under a mask (§2.3.1; review #7 F2a). Permitted closes with `K` ≠ ∅
 
    **Per-polarity reading** of `TS_RHSW`, `ρ+` and `ρ−` (R-positive and
    C-positive half-cycles), each from that polarity's own half-cycles in
-   the window, ≥ 5 of 6 valid (`N_POL_MIN` **(prov)**, power v7.4,
-   review #7 F1):
+   the window, valid with ≥ 5 of 6 valid half-cycles on that polarity
+   (power v7.4 §9.1):
 
    | ρ | Meaning |
    |---|---|
-   | `X` | invalid: fewer than `N_POL_MIN` valid half-cycles, `NO_AC` beyond the step's own blanking, `F_SENSE_REF`, `AC_FAIL` or a status-read failure |
-   | `O` | `CONFIRMED_OFF` (e ≤ 0.10) |
-   | `A` | between `O` and the PROBE band |
-   | `P` | the PROBE band (`PROBE_LO`–`PROBE_HI`, ≈ 0.2–0.6; HD-2, bench T5) |
+   | `X` | invalid: fewer than 5 of 6 valid half-cycles on that polarity, `NO_AC` beyond the step's own blanking, `F_SENSE_REF`, `AC_FAIL` or a status-read failure |
+   | `O` | `CONFIRMED_OFF` (e_max ≤ 0.10 ∧ peak ≤ `V_OFF_MAX` 1.5 V) |
+   | `A` | `AMBIGUOUS` below the PROBE band (including e ≤ 0.10 above 1.5 V) |
+   | `P` | the PROBE band, e 0.20–0.60 (power v7.4 §9.1, still provisional; HD-2, bench T5 sets it per board revision) |
    | `H` | above the PROBE band, below `POWERED` |
    | `W` | `POWERED` (e ≥ 0.80) |
 
@@ -815,18 +835,15 @@ made under a mask (§2.3.1; review #7 F2a). Permitted closes with `K` ≠ ∅
    | t4 | exactly one `full`, Q_M not yet closed this boot, and it is the **only** configured loaded terminal | **`F_UNEXPECTED_LIVE`** scope `single_first`, persisted; no close (released below) |
    | t5 | exactly one `full`, stage 1 **clean** (r9) | `external` on it (§2.3.1 results); expected powered or `off`/`open` at the proof |
    | t6 | exactly one `full`, stage 1 masked (r10) or master short (r6/r7) | `unresolved` cause `masked` (row 3 for Y1, row 4 for W1, G alarm); no close this attempt; never `external` |
-   | t7 | every terminal `pickup_safe` (`off` or `open`) | step 5 |
+   | t6b | a configured terminal `open` (no `full`) | no close: not `TS_SAFE` (an open wire, or an input outside the E1–E3 envelope); retry every window; after 10 s → `F_OPEN_x` (E1/E2/E3 `open`). Releases when it reads `off`, or when the installer reconfigures it as not wired (Q-W7) |
+   | t7 | every configured terminal `TS_SAFE` (`off`); unconfigured terminals `off` or `open` | step 5 |
 
    **Probe current** (power v7.3 §2.3): < 1 µA into a healthy terminal
    with Q_M open, ≈ 17 µA with an output switch shorted (≤ 20 µA with one
-   probe resistor also shorted). Equipment inputs ≤ 220 kΩ (E1–E4) are
-   the compatibility envelope; E4 with a shorted output (≈ 3.4 V against
-   a 3.6 V threshold) is marginal and bench T5 measures it. **Firmware
-   does not promise no probe-induced pickup for E4**: if the fitted design
-   fails T5, power narrows the declared envelope (E4 out) or changes the
-   design (review #7 F2d, F5). A 1 MΩ-class
-   input (E5) is outside the envelope and recorded only (lead ruling);
-   it needs an installer bleed. Firmware makes no pickup claim of its own.
+   probe resistor also shorted). The supported envelope is **E1–E3** (≤ 47
+   kΩ, pickup ≥ 3.6 V peak; lead ruling on power v7.4); E4 and E5 inputs
+   need an installer bleed. Bench T5/C2 confirm no pickup inside the
+   envelope; firmware makes no pickup claim of its own.
    The probe takes ≈ 0.25 s.
 
 5. **Proof** (`proving`): `REQ_M` = 1 with every `REQ_x` low for `T_PROOF`
@@ -843,10 +860,10 @@ made under a mask (§2.3.1; review #7 F2a). Permitted closes with `K` ≠ ∅
    | p5 | `TS_RHSW` valid and not `full` (`off`, `open`, PROBE band, `half_*`) | `F_MASTER_OPEN` (E7 `stuck_open`; class `HALF_*` if half), row 6 |
    | p6 | `TS_RHSW` `full`; `K` terminals powered at their class; `external` terminals `full` or `off`/`open`; every other configured terminal `off` **or** `open` | continue; pass when `T_PROOF` ends |
 
-   **`off` ↔ `open` is not a change.** A healthy terminal may read `off` at
-   the probe-fed Rh_sw and `open` with the master driven, or the reverse;
-   either passes p6 and the shift is logged for the idle open-wire check
-   (review #7 F2b).
+   **`off` ↔ `open` is not a change** for p6 (review #7 F2b): a loaded
+   terminal should read `off` in both, so a shift to `open` during the
+   proof is logged and left to the idle open-wire check (`F_OPEN_x`) and to
+   the next close, which needs `TS_SAFE` (t6b).
 
    **Proof bound** (review #7 F2c): a load must not be pulsed repeatedly.
    - **One non-passing proof per epoch.** An epoch runs from a reset or an
@@ -864,7 +881,7 @@ made under a mask (§2.3.1; review #7 F2a). Permitted closes with `K` ≠ ∅
      possible pickup; §3.7) and the next close takes the step 3 gate,
      whatever `PROBE_GATES_CLOSE` says.
    - A passing proof always follows a clean or permitted-masked probe with
-     every terminal `pickup_safe`, so passing proofs need no budget.
+     every configured terminal `TS_SAFE`, so passing proofs need no budget.
 
    A short can be energised by a close only if the probe could not see it
    (`open` read, or masked) and only for ≤ `T_DETECT`, once.
@@ -927,7 +944,7 @@ min-off gate stays. The **effective** `PROBE_GATES_CLOSE` is 1 only when
 all hold:
 
 1. the board revision is qualified: bench T5 (PROBE band), C2 (probe
-   matrix) and **PG1** (prov ID; bench plan to add: an injected Q_Y short,
+   matrix) and **PG1** (prov ID; not in bench v8.4, Q-PG1: an injected Q_Y short,
    either FET, into each named contactor family, found at the probe with
    no pickup) pass for **that named board revision** (board constant);
 2. the installation's Y1 load is qualified: the installer records
@@ -978,7 +995,7 @@ words; review #6 F8):
 
 ### 2.4 Power: AC loss, ride-through, last gasp
 
-Hardware (power v7 §4): `AC_FAIL` = DEAD ∨ LOWPK ∨ PF (status bit and IRQ).
+Hardware (power v7.4 §4): `AC_FAIL` = DEAD ∨ LOWPK ∨ PF (status bit and IRQ); LOWPK 16.0 VAC ± 3 %, PF 13.5 V ± 3 % on `V_BUS` (v7.4).
 On `AC_FAIL`, **Y1 opens in hardware ≤ 10 µs** (EN_Y) and the `GAP` latch
 sets (also set at power-on); **W1 and G ride through** on the hold-up.
 `HOLD_TRIP` (an integrator, 1.30–1.60 s of accumulated `AC_FAIL`) clears
@@ -1003,7 +1020,7 @@ the hardware `AC_FAIL` disagrees.
 |---|---|---|---|
 | `dc_injected` | Bench: logic from isolated DC (configuration flag) | `out` = `bench` | Normal; "Bench power" |
 | `ok` | `AC_FAIL` = 0 and `V_AC` above the `low` band | Normal | Normal |
-| `low` | `V_AC` < 18.7 VAC for 10 s with `AC_FAIL` = 0; back to `ok` above 19.2 VAC (power v7.2 §3.4). Operation is guaranteed ≥ 17.5 VAC; 16.5–17.5 VAC may become a loss | New calls refused (`R_NO_AC`); running calls continue | A6 |
+| `low` | `V_AC` < 18.7 VAC for 10 s with `AC_FAIL` = 0; back to `ok` above 19.2 VAC (power v7.2 §3.4). Operation is guaranteed ≥ 17.5 VAC with no `AC_FAIL`, LOWPK or PF (power v7.4: 1.0 VAC margin to LOWPK, 1.1 V to PF); below 16.5 VAC the supply may be treated as lost | New calls refused (`R_NO_AC`); running calls continue | A6 |
 | `lost` | AC loss (`AC_FAIL` rises, or the cross-check); `lost_at` = the IRQ or cross-check time | Y1 off in hardware; firmware drops `REQ_Y1`; **W1 and G ride through** | On the cell; backlight off; no new flash operations or OTA restart |
 | `shutdown` | AC loss for `T_C_LOST` = **1.0 s** (unchanged in v7.3) | Ordered all-off ≤ 0.1 s: `REQ_W1`, `REQ_G`, then `REQ_M` | Shutdown sequence below |
 
@@ -1033,62 +1050,44 @@ on the cell (v7 §3.1):
 |---|---|---|
 | 1 | Ordered all-off: `REQ_W1`, `REQ_G` low, then `REQ_M` low (`master = open{ac_loss}`). Every min-off origin is set by §3.7 (AC return or boot) | ≤ 0.1 s (v7) |
 | 2 | **Flash completion** (power v7.3 §3.2): no new flash operation starts in `lost`, so normally none is in flight; one that is finishes; any OTA write is abandoned. Every flash operation is shorter than this budget (HD-5, a Gate 2 datasheet check on the fitted flash part) | ≤ 0.6 s |
-| 3 | **Persist**: one shutdown record (≤ 512 B: A4 `not_sent`, `lost_at`, power history and wall-time anchor, op_time, dip counters, any fault/NVS commit pending) **programmed into a pre-erased shutdown sector**, page writes only, no erase; the sector is erased again at the next boot after it is read. Over budget or below `V_STOP` → the record is abandoned (its CRC fails) | ≤ 0.3 s, before any publish |
-| 4 | **Last gasp** (power v7.3 §3.2–3.3; lead Q-P1, review #7 F6 ruling): **one HA event** (`alert` on the open session) if admitted; **then ntfy**, one POST on the warm connection (§7.6), best effort, only if enabled and admitted; no retries, no new association or TLS handshake. Backlight off. Stops at once at the guarded stop (below) | until the guarded stop; ≤ 5.0 s |
+| 3 | **Persist** if `LG_GUARANTEED`, or `E_adm` ≥ 0.41 J: one shutdown record (≤ 512 B: A4 `not_sent`, `lost_at`, power history and wall-time anchor, op_time, dip counters, any fault/NVS commit pending) **programmed into a pre-erased shutdown sector**, page writes only, no erase; the sector is erased again at the next boot after it is read. The `V_STOP` stop is not applied here (a flash operation is never cut); over 0.3 s, firmware stops between page writes and the record is abandoned (its CRC fails) | ≤ 0.3 s, before any publish |
+| 4 | **Last gasp** (power v7.4 §3.2; lead Q-P1, review #7 F6 ruling): **one HA event attempt** (`alert` on the open session) if `LG_GUARANTEED`, or `E_adm` ≥ 0.67 J; **then ntfy**, one POST on the warm connection (§7.6), best effort, only if enabled and `E_adm` ≥ 1.56 J; no retries, no new association or TLS handshake. Backlight off. The `V_STOP` stop applies here (below) | HA ≤ `T_HA` 0.8 s; ntfy ≤ 2.5 s |
 | 5 | Drop `RUN_HOLD`. Without AC the device turns off. If input has returned, firmware withholds kicks 1.0 s after this step (power §3.6 row 5), so WDO resets the MCU and clears `ARM` (a planned reset, §1.3) | — |
 
-**Energy admission** (lead ruling on review #7 F6; **15 F** cell; the
-formula follows power v7.3 §3.2 and is to be aligned with power v7.4,
-terms marked **(prov)**). The **guaranteed** last gasp is steps 1–3 plus
-**one HA event**, with ≥ 25 % of the actual starting usable energy left at
-the stop, estimate errors included. ntfy is best effort, only if energy
-remains. No publish-time figure is claimed; v13.4's "≥ 3.5 s at the worst
-corner" is **withdrawn**.
-
-Inputs at the shutdown commit: `V_ocv` = the latest radio-idle `V_SUP`
-sample taken with AC present, ≤ 10 s old [proposal]; `C_est` (M17); `δV`
-= 39 mV (`V_SUP` error); `c_err` = 1.1 (`C_est` ± 10 %); `V_MIN` = 1.75 V
-(boost floor); η = 0.85.
+**Energy admission** (power v7.4 §3.2, whose code block is normative;
+lead ruling on review #7 F6; **15 F** cell). **Guaranteed**, when
+`LG_GUARANTEED`: ride-through, flash completion, persist and **one HA
+event attempt of up to `T_HA` = 0.8 s**, leaving ≥ 25 % of the actual
+starting usable energy (½ C (V² − 1.75²)) with every error adverse. The
+energy is guaranteed; delivery depends on the network. Power v7.4 sizes it
+at the worst corner (cold, end of life, −10 %, 0.15 Ω ESR, ready floor
+2.27 V) with a **+9.1 %** margin [calculated]. ntfy is best effort. No
+duration is promised; `t_pub` and "≥ 3.5 s" are withdrawn.
 
 ```
-V_hi     = V_ocv + δV                         upper bound of the starting OCV
-V_lo     = V_ocv − δV                         lower bound of the starting OCV
-C_lo     = C_est / c_err                      (× 0.95 if CELL_NTC < 5 °C)
-V_STOP   = √(V_MIN² + 0.25 × (V_hi² − V_MIN²))     25 % of the largest possible starting energy (C cancels)
-V_STOP_G = √(V_STOP² + 2 × E_LAT / C_lo) + δV      + energy from crossing to release, + reading error
-E_av     = η × 0.5 × C_lo × (V_lo² − (V_STOP_G − δV)²)   usable above the guarded stop, low estimate
-E_G      = E_RIDE + E_FLASH + E_PERSIST + E_HA       2.131 + 0.818 + 0.409 + E_HA (prov) J
+V0_meas  V_SUP 10 ms mean taken 50–60 ms before the AC_FAIL edge (100 ms ring, sampled every 10 ms)
+         ring not valid (boot, ADC fault): V0_hi = V_SUP now + 0.070, admission only
+V0_hi    = V0_meas + 0.020
+C_low    = C_est / 1.1, × 0.95 if CELL_NTC < 5 °C
+V_REQ    = √(1.75² + 0.25 × (V0_hi² − 1.75²))
+V_STOP   = V_REQ + 0.025                       compared with the 10 ms mean of V_SUP
+E_adm(V) = 0.85 × 0.5 × C_low × ((V − 0.020)² − (V_STOP + 0.070)²)   rail J; V = latest 10 ms mean
+LG_GUARANTEED = (holdup = ready) ∧ ¬F_HOLDUP_DEGRADED
 ```
 
-`E_LAT` **(prov)** = full-airtime draw × (100 ms average + 10 ms
-release); `E_HA` **(prov)** = one HA event on the open session; `E_NTFY`
-**(prov)** = one ntfy POST on a warm connection (power v7.4).
-
-- **Admission:** `E_av` ≥ `E_G` → HA event admitted. `E_av` ≥ `E_G` +
-  `E_NTFY` → ntfy attempted after HA. `E_av` < `E_G` but ≥ `E_RIDE` +
-  `E_FLASH` + `E_PERSIST` → persist only; A4 goes out after AC returns or
-  at boot. Lower still → step 2 completes, step 3 is skipped, A4 at boot
-  with `outage = unknown`.
-- **Guarded stop**, independent of admission and of airtime: through
-  steps 2–4 firmware averages the **loaded** `V_SUP` over 100 ms (no ESR
-  add-back; a loaded reading is below the OCV, so it is a lower bound) and
-  releases `RUN_HOLD` at once when it reaches `V_STOP_G`, whatever step is
-  running. A persist in progress is then abandoned (its CRC fails).
-- **Below ready** (`holdup` = `charging`): the same formula on the actual
-  `V_ocv`; usually persist only or nothing.
-- **No valid idle sample** (radio never idle in the last 10 s, or an ADC
-  fault): `V_ocv` := the lower of the latest loaded sample and 2.30 V if
-  `holdup` was `ready`; otherwise no publish.
-- **Flash in flight at the commit:** `E_FLASH` is always budgeted; step 2
-  waits for it.
-- `E_RIDE` (the full `T_C_LOST` at full airtime) is already spent at the
-  commit; it is subtracted because `V_ocv` is a pre-loss reading.
-- **Arithmetic check** [calculated, firmware estimate, `E_LAT` = 0.165 J
-  (prov)]: at the review's corner (true C 8.98 F, `V_ocv` 2.265 V),
-  `V_STOP` = 1.904 V, `V_STOP_G` = 1.953 V, `E_av` = 3.95 J with a nominal
-  `C_est` and 3.54 J with `C_est` 10 % low, against 3.358 J + `E_HA`. The
-  HA event is guaranteed there only if `E_HA` ≤ 0.19 J; otherwise that
-  corner is persist-only. Open item Q-P2 (§10.1).
+- **Order:** step 2 flash completion always (≤ 0.6 s); step 3 persist if
+  `LG_GUARANTEED` or `E_adm` ≥ 0.41 J; step 4 HA if `LG_GUARANTEED` or
+  `E_adm` ≥ 0.67 J, then ntfy only if `E_adm` ≥ 1.56 J; step 5. `E_adm` is
+  evaluated at the start of each step from the latest 10 ms mean.
+- **Stop:** during step 4 only, `RUN_HOLD` is released at once when the
+  10 ms mean of `V_SUP` falls below `V_STOP`. It is never applied inside
+  a flash operation (steps 2–3 are bounded and budgeted).
+- **Not guaranteed** (below ready, `F_HOLDUP_DEGRADED`, or no valid ring
+  sample): step 2 still runs; steps 3–4 by admission only; the log records
+  "not guaranteed". A persist not admitted → A4 at boot with
+  `outage = unknown`; a persist without HA → A4 after AC returns or at
+  boot.
+- `V_SUP` uses the 0.1 % divider (± 20 mV; lead ruling on power v7.4).
 
 **AC returns after the shutdown commit or `HOLD_TRIP`** (`ARM` = 0, or the
 device still up): if the shutdown sequence ran, the step 5 WDO reset
@@ -1111,7 +1110,9 @@ demand after their min-off from the AC return, and Y1 after its min-off and
 
 **Detector cross-checks** (E6; power §3.4 bands): `AC_FAIL` = 1 with
 `V_AC` ≥ 19.0 VAC for > 1 s, or `AC_FAIL` = 0 with `V_AC` < 15.0 VAC →
-`F_AC_SENSE`; no calls.
+`F_AC_SENSE`; no calls. The same for `PF` against `V_BUS`: `PF` = 1 with
+`V_BUS` ≥ 19.0 V for > 1 s, or `PF` = 0 with `V_BUS` < 13.0 V (power
+v7.4 §3.4).
 
 **Hold-up** (one **15 F** EDLC, lead ruling on power v7.3; `V_SUP`, `CELL_NTC`):
 
@@ -1119,7 +1120,7 @@ demand after their min-off from the AC return, and Y1 after its min-off and
 |---|---|---|
 | `charging` | `V_SUP` < 2.39 V (2.5 V charge target; not ready again below 2.30 V; power v7.2 §3.4) | None; calls are never delayed. Not ready after 30 min (M17) → A7 `F_HOLDUP_CHARGE` |
 | `ready` | `V_SUP` ≥ 2.39 V | — |
-| `degraded` | Charge-time capacitance estimate `C_est` < **8.0 F** (power v7.3; end-of-life 15 F reads 9.45 F) | A7 `F_HOLDUP_DEGRADED`. Only ride-through and the last gasp are at risk |
+| `degraded` | Charge-time capacitance estimate `C_est` < **9.5 F** (power v7.4, lead ruling; may flag a cell near its datasheet end of life) | A7 `F_HOLDUP_DEGRADED`. `LG_GUARANTEED` false: the last gasp runs by admission only |
 | `hot` | `CELL_NTC` ≥ 57 °C measured (power §3.4) | Firmware asserts `CHG_INH`; A7 `F_CELL_HOT` |
 | `fault` | `CELL_OV` (hardware latch opened the cell) | A7 `F_CELL_OV` |
 
@@ -1428,7 +1429,7 @@ write):
    logged (E5; host-tested). `LOCKOUT_BOTH` read as 1 is `F_LOCKOUT_BOTH`
    (E5).
 2. A drive for one of W1/Y1 goes high only if the other is
-   `pickup_safe` (§2.3; qualified sense, AC present) and its request has been
+   `TS_SAFE` (`safe`, §2.3; valid window on both polarities) and its request has been
    low for ≥ `T_INTERLOCK` = **0.3 s** (switch off ≤ 10 µs plus ≤ 3 ms
    decay; then `T_BLANK` and one `T_WIN` to confirm `off`, ≤ 0.28 s at
    50 Hz). Renamed from v13's `T_DEAD` so it is not confused with the
@@ -1771,7 +1772,7 @@ hw-ux owns the wording.
 | A20 | `LOW_LIMIT_CALLING`: "Heat wire powered from outside" (W1 powered with the master open; expected cause the low-limit; cooling held). The thermostat does not know whether the furnace runs. Carries `since`, `room_c` | degraded | info (warning when warm, §5.2) |
 | A21 | Low-limit not confirmed by the installer (§2.7) | none | warning |
 | E1 / E2 / E3 | W1 / Y1 / G output fault, kind `stuck_on` (`F_STUCK_ON_x` with class `FULL`/`HALF_POS`/`HALF_NEG`, persisted; W1/Y1 untrustworthy, G channel; fields §2.3.1; same text for a half-wave), `unresolved` (as `stuck_on`; attribution impossible; `cause` ∈ {`backfeed` (`F_BACKFEED`), `ambiguous` (`F_SENSE_AMBIG_x`, unrequested W1/Y1)}), `not_responding` (channel; `cause` ∈ {`no_output` (`F_NO_OUTPUT_x`), `half_output` (`F_HALF_OUTPUT_x`, "output faulty"), `ambiguous` (`F_SENSE_AMBIG_x`, requested)}), `open` (`F_OPEN_x`, channel), `ext_energised` (`F_EXT_ENERGISED_Y1/G`; Y1 and G only), `unrequested` (`F_G_UNREQUESTED`, G only, until the deferred check) | per kind | alarm |
-| E4 | Watchdog/ARM fault, kind `F_WDT_SELFTEST` (boot test failed) or `F_ARM_STUCK`: `ARM` is refused, untrustworthy, alarm. Kind `F_WDT_LATCH` (latch stuck or misread, FM29): no fresh WDO can be witnessed, so `ARM` is refused (at once if found at step 1; from the next boot if found at step 6), alarm (v13.5, review #7 F4) | per kind | per kind |
+| E4 | Watchdog/ARM fault, kind `F_WDT_SELFTEST` (boot test failed) or `F_ARM_STUCK`: `ARM` is refused, untrustworthy, alarm. Kind `F_WDT_LATCH` (latch stuck or misread, FM29): no fresh WDO can be witnessed, so `ARM` is refused (§5.5 step 1 or 5; power v7.4), alarm (review #7 F4) | per kind | per kind |
 | E5 | Drive or sense hardware fault (`F_SENSE_HW`, `F_LOCKOUT_BOTH`, read-back mismatch; `F_SENSE_REF`, kind `sense_ref`: "Wiring sense fault. Thermostat calls stopped. Service needed." (never "off": nothing is confirmed off without valid sense), terminal states shown as unknown) | untrustworthy | alarm |
 | E6 | 24 V detector fault (`F_AC_SENSE`, `F_HOLD_TIMER`) | untrustworthy | alarm |
 | E7 | Master switch fault, kind `stuck_open` (`F_MASTER_OPEN`, untrustworthy) / `stuck_closed` (`F_MASTER_SHORT`, degraded) | per kind | alarm |
@@ -1786,7 +1787,7 @@ hw-ux owns the wording.
 |---|---|
 | A5 | AUTO (count ≤ 3 in 24 h) |
 | E1–E3 | `stuck_on`, `unresolved`, `ext_energised`: INSTALLER (the clear is also the §2.3.2 master-gate clear). `not_responding` (any cause), `open`: ACK (3rd in 7 days → INSTALLER). `unrequested`: AUTO when refined or cleared |
-| E4 | `F_WDT_SELFTEST`, `F_ARM_STUCK`: INSTALLER. `F_WDT_LATCH`: AUTO when a later boot's step 1 witnesses the clear and its proof passes; persistent repeats → INSTALLER |
+| E4 | `F_WDT_SELFTEST`, `F_ARM_STUCK`: INSTALLER. `F_WDT_LATCH`: AUTO when a later boot's proof witnesses both clears (steps 1 and 5) and passes; persistent repeats → INSTALLER |
 | E5 | ACK; 3rd in 7 days → INSTALLER |
 | E6 | INSTALLER |
 | E7 | `stuck_open`, `stuck_closed`: INSTALLER |
@@ -1856,59 +1857,63 @@ off" only if every configured terminal is `off_confirmed`; otherwise
      F4), non-actuating. **No kick on any boot until it completes** (§1.3).
      Every `REQ_x` and `REQ_M` stays low (read back), so Q_M is open and no
      output can close. Only a **witnessed fresh WDO** proves `ARM`:
-     0. **cold-boot latch check:** ESP32 reason power-on and `WDT_RST` = 0
-        → `ARM` must read 0 and `GAP` 1, their POR states; else
+     Power v7.4 §5.6 sequence, adopted as written:
+     0. **entry:** a proof flag in NVS → step 4. **Cold boot** (ESP32
+        reason power-on, `WDT_RST` = 0, no flag): `PROOF_ATTEMPTS` := 0;
+        `ARM` must read 0 and `GAP` 1, their POR states; else
         `F_ARM_STUCK` (`ARM`) or `F_AC_SENSE` (`GAP`), refuse to arm.
         After a software, panic or OTA reset `ARM` may read 1; continue;
-     1. **witnessed clear:** read `WDT_RST` (for §1.3 attribution), pulse
-        `CLR_WDR`, then read `WDT_RST` = 0 twice ≥ 1 ms apart [proposal].
-        This is the clear edge on every boot, cold ones included; the
-        POR value is never relied on. Still 1 → `F_WDT_LATCH`, no proof,
-        `ARM` refused (stay unarmed);
-     2. pulse `ARM_SET`; read **`ARM` = 1 and `V_DRV_PG` = 1** (else
-        `F_ARM_STUCK` / E5). Terminals are classified and logged, but **no
-        terminal criterion** applies (power v7.3);
-     3. read `WDT_RST` = 0 once more, then **commit** the self-test flag to
-        NVS (not RTC memory): `{boot_seq, reason of this boot, clear_seen,
-        attempt ∈ {1, 2}}`, ≤ 1000 ms after reset release [proposal; bench
-        W9 measures it]; then withhold kicks. Still running 2.5 s after the
-        commit → `F_WDT_SELFTEST`;
-     4. WDO resets the MCU (CHIP_PU) and clears `ARM` and `V_DRV`;
-     5. **flag admission** on the next boot: the first boot that finds a
-        flag consumes it, whatever the result. **Pass only if** the flag has
-        `clear_seen` ∧ ESP32 reason power-on (CHIP_PU) ∧ `WDT_RST` = 1 ∧
-        `ARM` = 0 ∧ `V_DRV_PG` = 0 ∧ `HOLD_TRIP` = 0 ∧ supervisor OK (no
-        brown-out recorded). The latch was seen at 0 before the wait and
-        only WDO sets it, so the 1 is fresh. Otherwise:
-        - flag ∧ `WDT_RST` = 0 (power interrupted during the wait), or flag
-          ∧ an ESP32 reason other than power-on (an MCU-only reset during
-          the wait): **not a pass**; if `attempt` = 1 run steps 1–3 again
-          with `attempt` = 2 (**the one permitted retry**), else
-          `F_WDT_SELFTEST`;
-        - `ARM` = 1 → `F_ARM_STUCK`;
-     6. pulse `CLR_WDR` and read **`WDT_RST` = 0** (a witnessed 1 → 0
-        edge). Still 1 → `F_WDT_LATCH`: this boot's pass stands (its
-        evidence was fresh), but `WDT_RST` is untrusted from now on and the
-        next boot's step 1 refuses to arm. Start kicking (first kick
-        1200–1300 ms after reset release, §1.3);
-     7. any failure → `F_WDT_SELFTEST`, `F_ARM_STUCK` or `F_WDT_LATCH`;
+     1. **witness the latch clear:** read `WDT_RST` (for §1.3
+        attribution). If 1, give `CLR_WDR` one clock edge and read again.
+        It must read 0, else `F_WDT_LATCH` and **refuse to arm** (no later
+        proof could be fresh). Then pulse `CLR_GAP` (with `AC_FAIL` = 0)
+        and read **`GAP` = 0**. Y1 stays held by firmware's min-off from
+        boot (§3.7; L3/L4), not by `GAP`;
+     2. **arm with every `REQ` low:** pulse `ARM_SET`; read **`ARM` = 1 and
+        `V_DRV_PG` = 1** (else `F_ARM_STUCK` / E5). Write the flag to NVS
+        (not RTC memory): `{proof_seq, WDT_RST=0, GAP=0, ARM=1,
+        V_DRV_PG=1}`, plus `reason` of this boot for the log only; then
+        read **`WDT_RST` = 0** once more. Done ≤ 1000 ms after reset release
+        [proposal; bench W9 measures it]. Terminals are classified and
+        logged, but **no terminal criterion** applies;
+     3. **withhold kicks.** WDO fires ≤ tWDU (1.84 s), resets the MCU
+        (CHIP_PU) and clears `ARM` and `V_DRV`. Still running 2.5 s after
+        the flag write → `F_WDT_SELFTEST`;
+     4. **after the reset, erase the flag first**, then evaluate.
+        **Pass only if** `WDT_RST` = 1 ∧ `ARM` = 0 ∧ `V_DRV_PG` = 0 ∧
+        **`GAP` = 0** ∧ supervisor OK ∧ `HOLD_TRIP` = 0. The latch was
+        witnessed 0 after the flag and only WDO sets it, so the 1 is fresh;
+        `GAP` = 0 shows no `AC_FAIL` during the proof. Otherwise:
+        - `WDT_RST` = 0 (an MCU-only reset or a power interruption before
+          the WDO) or `GAP` = 1 (an `AC_FAIL` during it): **interrupted**,
+          not a pass and not a fault. `PROOF_ATTEMPTS` += 1 (NVS); restart
+          from step 0; after **3 attempts per power-up**, `F_WDT_SELFTEST`;
+        - `WDT_RST` = 1 ∧ `ARM` = 1 → `F_ARM_STUCK`;
+        - anything else → `F_WDT_SELFTEST`;
+     5. **clear and re-witness:** give `CLR_WDR` one clock edge and read
+        **`WDT_RST` = 0** (a witnessed 1 → 0 edge). Still 1 →
+        `F_WDT_LATCH`, refuse to arm. On pass, `PROOF_ATTEMPTS` := 0.
+        Start kicking (first kick 1200–1300 ms after reset release, §1.3);
+     6. any failure → `F_WDT_SELFTEST`, `F_ARM_STUCK` or `F_WDT_LATCH`;
         `ARM` is refused for control. Firmware still starts kicking after
         a failed proof, so a failed device stays up, unarmed, and shows the
         fault.
 
-     **Episodes** (counted separately in the log and in tests):
-     - **intentional WDO**: one per attempt; a cold boot has exactly one
-       (two with the retry);
-     - **extra WDO**: after an MCU-only reset the TPS3430 window keeps
-       running from the last pre-reset kick, so WDO may fire before step 3
-       commits. The next boot finds `WDT_RST` = 1 and no flag
-       (`safety_watchdog`), clears it (step 1, a witnessed 1 → 0 edge) and
-       starts attempt 1. At most one extra per MCU-only reset: after a WDO
-       the window restarts and the commit is due ≤ 1000 ms, inside tWDU;
-     - **retry**: at most one per proof (step 5);
-     - **planned reset** (release OTA, user, last gasp): steps 1–3 run
-       before kicks are withheld, so its WDO is the next boot's proof WDO
-       and no further reset follows.
+     The ESP32 reset reason is logged; it is a pass criterion only in step
+     0 (selecting the cold-boot check).
+
+     **Episodes** (counted separately in the log and in tests; power v7.4
+     §5.6): WDOs are **intentional** (the proof's, one per attempt) or
+     **unplanned** (anything else, logged `WDO_UNPLANNED` with the reset
+     reason). After an MCU-only reset the TPS3430 window keeps running from
+     the last pre-reset kick: if the unplanned WDO comes before step 2's
+     flag, the next boot sees `WDT_RST` = 1 and no flag, clears it (step 1)
+     and proves, so one unplanned plus one intentional; if it comes after
+     the flag, it is fresh and is the intentional one. Each attempt has
+     exactly one intentional WDO and at most one unplanned; at most 3
+     attempts per power-up. A **planned reset** (release OTA, user, last
+     gasp) runs steps 1–3 before kicks are withheld, so its WDO is the next
+     boot's proof WDO and no further reset follows.
 
      `ARM` is refused for control until it passes;
   5. master admission (§2.3.2): `ARM_SET`, persisted-fault gate, Y1 min-off
@@ -2279,8 +2284,8 @@ internet, server up). UX §4.8.1 owns screens and wording.
   TLS connection to the server open (HTTP keep-alive; reconnect at most
   every 5 min [proposal]), so the last gasp needs no handshake.
 - **Last gasp** (lead Q-P1): after the HA alert, one POST of A4 on the warm
-  connection, best effort, only if the §2.4 admission leaves `E_NTFY`
-  after the guaranteed HA event, and stopped at the guarded stop; no
+  connection, best effort, only if `E_adm` ≥ 1.56 J after the HA event
+  (§2.4), and stopped at `V_STOP`; no
   retries (§2.4). If it did not go,
   A4 is pushed after AC returns or at the next boot.
 - **Status:** per alert `push` ∈ {`off`, `not_sent`, `failed`, `accepted`};
@@ -2395,9 +2400,9 @@ sense; no `WDO_SEEN`, the positive attribution is `WDT_RST` ∧ `V_DRV_PG` ∧
    `CLR_GAP` only after min-off and with `AC_FAIL` = 0; 1.0 s → ordered
    all-off ≤ 0.1 s, `RUN_HOLD`, flash completion ≤ 0.6 s then persist
    ≤ 0.3 s into the pre-erased sector before publishing, record abandoned
-   by CRC when over or at the guarded stop, last gasp: one HA event if
-   admitted, ntfy only if energy remains, everything stopped at
-   `V_STOP_G`; the AC-loss cross-check (no
+   by CRC when over budget, last gasp: one HA event if `LG_GUARANTEED`
+   or admitted, ntfy only if `E_adm` ≥ 1.56 J, step 4 stopped at
+   `V_STOP`; the AC-loss cross-check (no
    valid `TS_R`/`TS_C` peak ≥ 16 VAC for 0.1 s with `AC_FAIL` = 0) enters
    `lost` and `T_C_LOST`, drops `REQ_Y1` in firmware and raises
    `F_AC_SENSE`; kicks withheld
@@ -2416,32 +2421,32 @@ sense; no `WDO_SEEN`, the positive attribution is `WDT_RST` ∧ `V_DRV_PG` ∧
     `WDI` idles low and each kick is one 10–100 µs high pulse; first
     kick 1200–1300 ms after reset release on the boot where the proof
     completes, never earlier, and **no kick on any boot before the proof
-    completes**; boot proof (§5.5, review #7 F4) against a TPS3430 and
-    latch model: step 0; step 1 witnessed clear (a latch stuck at 1, or
-    one that reads 0 then 1 → `F_WDT_LATCH` and unarmed; a POR 0 is never
-    taken as a clear); step 2 `ARM` = 1 ∧ `V_DRV_PG` = 1; step 3 commit
-    ≤ 1000 ms; flag admission: pass only with `clear_seen` ∧ power-on ∧
-    `WDT_RST` = 1 ∧ `ARM` = 0 ∧ `V_DRV_PG` = 0 ∧ `HOLD_TRIP` = 0 ∧ no
-    brown-out (each one false → fail); a **stale latch** (1 before the
-    clear, plus another `ARM`-clearing event such as `HOLD_TRIP` or a
-    brown-out) never passes; power interrupted between commit and WDO →
-    flag ∧ 0 → the one retry, then `F_WDT_SELFTEST`; an MCU-only reset
-    during the wait → no pass, retry; flag-admission boundary: WDO just
-    before and just after the commit; step 6 1 → 0 edge, else
-    `F_WDT_LATCH` with the pass kept and the next boot unarmed. **Episode
-    counts**, separately: a cold boot has exactly one intentional WDO (two
-    with the retry) and zero extra; a **synthetic MCU-only injection**
-    (test image: panic, task WDT, `esp_restart()`) at every kick phase
-    0–1300 ms in 10 ms steps has at most one extra WDO
-    (`safety_watchdog`) before its intentional one; a **release planned
-    reset** (OTA, user, last gasp) has exactly one WDO, which is the next
-    boot's proof WDO; outputs open throughout; `ARM` = 1 at boot after an
-    MCU-only reset is "previous session armed", never a pass or E5; no
-    `REQ_x` high at any step; a powered terminal never affects the
-    result; `ARM` = 1 after the proof reset → `F_ARM_STUCK`; alive 2.5 s
-    after the commit → `F_WDT_SELFTEST`; a failed proof still kicks
-    afterwards with `ARM` refused; `WDT_RST` attribution for every
-    combination of latch, flag and ESP32 reset reason; `BL_PWM` stays low until a frame from
+    completes**; boot proof (§5.5, power v7.4 §5.6, review #7 F4) against
+    a TPS3430 and latch model (power FX-SH can force `WDT_RST` = 1): step 0
+    (cold boot resets `PROOF_ATTEMPTS`; `ARM` 0 and `GAP` 1); step 1 (`WDT_RST`
+    1 → one `CLR_WDR` edge → 0, else `F_WDT_LATCH` and unarmed; a POR 0 is
+    never taken as a clocked clear; `GAP` cleared and read 0); step 2
+    (`ARM` = 1 ∧ `V_DRV_PG` = 1, flag written, `WDT_RST` re-read 0, ≤ 1000
+    ms); step 4 flag erased before evaluation; pass only with `WDT_RST` =
+    1 ∧ `ARM` = 0 ∧ `V_DRV_PG` = 0 ∧ `GAP` = 0 ∧ supervisor OK ∧
+    `HOLD_TRIP` = 0 (each one false → no pass); a **stale latch** never
+    passes; a power interruption, an MCU-only reset or an `AC_FAIL` inside
+    the proof → interrupted and retried, ≤ 3 attempts per power-up, then
+    `F_WDT_SELFTEST`; a flag consumed once (a second boot finds none);
+    `WDT_RST` = 1 ∧ `ARM` = 1 → `F_ARM_STUCK`; step 5 1 → 0 edge, else
+    `F_WDT_LATCH`, unarmed. **Episode counts**, separately: a cold boot
+    has exactly one intentional WDO and no unplanned; a **synthetic
+    MCU-only injection** (test image: panic, task WDT, `esp_restart()`)
+    at every kick phase 0–1300 ms in 10 ms steps has at most one
+    unplanned WDO (`WDO_UNPLANNED`, `safety_watchdog`) before the
+    intentional one; a **release planned reset** (OTA, user, last gasp)
+    has exactly one WDO, which is the next boot's proof WDO; outputs open
+    throughout; `ARM` = 1 at boot after an MCU-only reset is "previous
+    session armed", never a pass or E5; no `REQ_x` high at any step; a
+    powered terminal never affects the result; alive 2.5 s after the flag
+    write → `F_WDT_SELFTEST`; a failed proof still kicks afterwards with
+    `ARM` refused; `WDT_RST` attribution for every combination of latch,
+    flag and ESP32 reset reason; `BL_PWM` stays low until a frame from
     current state is drawn; `last_reset` classification.
     The display shows a call word only from a snapshot < 5 s old, else "Thermostat
     not responding"; `ctrl_tick` in `heartbeat`.
@@ -2511,7 +2516,10 @@ sense; no `WDO_SEEN`, the positive attribution is `WDT_RST` ∧ `V_DRV_PG` ∧
     readings at most once per 24 h, a second non-passing proof → installer
     only; Y1 min-off restarted at each abort; a load that picks up
     intermittently is pulsed by at most one non-passing proof per 24 h;
-    `pickup_safe` used for opposing-call and close authorization.
+    `TS_SAFE` alone used for opposing-call authorization, close and
+    re-close: `off` with fewer than 5 of 6 valid half-cycles on either
+    polarity, a low-e reading above `V_OFF_MAX`, or `open` on a configured
+    terminal (t6b) never authorizes.
 23. **External attribution (false and ambiguous evidence):** outside power
     only with qualified sense, `TS_x` `full`, `TS_RHSW` = `PROBE` and no
     other terminal `full`; a back-feed through a shorted switch
@@ -2533,19 +2541,21 @@ sense; no `WDO_SEEN`, the positive attribution is `WDT_RST` ∧ `V_DRV_PG` ∧
 25. **Evidence vs source:** `no_ac` never yields `off_confirmed` or "all
     outputs off" (W1/G ride-through, external W live); `off_confirmed`
     only with qualified sense; `out`/`src`/`drv` published separately.
-26. **Last-gasp energy (§2.4, review #7 F6):** `V_STOP`, `V_STOP_G` and
-    `E_av` from `V_ocv` and `C_est` at the ready floor, typical charge, a
-    15 F cell at end of life, `C_est` ± 10 %, 8.0 F and 7.0 F, cold and
-    warm: admission bands (HA + ntfy, HA only, persist only, nothing) at
-    their boundaries; the true remaining energy at the stop is ≥ 25 % of
-    the true starting energy for every true C within ± 10 % of `C_est`
-    and every true start within ± `δV` of `V_ocv`; a simulated `V_SUP`
-    that falls faster than planned stops at `V_STOP_G` in any step, and a
-    persist cut there fails its CRC; below ready; no idle sample in 10 s;
-    a flash operation in flight at the commit; `F_HOLDUP_DEGRADED` below
-    `C_est` 8.0 F and not at 9.45 F; no firmware airtime rule exists (a
-    build check that the stack caps are configured, with no control
-    dependence on them).
+26. **Last-gasp energy (§2.4, power v7.4 §3.2):** `V0_meas` from the
+    ring 50–60 ms before the `AC_FAIL` edge, `V0_hi`, `V_REQ`, `V_STOP`,
+    `C_low` and `E_adm` match power's code block at the ready floor
+    (2.2725 V), typical charge, a 15 F cell at end of life, `C_est` ± 10 %,
+    9.5 F, cold and warm; admission thresholds 0.41 / 0.67 / 1.56 J at
+    their boundaries; `LG_GUARANTEED` runs persist and HA without
+    admission; below ready or degraded → admission only; ring invalid →
+    `V_SUP` now + 0.070, admission only; a simulated `V_SUP` that falls
+    faster than planned stops at `V_STOP` during step 4 but never cuts a
+    flash operation; persist over 0.3 s abandoned between pages with a
+    failing CRC; a power-model check that the true reserve at the stop is
+    ≥ 25 % for every true V0 and C within the stated errors;
+    `F_HOLDUP_DEGRADED` below `C_est` 9.5 F; no firmware airtime rule
+    exists (a build check that the stack caps are configured, with no
+    control dependence on them).
 27. **UX N3/N4:** A20 text and `binary_sensor.<name>_w1_external`; every
     channel waiting in the start-up wait carries `R_ADMISSION` with
     `remaining_s` while `master = admitting`.
@@ -2576,8 +2586,8 @@ sense; no `WDO_SEEN`, the positive attribution is `WDT_RST` ∧ `V_DRV_PG` ∧
 | S1 | Two-polarity classes and `TS_STATE_x` at 17.5–30 VAC, 50 and 60 Hz, with real loads, open terminals and 0/3/15 m cable (bench T1); the `PROBE` band (bench T5); burst validity and `F_SENSE_REF` with edge-timed FET shorts, reference faults, partial and half-wave feeds, and the discarded-burst rate (bench T6) | Isolated 24 VAC, simulated loads (resistive and relay-coil), bench operator |
 | S2 | Stuck-on and not-responding detection with an injected shorted / open switch **and a single shorted or open FET** (half-wave; bench F1h, F1m), onset FX-RC to release FX-CM ≤ 1.5 s; **pre-close probe finds an injected Q_Y short (full and single-FET) into a real contactor coil without energising it** (with T5, sets `PROBE_GATES_CLOSE`); **C2/T5 probe matrix** (review #6 F2, #7 F2d): either FET of each output, each polarity; a known W1 or G mask; bad reference; single and multiple loads; a low-limit active and releasing; R/C reversed; multiple and partial outside feeds; a proof abort with no repeated pickup; high-impedance inputs, with E4 pickup recorded (no-pickup is claimed only if the fitted design meets it); **PG1** (prov) for the Y1 min-off bypass; the discrimination test (bench T3, F2b deferred G check); an outside feed on each terminal, with `TS_RHSW` read during the check; master shorted (daily test) and open; **persisted shorts across reset and AC return; a short into an unloaded terminal found at the proof close; protective stops during `heat_on_master`** (bench F1/F2/F3/F8) | Same, fault jig |
 | S3 | Hardware W1/Y1 lockout with both requests forced high by a test build; `LOCKOUT_BOTH` read | Same |
-| S4 | `AC_FAIL`, Y1 off at once, `GAP`, `HOLD_TRIP` and the ≤ 2.0 s cut for thermostat-fed calls with the MCU halted (≤ 1.63 s predicted); with the AC detector held "present": the firmware cross-check ≈ 1.2 s, and separately the PF + `HOLD_TRIP` backup ≤ 2.6 s (P7(a)/(b)); dips with W1/G riding through; last-gasp energy on the 15 F cell (persist + one HA event guaranteed where admitted, ntfy best effort, ≥ 25 % reserve at the guarded stop with `C_est` error; P8(c–e), B4). **P4 attribution build:** a test-only image keeps kicking and suppresses its own `T_C_LOST` all-off and `REQ_M` drop, logging the status bytes at 10 Hz, so the cut is attributable to `HOLD_TRIP` (WDO high, `WDT_RST` = 0); refused by a build-time check in release images. **P3b/P5:** phase and voltage edge cases, 1–6 ms notches every 15° of phase with a site-type contactor (FX-CM): any release ≤ 9.6 ms triggers the Q-M2 fallback; loaded-contactor dropout without `GAP`; the last-gasp admission on the 15 F cell (bench P10 restart rows); the G prerequisite across dips, restoration with stale demand | Programmable AC source; site-type contactor |
-| S5 | Watchdog (bench W3, W7, W8, W9; P4(b)–(d) with FX-WDK on `WDI`): halted MCU → reset, `ARM` cleared, every output and the master off; `WDI` polarity; boot-to-first-kick 1200–1300 ms on the release image (W9); window limits; boot self-test shows `ARM` 1 → 0 without actuating; `WDT_RST` witnessed 0 after `CLR_WDR` before the wait, set by WDO, cleared again after (steps 1, 3, 6); a stale latch and a power interruption between commit and WDO (W5); first service measured from reset release to the first `WDI` edge on the pass boot, after exactly one intentional WDO on a cold boot (W9); **synthetic MCU-only injection** in a test image (panic, task WDT, `esp_restart()`) at kick phases 0–1300 ms: at most one extra WDO, then the intentional one, outputs open, attribution (W10); **release OTA** separately: one planned WDO only; sliding-window VA RMS at 100 % airtime with repeated inrush at cold/EOL ESR, and the effect of the stack TX caps (P1, P1(f), P8). **Frozen screen** (bench v8 W7): halt the MCU, and separately the UI task, mid-call; the panel goes dark and never shows a stale "Calling for heat" | Debugger |
+| S4 | `AC_FAIL`, Y1 off at once, `GAP`, `HOLD_TRIP` and the ≤ 2.0 s cut for thermostat-fed calls with the MCU halted (≤ 1.63 s predicted); with the AC detector held "present": the firmware cross-check ≈ 1.2 s, and separately the PF + `HOLD_TRIP` backup ≤ 2.6 s (P7(a)/(b)); dips with W1/G riding through; last-gasp energy on the 15 F cell (persist + one HA attempt ≤ `T_HA` 0.8 s guaranteed when ready and not degraded, ntfy best effort, ≥ 25 % reserve; power v7.4 P8(c)–(h), B4). **P4 attribution build:** a test-only image keeps kicking and suppresses its own `T_C_LOST` all-off and `REQ_M` drop, logging the status bytes at 10 Hz, so the cut is attributable to `HOLD_TRIP` (WDO high, `WDT_RST` = 0); refused by a build-time check in release images. **P3b/P5:** phase and voltage edge cases, 1–6 ms notches every 15° of phase with a site-type contactor (FX-CM): any release ≤ 9.6 ms triggers the Q-M2 fallback; loaded-contactor dropout without `GAP`; the last-gasp admission on the 15 F cell (bench P10 restart rows); the G prerequisite across dips, restoration with stale demand | Programmable AC source; site-type contactor |
+| S5 | Watchdog (bench W3, W7, W8, W9; P4(b)–(d) with FX-WDK on `WDI`): halted MCU → reset, `ARM` cleared, every output and the master off; `WDI` polarity; boot-to-first-kick 1200–1300 ms on the release image (W9); window limits; boot self-test shows `ARM` 1 → 0 without actuating; `WDT_RST` witnessed 0 after the flag write, set by WDO, cleared by a clocked edge after (steps 1, 2, 5); a stale latch, a power interruption, an MCU-only reset and an `AC_FAIL` inside the proof, ≤ 3 attempts (W5 (i)–(viii), FX-SH); first service measured from reset release to the first `WDI` edge on the pass boot, after exactly one intentional WDO on a cold boot (W9); **synthetic MCU-only injection** in a test image (panic, task WDT, `esp_restart()`) at kick phases 0–1300 ms: at most one extra WDO, then the intentional one, outputs open, attribution (W10); **release OTA** separately: one planned WDO only; sliding-window VA RMS at 100 % airtime with repeated inrush at cold/EOL ESR, and the effect of the stack TX caps (P1, P1(f), P8). **Frozen screen** (bench v8 W7): halt the MCU, and separately the UI task, mid-call; the panel goes dark and never shows a stale "Calling for heat" | Debugger |
 | S6 | Reset, brown-out and power-up: no output pulse at any terminal | Scope on all terminals |
 | S7 | Low-limit visibility: a low-limit (or switch) R–W at a simulated furnace terminal block, read as `LOW_LIMIT_CALLING` (A20) and the low-limit record (bench v8 LL1–LL2) | Simulated furnace terminals |
 | TH2 / TH3 | Self-heating; built-in sensor room-air accuracy at low temperature (frost floor and A13 are provisional until TH3) | Climate chamber or cold room |
@@ -2602,11 +2612,13 @@ check, site low-limit test) needs Stefan's authorization per site.
 | Q-DP1 / Q-DP2 | Sun Peaks surface bound and representative humidity | Stefan |
 | Q-B2 | BLE encryption | Stefan |
 | R10 | Calibration record and bench tool for TH2/TH3 | firmware (Gate 4), bench plan |
-| Q-W6 | Power v7.4 (review #7 F1): `V_NOPICK` for `pickup_safe`, `N_POL_MIN` per-polarity evidence, and `PROBE_LO`/`PROBE_HI` | electronics |
-| Q-P2 | Power v7.4: `E_HA`, `E_NTFY`, `E_LAT`, and whether the guaranteed HA event fits at the worst corner (firmware estimate: only if `E_HA` ≤ 0.19 J with `C_est` 10 % low; else raise the ready floor, cut `E_RIDE`, or accept persist-only there) | electronics, lead |
-| Q-PG1 | Bench plan: add PG1 (min-off bypass qualification per named board and contactor family) | electronics |
+| Q-W7 | `TS_SAFE` makes a configured terminal that reads `open` block every master close (t6b), so an open wire on Y1 or G stops heat too. Accept, or let the installer mark the terminal not wired from the device? | lead |
+| Q-PG1 | Bench plan: add PG1 (min-off bypass qualification per named board and contactor family). Bench v8.4 does not have it; until it does, `PROBE_GATES_CLOSE` stays 0 | electronics |
 | Q-M2 | **Site check:** does the Mercer Island condenser have its own anti-short-cycle delay? Default (lead): no contactor dropout on missed notches (≤ 3.3 ms); bench P3b verifies; fallback DEAD 2.2 ms or an MI cooling hold (§3.7) | Stefan |
 
+Resolved in v13.6 (power v7.4): **Q-W6** (`TS_SAFE`, `V_OFF_MAX`, ≥ 5 of
+6 per polarity; PROBE band still provisional to T5) and **Q-P2** (`T_HA`
+0.8 s guaranteed at 15 F, +9.1 %).
 Resolved in v13.1: **Q-M1** (lead ruling 7605954925; firmware keeps the
 wait until T5/S2 prove the probe, §2.3.2) and **Q-W1** (power v7.2).
 Resolved in v13.2: **Q-W2** (power v7.2.1; §2.3.2). Resolved in v13.3:
@@ -2627,7 +2639,19 @@ single-FET probe estimate, §2.3.2; bench T5 measures it).
   v13.3 (review #6 F8) replaces that: intent-only words, never the
   previous word (§2.3.2 rendering predicates). UX needs the change.
 
-### 10.3 UX-visible changes in v13.5
+### 10.3 UX-visible changes in v13.6
+
+1. The HA "power lost" event is guaranteed (energy for one attempt;
+   delivery depends on the network) when the cell is ready and not
+   degraded; ntfy is best effort. No duration is promised.
+2. `F_HOLDUP_DEGRADED` (A7) at `C_est` < 9.5 F; it may show near the
+   cell's datasheet end of life.
+3. Boot may take up to 3 proof attempts after interruptions, each with its
+   own watchdog reset.
+4. A configured terminal reading `open` at the probe blocks the close and
+   becomes E1/E2/E3 `open` after 10 s (Q-W7).
+
+### 10.3a UX-visible changes in v13.5
 
 1. **Last gasp:** only persist + one HA event are guaranteed (where
    admitted); ntfy is best effort. No publish-time figure ("≥ 3.5 s") may
@@ -2638,12 +2662,12 @@ single-FET probe estimate, §2.3.2; bench T5 measures it).
 3. **`mask_changed`** cause on a known stuck-on fault.
 4. `unresolved` gains cause `masked` (powered terminal under a masked
    probe; never shown as "powered from outside").
-5. Boot may take one extra watchdog reset after a crash, and one retry.
+5. Boot may take one extra watchdog reset after a crash, and retries (≤ 3 attempts, v13.6).
 6. `F_WDT_LATCH` is now an alarm that refuses `ARM` (was a warning with
    no control effect): "Watchdog check failed. Thermostat calls stopped.
    Service needed." [suggested].
 
-### 10.3a UX-visible changes in v13.4
+### 10.3b UX-visible changes in v13.4
 
 1. **Last gasp** (superseded by v13.5 §10.3 item 1): 15 F cell; HA then ntfy, backlight off; ≥ 3.5 s of
    publish time at the worst corner (≈ 5 s typical). `F_HOLDUP_DEGRADED`
@@ -2658,7 +2682,7 @@ single-FET probe estimate, §2.3.2; bench T5 measures it).
 5. **N8 (v13.4.1):** `R_ADMISSION` carries `cause` ∈ {`boot`,
    `ac_return`, `check`, `release`} so the UI can word the wait.
 
-### 10.3b UX-visible changes in v13.3
+### 10.3c UX-visible changes in v13.3
 
 1. **N6:** `F_RC_SWAPPED` / E10 `rc_swapped` → **`F_UNEXPECTED_LIVE` /
    E10 `unexpected_live`**, scope `multiple` or `single_first`. Wiring-check
@@ -2690,7 +2714,7 @@ single-FET probe estimate, §2.3.2; bench T5 measures it).
 8. `last_reset` gains `wdo_follow` and the log entry `wdt_latch_at_por`;
    planned restarts (OTA, user) take ≈ 2 s longer (a WDO reset).
 
-### 10.3c UX-visible changes in v13.1
+### 10.3d UX-visible changes in v13.1
 
 1. `out` takes the power v7.2 terminal states: `full`, `half_pos`,
    `half_neg`, `off`, `open`, `ambiguous`, `no_ac`, `unknown`,
