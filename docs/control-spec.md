@@ -3,6 +3,9 @@
 Firmware control behaviour for the DIY thermostat (issue #1, Gate 1). Owner:
 hw-firmware. Status: draft for the full Gate 1 review.
 
+**v12.5 (2026-12-10 Pacific):** "fan with heat" removed (admin `fan`
+on/auto replaces it); fan-only runs until stopped (UX N1, N2).
+
 **v12.4 (2026-12-10 Pacific):** closes UX v10.1 §8.12 F2–F4, F7–F9, F11,
 F12 and applies lead rulings F5 (display/brightness user; temperature source
 admin), F6 (fan-only is a mode; fan on/auto is admin), F10 (A5).
@@ -792,8 +795,9 @@ The condensers may have their own anti-short-cycle delay; that is unknown
 [assumption], so `Y_MIN_OFF` is mandatory and never shortened.
 
 Fan: the furnace board runs the blower in heat [assumption, Q-T1]. G is
-driven for cooling and fan-only, and with heat only if the installer sets
-"fan with heat".
+driven for cooling and fan-only; with heat only when the admin `fan`
+setting is `on` (§2.1, §2.7; no installer "fan with heat" option). Fan-only
+runs until stopped (no end time).
 
 **Mode changes mid-call:**
 
@@ -1722,6 +1726,8 @@ check, site low-limit test) needs Stefan's authorization per site.
 | Q-DP1 / Q-DP2 | Sun Peaks surface bound and representative humidity | Stefan |
 | Q-B2 | BLE encryption | Stefan |
 | R10 | Calibration record and bench tool for TH2/TH3 | firmware (Gate 4), bench plan |
+
+- **Fan-only timer:** v12 has none (fan-only runs until stopped); adding one depends on Stefan's answer to UX Q2.
 
 ### 10.2 Conflicts with other documents (for the lead)
 
