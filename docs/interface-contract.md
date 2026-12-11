@@ -1,4 +1,4 @@
-# Interface contract v0.1 (board side)
+# Interface contract v0.2 (board side)
 
 Status: **proposed** by hw-electronics (issue #3, Gate 2a). hw-mechanical
 owns the enclosure side (issue #4, `docs/mechanical-concept.md` v1.1 on
@@ -7,11 +7,20 @@ until the lead merges both sides. Values marked [estimate] or [unverified]
 are placeholders until the schematic/layout gate. Board revision: **rev A
 (not yet drawn)**.
 
-This contract assumes the recommended variant: **option D**, an
-ESP32-S3-WROOM-1U-N16R2 plus a Bridgetek BT817Q driving the Newhaven
-NHD-4.0-480480AF-ASXP-CTP (`docs/parts-selection.md` §3.6, §3.8). The
+This contract assumes the **baseline, option E** (Stefan, #3 comment
+7632669609): an **ESP32-S31-WROOM-1U-N16R16V** driving the Newhaven
+NHD-4.0-480480AF-ASXP-CTP directly (RGB565), with the FT5426G touch on the
+MCU I²C. There is no BT817 (`docs/parts-selection.md` §3.9). **Option D**
+(S3 + BT817) is the documented fallback; its deltas are listed in §5. The
 fallback panel (Crystalfontz CFAF480272H0-043SC, 4.3") keeps every
 interface below except §5 and the face size.
+
+**v0.2 changes from v0.1:**
+- Baseline is option E: module, §5 panel interface, §6 heat sources, §7
+  heights, §8 radio and §10 FX-RST.
+- §11: VA is now E's computed worst case. The 4.5 VA limit is reopened,
+  and the low-line PF finding is added.
+- §12: the board revision ID goes on the 2 spare GPIO.
 
 **v0.1 changes from v0:**
 - MCU/panel changed from P4 + MIPI to S3 + BT817 + RGB.
@@ -23,8 +32,7 @@ interface below except §5 and the face size.
 - Antenna is a U.FL flex on the inner left wall.
 - VA is updated with the real panel.
 
-**v0.1 addendum (parts-selection v0.2):** §5 now notes the option E
-(ESP32-S31) delta. It is informational only, and option D still applies.
+
 
 ## 1. Assemblies
 
@@ -106,34 +114,26 @@ body off.
 - **Current broken on pull-off.** Supply current only: ≤ 0.27 A rms worst
   case. A maker break statement is outstanding (Q-E10).
 
-## 5. Panel interface (option D)
+## 5. Panel interface (option E baseline)
 
 | Item | Board side |
 |---|---|
-| Display | Newhaven 40-pin 0.5 mm FFC. Connector: **Molex 5051104091**, bottom contact, on the main-board front at the panel FFC exit. 24-bit RGB from the BT817, plus the ST7701 3-wire init lines. |
-| Touch | 6-pin 1.0 mm FFC, **Molex 522710679**. The FT5426G sits on the BT817 touch host (I²C + INT + RST). |
+| Display | Newhaven 40-pin 0.5 mm FFC. Connector: **Molex 5051104091**, bottom contact, on the main-board front at the panel FFC exit. **16-bit RGB565, HV mode** (PCLK 25 MHz, HSYNC, VSYNC; DE spare) from the S31 through 33 Ω series arrays. The panel is set to 16 bpp (ST7701S VIPF); the pin mapping of the unused panel colour LSBs is set at schematic [unverified]. The ST7701 3-wire init comes from S31 GPIO (CSX 25; SCL/SDA shared with SPI3 SCK/MOSI, write-only). PANEL_RST is GPIO24, also held low by WDO. |
+| Touch | 6-pin 1.0 mm FFC, **Molex 522710679**. The FT5426G is on the **MCU I²C** (GPIO20/21, 0x38), with TOUCH_RST on GPIO54 and TOUCH_INT on GPIO55. |
 | Backlight | 6.1 V / 140 mA typ LED string, driven by a TPS61169 on the main board. Off at reset (BL_EN pulled down) and when WDO asserts. |
 | Second footprint | Crystalfontz CFAF480480A0-040TC (45-pin FPC; LED 15 V / 40 mA) |
 | Fallback panel | Crystalfontz CFAF480272H0-043SC (40-pin FPC); connector and pinout per its datasheet at layout |
-| Clearance | Front components under the panel ≤ **2.5 mm** (mechanical B5). The S3 module (3.2 mm) and the BT817 crystal are outside the panel footprint. |
+| Clearance | Front components under the panel ≤ **2.5 mm** (mechanical B5). The S31 module (3.2 mm) is outside the panel footprint [layout to confirm]. |
 
-**Option E delta (not adopted; parts-selection §3.9).** If the lead
-switches to the ESP32-S31-WROOM-1U-N16R16V, only these items change. The
-panel, the panel FFC, the touch FFC, the backlight, J1, J2, the tabs and
-the antenna are unchanged.
-- **Module.** 18.0 × 20.5 × 3.2 mm, which is 1.3 mm longer than the S3-1U.
-  Same U.FL antenna, still outside the panel footprint [layout to
-  confirm].
-- **No BT817 or 12 MHz crystal.** The board area under the panel is
-  freed.
-- **Display.** 16-bit RGB565 comes from the S31. The panel is set to
-  16 bpp (ST7701S VIPF), and its pin mapping is set at schematic
-  [unverified]. The ST7701 init lines come from the S31 GPIO.
-- **Touch.** The FT5426G is on the MCU I²C at 0x38, with INT and RST on
-  direct GPIO.
-- **Heat sources.** BT817 0.10 W is removed. The S31 radio and RGB add
-  about 0.20 W (parts-selection §3.9.4).
-- **Board revision ID.** It moves to the 2 spare GPIO (37, 43).
+**Option D fallback delta (parts-selection §3.6, §4).** If the design
+falls back to D, only these items change:
+- **Module and display chip.** ESP32-S3-WROOM-1U-N16R2, 18 × 19.2 ×
+  3.2 mm. A Bridgetek BT817Q-T (VQFN-64) and its 12 MHz crystal are added.
+- **Display.** 24-bit RGB comes from the BT817.
+- **Touch.** The FT5426G moves to the BT817 touch host.
+- **Pins.** No spare GPIO; the board revision ID moves to 165 bits or an
+  I²C EEPROM.
+- **Test pad.** FX-RST gains EVE_PD_N.
 
 ## 6. Tabs, sensors and thermal
 
@@ -144,16 +144,16 @@ the antenna are unchanged.
 | PIR tab B17 | 12 mm wide, centred at x +30, into the chin | Panasonic EKMC1603111 on the front face, lens axis +z | Lens height ≈ 10.2 mm **[unverified]**; datasheet not retrieved |
 | ALS B18 | front of the button tab, behind a Ø 3 mm chin window | TI OPT3001DNPR (VEML7700 second footprint, DNP) | outside the panel footprint |
 
-Heat sources to keep ≥ 25 mm from the sensor: the S3 module, the BT817,
+Heat sources to keep ≥ 25 mm from the sensor: the S31 module,
 LMR38020 + inductor, the four TPSI3050, R_S, the TPS61169 and the
-TPS61094.
+TPS61094. (D fallback: also the BT817.)
 
 ## 7. Height zones [mechanical B5/B7/B16]
 
 | Zone | Limit | Parts |
 |---|---|---|
 | Front, under the panel (72 × 72 at (0, +0.5) for P35) | ≤ 2.5 mm | SMT only |
-| Front, outside the panel | ≤ 3.2 mm | S3 module (right side, outside the panel footprint) |
+| Front, outside the panel | ≤ 3.2 mm | S31 module, 18.0 × 20.5 × 3.2 mm (right side, outside the panel footprint; 1.3 mm longer than the S3-1U) |
 | Back, right tall zone x +27 … +47.3, y −19 … +25 | ≤ 13.5 mm | 15 F cell (laid flat, along y), C_bulk (Ø 10 × 20, laid flat), R_S |
 | Back, left tall zone | **removed** (antenna route B) | — |
 | Back, contact zone B9 | per §4 | J2 |
@@ -161,8 +161,10 @@ TPS61094.
 
 ## 8. Radio
 
-- **Module:** ESP32-S3-WROOM-1U-N16R2 (U.FL). It sits **outside the panel
-  area**, in the right-hand region.
+- **Module:** ESP32-S31-WROOM-1U-N16R16V (U.FL, "first generation"
+  connector; U.FL / MHF I compatible). It sits **outside the panel
+  area**, in the right-hand region. The S31 is 2.4 GHz only; Wi-Fi 6,
+  BLE 5.4 and 802.15.4 share one RF path.
 - **Antenna:** Taoglas FXP73.07.0100A flex on the inner left wall
   (mechanical route B), on a 100 mm U.FL cable. Alternate: Molex
   1461530050.
@@ -188,7 +190,7 @@ TPS61094.
 | FX-SH | ACS comparator output; each switch gate; each REQ pin; each EN; ARM latch output; WDI; ACS/PF/HOLD_TRIP comparator outputs; HOLD_TRIP disable; hold-timer R/C; across each TVS; each TS buffer output; V_DRV; R_probe; WDT_RST D/SET; **BODY_OK; DET node** |
 | FX-REFX | TS_R and TS_C string break links; V_OFS; one TS buffer; VREF (2.5 V) |
 | FX-WDK | WDI link (MCU side and watchdog side) |
-| FX-RST | WDI, WDO, CHIP_PU / EN, **EVE_PD_N** |
+| FX-RST | WDI, WDO, CHIP_PU / EN, PANEL_RST (D fallback: EVE_PD_N) |
 | FX-ESR / FX-DC | cell + and SUP (series link); V_SYS injection |
 | General | GND (several), V_SYS, 3.3 V, VREF, V_bus, AC_FAIL, STAT_LD, ADC_CS |
 
@@ -202,8 +204,10 @@ Every probe must be differential or isolated.
 | Field voltage | 24 VAC nominal, ≤ 30 VAC + 10 % (33 VAC) | power-arch §2 |
 | Current R/C | ≤ 2.35 A rms at the 2 A master corner | bench-plan FX-2A |
 | Per output | ≤ 1 A rms, PF ≥ 0.35 | bench-plan FX-1A |
-| Input VA | ≤ 4.5 VA (Gate 1). Option D with the real panel: **5.25 VA worst, 4.83 typical; 4.45 VA with a half-backlight cap + CHG_INH** [calculated]. **Q-E7** | power-arch §2.2; parts-selection §3.7 |
-| Self-heating at the tab | baseline 0.5–1.0 W board + panel/backlight 0.73 W worst at 300 cd/m² + BT817 0.10 W | power-arch §9; parts-selection §3.7 |
+| Input VA | **The 4.5 VA limit is reopened** (Stefan, #3 7632669609) until the MI and SP transformer ratings are known. E's computed worst case is **5.41 VA**, or 4.94 VA nominal, with no mitigation. Each firmware-configurable mitigation is sized in parts-selection §3.9.9. One AC return in a 10 s window gives 5.76 VA [calculated, time-domain model]. | parts-selection §3.9.9 |
+| SP site budget | Caleffi ZSR106, 20 VA for the whole panel. **(20 VA − panel load) / 5 ≤ 4.0 VA per thermostat** (open input, parts-selection Q-E18). The VA controls (§3.9.9) are **required** at SP. | Caleffi 01285/16 NA; #3 7632968885 |
+| Low line | At 17.5 VAC with no mitigation, V_bus min is **12.5 V**, below the PF threshold (13.10–13.91 V). The low-line guarantee needs the firmware low-line policy or a hardware change (parts-selection §3.9.10, **Q-E13**). | parts-selection §3.9.10 |
+| Self-heating at the tab | baseline 0.5–1.0 W board + panel/backlight 0.73 W worst at 300 cd/m² + S31 RGB stream ≈ 0.08 W [estimate] | power-arch §9; parts-selection §3.7, §3.9.4 |
 | Body-detect | loop open → outputs off ≤ 3.05 ms | parts-selection §11.1 |
 
 ## 12. Open items
@@ -213,7 +217,11 @@ Every probe must be differential or isolated.
 - **Q-M5:** antenna-to-panel-frame distance. **Q-M6:** detect pins break
   first. **Q-M7:** PIR lens height.
 - **Q-E10:** spring-pin length/stroke and break statement.
-- **Q-E7:** VA.
-- **Firmware board revision ID:** the S3 map has no spare GPIO, so use an
-  I²C EEPROM (e.g. 24AA02E48) on the existing bus or 3 spare 74HC165
-  bits strapped by resistors. hw-firmware to choose.
+- **VA:** the limit is reopened pending transformer ratings (Q-E7
+  superseded). **Q-E13:** low-line PF margin.
+- **Firmware board revision ID:** use GPIO37 and GPIO43, the 2 spare
+  pins. They give 4 codes, set by 10 kΩ resistors to 3.3 V or GND. GPIO37
+  is the JTAG-source strap pin. It is ignored with the default eFuse (S31
+  datasheet v0.6 Table 3-7), and a fixed resistor also meets the 'not
+  high-Z' rule in §3.4 if the eFuse is ever burnt. hw-firmware to confirm. (D fallback: no spare GPIO, so use an I²C EEPROM or 165
+  bits.)

@@ -1,4 +1,4 @@
-# Parts selection v0.2 (Gate 2a)
+# Parts selection v0.3 (Gate 2a)
 
 Status: **proposed** (hw-electronics, issue #3). Baseline: `main` @ 0befcca
 (power-architecture v7.6, architecture, bench-plan v8.6, control-spec
@@ -6,6 +6,24 @@ v13.8.1, ux-direction v10.9). Mechanical input: `mech/g2a-concept` @ dfdf575
 (mechanical-concept v1.1, P35). This document picks exact parts. It does
 not change any Gate 1 decision; where a real part conflicts with one, the
 conflict is listed in §12 as a question for the lead.
+
+v0.3 changes from v0.2 (3a5fb1c). Stefan's decision (#3 comment
+7632669609): **option E (ESP32-S31-WROOM-1U-N16R16V, RGB direct) is the
+baseline**, D is the documented fallback, and the 4.5 VA limit is
+reopened. New in v0.3:
+- §1 and §3.9.13 record the decision.
+- §3.9.9: VA mitigations as firmware-configurable controls, with a
+  time-domain VA model that replaces the linear estimate.
+- §3.9.10: **low-line PF finding** for both D and E (Q-E13).
+- §3.9.11: TPS61094 check against the 0.6 A requirement.
+- §3.9.12: hold-up re-run for E.
+- §4: the D map is now the fallback.
+- §7.1: E costs; §12: Q-E11/Q-E12 closed, Q-E13…Q-E17 added.
+- **Correction:** the "half backlight ≥ 300 cd/m²" claim was wrong
+  (§3.9.9, Q-E14).
+- The BOM buck alternate is changed for E's 1.07 A.
+
+Scripts and outputs: `hardware/power/`.
 
 v0.2 changes from v0.1 (e1a02c7): **option E, ESP32-S31 driving the RGB
 panel directly (§3.9)**, an E column in the trade table (§3.4), E rows and a
@@ -42,15 +60,19 @@ No exceptions to the rule are requested.
 
 | Item | Result |
 |---|---|
-| Recommended display + MCU (first choice) | **Option D: ESP32-S3-WROOM-1U-N16R2 + Bridgetek BT817Q (EVE) + Newhaven NHD-4.0-480480AF-ASXP-CTP** (4", 480×480 IPS, RGB, capacitive touch). BT817 datasheet now read (BRT_000302 v1.1). Conditional on the VA ruling (Q-E7). BT817Q stock resolved: Newark 80, Bridgetek direct (Q-E8, §3.6). |
+| **Baseline display + MCU (Stefan, 2026-12-11)** | **Option E: ESP32-S31-WROOM-1U-N16R16V driving the Newhaven NHD-4.0-480480AF-ASXP-CTP directly** (4", 480×480 IPS, RGB565 HV mode, FT5426G touch on the MCU I²C; no BT817). Pin map §3.9.3 (2 spare GPIO). Module stock expected at Digi-Key **Dec 21** [Stefan; price unverified]. |
+| Documented fallback | **Option D: ESP32-S3-WROOM-1U-N16R2 + Bridgetek BT817Q-T + the same panel** (§3.6, map §4). BT817Q-T: Newark 80, Bridgetek direct (Q-E8). |
 | Panel | **Newhaven NHD-4.0-480480AF-ASXP-CTP** [datasheet: spec rev "-" 09/03/2025]; second footprint **Crystalfontz CFAF480480A0-040TC** [datasheet rev A0 2020-09-29] |
 | Fallback (widened study, §3.8) | **Same D electronics with Crystalfontz CFAF480272H0-043SC** (4.3" 480×272 IPS, 850 cd/m², 455 in stock, $32.82 at 10): a common resolution in a rectangular window, needs a ≈ 115–120 mm face (hw-ux and hw-mechanical to accept). **VA escape, not yet qualified:** a 3.5" 320×480 IPS SPI panel straight on the S3 (Winstar WF35UTYAIDNN0 class); no approved-maker part with capacitive touch, a read datasheet and stock was found. A (P4) and B (S3 RGB direct) stay behind these. C (square QSPI) fails. |
-| Option E (ESP32-S31-WROOM-1U-N16R16V, RGB direct, §3.9) | **Not adopted yet; D stays.** Pins close with 2 spare; −$2.6 per unit at qty 10. But: **no S31 module seen in stock**, every S31 document is pre-release with no HW guide or errata, and **VA is 0.20 worse than D** (5.45 worst; 4.65 with the half-backlight cap, which fails 4.5 VA) because of the S31's 377 mA 11b TX row. Switch when stock, docs and a VA ruling (Q-E11) clear. |
-| Per-unit cost, option D (board, parts + fab/assembly model) | **qty 1: $721** (first build buys 2 assembled boards); **qty 2: $393**; **qty 10: $231**; **qty 100: $174** |
-| All-in per unit, option D (+ enclosure print + low-limit thermostat) | **qty 1: $841; qty 2: $513; qty 10: $331; qty 100: $254** (E: $825 / $505 / $326 / $249, module price estimated) |
+| Option E risks still open | All S31 documents are pre-release (no HW guide or errata yet); IDF preview target; no reset-glitch table; module price [estimate]. |
+| Per-unit cost, option E (board, parts + fab/assembly model) | **qty 1: $705** (first build buys 2 assembled boards); **qty 2: $385**; **qty 10: $226**; **qty 100: $169** (module $7.00 / $6.00 [estimate]) |
+| All-in per unit, option E (+ enclosure print + low-limit thermostat) | **qty 1: $825; qty 2: $505; qty 10: $326; qty 100: $249** (D fallback: $841 / $513 / $331 / $254) |
 | Against Stefan's ≤ $500 all-in for one unit | **Not met at qty 1** under the cost model: fab/assembly minimums and order fees are ≈ $370 of the board figure. Two complete units from the same order come to ≈ $513 each. Question Q-C1 (§12). |
 | Earlier figure given to Stefan | $55–80 parts, $80–130 per unit at qty 10. **Corrected upward**: $178 parts, $231 board, $331 all-in at qty 10 (§7). |
-| VA | Every 4" and 4.3" panel exceeds the 4.5 VA limit at the worst corner unless the backlight is capped (D 5.25, B 5.21, A 5.70; 4.3" 4.97–6.37 VA). Only the 3.5" SPI class lands near 4.5 VA uncapped. **Q-E7** (§12). |
+| VA (limit reopened until transformer ratings are known) | E with no control: **5.41 VA worst**, 4.94 nominal [time-domain model, §3.9.9]. Firmware controls: TX_CAP 18 −0.49, TX_CAP 15 −0.71, CHG_INH −0.33, BL_MAX 300 typ −0.28. TX_CAP 15 + CHG_INH gives **4.37 VA** with full UX brightness. D: 5.21 worst. **SP (Caleffi ZSR106, 20 VA per panel): budget ≤ 4.0 VA per thermostat, minus the panel load (open input, Q-E18); the controls are required at SP.** |
+| Low line (new) | At 17.5 VAC, V_bus min is **12.5 V (E) / 12.9 V (D)**, below the 13.10–13.91 V PF trip. A firmware `low_line_policy` (TX_CAP 15 + CHG_INH when `ac = low`) gives 14.75 V. **Q-E13**, §3.9.10. |
+| Hold-up (E worst case) | Guarantee **passes, +44 %** (+34 % if the panel logic stays on). The HA best-effort target is −17.5 %; backlight off at AC_FAIL + TX_CAP 18 during hold-up recovers it to +8.5 %. §3.9.12. |
+| TPS61094 vs 0.6 A | ok in bypass (0.77 A, 0.116 V drop) and boost (IOUT(CL) ≥ 0.73 A at the floor); bypass-exit margin ≈ 30 mV (**Q-E16**). §3.9.11. |
 | Body-detect → ARM | Hardware path, no firmware: loop open to all gates off ≤ 0.05 ms; to outputs off ≤ 3.05 ms vs the ≥ 5 ms target (§11.1). |
 
 ## 2. Block-by-block selection
@@ -74,7 +96,7 @@ references and DNP status: `hardware/bom/bom-v0.csv`.
 | Output TVS ×3 | SMAJ48CA | Littelfuse SMAJ48CA | 48 V, 400 W | Bourns | 0.04 | TVS datasheets not retrieved |
 | R_S | 8.2 Ω | Vishay AC03000008208JAC00 | 3 W axial | Vishay AC05 | 0.65 / 0.46 | pulse rating at schematic |
 | C_bulk | 330 µF ≥ 63 V | Panasonic EEUFR1J331 | 63 V low-ESR, 10 × 20 mm | **Rubycon 63ZLJ330M10X20** (10 × 20, 5 mm pitch, low-ESR, LCSC C437643, 7896) | 0.51 / 0.39 | Panasonic LCSC 3 (§10) |
-| Buck 3.5 V | ≥ 60 V in | **TI LMR38020SDDAR** | 4.2–80 V, 2 A, 40 µA Iq [SNVSC40E] | LMR38010 (1 A) | 1.84 / 1.48 | 80 V clears the SMBJ45CA clamp |
+| Buck 3.5 V | ≥ 60 V in | **TI LMR38020SDDAR** | 4.2–80 V, 2 A, 40 µA Iq [SNVSC40E] | LMR38020FSDDAR (2 A FPWM; the 1 A LMR38010 is invalid for E, §3.9.11; alternate stock not checked) | 1.84 / 1.48 | 80 V clears the SMBJ45CA clamp |
 | Buck inductor | — | Sunlord SWPA4030S150MT (placeholder) | 15 µH; Isat [unverified] | Coilcraft XGL4030-153MEC | 0.30 [estimate] | final at schematic |
 | Hold-up | TPS61094 | **TI TPS61094DSSR** | [SLVSFH6C] | — | 2.30 / 1.89 | |
 | Hold-up inductor | — | Sunlord SWPA4020S1R0NT | 1 µH [Isat unverified] | Coilcraft XGL4020-102MEC | 0.06 | |
@@ -228,7 +250,11 @@ model (§7); qty 1 buys two assembled boards.
 C breaks UX 480×480 and has no approved-maker MPN. Its BOM line is a
 placeholder ($12 / $9 [estimate]) for cost comparison only.
 
-### 3.6 Recommendation
+### 3.6 Option D (documented fallback; was the v0.2 recommendation)
+
+**v0.3:** Stefan made E the baseline (§3.9.13). This section is kept as
+the fallback design. The VA figures in condition 1 are superseded by
+§3.9.9, and the "half backlight ≥ 300 cd/m²" claim is wrong (Q-E14).
 
 **Option D: ESP32-S3-WROOM-1U-N16R2 + Bridgetek BT817Q-R + 12 MHz crystal
 (Abracon ABM8-12.000MHZ-B2-T) + Newhaven NHD-4.0-480480AF-ASXP-CTP**,
@@ -241,10 +267,11 @@ pre-release P4. It costs about the same as B.
 
 Conditions (each is open, §12):
 
-1. **VA (Q-E7).** 5.25 VA worst case with the real panel. Closes to 4.45 VA
-   only with a backlight cap at half (≈ 425 cd/m² typ, 300 min — still
-   ≥ 300 cd/m² typ) plus CHG_INH during calls. Gate 1 says "no backlight
-   cap", so the lead must rule.
+1. **VA.** 5.21 VA worst case with the real panel (time-domain model,
+   §3.9.9; the earlier 5.25 came from the linear estimate). The earlier
+   "4.45 VA with a half-backlight cap, still ≥ 300 cd/m²" was **wrong**.
+   Half of the budgeted 70.6 mA is 150 min / 214 typ cd/m², below the UX
+   floor (Q-E14).
 2. **BT817 stock.** Datasheet now read [datasheet: Bridgetek BT817/8
    BRT_000302 v1.1, Clearance BRT#154, via Crystalfontz
    `https://www.crystalfontz.com/controllers/uploaded/DS_BT817_8.pdf`]:
@@ -394,7 +421,12 @@ LCSC (RVT43HLTNWC00, 4.3" 480×272 CTP, $142.97, stock 0).
    - EVE modules — built to order, depth or brightness.
    - 720×720 — no approved-maker part.
 
-### 3.9 Option E: ESP32-S31 driving the RGB panel directly (Stefan, #3)
+### 3.9 Option E: ESP32-S31 driving the RGB panel directly — **baseline** (Stefan, #3)
+
+**v0.3: E is the baseline** (Stefan, #3 comment 7632669609; §3.9.13).
+§3.9.1–3.9.8 are kept as the v0.2 assessment. Where they conflict with
+§3.9.9–3.9.13, the later sections win: the VA, stock and switch
+conditions are superseded.
 
 Brief: #3 comment 7632172561. An ESP32-S31 module drives the same 4"
 480×480 RGB panel itself: no BT817, touch on the MCU's I²C. IDF
@@ -491,7 +523,7 @@ total**. Available: 42 P2 pins plus the 4 JTAG pins = 46.
 **Spare: GPIO43 and GPIO37 (2)**. No safety line sits on a strap or
 restricted pin. Compare D: 0 spare GPIO.
 
-#### 3.9.4 VA (deliverable 4) [calculated, §3.7 method]
+#### 3.9.4 VA (deliverable 4) [calculated, §3.7 method; superseded by §3.9.9]
 
 | Term | D | E | Basis |
 |---|---|---|---|
@@ -615,8 +647,8 @@ $505 per unit against D's $512 (Q-C1 unchanged).
 | Reset behaviour | S3 glitch table known | no glitch table yet; bench check |
 | Design risk overall | **medium** | **medium-high now** (maturity, stock, VA); **low-medium once released** |
 
-**Recommendation: keep D as the Gate 2 working design; do not switch to E
-yet.** E is the better architecture on paper:
+**v0.2 recommendation, superseded by Stefan's decision (§3.9.13):** keep D as the Gate 2 working design; do not switch to E
+yet. E is the better architecture on paper:
 - fewer parts and no BT817 single source;
 - 2 spare pins;
 - 16 MB PSRAM with separate flash and PSRAM controllers;
@@ -645,7 +677,296 @@ BT817 stock is also unverified (Q-E8). If BT817 can't be bought and the
 S31 becomes available first, E is the way out, ahead of the Crystalfontz
 module.
 
-## 4. ESP32-S3 GPIO map (option D)
+#### 3.9.9 VA mitigations as firmware-configurable controls (v0.3)
+
+**Ruling (Stefan, #3 comment 7632669609):**
+- E is the baseline.
+- The 4.5 VA limit is **reopened** until the VA ratings of the MI and SP
+  transformers are known. Nothing below has to close 4.5 VA.
+- Each mitigation is a **firmware-configurable control** with a stated
+  VA effect, so the limit can be set once the transformer ratings are
+  known.
+
+**Model.** This replaces the linear `4.26 + 1.97·ΔP` estimate used in
+§3.4, §3.7 and §3.9.4. It is a time-domain simulation of the capacitor-input
+bridge (`hardware/power/va.py`, run on builder.mi in `python:3.12-slim`,
+2026-12-11; outputs in `hardware/power/*.out.md`).
+- Source: sinusoidal, 0.5 Ω.
+- Bridge: 2 × 0.8 V diodes into C_bulk through R_S.
+- Load: constant power, rail W / η.
+- Worst corner taken over 24 and 30 VAC, 50 and 60 Hz, C ±20 %, R_S ±5 %,
+  η 0.80. Nominal: 24 VAC, 60 Hz, 330 µF, 8.2 Ω, η 0.85.
+- **Calibration:** it reproduces the Gate 1 bound of 1.946 W → **4.26 VA**
+  worst, and the Gate 1 low-line V_bus of **14.98 V** (Gate 1 says 15.0).
+- The "one-return" column is the 10 s window `30 × √(I² + 0.044/10)`. It
+  gives 4.70 VA for the Gate 1 bound against Gate 1's 4.63, so it is
+  ≈ 0.07 VA conservative.
+- It gives D 5.21 worst, where the linear estimate gave 5.25, and E
+  **5.41**, where it gave 5.45.
+
+**Rail terms (W) [calculated from §3.7 and the datasheets]:**
+- CPU 0.198, sensors 0.033, TPSI3050 ×4 0.082, logic 0.010.
+- Cell charging 0.170.
+- Panel VDD + CTP 0.247.
+- LED: mA × 5.8 V / 0.85. At 70.6 mA (300 cd/m² on a min panel) that is
+  0.48 W.
+- RGB stream 0.08 [estimate].
+- Radio: highest permitted TX row × 3.3 V.
+
+| Control (firmware-configurable) | Setting | Rail W | VA nominal | **VA worst** | One AC return, 10 s | Cost |
+|---|---|---|---|---|---|---|
+| **E0, no control** (bound: 11b 21 dBm 377 mA) | — | 2.546 | 4.94 | **5.41** | 5.76 | — |
+| **TX_CAP** (PHY max power; Gate 1 control-spec already plans a 19 dBm stack cap with 11b off) | 18 dBm: 11b off, OFDM ≤ 18, BLE ≤ 11, 802.15.4 ≤ 13 → highest row 300 mA | 2.292 | 4.49 | **4.92** (−0.49) | 5.31 | ≈ −1 dB against a 19 dBm cap → ≈ −7 % range [estimate, n ≈ 3]; loses 11b DSSS sensitivity |
+| | 15 dBm (11ax MCS9 row, 265 mA) | 2.176 | 4.28 | **4.70** (−0.71) | 5.10 | ≈ −4 dB → ≈ −26 % range [estimate] |
+| **CHG_INH during load bursts** (Gate 1 pin; hardware still forces charge on during AC_FAIL) | on during TX bursts or permanently above a V_AC/VA threshold | 2.376 | 4.64 | **5.08** (−0.33) | 5.46 | charge time 20.3 min / (1 − duty) against the M17 30 min limit, so duty ≤ 32 % |
+| **BL_MAX** (backlight current cap, LEDC duty on BL_PWM) | 49.4 mA = 300 cd/m² on a **typical** panel (≈ 210 on a min panel) | 2.401 | 4.68 | **5.13** (−0.28) | 5.50 | below UX ≥ 300 cd/m² on a min panel |
+| | 35.3 mA (half of the budgeted 70.6 mA) = 150 min / 214 typ cd/m² | 2.305 | 4.51 | **4.95** (−0.46) | 5.33 | **below UX ≥ 300 cd/m² on every panel** |
+| TX_CAP 18 + CHG_INH | | 2.122 | 4.18 | **4.59** | 5.01 | |
+| TX_CAP 15 + CHG_INH | | 2.006 | 3.97 | **4.37** | 4.80 | |
+| TX_CAP 18 + CHG_INH + BL_MAX 300 typ | | 1.977 | 3.92 | **4.32** | 4.75 | |
+| TX_CAP 15 + CHG_INH + BL_MAX 300 typ | | 1.862 | 3.71 | **4.09** | 4.55 | |
+| TX_CAP 15 + CHG_INH + BL_MAX half | | 1.765 | 3.54 | **3.91** | 4.38 | |
+| Uncapped above the budget: 400 cd/m² min (94.1 mA) | | 2.706 | 5.23 | 5.71 | 6.05 | |
+| Uncapped: full LED 140 mA | | 3.019 | 5.80 | 6.31 | 6.61 | |
+
+**Site budgets (open inputs):**
+
+| Site | Supply | Per-thermostat budget | Status |
+|---|---|---|---|
+| **Sun Peaks (SP)** | Caleffi Z-one **ZSR106**, built-in 24 VAC transformer, **20 VA maximum load for the whole panel**, thermostats plus the panel's own relays [datasheet 01285/16 NA, accessed 2026-12-11; #3 comment 7632968885]. 5 zones, heat-only (R/W/C per zone). | **(20 VA − panel load) / 5**, so **≤ 4.0 VA**, less by the panel load (unknown) | **open input:** panel relay/coil load, whether each Nest uses C, whether the zones share this transformer, label photo. Not yet confirmed as what the Nests are wired to. |
+| Mercer Island (MI) | unknown | unknown | open input |
+
+**At SP the mitigations are required, not optional** (lead, 2026-12-11):
+- Against a ≤ 4.0 VA budget, the worst corner is met only by TX_CAP 15 +
+  CHG_INH + BL_MAX half (3.91 VA), which breaks the UX floor (Q-E14).
+- At the ZSR's fixed 24 VAC nominal, TX_CAP 15 + CHG_INH (3.97 VA) and
+  TX_CAP 18 + CHG_INH + BL_MAX 300 typ (3.92 VA) fit, but with no room
+  for the panel load.
+- Summing per-unit VA across five units is conservative: all five draw
+  near the voltage peak, so the currents add close to arithmetically.
+- **The SP default configuration therefore needs every control on, and
+  it may still not close until the panel load is known.**
+- I have not changed any Gate 1 number. Output-stage sizing still does
+  not assume a coil current; the R–W load at SP is unknown.
+
+Reading it:
+- **Under 4.5 VA worst without touching the backlight:** TX_CAP 15 +
+  CHG_INH (4.37), or TX_CAP 18 + CHG_INH + BL_MAX 300 typ (4.32).
+- **Under 4.5 VA with the UX brightness kept on a min panel:** TX_CAP 15
+  + CHG_INH only.
+- **The Gate 1 one-return figure (4.63) is not met by any combination
+  that keeps the brightness.** Only TX_CAP 15 + CHG_INH + BL_MAX (4.38 to
+  4.55) meets it. This matters only if the reopened limit stays at
+  4.5 VA.
+- **802.11ax TWT gives no credit.** It is an airtime/duty mechanism, and
+  the Gate 1 bound assumes no airtime pacing. It would help only if the
+  lead accepts airtime as a VA control.
+- **Corrections to my earlier text:**
+  - §3.6, §3.9.4 and Q-E7/Q-E11 said "half backlight ≈ 425 typ, 300 min,
+    still ≥ 300 cd/m²". That was **wrong**.
+  - The §3.7 budget is already the 300 cd/m² point on a min panel
+    (70.6 mA). Half of it is 150 min / 214 typ cd/m², below the UX floor.
+  - The D figure "4.45 VA with the half-backlight cap" therefore also
+    breaks UX (Q-E14).
+
+**Each control as firmware sees it.** Proposed for control-spec; Gate 1
+docs are not edited here. Every control is a persistent NVS setting with
+a compiled-in default:
+- `tx_cap_dbm`: default 19 (the Gate 1 stack cap). Allowed 15 / 18 / 19.
+  It applies `esp_wifi_set_max_tx_power`, BLE and 802.15.4 limits, and
+  keeps 11b off.
+- `chg_inh_policy`: `off` / `during_tx_burst` / `always_on_ac`.
+- `bl_max_ma`: default 70.6. It caps the LEDC duty.
+- `low_line_policy`: see §3.9.10.
+
+None of these is a safety function. Gate 1 §2.2 treats stack caps as
+defence in depth, so whether they count toward a VA figure is the lead's
+call once the transformer ratings are known.
+
+**Missing site data:** the AP distance and RSSI at the MI and SP
+thermostat locations are not in the repo. That data sets what TX_CAP
+costs (Q-E15).
+
+#### 3.9.10 Low-line finding: PF trip margin (new, both D and E)
+
+`hardware/power/va_lowline.py`. Conditions: 17.5 VAC (the Gate 1
+low-line case), C_bulk −20 %, R_S +5 % plus a 5 Ω source, η 0.80, worst
+of 50/60 Hz.
+
+| State | V_bus min | vs PF trip 13.5 V ± 3 % (13.10–13.91) | vs bench P1(g) ≥ 14.4 V |
+|---|---|---|---|
+| Gate 1 bound (0.33 W panel) | 14.98 | ok | ok |
+| D, real panel | **12.93** | **trips** | fails |
+| E0 | **12.48** | **trips** | fails |
+| E + TX_CAP 18 | 13.59 | inside the tolerance band | fails |
+| E + TX_CAP 15 | 14.07 | ok | fails |
+| E + CHG_INH | 13.23 | inside the band | fails |
+| E + TX_CAP 18 + CHG_INH | 14.29 | ok | fails by 0.11 |
+| E + TX_CAP 15 + CHG_INH | **14.75** | ok | **ok** |
+| E + TX_CAP 18 + CHG_INH + BL_MAX 300 typ | **14.86** | ok | **ok** |
+
+Hardware variants (E0, no firmware control):
+
+| C_bulk / R_S | V_bus min | VA worst | Inrush energy at 42.4 V, C +20 % | Peak inrush |
+|---|---|---|---|---|
+| 330 µF / 8.2 Ω (Gate 1) | 12.48 | 5.41 | 0.36 J | 5.1 A |
+| 470 µF / 8.2 Ω | 13.28 | 5.41 | 0.51 J | 5.1 A |
+| 560 µF / 8.2 Ω | 13.56 | 5.40 | 0.60 J | 5.1 A |
+| 680 µF / 8.2 Ω | 13.81 | 5.40 | 0.73 J | 5.1 A |
+| 330 µF / 6.8 Ω | 13.38 | 5.51 | 0.36 J | 6.1 A |
+| 470 µF / 6.8 Ω | 14.17 | 5.51 | 0.51 J | 6.1 A |
+| 470 µF / 8.2 Ω + TX_CAP 15 + CHG_INH | 15.34 | 4.37 | | |
+| 560 µF / 8.2 Ω + TX_CAP 18 + CHG_INH | 15.15 | 4.59 | | |
+
+**Finding:** with the real panel, Gate 1's low-line guarantee no longer
+holds for either D or E. At 17.5 VAC, V_bus dips below the PF threshold
+on every cycle. The result is a spurious PF / AC_FAIL, a ride-through on
+the cell, and a cut-off at low line. This is a functional problem,
+separate from the VA limit. Gate 1 never re-ran it with the real panel.
+
+Options. **Q-E13; this is the lead's call, and I have not changed the
+Gate 1 numbers.**
+1. **Firmware `low_line_policy`.** When the ADC reads `ac = low`
+   (< 18.7 VAC, already in Gate 1), apply TX_CAP 15 + CHG_INH, or TX_CAP
+   18 + CHG_INH + BL_MAX 300 typ. That gives V_bus ≥ 14.75 V with the
+   Gate 1 C and R_S, so no part changes. There is a reaction delay: the
+   ADC must see `ac = low` before the PF comparator trips. That is fine
+   for a slow sag, but a step to 17.5 VAC under full load could still
+   cause one PF event, which the ride-through absorbs.
+2. **Hardware: C_bulk 470 or 560 µF** (Gate 1 withdrew 470 µF for VA
+   reasons, and VA is now reopened). On its own it is not enough
+   (13.3–13.6 V); combined with option 1 it gives margin.
+   - It raises inrush energy to 0.51–0.60 J, so the R_S pulse rating
+     must be re-checked at schematic.
+   - It does not change VA (the model shows ±0.01).
+3. **Move the PF threshold or the low-line guarantee.** This is a Gate 1
+   change and the lead's call.
+
+My proposal: option 1 as the baseline, with a C_bulk footprint that
+accepts Ø 10 × 20 and Ø 12.5 × 20 so 560 µF can be fitted after the bench
+P1(g) result. The mechanical tall-zone fit of a Ø 12.5 part is a question
+for hw-mechanical via the lead.
+
+#### 3.9.11 TPS61094 against the module's 0.6 A requirement
+
+Sources:
+- TPS61094 [datasheet SLVSFH6C, Dec 2021]: §7.3 electrical
+  characteristics and §8.3.
+- S31-WROOM-1U [S31-W1 v0.5 Table 6-2]: "external supply ≥ 0.6 A".
+
+**Bypass mode, AC present (the normal case).**
+- The buck output feeds TPS61094 VIN, and V_SYS = VIN − I × R_bypass
+  (150 mΩ typ at 3.6 V).
+- At the E bound of 0.772 A (2.546 W / 3.3 V): drop 0.116 V, so V_SYS
+  ≈ 3.38 V at a 3.50 V buck. The module needs 3.0–3.6 V, so this is ok.
+- The datasheet states no bypass current limit. The FET is rated for the
+  boost/buck currents (2.5 A peak), so **the ≥ 0.6 A requirement is met
+  with margin** [datasheet; bypass continuous current not stated, so
+  bench B-series to confirm].
+- **Margin to bypass exit is thin.** The TPS61094 leaves bypass when VIN
+  falls below VOUT_target + 50–150 mV. At a 3.50 V buck with −2 %
+  tolerance (3.43 V) and the ROC set for 3.3 V, the margin is ≈ 30 mV.
+  A TX load step could push it into pass-through/boost, which still holds
+  V_SYS but cycles the cell. **Q-E16 / bench:** set the TPS61094 VOUT
+  target to 3.2 V, or the buck to 3.6 V. The schematic decides; this is
+  flagged, not changed.
+- **Buck.** It must supply 0.772 A + 0.30 A cell pre-charge (ISS) =
+  **1.07 A**. The LMR38020 (2 A) is fine. **The LMR38010 (1 A) alternate
+  is not valid for E**. The BOM alternate is now **LMR38020FSDDAR**
+  (2 A, FPWM + spread spectrum, same SO-8 PowerPAD pinout;
+  [datasheet SNVSC40E §5]). Note: FPWM raises the no-load Iq.
+
+**Boost mode, hold-up.** Boost output current limit:
+`IOUT(CL) = (1 − D) × (ILIM_valley + ΔI/2)`, with `1 − D = Vin × η / Vout`.
+The calculation uses the valley minimum of 1.7 A and gives no ripple
+credit (conservative).
+
+| Point (E (i), §3.9.12) | Cell terminal | Cell current | Load at 3.3 V | IOUT(CL), min | Result |
+|---|---|---|---|---|---|
+| Ride-through start, OCV 2.27 V, 2.377 W rail | 2.07 V | 1.35 A | 0.72 A | ≈ 0.96 A | ok, ≈ 33 % margin |
+| Ride-through end, OCV 2.10 V | 1.88 V | 1.49 A | 0.72 A | **0.87 A** | ok, ≈ 21 % margin |
+| 1.75 V floor, flash + full TX (1.485 W) | 1.58 V | 1.10 A | 0.45 A | 0.73 A | ok |
+| Module "≥ 0.6 A" applied to boost at the floor | 1.58 V | — | 0.60 A | 0.73 A | ok, ≈ 22 % margin |
+
+- Cell current stays under the 1.7 A valley minimum; the worst case,
+  1.49 A, has ≈ 12 % margin.
+- **L2 (SWPA4020S1R0NT) Isat must be ≥ 2.6 A valley max + ripple, about
+  3.5 A.** This is [unverified]; check the Sunlord datasheet at
+  schematic.
+- **Result:** the TPS61094 meets the 0.6 A requirement in both modes, on
+  the conservative assumptions above. The thin bypass-exit margin is the
+  open item.
+
+#### 3.9.12 Hold-up re-run for E (power-arch §3.2 / §4 method)
+
+`hardware/power/holdup_e.py`. Method as Gate 1 §3.2:
+- Cell: 8.98 F worst (15 F −40 %; 8.2 F cold for V_STOP), ESR 0.15 Ω,
+  η 0.85.
+- Start OCV 2.2725 V; floor 1.75 V.
+- `V_req = √(1.75² + 0.25 (V0² − 1.75²))`.
+- Phases: ride-through 1.2 s, flash completion 0.6 s, persist 0.3 s.
+- HA attempt (best effort): 1.0 s at RX plus 0.15 s TX increment.
+
+The check row reproduces Gate 1: +79 % guarantee, +5.0 % HA target.
+
+E rail terms:
+- Ride-through: CPU + panel 0.73 + RGB 0.08 + sensors + TPSI + logic +
+  TX 1.244 W (377 mA) = **2.377 W**.
+- Flash and persist: CPU + sensors + logic + TX = 1.485 W.
+- HA base: RX 119.5 mA, 0.635 W.
+
+| Case | Guaranteed energy, rail / cell | **Persist guarantee** (7.08 J available) | E_lb / V_STOP | **HA target** (cell need vs available) | C needed for the HA target |
+|---|---|---|---|---|---|
+| Gate 1 (check) | 3.359 / 3.952 J | +79 % | 0.150 J / 1.939 V | +5.0 % | 8.6 F cold |
+| D, real panel | 3.957 / 4.655 J | **+52 %** | 0.150 / 1.939 | **−8.6 %** | 9.8 F |
+| **E (i)**: panel + RGB stopped at AC_FAIL (Gate 1 convention) | 4.189 / 4.928 J | **+44 % — passes** | **0.157** / 1.940 | **−17.5 %** | 10.9 F |
+| E (ii): panel logic + RGB stay on after ride-through (conservative) | 4.483 / 5.274 J | **+34 % — passes** | 0.192 / 1.942 | −35.4 % | 13.9 F |
+| E (i) + TX_CAP 18 | 3.655 / 4.301 J | +65 % | 0.150 / 1.939 | −5.8 % | 9.5 F |
+| E (i) + backlight off at the AC_FAIL edge | 3.613 / 4.250 J | +67 % | 0.157 / 1.940 | −6.6 % | 9.6 F |
+| **E (i) + TX_CAP 18 + backlight off at AC_FAIL** | 3.079 / 3.623 J | **+95 %** | 0.150 / 1.939 | **+8.5 %** | 8.3 F |
+
+**Results:**
+- **The hold-up guarantee passes for E's worst case:** +44 % under the
+  Gate 1 convention, and +34 % even if the panel logic and RGB stay on.
+  The margin falls from Gate 1's +79 %.
+- **The HA best-effort target fails for E (−17.5 %) and for D with the
+  real panel (−8.6 %).** HA is best effort, not guaranteed, so this is a
+  target shortfall, not a gate failure.
+- Firmware recovers it without hardware: turn the backlight off at the
+  AC_FAIL edge (the panel is unreadable in the dark for ≤ 1.2 s), and
+  hold TX_CAP 18 during hold-up. Together these give +8.5 %, above Gate
+  1's +5.0 %.
+- Hardware alternative: a cell of ≥ 10.9 F cold, i.e. ≈ 18 F nominal at
+  −40 %. That is not a stocked size in the Gate 1 cell family, so it is
+  not proposed.
+- **Firmware constant:** with E's full-TX cell power (1.747 W × 0.09 s),
+  ΔV_lb's energy term rises from 0.15 J to **0.157 J**. Round it to
+  0.16 J in control-spec. If TX_CAP 18 is held during hold-up, it stays at
+  0.15 J. Q-E17.
+
+#### 3.9.13 Decision record
+
+- 2026-12-11. Stefan (#3 comment 7632669609): **E is the baseline**, D is
+  the documented fallback, and the 4.5 VA limit is reopened.
+- Availability (Stefan, #3): Digi-Key lists the ESP32-S31 modules, with
+  stock expected **Dec 21**; Stefan is happy to wait. Digi-Key still
+  returns 403 to automated fetches, so the price and lead time are
+  [unverified]. The BOM keeps $7.00 / $6.00 [estimate].
+- The §3.9.8 switch conditions are superseded by the decision:
+  - stock is accepted as "Dec 21";
+  - pre-release documents are accepted as a schedule risk;
+  - VA is reopened.
+- **Still open:**
+  - the S31 HW design guidelines and errata (re-check before schematic
+    freeze);
+  - the reset-glitch behaviour (bench).
+- **Gate 1 frame-memory property.** E gives up the Gate 1 "display has
+  its own frame memory" property; the frame buffer is in PSRAM. Stefan's
+  decision implies acceptance, and the lead to record it.
+## 4. ESP32-S3 GPIO map (option D, fallback)
+
+The baseline pin map is option E's, §3.9.3. This map applies only if the
+design falls back to D.
 
 Module ESP32-S3-WROOM-1U-N16R2 [datasheet: WROOM-1/1U v1.8, S3 v2.2
 Tables 2-1/2-2]. Reset-state notes as v0: WPU at reset on 0, 43, 44; WPD on
@@ -714,11 +1035,11 @@ the low-limit thermostat.
 
 | Option | Qty | Parts | of which estimate | Fab + asm | **Board / unit** | Enclosure | Low-limit | **All-in / unit** |
 |---|---|---|---|---|---|---|---|---|
-| **D (recommended)** | 1 | 348.24 (2 boards) | 8.39 | 372.52 | **720.76** | 40 | 80 | **840.76** |
+| **D (fallback)** | 1 | 348.24 (2 boards) | 8.39 | 372.52 | **720.76** | 40 | 80 | **840.76** |
 | **D** | 2 | 204.38 | 4.20 | 188.76 | **393.14** | 40 | 80 | **513.14** |
 | **D** | 10 | 177.72 | 3.65 | 44.46 | **231.07** | 20 | 80 | **331.07** |
 | **D** | 100 | 156.66 | 2.50 | 9.10 | **173.60** | 10 | 70 | **253.60** |
-| **E** (S31; module price [estimate]) | 1 | 339.11 (2 boards) | 24.26 | 366.28 | **705.39** | 40 | 80 | **825.39** |
+| **E (baseline)** (S31; module price [estimate]) | 1 | 339.11 (2 boards) | 24.26 | 366.28 | **705.39** | 40 | 80 | **825.39** |
 | **E** | 2 | 199.82 | 12.13 | 185.64 | **385.46** | 40 | 80 | **505.46** |
 | **E** | 10 | 173.75 | 10.55 | 43.74 | **226.18** | 20 | 80 | **326.18** |
 | **E** | 100 | 152.37 | 8.40 | 8.92 | **168.91** | 10 | 70 | **248.91** |
@@ -999,13 +1320,39 @@ face is 101–109 mm (P40 class). Q-M4.
 
 ## 12. Questions for the lead
 
-- **Q-E1 (display):** first choice D (§3.6); fallback the same D board
-  with the Crystalfontz 4.3" 480×272 panel; 3.5" SPI as the VA escape
-  (§3.8).
-- **Q-E7 (VA, blocker for every 4" and 4.3" option):** real-panel worst case 5.21 (B)
-  / 5.25 (D) / 5.70 (A) VA vs 4.5. D closes at 4.45 VA only with a backlight
-  cap at half (still ≥ 300 cd/m² typ) + CHG_INH during calls. Gate 1 says
-  "no backlight cap": rule or re-run §2.2.
+- **Q-E1 (display): decided.** E is the baseline, D the fallback (Stefan,
+  #3 7632669609). The 4.3" Crystalfontz panel remains the panel fallback.
+- **Q-E7 (VA): superseded.** The limit is reopened until the MI and SP
+  transformer ratings are known. Sized controls are in §3.9.9.
+- **Q-E13 (low line, new, D and E):** at 17.5 VAC, V_bus min is
+  12.48 V (E) and 12.93 V (D), below the 13.10–13.91 V PF trip and the
+  P1(g) 14.4 V. Choose one, or a combination:
+  - (1) a firmware `low_line_policy` on `ac = low` (14.75 V; my proposal);
+  - (2) C_bulk 470–560 µF;
+  - (3) move the PF threshold or the low-line guarantee (Gate 1 change).
+  - hw-mechanical: does a Ø 12.5 × 20 can fit the right tall zone?
+- **Q-E14 (backlight correction):** the earlier "half backlight still
+  ≥ 300 cd/m²" was wrong. Half of the 70.6 mA budget is 150 min / 214 typ
+  cd/m². Any BL_MAX below 70.6 mA breaks the UX ≥ 300 cd/m² floor on a
+  min panel; hw-ux to note.
+- **Q-E18 (SP budget, open input):** Sun Peaks is on a Caleffi ZSR106,
+  20 VA for the whole panel, so the budget per thermostat is (20 − panel
+  load) / 5, at most 4.0 VA. VA controls are required at SP (§3.9.9).
+  Needed from the site:
+  - the panel's own load;
+  - whether each Nest uses C;
+  - whether the zones share this transformer;
+  - a label photo.
+- **Q-E15 (site data):** AP RSSI at the MI and SP thermostat locations,
+  to set the TX_CAP cost (Stefan).
+- **Q-E16 (TPS61094 bypass margin):** ≈ 30 mV to bypass exit at a −2 %
+  buck. Set VOUT target 3.2 V or the buck to 3.6 V at schematic; check on
+  the bench.
+- **Q-E17 (firmware constants):** ΔV_lb energy 0.15 → 0.16 J for E at
+  full TX. Proposed firmware hold-up actions: backlight off at the
+  AC_FAIL edge and TX_CAP 18 during hold-up, which bring the HA target
+  from −17.5 % to +8.5 %. These are control-spec changes for the lead and
+  hw-firmware.
 - **Q-E3:** rule that trip ≤ 0.9 A is read at 40 °C, with the bridge
   upgrade to MBRS2H100T3G (§9).
 - **Q-E2 follow-up:** accept the three shrunken margins in §8.1, and
@@ -1029,7 +1376,9 @@ face is 101–109 mm (P40 class). Q-M4.
   unique extended parts, or a different assembler.
 - **Low-limit:** provisional A19, unverified; checked before fabrication.
 - Q-E5 and Q-E6: accepted (no action).
-- **Q-E11 (option E VA):** the S31's 11b 21 dBm row is 377 mA against the
+- **Q-E11 and Q-E12: closed** by Stefan's decision (§3.9.13). The text
+  below is kept for the record.
+- **Q-E11 (option E VA, closed):** the S31's 11b 21 dBm row is 377 mA against the
   S3's 340 mA, so E is 5.45 VA worst and 4.65 VA with the half-backlight
   cap + CHG_INH, which fails 4.5 VA. It closes (4.15 VA) only with a
   PHY TX-power limit: no 11b, OFDM ≤ 17–18 dBm, BLE ≤ 11 dBm,
@@ -1039,7 +1388,7 @@ face is 101–109 mm (P40 class). Q-M4.
     the ride-through.
   - Also unverified: the TPS61094 boost-mode current against the
     module's ≥ 0.6 A supply recommendation.
-- **Q-E12 (option E switch):** keep D for the schematic. Switch to E when
+- **Q-E12 (option E switch, closed):** keep D for the schematic. Switch to E when
   three things are true:
   - WROOM-1U-N16R16V is stocked at an authorized distributor;
   - the S31 HW design guidelines and errata are published;

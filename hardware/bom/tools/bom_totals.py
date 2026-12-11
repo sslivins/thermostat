@@ -20,8 +20,8 @@ VARIANTS = (
     ("a", "A: ESP32-P4 + C6, Newhaven 4in 480x480 MIPI-DSI"),
     ("b", "B: ESP32-S3 N16R8 + 4in 480x480 RGB (RGB444 compromise)"),
     ("c", "C: ESP32-S3 + small QSPI panel (placeholder; fails UX)"),
-    ("d", "D: ESP32-S3 + BT817 EVE + 4in 480x480 RGB (recommended)"),
-    ("e", "E: ESP32-S31 WROOM-1U + 4in 480x480 RGB direct (module price is an estimate)"),
+    ("d", "D: ESP32-S3 + BT817 EVE + 4in 480x480 RGB (documented fallback)"),
+    ("e", "E: ESP32-S31 WROOM-1U + 4in 480x480 RGB direct (BASELINE; module price is an estimate)"),
 )
 QTYS = (1, 2, 10, 100)
 
