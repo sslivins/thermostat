@@ -90,7 +90,11 @@ sites) as a backstop; at Sun Peaks it is not expected to trigger.
    continuous with inrush. No relays. Supported loads: relay/contactor/valve coils and electronic
    inputs up to 47 kΩ with pickup ≥ 3.6 V peak (power-architecture envelope E1–E3); higher-impedance
    electronic inputs need an installer bleed resistor. A terminal is reported off only when its
-   reading is below any supported load's pickup with margin. Each load terminal has voltage sense for
+   reading is below any supported load's pickup with margin.
+   Detecting voltage fed onto a wire from **outside** the thermostat (another controller, a low-limit,
+   a damaged cable) is best effort: some outside feeds can actuate a supported input while reading
+   off. The guarantee is that the thermostat never energises opposing calls through its own switches
+   (hardware lockout and master switch). Each load terminal has voltage sense for
    the commissioning wiring check and for stuck-on / stuck-off detection.
    Open-wire detection at idle: per terminal as stated in power-architecture
    (terminal sense); where a terminal cannot be checked at idle, by the
