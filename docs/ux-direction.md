@@ -1,6 +1,6 @@
-# UX and industrial-design direction (draft v10.1)
+# UX and industrial-design direction (draft v10.2)
 
-Status: **proposal by hw-ux, Gate 1 round 10.1 (issue #1).** This is design
+Status: **proposal by hw-ux, Gate 1 round 10.2 (issue #1).** This is design
 direction only. Nothing here has been built, shown on a panel or tried by a
 person. Numbers marked *est.* are estimates; hw-electronics and
 hw-mechanical replace them with datasheet calculations and then bench
@@ -12,10 +12,12 @@ Inputs:
   16:06): conventional **solid-state** design, no relays, no electronic frost
   backstop, an **external mechanical low-limit** at the furnace or zone
   controller.
-- **control-spec v12.2** (`docs/control12` @ `4ad41c6`: v12.1 @ `da5464a`
-  plus lead rulings Q-E8, HD-3 and Q-UX1). Its §10.3 UX change list is
-  applied in full; §8 maps every v12 value.
-- **power-architecture v7** (issue #1 comment 7605232509): 12 F hold-up cell,
+- **control-spec v12.4** (`docs/control12` @ `5dcc34c`; v12.3 aligned it
+  to power v7.1, v12.4 closed this document's §8.12 F2–F12, issue #1
+  comment 7605601727). Its §10.3 UX change list is applied in full; §8 maps
+  every v12.4 value.
+- **power-architecture v7.1** (`docs/power7` @ `dccae10`; issue #1 comments
+  7605232509, 7605416207): 12 F hold-up cell, `WDT_RST` reset latch,
   master switch always fitted, watchdog resets the MCU and the panel stays
   dark until a fresh frame is drawn, **no backlight cap in any state**.
 - Lead rulings (comments 7605242783, 7605366507): G stuck on is an alarm
@@ -23,12 +25,37 @@ Inputs:
   stuck on in a cold house keeps heating; guests change mode and setpoint
   only; last gasp with the backlight off; ≈ 2 s watchdog self-test at boot;
   the Q-E5 default (§7 Q23).
+- Lead rulings on §8.12 F1/F5/F6/F10 (comment 7605563575): the G stuck-on
+  wording stands; display and brightness are user settings, temperature
+  source is admin; fan-only is a mode anyone may set, fan on/auto during
+  heat and cool is admin; A5 is shown only above 3 dips in 24 h.
 - `requirements.md` and `architecture.md` on `docs/gate1` @ `6b1c158` still
-  describe the relay design; the ruling and v12.2 supersede them.
+  describe the relay design; the ruling and v12.4 supersede them.
 
-**Codes** are control-spec v12.2's (§5.3): A1–A21 and E1–E10. Titles and
+**Codes** are control-spec v12.4's (§5.3): A1–A21 and E1–E10. Titles and
 wording are this document's (§4.14.3). The code is shown on every card and
 in HA and ntfy, so a guest can read it out over the phone.
+
+### Changes in v10.2
+
+- **§8.12 closed** (control-spec v12.4 and lead rulings); §8 rebuilt against
+  v12.4. Two small spec-text notes for the Gate 1 review are in §8.12.
+- **Roles:** users also set display, brightness and always-on; temperature
+  source stays admin; the admin `fan` setting is `Auto · On` (fan with every
+  heat and cool call); fan-only stays a mode for everyone (§4.4, §4.7).
+- **New E3 kind `unrequested`** `Fan on without a request`: the running
+  call continues, G is checked after it (§4.14.2).
+- **New E4 kind `F_WDT_LATCH`** `Reset-cause record unreliable` (warning,
+  no control effect).
+- **Cooling starts on a live faulted fan** (stuck on, from outside,
+  unrequested); a dead faulted fan holds cooling (§4.4).
+- **A5** is logged for every dip during a call and shown and pushed only
+  above 3 dips in 24 h; it clears by itself (§3.6).
+- **Rest-time cause** shown: `· after power dip`, `· after a protective
+  stop`, `· after a fault` (§8.4).
+- **`heat_on_master`** words keyed to the v12.4 state map (§8.3);
+  **re-arm per code** from the v12.4 table (§4.14.3); **HA `power`**
+  `ok`/`low`/`lost`/`bench` per spec (§8.6).
 
 ### Changes in v10.1
 
@@ -126,7 +153,7 @@ thermostat can't see whether the furnace is running`).
 
 ### 0.3 Consistency
 
-Checked against the lead ruling, control-spec v12.2 and the power v7
+Checked against the lead rulings, control-spec v12.4 and the power v7.1
 summary. `requirements.md` and `architecture.md` on `docs/gate1` @
 `6b1c158` still describe relays, clicks and the backstop; they are
 superseded and are expected to be rewritten for the full Gate 1 review.
@@ -264,7 +291,7 @@ ends. Values are proposals for prototype tuning.
 - **Night** (ambient below a threshold): no approach wake except for alerts;
   touch wakes at the night cap; dark theme. The screen never lights a dark
   room by itself.
-- **Always-on** (admin, `Display › Always on`): **Off** (default until bench
+- **Always-on** (user, `Display › Always on`): **Off** (default until bench
   TH2), **Daytime** (dim Home by day), **Always** (dim by day, night-cap
   digits at night). Approach or touch raises it to normal brightness.
 
@@ -286,7 +313,7 @@ last gasp):
 | Phase | Device (control-spec §2.4) | Screen | HA / phone |
 |---|---|---|---|
 | **24 V gone** (`lost`) | Cooling (Y1) opens in hardware at once; heat (W1) and fan (G) ride through | Backlight off at once; touch does nothing | Nothing yet |
-| **Back within 1 s** (a dip) | Heat and fan never stopped. Cooling waits its rest time, counted from the loss | Next wake: `◔ Waiting · cooling call in about 5 min (compressor rest)` | Dip recorded with its exact length; counts toward A5 |
+| **Back within 1 s** (a dip) | Heat and fan never stopped. Cooling waits its rest time, counted from the loss | Next wake: `◔ Waiting · cooling call in about 5 min (compressor rest · after power dip)` | Dip recorded with its exact length (`last_dip`, `dips_24h`); A5 only above 3 in 24 h |
 | **Still gone at 1 s** (`shutdown`) | Every call stopped; state saved; **last gasp** (≤ 5 s): A4 to HA on the open session, then one ntfy push if enabled | Dark (no "Power lost" frame: lead ruling) | `Power lost at 14:02 (reported by the thermostat)`; ntfy `Power lost` |
 | **Back before the cell runs out** | No restart. Calls re-sequence after their rest times | `Power was lost · off for 40 s` (exact) | A4 updated (`exact`); `power` back to `ok` |
 | **Cell runs out** | Device off | Dark | Unavailable after 90 s; integration offline alert after 15 min (§4.18) |
@@ -319,11 +346,14 @@ A4 card (after a restart):
 - Details: `The heating can't run without 24 V either, if the transformer is
   off. The low-limit at the furnace needs the same 24 V.` (Sun Peaks:
   `…at the zone controller…`.)
-- **A5 `24 V interrupted`** (warning), raised for a dip during a call or
-  more than 3 dips in 24 h. Line 2: `24 V dropped for 0.4 s at 14:02.
-  Cooling stopped and waits its rest time; heat and fan carried on.` (or `4
-  short dips in 24 h.`). Next step: `Check the 24 V transformer and the R
-  and C wires if this repeats.` Details lists the dips with their lengths.
+- **A5 `24 V interrupted`** (warning). Every dip during a call is logged
+  (Settings › Power and HA diagnostics); A5 is shown and pushed only when
+  there are **more than 3 dips in 24 h**, and clears by itself when the
+  count falls to 3. Line 2: `24 V dropped 4 times in 24 h, the last for 0.4
+  s at 14:02. Cooling stopped each time and waited its rest time; heat and
+  fan carried on.` Next step: `Check the 24 V transformer and the R and C
+  wires.` Details lists the dips with their lengths. A single dip shows only
+  as the cooling rest countdown and the diagnostics line.
 - **During an update:** a download restarts from the beginning; a cut during
   the post-update check rolls back (A8 `Update rolled back`).
 
@@ -354,7 +384,7 @@ There is no "equipment state" on the thermostat: the equipment is not
 observed (§0.2).
 
 **Status vocabulary** (fixed words; ≤ 30 characters; detail on a second line
-or behind a tap). Every word maps to a control-spec v12.2 value in §8:
+or behind a tap). Every word maps to a control-spec v12.4 value in §8:
 
 | Word | Meaning | Example |
 |---|---|---|
@@ -560,14 +590,20 @@ Off, frost protection calling:
 └────────────────────────────────────────┘
 ```
 
-- `[✣ Fan]` switches to Fan mode (a mode, so any user may) and remembers the
-  previous mode, which `[Stop fan → Heat]` names. The fan setting (duration
-  `Until stopped · 1 h · 4 h`, Q2) is admin (§8.12 F6).
+- `[✣ Fan]` switches to fan-only mode (`mode = fan`; any user, guests too)
+  and remembers the previous mode, which `[Stop fan → Heat]` names. A
+  fan-only timer (`Until stopped · 1 h · 4 h`) is Q2; it needs a spec field
+  before it is offered (§8.12 N1), so v1 shows `Until stopped`.
+- **Fan with heating and cooling** (`fan`, admin, Settings › Fan): `Auto`
+  (default: the fan runs with cooling, and with heat as the furnace decides)
+  or `On` (the fan is called for the whole of every heat and cool call,
+  overrun included). Users see it read-only.
 - `Calling for fan` only when G is confirmed. Detail: `It can't see whether
   the blower is running.` Never `Fan running` or `Blower on`.
-- In Cool mode the fan call comes first; if the fan output has failed,
-  `⏸ Cooling held · fan output fault`. Fan-with-heat is an installer option
-  (default off).
+- In Cool mode the fan call comes first. If G is faulted **but live** (stuck
+  on, on from outside, or on without a request), the fan already has power,
+  so cooling starts on it and the fault card says so. If G is faulted and
+  not live: `⏸ Cooling held · fan output fault`.
 - Without G (Sun Peaks): Fan mode, shortcut, settings and HA fan entities are
   **hidden, not disabled**.
 
@@ -618,12 +654,12 @@ and live value.
 
 | Role | How | Can do |
 |---|---|---|
-| **User** (family, guests) | No PIN | **Mode (including Fan) and setpoint only**, within installer limits; `Reset`/`OK` on acknowledge-class alerts. Everything else is visible read-only with `Ask the admin to change`. |
-| **Admin** | Admin PIN; in HA, HA admin users | Also: the fan setting, temperature source, brightness, night and always-on, frost settings and the cold-alert limit (A13), night setback, lock options, HA pairing, primary client and forget, `HA may acknowledge alerts`, Wi-Fi, ntfy |
+| **User** (family, guests) | No PIN | **Mode (including fan-only) and setpoint**, within installer limits; **display**: brightness, night cap and always-on; `Reset`/`OK` on acknowledge-class alerts. Everything else is visible read-only with `Ask the admin to change`. |
+| **Admin** | Admin PIN; in HA, HA admin users | Also: fan with heating and cooling (`fan` Auto/On), temperature source, frost settings and the cold-alert limit (A13), night setback, lock options, HA pairing, primary client and forget, `HA may acknowledge alerts`, Wi-Fi, ntfy |
 | **Installer** | Installer PIN, device only, never from HA | Profile, terminals, units, wiring check, equipment check, **low-limit confirmation**, condensation backstop, timers, setpoint limits, sensor offset, installer-class resets (one per service-menu item), admin PIN reset, factory reset, diagnostics; frost, A13 and ntfy too |
 
-Temperature source and display options under admin follow the lead's "guests:
-mode and setpoint only"; the spec doesn't list them yet (§8.12 F5).
+Roles follow control-spec v12.4 §2.7 (lead rulings F5, F6). The child lock
+(`Display › Lock`) is admin, so a guest can't turn it on or off.
 
 **PIN sessions:** numeric keypad with ≥ 12 mm keys; PIN never shown, sent or
 logged. Timeout 2 min idle (admin), 10 min (installer, kept alive by a
@@ -919,7 +955,7 @@ push from the device (needs power, Wi-Fi and internet).
   wait while the clock is unset (certificates), cold alerts first.
 - **Wording** = on-screen title and code, then line 2, device name and start
   time. Priority from the spec severity: A13 and E1–E3 `stuck_on` `urgent`;
-  other alarms (E-codes) `high`; warnings `default`; info `low`.
+  other alarms `high`; warnings `default`; info `low`.
 - **Last gasp:** after the HA message, one ntfy `Power was lost` (A4) on the
   connection kept open for it; if it didn't go, A4 is pushed after power
   returns.
@@ -1078,7 +1114,7 @@ powers it (§4.14.2). What follows depends on the channel (control-spec
 | W1, heat wanted (`heat_on_master`) | Master closes while heat is wanted and opens when it isn't, with the heat timers | `⚠ Heat call continues · output stuck on` | Heat (through the master); cooling and fan unavailable |
 | W1, heat not wanted | Master open | `⚠ Thermostat calls stopped · heat output stuck on` | Heat again when it is wanted |
 | Y1 | Master open | `⚠ Thermostat calls stopped · cooling output stuck on` | Nothing from this thermostat; the low-limit still heats |
-| G | Master re-closed; G stays live | `⚠ Fan output stuck on · the fan may keep running` | Heat and cooling |
+| G | Master re-closed; G stays live | `⚠ Fan output stuck on · the fan may keep running` | Heat and cooling (cooling starts on the live fan, §4.4) |
 
 W1 (heat wanted):
 
@@ -1141,7 +1177,10 @@ G:
   on`.
 - `may` because the equipment isn't observed (rule 2). The W1 heat call is
   `Heat call continues`, not `heating continues`: the thermostat can't see
-  the furnace (§8.12 F2).
+  the furnace. Call-band words for each `heat_on_master` state are in §8.3.
+  HA's climate card shows its standard `Heating` action while the master is
+  closed and W1 is live (control-spec §2.3.1); the HA alert carries the E1
+  wording.
 - **Low-limit line** on the Y1 card only if the low-limit is confirmed (§4.7.3);
   otherwise `Nothing else is set to heat the house.` in amber.
 - **`confirmed_off` false** (the terminal later reads live again with the
@@ -1159,8 +1198,9 @@ this thermostat powers it.
 | Terminal | Code, severity | Device | Screen |
 |---|---|---|---|
 | W1 | **A20** `Low-limit calling for heat`, info; **warning** when the room is above 10 °C for 10 min | Master re-closed; cooling held (`R_W1_EXTERNAL`); fan allowed; this thermostat doesn't call W1 | Info line under the call band; `⏸ Cooling held · low-limit calling for heat` |
-| Y1 | **E2** `Cooling wire on from outside`, alarm, installer | Master re-closed; heat held while Y1 is live (`R_Y1_EXTERNAL`); fan available | `⏸ Heating held · cooling wire on from outside` |
-| G | **E3** `Fan wire on from outside`, alarm, installer | Master re-closed; fan output unavailable; heat and cooling available | `Fan unavailable · fan wire on from outside` |
+| Y1 | **E2** `Cooling wire on from outside`, alarm, installer | Master re-closed; heat held while Y1 is live and for 0.3 s after (`R_Y1_EXTERNAL`); fan available | `⏸ Heating held · cooling wire on from outside` |
+| G | **E3** `Fan wire on from outside`, alarm, installer | Master re-closed; fan output unavailable; heat and cooling available (cooling starts on the live fan) | `Fan unavailable · fan wire on from outside` |
+| G during a heat or cool call | **E3** `Fan on without a request` (`unrequested`), alarm; clears itself when refined | The running call is **not** interrupted; G isn't requested. At the first moment with no heat or cool call, the master check runs and turns this into stuck on (§4.14.1) or from outside (above) | `Fan on without a request · checked after this call` |
 
 **A20 is wanted, not a fault.** Where the low-limit is wired R–W, W1 reads
 live while it calls. It must not look like a fault or tell anyone to turn
@@ -1199,7 +1239,13 @@ the heat off.
 E3 reads the same for G: `G is on, but not from this thermostat. The fan
 may be running by itself. Heat and cooling still work.`
 
-#### 4.14.3 Alert list (control-spec v12.2 §5.3)
+E3 `unrequested` line 2: `G came on while this thermostat wasn't calling
+for the fan. The <heat / cooling> call carries on; the thermostat checks G
+when it ends.` Next step: `No action needed now. If this card changes to
+"stuck on" or "from outside", contact the installer.` It is replaced (not
+stacked) by the refined E3 card.
+
+#### 4.14.3 Alert list (control-spec v12.4 §5.3)
 
 | Code | Title | Severity | What still works | Clears |
 |---|---|---|---|---|
@@ -1207,7 +1253,7 @@ may be running by itself. Heat and cooling still work.`
 | A2 | Built-in sensor fault | warning | Control on a Bluetooth sensor | AUTO |
 | A3 | Bluetooth sensor lost | warning | Control on the built-in sensor | AUTO |
 | A4 | Power was lost (`… 3 times`) | warning | Everything, after the start-up wait | OK (group) |
-| A5 | 24 V interrupted | warning | Everything | OK |
+| A5 | 24 V interrupted (shown only above 3 dips in 24 h) | warning | Everything | AUTO (≤ 3 in 24 h) |
 | A6 | 24 V low · new calls held | warning | Running calls | AUTO |
 | A7 | Power backup needs service | info | Everything; risk line (§3.6) | AUTO |
 | A8 | Update rolled back | info | Everything | OK |
@@ -1226,13 +1272,15 @@ may be running by itself. Heat and cooling still work.`
 | A21 | Low-limit not confirmed | warning | Everything | When confirmed |
 | E1 / E2 / E3 `stuck_on` | Heat / Cooling / Fan output stuck on | alarm | Per §4.14.1 | Installer |
 | E1 / E2 / E3 `not_responding` | Heat / Cooling / Fan output not responding | alarm | Other channels (cooling held if the fan output fails) | Reset; installer on the 3rd in 7 days |
-| E1 / E2 / E3 `open` | Heat / Cooling / Fan wire not connected | alarm | Other channels | Reset; installer on repeat |
+| E1 / E2 / E3 `open` | Heat / Cooling / Fan wire not connected | alarm | Other channels | Reset; installer on the 3rd in 7 days |
 | E2 / E3 `ext_energised` | Cooling / Fan wire on from outside | alarm | Per §4.14.2 | Installer |
-| E4 | Safety watchdog check failed | alarm | Nothing: `Thermostat calls stopped` | Per spec (§8.12 F9) |
+| E3 `unrequested` | Fan on without a request | alarm | Everything; the running call continues | AUTO (refined or cleared) |
+| E4 `F_WDT_SELFTEST`, `F_ARM_STUCK` | Safety watchdog check failed | alarm | Nothing: `Thermostat calls stopped` | Installer |
+| E4 `F_WDT_LATCH` | Reset-cause record unreliable | warning | Everything (restart reasons may be wrong) | OK |
 | E5 | Output check fault · state unknown | alarm | Nothing: `? Output state unknown` | Reset; installer on the 3rd in 7 days |
-| E6 | Power-loss detector fault | alarm | Nothing | Per spec (§8.12 F9) |
-| E7 `stuck_open` | Master switch not closing | alarm | Nothing | Per spec (§8.12 F9) |
-| E7 `stuck_closed` | Master switch can't open | alarm | Everything, but a stuck output couldn't be cut | Per spec (§8.12 F9) |
+| E6 | Power-loss detector fault | alarm | Nothing | Installer |
+| E7 `stuck_open` | Master switch not closing | alarm | Nothing | Installer |
+| E7 `stuck_closed` | Master switch can't open | alarm | Everything, but a stuck output couldn't be cut | Installer |
 | E8 | Installer settings invalid | alarm | Nothing: safe mode | Installer |
 | E9 | Safe mode | alarm | Nothing except a stuck heat call continuing (§4.14.1): `Thermostat stopped · safe mode` | Installer |
 | E10 | Setup or wiring problem, by kind: `No 24 V between R and C`, `<T> wire not seen`, `Wire on <T> not set up`, `24 V on <T> while not calling`, `Wiring changed · setup needs finishing`, `Equipment check failed` | alarm | Nothing (`wiring_changed`: the affected channel; W1 or Y1: all) | Installer |
@@ -1243,7 +1291,14 @@ sent · can't confirm` (`on_unconfirmed`).
 E7 `stuck_closed` line 2: `The master switch didn't open in its daily
 check. Everything works, but if an output stuck on, the thermostat couldn't
 cut it.` E4 line 2: `The safety watchdog didn't restart the thermostat in
-its start-up check, so it won't switch any output.`
+its start-up check, so it won't switch any output.` E4 `F_WDT_LATCH` line
+2: `The record of why the thermostat last restarted can't be trusted.
+Heating and cooling are not affected.` Next step: `Tell the installer at
+the next visit.`
+
+Re-arm words come from the spec's per-code table (control-spec §5.3): `OK`
+(ACK), `Reset` (ACK on a fault), `Installer` (INSTALLER), `AUTO` (clears
+by itself).
 
 ### 4.15 Slow systems (radiant, Sun Peaks)
 
@@ -1347,7 +1402,7 @@ These come from the HA integration, so they work when the thermostat can't
 speak. Titles match the on-screen titles.
 
 **Entities:** a `power` diagnostic (`ok` / `low` / `lost`, plus `bench`)
-with `lost_at` (§8.6, §8.12 F8). `lost` is set **only by the thermostat's
+with `lost_at` (§8.6). `lost` is set **only by the thermostat's
 own last-gasp message**; HA never infers it from silence and never shows
 "dark". A reconnect sets `ok`. Also: `binary_sensor` **low-limit calling**
 (A20), low-limit confirmation and history, wiring-check results,
@@ -1516,7 +1571,7 @@ Not yet answered; **each default is used until he does** (lead's defaults).
 | # | Question | Default |
 |---|---|---|
 | 1 | Auto (heat/cool) mode in v1? | Not offered |
-| 2 | Fan-only: until stopped or a timer? Fan-with-heat? | Until stopped, `1 h`/`4 h` offered; fan-with-heat off |
+| 2 | Fan-only: until stopped or a timer? Fan with every heat/cool call? | Until stopped, `1 h`/`4 h` offered once the spec has a fan-only end time (§8.12 N1); `fan` = Auto |
 | 3 | Mounting: Nest location, size of marks, height, nearby heat sources? | Same location; face 85–100 mm; height as found |
 | 4 | Schedule: none (HA) or minimal night setback? | Night setback available, off |
 | 5 | Updates: automatic or tap? | Tap to install; download automatic |
@@ -1543,7 +1598,7 @@ mode and setpoint only.)
 
 ---
 
-## 8. Mapping onto the control spec (v12.2)
+## 8. Mapping onto the control spec (v12.4)
 
 ### 8.1 Rules
 
@@ -1572,8 +1627,10 @@ mode and setpoint only.)
 | | `open{fault}` | Carried by the E1/E2 card (`The master switch is open.`) |
 | | `open{ac_loss}` | — (screen dark, §3.6) |
 | | `open{boot}` | `Starting up` |
-| | `heat_on_master = true` | `⚠ Heat call continues · output stuck on` (§4.14.1) |
-| `mode` | `off` / `heat` / `cool` / `fan` | Mode chip `OFF` / `HEAT` / `COOL` / `FAN`; `fan` only with G |
+| | `heat_on_master = true` | Call band per §8.3; card §4.14.1 |
+| `mode` | `off` / `heat` / `cool` / `fan` | Mode chip `OFF` / `HEAT` / `COOL` / `FAN`; `fan` (fan-only) only with G |
+| `fan` | `auto` | Settings › Fan `Fan with heating and cooling: Auto`; only with G |
+| | `on` | `… : On`; while a heat or cool call runs the band adds `· fan on` once G is confirmed |
 | `control` | `normal` | — |
 | | `safe_mode` | `Thermostat stopped · safe mode` (E9) |
 | | `commissioning` | `⚙ Setup in progress · thermostat calls stopped` |
@@ -1621,12 +1678,25 @@ mode and setpoint only.)
 | | other `out` | Per §8.5 |
 | `FAULTED` | | `<Heating/Cooling/Fan> unavailable · <fault title>` |
 
+**With `heat_on_master` true** (spec §2.3.1 state map: `drv[W1]` = 0,
+`out[W1]` = `stuck_on` throughout), the W1 words key on `call[W1]` and
+`master`:
+
+| `call[W1]` | `master` | Call band |
+|---|---|---|
+| `CALLING` | `closed` (for heat) | `⚠ Heat call continues · output stuck on` |
+| `ENDING` | `closed` | `⚠ Heat call continues · ends in about N min (output stuck on)` |
+| `WAITING (R_MIN_OFF)` | `open{fault}` | `◔ Waiting · heat call in about N min (furnace rest) · output stuck on` |
+| `NOT_CALLING` | `open{fault}` | `⚠ Thermostat calls stopped · heat output stuck on` |
+
+`out[W1] = stuck_on` never enables `Calling for heat` by itself.
+
 ### 8.4 Hold reasons (`hold.reason`, spec §2.2, §3.5)
 
 | Reason | Kind | Words (after `Waiting · … call in about N min` or `… held ·`) |
 |---|---|---|
 | `R_BOOT` | timer | `· after restart` |
-| `R_MIN_OFF` | timer | `(compressor rest)` (Y1 direct), `(furnace rest)` (W1 direct), `(rest time)` (demand) |
+| `R_MIN_OFF` | timer | `(compressor rest)` (Y1 direct), `(furnace rest)` (W1 direct), `(rest time)` (demand); with `cause`, a suffix inside the brackets: `call_end` none; `boot` `· after restart`; `power_dip` `· after power dip`; `protective_stop` `· after a protective stop`; `fault` `· after a fault`. No `cause`: no suffix |
 | `R_CHANGEOVER` | timer | `(changeover from heating / cooling)` |
 | `R_CYCLES` | timer | `(start limit)`; Details `Too many compressor starts this hour.` |
 | `R_NOT_READY` | condition | `starting up` |
@@ -1640,8 +1710,8 @@ mode and setpoint only.)
 | `R_DP_RISK` | condition | `condensation backstop` |
 | `R_DP_INPUT` | condition | `humidity reading too old` |
 | `R_FROST` | condition | `frost protection` (cooling) |
-| `R_FAN_FAULT` | condition | `fan output fault` |
-| `R_FAN_FIRST` | sequence (≤ 2 s) | — (previous word kept) |
+| `R_FAN_FAULT` | condition | `fan output fault` (G faulted and not live) |
+| `R_FAN_FIRST` | sequence (≤ 2 s, until `TS_G` live 1 s) | — (previous word kept) |
 
 A timer and a condition together: `HELD` with the condition; Details adds
 the timer.
@@ -1670,13 +1740,13 @@ or `off_no_ac` whenever calls are stopped.
 
 | Signal | Value | Screen | HA |
 |---|---|---|---|
-| `power` | `dc_injected` | `Bench power` chip | `bench` (§8.12 F8) |
+| `power` | `dc_injected` | `Bench power` chip | `bench` |
 | | `ok` | — | `ok` |
 | | `low` | `⏸ … held · 24 V low` + A6 | `low` |
-| | `lost` | Backlight off, no frame | — (not sent: the device is ≤ 1 s into a loss) |
-| | `shutdown` | Dark | `lost` with `lost_at`, from the last gasp (§8.12 F8) |
+| | `lost` | Backlight off, no frame | — (never published; ≤ 1 s, shows afterwards as `last_dip`) |
+| | `shutdown` | Dark | `lost` with `lost_at`, sent with the last gasp (A4) |
 | `last_dip` | `{at, duration_s}` | A5 Details; Settings › Power `Last dip 0.4 s at 14:02` | diagnostic |
-| `dips_24h` | n | A5 line 2 when > 3 | diagnostic |
+| `dips_24h` | n | A5 shown when > 3; Settings › Power `· N in 24 h` | diagnostic |
 | `outage` (A4) | `exact` | `Off for 40 s` | same |
 | | `bounded` | `Off for up to 12 min` | same |
 | | `unknown` | `Off for an unknown time` | same |
@@ -1697,7 +1767,9 @@ or `off_no_ac` whenever calls are stopped.
 | | `user` | `restarted from Settings` | diagnostic |
 | | `unexplained` | `unexplained restart`; counts toward A12 | diagnostic |
 
-HA never shows "dark".
+HA never shows "dark"; with no session it shows unknown/offline, never
+`lost`. A `WDT_RST` latch that won't clear or set is E4 `F_WDT_LATCH`
+(§4.14.3); a latch read at a cold start stays `power on`.
 
 ### 8.7 Update (`ota`, spec §2.5)
 
@@ -1744,9 +1816,9 @@ severity column there is the spec's. No other alert titles exist.
 
 | Field | Rendering |
 |---|---|
-| `class` | Next step by re-arm (§4.14) |
+| `class` | Next step by re-arm, from the spec's per-code table (§4.14.3) |
 | `severity` | Look, wake and ntfy priority (§4.14, §4.8.1) |
-| `kind` | Title variant (E1–E3, E7, E10, A7, A14) |
+| `kind` | Title variant (E1–E4, E7, E10, A7, A14) |
 | `acked` | Card collapses to a Home banner |
 | `cleared_at` | `Resolved 16:40` for the next wake, then History |
 | `fields` | Line 2 and Details (stuck-on fields, A4 outage, A5 dips, A20 `room_c`) |
@@ -1766,44 +1838,38 @@ severity column there is the spec's. No other alert titles exist.
 | | `lost` > 90 s | Crossed-network icon (§4.9) |
 | | `never` | No icon |
 
-### 8.12 Findings for firmware and the lead
+### 8.12 Findings (closed)
 
-1. **G stuck on wording (lead).** The ruling text says the fan runs. Rule 2
-   never claims equipment state, so UX shows `Fan output stuck on · the fan
-   may keep running`. Please confirm the deviation is acceptable.
-2. **`heat_on_master` (firmware).** Spec §2.3.1 says "heating continues"; UX
-   shows `Heat call continues · output stuck on` (rule 2). The spec should
-   also state what `call[W1]` and `out[W1]` read while `heat_on_master` is
-   true; UX keys the words on `heat_on_master` and `master`.
-3. **`last_reset` values (firmware).** §2.1 still lists `watchdog` and lacks
-   `watchdog_test`, `safety_watchdog`, `task_wdt` and `unexplained` from
-   §1.3 (v12.2). UX maps the §1.3 list.
-4. **`R_CHECKING` (firmware)** appears in §3.5 but not in the §2.2 reason
-   list. UX keeps the previous word for it.
-5. **Roles (lead).** §2.7 doesn't place temperature-source selection,
-   brightness or night options. With guests limited to mode and setpoint,
-   UX puts them under admin (display options already are). Confirm.
-6. **`set_fan` scope (lead/firmware).** UX reads Fan as a **mode**, so users
-   can use the fan shortcut, and the "fan setting" as the fan-only duration
-   and fan-with-heat (admin). Confirm.
-7. **G from outside and cooling (firmware).** E3 `ext_energised` makes G
-   `FAULTED` but says Y1 stays available, while the direct-profile cooling
-   start needs G `on_confirmed` from its own call (§3.5). State whether
-   cooling starts (UX shows whatever `call[Y1]` says).
-8. **HA `power` entity (firmware).** §7.4 lists `ok`/`low`/`lost`. UX
-   proposes `shutdown` publishes as `lost` (from the last gasp) and
-   `dc_injected` as `bench`; `lost` itself is never sent (≤ 1 s).
-9. **Re-arm class per code (firmware).** §5.3 gives class and severity but
-   not ACK vs INSTALLER for E4, E6, E7 and E10, nor ACK vs AUTO for A5.
-   UX needs one per code for the next-step line.
-10. **A5 on a single dip (lead/firmware).** "During a call" includes a heat
-    call that rode through. UX suggests A5 for a single dip only when a
-    cooling call was cut; otherwise only past 3 dips in 24 h.
-11. **Cause of a rest time (optional, firmware).** `R_MIN_OFF` after a dip
-    carries no cause, so the UI says `(compressor rest)`, not `after power
-    dip`. A cause field would let it say why.
-12. **A20 title (firmware).** Spec §5.3's "Furnace low-limit is heating"
-    claims the furnace heats. UX title: `Low-limit calling for heat`.
+All twelve v10.1 findings are closed: F2–F4, F7–F9, F11 and F12 by
+control-spec v12.4 (issue #1 comment 7605601727), and F1, F5, F6 and F10 by
+the lead (comment 7605563575). This document now follows each answer.
+
+| # | Topic | Closed by | Where applied |
+|---|---|---|---|
+| F1 | G stuck-on wording | Lead: `the fan may keep running` accepted | §4.14.1 |
+| F2 | `heat_on_master` state map | Spec §2.3.1 | §8.3 table, §4.14.1 |
+| F3 | `last_reset` list | Spec §2.1 = §1.3 | §8.6 |
+| F4 | `R_CHECKING` | Spec §2.2 | §8.4 |
+| F5 | Roles for display and source | Lead: display and brightness user; source admin | §4.7, §3.5 |
+| F6 | `set_fan` scope | Lead: fan-only is a mode (anyone); `fan` auto/on admin | §4.4, §8.2 |
+| F7 | Faulted G and cooling | Spec §3.5: cooling starts on a live G; dead G holds | §4.4, §4.14, §8.4 |
+| F8 | HA `power` | Spec §7.4: ok/low/lost/bench | §8.6, §4.18 |
+| F9 | Re-arm per code | Spec §5.3 table | §4.14.3 |
+| F10 | A5 on a single dip | Lead: logged always, shown above 3 in 24 h | §3.6, §4.14.3 |
+| F11 | `R_MIN_OFF` cause | Spec §2.2 | §8.4 |
+| F12 | A20 title | Spec §5.3 | §4.14.2 |
+
+**Two spec-text notes for the Gate 1 review** (not blocking; UX shows the
+behaviour described here until they are settled):
+
+- **N1 Fan-only timer.** §7 Q2's default offers `1 h`/`4 h` for fan-only,
+  but the spec has no fan-only end time, and the UI derives nothing (rule
+  26). Until the spec adds one (or Stefan drops the timer), v1 shows
+  `Until stopped` only.
+- **N2 Fan with heat.** Control-spec §3.2 still says G runs with heat "only
+  if the installer sets fan with heat", while §2.1 and §2.7 make `fan`
+  (auto/on) an admin setting. UX shows only the admin `fan` setting and no
+  separate installer option.
 
 ---
 
@@ -1820,9 +1886,9 @@ These need a physical prototype and a person. None is met yet.
 | Contrast | Primary ≥ 7 : 1, secondary ≥ 4.5 : 1 |
 | Night | The night cap doesn't visibly light the hallway |
 | Frozen screen | Control task halted on the bench: `Thermostat not responding` within 5 s; MCU halted: watchdog reset, panel dark until a fresh frame; no lit "Calling" left |
-| Stuck on | Bench switch shorted (simulated) per channel: the §4.14.1 card within about 2 s; W1 with heat wanted shows `Heat call continues`; Y1 stops every call; G leaves heat and cooling working |
-| Outside power | W1 energised from a bench "low-limit" switch: A20 info line, cooling held, no fault card while the room is cold; warning above 10 °C after 10 min. Y1 energised: E2, heat held, fan works |
-| Power lost | 24 V removed for 0.5 s during a cooling call: cooling stops, heat and fan continue, A5, rest countdown. Removed for > 1 s: every output off (scope trace), backlight off, last gasp received by an HA test instance (`Power lost at …`); return before the cell runs out: no restart, `off for N s`; return after: `Off for up to N min` after sync |
+| Stuck on | Bench switch shorted (simulated) per channel: the §4.14.1 card within about 2 s; W1 with heat wanted shows `Heat call continues`; Y1 stops every call; G leaves heat and cooling working, and cooling starts on the stuck fan |
+| Outside power | W1 energised from a bench "low-limit" switch: A20 info line, cooling held, no fault card while the room is cold; warning above 10 °C after 10 min. Y1 energised: E2, heat held, fan works. G energised during a heat call: E3 `Fan on without a request`, the call continues, the card is refined after it |
+| Power lost | 24 V removed for 0.5 s during a cooling call: cooling stops, heat and fan continue, rest countdown `· after power dip`, no A5 card; a 4th dip in 24 h shows A5. Removed for > 1 s: every output off (scope trace), backlight off, last gasp received by an HA test instance (`Power lost at …`); return before the cell runs out: no restart, `off for N s`; return after: `Off for up to N min` after sync |
 | Wiring check | Each §8.9 row produced on a bench load (missing G, extra wire, R–C absent, W1 live from outside); finishing blocked where stated |
 | Low-limit | `Not yet` raises A21 on Home; `Fitted and tested` clears it and Settings › Frost shows the date; a low-limit setting at or above the frost setting is refused |
 | Equipment check | An installer completes it from the screens alone; a swapped W1/Y1 caught at step 2; a protective stop turns the output off at once |
@@ -1842,11 +1908,13 @@ These need a physical prototype and a person. None is met yet.
   cover ≤ 2 % reflectance; ambient light sensor; sensor self-heating at three
   brightness levels (TH2). Power v7 answers the frozen screen (watchdog reset,
   `BL_PWM`/`PANEL_RST` pull-downs), the caps (none) and the master (always
-  fitted). Open: `WDT_RST` naming in v7.1 (HD-3); v7.1 to match Q-E8 and FM3.
+  fitted); v7.1 adds `WDT_RST` and matches Q-E8 and FM3. Open at Gate 2 only:
+  the `WDT_RST` value after a cold start (HD-3).
 - **hw-mechanical:** square face about 85–100 mm *est.* covering the Nest
   marks; matte cover; recessed reset button reachable only off the wall;
   sensor vent low and away from heat; ≥ 3 mm target clearance from the corner
   radius. No jumper.
-- **hw-firmware:** §8.12 F2–F4, F7–F9, F11–F12 for v12.3.
-- **hw-lead:** §8.12 F1, F5, F6, F10; Stefan's §7 questions (defaults in use;
-  Q21–Q23 open); low-limit confirmation as part of the install hold.
+- **hw-firmware:** nothing open from UX; §8.12 N1 and N2 are spec-text notes
+  for the Gate 1 review.
+- **hw-lead:** Stefan's §7 questions (defaults in use; Q21–Q23 open, Q2
+  tied to N1); low-limit confirmation as part of the install hold.
