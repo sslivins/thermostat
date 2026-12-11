@@ -1,4 +1,4 @@
-# Control specification (draft v13.8)
+# Control specification (draft v13.8.1)
 
 Firmware control behaviour for the DIY thermostat (issue #1, Gate 1). Owner:
 hw-firmware. Status: draft for the full Gate 1 review.
@@ -179,6 +179,13 @@ one best-effort attempt, still gated by `V_MAX50` / `V_STOP` and never
 drawn from the reserve. This supersedes "guaranteed HA" in the v13.5,
 v13.6 and v13.6.x paragraphs above and in Q-P2. Wording only; the
 admission rules are unchanged.
+
+**v13.8.1:** review #8 item 8 via UX (66f753c). `off_confirmed` (which
+accepted `open`) is renamed `not_energised` for timing, release and the
+interlock; new `off_verified` (`out` = `off`, qualified; never `open`) is
+the only basis for "off" / "all outputs off", the shutdown confirmation
+and HA/UI; `close_ok` = `TS_SAFE` ∨ `open_ok` names the close and
+interlock gate. Naming and wording only; no behaviour change.
 
 v12.1–v12.5 are in git history (2d2b2e5).
 
@@ -608,10 +615,17 @@ Three layers per channel, never merged into one word (review F8):
 
 - `powered(ch)` ≡ `out` ∈ {`full`, `half_pos`, `half_neg`}. HALF counts as
   powered for every stuck-on rule.
-- `off_confirmed(ch)` ≡ `out` ∈ {`off`, `open`} ∧ `sense` = `qualified`.
-  Never true during `no_ac`, `ambiguous` or `unknown`.
+- `not_energised(ch)` ≡ `out` ∈ {`off`, `open`} ∧ `sense` = `qualified`.
+  Never true during `no_ac`, `ambiguous` or `unknown`. Used for timing
+  origins, release and the interlock's `energised_or_unknown`; it is
+  **not** a "verified off" claim, because it accepts `open` (v13.8.1;
+  was `off_confirmed`, renamed with no behaviour change).
+- `off_verified(ch)` ≡ `out` = `off` ∧ `sense` = `qualified` (the
+  `TS_SAFE` reading; never `open`). The **only** predicate behind any
+  "off" / "all outputs off" status, the shutdown confirmation, and
+  anything HA or the UI reads as off (review #8 item 8).
 - `on_confirmed(ch)` ≡ `drv` = 1 ∧ `out` = `full` ∧ `src` = `thermostat`.
-- `energised_or_unknown(ch)` ≡ ¬`off_confirmed(ch)`. The interlock uses
+- `energised_or_unknown(ch)` ≡ ¬`not_energised(ch)`. The interlock uses
   this, so a missing reading blocks the other channel.
 - `safe(ch)` ≡ **`TS_SAFE_x`** (power v7.4 §9.1): `out` = `off` from a
   valid window (≥ 5 of 6 valid half-cycles **on each polarity**), or `open`
@@ -621,7 +635,10 @@ Three layers per channel, never merged into one word (review F8):
   2), a close after the probe, and any re-close (§2.3.2). Power v7.4: an
   E1–E3 input (≤ 47 kΩ, pickup ≥ 3.6 V peak) that has picked up reads
   ≥ 2.7 V, so it is never `off` (1.2 V margin) [calculated]. Display words
-  use `off_confirmed`, which also accepts `open`.
+  use `off_verified`, which never accepts `open`.
+- `close_ok(ch)` ≡ `safe(ch)` ∨ `open_ok(ch)`: the interlock and close
+  gate wherever this spec says "`TS_SAFE` or `open_ok`" (unchanged
+  behaviour). `open_ok` is an accepted residual, never "off".
 - `open_ok(ch)` (lead rulings Q-W7, Q-W8; power v7.4.1 §9.1): a
   **configured** terminal reading `open` on **both** polarities from a
   valid window (≥ 5 of 6 per polarity). No peak condition: a true open wire
@@ -748,7 +765,7 @@ Results (the master's response is in §2.3.2):
   remove R from that terminal; equipment safeties are relied on.
 - **Re-check of `external`:** every `T_RECHECK` = 10 min [proposal] at a
   moment with no W1/Y1 call (after 60 min without one, a G call may be
-  interrupted ≤ `T_CHECK`). It ends when the terminal is `off_confirmed`
+  interrupted ≤ `T_CHECK`). It ends when the terminal is `not_energised`
   with the master closed (A20 clears; E2/E3 `ext_energised` need installer
   ACK, §5.1). Its end is a Y1 dropout for §3.7.
 - **G deferred**: a powered, unrequested G does not interrupt a heat or
@@ -1064,7 +1081,7 @@ words; review #6 F8):
 | Shown | Only when |
 |---|---|
 | "Calling for …" (affirmative) | `on_confirmed(ch)` in the current window |
-| "Off" / "All outputs off" | every configured channel `off_confirmed` |
+| "Off" / "All outputs off" | every configured channel `off_verified` (`open` never counts; a terminal reading `open` gives "thermostat calls stopped" and its E1–E3 `open`) |
 | Intent only ("call sent", "call stopping", "checking") | `out[ch]` ∈ {`unknown` (blanking, checking, probing, proving), `ambiguous`} or `sense` unqualified. The previous word is **never** kept |
 | "Power interrupted" | `power` ∈ {`lost`, `shutdown`} or `out` = `no_ac`. Never "off": W1/G may be riding through and an outside W may be powered |
 | "Powered from outside" | `src = external`; the cause (for W1 the low-limit) is "expected", never stated as known |
@@ -1601,10 +1618,10 @@ highest failing row sets the reason.
 | Admission's start-up Y1 min-off wait over (§2.3.2 step 3; `master` = `admitting`) | ✓ | ✓ | ✓ | timer | `R_ADMISSION` |
 | Own min-off elapsed from its restart origin (§3.7) | ✓ | ✓ | — | timer | `R_MIN_OFF` |
 | `CHANGEOVER` since the other of W1/Y1 last ended | ✓ | ✓ | — | timer | `R_CHANGEOVER` |
-| Other of W1/Y1 `off_confirmed` (qualified), drive low ≥ `T_INTERLOCK` | ✓ | ✓ | — | condition | `R_OTHER_ON` |
+| Other of W1/Y1 `not_energised` (qualified), drive low ≥ `T_INTERLOCK` | ✓ | ✓ | — | condition | `R_OTHER_ON` |
 | `master` = `closed` and `sense` = `qualified` (§2.3.2) | ✓ | ✓ | ✓ | condition | `R_CHECKING` (check, probe or proof; transient) / `R_FAULT` |
-| W1 `off_confirmed` (not live from any source; `w1_external = none`) | — | ✓ | — | condition | `R_W1_EXTERNAL` |
-| Y1 not `external`: `off_confirmed(Y1)` for ≥ 3 cycles | ✓ | — | — | condition | `R_Y1_EXTERNAL` |
+| W1 `not_energised` (not live from any source; `w1_external = none`) | — | ✓ | — | condition | `R_W1_EXTERNAL` |
+| Y1 not `external`: `not_energised(Y1)` for ≥ 3 cycles | ✓ | — | — | condition | `R_Y1_EXTERNAL` |
 | `Y_CYCLES` not exceeded | — | ✓ (direct) | — | timer | `R_CYCLES` |
 | Valid T_ctrl: `fresh` or `stale` (frost: any valid frost-eligible source) | ✓ | ✓ | — | condition | `R_NO_TEMP` |
 | Dew-point backstop not inhibiting (if enabled) | — | ✓ | — | condition | `R_DP_RISK` / `R_DP_INPUT` |
@@ -1662,21 +1679,21 @@ highest failing row sets the reason.
   `BOOT_HOLD`, the self-test (§5.5) and the master admission (§2.3.2).
 - **Rule** (review F3): a channel's min-off and `CHANGEOVER` origin is its
   **latest plausible actual dropout**. Firmware moves `origin[ch]` to "now"
-  at every classification at which the channel is not `off_confirmed` under
+  at every classification at which the channel is not `not_energised` under
   qualified sense, and at each event below. A command timestamp is not
   evidence that equipment stopped; no persisted timestamp ever shortens an
   origin (there is no RTC).
 
 | Event | Origin (Y1; W1 and G alike) | `R_MIN_OFF` cause |
 |---|---|---|
-| Commanded or protective drop | First qualified `off_confirmed` after the drop (≈ `T_BLANK` + `T_WIN`; power's "verified off") | `call_end` / `protective_stop` |
+| Commanded or protective drop | First qualified `not_energised` after the drop (≈ `T_BLANK` + `T_WIN`) | `call_end` / `protective_stop` |
 | Dip: `AC_FAIL` with the device up (`GAP` set) | **AC return** (`AC_FAIL` clear); `CLR_GAP` only after min-off from it. Never the loss time | `power_dip` |
 | Shutdown or `HOLD_TRIP` with the device still up | AC return | `power_dip` |
 | Any reset (POR, WDO, brown-out, panic, OTA, user) | **Boot** | `boot` |
-| Outside Y1 feed ends | First qualified `off_confirmed` window of `TS_Y1` (power allows the last POWERED half-cycle; the later point is kept) | `fault` |
-| Y1 untrustworthy: sense unqualified, `ambiguous`, `unknown`, `unresolved`, E5/E6 | When trust returns with Y1 `off_confirmed` | `fault` |
-| Installer clears a stuck-on | First qualified `off_confirmed` after the clear | `fault` |
-| Non-passing proof (§2.3.2 p1/p3) | The abort time, or the first qualified `off_confirmed` after it if later | `fault` |
+| Outside Y1 feed ends | First qualified `not_energised` window of `TS_Y1` (power allows the last POWERED half-cycle; the later point is kept) | `fault` |
+| Y1 untrustworthy: sense unqualified, `ambiguous`, `unknown`, `unresolved`, E5/E6 | When trust returns with Y1 `not_energised` | `fault` |
+| Installer clears a stuck-on | First qualified `not_energised` after the clear | `fault` |
+| Non-passing proof (§2.3.2 p1/p3) | The abort time, or the first qualified `not_energised` after it if later | `fault` |
 | Contactor dropout on a notch that does not set `AC_FAIL` | **Not detectable**; assumed not to happen (below) | — |
 
 - **Stale demand is re-evaluated, never resumed.** After any event above,
@@ -1920,8 +1937,8 @@ hw-ux owns the wording.
 | E11 | INSTALLER, after a passing pre-close probe; `proof_hold` also lifts itself once per 24 h on changed, qualified readings (§2.3.2) |
 
 Every E-code screen and HA alert follows the §2.3 wording: "all outputs
-off" only if every configured terminal is `off_confirmed`; otherwise
-"thermostat calls stopped" and the terminals not confirmed off.
+off" only if every configured terminal is `off_verified`; otherwise
+"thermostat calls stopped" and the terminals not verified off.
 
 **Old (v11.1) → new map** (for UX and HA):
 
@@ -2701,9 +2718,11 @@ sense; no `WDO_SEEN`, the positive attribution is `WDT_RST` ∧ `V_DRV_PG` ∧
     timestamp never shortens an origin; stale demand re-evaluated, never
     resumed (no `ENDING`, overrun or min-run carried); the G prerequisite
     restarts after a dip, unqualified sense or reset.
-25. **Evidence vs source:** `no_ac` never yields `off_confirmed` or "all
-    outputs off" (W1/G ride-through, external W live); `off_confirmed`
-    only with qualified sense; `out`/`src`/`drv` published separately.
+25. **Evidence vs source:** `no_ac` never yields `not_energised`,
+    `off_verified` or "all outputs off" (W1/G ride-through, external W
+    live); both only with qualified sense; a terminal reading `open`
+    yields `not_energised` and `close_ok` but never `off_verified`, "off"
+    or "all outputs off" (v13.8.1); `out`/`src`/`drv` published separately.
 26. **Last-gasp energy (§2.4, power v7.4 §3.2):** `V0_meas` from the
     ring 50–60 ms before the `AC_FAIL` edge, `V0_hi`, `V_REQ`, `V_STOP`,
     `C_low` and `E_adm` match power's code block at the ready floor
@@ -2823,7 +2842,12 @@ single-FET probe estimate, §2.3.2; bench T5 measures it).
   v13.3 (review #6 F8) replaces that: intent-only words, never the
   previous word (§2.3.2 rendering predicates). UX needs the change.
 
-### 10.3 UX-visible changes in v13.8
+### 10.3 UX-visible changes in v13.8 / v13.8.1
+
+0. (v13.8.1) "Off" / "all outputs off" needs every configured terminal
+   `off_verified` (`out` = `off`); a terminal reading `open` is never
+   shown or published as off. It shows "thermostat calls stopped" with its
+   E1–E3 `open`.
 
 1. **Last gasp:** the guarantee is outputs stopped and the shutdown
    record persisted. The HA "power lost" event is **one best-effort
