@@ -58,11 +58,14 @@ sites) as a backstop; at Sun Peaks it is not expected to trigger.
    ecobee PEK or Nest Power Connector) **moves to v2** (Stefan, 2026-12-10). v1 must not preclude it (keep spare
    connector pins), but v1 documents and boards carry no adapter design.
    The device never assumes a C wire from a voltage reading alone. On loss of 24 VAC: Y off at once;
-   W1 and G may stay driven through gaps up to 1.0 s; all load terminals de-energised ≤ 2.0 s after loss
-   at the thermostat input (AC-present detector, enforced in hardware). The logic and radio ride through
-   on a supercap hold-up (about 12 F) long enough for one last-gasp alert (HA first, then ntfy best
-   effort, backlight off), then shut down in order. When AC returns, outputs re-sequence with compressor
-   minimum-off counted from the loss.
+   W1 and G may stay driven through gaps up to 1.0 s; every thermostat-fed call de-energised ≤ 2.0 s
+   after loss at the thermostat input while R is live (AC-present detector, enforced in hardware; an
+   external low-limit feed is outside this). Guaranteed operation at ≥ 17.5 VAC at the thermostat. The logic and radio ride through
+   on a supercap hold-up (12 F, with an energy admission rule so the last gasp keeps ≥ 25 % reserve at
+   cold/end of life; radio transmit limited to ≤ 50 % of any 10 s window) long enough for one
+   last-gasp alert (HA first, then ntfy best effort, backlight off), then shut down in order. When AC
+   returns, outputs re-sequence with compressor minimum-off counted from the latest plausible dropout
+   (AC return, end of an outside Y1 feed, or recovery of trustworthy sense), never from the loss.
    v1 limits: no heat-pump heating (O/B), no multi-stage, single transformer only.
    Input power from R–C: at most **4.5 VA RMS over any 10 s window, with peaks ≤ 6.7 VA for ≤ 200 ms**
    (predicted 2.06 VA steady, 4.26 VA worst case; provisional until bench P1). No relay coils are fed
