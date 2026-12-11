@@ -1,4 +1,11 @@
-# Power architecture: C-powered thermostat, solid-state outputs (v7.3)
+# Power architecture: C-powered thermostat, solid-state outputs (v7.3.1)
+
+**v7.3.1 (2026-12-10, lead):**
+1. `F_RC_SWAPPED` is renamed **`F_UNEXPECTED_LIVE`** (E10 kind
+   `unexpected_live`) everywhere. Several live terminals at the probe do not
+   prove an R/C reversal.
+2. **Q-W5:** what the pre-close probe reads with a single-FET load-side short
+   (§9.1 pre-close probe, "Q-W5"; pointer in FM1h).
 
 **v7.3 (2026-12-10): delta review #6** (issue #1 comment 7606441004). This
 round covers items 1, 3, 4, 5 and 6. Item 2 (the master admission table and
@@ -288,7 +295,7 @@ assumptions marked]:**
 
 | Miswire | What happens | Detection | Bound |
 |---|---|---|---|
-| **R/C swapped** | The bridge accepts either polarity. With Q_M closed, Rh_sw is the equipment's C, so no call can energise a load. Every loaded terminal is fed from the equipment's R through R_pd (4.7 MΩ). | Before Q_M first closes, every loaded terminal reads **FULL** with no request → `F_RC_SWAPPED` (§5.7). On a W1-only install this is indistinguishable from a calling low-limit (§9.1, v7.2.1). Q_M is not closed. | No call works. Exposure as in the table below: ≤ 6.4 µA per terminal; an E5-class (1 MΩ) input sees ≈ 5 V. The installer message must not tell anyone to swap wires blindly (§9.1). |
+| **R/C swapped** | The bridge accepts either polarity. With Q_M closed, Rh_sw is the equipment's C, so no call can energise a load. Every loaded terminal is fed from the equipment's R through R_pd (4.7 MΩ). | Before Q_M first closes, every loaded terminal reads **FULL** with no request → `F_UNEXPECTED_LIVE` (§5.7). On a W1-only install this is indistinguishable from a calling low-limit (§9.1, v7.2.1). Q_M is not closed. | No call works. Exposure as in the table below: ≤ 6.4 µA per terminal; an E5-class (1 MΩ) input sees ≈ 5 V. The installer message must not tell anyone to swap wires blindly (§9.1). |
 | **Call wire on the C terminal** (e.g. W1 on C) | The thermostat's own supply current (≤ 225 mA, limited by PTC1 trip) flows through that equipment input. **It may energise the equipment from power-up**, and no sense can prevent that initial energisation. | V_AC low or abnormal (the load is in series) → `F_SUPPLY_LOW`; the thermostat may not boot at all | Prevented only by the installation procedure (meter check of C). Requirements must state this. |
 | **W1/Y1 swapped** | Heat calls cool, and the reverse | commissioning response check (C-tests) | commissioning only |
 
@@ -1220,7 +1227,7 @@ installer ACK unless noted. The firmware actions are named in §9.1.
 | # | Fault | Effect | Detection | Action | Residual |
 |---|---|---|---|---|---|
 | FM1 | **Q_W shorted, both FETs** (or EN_W / driver stuck on) | W1 energised without request | TS_W1 FULL, REQ_W1 = 0; discrimination: falls with Q_M open. At boot: pre-close probe (Rh_sw pulled to C). | `F_STUCK_ON_W1`; **Q_M latched open**; all outputs off; alert | heat runs until load release: ≤ 0.32 s on path A, ≤ 0.37 s on A′ and ≤ 2.4 s on B (§5.7); **if Y was on, W1 + Y1 overlap has the same bound**; then no HVAC until repaired; the low-limit covers frost (§7) |
-| FM1h | **One FET of Q_W, Q_Y or Q_M shorted** (the other blocks) | **half-wave** on that terminal (R-positive or C-positive halves, by which FET). Assumed able to actuate the load. | TS_x **HALF_POS / HALF_NEG** (both polarities are sampled, §5.7); same budget as FM1. For Q_M: TS_RHSW HALF with Q_M open (pre-close probe, daily test). | as FM1 / FM2 for W1/Y1 (`F_STUCK_ON_x`, class HALF); FM4 for Q_M | as FM1. This was undetectable in v7.1 for one of the two FETs. |
+| FM1h | **One FET of Q_W, Q_Y or Q_M shorted** (the other blocks) | **half-wave** on that terminal (R-positive or C-positive halves, by which FET). Assumed able to actuate the load. | TS_x **HALF_POS / HALF_NEG** (both polarities are sampled, §5.7); same budget as FM1. For Q_M: TS_RHSW HALF with Q_M open (pre-close probe, daily test). At the probe, an output single-FET short reads CONFIRMED_OFF (or AMBIGUOUS with E4) on one polarity: no close (§9.1 Q-W5). | as FM1 / FM2 for W1/Y1 (`F_STUCK_ON_x`, class HALF); FM4 for Q_M | as FM1. This was undetectable in v7.1 for one of the two FETs. |
 | FM2 | **Q_Y shorted** (both or one FET) | Y1 energised (full or half-wave) | as FM1 / FM1h | `F_STUCK_ON_Y1`; Q_M open | as FM1. Compressor min-off is broken once; the condenser's own anti-short-cycle remains. |
 | FM3 | **Q_G shorted** (both or one FET) | fan runs (or hums on half-wave) | TS_G FULL/HALF, REQ_G = 0; discrimination deferred to a no-call moment | `F_STUCK_ON_G`; **alarm only, Q_M stays closed** (v7.1 ruling) | fan runs until repaired; heat and cool unaffected |
 | FM4 | **Q_M shorted** (both or one FET) | master cannot open | **pre-close probe at every closure** and the daily test: TS_RHSW POWERED or HALF with REQ_M = 0 | `F_MASTER_SHORT`; outputs still work; alert | latent only between closures and daily tests. Then a second fault (FM1–3) is not bounded by the master. |
@@ -1246,7 +1253,7 @@ installer ACK unless noted. The firmware actions are named in §9.1.
 | FM23 | **Low-limit closes R–W** while cooling | W1 externally on + Y1 | TS_W1 FULL, stays with Q_M open, Rh_sw in PROBE band | `LOW_LIMIT_CALLING`; Y dropped within the §5.7 path deadline | overlap ≤ 0.37 s (A/A′), ≤ 2.4 s (B) (only below ≈ 4 °C at the equipment, where cooling is implausible) |
 | FM24 | Supercap failed or empty | no ride-through or last gasp | C_est, M17 charge time | `F_HOLDUP_DEGRADED`; calls unaffected | dips reset the MCU (fail-off, re-sequence) |
 | FM25 | Cell overvoltage | — | hardware 2.65 V comparator | Q_CELL latched open (M18) | none |
-| FM26 | **R and C swapped** (bounded miswire) | no call can energise a load | pre-close probe: every loaded terminal FULL with no request before Q_M has closed | `F_RC_SWAPPED`; Q_M not closed; installer message | E5-class (≥ 1 MΩ) input sees ≈ 5 V via R_pd |
+| FM26 | **R and C swapped** (bounded miswire) | no call can energise a load | pre-close probe: every loaded terminal FULL with no request before Q_M has closed | `F_UNEXPECTED_LIVE`; Q_M not closed; installer message | E5-class (≥ 1 MΩ) input sees ≈ 5 V via R_pd |
 | FM27 | Shorted load / wire with an output on | transformer short current | F1 / furnace fuse | — | FET survives only within SOA (Gate 2, §2.3) |
 | FM28 | **Y1 (or G) powered from outside** (miswire, foreign source) | equipment on that terminal runs; the thermostat cannot stop it | TS_x FULL, stays with Q_M open, Rh_sw in PROBE band | `F_EXT_ENERGISED_x`; **Q_M re-closed** (v7.1); for Y1, **firmware blocks W1 while TS_Y1 is FULL** | Y1 runs until the wiring is fixed. The W1 block is firmware only, so an overlap would need a second fault. |
 | FM29 | WDT_RST latch stuck or misread | reset cause misreported | boot ARM proof step 1 (must read 0 after CLR_WDR) | log `F_WDT_LATCH` | none (no safety role) |
@@ -1425,7 +1432,7 @@ diodes, as the relays could.
     close. Hardware cannot say which output is shorted.
   - TS_RHSW POWERED or HALF → `F_MASTER_SHORT`.
   - Every loaded terminal FULL before Q_M has ever closed this boot →
-    `F_RC_SWAPPED`; do not close.
+    `F_UNEXPECTED_LIVE`; do not close.
   - A terminal FULL and TS_RHSW in PROBE → outside power (as discrimination).
   - **v7.2.1, Q-W2 (R/C swap vs a low-limit at first boot).**
     - **What TS_RHSW reads:** the PROBE band, the same as for outside
@@ -1446,22 +1453,55 @@ diodes, as the relays could.
       TS_RHSW in PROBE. No static voltage reading separates them, and
       nothing in hardware measures source impedance or current.
     - **What does separate them:**
-      1. **Two or more loaded terminals FULL ⇒ swap, reliably.** A low-limit
-         wired R–W feeds only W1. So with Y1 or G wired and loaded, all of
-         them FULL means `F_RC_SWAPPED`. [calculated]
+      1. **Two or more loaded terminals FULL ⇒ not a low-limit alone.** A
+         low-limit wired R–W feeds only W1. With Y1 or G also FULL, the cause
+         is an R/C reversal **or** another outside feed; the probe cannot say
+         which (v7.3.1 lead ruling). Firmware raises `F_UNEXPECTED_LIVE`.
+         [calculated]
       2. **W1 later reads OFF, with no rewiring, ⇒ it was outside power.**
          With R and C swapped, W1's load ties it permanently to the "R"
          label, so it can never read OFF. A low-limit opens once the space
-         warms. Firmware may then clear `F_RC_SWAPPED`, reclassify the event
+         warms. Firmware may then clear `F_UNEXPECTED_LIVE`, reclassify the event
          as `LOW_LIMIT_CALLING` and close Q_M after a normal pre-close probe.
          [calculated; the rule needs firmware ownership]
-    - **Default:** keep `F_RC_SWAPPED` for a single FULL W1 with nothing
+    - **Default:** keep `F_UNEXPECTED_LIVE` for a single FULL W1 with nothing
       else loaded, and do not close Q_M. This is harmless in both cases:
       - if it is a swap, no call could work anyway;
       - if it is a low-limit, the furnace is already being called by it.
       The only cost is a wrong installer message until rule 2 resolves it.
-      UX should word E10 `rc_swapped` on a W1-only install as "R and C may
-      be swapped, or the heat wire is powered from outside".
+      UX words it as E10 `unexpected_live` (below); no swap is asserted.
+  - **v7.3.1, Q-W5 (single-FET load-side short at the probe).** One FET of
+    Q_W, Q_Y or Q_G is shorted; the other is off. Q_M is open. [estimate:
+    from R_probe 9.4 MΩ, R_pd 4.7 MΩ, Q_M Coss ≈ 1 nF (Xc ≈ 2.7 MΩ at
+    60 Hz), off-FET Coss ≈ 250–500 pF, body diode V_f ≈ 0.3–0.5 V at
+    ≈ 10–20 µA; T5 measures it]
+    - **Conducting polarity** (the half in which the intact FET's body diode
+      is forward-biased from Rh_sw toward the terminal; which half depends on
+      which FET is shorted). Rh_sw is clamped to the terminal through the
+      diode, and the terminal is held near C by its load.
+      - Coil or valve load (tens of ohms): v ≈ V_f, e ≈ 0.01–0.02 →
+        **CONFIRMED_OFF**.
+      - Electronic input E1–E3 (≤ 47 kΩ): ≈ 17 µA × 47 kΩ + V_f ≈ 1.2 V
+        peak, e ≤ 0.04 → **CONFIRMED_OFF**.
+      - E4 (220 kΩ): ≈ 4.1 V peak, e ≈ 0.12 → **AMBIGUOUS** (between
+        0.10 and 0.15).
+    - **Blocking polarity.** The diode is reversed; Rh_sw is held only by
+      R_probe, Coss_M, R_pd and the off FET's Coss, as in a healthy probe.
+      The clamp on the other half shifts the node's mean (τ ≈ 3.1 MΩ ×
+      ≈ 1.3 nF ≈ 4 ms, about half a half-cycle), so e ≈ 0.4–0.8: **PROBE, or
+      above it (AMBIGUOUS/POWERED-low)**. Not CONFIRMED_OFF.
+    - **The faulted terminal itself** reads ≈ C on both halves → `OFF` (or
+      AMBIGUOUS with an E4 load). The probe does not name the channel; find
+      it by elimination (§9.1).
+    - **Result:** TS_RHSW is never in PROBE on both polarities. With a coil
+      or E1–E3 load, the table row "CONFIRMED_OFF on one polarity" applies:
+      `F_STUCK_ON_UNKNOWN`, Q_M not closed. With an E4 load it is
+      AMBIGUOUS on one polarity, which matches no "safe" row. **Firmware's
+      default stands either way: Q_M closes only on PROBE on both
+      polarities; anything else stays open.**
+    - **Limit (unchanged):** with no load on that terminal (OPEN), there is
+      no clamp current path, so the probe reads PROBE. That is harmless
+      (no load) and shows as HALF once Q_M closes (FM1h).
 - **Discrimination test:** blank 3 cycles, read 6 (≈ 150 ms; was 300 ms).
   - Outside power needs TS_x `FULL` **and** TS_RHSW in `PROBE` **and** no
     other terminal FULL.
@@ -1478,7 +1518,7 @@ diodes, as the relays could.
   - The **persisted-fault gate is firmware (NVS)**. A hardware gate is not
     cheap and would not survive a power cycle (§3.5).
   - The REQ_M drop reasons: FM1/1h/2/5/9/19/33 on W1/Y1 (latched); the
-    discrimination test; the daily test; `F_RC_SWAPPED`,
+    discrimination test; the daily test; `F_UNEXPECTED_LIVE`,
     `F_STUCK_ON_UNKNOWN`, `F_MASTER_SHORT` at the probe (Q_M not closed).
     FM3 (G) is alarm only.
   - **Degraded heat by cycling the master** is **not** offered in hardware.
@@ -1535,7 +1575,7 @@ diodes, as the relays could.
 - **Fault names:**
   - **New in v7.3:** `F_SENSE_REF` (FM34).
   - **New in v7.2:** `F_HALF_OUTPUT_W1/Y1/G`, `F_STUCK_ON_UNKNOWN`,
-    `F_RC_SWAPPED`, `F_BACKFEED`, `F_SENSE_AMBIG_W1/Y1/G`, `F_SUPPLY_LOW`.
+    `F_UNEXPECTED_LIVE`, `F_BACKFEED`, `F_SENSE_AMBIG_W1/Y1/G`, `F_SUPPLY_LOW`.
   - `F_STUCK_ON_x` gains a class attribute (`FULL`, `HALF_POS`, `HALF_NEG`).
   - **Kept:** `F_STUCK_ON_W1/Y1/G`, `F_NO_OUTPUT_x`, `F_OPEN_x`,
     `F_MASTER_SHORT`, `F_MASTER_OPEN`, `F_EXT_ENERGISED_Y1/G`,
@@ -1551,15 +1591,15 @@ diodes, as the relays could.
   worst corner; with 12 F ≈ 1.4 s, HA only. HA first, then ntfy. Backlight
   off by default. A lit "power lost" frame at ≤ 20 % is an option: 3.2 s worst
   corner with 15 F.
-- **E10 `rc_swapped`:** never instruct a blind swap. Use "R and C may be
-  swapped, or a wire is powered from outside. Check with a meter before
-  changing anything."
+- **E10 `unexpected_live`:** never instruct a blind swap. Use the message
+  below, and tell the installer to check with a meter before changing
+  anything.
 - **`F_SENSE_REF`:** "Wiring sense fault. Heating and cooling are off.
   Service needed." Terminal states show **unknown**.
 - **No backlight cap.**
 - **New messages:**
-  - `F_RC_SWAPPED`: "R and C appear swapped. Nothing will run until the
-    wiring is fixed."
+  - `F_UNEXPECTED_LIVE`: "Unexpected voltage on wires at start-up, check
+    wiring." (Nothing runs until it clears.)
   - `F_STUCK_ON_UNKNOWN`: "An output is stuck on. All equipment is switched
     off. Service needed."
   - `F_HALF_OUTPUT_x`: "W1/Y1/G output faulty."
