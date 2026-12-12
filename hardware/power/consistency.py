@@ -1,17 +1,36 @@
-"""Gate 2a delta round 4, finding 6: scripted consistency check.
+"""Gate 2a delta rounds 4-5: scripted consistency check (finding 6 of round 4, finding 4 of round 5).
 
-String/key matching only. It does not judge engineering content; it
-proves that the operative registers, tables and limits are stated the
-same way everywhere and that withdrawn values do not appear as live text.
+What it checks (and only this; a PASS is not an engineering review):
+  1. Gate 2b registers: contract §12a and parts-selection §18.11 are byte-identical.
+  2. DU1-DU10 and HU1-HU14: unique IDs (word-boundary match, so DU10 never satisfies DU1), the
+     contract §11b/§11c and parts §20.2/§20.3 rows are byte-identical.
+  3. Bench linkage: every DU ID has a tagged clause in P-QB4 and every HU ID in P-VCELL2
+     (HU11 -> P-CHGINH, HU12 -> P-PFB (f)).
+  4. Semantic values per ID: a curated set of number+unit values per DU/HU row must appear in the
+     contract row, the parts row and the bench clause; every number+unit in a bench clause must
+     also appear in the contract row for that ID (or in a named, reasoned allow-list).
+  5. DU3 traffic rule: the legal pattern set parsed from contract DU3 equals the set the bench DU3
+     clause runs as legal; any "2 x 6" mention anywhere must be marked stress/not legal/bound.
+  6. Operative envelope and CH1 values: key numbers present in contract §11/§11a, power delta,
+     bench, parts §21 and the model output round5.out.md; CH1 arithmetic (16.62 + E_VBUS = 16.85,
+     budget table sums to the stated linear sum).
+  7. Withdrawn values absent as live text (a line whose row/paragraph marks it withdrawn or
+     superseded is a record, not live text).
+  8. Negative controls: planted contradictions must each make the check fail.
+
+Not checked: free prose outside the named rows/sections, whether numbers are physically right,
+units written in words, values in figures or CSV columns other than the named rows.
 
 Run from the repo root (or with DOCS=<path to docs>):
     python hardware/power/consistency.py > hardware/power/consistency.out.md
 """
+import copy
 import os
 import re
 import sys
 
-DOCS = os.environ.get("DOCS", os.path.join(os.path.dirname(__file__), "..", "..", "docs"))
+HERE = os.path.dirname(os.path.abspath(__file__))
+DOCS = os.environ.get("DOCS", os.path.join(HERE, "..", "..", "docs"))
 F = {
     "contract": "interface-contract.md",
     "parts": "parts-selection.md",
@@ -19,21 +38,19 @@ F = {
     "bench": "deltas/bench-plan-v8.9-rework-delta.md",
     "buffer": "energy-buffer.md",
     "bom": "../hardware/bom/bom-v0.csv",
+    "model": "../hardware/power/round5.out.md",
 }
-TXT = {}
-for k, f in F.items():
-    with open(os.path.join(DOCS, f), encoding="utf-8") as fh:
-        TXT[k] = fh.read().replace("\r\n", "\n").split("\n")
-
-results = []
 
 
-def check(name, ok, detail=""):
-    results.append((name, ok, detail))
+def load():
+    t = {}
+    for k, f in F.items():
+        with open(os.path.join(DOCS, f), encoding="utf-8") as fh:
+            t[k] = fh.read().replace("\r\n", "\n").split("\n")
+    return t
 
 
 def section(lines, start_re, end_re):
-    """Lines after the heading matching start_re up to the next heading matching end_re."""
     out, on = [], False
     for ln in lines:
         if on and re.match(end_re, ln):
@@ -49,84 +66,25 @@ def table_rows(lines):
     return [ln.strip() for ln in lines if ln.strip().startswith("|")]
 
 
+def cells(row):
+    # split on unescaped pipes
+    return [c.strip() for c in re.split(r"(?<!\\)\|", row.strip().strip("|"))]
+
+
 def first_cell(row):
-    c = [x.strip() for x in row.strip("|").split("|")]
+    c = cells(row)
     return c[0] if c else ""
 
 
-# 1. Gate 2b registers: contract §12a == parts-selection §18.11 (table rows, by key and full row)
-c12a = table_rows(section(TXT["contract"], r"^## 12a\.", r"^## "))
-p1811 = table_rows(section(TXT["parts"], r"^### 18\.11 ", r"^##+ "))
-keys_c = [first_cell(r) for r in c12a]
-keys_p = [first_cell(r) for r in p1811]
-check("1a register keys equal (contract §12a vs parts §18.11)", keys_c == keys_p,
-      f"{len(keys_c)} rows; only-contract={sorted(set(keys_c)-set(keys_p))} only-parts={sorted(set(keys_p)-set(keys_c))}")
-diff = [first_cell(a) for a, b in zip(c12a, p1811) if a != b]
-check("1b register rows byte-identical", not diff and len(c12a) == len(p1811), f"differing rows: {diff}")
-for must in ["H-RS", "H-L5a", "H-L5b", "H-L5c", "H-PFBIO", "O16", "O17", "O19", "O21", "O22"]:
-    check(f"1c register contains {must}", any(k.startswith(must) or must in k for k in keys_c))
+QTY = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)\s?(ms|µs|mV|mA|µF|dBm|cd/m²|kΩ|Ω|°C|K/W|A²s|In|V|A|W|J|s|%)(?![A-Za-z0-9²])")
 
-# 2. DU / HU tables identical in contract §11b/§11c and parts §20.2/§20.3
-for tag, cre, pre, n in [("DU", r"^## 11b\.", r"^### 20\.2 ", 10), ("HU", r"^## 11c\.", r"^### 20\.3 ", 12)]:
-    cr = [r for r in table_rows(section(TXT["contract"], cre, r"^##+ ")) if re.match(r"\|\s*\**" + tag + r"\d", r)]
-    pr = [r for r in table_rows(section(TXT["parts"], pre, r"^##+ ")) if re.match(r"\|\s*\**" + tag + r"\d", r)]
-    ids = [re.search(tag + r"\d+", first_cell(r)).group(0) for r in cr]
-    check(f"2 {tag} rows identical (contract vs parts)", cr == pr and len(cr) == n,
-          f"contract {len(cr)} rows, parts {len(pr)} rows, ids {ids}")
 
-# 3. Bench delta cites every DU in P-QB4 and HU in P-VCELL2; contract §11 and the power delta point at them
-bench = "\n".join(TXT["bench"])
-qb4 = "\n".join(l for l in TXT["bench"] if "P-QB4" in l)
-vc2 = "\n".join(l for l in TXT["bench"] if "P-VCELL2" in l)
-check("3a P-QB4 cites DU1–DU10 and the DU cases", "DU1–DU10" in qb4 and all(f"DU{i}" in qb4 for i in (2, 3, 5, 7, 8)))
-check("3b P-VCELL2 cites HU1–HU12 and the HU cases", "HU1–HU12" in vc2 and all(f"HU{i}" in vc2 for i in (3, 5, 6, 7, 8)))
-c11 = "\n".join(section(TXT["contract"], r"^## 11\. ", r"^## "))
-check("3c contract §11 points to §11b and §11c", "§11b" in c11 and "§11c" in c11)
-pw = "\n".join(TXT["power"])
-check("3d power delta points to DU and HU tables", "DU" in pw and "HU" in pw and "§11b" in pw and "§11c" in pw)
-eb = "\n".join(TXT["buffer"])
-check("3e energy-buffer points to DU1–DU10 and HU1–HU12", "DU1–DU10" in eb and "HU1–HU12" in eb)
-pfb = "\n".join(l for l in TXT["bench"] if l.startswith("| **P-PFB**"))
-check("3f P-PFB (f) tests HU12 (PFB_OK MCU read)", "HU12" in pfb and "(f, rev 4" in pfb)
+def qty(text):
+    return {f"{n} {u}" for n, u in QTY.findall(text)}
 
-# 4. Operative key values present where they must be
-KEYS = {
-    "contract": ["HOLD_TRIP", "= MODE", "3.55 In", "44.7 A", "45.7 J", "400 ms", "2.420", "2.338",
-                 "≥ 258 s", "≥ 310 s", "FW-L5-WAKE", "17 dBm", "45 cd/m²", "16 VA", "17 VA", "3.25 VA",
-                 "≤ 37.3", "2.70 V", "PFB_OK", "U101", "H-PFBIO", "HU12"],
-    "power": ["HOLD_TRIP", "MODE", "3.55 In", "44.7 A", "45.7 J", "400 ms", "≥ 258 s", "≥ 310 s",
-              "FW-L5-WAKE", "2.70 V"],
-    "bench": ["3.55 In", "44.7 A", "45.7 J", "400 ms", "2.420", "2.338", "TP-PL1", "TP-PL2", "TP-PL3",
-              "TP-PL4", "(+20, +39)", "≤ 37.3", "1.87 s", "3.06 s", "HOLD_TRIP charges on MODE"],
-    "parts20": ["HOLD_TRIP", "3.55 In", "44.7 A", "45.7 J", "400 ms", "2.420", "2.338", "FW-L5-WAKE",
-                "≤ 37.3", "2.70 V", "1.87 s", "3.06 s", "U101", "H-PFBIO", "HU12"],
-    "bom": ["U101", "SN74LVC1G17DBVR", "44.7 A", "I_r >= 2.5 A", "4.24 A"],
-}
-p20 = section(TXT["parts"], r"^## 20\. ", r"^## ")
-src = {"bom": "\n".join(TXT["bom"]), "contract": "\n".join(TXT["contract"]), "power": pw, "bench": bench, "parts20": "\n".join(p20)}
-for doc, keys in KEYS.items():
-    miss = [k for k in keys if k not in src[doc]]
-    check(f"4 key values present in {doc}", not miss, f"missing {miss}")
 
-# 5. Stale strings absent as live text. A line that also says it is withdrawn/superseded,
-#    or shows an old → new change, is a record, not live text.
-STALE = ["265 s", "τ ≈ 19 ms", "≥ 150 ms", "4.17 In", "25.8 A", "carries no current", "R_S carries 0",
-         "without starting the timer", "does not start the timer", "V_BR ≥ 3.16", "0.68 W bound",
-         "reads 0 V within", "no BT1 debit", "3.81 A", "I_r >= 1 A", "16.2 A rms", "I_r ≥ 1 A"]
-MARK = re.compile(r"withdrawn|superseded|supersedes|→|~~|was |replaces|replaced|instead of|not \"|no longer|\(now ", re.I)
-scopes = {
-    "contract": TXT["contract"],
-    "power": TXT["power"],
-    "bench": TXT["bench"],
-    "buffer": TXT["buffer"],
-    "bom": TXT["bom"],
-    "parts §18.11": section(TXT["parts"], r"^### 18\.11 ", r"^##+ "),
-    "parts §20": p20,
-}
-for name, lines in scopes.items():
-    hits = []
-    # Context: a table row is its own context; prose uses its whole paragraph
-    # (blank-line or list-item delimited), so a withdrawal note spanning lines counts.
+def ctx_units(lines):
+    """(line, context) pairs: a table row is its own context; prose uses its paragraph or list item."""
     ctx, para = [], []
     for ln in lines + [""]:
         row = ln.strip().startswith("|")
@@ -140,20 +98,291 @@ for name, lines in scopes.items():
                 para = [ln]
         else:
             para.append(ln)
-    if name == "bom":  # CSV: each row is its own context
-        ctx = [(ln, ln) for ln in lines]
-    for ln, context in ctx:
-        for s in STALE:
-            if s in ln and not MARK.search(context):
-                hits.append(f"{s!r}: {ln.strip()[:90]}")
-    check(f"5 no live stale strings in {name}", not hits, "; ".join(hits[:6]))
+    return ctx
 
-# report
-print("# consistency.py output (Gate 2a delta round 4, finding 6)\n")
-print("String/key checks only; a PASS is not an engineering review.\n")
-print("| # | Check | Result | Detail |\n|---|---|---|---|")
-for i, (n, ok, d) in enumerate(results, 1):
-    print(f"| {i} | {n} | {'PASS' if ok else 'FAIL'} | {d.replace('|', '/')} |")
-nf = sum(1 for _, ok, _ in results if not ok)
-print(f"\n**{len(results) - nf} PASS, {nf} FAIL.**")
-sys.exit(1 if nf else 0)
+
+# ---- curated per-ID values (number + unit) that must appear in contract, parts and bench -------
+REQ = {
+    "DU1": {"1.06 V", "45 cd/m²", "90 %"},
+    "DU2": set(),
+    "DU3": {"10 ms", "200 ms", "5 ms", "6 ms", "50 ms", "95 ms", "2.70 V"},
+    "DU4": {"340 mA"},
+    "DU5": {"100 ms", "110 ms", "150 ms", "2.929 V"},
+    "DU6": {"1.02 V"},
+    "DU7": set(),
+    "DU8": {"1 ms", "2.70 V", "2.798 V"},
+    "DU9": {"5 ms", "400 ms"},
+    "DU10": set(),
+    "HU1": set(),
+    "HU2": {"100 ms"},
+    "HU3": {"400 ms"},
+    "HU4": set(),
+    "HU5": {"100 ms", "1 ms", "60 mV", "600 s"},
+    "HU6": {"10 s"},
+    "HU7": {"1.60 s"},
+    "HU8": {"10 s"},
+    "HU9": set(),
+    "HU10": {"10 s"},
+    "HU11": {"17.0 V", "17.4 V", "1 s", "10 s"},
+    "HU12": {"10.31 V", "0.53 V", "100 ms", "63 ms"},
+    "HU13": {"10 s", "60 mV"},
+    "HU14": {"2.3 s", "10 s"},
+}
+# exact phrases (where a bare number+unit is not specific enough) required in contract, parts and bench
+REQP = {"HU13": ["origin + 10 s"], "DU8": ["≤ 1 ms"], "DU5": ["≤ 110 ms"], "HU7": ["1.30–1.60 s"]}
+# bench values that legitimately do not appear in the contract row (test conditions, other rows)
+ALLOW = {
+    "DU1": {"20 µs", "2 %", "1 s", "1 ms", "15 min", "0 V", "17.5 VAC"},  # DU8 pulse cost; averaging windows
+    "DU3": {"6 ms"},
+    "DU5": {"0 V", "10 ms", "1.232 W", "1.30 W", "1.300 W"},  # set-up; poll tolerance
+    "DU6": {"2.70 V", "300 ms", "10 s"},  # V_BR floor from DU7; forcing pattern
+    "DU7": {"0 V"},
+    "DU8": {"470 µF", "20 %"},
+    "DU10": {"1.30 W", "1.232 W"},
+    "HU3": {"1.10 V", "1.031 V", "2.420 V"},
+    "HU4": {"2.338 V"},
+    "HU5": {"750 kΩ"},
+    "HU7": {"0.5 s", "1.30 s"},
+    "HU14": {"10 s"},
+}
+
+
+def tagged_segments(row, tag):
+    """Map ID -> text of every **ID:** / **ID** clause in a bench row, cut at the next tag or cell end."""
+    out = {}
+    for cell in cells(row):
+        ms = list(re.finditer(r"\*\*(" + tag + r"\d+):?\*\*", cell))
+        for i, m in enumerate(ms):
+            end = ms[i + 1].start() if i + 1 < len(ms) else len(cell)
+            out.setdefault(m.group(1), []).append(cell[m.end():end])
+    return {k: " ".join(v) for k, v in out.items()}
+
+
+def legal_set(text):
+    return {re.sub(r"\s+", " ", m) for m in re.findall(r"\d\s?×\s?\d|\d\s?\+\s?\d", text)}
+
+
+STALE = ["265 s", "τ ≈ 19 ms", "≥ 150 ms", "4.17 In", "25.8 A", "carries no current", "R_S carries 0",
+         "without starting the timer", "does not start the timer", "V_BR ≥ 3.16", "0.68 W bound",
+         "reads 0 V within", "no BT1 debit", "3.81 A", "I_r >= 1 A", "16.2 A rms", "I_r ≥ 1 A",
+         "45.7 J", "5.97 W", "4.52 In", "100 kΩ pull-down", "100 k PFB_OK pull-down", "≤ 12 ms per 200 ms",
+         "16.72 V", "HU1–HU12", "≥ 800 µF sheds"]
+MARK = re.compile(r"withdrawn|superseded|supersedes|→|~~|was |replaces|replaced|instead of|not \"|no longer|"
+                  r"\(now |rev 5: |v0\.9c: HU1–HU14|historical", re.I)
+
+
+def run_checks(T):
+    res = []
+
+    def check(name, ok, detail=""):
+        res.append((name, bool(ok), detail))
+
+    C = "\n".join(T["contract"])
+    # 1. registers
+    c12a = table_rows(section(T["contract"], r"^## 12a\.", r"^## "))
+    p1811 = table_rows(section(T["parts"], r"^### 18\.11 ", r"^##+ "))
+    check("1a register keys equal (contract §12a vs parts §18.11)",
+          [first_cell(r) for r in c12a] == [first_cell(r) for r in p1811], f"{len(c12a)} rows")
+    diff = [first_cell(a) for a, b in zip(c12a, p1811) if a != b]
+    check("1b register rows byte-identical", not diff and len(c12a) == len(p1811), f"differing: {diff}")
+    keys_c = [first_cell(r) for r in c12a]
+    for must in ["H-RS", "H-L5a", "H-L5b", "H-L5c", "H-PFBIO", "O16", "O17", "O19", "O21", "O22"]:
+        check(f"1c register contains {must}", any(must in k for k in keys_c))
+
+    # 2. DU/HU tables: unique IDs, counts, identical copies
+    rows = {}
+    for tag, cre, pre, n in [("DU", r"^## 11b\.", r"^### 20\.2 ", 10), ("HU", r"^## 11c\.", r"^### 20\.3 ", 14)]:
+        idre = re.compile(r"^\|\s*\**(" + tag + r"\d+)\b")
+        cr = [r for r in table_rows(section(T["contract"], cre, r"^##+ ")) if idre.match(r)]
+        pr = [r for r in table_rows(section(T["parts"], pre, r"^##+ ")) if idre.match(r)]
+        ids = [idre.match(r).group(1) for r in cr]
+        want = [f"{tag}{i}" for i in range(1, n + 1)]
+        check(f"2a {tag} IDs unique and complete (contract)", ids == want and len(set(ids)) == len(ids), f"ids {ids}")
+        check(f"2b {tag} rows identical (contract vs parts)", cr == pr, f"contract {len(cr)}, parts {len(pr)}")
+        for r in cr:
+            rows.setdefault(idre.match(r).group(1), {})["contract"] = r
+        for r in pr:
+            rows.setdefault(idre.match(r).group(1), {})["parts"] = r
+
+    # 3. bench linkage
+    qb4 = next((l for l in T["bench"] if l.startswith("| P-QB4")), "")
+    vc2 = next((l for l in T["bench"] if l.startswith("| **P-VCELL2**")), "")
+    chg = next((l for l in T["bench"] if l.startswith("| **P-CHGINH**")), "")
+    pfb = next((l for l in T["bench"] if l.startswith("| **P-PFB**")), "")
+    seg = tagged_segments(qb4, "DU")
+    seg.update(tagged_segments(vc2, "HU"))
+    tag_only = dict(seg)   # the tagged clauses alone (used for the bench-subset-of-contract rule)
+    seg["HU11"] = seg.get("HU11", "") + " " + chg
+    seg["HU12"] = seg.get("HU12", "") + " " + pfb[pfb.find("(f, rev 4"):]
+    for i in list(range(1, 11)):
+        check(f"3 P-QB4 has a tagged clause for DU{i}", f"DU{i}" in seg and seg[f"DU{i}"].strip())
+    for i in list(range(1, 15)):
+        check(f"3 P-VCELL2 has a tagged clause for HU{i}", f"HU{i}" in seg and seg[f"HU{i}"].strip())
+    for row, tag, n, nm in ((qb4, "DU", 10, "P-QB4"), (vc2, "HU", 14, "P-VCELL2")):
+        cl = cells(row)
+        proc, pas = (cl[2], cl[3]) if len(cl) > 3 else ("", "")
+        for i in range(1, n + 1):
+            if (tag, i) in (("HU", 11), ("HU", 12)):
+                continue
+            t = rf"\*\*{tag}{i}:?\*\*"
+            check(f"3 {nm} {tag}{i} tagged in both the procedure and the pass cell",
+                  re.search(t, proc) and re.search(t, pas))
+    check("3 P-PFB (f) carries HU12", "HU12" in pfb and "(f, rev 4" in pfb)
+
+    # 4. semantic values per ID
+    for id_, req in REQ.items():
+        r = rows.get(id_, {})
+        cq, pq, bq = qty(r.get("contract", "")), qty(r.get("parts", "")), qty(seg.get(id_, ""))
+        miss = {d: sorted(req - q) for d, q in (("contract", cq), ("parts", pq), ("bench", bq)) if req - q}
+        check(f"4a {id_} required values in contract, parts and bench", not miss, f"missing {miss}" if miss else
+              f"{sorted(req)}")
+        for ph in REQP.get(id_, []):
+            where = [d for d, s in (("contract", r.get("contract", "")), ("parts", r.get("parts", "")),
+                                    ("bench", seg.get(id_, ""))) if ph not in s]
+            check(f"4c {id_} phrase {ph!r} in contract, parts and bench", not where, f"missing in {where}")
+        extra = sorted(qty(tag_only.get(id_, "")) - cq - ALLOW.get(id_, set()))
+        check(f"4b {id_} bench values all stated in the contract row", not extra, f"bench-only {extra}")
+
+    # 5. DU3 traffic rule
+    du3 = rows.get("DU3", {}).get("contract", "")
+    m = re.search(r"Legal set(.*?)2 × 6 ms is never legal", du3)
+    cset = legal_set(m.group(1)) if m else set()
+    b3 = " ".join(s for s in re.split(r"(?<=[.;])\s", seg.get("DU3", "")) if not re.search(r"stress", s, re.I))
+    bset = legal_set(b3)
+    check("5a DU3 legal set: bench == contract", cset and bset == cset, f"contract {sorted(cset)}, bench {sorted(bset)}")
+    check("5b 2 × 6 not in the legal set", "2 × 6" not in cset and "2 × 6" not in bset)
+    hits = []
+    for name in ("contract", "parts", "power", "bench", "buffer"):
+        for ln, cx in ctx_units(T[name]):
+            for mm in re.finditer(r"2\s?×\s?6\b", ln):
+                if not re.search(r"stress|not legal|never legal|bound|superseded|withdrawn", cx, re.I):
+                    hits.append(f"{name}: {ln.strip()[:80]}")
+    check("5c every 2 × 6 mention is marked stress / not legal", not hits, "; ".join(hits[:4]))
+
+    # 6. operative envelope and CH1
+    fault = next((l for l in T["contract"] if l.startswith("| **Fault protection")), "")
+    r13 = next((l for l in T["power"] if l.startswith("| R13 |")), "")
+    pfuse = next((l for l in T["bench"] if l.startswith("| **P-FUSE**")), "")
+    prs = next((l for l in T["bench"] if l.startswith("| **P-RS**")), "")
+    p21 = "\n".join(section(T["parts"], r"^## 21\. ", r"^## "))
+    model = "\n".join(T["model"])
+    env = ["3.55 In", "4.32 In", "49.5 J", "2.37 W", "489 J", "87 J", "167 J", "56 J", "57 A²s", "192 °C",
+           "162 °C", "104 °C", "τ_T ≤ 20 s"]
+    for nm, txt, keys in (("contract §11 fault row", fault, env), ("power R13", r13, env), ("parts §21", p21, env),
+                          ("bench P-FUSE", pfuse, ["3.55 In", "4.32 In", "49.5 J", "44.7 A"]),
+                          ("bench P-RS", prs, ["τ_T ≤ 20 s", "TP-PL1", "TP-PL4", "70 °C", "RTI − 10 K", "HDT(0.45 MPa) − 15 K"]),
+                          ("model round5.out.md", model, ["4.32 In", "3.55 In", "49.5 J", "E_VBUS"])):
+        miss = [k for k in keys if k not in txt]
+        check(f"6a envelope values in {nm}", not miss, f"missing {miss}")
+    c11a = "\n".join(section(T["contract"], r"^## 11a\.", r"^## "))
+    r19 = next((l for l in T["power"] if l.startswith("| R19 |")), "")
+    for nm, txt, keys in (("contract §11a", c11a, ["E_VBUS = 0.23 V", "16.85 V", "105 kΩ / 5.00 kΩ", "FW-VBUS-BURST"]),
+                          ("power R19", r19, ["E_VBUS 0.23 V", "16.85 V", "105 kΩ / 5.00 kΩ"]),
+                          ("bench P-CHGINH", chg, ["0.23 V", "16.85 V", "16.70 V", "17.0 V"]),
+                          ("parts §21", p21, ["E_VBUS", "0.23 V", "16.85 V"])):
+        miss = [k for k in keys if k not in txt]
+        check(f"6b CH1 values in {nm}", not miss, f"missing {miss}")
+    r20 = next((l for l in T["power"] if l.startswith("| R20 |")), "")
+    hu12 = rows.get("HU12", {}).get("contract", "")
+    for nm, txt, keys in (("contract §11a", c11a, ["8.37 V min, 8.90 V nom, 9.78 V max", "E_VAC = 0.53 V",
+                                                   "7.84–10.31 V", "V_AC_pk = 22 × V_CH0,max + 1.475 V"]),
+                          ("contract HU12", hu12, ["7.84–10.31 V", "8.37–9.78 V", "E_VAC 0.53 V"]),
+                          ("power R20", r20, ["8.37–9.78 V", "E_VAC 0.53 V", "7.84–10.31 V", "1.475 V"]),
+                          ("bench P-PFB (h)", pfb, ["8.37–9.78 V", "7.84–10.31 V", "E_VAC 0.53 V"]),
+                          ("parts §21", p21, ["8.37–9.78 V", "E_VAC 0.53 V", "7.84–10.31 V"]),
+                          ("model round5.out.md", model, ["8.37 V min", "9.78 V max", "E_VAC = 0.53 V", "7.84-10.31 V"])):
+        miss = [k for k in keys if k not in txt]
+        check(f"6e PFB band / CH0 dead-band values in {nm}", not miss, f"missing {miss}")
+    m7 = re.search(r"PFB band (\d+\.\d+)-(\d+\.\d+) V widened by E_VAC (\d+\.\d+) V", model)
+    m7b = re.search(r"dead band on the measured V_AC_pk: (\d+\.\d+)-(\d+\.\d+) V", model)
+    check("6f dead band = PFB band ± E_VAC (model arithmetic)",
+          m7 and m7b and abs(float(m7.group(1)) - float(m7.group(3)) - float(m7b.group(1))) < 0.006
+          and abs(float(m7.group(2)) + float(m7.group(3)) - float(m7b.group(2))) < 0.006,
+          f"{m7.group(0) if m7 else "?"} / {m7b.group(0) if m7b else "?"}")
+    m = re.search(r"CC_V_BUS_ABOVE_LL = (\d+\.\d+) \+ (\d+\.\d+) = (\d+\.\d+) V", c11a)
+    check("6c CH1 arithmetic V_LL band top + E_VBUS = CC_V_BUS_ABOVE_LL",
+          m and abs(float(m.group(1)) + float(m.group(2)) - float(m.group(3))) < 0.005, m.group(0) if m else "not found")
+    bt = section(T["contract"], r"^\| Term \| Basis \| mV at V_bus", r"^\s*$")
+    vals = [float(cells(r)[2]) for r in table_rows(bt) if re.match(r"^\d+(\.\d+)?$", cells(r)[2] if len(cells(r)) > 2 else "")]
+    tot = re.search(r"\*\*(\d+) → E_VBUS = (\d\.\d+) V\*\*", c11a)
+    check("6d CH1 budget terms sum to the stated linear sum and E_VBUS",
+          tot and vals and abs(sum(vals) - float(tot.group(1))) <= 1.0 and abs(float(tot.group(1)) / 1000 - float(tot.group(2))) < 0.005,
+          f"sum {sum(vals):.1f} mV over {len(vals)} terms vs {tot.group(1) if tot else '?'}")
+
+    # 7. stale strings
+    scopes = {"contract": T["contract"], "power": T["power"], "bench": T["bench"], "buffer": T["buffer"],
+              "parts §18.11": section(T["parts"], r"^### 18\.11 ", r"^##+ "),
+              "parts §20": section(T["parts"], r"^## 20\. ", r"^## "),
+              "parts §21": section(T["parts"], r"^## 21\. ", r"^## ")}
+    for name, lines in scopes.items():
+        hits = [f"{s!r}: {ln.strip()[:80]}" for ln, cx in ctx_units(lines) for s in STALE
+                if s in ln and not MARK.search(cx)]
+        check(f"7 no live withdrawn values in {name}", not hits, "; ".join(hits[:4]))
+    hits = [f"{s!r}: {ln[:60]}" for ln in T["bom"] for s in STALE if s in ln and not MARK.search(ln)]
+    check("7 no live withdrawn values in bom", not hits, "; ".join(hits[:4]))
+    return res
+
+
+def plant(T, key, start, old, new):
+    T2 = copy.deepcopy(T)
+    for i, ln in enumerate(T2[key]):
+        if ln.startswith(start) and old in ln:
+            T2[key][i] = ln.replace(old, new)
+            return T2
+    raise SystemExit(f"negative control could not plant: {key} {start} {old!r}")
+
+
+def dup_row(T, key, start):
+    T2 = copy.deepcopy(T)
+    i = next(i for i, ln in enumerate(T2[key]) if ln.startswith(start))
+    T2[key].insert(i + 1, T2[key][i])
+    return T2
+
+
+def main():
+    T = load()
+    res = run_checks(T)
+    print("# consistency.py output (Gate 2a delta round 5, finding 4)\n")
+    print("Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tables; per-ID semantic "
+          "number+unit checks between the contract row, the parts copy and the tagged bench clause (curated required "
+          "values plus a bench-subset-of-contract rule with a named allow-list); the DU3 legal set parsed and compared; "
+          "envelope and CH1 numbers matched in the contract, power delta, bench, parts §21 and the model output; CH1 "
+          "arithmetic; withdrawn values as live text. **Not covered:** prose outside these rows and sections, values "
+          "written in words, whether any number is physically right (that is the model and the review), and "
+          "documents not listed in F. A PASS is not an engineering review.\n")
+    print("| # | Check | Result | Detail |\n|---|---|---|---|")
+    for i, (n, ok, d) in enumerate(res, 1):
+        print(f"| {i} | {n} | {'PASS' if ok else 'FAIL'} | {str(d).replace('|', '/')} |")
+    nf = sum(1 for _, ok, _ in res if not ok)
+    print(f"\n**{len(res) - nf} PASS, {nf} FAIL.**\n")
+
+    print("## Negative controls (planted contradictions; each must FAIL)\n")
+    NEG = [
+        ("DU3-style: bench runs 2 × 6 ms as legal", plant(T, "bench", "| P-QB4", "**DU3:** run each pattern of the DU3 legal set (",
+                                                         "**DU3:** run each pattern of the DU3 legal set (2 × 6 ms, ")),
+        ("bench DU8 gap 3 ms vs contract 1 ms", plant(T, "bench", "| P-QB4", "**DU8:** EN gap ≤ 1 ms", "**DU8:** EN gap ≤ 3 ms")),
+        ("bench DU5 service bound 150 ms", plant(T, "bench", "| P-QB4", "≥ 100 ms and ≤ 110 ms", "≥ 100 ms and ≤ 160 ms")),
+        ("DU7 tag removed from bench", plant(T, "bench", "| P-QB4", "**DU7:** repeat", "repeat")),
+        ("duplicate HU3 row in the contract", dup_row(T, "contract", "| HU3 |")),
+        ("DU10 present but DU1 missing", plant(T, "contract", "| DU1 |", "| DU1 |", "| DUx |")),
+        ("contract HU13 deadline 20 s", plant(T, "contract", "| HU13 |", "origin + 10 s**", "origin + 20 s**")),
+        ("live 45.7 J in contract §11", plant(T, "contract", "| **Fault protection", "≤ 49.5 J, inside", "≤ 45.7 J, inside")),
+        ("CH1 16.72 V in contract §11a", plant(T, "contract", "| 1 | V_bus", "= 16.85 V", "= 16.72 V")),
+        ("HU12 dead band 8.37–9.78 V without E_VAC", plant(T, "contract", "| HU12 |", "dead band 7.84–10.31 V", "dead band 8.37–9.78 V")),
+        ("HU13 deadline 20 s in contract and parts (bench left at 10 s)",
+         plant(plant(T, "contract", "| HU13 |", "origin + 10 s", "origin + 20 s"), "parts", "| HU13 |", "origin + 10 s", "origin + 20 s")),
+        ("parts register copy drifts", plant(T, "parts", "| **H-RS**", "τ_T ≤ 20 s", "τ_T ≤ 30 s")),
+    ]
+    print("| Control | Checks failing | Caught |\n|---|---|---|")
+    ok_all = True
+    for nm, T2 in NEG:
+        f = [n for n, ok, _ in run_checks(T2) if not ok]
+        caught = bool(f)
+        ok_all &= caught
+        print(f"| {nm} | {'; '.join(f[:3]) or 'none'} | {'yes' if caught else '**NO**'} |")
+    print(f"\n**Negative controls: {'all caught' if ok_all else 'NOT all caught'}.**")
+    sys.exit(1 if (nf or not ok_all) else 0)
+
+
+if __name__ == "__main__":
+    main()

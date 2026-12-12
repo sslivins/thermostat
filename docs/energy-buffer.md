@@ -1,5 +1,16 @@
 # Line-draw cap, UI energy buffer and screen sleep (issue #6, electronics) v0.6
 
+**v0.6a note (delta round 5).** parts-selection v0.9c §21 supersedes the
+notes below where they conflict. Hold-up states are now **HU1–HU14**
+(HU13 cross-check deadline, HU14 HA cause and automatic recovery).
+**FW-L5-WAKE (DU5) uses VBR_OK**, the U95 output copied through 1 kΩ to
+74HC165 byte 1 bit 6 (1 at V_BR ≥ 3.22 V rising, 0 below 3.17 V): BL_EN
+and radio start at the first 10 ms poll ≥ 100 ms after branch enable that
+reads VBR_OK = 1 (service ≤ 110 ms); a 150 ms timeout releases radio under
+DU3, holds BL_EN and reports UI_BR_NOT_READY. The DU3 legal set (1 × 5,
+2 × 5, 1 × 6, 6 + 4, 4 + 6 ms) is the one traffic rule; 2 × 6 ms is
+stress-only. DU9 applies for the rest of the session.
+
 **v0.6 note (delta round 4).** **parts-selection v0.9b §20 supersedes the
 v0.5 and v0.4 notes below where they conflict.** The degraded-UI rules are
 stated once as **DU1–DU10** (contract §11b) and the hold-up states as
@@ -142,7 +153,7 @@ U91 INA186A3 (R_TOT, gain 100) → U92 OPA388 vs VREF divider (and the foldback,
 | Q90 | Nexperia PMV27UPEAR (−20 V P-FET, SOT-23) [datasheet not retrieved] | Throttle pass element. It starves **only the branch**. Worst dissipation 0.207 W. |
 | U90 | TI TPS2553DBVR | Branch switch. EN = ¬SHED ∧ RUN_ON_AC. Reverse blocking. R_ILIM **76.8 kΩ** (v0.2; was 73.2 kΩ): 303/345/392 mA (SLVS841G eq. 1–3). This is the single-fault backstop if Q90 shorts or the loop opens. |
 | U93 | TI BQ25173DSGR | Linear supercapacitor charger. R_ISET 2.00 kΩ → 135/150/165 mA (K_ISET 270/300/330 AΩ). Float set by FB (0.8 V ±1 %) to **2.50 V** (2.470–2.530 V). Charges from 0 V. R_ON 1.45 Ω max (SLUSDY6). |
-| U95 | TI TLV7011DCKR | Charge enable on V_BR: on at 3.22 V, off at 3.17 V. The charger runs only when the branch has headroom above the boost output, so the charger and the boost never run together. |
+| U95 | TI TLV7011DCKR | Charge enable on V_BR: on at 3.22 V, off at 3.17 V. The charger runs only when the branch has headroom above the boost output, so the charger and the boost never run together. **v0.6a: the same output, through 1 kΩ, is VBR_OK on 74HC165 byte 1 bit 6 (DU5 wake-ready input).** |
 | U94 | TI TPS61021ADSGR + L90 Coilcraft XFL4020-102MEC (1 µH) | Store → V_BR boost at **3.00 V** (band 2.919–3.106 V including the PFM offset; VREF 775–815 mV, SLVSDM0). Input 0.5–4.4 V; start-up ≥ 0.9 V. |
 | U96 | TI TLV7011DCKR | BUF_LOW: boost off below a store voltage of 1.00 V. |
 | C90 | Store (S5 recommended, §6) | UI energy only. It never feeds V_SYS or the hold-up path. |

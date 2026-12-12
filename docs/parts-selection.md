@@ -1,4 +1,4 @@
-# Parts selection v0.9b (Gate 2a)
+# Parts selection v0.9c (Gate 2a)
 
 Status: **proposed** (hw-electronics, issue #3). Baseline: `main` @ 0befcca
 (power-architecture v7.6, architecture, bench-plan v8.6, control-spec
@@ -8,11 +8,23 @@ not change any Gate 1 decision itself; where a real part conflicts with
 one, the conflict is listed in §12 as a question for the lead, and the
 v0.4 proposed Gate 1 changes are G1–G6 in §14.
 
+v0.9c changes from v0.9b (f4cbd2a): **delta round 5 (#3 7642711813,
+five findings), mechanical concept v1.4 (a7a8ff3) and firmware Q-FW-50 /
+Q-FW-52, §21.** O18 worst case by optimiser plus firing-threshold seeding
+(fired minimum 4.32 In full-wave / 3.55 In half-wave, fired residual
+49.5 J), thermal envelope through cutoff and afterheat including the
+crowbar-fails path (τ_T ≤ 20 s); VBR_OK wake-ready input and one DU3
+traffic rule; HU13 deadline origin and HU14 cause and recovery;
+semantic consistency check with planted contradictions; PFB_OK
+pull-down 10 kΩ with datasheet leakage margins and the ROM recovery path
+(ruling 6); CH1 E_VBUS 0.23 V (CC_V_BUS_ABOVE_LL 16.85 V); PFB band and
+V_AC dead band 7.84–10.31 V; 560 µF footprint dropped.
+
 v0.9b changes from v0.9a (2530fa1): **delta round 4 (#3 7641717597)
 and mechanical concept v1.3 (ed177e2), §20.** O18 residual R_S feed
 during crowbar clearing and the TCO1 safe operating window (§20.1);
 HOLD_TRIP charge = MODE; one degraded-UI table DU1–DU10 (§20.2) and one
-hold-up table HU1–HU12 (§20.3), identical in contract §11b/§11c; §18.11
+hold-up table HU1–HU12 (§20.3; v0.9c: HU1–HU14), identical in contract §11b/§11c; §18.11
 is now a byte-identical copy of contract §12a with a scripted check
 (§20.4); mechanical v1.3 accepted (§20.5). New firmware rule
 FW-L5-WAKE radio quiet (DU5). PFB_OK becomes an MCU status input through
@@ -3062,7 +3074,7 @@ is the lead's.
 | — | Charge inhibit at low line (CHG_INH) | enter: bus valley < **17.0 V** for 1 s; exit: valley > **17.4 V** for 10 s (firmware); hardware SHED at the V_LL band dominates | §18.5 |
 | — | Cell admission / off (measured) | **2.420 V** ready (3 admission samples, CHG_INH asserted ≥ 150 ms) / **2.338 V** off; true floor 2.292 V (v0.9; I·R at I_CHG +20 %) | §19.3 |
 | — | R_S protection (O18) | Crowbar **ahead of R_S**, floating, own bridge, R_CB 0.5 Ω; self-contained normally-fire protection domain; body-filtered R_S ≤ 1.4 W before any trip; no finite time/energy bound in or near the band. **v0.9a (§19.9, lead Q3): passive thermal cutoff TCO1 in series with R_S (between the crowbar node and R_S), body coupled to the R_S body under one sleeve: T_S < T_a + ρ(Tf − T_a), T_pl < T_a + ρ_pl(Tf − T_a) for any fault, independent of the crowbar; Tf class 98 °C (110 °C fallback) by the §19.9 selection rule** | §19.1, §19.9 |
-| — | PFB defaults | 100 kΩ pull-down on PFB_OK, pull-up on U99 out; MODE = 1 is auto; timer on AC_FAIL ∨ ¬PFB_OK only | §19.3 |
+| — | PFB defaults | 100 kΩ pull-down on PFB_OK (**v0.9c: 10 kΩ, §21.5; 100 kΩ withdrawn**), pull-up on U99 out; MODE = 1 is auto; timer on AC_FAIL ∨ ¬PFB_OK only | §19.3 |
 | — | BT1 acceptance | **C_eff ≥ 7.8 F, R_path ≤ 0.25 Ω** at 0 °C after aging | §18.3 |
 
 **Withdrawn values.** Don't use any of these. Where they appear in
@@ -3417,20 +3429,20 @@ These hold fabrication. The Gate 2b schematic review must close each one.
 | Hold | Accept when (verbatim from the reviewer) | Annotation (hw-electronics; not part of the clause) |
 |---|---|---|
 | **#3-1** PFB pin level | "show the real output polarity/inversion and fail-off defaults in a pin-level diagram, including exact AC sense/ground/diode connections and isolation from ACS; establish an admissible C-open residual envelope and bounded one-shot timing over parts, supply and temperature. P-PFB/P2/P3/P3b/P7 must test the actual timeout/cut chain with ACS stuck present, including boot and return, and distinguish timing from the last qualifying edge versus the initiating loss. Keep 560 µF DNP." | v0.9: PFB default bias (PFB_OK pull-down, U99 pull-up) and the truth table are fixed at Gate 2a (parts-selection §19.3). v0.9b: HOLD_TRIP charge = MODE = ¬RUN_ON_AC (§20.1); hold-up states in contract §11c. Pin level stays here. |
-| **#3-2** F-a coordination | "retain F-a but show temperature-aware total clearing and non-clearing partial-fault coordination for bridge, resistor, fuse and fixture over the supported source range, using maker-backed bounds or qualified evidence, and recalculate normal/fault/inrush stresses for the ruled VA envelope. Define safe time/temperature limits before P-FUSE; damage is not a stop criterion. Keep Q-E21 and authorized bench evidence as explicit holds." | v0.9: no fault test before qualified stop limits; 200 °C withdrawn (§19.1). v0.9b: residual R_S feed during crowbar clearing over the full range (E_res ≤ 45.7 J; latent ≤ 488 J / 120 s; ≤ 2.37 W indefinitely to TCO1) and the TCO1 safe operating window (round4 §1, §2; parts-selection §20.1). SCR and crowbar-bridge stress, FST breaking capacity and total clearing I²t join H-RS. |
+| **#3-2** F-a coordination | "retain F-a but show temperature-aware total clearing and non-clearing partial-fault coordination for bridge, resistor, fuse and fixture over the supported source range, using maker-backed bounds or qualified evidence, and recalculate normal/fault/inrush stresses for the ruled VA envelope. Define safe time/temperature limits before P-FUSE; damage is not a stop criterion. Keep Q-E21 and authorized bench evidence as explicit holds." | v0.9: no fault test before qualified stop limits; 200 °C withdrawn (§19.1). v0.9c: R_S band envelope over the whole fault range and every crowbar state, from an optimiser plus vertex and firing-threshold seeding (A ≤ 2.37 W indefinite; B ≤ 489 J / 120.1 s; C ≤ 87 J; D ≤ 167 J; E ≤ 56 J; fired residual ≤ 49.5 J, fired ≥ 3.55 In half / 4.32 In full), the thermal envelope with afterheat and the crowbar-fails-to-fire path (T_S ≤ 192 °C, T_TCO ≤ 162 °C, PL1 ≤ 104 °C shielded) and the TCO1 window (I²t ≤ 57 A²s, break ≤ 4.24 A, τ_T ≤ 20 s) (round5 §1, §2b, §2c; parts-selection §21.1). The v0.9b round-4 figures (45.7 J, 488 J, staircase peaks) are superseded. SCR and crowbar-bridge stress, FST breaking capacity and total clearing I²t join H-RS. |
 | **#3-4** contacts / removal | "tie lead time to the inspectable contact/assembly geometry and specified removal envelope, hold P-BODY/W5 with no unsupported break-under-load credit, and resolve the actual no-WDO reset/ARM/witness behavior in the common truth table." | No superseded limit. |
 | **#3-6** drawing fit | "inspect matching electronics/mechanical drawings for Eaton worst-case length/diameter/retention, moved boss, AC05-CS, screw/tool access, mated antenna route and thermal/sensor distances. Retain exact FFC orientation, NHD LED-edge, ST7701SN flip/touch and module boot/flash qualification holds; mark no unverified alternate as build-qualified." | P40 table in contract §2 (mechanical v1.3 @ ed177e2: F11 shift, F6, B17); fit items remain here. |
 | **#6-1** load/phase, FW-TX1 | "demonstrate ≤5.40 VA across cold start and returns, including longer dropouts, or take the counterexample back to the lead for an explicit new ruling. Make the first second a pass/fail test; enforce ≤3.25 VA in each subsequent sliding 200 ms terminal window from both events. Bound the legal load/phase combinations and attach enforceability evidence for FW-TX1, including exempt-priority traffic; keep P1 measured margin and its ruled fallback separate." | Superseded limit: ≤5.40 VA is replaced by the ruled 16/17 VA first-second envelope and ≤3.25/5.1 VA from 1 s. Still open: load/phase enumeration, the bridge-drop sensitivity (16.024 VA at 0.5 V, §19.4) and FW-TX1 enforceability. |
 | **#6-3** isolation transitions | "provide exact pin-level default and transition paths, show how cutoff drives isolation and MODE during normal loss and ACS-stuck loss, and bound both directions through power-down, reset, return and the specified faults, including charger/boost and gate behavior. Carry timed, numeric leakage/rail/energy criteria in P-BUF5 and prove no BT1 reserve debit beyond the recalculated allowance (#3 finding 3)." | v0.9: 0.68 W charger/boost overlap is an estimate [E], not a bound; worst overlap and transitions belong here (§19.6). The 84 mJ bulk-only draw is an objective. v0.9b: every MODE = 1 episode charges HOLD_TRIP (§20.1). |
-| **#6-4** 0 V recovery | "apply the ruled floor and no-flicker criterion at the cover, including mandatory traffic, or obtain an explicit, quantified exemption for urgent-TX blanking and its recovery behavior. Bound the actual branch/LED/charger equilibrium and worst-case 0 V recovery with measured acceptance criteria and all admitted traffic; include the fallback setting if retained." | Superseded: urgent-TX blanking is designed out (UI_CHG_INH, FW-L5-RADIO, FW-L5-WAKE, C_VBR), not exempted. v0.9b: one degraded-UI table DU1–DU10 (contract §11b); measured acceptance stays here and in P-QB4. |
-| **#6-5** ADC acquisition | "define valid depletion/disconnection handling, fail-off for existing and new calls with true-OCV/delay margins, and prove acquisition/error, bounded recovery and no chatter under charger/TX/reset/return. Reconcile P-CHGINH and the remaining 18.0 V text with L4 and the state table; keep hardware inhibits dominant." | v0.9b: one hold-up table HU1–HU12 (contract §11c): admission dwell ≥ 400 ms (τ 75 ms), open cell ≤ 1.04 V, stale > 10 s, FW-CELL-MODE, cross-check expiry. The 18.0 V text is withdrawn (L4: V_LL 16.5 V). |
+| **#6-4** 0 V recovery | "apply the ruled floor and no-flicker criterion at the cover, including mandatory traffic, or obtain an explicit, quantified exemption for urgent-TX blanking and its recovery behavior. Bound the actual branch/LED/charger equilibrium and worst-case 0 V recovery with measured acceptance criteria and all admitted traffic; include the fallback setting if retained." | Superseded: urgent-TX blanking is designed out (UI_CHG_INH, FW-L5-RADIO, FW-L5-WAKE, C_VBR), not exempted. v0.9b: one degraded-UI table DU1–DU10 (contract §11b); v0.9c: VBR_OK wake input (DU5) and the DU3 legal set as the one traffic rule; measured acceptance stays here and in P-QB4. |
+| **#6-5** ADC acquisition | "define valid depletion/disconnection handling, fail-off for existing and new calls with true-OCV/delay margins, and prove acquisition/error, bounded recovery and no chatter under charger/TX/reset/return. Reconcile P-CHGINH and the remaining 18.0 V text with L4 and the state table; keep hardware inhibits dominant." | v0.9b: one hold-up table HU1–HU12 (contract §11c): admission dwell ≥ 400 ms (τ 75 ms), open cell ≤ 1.04 V, stale > 10 s, FW-CELL-MODE, cross-check expiry. v0.9c: HU1–HU14 (HU5 acquisition and expiry cases, HU13 deadline, HU14 HA cause and automatic recovery); CH1 error budget E_VBUS 0.23 V (§11a). The 18.0 V text is withdrawn (L4: V_LL 16.5 V). |
 | **#6-6** as-built thermal/energy | "link the rated/end-of-life energy and local thermal/tolerance assumptions to the as-built geometry and test conditions, including simultaneous loads and the actual fallback envelope if used. Keep 19.5 mm slot, retention, boss/clearance and thermal separation as mechanical acceptance items, and keep full UX/TH2 traces as later evidence rather than calling the model a physical pass." | No superseded limit; the 1.232 W fallback envelope is ≥ 258 s to V_RES (§19.6). |
 
 Other holds (no reviewer clause; a lead clause where one is given):
 
 | Hold | Subject and Accept when |
 |---|---|
-| **H-RS** | Pin-level R_S protection domain: differential true-RMS² sensing across R_S with the error budget (1.03–1.37 W), passive replica memory, aux LDO from the crowbar bridge, normally-fire gate with Q_H hold-off and its power-up ordering, R_CB and crowbar bridge surge ratings (SCR and D22–D25 not claimed to survive a clearing event; failure modes inside the envelope, parts-selection §20.1), FST breaking capacity (prospective ≤ 31.0 A rms at 33 VAC) and total clearing I²t, verified MPNs; qualified R_S / plastic stop limits before any P-FUSE or P-RS fault test (required enclosure material rating, Q-E21); P-RS cooling-curve check of d ln u/dt ≥ −1/τ_r. **TCO1** MPN, Tf/Th, I_r ≥ 2.5 A AC, U_r ≥ 50 VAC, fusing I²t > F1 clearing I²t, sleeve; measured k_T, ρ, ρ_pl (P-RS (f)) inside the round4 §2 window. **Accept when (lead, #3 7641486846, Q5): "no false fire across 17.5-33 VAC, power-up and AC return including 1-1000 ms dropouts and bounce, at both temperature extremes."** |
+| **H-RS** | Pin-level R_S protection domain: differential true-RMS² sensing across R_S with the error budget (1.03–1.37 W), passive replica memory, aux LDO from the crowbar bridge, normally-fire gate with Q_H hold-off and its power-up ordering, R_CB and crowbar bridge surge ratings (SCR and D22–D25 not claimed to survive a clearing event; failure modes inside the envelope, parts-selection §20.1), FST breaking capacity (prospective 29.5 A rms fired / 66 A hard short [E] at 33 VAC) and total clearing I²t, F1 thermal memory (round5 §2c model [E]), AC05 short-time capability, crowbar V_FIRE max (≤ 12 V assumed) and R_CB, verified MPNs; qualified R_S / plastic stop limits before any P-FUSE or P-RS fault test (required enclosure material rating, Q-E21); P-RS cooling-curve check of d ln u/dt ≥ −1/τ_r. **TCO1** MPN, Tf/Th, I_r ≥ 2.5 A AC, U_r ≥ 50 VAC, fusing I²t > F1 clearing I²t, sleeve; measured k_T, ρ, ρ_pl and τ_T ≤ 20 s (P-RS (f)) inside the round5 §2b window; TP-PL1–4 inside the P-RS (f) limits. **Accept when (lead, #3 7641486846, Q5): "no false fire across 17.5-33 VAC, power-up and AC return including 1-1000 ms dropouts and bounce, at both temperature extremes."** |
 | **H-L5c** | **Accept when (lead, #3 7641486846, Q2): "the modelled margin is re-proven with the real worst PPDU and beacon/DTIM RX timing, with no shed at an empty store."** Interim rule: one PPDU ≤ 6 ms (DU3; round3 §6, round4 §3). |
 | **H-L5a** | IDF on the ESP32-S31 provides, and the degraded-session code uses: Wi-Fi max TX power (`esp_wifi_set_max_tx_power`), 11b rates off (`esp_wifi_config_11b_rate`), HT20 (`esp_wifi_set_bandwidth`), BLE and 802.15.4 TX power setters. If any is missing, use option 2 (16 dBm all radios); if 11b cannot be disabled, P-QB4 measures 11b peak current at the cap before release. Enforceability of DU3 and DU5 (block and window rule, RX/scan/beacon counted, wake radio quiet; modem-sleep listen interval/DTIM). |
 | **H-L5b** | Pin-level re-arm path: TPS61169 CTRL shutdown delay (SNVSA40B) > 20 µs pulse; TPS61021A EN restart and TPS2553 turn-on times (SLVSDM0, SLVS841G); EN gap (boost and LED CTRL both low) ≤ 1 ms (DU8); C_VBR ≥ 470 µF effective (1000 µF design) so V_BR stays ≥ TPS61169 V_IN min (2.70 V [verify]) at zero store (DU7); UI_CHG_INH pin level (U100 into BQ25173 /CE); P-QB4 photodiode shows no blank through a forced shed and re-arm. |
@@ -3439,7 +3451,7 @@ Other holds (no reviewer clause; a lead clause where one is given):
 | O19 | F1 local derating; clips vs pigtail. |
 | O21 | Taoglas FXP73 drawing dimensions. |
 | O22 | U.FL mirror and mated height. |
-| **H-PFBIO** | PFB_OK MCU input (lead #5 7642559615, Q-FW-49): GPIO assignment. The §14.7 map has 0 spare GPIO. Proposal: move RECOVERY_BTN (GPIO57, non-safety, polled) to 165 byte 1 bit 5 and put PFB_OK on GPIO57 through U101; fallback PFB_OK on 165 bit 5 (polled, no GPIO) only if the lead accepts a non-GPIO read. Close when the S31 pin map names a non-strapping GPIO with no JTAG/USB/LCD function, hw-firmware confirms the HAL bit, and P-PFB (f) passes. |
+| **H-PFBIO** | PFB_OK MCU input (lead #5 7642559615, Q-FW-49): GPIO assignment. The §14.7 map has 0 spare GPIO. Proposal: move RECOVERY_BTN (GPIO57, non-safety, polled) to 165 byte 1 bit 5 and put PFB_OK on GPIO57 through U101; fallback PFB_OK on 165 bit 5 (polled, no GPIO) only if the lead accepts a non-GPIO read. Close when the S31 pin map names a non-strapping GPIO with no JTAG/USB/LCD function, hw-firmware confirms the HAL bit, and P-PFB (f) passes. **Lead ruling 6 (#3 7642678566): RECOVERY_BTN moves to 165 bit 5 only if recovery is app-level; the ROM BOOT strap (GPIO61, 10 kΩ pull-up, pulled low on the TC2030 header), the TC2030 UART0 programming path and USB Serial-JTAG download (GPIO33/34) stay unchanged, so recovery works with an unhealthy or non-booting app. Also close when P-PFB (g) shows ROM download entry and a reflash from an image whose app fails to boot.** |
 
 The Fix-now parts of #3-1, #3-3, #3-4, #3-7, #6-3 and #6-5 are in
 §18.1–§18.5. O20 is closed by the contract (J3/J4 under the panel). O18
@@ -3539,7 +3551,7 @@ the band.
 |---|---|---|
 | < 1.0 W | no trip | indefinitely ≤ 1.0 W (≤ 20 % of the 5 W rating) |
 | 1.0–1.4 W | may trip | **thermal: body-filtered ≤ 1.4 W indefinitely** (28 % of rating; +45 K [E]) |
-| > 1.4 W | trips (66.5 s at 1.40 W, 4.2 s at 4.07 W, 0.1 s at the 33 VAC bolted 125 W) | body-filtered ≤ 1.4 W before the trip; then F1 clears at the crowbar current with a residual R_S feed (v0.9b §20.1: E_res ≤ 45.7 J, ≤ 5.97 W body-filtered; the round-3 zero-current claim is withdrawn) |
+| > 1.4 W | trips (66.5 s at 1.40 W, 4.2 s at 4.07 W, 0.1 s at the 33 VAC bolted 125 W) | body-filtered ≤ 1.4 W before the trip; then F1 clears at the crowbar current with a residual R_S feed (v0.9b §20.1 figures E_res 45.7 J / 5.97 W are superseded by the v0.9c band envelope, §21.1; the round-3 zero-current claim is withdrawn) |
 
 **Minimum clearing current with the crowbar fired (round3 §2c). Superseded by §20.1 (round4 §1, full sweep): minimum 3.55 In half-wave at 17.5 VAC / 5.7 Ω (≤ 10 s); peak 44.7 A at 33 VAC / 0.5 Ω.** Round-3 table, F1 at
 its 5.2 Ω cold bound at 17.5 VAC, V_FIRE 9–12 V:
@@ -3678,8 +3690,8 @@ costs 0.035 J, so the 0.779 J reserve covers 22 sheds.
 
 **PFB (round3 §4).**
 - The SN74LVC1G123 Q is high-Z when unpowered (I_off, SCES586E), not
-  driven low. The design adds a **100 kΩ pull-down on PFB_OK** and a
-  **100 kΩ pull-up on the U99 output** into the HOLD_TRIP diode-OR, so
+  driven low. The design adds a pull-down on PFB_OK (**v0.9c: 10 kΩ 1 %, §21.5; the
+  100 kΩ value is withdrawn**) and a **100 kΩ pull-up on the U99 output** into the HOLD_TRIP diode-OR, so
   the unpowered state reads as loss (MISC9).
 - MODE = 1 is **auto** (boost from the cell when V_IN falls), not "buck
   forced". MODE = 0 is forced buck (charging).
@@ -3846,7 +3858,9 @@ empty store."
 
 Interim block rule: a radio-active block is ≤ 5 ms **or exactly one
 PPDU of ≤ 6 ms**. At most 2 blocks and ≤ 12 ms per 200 ms, gap ≥ 50 ms,
-no continuous RX or scan.
+no continuous RX or scan. (**Superseded by DU3, §20.2 / §21.2:** ≤ 10 ms
+per 200 ms with at most one block > 5 ms; 2 × 6 ms is a stress-only
+bound, never legal.)
 
 Margin (round3 §6) at 17.5 VAC / 4 Ω, F1 5.2 Ω, zero store, UI_CHG_INH,
 24 phases. Patterns are 1 × 6 ms and 2 × 6 ms at 50 and 95 ms gaps;
@@ -3880,7 +3894,7 @@ rule each beacon listen is a radio-active block like any other.
 - **MPN.** Stays under H-RS. Candidate families are listed in BOM X5
   [unverified].
 
-**Bound** (round3 §7). The coupling terms are measured at P-RS (f) and
+**Bound** (round3 §7). The coupling terms are to be measured at P-RS (f) and
 none is credited here:
 - k_T is the TCO1 rise per W of R_S power.
 - ρ is the R_S surface rise over the TCO1 rise.
@@ -4000,7 +4014,7 @@ plus 10 ms arcing [E].
 
 | Path | Result |
 |---|---|
-| Crowbar fired (full or half wave) | F1 always ≥ 2.1 In (min **3.55 In** half-wave at 17.5 VAC, 5.7 Ω, ≤ 10 s; full-wave min 4.52 In, ≤ 3 s). Residual P_RS ≤ 81.6 W (33 VAC half-wave bolted, ≤ 0.31 s). **E_res ≤ 45.7 J** (30 VAC / 5.7 Ω, half-wave, 15.2 W × 3.01 s). Body-filtered bound after the fire ≤ 1.4 + E_res/τ_r = **5.97 W** |
+| Crowbar fired (full or half wave) | **Superseded by §21.1 (v0.9c):** grid figures withdrawn (full-wave min 4.52 In → 4.32 In; E_res 45.7 J → 49.5 J; the 5.97 W body-filtered figure is withdrawn; the band envelope governs). Half-wave min 3.55 In and peak 44.7 A stand |
 | Latent crowbar (no fire), clearing | ≤ 4.07 W for ≤ 120 s (≤ 488 J) is the largest energy; ≥ 10 In ≤ 140 W for ≤ 0.31 s |
 | Latent crowbar, no clearing guarantee (< 2.1 In) | **≤ 2.37 W indefinitely** (swept 2.31 W): TCO1 domain |
 
@@ -4061,7 +4075,7 @@ crowbar).**
 | Current at opening | A ≤ 0.53 A, B ≤ 0.69 A, C ≤ 1.0 A rms (latent crowbar plus partial fault); D ≤ 2.5 A rms (opens during the ≤ 3 s pulse, latent double fault); E and F open after the pulse or after F1 has cleared (0 A) | round4 §2b: I = √(P / R_S) |
 | Rated current | **I_r ≥ 2.5 A AC** (raised from ≥ 1 A, §19.9) | D row |
 | Short-time carry | ≤ 4.24 A rms for ≤ 0.31 s (≥ 10 In, R_S-limited: 33 / 7.79 Ω) | E row |
-| I²t through TCO1 | ≤ 63 A²s latent (B: 488 J / 7.79 Ω); ≤ 5.9 A²s residual after a fire (45.7 J / 7.79 Ω) | round4 §1 |
+| I²t through TCO1 | **v0.9c: ≤ 57 A²s** over every path (round5 §2b; §21.1); the round-4 63 A²s / 5.9 A²s figures are superseded | round5 §1, §2b |
 | Th | ≥ 45 °C + k_T × 0.75 W | no nuisance |
 | Tf | 98 °C provisional, 110 °C fallback; lowest class that meets Th | §19.9 |
 | Coordination | F1 clears first on any bolted downstream fault (TCO1 must not open electrically) | H-RS |
@@ -4097,13 +4111,13 @@ One table, identical in contract §11b; P-QB4 tests each row by ID.
 |---|---|---|---|---|
 | DU1 | Session | Screen awake and CH13 V_STORE ≤ V_RES 1.06 V (measured): entered by a crossing from above while awake, or at wake with the store already below V_RES (DU5, DU7); ends when the screen sleeps; one level per session. Backlight fixed at 45 cd/m² (11.8 mA, `BL_DEG_MA`); no blanking on urgent TX; alerts and HA reports are never deferred | — | 45 cd/m² steady (≥ 1 s average); no blank: the 1 ms moving average never below 90 % of steady |
 | DU2 | Charging and admission | CHG_INH and UI_CHG_INH held for the whole session; no new call is admitted during the session; existing calls follow HU4–HU8; Q-W8 extends by the awake time | — | both inhibits held; no new call admitted |
-| DU3 | Radio window (FW-L5-RADIO) | In every sliding 200 ms window: ≤ 10 ms radio-active in total, ≤ 2 blocks, each ≤ 5 ms or exactly one PPDU ≤ 6 ms (interim, H-L5c), block starts ≥ 50 ms apart. TX, RX, scan and beacon listen all count. No BLE or 802.15.4 RX or scan overlapping an urgent TX burst. Legal: 1 × 5, 2 × 5, 1 × 6, 6 + 4, 4 + 6; 2 × 6 is not legal (bound only). FW-TX1 unchanged | worst legal (BLE 4 + 6, 1.232 W, 470 µF): bus margin +0.536 V, V_BR ≥ 2.808 V; 2 × 6 bound +0.510 V, 2.796 V | no LL_SHED with each legal pattern on each radio, RX included; V_BR ≥ 2.70 V |
+| DU3 | Radio window (FW-L5-RADIO; the one traffic rule for contract, firmware and P-QB4) | In every sliding 200 ms window: ≤ 10 ms radio-active in total, ≤ 2 blocks, block starts ≥ 50 ms apart; each block ≤ 5 ms, except that **at most one block per window may be longer than 5 ms, and that block is a single PPDU ≤ 6 ms** (interim, H-L5c). TX, RX, scan and beacon listen all count. No BLE or 802.15.4 RX or scan overlapping an urgent TX burst. **Legal set (exhaustive for P-QB4): 1 × 5, 2 × 5, 1 × 6, 6 + 4, 4 + 6 ms, at 50 ms and 95 ms start spacing. 2 × 6 ms is never legal**; it is a stress-only bound and is never run as a legal P-QB4 case. FW-TX1 unchanged | worst legal at the DU1 entry state (round4 §3: store at V_RES, BLE 4 + 6, 1.232 W, 470 µF): bus margin +0.536 V, V_BR ≥ 2.808 V; stress 2 × 6 +0.510 V, 2.796 V. Store empty, branch at line value (round5 §3c, a different case): worst legal +0.915 V, V_BR ≥ 2.929 V; stress 2 × 6 +0.895 V | no LL_SHED with each legal pattern on each radio, RX included; V_BR ≥ 2.70 V |
 | DU4 | Urgent-TX caps | Wi-Fi 17 dBm HT20 only, 802.11b off; 802.15.4 17 dBm; BLE 16 dBm; fallback 16 dBm on all radios if the IDF APIs are missing (H-L5a) | rows 299 / 310 / 340 mA (S31 v0.6 Table 5-5, typical) | measured peak ≤ 299 / 310 / 340 mA at the caps |
-| DU5 | Wake with an empty store and V_BR = 0 (FW-L5-WAKE) | U90 enabled at wake; BL_EN and all radio activity only when V_BR ≥ 3.00 V and ≥ 100 ms after branch enable | all pass with the quiet window (V_BR 3.300 V at t_LED; ≥ 2.840 V after); without it BLE 6 + 4 at C_VBR ≥ 800 µF sheds | no shed; no blank after BL_EN |
+| DU5 | Wake with an empty store and V_BR = 0 (FW-L5-WAKE) | U90 enabled at wake. **Ready input: VBR_OK** (U95 TLV7011 output, V_BR ≥ 3.22 V rising / 3.17 V falling, through 1 kΩ to 74HC165 byte 1 bit 6; §11a). With CH13 below BUF_LOW (1.10 V): BL_EN and all radio activity start at the first 10 ms 165 poll at or after 100 ms from branch enable that reads VBR_OK = 1, so **service ≥ 100 ms and ≤ 110 ms**. **Timeout 150 ms:** if VBR_OK is still 0, radio is released under DU3 (alerts and HA reports are not deferred further), BL_EN stays low until VBR_OK = 1, and UI_BR_NOT_READY is reported to HA (self-clearing when VBR_OK = 1). With the store at or above BUF_LOW the 100 ms quiet window alone applies | round5 §3a/§3b: VBR_OK ≤ 27.7 ms (1200 µF); service 100 ms; worst bus margin +0.893 V, V_BR ≥ 2.929 V after BL_EN; timeout path no shed (+0.893 V). The round-4 "BLE 6 + 4 at C_VBR ≥ 800 µF sheds without the quiet window" claim is withdrawn (no-quiet +0.247 V, no shed) | no shed; no blank after BL_EN; V_BR ≥ 2.70 V after BL_EN; service delay ≥ 100 ms and ≤ 110 ms; VBR_OK forced low: radio from 150 ms, BL_EN never, UI_BR_NOT_READY raised and cleared on release |
 | DU6 | Reserve | ≥ 0.779 J above the 1.02 V cut-off, held back only after a DU1 crossing (22 sheds at the 293 ms re-arm bound). A session that starts with the store already below V_RES has no reserve; DU7 governs | round3 §1 | V_STORE > 1.02 V through 10 forced sheds |
 | DU7 | Zero store | No shed and V_BR ≥ 2.70 V (TPS61169 V_IN min [verify]) with the store at 0 V; C_VBR ≥ 470 µF effective (1000 µF design, 800 µF at −20 %) | DU3 and DU5 rows at 470 and 800 µF | no LL_SHED from store 0 V |
 | DU8 | Re-arm at minimum C (FW-L5-REARM) | SHED cleared by a BL_EN low pulse ≤ 20 µs after LL_OK has been high 100 ms, within 150 ms (≤ 293 ms per shed); EN gap (boost and LED CTRL both low) ≤ 1 ms | 470 µF: 71 mV droop, V_BR ≥ 2.798 V; max gap 2.39 ms (4.07 ms at 800 µF); 3 ms fails at 470 µF | V_BR ≥ 2.70 V; no blank through 10 forced sheds |
-| DU9 | After a shed (FW-L5-REP) | One 5 ms block per 400 ms until re-armed | round3 §1 | no second shed |
+| DU9 | After a shed (FW-L5-REP) | One 5 ms block per 400 ms **for the rest of the session** (re-arm restores the backlight, not the DU3 window) | round5 §3c: +1.255 V, V_BR ≥ 2.999 V | no second shed |
 | DU10 | Set point | 1.30 W, contingency 1.232 W (L1-C); every DU row is modelled at both | both pass | run at the set point in use |
 
 ### 20.3 Hold-up state and transition table (finding 3)
@@ -4120,14 +4134,16 @@ degraded-awake is an overlay.
 | HU2 | Sample validity (FW-CELL-VALID) | A CH10 sample is valid only after MODE = 0 for ≥ 100 ms; samples during MODE = 1 or < 100 ms after it are MODE-invalid | round3 §3 |
 | HU3 | Admission sample, new call (FW-CELL-ADMIT) | CHG_INH asserted (Q_CELL open) ≥ 400 ms, then CH10; READY at ≥ 2.420 V measured on 3 admission samples, plus a valid HU5 cross-check. An open cell reads ≤ 1.04 V (τ 75 ms via 750 k; 1 µA Q_CELL leakage [verify] + 20 mV) → NOT_READY | round4 §4 |
 | HU4 | Running sample, existing calls | Running budget 46 mV; below 2.338 V measured → NOT_READY and existing outputs open (true floor 2.292 V) | §19.3 |
-| HU5 | Cross-check (open 750 k) | CH10 then CH2 in one scan (≤ 1 ms), Q_CELL closed, MODE = 0 ≥ 100 ms, \|Δ\| ≤ 60 mV. Valid while Q_CELL stays open with no MODE = 1 (≤ 4 mV leak in 600 s); expires on any MODE = 1 episode or after 600 s | round4 §4 |
-| HU6 | Invalid or stale samples | MODE-invalid: existing calls keep their state and are re-decided at the first valid sample (≤ 0.3 s after MODE returns to 0). Range-INVALID (outside 0–2.63 V), failed cross-check, or no valid sample for > 10 s with MODE = 0 → NOT_READY and existing outputs open | round4 §4 |
+| HU5 | Cross-check (open 750 k) | **Acquisition:** Q_CELL closed (CHG_INH released), MODE = 0 for ≥ 100 ms, then CH10 and CH2 in one scan (≤ 1 ms apart); pass if \|Δ\| ≤ 60 mV; one retry within ≤ 1 s. Valid while Q_CELL stays open with no MODE = 1 (≤ 4 mV leak in 600 s). **Expiry (each case):** (a) start of any MODE = 1 episode; (b) 600 s after acquisition; (c) a failed refresh (\|Δ\| > 60 mV after the retry, a scan error, or either channel range-INVALID); (d) reset. Expiry starts the HU13 deadline | round4 §4; round5 §4 |
+| HU6 | Invalid or stale samples | MODE-invalid: existing calls keep their state and are re-decided at the first valid sample (≤ 0.3 s after MODE returns to 0). Range-INVALID (outside 0–2.63 V) or no valid sample for > 10 s with MODE = 0 → NOT_READY and existing outputs open (a failed cross-check is HU13 case (d)) | round4 §4 |
 | HU7 | Repeated MODE = 1 (FW-CELL-MODE) | A second MODE = 1 episode that starts before a valid sample opens existing outputs at its start. Hardware: HOLD_TRIP charge = MODE accumulates across episodes and clears ARM at 1.30–1.60 s. Unobserved drain ≤ one hold-up episode (≤ 217 mV) | round4 §4, §5 |
-| HU8 | Cross-check refresh after MODE = 1 | Refresh within 10 s after MODE returns to 0. If CHG_INH must stay held (degraded-awake or low-line CHG_INH) and it can't refresh, existing outputs open at 10 s and return only as new calls | round4 §4 |
+| HU8 | Cross-check refresh after MODE = 1 | Refresh (HU5 acquisition) within 10 s after MODE returns to 0. Any reason it cannot refresh or the refresh fails (CHG_INH held for degraded-awake or low-line, failed check, scan error) is handled by HU13 | round4 §4; round5 §4 |
 | HU9 | Degraded-awake overlay | CHG_INH and UI_CHG_INH held; no new call admitted (DU2); existing calls under HU4–HU8 | lead #3 7640543824 (3) |
 | HU10 | READY recheck | HU3 availability sample every ≤ 10 s while READY | §19.3 |
 | HU11 | Low-line CHG_INH | Enter < 17.0 V valley for 1 s, exit > 17.4 V for 10 s; released while NOT_READY except in degraded-awake; hardware SHED and M18 dominate | §18.5 |
-| HU12 | PFB_OK status read (FW-PFB-READ; lead #5 Q-FW-49) | PFB_OK is MCU-readable on a GPIO through U101 (SN74LVC1G17, 1 kΩ series; §11a; pin H-PFBIO) and is a second loss source beside the AC cross-check. PFB_OK = 0 confirms a loss (LOST path, Q-FW-45). Skew allowed: at loss PFB_OK falls ≤ 63 ms after the last qualifying peak (LOWPK ≤ 22.08 ms); at return PFB_OK rises at the first qualifying peak, so the comparison is suspended until AC_OK has re-qualified. Outside that, PFB_OK and the AC cross-check disagreeing for > 100 ms is a sensing-inconsistency fault (outputs safe, installer-visible); this also catches a Q stuck high at the next real loss. Read only: RUN_ON_AC and HOLD_TRIP = MODE stay in hardware and do not depend on the read; a GPIO pull or misdrive cannot reach the PFB_OK node | lead #5 7642559615; §17.3 |
+| HU12 | PFB_OK status read (FW-PFB-READ; lead #5 Q-FW-49) | PFB_OK is MCU-readable on a GPIO through U101 (SN74LVC1G17, 1 kΩ series; §11a; pin H-PFBIO) and is a second loss source beside the AC cross-check. PFB_OK = 0 confirms a loss (LOST path, Q-FW-45). Skew allowed: at loss PFB_OK falls ≤ 63 ms after the last qualifying peak (LOWPK ≤ 22.08 ms); at return PFB_OK rises at the first qualifying peak, so the comparison is suspended until AC_OK has re-qualified. Outside that, PFB_OK and the AC cross-check disagreeing for > 100 ms is a sensing-inconsistency fault (outputs safe, installer-visible); this also catches a Q stuck high at the next real loss. **v0.9c (Q-FW-52): the V_AC_pk comparison uses the no-compare dead band 7.84–10.31 V** (PFB band 8.37–9.78 V ± E_VAC 0.53 V, §11a): V_AC_pk > 10.31 V for ≥ 55 ms expects PFB_OK = 1, V_AC_pk < 7.84 V for ≥ 63 ms expects PFB_OK = 0, no comparison inside the band. Read only: RUN_ON_AC and HOLD_TRIP = MODE stay in hardware and do not depend on the read; a GPIO pull or misdrive cannot reach the PFB_OK node | lead #5 7642559615; §17.3 |
+| HU13 | Cross-check deadline (FW-CELL-XC) | **Origin = the first HU5 expiry since the last valid cross-check**; later MODE = 1 episodes, retries and repeated expiries do not move it. If no valid cross-check by **origin + 10 s**: existing outputs open, NOT_READY, cause per HU14. Cases: (a) MODE = 1 expiry, refresh passes within 10 s → no action; (b) repeated MODE = 1 episodes inside the 10 s → origin unchanged, outputs open at origin + 10 s unless a refresh passes (HOLD_TRIP = MODE still clears ARM in hardware at 1.30–1.60 s accumulated, HU7); (c) 600 s age expiry → refresh within 10 s, else as (b); (d) failed refresh (\|Δ\| > 60 mV after the retry) → outputs open at once, XC_FAIL; (e) CHG_INH held (degraded-awake or HU11 low-line) blocks the refresh → outputs open at origin + 10 s, XC_BLOCKED_INH; (f) reset → NOT_READY (HU1), RESET | round5 §4 |
+| HU14 | Fault cause and automatic recovery (FW-CELL-REC; lead #3 7642678566 (2)) | When HU13 opens outputs, the cause **XC_EXPIRED** (cases b, c), **XC_FAIL** (d), **XC_BLOCKED_INH** (e) or **RESET** (f) is reported to HA as an installer-visible fault. **Recovery is automatic:** XC_BLOCKED_INH retries when the block clears (HU11 release or the degraded session ends); XC_EXPIRED and XC_FAIL retry every ≤ 10 s with MODE = 0; RESET starts at boot. Each retry is HU5 acquisition then HU3 admission (CHG_INH ≥ 400 ms + 3 samples; ≤ 2.3 s to READY). The fault clears in HA on READY. Outputs return only as new calls through READY and ARM, never during a degraded session (DU2) | round5 §4 |
 
 P-VCELL2 passes the open cell on a reading ≤ 1.10 V (bounded not-ready),
 not 0 V. The 84 mJ pre-MODE UI draw stays an unverified objective (#6-3).
@@ -4184,7 +4200,7 @@ x ≥ 4.5) is not needed.
 - **Ratings text brought to round4** (these rows still quoted round 3):
   X1 TS820 and X3 MBRS2H100 crowbar peak ≤ 44.7 A, prospective ≤ 31.0 A
   rms for ≤ 0.31 s at 33 VAC (was 25.8 A / 16.2 A rms); X5 TCO1
-  I_r ≥ 2.5 A AC, short-time 4.24 A ≤ 0.31 s, I²t ≤ 63 A²s latent
+  I_r ≥ 2.5 A AC, short-time 4.24 A ≤ 0.31 s, I²t ≤ 63 A²s latent (v0.9c: ≤ 57 A²s, §21.1)
   (was I_r ≥ 1 A, 3.81 A). The TS820 single-cycle I_TSM 73 A covers the
   44.7 A peak; the repeated-cycle surge over 0.31 s and MBRS2H100 I_FSM
   stay under H-RS [unverified]. Placeholder prices unchanged.
@@ -4240,17 +4256,17 @@ Ruling: expose PFB_OK as a HAL status bit, keep the AC cross-check as a
 second source; disagreement is a sensing-inconsistency fault; the pin is
 a Gate 2b hold. Electronics side:
 
-- **Path:** U98 Q (PFB_OK node, 100 kΩ pull-down) → **U101 SN74LVC1G17**
+- **Path:** U98 Q (PFB_OK node, 10 kΩ 1 % pull-down since v0.9c, §21.5) → **U101 SN74LVC1G17**
   (V_SYS, Schmitt, non-inverting) → 1 kΩ → S31 GPIO (input). Contract
   §11a lists it; §11c **HU12** gives the firmware rule.
 - **Why a buffer, not a direct GPIO tap.** The PFB_OK node is the
-  RUN_ON_AC AND3 input and its fail-safe default rests on a 100 kΩ
-  pull-down (U98 Q is high-Z unpowered, §19.3). A GPIO with an internal
+  RUN_ON_AC AND3 input and its fail-safe default rests on the PFB_OK
+  pull-down (U98 Q is high-Z unpowered, §19.3; 10 kΩ since v0.9c). A GPIO with an internal
   pull-up enabled at reset or by mistake would form a divider with that
   pull-down; with a ≈ 45 kΩ pull-up [S31 value unverified] the node sits
   near 2.3 V, i.e. "present" at the AND3 with the one-shot unpowered. A
   GPIO driven as an output would override Q outright. The buffer input
-  (±1 µA max, SCES351Y) moves the node by ≤ 0.1 V, below V_T− 0.89 V,
+  (superseded, v0.9c §21.5: the datasheet limits are I_I ± 5 µA and I_off ± 10 µA (SCES351Y §5.5), not ± 1 µA, and V_T− 0.89 V is not the AND3 limit; the summed margins against V_IL 0.8 V are in contract §11a PFB_OK) moves the node by ≤ 0.1 V, below V_T− 0.89 V,
   and nothing on the MCU side can reach the node. The 1 kΩ limits
   contention to ≤ 3.3 mA if the GPIO is ever driven.
 - **Truth table (§19.3) unchanged.** The read adds detection, not
@@ -4269,3 +4285,113 @@ a Gate 2b hold. Electronics side:
   and shows that a GPIO forced high, low or pulled up does not change
   RUN_ON_AC.
 - **Cost:** U101 +$0.17 parts at qty 10; all-in $390.41 at qty 10 (§20.6).
+
+## 21. Delta round 5 rework (v0.9c)
+
+Reviewer #3 7642711813 (five findings), lead rulings 7642678566, mech
+v1.4 (#4 7642794816) and firmware #5 (Q-FW-50 CH1, Q-FW-52 V_AC). Models:
+`hardware/power/round5.py` → `round5.out.md` (builder.mi, Docker
+python:3.12-slim). Calculations, not measurements. Contract §11, §11a,
+§11b, §11c and §12a are operative; §20.2, §20.3 and §18.11 are
+byte-identical copies, checked by `consistency.py`.
+
+### 21.1 O18 envelope (finding 1)
+
+- **Method.** No grid as the bound. Analytic band bound per F1 band
+  (P_RS ≤ (I_F1 at the band top)² × R_S,max, capped at V²/R_S,min), then
+  checked by a continuous optimiser: 7980 starts (7500 Latin hypercube +
+  480 vertex seeds) over V 17.5–33 VAC, R_src 0.5–5.7 Ω, R_F1 0–5.2 Ω,
+  V_FIRE 9–12 V, R_fault 0 / 0.01–1000 Ω / open, R_S 7.79–8.61 Ω, three
+  modes, plus 54 Nelder–Mead refinements. Points above the analytic
+  bound: 0.
+- **Knife-edge fix.** The optimiser missed the case where the crowbar
+  fires at the line peak (R_b = R_S + R_fault just above R_b* =
+  V_FIRE·R_th/(√2·V − V_FIRE)). A firing-threshold-seeded search now
+  covers it: **fired minimum 4.32 In full-wave, 3.55 In half-wave**
+  (optimiser 4.89 / 3.55, round-4 grid 4.52 / 3.55, withdrawn as the
+  minimum). Both stay ≥ 2.75 In, so the fired path is in bands C–E.
+- **Band envelope (operative):** A < 2.1 In 2.37 W indefinitely (TCO1
+  ends it); B 489 J (≤ 120.1 s); C 87 J (≤ 10.1 s); D 167 J (≤ 3.1 s);
+  E 56 J (≤ 0.4 s). Fired residual with a healthy crowbar **49.5 J**
+  (the round-4 grid figure is withdrawn); commanded-not-fired ≤ 9.24 W at
+  4.36 In (bands A–D).
+- **Thermal through cutoff and afterheat** (round5 §2b/§2c, × 1.10 on the
+  rise, worst over Tf 98/110 and f 0.80/0.95, **τ_T ≤ 20 s**): T_S 192 °C,
+  T_core 303 °C, T_TCO 162 °C, PL1 104 °C with shield / 126 °C without /
+  177 °C no air credit; all inside the 115 °C PL1 peak limit with the
+  shield. Crowbar-fails path: constant fault (cfD/cfE) inside; intermittent
+  fault bounded by an F1 thermal-memory model [E] at 145 / 88 °C (§2c).
+- **TCO1 window:** I²t ≤ 57 A²s (band B, 0.6875 A² × 120.1 s), break
+  ≤ 4.24 A (band E); T_m > 162 °C; k_T ≤ 37.3 K/W at Tf 98; F1 prospective
+  29.5 A rms fired, 66 A rms hard short [E]. Maker data in H-RS.
+
+### 21.2 Degraded UI (finding 2)
+
+- **DU3** is the one traffic rule for contract, firmware and P-QB4:
+  legal set 1 × 5, 2 × 5, 1 × 6, 6 + 4, 4 + 6 ms at 50 and 95 ms; 2 × 6 ms
+  is a stress-only bound and never legal.
+- **DU5** wake: VBR_OK (U95 output → 165 byte 1 bit 6) is the ready
+  input; service ≥ 100 ms and ≤ 110 ms; timeout 150 ms with
+  UI_BR_NOT_READY to HA. Worst wake margin +0.893 V, V_BR ≥ 2.929 V.
+  P-QB4 DU5 (i) tests the maximum delay, (ii) VBR_OK forced low.
+- **DU9:** one 5 ms block per 400 ms for the rest of the session.
+
+### 21.3 Hold-up (finding 3)
+
+- **HU13** cross-check deadline: origin = the first HU5 expiry since the
+  last valid cross-check; outputs open at origin + 10 s, or at once on a
+  failed refresh (|Δ| > 60 mV).
+- **HU14** cause to HA (XC_EXPIRED, XC_FAIL, XC_BLOCKED_INH, RESET) and
+  automatic recovery (retry ≤ 10 s; ≤ 2.3 s to READY).
+- HOLD_TRIP = MODE stays in Gate 2a (ruling 3).
+
+### 21.4 Consistency check (finding 4)
+
+`hardware/power/consistency.py` (output `consistency.out.md`) checks:
+the register copy byte for byte; DU1–DU10 and HU1–HU14 unique and
+identical in contract and parts; a tagged bench clause per ID; per-ID
+required number+unit values in the contract row, parts row and bench
+clause; bench values ⊆ contract row (named allow-list); the DU3 legal
+set parsed from the contract equals the bench legal set; every "2 × 6"
+mention marked stress; envelope and CH1 numbers across contract, power
+delta, bench, this section and the model output; withdrawn values as
+live text; PFB band and CH0 dead-band values. Twelve planted contradictions (including a DU3-style 2 × 6 ms
+legal case in P-QB4) must each fail. Coverage is string and number
+matching, not an engineering review.
+
+### 21.5 PFB_OK read path (finding 5, ruling 6)
+
+- PFB_OK pull-down **10 kΩ 1 %** (the 100 kΩ value failed every unpowered
+  state). Datasheet limits (U98 SN74LVC1G123 SCES586E and U101 SN74LVC1G17 SCES351Y §5.5: I_off ± 10 µA, I_I ± 5 µA; powered, unpowered and ramp states summed in round5 §5): worst
+  unpowered node 0.404 V vs V_IL 0.8 V (+0.396 V); GPIO side with U101
+  unpowered 0.34 V (+0.41 V vs S31 V_IL 0.75 V [verify]).
+- Recovery with an unhealthy app: ROM download through the GPIO61 strap
+  (TC2030) or USB Serial-JTAG (GPIO33/34); RECOVERY_BTN moves to 165
+  bit 5 only as an app-level input (P-PFB (g)).
+
+### 21.6 CH1 and CH0 measurement budgets (Q-FW-50, Q-FW-52)
+
+- **CH1 V_bus:** 105 kΩ / 5.00 kΩ 0.1 %, 1 nF C0G; worst-case linear sum
+  E_VBUS 0.23 V (RSS 103 mV) → **CC_V_BUS_ABOVE_LL = 16.85 V** (firmware's
+  provisional 16.72 V is replaced).
+- **PFB band and CH0 V_AC:** PFB threshold 8.37–9.78 V terminal peak
+  (8.90 V nom); CH0 105 kΩ / 5.00 kΩ, V_AC_pk = 22 × V_CH0,max + 1.475 V,
+  E_VAC 0.53 V (ADC chain 153 mV + diode correction 375 mV [E]) →
+  **no-compare dead band 7.84–10.31 V** (contract §11a, HU12; P-PFB (h)).
+
+### 21.7 Mechanical v1.4
+
+- O29: crowbar group under the ribbon tail ≤ 3.85 mm (DPAK ≈ 2.4 mm,
+  SMB ≈ 2.4 mm, 2512 ≈ 0.7 mm, ICs ≤ 1.75 mm [verify against maker
+  drawings]); no sharp edges.
+- Main bridge x ≤ +40.0 hard. The 560 µF Ø12.5 alternate footprint is
+  dropped (Q-E20 (c)), which removes the 1 mm EDLC spacing conflict.
+- Contract §6: R_S shield (0.5 mm Al, x +4.5…+31.5, z 4.0…16.6, ≥ 1 mm
+  from the board back, floating), FR-PC material, TP-PL1–4 limits in
+  P-RS (f).
+
+### 21.8 Cost
+
+bom_totals (variant E): all-in **$390.44 per unit at qty 10**, $298.78 at
+qty 100, $1012.99 at qty 1 (fab and assembly minimums; model estimate,
+not a quote). Change from v0.9b: +$0.03 (MISC9).
