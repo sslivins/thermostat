@@ -1,5 +1,11 @@
 # Line-draw cap, UI energy buffer and screen sleep (issue #6, electronics) v0.6
 
+**v0.6b note (delta round 6).** parts-selection v0.9d §22: DU5 counts a
+VBR_OK value only from a valid 165 sample ≤ 20 ms old (stale, missing or
+invalid = not ready for BL_EN); the 150 ms timeout releases urgent radio
+by a timer independent of the 165 read, so the deferral is ≤ 110 ms
+normally and ≤ 150 ms on timeout (lead-approved extension).
+
 **v0.6a note (delta round 5).** parts-selection v0.9c §21 supersedes the
 notes below where they conflict. Hold-up states are now **HU1–HU14**
 (HU13 cross-check deadline, HU14 HA cause and automatic recovery).

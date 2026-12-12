@@ -1,4 +1,4 @@
-"""Gate 2a delta rounds 4-5: scripted consistency check (finding 6 of round 4, finding 4 of round 5).
+"""Gate 2a delta rounds 4-6: scripted consistency check (finding 6 of round 4, finding 4 of round 5, round 6).
 
 What it checks (and only this; a PASS is not an engineering review):
   1. Gate 2b registers: contract §12a and parts-selection §18.11 are byte-identical.
@@ -12,7 +12,7 @@ What it checks (and only this; a PASS is not an engineering review):
   5. DU3 traffic rule: the legal pattern set parsed from contract DU3 equals the set the bench DU3
      clause runs as legal; any "2 x 6" mention anywhere must be marked stress/not legal/bound.
   6. Operative envelope and CH1 values: key numbers present in contract §11/§11a, power delta,
-     bench, parts §21 and the model output round5.out.md; CH1 arithmetic (16.62 + E_VBUS = 16.85,
+     bench, parts §21/§22 and the model outputs round5.out.md / round6.out.md (round-6 O18 envelope, H-RS-ST); CH1 arithmetic (16.62 + E_VBUS = 16.85,
      budget table sums to the stated linear sum).
   7. Withdrawn values absent as live text (a line whose row/paragraph marks it withdrawn or
      superseded is a record, not live text).
@@ -39,6 +39,7 @@ F = {
     "buffer": "energy-buffer.md",
     "bom": "../hardware/bom/bom-v0.csv",
     "model": "../hardware/power/round5.out.md",
+    "model6": "../hardware/power/round6.out.md",
 }
 
 
@@ -107,7 +108,7 @@ REQ = {
     "DU2": set(),
     "DU3": {"10 ms", "200 ms", "5 ms", "6 ms", "50 ms", "95 ms", "2.70 V"},
     "DU4": {"340 mA"},
-    "DU5": {"100 ms", "110 ms", "150 ms", "2.929 V"},
+    "DU5": {"100 ms", "110 ms", "150 ms", "20 ms", "2.929 V"},
     "DU6": {"1.02 V"},
     "DU7": set(),
     "DU8": {"1 ms", "2.70 V", "2.798 V"},
@@ -124,17 +125,17 @@ REQ = {
     "HU9": set(),
     "HU10": {"10 s"},
     "HU11": {"17.0 V", "17.4 V", "1 s", "10 s"},
-    "HU12": {"10.31 V", "0.53 V", "100 ms", "63 ms"},
+    "HU12": {"10.31 V", "0.53 V", "100 ms", "63 ms", "1666 ms"},
     "HU13": {"10 s", "60 mV"},
     "HU14": {"2.3 s", "10 s"},
 }
 # exact phrases (where a bare number+unit is not specific enough) required in contract, parts and bench
-REQP = {"HU13": ["origin + 10 s"], "DU8": ["≤ 1 ms"], "DU5": ["≤ 110 ms"], "HU7": ["1.30–1.60 s"]}
+REQP = {"HU13": ["origin + 10 s"], "DU8": ["≤ 1 ms"], "DU5": ["≤ 110 ms", "≤ 150 ms"], "HU7": ["1.30–1.60 s"]}
 # bench values that legitimately do not appear in the contract row (test conditions, other rows)
 ALLOW = {
     "DU1": {"20 µs", "2 %", "1 s", "1 ms", "15 min", "0 V", "17.5 VAC"},  # DU8 pulse cost; averaging windows
     "DU3": {"6 ms"},
-    "DU5": {"0 V", "10 ms", "1.232 W", "1.30 W", "1.300 W"},  # set-up; poll tolerance
+    "DU5": {"0 V", "10 ms", "1.232 W", "1.30 W", "1.300 W", "30 ms"},  # set-up; poll tolerance; stale-sample hook
     "DU6": {"2.70 V", "300 ms", "10 s"},  # V_BR floor from DU7; forcing pattern
     "DU7": {"0 V"},
     "DU8": {"470 µF", "20 %"},
@@ -166,7 +167,8 @@ STALE = ["265 s", "τ ≈ 19 ms", "≥ 150 ms", "4.17 In", "25.8 A", "carries no
          "without starting the timer", "does not start the timer", "V_BR ≥ 3.16", "0.68 W bound",
          "reads 0 V within", "no BT1 debit", "3.81 A", "I_r >= 1 A", "16.2 A rms", "I_r ≥ 1 A",
          "45.7 J", "5.97 W", "4.52 In", "100 kΩ pull-down", "100 k PFB_OK pull-down", "≤ 12 ms per 200 ms",
-         "16.72 V", "HU1–HU12", "≥ 800 µF sheds"]
+         "16.72 V", "HU1–HU12", "≥ 800 µF sheds",
+         "29.5 A", "23.5 A", "τ_T ≤ 20 s", "T_m > 162 °C", "110 °C fallback"]
 MARK = re.compile(r"withdrawn|superseded|supersedes|→|~~|was |replaces|replaced|instead of|not \"|no longer|"
                   r"\(now |rev 5: |v0\.9c: HU1–HU14|historical", re.I)
 
@@ -186,7 +188,7 @@ def run_checks(T):
     diff = [first_cell(a) for a, b in zip(c12a, p1811) if a != b]
     check("1b register rows byte-identical", not diff and len(c12a) == len(p1811), f"differing: {diff}")
     keys_c = [first_cell(r) for r in c12a]
-    for must in ["H-RS", "H-L5a", "H-L5b", "H-L5c", "H-PFBIO", "O16", "O17", "O19", "O21", "O22"]:
+    for must in ["H-RS", "H-RS-ST", "H-L5a", "H-L5b", "H-L5c", "H-PFBIO", "O16", "O17", "O19", "O21", "O22"]:
         check(f"1c register contains {must}", any(must in k for k in keys_c))
 
     # 2. DU/HU tables: unique IDs, counts, identical copies
@@ -265,12 +267,17 @@ def run_checks(T):
     pfuse = next((l for l in T["bench"] if l.startswith("| **P-FUSE**")), "")
     prs = next((l for l in T["bench"] if l.startswith("| **P-RS**")), "")
     p21 = "\n".join(section(T["parts"], r"^## 21\. ", r"^## "))
+    p22 = "\n".join(section(T["parts"], r"^## 22\. ", r"^## "))
     model = "\n".join(T["model"])
-    env = ["3.55 In", "4.32 In", "49.5 J", "2.37 W", "489 J", "87 J", "167 J", "56 J", "57 A²s", "192 °C",
-           "162 °C", "104 °C", "τ_T ≤ 20 s"]
-    for nm, txt, keys in (("contract §11 fault row", fault, env), ("power R13", r13, env), ("parts §21", p21, env),
+    model6 = "\n".join(T["model6"])
+    env = ["3.55 In", "4.32 In", "49.5 J", "2.37 W", "489 J", "87 J", "167 J", "56 J", "57 A²s", "61.9 J",
+           "314 °C", "197 °C", "190 °C", "113 °C", "τ_T ≤ 10 s", "31.0 A", "H-RS-ST"]
+    for nm, txt, keys in (("contract §11 fault row", fault, env), ("power R13", r13, env),
+                          ("parts §21 + §22", p21 + "\n" + p22, env),
+                          ("model round6.out.md", model6, ["61.9", "314 degC", "197 degC", "190 degC", "113 degC",
+                                                           "tau_T <= 10 s", "31.00 A", "H-RS-ST", "315.14"]),
                           ("bench P-FUSE", pfuse, ["3.55 In", "4.32 In", "49.5 J", "44.7 A"]),
-                          ("bench P-RS", prs, ["τ_T ≤ 20 s", "TP-PL1", "TP-PL4", "70 °C", "RTI − 10 K", "HDT(0.45 MPa) − 15 K"]),
+                          ("bench P-RS", prs, ["τ_T ≤ 10 s", "115 °C", "H-RS-ST", "TP-PL1", "TP-PL4", "70 °C", "RTI − 10 K", "HDT(0.45 MPa) − 15 K"]),
                           ("model round5.out.md", model, ["4.32 In", "3.55 In", "49.5 J", "E_VBUS"])):
         miss = [k for k in keys if k not in txt]
         check(f"6a envelope values in {nm}", not miss, f"missing {miss}")
@@ -313,7 +320,8 @@ def run_checks(T):
     scopes = {"contract": T["contract"], "power": T["power"], "bench": T["bench"], "buffer": T["buffer"],
               "parts §18.11": section(T["parts"], r"^### 18\.11 ", r"^##+ "),
               "parts §20": section(T["parts"], r"^## 20\. ", r"^## "),
-              "parts §21": section(T["parts"], r"^## 21\. ", r"^## ")}
+              "parts §21": section(T["parts"], r"^## 21\. ", r"^## "),
+              "parts §22": section(T["parts"], r"^## 22\. ", r"^## ")}
     for name, lines in scopes.items():
         hits = [f"{s!r}: {ln.strip()[:80]}" for ln, cx in ctx_units(lines) for s in STALE
                 if s in ln and not MARK.search(cx)]
@@ -342,11 +350,12 @@ def dup_row(T, key, start):
 def main():
     T = load()
     res = run_checks(T)
-    print("# consistency.py output (Gate 2a delta round 5, finding 4)\n")
+    print("# consistency.py output (Gate 2a delta rounds 5-6)\n")
     print("Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tables; per-ID semantic "
           "number+unit checks between the contract row, the parts copy and the tagged bench clause (curated required "
           "values plus a bench-subset-of-contract rule with a named allow-list); the DU3 legal set parsed and compared; "
-          "envelope and CH1 numbers matched in the contract, power delta, bench, parts §21 and the model output; CH1 "
+          "envelope (round-6 O18 closed form, H-RS-ST) and CH1 numbers matched in the contract, power delta, bench, parts "
+          "§21/§22 and the model outputs; CH1 "
           "arithmetic; withdrawn values as live text. **Not covered:** prose outside these rows and sections, values "
           "written in words, whether any number is physically right (that is the model and the review), and "
           "documents not listed in F. A PASS is not an engineering review.\n")
@@ -371,7 +380,11 @@ def main():
         ("HU12 dead band 8.37–9.78 V without E_VAC", plant(T, "contract", "| HU12 |", "dead band 7.84–10.31 V", "dead band 8.37–9.78 V")),
         ("HU13 deadline 20 s in contract and parts (bench left at 10 s)",
          plant(plant(T, "contract", "| HU13 |", "origin + 10 s", "origin + 20 s"), "parts", "| HU13 |", "origin + 10 s", "origin + 20 s")),
-        ("parts register copy drifts", plant(T, "parts", "| **H-RS**", "τ_T ≤ 20 s", "τ_T ≤ 30 s")),
+        ("parts register copy drifts", plant(T, "parts", "| **H-RS**", "τ_T ≤ 10 s", "τ_T ≤ 30 s")),
+        ("HU12 resume 2666 ms in contract", plant(T, "contract", "| HU12 |", "or 1666 ms", "or 2666 ms")),
+        ("bench DU5 timeout 200 ms", plant(T, "bench", "| P-QB4", "radio starts ≤ 150 ms", "radio starts ≤ 200 ms")),
+        ("power R13 PL1 118 °C", plant(T, "power", "| R13 |", "PL1 ≤ 113 °C", "PL1 ≤ 118 °C")),
+        ("live τ_T ≤ 20 s in the contract fault row", plant(T, "contract", "| **Fault protection", "τ_T ≤ 10 s", "τ_T ≤ 20 s")),
     ]
     print("| Control | Checks failing | Caught |\n|---|---|---|")
     ok_all = True
