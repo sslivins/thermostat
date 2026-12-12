@@ -17,7 +17,7 @@ box_pitch,83.3,mm,convention,US single-gang device box screw centres 3-9/32 in (
 box_hole_d,4.0,mm,design,Clearance for 6-32 box screws (3.5 mm major dia)
 box_slot,4.0,mm,design,Horizontal slot length on box holes for levelling (about +/-2.7 deg at 83.3 mm)
 anchor_x,38.0,mm,design,Drywall anchor holes at (+/-anchor_x; anchor_y)
-anchor_y,-25.0,mm,design,Drywall anchor hole height
+anchor_y,-37.0,mm,design,Drywall anchor hole height (v1.2 ruled #6 7637913802: moved from -25 to clear BT1 and the EDLC)
 anchor_d,4.5,mm,design,Clearance for #6/#8 screw into plastic drywall anchor
 hole_edge_min,2.5,mm,design,Minimum material from hole edge to plate edge
 open_w,36.0,mm,design,Wire opening width in the wall plate
@@ -39,15 +39,15 @@ back_tall_h,13.5,mm,est,Tall back-side zone height: 15 F cell lying flat (dia 12
 back_clr,1.0,mm,design,Clearance tall-zone parts to plate face
 tall_y0,-19.0,mm,design,Tall back-side zone bottom edge (clear of anchor heads)
 tall_y1,25.0,mm,design,Tall back-side zone top edge (clear of the antenna zone)
-tall_left,1,flag,design,1 = left tall zone exists (0 when the antenna uses the left side band)
+tall_left,0,flag,design,1 = left tall zone exists (0 when the antenna uses the left side band; v1.2: 0 - flex antenna on the left wall for all builds)
 mb_t,1.6,mm,design,Main board thickness
 mb_edge_clr,0.5,mm,design,Main board edge to body inner wall
-front_comp_h,2.5,mm,design,Max component height on the main board front side under the panel
+front_comp_h,3.85,mm,design,Max component height on the main board front side under the panel (v1.2: 4.15 mm panel keeps depth 29.4 and panel back z 24.05 which the 17.5 mm antenna keep-out needs; was 2.5)
 front_clr,1.0,mm,design,Clearance front components to panel back
 panel_aa,63.0,mm,est,Panel active area (square); candidate value
 panel_ctp_w,72.0,mm,est,Panel cover-glass (CTP) outline width; candidate value
 panel_ctp_h,72.0,mm,est,Panel cover-glass outline height; candidate value
-panel_t,5.5,mm,est,Panel module thickness LCD + backlight + CTP; candidate value
+panel_t,4.15,mm,datasheet,Panel module thickness 4.15 +/-0.3 (NHD-4.0-480480AF-ASXP-CTP drawing rev - 09/03/2025: CTP 1.40 + 3M5909 0.30 + LCM 2.45); was 5.5 est
 boss_d,5.0,mm,design,Board-mount boss diameter (M2 self-tapper or heat-set insert)
 boss_inset,5.0,mm,design,Boss centre inset from panel top/bottom edge
 tab_w,12.0,mm,design,Sensor tab width
@@ -60,8 +60,48 @@ pinhole_d,2.0,mm,design,Recovery pin hole diameter (paper clip)
 als_x,30.0,mm,design,Ambient light / proximity window x in the chin
 als_d,8.0,mm,design,Ambient light / proximity window diameter (reserved; sensor not chosen)
 ant_w,30.0,mm,est,Antenna keepout width in the top band
-cell_d,12.5,mm,datasheet,15 F cell SCCT30B156SRB dia (power-architecture S15 table)
-cell_l,30.0,mm,datasheet,15 F cell length (power-architecture S15 table)
+cell_d,12.5,mm,datasheet,BT1 hold-up cell (15 F SCCT30B156SRB) dia (power-architecture S15 table)
+cell_l,30.0,mm,datasheet,BT1 hold-up cell length (power-architecture S15 table)
+aa_h,70.18,mm,datasheet,v1.2 pending regeneration: panel active area height (NHD drawing); build.py to use it for a non-square window
+aa_dy,-2.88,mm,calculated,v1.2 pending regeneration: active-area centre minus module centre with the FPC edge up (border 2.95 vs 8.71)
+win_cy,=panel_cy + aa_dy,mm,derived,v1.2 pending regeneration: window centre y (target 0..+1.0 above face centre)
+bt1_x0,-50.0,mm,design,v1.2: BT1 lying flat along x on the main board back face (dia 12.5 x 30)
+bt1_x1,-20.0,mm,design,v1.2: BT1 x max
+bt1_y0,-20.0,mm,design,v1.2: BT1 y min
+bt1_y1,-7.5,mm,design,v1.2: BT1 y max (antenna flex starts 18.5 mm above)
+bt1_pocket_t,1.0,mm,design,v1.2: plate pocket under BT1 (worst-case air 0.5 -> 1.5)
+bt1_heat_keep,10.0,mm,datasheet-derived,v1.2 hw-electronics parts-selection v0.7 s17.13: >= 10 mm from LMR38020/L1 and TPS61094/L2 and BQ25173 (mech adds R_S and the S31)
+edlc_d,18.0,mm,datasheet,v1.2: energy buffer Eaton HV1840-2R7606-R can dia
+edlc_l,42.0,mm,datasheet,v1.2: can length nominal; length tolerance UNVERIFIED (Eaton drawing not retrieved); slot designed to 44
+edlc_slot_w,19.5,mm,design,v1.2 (#6 fold-in): slot width in the main board and the plate pocket
+edlc_cx,38.0,mm,design,v1.2: can axis x (can x +29..+47)
+edlc_y1,14.0,mm,design,v1.2 ruled (#6 7638060075): body top (lead) end moved up 2 mm from +12; leads/pads above
+edlc_cut_y0,-31.0,mm,design,v1.2: board cut-out and plate pocket bottom (covers L up to 44 + 1 clearance)
+edlc_z0,3.0,mm,design,v1.2: can bottom z (plate pocket 2.0 deep leaves 1.0 floor and 2.0 air)
+edlc_pocket_t,2.0,mm,design,v1.2: plate pocket depth under the EDLC
+s31_x0,-20.0,mm,design,v1.2: ESP32-S31-WROOM-1U on the main board back face top band (18.0 x 20.5 x 3.2 +/-0.15 per S31 v0.5 preliminary)
+s31_x1,0.5,mm,design,v1.2: S31 x max
+s31_y0,33.8,mm,design,v1.2: S31 y min
+s31_h,3.2,mm,datasheet,v1.2: S31-1U height 3.2 +/-0.15 (preliminary datasheet via parts-selection v0.7 s17.13)
+ufl_mated_h,2.5,mm,est,v1.2: U.FL mated height below the module PCB (cable maker value to confirm)
+antf_x,-52.0,mm,design,v1.2 ruled: flex antenna on the left inner wall face
+antf_y0,11.0,mm,design,v1.2 ruled: flex bottom edge (1 mm margin over 17.5 to BT1)
+antf_y1,40.0,mm,design,v1.2: flex top edge (29 mm length); up to +46 allowed with the plastic top-left boss if the copper pull-back runs to the board top edge (concept s14.7)
+antf_z0,3.2,mm,design,v1.2: flex bottom edge z (above the plate)
+antf_z1,11.5,mm,design,v1.2: flex top edge z max; 17.5 mm to the panel frame holds worst case (panel back z >= 23.45 and panel x edge -39.23) [calculated]
+ant_keep,17.5,mm,design,v1.2 contract: radiating element to any metal (incl. screws and board copper)
+cu_pull_x,-35.4,mm,calculated,v1.2 ruled: main-board copper (all layers) at x >= this over y 0..+45
+rs_d,10.0,mm,datasheet,v1.2: R_S Vishay AC05-CS 8.2 ohm (AC05000008208JACCS) body dia (doc 28909 via parts-selection v0.7)
+rs_l,17.0,mm,datasheet,v1.2: R_S body length
+rs_x0,6.0,mm,design,v1.2 proposal: R_S lying along x on the back face top band x +6..+23 (clear of the box screw head x <= 4.5); needs LMR38020+L1 moved off this spot (concept s14.9)
+rs_y0,38.0,mm,design,v1.2 proposal: R_S body y (body y 38..48; 4.3 mm air to the top wall)
+rs_standoff,1.5,mm,design,v1.2: R_S lead standoff from the board back face (body z 6.1..16.1; 3.1 mm air to the plate face nominal)
+f1_env_w,7.0,mm,est,v1.2: F1 Schurter FST 5x20 (0034.3111) in PCB clips (contract v0.6 est 22 x 6 x 8); envelope width
+f1_env_l,26.0,mm,est,v1.2: F1 envelope length incl. clips
+f1_env_h,11.5,mm,est,v1.2: F1 envelope height limit from the board back face
+f1_x0,-33.5,mm,design,v1.2 proposal: F1 lying along y at x -33.5..-26.5 and y +4..+30 (back face left column; 18.5 mm from the flex; away from R_S)
+f1_y0,4.0,mm,design,v1.2 proposal: F1 envelope y min
+edlc_cut_y1,15.0,mm,design,v1.2: board slot top end (1 mm past the can lead end); lead pads beyond at about y +17 [est]
 hot_keep,25.0,mm,est,Minimum distance sensor centre to any heat source on the board (to be set by TH2)
 nest_cover_d,84.0,mm,cited,Largest round Nest to cover by default: 3rd gen / Nest Thermostat (2020) assembled diameter 84 mm (Google spec page)
 nest_margin,3.0,mm,design,Coverage margin beyond the Nest outline (per side)

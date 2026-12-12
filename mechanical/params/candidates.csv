@@ -3,10 +3,17 @@ P35,panel_aa,63.0,3.5 in 480x480 class; active area estimated from diagonal (ux-
 P35,panel_ctp_w,72.0,estimate: active area + 4.5 mm border per side; replace with the chosen module drawing (#3)
 P35,panel_ctp_h,72.0,estimate
 P35,top_band_h,11.0,ESP32 module PCB antenna in the top band
-P40,panel_aa,72.0,4.0 in 480x480 class; active area estimated from diagonal (ux-direction s2)
-P40,panel_ctp_w,81.0,estimate: active area + 4.5 mm border per side; replace with the chosen module drawing (#3)
-P40,panel_ctp_h,81.0,estimate
-P40,top_band_h,11.0,ESP32 module PCB antenna in the top band
+P40,panel_aa,71.86,v1.2 freeze set: NHD-4.0-480480AF-ASXP-CTP drawing rev - 09/03/2025 AA 71.86 (W) x 70.18 (H); build.py squares it until aa_h is consumed at regeneration
+P40,panel_ctp_w,77.86,v1.2: NHD drawing LCM/CTP OD width 77.86 +/-0.2
+P40,panel_ctp_h,81.84,v1.2: NHD drawing LCM/CTP OD height 81.84 +/-0.2 (FPC-edge border 8.71 is up: flex-up 180 deg ruling #6 7637913802)
+P40,top_band_h,7.7,v1.2: result of panel_cy +3.38 (inner/2 - panel top pocket); FPC fold needs >= 3 [est]; antenna is no longer here
+P40,face,109,v1.2: baseline face ruled at 109 (#6 7638060075); 17.5 mm antenna keep-out to the panel frame needs >= 108 nominal and 109 worst case [calculated] (concept s14.6)
+P40,panel_cy,3.38,v1.2 ruled (#6 7638060075): module centre; window centre = panel_cy + aa_dy = +0.5 (UX target 0..+1.0)
+P40,chin_h,10.5,v1.2: chin/baffle/sensor kept where they were; no longer derived from the panel
+P40,boss_x,44.3,v1.2 ruled: fixed board bosses; not derived from the panel
+P40,boss_yt,36.0,v1.2 ruled: fixed; top-left boss is plastic (no metal screw) for the RF keep-out
+P40,boss_yb,-35.0,v1.2 ruled: fixed; option-2 fallback for the lower-right boss is (+24 -35) if EDLC L max > 44
+P40,tall_left,0,v1.2: left side band is the antenna/copper-free strip
 P40U,panel_aa,72.0,4.0 in 480x480 class
 P40U,panel_ctp_w,81.0,estimate
 P40U,panel_ctp_h,81.0,estimate

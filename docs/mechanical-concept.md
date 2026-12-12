@@ -1,10 +1,31 @@
-# Mechanical concept: enclosure and mounting (Gate 2a, v1.1)
+# Mechanical concept: enclosure and mounting (Gate 2a, v1.2)
 
 Owner: hw-mechanical. Task: [#4](https://github.com/sslivins/thermostat/issues/4).
 Baseline docs: `requirements.md` and `architecture.md` (§Enclosure, §MCU
 display and sensing), `ux-direction.md` v10.9 and `power-architecture.md`
 v7.6, all at `0befcca`. The CAD skeleton and how to regenerate it are in
 [`../mechanical/README.md`](../mechanical/README.md).
+
+**Changes in v1.2 (documentation and parameters; CAD not regenerated)**
+
+- Inputs:
+  - The NHD-4.0-480480AF-ASXP-CTP panel choice (P40).
+  - The #6 energy-buffer studies.
+  - The lead's rulings: #6 7637749006, 7637913802 and 7638060075; #3 7639530099.
+  - UX ruling #6 7637981601.
+  - hw-electronics' rework on `hw/g2a-parts` @ `0622c46` (parts-selection v0.7 §17, contract v0.6-draft).
+- **The baseline is P40 at a 109 mm face.** P35 and P40U are retired: 101 mm doesn't fit the real panel and fails the antenna keep-out (#6 7638060075). They stay in `candidates.csv` until the regeneration removes them.
+- **New §9.1:** the P40 freeze set of board-side needs. It supersedes the P40 column of the §9 table.
+- **New §14.5–§14.10:**
+  - panel drawing and orientation;
+  - window centring;
+  - antenna and the plastic boss;
+  - EDLC, BT1, S31;
+  - R_S (AC05-CS) and F1 (Schurter FST);
+  - reconciliation with contract v0.6.
+- §13: O1/O3/O5/O14 updated; O16–O23 added.
+- `mechanical/params`: `base.csv` and `candidates.csv` carry the freeze values. The new rows are consumed by `build.py` changes made at the regeneration (§14.10).
+- **`mechanical/out/` is still from `4b6ab0c`. Nothing has been regenerated, printed or measured.**
 
 **Changes in v1.1 (documentation only)**
 
@@ -64,7 +85,10 @@ The panel outline (active area + 4.5 mm border) and the 5.5 mm thickness are
 | Size [calculated] | Face **100 mm** (P35), **109 mm** (P40), **101 mm** (P40U). Depth **29.4 mm** for all three. The Nest 3rd gen is 30.8 mm deep [cited] |
 | Prototype process | FDM PETG or ASA in a light colour for form and fit. MJF PA12 or SLA for latch evaluation |
 
-**Recommendation:** **P35** is the only candidate that meets the UX face
+**v1.2: superseded.** The panel is the NHD 4.0" (P40) and the face is
+109 mm (lead rulings, #6). The next paragraph is kept as the v1.0 record.
+
+**Recommendation (v1.0):** **P35** is the only candidate that meets the UX face
 target (85–100 mm). A 4" panel only gets close with an external antenna
 (P40U, 101 mm). The UX lower bound of 85 mm is not reachable with a hidden
 plate on a single-gang box (§3.3).
@@ -433,6 +457,32 @@ viewed from the front), **[calculated]**:
 
 The tabs extend to negative Y.
 
+### 9.1 P40 freeze set (v1.2): supersedes the P40 column above
+
+Sources:
+- the lead's rulings on #6 (7637749006, 7637913802, 7638060075) and #3 (7639530099);
+- UX #6 7637981601;
+- hw-electronics `0622c46` (parts-selection v0.7 §17.4/§17.13, contract v0.6-draft);
+- the Newhaven NHD-4.0-480480AF-ASXP-CTP drawing (rev "-", 09/03/2025, accessed 2026-12-11).
+
+Coordinates are as in §9 (P40 datum transform: X = x + 51.8, Y = y + 39.8). Parameter names are those in `mechanical/params`. **Not in the CAD yet.**
+
+| # | Need | P40 at 109 mm |
+|---|---|---|
+| F1 | **Outline** | As B1: 103.6 × 91.6, x ±51.8, y −39.8 … +51.8, plus tabs (B2, B3, B17). **EDLC slot** 19.5 wide, **x +28.25 … +47.75, y −31.0 … +15.0** (§14.8) |
+| F2 | **Mounting holes** | Fixed (ruled) at **(±44.3, +36.0)** and **(±44.3, −35.0)**, Ø2.7, keep-out Ø8. **Top-left (−44.3, +36): NPTH, no pad, no copper.** It takes a plastic locating pin; the board is held by a plastic snap at the left board edge (§14.7). Lower-right fallback **(+24, −35)** applies only if the Eaton can is longer than 44.0 mm max (O17) |
+| F3 | **Front, under the panel** | Panel 77.86 × 81.84 [cited] at **(0, +3.38)** (x ±38.93, y −37.54 … +44.30). Components **≤ 3.85 mm** (was 2.5; §14.6). **J3 (40-pin) centred at ≈ (0, +23 ± 3) [est]**; J4 (6-pin CTP) beside it per the drawing. **No front parts at x ±13, y +42 … +48** (FFC fold) |
+| F4 | **Front, outside the panel** | ≤ 8 mm, as B6 |
+| F5 | **Back, general** | ≤ 13.5 mm. ≤ 10.5 mm within Ø9 of the box screw heads (0, ±41.65) and of the anchor heads, **now at (±38, −37)**. Terminal shadow, contact zone and wire bay as B8–B10 |
+| F6 | **BT1** | x −50 … −20, y −20 … −7.5, Ø12.5 lying along x, on the back face. 1 mm plate pocket; plate rib at x ≈ −19. **Thermal:** no LMR38020/L1, TPS61094/L2, BQ25173, R_S or S31 within 10 mm, i.e. **none in x −51.8 … −10, y −30 … +2.5** on either face |
+| F7 | **EDLC (S5)** | Eaton HV1840-2R7606-R, Ø18 × 42 [cited], can x +29 … +47, **body y −28 … +14** (moved up 2 mm), leads at +y. Lead pads at ≈ y +17 [est]. Can z 3.0 … 21.0, plate pocket 2.0 |
+| F8 | **Heat sources** | All at y ≥ −21.05 (sensor 25 mm). **≥ 20 mm from the EDLC body:** at x ≤ +9, or at y ≥ +34. Plus the F6 BT1 zone |
+| F9 | **Antenna** | Flex on the left inner wall face, **x ≈ −52.0, y +11 … +40, z 3.2 … 11.5** (height ≤ 8.3 mm). Copper on all layers at **x ≥ −35.4 over y 0 … +45**; to the board top edge if the flex runs to y +46. No metal within 17.5 mm: screws, clips, shields (§14.7) |
+| F10 | **S31-WROOM-1U** | Back face, x −20 … +0.5, y +33.8 … +51.8, 3.2 ± 0.15 [cited, preliminary]. **U.FL end toward −x**, U.FL at ≈ (−17.6, +49.3) [est]. 100 mm coax. **Coax store zone: x −35.4 … −21, y +34 … +51.5; back parts there ≤ 5 mm** |
+| F11 | **R_S** | Vishay AC05-CS Ø10 × 17 [cited]. Back face top band, **body x +6 … +23, y +38 … +48**, lying flat, 1.5 mm standoff (body z 6.1 … 16.1). Pads ≈ x +2 / +27 [est]. **Requires LMR38020 + L1 to move** (§14.9). ≥ 3 mm air to plastic on all sides |
+| F12 | **F1** | Schurter FST 5 × 20 in PCB clips. **Back face, left column x −33.5 … −26.5, y +4 … +30**, ≤ 11.5 mm. Reachable with the body off |
+| F13 | **Datum and z stack** | Board back face z 17.6, front z 19.2, panel back z **24.05**, front z 28.2, depth **29.4** (kept; §14.6) |
+
 ---
 
 ## 10. Cover glass, materials and process
@@ -587,6 +637,20 @@ types are kept separate: **[CAD-check]** is done; everything below is
 | O13 | Sensor-to-heat distance: contract 15 mm against this concept's 25 mm est | the lead | B12 |
 | O14 | C6 module outside the panel footprint (keep 2.5 mm under the panel) or `front_comp_h` 3.1 (+0.6 mm depth) | hw-electronics | B5, depth |
 | O15 | Board outline and hole positions: the enclosure sets them (B1, B4), not the contract's 80 × 80 / 72 × 72 estimates | the lead (reconcile contract) | Contract v1 |
+| O16 | Panel LED-bar edge. Design to the FPC edge (ruled); confirm on the devkit panel (inspection and warm-up image) | hw-electronics (bench) | F8; the freeze records it as unverified |
+| O17 | Eaton HV1840 length tolerance. If L max > 44.0, move the lower-right boss to (+24, −35) | hw-electronics | F1, F2 |
+| O18 | **R_S fault heating against the enclosure plastic.** Partial faults up to 2.75 In put ≤ 4.07 W in R_S with no time limit (parts-selection §17.4). The surface temperature at that power isn't retrieved [unverified]. FDM PETG/ASA have no rated heat deflection in this design (§10.1 needs the maker's TDS). Needs Q-E21 review, P-RS logging the plate and top-wall temperatures, and possibly a thermal cut-off or a shield | hw-electronics, Q-E21, the lead | F11; material choice |
+| O19 | F1 left-column position (F12): fuse derating at the local temperature; clips vs pigtail | hw-electronics | F12 |
+| O20 | J3/J4 landing ≈ y +23 under the panel, not "on the top band" (contract v0.6 §5) | hw-electronics (contract) | F3 |
+| O21 | Flex antenna dimensions (Taoglas FXP73.07.0100A not retrieved): ≤ 8.3 mm in z, ≤ 29 mm in y (≤ 35 with F9's extension) | hw-electronics | F9 |
+| O22 | S31 U.FL corner on the back face (mirror) and the coax maker's mated height | hw-electronics | F10 |
+| O23 | Thinner panel: keep depth 29.4 and allow 3.85 mm front parts (recommended; the antenna keep-out depends on panel back z 24.05), or cut depth to 28.05 and lower the flex top to z 10.1 | the lead | F3, F9, F13 |
+
+**v1.2 status of earlier items:**
+- **O1:** drawing received; only the LED edge (O16) remains.
+- **O3:** route B ruled; the keep-out is 17.5 mm (F9).
+- **O5:** 109 mm ruled.
+- **O14:** superseded by F3 (the C6 is gone; front 3.85).
 
 **Exterior geometry is not frozen.** It needs UX review (O5, O7, O10, O12).
 
@@ -798,3 +862,166 @@ panel frame [CAD-check]. It can't meet 15 mm.
 | C6-MINI-1 at the top edge, ≥ 15 mm | §14.3 route B | O3 |
 | SW1 PTS810 rear face, body-off | **Superseded by the ruling:** side-actuated at the button tab tip (§6) | Electronics changes the part |
 | TC2030 and test points on the rear | Accessible only with the body off; keep them out of B8 and B10 and the tall parts' shadow | Note |
+
+### 14.5 Panel drawing and orientation (v1.2)
+
+**Source:** Newhaven NHD-4.0-480480AF-ASXP-CTP mechanical drawing, PDF p. 4, rev "-", 09/03/2025, accessed 2026-12-11. All values below are **[cited]**:
+
+- **Outline:** 77.86 ± 0.2 × 81.84 ± 0.2 (LCM and CTP). Not square.
+- **Thickness:** 4.15 ± 0.3 (CTP 1.40 + 3M5909 0.30 + LCM 2.45).
+- **Active area:** 71.86 × 70.18. Borders: 3.00 left and right, 2.95 on the top edge, **8.71 on the FPC edge** [calculated].
+- **FPC:** TFT and CTP FPCs exit the 8.71 mm edge, centred, 30.0 ± 0.5 long; up to 1.2 mm of components on the FPC.
+- **LED:** LED_A and LED_K are on the TFT FPC pins 1–2.
+- **The LED-bar edge is not marked.** Ruled: design to the FPC edge and confirm on the devkit panel (O16).
+
+**Ruled: flex-up, rotated 180°.**
+- In the native orientation the likely LED edge would sit about 14 mm from the sensor and next to the EDLC (#6 7637895214).
+- Firmware: ST7701S MADCTL ML + SDIR SS, or LVGL as fallback. Touch is remapped (parts-selection §17.13).
+
+**FFC landing:** the tails fold back over the top edge onto the board front face [est from geometry].
+- Gap from panel back (z 24.05) to board front (z 19.2) is 4.85 mm, so the bend diameter is ≈ 4 mm and uses ≈ 7–8 mm of tail.
+- The tail ends at ≈ y +22, so **J3's centre is ≈ (0, +23 ± 3)**.
+- That is **under the panel, not in the top band**; contract v0.6 §5 needs correcting (O20).
+- The fold occupies x ±13, y +42 … +48 between z 19.2 and 24.05, so no front parts go there.
+- Check on the devkit panel with paper tails before layout.
+
+### 14.6 Window centring, face size and z stack (v1.2)
+
+**Window centring:**
+- panel_cy +3.38 puts the window centre at +0.5 [calculated], meeting the UX target of 0 … +1.0.
+- Visible borders: top 18.4, chin 19.4, sides 18.1.
+- Bezel lip over the glass: 8.21 on the FPC edge, 2.45 on the other edge, 2.50 at the sides.
+- Top band above the pocket: 7.7 (fold needs ≈ 3 [est]).
+- Pocket bottom to baffle: 2.5. The chin, baffle and sensor are unchanged.
+
+**Face size is now set by the antenna:**
+- 17.5 mm from the wall-face flex (x −52.0, top z 11.5) to the panel frame (x −38.93, back z 24.05) needs inner/2 ≥ 38.93 + 0.3 + √(17.5² − 12.55²) = 51.43, i.e. a face ≥ 107.3 → **108 nominal**.
+- Worst case adds the ±0.3 pocket position and panel z 24.05 − 0.6, giving **109** [calculated].
+- So 109 is the smallest face that holds the keep-out. A smaller face needs a smaller antenna or a different route.
+
+**z stack:**
+- The thinner panel (4.15 vs 5.5 est) frees 1.35 mm.
+- Recommendation (O23): keep depth 29.4. The panel back stays at z 24.05, which the antenna keep-out uses, and front parts may be **≤ 3.85 mm**.
+- 3.85 mm allows 4030-size inductors on the front face, which helps the LMR38020 move in §14.9.
+- The alternative is depth 28.05 with the flex top at z ≤ 10.1 (height ≤ 6.9 mm) [calculated].
+
+### 14.7 Antenna, plastic boss and coax (v1.2)
+
+**Flex position:** x ≈ −52.0 on the left inner wall, y +11 … +40, z 3.2 … 11.5. Distances to metal [calculated]:
+
+| Item | Distance |
+|---|---|
+| Panel frame | 18.1 nominal / 17.5 worst case |
+| BT1 | 18.5 (1 mm margin, ruled) |
+| S31 shield | ≥ 32 |
+| F1 clips | ≥ 18.5 |
+| Box screw | ≥ 52 |
+| Lower-left boss screw | ≥ 46 |
+| Anchors (−38, −37) | ≥ 48 |
+| Board copper (z 17.6) | needs xy ≥ √(17.5² − 6.1²) = 16.4, so copper at **x ≥ −35.4 over y 0 … +45** (ruled; covers y +11 − 16.4 … +40 + 5 in the practical band) |
+
+- If the chosen flex is longer than 29 mm, it may run up to y +46, past the plastic boss. Copper pull-back then extends to the board top edge.
+
+**Top-left boss is plastic.** Electronics confirmed a metal screw counts (§17.13). Proposal:
+- The body boss carries a **Ø2.4 plastic locating pin** through the NPTH Ø2.7 board hole.
+- A **cantilever snap** from the left body wall hooks over the board's left edge at y ≈ +30 … +42.
+- Both are plastic and serviceable; the board comes out by flexing the snap.
+- A heat-stake is the fallback (permanent).
+- The other three bosses keep M2.5 screws.
+- F-test: board retention under the body-attach force (Gate 2b, physical).
+
+**Coax:**
+- U.FL at ≈ (−17.6, +49.3) [est from the 2.4 / 2.49 mm offsets, module U.FL end toward −x]. Route along y ≈ +50, z 8 … 12, to x ≈ −50.5, then down the wall to the flex feed: ≈ 45 mm [calculated].
+- The 100 mm cable (ruled) leaves ≈ 55 mm, stored as one loop (Ø ≈ 17) in the coax store zone x −35.4 … −21, y +34 … +51.5. Back parts there ≤ 5 mm. Moulded clips on the body.
+- Minimum bend radius from the cable maker (O22).
+
+### 14.8 EDLC, BT1 and S31 (v1.2)
+
+**EDLC:**
+- Body y −28 … +14 (ruled +2 mm). Board slot 19.5 × 46, x +28.25 … +47.75, y −31 … +15. Plate pocket the same, 2.0 deep.
+- Length tolerance: lead end fixed, can bottom ≥ −30 for L ≤ 44, against the lower-right boss ring at −31, so **1 mm clear**. If L max > 44 → boss option 2 (O17).
+- Distances [calculated]:
+  - LED zone (y ≥ 35.59): 21.6 nominal / 21.1 worst ✓ (≥ 20).
+  - R_S body (23, 38): 24.7 ✓.
+  - S31 (0.5, 33.8): 34.7 ✓.
+  - Sensor: ≥ 35 ✓.
+- Panel back z 24.05 vs can top z 21.0: 3.05 air.
+
+**BT1:**
+- Position: x −50 … −20, y −20 … −7.5, Ø12.5, z ≈ 4.6 … 17.1 hung from the board.
+- 1 mm plate pocket gives 1.5 worst-case air. Rib at x ≈ −19 against the wire bay.
+- Anchor at (−38, −37): head y ≤ −32.5, 12.5 clear ✓.
+- Electronics' thermal keep-out ≥ 10 mm (§17.13) plus mechanical's addition of R_S and S31 (both far): exclusion zone x −51.8 … −10, y −30 … +2.5.
+- Sensor 32.8 ✓ (> 20).
+
+**S31:**
+- 3.2 ± 0.15 on the back face, so the shield face is at z ≥ 14.25. Box screw head z ≤ 6: **≥ 7.2 worst case** with the ±1.07 chain ✓.
+- The U.FL plug (≈ 2.5 [est]) reaches z ≈ 14.3.
+
+### 14.9 R_S (AC05-CS) and F1 (Schurter FST) (v1.2)
+
+**Heat [calculated from parts-selection §17.4 currents]:**
+
+| Case | R_S | F1 (typ 0.84 Ω cold) |
+|---|---|---|
+| Normal 0.171 A | **0.24 W**, a heat source | 0.025 W (≤ 0.15 W at the 5.2 Ω bound), not a heat source |
+| Single fault 0.291 A | 0.69 W | — |
+| Partial faults up to 2.75 In | ≤ 4.07 W, no time limit | — |
+| 2.75–4 In | ≤ 8.6 W for ≤ 10 s | — |
+
+**R_S placement:**
+- R_S is a heat source: y ≥ −21.05, ≥ 20 mm from the EDLC, ≥ 10 mm from BT1.
+- It is also the hottest part under a fault, so it needs air to plastic.
+- The only back-face spot that meets all of this **is the top band at x +6 … +23, y +38 … +48** (box screw head x ≤ 4.5). Contract v0.6 gives that spot to the LMR38020 + L1.
+- Options I screened and rejected [calculated]:
+  - the right column: too close to the EDLC;
+  - top-right: 1.3 mm to the top wall;
+  - the left column: 9.4 mm wide, under Ø10;
+  - the coax zone: blocks the coax.
+- **Proposal (O18 / O19 for electronics):**
+  - R_S takes x +6 … +23, y +38 … +48.
+  - The LMR38020 + L1 go to the **front face under the panel at x +13 … +28, y +35 … +43**. That's ≤ 3.85 mm (F3), 21.0 mm from the EDLC ✓, outside the FFC fold (x ±13) and directly behind the LED zone, so all heat stays in the top band.
+- **R_S air gaps (nominal):**
+  - plate 3.1, top wall 4.3;
+  - S31 5.5 (contract asks ≥ 2 mm to parts);
+  - box screw head x 1.5.
+- **Fault heating (O18):** ≤ 4.07 W with no time limit is a real risk to the plastic 3 mm away. I can't close it without Vishay's surface-temperature curve and the enclosure material's TDS (heat deflection, RTI, flammability, §10.1). It goes to Q-E21 and bench P-RS with thermocouples on the plate and top wall. **The mechanical freeze carries it as an open hazard.**
+
+**F1 placement:**
+- Back face left column **x −33.5 … −26.5, y +4 … +30**, in PCB clips (contract: ≈ 22 × 6 × 8 [E]).
+- 18.5 from the flex.
+- 0.5 from the terminal shadow (x −26) and inside the copper zone (x ≥ −35.4).
+- About 40 mm from R_S, so **no thermal coupling R_S → F1**. That keeps electronics' fuse coordination valid.
+- Reachable for replacement with the body off.
+- Derating at the local temperature: P-FUSE (O19).
+- Plate-side F1 (on the terminal board) was considered and rejected: it would move the LOWPK/PFB sensing point and change the contact interface.
+
+### 14.10 Reconciliation with contract v0.6-draft and regeneration list (v1.2)
+
+| Contract v0.6 item | Enclosure position (v1.2) |
+|---|---|
+| Holes 4 × M2.5 at (±44.3, +36 / −35) | Agreed. Top-left is NPTH plus a plastic pin and snap (F2) |
+| UI store slot x +28.25 … +47.75, **y −30 … +16** | **y −31 … +15** after the 2 mm move. Pads at ≈ +17 (F1, F7). Electronics updates |
+| FFCs "fold to J3/J4 on the top band" | **J3 ≈ (0, +23) under the panel** (§14.5, O20) |
+| Front under the panel ≤ 2.5 mm | **≤ 3.85 mm** offered (O23) |
+| LMR38020 + L1 back top band x +10 … +25, y +38 … +50 | Proposed move to the front, so R_S takes that spot (§14.9) |
+| R_S AC05-CS laid flat, ≥ 2 mm to parts | F11; plus ≥ 3 mm to plastic and O18 |
+| F1 FST in clips ≈ 22 × 6 × 8 | F12, left column |
+| BT1 lower left, ≥ 10 mm thermal keep-out | F6, agreed |
+| S31 back top band, U.FL toward −x | F10, agreed. Coax store zone added |
+| Copper x ≥ −35.4 over y 0 … +45; plastic top-left boss | Agreed (F9, F2) |
+| Q-M5: panel frame ≈ 9 mm from the flex (xy) | 3D 18.1 nominal / 17.5 worst with flex top z ≤ 11.5 (F9). **Closed on paper**; RF1 measures it |
+| Body-removal ordering ≥ 3.25 ms, Δs ≥ 1.0 mm at 0.3 m/s (§17.11) | Matches §14.1 Option A's L ≈ 1 mm backup; the two-stage release (O12) remains the primary guarantee |
+
+**`build.py` changes needed at regeneration**, after the freeze. The parameters are already in `params/`:
+- non-square window (`aa_h`), centred at `win_cy`;
+- FPC fold zone;
+- EDLC can, slot and plate pocket;
+- BT1 pocket and rib;
+- the S31, R_S and F1 envelopes;
+- flex antenna box (`antf_*`) with a 3D 17.5 mm clearance check to the panel, screws and board copper;
+- copper pull-back zone;
+- plastic top-left boss (no screw);
+- anchors at (±38, −37);
+- retire P35/P40U;
+- interference rules for each pair above.
