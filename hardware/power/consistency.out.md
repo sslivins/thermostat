@@ -1,6 +1,6 @@
-# consistency.py output (Gate 2a delta rounds 5-11, PIR low-profile re-selection)
+# consistency.py output (Gate 2a delta rounds 5-11, PIR low-profile re-selection, round 13 PIR exposure and F6 ±31)
 
-Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tables; per-ID semantic number+unit checks between the contract row, the parts copy and the tagged bench clause (curated required values plus a bench-subset-of-contract rule with a named allow-list); the DU3 legal set parsed and compared; envelope (round-8 O18 analytic residual and joint bound, round-10 per-cycle cumulative band-change bound with its arithmetic (incl. the partial-cycle term) tied to the model output, round-11 kernel-class direct bound (worst r, E_dir arithmetic tied to round11.out.md, r ≤ 1.25 and E_dir ≤ 87.0 J), fallback (C) ratio 0.379, FR-PC HDT 138 °C, H-RS-ST), fallback (C) geometry and CH1 numbers matched in the contract, power delta, bench, parts §21–§27 and the model outputs; DU5 late-ready and HU12 deadlines including the off-grid resume and the Q-FW-54 missed-poll rule; the PIR MPN in the contract, parts, BOM and bench P-PIR1 rows (withdrawn MPNs only as a record), the lens envelope (max Ø, apex) agreeing across contract, parts §29 and BOM, and the §28/§29 cost; CH1 arithmetic; withdrawn values as live text. **Not covered:** prose outside these rows and sections, values written in words, whether any number is physically right (that is the model and the review), and documents not listed in F. A PASS is not an engineering review.
+Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tables; per-ID semantic number+unit checks between the contract row, the parts copy and the tagged bench clause (curated required values plus a bench-subset-of-contract rule with a named allow-list); the DU3 legal set parsed and compared; envelope (round-8 O18 analytic residual and joint bound, round-10 per-cycle cumulative band-change bound with its arithmetic (incl. the partial-cycle term) tied to the model output, round-11 kernel-class direct bound (worst r, E_dir arithmetic tied to round11.out.md, r ≤ 1.25 and E_dir ≤ 87.0 J), fallback (C) ratio 0.379, FR-PC HDT 138 °C, H-RS-ST), fallback (C) geometry and CH1 numbers matched in the contract, power delta, bench, parts §21–§27 and the model outputs; DU5 late-ready and HU12 deadlines including the off-grid resume and the Q-FW-54 missed-poll rule; the PIR MPN in the contract, parts, BOM and bench P-PIR1 rows (withdrawn MPNs only as a record), the lens envelope (max Ø, apex) agreeing across contract, parts §29 and BOM, and the §28/§29 cost; the F6 ±31 coordinates (PIR, ALS, ALS window, SW1/pinhole) in the contract F-table and §6 rows, parts §1 and §30, with no live superseded coordinate; the PIR exposure requirement (E ≥ 1.0 mm worst case, ≤ 3.0 mm) in the contract, parts §30, bench P-PIR1 and BOM, and the option M / S worst-case arithmetic recomputed from the §30.2 tolerance table; CH1 arithmetic; withdrawn values as live text. **Not covered:** prose outside these rows and sections, values written in words, whether any number is physically right (that is the model and the review), and documents not listed in F. A PASS is not an engineering review.
 
 | # | Check | Result | Detail |
 |---|---|---|---|
@@ -169,33 +169,52 @@ Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tabl
 | 163 | 6n PIR black-lens record and cost in parts §28 | PASS | missing [] |
 | 164 | 6n PIR re-selection record, envelope, F6 and cost in parts §29 | PASS | missing [] |
 | 165 | 6n PIR lens envelope (max Ø, apex) identical in contract, parts §29 and BOM | PASS | {'contract': ('11.0', '10.9'), 'parts §29': ('11.0', '10.9'), 'bom': ('11.0', '10.9')} |
-| 166 | 6e PFB band / CH0 dead-band values in contract §11a | PASS | missing [] |
-| 167 | 6e PFB band / CH0 dead-band values in contract HU12 | PASS | missing [] |
-| 168 | 6e PFB band / CH0 dead-band values in power R20 | PASS | missing [] |
-| 169 | 6e PFB band / CH0 dead-band values in bench P-PFB (h) | PASS | missing [] |
-| 170 | 6e PFB band / CH0 dead-band values in parts §21 | PASS | missing [] |
-| 171 | 6e PFB band / CH0 dead-band values in model round5.out.md | PASS | missing [] |
-| 172 | 6f dead band = PFB band ± E_VAC (model arithmetic) | PASS | PFB band 8.37-9.78 V widened by E_VAC 0.53 V / dead band on the measured V_AC_pk: 7.84-10.31 V |
-| 173 | 6c CH1 arithmetic V_LL band top + E_VBUS = CC_V_BUS_ABOVE_LL | PASS | CC_V_BUS_ABOVE_LL = 16.62 + 0.23 = 16.85 V |
-| 174 | 6d CH1 budget terms sum to the stated linear sum and E_VBUS | PASS | sum 229.4 mV over 12 terms vs 230 |
-| 175 | 7 no live withdrawn values in contract | PASS |  |
-| 176 | 7 no live withdrawn values in power | PASS |  |
-| 177 | 7 no live withdrawn values in bench | PASS |  |
-| 178 | 7 no live withdrawn values in buffer | PASS |  |
-| 179 | 7 no live withdrawn values in parts §18.11 | PASS |  |
-| 180 | 7 no live withdrawn values in parts §20 | PASS |  |
-| 181 | 7 no live withdrawn values in parts §21 | PASS |  |
-| 182 | 7 no live withdrawn values in parts §22 | PASS |  |
-| 183 | 7 no live withdrawn values in parts §23 | PASS |  |
-| 184 | 7 no live withdrawn values in parts §24 | PASS |  |
-| 185 | 7 no live withdrawn values in parts §25 | PASS |  |
-| 186 | 7 no live withdrawn values in parts §26 | PASS |  |
-| 187 | 7 no live withdrawn values in parts §27 | PASS |  |
-| 188 | 7 no live withdrawn values in parts §28 | PASS |  |
-| 189 | 7 no live withdrawn values in parts §29 | PASS |  |
-| 190 | 7 no live withdrawn values in bom | PASS |  |
+| 166 | 6o F6 ±31 coordinates in contract F-table B3 | PASS | missing []; live old coordinate [] |
+| 167 | 6o F6 ±31 coordinates in contract F-table B17 | PASS | missing []; live old coordinate [] |
+| 168 | 6o F6 ±31 coordinates in contract §6 B3 | PASS | missing []; live old coordinate [] |
+| 169 | 6o F6 ±31 coordinates in contract §6 B17 | PASS | missing []; live old coordinate [] |
+| 170 | 6o F6 ±31 coordinates in contract §6 B18 | PASS | missing []; live old coordinate [] |
+| 171 | 6o F6 ±31 coordinates in parts §30 PIR | PASS | missing []; live old coordinate [] |
+| 172 | 6o F6 ±31 coordinates in parts §30 ALS | PASS | missing []; live old coordinate [] |
+| 173 | 6o F6 ±31 coordinates in parts §30 window | PASS | missing []; live old coordinate [] |
+| 174 | 6o F6 ±31 coordinates in parts §30 SW1 | PASS | missing []; live old coordinate [] |
+| 175 | 6o F6 ±31 coordinates in parts §1 ALS row | PASS | missing []; live old coordinate [] |
+| 176 | 6o F6 ±31 coordinates in parts §1 PIR row | PASS | missing []; live old coordinate [] |
+| 177 | 6o PIR exposure tolerance table in parts §30.2 | PASS | missing [] |
+| 178 | 6o PIR exposure options M / S (worst E within 1.0 … 3.0, arithmetic from the §30.2 table) in parts §30 | PASS | stated [(1.85, 1.15, 2.85), (1.95, 1.2, 2.8)]; recomputed M (1.85, 1.15, 2.85), S (1.95, 1.2, 2.8) |
+| 179 | 6o PIR exposure options M / S (worst E within 1.0 … 3.0, arithmetic from the §30.2 table) in contract §6 B17 | PASS | stated [(1.85, 1.15, 2.85), (1.95, 1.2, 2.8)]; recomputed M (1.85, 1.15, 2.85), S (1.95, 1.2, 2.8) |
+| 180 | 6o PIR exposure requirement in contract §6 B17 | PASS | missing [] |
+| 181 | 6o PIR exposure requirement in parts §30 | PASS | missing [] |
+| 182 | 6o PIR exposure requirement in bench P-PIR1 | PASS | missing [] |
+| 183 | 6o PIR exposure requirement in bom U36 | PASS | missing [] |
+| 184 | 6e PFB band / CH0 dead-band values in contract §11a | PASS | missing [] |
+| 185 | 6e PFB band / CH0 dead-band values in contract HU12 | PASS | missing [] |
+| 186 | 6e PFB band / CH0 dead-band values in power R20 | PASS | missing [] |
+| 187 | 6e PFB band / CH0 dead-band values in bench P-PFB (h) | PASS | missing [] |
+| 188 | 6e PFB band / CH0 dead-band values in parts §21 | PASS | missing [] |
+| 189 | 6e PFB band / CH0 dead-band values in model round5.out.md | PASS | missing [] |
+| 190 | 6f dead band = PFB band ± E_VAC (model arithmetic) | PASS | PFB band 8.37-9.78 V widened by E_VAC 0.53 V / dead band on the measured V_AC_pk: 7.84-10.31 V |
+| 191 | 6c CH1 arithmetic V_LL band top + E_VBUS = CC_V_BUS_ABOVE_LL | PASS | CC_V_BUS_ABOVE_LL = 16.62 + 0.23 = 16.85 V |
+| 192 | 6d CH1 budget terms sum to the stated linear sum and E_VBUS | PASS | sum 229.4 mV over 12 terms vs 230 |
+| 193 | 7 no live withdrawn values in contract | PASS |  |
+| 194 | 7 no live withdrawn values in power | PASS |  |
+| 195 | 7 no live withdrawn values in bench | PASS |  |
+| 196 | 7 no live withdrawn values in buffer | PASS |  |
+| 197 | 7 no live withdrawn values in parts §18.11 | PASS |  |
+| 198 | 7 no live withdrawn values in parts §20 | PASS |  |
+| 199 | 7 no live withdrawn values in parts §21 | PASS |  |
+| 200 | 7 no live withdrawn values in parts §22 | PASS |  |
+| 201 | 7 no live withdrawn values in parts §23 | PASS |  |
+| 202 | 7 no live withdrawn values in parts §24 | PASS |  |
+| 203 | 7 no live withdrawn values in parts §25 | PASS |  |
+| 204 | 7 no live withdrawn values in parts §26 | PASS |  |
+| 205 | 7 no live withdrawn values in parts §27 | PASS |  |
+| 206 | 7 no live withdrawn values in parts §28 | PASS |  |
+| 207 | 7 no live withdrawn values in parts §29 | PASS |  |
+| 208 | 7 no live withdrawn values in parts §30 | PASS |  |
+| 209 | 7 no live withdrawn values in bom | PASS |  |
 
-**190 PASS, 0 FAIL.**
+**209 PASS, 0 FAIL.**
 
 ## Negative controls (planted contradictions; each must FAIL)
 
@@ -251,5 +270,13 @@ Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tabl
 | parts §29 qty-10 cost left at $392.25 | 6n PIR re-selection record, envelope, F6 and cost in parts §29 | yes |
 | BOM U36 apex 10.2 mm vs contract 10.9 mm | 6n PIR low-profile MPN and envelope in bom U36; 6n PIR lens envelope (max Ø, apex) identical in contract, parts §29 and BOM | yes |
 | contract max lens Ø 20.7 | 6n PIR low-profile MPN and envelope in contract §6 PIR row; 6n PIR lens envelope (max Ø, apex) identical in contract, parts §29 and BOM | yes |
+| contract §6 PIR centre back at (+30, −46.05) | 6n PIR low-profile MPN and envelope in contract §6 PIR row; 6o F6 ±31 coordinates in contract §6 B17 | yes |
+| contract F-table B17 back at x +24 … +36 | 6o F6 ±31 coordinates in contract F-table B17 | yes |
+| contract F-table ALS at x −32 | 6o F6 ±31 coordinates in contract F-table B3 | yes |
+| contract ALS window centred on the pinhole x −32 | 6o F6 ±31 coordinates in contract §6 B18 | yes |
+| parts §30 PIR tab x +24 … +36 | 6o F6 ±31 coordinates in parts §30 PIR | yes |
+| contract option S worst E 0.95 mm | 6o PIR exposure options M / S (worst E within 1.0 … 3.0, arithmetic from the §30.2 table) in contract §6 B17 | yes |
+| parts §30.2 mechanical tolerance ±0.2 (results not recomputed) | 6o PIR exposure tolerance table in parts §30.2 | yes |
+| bench P-PIR1 exposure pass at 0.5 mm | 6o PIR exposure requirement in bench P-PIR1 | yes |
 
 **Negative controls: all caught.**

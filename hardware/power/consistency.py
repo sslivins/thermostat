@@ -421,6 +421,52 @@ def run_checks(T):
     vals = {k: (m.groups() if m else None) for k, m in env.items()}
     check("6n PIR lens envelope (max Ø, apex) identical in contract, parts §29 and BOM",
           all(vals.values()) and len(set(vals.values())) == 1, str(vals))
+    # 6o. Round 13 (#3 7659126132): F6 ±31 is the only coordinate baseline, and the PIR exposure requirement
+    #     (E ≥ 1.0 mm worst case, ≤ 3.0 mm) with the option M / S stack-up arithmetic
+    row = lambda key, start: next((l for l in T[key] if l.startswith(start)), "")
+    p30 = section(T["parts"], r"^## 30\. ", r"^## ")
+    p30j = "\n".join(p30)
+    xy = {"contract F-table B3": (row("contract", "| B3 (P40) | Button tab"), ["**x −32**", "SW1", "pinhole", "**ALS centre x −31**"]),
+          "contract F-table B17": (row("contract", "| B17 | PIR tab"), ["**x +25 … +37", "PIR centre **(+31, −46.05)**"]),
+          "contract §6 B3": (row("contract", "| Button tab B3"), ["at **x −32**", "at **x −31**", "pinhole at x −32"]),
+          "contract §6 B17": (pir["contract §6 PIR row"], ["**x +25 … +37, down to y −50.3**", "**PIR centre (+31, −46.05)**"]),
+          "contract §6 B18": (row("contract", "| ALS B18"), ["**centre x −31**", "chin window centred on the ALS (x −31", "pinhole at x −32"]),
+          "parts §30 PIR": (next((l for l in p30 if l.startswith("| PIR U36 centre")), ""), ["| **+31** | −46.05 |", "x +25 … +37"]),
+          "parts §30 ALS": (next((l for l in p30 if l.startswith("| ALS U-ALS")), ""), ["| **−31** |"]),
+          "parts §30 window": (next((l for l in p30 if l.startswith("| ALS chin window")), ""), ["| **−31** |"]),
+          "parts §30 SW1": (next((l for l in p30 if l.startswith("| SW1 and the underside pinhole")), ""), ["| **−32** |", "unchanged"]),
+          "parts §1 ALS row": (row("parts", "| Ambient light | ALS |"), ["centre x −31"]),
+          "parts §1 PIR row": (pir["parts §1 PIR row"], ["(+31, −46.05)"])}
+    stale_xy = re.compile(r"\+24 … \+36|\(\+30, −46\.05\)|centre \+30\b|ALS[^|]{0,30}x −32\b")
+    for nm, (txt, keys) in xy.items():
+        miss = [k for k in keys if k not in txt]
+        live = [txt[max(0, m.start() - 40):m.end()] for m in stale_xy.finditer(txt)
+                if not re.search(r"was |superseded", txt[max(0, m.start() - 40):m.end() + 40], re.I)]
+        check(f"6o F6 ±31 coordinates in {nm}", txt and not miss and not live, f"missing {miss}; live old coordinate {live}")
+    # exposure: requirement text, and the option M / S arithmetic recomputed from the §30.2 tolerance table
+    tol = ["| PIR apex above the seat | 10.9 ± 0.3 |", "| Seat float, no spacer | +0 / +0.3 |",
+           "| Seat float on a spacer (pressed during solder) | +0 / +0.1 |", "| Spacer height (option S) | 1.25 ± 0.05 |",
+           "| Tab flatness at the PIR | ± 0.1 |", "| Boss tip to outer face (mechanical) | ± 0.3 |"]
+    miss = [k for k in tol if k not in p30j]
+    check("6o PIR exposure tolerance table in parts §30.2", not miss, f"missing {miss}")
+    apex, tp, fl0, fl1, sp, tsp, tw, tm = 30.1, 0.3, 0.3, 0.1, 1.25, 0.05, 0.1, 0.3
+    calc = {"M": (apex - 28.25, apex - 28.25 - (tp + tw + tm), apex - 28.25 + (tp + fl0 + tw + tm)),
+            "S": (apex + sp - 29.4, apex + sp - 29.4 - (tp + tw + tsp + tm), apex + sp - 29.4 + (tp + fl1 + tw + tsp + tm))}
+    rx = r"E nominal (\d+\.\d+), worst (\d+\.\d+) … (\d+\.\d+)"
+    for nm, txt in (("parts §30", p30j), ("contract §6 B17", pir["contract §6 PIR row"])):
+        got = [tuple(float(x) for x in m) for m in re.findall(rx, txt)]
+        ok = (len(got) == 2 and all(abs(g - c) < 0.006 for gv, cv in zip(got, (calc["M"], calc["S"])) for g, c in zip(gv, cv))
+              and all(g[1] >= 1.0 and g[2] <= 3.0 for g in got))
+        check(f"6o PIR exposure options M / S (worst E within 1.0 … 3.0, arithmetic from the §30.2 table) in {nm}", ok,
+              f"stated {got}; recomputed M {tuple(round(v, 2) for v in calc['M'])}, S {tuple(round(v, 2) for v in calc['S'])}")
+    for nm, txt, keys in (("contract §6 B17", pir["contract §6 PIR row"], ["E ≥ 1.0 mm at worst-case stack-up", "E ≤ 3.0 mm",
+                                                                       "ast-ind-250527", "z 28.25", "1.25 ± 0.05 mm"]),
+                          ("parts §30", p30j, ["**E ≥ 1.0 mm at worst-case stack-up**", "**E ≤ 3.0 mm**", "ast-ind-250527",
+                                               "**z 28.25**", "1.25 ± 0.05 mm"]),
+                          ("bench P-PIR1", pir["bench P-PIR1"], ["**E ≥ 1.0 mm and ≤ 3.0 mm**", "(+31, −46.05)", "x −31"]),
+                          ("bom U36", pir["bom U36"], ["exposure >= 1.0 mm worst case and <= 3.0 mm", "centre (+31 -46.05)"])):
+        miss = [k for k in keys if k not in txt]
+        check(f"6o PIR exposure requirement in {nm}", txt and not miss, f"missing {miss}")
     for nm, txt, keys in (("contract §11a", c11a, ["8.37 V min, 8.90 V nom, 9.78 V max", "E_VAC = 0.53 V",
                                                    "7.84–10.31 V", "V_AC_pk = 22 × V_CH0,max + 1.475 V"]),
                           ("contract HU12", hu12, ["7.84–10.31 V", "8.37–9.78 V", "E_VAC 0.53 V"]),
@@ -458,7 +504,8 @@ def run_checks(T):
               "parts §26": section(T["parts"], r"^## 26\. ", r"^## "),
               "parts §27": section(T["parts"], r"^## 27\. ", r"^## "),
               "parts §28": section(T["parts"], r"^## 28\. ", r"^## "),
-              "parts §29": section(T["parts"], r"^## 29\. ", r"^## ")}
+              "parts §29": section(T["parts"], r"^## 29\. ", r"^## "),
+              "parts §30": section(T["parts"], r"^## 30\. ", r"^## ")}
     for name, lines in scopes.items():
         hits = [f"{s!r}: {u.strip()[:80]}" for ln, cx in ctx_units(lines) for u, ux in stale_units(ln, cx)
                 for s in STALE if s in u and not MARK.search(ux)]
@@ -487,12 +534,12 @@ def dup_row(T, key, start):
 def main():
     T = load()
     res = run_checks(T)
-    print("# consistency.py output (Gate 2a delta rounds 5-11, PIR low-profile re-selection)\n")
+    print("# consistency.py output (Gate 2a delta rounds 5-11, PIR low-profile re-selection, round 13 PIR exposure and F6 ±31)\n")
     print("Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tables; per-ID semantic "
           "number+unit checks between the contract row, the parts copy and the tagged bench clause (curated required "
           "values plus a bench-subset-of-contract rule with a named allow-list); the DU3 legal set parsed and compared; "
           "envelope (round-8 O18 analytic residual and joint bound, round-10 per-cycle cumulative band-change bound with its arithmetic (incl. the partial-cycle term) tied to the model output, round-11 kernel-class direct bound (worst r, E_dir arithmetic tied to round11.out.md, r ≤ 1.25 and E_dir ≤ 87.0 J), fallback (C) ratio 0.379, FR-PC HDT 138 °C, H-RS-ST), fallback (C) geometry and CH1 numbers matched in the contract, power delta, bench, parts "
-          "§21–§27 and the model outputs; DU5 late-ready and HU12 deadlines including the off-grid resume and the Q-FW-54 missed-poll rule; the PIR MPN in the contract, parts, BOM and bench P-PIR1 rows (withdrawn MPNs only as a record), the lens envelope (max Ø, apex) agreeing across contract, parts §29 and BOM, and the §28/§29 cost; CH1 "
+          "§21–§27 and the model outputs; DU5 late-ready and HU12 deadlines including the off-grid resume and the Q-FW-54 missed-poll rule; the PIR MPN in the contract, parts, BOM and bench P-PIR1 rows (withdrawn MPNs only as a record), the lens envelope (max Ø, apex) agreeing across contract, parts §29 and BOM, and the §28/§29 cost; the F6 ±31 coordinates (PIR, ALS, ALS window, SW1/pinhole) in the contract F-table and §6 rows, parts §1 and §30, with no live superseded coordinate; the PIR exposure requirement (E ≥ 1.0 mm worst case, ≤ 3.0 mm) in the contract, parts §30, bench P-PIR1 and BOM, and the option M / S worst-case arithmetic recomputed from the §30.2 tolerance table; CH1 "
           "arithmetic; withdrawn values as live text. **Not covered:** prose outside these rows and sections, values "
           "written in words, whether any number is physically right (that is the model and the review), and "
           "documents not listed in F. A PASS is not an engineering review.\n")
@@ -558,6 +605,14 @@ def main():
         ("parts §29 qty-10 cost left at $392.25", plant(T, "parts", "| qty 10 | **$394.03**", "**$394.03**", "**$392.25**")),
         ("BOM U36 apex 10.2 mm vs contract 10.9 mm", plant(T, "bom", "45,U36", "apex 10.9 mm", "apex 10.2 mm")),
         ("contract max lens Ø 20.7", plant(T, "contract", "| PIR tab B17", "Ø 11.0 max at the seat", "Ø 20.7 max at the seat")),
+        ("contract §6 PIR centre back at (+30, −46.05)", plant(T, "contract", "| PIR tab B17", "**PIR centre (+31, −46.05)**", "**PIR centre (+30, −46.05)**")),
+        ("contract F-table B17 back at x +24 … +36", plant(T, "contract", "| B17 | PIR tab", "**x +25 … +37, from", "**x +24 … +36, from")),
+        ("contract F-table ALS at x −32", plant(T, "contract", "| B3 (P40) | Button tab", "**ALS centre x −31**", "**ALS centre x −32**")),
+        ("contract ALS window centred on the pinhole x −32", plant(T, "contract", "| ALS B18", "chin window centred on the ALS (x −31", "chin window centred on the pinhole (x −32")),
+        ("parts §30 PIR tab x +24 … +36", plant(T, "parts", "| PIR U36 centre", "x +25 … +37", "x +24 … +36")),
+        ("contract option S worst E 0.95 mm", plant(T, "contract", "| PIR tab B17", "worst 1.20 … 2.80", "worst 0.95 … 2.80")),
+        ("parts §30.2 mechanical tolerance ±0.2 (results not recomputed)", plant(T, "parts", "| Boss tip to outer face", "| ± 0.3 |", "| ± 0.2 |")),
+        ("bench P-PIR1 exposure pass at 0.5 mm", plant(T, "bench88", "| P-PIR1 |", "**E ≥ 1.0 mm and ≤ 3.0 mm**", "**E ≥ 0.5 mm and ≤ 3.0 mm**")),
     ]
     print("| Control | Checks failing | Caught |\n|---|---|---|")
     ok_all = True
