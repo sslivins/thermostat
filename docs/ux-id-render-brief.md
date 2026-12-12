@@ -1,4 +1,4 @@
-# ID render brief: what the P40 thermostat could look like (draft v1)
+# ID render brief: what the P40 thermostat could look like (draft v1.1)
 
 Issue [#4](https://github.com/sslivins/thermostat/issues/4). Owner: hw-ux.
 Renders: hw-mechanical. Status: **brief for mechanical; flags for the lead.**
@@ -216,3 +216,63 @@ body on the wall (mechanical F8, ux-wake-buffer §11).
 | F4 | lead | Keep or drop variant D (production concept) |
 | F6 | electronics, mechanical | ALS/PIR mirrored at ±31 |
 | — | Stefan, after the renders | Which variant direction for the first printed body |
+
+---
+
+## 10. UX review of the v1.9 renders (mech/g2a-concept @ 77084b1, CAD @ 4040834)
+
+What I looked at: all 14 frames in `mechanical/renders/` and
+`contact_sheet.png`. These are Cycles renders of the CAD with UX mock art
+on the screen. They are not photos and not working firmware, and nobody
+has used the device yet.
+
+**Verdict: approved for Stefan.** The nits below can be fixed or left. No
+second UX pass is needed.
+
+Rulings:
+
+1. **F3 departures on C are accepted** for the printed body.
+   - The 0.3 bottom bevel: at 1.5 m you look slightly down onto the top
+     edge, so the bottom edge is the one you see least.
+   - The 0.2 rear reveal: it is barely visible in C_side.
+   - The R0.5 inside corners: they cannot be seen.
+   - O31 walls and the PIR ligament come before looks. For a moulded body,
+     go back to an even 1.2 bevel all round and a 0.5 reveal.
+2. **Evening white balance is accepted.** The scene uses a 2700 K lamp,
+   white-balanced part way to about 3400 K. The caption already says "part
+   white-balanced", and screen 1.2× wall is kept.
+3. **Cosmetic:** the see-through side vents and the label line are nits.
+   The vents are a nit only because every frame says "not a prototype".
+4. **Black body:** see the table below.
+5. **First print: C** (the B quiet chin plus softened edges), with PIR
+   option S. A stays the engineering baseline. D is still a production
+   concept (F4).
+
+Black-body items:
+
+| Item | What the renders show | What it means |
+|---|---|---|
+| PIR lens | A glossy black dome in a Ø15.6 countersink. It is the most prominent thing on the face and catches a highlight even at wall distance. | Fine for a first print. It may read as a button or a camera to guests. That's a prototype question, not a change. |
+| Finish | Matte body, glossy glass. In C_front34_dark the off screen reads a little darker than the body, and the window chamfer is the only line, so check 2 passes. | A render can't show finger marks, layer lines or real black-on-black. Check on the printed body. |
+| Scale | Next to the switch plate the 109 × 29.4 mm body reads as normal hallway size, not bulky. | Passes check 4. |
+| Body tone on the wall | The body comes out about sRGB 83/74/65 against a wall at about 212: dark taupe, not black. | Nit: the albedo is a little high for matte black PC (about 0.04 to 0.05). |
+| Sun heating | Not shown, and a render can't show it. | Black PC absorbs much more sun than a light body. That makes sensor self-heating worse in direct sun. Route to electronics/mechanical thermal (TH2). Ask Stefan whether either wall gets direct sun. |
+
+Nits (none is a blocker):
+
+1. **A_side and C_side:** the side vents render see-through. Add a dark
+   internal backing or a board plane. Two slots also show partial black
+   fills, which look like a rendering glitch.
+2. **A_side and C_side:** the PIR-tip extension line runs through "(face)"
+   in the 29.4 mm label. Move the label or the line.
+3. **C_wall_SP_evening:** the lamp throws a hard rectangular shadow above
+   and to the right. It reads as a second box behind the device. Soften
+   or move the lamp.
+4. **Wall shots:** the body tone is a little light and warm for black (see
+   the table). Optionally drop the albedo, or add a note.
+5. **Evening caption:** optionally give the number, e.g. "white-balanced to
+   ~3400 K".
+
+The checks in §8 pass: the window is centred with a clean unlit border,
+the dark state reads as one object, the chin is quiet, the scale is
+right, the text doesn't glow at night level, and the captions are honest.
