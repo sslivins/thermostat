@@ -1,5 +1,10 @@
 # Line-draw cap, UI energy buffer and screen sleep (issue #6, electronics) v0.6
 
+**v0.6c note (delta round 7).** parts-selection v0.9e §23.2: DU5 has a
+third, late-ready case. If VBR_OK first reads valid in (110, 150] ms, the
+radio-release timer releases radio at 110 ms (cap 150 ms) regardless of
+readiness and BL_EN waits for a fresh valid sample (≤ 20 ms old).
+
 **v0.6b note (delta round 6).** parts-selection v0.9d §22: DU5 counts a
 VBR_OK value only from a valid 165 sample ≤ 20 ms old (stale, missing or
 invalid = not ready for BL_EN); the 150 ms timeout releases urgent radio
