@@ -5040,7 +5040,8 @@ README. `consistency.py` (rounds 4–10) moves the live keys to 71.2 J and
 to `round10.out.md`, flags a reinstated instantaneous floor ("I_F1 ≥
 2.773 In pointwise") as stale, and adds planted contradictions (partial
 cycles dropped, model 61.2 J, instantaneous floor reinstated). Result in
-`consistency.out.md`. It remains a string and number check, not an
+`consistency.out.md`: 170 PASS, 0 FAIL; 37 of 37 planted contradictions
+caught on builder.mi. It remains a string and number check, not an
 engineering review.
 
 ### 26.3 Cost
