@@ -17,6 +17,9 @@ from this directory:
 
     docker run --rm -v $PWD:/w -w /w python:3.12-slim sh -c "python buffer.py 500 > buffer.out.md"
     docker run --rm -v $PWD:/w -w /w python:3.12-slim sh -c "python foldin.py > foldin.out.md"
+    docker run --rm -v $PWD:/w -w /w python:3.12-slim sh -c "python rework.py > rework.out.md"
+    docker run --rm -e FUSE=0.315 -v $PWD:/w -w /w python:3.12-slim sh -c "python rework.py > rework_f0315.out.md"
+    docker run --rm -e PCAP=1.30 -v $PWD:/w -w /w python:3.12-slim sh -c "python rework.py > rework_p130.out.md"
 
 ## Current (v0.4)
 
@@ -32,6 +35,7 @@ from this directory:
 | `body_decay.py` | F1 | Inductive load-current decay after the output FETs open (TVS clamp at VBR min). |
 | `buffer.py` | #6 (line cap, UI buffer) | Allowed rail W per VA cap (3.0/2.5/2.0); throttle error budget and set point; TPS2553 backstop; REST loads; design points A/C/E and Q-W4; store trade (EDLC and lithium-class); recovery C and busy-hour B for S2/S4/S5; branch-node margins and dissipation; 17.5 VAC valley and the foldback proposal; return windows. v0.2: **60 Hz only**, 5 % TX reserve in the set point, RILIM 76.8 k, computed V_LL band, Q-B4 table (§9b) and CHG_INH thresholds (§9c). Imports `envelope.py`. Run `python buffer.py 500` (≈ 2 min). Cited in `docs/energy-buffer.md`. |
 | `foldin.py` | #3/#6 fold-in rulings | §1 cap from 1 s after a cold start (Q-B2), 17.5–33 VAC, with single fault; §2 PTC1 candidates at 5 °C trip / 40 °C hold; §3 LOWPK at the capped rail (5.0 / 5.7 Ω); §4 lowline_band P1(g) recheck with the computed V_LL band. 60 Hz. Imports `envelope.py`. Cited in parts-selection §16. |
+| `rework.py` | combined-review rework (v0.7) | 200 ms sliding-window true-RMS VA at the terminals for every state (A, B10, B1, BRX, D, E, E2, G) incl. AC-return dropouts; TX airtime limits; F1/R_S fault coordination (env `FUSE`, default 0.25 A; F-b 0.315); PFB backup detector divider, threshold, one-shot and bound; P1(g)/LOWPK at V_LL 16.5/18; Q-B4 fixed point (cd/m²); design point A at EOL; cell-ready noise budget. Env `PCAP` sets the throttle set point (default 1.232 W). Outputs `rework.out.md` (defaults), `rework_f0315.out.md`, `rework_p130.out.md`. Cited in parts-selection §17. |
 
 ## Superseded (v0.3; do not cite)
 

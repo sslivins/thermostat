@@ -1,4 +1,4 @@
-# Parts selection v0.6 (Gate 2a)
+# Parts selection v0.7 (Gate 2a)
 
 Status: **proposed** (hw-electronics, issue #3). Baseline: `main` @ 0befcca
 (power-architecture v7.6, architecture, bench-plan v8.6, control-spec
@@ -7,6 +7,28 @@ v13.8.1, ux-direction v10.9). Mechanical input: `mech/g2a-concept` @ dfdf575
 not change any Gate 1 decision itself; where a real part conflicts with
 one, the conflict is listed in §12 as a question for the lead, and the
 v0.4 proposed Gate 1 changes are G1–G6 in §14.
+
+v0.7 changes from v0.6 (776644f): **combined-review rework, §17**
+(reviewer #3 7637895859 and #6 7637921155; lead #3 7637938767).
+**§17 supersedes §14–§16 wherever they conflict.** Lead decisions
+needed: §17.1 (L1–L5).
+- §17.2 VA by true RMS over sliding 200 ms windows at the terminals:
+  **3.0 VA is not attainable** with 5 % TX and continuous RX at 33 VAC.
+  Attainable **3.09 VA** (set point 1.232 W) or **3.22 VA** (1.30 W, so
+  design point A passes at EOL). Single fault 5.003 VA ≤ 5.1.
+- §17.3 New **PFB** backup AC-loss detector (TLV7011 + LVC1G123, no
+  GPIO): backup bound **1.666 s** at any draw and cap fit (was 2.603 s).
+- §17.4 PTC1 out of the series path. **F1 Schurter FST T 0.25 A +
+  R_S Vishay AC05-CS 8.2 Ω**, all fault bands inside manufacturer
+  ratings; bridge MBRS2H100.
+- §17.5 Q-B4 solved at the fixed point: ≥ 71 cd/m² [E] needs **V_LL
+  16.5 V** and TX deferral in degraded mode.
+- §17.7 Hold-up frontier; BT1 acceptance C ≥ 7.6 F, R_path ≤ 0.25 Ω.
+- §17.8 Back-to-back Q90/Q90B, isolation trace and **one** reset/WDT/UI
+  truth table (BL_EN_out = BL_EN ∧ WDO).
+- §17.9 Cell-ready state machine; §17.11 body-removal ordering;
+  §17.13 Q-W10, S31 U.FL, mechanical answers; §3.1 active area fixed.
+- BOM: E all-in $962.80 / $574.16 / $372.87 / $286.57 at qty 1/2/10/100.
 
 v0.6 changes from v0.5 (45afacd): **fold-in of #6, §16.** hw/g2a-buffer
 (energy-buffer v0.2) is merged here, so #3 and #6 are one revision-matched
@@ -222,7 +244,7 @@ rule**. All options below use 4" 480×480 IPS glass:
 
 | Panel | Interface | Data | Source |
 |---|---|---|---|
-| **Newhaven NHD-4.0-480480AF-ASXP-CTP** | 18/24-bit RGB + 3-wire SPI init, ST7701SN; CTP FT5426G on 6-pin 1.0 mm | 850 cd/m² typ (595 min) at 140 mA; LED 5.4/6.1/6.8 V at 117/140/168 mA; VDD 2.5–3.6 V, IDD 39 typ / 59 max mA; CTP 15.85 mA; 77.86 × 81.84 × 4.15 mm, VA 72.68 × 71.18 mm, EMI shield; 40-pin 0.5 mm FFC (Molex 5051104091); −20…+70 °C; $45.88 list, "Low Stock" | [datasheet: spec rev "-" 09/03/2025] |
+| **Newhaven NHD-4.0-480480AF-ASXP-CTP** | 18/24-bit RGB + 3-wire SPI init, ST7701SN; CTP FT5426G on 6-pin 1.0 mm | 850 cd/m² typ (595 min) at 140 mA; LED 5.4/6.1/6.8 V at 117/140/168 mA; VDD 2.5–3.6 V, IDD 39 typ / 59 max mA; CTP 15.85 mA; 77.86 × 81.84 × 4.15 mm, active area 71.86 × 70.18 mm (CTP VA 72.86 × 71.18; v0.7 fix), EMI shield; 40-pin 0.5 mm FFC (Molex 5051104091); −20…+70 °C; $45.88 list, "Low Stock" | [datasheet: spec rev "-" 09/03/2025] |
 | Newhaven NHD-4.0-480480AF-MSXP-CTP | MIPI-DSI 2-lane, same glass; 24-pin Molex 524352471 | as above | [datasheet: spec rev 1 02/18/2026] |
 | **Crystalfontz CFAF480480A0-040TC** | RGB + SPI init (ST7701S), CTP; 45-pin FPC; LED 15 V 40 mA | $42.81 / 34.81 / 32.02 at qty 1/10/100; 410 in stock (Crystalfontz) | [datasheet: rev A0 2020-09-29] |
 
@@ -1667,6 +1689,8 @@ load current < 10 mA before the first power pin breaks.
 
 ### 14.2 Latches and safety gates (finding 2, blocker)
 
+> **v0.7:** the BL_EN_out row below (… ∧ SHED̅) is superseded by §17.8: BL_EN_out = BL_EN ∧ WDO.
+
 **Correction.** SN74LVC2G74 is **one** D flip-flop with PRE̅/CLR̄ and
 complementary outputs [TI SCES203Q, §1 and Functional Block Diagram], not
 two latches. The v0.3 BOM line U14 is removed. The same error is in Gate 1
@@ -2292,6 +2316,8 @@ and are not re-run. Interface-contract §11 and the bench delta record the
 
 ### 16.2 PTC1: option (b), MF-MSMF035/60X
 
+> **Superseded by §17.4 (v0.7):** PTC1 is removed from the series path; F1 (FST T 0.25 A) and R_S (AC05-CS) carry the coordination.
+
 Ruling 1 asks for one of three options, with 5 °C as the low end of
 ambient and no estimated thermal coupling.
 
@@ -2364,6 +2390,8 @@ datasheet Rev BE 09/26).
   estimated coupling, per the ruling).
 
 ### 16.3 V_LL band, computed
+
+> **v0.7:** V_LL 16.5 V (band 16.33–16.62 V) proposed with F-a (§17.5); 18.0 V fails Q-B4 with the cell recharging.
 
 The U78 shed comparator (TLV7011) compares the 0.1 % divider tap with
 the 2.5 V REF3125. Its stack:
@@ -2504,3 +2532,442 @@ These are estimates on paper; layout (Gate 2b) closes them.
   - formed leads.
 
   The leads carry no load. BT1 is treated the same way.
+## 17. Combined-review rework (v0.7)
+
+Inputs: reviewer #3 7637895859 (findings #3-1…#3-8) and #6 7637921155
+(#6-1…#6-7) on 776644f; lead routing and rulings #3 7637938767;
+mechanical items #6 7637913802; UX #6 7637981601. Models:
+`hardware/power/rework.py` on builder.mi (Docker python:3.12-slim,
+Python 3.12.16), three runs:
+
+| Output | Run | sha256 (first 12) |
+|---|---|---|
+| `rework.out.md` | FUSE=0.25, PCAP=1.232 (default) | f005dfd2f894 |
+| `rework_f0315.out.md` | FUSE=0.315 | 90094fa93495 |
+| `rework_p130.out.md` | FUSE=0.25, PCAP=1.30 | 4ca901f7f787 |
+| `rework.py` | — | 82e12a364228 |
+
+All figures below are **calculations** (60 Hz, 400 steps per cycle),
+not measurements. [E] marks an estimate.
+
+**Where a target does not close, the attainable figure is given and the
+choice is the lead's (§17.1).** Nothing below relaxes a ruled limit.
+
+### 17.1 Decisions needed from the lead
+
+| # | Choice | Option 1 | Option 2 | Electronics recommends |
+|---|---|---|---|---|
+| L1 | VA cap (#6-1) | **Set point 1.232 W: worst 3.09 VA** (D), 3.05 VA (B10). Design point A at EOL is short: 282 s of 310 s (−8 J) | **Set point 1.30 W: worst 3.22 VA**, A passes at EOL (+9 J at η 0.85, +4 J at η 0.80) | Option 2 (inside the ≤ 3.3 VA SP share the lead accepted), firmware-configurable. P1(g) margin then drops to +0.13 V (F-a, B10) and +0.07 V (sag, V_LL 16.5). If the lead wants margin back, option 1. |
+| L2 | 3.0 VA strictly | Needs TX airtime **≤ 2.9 %** per 200 ms awake (≤ 3.96 % at boot) **and** firmware never enabling the UI branch (U90) inside a TX burst, **and** BRX (continuous RX) still gives **3.026 VA** at any set point: **3.0 is not attainable with continuous RX at 33 VAC** | — | Accept the attainable figure (L1). |
+| L3 | AC return (#6-1) | Treat AC return after a dropout like power-up: the cap applies from 1 s after return (from 1 s: 2.153 VA in all cases) | Otherwise bulk recharge after a ≥ 50 ms dropout reaches 3.42 VA (50 ms), 5.40 (100 ms), 10.50 (300 ms) inside the first 200 ms window; this is inrush into C_bulk and cannot be throttled downstream | Option 1 (a 1 s exemption after return) |
+| L4 | Fault protection (#3-2) | **F-a: Schurter FST T 0.25 A + Vishay AC05-CS 8.2 Ω**: every fault band inside a manufacturer rating; needs V_LL 16.5 V; P1(g) margins +0.30 / +0.23 V | **F-b: FST T 0.315 A + AC05-CS**: margins +0.82 / +0.75 V, but the 2.1–2.75 In band (0.66–0.87 A, 3.8–6.5 W for up to 120 s, ≤ 775 J) has no manufacturer rating on R_S; needs bench P-FUSE/P-RS evidence | **F-a** |
+| L5 | Q-B4 (#6-4) | Attainable **≥ 71 cd/m² [E]** at steady 17.5 VAC, store empty, cell recharging, 5 % TX averaged, with **V_LL 16.5 V** (F-a). But every 21 dBm burst while depleted pulls the bus below the V_LL band and latches the shed | → firmware **defers non-urgent TX in line-only degraded mode**; urgent TX causes a visible shed until firmware re-arms (BL_EN ↑) | Defer non-urgent TX (UX to rule on the urgent-TX shed) |
+
+### 17.2 #6-1 / #6-2: VA at the terminals, 200 ms windows
+
+**Reference (lead ruling):** true RMS VA at the R/C terminals,
+V_t,rms × I_rms over the same sliding 200 ms window, every start from 1 s,
+one-step resolution. The EMF-based figure is also given (≤ +0.003 VA).
+
+Bounded states (rework.out §1; all C_bulk ±20 %, R_S ±5 %, η 0.80,
+4 burst phases, 17.5–33 VAC; the PFB divider is included in the terminal
+current):
+
+| State | What is in it | Worst VA (1.232 W) | 1.30 W |
+|---|---|---|---|
+| A | cap demanding, REST_MAX incl. hold-up recharge | 2.939 | 3.076 |
+| B10 | A + one 10 ms 21 dBm burst per 200 ms (5 %) | 3.046 | 3.175 |
+| B1 | A + 1 ms bursts every 20 ms (fragmented 5 %) | 3.040 | — |
+| BRX | B10 + continuous RX between bursts | 3.046 | 3.175 |
+| D | B10 + TPS2553 enable inrush (I_OS max, 3 ms) coincident with a burst | **3.088** | **3.217** |
+| E | boot/prejoin: branch off (SHED), CHG_INH, RX on, 10 ms TX per 200 ms | 2.662 | 2.662 |
+| E2 | E with the hold-up recharge released (cell not ready) | 3.022 | 3.022 |
+| G | single fault: Q90 short or loop open, branch at I_OS max, + B10 | **5.003 ≤ 5.1** | 5.003 |
+
+- Transients under 200 ms are inside these windows by construction (each
+  window integrates the burst, the inrush and the bridge pulses).
+- Retries and BLE are covered by the airtime rule: any mix of Wi-Fi/BLE
+  TX at ≤ 21 dBm counts toward the same airtime budget in every 200 ms
+  window (firmware requirement FW-TX1, test P-CAP5).
+- **FW-TX1 (new firmware requirement):** TX airtime ≤ 5 % in every
+  sliding 200 ms window (≤ 10 ms total), and the UI branch enable (U90 EN
+  via SHED clear) is not asserted within ±5 ms of a scheduled TX. In
+  line-only degraded mode (§17.5) non-urgent TX is deferred.
+  Enforceability in ESP-IDF (coexistence scheduler, retries) is a
+  firmware question (hold).
+- **Single-fault scope (#6-2).** The cap has two independent limiters:
+  the INA186/OPA388/Q90 loop (sense on R90) and the TPS2553 internal
+  current limit (its own sense, R_ILIM 76.8 kΩ, I_OS ≤ 392 mA over
+  temperature, SLVS841G §7.5). They share no sense element, reference or
+  pass device.
+
+  | Single fault | Limiter left | Bound |
+  |---|---|---|
+  | Q90 (or Q90B) short, OPA388 output stuck low, U91 output stuck low, R90 short, VREF divider tap high | TPS2553 | G: 5.003 VA |
+  | R90 open | — (VBUCK path open; the board browns out to hold-up) | < A |
+  | TPS2553 short or R_ILIM short | loop | A/B10/D |
+  | U90 EN stuck high | both (EN does not bypass either limit) | B10/D |
+  | Q90 gate driver/BAT54 open | Q90/Q90B held off by the 100 kΩ G-S pull-up: branch off | < A |
+  | Store/charger faults (U93, U94, C90 short) | V_BR side of both limiters | G |
+
+  Faults outside the branch (REST loads, buck) are not limited by the
+  cap; the buck current limit and F1 cover them (§17.4). Not bounded:
+  G during AC return (covered by L3 if ruled) and two simultaneous
+  faults.
+- **Bench:** P-CAP1/P-CAP4 now record VA per sliding 200 ms window (a
+  power analyser with ≥ 10 kS/s raw capture, windows computed offline),
+  so 1 s bins cannot hide an overrun; P-CAP5 runs the TX-window test.
+
+### 17.3 #3-1: PF backup that does not depend on bulk decay
+
+**Option (a) is brought.** New backup AC-loss detector **PFB**, independent
+of the ACS/LOWPK chain and of C_bulk:
+
+```
+R ─ 15.0k ─ 15.0k ─ 2.00k ─┬─ BAT54C (A) ─┐
+                         GND              ├─ node (1/16) ─ TLV7011 (+)   (−) = 0.500 V from V_SYS 0.1 % divider
+C ─ 15.0k ─ 15.0k ─ 2.00k ─┬─ BAT54C (B) ─┘                       │
+                         GND                                    SN74LVC1G123 B (retrigger, t_w 30–55 ms)
+                                                                  │ Q̅ = "no peak for t_w"
+                                                       diode-OR ──┴── HOLD_TRIP start (with PF)
+```
+
+- Threshold: terminal peak **8.4–9.8 V** (rms-eq 5.9–6.9 V); the
+  lowest supported terminal peak is > 8 V above it.
+- One-shot R_T 182 kΩ 1 %, C_T 0.22 µF C0G: **t_w 30–55 ms** [E from the
+  SCES586 curve family; bench P-PFB]. Retriggered every half cycle.
+- **Detection ≤ last qualifying peak + 55 ms = 63 ms**, independent of
+  draw, cap fit (330 or 560 µF) and ACS. Q̅ goes straight to the
+  HOLD_TRIP start, not through AC_FAIL, so a stuck-"present" ACS does not
+  mask it.
+- **Backup bound (P7(b) replacement): 0.063 + 1.600 + 10 µs + 0.003 =
+  1.666 s** from loss to load de-energised, at every draw and both cap
+  fits (was 2.603 s, which failed at low draw).
+- Burden 1.03 mA rms / 34 mW at 33 VAC (inside §17.2).
+- Residual/ghost: with C open, a coupled voltage on R can look like
+  "present". No false present if the coupling is ≤ **18.1 nF at 33 VAC**
+  (≤ 27.1 nF at 24 VAC) [E]. Bench P-PFB injects 10 and 22 nF.
+- Power-up: Q̅ is "loss" until the first qualifying peak, the same as
+  AC_FAIL today.
+- 560 µF stays **DNP** (not separately cleared); PFB removes the reason
+  it failed, but the lead's ruling stands.
+- No GPIO. Test point **TP_PFB** (TLV7011 out) and TP_PFBQ (one-shot Q̅).
+- **P2/P3/P3b/P7 bounds.** The primary path is unchanged (LOWPK ≤ 13.75 ms
+  from the last qualifying peak, ≤ 22.08 ms from the initiating event).
+  PFB bounds the case where that path is masked. 17.5 VAC is EMF behind
+  4.0 Ω; terminal RMS is reported separately in rework.out §4.
+
+### 17.4 #3-2: protection choice (option c)
+
+**PTC1 is removed from the series path** (0 Ω link, footprint kept; no
+credit). Coordination is F1 + R_S:
+
+- **F1 = Schurter FST 5×20 T 0.25 A, 0034.3111** (datasheet 16.11.2026;
+  IEC 60127-2 sheet 3 gates 1.5 In ≥ 60 min, 2.1 In ≤ 120 s, 2.75 In
+  0.6–10 s, 4 In 0.15–3 s, 10 In 20–300 ms; cold R ≤ 5.20 Ω from the
+  1300 mV maximum voltage drop, typ 0.84 Ω; melting I²t 0.238 A²s).
+- **R_S = Vishay AC05-CS 8.2 Ω, AC05000008208JACCS** (doc 28909 Rev
+  05-Dec-2024: P40 5 W; §8.1 short-time overload 10 × P40 for 5 s =
+  50 W / 250 J with ΔR ≤ 2 % + 0.1 Ω; UL 1412 fusing type, 4.7–100 Ω:
+  ≈ 45 W → 3–22 s, 120 W → 0.5–7 s).
+- **Bridge MBRS2H100T3G** (2 A): worst bolted fault 1.74 A average per
+  diode for ≤ 0.3 s.
+
+Fault table (rework.out §5, initial currents from the bridge model with a
+resistive short; pre-arcing heating only lowers them):
+
+| Fault | Corner | I rms | × In | F1 rated | R_S W / J | vs AC05-CS |
+|---|---|---|---|---|---|---|
+| Bolted DC short | 17.5 VAC, 4.0 Ω, F1 bound | 0.902 A | 3.61 | ≤ 10 s | 7.0 W / 70 J | within 8.1 |
+| Bolted DC short | 33 VAC, 0.5 Ω | 3.81 A | 15.2 | ≤ 0.3 s | 113 W / 34 J | UL 1412 safe fusing |
+| Half-wave (one bridge diode short) | 17.5 VAC, F1 bound | 0.666 A | 2.67 | ≤ 120 s | 3.8 W | **within P40 continuous** |
+| Half-wave | 33 VAC | 2.75 A | 11.0 | ≤ 0.3 s | 59 W / 18 J | UL 1412 |
+
+Partial (resistive) faults at the 17.5 VAC corner: up to 2.75 In
+(0.688 A) R_S ≤ 4.07 W (inside P40 continuous, any time); 2.75–4 In opens
+≤ 10 s at ≤ 8.6 W, ≤ 86 J (inside 8.1). Inrush I²t 0.0485 A²s = 20 % of
+melting. Normal 0.171 A = 0.68 In; single fault 0.291 A = 1.16 In
+(< 1.5 In: F1 does not act as a VA limiter and must not).
+
+**Cost of F-a:** the cold fuse adds up to 5.20 Ω, so at 17.5 VAC the
+V_LL threshold must drop to **16.5 V** (band 16.33–16.62 V) for Q-B4
+(§17.5), and the P1(g) margins are thin (§17.6).
+
+**Unverified:** FST temperature-derating curve (P-FUSE at 5 and 45 °C
+local), the 0.25 A pigtail code (.PT), stock, the interpolation inside
+the 8.1 test (the rating is 5 s at 50 W; the 2.75–4 In band is ≤ 10 s
+at ≤ 8.6 W, treated as within it on energy [E]). AC05-CS is Ø 10 × 17 mm
+(AC03 was Ø 6 × 13): a height/space item for mechanical.
+**Q-E21** (qualified review of the fault protection) and bench P-FUSE/
+P-RS remain holds.
+
+### 17.5 #6-4: Q-B4 equilibrium (solved, not the zero-current point)
+
+Fixed point: rail P such that I_CAP,min × ramp(valley(P)) × VBUCK_min = P,
+the ramp from zero at V_FB0 = 1.02 × V_LL,top to full at 1.08 × V_LL,top,
+the valley from the 60 Hz bridge model at C −20 %, R_S +5 %. Branch =
+P − REST; LED mA = branch × 0.83 / 6.8 V; cd/m² = mA × 80/21 [E, linear
+from the UX 21 mA ≈ 80 cd/m² point]. Floor 45 cd/m². Store empty (boost
+off, charger gated by U95). TX handled separately (below).
+
+| V_LL | F1 | Cell recharge inhibited | Cell recharging |
+|---|---|---|---|
+| 18.0 (v0.6) | typ / bound | 76 / **16** | **0 / 0** |
+| 17.0 | typ / bound | 181 / 103 | 104 / **27** |
+| **16.5 (proposed)** | typ / bound | 209 / 148 | 132 / **71** |
+| 16.5, F-b 0.315 A | bound | 179 | 102 |
+
+- **With V_LL 18.0 the floor fails** with the cell recharging (the
+  REST draw alone puts the valley below V_FB0). V_LL 16.5 V is the
+  attainable fix; the valley stays ≥ +3.57 V above P1(g) in every row.
+- **TX bursts (§3b).** A 21 dBm burst raises REST by 1.341 W, more than
+  any branch allowance, so the branch is starved and the bus valley
+  falls to 15.20 V (V_LL 16.5) — below the V_LL band — and **LL_SHED
+  latches**. The backlight is then off (store empty) until firmware
+  re-arms with a BL_EN ↑ edge: visible as a blank/flicker. Hence L5:
+  defer non-urgent TX while line-only degraded. Bus minimum during bursts
+  stays above P1(g) (+0.89 V at V_LL 16.5).
+- **Recovery from maximum depletion.** From a 0 V cell the time to
+  "ready" is ≤ 19.8 min (Q-W8 basis), because REST including the cell
+  recharge is served in every V_LL 16.5 row; with TX deferred no shed
+  interrupts it. Each urgent-TX shed adds at most the firmware re-arm
+  time (≤ 1 s) to the recovery. The reviewer's 12 min (15 F × 2.39 V /
+  50 mA) is the CC portion; 19.8 min includes taper and C_eff new max.
+- Constant-power LED collapse: the TPS61169 regulates current, so input
+  power falls with brightness; at the fixed point the ramp is between
+  zero and full, and the loop is stable only if the firmware does not
+  chase the brightness (firmware sets a fixed brightness cap in degraded
+  mode; P-QB4 checks no flicker for 15 min). The non-flicker limit is a
+  bench item; UX acceptance needed.
+
+### 17.6 P1(g) and LOWPK with the new series path
+
+P1(g): bus valley ≥ PF max 13.91 + 0.4 = **14.31 V** in every legal state.
+
+| Case | F-a 1.232 W | F-a 1.30 W | F-b 1.232 W |
+|---|---|---|---|
+| Cap steady, F1 bound | +2.52 | +2.22 | — |
+| Cap + 5 % TX (B10), F1 bound | **+0.30** | **+0.13** | +0.82 |
+| Abrupt sag 24 → 17.5 VAC, shed at V_LL band bottom, V_LL 16.5 | **+0.23** | **+0.07** | +0.75 |
+| Same, V_LL 18.0 | +0.99 | +0.75 | +1.38 |
+| LOWPK margin (sensed ahead of F1) | ≥ +1.42 | ≥ +1.40 | ≥ +1.42 |
+
+All pass, but F-a margins are thin. Earlier "V_LL ≥ 17 required" (v0.6)
+was computed on the pre-cap 3.315 W envelope and is superseded. The
+single-fault state G (not a legal state) sags the bus to 6.7 V; PF/PFB
+then hand over to hold-up, which is the designed response.
+
+### 17.7 #3-3: hold-up reserve frontier and BT1 acceptance
+
+rework.out §8 (holdup_e2 model, ride 1.2 s + flash 0.6 s + persist 0.3 s
+at 2.019 W, η 0.85). Governing start voltage **V0 = 2.2725 V** (the Gate 1 floor; it lies
+below the not-ready edge less the measurement error, 2.30 − 0.02 =
+2.28 V), not the ready edge.
+
+| C_eff \ R_path | 0.20 Ω | 0.25 Ω | 0.30 Ω |
+|---|---|---|---|
+| 8.2 F | 34 % / +204 mV | **31 % / +89 mV** | 27 % / −60 mV ✗ |
+| 7.6 F | 29 % / +168 mV | **25 % / +46 mV** (edge) | ✗ |
+| 7.0 F | 22 % ✗ | ✗ | ✗ |
+
+- **BT1 bench acceptance (P-MODE/P8):** measured C_eff ≥ **7.6 F** and
+  DC path resistance (ESR + Q_CELL) ≤ **0.25 Ω** at 0 °C after the aging
+  step. Reserve ≥ 25 % and Eq. 4 margin ≥ 0 are then met on paper.
+- Derating factors (0.9 × 0.7 × 0.87) are Gate 1's; the Kyocera AVX
+  SCC datasheet was not retrieved this round, so they are **not
+  re-verified**.
+- The UI branch can draw at most 0.392 A × 3.4 V × 63 ms ≈ 84 mJ from
+  bulk/V_SYS before RUN_ON_AC (or PFB) removes it; ≤ 0.5 percentage point
+  of reserve [E]. The hold-up cell has no path to V_BR (§17.8).
+- Not closed on paper (carried as explicit bench criteria, not copied as
+  "unchanged" into the contract): charge-voltage tolerance/OV, bypass
+  drop at 1.07 A, MODE transient and buck/FB behaviour through
+  reset/loss/return. P-MODE / P-START / P8 pass only with **outputs off
+  in the bound, persist complete, and ≥ 25 % true reserve measured** with
+  optional traffic on.
+
+### 17.8 #6-3: isolation trace and the single logic table
+
+**Change:** Q90 becomes a **back-to-back common-source pair Q90 + Q90B**
+(PMV27UPEAR ×2). The OPA388 pulls the common gate low through a BAT54
+(on); a 100 kΩ gate-source resistor holds both off when the amplifier
+releases. Both body diodes point into the common source, so the pair
+blocks both directions when off. TPS2553 reverse blocking is then not
+relied on.
+
+| Path | Mechanism | When it could conduct | Bound |
+|---|---|---|---|
+| V_BR → VBUCK (store backfeeds main) | Q90B body diode blocks; Q90/Q90B off when U90 EN low; U90 off | Only while the loop has Q90 on **and** V_BR > VBUCK. V_BR max = boost 3.106 V < VBUCK min 3.391 V; boost is off unless RUN_ON_AC | none in a legal state; P-BUF5: ≤ 1 mA reverse at the R90 sense, 0 V on VBUCK from the store |
+| VBUCK → V_BR at AC loss (hold-up feeds UI) | U90 EN = ¬SHED ∧ RUN_ON_AC; set point forced to 0 (Q90/Q90B off) | between loss and RUN_ON_AC low: ≤ 22 ms (LOWPK) / ≤ 63 ms (PFB) | ≤ 84 mJ (§17.7) |
+| Store → V_BR via the charger (U93 OUT → IN) | BQ25173 reverse blocking [SLUSDY6, to confirm] | charger disabled or V_BR collapsed | P-BUF5: V_BR stays 0 with the store full and AC off |
+| Store → V_BR via the boost (U94) | boost EN = BL_EN_out ∧ RUN_ON_AC ∧ ¬BUF_LOW; TPS61021A shutdown disconnect | only when enabled, and then it is the designed path | — |
+| Charger and boost at once | U95 enables the charger only at V_BR ≥ 3.22 V; boost output ≤ 3.106 V | V_BR held above 3.22 V by the line: boost then delivers no current (output above its set point) | overlap allowed and harmless; startup headroom from empty store: charger starts at V_BR 3.22 V, U95 hysteresis 50 mV may cycle it at low line (pulse charging; no SHED) |
+| BT1 → V_BR | BT1 connects only through Q_CELL/TPS61094 to V_SYS; V_BR is fed only from VBUCK via the pair | — | none |
+
+**One reset/watchdog/UI truth table** (replaces energy-buffer v0.2 §2.3,
+parts-selection §14.2 BL_EN_out row and §14.4.2, interface-contract §5
+backlight row, v7.8 B4):
+
+- BL_EN_out = **BL_EN ∧ WDO** (the SHED term is dropped; Q-W5).
+- U90 EN = BRANCH_ON = **¬SHED ∧ RUN_ON_AC**; BRANCH_ON also forces the
+  throttle set point to 0 (Q90/Q90B off).
+- U94 boost EN = **BL_EN_out ∧ RUN_ON_AC ∧ ¬BUF_LOW**.
+- U93 /CE from U95 (V_BR ≥ 3.22 V).
+- Q_CELL inhibit = **(CHG_INH ∨ SHED) ∧ RUN_ON_AC ∧ VIN_OK**; M18 OV
+  opens Q_CELL with precedence.
+- RESETX = PANEL_RST ∧ WDO.
+
+| State | WDO | SUP_OK | SHED (LL_SHED) | CHG_INH | ARM | BL_EN_out | U90 | Boost | Q_CELL charge |
+|---|---|---|---|---|---|---|---|---|---|
+| Power-up / reset (any cause) | 0→1 | 0→1 | **1** (preset) | **1** (pull-up) | 0 | 0 (BL_EN pull-down) | off | off | inhibited |
+| Watchdog fires | 0 | x | 1 | 1 (pin released) | 0 | **0** | off | off | inhibited |
+| Software reset / panic | 1 | 1 | as before reset | **1** (pull-up) | 0 (WDT path) | 0 | as SHED | off | inhibited |
+| Running, line OK | 1 | 1 | 0 after BL_EN ↑ | firmware | firmware | BL_EN | on | with BL_EN | per CHG_INH |
+| Low line (LL_OK low) | 1 | 1 | **1** | x | unchanged | BL_EN | **off** | with BL_EN (store) | **inhibited** |
+| AC loss (RUN_ON_AC 0) | 1 | 1 | x | x | cleared by HOLD_TRIP | BL_EN (firmware drops it) | **off** | **off** | n/a (MODE) |
+| Store empty (BUF_LOW) | 1 | 1 | x | x | — | BL_EN | per SHED | **off** | per CHG_INH |
+
+Precedence (highest first): hardware M18 OV → WDO/SUP_OK → SHED →
+RUN_ON_AC → firmware CHG_INH / BL_EN / ARM_SET. Firmware cannot override
+any hardware term.
+
+### 17.9 #6-5: cell-ready state and charge arbitration
+
+| Input | Rule |
+|---|---|
+| Sample validity | ADS7953 frame channel ID = 10, age ≤ 200 ms, code in 0.05–2.75 V at the cell. Otherwise **INVALID** |
+| State | **NOT_READY** at boot and whenever INVALID; NOT_READY → READY when V_CELL ≥ 2.39 V for 3 consecutive 100 ms samples; READY → NOT_READY when V_CELL < 2.30 V for 1 sample |
+| Admission | A **new** output closes only in READY (and ARM, BODY_OK, AC_OK as before). Existing outputs: kept in NOT_READY while V_CELL ≥ 2.2725 V (the governing hold-up V0, §17.7); below that firmware opens them in an orderly way (control-spec to define; firmware question) |
+| CHG_INH | asserted at boot (pull-up). Enter < 20.0 V valley for 1 s; exit > 21.0 V for 10 s. **Override: released while state = NOT_READY** (not the raw 2.39 V comparison) |
+| Hardware | SHED and M18 OV inhibit Q_CELL charging regardless of firmware |
+
+- **No chatter:** while charging, V_CELL reads high by ≤ 50 mA × 0.25 Ω
+  = 12.5 mV, plus ±20 mV error: 32.5 mV < the 90 mV hysteresis. The
+  ready decision uses the state, so the override cannot toggle with ESR
+  relaxation.
+- **Settling:** divider RC τ 18.7 ms; 100 ms per sample = 5.3 τ (0.5 %
+  of a step); the cell moves < 1 mV per 100 ms at 50 mA / 7.6 F.
+  Divider drain 2.5 µA (≈ 0.1 mV/min on 15 F).
+- **SHED persistent with a depleted cell:** SHED presets only while
+  LL_OK is low (bus below the V_LL band). At steady 17.5 VAC with
+  V_LL 16.5 the valley is ≥ 17.84 V (§17.5) > band top 16.62 V, so
+  LL_OK is high and the firmware re-arm clears SHED. If the line is
+  below the supported minimum, SHED persists, the cell stays inhibited
+  and no output is admitted: fail-off by design.
+- Recovery bound from 0 V: ≤ 19.8 min (§17.5).
+
+### 17.10 #6-6: design point A, thermal
+
+rework.out §9: S5 at EOL (37.8 F), float min 2.470 V, cut-off 1.02 V,
+ESR × 2, A = 310 s at the 78 mA floor.
+
+| Set point | TX | η 0.85 | η 0.80 |
+|---|---|---|---|
+| 1.232 W | 5 % | −8 J (282 s) | −13 J (265 s) |
+| 1.232 W | 2 % | +3 J | −2 J |
+| 1.28 W | 5 % | +4 J | −1 J |
+| **1.30 W** | 5 % | **+9 J** | **+4 J** |
+
+New-capacitor (54 F) margins are +20 … +55 J in every row. → L1.
+
+- **BQ25173 at an empty store** (§7): 0.58 W, T_J 69 / 89 / 99 °C at
+  25 / 45 / 55 °C local (TREG 125 °C not reached). Q90 0.207 W.
+- P-BUF1 now runs the full 310 s: luminance ≥ 300 cd/m² for 180 s, the
+  Low band to 300 s, the floor to 310 s; pass = store above cut-off at
+  310 s. The full wake/hold/fade/dark schedule is UX's (ux-wake-buffer
+  §4–§5) and is run end-to-end in P-BUF8 with the combined heat logged
+  (TH2).
+
+### 17.11 #3-4: body removal
+
+- **Persistence:** ARM clears ≤ 59 µs after the detect contact is open
+  and stays open (NODE τ 51 µs to VT−). An open shorter than 59 µs
+  (bounce) may not clear, but the final separation always does; ARM is a
+  latch, so later bounce cannot re-set it.
+- **Ordering requirement (mechanical):** the last detect-pin break must
+  lead the first power-pin break by **≥ 3.25 ms** (59 µs + 3 µs +
+  3.12 ms decay + margin) at the fastest removal. Stroke difference
+  Δs ≥ v_pull × 3.25 ms; at 0.3 m/s [E hand pull] Δs ≥ 1.0 mm.
+- **Rated break basis:** none. Mill-Max publishes no break-under-load
+  rating, so no reduced-break-current credit is taken; the guarantee is
+  the ordering above, verified by P-BODY. Mill-Max written statement is
+  still requested (hold).
+- **P-BODY acceptance:** 20 pulls at each of three speeds (slow, normal,
+  fast/rocking): load current < 10 mA before the first power pin breaks
+  in 60/60; ARM stays clear on refit until ARM_SET after BODY_OK 1 s.
+  W5 (witness) cases unchanged.
+- The truth table in §17.8 is the single reset/watchdog table for all
+  documents.
+
+### 17.12 #3-5, #3-6, #3-7, #3-8 and #6-7
+
+- **#3-5:** the device cap (§17.1 L1) and the site transformer
+  qualification are separate constraints. SP: Caleffi ZSR106 20 VA,
+  shared; per-device allowance including zone control loads is held
+  (no installation approved).
+- **#3-6:** interface-contract v0.6-draft: 4.3" fallback removed;
+  slot **19.5 mm**; Crystalfontz second footprint **unqualified**; FFC
+  orientation for flex-up 180°; boot/strap states (§17.13).
+- **#3-7 / #6-7:** BOM v0.7 (§17.14). Q-B9 is with Stefan.
+- **#3-8:** draft deltas `docs/deltas/power-architecture-v7.9-rework-delta.md`
+  and `bench-plan-v8.9-rework-delta.md`. Per the lead, each author folds
+  its approved deltas into the canonical docs at the freeze; until then
+  **§17 supersedes §14–§16 wherever they conflict**, and the v7.9/v8.9
+  deltas supersede v7.7/v7.8 and v8.7/v8.8 rows they name.
+
+### 17.13 Display, module and mechanical answers
+
+- **§3.1 active area corrected:** 71.86 × 70.18 mm (Newhaven drawing);
+  CTP VA 72.86 × 71.18.
+- **Q-W10, 180° scan flip.** ST7701S V1.4: MADCTL (36h) bit ML = 1
+  reverses the gate (vertical) scan, and Command2 BK0 **SDIR (C7h)** bit
+  SS = 1 reverses the source (horizontal) direction; together a 180°
+  rotation with no frame buffer cost. Caveats: GIP timing on this glass
+  may fix the gate direction (then flip in LVGL); ST7701SN equivalence
+  to ST7701S V1.4 is **unverified** (bench P-PANEL). Touch: FT5426G has
+  no rotation register used here; firmware maps x' = 479 − x,
+  y' = 479 − y.
+- **Boot/strap states (E):** GPIO36 (VDD_SPI) 10 k up = 1; GPIO60/61
+  10 k up (SPI boot); GPIO37 reserved NC; no safety line on a strap.
+  Panel RESETX low and backlight off until firmware (WDO and pull-downs).
+- **FFC orientation (flex-up):** the 40-pin TFT FFC and the 6-pin CTP
+  FFC leave the panel at the top edge and fold back to J3/J4 on the top
+  band; contact side per the Molex 5051104091 bottom-contact drawing, to
+  check on the devkit panel.
+- **S31-WROOM-1U** (v0.5 preliminary, Fig. 10-2/10-3): 18.0 × 20.5 ×
+  **3.2 ± 0.15 mm**; U.FL at the top-right corner, ≈ 2.49 mm in from the
+  right edge and ≈ 2.4 mm down from the top; connector body 3.0 × 3.1 mm;
+  mated plug height not given (use the cable maker's mated height,
+  ≈ 2.5 mm for a U.FL [E]).
+- **Eaton HV1840 length tolerance:** still **unverified** (Eaton, Mouser,
+  TME, Digi-Key returned 403). Per the lead's rule, take **option 2**:
+  move the lower-right boss to ≈ (+24, −35).
+- **Metal screw in the RF keep-out:** yes, it counts (a metal screw in
+  the antenna near-field detunes it). The top-left boss stays a plastic
+  heat-stake/snap.
+- **BT1 thermal keep-out:** BT1 is a heat-sensitive part (life halves per
+  10 °C). Keep ≥ 10 mm from the buck, TPS61094 and the BQ25173, and
+  outside the 20 mm sensor keep-out; ≤ 45 °C local at 25 °C room is the
+  design target [E], logged in TH2.
+- **LED-bar edge:** unverified; design to the flex-edge assumption
+  (lead ruling).
+
+### 17.14 BOM v0.7 changes and cost
+
+- F1 → Schurter 0034.3111 (FST T 0.25 A) [price est]; F-b 0034.3112.
+- PTC1 → 0 Ω link, DNP for protection (footprint kept).
+- Bridge → MBRS2H100T3G (2 A).
+- R_S → Vishay AC05000008208JACCS.
+- New: PFB (TLV7011, SN74LVC1G123, BAT54C ×2, MISC9 passives) and
+  Q90B (PMV27UPEAR).
+- DS1 alternate: 4.3" fallback removed; Crystalfontz unqualified.
+
+`bom_totals.py` on builder.mi (model, not a quote):
+
+| Option | qty 1 | qty 2 | qty 10 | qty 100 |
+|---|---|---|---|---|
+| **E all-in / unit** | **$962.80** | **$574.16** | $372.87 | $286.57 |
+| D all-in / unit | $900.62 | $543.07 | $354.12 | $274.46 |
+
+E at qty 2 rises $7.54 per unit from v0.6 ($566.62). Q-B9 (cost
+disposition) is Stefan's.

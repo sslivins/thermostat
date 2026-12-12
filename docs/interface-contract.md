@@ -1,4 +1,12 @@
-# Interface contract v0.5-draft (board side)
+# Interface contract v0.6-draft (board side)
+
+v0.6-draft (combined-review rework, parts-selection v0.7 §17): 4.3" fallback
+removed, Crystalfontz second footprint **unqualified**, slot **19.5 mm**
+(§2, §5, §7); BL_EN_out = BL_EN ∧ WDO (§5); boot/strap states and FFC
+orientation for flex-up (§5); PFB test points (§10); VA by 200 ms windows,
+fuse/R_S, V_LL, cell-ready state (§11); S31 U.FL position and antenna
+pull-back (§8). §11 values marked **[lead L1–L5]** wait for the lead
+decisions in parts-selection §17.1.
 
 v0.5-draft (fold-in of #6 into #3, parts-selection v0.6 §16, energy-buffer
 v0.2): P40 outline (§2); module moved to the back top band, BT1 lower left,
@@ -24,8 +32,7 @@ This contract assumes the **baseline, option E** (Stefan, #3 comment
 NHD-4.0-480480AF-ASXP-CTP directly (RGB565), with the FT5426G touch on the
 MCU I²C. There is no BT817 (`docs/parts-selection.md` §3.9). **Option D**
 (S3 + BT817) is the documented fallback; its deltas are listed in §5. The
-fallback panel (Crystalfontz CFAF480272H0-043SC, 4.3") keeps every
-interface below except §5 and the face size.
+4.3" fallback panel is removed (lead #3 7637938767).
 
 **v0.3 changes from v0.2** (review-1 fixes, parts-selection v0.4 §14):
 - §4 body detect re-drawn non-inverting; fail-off budget ≤ 3.19 ms; no
@@ -79,14 +86,14 @@ is on the main board.
 - **Mounting holes (P40):** **4 × M2.5** at **(±44.3, +36.0)** and
   **(±44.3, −35.0)**. Keep copper and parts out of a **Ø 8 mm ring**
   around each hole on both sides; the hole is non-plated and isolated.
-- **UI store slot (P40):** a routed board slot **x +29 … +47, y −30 … +16**
-  for the 60 F can (§7). Width and length are **to be confirmed against the
-  Eaton drawing** (Q-B10).
+- **UI store slot (P40, v0.6-draft):** a routed board slot **19.5 mm wide**
+  (lead ruling), **x +28.25 … +47.75, y −30 … +16** for the 60 F can (§7);
+  hw-mechanical sets the final edges. Eaton length tolerance still
+  unverified → lower-right boss moves to ≈ (+24, −35) (lead option 2).
 - **Superseded (P35):** 94.6 × 82.6 mm, holes (±39.8, +31.5/−30.5), Ø 6 ring.
 - **Panel/face size conflict (Q-M4):** the recommended 4" panel
   (77.86 × 81.84 mm outline) does not fit the P35 72 × 72 mm pocket and
-  needs a P40-class face of 101–109 mm. The fallback 4.3" panel needs about
-  115–120 mm [estimate]. The board follows whatever outline hw-mechanical
+  needs a P40-class face of 101–109 mm. The board follows whatever outline hw-mechanical
   issues for the ruled panel. Until then, P35 is the layout target and the
   panel area is reserved as in §7.
 
@@ -155,9 +162,10 @@ body off.
 |---|---|
 | Display | Newhaven 40-pin 0.5 mm FFC. Connector: **Molex 5051104091**, bottom contact, on the main-board front at the panel FFC exit. **RGB565 on the 24-bit bus MSBs, HV mode** (PCLK 25 MHz, HS, VS; DE pin 34 to GND via 10 kΩ) from the S31 through 33 Ω series arrays. Pin map below. Init is the panel's **4-line serial** (CSX, DCX, SCL, SDA; Newhaven p. 7), write-only. RESETX = PANEL_RST (GPIO24) ∧ WDO. |
 | Touch | 6-pin 1.0 mm FFC, **Molex 522710679**. The FT5426G is on the **MCU I²C** (GPIO20/21, 0x38, **4.7 kΩ pull-ups** per Newhaven p. 4; 100 kHz guaranteed, 400 kHz only after a bench rise-time check), with TOUCH_RST on GPIO54 and TOUCH_INT on GPIO55. |
-| Backlight | 6.1 V typ / 6.8 V max at 140 mA LED string, driven by a TPS61169 on VBUCK. Off at reset, when WDO asserts and while the low-line shed latch is set (BL_EN_out = BL_EN ∧ WDO ∧ SHED̅). |
-| Second footprint | Crystalfontz CFAF480480A0-040TC (45-pin FPC; LED 15 V / 40 mA) |
-| Fallback panel | Crystalfontz CFAF480272H0-043SC (40-pin FPC); connector and pinout per its datasheet at layout |
+| Backlight | 6.1 V typ / 6.8 V max at 140 mA LED string, driven by a TPS61169 on VBUCK. Off at reset and when WDO asserts: **BL_EN_out = BL_EN ∧ WDO** (v0.6-draft; the SHED term is dropped, Q-W5: the shed removes the line branch and the backlight runs from the UI store until BUF_LOW). Single truth table: parts-selection §17.8. |
+| Second footprint | Crystalfontz CFAF480480A0-040TC (45-pin FPC; LED 15 V / 40 mA). **Unqualified** until its pin map, init, LED drive (15 V string vs the TPS61169 range) and outline are completed; not a drop-in. |
+| Orientation (v0.6-draft) | **Flex-up (rotated 180°)** baseline. Both FFCs leave the panel at its top edge and fold to J3/J4 on the top band. Preferred rotation: ST7701 MADCTL (36h) ML = 1 + SDIR (C7h) SS = 1 [ST7701S V1.4; ST7701SN equivalence unverified]; fallback LVGL rotation. Touch mapped in firmware x′ = 479 − x, y′ = 479 − y. Pin 1/contact side at layout from the Molex drawings. |
+| Boot/strap states (v0.6-draft) | GPIO36 10 kΩ up (VDD_SPI 3.3 V), GPIO60/61 10 kΩ up (SPI boot), GPIO37 reserved NC; no safety line on a strap. Through reset: RESETX low (WDO), BL_EN pull-down (backlight off), SHED preset, CHG_INH pull-up (inhibit), REQ_* pull-downs (outputs off). |
 | Clearance | Front components under the panel ≤ **2.5 mm** (mechanical B5). The S31 module (3.2 mm) is outside the panel footprint [layout to confirm]. |
 
 **Panel FFC pin map (TFT 40-pin; Newhaven rev "-" p. 4).**
@@ -233,25 +241,30 @@ writing from Newhaven, or by an IR image at TH2.
 | Back, wire bay x ±18, y −19 … +1 | ≤ 1.5 mm, flat only | SMT passives only |
 | Back, top band y +33.8 … +51.8 (v0.5-draft) | ≤ 13.5 mm; ≤ 10.5 mm within Ø 9 of the box screw heads at (0, ±41.65) | **S31-WROOM-1U module** at x −20 … +0.5; LMR38020 + L1 |
 | Back, right x +27 … +51.8, y +16 … +32 (v0.5-draft) | ≤ 13.5 mm | C_bulk Ø 10 × 20 laid flat along x; **DNP second footprint** for 560 µF Ø 12.5 × 25 laid flat (hw-mechanical to confirm the length) |
-| **UI store slot x +29 … +47, y −30 … +16 (v0.5-draft, #6)** | can through the board into the plate pocket (2.0 mm) | **S5 Eaton HV1840-2R7606-R** Ø 18 × 42, leads at the +y end, 7.5 mm pitch; second footprint 8 mm pitch for S4 (Ø 18 × 40). Retention: RTV staking to the slot edges + body-side cradle ribs; formed leads; the leads do not carry the can (#6 (e)). **Eaton tolerances unverified (Q-B10).** |
-| **Back, lower left x −50 … −20, y −20 … −7.5 (v0.5-draft)** | z 5.1 … 17.6 (12.5 mm) | **BT1** Kyocera AVX SCCT30B156SRB Ø 12.5 × 30 laid flat, staked; 2 mm from the wire bay, 17.5 mm from the flex antenna |
+| **UI store slot 19.5 mm wide, x +28.25 … +47.75, y −30 … +16 (v0.6-draft)** | can through the board into the plate pocket (2.0 mm) | **S5 Eaton HV1840-2R7606-R** Ø 18 × 42, leads at the +y end, 7.5 mm pitch; second footprint 8 mm pitch for S4 (Ø 18 × 40). Retention: RTV staking to the slot edges + body-side cradle ribs; formed leads; the leads do not carry the can (#6 (e)). **Eaton tolerances unverified (Q-B10) → boss option 2.** |
+| **Back, lower left x −50 … −20, y −20 … −7.5 (v0.5-draft)** | z 5.1 … 17.6 (12.5 mm) | **BT1** Kyocera AVX SCCT30B156SRB Ø 12.5 × 30 laid flat, staked; 1 mm plate pocket + rib against the wire bay (lead); **thermal keep-out: ≥ 10 mm from the LMR38020/L1, TPS61094/L2 and BQ25173**, outside the 20 mm sensor keep-out; design target ≤ 45 °C local at 25 °C room [E], logged in TH2 |
 | Back, contact zone B9 | per §4 | J2 |
-| Back, elsewhere | ≤ 13.5 mm (P40) | SMT, R_S, TPSI3050 |
-| Back, antenna pull-back | no copper, all layers, x < −33 within 15 mm of the flex (y ≈ −5 … +55 with the flex at y +10 … +40) | — |
+| Back, elsewhere | ≤ 13.5 mm (P40) | SMT, TPSI3050; **R_S Vishay AC05-CS Ø 10 × 17 mm axial** (v0.6-draft; was AC03 Ø 6 × 13), laid flat, ≥ 2 mm air gap to other parts (hot under fault); **F1 Schurter FST 5 × 20 mm** in PCB clips (≈ 22 × 6 × 8 mm [E], clip MPN at layout) |
+| Back, antenna pull-back (v0.6-draft) | no copper, all layers, x < −35.4 over y 0 … +45 | — |
 
 ## 8. Radio
 
 - **Module:** ESP32-S31-WROOM-1U-N16R16V (U.FL, "first generation"
-  connector; U.FL / MHF I compatible). **v0.5-draft:** it sits on the
+  connector; U.FL / MHF I compatible). 18.0 × 20.5 × **3.2 ± 0.15 mm**;
+  U.FL at the top-right corner, ≈ 2.49 mm in from the right edge and
+  ≈ 2.4 mm down from the top edge (datasheet v0.5 preliminary, Fig.
+  10-2/10-3); mated plug height not given (≈ 2.5 mm for U.FL [E]). **v0.5-draft:** it sits on the
   **back top band, x −20 … +0.5, y +33.8 … +51.8** (it does not fit on the
   front strips at P40). The U.FL faces −x, towards the flex. The S31 is 2.4 GHz only; Wi-Fi 6,
   BLE 5.4 and 802.15.4 share one RF path.
-- **Antenna:** Taoglas FXP73.07.0100A flex on the inner left wall
-  (mechanical route B), moved to **y +10 … +40** (v0.5-draft, #6 (b)), on
-  a 100 mm U.FL cable. Alternate: Molex
+- **Antenna:** Taoglas FXP73.07.0100A flex on the left **wall face
+  (x ≈ −52)** (lead ruling #6 7637913802), **y +10 … +40**, on a 100 mm
+  U.FL cable. Alternate: Molex
   1461530050.
-- **Copper pull-back:** board copper on **all layers at x ≥ −33**, which
-  gives ≈ 15.8 mm to the flex.
+- **Copper pull-back (v0.6-draft):** no main-board copper at **x < −35.4
+  over y 0 … +45, all layers** (lead ruling). The top-left board boss is a
+  **plastic heat-stake or snap**: a metal screw counts inside the RF
+  keep-out.
 - **Open (Q-M5):** the 4" panel frame is ≈ 9 mm from the flex. The RF1
   bench check decides; if it fails, move the flex to the top wall.
 
@@ -277,6 +290,7 @@ writing from Newhaven, or by an IR image at TH2.
 | General | GND (several), V_SYS, 3.3 V, VREF, V_bus, AC_FAIL, STAT_LD, ADC_CS, VBUCK |
 | FX-LL (new) | LL_OK (TLV7011 out), LL_SHED Q, BL_EN_out, Q_CELL gate, MODE, RUN_ON_AC, DET_A and DET_B (main-board side) |
 | FX-BUF (v0.4-draft, #6) | V_BR, UI store +, R90 Kelvin pair, INA186 out, Q90 D/S link pad, BUF_LOW, U95 (charge enable) out |
+| FX-PFB (v0.6-draft) | **TP_PFB** (TLV7011 out), **TP_PFBQ** (LVC1G123 Q̅), PFB sense node (1/16), one-shot R_T/C_T node, HOLD_TRIP start (diode-OR) |
 | FX-LL (v0.5-draft) | **TP_VCELL** (cell + at the divider top, ahead of Q_CELL), V_CELL divider tap (ADS7953 CH10), CHG_INH |
 
 **Grounding note:** logic ground is the bridge negative (bench-plan §3.3).
@@ -290,16 +304,18 @@ Every probe must be differential or isolated.
 | **Line frequency (v0.5-draft)** | **60 Hz only. 50 Hz is unsupported** (not tested or claimed). Both sites are 60 Hz. | lead ruling #3 7636665849 (5) |
 | Current R/C | ≤ 2.35 A rms at the 2 A master corner | bench-plan FX-2A |
 | Per output | ≤ 1 A rms, PF ≥ 0.35 | bench-plan FX-1A |
-| Input VA | **Superseded for normal operation by the 3.0 VA line cap below (v0.5-draft).** Historical: **the 4.5 VA limit is reopened** (Stefan, #3 7632669609) until the MI and SP transformer ratings are known. E's computed envelope (rated 140 mA backlight, 21 dBm TX, charging; estimates tagged): **6.87 VA steady**, 13.91 VA over a 200 ms return window, 7.07 VA over 10 s (330 µF). Not a bound until P1/P3 measure it. | parts-selection §14.6 |
+| Input VA | **Superseded for normal operation by the line cap below.** Historical: **the 4.5 VA limit is reopened** (Stefan, #3 7632669609) until the MI and SP transformer ratings are known. E's computed envelope (rated 140 mA backlight, 21 dBm TX, charging; estimates tagged): **6.87 VA steady**, 13.91 VA over a 200 ms return window, 7.07 VA over 10 s (330 µF). Not a bound until P1/P3 measure it. | parts-selection §14.6 |
 | SP site budget | Caleffi ZSR106, 20 VA maximum transformer load. **(20 VA − panel load) / 5 ≤ 4.0 VA per thermostat** is an equal-allocation planning ceiling (open input, Q-E18). The VA controls are on by default at SP; **SP is not qualified** and no installation is implied. | Caleffi 01285/16 NA; #3 7632968885 |
-| Low line | Hardware shed below V_bus 18.0 V, **computed band 17.82–18.13 V** (v0.5-draft; was a ±5.8 % allocation): UI branch off (U90) and charging paused; **the backlight stays on the UI store until BUF_LOW** (Q-W5/Q-B3, BL_EN_out has no SHED term); latched until firmware re-enables; reset default = shed. **Proposed (v0.5):** at 17.5 VAC (5 Ω source) no PF (+0.43 V to PF max 13.91 V), no LOWPK (+0.85 V, LOWPK retuned to 14.5 VAC ± 3 %), hence no AC_FAIL, at start-up, reset, abrupt or slow sag, with the screen dark. CHG_INH has a 10 kΩ pull-up (charging inhibited through reset/boot). Lead ruling 7634817587; power delta D11–D12. | parts-selection §14.4, §15 |
+| Low line | **v0.6-draft [lead L4/L5]: V_LL 16.5 V, band 16.33–16.62 V** with F-a (18.0 V fails Q-B4 with the cell recharging; parts-selection §17.5). P1(g) bus valley ≥ 14.31 V: worst +0.23 V (sag) / +0.30 V (5 % TX) at set point 1.232 W; +0.07 / +0.13 V at 1.30 W. v0.5 text follows. Hardware shed below V_bus 18.0 V, **computed band 17.82–18.13 V** (v0.5-draft; was a ±5.8 % allocation): UI branch off (U90) and charging paused; **the backlight stays on the UI store until BUF_LOW** (Q-W5/Q-B3, BL_EN_out has no SHED term); latched until firmware re-enables; reset default = shed. **Proposed (v0.5):** at 17.5 VAC (5 Ω source) no PF (+0.43 V to PF max 13.91 V), no LOWPK (+0.85 V, LOWPK retuned to 14.5 VAC ± 3 %), hence no AC_FAIL, at start-up, reset, abrupt or slow sag, with the screen dark. CHG_INH has a 10 kΩ pull-up (charging inhibited through reset/boot). Lead ruling 7634817587; power delta D11–D12. | parts-selection §14.4, §15 |
 | Self-heating at the tab | baseline 0.5–1.0 W board + panel/backlight 0.73 W worst at 300 cd/m² + S31 RGB stream ≈ 0.08 W [estimate] | power-arch §9; parts-selection §3.7, §3.9.4 |
-| **Line cap (v0.5-draft, #6, ruled Q-B2)** | **≤ 3.0 VA steady in every operating state, boot included, from 1 s after power-up; no rms window.** 17.5–33 VAC, 60 Hz, enforced in hardware (total-current throttle, set point 1.232 W with a 5 % TX reserve, I_CAP **0.3332–0.3510 A**, TPS2553 RILIM 76.8 kΩ). Cold start, window 1–11 s: **2.55–2.92 VA**. The first second (bulk inrush) reaches 6.89 VA at 33 VAC and is excluded by the ruling. **Single fault 4.60–4.90 VA (≤ 5.1 VA bound).** Firmware limit: **TX airtime ≤ 5 % at 21 dBm in any window ≥ 200 ms**. 2.5 VA is the feasible floor; 2.0 VA is infeasible (Q-B6). | parts-selection §16.4; foldin.out §1; energy-buffer §3 |
-| UI buffer (v0.5-draft) | Backlight runs from a separate 60 F store via V_BR; the shed stops charging only (Q-W5); the branch and boost are gated by AC presence, so AC fail turns the backlight off as before. At 17.5 VAC the UI folds back. **Minimum UI at steady 17.5 VAC, buffer depleted (Q-B4):** carried with the hold-up cell ready (+0.177 W at 5.0 Ω, +0.137 W at 5.7 Ω); **gap ≤ 0.04 W while the cell is recharging below ready** at the 5.7 Ω corner (or 5.0 Ω with TX at the 5 % limit). In that interval firmware caps the LED at ≤ 0.78 × L_min (≤ 0.56 × with TX at 5 %), because the TPS61169 would otherwise pull V_BR to UVLO. Open to lead/UX. | parts-selection §16.4; energy-buffer §7 |
-| **Store isolation invariant (Q-B3)** | **The UI store never feeds the main supply (VBUCK / REST) or the hold-up cell, and the hold-up cell never feeds the UI (V_BR, backlight).** Enforced by topology (energy-buffer §2.1, §2.3): the store C90 connects only to the BQ25173 (charge from V_BR) and the TPS61021A (boost to V_BR). U90 TPS2553 is reverse-blocking, so V_BR cannot back-feed VBUCK. On AC fail RUN_ON_AC turns off both U90 and the boost. The hold-up cell sits behind the TPS61094, whose output is V_SYS only, and V_BR is fed only through U90. Schematic review must confirm there is no path in either direction. | lead ruling #6 7636666456 |
-| **Low-line charge inhibit (v0.5-draft, #6 (f))** | Firmware on ADS7953 CH1 (V_bus), valley = min over each 100 ms. **Enter CHG_INH below 20.0 V for 1 s; exit above 21.0 V for 10 s**; always released while V_CELL < 2.39 V. Equivalent line: enter 18.15–18.83 VAC / exit 18.79–19.46 VAC at the cap (0.5–5.0 Ω). Hardware shed V_LL band **17.82–18.13 V** (TLV7011, computed) sits below it. | parts-selection §16.3, §16.5 |
-| **Cell ready (v0.5-draft)** | V_CELL (CH10) **≥ 2.39 V = ready, < 2.30 V = not ready**; ±20 mV measurement error used. Firmware does not close any output until the cell is ready. | parts-selection §16.5; power-arch §3.4 |
-| Body-detect | loop open → gates off ≤ 0.065 ms; load current zero ≤ 3.19 ms | parts-selection §14.1 |
+| **Line cap (v0.6-draft) [lead L1–L3]** | Reference: **true RMS VA at the R/C terminals over every sliding 200 ms window from 1 s** (lead #3 7637938767). **3.0 VA is not attainable** with 5 % TX and continuous RX at 33 VAC. Attainable: **3.09 VA** at set point 1.232 W, **3.22 VA** at 1.30 W (design point A passes at EOL only at 1.30 W). Single fault **5.003 VA ≤ 5.1**. AC return: from 1 s after return 2.15 VA (proposed exemption L3). Firmware **FW-TX1**: TX ≤ 5 % in every 200 ms window; U90 enable not within ±5 ms of TX; non-urgent TX deferred in degraded mode. parts-selection §17.2. v0.5 text follows: **≤ 3.0 VA steady in every operating state, boot included, from 1 s after power-up; no rms window.** 17.5–33 VAC, 60 Hz, enforced in hardware (total-current throttle, set point 1.232 W with a 5 % TX reserve, I_CAP **0.3332–0.3510 A**, TPS2553 RILIM 76.8 kΩ). Cold start, window 1–11 s: **2.55–2.92 VA**. The first second (bulk inrush) reaches 6.89 VA at 33 VAC and is excluded by the ruling. **Single fault 4.60–4.90 VA (≤ 5.1 VA bound).** Firmware limit: **TX airtime ≤ 5 % at 21 dBm in any window ≥ 200 ms**. 2.5 VA is the feasible floor; 2.0 VA is infeasible (Q-B6). | parts-selection §16.4; foldin.out §1; energy-buffer §3 |
+| UI buffer (v0.5-draft; **Q-B4 superseded by parts-selection §17.5**: ≥ 71 cd/m² [E] at 17.5 VAC, store empty, cell recharging, with V_LL 16.5 and TX deferral) | Backlight runs from a separate 60 F store via V_BR; the shed stops charging only (Q-W5); the branch and boost are gated by AC presence, so AC fail turns the backlight off as before. At 17.5 VAC the UI folds back. **Minimum UI at steady 17.5 VAC, buffer depleted (Q-B4):** carried with the hold-up cell ready (+0.177 W at 5.0 Ω, +0.137 W at 5.7 Ω); **gap ≤ 0.04 W while the cell is recharging below ready** at the 5.7 Ω corner (or 5.0 Ω with TX at the 5 % limit). In that interval firmware caps the LED at ≤ 0.78 × L_min (≤ 0.56 × with TX at 5 %), because the TPS61169 would otherwise pull V_BR to UVLO. Open to lead/UX. | parts-selection §16.4; energy-buffer §7 |
+| **Store isolation invariant (Q-B3)** | **The UI store never feeds the main supply (VBUCK / REST) or the hold-up cell, and the hold-up cell never feeds the UI (V_BR, backlight).** Enforced by topology (parts-selection §17.8 trace): the store C90 connects only to the BQ25173 (charge from V_BR) and the TPS61021A (boost to V_BR). **Q90 + Q90B back-to-back** block V_BR → VBUCK in both directions when off (TPS2553 reverse blocking is not relied on); V_BR max 3.106 V < VBUCK min 3.391 V. On AC fail RUN_ON_AC turns off both U90 and the boost. The hold-up cell sits behind the TPS61094, whose output is V_SYS only, and V_BR is fed only through U90. Schematic review must confirm there is no path in either direction. | lead ruling #6 7636666456 |
+| **Low-line charge inhibit (v0.5-draft, #6 (f))** | Firmware on ADS7953 CH1 (V_bus), valley = min over each 100 ms. **Enter CHG_INH below 20.0 V for 1 s; exit above 21.0 V for 10 s**; released while the cell state is **NOT_READY** (v0.6-draft; not the raw 2.39 V comparison, parts-selection §17.9). Equivalent line: enter 18.15–18.83 VAC / exit 18.79–19.46 VAC at the cap (0.5–5.0 Ω). Hardware shed V_LL band **17.82–18.13 V** (TLV7011, computed) sits below it. | parts-selection §16.3, §16.5 |
+| **Cell ready (v0.6-draft)** | V_CELL (CH10) state machine: NOT_READY at boot and on an invalid/stale sample; READY after ≥ 2.39 V for 3 samples (100 ms); NOT_READY on < 2.30 V. **New outputs only in READY**; existing outputs kept down to 2.2725 V. ±20 mV error + ≤ 12.5 mV charge-ESR rise < 90 mV hysteresis. BT1 acceptance: C_eff ≥ 7.6 F, R_path ≤ 0.25 Ω at 0 °C after aging. | parts-selection §16.5; power-arch §3.4 |
+| Body-detect | loop open → gates off ≤ 0.065 ms; load current zero ≤ 3.19 ms. **Ordering (v0.6-draft):** last detect-pin break leads the first power-pin break by ≥ 3.25 ms at the fastest removal; no break rating credited | parts-selection §14.1, §17.11 |
+| **Fault protection (v0.6-draft) [lead L4]** | PTC1 removed from the series path (0 Ω link). **F1 Schurter FST T 0.25 A (0034.3111)**, **R_S Vishay AC05-CS 8.2 Ω**, bridge MBRS2H100. Bolted short at 17.5 VAC opens ≤ 10 s (0.902 A, 3.61 In); every partial-fault band inside a Vishay rating | parts-selection §17.4 |
+| **PF backup (v0.6-draft)** | PFB: terminal peak < 8.4–9.8 V for > t_w 30–55 ms → HOLD_TRIP start, independent of ACS and C_bulk. **Backup bound 1.666 s** (was 2.603 s). Burden 1.03 mA rms. Ghost coupling ≤ 18.1 nF at 33 VAC | parts-selection §17.3 |
 
 ## 11a. ADS7953 channel map (v0.5-draft, #6 (g))
 
@@ -331,22 +347,21 @@ power-arch §8, so a v2 that uses them leaves zero. Reported per (g).
 
 ## 12. Open items
 
-- **Q-M4 / Q-M8:** face size for the ruled panel (4" 101–109 mm; 4.3"
-  ≈ 115–120 mm). The board outline follows.
+- **Q-M4 / Q-M8:** face size for the ruled panel (4" 101–109 mm). The
+  board outline follows.
 - **Q-M5:** antenna-to-panel-frame distance. **Q-M6:** detect pins break
   first. **Q-M7:** PIR lens height.
 - **Q-B1 (closed by the slot baseline):** the 60 F store goes through the
   board slot at the current depth; +5 mm depth is the fallback. CH13/CH14
   are assigned in §11a (hw-firmware to confirm, Q-B7).
-- **Q-B10 (new):** Eaton HV1840 drawing and tolerances not retrieved. The
-  18 mm slot equals the nominal diameter (needs ≥ D_max + clearance,
-  e.g. 19.5 mm), and a +2 mm length tolerance reaches the lower-right
-  boss ring.
+- **Q-B10:** Eaton HV1840 drawing and tolerances still not retrieved.
+  Slot ruled 19.5 mm; lower-right boss to ≈ (+24, −35) (lead option 2).
 - **Q-B11 (new):** NHD LED-bar edge unverified (§6).
 - **Q-B12 (new):** S31 module on the back top band (§7–§8); hw-mechanical
   to confirm the box screw-head clearance and the U.FL route to the flex
   at y +10 … +40.
-- **Q-B4 gap:** minimum UI during cell recharge at 17.5 VAC (§11).
+- **Lead L1–L5** (parts-selection §17.1): VA attainable figure and set
+  point, AC-return exemption, fuse option, V_LL 16.5 and TX deferral.
 - **PIR:** EKMB1303111K detection angle unverified (datasheet PDF not
   retrieved).
 - **Q-E10:** spring-pin length/stroke and break statement.

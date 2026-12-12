@@ -1,4 +1,4 @@
-# Line-draw cap, UI energy buffer and screen sleep (issue #6, electronics) v0.2
+# Line-draw cap, UI energy buffer and screen sleep (issue #6, electronics) v0.3
 
 Status: **proposed** by hw-electronics for review. v0.2 is **folded into
 `hw/g2a-parts`** (Gate 2a, option E baseline), so #3 and #6 are one
@@ -11,7 +11,26 @@ number is a **calculation** from `hardware/power/buffer.py` (output
 datasheet limit. [B] = bounded by a datasheet limit or a set point;
 [E] = estimate; [unverified] = not checked against a primary source.
 
-### v0.2 changes (read first)
+### v0.3 changes (read first): combined-review rework
+
+v0.3 answers reviewer #6 7637921155 (#6-1…#6-7) with the lead rulings in
+#3 7637938767. The detail is in **parts-selection v0.7 §17**, which
+supersedes this document wherever they conflict; models in
+`hardware/power/rework.py` (outputs `rework.out.md`, `rework_f0315.out.md`,
+`rework_p130.out.md`). Calculations only.
+
+| Finding | v0.3 result | Where |
+|---|---|---|
+| #6-1 cap from 1 s | Measured as **true RMS VA at the terminals over sliding 200 ms windows**. 3.0 VA is **not attainable** with 5 % TX and continuous RX at 33 VAC (BRX floor 3.026 VA at any set point). Attainable **3.09 VA** (1.232 W) or **3.22 VA** (1.30 W). Lead decision L1–L3. | ps §17.1–17.2 |
+| #6-2 single fault | Two independent limiters (loop / TPS2553); fault table; **5.003 VA ≤ 5.1** with bursts and recharge | ps §17.2 |
+| #6-3 isolation | **Q90 + Q90B back-to-back** (both directions blocked when off); path-by-path trace; one reset/WDT/UI table: **BL_EN_out = BL_EN ∧ WDO** (§2.3 item 1 stands; the WDO term is restored, v7.8 B4 corrected) | ps §17.8 |
+| #6-4 Q-B4 | Fixed point solved. With V_LL 18.0 the floor **fails** while the cell recharges. Attainable **≥ 71 cd/m² [E]** with **V_LL 16.5 V** and non-urgent TX deferred in degraded mode (bursts latch the shed). Recovery from 0 V ≤ 19.8 min | ps §17.5 |
+| #6-5 cell ready | State machine (NOT_READY/READY, validity, 3-sample entry); CHG_INH override on the state, not the raw value; no chatter (32.5 mV < 90 mV) | ps §17.9 |
+| #6-6 design point A, thermal | At EOL with tolerances A is **−8 J (282 s)** at 1.232 W; **+9 J / +4 J** at 1.30 W (η 0.85 / 0.80). BQ25173 at an empty store: 0.58 W, T_J ≤ 99 °C at 55 °C local. P-BUF1 runs the full 310 s | ps §17.10 |
+| #6-7 cost | E all-in **$574.16 at qty 2** (was $566.62). Q-B9 with Stefan | ps §17.14 |
+| Slot | **19.5 mm** (lead); Eaton tolerance unverified → boss option 2 | interface-contract §2, §7 |
+
+### v0.2 changes
 
 | Ruling / item | v0.2 result | Where |
 |---|---|---|
@@ -103,7 +122,9 @@ U91 INA186A3 (R_TOT, gain 100) → U92 OPA388 vs VREF divider (and the foldback,
 
 ### 2.3 Logic changes (proposed; lead/reviewer to accept)
 
-1. **BL_EN_out drops its SHED term** (Gate 2a §14.4.2). The shed now opens
+1. **BL_EN_out drops its SHED term** (Gate 2a §14.4.2) and keeps WDO:
+   **BL_EN_out = BL_EN ∧ WDO** (v0.3; parts-selection §17.8 is the single
+   truth table). The shed now opens
    U90 (the branch leaves the line) and stops charging. The backlight keeps
    running from the store until BUF_LOW (this is the Q-W5 answer). Firmware
    still controls brightness and screen sleep.
@@ -111,8 +132,9 @@ U91 INA186A3 (R_TOT, gain 100) → U92 OPA388 vs VREF divider (and the foldback,
    firmware. The boost and the charger can't fight.
 3. **On AC fail, U90 and the boost are both disabled by RUN_ON_AC.** The
    Gate 1 hold-up sequence is unchanged: the backlight goes off at AC fail
-   as before. The store can't back-feed VBUCK (U90 reverse blocking, boost
-   off). The UI buffer never draws on the hold-up reserve, and the hold-up
+   as before. The store can't back-feed VBUCK (v0.3: Q90 + Q90B back-to-back
+   block both directions; TPS2553 reverse blocking is not relied on;
+   boost off). The UI buffer never draws on the hold-up reserve, and the hold-up
    cell never feeds the UI.
 4. **Reset defaults.** SHED is asserted at reset (Gate 2a), so U90 is off
    and the branch draws nothing through boot. BL_EN_out has a pull-down, so
