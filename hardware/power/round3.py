@@ -411,13 +411,95 @@ def section5():
           "#6-1 with FW-TX1 enforcement. No added inrush resistance is assumed approved.")
 
 
+# ============================================================== 6. H-L5c interim rule (lead ruling on Q2)
+def section6():
+    print("## 6. H-L5c interim block rule: one PPDU, at most 6 ms (lead ruling Q2 on 079ce93)\n")
+    print("Same model and corner as section 1 (17.5 VAC / 4.0 ohm, F1 5.2 ohm, zero store, UI_CHG_INH, 24 phases). "
+          "A radio-active block may be one PPDU of up to 6 ms (covers the 5.48 ms HT-mixed PPDU); the other FW-L5-RADIO "
+          "terms are unchanged (gap >= 50 ms, no continuous RX/scan). 2 x 6 ms per 200 ms bounds any legal 6 + <= 6 ms "
+          "pair (more radio-active time at the same row current only lowers the bus). Pass = no shed AND V_BR >= 2.70 V.\n")
+    VB = (("bus-side (VBUCK max)", B.VBUCK_MAX), ("LED-side (VBUCK min)", B.VBUCK_MIN))
+    P6 = (("1 x 6 ms", 0.006, 1, 0.0), ("2 x 6 ms, gap 50 ms", 0.006, 2, 0.050), ("2 x 6 ms, gap 95 ms", 0.006, 2, 0.095))
+    print("| Row | Pattern | C_VBR | Basis | Worst bus margin V (phase) | Min V_BR V (phase) | Pass |\n|---|---|---|---|---|---|---|")
+    worst = {}
+    for rn, ma in ROWS[:3]:
+        for pn, blk, nb, gap in P6:
+            for cv in (1000e-6, 470e-6):
+                for vn, vbk in VB:
+                    m, pm, vb, pb, sh, _, _ = sweep((ma, blk, nb, gap, 0, False, cv, vbk, 2e-4, 1e-3, 0, N, False))
+                    ok = (not sh) and vb >= V_IN_MIN_LED
+                    k = rn.split(' ')[0]
+                    worst[k] = min(worst.get(k, (9, 9)), (m, vb))
+                    print(f"| {rn} | {pn} | {cv*1e6:.0f} uF | {vn} | {m:+.3f} ({pm}) | {vb:.3f} ({pb}) | "
+                          f"{'pass' if ok else '**FAIL**'} |", flush=True)
+    print("\nWorst over the 6 ms patterns, both C_VBR values and both bases (bus margin V, min V_BR V): "
+          + "; ".join(f"{k} {v[0]:+.3f} / {v[1]:.3f}" for k, v in worst.items()) + ".")
+    print("Beacon/DTIM RX timing and the real worst PPDU are not modelled here; they close H-L5c.\n")
+
+
+# ============================================================== 7. Passive thermal cutoff on R_S (lead ruling Q3)
+T_LOC = (5.0, 45.0)        # local ambient range at R_S, deg C (5 deg C room low end; 45 deg C local, P-FUSE soak)
+P_NO_OPEN = 0.75           # W: worst non-fault-trip R_S power (in-scope UI fault steady 0.659 W, single-event peak 0.735 W)
+TF_TOL = 10.0              # K: opens within Tf +0 / -10 K [E: IEC 60691 Tf tolerance; verify on the chosen part, H-RS]
+TH_OFF = 25.0              # K: holding temperature Th = Tf - 25 K [E: typical; use the part's rated Th, H-RS]
+TF_SET = (98, 110, 121, 130)
+
+
+def section7():
+    print("## 7. Passive thermal cutoff (TCO) on R_S, independent of the crowbar (lead ruling Q3)\n")
+    print("Architecture (Gate 2a): a one-shot thermal link TCO1 **in series with R_S, between the crowbar node "
+          "(R_S line side, after F1) and R_S**, so it carries the R_S current only and never the crowbar current. Its body "
+          "lies along the R_S body in contact and both are held by one high-temperature sleeve (glass-fibre/silicone, "
+          ">= 200 deg C); the leads are not the coupling path. No electronics, supply or firmware. Opening removes the "
+          "line from R_S and the main bridge (the board loses AC; Gate 1 safe state on power loss); the crowbar domain "
+          "stays powered ahead of it and its replica decays, so the opening does not fire it. MPN: Gate 2b H-RS.\n")
+    print("Coupling terms (all **measured** at P-RS / TH, none credited here): k_T = TCO rise per W of R_S power (steady); "
+          "rho = (T_S - T_a)/(T_T - T_a) >= 1, the R_S surface rise over the TCO rise, max over any heating profile up to "
+          "the F1 gate time; rho_pl = (T_pl - T_a)/(T_T - T_a), nearest plastic over the TCO.\n")
+    print("Bound: while TCO1 is closed T_T < Tf, so **T_S < T_a + rho (Tf - T_a)** and **T_pl < T_a + rho_pl (Tf - T_a)** "
+          "for every fault resistance, line voltage and profile, including the latent-crowbar double fault (F1 alone: "
+          "2.37 W indefinitely). This does not depend on R_S power or on the crowbar. No nuisance opening needs "
+          f"T_a,max + k_T x {P_NO_OPEN} W <= Th.\n")
+    print("### 7a. Tf class vs coupling requirement and the resulting bound (Th = Tf - 25 K [E], opening >= Tf - 10 K [E])\n")
+    print("| Tf deg C | Th deg C | k_T max for no nuisance K/W | R_S power that must open TCO1 at 45 deg C with k_T at max W | "
+          "T_S bound rho 1.0 / 1.1 / 1.2 / 1.3 deg C | T_pl bound rho_pl 0.6 / 0.8 / 1.0 deg C |\n|---|---|---|---|---|---|")
+    for tf in TF_SET:
+        th = tf - TH_OFF
+        kmax = (th - T_LOC[1])/P_NO_OPEN
+        popen = (tf - T_LOC[1])/kmax
+        ts = [max(ta + r*(tf - ta) for ta in T_LOC) for r in (1.0, 1.1, 1.2, 1.3)]
+        tp = [max(ta + r*(tf - ta) for ta in T_LOC) for r in (0.6, 0.8, 1.0)]
+        print(f"| {tf} | {th:.0f} | {kmax:.1f} | {popen:.2f} | " + " / ".join(f"{x:.0f}" for x in ts) + " | "
+              + " / ".join(f"{x:.0f}" for x in tp) + " |")
+    print("\nRead: the T_S and T_pl bounds take the worse ambient end (rho > 1 is worst at 5 deg C, rho < 1 at 45 deg C). "
+          "Selection rule: the **lowest Tf class whose Th clears T_a,max + k_T,measured x 0.75 W**, then "
+          "Tf, rho and rho_pl must keep T_S and T_pl inside the qualified H-RS limits. The opening power is only "
+          "the k_T-at-max case; a lower measured k_T raises it, which is harmless because the bound is in temperature.\n")
+    print("### 7b. Electrical duty (series with R_S, not in the crowbar path)\n")
+    i_ss = math.sqrt(0.659/RS_HOT)
+    print(f"- Steady: <= {i_ss:.3f} A rms (in-scope UI fault, 0.659 W at R_S hot {RS_HOT:.2f} ohm); first second <= 1.0 A rms "
+          "(16-17 VA at 17.5 VAC). Required rating: I_r >= 1 A AC, U_r >= 50 VAC (most thermal links are 250 VAC).")
+    ib = max(bolted_rs(v, r, 0.0) for v, r in SUP3)   # F1 resistance ignored (worst)
+    print(f"- Bulk/bridge short downstream of R_S: <= {ib:.2f} A rms until F1 clears (<= 0.3 s at >= 20 VAC). "
+          "TCO1 must survive the F1 clearing I^2t without opening or welding (its fusing I^2t > F1 clearing I^2t): H-RS.")
+    print("- Contact resistance is mOhm-class against R_S 8.2 ohm: no change to the VA, LOWPK or L5 models.")
+    print("- The crowbar fire current does not pass TCO1, so TCO1 cannot be the part that clears a crowbar event.\n")
+    print("### 7c. Single faults with TCO1 added\n")
+    print("| Fault | Result |\n|---|---|")
+    print("| Any latent crowbar-path fault (2d) + partial fault | TCO1 opens before T_S, T_pl exceed the 7a bound; F1 still covers >= 2.1 In |")
+    print("| TCO1 open (aged / spurious) | unit loses AC: availability loss, safe state |")
+    print("| TCO1 short (welded) | latent; crowbar + replica still bound R_S <= 1.4 W body-filtered (section 2a) |")
+    print("| Sleeve lost / TCO displaced | coupling loss, latent: assembly inspection item (assembly drawing), crowbar still active |")
+    print("\nTwo independent protective paths now cover the R_S hazard: the active crowbar (power bound) and TCO1 "
+          "(temperature bound). A single latent fault in either leaves the other.\n")
+
 def main():
     only = os.environ.get("R3ONLY")
     if not only:
         print("# Gate 2a delta round 3 models (round3.py)\n")
         print(f"Calculations, not measurements. Python {sys.version.split()[0]}, {N} steps/cycle, 60 Hz, set point "
               f"{W.P_CAP:.3f} W, F1 FST T {W.FUSE_IN} A ({W.FUSE_PN}).\n")
-    for k, f in (("1", section1), ("2", section2), ("3", section3), ("4", section4), ("5", section5)):
+    for k, f in (("1", section1), ("2", section2), ("3", section3), ("4", section4), ("5", section5), ("6", section6), ("7", section7)):
         if not only or only == k:
             f()
 

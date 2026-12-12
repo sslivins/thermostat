@@ -343,3 +343,86 @@ Every default and stuck state except Q stuck high gives loss handling; Q stuck h
 | 0.5 V | 16.024 VA | -0.024 |
 
 The first-second results (15.84 / 16.65 VA) are **sensitivities**, not bounds: no manufacturer lower bound on the bridge forward drop at these currents is in hand, and at 0.5 V the model exceeds 16 VA. Coverage (device, source, phase and error envelope; shorter and repeated returns; in-scope faults one at a time) is carried to #6-1 with FW-TX1 enforcement. No added inrush resistance is assumed approved.
+## 6. H-L5c interim block rule: one PPDU, at most 6 ms (lead ruling Q2 on 079ce93)
+
+Same model and corner as section 1 (17.5 VAC / 4.0 ohm, F1 5.2 ohm, zero store, UI_CHG_INH, 24 phases). A radio-active block may be one PPDU of up to 6 ms (covers the 5.48 ms HT-mixed PPDU); the other FW-L5-RADIO terms are unchanged (gap >= 50 ms, no continuous RX/scan). 2 x 6 ms per 200 ms bounds any legal 6 + <= 6 ms pair (more radio-active time at the same row current only lowers the bus). Pass = no shed AND V_BR >= 2.70 V.
+
+| Row | Pattern | C_VBR | Basis | Worst bus margin V (phase) | Min V_BR V (phase) | Pass |
+|---|---|---|---|---|---|---|
+| Wi-Fi HT20 MCS7 18 dBm row (bounds the 17 dBm cap) | 1 x 6 ms | 1000 uF | bus-side (VBUCK max) | +0.781 (5) | 3.132 (15) | pass |
+| Wi-Fi HT20 MCS7 18 dBm row (bounds the 17 dBm cap) | 1 x 6 ms | 1000 uF | LED-side (VBUCK min) | +0.801 (5) | 3.132 (15) | pass |
+| Wi-Fi HT20 MCS7 18 dBm row (bounds the 17 dBm cap) | 1 x 6 ms | 470 uF | bus-side (VBUCK max) | +0.781 (5) | 2.932 (15) | pass |
+| Wi-Fi HT20 MCS7 18 dBm row (bounds the 17 dBm cap) | 1 x 6 ms | 470 uF | LED-side (VBUCK min) | +0.801 (17) | 2.931 (15) | pass |
+| Wi-Fi HT20 MCS7 18 dBm row (bounds the 17 dBm cap) | 2 x 6 ms, gap 50 ms | 1000 uF | bus-side (VBUCK max) | +0.739 (5) | 3.132 (18) | pass |
+| Wi-Fi HT20 MCS7 18 dBm row (bounds the 17 dBm cap) | 2 x 6 ms, gap 50 ms | 1000 uF | LED-side (VBUCK min) | +0.758 (17) | 3.132 (18) | pass |
+| Wi-Fi HT20 MCS7 18 dBm row (bounds the 17 dBm cap) | 2 x 6 ms, gap 50 ms | 470 uF | bus-side (VBUCK max) | +0.739 (17) | 2.931 (18) | pass |
+| Wi-Fi HT20 MCS7 18 dBm row (bounds the 17 dBm cap) | 2 x 6 ms, gap 50 ms | 470 uF | LED-side (VBUCK min) | +0.757 (17) | 2.931 (18) | pass |
+| Wi-Fi HT20 MCS7 18 dBm row (bounds the 17 dBm cap) | 2 x 6 ms, gap 95 ms | 1000 uF | bus-side (VBUCK max) | +0.775 (12) | 3.132 (15) | pass |
+| Wi-Fi HT20 MCS7 18 dBm row (bounds the 17 dBm cap) | 2 x 6 ms, gap 95 ms | 1000 uF | LED-side (VBUCK min) | +0.796 (12) | 3.132 (15) | pass |
+| Wi-Fi HT20 MCS7 18 dBm row (bounds the 17 dBm cap) | 2 x 6 ms, gap 95 ms | 470 uF | bus-side (VBUCK max) | +0.775 (12) | 2.932 (15) | pass |
+| Wi-Fi HT20 MCS7 18 dBm row (bounds the 17 dBm cap) | 2 x 6 ms, gap 95 ms | 470 uF | LED-side (VBUCK min) | +0.796 (12) | 2.931 (15) | pass |
+| 802.15.4 19 dBm row (bounds 17) | 1 x 6 ms | 1000 uF | bus-side (VBUCK max) | +0.736 (5) | 3.132 (15) | pass |
+| 802.15.4 19 dBm row (bounds 17) | 1 x 6 ms | 1000 uF | LED-side (VBUCK min) | +0.755 (17) | 3.132 (15) | pass |
+| 802.15.4 19 dBm row (bounds 17) | 1 x 6 ms | 470 uF | bus-side (VBUCK max) | +0.736 (5) | 2.932 (15) | pass |
+| 802.15.4 19 dBm row (bounds 17) | 1 x 6 ms | 470 uF | LED-side (VBUCK min) | +0.755 (5) | 2.931 (15) | pass |
+| 802.15.4 19 dBm row (bounds 17) | 2 x 6 ms, gap 50 ms | 1000 uF | bus-side (VBUCK max) | +0.688 (19) | 3.131 (19) | pass |
+| 802.15.4 19 dBm row (bounds 17) | 2 x 6 ms, gap 50 ms | 1000 uF | LED-side (VBUCK min) | +0.699 (19) | 3.128 (19) | pass |
+| 802.15.4 19 dBm row (bounds 17) | 2 x 6 ms, gap 50 ms | 470 uF | bus-side (VBUCK max) | +0.688 (19) | 2.923 (19) | pass |
+| 802.15.4 19 dBm row (bounds 17) | 2 x 6 ms, gap 50 ms | 470 uF | LED-side (VBUCK min) | +0.699 (19) | 2.917 (19) | pass |
+| 802.15.4 19 dBm row (bounds 17) | 2 x 6 ms, gap 95 ms | 1000 uF | bus-side (VBUCK max) | +0.732 (12) | 3.132 (15) | pass |
+| 802.15.4 19 dBm row (bounds 17) | 2 x 6 ms, gap 95 ms | 1000 uF | LED-side (VBUCK min) | +0.752 (12) | 3.132 (15) | pass |
+| 802.15.4 19 dBm row (bounds 17) | 2 x 6 ms, gap 95 ms | 470 uF | bus-side (VBUCK max) | +0.732 (12) | 2.932 (15) | pass |
+| 802.15.4 19 dBm row (bounds 17) | 2 x 6 ms, gap 95 ms | 470 uF | LED-side (VBUCK min) | +0.752 (12) | 2.931 (15) | pass |
+| BLE 20 dBm row (bounds 14-16; no row between 11 and 20) | 1 x 6 ms | 1000 uF | bus-side (VBUCK max) | +0.581 (7) | 3.101 (7) | pass |
+| BLE 20 dBm row (bounds 14-16; no row between 11 and 20) | 1 x 6 ms | 1000 uF | LED-side (VBUCK min) | +0.593 (7) | 3.100 (7) | pass |
+| BLE 20 dBm row (bounds 14-16; no row between 11 and 20) | 1 x 6 ms | 470 uF | bus-side (VBUCK max) | +0.581 (7) | 2.859 (7) | pass |
+| BLE 20 dBm row (bounds 14-16; no row between 11 and 20) | 1 x 6 ms | 470 uF | LED-side (VBUCK min) | +0.593 (7) | 2.855 (7) | pass |
+| BLE 20 dBm row (bounds 14-16; no row between 11 and 20) | 2 x 6 ms, gap 50 ms | 1000 uF | bus-side (VBUCK max) | +0.511 (19) | 3.085 (18) | pass |
+| BLE 20 dBm row (bounds 14-16; no row between 11 and 20) | 2 x 6 ms, gap 50 ms | 1000 uF | LED-side (VBUCK min) | +0.522 (19) | 3.083 (18) | pass |
+| BLE 20 dBm row (bounds 14-16; no row between 11 and 20) | 2 x 6 ms, gap 50 ms | 470 uF | bus-side (VBUCK max) | +0.510 (19) | 2.820 (18) | pass |
+| BLE 20 dBm row (bounds 14-16; no row between 11 and 20) | 2 x 6 ms, gap 50 ms | 470 uF | LED-side (VBUCK min) | +0.521 (19) | 2.815 (18) | pass |
+| BLE 20 dBm row (bounds 14-16; no row between 11 and 20) | 2 x 6 ms, gap 95 ms | 1000 uF | bus-side (VBUCK max) | +0.579 (7) | 3.099 (14) | pass |
+| BLE 20 dBm row (bounds 14-16; no row between 11 and 20) | 2 x 6 ms, gap 95 ms | 1000 uF | LED-side (VBUCK min) | +0.591 (7) | 3.098 (14) | pass |
+| BLE 20 dBm row (bounds 14-16; no row between 11 and 20) | 2 x 6 ms, gap 95 ms | 470 uF | bus-side (VBUCK max) | +0.579 (7) | 2.854 (14) | pass |
+| BLE 20 dBm row (bounds 14-16; no row between 11 and 20) | 2 x 6 ms, gap 95 ms | 470 uF | LED-side (VBUCK min) | +0.591 (7) | 2.850 (14) | pass |
+
+Worst over the 6 ms patterns, both C_VBR values and both bases (bus margin V, min V_BR V): Wi-Fi +0.739 / 2.931; 802.15.4 +0.688 / 2.923; BLE +0.510 / 2.820.
+Beacon/DTIM RX timing and the real worst PPDU are not modelled here; they close H-L5c.
+
+## 7. Passive thermal cutoff (TCO) on R_S, independent of the crowbar (lead ruling Q3)
+
+Architecture (Gate 2a): a one-shot thermal link TCO1 **in series with R_S, between the crowbar node (R_S line side, after F1) and R_S**, so it carries the R_S current only and never the crowbar current. Its body lies along the R_S body in contact and both are held by one high-temperature sleeve (glass-fibre/silicone, >= 200 deg C); the leads are not the coupling path. No electronics, supply or firmware. Opening removes the line from R_S and the main bridge (the board loses AC; Gate 1 safe state on power loss); the crowbar domain stays powered ahead of it and its replica decays, so the opening does not fire it. MPN: Gate 2b H-RS.
+
+Coupling terms (all **measured** at P-RS / TH, none credited here): k_T = TCO rise per W of R_S power (steady); rho = (T_S - T_a)/(T_T - T_a) >= 1, the R_S surface rise over the TCO rise, max over any heating profile up to the F1 gate time; rho_pl = (T_pl - T_a)/(T_T - T_a), nearest plastic over the TCO.
+
+Bound: while TCO1 is closed T_T < Tf, so **T_S < T_a + rho (Tf - T_a)** and **T_pl < T_a + rho_pl (Tf - T_a)** for every fault resistance, line voltage and profile, including the latent-crowbar double fault (F1 alone: 2.37 W indefinitely). This does not depend on R_S power or on the crowbar. No nuisance opening needs T_a,max + k_T x 0.75 W <= Th.
+
+### 7a. Tf class vs coupling requirement and the resulting bound (Th = Tf - 25 K [E], opening >= Tf - 10 K [E])
+
+| Tf deg C | Th deg C | k_T max for no nuisance K/W | R_S power that must open TCO1 at 45 deg C with k_T at max W | T_S bound rho 1.0 / 1.1 / 1.2 / 1.3 deg C | T_pl bound rho_pl 0.6 / 0.8 / 1.0 deg C |
+|---|---|---|---|---|---|
+| 98 | 73 | 37.3 | 1.42 | 98 / 107 / 117 / 126 | 77 / 87 / 98 |
+| 110 | 85 | 53.3 | 1.22 | 110 / 121 / 131 / 142 | 84 / 97 / 110 |
+| 121 | 96 | 68.0 | 1.12 | 121 / 133 / 144 / 156 | 91 / 106 / 121 |
+| 130 | 105 | 80.0 | 1.06 | 130 / 142 / 155 / 168 | 96 / 113 / 130 |
+
+Read: the T_S and T_pl bounds take the worse ambient end (rho > 1 is worst at 5 deg C, rho < 1 at 45 deg C). Selection rule: the **lowest Tf class whose Th clears T_a,max + k_T,measured x 0.75 W**, then Tf, rho and rho_pl must keep T_S and T_pl inside the qualified H-RS limits. The opening power is only the k_T-at-max case; a lower measured k_T raises it, which is harmless because the bound is in temperature.
+
+### 7b. Electrical duty (series with R_S, not in the crowbar path)
+
+- Steady: <= 0.277 A rms (in-scope UI fault, 0.659 W at R_S hot 8.61 ohm); first second <= 1.0 A rms (16-17 VA at 17.5 VAC). Required rating: I_r >= 1 A AC, U_r >= 50 VAC (most thermal links are 250 VAC).
+- Bulk/bridge short downstream of R_S: <= 3.81 A rms until F1 clears (<= 0.3 s at >= 20 VAC). TCO1 must survive the F1 clearing I^2t without opening or welding (its fusing I^2t > F1 clearing I^2t): H-RS.
+- Contact resistance is mOhm-class against R_S 8.2 ohm: no change to the VA, LOWPK or L5 models.
+- The crowbar fire current does not pass TCO1, so TCO1 cannot be the part that clears a crowbar event.
+
+### 7c. Single faults with TCO1 added
+
+| Fault | Result |
+|---|---|
+| Any latent crowbar-path fault (2d) + partial fault | TCO1 opens before T_S, T_pl exceed the 7a bound; F1 still covers >= 2.1 In |
+| TCO1 open (aged / spurious) | unit loses AC: availability loss, safe state |
+| TCO1 short (welded) | latent; crowbar + replica still bound R_S <= 1.4 W body-filtered (section 2a) |
+| Sleeve lost / TCO displaced | coupling loss, latent: assembly inspection item (assembly drawing), crowbar still active |
+
+Two independent protective paths now cover the R_S hazard: the active crowbar (power bound) and TCO1 (temperature bound). A single latent fault in either leaves the other.
+

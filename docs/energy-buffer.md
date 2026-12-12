@@ -4,7 +4,7 @@
 v0.4 note below where they conflict: cell ready **2.420 V / off 2.338 V**
 (admission samples with CHG_INH asserted ≥ 150 ms); in a degraded session
 **UI_CHG_INH** (U100 into BQ25173 /CE) holds the UI-store charger off and
-**FW-L5-RADIO** limits radio activity (blocks ≤ 5 ms, gap ≥ 50 ms, no
+**FW-L5-RADIO** limits radio activity (blocks ≤ 5 ms or one PPDU ≤ 6 ms, H-L5c; gap ≥ 50 ms, no
 continuous RX); **C_VBR ≥ 470 µF** (1000 µF design) on V_BR; design point A
 is measured to degraded entry (≥ 310 s at 1.30 W, ≥ 258 s at 1.232 W). The
 0.68 W charger/boost overlap figure is an **estimate** [E], not a bound;
