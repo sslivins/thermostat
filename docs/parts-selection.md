@@ -1,4 +1,4 @@
-# Parts selection v0.9e (Gate 2a)
+# Parts selection v0.9f (Gate 2a)
 
 Status: **proposed** (hw-electronics, issue #3). Baseline: `main` @ 0befcca
 (power-architecture v7.6, architecture, bench-plan v8.6, control-spec
@@ -7,6 +7,14 @@ v13.8.1, ux-direction v10.9). Mechanical input: `mech/g2a-concept` @ ed177e2
 not change any Gate 1 decision itself; where a real part conflicts with
 one, the conflict is listed in §12 as a question for the lead, and the
 v0.4 proposed Gate 1 changes are G1–G6 in §14.
+
+v0.9f changes from v0.9e (9ea32a5): **delta round 8 (#3 7645089388) and
+lead ruling #3 7645182839, §24.** In-scope fired topology = main-bridge
+diode short with a healthy crowbar; analytic residual bound 87.0 J (band
+C); mechanical fallback (C) (mech/g2a-concept @ 0621723, v1.5) is the
+baseline: shield ratio ≤ 0.379, R_S + TCO1 group −0.5 mm in y, C_bulk
+y +20.0 … +30.0; joint PL1 ≤ 110.6 °C vs 118 °C; TCO1 T_m ≥ 210 °C; HU12
+off-grid resume (≤ 1786 ms).
 
 v0.9e changes from v0.9d (c193185): **delta round 7 (#3 7644856283) and
 lead rulings #3 7644865675 and Q-R7-1 7644897384, §23.** One-fault O18
@@ -3443,7 +3451,7 @@ These hold fabrication. The Gate 2b schematic review must close each one.
 | Hold | Accept when (verbatim from the reviewer) | Annotation (hw-electronics; not part of the clause) |
 |---|---|---|
 | **#3-1** PFB pin level | "show the real output polarity/inversion and fail-off defaults in a pin-level diagram, including exact AC sense/ground/diode connections and isolation from ACS; establish an admissible C-open residual envelope and bounded one-shot timing over parts, supply and temperature. P-PFB/P2/P3/P3b/P7 must test the actual timeout/cut chain with ACS stuck present, including boot and return, and distinguish timing from the last qualifying edge versus the initiating loss. Keep 560 µF DNP." | v0.9: PFB default bias (PFB_OK pull-down, U99 pull-up) and the truth table are fixed at Gate 2a (parts-selection §19.3). v0.9b: HOLD_TRIP charge = MODE = ¬RUN_ON_AC (§20.1); hold-up states in contract §11c. Pin level stays here. |
-| **#3-2** F-a coordination | "retain F-a but show temperature-aware total clearing and non-clearing partial-fault coordination for bridge, resistor, fuse and fixture over the supported source range, using maker-backed bounds or qualified evidence, and recalculate normal/fault/inrush stresses for the ruled VA envelope. Define safe time/temperature limits before P-FUSE; damage is not a stop criterion. Keep Q-E21 and authorized bench evidence as explicit holds." | v0.9: no fault test before qualified stop limits; 200 °C withdrawn (§19.1). v0.9c: R_S band envelope over the whole fault range and every crowbar state, from an optimiser plus vertex and firing-threshold seeding (A ≤ 2.37 W indefinite; B ≤ 489 J / 120.1 s; C ≤ 87 J; D ≤ 167 J; E ≤ 56 J; fired residual ≤ 49.5 J, fired ≥ 3.55 In half / 4.32 In full), the thermal envelope with afterheat and the crowbar-fails-to-fire path (T_S ≤ 192 °C, T_TCO ≤ 162 °C, PL1 ≤ 104 °C shielded) and the TCO1 window (I²t ≤ 57 A²s, break ≤ 4.24 A, τ_T ≤ 20 s, superseded in v0.9d: ≤ 10 s) (round5 §1, §2b, §2c; parts-selection §21.1). The v0.9b round-4 figures (45.7 J, 488 J, staircase peaks) are superseded. SCR and crowbar-bridge stress, FST breaking capacity and total clearing I²t join H-RS. v0.9d (round 6, lead Q-R6-1): the v0.9c thermal envelope and τ_T ≤ 20 s are superseded by the closed-form adiabatic envelope (T_core ≤ 314 °C, T_S ≤ 197 °C, T_TCO1 ≤ 190 °C, PL1 ≤ 113 °C shielded; R_S sacrificial in fault paths) with TCO1 Tf ≤ 98 °C, f ≥ 0.90, τ_T ≤ 10 s, the H-RS-ST self-test and fired prospective 31.0 A (round6 §1–§3; parts-selection §22.1). v0.9e (round 7, lead #3 7644865675 and Q-R7-1): scope = one fault, crowbar-failed transitions with an R_S fault are double faults out of the analytic envelope; joint bound PL1 ≤ 117.6 °C vs 123 °C (FR-PC HDT(0.45 MPa) ≥ 138 °C − 15 K), T_core ≤ 351 °C, T_S ≤ 208 °C, T_TCO1 ≤ 200 °C (round7 §1; parts-selection §23.1); the v0.9d envelope is superseded. |
+| **#3-2** F-a coordination | "retain F-a but show temperature-aware total clearing and non-clearing partial-fault coordination for bridge, resistor, fuse and fixture over the supported source range, using maker-backed bounds or qualified evidence, and recalculate normal/fault/inrush stresses for the ruled VA envelope. Define safe time/temperature limits before P-FUSE; damage is not a stop criterion. Keep Q-E21 and authorized bench evidence as explicit holds." | v0.9: no fault test before qualified stop limits; 200 °C withdrawn (§19.1). v0.9c: R_S band envelope over the whole fault range and every crowbar state, from an optimiser plus vertex and firing-threshold seeding (A ≤ 2.37 W indefinite; B ≤ 489 J / 120.1 s; C ≤ 87 J; D ≤ 167 J; E ≤ 56 J; fired residual ≤ 49.5 J, fired ≥ 3.55 In half / 4.32 In full), the thermal envelope with afterheat and the crowbar-fails-to-fire path (T_S ≤ 192 °C, T_TCO ≤ 162 °C, PL1 ≤ 104 °C shielded) and the TCO1 window (I²t ≤ 57 A²s, break ≤ 4.24 A, τ_T ≤ 20 s, superseded in v0.9d: ≤ 10 s) (round5 §1, §2b, §2c; parts-selection §21.1). The v0.9b round-4 figures (45.7 J, 488 J, staircase peaks) are superseded. SCR and crowbar-bridge stress, FST breaking capacity and total clearing I²t join H-RS. v0.9d (round 6, lead Q-R6-1): the v0.9c thermal envelope and τ_T ≤ 20 s are superseded by the closed-form adiabatic envelope (T_core ≤ 314 °C, T_S ≤ 197 °C, T_TCO1 ≤ 190 °C, PL1 ≤ 113 °C shielded; R_S sacrificial in fault paths) with TCO1 Tf ≤ 98 °C, f ≥ 0.90, τ_T ≤ 10 s, the H-RS-ST self-test and fired prospective 31.0 A (round6 §1–§3; parts-selection §22.1). v0.9e (round 7, lead #3 7644865675 and Q-R7-1): scope = one fault, crowbar-failed transitions with an R_S fault are double faults out of the analytic envelope; joint bound (superseded in v0.9f) PL1 ≤ 117.6 °C vs 123 °C (FR-PC HDT(0.45 MPa) ≥ 138 °C − 15 K), T_core ≤ 351 °C, T_S ≤ 208 °C, T_TCO1 ≤ 200 °C (round7 §1; parts-selection §23.1); the v0.9d envelope is superseded. v0.9f (round 8, lead #3 7645182839): in-scope fired topology = main-bridge diode short with a healthy crowbar; analytic residual ≤ 87.0 J (band C); fallback (C) shield, PL1/rise ≤ 0.379 (mechanical v1.5); joint bound PL1 ≤ 110.6 °C vs the 118 °C line and 123 °C, T_core ≤ 383 °C, T_S ≤ 219 °C, T_TCO1 ≤ 210 °C (round8 §1; parts-selection §24.1); the v0.9e envelope is superseded. |
 | **#3-4** contacts / removal | "tie lead time to the inspectable contact/assembly geometry and specified removal envelope, hold P-BODY/W5 with no unsupported break-under-load credit, and resolve the actual no-WDO reset/ARM/witness behavior in the common truth table." | No superseded limit. |
 | **#3-6** drawing fit | "inspect matching electronics/mechanical drawings for Eaton worst-case length/diameter/retention, moved boss, AC05-CS, screw/tool access, mated antenna route and thermal/sensor distances. Retain exact FFC orientation, NHD LED-edge, ST7701SN flip/touch and module boot/flash qualification holds; mark no unverified alternate as build-qualified." | P40 table in contract §2 (mechanical v1.3 @ ed177e2: F11 shift, F6, B17); fit items remain here. |
 | **#6-1** load/phase, FW-TX1 | "demonstrate ≤5.40 VA across cold start and returns, including longer dropouts, or take the counterexample back to the lead for an explicit new ruling. Make the first second a pass/fail test; enforce ≤3.25 VA in each subsequent sliding 200 ms terminal window from both events. Bound the legal load/phase combinations and attach enforceability evidence for FW-TX1, including exempt-priority traffic; keep P1 measured margin and its ruled fallback separate." | Superseded limit: ≤5.40 VA is replaced by the ruled 16/17 VA first-second envelope and ≤3.25/5.1 VA from 1 s. Still open: load/phase enumeration, the bridge-drop sensitivity (16.024 VA at 0.5 V, §19.4) and FW-TX1 enforceability. |
@@ -3456,7 +3464,7 @@ Other holds (no reviewer clause; a lead clause where one is given):
 
 | Hold | Subject and Accept when |
 |---|---|
-| **H-RS** | Pin-level R_S protection domain: differential true-RMS² sensing across R_S with the error budget (1.03–1.37 W), passive replica memory, aux LDO from the crowbar bridge, normally-fire gate with Q_H hold-off and its power-up ordering, R_CB and crowbar bridge surge ratings (SCR and D22–D25 not claimed to survive a clearing event; failure modes inside the envelope, parts-selection §20.1), FST breaking capacity (prospective 31.0 A rms fired, the round5 §1b conducting maximum with R_F1 = 0 — the 29.5 A figure is withdrawn — / 66 A hard short [E] at 33 VAC) and total clearing I²t, F1 thermal memory (round5 §2c model [E]), AC05 short-time capability, crowbar V_FIRE max (≤ 12 V assumed) and R_CB, verified MPNs; qualified R_S / plastic stop limits before any P-FUSE or P-RS fault test (required enclosure material rating, Q-E21); P-RS cooling-curve check of d ln u/dt ≥ −1/τ_r. **TCO1** MPN, Tf/Th, I_r ≥ 2.5 A AC, U_r ≥ 50 VAC, fusing I²t > F1 clearing I²t, sleeve; Tf ≤ 98 °C, T_m ≥ 200 °C (v0.9e, round7 §1; was 190 °C); measured k_T, f ≥ 0.90, ρ, ρ_pl and τ_T ≤ 10 s (P-RS (f)) inside the round6 §2 / round7 §1 window; TP-PL1–4 inside the P-RS (f) limits. **Accept when (lead, #3 7641486846, Q5): "no false fire across 17.5-33 VAC, power-up and AC return including 1-1000 ms dropouts and bounce, at both temperature extremes."** |
+| **H-RS** | Pin-level R_S protection domain: differential true-RMS² sensing across R_S with the error budget (1.03–1.37 W), passive replica memory, aux LDO from the crowbar bridge, normally-fire gate with Q_H hold-off and its power-up ordering, R_CB and crowbar bridge surge ratings (SCR and D22–D25 not claimed to survive a clearing event; failure modes inside the envelope, parts-selection §20.1), FST breaking capacity (prospective 31.0 A rms fired, the round5 §1b conducting maximum with R_F1 = 0 — the 29.5 A figure is withdrawn — / 66 A hard short [E] at 33 VAC) and total clearing I²t, F1 thermal memory (round5 §2c model [E]), AC05 short-time capability, crowbar V_FIRE max (≤ 12 V assumed) and R_CB, verified MPNs; qualified R_S / plastic stop limits before any P-FUSE or P-RS fault test (required enclosure material rating, Q-E21); P-RS cooling-curve check of d ln u/dt ≥ −1/τ_r. **TCO1** MPN, Tf/Th, I_r ≥ 2.5 A AC, U_r ≥ 50 VAC, fusing I²t > F1 clearing I²t, sleeve; Tf ≤ 98 °C, T_m ≥ 210 °C (v0.9f, round8 §1; was 200 °C in v0.9e and 190 °C before); measured k_T, f ≥ 0.90, ρ, ρ_pl and τ_T ≤ 10 s (P-RS (f)) inside the round6 §2 / round8 §1 window; TP-PL1–4 inside the P-RS (f) limits. **Accept when (lead, #3 7641486846, Q5): "no false fire across 17.5-33 VAC, power-up and AC return including 1-1000 ms dropouts and bounce, at both temperature extremes."** |
 | **H-RS-ST** | **R_S protection self-test** (lead ruling Q-R6-1, #3 7644626225): power-on and periodic (period ≤ 24 h) test of the replica detector and the crowbar gate path up to the gate drive, **without firing into the line**; on failure the outputs stay open, the unit faults and HA is told (RS_SELFTEST_FAIL). Concept (parts-selection §22.1): MCU-driven test injection into the RMS² sense input through an isolating, fail-to-fire stage (a stuck injection can only fire the crowbar); the gate-drive node read back through an isolated status; a test-block element in the gate path that conducts unless actively driven and is itself proven to return to conduction in every test. Coverage, the test-block element's own failure modes, the period and the exposure argument are this hold; every crowbar-failed transition combined with an R_S fault is an independent double fault outside the analytic envelope (lead #3 7644865675); this hold limits its exposure to one period (≤ 24 h). **Accept when (lead, #3 7644626225, Q-R6-1): "the coverage shows every single detector or crowbar-gate failure that would prevent firing is detected within one period, and the period is chosen so the exposure is justified in writing."** |
 | **H-L5c** | **Accept when (lead, #3 7641486846, Q2): "the modelled margin is re-proven with the real worst PPDU and beacon/DTIM RX timing, with no shed at an empty store."** Interim rule: one PPDU ≤ 6 ms (DU3; round3 §6, round4 §3). |
 | **H-L5a** | IDF on the ESP32-S31 provides, and the degraded-session code uses: Wi-Fi max TX power (`esp_wifi_set_max_tx_power`), 11b rates off (`esp_wifi_config_11b_rate`), HT20 (`esp_wifi_set_bandwidth`), BLE and 802.15.4 TX power setters. If any is missing, use option 2 (16 dBm all radios); if 11b cannot be disabled, P-QB4 measures 11b peak current at the cap before release. Enforceability of DU3 and DU5 (block and window rule, RX/scan/beacon counted, wake radio quiet; modem-sleep listen interval/DTIM). |
@@ -4156,7 +4164,7 @@ degraded-awake is an overlay.
 | HU9 | Degraded-awake overlay | CHG_INH and UI_CHG_INH held; no new call admitted (DU2); existing calls under HU4–HU8 | lead #3 7640543824 (3) |
 | HU10 | READY recheck | HU3 availability sample every ≤ 10 s while READY | §19.3 |
 | HU11 | Low-line CHG_INH | Enter < 17.0 V valley for 1 s, exit > 17.4 V for 10 s; released while NOT_READY except in degraded-awake; hardware SHED and M18 dominate | §18.5 |
-| HU12 | PFB_OK status read (FW-PFB-READ; lead #5 Q-FW-49) | PFB_OK is MCU-readable on a GPIO through U101 (SN74LVC1G17, 1 kΩ series; §11a; pin H-PFBIO) and is a second loss source beside the AC cross-check. PFB_OK = 0 confirms a loss (LOST path, Q-FW-45). **One clock (v0.9d; lead #3 7644523076, Q-FW-51).** The 55 ms and 63 ms figures are qualification windows, not separate timers: at loss PFB_OK falls ≤ 63 ms after the last qualifying peak (LOWPK ≤ 22.08 ms); at return PFB_OK rises at the first qualifying peak. **AC return** = the first CH0 sample with V_AC_pk > 10.31 V after a loss. The comparison is suspended from AC return until AC_OK has re-qualified **or 1666 ms (the PFB bound) have passed, whichever is first**, so an AC_OK that never re-qualifies suspends it for at most 1666 ms. **v0.9c (Q-FW-52): the V_AC_pk comparison uses the no-compare dead band 7.84–10.31 V** (PFB band 8.37–9.78 V ± E_VAC 0.53 V, §11a): **qualification runs continuously on CH0, including during the suspension** (v0.9e): V_AC_pk > 10.31 V for ≥ 55 ms expects PFB_OK = 1 and V_AC_pk < 7.84 V for ≥ 63 ms expects PFB_OK = 0 (each expectation forms only after its window and is recognised at the next poll, so the hardware skew is inside it); no expectation and no comparison inside the band. **Mismatch dwell:** starts at the first poll at which the comparison is enabled, an expectation exists and PFB_OK disagrees with it; it resets on any agreeing poll or when the expectation lapses; disagreement for > 100 ms is a sensing-inconsistency fault (outputs safe, installer-visible); on the poll grid the fault is raised at the first poll with elapsed > 100 ms, i.e. 110 ms after the dwell start. **Poll period 10 ms** (PFB_OK GPIO read and V_AC_pk evaluation; firmware assumption, round7 §2). **Fault deadline = t_ref + qualification allowance + 100 ms + one poll (10 ms)** (lead #3 7644865675); allowance = window + one poll (65 ms at return, 73 ms at loss; 0 if the window completed before t_ref). Return, AC_OK never re-qualifying: t_ref = AC return + 1666 ms → **fault ≤ 1841 ms after AC return**; return, AC_OK re-qualifying at t_q < 1666 ms: t_ref = t_q → ≤ t_q + 175 ms; loss (comparison not suspended): t_ref = first poll with V_AC_pk < 7.84 V → **≤ t_ref + 183 ms**. This catches Q stuck high at the next real loss and Q stuck low above the band. Read only: RUN_ON_AC and HOLD_TRIP = MODE stay in hardware and do not depend on the read; a GPIO pull or misdrive cannot reach the PFB_OK node | lead #5 7642559615; lead #3 7644523076, 7644865675; §17.3; round7 §2 |
+| HU12 | PFB_OK status read (FW-PFB-READ; lead #5 Q-FW-49) | PFB_OK is MCU-readable on a GPIO through U101 (SN74LVC1G17, 1 kΩ series; §11a; pin H-PFBIO) and is a second loss source beside the AC cross-check. PFB_OK = 0 confirms a loss (LOST path, Q-FW-45). **One clock (v0.9d; lead #3 7644523076, Q-FW-51).** The 55 ms and 63 ms figures are qualification windows, not separate timers: at loss PFB_OK falls ≤ 63 ms after the last qualifying peak (LOWPK ≤ 22.08 ms); at return PFB_OK rises at the first qualifying peak. **AC return** = the first CH0 sample with V_AC_pk > 10.31 V after a loss. The comparison is suspended from AC return until AC_OK has re-qualified **or 1666 ms (the PFB bound) have passed, whichever is first**, so an AC_OK that never re-qualifies suspends it for at most 1666 ms. **v0.9c (Q-FW-52): the V_AC_pk comparison uses the no-compare dead band 7.84–10.31 V** (PFB band 8.37–9.78 V ± E_VAC 0.53 V, §11a): **qualification runs continuously on CH0, including during the suspension** (v0.9e): V_AC_pk > 10.31 V for ≥ 55 ms expects PFB_OK = 1 and V_AC_pk < 7.84 V for ≥ 63 ms expects PFB_OK = 0 (each expectation forms only after its window and is recognised at the next poll, so the hardware skew is inside it); no expectation and no comparison inside the band. **Mismatch dwell:** starts at the first poll at which the comparison is enabled, an expectation exists and PFB_OK disagrees with it; it resets on any agreeing poll or when the expectation lapses; disagreement for > 100 ms is a sensing-inconsistency fault (outputs safe, installer-visible); on the poll grid the fault is raised at the first poll with elapsed > 100 ms, i.e. 110 ms after the dwell start. **Poll period 10 ms** (PFB_OK GPIO read and V_AC_pk evaluation; firmware assumption, round7 §2). **Fault deadline = t_ref + qualification allowance + 100 ms + one poll (10 ms)** (lead #3 7644865675); allowance = **max(one poll (10 ms) for grid alignment, window + one poll if the expectation is not yet formed)**: 65 ms at return, 73 ms at loss, never less than one poll (v0.9f, round8 §2; the zero allowance is withdrawn). **Off-grid resume (v0.9f):** the 1666 ms cap does not fall on the poll grid, so the comparison is first evaluated at the **first enabled poll at or after AC return + 1666 ms** (wait < 10 ms). Return, AC_OK never re-qualifying: t_ref = AC return + 1666 ms → **fault ≤ 1841 ms after AC return**; with the mismatch expectation already formed before the resume (prequalified) the fault is ≤ 1666 + 10 + 110 = **1786 ms** after AC return (AC return at poll-grid offsets 0 and 6 ms → 1780 / 1784 ms); return, AC_OK re-qualifying at t_q < 1666 ms: t_ref = t_q → ≤ t_q + 175 ms; loss (comparison not suspended): t_ref = first poll with V_AC_pk < 7.84 V → **≤ t_ref + 183 ms**. This catches Q stuck high at the next real loss and Q stuck low above the band. Read only: RUN_ON_AC and HOLD_TRIP = MODE stay in hardware and do not depend on the read; a GPIO pull or misdrive cannot reach the PFB_OK node | lead #5 7642559615; lead #3 7644523076, 7644865675; §17.3; round7 §2; round8 §2 |
 | HU13 | Cross-check deadline (FW-CELL-XC) | **Origin = the first HU5 expiry since the last valid cross-check**; later MODE = 1 episodes, retries and repeated expiries do not move it. If no valid cross-check by **origin + 10 s**: existing outputs open, NOT_READY, cause per HU14. Cases: (a) MODE = 1 expiry, refresh passes within 10 s → no action; (b) repeated MODE = 1 episodes inside the 10 s → origin unchanged, outputs open at origin + 10 s unless a refresh passes (HOLD_TRIP = MODE still clears ARM in hardware at 1.30–1.60 s accumulated, HU7); (c) 600 s age expiry → refresh within 10 s, else as (b); (d) failed refresh (\|Δ\| > 60 mV after the retry) → outputs open at once, XC_FAIL; (e) CHG_INH held (degraded-awake or HU11 low-line) blocks the refresh → outputs open at origin + 10 s, XC_BLOCKED_INH; (f) reset → NOT_READY (HU1), RESET | round5 §4 |
 | HU14 | Fault cause and automatic recovery (FW-CELL-REC; lead #3 7642678566 (2)) | When HU13 opens outputs, the cause **XC_EXPIRED** (cases b, c), **XC_FAIL** (d), **XC_BLOCKED_INH** (e) or **RESET** (f) is reported to HA as an installer-visible fault. **Recovery is automatic:** XC_BLOCKED_INH retries when the block clears (HU11 release or the degraded session ends); XC_EXPIRED and XC_FAIL retry every ≤ 10 s with MODE = 0; RESET starts at boot. Each retry is HU5 acquisition then HU3 admission (CHG_INH ≥ 400 ms + 3 samples; ≤ 2.3 s to READY). The fault clears in HA on READY. Outputs return only as new calls through READY and ARM, never during a degraded session (DU2) | round5 §4 |
 
@@ -4194,7 +4202,7 @@ All accepted; no defect found.
 
 | Item | Contract change | Electronics check |
 |---|---|---|
-| O24 | R_S body x +9.5 … +26.5 (pads ≈ +5.5 / +30.5); TCO1 x +10.5 … +25.5 (pads ≈ +7.5 / +28.5); envelope x +7.5 … +28.5, y +33.5 … +48.5, z 5.6 … 16.6; 2.0 mm plate pocket x +6 … +30, y +37 … +49 | LMR38020 (front x +13 … +28) now sits more fully behind R_S (overlap x 13 … 26.5): +2–3 K [E], T_J ≤ 75 °C at the 1.4 W bound [E]. C_bulk body restricted to y +20.5 … +30.5 (3 mm from the envelope at y 33.5, 2 mm clear of the EDLC lead pads at y ≈ +17); TH2 logs the C_bulk case |
+| O24 | R_S body x +9.5 … +26.5 (pads ≈ +5.5 / +30.5); TCO1 x +10.5 … +25.5 (pads ≈ +7.5 / +28.5); envelope x +7.5 … +28.5, y +33.5 … +48.5, z 5.6 … 16.6; 2.0 mm plate pocket x +6 … +30, y +37 … +49 | LMR38020 (front x +13 … +28) now sits more fully behind R_S (overlap x 13 … 26.5): +2–3 K [E], T_J ≤ 75 °C at the 1.4 W bound [E]. C_bulk body restricted to y +20.5 … +30.5 (3 mm from the envelope at y 33.5, 2 mm clear of the EDLC lead pads at y ≈ +17); TH2 logs the C_bulk case (v0.9f, §24.2: under fallback (C) the group moves −0.5 mm in y and C_bulk to y +20.0 … +30.0; the y coordinates in this row are superseded) |
 | O24 placement | Crowbar group (Q95 DPAK, D22–D25 SMB, R_CB, protection domain) on the front under the panel, x −12 … +9, y +32 … +41, ≤ 3.85 mm; short wide traces F1 → TCO1 line-side pad (+7.5, +36); Kelvin sense to the R_S pads | F8: x ≤ +9; clear of J3/J4 at (0, +23 ± 3) and of J4 at y ≤ +31 if it sits on the +x side; outside the x ±13, y +42 … +48 front keep-out |
 | O24 placement | Main bridge on the back, x +32 … +40, y +38 … +48 | ≥ 3 mm from the envelope (x +28.5); clear of the upper-right boss Ø8 at (+44.3, +36) |
 | BT1 | F6: z 5.1 … 17.6 | already in §7 |
@@ -4576,7 +4584,7 @@ python:3.12-slim; imports `round6.py` unchanged).
     and any start state, using X_open × 1.10 plus afterheat.
 
   In-scope residual set: full-wave fired residual 49.5 J, and half-wave
-  fired clearing at 6.78 W × 10.1 s = 68.5 J (main-bridge diode short).
+  fired clearing at 6.78 W × 10.1 s = 68.5 J (main-bridge diode short; withdrawn as a bound in §24.1: band C allows 87.0 J).
   Maximum prehistory enthalpy (272.3 J) plus maximum residual
   (68.5 J × 1.25 = 85.6 J) applied adiabatically dominates every
   combination, whatever the order or profile, because PL1 and TCO1
@@ -4599,14 +4607,15 @@ python:3.12-slim; imports `round6.py` unchanged).
   - T_core ≤ 351 °C (R_S sacrificial);
   - T_S ≤ 208 °C;
   - T_TCO1 ≤ 200 °C;
-  - **PL1 ≤ 117.6 °C** with the shield against 123 °C, a 5.4 K margin.
+  - **PL1 ≤ 117.6 °C** with the shield against 123 °C, a 5.4 K margin
+    (superseded by §24.1: 110.6 °C at ratio 0.379).
 
   The worst row is T2 + half-wave (117.6 °C, the reviewer's 117.58 °C).
   T2 is 112.8 °C, and the detector-governed rows are ≤ 87.7 °C. Without
   the shield (0.615) PL1 would exceed 123 °C, so the shield remains
   mandatory. This supersedes the §22.1 envelope (T_core 314, T_S 197,
   T_TCO1 190, PL1 113 °C against 115 °C).
-- **TCO1 T_m ≥ 200 °C** (derived, was 190 °C). After the half-wave
+- **TCO1 T_m ≥ 200 °C** (derived, was 190 °C; superseded by §24.1: 210 °C). After the half-wave
   residual, the TCO1 body can reach 0.95 × the rise. This is added to
   H-RS; no MPN yet meets it (unverified).
 - **Detector trip ceiling unchanged (1.4 W).** It does not govern the
@@ -4620,7 +4629,8 @@ python:3.12-slim; imports `round6.py` unchanged).
 
   A sacrificial R_S is not itself a pass. This is carried into P-RS (g).
 - **Bench (P-RS (g), release blockers).** PL1 above 118 °C on T2 or on
-  T2 + half-wave; above 115 °C on the round6 row-4 check.
+  T2 + half-wave (renamed in §24.1: T2 + main-bridge diode short); above
+  115 °C on the round6 row-4 check.
 
 ### 23.2 DU5 late readiness (finding 3)
 
@@ -4647,7 +4657,8 @@ margin +0.893 V. P-QB4 DU5 adds (v): VBR_OK held low until 120 ms.
 - **Deadline.** Fault deadline = t_ref + qualification allowance
   + 100 ms + one poll.
   - The qualification allowance is the window plus one poll: 65 ms at
-    return, 73 ms at loss, or 0 if the window had already completed.
+    return, 73 ms at loss, or 0 if the window had already completed
+    (the zero allowance is withdrawn in §24.3).
   - **Poll period: 10 ms**, a firmware assumption covering the PFB_OK
     GPIO read and the V_AC_pk evaluation.
   - The dwell is strictly > 100 ms, so the fault lands at the poll 110 ms
@@ -4689,3 +4700,151 @@ It remains a string and number check, not an engineering review.
 Unchanged: **$390.44 per unit at qty 10**, $298.78 at qty 100, $1012.99
 at qty 1 (model estimate). The FR-PC grade with a higher HDT is an
 enclosure material item (mechanical, O28), not in the electronics BOM.
+
+## 24. Delta round 8 rework (v0.9f)
+
+Inputs: reviewer round 8 (#3 7645089388, findings 1 and 2) and lead
+ruling #3 7645182839 (fallback (C) baseline, TCO1 T_m ≥ 210 °C accepted,
+HU12 #2 accepted). Model: `hardware/power/round8.py`, output
+`round8.out.md` (python:3.12-slim on builder.mi). Mechanical input:
+mech/g2a-concept @ 0621723 (mechanical-concept v1.5 §14.13). This
+section supersedes the §23.1 envelope and the §23.3 zero allowance.
+
+### 24.1 O18 in-scope residual bound and fallback (C) (finding 1)
+
+- **Topology.** In scope is one fault: an R_S/line fault downstream of
+  TCO1/R_S with the crowbar healthy. The round-5/round-7 "half-wave" rows
+  used the round-5 "half" solver mode, which models **one crowbar diode
+  open**. That is a crowbar failure, so with an R_S fault it is a double
+  fault, out of scope (lead #3 7644865675). The in-scope half-wave path
+  is a **main-bridge diode short with a healthy crowbar**: the downstream
+  load is polarity-asymmetric (R_f+ and R_f− independent, each 0 … open),
+  and both polarities can still fire the crowbar. The model, the
+  contract §11 fault row and bench P-RS (g) now describe this fault.
+- **Analytic residual bound (healthy crowbar commanded).** Unlatched,
+  |i_RS| = |i_F1| < a = V_FIRE,max / R_S,min = 1.540 A. Latched,
+  |i_RS| ≤ b + c·|i_F1| with b = V0 / R_S,min = 0.4493 A and
+  c = R_CB / R_S,min = 0.0642. So mean(i_RS²) ≤ min(I², a² + (b + cI)²)
+  and the energy per band is ≤ R_S,max × sup mean(i_RS²) × t_clear,max:
+
+| Band (I_F1 / In) | P bound (W) | t_clear,max (s) | E bound (J) | Band-envelope bound (J) |
+|---|---|---|---|---|
+| C 2.75–4 | 8.61 | 10.1 | **87.0** | 87.0 |
+| D 4–10 | 23.63 | 3.1 | 73.3 | 166.8 |
+| E ≥ 10 | 139.79 | 0.4 | 55.9 | 55.9 |
+
+  Band C cannot be excluded: below 1.54 A an unlatched R_S can carry the
+  whole F1 current. **Proven in-scope residual maximum = 87.0 J.** The
+  49.5 J (round 5) and 68.5 J / 85.6 J (round 7) figures were search
+  results and are withdrawn as bounds.
+- **Search check (not the bound).** 12,960 points over V, R_th, V_FIRE,
+  R_f+ × R_f− and R_S (grid, random and knife-edge seeds): minimum fired
+  current 3.85 In (17.5 VAC, R_th 10.9 Ω, V_FIRE 12 V, R_f+ 2.47 Ω,
+  R_f− 2.46 Ω), so band C is reachable in scope; maximum residual 50.4 J
+  at 3.92 In; no point above the analytic bound.
+- **Joint bound.** Maximum prehistory enthalpy 272.3 J ((b2)
+  commanded-not-fired to TCO1 opening, any P(t) ≤ 9.24 W, ×1.10 plus
+  afterheat) plus the proven residual 87.0 J × 1.25 = 108.7 J, adiabatic.
+
+| Prehistory + residual | T_S (°C) | T_TCO1 (°C) | PL1 @ 0.446 | **PL1 @ 0.379** | PL1 @ 0.30 |
+|---|---|---|---|---|---|
+| (b2) + band C (T2 + main-bridge diode short) | 218.2 | 209.5 | 122.3 | **110.6** | 96.9 |
+| (b2) + band D (T2) | 210.4 | 202.1 | 118.8 | **107.7** | 94.6 |
+| (b2) + band E | 200.5 | 192.7 | 114.4 | **103.9** | 91.7 |
+| (b2) alone | 168.8 | 162.6 | 100.2 | **91.9** | 82.1 |
+| (b1) + band C (worst (b1)) | 159.2 | 153.5 | 95.9 | **88.3** | 79.3 |
+| (a) + band C (worst (a)) | 151.2 | 145.9 | 92.4 | **85.2** | 76.9 |
+| Joint (dominates every row; T_core 382.0) | 218.2 | 209.5 | 122.3 | **110.6** | 96.9 |
+
+- **Operative envelope (fallback (C), lead #3 7645182839):**
+  T_core ≤ 383 °C (R_S sacrificial), T_S ≤ 219 °C, T_TCO1 ≤ 210 °C,
+  **PL1 ≤ 110.6 °C** at ratio 0.379: 7.4 K under the 118 °C line and
+  12.4 K under the 123 °C limit (FR-PC HDT(0.45 MPa) ≥ 138 °C − 15 K).
+  Every in-scope row is ≤ 118 °C. At the superseded 0.446 plate two rows
+  exceed 118 °C (122.3 and 118.8 °C); the ratio needed is ≤ 0.422.
+- **Conditions:** PL1/surface-rise ≤ 0.379 with the fallback (C) shield
+  ([E], mechanical 1-D model, 0.391 / 0.379 / 0.373 at h_out 8 / 12 / 15;
+  measured at P-RS (f)); TCO1 f 0.90–0.95, τ_T ≤ 10 s, Tf ≤ 98 °C; R_S
+  network values [E]; P_CNF 9.24 W.
+- **TCO1 T_m ≥ 210 °C** (was 200 °C): the TCO1 body reaches 209.5 °C after
+  the band-C residual. Accepted by the lead; no MPN yet meets it
+  (unverified, H-RS).
+- **Detector trip ceiling unchanged (1.4 W)**; it does not govern the
+  commanded-not-fired rows.
+- **Bench (P-RS (g), release blockers, renamed).** PL1 above 118 °C on T2
+  (calc ≤ 107.7 °C) or on **T2 + main-bridge diode short (healthy
+  crowbar)** (calc 110.6 °C); above 115 °C on the round6 row-4 check
+  (calc 102.5 °C at 0.379; 112.7 °C at 0.446). Fault acceptance unchanged
+  (no flame, unit ends safe).
+- **Option (D)** (metal can around R_S + TCO1) is not required for
+  Gate 2a and is not modelled.
+
+### 24.2 Fallback (C) geometry (contract §6 / §7)
+
+From mechanical v1.5 §14.13 (mech/g2a-concept @ 0621723):
+
+- Shield: 0.3 mm bright aluminium (1050 / 5052), x +4.5 … +31.5,
+  z 4.0 … 16.6, floating, two heat stakes, in a 1.0 mm recess in the
+  top-wall inner face (x +4.0 … +32.0, z 3.5 … 17.1; 1.2 mm wall behind);
+  5.0 mm air to the R_S group.
+- R_S + TCO1 group −0.5 mm in y: R_S body y +37.5 … +47.5; TCO1
+  y +33.5 … +37.5 (pads ≈ y +35.5); sleeved envelope y +33.0 … +48.0;
+  no-rib band y +30.0 … +33.0.
+- Plate pocket x +6 … +30, y +36.5 … +49, depth 2.0 mm (unchanged).
+- TP-PL1 moves to the recess floor (+18, +52.8, z 11.1).
+- Main bridge (x +32 … +40), the boss keep-out and the antenna are
+  unaffected; the crowbar group (front, y +32 … +41) is unaffected.
+
+### 24.3 C_bulk against the EDLC pads
+
+C_bulk (Ø 10 × 20 laid flat along x, back right x +27 … +51.8) moves to
+**y +20.0 … +30.0**, 3.0 mm from the R_S envelope at y +33.0 (the 3 mm
+air rule). The BT1 (Eaton HV1840) lead pads are at y ≈ +17 [est] and
+x ≈ +34.25 / +41.75 for the 7.5 mm pitch (can centre x +38), inside the
+C_bulk x range. The gap from the C_bulk body to the pad centre is
+3.0 mm, so the 2 mm body-to-pad assembly clearance holds only if the pad
++y edge is **≤ y +18.0** (pad ≤ 2.0 mm in y). This is now a contract
+layout constraint (§6, §7). It is [verify at layout] against the Eaton
+land pattern; if the recommended pad is larger, an oval pad elongated in
+x or a lead-forming offset is needed, and the lead hears of it before
+layout freeze. J3 / J4 (x ≈ 0) are not affected. The DNP Ø 12.5 × 25
+footprint was already dropped (v0.8c).
+
+### 24.4 HU12 resume alignment (finding 2)
+
+- The 1666 ms resume cap generally falls off the 10 ms poll grid. The
+  comparison is first evaluated at the **first enabled poll at or after
+  AC return + 1666 ms** (wait < 10 ms).
+- **Allowance = max(one poll for grid alignment, window + one poll if the
+  expectation is not yet formed).** The zero allowance of §23.3 is
+  withdrawn.
+- Prequalified mismatch, AC_OK never re-qualifying: fault
+  ≤ 1666 + 10 + 110 = **1786 ms** after AC return (round8 §2: 1776.0 …
+  1784.1 ms over return offsets 0 … 9.9 ms; bench offsets 0 and 6 ms give
+  1780 / 1784 ms).
+- Headline deadlines unchanged: ≤ 1841 ms after AC return, ≤ t_q + 175 ms,
+  ≤ t_ref + 183 ms; the ruled 1666 ms cap and the > 100 ms dwell are
+  unchanged.
+- Contract HU12 and the parts copy, bench P-PFB (i) case (5) and power
+  R20 carry the same text (firmware handoff on #6).
+
+### 24.5 Consistency check
+
+`consistency.py` (rounds 4–8) adds the round-8 keys (87.0 J, 383 / 219 /
+210 / 110.6 °C, 0.379, "main-bridge diode short", 1786 ms) across the
+contract, parts, power delta, bench and `round8.out.md`; withdrawn
+strings as live-text checks (T_m ≥ 200 °C, PL1 ≤ 117.6 °C, 68.5 J,
+"0 if the window completed"); and planted contradictions (R13 PL1
+114.6 °C, P-RS (g) reverted to "T2 + half-wave", contract HU12 1776 ms,
+contract fault row ratio 0.446, live T_m ≥ 200 °C in H-RS, C_bulk back at
+y +20.5, a live 68.5 J bound in R13); fallback (C) geometry keys in
+contract §6 / §7 and the PL1/rise ≤ 0.379 bound condition. Result on
+builder.mi: 159 PASS, 0 FAIL; 27 of 27 planted contradictions caught.
+It remains a
+string and number check, not an engineering review.
+
+### 24.6 Cost
+
+Unchanged: **$390.44 per unit at qty 10**, $298.78 at qty 100, $1012.99
+at qty 1 (model estimate). The shield (0.3 mm Al) and the FR-PC grade are
+enclosure items (mechanical), not in the electronics BOM.

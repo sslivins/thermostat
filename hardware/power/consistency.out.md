@@ -1,6 +1,6 @@
-# consistency.py output (Gate 2a delta rounds 5-7)
+# consistency.py output (Gate 2a delta rounds 5-8)
 
-Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tables; per-ID semantic number+unit checks between the contract row, the parts copy and the tagged bench clause (curated required values plus a bench-subset-of-contract rule with a named allow-list); the DU3 legal set parsed and compared; envelope (round-7 O18 joint bound, FR-PC HDT 138 °C, H-RS-ST) and CH1 numbers matched in the contract, power delta, bench, parts §21/§22/§23 and the model outputs; DU5 late-ready and HU12 deadlines; CH1 arithmetic; withdrawn values as live text. **Not covered:** prose outside these rows and sections, values written in words, whether any number is physically right (that is the model and the review), and documents not listed in F. A PASS is not an engineering review.
+Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tables; per-ID semantic number+unit checks between the contract row, the parts copy and the tagged bench clause (curated required values plus a bench-subset-of-contract rule with a named allow-list); the DU3 legal set parsed and compared; envelope (round-8 O18 analytic residual and joint bound, fallback (C) ratio 0.379, FR-PC HDT 138 °C, H-RS-ST), fallback (C) geometry and CH1 numbers matched in the contract, power delta, bench, parts §21–§24 and the model outputs; DU5 late-ready and HU12 deadlines including the off-grid resume; CH1 arithmetic; withdrawn values as live text. **Not covered:** prose outside these rows and sections, values written in words, whether any number is physically right (that is the model and the review), and documents not listed in F. A PASS is not an engineering review.
 
 | # | Check | Result | Detail |
 |---|---|---|---|
@@ -115,7 +115,7 @@ Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tabl
 | 109 | 4b HU10 bench values all stated in the contract row | PASS | bench-only [] |
 | 110 | 4a HU11 required values in contract, parts and bench | PASS | ['1 s', '10 s', '17.0 V', '17.4 V'] |
 | 111 | 4b HU11 bench values all stated in the contract row | PASS | bench-only [] |
-| 112 | 4a HU12 required values in contract, parts and bench | PASS | ['0.53 V', '10 ms', '10.31 V', '100 ms', '1666 ms', '175 ms', '183 ms', '1841 ms', '63 ms'] |
+| 112 | 4a HU12 required values in contract, parts and bench | PASS | ['0.53 V', '10 ms', '10.31 V', '100 ms', '1666 ms', '175 ms', '1786 ms', '183 ms', '1841 ms', '63 ms'] |
 | 113 | 4b HU12 bench values all stated in the contract row | PASS | bench-only [] |
 | 114 | 4a HU13 required values in contract, parts and bench | PASS | ['10 s', '60 mV'] |
 | 115 | 4c HU13 phrase 'origin + 10 s' in contract, parts and bench | PASS | missing in [] |
@@ -127,37 +127,44 @@ Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tabl
 | 121 | 5c every 2 × 6 mention is marked stress / not legal | PASS |  |
 | 122 | 6a envelope values in contract §11 fault row | PASS | missing [] |
 | 123 | 6a envelope values in power R13 | PASS | missing [] |
-| 124 | 6a envelope values in parts §21 + §22 + §23 | PASS | missing [] |
-| 125 | 6a envelope values in model round7.out.md | PASS | missing [] |
-| 126 | 6a envelope values in model round6.out.md | PASS | missing [] |
-| 127 | 6a envelope values in bench P-FUSE | PASS | missing [] |
-| 128 | 6a envelope values in bench P-RS | PASS | missing [] |
-| 129 | 6a envelope values in model round5.out.md | PASS | missing [] |
-| 130 | 6b CH1 values in contract §11a | PASS | missing [] |
-| 131 | 6b CH1 values in power R19 | PASS | missing [] |
-| 132 | 6b CH1 values in bench P-CHGINH | PASS | missing [] |
-| 133 | 6b CH1 values in parts §21 | PASS | missing [] |
-| 134 | 6e PFB band / CH0 dead-band values in contract §11a | PASS | missing [] |
-| 135 | 6e PFB band / CH0 dead-band values in contract HU12 | PASS | missing [] |
-| 136 | 6e PFB band / CH0 dead-band values in power R20 | PASS | missing [] |
-| 137 | 6e PFB band / CH0 dead-band values in bench P-PFB (h) | PASS | missing [] |
-| 138 | 6e PFB band / CH0 dead-band values in parts §21 | PASS | missing [] |
-| 139 | 6e PFB band / CH0 dead-band values in model round5.out.md | PASS | missing [] |
-| 140 | 6f dead band = PFB band ± E_VAC (model arithmetic) | PASS | PFB band 8.37-9.78 V widened by E_VAC 0.53 V / dead band on the measured V_AC_pk: 7.84-10.31 V |
-| 141 | 6c CH1 arithmetic V_LL band top + E_VBUS = CC_V_BUS_ABOVE_LL | PASS | CC_V_BUS_ABOVE_LL = 16.62 + 0.23 = 16.85 V |
-| 142 | 6d CH1 budget terms sum to the stated linear sum and E_VBUS | PASS | sum 229.4 mV over 12 terms vs 230 |
-| 143 | 7 no live withdrawn values in contract | PASS |  |
-| 144 | 7 no live withdrawn values in power | PASS |  |
-| 145 | 7 no live withdrawn values in bench | PASS |  |
-| 146 | 7 no live withdrawn values in buffer | PASS |  |
-| 147 | 7 no live withdrawn values in parts §18.11 | PASS |  |
-| 148 | 7 no live withdrawn values in parts §20 | PASS |  |
-| 149 | 7 no live withdrawn values in parts §21 | PASS |  |
-| 150 | 7 no live withdrawn values in parts §22 | PASS |  |
-| 151 | 7 no live withdrawn values in parts §23 | PASS |  |
-| 152 | 7 no live withdrawn values in bom | PASS |  |
+| 124 | 6a envelope values in parts §21 + §22 + §23 + §24 | PASS | missing [] |
+| 125 | 6a envelope values in model round8.out.md | PASS | missing [] |
+| 126 | 6a envelope values in model round7.out.md | PASS | missing [] |
+| 127 | 6a envelope values in model round6.out.md | PASS | missing [] |
+| 128 | 6a envelope values in bench P-FUSE | PASS | missing [] |
+| 129 | 6a envelope values in bench P-RS | PASS | missing [] |
+| 130 | 6a envelope values in model round5.out.md | PASS | missing [] |
+| 131 | 6b CH1 values in contract §11a | PASS | missing [] |
+| 132 | 6b CH1 values in power R19 | PASS | missing [] |
+| 133 | 6b CH1 values in bench P-CHGINH | PASS | missing [] |
+| 134 | 6b CH1 values in parts §21 | PASS | missing [] |
+| 135 | 6g HU12 off-grid resume in contract HU12 | PASS | missing [] |
+| 136 | 6g HU12 off-grid resume in bench P-PFB (i) | PASS | missing [] |
+| 137 | 6g HU12 off-grid resume in power R20 | PASS | missing [] |
+| 138 | 6h fallback (C) geometry in contract §6/§7 | PASS | missing [] |
+| 139 | 6i bound condition PL1/rise ≤ 0.379 (no live 0.4xx ratio) | PASS | wrong in [] |
+| 140 | 6e PFB band / CH0 dead-band values in contract §11a | PASS | missing [] |
+| 141 | 6e PFB band / CH0 dead-band values in contract HU12 | PASS | missing [] |
+| 142 | 6e PFB band / CH0 dead-band values in power R20 | PASS | missing [] |
+| 143 | 6e PFB band / CH0 dead-band values in bench P-PFB (h) | PASS | missing [] |
+| 144 | 6e PFB band / CH0 dead-band values in parts §21 | PASS | missing [] |
+| 145 | 6e PFB band / CH0 dead-band values in model round5.out.md | PASS | missing [] |
+| 146 | 6f dead band = PFB band ± E_VAC (model arithmetic) | PASS | PFB band 8.37-9.78 V widened by E_VAC 0.53 V / dead band on the measured V_AC_pk: 7.84-10.31 V |
+| 147 | 6c CH1 arithmetic V_LL band top + E_VBUS = CC_V_BUS_ABOVE_LL | PASS | CC_V_BUS_ABOVE_LL = 16.62 + 0.23 = 16.85 V |
+| 148 | 6d CH1 budget terms sum to the stated linear sum and E_VBUS | PASS | sum 229.4 mV over 12 terms vs 230 |
+| 149 | 7 no live withdrawn values in contract | PASS |  |
+| 150 | 7 no live withdrawn values in power | PASS |  |
+| 151 | 7 no live withdrawn values in bench | PASS |  |
+| 152 | 7 no live withdrawn values in buffer | PASS |  |
+| 153 | 7 no live withdrawn values in parts §18.11 | PASS |  |
+| 154 | 7 no live withdrawn values in parts §20 | PASS |  |
+| 155 | 7 no live withdrawn values in parts §21 | PASS |  |
+| 156 | 7 no live withdrawn values in parts §22 | PASS |  |
+| 157 | 7 no live withdrawn values in parts §23 | PASS |  |
+| 158 | 7 no live withdrawn values in parts §24 | PASS |  |
+| 159 | 7 no live withdrawn values in bom | PASS |  |
 
-**152 PASS, 0 FAIL.**
+**159 PASS, 0 FAIL.**
 
 ## Negative controls (planted contradictions; each must FAIL)
 
@@ -170,15 +177,21 @@ Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tabl
 | duplicate HU3 row in the contract | 2a HU IDs unique and complete (contract); 2b HU rows identical (contract vs parts) | yes |
 | DU10 present but DU1 missing | 2a DU IDs unique and complete (contract); 2b DU rows identical (contract vs parts); 4a DU1 required values in contract, parts and bench | yes |
 | contract HU13 deadline 20 s | 2b HU rows identical (contract vs parts) | yes |
-| live 45.7 J in the contract §11 joint-bound clause (row also carries a withdrawn note) | 7 no live withdrawn values in contract | yes |
+| live 45.7 J in the contract §11 residual clause (row also carries a withdrawn note) | 6a envelope values in contract §11 fault row; 7 no live withdrawn values in contract | yes |
 | live T_m ≥ 190 °C in the contract H-RS register row | 1b register rows byte-identical; 7 no live withdrawn values in contract | yes |
+| live T_m ≥ 200 °C in the contract H-RS register row | 1b register rows byte-identical; 7 no live withdrawn values in contract | yes |
 | CH1 16.72 V in contract §11a | 6c CH1 arithmetic V_LL band top + E_VBUS = CC_V_BUS_ABOVE_LL; 7 no live withdrawn values in contract | yes |
 | HU12 dead band 8.37–9.78 V without E_VAC | 2b HU rows identical (contract vs parts); 6e PFB band / CH0 dead-band values in contract HU12 | yes |
 | HU13 deadline 20 s in contract and parts (bench left at 10 s) | 4c HU13 phrase 'origin + 10 s' in contract, parts and bench | yes |
 | parts register copy drifts | 1b register rows byte-identical | yes |
 | HU12 resume 2666 ms in contract | 2b HU rows identical (contract vs parts) | yes |
 | bench DU5 timeout cap 200 ms | 4b DU5 bench values all stated in the contract row | yes |
-| power R13 PL1 121.6 °C | 6a envelope values in power R13 | yes |
+| power R13 PL1 114.6 °C | 6a envelope values in power R13 | yes |
+| bench P-RS (g) reverted to T2 + half-wave | 6a envelope values in bench P-RS | yes |
+| contract HU12 off-grid deadline 1776 ms | 2b HU rows identical (contract vs parts); 4a HU12 required values in contract, parts and bench; 6g HU12 off-grid resume in contract HU12 | yes |
+| contract fault row shield ratio 0.446 | 6i bound condition PL1/rise ≤ 0.379 (no live 0.4xx ratio) | yes |
+| contract §6 C_bulk back at y +20.5 … +30.5 | 6h fallback (C) geometry in contract §6/§7 | yes |
+| live 68.5 J bound in power R13 | 7 no live withdrawn values in power | yes |
 | late-ready case dropped from bench P-QB4 | 4c DU5 phrase 'late-ready' in contract, parts and bench | yes |
 | bench P-PFB HU12 deadline 1766 ms | 4a HU12 required values in contract, parts and bench | yes |
 | contract fault row HDT 130 °C | 6a envelope values in contract §11 fault row | yes |
