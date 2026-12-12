@@ -1,10 +1,40 @@
-# Mechanical concept: enclosure and mounting (Gate 2a, v1.6)
+# Mechanical concept: enclosure and mounting (Gate 2a, v1.7)
 
 Owner: hw-mechanical. Task: [#4](https://github.com/sslivins/thermostat/issues/4).
 Baseline docs: `requirements.md` and `architecture.md` (§Enclosure, §MCU
 display and sensing), `ux-direction.md` v10.9 and `power-architecture.md`
 v7.6, all at `0befcca`. The CAD skeleton and how to regenerate it are in
 [`../mechanical/README.md`](../mechanical/README.md).
+
+**Changes in v1.7 (live-install prototype on Stefan's Bambu Lab X1 Carbon; CAD source updated, regeneration blocked)**
+
+- **Input:** Stefan's decision on #4 (12 Dec 09:55 PT). Prototypes are printed on his own X1 Carbon (X1C), with no ULTEM. Bench, form-fit and UX prototypes on a bench supply may be any FDM material (ASA or PETG). This addendum covers only the **live-install** prototype: real HVAC, the R_S single-fault case. New **§14.15**.
+- **Route 1, a printed FR body alone:** **fails** on paper.
+  - No FR filament the X1C can print reaches HDT (0.45 MPa) ≥ 138 °C, or has V-0 evidence at ≤ 2.2 mm.
+  - Bambu PC FR: HDT 113 °C on printed, annealed specimens; V-0 test report at 3.3 mm [cited].
+  - 3DXTech Firewire FR PC-ABS: HDT 125 °C; V-0 at 1.5 mm for the base resin only [cited].
+  - Against the worst PL1 of 117.6 °C, both miss the plastic limits (98 / 110 °C) [E]. Firewire with fallback C plus an R_S move of −0.8 mm reaches 104.7 °C against a 105 °C margin line, i.e. 0.3 K of margin. That is not robust, and the R_S move is a board change.
+- **Route 2 (recommended): option D can + printed Bambu PC FR body, annealed.**
+  - The can is the 0.4 mm steel fence + lid around R_S + TCO1, **soldered on a continuous ring to a ground pour**.
+  - With a bright can interior and board coupling R_board ≤ 60 K/W, PL1 ≤ 86 °C and PL4 ≤ 81 °C [E]. That leaves ≥ 7 K under the PC FR margin line of 93 °C.
+  - A free-standing can (no solder-ring heat sinking) gives PL1 105 °C, which **fails**.
+  - Board changes are **flagged to the lead, not made** (§14.15.4).
+- **Costs [E]:**
+  - Route 2: ≈ $100–400 for two live-install sets, including filament, a custom can and an annealing oven if needed.
+  - Route A (moulded EXL9330S): ≈ $10k–21k.
+- **Printed V-0 evidence gap:** the gap at the 1.2–2.2 mm walls needs the lead's acceptance. Mitigation: the can encloses the only credible fault-ignition source (§14.15.5).
+- **X1C printability (§14.15.6):**
+  - Stock hardened 0.4 mm nozzle.
+  - Chamber pre-warmed with the door closed (passive, ≈ 45–60 °C).
+  - Glue on textured PEI, and a brim.
+  - **Mandatory anneal** on a fixture: the HDT data are for annealed specimens.
+  - XY scale compensation, plus a PC FR fit coupon. PETG/ASA fit results don't transfer.
+- **CAD source (`fc69c18`):**
+  - `build.py` now models the sleeved R_S/TCO1 group, the option D can, and the plate pocket (extended to y +31.6 … +50.4 when the can is fitted). It also adds can-clearance rules, a section B-B drawing, and a new parametric smoke test on `front_t`. The old test bumped the face, which is now fixed for P40.
+  - `candidates.csv` sets `optd_enable` = 1 for P40.
+  - It passes `py_compile` on builder.mi.
+  - **It has not been run in FreeCAD:** the builder.mi root disk is 98 % full (2.0 GB free), and the image build needs ≈ 4.5 GB or more. `mechanical/out/` is still from `4b6ab0c` (§14.15.8).
+- **`base.csv`:** `x1c_*` rows for the live-install material and process limits, and `optd_rboard_max`.
 
 **Changes in v1.6 (documentation and parameters; CAD not regenerated)**
 
@@ -147,7 +177,7 @@ The panel outline (active area + 4.5 mm border) and the 5.5 mm thickness are
 | Body off | Terminals, labels and fixings are fully exposed. The board is unpowered |
 | Sensor | On a narrow **tab** of the main board inside a separate chin chamber. Room air enters from underside slots and leaves through front chin slots. A baffle separates the chamber from the main cavity, which vents through its own side intakes and top exhaust |
 | Size [calculated] | Face **100 mm** (P35), **109 mm** (P40), **101 mm** (P40U). Depth **29.4 mm** for all three. The Nest 3rd gen is 30.8 mm deep [cited] |
-| Prototype process | FDM PETG or ASA in a light colour for **unpowered** form and fit. MJF PA12 or SLA for latch evaluation. Powered units: FR-PC per §14.13 (v1.5: SABIC LEXAN EXL9330S, injection moulded; rapid tooling for prototypes) |
+| Prototype process | FDM PETG or ASA in a light colour for **unpowered** form and fit. MJF PA12 or SLA for latch evaluation. Powered units: FR-PC per §14.13 (v1.5: SABIC LEXAN EXL9330S, injection moulded; rapid tooling for prototypes). **v1.7 (Stefan): prototypes print on his Bambu Lab X1C. Bench/form-fit/UX: ASA or PETG. Live-install: Bambu PC FR (annealed) + option D can, proposed in §14.15; EXL9330S stays the production route** |
 
 **v1.2: superseded.** The panel is the NHD 4.0" (P40) and the face is
 109 mm (lead rulings, #6). The next paragraph is kept as the v1.0 record.
@@ -589,6 +619,11 @@ a supplier and a measurement.
   (§14.12). **v1.6:** printed prototype routes (D: can + printed FR; E:
   ULTEM 9085) are costed in §14.14. Each needs the lead's acceptance of
   its evidence gap.
+- **v1.7, Stefan's decision (X1C printing, no ULTEM):**
+  - Bench, form-fit and UX bodies on a bench supply: ASA or PETG.
+  - **Live-install prototype:** Bambu PC FR, annealed, + the option D can (§14.15). This is a proposal for the lead.
+  - R_S fault tests (P-RS) must use the live-install material and the can, not ASA/PETG.
+  - EXL9330S stays the production material.
 - PETG (HDT ≈ 70 °C [est, typical TDS range]) and ASA (≈ 95 °C [est]) are
   **excluded** from powered units near R_S.
 - **Latch and fit evaluation:** **MJF PA12** or **SLA tough resin**. FDM
@@ -660,6 +695,13 @@ and how to regenerate, see `mechanical/README.md`.
   - Nest coverage.
   - A STEP round trip (solid count and volume).
 - Every pass is **nominal geometry only**.
+- **v1.7 (source `fc69c18`, not yet run; §14.15.8):**
+  - New parts `RS_Group` (sleeved R_S + TCO1 envelope) and, when `optd_enable` = 1, `RS_Can` (hollow fence + lid). Both are added to `assembly.step`.
+  - The R_S plate pocket is cut in the wall plate.
+  - New rules: can-to-Body air ≥ 2.0, can-to-plate and can-to-screw-head ≥ 1.0, group-to-can ≥ 1.0. Without the can: group to plastic/heads ≥ `rs_air`.
+  - Info distances from the can to the terminal board and the pogo contact zone.
+  - Section B-B through the group.
+  - The parametric smoke test now bumps `front_t` by 1 mm and expects the depth to follow.
 
 **Not modelled yet (Gate 2b):** latch geometry, locating pins, the shadow
 gap, strain-relief comb, fillets and draft, panel retention, the
@@ -688,6 +730,9 @@ types are kept separate: **[CAD-check]** is done; everything below is
 | RF1 | Antenna in the enclosure (§14.3), led by hw-electronics | RSSI or a conducted/radiated comparison of the board in free air and in the closed enclosure on a wall | Margin set by electronics | Log |
 | TH2 | Self-heating (bench-plan) | Printed enclosure, each call state and brightness | Offsets recorded; cell ≤ 60 °C | Bench log |
 | TH3 | Room-air characterisation (bench-plan) | On a wall section, still air | Offset and time constant recorded | Bench log |
+| F11 | PC FR fit coupon (v1.7, §14.15.6) | On the X1C in Bambu PC FR, print and anneal: a panel-pocket corner, a plate-edge strip and two boss holes, with the chosen XY scale. Measure before and after annealing | Pocket ≥ panel OD + 0.2 per side after anneal; holes within +0/−0.3 | Measurements table |
+| F12 | Anneal distortion (v1.7) | Anneal a full PC FR body on its fixture per §14.15.6; measure face flatness and the plate-edge fit | Face flat within 0.3 mm; body seats on the plate | Measurements and photos |
+| TH4 | Can temperatures in P-RS (v1.7, with hw-electronics, bench plan) | Thermocouples on the can lid, PL1 (top-wall inner face over the can) and PL4, at the worst in-scope row | PL1 and PL4 ≤ 93 °C (PC FR line) | Bench log |
 
 **Stop conditions:**
 
@@ -728,7 +773,9 @@ types are kept separate: **[CAD-check]** is done; everything below is
 | O25 | Nearest-plastic points for P-RS (f) and ρ_pl: TP-PL1 to TP-PL4 (§14.11). The bench body must be **moulded in the named grade (v1.5: EXL9330S)** at the as-designed geometry | hw-electronics (P-RS), hw-mechanical (moulding spec) | O18 |
 | O26 | Panel temperature over the LMR38020 + L1 (x +13 … +28, y +35 … +43). Measure the panel back at ≈ (+20, +39) at TH2 and P-RS (f), against the NHD operating range (not yet retrieved) | hw-electronics (bench) | F3 |
 | O27 | ~~Contract text clean-ups after v0.8a~~ **closed v1.4:** all five recorded in contract v0.8b (§14.12) | — | — |
-| O28 | **Plastic temperature with free-running R_S (v1.4 §14.12, v1.5 §14.13).** Grade named: **LEXAN EXL9330S** (Yellow Card V-0 0.8 mm ALL colours, RTI 125/110/125; HDT 0.45 = 139 [cited]). Limit HDT − 15 = 124 °C; the round-7 modelled worst PL1 of 117.58 °C leaves 6.4 K [E]. Remaining: SABIC colour code and TDS PDF; the lead accepts the grade; the P-RS (g) blocker at 118 °C; PL4 touch to Q-E21. Fallback C (§14.13) is ready if (g) fails. **v1.6:** prototype routes D (can + printed FR) and E (printed ULTEM 9085) costed against A in §14.14; the lead and Stefan choose | hw-mechanical (colour/TDS), the lead (accept), hw-electronics (P-RS), Q-E21 | Material; freeze of F11 |
+| O28 | **Plastic temperature with free-running R_S (v1.4 §14.12, v1.5 §14.13).** Grade named: **LEXAN EXL9330S** (Yellow Card V-0 0.8 mm ALL colours, RTI 125/110/125; HDT 0.45 = 139 [cited]). Limit HDT − 15 = 124 °C; the round-7 modelled worst PL1 of 117.58 °C leaves 6.4 K [E]. Remaining: SABIC colour code and TDS PDF; the lead accepts the grade; the P-RS (g) blocker at 118 °C; PL4 touch to Q-E21. Fallback C (§14.13) is ready if (g) fails. **v1.6:** prototype routes D (can + printed FR) and E (printed ULTEM 9085) costed against A in §14.14; the lead and Stefan choose. **v1.7:** Stefan prints on an X1C with no ULTEM. Live-install route proposed: D + Bambu PC FR annealed (§14.15). EXL9330S remains the production route | hw-mechanical (colour/TDS), the lead (accept), hw-electronics (P-RS), Q-E21 | Material; freeze of F11 |
+| O30 | **Option D board changes (v1.7 §14.15.4, flagged, not made).** Can footprint with a continuous solder ring to a ground pour; R_board ≤ 60 K/W; C_bulk ≥ 1.6 mm clear of the fence; parts allowed inside the can; round-7 re-run with the can (TCO1 coupling, C_bulk and EDLC temperatures); MPN or custom can drawing | the lead (accept), then hw-electronics | Live-install prototype |
+| O31 | **Printed V-0 evidence gap (v1.7 §14.15.5).** Bambu PC FR V-0 is a lab report at 3.3 mm (specimen preparation not stated), not a UL card. Walls are 1.2–2.2 mm | the lead (accept or reject) | Live-install prototype |
 | O29 | **Crowbar group under the TFT FFC tail (contract v0.8b §6).** Group x −12 … +9, y +32 … +41, ≤ 3.85 mm overlaps the FFC path x ±10.25, y +23 … +44. Fine on height (FFC in the 1.0 mm gap above 3.85), but the FFC must not press on part edges and the crowbar heats only while firing. Electronics to confirm no part is taller than 3.85 there and no sharp edge, or shift the group to x ≥ +10.5 / ≤ −10.5 | hw-electronics | F3 |
 
 **v1.5 status:**
@@ -1585,3 +1632,208 @@ price ($249 per 0.84 L, Form 4) is from the maker's page; the rest are [E].
   - It adds a board change and re-validation for a prototype-only benefit.
 - **A (EXL9330S moulding) remains the production-representative route.** It is the only one whose material meets the ruling on paper. Its ≈ $10k–21k is mostly tooling, which can also serve production pilots if the geometry is frozen first.
 - Whichever prototype route is chosen, **P-RS (g) on the actual prototype material** is still the gate (> 118 °C at PL1 blocks release).
+
+### 14.15 Live-install prototype on Stefan's Bambu Lab X1 Carbon (v1.7)
+
+**Decision being answered:** Stefan, on #4 (12 Dec 09:55 PT):
+
+- Prototypes are printed on his own **Bambu Lab X1 Carbon** (X1C). He can't print ULTEM.
+- Bench, form-fit and UX prototypes on a bench supply may be any FDM material (ASA or PETG).
+- This section covers only the **live-install** prototype. It runs on real HVAC, so the R_S single-fault case applies.
+
+**Basis:**
+
+- Worst in-scope row: electronics' round 7 (`hw/g2a-parts` @ `9ea32a5`), T2 + half-wave. T_S 207.7 °C, T_a 45 °C, PL1 117.6 °C at ratio 0.446 [E, electronics' model].
+- Ruled limits (Q-R7-1):
+  - plastic limit = HDT (0.45 MPa) − 15 K;
+  - margin line = limit − 5 K;
+  - V-0 at the wall thickness used.
+
+#### 14.15.1 X1C capability [cited]
+
+Source: Bambu Lab X1 Carbon product/spec page, https://bambulab.com/en/x1, retrieved 12 Dec.
+
+| Item | X1C |
+|---|---|
+| Hotend | All-metal, max 300 °C |
+| Nozzle | Hardened steel (stated 50 HRC), standard fit |
+| Bed | Max 120 °C |
+| Chamber | Enclosed, **passive (no chamber heater)**. Bambu states up to 60 °C |
+| Filled (CF/GF) filaments | Listed as "ideal" |
+| Build volume | 256 × 256 × 256 mm [known spec]. The 109 × 109 × 29.4 body and the 104 mm plate fit with margin |
+
+#### 14.15.2 Route 1: an FR filament for the whole body
+
+Each limit below is HDT − 15; the margin line is the limit − 5.
+
+| Grade | HDT 0.45 MPa | UL 94 evidence | Specimen | X1C printable | Limit / line | vs PL1 117.6 (today) | Source |
+|---|---|---|---|---|---|---|---|
+| **Bambu Lab PC FR** | **113 °C** (1.8 MPa: 108; Vicat 114; Tg 145) | **V-0** (UL 94-2023, both conditionings), lab report CTI A2240623890101 (Oct 2024). **Not** a UL Yellow/Blue Card | 128 × 12.9 × **3.3 mm**. Preparation (printed or moulded) **not stated**: "submitted by client". TDS mechanical/thermal specimens are **printed** (270 °C nozzle, 100 % infill) and **annealed/dried 80 °C 12 h** | **Yes**: nozzle 260–280, bed 90–110, chamber 45–60 °C, AMS/AMS HT OK | 98 / 93 | Fails by 24.6 K | TDS V1.0 https://cdn.shopify.com/s/files/1/0584/7236/6216/files/Bambu_PC_FR_Technical_Data_Sheet.pdf?v=1734509576 ; report https://store.bblcdn.com/s1/default/a7ac91acf11b41bea0883615f46ed557.pdf |
+| **3DXTech Firewire FR PC-ABS** | **125 °C** (Tg 137) | V-0 at **1.5 mm, "(*Base Resin)"** | The rating is for **resin**. TDS mechanical specimens are printed (XY flat) | Probably [E]: enclosed-printer grade within X1C temperatures. Not verified on an X1C. **Black only** (a UX colour change) | 110 / 105 | Fails by 12.6 K | TDS v3 https://cdn.shopify.com/s/files/1/0625/4185/6821/files/FIREWIRE_FR_PCABS_TDS_v3.pdf?v=1723942765 |
+| Polymaker PolyMax PC-FR | 110 °C (1.8: 107; Tg 115) | "UL94 V0" in the TDS. The web page cites an SGS-CSTC IEC 60695-11-10 method B V-0 test; thickness not stated | Not stated | **No**: the TDS asks for an enclosed chamber at 70–100 °C, and the X1C is passive at ≤ 60 °C | 95 / 90 | Fails | TDS V5.4 https://cdn.shopify.com/s/files/1/0548/7299/7945/files/PolyMax_PC_FR_TDS_EN_V5.4.pdf |
+| 3DXTech Firewire FR-ABS | 95 °C (Tg 105) | V-0 at 1.5 mm, base resin | Resin | Yes [E] | 80 / 75 | Fails | TDS https://cdn.shopify.com/s/files/1/0625/4185/6821/files/FIREWIRE_FR_ABS_TDS_v3.pdf?v=1723942765 |
+| Bambu PPS-CF | High (inherently FR) | Not pursued | — | **No**: the store page says "For X1E/H2 Series Printing Only" | — | — | Bambu store page |
+| Bambu PAHT-CF, PET-CF, ABS-GF; any FR-ASA | — | Not FR (no FR-ASA grade found) | — | Yes | — | Excluded | — |
+
+**Printed vs moulded, and anisotropy [E, with cited inputs]:**
+
+- **HDT:** Bambu's 113 °C was measured on printed, annealed specimens, so it applies directly to an annealed printed part. Without annealing, the HDT is unknown and likely lower (amorphous PC relaxes stresses on annealing) [E]. **Annealing is therefore mandatory** for a live-install part (§14.15.6). The HDT is a flatwise load test on XY-printed bars. Keep the top wall over R_S free of structural load (no latch or boss there; it is not one today) so cross-layer creep does not matter.
+- **Strength anisotropy** (Bambu TDS, printed):
+  - tensile X-Y 60 MPa vs **Z 21 MPa** (35 %);
+  - bending 90 vs 47 MPa.
+- **Flammability:** a V-0 result at 3.3 mm does not carry to thinner sections; thinner is usually harder to pass. Layer seams and any infill voids can change the burning behaviour. For any live-install part:
+  - print every wall solid: 100 % infill, and ≥ 3 perimeters;
+  - don't use thin-walled honeycomb.
+- **Firewire** has a 12 K higher HDT, but its V-0 is a resin rating, not a printed one. It is also black only, which needs a UX ruling.
+
+**Route 1 verdict (calculated from cited HDTs and electronics' modelled PL1):**
+
+- Required PL1/rise ratio, from (line − T_a) / (T_S − T_a) with a rise of 162.7 K:
+  - PC FR: **≤ 0.295**;
+  - Firewire FR PC-ABS: **≤ 0.369**.
+- Fallback C (§14.13) reaches 0.379 [E], or about 0.367 with R_S moved −0.8 mm. That is PL1 104.7 °C against the Firewire line of 105: 0.3 K margin, with a board change.
+- For PC FR without a can, about 8.3 mm of top-wall air is needed [E]. That means a 4.5 mm bump in the top wall (a UX change) or R_S down 4.5 mm (a board change).
+- **Route 1 does not meet the ruled limits with margin.**
+
+#### 14.15.3 Route 2: option D can + printed FR body
+
+**Geometry** (`optd_*` in `base.csv`; modelled in `build.py` from v1.7):
+
+- 0.4 mm tin-plated steel fence + lid around R_S + TCO1.
+- Outer x **+7.5** … +29.5 (v1.7: moved +1.0, see below), y +32.1 … +49.9, z 4.2 … 17.6.
+- Open face on the board back, soldered on a **continuous ring to a ground pour**.
+- The plate pocket extends to y +31.6 … +50.4 (x +6 … +30, 2.0 deep, floor 1.0).
+- The v1.4 aluminium top-wall shield is **not** used with the can: the can is the shield.
+
+**Thermal [E]:**
+
+- Model inputs:
+  - T_S 207.7 °C;
+  - R_S → can 44 K/W (bright, tin-plated interior);
+  - can → internal air 83 K/W, in parallel with R_board (can → board);
+  - top-wall air 2.4 mm, wall 2.2 mm, h_out 12 W/m²K;
+  - the round-7 calibration ×1.023 (r1·cal = 0.566), as in §14.14.
+- This is a lumped estimate, not a simulation and not a measurement.
+- Margin lines in the last two columns: PC FR 93 °C, Firewire 105 °C.
+
+| Can interior | R_board (K/W) | Can (°C) | PL1 (°C) | PL4 (°C) | PC FR (line 93) | Firewire (line 105) |
+|---|---|---|---|---|---|---|
+| Bright | 13 | 78 | 64 | 62 | Pass, 29 K | Pass |
+| Bright | 20 | 89 | 70 | 67 | Pass, 23 K | Pass |
+| Bright | 30 | 99 | 76 | 72 | Pass, 17 K | Pass |
+| Bright | 40 | 107 | 80 | 76 | Pass, 13 K | Pass |
+| Bright | **60** | 117 | **86** | 81 | **Pass, 7 K** | Pass |
+| Bright | none (tabs only, free-standing) | 152 | **105** | 98 | **Fail** | 0 K, fail on margin |
+| Black | 40 | 126 | 91 | 85 | Pass, 2 K (not robust) | Pass |
+| Black | 60 | 136 | 97 | 91 | Fail | Pass |
+| Black | none | 167 | 114 | 106 | Fail | Fail |
+
+**The solder ring is the design, not a detail:**
+
+- A free-standing can, or one held by the body, makes PL1 *worse* than the bright, sunk case. With no credit for the can at all, PL1 is 137 °C (§14.14).
+- Requirement: **R_board ≤ 60 K/W** (`optd_rboard_max`) and a **bright (tin-plated, not blackened) interior**.
+- A continuous fence ring (perimeter ≈ 80 mm) on a ground pour of ≥ 1 oz copper, with stitching vias, is expected to reach about 13–40 K/W [E]. It is unverified, so electronics should confirm it in the round-7 re-run.
+- The heat sunk into the board raises nearby board temperatures during the fault: C_bulk (about 1.6 mm below the fence), the EDLC slot (y ≤ +15) and TCO1's coupling. These need electronics' re-run.
+
+**Clearances** (nominal, calculated from `base.csv`; to be confirmed by the CAD rules when regenerated):
+
+| Pair | Nominal | Note |
+|---|---|---|
+| Can lid → top-wall inner face | 2.4 mm | The PL1 path; vents in the top wall at x +9, +15, +21, +27 sit over the can |
+| Can bottom edge → plate face | ≈ 1.3 mm (diagonal at the pocket edge y +31.6); 3.2 mm to the pocket floor | — |
+| Can → box-screw head | 3.0 nominal; **1.0 worst case** (head Ø 9 [est] at +2 mm slot travel → x 6.5) | v1.7 moved the can x0 from 6.5 to 7.5. At 6.5 the worst case was 0 mm: a grounded can touching a possibly earthed box screw would tie circuit ground to earth. Electronics to confirm the earthing intent (O30) |
+| Sleeved group → can inner face | 1.1 mm in x (sleeve x 9.0 vs fence inner 7.9), ≥ 1.0 elsewhere [calculated] | Electronics to confirm creepage from the R_S/TCO1 pads to the ring |
+| Can → terminal board | ≈ 1.1 mm in y (board top y +31, can y0 +32.1) | FR-4, no plastic part |
+| Can → pogo contact zone | ≈ 2.1 mm | Pogo barrels are metal on the board; no plastic |
+
+#### 14.15.4 Board changes needed for route 2 (flagged to the lead; not made)
+
+1. **Can footprint:** fence x +7.5 … +29.5, y +32.1 … +49.9 on the board back, with a continuous solder ring to a ground pour and stitching vias. Two-piece (fence + removable lid) is preferred, for rework and for inspecting TCO1.
+2. **R_board ≤ 60 K/W**, shown in the round-7 re-run.
+3. **C_bulk** ≥ 1.6 mm clear of the fence (v1.6 noted a ≈ 1.5 mm move).
+4. **Parts inside the can:** R_S, TCO1 and their pads only, unless electronics shows otherwise. Creepage from R_S and TCO1 to the ring.
+5. **Earthing:** confirm whether circuit ground may touch the electrical box. If not, ≥ 1.0 mm from the box-screw head is the minimum (this layout gives 1.0 worst case).
+6. **Round-7 re-run with the can:** TCO1 trip time inside the can (internal air will be hotter, so TCO1 should trip sooner), C_bulk, EDLC, and PL1/PL4.
+7. **Can part:** I know of no off-the-shelf board-level shield 13.4 mm tall. Electronics to search authorised distributors (e.g. Harwin, Laird/DuPont, Würth) under the sourcing rule. Otherwise use a custom two-piece can from a sheet-metal service with a drawing (tin-plated steel 0.4 mm). This is an exception to note under the sourcing rule only if no named maker's part fits.
+
+#### 14.15.5 V-0 evidence gap (the lead's acceptance needed)
+
+- **Walls:**
+  - body side and top walls 2.2 mm;
+  - front lip and chamber walls 1.2 mm;
+  - baffle 1.5 mm;
+  - plate pocket floor 1.0 mm.
+- **Evidence for Bambu PC FR:**
+  - V-0 at **3.3 mm** only;
+  - a lab report, not a UL card;
+  - specimen preparation not stated.
+- **Not proposed:** thickening the top wall over the can to 3.3 mm. It would cut the 2.4 mm air (PL1 up about 4 K per 0.8 mm [E], §14.13), or need a deeper body.
+- **Mitigation:**
+  - the steel can encloses the only credible fault-ignition source (R_S + TCO1);
+  - the plastic sees only the can surface, at ≤ 86 °C modelled;
+  - the board is FR-4.
+- **Not claimed:** any flammability rating for the printed body at its wall thicknesses, any rating of the product, or any listing.
+- **Production:** the material stays the moulded EXL9330S (§14.13).
+
+#### 14.15.6 X1C printability: face body and wall plate [E unless cited]
+
+**Settings** (Bambu PC FR TDS [cited] plus my process plan [E]):
+
+| Item | Setting |
+|---|---|
+| Nozzle | Stock hardened steel 0.4 mm. PC FR is unfilled, so no abrasion issue. Line width 0.42 mm, layer 0.2 mm (0.12 mm for the face skin, optional) |
+| Temperatures | Nozzle 270 °C, bed 100–110 °C [TDS ranges]. Chamber: pre-heat ≈ 10 min with the bed at temperature and the door and lid closed, to about 45–60 °C (passive). Aux fan off; part fan 0–30 % (TDS 0–60 %) |
+| Bed | Textured PEI + glue (TDS), plus a 5 mm brim. The 109 mm square body has about 66 cm² of first-layer area (face minus window) and sharp corners: a high warp risk for PC. Add **corner mouse-ears** if the brim alone lifts |
+| Drying | 80 °C 8 h in a dryer, or 90–100 °C 12 h on the X1 bed (TDS). Print from an AMS HT or dry box at RH < 20 %. Wet PC bubbles and loses strength and finish |
+| Orientation | Body **face-down**: the window and bezel lip are the first layers (1.2 mm = 6 layers), with no overhang. The face takes the textured-PEI finish (or smooth PEI + glue for gloss). Plate **face-down** (wall side up), so the 1.0 mm pocket floor is 5 solid layers |
+| Thin walls | 1.2 mm walls = 3 lines at 0.42 mm (OK). **0.8–1.0 mm** = 2 lines plus a gap: avoid, and keep everything at ≥ 1.2 mm (`fdm_min_wall` already 1.2). The only 1.0 mm section is the plate pocket floor, which is horizontal in print (solid layers) |
+| Bridges | The **chamber rear wall** is a ≈ 42 mm horizontal span at the top of a face-down print. PC FR bridges ≈ 40 mm (TDS), so this is marginal. Add a centre rib (two ≈ 20 mm spans) at the freeze, or use supports. Top-wall vent slots are vertical in print: no issue |
+| Bezel and window | Elephant-foot compensation ≈ 0.15 mm on the first layer, so the window edge stays square. Window size tolerance about ±0.2 mm [E] |
+| Shrink | PC shrink plus anneal is about 0.5–0.7 % [E]: 0.4–0.6 mm over the 82 mm panel pocket, against a 0.3 mm/side clearance. **Scale XY by ≈ +0.6 %** (`x1c_xy_comp`) and set it from coupon F11. **ASA/PETG fit results do not transfer to PC FR** |
+| Latches | Side snap latches flex in z (print direction), across layers at 35 % of XY strength. For the live-install unit, use the **underside security screw** as the primary retention and treat the printed latches as locators. Or turn the latch beam so it flexes in XY. Latch geometry is not yet modelled (§11) |
+| **Anneal (mandatory)** | 90 °C, 6 h (TDS 85–100 °C, 6–12 h) in a **forced-air oven** with a slow cool. Body face-down on a flat aluminium plate, with a printed PC FR (or aluminium) plug in the panel pocket to hold the square. Measure before and after (F12). The X1C bed can't anneal a closed box evenly. A filament dryer usually tops out below 85 °C [E] |
+
+**Bench / form-fit / UX bodies:**
+
+- ASA or PETG, at Stefan's choice.
+- Light colour.
+- Same CAD.
+- No R_S fault test in them.
+
+#### 14.15.7 Recommendation and costs
+
+**Recommend route 2:**
+
+- Option D can, soldered on a ring to a ground pour (O30).
+- Body and plate in **Bambu PC FR**, annealed, printed on the X1C.
+- Colour: white or light grey, if stocked. Colour availability was not re-checked for this addendum.
+- Alternate: **3DXTech Firewire FR PC-ABS** (HDT 125 °C) if the lead prefers the extra temperature margin over printed-specimen V-0 evidence. It is black only, so it needs UX.
+
+Route 1 alone is not recommended.
+
+| Item | Route 2 (recommended) [E] | Route A (EXL9330S rapid tool) [E, §14.14] |
+|---|---|---|
+| Material | 1 kg Bambu PC FR ≈ $33–55 (store price seen 12 Dec), enough for about 8–10 sets incl. coupons. ≈ 100 g/set incl. brim | Included |
+| Can | Custom two-piece 0.4 mm tinplate from a sheet-metal service ≈ $10–40 per can at qty 2–5, plus setup ≈ $50–150 | Not needed |
+| Anneal oven | ≈ $150–300 if Stefan has none | — |
+| Board | Layout effort only (board not yet fabricated) | — |
+| **Total for 2 live-install sets** | **≈ $100–400**, plus Stefan's print time | **≈ $10k–21k** |
+
+#### 14.15.8 CAD regeneration status
+
+**Changed (commit `fc69c18`, pushed):**
+
+- `build.py` models `RS_Group`, `RS_Can` (when `optd_enable` = 1) and the R_S plate pocket (extended when the can is fitted).
+- New rules and section B-B.
+- The parametric smoke test moved to `front_t`. The face is a fixed P40 override since v1.2, so the old bump would no longer move the body.
+- `candidates.csv` P40 sets `optd_enable` = 1.
+- v1.7 `base.csv`: `optd_can_x0` 7.5.
+- It passes `python3 -m py_compile` on builder.mi.
+
+**Not run.** At 12 Dec, builder.mi's root filesystem was **98 % used (2.0 GB free)**. The pinned image (`docker/Dockerfile`, FreeCAD 1.0.2 AppImage of 796 MB, extracted in a multi-stage build) needs about 4.5 GB or more to build. I did not prune other teams' images, volumes or build cache.
+
+- `mechanical/out/` is **still from `4b6ab0c`**. It predates v1.2–v1.7 and has no R_S, can, EDLC or S31 geometry. **No CAD-check claim is made for v1.7 geometry**; the clearances in §14.15.3 are [calculated].
+- **To finish:** free about 6 GB on builder.mi, then on builder.mi, from a checkout of `mech/g2a-concept`:
+  `cd mechanical && docker build -t thermostat-freecad:1.0.2 docker/ && ./run.sh && python3 summarize.py`
+  Then commit `out/`, then `docker rmi thermostat-freecad:1.0.2`.
+- The full freeze regeneration (EDLC, S31, panel stack) still waits for the contract freeze.

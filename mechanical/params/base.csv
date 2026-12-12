@@ -174,10 +174,18 @@ fbc_rs_dy,-0.5,mm,design,v1.5 fallback C: R_S + TCO1 group y shift (electronics 
 fbc_pocket_y0,36.5,mm,design,v1.5 fallback C: plate pocket y min (0.5 past the moved sleeve)
 optd_enable,0,bool,design,v1.6 option D switch (s14.14): R_S + TCO1 can (board part; electronics owns)
 optd_can_t,0.4,mm,est,v1.6 option D: tin-plated steel fence + lid thickness
-optd_can_x0,6.5,mm,design,v1.6 option D: can outer x min (1.0 to the box-screw head seat; CAD-check)
+optd_can_x0,7.5,mm,design,v1.7: can outer x min moved +1.0 (was 6.5) so a worst-case box-screw head (dia 9 est + 2 slot travel = x 6.5) keeps >= 1.0 from the grounded can; fence inner 7.9 vs sleeve 9.0
 optd_can_x1,29.5,mm,design,v1.6 option D: can outer x max
 optd_can_y0,32.1,mm,design,v1.6 option D: can outer y min (1.6 above C_bulk top)
 optd_can_y1,49.9,mm,design,v1.6 option D: can outer y max (2.4 air to the top-wall inner face)
 optd_can_z0,4.2,mm,design,v1.6 option D: can outer z min (open face on the board back at z 17.6)
 optd_pocket_y0,31.6,mm,design,v1.6 option D: plate pocket y min if extended (CAD-check vs plate outline)
 optd_pocket_y1,50.4,mm,design,v1.6 option D: plate pocket y max if extended
+optd_rboard_max,60,K/W,requirement,v1.7 s14.15: can-to-board thermal resistance maximum (continuous solder ring to a ground pour); free-standing can fails
+x1c_hdt045,113,degC,datasheet,v1.7 s14.15: Bambu PC FR TDS V1.0 HDT 0.45 MPa (printed specimens annealed/dried 80 C 12 h)
+x1c_pl_limit,98,degC,derived,v1.7: live-install plastic limit = x1c_hdt045 - 15
+x1c_pl_line,93,degC,derived,v1.7: live-install 5 K margin line; PL1 and PL4 must stay at or below
+x1c_v0_tested_t,3.3,mm,datasheet,v1.7: Bambu PC FR UL 94-2023 V-0 lab report (CTI A2240623890101) specimen thickness; preparation not stated; not a UL card
+x1c_anneal_t,90,degC,design,v1.7: anneal 85-100 C per Bambu TDS; 90 C 6 h on a fixture (to be tuned by F12)
+x1c_anneal_h,6,h,design,v1.7: anneal time (TDS 6-12 h)
+x1c_xy_comp,0.6,%,est,v1.7: XY scale compensation for PC FR shrink incl. anneal; set from coupon F11
