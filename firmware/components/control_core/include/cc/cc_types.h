@@ -61,7 +61,7 @@ typedef enum { CC_POS = 0, CC_NEG = 1 } cc_pol_t; /* R-positive / C-positive hal
 #define CC_G_FIRST_MS 1000          /* §3.5: G full >= 1 s before Y1 */
 #define CC_LOW_DWELL_MS 10000       /* §2.4 */
 #define CC_AC_SENSE_DWELL_MS 1000   /* §2.4 detector cross-check "> 1 s" */
-#define CC_AC_XCHECK_MS 100         /* §2.4 no valid >= 16 VAC peak for 0.1 s */
+#define CC_AC_XCHECK_MS 100         /* §2.4 no valid >= NO_AC (14.5 VAC, LOWPK) peak for 0.1 s */
 /* Q-FW-45 (lead ruling): a status-valid v_ac below CC_V_AC_NO_AC with AC_FAIL
  * clear is missing evidence. The output state is held (no latch) for at most
  * the PFB backup-detector bound, power-architecture v7.9 delta R5 (1.666 s,
@@ -133,11 +133,16 @@ typedef enum { CC_PFBL_NONE = 0, CC_PFBL_ABOVE, CC_PFBL_BELOW } cc_pfb_lvl_t;
 #define CC_CHANGEOVER_DEMAND_MS (60 * 60 * 1000)
 
 /* ---- voltages (§2.3, §2.4) ---- */
-#define CC_V_AC_NO_AC 16.0f
+/* Contract v0.8l LOWPK retune (parts-selection §15.1, interface-contract
+ * §11 "No PF, LOWPK or AC_FAIL at steady 17.5 VAC"): LOWPK 14.5 VAC nominal,
+ * band 14.06-14.94 VAC. NO_AC follows the LOWPK nominal (was 16.0, the old
+ * nominal); SENSE_LO = LOWPK min 14.06 - E_VAC 0.53 = 13.53, rounded down
+ * (was 15.0 = 15.52 - 0.53). control-spec.md §2.1. */
+#define CC_V_AC_NO_AC 14.5f
 #define CC_V_AC_LOW_ENTER 18.7f
 #define CC_V_AC_LOW_EXIT 19.2f   /* also the re-arm minimum */
 #define CC_V_AC_SENSE_HI 19.0f
-#define CC_V_AC_SENSE_LO 15.0f
+#define CC_V_AC_SENSE_LO 13.5f
 #define CC_V_BUS_SENSE_HI 19.0f
 #define CC_V_BUS_SENSE_LO 13.0f
 #define CC_V_OFF_MAX 1.5f

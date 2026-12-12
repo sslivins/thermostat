@@ -492,10 +492,10 @@ Tests are in `test/host/test_review3.c` (and the two updated `test_r2_f3_no_ac_*
 
 **Disclosures.**
 
-1. The cross-check alone (no ≥ 16 VAC peak for 100 ms) is still a loss (round 2 F2, `test_r2_f2_xcheck_loss_same_step`). On hardware a sustained V_AC < 16 with AC_FAIL clear may therefore take the LOST path through the cross-check before the Q-FW-45 hold runs out. In the host sim the cross-check follows the injected loss, so the hold paths are exercised as ruled. The LOWPK 14.5 VAC change (control-spec brief, out of scope) is where this lines up.
+1. The cross-check alone (no ≥ 16 VAC peak for 100 ms) is still a loss (round 2 F2, `test_r2_f2_xcheck_loss_same_step`). On hardware a sustained V_AC < 16 with AC_FAIL clear may therefore take the LOST path through the cross-check before the Q-FW-45 hold runs out. In the host sim the cross-check follows the injected loss, so the hold paths are exercised as ruled. **Updated (control-spec v0.8l):** LOWPK is now 14.5 VAC and the cross-check peak follows CC_V_AC_NO_AC 14.5, so a steady 14.6–17.5 VAC line no longer takes this path (test_lowpk_steady_14_6_no_fault).
 2. "Above V_LL" (Q-FW-50, ruled): V_bus > `CC_V_BUS_ABOVE_LL` = 16.62 V (top of the operative V_LL band, parts-selection §18.1 on `hw/g2a-parts`) + 0.23 V CH1 worst-case error (electronics, contract §11a on hw/g2a-parts @ fa0cec0) = **16.85 V** (was 16.72 V with a 0.10 V [E] estimate). The withdrawn 18.13 V (hw/g2a-buffer) is no longer used.
 3. A persistent V_AC < 16 with AC_FAIL clear still latches F_AC_INCONS at 1600 ms (Q-FW-47), so the Q-FW-48 retry path is reached only after dips shorter than the hold.
-4. `cc_wdproof.c` still uses AC_FAIL only.
+4. ~~`cc_wdproof.c` still uses AC_FAIL only.~~ **Superseded (control-spec v0.8l):** cc_wdproof treats PFB_OK = 0 as a loss (section "Control-spec v0.8l").
 5. The PFB_OK pin assignment is a Gate 2b hold (electronics adds it to contract §11a); `main/stub_hal.c` returns no status.
 6. (Items (b) and (c) are superseded in round 6: the HU12 runs are 55/63 ms and the sim now synthesises bursts through the real classifier; see "Review round 5".) Q-FW-52, for the control-spec brief (minor, not questions): (a) the board-port sampler must keep emitting time-sliced half-cycles with `peak_ok` while AC is absent, otherwise BELOW is never asserted and a PFB_OK stuck high is not caught (`test_pfb_level` pins the "sampler stopped → no evidence" rule); (b) the 30 ms ABOVE window (one-shot t_w min) and 63 ms BELOW wait (HU12 fall bound) come from HU12 and should be restated in control-spec; (c) the host sim sets `pfb_lvl` from the injected V_AC (or a forced peak), not from synthesised bursts, so the sense-to-core path is covered by the unit test plus the core tests, not end to end; (d) the band and the CH1 error are electronics' published values; bench validation of PFB_OK timing and CH peak accuracy remains.
 
@@ -553,6 +553,8 @@ The pre-round-6 Q-FW-49/51/52 mutants that pinned the old step-level compare (`M
    - the S31 CI move;
    - the LOWPK 14.5 VAC constants;
    - the watchdog's PFB_OK input (`cc_wdproof.c` still uses AC_FAIL only).
+
+   All three are done in section "Control-spec v0.8l".
 
 ## Review round 6 (hw-reviewer on 70a74af, issue #5 comment 7647390370)
 
@@ -665,6 +667,63 @@ Bench test (G-E gate, release blocker): measure the worst-case resume-fault time
 2. An unstamped qualifying sample is never a return time. If every qualifying sample in the half is unstamped, `cc_pfb` falls back to `t_end + 1`, which is late and can miss 1786 ms. The board-port contract requires per-sample stamps (H-FW-HU12T).
 3. The PFB level now comes from CH0 (`vac_pk`), not the v_RC peak. Electronics' CH0 offset (1.475 V) means a dead line reads V_AC_pk = 1.475 V, still BELOW (< 7.84 V).
 
+## Control-spec v0.8l (issue #5, after the round 8 approval)
+
+Authority: interface contract **v0.8l, frozen** at `hw/g2a-parts` @ `f62f5a9` (#3 7659333219). The
+obligations are restated with section references in **`firmware/docs/control-spec.md`**. Its
+section numbers (CS §n) are used below. Status key:
+- **host** = implemented in control_core, with host tests and mutants;
+- **port** = a board-port obligation, stated in the doc and not testable on the host;
+- **bench** = Gate 2b or bench.
+
+| Obligation (CS §) | Status | Code | Tests | Mutants |
+|---|---|---|---|---|
+| LOWPK 14.5 VAC (CS 1.2) | host | `CC_V_AC_NO_AC` 14.5 (also the §2.4 cross-check peak), `CC_V_AC_SENSE_LO` 13.5 (cc_types.h) | test_review3: test_lowpk_steady_14_6_no_fault, test_lowpk_steady_15_79_no_fault, test_q47_below_sense_lo_undriven | M_lowpk_no_ac_16, M_lowpk_sense_lo_15 |
+| V_LL band; CC_V_BUS_ABOVE_LL 16.85 (CS 1.3–1.4) | host (Q-FW-50); band: hardware, bench | unchanged | Q-FW-48/50 rows | unchanged |
+| 60 Hz only (CS 1.1) | port (config) | `mains_hz` still accepts 50 | — | — |
+| CH1 valley / HU11 low-line CHG_INH (CS 1.5, HU11) | host; burst read: port | `cc_ll_step` | test_holdup: test_hu11_enter_exit, _run_restarts, _chg_inh_precedence | M_hu11_* (5) |
+| PFB_OK in cc_wdproof (CS 2.3, Q-FW-49/52) | host | `cc_wdproof.c` `st_loss()` = AC_FAIL ∨ ¬PFB_OK at step 1, the carried-deferral resume and the WAIT_AC poll; step 4 ¬PFB_OK = interrupted | test_wdproof: test_pfb_loss_defers_step1, _stuck_10s_ac_sense, _resume_across_wdo, _at_step4_interrupted | M_wdp_pfb_loss_ignored, M_wdp_pfb_step4_ignored |
+| H-FW-HU12T board-port timing contract (CS 2.4) | port; **bench release blocker** | per-sample `t_ch0_us`; halves before the next poll; fresh status every poll | the round 7/8 HU12 sweeps (model) | round 7/8 |
+| Disclosure 6 (CS 2.5–2.6) | (a) port; (b), (c) superseded; (d) bench P-PFB | — | test_r6_single_observation_then_dropout pins (a) | — |
+| H-PFBIO: the PFB_OK HAL bit (CS 2.7) | port; Gate 2b | `cc_status_t.pfb_ok` | — | — |
+| HU1–HU14 cell gates (CS 3) | host; HA publishing: port | `cc_holdup.{h,c}`; `cc_core_in_t.cell_admit/cell_keep` in cc_core.c | test_holdup (33); test_review3: test_cell_keep_false_opens_outputs, _opens_w1, test_cell_admit_false_blocks_new_keeps_existing, test_cell_hom, test_cell_keep_false_in_lost_taken_at_return | M_hu2_* … M_hu14_* (47), M_cell_* (6) |
+| Cell-ready gate 2.420 / 2.338 V (CS 3, HU3/HU4) | host; bench P-VCELL1/2, P-CHGINH | `CC_HU_READY_V`, `CC_HU_RUN_FLOOR_V` | test_hu3_*, test_hu4_floor_opens | M_hu3_ready_v, M_hu4_floor_lo/_hi |
+| Degraded UI DU1 (backlight 45 cd/m², reserve V_STORE 1.06 V) (CS 4) | host (session); port (drive); bench P-QB4 | `cc_dsess_step`, `CC_V_RES`, `CC_BL_DEG_MA` | test_du1_session | M_du1_vres, M_du1_no_end |
+| DU2 UI_CHG_INH (CS 4) | port (pin, H-L5b); host (no admission) | `cc_hu_in_t.degraded` | test_hu9_degraded_overlay | M_hu9_* |
+| DU3 FW-L5-RADIO (≤ 5 ms, interim ≤ 6 ms single PPDU, ≥ 50 ms, ≤ 10 ms and ≤ 2 blocks per 200 ms) (CS 4) | host (admission); port (radio stack); bench H-L5a/H-L5c | `cc_rw_check`/`cc_rw_commit` | test_du3_legal_set, test_du3_block_limits, test_rw_order_and_full | M_du3_* (12) |
+| Modem sleep, no continuous RX (CS 4) | port; H-L5a | — | — | — |
+| DU4 TX caps: Wi-Fi 17 dBm HT20, no 11b; 802.15.4 17; BLE 16 (CS 4) | port; H-L5a; bench P-QB4 | — | — | — |
+| DU5 radio timer 110 ms, cap 150 ms, BL_EN only on a fresh (≤ 20 ms) valid VBR_OK (CS 4) | host; timer and pins: port; H-L5b | `cc_wake_begin/_poll/_eval` | test_du5_* (6) | M_du5_* (8) |
+| DU8 re-arm (CS 4) | host (logic); **LL_OK source: Q-FW-56** | `cc_rearm_step` | test_du8_rearm | M_du8_* (3) |
+| DU9 repeat blocks (CS 4) | host | `cc_rw_check(after_shed)` | test_du9_after_shed | M_du9_len, _period |
+| FW-TX1 ≤ 5 % TX in 200 ms (CS 4) | host | `CC_RW_TX_DUTY` | test_fw_tx1 | M_tx1_max, _degraded_only, _rx_counts |
+| FW-TX1 U90 enable not within ±5 ms of TX (CS 4) | host; the call: port | `cc_rw_u90_check/_commit`, `CC_RW_U90` | test_fw_tx1_u90_guard | M_tx1_u90_tx_ignored, _check_true, _guard_4ms, _rx_counts |
+| Line cap 3.25 VA / 200 ms; first second 16/17 VA (CS 5) | hardware plus FW-TX1/DU3/DU5; bench P-CAP3/P-CAP4 | — | — | — |
+| H-RS-ST power-on and ≤ 24 h self-test (CS 6) | host (scheduler, gate); port (injection, read-back, HA); Gate 2b | `cc_rsst.{h,c}`; main.c ANDs `cc_rsst_ok` into cell_admit and cell_keep | test_rsst: test_rsst_power_on, _period, _fail_latches, _aborted_retry | M_rsst_* (8) |
+| PIR occupancy publishing (CS 7) | port (advisory, not a core input) | — | — | — |
+| RTC latch-pending word (CS 8) | host (Q-FW-53); S31 retention: bench | unchanged | Q-FW-53 table | M_q53_* |
+| esp32s3 + esp32s31 CI builds (CS 9) | CI | `.github/workflows/firmware.yml` matrix on `espressif/idf:v6.1.1` (digest-pinned); S31 is a supported target there, so the build needs no preview flag | CI jobs `idf-build (esp32s3)`, `idf-build (esp32s31)` | — |
+
+**Harness changes.**
+- Every wait in test_holdup is bounded (`POLL_WHILE`, 100 000 polls). A mutant that never reaches the condition now fails instead of hanging the suite. `M_hu3_admit_n2` hung the first targeted run.
+- `mut.sh` runs each suite under `timeout ${MUT_SUITE_TIMEOUT:-600}`. A timeout is a harness crash, never a kill.
+- Five mutants that left a parameter unused (a `-Werror` build failure, not a verdict) were rewritten to keep it referenced: M_du1_no_end, M_du5_invalid_store_ok, M_du3_multi_ppdu_long, M_du3_always_off, M_du8_no_shed.
+- The targeted run showed five survivors:
+  - **M_hu5_vsup_range, M_hu5_three_attempts, M_hu5_retry_window:** real test gaps, closed by test_hu5_vsup_range_alone, test_hu5_second_attempt_is_the_failure and test_hu5_retry_window_lapses.
+  - **M_du5_read_err_ok, M_du5_old_poll:** equivalent mutants, because the read result was checked twice and pre-enable polls were filtered twice. The redundant checks were removed (`poll_ok`, and the `t_poll < t_en` guard; `fresh_one` already requires `poll_t ≥ t_en + 100 ms`). `M_du5_old_poll` was dropped with its guard.
+
+**Disclosures (v0.8l).**
+1. HU10: one availability sample per ≤ 10 s period. A MODE episode or a refresh can push one sample past 10 s.
+2. HU14 RESET is reported at every boot until READY.
+3. HU6: a failed status read counts as "not MODE = 1" (stale clock runs; fail-safe).
+4. HU5: the 100 ms Q_CELL settle and the 100 ms retry gap are firmware choices.
+5. A cell open (`cell_keep` false) during LOST/SHUTDOWN is taken at the return; the installer master outside heat_on_master is not opened by it.
+6. DU5: an invalid CH13 reading counts as below BUF_LOW (the conservative case).
+7. cc_wdproof has no latched PFB witness: a PFB-only loss that ended before step 4 is not seen there (the run-time HU12 path still sees it).
+8. `mains_hz` still accepts 50 Hz; the contract supports 60 Hz only.
+9. A status-valid reading below 14.5 V with AC_FAIL clear still latches F_AC_INCONS at 1600 ms (Q-FW-45/47, unchanged).
+10. H-RS-ST: the 23 h schedule and 60 s abort retry are firmware choices; recovery and overdue rules are Q-FW-58.
+
 ## Known implementation gaps
 
 1. Reboot-loop / OTA rollback (A12, E9) come with the board port (lead ruling).
@@ -725,3 +784,7 @@ Nothing here is settled until the lead rules on it.
 | Q-FW-50 | Q-FW-48 "above V_LL": V_LL was taken from `docs/energy-buffer.md` §7.1 on `hw/g2a-buffer` (17.82–18.13 V) | **Ruled:** V_bus above the operative V_LL band top 16.62 V plus the V_bus measurement error, one named provisional constant: `CC_V_BUS_ABOVE_LL`, now **16.85 V** (CH1 worst-case error 0.23 V, electronics, hw/g2a-parts @ fa0cec0) |
 | Q-FW-51 | interface-contract §11c HU12 (hw/g2a-parts) states the PFB_OK vs cross-check disagreement limit as **> 100 ms**, with the comparison suspended at AC return until AC_OK re-qualifies; Q-FW-49 as implemented used the 1666 ms PFB bound and no return suspension | **Ruled:** HU12 governs: > 100 ms; suspended at return until AC_OK re-qualifies, bounded by the PFB bound, then resumes. Section "Q-FW-47, Q-FW-48, Q-FW-49" rows Q-FW-49/51 |
 | Q-FW-52 | HU12 at 100 ms: a sag in which terminal peaks stay above the PFB threshold (8.37 V pk) but no ≥ 16 VAC peak arrives for > 0.2 s (cross-check lost, PFB_OK = 1, AC_FAIL set) is a disagreement outside a return, so it latches the installer-only F_AC_INCONS. Under Q-FW-49 the same sag needed > 1.666 s | **Ruled:** compare PFB_OK against the measured peak at the PFB threshold with a stated dead band (7.84–10.31 V pk, electronics), not 16 VAC; latch only on clear stuck-high / stuck-low for > 100 ms; a deep sag above the band with AC_FAIL set is normal low line (LOST/hold). AC_FAIL clear as "AC_OK re-qualified" accepted. Rows Q-FW-52 level / compare |
+| Q-FW-56 | Contract v0.8l DU8: "SHED cleared by a BL_EN low pulse ≤ 20 µs after LL_OK has been high 100 ms, within 150 ms"; but §12 status byte 1 has no LL_OK (bit 7 spare) and LL_OK exists only at test point FX-LL. Firmware cannot observe LL_OK | `cc_rearm_step` takes an `ll_ok` level that is not wired. Proposal: route LL_OK to 165 byte 1 bit 7, or restate DU8 on CH1 (V_bus > `CC_V_BUS_ABOVE_LL` for 100 ms). docs/control-spec.md §10 |
+| Q-FW-57 | HU5: "Acquisition: Q_CELL closed (CHG_INH released)" vs "Valid while Q_CELL stays open with no MODE = 1". Read literally, a cross-check expires when Q_CELL closes again, which makes the 600 s expiry unreachable | Valid until MODE = 1, 600 s, a failed refresh or a reset (expiry (a)–(d)); Q_CELL closing does not expire it (`cc_holdup.c`) |
+| Q-FW-58 | H-RS-ST: "on failure the outputs stay open, the unit faults and HA is told (RS_SELFTEST_FAIL)". No recovery rule, no overdue rule | Failure latched, installer clear only; no pass within 24 h opens outputs until a pass (`cc_rsst.c`) |
+| Q-FW-59 | HU13 (e) names "CHG_INH held (degraded-awake or HU11 low-line)" as blocking; a hardware shed (LL_SHED) also holds Q_CELL open | Treated as case (e), cause XC_BLOCKED_INH (`cc_holdup.c` `blocked`; test_hu13_e_shed_blocks) |

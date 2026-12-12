@@ -457,6 +457,8 @@ void sim_step(sim_t *s) {
   s->in.c_est = 15.0f;
   s->in.cell_ntc_c = 25.0f;
   s->in.holdup_ready = true;
+  s->in.cell_admit = !s->w.cell_not_admit;
+  s->in.cell_keep = !s->w.cell_open;
   cc_core_step(&s->core, &s->in);
   s->now -= skew; /* the fast-tick grid continues (skew < 10 ms) */
 }

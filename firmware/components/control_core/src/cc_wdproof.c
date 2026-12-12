@@ -19,6 +19,11 @@ static bool read_st(const cc_hal_t *hal, cc_status_t *st) {
   return hal->read_status(hal->ctx, st);
 }
 
+/* A loss at the read: AC_FAIL, or PFB_OK = 0, which confirms a loss like
+ * AC_FAIL (Q-FW-49; contract v0.8l §11c HU12, control-spec.md §2.3). A proof
+ * never arms on the hold-up: PFB_OK = 0 means RUN_ON_AC = 0, MODE = 1. */
+static bool st_loss(const cc_status_t *st) { return st->ac_fail || !st->pfb_ok; }
+
 /* PROOF_ATTEMPTS. Absent reads as zero (never written, or a fresh device);
  * an unreadable, corrupt or foreign-schema record is an NVS failure and is
  * never taken as zero (review finding 4): that would reset the bound. */
@@ -106,7 +111,7 @@ static cc_wdp_state_t enter_wait_ac(cc_wdp_t *w, const cc_hal_t *hal, cc_ms_t ba
 static cc_wdp_state_t step1_clear_and_arm(cc_wdp_t *w, const cc_hal_t *hal, cc_last_reset_t reason) {
   cc_status_t st;
   if (!read_st(hal, &st)) return fail(w, CC_WDF_SELFTEST);
-  if (st.ac_fail) return enter_wait_ac(w, hal, 0);
+  if (st_loss(&st)) return enter_wait_ac(w, hal, 0);
   hal->pulse(hal->ctx, CC_PIN_CLR_WDR);
   if (!read_st(hal, &st)) return fail(w, CC_WDF_SELFTEST);
   if (st.wdt_rst || st.acf_seen) return fail(w, CC_WDF_LATCH);
@@ -161,7 +166,7 @@ static cc_wdp_state_t step1(cc_wdp_t *w, const cc_hal_t *hal, cc_last_reset_t re
   if (prev.ac_waiting) {
     cc_status_t st;
     if (!read_st(hal, &st)) return fail(w, CC_WDF_SELFTEST);
-    if (st.ac_fail) {
+    if (st_loss(&st)) {
       w->attempts = prev.attempts;
       /* Round 2 F8 / round 3 F4: the checkpoint is a lower bound. Charge,
        * on top of it, the most the WDO cycle can have hidden: the
@@ -255,9 +260,11 @@ cc_wdp_state_t cc_wdp_boot(cc_wdp_t *w, const cc_hal_t *hal, cc_rst_reason_t esp
     return step0(w, hal, esp, &st);
   }
   const bool valid_witness = f.wdt_rst == 0 && f.acf_seen == 0 && f.arm == 1 && f.v_drv_pg == 1;
-  if (!st.wdt_rst || st.acf_seen) {
+  if (!st.wdt_rst || st.acf_seen || !st.pfb_ok) {
     /* interrupted: an MCU-only reset or power interruption before the WDO,
-     * or an AC_FAIL during the proof. Not a pass, not a fault. */
+     * or an AC_FAIL during the proof, or a loss on PFB_OK now (Q-FW-49:
+     * there is no latched PFB witness, so a PFB-only loss that ended before
+     * this read is not seen; control-spec.md §2.3). Not a pass, not a fault. */
     w->interrupted = true;
     w->last_reset = cc_attribute_reset(esp, st.wdt_rst, true, false, (cc_last_reset_t)f.reason, false, false);
     return step0(w, hal, esp, &st);
@@ -286,7 +293,7 @@ cc_wdp_state_t cc_wdp_poll(cc_wdp_t *w, const cc_hal_t *hal, cc_ms_t now) {
     cc_status_t st;
     if (!read_st(hal, &st)) return fail(w, CC_WDF_SELFTEST);
     const cc_ms_t waited = w->ac_wait_base + (now - w->t_wait_ac);
-    if (st.ac_fail) {
+    if (st_loss(&st)) {
       /* Still AC_FAIL after 10 s in total (across WDOs) -> the counted
        * attempt failed and F_AC_SENSE. */
       if (waited >= CC_WD_AC_WAIT_MAX_MS) return ac_sense_latch(w, hal, waited);

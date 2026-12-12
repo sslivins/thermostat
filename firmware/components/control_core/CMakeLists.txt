@@ -10,6 +10,9 @@ set(CC_SRCS
   src/cc_climate.c
   src/cc_core.c
   src/cc_render.c
+  src/cc_holdup.c
+  src/cc_dui.c
+  src/cc_rsst.c
 )
 
 if(ESP_PLATFORM)

@@ -513,8 +513,52 @@ static void test_ac_fail_stuck_10s(void) {
   TEST_ASSERT_FALSE(S.hw.arm);
 }
 
-/* WDO never arrives: F_WDT_SELFTEST after 2.5 s. */
-static void test_wdo_never_arrives(void) {
+/* control-spec.md §2.3 (Q-FW-49, contract v0.8l §11c HU12): PFB_OK = 0
+ * with AC_FAIL clear is a loss for the proof too. Step 1 defers (no ARM on
+ * the hold-up), 10 s still low -> F_AC_SENSE, and a loss on PFB_OK at step 4
+ * is an interruption, not a pass or a fault. */
+static void test_pfb_loss_defers_step1(void) {
+  S.w.pfb_false_loss = true; /* PFB_OK = 0, AC_FAIL clear */
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_AC, cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON));
+  TEST_ASSERT_FALSE(S.hw.arm);
+  TEST_ASSERT_EQUAL_UINT(0, S.hw.pulses[CC_PIN_ARM_SET]);
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_AC, cc_wdp_poll(&W, &S.hal, 100));
+  S.w.pfb_false_loss = false;
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_poll(&W, &S.hal, 200));
+  TEST_ASSERT_TRUE(S.hw.arm);
+  TEST_ASSERT_EQUAL_UINT8(2, W.attempts);
+}
+static void test_pfb_loss_stuck_10s_ac_sense(void) {
+  S.now = 500;
+  S.w.pfb_false_loss = true;
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_AC, cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON));
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_AC, cc_wdp_poll(&W, &S.hal, 500 + CC_WD_AC_WAIT_MAX_MS - 1));
+  TEST_ASSERT_EQUAL(CC_WDP_FAILED, cc_wdp_poll(&W, &S.hal, 500 + CC_WD_AC_WAIT_MAX_MS));
+  TEST_ASSERT_EQUAL(CC_WDF_AC_SENSE, W.fail);
+  TEST_ASSERT_FALSE(S.hw.arm);
+}
+/* the deferral carried across a WDO resumes on PFB_OK = 0 too */
+static void test_pfb_loss_resume_across_wdo(void) {
+  S.w.pfb_false_loss = true;
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_AC, cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON));
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_AC, cc_wdp_poll(&W, &S.hal, 1500)); /* checkpointed */
+  wdo_fires();
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_AC, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+  TEST_ASSERT_EQUAL_UINT8(1, W.attempts); /* the same counted attempt */
+  TEST_ASSERT_FALSE(S.hw.arm);
+}
+static void test_pfb_loss_at_step4_interrupted(void) {
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON));
+  wdo_fires();
+  S.w.pfb_false_loss = true;
+  const cc_wdp_state_t r = cc_wdp_boot(&W, &S.hal, CC_RST_OTHER);
+  TEST_ASSERT_TRUE(W.interrupted);
+  TEST_ASSERT_NOT_EQUAL(CC_WDP_PASS, r);
+  TEST_ASSERT_NOT_EQUAL(CC_WDP_FAILED, r);
+  TEST_ASSERT_EQUAL_UINT(0, W.episodes_intentional);
+}
+
+/* WDO never arrives: F_WDT_SELFTEST after 2.5 s. */static void test_wdo_never_arrives(void) {
   S.now = 300;
   TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON));
   TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_poll(&W, &S.hal, 300 + 2499));
@@ -606,6 +650,10 @@ int main(void) {
   RUN_TEST(test_r2_f4_attempts_out_of_range);
   RUN_TEST(test_r2_f3_no_read_pin_no_arm);
   RUN_TEST(test_ac_fail_stuck_10s);
+  RUN_TEST(test_pfb_loss_defers_step1);
+  RUN_TEST(test_pfb_loss_stuck_10s_ac_sense);
+  RUN_TEST(test_pfb_loss_resume_across_wdo);
+  RUN_TEST(test_pfb_loss_at_step4_interrupted);
   RUN_TEST(test_wdo_never_arrives);
   RUN_TEST(test_arm_set_needs_reqs_low);
   RUN_TEST(test_torn_flag);

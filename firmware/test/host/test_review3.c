@@ -198,7 +198,7 @@ static void test_r3_f2_probe_skips_no_ac_window(void) {
   sim_init(&S, true, false, true, CC_PROFILE_DIRECT);
   TEST_ASSERT_TRUE(sim_run_until(&S, 5 * MIN_MS, p_probing_no_resv));
   S.hw.nlog = 0;
-  S.w.v_ac = 15.5f; /* below NO_AC (16.0); AC_FAIL not set */
+  S.w.v_ac = 14.0f; /* below NO_AC (14.5, LOWPK); AC_FAIL not set */
   sim_run_ms(&S, 300);
   TEST_ASSERT_EQUAL_UINT(0, log_count(&S, CC_LOG_PROBE_RAW, 310));
   TEST_ASSERT_FALSE(C->resv_held);
@@ -1241,29 +1241,29 @@ static void q45_installer_clears(void) {
   TEST_ASSERT_FALSE(C->f_ac_incons);
 }
 static void test_q45_undriven_fan_held_then_incons(void) {
-  q45_hold_to_latch(false, 15.5f);
+  q45_hold_to_latch(false, 14.0f);
   q45_installer_clears();
 }
 static void test_q45_driven_fan_held_then_incons(void) {
-  q45_hold_to_latch(true, 15.5f);
+  q45_hold_to_latch(true, 14.0f);
   q45_installer_clears();
 }
-/* Q-FW-47 (lead ruling): below SENSE_LO, in the legal 14.5-15 VAC low-line
- * band, the F_AC_SENSE dwell is suspended during the hold: the hold runs to
+/* Q-FW-47 (lead ruling): below SENSE_LO (13.5 VAC since the v0.8l LOWPK
+ * retune; was the 14.5-15 VAC band below the old 15.0), the F_AC_SENSE dwell is suspended during the hold: the hold runs to
  * the bound and F_AC_INCONS is the only outcome (replaces the round-5
  * test that showed F_AC_SENSE latching inside the bound) */
 static void test_q47_legal_low_band_holds_to_incons_only(void) {
-  q45_hold_to_latch(true, 14.5f);
+  q45_hold_to_latch(true, 13.0f);
   q45_installer_clears();
 }
-static void test_q47_below_sense_lo_undriven(void) { q45_hold_to_latch(false, 14.8f); }
+static void test_q47_below_sense_lo_undriven(void) { q45_hold_to_latch(false, 13.3f); }
 /* recovery inside the bound resumes: no stop, no latch; a later dip gets a
  * fresh bound (the timer restarted at the recovery) */
 static void test_q45_recovery_inside_bound_resumes(void) {
   cool_drv_g_y1_on();
   const cc_ms_t t0 = S.now;
   for (int k = 0; k < 3; k++) {
-    S.w.v_ac = 15.5f;
+    S.w.v_ac = 14.0f;
     sim_run_ms(&S, 1500);
     TEST_ASSERT_TRUE(C->ac_hold);
     S.w.v_ac = 24.0f;
@@ -1284,7 +1284,7 @@ static void test_q45_recovery_inside_bound_resumes(void) {
  * a power dip, W1/G ride through), never F_AC_INCONS, even long after */
 static void test_q45_confirmed_loss_takes_lost_path(void) {
   cool_drv_g_y1_on();
-  S.w.v_ac = 15.5f;
+  S.w.v_ac = 14.0f;
   sim_run_ms(&S, 1200);
   TEST_ASSERT_TRUE(C->ac_hold);
   TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_Y1]);
@@ -1304,7 +1304,7 @@ static void test_q45_confirmed_loss_takes_lost_path(void) {
  * bound keeps running from the first low reading (no restart) */
 static void test_q45_status_fail_does_not_restart_bound(void) {
   cool_drv_g_y1_on();
-  S.w.v_ac = 15.5f;
+  S.w.v_ac = 14.0f;
   sim_step(&S);
   const cc_ms_t since = C->ac_unconf_since;
   TEST_ASSERT_TRUE(since != CC_NEVER);
@@ -1333,7 +1333,7 @@ static void test_r5_2_hom_held_through_hold(void) {
   sim_run_ms(&S, 2000);
   TEST_ASSERT_TRUE(C->cfg.configured[CC_Y1]);
   /* recovery inside the bound: HOM never opens */
-  S.w.v_ac = 15.5f;
+  S.w.v_ac = 14.0f;
   for (int i = 0; i < 12; i++) {
     sim_step(&S);
     TEST_ASSERT_TRUE(C->ac_hold);
@@ -1345,7 +1345,7 @@ static void test_r5_2_hom_held_through_hold(void) {
   TEST_ASSERT_EQUAL(CC_M_CLOSED_HOM, C->master);
   TEST_ASSERT_FALSE(C->f_ac_incons);
   /* persistent: held to the bound, then F_AC_INCONS opens it */
-  S.w.v_ac = 15.5f;
+  S.w.v_ac = 14.0f;
   sim_step(&S);
   const cc_ms_t since = C->ac_unconf_since;
   while (!C->f_ac_incons && S.now - since < 3000) {
@@ -1364,7 +1364,7 @@ static void test_r5_2_new_fan_demand_waits_for_hold(void) {
   sim_boot_to_closed(&S);
   sim_run_ms(&S, 5000);
   TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_G]);
-  S.w.v_ac = 15.5f;
+  S.w.v_ac = 14.0f;
   sim_step(&S);
   TEST_ASSERT_TRUE(C->ac_hold);
   sim_set_mode(&S, CC_MODE_HEAT, CC_FAN_ON); /* a new fan demand inside the hold */
@@ -1380,7 +1380,7 @@ static void test_r5_2_new_fan_demand_waits_for_hold(void) {
 /* persistent low input with PF/V_bus disagreement: F_AC_INCONS only */
 static void test_r5_2_pf_vbus_disagreement_incons_only(void) {
   q45_vbus = 1.0f;
-  q45_hold_to_latch(true, 15.5f);
+  q45_hold_to_latch(true, 14.0f);
   q45_vbus = 0.0f;
   TEST_ASSERT_FALSE(C->f_ac_sense);
   TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_FAULT, 61));
@@ -1404,7 +1404,7 @@ static void test_r5_2_flash_op_at_onset_charged(void) {
   const cc_ms_t t_ev = C->ac_evid_at;
   TEST_ASSERT_EQUAL_UINT(w0 + 1, S.hw.nwrites);
   TEST_ASSERT_TRUE(S.now - t_ev >= CC_WD_FLASH_OP_MAX_MS);
-  S.w.v_ac = 15.5f;
+  S.w.v_ac = 14.0f;
   cc_ms_t t_safe = CC_NEVER;
   for (int i = 0; i < 30 && t_safe == CC_NEVER; i++) {
     sim_step(&S);
@@ -1421,7 +1421,7 @@ static void test_r5_2_flash_op_at_onset_charged(void) {
 static void test_r5_2_no_routine_flash_in_hold(void) {
   cool_drv_g_y1_on();
   S.hw.write_delay_ms = 600;
-  S.w.v_ac = 15.5f;
+  S.w.v_ac = 14.0f;
   sim_step(&S);
   const cc_ms_t since = C->ac_unconf_since;
   const unsigned w0 = S.hw.nwrites;
@@ -1920,7 +1920,7 @@ static void test_r3_f9_v0_conservative_any_phase(void) {
 
 static void q48_dip_in_proof(void) {
   TEST_ASSERT_TRUE(run_until_d(15 * MIN_MS, p_proving, "q48 proving"));
-  S.w.v_ac = 15.5f; /* NO_AC, AC_FAIL clear: inside the Q-FW-45 hold */
+  S.w.v_ac = 14.0f; /* NO_AC, AC_FAIL clear: inside the Q-FW-45 hold */
   sim_run_ms(&S, 500);
   S.w.v_ac = 24.0f;
 }
@@ -1939,7 +1939,7 @@ static void test_q48_inconclusive_not_counted(void) {
   const uint32_t a0 = C->proof_attempt;
   const uint32_t ep0 = C->epoch;
   TEST_ASSERT_TRUE(a0 >= 1);
-  S.w.v_ac = 15.5f;
+  S.w.v_ac = 14.0f;
   sim_run_ms(&S, 500);
   TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
   TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_Y1]);
@@ -1971,7 +1971,7 @@ static void test_q48_reboot_after_inconclusive_no_charge(void) {
 static void test_q48_retry_after_10s_above_vll(void) {
   sim_init(&S, true, false, true, CC_PROFILE_DIRECT);
   TEST_ASSERT_TRUE(run_until_d(5 * MIN_MS, p_proving, "q48 proving"));
-  S.w.v_ac = 15.5f;
+  S.w.v_ac = 14.0f;
   /* Q-FW-50: above the operative V_LL band top (16.62 V) but inside the
    * V_bus measurement error: not yet "above V_LL" */
   S.w.v_bus = CC_V_BUS_ABOVE_LL - 0.02f;
@@ -2046,7 +2046,7 @@ static void test_q48_erase_fail_e8(void) {
   sim_init(&S, true, false, true, CC_PROFILE_DIRECT);
   TEST_ASSERT_TRUE(run_until_d(5 * MIN_MS, p_proving, "q48 proving"));
   S.hw.fail_erases = 1000;
-  S.w.v_ac = 15.5f;
+  S.w.v_ac = 14.0f;
   sim_run_ms(&S, 500);
   TEST_ASSERT_TRUE(C->e8_nvs);
   TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_FAULT, 8));
@@ -2324,7 +2324,7 @@ static void r61_check_in_hold(int kind, bool recover) {
   TEST_ASSERT_EQUAL(kind == 0, g0);
   S.hw.nlog = 0;
   S.hw.ntrace = 0;
-  S.w.v_ac = 15.5f; /* below NO_AC, AC_FAIL clear: the hold */
+  S.w.v_ac = 14.0f; /* below NO_AC, AC_FAIL clear: the hold */
   sim_step(&S);
   TEST_ASSERT_TRUE(C->ac_hold);
   const cc_ms_t since = C->ac_unconf_since;
@@ -2384,7 +2384,7 @@ static void r61_other_in_hold(int kind) {
   TEST_ASSERT_EQUAL(CC_M_CLOSED, C->master);
   TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_M]);
   S.hw.ntrace = 0;
-  S.w.v_ac = 15.5f; /* the hold */
+  S.w.v_ac = 14.0f; /* the hold */
   sim_step(&S);
   TEST_ASSERT_TRUE(C->ac_hold);
   const cc_ms_t t_h = S.now;
@@ -2891,6 +2891,113 @@ static void test_q52_dead_band(void) {
   q52_band(CC_PFB_BAND_HI_VPK + 0.1f, false, true); /* stuck low */
 }
 
+/* ================================================================ */
+/* control-spec.md §2.1 (contract v0.8l LOWPK retune 14.5 VAC, band
+ * 14.06-14.94): a supported low line with AC_FAIL clear is not missing
+ * evidence. Regression for the old NO_AC 16.0 / SENSE_LO 15.0, which held
+ * and latched F_AC_INCONS at a supported 17.5 VAC supply (terminal down to
+ * 15.79 V, parts-selection §15.1). */
+static void lowpk_steady(float v) {
+  cool_drv_g_y1_on();
+  S.w.v_ac = v;
+  for (int i = 0; i < 300; i++) { /* 30 s */
+    sim_step(&S);
+    TEST_ASSERT_FALSE(C->ac_hold);
+    TEST_ASSERT_FALSE(C->f_ac_incons);
+    TEST_ASSERT_FALSE(C->f_ac_sense);
+    TEST_ASSERT_NOT_EQUAL(CC_POWER_LOST, C->power);
+  }
+  TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_FAULT, 61));
+  TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_FAULT, 62));
+  q45_no_output_fault();
+}
+static void test_lowpk_steady_14_6_no_fault(void) { lowpk_steady(14.6f); }
+static void test_lowpk_steady_15_79_no_fault(void) { lowpk_steady(15.79f); }
+
+/* ================================================================ */
+/* control-spec.md §3.4 (contract §11c HU1-HU14 through cc_holdup):
+ * cell_keep = 0 opens every existing output (HU4/HU6/HU7/HU13);
+ * cell_admit = 0 blocks new calls only (HU3, HU9/DU2). */
+static bool p_y1_low_c(const sim_t *s) { return !s->hw.pin[CC_PIN_REQ_Y1]; }
+static bool p_not_w1_high_c(const sim_t *s) { return !s->hw.pin[CC_PIN_REQ_W1]; }
+static void test_cell_keep_false_opens_outputs(void) {
+  cool_drv_g_y1_on();
+  S.w.cell_open = true;
+  sim_step(&S);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_Y1]);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_G]);
+  TEST_ASSERT_EQUAL(CC_R_NOT_READY, C->ch[CC_Y1].reason);
+  sim_run_ms(&S, 10 * MIN_MS);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_Y1]);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_G]);
+  q45_no_output_fault();
+  S.w.cell_open = false; /* READY again: back only as a new call */
+  TEST_ASSERT_TRUE(run_until_d(10 * MIN_MS, p_y1_high, "y1 back"));
+  TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_G]);
+}
+static void test_cell_keep_false_opens_w1(void) {
+  heat_closed_w1_on(CC_FAN_AUTO);
+  S.w.cell_open = true;
+  sim_step(&S);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_W1]);
+  TEST_ASSERT_EQUAL(CC_R_NOT_READY, C->ch[CC_W1].reason);
+  sim_run_ms(&S, 5 * MIN_MS);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_W1]);
+  S.w.cell_open = false;
+  TEST_ASSERT_TRUE(run_until_d(10 * MIN_MS, p_w1_high, "w1 back"));
+}
+static void test_cell_admit_false_blocks_new_keeps_existing(void) {
+  cool_drv_g_y1_on();
+  S.w.cell_not_admit = true;
+  sim_run_ms(&S, 2 * MIN_MS);
+  TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_Y1]); /* existing calls stay (HU9, DU2) */
+  TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_G]);
+  sim_set_temp(&S, 20.0f); /* the call ends ... */
+  TEST_ASSERT_TRUE(run_until_d(20 * MIN_MS, p_y1_low_c, "y1 ends"));
+  sim_set_temp(&S, 27.0f); /* ... and a new one is not admitted */
+  for (int i = 0; i < 20 * 60 * 10; i++) {
+    sim_step(&S);
+    TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_Y1]);
+  }
+  TEST_ASSERT_EQUAL(CC_R_NOT_READY, C->ch[CC_Y1].reason);
+  S.w.cell_not_admit = false;
+  TEST_ASSERT_TRUE(run_until_d(2 * MIN_MS, p_y1_high, "y1 admitted"));
+}
+static void test_cell_hom(void) {
+  hom_setup();
+  TEST_ASSERT_TRUE(run_until_d(10 * MIN_MS, p_hom_closed, "hom closed"));
+  sim_run_ms(&S, 2000);
+  S.w.cell_open = true; /* heat via the master is an existing output */
+  sim_step(&S);
+  TEST_ASSERT_NOT_EQUAL(CC_M_CLOSED_HOM, C->master);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
+  S.w.cell_open = false;
+  S.w.cell_not_admit = true; /* a heat_on_master close is a new call */
+  for (int i = 0; i < 15 * 60 * 10; i++) {
+    sim_step(&S);
+    TEST_ASSERT_NOT_EQUAL(CC_M_CLOSED_HOM, C->master);
+    TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
+  }
+  S.w.cell_not_admit = false;
+  TEST_ASSERT_TRUE(run_until_d(15 * MIN_MS, p_hom_closed, "hom re-closed"));
+}
+/* not in `lost` (W1 rides through; the cell is on MODE = 1, HU2/HU7): the
+ * open is taken at the return */
+static void test_cell_keep_false_in_lost_taken_at_return(void) {
+  heat_closed_w1_on(CC_FAN_AUTO);
+  S.w.ac_fail = true;
+  TEST_ASSERT_TRUE(sim_run_until(&S, 1000, p_lost));
+  S.w.cell_open = true;
+  for (int i = 0; i < 3; i++) {
+    sim_step(&S);
+    TEST_ASSERT_EQUAL(CC_POWER_LOST, C->power);
+    TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_W1]);
+  }
+  S.w.ac_fail = false;
+  TEST_ASSERT_TRUE(run_until_d(5000, p_not_w1_high_c, "w1 opened at the return"));
+  TEST_ASSERT_EQUAL(CC_R_NOT_READY, C->ch[CC_W1].reason);
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_r3_f1_kick_control);
@@ -3009,5 +3116,12 @@ int main(void) {
   RUN_TEST(test_q51_disagree_300ms_latches);
   RUN_TEST(test_q52_inrush_sag_no_latch);
   RUN_TEST(test_q52_dead_band);
+  RUN_TEST(test_lowpk_steady_14_6_no_fault);
+  RUN_TEST(test_lowpk_steady_15_79_no_fault);
+  RUN_TEST(test_cell_keep_false_opens_outputs);
+  RUN_TEST(test_cell_keep_false_opens_w1);
+  RUN_TEST(test_cell_admit_false_blocks_new_keeps_existing);
+  RUN_TEST(test_cell_hom);
+  RUN_TEST(test_cell_keep_false_in_lost_taken_at_return);
   return UNITY_END();
 }

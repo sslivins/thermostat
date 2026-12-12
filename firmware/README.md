@@ -10,7 +10,7 @@ port: no pins, parts or board revision are chosen yet (hw-electronics, #3).
 | `components/control_core/` | Hardware-independent C11 library implementing `docs/control-spec.md` v13.8.1. It builds both as an ESP-IDF component and as a plain CMake library |
 | `components/control_core/include/cc/cc_hal.h` | The HAL contract: the only way the core touches hardware |
 | `test/host/` | Unity host tests, the simulated HAL/world (`sim.c`) and property soaks |
-| `main/` | ESP-IDF esp32s3 skeleton with a **stub HAL that drives nothing** |
+| `main/` | ESP-IDF skeleton (esp32s3 and esp32s31) with a **stub HAL that drives nothing** |
 | `scripts/host-tests.sh`, `scripts/idf-build.sh` | The build and test entry points CI uses |
 | `TRACEABILITY.md` | Map from spec §9.2 to tests, gaps and open questions |
 | `test/mutation/mut.sh` | Mutation check (not in CI): each listed code mutation must be killed by a named test, or survive where documented |
@@ -39,16 +39,21 @@ and hold-up state. `cc_core_tick10()` runs every 10 ms and feeds
 
 ## Build and test
 
-Run these only on builder.mi or in CI. Both use the same pinned image:
-`espressif/idf:v6.1@sha256:81893c71bb5e570088901f21def8684c25cd2a9020281bd01b843a7655edb18c`.
+Run these only on builder.mi or in CI. Images are pinned by digest:
+- host tests and the mutation check: `espressif/idf:v6.1@sha256:81893c71bb5e570088901f21def8684c25cd2a9020281bd01b843a7655edb18c`;
+- the IDF builds, both targets: `espressif/idf:v6.1.1@sha256:2b4f966c37eaedc19542b0637a5f850b2eff9478d8e858192aa0073d92c2dc91`.
+  v6.1.1 is the first release that lists `esp32s31` as a supported target (v6.1: preview only). S31 SoC fixes after v6.1.1 are in v6.2-beta1 and master only; the board-port pin is a later decision (`docs/firmware-mcu-eval.md` §5 on `fw/g2a-s31-eval`).
 
 ```sh
 # from the repo root
 docker run --rm -v "$PWD":/w -w /w espressif/idf:v6.1@sha256:81893c71bb5e570088901f21def8684c25cd2a9020281bd01b843a7655edb18c bash -lc 'bash firmware/scripts/host-tests.sh /w/build-host'
-docker run --rm -v "$PWD":/w -w /w espressif/idf:v6.1@sha256:81893c71bb5e570088901f21def8684c25cd2a9020281bd01b843a7655edb18c bash -lc 'bash firmware/scripts/idf-build.sh'
+docker run --rm -v "$PWD":/w -w /w espressif/idf:v6.1.1@sha256:2b4f966c37eaedc19542b0637a5f850b2eff9478d8e858192aa0073d92c2dc91 bash -lc 'bash firmware/scripts/idf-build.sh esp32s3'
+docker run --rm -v "$PWD":/w -w /w espressif/idf:v6.1.1@sha256:2b4f966c37eaedc19542b0637a5f850b2eff9478d8e858192aa0073d92c2dc91 bash -lc 'bash firmware/scripts/idf-build.sh esp32s31'
 ```
 
-CI is `.github/workflows/firmware.yml`. It runs on every push and every PR, with no path filters, so both jobs (`host-tests`, `idf-build`) always report and can be required checks on main. Actions are pinned to commit SHAs. Reproducibility scope: same image digest and same sources; no claim of bit-for-bit identical binaries between builder.mi and CI.
+Each target builds into `firmware/build-<target>/` with its own `sdkconfig`.
+
+CI is `.github/workflows/firmware.yml`. It runs on every push and every PR, with no path filters, so every job (`host-tests`, `idf-build (esp32s3)`, `idf-build (esp32s31)`) always reports and can be required checks on main. Actions are pinned to commit SHAs. Reproducibility scope: same image digest and same sources; no claim of bit-for-bit identical binaries between builder.mi and CI.
 It uploads these artifacts:
 - the test logs;
 - `thermostat.bin`, `.elf` and `.map`;
@@ -67,7 +72,9 @@ outputs and reads no status, so the core never qualifies sense and never closes 
 Nothing has been flashed so far. Flashing any board needs Stefan's explicit approval for that
 board revision and test setup.
 
-Once a dev board is authorised, flash and recover it as follows, from the CI artifact directory:
+Once a dev board is authorised, flash and recover it as follows, from the CI artifact directory
+of the matching target (`firmware-esp32s3-<sha>` or `firmware-esp32s31-<sha>`; use `--chip esp32s31`
+for the S31):
 
 ```sh
 esptool.py --chip esp32s3 erase_flash                   # recovery: clean slate

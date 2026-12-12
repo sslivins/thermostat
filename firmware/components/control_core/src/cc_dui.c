@@ -1,0 +1,131 @@
+/* Degraded UI and radio rules, interface-contract §11b (see cc_dui.h). */
+#include "cc/cc_dui.h"
+
+#include <math.h>
+#include <string.h>
+
+bool cc_dsess_step(cc_dsess_t *s, bool awake, bool store_ok, float v_store) {
+  if (!awake) s->active = false; /* DU1: ends when the screen sleeps */
+  else if (store_ok && isfinite(v_store) && v_store <= CC_V_RES) s->active = true; /* one level per session */
+  return s->active;
+}
+
+void cc_wake_begin(cc_wake_t *w, cc_ms_t t_en, bool store_ok, float v_store) {
+  memset(w, 0, sizeof(*w));
+  w->active = true;
+  w->t_en = t_en;
+  w->store_low = !(store_ok && isfinite(v_store) && v_store >= CC_BUF_LOW_V);
+}
+
+void cc_wake_poll(cc_wake_t *w, cc_ms_t t_poll, bool read_ok, bool vbr_ok) {
+  /* a poll that completed before the current enable is never used: fresh_one
+   * requires poll_t >= t_en + 100 ms (DU5 "since the current branch enable") */
+  if (!w->active) return;
+  w->have_poll = true;
+  w->poll_t = t_poll;
+  w->poll_v = read_ok && vbr_ok;
+}
+
+void cc_wake_eval(cc_wake_t *w, cc_ms_t now) {
+  if (!w->active) return;
+  const cc_ms_t t = now - w->t_en;
+  if (!w->store_low) {
+    /* at or above BUF_LOW: the 100 ms quiet window alone */
+    if (t >= CC_WAKE_QUIET_MS) w->radio = w->bl_en = true;
+    return;
+  }
+  /* (1)/(2): BL_EN only on a fresh (<= 20 ms) valid VBR_OK = 1 from a poll at
+   * or after 100 ms; once up it stays for the wake */
+  const bool fresh_one = w->have_poll && w->poll_v && w->poll_t - w->t_en >= CC_WAKE_QUIET_MS &&
+                         now - w->poll_t <= CC_WAKE_FRESH_MS;
+  if (fresh_one) w->bl_en = true;
+  /* (1) radio with BL_EN; (2)/(3) the 110 ms timer releases it regardless */
+  if (w->bl_en || t >= CC_WAKE_RADIO_MS) w->radio = true;
+  /* (3) timeout: UI_BR_NOT_READY until BL_EN rises (self-clearing) */
+  if (w->bl_en) w->ui_br_not_ready = false;
+  else if (t >= CC_WAKE_CAP_MS) w->ui_br_not_ready = true;
+}
+
+void cc_rw_init(cc_rw_t *r) { memset(r, 0, sizeof(*r)); }
+
+static const cc_rw_blk_t *rw_at(const cc_rw_t *r, unsigned i) { return &r->b[(r->head + i) % CC_RW_N]; }
+
+cc_rw_verdict_t cc_rw_check(const cc_rw_t *r, cc_us_t t, uint32_t d_us, bool tx, bool single_ppdu, bool degraded,
+                            bool after_shed) {
+  /* every committed block that can share a 200 ms window with [t, t + d):
+   * it ends after t - 200 ms */
+  unsigned blocks = 1, longs = d_us > CC_RW_BLOCK_US ? 1u : 0u;
+  uint64_t total = d_us, tx_total = tx ? d_us : 0;
+  const cc_rw_blk_t *last = NULL;
+  for (unsigned i = 0; i < r->n; i++) {
+    const cc_rw_blk_t *b = rw_at(r, i);
+    if (b->t + (cc_us_t)b->d > t) return CC_RW_ORDER;
+    last = b;
+    if (b->t + (cc_us_t)b->d <= t - CC_RW_WIN_US) continue;
+    blocks++;
+    total += b->d;
+    if (b->tx) tx_total += b->d;
+    if (b->d > CC_RW_BLOCK_US) longs++;
+  }
+  /* the oldest kept block still in the window: older ones may be lost */
+  if (r->n == CC_RW_N && rw_at(r, 0)->t + (cc_us_t)rw_at(r, 0)->d > t - CC_RW_WIN_US) return CC_RW_FULL;
+  /* FW-TX1: no TX within +-5 ms of the U90 enable, in every mode */
+  if (tx && r->u90_set && t < r->u90_at + CC_TX1_U90_GUARD_US && t + (cc_us_t)d_us > r->u90_at - CC_TX1_U90_GUARD_US)
+    return CC_RW_U90;
+  if (tx_total > CC_TX1_MAX_US) return CC_RW_TX_DUTY; /* FW-TX1: always */
+  if (!degraded) return CC_RW_OK;
+  if (after_shed) {
+    /* DU9: one 5 ms block per 400 ms for the rest of the session */
+    if (d_us > CC_RW_REP_US) return CC_RW_REP;
+    if (last && t - last->t < CC_RW_REP_PERIOD_US) return CC_RW_REP;
+    return CC_RW_OK;
+  }
+  if (d_us > CC_RW_LONG_US || (d_us > CC_RW_BLOCK_US && !single_ppdu) || longs > 1) return CC_RW_LONG;
+  if (blocks > CC_RW_MAX_BLOCKS) return CC_RW_BLOCKS;
+  if (total > CC_RW_TOTAL_US) return CC_RW_TOTAL;
+  if (last && last->t + (cc_us_t)last->d > t - CC_RW_WIN_US && t - last->t < CC_RW_SPACING_US) return CC_RW_SPACING;
+  return CC_RW_OK;
+}
+
+void cc_rw_commit(cc_rw_t *r, cc_us_t t, uint32_t d_us, bool tx) {
+  if (r->n == CC_RW_N) {
+    r->head = (uint8_t)((r->head + 1) % CC_RW_N);
+    r->n--;
+  }
+  cc_rw_blk_t *b = &r->b[(r->head + r->n) % CC_RW_N];
+  b->t = t;
+  b->d = d_us;
+  b->tx = tx;
+  r->n++;
+}
+
+bool cc_rw_u90_check(const cc_rw_t *r, cc_us_t t) {
+  for (unsigned i = 0; i < r->n; i++) {
+    const cc_rw_blk_t *b = rw_at(r, i);
+    if (b->tx && b->t < t + CC_TX1_U90_GUARD_US && b->t + (cc_us_t)b->d > t - CC_TX1_U90_GUARD_US) return false;
+  }
+  return true;
+}
+
+void cc_rw_u90_commit(cc_rw_t *r, cc_us_t t) {
+  r->u90_set = true;
+  r->u90_at = t;
+}
+
+void cc_rearm_init(cc_rearm_t *a) {
+  a->ll_ok_since = CC_NEVER;
+  a->last_pulse = CC_NEVER;
+}
+
+bool cc_rearm_step(cc_rearm_t *a, cc_ms_t now, bool ll_ok_valid, bool ll_ok, bool st_ok, bool shed) {
+  if (!ll_ok_valid || !ll_ok) {
+    a->ll_ok_since = CC_NEVER;
+    return false;
+  }
+  if (a->ll_ok_since == CC_NEVER) a->ll_ok_since = now;
+  if (!st_ok || !shed) return false;
+  if (now - a->ll_ok_since < CC_REARM_LL_MS) return false;
+  if (a->last_pulse != CC_NEVER && now - a->last_pulse < CC_TICK10_MS) return false; /* one pulse per poll */
+  a->last_pulse = now;
+  return true;
+}

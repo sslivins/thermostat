@@ -1634,6 +1634,7 @@ static bool heat_wanted(const cc_core_t *c, const cc_in_t *in) {
 static bool hom_stop_veto(const cc_core_t *c) {
   if (c->power != CC_POWER_OK) return true;
   if (c->user.control == CC_CONTROL_COMMISSIONING || c->cfg_reclose_pending) return true;
+  if (!c->cell_keep) return true; /* §11c: existing outputs open */
   if (!c->tc_valid && !(c->tf_valid && c->frost.state == CC_FROST_ACTIVE)) return true;
   return false;
 }
@@ -1963,7 +1964,9 @@ static void master_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
       open_master(c, CC_MOPEN_FAULT, CC_CAUSE_NONE);
     }
     if (c->master == CC_M_OPEN && c->cl == CC_CL_IDLE) {
-      if (heat_wanted(c, in) && !hom_veto(c, false) && !power_lost) {
+      /* §11c HU3/HU9: a heat_on_master close is a new call; it starts only
+       * with cell_admit (a close already running is not vetoed by it) */
+      if (heat_wanted(c, in) && c->cell_admit && !hom_veto(c, false) && !power_lost) {
         const cc_ms_t wend = c->ch[CC_W1].origin + min_off(c, CC_W1);
         if (c->now >= wend) c->ctype = CC_CT_HEAT_ON_MASTER;
         else return;
@@ -2554,7 +2557,8 @@ static cc_reason_t prereq(cc_core_t *c, cc_ch_t ch, cc_ms_t *rem, const cc_in_t 
   cc_chan_t *h = &c->ch[ch];
   *rem = 0;
   const bool pw_ok = c->power == CC_POWER_OK || c->power == CC_POWER_DC_INJECTED || c->power == CC_POWER_LOW;
-  if (c->user.control != CC_CONTROL_NORMAL || c->cfg_reclose_pending || !pw_ok || !c->selftest_passed)
+  if (c->user.control != CC_CONTROL_NORMAL || c->cfg_reclose_pending || !pw_ok || !c->selftest_passed ||
+      !c->cell_admit) /* §11c HU1/HU3/HU9: a new call needs READY and no degraded session */
     return CC_R_NOT_READY;
   if (!c->cfg.configured[ch] || h->faulted || all_scope_fault(c) || c->gate.k[ch].in_k) return CC_R_FAULT;
   if (c->power == CC_POWER_LOW) return CC_R_NO_AC;
@@ -2694,7 +2698,7 @@ static void call_update(cc_core_t *c, cc_ch_t ch, const cc_in_t *in) {
         h->adm_cause = CC_ADM_CHECK;
         h->remaining_ms = 0;
       }
-      if (h->want && (c->cfg_reclose_pending || c->user.control == CC_CONTROL_COMMISSIONING)) {
+      if (h->want && (c->cfg_reclose_pending || c->user.control == CC_CONTROL_COMMISSIONING || !c->cell_admit)) {
         h->reason = CC_R_NOT_READY;
         h->remaining_ms = 0;
       }
@@ -2882,6 +2886,16 @@ static void protect_step(cc_core_t *c, const cc_in_t *in) {
     protective_stop(c, CC_G, CC_R_NOT_READY);
     if (w->drv) protective_stop(c, CC_W1, CC_R_NOT_READY);
   }
+  /* §11c HU4/HU6/HU7/HU13: existing outputs open (heat_on_master through
+   * hom_stop_veto). Not in `lost`: the cell then runs the hold-up (MODE = 1,
+   * every sample MODE-invalid, HU2) and HOLD_TRIP = MODE clears ARM in
+   * hardware (HU7); the open is taken at the return if still due. */
+  if (!c->cell_keep && c->power != CC_POWER_LOST && c->power != CC_POWER_SHUTDOWN) {
+    protective_stop(c, CC_Y1, CC_R_NOT_READY);
+    protective_stop(c, CC_W1, CC_R_NOT_READY);
+    protective_stop(c, CC_G, CC_R_NOT_READY);
+    c->g_for_y1 = false;
+  }
   /* external Y1 ending count: one per new classification (finding 2), never
    * per step, so a stalled sense task cannot count a stale reading */
   if (y->external) {
@@ -3039,6 +3053,9 @@ void cc_core_step(cc_core_t *c, const cc_in_t *in) {
   c->win_new = frame_acceptable(c, in, c->now);
   c->tc_valid = in->t_ctrl_valid;
   c->tf_valid = in->t_frost_valid;
+  /* §11c: existing outputs open implies no new call either */
+  c->cell_keep = in->cell_keep;
+  c->cell_admit = in->cell_admit && in->cell_keep;
   if (c->full_tick_next) {
     c->full_tick_next = false;
     c->full_tick_req = true;

@@ -76,6 +76,13 @@ typedef struct {
   /* hold-up / last gasp */
   float c_est, cell_ntc_c;
   bool holdup_ready, holdup_degraded;
+  /* Interface-contract §11c (cc_holdup): cell_admit = a new call may be
+   * admitted (READY, valid HU5 cross-check, no degraded-awake session; HU3,
+   * HU9/DU2); cell_keep = existing outputs may stay (false after an
+   * HU4/HU6/HU7/HU13 open until READY). Both false (zero) is the safe
+   * default: no new call and existing outputs open. The board port also
+   * ANDs the H-RS-ST level (cc_rsst_ok) into both (control-spec.md §6). */
+  bool cell_admit, cell_keep;
   bool flash_busy, persist_busy, ha_session_open, ha_busy, ntfy_enabled, ntfy_busy;
   /* the board port has an internal error pending (task fault, queue
    * overflow, failed peripheral call): no kick (§1.3) */
@@ -210,6 +217,8 @@ typedef struct {
    * it, so a late step (a blocking flash op) eats into the bound */
   cc_ms_t ac_evid_at;
   bool ac_hold, f_ac_incons;
+  /* §11c (cc_holdup) levels from this step's input (cc_in_t) */
+  bool cell_admit, cell_keep;
   /* Q-FW-49/51/52 (HU12): the PFB_OK cross-check monitor, fed every
    * half-cycle (cc_core_half) and polled every 10 ms (cc_core_tick10) */
   cc_pfb_t pfb;

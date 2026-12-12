@@ -13,5 +13,8 @@
 #include "cc/cc_climate.h"
 #include "cc/cc_core.h"
 #include "cc/cc_render.h"
+#include "cc/cc_holdup.h"
+#include "cc/cc_dui.h"
+#include "cc/cc_rsst.h"
 
 #endif

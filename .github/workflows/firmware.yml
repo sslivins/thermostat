@@ -10,7 +10,12 @@ on:
 permissions:
   contents: read
 
-# Both jobs pin the same image, by digest, that builder.mi uses: espressif/idf:v6.1.
+# Images are pinned by digest. Host tests (and the mutation runs on builder.mi)
+# stay on espressif/idf:v6.1. The IDF builds use espressif/idf:v6.1.1, the
+# first release with esp32s31 as a supported (not preview) target; both
+# targets build on the same image. S31 SoC fixes after v6.1.1 are only in
+# v6.2-beta1 / master: the board-port image pin is a later decision
+# (docs/firmware-mcu-eval.md §5).
 jobs:
   host-tests:
     runs-on: ubuntu-24.04
@@ -33,27 +38,31 @@ jobs:
   idf-build:
     runs-on: ubuntu-24.04
     container:
-      image: espressif/idf:v6.1@sha256:81893c71bb5e570088901f21def8684c25cd2a9020281bd01b843a7655edb18c
+      image: espressif/idf:v6.1.1@sha256:2b4f966c37eaedc19542b0637a5f850b2eff9478d8e858192aa0073d92c2dc91
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [esp32s3, esp32s31]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: Build esp32s3 skeleton
+      - name: Build ${{ matrix.target }} skeleton
         shell: bash
         run: |
           set -o pipefail
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          bash firmware/scripts/idf-build.sh 2>&1 | tee idf-build.log
+          bash firmware/scripts/idf-build.sh ${{ matrix.target }} 2>&1 | tee idf-build-${{ matrix.target }}.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: firmware-esp32s3-${{ github.sha }}
+          name: firmware-${{ matrix.target }}-${{ github.sha }}
           path: |
-            idf-build.log
-            firmware/build/thermostat.bin
-            firmware/build/thermostat.elf
-            firmware/build/thermostat.map
-            firmware/build/bootloader/bootloader.bin
-            firmware/build/partition_table/partition-table.bin
-            firmware/build/flasher_args.json
-            firmware/build/sha256sums.txt
-            firmware/sdkconfig
+            idf-build-${{ matrix.target }}.log
+            firmware/build-${{ matrix.target }}/thermostat.bin
+            firmware/build-${{ matrix.target }}/thermostat.elf
+            firmware/build-${{ matrix.target }}/thermostat.map
+            firmware/build-${{ matrix.target }}/bootloader/bootloader.bin
+            firmware/build-${{ matrix.target }}/partition_table/partition-table.bin
+            firmware/build-${{ matrix.target }}/flasher_args.json
+            firmware/build-${{ matrix.target }}/sha256sums.txt
+            firmware/build-${{ matrix.target }}/sdkconfig

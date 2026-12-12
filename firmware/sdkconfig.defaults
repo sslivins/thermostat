@@ -1,4 +1,4 @@
-CONFIG_IDF_TARGET="esp32s3"
+# No CONFIG_IDF_TARGET: scripts/idf-build.sh sets the target (esp32s3, esp32s31).
 # Task watchdog stays on; the external WDT (power §5.6) is the board's.
 CONFIG_ESP_TASK_WDT_EN=y
 CONFIG_ESP_TASK_WDT_PANIC=y

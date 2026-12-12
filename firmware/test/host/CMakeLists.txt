@@ -46,6 +46,9 @@ set(CC_TESTS
   test_review2
   test_review3
   test_property
+  test_holdup
+  test_dui
+  test_rsst
 )
 foreach(t ${CC_TESTS})
   add_executable(${t} ${t}.c)

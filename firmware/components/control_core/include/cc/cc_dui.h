@@ -1,0 +1,138 @@
+/*
+ * Degraded UI and radio rules: interface-contract §11b DU1, DU2, DU3, DU5,
+ * DU8, DU9 and §11 FW-TX1 (v0.8l, hw/g2a-parts @ f62f5a9). Pure: no HAL,
+ * no clock of its own. firmware/docs/control-spec.md §4 restates them.
+ *
+ * - Session (DU1/DU2): screen awake and the measured CH13 V_STORE <= V_RES;
+ *   one level per session, ends only when the screen sleeps. While active
+ *   the board holds CHG_INH and UI_CHG_INH, fixes the backlight at
+ *   CC_BL_DEG_MA and the control core admits no new call (cc_hu_in_t
+ *   degraded).
+ * - Wake (DU5, FW-L5-WAKE): from the branch enable; VBR_OK counts only from
+ *   a completed poll <= 20 ms old with no read error since that enable.
+ * - Radio window (DU3 FW-L5-RADIO, DU9 FW-L5-REP, FW-TX1): an admission
+ *   check for each radio-active block before it starts, against the
+ *   committed history. Every block that can share a sliding 200 ms window
+ *   with the candidate is counted in full (conservative on airtime, exact on
+ *   the block count and spacing).
+ * - Re-arm (DU8, FW-L5-REARM): a BL_EN low pulse once LL_OK has been high
+ *   for 100 ms with LL_SHED set.
+ */
+#ifndef CC_DUI_H
+#define CC_DUI_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "cc/cc_types.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef int64_t cc_us_t;
+
+#define CC_V_RES 1.06f      /* DU1: CH13 V_STORE (measured) */
+#define CC_BUF_LOW_V 1.10f  /* DU5: CH13 threshold for the wake cases */
+#define CC_BL_DEG_MA 11.8f  /* DU1: BL_DEG_MA, 45 cd/m2 */
+#define CC_BL_DEG_CDM2 45
+
+#define CC_WAKE_QUIET_MS 100   /* DU5: no BL_EN and no radio before */
+#define CC_WAKE_RADIO_MS 110   /* DU5 (2): radio-release timer */
+#define CC_WAKE_CAP_MS 150     /* DU5 (3): timeout / cap */
+#define CC_WAKE_FRESH_MS 20    /* DU5: a VBR_OK sample is valid <= 20 ms after its poll */
+
+#define CC_RW_WIN_US 200000    /* DU3 / FW-TX1 sliding window */
+#define CC_RW_TOTAL_US 10000   /* DU3: <= 10 ms radio-active per window */
+#define CC_RW_MAX_BLOCKS 2     /* DU3 */
+#define CC_RW_SPACING_US 50000 /* DU3: block starts >= 50 ms apart */
+#define CC_RW_BLOCK_US 5000    /* DU3: each block <= 5 ms ... */
+#define CC_RW_LONG_US 6000     /* ... except one single PPDU <= 6 ms per window (H-L5c interim) */
+#define CC_RW_REP_US 5000      /* DU9: one 5 ms block ... */
+#define CC_RW_REP_PERIOD_US 400000 /* ... per 400 ms */
+#define CC_TX1_MAX_US 10000    /* FW-TX1: TX airtime <= 5 % of 200 ms */
+#define CC_TX1_U90_GUARD_US 5000 /* FW-TX1: U90 enable not within +-5 ms of TX */
+#define CC_RW_N 32             /* history depth; a full in-window history refuses */
+
+#define CC_REARM_LL_MS 100     /* DU8: LL_OK high 100 ms */
+#define CC_REARM_DEADLINE_MS 150 /* DU8: pulse within 150 ms of LL_OK rising */
+
+/* ---- DU1 / DU2 session ---- */
+typedef struct {
+  bool active;
+} cc_dsess_t;
+/* store_ok: the CH13 reading is a valid conversion. An invalid reading does
+ * not start a session (control-spec.md §4.1). Returns the session state. */
+bool cc_dsess_step(cc_dsess_t *s, bool awake, bool store_ok, float v_store);
+
+/* ---- DU5 wake ---- */
+typedef struct {
+  bool active, store_low;
+  cc_ms_t t_en;
+  bool have_poll, poll_v; /* poll_v: the poll read without error and VBR_OK = 1 */
+  cc_ms_t poll_t;
+  bool radio, bl_en, ui_br_not_ready;
+} cc_wake_t;
+/* A branch enable (each wake; an MCU reset restarts from the next enable).
+ * No VBR_OK value survives it. A store reading that is not valid counts as
+ * below BUF_LOW. */
+void cc_wake_begin(cc_wake_t *w, cc_ms_t t_en, bool store_ok, float v_store);
+/* A completed 10 ms 165 poll at t_poll. */
+void cc_wake_poll(cc_wake_t *w, cc_ms_t t_poll, bool read_ok, bool vbr_ok);
+/* Evaluate at now (every poll and at the 110 ms timer). */
+void cc_wake_eval(cc_wake_t *w, cc_ms_t now);
+
+/* ---- DU3 / DU9 / FW-TX1 radio window ---- */
+typedef enum {
+  CC_RW_OK = 0,
+  CC_RW_TX_DUTY, /* FW-TX1 */
+  CC_RW_TOTAL,   /* DU3 10 ms */
+  CC_RW_BLOCKS,  /* DU3 2 blocks */
+  CC_RW_SPACING, /* DU3 50 ms */
+  CC_RW_LONG,    /* DU3 5 ms / one 6 ms PPDU */
+  CC_RW_REP,     /* DU9 */
+  CC_RW_FULL,    /* history full inside the window */
+  CC_RW_ORDER,   /* the candidate starts before a committed block ends */
+  CC_RW_U90,     /* FW-TX1: TX within +-5 ms of the U90 enable */
+} cc_rw_verdict_t;
+typedef struct {
+  cc_us_t t;
+  uint32_t d;
+  bool tx;
+} cc_rw_blk_t;
+typedef struct {
+  cc_rw_blk_t b[CC_RW_N];
+  uint8_t n, head; /* head: index of the oldest */
+  bool u90_set;     /* a U90 enable has been committed */
+  cc_us_t u90_at;   /* the latest U90 enable */
+} cc_rw_t;
+void cc_rw_init(cc_rw_t *r);
+/* A radio-active block [t, t + d) (TX, RX, scan or beacon listen; tx: it
+ * transmits). degraded: a DU1 session is active (DU3 applies); after_shed:
+ * a shed occurred in this session (DU9). single_ppdu: the block is one
+ * PPDU (the only form that may exceed 5 ms). */
+cc_rw_verdict_t cc_rw_check(const cc_rw_t *r, cc_us_t t, uint32_t d_us, bool tx, bool single_ppdu, bool degraded,
+                            bool after_shed);
+void cc_rw_commit(cc_rw_t *r, cc_us_t t, uint32_t d_us, bool tx);
+/* FW-TX1 (contract §11 line cap): the U90 branch enable is not within +-5 ms
+ * of TX, in every mode. cc_rw_u90_check: may U90 be enabled at t (no
+ * committed TX block within 5 ms of t)? cc_rw_u90_commit records the enable;
+ * cc_rw_check then refuses a TX block within 5 ms of it (CC_RW_U90). */
+bool cc_rw_u90_check(const cc_rw_t *r, cc_us_t t);
+void cc_rw_u90_commit(cc_rw_t *r, cc_us_t t);
+
+/* ---- DU8 re-arm ---- */
+typedef struct {
+  cc_ms_t ll_ok_since; /* CC_NEVER: LL_OK low or unknown */
+  cc_ms_t last_pulse;
+} cc_rearm_t;
+void cc_rearm_init(cc_rearm_t *a);
+/* One 10 ms poll: ll_ok_valid/ll_ok the LL_OK level (control-spec.md §4.5,
+ * Q-FW-56), st_ok/shed the 165 LL_SHED bit. Returns true when the board
+ * issues the BL_EN low pulse (<= 20 us, EN gap <= 1 ms) at this poll. */
+bool cc_rearm_step(cc_rearm_t *a, cc_ms_t now, bool ll_ok_valid, bool ll_ok, bool st_ok, bool shed);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

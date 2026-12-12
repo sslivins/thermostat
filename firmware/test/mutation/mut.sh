@@ -72,7 +72,8 @@ run() {
       bad=1
       return
     fi
-    out="$("$work/build/$s" 2>&1)"
+    # A hang is a harness result (crashed, rc 124), never a kill.
+    out="$(timeout "${MUT_SUITE_TIMEOUT:-600}" "$work/build/$s" 2>&1)"
     rc=$?
     if ! grep -qE '^[0-9]+ Tests [0-9]+ Failures' <<<"$out"; then
       if grep -qE 'runtime error|ERROR: AddressSanitizer' <<<"$out"; then
@@ -81,6 +82,7 @@ run() {
         grep -m2 -E 'runtime error|ERROR: AddressSanitizer' <<<"$out" | sed "s/^/  $name: /"
       else
         crashed=$((crashed + 1))
+        if [ "$rc" -eq 124 ]; then echo "  $name: $s timed out (no Unity summary)"; fi
         echo "  $name: $s crashed (rc=$rc, no Unity summary, no sanitizer report)"
       fi
     elif grep -q ':FAIL' <<<"$out"; then
@@ -823,6 +825,114 @@ run M_q53_wfail_2 killed cc_core.c \
 run M_q53_installer_clear_keeps_set killed cc_core.c \
   's#if (c->rtc_pending) rtc_word(c, CC_RTC_LATCH_CLEAR);#(void)0;#' \
   test_review3
+# ---- contract v0.8l §11c hold-up cell (cc_holdup, control-spec.md §3) ----
+hu=../include/cc/cc_holdup.h
+run M_hu3_ready_v killed $hu 's#define CC_HU_READY_V 2.420f#define CC_HU_READY_V 2.419f#' test_holdup
+run M_hu3_admit_n2 killed $hu 's#define CC_HU_ADMIT_N 3#define CC_HU_ADMIT_N 2#' test_holdup
+run M_hu3_dwell_strict killed cc_holdup.c 's#now - h->inh_at >= CC_HU_ADMIT_DWELL_MS#now - h->inh_at > CC_HU_ADMIT_DWELL_MS#' test_holdup
+run M_hu3_no_xc killed cc_holdup.c 's#h->state == CC_HU_NOT_READY \&\& h->xc_valid \&\&#h->state == CC_HU_NOT_READY \&\&#' test_holdup
+run M_hu3_retry_now killed cc_holdup.c 's#      h->admit_retry_at = now + CC_HU_RETRY_MS;#      h->admit_retry_at = now;#' test_holdup
+run M_hu4_floor_lo killed $hu 's#define CC_HU_RUN_FLOOR_V 2.338f#define CC_HU_RUN_FLOOR_V 2.337f#' test_holdup
+run M_hu4_floor_hi killed $hu 's#define CC_HU_RUN_FLOOR_V 2.338f#define CC_HU_RUN_FLOOR_V 2.339f#' test_holdup
+run M_hu4_no_open killed cc_holdup.c 's#open_outputs(h, CC_HU_OPEN_FLOOR);#(void)0;#' test_holdup
+run M_hu6_range_hi killed $hu 's#define CC_HU_RANGE_MAX_V 2.63f#define CC_HU_RANGE_MAX_V 2.64f#' test_holdup
+run M_hu6_range_lo killed $hu 's#define CC_HU_RANGE_MAX_V 2.63f#define CC_HU_RANGE_MAX_V 2.62f#' test_holdup
+run M_hu6_range_neg killed cc_holdup.c 's#isfinite(v) \&\& v >= 0.0f \&\& v <=#isfinite(v) \&\& v <=#' test_holdup
+run M_hu6_stale_ge killed cc_holdup.c 's#if (now - ref > CC_HU_STALE_MS)#if (now - ref >= CC_HU_STALE_MS)#' test_holdup
+run M_hu6_stale_off killed cc_holdup.c 's#open_outputs(h, CC_HU_OPEN_STALE);#(void)0;#' test_holdup
+run M_hu6_readfail_not_failsafe killed cc_holdup.c 's#  if (!(in->st_ok \&\& in->mode)) {#  if (in->st_ok \&\& !in->mode) {#' test_holdup
+run M_hu6_m1_ignored killed cc_holdup.c 's#if (in->st_ok \&\& in->mode) h->m1_at = now;#(void)0;#' test_holdup
+run M_hu2_settle_strict killed cc_holdup.c 's#now - h->mode0_since >= CC_HU_MODE_SETTLE_MS#now - h->mode0_since > CC_HU_MODE_SETTLE_MS#' test_holdup
+run M_hu2_settle_90 killed $hu 's#define CC_HU_MODE_SETTLE_MS 100#define CC_HU_MODE_SETTLE_MS 90#' test_holdup
+run M_hu2_readfail_keeps_settle killed cc_holdup.c 's#^    h->mode0_since = CC_NEVER;$#    (void)0;#' test_holdup
+run M_hu7_off killed cc_holdup.c 's#open_outputs(h, CC_HU_OPEN_MODE);#(void)0;#' test_holdup
+run M_hu5_dv_hi killed $hu 's#define CC_HU_XC_MAX_DV 0.060f#define CC_HU_XC_MAX_DV 0.065f#' test_holdup
+run M_hu5_dv_lo killed $hu 's#define CC_HU_XC_MAX_DV 0.060f#define CC_HU_XC_MAX_DV 0.058f#' test_holdup
+run M_hu5_pair_hi killed $hu 's#define CC_HU_XC_PAIR_MAX_US 1000#define CC_HU_XC_PAIR_MAX_US 1001#' test_holdup
+run M_hu5_pair_lo killed $hu 's#define CC_HU_XC_PAIR_MAX_US 1000#define CC_HU_XC_PAIR_MAX_US 999#' test_holdup
+run M_hu5_vsup_range killed cc_holdup.c 's#in_range(in->v_sup) \&\& fabsf#fabsf#' test_holdup
+run M_hu5_scan_err killed cc_holdup.c 's#const bool pass = in->scan_ok \&\& in->pair_dt_us#const bool pass = in->pair_dt_us#' test_holdup
+run M_hu5_needs_qc killed cc_holdup.c 's#const bool qc_closed = !h->chg_inh \&\& in->st_ok#const bool qc_closed = in->st_ok#' test_holdup
+run M_hu5_three_attempts killed cc_holdup.c 's#} else if (++h->xc_fails >= 2) {#} else if (++h->xc_fails >= 3) {#' test_holdup
+run M_hu5_retry_gap killed cc_holdup.c 's#now - h->xc_fail_at >= CC_HU_XC_RETRY_GAP_MS#now - h->xc_fail_at >= 10#' test_holdup
+run M_hu5_retry_window killed cc_holdup.c 's#now - h->xc_fail_at > CC_HU_XC_RETRY_MAX_MS) h->xc_fails = 0;#now - h->xc_fail_at > CC_HU_XC_RETRY_MAX_MS) (void)0;#' test_holdup
+run M_hu5_age_off killed cc_holdup.c 's#now - h->xc_at >= CC_HU_XC_AGE_MS) xc_expire(h, now);#now - h->xc_at >= CC_HU_XC_AGE_MS) (void)0;#' test_holdup
+run M_hu5_mode_no_expiry killed cc_holdup.c 's#^      xc_expire(h, now);$#      (void)0;#' test_holdup
+run M_hu13_deadline_late killed cc_holdup.c 's#now - h->origin >= CC_HU_XC_DEADLINE_MS#now - h->origin >= CC_HU_XC_DEADLINE_MS + 10#' test_holdup
+run M_hu13_origin_moves killed cc_holdup.c 's#  if (h->xc_valid) {#  {#; s#    if (h->origin == CC_NEVER) h->origin = now;#    h->origin = now;#' test_holdup
+run M_hu13_cause_never_blocked killed cc_holdup.c 's#h->cause = blocked ? CC_XC_BLOCKED_INH : CC_XC_EXPIRED;#h->cause = CC_XC_EXPIRED;#' test_holdup
+run M_hu13_shed_not_blocking killed cc_holdup.c 's#(in->low_line \&\& h->state == CC_HU_READY) || (in->st_ok \&\& in->shed);#(in->low_line \&\& h->state == CC_HU_READY);#' test_holdup
+run M_hu13_fail_retry_now killed cc_holdup.c 's#h->xc_retry_at = now + CC_HU_RETRY_MS;#h->xc_retry_at = now;#' test_holdup
+run M_hu13f_no_reset_cause killed cc_holdup.c 's#h->cause = CC_XC_RESET;#h->cause = CC_XC_NONE;#' test_holdup
+run M_hu14_cause_kept killed cc_holdup.c 's#h->cause = CC_XC_NONE; /#(void)0; /#' test_holdup
+run M_hu10_period killed cc_holdup.c 's#now - h->avail_at >= CC_HU_AVAIL_START_MS#now - h->avail_at >= CC_HU_AVAIL_START_MS + 1200#' test_holdup
+run M_hu10_low_ignored killed cc_holdup.c 's#      h->state = CC_HU_NOT_READY; /#      (void)0; /#' test_holdup
+run M_hu9_degraded_admits killed cc_holdup.c 's#out->admit = out->ready \&\& h->xc_valid \&\& !in->degraded;#out->admit = out->ready \&\& h->xc_valid;#' test_holdup
+run M_hu9_degraded_no_inh killed cc_holdup.c 's#const bool inh = in->degraded || #const bool inh = #' test_holdup
+run M_hu11_ll_no_inh killed cc_holdup.c 's#const bool inh = in->degraded || (in->low_line \&\& h->state == CC_HU_READY) || #const bool inh = in->degraded || #' test_holdup
+run M_hu11_enter_v killed $hu 's#define CC_LL_ENTER_V 17.0f#define CC_LL_ENTER_V 16.9f#' test_holdup
+run M_hu11_exit_v killed $hu 's#define CC_LL_EXIT_V 17.4f#define CC_LL_EXIT_V 17.5f#' test_holdup
+run M_hu11_enter_ms killed $hu 's#define CC_LL_ENTER_MS 1000#define CC_LL_ENTER_MS 1100#' test_holdup
+run M_hu11_exit_ms killed $hu 's#define CC_LL_EXIT_MS 10000#define CC_LL_EXIT_MS 10100#' test_holdup
+# ---- §11b degraded UI and radio (cc_dui, control-spec.md §4) ----
+du=../include/cc/cc_dui.h
+run M_du1_vres killed $du 's#define CC_V_RES 1.06f#define CC_V_RES 1.07f#' test_dui
+run M_du1_no_end killed cc_dui.c 's#if (!awake) s->active = false;#if (!awake \&\& 0) s->active = false;#' test_dui
+run M_du5_radio_late killed cc_dui.c 's#t >= CC_WAKE_RADIO_MS#t >= CC_WAKE_RADIO_MS + 10#' test_dui
+run M_du5_cap_late killed cc_dui.c 's#t >= CC_WAKE_CAP_MS#t >= CC_WAKE_CAP_MS + 10#' test_dui
+run M_du5_fresh_21 killed cc_dui.c 's#now - w->poll_t <= CC_WAKE_FRESH_MS#now - w->poll_t <= CC_WAKE_FRESH_MS + 1#' test_dui
+run M_du5_early_poll killed cc_dui.c 's# \&\& w->poll_t - w->t_en >= CC_WAKE_QUIET_MS##' test_dui
+run M_du5_read_err_ok killed cc_dui.c 's#w->poll_v = read_ok \&\& vbr_ok;#w->poll_v = vbr_ok;#' test_dui
+run M_du5_invalid_store_ok killed cc_dui.c 's#w->store_low = !(store_ok \&\& #w->store_low = !((store_ok || 1) \&\& #' test_dui
+run M_du5_quiet_off killed cc_dui.c 's#if (t >= CC_WAKE_QUIET_MS) w->radio#if (t >= 0) w->radio#' test_dui
+run M_du5_ui_sticky killed cc_dui.c 's#if (w->bl_en) w->ui_br_not_ready = false;#if (0) w->ui_br_not_ready = false;#' test_dui
+run M_du3_total killed $du 's#define CC_RW_TOTAL_US 10000#define CC_RW_TOTAL_US 11000#' test_dui
+run M_du3_blocks killed $du 's#define CC_RW_MAX_BLOCKS 2#define CC_RW_MAX_BLOCKS 3#' test_dui
+run M_du3_spacing killed $du 's#define CC_RW_SPACING_US 50000#define CC_RW_SPACING_US 49999#' test_dui
+run M_du3_block killed $du 's#define CC_RW_BLOCK_US 5000#define CC_RW_BLOCK_US 5001#' test_dui
+run M_du3_long killed $du 's#define CC_RW_LONG_US 6000#define CC_RW_LONG_US 6001#' test_dui
+run M_du3_win killed $du 's#define CC_RW_WIN_US 200000#define CC_RW_WIN_US 199000#' test_dui
+run M_du3_two_longs killed cc_dui.c 's# || longs > 1) return CC_RW_LONG;#) return CC_RW_LONG;#' test_dui
+run M_du3_multi_ppdu_long killed cc_dui.c 's#(d_us > CC_RW_BLOCK_US \&\& !single_ppdu)#(d_us > CC_RW_BLOCK_US \&\& !single_ppdu \&\& 0)#' test_dui
+run M_du3_always_off killed cc_dui.c 's#if (!degraded) return CC_RW_OK;#if (!degraded || 1) return CC_RW_OK;#' test_dui
+run M_du3_ungated killed cc_dui.c 's#if (!degraded) return CC_RW_OK;#(void)degraded;#' test_dui
+run M_du3_full_off killed cc_dui.c 's#if (r->n == CC_RW_N \&\& rw_at#if (0 \&\& rw_at#' test_dui
+run M_du3_order_off killed cc_dui.c 's#if (b->t + (cc_us_t)b->d > t) return CC_RW_ORDER;#(void)0;#' test_dui
+run M_tx1_max killed $du 's#define CC_TX1_MAX_US 10000#define CC_TX1_MAX_US 10001#' test_dui
+run M_tx1_degraded_only killed cc_dui.c 's#if (tx_total > CC_TX1_MAX_US)#if (degraded \&\& tx_total > CC_TX1_MAX_US)#' test_dui
+run M_tx1_rx_counts killed cc_dui.c 's#if (b->tx) tx_total += b->d;#tx_total += b->d;#' test_dui
+run M_du9_len killed cc_dui.c 's#if (d_us > CC_RW_REP_US) return CC_RW_REP;#(void)0;#' test_dui
+run M_du9_period killed cc_dui.c 's#if (last \&\& t - last->t < CC_RW_REP_PERIOD_US) return CC_RW_REP;#(void)0;#' test_dui
+run M_du8_early killed cc_dui.c 's#now - a->ll_ok_since < CC_REARM_LL_MS#now - a->ll_ok_since < CC_REARM_LL_MS - 10#' test_dui
+run M_du8_no_shed killed cc_dui.c 's#if (!st_ok || !shed) return false;#if (!st_ok || (!shed \&\& 0)) return false;#' test_dui
+run M_du8_every_call killed cc_dui.c 's#now - a->last_pulse < CC_TICK10_MS) return false;#now - a->last_pulse < 0) return false;#' test_dui
+# ---- core integration of admit / keep (control-spec.md §3.4) ----
+run M_cell_prereq_off killed cc_core.c 's#^      !c->cell_admit) /#      0) /#' test_review3
+run M_cell_keep_stop_off killed cc_core.c 's#if (!c->cell_keep \&\& c->power != CC_POWER_LOST#if (0 \&\& c->power != CC_POWER_LOST#' test_review3
+run M_cell_keep_in_lost killed cc_core.c 's#if (!c->cell_keep \&\& c->power != CC_POWER_LOST \&\& c->power != CC_POWER_SHUTDOWN)#if (!c->cell_keep)#' test_review3
+run M_cell_hom_veto_off killed cc_core.c 's#if (!c->cell_keep) return true;#(void)0;#' test_review3
+run M_cell_hom_start_ungated killed cc_core.c 's#heat_wanted(c, in) \&\& c->cell_admit \&\& !hom_veto#heat_wanted(c, in) \&\& !hom_veto#' test_review3
+run M_cell_admit_ignores_keep killed cc_core.c 's#c->cell_admit = in->cell_admit \&\& in->cell_keep;#c->cell_admit = in->cell_admit;#' test_review3
+# ---- LOWPK retune 14.5 VAC (control-spec.md §2.1) ----
+run M_lowpk_no_ac_16 killed ../include/cc/cc_types.h 's#define CC_V_AC_NO_AC 14.5f#define CC_V_AC_NO_AC 16.0f#' test_review3
+run M_lowpk_sense_lo_15 killed ../include/cc/cc_types.h 's#define CC_V_AC_SENSE_LO 13.5f#define CC_V_AC_SENSE_LO 15.0f#' test_review3
+# control-spec.md §2.3: PFB_OK = 0 is a loss for the boot proof (Q-FW-49)
+run M_wdp_pfb_loss_ignored killed cc_wdproof.c 's#return st->ac_fail || !st->pfb_ok; }#return st->ac_fail; }#' test_wdproof
+run M_wdp_pfb_step4_ignored killed cc_wdproof.c 's#st.acf_seen || !st.pfb_ok) {#st.acf_seen) {#' test_wdproof
+# FW-TX1: U90 enable not within +-5 ms of TX
+run M_tx1_u90_tx_ignored killed cc_dui.c 's#    return CC_RW_U90;#    return CC_RW_OK;#' test_dui
+run M_tx1_u90_check_true killed cc_dui.c 's#d > t - CC_TX1_U90_GUARD_US) return false;#d > t - CC_TX1_U90_GUARD_US) return true;#' test_dui
+run M_tx1_u90_guard_4ms killed ../include/cc/cc_dui.h 's#define CC_TX1_U90_GUARD_US 5000#define CC_TX1_U90_GUARD_US 4000#' test_dui
+run M_tx1_u90_rx_counts killed cc_dui.c 's#    if (b->tx \&\& b->t < t + CC_TX1#    if (b->t < t + CC_TX1#' test_dui
+# H-RS-ST schedule and outcome (cc_rsst)
+run M_rsst_ok_without_pass killed cc_rsst.c 's#if (s->failed || !s->passed) return false;#if (s->failed) return true;#' test_rsst
+run M_rsst_no_overdue killed cc_rsst.c 's#return now - s->last_pass <= CC_RSST_PERIOD_MS;#return true;#' test_rsst
+run M_rsst_period_25h killed ../include/cc/cc_rsst.h 's#define CC_RSST_PERIOD_MS (24LL#define CC_RSST_PERIOD_MS (25LL#' test_rsst
+run M_rsst_fail_not_latched killed cc_rsst.c 's#      s->failed = true;#      s->failed = false;#' test_rsst
+run M_rsst_fail_retests killed cc_rsst.c 's#  if (s->failed || s->running) return false;#  if (s->running) return false;#' test_rsst
+run M_rsst_sched_24h killed ../include/cc/cc_rsst.h 's#define CC_RSST_SCHED_MS (23LL#define CC_RSST_SCHED_MS (24LL#' test_rsst
+run M_rsst_no_poweron killed cc_rsst.c 's#  if (!s->passed) return true; /\* power-on test \*/#  if (!s->passed) return false;#' test_rsst
+run M_rsst_abort_is_pass killed cc_rsst.c 's#      s->retry_at = now + CC_RSST_RETRY_MS;#      s->passed = true; s->last_pass = now;#' test_rsst
 rm -rf "$work/mut" "$work/build"
 echo "HARNESS CRASHES (bare, not counted as kills): $ncrash"
 if [ "$bad" -ne 0 ]; then
