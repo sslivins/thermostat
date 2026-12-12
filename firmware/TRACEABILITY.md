@@ -237,11 +237,10 @@ a harness error. It never counts as a survival. The raw log is archived in
 `firmware/mutation-runs/`, named by the git tree hashes of `firmware/components` and
 `firmware/test` it ran against (outside both trees, so archiving it does not change them).
 
-Run archived as `firmware/mutation-runs/components-555d75d_test-dfd451f.log` (Q-FW-52 with the electronics values; the tree
-hashes match every later commit that changes neither tree). **151 mutations, all with the expected outcome: 147 killed, 4 expected survivors, 0 harness crashes.** `MUT_DRY=1` confirms every
-anchor applies without building.
+Run archived as `firmware/mutation-runs/components-2366544_test-512fda4.log` (round 6: review round 5 findings 1–6 and HU12 @ 6fe96ee; the tree hashes match every later commit that changes neither tree). **170 mutations, all with the expected outcome: 166 killed, 4 expected survivors, 0 harness crashes.** `MUT_DRY=1` confirms every anchor applies without building.
 
-Previous archive (Q-FW-50 + Q-FW-51): `components-2b4dad9_test-4c0d4bb.log`, **142** mutations (138 killed, 4
+Previous archive (Q-FW-52 with the electronics values): `components-555d75d_test-dfd451f.log`, **151** mutations (147 killed, 4 expected survivors). Round 6 removes the 13 step-level Q-FW-49/51/52 mutants listed under round 5, adds the 20 `M_r6_*` (`cc_pfb`) and 12 `M_r5_*` mutants: 151 − 13 + 20 + 12 = 170. It re-anchors `M_r4_q2_hom_lost_no_defer` / `_unsafe_ignored` (the HOM veto now also covers the hold) and `M_r4_f3_demand_change_in_lost` (the call freeze now covers the hold; the mutant removes only the LOST term). `M_q48_inconclusive_is_failure` needed a forward declaration of `proof_nonpass` because `resv_check` now calls the inconclusive path. A first full run on the pre-fix tree caught those 4 stale anchors as a MISMATCH; it is not archived.
+Earlier archive (Q-FW-50 + Q-FW-51): `components-2b4dad9_test-4c0d4bb.log`, **142** mutations (138 killed, 4
 expected survivors). Q-FW-52 adds `M_q52_compare_xcheck`, `_stuck_high_ignored`, `_stuck_low_ignored`,
 `_band_hi_collapsed`, `_band_lo_collapsed`, `_tw_window`, `_below_early`, `_below_no_sampler_check` and
 `_peak_ok_ignored`, and re-anchors `M_q51_no_return_suspend` / `_suspend_whole_loss` and `M_q50_no_meas_error`
