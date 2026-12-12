@@ -5,6 +5,9 @@ Sections
  2. PFB C-open residual with the series-RC magnitude (#3-1).
  3. R_S partial-fault bound (O18): electronic thermal replica + SCR crowbar into the F1 coordination.
  4. One-shot polarity / fail-off truth (#3-1) as a checked table.
+ 5. L5 degraded UI under urgent TX (burst increment vs shed).
+ 6. L5 ruling (a) + (d): urgent-TX cap vs burst length from the ESP32-S31 v0.6 TX table, and the UI-store
+    reserve through the worst-case shed and re-arm. R2ONLY=6 runs this section alone.
 
 Stdlib only. Imports rework.py (bridge, loads, F1 data), firstsec.py (event loads) and holdup_e2.py
 (hold-up stage model). Run: python round2.py [steps_per_cycle]  (default 100 for the 40 s replica runs).
@@ -331,7 +334,140 @@ def section5():
           "is not met by the hardware alone at this corner; the max-increment column is the attainable urgent-TX burst.")
 
 
+# ---------------------------------------------------------------- 6. L5 ruling (a) + (d)
+# ESP32-S31 datasheet v0.6 (PRELIMINARY) section 5.5.1, Tables 5-5 / 5-6 / 5-8: peak TX current, 3.3 V, 25 C,
+# 100 % duty. Rail W = mA x 3.3 V x 1.10 (envelope.py TX_mA allowance).
+S31_TX = (
+    ("Wi-Fi", "802.11b 1 Mbps DSSS", 21, 377),
+    ("Wi-Fi", "802.11g 54 Mbps OFDM", 18, 297),
+    ("Wi-Fi", "802.11n HT20 MCS7", 18, 299),
+    ("Wi-Fi", "802.11n HT40 MCS7", 17, 300),
+    ("Wi-Fi", "802.11ax MCS9", 15, 265),
+    ("BLE", "LE", 20, 340), ("BLE", "LE", 11, 225), ("BLE", "LE", 0, 160),
+    ("802.15.4", "", 19, 310), ("802.15.4", "", 13, 230), ("802.15.4", "", 1, 170),
+)
+CD_DEG = 45                 # L5 floor, cd/m2 through the cover (UX)
+ETA_B_RES = 0.80            # TPS61021A at ~1 V in, 0.1 A (sensitivity value of rework 9) [E: curves not read]
+C_EOL, C_NEWMAX = 37.8, 60*1.3   # F: rework 9 EOL; new max (buffer.py cmax)
+V_CUT_MAX = 1.02            # BUF_LOW cut-off max (rework 9)
+E_VS = 0.020                # CH13 V_STORE measured-to-true error, divider 0.1 % + REF3125 + ADS7953 [E, Gate 2b #6-5 style budget]
+E_RES_MIN = 0.50            # J, lead ruling (d): >= 0.5 J UI-store reserve
+T_LLLOW = 0.010 + 2/60      # LL_OK low: burst + two line cycles for the valley to recover (base alone is above the band) [E]
+T_QUAL, T_FW = 0.100, 0.150 # firmware: LL_OK high for 100 ms, then re-arm within 150 ms (FW-L5-REARM)
+T_SHED_FW = T_LLLOW + T_QUAL + T_FW
+T_SHED_BASIS = 1.0          # sizing basis per shed (4 x the firmware bound; the v0.7 "<= 1 s" statement)
+
+
+def inc_of(mA): return mA/1000*3.3*1.10
+
+
+def max_inc(base, blen, rf=None):
+    vt = 16.5*(1 + W.B.VLL_ERR)
+    if burst_vmin(base, 0.0, rf=rf) < vt:
+        return 0.0
+    lo, hi = 0.0, 1.6
+    for _ in range(14):
+        m = (lo + hi)/2
+        if burst_vmin(base, m, blen=blen, rf=rf) >= vt: lo = m
+        else: hi = m
+    return lo
+
+
+def dbm_at(radio, ma):
+    pts = sorted((d, m) for r, mode, d, m in S31_TX if r == radio and not mode.startswith("802.11b"))
+    best = None
+    for (d0, m0), (d1, m1) in zip(pts, pts[1:]):
+        if m0 <= ma:
+            best = d0 + (min(ma, m1) - m0)*(d1 - d0)/(m1 - m0) if m1 > m0 else d1
+    return best
+
+
+def section6():
+    vt = 16.5*(1 + W.B.VLL_ERR)
+    br, ma45 = branch_w(CD_DEG)
+    print("\n## 6. L5 ruling (a) + (d): urgent-TX cap constant and the UI-store reserve\n")
+    print(f"Corner as section 5 (17.5 VAC EMF / 4.0 ohm, F1 bound {W.RF_MAX:.2f} ohm, C -20 %, R_S +5 %, shed at the band "
+          f"top {vt:.2f} V). Degraded session: hold-up recharge inhibited (CHG_INH held, ruling (a)), LED fixed at {CD_DEG} cd/m2 "
+          f"({ma45:.1f} mA, branch {br:.3f} W). The burst increment is the FULL TX rail power TX_mA(I) = I x 3.3 x 1.10 "
+          "(section 5 subtracted TXAVG once more; this section does not). Bursts repeat every 200 ms.\n")
+    print("### 6a. Largest TX current with no shed vs burst length\n")
+    print("| Burst length | Duty | LED level | Max increment W | Max TX current mA (3.3 V, typ, +10 % in the W) |\n|---|---|---|---|---|")
+    base45 = W.REST_AWAKE - W.TXAVG + br
+    res = {}
+    for cd in (CD_DEG, 71):
+        b = W.REST_AWAKE - W.TXAVG + branch_w(cd)[0]
+        for blen in (0.0025, 0.005, 0.010, 0.020, 0.050, 0.200):
+            m = max_inc(b, blen)
+            res[(cd, blen)] = m
+            ge = ">= " if m >= 1.599 else ""
+            print(f"| {'continuous' if blen >= 0.2 else f'{blen*1000:g} ms'} | {min(1, blen/0.2)*100:.1f} % | {cd} cd/m2 | {ge}{m:.3f} | {ge}{m/3.63*1000:.0f} |", flush=True)
+    i10 = res[(CD_DEG, 0.010)]/3.63*1000
+    icont = res[(CD_DEG, 0.200)]/3.63*1000
+    print("\n### 6b. ESP32-S31 datasheet rows against the 10 ms and continuous limits (45 cd/m2, CHG_INH)\n")
+    print("| Radio | Mode | dBm | Peak mA (DS v0.6) | Increment W | Bus min 10 ms V | No shed 10 ms? | Bus min continuous V | No shed continuous? |\n|---|---|---|---|---|---|---|---|---|")
+    for r, mode, d, mA in S31_TX:
+        inc = inc_of(mA)
+        v10 = burst_vmin(base45, inc)
+        vc = burst_vmin(base45, inc, blen=0.200)
+        print(f"| {r} | {mode} | {d} | {mA} | {inc:.3f} | {v10:.2f} | {'yes' if v10 >= vt else '**NO**'} | {vc:.2f} | {'yes' if vc >= vt else '**NO**'} |", flush=True)
+    print("\n### 6c. Highest level with no shed (linear interpolation between datasheet rows [E])\n")
+    print("| Radio | 10 ms bursts | Continuous |\n|---|---|---|")
+    caps = {}
+    for r in ("Wi-Fi", "BLE", "802.15.4"):
+        a, c = dbm_at(r, i10), dbm_at(r, icont)
+        caps[r] = (a, c)
+        fmt = lambda x: "none (below the lowest row)" if x is None else f"{x:.1f} dBm"
+        print(f"| {r}{' (OFDM rows; 802.11b excluded)' if r == 'Wi-Fi' else ''} | {fmt(a)} | {fmt(c)} |")
+    print(f"\nMax current: {i10:.0f} mA (10 ms) and {icont:.0f} mA (continuous). 802.11b at 21 dBm ({inc_of(377):.3f} W) "
+          "has no datasheet row below 21 dBm, so its current at a capped level is unknown.")
+
+    print("\n### 6d. UI-store reserve through the worst-case shed and re-arm\n")
+    p_led = ma45/1000*6.8/0.83
+    p_st = p_led/ETA_B_RES
+    e_shed_fw = p_st*T_SHED_FW
+    e_shed = p_st*T_SHED_BASIS
+    v_true = math.sqrt(V_CUT_MAX**2 + 2*E_RES_MIN/C_EOL)
+    v_ent = math.ceil((v_true + E_VS)*100)/100
+    e_min = 0.5*C_EOL*((v_ent - E_VS)**2 - V_CUT_MAX**2)
+    e_max = 0.5*C_NEWMAX*((v_ent + E_VS)**2 - 1.00**2)
+    i_st = p_st/V_CUT_MAX
+    esr = i_st**2*0.036
+    print(f"- LED at {CD_DEG} cd/m2: {ma45:.1f} mA x 6.8 V / 0.83 = {p_led:.4f} W at V_BR; from the store through the "
+          f"boost at eta {ETA_B_RES}: **{p_st:.4f} W** ({i_st*1000:.0f} mA at {V_CUT_MAX} V; ESR loss {esr*1000:.2f} mW at 36 mOhm).")
+    print(f"- Shed timeline: LL_OK low <= {T_LLLOW*1000:.0f} ms (burst + 2 cycles [E]), firmware qualify {T_QUAL*1000:.0f} ms, "
+          f"re-arm within {T_FW*1000:.0f} ms -> **{T_SHED_FW*1000:.0f} ms** (FW-L5-REARM); sizing basis {T_SHED_BASIS:.1f} s.")
+    print(f"- Store energy per shed: {e_shed_fw:.3f} J (firmware bound), {e_shed:.3f} J (1 s basis).")
+    print(f"- Reserve floor: 0.5 J above the cut-off at EOL C {C_EOL} F needs V_true >= {v_true:.4f} V. "
+          f"Firmware entry threshold on CH13 (measured, +{E_VS*1000:.0f} mV error): **V_RES = {v_ent:.2f} V**.")
+    print(f"- Reserve held at V_RES: **{e_min:.3f} J** min (EOL C, reads {E_VS*1000:.0f} mV high) to {e_max:.3f} J max (new C max, "
+          f"reads low). Delivered at V_BR >= {e_min*ETA_B_RES:.3f} J. Covers **{e_min/e_shed:.1f} sheds** at the 1 s basis, "
+          f"{e_min/e_shed_fw:.1f} at the firmware bound, with no recharge between them.")
+    print(f"- Boost input at the floor {i_st*1000:.0f} mA << TPS61021A switch limit; input range 0.5-4.4 V (SLVSDM0) covers {V_CUT_MAX} V.")
+    p, vv, v0 = W.qb4_eq(W.RS*1.05 + W.RF_MAX, 16.5, W.REST_AWAKE - W.TXAVG)
+    cap_br = p - (W.REST_AWAKE - W.TXAVG)
+    surplus = cap_br - br
+    i_x = min(surplus/W.B.VBUCK_MAX, W.B.I_CHG[0])
+    p_in = i_x*(v_ent - E_VS)*0.5
+    print(f"- Reserve recharge between sheds (store at the floor, F1 bound, CHG_INH): equilibrium branch {cap_br:.3f} W, "
+          f"LED {br:.3f} W, surplus {surplus:.3f} W -> charger {i_x*1000:.0f} mA (linear; I_CHG min {W.B.I_CHG[0]*1000:.0f} mA), "
+          f"x 50 % pulse duty [E] -> {p_in:.3f} W into the store: one 1 s-basis shed refilled in **{e_shed/p_in:.1f} s**.")
+    for ps, tx in ((1.232, 0.05), (1.30, 0.05)):
+        imax = ps/W.B.VBUCK_MAX; e = W.B.throttle(ps)[3]; imin = imax/(1 + e)*(1 - e)
+        rest = W.REST_AWAKE - W.TXAVG + tx*W.TXB
+        brl = (imin - rest/W.B.VBUCK_MIN)*W.B.V_SUP_MIN
+        nd = max(0.0, W.B.led_w(W.B.LED_FLOOR) - brl)
+        e_res_true = 0.5*C_EOL*((v_ent + E_VS)**2 - V_CUT_MAX**2)
+        print(f"- Design point A at {ps:.3f} W, {tx*100:.0f} % TX, EOL C, eta 0.80: net drain {nd:.3f} W; the session now ends at "
+              f"V_RES (worst, reads low: {e_res_true:.3f} J held back) -> A shorter by **{e_res_true*0.80/nd:.1f} s**." if nd else
+              f"- Design point A at {ps:.3f} W: no net drain.")
+    ok = all(c[0] is not None and c[0] >= 17 for c in caps.values())
+    print(f"\nStop rule (cap below 17 dBm on the 10 ms basis): {'not triggered' if ok else '**TRIGGERED**'} "
+          f"({', '.join(f'{k} {v[0]:.1f}' for k, v in caps.items())} dBm).")
+
+
 def main():
+    if os.environ.get("R2ONLY") == "6":
+        section6(); return
     print("# Gate 2a delta round 2 models (round2.py)\n")
     print(f"Calculations, not measurements. Python {sys.version.split()[0]}, {N} steps/cycle for section 3, 60 Hz, set "
           f"point {W.P_CAP:.3f} W, F1 FST T {W.FUSE_IN} A ({W.FUSE_PN}).\n")
@@ -340,6 +476,7 @@ def main():
     section3()
     section4()
     section5()
+    section6()
 
 
 if __name__ == "__main__":

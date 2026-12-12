@@ -149,3 +149,64 @@ Hardware sheds the branch (LL_SHED) on the instantaneous bus below V_LL; worst (
 | typ 0.84 | hold-up recharging | 71 cd/m2 (18.6 mA) | 0.162 | 0.990 | 16.05 | yes | 1.074 | 80 % |
 
 Read-out: where the 21 dBm burst sheds, the ruled L5 (no blanking during urgent TX at >= 45 cd/m2) is not met by the hardware alone at this corner; the max-increment column is the attainable urgent-TX burst.
+
+## 6. L5 ruling (a) + (d): urgent-TX cap constant and the UI-store reserve
+
+Corner as section 5 (17.5 VAC EMF / 4.0 ohm, F1 bound 5.20 ohm, C -20 %, R_S +5 %, shed at the band top 16.62 V). Degraded session: hold-up recharge inhibited (CHG_INH held, ruling (a)), LED fixed at 45 cd/m2 (11.8 mA, branch 0.103 W). The burst increment is the FULL TX rail power TX_mA(I) = I x 3.3 x 1.10 (section 5 subtracted TXAVG once more; this section does not). Bursts repeat every 200 ms.
+
+### 6a. Largest TX current with no shed vs burst length
+
+| Burst length | Duty | LED level | Max increment W | Max TX current mA (3.3 V, typ, +10 % in the W) |
+|---|---|---|---|---|
+| 2.5 ms | 1.2 % | 45 cd/m2 | >= 1.600 | >= 441 |
+| 5 ms | 2.5 % | 45 cd/m2 | >= 1.600 | >= 441 |
+| 10 ms | 5.0 % | 45 cd/m2 | 1.088 | 300 |
+| 20 ms | 10.0 % | 45 cd/m2 | 0.709 | 195 |
+| 50 ms | 25.0 % | 45 cd/m2 | 0.548 | 151 |
+| continuous | 100.0 % | 45 cd/m2 | 0.524 | 144 |
+| 2.5 ms | 1.2 % | 71 cd/m2 | >= 1.600 | >= 441 |
+| 5 ms | 2.5 % | 71 cd/m2 | >= 1.600 | >= 441 |
+| 10 ms | 5.0 % | 71 cd/m2 | 0.962 | 265 |
+| 20 ms | 10.0 % | 71 cd/m2 | 0.627 | 173 |
+| 50 ms | 25.0 % | 71 cd/m2 | 0.485 | 134 |
+| continuous | 100.0 % | 71 cd/m2 | 0.465 | 128 |
+
+### 6b. ESP32-S31 datasheet rows against the 10 ms and continuous limits (45 cd/m2, CHG_INH)
+
+| Radio | Mode | dBm | Peak mA (DS v0.6) | Increment W | Bus min 10 ms V | No shed 10 ms? | Bus min continuous V | No shed continuous? |
+|---|---|---|---|---|---|---|---|---|
+| Wi-Fi | 802.11b 1 Mbps DSSS | 21 | 377 | 1.369 | 15.98 | **NO** | 12.47 | **NO** |
+| Wi-Fi | 802.11g 54 Mbps OFDM | 18 | 297 | 1.078 | 16.64 | yes | 14.04 | **NO** |
+| Wi-Fi | 802.11n HT20 MCS7 | 18 | 299 | 1.085 | 16.63 | yes | 14.00 | **NO** |
+| Wi-Fi | 802.11n HT40 MCS7 | 17 | 300 | 1.089 | 16.62 | **NO** | 13.98 | **NO** |
+| Wi-Fi | 802.11ax MCS9 | 15 | 265 | 0.962 | 16.90 | yes | 14.61 | **NO** |
+| BLE | LE | 20 | 340 | 1.234 | 16.29 | **NO** | 13.23 | **NO** |
+| BLE | LE | 11 | 225 | 0.817 | 17.22 | yes | 15.30 | **NO** |
+| BLE | LE | 0 | 160 | 0.581 | 17.72 | yes | 16.37 | **NO** |
+| 802.15.4 |  | 19 | 310 | 1.125 | 16.54 | **NO** | 13.80 | **NO** |
+| 802.15.4 |  | 13 | 230 | 0.835 | 17.18 | yes | 15.21 | **NO** |
+| 802.15.4 |  | 1 | 170 | 0.617 | 17.65 | yes | 16.21 | **NO** |
+
+### 6c. Highest level with no shed (linear interpolation between datasheet rows [E])
+
+| Radio | 10 ms bursts | Continuous |
+|---|---|---|
+| Wi-Fi (OFDM rows; 802.11b excluded) | 18.0 dBm | none (below the lowest row) |
+| BLE | 16.9 dBm | none (below the lowest row) |
+| 802.15.4 | 18.2 dBm | none (below the lowest row) |
+
+Max current: 300 mA (10 ms) and 144 mA (continuous). 802.11b at 21 dBm (1.369 W) has no datasheet row below 21 dBm, so its current at a capped level is unknown.
+
+### 6d. UI-store reserve through the worst-case shed and re-arm
+
+- LED at 45 cd/m2: 11.8 mA x 6.8 V / 0.83 = 0.0968 W at V_BR; from the store through the boost at eta 0.8: **0.1210 W** (119 mA at 1.02 V; ESR loss 0.51 mW at 36 mOhm).
+- Shed timeline: LL_OK low <= 43 ms (burst + 2 cycles [E]), firmware qualify 100 ms, re-arm within 150 ms -> **293 ms** (FW-L5-REARM); sizing basis 1.0 s.
+- Store energy per shed: 0.035 J (firmware bound), 0.121 J (1 s basis).
+- Reserve floor: 0.5 J above the cut-off at EOL C 37.8 F needs V_true >= 1.0329 V. Firmware entry threshold on CH13 (measured, +20 mV error): **V_RES = 1.06 V**.
+- Reserve held at V_RES: **0.779 J** min (EOL C, reads 20 mV high) to 6.490 J max (new C max, reads low). Delivered at V_BR >= 0.623 J. Covers **6.4 sheds** at the 1 s basis, 21.9 at the firmware bound, with no recharge between them.
+- Boost input at the floor 119 mA << TPS61021A switch limit; input range 0.5-4.4 V (SLVSDM0) covers 1.02 V.
+- Reserve recharge between sheds (store at the floor, F1 bound, CHG_INH): equilibrium branch 0.348 W, LED 0.103 W, surplus 0.246 W -> charger 70 mA (linear; I_CHG min 135 mA), x 50 % pulse duty [E] -> 0.036 W into the store: one 1 s-basis shed refilled in **3.3 s**.
+- Design point A at 1.232 W, 5 % TX, EOL C, eta 0.80: net drain 0.287 W; the session now ends at V_RES (worst, reads low: 2.381 J held back) -> A shorter by **6.6 s**.
+- Design point A at 1.300 W, 5 % TX, EOL C, eta 0.80: net drain 0.232 W; the session now ends at V_RES (worst, reads low: 2.381 J held back) -> A shorter by **8.2 s**.
+
+Stop rule (cap below 17 dBm on the 10 ms basis): **TRIGGERED** (Wi-Fi 18.0, BLE 16.9, 802.15.4 18.2 dBm).
