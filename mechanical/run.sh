@@ -6,7 +6,14 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 IMAGE=thermostat-freecad:1.0.2
-if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
+FCVOL=()
+if [ -n "${FC_MOUNT:-}" ]; then
+  # Low-disk run: FreeCAD from a read-only loop mount of the verified AppImage (README).
+  test -x "$FC_MOUNT/usr/bin/freecadcmd"
+  IMAGE=thermostat-freecad-rt:1.0.2
+  docker image inspect "$IMAGE" >/dev/null 2>&1 || docker build -t "$IMAGE" -f docker/Dockerfile.runtime docker
+  FCVOL=(-v "$FC_MOUNT":/opt/freecad:ro)
+elif ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
   docker build -t "$IMAGE" docker
 fi
 REV=${SOURCE_REV:-$(git rev-parse --short HEAD 2>/dev/null || echo unknown)}
