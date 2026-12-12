@@ -237,12 +237,21 @@ a harness error. It never counts as a survival. The raw log is archived in
 `firmware/mutation-runs/`, named by the git tree hashes of `firmware/components` and
 `firmware/test` it ran against (outside both trees, so archiving it does not change them).
 
-Run archived as `firmware/mutation-runs/components-fb6bbfa_test-41bb8e7.log` (commit `316e3c0`, round 3; the tree hashes
-match every later commit that changes neither tree). **88 mutations, all with the expected outcome:
-84 killed, 4 expected survivors, 0 harness crashes.** No harness errors. `MUT_DRY=1` confirms every
+Run archived as `firmware/mutation-runs/components-5d0853e_test-b485c18.log` (commit `edad428`, round 4; the tree hashes
+match every later commit that changes neither tree). **93 mutations, all with the expected outcome:
+89 killed, 4 expected survivors, 0 harness crashes.** No harness errors. `MUT_DRY=1` confirms every
 anchor applies without building.
 
-Previous archive (round 2): `components-ddb6793_test-eb496e4.log`, **69** mutations (65 killed, 4
+**Found by the round-4 full run.** `M_r3_f3_flag_not_written`, `_flag_ignored_at_boot` and
+`_torn_ignored_at_boot` survived the first run at `7d876e5`. Stage-1 r4 needs a non-empty mask, so after
+Q1 every r4 reservation is masked and boot makes it installer-only on that basis alone. The F3 record
+still decides the cause shown (`mask_changed` against `interrupted`), and `r4_fault` now asserts it for
+every kind. All three are killed again.
+
+Previous archive (round 3): `components-fb6bbfa_test-41bb8e7.log`, **88** mutations (84 killed, 4
+expected survivors). Round 4 adds 5 `M_r4_*` mutants: 88 + 5 = 93.
+
+Older archive (round 2): `components-ddb6793_test-eb496e4.log`, **69** mutations (65 killed, 4
 expected survivors). The round-2 text here said 67/63; the log was right and the text was stale
 (round 3 finding 10). Round 3 adds 19 `M_r3_*` mutants: 69 + 19 = 88. The survivors are each a single layer of a two-layer defence:
 
