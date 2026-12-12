@@ -163,3 +163,12 @@ ant_x0,=-inner/2,mm,derived,Antenna keepout x min
 ant_x1,=-inner/2 + ant_w,mm,derived,Antenna keepout x max
 ant_y0,=inner/2 - top_band_h,mm,derived,Antenna keepout y min
 ant_y1,=inner/2,mm,derived,Antenna keepout y max
+encl_v0_tmax,1.0,mm,requirement,v1.5 Q-R7-1: enclosure resin UL 94 V-0 at or below this thickness (EXL9330S card: 0.8 mm colour ALL)
+encl_rti_min,120,degC,requirement,v1.5 Q-R7-1: RTI elec and mech w/o impact minimum (EXL9330S: 125/125)
+encl_hdt045_min,138,degC,requirement,v1.5 Q-R7-1: HDT at 0.45 MPa minimum (EXL9330S: 139 typ per SABIC); peak plastic limit HDT-15
+fbc_enable,0,bool,design,v1.5 fallback C switch (s14.13); 0 = v1.4 shield; 1 = rows below
+fbc_shield_t,0.3,mm,design,v1.5 fallback C: Al shield thickness
+fbc_recess_d,1.0,mm,design,v1.5 fallback C: top-wall recess depth (wall behind 1.2)
+fbc_recess_clr,0.5,mm,design,v1.5 fallback C: recess clearance around the shield (x +4.0..+32.0 z 3.5..17.1)
+fbc_rs_dy,-0.5,mm,design,v1.5 fallback C: R_S + TCO1 group y shift (electronics change; rs_y0 37.5; air to shield 5.0)
+fbc_pocket_y0,36.5,mm,design,v1.5 fallback C: plate pocket y min (0.5 past the moved sleeve)

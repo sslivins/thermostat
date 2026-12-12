@@ -1,10 +1,23 @@
-# Mechanical concept: enclosure and mounting (Gate 2a, v1.4)
+# Mechanical concept: enclosure and mounting (Gate 2a, v1.5)
 
 Owner: hw-mechanical. Task: [#4](https://github.com/sslivins/thermostat/issues/4).
 Baseline docs: `requirements.md` and `architecture.md` (§Enclosure, §MCU
 display and sensing), `ux-direction.md` v10.9 and `power-architecture.md`
 v7.6, all at `0befcca`. The CAD skeleton and how to regenerate it are in
 [`../mechanical/README.md`](../mechanical/README.md).
+
+**Changes in v1.5 (documentation and parameters; CAD not regenerated)**
+
+- **Input:** the lead's Q-R7-1 ruling on #3 (7644897384), which supersedes the v1.4 material numbers. The requirement is FR-PC, UL 94 V-0 at ≤ 1.0 mm, RTI ≥ 120 °C and **HDT at 0.45 MPa ≥ 138 °C**. Peak plastic limit = HDT − 15 K, with ≥ 5 K margin on every in-scope row. P-RS (g) > 118 °C at PL1 blocks release.
+- **Grade found (new §14.13):** **SABIC LEXAN™ Copolymer EXL9330S** (PC-siloxane, FR).
+  - UL Yellow Card (retrieved): V-0 at 0.8 mm for **colour "ALL"**; RTI elec 125, mech w/o impact 125, mech w/ impact 110.
+  - SABIC data: HDT at 0.45 MPa = 139 °C (ISO 75/Be and ASTM D648).
+  - Colour: a light grey or white from SABIC's colour range, covered by the "ALL" listing. **The colour code is not yet quoted** (SABIC: "limited colors").
+  - Covestro Makrolon FR6002 is 1 K short (HDT 137) and is the runner-up. About 70 FR grades were screened (55 SABIC, 13 Covestro); no other grade passes.
+- **Process:** injection-moulding resin only. Powered prototypes (P-RS bodies) are rapid-tool moulded in EXL9330S; printed parts stay unpowered.
+- **Fallback (C) designed (§14.13):** recess 1.0 mm, shield 0.3 mm, and R_S group −0.5 mm in y. That gives an air gap of 5.0 mm and a PL1 ratio of **0.379** (0.373–0.391 over h_out 8–15) [E]. It needs electronics to move R_S and C_bulk. Contingency only.
+- **§1, §10, §10.1, §13 O28** updated. **`base.csv`:** material-requirement rows and fallback-C rows (inactive).
+- **`mechanical/out/` is still from `4b6ab0c`.**
 
 **Changes in v1.4 (documentation and parameters; CAD not regenerated)**
 
@@ -116,7 +129,7 @@ The panel outline (active area + 4.5 mm border) and the 5.5 mm thickness are
 | Body off | Terminals, labels and fixings are fully exposed. The board is unpowered |
 | Sensor | On a narrow **tab** of the main board inside a separate chin chamber. Room air enters from underside slots and leaves through front chin slots. A baffle separates the chamber from the main cavity, which vents through its own side intakes and top exhaust |
 | Size [calculated] | Face **100 mm** (P35), **109 mm** (P40), **101 mm** (P40U). Depth **29.4 mm** for all three. The Nest 3rd gen is 30.8 mm deep [cited] |
-| Prototype process | FDM PETG or ASA in a light colour for **unpowered** form and fit. MJF PA12 or SLA for latch evaluation. Powered units: FR-PC per §14.12 (v1.4) |
+| Prototype process | FDM PETG or ASA in a light colour for **unpowered** form and fit. MJF PA12 or SLA for latch evaluation. Powered units: FR-PC per §14.13 (v1.5: SABIC LEXAN EXL9330S, injection moulded; rapid tooling for prototypes) |
 
 **v1.2: superseded.** The panel is the NHD 4.0" (P40) and the face is
 109 mm (lead rulings, #6). The next paragraph is kept as the v1.0 record.
@@ -548,14 +561,14 @@ a supplier and a measurement.
 
 - **Unpowered form/fit prototypes only:** FDM **PETG** or **ASA**, light
   colour (it absorbs less sun).
-- **Any powered unit (P-RS bench bodies, TH2, site units) [v1.4, O28]:**
-  a named **flame-retardant PC** grade meeting §14.12: UL 94 V-0 at
-  ≤ 1.0 mm, RTI ≥ 120 °C, HDT (0.45 MPa) ≥ 130 °C, all read from the
-  maker's TDS and UL Yellow Card for the exact grade and colour. The
-  chosen light colour must be covered by the card, because ratings can be
-  listed per colour. Prototype route: machined or moulded FR-PC, or a
-  printed material whose own UL file covers these values (none is chosen
-  or verified). Plus the 0.5 mm aluminium shield over R_S (§14.12).
+- **Any powered unit (P-RS bench bodies, TH2, site units) [v1.5, O28]:**
+  **SABIC LEXAN™ Copolymer EXL9330S** in a light colour, per §14.13. It
+  meets the ruled requirement: UL 94 V-0 at ≤ 1.0 mm (card: 0.8 mm, colour
+  ALL), RTI ≥ 120 °C (125 elec / 125 mech w/o impact) and HDT (0.45 MPa)
+  ≥ 138 °C (139). Ratings are read from SABIC's data and the UL Yellow
+  Card. Prototype route: rapid-tool injection moulding in that grade. No
+  printed material qualifies. Plus the 0.5 mm aluminium shield over R_S
+  (§14.12).
 - PETG (HDT ≈ 70 °C [est, typical TDS range]) and ASA (≈ 95 °C [est]) are
   **excluded** from powered units near R_S.
 - **Latch and fit evaluation:** **MJF PA12** or **SLA tough resin**. FDM
@@ -599,6 +612,7 @@ established makers. No MPN has been chosen or verified unless stated.
 | **Fasteners** | Board screws: M2.5 to a named ISO standard (e.g. ISO 14583 / ISO 7380, A2 stainless or zinc-plated steel). **Heat-set inserts** from a maker with published hole sizes for plastics (e.g. PEM/PennEngineering, Kerb Konus, Würth). The 6-32 box screws come with the electrical box or are bought as a named standard part. Drywall anchors are a branded item with a published load. All of these are bought from authorised distributors (Digi-Key, Mouser, Würth, McMaster-Carr) |
 | **Print materials** | Branded filament or resin with a **technical datasheet** (TDS). Examples: Prusament PETG or ASA, Polymaker ASA, BASF Ultrafuse. MJF PA12 from an HP-certified service; Formlabs Tough resin for SLA. No unbranded filament. **No flammability or UL 94 claim follows from the TDS.** These are for **unpowered** form/fit parts only; powered units need the FR-PC requirement in §14.12 (v1.4, O28) |
 | **R_S shield (v1.4)** | 0.5 mm aluminium sheet (e.g. 1050 or 5052, bright mill or polished finish) from a metals distributor with a mill certificate; emissivity is [est] until measured or cited |
+| **Enclosure resin, powered units (v1.5)** | SABIC LEXAN™ Copolymer EXL9330S, bought from SABIC or a SABIC-authorised distributor, in a colour code that SABIC confirms is under the Yellow Card's "ALL" listing (§14.13). A Makrolon FR6002 substitution needs the lead's approval (HDT 137 < 138) |
 | **Cover AR/AG film** | A film maker with a datasheet that gives reflectance (e.g. 3M or an equivalent established maker) [MPN not chosen] |
 | **Panel** | Not mechanical's choice (#3). The face size, pocket and bezel are only taken from a **module drawing with a stable part number** from an established maker (Newhaven, Focus LCDs, Riverdi, Winstar, Raystar, Crystalfontz were named). Until then the panel outline stays **[est]** (O1) |
 | **Flex antenna (if used, §14.3)** | A named part from an antenna maker with a gain and efficiency datasheet (e.g. Molex, Taoglas, Pulse) [MPN not chosen] |
@@ -691,11 +705,14 @@ types are kept separate: **[CAD-check]** is done; everything below is
 | O22 | S31 U.FL corner on the back face (mirror) and the coax maker's mated height | hw-electronics | F10 |
 | O23 | Thinner panel: keep depth 29.4 and allow 3.85 mm front parts (recommended; the antenna keep-out depends on panel back z 24.05), or cut depth to 28.05 and lower the flex top to z 10.1 | the lead | F3, F9, F13 |
 | O24 | **R_S + TCO1 position (v1.3).** Electronics' envelope gives 2.6 mm to the plate face and 0–2 mm to the box-screw head. The proposed fix is a +3.5 mm x shift plus a 2.0 mm plate pocket (§14.11). Electronics to accept the shift, including pads ≈ x +5.5 / +30.5 (R_S) and +7.5 / +28.5 (TCO1), and to check the T_J stack under the LMR | hw-electronics | F11 |
-| O25 | Nearest-plastic points for P-RS (f) and ρ_pl: TP-PL1 to TP-PL4 (§14.11). The bench body must be printed in the candidate material and the as-designed geometry | hw-electronics (P-RS), hw-mechanical (print spec) | O18 |
+| O25 | Nearest-plastic points for P-RS (f) and ρ_pl: TP-PL1 to TP-PL4 (§14.11). The bench body must be **moulded in the named grade (v1.5: EXL9330S)** at the as-designed geometry | hw-electronics (P-RS), hw-mechanical (moulding spec) | O18 |
 | O26 | Panel temperature over the LMR38020 + L1 (x +13 … +28, y +35 … +43). Measure the panel back at ≈ (+20, +39) at TH2 and P-RS (f), against the NHD operating range (not yet retrieved) | hw-electronics (bench) | F3 |
 | O27 | ~~Contract text clean-ups after v0.8a~~ **closed v1.4:** all five recorded in contract v0.8b (§14.12) | — | — |
-| O28 | **Plastic temperature with free-running R_S (v1.4, §14.12).** Bound: PL1 ≈ 85 °C sustained / ≤ 106 °C at the T_S peak without the shield, ≈ 74 / ≤ 89 °C with it [E, 1-D]; conservative no-air bound = T_S (110 / 145 / 165 °C). Needs: the FR-PC grade picked and its TDS + Yellow Card retrieved; the shield accepted; P-RS (f) measured against the §14.12 limits; PL4 touch temperature to Q-E21 | hw-mechanical (grade, shield), hw-electronics (P-RS), Q-E21, the lead | Material; freeze of F11 |
+| O28 | **Plastic temperature with free-running R_S (v1.4 §14.12, v1.5 §14.13).** Grade named: **LEXAN EXL9330S** (Yellow Card V-0 0.8 mm ALL colours, RTI 125/110/125; HDT 0.45 = 139 [cited]). Limit HDT − 15 = 124 °C; the round-7 modelled worst PL1 of 117.58 °C leaves 6.4 K [E]. Remaining: SABIC colour code and TDS PDF; the lead accepts the grade; the P-RS (g) blocker at 118 °C; PL4 touch to Q-E21. Fallback C (§14.13) is ready if (g) fails | hw-mechanical (colour/TDS), the lead (accept), hw-electronics (P-RS), Q-E21 | Material; freeze of F11 |
 | O29 | **Crowbar group under the TFT FFC tail (contract v0.8b §6).** Group x −12 … +9, y +32 … +41, ≤ 3.85 mm overlaps the FFC path x ±10.25, y +23 … +44. Fine on height (FFC in the 1.0 mm gap above 3.85), but the FFC must not press on part edges and the crowbar heats only while firing. Electronics to confirm no part is taller than 3.85 there and no sharp edge, or shift the group to x ≥ +10.5 / ≤ −10.5 | hw-electronics | F3 |
+
+**v1.5 status:**
+- **O28:** a grade is named (EXL9330S) and fallback C is designed; the item stays open for colour, TDS, lead acceptance and P-RS (g).
 
 **v1.4 status:**
 - **O24:** closed; electronics adopted the +3.5 mm shift and plate pocket in contract v0.8b.
@@ -1234,7 +1251,9 @@ Notes:
 
 **3. Proposal.**
 
-*a. Enclosure material (body and plate, every powered unit):* a named
+*a. Enclosure material (body and plate, every powered unit):* **superseded
+in v1.5 by the lead's Q-R7-1 ruling (HDT ≥ 138 °C) and §14.13 (grade
+named).** The v1.4 text follows for the record. A named
 flame-retardant **polycarbonate** grade with, from the maker's TDS **and**
 the UL Yellow Card (UL Product iQ) for the exact grade, colour and
 thickness:
@@ -1302,3 +1321,141 @@ P-RS plastic readings don't transfer.
 - Material note in the drawing title block (FR-PC per §14.12).
 - Main bridge and C_bulk envelopes as keep-in volumes; the right latch
   checked against C_bulk.
+
+### 14.13 Q-R7-1: named grade, process and shield fallback C (v1.5)
+
+Input: the lead's Q-R7-1 ruling on #3 (7644897384), with the round-7
+context (7644856283). It replaces the §14.12 material numbers.
+
+- **Requirement:** FR-PC; UL 94 V-0 at ≤ 1.0 mm; RTI ≥ 120 °C; **HDT at 0.45 MPa ≥ 138 °C**.
+- **Evidence:** each value is confirmed on the grade's datasheet and on the UL Yellow Card for the grade and colour.
+- **Peak plastic limit:** HDT − 15 K, with ≥ 5 K margin on every in-scope row.
+- **P-RS (g):** PL1 is measured on T2 and on T2 + half-wave. A reading > 118 °C blocks release.
+
+Retrieved 2026-12-11 (Pacific).
+
+**1. Named grade: SABIC LEXAN™ Copolymer EXL9330S** (opaque PC-siloxane copolymer, FR, UV-stabilised).
+
+| Property | Requirement | EXL9330S | Source |
+|---|---|---|---|
+| UL 94 | V-0 at ≤ 1.0 mm | **V-0 at 0.8 mm**, colour **ALL**; also at 1.5 / 2.0 / 2.5 / 3.0 mm; 5VA at ≥ 2.5 mm | **UL Yellow Card retrieved:** E45329 (SABIC Innovative Plastics B.V., Bergen op Zoom), last revised 2026-08-21, <https://iq.ul.com/ul/cert.aspx?ULID=100964226>; and E207780 (SABIC Japan, Moka), last revised 2026-08-19, <https://iq.ul.com/ul/cert.aspx?ULID=101999064> |
+| RTI elec / mech w/o impact / mech w/ impact | ≥ 120 °C | **125 / 125 / 110 °C** at all listed thicknesses (0.8–3.0 mm) | Both Yellow Cards; SABIC data matches |
+| HDT at 0.45 MPa | ≥ 138 °C | **139 °C** (ISO 75/Be edgewise, 4 mm; and ASTM D648, 3.2 mm, unannealed). At 1.8 MPa: 126 °C | SABIC Material Finder, grade data (all three regions) [cited]. The TDS PDF was not retrieved (below) |
+| Other (for Q-E21) | — | HWI PLC 2 at ≥ 0.8 mm; CTI PLC 2; GWFI 960 °C and GWIT 900 °C at 0.8 / 1.5 / 3.0 mm; Vicat B/50 145 °C (ISO 306); (f1): suitable for outdoor use, UL 746C | Yellow Card; SABIC data |
+| Process | — | Injection moulding only; density 1.24 g/cm³; MVR 7 cm³/10 min (300 °C / 1.2 kg) | SABIC data |
+
+Sources and what was not retrieved:
+- **SABIC Material Finder:**
+  - Site: <https://materialfinder.sabic-specialties.com/>. Grade "LEXAN™ Copolymer EXL9330S", id `f236aad7-e0d8-e611-819b-06b69393ae39`.
+  - The values above came from the site's grade-data API (`/api/materials/get-grades-by-ids/`).
+  - The **TDS PDFs** are listed but **not retrieved**: "…EXL9330S_Americas/Europe/Asia_Technical_Data_Sheet", published 2026-09-01. The download sits behind the site's reCAPTCHA. A person should download the Americas TDS and attach it to #4.
+  - The grade's public page URL redirects to an error page without a browser session.
+- **Americas listing:** the **Americas** region of the Material Finder shows **no UL rows** for this grade. UL rows appear only for the Europe and Asia listings, the two Yellow Cards above. The cards cover the grade wherever it is moulded, but the resin lot must come from a **listed plant** (Bergen op Zoom or Moka). Confirm with SABIC or its authorised distributor when quoting.
+- **Colour:**
+  - The Yellow Card colour column is **"ALL"**, and its note says the designation may be followed by a colour code. Any SABIC colour code of EXL9330S is covered.
+  - SABIC's grade description says "available in limited colors; please contact your SABIC IP representative".
+  - **Proposed colour:** light grey or white, the closest SABIC standard colour to the UX finish. The **exact colour code (e.g. EXL9330S-xxxx) is not yet quoted**; it is a sourcing item and needs no rating change.
+- **Margin note:** 139 is a typical datasheet value, not a guaranteed minimum. It is 1 K above the 138 floor. The P-RS (g) 118 °C blocker stays the real gate.
+
+Screened and rejected (maker data; one value is enough to reject):
+
+| Grade | V-0 min | HDT 0.45 | RTI (min of elec / mech w/o) | Fails on | Source |
+|---|---|---|---|---|---|
+| Covestro Makrolon FR6002 | 0.75 mm (WT, GY, BK) | **137** (ISO 75) | 120 (elec, 1.5 mm); 110 tensile impact | HDT (−1 K) | <https://www.covestro.com/en/products/makrolon-fr6002-80635338> |
+| Covestro Makrolon FR6005 | 1.0 mm (BK only) | 136 | 115 | HDT, RTI, colour | <https://www.covestro.com/en/products/makrolon-fr6005-84832928> |
+| Covestro Makrolon 9125 (20 % GF) | 1.5 mm | 142 | — | V-0 thickness | covestro.com product page |
+| SABIC LEXAN EXL9330 (non-S) | 1.5 mm | 134–135 | 125 | V-0, HDT | Material Finder; ULID 102516600 |
+| SABIC LEXAN CFR7630 / CFR5630 | 1.0 mm | 131 | 125 | HDT | Material Finder; ULID 100922722 / 101088456 |
+| SABIC LEXAN EXL5429S | 1.5 mm | 154 | 130 | V-0 thickness | Material Finder; ULID 103983721 |
+| SABIC LEXAN EXL9414 | 1.0 mm | 131–134 | 80 | HDT, RTI | Material Finder; ULID 102896543 |
+| SABIC LEXAN FR BFL4000U | 1.5 mm | 130–134 | 120 | V-0, HDT | Material Finder; ULID 100081162 |
+| SABIC LEXAN FR LCF1506 / LGK4010 (GF) | 1.5 mm | 141–147 | 80 | V-0, RTI | Material Finder |
+| Other SABIC FR-flagged LEXAN / LNP grades (55 screened in all) | — | — | — | At least one of the three | Material Finder grade search |
+
+Not screened: Teijin Panlite, Mitsubishi Iupilon, Lotte, Trinseo and Chi Mei. One qualifying grade has been found; a second source is a later
+cost/supply item.
+
+**2. Margin at the ruled limit [E, electronics' model].**
+- Limit = HDT − 15 = **124 °C**. The 5 K margin rule means ≤ 119 °C on every row.
+- The worst row quoted in round 7 is 117.58 °C (shielded PL1, half-wave after the hottest pre-state). That leaves **6.4 K** ✓.
+- The lead's 118 °C P-RS (g) blocker is based on HDT 138 and is kept unchanged, so it stays 1 K stricter than this grade needs.
+- I have checked only the row quoted to me. Electronics should confirm the full row table against 124 / 119.
+
+**3. Process suitability.**
+- EXL9330S is an injection-moulding resin. SABIC lists no extrusion or filament form, and **no printed material carries this UL file**. The Yellow Card says "furnished as pellets".
+- **Unpowered form/fit prototypes:** FDM PETG/ASA, and MJF PA12 or SLA for latches (§10). Unchanged.
+- **Powered prototypes (P-RS bodies, TH2 units):**
+  - Use **rapid-tool (aluminium) injection moulding in EXL9330S**. The plate and the body are two simple straight-pull tools at Gate 2b. The side latches need lifters or a pass-through core.
+  - Machining from moulded plaques is a fallback for a flat plate only. The body's 2.2 mm walls and 1.2–1.7 mm local sections are not practical to machine from block.
+  - No order is placed here.
+- **Moulding rules to carry into Gate 2b:**
+  - Nominal wall 2.2 mm.
+  - Local minimums: 1.0 mm (R_S pocket floor) and 1.7 mm (shield recess). Both are ≥ 0.8 mm, the thinnest rated V-0 thickness.
+  - Draft ≥ 1° on the exterior and ≥ 0.5° inside.
+  - Ribs ≤ 60 % of the wall.
+  - Gate on the inside face.
+  - Drying and melt settings from the SABIC TDS (not retrieved).
+- **The bench body** for P-RS (f)/(g) must be moulded in EXL9330S in the chosen colour, at the as-designed geometry, with the shield. Otherwise its readings don't transfer (O25).
+
+**4. Shield fallback C (contingency; designed, not adopted).**
+
+Target: PL1/rise ratio **≤ 0.399** at the current position (electronics'
+round-5 shielded value is 0.446). Model: my v1.4 1-D series model
+(§14.12), ratio = R_back / (R_in + R_back):
+- R_in = 1 / (k_air/g + h_rad), with k_air 0.029 W/mK and h_rad ≈ 0.8 W/m²K behind bright Al.
+- R_back = wall/k_PC + 1/h_out, with k_PC 0.2 W/mK.
+
+Each result is scaled by 0.446 / (my v1.4 value) so that it is stated on
+electronics' basis [E]. The scaled result moves very little with h_out,
+the most uncertain input.
+
+| Case | Air gap R_S sleeve → shield | Wall behind | Calibrated ratio, h_out 8 / **12** / 15 W/m²K | PL1 for the 117.58 °C case (45 °C room) | Verdict |
+|---|---|---|---|---|---|
+| v1.4 shield (0.5 mm in 0.5 mm recess) | 3.8 mm | 1.7 mm | 0.446 (basis) | 117.6 | basis |
+| Recess 1.0, shield 0.5 | 4.3 | 1.2 | 0.419 / 0.411 / 0.407 | 112.0 | ✗ |
+| Recess 1.0, shield 0.3 (mechanical only) | 4.5 | 1.2 | 0.410 / 0.402 / 0.397 | 110.3 | ✗ (marginal) |
+| R_S −1.2 mm in y, recess 0.5, shield 0.5 | 5.0 | 1.7 | 0.394 / 0.386 / 0.381 | 107.8 | ✓, larger board move |
+| **C (proposed): R_S −0.5 mm in y, recess 1.0, shield 0.3** | **5.0** | **1.2** | **0.391 / 0.379 / 0.373** | **106.7** | ✓ at all h_out, 2–7 % margin |
+| R_S −0.8, recess 1.0, shield 0.3 | 5.3 | 1.2 | 0.380 / 0.367 / 0.360 | 104.7 | ✓, more margin |
+
+What doesn't work, and why:
+- **A second Al layer** in the same space. The resistance comes almost entirely from the total air thickness. Splitting 3.8 mm of air into 2 × 1.9 mm with a sheet between them gives a ratio of ≈ 0.43 [E].
+- **Ceramic paper or mica** behind the shield. Their k (≈ 0.06–0.5 W/mK [est]) is higher than air's, so they don't help.
+- **Aerogel blankets.** Their minimum stock thickness (≈ 3 mm or more [est]) doesn't fit.
+- **A thicker wall raises PL1** (larger R_back). Only a larger air gap or the grade fixes it.
+
+**Fallback C geometry** (`base.csv` `fbc_*` rows; inactive unless the lead adopts it):
+- **Shield:** 0.3 mm bright Al (1050 or 5052). Same extent as v1.4: x +4.5 … +31.5, z 4.0 … 16.6. Two heat stakes.
+- **Recess:** 1.0 mm deep in the top-wall inner face, x +4.0 … +32.0 and z 3.5 … 17.1 (0.5 mm clearance around the shield).
+  - Wall behind: 1.2 mm. That is ≥ 0.8 mm (EXL9330S V-0), ≥ 1.0 mm (the ruled limit) and ≥ `fdm_min`.
+  - The shield face sits 0.7 mm proud of the recess floor and 0.3 mm below the wall inner face.
+- **R_S + TCO1 group:** −0.5 mm in y (electronics' change):
+  - body y 37.5 … 47.5 (`rs_y0` 37.5);
+  - sleeved envelope y +33.0 … +48.0;
+  - no-rib band y +30.0 … +33.0.
+- **Plate pocket:** y0 moves to +36.5 to keep 0.5 mm past the sleeve. Floor and depth unchanged (PL2 is unchanged).
+- **Knock-on (electronics):** C_bulk (top edge y +30.5) would sit 2.5 mm from the moved envelope, which is less than the 3 mm air rule. C_bulk moves to y +20.0 … +30.0. Electronics must check that against the EDLC pads and J3/J4 (x ≈ 0, so no conflict there).
+- **Effects:**
+  - The main bridge (x ≥ 32) and the upper-right boss are unaffected.
+  - The antenna keep-out is ≥ 56 mm away.
+  - PL4 outer ratio falls from 0.40 to ≈ 0.35 [E].
+- **Mechanics [E]:**
+  - A 0.3 mm Al sheet over 27 × 12.6 mm, staked at two points and seated on the recess edges, is stiff enough for assembly handling.
+  - The 1.2 mm local wall over 28 × 13.6 mm is backed by the shield, so the flexural risk is low.
+  - Not checked in CAD (regeneration waits for the freeze).
+
+**When to use C:** if the lead doesn't accept EXL9330S (sourcing,
+colour or the 1 K HDT margin). Also if P-RS (g) reads PL1 > 118 °C on the
+moulded EXL9330S body; then fit C and retest. C is a step down in ratio of
+about 15 %, roughly 11 K at PL1 [E]. It does not replace the measurement.
+
+**5. P-RS (g) [physical; electronics runs it].**
+- Bench body moulded in EXL9330S, as designed (v1.4 shield; C if adopted).
+- Thermocouples at TP-PL1 (shield-recess floor, (+18, +52.3 or +52.8 for C, z 11.1)), PL2 and PL4.
+- Cases T2 and T2 + half-wave.
+- **PL1 > 118 °C** is a release blocker. Any visible deformation at the recess or the pocket floor is a fail.
+
+**Regeneration list additions (after the freeze):**
+- Title-block material note: "SABIC LEXAN™ Copolymer EXL9330S, colour TBD (UL E45329 / E207780, V-0 0.8 mm ALL)".
+- Draft angles per point 3.
+- Fallback C as a CSV switch (`fbc_enable`), off by default.
