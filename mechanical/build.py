@@ -47,11 +47,17 @@ def load_params(candidate):
             rows.append(dict(r))
     over = {}
     notes = {}
+    # v1.9: an ID variant "P40_B" inherits every "P40" override, then applies its own
+    chain = [candidate.split("_")[0], candidate] if "_" in candidate else [candidate]
     with open(os.path.join(HERE, "params", "candidates.csv"), newline="") as f:
-        for r in csv.DictReader(f):
-            if r["candidate"] == candidate:
+        crows = list(csv.DictReader(f))
+    for c in chain:
+        for r in crows:
+            if r["candidate"] == c:
                 over[r["alias"]] = r["value"]
                 notes[r["alias"]] = r["note"]
+    if not any(r["candidate"] == candidate for r in crows):
+        over = {}
     if not over:
         raise SystemExit(f"unknown candidate {candidate}")
     for r in rows:
@@ -197,7 +203,12 @@ def build(doc, v):
                  P("mb_t"), "-" + P("tab_w") + "/2", P("tab_y0"), P("z_mb0"))
     mb_btn = box(doc, "MB_buttonTab", P("btntab_w"), f"{P('mb_y0')} - (-{P('inner')}/2 + 4) + 0.01",
                  P("mb_t"), f"{P('btn_x')} - {P('btntab_w')}/2", f"-{P('inner')}/2 + 4", P("z_mb0"))
-    mb = fuse(doc, "MainBoard", [mb_main, mb_tab, mb_btn])
+    mb_parts = [mb_main, mb_tab, mb_btn]
+    if v["pir_enable"] >= 0.5:
+        # B17 PIR tab (v1.9: x +25..+37, down to y -50.3)
+        mb_parts.append(box(doc, "MB_pirTab", P("pir_tab_w"), f"{P('mb_y0')} - {P('pir_tab_y0')} + 0.01",
+                            P("mb_t"), f"{P('pir_tab_x')} - {P('pir_tab_w')}/2", P("pir_tab_y0"), P("z_mb0")))
+    mb = fuse(doc, "MainBoard", mb_parts)
     holes = [cyl(doc, f"MBHole{i}", "2.2", f"{P('mb_t')} + 2", f"{sx}{P('boss_x')}", P(yy), f"{P('z_mb0')} - 1")
              for i, (sx, yy) in enumerate((("-", "boss_yt"), ("", "boss_yt"), ("-", "boss_yb"), ("", "boss_yb")))]
     parts["MainBoard"] = cut(doc, "MainBoardDrilled", mb, fuse(doc, "MBHoles", holes))
@@ -307,9 +318,48 @@ def build(doc, v):
         xc = f"({i} - 4.5)*6"
         vt.append(box(doc, f"VentTop{i}", P("vent_w"), f"{P('body_wall')} + 2", f"{P('depth')} - 8",
                       f"{xc} - {P('vent_w')}/2", f"{P('inner')}/2 - 1", "4"))
-    # ambient light / proximity window and recovery pin hole
+    # ambient light window (v1.9: D3 at (als_x, als_y), F6 +/-31) and recovery pin hole
     vt.append(cyl(doc, "ALSWindow", P("als_d"), f"{P('front_t')} + 2", P("als_x"),
-                  f"-{P('inner')}/2 + {P('chin_h')}/2", f"{P('z_pan1')} - 1"))
+                  P("als_y") if v["pir_enable"] >= 0.5 else f"-{P('inner')}/2 + {P('chin_h')}/2",
+                  f"{P('z_pan1')} - 1"))
+    if v["pir_enable"] >= 0.5:
+        # v1.9 option S: flat chin at z = depth, 45 deg countersink D pir_cs_d at the face down to
+        # the front-wall inner face (z_pan1); continued 0.5 mm above the face for a clean cut.
+        cs = doc.addObject("Part::Cone", "PIRCountersink")
+        cs.setExpression("Radius1", f"{P('pir_cs_d')}/2 - {P('front_t')}")
+        cs.setExpression("Radius2", f"{P('pir_cs_d')}/2 + 0.5")
+        cs.setExpression("Height", f"{P('front_t')} + 0.5")
+        cs.setExpression(".Placement.Base.x", P("pir_x"))
+        cs.setExpression(".Placement.Base.y", P("pir_y"))
+        cs.setExpression(".Placement.Base.z", P("z_pan1"))
+        vt.append(cs)
+        # PIR part: spacer + seat flange + body to the shoulder + tapered lens + spherical cap
+        zs = P("z_mb1")
+        zp = f"{P('z_mb1')} + {P('pir_spacer')}"
+        pir = [cyl(doc, "PIR_Spacer", P("pir_flange_d"), P("pir_spacer"), P("pir_x"), P("pir_y"), zs),
+               cyl(doc, "PIR_Flange", P("pir_flange_d"), P("pir_flange_h"), P("pir_x"), P("pir_y"), zp),
+               cyl(doc, "PIR_Can", P("pir_sh_d"), P("pir_sh_h"), P("pir_x"), P("pir_y"), zp)]
+        ln = doc.addObject("Part::Cone", "PIR_LensTaper")
+        ln.setExpression("Radius1", f"{P('pir_lens_d0')}/2")
+        ln.setExpression("Radius2", f"{P('pir_lens_d1')}/2")
+        ln.setExpression("Height", f"{P('pir_lens_h1')} - {P('pir_sh_h')}")
+        ln.setExpression(".Placement.Base.x", P("pir_x"))
+        ln.setExpression(".Placement.Base.y", P("pir_y"))
+        ln.setExpression(".Placement.Base.z", f"{zp} + {P('pir_sh_h')}")
+        pir.append(ln)
+        # cap: sphere through the lens top rim (r = d1/2) and the apex; R = (r^2 + h^2) / (2h)
+        sp = doc.addObject("Part::Sphere", "PIR_CapSphere")
+        rr, hh = f"({P('pir_lens_d1')}/2)", f"({P('pir_apex_h')} - {P('pir_lens_h1')})"
+        sp.setExpression("Radius", f"({rr}*{rr} + {hh}*{hh}) / (2*{hh})")
+        sp.setExpression(".Placement.Base.x", P("pir_x"))
+        sp.setExpression(".Placement.Base.y", P("pir_y"))
+        sp.setExpression(".Placement.Base.z", f"{zp} + {P('pir_apex_h')} - ({rr}*{rr} + {hh}*{hh}) / (2*{hh})")
+        capbox = cbox(doc, "PIR_CapBox", P("pir_lens_d1"), P("pir_lens_d1"), f"{hh} + 0.01",
+                      P("pir_x"), P("pir_y"), f"{zp} + {P('pir_lens_h1')} - 0.005")
+        cap = doc.addObject("Part::Common", "PIR_Cap")
+        cap.Base, cap.Tool = sp, capbox
+        pir.append(cap)
+        parts["PIR"] = fuse(doc, "PIR", pir)
     vt.append(cyl(doc, "RecoveryPinHole", P("pinhole_d"), f"{P('body_wall')} + 2", P("btn_x"),
                   f"-{P('face')}/2 - 1", f"{P('z_mb0')} + {P('mb_t')}/2", axis="y"))
     body = cut(doc, "Body", body_solid, fuse(doc, "BodyCuts", vt))
@@ -317,6 +367,134 @@ def build(doc, v):
     _ = pocket  # pocket is the cavity itself in this skeleton (panel held by lip + bosses)
     doc.removeObject(pocket.Name)
     return parts
+
+
+# ------------------------------------------------------------- ID variants
+
+def rrect_wire(x0, x1, y0, y1, r, z):
+    """Closed rounded-rectangle wire in the plane z (8 edges; r > 0)."""
+    V = App.Vector
+    c = math.cos(math.pi / 4)
+    e = []
+    corners = [((x1 - r, y0 + r), -90), ((x1 - r, y1 - r), 0), ((x0 + r, y1 - r), 90), ((x0 + r, y0 + r), 180)]
+    for (cx, cy), a0 in corners:
+        a = math.radians(a0)
+        p1 = V(cx + r * math.cos(a), cy + r * math.sin(a), z)
+        pm = V(cx + r * math.cos(a + math.pi / 4), cy + r * math.sin(a + math.pi / 4), z)
+        p2 = V(cx + r * math.cos(a + math.pi / 2), cy + r * math.sin(a + math.pi / 2), z)
+        if e:
+            e.append(Part.LineSegment(e[-1].Vertexes[-1].Point, p1).toShape())
+        e.append(Part.Arc(p1, pm, p2).toShape())
+    e.append(Part.LineSegment(e[-1].Vertexes[-1].Point, e[0].Vertexes[0].Point).toShape())
+    return Part.Wire(Part.__sortEdges__(e))
+
+
+def rrect_prism(x0, x1, y0, y1, r, z0, z1):
+    return Part.Face(rrect_wire(x0, x1, y0, y1, r, z0)).extrude(App.Vector(0, 0, z1 - z0))
+
+
+def rect_wire(x0, x1, y0, y1, z):
+    V = App.Vector
+    return Part.makePolygon([V(x0, y0, z), V(x1, y0, z), V(x1, y1, z), V(x0, y1, z), V(x0, y0, z)])
+
+
+def flare(bb, c, ztop, over=0.2):
+    """45 deg chamfer tool for the face edge of a rectangular opening (bounding box bb)."""
+    w1 = rect_wire(bb.XMin, bb.XMax, bb.YMin, bb.YMax, ztop - c)
+    k = c + over
+    w2 = rect_wire(bb.XMin - k, bb.XMax + k, bb.YMin - k, bb.YMax + k, ztop + over)
+    return Part.makeLoft([w1, w2], True, True)
+
+
+def apply_id(doc, parts, v):
+    """v1.9 ID variants B/C/D as computed (non-parametric) shapes on top of the P40 skeleton.
+    The skeleton objects stay in the document; the ID body/plate are Part::Feature copies."""
+    k = int(round(v["id_variant"]))
+    if k == 0:
+        return {}
+    V = App.Vector
+    h, d, wall = v["face"] / 2, v["depth"], v["body_wall"]
+    hi = v["inner"] / 2
+    g = lambda n: doc.getObject(n).Shape  # noqa: E731
+    adds = [g(n) for n in ("Boss0", "Boss1", "Boss2", "Boss3", "Baffle", "ChamberWallL", "ChamberWallR",
+                           "ChamberRear", "FrontPadCan") if doc.getObject(n)]
+    tool_names = ["TabSlot"] + [f"VentIn{i}" for i in range(6)] + \
+                 [f"VentSide{s}{i}" for s in "LR" for i in range(4)] + [f"VentTop{i}" for i in range(10)] + \
+                 ["RecoveryPinHole"]
+    if k < 3:
+        tool_names += [f"VentChin{i}" for i in range(6)] + ["ALSWindow", "PIRCountersink"]
+    tools = [g(n) for n in tool_names if doc.getObject(n)]
+    extra = {}
+
+    # outer
+    if k == 1:
+        outer = Part.makeBox(2 * h, 2 * h, d, V(-h, -h, 0))
+        cavity = Part.makeBox(2 * hi, 2 * hi, v["z_pan1"] + 1, V(-hi, -hi, -1))
+    else:
+        R = v["id_corner_r"]
+        c, cb = (v["id_front_c"], v["id_front_cb"]) if k == 2 else (0.4, 0.4)
+        base = rrect_prism(-h, h, -h, h, R, 0, d - c)
+        top = Part.makeLoft([rrect_wire(-h, h, -h, h, R, d - c),
+                             rrect_wire(-h + c, h - c, -h + cb, h - c, R - c, d)], True, True)
+        outer = base.fuse(top).removeSplitter()
+        rv = v["id_reveal"]
+        ring = Part.makeBox(2 * h + 10, 2 * h + 10, v["id_reveal_h"] + 1, V(-h - 5, -h - 5, -1)).cut(
+            rrect_prism(-h + rv, h - rv, -h + rv, h - rv, R - rv, -2, v["id_reveal_h"] + 1))
+        outer = outer.cut(ring)
+        # inner corners tighter than outer - wall: the corner wall gets thicker (>= body_wall) and the
+        # square main-board corners (contract outline, no radius) clear the cavity
+        Ri = min(v["id_inner_r"], R - wall)
+        cavity = rrect_prism(-hi, hi, -hi, hi, Ri, -1, v["z_pan1"])
+    wcy = v["panel_cy"] + v["aa_dy"]
+    ww, wh = v["window"] / 2, v["window_h"] / 2
+    window = Part.makeBox(2 * ww, 2 * wh, v["front_t"] + 2, V(-ww, wcy - wh, v["z_pan1"] - 1))
+    shell = outer.cut(cavity).cut(window)
+    if k == 2:
+        shell = shell.cut(flare(window.BoundBox, v["id_win_c"], d))
+    body = shell.fuse(adds).removeSplitter()
+    for t in tools:
+        body = body.cut(t)
+    if k < 3:
+        # B/C: 0.3 x 45 deg on the chin slot and ALS edges at the face
+        sc = v["id_slot_c"]
+        for i in range(6):
+            body = body.cut(flare(g(f"VentChin{i}").BoundBox, sc, d))
+        ar = v["als_d"] / 2
+        body = body.cut(Part.makeCone(ar, ar + sc + 0.2, sc + 0.2, V(v["als_x"], v["als_y"], d - sc)))
+        # flush dark light pipe in the ALS window (render part; maker part is electronics')
+        extra["ALSPipe"] = Part.makeCylinder(ar - 0.05, 6.0, V(v["als_x"], v["als_y"], d - 6.0))
+    else:
+        # D: cover-lens pocket, underside PIR port (render only; the board would change)
+        gl = v["id_glass"] / 2
+        body = body.cut(rrect_prism(-gl - 0.1, gl + 0.1, -gl - 0.1, gl + 0.1, 3.0, d - v["id_glass_t"], d + 1))
+        extra["IDGlass"] = rrect_prism(-gl, gl, -gl, gl, 3.0, d - v["id_glass_t"], d)
+        pz = 12.0
+        port = Part.makeCylinder(5.0, wall + 2, V(v["pir_x"], -h - 1, pz), V(0, 1, 0))
+        body = body.cut(port)
+        # render-only lens: D9 cap 1.0 proud of the underside (same lens as the front PIR)
+        sR = 10.625
+        sph = Part.makeSphere(sR, V(v["pir_x"], -h - 1.0 + sR, pz))
+        capb = Part.makeBox(10.0, 1.0, 10.0, V(v["pir_x"] - 5.0, -h - 1.0, pz - 5.0))
+        extra["PIR_D"] = sph.common(capb).fuse(
+            Part.makeCylinder(4.5, wall + 0.5, V(v["pir_x"], -h, pz), V(0, 1, 0))).removeSplitter()
+    body = body.removeSplitter()
+    fb = doc.addObject("Part::Feature", "BodyID")
+    fb.Shape = body
+    parts["Body"] = fb
+    plate = parts["WallPlate"].Shape
+    if k >= 2:
+        ps = v["plate_s"] / 2
+        plate = plate.common(rrect_prism(-ps, ps, -ps, ps, 1.5, -1, v["plate_t"] + 1)).removeSplitter()
+        fp = doc.addObject("Part::Feature", "WallPlateID")
+        fp.Shape = plate
+        parts["WallPlate"] = fp
+    if k == 3 and "PIR" in parts:
+        del parts["PIR"]
+    for n, s in extra.items():
+        o = doc.addObject("Part::Feature", n)
+        o.Shape = s
+        parts[n] = o
+    return extra
 
 
 # ------------------------------------------------------------------- checks
@@ -419,6 +597,51 @@ def checks(parts, v):
             d_ = dist("RS_Group", b)
             rule(f"R_S/TCO1 sleeved group to {b} air (mm)", d_, f">= {v['rs_air']}",
                  d_ >= v["rs_air"] - 1e-6, "CAD-check")
+
+    if "PIR" in parts:
+        # v1.9 option S: lens tip proud of the flat chin face (local face z = depth)
+        apex = v["z_mb1"] + v["pir_spacer"] + v["pir_apex_h"]
+        nom = apex - v["depth"]
+        # tight bounds: BoundBox on lofted/B-spline bodies can be loose (B/C read 0.2 high)
+        cad = (parts["PIR"].Shape.optimalBoundingBox(False, False).ZMax
+               - parts["Body"].Shape.optimalBoundingBox(False, False).ZMax)
+        lo = nom - v["pir_ee_lo"] - v["pir_mech_tol"]
+        hi = nom + v["pir_ee_hi"] + v["pir_mech_tol"]
+        rule("PIR lens tip proud of the local face, nominal (mm)", nom, "1.0 .. 3.0",
+             v["pir_expo_min"] <= nom <= v["pir_expo_max"], "calculated")
+        rule("PIR lens tip proud of the face, CAD bbox (mm)", cad, "= nominal",
+             abs(cad - nom) < 0.01, "CAD-check")
+        rule("PIR proud worst-case min (electronics -0.25, mech -pir_mech_tol) (mm)", lo,
+             f">= {v['pir_expo_min']}", lo >= v["pir_expo_min"] - 1e-6, "calculated")
+        rule("PIR proud worst-case max (electronics +0.35, mech +pir_mech_tol) (mm)", hi,
+             f"<= {v['pir_expo_max']}", hi <= v["pir_expo_max"] + 1e-6, "calculated")
+        d_ = parts["PIR"].Shape.distToShape(parts["Body"].Shape)[0]
+        rule("PIR to body clearance (mm)", d_, ">= 0.3", d_ >= 0.3 - 1e-6, "CAD-check")
+        # countersink inside the face: ligament to the bottom outer face at the face plane
+        lig = (v["face"] / 2 + v["pir_y"]) - v["pir_cs_d"] / 2
+        if v["id_variant"] >= 1.5:
+            lig -= v["id_front_cb"]
+        rule("PIR countersink to the bottom face edge, ligament at the face (mm)", lig, ">= 0.3",
+             lig >= 0.3 - 1e-6, "calculated")
+        rule("PIR countersink below the window edge (mm)",
+             (v["panel_cy"] + v["aa_dy"] - v["window_h"] / 2) - (v["pir_y"] + v["pir_cs_d"] / 2), ">= 2.0",
+             (v["panel_cy"] + v["aa_dy"] - v["window_h"] / 2) - (v["pir_y"] + v["pir_cs_d"] / 2) >= 2.0, "calculated")
+    if v["id_variant"] >= 1.5:
+        # F3: variant C edge treatment vs the O31 walls near the can and the plate corners
+        rule("C: top-front corner wall normal to the 45 deg chamfer, inner corner to chamfer (mm)",
+             (v["body_wall"] + v["front_t"] + v["optd_front_pad_t"] - v["id_front_c"]) / math.sqrt(2),
+             ">= 2.0", (v["body_wall"] + v["front_t"] + v["optd_front_pad_t"] - v["id_front_c"]) / math.sqrt(2) >= 2.0,
+             "calculated")
+        rule("C: wall at the rear reveal (mm)", v["body_wall"] - v["id_reveal"], ">= 2.0 (O31)",
+             v["body_wall"] - v["id_reveal"] >= 2.0 - 1e-6, "calculated")
+        ri = min(v["id_inner_r"], v["id_corner_r"] - v["body_wall"])
+        rule("C: inner corner radius <= outer - wall, so the corner wall >= body_wall (mm)", ri,
+             f"<= {v['id_corner_r'] - v['body_wall']:.1f}", ri <= v["id_corner_r"] - v["body_wall"] + 1e-6, "calculated")
+        cc = (v["inner"] / 2 - ri) - (v["mb_w"] / 2)
+        rule("C: square main-board corner inside the cavity corner radius, (inner/2 - ri) - mb_w/2 (mm)", cc,
+             ">= 0", cc >= -1e-6, "calculated")
+        d_ = parts["WallPlate"].Shape.distToShape(parts["Body"].Shape)[0]
+        rule("C: wall plate (R1.5 corners) to body, nominal (mm)", d_, ">= 0.2", d_ >= 0.2 - 1e-6, "CAD-check")
 
     # Nest coverage: body footprint (square, side = face) vs Nest outlines
     nest = []
@@ -580,7 +803,7 @@ def drawings(cand, parts, v, outdir, rev):
     w2 = v["window"] / 2
     s.dim_h(-w2, w2, h + 8, f"window {v['window']:.1f} (active area {v['panel_aa']:.0f})", ext_from=v["panel_cy"] + w2)
     s.dim_v(-h, v["baffle_y1"], h + 10, f"chin {v['baffle_y1'] + h:.1f}", ext_from=h)
-    s.text(0, -h - 4, "chin: sensor-chamber outlet slots; circle: reserved ALS/PIR window", "tn")
+    s.text(0, -h - 4, "chin: sensor-chamber outlet slots; PIR countersink (+31) and ALS window (-31) when modelled", "tn")
     files.append(("front", s)); 
 
     # 2. side section A-A at x = 0
@@ -625,6 +848,25 @@ def drawings(cand, parts, v, outdir, rev):
         s.dim_v(v["optd_can_y1"], v["inner"] / 2, v["z_mb0"] + 4, f"{v['inner'] / 2 - v['optd_can_y1']:.1f} air")
         s.text(v["optd_can_z0"], v["optd_can_y0"] - 4, f"can {v['optd_can_t']} steel, pocket y {v['optd_pocket_y0']}..{v['optd_pocket_y1']}", "tn", anchor="start")
     files.append(("section_BB", s))
+
+    # 2c. v1.9 section C-C through the PIR axis (option S: spacer, flat chin, countersink)
+    if "PIR" in parts:
+        xp = v["pir_x"]
+        s = Svg(f"{cand}: section C-C at x = {xp:.1f} through the PIR (option S)", scale=8.0)
+        for n in ("Body", "MainBoard", "PIR"):
+            for p in section_polys(parts[n].Shape, "x", xp):
+                s.poly(p, "s")
+        apex = v["z_mb1"] + v["pir_spacer"] + v["pir_apex_h"]
+        y0 = -h - 3
+        s.poly([(d, y0 - 2), (d, v["pir_y"] + 12)], "e")
+        s.text(d + 0.3, v["pir_y"] + 13, f"face z={d:.1f}", "t", anchor="start")
+        s.dim_h(d, apex, y0, f"{apex - d:.2f} proud", ext_from=v["pir_y"])
+        s.dim_h(v["z_mb1"], v["z_mb1"] + v["pir_spacer"], v["pir_y"] + 9, f"spacer {v['pir_spacer']}")
+        s.text(d + 0.3, v["pir_y"] + v["pir_cs_d"] / 2 + 1, f"countersink dia {v['pir_cs_d']} x 45 deg", "tn", anchor="start")
+        lo = apex - d - v["pir_ee_lo"] - v["pir_mech_tol"]
+        hi = apex - d + v["pir_ee_hi"] + v["pir_mech_tol"]
+        s.text(v["z_mb1"], y0 - 6, f"worst case {lo:.2f} .. {hi:.2f} (limits 1.0 .. 3.0)", "tn", anchor="start")
+        files.append(("section_CC_PIR", s))
 
     # 3. wall plate front view with holes, opening, terminal board and Nest overlays
     s = Svg(f"{cand}: wall plate, terminal board and Nest coverage (front)")
@@ -723,6 +965,17 @@ def export(doc, cand, parts, outdir):
     asm_names = ["WallPlate", "TerminalBoard", "Terminals", "MainBoard", "Cell15F", "Panel", "Body", "RS_Group"]
     if "RS_Can" in parts:
         asm_names.append("RS_Can")
+    for n in ("PIR", "ALSPipe", "IDGlass", "PIR_D"):
+        if n in parts:
+            asm_names.append(n)
+    # v1.9 render meshes (fine tessellation; consumed by renders/render.py; not committed)
+    rdir = os.path.join(outdir, "render")
+    os.makedirs(rdir, exist_ok=True)
+    for n in ("Body", "WallPlate", "PIR", "ALSPipe", "IDGlass", "PIR_D"):
+        if n in parts:
+            m = MeshPart.meshFromShape(Shape=parts[n].Shape, LinearDeflection=0.01, AngularDeflection=0.05,
+                                       Relative=False)
+            m.write(os.path.join(rdir, f"{n}.stl"))
     step = os.path.join(outdir, f"{cand}_assembly.step")
     Import.export([parts[n] for n in asm_names], step)
     files["step_assembly"] = step
@@ -784,26 +1037,34 @@ def run(cand, rev):
             bad.append(n)
     if bad:
         raise SystemExit(f"{cand}: recompute failed: {bad}")
+    extra = apply_id(doc, parts, v)
+    for n in ["Body", "WallPlate"] + list(extra):
+        s_ = parts[n].Shape
+        if s_.isNull() or not s_.isValid() or len(s_.Solids) < 1:
+            raise SystemExit(f"{cand}: ID shape {n} invalid")
     fc = os.path.join(outdir, f"thermostat_{cand}.FCStd")
     doc.saveAs(fc)
 
     # parametric smoke test: bump a cell, recompute, confirm the body follows, restore.
     # front_t drives depth for every candidate (face is a fixed override for P40 since v1.2).
-    d0 = parts["Body"].Shape.BoundBox.ZLength
+    # ID variants (computed shapes) don't follow the sheet: the test runs on the skeleton body.
+    smoke_obj = doc.getObject("Body")
+    d0 = smoke_obj.Shape.BoundBox.ZLength
     r = next(i for i, x in enumerate(rows, start=2) if x["alias"] == "front_t")
     old = sh.get(f"B{r}")
     old = old.Value if hasattr(old, "Value") else old
     sh.set(f"B{r}", str(float(old) + 1.0))
     doc.recompute()
-    d1 = parts["Body"].Shape.BoundBox.ZLength
+    d1 = smoke_obj.Shape.BoundBox.ZLength
     sh.set(f"B{r}", str(old))
     doc.recompute()
-    d2 = parts["Body"].Shape.BoundBox.ZLength
+    d2 = smoke_obj.Shape.BoundBox.ZLength
     param_ok = abs(d1 - d0 - 1.0) < 1e-6 and abs(d2 - d0) < 1e-6
 
     res = checks(parts, v)
     res["parametric_smoke"] = {"depth_before": d0, "depth_with_front_t_plus_1": d1,
-                               "depth_restored": d2, "pass": param_ok}
+                               "depth_restored": d2, "pass": param_ok,
+                               "object": "Body (skeleton)" + ("; ID body is a computed copy" if extra or v["id_variant"] else "")}
     files = export(doc, cand, parts, outdir)
     res["step_roundtrip"] = files.pop("_roundtrip")
     res["x1c_meshes"] = files.pop("_mesh", {})

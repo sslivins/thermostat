@@ -58,8 +58,9 @@ vent_w,1.6,mm,design,Vent slot width (FDM minimum 1.5)
 btn_x,-32.0,mm,design,Recovery button x (pin hole in the body underside)
 btntab_w,8.0,mm,design,Button tab width
 pinhole_d,2.0,mm,design,Recovery pin hole diameter (paper clip)
-als_x,30.0,mm,design,Ambient light / proximity window x in the chin
-als_d,8.0,mm,design,Ambient light / proximity window diameter (reserved; sensor not chosen)
+als_x,-31.0,mm,design,v1.9 (F6 ruled +/-31; #3 7659126132): ALS window x in the chin (on the button tab front face)
+als_d,3.0,mm,design,v1.9: ALS window diameter (B18)
+als_y,-46.05,mm,design,v1.9: ALS window y (mirror of the PIR; contract y to be confirmed by electronics)
 ant_w,30.0,mm,est,Antenna keepout width in the top band
 cell_d,12.5,mm,datasheet,BT1 hold-up cell (15 F SCCT30B156SRB) dia (power-architecture S15 table)
 cell_l,30.0,mm,datasheet,BT1 hold-up cell length (power-architecture S15 table)
@@ -109,7 +110,38 @@ rs_pocket_y0,37.0,mm,design,v1.3: plate pocket y +37..+49
 rs_pocket_y1,49.0,mm,design,v1.3: plate pocket y max
 rs_pocket_t,2.0,mm,design,v1.3: plate pocket depth under R_S (floor 1.0; air 4.6 nominal / 3.2 worst)
 bt1_z0,5.1,mm,design,v1.3: BT1 bottom z with the cell flat on the board (contract v0.8a s7 z 5.1..17.6)
-pir_tab_x,30.0,mm,design,v1.3: PIR tab centre x (B17 at P40: 12 wide x +24..+36 down to y -50.3; PIR centre (+30 -46.05))
+pir_tab_x,31.0,mm,design,v1.9: PIR tab centre x (B17 at P40: 12 wide x +25..+37 down to y -50.3; PIR centre (+31 -46.05); F6 ruled +/-31)
+pir_enable,0,-,design,v1.9: 1 = model the PIR (EKMB1207112) on its tab with the option S spacer and the chin countersink (P40 only)
+pir_x,31.0,mm,design,v1.9: PIR axis x (#3 7659126132)
+pir_y,-46.05,mm,design,v1.9: PIR axis y (#4 7659108237)
+pir_tab_w,12.0,mm,design,v1.9: PIR tab width (B17)
+pir_tab_y0,-50.3,mm,design,v1.9: PIR tab tip y (B17)
+pir_spacer,1.25,mm,cited,v1.9 option S (#3 7659249556): spacer under the PIR 1.25 +/-0.05
+pir_flange_d,11.0,mm,cited,v1.9: PIR seat diameter (Panasonic ast-ind-250527 via electronics #4 7659108237)
+pir_flange_h,0.5,mm,est,v1.9: seat flange height (render/interference only)
+pir_sh_d,10.4,mm,cited,v1.9: PIR shoulder diameter at height pir_sh_h
+pir_sh_h,5.8,mm,cited,v1.9: shoulder height above the seat
+pir_lens_d0,9.3,mm,cited,v1.9: lens diameter at the shoulder
+pir_lens_d1,9.0,mm,cited,v1.9: lens diameter at pir_lens_h1
+pir_lens_h1,9.9,mm,cited,v1.9: lens cylinder/taper top above the seat
+pir_apex_h,10.9,mm,cited,v1.9: lens apex above the seat (Panasonic Note: lens exposed >= 1.0)
+pir_cs_d,15.6,mm,cited,v1.9 option S (#3 7659249556): countersink diameter at the face (minimum); 45 deg per side; flat chin at z = depth
+pir_expo_min,1.0,mm,requirement,v1.9 round 13: lens tip proud of the local face >= 1.0 worst case
+pir_expo_max,3.0,mm,requirement,v1.9 round 13: lens tip proud of the local face <= 3.0 worst case
+pir_ee_lo,0.25,mm,calculated,v1.9: electronics' share of the stack below nominal (option S 1.20 worst min = 1.95 - 0.25 - 0.50 mech allowance)
+pir_ee_hi,0.35,mm,calculated,v1.9: electronics' share of the stack above nominal (2.80 = 1.95 + 0.35 + 0.50)
+pir_mech_tol,0.40,mm,est,v1.9: boss-tip-to-face worst case (X1C z 0.15 + anneal 0.05 + boss-tip top 0.05 + screw seat 0.05 + chin face flatness 0.10; concept s14.2.1)
+id_variant,0,-,design,v1.9 ID renders: 0 = A (as modelled) 1 = B (quiet chin) 2 = C (softened edges) 3 = D (full-bleed glass; render only)
+id_slot_c,0.3,mm,proposal,v1.9 B: 45 deg chamfer on the chin slot and ALS edges at the face
+id_corner_r,4.0,mm,proposal,v1.9 C: plan-view outer corner radius (plate corners 1.5)
+id_inner_r,0.5,mm,design,v1.9 C/D: cavity corner radius; <= corner_r - body_wall so the corner wall is >= body_wall and the square main-board corners (contract outline) clear it
+id_front_c,1.2,mm,proposal,v1.9 C: front perimeter chamfer (top and sides; 45 deg)
+id_front_cb,0.3,mm,calculated,v1.9 C (F3): bottom-edge inset of the front bevel; > 0.65 breaks into the dia 15.6 PIR countersink (ligament 0.35 at 0.3)
+id_win_c,0.6,mm,proposal,v1.9 C: window step chamfer at the face (45 deg)
+id_reveal,0.2,mm,calculated,v1.9 C (F3): rear reveal inset; O31 keeps walls within 15 mm of the can >= 2.0 so 2.2 - 0.2 (production moulded: 0.5)
+id_reveal_h,1.5,mm,proposal,v1.9 C: rear reveal height from the wall
+id_glass,107.0,mm,proposal,v1.9 D: bonded cover lens size (square; render only)
+id_glass_t,1.1,mm,proposal,v1.9 D: cover lens thickness (render only)
 rs_shield_t,0.5,mm,design,v1.4 O28: aluminium shield thickness (flush in a recess of the same depth in the top-wall inner face)
 rs_shield_x0,4.5,mm,design,v1.4 O28: shield x min (1 mm past the R_S/TCO1 pad envelope)
 rs_shield_x1,31.5,mm,design,v1.4 O28: shield x max

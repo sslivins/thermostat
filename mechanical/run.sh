@@ -28,5 +28,5 @@ docker run --rm --network none --user "$(id -u):$(id -g)" \
   "$IMAGE" /mech/build.py 2>&1 | tee out/run.log
 rc=${PIPESTATUS[0]}
 set -e
-(cd out && find . -type f \( -name "*.step" -o -name "*.stl" -o -name "*.3mf" -o -name "*.FCStd" \) | sort | xargs sha256sum > SHA256SUMS)
+(cd out && find . -type f -not -path "*/render/*" \( -name "*.step" -o -name "*.stl" -o -name "*.3mf" -o -name "*.FCStd" \) | sort | xargs sha256sum > SHA256SUMS)
 exit $rc
