@@ -58,6 +58,21 @@ python3 summarize.py                                  # exit 0 = all candidates 
 docker rmi thermostat-freecad:1.0.2                   # free the disk when done
 ```
 
+### Low-disk run (builder.mi short on space)
+
+The normal image is about 4.5 GB, and its multi-stage build briefly needs about twice that. When the disk is short, mount the same verified AppImage read-only and use the 0.2 GB runtime image (`docker/Dockerfile.runtime`):
+
+```sh
+curl -fsSL -o fc.AppImage https://github.com/FreeCAD/FreeCAD/releases/download/1.0.2/FreeCAD_1.0.2-conda-Linux-x86_64-py311.AppImage
+echo "e00be00ad9fdb12b05c5002bfd1aa2ea8126f2c1d4e2fb603eb7423b72904f61  fc.AppImage" | sha256sum -c -
+chmod +x fc.AppImage && sudo mkdir -p /mnt/fc102
+sudo mount -o loop,ro,offset=$(./fc.AppImage --appimage-offset) fc.AppImage /mnt/fc102
+FC_MOUNT=/mnt/fc102 CANDIDATES=P40 ./run.sh && python3 summarize.py
+sudo umount /mnt/fc102 && rm fc.AppImage && docker rmi thermostat-freecad-rt:1.0.2
+```
+
+`run.sh` writes `out/run.log` and `out/SHA256SUMS` (STEP, STL, 3MF, FCStd). Only the listed candidates are cleaned and rebuilt; the other candidates keep their previous outputs and `source_rev`.
+
 `run.sh` stamps every output with `SOURCE_REV`: the git short SHA, plus
 `+dirty` for uncommitted changes. You can also set it in the environment. The
 container runs with `--network none` and the caller's uid.

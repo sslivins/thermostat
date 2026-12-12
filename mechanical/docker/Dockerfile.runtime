@@ -1,0 +1,11 @@
+# Low-disk variant of docker/Dockerfile: the same pinned base and runtime libraries, but
+# FreeCAD is NOT copied into the image. run.sh bind-mounts it read-only from FC_MOUNT, a
+# loop mount of the SHA-256-verified FreeCAD 1.0.2 AppImage (see README "Low-disk run").
+# Image is about 0.2 GB instead of about 4.5 GB; the FreeCAD binaries are identical.
+FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 \
+ && rm -rf /var/lib/apt/lists/*
+ENV PATH=/opt/freecad/usr/bin:$PATH \
+    FREECAD_VERSION_PIN=1.0.2 \
+    HOME=/tmp
+ENTRYPOINT ["/opt/freecad/usr/bin/freecadcmd"]

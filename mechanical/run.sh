@@ -16,7 +16,7 @@ mkdir -p out
 for c in ${CANDS//,/ }; do rm -rf "out/$c"; done   # other candidates' outputs are kept
 set +e
 docker run --rm --network none --user "$(id -u):$(id -g)" \
-  -v "$PWD":/mech -w /mech \
+  -v "$PWD":/mech -w /mech "${FCVOL[@]}" \
   -e MECH_DIR=/mech -e CANDIDATES="$CANDS" -e SOURCE_REV="$REV" \
   "$IMAGE" /mech/build.py 2>&1 | tee out/run.log
 rc=${PIPESTATUS[0]}
