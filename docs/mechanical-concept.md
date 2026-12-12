@@ -1,10 +1,31 @@
-# Mechanical concept: enclosure and mounting (Gate 2a, v1.7)
+# Mechanical concept: enclosure and mounting (Gate 2a, v1.8)
 
 Owner: hw-mechanical. Task: [#4](https://github.com/sslivins/thermostat/issues/4).
 Baseline docs: `requirements.md` and `architecture.md` (§Enclosure, §MCU
 display and sensing), `ux-direction.md` v10.9 and `power-architecture.md`
 v7.6, all at `0befcca`. The CAD skeleton and how to regenerate it are in
 [`../mechanical/README.md`](../mechanical/README.md).
+
+**Changes in v1.8 (lead rulings on #4: route 2 accepted, O31 accepted with conditions, O30 is hold H-CAN; P40 regenerated)**
+
+- **Route 2 accepted** for the live-install prototype only: option D can + printed Bambu PC FR, annealed. Production stays EXL9330S moulded with fallback C (§14.13).
+- **P40 regenerated** with `optd_enable` = 1 on builder.mi (FreeCAD 1.0.2 headless, `source_rev` `319d520`). **CAD check passes**:
+  - no interference;
+  - the detector control fires;
+  - every can and O31 wall rule passes;
+  - STEP round trip 9/9 solids;
+  - both X1C meshes are solid, manifold, free of self-intersections and fit the 256 mm bed.
+  - The one failing rule is the known UX face target (109 > 100), which is informational and ruled.
+  - §14.15.3 clearances are now [CAD-check] (§14.15.8).
+- **O31 conditions met in CAD:**
+  - walls within 15 mm of the can are ≥ 2.0 mm (top wall 2.2, plate floor 2.0, new front pad 2.0);
+  - **the minimum is the 1.2 mm bezel strip on the cover glass. It is geometry-limited**: raising it to 2.0 mm means front_t 2.0 everywhere and +0.8 mm of depth, which is a UX decision;
+  - TH4 is a **gate** before any live install, and Stefan approves each install;
+  - the disclosure "prototype, not flame-rated" is in §14.15.5, the prototype label and `mechanical/README.md`.
+- **O30 → hold H-CAN** (Gate 2b, electronics, after O18). R_board ≤ 60 K/W becomes a contract requirement under H-CAN. Board left as is.
+- **X1C-ready meshes** committed: `P40_face_body_X1C.stl/.3mf` (face-down) and `P40_back_plate_X1C.stl/.3mf` (wall side down). §14.15.6 orientation corrected: the plate prints wall side down.
+- **Bambu PC FR colour stock** (US store, read 12 Dec): Black 63100 in stock; **White 63101 and Gray 63102 out of stock**. A light colour isn't available today, so **UX rules on colour** (§14.15.7).
+- **Low-disk FreeCAD run** (`FC_MOUNT`, `docker/Dockerfile.runtime`): the same SHA-256-verified AppImage, loop-mounted read-only, in a 0.2 GB runtime image. Builder.mi didn't have room for the 4.5 GB image build.
 
 **Changes in v1.7 (live-install prototype on Stefan's Bambu Lab X1 Carbon; CAD source updated, regeneration blocked)**
 
@@ -695,7 +716,12 @@ and how to regenerate, see `mechanical/README.md`.
   - Nest coverage.
   - A STEP round trip (solid count and volume).
 - Every pass is **nominal geometry only**.
-- **v1.7 (source `fc69c18`, not yet run; §14.15.8):**
+- **v1.8: P40 regenerated and checked** (`source_rev` `319d520`, `out/P40/`, §14.15.8). The outputs are a **pre-freeze skeleton plus the R_S group and can**. `Cell15F` is the old 15 F placeholder. EDLC, S31 and the panel-stack details wait for the contract freeze. P35 and P40U outputs are still from `4b6ab0c`. New in v1.8:
+  - the O31 wall rules and the front pad;
+  - the window centred on the active area;
+  - X1C meshes with mesh checks;
+  - `out/run.log` and `out/SHA256SUMS`.
+- **v1.7 (source `fc69c18`; run in v1.8):**
   - New parts `RS_Group` (sleeved R_S + TCO1 envelope) and, when `optd_enable` = 1, `RS_Can` (hollow fence + lid). Both are added to `assembly.step`.
   - The R_S plate pocket is cut in the wall plate.
   - New rules: can-to-Body air ≥ 2.0, can-to-plate and can-to-screw-head ≥ 1.0, group-to-can ≥ 1.0. Without the can: group to plastic/heads ≥ `rs_air`.
@@ -732,7 +758,7 @@ types are kept separate: **[CAD-check]** is done; everything below is
 | TH3 | Room-air characterisation (bench-plan) | On a wall section, still air | Offset and time constant recorded | Bench log |
 | F11 | PC FR fit coupon (v1.7, §14.15.6) | On the X1C in Bambu PC FR, print and anneal: a panel-pocket corner, a plate-edge strip and two boss holes, with the chosen XY scale. Measure before and after annealing | Pocket ≥ panel OD + 0.2 per side after anneal; holes within +0/−0.3 | Measurements table |
 | F12 | Anneal distortion (v1.7) | Anneal a full PC FR body on its fixture per §14.15.6; measure face flatness and the plate-edge fit | Face flat within 0.3 mm; body seats on the plate | Measurements and photos |
-| TH4 | Can temperatures in P-RS (v1.7, with hw-electronics, bench plan) | Thermocouples on the can lid, PL1 (top-wall inner face over the can) and PL4, at the worst in-scope row | PL1 and PL4 ≤ 93 °C (PC FR line) | Bench log |
+| TH4 | **Gate before any live install (v1.8 ruling).** Can temperatures in P-RS (v1.7, with hw-electronics, bench plan) | Thermocouples on the can lid, PL1 (top-wall inner face over the can), PL2 (plate pocket floor under the can; v1.8 floor 2.0 mm, air 2.2 mm) and PL4, at the worst in-scope row, on the H-CAN board | PL1, PL2 and PL4 ≤ 93 °C (PC FR line). On a fail, no live install | Bench log; Stefan approves each install |
 
 **Stop conditions:**
 
@@ -774,8 +800,8 @@ types are kept separate: **[CAD-check]** is done; everything below is
 | O26 | Panel temperature over the LMR38020 + L1 (x +13 … +28, y +35 … +43). Measure the panel back at ≈ (+20, +39) at TH2 and P-RS (f), against the NHD operating range (not yet retrieved) | hw-electronics (bench) | F3 |
 | O27 | ~~Contract text clean-ups after v0.8a~~ **closed v1.4:** all five recorded in contract v0.8b (§14.12) | — | — |
 | O28 | **Plastic temperature with free-running R_S (v1.4 §14.12, v1.5 §14.13).** Grade named: **LEXAN EXL9330S** (Yellow Card V-0 0.8 mm ALL colours, RTI 125/110/125; HDT 0.45 = 139 [cited]). Limit HDT − 15 = 124 °C; the round-7 modelled worst PL1 of 117.58 °C leaves 6.4 K [E]. Remaining: SABIC colour code and TDS PDF; the lead accepts the grade; the P-RS (g) blocker at 118 °C; PL4 touch to Q-E21. Fallback C (§14.13) is ready if (g) fails. **v1.6:** prototype routes D (can + printed FR) and E (printed ULTEM 9085) costed against A in §14.14; the lead and Stefan choose. **v1.7:** Stefan prints on an X1C with no ULTEM. Live-install route proposed: D + Bambu PC FR annealed (§14.15). EXL9330S remains the production route | hw-mechanical (colour/TDS), the lead (accept), hw-electronics (P-RS), Q-E21 | Material; freeze of F11 |
-| O30 | **Option D board changes (v1.7 §14.15.4, flagged, not made).** Can footprint with a continuous solder ring to a ground pour; R_board ≤ 60 K/W; C_bulk ≥ 1.6 mm clear of the fence; parts allowed inside the can; round-7 re-run with the can (TCO1 coupling, C_bulk and EDLC temperatures); MPN or custom can drawing | the lead (accept), then hw-electronics | Live-install prototype |
-| O31 | **Printed V-0 evidence gap (v1.7 §14.15.5).** Bambu PC FR V-0 is a lab report at 3.3 mm (specimen preparation not stated), not a UL card. Walls are 1.2–2.2 mm | the lead (accept or reject) | Live-install prototype |
+| O30 | **Hold H-CAN (v1.8 ruling; was "Option D board changes", v1.7 §14.15.4).** A Gate 2b hold for electronics, after O18. **R_board ≤ 60 K/W becomes a contract requirement under H-CAN.** Can footprint with a continuous solder ring to a ground pour; C_bulk ≥ 1.6 mm clear of the fence; parts allowed inside the can; round-7 re-run with the can (TCO1 coupling, C_bulk and EDLC temperatures); MPN or custom can drawing; the earthing intent. The board is left as is until then | hw-electronics (after O18) | Live-install prototype |
+| O31 | **Printed V-0 evidence gap: accepted for the 2 prototypes only (v1.8 ruling).** Conditions: walls ≤ 15 mm from the can ≥ 2.0 mm, met except the 1.2 mm bezel strip (the geometry-limited minimum, §14.15.5); TH4 gates any install; Stefan approves each install; the "prototype, not flame-rated" label and README disclosure | the lead (ruled); hw-mechanical (label at print) | Live-install prototype |
 | O29 | **Crowbar group under the TFT FFC tail (contract v0.8b §6).** Group x −12 … +9, y +32 … +41, ≤ 3.85 mm overlaps the FFC path x ±10.25, y +23 … +44. Fine on height (FFC in the 1.0 mm gap above 3.85), but the FFC must not press on part edges and the crowbar heats only while firing. Electronics to confirm no part is taller than 3.85 there and no sharp edge, or shift the group to x ≥ +10.5 / ≤ −10.5 | hw-electronics | F3 |
 
 **v1.5 status:**
@@ -1735,16 +1761,16 @@ Each limit below is HDT − 15; the margin line is the limit − 5.
 - A continuous fence ring (perimeter ≈ 80 mm) on a ground pour of ≥ 1 oz copper, with stitching vias, is expected to reach about 13–40 K/W [E]. It is unverified, so electronics should confirm it in the round-7 re-run.
 - The heat sunk into the board raises nearby board temperatures during the fault: C_bulk (about 1.6 mm below the fence), the EDLC slot (y ≤ +15) and TCO1's coupling. These need electronics' re-run.
 
-**Clearances** (nominal, calculated from `base.csv`; to be confirmed by the CAD rules when regenerated):
+**Clearances** (nominal; v1.8 values are [CAD-check] from `out/P40/P40_report.json` unless marked otherwise):
 
 | Pair | Nominal | Note |
 |---|---|---|
-| Can lid → top-wall inner face | 2.4 mm | The PL1 path; vents in the top wall at x +9, +15, +21, +27 sit over the can |
-| Can bottom edge → plate face | ≈ 1.3 mm (diagonal at the pocket edge y +31.6); 3.2 mm to the pocket floor | — |
-| Can → box-screw head | 3.0 nominal; **1.0 worst case** (head Ø 9 [est] at +2 mm slot travel → x 6.5) | v1.7 moved the can x0 from 6.5 to 7.5. At 6.5 the worst case was 0 mm: a grounded can touching a possibly earthed box screw would tie circuit ground to earth. Electronics to confirm the earthing intent (O30) |
-| Sleeved group → can inner face | 1.1 mm in x (sleeve x 9.0 vs fence inner 7.9), ≥ 1.0 elsewhere [calculated] | Electronics to confirm creepage from the R_S/TCO1 pads to the ring |
-| Can → terminal board | ≈ 1.1 mm in y (board top y +31, can y0 +32.1) | FR-4, no plastic part |
-| Can → pogo contact zone | ≈ 2.1 mm | Pogo barrels are metal on the board; no plastic |
+| Can lid → top-wall inner face | 2.4 mm [CAD-check] | The PL1 path; vents in the top wall at x +9, +15, +21, +27 sit over the can |
+| Can bottom edge → plate | 1.3 mm [CAD-check] (diagonal at the pocket edge y +31.6); **2.2 mm** to the pocket floor (v1.8: the floor is now 2.0 mm thick for O31; it was 3.2 mm of air) | PL2 rises slightly [E]; TH4 measures it |
+| Can → box-screw head | 3.0 nominal [CAD-check]; **1.0 worst case** [calculated] (head Ø 9 [est] at +2 mm slot travel → x 6.5) | v1.7 moved the can x0 from 6.5 to 7.5. At 6.5 the worst case was 0 mm: a grounded can touching a possibly earthed box screw would tie circuit ground to earth. Electronics to confirm the earthing intent (O30) |
+| Sleeved group → can inner face | 1.0 mm minimum [CAD-check] (1.1 in x) | Electronics to confirm creepage from the R_S/TCO1 pads to the ring |
+| Can → terminal board | 1.1 mm [CAD-check] (board top y +31, can y0 +32.1) | FR-4, no plastic part |
+| Can → pogo contact zone | 2.1 mm [CAD-check] | Pogo barrels are metal on the board; no plastic |
 
 #### 14.15.4 Board changes needed for route 2 (flagged to the lead; not made)
 
@@ -1756,9 +1782,28 @@ Each limit below is HDT − 15; the margin line is the limit − 5.
 6. **Round-7 re-run with the can:** TCO1 trip time inside the can (internal air will be hotter, so TCO1 should trip sooner), C_bulk, EDLC, and PL1/PL4.
 7. **Can part:** I know of no off-the-shelf board-level shield 13.4 mm tall. Electronics to search authorised distributors (e.g. Harwin, Laird/DuPont, Würth) under the sourcing rule. Otherwise use a custom two-piece can from a sheet-metal service with a drawing (tin-plated steel 0.4 mm). This is an exception to note under the sourcing rule only if no named maker's part fits.
 
-#### 14.15.5 V-0 evidence gap (the lead's acceptance needed)
+#### 14.15.5 V-0 evidence gap (accepted for the 2 prototypes only, with conditions)
 
-- **Walls:**
+**v1.8, the lead's ruling (#4 7657109119):** accepted for the two live-install prototypes only.
+
+**Condition 1: walls within 15 mm of the can are ≥ 2.0 mm, or as thick as the geometry allows.** [CAD-check] rules in `P40_report.json`:
+
+| Wall within 15 mm of the can | Thickness | Status |
+|---|---|---|
+| Body top wall over the can | 2.2 mm | ≥ 2.0 pass |
+| Plate pocket floor under the can | **2.0 mm** (pocket cut 1.0 instead of 2.0 when `optd_enable`) | ≥ 2.0 pass |
+| Front wall above the panel, x can ±15, from the panel top to the top wall (`FrontPadCan`, 0.8 mm inward pad on the 1.2 mm front) | 2.0 mm; pad to panel 0.3 mm | ≥ 2.0 pass |
+| Top-right screw boss (44.3, 36), 12.3 mm from the can | solid Ø 5 | pass |
+| **Bezel strip on the cover glass** (y ≈ 36.1 … 44.6, in front of the panel) | **1.2 mm, the minimum, geometry-limited** | The panel and board sit between it and the can. Raising it to 2.0 mm would need front_t 2.0 everywhere: +0.8 mm of depth and a deeper bezel step, which is a UX call. Not proposed |
+| Body right side wall | 2.2 mm, 22.8 mm from the can | Outside 15 mm |
+
+**Condition 2: TH4 is a gate.** No live install until TH4 passes (§12), and Stefan approves each install.
+
+**Condition 3: disclosure.** The prototype label and `mechanical/README.md` carry: **"PROTOTYPE, NOT FLAME-RATED. Printed PC FR; V-0 evidence is for a 3.3 mm lab specimen only. Live install only after TH4 passes and with Stefan's approval."** The label is applied to the back of the plate and the inside of the body (a printed or laser-marked label; the text is the requirement).
+
+**v1.7 analysis (kept):**
+
+- **Walls (v1.7 values; see the table above for v1.8):**
   - body side and top walls 2.2 mm;
   - front lip and chamber walls 1.2 mm;
   - baffle 1.5 mm;
@@ -1785,8 +1830,8 @@ Each limit below is HDT − 15; the margin line is the limit − 5.
 | Temperatures | Nozzle 270 °C, bed 100–110 °C [TDS ranges]. Chamber: pre-heat ≈ 10 min with the bed at temperature and the door and lid closed, to about 45–60 °C (passive). Aux fan off; part fan 0–30 % (TDS 0–60 %) |
 | Bed | Textured PEI + glue (TDS), plus a 5 mm brim. The 109 mm square body has about 66 cm² of first-layer area (face minus window) and sharp corners: a high warp risk for PC. Add **corner mouse-ears** if the brim alone lifts |
 | Drying | 80 °C 8 h in a dryer, or 90–100 °C 12 h on the X1 bed (TDS). Print from an AMS HT or dry box at RH < 20 %. Wet PC bubbles and loses strength and finish |
-| Orientation | Body **face-down**: the window and bezel lip are the first layers (1.2 mm = 6 layers), with no overhang. The face takes the textured-PEI finish (or smooth PEI + glue for gloss). Plate **face-down** (wall side up), so the 1.0 mm pocket floor is 5 solid layers |
-| Thin walls | 1.2 mm walls = 3 lines at 0.42 mm (OK). **0.8–1.0 mm** = 2 lines plus a gap: avoid, and keep everything at ≥ 1.2 mm (`fdm_min_wall` already 1.2). The only 1.0 mm section is the plate pocket floor, which is horizontal in print (solid layers) |
+| Orientation | Body **face-down**: the window and bezel lip are the first layers (1.2 mm = 6 layers), with no overhang. The face takes the textured-PEI finish (or smooth PEI + glue for gloss). **v1.8 correction:** the plate prints **wall side down** (the flat back on the bed; the pocket opens upward), so the 2.0 mm pocket floor is 10 solid layers on the bed and no support is needed. `P40_back_plate_X1C.*` is exported in that orientation. It is byte-identical to `P40_WallPlate.stl` because the model already has the wall face at z = 0 |
+| Thin walls | 1.2 mm walls = 3 lines at 0.42 mm (OK). **0.8–1.0 mm** = 2 lines plus a gap: avoid, and keep everything at ≥ 1.2 mm (`fdm_min_wall` already 1.2). v1.8: no 1.0 mm section is left; the plate pocket floor is 2.0 mm |
 | Bridges | The **chamber rear wall** is a ≈ 42 mm horizontal span at the top of a face-down print. PC FR bridges ≈ 40 mm (TDS), so this is marginal. Add a centre rib (two ≈ 20 mm spans) at the freeze, or use supports. Top-wall vent slots are vertical in print: no issue |
 | Bezel and window | Elephant-foot compensation ≈ 0.15 mm on the first layer, so the window edge stays square. Window size tolerance about ±0.2 mm [E] |
 | Shrink | PC shrink plus anneal is about 0.5–0.7 % [E]: 0.4–0.6 mm over the 82 mm panel pocket, against a 0.3 mm/side clearance. **Scale XY by ≈ +0.6 %** (`x1c_xy_comp`) and set it from coupon F11. **ASA/PETG fit results do not transfer to PC FR** |
@@ -1806,7 +1851,7 @@ Each limit below is HDT − 15; the margin line is the limit − 5.
 
 - Option D can, soldered on a ring to a ground pour (O30).
 - Body and plate in **Bambu PC FR**, annealed, printed on the X1C.
-- Colour: white or light grey, if stocked. Colour availability was not re-checked for this addendum.
+- Colour: white or light grey, if stocked. **v1.8 stock check** (us.store.bambulab.com/products/pc-fr, product JSON-LD, read 12 Dec): Black (63100) **InStock**; White (63101) **OutOfStock**; Gray (63102) **OutOfStock**; $32.99 per 1 kg. **UX rules on colour:** wait for white, or print black. Thermal note: black has higher emissivity on the outside, which is neutral to slightly helpful, but the face reads hotter in sunlight [E]. Whether the 3.3 mm V-0 report covers all three colours is **unverified**.
 - Alternate: **3DXTech Firewire FR PC-ABS** (HDT 125 °C) if the lead prefers the extra temperature margin over printed-specimen V-0 evidence. It is black only, so it needs UX.
 
 Route 1 alone is not recommended.
@@ -1819,21 +1864,49 @@ Route 1 alone is not recommended.
 | Board | Layout effort only (board not yet fabricated) | — |
 | **Total for 2 live-install sets** | **≈ $100–400**, plus Stefan's print time | **≈ $10k–21k** |
 
-#### 14.15.8 CAD regeneration status
+#### 14.15.8 CAD regeneration status (v1.8: regenerated)
 
-**Changed (commit `fc69c18`, pushed):**
+**Run:** builder.mi, FreeCAD 1.0.2 headless in Docker, `--network none`. `CANDIDATES=P40`, `source_rev` **`319d520`** (build.py from `c00d781`; run.sh/runtime image in `028e9eb`/`319d520`). Outputs committed in `mechanical/out/P40/`, plus `out/run.log`, `out/SHA256SUMS` and `out/summary.json`.
 
-- `build.py` models `RS_Group`, `RS_Can` (when `optd_enable` = 1) and the R_S plate pocket (extended when the can is fitted).
-- New rules and section B-B.
-- The parametric smoke test moved to `front_t`. The face is a fixed P40 override since v1.2, so the old bump would no longer move the body.
-- `candidates.csv` P40 sets `optd_enable` = 1.
-- v1.7 `base.csv`: `optd_can_x0` 7.5.
-- It passes `python3 -m py_compile` on builder.mi.
+**Method (low-disk variant).** Builder.mi had too little free disk for the pinned 4.5 GB image. Other teams' jobs filled the disk to 100 % during one build attempt; I removed only my own image.
 
-**Not run.** At 12 Dec, builder.mi's root filesystem was **98 % used (2.0 GB free)**. The pinned image (`docker/Dockerfile`, FreeCAD 1.0.2 AppImage of 796 MB, extracted in a multi-stage build) needs about 4.5 GB or more to build. I did not prune other teams' images, volumes or build cache.
+- I loop-mounted the same AppImage the Dockerfile pins (FreeCAD 1.0.2 conda py311, SHA-256 `e00be00a…4f61` verified) read-only.
+- `FC_MOUNT=/mnt/fc102 ./run.sh` then uses `docker/Dockerfile.runtime`: the same Ubuntu 24.04 base digest, with libgl1 and libglib2.0-0.
+- The FreeCAD binaries are identical to the full image's; only the packaging differs.
+- Afterwards I removed the mount, the AppImage, the clone and the runtime image (builder.mi at 4.8 GB free afterwards).
 
-- `mechanical/out/` is **still from `4b6ab0c`**. It predates v1.2–v1.7 and has no R_S, can, EDLC or S31 geometry. **No CAD-check claim is made for v1.7 geometry**; the clearances in §14.15.3 are [calculated].
-- **To finish:** free about 6 GB on builder.mi, then on builder.mi, from a checkout of `mech/g2a-concept`:
-  `cd mechanical && docker build -t thermostat-freecad:1.0.2 docker/ && ./run.sh && python3 summarize.py`
-  Then commit `out/`, then `docker rmi thermostat-freecad:1.0.2`.
-- The full freeze regeneration (EDLC, S31, panel stack) still waits for the contract freeze.
+**Results [CAD-check], nominal geometry only** (`P40_report.json`, `pass: true`):
+
+| Check | Result |
+|---|---|
+| Interference (real parts + keepouts, allow-list) | none |
+| Detector control | fires (210 mm³ overlap) |
+| Parametric smoke (front_t +1 → depth 29.4 → 30.4 → 29.4) | pass |
+| STEP round trip | 9/9 solids, volume 122 196.5 mm³, rel err 2e-15 |
+| Can → Body air | 2.4 (≥ 2.0) |
+| Can → WallPlate air | 1.3 (≥ 1.0) |
+| Can → screw heads | 3.0 (≥ 1.0) |
+| Sleeved group → can inner face | 1.0 (≥ 1.0, **no margin**: electronics' sleeve OD drives it) |
+| O31 walls ≤ 15 mm from the can | top wall 2.2, plate floor 2.0, front pad 2.0 (all ≥ 2.0); bezel strip 1.2 (minimum, geometry-limited) |
+| Front pad → panel | 0.3 (≥ 0.2) |
+| Bezel lip over cover-glass border (min of sides/top/bottom) | 2.45 (≥ 1.0) |
+| Antenna keepout to metal | panel 0.3 (as before, reconciled in §14.7), screw heads 18.0 |
+| Nest base cover | all bases covered, ≥ 12.5 mm margin; trim plates not covered (ruled) |
+| X1C meshes | face body 109 × 109 × 29.4, 2232 facets; back plate 104 × 104 × 3.0, 1096 facets. Both solid, manifold, free of self-intersections, fit 256 mm |
+| UX face target ≤ 100 | 109: fails, informational (P40 is the ruled panel) |
+
+**Files** (`out/P40/`):
+
+- `thermostat_P40.FCStd`, native;
+- `P40_assembly.step` (9 solids incl. RS_Group and RS_Can), `P40_Body.step`, `P40_WallPlate.step`;
+- `P40_Body.stl`, `P40_WallPlate.stl` (model orientation);
+- **`P40_face_body_X1C.stl/.3mf`** (rotated 180° about x, face on the bed) and **`P40_back_plate_X1C.stl/.3mf`** (wall side on the bed), in mm. Slicer scale `x1c_xy_comp` (+0.6 % XY [E]) is **not** baked in; set it in Bambu Studio from coupon F11;
+- SVGs: front, section A-A, **section B-B (R_S/can)**, wall plate with Nest overlay, board interface (with the can outline), exploded and assembled iso;
+- `P40_report.json`.
+
+**Scope limits:**
+
+- This is a **pre-freeze skeleton plus the R_S group and can**: `Cell15F` is still the old 15 F placeholder. The EDLC slot, S31 module and panel-stack details wait for the contract freeze.
+- P35 and P40U outputs are still from `4b6ab0c`.
+- No latch, draft or fillet geometry (§11), so the X1C meshes are for **fit coupons and form checks**. They are not yet a live-install print. The live-install print needs the frozen board plus the latch, screw and pinhole details.
+- Nothing has been printed, fitted or heated. Fit (F11, F12) and temperature (TH4) remain [physical] and not done.

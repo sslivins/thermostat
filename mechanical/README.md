@@ -10,6 +10,21 @@ rationale and test plan are in [`../docs/mechanical-concept.md`](../docs/mechani
 nominal dimensions. It is **not** a tolerance analysis and **not** a measured
 fit. Nothing here has been printed or assembled.
 
+> **PROTOTYPE, NOT FLAME-RATED.** The X1C meshes (`out/P40/*_X1C.*`) are for
+> Bambu PC FR prototypes printed on Stefan's X1 Carbon. The V-0 evidence for
+> Bambu PC FR is a 3.3 mm lab specimen only, not a UL card, and the printed
+> walls are 1.2–2.2 mm. No flammability rating is claimed for any printed part
+> or for the product. **A live install (real 24 VAC HVAC) is allowed only after
+> test TH4 passes on the H-CAN board (option D can fitted) and with Stefan's
+> approval for each install.** The bench, form-fit and UX prototypes may be
+> ASA or PETG on a bench supply only. Put the same text on the label of every
+> printed live-install prototype. See concept §14.15.5.
+>
+> The X1C meshes are face-body-down and plate-wall-side-down, in mm. The XY
+> shrink scale (`x1c_xy_comp`) is **not** baked in: set it in Bambu Studio from
+> fit coupon F11. These are pre-freeze skeleton shells with no latches; use them
+> for coupons and form checks until the frozen board geometry is in.
+
 ## Conventions
 
 - Units: **mm**.
