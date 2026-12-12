@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="480" viewBox="0 0 480 480">
+  <title>MOCK ART. DARK state: backlight off, panel asleep. Nothing is shown (no clock, no always-on content).</title>
+  <!-- ux-id-render-brief.md section 5: do not use this as an emissive texture.
+       Render the window as the unlit panel material behind glass. -->
+  <rect width="480" height="480" fill="#000000"/>
+</svg>
