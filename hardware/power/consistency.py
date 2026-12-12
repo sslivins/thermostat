@@ -1,4 +1,4 @@
-"""Gate 2a delta rounds 4-10: scripted consistency check (finding 6 of round 4, finding 4 of round 5, rounds 6-10).
+"""Gate 2a delta rounds 4-11: scripted consistency check (finding 6 of round 4, finding 4 of round 5, rounds 6-11).
 
 What it checks (and only this; a PASS is not an engineering review):
   1. Gate 2b registers: contract §12a and parts-selection §18.11 are byte-identical.
@@ -44,6 +44,7 @@ F = {
     "model8": "../hardware/power/round8.out.md",
     "model9": "../hardware/power/round9.out.md",
     "model10": "../hardware/power/round10.out.md",
+    "model11": "../hardware/power/round11.out.md",
 }
 
 
@@ -129,7 +130,7 @@ REQ = {
     "HU9": set(),
     "HU10": {"10 s"},
     "HU11": {"17.0 V", "17.4 V", "1 s", "10 s"},
-    "HU12": {"10.31 V", "0.53 V", "100 ms", "63 ms", "1666 ms", "1841 ms", "183 ms", "175 ms", "10 ms", "1786 ms"},
+    "HU12": {"10.31 V", "0.53 V", "100 ms", "63 ms", "1666 ms", "1841 ms", "183 ms", "175 ms", "10 ms", "1786 ms", "15 ms"},
     "HU13": {"10 s", "60 mV"},
     "HU14": {"2.3 s", "10 s"},
 }
@@ -149,6 +150,7 @@ ALLOW = {
     "HU5": {"750 kΩ"},
     "HU7": {"0.5 s", "1.30 s"},
     "HU14": {"10 s"},
+    "HU12": {"16 ms", "14 ms"},  # Q-FW-54 missed-poll test gaps either side of the 15 ms rule
 }
 
 
@@ -294,6 +296,8 @@ def run_checks(T):
     model9 = "\n".join(T["model9"])
     p26 = "\n".join(section(T["parts"], r"^## 26\. ", r"^## "))
     model10 = "\n".join(T["model10"])
+    p27 = "\n".join(section(T["parts"], r"^## 27\. ", r"^## "))
+    model11 = "\n".join(T["model11"])
     env = ["3.55 In", "4.32 In", "49.5 J", "87.0 J", "383 °C", "219 °C", "210 °C", "110.6 °C", "0.379", "123 °C",
            "138 °C", "main-bridge diode short", "9.24 W", "double fault", "τ_T ≤ 10 s", "H-RS-ST"]
     for nm, txt, keys in (("contract §11 fault row", fault, env), ("power R13", r13, env),
@@ -324,6 +328,12 @@ def run_checks(T):
                           ("power R20", r20, ["1786 ms", "max(one poll"])):
         miss = [k for k in keys if k not in txt]
         check(f"6g HU12 off-grid resume in {nm}", not miss, f"missing {miss}")
+    hu12p = rows.get("HU12", {}).get("parts", "")
+    for nm, txt, keys in (("contract HU12", hu12, ["Q-FW-54", "gap > 15 ms", "restarts the disagreement dwell"]),
+                          ("parts HU12", hu12p, ["Q-FW-54", "gap > 15 ms", "restarts the disagreement dwell"]),
+                          ("bench P-PFB (i)", pfb, ["Q-FW-54", "poll gap to 16 ms", "in a second run to 14 ms", "the 16 ms gap (> 15 ms) restarts the dwell", "the 14 ms gap does not restart"])):
+        miss = [k for k in keys if k not in txt]
+        check(f"6g Q-FW-54 missed-poll rule in {nm}", not miss, f"missing {miss}")
     geo = "\n".join(section(T["contract"], r"^## 6\.", r"^## ")) + "\n" + "\n".join(section(T["contract"], r"^## 7\.", r"^## "))
     miss = [k for k in ["y +37.5 … +47.5", "y +33.0 … +48.0", "y +36.5 … +49", "y +20.0 … +30.0", "≤ y +18.0", "0.3 mm", "≤ 0.379", "+52.8"] if k not in geo]
     check("6h fallback (C) geometry in contract §6/§7", not miss, f"missing {miss}")
@@ -356,6 +366,26 @@ def run_checks(T):
               and abs(1.25 * float(mq.group(1)) - b) < 0.002 and e <= 87.0)
     check("6k round-10 arithmetic: R_S,max × k_F·Q + partial cycles + arc = E_cum = model value ≤ carried 87.0 J", ok,
           (m.group(0) if m else "fault-row formula not found") + (f" / model {mm.group(1)} J" if mm else " / model value not found"))
+    k11 = ["1.056", "67.7 J", "0.988", "87.0 J", "τ ≥ 0.43 s"]
+    for nm, txt, keys in (("contract §11 fault row", fault, k11 + ["covered by the carried 87.0 J", "1.184", "106.5 °C", "199.1 °C", "R_hot/R_cold ≤ 5.2"]),
+                          ("power R13", r13, ["1.056", "67.7 J", "covered by the carried 87.0 J", "rev 11"]),
+                          ("parts §27", p27, k11 + ["covered by the carried 87.0 J", "1.184", "106.5", "199.1", "110.6", "209.5",
+                                                    "no first-order kernel meets the FST gates", "Q-FW-54", "R_hot/R_cold ≤ 5.2"]),
+                          ("bench rev 11 note", "\n".join(section(T["bench"], r"^\*\*Revision 11 ", r"^\s*$")), ["67.7 J", "1.056", "Q-FW-54"]),
+                          ("model round11.out.md", model11, ["**Worst admitted r = 1.0560**", "covered by the carried 87.0 J", "**67.7 J**",
+                                                             "| 106.5 |", "| 199.1 |", "1.184", "both <= the bound"])):
+        miss = [k for k in keys if k not in txt]
+        check(f"6l round-11 kernel-class bound keys in {nm}", not miss, f"missing {miss}")
+    m = re.search(r"E_RS ≤ (\d+\.\d+) Ω × (\d+\.\d+) × (\d+\.\d+) × (\d+\.\d+) A²s \+ (\d+\.\d+) J = (\d+\.\d+) J", fault)
+    mm = re.search(r"\*\*Worst admitted r = (\d+\.\d+)\*\*", model11)
+    mm2 = re.search(r"\+ arc (\d+\.\d+) J = \*\*(\d+\.\d+) J\*\*", model11)
+    ok = bool(m and mm and mm2)
+    if ok:
+        rs, kf, r, q, arc, e = (float(x) for x in m.groups())
+        ok = (abs(rs * kf * r * q + arc - e) < 0.06 and abs(round(float(mm.group(1)), 3) - r) < 0.0006
+              and abs(float(mm2.group(2)) - e) < 0.05 and kf == 1.25 and abs(q - 4.727) < 0.001 and r <= 1.25 and e <= 87.0)
+    check("6m round-11 arithmetic: R_S,max × k_F × r × Q + arc = E_dir = model value; r ≤ 1.25 and E_dir ≤ carried 87.0 J", ok,
+          (m.group(0) if m else "fault-row formula not found") + (f" / model r {mm.group(1)}" if mm else " / model r not found"))
     for nm, txt, keys in (("contract §11a", c11a, ["8.37 V min, 8.90 V nom, 9.78 V max", "E_VAC = 0.53 V",
                                                    "7.84–10.31 V", "V_AC_pk = 22 × V_CH0,max + 1.475 V"]),
                           ("contract HU12", hu12, ["7.84–10.31 V", "8.37–9.78 V", "E_VAC 0.53 V"]),
@@ -390,7 +420,8 @@ def run_checks(T):
               "parts §23": section(T["parts"], r"^## 23\. ", r"^## "),
               "parts §24": section(T["parts"], r"^## 24\. ", r"^## "),
               "parts §25": section(T["parts"], r"^## 25\. ", r"^## "),
-              "parts §26": section(T["parts"], r"^## 26\. ", r"^## ")}
+              "parts §26": section(T["parts"], r"^## 26\. ", r"^## "),
+              "parts §27": section(T["parts"], r"^## 27\. ", r"^## ")}
     for name, lines in scopes.items():
         hits = [f"{s!r}: {u.strip()[:80]}" for ln, cx in ctx_units(lines) for u, ux in stale_units(ln, cx)
                 for s in STALE if s in u and not MARK.search(ux)]
@@ -419,12 +450,12 @@ def dup_row(T, key, start):
 def main():
     T = load()
     res = run_checks(T)
-    print("# consistency.py output (Gate 2a delta rounds 5-10)\n")
+    print("# consistency.py output (Gate 2a delta rounds 5-11)\n")
     print("Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tables; per-ID semantic "
           "number+unit checks between the contract row, the parts copy and the tagged bench clause (curated required "
           "values plus a bench-subset-of-contract rule with a named allow-list); the DU3 legal set parsed and compared; "
-          "envelope (round-8 O18 analytic residual and joint bound, round-10 per-cycle cumulative band-change bound with its arithmetic (incl. the partial-cycle term) tied to the model output, fallback (C) ratio 0.379, FR-PC HDT 138 °C, H-RS-ST), fallback (C) geometry and CH1 numbers matched in the contract, power delta, bench, parts "
-          "§21–§26 and the model outputs; DU5 late-ready and HU12 deadlines including the off-grid resume; CH1 "
+          "envelope (round-8 O18 analytic residual and joint bound, round-10 per-cycle cumulative band-change bound with its arithmetic (incl. the partial-cycle term) tied to the model output, round-11 kernel-class direct bound (worst r, E_dir arithmetic tied to round11.out.md, r ≤ 1.25 and E_dir ≤ 87.0 J), fallback (C) ratio 0.379, FR-PC HDT 138 °C, H-RS-ST), fallback (C) geometry and CH1 numbers matched in the contract, power delta, bench, parts "
+          "§21–§27 and the model outputs; DU5 late-ready and HU12 deadlines including the off-grid resume and the Q-FW-54 missed-poll rule; CH1 "
           "arithmetic; withdrawn values as live text. **Not covered:** prose outside these rows and sections, values "
           "written in words, whether any number is physically right (that is the model and the review), and "
           "documents not listed in F. A PASS is not an engineering review.\n")
@@ -476,7 +507,13 @@ def main():
          plant(T, "contract", "| **Fault protection", "; these per-band products bound fixed-band clearing", "; proven maximum **87.0 J**")),
         ("power R13 floor 2.37 In", plant(T, "power", "| R13 |", "per-cycle floor 2.773 In", "per-cycle floor 2.37 In")),
         ("bench P-RS F1 ∫i² limit dropped", plant(T, "bench", "| **P-RS**", "≤ 5.908 A²s on every fired clearing", "≤ the lemma bound on every fired clearing")),
-        ("contract k_F 1.25 applied wrongly (5.000 A²s)", plant(T, "contract", "| **Fault protection", "8.61 Ω × 5.908 A²s", "8.61 Ω × 5.000 A²s")),    ]
+        ("contract k_F 1.25 applied wrongly (5.000 A²s)", plant(T, "contract", "| **Fault protection", "8.61 Ω × 5.908 A²s", "8.61 Ω × 5.000 A²s")),
+        ("contract HU12 missed-poll gap > 25 ms", plant(T, "contract", "| HU12 |", "gap > 15 ms", "gap > 25 ms")),
+        ("model round11 worst r 1.3560 (docs say 1.056)", plant(T, "model11", "**Worst admitted r", "r = 1.0560**", "r = 1.3560**")),
+        ("contract fault row direct residual 61.7 J", plant(T, "contract", "| **Fault protection", "+ 14.0 J = 67.7 J", "+ 14.0 J = 61.7 J")),
+        ("bench Q-FW-54 14 ms case dropped", plant(T, "bench", "| **P-PFB**", "and in a second run to 14 ms", "")),
+        ("parts §27 claims r closes at ≤ 1.0", plant(T, "parts", "per the lead\u0027s direction it is **covered by the carried 87.0 J**", "covered by the carried 87.0 J", "closed at r ≤ 1.0")),
+    ]
     print("| Control | Checks failing | Caught |\n|---|---|---|")
     ok_all = True
     for nm, T2 in NEG:

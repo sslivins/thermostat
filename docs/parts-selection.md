@@ -1,4 +1,4 @@
-# Parts selection v0.9h (Gate 2a)
+# Parts selection v0.9i (Gate 2a)
 
 Status: **proposed** (hw-electronics, issue #3). Baseline: `main` @ 0befcca
 (power-architecture v7.6, architecture, bench-plan v8.6, control-spec
@@ -7,6 +7,12 @@ v13.8.1, ux-direction v10.9). Mechanical input: `mech/g2a-concept` @ ed177e2
 not change any Gate 1 decision itself; where a real part conflicts with
 one, the conflict is listed in §12 as a question for the lead, and the
 v0.4 proposed Gate 1 changes are G1–G6 in §14.
+
+v0.9i changes from v0.9h (7ad13eb): **delta round 11 (#3 7645666647;
+lead #3 7656848271), §27.** Direct phase-resolved bound over the admitted
+F1 kernel class: worst r ≤ 1.056, E_RS ≤ 67.7 J, covered by the carried
+87.0 J; envelope unchanged. §20.3 HU12 adds the missed-poll rule
+(Q-FW-54). §18.11 H-RS adds the kernel-class premise.
 
 v0.9h changes from v0.9g (158973b): **delta round 10 (#3 7645557900),
 §26.** The round-9 lemma is applied to the per-cycle RMS history (the
@@ -3476,7 +3482,7 @@ Other holds (no reviewer clause; a lead clause where one is given):
 
 | Hold | Subject and Accept when |
 |---|---|
-| **H-RS** | Pin-level R_S protection domain: differential true-RMS² sensing across R_S with the error budget (1.03–1.37 W), passive replica memory, aux LDO from the crowbar bridge, normally-fire gate with Q_H hold-off and its power-up ordering, R_CB and crowbar bridge surge ratings (SCR and D22–D25 not claimed to survive a clearing event; failure modes inside the envelope, parts-selection §20.1), FST breaking capacity (prospective 31.0 A rms fired, the round5 §1b conducting maximum with R_F1 = 0 — the 29.5 A figure is withdrawn — / 66 A hard short [E] at 33 VAC) and total clearing I²t, F1 thermal memory (round5 §2c model [E]), AC05 short-time capability, crowbar V_FIRE max (≤ 12 V assumed) and R_CB, verified MPNs; qualified R_S / plastic stop limits before any P-FUSE or P-RS fault test (required enclosure material rating, Q-E21); P-RS cooling-curve check of d ln u/dt ≥ −1/τ_r. **TCO1** MPN, Tf/Th, I_r ≥ 2.5 A AC, U_r ≥ 50 VAC, fusing I²t > F1 clearing I²t, sleeve; Tf ≤ 98 °C, T_m ≥ 210 °C (v0.9f, round8 §1; was 200 °C in v0.9e and 190 °C before); measured k_T, f ≥ 0.90, ρ, ρ_pl and τ_T ≤ 10 s (P-RS (f)) inside the round6 §2 / round8 §1 window; TP-PL1–4 inside the P-RS (f) limits. **Accept when (lead, #3 7641486846, Q5): "no false fire across 17.5-33 VAC, power-up and AC return including 1-1000 ms dropouts and bounce, at both temperature extremes."** |
+| **H-RS** | Pin-level R_S protection domain: differential true-RMS² sensing across R_S with the error budget (1.03–1.37 W), passive replica memory, aux LDO from the crowbar bridge, normally-fire gate with Q_H hold-off and its power-up ordering, R_CB and crowbar bridge surge ratings (SCR and D22–D25 not claimed to survive a clearing event; failure modes inside the envelope, parts-selection §20.1), FST breaking capacity (prospective 31.0 A rms fired, the round5 §1b conducting maximum with R_F1 = 0 — the 29.5 A figure is withdrawn — / 66 A hard short [E] at 33 VAC) and total clearing I²t, F1 thermal memory (round5 §2c model [E]), AC05 short-time capability, crowbar V_FIRE max (≤ 12 V assumed) and R_CB, verified MPNs; qualified R_S / plastic stop limits before any P-FUSE or P-RS fault test (required enclosure material rating, Q-E21); P-RS cooling-curve check of d ln u/dt ≥ −1/τ_r. F1 element inside the round11 kernel class (first-order or two-body, τ ≥ 0.43 s, R_hot/R_cold ≤ 5.2; round11 §1, v0.9i). **TCO1** MPN, Tf/Th, I_r ≥ 2.5 A AC, U_r ≥ 50 VAC, fusing I²t > F1 clearing I²t, sleeve; Tf ≤ 98 °C, T_m ≥ 210 °C (v0.9f, round8 §1; was 200 °C in v0.9e and 190 °C before); measured k_T, f ≥ 0.90, ρ, ρ_pl and τ_T ≤ 10 s (P-RS (f)) inside the round6 §2 / round8 §1 window; TP-PL1–4 inside the P-RS (f) limits. **Accept when (lead, #3 7641486846, Q5): "no false fire across 17.5-33 VAC, power-up and AC return including 1-1000 ms dropouts and bounce, at both temperature extremes."** |
 | **H-RS-ST** | **R_S protection self-test** (lead ruling Q-R6-1, #3 7644626225): power-on and periodic (period ≤ 24 h) test of the replica detector and the crowbar gate path up to the gate drive, **without firing into the line**; on failure the outputs stay open, the unit faults and HA is told (RS_SELFTEST_FAIL). Concept (parts-selection §22.1): MCU-driven test injection into the RMS² sense input through an isolating, fail-to-fire stage (a stuck injection can only fire the crowbar); the gate-drive node read back through an isolated status; a test-block element in the gate path that conducts unless actively driven and is itself proven to return to conduction in every test. Coverage, the test-block element's own failure modes, the period and the exposure argument are this hold; every crowbar-failed transition combined with an R_S fault is an independent double fault outside the analytic envelope (lead #3 7644865675); this hold limits its exposure to one period (≤ 24 h). **Accept when (lead, #3 7644626225, Q-R6-1): "the coverage shows every single detector or crowbar-gate failure that would prevent firing is detected within one period, and the period is chosen so the exposure is justified in writing."** |
 | **H-RS-PULSE** | **TCO1 lag under pulsed heating (interrupted clearing)** (lead ruling Q-R9-1, #3 7645523629): with an R_S fault (the single fault), mains drops and brownouts are normal environment, so a crowbar event that clears, re-arms and fires again on each AC return is in scope. Gate 2a basis (accepted): each fired event adds ≤ 71.2 J (round10 §1, per-cycle form; was 64.8 J in round9 §1); average R_S power ≤ 2.37 W, TCO1-governed; F1 thermal memory only shortens later clearings. The TCO1 lag under pulsed heating is not yet bounded. Bench: P-RS (g) interrupted-clearing pulse train (repeat AC drops timed inside the clearing until F1 or TCO1 opens), a **release blocker**: PL1 ≤ 118 °C and T_TCO1 ≤ 210 °C, and the unit ends safe. **Accept when (lead, #3 7645523629, Q-R9-1): "before release, bound TCO1 lag under pulsed heating using the chosen TCO1 part's data, or show it with a bench measurement."** |
 | **H-L5c** | **Accept when (lead, #3 7641486846, Q2): "the modelled margin is re-proven with the real worst PPDU and beacon/DTIM RX timing, with no shed at an empty store."** Interim rule: one PPDU ≤ 6 ms (DU3; round3 §6, round4 §3). |
@@ -4177,7 +4183,7 @@ degraded-awake is an overlay.
 | HU9 | Degraded-awake overlay | CHG_INH and UI_CHG_INH held; no new call admitted (DU2); existing calls under HU4–HU8 | lead #3 7640543824 (3) |
 | HU10 | READY recheck | HU3 availability sample every ≤ 10 s while READY | §19.3 |
 | HU11 | Low-line CHG_INH | Enter < 17.0 V valley for 1 s, exit > 17.4 V for 10 s; released while NOT_READY except in degraded-awake; hardware SHED and M18 dominate | §18.5 |
-| HU12 | PFB_OK status read (FW-PFB-READ; lead #5 Q-FW-49) | PFB_OK is MCU-readable on a GPIO through U101 (SN74LVC1G17, 1 kΩ series; §11a; pin H-PFBIO) and is a second loss source beside the AC cross-check. PFB_OK = 0 confirms a loss (LOST path, Q-FW-45). **One clock (v0.9d; lead #3 7644523076, Q-FW-51).** The 55 ms and 63 ms figures are qualification windows, not separate timers: at loss PFB_OK falls ≤ 63 ms after the last qualifying peak (LOWPK ≤ 22.08 ms); at return PFB_OK rises at the first qualifying peak. **AC return** = the first CH0 sample with V_AC_pk > 10.31 V after a loss. The comparison is suspended from AC return until AC_OK has re-qualified **or 1666 ms (the PFB bound) have passed, whichever is first**, so an AC_OK that never re-qualifies suspends it for at most 1666 ms. **v0.9c (Q-FW-52): the V_AC_pk comparison uses the no-compare dead band 7.84–10.31 V** (PFB band 8.37–9.78 V ± E_VAC 0.53 V, §11a): **qualification runs continuously on CH0, including during the suspension** (v0.9e): V_AC_pk > 10.31 V for ≥ 55 ms expects PFB_OK = 1 and V_AC_pk < 7.84 V for ≥ 63 ms expects PFB_OK = 0 (each expectation forms only after its window and is recognised at the next poll, so the hardware skew is inside it); no expectation and no comparison inside the band. **Mismatch dwell:** starts at the first poll at which the comparison is enabled, an expectation exists and PFB_OK disagrees with it; it resets on any agreeing poll or when the expectation lapses; disagreement for > 100 ms is a sensing-inconsistency fault (outputs safe, installer-visible); on the poll grid the fault is raised at the first poll with elapsed > 100 ms, i.e. 110 ms after the dwell start. **Poll period 10 ms** (PFB_OK GPIO read and V_AC_pk evaluation; firmware assumption, round7 §2). **Fault deadline = t_ref + qualification allowance + 100 ms + one poll (10 ms)** (lead #3 7644865675); allowance = **max(one poll (10 ms) for grid alignment, window + one poll if the expectation is not yet formed)**: 65 ms at return, 73 ms at loss, never less than one poll (v0.9f, round8 §2; the zero allowance is withdrawn). **Off-grid resume (v0.9f):** the 1666 ms cap does not fall on the poll grid, so the comparison is first evaluated at the **first enabled poll at or after AC return + 1666 ms** (wait < 10 ms). Return, AC_OK never re-qualifying: t_ref = AC return + 1666 ms → **fault ≤ 1841 ms after AC return**; with the mismatch expectation already formed before the resume (prequalified) the fault is ≤ 1666 + 10 + 110 = **1786 ms** after AC return (AC return at poll-grid offsets 0 and 6 ms → 1780 / 1784 ms); return, AC_OK re-qualifying at t_q < 1666 ms: t_ref = t_q → ≤ t_q + 175 ms; loss (comparison not suspended): t_ref = first poll with V_AC_pk < 7.84 V → **≤ t_ref + 183 ms**. This catches Q stuck high at the next real loss and Q stuck low above the band. Read only: RUN_ON_AC and HOLD_TRIP = MODE stay in hardware and do not depend on the read; a GPIO pull or misdrive cannot reach the PFB_OK node | lead #5 7642559615; lead #3 7644523076, 7644865675; §17.3; round7 §2; round8 §2 |
+| HU12 | PFB_OK status read (FW-PFB-READ; lead #5 Q-FW-49) | PFB_OK is MCU-readable on a GPIO through U101 (SN74LVC1G17, 1 kΩ series; §11a; pin H-PFBIO) and is a second loss source beside the AC cross-check. PFB_OK = 0 confirms a loss (LOST path, Q-FW-45). **One clock (v0.9d; lead #3 7644523076, Q-FW-51).** The 55 ms and 63 ms figures are qualification windows, not separate timers: at loss PFB_OK falls ≤ 63 ms after the last qualifying peak (LOWPK ≤ 22.08 ms); at return PFB_OK rises at the first qualifying peak. **AC return** = the first CH0 sample with V_AC_pk > 10.31 V after a loss. The comparison is suspended from AC return until AC_OK has re-qualified **or 1666 ms (the PFB bound) have passed, whichever is first**, so an AC_OK that never re-qualifies suspends it for at most 1666 ms. **v0.9c (Q-FW-52): the V_AC_pk comparison uses the no-compare dead band 7.84–10.31 V** (PFB band 8.37–9.78 V ± E_VAC 0.53 V, §11a): **qualification runs continuously on CH0, including during the suspension** (v0.9e): V_AC_pk > 10.31 V for ≥ 55 ms expects PFB_OK = 1 and V_AC_pk < 7.84 V for ≥ 63 ms expects PFB_OK = 0 (each expectation forms only after its window and is recognised at the next poll, so the hardware skew is inside it); no expectation and no comparison inside the band. **Mismatch dwell:** starts at the first poll at which the comparison is enabled, an expectation exists and PFB_OK disagrees with it; it resets on any agreeing poll or when the expectation lapses; disagreement for > 100 ms is a sensing-inconsistency fault (outputs safe, installer-visible); on the poll grid the fault is raised at the first poll with elapsed > 100 ms, i.e. 110 ms after the dwell start. **Poll period 10 ms** (PFB_OK GPIO read and V_AC_pk evaluation; firmware assumption, round7 §2). **Missed poll (v0.9i, Q-FW-54; lead #5 7649566775):** any gap > 15 ms (1.5 × the poll period) between consecutive polls counts as a missed poll and restarts the disagreement dwell (the new dwell starts at the next enabled disagreeing poll); the fault deadlines below assume no missed poll, and the worst resume under flash and radio load is a bench release blocker (H-FW-HU12T). **Fault deadline = t_ref + qualification allowance + 100 ms + one poll (10 ms)** (lead #3 7644865675); allowance = **max(one poll (10 ms) for grid alignment, window + one poll if the expectation is not yet formed)**: 65 ms at return, 73 ms at loss, never less than one poll (v0.9f, round8 §2; the zero allowance is withdrawn). **Off-grid resume (v0.9f):** the 1666 ms cap does not fall on the poll grid, so the comparison is first evaluated at the **first enabled poll at or after AC return + 1666 ms** (wait < 10 ms). Return, AC_OK never re-qualifying: t_ref = AC return + 1666 ms → **fault ≤ 1841 ms after AC return**; with the mismatch expectation already formed before the resume (prequalified) the fault is ≤ 1666 + 10 + 110 = **1786 ms** after AC return (AC return at poll-grid offsets 0 and 6 ms → 1780 / 1784 ms); return, AC_OK re-qualifying at t_q < 1666 ms: t_ref = t_q → ≤ t_q + 175 ms; loss (comparison not suspended): t_ref = first poll with V_AC_pk < 7.84 V → **≤ t_ref + 183 ms**. This catches Q stuck high at the next real loss and Q stuck low above the band. Read only: RUN_ON_AC and HOLD_TRIP = MODE stay in hardware and do not depend on the read; a GPIO pull or misdrive cannot reach the PFB_OK node | lead #5 7642559615; lead #3 7644523076, 7644865675; §17.3; round7 §2; round8 §2 |
 | HU13 | Cross-check deadline (FW-CELL-XC) | **Origin = the first HU5 expiry since the last valid cross-check**; later MODE = 1 episodes, retries and repeated expiries do not move it. If no valid cross-check by **origin + 10 s**: existing outputs open, NOT_READY, cause per HU14. Cases: (a) MODE = 1 expiry, refresh passes within 10 s → no action; (b) repeated MODE = 1 episodes inside the 10 s → origin unchanged, outputs open at origin + 10 s unless a refresh passes (HOLD_TRIP = MODE still clears ARM in hardware at 1.30–1.60 s accumulated, HU7); (c) 600 s age expiry → refresh within 10 s, else as (b); (d) failed refresh (\|Δ\| > 60 mV after the retry) → outputs open at once, XC_FAIL; (e) CHG_INH held (degraded-awake or HU11 low-line) blocks the refresh → outputs open at origin + 10 s, XC_BLOCKED_INH; (f) reset → NOT_READY (HU1), RESET | round5 §4 |
 | HU14 | Fault cause and automatic recovery (FW-CELL-REC; lead #3 7642678566 (2)) | When HU13 opens outputs, the cause **XC_EXPIRED** (cases b, c), **XC_FAIL** (d), **XC_BLOCKED_INH** (e) or **RESET** (f) is reported to HA as an installer-visible fault. **Recovery is automatic:** XC_BLOCKED_INH retries when the block clears (HU11 release or the degraded session ends); XC_EXPIRED and XC_FAIL retry every ≤ 10 s with MODE = 0; RESET starts at boot. Each retry is HU5 acquisition then HU3 admission (CHG_INH ≥ 400 ms + 3 samples; ≤ 2.3 s to READY). The fault clears in HA on READY. Outputs return only as new calls through READY and ARM, never during a degraded session (DU2) | round5 §4 |
 
@@ -5047,4 +5053,112 @@ engineering review.
 ### 26.3 Cost
 
 Unchanged: **$390.44 per unit at qty 10**, $298.78 at qty 100, $1012.99
+at qty 1 (model estimate).
+
+## 27. Delta round 11 rework (v0.9i)
+
+Input: reviewer round 11 (#3 7645666647, blocker: the AC 2.75 In / 10 s
+calibration of the cycle-averaged lemma was not shown to be conservative)
+and the lead's direction (#3 7656848271, the last O18 analytic round).
+Model: `hardware/power/round11.py`, output `round11.out.md`
+(python:3.12-slim + numpy 2.1.3 on builder.mi). No design change.
+
+### 27.1 Direct phase-resolved bound over the admitted kernel class
+
+- **Admitted kernels.** Element temperature θ (melt at 1) with Joule
+  heating c·i²·(1 + γθ), Foster form θ = z₁ + z₂, dz_j/dt = −z_j/τ_j +
+  a_j·p: first order (one pole) and two-body (element + body); every
+  τ ≥ 0.43 s (§26 [E]) up to the slowest value the FST gates admit; γ = 0
+  (constant R) or 0 < γ ≤ 4.2 (R_hot/R_cold ≤ 5.2: copper to its melting
+  point, the largest of Cu/Ag/Sn).
+- **Calibration.** c is the smallest gain at which a 2.75 In **AC sine**
+  melts within 10 s at every switching phase (6 phases): the slowest
+  fuse the IEC gate allows. A kernel is admitted only if the same model
+  meets the FST/IEC gates: 2.1 In ≤ 120 s, 4 In 0.15–3 s, 10 In
+  20–300 ms, 1.5 In no melt (cycle-mean steady state; ignoring ripple
+  admits more kernels, which is conservative).
+- **Admitted waveforms.** Every history of one crowbar-held event with
+  i² ≥ g at every instant, g = (max(|e| − 12 V, 0)/10.9 Ω)² the pointwise
+  floor envelope at any start phase; any extra current (any band mix and
+  order, any end phase) and any pre-heat.
+- **Bound (proof in the round11.py docstring).** The model is
+  cooperative, so the response exceeds the floor-only response z^g.
+  The excess obeys a linear time-varying comparison system whose
+  transition is computed exactly (for the discrete model) by an adjoint
+  recursion backwards from each node time. Two forms are used and the
+  smaller is taken:
+  - linear: ∫x ≤ (1 − θ^g(t*)) / (c·m(t*));
+  - log, for γ > 0 (keeps the extra current's own heating at the raised
+    temperature): ∫x ≤ ln(1 + D/b_min) / κ_min.
+  Hence ∫i² at clearing ≤ max over t ≤ T_g of Q_g(t) + that term.
+  Between adjoint nodes the transition is bounded by the adjoint's
+  max/min over the interval, so the result is a bound for every t, not
+  only the nodes.
+- **Not proven over the continuum.** The kernel parameters and the
+  start phase are swept: 1945 kernels (grid + 1500 log-uniform random),
+  then a local search over 360 admitted kernels, then the worst 8 at
+  16 start phases with nodes every cycle. Phase spread ≤ 0.0008.
+
+| Result | Value |
+|---|---|
+| Admitted kernels (screen) | 29 of 1945; **no first-order kernel meets the FST gates** (with the 10 s calibration a single pole cannot also meet 2.1 In ≤ 120 s, 4 In and 10 In); two-body τ1 0.43–3.34 s |
+| Two-body, γ = 0 (worst, coarse) | 0.998 |
+| Two-body, γ > 0 (worst after search, coarse) | **1.056** at (0.950, 0.430 s, 0.050, 37.4 s, γ 2.12) |
+| Worst 8 at fine resolution | ≤ 0.988 (the coarse node spacing causes the excess) |
+| Attained by an impulse-then-floor history / 96 random mixed-band histories (worst kernel) | 0.973 / 0.947, both ≤ its fine bound 0.985 |
+| Outside the class (τ1 0.1–0.3 s) | 1 of 18 admitted by the gates, r 1.001 |
+
+A first pass that dropped the extra current's own heating gave a loose
+1.51 against 0.99 attained. The log form keeps that term and is still a
+bound.
+
+**Result.** The worst ratio r = 1.056 is above 1.0 but at most 1.25, so
+per the lead's direction it is **covered by the carried 87.0 J**, and
+O18 is closed for Gate 2a.
+
+- **Direct residual.** The bound covers the whole event including both
+  partial cycles: E_RS ≤ 8.61 Ω × 1.25 × 1.056 × 4.727 A²s + 14.0 J =
+  **67.7 J**. That is ≤ the round-10 figure 71.2 J ≤ 87.0 J.
+- **Margins.** k_F margin left: 1.25 / 1.056 = 1.184. The carried
+  87.0 J covers r ≤ 1.435 with k_F kept, or r ≤ 1.794 with k_F spent.
+
+| Residual carried (after the 272.3 J prehistory, ×1.25) | T_core | T_S | T_TCO1 | **PL1 @ 0.379** | vs 118 / 123 °C |
+|---|---|---|---|---|---|
+| Direct bound 67.7 J | 348.7 | 207.2 | 199.1 | **106.5** | +11.5 / +16.5 K |
+| Round-10 figure 71.2 J | 355.0 | 209.2 | 201.0 | **107.2** | +10.8 / +15.8 K |
+| Carried 87.0 J (operative) | 382.1 | 218.2 | 209.5 | **110.6** | +7.4 / +12.4 K |
+
+- **Envelope unchanged:** PL1 ≤ 110.6 °C, T_TCO1 ≤ 210 °C at 0.379;
+  bench P-RS (g) calc values unchanged.
+- **Held under H-RS:** the IEC AC test-current premise; the FST curve
+  and thermal memory; the F1 element inside this kernel class. The
+  kernel-class premise is added to the H-RS register (both copies).
+- **Conditions:** 60 Hz line; one continuous event (interrupted clearing
+  is H-RS-PULSE).
+
+### 27.2 HU12 missed-poll rule (Q-FW-54)
+
+Contract §11c and §20.3 HU12, per lead #5 7649566775: any gap > 15 ms
+(1.5 × the 10 ms poll period) between consecutive polls counts as a
+missed poll and restarts the disagreement dwell, so the stated fault
+deadlines assume no missed poll. Bench P-PFB (i)(6) tests this: a 16 ms
+gap restarts the dwell, a 14 ms gap does not. Worst-case timing under
+load is H-FW-HU12T.
+
+### 27.3 Documents and consistency
+
+Updated: contract v0.8i (§11 fault row, §11c HU12, §12a H-RS); bench
+rev 11 (P-PFB (i)(6)); power rev 11 (R13); README. `consistency.py`
+(rounds 4–11) adds:
+
+- the round-11 keys, with the direct-residual arithmetic tied to
+  `round11.out.md`;
+- the Q-FW-54 keys in the contract, parts and bench;
+- planted contradictions.
+
+The result is in `consistency.out.md` (builder.mi).
+
+### 27.4 Cost
+
+Unchanged: **$390.44 per unit at qty 10**, $298.78 at qty 100, $1012.99
 at qty 1 (model estimate).
