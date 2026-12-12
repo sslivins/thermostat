@@ -1763,17 +1763,17 @@ static void test_q48_erase_fail_e8(void) {
 }
 
 /* ================================================================ */
-/* Q-FW-49 (lead ruling): PFB_OK is a HAL status bit; the frame AC
- * cross-check is a second source; disagreement beyond the PFB bound is a
- * sensing-inconsistency fault (F_AC_INCONS, FAULT 63). */
+/* Q-FW-49 (lead ruling): PFB_OK is a HAL status bit; disagreement with the
+ * measured level (Q-FW-52: the PFB threshold dead band) for > 100 ms is a
+ * sensing-inconsistency fault (F_AC_INCONS, FAULT 63). Q-FW-52 stuck-low:
+ * PFB_OK = 0 with peaks clearly above the band. */
 
-static void q49_disagree(bool pfb_side) {
+static void q49_disagree(void) {
   cool_drv_g_y1_on();
-  if (pfb_side) S.w.pfb_false_loss = true;
-  else S.w.xcheck_false_loss = true;
+  S.w.pfb_false_loss = true;
   const cc_ms_t t0 = S.now;
   sim_step(&S);
-  /* either source alone confirms a loss: LOST path at once */
+  /* PFB_OK = 0 confirms a loss: LOST path at once */
   TEST_ASSERT_EQUAL(CC_POWER_LOST, C->power);
   TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_Y1]);
   cc_ms_t t_latch = CC_NEVER;
@@ -1791,13 +1791,24 @@ static void q49_disagree(bool pfb_side) {
   while (S.now - t0 < CC_AC_UNCONF_MAX_MS) sim_step(&S);
   TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
   /* clearing the injection does not lift it: installer-only */
-  S.w.pfb_false_loss = S.w.xcheck_false_loss = false;
+  S.w.pfb_false_loss = false;
   sim_run_ms(&S, 5 * MIN_MS);
   TEST_ASSERT_TRUE(C->f_ac_incons);
   TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
 }
-static void test_q49_pfb_false_loss_incons(void) { q49_disagree(true); }
-static void test_q49_xcheck_false_loss_incons(void) { q49_disagree(false); }
+static void test_q49_pfb_false_loss_incons(void) { q49_disagree(); }
+
+/* Q-FW-52: the cross-check alone losing (no >= 16 VAC peak) with peaks above
+ * the PFB band and PFB_OK = 1 is a loss (LOST path), not an inconsistency */
+static void test_q52_xcheck_alone_no_latch(void) {
+  cool_drv_g_y1_on();
+  S.w.xcheck_false_loss = true;
+  sim_step(&S);
+  TEST_ASSERT_EQUAL(CC_POWER_LOST, C->power);
+  sim_run_ms(&S, 2000);
+  TEST_ASSERT_FALSE(C->f_ac_incons);
+  TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_FAULT, 63));
+}
 
 /* a genuine loss: both sources agree, no inconsistency */
 static void test_q49_real_loss_agrees(void) {
@@ -1855,8 +1866,15 @@ static cc_ms_t q51_return_skewed(bool pfb_first) {
   sim_run_ms(&S, 3000);
   TEST_ASSERT_FALSE(C->f_ac_incons);
   S.w.acf_lag = true;
-  if (pfb_first) S.w.xcheck_false_loss = true; /* PFB_OK up at the first peak */
-  else S.w.pfb_false_loss = true;              /* the cross-check up first */
+  if (pfb_first) {
+    /* PFB_OK up at the first qualifying peak; the measured peak (sampler
+     * lag) still below the band */
+    S.w.xcheck_false_loss = true;
+    S.w.force_peak = true;
+    S.w.peak_vpk = 2.0f;
+  } else {
+    S.w.pfb_false_loss = true; /* the measurement up first, PFB_OK lagging */
+  }
   S.w.ac_fail = false;
   sim_step(&S);
   return S.now;
@@ -1868,7 +1886,7 @@ static void q51_skew_suspended(bool pfb_first) {
   TEST_ASSERT_FALSE(C->f_ac_incons);
   TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_FAULT, 63));
   /* the lagging source catches up, then AC_OK re-qualifies: no fault */
-  S.w.xcheck_false_loss = S.w.pfb_false_loss = false;
+  S.w.xcheck_false_loss = S.w.pfb_false_loss = S.w.force_peak = false;
   sim_step(&S);
   S.w.acf_lag = false;
   sim_run_ms(&S, 3000);
@@ -1913,15 +1931,68 @@ static void test_q51_suspend_bounded(void) {
   TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_FAULT, 63));
 }
 
-/* the 1666 ms allowance is withdrawn: a 300 ms disagreement with AC present
- * (no return) latches */
+/* the 1666 ms allowance is withdrawn: a 300 ms stuck-low disagreement with AC
+ * present (no return) latches */
 static void test_q51_disagree_300ms_latches(void) {
   cool_drv_g_y1_on();
-  S.w.xcheck_false_loss = true;
+  S.w.pfb_false_loss = true;
   sim_run_ms(&S, 300);
-  S.w.xcheck_false_loss = false;
+  S.w.pfb_false_loss = false;
   sim_step(&S);
   TEST_ASSERT_TRUE(C->f_ac_incons);
+}
+
+/* ================================================================ */
+/* Q-FW-52 (lead ruling): PFB_OK is compared against the PFB threshold dead
+ * band, not 16 VAC; only clear stuck-high / stuck-low for > 100 ms latches. */
+
+/* a contactor-inrush sag: LOWPK sets AC_FAIL, no >= 16 VAC peak (the
+ * cross-check is lost), terminal peaks stay above the PFB band, PFB_OK = 1.
+ * Then a deeper sag into the band, where PFB_OK may read either way. Normal
+ * low line: LOST/hold path, no F_AC_INCONS */
+static void test_q52_inrush_sag_no_latch(void) {
+  cool_drv_g_y1_on();
+  const float v0 = S.w.v_ac;
+  S.w.acf_lag = true;
+  S.w.xcheck_false_loss = true;
+  S.w.v_ac = 10.0f; /* 14.1 V pk: above the band */
+  sim_step(&S);
+  TEST_ASSERT_EQUAL(CC_POWER_LOST, C->power);
+  sim_run_ms(&S, 500);
+  TEST_ASSERT_FALSE(C->f_ac_incons);
+  S.w.v_ac = 6.5f; /* 9.2 V pk: inside the band */
+  S.w.pfb_false_loss = true;
+  sim_run_ms(&S, 300);
+  S.w.pfb_false_loss = false;
+  sim_run_ms(&S, 300);
+  TEST_ASSERT_FALSE(C->f_ac_incons);
+  S.w.v_ac = v0;
+  S.w.acf_lag = S.w.xcheck_false_loss = false;
+  sim_run_ms(&S, 3000);
+  TEST_ASSERT_FALSE(C->f_ac_incons);
+  TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_FAULT, 63));
+}
+
+/* the dead band is a no-compare zone both ways; just outside it each side
+ * latches */
+static void q52_band(float vpk, bool pfb_ok, bool latch) {
+  memset(&S, 0, sizeof(S));
+  cool_drv_g_y1_on();
+  S.w.force_peak = true;
+  S.w.peak_vpk = vpk;
+  if (pfb_ok) S.w.pfb_stuck_ok = true;
+  else S.w.pfb_false_loss = true;
+  sim_run_ms(&S, 1000);
+  TEST_ASSERT_EQUAL_MESSAGE(latch, C->f_ac_incons, "band");
+  TEST_ASSERT_EQUAL(latch, sim_log_has(&S, CC_LOG_FAULT, 63));
+}
+static void test_q52_dead_band(void) {
+  q52_band(CC_PFB_BAND_LO_VPK, true, false);  /* in band: PFB_OK = 1 fine */
+  q52_band(CC_PFB_BAND_HI_VPK, false, false); /* in band: PFB_OK = 0 fine */
+  q52_band(8.37f, false, false);
+  q52_band(8.37f, true, false);
+  q52_band(CC_PFB_BAND_LO_VPK - 0.1f, true, true);  /* stuck high */
+  q52_band(CC_PFB_BAND_HI_VPK + 0.1f, false, true); /* stuck low */
 }
 
 int main(void) {
@@ -1994,7 +2065,7 @@ int main(void) {
   RUN_TEST(test_q48_failed_proof_resets_run);
   RUN_TEST(test_q48_erase_fail_e8);
   RUN_TEST(test_q49_pfb_false_loss_incons);
-  RUN_TEST(test_q49_xcheck_false_loss_incons);
+  RUN_TEST(test_q52_xcheck_alone_no_latch);
   RUN_TEST(test_q49_real_loss_agrees);
   RUN_TEST(test_q49_pfb_confirms_stuck_detector);
   RUN_TEST(test_q49_pfb_stuck_ok_incons);
@@ -2003,5 +2074,7 @@ int main(void) {
   RUN_TEST(test_q51_resume_at_ac_ok);
   RUN_TEST(test_q51_suspend_bounded);
   RUN_TEST(test_q51_disagree_300ms_latches);
+  RUN_TEST(test_q52_inrush_sag_no_latch);
+  RUN_TEST(test_q52_dead_band);
   return UNITY_END();
 }

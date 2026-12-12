@@ -75,14 +75,29 @@ typedef enum { CC_POS = 0, CC_NEG = 1 } cc_pol_t; /* R-positive / C-positive hal
  * (1600 ms at 100 ms). A board port with a longer or jittery step period
  * must set this to its worst-case period. */
 #define CC_CTRL_STEP_MS 100
-/* Q-FW-49/51 (lead rulings; interface-contract §11c HU12 on hw/g2a-parts):
- * PFB_OK and the frame cross-check disagreeing for > 100 ms ->
- * F_AC_INCONS (at a loss PFB_OK falls <= 63 ms after the last qualifying
- * peak, the cross-check at 100 ms). At AC return the comparison is
+/* Q-FW-49/51/52 (lead rulings; interface-contract §11c HU12 on hw/g2a-parts):
+ * PFB_OK and the measured peak level (Q-FW-52, below) disagreeing for
+ * > 100 ms -> F_AC_INCONS. At AC return the comparison is
  * suspended until AC_OK re-qualifies, for at most the PFB bound, then
  * resumes. The 1666 ms disagreement allowance is withdrawn (Q-FW-51). */
 #define CC_PFB_XCHECK_MAX_MS 100
 #define CC_PFB_RET_SUSPEND_MAX_MS CC_AC_UNCONF_MAX_MS
+/* Q-FW-52 (lead ruling): PFB_OK is compared with the measured |v_RC|
+ * half-cycle peak against the PFB threshold itself, not 16 VAC, with a
+ * no-compare dead band. Band = 7.84-10.31 V measured V_AC peak, published by
+ * electronics (interface-contract §11a/HU12, hw/g2a-parts @ fa0cec0): PFB_OK
+ * is 1 above 10.31 V and 0 below 7.84 V; it covers the threshold spread and
+ * the CH peak-measurement error.
+ *   ABOVE: a peak > HI within CC_PFB_TW_MIN_MS (the one-shot is retriggered,
+ *          PFB_OK must be 1);
+ *   BELOW: no peak >= LO for > CC_PFB_FALL_MAX_MS while the sampler still
+ *          delivers peaks (PFB_OK must be 0, HU12 "falls <= 63 ms");
+ *   else no comparison. Disagreement with PFB_OK for > 100 ms latches. */
+#define CC_PFB_BAND_LO_VPK 7.84f
+#define CC_PFB_BAND_HI_VPK 10.31f
+#define CC_PFB_TW_MIN_MS 30
+#define CC_PFB_FALL_MAX_MS 63
+typedef enum { CC_PFBL_NONE = 0, CC_PFBL_ABOVE, CC_PFBL_BELOW } cc_pfb_lvl_t;
 /* Q-FW-48 (lead ruling): a proof that sees V_AC below NO_AC is inconclusive
  * (not counted). The retry waits for the line above V_LL for 10 s; three
  * consecutive inconclusive proofs raise the low-line advisory (HA-visible,
@@ -90,12 +105,9 @@ typedef enum { CC_POS = 0, CC_NEG = 1 } cc_pol_t; /* R-positive / C-positive hal
  * Q-FW-50 (lead ruling): "above V_LL" = V_bus above the top of the operative
  * V_LL band, 16.62 V (band 16.33-16.62 V, parts-selection §18.1 /
  * interface-contract "Low line (operative, L4)" on hw/g2a-parts), plus the
- * V_bus measurement error. PROVISIONAL: the control-spec brief sets the
- * final value. The error is an estimate [E] from the ADC stack used for the
- * other ADS7953 channels: REF3125 +/-0.2 %, divider ratio +/-0.2 % (two
- * 0.1 % parts, assumed for CH1), +/-1 LSB INL, 20 ppm/K reference drift over
- * the enclosure range: ~0.075 V at 16.62 V, rounded up to 0.10 V. */
-#define CC_V_BUS_ABOVE_LL 16.72f /* 16.62 V band top + 0.10 V V_bus error [E]; provisional */
+ * V_bus measurement error: CH1 worst-case error 0.23 V, published by
+ * electronics (interface-contract §11a, hw/g2a-parts @ fa0cec0). */
+#define CC_V_BUS_ABOVE_LL 16.85f /* 16.62 V band top + 0.23 V CH1 worst-case error */
 #define CC_LL_RETRY_MS 10000
 #define CC_INCONCL_ADVISORY_N 3
 #define CC_KICK_HOLD_AFTER_LG_MS 1000 /* §2.4 step 5 */

@@ -747,13 +747,19 @@ static void power_step(cc_core_t *c, const cc_in_t *in, cc_ms_t dt) {
     logev(c, CC_LOG_FAULT, 62, -1);
   }
   c->ac_hold = c->ac_unconf_since != CC_NEVER && !c->f_ac_incons;
-  /* Q-FW-49/51 (contract §11c HU12): PFB_OK and the frame cross-check
-   * disagree (either way) for > 100 ms: F_AC_INCONS. Only with both sources
+  /* Q-FW-49/51/52 (contract §11c HU12): PFB_OK disagrees with the measured
+   * peak level for > 100 ms: F_AC_INCONS. Q-FW-52: the level is the PFB
+   * threshold with a no-compare dead band (cc_types.h), not 16 VAC, so a
+   * deep sag above the band (AC_FAIL set, cross-check lost, PFB_OK = 1) is
+   * normal low line and goes through the LOST/hold path, not a latch. Only
+   * PFB_OK = 1 with peaks clearly below the band (stuck high) or PFB_OK = 0
+   * with peaks clearly above it (stuck low) counts. Only with both sources
    * read this step; a failed read or no frame keeps the timer (no evidence).
-   * At AC return (both sources had read lost and one now reads present) the
-   * comparison is suspended until AC_OK re-qualifies (AC_FAIL read clear),
-   * for at most the PFB bound; after it the comparison resumes. A loss is
-   * never suspended, so a PFB_OK stuck high is caught at the next loss. */
+   * At AC return (both PFB_OK and the cross-check had read lost and one now
+   * reads present) the comparison is suspended until AC_OK re-qualifies
+   * (AC_FAIL read clear), for at most the PFB bound; after it the comparison
+   * resumes. A loss is never suspended, so a PFB_OK stuck high is caught at
+   * the next loss. */
   if (c->power == CC_POWER_DC_INJECTED) {
     c->pfb_dis_since = CC_NEVER;
     c->pfb_ret_since = CC_NEVER;
@@ -766,10 +772,12 @@ static void power_step(cc_core_t *c, const cc_in_t *in, cc_ms_t dt) {
       c->pfb_ret_since = c->now; /* the return edge */
     }
     c->pfb_both_lost = both_lost;
+    const bool pfb_dis = (st->pfb_ok && c->frame.pfb_lvl == CC_PFBL_BELOW) ||
+                         (!st->pfb_ok && c->frame.pfb_lvl == CC_PFBL_ABOVE);
     if (c->pfb_ret_since != CC_NEVER &&
         (!st->ac_fail || c->now - c->pfb_ret_since >= CC_PFB_RET_SUSPEND_MAX_MS))
       c->pfb_ret_since = CC_NEVER;
-    if (pfb_lost != xcheck && c->pfb_ret_since == CC_NEVER) {
+    if (pfb_dis && c->pfb_ret_since == CC_NEVER) {
       if (c->pfb_dis_since == CC_NEVER) c->pfb_dis_since = c->now;
     } else {
       c->pfb_dis_since = CC_NEVER;

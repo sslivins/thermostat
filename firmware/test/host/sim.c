@@ -264,6 +264,10 @@ void sim_build_frame(sim_t *s, cc_sense_frame_t *f) {
   f->mains_hz = hz;
   f->f_sense_ref = s->w.f_sense_ref;
   f->ac_xcheck_lost = s->w.ac_fail || s->w.xcheck_false_loss;
+  /* Q-FW-52: the measured |v_RC| peak against the PFB dead band */
+  f->pfb_lvl = (uint8_t)cc_pfb_level_of_peak(s->w.force_peak ? s->w.peak_vpk
+                                             : s->w.ac_fail  ? 0.0f
+                                                             : s->w.v_ac * 1.41421356f);
   const bool m_eff =
       !s->w.ac_fail && ((s->hw.pin[CC_PIN_REQ_M] && s->hw.arm && !s->w.master_stuck_open) || s->w.master_short);
   for (int ch = 0; ch < CC_NCH; ch++) cc_frame_set_ts(f, (cc_term_t)ch, term_ts(s, ch, m_eff));

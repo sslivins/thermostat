@@ -578,7 +578,7 @@ run M_q48_retry_ignores_vll killed cc_core.c \
   test_review3
 # Q-FW-50: "above V_LL" includes the V_bus measurement error above the band top
 run M_q50_no_meas_error killed ../include/cc/cc_types.h \
-  's#^\#define CC_V_BUS_ABOVE_LL 16.72f #\#define CC_V_BUS_ABOVE_LL 16.62f #' \
+  's#^\#define CC_V_BUS_ABOVE_LL 16.85f #\#define CC_V_BUS_ABOVE_LL 16.62f #' \
   test_review3
 run M_q48_no_advisory killed cc_core.c \
   's#c->inconcl_run >= CC_INCONCL_ADVISORY_N \&\&#c->inconcl_run >= 100 * CC_INCONCL_ADVISORY_N \&\&#' \
@@ -610,7 +610,7 @@ run M_q51_limit_1666 killed ../include/cc/cc_types.h \
   's#^\#define CC_PFB_XCHECK_MAX_MS 100#\#define CC_PFB_XCHECK_MAX_MS CC_AC_UNCONF_MAX_MS#' \
   test_review3
 run M_q51_no_return_suspend killed cc_core.c \
-  's#if (pfb_lost != xcheck \&\& c->pfb_ret_since == CC_NEVER) {#if (pfb_lost != xcheck) {#' \
+  's#if (pfb_dis \&\& c->pfb_ret_since == CC_NEVER) {#if (pfb_dis) {#' \
   test_review3
 run M_q51_suspend_ignores_ac_ok killed cc_core.c \
   's#(!st->ac_fail || c->now - c->pfb_ret_since >= CC_PFB_RET_SUSPEND_MAX_MS))#(c->now - c->pfb_ret_since >= CC_PFB_RET_SUSPEND_MAX_MS))#' \
@@ -619,8 +619,37 @@ run M_q51_suspend_unbounded killed cc_core.c \
   's#(!st->ac_fail || c->now - c->pfb_ret_since >= CC_PFB_RET_SUSPEND_MAX_MS))#(!st->ac_fail))#' \
   test_review3
 run M_q51_suspend_whole_loss killed cc_core.c \
-  's#if (pfb_lost != xcheck \&\& c->pfb_ret_since == CC_NEVER) {#if (pfb_lost != xcheck \&\& c->pfb_ret_since == CC_NEVER \&\& !st->ac_fail) {#' \
+  's#if (pfb_dis \&\& c->pfb_ret_since == CC_NEVER) {#if (pfb_dis \&\& c->pfb_ret_since == CC_NEVER \&\& !st->ac_fail) {#' \
   test_review3
+
+# Q-FW-52: PFB_OK vs the measured peak at the PFB threshold dead band
+run M_q52_compare_xcheck killed cc_core.c \
+  's#if (pfb_dis \&\& c->pfb_ret_since == CC_NEVER) {#if (((void)pfb_dis, pfb_lost != xcheck) \&\& c->pfb_ret_since == CC_NEVER) {#' \
+  test_review3
+run M_q52_stuck_high_ignored killed cc_core.c \
+  's#const bool pfb_dis = (st->pfb_ok \&\& c->frame.pfb_lvl == CC_PFBL_BELOW) ||#const bool pfb_dis = false ||#' \
+  test_review3
+run M_q52_stuck_low_ignored killed cc_core.c \
+  's#(!st->pfb_ok \&\& c->frame.pfb_lvl == CC_PFBL_ABOVE);#false;#' \
+  test_review3
+run M_q52_band_hi_collapsed killed ../include/cc/cc_types.h \
+  's#^\#define CC_PFB_BAND_HI_VPK 10.31f#\#define CC_PFB_BAND_HI_VPK 7.84f#' \
+  test_review3 test_sense_render
+run M_q52_band_lo_collapsed killed ../include/cc/cc_types.h \
+  's#^\#define CC_PFB_BAND_LO_VPK 7.84f#\#define CC_PFB_BAND_LO_VPK 10.31f#' \
+  test_review3 test_sense_render
+run M_q52_tw_window killed cc_sense.c \
+  's#now - s->last_pfb_hi_ms <= CC_PFB_TW_MIN_MS#now - s->last_pfb_hi_ms <= CC_PFB_FALL_MAX_MS#' \
+  test_sense_render
+run M_q52_below_early killed cc_sense.c \
+  's#now - s->last_pfb_lo_ms > CC_PFB_FALL_MAX_MS)#now - s->last_pfb_lo_ms > CC_PFB_TW_MIN_MS)#' \
+  test_sense_render
+run M_q52_below_no_sampler_check killed cc_sense.c \
+  's#if (s->last_peak_ok_ms != CC_NEVER \&\& now - s->last_peak_ok_ms <= CC_PFB_FALL_MAX_MS \&\&#if (s->last_peak_ok_ms != CC_NEVER \&\&#' \
+  test_sense_render
+run M_q52_peak_ok_ignored killed cc_sense.c \
+  's#if (h->peak_ok \&\& isfinite(h->peak_rc)) {#if (isfinite(h->peak_rc)) {#' \
+  test_sense_render
 
 # #5: the ambiguous-check ceiling moved past 2.3 s (a resolving window at 2.31-2.4 s would give a verdict)
 run M_r4_f5_amb_ceiling_late killed cc_core.c \

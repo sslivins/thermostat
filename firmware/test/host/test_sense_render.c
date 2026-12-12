@@ -183,6 +183,60 @@ static void test_ac_xcheck(void) {
   TEST_ASSERT_TRUE(f.ac_xcheck_lost);
 }
 
+/* Q-FW-52: the measured peak against the PFB threshold dead band */
+static void pfb_half(cc_sense_t *s, float vpk, cc_ms_t t_end, bool ok) {
+  cc_half_t h;
+  memset(&h, 0, sizeof(h));
+  h.peak_rc = vpk;
+  h.peak_ok = ok;
+  h.t_end = t_end;
+  cc_sense_push(s, &h);
+}
+static void test_pfb_level(void) {
+  cc_sense_t s;
+  cc_sense_init(&s, 60, 0);
+  TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_sense_pfb_level(&s, 0)); /* no evidence at start */
+  /* the band: [7.84, 10.31] V pk (contract §11a/HU12) */
+  TEST_ASSERT_TRUE(CC_PFB_BAND_LO_VPK == 7.84f && CC_PFB_BAND_HI_VPK == 10.31f);
+  TEST_ASSERT_EQUAL(CC_PFBL_ABOVE, cc_pfb_level_of_peak(10.32f));
+  TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_pfb_level_of_peak(10.31f));
+  TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_pfb_level_of_peak(8.37f));
+  TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_pfb_level_of_peak(7.84f));
+  TEST_ASSERT_EQUAL(CC_PFBL_BELOW, cc_pfb_level_of_peak(7.83f));
+  /* a peak above the band: ABOVE for CC_PFB_TW_MIN_MS, then no longer */
+  pfb_half(&s, 14.1f, 100, true);
+  TEST_ASSERT_EQUAL(CC_PFBL_ABOVE, cc_sense_pfb_level(&s, 100 + CC_PFB_TW_MIN_MS));
+  TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_sense_pfb_level(&s, 100 + CC_PFB_TW_MIN_MS + 1));
+  /* a peak_ok = false half-cycle is no evidence either way */
+  pfb_half(&s, 30.0f, 140, false);
+  TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_sense_pfb_level(&s, 140));
+  /* in-band peaks keep the level at NONE (no compare) */
+  cc_ms_t t = 140;
+  for (int i = 0; i < 20; i++) pfb_half(&s, 9.0f, t += 8, true);
+  TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_sense_pfb_level(&s, t));
+  /* peaks below the band: BELOW only once no peak >= LO for > 63 ms */
+  const cc_ms_t t_lo = t;
+  for (int i = 0; i < 7; i++) pfb_half(&s, 1.0f, t += 8, true); /* to t_lo + 56 */
+  TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_sense_pfb_level(&s, t_lo + CC_PFB_TW_MIN_MS + 1));
+  TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_sense_pfb_level(&s, t_lo + CC_PFB_FALL_MAX_MS));
+  pfb_half(&s, 1.0f, t = t_lo + CC_PFB_FALL_MAX_MS + 1, true);
+  TEST_ASSERT_EQUAL(CC_PFBL_BELOW, cc_sense_pfb_level(&s, t));
+  /* 8.0 V pk (in band, below the 8.37 V lowest threshold) resets BELOW */
+  pfb_half(&s, 8.0f, t += 8, true);
+  TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_sense_pfb_level(&s, t));
+  for (int i = 0; i < 9; i++) pfb_half(&s, 1.0f, t += 8, true);
+  TEST_ASSERT_EQUAL(CC_PFBL_BELOW, cc_sense_pfb_level(&s, t));
+  /* the sampler stops: no evidence after 63 ms without a peak_ok half */
+  const cc_ms_t t_stop = t;
+  TEST_ASSERT_EQUAL(CC_PFBL_BELOW, cc_sense_pfb_level(&s, t_stop + CC_PFB_FALL_MAX_MS));
+  TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_sense_pfb_level(&s, t_stop + CC_PFB_FALL_MAX_MS + 1));
+  /* half_classify sets peak_ok from the clean bursts */
+  const kind_t k[CC_NTERM] = {K_OFF, K_OFF, K_OFF, K_OPEN};
+  cc_half_t h;
+  make_half(&h, true, k, 33.9f, 1000, 24.0f);
+  TEST_ASSERT_TRUE(h.peak_ok);
+}
+
 static void test_burst_validity(void) {
   cc_burst_t b;
   memset(&b, 0, sizeof(b));
@@ -351,6 +405,7 @@ int main(void) {
   RUN_TEST(test_incomplete_window_is_not_definite);
   RUN_TEST(test_sense_ref);
   RUN_TEST(test_ac_xcheck);
+  RUN_TEST(test_pfb_level);
   RUN_TEST(test_burst_validity);
   RUN_TEST(test_nonfinite_samples);
   RUN_TEST(test_predicate_table);

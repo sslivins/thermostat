@@ -32,7 +32,9 @@ typedef struct {
   bool pfb_stuck_ok;      /* PFB_OK reads 1 whatever the AC */
   bool pfb_false_loss;    /* PFB_OK reads 0 with AC present */
   bool xcheck_false_loss; /* the frame cross-check reports a loss with AC present */
-  bool acf_lag;           /* Q-FW-51: AC_FAIL still reads 1 with AC back (AC_OK not re-qualified) */
+  bool acf_lag;           /* Q-FW-51: AC_FAIL still reads 1 with AC back (AC_OK not re-qualified); also a sag's LOWPK */
+  bool force_peak;        /* Q-FW-52: the measured |v_RC| peak is peak_vpk (else v_ac * sqrt2, 0 on ac_fail) */
+  float peak_vpk;
   /* sense fault injection */
   bool force_amb[CC_NTERM];
   bool force_rho;

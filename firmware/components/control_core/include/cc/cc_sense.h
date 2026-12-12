@@ -51,6 +51,7 @@ typedef struct {
   bool valid;
   uint8_t n_valid;
   float peak_rc; /* half-cycle |v_RC| peak */
+  bool peak_ok;  /* Q-FW-52: peak_rc rests on >= CC_HALF_MIN_VALID_BURSTS finite, step- and rail-clean bursts */
   bool ref_mismatch; /* |peak - V_AC*sqrt2| > 10 % */
   cc_ms_t t_end;
   cc_half_term_t t[CC_NTERM];
@@ -92,6 +93,7 @@ typedef struct {
   bool complete;
   bool f_sense_ref;
   bool ac_xcheck_lost; /* §2.4 cross-check: no valid >= 16 VAC rms-equivalent peak for 0.1 s */
+  uint8_t pfb_lvl;     /* Q-FW-52: cc_pfb_lvl_t, the measured peak against the PFB threshold dead band */
   uint16_t mains_hz;
   cc_term_win_t t[CC_NTERM];
 } cc_sense_frame_t;
@@ -102,12 +104,21 @@ typedef struct {
   unsigned ref_bad_run, ref_good_run;
   bool f_sense_ref;
   cc_ms_t last_ac_ok_ms;
+  /* Q-FW-52: t_end of the last peak_ok half-cycle above the band, at or
+   * above its low edge, and of any peak_ok half-cycle (sampler alive) */
+  cc_ms_t last_pfb_hi_ms, last_pfb_lo_ms, last_peak_ok_ms;
   uint16_t mains_hz;
 } cc_sense_t;
 
 void cc_sense_init(cc_sense_t *s, uint16_t mains_hz, cc_ms_t now);
 void cc_sense_push(cc_sense_t *s, const cc_half_t *h);
 void cc_sense_frame(const cc_sense_t *s, cc_ms_t now, cc_sense_frame_t *f);
+/* Q-FW-52: the measured peak against the PFB threshold dead band */
+cc_pfb_lvl_t cc_sense_pfb_level(const cc_sense_t *s, cc_ms_t now);
+/* the level one steady peak implies (sim and stub port) */
+static inline cc_pfb_lvl_t cc_pfb_level_of_peak(float vpk) {
+  return vpk > CC_PFB_BAND_HI_VPK ? CC_PFBL_ABOVE : vpk < CC_PFB_BAND_LO_VPK ? CC_PFBL_BELOW : CC_PFBL_NONE;
+}
 
 /* Per-polarity aggregation and window TS (exposed for tests). */
 cc_ts_t cc_ts_from_pols(bool valid_pos, cc_pc_t pos, bool valid_neg, cc_pc_t neg, bool f_sense_ref);
