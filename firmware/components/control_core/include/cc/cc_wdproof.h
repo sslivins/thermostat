@@ -21,6 +21,8 @@ extern "C" {
 #define CC_WD_MAX_ATTEMPTS 3
 #define CC_WD_AC_WAIT_MAX_MS 10000 /* Q-FW-11: AC_FAIL still 1 after 10 s -> failed attempt + F_AC_SENSE */
 
+struct cc_kick; /* kick policy, below */
+
 typedef enum {
   CC_LR_POWER_ON = 0,
   CC_LR_AC_LOSS,
@@ -89,26 +91,40 @@ typedef struct {
  * port contract for the cc_wdp_poll period (the 10 ms fast tick). */
 #define CC_WD_TRST_MAX_MS 230
 #define CC_WD_POLL_MAX_MS 10
-/* Round 3 F4 (lead ruling: report at the first dispatch after a bounded
- * dead interval, bound <= 13 s). Worst-case inputs:
- *  - tWDU max: a session that withholds kicks is reset by WDO no later than
- *    1840 ms after its reset release (TPS3430 first window, power §5.6).
+/* Round 3 F4 / round 4 #2 (lead rulings: report at the first dispatch after
+ * a bounded dead interval, bound <= 13 s; the outcome must be observable
+ * even if its terminal write is cut every time). Two quantities:
+ *  - the *charged* wait (CC_WD_AC_WAIT_MAX_MS, 10 s): what the proof counts,
+ *    always >= the real wait;
+ *  - the *wall* time to the outcome (CC_WD_AC_FAIL_WALL_MAX_MS): real time
+ *    from the start of the wait to F_AC_SENSE being latched.
+ * Worst-case inputs:
+ *  - tWDU: a session that withholds kicks is reset by WDO between
+ *    CC_WD_TWDU_MIN_MS and CC_WD_TWDU_MAX_MS after its reset release
+ *    (TPS3430 first window, power §5.6).
  *  - one flash operation (write + read-back, or erase) <= 600 ms (HD-5).
  *  - reset release to the step 1 decision of the next boot, including its
  *    boot-time flash operations, <= 1200 ms (allocation; bench W9).
  * The hidden time charged on resume is
  *   min(tWDU_max - ckpt_at, CKPT + POLL + 2 x FLASH_OP) + tRST_max + now
  * (now = that boot's clock at step 1), which is >= the real dead time, so
- * the charged wait never falls behind wall time. The outcome is raised at
- * the first dispatch after the charge reaches 10 s; the latest that can be
- * is the end of one dead interval and the terminal write:
+ * the charged wait never falls behind wall time. F_AC_SENSE is latched in
+ * RAM and returned at the first dispatch after the charge reaches 10 s,
+ * before any flash write: on resume, the decision needs no write. The
+ * latest that can be is the end of one dead interval:
  *   10000 + POLL + FLASH_OP (a checkpoint in progress at the last live poll)
- *   + tRST_max + BOOT + FLASH_OP (the terminal write) = 12640 ms. */
+ *   + tRST_max + BOOT = 12040 ms.
+ * The terminal record (attempt counted, no longer waiting) is committed
+ * afterwards by cc_wdp_service, only when a worst-case write ends before
+ * the next kick is required (so it can never straddle a WDO). Until it
+ * lands every resume latches the outcome again, at <= BOOT after its reset
+ * release, with the same single counted attempt. */
+#define CC_WD_TWDU_MIN_MS 1360
 #define CC_WD_TWDU_MAX_MS 1840
 #define CC_WD_FLASH_OP_MAX_MS 600
 #define CC_WD_BOOT_WRITE_MAX_MS 1200
 #define CC_WD_AC_FAIL_WALL_MAX_MS                                                                         \
-  (CC_WD_AC_WAIT_MAX_MS + CC_WD_POLL_MAX_MS + 2 * CC_WD_FLASH_OP_MAX_MS + CC_WD_TRST_MAX_MS +             \
+  (CC_WD_AC_WAIT_MAX_MS + CC_WD_POLL_MAX_MS + CC_WD_FLASH_OP_MAX_MS + CC_WD_TRST_MAX_MS +                 \
    CC_WD_BOOT_WRITE_MAX_MS)
 
 typedef struct {
@@ -127,6 +143,7 @@ typedef struct {
   bool wdo_follow;
   uint32_t seq;
   unsigned episodes_intentional, episodes_unplanned; /* this boot's attribution */
+  bool term_pending; /* round 4 #2: F_AC_SENSE latched; its terminal record not yet committed */
 } cc_wdp_t;
 
 /* Run at boot with every REQ low. Executes steps 0-2 (-> WAIT_WDO) or 4-5
@@ -137,12 +154,18 @@ cc_wdp_state_t cc_wdp_boot(cc_wdp_t *w, const cc_hal_t *hal, cc_rst_reason_t esp
 cc_wdp_state_t cc_wdp_poll(cc_wdp_t *w, const cc_hal_t *hal, cc_ms_t now);
 /* A planned reset (release OTA, user, last gasp): steps 1-3 with that reason. */
 cc_wdp_state_t cc_wdp_planned(cc_wdp_t *w, const cc_hal_t *hal, cc_last_reset_t reason);
+/* Round 4 #2: called by the port every tick after cc_kick_poll (now = ms since
+ * reset release). Commits a latched F_AC_SENSE terminal record only when one
+ * worst-case flash operation ends before the next kick is required: the first
+ * kick's window end before the first kick, else the last kick + max spacing.
+ * Returns true when it wrote (one try per boot; a failure is logged). */
+bool cc_wdp_service(cc_wdp_t *w, const cc_hal_t *hal, cc_ms_t now, const struct cc_kick *k);
 
 cc_last_reset_t cc_attribute_reset(cc_rst_reason_t esp, bool wdt_rst, bool flag_valid, bool flag_pass,
                                    cc_last_reset_t flag_reason, bool wdt_latch_fault, bool shutdown_record);
 
 /* ---- kick policy ---- */
-typedef struct {
+typedef struct cc_kick {
   bool enabled; /* only after the proof completed, pass or fail */
   bool first_done;
   bool late;    /* a kick fell outside the window: never kick again */

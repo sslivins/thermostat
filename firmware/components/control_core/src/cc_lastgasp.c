@@ -89,13 +89,14 @@ bool cc_vring_v0(const cc_vring_t *r, float *v0) {
 }
 
 float cc_vring_max50(const cc_vring_t *r) {
-  float m = -INFINITY;
-  for (unsigned k = 0; k < 5; k++) {
+  /* Review round 4 #7: only valid, finite live samples count. With none,
+   * NAN: the sequencer then admits no V-gated work and treats V_STOP as
+   * reached (see cc_lg_step). */
+  float m = NAN;
+  for (unsigned k = 0; k < 5 && k < r->n; k++) {
     float v;
-    if (k < r->n) {
-      cc_vring_get(r, k, &v);
-      if (v > m) m = v;
-    }
+    if (!cc_vring_get(r, k, &v) || !isfinite(v)) continue;
+    if (isnan(m) || v > m) m = v;
   }
   return m;
 }
@@ -180,6 +181,12 @@ static cc_lg_action_t release(cc_lg_t *lg, cc_ms_t now) {
 }
 
 cc_lg_action_t cc_lg_step(cc_lg_t *lg, cc_ms_t now, const cc_lg_in_t *in) {
+  /* Review round 4 #7: no valid live sample (NAN or nonfinite V_MAX50).
+   * The flash completion and a guaranteed persist (neither is V-gated, §2.4
+   * step 3) keep their order; nothing admitted by E_adm and no HA/ntfy
+   * runs; an in-flight HA/ntfy step sees V_STOP as reached. */
+  const bool live = isfinite(in->v_max50);
+  const bool below_stop = !live || in->v_max50 < lg->p.v_stop;
   for (int guard = 0; guard < 8; guard++) {
     switch (lg->step) {
       case CC_LG_STEP_ALL_OFF:
@@ -189,7 +196,8 @@ cc_lg_action_t cc_lg_step(cc_lg_t *lg, cc_ms_t now, const cc_lg_in_t *in) {
       case CC_LG_STEP_FLASH:
         /* Flash completion always runs to the end of the in-flight op. */
         if (in->flash_busy) return CC_LGA_NONE;
-        lg->persist_admitted = lg->p.guaranteed || cc_lg_e_adm(&lg->p, in->v_max50) >= CC_LG_E_PERSIST_J;
+        lg->persist_admitted =
+            lg->p.guaranteed || (live && cc_lg_e_adm(&lg->p, in->v_max50) >= CC_LG_E_PERSIST_J);
         lg->step = CC_LG_STEP_PERSIST;
         lg->t_step = now;
         if (lg->persist_admitted) return CC_LGA_START_PERSIST;
@@ -197,8 +205,8 @@ cc_lg_action_t cc_lg_step(cc_lg_t *lg, cc_ms_t now, const cc_lg_in_t *in) {
       case CC_LG_STEP_PERSIST:
         if (lg->persist_admitted && in->persist_busy) return CC_LGA_NONE;
         lg->persist_done = lg->persist_admitted && !lg->persist_abandoned;
-        lg->ha_admitted =
-            in->ha_session_open && (lg->p.guaranteed || cc_lg_e_adm(&lg->p, in->v_max50) >= CC_LG_E_HA_J);
+        lg->ha_admitted = in->ha_session_open && live &&
+                          (lg->p.guaranteed || cc_lg_e_adm(&lg->p, in->v_max50) >= CC_LG_E_HA_J);
         lg->step = CC_LG_STEP_HA;
         lg->t_step = now;
         if (lg->ha_admitted) {
@@ -208,13 +216,13 @@ cc_lg_action_t cc_lg_step(cc_lg_t *lg, cc_ms_t now, const cc_lg_in_t *in) {
         continue;
       case CC_LG_STEP_HA:
         if (lg->ha_admitted) {
-          if (in->v_max50 < lg->p.v_stop) {
+          if (below_stop) {
             lg->stop_early = true;
             return release(lg, now); /* caller aborts TX and logs LG_STOP_EARLY */
           }
           if (in->ha_busy && (now - lg->t_step) < CC_LG_HA_BUDGET_MS) return CC_LGA_NONE;
         }
-        lg->ntfy_admitted = in->ntfy_enabled && cc_lg_e_adm(&lg->p, in->v_max50) >= CC_LG_E_NTFY_J;
+        lg->ntfy_admitted = in->ntfy_enabled && live && cc_lg_e_adm(&lg->p, in->v_max50) >= CC_LG_E_NTFY_J;
         lg->step = CC_LG_STEP_NTFY;
         lg->t_step = now;
         if (lg->ntfy_admitted) {
@@ -224,7 +232,7 @@ cc_lg_action_t cc_lg_step(cc_lg_t *lg, cc_ms_t now, const cc_lg_in_t *in) {
         continue;
       case CC_LG_STEP_NTFY:
         if (lg->ntfy_admitted) {
-          if (in->v_max50 < lg->p.v_stop) return release(lg, now);
+          if (below_stop) return release(lg, now);
           if (in->ntfy_busy && (now - lg->t_step) < CC_LG_NTFY_BUDGET_MS) return CC_LGA_NONE;
         }
         lg->step = CC_LG_STEP_RELEASE;

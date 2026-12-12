@@ -317,6 +317,7 @@ typedef struct {
   bool y1_charge_pending;
   cc_ms_t y1_charge_step;   /* c->now of the step whose charge write landed (= stamp) */
   cc_ms_t y1_charge_at;     /* HAL time after that write: the edge window starts later */
+  cc_ms_t io_end;           /* HAL time after the latest core flash write/erase (round 4 F6) */
 
   /* climate */
   bool heat_dem, cool_dem;

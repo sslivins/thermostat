@@ -269,7 +269,7 @@ run M_f7_mask_changed_autolifts killed cc_core.c \
   '/never auto-lifts, even if the old mask/,/gate_dirty/ s#c->gate.ph_installer_only = 1;#c->gate.ph_installer_only = 0;#' \
   test_review
 run M_f8_external_fan_loss_ignored killed cc_core.c \
-  's#if (!confirmed \&\& !ac_lost \&\& !real_blank(c, CC_G) \&\& !(c->have_frame \&\& in_blank(c, CC_G)))#if (0 \&\& real_blank(c, CC_G) \&\& confirmed \&\& ac_lost)#' \
+  's#if (!confirmed \&\& !loss_confirmed \&\& !real_blank(c, CC_G) \&\& !(c->have_frame \&\& in_blank(c, CC_G)))#if (0 \&\& real_blank(c, CC_G) \&\& confirmed \&\& loss_confirmed)#' \
   test_review test_review2 test_review3
 
 # --- review round 2 (each removes one round-2 fix) ---
@@ -420,7 +420,7 @@ run M_r3_f5_fan_authority_unqualified killed cc_core.c \
   test_review3
 # F5: no frame taken as a switching blank (frame presence, not time)
 run M_r3_f5_no_frame_is_blank killed cc_core.c \
-  's#if (!confirmed \&\& !ac_lost \&\& !real_blank(c, CC_G) \&\& !(c->have_frame \&\& in_blank(c, CC_G)))#if (!confirmed \&\& !ac_lost \&\& !in_blank(c, CC_G) \&\& (1 || real_blank(c, CC_G)))#' \
+  's#if (!confirmed \&\& !loss_confirmed \&\& !real_blank(c, CC_G) \&\& !(c->have_frame \&\& in_blank(c, CC_G)))#if (!confirmed \&\& !loss_confirmed \&\& !in_blank(c, CC_G) \&\& (1 || real_blank(c, CC_G)))#' \
   test_review3
 # F6: a window delivered after the check bound taken as a verdict
 run M_r3_f6_late_delivery_verdict killed cc_core.c \
@@ -466,6 +466,82 @@ run M_r4_q2_hom_lost_unsafe_ignored killed cc_core.c \
 run M_r4_q3_v0_min killed cc_lastgasp.c \
   's#if (v0) \*v0 = a > b ? a : b;#if (v0) *v0 = a < b ? a : b;#' \
   test_review3
+
+# ---- Review round 4 (#5 7639938173) ----
+# #2: the terminal AC_SENSE record written before the outcome is returned
+run M_r4_f2_term_write_first killed cc_wdproof.c \
+  's#^  w->term_pending = true;$#  w->term_pending = true; { cc_wd_att_t t; memset(\&t, 0, sizeof(t)); t.attempts = w->attempts; (void)store_att(hal, \&t); }#' \
+  test_review3
+# #2: the terminal write started even when it can straddle the next WDO
+run M_r4_f2_service_no_fit killed cc_wdproof.c \
+  's#now + CC_WD_FLASH_OP_MAX_MS > need) return false;#(0 \&\& now + CC_WD_FLASH_OP_MAX_MS > need)) return false;#' \
+  test_review3
+# #2: a resume that cannot persist its checkpoint keeps tearing it forever
+run M_r4_f2_resume_no_progress killed cc_wdproof.c \
+  's#^  if (base > 0 \&\& w->t_wait_ac + CC_WD_FLASH_OP_MAX_MS > CC_WD_TWDU_MIN_MS)#  if (0 \&\& base > 0 \&\& w->t_wait_ac + CC_WD_FLASH_OP_MAX_MS > CC_WD_TWDU_MIN_MS)#' \
+  test_review3
+
+# #1: the REQ_M edge does not re-check the Y1 admission gate
+run M_r4_f1_edge_no_admission killed cc_core.c \
+  's#^  if (admission_remaining(c) > 0) edge_ok = false;$#  if (0 \&\& admission_remaining(c) > 0) edge_ok = false;#' \
+  test_review3
+
+# #7: V_MAX50 ignores sample validity; no live sample does not stop HA; or admits it
+run M_r4_f7_max50_ignores_valid killed cc_lastgasp.c \
+  's#^    if (!cc_vring_get(r, k, \&v) || !isfinite(v)) continue;$#    (void)cc_vring_get(r, k, \&v); if (0) continue;#' \
+  test_lastgasp
+run M_r4_f7_no_live_not_stop killed cc_lastgasp.c \
+  's#const bool below_stop = !live || in->v_max50 < lg->p.v_stop;#const bool below_stop = (0 \&\& !live) || in->v_max50 < lg->p.v_stop;#' \
+  test_lastgasp
+run M_r4_f7_no_live_admits_ha killed cc_lastgasp.c \
+  's#lg->ha_admitted = in->ha_session_open \&\& live \&\&#lg->ha_admitted = in->ha_session_open \&\& (live || 1) \&\&#' \
+  test_lastgasp
+
+# #3: lost: an untrusted window (NO_AC, missing, stale, reference fault) counts as unsafe evidence
+run M_r4_f3_untrusted_window_vetoes killed cc_core.c \
+  's#^  if (!trusted) return false;$#  (void)trusted;#' \
+  test_review3
+# #3: lost: calls are re-evaluated during the ride-through (a demand change ends W1/G/M)
+run M_r4_f3_demand_change_in_lost killed cc_core.c \
+  's#^    if (c->power == CC_POWER_LOST) {$#    if (0) {#' \
+  test_review3
+# #3: lost: invalid T_ctrl stops a direct W1 during the ride-through
+run M_r4_f3_no_temp_in_lost killed cc_core.c \
+  's#if (calling(w) \&\& w->drv \&\& c->power != CC_POWER_LOST \&\&#if (calling(w) \&\& w->drv \&\&#' \
+  test_review3
+# #3: lost: a trustworthy window showing Y1 powered is not taken as unsafe evidence
+run M_r4_f3_trusted_y1_ignored killed cc_core.c \
+  's#if (i == CC_Y1 \&\& cc_ts_powered(h->raw)) return true;#if (0 \&\& i == CC_Y1) return true;#' \
+  test_review3
+
+# #4: a NO_AC reading (V_AC < 16) before a confirmed loss keeps the undriven / driven fan's authority
+run M_r4_f4_no_ac_exempts_undriven killed cc_core.c \
+  's#if (!confirmed \&\& !loss_confirmed \&\& !real_blank#if (!confirmed \&\& !(loss_confirmed || g->out == CC_OUT_NO_AC || (in->status_ok \&\& in->v_ac < CC_V_AC_NO_AC)) \&\& !real_blank#' \
+  test_review3
+run M_r4_f4_no_ac_exempts_driven killed cc_core.c \
+  's#g->out != CC_OUT_FULL \&\& !(g->out == CC_OUT_NO_AC \&\& loss_confirmed)) {#g->out != CC_OUT_FULL \&\& g->out != CC_OUT_NO_AC) {#' \
+  test_review3
+
+# #5: the ambiguous-check ceiling moved past 2.3 s (a resolving window at 2.31-2.4 s would give a verdict)
+run M_r4_f5_amb_ceiling_late killed cc_core.c \
+  's#^\#define CC_CHECK_AMB_MAX_MS 2300 #\#define CC_CHECK_AMB_MAX_MS 2400 #' \
+  test_review3
+
+# #6: a routine write in the edge step no longer forces a post-write window
+run M_r4_f6_edge_ignores_io_end killed cc_core.c \
+  's#c->frame.t_start < c->y1_charge_at || c->frame.t_start < c->io_end) {#c->frame.t_start < c->y1_charge_at) {#' \
+  test_review3
+
+# #8: masked proof_hold recovery
+run M_r4_f8_r10_not_eligible killed cc_core.c \
+  's#const bool eligible = (r1 == CC_S1_R9 || r1 == CC_S1_R10) \&\& o.row == CC_S2_T7#const bool eligible = (r1 == CC_S1_R9) \&\& o.row == CC_S2_T7#' \
+  test_review3
+run M_r4_f8_installer_only_lifts killed cc_core.c \
+  's#if (!c->gate.proof_hold || c->gate.ph_installer_only) return false;#if (!c->gate.proof_hold) return false;#' \
+  test_review3
+run M_r4_f8_t7_not_required killed cc_core.c \
+  's#const bool eligible = (r1 == CC_S1_R9 || r1 == CC_S1_R10) \&\& o.row == CC_S2_T7 \&\& c->qualified;#const bool eligible = (r1 == CC_S1_R9 || r1 == CC_S1_R10) \&\& c->qualified;#' \
+  test_review
 
 rm -rf "$work/mut" "$work/build"
 echo "HARNESS CRASHES (bare, not counted as kills): $ncrash"

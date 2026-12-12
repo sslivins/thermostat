@@ -17,6 +17,7 @@ static cc_wdp_t W;
 #define C (&S.core)
 #define MIN_MS (60 * 1000)
 #define CHECK_NO_WINDOW_MS 1000 /* cc_core.c CC_CHECK_NO_WINDOW_MS (§2.3.2 row 7) */
+#define CHECK_AMB_MAX_MS 2300   /* cc_core.c CC_CHECK_AMB_MAX_MS (T_AMB path B ceiling) */
 
 void setUp(void) {
   memset(&S, 0, sizeof(S));
@@ -356,6 +357,191 @@ static void test_r4_q1_unmasked_resv_at_boot_auto_liftable(void) {
 }
 
 /* ================================================================ */
+/* Review round 4 #1: Y1 configured, PROBE_GATES_CLOSE = 0, no Y1 demand.
+ * The reservation is taken after the admission dwell; a missing frame then
+ * breaks qualification, and the first qualified OFF after it moves the §3.7
+ * Y1 origin. A clean post-write probe must not raise REQ_M before the new
+ * origin + Y1 min-off; G and Y1 stay low throughout. */
+static void test_r4_f1_admission_at_edge_after_qual_break(void) {
+  sim_init(&S, true, true, true, CC_PROFILE_DIRECT);
+  sim_set_mode(&S, CC_MODE_OFF, CC_FAN_AUTO);
+  TEST_ASSERT_FALSE(cc_core_probe_gates_close(C));
+  const cc_ms_t mo = S.cfg.y_min_off_ms ? (cc_ms_t)S.cfg.y_min_off_ms : CC_Y_MIN_OFF_MS;
+  TEST_ASSERT_TRUE(run_until_d(15 * MIN_MS, p_resv_probing, "f1 resv"));
+  TEST_ASSERT_EQUAL_UINT(0, S.hw.m_rises);
+  const cc_ms_t o0 = C->ch[CC_Y1].origin;
+  TEST_ASSERT_TRUE(S.now >= o0 + mo); /* the dwell had elapsed at the reservation */
+  const cc_ms_t t_break = S.now;
+  S.w.no_frames = true;
+  sim_step(&S);
+  S.w.no_frames = false;
+  cc_ms_t rise = CC_NEVER, origin_at_rise = CC_NEVER, new_origin = CC_NEVER;
+  for (int i = 0; i < 20 * 60 * 10 && rise == CC_NEVER; i++) {
+    const cc_ms_t o = C->ch[CC_Y1].origin;
+    if (new_origin == CC_NEVER && o > t_break) new_origin = o;
+    const unsigned r0 = S.hw.m_rises;
+    sim_step(&S);
+    if (S.hw.m_rises > r0) {
+      rise = first_trace(&S, CC_PIN_REQ_M, true, t_break);
+      origin_at_rise = o;
+    }
+  }
+  TEST_ASSERT_TRUE(new_origin != CC_NEVER); /* the break moved the origin */
+  TEST_ASSERT_TRUE(rise != CC_NEVER);
+  char msg[160];
+  snprintf(msg, sizeof(msg), "break %lld new origin %lld origin@rise %lld rise %lld min-off %lld", (long long)t_break,
+           (long long)new_origin, (long long)origin_at_rise, (long long)rise, (long long)mo);
+  TEST_ASSERT_TRUE_MESSAGE(rise >= new_origin + mo, msg);
+  TEST_ASSERT_TRUE_MESSAGE(rise >= origin_at_rise + mo, msg);
+  /* the full shared-master re-close: no fan or compressor edge first */
+  TEST_ASSERT_TRUE_MESSAGE(first_trace(&S, CC_PIN_REQ_G, true, t_break) == CC_NEVER, msg);
+  TEST_ASSERT_TRUE_MESSAGE(first_trace(&S, CC_PIN_REQ_Y1, true, 0) == CC_NEVER, msg);
+  TEST_ASSERT_TRUE(log_count(&S, CC_LOG_RESV_WITHDRAWN, 1) >= 1); /* the stale reservation was withdrawn */
+  TEST_ASSERT_TRUE(run_until_d(2 * MIN_MS, p_closed, "f1 closed"));
+}
+
+/* ================================================================ */
+/* Review round 4 #8: masked proof_hold recovery driven from real input
+ * windows. K = {G} stuck_on FULL with the short present in the world: the
+ * lift probes read r10 (permitted for the mask) and stage 2 t7. */
+
+static cc_gate_rec_t r4f8_gate_kg(void) {
+  cc_gate_rec_t g;
+  memset(&g, 0, sizeof(g));
+  g.ph_auto_lift_op = -1;
+  g.k[CC_G].in_k = 1;
+  g.k[CC_G].kind = CC_CK_STUCK_ON;
+  g.k[CC_G].cls = (uint8_t)CC_CLS_FULL;
+  return g;
+}
+static void r4f8_masked_boot(void) {
+  sim_init(&S, true, false, true, CC_PROFILE_DIRECT);
+  S.w.short_cls[CC_G] = CC_CLS_FULL;
+  cc_gate_rec_t g = r4f8_gate_kg();
+  TEST_ASSERT_EQUAL(CC_PR_OK, cc_rec_write(&S.hal, CC_KEY_GATE, CC_GATE_SCHEMA, &g, sizeof(g)));
+  sim_reboot(&S, true);
+  TEST_ASSERT_TRUE(cc_core_k_has(C, CC_G));
+}
+static cc_ms_t log_time(const sim_t *s, cc_log_ev_t ev, int32_t a, cc_ms_t after) {
+  for (unsigned i = 0; i < s->hw.nlog && i < SIM_LOG_MAX; i++)
+    if (s->hw.log[i].ev == ev && s->hw.log[i].a == a && s->hw.log[i].t >= after) return s->hw.log[i].t;
+  return CC_NEVER;
+}
+static unsigned trace_count(const sim_t *s, cc_pin_t p, bool level, cc_ms_t from, cc_ms_t to) {
+  unsigned n = 0;
+  for (unsigned i = 0; i < s->hw.ntrace && i < SIM_LOG_MAX; i++)
+    if (s->hw.trace[i].pin == p && s->hw.trace[i].level == level && s->hw.trace[i].t >= from &&
+        s->hw.trace[i].t < to)
+      n++;
+  return n;
+}
+static bool p_r4f8_one_probe(const sim_t *s) { return s->hw.lift_probes_ok >= 1; }
+
+/* Permitted: a masked epoch's proof fails (ambiguous Rh_sw from the sense
+ * frames), proof_hold is auto-liftable; one eligible r10/t7 probe, then a
+ * qualification break (a frame with the sense-reference fault), then the
+ * count restarts: the lift needs 10 min qualified after the break and two
+ * fresh eligible probes. No REQ_M edge while held; the lift then opens a new
+ * proof epoch whose proof is the next REQ_M rise. */
+static void test_r4_f8_masked_r10_t7_lift_with_qual_break(void) {
+  r4f8_masked_boot();
+  TEST_ASSERT_TRUE(run_until_d(3 * MIN_MS, p_proving, "f8 proving"));
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_PROBE_RAW, CC_RHO_O | (CC_RHO_O << 8))); /* r10 */
+  S.w.force_amb[CC_T_RHSW] = true;
+  sim_run_ms(&S, 300);
+  S.w.force_amb[CC_T_RHSW] = false;
+  TEST_ASSERT_EQUAL_UINT8(1, C->gate.proof_hold);
+  TEST_ASSERT_EQUAL_UINT8(0, C->gate.ph_installer_only); /* an outcome, not an interrupted masked proof */
+  TEST_ASSERT_TRUE(cc_core_k_has(C, CC_G));
+  const unsigned m0 = S.hw.m_rises;
+  const cc_ms_t t_hold = S.now;
+  TEST_ASSERT_TRUE(run_until_d(20 * MIN_MS, p_r4f8_one_probe, "f8 first probe"));
+  TEST_ASSERT_EQUAL_UINT(0, S.hw.lifts);
+  const unsigned p0 = S.hw.lift_probes_ok;
+  const cc_ms_t t_break = S.now;
+  S.w.f_sense_ref = true; /* unqualified for a moment, from the input windows */
+  sim_run_ms(&S, 1000);
+  S.w.f_sense_ref = false;
+  sim_run_ms(&S, 40 * MIN_MS);
+  const cc_ms_t t_lift = log_time(&S, CC_LOG_RELEASED, 100, t_hold);
+  char msg[160];
+  snprintf(msg, sizeof msg, "hold %lld break %lld lift %lld probes %u->%u m %u->%u", (long long)t_hold,
+           (long long)t_break, (long long)t_lift, p0, S.hw.lift_probes_ok, m0, S.hw.m_rises);
+  printf("r4 #8 permitted: %s\n", msg);
+  TEST_ASSERT_EQUAL_UINT_MESSAGE(1, S.hw.lifts, msg);
+  TEST_ASSERT_TRUE_MESSAGE(t_lift != CC_NEVER, msg);
+  /* the count restarted at the break: 10 min qualified, then two probes */
+  TEST_ASSERT_TRUE_MESSAGE(t_lift >= t_break + CC_PROOF_HOLD_QUAL_MS, msg);
+  TEST_ASSERT_TRUE_MESSAGE(S.hw.lift_probes_ok - p0 >= 2, msg);
+  /* lift probes are not proofs: no REQ_M edge from the hold to the lift */
+  TEST_ASSERT_EQUAL_UINT_MESSAGE(0, trace_count(&S, CC_PIN_REQ_M, true, t_hold, t_lift + 1), msg);
+  /* after the lift: one new proof (one REQ_M rise) in the new epoch */
+  TEST_ASSERT_EQUAL_UINT_MESSAGE(m0 + 1, S.hw.m_rises, msg);
+  TEST_ASSERT_EQUAL_UINT_MESSAGE(1, trace_count(&S, CC_PIN_REQ_M, true, t_lift, S.now + 1), msg);
+  TEST_ASSERT_EQUAL_UINT8(0, C->gate.proof_hold);
+}
+
+/* Forbidden: a masked proof interrupted by a reset (reservation, no outcome)
+ * is installer-only (round 4 Q1). The old mask is still present, so every
+ * probe would read r10/t7; none runs, there is no REQ_M edge and no lift. */
+static bool p_r4f8_resv_probing(const sim_t *s) { return s->core.resv_held && s->core.master == CC_M_PROBING; }
+static void test_r4_f8_masked_interrupted_never_lifts(void) {
+  r4f8_masked_boot();
+  TEST_ASSERT_TRUE(run_until_d(3 * MIN_MS, p_r4f8_resv_probing, "f8 resv"));
+  sim_reboot(&S, false);
+  TEST_ASSERT_EQUAL_UINT8(1, C->gate.proof_hold);
+  TEST_ASSERT_EQUAL_UINT8(1, C->gate.ph_installer_only);
+  TEST_ASSERT_EQUAL_UINT8(CC_CAUSE_INTERRUPTED, C->gate.ph_cause);
+  const unsigned m0 = S.hw.m_rises, p0 = S.hw.lift_probes_ok;
+  const cc_ms_t t0 = S.now;
+  sim_run_ms(&S, 180 * MIN_MS);
+  TEST_ASSERT_EQUAL_UINT(m0, S.hw.m_rises);
+  TEST_ASSERT_EQUAL_UINT(0, trace_count(&S, CC_PIN_REQ_M, true, t0, S.now + 1));
+  TEST_ASSERT_EQUAL_UINT(p0, S.hw.lift_probes_ok); /* never enters automatic lift */
+  TEST_ASSERT_EQUAL_UINT(0, log_count(&S, CC_LOG_PROBE_RAW, 400));
+  TEST_ASSERT_EQUAL_UINT(0, S.hw.lifts);
+  TEST_ASSERT_EQUAL_UINT8(1, C->gate.proof_hold);
+}
+
+/* The known G short disappears during the hold: Rh_sw no longer shows the
+ * masked open pattern, so sense is unqualified (master mismatch) and no lift
+ * probe runs (no r4 is observed, so this is not the changed-mask outcome).
+ * While it lasts: no probe, no REQ_M edge, no lift. When the short returns
+ * the count restarts from the new qualification: 10 min, then two fresh
+ * eligible probes, and only then the new proof's REQ_M rise. */
+static void test_r4_f8_mask_mismatch_during_hold_restarts(void) {
+  r4f8_masked_boot();
+  TEST_ASSERT_TRUE(run_until_d(3 * MIN_MS, p_proving, "f8 proving"));
+  S.w.force_amb[CC_T_RHSW] = true;
+  sim_run_ms(&S, 300);
+  S.w.force_amb[CC_T_RHSW] = false;
+  TEST_ASSERT_EQUAL_UINT8(1, C->gate.proof_hold);
+  TEST_ASSERT_EQUAL_UINT8(0, C->gate.ph_installer_only);
+  TEST_ASSERT_TRUE(run_until_d(20 * MIN_MS, p_r4f8_one_probe, "f8 first probe"));
+  const unsigned m0 = S.hw.m_rises, p0 = S.hw.lift_probes_ok;
+  const cc_ms_t t0 = S.now;
+  S.w.short_cls[CC_G] = -1;
+  sim_run_ms(&S, 30 * MIN_MS);
+  TEST_ASSERT_FALSE(C->qualified);
+  TEST_ASSERT_EQUAL_UINT(p0, S.hw.lift_probes_ok);
+  TEST_ASSERT_EQUAL_UINT(0, S.hw.lifts);
+  TEST_ASSERT_EQUAL_UINT(m0, S.hw.m_rises);
+  S.w.short_cls[CC_G] = CC_CLS_FULL; /* the old mask reappears */
+  const cc_ms_t t_back = S.now;
+  sim_run_ms(&S, 30 * MIN_MS);
+  const cc_ms_t t_lift = log_time(&S, CC_LOG_RELEASED, 100, t0);
+  char msg[128];
+  snprintf(msg, sizeof msg, "back %lld lift %lld probes %u->%u", (long long)t_back, (long long)t_lift, p0,
+           S.hw.lift_probes_ok);
+  printf("r4 #8 mismatch: %s\n", msg);
+  TEST_ASSERT_EQUAL_UINT_MESSAGE(1, S.hw.lifts, msg);
+  TEST_ASSERT_TRUE_MESSAGE(t_lift >= t_back + CC_PROOF_HOLD_QUAL_MS, msg);
+  TEST_ASSERT_TRUE_MESSAGE(S.hw.lift_probes_ok - p0 >= 2, msg);
+  TEST_ASSERT_EQUAL_UINT_MESSAGE(0, trace_count(&S, CC_PIN_REQ_M, true, t0, t_lift + 1), msg);
+  TEST_ASSERT_EQUAL_UINT_MESSAGE(m0 + 1, S.hw.m_rises, msg);
+}
+
+/* ================================================================ */
 /* Round 4 Q2 (lead ruling): with the master closed for heat_on_master, an
  * AC loss (`lost`) does not open it on a stop/bookkeeping veto (power,
  * configuration, no evidence); W1 rides through and the veto is taken at
@@ -395,10 +581,141 @@ static void test_r4_q2_hom_unsafe_veto_in_lost(void) {
 }
 
 /* ================================================================ */
-/* F4: AC_FAIL stuck at boot. The charged wait never falls behind the real
- * wall time, and F_AC_SENSE is raised no later than CC_WD_AC_FAIL_WALL_MAX_MS
- * (12.64 s, lead ruling: <= 13 s) after the deferral began, with slow flash
- * and WDOs at any phase. */
+/* Review round 4 #3: in `lost` (AC_FAIL, then the AC-clear debounce) only
+ * trustworthy unsafe-output evidence and hardware trips act; NO_AC, missing,
+ * stale and invalid windows and ordinary stops (invalid temperature, a
+ * demand change) do not drop W1, G or M. Real sim windows and status
+ * throughout; the ordered shutdown is unchanged. */
+
+static bool p_not_lost(const sim_t *s) { return s->core.power != CC_POWER_LOST; }
+static cc_ms_t fall_in(cc_pin_t p, cc_ms_t a, cc_ms_t b) {
+  const cc_ms_t t = first_trace(&S, p, false, a);
+  return t != CC_NEVER && t < b ? t : CC_NEVER;
+}
+/* the loss: ordinary stops, missing and stale windows, then the AC returns
+ * and the clear debounce runs with missing, then stale windows */
+static cc_ms_t loss_with_untrusted_inputs(void (*demand_change)(void), cc_ms_t *t_return) {
+  S.w.ac_fail = true;
+  TEST_ASSERT_TRUE(sim_run_until(&S, 1000, p_lost));
+  const cc_ms_t t_lost = S.now;
+  S.t_ctrl_valid = false; /* invalid temperature */
+  demand_change();
+  sim_run_ms(&S, 200);
+  S.w.no_frames = true;
+  sim_run_ms(&S, 200);
+  S.w.no_frames = false;
+  S.w.freeze_frame = true;
+  sim_run_ms(&S, 200);
+  S.w.freeze_frame = false;
+  TEST_ASSERT_EQUAL(CC_POWER_LOST, C->power);
+  S.w.ac_fail = false; /* the AC returns: the clear debounce, still `lost` */
+  S.w.no_frames = true;
+  sim_run_ms(&S, 300);
+  S.w.no_frames = false;
+  TEST_ASSERT_EQUAL(CC_POWER_LOST, C->power);
+  S.w.freeze_frame = true;
+  sim_run_ms(&S, 300);
+  S.w.freeze_frame = false;
+  TEST_ASSERT_EQUAL(CC_POWER_LOST, C->power);
+  S.w.f_sense_ref = true; /* an invalid window: reference fault, Y1 reads ambiguous */
+  S.w.force_amb[CC_Y1] = true;
+  sim_run_ms(&S, 200);
+  S.w.f_sense_ref = false;
+  S.w.force_amb[CC_Y1] = false;
+  TEST_ASSERT_EQUAL(CC_POWER_LOST, C->power);
+  S.w.no_frames = true; /* missing windows until the return */
+  TEST_ASSERT_TRUE(sim_run_until(&S, 2000, p_not_lost));
+  S.w.no_frames = false;
+  *t_return = S.now;
+  return t_lost;
+}
+static void demand_ends_heat(void) { sim_set_temp(&S, 25.0f); }
+static void demand_ends_mode(void) { sim_set_mode(&S, CC_MODE_OFF, CC_FAN_AUTO); }
+
+static void test_r4_f3_direct_w1_g_ride_through_lost(void) {
+  heat_closed_w1_on(CC_FAN_ON);
+  TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_W1] && S.hw.pin[CC_PIN_REQ_G] && S.hw.pin[CC_PIN_REQ_M]);
+  cc_ms_t t_ret;
+  const cc_ms_t t_lost = loss_with_untrusted_inputs(demand_ends_heat, &t_ret);
+  /* nothing falls while `lost` (the return step itself takes the deferred stop) */
+  TEST_ASSERT_EQUAL(CC_NEVER, fall_in(CC_PIN_REQ_W1, t_lost, t_ret));
+  TEST_ASSERT_EQUAL(CC_NEVER, fall_in(CC_PIN_REQ_G, t_lost, t_ret));
+  TEST_ASSERT_EQUAL(CC_NEVER, fall_in(CC_PIN_REQ_M, t_lost, t_ret));
+  /* at the return the deferred stop is taken (invalid temperature) */
+  sim_run_ms(&S, 3000);
+  TEST_ASSERT_TRUE(first_trace(&S, CC_PIN_REQ_W1, false, t_ret) != CC_NEVER);
+}
+static void test_r4_f3_hom_rides_through_untrusted_and_demand_change(void) {
+  hom_closed_then_lost();
+  cc_ms_t t_ret;
+  const cc_ms_t t_lost = loss_with_untrusted_inputs(demand_ends_mode, &t_ret);
+  TEST_ASSERT_EQUAL(CC_NEVER, fall_in(CC_PIN_REQ_M, t_lost, t_ret));
+  S.t_ctrl_valid = true;
+  /* at the return the demand change is taken: the master opens */
+  sim_run_ms(&S, 2 * MIN_MS);
+  TEST_ASSERT_TRUE(first_trace(&S, CC_PIN_REQ_M, false, t_ret) != CC_NEVER);
+  TEST_ASSERT_NOT_EQUAL(CC_M_CLOSED_HOM, C->master);
+}
+/* Y1 powered on a trustworthy window: NO_AC while AC_FAIL is set is no
+ * evidence; in the clear debounce (still `lost`) the real window opens M at
+ * once. */
+static void test_r4_f3_hom_trusted_y1_powered_in_debounce(void) {
+  hom_closed_then_lost();
+  S.w.ext[CC_Y1] = true;
+  sim_run_ms(&S, 300);
+  TEST_ASSERT_EQUAL(CC_POWER_LOST, C->power);
+  TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_M]); /* NO_AC: no evidence */
+  S.w.ac_fail = false;
+  const cc_ms_t t_clear = S.now;
+  cc_ms_t t_open = CC_NEVER;
+  for (int i = 0; i < 9 && t_open == CC_NEVER; i++) {
+    sim_step(&S);
+    if (!S.hw.pin[CC_PIN_REQ_M]) {
+      t_open = S.now;
+      TEST_ASSERT_EQUAL(CC_POWER_LOST, C->power); /* inside the debounce */
+    }
+  }
+  TEST_ASSERT_TRUE(t_open != CC_NEVER);
+  TEST_ASSERT_TRUE(t_open - t_clear <= 300);
+  TEST_ASSERT_NOT_EQUAL(CC_M_CLOSED_HOM, C->master);
+}
+/* A hardware-priority trip (LOCKOUT_BOTH) in `lost` acts at once. */
+static void test_r4_f3_hom_hw_trip_in_lost(void) {
+  hom_closed_then_lost();
+  S.hw.lockout_sticky = true;
+  sim_step(&S);
+  TEST_ASSERT_EQUAL(CC_POWER_LOST, C->power);
+  TEST_ASSERT_NOT_EQUAL(CC_M_CLOSED_HOM, C->master);
+}
+/* The ordered shutdown is unchanged: REQ_W1, then REQ_G, then REQ_M. */
+static int trace_idx(cc_pin_t p, bool level, cc_ms_t after) {
+  for (unsigned i = 0; i < S.hw.ntrace && i < SIM_LOG_MAX; i++)
+    if (S.hw.trace[i].pin == p && S.hw.trace[i].level == level && S.hw.trace[i].t >= after) return (int)i;
+  return -1;
+}
+static void test_r4_f3_ordered_shutdown_kept(void) {
+  heat_closed_w1_on(CC_FAN_ON);
+  const cc_ms_t t0 = S.now;
+  S.w.ac_fail = true;
+  S.t_ctrl_valid = false;
+  sim_run_ms(&S, 2000);
+  TEST_ASSERT_EQUAL(CC_POWER_SHUTDOWN, C->power);
+  const int iw = trace_idx(CC_PIN_REQ_W1, false, t0), ig = trace_idx(CC_PIN_REQ_G, false, t0),
+            im = trace_idx(CC_PIN_REQ_M, false, t0);
+  TEST_ASSERT_TRUE(iw >= 0 && ig > iw && im > ig);
+  TEST_ASSERT_TRUE(S.hw.trace[iw].t - t0 >= CC_T_C_LOST_MS); /* not before T_C_LOST */
+}
+
+/* ================================================================ */
+/* F4 / round 4 #2: AC_FAIL stuck at boot. The charged wait (10 s) never falls
+ * behind the real wall time. F_AC_SENSE is latched from RAM, before any
+ * flash write, no later than CC_WD_AC_FAIL_WALL_MAX_MS (12.04 s of wall time,
+ * lead ruling: <= 13 s) after the deferral began. Its terminal record is
+ * committed only when a worst-case write ends before the next required
+ * kick; a terminal write that is cut (repeatedly) never hides the outcome:
+ * every resume latches it again with the same single counted attempt.
+ * Independent cold/resume latencies, checkpoint and terminal write delays,
+ * WDO phase, kick availability and consecutive terminal tears. */
 
 static void wdo_fires(void) {
   S.hw.arm = false;
@@ -407,79 +724,179 @@ static void wdo_fires(void) {
   for (int p = 0; p < CC_PIN__COUNT; p++) S.hw.pin[p] = false;
 }
 
+typedef struct {
+  cc_ms_t lat0, d0; /* cold boot: reset release to step 1; its write delay */
+  cc_ms_t latR;     /* resume: reset release to step 1 (allocation <= 1200) */
+  cc_ms_t dC;       /* checkpoint write delay */
+  cc_ms_t dT;       /* terminal write delay */
+  cc_ms_t wdo_at;   /* reset of a boot that does not kick (its own clock) */
+  bool kicks_ok;    /* the post-outcome kick checks pass */
+  int tears;        /* the next N terminal writes are torn (power cut there) */
+} f4_case_t;
+
 static cc_ms_t g_f4_min = INT64_MAX, g_f4_max = 0;
-static void ac_wall(cc_ms_t boot_lat, cc_ms_t wdo_at, cc_ms_t d) {
+static unsigned g_f4_commits, g_f4_reobs;
+static void f4_safe(const char *msg) {
+  TEST_ASSERT_EQUAL_UINT_MESSAGE(0, S.hw.pulses[CC_PIN_ARM_SET], msg);
+  for (int p = CC_PIN_REQ_W1; p <= CC_PIN_REQ_M; p++) TEST_ASSERT_FALSE_MESSAGE(S.hw.pin[p], msg);
+}
+static void ac_wall(const f4_case_t *k) {
   setUp();
   sim_hal_init(&S);
   S.hw.gap = true;
   S.w.ac_fail = true;
-  S.hw.write_delay_ms = d;
-  S.hw.wdo_deadline = wdo_at;
-  S.now = boot_lat;
+  S.hw.write_delay_ms = k->d0;
+  S.hw.wdo_deadline = k->wdo_at;
+  S.now = k->lat0;
   cc_wdp_state_t st = cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON);
   TEST_ASSERT_EQUAL(CC_WDP_WAIT_AC, st);
   TEST_ASSERT_FALSE(S.hw.power_cut);
+  S.hw.write_delay_ms = k->dC;
   const cc_ms_t origin = W.t_wait_ac; /* the deferral begins (boot 0 clock) */
   cc_ms_t R = 0;                      /* wall time of this boot's reset release, from boot 0's */
-  int boots = 1;
-  char msg[128];
-  for (;;) {
-    TEST_ASSERT_TRUE_MESSAGE(boots < 200, "no progress");
+  int boots = 1, observed = 0, tears = k->tears;
+  bool committed = false, from_boot = false;
+  char msg[192];
+  snprintf(msg, sizeof(msg), "lat0 %lld d0 %lld latR %lld dC %lld dT %lld wdo %lld kick %d tears %d",
+           (long long)k->lat0, (long long)k->d0, (long long)k->latR, (long long)k->dC, (long long)k->dT,
+           (long long)k->wdo_at, k->kicks_ok, k->tears);
+  /* without kicks the record can never be committed: four consecutive
+   * boots must each latch the outcome */
+  while (!committed && observed < (k->kicks_ok ? 50 : 4)) {
+    TEST_ASSERT_TRUE_MESSAGE(boots < 200, msg);
+    const unsigned wdi0 = S.hw.pulses[CC_PIN_WDI];
     while (st == CC_WDP_WAIT_AC && !S.hw.power_cut) {
       const cc_ms_t t = S.now + CC_WD_POLL_MAX_MS;
-      if (t > wdo_at) break;
+      if (t > S.hw.wdo_deadline) break;
       S.now = t;
       const cc_ms_t charged = W.ac_wait_base + (t - W.t_wait_ac);
-      snprintf(msg, sizeof(msg), "lat %lld wdo %lld d %lld boot %d: charged %lld < real %lld", (long long)boot_lat,
-               (long long)wdo_at, (long long)d, boots, (long long)charged, (long long)(R + t - origin));
-      TEST_ASSERT_TRUE_MESSAGE(charged >= R + t - origin, msg);
+      TEST_ASSERT_TRUE_MESSAGE(charged >= R + t - origin, msg); /* charged >= real */
       st = cc_wdp_poll(&W, &S.hal, t);
     }
-    if (st != CC_WDP_WAIT_AC && !S.hw.power_cut) break; /* raised on a running boot */
-    /* the WDO resets the board at wdo_at on this boot's clock (a raise
-     * whose write was cut by it is not durable: the next boot decides) */
-    R += wdo_at + CC_WD_TRST_MAX_MS;
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(wdi0, S.hw.pulses[CC_PIN_WDI], msg); /* no pre-proof kicks */
+    f4_safe(msg);
+    if (st == CC_WDP_FAILED && !S.hw.power_cut) {
+      /* observable on a running boot: latched in RAM and returned */
+      TEST_ASSERT_EQUAL_MESSAGE(CC_WDF_AC_SENSE, W.fail, msg);
+      TEST_ASSERT_EQUAL_UINT8_MESSAGE(1, W.attempts, msg);
+      TEST_ASSERT_TRUE_MESSAGE(W.term_pending, msg);
+      if (observed == 0) {
+        const cc_ms_t real = R + S.now - origin;
+        char m2[256];
+        snprintf(m2, sizeof(m2), "%s: latched at %lld ms wall (%d boots)", msg, (long long)real, boots);
+        TEST_ASSERT_TRUE_MESSAGE(real <= CC_WD_AC_FAIL_WALL_MAX_MS, m2);
+        if (real < g_f4_min) g_f4_min = real;
+        if (real > g_f4_max) g_f4_max = real;
+      } else {
+        g_f4_reobs++;
+        /* a resume re-latches at its step 1, with no flash write */
+        TEST_ASSERT_TRUE_MESSAGE(from_boot, msg);
+        TEST_ASSERT_EQUAL_INT64_MESSAGE(k->latR, S.now, msg);
+      }
+      observed++;
+      /* the port's ticks after the outcome: kick policy, then the service */
+      cc_kick_t kk;
+      cc_kick_init(&kk);
+      kk.enabled = true;
+      S.hw.write_delay_ms = k->dT;
+      if (tears > 0) S.hw.tear_write = 1;
+      for (;;) {
+        S.now += CC_TICK10_MS;
+        if (S.now > S.hw.wdo_deadline) break; /* WDO */
+        if (cc_kick_poll(&kk, S.now, k->kicks_ok)) {
+          S.hal.pulse(S.hal.ctx, CC_PIN_WDI);
+          S.hw.wdo_deadline = S.now + CC_WD_TWDU_MIN_MS;
+        }
+        const bool wrote = cc_wdp_service(&W, &S.hal, S.now, &kk);
+        if (S.hw.power_cut) {
+          /* only an injected tear or an early non-WDO reset may cut it: the
+           * service never starts a write that a WDO could straddle */
+          TEST_ASSERT_TRUE_MESSAGE(tears > 0 || k->wdo_at < CC_WD_TWDU_MIN_MS, msg);
+          if (tears > 0) tears--;
+          break;
+        }
+        if (wrote) {
+          committed = true;
+          g_f4_commits++;
+          cc_wd_att_t a;
+          TEST_ASSERT_EQUAL(CC_PR_OK, cc_rec_read(&S.hal, CC_KEY_WD_ATTEMPTS, CC_WD_ATT_SCHEMA, &a, sizeof(a), NULL));
+          TEST_ASSERT_EQUAL_UINT8_MESSAGE(1, a.attempts, msg);
+          TEST_ASSERT_EQUAL_UINT8_MESSAGE(0, a.ac_waiting, msg);
+          break;
+        }
+        if (kk.late && !kk.first_done && S.now > CC_WD_FIRST_KICK_MAX_MS + CC_WD_TWDU_MAX_MS) break;
+      }
+      S.hw.tear_write = 0;
+      S.hw.write_delay_ms = k->dC;
+      f4_safe(msg);
+      if (committed) break;
+    }
+    /* reset: the WDO (or the tear) ends this boot */
+    const cc_ms_t end = S.hw.power_cut ? S.now : S.hw.wdo_deadline;
+    R += end + CC_WD_TRST_MAX_MS;
     wdo_fires();
     S.hw.power_cut = false;
-    S.now = boot_lat;
+    S.now = k->latR;
+    S.hw.wdo_deadline = k->wdo_at;
     st = cc_wdp_boot(&W, &S.hal, CC_RST_OTHER);
+    from_boot = true;
     boots++;
     if (st == CC_WDP_WAIT_AC && !S.hw.power_cut) {
+      from_boot = false;
       const cc_ms_t charged = W.ac_wait_base + (S.now - W.t_wait_ac);
-      snprintf(msg, sizeof(msg), "lat %lld wdo %lld d %lld resume %d: charged %lld < real %lld", (long long)boot_lat,
-               (long long)wdo_at, (long long)d, boots, (long long)charged, (long long)(R + S.now - origin));
       TEST_ASSERT_TRUE_MESSAGE(charged >= R + S.now - origin, msg);
     }
-    if (st != CC_WDP_WAIT_AC && !S.hw.power_cut) break;
   }
-  const cc_ms_t real = R + S.now - origin;
-  snprintf(msg, sizeof(msg), "lat %lld wdo %lld d %lld: raised at %lld ms wall (%d boots)", (long long)boot_lat,
-           (long long)wdo_at, (long long)d, (long long)real, boots);
-  TEST_ASSERT_TRUE_MESSAGE(real <= CC_WD_AC_FAIL_WALL_MAX_MS, msg);
-  TEST_ASSERT_EQUAL_MESSAGE(CC_WDP_FAILED, st, msg);
-  TEST_ASSERT_EQUAL_MESSAGE(CC_WDF_AC_SENSE, W.fail, msg);
-  TEST_ASSERT_EQUAL_UINT8_MESSAGE(1, W.attempts, msg);
-  TEST_ASSERT_EQUAL_UINT(0, S.hw.pulses[CC_PIN_ARM_SET]);
-  TEST_ASSERT_EQUAL_UINT(0, S.hw.pulses[CC_PIN_WDI]);
-  if (real < g_f4_min) g_f4_min = real;
-  if (real > g_f4_max) g_f4_max = real;
+  TEST_ASSERT_TRUE_MESSAGE(observed >= 1, msg);
+  /* a boot reset (wdo_at) before the first kick window never kicks */
+  if (k->kicks_ok && k->wdo_at >= CC_WD_TWDU_MIN_MS) {
+    TEST_ASSERT_TRUE_MESSAGE(committed, msg);
+    TEST_ASSERT_TRUE_MESSAGE(observed >= k->tears + 1, msg);
+  }
 }
 static void test_r3_f4_ac_fail_wall_sweep(void) {
-  static const cc_ms_t lat[] = {100, 600, 900};
+  static const cc_ms_t lat0[] = {100, 400};
+  static const cc_ms_t d0[] = {0, 7, 300};
+  static const cc_ms_t latR[] = {100, 700, 900, 1200};
+  static const cc_ms_t dC[] = {0, 300, 600};
+  static const cc_ms_t dT[] = {7, 600};
   static const cc_ms_t wdo[] = {400, 1360, 1840};
-  static const cc_ms_t dl[] = {0, 7, 300, 600};
   unsigned runs = 0;
-  for (unsigned a = 0; a < 3; a++)
+  for (unsigned a = 0; a < 2; a++)
     for (unsigned b = 0; b < 3; b++)
-      for (unsigned c = 0; c < 4; c++) {
-        if (lat[a] + 3 * dl[c] + 20 > wdo[b]) continue; /* boot 0 cannot reach the deferral */
-        if (lat[a] + dl[c] > CC_WD_BOOT_WRITE_MAX_MS) continue; /* outside the boot allocation */
-        ac_wall(lat[a], wdo[b], dl[c]);
-        runs++;
-      }
-  printf("f4: %u cases, F_AC_SENSE raised between %lld and %lld ms of wall time (bound %d)\n", runs,
-         (long long)g_f4_min, (long long)g_f4_max, (int)CC_WD_AC_FAIL_WALL_MAX_MS);
-  TEST_ASSERT_TRUE(runs >= 10);
+      for (unsigned c = 0; c < 4; c++)
+        for (unsigned d = 0; d < 3; d++)
+          for (unsigned e = 0; e < 2; e++)
+            for (unsigned f = 0; f < 3; f++)
+              for (int kick = 0; kick < 2; kick++)
+                for (int tears = 0; tears <= 3; tears += 3) {
+                  if (lat0[a] + 3 * d0[b] + 20 > wdo[f]) continue; /* boot 0 cannot reach the deferral */
+                  if (latR[c] + CC_WD_POLL_MAX_MS > wdo[f]) continue; /* resets before step 1: no boot */
+                  /* a non-WDO reset (before tWDU min) that cuts every resume
+                   * checkpoint is supply cycling: nothing can be persisted */
+                  if (wdo[f] < CC_WD_TWDU_MIN_MS && latR[c] + dC[d] > wdo[f]) continue;
+                  const f4_case_t k = {lat0[a], d0[b], latR[c], dC[d], dT[e], wdo[f], kick != 0, tears};
+                  ac_wall(&k);
+                  runs++;
+                }
+  printf("f4: %u cases, F_AC_SENSE latched between %lld and %lld ms of wall time (bound %d); %u terminal "
+         "commits, %u re-latches on resume\n",
+         runs, (long long)g_f4_min, (long long)g_f4_max, (int)CC_WD_AC_FAIL_WALL_MAX_MS, g_f4_commits, g_f4_reobs);
+  TEST_ASSERT_TRUE(runs >= 200);
+  TEST_ASSERT_TRUE(g_f4_reobs > 0);
+}
+/* Round 4 #2, the reviewer's case: fast cold entry, then a slow resume
+ * (1200 ms) and a slow terminal write (600 ms) against the earliest WDO
+ * (1360 ms), consecutive tears, no kicks: the outcome is latched on every
+ * boot and no terminal write is started. */
+static void test_r4_f2_slow_resume_terminal_never_hides_outcome(void) {
+  const f4_case_t k = {100, 0, 1200, 600, 600, 1360, false, 0};
+  ac_wall(&k);
+  TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_WD_TERM_COMMIT, 0));
+  TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_WD_TERM_COMMIT, 1));
+  const f4_case_t k2 = {100, 0, 1200, 600, 600, 1360, true, 3};
+  ac_wall(&k2);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_WD_TERM_COMMIT, 1));
 }
 
 /* ================================================================ */
@@ -502,29 +919,81 @@ static void undriven_fan(int kind) {
     case 1: S.w.status_fail = true; break;
     case 2: S.w.no_frames = true; break;
     case 3: S.w.f_sense_ref = true; break;
+    case 4: S.w.v_ac = 15.5f; break; /* round 4 #4: NO_AC published, AC_FAIL clear, above SENSE_LO */
+    case 5: S.w.v_ac = 14.5f; break; /* below SENSE_LO: the 1 s cross-check has not elapsed */
     default: S.w.ac_fail = true; break;
   }
   const cc_ms_t t0 = S.now;
   cc_ms_t t_low = CC_NEVER;
-  bool fan_fault = false;
+  bool fan_fault = false, loss_seen = false;
+  int stop_reason = -1;
   for (int i = 0; i < 10; i++) {
     sim_step(&S);
     if (C->ch[CC_Y1].reason == CC_R_FAN_FAULT) fan_fault = true;
-    if (t_low == CC_NEVER && !S.hw.pin[CC_PIN_REQ_Y1]) t_low = S.now;
+    if (t_low == CC_NEVER && !S.hw.pin[CC_PIN_REQ_Y1]) {
+      t_low = S.now;
+      stop_reason = C->ch[CC_Y1].reason;
+      loss_seen = C->ac_loss || C->power == CC_POWER_LOST;
+    }
   }
   if (kind == 0) {
     TEST_ASSERT_FALSE_MESSAGE(fan_fault, "AC loss is not a fan fault");
     return;
   }
-  printf("f5 kind %d: Y1 low after %lld ms, fan_fault %d, mo_cause %d\n", kind, (long long)(t_low - t0), fan_fault,
-         C->ch[CC_Y1].mo_cause);
+  printf("f5 kind %d: Y1 low after %lld ms, mo_cause %d, power %d\n", kind, (long long)(t_low - t0),
+         C->ch[CC_Y1].mo_cause, C->power);
   TEST_ASSERT_TRUE(t_low != CC_NEVER && t_low - t0 <= 200);
   TEST_ASSERT_EQUAL(CC_MO_PROTECTIVE_STOP, C->ch[CC_Y1].mo_cause);
+  if (kind >= 4) {
+    TEST_ASSERT_FALSE_MESSAGE(loss_seen, "the dip stop came before any confirmed loss");
+    /* the unconfirmed fan stops Y1 itself; Y1 is not left running until its
+     * own no-output check latches a fault on the low reading */
+    TEST_ASSERT_FALSE(C->ch[CC_Y1].faulted);
+    (void)stop_reason;
+  }
 }
 static void test_r3_f5_undriven_fan_status_fail(void) { undriven_fan(1); }
 static void test_r3_f5_undriven_fan_no_frames(void) { undriven_fan(2); }
 static void test_r3_f5_undriven_fan_ref_fault(void) { undriven_fan(3); }
 static void test_r3_f5_undriven_fan_ac_loss_control(void) { undriven_fan(0); }
+static void test_r4_f4_undriven_fan_dip_no_ac(void) { undriven_fan(4); }
+static void test_r4_f4_undriven_fan_dip_before_xcheck(void) { undriven_fan(5); }
+/* the same for a fan we drive (G then Y1): a NO_AC reading before a
+ * confirmed loss does not keep Y1 */
+static void test_r4_f4_driven_fan_dip_no_ac(void) {
+  sim_init(&S, true, true, true, CC_PROFILE_DIRECT);
+  sim_set_temp(&S, 27.0f);
+  sim_set_mode(&S, CC_MODE_COOL, CC_FAN_AUTO);
+  sim_boot_to_closed(&S);
+  TEST_ASSERT_TRUE(sim_run_until(&S, 10 * MIN_MS, p_y1_high));
+  TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_G]);
+  sim_run_ms(&S, 5000);
+  S.w.v_ac = 15.5f;
+  const cc_ms_t t0 = S.now;
+  sim_run_ms(&S, 200);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_Y1]);
+  TEST_ASSERT_TRUE(first_trace(&S, CC_PIN_REQ_Y1, false, t0) - t0 <= 200);
+  TEST_ASSERT_FALSE(C->ac_loss);
+  TEST_ASSERT_EQUAL(CC_MO_PROTECTIVE_STOP, C->ch[CC_Y1].mo_cause);
+  TEST_ASSERT_FALSE(C->ch[CC_Y1].faulted);
+  /* (G itself is latched by its own no-output check on the NO_AC reading:
+   * pre-existing P5 behaviour, raised with the lead, not part of #4) */
+}
+/* control: inside a genuine switching blank the dip does not stop Y1; once
+ * the blank ends with the dip still there, it does. The blank is modelled
+ * by a master-switch command at the dip (the only command that blanks an
+ * undriven G's terminal). */
+static void test_r4_f4_undriven_fan_dip_in_real_blank(void) {
+  cool_ext_g_y1_on();
+  S.w.v_ac = 15.5f;
+  C->last_cmd[CC_T_RHSW] = S.now;
+  const cc_ms_t t0 = S.now;
+  sim_step(&S);
+  TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_Y1]); /* in the blank: no stop */
+  sim_run_ms(&S, 1000);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_Y1]);
+  TEST_ASSERT_TRUE(first_trace(&S, CC_PIN_REQ_Y1, false, t0) > t0 + 100);
+}
 
 /* ================================================================ */
 /* F6: a check window delivered after its bound is not a verdict; the G
@@ -610,6 +1079,71 @@ static void g_interruption(bool y1) {
 }
 static void test_r3_f6_g_interruption_bound(void) { g_interruption(false); }
 static void test_r3_f6_g_interruption_bound_y1_admission(void) { g_interruption(true); }
+
+/* Review round 4 #5: CHECK with an ambiguous reading (AMBIG_WAIT), then a
+ * resolving window acquired ending at E and delivered at D (ms from the
+ * check's open), swept just before, at and after the 2.3 s ceiling. A
+ * verdict needs E <= 2300 and D <= 2300; otherwise no verdict
+ * (TRUST_RETURN). G pin-to-pin (fall at the check open, rise after the
+ * re-close) is measured per case. Windows between ~1.9 s and D: none
+ * (T_AMB = 2.0 s would otherwise turn a later ambiguous window into K). */
+typedef struct {
+  cc_ms_t e, d;
+  bool verdict;
+} amb_case_t;
+static void amb_resolve(const amb_case_t *k) {
+  setUp();
+  ext_w1_closed(CC_MODE_FAN, false);
+  TEST_ASSERT_TRUE(sim_run_until(&S, MIN_MS, p_g_high));
+  TEST_ASSERT_TRUE(run_until_d(65 * MIN_MS, p_check, "f5 amb check"));
+  C->kick.enabled = false; /* the test places windows off the step grid */
+  const cc_ms_t t0 = C->chk_t0;
+  const cc_ms_t g_fall = first_trace(&S, CC_PIN_REQ_G, false, t0 - 100);
+  TEST_ASSERT_TRUE(g_fall != CC_NEVER && g_fall <= t0);
+  /* ambiguous windows: the check enters READ and waits */
+  S.w.force_amb[CC_W1] = true;
+  while (C->chk != CC_CHK_READ && S.now < t0 + 1500) sim_step(&S);
+  TEST_ASSERT_EQUAL(CC_CHK_READ, C->chk);
+  TEST_ASSERT_EQUAL(CC_M_CHECK, C->master);
+  while (S.now + 100 < t0 + 1900) sim_step(&S);
+  S.w.force_amb[CC_W1] = false;
+  /* no windows until the resolving one */
+  S.w.no_frames = true;
+  while (S.now + 200 <= t0 + k->d) sim_step(&S);
+  S.w.no_frames = false;
+  char msg[96];
+  snprintf(msg, sizeof(msg), "end +%lld delivered +%lld", (long long)k->e, (long long)k->d);
+  if (C->master == CC_M_CHECK) {
+    g_end = t0 + k->e;
+    S.now = t0 + k->d - 100;
+    step_with(mut_chk, 0);
+    S.w.freeze_frame = false;
+    TEST_ASSERT_EQUAL_INT64(t0 + k->d, S.now);
+  }
+  TEST_ASSERT_NOT_EQUAL_MESSAGE(CC_M_CHECK, C->master, msg);
+  if (k->verdict) {
+    TEST_ASSERT_NOT_EQUAL_MESSAGE(CC_CT_TRUST_RETURN, C->ctype, msg);
+    TEST_ASSERT_TRUE_MESSAGE(C->ch[CC_W1].external, msg); /* the resolving window: W1 fed from outside */
+  } else {
+    TEST_ASSERT_EQUAL_MESSAGE(CC_CT_TRUST_RETURN, C->ctype, msg);
+  }
+  const cc_ms_t t_end_chk = S.now;
+  TEST_ASSERT_TRUE_MESSAGE(run_until_d(10 * MIN_MS, p_g_high, "f5 amb g back"), msg);
+  const cc_ms_t g_rise = S.now;
+  const cc_ms_t wait = k->verdict ? 0 : CC_TRUST_RETURN_MS;
+  printf("r4 #5 %s: verdict %d, check ended +%lld, G down %lld ms\n", msg, k->verdict,
+         (long long)(t_end_chk - t0), (long long)(g_rise - g_fall));
+  TEST_ASSERT_TRUE_MESSAGE(t_end_chk - t0 <= CHECK_AMB_MAX_MS + 100, msg);
+  TEST_ASSERT_TRUE_MESSAGE(g_rise - g_fall <= (t_end_chk - g_fall) + wait + G_RECLOSE_MAX_MS, msg);
+}
+static void test_r4_f5_check_ambiguous_resolving_sweep(void) {
+  static const amb_case_t c[] = {
+      {2200, 2200, true},  {2290, 2300, true},  {2300, 2300, true},  /* before / at the ceiling */
+      {2290, 2310, false}, {2200, 2400, false},                      /* on time, delivered late */
+      {2310, 2310, false}, {2400, 2400, false}, {2390, 2400, false}, /* acquired after */
+  };
+  for (unsigned i = 0; i < sizeof(c) / sizeof(c[0]); i++) amb_resolve(&c[i]);
+}
 /* ================================================================ */
 /* F7: a configuration staged during a proof is not stranded by an AC loss
  * that ends the proof; in `lost` the configuration stop is not taken (W1
@@ -737,6 +1271,109 @@ static void test_r3_f8_reset_while_pending_keeps_charge(void) {
   TEST_ASSERT_EQUAL_UINT32(n0 + 1, C->y1_nstarts);
 }
 
+/* Round 4 F6: a routine blocking write (here the fast-tick gate flush) in the
+ * step that would make the Y1 edge ages that step's window and can cross the
+ * charge slack. The edge must wait for a window acquired after the write, and
+ * the conservative rolling-window charge must be within SLACK of the actual
+ * pin rise. The routine write is scheduled by marking the gate dirty and the
+ * fast tick due (injected state: the scheduling only, not the evidence). */
+static bool g6_veto;        /* the hook energises W1 from outside (a Y1 veto) */
+static bool g6_armed;
+static cc_ms_t g6_write_end; /* HAL time the routine write finished */
+static void hook_r4_f6(void *ctx, unsigned slot) {
+  sim_t *s = (sim_t *)ctx;
+  if (!g6_armed || slot / 2 != CC_KEY_GATE) return;
+  g6_armed = false;
+  g6_write_end = s->now; /* the sim advanced the clock by write_delay_ms */
+  s->hw.write_delay_ms = 0;
+  if (g6_veto) s->w.ext[CC_W1] = true;
+}
+/* steps from the charge-pending step to the Y1 edge with no injected write */
+static int r4_f6_baseline_steps(void) {
+  sim_init(&S, true, true, true, CC_PROFILE_DIRECT);
+  sim_boot_to_closed(&S);
+  sim_run_ms(&S, 6 * MIN_MS);
+  sim_set_mode(&S, CC_MODE_COOL, CC_FAN_AUTO);
+  sim_set_temp(&S, 27.0f);
+  TEST_ASSERT_TRUE(sim_run_until(&S, 5 * MIN_MS, p_charge_pending));
+  for (int k = 1; k <= 20; k++) {
+    sim_step(&S);
+    if (S.hw.pin[CC_PIN_REQ_Y1]) return k;
+  }
+  TEST_FAIL_MESSAGE("no baseline Y1 edge");
+  return -1;
+}
+/* kick: false isolates the edge logic from the late-kick all-off (injected
+ * state, as in the clock-jump tests); true is the full model, where a write
+ * long enough to cross the slack also overruns the kick spacing. */
+static void r4_f6_case(int delay, bool veto, bool kick) {
+  char msg[64];
+  snprintf(msg, sizeof msg, "delay %d veto %d kick %d", delay, (int)veto, (int)kick);
+  const int k = r4_f6_baseline_steps();
+  sim_init(&S, true, true, true, CC_PROFILE_DIRECT);
+  sim_boot_to_closed(&S);
+  sim_run_ms(&S, 6 * MIN_MS);
+  const uint32_t n0 = C->y1_nstarts;
+  sim_set_mode(&S, CC_MODE_COOL, CC_FAN_AUTO);
+  sim_set_temp(&S, 27.0f);
+  TEST_ASSERT_TRUE(sim_run_until(&S, 5 * MIN_MS, p_charge_pending));
+  for (int i = 1; i < k; i++) sim_step(&S);
+  TEST_ASSERT_FALSE_MESSAGE(S.hw.pin[CC_PIN_REQ_Y1], msg);
+  TEST_ASSERT_TRUE_MESSAGE(C->y1_charge_pending, msg);
+  const cc_ms_t t_charge = C->y1_charge_step;
+  if (!kick) C->kick.enabled = false;
+  /* the next step is the edge step: a routine gate write runs in it */
+  C->gate_dirty = true;
+  C->last_fast = S.now + 100 - CC_FAST_TICK_MS;
+  g6_veto = veto;
+  g6_armed = true;
+  g6_write_end = CC_NEVER;
+  S.hw.write_delay_ms = (cc_ms_t)delay;
+  S.hw.write_hook = hook_r4_f6;
+  const cc_ms_t t_edge_step = S.now + 100;
+  sim_run_ms(&S, 5000);
+  S.hw.write_hook = NULL;
+  S.hw.write_delay_ms = 0;
+  TEST_ASSERT_TRUE_MESSAGE(g6_write_end != CC_NEVER, msg); /* the routine write ran */
+  TEST_ASSERT_TRUE_MESSAGE(g6_write_end >= t_edge_step + delay, msg);
+  const cc_ms_t rise = first_trace(&S, CC_PIN_REQ_Y1, true, t_edge_step - 100);
+  printf("r4 #6 %s: charge +%lld, write end +%lld, Y1 rise %s%lld, stamp %lld before rise, n %u, wd_off %d\n",
+         msg, (long long)(t_charge - t_edge_step), (long long)(g6_write_end - t_edge_step),
+         rise == CC_NEVER ? "never " : "+", (long long)(rise == CC_NEVER ? 0 : rise - t_edge_step),
+         (long long)(rise == CC_NEVER ? 0 : rise - C->y1_charge_step), C->y1_nstarts, (int)C->wd_off);
+  /* never an edge on the pre-write window, whatever else happens */
+  TEST_ASSERT_TRUE_MESSAGE(rise == CC_NEVER || rise >= g6_write_end + 100, msg);
+  if (veto) {
+    /* the veto that arrived during the write is honoured */
+    TEST_ASSERT_EQUAL_INT64_MESSAGE(CC_NEVER, rise, msg);
+    TEST_ASSERT_TRUE_MESSAGE(C->y1_nstarts >= n0 + 1, msg); /* the charge stands */
+    return;
+  }
+  if (kick && C->wd_off) return; /* the late-kick all-off took the outputs */
+  TEST_ASSERT_FALSE_MESSAGE(C->wd_off, msg);
+  TEST_ASSERT_TRUE_MESSAGE(rise != CC_NEVER, msg);
+  /* the persisted charge (re-stamped if the write crossed SLACK) is within
+   * SLACK of the actual pin rise: the conservative rolling-window entry */
+  TEST_ASSERT_TRUE_MESSAGE(rise - C->y1_charge_step <= CC_Y1_CHARGE_SLACK_MS, msg);
+  if (rise - t_charge > CC_Y1_CHARGE_SLACK_MS) TEST_ASSERT_TRUE_MESSAGE(C->y1_charge_step > t_charge, msg);
+  TEST_ASSERT_EQUAL_UINT32_MESSAGE(n0 + 1, C->y1_nstarts, msg); /* one start, never two */
+}
+static void test_r4_f6_routine_write_ages_edge_evidence(void) {
+  /* the charge is 100 ms old at the edge step; delay >= 900 crosses SLACK */
+  static const int d_iso[] = {0, 200, 700, 850, 899, 900, 950, 1000, 1200};
+  for (unsigned i = 0; i < sizeof d_iso / sizeof d_iso[0]; i++) r4_f6_case(d_iso[i], false, false);
+  /* full model, kick live: short writes and slack-crossing writes */
+  static const int d_full[] = {0, 200, 900, 1200};
+  for (unsigned i = 0; i < sizeof d_full / sizeof d_full[0]; i++) r4_f6_case(d_full[i], false, true);
+}
+static void test_r4_f6_veto_during_routine_write(void) {
+  static const int d[] = {0, 200, 950};
+  for (unsigned i = 0; i < sizeof d / sizeof d[0]; i++) {
+    r4_f6_case(d[i], true, false);
+    r4_f6_case(d[i], true, true);
+  }
+}
+
 /* ================================================================ */
 /* F9: V0 is placed against the AC_FAIL edge and is conservative for any
  * grid phase on a monotone ramp. */
@@ -833,20 +1470,37 @@ int main(void) {
   RUN_TEST(test_r4_q1_unmasked_resv_at_boot_auto_liftable);
   RUN_TEST(test_r4_q2_hom_rides_through_lost);
   RUN_TEST(test_r4_q2_hom_unsafe_veto_in_lost);
+  RUN_TEST(test_r4_f3_direct_w1_g_ride_through_lost);
+  RUN_TEST(test_r4_f3_hom_rides_through_untrusted_and_demand_change);
+  RUN_TEST(test_r4_f3_hom_trusted_y1_powered_in_debounce);
+  RUN_TEST(test_r4_f3_hom_hw_trip_in_lost);
+  RUN_TEST(test_r4_f3_ordered_shutdown_kept);
+  RUN_TEST(test_r4_f1_admission_at_edge_after_qual_break);
+  RUN_TEST(test_r4_f8_masked_r10_t7_lift_with_qual_break);
+  RUN_TEST(test_r4_f8_masked_interrupted_never_lifts);
+  RUN_TEST(test_r4_f8_mask_mismatch_during_hold_restarts);
   RUN_TEST(test_r3_f4_ac_fail_wall_sweep);
+  RUN_TEST(test_r4_f2_slow_resume_terminal_never_hides_outcome);
   RUN_TEST(test_r3_f5_undriven_fan_status_fail);
   RUN_TEST(test_r3_f5_undriven_fan_no_frames);
   RUN_TEST(test_r3_f5_undriven_fan_ref_fault);
   RUN_TEST(test_r3_f5_undriven_fan_ac_loss_control);
+  RUN_TEST(test_r4_f4_undriven_fan_dip_no_ac);
+  RUN_TEST(test_r4_f4_undriven_fan_dip_before_xcheck);
+  RUN_TEST(test_r4_f4_driven_fan_dip_no_ac);
+  RUN_TEST(test_r4_f4_undriven_fan_dip_in_real_blank);
   RUN_TEST(test_r3_f6_check_late_delivery);
   RUN_TEST(test_r3_f6_g_interruption_bound);
   RUN_TEST(test_r3_f6_g_interruption_bound_y1_admission);
+  RUN_TEST(test_r4_f5_check_ambiguous_resolving_sweep);
   RUN_TEST(test_r3_f7_staged_cfg_survives_ac_loss);
   RUN_TEST(test_r3_f7_cfg_change_in_lost_rides_through);
   RUN_TEST(test_r3_f7_cfg_change_in_lost_then_shutdown);
   RUN_TEST(test_r3_f8_prereq_change_during_charge);
   RUN_TEST(test_r3_f8_charge_torn_no_edge);
   RUN_TEST(test_r3_f8_reset_while_pending_keeps_charge);
+  RUN_TEST(test_r4_f6_routine_write_ages_edge_evidence);
+  RUN_TEST(test_r4_f6_veto_during_routine_write);
   RUN_TEST(test_r3_f9_newest_not_at_edge);
   RUN_TEST(test_r3_f9_gap_in_window);
   RUN_TEST(test_r3_f9_v0_conservative_any_phase);

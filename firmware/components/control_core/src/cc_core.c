@@ -79,6 +79,21 @@ static bool k_empty(const cc_core_t *c) {
   return true;
 }
 
+/* Round 4 F6: every flash operation the core makes stamps the HAL time it
+ * finished. A blocking write ages the step's cached window, so a Y1 edge
+ * needs a window acquired after the latest write (not only after its own
+ * charge write). */
+static cc_pr_t core_rec_write(cc_core_t *c, cc_key_t key, uint16_t schema, const void *p, size_t len) {
+  const cc_pr_t r = cc_rec_write(c->hal, key, schema, p, len);
+  c->io_end = c->hal->now_ms(c->hal->ctx);
+  return r;
+}
+static cc_pr_t core_rec_erase(cc_core_t *c, cc_key_t key) {
+  const cc_pr_t r = cc_rec_erase(c->hal, key);
+  c->io_end = c->hal->now_ms(c->hal->ctx);
+  return r;
+}
+
 static void gate_dirty(cc_core_t *c) { c->gate_dirty = true; }
 
 /* Persist the gate record in the first flash slot after the action; no new
@@ -86,7 +101,7 @@ static void gate_dirty(cc_core_t *c) { c->gate_dirty = true; }
 static bool gate_flush(cc_core_t *c) {
   if (!c->gate_dirty) return true;
   if (c->power == CC_POWER_LOST || c->power == CC_POWER_SHUTDOWN) return false;
-  if (cc_rec_write(c->hal, CC_KEY_GATE, CC_GATE_SCHEMA, &c->gate, sizeof(c->gate)) != CC_PR_OK) {
+  if (core_rec_write(c, CC_KEY_GATE, CC_GATE_SCHEMA, &c->gate, sizeof(c->gate)) != CC_PR_OK) {
     c->e8_nvs = true;
     logev(c, CC_LOG_FAULT, 8, -1);
     return false;
@@ -95,7 +110,7 @@ static bool gate_flush(cc_core_t *c) {
   /* Round 3 F3: a reservation kept as evidence after a failed R4 gate write
    * is erased only now that the installer latch is durable. */
   if (c->resv_orphan && !c->resv_held) {
-    if (cc_rec_erase(c->hal, CC_KEY_PROOF_RESV) == CC_PR_OK) c->resv_orphan = false;
+    if (core_rec_erase(c, CC_KEY_PROOF_RESV) == CC_PR_OK) c->resv_orphan = false;
     else c->e8_nvs = true;
   }
   return true;
@@ -117,7 +132,7 @@ static bool counters_persist(cc_core_t *c) {
   if (c->power == CC_POWER_LOST || c->power == CC_POWER_SHUTDOWN) return false;
   cc_counters_rec_t cr;
   counters_snapshot(c, &cr);
-  const cc_pr_t r = cc_rec_write(c->hal, CC_KEY_COUNTERS, CC_COUNTERS_SCHEMA, &cr, sizeof(cr));
+  const cc_pr_t r = core_rec_write(c, CC_KEY_COUNTERS, CC_COUNTERS_SCHEMA, &cr, sizeof(cr));
   if (r != CC_PR_OK) {
     logev(c, CC_LOG_OP_PERSIST_FAIL, CC_KEY_COUNTERS, r);
     c->op_persist_last = c->now - CC_OP_PERSIST_MS + CC_OP_RETRY_MS;
@@ -588,7 +603,7 @@ static void resv_withdraw(cc_core_t *c, int32_t why) {
   c->resv_held = false;
   if (c->proof_attempt > 0) c->proof_attempt--;
   logev(c, CC_LOG_RESV_WITHDRAWN, why, 0);
-  if (cc_rec_erase(c->hal, CC_KEY_PROOF_RESV) != CC_PR_OK) {
+  if (core_rec_erase(c, CC_KEY_PROOF_RESV) != CC_PR_OK) {
     c->e8_nvs = true;
     logev(c, CC_LOG_FAULT, 8, -1);
   }
@@ -638,7 +653,7 @@ static void resv_check(cc_core_t *c, bool at_boot) {
   }
   gate_dirty(c);
   if (gate_flush(c)) {
-    if (cc_rec_erase(c->hal, CC_KEY_PROOF_RESV) != CC_PR_OK) c->e8_nvs = true;
+    if (core_rec_erase(c, CC_KEY_PROOF_RESV) != CC_PR_OK) c->e8_nvs = true;
     else c->resv_orphan = false;
   } else {
     c->resv_orphan = true;
@@ -1412,27 +1427,38 @@ static bool hom_stop_veto(const cc_core_t *c) {
   return false;
 }
 
-/* Round 4 Q2 (lead ruling): the heat_on_master vetoes that are evidence of
- * an unsafe output state (Y1 not off under a W1-only close, a configured
- * terminal ambiguous, any installer fault: a stuck, unexpected, shorted or
- * unknown terminal, the master itself, the AC/hold-timer protections). They
- * outrank the §3.4 ride-through and open the master at once, also in
- * `lost`. The others (power != ok, commissioning, a configuration re-close,
- * T_ctrl invalid, sense not qualified, W1 not reading powered) are stop or
- * bookkeeping vetoes, or the plain absence of evidence while AC is gone;
- * in `lost` they wait for the AC return. */
-static bool hom_unsafe_veto(const cc_core_t *c) {
-  /* Y1 reading powered (or driven) under a W1-only close. NO_AC/UNKNOWN in
-   * the loss is no evidence either way: not this class. */
-  if (c->cfg.configured[CC_Y1]) {
-    const cc_out_t o = c->ch[CC_Y1].out;
-    if (c->ch[CC_Y1].drv || o == CC_OUT_FULL || o == CC_OUT_HALF_POS || o == CC_OUT_HALF_NEG ||
-        o == CC_OUT_AMBIGUOUS)
-      return true;
+/* Round 4 Q2 (lead ruling) / review round 4 #3: the heat_on_master vetoes
+ * that act in `lost` (§3.4 precedence 2 otherwise: W1 rides through). Only
+ * trustworthy evidence of an unsafe output state and hardware-priority
+ * trips count:
+ *  - hardware trips: LOCKOUT_BOTH or HOLD_TRIP on a status read;
+ *  - latched unsafe-output faults: Y1 stuck on (K) or externally energised,
+ *    a shorted master, an unexpected live terminal, a stuck unknown;
+ *  - REQ_Y1 driven under a W1-only close;
+ *  - a fresh, trustworthy window (status read, AC present: not NO_AC, no
+ *    reference fault, both polarities valid, outside blanking) showing Y1
+ *    powered or a configured terminal ambiguous.
+ * Not unsafe-output evidence, and so taken at the return: NO_AC; missing,
+ * stale or invalid windows; stop vetoes (power, commissioning, a
+ * configuration re-close, T_ctrl invalid, demand ended); and the faults that
+ * say nothing about an output (F_AC_SENSE, F_HOLD_TIMER, master stuck open,
+ * E8 NVS, F_SENSE_HW). */
+static bool hom_unsafe_veto(const cc_core_t *c, const cc_in_t *in) {
+  if (c->f_lockout_both || (in->status_ok && (in->st.lockout_both || in->st.hold_trip))) return true;
+  if (c->gate.k[CC_Y1].in_k || (c->gate.ext_energised & (1u << CC_Y1)) || c->gate.master_short ||
+      c->gate.unexpected_live || c->gate.stuck_unknown)
+    return true;
+  if (c->cfg.configured[CC_Y1] && c->ch[CC_Y1].drv) return true;
+  const bool trusted =
+      c->have_frame && in->status_ok && !c->ac_loss && !c->f_sense_ref && in->v_ac >= CC_V_AC_NO_AC;
+  if (!trusted) return false;
+  for (int i = 0; i < CC_NCH; i++) {
+    const cc_chan_t *h = &c->ch[i];
+    if (!c->cfg.configured[i] || !h->raw_valid || in_blank(c, i)) continue;
+    if (i == CC_Y1 && cc_ts_powered(h->raw)) return true;
+    if (h->raw == CC_TS_AMBIGUOUS) return true;
   }
-  for (int i = 0; i < CC_NCH; i++)
-    if (c->cfg.configured[i] && c->ch[i].raw == CC_TS_AMBIGUOUS) return true;
-  return installer_fault_other(c);
+  return false;
 }
 
 /* heat_on_master vetoes (§2.3.2). closed: the master is closed for it now. */
@@ -1500,7 +1526,7 @@ static void proof_nonpass(cc_core_t *c, cc_cause_t cause) {
   gate_dirty(c);
   /* Outcome commit: proof_hold written and read back, then proof_resv erased. */
   if (gate_flush(c)) {
-    if (cc_rec_erase(c->hal, CC_KEY_PROOF_RESV) != CC_PR_OK) c->e8_nvs = true;
+    if (core_rec_erase(c, CC_KEY_PROOF_RESV) != CC_PR_OK) c->e8_nvs = true;
   }
   /* §3.7: Y1 conservative min-off from the abort time. */
   c->ch[CC_Y1].origin = c->now;
@@ -1515,7 +1541,7 @@ static void proof_end_other(cc_core_t *c) {
   /* p2/p4/p5 raise persisted faults that block the master; not a non-passing proof. */
   m_write(c, false);
   if (gate_flush(c)) {
-    if (cc_rec_erase(c->hal, CC_KEY_PROOF_RESV) != CC_PR_OK) c->e8_nvs = true;
+    if (core_rec_erase(c, CC_KEY_PROOF_RESV) != CC_PR_OK) c->e8_nvs = true;
   }
   c->master = CC_M_OPEN;
   c->open_reason = CC_MOPEN_FAULT;
@@ -1653,7 +1679,11 @@ static void master_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
       const bool hw = heat_wanted(c, in);
       /* Round 4 Q2: in `lost` only an unsafe-output veto acts (§3.4
        * precedence 2: W1 rides through); the rest are taken at the return. */
-      const bool veto = power_lost ? hom_unsafe_veto(c) : hom_veto(c, true);
+      const bool veto = power_lost ? hom_unsafe_veto(c, in) : hom_veto(c, true);
+      /* review round 4 #3: a demand change in `lost` waits for the return
+       * because the W1 call is frozen there (call_update is skipped), so
+       * !calling(W1) cannot become true; a call that had already ended
+       * before the loss still opens (heat via the master must not go on). */
       if (veto || !hw) {
         /* A veto opens at once (min-run ignored); "not wanted" waits for W1 ENDING to finish. */
         if (veto || !calling(&c->ch[CC_W1])) open_master(c, CC_MOPEN_FAULT, CC_CAUSE_NONE);
@@ -1900,7 +1930,7 @@ static void probe_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
       if (c->resv_held) {
         cc_resv_rec_t rv = c->resv_rec;
         rv.flags |= CC_RESV_F_MASK_CHANGED;
-        if (cc_rec_write(c->hal, CC_KEY_PROOF_RESV, CC_RESV_SCHEMA, &rv, sizeof(rv)) == CC_PR_OK) c->resv_rec = rv;
+        if (core_rec_write(c, CC_KEY_PROOF_RESV, CC_RESV_SCHEMA, &rv, sizeof(rv)) == CC_PR_OK) c->resv_rec = rv;
         else {
           c->e8_nvs = true;
           logev(c, CC_LOG_FAULT, 8, -1);
@@ -2089,7 +2119,7 @@ static void probe_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
     if (!k_empty(c)) rv.flags |= CC_RESV_F_MASKED; /* round 4 Q1 */
     rv.at = c->now;
     c->resv_rec = rv;
-    if (cc_rec_write(c->hal, CC_KEY_PROOF_RESV, CC_RESV_SCHEMA, &rv, sizeof(rv)) != CC_PR_OK) {
+    if (core_rec_write(c, CC_KEY_PROOF_RESV, CC_RESV_SCHEMA, &rv, sizeof(rv)) != CC_PR_OK) {
       c->e8_nvs = true;
       logev(c, CC_LOG_FAULT, 8, -1);
       /* a torn or unverified write may still be found at the next boot:
@@ -2121,6 +2151,10 @@ static void probe_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
   /* Round 3 F2: every step-2 gate and every close prerequisite again, on
    * the fresh status and this step's input, not only ARM/AC_FAIL. */
   if (!close_gates_ok(c, in, &st)) edge_ok = false;
+  /* Review round 4 #1: step 3 again at the edge. A qualification break
+   * after the reservation moves the §3.7 Y1 origin; the rise must honour
+   * the admission gate on the current origin (no fan-first bypass). */
+  if (admission_remaining(c) > 0) edge_ok = false;
   if (c->ctype == CC_CT_HEAT_ON_MASTER && (hom_phase_veto(c, in) || !heat_wanted(c, in))) edge_ok = false;
   if (!edge_ok) {
     logev(c, CC_LOG_PROBE_RAW, 300, 0);
@@ -2223,7 +2257,7 @@ static void proof_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
       return;
     }
     /* pass: erase proof_resv and read back before §3.5 admits any call */
-    if (cc_rec_erase(c->hal, CC_KEY_PROOF_RESV) != CC_PR_OK) {
+    if (core_rec_erase(c, CC_KEY_PROOF_RESV) != CC_PR_OK) {
       c->e8_nvs = true;
       m_write(c, false);
       probe_fail(c);
@@ -2465,8 +2499,10 @@ static void call_update(cc_core_t *c, cc_ch_t ch, const cc_in_t *in) {
         h->remaining_ms = 0;
         return;
       }
-      if (!c->win_new || c->frame.t_start < c->y1_charge_at) {
-        /* the edge needs a window acquired after the charge landed */
+      if (!c->win_new || c->frame.t_start < c->y1_charge_at || c->frame.t_start < c->io_end) {
+        /* the edge needs a window acquired after the charge landed and after
+         * any later flash write (round 4 F6: a routine write in the edge
+         * step ages the window and can hide a veto) */
         c->full_tick_req = true;
         h->call = CC_CALL_WAITING;
         h->reason = CC_R_NOT_READY;
@@ -2520,9 +2556,12 @@ static void protect_step(cc_core_t *c, const cc_in_t *in) {
   /* rule 4 */
   if (calling(w) && w->drv && c->cfg.configured[CC_Y1] && cc_ts_powered(y->raw) && !y->drv && c->qualified)
     protective_stop(c, CC_W1, CC_R_OTHER_ON);
-  /* invalid T_ctrl: heat and cool stop (frost: valid frost source) */
+  /* invalid T_ctrl: heat and cool stop (frost: valid frost source). Review
+   * round 4 #3: not in `lost` for W1 (an ordinary stop; W1 rides through and
+   * the stop is taken at the return). */
   if (calling(y) && !in->t_ctrl_valid) protective_stop(c, CC_Y1, CC_R_NO_TEMP);
-  if (calling(w) && w->drv && !(c->frost_call ? in->t_frost_valid : in->t_ctrl_valid))
+  if (calling(w) && w->drv && c->power != CC_POWER_LOST &&
+      !(c->frost_call ? in->t_frost_valid : in->t_ctrl_valid))
     protective_stop(c, CC_W1, CC_R_NO_TEMP);
   /* dew point */
   if (calling(y) && c->cfg.dp_enabled && c->dp_state != CC_DP_OK)
@@ -2531,9 +2570,13 @@ static void protect_step(cc_core_t *c, const cc_in_t *in) {
    * admitted on a fan we do not drive (powered `external`, unrequested or
    * in K). Round 2 (F8): its loss stops Y1 whenever the fan is no longer
    * confirmed powered, not only on a clean not_energised verdict (an
-   * ambiguous or unknown fan terminal is not a confirmed fan). */
+   * ambiguous or unknown fan terminal is not a confirmed fan). Review round
+   * 4 #4: a NO_AC reading is no exemption by itself; only a confirmed loss
+   * (AC_FAIL or the timed cross-check, or the power state) is. */
+  const bool loss_confirmed =
+      c->ac_loss || c->power == CC_POWER_LOST || c->power == CC_POWER_SHUTDOWN;
   if (calling(y) && y->drv && !demand_profile(c) && c->cfg.configured[CC_G] && c->qualified && !in_blank(c, CC_G) &&
-      g->drv && g->out != CC_OUT_FULL && g->out != CC_OUT_NO_AC) {
+      g->drv && g->out != CC_OUT_FULL && !(g->out == CC_OUT_NO_AC && loss_confirmed)) {
     protective_stop(c, CC_Y1, CC_R_FAN_FAULT);
   }
   /* Round 3 F5 (Q-FW-40): an undriven fan that supported the direct Y1 call
@@ -2544,9 +2587,7 @@ static void protect_step(cc_core_t *c, const cc_in_t *in) {
    * on frame presence) or the AC is lost (NO_AC: the Y1 path is the loss's). */
   if (calling(y) && y->drv && !demand_profile(c) && c->cfg.configured[CC_G] && !g->drv) {
     const bool confirmed = c->qualified && c->have_frame && in->status_ok && cc_powered(c, CC_G);
-    const bool ac_lost = c->ac_loss || c->power == CC_POWER_LOST || c->power == CC_POWER_SHUTDOWN ||
-                         g->out == CC_OUT_NO_AC || (in->status_ok && in->v_ac < CC_V_AC_NO_AC);
-    if (!confirmed && !ac_lost && !real_blank(c, CC_G) && !(c->have_frame && in_blank(c, CC_G)))
+    if (!confirmed && !loss_confirmed && !real_blank(c, CC_G) && !(c->have_frame && in_blank(c, CC_G)))
       protective_stop(c, CC_Y1, CC_R_FAN_FAULT);
   }
   /* G full tracking for G then Y1 (restarted by a dip, unqualified sense or reset) */

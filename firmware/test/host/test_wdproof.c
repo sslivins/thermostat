@@ -469,7 +469,7 @@ static void ac_stuck_wall(cc_ms_t boot_lat, cc_ms_t wdo_at, cc_ms_t *wall_fail, 
   /* Bound with instant flash (this helper): 10 s of wall time, plus at most
    * one dead interval (tRST max and the boot latency) in which no firmware
    * runs, plus one poll period. With slow flash the port bound is
-   * CC_WD_AC_FAIL_WALL_MAX_MS (12.64 s, round 3 F4): the outcome is raised
+   * CC_WD_AC_FAIL_WALL_MAX_MS (12.04 s, round 4 #2): the outcome is latched
    * at the first dispatch after a bounded dead interval, swept in
    * test_review3 (test_r3_f4_ac_fail_wall_sweep). */
   TEST_ASSERT_LESS_OR_EQUAL_INT64(CC_WD_AC_WAIT_MAX_MS + CC_WD_TRST_MAX_MS + boot_lat + CC_WD_POLL_MAX_MS, *wall_fail);

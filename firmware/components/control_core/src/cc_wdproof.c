@@ -69,19 +69,32 @@ static cc_wdp_state_t flag_late(cc_wdp_t *w, const cc_hal_t *hal, bool written) 
   return w->state;
 }
 
+/* Round 4 #2 (lead ruling): F_AC_SENSE is latched and returned from RAM
+ * first; the terminal record is committed later by cc_wdp_service, when a
+ * worst-case write cannot straddle a WDO. A cut terminal write therefore
+ * never hides the outcome: the waiting checkpoint survives, and the next
+ * boot latches the outcome again from it with no flash write. */
+static cc_wdp_state_t ac_sense_latch(cc_wdp_t *w, const cc_hal_t *hal, cc_ms_t charged) {
+  w->term_pending = true;
+  logx(hal, CC_LOG_WD_AC_SENSE, (int32_t)charged, (int32_t)hal->now_ms(hal->ctx));
+  return fail(w, CC_WDF_AC_SENSE);
+}
+
 static cc_wdp_state_t enter_wait_ac(cc_wdp_t *w, const cc_hal_t *hal, cc_ms_t base) {
   w->state = CC_WDP_WAIT_AC;
   w->t_wait_ac = hal->now_ms(hal->ctx);
   w->ac_wait_base = base;
   w->ac_ckpt = w->t_wait_ac;
+  /* Q-FW-11: the counted attempt failed; no longer waiting */
+  if (base >= CC_WD_AC_WAIT_MAX_MS) return ac_sense_latch(w, hal, base);
+  /* Round 4 #2: a resume whose checkpoint write cannot end before the
+   * earliest WDO can never make durable progress (each boot would tear the
+   * same write and charge the same base, forever). The outcome is latched
+   * now instead, conservatively early (charged >= real still holds). */
+  if (base > 0 && w->t_wait_ac + CC_WD_FLASH_OP_MAX_MS > CC_WD_TWDU_MIN_MS) return ac_sense_latch(w, hal, base);
   cc_wd_att_t a;
   memset(&a, 0, sizeof(a));
   a.attempts = w->attempts;
-  if (base >= CC_WD_AC_WAIT_MAX_MS) {
-    /* Q-FW-11: the counted attempt failed; no longer waiting */
-    (void)store_att(hal, &a);
-    return fail(w, CC_WDF_AC_SENSE);
-  }
   a.ac_waiting = 1;
   a.ac_wait_ms = (uint32_t)base;
   a.ac_ckpt_at_ms = (uint32_t)w->t_wait_ac;
@@ -276,13 +289,7 @@ cc_wdp_state_t cc_wdp_poll(cc_wdp_t *w, const cc_hal_t *hal, cc_ms_t now) {
     if (st.ac_fail) {
       /* Still AC_FAIL after 10 s in total (across WDOs) -> the counted
        * attempt failed and F_AC_SENSE. */
-      if (waited >= CC_WD_AC_WAIT_MAX_MS) {
-        cc_wd_att_t a;
-        memset(&a, 0, sizeof(a));
-        a.attempts = w->attempts; /* counted; no longer waiting */
-        (void)store_att(hal, &a);
-        return fail(w, CC_WDF_AC_SENSE);
-      }
+      if (waited >= CC_WD_AC_WAIT_MAX_MS) return ac_sense_latch(w, hal, waited);
       if (now - w->ac_ckpt >= CC_WD_AC_CKPT_MS) {
         cc_wd_att_t a;
         memset(&a, 0, sizeof(a));
@@ -303,6 +310,22 @@ cc_wdp_state_t cc_wdp_poll(cc_wdp_t *w, const cc_hal_t *hal, cc_ms_t now) {
 
 cc_wdp_state_t cc_wdp_planned(cc_wdp_t *w, const cc_hal_t *hal, cc_last_reset_t reason) {
   return step1(w, hal, reason);
+}
+
+bool cc_wdp_service(cc_wdp_t *w, const cc_hal_t *hal, cc_ms_t now, const struct cc_kick *k) {
+  if (!w->term_pending) return false;
+  /* the next instant a kick is required (kicks run only after the outcome;
+   * a blocking write delays them): the first window's end, else the spacing
+   * limit from the last kick. Past it the WDO follows anyway: no write. */
+  const cc_ms_t need = k->first_done ? k->last + CC_WD_SPACING_MAX_MS : CC_WD_FIRST_KICK_MAX_MS;
+  if (!k->enabled || k->late || k->withheld || now + CC_WD_FLASH_OP_MAX_MS > need) return false;
+  w->term_pending = false; /* one try per boot (flash wear); a resume latches again */
+  cc_wd_att_t a;
+  memset(&a, 0, sizeof(a));
+  a.attempts = w->attempts; /* counted; no longer waiting */
+  const bool ok = store_att(hal, &a);
+  logx(hal, CC_LOG_WD_TERM_COMMIT, ok ? 1 : 0, (int32_t)now);
+  return ok;
 }
 
 cc_last_reset_t cc_attribute_reset(cc_rst_reason_t esp, bool wdt_rst, bool flag_valid, bool flag_pass,

@@ -66,7 +66,8 @@ bool cc_vring_get(const cc_vring_t *r, unsigned k, float *v);
 bool cc_vring_valid(const cc_vring_t *r);
 /* V0_meas: the mean taken 50-60 ms before the edge. */
 bool cc_vring_v0(const cc_vring_t *r, float *v0);
-/* V_MAX50: highest of the last five means. */
+/* V_MAX50: highest of the last five means that are valid and finite; NAN
+ * when there is none (no valid live sample: fail-safe in cc_lg_step). */
 float cc_vring_max50(const cc_vring_t *r);
 
 typedef struct {

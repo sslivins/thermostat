@@ -95,7 +95,9 @@ typedef enum {
   CC_LOG_WD_FLAG_UNREADABLE, /* §5.5: the WD flag could not be read (I/O), distinct from absent (round 2 F4) */
   CC_LOG_RESV_WITHDRAWN,   /* §2.3.2 step 5: a reservation withdrawn with no edge (a = reason) */
   CC_LOG_Y1_CHARGE_FAIL,   /* §2.9: Y1 start could not be charged before the edge: no start */
-  CC_LOG_HAL_INCOMPLETE    /* a required HAL entry (read_pin) is missing: fail closed */
+  CC_LOG_HAL_INCOMPLETE,   /* a required HAL entry (read_pin) is missing: fail closed */
+  CC_LOG_WD_AC_SENSE,      /* round 4 #2: F_AC_SENSE latched from RAM (a = charged wait ms, b = boot clock ms) */
+  CC_LOG_WD_TERM_COMMIT    /* round 4 #2: terminal attempts record (a = 1 written / 0 failed / -1 deferred, b = ms) */
 } cc_log_ev_t;
 
 #define CC_SLOT_ABSENT (-1)
@@ -117,8 +119,10 @@ typedef enum {
  *    proof's step 1 decision, boot-time flash included, within
  *    CC_WD_BOOT_WRITE_MAX_MS (1200 ms); this must stay below tWDU min. These
  *    are allocations, not measurements. With them, a stuck AC_FAIL is
- *    reported no later than CC_WD_AC_FAIL_WALL_MAX_MS (12.64 s) of wall time
- *    after the wait began (cc_wdproof.h). */
+ *    reported (latched from RAM, before any flash write) no later than
+ *    CC_WD_AC_FAIL_WALL_MAX_MS (12.04 s) of wall time after the wait began,
+ *    while the charged wait is 10 s (cc_wdproof.h). The port then calls
+ *    cc_wdp_service every tick to commit the terminal record when it fits. */
 typedef struct cc_hal {
   void *ctx;
   cc_ms_t (*now_ms)(void *ctx);

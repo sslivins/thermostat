@@ -193,8 +193,109 @@ static void test_persist_record(void) {
   TEST_ASSERT_FALSE(cc_lg_record_valid(f.sector, sizeof(f.sector)));
 }
 
+/* ---- Review round 4 #7: V_MAX50 uses valid, finite live samples only ---- */
+static void test_r4_f7_max50_empty_and_all_invalid(void) {
+  cc_vring_t r;
+  cc_vring_init(&r);
+  TEST_ASSERT_TRUE(isnan(cc_vring_max50(&r))); /* empty: no -INFINITY */
+  for (int i = 0; i < 6; i++) cc_vring_push(&r, 3.0f, false);
+  TEST_ASSERT_TRUE(isnan(cc_vring_max50(&r))); /* flagged-invalid high samples ignored */
+}
+static void test_r4_f7_max50_flagged_high_nonfinite(void) {
+  cc_vring_t r;
+  cc_vring_init(&r);
+  cc_vring_push(&r, 1.80f, true);
+  cc_vring_push(&r, 2.60f, false); /* flagged invalid, high */
+  cc_vring_push(&r, INFINITY, true);
+  cc_vring_push(&r, NAN, true);
+  cc_vring_push(&r, 1.70f, true);
+  TEST_ASSERT_FLOAT_WITHIN(1e-6f, 1.80f, cc_vring_max50(&r));
+}
+/* No valid live sample, ring history valid (guaranteed): the flash
+ * completion keeps its order, the guaranteed persist runs, no HA/ntfy. */
+static void test_r4_f7_no_live_sample_guaranteed(void) {
+  cc_lg_params_t p;
+  cc_lg_params(true, 2.40f, 15.0f, 25.0f, true, &p);
+  TEST_ASSERT_TRUE(p.guaranteed);
+  cc_lg_t lg;
+  cc_lg_begin(&lg, &p, 0);
+  cc_lg_in_t in = lg_in(NAN);
+  in.ha_session_open = true;
+  in.ntfy_enabled = true;
+  in.flash_busy = true;
+  TEST_ASSERT_EQUAL(CC_LGA_NONE, cc_lg_step(&lg, 10, &in));
+  in.flash_busy = false;
+  TEST_ASSERT_EQUAL(CC_LGA_START_PERSIST, cc_lg_step(&lg, 20, &in));
+  TEST_ASSERT_EQUAL(CC_LGA_RELEASE, cc_lg_step(&lg, 30, &in));
+  TEST_ASSERT_TRUE(lg.persist_done);
+  TEST_ASSERT_FALSE(lg.ha_attempted);
+  TEST_ASSERT_FALSE(lg.ntfy_attempted);
+}
+/* Not guaranteed and no valid live sample: nothing admitted at all. */
+static void test_r4_f7_no_live_sample_not_guaranteed(void) {
+  cc_lg_params_t p;
+  cc_lg_params(false, 0, 15.0f, 25.0f, true, &p);
+  cc_lg_t lg;
+  cc_lg_begin(&lg, &p, 0);
+  cc_vring_t r;
+  cc_vring_init(&r);
+  for (int i = 0; i < 5; i++) cc_vring_push(&r, 2.55f, false);
+  cc_lg_in_t in = lg_in(cc_vring_max50(&r));
+  in.ha_session_open = true;
+  in.ntfy_enabled = true;
+  TEST_ASSERT_EQUAL(CC_LGA_RELEASE, cc_lg_step(&lg, 10, &in));
+  TEST_ASSERT_FALSE(lg.persist_admitted);
+  TEST_ASSERT_FALSE(lg.ha_attempted);
+  TEST_ASSERT_FALSE(lg.ntfy_attempted);
+}
+/* HA in flight, the live samples go invalid: V_STOP is treated as reached. */
+static void test_r4_f7_ha_live_lost_stops(void) {
+  cc_lg_params_t p;
+  cc_lg_params(true, 2.40f, 15.0f, 25.0f, true, &p);
+  cc_lg_t lg;
+  cc_lg_begin(&lg, &p, 0);
+  cc_lg_in_t in = lg_in(2.40f);
+  in.ha_session_open = true;
+  in.ha_busy = true;
+  TEST_ASSERT_EQUAL(CC_LGA_START_PERSIST, cc_lg_step(&lg, 0, &in));
+  TEST_ASSERT_EQUAL(CC_LGA_START_HA, cc_lg_step(&lg, 10, &in));
+  in.v_max50 = NAN;
+  TEST_ASSERT_EQUAL(CC_LGA_RELEASE, cc_lg_step(&lg, 20, &in));
+  TEST_ASSERT_TRUE(lg.stop_early);
+}
+/* Valid low rail with a valid V0 history: a flagged-invalid high sample
+ * cannot hide V_STOP (live samples judged apart from the V0 history). */
+static void test_r4_f7_valid_low_rail_flagged_high(void) {
+  cc_vring_t r;
+  cc_vring_init(&r);
+  for (int i = 0; i < 6; i++) cc_vring_push(&r, 2.40f, true); /* V0 history */
+  float v0;
+  TEST_ASSERT_TRUE(cc_vring_v0(&r, &v0));
+  cc_lg_params_t p;
+  cc_lg_params(true, v0, 15.0f, 25.0f, true, &p);
+  cc_lg_t lg;
+  cc_lg_begin(&lg, &p, 0);
+  cc_lg_in_t in = lg_in(cc_vring_max50(&r));
+  in.ha_session_open = true;
+  in.ha_busy = true;
+  TEST_ASSERT_EQUAL(CC_LGA_START_PERSIST, cc_lg_step(&lg, 0, &in));
+  TEST_ASSERT_EQUAL(CC_LGA_START_HA, cc_lg_step(&lg, 10, &in));
+  for (int i = 0; i < 4; i++) cc_vring_push(&r, p.v_stop - 0.05f, true);
+  cc_vring_push(&r, 2.60f, false);
+  in.v_max50 = cc_vring_max50(&r);
+  TEST_ASSERT_FLOAT_WITHIN(1e-6f, p.v_stop - 0.05f, in.v_max50);
+  TEST_ASSERT_EQUAL(CC_LGA_RELEASE, cc_lg_step(&lg, 20, &in));
+  TEST_ASSERT_TRUE(lg.stop_early);
+}
+
 int main(void) {
   UNITY_BEGIN();
+  RUN_TEST(test_r4_f7_max50_empty_and_all_invalid);
+  RUN_TEST(test_r4_f7_max50_flagged_high_nonfinite);
+  RUN_TEST(test_r4_f7_no_live_sample_guaranteed);
+  RUN_TEST(test_r4_f7_no_live_sample_not_guaranteed);
+  RUN_TEST(test_r4_f7_ha_live_lost_stops);
+  RUN_TEST(test_r4_f7_valid_low_rail_flagged_high);
   RUN_TEST(test_vstop_worked_example);
   RUN_TEST(test_vstop_no_history);
   RUN_TEST(test_vstop_e_lb_016);
