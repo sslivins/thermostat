@@ -237,11 +237,16 @@ a harness error. It never counts as a survival. The raw log is archived in
 `firmware/mutation-runs/`, named by the git tree hashes of `firmware/components` and
 `firmware/test` it ran against (outside both trees, so archiving it does not change them).
 
-Run archived as `firmware/mutation-runs/components-bd8ae5b_test-ce7c406.log` (commit `72bbcdc`, Q-FW-45/46; the tree
-hashes match every later commit that changes neither tree). **119 mutations, all with the expected outcome: 115 killed, 4 expected survivors, 0 harness crashes.** `MUT_DRY=1` confirms every
+Run archived as `firmware/mutation-runs/components-c82a4cb_test-730494a.log` (commit `5514dde`, Q-FW-47/48/49 and the hold bound; the tree
+hashes match every later commit that changes neither tree). **136 mutations, all with the expected outcome: 132 killed, 4 expected survivors, 0 harness crashes.** `MUT_DRY=1` confirms every
 anchor applies without building.
 
-Previous archive (review round 4): `components-d62b925_test-1875c0f.log`, **111** mutations (107
+Previous archive (Q-FW-45/46): `components-bd8ae5b_test-ce7c406.log`, **119** mutations (115 killed, 4 expected
+survivors). This round adds `M_r5_hold_over_bound`, `M_q47_sense_not_suspended`, 11 `M_q48_*` and 4 `M_q49_*`:
+119 + 17 = 136. `M_q45_never_latch`, `M_q45_latch_inside_bound` and `M_r2_f3_edge_status_unchecked` are
+re-anchored on the new latch and gate lines.
+
+Older archive (review round 4): `components-d62b925_test-1875c0f.log`, **111** mutations (107
 killed, 4 expected survivors). Q-FW-45/46 removes `M_r4_f4_no_ac_exempts_undriven` / `_driven` and adds 8
 `M_q45_*` and 2 `M_q46_*`: 111 − 2 + 10 = 119.
 
