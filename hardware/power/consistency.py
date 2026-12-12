@@ -452,11 +452,11 @@ def run_checks(T):
     apex, tp, fl0, fl1, sp, tsp, tw, tm = 30.1, 0.3, 0.3, 0.1, 1.25, 0.05, 0.1, 0.3
     calc = {"M": (apex - 28.25, apex - 28.25 - (tp + tw + tm), apex - 28.25 + (tp + fl0 + tw + tm)),
             "S": (apex + sp - 29.4, apex + sp - 29.4 - (tp + tw + tsp + tm), apex + sp - 29.4 + (tp + fl1 + tw + tsp + tm))}
-    rx = r"E nominal (\d+\.\d+), worst (\d+\.\d+) … (\d+\.\d+)"
+    rx = r"Option ([MS]) E nominal (\d+\.\d+), worst (\d+\.\d+) … (\d+\.\d+)"
     for nm, txt in (("parts §30", p30j), ("contract §6 B17", pir["contract §6 PIR row"])):
-        got = [tuple(float(x) for x in m) for m in re.findall(rx, txt)]
-        ok = (len(got) == 2 and all(abs(g - c) < 0.006 for gv, cv in zip(got, (calc["M"], calc["S"])) for g, c in zip(gv, cv))
-              and all(g[1] >= 1.0 and g[2] <= 3.0 for g in got))
+        got = {m[0]: tuple(float(x) for x in m[1:]) for m in re.findall(rx, txt)}
+        ok = (sorted(got) == ["M", "S"] and all(abs(g - c) < 0.006 for k in got for g, c in zip(got[k], calc[k]))
+              and all(g[1] >= 1.0 and g[2] <= 3.0 for g in got.values()))
         check(f"6o PIR exposure options M / S (worst E within 1.0 … 3.0, arithmetic from the §30.2 table) in {nm}", ok,
               f"stated {got}; recomputed M {tuple(round(v, 2) for v in calc['M'])}, S {tuple(round(v, 2) for v in calc['S'])}")
     for nm, txt, keys in (("contract §6 B17", pir["contract §6 PIR row"], ["E ≥ 1.0 mm at worst-case stack-up", "E ≤ 3.0 mm",
@@ -467,6 +467,29 @@ def run_checks(T):
                           ("bom U36", pir["bom U36"], ["exposure >= 1.0 mm worst case and <= 3.0 mm", "centre (+31 -46.05)"])):
         miss = [k for k in keys if k not in txt]
         check(f"6o PIR exposure requirement in {nm}", txt and not miss, f"missing {miss}")
+    # 6p. Round 14 (#3 7659267802, lead ruling): option S (required 1.25 mm PIR spacer, flat chin) is the only
+    #     operative exposure baseline; option M is non-operative. Every live copy carries the S keys and none still
+    #     offers mechanical a choice.
+    hidx = next((i for i, l in enumerate(T["contract"]) if "v0.8l mechanical handoff (option S" in l), None)
+    handoff = "\n".join(T["contract"][hidx:hidx + 10]) if hidx is not None else ""
+    p304 = section(T["parts"], r"^### 30\.4 ", r"^#{2,3} ")
+    banned = re.compile(r"[Mm]echanical chooses|mechanical picks|\bM or S\b|prefers \*\*S|option S adds|Compliant options")
+    for nm, txt, keys in (("contract §6 B17", pir["contract §6 PIR row"], ["**Operative baseline: option S only", "**required** 1.25 ± 0.05 mm",
+                                                                         "**flat chin**, outer face z 29.4", "**Option M is non-operative**",
+                                                                         "≤ ±0.50", "≥ Ø 15.6", "Ø 9.7"]),
+                          ("contract §12 handoff", handoff, ["only operative baseline", "option M non-operative", "z 29.4",
+                                                              "required\n  1.25 ± 0.05 mm spacer", "Ø 15.6", "≤ ±0.50"]),
+                          ("parts §30.2", p30j, ["**Option S (the only operative baseline", "**Option M (non-operative",
+                                                 "Option S is the\nonly operative board and chin baseline"]),
+                          ("parts §30.4", "\n".join(p304), ["**option S only**; option M non-operative", "**required**, 1.25 ± 0.05 mm",
+                                                           "outer face z 29.4", "≥ Ø 15.6 at the chin face", "**≤ ±0.50**"]),
+                          ("bom U36", pir["bom U36"], ["ASSEMBLY: mount on the REQUIRED 1.25 +/-0.05 mm", "option M non-operative",
+                                                      "spacer MPN at Gate 2b"]),
+                          ("bench P-PIR1", pir["bench P-PIR1"], ["with option S (the required 1.25 mm PIR spacer fitted, flat chin",
+                                                                "option M non-operative"])):
+        miss = [k for k in keys if k not in txt]
+        live = banned.findall(txt)
+        check(f"6p option S sole operative baseline in {nm}", txt and not miss and not live, f"missing {miss}; live choice text {live}")
     for nm, txt, keys in (("contract §11a", c11a, ["8.37 V min, 8.90 V nom, 9.78 V max", "E_VAC = 0.53 V",
                                                    "7.84–10.31 V", "V_AC_pk = 22 × V_CH0,max + 1.475 V"]),
                           ("contract HU12", hu12, ["7.84–10.31 V", "8.37–9.78 V", "E_VAC 0.53 V"]),
@@ -534,7 +557,7 @@ def dup_row(T, key, start):
 def main():
     T = load()
     res = run_checks(T)
-    print("# consistency.py output (Gate 2a delta rounds 5-11, PIR low-profile re-selection, round 13 PIR exposure and F6 ±31)\n")
+    print("# consistency.py output (Gate 2a delta rounds 5-11, PIR low-profile re-selection, round 13 PIR exposure and F6 ±31, round 14 option S baseline)\n")
     print("Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tables; per-ID semantic "
           "number+unit checks between the contract row, the parts copy and the tagged bench clause (curated required "
           "values plus a bench-subset-of-contract rule with a named allow-list); the DU3 legal set parsed and compared; "
@@ -613,6 +636,9 @@ def main():
         ("contract option S worst E 0.95 mm", plant(T, "contract", "| PIR tab B17", "worst 1.20 … 2.80", "worst 0.95 … 2.80")),
         ("parts §30.2 mechanical tolerance ±0.2 (results not recomputed)", plant(T, "parts", "| Boss tip to outer face", "| ± 0.3 |", "| ± 0.2 |")),
         ("bench P-PIR1 exposure pass at 0.5 mm", plant(T, "bench88", "| P-PIR1 |", "**E ≥ 1.0 mm and ≤ 3.0 mm**", "**E ≥ 0.5 mm and ≤ 3.0 mm**")),
+        ("contract B17 operative baseline flipped to option M", plant(T, "contract", "| PIR tab B17", "**Operative baseline: option S only", "**Operative baseline: option M only")),
+        ("BOM U36 spacer back to optional (option S adds)", plant(T, "bom", "45,U36", "ASSEMBLY: mount on the REQUIRED 1.25 +/-0.05 mm insulating TO-5 spacer", "option S adds a 1.25 +/-0.05 mm TO-5 spacer")),
+        ("bench P-PIR1 lets mechanical pick M or S", plant(T, "bench88", "| P-PIR1 |", "with option S (the required 1.25 mm PIR spacer fitted, flat chin", "with the option M or S that mechanical picks (flat chin")),
     ]
     print("| Control | Checks failing | Caught |\n|---|---|---|")
     ok_all = True

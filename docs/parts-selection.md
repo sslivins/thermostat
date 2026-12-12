@@ -1,4 +1,4 @@
-# Parts selection v0.9k (Gate 2a)
+# Parts selection v0.9l (Gate 2a)
 
 Status: **proposed** (hw-electronics, issue #3). Baseline: `main` @ 0befcca
 (power-architecture v7.6, architecture, bench-plan v8.6, control-spec
@@ -7,6 +7,12 @@ v13.8.1, ux-direction v10.9). Mechanical input: `mech/g2a-concept` @ ed177e2
 not change any Gate 1 decision itself; where a real part conflicts with
 one, the conflict is listed in §12 as a question for the lead, and the
 v0.4 proposed Gate 1 changes are G1–G6 in §14.
+
+v0.9l changes from v0.9k (924f04e): **round 14 (reviewer #3
+7659267802), lead ruling: option S is the only operative exposure
+baseline** (required 1.25 ± 0.05 mm PIR spacer, flat chin at z 29.4,
+mechanical tolerance ≤ ±0.50, opening ≥ Ø 15.6). Option M is
+non-operative. §30.2, §30.4 (mechanical handoff), BOM U36 assembly note.
 
 v0.9k changes from v0.9j (0c9b477): **§30, round 13 (reviewer #3
 7659126132).** PIR lens exposure is now a requirement: ≥ 1.0 mm at
@@ -1526,7 +1532,8 @@ mechanical to confirm.
 - **PIR lens height:** EKMB1207112 (§29): apex 10.9 mm above the board
   front face, Ø 11.0 max, from the Panasonic DXF ast-ind-250542 (read
   2026-12-12). Above 10.7 mm, so the lens passes through a chin opening
-  (§29.2); exposure ≥ 1.0 mm worst case and ≤ 3.0 mm, options M / S (§30).
+  (§29.2); exposure ≥ 1.0 mm worst case and ≤ 3.0 mm; option S (required
+  1.25 mm spacer, flat chin) is the only baseline, M non-operative (§30).
 - **Supply current while the cell charges:** §11.2 table.
 
 ### 11.5 P35 outline
@@ -5305,14 +5312,14 @@ front face (z 19.2, F13).
 - **Proud (superseded by §30).** The apex is at z 30.1, 0.7 mm above
   the flat chin outer face (z 29.4, mechanical §14.2). That is below
   Panasonic's 1.0 mm minimum exposure; §30 gives the requirement and the
-  compliant options M and S.
+  compliant options M and S (S ruled, M non-operative; §30.2, §30.4).
 - **Opening (superseded by §30).** The v0.9j countersink figures (Ø 18.1
   at z 29.4, Ø 13.5 at z 27.3) and the "5.1 mm required exposure" were
   the shoulder-to-apex height, not the maker's requirement. §30 replaces
   them.
 - **Straight bore.** A straight bore (≥ Ø 9.5) cuts the side field. The
   pattern is narrower, which suits the passer-by limit. P-PIR1 measures
-  whichever opening mechanical picks.
+  the option S opening (§30).
 - These opening rules are an inference from the drawing. Panasonic's
   window guidance (exposure ≥ 1.0 mm, taper or enlarge the opening) is in
   drawing ast-ind-250527 rev 1.0 Notes 1–2 (reviewer #3 7659126132; §30).
@@ -5437,13 +5444,13 @@ protrusion at the back.
 | Tab flatness at the PIR | ± 0.1 | [E] IPC bow and twist over the 12 mm tab |
 | Boss tip to outer face (mechanical) | ± 0.3 | **placeholder**; mechanical replaces it with the CAD/process value |
 
-**Option M (mechanical only, no board change).** A local face step: the
+**Option M (non-operative; record only, lead ruling round 14).** A local face step: the
 outer face around the opening at **z 28.25** (1.15 mm below the chin
 face; the wall steps inward, inner surface ≈ z 27.05, clear of the lens
 shoulder at z 25.0).
 
 - Apex variation −0.3 − 0.1 = −0.4, +0.3 + 0.3 + 0.1 = +0.7; face ± 0.3.
-- **E nominal 1.85, worst 1.15 … 2.85** (meets ≥ 1.0 and ≤ 3.0).
+- **Option M E nominal 1.85, worst 1.15 … 2.85** (would meet ≥ 1.0 and ≤ 3.0; not used).
 - The window closes if mechanical's tolerance exceeds ± 0.45
   (1.1 + 2 t ≤ 2.0).
 - Opening for an unclipped ±45° ray from the lens base edge (Ø 9.3 at the
@@ -5453,13 +5460,13 @@ shoulder at z 25.0).
   A narrower opening clips the side field (accepted by UX if wanted for
   passer-by wakes; P-PIR1 measures).
 
-**Option S (board side).** A 1.25 ± 0.05 mm insulating TO-5 spacer
+**Option S (the only operative baseline, lead ruling round 14).** A required 1.25 ± 0.05 mm insulating TO-5 spacer
 (3-hole, P.C.D. Ø 5.08; PA66 or FR-4; MPN at Gate 2b [unverified]) under
 the PIR seat; the chin stays flat at z 29.4.
 
 - Apex nominal z 31.35; variation −0.3 − 0.1 − 0.05 = −0.45,
   +0.3 + 0.1 + 0.1 + 0.05 = +0.55; face ± 0.3.
-- **E nominal 1.95, worst 1.20 … 2.80** (meets ≥ 1.0 and ≤ 3.0).
+- **Option S E nominal 1.95, worst 1.20 … 2.80** (meets ≥ 1.0 and ≤ 3.0).
 - Spacer range that keeps a window: 1.05 … 1.45 mm. The window closes if
   mechanical's tolerance exceeds ± 0.50 (1.0 + 2 t ≤ 2.0).
 - Leads: 5.5 − 1.25 = 4.25 mm into the board, 2.65 mm past the 1.6 mm
@@ -5467,15 +5474,19 @@ the PIR seat; the chin stays flat at z 29.4.
   tab region).
 - Opening: shoulder at z 26.25, so Ø 9.3 + 2 × (29.4 − 26.25) =
   **Ø 15.6 at the chin face** (1.9 mm each side inside the band).
-- Not costed: one spacer per unit, a few cents; BOM U36 note only.
+- Not costed: one spacer per unit, a few cents; BOM U36 assembly note
+  (required spacer, MPN at Gate 2b).
 
-**Both:** minimum lens clearance Ø 9.7 (lens Ø 9.3 + 0.4, mechanical
+**Opening:** minimum lens clearance Ø 9.7 (lens Ø 9.3 + 0.4, mechanical
 §14.2 rule). The ±45° ray rule is geometry from the drawing, not a
 Panasonic field-of-view claim; the 90° figure is from distributor
-listings [unverified]. Electronics prefers **S** (flat 1.2 mm wall,
-smaller opening, more band margin); **M** needs no board part.
-Mechanical chooses and owns the opening geometry; the choice and its
-real tolerance go back into contract §6 B17.
+listings [unverified].
+
+**Ruling (lead, round 14; reviewer #3 7659267802).** Option S is the
+only operative board and chin baseline; option M is non-operative and
+kept as a record. M and S are different builds (chin face and spacer),
+not interchangeable details. Mechanical's real tolerance and the spacer
+MPN are downstream acceptance items (§30.4).
 
 **Bench.** P-PIR1 measures E on every built unit (depth gauge from the
 face plane to the apex): pass 1.0 ≤ E ≤ 3.0 mm.
@@ -5499,6 +5510,22 @@ keep-out (x ≥ +40.3); PIR 1.4 mm clear of the Ø 9 back-face zone at
 a record (§20.5). Mechanical's v1.3 B17/B18 rows (+30, −32) need the
 same update in mechanical-concept (mechanical's file; handoff via the
 lead). Final layout and drawing inspection: Gate 2b.
+
+### 30.4 Mechanical handoff (option S)
+
+| Item | Value |
+|---|---|
+| Exposure baseline | **option S only**; option M non-operative |
+| Chin at the PIR | flat, outer face z 29.4, inner 28.2 (1.2 mm wall); no local face step |
+| Spacer | **required**, 1.25 ± 0.05 mm insulating TO-5 spacer (material and MPN at Gate 2b) |
+| PIR | centre (+31, −46.05); apex z 31.35 nominal; shoulder z 26.25 |
+| Opening | ≥ Ø 9.7 at the lens; ≥ Ø 15.6 at the chin face (45° taper from the shoulder), inside the 19.4 mm band |
+| Tolerance limit | boss tip to outer face at the PIR **≤ ±0.50** (E 1.00 … 3.00 at the limit) |
+| Exposure | E ≥ 1.0 mm worst case, ≤ 3.0 mm; P-PIR1 measures every unit |
+
+Mechanical-concept B17/B18 (+30 / −32) and its F10 rule "lens within
+±0.5 mm of the face" need the matching update (mechanical's file; via
+the lead). Contract §12 Q-M7 carries the same handoff.
 
 **consistency.py** 6o checks the coordinates (no live +24 … +36 or
 (+30, −46.05); PIR (+31, −46.05), ALS and window x −31, SW1/pinhole

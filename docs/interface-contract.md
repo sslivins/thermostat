@@ -1,4 +1,12 @@
-# Interface contract v0.8k-draft (board side)
+# Interface contract v0.8l-draft (board side)
+
+v0.8l-draft (parts round 14, reviewer #3 7659267802; lead ruling): **PIR
+exposure option S is the only operative baseline**: a required 1.25 ±
+0.05 mm insulating TO-5 spacer under the PIR seat and a flat chin (outer
+face z 29.4); mechanical boss-tip-to-outer-face tolerance ≤ ±0.50;
+opening ≥ Ø 15.6 at the chin face. **Option M (local face step) is
+non-operative** (record only). §6 B17, §12 (mechanical handoff), parts
+§30, BOM U36 assembly note.
 
 v0.8k-draft (parts round 13, reviewer #3 7659126132): **PIR lens
 exposure** is a contract requirement: apex above the outer face plane
@@ -7,7 +15,8 @@ drawing ast-ind-250527 rev 1.0, Notes 1–2, as read by the reviewer) and
 **≤ 3.0 mm protrusion**. The nominal 0.7 mm at the flat z 29.4 chin
 does not meet it. Mechanical owns the opening; electronics gives two
 compliant options with stack-ups (§6 B17, parts §30): **M**, a local face
-step to z 28.25, or **S**, a 1.25 mm PIR spacer on the board. **F6
+step to z 28.25, or **S**, a 1.25 mm PIR spacer on the board (v0.8l: S
+ruled; M non-operative). **F6
 coordinates are ruled ±31**: PIR centre (+31, −46.05) on B17 x +25 … +37,
 ALS and its chin window centred at x −31 on B3, SW1 and the underside
 pinhole unchanged at x −32 (F-table B3/B17, §6 B3/B17/B18).
@@ -363,7 +372,7 @@ falls back to D, only these items change:
 |---|---|---|---|
 | Sensor tab B2 | 12 mm wide, x ±6, down to **y −50.3**; sensor centre **(0, −46.05)** (P40) | SHT45-AD1B-R2 | Isolation slots on both sides of the neck. No pours across the neck; minimum traces. **≥ 25 mm from every heat source** (sensor-to-heat, lead ruling). |
 | Button tab B3 | 8 mm wide, centred at x −32 (x −36 … −28), down to **y −48.3** (P40) | SW1 **Alps SKRTLAE010**, side-actuated, actuator facing −y at the tab tip, at **x −32** (second footprint Panasonic EVQP7C01P); ALS on the front face at **x −31** (B18; v0.8k) | SW1 aligned with the Ø 2 mm underside pinhole at x −32 (unchanged) |
-| PIR tab B17 | 12 mm wide, **x +25 … +37, down to y −50.3**; **PIR centre (+31, −46.05)** (v0.8k: F6 ±31 ruled, the only baseline; mirrors the ALS at x −31; no routing or clearance conflict, parts §29.3; was x +24 … +36, centre +30, mechanical v1.3, superseded) | Panasonic **EKMB1207112** (black lens, WL low-profile type, 5 m, 2 µA, digital; v0.8j, lead #4 re-selection, parts §29; was black EKMB1303112K, v0.8i, withdrawn: the long-distance lens Ø 20.7 does not fit the 19.4 mm chin band; fallback EKMB1107112, the 1 µA version, same drawing ast-ind-250542 and footprint) on the front face, lens axis +z. Room occupancy and approach wake, 5 m; 90° [distributor listing; unverified]; always on; occupancy sensor (#6) | **Lens envelope (Panasonic 2D DXF ast-ind-250542, read 2026-12-12; heights above the seat = board front face, z 19.2): Ø 11.0 max at the seat; Ø 10.4 shoulder at 5.8 mm; lens Ø 9.3 at 5.8 mm to Ø 9.0 at 9.9 mm; apex 10.9 mm (z 30.1).** **Exposure requirement (v0.8k): E = apex z − outer face plane z around the PIR opening, E ≥ 1.0 mm at worst-case stack-up (Panasonic ast-ind-250527 rev 1.0 Notes 1–2) and E ≤ 3.0 mm (protrusion).** The flat chin (outer z 29.4, inner 28.2) gives 0.7 mm nominal: **fails**. Compliant options (parts §30; mechanical chooses and owns the opening): **Option M** local face step, outer face around the opening at z 28.25 (1.15 mm below the chin face), E nominal 1.85, worst 1.15 … 2.85; **Option S** 1.25 ± 0.05 mm TO-5 spacer under the PIR seat (board side, chin flat at z 29.4), E nominal 1.95, worst 1.20 … 2.80. Both assume mechanical boss-tip-to-face ±0.3 and PIR apex ±0.3 [assumptions; mechanical replaces its value, max ±0.45 (M) / ±0.50 (S) keeps a window]. Opening: lens clearance Ø 9.7 min; for an unclipped ±45° ray from the lens base edge the opening at the face is ≥ Ø 15.8 (M) / Ø 15.6 (S) [geometric rule, not a Panasonic field claim]. Leads Ø 0.45, 5.5 mm below the seat; holes 3 × Ø 0.65 (+0.1/0) on P.C.D. Ø 5.08. Pattern, pin order **[unverified]** |
+| PIR tab B17 | 12 mm wide, **x +25 … +37, down to y −50.3**; **PIR centre (+31, −46.05)** (v0.8k: F6 ±31 ruled, the only baseline; mirrors the ALS at x −31; no routing or clearance conflict, parts §29.3; was x +24 … +36, centre +30, mechanical v1.3, superseded) | Panasonic **EKMB1207112** (black lens, WL low-profile type, 5 m, 2 µA, digital; v0.8j, lead #4 re-selection, parts §29; was black EKMB1303112K, v0.8i, withdrawn: the long-distance lens Ø 20.7 does not fit the 19.4 mm chin band; fallback EKMB1107112, the 1 µA version, same drawing ast-ind-250542 and footprint) on the front face, lens axis +z. Room occupancy and approach wake, 5 m; 90° [distributor listing; unverified]; always on; occupancy sensor (#6) | **Lens envelope (Panasonic 2D DXF ast-ind-250542, read 2026-12-12; heights above the seat = board front face, z 19.2): Ø 11.0 max at the seat; Ø 10.4 shoulder at 5.8 mm; lens Ø 9.3 at 5.8 mm to Ø 9.0 at 9.9 mm; apex 10.9 mm (z 30.1).** **Exposure requirement (v0.8k): E = apex z − outer face plane z around the PIR opening, E ≥ 1.0 mm at worst-case stack-up (Panasonic ast-ind-250527 rev 1.0 Notes 1–2) and E ≤ 3.0 mm (protrusion).** The flat chin (outer z 29.4, inner 28.2) gives 0.7 mm nominal: **fails**. **Operative baseline: option S only (lead ruling, round 14; v0.8l).** A **required** 1.25 ± 0.05 mm insulating TO-5 spacer under the PIR seat (BOM U36 assembly note; spacer MPN at Gate 2b) and a **flat chin**, outer face z 29.4 (inner 28.2, 1.2 mm wall). Option S E nominal 1.95, worst 1.20 … 2.80, with mechanical boss-tip-to-outer-face ±0.3 and PIR apex ±0.3 [assumptions]; **mechanical tolerance limit ≤ ±0.50** (E 1.00 … 3.00 at the limit). **Opening allocation:** lens clearance Ø 9.7 min; ≥ Ø 15.6 at the chin face for an unclipped ±45° ray from the lens base edge (shoulder at z 26.25) [geometric rule, not a Panasonic field claim], inside the 19.4 mm band. **Option M is non-operative** (record only: local face step to z 28.25, no spacer; Option M E nominal 1.85, worst 1.15 … 2.85; parts §30). Leads Ø 0.45, 5.5 mm below the seat; holes 3 × Ø 0.65 (+0.1/0) on P.C.D. Ø 5.08. Pattern, pin order **[unverified]** |
 | ALS B18 | **centre x −31** on the B3 front face (v0.8k, F6 ±31 ruled), y −46.05 target (mirror of the PIR), final y at layout within −46.05 … −43.0 if SW1 needs the tip; **Ø 3 mm chin window centred on the ALS (x −31, same y)**, independent of the SW1 pinhole at x −32 | TI OPT3001DNPR (VEML7700 second footprint, DNP) | outside the panel footprint |
 
 Heat sources to keep ≥ 25 mm from the sensor: the S31 module,
@@ -708,8 +717,16 @@ a no-compare dead band.
   given by mechanical v1.3 (B17); the lens protrusion to the face
   depends on the PIR part (electronics v0.8j: EKMB1207112 apex 10.9 mm
   above the board front face, Panasonic DXF ast-ind-250542; §6 B17).
-  v0.8k: exposure ≥ 1.0 mm at worst case and ≤ 3.0 mm; mechanical picks
-  option M (face step) or S (1.25 mm spacer), parts §30.
+  v0.8k: exposure ≥ 1.0 mm at worst case and ≤ 3.0 mm, parts §30.
+  **v0.8l mechanical handoff (option S, the only operative baseline;
+  lead ruling round 14):** flat chin, outer face z 29.4, 1.2 mm wall, no
+  local face step (option M non-operative); the PIR sits on a required
+  1.25 ± 0.05 mm spacer (apex z 31.35 nominal); opening ≥ Ø 9.7 at the
+  lens and ≥ Ø 15.6 at the chin face (45° taper from the lens shoulder at
+  z 26.25), centred at (+31, −46.05), inside the 19.4 mm band;
+  boss-tip-to-outer-face tolerance ≤ ±0.50 at the PIR. Mechanical-concept
+  B17/B18 (+30 / −32) and the F10 "lens within ±0.5 mm of the face" rule
+  need the matching update (mechanical's file).
 - **Q-B1 (closed by the slot baseline):** the 60 F store goes through the
   board slot at the current depth; +5 mm depth is the fallback. CH13/CH14
   are assigned in §11a (hw-firmware to confirm, Q-B7).
@@ -726,7 +743,7 @@ a no-compare dead band.
 - **PIR:** EKMB1207112 (black, low profile) detection pattern and pin order
   unverified (datasheet PDF not readable; envelope from the DXF). Thin stock
   (Newark 38); fallback EKMB1107112 has no authorised stock (parts §29).
-  v0.8k: the exposure option (M or S) is mechanical's choice; the
+  v0.8l: option S is ruled (option M non-operative); the
   PIR apex tolerance and mechanical's boss-tip-to-face tolerance are
   assumptions (±0.3 each) until the datasheet and the CAD stack-up give
   them (parts §30).
