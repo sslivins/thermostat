@@ -161,11 +161,11 @@ def build(doc, v):
         ptools.append(cyl(doc, f"Anchor{s}", P("anchor_d"), P("plate_t") + " + 2",
                           sx, P("anchor_y"), -1))
     # R_S plate pocket (concept s14.11); extended in y when the option D can is fitted (s14.14/s14.15)
-    py0, py1 = (("optd_pocket_y0", "optd_pocket_y1") if v["optd_enable"] >= 0.5
-                else ("rs_pocket_y0", "rs_pocket_y1"))
+    py0, py1, pt = (("optd_pocket_y0", "optd_pocket_y1", "optd_pocket_t") if v["optd_enable"] >= 0.5
+                    else ("rs_pocket_y0", "rs_pocket_y1", "rs_pocket_t"))
     ptools.append(box(doc, "RSPlatePocket", f"{P('rs_pocket_x1')} - {P('rs_pocket_x0')}",
-                      f"{P(py1)} - {P(py0)}", f"{P('rs_pocket_t')} + 1", P("rs_pocket_x0"), P(py0),
-                      f"{P('plate_t')} - {P('rs_pocket_t')}"))
+                      f"{P(py1)} - {P(py0)}", f"{P(pt)} + 1", P("rs_pocket_x0"), P(py0),
+                      f"{P('plate_t')} - {P(pt)}"))
     plate = cut(doc, "WallPlate", plate_blank, fuse(doc, "PlateTools", ptools))
     parts["WallPlate"] = plate
 
@@ -249,7 +249,9 @@ def build(doc, v):
     outer = cbox(doc, "BodyOuter", P("face"), P("face"), P("depth"), 0, 0, 0)
     cavity = cbox(doc, "BodyCavity", P("inner"), P("inner"), P("z_pan1"), 0, 0, -1)
     cavity.setExpression("Height", f"{P('z_pan1')} + 1")
-    window = cbox(doc, "Window", P("window"), P("window"), P("front_t") + " + 2", 0, P("panel_cy"),
+    # v1.7: window = active area (w x h) + margins, centred on the active area (panel_cy + aa_dy)
+    window = cbox(doc, "Window", P("window"), P("window_h"), P("front_t") + " + 2", 0,
+                  f"{P('panel_cy')} + {P('aa_dy')}",
                   f"{P('z_pan1')} - 1")
     pocket = cbox(doc, "PanelPocket", f"{P('panel_ctp_w')} + 2*{P('pocket_clr')}",
                   f"{P('panel_ctp_h')} + 2*{P('pocket_clr')}", P("panel_t"), 0, P("panel_cy"), P("z_pan0"))
@@ -268,6 +270,14 @@ def build(doc, v):
                         ch_d, x0, f"-{P('inner')}/2 - 0.01", P("ch_z0")))
     adds.append(box(doc, "ChamberRear", f"2*({chx})", f"{P('baffle_y1')} + {P('inner')}/2 + 0.01",
                     P("ch_wall_t"), f"-({chx})", f"-{P('inner')}/2 - 0.01", P("ch_z0")))
+    if v["optd_enable"] >= 0.5:
+        # v1.7 O31 ruling: front wall within 15 mm of the can thickened inward to >= 2.0 where
+        # nothing sits behind it (above the panel pocket); the bezel strip on the glass stays front_t.
+        adds.append(box(doc, "FrontPadCan", f"{P('optd_can_x1')} - {P('optd_can_x0')} + 30",
+                        f"{P('inner')}/2 - ({P('panel_cy')} + {P('panel_ctp_h')}/2 + {P('pocket_clr')}) + 0.01",
+                        f"{P('optd_front_pad_t')} + 0.01", f"{P('optd_can_x0')} - 15",
+                        f"{P('panel_cy')} + {P('panel_ctp_h')}/2 + {P('pocket_clr')}",
+                        f"{P('z_pan1')} - {P('optd_front_pad_t')}"))
     body_solid = fuse(doc, "BodySolid", [shell] + adds)
 
     vt = []
@@ -362,7 +372,11 @@ def checks(parts, v):
     rule("plate covers box holes with edge margin (mm)",
          v["plate_s"] / 2 - (v["box_pitch"] / 2 + v["box_hole_d"] / 2), f">= {v['hole_edge_min']}",
          v["plate_s"] / 2 - (v["box_pitch"] / 2 + v["box_hole_d"] / 2) >= v["hole_edge_min"] - 1e-6)
-    rule("bezel lip over cover-glass border (mm)", v["lip"], ">= 1.0", v["lip"] >= 1.0)
+    wcy = v["panel_cy"] + v["aa_dy"]
+    lips = [(v["panel_ctp_w"] - v["window"]) / 2,
+            (v["panel_cy"] + v["panel_ctp_h"] / 2) - (wcy + v["window_h"] / 2),
+            (wcy - v["window_h"] / 2) - (v["panel_cy"] - v["panel_ctp_h"] / 2)]
+    rule("bezel lip over cover-glass border, min of sides/top/bottom (mm)", min(lips), ">= 1.0", min(lips) >= 1.0)
     rule("sensor chamber inner height (mm)", v["chin_h"], f">= {v['chin_min']}", v["chin_h"] >= v["chin_min"] - 1e-6)
     rule("boss fits in side band: inner/2 - (boss_x + boss_d/2) (mm)",
          v["inner"] / 2 - (v["boss_x"] + v["boss_d"] / 2), ">= 0.5",
@@ -386,6 +400,20 @@ def checks(parts, v):
         for b in ("TerminalBoard", "ContactZone"):
             d_ = dist("RS_Can", b)
             rule(f"option D can to {b} (mm, info)", d_, "info", True, "CAD-check")
+        # O31 ruling: plastic walls within 15 mm of the can >= 2.0 mm, or as thick as geometry allows
+        near = v["optd_near_mm"]
+        walls = [("body top wall over the can", v["body_wall"], True),
+                 ("plate pocket floor under the can", v["plate_t"] - v["optd_pocket_t"], True),
+                 ("front wall above the panel (pad)", v["front_t"] + v["optd_front_pad_t"], True),
+                 ("bezel strip on the cover glass (geometry-limited)", v["front_t"], False)]
+        for n, t, enforced in walls:
+            rule(f"wall within {near:.0f} mm of the can: {n} (mm)", t, ">= 2.0" if enforced else "info (O31 min)",
+                 (t >= 2.0 - 1e-6) if enforced else True, "CAD-check")
+        rule("body side wall: distance from can to the right inner face (mm, > near means out of scope)",
+             v["inner"] / 2 - v["optd_can_x1"], f"info (> {near:.0f})", True, "calculated")
+        pad = parts["Body"].Document.getObject("FrontPadCan").Shape
+        d_ = pad.distToShape(parts["Panel"].Shape)[0]
+        rule("front pad to panel (mm)", d_, ">= 0.2", d_ >= 0.2 - 1e-6, "CAD-check")
     else:
         for b in ("Body", "WallPlate", "ScrewHeads"):
             d_ = dist("RS_Group", b)
@@ -707,6 +735,28 @@ def export(doc, cand, parts, outdir):
         stl = os.path.join(outdir, f"{cand}_{n}.stl")
         m.write(stl)
         files[f"stl_{n}"] = stl
+    # X1C-ready print meshes (v1.7): nominal size (set XY shrink in the slicer filament profile),
+    # oriented for printing with z = 0 on the bed. Body face-down (bezel on the bed); wall plate
+    # wall-side down (the R_S pocket opens upward, so its 2.0 mm floor needs no bridge).
+    for n, label in (("Body", "face_body"), ("WallPlate", "back_plate")):
+        sh = parts[n].Shape.copy()
+        if n == "Body":
+            sh.rotate(App.Vector(0, 0, 0), App.Vector(1, 0, 0), 180)
+        sh.translate(App.Vector(0, 0, -sh.BoundBox.ZMin))
+        m = MeshPart.meshFromShape(Shape=sh, LinearDeflection=0.02, AngularDeflection=0.2, Relative=False)
+        mchk = files.setdefault("_mesh", {})
+        mchk[label] = {"solid": bool(m.isSolid()), "non_manifolds": bool(m.hasNonManifolds()),
+                       "self_intersections": bool(m.hasSelfIntersections()), "facets": m.CountFacets,
+                       "bbox_xyz": [round(sh.BoundBox.XLength, 3), round(sh.BoundBox.YLength, 3),
+                                    round(sh.BoundBox.ZLength, 3)],
+                       "fits_x1c_256": max(sh.BoundBox.XLength, sh.BoundBox.YLength, sh.BoundBox.ZLength) <= 256}
+        for ext in ("stl", "3mf"):
+            p = os.path.join(outdir, f"{cand}_{label}_X1C.{ext}")
+            try:
+                m.write(p)
+                files[f"x1c_{label}_{ext}"] = p
+            except Exception as e:  # report, don't hide
+                print(f"WARN {cand}: could not write {p}: {e}")
     # round trip: re-read the assembly STEP and compare solid volumes
     rt = Part.Shape()
     rt.read(step)
@@ -756,6 +806,9 @@ def run(cand, rev):
                                "depth_restored": d2, "pass": param_ok}
     files = export(doc, cand, parts, outdir)
     res["step_roundtrip"] = files.pop("_roundtrip")
+    res["x1c_meshes"] = files.pop("_mesh", {})
+    for k, mm in res["x1c_meshes"].items():
+        mm["pass"] = mm["solid"] and not mm["non_manifolds"] and not mm["self_intersections"] and mm["fits_x1c_256"]
     res["step_roundtrip"]["pass"] = (res["step_roundtrip"]["solids"] >= res["step_roundtrip"]["expected_solids"]
                                      and res["step_roundtrip"]["rel_err"] < 1e-3)
     svgs = drawings(cand, parts, v, outdir, rev)
@@ -772,7 +825,8 @@ def run(cand, rev):
     }
     report["pass"] = (not res["interference"] and all(x["pass"] for x in res["rules"] if x["limit"] != "<= 100")
                       and res["parametric_smoke"]["pass"] and res["step_roundtrip"]["pass"]
-                      and res["detector_control"]["pass"])
+                      and res["detector_control"]["pass"]
+                      and all(m["pass"] for m in res["x1c_meshes"].values()))
     with open(os.path.join(outdir, f"{cand}_report.json"), "w") as f:
         json.dump(report, f, indent=1, sort_keys=True)
     App.closeDocument(doc.Name)

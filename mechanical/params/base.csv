@@ -45,6 +45,7 @@ mb_edge_clr,0.5,mm,design,Main board edge to body inner wall
 front_comp_h,3.85,mm,design,Max component height on the main board front side under the panel (v1.2: 4.15 mm panel keeps depth 29.4 and panel back z 24.05 which the 17.5 mm antenna keep-out needs; was 2.5)
 front_clr,1.0,mm,design,Clearance front components to panel back
 panel_aa,63.0,mm,est,Panel active area (square); candidate value
+panel_aa_h,=panel_aa,mm,derived,v1.7: active-area height; candidates override (P40 70.18)
 panel_ctp_w,72.0,mm,est,Panel cover-glass (CTP) outline width; candidate value
 panel_ctp_h,72.0,mm,est,Panel cover-glass outline height; candidate value
 panel_t,4.15,mm,datasheet,Panel module thickness 4.15 +/-0.3 (NHD-4.0-480480AF-ASXP-CTP drawing rev - 09/03/2025: CTP 1.40 + 3M5909 0.30 + LCM 2.45); was 5.5 est
@@ -63,7 +64,7 @@ ant_w,30.0,mm,est,Antenna keepout width in the top band
 cell_d,12.5,mm,datasheet,BT1 hold-up cell (15 F SCCT30B156SRB) dia (power-architecture S15 table)
 cell_l,30.0,mm,datasheet,BT1 hold-up cell length (power-architecture S15 table)
 aa_h,70.18,mm,datasheet,v1.2 pending regeneration: panel active area height (NHD drawing); build.py to use it for a non-square window
-aa_dy,-2.88,mm,calculated,v1.2 pending regeneration: active-area centre minus module centre with the FPC edge up (border 2.95 vs 8.71)
+aa_dy,0,mm,design,Active-area centre minus module centre (y); 0 for symmetric estimates; P40 override in candidates.csv
 win_cy,=panel_cy + aa_dy,mm,derived,v1.2 pending regeneration: window centre y (target 0..+1.0 above face centre)
 bt1_x0,-50.0,mm,design,v1.2: BT1 lying flat along x on the main board back face (dia 12.5 x 30)
 bt1_x1,-20.0,mm,design,v1.2: BT1 x max
@@ -126,6 +127,7 @@ nest_margin,3.0,mm,design,Coverage margin beyond the Nest outline (per side)
 fdm_min_wall,1.2,mm,design,Prototype process minimum wall
 fdm_min_slot,1.5,mm,design,Prototype process minimum slot
 window,=panel_aa + 2*window_margin,mm,derived,Viewing window (square)
+window_h,=panel_aa_h + 2*window_margin,mm,derived,v1.7: viewing window height (window is the width)
 lip,=(min(panel_ctp_w; panel_ctp_h) - window)/2,mm,derived,Bezel lip over the cover glass border
 inner_w_need,=panel_ctp_w + 2*pocket_clr + 2*side_band_min,mm,derived,Inner width needed by the panel
 inner_h_need,=top_band_h + panel_ctp_h + 2*pocket_clr + baffle_t + chin_min,mm,derived,Inner height needed by the stack
@@ -189,3 +191,6 @@ x1c_v0_tested_t,3.3,mm,datasheet,v1.7: Bambu PC FR UL 94-2023 V-0 lab report (CT
 x1c_anneal_t,90,degC,design,v1.7: anneal 85-100 C per Bambu TDS; 90 C 6 h on a fixture (to be tuned by F12)
 x1c_anneal_h,6,h,design,v1.7: anneal time (TDS 6-12 h)
 x1c_xy_comp,0.6,%,est,v1.7: XY scale compensation for PC FR shrink incl. anneal; set from coupon F11
+optd_pocket_t,1.0,mm,design,v1.7 O31 ruling: plate pocket depth under the can (floor 2.0 = plate_t - 1.0; lid to floor air 2.2)
+optd_front_pad_t,0.8,mm,design,v1.7 O31 ruling: front wall thickened inward above the panel pocket within 15 mm of the can (1.2 + 0.8 = 2.0)
+optd_near_mm,15,mm,requirement,v1.7 O31 ruling: walls within this distance of the can are >= 2.0 mm or as thick as geometry allows
