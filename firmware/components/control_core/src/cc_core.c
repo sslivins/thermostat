@@ -362,6 +362,7 @@ void cc_core_init(cc_core_t *c, const cc_hal_t *hal, const cc_cfg_t *cfg, const 
   c->lost_at = c->ac_clear_since = c->low_since = c->xcheck_lost_since = CC_NEVER;
   c->acs_bad_since = c->pf_bad_since = CC_NEVER;
   c->ac_unconf_since = CC_NEVER;
+  c->pfb_dis_since = c->ll_ok_since = CC_NEVER;
   c->unqual_since = c->qual_since = CC_NEVER;
   c->lg_kick_hold_at = CC_NEVER;
   c->last_window_t_start = CC_NEVER;
@@ -676,6 +677,7 @@ void cc_core_installer_clear(cc_core_t *c) {
   c->f_ac_incons = false; /* Q-FW-45: a reading still low starts a fresh hold */
   c->ac_unconf_since = CC_NEVER;
   c->ac_hold = false;
+  c->pfb_dis_since = CC_NEVER; /* Q-FW-49: a disagreement still present starts a fresh bound */
   c->g_excl_fault = false;
   for (int i = 0; i < CC_NCH; i++) {
     cc_chan_t *h = &c->ch[i];
@@ -702,7 +704,10 @@ void cc_core_installer_clear(cc_core_t *c) {
 static void power_step(cc_core_t *c, const cc_in_t *in, cc_ms_t dt) {
   const cc_status_t *st = &in->st;
   const bool xcheck = c->have_frame && c->frame.ac_xcheck_lost;
-  c->ac_loss = (in->status_ok && st->ac_fail) || xcheck;
+  /* Q-FW-49: PFB_OK = 0 confirms a loss like AC_FAIL (Q-FW-45: "AC_FAIL or
+   * PFB confirms"); the frame cross-check stays a loss source (round 2 F2). */
+  const bool pfb_lost = in->status_ok && !st->pfb_ok;
+  c->ac_loss = (in->status_ok && st->ac_fail) || pfb_lost || xcheck;
   /* AC_FAIL read clear (finding 8): the `ac_return` close prerequisite
    * (AC_FAIL clear >= 1 s) for every ARM loss, not only after `lost`. */
   if (in->status_ok && !c->ac_loss) {
@@ -710,16 +715,63 @@ static void power_step(cc_core_t *c, const cc_in_t *in, cc_ms_t dt) {
   } else {
     c->acf_clear_since = CC_NEVER;
   }
-  /* F_HOLD_TIMER (E6): HOLD_TRIP with accumulated AC_FAIL well under 1.30 s (Q-FW-10). */
-  if (in->status_ok && st->ac_fail) c->acf_accum_ms += dt;
+  /* F_HOLD_TIMER (E6): HOLD_TRIP with accumulated loss time well under
+   * 1.30 s (Q-FW-10). Q-FW-49: HOLD_TRIP integrates a PFB-only loss too, so
+   * PFB_OK = 0 accumulates like AC_FAIL (a PFB-only loss is not a timer fault). */
+  if (in->status_ok && (st->ac_fail || !st->pfb_ok)) c->acf_accum_ms += dt;
   if (in->status_ok && st->hold_trip && c->acf_accum_ms < CC_HOLD_TIMER_MIN_MS && !c->f_hold_timer) {
     c->f_hold_timer = true;
     logev(c, CC_LOG_FAULT, 60, -1);
   }
-  /* Detector cross-checks (E6). */
+  /* Q-FW-45 (lead ruling): v_ac below the no-AC threshold with AC_FAIL
+   * clear is missing evidence, not an output fault. Hold the output state
+   * (no P5 latch, no fan-rule stop) for at most the PFB bound. A loss
+   * confirmed meanwhile (AC_FAIL, PFB_OK = 0 or the frame cross-check)
+   * takes the LOST path below; a recovered reading ends the hold; still low
+   * with AC_FAIL clear when one more step would pass the bound latches
+   * F_AC_INCONS (outputs safe through the E6 master-gate path): the hold is
+   * whole steps, never longer than CC_AC_UNCONF_MAX_MS (round 5 ruling). A
+   * failed status read is no evidence either way: the timer keeps running. */
+  if (c->ac_loss || (c->power != CC_POWER_OK && c->power != CC_POWER_LOW)) {
+    c->ac_unconf_since = CC_NEVER;
+  } else if (in->status_ok) {
+    if (!st->ac_fail && in->v_ac < CC_V_AC_NO_AC) {
+      if (c->ac_unconf_since == CC_NEVER) c->ac_unconf_since = c->now;
+    } else {
+      c->ac_unconf_since = CC_NEVER;
+    }
+  }
+  if (c->ac_unconf_since != CC_NEVER && !c->f_ac_incons &&
+      c->now - c->ac_unconf_since + CC_CTRL_STEP_MS > CC_AC_UNCONF_MAX_MS) {
+    c->f_ac_incons = true;
+    logev(c, CC_LOG_FAULT, 62, -1);
+  }
+  c->ac_hold = c->ac_unconf_since != CC_NEVER && !c->f_ac_incons;
+  /* Q-FW-49: PFB_OK and the frame cross-check disagree (either way) for
+   * longer than the PFB bound: F_AC_INCONS. Only with both sources read this
+   * step; a failed read or no frame keeps the timer (no evidence). */
+  if (c->power == CC_POWER_DC_INJECTED) {
+    c->pfb_dis_since = CC_NEVER;
+  } else if (in->status_ok && c->have_frame) {
+    if (pfb_lost != xcheck) {
+      if (c->pfb_dis_since == CC_NEVER) c->pfb_dis_since = c->now;
+    } else {
+      c->pfb_dis_since = CC_NEVER;
+    }
+  }
+  if (c->pfb_dis_since != CC_NEVER && !c->f_ac_incons && c->now - c->pfb_dis_since > CC_PFB_XCHECK_MAX_MS) {
+    c->f_ac_incons = true;
+    logev(c, CC_LOG_FAULT, 63, -1);
+  }
+  /* Detector cross-checks (E6). Q-FW-47 (lead ruling): while the Q-FW-45
+   * hold runs, and after it latched F_AC_INCONS with the reading still low,
+   * the low-reading clauses (V_AC < 15 V, cross-check lost, AC_FAIL clear)
+   * are suspended: F_AC_INCONS is the only outcome of an unconfirmed low
+   * reading, and 14.5-15 VAC is a legal low-line band. */
   if (in->status_ok) {
-    const bool bad = (st->ac_fail && in->v_ac >= CC_V_AC_SENSE_HI) || (!st->ac_fail && in->v_ac < CC_V_AC_SENSE_LO) ||
-                     (xcheck && !st->ac_fail);
+    const bool unconf = c->ac_unconf_since != CC_NEVER;
+    const bool bad = (st->ac_fail && in->v_ac >= CC_V_AC_SENSE_HI) ||
+                     (!unconf && !st->ac_fail && in->v_ac < CC_V_AC_SENSE_LO) || (!unconf && xcheck && !st->ac_fail);
     const bool pbad = (st->pf && in->v_bus >= CC_V_BUS_SENSE_HI) || (!st->pf && in->v_bus < CC_V_BUS_SENSE_LO);
     if (bad) {
       if (c->acs_bad_since == CC_NEVER) c->acs_bad_since = c->now;
@@ -741,28 +793,17 @@ static void power_step(cc_core_t *c, const cc_in_t *in, cc_ms_t dt) {
       logev(c, CC_LOG_FAULT, 51, -1);
     }
   }
-  /* Q-FW-45 (lead ruling): v_ac below the no-AC threshold with AC_FAIL
-   * clear is missing evidence, not an output fault. Hold the output state
-   * (no P5 latch, no fan-rule stop) for at most the PFB bound. A loss
-   * confirmed meanwhile (AC_FAIL, or the frame cross-check that stands in
-   * for PFB) takes the LOST path below; a recovered reading ends the hold;
-   * still low beyond the bound with AC_FAIL clear latches F_AC_INCONS
-   * (outputs safe through the E6 master-gate path). A failed status read is
-   * no evidence either way: the timer keeps running. */
-  if (c->ac_loss || (c->power != CC_POWER_OK && c->power != CC_POWER_LOW)) {
-    c->ac_unconf_since = CC_NEVER;
-  } else if (in->status_ok) {
-    if (!st->ac_fail && in->v_ac < CC_V_AC_NO_AC) {
-      if (c->ac_unconf_since == CC_NEVER) c->ac_unconf_since = c->now;
-    } else {
-      c->ac_unconf_since = CC_NEVER;
-    }
+  /* Q-FW-48: the line above V_LL (V_bus over the band top) with no loss,
+   * continuously, releases the retry of an inconclusive proof after 10 s. */
+  if (in->v_bus > CC_V_BUS_LL_TOP && !c->ac_loss && in->status_ok && in->v_ac >= CC_V_AC_NO_AC) {
+    if (c->ll_ok_since == CC_NEVER) c->ll_ok_since = c->now;
+  } else {
+    c->ll_ok_since = CC_NEVER;
   }
-  if (c->ac_unconf_since != CC_NEVER && !c->f_ac_incons && c->now - c->ac_unconf_since > CC_AC_UNCONF_MAX_MS) {
-    c->f_ac_incons = true;
-    logev(c, CC_LOG_FAULT, 62, -1);
+  if (c->ll_wait && c->ll_ok_since != CC_NEVER && c->now - c->ll_ok_since >= CC_LL_RETRY_MS) {
+    c->ll_wait = false;
+    logev(c, CC_LOG_PROBE_RAW, 331, 0);
   }
-  c->ac_hold = c->ac_unconf_since != CC_NEVER && !c->f_ac_incons;
 
   if (c->power == CC_POWER_DC_INJECTED) return;
 
@@ -1555,6 +1596,7 @@ static void persist_e11(cc_core_t *c, cc_cause_t cause) {
 
 static void proof_nonpass(cc_core_t *c, cc_cause_t cause) {
   m_write(c, false);
+  c->inconcl_run = 0; /* Q-FW-48: a conclusive outcome ends the inconclusive run */
   c->gate.proof_hold = 1;
   c->gate.ph_cause = (uint8_t)cause;
   if (c->gate.ph_auto_lift_op >= 0 && cc_core_op_time(c) - c->gate.ph_auto_lift_op < CC_OP_DAY_MS)
@@ -1585,6 +1627,37 @@ static void proof_end_other(cc_core_t *c) {
   c->cl = CC_CL_IDLE;
 }
 
+/* Q-FW-48 (lead ruling): a proof that sees V_AC below NO_AC after its
+ * blanking is inconclusive, not failed. REQ_M low (outputs safe); the
+ * attempt is not counted: proof_resv is erased and read back, no
+ * proof_hold, the epoch's one failed proof is not used. If the erase fails
+ * the record stays and is read as an interrupted proof later (E8, the
+ * conservative reading). The same close retries once V_bus has been above
+ * V_LL for 10 s; three consecutive inconclusive proofs raise the low-line
+ * advisory (not an output fault). Y1 min-off runs from now, as after any
+ * proof abort (§3.7 conservative). */
+static void proof_inconclusive(cc_core_t *c) {
+  m_write(c, false);
+  if (core_rec_erase(c, CC_KEY_PROOF_RESV) == CC_PR_OK) {
+    if (c->proof_attempt > 0) c->proof_attempt--;
+  } else {
+    c->e8_nvs = true;
+    logev(c, CC_LOG_FAULT, 8, -1);
+  }
+  c->ch[CC_Y1].origin = c->now;
+  c->ch[CC_Y1].mo_cause = CC_MO_FAULT;
+  c->master = CC_M_OPEN;
+  c->open_reason = CC_MOPEN_AC_LOSS;
+  c->cl = CC_CL_IDLE;
+  c->ll_wait = true;
+  c->inconcl_run++;
+  logev(c, CC_LOG_PROOF_ROW, 120, (int32_t)c->inconcl_run);
+  if (c->inconcl_run >= CC_INCONCL_ADVISORY_N && !c->adv_low_line) {
+    c->adv_low_line = true;
+    logev(c, CC_LOG_INFO, 120, (int32_t)c->inconcl_run);
+  }
+}
+
 static void probe_step(cc_core_t *c, const cc_in_t *in, bool new_window);
 static void proof_step(cc_core_t *c, const cc_in_t *in, bool new_window);
 static void probe_fail(cc_core_t *c);
@@ -1611,13 +1684,14 @@ static bool close_type_prereq(const cc_core_t *c, const cc_in_t *in) {
  * master_open, close type permitted for K), BOOT_HOLD elapsed and the close
  * type's own prerequisite (ac_return: V_AC >= 19.2 VAC with power ok). */
 static bool close_gates_ok(const cc_core_t *c, const cc_in_t *in, const cc_status_t *st) {
-  if (!st->arm || st->ac_fail || st->lockout_both || st->hold_trip) return false;
+  if (!st->arm || st->ac_fail || !st->pfb_ok || st->lockout_both || st->hold_trip) return false;
   if (!in->status_ok || in->st.lockout_both || in->st.hold_trip) return false;
   if (c->ac_loss || in->v_ac < CC_V_AC_NO_AC) return false;
   if (c->power == CC_POWER_LOST || c->power == CC_POWER_SHUTDOWN) return false;
   if (e5e6(c) || row3(c) || c->gate.proof_hold || c->gate.master_open) return false;
   if (!type_permitted_for_k(c, c->ctype)) return false;
   if (c->now - c->boot_ms < CC_BOOT_HOLD_MS) return false;
+  if (c->ll_wait) return false; /* Q-FW-48 */
   if (!c->readback_ok) return false;
   return close_type_prereq(c, in);
 }
@@ -1851,6 +1925,12 @@ static void master_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
    * every close type, whatever selected it (a configuration stop, an ARM
    * loss, heat_on_master). */
   if (c->now - c->boot_ms < CC_BOOT_HOLD_MS) {
+    c->master = CC_M_OPEN;
+    return;
+  }
+  /* Q-FW-48: after an inconclusive proof no close starts until the line has
+   * been above V_LL for 10 s */
+  if (c->ll_wait) {
     c->master = CC_M_OPEN;
     return;
   }
@@ -2228,9 +2308,10 @@ static void proof_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
     proof_nonpass(c, CC_CAUSE_INCOMPLETE);
     return;
   }
-  /* round 2 F3 (§2.3.2 step 5): NO_AC beyond the proof's own blanking is p1 */
+  /* round 2 F3 (§2.3.2 step 5) and Q-FW-48: NO_AC beyond the proof's own
+   * blanking ends the proof as inconclusive (not counted, retried) */
   if (c->now - c->cl_t0 >= t_blank(c) && in->v_ac < CC_V_AC_NO_AC) {
-    proof_nonpass(c, CC_CAUSE_ABORT);
+    proof_inconclusive(c);
     return;
   }
   if (new_window && c->frame.t_start >= c->cl_t0 + t_blank(c)) {
@@ -2303,6 +2384,8 @@ static void proof_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
     c->master = c->ctype == CC_CT_HEAT_ON_MASTER ? CC_M_CLOSED_HOM : CC_M_CLOSED;
     c->hom_closed = c->master == CC_M_CLOSED_HOM;
     c->qm_closed_this_boot = true;
+    c->inconcl_run = 0; /* Q-FW-48: a conclusive proof ends the run and the advisory */
+    c->adv_low_line = false;
     c->cl = CC_CL_IDLE;
     c->pending_recheck = c->pending_installer = c->pending_released = false;
     c->trust_wait = false;

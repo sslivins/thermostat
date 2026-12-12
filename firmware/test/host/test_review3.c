@@ -1032,12 +1032,15 @@ static cc_ms_t q45_hold_to_latch(bool driven, float v) {
     TEST_ASSERT_NOT_EQUAL(CC_R_FAN_FAULT, C->ch[CC_Y1].reason);
     TEST_ASSERT_EQUAL(CC_CALL_CALLING, C->ch[CC_Y1].call);
     q45_no_output_fault();
-    if (v >= CC_V_AC_SENSE_LO) TEST_ASSERT_FALSE(C->f_ac_sense);
+    /* Q-FW-47: the F_AC_SENSE dwell is suspended inside the hold, also in
+     * the legal 14.5-15 VAC low-line band */
+    TEST_ASSERT_FALSE(C->f_ac_sense);
   }
   TEST_ASSERT_TRUE_MESSAGE(t_latch != CC_NEVER, "F_AC_INCONS latched");
-  /* first step beyond the bound: never inside it, at most one step after */
-  TEST_ASSERT_TRUE(t_latch - since > CC_AC_UNCONF_MAX_MS);
-  TEST_ASSERT_TRUE(t_latch - since <= CC_AC_UNCONF_MAX_MS + 100 /* one step */);
+  /* round 5 ruling: the hold never exceeds the PFB bound; it is whole steps
+   * (the latch comes when one more step would pass it: 1600 ms at 100 ms) */
+  TEST_ASSERT_TRUE(t_latch - since <= CC_AC_UNCONF_MAX_MS);
+  TEST_ASSERT_TRUE(t_latch - since + CC_CTRL_STEP_MS > CC_AC_UNCONF_MAX_MS);
   TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_FAULT, 62));
   /* outputs safe at the latch step: master open, every request low */
   TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
@@ -1050,6 +1053,10 @@ static cc_ms_t q45_hold_to_latch(bool driven, float v) {
   /* stays safe while the inconsistency lasts: no re-close */
   sim_run_ms(&S, 5 * MIN_MS);
   TEST_ASSERT_TRUE(C->f_ac_incons);
+  /* Q-FW-47: F_AC_INCONS is the only outcome; the low reading after the
+   * latch does not add F_AC_SENSE either */
+  TEST_ASSERT_FALSE(C->f_ac_sense);
+  TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_FAULT, 61));
   TEST_ASSERT_EQUAL_UINT(m0, S.hw.m_rises);
   TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
   q45_no_output_fault();
@@ -1072,28 +1079,15 @@ static void test_q45_driven_fan_held_then_incons(void) {
   q45_hold_to_latch(true, 15.5f);
   q45_installer_clears();
 }
-/* below SENSE_LO the §2.4 detector cross-check (F_AC_SENSE, > 1 s dwell,
- * spec constant) latches inside the 1.666 s bound: also a sensing fault,
- * outputs safe, no output fault (raised with the lead as Q-FW-47) */
-static void test_q45_below_sense_lo_f_ac_sense_inside_bound(void) {
-  cool_drv_g_y1_on();
-  S.w.v_ac = 14.5f;
-  const cc_ms_t t0 = S.now;
-  cc_ms_t t_sense = CC_NEVER;
-  for (int i = 0; i < 20; i++) {
-    sim_step(&S);
-    if (C->f_ac_sense && t_sense == CC_NEVER) t_sense = S.now;
-    if (t_sense == CC_NEVER) {
-      TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_Y1]);
-      TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_G]);
-    }
-    q45_no_output_fault();
-  }
-  TEST_ASSERT_TRUE(t_sense != CC_NEVER && t_sense - t0 > CC_AC_SENSE_DWELL_MS);
-  TEST_ASSERT_TRUE(t_sense - t0 <= CC_AC_UNCONF_MAX_MS);
-  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
-  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_Y1]);
+/* Q-FW-47 (lead ruling): below SENSE_LO, in the legal 14.5-15 VAC low-line
+ * band, the F_AC_SENSE dwell is suspended during the hold: the hold runs to
+ * the bound and F_AC_INCONS is the only outcome (replaces the round-5
+ * test that showed F_AC_SENSE latching inside the bound) */
+static void test_q47_legal_low_band_holds_to_incons_only(void) {
+  q45_hold_to_latch(true, 14.5f);
+  q45_installer_clears();
 }
+static void test_q47_below_sense_lo_undriven(void) { q45_hold_to_latch(false, 14.8f); }
 /* recovery inside the bound resumes: no stop, no latch; a later dip gets a
  * fresh bound (the timer restarted at the recovery) */
 static void test_q45_recovery_inside_bound_resumes(void) {
@@ -1156,7 +1150,7 @@ static void test_q45_status_fail_does_not_restart_bound(void) {
     if (C->f_ac_incons) t_latch = S.now;
   }
   TEST_ASSERT_TRUE(t_latch != CC_NEVER);
-  TEST_ASSERT_TRUE(t_latch - since <= CC_AC_UNCONF_MAX_MS + 100 /* one step */);
+  TEST_ASSERT_TRUE(t_latch - since <= CC_AC_UNCONF_MAX_MS);
 }
 /* control: inside a genuine switching blank an unconfirmed fan does not stop
  * Y1; once the blank ends with the fan still unconfirmed (status read fails),
@@ -1625,6 +1619,218 @@ static void test_r3_f9_v0_conservative_any_phase(void) {
   TEST_ASSERT_TRUE(checked >= 40);
 }
 
+/* ================================================================ */
+/* Q-FW-48 (lead ruling): a proof with V_AC below NO_AC after its blank is
+ * inconclusive, not failed: outputs safe, the attempt not counted, the
+ * epoch's one failed proof not used; retry once the line has been above
+ * V_LL for 10 s; three consecutive inconclusive proofs raise the low-line
+ * advisory (not an output fault); a conclusive outcome ends the run. */
+
+static void q48_dip_in_proof(void) {
+  TEST_ASSERT_TRUE(run_until_d(15 * MIN_MS, p_proving, "q48 proving"));
+  S.w.v_ac = 15.5f; /* NO_AC, AC_FAIL clear: inside the Q-FW-45 hold */
+  sim_run_ms(&S, 500);
+  S.w.v_ac = 24.0f;
+}
+static void q48_no_output_fault(void) {
+  TEST_ASSERT_EQUAL_UINT8(0, C->gate.proof_hold);
+  TEST_ASSERT_FALSE(C->last_proof_failed_epoch);
+  TEST_ASSERT_FALSE(C->f_ac_incons);
+  TEST_ASSERT_FALSE(C->f_ac_sense);
+  TEST_ASSERT_FALSE(C->e8_nvs);
+  TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_FAULT, 62));
+}
+
+static void test_q48_inconclusive_not_counted(void) {
+  sim_init(&S, true, false, true, CC_PROFILE_DIRECT);
+  TEST_ASSERT_TRUE(run_until_d(5 * MIN_MS, p_proving, "q48 proving"));
+  const uint32_t a0 = C->proof_attempt;
+  const uint32_t ep0 = C->epoch;
+  TEST_ASSERT_TRUE(a0 >= 1);
+  S.w.v_ac = 15.5f;
+  sim_run_ms(&S, 500);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_Y1]);
+  TEST_ASSERT_EQUAL(CC_M_OPEN, C->master);
+  TEST_ASSERT_EQUAL_UINT32(a0 - 1, C->proof_attempt); /* not counted */
+  TEST_ASSERT_EQUAL_UINT32(ep0, C->epoch);
+  TEST_ASSERT_FALSE(sim_resv_present(&S)); /* erased: no interrupted proof at a reboot */
+  TEST_ASSERT_TRUE(C->ll_wait);
+  TEST_ASSERT_EQUAL_UINT(1, C->inconcl_run);
+  TEST_ASSERT_FALSE(cc_core_low_line_advisory(C));
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_PROOF_ROW, 120));
+  q48_no_output_fault();
+}
+
+/* A reboot after an inconclusive proof finds no reservation: no
+ * interrupted-proof outcome is charged to it. */
+static void test_q48_reboot_after_inconclusive_no_charge(void) {
+  sim_init(&S, true, false, true, CC_PROFILE_DIRECT);
+  q48_dip_in_proof();
+  TEST_ASSERT_TRUE(C->ll_wait);
+  sim_reboot(&S, true);
+  sim_run_ms(&S, 2000);
+  TEST_ASSERT_EQUAL_UINT8(0, C->gate.proof_hold);
+  TEST_ASSERT_FALSE(C->last_proof_failed_epoch);
+}
+
+/* the retry waits for 10 s continuously above V_LL (V_bus above the band
+ * top), not before, and then closes */
+static void test_q48_retry_after_10s_above_vll(void) {
+  sim_init(&S, true, false, true, CC_PROFILE_DIRECT);
+  TEST_ASSERT_TRUE(run_until_d(5 * MIN_MS, p_proving, "q48 proving"));
+  S.w.v_ac = 15.5f;
+  S.w.v_bus = 18.0f; /* inside the V_LL band */
+  sim_run_ms(&S, 500);
+  S.w.v_ac = 24.0f;
+  TEST_ASSERT_TRUE(C->ll_wait);
+  const unsigned m0 = S.hw.m_rises;
+  sim_run_ms(&S, 3 * MIN_MS);
+  TEST_ASSERT_EQUAL_UINT(m0, S.hw.m_rises); /* never above V_LL: no retry */
+  TEST_ASSERT_TRUE(C->ll_wait);
+  TEST_ASSERT_EQUAL(CC_M_OPEN, C->master);
+  /* above V_LL, interrupted once at 6 s: the 10 s restart from the dip */
+  S.w.v_bus = 30.0f;
+  sim_run_ms(&S, 6000);
+  S.w.v_bus = 18.0f;
+  sim_step(&S);
+  S.w.v_bus = 30.0f;
+  const cc_ms_t t_ok = S.now;
+  cc_ms_t t_rise = CC_NEVER;
+  for (int i = 0; i < 1200 && t_rise == CC_NEVER; i++) {
+    sim_step(&S);
+    if (S.hw.m_rises > m0) t_rise = S.now;
+  }
+  TEST_ASSERT_TRUE_MESSAGE(t_rise != CC_NEVER, "retried");
+  TEST_ASSERT_TRUE(t_rise - t_ok >= CC_LL_RETRY_MS);
+  TEST_ASSERT_FALSE(C->ll_wait);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_PROBE_RAW, 331));
+  TEST_ASSERT_TRUE(run_until_d(2 * MIN_MS, p_closed, "q48 retry closes"));
+  TEST_ASSERT_EQUAL_UINT(0, C->inconcl_run);
+  q48_no_output_fault();
+}
+
+/* three consecutive inconclusive proofs: advisory, no output fault; a pass
+ * clears it */
+static void test_q48_three_inconclusive_advisory(void) {
+  sim_init(&S, true, false, true, CC_PROFILE_DIRECT);
+  for (unsigned n = 1; n <= 3; n++) {
+    q48_dip_in_proof();
+    TEST_ASSERT_EQUAL_UINT(n, C->inconcl_run);
+    TEST_ASSERT_EQUAL(n >= CC_INCONCL_ADVISORY_N, cc_core_low_line_advisory(C));
+    TEST_ASSERT_EQUAL(n >= CC_INCONCL_ADVISORY_N, sim_log_has(&S, CC_LOG_INFO, 120));
+    q48_no_output_fault();
+  }
+  TEST_ASSERT_TRUE(run_until_d(5 * MIN_MS, p_closed, "q48 pass"));
+  TEST_ASSERT_FALSE(cc_core_low_line_advisory(C));
+  TEST_ASSERT_EQUAL_UINT(0, C->inconcl_run);
+  q48_no_output_fault();
+}
+
+/* a failed proof between inconclusive ones ends the run (consecutive) */
+static void test_q48_failed_proof_resets_run(void) {
+  sim_init(&S, true, false, true, CC_PROFILE_DIRECT);
+  q48_dip_in_proof();
+  q48_dip_in_proof();
+  TEST_ASSERT_EQUAL_UINT(2, C->inconcl_run);
+  TEST_ASSERT_TRUE(run_until_d(5 * MIN_MS, p_proving, "q48 proving 3"));
+  S.w.force_amb[CC_T_RHSW] = true; /* a conclusive non-pass */
+  sim_run_ms(&S, 400);
+  S.w.force_amb[CC_T_RHSW] = false;
+  TEST_ASSERT_EQUAL_UINT8(1, C->gate.proof_hold);
+  TEST_ASSERT_EQUAL_UINT(0, C->inconcl_run);
+  TEST_ASSERT_FALSE(cc_core_low_line_advisory(C));
+}
+
+/* the erase of an inconclusive proof's reservation fails: E8, the record
+ * stays (read as an interrupted proof later: the conservative reading) */
+static void test_q48_erase_fail_e8(void) {
+  sim_init(&S, true, false, true, CC_PROFILE_DIRECT);
+  TEST_ASSERT_TRUE(run_until_d(5 * MIN_MS, p_proving, "q48 proving"));
+  S.hw.fail_erases = 1000;
+  S.w.v_ac = 15.5f;
+  sim_run_ms(&S, 500);
+  TEST_ASSERT_TRUE(C->e8_nvs);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_FAULT, 8));
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
+  TEST_ASSERT_TRUE(sim_resv_present(&S));
+}
+
+/* ================================================================ */
+/* Q-FW-49 (lead ruling): PFB_OK is a HAL status bit; the frame AC
+ * cross-check is a second source; disagreement beyond the PFB bound is a
+ * sensing-inconsistency fault (F_AC_INCONS, FAULT 63). */
+
+static void q49_disagree(bool pfb_side) {
+  cool_drv_g_y1_on();
+  if (pfb_side) S.w.pfb_false_loss = true;
+  else S.w.xcheck_false_loss = true;
+  const cc_ms_t t0 = S.now;
+  sim_step(&S);
+  /* either source alone confirms a loss: LOST path at once */
+  TEST_ASSERT_EQUAL(CC_POWER_LOST, C->power);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_Y1]);
+  cc_ms_t t_latch = CC_NEVER;
+  for (int i = 0; i < 40 && t_latch == CC_NEVER; i++) {
+    if (C->f_ac_incons) t_latch = S.now;
+    else sim_step(&S);
+  }
+  TEST_ASSERT_TRUE_MESSAGE(t_latch != CC_NEVER, "F_AC_INCONS");
+  TEST_ASSERT_TRUE(t_latch - t0 > CC_PFB_XCHECK_MAX_MS);
+  TEST_ASSERT_TRUE(t_latch - t0 <= CC_PFB_XCHECK_MAX_MS + 2 * CC_CTRL_STEP_MS);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_FAULT, 63));
+  TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_FAULT, 62));
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
+  /* clearing the injection does not lift it: installer-only */
+  S.w.pfb_false_loss = S.w.xcheck_false_loss = false;
+  sim_run_ms(&S, 5 * MIN_MS);
+  TEST_ASSERT_TRUE(C->f_ac_incons);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
+}
+static void test_q49_pfb_false_loss_incons(void) { q49_disagree(true); }
+static void test_q49_xcheck_false_loss_incons(void) { q49_disagree(false); }
+
+/* a genuine loss: both sources agree, no inconsistency */
+static void test_q49_real_loss_agrees(void) {
+  cool_drv_g_y1_on();
+  S.w.ac_fail = true;
+  sim_run_ms(&S, 3000);
+  S.w.ac_fail = false;
+  sim_run_ms(&S, 3000);
+  TEST_ASSERT_FALSE(C->f_ac_incons);
+  TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_FAULT, 63));
+}
+
+/* a stuck AC_FAIL detector: PFB_OK = 0 confirms the loss, and the HOLD_TRIP
+ * it causes is not an F_HOLD_TIMER fault (PFB time accumulates) */
+static void test_q49_pfb_confirms_stuck_detector(void) {
+  cool_drv_g_y1_on();
+  S.w.detector_stuck = true;
+  S.w.ac_fail = true;
+  sim_step(&S);
+  TEST_ASSERT_EQUAL(CC_POWER_LOST, C->power);
+  sim_run_ms(&S, 2000);
+  TEST_ASSERT_TRUE(S.hw.hold_trip);
+  TEST_ASSERT_FALSE(C->f_hold_timer);
+  TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_FAULT, 60));
+  TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_FAULT, 63));
+}
+
+/* PFB_OK stuck at 1 with a real loss: AC_FAIL and the cross-check confirm
+ * the loss; the disagreement latches F_AC_INCONS */
+static void test_q49_pfb_stuck_ok_incons(void) {
+  cool_drv_g_y1_on();
+  S.w.pfb_stuck_ok = true;
+  S.w.ac_fail = true;
+  sim_step(&S);
+  TEST_ASSERT_EQUAL(CC_POWER_LOST, C->power);
+  sim_run_ms(&S, 1000);
+  TEST_ASSERT_FALSE(C->f_ac_incons); /* inside the bound */
+  sim_run_ms(&S, 1000);
+  TEST_ASSERT_TRUE(C->f_ac_incons);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_FAULT, 63));
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_r3_f1_kick_control);
@@ -1668,7 +1874,8 @@ int main(void) {
   RUN_TEST(test_r4_f4_undriven_fan_unconfirmed_in_real_blank);
   RUN_TEST(test_q45_undriven_fan_held_then_incons);
   RUN_TEST(test_q45_driven_fan_held_then_incons);
-  RUN_TEST(test_q45_below_sense_lo_f_ac_sense_inside_bound);
+  RUN_TEST(test_q47_legal_low_band_holds_to_incons_only);
+  RUN_TEST(test_q47_below_sense_lo_undriven);
   RUN_TEST(test_q45_recovery_inside_bound_resumes);
   RUN_TEST(test_q45_confirmed_loss_takes_lost_path);
   RUN_TEST(test_q45_status_fail_does_not_restart_bound);
@@ -1687,5 +1894,16 @@ int main(void) {
   RUN_TEST(test_r3_f9_newest_not_at_edge);
   RUN_TEST(test_r3_f9_gap_in_window);
   RUN_TEST(test_r3_f9_v0_conservative_any_phase);
+  RUN_TEST(test_q48_inconclusive_not_counted);
+  RUN_TEST(test_q48_reboot_after_inconclusive_no_charge);
+  RUN_TEST(test_q48_retry_after_10s_above_vll);
+  RUN_TEST(test_q48_three_inconclusive_advisory);
+  RUN_TEST(test_q48_failed_proof_resets_run);
+  RUN_TEST(test_q48_erase_fail_e8);
+  RUN_TEST(test_q49_pfb_false_loss_incons);
+  RUN_TEST(test_q49_xcheck_false_loss_incons);
+  RUN_TEST(test_q49_real_loss_agrees);
+  RUN_TEST(test_q49_pfb_confirms_stuck_detector);
+  RUN_TEST(test_q49_pfb_stuck_ok_incons);
   return UNITY_END();
 }

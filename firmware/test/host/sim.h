@@ -27,6 +27,11 @@ typedef struct {
   bool gap_stuck;         /* the GAP latch ignores CLR_GAP (finding 5 test) */
   bool detector_stuck;    /* FM15: AC lost but AC_FAIL stuck at 0 */
   float v_ac;
+  float v_bus;            /* V_bus with AC present (Q-FW-48 retry gate) */
+  /* Q-FW-49: PFB backup detector injections */
+  bool pfb_stuck_ok;      /* PFB_OK reads 1 whatever the AC */
+  bool pfb_false_loss;    /* PFB_OK reads 0 with AC present */
+  bool xcheck_false_loss; /* the frame cross-check reports a loss with AC present */
   /* sense fault injection */
   bool force_amb[CC_NTERM];
   bool force_rho;

@@ -224,7 +224,9 @@ static void test_r2_f3_m_high_sweep(void) {
       for (unsigned d = 0; d < 3; d++) m_high_bound(hz[a], delay[b], phase[d]);
 }
 
-/* NO_AC on V_AC after the blank is p1: abort, not a pass. */
+/* NO_AC on V_AC after the blank is p1: never a pass. Q-FW-48 (lead
+ * ruling): the proof is inconclusive, not failed: outputs safe, no
+ * proof_hold, the attempt not counted. */
 static void test_r2_f3_no_ac_after_blank_aborts(void) {
   sim_init(&S, true, false, true, CC_PROFILE_DIRECT);
   TEST_ASSERT_TRUE(sim_run_until(&S, 3 * MIN_MS, p_proving));
@@ -232,12 +234,13 @@ static void test_r2_f3_no_ac_after_blank_aborts(void) {
   sim_run_ms(&S, 500);
   TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
   TEST_ASSERT_NOT_EQUAL(CC_M_CLOSED, C->master);
-  TEST_ASSERT_EQUAL_UINT8(1, C->gate.proof_hold);
-  TEST_ASSERT_EQUAL_UINT8(CC_CAUSE_ABORT, C->gate.ph_cause);
+  TEST_ASSERT_EQUAL_UINT8(0, C->gate.proof_hold);
+  TEST_ASSERT_TRUE(C->ll_wait);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_PROOF_ROW, 120));
 }
 
 /* NO_AC after the blank with no proof window at all (the proof table never
- * runs): still p1 / abort, not an incomplete proof at T_PROOF. */
+ * runs): still p1 / inconclusive, not an incomplete proof at T_PROOF. */
 static void test_r2_f3_no_ac_no_window_aborts(void) {
   sim_init(&S, true, false, true, CC_PROFILE_DIRECT);
   TEST_ASSERT_TRUE(sim_run_until(&S, 3 * MIN_MS, p_proving));
@@ -245,8 +248,8 @@ static void test_r2_f3_no_ac_no_window_aborts(void) {
   S.w.no_frames = true;
   sim_run_ms(&S, 500);
   TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
-  TEST_ASSERT_EQUAL_UINT8(1, C->gate.proof_hold);
-  TEST_ASSERT_EQUAL_UINT8(CC_CAUSE_ABORT, C->gate.ph_cause);
+  TEST_ASSERT_EQUAL_UINT8(0, C->gate.proof_hold);
+  TEST_ASSERT_TRUE(C->ll_wait);
 }
 
 /* Round 2 F3 / round 1 F3 layer: the wd_off latch (F2) now also stops an

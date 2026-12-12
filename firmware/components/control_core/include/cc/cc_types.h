@@ -68,6 +68,26 @@ typedef enum { CC_POS = 0, CC_NEG = 1 } cc_pol_t; /* R-positive / C-positive hal
  * interface contract). Still low beyond it, with AC_FAIL clear: the
  * sensing-inconsistency fault F_AC_INCONS. */
 #define CC_AC_UNCONF_MAX_MS 1666
+/* The classification step period the board port runs cc_core_step at (the
+ * sim's 100 ms). Round 5 (lead ruling): the hold may not exceed
+ * CC_AC_UNCONF_MAX_MS, so it is rounded down to whole steps: F_AC_INCONS
+ * latches at the first step from which one more step would exceed the bound
+ * (1600 ms at 100 ms). A board port with a longer or jittery step period
+ * must set this to its worst-case period. */
+#define CC_CTRL_STEP_MS 100
+/* Q-FW-49 (lead ruling): PFB_OK and the frame cross-check disagree beyond
+ * the PFB bound -> F_AC_INCONS. The disagreement is allowed the full PFB
+ * bound (PFB may lag the 0.1 s cross-check by up to that much). */
+#define CC_PFB_XCHECK_MAX_MS CC_AC_UNCONF_MAX_MS
+/* Q-FW-48 (lead ruling): a proof that sees V_AC below NO_AC is inconclusive
+ * (not counted). The retry waits for the line above V_LL for 10 s; V_LL is
+ * the hardware low-line shed on V_bus, band 17.82-18.13 V (energy-buffer.md
+ * §7.1, hw/g2a-buffer, not yet on main): the band top is used so LL_OK is
+ * certain. Three consecutive inconclusive proofs raise the low-line
+ * advisory (HA-visible, not an output fault). */
+#define CC_V_BUS_LL_TOP 18.13f
+#define CC_LL_RETRY_MS 10000
+#define CC_INCONCL_ADVISORY_N 3
 #define CC_KICK_HOLD_AFTER_LG_MS 1000 /* §2.4 step 5 */
 #define CC_A20_WARM_DWELL_MS (10 * 60 * 1000) /* §2.3.1 [proposal] */
 #define CC_A13_DWELL_MS (5 * 60 * 1000)       /* §3.6 */

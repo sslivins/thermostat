@@ -205,6 +205,14 @@ typedef struct {
    * clear), never an output (not-responding) fault. */
   cc_ms_t ac_unconf_since;
   bool ac_hold, f_ac_incons;
+  /* Q-FW-49: PFB_OK vs the frame cross-check disagreement timer */
+  cc_ms_t pfb_dis_since;
+  /* Q-FW-48: inconclusive (low-line) proofs. ll_wait: the retry waits for
+   * V_bus above V_LL for CC_LL_RETRY_MS (ll_ok_since). inconcl_run counts
+   * consecutive inconclusive proofs; adv_low_line is the HA advisory. RAM. */
+  bool ll_wait, adv_low_line;
+  cc_ms_t ll_ok_since;
+  unsigned inconcl_run;
   bool shutdown_done, ac_returned_after_release;
   cc_vring_t vring;
   cc_vring_t vring_loss;    /* V_SUP ring frozen at the AC_FAIL edge (finding 13) */
@@ -409,6 +417,9 @@ static inline bool cc_core_holdup_active(const cc_core_t *c) {
 }
 static inline bool cc_core_backlight_allowed(const cc_core_t *c) { return !cc_core_holdup_active(c) && !c->wd_off; }
 static inline bool cc_core_tx_cap(const cc_core_t *c) { return cc_core_holdup_active(c); }
+/* Q-FW-48: low-line advisory (three consecutive inconclusive proofs);
+ * HA-visible, not an output fault. Ends at the next passing proof. */
+static inline bool cc_core_low_line_advisory(const cc_core_t *c) { return c->adv_low_line; }
 
 #ifdef __cplusplus
 }

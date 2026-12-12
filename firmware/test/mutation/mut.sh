@@ -292,7 +292,7 @@ run M_r2_f3_no_ac_after_blank_ignored killed cc_core.c \
   's#if (c->now - c->cl_t0 >= t_blank(c) \&\& in->v_ac < CC_V_AC_NO_AC) {#if (0) {#' \
   test_review2
 run M_r2_f3_edge_status_unchecked killed cc_core.c \
-  's#if (!c->hal->read_status || !c->hal->read_status(c->hal->ctx, \&st)) edge_ok = false;#st.arm = true;#; s#if (!st->arm || st->ac_fail || st->lockout_both || st->hold_trip) return false;#(void)st;#' \
+  's#if (!c->hal->read_status || !c->hal->read_status(c->hal->ctx, \&st)) edge_ok = false;#st.arm = true;#; s#if (!st->arm || st->ac_fail || !st->pfb_ok || st->lockout_both || st->hold_trip) return false;#(void)st;#' \
   test_review2 test_review3
 # Two layers stop a heat_on_master edge after demand is withdrawn: the
 # close veto in master_step and the phase-2 re-check at the edge. Each
@@ -522,10 +522,14 @@ run M_q45_p5_ignores_hold killed cc_core.c \
   's#c->qualified \&\& !c->ac_loss \&\& !c->ac_hold \&\& !in_blank(c, i)) {#c->qualified \&\& !c->ac_loss \&\& !in_blank(c, i)) {#' \
   test_review3
 run M_q45_never_latch killed cc_core.c \
-  's#c->now - c->ac_unconf_since > CC_AC_UNCONF_MAX_MS) {#c->now - c->ac_unconf_since > 100 * CC_AC_UNCONF_MAX_MS) {#' \
+  's#c->now - c->ac_unconf_since + CC_CTRL_STEP_MS > CC_AC_UNCONF_MAX_MS) {#c->now - c->ac_unconf_since + CC_CTRL_STEP_MS > 100 * CC_AC_UNCONF_MAX_MS) {#' \
   test_review3
 run M_q45_latch_inside_bound killed cc_core.c \
-  's#c->now - c->ac_unconf_since > CC_AC_UNCONF_MAX_MS) {#c->now - c->ac_unconf_since > CC_AC_UNCONF_MAX_MS - 100) {#' \
+  's#c->now - c->ac_unconf_since + CC_CTRL_STEP_MS > CC_AC_UNCONF_MAX_MS) {#c->now - c->ac_unconf_since + CC_CTRL_STEP_MS > CC_AC_UNCONF_MAX_MS - 100) {#' \
+  test_review3
+# round 5 bound ruling: the hold never exceeds 1.666 s (the round-5 code latched at the first step past it)
+run M_r5_hold_over_bound killed cc_core.c \
+  's#c->now - c->ac_unconf_since + CC_CTRL_STEP_MS > CC_AC_UNCONF_MAX_MS) {#c->now - c->ac_unconf_since > CC_AC_UNCONF_MAX_MS) {#' \
   test_review3
 run M_q45_latch_not_safe killed cc_core.c \
   's#c->f_ac_sense || c->f_hold_timer || c->f_ac_incons;$#c->f_ac_sense || c->f_hold_timer;#' \
@@ -545,6 +549,57 @@ run M_q46_mismatch_no_latch killed cc_core.c \
   test_review3
 run M_q46_latch_not_durable killed cc_core.c \
   '/Q-FW-46 (lead ruling)/,/logev(c, CC_LOG_FAULT, 13, -1);/ s#^    (void)gate_flush(c);.*$#    c->gate_dirty = false; /* RAM only */#' \
+  test_review3
+# Q-FW-47: the F_AC_SENSE dwell is suspended while the Q-FW-45 hold runs
+run M_q47_sense_not_suspended killed cc_core.c \
+  's#(!unconf \&\& !st->ac_fail \&\& in->v_ac < CC_V_AC_SENSE_LO)#(!st->ac_fail \&\& in->v_ac < CC_V_AC_SENSE_LO)#' \
+  test_review3
+# Q-FW-48: a NO_AC proof is inconclusive, not failed
+run M_q48_inconclusive_is_failure killed cc_core.c \
+  's#^    proof_inconclusive(c);$#    proof_nonpass(c, CC_CAUSE_ABORT); (void)proof_inconclusive;#' \
+  test_review2 test_review3
+run M_q48_attempt_counted killed cc_core.c \
+  '/^static void proof_inconclusive/,/^}/ s#^    if (c->proof_attempt > 0) c->proof_attempt--;$#    (void)0;#' \
+  test_review3
+run M_q48_resv_not_erased killed cc_core.c \
+  '/^static void proof_inconclusive/,/^}/ s#core_rec_erase(c, CC_KEY_PROOF_RESV) == CC_PR_OK#CC_PR_OK == CC_PR_OK#' \
+  test_review3
+run M_q48_no_ll_wait killed cc_core.c \
+  '/^static void proof_inconclusive/,/^}/ s#^  c->ll_wait = true;$#  (void)0;#' \
+  test_review2 test_review3
+run M_q48_no_retry_gate killed cc_core.c \
+  's#^  if (c->ll_wait) {$#  if (0) {#; s#^  if (c->ll_wait) return false; /\* Q-FW-48 \*/$#  (void)0;#' \
+  test_review3
+run M_q48_retry_immediate killed cc_core.c \
+  's#c->now - c->ll_ok_since >= CC_LL_RETRY_MS#c->now - c->ll_ok_since >= 0#' \
+  test_review3
+run M_q48_retry_ignores_vll killed cc_core.c \
+  's#if (in->v_bus > CC_V_BUS_LL_TOP \&\& !c->ac_loss#if (!c->ac_loss#' \
+  test_review3
+run M_q48_no_advisory killed cc_core.c \
+  's#c->inconcl_run >= CC_INCONCL_ADVISORY_N \&\&#c->inconcl_run >= 100 * CC_INCONCL_ADVISORY_N \&\&#' \
+  test_review3
+run M_q48_advisory_early killed cc_core.c \
+  's#c->inconcl_run >= CC_INCONCL_ADVISORY_N \&\&#c->inconcl_run >= CC_INCONCL_ADVISORY_N - 1 \&\&#' \
+  test_review3
+run M_q48_nonpass_keeps_run killed cc_core.c \
+  's#^  c->inconcl_run = 0; /\* Q-FW-48: a conclusive outcome#  (void)0; /* Q-FW-48: a conclusive outcome#' \
+  test_review3
+run M_q48_pass_keeps_advisory killed cc_core.c \
+  's#^    c->adv_low_line = false;$#    (void)0;#' \
+  test_review3
+# Q-FW-49: PFB_OK is a loss source; disagreement with the cross-check is F_AC_INCONS
+run M_q49_pfb_not_loss killed cc_core.c \
+  's#c->ac_loss = (in->status_ok \&\& st->ac_fail) || pfb_lost || xcheck;#c->ac_loss = (in->status_ok \&\& st->ac_fail) || xcheck;#' \
+  test_review3
+run M_q49_never_latch killed cc_core.c \
+  's#c->now - c->pfb_dis_since > CC_PFB_XCHECK_MAX_MS#c->now - c->pfb_dis_since > 100 * CC_PFB_XCHECK_MAX_MS#' \
+  test_review3
+run M_q49_latch_inside_bound killed cc_core.c \
+  's#c->now - c->pfb_dis_since > CC_PFB_XCHECK_MAX_MS#c->now - c->pfb_dis_since > CC_PFB_XCHECK_MAX_MS - 200#' \
+  test_review3
+run M_q49_hold_timer_acf_only killed cc_core.c \
+  's#if (in->status_ok \&\& (st->ac_fail || !st->pfb_ok)) c->acf_accum_ms += dt;#if (in->status_ok \&\& st->ac_fail) c->acf_accum_ms += dt;#' \
   test_review3
 
 # #5: the ambiguous-check ceiling moved past 2.3 s (a resolving window at 2.31-2.4 s would give a verdict)

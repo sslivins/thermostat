@@ -82,6 +82,9 @@ static bool h_read_status(void *ctx, cc_status_t *o) {
   o->wdt_rst = s->hw.wdt_rst;
   o->acf_seen = s->hw.acf_seen;
   o->sup_ok = true;
+  /* Q-FW-49: the PFB backup detector sees the world's AC (it is not fooled
+   * by a stuck AC_FAIL detector); injections force it either way */
+  o->pfb_ok = s->w.pfb_false_loss ? false : s->w.pfb_stuck_ok ? true : !s->w.ac_fail;
   return true;
 }
 
@@ -184,6 +187,7 @@ void sim_init(sim_t *s, bool w1, bool y1, bool g, cc_profile_t profile) {
   sim_hal_init(s);
   s->now = 0;
   s->w.v_ac = 24.0f;
+  s->w.v_bus = 30.0f;
   for (int i = 0; i < CC_NCH; i++) s->w.short_cls[i] = -1;
   s->w.load[CC_W1] = w1;
   s->w.load[CC_Y1] = y1;
@@ -259,7 +263,7 @@ void sim_build_frame(sim_t *s, cc_sense_frame_t *f) {
   f->complete = true;
   f->mains_hz = hz;
   f->f_sense_ref = s->w.f_sense_ref;
-  f->ac_xcheck_lost = s->w.ac_fail;
+  f->ac_xcheck_lost = s->w.ac_fail || s->w.xcheck_false_loss;
   const bool m_eff =
       !s->w.ac_fail && ((s->hw.pin[CC_PIN_REQ_M] && s->hw.arm && !s->w.master_stuck_open) || s->w.master_short);
   for (int ch = 0; ch < CC_NCH; ch++) cc_frame_set_ts(f, (cc_term_t)ch, term_ts(s, ch, m_eff));
@@ -322,7 +326,7 @@ void sim_step(sim_t *s) {
   s->in.acf_edge_valid = s->acf_prev;
   s->in.acf_edge_ms = s->acf_edge;
   s->in.v_ac = s->w.ac_fail ? 0.0f : s->w.v_ac;
-  s->in.v_bus = s->w.ac_fail ? 12.0f : 30.0f;
+  s->in.v_bus = s->w.ac_fail ? 12.0f : s->w.v_bus;
   if (!s->w.no_frames) {
     if (!s->w.freeze_frame) {
       sim_build_frame(s, &s->frame);

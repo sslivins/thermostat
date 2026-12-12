@@ -46,6 +46,10 @@ typedef struct {
   bool wdt_rst; /* byte 1 bit 0 */
   bool acf_seen; /* byte 1 bit 1 */
   bool sup_ok;   /* V_SYS supervisor OK (power §5.6 "supervisor OK") */
+  /* Q-FW-49 (lead ruling): the PFB backup detector, 1 = AC present. An MCU
+   * input (interface contract §11a, electronics; pin: Gate 2b hold) that the
+   * board port samples in read_status. 0 confirms a loss like AC_FAIL. */
+  bool pfb_ok;
 } cc_status_t;
 
 /* ESP32 reset reason, mapped by the port (§1.3 attribution). */
