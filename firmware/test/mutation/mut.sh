@@ -269,7 +269,7 @@ run M_f7_mask_changed_autolifts killed cc_core.c \
   '/never auto-lifts, even if the old mask/,/gate_dirty/ s#c->gate.ph_installer_only = 1;#c->gate.ph_installer_only = 0;#' \
   test_review
 run M_f8_external_fan_loss_ignored killed cc_core.c \
-  's#if (!confirmed \&\& !loss_confirmed \&\& !real_blank(c, CC_G) \&\& !(c->have_frame \&\& in_blank(c, CC_G)))#if (0 \&\& real_blank(c, CC_G) \&\& confirmed \&\& loss_confirmed)#' \
+  's#if (!confirmed \&\& !loss_or_hold \&\& !real_blank(c, CC_G) \&\& !(c->have_frame \&\& in_blank(c, CC_G)))#if (0 \&\& real_blank(c, CC_G) \&\& confirmed \&\& loss_or_hold)#' \
   test_review test_review2 test_review3
 
 # --- review round 2 (each removes one round-2 fix) ---
@@ -420,7 +420,7 @@ run M_r3_f5_fan_authority_unqualified killed cc_core.c \
   test_review3
 # F5: no frame taken as a switching blank (frame presence, not time)
 run M_r3_f5_no_frame_is_blank killed cc_core.c \
-  's#if (!confirmed \&\& !loss_confirmed \&\& !real_blank(c, CC_G) \&\& !(c->have_frame \&\& in_blank(c, CC_G)))#if (!confirmed \&\& !loss_confirmed \&\& !in_blank(c, CC_G) \&\& (1 || real_blank(c, CC_G)))#' \
+  's#if (!confirmed \&\& !loss_or_hold \&\& !real_blank(c, CC_G) \&\& !(c->have_frame \&\& in_blank(c, CC_G)))#if (!confirmed \&\& !loss_confirmed \&\& !in_blank(c, CC_G) \&\& (1 || real_blank(c, CC_G)))#' \
   test_review3
 # F6: a window delivered after the check bound taken as a verdict
 run M_r3_f6_late_delivery_verdict killed cc_core.c \
@@ -514,12 +514,37 @@ run M_r4_f3_trusted_y1_ignored killed cc_core.c \
   's#if (i == CC_Y1 \&\& cc_ts_powered(h->raw)) return true;#if (0 \&\& i == CC_Y1) return true;#' \
   test_review3
 
-# #4: a NO_AC reading (V_AC < 16) before a confirmed loss keeps the undriven / driven fan's authority
-run M_r4_f4_no_ac_exempts_undriven killed cc_core.c \
-  's#if (!confirmed \&\& !loss_confirmed \&\& !real_blank#if (!confirmed \&\& !(loss_confirmed || g->out == CC_OUT_NO_AC || (in->status_ok \&\& in->v_ac < CC_V_AC_NO_AC)) \&\& !real_blank#' \
+# Q-FW-45: an unconfirmed no-AC reading (V_AC < 16, AC_FAIL clear) holds for at most the PFB bound
+run M_q45_fan_rules_ignore_hold killed cc_core.c \
+  's#const bool loss_or_hold = loss_confirmed || c->ac_hold;#const bool loss_or_hold = loss_confirmed;#' \
   test_review3
-run M_r4_f4_no_ac_exempts_driven killed cc_core.c \
-  's#g->out != CC_OUT_FULL \&\& !(g->out == CC_OUT_NO_AC \&\& loss_confirmed)) {#g->out != CC_OUT_FULL \&\& g->out != CC_OUT_NO_AC) {#' \
+run M_q45_p5_ignores_hold killed cc_core.c \
+  's#c->qualified \&\& !c->ac_loss \&\& !c->ac_hold \&\& !in_blank(c, i)) {#c->qualified \&\& !c->ac_loss \&\& !in_blank(c, i)) {#' \
+  test_review3
+run M_q45_never_latch killed cc_core.c \
+  's#c->now - c->ac_unconf_since > CC_AC_UNCONF_MAX_MS) {#c->now - c->ac_unconf_since > 100 * CC_AC_UNCONF_MAX_MS) {#' \
+  test_review3
+run M_q45_latch_inside_bound killed cc_core.c \
+  's#c->now - c->ac_unconf_since > CC_AC_UNCONF_MAX_MS) {#c->now - c->ac_unconf_since > CC_AC_UNCONF_MAX_MS - 100) {#' \
+  test_review3
+run M_q45_latch_not_safe killed cc_core.c \
+  's#c->f_ac_sense || c->f_hold_timer || c->f_ac_incons;$#c->f_ac_sense || c->f_hold_timer;#' \
+  test_review3
+run M_q45_status_fail_restarts killed cc_core.c \
+  's#^  } else if (in->status_ok) {$#  } else if (!in->status_ok) { c->ac_unconf_since = CC_NEVER; } else {#' \
+  test_review3
+run M_q45_recovery_keeps_timer killed cc_core.c \
+  's#^      c->ac_unconf_since = CC_NEVER;$#      (void)0;#' \
+  test_review3
+run M_q45_installer_clear_keeps killed cc_core.c \
+  's#^  c->f_ac_incons = false; /\* Q-FW-45#  c->f_ac_incons = c->f_ac_incons; /* Q-FW-45#' \
+  test_review3
+# Q-FW-46: a mask mismatch during proof_hold latches installer-only (durably)
+run M_q46_mismatch_no_latch killed cc_core.c \
+  '/Q-FW-46 (lead ruling)/,/logev(c, CC_LOG_FAULT, 13, -1);/ s#^    c->gate.ph_installer_only = 1;$#    (void)0;#' \
+  test_review3
+run M_q46_latch_not_durable killed cc_core.c \
+  '/Q-FW-46 (lead ruling)/,/logev(c, CC_LOG_FAULT, 13, -1);/ s#^    (void)gate_flush(c);.*$#    c->gate_dirty = false; /* RAM only */#' \
   test_review3
 
 # #5: the ambiguous-check ceiling moved past 2.3 s (a resolving window at 2.31-2.4 s would give a verdict)

@@ -199,6 +199,12 @@ typedef struct {
   cc_ms_t lost_at, ac_clear_since, low_since, xcheck_lost_since;
   cc_ms_t acs_bad_since, pf_bad_since, acf_accum_ms;
   bool f_ac_sense, f_hold_timer, f_lockout_both, e8_nvs, e5_sense_hw;
+  /* Q-FW-45: unconfirmed no-AC reading (v_ac < 16 with AC_FAIL clear). The
+   * hold runs while ac_unconf_since is set and F_AC_INCONS is not latched;
+   * F_AC_INCONS is a sensing-inconsistency fault (E6 class, installer
+   * clear), never an output (not-responding) fault. */
+  cc_ms_t ac_unconf_since;
+  bool ac_hold, f_ac_incons;
   bool shutdown_done, ac_returned_after_release;
   cc_vring_t vring;
   cc_vring_t vring_loss;    /* V_SUP ring frozen at the AC_FAIL edge (finding 13) */

@@ -361,6 +361,7 @@ void cc_core_init(cc_core_t *c, const cc_hal_t *hal, const cc_cfg_t *cfg, const 
   c->readback_ok = true;
   c->lost_at = c->ac_clear_since = c->low_since = c->xcheck_lost_since = CC_NEVER;
   c->acs_bad_since = c->pf_bad_since = CC_NEVER;
+  c->ac_unconf_since = CC_NEVER;
   c->unqual_since = c->qual_since = CC_NEVER;
   c->lg_kick_hold_at = CC_NEVER;
   c->last_window_t_start = CC_NEVER;
@@ -672,6 +673,9 @@ void cc_core_installer_clear(cc_core_t *c) {
   c->gate.ph_installer_only = 0;
   c->e5_sense_hw = false;
   c->f_lockout_both = false;
+  c->f_ac_incons = false; /* Q-FW-45: a reading still low starts a fresh hold */
+  c->ac_unconf_since = CC_NEVER;
+  c->ac_hold = false;
   c->g_excl_fault = false;
   for (int i = 0; i < CC_NCH; i++) {
     cc_chan_t *h = &c->ch[i];
@@ -737,6 +741,28 @@ static void power_step(cc_core_t *c, const cc_in_t *in, cc_ms_t dt) {
       logev(c, CC_LOG_FAULT, 51, -1);
     }
   }
+  /* Q-FW-45 (lead ruling): v_ac below the no-AC threshold with AC_FAIL
+   * clear is missing evidence, not an output fault. Hold the output state
+   * (no P5 latch, no fan-rule stop) for at most the PFB bound. A loss
+   * confirmed meanwhile (AC_FAIL, or the frame cross-check that stands in
+   * for PFB) takes the LOST path below; a recovered reading ends the hold;
+   * still low beyond the bound with AC_FAIL clear latches F_AC_INCONS
+   * (outputs safe through the E6 master-gate path). A failed status read is
+   * no evidence either way: the timer keeps running. */
+  if (c->ac_loss || (c->power != CC_POWER_OK && c->power != CC_POWER_LOW)) {
+    c->ac_unconf_since = CC_NEVER;
+  } else if (in->status_ok) {
+    if (!st->ac_fail && in->v_ac < CC_V_AC_NO_AC) {
+      if (c->ac_unconf_since == CC_NEVER) c->ac_unconf_since = c->now;
+    } else {
+      c->ac_unconf_since = CC_NEVER;
+    }
+  }
+  if (c->ac_unconf_since != CC_NEVER && !c->f_ac_incons && c->now - c->ac_unconf_since > CC_AC_UNCONF_MAX_MS) {
+    c->f_ac_incons = true;
+    logev(c, CC_LOG_FAULT, 62, -1);
+  }
+  c->ac_hold = c->ac_unconf_since != CC_NEVER && !c->f_ac_incons;
 
   if (c->power == CC_POWER_DC_INJECTED) return;
 
@@ -889,7 +915,7 @@ static cc_out_t out_of_ts(cc_ts_t t) {
 }
 
 static bool e5e6(const cc_core_t *c) {
-  return c->e5_sense_hw || c->f_lockout_both || c->f_ac_sense || c->f_hold_timer;
+  return c->e5_sense_hw || c->f_lockout_both || c->f_ac_sense || c->f_hold_timer || c->f_ac_incons;
 }
 
 static bool in_blank(const cc_core_t *c, int term) {
@@ -981,6 +1007,17 @@ static void sense_step(cc_core_t *c, const cc_in_t *in) {
     q = CC_SQ_MASTER_MISMATCH;
   else if (e5e6(c)) q = CC_SQ_E5E6;
   c->sq = q;
+  /* Q-FW-46 (lead ruling): with proof_hold set and a known-fault mask, an
+   * open-pattern mismatch (the masked fault is no longer what Rh_sw shows)
+   * makes the hold installer-only, as a changed mask does at r4/P3 and as a
+   * masked interrupted proof does (round 4 Q1). Never auto-lifts after. */
+  if (q == CC_SQ_MASTER_MISMATCH && !m_high(c) && c->gate.proof_hold && !c->gate.ph_installer_only &&
+      (!k_empty(c) || c->gate.master_short)) {
+    c->gate.ph_installer_only = 1;
+    gate_dirty(c);
+    (void)gate_flush(c); /* a failed write is E8 (logged); RAM keeps the latch */
+    logev(c, CC_LOG_FAULT, 13, -1);
+  }
   const bool was = c->qualified;
   c->qualified = q == CC_SQ_OK;
   if (c->qualified) {
@@ -1400,7 +1437,7 @@ static bool installer_fault_other(const cc_core_t *c) {
   /* E2, E4, E6, E7, E8, E10, E11 (E1 and E9 excepted). E5 added (Q-FW-12). */
   return c->gate.k[CC_Y1].in_k || (c->gate.ext_energised & (1u << CC_Y1)) || c->f_ac_sense || c->f_hold_timer ||
          c->gate.master_short || c->gate.master_open || c->e8_nvs || c->gate.unexpected_live ||
-         c->gate.stuck_unknown || c->e5_sense_hw || c->f_lockout_both;
+         c->gate.stuck_unknown || c->e5_sense_hw || c->f_lockout_both || c->f_ac_incons;
 }
 
 /* Heat wanted for heat_on_master, evaluated with this step's inputs
@@ -2575,8 +2612,11 @@ static void protect_step(cc_core_t *c, const cc_in_t *in) {
    * (AC_FAIL or the timed cross-check, or the power state) is. */
   const bool loss_confirmed =
       c->ac_loss || c->power == CC_POWER_LOST || c->power == CC_POWER_SHUTDOWN;
+  /* Q-FW-45: an unconfirmed no-AC reading holds the fan state (no stop)
+   * until it is confirmed, recovers or latches F_AC_INCONS */
+  const bool loss_or_hold = loss_confirmed || c->ac_hold;
   if (calling(y) && y->drv && !demand_profile(c) && c->cfg.configured[CC_G] && c->qualified && !in_blank(c, CC_G) &&
-      g->drv && g->out != CC_OUT_FULL && !(g->out == CC_OUT_NO_AC && loss_confirmed)) {
+      g->drv && g->out != CC_OUT_FULL && !(g->out == CC_OUT_NO_AC && loss_or_hold)) {
     protective_stop(c, CC_Y1, CC_R_FAN_FAULT);
   }
   /* Round 3 F5 (Q-FW-40): an undriven fan that supported the direct Y1 call
@@ -2587,7 +2627,7 @@ static void protect_step(cc_core_t *c, const cc_in_t *in) {
    * on frame presence) or the AC is lost (NO_AC: the Y1 path is the loss's). */
   if (calling(y) && y->drv && !demand_profile(c) && c->cfg.configured[CC_G] && !g->drv) {
     const bool confirmed = c->qualified && c->have_frame && in->status_ok && cc_powered(c, CC_G);
-    if (!confirmed && !loss_confirmed && !real_blank(c, CC_G) && !(c->have_frame && in_blank(c, CC_G)))
+    if (!confirmed && !loss_or_hold && !real_blank(c, CC_G) && !(c->have_frame && in_blank(c, CC_G)))
       protective_stop(c, CC_Y1, CC_R_FAN_FAULT);
   }
   /* G full tracking for G then Y1 (restarted by a dip, unqualified sense or reset) */
@@ -2628,7 +2668,8 @@ static void output_checks(cc_core_t *c, const cc_in_t *in) {
   for (int i = 0; i < CC_NCH; i++) {
     cc_chan_t *h = &c->ch[i];
     if (!c->cfg.configured[i]) continue;
-    if (h->drv && c->master == CC_M_CLOSED && c->qualified && !c->ac_loss && !in_blank(c, i)) {
+    /* Q-FW-45: no P5 verdict while an unconfirmed no-AC reading is held */
+    if (h->drv && c->master == CC_M_CLOSED && c->qualified && !c->ac_loss && !c->ac_hold && !in_blank(c, i)) {
       const bool bad = h->out != CC_OUT_FULL || (in->status_ok && !in->st.v_drv_pg);
       if (bad) {
         if (h->nr_cause == CC_CAUSE_NONE && c->now - c->last_cmd[i] >= t_blank(c) + CC_T_NO_OUT_MS) {

@@ -62,6 +62,12 @@ typedef enum { CC_POS = 0, CC_NEG = 1 } cc_pol_t; /* R-positive / C-positive hal
 #define CC_LOW_DWELL_MS 10000       /* §2.4 */
 #define CC_AC_SENSE_DWELL_MS 1000   /* §2.4 detector cross-check "> 1 s" */
 #define CC_AC_XCHECK_MS 100         /* §2.4 no valid >= 16 VAC peak for 0.1 s */
+/* Q-FW-45 (lead ruling): a status-valid v_ac below CC_V_AC_NO_AC with AC_FAIL
+ * clear is missing evidence. The output state is held (no latch) for at most
+ * the PFB backup-detector bound, power-architecture v7.9 delta R5 (1.666 s,
+ * interface contract). Still low beyond it, with AC_FAIL clear: the
+ * sensing-inconsistency fault F_AC_INCONS. */
+#define CC_AC_UNCONF_MAX_MS 1666
 #define CC_KICK_HOLD_AFTER_LG_MS 1000 /* §2.4 step 5 */
 #define CC_A20_WARM_DWELL_MS (10 * 60 * 1000) /* §2.3.1 [proposal] */
 #define CC_A13_DWELL_MS (5 * 60 * 1000)       /* §3.6 */

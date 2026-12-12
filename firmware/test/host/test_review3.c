@@ -503,13 +503,13 @@ static void test_r4_f8_masked_interrupted_never_lifts(void) {
   TEST_ASSERT_EQUAL_UINT8(1, C->gate.proof_hold);
 }
 
-/* The known G short disappears during the hold: Rh_sw no longer shows the
- * masked open pattern, so sense is unqualified (master mismatch) and no lift
- * probe runs (no r4 is observed, so this is not the changed-mask outcome).
- * While it lasts: no probe, no REQ_M edge, no lift. When the short returns
- * the count restarts from the new qualification: 10 min, then two fresh
- * eligible probes, and only then the new proof's REQ_M rise. */
-static void test_r4_f8_mask_mismatch_during_hold_restarts(void) {
+/* Q-FW-46 (lead ruling; was round 4 #8 "restarts"): the known G short
+ * disappears during the hold. Rh_sw no longer shows the masked open
+ * pattern: sense is unqualified (master mismatch) and the hold becomes
+ * installer-only at once, durably. No probe, no REQ_M edge and no lift,
+ * even after the old mask reappears; a reboot keeps it installer-only; an
+ * installer clear releases it. */
+static void test_q46_mask_mismatch_during_hold_installer_only(void) {
   r4f8_masked_boot();
   TEST_ASSERT_TRUE(run_until_d(3 * MIN_MS, p_proving, "f8 proving"));
   S.w.force_amb[CC_T_RHSW] = true;
@@ -518,27 +518,33 @@ static void test_r4_f8_mask_mismatch_during_hold_restarts(void) {
   TEST_ASSERT_EQUAL_UINT8(1, C->gate.proof_hold);
   TEST_ASSERT_EQUAL_UINT8(0, C->gate.ph_installer_only);
   TEST_ASSERT_TRUE(run_until_d(20 * MIN_MS, p_r4f8_one_probe, "f8 first probe"));
+  TEST_ASSERT_EQUAL_UINT8(0, C->gate.ph_installer_only); /* an eligible probe is no mismatch */
   const unsigned m0 = S.hw.m_rises, p0 = S.hw.lift_probes_ok;
   const cc_ms_t t0 = S.now;
   S.w.short_cls[CC_G] = -1;
-  sim_run_ms(&S, 30 * MIN_MS);
+  sim_run_ms(&S, 1000);
   TEST_ASSERT_FALSE(C->qualified);
+  TEST_ASSERT_EQUAL(CC_SQ_MASTER_MISMATCH, C->sq);
+  TEST_ASSERT_EQUAL_UINT8(1, C->gate.ph_installer_only);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_FAULT, 13));
+  S.w.short_cls[CC_G] = CC_CLS_FULL; /* the old mask reappears */
+  sim_run_ms(&S, 60 * MIN_MS);
+  TEST_ASSERT_TRUE(C->qualified);
   TEST_ASSERT_EQUAL_UINT(p0, S.hw.lift_probes_ok);
   TEST_ASSERT_EQUAL_UINT(0, S.hw.lifts);
   TEST_ASSERT_EQUAL_UINT(m0, S.hw.m_rises);
-  S.w.short_cls[CC_G] = CC_CLS_FULL; /* the old mask reappears */
-  const cc_ms_t t_back = S.now;
+  TEST_ASSERT_EQUAL_UINT(0, trace_count(&S, CC_PIN_REQ_M, true, t0, S.now + 1));
+  TEST_ASSERT_EQUAL_UINT8(1, C->gate.proof_hold);
+  /* durable: the latch survives a reboot */
+  sim_reboot(&S, false);
+  TEST_ASSERT_EQUAL_UINT8(1, C->gate.proof_hold);
+  TEST_ASSERT_EQUAL_UINT8(1, C->gate.ph_installer_only);
   sim_run_ms(&S, 30 * MIN_MS);
-  const cc_ms_t t_lift = log_time(&S, CC_LOG_RELEASED, 100, t0);
-  char msg[128];
-  snprintf(msg, sizeof msg, "back %lld lift %lld probes %u->%u", (long long)t_back, (long long)t_lift, p0,
-           S.hw.lift_probes_ok);
-  printf("r4 #8 mismatch: %s\n", msg);
-  TEST_ASSERT_EQUAL_UINT_MESSAGE(1, S.hw.lifts, msg);
-  TEST_ASSERT_TRUE_MESSAGE(t_lift >= t_back + CC_PROOF_HOLD_QUAL_MS, msg);
-  TEST_ASSERT_TRUE_MESSAGE(S.hw.lift_probes_ok - p0 >= 2, msg);
-  TEST_ASSERT_EQUAL_UINT_MESSAGE(0, trace_count(&S, CC_PIN_REQ_M, true, t0, t_lift + 1), msg);
-  TEST_ASSERT_EQUAL_UINT_MESSAGE(m0 + 1, S.hw.m_rises, msg);
+  TEST_ASSERT_EQUAL_UINT(0, S.hw.lifts);
+  /* the installer releases it */
+  cc_core_installer_clear(C);
+  TEST_ASSERT_EQUAL_UINT8(0, C->gate.proof_hold);
+  TEST_ASSERT_EQUAL_UINT8(0, C->gate.ph_installer_only);
 }
 
 /* ================================================================ */
@@ -944,8 +950,6 @@ static void undriven_fan(int kind) {
     case 1: S.w.status_fail = true; break;
     case 2: S.w.no_frames = true; break;
     case 3: S.w.f_sense_ref = true; break;
-    case 4: S.w.v_ac = 15.5f; break; /* round 4 #4: NO_AC published, AC_FAIL clear, above SENSE_LO */
-    case 5: S.w.v_ac = 14.5f; break; /* below SENSE_LO: the 1 s cross-check has not elapsed */
     default: S.w.ac_fail = true; break;
   }
   const cc_ms_t t0 = S.now;
@@ -969,23 +973,24 @@ static void undriven_fan(int kind) {
          C->ch[CC_Y1].mo_cause, C->power);
   TEST_ASSERT_TRUE(t_low != CC_NEVER && t_low - t0 <= 200);
   TEST_ASSERT_EQUAL(CC_MO_PROTECTIVE_STOP, C->ch[CC_Y1].mo_cause);
-  if (kind >= 4) {
-    TEST_ASSERT_FALSE_MESSAGE(loss_seen, "the dip stop came before any confirmed loss");
-    /* the unconfirmed fan stops Y1 itself; Y1 is not left running until its
-     * own no-output check latches a fault on the low reading */
-    TEST_ASSERT_FALSE(C->ch[CC_Y1].faulted);
-    (void)stop_reason;
-  }
+  (void)stop_reason;
+  (void)loss_seen;
 }
 static void test_r3_f5_undriven_fan_status_fail(void) { undriven_fan(1); }
 static void test_r3_f5_undriven_fan_no_frames(void) { undriven_fan(2); }
 static void test_r3_f5_undriven_fan_ref_fault(void) { undriven_fan(3); }
 static void test_r3_f5_undriven_fan_ac_loss_control(void) { undriven_fan(0); }
-static void test_r4_f4_undriven_fan_dip_no_ac(void) { undriven_fan(4); }
-static void test_r4_f4_undriven_fan_dip_before_xcheck(void) { undriven_fan(5); }
-/* the same for a fan we drive (G then Y1): a NO_AC reading before a
- * confirmed loss does not keep Y1 */
-static void test_r4_f4_driven_fan_dip_no_ac(void) {
+
+/* ================================================================ */
+/* Q-FW-45 (lead ruling; replaces round 4 #4's "NO_AC stops Y1 at once"):
+ * a status-valid v_ac below the no-AC threshold with AC_FAIL clear is
+ * missing evidence, not an output fault. The output state is held, with no
+ * latch, for at most the PFB bound (CC_AC_UNCONF_MAX_MS); a confirmed loss
+ * takes the LOST path; a recovery resumes; still low beyond the bound with
+ * AC_FAIL clear latches F_AC_INCONS: outputs safe (master open, every
+ * request low), installer-visible, no channel not-responding/faulted. */
+
+static void cool_drv_g_y1_on(void) {
   sim_init(&S, true, true, true, CC_PROFILE_DIRECT);
   sim_set_temp(&S, 27.0f);
   sim_set_mode(&S, CC_MODE_COOL, CC_FAN_AUTO);
@@ -993,24 +998,173 @@ static void test_r4_f4_driven_fan_dip_no_ac(void) {
   TEST_ASSERT_TRUE(sim_run_until(&S, 10 * MIN_MS, p_y1_high));
   TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_G]);
   sim_run_ms(&S, 5000);
-  S.w.v_ac = 15.5f;
-  const cc_ms_t t0 = S.now;
-  sim_run_ms(&S, 200);
-  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_Y1]);
-  TEST_ASSERT_TRUE(first_trace(&S, CC_PIN_REQ_Y1, false, t0) - t0 <= 200);
-  TEST_ASSERT_FALSE(C->ac_loss);
-  TEST_ASSERT_EQUAL(CC_MO_PROTECTIVE_STOP, C->ch[CC_Y1].mo_cause);
-  TEST_ASSERT_FALSE(C->ch[CC_Y1].faulted);
-  /* (G itself is latched by its own no-output check on the NO_AC reading:
-   * pre-existing P5 behaviour, raised with the lead, not part of #4) */
 }
-/* control: inside a genuine switching blank the dip does not stop Y1; once
- * the blank ends with the dip still there, it does. The blank is modelled
- * by a master-switch command at the dip (the only command that blanks an
- * undriven G's terminal). */
-static void test_r4_f4_undriven_fan_dip_in_real_blank(void) {
-  cool_ext_g_y1_on();
+static void q45_no_output_fault(void) {
+  for (int i = 0; i < CC_NCH; i++) {
+    TEST_ASSERT_EQUAL_MESSAGE(CC_CAUSE_NONE, C->ch[i].nr_cause, "no not-responding verdict");
+    TEST_ASSERT_FALSE_MESSAGE(C->ch[i].faulted, "no channel fault");
+  }
+}
+/* v = the reading; driven = G then Y1 (we drive G) or an external fan.
+ * Steps until F_AC_INCONS; every step inside the bound holds Y1 (and G)
+ * with no latch of any kind. Returns the latch time minus the hold start. */
+static cc_ms_t q45_hold_to_latch(bool driven, float v) {
+  if (driven) cool_drv_g_y1_on();
+  else cool_ext_g_y1_on();
+  const unsigned m0 = S.hw.m_rises;
+  S.w.v_ac = v;
+  cc_ms_t since = CC_NEVER, t_latch = CC_NEVER;
+  for (int i = 0; i < 40 && t_latch == CC_NEVER; i++) {
+    sim_step(&S);
+    if (since == CC_NEVER) since = C->ac_unconf_since;
+    TEST_ASSERT_TRUE(since != CC_NEVER);
+    TEST_ASSERT_FALSE(C->ac_loss);
+    TEST_ASSERT_EQUAL(CC_POWER_OK, C->power);
+    if (C->f_ac_incons) {
+      t_latch = S.now;
+      break;
+    }
+    /* inside the hold: nothing moves, nothing latches */
+    TEST_ASSERT_TRUE(C->ac_hold);
+    TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_Y1]);
+    TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_M]);
+    TEST_ASSERT_EQUAL(driven, S.hw.pin[CC_PIN_REQ_G]);
+    TEST_ASSERT_NOT_EQUAL(CC_R_FAN_FAULT, C->ch[CC_Y1].reason);
+    TEST_ASSERT_EQUAL(CC_CALL_CALLING, C->ch[CC_Y1].call);
+    q45_no_output_fault();
+    if (v >= CC_V_AC_SENSE_LO) TEST_ASSERT_FALSE(C->f_ac_sense);
+  }
+  TEST_ASSERT_TRUE_MESSAGE(t_latch != CC_NEVER, "F_AC_INCONS latched");
+  /* first step beyond the bound: never inside it, at most one step after */
+  TEST_ASSERT_TRUE(t_latch - since > CC_AC_UNCONF_MAX_MS);
+  TEST_ASSERT_TRUE(t_latch - since <= CC_AC_UNCONF_MAX_MS + 100 /* one step */);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_FAULT, 62));
+  /* outputs safe at the latch step: master open, every request low */
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_Y1]);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_G]);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_W1]);
+  TEST_ASSERT_EQUAL(CC_M_OPEN, C->master);
+  TEST_ASSERT_EQUAL(CC_MOPEN_FAULT, C->open_reason);
+  q45_no_output_fault();
+  /* stays safe while the inconsistency lasts: no re-close */
+  sim_run_ms(&S, 5 * MIN_MS);
+  TEST_ASSERT_TRUE(C->f_ac_incons);
+  TEST_ASSERT_EQUAL_UINT(m0, S.hw.m_rises);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
+  q45_no_output_fault();
+  return t_latch - since;
+}
+static void q45_installer_clears(void) {
+  S.w.v_ac = 24.0f;
+  sim_run_ms(&S, 2000);
+  TEST_ASSERT_TRUE(C->f_ac_incons); /* a latch: the line's return alone does not clear it */
+  cc_core_installer_clear(C);
+  TEST_ASSERT_FALSE(C->f_ac_incons);
+  TEST_ASSERT_TRUE(run_until_d(10 * MIN_MS, p_closed_any, "q45 clear")); /* re-closed after the clear */
+  TEST_ASSERT_FALSE(C->f_ac_incons);
+}
+static void test_q45_undriven_fan_held_then_incons(void) {
+  q45_hold_to_latch(false, 15.5f);
+  q45_installer_clears();
+}
+static void test_q45_driven_fan_held_then_incons(void) {
+  q45_hold_to_latch(true, 15.5f);
+  q45_installer_clears();
+}
+/* below SENSE_LO the §2.4 detector cross-check (F_AC_SENSE, > 1 s dwell,
+ * spec constant) latches inside the 1.666 s bound: also a sensing fault,
+ * outputs safe, no output fault (raised with the lead as Q-FW-47) */
+static void test_q45_below_sense_lo_f_ac_sense_inside_bound(void) {
+  cool_drv_g_y1_on();
+  S.w.v_ac = 14.5f;
+  const cc_ms_t t0 = S.now;
+  cc_ms_t t_sense = CC_NEVER;
+  for (int i = 0; i < 20; i++) {
+    sim_step(&S);
+    if (C->f_ac_sense && t_sense == CC_NEVER) t_sense = S.now;
+    if (t_sense == CC_NEVER) {
+      TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_Y1]);
+      TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_G]);
+    }
+    q45_no_output_fault();
+  }
+  TEST_ASSERT_TRUE(t_sense != CC_NEVER && t_sense - t0 > CC_AC_SENSE_DWELL_MS);
+  TEST_ASSERT_TRUE(t_sense - t0 <= CC_AC_UNCONF_MAX_MS);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_Y1]);
+}
+/* recovery inside the bound resumes: no stop, no latch; a later dip gets a
+ * fresh bound (the timer restarted at the recovery) */
+static void test_q45_recovery_inside_bound_resumes(void) {
+  cool_drv_g_y1_on();
+  const cc_ms_t t0 = S.now;
+  for (int k = 0; k < 3; k++) {
+    S.w.v_ac = 15.5f;
+    sim_run_ms(&S, 1500);
+    TEST_ASSERT_TRUE(C->ac_hold);
+    S.w.v_ac = 24.0f;
+    sim_step(&S);
+    TEST_ASSERT_FALSE(C->ac_hold);
+    TEST_ASSERT_EQUAL(CC_NEVER, C->ac_unconf_since);
+    sim_run_ms(&S, 500);
+  }
+  TEST_ASSERT_FALSE(C->f_ac_incons);
+  TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_Y1]);
+  TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_G]);
+  TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_M]);
+  TEST_ASSERT_EQUAL_UINT(0, trace_count(&S, CC_PIN_REQ_Y1, false, t0, S.now + 1));
+  TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_FAULT, 62));
+  q45_no_output_fault();
+}
+/* AC_FAIL confirms the loss inside the bound: the LOST path (Y1 dropped as
+ * a power dip, W1/G ride through), never F_AC_INCONS, even long after */
+static void test_q45_confirmed_loss_takes_lost_path(void) {
+  cool_drv_g_y1_on();
   S.w.v_ac = 15.5f;
+  sim_run_ms(&S, 1200);
+  TEST_ASSERT_TRUE(C->ac_hold);
+  TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_Y1]);
+  S.w.ac_fail = true;
+  sim_step(&S);
+  TEST_ASSERT_EQUAL(CC_POWER_LOST, C->power);
+  TEST_ASSERT_FALSE(C->ac_hold);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_Y1]);
+  TEST_ASSERT_EQUAL(CC_MO_POWER_DIP, C->ch[CC_Y1].mo_cause);
+  TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_G]); /* rides through */
+  sim_run_ms(&S, 3000);
+  TEST_ASSERT_FALSE(C->f_ac_incons);
+  TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_FAULT, 62));
+  q45_no_output_fault();
+}
+/* a failed status read inside the hold is no evidence either way: the
+ * bound keeps running from the first low reading (no restart) */
+static void test_q45_status_fail_does_not_restart_bound(void) {
+  cool_drv_g_y1_on();
+  S.w.v_ac = 15.5f;
+  sim_step(&S);
+  const cc_ms_t since = C->ac_unconf_since;
+  TEST_ASSERT_TRUE(since != CC_NEVER);
+  sim_run_ms(&S, 600);
+  S.w.status_fail = true;
+  sim_step(&S);
+  TEST_ASSERT_EQUAL(since, C->ac_unconf_since);
+  S.w.status_fail = false;
+  cc_ms_t t_latch = CC_NEVER;
+  for (int i = 0; i < 20 && t_latch == CC_NEVER; i++) {
+    sim_step(&S);
+    if (C->f_ac_incons) t_latch = S.now;
+  }
+  TEST_ASSERT_TRUE(t_latch != CC_NEVER);
+  TEST_ASSERT_TRUE(t_latch - since <= CC_AC_UNCONF_MAX_MS + 100 /* one step */);
+}
+/* control: inside a genuine switching blank an unconfirmed fan does not stop
+ * Y1; once the blank ends with the fan still unconfirmed (status read fails),
+ * it does. The blank is modelled by a master-switch command at the fault
+ * (the only command that blanks an undriven G's terminal). */
+static void test_r4_f4_undriven_fan_unconfirmed_in_real_blank(void) {
+  cool_ext_g_y1_on();
+  S.w.status_fail = true;
   C->last_cmd[CC_T_RHSW] = S.now;
   const cc_ms_t t0 = S.now;
   sim_step(&S);
@@ -1504,17 +1658,20 @@ int main(void) {
   RUN_TEST(test_r4_f1_admission_at_edge_after_qual_break);
   RUN_TEST(test_r4_f8_masked_r10_t7_lift_with_qual_break);
   RUN_TEST(test_r4_f8_masked_interrupted_never_lifts);
-  RUN_TEST(test_r4_f8_mask_mismatch_during_hold_restarts);
+  RUN_TEST(test_q46_mask_mismatch_during_hold_installer_only);
   RUN_TEST(test_r3_f4_ac_fail_wall_sweep);
   RUN_TEST(test_r4_f2_slow_resume_terminal_never_hides_outcome);
   RUN_TEST(test_r3_f5_undriven_fan_status_fail);
   RUN_TEST(test_r3_f5_undriven_fan_no_frames);
   RUN_TEST(test_r3_f5_undriven_fan_ref_fault);
   RUN_TEST(test_r3_f5_undriven_fan_ac_loss_control);
-  RUN_TEST(test_r4_f4_undriven_fan_dip_no_ac);
-  RUN_TEST(test_r4_f4_undriven_fan_dip_before_xcheck);
-  RUN_TEST(test_r4_f4_driven_fan_dip_no_ac);
-  RUN_TEST(test_r4_f4_undriven_fan_dip_in_real_blank);
+  RUN_TEST(test_r4_f4_undriven_fan_unconfirmed_in_real_blank);
+  RUN_TEST(test_q45_undriven_fan_held_then_incons);
+  RUN_TEST(test_q45_driven_fan_held_then_incons);
+  RUN_TEST(test_q45_below_sense_lo_f_ac_sense_inside_bound);
+  RUN_TEST(test_q45_recovery_inside_bound_resumes);
+  RUN_TEST(test_q45_confirmed_loss_takes_lost_path);
+  RUN_TEST(test_q45_status_fail_does_not_restart_bound);
   RUN_TEST(test_r3_f6_check_late_delivery);
   RUN_TEST(test_r3_f6_g_interruption_bound);
   RUN_TEST(test_r3_f6_g_interruption_bound_y1_admission);
