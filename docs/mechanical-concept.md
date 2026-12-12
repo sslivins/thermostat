@@ -1,10 +1,28 @@
-# Mechanical concept: enclosure and mounting (Gate 2a, v1.2)
+# Mechanical concept: enclosure and mounting (Gate 2a, v1.3)
 
 Owner: hw-mechanical. Task: [#4](https://github.com/sslivins/thermostat/issues/4).
 Baseline docs: `requirements.md` and `architecture.md` (§Enclosure, §MCU
 display and sensing), `ux-direction.md` v10.9 and `power-architecture.md`
 v7.6, all at `0befcca`. The CAD skeleton and how to regenerate it are in
 [`../mechanical/README.md`](../mechanical/README.md).
+
+**Changes in v1.3 (documentation and parameters; CAD not regenerated)**
+
+- **Inputs:**
+  - hw-electronics' answers on `hw/g2a-parts` @ `2530fa1`: contract v0.8a-draft, plus #3 7640296692 and 7641650585.
+  - The lead's rulings on #4 (7639756871).
+- **F11 (R_S + TCO1):** the combined envelope doesn't fit where electronics put it. **Fix proposed (§14.11):**
+  - move the group +3.5 mm in x;
+  - add a 2.0 mm plate pocket under R_S.
+- **F6:** BT1 now sits at z 5.1 … 17.6, taking the contract's flat-on-board value.
+- **B17 at P40:** PIR tab depth given (Q-M7, mechanical part).
+- **New §14.11:**
+  - the TCO1 envelope check;
+  - the nearest-plastic points for P-RS (f) and ρ_pl;
+  - LMR38020 + L1 under the panel;
+  - contract v0.8a vs F1–F13.
+- **§13:** O18 and O20 updated; O24–O27 added.
+- **`mechanical/out/` is still from `4b6ab0c`.**
 
 **Changes in v1.2 (documentation and parameters; CAD not regenerated)**
 
@@ -474,13 +492,14 @@ Coordinates are as in §9 (P40 datum transform: X = x + 51.8, Y = y + 39.8). Par
 | F3 | **Front, under the panel** | Panel 77.86 × 81.84 [cited] at **(0, +3.38)** (x ±38.93, y −37.54 … +44.30). Components **≤ 3.85 mm** (was 2.5; §14.6). **J3 (40-pin) centred at ≈ (0, +23 ± 3) [est]**; J4 (6-pin CTP) beside it per the drawing. **No front parts at x ±13, y +42 … +48** (FFC fold) |
 | F4 | **Front, outside the panel** | ≤ 8 mm, as B6 |
 | F5 | **Back, general** | ≤ 13.5 mm. ≤ 10.5 mm within Ø9 of the box screw heads (0, ±41.65) and of the anchor heads, **now at (±38, −37)**. Terminal shadow, contact zone and wire bay as B8–B10 |
-| F6 | **BT1** | x −50 … −20, y −20 … −7.5, Ø12.5 lying along x, on the back face. 1 mm plate pocket; plate rib at x ≈ −19. **Thermal:** no LMR38020/L1, TPS61094/L2, BQ25173, R_S or S31 within 10 mm, i.e. **none in x −51.8 … −10, y −30 … +2.5** on either face |
+| F6 | **BT1** | x −50 … −20, y −20 … −7.5, Ø12.5 lying along x, on the back face, **flat on the board, z 5.1 … 17.6 (v1.3, as in the contract)**. 1 mm plate pocket; plate rib at x ≈ −19. **Thermal:** no LMR38020/L1, TPS61094/L2, BQ25173, R_S or S31 within 10 mm, i.e. **none in x −51.8 … −10, y −30 … +2.5** on either face |
 | F7 | **EDLC (S5)** | Eaton HV1840-2R7606-R, Ø18 × 42 [cited], can x +29 … +47, **body y −28 … +14** (moved up 2 mm), leads at +y. Lead pads at ≈ y +17 [est]. Can z 3.0 … 21.0, plate pocket 2.0 |
 | F8 | **Heat sources** | All at y ≥ −21.05 (sensor 25 mm). **≥ 20 mm from the EDLC body:** at x ≤ +9, or at y ≥ +34. Plus the F6 BT1 zone |
 | F9 | **Antenna** | Flex on the left inner wall face, **x ≈ −52.0, y +11 … +40, z 3.2 … 11.5** (height ≤ 8.3 mm). Copper on all layers at **x ≥ −35.4 over y 0 … +45**; to the board top edge if the flex runs to y +46. No metal within 17.5 mm: screws, clips, shields (§14.7) |
 | F10 | **S31-WROOM-1U** | Back face, x −20 … +0.5, y +33.8 … +51.8, 3.2 ± 0.15 [cited, preliminary]. **U.FL end toward −x**, U.FL at ≈ (−17.6, +49.3) [est]. 100 mm coax. **Coax store zone: x −35.4 … −21, y +34 … +51.5; back parts there ≤ 5 mm** |
-| F11 | **R_S** | Vishay AC05-CS Ø10 × 17 [cited]. Back face top band, **body x +6 … +23, y +38 … +48**, lying flat, 1.5 mm standoff (body z 6.1 … 16.1). Pads ≈ x +2 / +27 [est]. **Requires LMR38020 + L1 to move** (§14.9). ≥ 3 mm air to plastic on all sides |
+| F11 | **R_S + TCO1 (v1.3)** | Vishay AC05-CS Ø10 × 17 [cited] plus TCO1 (≤ Ø4 × 13), one sleeve. Back face top band, **group moved +3.5 mm in x** (§14.11):<br>• R_S body x +9.5 … +26.5, y +38 … +48, standoff 1.5 (z 6.1 … 16.1); pads ≈ x +5.5 / +30.5 [est].<br>• TCO1 x +10.5 … +25.5, y +34 … +38, z 9.1 … 13.1; pads ≈ x +7.5 / +28.5, y +36.<br>• **Combined envelope x +7.5 … +28.5, y +33.5 … +48.5, z 5.6 … 16.6.**<br>• **Plate pocket 2.0 deep at x +6 … +30, y +37 … +49.**<br>• No rib, boss or snap in x +4.5 … +31.5, y +30.5 … +52.3.<br>• LMR38020 + L1 on the front (agreed, §14.11). |
 | F12 | **F1** | Schurter FST 5 × 20 in PCB clips. **Back face, left column x −33.5 … −26.5, y +4 … +30**, ≤ 11.5 mm. Reachable with the body off |
+| B17 (P40, v1.3) | **PIR tab** | 12 wide, **x +24 … +36, from the board bottom edge (−39.8) down to y −50.3**. PIR centre ≈ **(+30, −46.05)**, tip 2.0 above the chin floor (−52.3). Outside the sensor chamber (x ≤ +21.2) and clear of the lower-right boss keep-out (x ≥ +40.3). The lens protrusion to the face (front z 28.2) depends on the PIR part (Q-M7, electronics) |
 | F13 | **Datum and z stack** | Board back face z 17.6, front z 19.2, panel back z **24.05**, front z 28.2, depth **29.4** (kept; §14.6) |
 
 ---
@@ -645,6 +664,14 @@ types are kept separate: **[CAD-check]** is done; everything below is
 | O21 | Flex antenna dimensions (Taoglas FXP73.07.0100A not retrieved): ≤ 8.3 mm in z, ≤ 29 mm in y (≤ 35 with F9's extension) | hw-electronics | F9 |
 | O22 | S31 U.FL corner on the back face (mirror) and the coax maker's mated height | hw-electronics | F10 |
 | O23 | Thinner panel: keep depth 29.4 and allow 3.85 mm front parts (recommended; the antenna keep-out depends on panel back z 24.05), or cut depth to 28.05 and lower the flex top to z 10.1 | the lead | F3, F9, F13 |
+| O24 | **R_S + TCO1 position (v1.3).** Electronics' envelope gives 2.6 mm to the plate face and 0–2 mm to the box-screw head. The proposed fix is a +3.5 mm x shift plus a 2.0 mm plate pocket (§14.11). Electronics to accept the shift, including pads ≈ x +5.5 / +30.5 (R_S) and +7.5 / +28.5 (TCO1), and to check the T_J stack under the LMR | hw-electronics | F11 |
+| O25 | Nearest-plastic points for P-RS (f) and ρ_pl: TP-PL1 to TP-PL4 (§14.11). The bench body must be printed in the candidate material and the as-designed geometry | hw-electronics (P-RS), hw-mechanical (print spec) | O18 |
+| O26 | Panel temperature over the LMR38020 + L1 (x +13 … +28, y +35 … +43). Measure the panel back at ≈ (+20, +39) at TH2 and P-RS (f), against the NHD operating range (not yet retrieved) | hw-electronics (bench) | F3 |
+| O27 | Contract text clean-ups after v0.8a (§14.11 table): F11 shift values, F6 z, B17 depth, the stale Q-M5 "≈ 9 mm" note, and the §6 R_S coordinates | hw-electronics (contract) | Freeze |
+
+**v1.3 status:**
+- **O18:** architecture accepted by the lead and electronics (crowbar plus TCO1). Mechanical's part is O24 and O25 plus a rated material (§10.1); the hazard stays named until H-RS and Q-E21 close.
+- **O20:** closed; contract v0.8a puts J3/J4 at (0, +23 ± 3).
 
 **v1.2 status of earlier items:**
 - **O1:** drawing received; only the LED edge (O16) remains.
@@ -1025,3 +1052,100 @@ panel frame [CAD-check]. It can't meet 15 mm.
 - anchors at (±38, −37);
 - retire P35/P40U;
 - interference rules for each pair above.
+
+### 14.11 v1.3: TCO1 envelope, nearest plastic, LMR under the panel, contract v0.8a
+
+Electronics' answers are on `hw/g2a-parts` @ `2530fa1` (contract v0.8a-draft §2, §6, §7; #3 7640296692, 7641650585). All values are **[calculated]** from F-set nominals unless tagged; nothing is CAD-checked or measured.
+
+Worst case uses:
+- the ±1.07 mm z chain from §8.1;
+- the R_S standoff at ±0.3 [est];
+- the 6-32 box screw head at Ø7 [est] with ±2 mm slot travel, so its edge reaches x ≤ 5.5 at z 3 … 6.
+
+**1. Does the R_S + TCO1 envelope fit? Not as placed by electronics; it does with two changes.**
+
+Electronics' envelope: x +4 … +25, y +33.5 … +48.5, z 5.6 … 16.6, needing ≥ 3 mm air all round. The geometry uses cylinders, not the bounding box:
+- R_S axis at y +43, z 11.1, radius 5.5 with the sleeve.
+- TCO1 axis at y +36, z 11.1, radius 2.5 with the sleeve.
+
+| Neighbour | At electronics' position | Result |
+|---|---|---|
+| Plate face (z 3.0) under R_S | 5.6 − 3.0 = **2.6** nominal, 1.2 worst | **Fails** |
+| Top box-screw head (metal, edge x ≤ 3.5 nominal / 5.5 worst, z ≤ 6) against the sleeve end (x ≈ 5.5, bottom z 5.6) | **2.0** nominal, **0** worst | **Fails** |
+| Body top wall (inner y +52.3) | 52.3 − 48.5 = 3.8 | Passes |
+| Terminal board top edge (FR4, y +31, z 4.5 … 6.1) | Inside the y +30.5 band of the bounding box, but **4.6** to the TCO1 cylinder | Passes on geometry |
+| J2 pogo housing (+y face y +30, z 6.1 … 17.6, x ≤ 12) | 3.5 to the TCO1 cylinder | Passes |
+| S31 (x ≤ +0.5) | ≥ 3.5 | Passes |
+
+**What fits (proposed, O24):**
+- **Move the whole group +3.5 mm in x.**
+  - R_S body x +9.5 … +26.5, pads ≈ +5.5 / +30.5.
+  - TCO1 x +10.5 … +25.5, pads ≈ +7.5 / +28.5.
+  - Envelope x +7.5 … +28.5.
+  - Sleeve end to screw head: 5.5 nominal, **3.5 worst** ✓.
+- **Add a 2.0 mm plate pocket** at x +6 … +30, y +37 … +49 (floor 1.0, as the EDLC pocket).
+  - R_S to the pocket floor: **4.6** nominal, **3.2** worst ✓.
+  - Rims: the x rims are ≥ 4.0 nominal / 3.2 worst from the sleeve end's bottom edge. The y rims are ≥ 4.6 from the cylinder ✓.
+  - The pocket's x +6 edge leaves a 0.5 mm land beside the screw head's worst-case seat (x ≤ 5.5), so the head still bears on the full plate.
+- **Knock-on checks:**
+  - EDLC body to R_S: 24.1 ✓ (≥ 20).
+  - F8 heat rule ✓ (y ≥ +34).
+  - Upper-right boss keep-out (x ≥ 40.3): 11.8 ✓.
+  - EDLC lead pads (y ≈ +17) ✓.
+  - Still under the front LMR (see 3).
+- **Confirmed: no rib, boss or snap in y +30.5 … +33.5**, nor anywhere in x +4.5 … +31.5, y +30.5 … +52.3, z 0 … 17.6, other than the pocket. The body's top-wall features (latches, clips) stay outside x +4.5 … +31.5.
+- The only parts in the y +30.5 … +33.5 band are electronics' own:
+  - the terminal board edge (y ≤ +31, 4.6 to the cylinder);
+  - the J2 housing (y ≤ +30, 3.5).
+  - If electronics wants the bounding-box rule met literally, trim the terminal board top edge to y ≤ +30.0 for x ≥ +4.5. I don't think it's needed.
+
+**2. Nearest-plastic measurement points for P-RS (f) and ρ_pl.** Coordinates are in the concept frame, wall-mounted with +y up, so the R_S plume rises to the top wall.
+
+| Point | Location | Air to R_S/TCO1 | Why |
+|---|---|---|---|
+| **TP-PL1 (primary, ρ_pl)** | Body top wall **inner** face over the R_S middle: **(+18, +52.3, z 11.1)** | 3.8 | Nearest enclosure plastic, and directly in the convective plume |
+| TP-PL2 | Plate pocket floor under the R_S middle: (+18, +43, z 1.0) | 4.6 (3.2 worst) | Nearest plate plastic |
+| TP-PL3 | J2 pogo housing +y face at its +x end: (+12, +30, z 11) | 3.5 | Nearest plastic of any kind (electronics' part, maker-rated) |
+| TP-PL4 (touch) | Body top wall **outer** face: (+18, +54.5, z 11) | — | Touchable-surface temperature |
+
+- ρ_pl is the maximum of TP-PL1 and TP-PL2. TP-PL3 is checked against the J2 maker's rating.
+- The test body must be printed in the candidate material at the as-designed geometry: pocket, wall thickness 2.2, standoff and sleeve.
+- Thermocouples bonded to the inner faces, with the leads routed out away from R_S.
+
+**3. LMR38020 + L1 on the front under the panel: no mechanical conflict.**
+- **Height:** L1 is 4 × 4 × 3 and the LMR38020 is ~1.7 [parts-selection, est]. Both are ≤ 3.85, so L1 has ≥ 1.85 to the panel back (z 24.05).
+- **Fold zone and FFC path:**
+  - The box x +13 … +28 touches the fold keep-out only at its x edge; the contract's "x ≥ +14 for y > +42" holds it off ✓.
+  - The TFT FFC tail lies at x ±10.25, y +23 … +44, so it doesn't pass over the LMR ✓.
+  - J4 must sit under the CTP tail end, which needs J4 at y ≤ +31 if it goes to the +x side of J3 (O27 note).
+- **Panel retention and bosses:**
+  - The panel is located by its pocket edges (x ±39.23); no rib reaches x ≤ +28 under the panel ✓.
+  - Upper-right boss keep-out x ≥ 40.3 ✓.
+- **Thermal path to the window:**
+  - The active area ends at y +35.6 (window centre +0.5, AA 70.18), so the LMR + L1 footprint (y +35 … +43) sits **behind the FPC/LED border**, overlapping the active area by only 0.6 mm.
+  - Heat path: LMR → 1–1.85 mm air → the panel's LCM back. The display border at the top of the face, not the image, takes most of it.
+  - Distances: EDLC 21.0 ✓; sensor ≥ 80 ✓; BT1 ✓.
+  - This stacks with R_S on the back (electronics' T_J ≈ 72 °C est) and with the LED bar in the same top border. The panel back temperature at ≈ (+20, +39) must be logged at TH2 and P-RS (f) against the NHD operating range (O26, range not retrieved).
+  - No mechanical change is proposed.
+
+**4. Contract v0.8a-draft against F1–F13.**
+
+| Item | v0.8a | Status |
+|---|---|---|
+| F1 outline, datum, slot y −31 … +15 | Matches | ✓ |
+| F2 holes, top-left NPTH, fallback (+24, −35) | Matches | ✓ |
+| F3 / F4 / F5 / F7 / F8 / F9 / F10 / F12 / F13 | Match | ✓ |
+| B2 / B3 tabs | Match | ✓ |
+| F6 BT1 | §7 gives z 5.1 … 17.6 (flat on the board), v1.2 had 4.6 … 17.1 | **Adopted** the contract value; pocket air improves to 3.1 nominal / 2.0 worst |
+| F11 R_S + TCO1 | Electronics' x +4 … +25 | **Differs**: v1.3 shift + plate pocket (item 1, O24) |
+| B17 PIR tab | "P40 depth not given (Q-M7)" | **Now given:** x +24 … +36, down to y −50.3 |
+| §6 heat-source list | R_S x +6 … +23, pads +2 / +27 | Update with F11 (O27) |
+| §8 Q-M5 | "panel frame ≈ 9 mm from the flex; open" | Stale. 3D 18.1 nominal / 17.5 worst (§14.7, F9); closed on paper, RF1 measures |
+| §7 EDLC retention "body-side cradle ribs" | — | Feasible only between the panel pocket wall and the side wall (x +39.5 … +47, z ≤ 21); detail at Gate 2b. Noted, no conflict |
+
+**Regeneration list additions (after the freeze):**
+- `rs_x0` 9.5 and the TCO1 envelope (`tco1_*`).
+- R_S plate pocket (`rs_pocket_*`).
+- Nearest-plastic probes as named points in the CAD report.
+- B17 at P40.
+- BT1 at z 5.1 … 17.6.
