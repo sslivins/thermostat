@@ -30,7 +30,7 @@ With the in-scope UI-branch fault the first-second limit is 17 VA and the from-1
 ## 3. Inrush energy and peak (cold start, worst corner)
 
 - Bulk charge energy 0.5 C V^2 = 0.402 J at 45.1 V (C 396 uF); the series path dissipates about the same again (R-C charging), 0.402 J, mostly in R_S.
-- First-peak current bound 45.1 V / 8.29 ohm = 5.44 A; I^2 t of the first half-cycle charge (bound) 0.0059 A^2 s (= I_pk^2 x tau/2, tau = R C 3.28 ms) vs FST T 0.25 A melting I^2t typ 0.238 A^2 s.
+- First-peak current bound 45.1 V / 8.29 ohm = 5.44 A; I^2 t of the first charge pulse, RC-step estimate (not a clearing bound) 0.0485 A^2 s (= I_pk^2 x tau/2, tau = R C 3.28 ms) vs FST T 0.25 A melting I^2t typ 0.238 A^2 s.
 
 ## 4. Sensitivity: margin to 16 VA and the withdrawn 14 VA (cold start, R_S x0.95, 8 phases, worst of F1 0 / typ shown)
 

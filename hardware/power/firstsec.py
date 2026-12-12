@@ -146,7 +146,7 @@ def main():
           f"dissipates about the same again (R-C charging), {0.5*C*vpk**2:.3f} J, mostly in R_S.")
     rmin = 0.5 + W.RS*0.95
     print(f"- First-peak current bound {SQ2*33.0 - 2*VD:.1f} V / {rmin:.2f} ohm = {(SQ2*33.0 - 2*VD)/rmin:.2f} A; "
-          f"I^2 t of the first half-cycle charge (bound) {((SQ2*33.0 - 2*VD)/rmin)**2*rmin*C/2/rmin:.4f} A^2 s "
+          f"I^2 t of the first charge pulse, RC-step estimate (not a clearing bound) {((SQ2*33.0 - 2*VD)/rmin)**2*rmin*C/2:.4f} A^2 s "
           f"(= I_pk^2 x tau/2, tau = R C {rmin*C*1e3:.2f} ms) vs FST T 0.25 A melting I^2t typ {W.FUSE_I2T} A^2 s.")
 
     print("\n## 4. Sensitivity: margin to 16 VA and the withdrawn 14 VA (cold start, R_S x0.95, 8 phases, worst of F1 0 / typ shown)\n")

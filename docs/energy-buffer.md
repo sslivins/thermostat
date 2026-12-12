@@ -1,4 +1,15 @@
-# Line-draw cap, UI energy buffer and screen sleep (issue #6, electronics) v0.4
+# Line-draw cap, UI energy buffer and screen sleep (issue #6, electronics) v0.5
+
+**v0.5 note (delta round 3).** **parts-selection v0.9 §19** supersedes the
+v0.4 note below where they conflict: cell ready **2.420 V / off 2.338 V**
+(admission samples with CHG_INH asserted ≥ 150 ms); in a degraded session
+**UI_CHG_INH** (U100 into BQ25173 /CE) holds the UI-store charger off and
+**FW-L5-RADIO** limits radio activity (blocks ≤ 5 ms, gap ≥ 50 ms, no
+continuous RX); **C_VBR ≥ 470 µF** (1000 µF design) on V_BR; design point A
+is measured to degraded entry (≥ 310 s at 1.30 W, ≥ 258 s at 1.232 W). The
+0.68 W charger/boost overlap figure is an **estimate** [E], not a bound;
+the static separation is 64 mV (U95 3.17 V vs boost ≤ 3.106 V), and the
+worst overlap and transitions are carried to #6-3 / #6-6.
 
 **v0.4 note (delta round 2).** **parts-selection v0.8 §18 supersedes this
 document wherever they conflict; §18.1 is the single operative
@@ -7,7 +18,7 @@ baseline.** In particular:
   fault); in-scope single fault ≤ 5.1 VA;
 - set point 1.30 W, only contingency 1.232 W (design point A 265 s;
   **≥ 258 s with the L5 reserve**);
-- V_LL 16.5 V; CHG_INH 17.0 / 17.4 V; cell ready 2.425 V / off 2.335 V;
+- V_LL 16.5 V; CHG_INH 17.0 / 17.4 V; cell ready 2.425 V / off 2.335 V (rev 3: 2.420 / 2.338 V);
   BT1 ≥ 7.8 F;
 - **L5 (ruled (a) + (d), §18.7): degraded session = screen awake and
   V_STORE ≤ V_RES 1.06 V; backlight fixed at 45 cd/m²; no blanking on
@@ -17,7 +28,7 @@ baseline.** In particular:
   cut-off (a firmware floor; BUF_LOW is unchanged), so the boost bridges a
   shed until the ≤ 20 µs re-arm. The "non-urgent TX deferred" text below
   is withdrawn;
-- charger/boost overlap is allowed by thermal bound (§18.4, 0.68 W [E]);
+- charger/boost overlap is allowed by thermal bound (§18.4, 0.68 W [E]; an estimate, see v0.5 note);
 - the LMR38020 + L1 row of the heat table below moves to the **front
   under the panel, x +13 … +28, y +35 … +43** (§18.9).
 

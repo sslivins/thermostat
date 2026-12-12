@@ -1,4 +1,4 @@
-# Interface contract v0.7-draft (board side)
+# Interface contract v0.8-draft (board side)
 
 v0.7-draft (delta round 2, parts-selection v0.8 §18): **§11 is now the
 single operative baseline (L1–L5 + first-second envelope; parts-selection
@@ -10,6 +10,13 @@ LMR38020 + L1 to the front under the panel, R_S in the back top band
 thermal replica + crowbar (§10, §11); cell thresholds on true OCV
 (§11, §11a); **L5 ruled (a) + (d)**: degraded session, urgent-TX caps,
 V_RES reserve, re-arm (§11, CH13 in §11a, H-L5a/H-L5b); **Gate 2b holds (§12a)**.
+
+v0.8-draft (delta round 3, parts-selection v0.9 §19): one operative P40
+table (§2), P40 tab values and the single F8 heat rule (§6), F6/F7/F9
+details (§7); §11 O18 crowbar ahead of R_S with a self-contained
+protection domain, L5 UI_CHG_INH + FW-L5-RADIO + C_VBR, PFB default
+bias, cell READY 2.420 / off 2.338 V; **§12a carries the Accept-when
+clauses verbatim**.
 
 v0.6-draft (combined-review rework, parts-selection v0.7 §17): 4.3" fallback
 removed, Crystalfontz second footprint **unqualified**, slot **19.5 mm**
@@ -106,11 +113,31 @@ is on the main board.
   +47.75, y −31 … +15**. Can body y −28 … +14, leads at y ≈ +17,
   z 3 … 21 (§7).
 - **Superseded (P35):** 94.6 × 82.6 mm, holes (±39.8, +31.5/−30.5), Ø 6 ring.
-- **Panel/face size conflict (Q-M4):** the recommended 4" panel
-  (77.86 × 81.84 mm outline) does not fit the P35 72 × 72 mm pocket and
-  needs a P40-class face of 101–109 mm. The board follows whatever outline hw-mechanical
-  issues for the ruled panel. Until then, P35 is the layout target and the
-  panel area is reserved as in §7.
+- **P40 is the only layout target** (the ruled 4" panel). P35 values
+  are historical.
+
+**Operative P40 table (v0.8-draft; mechanical concept v1.2 §9.1 F1–F13
+at 5facc26, copied, not CAD-checked).** Fit and access items remain
+holds (#3-6, O17, O21, O22); nothing here is a CAD or hardware result.
+
+| # | Item | Board-side value |
+|---|---|---|
+| F1 | Outline and slot | 103.6 × 91.6, x ±51.8, y −39.8 … +51.8, plus tabs; EDLC slot 19.5 wide, x +28.25 … +47.75, y −31.0 … +15.0 |
+| B2 (P40) | Sensor tab | 12 wide, x ±6, down to **y −50.3**; sensor centre **(0, −46.05)**; isolation slots both sides of the neck |
+| B3 (P40) | Button tab | 8 wide, centred x −32, down to **y −48.3**; side-actuated switch, actuator −y |
+| B17 | PIR tab | 12 wide, centred x +30, into the chin (P40 depth not given by mechanical: hold Q-M7) |
+| F2 | Holes | Ø2.7 at (±44.3, +36.0) and (±44.3, −35.0), keep-out Ø8 both faces; top-left NPTH, no pad, no copper (plastic pin + left-edge plastic snap); fallback (+24, −35) only if Eaton L > 44.0 mm (O17) |
+| F3 | Front under the panel | panel 77.86 × 81.84 at (0, +3.38); parts ≤ 3.85 mm; J3/J4 at ≈ (0, +23 ± 3); no front parts x ±13, y +42 … +48 |
+| F4 | Front outside the panel | ≤ 8 mm |
+| F5 | Back, general | ≤ 13.5 mm; ≤ 10.5 mm within Ø9 of (0, ±41.65) and (±38, −37); terminal shadow x ±26, y +1 … +31 no parts; wire bay x ±18, y −19 … +1 ≤ 1.5 mm |
+| F6 | BT1 | back face, x −50 … −20, y −20 … −7.5, Ø12.5 along x; **1 mm plate pocket; plate rib at x ≈ −19**; **no heat source in x −51.8 … −10, y −30 … +2.5 on either face** |
+| F7 | EDLC | can x +29 … +47, body y −28 … +14, lead pads ≈ y +17 [est], **can z 3.0 … 21.0, plate pocket 2.0** |
+| F8 | Heat sources | **y ≥ −21.05 and (x ≤ +9 or y ≥ +34)**, plus the F6 zone (single rule; the v0.5 "y ≥ +36" is withdrawn) |
+| F9 | Antenna | flex at x ≈ −52.0, **y +11 … +40, z 3.2 … 11.5** (≤ 8.3 mm high); **no copper, all layers, at x < −35.4 over y 0 … +45, extended to the board top edge (y +51.8) if the flex runs to y +46**; no metal within 17.5 mm |
+| F10 | S31 | back face, x −20 … +0.5, y +33.8 … +51.8, 3.2 ± 0.15; U.FL toward −x at ≈ (−17.6, +49.3); coax zone x −35.4 … −21, y +34 … +51.5, back parts ≤ 5 mm |
+| F11 | R_S | back top band, body x +6 … +23, y +38 … +48, standoff 1.5 (z 6.1 … 16.1), pads ≈ x +2 / +27, ≥ 3 mm air |
+| F12 | F1 | back, x −33.5 … −26.5, y +4 … +30, ≤ 11.5 mm |
+| F13 | z stack | board back z 17.6, front 19.2, panel back 24.05, front 28.2, depth 29.4 |
 
 ## 3. Field terminal J1 (plate board)
 
@@ -221,8 +248,8 @@ falls back to D, only these items change:
 
 | Tab (mechanical ref) | Position | Carries | Rule |
 |---|---|---|---|
-| Sensor tab B2 | 12 mm wide, x ±6, down to y −45.8; sensor centre (0, −41.55) | SHT45-AD1B-R2 | Isolation slots on both sides of the neck. No pours across the neck; minimum traces. **≥ 25 mm from every heat source** (sensor-to-heat, lead ruling). |
-| Button tab B3 | 8 mm wide, centred at x −32, down to y −43.8 | SW1 **Alps SKRTLAE010**, side-actuated, actuator facing −y at the tab tip (second footprint Panasonic EVQP7C01P); ALS on the front face | Aligned with the Ø 2 mm underside pinhole |
+| Sensor tab B2 | 12 mm wide, x ±6, down to **y −50.3**; sensor centre **(0, −46.05)** (P40) | SHT45-AD1B-R2 | Isolation slots on both sides of the neck. No pours across the neck; minimum traces. **≥ 25 mm from every heat source** (sensor-to-heat, lead ruling). |
+| Button tab B3 | 8 mm wide, centred at x −32, down to **y −48.3** (P40) | SW1 **Alps SKRTLAE010**, side-actuated, actuator facing −y at the tab tip (second footprint Panasonic EVQP7C01P); ALS on the front face | Aligned with the Ø 2 mm underside pinhole |
 | PIR tab B17 | 12 mm wide, centred at x +30, into the chin | Panasonic **EKMB1303111K** (v0.4-draft; was EKMC1603111, same TO-5 drawing) on the front face, lens axis +z. Wide-angle room coverage (12 m, 102° [unverified]); always on; occupancy sensor (#6) | Lens height ≈ 10.2 mm **[unverified]**. Panasonic model page (2026-12-11) confirms WL series, 12 m, 6 µA, white lens; the datasheet PDF did not download, so the 102° × 92° angle is still unverified |
 | ALS B18 | front of the button tab, behind a Ø 3 mm chin window | TI OPT3001DNPR (VEML7700 second footprint, DNP) | outside the panel footprint |
 
@@ -231,8 +258,9 @@ LMR38020 + inductor, the four TPSI3050, R_S, the TPS61169 and the
 TPS61094. (D fallback: also the BT817.) **v0.4-draft:** also the BQ25173
 UI charger (≤ 0.40 W) and the throttle FET Q90 (≤ 0.21 W).
 
-**v0.5-draft placement rule (#6 (a)):** heat sources sit at **x ≤ +9 or
-y ≥ +36** (mechanical). Proposed [estimate, closed at layout]:
+**Placement rule (F8, operative):** heat sources sit at **y ≥ −21.05 and
+(x ≤ +9 or y ≥ +34)**, outside the F6 BT1 zone. Proposed [estimate,
+closed at layout]:
 - S31 module on the **back top band**, x −20 … +0.5, y +33.8 … +51.8
   (F10).
 - **v0.7-draft: LMR38020 + L1 on the front under the panel, x +13 … +28,
@@ -274,10 +302,10 @@ panel front 28.2, total depth 29.4 mm.
 | Back, top band: R_S (F11) | x +6 … +23, y +38 … +48; standoff 1.5 mm (z 6.1 … 16.1) | **R_S Vishay AC05-CS Ø 10 × 17 axial**, pads ≈ x +2 / +27, ≥ 3 mm air to plastic and other parts |
 | Back, F1 (F12) | x −33.5 … −26.5, y +4 … +30, ≤ 11.5 mm | **F1 Schurter FST 5 × 20** in PCB clips (clip MPN at layout; clips vs pigtail is O19) |
 | Back, right x +27 … +51.8, y +16 … +32 | ≤ 13.5 mm | C_bulk Ø 10 × 20 laid flat along x; **DNP second footprint** 560 µF Ø 12.5 × 25 |
-| **UI store slot 19.5 mm, x +28.25 … +47.75, y −31 … +15 (F7)** | can through the board into the plate pocket; body y −28 … +14, leads y ≈ +17, z 3 … 21 | **Eaton HV1840-2R7606-R** Ø 18 × 42, 7.5 mm lead pitch; second footprint 8 mm pitch (S4). Retention: RTV staking to the slot edges + body-side cradle ribs; formed leads carry no load. Length tolerance: hold O17 |
-| **Back, lower left: BT1 (F6)** | x −50 … −20, y −20 … −7.5, z 5.1 … 17.6 | **BT1** Kyocera AVX SCCT30B156SRB Ø 12.5 × 30 laid flat, staked. **No heat source in x −51.8 … −10, y −30 … +2.5.** Target ≤ 45 °C local at 25 °C room [E], TH2 |
+| **UI store slot 19.5 mm, x +28.25 … +47.75, y −31 … +15 (F7)** | can x +29 … +47 through the board into the 2.0 mm plate pocket; body y −28 … +14, leads y ≈ +17, z 3.0 … 21.0 | **Eaton HV1840-2R7606-R** Ø 18 × 42, 7.5 mm lead pitch; second footprint 8 mm pitch (S4). Retention: RTV staking to the slot edges + body-side cradle ribs; formed leads carry no load. Length tolerance: hold O17 |
+| **Back, lower left: BT1 (F6)** | x −50 … −20, y −20 … −7.5, z 5.1 … 17.6; 1 mm plate pocket, plate rib x ≈ −19 | **BT1** Kyocera AVX SCCT30B156SRB Ø 12.5 × 30 laid flat, staked. **No heat source in x −51.8 … −10, y −30 … +2.5.** Target ≤ 45 °C local at 25 °C room [E], TH2 |
 | Back, contact zone B9 | per §4 | J2 |
-| Antenna pull-back (F9) | **no copper, all layers, x < −35.4 over y 0 … +45**; no metal within 17.5 mm of the flex | — |
+| Antenna pull-back (F9) | **no copper, all layers, x < −35.4 over y 0 … +45, to the board top edge if the flex runs to y +46**; flex z 3.2 … 11.5; no metal within 17.5 mm of the flex | — |
 ## 8. Radio
 
 - **Module:** ESP32-S31-WROOM-1U-N16R16V (U.FL, "first generation"
@@ -344,13 +372,13 @@ Every probe must be differential or isolated.
 | **Low line (operative, L4)** | **V_LL 16.5 V, band 16.33–16.62 V** (TLV7011, F-a). Below the band: hardware SHED (UI branch U90 off, Q_CELL charging inhibited), latched until firmware re-enables; reset default = shed. **The backlight stays on the UI store until BUF_LOW** (BL_EN_out has no SHED term). P1(g): bus valley ≥ PF max + 0.4 V in every legal state; margin at 1.30 W **+0.07 V** (sag) / +0.13 V (5 % TX). Bench P1 at 17.5 VAC is a release gate; below +0.4 V measured, the set point drops to 1.232 W (L1-C). No PF, LOWPK or AC_FAIL at steady 17.5 VAC. CHG_INH has a 10 kΩ pull-up (inhibited through reset/boot) | parts-selection §18.1, §17.5 |
 | Self-heating at the tab | baseline 0.5–1.0 W board + panel/backlight 0.73 W worst at 300 cd/m² + S31 RGB stream ≈ 0.08 W [estimate] | power-arch §9; parts-selection §3.7, §3.9.4 |
 | **Line cap (operative, L1–L3)** | True RMS VA at the R/C terminals, V_t,rms × I_rms over the same sliding 200 ms window, 17.5–33 VAC, 60 Hz. **From 1 s after power-up and from 1 s after AC return: ≤ 3.25 VA** in every window (modelled 3.176 VA worst, 33 VAC, 5 % TX, continuous RX). **First second after power-up or return: ≤ 16 VA** in any 200 ms window (modelled 15.84 VA, cold start at 33 VAC; ≥ 300 ms dropouts ≤ 14.23), once per return event. **In-scope UI cap/branch single fault: ≤ 5.1 VA from 1 s (4.996), ≤ 17 VA in the first second (16.65).** Set point **1.30 W** (L1; only contingency 1.232 W, design point A then 265 s). Hardware throttle on VBUCK, TPS2553 RILIM 76.8 kΩ. Firmware **FW-TX1**: TX airtime ≤ 5 % in every 200 ms window; U90 enable not within ±5 ms of TX. 3.0 VA is not attainable. Pass/fail in P-CAP4 / P-CAP3 | parts-selection §18.1, §18.10; firstsec.out |
-| **Degraded UI (operative, L5; ruled (a) + (d))** | **Session:** screen awake and CH13 V_STORE ≤ **V_RES 1.06 V** (measured); ends when the screen sleeps (one level per session). **Backlight fixed at 45 cd/m²** (11.8 mA, `BL_DEG_MA`), **no blanking during urgent TX**; alerts and HA reports are never deferred. **CHG_INH held for the whole session** (overrides the NOT_READY release while awake; Q-W8 grows by the degraded-awake time). **Urgent-TX caps:** `TX_URGENT_MAX_DBM_WIFI` 17 (HT20 only, 802.11b off), `TX_URGENT_MAX_DBM_154` 17, `TX_URGENT_MAX_DBM_BLE` 16; fallback 16 dBm all radios if the IDF APIs are missing (H-L5a). FW-TX1 unchanged. **Reserve:** ≥ 0.779 J above the 1.02 V cut-off (6.4 sheds of 1 s). **Re-arm (FW-L5-REARM):** LL_OK high 100 ms, then BL_EN low ≤ 20 µs and high, within 150 ms (≤ 293 ms per shed). P-QB4 with the real F1 is a release blocker | parts-selection §18.1, §18.7; round2 §6 |
+| **Degraded UI (operative, L5; ruled (a) + (d))** | **Session:** screen awake and CH13 V_STORE ≤ **V_RES 1.06 V** (measured); ends when the screen sleeps (one level per session). **Backlight fixed at 45 cd/m²** (11.8 mA, `BL_DEG_MA`), **no blanking during urgent TX**; alerts and HA reports are never deferred. **CHG_INH and UI_CHG_INH held for the whole session** (UI_CHG_INH: U100 ORed into the BQ25173 /CE, pull-up = inhibited at reset; CHG_INH overrides the NOT_READY release while awake; Q-W8 grows by the degraded-awake time). **FW-L5-RADIO:** all radio-active time on any radio (TX, RX, scan) counts as a block at the datasheet row current (Wi-Fi 299 mA, 802.15.4 310 mA, BLE 340 mA); blocks ≤ 5 ms, gap ≥ 50 ms, ≤ 10 ms per 200 ms; no continuous RX (Wi-Fi modem-sleep, no BLE/802.15.4 scan); after a shed 1 × 5 ms per 400 ms (FW-L5-REP). Worst legal margin +0.723 V at zero store (round3 §1). **C_VBR ≥ 470 µF** (1000 µF design); zero-store pass = no shed and V_BR ≥ 2.70 V. **Urgent-TX caps:** `TX_URGENT_MAX_DBM_WIFI` 17 (HT20 only, 802.11b off), `TX_URGENT_MAX_DBM_154` 17, `TX_URGENT_MAX_DBM_BLE` 16; fallback 16 dBm all radios if the IDF APIs are missing (H-L5a). FW-TX1 unchanged. **Reserve:** ≥ 0.779 J above the 1.02 V cut-off (6.4 sheds of 1 s). **Re-arm (FW-L5-REARM):** LL_OK high 100 ms, then BL_EN low ≤ 20 µs and high, within 150 ms (≤ 293 ms per shed). P-QB4 with the real F1 is a release blocker | parts-selection §18.1, §19.2; round3 §1 |
 | **Store isolation invariant (Q-B3)** | **The UI store never feeds the main supply (VBUCK / REST) or the hold-up cell, and the hold-up cell never feeds the UI (V_BR, backlight).** Enforced by topology (parts-selection §17.8 trace): the store C90 connects only to the BQ25173 (charge from V_BR) and the TPS61021A (boost to V_BR). **Q90 + Q90B back-to-back** block V_BR → VBUCK in both directions when off (TPS2553 reverse blocking is not relied on); V_BR max 3.106 V < VBUCK min 3.391 V. On AC fail RUN_ON_AC turns off both U90 and the boost. The hold-up cell sits behind the TPS61094, whose output is V_SYS only, and V_BR is fed only through U90. Schematic review must confirm there is no path in either direction. | lead ruling #6 7636666456 |
 | **Low-line charge inhibit (operative)** | Firmware on ADS7953 CH1 (V_bus), valley = min over each 100 ms. **Enter CHG_INH below 17.0 V for 1 s; exit above 17.4 V for 10 s**; released while the cell state is NOT_READY, except while the screen is awake in a degraded session (L5: held). Hardware SHED at the V_LL band (16.33–16.62 V) sits below and dominates | parts-selection §18.5 |
-| **Cell ready (operative)** | V_CELL (CH10), thresholds on true OCV with a 43.5 mV measured-to-true margin. NOT_READY at boot, on INVALID/stale samples and on 0 V. **READY at ≥ 2.425 V measured for 3 samples (100 ms); NOT_READY and existing outputs opened below 2.335 V** (true floor 2.2915 V). New outputs only in READY. Valid range 0–2.63 V; open 750 kΩ caught by the range bound and the CH2 V_SUP cross-check (§11a). **BT1 acceptance: C_eff ≥ 7.8 F, R_path ≤ 0.25 Ω at 0 °C after aging** (reserve 30.5 %, Eq. 4 +94 mV). The 84 mJ pre-MODE UI draw is bulk-only | parts-selection §18.3, §18.5 |
+| **Cell ready (operative)** | V_CELL (CH10), thresholds on true OCV: running samples 46 mV measured-to-true (I·R at I_CHG +20 %), admission samples 30 mV (CHG_INH asserted ≥ 150 ms, Q_CELL open). NOT_READY at boot, on INVALID/stale samples and on 0 V. **READY at ≥ 2.420 V measured for 3 admission samples; NOT_READY and existing outputs opened below 2.338 V** (true floor 2.292 V). Samples valid only after MODE = 0 for ≥ 100 ms (FW-CELL-VALID). Admission (normal and degraded) needs READY, a fresh availability sample with the charger off the node (open cell decays to 0 V, τ ≈ 19 ms) and a valid cross-check; recheck every ≤ 10 s. New outputs only in READY. Valid range 0–2.63 V; open 750 kΩ caught by the range bound and the CH2 V_SUP cross-check (§11a). **BT1 acceptance: C_eff ≥ 7.8 F, R_path ≤ 0.25 Ω at 0 °C after aging** (reserve 30.6 %, Eq. 4 +95 mV at the 2.292 V floor). The 84 mJ pre-MODE UI draw is bulk-only (an objective, not demonstrated; #6-3) | parts-selection §19.3 |
 | Body-detect | loop open → gates off ≤ 0.065 ms; load current zero ≤ 3.19 ms. **Ordering (v0.6-draft):** last detect-pin break leads the first power-pin break by ≥ 3.25 ms at the fastest removal; no break rating credited | parts-selection §14.1, §17.11 |
-| **Fault protection (operative, L4 + O18)** | PTC1 removed (0 Ω link). **F1 Schurter FST T 0.25 A (0034.3111)**, **R_S Vishay AC05-CS 8.2 Ω**, bridge MBRS2H100. **R_S thermal replica** (true RMS², τ 10 s, trip 1.0–1.4 W) fires the **ST TS820-600B crowbar** across C_bulk so F1 clears. Worst total R_S energy ≤ 81 J within ≤ 14 s; below trip R_S ≤ 1.4 W continuous. Detector pin level: Gate 2b H-RS | parts-selection §18.8 |
-| **PF backup (operative)** | PFB: terminal peak < 8.37 V min for > t_w 30–55 ms → **PFB_OK (LVC1G123 Q) low**. **RUN_ON_AC = AC_OK ∧ PF_OK ∧ PFB_OK** (MODE = ¬RUN_ON_AC) and **HOLD_TRIP charge = AC_FAIL ∨ ¬PFB_OK**; fail-off on reset, loss, comparator stuck and unpowered parts. **Backup bound 1.666 s.** Burden 1.03 mA rms. C-open ghost limit (series RC) **15.1 nF at 33 VAC** | parts-selection §18.2 |
+| **Fault protection (operative, L4 + O18)** | PTC1 removed (0 Ω link). **F1 Schurter FST T 0.25 A (0034.3111)**, **R_S Vishay AC05-CS 8.2 Ω**, bridge MBRS2H100. **R_S thermal replica** (true RMS², τ 10 s, passive memory, trip 1.0–1.4 W incl. detector error) in a **self-contained protection domain** (own aux from the crowbar bridge; no board supply or firmware); **ST TS820-600B crowbar ahead of R_S**, floating, own bridge D22–D25, R_CB 0.5 Ω, normally-fire with Q_H hold-off, so F1 clears (≥ 4.17 In half-wave at 17.5 VAC, F1 at bound). **Bound: body-filtered R_S power ≤ 1.4 W before any trip, for any fault profile; no finite time/energy bound claimed near the band.** Loss of aux/detector fires the crowbar (fail-safe); latent SCR/Q_H/sense faults leave F1 alone (≤ 2.37 W indefinitely, double fault). Pin level: Gate 2b H-RS | parts-selection §19.1 |
+| **PF backup (operative)** | PFB: terminal peak < 8.37 V min for > t_w 30–55 ms → **PFB_OK (LVC1G123 Q) low**. **RUN_ON_AC = AC_OK ∧ PF_OK ∧ PFB_OK** (MODE = ¬RUN_ON_AC) and **HOLD_TRIP charge = AC_FAIL ∨ ¬PFB_OK**; fail-off on reset, loss, comparator stuck and unpowered parts (**100 kΩ pull-down on PFB_OK**, the LVC1G123 Q is high-Z unpowered; pull-up on the U99 output). MODE = 1 is auto (boost on loss). The hold timer starts only on AC_FAIL ∨ ¬PFB_OK (a PF-only loss switches MODE, no timer). **Backup bound 1.666 s.** Burden 1.03 mA rms. C-open ghost limit (series RC) **15.1 nF at 33 VAC** | parts-selection §18.2, §19.3 |
 
 ## 11a. ADS7953 channel map (v0.5-draft, #6 (g))
 
@@ -361,7 +389,7 @@ order in power-architecture §9. hw-firmware owns the scan order.
 |---|---|---|---|
 | 0 | V_AC | AC sense, divider | power-arch §9 |
 | 1 | V_bus | bus divider (Q-E2 rescaled) | CHG_INH valley input |
-| 2 | V_SUP | TPS61094 SUP pin | after Q_CELL; does not see the cell when Q_CELL is open. **v0.7-draft: cross-check for CH10** (\|V_CELL − V_SUP\| ≤ 60 mV while Q_CELL is closed) |
+| 2 | V_SUP | TPS61094 SUP pin | after Q_CELL; does not see the cell when Q_CELL is open. **v0.7-draft: cross-check for CH10** (\|V_CELL − V_SUP\| ≤ 60 mV while Q_CELL is closed; stays valid while CHG_INH remains asserted and no MODE = 1 occurs, v0.8-draft) |
 | 3 | CELL_NTC | hold-up cell NTC | |
 | 4 | TS_R | terminal sense string, R | |
 | 5 | TS_C | terminal sense string, C | |
@@ -397,9 +425,8 @@ power-arch §8, so a v2 that uses them leaves zero. Reported per (g).
   ≈ (−17.6, +49.3), coax zone per F10; mirror and mated height O22.
 - **O20 closed:** J3/J4 under the panel at (0, +23 ± 3) (§5).
 - **L1–L5 ruled** (lead #3 7639530099, 7639627513 and the option (a)
-  first-second ruling); §11 is the operative baseline. **Open: L5 under
-  urgent TX at the F1-bound corner** (parts-selection §18.7), lead
-  decision.
+  first-second ruling); §11 is the operative baseline. L5 under urgent
+  TX is ruled and modelled (parts-selection §19.2); P-QB4 confirms.
 - **PIR:** EKMB1303111K detection angle unverified (datasheet PDF not
   retrieved).
 - **Q-E10:** spring-pin length/stroke and break statement.
@@ -412,24 +439,30 @@ power-arch §8, so a v2 that uses them leaves zero. Reported per (g).
 - **Status bits (165 byte 1):** bit 0 WDT_RST, bit 1 ACF_SEEN, bit 2
   BODY_OK, bit 3 LL_SHED, bit 4 MODE; bits 5–7 spare.
 
-## 12a. Gate 2b holds (v0.7-draft)
+## 12a. Gate 2b holds (v0.8-draft)
 
 These block any fabrication request. The Gate 2b schematic review closes
-each one against the reviewer's Accept-when text, which is copied
-unchanged in parts-selection §18.11:
+each one against the reviewer's Accept-when text, copied **verbatim** below
+and in parts-selection §18.11. Annotations for superseded limits are in a
+separate column and are not part of the clause.
+
+| Hold | Accept when (verbatim from the reviewer) | Annotation (hw-electronics; not part of the clause) |
+|---|---|---|
+| **#3-1** PFB pin level | "show the real output polarity/inversion and fail-off defaults in a pin-level diagram, including exact AC sense/ground/diode connections and isolation from ACS; establish an admissible C-open residual envelope and bounded one-shot timing over parts, supply and temperature. P-PFB/P2/P3/P3b/P7 must test the actual timeout/cut chain with ACS stuck present, including boot and return, and distinguish timing from the last qualifying edge versus the initiating loss. Keep 560 µF DNP." | v0.9: PFB default bias (PFB_OK pull-down, U99 pull-up) and the truth table are fixed at Gate 2a (parts-selection §19.3); pin level stays here. |
+| **#3-2** F-a coordination | "retain F-a but show temperature-aware total clearing and non-clearing partial-fault coordination for bridge, resistor, fuse and fixture over the supported source range, using maker-backed bounds or qualified evidence, and recalculate normal/fault/inrush stresses for the ruled VA envelope. Define safe time/temperature limits before P-FUSE; damage is not a stop criterion. Keep Q-E21 and authorized bench evidence as explicit holds." | v0.9: no fault test before qualified stop limits; 200 °C withdrawn (§19.1). Crowbar topology changed (ahead of R_S); its stresses join H-RS. |
+| **#3-4** contacts / removal | "tie lead time to the inspectable contact/assembly geometry and specified removal envelope, hold P-BODY/W5 with no unsupported break-under-load credit, and resolve the actual no-WDO reset/ARM/witness behavior in the common truth table." | No superseded limit. |
+| **#3-6** drawing fit | "inspect matching electronics/mechanical drawings for Eaton worst-case length/diameter/retention, moved boss, AC05-CS, screw/tool access, mated antenna route and thermal/sensor distances. Retain exact FFC orientation, NHD LED-edge, ST7701SN flip/touch and module boot/flash qualification holds; mark no unverified alternate as build-qualified." | P40 table now in contract §2 (§19.5); fit items remain here. |
+| **#6-1** load/phase, FW-TX1 | "demonstrate ≤5.40 VA across cold start and returns, including longer dropouts, or take the counterexample back to the lead for an explicit new ruling. Make the first second a pass/fail test; enforce ≤3.25 VA in each subsequent sliding 200 ms terminal window from both events. Bound the legal load/phase combinations and attach enforceability evidence for FW-TX1, including exempt-priority traffic; keep P1 measured margin and its ruled fallback separate." | Superseded limit: ≤5.40 VA is replaced by the ruled 16/17 VA first-second envelope and ≤3.25/5.1 VA from 1 s. Still open: load/phase enumeration, the bridge-drop sensitivity (16.024 VA at 0.5 V, §19.4) and FW-TX1 enforceability. |
+| **#6-3** isolation transitions | "provide exact pin-level default and transition paths, show how cutoff drives isolation and MODE during normal loss and ACS-stuck loss, and bound both directions through power-down, reset, return and the specified faults, including charger/boost and gate behavior. Carry timed, numeric leakage/rail/energy criteria in P-BUF5 and prove no BT1 reserve debit beyond the recalculated allowance (#3 finding 3)." | v0.9: 0.68 W charger/boost overlap is an estimate; worst overlap and transitions belong here (§19.6). The 84 mJ bulk-only draw is an objective. |
+| **#6-4** 0 V recovery | "apply the ruled floor and no-flicker criterion at the cover, including mandatory traffic, or obtain an explicit, quantified exemption for urgent-TX blanking and its recovery behavior. Bound the actual branch/LED/charger equilibrium and worst-case 0 V recovery with measured acceptance criteria and all admitted traffic; include the fallback setting if retained." | Superseded: urgent-TX blanking is designed out (§19.2: UI_CHG_INH, FW-L5-RADIO, C_VBR), not exempted; measured acceptance stays here and in P-QB4. |
+| **#6-5** ADC acquisition | "define valid depletion/disconnection handling, fail-off for existing and new calls with true-OCV/delay margins, and prove acquisition/error, bounded recovery and no chatter under charger/TX/reset/return. Reconcile P-CHGINH and the remaining 18.0 V text with L4 and the state table; keep hardware inhibits dominant." | v0.9: running/admission budgets 46/30 mV, READY 2.420 / off 2.338 V, FW-CELL-VALID, availability sample with the charger off the node, Q_CELL body-diode orientation (§19.3). The 18.0 V text is withdrawn (L4: V_LL 16.5 V). |
+| **#6-6** as-built thermal/energy | "link the rated/end-of-life energy and local thermal/tolerance assumptions to the as-built geometry and test conditions, including simultaneous loads and the actual fallback envelope if used. Keep 19.5 mm slot, retention, boss/clearance and thermal separation as mechanical acceptance items, and keep full UX/TH2 traces as later evidence rather than calling the model a physical pass." | No superseded limit; the 1.232 W fallback envelope is ≥ 258 s to V_RES (§19.6). |
+
+Other holds (subject only; no reviewer clause):
 
 | Hold | Subject |
 |---|---|
-| #3-1 | PFB pin-level diagram, C-open residual envelope, one-shot timing; P-PFB/P2/P3/P3b/P7 with ACS stuck present; 560 µF DNP |
-| #3-2 | F-a temperature-aware clearing and partial-fault coordination (maker-backed); P-FUSE stop limits; Q-E21 |
-| #3-4 | contact/assembly geometry and removal envelope; P-BODY/W5; no-WDO reset/ARM/witness (§18.4 gives ARM stays 1) |
-| #3-6 | Eaton length/diameter/retention, moved boss, AC05-CS, screw/tool access, antenna route, thermal/sensor distances; FFC orientation, NHD LED edge, ST7701SN flip/touch, module boot/flash |
-| #6-1 | legal load/phase enumeration and FW-TX1 enforceability (with firmware) |
-| #6-3 | pin-level isolation default and transition paths, charger/boost; P-BUF5 numeric criteria; BT1 debit |
-| #6-4 | floor and no-flicker at the cover with mandatory traffic; 0 V recovery bound |
-| #6-5 | ADC acquisition/error, CH2 cross-check budget, no chatter under charger/TX/reset/return |
-| #6-6 | as-built thermal/energy against geometry and test conditions |
-| H-RS | R_S replica and crowbar pin level, true-RMS² sensing, aux gate supply, verified MPNs; P-RS surface and plastic temperatures |
-| H-L5a | IDF S31 APIs for the urgent-TX caps (Wi-Fi max power, 11b off, HT20, BLE and 802.15.4 power); fallback 16 dBm all radios |
-| H-L5b | Re-arm path: TPS61169 CTRL shutdown delay > 20 µs pulse; TPS61021A / TPS2553 restart; C_VBR hold-up (≈ 220 µF at 1.5 ms [E]); P-QB4 photodiode, no blank |
+| H-RS | R_S protection domain pin level (parts-selection §18.11 H-RS, v0.9 scope §19.1): differential true-RMS² sensing and error budget, passive replica memory, aux LDO, normally-fire gate + Q_H ordering, R_CB and D22–D25 surge, FST breaking capacity, total clearing I²t, verified MPNs; qualified stop limits before any fault test; P-RS cooling curve |
+| H-L5a | IDF S31 APIs for the urgent-TX caps (Wi-Fi max power, 11b off, HT20, BLE and 802.15.4 power); fallback 16 dBm all radios; FW-L5-RADIO enforceability (modem-sleep listen interval/DTIM, PPDU ≤ 5 ms at the rate floor, no scan/RX outside blocks) |
+| H-L5b | Re-arm path: TPS61169 CTRL shutdown delay > 20 µs pulse; TPS61021A / TPS2553 restart; C_VBR ≥ 470 µF (1000 µF design), V_BR ≥ 2.70 V at zero store; UI_CHG_INH pin level (U100); P-QB4 photodiode, no blank |
 | O16 / O17 / O19 / O21 / O22 | NHD LED-bar edge; Eaton length tolerance; F1 local derating and clips; Taoglas FXP73 dimensions; U.FL mirror and mated height |
