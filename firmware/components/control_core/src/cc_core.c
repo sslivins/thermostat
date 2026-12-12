@@ -4,6 +4,7 @@
  */
 #include "cc/cc_core.h"
 
+#include <math.h>
 #include <string.h>
 
 #include "cc/cc_persist.h"
@@ -588,6 +589,7 @@ static void cfg_reclose_step(cc_core_t *c) {
    * and the master keeps its state; the re-close waits for the AC return
    * (or the shutdown, which drops everything itself). */
   if (c->power == CC_POWER_LOST || c->power == CC_POWER_SHUTDOWN) return;
+  if (c->ac_hold) return; /* round 6 #1: nor in the Q-FW-45 hold (as in lost) */
   (void)cfg_stage_install(c);
   c->cfg_reclose_pending = false;
   const bool was_closed = c->master == CC_M_CLOSED || c->master == CC_M_CLOSED_HOM;
@@ -640,8 +642,9 @@ static void resv_check(cc_core_t *c, bool at_boot) {
   }
   cc_resv_rec_t rv;
   const cc_pr_t r = cc_rec_read(c->hal, CC_KEY_PROOF_RESV, CC_RESV_SCHEMA, &rv, sizeof(rv), NULL);
-  const bool dip = !at_boot && c->proof_dip;
+  const bool dip = !at_boot && c->proof_cut && c->proof_dip;
   c->proof_dip = false;
+  c->proof_cut = false;
   if (dip && r == CC_PR_OK && !(rv.flags & CC_RESV_F_MASK_CHANGED) &&
       !cc_rec_has_torn_copy(c->hal, CC_KEY_PROOF_RESV) && !c->gate.ph_installer_only) {
     /* Round 5 #3 (Q-FW-48): this session's proof, cut by a confirmed
@@ -840,6 +843,10 @@ static void power_step(cc_core_t *c, const cc_in_t *in, cc_ms_t dt) {
 
   if (c->power == CC_POWER_DC_INJECTED) return;
 
+  /* Round 6 #2: sub-16 V evidence for a proof cut by this loss */
+  const bool sub16 = in->status_ok && isfinite(in->v_ac) && in->v_ac < CC_V_AC_NO_AC;
+  if (c->proof_cut && c->power == CC_POWER_LOST && sub16) c->proof_dip = true;
+
   switch (c->power) {
     case CC_POWER_OK:
     case CC_POWER_LOW:
@@ -865,11 +872,15 @@ static void power_step(cc_core_t *c, const cc_in_t *in, cc_ms_t dt) {
         c->hal->set_pin(c->hal->ctx, CC_PIN_BL_PWM, false);
         c->bl_on = false;
         /* A proof in flight is aborted without flash; proof_resv stays for the
-         * AC-return check. Round 5 #3 (Q-FW-48): the dip is sub-16 V by
-         * definition; with MCU continuity the same-session return disposes
-         * it as inconclusive (proof_dip), as on the unconfirmed path. */
+         * AC-return check. Round 6 #2 (Q-FW-48): the loss cut is immediate
+         * whatever confirmed it, but only a proof that saw a status-valid
+         * V_AC below NO_AC (sub-16 V) in this loss, with MCU continuity, is
+         * disposed as inconclusive at the same-session return (proof_dip);
+         * a loss indication at normal or unknown voltage (PFB_OK alone, a
+         * failed or non-finite reading) keeps the interrupted reading. */
         if (c->master == CC_M_PROVING) {
-          c->proof_dip = true;
+          c->proof_cut = true;
+          c->proof_dip = sub16;
           m_write(c, false);
           c->master = CC_M_OPEN;
           c->open_reason = CC_MOPEN_AC_LOSS;
@@ -1401,7 +1412,8 @@ static void check_step(cc_core_t *c, bool new_window, const cc_in_t *in) {
 static void trigger_step(cc_core_t *c, bool new_window) {
   if (c->chk != CC_CHK_IDLE) return;
   if (!(c->master == CC_M_CLOSED || c->master == CC_M_CLOSED_HOM)) return;
-  if (!c->qualified || c->power == CC_POWER_LOST || c->power == CC_POWER_SHUTDOWN) return;
+  /* round 6 #1: nor a sense-triggered check in the Q-FW-45 hold */
+  if (!c->qualified || c->power == CC_POWER_LOST || c->power == CC_POWER_SHUTDOWN || c->ac_hold) return;
   uint8_t terms = 0;
   bool wy_calling = calling(&c->ch[CC_W1]) || calling(&c->ch[CC_Y1]);
   for (int i = 0; i < CC_NCH; i++) {
@@ -1474,7 +1486,9 @@ static void sched_step(cc_core_t *c) {
     if (c->cfg.configured[i] && c->ch[i].external) ext |= (uint8_t)(1u << i);
   if (!ext && !c->g_excl_fault) c->recheck_last = c->now; /* the period starts when a recheck is needed */
   if (c->master != CC_M_CLOSED || c->chk != CC_CHK_IDLE) return;
-  if (!c->qualified || c->power != CC_POWER_OK) return;
+  /* round 6 #1: no scheduled check starts in the Q-FW-45 hold (a diagnostic
+   * on missing AC evidence; it waits for the recovery or the fault) */
+  if (!c->qualified || c->power != CC_POWER_OK || c->ac_hold) return;
   const cc_chan_t *w = &c->ch[CC_W1], *y = &c->ch[CC_Y1], *g = &c->ch[CC_G];
   if (calling(w) || calling(y) || w->drv || y->drv) return;
   const bool g_busy = calling(g) || g->drv;

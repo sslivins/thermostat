@@ -547,6 +547,42 @@ The pre-round-6 Q-FW-49/51/52 mutants that pinned the old step-level compare (`M
    - the S31 CI move;
    - the LOWPK 14.5 VAC constants;
    - the watchdog's PFB_OK input (`cc_wdproof.c` still uses AC_FAIL only).
+
+## Review round 6 (hw-reviewer on 70a74af, issue #5 comment 7647390370)
+
+HU12 authority: interface-contract §11c on `hw/g2a-parts` @ 7ad13eb. The rules used, quoted:
+- "**AC return** = the first CH0 sample with V_AC_pk > 10.31 V after a loss";
+- "each expectation forms only after its window and is recognised at the next poll";
+- "comparison is first evaluated at the first enabled poll at or after AC return + 1666 ms";
+- the dwell "resets on any agreeing poll or when the expectation lapses";
+- deadlines 1841 ms, 1786 ms (off-grid resume fault), t_q + 175 ms, t_ref + 183 ms.
+
+| # | Accept-when | Change | Tests | Mutants |
+|---|---|---|---|---|
+| 1 | Due external and daily checks cannot start or change requests in the Q-FW-45 hold; G-only external recheck due at hold entry, M/G traced through recovery and expiry; hardware trips immediate; ≤ 1.666 s safe-pin regression kept | `sched_step` returns in `ac_hold` (external recheck, excluded-G recheck, daily test). The same gate on the other check/re-close starts: `trigger_step` (sense-triggered check) and `cfg_reclose_step` (the configuration re-close waits, as in `lost`). A check already running at hold entry continues (not a start). Hardware trips are untouched (round 5 #1/#2 paths) | review3:test_r6_1_g_recheck_due_in_hold_recovery / _expiry, test_r6_1_daily_due_in_hold_recovery / _expiry (deterministic reference run finds t_due; hold entered 2 steps before; no CHECK, REQ_M and REQ_G unchanged through the hold; recovery: the check runs after; expiry: F_AC_INCONS ≤ 1.666 s from the evidence, M/G fall only at the latch, no check after), test_r6_1_trigger_check_in_hold_waits, test_r6_1_config_reclose_in_hold_waits; the round 5 #2 hold tests (hardware trips, safe pins) unchanged | M_r6_1_sched_in_hold, _trigger_in_hold, _cfg_in_hold |
+| 2 | Loss cut stays immediate; a confirmed sub-16 V loss with MCU continuity is distinguished from a loss indication at normal or unknown voltage; separate voltage/status inputs; hardware-trip and reset paths; reservation disposition, attempts, advisory and next REQ_M edge asserted | `power_step`: `sub16 = status_ok && isfinite(v_ac) && v_ac < CC_V_AC_NO_AC`. LOST entry with a proof in flight sets `proof_cut` (RAM) and `proof_dip = sub16`; any later step of the same loss with `sub16` sets `proof_dip`. `resv_check` takes the inconclusive path only with `proof_cut && proof_dip` (and MCU continuity, not at boot); both cleared there. Otherwise the existing interrupted reading | review3:test_r6_2_pfb_only_normal_voltage_interrupted (PFB_OK alone, V_AC 24 V, one step), _acfail_normal_voltage_interrupted (AC_FAIL, V_AC 24 V), _unknown_voltage_interrupted (AC_FAIL, V_AC NaN, then 300 ms of failed status reads), _late_sub16_evidence_inconclusive (as before, then a valid 0 V reading in the same loss). Each asserts REQ_M fell in the loss step, the reservation kept through the loss and erased at return; interrupted cases: proof_hold, attempt a0, PROOF_ROW 100, no ll_wait / retry / advisory run, no REQ_M rise in 60 s; inconclusive: attempt a0 − 1, no hold, PROOF_ROW 120, `inconcl_run` 1, first REQ_M rise ≥ return + 10 s. Existing test_r5_3_reset_in_dip_stays_interrupted and _dip_hw_trip_not_overridden cover the reset and hardware-trip paths | M_r6_2_dip_no_evidence, _nan_is_sub16, _late_evidence_ignored, _cut_not_required; M_r5_3_dip_interrupted re-anchored |
+| 3 | The installer-only latch survives a no-write failure + reset, **or** the lead rules on the unobservable-write case | In session: the RAM latch holds, FAULT 13 and E8 are logged, `gate_flush` retries every fast tick (1 s) until it lands. The no-write-then-reset window is **put to the lead** (below); not decided here | review3:test_r6_3_q46_no_write_failure_retried (5 failed writes, record still old, no torn copy; the retry lands; reboot with the old mask: installer-only, no lift or REQ_M edge in 60 min); test_r5_4_q46_torn_latch_write_reset (torn) and test_r5_4_masked_hold_clean_reset_still_lifts (control) unchanged | existing M_r5_4_* |
+| 4 | Exact first enabled poll and §11c deadlines from independent CH0/poll references at 50 and 60 Hz, incl. a nonzero sample offset within the half and the permitted delivery delay | `cc_burst_t.t_us` (board µs stamp). `cc_half_classify` records `t_first_above`: the earliest valid above-band burst, ceil(µs/1000) if stamped, else `t_end − floor(time before end) + 1` (never early, ≤ 2 ms late). `cc_pfb` takes `t_ret = t_first_above` when it lies in [t_end − half − 1, t_end + 1], else `t_end + 1` (never early) | sense_render:test_pfb_hu12_reference_sweep (192 cases: 50/60 Hz × 12 grid offsets × first-above at 0/0.2/0.5/0.9 of the half × delivery at ceil(end) or the first poll ≥ end; references computed in µs independently of the monitor: first compare == first poll ≥ sample + 1666 ms; stuck-low fault == that poll + 110; ≤ sample + 1786 and ≤ 1841; t_q + 175; stuck-high ≤ t_ref + 183), test_pfb_return_stamp_fallbacks | M_r6_4_ret_half_start, _ret_t_end, _ts_unchecked, _stamp_floor, _unstamped_early |
+| 5 | One missing poll near the dwell boundary cannot latch on pre-gap evidence; exact 20 ms gap with continuously delivered peaks, then the on-grid 110 ms latch; failed-status and dead-band controls | A poll is missed when `now − last_poll > CC_PFB_POLL_MISSED_MS` (1.5 periods = 15 ms; was > 2 periods). A missed poll resets the dwell | sense_render:test_pfb_dwell: a single skipped poll at 210 → 320 restarts the dwell (fault at 430 = 320 + 110); no-skip control (fault at 320); skip plus a failed read (440); dead-band level with a skip (no fault) | M_r6_5_missed_two_polls |
+
+**Measured (finding 4 sweep, host).** Resume fault ≤ sample + 1785.974 ms (limit 1786); t_q + 160 ms (175); t_ref + 170 ms (183). The 1786 margin is 26 µs: it holds only with the board-port contract below.
+
+**Board-port contract (restate in control-spec):**
+- the sampler stamps each burst's `t_us` on the same µs clock as the control ms epoch;
+- each half is delivered to `cc_core_half` before the first 10 ms poll at or after its end;
+- `cc_core_tick10` runs every 10 ms with a fresh status read;
+- a poll later than 15 ms after the previous one counts as missed and resets the dwell (never extends it). §11c does not mention missed polls; the 1.5-period rule is my reading of "resets … when the expectation lapses". It is stated as an assumption, not a contract quote.
+
+**Finding 3: challenge to the lead (not implemented).** Only the slot HAL is nonvolatile. If the latch write fails with both copies unchanged and the board resets before a retry lands, nothing records the latch. The boot then sees a clean masked proof_hold, which is the permitted auto-lift case (round 4 Q1; `test_r5_4_masked_hold_clean_reset_still_lifts`). No hardware path in the §9.1 HAL can persist it. Options:
+- **(A)** Read every masked proof_hold at boot as installer-only. Fail-safe, but it removes the ruled clean-reset recovery.
+- **(B)** An RTC-retained "latch pending" word (board port). It survives a WDT, panic or software reset, not a power loss.
+- **(C)** Accept the window, bounded by the fast-tick retry (one attempt per 1 s fast tick while the flash fails), and disclose it.
+
+The lead rules; the code today is (C) in effect.
+
+**Round 7 disclosures.**
+1. The configuration change in the hold still drops the calls at once (the protective stop of `cc_core_set_cfg`; only `lost`/`shutdown` defer it, round 3 F7). Only the re-close (master open) waits for the recovery. A user action, not a sense stop.
+2. Round 5 #6 row above: "> 2 poll periods" is superseded by 15 ms, and `M_r6_pfb_t_ret_at_end` is removed (its anchor is replaced by the `M_r6_4_*` set).
 ## Known implementation gaps
 
 1. Reboot-loop / OTA rollback (A12, E9) come with the board port (lead ruling).

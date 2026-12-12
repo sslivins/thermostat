@@ -141,6 +141,13 @@ static void sim_halves_until(sim_t *s, cc_ms_t now) {
     }
     cc_half_t h = s->hc[pol];
     h.t_end = t_end;
+    /* round 6 #4: the board port stamps the first sample above the band
+     * from its own (us) clock: ceil(sample time in ms) */
+    if (h.t_first_above != CC_NEVER && !isnan(h.first_above_deg)) {
+      const int64_t half_us = 1000000 / (2 * (int64_t)hz);
+      const int64_t s_us = t_us - half_us + (int64_t)llround((double)h.first_above_deg / 180.0 * (double)half_us);
+      h.t_first_above = (cc_ms_t)((s_us + 999) / 1000);
+    }
     cc_core_half(&s->core, &h);
     s->nhalves++;
   }
@@ -384,7 +391,7 @@ void sim_step(sim_t *s) {
   s->in.status_ok = h_read_status(s, &s->in.st);
   s->in.acf_edge_valid = s->acf_prev;
   s->in.acf_edge_ms = s->acf_edge;
-  s->in.v_ac = s->w.ac_fail ? 0.0f : s->w.v_ac;
+  s->in.v_ac = s->w.v_ac_nan ? NAN : s->w.ac_fail ? 0.0f : s->w.v_ac;
   s->in.v_bus = s->w.ac_fail ? 12.0f : s->w.v_bus;
   if (!s->w.no_frames) {
     if (!s->w.freeze_frame) {

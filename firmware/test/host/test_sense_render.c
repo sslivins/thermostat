@@ -191,6 +191,7 @@ static void ph(cc_pfb_t *p, float vpk, cc_ms_t t_end, bool ok) {
   h.peak_rc = vpk;
   h.peak_ok = ok;
   h.t_end = t_end;
+  h.t_first_above = t_end - 8; /* the first sample at the half's start */
   cc_pfb_half(p, &h, 60);
 }
 /* n halves 8 ms apart ending at *t + 8, *t + 16, ... */
@@ -389,6 +390,57 @@ static void test_pfb_dwell(void) {
   TEST_ASSERT_EQUAL_INT64(CC_NEVER, l.fault_at);
   pl_run(&l, 20);
   TEST_ASSERT_TRUE(l.fault_at != CC_NEVER);
+  /* Round 6 #5: ONE skipped poll (an exact 20 ms gap) at the dwell boundary,
+   * peaks delivered throughout: the dwell started at 210 and would pass
+   * 100 ms at 320; the poll at 310 is missing, so 320 cannot latch on
+   * pre-gap evidence. The dwell restarts at 320; the on-grid latch is 110 ms
+   * later, at 430. */
+  pl_init(&l);
+  l.vpk = 33.9f;
+  l.pfb_ok = true;
+  pl_run(&l, 200);
+  l.pfb_ok = false;
+  pl_run(&l, 100); /* polls 210..300 disagree */
+  TEST_ASSERT_EQUAL_INT64(210, l.p.dis_since);
+  l.next_poll += 10; /* the 310 poll is skipped: next at 320 */
+  pl_run(&l, 20);
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, l.fault_at);
+  TEST_ASSERT_EQUAL_INT64(320, l.p.dis_since);
+  pl_run(&l, 109);
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, l.fault_at);
+  pl_run(&l, 1);
+  TEST_ASSERT_EQUAL_INT64(430, l.fault_at);
+  /* control: the same with no skip latches on grid at 320 */
+  pl_init(&l);
+  l.vpk = 33.9f;
+  l.pfb_ok = true;
+  pl_run(&l, 200);
+  l.pfb_ok = false;
+  pl_run(&l, 120);
+  TEST_ASSERT_EQUAL_INT64(320, l.fault_at);
+  /* a 1-poll skip with an agreeing status around it and a failed read at the
+   * resumed poll: still no latch until 110 ms of on-grid evidence */
+  pl_init(&l);
+  l.vpk = 33.9f;
+  l.pfb_ok = true;
+  pl_run(&l, 200);
+  l.pfb_ok = false;
+  pl_run(&l, 100);
+  l.next_poll += 10;
+  l.st_ok = false;
+  pl_run(&l, 20); /* 320: failed read */
+  l.st_ok = true;
+  pl_run(&l, 119); /* dwell from 330 */
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, l.fault_at);
+  pl_run(&l, 1);
+  TEST_ASSERT_EQUAL_INT64(440, l.fault_at);
+  /* in the dead band with a skipped poll: no compare at all */
+  pl_init(&l);
+  l.vpk = 9.0f;
+  pl_run(&l, 300);
+  l.next_poll += 10;
+  pl_run(&l, 500);
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, l.fault_at);
   /* the sampler stops: the expectation lapses, no compare */
   pl_init(&l);
   l.vpk = 33.9f;
@@ -467,6 +519,198 @@ static void test_pfb_phase_sweep(void) {
   printf("pfb phase sweep: loss t_ref+%lld (<=183), resume t_ret+%lld..%lld (<=1786), t_q corner t_q+%lld\n",
          (long long)max_loss, (long long)min_res, (long long)max_res, (long long)max_tq);
 }
+/* ---- Round 6 #4: HU12 against independent CH0/poll references ----
+ * A microsecond grid of half-cycles at 50/60 Hz with a fractional grid
+ * offset; each half is synthesised as 12 stamped bursts and classified by
+ * cc_half_classify (so the AC-return stamp is the classifier's), then
+ * delivered to cc_pfb_half either at the first ms at or after its end (d =
+ * 0) or just before the first 10 ms poll at or after its end (d = 1, the
+ * permitted delivery delay); a half is processed before a poll in the same
+ * ms. The first return half's first sample above 10.31 V sits at a chosen
+ * fraction f of the half (bursts before it read 5 V). References are
+ * computed here from the sample/poll times, not from the monitor. */
+typedef struct {
+  cc_pfb_t p;
+  uint16_t hz;
+  int64_t off_us; /* grid offset */
+  int d;
+  long k;         /* next half index: ends at off_us + (k + 1) * 1e6 / (2 hz) */
+  float vpk;
+  float f;        /* first-above fraction of the next above half (0: all above) */
+  bool ac_fail, pfb_ok;
+  cc_ms_t t, fault_at, first_cmp;
+  int64_t last_end_us, first_above_us;
+} hr_t;
+static int64_t hr_end_us(const hr_t *r, long k) { return r->off_us + ((int64_t)(k + 1) * 1000000) / (2 * r->hz); }
+static cc_ms_t ceil_ms(int64_t us) { return (cc_ms_t)((us + 999) / 1000); }
+static cc_ms_t poll_at_or_after_us(int64_t us) { /* the first 10 ms poll at or after a us instant */
+  const cc_ms_t m = ceil_ms(us);
+  return ((m + 9) / 10) * 10;
+}
+static void hr_deliver(hr_t *r, long k) {
+  const int64_t e = hr_end_us(r, k), s0 = hr_end_us(r, k - 1), half = e - s0;
+  cc_burst_t b[12];
+  memset(b, 0, sizeof(b));
+  int64_t fa = 0;
+  for (int i = 0; i < 12; i++) {
+    const float ph = 15.0f + 13.6f * (float)i;
+    const float v = r->vpk > 0.0f && ph / 180.0f < r->f ? 5.0f : r->vpk;
+    b[i].v_r1 = b[i].v_r2 = v / 2.0f;
+    b[i].v_c1 = b[i].v_c2 = -v / 2.0f;
+    b[i].phase_deg = ph;
+    b[i].t_us = s0 + (int64_t)llround((double)ph / 180.0 * (double)half);
+    if (fa == 0 && v > CC_PFB_BAND_HI_VPK) fa = b[i].t_us;
+  }
+  cc_half_t h;
+  cc_half_classify(&SCFG, b, 12, 33.9f, r->hz, (cc_ms_t)(e / 1000), &h);
+  if (fa) TEST_ASSERT_EQUAL_INT64(ceil_ms(fa), h.t_first_above);
+  if (r->p.lost && fa && r->first_above_us == 0) r->first_above_us = fa;
+  cc_pfb_half(&r->p, &h, r->hz);
+  r->last_end_us = e;
+  r->f = 0.0f;
+}
+static void hr_init(hr_t *r, uint16_t hz, int64_t off_us, int d) {
+  memset(r, 0, sizeof(*r));
+  cc_pfb_init(&r->p);
+  r->hz = hz;
+  r->off_us = off_us;
+  r->d = d;
+  r->fault_at = r->first_cmp = CC_NEVER;
+}
+static void hr_run_to(hr_t *r, cc_ms_t until) {
+  while (r->t < until) {
+    r->t++;
+    for (;;) {
+      const int64_t e = hr_end_us(r, r->k);
+      const cc_ms_t at = r->d == 0 ? ceil_ms(e) : poll_at_or_after_us(e);
+      if (at > r->t) break;
+      hr_deliver(r, r->k);
+      r->k++;
+    }
+    if (r->t % 10 == 0) {
+      const bool was_susp = r->p.susp;
+      if (cc_pfb_poll(&r->p, r->t, r->hz, true, r->ac_fail, r->pfb_ok) && r->fault_at == CC_NEVER) r->fault_at = r->t;
+      if (was_susp && !r->p.susp && r->first_cmp == CC_NEVER) r->first_cmp = r->t;
+    }
+  }
+}
+/* Round 6 #4: the AC-return stamp is never before the true sample. An
+ * unstamped burst (t_us = 0) falls back to t_end (the floor of the true
+ * end) and the phase, + 1 ms; a missing or implausible stamp at the monitor
+ * falls back to t_end + 1. */
+static void test_pfb_return_stamp_fallbacks(void) {
+  /* 60 Hz, true end 100.900 ms (t_end 100); the first burst (15 deg) is
+   * above: true sample 100900 - 165/180 * 8333.3 = 93261 us -> 94 ms */
+  cc_burst_t b[12];
+  memset(b, 0, sizeof(b));
+  for (int i = 0; i < 12; i++) {
+    b[i].v_r1 = b[i].v_r2 = 16.95f;
+    b[i].v_c1 = b[i].v_c2 = -16.95f;
+    b[i].phase_deg = 15.0f + 13.6f * (float)i;
+  }
+  cc_half_t h;
+  cc_half_classify(&SCFG, b, 12, 33.9f, 60, 100, &h);
+  TEST_ASSERT_TRUE(h.t_first_above >= 94);
+  TEST_ASSERT_TRUE(h.t_first_above <= 96);
+  /* stamped: exactly ceil(t_us / 1000) */
+  b[0].t_us = 93261;
+  cc_half_classify(&SCFG, b, 12, 33.9f, 60, 100, &h);
+  TEST_ASSERT_EQUAL_INT64(94, h.t_first_above);
+  b[0].t_us = 93000;
+  cc_half_classify(&SCFG, b, 12, 33.9f, 60, 100, &h);
+  TEST_ASSERT_EQUAL_INT64(93, h.t_first_above);
+  /* the monitor: no stamp, or one outside the half -> t_end + 1 */
+  for (unsigned i = 0; i < 3; i++) {
+    cc_pfb_t p;
+    cc_pfb_init(&p);
+    cc_ms_t t = 0;
+    for (int k = 0; k < 120; k++) { /* lost */
+      t += 8;
+      cc_half_t z;
+      memset(&z, 0, sizeof z);
+      z.peak_ok = true;
+      z.t_end = t;
+      z.t_first_above = CC_NEVER;
+      cc_pfb_half(&p, &z, 60);
+      cc_pfb_poll(&p, t, 60, true, true, false);
+    }
+    TEST_ASSERT_TRUE(p.lost);
+    cc_half_t a;
+    memset(&a, 0, sizeof a);
+    a.peak_ok = true;
+    a.peak_rc = 33.9f;
+    a.t_end = t + 8;
+    a.t_first_above = i == 0 ? CC_NEVER : i == 1 ? a.t_end - 20 : a.t_end + 2;
+    cc_pfb_half(&p, &a, 60);
+    TEST_ASSERT_TRUE(p.susp);
+    TEST_ASSERT_EQUAL_INT64(a.t_end + 1, p.t_ret);
+  }
+}
+
+static void test_pfb_hu12_reference_sweep(void) {
+  static const uint16_t HZ[] = {50, 60};
+  static const int64_t OFF[] = {0, 1, 499, 999, 1001, 2345, 4999, 5000, 6667, 8333, 9001, 9999};
+  static const float F[] = {0.0f, 0.2f, 0.5f, 0.9f};
+  int64_t worst_res = 0, worst_loss = 0, worst_tq = 0;
+  unsigned n = 0;
+  for (unsigned hi = 0; hi < 2; hi++)
+    for (unsigned oi = 0; oi < sizeof OFF / sizeof OFF[0]; oi++)
+      for (unsigned fi = 0; fi < 4; fi++)
+        for (int d = 0; d < 2; d++) {
+          char msg[96];
+          snprintf(msg, sizeof msg, "hz %u off %lld f %.1f d %d", HZ[hi], (long long)OFF[oi], (double)F[fi], d);
+          hr_t r;
+          /* off-grid resume: PFB_OK stuck low, AC_FAIL never re-qualifies */
+          hr_init(&r, HZ[hi], OFF[oi], d);
+          r.ac_fail = true;
+          hr_run_to(&r, 1000);
+          TEST_ASSERT_TRUE_MESSAGE(r.p.lost, msg);
+          r.vpk = 33.9f;
+          r.f = F[fi];
+          hr_run_to(&r, 1100);
+          TEST_ASSERT_TRUE_MESSAGE(r.first_above_us > 0, msg);
+          const int64_t s = r.first_above_us; /* the first CH0 sample above 10.31 V */
+          const cc_ms_t p_ref = poll_at_or_after_us(s + 1666000);
+          hr_run_to(&r, 4000);
+          TEST_ASSERT_EQUAL_INT64_MESSAGE(p_ref, r.first_cmp, msg); /* exactly the first enabled poll */
+          TEST_ASSERT_EQUAL_INT64_MESSAGE(p_ref + 110, r.fault_at, msg);
+          TEST_ASSERT_TRUE_MESSAGE((int64_t)r.fault_at * 1000 - s <= 1786000, msg);
+          TEST_ASSERT_TRUE_MESSAGE((int64_t)r.fault_at * 1000 - s <= 1841000, msg);
+          if ((int64_t)r.fault_at * 1000 - s > worst_res) worst_res = (int64_t)r.fault_at * 1000 - s;
+          /* t_q corner: AC_FAIL read clear at the first poll after the
+           * return half, before ABOVE has formed */
+          hr_init(&r, HZ[hi], OFF[oi], d);
+          r.ac_fail = true;
+          hr_run_to(&r, 1000);
+          r.vpk = 33.9f;
+          r.f = F[fi];
+          const long kret = r.k;
+          const cc_ms_t t_q = poll_at_or_after_us(hr_end_us(&r, kret));
+          hr_run_to(&r, t_q - 1);
+          r.ac_fail = false;
+          hr_run_to(&r, t_q + 400);
+          TEST_ASSERT_TRUE_MESSAGE(r.fault_at != CC_NEVER, msg);
+          TEST_ASSERT_TRUE_MESSAGE(r.fault_at - t_q <= 175, msg);
+          if (r.fault_at - t_q > worst_tq) worst_tq = r.fault_at - t_q;
+          /* loss, PFB_OK stuck high: t_ref = the first poll at or after the
+           * end of the first half below 7.84 V */
+          hr_init(&r, HZ[hi], OFF[oi], d);
+          r.vpk = 33.9f;
+          r.pfb_ok = true;
+          hr_run_to(&r, 300);
+          r.vpk = 0.0f;
+          r.ac_fail = true;
+          const cc_ms_t t_ref = poll_at_or_after_us(hr_end_us(&r, r.k));
+          hr_run_to(&r, 800);
+          TEST_ASSERT_TRUE_MESSAGE(r.fault_at != CC_NEVER, msg);
+          TEST_ASSERT_TRUE_MESSAGE(r.fault_at - t_ref <= 183, msg);
+          if (r.fault_at - t_ref > worst_loss) worst_loss = r.fault_at - t_ref;
+          n++;
+        }
+  printf("HU12 reference sweep (%u cases): resume <= sample+%.3f ms (<=1786), t_q+%lld (<=175), t_ref+%lld (<=183)\n",
+         n, (double)worst_res / 1000.0, (long long)worst_tq, (long long)worst_loss);
+}
+
 static void test_pfb_loss_and_return(void) {
   pl_t l;
   /* stuck high at a real loss: the first half below ends at 208 (start
@@ -743,6 +987,8 @@ int main(void) {
   RUN_TEST(test_pfb_dwell);
   RUN_TEST(test_pfb_loss_and_return);
   RUN_TEST(test_pfb_phase_sweep);
+  RUN_TEST(test_pfb_return_stamp_fallbacks);
+  RUN_TEST(test_pfb_hu12_reference_sweep);
   RUN_TEST(test_burst_validity);
   RUN_TEST(test_nonfinite_samples);
   RUN_TEST(test_predicate_table);

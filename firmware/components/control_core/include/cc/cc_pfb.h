@@ -1,6 +1,6 @@
 /*
  * PFB_OK cross-check monitor (lead rulings Q-FW-49/51/52; interface-contract
- * §11c HU12 on hw/g2a-parts @ 9ea32a5, plus the round-8 poll alignment,
+ * §11c HU12 on hw/g2a-parts @ 7ad13eb, plus the round-8 poll alignment,
  * #3 7645172253). Pure: no HAL, no clock of its own.
  *
  * Two inputs:
@@ -21,7 +21,8 @@
  * half-cycle delivered within one half period plus one poll there is no
  * expectation.
  *
- * AC return = the first half above the band after a loss (a loss is BELOW
+ * AC return = the time of the first sample above the band (cc_half_t
+ * t_first_above, round 6 #4) in the first half above it after a loss (a loss is BELOW
  * formed, or AC_FAIL and PFB_OK both reading lost without ABOVE). From it
  * the comparison is suspended until the first poll at which AC_FAIL reads
  * clear, or the first poll at or after return + CC_PFB_RET_SUSPEND_MAX_MS,
@@ -31,7 +32,7 @@
  * Mismatch dwell: starts at the first poll that compares, has an
  * expectation and reads PFB_OK disagreeing with it; resets on an agreeing
  * poll, a lapsed expectation, a failed status read or a missed poll (more
- * than two poll periods since the last); the fault is raised at the first
+ * than 1.5 poll periods since the last: one skipped poll, round 6 #5); the fault is raised at the first
  * poll with elapsed > CC_PFB_XCHECK_MAX_MS (110 ms after the dwell start on
  * the 10 ms grid). So every latch rests on >= 11 consecutive polled
  * disagreements.
@@ -49,6 +50,9 @@ extern "C" {
 #define CC_PFB_ABOVE_RUN_MS 55 /* HU12: every half > 10.31 V for >= 55 ms expects PFB_OK = 1 */
 #define CC_PFB_BELOW_RUN_MS 63 /* HU12: every half < 7.84 V for >= 63 ms expects PFB_OK = 0 */
 #define CC_PFB_POLL_MS CC_TICK10_MS
+/* a poll later than this after the previous one means one was skipped
+ * (round 6 #5: 1.5 poll periods; tolerates < 5 ms of scheduling jitter) */
+#define CC_PFB_POLL_MISSED_MS (CC_PFB_POLL_MS + CC_PFB_POLL_MS / 2)
 
 typedef struct {
   cc_ms_t last_half;          /* t_end of the last half-cycle delivered (CC_NEVER: none) */

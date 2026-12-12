@@ -40,6 +40,7 @@ static bool p_g_high(const sim_t *s) { return s->hw.pin[CC_PIN_REQ_G]; }
 static bool p_lost(const sim_t *s) { return s->core.power == CC_POWER_LOST; }
 static bool p_check(const sim_t *s) { return s->core.master == CC_M_CHECK; }
 static bool p_not_check(const sim_t *s) { return s->core.master != CC_M_CHECK; }
+static bool p_not_closed_any(const sim_t *s) { return !p_closed_any(s); }
 static bool p_w1_external(const sim_t *s) { return s->core.ch[CC_W1].external; }
 static bool p_resv_held_hom(const sim_t *s) {
   return s->core.ctype == CC_CT_HEAT_ON_MASTER && s->core.resv_held && s->core.master == CC_M_PROBING;
@@ -2200,6 +2201,260 @@ static void test_r5_3_second_drop_rearms_full_10s(void) {
   TEST_ASSERT_TRUE(t_rise - t_ok >= CC_LL_RETRY_MS);
   TEST_ASSERT_FALSE(C->ll_retry_pending);
 }
+
+/* ================================================================ */
+/* Round 6 #2 (Q-FW-48): the loss cut is immediate whatever confirmed it,
+ * but only a status-valid V_AC below NO_AC (sub-16 V) seen in that loss,
+ * with MCU continuity, makes the cut proof inconclusive. A loss indication
+ * at normal voltage (PFB_OK alone; AC_FAIL with V_AC still 24 V) or at an
+ * unknown voltage (non-finite V_AC, a failed status read) keeps the
+ * interrupted reading: proof_hold, the attempt counted, no low-line retry,
+ * no advisory run. kind: 0 PFB-only at 24 V, 1 AC_FAIL at 24 V, 2 AC_FAIL
+ * with V_AC unknown (a failed status read inside), 3 as 2 but a valid
+ * sub-16 V reading arrives later in the same loss (inconclusive). */
+static void r62_loss(int kind) {
+  sim_init(&S, true, false, true, CC_PROFILE_DIRECT);
+  TEST_ASSERT_TRUE(run_until_d(5 * MIN_MS, p_proving, "r62 proving"));
+  const uint32_t a0 = C->proof_attempt;
+  TEST_ASSERT_TRUE(a0 >= 1);
+  const unsigned m0 = S.hw.m_rises;
+  S.hw.nlog = 0;
+  S.hw.ntrace = 0;
+  if (kind == 0) S.w.pfb_false_loss = true;
+  else if (kind == 1) S.w.acf_lag = true;
+  else {
+    S.w.ac_fail = true;
+    S.w.v_ac_nan = true;
+  }
+  sim_step(&S);
+  const cc_ms_t t_loss = S.now;
+  /* the cut is immediate in every case */
+  TEST_ASSERT_EQUAL(CC_POWER_LOST, C->power);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
+  TEST_ASSERT_TRUE(trace_first(&S, CC_PIN_REQ_M, false, 0) <= t_loss);
+  TEST_ASSERT_TRUE(C->proof_cut);
+  TEST_ASSERT_FALSE(C->proof_dip);
+  if (kind >= 2) {
+    S.w.status_fail = true; /* no evidence either way */
+    sim_run_ms(&S, 300);
+    S.w.status_fail = false;
+    TEST_ASSERT_FALSE(C->proof_dip);
+    if (kind == 3) {
+      S.w.v_ac_nan = false; /* a valid 0 V reading (ac_fail) */
+      sim_step(&S);
+      TEST_ASSERT_TRUE(C->proof_dip);
+    }
+    sim_run_ms(&S, 200);
+  }
+  /* kind 0: one step only, inside HU12's > 100 ms dwell (no F_AC_INCONS) */
+  TEST_ASSERT_TRUE(sim_resv_present(&S)); /* no flash in the loss */
+  S.w.pfb_false_loss = false;
+  S.w.acf_lag = false;
+  S.w.ac_fail = false;
+  S.w.v_ac_nan = false;
+  S.w.v_ac = 24.0f;
+  const cc_ms_t t_ret = S.now;
+  r53_returned();
+  TEST_ASSERT_FALSE(C->f_ac_incons);
+  TEST_ASSERT_FALSE(C->proof_cut);
+  TEST_ASSERT_FALSE(C->proof_dip);
+  TEST_ASSERT_FALSE(sim_resv_present(&S));
+  if (kind == 3) {
+    TEST_ASSERT_EQUAL_UINT32(a0 - 1, C->proof_attempt);
+    TEST_ASSERT_EQUAL_UINT8(0, C->gate.proof_hold);
+    TEST_ASSERT_TRUE(C->ll_wait);
+    TEST_ASSERT_EQUAL_UINT(1, C->inconcl_run);
+    TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_PROOF_ROW, 120));
+    TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_PROOF_ROW, 100));
+    cc_ms_t t_rise = CC_NEVER;
+    for (int i = 0; i < 3000 && t_rise == CC_NEVER; i++) {
+      sim_step(&S);
+      if (S.hw.m_rises > m0) t_rise = S.now;
+    }
+    TEST_ASSERT_TRUE(t_rise != CC_NEVER);
+    TEST_ASSERT_TRUE(t_rise - t_ret >= CC_LL_RETRY_MS);
+    return;
+  }
+  /* interrupted: proof_hold, the attempt counted, no low-line path */
+  TEST_ASSERT_EQUAL_UINT32(a0, C->proof_attempt);
+  TEST_ASSERT_EQUAL_UINT8(1, C->gate.proof_hold);
+  TEST_ASSERT_EQUAL(CC_CAUSE_INTERRUPTED, C->gate.ph_cause);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_PROOF_ROW, 100));
+  TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_PROOF_ROW, 120));
+  TEST_ASSERT_FALSE(C->ll_wait);
+  TEST_ASSERT_FALSE(C->ll_retry_pending);
+  TEST_ASSERT_EQUAL_UINT(0, C->inconcl_run);
+  TEST_ASSERT_FALSE(cc_core_low_line_advisory(C));
+  /* the next REQ_M edge is not the low-line retry: none in 60 s */
+  sim_run_ms(&S, 60000);
+  TEST_ASSERT_EQUAL_UINT(m0, S.hw.m_rises);
+  TEST_ASSERT_EQUAL_UINT8(1, C->gate.proof_hold);
+  TEST_ASSERT_EQUAL_UINT32(a0, C->proof_attempt);
+}
+static void test_r6_2_pfb_only_normal_voltage_interrupted(void) { r62_loss(0); }
+static void test_r6_2_acfail_normal_voltage_interrupted(void) { r62_loss(1); }
+static void test_r6_2_unknown_voltage_interrupted(void) { r62_loss(2); }
+static void test_r6_2_late_sub16_evidence_inconclusive(void) { r62_loss(3); }
+
+/* ================================================================ */
+/* Round 6 #1: no scheduled check (external recheck, daily master test)
+ * starts in the Q-FW-45 hold. The check that falls due in the hold runs
+ * after a recovery; at the bound F_AC_INCONS takes the outputs safe
+ * (<= 1.666 s) and no check starts. kind 0: a G-only external recheck
+ * (W1 external, fan call, no W1/Y1 call); kind 1: the daily master test. */
+static void r61_setup(int kind) {
+  if (kind == 0) {
+    ext_w1_closed(CC_MODE_FAN, false);
+    TEST_ASSERT_TRUE(sim_run_until(&S, MIN_MS, p_g_high));
+  } else {
+    sim_init(&S, true, true, true, CC_PROFILE_DIRECT);
+    sim_boot_to_closed(&S);
+    sim_run_ms(&S, MIN_MS);
+  }
+}
+static void r61_check_in_hold(int kind, bool recover) {
+  /* reference run (deterministic): when the check falls due */
+  r61_setup(kind);
+  TEST_ASSERT_TRUE(run_until_d(kind == 0 ? 65 * MIN_MS : 25 * 60 * MIN_MS, p_check, "r61 ref check"));
+  const cc_ms_t t_due = S.now;
+  r61_setup(kind);
+  while (S.now < t_due - 3 * CC_CTRL_STEP_MS) sim_step(&S);
+  TEST_ASSERT_EQUAL(CC_M_CLOSED, C->master);
+  const bool g0 = S.hw.pin[CC_PIN_REQ_G];
+  TEST_ASSERT_EQUAL(kind == 0, g0);
+  S.hw.nlog = 0;
+  S.hw.ntrace = 0;
+  S.w.v_ac = 15.5f; /* below NO_AC, AC_FAIL clear: the hold */
+  sim_step(&S);
+  TEST_ASSERT_TRUE(C->ac_hold);
+  const cc_ms_t since = C->ac_unconf_since;
+  const cc_ms_t t_h = S.now;
+  bool latched = false;
+  while (S.now - t_h < (recover ? 1000 : 2000)) {
+    sim_step(&S);
+    if (C->f_ac_incons) {
+      latched = true;
+      break;
+    }
+    TEST_ASSERT_TRUE(C->ac_hold);
+    TEST_ASSERT_NOT_EQUAL(CC_M_CHECK, C->master);
+    TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_M]);
+    TEST_ASSERT_EQUAL(g0, S.hw.pin[CC_PIN_REQ_G]);
+  }
+  TEST_ASSERT_TRUE(S.now > t_due); /* the check fell due inside the hold */
+  TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_RECHECK, 1 << CC_W1));
+  if (!recover) {
+    TEST_ASSERT_TRUE(latched);
+    TEST_ASSERT_TRUE(S.now - since <= CC_AC_UNCONF_MAX_MS);
+    /* the M/G trace: no fall before the latch step, safe at it */
+    TEST_ASSERT_EQUAL_UINT(0, trace_count(&S, CC_PIN_REQ_M, false, t_h, S.now));
+    TEST_ASSERT_EQUAL_UINT(0, trace_count(&S, CC_PIN_REQ_G, false, t_h, S.now));
+    TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
+    TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_G]);
+    sim_run_ms(&S, 2 * MIN_MS);
+    TEST_ASSERT_NOT_EQUAL(CC_M_CHECK, C->master);
+    TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
+    return;
+  }
+  TEST_ASSERT_FALSE(latched);
+  S.w.v_ac = 24.0f;
+  sim_step(&S);
+  TEST_ASSERT_FALSE(C->ac_hold);
+  const cc_ms_t t_rec = S.now;
+  /* no M/G fall inside the hold */
+  TEST_ASSERT_EQUAL_UINT(0, trace_count(&S, CC_PIN_REQ_M, false, t_h, t_rec));
+  TEST_ASSERT_EQUAL_UINT(0, trace_count(&S, CC_PIN_REQ_G, false, t_h, t_rec));
+  /* the due check is not lost: it runs after the recovery */
+  TEST_ASSERT_TRUE(run_until_d(2 * MIN_MS, p_check, "r61 check after"));
+  TEST_ASSERT_TRUE(S.now >= t_rec);
+  TEST_ASSERT_TRUE(run_until_d(10 * MIN_MS, p_closed, "r61 reclose"));
+  TEST_ASSERT_FALSE(C->f_ac_incons);
+}
+static void test_r6_1_g_recheck_due_in_hold_recovery(void) { r61_check_in_hold(0, true); }
+static void test_r6_1_g_recheck_due_in_hold_expiry(void) { r61_check_in_hold(0, false); }
+static void test_r6_1_daily_due_in_hold_recovery(void) { r61_check_in_hold(1, true); }
+static void test_r6_1_daily_due_in_hold_expiry(void) { r61_check_in_hold(1, false); }
+/* Round 6 #1 (the other check/re-close starts): a sense-triggered check (an
+ * unrequested powered G) and a configuration re-close do not start in the
+ * hold either; each runs after the recovery. kind 0: trigger; kind 1: config. */
+static void r61_other_in_hold(int kind) {
+  sim_init(&S, true, true, true, CC_PROFILE_DIRECT);
+  sim_boot_to_closed(&S);
+  sim_run_ms(&S, MIN_MS);
+  TEST_ASSERT_EQUAL(CC_M_CLOSED, C->master);
+  TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_M]);
+  S.hw.ntrace = 0;
+  S.w.v_ac = 15.5f; /* the hold */
+  sim_step(&S);
+  TEST_ASSERT_TRUE(C->ac_hold);
+  const cc_ms_t t_h = S.now;
+  if (kind == 0) {
+    S.w.ext[CC_G] = true; /* G powered, not requested */
+  } else {
+    S.cfg.frost_sp = (cc_c10_t)(S.cfg.frost_sp + 10);
+    TEST_ASSERT_TRUE(cc_core_set_cfg(C, &S.cfg));
+  }
+  while (S.now - t_h < 1000) {
+    sim_step(&S);
+    TEST_ASSERT_TRUE(C->ac_hold);
+    TEST_ASSERT_EQUAL(CC_M_CLOSED, C->master);
+    TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_M]);
+    if (kind == 1) TEST_ASSERT_TRUE(C->cfg_reclose_pending);
+  }
+  TEST_ASSERT_EQUAL_UINT(0, trace_count(&S, CC_PIN_REQ_M, false, t_h, S.now + 1));
+  S.w.v_ac = 24.0f;
+  sim_step(&S);
+  TEST_ASSERT_FALSE(C->ac_hold);
+  const cc_ms_t t_rec = S.now;
+  /* deferred, not lost: the master opens for the check / re-close after the recovery */
+  TEST_ASSERT_TRUE(run_until_d(2 * MIN_MS, p_not_closed_any, "r61 other after"));
+  TEST_ASSERT_TRUE(S.now >= t_rec);
+  if (kind == 1) TEST_ASSERT_FALSE(C->cfg_reclose_pending);
+  TEST_ASSERT_FALSE(C->f_ac_incons);
+}
+static void test_r6_1_trigger_check_in_hold_waits(void) { r61_other_in_hold(0); }
+static void test_r6_1_config_reclose_in_hold_waits(void) { r61_other_in_hold(1); }
+
+/* Round 6 #3: the Q-FW-46 latch write fails with both copies unchanged (a
+ * no-write failure). In session the RAM latch holds (installer-only, no
+ * probe, no REQ_M edge), E8 is raised and gate_flush retries every fast
+ * tick; once a retry lands the latch is durable across a reset with the
+ * old mask back. (A reset before any retry lands is the case put to the
+ * lead: no HAL path persists it; see TRACEABILITY round 6 #3.) */
+static void test_r6_3_q46_no_write_failure_retried(void) {
+  r54_masked_hold();
+  const unsigned m0 = S.hw.m_rises;
+  S.hw.fail_writes = 5;
+  S.w.short_cls[CC_G] = -1;
+  for (int i = 0; i < 20 && !C->gate.ph_installer_only; i++) sim_step(&S);
+  TEST_ASSERT_EQUAL_UINT8(1, C->gate.ph_installer_only);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_FAULT, 13));
+  {
+    cc_gate_rec_t g;
+    TEST_ASSERT_EQUAL(CC_PR_OK, cc_rec_read(C->hal, CC_KEY_GATE, CC_GATE_SCHEMA, &g, sizeof g, NULL));
+    TEST_ASSERT_EQUAL_UINT8(0, g.ph_installer_only); /* nothing written yet */
+  }
+  TEST_ASSERT_FALSE(cc_rec_has_torn_copy(C->hal, CC_KEY_GATE));
+  for (int i = 0; i < 300 && S.hw.fail_writes > 0; i++) sim_step(&S); /* a retry per fast tick */
+  sim_run_ms(&S, 2 * CC_FAST_TICK_MS);
+  TEST_ASSERT_EQUAL_INT(0, S.hw.fail_writes);
+  {
+    cc_gate_rec_t g;
+    TEST_ASSERT_EQUAL(CC_PR_OK, cc_rec_read(C->hal, CC_KEY_GATE, CC_GATE_SCHEMA, &g, sizeof g, NULL));
+    TEST_ASSERT_EQUAL_UINT8(1, g.ph_installer_only); /* the retry landed */
+  }
+  TEST_ASSERT_EQUAL_UINT(m0, S.hw.m_rises);
+  S.w.short_cls[CC_G] = CC_CLS_FULL; /* the old mask is back */
+  sim_reboot(&S, false);
+  TEST_ASSERT_EQUAL_UINT8(1, C->gate.proof_hold);
+  TEST_ASSERT_EQUAL_UINT8(1, C->gate.ph_installer_only);
+  const cc_ms_t t0 = S.now;
+  sim_run_ms(&S, 60 * MIN_MS);
+  TEST_ASSERT_EQUAL_UINT(0, S.hw.lifts);
+  TEST_ASSERT_EQUAL_UINT(0, trace_count(&S, CC_PIN_REQ_M, true, t0, S.now + 1));
+  cc_core_installer_clear(C);
+  TEST_ASSERT_EQUAL_UINT8(0, C->gate.proof_hold);
+}
 /* ================================================================ */
 /* Q-FW-49 (lead ruling): PFB_OK is a HAL status bit; disagreement with the
  * measured level (Q-FW-52: the PFB threshold dead band) for > 100 ms is a
@@ -2586,6 +2841,17 @@ int main(void) {
   RUN_TEST(test_r5_3_reset_in_dip_stays_interrupted);
   RUN_TEST(test_r5_3_dip_hw_trip_not_overridden);
   RUN_TEST(test_r5_3_second_drop_rearms_full_10s);
+  RUN_TEST(test_r6_1_g_recheck_due_in_hold_recovery);
+  RUN_TEST(test_r6_1_g_recheck_due_in_hold_expiry);
+  RUN_TEST(test_r6_1_daily_due_in_hold_recovery);
+  RUN_TEST(test_r6_1_daily_due_in_hold_expiry);
+  RUN_TEST(test_r6_1_trigger_check_in_hold_waits);
+  RUN_TEST(test_r6_1_config_reclose_in_hold_waits);
+  RUN_TEST(test_r6_2_pfb_only_normal_voltage_interrupted);
+  RUN_TEST(test_r6_2_acfail_normal_voltage_interrupted);
+  RUN_TEST(test_r6_2_unknown_voltage_interrupted);
+  RUN_TEST(test_r6_2_late_sub16_evidence_inconclusive);
+  RUN_TEST(test_r6_3_q46_no_write_failure_retried);
   RUN_TEST(test_q49_pfb_false_loss_incons);
   RUN_TEST(test_q52_xcheck_alone_no_latch);
   RUN_TEST(test_q49_real_loss_agrees);

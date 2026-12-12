@@ -662,9 +662,6 @@ run M_r6_pfb_loss_suspended killed cc_pfb.c \
 run M_r6_pfb_sag_is_loss killed cc_pfb.c \
   's#(ac_fail \&\& !pfb_ok \&\& e != CC_PFBL_ABOVE)#(ac_fail \&\& e != CC_PFBL_ABOVE)#' \
   test_sense_render
-run M_r6_pfb_t_ret_at_end killed cc_pfb.c \
-  's#^        p->t_ret = t0;$#        p->t_ret = h->t_end;#' \
-  test_sense_render
 run M_r6_core_half_dropped killed cc_core.c \
   's#{ cc_pfb_half(\&c->pfb, h, c->cfg.mains_hz); }#{ (void)c; (void)h; }#' \
   test_review3
@@ -722,7 +719,7 @@ run M_r5_2_bound_from_now killed cc_core.c \
   test_review3
 # #3: a confirmed dip in a proof read as interrupted; no re-arm of the 10 s after a second V_bus drop
 run M_r5_3_dip_interrupted killed cc_core.c \
-  's#c->proof_dip = true;#c->proof_dip = false;#' \
+  's#c->proof_dip = sub16;#c->proof_dip = false;#; s#c->proof_dip = true;#c->proof_dip = false;#' \
   test_review3
 run M_r5_3_no_rearm killed cc_core.c \
   's#if (c->ll_retry_pending \&\& !c->ll_wait \&\& c->ll_ok_since == CC_NEVER) {#if (0 \&\& c->ll_retry_pending \&\& !c->ll_wait \&\& c->ll_ok_since == CC_NEVER) {#' \
@@ -735,6 +732,46 @@ run M_r5_4_torn_not_required killed cc_core.c \
   's#if (cc_rec_has_torn_copy(hal, CC_KEY_GATE) \&\&#if ((cc_rec_has_torn_copy(hal, CC_KEY_GATE) || 1) \&\&#' \
   test_review3
 
+# ---- Review round 6 ----
+run M_r6_1_sched_in_hold killed cc_core.c \
+  's#if (!c->qualified || c->power != CC_POWER_OK || c->ac_hold) return;#if (!c->qualified || c->power != CC_POWER_OK) return;#' \
+  test_review3
+run M_r6_1_trigger_in_hold killed cc_core.c \
+  's#c->power == CC_POWER_SHUTDOWN || c->ac_hold) return;#c->power == CC_POWER_SHUTDOWN) return;#' \
+  test_review3
+run M_r6_1_cfg_in_hold killed cc_core.c \
+  's#  if (c->ac_hold) return; /\* round 6 \#1#  if (0) return; /* round 6 \#1#' \
+  test_review3
+run M_r6_2_dip_no_evidence killed cc_core.c \
+  's#c->proof_dip = sub16;#c->proof_dip = true;#' \
+  test_review3
+run M_r6_2_nan_is_sub16 killed cc_core.c \
+  's#in->status_ok \&\& isfinite(in->v_ac) \&\& in->v_ac < CC_V_AC_NO_AC;#in->status_ok \&\& !(in->v_ac >= CC_V_AC_NO_AC);#' \
+  test_review3
+run M_r6_2_late_evidence_ignored killed cc_core.c \
+  's#if (c->proof_cut \&\& c->power == CC_POWER_LOST \&\& sub16) c->proof_dip = true;#(void)sub16;#' \
+  test_review3
+run M_r6_2_cut_not_required killed cc_core.c \
+  's#const bool dip = !at_boot \&\& c->proof_cut \&\& c->proof_dip;#const bool dip = !at_boot \&\& (c->proof_cut || 1) \&\& (c->proof_dip || c->proof_cut);#' \
+  test_review3
+run M_r6_4_ret_half_start killed cc_pfb.c \
+  's#p->t_ret = ts_ok ? h->t_first_above : h->t_end + 1;#(void)ts_ok; p->t_ret = t0;#' \
+  test_sense_render
+run M_r6_4_ret_t_end killed cc_pfb.c \
+  's#p->t_ret = ts_ok ? h->t_first_above : h->t_end + 1;#(void)ts_ok; p->t_ret = h->t_end;#' \
+  test_sense_render
+run M_r6_4_ts_unchecked killed cc_pfb.c \
+  's#p->t_ret = ts_ok ? h->t_first_above : h->t_end + 1;#(void)ts_ok; p->t_ret = h->t_first_above;#' \
+  test_sense_render
+run M_r6_4_stamp_floor killed cc_sense.c \
+  's#out->t_first_above = (cc_ms_t)((first_us + 999) / 1000);#out->t_first_above = (cc_ms_t)(first_us / 1000);#' \
+  test_sense_render
+run M_r6_4_unstamped_early killed cc_sense.c \
+  's#out->t_first_above = t_end - (cc_ms_t)floor(before_end) + 1;#out->t_first_above = t_end - (cc_ms_t)floor(before_end);#' \
+  test_sense_render
+run M_r6_5_missed_two_polls killed ../include/cc/cc_pfb.h \
+  's#\#define CC_PFB_POLL_MISSED_MS (CC_PFB_POLL_MS + CC_PFB_POLL_MS / 2)#\#define CC_PFB_POLL_MISSED_MS (2 * CC_PFB_POLL_MS)#' \
+  test_sense_render
 rm -rf "$work/mut" "$work/build"echo "HARNESS CRASHES (bare, not counted as kills): $ncrash"
 if [ "$bad" -ne 0 ]; then
   echo "MUTATION CHECK: MISMATCH"

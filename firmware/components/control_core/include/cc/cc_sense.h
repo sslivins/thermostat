@@ -20,6 +20,9 @@ typedef struct {
   float v_t[CC_NTERM]; /* slots 2..5 in cc_term_t order */
   float v_r2, v_c2;
   float phase_deg; /* 0..180 within the half-cycle */
+  /* Round 6 #4 (HU12): the slot-0 sample time on the board port's
+   * microsecond clock (same epoch as cc_ms_t * 1000); 0: unstamped */
+  int64_t t_us;
 } cc_burst_t;
 
 typedef struct {
@@ -54,6 +57,14 @@ typedef struct {
   bool peak_ok;  /* Q-FW-52: peak_rc rests on >= CC_HALF_MIN_VALID_BURSTS finite, step- and rail-clean bursts */
   bool ref_mismatch; /* |peak - V_AC*sqrt2| > 10 % */
   cc_ms_t t_end;
+  /* Round 6 #4 (HU12: "AC return = the first CH0 sample with V_AC_pk >
+   * 10.31 V after a loss"): the time of the earliest valid burst in this half
+   * with |v_RC| above CC_PFB_BAND_HI_VPK, rounded up to the ms (CC_NEVER:
+   * none), and its phase. From the burst's t_us when the board port stamps
+   * it (the contract path); unstamped, cc_half_classify derives it from
+   * t_end and the phase, never early and up to 2 ms late. */
+  cc_ms_t t_first_above;
+  float first_above_deg;
   cc_half_term_t t[CC_NTERM];
 } cc_half_t;
 

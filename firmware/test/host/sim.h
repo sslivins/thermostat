@@ -33,6 +33,7 @@ typedef struct {
   bool pfb_false_loss;    /* PFB_OK reads 0 with AC present */
   bool xcheck_false_loss; /* the frame cross-check reports a loss with AC present */
   bool acf_lag;           /* Q-FW-51: AC_FAIL still reads 1 with AC back (AC_OK not re-qualified); also a sag's LOWPK */
+  bool v_ac_nan;          /* round 6 #2: the V_AC measurement is unknown (non-finite) */
   bool force_peak;        /* Q-FW-52: the measured |v_RC| peak is peak_vpk (else v_ac * sqrt2, 0 on ac_fail) */
   float peak_vpk;
   /* Round 6 (HU12): the sampler. Every half-cycle is synthesised as 12

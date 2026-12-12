@@ -39,12 +39,17 @@ void cc_pfb_half(cc_pfb_t *p, const cc_half_t *h, uint16_t hz) {
       p->below_t0 = CC_NEVER;
       if (p->above_t0 == CC_NEVER) p->above_t0 = t0;
       if (p->lost) {
-        /* AC return: the first CH0 sample above the band after a loss. The
-         * half's start bounds the sample time from below, so the suspension
-         * is never longer than the bound from the true return. */
+        /* AC return (HU12): the first CH0 sample above the band after a
+         * loss, timestamped by the sampler (round 6 #4). A missing or
+         * implausible timestamp (outside this half, allowing for the 1 ms
+         * rounding of t_end) falls back to t_end + 1, later than any sample
+         * of the half: the suspension then ends no earlier than the bound
+         * from the true return (never a comparison too soon). */
         p->lost = false;
         p->susp = true;
-        p->t_ret = t0;
+        const bool ts_ok = h->t_first_above != CC_NEVER && h->t_first_above <= h->t_end + 1 &&
+                           h->t_first_above >= h->t_end - cc_pfb_half_ms(hz) - 1;
+        p->t_ret = ts_ok ? h->t_first_above : h->t_end + 1;
       }
       break;
     case CC_PFBL_BELOW:
@@ -66,7 +71,9 @@ cc_pfb_lvl_t cc_pfb_expect(const cc_pfb_t *p, cc_ms_t now, uint16_t hz) {
 }
 
 bool cc_pfb_poll(cc_pfb_t *p, cc_ms_t now, uint16_t hz, bool st_ok, bool ac_fail, bool pfb_ok) {
-  const bool missed = p->last_poll != CC_NEVER && now - p->last_poll > 2 * CC_PFB_POLL_MS;
+  /* Round 6 #5: one skipped poll (a 20 ms gap) is a missed poll: the
+   * agreement that poll could have read is unknown, so the dwell restarts */
+  const bool missed = p->last_poll != CC_NEVER && now - p->last_poll > CC_PFB_POLL_MISSED_MS;
   p->last_poll = now;
   const cc_pfb_lvl_t e = cc_pfb_expect(p, now, hz);
   p->exp = e;
