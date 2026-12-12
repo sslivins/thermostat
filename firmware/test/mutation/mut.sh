@@ -574,7 +574,11 @@ run M_q48_retry_immediate killed cc_core.c \
   's#c->now - c->ll_ok_since >= CC_LL_RETRY_MS#c->now - c->ll_ok_since >= 0#' \
   test_review3
 run M_q48_retry_ignores_vll killed cc_core.c \
-  's#if (in->v_bus > CC_V_BUS_LL_TOP \&\& !c->ac_loss#if (!c->ac_loss#' \
+  's#if (in->v_bus > CC_V_BUS_ABOVE_LL \&\& !c->ac_loss#if (!c->ac_loss#' \
+  test_review3
+# Q-FW-50: "above V_LL" includes the V_bus measurement error above the band top
+run M_q50_no_meas_error killed ../include/cc/cc_types.h \
+  's#^\#define CC_V_BUS_ABOVE_LL 16.72f #\#define CC_V_BUS_ABOVE_LL 16.62f #' \
   test_review3
 run M_q48_no_advisory killed cc_core.c \
   's#c->inconcl_run >= CC_INCONCL_ADVISORY_N \&\&#c->inconcl_run >= 100 * CC_INCONCL_ADVISORY_N \&\&#' \

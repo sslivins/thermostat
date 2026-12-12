@@ -1680,7 +1680,10 @@ static void test_q48_retry_after_10s_above_vll(void) {
   sim_init(&S, true, false, true, CC_PROFILE_DIRECT);
   TEST_ASSERT_TRUE(run_until_d(5 * MIN_MS, p_proving, "q48 proving"));
   S.w.v_ac = 15.5f;
-  S.w.v_bus = 18.0f; /* inside the V_LL band */
+  /* Q-FW-50: above the operative V_LL band top (16.62 V) but inside the
+   * V_bus measurement error: not yet "above V_LL" */
+  S.w.v_bus = CC_V_BUS_ABOVE_LL - 0.02f;
+  TEST_ASSERT_TRUE(S.w.v_bus > 16.62f);
   sim_run_ms(&S, 500);
   S.w.v_ac = 24.0f;
   TEST_ASSERT_TRUE(C->ll_wait);
@@ -1689,12 +1692,15 @@ static void test_q48_retry_after_10s_above_vll(void) {
   TEST_ASSERT_EQUAL_UINT(m0, S.hw.m_rises); /* never above V_LL: no retry */
   TEST_ASSERT_TRUE(C->ll_wait);
   TEST_ASSERT_EQUAL(CC_M_OPEN, C->master);
+  /* the provisional constant: band top plus a positive error, ruled
+   * against the withdrawn 18.13 V */
+  TEST_ASSERT_TRUE(CC_V_BUS_ABOVE_LL > 16.62f && CC_V_BUS_ABOVE_LL < 18.0f);
   /* above V_LL, interrupted once at 6 s: the 10 s restart from the dip */
-  S.w.v_bus = 30.0f;
+  S.w.v_bus = 17.0f;
   sim_run_ms(&S, 6000);
-  S.w.v_bus = 18.0f;
+  S.w.v_bus = CC_V_BUS_ABOVE_LL - 0.02f;
   sim_step(&S);
-  S.w.v_bus = 30.0f;
+  S.w.v_bus = 17.0f;
   const cc_ms_t t_ok = S.now;
   cc_ms_t t_rise = CC_NEVER;
   for (int i = 0; i < 1200 && t_rise == CC_NEVER; i++) {

@@ -80,12 +80,18 @@ typedef enum { CC_POS = 0, CC_NEG = 1 } cc_pol_t; /* R-positive / C-positive hal
  * bound (PFB may lag the 0.1 s cross-check by up to that much). */
 #define CC_PFB_XCHECK_MAX_MS CC_AC_UNCONF_MAX_MS
 /* Q-FW-48 (lead ruling): a proof that sees V_AC below NO_AC is inconclusive
- * (not counted). The retry waits for the line above V_LL for 10 s; V_LL is
- * the hardware low-line shed on V_bus, band 17.82-18.13 V (energy-buffer.md
- * §7.1, hw/g2a-buffer, not yet on main): the band top is used so LL_OK is
- * certain. Three consecutive inconclusive proofs raise the low-line
- * advisory (HA-visible, not an output fault). */
-#define CC_V_BUS_LL_TOP 18.13f
+ * (not counted). The retry waits for the line above V_LL for 10 s; three
+ * consecutive inconclusive proofs raise the low-line advisory (HA-visible,
+ * not an output fault).
+ * Q-FW-50 (lead ruling): "above V_LL" = V_bus above the top of the operative
+ * V_LL band, 16.62 V (band 16.33-16.62 V, parts-selection §18.1 /
+ * interface-contract "Low line (operative, L4)" on hw/g2a-parts), plus the
+ * V_bus measurement error. PROVISIONAL: the control-spec brief sets the
+ * final value. The error is an estimate [E] from the ADC stack used for the
+ * other ADS7953 channels: REF3125 +/-0.2 %, divider ratio +/-0.2 % (two
+ * 0.1 % parts, assumed for CH1), +/-1 LSB INL, 20 ppm/K reference drift over
+ * the enclosure range: ~0.075 V at 16.62 V, rounded up to 0.10 V. */
+#define CC_V_BUS_ABOVE_LL 16.72f /* 16.62 V band top + 0.10 V V_bus error [E]; provisional */
 #define CC_LL_RETRY_MS 10000
 #define CC_INCONCL_ADVISORY_N 3
 #define CC_KICK_HOLD_AFTER_LG_MS 1000 /* §2.4 step 5 */

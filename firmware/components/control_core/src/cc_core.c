@@ -793,9 +793,10 @@ static void power_step(cc_core_t *c, const cc_in_t *in, cc_ms_t dt) {
       logev(c, CC_LOG_FAULT, 51, -1);
     }
   }
-  /* Q-FW-48: the line above V_LL (V_bus over the band top) with no loss,
-   * continuously, releases the retry of an inconclusive proof after 10 s. */
-  if (in->v_bus > CC_V_BUS_LL_TOP && !c->ac_loss && in->status_ok && in->v_ac >= CC_V_AC_NO_AC) {
+  /* Q-FW-48/50: the line above V_LL (V_bus over the operative band top plus
+   * the measurement error) with no loss, continuously, releases the retry of
+   * an inconclusive proof after 10 s. */
+  if (in->v_bus > CC_V_BUS_ABOVE_LL && !c->ac_loss && in->status_ok && in->v_ac >= CC_V_AC_NO_AC) {
     if (c->ll_ok_since == CC_NEVER) c->ll_ok_since = c->now;
   } else {
     c->ll_ok_since = CC_NEVER;
