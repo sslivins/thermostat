@@ -302,6 +302,11 @@ static void r4_fault(int kind) {
      * followed. Nothing records r4, but the reservation is for a masked
      * proof with no readable outcome: installer-only, cause interrupted. */
     TEST_ASSERT_EQUAL_UINT8(CC_CAUSE_INTERRUPTED, C->gate.ph_cause);
+  } else {
+    /* Round 4: since Q1 every r4 reservation is masked (r4 needs K != {}),
+     * so installer-only alone no longer shows the F3 record was read. The
+     * cause does: whichever R4 write landed, boot reports mask_changed. */
+    TEST_ASSERT_EQUAL_UINT8(CC_CAUSE_MASK_CHANGED, C->gate.ph_cause);
   }
   TEST_ASSERT_EQUAL_UINT8(1, C->gate.ph_installer_only);
   const unsigned r0 = S.hw.m_rises;
