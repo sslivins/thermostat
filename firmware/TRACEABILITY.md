@@ -287,7 +287,7 @@ Lead rulings on #4 and #6: issue #5 comment 7636832039. Tests are in `test/host/
 | 1 **blocker** | The kick re-reads status and the REQ/REQ_M read-back inside the 10 ms tick that pulses WDI; it never uses values cached by the last control step. A pin stuck, REQ_M dropped or a status read failure since the step withholds the kick | test_r3_f1_kick_control, _kick_pin_stuck_since_step, _kick_m_dropped_since_step, _kick_status_fail_since_step | M_r3_f1_kick_cached |
 | 2 **blocker** | Phase 2 of the reservation re-evaluates every master-close gate on the edge step (prereqs, lockout, read-back, ARM, AC_FAIL, HOM veto) through one `close_gates_ok`; a gate that fails withdraws. During PROVING the gates are held, and a lockout or read-back loss aborts the proof. The probe ignores a window that reports NO_AC. The REQ_M cut is swept at off-grid phases | test_r3_f2_ac_return_prereq_at_edge, _ac_return_control, _lockout_in_proof_aborts, _readback_loss_in_proof_aborts, _probe_skips_no_ac_window, _m_cut_off_grid_sweep | M_r3_f2_edge_gates_partial, _step2_gate_not_held, _cut_past_deadline, _probe_no_ac_used, _proof_readback_ignored |
 | 3 | R4 (mask-changed) is made durable before anything is erased: under a reservation the record is rewritten flagged mask_changed (boot reads it as installer-only), then the gate is flushed. If the gate does not land, the reservation is not withdrawn but kept in NVS as evidence (orphan) until a later gate flush lands; the attempt stays counted. Boot honours the flag and a torn record. Cut/fail at every point is covered. If both writes fail and a reset follows, the outcome is INTERRUPTED (open question 1) | test_r3_f3_r4_* (8) | M_r3_f3_flag_not_written, _flag_ignored_at_boot, _torn_ignored_at_boot, _orphan_erased |
-| 4 | AC_FAIL wall bound restated per the lead ruling: report at the first dispatch after a bounded dead interval. The boot-time hidden charge is `min(tWDU_max − ckpt_at, CKPT + POLL + 2·FLASH_OP) + tRST_max + now`, which is ≥ the real dead time. Bound **12.64 s** (derivation below); 18-case sweep of WDO phase, boot latency and flash time | test_r3_f4_ac_fail_wall_sweep; wdproof:test_ac_fail_stuck_* | M_r3_f4_boot_time_uncharged |
+| 4 | AC_FAIL wall bound restated per the lead ruling: report at the first dispatch after a bounded dead interval. The boot-time hidden charge is `min(tWDU_max − ckpt_at, CKPT + POLL + 2·FLASH_OP) + tRST_max + now`, which is ≥ the real dead time. Bound was 12.64 s wall; **superseded by round-4 review #2: 10 s charged, 12.04 s wall** (below); 18-case sweep of WDO phase, boot latency and flash time | test_r3_f4_ac_fail_wall_sweep; wdproof:test_ac_fail_stuck_* | M_r3_f4_boot_time_uncharged |
 | 5 | An undriven G that Y1 relies on stops Y1 unless G is *qualified* energised: status failure, no frames, reference fault or AMBIGUOUS all count as unconfirmed. An AC loss is the control (handled by the power path, not a fan fault) | test_r3_f5_undriven_fan_status_fail, _no_frames, _ref_fault, _ac_loss_control | M_r3_f5_fan_authority_unqualified, M_r3_f5_no_frame_is_blank |
 | 6 | A check window delivered after the check ceiling gives no verdict (TRUST_RETURN), never a late pass. CHECK and G interruption bounds measured (below) | test_r3_f6_check_late_delivery, _g_interruption_bound, _g_interruption_bound_y1_admission | M_r3_f6_late_delivery_verdict |
 | 7 **blocker** | A staged config is installed at the first step with no proof or check running, independent of the re-close flag, so an AC loss that ends a proof (proof_hold, cause interrupted) cannot strand it. A config change in `lost`/`shutdown` does not drop W1/G (§3.4 precedence 2 over 5); the protective stop and re-close are taken at the AC return, and the shutdown drops everything itself | test_r3_f7_staged_cfg_survives_ac_loss, _cfg_change_in_lost_rides_through, _cfg_change_in_lost_then_shutdown | M_r3_f7_staged_cfg_stranded, _cfg_stop_in_lost_at_set, _cfg_stop_in_lost_protect |
@@ -299,18 +299,27 @@ Lead rulings on #4 and #6: issue #5 comment 7636832039. Tests are in `test/host/
 step lag 0–9 ms (sim `step_skew_ms`), flash op ≤ 600 ms, reset release to proof step 1 ≤ 1200 ms.
 These are allocations to be confirmed on the bench (W9, HD-5); 1200 ms must stay below tWDU min.
 
-**#4 derivation (CC_WD_AC_FAIL_WALL_MAX_MS).** 10000 (charged wait) + 10 (poll) + 600 (checkpoint
-write in progress at the last live poll) + 230 (tRST max) + 1200 (boot to step 1) + 600 (terminal
-write) = **12640 ms ≤ 13 s** (the lead's limit). Sweep: raised between 3417 and 10360 ms of wall time
-over 18 cases. The early end is the conservative over-charge: with WDOs every 400 ms, hidden time is
-charged at its allocation, so F_AC_SENSE can be raised after as little as 3.4 s of real wait.
+**#4 derivation (round 3, superseded).** The round-3 figure was 10000 (charged wait) + 10 (poll) +
+600 (checkpoint write) + 230 (tRST max) + 1200 (boot to step 1) + 600 (terminal write) = 12640 ms of
+wall time. Round-4 review #2 showed the terminal write could be torn by a WDO and repeat; the outcome
+is now latched before any write, so the 600 ms terminal write leaves the bound: **10 s charged, 12.04 s
+wall** (round-4 review section). The 10 s is always the *charged* AC_FAIL wait; the 12.04 s is the
+latest *wall-clock* time from the deferral to the published outcome. Sweep (round 3): raised between
+3417 and 10360 ms of wall time over 18 cases. The early end is the conservative over-charge: with WDOs
+every 400 ms, hidden time is charged at its allocation, so F_AC_SENSE can be raised after as little as
+3.4 s of real wait.
 
-**#6 bounds (measured on the sim).**
-- CHECK: verdict or no-verdict by 1000 + 100 ms (window ceiling + step); a late window is no verdict.
-- G interruption = check ceiling + gate + re-close (≤ `G_RECLOSE_MAX_MS` 2000):
+**#6 figures (measured on the sim; scenario results, not maxima).**
+- CHECK: verdict or no-verdict by 1000 + 100 ms in BLANK (window ceiling + step); a late window is
+  no verdict. The ambiguous-then-resolving ceiling (2.3 s) is swept in round-4 review #5.
+- G interruption = check end + gate + re-close (≤ `G_RECLOSE_MAX_MS` 2000). Conditions of the two
+  figures: direct profile, user mode FAN with no other call, W1 external, a T_RECHECK CHECK that gets
+  no window inside its 1 s bound (frames withheld; kick disabled to isolate the check path), the
+  default configuration, no other fault and no AC event:
   - Y1 not configured: gate = TRUST_RETURN 10 s; G back at **11.7 s** (gate 11.1 s, re-close ≈ 0.6 s).
-  - Y1 configured and the probe not gating the close: gate = Y1 min-off 5 min from the master open;
-    G back at **301.7 s** (gate 300 s).
+  - Y1 configured with the default 5 min min-off, and the probe not gating the close: gate = Y1
+    min-off from the master open; G back at **301.7 s** (gate 300 s).
+  A longer Y1 min-off, a later origin, a failed re-close or a fault extends them.
 - A sampler stall during a check is not bounded by this: kicks stop at CLASS_MAX_AGE 200 ms and the
   WD_LATE_OFF / WDO path takes over.
 
@@ -387,6 +396,27 @@ Options for the lead (or Stefan, for a spec change):
 
 Firmware keeps (a) until the lead rules.
 
+## Review round 4 (hw-reviewer on b96c271, issue #5 comment 7639938173)
+
+Lead routing: issue #5 comment 7639946918. Tests are in `test/host/test_review3.c` (57 in the file)
+and `test/host/test_lastgasp.c`. Each fix has a reverting `M_r4_f*` mutant (18) in the archived run;
+"fails before" means that reversion fails the named test. Injected state is named where a test uses it.
+
+| # | Fix | Tests | Reverting mutation |
+|---|---|---|---|
+| 1 **blocker** | The phase-2 REQ_M edge re-checks `admission_remaining()` (the current §3.7 Y1 origin + min-off) as well as the entry to PROBING. A qualification break after the reservation moves the origin; the edge withdraws and the full shared-master re-close waits for the new dwell. No fan-first bypass | test_r4_f1_admission_at_edge_after_qual_break (REQ_M rise ≥ new origin + min-off; no REQ_G/REQ_Y1 edge before it; RESV_WITHDRAWN logged) | M_r4_f1_edge_no_admission |
+| 2 **blocker** | The AC_FAIL outcome is latched in RAM before any write: on a resume that has made no progress (the charge already ≥ 10 s) it is returned at once. The terminal record is then written by `cc_wdp_service` only when a worst-case 600 ms write ends before the next kick is due (fits inside tWDU min 1360 ms from reset release), so it can never straddle a WDO; until it lands, every resume re-latches the same outcome with one counted attempt. **10 s charged; 12.04 s wall** = 10000 + 10 (poll) + 600 (checkpoint in progress) + 230 (tRST max) + 1200 (boot to step 1), below the 13 s limit, so no new ruling was needed. Sweep: 1184 cases with independent cold-boot latency, first flash time, resume latency, checkpoint and terminal write times, WDO phase, kicks on/off and 0–3 consecutive terminal tears; latched between 1.49 and 10.95 s of wall time; one counted attempt, all requests low and no pre-proof kick in every case | test_r3_f4_ac_fail_wall_sweep (rewritten), test_r4_f2_slow_resume_terminal_never_hides_outcome | M_r4_f2_term_write_first, _service_no_fit, _resume_no_progress |
+| 3 **blocker** | `hom_unsafe_veto()` acts in `lost` only on trustworthy evidence: hardware trips (lockout), latched faults (K ∋ Y1, ext_energised, master short, unexpected live, stuck unknown), Y1 driven, and a fresh, valid window (status valid, no confirmed loss, no sense-reference fault, V_AC ≥ the NO_AC threshold, channel raw valid and outside its blank) that reads Y1 powered or any configured channel ambiguous. NO_AC, missing, stale or invalid frames and ordinary stops (F_AC_SENSE, F_HOLD_TIMER, E8, E5, config, T_ctrl invalid) are deferred to the AC return. The W1 NO_TEMP stop no longer acts in `lost`. A demand change is deferred by the call freeze in `lost`. The ordered shutdown is unchanged | test_r4_f3_direct_w1_g_ride_through_lost, _hom_rides_through_untrusted_and_demand_change, _direct_demand_change_frozen_in_lost (W1 past min-run, mode OFF in `lost`: the full tick runs, W1 held until the return), _hom_trusted_y1_powered_in_debounce, _hom_hw_trip_in_lost, _ordered_shutdown_kept (real windows and status through loss, clear debounce and return) | M_r4_f3_untrusted_window_vetoes, _demand_change_in_lost, _no_temp_in_lost, _trusted_y1_ignored |
+| 4 | The fan-authority rule exempts NO_AC only once the loss is **confirmed** (`ac_loss`, power `lost` or `shutdown`), for an undriven and a driven G. A status-valid dip below the NO_AC threshold with AC_FAIL clear and the cross-check not elapsed stops Y1 as a fan fault (no Y1 fault latched). True loss and a genuine switching blank are the controls (the blank is modelled by setting `last_cmd[T_RHSW]` = now: injected state) | test_r3_f5_* (kinds 4, 5 added), test_r4_f4_undriven_fan_dip_no_ac, _dip_before_xcheck, _driven_fan_dip_no_ac, _undriven_fan_dip_in_real_blank | M_r4_f4_no_ac_exempts_undriven, _no_ac_exempts_driven |
+| 5 | Ambiguous-then-resolving CHECK windows swept around the 2.3 s ceiling (`CC_CHECK_AMB_MAX_MS`). Window end / delivery (ms after the check start) → result: 2200/2200 verdict; 2290/2300 verdict; 2300/2300 verdict; 2200/2400, 2390/2400, 2400/2400 no verdict at 2.3 s; 2290/2310 and 2310/2310 no verdict (a window acquired on time but delivered late is not used). Verdict, TRUST_RETURN and the G pin-to-pin time (2.9–3.0 s with a verdict, 12.9–13.0 s without) are asserted separately. Q4's full admission is kept | test_r4_f5_check_ambiguous_resolving_sweep | M_r4_f5_amb_ceiling_late (also M_r3_f6_late_delivery_verdict) |
+| 6 | Every core flash write/erase stamps `io_end` (HAL time after it). The Y1 edge needs a window with `t_start ≥ io_end` as well as after the charge, so a routine write in the edge step defers the edge to a post-write window; the charge freshness is then re-evaluated at that step and re-stamped if SLACK has passed. Swept: write 0–1200 ms in the edge step (kick disabled to isolate, as in the clock-jump tests) and 0–1200 ms with the kick live (≥ 900 ms the late-kick all-off also prevents the edge); a W1 veto arriving during the write (0, 200, 950 ms, kick on and off). Asserted: no Y1 rise on the pre-write window, rise − persisted stamp ≤ SLACK, one start (re-stamp, never a second), no rise after a veto | test_r4_f6_routine_write_ages_edge_evidence, _veto_during_routine_write | M_r4_f6_edge_ignores_io_end |
+| 7 | No valid live sample policy: `cc_vring_max50` uses only valid, finite samples and returns NAN with none. In the sequencer, no live sample means nothing admitted by E_adm, no HA/ntfy (not even under `guaranteed`), and an in-flight HA/ntfy step sees V_STOP as reached. Flash completion and a `guaranteed` persist (neither V-gated, §2.4 step 3) keep their order. A flagged-invalid high or infinite sample is ignored, so it cannot hide V_STOP. Tested separately from V0 history | test_r4_f7_max50_empty_and_all_invalid, _max50_flagged_high_nonfinite, _no_live_sample_guaranteed, _no_live_sample_not_guaranteed, _ha_live_lost_stops, _valid_low_rail_flagged_high | M_r4_f7_max50_ignores_valid, _no_live_not_stop, _no_live_admits_ha |
+| 8 | Masked proof_hold recovery from real input windows, K = {G} stuck_on FULL with the short present. Permitted: an ambiguous-Rh_sw proof failure under the mask → auto-liftable hold; one eligible r10/t7 probe; a qualification break (sense-reference fault frame); the lift comes ≥ 10 min after the break with ≥ 2 fresh probes; no REQ_M edge from the hold to the lift, then exactly one (the new epoch's proof). Forbidden: a masked proof interrupted by a reset (Q1) is installer-only; with r10/t7 still available no lift probe runs, no REQ_M edge and no lift in 3 h. A mask mismatch during the hold (the short gone) leaves sense unqualified: no probe, no REQ_M, no lift; the count restarts when it returns | test_r4_f8_masked_r10_t7_lift_with_qual_break, _masked_interrupted_never_lifts, _mask_mismatch_during_hold_restarts | M_r4_f8_r10_not_eligible, _installer_only_lifts, _t7_not_required |
+
+**#4 side effect, for the lead.** With a *driven* G, the same status-valid dip still latches a G
+no-output fault in `output_checks` (P5 treats NO_AC as "not FULL" before a confirmed loss). That is
+existing behaviour and was not changed here. With LOWPK moving to 14.5 VAC this will matter more.
+
 ## Known implementation gaps
 
 1. Reboot-loop / OTA rollback (A12, E9) come with the board port (lead ruling).
@@ -439,3 +469,5 @@ Nothing here is settled until the lead rules on it.
 | Q-FW-42 | Round 2 F4: an unreadable WD flag | NVS fault (`CC_WDF_NVS`, ARM never set this boot). A flag of a foreign schema (an update) takes the torn path: erased, and the attempt is counted |
 | Q-FW-43 | Round 2 F13: the vring cadence numbers | Period 10 ms ± 2 ms; the newest mean ends ≤ 12 ms before the edge. The board's sampler must meet this (bench item) |
 | Q-FW-44 | Round 2 F9: the gate flush lands but the following counters write fails | daily_last_op advances in RAM; the persisted stamp lags, so after a reset the test runs early (never late) |
+| Q-FW-45 | Round 4 review #4 side effect: a status-valid dip below the NO_AC threshold with AC_FAIL clear and the cross-check not elapsed latches a no-output fault on a *driven* channel (`output_checks` P5; seen on G) | Unchanged: P5 treats NO_AC as not FULL until the loss is confirmed. Should NO_AC be excluded from P5 before a confirmed loss? This matters more once LOWPK moves to 14.5 VAC |
+| Q-FW-46 | Round 4 review #8: a mask mismatch (the known short gone) during an auto-liftable proof_hold | Sense is unqualified (`open_pattern_ok`), so no probe runs and no r4 is recorded: the lift count restarts and the lift is allowed once the mask returns. Should a mismatch seen only through qualification during the hold latch installer-only instead? |

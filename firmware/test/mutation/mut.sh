@@ -212,7 +212,7 @@ run M_flag_attempt_unchecked killed cc_wdproof.c \
   test_wdproof
 # AC_FAIL stuck: bounded wait (Q-FW-11)
 run M_ac_wait_unbounded killed cc_wdproof.c \
-  's#if (waited >= CC_WD_AC_WAIT_MAX_MS) {#if (0) {#; s#if (base >= CC_WD_AC_WAIT_MAX_MS) {#if (0) {#' \
+  's#if (waited >= CC_WD_AC_WAIT_MAX_MS) return ac_sense_latch#if (0) return ac_sense_latch#; s#if (base >= CC_WD_AC_WAIT_MAX_MS) return ac_sense_latch#if (0) return ac_sense_latch#' \
   test_wdproof
 
 # --- legacy safety regressions still cited in TRACEABILITY (finding 14) ---
@@ -440,7 +440,7 @@ run M_r3_f7_cfg_stop_in_lost_protect killed cc_core.c \
   test_review3
 # F8: the Y1 edge made in the same step as the charge (no fresh window)
 run M_r3_f8_edge_with_charge killed cc_core.c \
-  '/the edge decision runs at the next step/,/return;/ s#^        return;$#        (void)0;#; s#if (!c->win_new || c->frame.t_start < c->y1_charge_at) {#if (0) {#' \
+  '/the edge decision runs at the next step/,/return;/ s#^        return;$#        (void)0;#; s#if (!c->win_new || c->frame.t_start < c->y1_charge_at || c->frame.t_start < c->io_end) {#if (0) {#' \
   test_review3
 # F9: V0 from slot 5 only (not conservative at every phase)
 run M_r3_f9_v0_slot5_only killed cc_lastgasp.c \
@@ -457,10 +457,10 @@ run M_r4_q1_masked_ignored_at_boot killed cc_core.c \
   test_review3
 # Q2: heat_on_master opened by a stop veto in lost; or an unsafe veto ignored in lost
 run M_r4_q2_hom_lost_no_defer killed cc_core.c \
-  's#^      const bool veto = power_lost ? hom_unsafe_veto(c) : hom_veto(c, true);$#      const bool veto = (0 \&\& hom_unsafe_veto(c)) || hom_veto(c, true);#' \
+  's#^      const bool veto = power_lost ? hom_unsafe_veto(c, in) : hom_veto(c, true);$#      const bool veto = (0 \&\& hom_unsafe_veto(c, in)) || hom_veto(c, true);#' \
   test_review3
 run M_r4_q2_hom_lost_unsafe_ignored killed cc_core.c \
-  's#^      const bool veto = power_lost ? hom_unsafe_veto(c) : hom_veto(c, true);$#      const bool veto = power_lost ? (0 \&\& hom_unsafe_veto(c)) : hom_veto(c, true);#' \
+  's#^      const bool veto = power_lost ? hom_unsafe_veto(c, in) : hom_veto(c, true);$#      const bool veto = power_lost ? (0 \&\& hom_unsafe_veto(c, in)) : hom_veto(c, true);#' \
   test_review3
 # Q3: V0 = min(slot 4, slot 5) (the lower value; not an upper bound of the start OCV)
 run M_r4_q3_v0_min killed cc_lastgasp.c \

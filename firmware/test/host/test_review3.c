@@ -656,6 +656,31 @@ static void test_r4_f3_hom_rides_through_untrusted_and_demand_change(void) {
   TEST_ASSERT_TRUE(first_trace(&S, CC_PIN_REQ_M, false, t_ret) != CC_NEVER);
   TEST_ASSERT_NOT_EQUAL(CC_M_CLOSED_HOM, C->master);
 }
+/* A user demand change in `lost` on a direct W1 call that is past its
+ * min-run (so call evaluation would end it at once): the call is frozen
+ * until the AC return, then ended. The mode change requests a full tick, so
+ * the call would be evaluated inside the loss if the freeze were missing. */
+static void test_r4_f3_direct_demand_change_frozen_in_lost(void) {
+  heat_closed_w1_on(CC_FAN_AUTO);
+  sim_run_ms(&S, CC_W_MIN_RUN_MS + MIN_MS);
+  TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_W1]);
+  S.w.ac_fail = true;
+  TEST_ASSERT_TRUE(sim_run_until(&S, 1000, p_lost));
+  const cc_ms_t t_lost = S.now;
+  sim_set_mode(&S, CC_MODE_OFF, CC_FAN_AUTO);
+  for (int i = 0; i < 3; i++) {
+    sim_step(&S);
+    TEST_ASSERT_EQUAL(CC_POWER_LOST, C->power); /* the full tick ran inside the loss */
+  }
+  TEST_ASSERT_FALSE(C->full_tick_req);
+  TEST_ASSERT_EQUAL(CC_NEVER, fall_in(CC_PIN_REQ_W1, t_lost, S.now));
+  S.w.ac_fail = false;
+  TEST_ASSERT_TRUE(sim_run_until(&S, 2000, p_not_lost));
+  const cc_ms_t t_ret = S.now;
+  TEST_ASSERT_EQUAL(CC_NEVER, fall_in(CC_PIN_REQ_W1, t_lost, t_ret - 1));
+  sim_run_ms(&S, 3000);
+  TEST_ASSERT_TRUE(first_trace(&S, CC_PIN_REQ_W1, false, t_ret - 1) != CC_NEVER);
+}
 /* Y1 powered on a trustworthy window: NO_AC while AC_FAIL is set is no
  * evidence; in the clear debounce (still `lost`) the real window opens M at
  * once. */
@@ -1472,6 +1497,7 @@ int main(void) {
   RUN_TEST(test_r4_q2_hom_unsafe_veto_in_lost);
   RUN_TEST(test_r4_f3_direct_w1_g_ride_through_lost);
   RUN_TEST(test_r4_f3_hom_rides_through_untrusted_and_demand_change);
+  RUN_TEST(test_r4_f3_direct_demand_change_frozen_in_lost);
   RUN_TEST(test_r4_f3_hom_trusted_y1_powered_in_debounce);
   RUN_TEST(test_r4_f3_hom_hw_trip_in_lost);
   RUN_TEST(test_r4_f3_ordered_shutdown_kept);
