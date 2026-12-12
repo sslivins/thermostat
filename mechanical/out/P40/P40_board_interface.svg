@@ -1,16 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-293.2 -326.0 872.6 635.2" width="873" height="635"><style>polyline,polygon,circle{fill:none;stroke-linejoin:round}.v{stroke:#111;stroke-width:1.1}.h{stroke:#888;stroke-width:0.6;stroke-dasharray:3 2}.d{stroke:#0055aa;stroke-width:0.8}.e{stroke:#0055aa;stroke-width:0.4;stroke-dasharray:2 2}.z{stroke:#c06000;stroke-width:0.8;stroke-dasharray:4 2;fill:#c0600014}.a{stroke:#9b009b;stroke-width:0.8;stroke-dasharray:4 2;fill:#9b009b14}.n{stroke:#c00;stroke-width:0.8;stroke-dasharray:6 3}.s{stroke:#111;stroke-width:1.2;fill:#00000010}text{font-family:DejaVu Sans,Arial,sans-serif;font-size:11px;fill:#0055aa}.t{fill:#0055aa}.tt{font-size:15px;fill:#111;font-weight:bold}.tn{font-size:10px;fill:#444}</style><rect x="-293.2" y="-326.0" width="872.6" height="635.2" fill="#fff"/><text class="tt" x="-283.2" y="-304.0">P40: board-side needs (view from room; origin = plate centre)</text><text class="tn" x="-283.2" y="299.2">thermostat enclosure skeleton P40 | units mm | source 319d520 | FreeCAD 1.0.2 headless | nominal CAD only: not a tolerance analysis or measured fit</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-293.2 -326.0 872.6 635.2" width="873" height="635"><style>polyline,polygon,circle{fill:none;stroke-linejoin:round}.v{stroke:#111;stroke-width:1.1}.h{stroke:#888;stroke-width:0.6;stroke-dasharray:3 2}.d{stroke:#0055aa;stroke-width:0.8}.e{stroke:#0055aa;stroke-width:0.4;stroke-dasharray:2 2}.z{stroke:#c06000;stroke-width:0.8;stroke-dasharray:4 2;fill:#c0600014}.a{stroke:#9b009b;stroke-width:0.8;stroke-dasharray:4 2;fill:#9b009b14}.n{stroke:#c00;stroke-width:0.8;stroke-dasharray:6 3}.s{stroke:#111;stroke-width:1.2;fill:#00000010}text{font-family:DejaVu Sans,Arial,sans-serif;font-size:11px;fill:#0055aa}.t{fill:#0055aa}.tt{font-size:15px;fill:#111;font-weight:bold}.tn{font-size:10px;fill:#444}</style><rect x="-293.2" y="-326.0" width="872.6" height="635.2" fill="#fff"/><text class="tt" x="-283.2" y="-304.0">P40: board-side needs (view from room; origin = plate centre)</text><text class="tn" x="-283.2" y="299.2">thermostat enclosure skeleton P40 | units mm | source 4040834 | FreeCAD 1.0.2 headless | nominal CAD only: not a tolerance analysis or measured fit</text>
 <polyline class="v" points="-112.00,159.20 -24.00,159.20"/>
 <polyline class="v" points="-24.00,201.20 -24.00,159.20"/>
 <polyline class="v" points="-207.20,-207.20 207.20,-207.20"/>
 <polyline class="v" points="207.20,159.20 207.20,-207.20"/>
 <polyline class="v" points="-207.20,159.20 -207.20,-207.20"/>
-<polyline class="v" points="24.00,159.20 207.20,159.20"/>
+<polyline class="v" points="148.00,159.20 207.20,159.20"/>
 <polyline class="v" points="-207.20,159.20 -144.00,159.20"/>
-<polyline class="v" points="24.00,201.20 24.00,159.20"/>
+<polyline class="v" points="148.00,201.20 148.00,159.20"/>
 <polyline class="v" points="-144.00,193.20 -144.00,159.20"/>
-<polyline class="v" points="-24.00,201.20 24.00,201.20"/>
+<polyline class="v" points="100.00,201.20 148.00,201.20"/>
 <polyline class="v" points="-144.00,193.20 -112.00,193.20"/>
+<polyline class="v" points="100.00,201.20 100.00,159.20"/>
 <polyline class="v" points="-112.00,193.20 -112.00,159.20"/>
+<polyline class="v" points="24.00,159.20 100.00,159.20"/>
+<polyline class="v" points="24.00,201.20 24.00,159.20"/>
+<polyline class="v" points="-24.00,201.20 24.00,201.20"/>
 <polyline class="v" points="-172.80,140.00 -173.50,142.38 -175.37,144.00 -177.83,144.36 -180.08,143.33 -181.42,141.24 -181.42,138.76 -180.08,136.67 -177.83,135.64 -175.37,136.00 -173.50,137.62 -172.80,140.00"/>
 <polyline class="v" points="181.60,140.00 180.90,142.38 179.03,144.00 176.57,144.36 174.32,143.33 172.98,141.24 172.98,138.76 174.32,136.67 176.57,135.64 179.03,136.00 180.90,137.62 181.60,140.00"/>
 <polyline class="v" points="-172.80,-144.00 -173.50,-141.62 -175.37,-140.00 -177.83,-139.64 -180.08,-140.67 -181.42,-142.76 -181.42,-145.24 -180.08,-147.33 -177.83,-148.36 -175.37,-148.00 -173.50,-146.38 -172.80,-144.00"/>

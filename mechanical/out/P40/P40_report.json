@@ -32,6 +32,14 @@
    17.6,
    19.2
   ],
+  "PIR": [
+   25.5,
+   36.5,
+   -51.55,
+   -40.55,
+   19.2,
+   31.35
+  ],
   "Panel": [
    -38.93,
    38.93,
@@ -211,6 +219,7 @@
    "depth_before": 29.400000000000002,
    "depth_restored": 29.400000000000002,
    "depth_with_front_t_plus_1": 30.400000000000002,
+   "object": "Body (skeleton)",
    "pass": true
   },
   "rules": [
@@ -353,15 +362,64 @@
     "pass": true,
     "rule": "front pad to panel (mm)",
     "value": 0.3
+   },
+   {
+    "evidence": "calculated",
+    "limit": "1.0 .. 3.0",
+    "pass": true,
+    "rule": "PIR lens tip proud of the local face, nominal (mm)",
+    "value": 1.95
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": "= nominal",
+    "pass": true,
+    "rule": "PIR lens tip proud of the face, CAD bbox (mm)",
+    "value": 1.95
+   },
+   {
+    "evidence": "calculated",
+    "limit": ">= 1.0",
+    "pass": true,
+    "rule": "PIR proud worst-case min (electronics -0.25, mech -pir_mech_tol) (mm)",
+    "value": 1.3
+   },
+   {
+    "evidence": "calculated",
+    "limit": "<= 3.0",
+    "pass": true,
+    "rule": "PIR proud worst-case max (electronics +0.35, mech +pir_mech_tol) (mm)",
+    "value": 2.7
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": ">= 0.3",
+    "pass": true,
+    "rule": "PIR to body clearance (mm)",
+    "value": 0.75
+   },
+   {
+    "evidence": "calculated",
+    "limit": ">= 0.3",
+    "pass": true,
+    "rule": "PIR countersink to the bottom face edge, ligament at the face (mm)",
+    "value": 0.65
+   },
+   {
+    "evidence": "calculated",
+    "limit": ">= 2.0",
+    "pass": true,
+    "rule": "PIR countersink below the window edge (mm)",
+    "value": 3.16
    }
   ],
   "step_roundtrip": {
-   "expected_solids": 9,
-   "model_volume_mm3": 122196.5,
+   "expected_solids": 10,
+   "model_volume_mm3": 123172.6,
    "pass": true,
-   "rel_err": 1.786292469648768e-15,
-   "solids": 9,
-   "volume_mm3": 122196.5
+   "rel_err": 8.468454667738102e-13,
+   "solids": 10,
+   "volume_mm3": 123172.6
   },
   "x1c_meshes": {
    "back_plate": {
@@ -383,7 +441,7 @@
      109.0,
      29.4
     ],
-    "facets": 2232,
+    "facets": 2578,
     "fits_x1c_256": true,
     "non_manifolds": false,
     "pass": true,
@@ -408,6 +466,7 @@
   "P40_front.svg",
   "P40_section_AA.svg",
   "P40_section_BB.svg",
+  "P40_section_CC_PIR.svg",
   "P40_wallplate_nest.svg",
   "thermostat_P40.FCStd"
  ],
@@ -416,8 +475,9 @@
  "params": {
   "aa_dy": -2.88,
   "aa_h": 70.18,
-  "als_d": 8.0,
-  "als_x": 30.0,
+  "als_d": 3.0,
+  "als_x": -31.0,
+  "als_y": -46.05,
   "anchor_d": 4.5,
   "anchor_x": 38.0,
   "anchor_y": -37.0,
@@ -502,6 +562,17 @@
   "hole_edge_min": 2.5,
   "hot_keep": 25.0,
   "hot_y_min": -21.05,
+  "id_corner_r": 4.0,
+  "id_front_c": 1.2,
+  "id_front_cb": 0.3,
+  "id_glass": 107.0,
+  "id_glass_t": 1.1,
+  "id_inner_r": 0.5,
+  "id_reveal": 0.2,
+  "id_reveal_h": 1.5,
+  "id_slot_c": 0.3,
+  "id_variant": 0.0,
+  "id_win_c": 0.6,
   "inner": 104.6,
   "inner_h_need": 101.64,
   "inner_w_need": 91.46,
@@ -537,7 +608,27 @@
   "panel_cy": 3.38,
   "panel_t": 4.15,
   "pinhole_d": 2.0,
-  "pir_tab_x": 30.0,
+  "pir_apex_h": 10.9,
+  "pir_cs_d": 15.6,
+  "pir_ee_hi": 0.35,
+  "pir_ee_lo": 0.25,
+  "pir_enable": 1.0,
+  "pir_expo_max": 3.0,
+  "pir_expo_min": 1.0,
+  "pir_flange_d": 11.0,
+  "pir_flange_h": 0.5,
+  "pir_lens_d0": 9.3,
+  "pir_lens_d1": 9.0,
+  "pir_lens_h1": 9.9,
+  "pir_mech_tol": 0.4,
+  "pir_sh_d": 10.4,
+  "pir_sh_h": 5.8,
+  "pir_spacer": 1.25,
+  "pir_tab_w": 12.0,
+  "pir_tab_x": 31.0,
+  "pir_tab_y0": -50.3,
+  "pir_x": 31.0,
+  "pir_y": -46.05,
   "plate_clr": 0.3,
   "plate_min": 92.3,
   "plate_s": 104.0,
@@ -611,6 +702,6 @@
   "z_pan1": 28.2
  },
  "pass": true,
- "source_rev": "319d520",
+ "source_rev": "4040834",
  "units": "mm"
 }

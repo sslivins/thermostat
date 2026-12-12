@@ -13,5 +13,50 @@
   ],
   "interference": [],
   "pass": true
+ },
+ "P40_B": {
+  "depth": 29.4,
+  "face": 109.0,
+  "failed_rules": [
+   {
+    "evidence": "calculated",
+    "limit": "<= 100",
+    "pass": false,
+    "rule": "UX face target 85-100 mm (mm)",
+    "value": 109.0
+   }
+  ],
+  "interference": [],
+  "pass": true
+ },
+ "P40_C": {
+  "depth": 29.4,
+  "face": 109.0,
+  "failed_rules": [
+   {
+    "evidence": "calculated",
+    "limit": "<= 100",
+    "pass": false,
+    "rule": "UX face target 85-100 mm (mm)",
+    "value": 109.0
+   }
+  ],
+  "interference": [],
+  "pass": true
+ },
+ "P40_D": {
+  "depth": 29.4,
+  "face": 109.0,
+  "failed_rules": [
+   {
+    "evidence": "calculated",
+    "limit": "<= 100",
+    "pass": false,
+    "rule": "UX face target 85-100 mm (mm)",
+    "value": 109.0
+   }
+  ],
+  "interference": [],
+  "pass": true
  }
 }
