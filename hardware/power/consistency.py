@@ -1,4 +1,4 @@
-"""Gate 2a delta rounds 4-8: scripted consistency check (finding 6 of round 4, finding 4 of round 5, rounds 6-8).
+"""Gate 2a delta rounds 4-9: scripted consistency check (finding 6 of round 4, finding 4 of round 5, rounds 6-9).
 
 What it checks (and only this; a PASS is not an engineering review):
   1. Gate 2b registers: contract §12a and parts-selection §18.11 are byte-identical.
@@ -42,6 +42,7 @@ F = {
     "model6": "../hardware/power/round6.out.md",
     "model7": "../hardware/power/round7.out.md",
     "model8": "../hardware/power/round8.out.md",
+    "model9": "../hardware/power/round9.out.md",
 }
 
 
@@ -172,7 +173,8 @@ STALE = ["265 s", "τ ≈ 19 ms", "≥ 150 ms", "4.17 In", "25.8 A", "carries no
          "16.72 V", "HU1–HU12", "≥ 800 µF sheds",
          "29.5 A", "23.5 A", "τ_T ≤ 20 s", "T_m > 162 °C", "110 °C fallback",
          "HDT ≥ 130 °C", "T_m ≥ 190 °C", "fires above 4.32 In",
-         "T_m ≥ 200 °C", "PL1 ≤ 117.6 °C", "68.5 J", "0 if the window completed"]
+         "T_m ≥ 200 °C", "PL1 ≤ 117.6 °C", "68.5 J", "0 if the window completed",
+         "proven maximum", "Proven in-scope residual maximum", "and any transition:"]
 MARK = re.compile(r"withdrawn|superseded|supersedes|→|~~|was |replaces|replaced|instead of|not \"|no longer|"
                   r"\(now |rev 5: |v0\.9c: HU1–HU14|historical", re.I)
 
@@ -286,6 +288,8 @@ def run_checks(T):
     p23 = "\n".join(section(T["parts"], r"^## 23\. ", r"^## "))
     p24 = "\n".join(section(T["parts"], r"^## 24\. ", r"^## "))
     model8 = "\n".join(T["model8"])
+    p25 = "\n".join(section(T["parts"], r"^## 25\. ", r"^## "))
+    model9 = "\n".join(T["model9"])
     env = ["3.55 In", "4.32 In", "49.5 J", "87.0 J", "383 °C", "219 °C", "210 °C", "110.6 °C", "0.379", "123 °C",
            "138 °C", "main-bridge diode short", "9.24 W", "double fault", "τ_T ≤ 10 s", "H-RS-ST"]
     for nm, txt, keys in (("contract §11 fault row", fault, env), ("power R13", r13, env),
@@ -297,7 +301,7 @@ def run_checks(T):
                           ("model round6.out.md", model6, ["61.9", "314 degC", "197 degC", "190 degC", "113 degC",
                                                            "tau_T <= 10 s", "31.00 A", "H-RS-ST", "315.14"]),
                           ("bench P-FUSE", pfuse, ["3.55 In", "4.32 In", "49.5 J", "44.7 A"]),
-                          ("bench P-RS", prs, ["τ_T ≤ 10 s", "115 °C", "118 °C", "138 °C", "110.6 °C", "107.7 °C", "102.5 °C", "0.379", "210 °C", "+52.8", "no flame", "T2 + main-bridge diode short", "H-RS-ST", "TP-PL1", "TP-PL4", "70 °C", "RTI − 10 K", "HDT(0.45 MPa) − 15 K"]),
+                          ("bench P-RS", prs, ["τ_T ≤ 10 s", "115 °C", "118 °C", "TP-PL1 ≤ 118 °C on T2 (calc ≤ 107.7 °C)", "138 °C", "110.6 °C", "107.7 °C", "102.5 °C", "0.379", "210 °C", "+52.8", "no flame", "T2 + main-bridge diode short", "H-RS-ST", "TP-PL1", "TP-PL4", "70 °C", "RTI − 10 K", "HDT(0.45 MPa) − 15 K"]),
                           ("model round5.out.md", model, ["4.32 In", "3.55 In", "49.5 J", "E_VBUS"])):
         miss = [k for k in keys if k not in txt]
         check(f"6a envelope values in {nm}", not miss, f"missing {miss}")
@@ -322,6 +326,26 @@ def run_checks(T):
     miss = [nm for nm, txt in (("contract fault row", fault), ("parts §24", p24), ("power R13", r13))
             if not re.search(r"PL1/(?:surface-)?rise ≤ 0\.379", txt) or re.search(r"PL1/(?:surface-)?rise ≤ 0\.4\d\d(?![^.;]*supersed)", txt)]
     check("6i bound condition PL1/rise ≤ 0.379 (no live 0.4xx ratio)", not miss, f"wrong in {miss}")
+    k9 = ["64.8 J", "4.727 A²s", "2.773 In", "Q-R9-1"]
+    for nm, txt, keys in (("contract §11 fault row", fault, k9 + ["5.908 A²s", "87.0 J", "6.409 A²s"]),
+                          ("power R13", r13, k9 + ["87.0 J"]),
+                          ("parts §25", p25, k9 + ["5.908 A²s", "6.409 A²s", "105.9", "110.6", "121.2 J", "2.63"]),
+                          ("bench P-RS", prs, ["5.908 A²s", "Q-R9-1", "interrupted-clearing", "64.8 J"]),
+                          ("model round9.out.md", model9, ["**64.8 J**", "4.727 A^2 s", "2.773 In", "Q-R9-1", "6.409 A^2 s",
+                                                           "5.908 A^2 s", "105.9", "110.6", "121.2 J", "2.63 x"])):
+        miss = [k for k in keys if k not in txt]
+        check(f"6j round-9 cumulative bound keys in {nm}", not miss, f"missing {miss}")
+    m = re.search(r"E_RS ≤ (\d+\.\d+) Ω × (\d+\.\d+) A²s \+ (\d+\.\d+) W × (\d+\.\d+) s = (\d+\.\d+) \+ (\d+\.\d+) = (\d+\.\d+) J", fault)
+    mm = re.search(r"= \*\*(\d+\.\d) J\*\* for any band sequence", model9)
+    mq = re.search(r"≤ \(2\.75 In\)² × 10 s = (\d+\.\d+) A²s[^=]*= (\d+\.\d+) A²s", fault)
+    ok = bool(m and mm and mq)
+    if ok:
+        a, b, c, d, e1, e2, e = (float(x) for x in m.groups())
+        ok = (abs(a * b - e1) < 0.06 and abs(c * d - e2) < 0.06 and abs(a * b + c * d - e) < 0.06
+              and abs(float(mm.group(1)) - e) < 0.05 and abs((2.75 * 0.25) ** 2 * 10 - float(mq.group(1))) < 0.002
+              and abs(1.25 * float(mq.group(1)) - b) < 0.002 and e <= 87.0)
+    check("6k round-9 arithmetic: R_S,max × k_F·Q + arc = E_cum = model value ≤ carried 87.0 J", ok,
+          (m.group(0) if m else "fault-row formula not found") + (f" / model {mm.group(1)} J" if mm else " / model value not found"))
     for nm, txt, keys in (("contract §11a", c11a, ["8.37 V min, 8.90 V nom, 9.78 V max", "E_VAC = 0.53 V",
                                                    "7.84–10.31 V", "V_AC_pk = 22 × V_CH0,max + 1.475 V"]),
                           ("contract HU12", hu12, ["7.84–10.31 V", "8.37–9.78 V", "E_VAC 0.53 V"]),
@@ -354,7 +378,8 @@ def run_checks(T):
               "parts §21": section(T["parts"], r"^## 21\. ", r"^## "),
               "parts §22": section(T["parts"], r"^## 22\. ", r"^## "),
               "parts §23": section(T["parts"], r"^## 23\. ", r"^## "),
-              "parts §24": section(T["parts"], r"^## 24\. ", r"^## ")}
+              "parts §24": section(T["parts"], r"^## 24\. ", r"^## "),
+              "parts §25": section(T["parts"], r"^## 25\. ", r"^## ")}
     for name, lines in scopes.items():
         hits = [f"{s!r}: {u.strip()[:80]}" for ln, cx in ctx_units(lines) for u, ux in stale_units(ln, cx)
                 for s in STALE if s in u and not MARK.search(ux)]
@@ -383,12 +408,12 @@ def dup_row(T, key, start):
 def main():
     T = load()
     res = run_checks(T)
-    print("# consistency.py output (Gate 2a delta rounds 5-8)\n")
+    print("# consistency.py output (Gate 2a delta rounds 5-9)\n")
     print("Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tables; per-ID semantic "
           "number+unit checks between the contract row, the parts copy and the tagged bench clause (curated required "
           "values plus a bench-subset-of-contract rule with a named allow-list); the DU3 legal set parsed and compared; "
-          "envelope (round-8 O18 analytic residual and joint bound, fallback (C) ratio 0.379, FR-PC HDT 138 °C, H-RS-ST), fallback (C) geometry and CH1 numbers matched in the contract, power delta, bench, parts "
-          "§21–§24 and the model outputs; DU5 late-ready and HU12 deadlines including the off-grid resume; CH1 "
+          "envelope (round-8 O18 analytic residual and joint bound, round-9 cumulative band-change bound with its arithmetic tied to the model output, fallback (C) ratio 0.379, FR-PC HDT 138 °C, H-RS-ST), fallback (C) geometry and CH1 numbers matched in the contract, power delta, bench, parts "
+          "§21–§25 and the model outputs; DU5 late-ready and HU12 deadlines including the off-grid resume; CH1 "
           "arithmetic; withdrawn values as live text. **Not covered:** prose outside these rows and sections, values "
           "written in words, whether any number is physically right (that is the model and the review), and "
           "documents not listed in F. A PASS is not an engineering review.\n")
@@ -430,7 +455,13 @@ def main():
         ("contract fault row HDT 130 °C", plant(T, "contract", "| **Fault protection", "≥ 138 °C − 15 K", "≥ 130 °C − 15 K")),
         ("bench P-RS (g) blocker 125 °C", plant(T, "bench", "| **P-RS**", "TP-PL1 ≤ 118 °C", "TP-PL1 ≤ 125 °C")),
         ("live τ_T ≤ 20 s in the contract fault row", plant(T, "contract", "| **Fault protection", "τ_T ≤ 10 s", "τ_T ≤ 20 s")),
-    ]
+        ("contract cumulative bound 46.8 J (model says 64.8 J)", plant(T, "contract", "| **Fault protection", "= 50.9 + 14.0 = 64.8 J", "= 32.9 + 14.0 = 46.8 J")),
+        ("model round9 cumulative 94.8 J (docs say 64.8 J)", plant(T, "model9", "**Cumulative bound.**", "= **64.8 J**", "= **94.8 J**")),
+        ("live 'proven maximum' fixed-band claim back in the contract fault row",
+         plant(T, "contract", "| **Fault protection", "; these per-band products bound fixed-band clearing", "; proven maximum **87.0 J**")),
+        ("power R13 floor 2.37 In", plant(T, "power", "| R13 |", "floor I_F1 ≥ 2.773 In", "floor I_F1 ≥ 2.37 In")),
+        ("bench P-RS F1 ∫i² limit dropped", plant(T, "bench", "| **P-RS**", "≤ 5.908 A²s on every fired clearing", "≤ the lemma bound on every fired clearing")),
+        ("contract k_F 1.25 applied wrongly (5.000 A²s)", plant(T, "contract", "| **Fault protection", "8.61 Ω × 5.908 A²s", "8.61 Ω × 5.000 A²s")),    ]
     print("| Control | Checks failing | Caught |\n|---|---|---|")
     ok_all = True
     for nm, T2 in NEG:

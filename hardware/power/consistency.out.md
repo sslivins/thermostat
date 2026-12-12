@@ -1,6 +1,6 @@
-# consistency.py output (Gate 2a delta rounds 5-8)
+# consistency.py output (Gate 2a delta rounds 5-9)
 
-Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tables; per-ID semantic number+unit checks between the contract row, the parts copy and the tagged bench clause (curated required values plus a bench-subset-of-contract rule with a named allow-list); the DU3 legal set parsed and compared; envelope (round-8 O18 analytic residual and joint bound, fallback (C) ratio 0.379, FR-PC HDT 138 °C, H-RS-ST), fallback (C) geometry and CH1 numbers matched in the contract, power delta, bench, parts §21–§24 and the model outputs; DU5 late-ready and HU12 deadlines including the off-grid resume; CH1 arithmetic; withdrawn values as live text. **Not covered:** prose outside these rows and sections, values written in words, whether any number is physically right (that is the model and the review), and documents not listed in F. A PASS is not an engineering review.
+Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tables; per-ID semantic number+unit checks between the contract row, the parts copy and the tagged bench clause (curated required values plus a bench-subset-of-contract rule with a named allow-list); the DU3 legal set parsed and compared; envelope (round-8 O18 analytic residual and joint bound, round-9 cumulative band-change bound with its arithmetic tied to the model output, fallback (C) ratio 0.379, FR-PC HDT 138 °C, H-RS-ST), fallback (C) geometry and CH1 numbers matched in the contract, power delta, bench, parts §21–§25 and the model outputs; DU5 late-ready and HU12 deadlines including the off-grid resume; CH1 arithmetic; withdrawn values as live text. **Not covered:** prose outside these rows and sections, values written in words, whether any number is physically right (that is the model and the review), and documents not listed in F. A PASS is not an engineering review.
 
 | # | Check | Result | Detail |
 |---|---|---|---|
@@ -143,28 +143,35 @@ Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tabl
 | 137 | 6g HU12 off-grid resume in power R20 | PASS | missing [] |
 | 138 | 6h fallback (C) geometry in contract §6/§7 | PASS | missing [] |
 | 139 | 6i bound condition PL1/rise ≤ 0.379 (no live 0.4xx ratio) | PASS | wrong in [] |
-| 140 | 6e PFB band / CH0 dead-band values in contract §11a | PASS | missing [] |
-| 141 | 6e PFB band / CH0 dead-band values in contract HU12 | PASS | missing [] |
-| 142 | 6e PFB band / CH0 dead-band values in power R20 | PASS | missing [] |
-| 143 | 6e PFB band / CH0 dead-band values in bench P-PFB (h) | PASS | missing [] |
-| 144 | 6e PFB band / CH0 dead-band values in parts §21 | PASS | missing [] |
-| 145 | 6e PFB band / CH0 dead-band values in model round5.out.md | PASS | missing [] |
-| 146 | 6f dead band = PFB band ± E_VAC (model arithmetic) | PASS | PFB band 8.37-9.78 V widened by E_VAC 0.53 V / dead band on the measured V_AC_pk: 7.84-10.31 V |
-| 147 | 6c CH1 arithmetic V_LL band top + E_VBUS = CC_V_BUS_ABOVE_LL | PASS | CC_V_BUS_ABOVE_LL = 16.62 + 0.23 = 16.85 V |
-| 148 | 6d CH1 budget terms sum to the stated linear sum and E_VBUS | PASS | sum 229.4 mV over 12 terms vs 230 |
-| 149 | 7 no live withdrawn values in contract | PASS |  |
-| 150 | 7 no live withdrawn values in power | PASS |  |
-| 151 | 7 no live withdrawn values in bench | PASS |  |
-| 152 | 7 no live withdrawn values in buffer | PASS |  |
-| 153 | 7 no live withdrawn values in parts §18.11 | PASS |  |
-| 154 | 7 no live withdrawn values in parts §20 | PASS |  |
-| 155 | 7 no live withdrawn values in parts §21 | PASS |  |
-| 156 | 7 no live withdrawn values in parts §22 | PASS |  |
-| 157 | 7 no live withdrawn values in parts §23 | PASS |  |
-| 158 | 7 no live withdrawn values in parts §24 | PASS |  |
-| 159 | 7 no live withdrawn values in bom | PASS |  |
+| 140 | 6j round-9 cumulative bound keys in contract §11 fault row | PASS | missing [] |
+| 141 | 6j round-9 cumulative bound keys in power R13 | PASS | missing [] |
+| 142 | 6j round-9 cumulative bound keys in parts §25 | PASS | missing [] |
+| 143 | 6j round-9 cumulative bound keys in bench P-RS | PASS | missing [] |
+| 144 | 6j round-9 cumulative bound keys in model round9.out.md | PASS | missing [] |
+| 145 | 6k round-9 arithmetic: R_S,max × k_F·Q + arc = E_cum = model value ≤ carried 87.0 J | PASS | E_RS ≤ 8.61 Ω × 5.908 A²s + 139.79 W × 0.1 s = 50.9 + 14.0 = 64.8 J / model 64.8 J |
+| 146 | 6e PFB band / CH0 dead-band values in contract §11a | PASS | missing [] |
+| 147 | 6e PFB band / CH0 dead-band values in contract HU12 | PASS | missing [] |
+| 148 | 6e PFB band / CH0 dead-band values in power R20 | PASS | missing [] |
+| 149 | 6e PFB band / CH0 dead-band values in bench P-PFB (h) | PASS | missing [] |
+| 150 | 6e PFB band / CH0 dead-band values in parts §21 | PASS | missing [] |
+| 151 | 6e PFB band / CH0 dead-band values in model round5.out.md | PASS | missing [] |
+| 152 | 6f dead band = PFB band ± E_VAC (model arithmetic) | PASS | PFB band 8.37-9.78 V widened by E_VAC 0.53 V / dead band on the measured V_AC_pk: 7.84-10.31 V |
+| 153 | 6c CH1 arithmetic V_LL band top + E_VBUS = CC_V_BUS_ABOVE_LL | PASS | CC_V_BUS_ABOVE_LL = 16.62 + 0.23 = 16.85 V |
+| 154 | 6d CH1 budget terms sum to the stated linear sum and E_VBUS | PASS | sum 229.4 mV over 12 terms vs 230 |
+| 155 | 7 no live withdrawn values in contract | PASS |  |
+| 156 | 7 no live withdrawn values in power | PASS |  |
+| 157 | 7 no live withdrawn values in bench | PASS |  |
+| 158 | 7 no live withdrawn values in buffer | PASS |  |
+| 159 | 7 no live withdrawn values in parts §18.11 | PASS |  |
+| 160 | 7 no live withdrawn values in parts §20 | PASS |  |
+| 161 | 7 no live withdrawn values in parts §21 | PASS |  |
+| 162 | 7 no live withdrawn values in parts §22 | PASS |  |
+| 163 | 7 no live withdrawn values in parts §23 | PASS |  |
+| 164 | 7 no live withdrawn values in parts §24 | PASS |  |
+| 165 | 7 no live withdrawn values in parts §25 | PASS |  |
+| 166 | 7 no live withdrawn values in bom | PASS |  |
 
-**159 PASS, 0 FAIL.**
+**166 PASS, 0 FAIL.**
 
 ## Negative controls (planted contradictions; each must FAIL)
 
@@ -197,5 +204,11 @@ Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tabl
 | contract fault row HDT 130 °C | 6a envelope values in contract §11 fault row | yes |
 | bench P-RS (g) blocker 125 °C | 6a envelope values in bench P-RS | yes |
 | live τ_T ≤ 20 s in the contract fault row | 6a envelope values in contract §11 fault row; 7 no live withdrawn values in contract | yes |
+| contract cumulative bound 46.8 J (model says 64.8 J) | 6k round-9 arithmetic: R_S,max × k_F·Q + arc = E_cum = model value ≤ carried 87.0 J | yes |
+| model round9 cumulative 94.8 J (docs say 64.8 J) | 6j round-9 cumulative bound keys in model round9.out.md; 6k round-9 arithmetic: R_S,max × k_F·Q + arc = E_cum = model value ≤ carried 87.0 J | yes |
+| live 'proven maximum' fixed-band claim back in the contract fault row | 7 no live withdrawn values in contract | yes |
+| power R13 floor 2.37 In | 6j round-9 cumulative bound keys in power R13 | yes |
+| bench P-RS F1 ∫i² limit dropped | 6j round-9 cumulative bound keys in bench P-RS | yes |
+| contract k_F 1.25 applied wrongly (5.000 A²s) | 6k round-9 arithmetic: R_S,max × k_F·Q + arc = E_cum = model value ≤ carried 87.0 J | yes |
 
 **Negative controls: all caught.**
