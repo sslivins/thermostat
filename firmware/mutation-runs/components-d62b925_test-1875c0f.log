@@ -1,0 +1,301 @@
+M2_req_high_layer_off: survived (expected)
+  M2b_all_wy_layers_off: /tmp/mw/mut/test/host/test_core.c:491:test_changeover:FAIL: Expected TRUE Was FALSE
+  M2b_all_wy_layers_off: /tmp/mw/mut/test/host/test_property.c:128:test_soak_direct_full:FAIL: Expected 0 Was 2. seed 2654435761: both_high=2 m_without_resv=0; 
+  M2b_all_wy_layers_off: /tmp/mw/mut/test/host/test_property.c:128:test_soak_demand:FAIL: Expected 0 Was 2. seed 2700966946: both_high=2 m_without_resv=0; 
+M2b_all_wy_layers_off: killed (expected)
+  M_hom_close_veto_off: /tmp/mw/mut/test/host/test_core.c:550:test_hom_veto_admitting_not_wanted:FAIL: Expected 0 Was 1
+  M_hom_close_veto_off: /tmp/mw/mut/test/host/test_core.c:564:test_hom_veto_probing_commissioning:FAIL: Expected 0 Was 2
+  M_hom_close_veto_off: /tmp/mw/mut/test/host/test_core.c:579:test_hom_veto_proving_tctrl_invalid:FAIL: Expected FALSE Was TRUE
+M_hom_close_veto_off: killed (expected)
+  M_hom_cfg_veto_off: /tmp/mw/mut/test/host/test_core.c:564:test_hom_veto_probing_commissioning:FAIL: Expected 0 Was 2
+  M_hom_cfg_veto_off: /tmp/mw/mut/test/host/test_core.c:803:test_config_change_opens_hom:FAIL: Expected 1 Was 2
+M_hom_cfg_veto_off: killed (expected)
+  M_tctrl_invalid_ignored: /tmp/mw/mut/test/host/test_core.c:579:test_hom_veto_proving_tctrl_invalid:FAIL: Expected FALSE Was TRUE
+M_tctrl_invalid_ignored: killed (expected)
+  M_g_exclusion_off: /tmp/mw/mut/test/host/test_core.c:604:test_g_ambiguous_excluded_at_t1:FAIL: Expected TRUE Was FALSE
+  M_g_exclusion_off: /tmp/mw/mut/test/host/test_core.c:904:test_g_exclusion_clears_at_recheck:FAIL: Expected TRUE Was FALSE
+  M_g_exclusion_off: /tmp/mw/mut/test/host/test_core.c:925:test_g_exclusion_stays_while_ambiguous:FAIL: Expected TRUE Was FALSE
+M_g_exclusion_off: killed (expected)
+  M_stage2_exclusion_hides_power: /tmp/mw/mut/test/host/test_tables.c:350:test_g_excluded:FAIL: Expected 2 Was 7
+M_stage2_exclusion_hides_power: killed (expected)
+  M_daily_test_off: /tmp/mw/mut/test/host/test_core.c:640:test_daily_master_test:FAIL: Expected TRUE Was FALSE
+  M_daily_test_off: /tmp/mw/mut/test/host/test_core.c:664:test_daily_master_test_finds_short:FAIL: Expected TRUE Was FALSE
+  M_daily_test_off: /tmp/mw/mut/test/host/test_core.c:688:test_daily_master_test_waits_for_no_call:FAIL: Expected TRUE Was FALSE
+M_daily_test_off: killed (expected)
+  M_daily_not_persisted: /tmp/mw/mut/test/host/test_core.c:974:test_daily_test_persisted_boot_not_a_test:FAIL: Expected 1801900 Was 0
+M_daily_not_persisted: killed (expected)
+  M_daily_test_during_call: /tmp/mw/mut/test/host/test_core.c:685:test_daily_master_test_waits_for_no_call:FAIL: Expected FALSE Was TRUE
+M_daily_test_during_call: killed (expected)
+  M_master_short_qual_off: /tmp/mw/mut/test/host/test_core.c:671:test_daily_master_test_finds_short:FAIL: Expected TRUE Was FALSE
+  M_master_short_qual_off: /tmp/mw/mut/test/host/test_core.c:884:test_master_short_never_backfeed:FAIL: Expected TRUE Was FALSE
+M_master_short_qual_off: killed (expected)
+  M_recheck_off: /tmp/mw/mut/test/host/test_core.c:708:test_recheck_external:FAIL: Expected TRUE Was FALSE
+  M_recheck_off: /tmp/mw/mut/test/host/test_core.c:736:test_recheck_g_call_waits_60_min:FAIL: Expected TRUE Was FALSE
+  M_recheck_off: /tmp/mw/mut/test/host/test_core.c:910:test_g_exclusion_clears_at_recheck:FAIL: Expected TRUE Was FALSE
+M_recheck_off: killed (expected)
+  M_recheck_ignores_g_call: /tmp/mw/mut/test/host/test_core.c:735:test_recheck_g_call_waits_60_min:FAIL: Expected FALSE Was TRUE
+M_recheck_ignores_g_call: killed (expected)
+  M_g_excl_clear_ignores_consistency: /tmp/mw/mut/test/host/test_core.c:951:test_g_exclusion_not_cleared_when_inconsistent:FAIL: Expected Not-Equal
+M_g_excl_clear_ignores_consistency: killed (expected)
+  M_g_excl_never_cleared: /tmp/mw/mut/test/host/test_core.c:910:test_g_exclusion_clears_at_recheck:FAIL: Expected TRUE Was FALSE
+M_g_excl_never_cleared: killed (expected)
+  M_master_short_attribution_off: /tmp/mw/mut/test/host/test_tables.c:485:test_check_master_short_never_backfeed:FAIL: Expected Not-Equal
+  M_master_short_attribution_off: /tmp/mw/mut/test/host/test_core.c:890:test_master_short_never_backfeed:FAIL: Expected 1 Was 2
+M_master_short_attribution_off: killed (expected)
+  M_bridge_any_unqualified: /tmp/mw/mut/test/host/test_core.c:1035:test_origin_bridges_blank_only:FAIL: Expected TRUE Was FALSE
+M_bridge_any_unqualified: killed (expected)
+  M_cfg_reclose_off: /tmp/mw/mut/test/host/test_core.c:766:test_config_change_protective_stop:FAIL: Expected FALSE Was TRUE
+  M_cfg_reclose_off: /tmp/mw/mut/test/host/test_core.c:795:test_config_change_opens_hom:FAIL: Expected 3 Was 2
+  M_cfg_reclose_off: /tmp/mw/mut/test/host/test_core.c:827:test_config_timer_change_stops_and_readmits:FAIL: Expected 1 Was 4
+M_cfg_reclose_off: killed (expected)
+  M_cfg_timer_change_no_stop: /tmp/mw/mut/test/host/test_core.c:823:test_config_timer_change_stops_and_readmits:FAIL: Expected TRUE Was FALSE
+M_cfg_timer_change_no_stop: killed (expected)
+  M_flag_late_after_write_off: /tmp/mw/mut/test/host/test_wdproof.c:144:test_flag_late_after_write_erased_and_bounded:FAIL: Expected TRUE Was FALSE
+  M_flag_late_after_write_off: /tmp/mw/mut/test/host/test_wdproof.c:239:test_flag_commit_durable_1201_never_passes:FAIL: Expected TRUE Was FALSE
+M_flag_late_after_write_off: killed (expected)
+  M_flag_late_boot_off: /tmp/mw/mut/test/host/test_wdproof.c:133:test_flag_late_is_failed_attempt:FAIL: Expected TRUE Was FALSE
+  M_flag_late_boot_off: /tmp/mw/mut/test/host/test_wdproof.c:246:test_flag_commit_durable_1201_never_passes:FAIL: Expected TRUE Was FALSE
+M_flag_late_boot_off: killed (expected)
+  M_flag_tcommit_unchecked: /tmp/mw/mut/test/host/test_wdproof.c:399:test_flag_needs_matching_confirmation:FAIL: Expected Not-Equal
+M_flag_tcommit_unchecked: killed (expected)
+  M_flag_attempt_unchecked: /tmp/mw/mut/test/host/test_wdproof.c:409:test_flag_needs_matching_confirmation:FAIL: Expected Not-Equal
+M_flag_attempt_unchecked: killed (expected)
+  M_ac_wait_unbounded: /tmp/mw/mut/test/host/test_wdproof.c:463:test_ac_fail_stuck_across_wdos:FAIL: Expected 12090 to be less than 10010
+  M_ac_wait_unbounded: /tmp/mw/mut/test/host/test_wdproof.c:477:test_ac_fail_stuck_early_resets:FAIL: Expected 4 Was 5
+  M_ac_wait_unbounded: /tmp/mw/mut/test/host/test_wdproof.c:510:test_ac_fail_stuck_10s:FAIL: Expected 4 Was 1
+M_ac_wait_unbounded: killed (expected)
+  M_origin_frozen_at_loss: /tmp/mw/mut/test/host/test_core.c:281:test_clr_gap_timing:FAIL: Expected 1 Was 2
+M_origin_frozen_at_loss: killed (expected)
+  M_no_proof_hold_on_nonpass: /tmp/mw/mut/test/host/test_core.c:96:test_proof_abort_then_hold:FAIL: Expected 0 Was 2
+  M_no_proof_hold_on_nonpass: /tmp/mw/mut/test/host/test_core.c:119:test_proof_hold_auto_lift_once:FAIL: Expected 1 Was 0
+  M_no_proof_hold_on_nonpass: /tmp/mw/mut/test/host/test_core.c:581:test_hom_veto_proving_tctrl_invalid:FAIL: Expected 1 Was 0
+  M_no_proof_hold_on_nonpass: /tmp/mw/mut/test/host/test_property.c:171:test_one_failed_proof_per_epoch:FAIL: Expected 1 Was 0. one automatic lift in 3 h
+M_no_proof_hold_on_nonpass: killed (expected)
+  M_ride_through_reverted: /tmp/mw/mut/test/host/test_core.c:185:test_ac_loss_sequence:FAIL: Expected TRUE Was FALSE
+  M_ride_through_reverted: /tmp/mw/mut/test/host/test_core.c:225:test_ac_loss_heat_rides_through:FAIL: W1/G/M changed during lost
+M_ride_through_reverted: killed (expected)
+M_f1_confirm_layer_off: survived (expected)
+  M_f1_confirm_unchecked: /tmp/mw/mut/test/host/test_wdproof.c:195:test_flag_race_reset_between_write_and_erase:FAIL: Expected 2 Was 3
+  M_f1_confirm_unchecked: /tmp/mw/mut/test/host/test_wdproof.c:376:test_flag_confirmation_cut_rejected:FAIL: Expected Not-Equal
+  M_f1_confirm_unchecked: /tmp/mw/mut/test/host/test_wdproof.c:390:test_flag_needs_matching_confirmation:FAIL: Expected Not-Equal
+M_f1_confirm_unchecked: killed (expected)
+  M_f2_stale_frame_ok: /tmp/mw/mut/test/host/test_review.c:88:test_f2_aged_frame_stops_kicks:FAIL: Expected FALSE Was TRUE
+M_f2_stale_frame_ok: killed (expected)
+  M_f3_readback_ungated: /tmp/mw/mut/test/host/test_review2.c:266:test_r2_f3_pin_sticks_at_boot_hold_end:FAIL: Expected 0 Was 1
+M_f3_readback_ungated: killed (expected)
+  M_f4_io_is_absent: /tmp/mw/mut/test/host/test_review.c:203:test_f4_gate_io_blocks_close:FAIL: Expected TRUE Was FALSE
+  M_f4_io_is_absent: /tmp/mw/mut/test/host/test_review.c:213:test_f4_resv_io_is_interrupted:FAIL: Expected 1 Was 0
+  M_f4_io_is_absent: /tmp/mw/mut/test/host/test_persist.c:114:test_read_io_not_absent:FAIL: Expected 4 Was 1
+  M_f4_io_is_absent: /tmp/mw/mut/test/host/test_persist.c:130:test_erase_requires_absence:FAIL: Expected 4 Was 0
+  M_f4_io_is_absent: /tmp/mw/mut/test/host/test_wdproof.c:430:test_flag_erase_loses_access:FAIL: Expected 4 Was 3
+  M_f4_io_is_absent: /tmp/mw/mut/test/host/test_wdproof.c:327:test_r2_f4_flag_unreadable_fails_closed:FAIL: Expected TRUE Was FALSE
+M_f4_io_is_absent: killed (expected)
+  M_f5_y1_no_gap_gate: /tmp/mw/mut/test/host/test_review.c:313:test_f5_gap_stuck_holds_y1:FAIL: Expected FALSE Was TRUE
+M_f5_y1_no_gap_gate: killed (expected)
+  M_f6_hom_open_ok: /tmp/mw/mut/test/host/test_review.c:371:test_f6_y1_open_vetoes_probe:FAIL: Expected 0 Was 1
+M_f6_hom_open_ok: killed (expected)
+M_f7_lift_qual_break_layer_off: survived (expected)
+  M_f7_lift_qual_break_kept: /tmp/mw/mut/test/host/test_review.c:437:test_f7_qual_break_resets_probe_count:FAIL: Expected TRUE Was FALSE
+M_f7_lift_qual_break_kept: killed (expected)
+  M_f7_lift_one_probe: /tmp/mw/mut/test/host/test_review.c:430:test_f7_qual_break_resets_probe_count:FAIL: Expected 0 Was 1
+  M_f7_lift_one_probe: /tmp/mw/mut/test/host/test_core.c:122:test_proof_hold_auto_lift_once:FAIL: Expected TRUE Was FALSE
+M_f7_lift_one_probe: killed (expected)
+  M_f7_mask_changed_autolifts: /tmp/mw/mut/test/host/test_review.c:450:test_f7_mask_changed_installer_only:FAIL: Expected 1 Was 0
+M_f7_mask_changed_autolifts: killed (expected)
+  M_f8_external_fan_loss_ignored: /tmp/mw/mut/test/host/test_review.c:643:test_f8_external_fan_loss_stops_y1:FAIL: Expected TRUE Was FALSE
+  M_f8_external_fan_loss_ignored: /tmp/mw/mut/test/host/test_review2.c:432:test_r2_f8_undriven_fan_unconfirmed_stops_y1:FAIL: Expected TRUE Was FALSE
+  M_f8_external_fan_loss_ignored: /tmp/mw/mut/test/host/test_review3.c:970:test_r3_f5_undriven_fan_status_fail:FAIL: Expected TRUE Was FALSE
+  M_f8_external_fan_loss_ignored: /tmp/mw/mut/test/host/test_review3.c:970:test_r3_f5_undriven_fan_no_frames:FAIL: Expected TRUE Was FALSE
+  M_f8_external_fan_loss_ignored: /tmp/mw/mut/test/host/test_review3.c:976:test_r4_f4_undriven_fan_dip_no_ac:FAIL: Expected FALSE Was TRUE
+M_f8_external_fan_loss_ignored: killed (expected)
+  M_r2_f2_late_kick_no_all_off: /tmp/mw/mut/test/host/test_review2.c:92:test_r2_f2_late_kick_forces_all_off:FAIL: Expected TRUE Was FALSE
+  M_r2_f2_late_kick_no_all_off: /tmp/mw/mut/test/host/test_review2.c:143:test_r2_f2_inverted_window:FAIL: Expected TRUE Was FALSE
+  M_r2_f2_late_kick_no_all_off: /tmp/mw/mut/test/host/test_review2.c:143:test_r2_f2_end_not_advancing:FAIL: Expected TRUE Was FALSE
+M_r2_f2_late_kick_no_all_off: killed (expected)
+  M_r2_f2_window_len_unchecked: /tmp/mw/mut/test/host/test_review2.c:141:test_r2_f2_short_window:FAIL: Expected FALSE Was TRUE
+  M_r2_f2_window_len_unchecked: /tmp/mw/mut/test/host/test_review2.c:141:test_r2_f2_long_window:FAIL: Expected FALSE Was TRUE
+M_r2_f2_window_len_unchecked: killed (expected)
+  M_r2_f2_end_not_advancing_ok: /tmp/mw/mut/test/host/test_review2.c:165:test_r2_f2_end_repeat_in_tolerance:FAIL: Expected FALSE Was TRUE
+M_r2_f2_end_not_advancing_ok: killed (expected)
+  M_r2_f2_power_before_frame: /tmp/mw/mut/test/host/test_review2.c:189:test_r2_f2_xcheck_loss_same_step:FAIL: Expected Not-Equal
+M_r2_f2_power_before_frame: killed (expected)
+  M_r2_f3_req_m_not_cut: /tmp/mw/mut/test/host/test_review2.c:213:test_r2_f3_m_high_sweep:FAIL: hz 50 delay 0 phase 0: high 300 ms
+  M_r2_f3_req_m_not_cut: /tmp/mw/mut/test/host/test_review3.c:228:test_r3_f2_m_cut_off_grid_sweep:FAIL: hz 50 skew 0 delay 3: high 300 ms (T_PROOF 280)
+M_r2_f3_req_m_not_cut: killed (expected)
+  M_r2_f3_no_ac_after_blank_ignored: /tmp/mw/mut/test/host/test_review2.c:249:test_r2_f3_no_ac_no_window_aborts:FAIL: Expected 8 Was 7
+M_r2_f3_no_ac_after_blank_ignored: killed (expected)
+  M_r2_f3_edge_status_unchecked: /tmp/mw/mut/test/host/test_review2.c:359:test_r2_f3_arm_lost_after_reservation:FAIL: Expected 0 Was 1
+M_r2_f3_edge_status_unchecked: killed (expected)
+M_r2_f3_edge_hom_veto_layer_off: survived (expected)
+  M_r2_f3_hom_veto_both_off: /tmp/mw/mut/test/host/test_review2.c:314:test_r2_f3_hom_withdrawn_after_reservation:FAIL: Expected 0 Was 1
+M_r2_f3_hom_veto_both_off: killed (expected)
+  M_r2_f3_missing_read_pin_reads_low: /tmp/mw/mut/test/host/test_review2.c:285:test_r2_f3_no_read_pin_fails_closed:FAIL: Expected FALSE Was TRUE
+M_r2_f3_missing_read_pin_reads_low: killed (expected)
+  M_r2_f4_flag_io_is_absent: /tmp/mw/mut/test/host/test_wdproof.c:327:test_r2_f4_flag_unreadable_fails_closed:FAIL: Expected TRUE Was FALSE
+M_r2_f4_flag_io_is_absent: killed (expected)
+  M_r2_f4_att_range_unchecked: /tmp/mw/mut/test/host/test_wdproof.c:339:test_r2_f4_attempts_out_of_range:FAIL: Expected 4 Was 2
+M_r2_f4_att_range_unchecked: killed (expected)
+  M_r2_f5_proving_bridges_any: /tmp/mw/mut/test/host/test_review2.c:388:test_r2_f5_ref_fault_in_blank:FAIL: Expected 300500 Was 200
+  M_r2_f5_proving_bridges_any: /tmp/mw/mut/test/host/test_review2.c:389:test_r2_f5_readback_fault_in_blank:FAIL: Expected FALSE Was TRUE
+  M_r2_f5_proving_bridges_any: /tmp/mw/mut/test/host/test_review2.c:389:test_r2_f5_no_ac_in_proof:FAIL: Expected FALSE Was TRUE
+M_r2_f5_proving_bridges_any: killed (expected)
+  M_r2_f5_no_ac_bridged: /tmp/mw/mut/test/host/test_review2.c:389:test_r2_f5_no_ac_in_proof:FAIL: Expected FALSE Was TRUE
+M_r2_f5_no_ac_bridged: killed (expected)
+  M_r2_f7_lift_not_durable: /tmp/mw/mut/test/host/test_review2.c:411:test_r2_f7_lift_flush_fail_keeps_hold:FAIL: Expected 1 Was 0
+M_r2_f7_lift_not_durable: killed (expected)
+  M_r2_f9_daily_late_window_ok: /tmp/mw/mut/test/host/test_review2.c:488:test_r2_f9_daily_frame_after_deadline:FAIL: Expected 0 Was 1
+M_r2_f9_daily_late_window_ok: killed (expected)
+  M_r2_f9_daily_done_without_durable: /tmp/mw/mut/test/host/test_review2.c:455:test_r2_f9_daily_gate_write_fails:FAIL: Expected TRUE Was FALSE
+M_r2_f9_daily_done_without_durable: killed (expected)
+  M_r2_f10_boot_hold_floor_off: /tmp/mw/mut/test/host/test_review2.c:508:test_r2_f10_early_cfg_change_no_y1_holds_boot:FAIL: Expected 0 Was 1
+M_r2_f10_boot_hold_floor_off: killed (expected)
+  M_r2_f10_stage_after_window: /tmp/mw/mut/test/host/test_review2.c:534:test_r2_f10_staged_hz_exact_step:FAIL: Expected 60500 Was 60600
+M_r2_f10_stage_after_window: killed (expected)
+  M_r2_f10_dc_from_low_ignored: /tmp/mw/mut/test/host/test_review2.c:549:test_r2_f10_dc_injected_from_low:FAIL: Expected 1 Was 2
+M_r2_f10_dc_from_low_ignored: killed (expected)
+  M_r2_f10_dc_at_return_ignored: /tmp/mw/mut/test/host/test_review2.c:563:test_r2_f10_dc_injected_while_lost:FAIL: Expected 1 Was 0
+M_r2_f10_dc_at_return_ignored: killed (expected)
+  M_r2_f12_charge_failure_ignored: /tmp/mw/mut/test/host/test_review2.c:579:test_r2_f12_counters_write_fail_no_y1_edge:FAIL: Expected FALSE Was TRUE
+M_r2_f12_charge_failure_ignored: killed (expected)
+  M_r2_f13_phase_unchecked: /tmp/mw/mut/test/host/test_review2.c:663:test_r2_f13_stale_newest:FAIL: Expected FALSE Was TRUE
+  M_r2_f13_phase_unchecked: /tmp/mw/mut/test/host/test_review3.c:1420:test_r3_f9_newest_not_at_edge:FAIL: Expected FALSE Was TRUE
+  M_r2_f13_phase_unchecked: /tmp/mw/mut/test/host/test_review3.c:1457:test_r3_f9_v0_conservative_any_phase:FAIL: ramp 0 phase 0 jit 1: v0 2.1440 < V(edge-55) 2.1450
+M_r2_f13_phase_unchecked: killed (expected)
+  M_r2_f13_spacing_unchecked: /tmp/mw/mut/test/host/test_review2.c:654:test_r2_f13_jitter:FAIL: Expected FALSE Was TRUE
+  M_r2_f13_spacing_unchecked: /tmp/mw/mut/test/host/test_review3.c:1436:test_r3_f9_gap_in_window:FAIL: Expected FALSE Was TRUE
+M_r2_f13_spacing_unchecked: killed (expected)
+  M_f9_check_unbounded: /tmp/mw/mut/test/host/test_review.c:946:test_f9_recheck_no_window_bounded:FAIL: Expected TRUE Was FALSE
+M_f9_check_unbounded: killed (expected)
+  M_f10_cfg_not_staged: /tmp/mw/mut/test/host/test_review.c:722:test_f10_change_proving:FAIL: Memory Mismatch. Byte 26 Expected 0x00 Was 0x01. config changed inside a proof/check
+  M_f10_cfg_not_staged: /tmp/mw/mut/test/host/test_review.c:722:test_f10_change_checking:FAIL: Memory Mismatch. Byte 26 Expected 0x00 Was 0x01. config changed inside a proof/check
+M_f10_cfg_not_staged: killed (expected)
+  M_f11_frost_runtime_unchecked: /tmp/mw/mut/test/host/test_review.c:848:test_f11_runtime_below_floor_rejected:FAIL: Expected FALSE Was TRUE
+M_f11_frost_runtime_unchecked: killed (expected)
+  M_f12_counters_unbounded: /tmp/mw/mut/test/host/test_review.c:1050:test_f12_extreme_counters_rejected:FAIL: Expected TRUE Was FALSE
+M_f12_counters_unbounded: killed (expected)
+  M_f12_y1_starts_not_persisted: /tmp/mw/mut/test/host/test_review.c:1023:test_f12_y_cycles_across_reset:FAIL: Expected 1 Was 0
+  M_f12_y1_starts_not_persisted: /tmp/mw/mut/test/host/test_review2.c:579:test_r2_f12_counters_write_fail_no_y1_edge:FAIL: Expected FALSE Was TRUE
+  M_f12_y1_starts_not_persisted: /tmp/mw/mut/test/host/test_review2.c:597:test_r2_f12_reset_at_edge_keeps_charge:FAIL: Expected 1 Was 0
+M_f12_y1_starts_not_persisted: killed (expected)
+  M_f13_v0_at_commit: /tmp/mw/mut/test/host/test_review.c:493:test_f13_v0_from_before_edge:FAIL: Expected 2.47099996 Was 2.12099981
+  M_f13_v0_at_commit: /tmp/mw/mut/test/host/test_review.c:511:test_f13_invalid_history_no_v0:FAIL: Expected FALSE Was TRUE
+  M_f13_v0_at_commit: /tmp/mw/mut/test/host/test_review.c:536:test_f13_recovered_dip_then_loss:FAIL: Expected 2.34099984 Was 2.02099991
+M_f13_v0_at_commit: killed (expected)
+  M_r3_f1_kick_cached: /tmp/mw/mut/test/host/test_review3.c:124:test_r3_f1_kick_pin_stuck_since_step:FAIL: Expected 302 Was 303. kick despite a fault since the last step
+  M_r3_f1_kick_cached: /tmp/mw/mut/test/host/test_review3.c:124:test_r3_f1_kick_m_dropped_since_step:FAIL: Expected 302 Was 303. kick despite a fault since the last step
+  M_r3_f1_kick_cached: /tmp/mw/mut/test/host/test_review3.c:124:test_r3_f1_kick_status_fail_since_step:FAIL: Expected 302 Was 303. kick despite a fault since the last step
+M_r3_f1_kick_cached: killed (expected)
+  M_r3_f2_edge_gates_partial: /tmp/mw/mut/test/host/test_review3.c:156:test_r3_f2_ac_return_prereq_at_edge:FAIL: Expected 1 Was 2
+M_r3_f2_edge_gates_partial: killed (expected)
+  M_r3_f2_step2_gate_not_held: /tmp/mw/mut/test/host/test_review3.c:174:test_r3_f2_lockout_in_proof_aborts:FAIL: Expected FALSE Was TRUE
+M_r3_f2_step2_gate_not_held: killed (expected)
+  M_r3_f2_cut_past_deadline: /tmp/mw/mut/test/host/test_review3.c:228:test_r3_f2_m_cut_off_grid_sweep:FAIL: hz 50 skew 1 delay 3: high 289 ms (T_PROOF 280)
+M_r3_f2_cut_past_deadline: killed (expected)
+  M_r3_f2_probe_no_ac_used: /tmp/mw/mut/test/host/test_review3.c:202:test_r3_f2_probe_skips_no_ac_window:FAIL: Expected 0 Was 1
+M_r3_f2_probe_no_ac_used: killed (expected)
+  M_r3_f2_proof_readback_ignored: /tmp/mw/mut/test/host/test_review3.c:188:test_r3_f2_readback_loss_in_proof_aborts:FAIL: Expected FALSE Was TRUE
+M_r3_f2_proof_readback_ignored: killed (expected)
+  M_r3_f3_flag_not_written: /tmp/mw/mut/test/host/test_review3.c:310:test_r3_f3_r4_write_fails:FAIL: Expected 4 Was 6
+  M_r3_f3_flag_not_written: /tmp/mw/mut/test/host/test_review3.c:310:test_r3_f3_r4_rewrite_torn:FAIL: Expected 4 Was 6
+M_r3_f3_flag_not_written: killed (expected)
+  M_r3_f3_flag_ignored_at_boot: /tmp/mw/mut/test/host/test_review3.c:310:test_r3_f3_r4_gate_torn:FAIL: Expected 4 Was 6
+  M_r3_f3_flag_ignored_at_boot: /tmp/mw/mut/test/host/test_review3.c:310:test_r3_f3_r4_reset_after_rewrite:FAIL: Expected 4 Was 6
+M_r3_f3_flag_ignored_at_boot: killed (expected)
+  M_r3_f3_torn_ignored_at_boot: /tmp/mw/mut/test/host/test_review3.c:310:test_r3_f3_r4_rewrite_torn:FAIL: Expected 4 Was 6
+M_r3_f3_torn_ignored_at_boot: killed (expected)
+  M_r3_f3_orphan_erased: /tmp/mw/mut/test/host/test_review3.c:300:test_r3_f3_r4_both_fail_reset:FAIL: Expected 1 Was 0
+  M_r3_f3_orphan_erased: /tmp/mw/mut/test/host/test_review3.c:288:test_r3_f3_r4_orphan_erased_later:FAIL: Expected TRUE Was FALSE
+M_r3_f3_orphan_erased: killed (expected)
+  M_r3_f4_boot_time_uncharged: /tmp/mw/mut/test/host/test_review3.c:872:test_r3_f4_ac_fail_wall_sweep:FAIL: lat0 100 d0 0 latR 100 dC 0 dT 7 wdo 1840 kick 0 tears 0
+M_r3_f4_boot_time_uncharged: killed (expected)
+  M_r3_f5_fan_authority_unqualified: /tmp/mw/mut/test/host/test_review3.c:970:test_r3_f5_undriven_fan_status_fail:FAIL: Expected TRUE Was FALSE
+  M_r3_f5_fan_authority_unqualified: /tmp/mw/mut/test/host/test_review3.c:970:test_r3_f5_undriven_fan_no_frames:FAIL: Expected TRUE Was FALSE
+M_r3_f5_fan_authority_unqualified: killed (expected)
+  M_r3_f5_no_frame_is_blank: /tmp/mw/mut/test/host/test_review3.c:970:test_r3_f5_undriven_fan_no_frames:FAIL: Expected TRUE Was FALSE
+M_r3_f5_no_frame_is_blank: killed (expected)
+  M_r3_f6_late_delivery_verdict: /tmp/mw/mut/test/host/test_review3.c:1062:test_r3_f6_check_late_delivery:FAIL: Expected 4 Was 2. delivered at +1010 ms
+  M_r3_f6_late_delivery_verdict: /tmp/mw/mut/test/host/test_review3.c:1153:test_r4_f5_check_ambiguous_resolving_sweep:FAIL: Expected 4 Was 2. end +2290 delivered +2310
+M_r3_f6_late_delivery_verdict: killed (expected)
+  M_r3_f7_staged_cfg_stranded: /tmp/mw/mut/test/host/test_review3.c:566:test_r4_q2_hom_rides_through_lost:FAIL: Expected 5 Was 0
+  M_r3_f7_staged_cfg_stranded: /tmp/mw/mut/test/host/test_review3.c:1192:test_r3_f7_staged_cfg_survives_ac_loss:FAIL: Expected 60 Was 50
+  M_r3_f7_staged_cfg_stranded: /tmp/mw/mut/test/host/test_review3.c:1211:test_r3_f7_cfg_change_in_lost_rides_through:FAIL: Expected TRUE Was FALSE
+M_r3_f7_staged_cfg_stranded: killed (expected)
+  M_r3_f7_cfg_stop_in_lost_at_set: /tmp/mw/mut/test/host/test_review3.c:1211:test_r3_f7_cfg_change_in_lost_rides_through:FAIL: Expected TRUE Was FALSE
+  M_r3_f7_cfg_stop_in_lost_at_set: /tmp/mw/mut/test/host/test_review3.c:1211:test_r3_f7_cfg_change_in_lost_then_shutdown:FAIL: Expected TRUE Was FALSE
+M_r3_f7_cfg_stop_in_lost_at_set: killed (expected)
+  M_r3_f7_cfg_stop_in_lost_protect: /tmp/mw/mut/test/host/test_review3.c:1211:test_r3_f7_cfg_change_in_lost_rides_through:FAIL: Expected TRUE Was FALSE
+  M_r3_f7_cfg_stop_in_lost_protect: /tmp/mw/mut/test/host/test_review3.c:1211:test_r3_f7_cfg_change_in_lost_then_shutdown:FAIL: Expected TRUE Was FALSE
+M_r3_f7_cfg_stop_in_lost_protect: killed (expected)
+  M_r3_f8_edge_with_charge: /tmp/mw/mut/test/host/test_review3.c:1261:test_r3_f8_prereq_change_during_charge:FAIL: Expected -2305843009213693952 Was 662000
+  M_r3_f8_edge_with_charge: /tmp/mw/mut/test/host/test_review3.c:1278:test_r3_f8_charge_torn_no_edge:FAIL: Expected FALSE Was TRUE
+  M_r3_f8_edge_with_charge: /tmp/mw/mut/test/host/test_review3.c:1294:test_r3_f8_reset_while_pending_keeps_charge:FAIL: Expected TRUE Was FALSE
+M_r3_f8_edge_with_charge: killed (expected)
+  M_r3_f9_v0_slot5_only: /tmp/mw/mut/test/host/test_review3.c:1457:test_r3_f9_v0_conservative_any_phase:FAIL: ramp 0 phase 1 jit 0: v0 2.1440 < V(edge-55) 2.1450
+M_r3_f9_v0_slot5_only: killed (expected)
+  M_r4_q1_masked_flag_not_set: /tmp/mw/mut/test/host/test_review3.c:312:test_r3_f3_r4_both_fail_reset:FAIL: Expected 1 Was 0
+  M_r4_q1_masked_flag_not_set: /tmp/mw/mut/test/host/test_review3.c:344:test_r4_q1_masked_resv_at_boot_installer_only:FAIL: Expected 1 Was 0
+  M_r4_q1_masked_flag_not_set: /tmp/mw/mut/test/host/test_review3.c:493:test_r4_f8_masked_interrupted_never_lifts:FAIL: Expected 1 Was 0
+M_r4_q1_masked_flag_not_set: killed (expected)
+  M_r4_q1_masked_ignored_at_boot: /tmp/mw/mut/test/host/test_review3.c:312:test_r3_f3_r4_both_fail_reset:FAIL: Expected 1 Was 0
+  M_r4_q1_masked_ignored_at_boot: /tmp/mw/mut/test/host/test_review3.c:344:test_r4_q1_masked_resv_at_boot_installer_only:FAIL: Expected 1 Was 0
+  M_r4_q1_masked_ignored_at_boot: /tmp/mw/mut/test/host/test_review3.c:493:test_r4_f8_masked_interrupted_never_lifts:FAIL: Expected 1 Was 0
+M_r4_q1_masked_ignored_at_boot: killed (expected)
+  M_r4_q2_hom_lost_no_defer: /tmp/mw/mut/test/host/test_review3.c:558:test_r4_q2_hom_rides_through_lost:FAIL: Expected 5 Was 0
+  M_r4_q2_hom_lost_no_defer: /tmp/mw/mut/test/host/test_review3.c:558:test_r4_q2_hom_unsafe_veto_in_lost:FAIL: Expected 5 Was 0
+  M_r4_q2_hom_lost_no_defer: /tmp/mw/mut/test/host/test_review3.c:558:test_r4_f3_hom_rides_through_untrusted_and_demand_change:FAIL: Expected 5 Was 0
+M_r4_q2_hom_lost_no_defer: killed (expected)
+  M_r4_q2_hom_lost_unsafe_ignored: /tmp/mw/mut/test/host/test_review3.c:579:test_r4_q2_hom_unsafe_veto_in_lost:FAIL: Expected 0 Was 5
+  M_r4_q2_hom_lost_unsafe_ignored: /tmp/mw/mut/test/host/test_review3.c:703:test_r4_f3_hom_trusted_y1_powered_in_debounce:FAIL: Expected TRUE Was FALSE
+  M_r4_q2_hom_lost_unsafe_ignored: /tmp/mw/mut/test/host/test_review3.c:713:test_r4_f3_hom_hw_trip_in_lost:FAIL: Expected Not-Equal
+M_r4_q2_hom_lost_unsafe_ignored: killed (expected)
+  M_r4_q3_v0_min: /tmp/mw/mut/test/host/test_review3.c:1457:test_r3_f9_v0_conservative_any_phase:FAIL: ramp 0 phase 1 jit 0: v0 2.1440 < V(edge-55) 2.1450
+M_r4_q3_v0_min: killed (expected)
+  M_r4_f2_term_write_first: /tmp/mw/mut/test/host/test_review3.c:872:test_r3_f4_ac_fail_wall_sweep:FAIL: lat0 100 d0 0 latR 100 dC 0 dT 7 wdo 400 kick 0 tears 0
+  M_r4_f2_term_write_first: /tmp/mw/mut/test/host/test_review3.c:791:test_r4_f2_slow_resume_terminal_never_hides_outcome:FAIL: lat0 100 d0 0 latR 1200 dC 600 dT 600 wdo 1360 kick 0 tears 0
+M_r4_f2_term_write_first: killed (expected)
+  M_r4_f2_service_no_fit: /tmp/mw/mut/test/host/test_review3.c:839:test_r3_f4_ac_fail_wall_sweep:FAIL: lat0 100 d0 0 latR 900 dC 0 dT 600 wdo 1360 kick 0 tears 0
+  M_r4_f2_service_no_fit: /tmp/mw/mut/test/host/test_review3.c:839:test_r4_f2_slow_resume_terminal_never_hides_outcome:FAIL: lat0 100 d0 0 latR 1200 dC 600 dT 600 wdo 1360 kick 0 tears 0
+M_r4_f2_service_no_fit: killed (expected)
+  M_r4_f2_resume_no_progress: /tmp/mw/mut/test/host/test_review3.c:791:test_r3_f4_ac_fail_wall_sweep:FAIL: lat0 100 d0 0 latR 900 dC 600 dT 7 wdo 1360 kick 0 tears 0
+  M_r4_f2_resume_no_progress: /tmp/mw/mut/test/host/test_review3.c:791:test_r4_f2_slow_resume_terminal_never_hides_outcome:FAIL: lat0 100 d0 0 latR 1200 dC 600 dT 600 wdo 1360 kick 0 tears 0
+M_r4_f2_resume_no_progress: killed (expected)
+  M_r4_f1_edge_no_admission: /tmp/mw/mut/test/host/test_review3.c:394:test_r4_f1_admission_at_edge_after_qual_break:FAIL: break 300300 new origin 300400 origin@rise 300400 rise 300500 min-off 300000
+M_r4_f1_edge_no_admission: killed (expected)
+  M_r4_f7_max50_ignores_valid: /tmp/mw/mut/test/host/test_lastgasp.c:202:test_r4_f7_max50_empty_and_all_invalid:FAIL: Expected TRUE Was FALSE
+  M_r4_f7_max50_ignores_valid: /tmp/mw/mut/test/host/test_lastgasp.c:212:test_r4_f7_max50_flagged_high_nonfinite:FAIL: Expected 1.79999995 Was inf
+  M_r4_f7_max50_ignores_valid: /tmp/mw/mut/test/host/test_lastgasp.c:246:test_r4_f7_no_live_sample_not_guaranteed:FAIL: Expected 5 Was 1
+M_r4_f7_max50_ignores_valid: killed (expected)
+  M_r4_f7_no_live_not_stop: /tmp/mw/mut/test/host/test_lastgasp.c:263:test_r4_f7_ha_live_lost_stops:FAIL: Expected 5 Was 0
+M_r4_f7_no_live_not_stop: killed (expected)
+  M_r4_f7_no_live_admits_ha: /tmp/mw/mut/test/host/test_lastgasp.c:229:test_r4_f7_no_live_sample_guaranteed:FAIL: Expected 5 Was 2
+M_r4_f7_no_live_admits_ha: killed (expected)
+  M_r4_f3_untrusted_window_vetoes: /tmp/mw/mut/test/host/test_review3.c:652:test_r4_f3_hom_rides_through_untrusted_and_demand_change:FAIL: Expected -2305843009213693952 Was 304200
+M_r4_f3_untrusted_window_vetoes: killed (expected)
+  M_r4_f3_demand_change_in_lost: /tmp/mw/mut/test/host/test_review3.c:676:test_r4_f3_direct_demand_change_frozen_in_lost:FAIL: Expected -2305843009213693952 Was 603300
+M_r4_f3_demand_change_in_lost: killed (expected)
+  M_r4_f3_no_temp_in_lost: /tmp/mw/mut/test/host/test_review3.c:641:test_r4_f3_direct_w1_g_ride_through_lost:FAIL: Expected -2305843009213693952 Was 303000
+  M_r4_f3_no_temp_in_lost: /tmp/mw/mut/test/host/test_review3.c:731:test_r4_f3_ordered_shutdown_kept:FAIL: Expected TRUE Was FALSE
+M_r4_f3_no_temp_in_lost: killed (expected)
+  M_r4_f3_trusted_y1_ignored: /tmp/mw/mut/test/host/test_review3.c:703:test_r4_f3_hom_trusted_y1_powered_in_debounce:FAIL: Expected TRUE Was FALSE
+M_r4_f3_trusted_y1_ignored: killed (expected)
+  M_r4_f4_no_ac_exempts_undriven: /tmp/mw/mut/test/host/test_review3.c:976:test_r4_f4_undriven_fan_dip_no_ac:FAIL: Expected FALSE Was TRUE
+  M_r4_f4_no_ac_exempts_undriven: /tmp/mw/mut/test/host/test_review3.c:976:test_r4_f4_undriven_fan_dip_before_xcheck:FAIL: Expected FALSE Was TRUE
+M_r4_f4_no_ac_exempts_undriven: killed (expected)
+  M_r4_f4_no_ac_exempts_driven: /tmp/mw/mut/test/host/test_review3.c:1003:test_r4_f4_driven_fan_dip_no_ac:FAIL: Expected FALSE Was TRUE
+M_r4_f4_no_ac_exempts_driven: killed (expected)
+  M_r4_f5_amb_ceiling_late: /tmp/mw/mut/test/host/test_review3.c:1153:test_r4_f5_check_ambiguous_resolving_sweep:FAIL: Expected 4 Was 2. end +2290 delivered +2310
+M_r4_f5_amb_ceiling_late: killed (expected)
+  M_r4_f6_edge_ignores_io_end: /tmp/mw/mut/test/host/test_review3.c:1370:test_r4_f6_routine_write_ages_edge_evidence:FAIL: delay 0 veto 0 kick 0
+  M_r4_f6_edge_ignores_io_end: /tmp/mw/mut/test/host/test_review3.c:1370:test_r4_f6_veto_during_routine_write:FAIL: delay 0 veto 1 kick 0
+M_r4_f6_edge_ignores_io_end: killed (expected)
+  M_r4_f8_r10_not_eligible: /tmp/mw/mut/test/host/test_review3.c:458:test_r4_f8_masked_r10_t7_lift_with_qual_break:FAIL: Expected TRUE Was FALSE
+  M_r4_f8_r10_not_eligible: /tmp/mw/mut/test/host/test_review3.c:520:test_r4_f8_mask_mismatch_during_hold_restarts:FAIL: Expected TRUE Was FALSE
+M_r4_f8_r10_not_eligible: killed (expected)
+  M_r4_f8_installer_only_lifts: /tmp/mw/mut/test/host/test_review3.c:315:test_r3_f3_r4_write_fails:FAIL: Expected 0 Was 1
+  M_r4_f8_installer_only_lifts: /tmp/mw/mut/test/host/test_review3.c:315:test_r3_f3_r4_rewrite_torn:FAIL: Expected 0 Was 1
+  M_r4_f8_installer_only_lifts: /tmp/mw/mut/test/host/test_review3.c:315:test_r3_f3_r4_gate_torn:FAIL: Expected 0 Was 1
+M_r4_f8_installer_only_lifts: killed (expected)
+  M_r4_f8_t7_not_required: /tmp/mw/mut/test/host/test_review.c:417:test_f7_t5_probe_never_lifts:FAIL: Expected 1 Was 0
+M_r4_f8_t7_not_required: killed (expected)
+HARNESS CRASHES (bare, not counted as kills): 0
+MUTATION CHECK: all outcomes as expected

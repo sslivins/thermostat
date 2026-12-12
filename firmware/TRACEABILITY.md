@@ -237,12 +237,21 @@ a harness error. It never counts as a survival. The raw log is archived in
 `firmware/mutation-runs/`, named by the git tree hashes of `firmware/components` and
 `firmware/test` it ran against (outside both trees, so archiving it does not change them).
 
-Run archived as `firmware/mutation-runs/components-5d0853e_test-b485c18.log` (commit `edad428`, round 4; the tree hashes
-match every later commit that changes neither tree). **93 mutations, all with the expected outcome:
-89 killed, 4 expected survivors, 0 harness crashes.** No harness errors. `MUT_DRY=1` confirms every
+Run archived as `firmware/mutation-runs/components-d62b925_test-1875c0f.log` (commit `5daa4e0`, review round 4; the tree
+hashes match every later commit that changes neither tree). **111 mutations, all with the expected outcome: 107 killed, 4 expected survivors, 0 harness crashes.** `MUT_DRY=1` confirms every
 anchor applies without building.
 
-**Found by the round-4 full run.** `M_r3_f3_flag_not_written`, `_flag_ignored_at_boot` and
+**Found by the review-round-4 full run.** The first full run, at `786bd87`, reported MISMATCH. Four
+older mutants no longer applied after the round-4 edits: `M_ac_wait_unbounded`,
+`M_r3_f8_edge_with_charge`, `M_r4_q2_hom_lost_no_defer` and `_unsafe_ignored`. They are re-anchored and
+killed. `M_r4_f3_demand_change_in_lost` survived: the HOM test drives no W1, and the direct test's
+temperature change requests no full tick inside the loss.
+`test_r4_f3_direct_demand_change_frozen_in_lost` kills it.
+
+Previous archive (round-4 rulings): `components-5d0853e_test-b485c18.log`, **93** mutations (89
+killed, 4 expected survivors). Review round 4 adds 18 `M_r4_f*` mutants: 93 + 18 = 111.
+
+**Found by the round-4-rulings full run.** `M_r3_f3_flag_not_written`, `_flag_ignored_at_boot` and
 `_torn_ignored_at_boot` survived the first run at `7d876e5`. Stage-1 r4 needs a non-empty mask, so after
 Q1 every r4 reservation is masked and boot makes it installer-only on that basis alone. The F3 record
 still decides the cause shown (`mask_changed` against `interrupted`), and `r4_fault` now asserts it for
