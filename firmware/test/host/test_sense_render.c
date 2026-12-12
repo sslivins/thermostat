@@ -407,6 +407,66 @@ static void test_pfb_dwell(void) {
   TEST_ASSERT_EQUAL_INT64(CC_NEVER, l.fault_at);
 }
 
+/* Round 5 #6 / HU12 @ 6fe96ee: the deadlines across every phase of the
+ * half-cycle grid against the 10 ms poll grid (offset 0-9 ms). Loss
+ * (stuck high): fault <= t_ref + 183, t_ref = the first poll after the end
+ * of the first half below. Off-grid resume (stuck low, AC_FAIL never
+ * clears): the suspension ends at the first poll >= t_ret + 1666, the
+ * fault <= t_ret + 1786. t_q corner (AC_FAIL read clear at the first poll
+ * after the return half, before ABOVE has formed): <= t_q + 175. */
+static void test_pfb_phase_sweep(void) {
+  cc_ms_t max_loss = 0, max_res = 0, min_res = 1000000, max_tq = 0;
+  for (cc_ms_t off = 0; off < 10; off++) {
+    pl_t l;
+    /* loss */
+    pl_init(&l);
+    l.next_half = 8 + off;
+    l.vpk = 33.9f;
+    l.pfb_ok = true;
+    pl_run(&l, 300);
+    l.vpk = 0.0f;
+    l.ac_fail = true;
+    const cc_ms_t first_below_end = l.next_half;
+    const cc_ms_t t_ref = ((first_below_end + 9) / 10) * 10;
+    pl_run(&l, 400);
+    TEST_ASSERT_TRUE(l.fault_at != CC_NEVER);
+    TEST_ASSERT_TRUE(l.fault_at - t_ref <= 183);
+    if (l.fault_at - t_ref > max_loss) max_loss = l.fault_at - t_ref;
+    /* off-grid resume */
+    pl_init(&l);
+    l.next_half = 8 + off;
+    l.ac_fail = true;
+    pl_run(&l, 1000);
+    l.vpk = 33.9f;
+    pl_run(&l, 20);
+    TEST_ASSERT_TRUE(l.p.susp);
+    const cc_ms_t t_ret = l.p.t_ret;
+    pl_run(&l, 1665 - (l.t - t_ret));
+    TEST_ASSERT_TRUE(l.p.susp); /* never ends before return + 1666 */
+    pl_run(&l, 200);
+    TEST_ASSERT_TRUE(l.fault_at != CC_NEVER);
+    TEST_ASSERT_TRUE(l.fault_at - t_ret <= 1786);
+    TEST_ASSERT_TRUE(l.fault_at - t_ret > 1666 + 100);
+    if (l.fault_at - t_ret > max_res) max_res = l.fault_at - t_ret;
+    if (l.fault_at - t_ret < min_res) min_res = l.fault_at - t_ret;
+    /* t_q before ABOVE */
+    pl_init(&l);
+    l.next_half = 8 + off;
+    l.ac_fail = true;
+    pl_run(&l, 1000);
+    const cc_ms_t ret_end = l.next_half;
+    l.vpk = 33.9f;
+    pl_run(&l, ret_end - l.t);
+    l.ac_fail = false;
+    const cc_ms_t t_q = ((l.t / 10) + 1) * 10;
+    pl_run(&l, 400);
+    TEST_ASSERT_TRUE(l.fault_at != CC_NEVER);
+    TEST_ASSERT_TRUE(l.fault_at - t_q <= 175);
+    if (l.fault_at - t_q > max_tq) max_tq = l.fault_at - t_q;
+  }
+  printf("pfb phase sweep: loss t_ref+%lld (<=183), resume t_ret+%lld..%lld (<=1786), t_q corner t_q+%lld\n",
+         (long long)max_loss, (long long)min_res, (long long)max_res, (long long)max_tq);
+}
 static void test_pfb_loss_and_return(void) {
   pl_t l;
   /* stuck high at a real loss: the first half below ends at 208 (start
@@ -682,6 +742,7 @@ int main(void) {
   RUN_TEST(test_pfb_runs);
   RUN_TEST(test_pfb_dwell);
   RUN_TEST(test_pfb_loss_and_return);
+  RUN_TEST(test_pfb_phase_sweep);
   RUN_TEST(test_burst_validity);
   RUN_TEST(test_nonfinite_samples);
   RUN_TEST(test_predicate_table);
