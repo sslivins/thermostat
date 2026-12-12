@@ -209,4 +209,16 @@ Max current: 300 mA (10 ms) and 144 mA (continuous). 802.11b at 21 dBm (1.369 W)
 - Design point A at 1.232 W, 5 % TX, EOL C, eta 0.80: net drain 0.287 W; the session now ends at V_RES (worst, reads low: 2.381 J held back) -> A shorter by **6.6 s**.
 - Design point A at 1.300 W, 5 % TX, EOL C, eta 0.80: net drain 0.232 W; the session now ends at V_RES (worst, reads low: 2.381 J held back) -> A shorter by **8.2 s**.
 
-Stop rule (cap below 17 dBm on the 10 ms basis): **TRIGGERED** (Wi-Fi 18.0, BLE 16.9, 802.15.4 18.2 dBm).
+### 6e. Ruled constants (lead, #3, option 1) checked at the corner, 10 ms bursts, 45 cd/m2, CHG_INH
+
+| Constant | dBm | Current at the cap mA [E: interpolated between DS rows] | Increment W | Bus min V | Margin to 16.62 V | Current margin to the 10 ms limit |
+|---|---|---|---|---|---|---|
+| TX_URGENT_MAX_DBM_WIFI (OFDM, HT20, 11b off) | 17 | 286 | 1.039 | 16.73 | +0.110 V | +4.5 % |
+| TX_URGENT_MAX_DBM_154 | 17 | 283 | 1.028 | 16.75 | +0.134 V | +5.5 % |
+| TX_URGENT_MAX_DBM_BLE | 16 | 289 | 1.049 | 16.71 | +0.089 V | +3.6 % |
+| fallback option 2 (all radios), BLE row | 16 | 289 | 1.049 | 16.71 | +0.089 V | +3.6 % |
+| Wi-Fi HT20 at 18 (datasheet row, upper check) | 18 | 299 | 1.085 | 16.63 | +0.007 V | +0.3 % |
+
+Wi-Fi at 17 dBm interpolates between the 802.11ax MCS9 @ 15 and 802.11g @ 18 rows (mixed modes) [E]; P-QB4 measures the real peak current at each cap.
+
+Stop rule (cap below 17 dBm on the 10 ms basis): **TRIGGERED** (Wi-Fi 18.0, BLE 16.9, 802.15.4 18.2 dBm). Lead ruling on #3 after 7640528565: option 1, BLE 16 dBm exception accepted; fallback option 2 (16 dBm all radios) if the IDF APIs are missing.

@@ -5,12 +5,18 @@ document wherever they conflict; §18.1 is the single operative
 baseline.** In particular:
 - cap ≤ 3.25 VA from 1 s; first second ≤ 16 VA (≤ 17 VA with an in-scope
   fault); in-scope single fault ≤ 5.1 VA;
-- set point 1.30 W, only contingency 1.232 W (design point A 265 s);
+- set point 1.30 W, only contingency 1.232 W (design point A 265 s;
+  **≥ 258 s with the L5 reserve**);
 - V_LL 16.5 V; CHG_INH 17.0 / 17.4 V; cell ready 2.425 V / off 2.335 V;
   BT1 ≥ 7.8 F;
-- **L5: ≥ 45 cd/m² steady, no blanking on urgent TX; alerts and HA
-  reports are never deferred.** The "non-urgent TX deferred" text below
-  is withdrawn. The urgent-TX gap at the F1-bound corner is in §18.7;
+- **L5 (ruled (a) + (d), §18.7): degraded session = screen awake and
+  V_STORE ≤ V_RES 1.06 V; backlight fixed at 45 cd/m²; no blanking on
+  urgent TX; alerts and HA reports are never deferred.** CHG_INH held
+  for the session; urgent-TX caps Wi-Fi 17 (HT20, no 11b) / 802.15.4 17 /
+  BLE 16 dBm; the store keeps a **≥ 0.779 J reserve** above the 1.02 V
+  cut-off (a firmware floor; BUF_LOW is unchanged), so the boost bridges a
+  shed until the ≤ 20 µs re-arm. The "non-urgent TX deferred" text below
+  is withdrawn;
 - charger/boost overlap is allowed by thermal bound (§18.4, 0.68 W [E]);
 - the LMR38020 + L1 row of the heat table below moves to the **front
   under the panel, x +13 … +28, y +35 … +43** (§18.9).

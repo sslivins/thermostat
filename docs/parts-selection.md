@@ -20,8 +20,10 @@ wherever they conflict; §18.1 is the single operative baseline.**
   ≥ 7.8 F (reserve 30.5 %).
 - §18.4 Truth table: no-WDO reset keeps ARM; charger/boost overlap by
   thermal bound. §18.5 0 V / open cell. §18.6 single-fault scope.
-- §18.7 **L5 under urgent TX not met at the F1-bound corner** (lead
-  decision). §18.8 O18: R_S thermal replica + TS820 crowbar.
+- §18.7 **L5 ruled (a) + (d)**: degraded session, urgent-TX caps
+  Wi-Fi 17 / 802.15.4 17 / BLE 16 dBm, reserve V_RES 1.06 V, re-arm
+  ≤ 20 µs; A ≥ 258 s at 1.232 W. §18.8 O18: R_S thermal replica + TS820
+  crowbar.
 - §18.9 R_S / LMR38020 placement agreed. §18.11 Gate 2b holds.
 v0.7 changes from v0.6 (776644f): **combined-review rework, §17**
 (reviewer #3 7637895859 and #6 7637921155; lead #3 7637938767).
@@ -3021,7 +3023,8 @@ is the lead's.
 | L3-1s | First second after power-up or return | **≤ 16 VA** in any 200 ms window, normal; **≤ 17 VA** with an in-scope UI-branch fault; once per return event; pass/fail in P-CAP4 / P-CAP3 over 17.5–33 VAC | lead option (a) ruling |
 | L3-F | Single fault, from 1 s | **≤ 5.1 VA**, faults in the UI cap / branch circuit only. Buck, REST and feedback faults are covered by F1 + the R_S crowbar (§18.8); F1 is not a VA limiter | lead #6-2 scope |
 | L4 | Fault protection / low line | **F-a:** Schurter FST T 0.25 A (0034.3111) + Vishay AC05-CS 8.2 Ω, PTC removed; **V_LL 16.5 V** (band 16.33–16.62 V); O18 crowbar added (§18.8) | lead #3 7639530099 |
-| L5 | Degraded UI (store empty, line only) | **≥ 45 cd/m² steady** at the cover, one level per session, **no blanking during urgent TX**; ≥ 71 cd/m² only if firmware guarantees no TX in the session. Alerts and HA reports never deferred. **Attainability gap: §18.7** | lead #3 7639627513 |
+| L5 | Degraded UI (screen awake, store at the reserve floor, line carries the LED) | **45 cd/m² fixed** at the cover, one level per session, **no blanking during urgent TX**. Alerts and HA reports never deferred. Met by (a) + (d), §18.7: CHG_INH held for the session; urgent-TX caps **Wi-Fi 17 dBm (HT20, 11b off), 802.15.4 17 dBm, BLE 16 dBm** (fallback 16 dBm all radios); UI-store reserve **V_RES 1.06 V (≥ 0.779 J)**; re-arm pulse ≤ 20 µs, ≤ 293 ms per shed. P-QB4 with the real F1 is a release blocker | lead #3 L5 rulings |
+| L5-A | Design point A with the reserve | **≥ 258 s** at the 1.232 W contingency (265 − 6.6 s); 1.30 W loses 8.2 s | lead #3 L5 rulings |
 | — | Mains frequency | 60 Hz only; 50 Hz unsupported | lead #6 ruling |
 | — | Supported supply | 17.5–33 VAC EMF; 17.5 VAC behind 4.0 Ω external | v0.7 R12 |
 | — | Charge inhibit at low line (CHG_INH) | enter: bus valley < **17.0 V** for 1 s; exit: valley > **17.4 V** for 10 s (firmware); hardware SHED at the V_LL band dominates | §18.5 |
@@ -3038,7 +3041,8 @@ the table above supersedes them:
 - design point A 282 s;
 - ready 2.39 V / off 2.30 V / continue 2.2725 V;
 - BT1 C_eff ≥ 7.6 F;
-- L5 "≥ 71 cd/m² with non-urgent TX deferred";
+- L5 "≥ 71 cd/m² with non-urgent TX deferred", and "≥ 71 cd/m² if no TX in the session";
+- the urgent-TX "≤ 81 % of 21 dBm (≈ 19–20 dBm)" estimate and "BUF_LOW raised to 1.033 V" (the reserve is a firmware floor; BUF_LOW stays);
 - PFB "Q̅ diode-OR" and the 18.1 nF residual limit.
 
 ### 18.2 #3-1 PFB polarity, RUN_ON_AC and residual
@@ -3152,7 +3156,7 @@ Two rows of §17.8 change. The rest of §17.8 stands.
 | INVALID or stale (age > 200 ms, wrong channel ID) | **NOT_READY**, and **existing outputs open** (fail-off for existing and new calls) |
 | NOT_READY → READY | ≥ 2.425 V measured, 3 consecutive 100 ms samples |
 | READY → NOT_READY | < 2.335 V measured, 1 sample; existing outputs opened in order |
-| CHG_INH | asserted at boot (pull-up). Enter: valley < 17.0 V for 1 s; exit: > 17.4 V for 10 s. Override: released while NOT_READY. SHED and M18 OV inhibit regardless |
+| CHG_INH | asserted at boot (pull-up). Enter: valley < 17.0 V for 1 s; exit: > 17.4 V for 10 s. Override: released while NOT_READY, **except while the screen is awake in an L5 degraded session (held, §18.7)**. SHED and M18 OV inhibit regardless |
 
 - Divider: 249 kΩ / 750 kΩ 0.1 %, 100 nF (§17.9). An open 750 kΩ is
   the only divider fault that reads high; (i) and (ii) close it.
@@ -3175,40 +3179,104 @@ R_S crowbar (§18.8) cover buck, REST and feedback faults.
 firstsec (fault mode, all corners): cold start **16.65 VA ≤ 17**; 300 ms
 dropout 12.75; 500 / 1000 ms 15.11; from 1 s **4.996 VA ≤ 5.1**.
 
-### 18.7 L5 under urgent TX: target not met at the F1-bound corner
+### 18.7 L5 under urgent TX: ruled (a) + (d), (b) as the bench check
 
-Corner: 17.5 VAC behind 4.0 Ω, F1 at its bound 5.2 Ω, C_bulk −20 %,
-R_S +5 %, shed threshold at the band top 16.62 V; 21 dBm burst 10 ms
-every 200 ms (+1.341 W on the rail). round2 §5:
+Lead rulings on #3 (L5 (a) + (d); then option 1 after the 17 dBm stop
+rule triggered, 7640528565). Model: round2 §6 (builder.mi).
 
-| F1 | Cell | Level | Largest burst increment without a shed |
-|---|---|---|---|
-| bound 5.2 Ω | CHG_INH | 45 cd/m² | 1.088 W (81 % of 21 dBm) |
-| bound | CHG_INH | 71 cd/m² | 0.962 W (72 %) |
-| bound | recharging | 45 cd/m² | 0.716 W (53 %) |
-| bound | recharging | 71 cd/m² | 0.592 W (44 %) |
-| typical 0.84 Ω | CHG_INH | 45 cd/m² | **passes at full 21 dBm** (112 %) |
-| typical | recharging | 45 cd/m² | 88 % |
+**Corner.** 17.5 VAC behind 4.0 Ω, F1 at its 5.2 Ω bound, C_bulk −20 %,
+R_S +5 %, shed at the band top 16.62 V. The burst basis is FW-TX1:
+≤ 10 ms TX in any sliding 200 ms window, so the worst case is one 10 ms
+burst every 200 ms. TX rail power = I × 3.3 V × 1.10, with the full TX
+power added. §5 subtracted TXAVG twice, which was ≈ 7 mA optimistic.
 
-At the bound corner a 21 dBm urgent burst pulls the bus to 16.04 V,
-below the band, so SHED latches. With the store empty the boost is off
-(BUF_LOW) and **the screen blanks**. "No blanking during urgent TX" is
-therefore **not met** at that corner.
+**Largest TX current with no shed** (degraded session: CHG_INH held,
+LED 45 cd/m²):
 
-Options. The choice is the lead's; electronics recommends (a) + (d).
-- **(a) Degraded-mode rules:** CHG_INH held for the session, and urgent
-  TX capped at ≤ 81 % of the 21 dBm increment (≈ 19–20 dBm [E; S31 PA
-  curve not verified]).
-- **(b) Accept the corner** and verify with the real F1 resistance at
-  the bench (P-QB4). The typical F1 passes.
-- **(d) UI-store reserve:** in degraded mode keep ~0.5 J in the store
-  (BUF_LOW raised ≈ 13 mV, 1.02 → ~1.033 V at 37.8 F). The boost EN
-  (BL_EN_out ∧ RUN_ON_AC ∧ ¬BUF_LOW) has no SHED term, so the boost
-  bridges the shed until firmware re-arms. This is proposed, not
-  modelled.
+| Burst | 2.5 / 5 ms | 10 ms (FW-TX1 worst) | 20 ms | 50 ms | continuous (not legal) |
+|---|---|---|---|---|---|
+| 45 cd/m² | ≥ 441 mA | **300 mA** | 195 | 151 | 144 |
+| 71 cd/m² | ≥ 441 | 265 | 173 | 134 | 128 |
+
+Highest no-shed level from the ESP32-S31 v0.6 table (§5.5.1, typical
+peak, preliminary; BLE and 802.15.4 interpolated between rows [E]):
+- Wi-Fi OFDM 18.0 dBm (HT40 MCS7 at 17 dBm, 300 mA, sheds);
+- BLE **16.9 dBm**, which triggered the 17 dBm stop rule;
+- 802.15.4 18.2 dBm.
+
+802.11b at 21 dBm (377 mA) sheds, and the datasheet has no 11b row
+below 21 dBm.
+
+**Ruled constants (option 1).** They apply only in a degraded session
+(below). round2 §6e checks each one:
+
+| Constant | Value | Conditions | Current at the cap [E] | Bus min | Margin |
+|---|---|---|---|---|---|
+| `TX_URGENT_MAX_DBM_WIFI` | **17 dBm** | 802.11b rates off, HT20 only | 286 mA | 16.73 V | +0.110 V, 4.5 % current |
+| `TX_URGENT_MAX_DBM_154` | **17 dBm** | — | 283 mA | 16.75 V | +0.134 V, 5.5 % |
+| `TX_URGENT_MAX_DBM_BLE` | **16 dBm** | exception accepted by the lead | 289 mA | 16.71 V | +0.089 V, 3.6 % |
+
+- **Fallback (option 2):** if the IDF APIs are missing on the S31,
+  use 16 dBm on all radios. This is Gate 2b hold H-L5a. 11b off and
+  HT20 still apply: there is no 11b current figure at 16 dBm.
+- **For scale:** Wi-Fi HT20 at 18 dBm (datasheet row) has only
+  +0.007 V. That is why the cap is 17.
+- **Basis:** the currents are typical values from a preliminary
+  datasheet. P-QB4 measures the real peak current at each cap with the
+  real F1. A failure is a release blocker.
+
+**Degraded session (firmware).** A degraded session exists while the
+screen is awake and the store is at the reserve floor.
+
+| Item | Rule |
+|---|---|
+| Entry | Screen awake and CH13 V_STORE (measured) ≤ **V_RES = 1.06 V**. Also applies at wake if V_STORE ≤ V_RES |
+| Exit | When the screen sleeps (one level per session, L5). The next wake re-evaluates |
+| Backlight | Fixed at **45 cd/m²** (11.8 mA; constant `BL_DEG_MA`). The 71 cd/m² level is withdrawn: at 71 the 10 ms limit is 265 mA (≈ 15 dBm) |
+| Hold-up cell | **CHG_INH held for the whole session.** This overrides the §18.5 NOT_READY release while the screen is awake in degraded mode; the override applies again when the screen sleeps |
+| TX | Urgent TX at the constants above; FW-TX1 unchanged; alerts and HA reports are never deferred |
+| Re-arm (FW-L5-REARM) | After LL_OK has been high for 100 ms, BL_EN low pulse **≤ 20 µs**, then high, within 150 ms. Total per shed **≤ 293 ms** (LL_OK low ≤ 43 ms [E] + 100 + 150) |
+
+- **Store floor.** In a buffered session, firmware drops to the
+  degraded level when V_STORE reaches V_RES, so the session ends at
+  V_RES rather than at the 1.02 V cut-off. The line then carries the
+  45 cd/m² LED. At the F1 bound with CHG_INH the equilibrium branch is
+  0.348 W, against 0.103 W for the LED. The boost is idle while V_BR is
+  above its set point.
+- **Q-W8 interaction.** The time to cell-ready (≈ 20.3 min, §18.3)
+  grows by any time the screen is awake in degraded mode, and no new
+  call is admitted during it (the cell stays NOT_READY). Ruled
+  acceptable (precedence item (i)).
+
+**(d) UI-store reserve.** round2 §6d:
+- **Load.** The LED at 45 cd/m² takes 0.0968 W at V_BR. Through the
+  boost at η 0.80 the store supplies **0.121 W** (119 mA at 1.02 V;
+  ESR loss 0.5 mW). TPS61021A input range 0.5–4.4 V.
+- **Threshold.** 0.5 J above 1.02 V at 37.8 F (EOL) needs 1.0329 V
+  true. Adding 20 mV of CH13 error [E] gives **V_RES = 1.06 V**
+  measured, accepted by the lead.
+- **Reserve held: ≥ 0.779 J** (EOL C, reading high), up to 6.49 J
+  (new C max, reading low).
+- **Coverage.** 6.4 sheds of 1 s, or 21.9 at the 293 ms firmware
+  bound, with no recharge between them.
+- **Refill.** The charger surplus at the bound is 0.246 W → ≈ 70 mA,
+  at 50 % pulse duty [E]. One 1 s shed is refilled in 3.3 s.
+- **Boost through the shed.** The boost EN (BL_EN_out ∧ RUN_ON_AC ∧
+  ¬BUF_LOW) has no SHED term, so the boost carries the LED from the
+  store until the re-arm. The 20 µs re-arm pulse also drops BL_EN_out
+  at TPS61169 CTRL and at U94 EN. Through that gap V_BR must hold the
+  LED until the line branch (TPS2553 turn-on) or the boost restarts.
+  Requirement: **C_VBR ≥ I_LED,in × t_gap / (V_SUP,min − V_IN,min of
+  the TPS61169)**, ≈ 220 µF at t_gap 1.5 ms [E]. This is Gate 2b hold
+  H-L5b.
+- **Cost, accepted by the lead.** Design point A is shorter by up to
+  **6.6 s at 1.232 W** (265 → ≈ 258 s) and **8.2 s at 1.30 W**: up to
+  2.38 J is held back when CH13 reads low.
+- **Before the store first reaches V_RES** (recovery from 0 V with the
+  screen awake), there is no reserve. L5 then rests on the cap's
+  no-shed margin alone (≥ 3.6 % current, ≥ +0.089 V).
 
 Don't lower V_LL: the P1(g) margin is already only +0.07 V.
-
 ### 18.8 O18: R_S partial-fault heating (Gate 2a architecture decision)
 
 The Vishay AC-CS data (doc 28909) gives no surface temperature, so the
@@ -3313,10 +3381,12 @@ These hold fabrication. The Gate 2b schematic review must close each one.
 | **#3-6** drawing fit | "inspect matching electronics/mechanical drawings for Eaton worst-case length/diameter/retention, moved boss, AC05-CS, screw/tool access, mated antenna route and thermal/sensor distances. Retain exact FFC orientation, NHD LED-edge, ST7701SN flip/touch and module boot/flash qualification holds; mark no unverified alternate as build-qualified." |
 | **#6-1** load/phase, FW-TX1 | "demonstrate ≤5.40 VA across cold start and returns, including longer dropouts, or take the counterexample back to the lead for an explicit new ruling. Make the first second a pass/fail test; enforce ≤3.25 VA in each subsequent sliding 200 ms terminal window from both events. Bound the legal load/phase combinations and attach enforceability evidence for FW-TX1, including exempt-priority traffic; keep P1 measured margin and its ruled fallback separate." (Note: the 16/17 VA ruling supersedes 5.40 VA; the counterexample went back and was ruled. Still open: the load/phase enumeration and FW-TX1 enforceability, with firmware.) |
 | **#6-3** isolation transitions | "provide exact pin-level default and transition paths, show how cutoff drives isolation and MODE during normal loss and ACS-stuck loss, and bound both directions through power-down, reset, return and the specified faults, including charger/boost and gate behavior. Carry timed, numeric leakage/rail/energy criteria in P-BUF5 and prove no BT1 reserve debit beyond the recalculated allowance (#3 finding 3)." |
-| **#6-4** 0 V recovery | "apply the ruled floor and no-flicker criterion at the cover, including mandatory traffic, or obtain an explicit, quantified exemption for urgent-TX blanking and its recovery behavior. Bound the actual branch/LED/charger equilibrium and worst-case 0 V recovery with measured acceptance criteria and all admitted traffic; include the fallback setting if retained." |
+| **#6-4** 0 V recovery | "apply the ruled floor and no-flicker criterion at the cover, including mandatory traffic, or obtain an explicit, quantified exemption for urgent-TX blanking and its recovery behavior. Bound the actual branch/LED/charger equilibrium and worst-case 0 V recovery with measured acceptance criteria and all admitted traffic; include the fallback setting if retained." (Note: urgent-TX blanking is now designed out by the §18.7 caps and reserve, not exempted; the measured acceptance stays here and in P-QB4.) |
 | **#6-5** ADC acquisition | "define valid depletion/disconnection handling, fail-off for existing and new calls with true-OCV/delay margins, and prove acquisition/error, bounded recovery and no chatter under charger/TX/reset/return. Reconcile P-CHGINH and the remaining 18.0 V text with L4 and the state table; keep hardware inhibits dominant." |
 | **#6-6** as-built thermal/energy | "link the rated/end-of-life energy and local thermal/tolerance assumptions to the as-built geometry and test conditions, including simultaneous loads and the actual fallback envelope if used. Keep 19.5 mm slot, retention, boss/clearance and thermal separation as mechanical acceptance items, and keep full UX/TH2 traces as later evidence rather than calling the model a physical pass." |
 | **H-RS** (new) | Pin-level R_S replica and crowbar: AC-side true-RMS² sensing with the error budget, auxiliary gate supply, latch and reset behaviour, verified detector MPNs; P-RS measured R_S surface and nearest-plastic temperatures inside the P-FUSE stop limits. |
+| **H-L5a** (new, firmware) | IDF on the ESP32-S31 provides, and the degraded-session code uses: Wi-Fi max TX power (`esp_wifi_set_max_tx_power`), 11b rates off (`esp_wifi_config_11b_rate`), HT20 (`esp_wifi_set_bandwidth`), BLE and 802.15.4 TX power setters. If any is missing, use option 2 (16 dBm all radios); if 11b cannot be disabled, P-QB4 measures 11b peak current at the cap before release. |
+| **H-L5b** (new) | Pin-level re-arm path: TPS61169 CTRL shutdown delay (SNVSA40B) > 20 µs pulse; TPS61021A EN restart and TPS2553 turn-on times (SLVSDM0, SLVS841G); C_VBR sized so V_BR stays ≥ TPS61169 V_IN min through the gap at 45 cd/m² (≈ 220 µF at 1.5 ms [E]); P-QB4 photodiode shows no blank through a forced shed and re-arm. |
 | O16 | NHD LED-bar edge confirmed from Newhaven. |
 | O17 | Eaton HV1840 length tolerance; boss fallback (+24, −35) if L > 44.0 mm. |
 | O19 | F1 local derating; clips vs pigtail. |

@@ -460,9 +460,29 @@ def section6():
         print(f"- Design point A at {ps:.3f} W, {tx*100:.0f} % TX, EOL C, eta 0.80: net drain {nd:.3f} W; the session now ends at "
               f"V_RES (worst, reads low: {e_res_true:.3f} J held back) -> A shorter by **{e_res_true*0.80/nd:.1f} s**." if nd else
               f"- Design point A at {ps:.3f} W: no net drain.")
+    print("\n### 6e. Ruled constants (lead, #3, option 1) checked at the corner, 10 ms bursts, 45 cd/m2, CHG_INH\n")
+    print("| Constant | dBm | Current at the cap mA [E: interpolated between DS rows] | Increment W | Bus min V | Margin to 16.62 V | Current margin to the 10 ms limit |\n|---|---|---|---|---|---|---|")
+    def ma_at(radio, dbm, rows):
+        pts = sorted((d, m) for r, mode, d, m in S31_TX if r == radio and mode in rows)
+        for (d0, m0), (d1, m1) in zip(pts, pts[1:]):
+            if d0 <= dbm <= d1:
+                return m0 + (dbm - d0)*(m1 - m0)/(d1 - d0)
+        return None
+    for name, radio, dbm, rows in (("TX_URGENT_MAX_DBM_WIFI (OFDM, HT20, 11b off)", "Wi-Fi", 17, ("802.11ax MCS9", "802.11g 54 Mbps OFDM")),
+                                   ("TX_URGENT_MAX_DBM_154", "802.15.4", 17, ("",)),
+                                   ("TX_URGENT_MAX_DBM_BLE", "BLE", 16, ("LE",)),
+                                   ("fallback option 2 (all radios), BLE row", "BLE", 16, ("LE",)),
+                                   ("Wi-Fi HT20 at 18 (datasheet row, upper check)", "Wi-Fi", 18, ("802.11n HT20 MCS7",))):
+        mA = 299.0 if name.startswith("Wi-Fi HT20") else ma_at(radio, dbm, rows)
+        inc = inc_of(mA)
+        vm = burst_vmin(base45, inc)
+        print(f"| {name} | {dbm} | {mA:.0f} | {inc:.3f} | {vm:.2f} | {vm - vt:+.3f} V | {(i10 - mA)/i10*100:+.1f} % |", flush=True)
+    print("\nWi-Fi at 17 dBm interpolates between the 802.11ax MCS9 @ 15 and 802.11g @ 18 rows (mixed modes) [E]; "
+          "P-QB4 measures the real peak current at each cap.")
     ok = all(c[0] is not None and c[0] >= 17 for c in caps.values())
     print(f"\nStop rule (cap below 17 dBm on the 10 ms basis): {'not triggered' if ok else '**TRIGGERED**'} "
-          f"({', '.join(f'{k} {v[0]:.1f}' for k, v in caps.items())} dBm).")
+          f"({', '.join(f'{k} {v[0]:.1f}' for k, v in caps.items())} dBm). Lead ruling on #3 after 7640528565: option 1, "
+          "BLE 16 dBm exception accepted; fallback option 2 (16 dBm all radios) if the IDF APIs are missing.")
 
 
 def main():
