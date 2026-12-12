@@ -1,4 +1,19 @@
-# Line-draw cap, UI energy buffer and screen sleep (issue #6, electronics) v0.3
+# Line-draw cap, UI energy buffer and screen sleep (issue #6, electronics) v0.4
+
+**v0.4 note (delta round 2).** **parts-selection v0.8 §18 supersedes this
+document wherever they conflict; §18.1 is the single operative
+baseline.** In particular:
+- cap ≤ 3.25 VA from 1 s; first second ≤ 16 VA (≤ 17 VA with an in-scope
+  fault); in-scope single fault ≤ 5.1 VA;
+- set point 1.30 W, only contingency 1.232 W (design point A 265 s);
+- V_LL 16.5 V; CHG_INH 17.0 / 17.4 V; cell ready 2.425 V / off 2.335 V;
+  BT1 ≥ 7.8 F;
+- **L5: ≥ 45 cd/m² steady, no blanking on urgent TX; alerts and HA
+  reports are never deferred.** The "non-urgent TX deferred" text below
+  is withdrawn. The urgent-TX gap at the F1-bound corner is in §18.7;
+- charger/boost overlap is allowed by thermal bound (§18.4, 0.68 W [E]);
+- the LMR38020 + L1 row of the heat table below moves to the **front
+  under the panel, x +13 … +28, y +35 … +43** (§18.9).
 
 Status: **proposed** by hw-electronics for review. v0.2 is **folded into
 `hw/g2a-parts`** (Gate 2a, option E baseline), so #3 and #6 are one
@@ -516,7 +531,7 @@ x ±18, y −19…+1 (≤ 1.5 mm); box screw heads at (0, ±41.65), Ø 9,
 | Source | Worst W | Side | Proposed area |
 |---|---|---|---|
 | S31-WROOM-1U module | ≈ 0.20 (CPU) + TX | back | x −20…+0.5, y +33.8…+51.8 |
-| LMR38020 + L1 | ≈ 0.3 [E] | back | x +10…+25, y +38…+50 |
+| LMR38020 + L1 | ≈ 0.3 [E] | **front, under the panel (v0.4)** | **x +13…+28, y +35…+43** (was back x +10…+25, y +38…+50) |
 | TPS61094 + L2 | ≈ 0.05 [E] | front, under the panel | x ≤ +9, y −21…0 |
 | Throttle Q90 + U90–U92 | 0.207 | front, under the panel | x ≤ +9 |
 | BQ25173 | 0.402 | front, under the panel | x ≤ +9 |

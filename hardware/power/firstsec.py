@@ -1,7 +1,9 @@
 """First-second VA envelope after power-up or AC return (lead L3 re-ruling, #3 7639627513).
 
-Ruling: <= 14 VA in any 200 ms window for no more than 1 s after power-up or AC return (one event per
-return), then <= 3.25 VA in every sliding 200 ms window. VA = V_t,rms x I_rms at the R/C terminals over the
+Ruling (lead #3, option (a), after the round-2 run of this script found 15.84 VA against the earlier 14 VA):
+<= 16 VA in any 200 ms window for no more than 1 s after power-up or AC return (<= 17 VA with an in-scope
+UI-branch fault), one event per return, then <= 3.25 VA in every sliding 200 ms window (5.1 VA with the in-scope
+fault). Pass/fail over 17.5-33 VAC. The earlier <= 14 VA is withdrawn. VA = V_t,rms x I_rms at the R/C terminals over the
 same window. Calculations, not measurements. Stdlib only; imports rework.py (same bridge, loads, PFB burden).
 
 Bounds used (all chosen to maximise inrush):
@@ -24,7 +26,8 @@ import rework as W
 
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 400
 F = 60; SQ2 = math.sqrt(2); VD = W.VD; ETA = W.ETA
-LIM1, LIM2 = 14.0, 3.25
+LIM1, LIM2 = 16.0, 3.25
+LIM1F, LIM2F = 17.0, 5.1     # in-scope UI-branch single fault
 T_EV = 0.5           # event time in the run (power-up or return)
 
 
@@ -33,7 +36,7 @@ def load_factory(pcap, ev, mode):
     peak = max(pcap, W.REST_MAX - W.TXAVG + W.TXB)
     def f(t, vc):
         if t < ev:
-            return W.REST_MAX if mode == "drop" else 0.0
+            return W.REST_MAX if mode != "cold" else 0.0   # drop and fault: bulk drains during the outage
         x = (t - ev) % 0.2
         p = peak if x < 0.010 else base
         if ev + 0.25 <= t < ev + 0.253: p += W.P_OS
@@ -100,9 +103,9 @@ def main():
                     for rf in (0.0, rf_typ):
                         for ph in range(8):
                             jobs.append((v, s, cm, rm, rf, ph, tout, "norm"))
-    # in-scope single fault (UI branch at I_OS max) for the first second, worst corners only
-    for tout in (None, 0.3):
-        for (v, s) in sup[-2:]:
+    # in-scope single fault (UI branch at I_OS max) through the event, every supply corner (17.5-33 VAC)
+    for tout in (None, 0.3, 0.5, 1.0):
+        for (v, s) in sup:
             for ph in range(8):
                 jobs.append((v, s, 1.2, 0.95, 0.0, ph, tout, "fault"))
     with Pool() as p:
@@ -110,7 +113,7 @@ def main():
 
     def lab(t): return "cold start (bulk 0 V)" if t is None else f"{t*1000:.0f} ms dropout"
     print("## 1. Worst 200 ms window in the first second, and from 1 s, normal loads\n")
-    print("| Event | " + " | ".join(f"{v} VAC" for v, _ in sup) + " | Worst first-second (F1 0) | at t (s) | Worst first-second (F1 typ) | Worst from 1 s | Pass 14 / 3.25? |")
+    print("| Event | " + " | ".join(f"{v} VAC" for v, _ in sup) + " | Worst first-second (F1 0) | at t (s) | Worst first-second (F1 typ) | Worst from 1 s | Pass 16 / 3.25? |")
     print("|---" * (len(sup) + 6) + "|")
     gw1 = 0.0; gw2 = 0.0
     for tout in touts:
@@ -126,16 +129,16 @@ def main():
     wc = max((r for r in rows if r[7] == "norm"), key=lambda r: r[8])
     print(f"\nWorst case: {wc[0]} VAC, source {wc[1]} ohm, C x{wc[2]}, R_S x{wc[3]}, F1 {wc[4]:.2f} ohm, phase {wc[5]}/8, "
           f"{lab(wc[6])}: **{wc[8]:.2f} VA** (window starting {wc[9]:+.3f} s from the event). "
-          f"Margin to 14 VA: {LIM1 - wc[8]:+.2f} VA ({(LIM1 - wc[8])/LIM1*100:+.1f} %).")
+          f"Margin to {LIM1:.0f} VA: {LIM1 - wc[8]:+.2f} VA ({(LIM1 - wc[8])/LIM1*100:+.1f} %).")
     print(f"Worst window starting from 1 s after any event: **{gw2:.3f} VA** (limit {LIM2}).\n")
 
     print("## 2. In-scope single fault (UI branch at TPS2553 I_OS max) through the event\n")
-    print("| Event | Worst first-second | Worst from 1 s | 5.1 VA single-fault from 1 s? |\n|---|---|---|---|")
-    for tout in (None, 0.3):
+    print("| Event | Worst first-second | Worst from 1 s | Pass 17 / 5.1? |\n|---|---|---|---|")
+    for tout in (None, 0.3, 0.5, 1.0):
         rs = [r for r in rows if r[6] == tout and r[7] == "fault"]
         a = max(r[8] for r in rs); b = max(r[10] for r in rs)
-        print(f"| {lab(tout)} | {a:.2f} | {b:.3f} | {'yes' if b <= 5.1 else '**NO**'} |")
-    print("\nThe first-second limit (14 VA) applies in the fault case too; the 5.1 VA single-fault limit applies from 1 s.")
+        print(f"| {lab(tout)} | {a:.2f} | {b:.3f} | {'yes' if (a <= LIM1F and b <= LIM2F) else '**NO**'} |")
+    print("\nWith the in-scope UI-branch fault the first-second limit is 17 VA and the from-1 s limit 5.1 VA (lead ruling (a)).")
 
     print("\n## 3. Inrush energy and peak (cold start, worst corner)\n")
     C = W.C0*1.2; vpk = SQ2*33.0 - 2*VD
@@ -146,7 +149,7 @@ def main():
           f"I^2 t of the first half-cycle charge (bound) {((SQ2*33.0 - 2*VD)/rmin)**2*rmin*C/2/rmin:.4f} A^2 s "
           f"(= I_pk^2 x tau/2, tau = R C {rmin*C*1e3:.2f} ms) vs FST T 0.25 A melting I^2t typ {W.FUSE_I2T} A^2 s.")
 
-    print("\n## 4. Sensitivity: what closes 14 VA (cold start, R_S x0.95, 8 phases, worst of F1 0 / typ shown)\n")
+    print("\n## 4. Sensitivity: margin to 16 VA and the withdrawn 14 VA (cold start, R_S x0.95, 8 phases, worst of F1 0 / typ shown)\n")
     cases = []
     for v in (30.0, 31.0, 31.5, 32.0, 32.5, 33.0):
         cases.append((f"{v} VAC, C x1.2", v, 0.0, 1.2))
@@ -157,7 +160,7 @@ def main():
     sj = [(v, 0.5, cm, 0.95, ra + rf, ph, None, "norm") for (_, v, ra, cm) in cases for rf in (0.0, rf_typ) for ph in range(8)]
     with Pool() as p:
         sr = p.map(run, sj, chunksize=4)
-    print("| Case | First-second worst, F1 0 | F1 typ | Pass 14? |\n|---|---|---|---|")
+    print("| Case | First-second worst, F1 0 | F1 typ | Pass 16? |\n|---|---|---|---|")
     for (nm, v, ra, cm) in cases:
         a = max(r[8] for r in sr if r[0] == v and r[2] == cm and abs(r[4] - ra) < 1e-9)
         b = max(r[8] for r in sr if r[0] == v and r[2] == cm and abs(r[4] - ra - rf_typ) < 1e-9)

@@ -1,4 +1,4 @@
-# Parts selection v0.7 (Gate 2a)
+# Parts selection v0.8 (Gate 2a)
 
 Status: **proposed** (hw-electronics, issue #3). Baseline: `main` @ 0befcca
 (power-architecture v7.6, architecture, bench-plan v8.6, control-spec
@@ -8,6 +8,21 @@ not change any Gate 1 decision itself; where a real part conflicts with
 one, the conflict is listed in §12 as a question for the lead, and the
 v0.4 proposed Gate 1 changes are G1–G6 in §14.
 
+v0.8 changes from v0.7 (dd8908a): **delta round 2 rework, §18**
+(reviewer #3 7639571754 and #6 7639578983; lead #3 7639627513 and the
+option (a) ruling; mechanical concept v1.2). **§18 supersedes §14–§17
+wherever they conflict; §18.1 is the single operative baseline.**
+- §18.1 L1–L5 + first second ≤ 16 VA (≤ 17 VA in-scope fault); the
+  only contingency is 1.232 W / 265 s; withdrawn values listed.
+- §18.2 PFB uses Q (LVC1G123 has no Q̅); RUN_ON_AC = AC_OK ∧ PF_OK ∧
+  PFB_OK; residual limit 15.1 nF at 33 VAC.
+- §18.3 Cell thresholds on true OCV: ready 2.425 V, off 2.335 V; BT1
+  ≥ 7.8 F (reserve 30.5 %).
+- §18.4 Truth table: no-WDO reset keeps ARM; charger/boost overlap by
+  thermal bound. §18.5 0 V / open cell. §18.6 single-fault scope.
+- §18.7 **L5 under urgent TX not met at the F1-bound corner** (lead
+  decision). §18.8 O18: R_S thermal replica + TS820 crowbar.
+- §18.9 R_S / LMR38020 placement agreed. §18.11 Gate 2b holds.
 v0.7 changes from v0.6 (776644f): **combined-review rework, §17**
 (reviewer #3 7637895859 and #6 7637921155; lead #3 7637938767).
 **§17 supersedes §14–§16 wherever they conflict.** Lead decisions
@@ -2971,3 +2986,368 @@ New-capacitor (54 F) margins are +20 … +55 J in every row. → L1.
 
 E at qty 2 rises $7.54 per unit from v0.6 ($566.62). Q-B9 (cost
 disposition) is Stefan's.
+
+## 18. Delta round 2 rework (v0.8)
+
+Inputs:
+- reviewer #3 7639571754 and #6 7639578983 on 0622c46/dd8908a;
+- lead rulings #3 7639627513 (gate scoping, Fix now, L3/L5 corrections,
+  single-fault scope) and the option (a) first-second envelope ruling;
+- mechanical concept v1.2 (`mech/g2a-concept` @ 5facc26, #4 7639741623)
+  and the lead's #4 items (R_S / LMR38020 placement, O18, contract fixes).
+
+**§18 supersedes §14–§17 wherever they conflict.** Models, run on
+builder.mi in Docker (python:3.12-slim, Python 3.12.16):
+
+| File | What | sha256 (first 8) |
+|---|---|---|
+| `hardware/power/firstsec.py` | first-second envelope, cold start and dropouts, normal and in-scope fault | 3adaee8f |
+| `hardware/power/firstsec.out.md` | its output | b58f5bc6 |
+| `hardware/power/round2.py` | §1 hold-up thresholds on true OCV, §2 PFB residual, §3 R_S replica and crowbar, §4 PFB polarity, §5 L5 under urgent TX | 3520d6dc |
+| `hardware/power/round2.out.md` | its output | 281c9945 |
+
+Everything below is a **calculation**, not a measurement. [E] marks an
+estimate. **One target does not close: L5 under urgent TX at the
+F1-bound corner (§18.7).** The attainable figures are given; the choice
+is the lead's.
+
+### 18.1 Operative baseline (single source; replaces §17.1 and every earlier value)
+
+| ID | Quantity | Operative value | Source |
+|---|---|---|---|
+| L1 | UI cap set point | **1.30 W** (firmware-configurable inside the I_CAP tolerance) | lead #3 7639530099 |
+| L1-C | Only allowed contingency | **1.232 W** if bench P1 at 17.5 VAC shows < +0.4 V over PF max. Design point A is then **265 s worst case** (η 0.80, EOL), not 282 s | lead #3 7639627513 |
+| L2/L3 | Steady line cap | **≤ 3.25 VA** true RMS at the R/C terminals, every sliding 200 ms window, from 1 s after power-up and from 1 s after AC return. Modelled 3.22 VA (33 VAC, 5 % TX, continuous RX); 3.0 VA not attainable | lead #3 7639530099 |
+| L3-1s | First second after power-up or return | **≤ 16 VA** in any 200 ms window, normal; **≤ 17 VA** with an in-scope UI-branch fault; once per return event; pass/fail in P-CAP4 / P-CAP3 over 17.5–33 VAC | lead option (a) ruling |
+| L3-F | Single fault, from 1 s | **≤ 5.1 VA**, faults in the UI cap / branch circuit only. Buck, REST and feedback faults are covered by F1 + the R_S crowbar (§18.8); F1 is not a VA limiter | lead #6-2 scope |
+| L4 | Fault protection / low line | **F-a:** Schurter FST T 0.25 A (0034.3111) + Vishay AC05-CS 8.2 Ω, PTC removed; **V_LL 16.5 V** (band 16.33–16.62 V); O18 crowbar added (§18.8) | lead #3 7639530099 |
+| L5 | Degraded UI (store empty, line only) | **≥ 45 cd/m² steady** at the cover, one level per session, **no blanking during urgent TX**; ≥ 71 cd/m² only if firmware guarantees no TX in the session. Alerts and HA reports never deferred. **Attainability gap: §18.7** | lead #3 7639627513 |
+| — | Mains frequency | 60 Hz only; 50 Hz unsupported | lead #6 ruling |
+| — | Supported supply | 17.5–33 VAC EMF; 17.5 VAC behind 4.0 Ω external | v0.7 R12 |
+| — | Charge inhibit at low line (CHG_INH) | enter: bus valley < **17.0 V** for 1 s; exit: valley > **17.4 V** for 10 s (firmware); hardware SHED at the V_LL band dominates | §18.5 |
+| — | Cell admission / off (measured) | **2.425 V** ready (3 samples) / **2.335 V** off; true floor 2.2915 V | §18.3 |
+| — | BT1 acceptance | **C_eff ≥ 7.8 F, R_path ≤ 0.25 Ω** at 0 °C after aging | §18.3 |
+
+**Withdrawn values.** Don't use any of these. Where they appear in
+§14–§17, interface contract v0.6 or the v7.7–v7.9 / v8.7–v8.9 deltas,
+the table above supersedes them:
+- V_LL 18.0 V;
+- CHG_INH 20.0 / 21.0 V;
+- first-second 5.40 VA and 14 VA;
+- cap 3.0 / 3.09 / 3.22 VA used as limits;
+- design point A 282 s;
+- ready 2.39 V / off 2.30 V / continue 2.2725 V;
+- BT1 C_eff ≥ 7.6 F;
+- L5 "≥ 71 cd/m² with non-urgent TX deferred";
+- PFB "Q̅ diode-OR" and the 18.1 nF residual limit.
+
+### 18.2 #3-1 PFB polarity, RUN_ON_AC and residual
+
+**Factual fix.** The SN74LVC1G123 has only a **Q** output (pin 5;
+TI SCES586E, pin functions). v0.7 §17.3 wrongly used Q̅.
+
+| Pin | Connection | Default / fail state |
+|---|---|---|
+| A (1) | GND | — |
+| B (2) | TLV7011 output (high on each terminal peak above 8.37 V) | comparator unpowered or stuck → no edges → Q times out low |
+| CLR (3) | SUP_OK | low at power-up / brown-out → Q = 0 |
+| Q (5) | **PFB_OK** (1 = peaks present, retriggered each half-cycle, t_w 30–55 ms) | 0 at reset and on loss |
+
+- **RUN_ON_AC = AC_OK ∧ PF_OK ∧ PFB_OK.** The AND2 becomes an AND3
+  (SN74LVC1G11, U66). MODE = ¬RUN_ON_AC is unchanged. An ACS-stuck loss
+  therefore hands over to the hold-up exactly as a normal loss does
+  (lead ruling).
+- **HOLD_TRIP charge = AC_FAIL ∨ ¬PFB_OK**, with ¬PFB_OK from a new
+  SN74LVC1G04 (U99) through the existing diode-OR. PF is not added to
+  HOLD_TRIP, to avoid lengthening boot.
+- **Fail-off.** Power-up/CLR, real loss, comparator stuck low or high,
+  and an unpowered one-shot all read as loss. Only Q stuck high defers to
+  the primary path (ACS/LOWPK). That is a double fault together with an
+  ACS-stuck loss.
+- Backup bound 1.666 s is unchanged (0.063 + 1.600 + 10 µs + 0.003 s).
+- TP_PFBQ probes Q.
+
+**Residual (C open), series-RC magnitude** (round2 §2). The terminal
+peak threshold is ≥ 8.37 V. The table gives the largest stray
+capacitance from R to the board that keeps the C-open residual below
+threshold:
+
+| Source | Peak | Ratio at threshold | C_c limit (series RC) | Old (shunt) |
+|---|---|---|---|---|
+| 17.5 VAC | 24.7 V | 0.338 | 29.8 nF | 42.3 nF |
+| 24 VAC | 33.9 V | 0.247 | 21.1 nF | 27.1 nF |
+| 33 VAC | 46.7 V | 0.179 | **15.1 nF** | 18.1 nF |
+
+P-PFB: 10 nF must pass at 33 VAC; 22 nF is recorded only. The
+pin-level diagram over parts, supply and temperature is Gate 2b hold
+#3-1 (§18.11).
+
+### 18.3 #3-3 hold-up thresholds on true OCV
+
+In the worst case the measured cell voltage reads high by:
+- sense error 20 mV;
+- charge I·R 12.5 mV (50 mA × 0.25 Ω);
+- ESR relaxation 10 mV [E];
+- action latency 1 mV.
+
+The total margin is **43.5 mV**. Model: holdup_e2 at FULL 2.019 W (21 dBm
+TX continuous, so optional traffic is inside), η 0.85, cut-off 1.75 V.
+
+**Reachability.** VCHG minimum is 2.5 V − 2 % = 2.45 V true. A low
+reading (−20 mV) is 2.430 V, so measured ready must be ≤ 2.430 V. A true
+floor of 2.300 V or higher would need ready ≥ 2.4335 V, which can't be
+reached.
+
+| Threshold (measured) | Value | True equivalent |
+|---|---|---|
+| Ready / admission (3 × 100 ms samples) | **2.425 V** | ≥ 2.3815 V (41.3 % reserve at 7.6 F) |
+| Off: existing outputs opened below | **2.335 V** | floor **2.2915 V** |
+| Hysteresis | 90 mV | (chatter bound 32.5 mV) |
+
+At the true floor (round2 §1b):
+
+| C_eff / R_path | Reserve | Eq. 4 margin | Over the 25 % floor |
+|---|---|---|---|
+| 7.6 F / 0.25 Ω (old acceptance) | 28.6 % | +80 mV | +298 mJ |
+| **7.8 F / 0.25 Ω (new acceptance)** | **30.5 %** | **+94 mV** | **+470 mJ** |
+| 8.2 F / 0.25 Ω (derated nominal) | 34.1 % | +121 mV | +812 mJ |
+
+- **BT1 acceptance is raised to C_eff ≥ 7.8 F, R_path ≤ 0.25 Ω** (0 °C,
+  aged). Stated margin **M1: reserve ≥ 30 % and Eq. 4 ≥ +50 mV**
+  (needs ≥ 7.75 F). v0.7 had 25.26 % and +20.6 mJ.
+- The 84 mJ UI draw before MODE is **bulk-only**. The UI branch is on
+  VBUCK upstream of the TPS61094, and forced-buck mode does not
+  discharge the cell, so no cell debit is added.
+- Q-W8 time from 0 V to ready at 2.425 V is ≈ **20.3 min** [E, scaled
+  from 19.8 min to 2.39 V] at steady 17.5 VAC, which is ≤ 30 min.
+
+### 18.4 #3-4 and #6-3: the single truth table (corrections)
+
+Two rows of §17.8 change. The rest of §17.8 stands.
+
+| State | WDO | SUP_OK | SHED | CHG_INH | ARM | BL_EN_out | U90 | Boost | Q_CELL charge |
+|---|---|---|---|---|---|---|---|---|---|
+| Software reset / panic (no WDO) | 1 | 1 | as before reset | **1** (pull-up) | **stays 1** (power-architecture §704: only WDO or HOLD_TRIP clears ARM) | 0 (BL_EN pull-down) | as SHED | off | inhibited |
+| Charger and boost at once | 1 | 1 | 0 | 0 | — | BL_EN | on | **overlap allowed (thermal bound)** | per CHG_INH |
+
+- **No-WDO reset.** ARM is not cleared. The outputs still open, because
+  the REQ lines have 10 kΩ pull-downs and the AND gates need REQ.
+  Firmware reads ARM at boot and treats ARM = 1 with no call as "re-arm
+  pending". This matches power-architecture §704, which does not change.
+- **Overlap: thermal bound chosen** (not an interlock). Overlap happens
+  only when V_BR ≥ 3.22 V (U95 enables the charger), where the
+  TPS61021A (set ≤ 3.106 V) is not switching. Worst combined dissipation
+  is BQ25173 0.58 W + boost quiescent ~0.1 W [E] = **0.68 W**, front
+  under the panel. TH2 runs with both forced on. Read the energy-buffer
+  v0.3 heat table with this row. Pin-level charger reverse blocking
+  stays Gate 2b hold #6-3.
+
+### 18.5 #6-5: 0 V and disconnected cell
+
+| Input | Rule |
+|---|---|
+| Valid code range | **0–2.63 V** at the cell. 0 V is valid and means "depleted" (NOT_READY) |
+| Open cell lead / open 249 kΩ | No floating state: the 750 kΩ bottom leg pulls the CH10 node to 0 V, which reads "depleted" → **NOT_READY** (fail-off). No extra bias is needed |
+| Open 750 kΩ (reads 1.332 × high: the hazardous fault) | (i) **Valid upper bound 2.63 V** (VCHG max 2.55 V + 32.5 mV): any true cell > 1.975 V then reads out of range → INVALID. (ii) **Cross-check against CH2 V_SUP** while Q_CELL is closed: \|V_CELL − V_SUP\| > 60 mV → INVALID (fault gives ≥ 450 mV at 1.82 V). A new output needs a passing cross-check in the last 10 s; firmware may release CHG_INH for one sample to get it (not under SHED) |
+| INVALID or stale (age > 200 ms, wrong channel ID) | **NOT_READY**, and **existing outputs open** (fail-off for existing and new calls) |
+| NOT_READY → READY | ≥ 2.425 V measured, 3 consecutive 100 ms samples |
+| READY → NOT_READY | < 2.335 V measured, 1 sample; existing outputs opened in order |
+| CHG_INH | asserted at boot (pull-up). Enter: valley < 17.0 V for 1 s; exit: > 17.4 V for 10 s. Override: released while NOT_READY. SHED and M18 OV inhibit regardless |
+
+- Divider: 249 kΩ / 750 kΩ 0.1 %, 100 nF (§17.9). An open 750 kΩ is
+  the only divider fault that reads high; (i) and (ii) close it.
+- CHG_INH margins:
+  - Enter at 17.0 V is +0.38 V above the V_LL band top (16.62 V), so
+    firmware stops charging before hardware SHED.
+  - Exit at 17.4 V is 0.44 V below the steady 17.5 VAC valley
+    (≥ 17.84 V, §17.5), so charging runs at the supported minimum and
+    Q-W8 holds.
+- ADC acquisition, leakage and the CH2 cross-check tolerance budget:
+  Gate 2b hold #6-5.
+
+### 18.6 #6-2 single-fault scope
+
+The 5.1 VA (from 1 s) and 17 VA (first second) single-fault limits apply
+to **faults in the UI cap / branch circuit** (Q90/Q90B D-S short, OPA388
+output stuck, TPS2553 at I_OS). P-CAP3 injects only these. F1 and the
+R_S crowbar (§18.8) cover buck, REST and feedback faults.
+
+firstsec (fault mode, all corners): cold start **16.65 VA ≤ 17**; 300 ms
+dropout 12.75; 500 / 1000 ms 15.11; from 1 s **4.996 VA ≤ 5.1**.
+
+### 18.7 L5 under urgent TX: target not met at the F1-bound corner
+
+Corner: 17.5 VAC behind 4.0 Ω, F1 at its bound 5.2 Ω, C_bulk −20 %,
+R_S +5 %, shed threshold at the band top 16.62 V; 21 dBm burst 10 ms
+every 200 ms (+1.341 W on the rail). round2 §5:
+
+| F1 | Cell | Level | Largest burst increment without a shed |
+|---|---|---|---|
+| bound 5.2 Ω | CHG_INH | 45 cd/m² | 1.088 W (81 % of 21 dBm) |
+| bound | CHG_INH | 71 cd/m² | 0.962 W (72 %) |
+| bound | recharging | 45 cd/m² | 0.716 W (53 %) |
+| bound | recharging | 71 cd/m² | 0.592 W (44 %) |
+| typical 0.84 Ω | CHG_INH | 45 cd/m² | **passes at full 21 dBm** (112 %) |
+| typical | recharging | 45 cd/m² | 88 % |
+
+At the bound corner a 21 dBm urgent burst pulls the bus to 16.04 V,
+below the band, so SHED latches. With the store empty the boost is off
+(BUF_LOW) and **the screen blanks**. "No blanking during urgent TX" is
+therefore **not met** at that corner.
+
+Options. The choice is the lead's; electronics recommends (a) + (d).
+- **(a) Degraded-mode rules:** CHG_INH held for the session, and urgent
+  TX capped at ≤ 81 % of the 21 dBm increment (≈ 19–20 dBm [E; S31 PA
+  curve not verified]).
+- **(b) Accept the corner** and verify with the real F1 resistance at
+  the bench (P-QB4). The typical F1 passes.
+- **(d) UI-store reserve:** in degraded mode keep ~0.5 J in the store
+  (BUF_LOW raised ≈ 13 mV, 1.02 → ~1.033 V at 37.8 F). The boost EN
+  (BL_EN_out ∧ RUN_ON_AC ∧ ¬BUF_LOW) has no SHED term, so the boost
+  bridges the shed until firmware re-arms. This is proposed, not
+  modelled.
+
+Don't lower V_LL: the P1(g) margin is already only +0.07 V.
+
+### 18.8 O18: R_S partial-fault heating (Gate 2a architecture decision)
+
+The Vishay AC-CS data (doc 28909) gives no surface temperature, so the
+heating is bounded in time. **Decision: an electronic thermal replica of
+R_S plus an SCR crowbar that forces F1 to clear.**
+
+- **Replica:** filtered R_S power = LPF(i²·R_S), τ 10 s, trip band
+  **1.0–1.4 W** (nominal 1.2 W). It is sensed AC-side across R_S (common
+  mode −1…+47 V) as **true RMS²**. A mean-absolute detector is not
+  acceptable unless its crest-factor error is bounded.
+- **Crowbar:** ST **TS820-600B** across C_bulk (DS2118 Rev 9: I_GT
+  ≤ 200 µA, V_GT ≤ 0.8 V, I_H ≤ 5 mA, I_TSM 73 A, I²t 24.5 A²s, 8 A rms).
+  The gate is held from an auxiliary supply taken from the terminal side
+  ahead of R_S. The SCR commutates at zero crossings.
+- **No false trip** (round2 §3): normal worst 0.216 W (17.5 VAC);
+  in-scope UI fault 0.659 W; margin **+0.341 W** to the 1.0 W minimum.
+  R_S energy in the first second is ≤ 0.76 J.
+
+Partial faults (trip at the 1.4 W band top):
+
+| R_S fault power | Time to trip | R_S energy |
+|---|---|---|
+| 1.5 W | 27 s | 41 J |
+| 2.0 W | 12 s | — |
+| 4.07 W (concept O18 case) | 4.2 s | 17 J |
+| 7 W | 2.2 s | — |
+| < 1.4 W | no trip | bounded at ≤ 1.4 W continuous = 28 % of the P40 5 W rating, ~45 K hot-spot rise [E, from the derating line] |
+
+Crowbar into F1 (bolted short through the SCR):
+
+| Case | I rms | × In | F1 gate (IEC 60127-2) | R_S | SCR I²t |
+|---|---|---|---|---|---|
+| 17.5 VAC, 4.0 Ω, F1 at bound | 0.863 A | 3.45 | ≤ 10 s | 6.4 W, 64 J | 7.44 A²s |
+| 17.5 VAC, F1 0 Ω | 1.22 A | 4.88 | ≤ 3 s | 12.8 W, 38 J | 4.46 A²s |
+| 24 VAC, 0.5 Ω | 2.65 A | 10.6 | ≤ 0.3 s | 54.6 W, 16 J | 2.10 A²s |
+| 33 VAC, 0.5 Ω | 3.74 A | 15.0 | ≤ 0.3 s | 109 W, 33 J | 4.19 A²s (I_pk 5.36 A ≪ 73 A) |
+
+- **Worst total:** 4.07 W partial fault 17 J + crowbar 64 J = **≤ 81 J
+  within ≤ 14 s**, then F1 is open. A half-wave diode short is bounded
+  by the bolted case once crowbarred.
+- A false fire costs availability only (F1 is replaceable).
+- The detector parts (INA149-class difference amp, LTC1966-class RMS
+  converter, TLV7011, latch) are **unverified**. Their pin level, the
+  auxiliary supply, and the P-RS surface and plastic temperatures are
+  Gate 2b hold **H-RS**.
+
+### 18.9 Placement: R_S back top band, LMR38020 + L1 front
+
+**R_S in the back top band (x +6…+23, y +38…+48): agree.**
+- Rise [E, 32 K/W from the derating line]: normal 0.22 W +7 K; in-scope
+  fault 0.66 W +21 K; bounded 1.4 W +45 K.
+- 24 mm from the EDLC can, 5.5 mm from the S31 module edge, standoff
+  1.5 mm, ≥ 3 mm air to plastic (concept F11). Mechanical supplies the
+  plastic RTI/TDS; P-RS measures surface and plastic.
+
+**LMR38020 + L1 on the front under the panel (x +13…+28, y +35…+43,
+≤ 3.85 mm): agree, with one condition.**
+- Heights: LMR38020 SO-8 PowerPAD ~1.7 mm; L1 4 × 4 × 3 mm. Both are
+  ≤ 3.85 mm.
+- **Condition:** stay out of the concept's "no front parts x ±13,
+  y +42…+48" zone. The area x +13…+28 meets that only at x ≥ +14 or
+  y ≤ +42.
+- Loss: steady ~0.2–0.23 W [E], +10 K at RθJA 42.9 K/W; transient
+  0.63 W, +27 K.
+- 4.85 mm air to the panel back. Heating of the panel back and LED bar
+  is O16 / TH2.
+- ≥ 20 mm from the EDLC (y ≥ +35 against can top +14), and far from the
+  SHT45.
+- **Stacking.** The front area x +13…+28, y +35…+43 overlaps R_S on the
+  back (x +6…+23, y +38…+48), and the R_S lead pad at x ≈ +27 is inside
+  it. Worst case is R_S bounded at 1.4 W (no trip) plus the buck
+  transient: board local +20 K [E] + 27 K gives T_J ≈ 72 °C at a 25 °C
+  room, well under 125 °C. Normal: ≈ 25 + 5 [E] + 10 = 40 °C. Gate 2b
+  layout keeps the R_S pad copper isolated from the PowerPAD plane, with
+  ≥ 4 PowerPAD vias to an inner ground plane. TH2 logs both.
+
+### 18.10 First-second envelope (firstsec; P-CAP4 / P-CAP3 basis)
+
+| Mode | Case | Worst 200 ms window | Limit |
+|---|---|---|---|
+| Normal | cold start, 33 VAC, 0.5 Ω, C ×1.2, R_S ×0.95, F1 0 Ω | **15.84 VA** (+0.16 VA, 1.0 %) | 16 |
+| Normal | dropout ≥ 500 ms | 14.23 | 16 |
+| Normal | dropout 300 ms | 11.92 | 16 |
+| Normal | from 1 s | 3.176 | 3.25 |
+| Fault | cold start | 16.65 | 17 |
+| Fault | dropout 300 ms / 500–1000 ms | 12.75 / 15.11 | 17 |
+| Fault | from 1 s | 4.996 | 5.1 |
+
+The cold-start margin is thin (1 %). firstsec §4 shows that +0.5 Ω of
+on-board inrush resistance gives 15.42 VA. That is the Gate 2b lever if
+the bench shows less margin.
+
+### 18.11 Gate 2b holds (named; Accept-when copied unchanged)
+
+These hold fabrication. The Gate 2b schematic review must close each one.
+
+| Hold | Accept when (verbatim from the reviewer) |
+|---|---|
+| **#3-1** PFB pin level | "show the real output polarity/inversion and fail-off defaults in a pin-level diagram, including exact AC sense/ground/diode connections and isolation from ACS; establish an admissible C-open residual envelope and bounded one-shot timing over parts, supply and temperature. P-PFB/P2/P3/P3b/P7 must test the actual timeout/cut chain with ACS stuck present, including boot and return, and distinguish timing from the last qualifying edge versus the initiating loss. Keep 560 µF DNP." |
+| **#3-2** F-a coordination | "retain F-a but show temperature-aware total clearing and non-clearing partial-fault coordination for bridge, resistor, fuse and fixture over the supported source range, using maker-backed bounds or qualified evidence, and recalculate normal/fault/inrush stresses for the ruled VA envelope. Define safe time/temperature limits before P-FUSE; damage is not a stop criterion. Keep Q-E21 and authorized bench evidence as explicit holds." |
+| **#3-4** contacts / removal | "tie lead time to the inspectable contact/assembly geometry and specified removal envelope, hold P-BODY/W5 with no unsupported break-under-load credit, and resolve the actual no-WDO reset/ARM/witness behavior in the common truth table." |
+| **#3-6** drawing fit | "inspect matching electronics/mechanical drawings for Eaton worst-case length/diameter/retention, moved boss, AC05-CS, screw/tool access, mated antenna route and thermal/sensor distances. Retain exact FFC orientation, NHD LED-edge, ST7701SN flip/touch and module boot/flash qualification holds; mark no unverified alternate as build-qualified." |
+| **#6-1** load/phase, FW-TX1 | "demonstrate ≤5.40 VA across cold start and returns, including longer dropouts, or take the counterexample back to the lead for an explicit new ruling. Make the first second a pass/fail test; enforce ≤3.25 VA in each subsequent sliding 200 ms terminal window from both events. Bound the legal load/phase combinations and attach enforceability evidence for FW-TX1, including exempt-priority traffic; keep P1 measured margin and its ruled fallback separate." (Note: the 16/17 VA ruling supersedes 5.40 VA; the counterexample went back and was ruled. Still open: the load/phase enumeration and FW-TX1 enforceability, with firmware.) |
+| **#6-3** isolation transitions | "provide exact pin-level default and transition paths, show how cutoff drives isolation and MODE during normal loss and ACS-stuck loss, and bound both directions through power-down, reset, return and the specified faults, including charger/boost and gate behavior. Carry timed, numeric leakage/rail/energy criteria in P-BUF5 and prove no BT1 reserve debit beyond the recalculated allowance (#3 finding 3)." |
+| **#6-4** 0 V recovery | "apply the ruled floor and no-flicker criterion at the cover, including mandatory traffic, or obtain an explicit, quantified exemption for urgent-TX blanking and its recovery behavior. Bound the actual branch/LED/charger equilibrium and worst-case 0 V recovery with measured acceptance criteria and all admitted traffic; include the fallback setting if retained." |
+| **#6-5** ADC acquisition | "define valid depletion/disconnection handling, fail-off for existing and new calls with true-OCV/delay margins, and prove acquisition/error, bounded recovery and no chatter under charger/TX/reset/return. Reconcile P-CHGINH and the remaining 18.0 V text with L4 and the state table; keep hardware inhibits dominant." |
+| **#6-6** as-built thermal/energy | "link the rated/end-of-life energy and local thermal/tolerance assumptions to the as-built geometry and test conditions, including simultaneous loads and the actual fallback envelope if used. Keep 19.5 mm slot, retention, boss/clearance and thermal separation as mechanical acceptance items, and keep full UX/TH2 traces as later evidence rather than calling the model a physical pass." |
+| **H-RS** (new) | Pin-level R_S replica and crowbar: AC-side true-RMS² sensing with the error budget, auxiliary gate supply, latch and reset behaviour, verified detector MPNs; P-RS measured R_S surface and nearest-plastic temperatures inside the P-FUSE stop limits. |
+| O16 | NHD LED-bar edge confirmed from Newhaven. |
+| O17 | Eaton HV1840 length tolerance; boss fallback (+24, −35) if L > 44.0 mm. |
+| O19 | F1 local derating; clips vs pigtail. |
+| O21 | Taoglas FXP73 drawing dimensions. |
+| O22 | U.FL mirror and mated height. |
+
+The Fix-now parts of #3-1, #3-3, #3-4, #3-7, #6-3 and #6-5 are in
+§18.1–§18.5. O20 is closed by the contract (J3/J4 under the panel). O18
+is decided in §18.8.
+
+### 18.12 BOM changes (bom-v0.csv)
+
+| Row | Change |
+|---|---|
+| 29 | AND2 7 → 6 (RUN_ON_AC moves to an AND3) |
+| 30 | AND3 8 → 9 (U66 = RUN_ON_AC) |
+| 31 | inverters 3 → 4 (U99 = ¬PFB_OK) |
+| P2 | U98 note: Q = PFB_OK; ¬Q via U99 |
+| X1 (new) | Q95 ST TS820-600B-TR, DPAK, crowbar SCR [price est, stock unverified] |
+| X2 (new) | MISC10 R_S replica detector, placeholder ~$12 at qty 1 [unverified, H-RS] |
+
+`bom_totals.py` re-run on builder.mi (bom-v0.csv sha256 d13c3750).
+Option E per unit:
+
+| Qty | Parts | Board / unit | All-in / unit |
+|---|---|---|---|
+| 1 | $461.31 | $875.59 | **$995.59** |
+| 2 | $260.92 | $470.56 | **$590.56** |
+| 10 | $226.88 (+attrition $238.23) | $286.77 | **$386.77** |
+| 100 | $197.53 (+attrition $207.41) | $216.81 | **$296.81** |
+
+E at qty 2 rises **$16.40** per unit from v0.7 ($574.16), mostly from
+the crowbar detector placeholder and its assembly setup. This goes to
+Q-B9 (Stefan): $590.56 is above the ~$518 he accepted.
