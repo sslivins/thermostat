@@ -362,7 +362,7 @@ void cc_core_init(cc_core_t *c, const cc_hal_t *hal, const cc_cfg_t *cfg, const 
   c->lost_at = c->ac_clear_since = c->low_since = c->xcheck_lost_since = CC_NEVER;
   c->acs_bad_since = c->pf_bad_since = CC_NEVER;
   c->ac_unconf_since = CC_NEVER;
-  c->pfb_dis_since = c->ll_ok_since = CC_NEVER;
+  c->pfb_dis_since = c->ll_ok_since = c->pfb_ret_since = CC_NEVER;
   c->unqual_since = c->qual_since = CC_NEVER;
   c->lg_kick_hold_at = CC_NEVER;
   c->last_window_t_start = CC_NEVER;
@@ -747,13 +747,29 @@ static void power_step(cc_core_t *c, const cc_in_t *in, cc_ms_t dt) {
     logev(c, CC_LOG_FAULT, 62, -1);
   }
   c->ac_hold = c->ac_unconf_since != CC_NEVER && !c->f_ac_incons;
-  /* Q-FW-49: PFB_OK and the frame cross-check disagree (either way) for
-   * longer than the PFB bound: F_AC_INCONS. Only with both sources read this
-   * step; a failed read or no frame keeps the timer (no evidence). */
+  /* Q-FW-49/51 (contract §11c HU12): PFB_OK and the frame cross-check
+   * disagree (either way) for > 100 ms: F_AC_INCONS. Only with both sources
+   * read this step; a failed read or no frame keeps the timer (no evidence).
+   * At AC return (both sources had read lost and one now reads present) the
+   * comparison is suspended until AC_OK re-qualifies (AC_FAIL read clear),
+   * for at most the PFB bound; after it the comparison resumes. A loss is
+   * never suspended, so a PFB_OK stuck high is caught at the next loss. */
   if (c->power == CC_POWER_DC_INJECTED) {
     c->pfb_dis_since = CC_NEVER;
+    c->pfb_ret_since = CC_NEVER;
+    c->pfb_both_lost = false;
   } else if (in->status_ok && c->have_frame) {
-    if (pfb_lost != xcheck) {
+    const bool both_lost = pfb_lost && xcheck;
+    if (both_lost) {
+      c->pfb_ret_since = CC_NEVER;
+    } else if (c->pfb_both_lost) {
+      c->pfb_ret_since = c->now; /* the return edge */
+    }
+    c->pfb_both_lost = both_lost;
+    if (c->pfb_ret_since != CC_NEVER &&
+        (!st->ac_fail || c->now - c->pfb_ret_since >= CC_PFB_RET_SUSPEND_MAX_MS))
+      c->pfb_ret_since = CC_NEVER;
+    if (pfb_lost != xcheck && c->pfb_ret_since == CC_NEVER) {
       if (c->pfb_dis_since == CC_NEVER) c->pfb_dis_since = c->now;
     } else {
       c->pfb_dis_since = CC_NEVER;

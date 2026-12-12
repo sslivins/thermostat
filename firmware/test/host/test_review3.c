@@ -1786,6 +1786,9 @@ static void q49_disagree(bool pfb_side) {
   TEST_ASSERT_TRUE(t_latch - t0 <= CC_PFB_XCHECK_MAX_MS + 2 * CC_CTRL_STEP_MS);
   TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_FAULT, 63));
   TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_FAULT, 62));
+  /* Q-FW-51: the latch now comes at > 100 ms, inside the LOST sequence
+   * (row 5 leaves a LOST master to it): outputs safe within the PFB bound */
+  while (S.now - t0 < CC_AC_UNCONF_MAX_MS) sim_step(&S);
   TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
   /* clearing the injection does not lift it: installer-only */
   S.w.pfb_false_loss = S.w.xcheck_false_loss = false;
@@ -1823,18 +1826,102 @@ static void test_q49_pfb_confirms_stuck_detector(void) {
 }
 
 /* PFB_OK stuck at 1 with a real loss: AC_FAIL and the cross-check confirm
- * the loss; the disagreement latches F_AC_INCONS */
+ * the loss; the disagreement latches F_AC_INCONS after > 100 ms (HU12; a
+ * loss is never suspended) */
 static void test_q49_pfb_stuck_ok_incons(void) {
   cool_drv_g_y1_on();
   S.w.pfb_stuck_ok = true;
   S.w.ac_fail = true;
   sim_step(&S);
   TEST_ASSERT_EQUAL(CC_POWER_LOST, C->power);
-  sim_run_ms(&S, 1000);
-  TEST_ASSERT_FALSE(C->f_ac_incons); /* inside the bound */
-  sim_run_ms(&S, 1000);
+  sim_run_ms(&S, CC_PFB_XCHECK_MAX_MS);
+  TEST_ASSERT_FALSE(C->f_ac_incons); /* 100 ms: inside the allowance */
+  sim_run_ms(&S, 2 * CC_CTRL_STEP_MS);
   TEST_ASSERT_TRUE(C->f_ac_incons);
   TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_FAULT, 63));
+}
+
+/* ================================================================ */
+/* Q-FW-51 (lead ruling, contract §11c HU12): > 100 ms disagreement; at AC
+ * return the comparison is suspended until AC_OK re-qualifies, bounded by
+ * the PFB bound, then resumes. */
+
+/* a 3 s loss, then AC back with one source still reading lost and AC_FAIL
+ * still set (AC_OK not re-qualified). Returns the step time of the return
+ * edge (the first step that sees AC back). */
+static cc_ms_t q51_return_skewed(bool pfb_first) {
+  cool_drv_g_y1_on();
+  S.w.ac_fail = true;
+  sim_run_ms(&S, 3000);
+  TEST_ASSERT_FALSE(C->f_ac_incons);
+  S.w.acf_lag = true;
+  if (pfb_first) S.w.xcheck_false_loss = true; /* PFB_OK up at the first peak */
+  else S.w.pfb_false_loss = true;              /* the cross-check up first */
+  S.w.ac_fail = false;
+  sim_step(&S);
+  return S.now;
+}
+
+static void q51_skew_suspended(bool pfb_first) {
+  q51_return_skewed(pfb_first);
+  sim_run_ms(&S, 1000); /* well past 100 ms: suspended */
+  TEST_ASSERT_FALSE(C->f_ac_incons);
+  TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_FAULT, 63));
+  /* the lagging source catches up, then AC_OK re-qualifies: no fault */
+  S.w.xcheck_false_loss = S.w.pfb_false_loss = false;
+  sim_step(&S);
+  S.w.acf_lag = false;
+  sim_run_ms(&S, 3000);
+  TEST_ASSERT_FALSE(C->f_ac_incons);
+  TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_FAULT, 63));
+}
+static void test_q51_return_pfb_first_suspended(void) { q51_skew_suspended(true); }
+static void test_q51_return_xcheck_first_suspended(void) { q51_skew_suspended(false); }
+
+/* AC_OK re-qualifies with the disagreement still present: the comparison
+ * resumes at once and latches after > 100 ms */
+static void test_q51_resume_at_ac_ok(void) {
+  q51_return_skewed(true);
+  sim_run_ms(&S, 800);
+  TEST_ASSERT_FALSE(C->f_ac_incons);
+  S.w.acf_lag = false;
+  sim_step(&S);
+  const cc_ms_t t0 = S.now;
+  cc_ms_t t_latch = CC_NEVER;
+  for (int i = 0; i < 20 && t_latch == CC_NEVER; i++) {
+    if (C->f_ac_incons) t_latch = S.now;
+    else sim_step(&S);
+  }
+  TEST_ASSERT_TRUE_MESSAGE(t_latch != CC_NEVER, "F_AC_INCONS after AC_OK");
+  TEST_ASSERT_TRUE(t_latch - t0 > CC_PFB_XCHECK_MAX_MS);
+  TEST_ASSERT_TRUE(t_latch - t0 <= CC_PFB_XCHECK_MAX_MS + 2 * CC_CTRL_STEP_MS);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_FAULT, 63));
+}
+
+/* AC_OK never re-qualifies: the suspension ends at the PFB bound and the
+ * comparison resumes */
+static void test_q51_suspend_bounded(void) {
+  const cc_ms_t t_ret = q51_return_skewed(true);
+  cc_ms_t t_latch = CC_NEVER;
+  for (int i = 0; i < 40 && t_latch == CC_NEVER; i++) {
+    if (C->f_ac_incons) t_latch = S.now;
+    else sim_step(&S);
+  }
+  TEST_ASSERT_TRUE_MESSAGE(t_latch != CC_NEVER, "F_AC_INCONS after the bound");
+  TEST_ASSERT_TRUE(t_latch - t_ret >= CC_PFB_RET_SUSPEND_MAX_MS + CC_PFB_XCHECK_MAX_MS);
+  TEST_ASSERT_TRUE(t_latch - t_ret <= CC_PFB_RET_SUSPEND_MAX_MS + CC_PFB_XCHECK_MAX_MS + 3 * CC_CTRL_STEP_MS);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_FAULT, 63));
+}
+
+/* the 1666 ms allowance is withdrawn: a 300 ms disagreement with AC present
+ * (no return) latches */
+static void test_q51_disagree_300ms_latches(void) {
+  cool_drv_g_y1_on();
+  S.w.xcheck_false_loss = true;
+  sim_run_ms(&S, 300);
+  S.w.xcheck_false_loss = false;
+  sim_step(&S);
+  TEST_ASSERT_TRUE(C->f_ac_incons);
 }
 
 int main(void) {
@@ -1911,5 +1998,10 @@ int main(void) {
   RUN_TEST(test_q49_real_loss_agrees);
   RUN_TEST(test_q49_pfb_confirms_stuck_detector);
   RUN_TEST(test_q49_pfb_stuck_ok_incons);
+  RUN_TEST(test_q51_return_pfb_first_suspended);
+  RUN_TEST(test_q51_return_xcheck_first_suspended);
+  RUN_TEST(test_q51_resume_at_ac_ok);
+  RUN_TEST(test_q51_suspend_bounded);
+  RUN_TEST(test_q51_disagree_300ms_latches);
   return UNITY_END();
 }

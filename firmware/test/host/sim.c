@@ -73,7 +73,7 @@ static bool h_read_status(void *ctx, cc_status_t *o) {
   if (s->w.status_fail) return false;
   memset(o, 0, sizeof(*o));
   o->arm = s->hw.arm;
-  o->ac_fail = s->w.ac_fail && !s->w.detector_stuck;
+  o->ac_fail = (s->w.ac_fail || s->w.acf_lag) && !s->w.detector_stuck;
   o->gap = s->hw.gap;
   o->hold_trip = s->hw.hold_trip;
   o->pf = false;

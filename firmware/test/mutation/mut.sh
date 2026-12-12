@@ -605,6 +605,22 @@ run M_q49_latch_inside_bound killed cc_core.c \
 run M_q49_hold_timer_acf_only killed cc_core.c \
   's#if (in->status_ok \&\& (st->ac_fail || !st->pfb_ok)) c->acf_accum_ms += dt;#if (in->status_ok \&\& st->ac_fail) c->acf_accum_ms += dt;#' \
   test_review3
+# Q-FW-51 (HU12): > 100 ms disagreement; suspended at return until AC_OK, bounded
+run M_q51_limit_1666 killed ../include/cc/cc_types.h \
+  's#^\#define CC_PFB_XCHECK_MAX_MS 100#\#define CC_PFB_XCHECK_MAX_MS CC_AC_UNCONF_MAX_MS#' \
+  test_review3
+run M_q51_no_return_suspend killed cc_core.c \
+  's#if (pfb_lost != xcheck \&\& c->pfb_ret_since == CC_NEVER) {#if (pfb_lost != xcheck) {#' \
+  test_review3
+run M_q51_suspend_ignores_ac_ok killed cc_core.c \
+  's#(!st->ac_fail || c->now - c->pfb_ret_since >= CC_PFB_RET_SUSPEND_MAX_MS))#(c->now - c->pfb_ret_since >= CC_PFB_RET_SUSPEND_MAX_MS))#' \
+  test_review3
+run M_q51_suspend_unbounded killed cc_core.c \
+  's#(!st->ac_fail || c->now - c->pfb_ret_since >= CC_PFB_RET_SUSPEND_MAX_MS))#(!st->ac_fail))#' \
+  test_review3
+run M_q51_suspend_whole_loss killed cc_core.c \
+  's#if (pfb_lost != xcheck \&\& c->pfb_ret_since == CC_NEVER) {#if (pfb_lost != xcheck \&\& c->pfb_ret_since == CC_NEVER \&\& !st->ac_fail) {#' \
+  test_review3
 
 # #5: the ambiguous-check ceiling moved past 2.3 s (a resolving window at 2.31-2.4 s would give a verdict)
 run M_r4_f5_amb_ceiling_late killed cc_core.c \

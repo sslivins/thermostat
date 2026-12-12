@@ -32,6 +32,7 @@ typedef struct {
   bool pfb_stuck_ok;      /* PFB_OK reads 1 whatever the AC */
   bool pfb_false_loss;    /* PFB_OK reads 0 with AC present */
   bool xcheck_false_loss; /* the frame cross-check reports a loss with AC present */
+  bool acf_lag;           /* Q-FW-51: AC_FAIL still reads 1 with AC back (AC_OK not re-qualified) */
   /* sense fault injection */
   bool force_amb[CC_NTERM];
   bool force_rho;

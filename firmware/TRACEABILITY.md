@@ -237,20 +237,19 @@ a harness error. It never counts as a survival. The raw log is archived in
 `firmware/mutation-runs/`, named by the git tree hashes of `firmware/components` and
 `firmware/test` it ran against (outside both trees, so archiving it does not change them).
 
-Run archived as `firmware/mutation-runs/components-c82a4cb_test-730494a.log` (commit `5514dde`, Q-FW-47/48/49 and the hold bound; the tree
-hashes match every later commit that changes neither tree). **136 mutations, all with the expected outcome: 132 killed, 4 expected survivors, 0 harness crashes.** `MUT_DRY=1` confirms every
+Run archived as `firmware/mutation-runs/components-2b4dad9_test-4c0d4bb.log` (Q-FW-50 + Q-FW-51; the tree
+hashes match every later commit that changes neither tree). **142 mutations, all with the expected outcome: 138 killed, 4 expected survivors, 0 harness crashes.** `MUT_DRY=1` confirms every
 anchor applies without building.
 
-Previous archive (Q-FW-45/46): `components-bd8ae5b_test-ce7c406.log`, **119** mutations (115 killed, 4 expected
-survivors). This round adds `M_r5_hold_over_bound`, `M_q47_sense_not_suspended`, 11 `M_q48_*` and 4 `M_q49_*`:
+Previous archive (Q-FW-47/48/49): `components-c82a4cb_test-730494a.log`, **136** mutations (132 killed, 4
+expected survivors). Q-FW-50 adds `M_q50_no_meas_error` and re-anchors `M_q48_retry_ignores_vll`; Q-FW-51
+adds `M_q51_limit_1666`, `_no_return_suspend`, `_suspend_ignores_ac_ok`, `_suspend_unbounded` and
+`_suspend_whole_loss`: 136 + 1 + 5 = 142. A targeted run of the `M_q49_*` / `M_q51_*` mutants preceded the full run.
+
+Older archive (Q-FW-45/46): `components-bd8ae5b_test-ce7c406.log`, **119** mutations (115 killed, 4 expected
+survivors). Q-FW-47/48/49 added `M_r5_hold_over_bound`, `M_q47_sense_not_suspended`, 11 `M_q48_*` and 4 `M_q49_*`:
 119 + 17 = 136. `M_q45_never_latch`, `M_q45_latch_inside_bound` and `M_r2_f3_edge_status_unchecked` are
 re-anchored on the new latch and gate lines.
-
-**Q-FW-50 (targeted re-run, as the lead allowed).** The constant change re-anchors `M_q48_retry_ignores_vll`
-and adds `M_q50_no_meas_error` (drops the error term): 137 mutations. The 12 `M_q48_*` / `M_q50_*`
-mutants were re-run on builder.mi against the Q-FW-50 tree, all killed as expected; the other 125 are
-unaffected (the change touches only the V_LL constant, its one use and that test). The full archive
-above stays the last complete run.
 
 Older archive (review round 4): `components-d62b925_test-1875c0f.log`, **111** mutations (107
 killed, 4 expected survivors). Q-FW-45/46 removes `M_r4_f4_no_ac_exempts_undriven` / `_driven` and adds 8
@@ -475,7 +474,8 @@ Tests are in `test/host/test_review3.c` (and the two updated `test_r2_f3_no_ac_*
 | Q-FW-48 retry | `ll_wait` blocks every close (`master_step` after the boot-hold floor, and `close_gates_ok`). It clears (PROBE_RAW 331) once `ll_ok_since` has run 10 s (`CC_LL_RETRY_MS`): V_bus above V_LL (`CC_V_BUS_ABOVE_LL` 16.72 V, provisional, Q-FW-50), no AC loss, status read OK and V_AC ≥ 16, continuously; any break restarts it | test_q48_retry_after_10s_above_vll (3 min at 16.70 V, above the band top but inside the measurement error: no retry; at 17.0 V a one-step break at 6 s restarts the 10 s; retry ≥ 10 s after; closes) | M_q48_no_ll_wait, _no_retry_gate, _retry_immediate, _retry_ignores_vll, M_q50_no_meas_error |
 | Q-FW-48 advisory | `inconcl_run` counts consecutive inconclusive proofs; at 3 (`CC_INCONCL_ADVISORY_N`) `adv_low_line` is set (INFO 120; `cc_core_low_line_advisory()` for HA). Not an output fault. A conclusive outcome (pass or non-pass) resets the run; a pass clears the advisory. RAM only | test_q48_three_inconclusive_advisory, _failed_proof_resets_run | M_q48_no_advisory, _advisory_early, _nonpass_keeps_run, _pass_keeps_advisory |
 | Q-FW-49 PFB_OK | `cc_status_t.pfb_ok` (1 = AC present). PFB_OK = 0 is a loss source like AC_FAIL (`ac_loss`); the frame cross-check stays a loss source (round 2 F2). F_HOLD_TIMER accumulates while AC_FAIL or PFB_OK = 0, so a PFB-only loss (AC_FAIL stuck) tripping HOLD_TRIP is not a timer fault. `close_gates_ok` also requires PFB_OK | test_q49_pfb_confirms_stuck_detector (LOST at once, HOLD_TRIP, no FAULT 60) | M_q49_pfb_not_loss, _hold_timer_acf_only |
-| Q-FW-49 disagreement | `pfb_dis_since` runs while PFB_OK and the cross-check disagree (either way), on steps with a status read and a frame; no evidence keeps it; not in DC_INJECTED. Beyond `CC_PFB_XCHECK_MAX_MS` (the PFB bound) F_AC_INCONS latches with FAULT 63 (same E6 latch, installer clear) | test_q49_pfb_false_loss_incons, _xcheck_false_loss_incons, _pfb_stuck_ok_incons (latch > bound, not inside it; installer-only); _real_loss_agrees (control) | M_q49_never_latch, _latch_inside_bound |
+| Q-FW-49/51 disagreement | `pfb_dis_since` runs while PFB_OK and the cross-check disagree (either way), on steps with a status read and a frame; no evidence keeps it; not in DC_INJECTED. **Q-FW-51 (contract §11c HU12):** beyond `CC_PFB_XCHECK_MAX_MS` = **100 ms** (`>`), F_AC_INCONS latches with FAULT 63 (same E6 latch, installer clear); the 1666 ms allowance is withdrawn. A loss is never suspended, so a PFB_OK stuck high latches > 100 ms into the next real loss. Outputs during a latch inside a LOST episode are made safe by the loss sequence (row 5 leaves a LOST master to it), within the PFB bound | test_q49_pfb_false_loss_incons, _xcheck_false_loss_incons (latch in (100, 300] ms; REQ_M off within 1666 ms; installer-only), _pfb_stuck_ok_incons (not at 100 ms, latched by 300 ms), _real_loss_agrees (control), test_q51_disagree_300ms_latches | M_q49_never_latch, _latch_inside_bound, M_q51_limit_1666, M_q51_suspend_whole_loss |
+| Q-FW-51 return suspension | Return edge: the last compared step had both sources reading lost and this one has at least one reading present (`pfb_both_lost` → `pfb_ret_since`). The comparison is suspended from the edge until AC_OK re-qualifies (AC_FAIL read clear on a valid status read) or `CC_PFB_RET_SUSPEND_MAX_MS` (= the PFB bound, 1666 ms) has passed, whichever is first; it then resumes with a fresh 100 ms allowance. Both sources lost again ends the suspension (a later return is a new edge) | test_q51_return_pfb_first_suspended, _return_xcheck_first_suspended (1 s of skew with AC_FAIL set: no fault; clean catch-up: no fault), test_q51_resume_at_ac_ok (AC_OK at 800 ms with the skew still present: latch in (100, 300] ms after), test_q51_suspend_bounded (AC_OK never: latch in [1766, 2066] ms from the edge) | M_q51_no_return_suspend, _suspend_ignores_ac_ok, _suspend_unbounded |
 
 **Disclosures.**
 
@@ -543,4 +543,5 @@ Nothing here is settled until the lead rules on it.
 | Q-FW-48 | Q-FW-45 vs §2.3.2 step 5: a proof in flight that sees V_AC < 16 after its blanking is p1 (counted non-pass, proof_hold) | **Ruled:** inconclusive, not counted; outputs safe; retry after 10 s above V_LL; three consecutive raise a low-line advisory. Section "Q-FW-47, Q-FW-48, Q-FW-49" |
 | Q-FW-49 | Q-FW-45: there is no PFB_OK bit in the status byte | **Ruled:** PFB_OK HAL status bit plus the cross-check; disagreement is a sensing-inconsistency fault; the pin is a Gate 2b hold. Section "Q-FW-47, Q-FW-48, Q-FW-49" |
 | Q-FW-50 | Q-FW-48 "above V_LL": V_LL was taken from `docs/energy-buffer.md` §7.1 on `hw/g2a-buffer` (17.82–18.13 V) | **Ruled:** V_bus above the operative V_LL band top 16.62 V plus the V_bus measurement error, one named provisional constant: `CC_V_BUS_ABOVE_LL` 16.72 V (error 0.10 V [E]); the control-spec brief sets the final value |
-| Q-FW-51 | interface-contract §11c HU12 (hw/g2a-parts) states the PFB_OK vs cross-check disagreement limit as **> 100 ms**, with the comparison suspended at AC return until AC_OK re-qualifies; Q-FW-49 as implemented uses the 1666 ms PFB bound and no return suspension | Kept as implemented (1666 ms, the lead's Q-FW-49 wording). For the control-spec brief: which limit and the return-suspension rule |
+| Q-FW-51 | interface-contract §11c HU12 (hw/g2a-parts) states the PFB_OK vs cross-check disagreement limit as **> 100 ms**, with the comparison suspended at AC return until AC_OK re-qualifies; Q-FW-49 as implemented used the 1666 ms PFB bound and no return suspension | **Ruled:** HU12 governs: > 100 ms; suspended at return until AC_OK re-qualifies, bounded by the PFB bound, then resumes. Section "Q-FW-47, Q-FW-48, Q-FW-49" rows Q-FW-49/51 |
+| Q-FW-52 | HU12 at 100 ms: a sag in which terminal peaks stay above the PFB threshold (8.37 V pk) but no ≥ 16 VAC peak arrives for > 0.2 s (cross-check lost, PFB_OK = 1, AC_FAIL set) is a disagreement outside a return, so it latches the installer-only F_AC_INCONS. Under Q-FW-49 the same sag needed > 1.666 s | Open (implemented as ruled). Is a deep sag (≈ 6–16 VAC rms for > 0.2 s, e.g. a contactor inrush on a weak transformer) expected to latch, or should the comparison exempt PFB_OK = 1 while AC_FAIL is set below LOWPK? For the control-spec brief with the LOWPK 14.5 change |

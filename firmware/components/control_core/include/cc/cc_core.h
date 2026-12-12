@@ -207,6 +207,11 @@ typedef struct {
   bool ac_hold, f_ac_incons;
   /* Q-FW-49: PFB_OK vs the frame cross-check disagreement timer */
   cc_ms_t pfb_dis_since;
+  /* Q-FW-51 (HU12): the comparison is suspended from the AC-return edge
+   * (pfb_both_lost: both sources read lost at the last compared step) until
+   * AC_OK re-qualifies, bounded by CC_PFB_RET_SUSPEND_MAX_MS */
+  cc_ms_t pfb_ret_since;
+  bool pfb_both_lost;
   /* Q-FW-48: inconclusive (low-line) proofs. ll_wait: the retry waits for
    * V_bus above V_LL for CC_LL_RETRY_MS (ll_ok_since). inconcl_run counts
    * consecutive inconclusive proofs; adv_low_line is the HA advisory. RAM. */

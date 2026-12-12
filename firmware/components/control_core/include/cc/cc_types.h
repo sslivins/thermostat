@@ -75,10 +75,14 @@ typedef enum { CC_POS = 0, CC_NEG = 1 } cc_pol_t; /* R-positive / C-positive hal
  * (1600 ms at 100 ms). A board port with a longer or jittery step period
  * must set this to its worst-case period. */
 #define CC_CTRL_STEP_MS 100
-/* Q-FW-49 (lead ruling): PFB_OK and the frame cross-check disagree beyond
- * the PFB bound -> F_AC_INCONS. The disagreement is allowed the full PFB
- * bound (PFB may lag the 0.1 s cross-check by up to that much). */
-#define CC_PFB_XCHECK_MAX_MS CC_AC_UNCONF_MAX_MS
+/* Q-FW-49/51 (lead rulings; interface-contract §11c HU12 on hw/g2a-parts):
+ * PFB_OK and the frame cross-check disagreeing for > 100 ms ->
+ * F_AC_INCONS (at a loss PFB_OK falls <= 63 ms after the last qualifying
+ * peak, the cross-check at 100 ms). At AC return the comparison is
+ * suspended until AC_OK re-qualifies, for at most the PFB bound, then
+ * resumes. The 1666 ms disagreement allowance is withdrawn (Q-FW-51). */
+#define CC_PFB_XCHECK_MAX_MS 100
+#define CC_PFB_RET_SUSPEND_MAX_MS CC_AC_UNCONF_MAX_MS
 /* Q-FW-48 (lead ruling): a proof that sees V_AC below NO_AC is inconclusive
  * (not counted). The retry waits for the line above V_LL for 10 s; three
  * consecutive inconclusive proofs raise the low-line advisory (HA-visible,
