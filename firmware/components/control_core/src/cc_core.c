@@ -407,6 +407,19 @@ void cc_core_init(cc_core_t *c, const cc_hal_t *hal, const cc_cfg_t *cfg, const 
   const cc_pr_t r = cc_rec_read(hal, CC_KEY_GATE, CC_GATE_SCHEMA, &g, sizeof(g), NULL);
   if (r == CC_PR_OK) {
     c->gate = g;
+    /* Round 5 #4 (Q-FW-46): a torn gate copy next to the readable one is a
+     * gate rewrite cut by a reset; the readable copy is the older state. If
+     * that state is an auto-liftable masked proof_hold, the lost rewrite may
+     * have been the Q-FW-46 installer-only latch (nothing else durable backs
+     * it), so it is read as installer-only: fail safe if the torn rewrite
+     * was something else (an auto-lift, a probe count). A clean record (no
+     * torn copy) keeps the permitted masked recovery. */
+    if (cc_rec_has_torn_copy(hal, CC_KEY_GATE) && c->gate.proof_hold && !c->gate.ph_installer_only &&
+        (!k_empty(c) || c->gate.master_short)) {
+      c->gate.ph_installer_only = 1;
+      c->gate_dirty = true;
+      logev(c, CC_LOG_FAULT, 13, -2);
+    }
   } else if (r != CC_PR_ABSENT) {
     c->e8_nvs = true; /* unreadable fault record: row 3 */
     logev(c, CC_LOG_FAULT, 8, -1);
@@ -613,6 +626,7 @@ static void resv_withdraw(cc_core_t *c, int32_t why) {
   }
 }
 
+static void proof_inconclusive(cc_core_t *c);
 /* proof_resv found at boot or AC return -> proof_hold cause interrupted (§2.3.2 step 5). */
 static void resv_check(cc_core_t *c, bool at_boot) {
   if (!at_boot && c->resv_held && c->master == CC_M_PROBING) {
@@ -625,6 +639,19 @@ static void resv_check(cc_core_t *c, bool at_boot) {
   }
   cc_resv_rec_t rv;
   const cc_pr_t r = cc_rec_read(c->hal, CC_KEY_PROOF_RESV, CC_RESV_SCHEMA, &rv, sizeof(rv), NULL);
+  const bool dip = !at_boot && c->proof_dip;
+  c->proof_dip = false;
+  if (dip && r == CC_PR_OK && !(rv.flags & CC_RESV_F_MASK_CHANGED) &&
+      !cc_rec_has_torn_copy(c->hal, CC_KEY_PROOF_RESV) && !c->gate.ph_installer_only) {
+    /* Round 5 #3 (Q-FW-48): this session's proof, cut by a confirmed
+     * sub-16 V dip with MCU continuity: inconclusive (not counted, retried
+     * after 10 s above V_LL), as on the unconfirmed path. A reservation
+     * carrying the Q-FW-46 mask-change flag, a torn or unreadable record
+     * keeps the existing reading; a hardware trip latched in the loss keeps
+     * its own fault path (its latch is not touched here). */
+    proof_inconclusive(c);
+    return;
+  }
   if (r == CC_PR_ABSENT) return;
   c->gate.proof_hold = 1;
   /* Round 3 F3: a record flagged mask_changed (or a gate already latched
@@ -799,6 +826,12 @@ static void power_step(cc_core_t *c, const cc_in_t *in, cc_ms_t dt) {
   } else {
     c->ll_ok_since = CC_NEVER;
   }
+  /* Round 5 #3: qualified but not yet retried, and the line drops again:
+   * the retry needs a new full 10 s */
+  if (c->ll_retry_pending && !c->ll_wait && c->ll_ok_since == CC_NEVER) {
+    c->ll_wait = true;
+    logev(c, CC_LOG_PROBE_RAW, 332, 0);
+  }
   if (c->ll_wait && c->ll_ok_since != CC_NEVER && c->now - c->ll_ok_since >= CC_LL_RETRY_MS) {
     c->ll_wait = false;
     logev(c, CC_LOG_PROBE_RAW, 331, 0);
@@ -830,8 +863,12 @@ static void power_step(cc_core_t *c, const cc_in_t *in, cc_ms_t dt) {
         /* 2. W1 and G ride through. 3. backlight off. */
         c->hal->set_pin(c->hal->ctx, CC_PIN_BL_PWM, false);
         c->bl_on = false;
-        /* A proof in flight is aborted without flash; proof_resv stays for the AC-return check. */
+        /* A proof in flight is aborted without flash; proof_resv stays for the
+         * AC-return check. Round 5 #3 (Q-FW-48): the dip is sub-16 V by
+         * definition; with MCU continuity the same-session return disposes
+         * it as inconclusive (proof_dip), as on the unconfirmed path. */
         if (c->master == CC_M_PROVING) {
+          c->proof_dip = true;
           m_write(c, false);
           c->master = CC_M_OPEN;
           c->open_reason = CC_MOPEN_AC_LOSS;
@@ -1649,6 +1686,7 @@ static void proof_inconclusive(cc_core_t *c) {
   c->open_reason = CC_MOPEN_AC_LOSS;
   c->cl = CC_CL_IDLE;
   c->ll_wait = true;
+  c->ll_retry_pending = true;
   c->inconcl_run++;
   logev(c, CC_LOG_PROOF_ROW, 120, (int32_t)c->inconcl_run);
   if (c->inconcl_run >= CC_INCONCL_ADVISORY_N && !c->adv_low_line) {
@@ -2295,6 +2333,7 @@ static void probe_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
     return;
   }
   c->resv_held = false; /* now an attempt: an edge follows */
+  c->ll_retry_pending = false; /* round 5 #3: the retry edge */
   c->master = CC_M_PROVING;
   c->cl = CC_CL_PROOF;
   c->proof_window_ok = false;
@@ -2970,7 +3009,9 @@ void cc_core_step(cc_core_t *c, const cc_in_t *in) {
   if (c->power == CC_POWER_SHUTDOWN) {
     for (int i = 0; i < CC_NCH; i++) req_low(c, (cc_ch_t)i);
   }
-  if (c->power != CC_POWER_LOST && !c->ac_hold) g_drive_step(c); /* round 5 #2: frozen in the hold */
+  /* round 5 #2: in the hold the calls are frozen, so G's keep can change only by
+   * its own overrun timer ending (a timed stop, not a sense-only stop) */
+  if (c->power != CC_POWER_LOST) g_drive_step(c);
   src_step(c);
   step_checks(c, in);
 }

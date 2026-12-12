@@ -219,6 +219,13 @@ typedef struct {
   bool ll_wait, adv_low_line;
   cc_ms_t ll_ok_since;
   unsigned inconcl_run;
+  /* Round 5 #3: ll_retry_pending holds from an inconclusive proof to the
+   * next REQ_M edge: any V_bus drop below V_LL before that edge re-arms
+   * ll_wait (a new full 10 s). proof_dip: a proof edge this session was
+   * cut by a confirmed loss (power_step LOST entry); at the same-session
+   * AC return it is disposed as inconclusive, not interrupted. RAM only:
+   * a reset in the loss leaves the reservation, read as interrupted. */
+  bool ll_retry_pending, proof_dip;
   bool shutdown_done, ac_returned_after_release;
   cc_vring_t vring;
   cc_vring_t vring_loss;    /* V_SUP ring frozen at the AC_FAIL edge (finding 13) */

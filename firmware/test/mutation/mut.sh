@@ -693,8 +693,49 @@ run M_r4_f8_t7_not_required killed cc_core.c \
   's#const bool eligible = (r1 == CC_S1_R9 || r1 == CC_S1_R10) \&\& o.row == CC_S2_T7 \&\& c->qualified;#const bool eligible = (r1 == CC_S1_R9 || r1 == CC_S1_R10) \&\& c->qualified;#' \
   test_review
 
-rm -rf "$work/mut" "$work/build"
-echo "HARNESS CRASHES (bare, not counted as kills): $ncrash"
+# ---- round 6 (round-5 review findings 1-4) ----
+# #1: an E8-only row 3 in `lost` no longer defers; any row 3 defers; the direct-path trip in lost ignored
+run M_r5_1_e8_not_deferred killed cc_core.c \
+  's#if (row3(c) \&\& !row3_deferred) {#if (row3(c) \&\& !(row3_deferred \&\& 0)) {#' \
+  test_review3
+run M_r5_1_any_row3_deferred killed cc_core.c \
+  's#power_lost \&\& row3_e8_only \&\& (c->master#power_lost \&\& (row3_e8_only || 1) \&\& (c->master#' \
+  test_review3
+run M_r5_1_lost_trip_ignored killed cc_core.c \
+  's#if (c->master == CC_M_CLOSED \&\& power_lost \&\&#if (0 \&\& c->master == CC_M_CLOSED \&\& power_lost \&\&#' \
+  test_review3
+# #2: the hold no longer freezes: HOM stop vetoes, PF timer, calls, routine flash; bound from first low reading
+run M_r5_2_hold_hom_veto killed cc_core.c \
+  's#const bool veto = (power_lost || c->ac_hold) ? hom_unsafe_veto#const bool veto = (power_lost) ? hom_unsafe_veto#' \
+  test_review3
+run M_r5_2_pf_timer_in_hold killed cc_core.c \
+  's#if (pbad \&\& !unconf) {#if (pbad) {#' \
+  test_review3
+run M_r5_2_calls_in_hold killed cc_core.c \
+  's#if (c->power == CC_POWER_LOST || c->ac_hold) {#if (c->power == CC_POWER_LOST) {#' \
+  test_review3
+run M_r5_2_flash_in_hold killed cc_core.c \
+  's#\&\& c->m_cmd) \&\& !c->ac_hold) {#\&\& c->m_cmd)) {#' \
+  test_review3
+run M_r5_2_bound_from_now killed cc_core.c \
+  's#c->ac_unconf_since = c->ac_evid_at != CC_NEVER ? c->ac_evid_at : c->now;#c->ac_unconf_since = c->now;#' \
+  test_review3
+# #3: a confirmed dip in a proof read as interrupted; no re-arm of the 10 s after a second V_bus drop
+run M_r5_3_dip_interrupted killed cc_core.c \
+  's#c->proof_dip = true;#c->proof_dip = false;#' \
+  test_review3
+run M_r5_3_no_rearm killed cc_core.c \
+  's#if (c->ll_retry_pending \&\& !c->ll_wait \&\& c->ll_ok_since == CC_NEVER) {#if (0 \&\& c->ll_retry_pending \&\& !c->ll_wait \&\& c->ll_ok_since == CC_NEVER) {#' \
+  test_review3
+# #4: a torn gate copy ignored at boot; or every masked hold read as installer-only at boot
+run M_r5_4_torn_ignored killed cc_core.c \
+  's#if (cc_rec_has_torn_copy(hal, CC_KEY_GATE) \&\&#if (0 \&\& cc_rec_has_torn_copy(hal, CC_KEY_GATE) \&\&#' \
+  test_review3
+run M_r5_4_torn_not_required killed cc_core.c \
+  's#if (cc_rec_has_torn_copy(hal, CC_KEY_GATE) \&\&#if ((cc_rec_has_torn_copy(hal, CC_KEY_GATE) || 1) \&\&#' \
+  test_review3
+
+rm -rf "$work/mut" "$work/build"echo "HARNESS CRASHES (bare, not counted as kills): $ncrash"
 if [ "$bad" -ne 0 ]; then
   echo "MUTATION CHECK: MISMATCH"
   exit 1

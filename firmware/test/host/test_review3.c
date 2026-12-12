@@ -552,6 +552,71 @@ static void test_q46_mask_mismatch_during_hold_installer_only(void) {
   TEST_ASSERT_EQUAL_UINT8(0, C->gate.ph_installer_only);
 }
 
+/* Round 5 #4: the Q-FW-46 latch's gate write tears and the MCU resets; the
+ * old mask is back, so the readable older copy (auto-liftable masked hold)
+ * would allow r10/t7 probes and a lift. The torn copy is read as the lost
+ * latch: installer-only, no probe, no REQ_M edge, until the installer. */
+static void r54_masked_hold(void) {
+  r4f8_masked_boot();
+  TEST_ASSERT_TRUE(run_until_d(3 * MIN_MS, p_proving, "r54 proving"));
+  S.w.force_amb[CC_T_RHSW] = true;
+  sim_run_ms(&S, 300);
+  S.w.force_amb[CC_T_RHSW] = false;
+  TEST_ASSERT_EQUAL_UINT8(1, C->gate.proof_hold);
+  TEST_ASSERT_EQUAL_UINT8(0, C->gate.ph_installer_only);
+  TEST_ASSERT_TRUE(run_until_d(20 * MIN_MS, p_r4f8_one_probe, "r54 first probe"));
+}
+static void test_r5_4_q46_torn_latch_write_reset(void) {
+  r54_masked_hold();
+  const unsigned m0 = S.hw.m_rises;
+  S.hw.tear_write = 1; /* the next slot write lands torn and power is cut */
+  S.w.short_cls[CC_G] = -1;
+  for (int i = 0; i < 20 && !S.hw.power_cut; i++) sim_step(&S);
+  TEST_ASSERT_TRUE(S.hw.power_cut);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_FAULT, 13)); /* the RAM latch that was being written */
+  TEST_ASSERT_TRUE(cc_rec_has_torn_copy(C->hal, CC_KEY_GATE)); /* the gate write was the torn one */
+  {
+    cc_gate_rec_t g_old; /* what a reboot reads: the older auto-liftable masked hold */
+    TEST_ASSERT_EQUAL(CC_PR_OK, cc_rec_read(C->hal, CC_KEY_GATE, CC_GATE_SCHEMA, &g_old, sizeof g_old, NULL));
+    TEST_ASSERT_EQUAL_UINT8(1, g_old.proof_hold);
+    TEST_ASSERT_EQUAL_UINT8(0, g_old.ph_installer_only);
+  }
+  S.w.short_cls[CC_G] = CC_CLS_FULL; /* the old mask is back before the reboot */
+  S.hw.power_cut = false; /* power restored */
+  sim_reboot(&S, true);
+  /* the readable copy is the older auto-liftable hold, read as installer-only */
+  TEST_ASSERT_EQUAL_UINT8(1, C->gate.proof_hold);
+  TEST_ASSERT_EQUAL_UINT8(1, C->gate.ph_installer_only);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_FAULT, 13));
+  const unsigned p0 = S.hw.lift_probes_ok;
+  const cc_ms_t t0 = S.now;
+  sim_run_ms(&S, 60 * MIN_MS);
+  TEST_ASSERT_TRUE(C->qualified); /* the old mask reads as the masked pattern */
+  TEST_ASSERT_EQUAL_UINT(p0, S.hw.lift_probes_ok);
+  TEST_ASSERT_EQUAL_UINT(0, log_count(&S, CC_LOG_PROBE_RAW, 400));
+  TEST_ASSERT_EQUAL_UINT(0, S.hw.lifts);
+  TEST_ASSERT_EQUAL_UINT(m0, S.hw.m_rises);
+  TEST_ASSERT_EQUAL_UINT(0, trace_count(&S, CC_PIN_REQ_M, true, t0, S.now + 1));
+  /* the latch was rewritten durably: another reboot keeps it */
+  TEST_ASSERT_FALSE(cc_rec_has_torn_copy(C->hal, CC_KEY_GATE));
+  sim_reboot(&S, false);
+  TEST_ASSERT_EQUAL_UINT8(1, C->gate.ph_installer_only);
+  cc_core_installer_clear(C);
+  TEST_ASSERT_EQUAL_UINT8(0, C->gate.proof_hold);
+}
+/* control: the permitted masked recovery (no mismatch, no torn copy) is
+ * unchanged by a reset: still auto-liftable, it lifts after the probes */
+static void test_r5_4_masked_hold_clean_reset_still_lifts(void) {
+  r54_masked_hold();
+  TEST_ASSERT_FALSE(cc_rec_has_torn_copy(C->hal, CC_KEY_GATE));
+  sim_reboot(&S, false);
+  TEST_ASSERT_EQUAL_UINT8(1, C->gate.proof_hold);
+  TEST_ASSERT_EQUAL_UINT8(0, C->gate.ph_installer_only);
+  sim_run_ms(&S, 60 * MIN_MS);
+  TEST_ASSERT_EQUAL_UINT(1, S.hw.lifts);
+  TEST_ASSERT_EQUAL_UINT8(0, C->gate.proof_hold);
+  TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_FAULT, 13));
+}
 /* ================================================================ */
 /* Round 4 Q2 (lead ruling): with the master closed for heat_on_master, an
  * AC loss (`lost`) does not open it on a stop/bookkeeping veto (power,
@@ -1989,6 +2054,153 @@ static void test_q48_erase_fail_e8(void) {
 }
 
 /* ================================================================ */
+/* Round 5 #3: Q-FW-48 path parity. A proof cut by a confirmed sub-16 V dip
+ * (AC_FAIL: power_step LOST entry) with MCU continuity is inconclusive at
+ * the same-session return, as on the unconfirmed path: REQ_M falls at the
+ * loss, the reservation stays through the loss (no flash), and at the
+ * return it is erased, the attempt not counted, no proof_hold, the run
+ * counted, the retry after 10 s above V_LL. A reset inside the loss keeps
+ * the existing interrupted reading; hardware trips keep their own path. */
+static cc_ms_t r53_loss_at, r53_ret_at;
+static void r53_confirmed_dip_in_proof(cc_ms_t loss_ms) {
+  TEST_ASSERT_TRUE(run_until_d(15 * MIN_MS, p_proving, "r53 proving"));
+  TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_M]);
+  S.w.ac_fail = true;
+  S.w.v_ac = 0.0f;
+  sim_step(&S);
+  r53_loss_at = S.now;
+  TEST_ASSERT_EQUAL(CC_POWER_LOST, C->power);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
+  TEST_ASSERT_TRUE(C->proof_dip);
+  sim_run_ms(&S, loss_ms);
+  TEST_ASSERT_TRUE(sim_resv_present(&S)); /* no flash in the loss */
+  S.w.ac_fail = false;
+  S.w.v_ac = 24.0f;
+  r53_ret_at = S.now;
+}
+static void r53_returned(void) {
+  for (int i = 0; i < 100 && C->power == CC_POWER_LOST; i++) sim_step(&S);
+  TEST_ASSERT_EQUAL(CC_POWER_OK, C->power);
+}
+static void test_r5_3_confirmed_dip_inconclusive(void) {
+  sim_init(&S, true, false, true, CC_PROFILE_DIRECT);
+  TEST_ASSERT_TRUE(run_until_d(5 * MIN_MS, p_proving, "r53 proving"));
+  const uint32_t a0 = C->proof_attempt;
+  TEST_ASSERT_TRUE(a0 >= 1);
+  S.hw.ntrace = 0;
+  S.hw.nlog = 0;
+  const unsigned m0 = S.hw.m_rises;
+  r53_confirmed_dip_in_proof(600); /* inside T_C_LOST: no shutdown commit */
+  r53_returned();
+  /* REQ_M: one fall at the loss, no rise through the dip and return */
+  TEST_ASSERT_EQUAL_UINT(1, trace_count(&S, CC_PIN_REQ_M, false, 0, S.now + 1));
+  TEST_ASSERT_TRUE(trace_first(&S, CC_PIN_REQ_M, false, 0) <= r53_loss_at);
+  TEST_ASSERT_EQUAL_UINT(m0, S.hw.m_rises);
+  /* disposition: inconclusive, not interrupted */
+  TEST_ASSERT_EQUAL_UINT32(a0 - 1, C->proof_attempt);
+  TEST_ASSERT_FALSE(sim_resv_present(&S));
+  TEST_ASSERT_FALSE(C->proof_dip);
+  TEST_ASSERT_TRUE(C->ll_wait);
+  TEST_ASSERT_TRUE(C->ll_retry_pending);
+  TEST_ASSERT_EQUAL_UINT(1, C->inconcl_run);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_PROOF_ROW, 120));
+  TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_PROOF_ROW, 100));
+  TEST_ASSERT_FALSE(cc_core_low_line_advisory(C));
+  q48_no_output_fault();
+  /* the retry: not before 10 s above V_LL after the return */
+  cc_ms_t t_rise = CC_NEVER;
+  for (int i = 0; i < 3000 && t_rise == CC_NEVER; i++) {
+    sim_step(&S);
+    if (S.hw.m_rises > m0) t_rise = S.now;
+  }
+  TEST_ASSERT_TRUE(t_rise != CC_NEVER);
+  TEST_ASSERT_TRUE(t_rise - r53_ret_at >= CC_LL_RETRY_MS);
+  TEST_ASSERT_FALSE(C->ll_retry_pending);
+  TEST_ASSERT_TRUE(run_until_d(2 * MIN_MS, p_closed, "r53 retry closes"));
+  TEST_ASSERT_EQUAL_UINT(0, C->inconcl_run);
+  q48_no_output_fault();
+}
+/* three consecutive confirmed-dip proofs: the advisory, no output fault */
+static void test_r5_3_confirmed_dips_advisory(void) {
+  sim_init(&S, true, false, true, CC_PROFILE_DIRECT);
+  for (unsigned n = 1; n <= 3; n++) {
+    r53_confirmed_dip_in_proof(600);
+    r53_returned();
+    TEST_ASSERT_EQUAL_UINT(n, C->inconcl_run);
+    TEST_ASSERT_EQUAL(n >= CC_INCONCL_ADVISORY_N, cc_core_low_line_advisory(C));
+    q48_no_output_fault();
+  }
+  /* mixed paths count in the same run: an unconfirmed dip is the 4th */
+  q48_dip_in_proof();
+  TEST_ASSERT_EQUAL_UINT(4, C->inconcl_run);
+  TEST_ASSERT_TRUE(run_until_d(5 * MIN_MS, p_closed, "r53 pass"));
+  TEST_ASSERT_FALSE(cc_core_low_line_advisory(C));
+}
+/* a reset inside the loss: no RAM continuity, the reservation is found at
+ * boot and read as an interrupted proof (the unknown-outcome reading) */
+static void test_r5_3_reset_in_dip_stays_interrupted(void) {
+  sim_init(&S, true, false, true, CC_PROFILE_DIRECT);
+  r53_confirmed_dip_in_proof(1000);
+  sim_reboot(&S, true);
+  sim_run_ms(&S, 2000);
+  TEST_ASSERT_EQUAL_UINT8(1, C->gate.proof_hold);
+  TEST_ASSERT_EQUAL(CC_CAUSE_INTERRUPTED, C->gate.ph_cause);
+  TEST_ASSERT_EQUAL_UINT(0, C->inconcl_run);
+}
+/* a hardware trip in the loss keeps its own fault path: the proof is
+ * still inconclusive, but the trip latch stands and no close follows */
+static void test_r5_3_dip_hw_trip_not_overridden(void) {
+  sim_init(&S, true, false, true, CC_PROFILE_DIRECT);
+  const unsigned m0 = S.hw.m_rises;
+  r53_confirmed_dip_in_proof(200);
+  S.w.ac_fail = true;
+  S.w.v_ac = 0.0f;
+  S.hw.lockout_sticky = true;
+  sim_run_ms(&S, 400);
+  TEST_ASSERT_TRUE(C->f_lockout_both);
+  S.w.ac_fail = false;
+  S.w.v_ac = 24.0f;
+  r53_returned();
+  TEST_ASSERT_TRUE(C->f_lockout_both);
+  TEST_ASSERT_EQUAL_UINT8(0, C->gate.proof_hold);
+  TEST_ASSERT_EQUAL_UINT(1, C->inconcl_run);
+  sim_run_ms(&S, 60000);
+  TEST_ASSERT_TRUE(C->f_lockout_both);
+  TEST_ASSERT_EQUAL_UINT(m0 + 1, S.hw.m_rises); /* only the cut proof's edge */
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
+}
+/* qualified, retry delayed by another gate, then V_bus drops below V_LL
+ * again before the retry edge: a new full 10 s from the recovery */
+static void test_r5_3_second_drop_rearms_full_10s(void) {
+  sim_init(&S, true, false, true, CC_PROFILE_DIRECT);
+  q48_dip_in_proof();
+  const cc_ms_t t_ret = S.now;
+  TEST_ASSERT_TRUE(C->ll_wait);
+  const unsigned m0 = S.hw.m_rises;
+  C->gate.master_open = 1; /* model: another close gate delays the retry */
+  for (int i = 0; i < 200 && C->ll_wait; i++) sim_step(&S);
+  TEST_ASSERT_FALSE(C->ll_wait);
+  TEST_ASSERT_TRUE(S.now - t_ret >= CC_LL_RETRY_MS);
+  TEST_ASSERT_TRUE(C->ll_retry_pending);
+  sim_run_ms(&S, 3000);
+  TEST_ASSERT_EQUAL_UINT(m0, S.hw.m_rises);
+  S.w.v_bus = 16.0f; /* below V_LL, one step */
+  sim_step(&S);
+  TEST_ASSERT_TRUE(C->ll_wait);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_PROBE_RAW, 332));
+  S.w.v_bus = 30.0f;
+  C->gate.master_open = 0;
+  const cc_ms_t t_ok = S.now;
+  cc_ms_t t_rise = CC_NEVER;
+  for (int i = 0; i < 1200 && t_rise == CC_NEVER; i++) {
+    sim_step(&S);
+    if (S.hw.m_rises > m0) t_rise = S.now;
+  }
+  TEST_ASSERT_TRUE(t_rise != CC_NEVER);
+  TEST_ASSERT_TRUE(t_rise - t_ok >= CC_LL_RETRY_MS);
+  TEST_ASSERT_FALSE(C->ll_retry_pending);
+}
+/* ================================================================ */
 /* Q-FW-49 (lead ruling): PFB_OK is a HAL status bit; disagreement with the
  * measured level (Q-FW-52: the PFB threshold dead band) for > 100 ms is a
  * sensing-inconsistency fault (F_AC_INCONS, FAULT 63). Q-FW-52 stuck-low:
@@ -2327,6 +2539,8 @@ int main(void) {
   RUN_TEST(test_r4_f8_masked_r10_t7_lift_with_qual_break);
   RUN_TEST(test_r4_f8_masked_interrupted_never_lifts);
   RUN_TEST(test_q46_mask_mismatch_during_hold_installer_only);
+  RUN_TEST(test_r5_4_q46_torn_latch_write_reset);
+  RUN_TEST(test_r5_4_masked_hold_clean_reset_still_lifts);
   RUN_TEST(test_r3_f4_ac_fail_wall_sweep);
   RUN_TEST(test_r4_f2_slow_resume_terminal_never_hides_outcome);
   RUN_TEST(test_r3_f5_undriven_fan_status_fail);
@@ -2367,6 +2581,11 @@ int main(void) {
   RUN_TEST(test_q48_three_inconclusive_advisory);
   RUN_TEST(test_q48_failed_proof_resets_run);
   RUN_TEST(test_q48_erase_fail_e8);
+  RUN_TEST(test_r5_3_confirmed_dip_inconclusive);
+  RUN_TEST(test_r5_3_confirmed_dips_advisory);
+  RUN_TEST(test_r5_3_reset_in_dip_stays_interrupted);
+  RUN_TEST(test_r5_3_dip_hw_trip_not_overridden);
+  RUN_TEST(test_r5_3_second_drop_rearms_full_10s);
   RUN_TEST(test_q49_pfb_false_loss_incons);
   RUN_TEST(test_q52_xcheck_alone_no_latch);
   RUN_TEST(test_q49_real_loss_agrees);
