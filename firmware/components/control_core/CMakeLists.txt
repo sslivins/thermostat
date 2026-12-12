@@ -2,6 +2,7 @@
 # CMake static library for host tests. No board, pin or part lives here.
 set(CC_SRCS
   src/cc_sense.c
+  src/cc_pfb.c
   src/cc_persist.c
   src/cc_tables.c
   src/cc_lastgasp.c

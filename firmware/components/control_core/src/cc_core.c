@@ -362,7 +362,8 @@ void cc_core_init(cc_core_t *c, const cc_hal_t *hal, const cc_cfg_t *cfg, const 
   c->lost_at = c->ac_clear_since = c->low_since = c->xcheck_lost_since = CC_NEVER;
   c->acs_bad_since = c->pf_bad_since = CC_NEVER;
   c->ac_unconf_since = CC_NEVER;
-  c->pfb_dis_since = c->ll_ok_since = c->pfb_ret_since = CC_NEVER;
+  c->ll_ok_since = CC_NEVER;
+  cc_pfb_init(&c->pfb);
   c->unqual_since = c->qual_since = CC_NEVER;
   c->lg_kick_hold_at = CC_NEVER;
   c->last_window_t_start = CC_NEVER;
@@ -677,7 +678,7 @@ void cc_core_installer_clear(cc_core_t *c) {
   c->f_ac_incons = false; /* Q-FW-45: a reading still low starts a fresh hold */
   c->ac_unconf_since = CC_NEVER;
   c->ac_hold = false;
-  c->pfb_dis_since = CC_NEVER; /* Q-FW-49: a disagreement still present starts a fresh bound */
+  cc_pfb_clear(&c->pfb); /* Q-FW-49: a disagreement still present starts a fresh dwell */
   c->g_excl_fault = false;
   for (int i = 0; i < CC_NCH; i++) {
     cc_chan_t *h = &c->ch[i];
@@ -747,46 +748,8 @@ static void power_step(cc_core_t *c, const cc_in_t *in, cc_ms_t dt) {
     logev(c, CC_LOG_FAULT, 62, -1);
   }
   c->ac_hold = c->ac_unconf_since != CC_NEVER && !c->f_ac_incons;
-  /* Q-FW-49/51/52 (contract §11c HU12): PFB_OK disagrees with the measured
-   * peak level for > 100 ms: F_AC_INCONS. Q-FW-52: the level is the PFB
-   * threshold with a no-compare dead band (cc_types.h), not 16 VAC, so a
-   * deep sag above the band (AC_FAIL set, cross-check lost, PFB_OK = 1) is
-   * normal low line and goes through the LOST/hold path, not a latch. Only
-   * PFB_OK = 1 with peaks clearly below the band (stuck high) or PFB_OK = 0
-   * with peaks clearly above it (stuck low) counts. Only with both sources
-   * read this step; a failed read or no frame keeps the timer (no evidence).
-   * At AC return (both PFB_OK and the cross-check had read lost and one now
-   * reads present) the comparison is suspended until AC_OK re-qualifies
-   * (AC_FAIL read clear), for at most the PFB bound; after it the comparison
-   * resumes. A loss is never suspended, so a PFB_OK stuck high is caught at
-   * the next loss. */
-  if (c->power == CC_POWER_DC_INJECTED) {
-    c->pfb_dis_since = CC_NEVER;
-    c->pfb_ret_since = CC_NEVER;
-    c->pfb_both_lost = false;
-  } else if (in->status_ok && c->have_frame) {
-    const bool both_lost = pfb_lost && xcheck;
-    if (both_lost) {
-      c->pfb_ret_since = CC_NEVER;
-    } else if (c->pfb_both_lost) {
-      c->pfb_ret_since = c->now; /* the return edge */
-    }
-    c->pfb_both_lost = both_lost;
-    const bool pfb_dis = (st->pfb_ok && c->frame.pfb_lvl == CC_PFBL_BELOW) ||
-                         (!st->pfb_ok && c->frame.pfb_lvl == CC_PFBL_ABOVE);
-    if (c->pfb_ret_since != CC_NEVER &&
-        (!st->ac_fail || c->now - c->pfb_ret_since >= CC_PFB_RET_SUSPEND_MAX_MS))
-      c->pfb_ret_since = CC_NEVER;
-    if (pfb_dis && c->pfb_ret_since == CC_NEVER) {
-      if (c->pfb_dis_since == CC_NEVER) c->pfb_dis_since = c->now;
-    } else {
-      c->pfb_dis_since = CC_NEVER;
-    }
-  }
-  if (c->pfb_dis_since != CC_NEVER && !c->f_ac_incons && c->now - c->pfb_dis_since > CC_PFB_XCHECK_MAX_MS) {
-    c->f_ac_incons = true;
-    logev(c, CC_LOG_FAULT, 63, -1);
-  }
+  /* Q-FW-49/51/52: the PFB_OK cross-check runs on the 10 ms poll
+   * (cc_core_tick10 / cc_pfb), not here. */
   /* Detector cross-checks (E6). Q-FW-47 (lead ruling): while the Q-FW-45
    * hold runs, and after it latched F_AC_INCONS with the reading still low,
    * the low-reading clauses (V_AC < 15 V, cross-check lost, AC_FAIL clear)
@@ -2838,6 +2801,8 @@ static void step_checks(cc_core_t *c, const cc_in_t *in) {
   if (c->step_clean) c->last_clean_ms = c->now;
 }
 
+void cc_core_half(cc_core_t *c, const cc_half_t *h) { cc_pfb_half(&c->pfb, h, c->cfg.mains_hz); }
+
 void cc_core_tick10(cc_core_t *c, cc_ms_t now, float vsup_mean, bool vsup_valid) {
   cc_vring_push_at(&c->vring, now, vsup_mean, vsup_valid);
   if (c->lg_kick_hold_at != CC_NEVER && now >= c->lg_kick_hold_at) c->kick.withheld = true;
@@ -2845,12 +2810,23 @@ void cc_core_tick10(cc_core_t *c, cc_ms_t now, float vsup_mean, bool vsup_valid)
   const cc_ms_t since_rst = now - c->rst_ms; /* the kick window runs from reset release */
   /* Round 3 F1 (§1.3): "status byte read this tick" and "REQ read-back
    * matches" are made fresh at the kick itself, never taken from the cached
-   * last control step (up to 200 ms old). Only when a kick is due. */
+   * last control step (up to 200 ms old). Round 6 (HU12): the status byte
+   * is read at every 10 ms poll (the PFB_OK cross-check needs AC_FAIL and
+   * PFB_OK on the poll grid); the kick reuses this poll's read. */
+  cc_status_t st;
+  memset(&st, 0, sizeof(st));
+  const bool st_ok = c->hal->read_status && c->hal->read_status(c->hal->ctx, &st);
+  if (c->power == CC_POWER_DC_INJECTED) {
+    c->pfb.dis_since = CC_NEVER; /* bench supply: no AC to compare */
+  } else if (cc_pfb_poll(&c->pfb, now, c->cfg.mains_hz, st_ok, st.ac_fail, st.pfb_ok)) {
+    /* Q-FW-49/51/52: > 100 ms of supported disagreement outside the return
+     * suspension: F_AC_INCONS (E6 class; the master gate acts at the next
+     * step), FAULT 63 */
+    if (!c->f_ac_incons) logev(c, CC_LOG_FAULT, 63, -1);
+    c->f_ac_incons = true;
+  }
   bool kick_ok = false;
   if (cc_kick_due(&c->kick, since_rst) && cc_core_kick_checks_ok(c, now)) {
-    cc_status_t st;
-    memset(&st, 0, sizeof(st));
-    const bool st_ok = c->hal->read_status && c->hal->read_status(c->hal->ctx, &st);
     const bool no_ierr = !(c->ch[CC_W1].drv && c->ch[CC_Y1].drv) && !c->internal_err;
     kick_ok = st_ok && rb_all_ok(c) && no_ierr;
   }

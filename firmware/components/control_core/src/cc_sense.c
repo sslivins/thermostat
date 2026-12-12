@@ -90,6 +90,18 @@ bool cc_off_coverage(const float *phases, size_t n) {
   return true;
 }
 
+/* Every sample finite (the peak needs no e: a burst with v_RC = 0, a dead
+ * line, is a valid 0 V peak sample; round 6 / HU12: otherwise a lost line
+ * would never yield peak_ok halves and BELOW could never form). */
+static bool samples_finite(const cc_burst_t *b) {
+  if (!isfinite(b->v_r1) || !isfinite(b->v_r2) || !isfinite(b->v_c1) || !isfinite(b->v_c2) ||
+      !isfinite(b->phase_deg))
+    return false;
+  for (int t = 0; t < CC_NTERM; t++)
+    if (!isfinite(b->v_t[t])) return false;
+  return true;
+}
+
 void cc_half_classify(const cc_sense_cfg_t *cfg, const cc_burst_t *b, size_t n, float v_ac_rms, uint16_t mains_hz,
                       cc_ms_t t_end, cc_half_t *out) {
   memset(out, 0, sizeof(*out));
@@ -101,7 +113,7 @@ void cc_half_classify(const cc_sense_cfg_t *cfg, const cc_burst_t *b, size_t n, 
   float peak = 0.0f, peak_signed = 0.0f;
   unsigned npk = 0;
   for (size_t i = 0; i < n; i++) {
-    if (!burst_finite(&b[i]) || burst_step(cfg, &b[i], vpk_ref, mains_hz) || burst_rail(cfg, &b[i])) continue;
+    if (!samples_finite(&b[i]) || burst_step(cfg, &b[i], vpk_ref, mains_hz) || burst_rail(cfg, &b[i])) continue;
     npk++;
     const float v = burst_vrc_mid(&b[i]);
     if (fabsf(v) > peak) {
@@ -155,7 +167,6 @@ void cc_sense_init(cc_sense_t *s, uint16_t mains_hz, cc_ms_t now) {
   memset(s, 0, sizeof(*s));
   s->mains_hz = mains_hz;
   s->last_ac_ok_ms = now; /* the first 0.1 s after start is not a cross-check loss */
-  s->last_pfb_hi_ms = s->last_pfb_lo_ms = s->last_peak_ok_ms = CC_NEVER;
 }
 
 void cc_sense_push(cc_sense_t *s, const cc_half_t *h) {
@@ -172,20 +183,6 @@ void cc_sense_push(cc_sense_t *s, const cc_half_t *h) {
     if (s->f_sense_ref && s->ref_good_run >= CC_SENSE_REF_CLEAR_COUNT) s->f_sense_ref = false;
   }
   if (h->valid && h->peak_rc >= CC_V_AC_NO_AC * SQRT2) s->last_ac_ok_ms = h->t_end;
-  /* Q-FW-52: the PFB-level evidence */
-  if (h->peak_ok && isfinite(h->peak_rc)) {
-    s->last_peak_ok_ms = h->t_end;
-    if (h->peak_rc >= CC_PFB_BAND_LO_VPK) s->last_pfb_lo_ms = h->t_end;
-    if (h->peak_rc > CC_PFB_BAND_HI_VPK) s->last_pfb_hi_ms = h->t_end;
-  }
-}
-
-cc_pfb_lvl_t cc_sense_pfb_level(const cc_sense_t *s, cc_ms_t now) {
-  if (s->last_pfb_hi_ms != CC_NEVER && now - s->last_pfb_hi_ms <= CC_PFB_TW_MIN_MS) return CC_PFBL_ABOVE;
-  if (s->last_peak_ok_ms != CC_NEVER && now - s->last_peak_ok_ms <= CC_PFB_FALL_MAX_MS &&
-      (s->last_pfb_lo_ms == CC_NEVER || now - s->last_pfb_lo_ms > CC_PFB_FALL_MAX_MS))
-    return CC_PFBL_BELOW;
-  return CC_PFBL_NONE;
 }
 
 cc_ts_t cc_ts_from_pols(bool valid_pos, cc_pc_t pos, bool valid_neg, cc_pc_t neg, bool f_sense_ref) {
@@ -216,7 +213,6 @@ void cc_sense_frame(const cc_sense_t *s, cc_ms_t now, cc_sense_frame_t *f) {
   f->mains_hz = s->mains_hz;
   f->f_sense_ref = s->f_sense_ref;
   f->ac_xcheck_lost = (now - s->last_ac_ok_ms) > CC_AC_XCHECK_MS;
-  f->pfb_lvl = (uint8_t)cc_sense_pfb_level(s, now);
   f->complete = s->n >= CC_WIN_HALVES;
   const cc_ms_t half_ms = 500 / (cc_ms_t)(s->mains_hz ? s->mains_hz : 60);
   cc_ms_t oldest = now, newest = CC_NEVER;

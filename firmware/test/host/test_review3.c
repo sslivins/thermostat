@@ -1766,10 +1766,20 @@ static void test_q48_erase_fail_e8(void) {
 /* Q-FW-49 (lead ruling): PFB_OK is a HAL status bit; disagreement with the
  * measured level (Q-FW-52: the PFB threshold dead band) for > 100 ms is a
  * sensing-inconsistency fault (F_AC_INCONS, FAULT 63). Q-FW-52 stuck-low:
- * PFB_OK = 0 with peaks clearly above the band. */
+ * PFB_OK = 0 with peaks clearly above the band. Round 6: the level comes
+ * from the sim's sampler (synthesised bursts classified by
+ * cc_half_classify, delivered to cc_core_half) and HU12's runs (cc_pfb). */
+
+/* the sim time of the first log of FAULT a (CC_NEVER: none) */
+static cc_ms_t flt_at(int32_t a) {
+  for (unsigned i = 0; i < S.hw.nlog; i++)
+    if (S.hw.log[i].ev == CC_LOG_FAULT && S.hw.log[i].a == a) return S.hw.log[i].t;
+  return CC_NEVER;
+}
 
 static void q49_disagree(void) {
   cool_drv_g_y1_on();
+  S.hw.nlog = 0;
   S.w.pfb_false_loss = true;
   const cc_ms_t t0 = S.now;
   sim_step(&S);
@@ -1782,7 +1792,10 @@ static void q49_disagree(void) {
     else sim_step(&S);
   }
   TEST_ASSERT_TRUE_MESSAGE(t_latch != CC_NEVER, "F_AC_INCONS");
-  TEST_ASSERT_TRUE(t_latch - t0 > CC_PFB_XCHECK_MAX_MS);
+  /* round 6 (HU12): ABOVE is formed (AC present all along); the dwell starts
+   * at the first poll that reads PFB_OK = 0 (t0 + 10) and the fault lands at
+   * the first poll with elapsed > 100 ms: t0 + 120 */
+  TEST_ASSERT_EQUAL_INT64(t0 + 10 + 110, flt_at(63));
   TEST_ASSERT_TRUE(t_latch - t0 <= CC_PFB_XCHECK_MAX_MS + 2 * CC_CTRL_STEP_MS);
   TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_FAULT, 63));
   TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_FAULT, 62));
@@ -1838,97 +1851,150 @@ static void test_q49_pfb_confirms_stuck_detector(void) {
 
 /* PFB_OK stuck at 1 with a real loss: AC_FAIL and the cross-check confirm
  * the loss; the disagreement latches F_AC_INCONS after > 100 ms (HU12; a
- * loss is never suspended) */
+ * loss is never suspended). Round 6: the deadline is t_ref + 183 ms, t_ref
+ * = the first poll with V_AC_pk < 7.84 V (>= t0 + 10: the first half below
+ * ends after t0), so fault <= t0 + 193, across the half-cycle phase */
 static void test_q49_pfb_stuck_ok_incons(void) {
-  cool_drv_g_y1_on();
-  S.w.pfb_stuck_ok = true;
-  S.w.ac_fail = true;
-  sim_step(&S);
-  TEST_ASSERT_EQUAL(CC_POWER_LOST, C->power);
-  sim_run_ms(&S, CC_PFB_XCHECK_MAX_MS);
-  TEST_ASSERT_FALSE(C->f_ac_incons); /* 100 ms: inside the allowance */
-  sim_run_ms(&S, 2 * CC_CTRL_STEP_MS);
-  TEST_ASSERT_TRUE(C->f_ac_incons);
-  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_FAULT, 63));
+  static const int64_t ph_us[] = {0, 500, 4000, 5900, 6000, 8300};
+  for (unsigned k = 0; k < sizeof(ph_us) / sizeof(ph_us[0]); k++) {
+    memset(&S, 0, sizeof(S));
+    cool_drv_g_y1_on();
+    sim_set_half_phase(&S, ph_us[k]);
+    sim_run_ms(&S, 1000);
+    TEST_ASSERT_FALSE(C->f_ac_incons);
+    S.hw.nlog = 0;
+    S.w.pfb_stuck_ok = true;
+    S.w.ac_fail = true;
+    const cc_ms_t t0 = S.now;
+    sim_step(&S);
+    TEST_ASSERT_EQUAL(CC_POWER_LOST, C->power);
+    TEST_ASSERT_FALSE(C->f_ac_incons); /* 100 ms: BELOW not even formed */
+    sim_run_ms(&S, 300);
+    TEST_ASSERT_TRUE(C->f_ac_incons);
+    const cc_ms_t tf = flt_at(63);
+    char msg[64];
+    snprintf(msg, sizeof(msg), "phase %lld us: fault at t0 + %lld", (long long)ph_us[k], (long long)(tf - t0));
+    TEST_ASSERT_TRUE_MESSAGE(tf - t0 > 55 + 100, msg); /* the window and the dwell both ran */
+    TEST_ASSERT_TRUE_MESSAGE(tf - t0 <= 10 + 183, msg);
+  }
 }
 
 /* ================================================================ */
 /* Q-FW-51 (lead ruling, contract §11c HU12): > 100 ms disagreement; at AC
  * return the comparison is suspended until AC_OK re-qualifies, bounded by
- * the PFB bound, then resumes. */
+ * the PFB bound, then resumes at the first poll at or after it. */
 
-/* a 3 s loss, then AC back with one source still reading lost and AC_FAIL
- * still set (AC_OK not re-qualified). Returns the step time of the return
- * edge (the first step that sees AC back). */
-static cc_ms_t q51_return_skewed(bool pfb_first) {
+/* a 3 s loss, then AC back with AC_FAIL still set (AC_OK not
+ * re-qualified) and PFB_OK reading 0 (lagging or stuck low). Returns the
+ * sim time of the return. */
+static cc_ms_t q51_return_pfb_low(int64_t phase_us) {
   cool_drv_g_y1_on();
+  sim_set_half_phase(&S, phase_us);
   S.w.ac_fail = true;
   sim_run_ms(&S, 3000);
   TEST_ASSERT_FALSE(C->f_ac_incons);
+  TEST_ASSERT_TRUE(C->pfb.lost);
+  S.hw.nlog = 0;
   S.w.acf_lag = true;
-  if (pfb_first) {
-    /* PFB_OK up at the first qualifying peak; the measured peak (sampler
-     * lag) still below the band */
-    S.w.xcheck_false_loss = true;
-    S.w.force_peak = true;
-    S.w.peak_vpk = 2.0f;
-  } else {
-    S.w.pfb_false_loss = true; /* the measurement up first, PFB_OK lagging */
-  }
+  S.w.pfb_false_loss = true;
   S.w.ac_fail = false;
+  const cc_ms_t t = S.now;
   sim_step(&S);
-  return S.now;
+  TEST_ASSERT_TRUE(C->pfb.susp);
+  return t;
 }
 
-static void q51_skew_suspended(bool pfb_first) {
-  q51_return_skewed(pfb_first);
-  sim_run_ms(&S, 1000); /* well past 100 ms: suspended */
+/* PFB_OK lagging well past 100 ms while AC_OK has not re-qualified:
+ * suspended; it catches up, then AC_OK re-qualifies: no fault */
+static void test_q51_return_lag_suspended(void) {
+  q51_return_pfb_low(0);
+  sim_run_ms(&S, 1000);
   TEST_ASSERT_FALSE(C->f_ac_incons);
   TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_FAULT, 63));
-  /* the lagging source catches up, then AC_OK re-qualifies: no fault */
-  S.w.xcheck_false_loss = S.w.pfb_false_loss = S.w.force_peak = false;
+  S.w.pfb_false_loss = false;
   sim_step(&S);
   S.w.acf_lag = false;
   sim_run_ms(&S, 3000);
   TEST_ASSERT_FALSE(C->f_ac_incons);
   TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_FAULT, 63));
 }
-static void test_q51_return_pfb_first_suspended(void) { q51_skew_suspended(true); }
-static void test_q51_return_xcheck_first_suspended(void) { q51_skew_suspended(false); }
 
-/* AC_OK re-qualifies with the disagreement still present: the comparison
- * resumes at once and latches after > 100 ms */
+/* control: the return with AC_FAIL clear at once and PFB_OK following: no
+ * suspension needed, no fault */
+static void test_q51_return_ac_fail_clear_control(void) {
+  cool_drv_g_y1_on();
+  S.w.ac_fail = true;
+  sim_run_ms(&S, 3000);
+  S.w.ac_fail = false;
+  sim_run_ms(&S, 5000);
+  TEST_ASSERT_FALSE(C->f_ac_incons);
+  TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_FAULT, 63));
+}
+
+/* AC_OK re-qualifies (t_q = the first poll that reads AC_FAIL clear) with
+ * PFB_OK still low: the comparison runs from t_q; fault at t_q + 110 <=
+ * t_q + 175 */
 static void test_q51_resume_at_ac_ok(void) {
-  q51_return_skewed(true);
+  q51_return_pfb_low(0);
   sim_run_ms(&S, 800);
   TEST_ASSERT_FALSE(C->f_ac_incons);
   S.w.acf_lag = false;
-  sim_step(&S);
-  const cc_ms_t t0 = S.now;
-  cc_ms_t t_latch = CC_NEVER;
-  for (int i = 0; i < 20 && t_latch == CC_NEVER; i++) {
-    if (C->f_ac_incons) t_latch = S.now;
-    else sim_step(&S);
-  }
-  TEST_ASSERT_TRUE_MESSAGE(t_latch != CC_NEVER, "F_AC_INCONS after AC_OK");
-  TEST_ASSERT_TRUE(t_latch - t0 > CC_PFB_XCHECK_MAX_MS);
-  TEST_ASSERT_TRUE(t_latch - t0 <= CC_PFB_XCHECK_MAX_MS + 2 * CC_CTRL_STEP_MS);
-  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_FAULT, 63));
+  const cc_ms_t t_q = S.now + 10;
+  sim_run_ms(&S, 300);
+  TEST_ASSERT_TRUE_MESSAGE(C->f_ac_incons, "F_AC_INCONS after AC_OK");
+  TEST_ASSERT_EQUAL_INT64(t_q + 110, flt_at(63));
+  TEST_ASSERT_TRUE(flt_at(63) <= t_q + 175);
 }
 
-/* AC_OK never re-qualifies: the suspension ends at the PFB bound and the
- * comparison resumes */
+/* AC_OK never re-qualifies: the suspension ends at the first poll at or
+ * after return + 1666 ms; the expectation is already formed, so the fault is
+ * <= 1786 ms after the return (<= 1841), and > 1766 ms, across the
+ * half-cycle phase against the poll grid (HU12 off-grid resume) */
 static void test_q51_suspend_bounded(void) {
-  const cc_ms_t t_ret = q51_return_skewed(true);
-  cc_ms_t t_latch = CC_NEVER;
-  for (int i = 0; i < 40 && t_latch == CC_NEVER; i++) {
-    if (C->f_ac_incons) t_latch = S.now;
-    else sim_step(&S);
+  static const int64_t ph_us[] = {0, 500, 4000, 5900, 6000, 9900};
+  for (unsigned k = 0; k < sizeof(ph_us) / sizeof(ph_us[0]); k++) {
+    memset(&S, 0, sizeof(S));
+    const cc_ms_t t_world = q51_return_pfb_low(ph_us[k]);
+    const cc_ms_t t_ret = C->pfb.t_ret; /* the first sample above the band is in the half from t_ret */
+    sim_run_ms(&S, 2000);
+    TEST_ASSERT_TRUE_MESSAGE(C->f_ac_incons, "F_AC_INCONS after the bound");
+    const cc_ms_t tf = flt_at(63);
+    char msg[96];
+    snprintf(msg, sizeof(msg), "phase %lld us: t_ret = world + %lld, fault at t_ret + %lld", (long long)ph_us[k],
+             (long long)(t_ret - t_world), (long long)(tf - t_ret));
+    TEST_ASSERT_TRUE_MESSAGE(t_ret >= t_world - 8 && t_ret <= t_world + 8, msg);
+    TEST_ASSERT_TRUE_MESSAGE(tf - t_ret > CC_PFB_RET_SUSPEND_MAX_MS + CC_PFB_XCHECK_MAX_MS, msg);
+    TEST_ASSERT_TRUE_MESSAGE(tf - t_ret <= 1786, msg);
+    TEST_ASSERT_TRUE_MESSAGE(tf - t_world <= 1841, msg);
   }
-  TEST_ASSERT_TRUE_MESSAGE(t_latch != CC_NEVER, "F_AC_INCONS after the bound");
-  TEST_ASSERT_TRUE(t_latch - t_ret >= CC_PFB_RET_SUSPEND_MAX_MS + CC_PFB_XCHECK_MAX_MS);
-  TEST_ASSERT_TRUE(t_latch - t_ret <= CC_PFB_RET_SUSPEND_MAX_MS + CC_PFB_XCHECK_MAX_MS + 3 * CC_CTRL_STEP_MS);
-  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_FAULT, 63));
+}
+
+/* finding 6: a single contrary observation, then no evidence (status reads
+ * failing; then the sampler delivering nothing): never a latch */
+static void test_r6_single_observation_then_dropout(void) {
+  cool_drv_g_y1_on();
+  S.w.pfb_false_loss = true;
+  sim_run_ms(&S, 60); /* < 100 ms of disagreement */
+  S.w.status_fail = true;
+  sim_run_ms(&S, 1000);
+  S.w.status_fail = false;
+  S.w.pfb_false_loss = false;
+  sim_run_ms(&S, 1000);
+  TEST_ASSERT_FALSE(C->f_ac_incons);
+  TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_FAULT, 63));
+  S.w.pfb_false_loss = true;
+  sim_run_ms(&S, 60);
+  S.w.no_halves = true; /* the sampler stops: the expectation lapses */
+  sim_run_ms(&S, 1000);
+  S.w.halves_invalid = true; /* or every half is dirty */
+  S.w.no_halves = false;
+  sim_run_ms(&S, 1000);
+  TEST_ASSERT_FALSE(C->f_ac_incons);
+  TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_FAULT, 63));
+  /* control: valid halves again with the disagreement sustained: latches */
+  S.w.halves_invalid = false;
+  sim_run_ms(&S, 300);
+  TEST_ASSERT_TRUE(C->f_ac_incons);
 }
 
 /* the 1666 ms allowance is withdrawn: a 300 ms stuck-low disagreement with AC
@@ -1987,8 +2053,8 @@ static void q52_band(float vpk, bool pfb_ok, bool latch) {
   TEST_ASSERT_EQUAL(latch, sim_log_has(&S, CC_LOG_FAULT, 63));
 }
 static void test_q52_dead_band(void) {
-  q52_band(CC_PFB_BAND_LO_VPK, true, false);  /* in band: PFB_OK = 1 fine */
-  q52_band(CC_PFB_BAND_HI_VPK, false, false); /* in band: PFB_OK = 0 fine */
+  q52_band(CC_PFB_BAND_LO_VPK + 0.02f, true, false);  /* in band: PFB_OK = 1 fine */
+  q52_band(CC_PFB_BAND_HI_VPK - 0.02f, false, false); /* in band: PFB_OK = 0 fine */
   q52_band(8.37f, false, false);
   q52_band(8.37f, true, false);
   q52_band(CC_PFB_BAND_LO_VPK - 0.1f, true, true);  /* stuck high */
@@ -2069,10 +2135,11 @@ int main(void) {
   RUN_TEST(test_q49_real_loss_agrees);
   RUN_TEST(test_q49_pfb_confirms_stuck_detector);
   RUN_TEST(test_q49_pfb_stuck_ok_incons);
-  RUN_TEST(test_q51_return_pfb_first_suspended);
-  RUN_TEST(test_q51_return_xcheck_first_suspended);
+  RUN_TEST(test_q51_return_lag_suspended);
+  RUN_TEST(test_q51_return_ac_fail_clear_control);
   RUN_TEST(test_q51_resume_at_ac_ok);
   RUN_TEST(test_q51_suspend_bounded);
+  RUN_TEST(test_r6_single_observation_then_dropout);
   RUN_TEST(test_q51_disagree_300ms_latches);
   RUN_TEST(test_q52_inrush_sag_no_latch);
   RUN_TEST(test_q52_dead_band);

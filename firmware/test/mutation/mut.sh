@@ -594,13 +594,7 @@ run M_q48_pass_keeps_advisory killed cc_core.c \
   test_review3
 # Q-FW-49: PFB_OK is a loss source; disagreement with the cross-check is F_AC_INCONS
 run M_q49_pfb_not_loss killed cc_core.c \
-  's#c->ac_loss = (in->status_ok \&\& st->ac_fail) || pfb_lost || xcheck;#c->ac_loss = (in->status_ok \&\& st->ac_fail) || xcheck;#' \
-  test_review3
-run M_q49_never_latch killed cc_core.c \
-  's#c->now - c->pfb_dis_since > CC_PFB_XCHECK_MAX_MS#c->now - c->pfb_dis_since > 100 * CC_PFB_XCHECK_MAX_MS#' \
-  test_review3
-run M_q49_latch_inside_bound killed cc_core.c \
-  's#c->now - c->pfb_dis_since > CC_PFB_XCHECK_MAX_MS#c->now - c->pfb_dis_since > CC_PFB_XCHECK_MAX_MS - 200#' \
+  's#const bool pfb_lost = in->status_ok \&\& !st->pfb_ok;#const bool pfb_lost = false;#' \
   test_review3
 run M_q49_hold_timer_acf_only killed cc_core.c \
   's#if (in->status_ok \&\& (st->ac_fail || !st->pfb_ok)) c->acf_accum_ms += dt;#if (in->status_ok \&\& st->ac_fail) c->acf_accum_ms += dt;#' \
@@ -609,47 +603,74 @@ run M_q49_hold_timer_acf_only killed cc_core.c \
 run M_q51_limit_1666 killed ../include/cc/cc_types.h \
   's#^\#define CC_PFB_XCHECK_MAX_MS 100#\#define CC_PFB_XCHECK_MAX_MS CC_AC_UNCONF_MAX_MS#' \
   test_review3
-run M_q51_no_return_suspend killed cc_core.c \
-  's#if (pfb_dis \&\& c->pfb_ret_since == CC_NEVER) {#if (pfb_dis) {#' \
-  test_review3
-run M_q51_suspend_ignores_ac_ok killed cc_core.c \
-  's#(!st->ac_fail || c->now - c->pfb_ret_since >= CC_PFB_RET_SUSPEND_MAX_MS))#(c->now - c->pfb_ret_since >= CC_PFB_RET_SUSPEND_MAX_MS))#' \
-  test_review3
-run M_q51_suspend_unbounded killed cc_core.c \
-  's#(!st->ac_fail || c->now - c->pfb_ret_since >= CC_PFB_RET_SUSPEND_MAX_MS))#(!st->ac_fail))#' \
-  test_review3
-run M_q51_suspend_whole_loss killed cc_core.c \
-  's#if (pfb_dis \&\& c->pfb_ret_since == CC_NEVER) {#if (pfb_dis \&\& c->pfb_ret_since == CC_NEVER \&\& !st->ac_fail) {#' \
-  test_review3
-
-# Q-FW-52: PFB_OK vs the measured peak at the PFB threshold dead band
-run M_q52_compare_xcheck killed cc_core.c \
-  's#if (pfb_dis \&\& c->pfb_ret_since == CC_NEVER) {#if (((void)pfb_dis, pfb_lost != xcheck) \&\& c->pfb_ret_since == CC_NEVER) {#' \
-  test_review3
-run M_q52_stuck_high_ignored killed cc_core.c \
-  's#const bool pfb_dis = (st->pfb_ok \&\& c->frame.pfb_lvl == CC_PFBL_BELOW) ||#const bool pfb_dis = false ||#' \
-  test_review3
-run M_q52_stuck_low_ignored killed cc_core.c \
-  's#(!st->pfb_ok \&\& c->frame.pfb_lvl == CC_PFBL_ABOVE);#false;#' \
-  test_review3
 run M_q52_band_hi_collapsed killed ../include/cc/cc_types.h \
   's#^\#define CC_PFB_BAND_HI_VPK 10.31f#\#define CC_PFB_BAND_HI_VPK 7.84f#' \
   test_review3 test_sense_render
 run M_q52_band_lo_collapsed killed ../include/cc/cc_types.h \
   's#^\#define CC_PFB_BAND_LO_VPK 7.84f#\#define CC_PFB_BAND_LO_VPK 10.31f#' \
   test_review3 test_sense_render
-run M_q52_tw_window killed cc_sense.c \
-  's#now - s->last_pfb_hi_ms <= CC_PFB_TW_MIN_MS#now - s->last_pfb_hi_ms <= CC_PFB_FALL_MAX_MS#' \
+
+# Round 6 (#5, #6; HU12, contract §11c @ 6fe96ee): the PFB_OK monitor (cc_pfb.c)
+run M_r6_pfb_above_window_short killed ../include/cc/cc_pfb.h \
+  's#^\#define CC_PFB_ABOVE_RUN_MS 55 #\#define CC_PFB_ABOVE_RUN_MS 30 #' \
   test_sense_render
-run M_q52_below_early killed cc_sense.c \
-  's#now - s->last_pfb_lo_ms > CC_PFB_FALL_MAX_MS)#now - s->last_pfb_lo_ms > CC_PFB_TW_MIN_MS)#' \
+run M_r6_pfb_below_window_short killed ../include/cc/cc_pfb.h \
+  's#^\#define CC_PFB_BELOW_RUN_MS 63 #\#define CC_PFB_BELOW_RUN_MS 30 #' \
+  test_sense_render test_review3
+run M_r6_pfb_inband_no_reset killed cc_pfb.c \
+  '/^    default:$/,/break;/ s#^      runs_reset(p);$#      (void)0;#' \
   test_sense_render
-run M_q52_below_no_sampler_check killed cc_sense.c \
-  's#if (s->last_peak_ok_ms != CC_NEVER \&\& now - s->last_peak_ok_ms <= CC_PFB_FALL_MAX_MS \&\&#if (s->last_peak_ok_ms != CC_NEVER \&\&#' \
+run M_r6_pfb_peak_ok_ignored killed cc_pfb.c \
+  's#if (!h->peak_ok || !isfinite(h->peak_rc)) {#if (!isfinite(h->peak_rc)) {#' \
   test_sense_render
-run M_q52_peak_ok_ignored killed cc_sense.c \
-  's#if (h->peak_ok \&\& isfinite(h->peak_rc)) {#if (isfinite(h->peak_rc)) {#' \
+run M_r6_pfb_gap_no_reset killed cc_pfb.c \
+  's#if (h->t_end - p->last_half > cc_pfb_gap_max_ms(hz)) runs_reset(p);#(void)0;#' \
   test_sense_render
+run M_r6_pfb_out_of_order_kept killed cc_pfb.c \
+  's#^      runs_reset(p); /\* out of order#      (void)0; /* out of order#' \
+  test_sense_render
+run M_r6_pfb_never_stale killed cc_pfb.c \
+  's#|| now - p->last_half > cc_pfb_stale_ms(hz))#|| ((void)hz, 0))#' \
+  test_sense_render test_review3
+run M_r6_pfb_missed_poll_kept killed cc_pfb.c \
+  's#if (missed || !st_ok) p->dis_since = CC_NEVER;#if ((void)missed, !st_ok) p->dis_since = CC_NEVER;#' \
+  test_sense_render
+run M_r6_pfb_status_fail_kept killed cc_pfb.c \
+  's#if (missed || !st_ok) p->dis_since = CC_NEVER;#if (missed) p->dis_since = CC_NEVER;#' \
+  test_sense_render test_review3
+run M_r6_pfb_agree_no_reset killed cc_pfb.c \
+  's#^    p->dis_since = CC_NEVER;$#    (void)0;#' \
+  test_sense_render
+run M_r6_pfb_latch_late killed cc_pfb.c \
+  's#if (now - p->dis_since > CC_PFB_XCHECK_MAX_MS) {#if (now - p->dis_since > CC_PFB_RET_SUSPEND_MAX_MS) {#' \
+  test_sense_render test_review3
+run M_r6_pfb_latch_early killed cc_pfb.c \
+  's#if (now - p->dis_since > CC_PFB_XCHECK_MAX_MS) {#if (now - p->dis_since > CC_PFB_XCHECK_MAX_MS - 20) {#' \
+  test_sense_render test_review3
+run M_r6_pfb_no_suspend killed cc_pfb.c \
+  's#^        p->susp = true;$#        p->susp = false;#' \
+  test_sense_render test_review3
+run M_r6_pfb_suspend_ignores_ac_ok killed cc_pfb.c \
+  's#(e == CC_PFBL_BELOW || !ac_fail || now - p->t_ret#(e == CC_PFBL_BELOW || now - p->t_ret#' \
+  test_sense_render test_review3
+run M_r6_pfb_suspend_unbounded killed cc_pfb.c \
+  's#|| now - p->t_ret >= CC_PFB_RET_SUSPEND_MAX_MS))#))#' \
+  test_sense_render test_review3
+run M_r6_pfb_loss_suspended killed cc_pfb.c \
+  's#if (p->susp \&\& (e == CC_PFBL_BELOW || !ac_fail#if (p->susp \&\& (!ac_fail#' \
+  test_sense_render
+run M_r6_pfb_sag_is_loss killed cc_pfb.c \
+  's#(ac_fail \&\& !pfb_ok \&\& e != CC_PFBL_ABOVE)#(ac_fail \&\& e != CC_PFBL_ABOVE)#' \
+  test_sense_render
+run M_r6_pfb_t_ret_at_end killed cc_pfb.c \
+  's#^        p->t_ret = t0;$#        p->t_ret = h->t_end;#' \
+  test_sense_render
+run M_r6_core_half_dropped killed cc_core.c \
+  's#{ cc_pfb_half(\&c->pfb, h, c->cfg.mains_hz); }#{ (void)c; (void)h; }#' \
+  test_review3
+run M_r6_dead_line_no_peak killed cc_sense.c \
+  's#if (!samples_finite(\&b\[i\]) || burst_step#if (!samples_finite(\&b[i]) || !isfinite(cc_burst_e(\&b[i], CC_T_W1, NULL, NULL)) || burst_step#' \
+  test_sense_render test_review3
 
 # #5: the ambiguous-check ceiling moved past 2.3 s (a resolving window at 2.31-2.4 s would give a verdict)
 run M_r4_f5_amb_ceiling_late killed cc_core.c \

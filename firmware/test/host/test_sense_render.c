@@ -183,58 +183,331 @@ static void test_ac_xcheck(void) {
   TEST_ASSERT_TRUE(f.ac_xcheck_lost);
 }
 
-/* Q-FW-52: the measured peak against the PFB threshold dead band */
-static void pfb_half(cc_sense_t *s, float vpk, cc_ms_t t_end, bool ok) {
+/* ---- PFB_OK cross-check monitor (round 6: HU12 qualification, dwell,
+ * suspension; cc_pfb) ---- */
+static void ph(cc_pfb_t *p, float vpk, cc_ms_t t_end, bool ok) {
   cc_half_t h;
   memset(&h, 0, sizeof(h));
   h.peak_rc = vpk;
   h.peak_ok = ok;
   h.t_end = t_end;
-  cc_sense_push(s, &h);
+  cc_pfb_half(p, &h, 60);
 }
-static void test_pfb_level(void) {
-  cc_sense_t s;
-  cc_sense_init(&s, 60, 0);
-  TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_sense_pfb_level(&s, 0)); /* no evidence at start */
-  /* the band: [7.84, 10.31] V pk (contract §11a/HU12) */
+/* n halves 8 ms apart ending at *t + 8, *t + 16, ... */
+static void ph_run(cc_pfb_t *p, float vpk, int n, cc_ms_t *t) {
+  for (int i = 0; i < n; i++) ph(p, vpk, *t += 8, true);
+}
+
+static void test_pfb_band_and_classify(void) {
+  /* the band: [7.84, 10.31] V pk (contract §11a/§11c HU12) */
   TEST_ASSERT_TRUE(CC_PFB_BAND_LO_VPK == 7.84f && CC_PFB_BAND_HI_VPK == 10.31f);
   TEST_ASSERT_EQUAL(CC_PFBL_ABOVE, cc_pfb_level_of_peak(10.32f));
   TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_pfb_level_of_peak(10.31f));
   TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_pfb_level_of_peak(8.37f));
   TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_pfb_level_of_peak(7.84f));
   TEST_ASSERT_EQUAL(CC_PFBL_BELOW, cc_pfb_level_of_peak(7.83f));
-  /* a peak above the band: ABOVE for CC_PFB_TW_MIN_MS, then no longer */
-  pfb_half(&s, 14.1f, 100, true);
-  TEST_ASSERT_EQUAL(CC_PFBL_ABOVE, cc_sense_pfb_level(&s, 100 + CC_PFB_TW_MIN_MS));
-  TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_sense_pfb_level(&s, 100 + CC_PFB_TW_MIN_MS + 1));
-  /* a peak_ok = false half-cycle is no evidence either way */
-  pfb_half(&s, 30.0f, 140, false);
-  TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_sense_pfb_level(&s, 140));
-  /* in-band peaks keep the level at NONE (no compare) */
-  cc_ms_t t = 140;
-  for (int i = 0; i < 20; i++) pfb_half(&s, 9.0f, t += 8, true);
-  TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_sense_pfb_level(&s, t));
-  /* peaks below the band: BELOW only once no peak >= LO for > 63 ms */
-  const cc_ms_t t_lo = t;
-  for (int i = 0; i < 7; i++) pfb_half(&s, 1.0f, t += 8, true); /* to t_lo + 56 */
-  TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_sense_pfb_level(&s, t_lo + CC_PFB_TW_MIN_MS + 1));
-  TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_sense_pfb_level(&s, t_lo + CC_PFB_FALL_MAX_MS));
-  pfb_half(&s, 1.0f, t = t_lo + CC_PFB_FALL_MAX_MS + 1, true);
-  TEST_ASSERT_EQUAL(CC_PFBL_BELOW, cc_sense_pfb_level(&s, t));
-  /* 8.0 V pk (in band, below the 8.37 V lowest threshold) resets BELOW */
-  pfb_half(&s, 8.0f, t += 8, true);
-  TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_sense_pfb_level(&s, t));
-  for (int i = 0; i < 9; i++) pfb_half(&s, 1.0f, t += 8, true);
-  TEST_ASSERT_EQUAL(CC_PFBL_BELOW, cc_sense_pfb_level(&s, t));
-  /* the sampler stops: no evidence after 63 ms without a peak_ok half */
-  const cc_ms_t t_stop = t;
-  TEST_ASSERT_EQUAL(CC_PFBL_BELOW, cc_sense_pfb_level(&s, t_stop + CC_PFB_FALL_MAX_MS));
-  TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_sense_pfb_level(&s, t_stop + CC_PFB_FALL_MAX_MS + 1));
-  /* half_classify sets peak_ok from the clean bursts */
+  TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_pfb_level_of_peak(NAN));
+  /* half_classify: clean bursts give peak_ok; a dead line (0 V bursts, v_RC
+   * = 0 so e is undefined) is still a valid 0 V peak, else BELOW could never
+   * form at a real loss */
   const kind_t k[CC_NTERM] = {K_OFF, K_OFF, K_OFF, K_OPEN};
   cc_half_t h;
   make_half(&h, true, k, 33.9f, 1000, 24.0f);
   TEST_ASSERT_TRUE(h.peak_ok);
+  make_half(&h, true, k, 0.0f, 1000, 24.0f);
+  TEST_ASSERT_TRUE(h.peak_ok);
+  TEST_ASSERT_TRUE(h.peak_rc < 0.01f);
+  TEST_ASSERT_FALSE(h.valid); /* no terminal evidence, but the peak stands */
+  /* rail bursts are no peak evidence */
+  cc_burst_t rb[12];
+  memset(rb, 0, sizeof(rb));
+  for (int i = 0; i < 12; i++) {
+    rb[i].v_r1 = rb[i].v_r2 = SCFG.fs_hi;
+    rb[i].phase_deg = 15.0f + 13.6f * (float)i;
+  }
+  cc_half_t hb;
+  cc_half_classify(&SCFG, rb, 12, 24.0f, 60, 1000, &hb);
+  TEST_ASSERT_FALSE(hb.peak_ok);
+}
+
+static void test_pfb_runs(void) {
+  cc_pfb_t p;
+  cc_pfb_init(&p);
+  TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_pfb_expect(&p, 0, 60)); /* cold start: no evidence */
+  /* ABOVE: >= 55 ms from the first half's start (t_end - 8). Halves end
+   * at 108..: 6 halves span 48 ms (no), 7 span 56 ms (yes) */
+  cc_ms_t t = 100;
+  ph_run(&p, 33.9f, 6, &t);
+  TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_pfb_expect(&p, t, 60));
+  ph_run(&p, 33.9f, 1, &t);
+  TEST_ASSERT_EQUAL(CC_PFBL_ABOVE, cc_pfb_expect(&p, t, 60));
+  /* stale: one half period + one poll after the last half, then NONE */
+  TEST_ASSERT_EQUAL(CC_PFBL_ABOVE, cc_pfb_expect(&p, t + cc_pfb_stale_ms(60), 60));
+  TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_pfb_expect(&p, t + cc_pfb_stale_ms(60) + 1, 60));
+  /* BELOW: >= 63 ms: 7 halves span 56 ms (no), 8 span 64 ms (yes) */
+  ph_run(&p, 1.0f, 7, &t);
+  TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_pfb_expect(&p, t, 60));
+  ph_run(&p, 1.0f, 1, &t);
+  TEST_ASSERT_EQUAL(CC_PFBL_BELOW, cc_pfb_expect(&p, t, 60));
+  /* an in-band half (8.0 V: below the 8.37 V lowest threshold) breaks it */
+  ph(&p, 8.0f, t += 8, true);
+  TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_pfb_expect(&p, t, 60));
+  ph_run(&p, 1.0f, 7, &t);
+  TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_pfb_expect(&p, t, 60));
+  /* an isolated peak above (one half) never forms ABOVE; it breaks BELOW */
+  ph(&p, 33.9f, t += 8, true);
+  ph(&p, 9.0f, t += 8, true);
+  TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_pfb_expect(&p, t, 60));
+  /* alternating above / in band: never */
+  for (int i = 0; i < 40; i++) ph(&p, (i & 1) ? 9.0f : 33.9f, t += 8, true);
+  TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_pfb_expect(&p, t, 60));
+  /* invalid half (peak_ok = 0) inside a run resets it */
+  ph_run(&p, 33.9f, 6, &t);
+  ph(&p, 33.9f, t += 8, false);
+  ph_run(&p, 33.9f, 6, &t);
+  TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_pfb_expect(&p, t, 60));
+  ph_run(&p, 33.9f, 1, &t);
+  TEST_ASSERT_EQUAL(CC_PFBL_ABOVE, cc_pfb_expect(&p, t, 60));
+  /* a non-finite peak resets */
+  ph(&p, NAN, t += 8, true);
+  ph_run(&p, 33.9f, 6, &t);
+  TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_pfb_expect(&p, t, 60));
+  /* a missing half (gap 16 ms > 12) resets: the run restarts at that half */
+  ph_run(&p, 33.9f, 3, &t);
+  t += 8; /* one half lost */
+  ph_run(&p, 33.9f, 6, &t);
+  TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_pfb_expect(&p, t, 60));
+  ph_run(&p, 33.9f, 1, &t);
+  TEST_ASSERT_EQUAL(CC_PFBL_ABOVE, cc_pfb_expect(&p, t, 60));
+  /* an out-of-order (or repeated) half resets and is ignored */
+  ph(&p, 33.9f, t, true);
+  TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_pfb_expect(&p, t, 60));
+  ph_run(&p, 33.9f, 6, &t);
+  TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_pfb_expect(&p, t, 60));
+  /* the real 60 Hz grid (8.33 ms): ABOVE at the 7th half */
+  cc_pfb_init(&p);
+  int64_t us = 5000000;
+  for (int i = 1; i <= 7; i++) {
+    us += 8333;
+    ph(&p, 33.9f, us / 1000, true);
+    TEST_ASSERT_EQUAL(i == 7 ? CC_PFBL_ABOVE : CC_PFBL_NONE, cc_pfb_expect(&p, us / 1000, 60));
+  }
+}
+
+/* a 1 ms timeline: halves every 8 ms at vpk, polls every 10 ms */
+typedef struct {
+  cc_pfb_t p;
+  cc_ms_t t, next_half, next_poll;
+  float vpk;
+  bool ac_fail, pfb_ok, st_ok, halves;
+  cc_ms_t fault_at;
+} pl_t;
+static void pl_init(pl_t *l) {
+  memset(l, 0, sizeof(*l));
+  cc_pfb_init(&l->p);
+  l->t = 0;
+  l->next_half = 8;
+  l->next_poll = 10;
+  l->st_ok = l->halves = true;
+  l->fault_at = CC_NEVER;
+}
+static void pl_run(pl_t *l, cc_ms_t ms) {
+  const cc_ms_t end = l->t + ms;
+  while (l->t < end) {
+    l->t++;
+    if (l->t == l->next_half) {
+      if (l->halves) ph(&l->p, l->vpk, l->t, true);
+      l->next_half += 8;
+    }
+    if (l->t == l->next_poll) {
+      if (cc_pfb_poll(&l->p, l->t, 60, l->st_ok, l->ac_fail, l->pfb_ok)) l->fault_at = l->t;
+      l->next_poll += 10;
+    }
+  }
+}
+
+static void test_pfb_dwell(void) {
+  pl_t l;
+  /* stuck low with AC present: ABOVE at 56 (polled at 60) disagrees with
+   * PFB_OK = 0; the dwell starts at 60 and the fault lands at 170 */
+  pl_init(&l);
+  l.vpk = 33.9f;
+  pl_run(&l, 169);
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, l.fault_at);
+  pl_run(&l, 1);
+  TEST_ASSERT_EQUAL_INT64(170, l.fault_at);
+  TEST_ASSERT_TRUE(l.p.fault);
+  /* latched: no second report; clear restarts a fresh dwell */
+  l.fault_at = CC_NEVER;
+  pl_run(&l, 200);
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, l.fault_at);
+  cc_pfb_clear(&l.p);
+  pl_run(&l, 110);
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, l.fault_at);
+  pl_run(&l, 10);
+  TEST_ASSERT_TRUE(l.fault_at != CC_NEVER);
+  /* agreement: nothing */
+  pl_init(&l);
+  l.vpk = 33.9f;
+  l.pfb_ok = true;
+  pl_run(&l, 2000);
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, l.fault_at);
+  /* one agreeing poll resets the dwell */
+  l.pfb_ok = false;
+  pl_run(&l, 100);
+  l.pfb_ok = true;
+  pl_run(&l, 10);
+  l.pfb_ok = false;
+  pl_run(&l, 100);
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, l.fault_at);
+  pl_run(&l, 30);
+  TEST_ASSERT_TRUE(l.fault_at != CC_NEVER);
+  /* a failed status read resets the dwell (no evidence) */
+  pl_init(&l);
+  l.vpk = 33.9f;
+  l.pfb_ok = true;
+  pl_run(&l, 200);
+  l.pfb_ok = false;
+  pl_run(&l, 100);
+  l.st_ok = false;
+  pl_run(&l, 10);
+  l.st_ok = true;
+  pl_run(&l, 100);
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, l.fault_at);
+  pl_run(&l, 30);
+  TEST_ASSERT_TRUE(l.fault_at != CC_NEVER);
+  /* a missed poll (a 30 ms gap, e.g. a blocking flash write) resets it */
+  pl_init(&l);
+  l.vpk = 33.9f;
+  l.pfb_ok = true;
+  pl_run(&l, 200);
+  l.pfb_ok = false;
+  pl_run(&l, 100);
+  l.next_poll += 20; /* two polls skipped */
+  pl_run(&l, 30);
+  pl_run(&l, 100);
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, l.fault_at);
+  pl_run(&l, 20);
+  TEST_ASSERT_TRUE(l.fault_at != CC_NEVER);
+  /* the sampler stops: the expectation lapses, no compare */
+  pl_init(&l);
+  l.vpk = 33.9f;
+  l.pfb_ok = true;
+  pl_run(&l, 200);
+  l.halves = false;
+  l.pfb_ok = false;
+  pl_run(&l, 2000);
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, l.fault_at);
+  /* in the band: no compare either way */
+  pl_init(&l);
+  l.vpk = 9.0f;
+  pl_run(&l, 2000);
+  l.pfb_ok = true;
+  pl_run(&l, 2000);
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, l.fault_at);
+}
+
+static void test_pfb_loss_and_return(void) {
+  pl_t l;
+  /* stuck high at a real loss: the first half below ends at 208 (start
+   * 200); BELOW forms at the 8th (264), polled at 270, fault at 380; the
+   * contract's t_ref is the first poll with V_AC_pk < 7.84 V (210):
+   * 380 <= 210 + 183 */
+  pl_init(&l);
+  l.vpk = 33.9f;
+  l.pfb_ok = true;
+  pl_run(&l, 200);
+  l.vpk = 0.0f;
+  l.ac_fail = true;
+  pl_run(&l, 179);
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, l.fault_at);
+  pl_run(&l, 1);
+  TEST_ASSERT_EQUAL_INT64(380, l.fault_at);
+  TEST_ASSERT_TRUE(l.fault_at <= 210 + 183);
+
+  /* return with PFB_OK stuck low and AC_OK never re-qualifying: suspended
+   * from the return (the first half above ends at 1008, t_ret = 1000)
+   * until the first poll at or after 1000 + 1666 = 2666 (2670); ABOVE is
+   * already formed, so the dwell starts there and the fault lands at 2780
+   * = return + 1780 (<= 1786; <= 1841) */
+  pl_init(&l);
+  l.vpk = 0.0f;
+  l.ac_fail = true;
+  pl_run(&l, 1000);
+  TEST_ASSERT_TRUE(l.p.lost);
+  l.vpk = 33.9f; /* PFB_OK stays 0, AC_FAIL stays 1 */
+  pl_run(&l, 1779);
+  TEST_ASSERT_TRUE(l.p.susp == false);
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, l.fault_at);
+  pl_run(&l, 1);
+  TEST_ASSERT_EQUAL_INT64(2780, l.fault_at);
+
+  /* the same, AC_OK re-qualifying at t_q = 1500: the comparison runs from
+   * the poll that reads AC_FAIL clear; fault at t_q + 110 <= t_q + 175 */
+  pl_init(&l);
+  l.ac_fail = true;
+  pl_run(&l, 1000);
+  l.vpk = 33.9f;
+  pl_run(&l, 500);
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, l.fault_at);
+  l.ac_fail = false;
+  pl_run(&l, 119); /* t_q = the poll at 1510 that reads AC_FAIL clear */
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, l.fault_at);
+  pl_run(&l, 1);
+  TEST_ASSERT_EQUAL_INT64(1510 + 110, l.fault_at);
+
+  /* the same, with PFB_OK agreeing at the return: no fault ever */
+  pl_init(&l);
+  l.ac_fail = true;
+  pl_run(&l, 1000);
+  l.vpk = 33.9f;
+  l.pfb_ok = true;
+  pl_run(&l, 3000);
+  l.ac_fail = false;
+  pl_run(&l, 3000);
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, l.fault_at);
+
+  /* a loss during the suspension ends it (a loss is never suspended):
+   * PFB_OK stuck high, the line drops again 300 ms after the return */
+  pl_init(&l);
+  l.ac_fail = true;
+  pl_run(&l, 1000);
+  l.vpk = 33.9f;
+  l.pfb_ok = true;
+  pl_run(&l, 300);
+  TEST_ASSERT_TRUE(l.p.susp);
+  l.vpk = 0.0f;
+  pl_run(&l, 200);
+  TEST_ASSERT_FALSE(l.p.susp);
+  TEST_ASSERT_TRUE(l.fault_at != CC_NEVER && l.fault_at <= 1300 + 10 + 183);
+
+  /* no loss source (AC_FAIL clear, PFB_OK = 1, peaks in band) is no loss:
+   * a return edge never forms, nothing is suspended */
+  pl_init(&l);
+  l.vpk = 9.0f;
+  l.pfb_ok = true;
+  pl_run(&l, 500);
+  l.vpk = 33.9f;
+  pl_run(&l, 100);
+  TEST_ASSERT_FALSE(l.p.susp);
+
+  /* a sag into the band with AC_FAIL set but PFB_OK = 1 is not a loss
+   * either: when the peaks come back above with PFB_OK now stuck low (AC_FAIL
+   * still set), the comparison is not suspended: fault inside 200 ms */
+  pl_init(&l);
+  l.vpk = 33.9f;
+  l.pfb_ok = true;
+  pl_run(&l, 200);
+  l.vpk = 9.0f;
+  l.ac_fail = true;
+  pl_run(&l, 500);
+  TEST_ASSERT_FALSE(l.p.lost);
+  l.vpk = 33.9f;
+  pl_run(&l, 100); /* ABOVE forms, PFB_OK agrees */
+  l.pfb_ok = false;
+  pl_run(&l, 200);
+  TEST_ASSERT_FALSE(l.p.susp);
+  TEST_ASSERT_TRUE(l.fault_at != CC_NEVER && l.fault_at <= 800 + 130);
 }
 
 static void test_burst_validity(void) {
@@ -405,7 +678,10 @@ int main(void) {
   RUN_TEST(test_incomplete_window_is_not_definite);
   RUN_TEST(test_sense_ref);
   RUN_TEST(test_ac_xcheck);
-  RUN_TEST(test_pfb_level);
+  RUN_TEST(test_pfb_band_and_classify);
+  RUN_TEST(test_pfb_runs);
+  RUN_TEST(test_pfb_dwell);
+  RUN_TEST(test_pfb_loss_and_return);
   RUN_TEST(test_burst_validity);
   RUN_TEST(test_nonfinite_samples);
   RUN_TEST(test_predicate_table);

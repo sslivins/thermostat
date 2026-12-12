@@ -35,6 +35,11 @@ typedef struct {
   bool acf_lag;           /* Q-FW-51: AC_FAIL still reads 1 with AC back (AC_OK not re-qualified); also a sag's LOWPK */
   bool force_peak;        /* Q-FW-52: the measured |v_RC| peak is peak_vpk (else v_ac * sqrt2, 0 on ac_fail) */
   float peak_vpk;
+  /* Round 6 (HU12): the sampler. Every half-cycle is synthesised as 12
+   * bursts at the measured peak and classified by cc_half_classify, then
+   * delivered to cc_core_half before the 10 ms poll at or after its end. */
+  bool no_halves;         /* the sampler delivers nothing */
+  bool halves_invalid;    /* every half is peak_ok = 0 (rail/step-dirty bursts) */
   /* sense fault injection */
   bool force_amb[CC_NTERM];
   bool force_rho;
@@ -128,7 +133,25 @@ typedef struct {
   float (*vsup_trace)(cc_ms_t t); /* if set, V_SUP mean at t (NaN = invalid sample) */
   bool acf_prev;
   cc_ms_t acf_edge;               /* sim time of the AC_FAIL edge (start of the 10 ms interval) */
+  /* sampler: end of the next half-cycle in us, and a per-polarity cache of
+   * the last classified half (keyed on peak, validity and mains_hz) */
+  int64_t half_base_us;           /* the grid: half k ends at base + k * period */
+  int64_t half_k;
+  uint16_t half_hz;               /* the grid's mains_hz (rebased on change) */
+  cc_half_t hc[2];
+  float hc_vpk[2];
+  bool hc_bad[2];
+  uint16_t hc_hz[2];
+  bool hc_set[2];
+  unsigned half_pol;
+  unsigned nhalves;               /* halves delivered */
 } sim_t;
+
+/* Round 6: the sampler's half-cycle grid has this phase (us, 0..period) from
+ * the next half at or after now (off-grid AC returns, HU12 round 8). */
+void sim_set_half_phase(sim_t *s, int64_t phase_us);
+/* one synthesised and classified half-cycle at peak vpk (also used by tests) */
+void sim_make_half(cc_half_t *h, bool pos, float vpk, bool bad, uint16_t hz, cc_ms_t t_end);
 
 void sim_hal_init(sim_t *s);
 /* Fresh device with the given wiring (configured = load). Every load present. */

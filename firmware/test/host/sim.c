@@ -1,5 +1,6 @@
 #include "sim.h"
 
+#include <math.h>
 #include <string.h>
 
 static sim_t *ctx_sim(void *ctx) { return (sim_t *)ctx; }
@@ -86,6 +87,63 @@ static bool h_read_status(void *ctx, cc_status_t *o) {
    * by a stuck AC_FAIL detector); injections force it either way */
   o->pfb_ok = s->w.pfb_false_loss ? false : s->w.pfb_stuck_ok ? true : !s->w.ac_fail;
   return true;
+}
+
+/* ---- the sampler (round 6, HU12) ---- */
+static const cc_sense_cfg_t SIM_SCFG = {-40.0f, 40.0f, 80.0f};
+
+void sim_make_half(cc_half_t *h, bool pos, float vpk, bool bad, uint16_t hz, cc_ms_t t_end) {
+  cc_burst_t b[12];
+  memset(b, 0, sizeof(b));
+  /* scaled so the highest burst (83 deg) samples the peak: the measured
+   * peak is vpk */
+  const float smax = sinf(83.0f * 3.14159265f / 180.0f);
+  for (int i = 0; i < 12; i++) {
+    const float ph = 15.0f + 13.6f * (float)i;
+    const float v = vpk * sinf(ph * 3.14159265f / 180.0f) / smax * (pos ? 1.0f : -1.0f);
+    b[i].v_r1 = b[i].v_r2 = bad ? SIM_SCFG.fs_hi : v / 2.0f; /* bad: R at the rail */
+    b[i].v_c1 = b[i].v_c2 = -v / 2.0f;
+    for (int t = 0; t < CC_NTERM; t++) b[i].v_t[t] = b[i].v_c1;
+    b[i].phase_deg = ph;
+  }
+  cc_half_classify(&SIM_SCFG, b, 12, vpk / 1.41421356f, hz, t_end, h);
+}
+
+void sim_set_half_phase(sim_t *s, int64_t phase_us) {
+  s->half_base_us = s->now * 1000 + phase_us;
+  s->half_k = 0;
+}
+
+static void sim_halves_until(sim_t *s, cc_ms_t now) {
+  const uint16_t hz = s->core.cfg.mains_hz ? s->core.cfg.mains_hz : 60;
+  if (s->half_hz != hz) {
+    if (s->half_hz) s->half_base_us += (s->half_k * 1000000) / (2 * (int64_t)s->half_hz);
+    s->half_k = 0;
+    s->half_hz = hz;
+  }
+  for (;;) {
+    /* half k ends at base + k * 1e6 / (2 hz) us (exact, no drift) */
+    const int64_t t_us = s->half_base_us + (s->half_k * 1000000) / (2 * (int64_t)hz);
+    const cc_ms_t t_end = (cc_ms_t)(t_us / 1000);
+    if (t_end > now) break;
+    s->half_k++;
+    const unsigned pol = s->half_pol;
+    s->half_pol ^= 1u;
+    if (s->w.no_halves) continue;
+    const float vpk = s->w.force_peak ? s->w.peak_vpk : s->w.ac_fail ? 0.0f : s->w.v_ac * 1.41421356f;
+    const bool bad = s->w.halves_invalid;
+    if (!s->hc_set[pol] || s->hc_vpk[pol] != vpk || s->hc_bad[pol] != bad || s->hc_hz[pol] != hz) {
+      sim_make_half(&s->hc[pol], pol == 0, vpk, bad, hz, t_end);
+      s->hc_vpk[pol] = vpk;
+      s->hc_bad[pol] = bad;
+      s->hc_hz[pol] = hz;
+      s->hc_set[pol] = true;
+    }
+    cc_half_t h = s->hc[pol];
+    h.t_end = t_end;
+    cc_core_half(&s->core, &h);
+    s->nhalves++;
+  }
 }
 
 static int h_slot_read(void *ctx, unsigned slot, void *buf, size_t len) {
@@ -264,10 +322,6 @@ void sim_build_frame(sim_t *s, cc_sense_frame_t *f) {
   f->mains_hz = hz;
   f->f_sense_ref = s->w.f_sense_ref;
   f->ac_xcheck_lost = s->w.ac_fail || s->w.xcheck_false_loss;
-  /* Q-FW-52: the measured |v_RC| peak against the PFB dead band */
-  f->pfb_lvl = (uint8_t)cc_pfb_level_of_peak(s->w.force_peak ? s->w.peak_vpk
-                                             : s->w.ac_fail  ? 0.0f
-                                                             : s->w.v_ac * 1.41421356f);
   const bool m_eff =
       !s->w.ac_fail && ((s->hw.pin[CC_PIN_REQ_M] && s->hw.arm && !s->w.master_stuck_open) || s->w.master_short);
   for (int ch = 0; ch < CC_NCH; ch++) cc_frame_set_ts(f, (cc_term_t)ch, term_ts(s, ch, m_eff));
@@ -321,6 +375,7 @@ void sim_step(sim_t *s) {
        * the accumulated AC_FAIL time has bled away with AC present */
       if (s->hw.acf_accum == 0) s->hw.hold_trip = false;
     }
+    sim_halves_until(s, s->now);
     cc_core_tick10(&s->core, s->now, s->vsup_trace ? s->vsup_trace(s->now) : s->vsup, true);
   }
   const cc_ms_t skew = s->w.step_skew_ms;

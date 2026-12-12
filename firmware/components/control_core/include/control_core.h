@@ -6,6 +6,7 @@
 #include "cc/cc_hal.h"
 #include "cc/cc_persist.h"
 #include "cc/cc_sense.h"
+#include "cc/cc_pfb.h"
 #include "cc/cc_tables.h"
 #include "cc/cc_lastgasp.h"
 #include "cc/cc_wdproof.h"

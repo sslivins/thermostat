@@ -16,6 +16,7 @@
 #include "cc/cc_hal.h"
 #include "cc/cc_lastgasp.h"
 #include "cc/cc_persist.h"
+#include "cc/cc_pfb.h"
 #include "cc/cc_sense.h"
 #include "cc/cc_tables.h"
 #include "cc/cc_wdproof.h"
@@ -205,13 +206,9 @@ typedef struct {
    * clear), never an output (not-responding) fault. */
   cc_ms_t ac_unconf_since;
   bool ac_hold, f_ac_incons;
-  /* Q-FW-49: PFB_OK vs the frame cross-check disagreement timer */
-  cc_ms_t pfb_dis_since;
-  /* Q-FW-51 (HU12): the comparison is suspended from the AC-return edge
-   * (pfb_both_lost: both sources read lost at the last compared step) until
-   * AC_OK re-qualifies, bounded by CC_PFB_RET_SUSPEND_MAX_MS */
-  cc_ms_t pfb_ret_since;
-  bool pfb_both_lost;
+  /* Q-FW-49/51/52 (HU12): the PFB_OK cross-check monitor, fed every
+   * half-cycle (cc_core_half) and polled every 10 ms (cc_core_tick10) */
+  cc_pfb_t pfb;
   /* Q-FW-48: inconclusive (low-line) proofs. ll_wait: the retry waits for
    * V_bus above V_LL for CC_LL_RETRY_MS (ll_ok_since). inconcl_run counts
    * consecutive inconclusive proofs; adv_low_line is the HA advisory. RAM. */
@@ -397,6 +394,13 @@ cc_pr_t cc_counters_merge_shutdown(const cc_hal_t *hal, const cc_counters_rec_t 
 /* Every 10 ms: push the V_SUP mean and poll the WDI kick (§1.3 needs
  * 10 ms resolution for the 1.2-1.3 s first-kick window). */
 void cc_core_tick10(cc_core_t *c, cc_ms_t now, float vsup_mean, bool vsup_valid);
+/* Every half-cycle the sense sampler produces, in order, as soon as it is
+ * classified (the same cc_half_t the board pushes into cc_sense): the PFB_OK
+ * cross-check qualifies its runs on these (HU12). The board delivers each
+ * half within one 10 ms poll of its t_end; the poll itself runs in
+ * cc_core_tick10, which reads the status byte (AC_FAIL, PFB_OK) every
+ * call. */
+void cc_core_half(cc_core_t *c, const cc_half_t *h);
 /* Kick preconditions (§1.3): full tick <= 12 s old, a valid new
  * classification <= 200 ms old, and the last step (<= 200 ms old) read the
  * status byte, read back every request incl. REQ_M as commanded and had no
