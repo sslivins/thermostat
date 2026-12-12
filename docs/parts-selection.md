@@ -12,7 +12,9 @@ v0.9i changes from v0.9h (7ad13eb): **delta round 11 (#3 7645666647;
 lead #3 7656848271), §27.** Direct phase-resolved bound over the admitted
 F1 kernel class: worst r ≤ 1.056, E_RS ≤ 67.7 J, covered by the carried
 87.0 J; envelope unchanged. §20.3 HU12 adds the missed-poll rule
-(Q-FW-54). §18.11 H-RS adds the kernel-class premise.
+(Q-FW-54). §18.11 H-RS adds the kernel-class premise. **§28:** PIR moves
+to the black-lens EKMB1303112K (fallback EKMC1603112); cost .25 per
+unit at qty 10.
 
 v0.9h changes from v0.9g (158973b): **delta round 10 (#3 7645557900),
 §26.** The round-9 lemma is applied to the per-cycle RMS history (the
@@ -317,7 +319,7 @@ references and DNP status: `hardware/bom/bom-v0.csv`.
 | Status registers ×2 | 74HC165 | TI SN74HC165PWR | [SCLS116H] | SN74LV165APWR | 0.33 / 0.26 | BODY_OK on a spare bit |
 | Temp / RH | SHT4x | **Sensirion SHT45-AD1B-R2** | [datasheet not retrieved] | SHT41-AD1B-R2 | 3.45 | 25 mm from heat (§11.5) |
 | Ambient light | ALS | TI OPT3001DNPR | [SBOS681C] | **Vishay VEML7700-TT on a second footprint (DNP)** | 1.95 / 1.53 | §10 |
-| Proximity / occupancy | PIR | **Panasonic EKMB1303111K** (#6: wide-angle, 6 µA, always on; energy-buffer §9) | 12 m, WL series, 6 µA, white lens (Panasonic model page, 2026-12-11); 102° × 92° [Newark listing; Panasonic datasheet download timed out, **unverified**]; lens height [unverified]; thin stock | Panasonic EKMC1603111 (same footprint; 170 µA, not 1 µA) | 15.92 (TME 2026-12-11) | RS 3, TME 1 |
+| Proximity / occupancy | PIR | **Panasonic EKMB1303112K** (black lens, §28; was white EKMB1303111K; #6: wide-angle, 6 µA, always on; energy-buffer §9) | 12 m, WL series, 6 µA, digital, black lens (Panasonic model page, 2026-12-12); 102° × 92° [Newark listing; Panasonic datasheet download timed out, **unverified**]; lens height [unverified]; thin stock | Panasonic EKMC1603112 (black lens of EKMC1603111; same footprint; 170 µA) | 17.65 (Newark 2026-12-12, top of range) | Newark 27, Avnet 100 |
 | Backlight | boost LED driver | TI TPS61169DCKR | [SNVSA40B] | TPS61160ADRVR | 0.49 / 0.38 | Newhaven LED 6.1 V / 140 mA |
 | Recovery button | side-actuated | **Alps Alpine SKRTLAE010** | side push 4.5 × 3.4 × 3.3 mm, 1.63 N, 100k cycles, −40…+90 °C [distributor listing] | Panasonic EVQP7C01P (second footprint) | 0.14 / 0.12 | §11.4 |
 | Antenna | — | **Taoglas FXP73.07.0100A** (U.FL flex) | 2.4 GHz [datasheet not retrieved] | Molex 1461530050 (2.4/5 GHz flex, 34.9 × 9 mm, LCSC 43) | 6.75 | §11.3 |
@@ -1419,7 +1421,7 @@ Stock is LCSC unless stated, 2026-12-11 (`hardware/bom/evidence/jlc-2026-12-11c.
 | WAGO 2601-3107 | 25 | WAGO 2604-3107 (0) | **flag**: buy build quantity early |
 | Mill-Max 0951 | 0 at LCSC; Mill-Max/authorized not retrievable | Mill-Max 0988 | **flag** |
 | Taoglas FXP73.07 | 0 | Molex 1461530050 (43) | **flag** |
-| EKMC1603111 | 80 | EKMB1303111K, same TO-5 | ok |
+| EKMB1303112K (black; §28) | Newark 27, Avnet 100 (findchips 2026-12-12) | EKMC1603112 (black), same TO-5: Verical 1000 + 100 + 47, TME 47 | ok (thin: buy build quantity early) |
 | SKRTLAE010 | 9162 | Panasonic EVQP7C01P (11 530), second footprint | ok |
 | ESP32-S3-WROOM-1U-N16R2 | 1269 | N16R8 (9710), same footprint | ok |
 
@@ -1504,7 +1506,7 @@ mechanical to confirm.
 - **SW1:** Alps Alpine SKRTLAE010, side-actuated, actuator facing −y at the
   button-tab tip; pinhole per mechanical at x −32. Second footprint
   Panasonic EVQP7C01P.
-- **PIR lens height:** Panasonic EKMC1603111 datasheet **not retrieved**
+- **PIR lens height:** Panasonic EKMB1303112K / EKMC1603112 datasheet **not retrieved**
   (Panasonic site 403/404). Mechanical's H ≈ 10.2 mm stands as
   [unverified]; > 10.7 mm needs a cut-out.
 - **Supply current while the cell charges:** §11.2 table.
@@ -5162,3 +5164,67 @@ The result is in `consistency.out.md` (builder.mi).
 
 Unchanged: **$390.44 per unit at qty 10**, $298.78 at qty 100, $1012.99
 at qty 1 (model estimate).
+
+## 28. PIR black lens (v0.9i)
+
+Ruling: lead #3 7658626938 (12 Dec 2026). Stefan chose a black body, so
+the lens should match it.
+
+| Item | Was | Now |
+|---|---|---|
+| PIR (U36) | EKMB1303111K (white lens) | **Panasonic EKMB1303112K** (black lens) |
+| Fallback | EKMC1603111 (white) | **Panasonic EKMC1603112** (black lens of EKMC1603111; it exists) |
+
+**Verification.** Panasonic model pages, read 2026-12-12:
+
+- `industrial.panasonic.com/ww/products/pt/papirs/models/EKMB1303112K`:
+  WL series, long-distance type, standard sensitivity, 6 µA standby,
+  digital output, 12 m, lens colour black.
+- `.../models/EKMC1603112`: VZ series, long-distance type, 170 µA,
+  digital output, 12 m, lens colour black.
+- Both pages link the same datasheets as the white parts
+  (`bltn_eng_ekmb130711_ast-ind-247395.pdf` and
+  `bltn_eng_ekmc160711_ast-ind-247328.pdf`) and the same 2D drawing
+  `ast-ind-250526`.
+- Unchanged: power, pinout, footprint and the lens envelope.
+- The datasheet PDF still times out (2026-12-12), so the 102° × 92°
+  angle and the lens height stay **[unverified]**.
+
+**Stock and price.** Source: findchips, 2026-12-12; authorised
+distributors except where noted.
+
+| MPN | Stock | Price |
+|---|---|---|
+| EKMB1303112K | Newark 27; Avnet Americas 100; RS 0; Sager 0; Unikey 31 (broker) | Newark $13.51–17.65 (break quantities not retrieved); Avnet $15.62–17.64 (0 stock line); RS $19.32–21.00; Sager $16.47–17.64 |
+| EKMC1603112 | Verical 1000 + 100 + 47; TME 47; Newark 0 | Verical $7.68–12.62; TME $10.91; Newark $7.60–10.81 |
+
+- **Q-E4.** Both parts are thin. EKMC1603112 is the pin- and
+  footprint-compatible alternate.
+  - It draws 170 µA instead of 6 µA. The energy-buffer §9 load
+    difference was already accepted for the white fallback.
+  - Buy the build quantity early.
+- **BOM.** U36 is now EKMB1303112K at $17.65, the top of Newark's
+  range, used at qty 10 and qty 100 because the break quantities were
+  not retrieved. It was $15.92 (TME). TO CONFIRM: the authorised price
+  at order time.
+
+**Cost.** bom_totals, baseline E, run on builder.mi:
+
+| Quantity | Per unit | Change |
+|---|---|---|
+| qty 10 | **$392.25** (was $390.44) | +$1.81 |
+| qty 100 | $300.60 (was $298.78) | +$1.82 |
+| qty 1 | $1016.97 (was $1012.99) | +$3.98 |
+
+Each change is the $1.73 part delta plus attrition. The qty-1 figure
+includes the order-level minimums and is a model estimate, not a quote.
+
+**Documents.**
+
+- Contract §6 PIR tab B17 row and §12 open-items note.
+- Parts §1 row and the Q-E4 stock table.
+- energy-buffer §1 summary rows: arrow note only. The older comparison
+  rows are a record.
+- Bench P-PIR1 (v8.8 delta): runs with the black lens behind the
+  enclosure window. Noted in v8.9 rev 11.
+- `consistency.py` check 6n.

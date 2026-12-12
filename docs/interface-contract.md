@@ -1,5 +1,8 @@
 # Interface contract v0.8i-draft (board side)
 
+v0.8i-draft also moves the PIR to the black-lens **EKMB1303112K** (fallback
+EKMC1603112; same TO-5, power and pinout; lead #3 7658626938, parts §28).
+
 v0.8i-draft (delta round 11, parts-selection v0.9i §27; reviewer #3
 7645666647, lead #3 7656848271): **§11 Fault protection** closes the
 AC-to-cycle-average calibration with a direct phase-resolved bound over
@@ -122,7 +125,7 @@ UI store through a board slot (§7, §8); NHD LED-bar edge (§6); TP_VCELL
 (§11); **ADS7953 CH0–CH15 map (§11a)**; open items (§12).
 
 v0.4-draft (issue #6, `docs/energy-buffer.md` v0.1, proposed): PIR is
-EKMB1303111K (§6); UI store and the buffer heat sources (§6, §7); 3.0 VA cap,
+EKMB1303111K (§6; → black-lens EKMB1303112K in v0.8i); UI store and the buffer heat sources (§6, §7); 3.0 VA cap,
 single fault and branch rows (§11); new test points (§10); Q-B1 depth (§12).
 
 v0.3.1 (parts-selection v0.5 §15): low-line row only (LOWPK 14.5 VAC ± 3 %, CHG_INH pull-up).
@@ -339,7 +342,7 @@ falls back to D, only these items change:
 |---|---|---|---|
 | Sensor tab B2 | 12 mm wide, x ±6, down to **y −50.3**; sensor centre **(0, −46.05)** (P40) | SHT45-AD1B-R2 | Isolation slots on both sides of the neck. No pours across the neck; minimum traces. **≥ 25 mm from every heat source** (sensor-to-heat, lead ruling). |
 | Button tab B3 | 8 mm wide, centred at x −32, down to **y −48.3** (P40) | SW1 **Alps SKRTLAE010**, side-actuated, actuator facing −y at the tab tip (second footprint Panasonic EVQP7C01P); ALS on the front face | Aligned with the Ø 2 mm underside pinhole |
-| PIR tab B17 | 12 mm wide, **x +24 … +36, down to y −50.3**; PIR centre ≈ (+30, −46.05) (P40, mechanical v1.3) | Panasonic **EKMB1303111K** (v0.4-draft; was EKMC1603111, same TO-5 drawing) on the front face, lens axis +z. Wide-angle room coverage (12 m, 102° [unverified]); always on; occupancy sensor (#6) | Lens height ≈ 10.2 mm **[unverified]**. Panasonic model page (2026-12-11) confirms WL series, 12 m, 6 µA, white lens; the datasheet PDF did not download, so the 102° × 92° angle is still unverified |
+| PIR tab B17 | 12 mm wide, **x +24 … +36, down to y −50.3**; PIR centre ≈ (+30, −46.05) (P40, mechanical v1.3) | Panasonic **EKMB1303112K** (black lens, v0.8i, lead #3 7658626938; was white EKMB1303111K, v0.4-draft; fallback EKMC1603112, black lens of EKMC1603111; all the same TO-5 drawing ast-ind-250526) on the front face, lens axis +z. Wide-angle room coverage (12 m, 102° [unverified]); always on; occupancy sensor (#6) | Lens height ≈ 10.2 mm **[unverified]**. Panasonic model page (2026-12-12) confirms EKMB1303112K: WL series, 12 m, 6 µA, digital, black lens, same datasheet as EKMB1303111K; the datasheet PDF still does not download (timeout 2026-12-12), so the 102° × 92° angle is still unverified |
 | ALS B18 | front of the button tab, behind a Ø 3 mm chin window | TI OPT3001DNPR (VEML7700 second footprint, DNP) | outside the panel footprint |
 
 Heat sources to keep ≥ 25 mm from the sensor: the S31 module,
@@ -697,7 +700,7 @@ a no-compare dead band.
 - **L1–L5 ruled** (lead #3 7639530099, 7639627513 and the option (a)
   first-second ruling); §11 is the operative baseline. L5 under urgent
   TX is ruled and modelled (parts-selection §19.2); P-QB4 confirms.
-- **PIR:** EKMB1303111K detection angle unverified (datasheet PDF not
+- **PIR:** EKMB1303112K (black lens) detection angle unverified (datasheet PDF not
   retrieved).
 - **Q-E10:** spring-pin length/stroke and break statement.
 - **VA:** the limit is reopened pending transformer ratings (Q-E7
