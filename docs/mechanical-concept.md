@@ -1,10 +1,25 @@
-# Mechanical concept: enclosure and mounting (Gate 2a, v1.3)
+# Mechanical concept: enclosure and mounting (Gate 2a, v1.4)
 
 Owner: hw-mechanical. Task: [#4](https://github.com/sslivins/thermostat/issues/4).
 Baseline docs: `requirements.md` and `architecture.md` (§Enclosure, §MCU
 display and sensing), `ux-direction.md` v10.9 and `power-architecture.md`
 v7.6, all at `0befcca`. The CAD skeleton and how to regenerate it are in
 [`../mechanical/README.md`](../mechanical/README.md).
+
+**Changes in v1.4 (documentation and parameters; CAD not regenerated)**
+
+- **Inputs:**
+  - hw-electronics `hw/g2a-parts` @ `f4cbd2a`: contract v0.8b-draft, `hardware/power/round4.out.md` §2–§2b (TCO1 window) and parts-selection §20.8 Q4.
+  - The lead's ruling on #3 (7642678566, item 4: O28).
+- **O28 (new §14.12):** plastic temperature bound at TP-PL1–4 with free-running R_S (T_S up to 145 °C [E]) using the round4 TCO1 window.
+  - Conservative bound (no air credit) and a 1-D air-gap estimate, with and without a shield.
+  - **Material requirement:** the body and plate of any powered unit (P-RS bench bodies included) use a named **flame-retardant PC grade**: UL 94 V-0 at ≤ 1.0 mm, RTI (elec. and mech. w/o impact) ≥ 120 °C, HDT at 0.45 MPa ≥ 130 °C, each confirmed on the maker's TDS and UL Yellow Card for the exact grade and colour. PETG and ASA are excluded from powered units.
+  - **Local shield:** 0.5 mm bright aluminium, flush in the top-wall inner face over R_S + TCO1.
+  - Acceptance limits for P-RS (f).
+- **Contract v0.8b check (§14.12):** v1.3 recorded correctly. New electronics placements checked; one flag (crowbar group under the TFT FFC tail, O29) and two tight margins noted.
+- **§10** materials updated; **§13** O28, O29 added; O24 and O27 closed.
+- **`base.csv`:** `rs_shield_*` rows.
+- **`mechanical/out/` is still from `4b6ab0c`.**
 
 **Changes in v1.3 (documentation and parameters; CAD not regenerated)**
 
@@ -101,7 +116,7 @@ The panel outline (active area + 4.5 mm border) and the 5.5 mm thickness are
 | Body off | Terminals, labels and fixings are fully exposed. The board is unpowered |
 | Sensor | On a narrow **tab** of the main board inside a separate chin chamber. Room air enters from underside slots and leaves through front chin slots. A baffle separates the chamber from the main cavity, which vents through its own side intakes and top exhaust |
 | Size [calculated] | Face **100 mm** (P35), **109 mm** (P40), **101 mm** (P40U). Depth **29.4 mm** for all three. The Nest 3rd gen is 30.8 mm deep [cited] |
-| Prototype process | FDM PETG or ASA in a light colour for form and fit. MJF PA12 or SLA for latch evaluation |
+| Prototype process | FDM PETG or ASA in a light colour for **unpowered** form and fit. MJF PA12 or SLA for latch evaluation. Powered units: FR-PC per §14.12 (v1.4) |
 
 **v1.2: superseded.** The panel is the NHD 4.0" (P40) and the face is
 109 mm (lead rulings, #6). The next paragraph is kept as the v1.0 record.
@@ -531,8 +546,18 @@ a supplier and a measurement.
 
 **Materials:**
 
-- **Prototype body and plate:** FDM **PETG** or **ASA**, light colour (it
-  absorbs less sun).
+- **Unpowered form/fit prototypes only:** FDM **PETG** or **ASA**, light
+  colour (it absorbs less sun).
+- **Any powered unit (P-RS bench bodies, TH2, site units) [v1.4, O28]:**
+  a named **flame-retardant PC** grade meeting §14.12: UL 94 V-0 at
+  ≤ 1.0 mm, RTI ≥ 120 °C, HDT (0.45 MPa) ≥ 130 °C, all read from the
+  maker's TDS and UL Yellow Card for the exact grade and colour. The
+  chosen light colour must be covered by the card, because ratings can be
+  listed per colour. Prototype route: machined or moulded FR-PC, or a
+  printed material whose own UL file covers these values (none is chosen
+  or verified). Plus the 0.5 mm aluminium shield over R_S (§14.12).
+- PETG (HDT ≈ 70 °C [est, typical TDS range]) and ASA (≈ 95 °C [est]) are
+  **excluded** from powered units near R_S.
 - **Latch and fit evaluation:** **MJF PA12** or **SLA tough resin**. FDM
   latches flexing across layers crack.
 - **No flammability, UV, temperature or listing claim** is made for any
@@ -572,7 +597,8 @@ established makers. No MPN has been chosen or verified unless stated.
 | **Spring contacts (J2)** | An established spring-pin maker such as Mill-Max (contract v0) or Preci-Dip, with a datasheet that gives current rating, stroke, spring force and plating. The datasheet or the maker must state whether the pin may be **broken under load** (§14.1). Leaf or blade alternatives come from the same class of maker |
 | **Terminals (J1)** | WAGO 2601-3107 (contract v0) meets the rule. Parts-selection §7.2 lists a cost-down to "a generic 3.5 mm terminal". That is **not acceptable under this rule** unless it is a named part from a maker such as WAGO, Phoenix Contact or Würth |
 | **Fasteners** | Board screws: M2.5 to a named ISO standard (e.g. ISO 14583 / ISO 7380, A2 stainless or zinc-plated steel). **Heat-set inserts** from a maker with published hole sizes for plastics (e.g. PEM/PennEngineering, Kerb Konus, Würth). The 6-32 box screws come with the electrical box or are bought as a named standard part. Drywall anchors are a branded item with a published load. All of these are bought from authorised distributors (Digi-Key, Mouser, Würth, McMaster-Carr) |
-| **Print materials** | Branded filament or resin with a **technical datasheet** (TDS). Examples: Prusament PETG or ASA, Polymaker ASA, BASF Ultrafuse. MJF PA12 from an HP-certified service; Formlabs Tough resin for SLA. No unbranded filament. **No flammability or UL 94 claim follows from the TDS.** Production still needs a UL Yellow Card grade (§10) |
+| **Print materials** | Branded filament or resin with a **technical datasheet** (TDS). Examples: Prusament PETG or ASA, Polymaker ASA, BASF Ultrafuse. MJF PA12 from an HP-certified service; Formlabs Tough resin for SLA. No unbranded filament. **No flammability or UL 94 claim follows from the TDS.** These are for **unpowered** form/fit parts only; powered units need the FR-PC requirement in §14.12 (v1.4, O28) |
+| **R_S shield (v1.4)** | 0.5 mm aluminium sheet (e.g. 1050 or 5052, bright mill or polished finish) from a metals distributor with a mill certificate; emissivity is [est] until measured or cited |
 | **Cover AR/AG film** | A film maker with a datasheet that gives reflectance (e.g. 3M or an equivalent established maker) [MPN not chosen] |
 | **Panel** | Not mechanical's choice (#3). The face size, pocket and bezel are only taken from a **module drawing with a stable part number** from an established maker (Newhaven, Focus LCDs, Riverdi, Winstar, Raystar, Crystalfontz were named). Until then the panel outline stays **[est]** (O1) |
 | **Flex antenna (if used, §14.3)** | A named part from an antenna maker with a gain and efficiency datasheet (e.g. Molex, Taoglas, Pulse) [MPN not chosen] |
@@ -667,7 +693,13 @@ types are kept separate: **[CAD-check]** is done; everything below is
 | O24 | **R_S + TCO1 position (v1.3).** Electronics' envelope gives 2.6 mm to the plate face and 0–2 mm to the box-screw head. The proposed fix is a +3.5 mm x shift plus a 2.0 mm plate pocket (§14.11). Electronics to accept the shift, including pads ≈ x +5.5 / +30.5 (R_S) and +7.5 / +28.5 (TCO1), and to check the T_J stack under the LMR | hw-electronics | F11 |
 | O25 | Nearest-plastic points for P-RS (f) and ρ_pl: TP-PL1 to TP-PL4 (§14.11). The bench body must be printed in the candidate material and the as-designed geometry | hw-electronics (P-RS), hw-mechanical (print spec) | O18 |
 | O26 | Panel temperature over the LMR38020 + L1 (x +13 … +28, y +35 … +43). Measure the panel back at ≈ (+20, +39) at TH2 and P-RS (f), against the NHD operating range (not yet retrieved) | hw-electronics (bench) | F3 |
-| O27 | Contract text clean-ups after v0.8a (§14.11 table): F11 shift values, F6 z, B17 depth, the stale Q-M5 "≈ 9 mm" note, and the §6 R_S coordinates | hw-electronics (contract) | Freeze |
+| O27 | ~~Contract text clean-ups after v0.8a~~ **closed v1.4:** all five recorded in contract v0.8b (§14.12) | — | — |
+| O28 | **Plastic temperature with free-running R_S (v1.4, §14.12).** Bound: PL1 ≈ 85 °C sustained / ≤ 106 °C at the T_S peak without the shield, ≈ 74 / ≤ 89 °C with it [E, 1-D]; conservative no-air bound = T_S (110 / 145 / 165 °C). Needs: the FR-PC grade picked and its TDS + Yellow Card retrieved; the shield accepted; P-RS (f) measured against the §14.12 limits; PL4 touch temperature to Q-E21 | hw-mechanical (grade, shield), hw-electronics (P-RS), Q-E21, the lead | Material; freeze of F11 |
+| O29 | **Crowbar group under the TFT FFC tail (contract v0.8b §6).** Group x −12 … +9, y +32 … +41, ≤ 3.85 mm overlaps the FFC path x ±10.25, y +23 … +44. Fine on height (FFC in the 1.0 mm gap above 3.85), but the FFC must not press on part edges and the crowbar heats only while firing. Electronics to confirm no part is taller than 3.85 there and no sharp edge, or shift the group to x ≥ +10.5 / ≤ −10.5 | hw-electronics | F3 |
+
+**v1.4 status:**
+- **O24:** closed; electronics adopted the +3.5 mm shift and plate pocket in contract v0.8b.
+- **O18:** the mechanical answer is O28 (FR-PC + shield + acceptance limits).
 
 **v1.3 status:**
 - **O18:** architecture accepted by the lead and electronics (crowbar plus TCO1). Mechanical's part is O24 and O25 plus a rated material (§10.1); the hazard stays named until H-RS and Q-E21 close.
@@ -1149,3 +1181,124 @@ Electronics' envelope: x +4 … +25, y +33.5 … +48.5, z 5.6 … 16.6, needing 
 - Nearest-plastic probes as named points in the CAD report.
 - B17 at P40.
 - BT1 at z 5.1 … 17.6.
+
+### 14.12 O28: plastic temperature with free-running R_S (v1.4)
+
+Inputs: lead ruling #3 7642678566 item 4; `hardware/power/round4.out.md`
+§2–§2b and parts-selection §20.8 Q4 on `hw/g2a-parts` @ `f4cbd2a`.
+Geometry from §14.11 (v1.3 shift + pocket). **Nothing here is measured.**
+
+**1. Source temperatures (electronics' round4 three-node model, [E], not credited).**
+
+| Case (round4) | Window used | T_S (R_S surface) | T_core / pads | Duration |
+|---|---|---|---|---|
+| Sustained, TCO1 stays closed | §2b profile A at 45 °C (opens at T_S 110) | **≤ 110 °C** | ≈ 117 | indefinite |
+| TCO-governed peak (Tf 98, k_T ≤ 37.3 K/W) | §2 window, worst profile B, 45 °C, τ_T 60 s | **≤ 145 °C** | ≤ 156 | ≤ ≈ 120 s |
+| Latent-crowbar D/E (energy-governed) | §2 window | ≤ 165 °C | ≤ 275 | ≤ 3 s |
+| Tf 110 alternative | §2 window | ≤ 156 (D/E 179) | ≤ 168 (288) | as above |
+
+Room ambient 45 °C is the worst case used throughout (electronics' value).
+
+**2. Bound at the nearest-plastic points.**
+
+Method [E, 1-D, mine]: R_S treated as a flat source facing the wall.
+- Gap: conduction k_air 0.029 W/mK over 3.8 mm → 7.6 W/m²K; radiation
+  ε_eff 0.82 at T_m ≈ 368 K → 9.3 W/m²K; h_in ≈ 16.9 W/m²K.
+- Wall: PC k ≈ 0.2 W/mK [est], 2.2 mm → 0.011 m²K/W.
+- Outside: natural convection + radiation h_out ≈ 12 W/m²K [est].
+- Inner face rise = 0.61 × (T_S − T_a); outer face 0.54 ×.
+- Wall time constant ≈ 115 s (ρc_p 1.44 MJ/m³K [est]).
+- Conservative in that it ignores lateral spreading and treats the
+  cylinder as a plate facing the wall (view factor 1). Not conservative in
+  that it assumes internal air at room ambient and neglects other internal
+  heat sources (main bridge, C_bulk, LMR).
+- **Shield case:** bright Al ε ≈ 0.07 [est] → ε_eff ≈ 0.07, h_rad ≈ 0.8,
+  h_in ≈ 8.4 W/m²K; inner-face rise 0.44 ×, outer 0.39 ×.
+
+| Point (§14.11) | Path | Sustained (T_S 110) | At the T_S peak, held (145) | D/E ≤ 3 s | Conservative, no air credit |
+|---|---|---|---|---|---|
+| **TP-PL1** top-wall inner (+18, +52.3, z 11.1), air 3.8 | Air gap | **≈ 85 °C** no shield / **≈ 74 °C** shield | ≤ 106 / ≤ 89 (transient over 120 s ≈ 86 / ≈ 75) | +≈ 4 K (wall τ 115 s) | = T_S: 110 / 145 / 165 |
+| **TP-PL2** plate pocket floor (+18, +43, z 1.0), air 4.6 (3.2 worst) | Air gap; floor 1.0 mm backed by drywall/box air (R ≈ 0.08 m²K/W [est]) | ≈ 81 °C (worst air 3.2: ≈ 84) | ≤ 101 | negligible | = T_S |
+| **TP-PL3** J2 housing / terminal-board side (+12, +30, z 11) | Leads and pads (T_core) | electronics' lead-path value; ≤ 117 at the pads | ≤ 156 at the pads | ≤ 275 at the pads | J2 housing is the connector maker's material (electronics) |
+| **TP-PL4** top-wall outer (+18, +54.5, z 11) | Through wall | ≈ 80 °C no shield / ≈ 70 °C shield (at 25 °C room: ≈ 71 / ≈ 59) | ≤ 99 / ≤ 84 | negligible | — |
+
+Notes:
+- No enclosure rib, boss or plastic is within 3 mm of the R_S/TCO1 pads
+  (rule kept: no rib or boss in y +30.5 … +33.5; pocket edges at x +6 / +30).
+  TP-PL3 is a connector-rating item, not an enclosure-material item.
+- PL4 at 25 °C room ≈ 71 °C (no shield) is a hot touchable surface on the
+  top edge during a fault. That goes to **Q-E21** (touch-temperature limit
+  and whether the top edge counts as accessible).
+- **The design does not rely on the conservative column.** It relies on the
+  air gap; P-RS (f) must measure it (point 4).
+
+**3. Proposal.**
+
+*a. Enclosure material (body and plate, every powered unit):* a named
+flame-retardant **polycarbonate** grade with, from the maker's TDS **and**
+the UL Yellow Card (UL Product iQ) for the exact grade, colour and
+thickness:
+
+| Property | Requirement | Margin against the 1-D estimate |
+|---|---|---|
+| UL 94 | **V-0 at ≤ 1.0 mm** (thinnest section is the R_S pocket floor) | — (fire enclosure role, Q-E21) |
+| RTI electrical and mechanical without impact | **≥ 120 °C** | 35 K over PL1 sustained without the shield, 46 K with it |
+| HDT at 0.45 MPa (ISO 75-2/B) | **≥ 130 °C** | 24 K over PL1 held at the T_S peak without the shield, 41 K with it |
+| Glow-wire / other | Whatever Q-E21 requires | — |
+
+Candidate families to check (examples only; **no grade value is verified or
+claimed here**): Covestro Makrolon FR grades, SABIC LEXAN FR grades (e.g.
+the 940 family), Teijin Panlite FR grades. PC/ABS FR is weaker in HDT and
+needs the same numbers before use. PETG and ASA are excluded from powered
+units (§10). For prototypes the requirement is the same: P-RS bench bodies
+must be machined or moulded from the chosen grade (or printed from a
+material that carries its own UL file meeting the table), otherwise the
+P-RS plastic readings don't transfer.
+
+*b. Local shield (recommended, both prototype and production):*
+- 0.5 mm bright aluminium (1050 or 5052 [est ε 0.05–0.1]), flush in a
+  0.5 mm recess in the top-wall inner face. Wall behind stays 1.7 mm
+  (≥ `fdm_min` 1.2); air gap stays 3.8 mm.
+- Extent x +4.5 … +31.5 (1 mm past the R_S and TCO1 pad envelope each side),
+  z 4.0 … 16.6 (≥ 1.0 mm below the board back face z 17.6, so it can't
+  touch the board edge).
+- Held by two heat-staked pins; no adhesive (adhesive temperature unrated).
+- Electrically floating, 24 VAC SELV context only; ≥ 56 mm from the antenna
+  keep-out ✓; not near the sensor ✓.
+- Effect [E]: cuts radiation to the wall, spreads the hot spot, and puts a
+  non-combustible barrier in the plume. PL1 ≈ 74 °C sustained, ≤ 89 °C held
+  at the peak.
+- Does not cover the pocket floor (floor 1.0 mm is too thin to recess);
+  PL2 relies on the 4.6 mm gap and the material rating.
+
+**4. Acceptance at P-RS (f) [physical, electronics runs it].**
+- Thermocouples at TP-PL1, PL2, PL4 (and PL3 per electronics) on a body
+  built from the chosen grade at the as-designed geometry, with the shield
+  if adopted. Room 25 °C, corrected to 45 °C by adding 20 K (or run in a
+  chamber).
+- Pass: PL1/PL2 sustained ≤ **RTI − 10 K**; PL1/PL2 peak ≤ **HDT(0.45) −
+  15 K**; no visible deformation, discolouration or odour after the run;
+  PL4 against the Q-E21 limit.
+- Fail on any point: add the shield (if not fitted), then raise the gap,
+  then re-open the F11 position with electronics.
+
+**5. Contract v0.8b-draft (`f4cbd2a`) against v1.3/v1.4.**
+
+| Item | v0.8b | Status |
+|---|---|---|
+| F11 R_S + TCO1 shift (+3.5 mm, `rs_x0` 9.5) and 2.0 mm plate pocket x +6 … +30, y +37 … +49 | Recorded | ✓ (O24 closed) |
+| F6 BT1 z 5.1 … 17.6 | Recorded | ✓ |
+| B17 PIR tab at P40 | Recorded | ✓ |
+| Q-M5 stale "≈ 9 mm" note | Closed | ✓ |
+| §6 R_S coordinates | Updated to the shifted pads | ✓ |
+| O26 panel limit | NHD −20 … +70 °C operating; ≤ 70 °C at (+20, +39) | ✓ (bench item stays) |
+| TP-PL1 … PL4 | As §14.11 | ✓ |
+| **New:** crowbar group front, under the panel, x −12 … +9, y +32 … +41, ≤ 3.85 mm | Height fits the F3 front zone; clears the LMR (x ≥ 13) and the fold keep-out (y ≥ 42) | **Flag O29:** sits under the TFT FFC tail (x ±10.25, y +23 … +44) |
+| **New:** main bridge MBRS2H100 ×4, back x +32 … +40, y +38 … +48 | 3.5 mm from the R_S envelope; F8 heat zone ✓; EDLC ≥ 24 mm ✓ | ✓, **tight:** 0.3 mm to the upper-right boss keep-out (Ø8 at (+44.3, +36) → x ≥ 40.3). Keep x ≤ 40.0 as a hard limit |
+| **New:** C_bulk Ø10 × 20 laid flat, back x +27 … +51.8, y +20.5 … +30.5 | 3.0 mm to the R_S envelope; 1 mm to the terminal-board edge (x ≤ 26) | ✓, **tight.** Right side-latch position must avoid y +20.5 … +30.5 at x > 47 (latches are Gate 2b). DNP Ø12.5 × 25 alternate is ≈ 1 mm from the EDLC pads: electronics' call. Electrolytic life near R_S heat is electronics' concern |
+
+**Regeneration list additions (after the freeze):**
+- `rs_shield_*` recess and shield body; staking pins.
+- Material note in the drawing title block (FR-PC per §14.12).
+- Main bridge and C_bulk envelopes as keep-in volumes; the right latch
+  checked against C_bulk.

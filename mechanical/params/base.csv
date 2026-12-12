@@ -109,6 +109,11 @@ rs_pocket_y1,49.0,mm,design,v1.3: plate pocket y max
 rs_pocket_t,2.0,mm,design,v1.3: plate pocket depth under R_S (floor 1.0; air 4.6 nominal / 3.2 worst)
 bt1_z0,5.1,mm,design,v1.3: BT1 bottom z with the cell flat on the board (contract v0.8a s7 z 5.1..17.6)
 pir_tab_x,30.0,mm,design,v1.3: PIR tab centre x (B17 at P40: 12 wide x +24..+36 down to y -50.3; PIR centre (+30 -46.05))
+rs_shield_t,0.5,mm,design,v1.4 O28: aluminium shield thickness (flush in a recess of the same depth in the top-wall inner face)
+rs_shield_x0,4.5,mm,design,v1.4 O28: shield x min (1 mm past the R_S/TCO1 pad envelope)
+rs_shield_x1,31.5,mm,design,v1.4 O28: shield x max
+rs_shield_z0,4.0,mm,design,v1.4 O28: shield z min
+rs_shield_z1,16.6,mm,design,v1.4 O28: shield z max (>= 1.0 below the board back face z 17.6)
 f1_env_w,7.0,mm,est,v1.2: F1 Schurter FST 5x20 (0034.3111) in PCB clips (contract v0.6 est 22 x 6 x 8); envelope width
 f1_env_l,26.0,mm,est,v1.2: F1 envelope length incl. clips
 f1_env_h,11.5,mm,est,v1.2: F1 envelope height limit from the board back face
