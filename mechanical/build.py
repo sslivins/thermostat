@@ -160,6 +160,12 @@ def build(doc, v):
     for s, sx in (("L", "-" + P("anchor_x")), ("R", P("anchor_x"))):
         ptools.append(cyl(doc, f"Anchor{s}", P("anchor_d"), P("plate_t") + " + 2",
                           sx, P("anchor_y"), -1))
+    # R_S plate pocket (concept s14.11); extended in y when the option D can is fitted (s14.14/s14.15)
+    py0, py1 = (("optd_pocket_y0", "optd_pocket_y1") if v["optd_enable"] >= 0.5
+                else ("rs_pocket_y0", "rs_pocket_y1"))
+    ptools.append(box(doc, "RSPlatePocket", f"{P('rs_pocket_x1')} - {P('rs_pocket_x0')}",
+                      f"{P(py1)} - {P(py0)}", f"{P('rs_pocket_t')} + 1", P("rs_pocket_x0"), P(py0),
+                      f"{P('plate_t')} - {P('rs_pocket_t')}"))
     plate = cut(doc, "WallPlate", plate_blank, fuse(doc, "PlateTools", ptools))
     parts["WallPlate"] = plate
 
@@ -195,6 +201,24 @@ def build(doc, v):
     holes = [cyl(doc, f"MBHole{i}", "2.2", f"{P('mb_t')} + 2", f"{sx}{P('boss_x')}", P(yy), f"{P('z_mb0')} - 1")
              for i, (sx, yy) in enumerate((("-", "boss_yt"), ("", "boss_yt"), ("-", "boss_yb"), ("", "boss_yb")))]
     parts["MainBoard"] = cut(doc, "MainBoardDrilled", mb, fuse(doc, "MBHoles", holes))
+
+    # R_S + TCO1 sleeved group envelope on the board back (contract v0.8 F11; electronics owns)
+    sl = P("rs_sleeve_t")
+    parts["RS_Group"] = box(doc, "RS_Group", f"{P('rs_l')} + 2*{sl}",
+                            f"{P('rs_y0')} + {P('rs_d')} - {P('tco1_y0')} + 2*{sl}",
+                            f"{P('rs_d')} + 2*{sl}", f"{P('rs_x0')} - {sl}", f"{P('tco1_y0')} - {sl}",
+                            f"{P('z_mb0')} - {P('rs_standoff')} - {P('rs_d')} - {sl}")
+    # Option D: board-mounted steel can (fence + lid) around the group, open face on the board
+    if v["optd_enable"] >= 0.5:
+        ct = P("optd_can_t")
+        cw = f"{P('optd_can_x1')} - {P('optd_can_x0')}"
+        chh = f"{P('optd_can_y1')} - {P('optd_can_y0')}"
+        can_o = box(doc, "RS_CanOuter", cw, chh, f"{P('z_mb0')} - {P('optd_can_z0')}",
+                    P("optd_can_x0"), P("optd_can_y0"), P("optd_can_z0"))
+        can_i = box(doc, "RS_CanInner", f"{cw} - 2*{ct}", f"{chh} - 2*{ct}",
+                    f"{P('z_mb0')} - {P('optd_can_z0')} - {ct} + 1",
+                    f"{P('optd_can_x0')} + {ct}", f"{P('optd_can_y0')} + {ct}", f"{P('optd_can_z0')} + {ct}")
+        parts["RS_Can"] = cut(doc, "RS_Can", can_o, can_i)
 
     # Height-zone envelopes on the main board (proposals for the interface contract)
     tall_x0 = f"{P('tb_w')}/2 + 1"
@@ -297,6 +321,7 @@ ALLOWED = {
     frozenset(("Zone_BackTallL", "MainBoard")),
     frozenset(("Zone_FrontUnderPanel", "MainBoard")),
     frozenset(("ScrewHeads", "WallPlate")),
+    frozenset(("RS_Can", "MainBoard")),  # can fence is soldered to the board back face
     # antenna keepout is a volume that may contain the board and plastic, not metal
     frozenset(("Zone_Antenna", "MainBoard")), frozenset(("Zone_Antenna", "Body")),
     frozenset(("Zone_Antenna", "WallPlate")), frozenset(("Zone_Antenna", "TerminalBoard")),
@@ -348,6 +373,24 @@ def checks(parts, v):
     rule("main-board bottom edge above hot_y_min? (mm, board edge - hot_y_min; heat sources must stay above hot_y_min)",
          v["mb_y0"] - v["hot_y_min"], "info", True, "requirement")
     rule("UX face target 85-100 mm (mm)", v["face"], "<= 100", v["face"] <= 100)
+
+    # R_S group / option D can clearances (nominal CAD; tolerances in concept s14.11/s14.15)
+    def dist(a, b):
+        return parts[a].Shape.distToShape(parts[b].Shape)[0]
+    if "RS_Can" in parts:
+        for b, lim in (("Body", 2.0), ("WallPlate", 1.0), ("ScrewHeads", 1.0)):
+            d_ = dist("RS_Can", b)
+            rule(f"option D can to {b} nominal air (mm)", d_, f">= {lim}", d_ >= lim - 1e-6, "CAD-check")
+        d_ = dist("RS_Group", "RS_Can")
+        rule("R_S/TCO1 sleeved group to can inner face (mm)", d_, ">= 1.0", d_ >= 1.0 - 1e-6, "CAD-check")
+        for b in ("TerminalBoard", "ContactZone"):
+            d_ = dist("RS_Can", b)
+            rule(f"option D can to {b} (mm, info)", d_, "info", True, "CAD-check")
+    else:
+        for b in ("Body", "WallPlate", "ScrewHeads"):
+            d_ = dist("RS_Group", b)
+            rule(f"R_S/TCO1 sleeved group to {b} air (mm)", d_, f">= {v['rs_air']}",
+                 d_ >= v["rs_air"] - 1e-6, "CAD-check")
 
     # Nest coverage: body footprint (square, side = face) vs Nest outlines
     nest = []
@@ -537,6 +580,24 @@ def drawings(cand, parts, v, outdir, rev):
     s.text(v["z_mb1"] + 0.5, h - 4, "main board", "tn", anchor="start")
     files.append(("section_AA", s))
 
+    # 2b. section B-B through the R_S / TCO1 group (x at the group centre)
+    xb = v["rs_x0"] + v["rs_l"] / 2
+    s = Svg(f"{cand}: section B-B at x = {xb:.1f} through R_S/TCO1" + (" and the option D can" if "RS_Can" in parts else ""))
+    for n in ("Body", "WallPlate", "MainBoard", "Panel", "TerminalBoard", "ScrewHeads", "RS_Can"):
+        if n in parts:
+            for p in section_polys(parts[n].Shape, "x", xb):
+                s.poly(p, "s")
+    for p in section_polys(parts["RS_Group"].Shape, "x", xb):
+        s.poly(p, "z")
+    s.poly([(0, -h - 6), (0, h + 6)], "e")
+    s.text(-2, h + 8, "wall", "tn")
+    s.dim_h(0, d, -h - 8, f"depth {d:.1f}", ext_from=-h)
+    s.text(v["z_mb0"] - 6, v["rs_y0"] - 8, "R_S + TCO1 (orange)", "tn", anchor="end")
+    if "RS_Can" in parts:
+        s.dim_v(v["optd_can_y1"], v["inner"] / 2, v["z_mb0"] + 4, f"{v['inner'] / 2 - v['optd_can_y1']:.1f} air")
+        s.text(v["optd_can_z0"], v["optd_can_y0"] - 4, f"can {v['optd_can_t']} steel, pocket y {v['optd_pocket_y0']}..{v['optd_pocket_y1']}", "tn", anchor="start")
+    files.append(("section_BB", s))
+
     # 3. wall plate front view with holes, opening, terminal board and Nest overlays
     s = Svg(f"{cand}: wall plate, terminal board and Nest coverage (front)")
     vis, hid = project_edges(parts["WallPlate"].Shape, "front")
@@ -578,6 +639,12 @@ def drawings(cand, parts, v, outdir, rev):
     s.poly([(-v["mb_w"] / 2, v["hot_y_min"]), (v["mb_w"] / 2, v["hot_y_min"])], "n")
     s.text(v["mb_w"] / 2 + 1, v["hot_y_min"], f"no heat source below y={v['hot_y_min']:.1f}", "tn", anchor="start")
     s.circle(0, v["sht_y"], 1.2, "n")
+    bb = parts["RS_Group"].Shape.BoundBox
+    s.rect(bb.XMin, bb.YMin, bb.XMax, bb.YMax, "z")
+    if "RS_Can" in parts:
+        bb = parts["RS_Can"].Shape.BoundBox
+        s.rect(bb.XMin, bb.YMin, bb.XMax, bb.YMax, "e")
+        s.text((bb.XMin + bb.XMax) / 2, bb.YMin - 2, "option D can (solder ring to ground pour)", "tn")
     s.dim_h(-v["mb_w"] / 2, v["mb_w"] / 2, v["mb_y1"] + 8, f"board {v['mb_w']:.1f}", ext_from=v["mb_y1"])
     s.dim_v(v["mb_y0"], v["mb_y1"], -v["mb_w"] / 2 - 10, f"{v['mb_h']:.1f}", ext_from=-v["mb_w"] / 2)
     s.dim_h(-v["boss_x"], v["boss_x"], v["boss_yb"] - 4, f"holes {2 * v['boss_x']:.1f}")
@@ -625,7 +692,9 @@ def sha256(path):
 
 def export(doc, cand, parts, outdir):
     files = {}
-    asm_names = ["WallPlate", "TerminalBoard", "Terminals", "MainBoard", "Cell15F", "Panel", "Body"]
+    asm_names = ["WallPlate", "TerminalBoard", "Terminals", "MainBoard", "Cell15F", "Panel", "Body", "RS_Group"]
+    if "RS_Can" in parts:
+        asm_names.append("RS_Can")
     step = os.path.join(outdir, f"{cand}_assembly.step")
     Import.export([parts[n] for n in asm_names], step)
     files["step_assembly"] = step
@@ -668,21 +737,23 @@ def run(cand, rev):
     fc = os.path.join(outdir, f"thermostat_{cand}.FCStd")
     doc.saveAs(fc)
 
-    # parametric smoke test: bump a cell, recompute, confirm the body follows, restore
-    face0 = parts["Body"].Shape.BoundBox.XLength
-    r = next(i for i, x in enumerate(rows, start=2) if x["alias"] == "nest_cover_d")
+    # parametric smoke test: bump a cell, recompute, confirm the body follows, restore.
+    # front_t drives depth for every candidate (face is a fixed override for P40 since v1.2).
+    d0 = parts["Body"].Shape.BoundBox.ZLength
+    r = next(i for i, x in enumerate(rows, start=2) if x["alias"] == "front_t")
     old = sh.get(f"B{r}")
-    sh.set(f"B{r}", "110")
+    old = old.Value if hasattr(old, "Value") else old
+    sh.set(f"B{r}", str(float(old) + 1.0))
     doc.recompute()
-    face1 = parts["Body"].Shape.BoundBox.XLength
+    d1 = parts["Body"].Shape.BoundBox.ZLength
     sh.set(f"B{r}", str(old))
     doc.recompute()
-    face2 = parts["Body"].Shape.BoundBox.XLength
-    param_ok = abs(face1 - 116.0) < 1e-6 and abs(face2 - face0) < 1e-6
+    d2 = parts["Body"].Shape.BoundBox.ZLength
+    param_ok = abs(d1 - d0 - 1.0) < 1e-6 and abs(d2 - d0) < 1e-6
 
     res = checks(parts, v)
-    res["parametric_smoke"] = {"face_before": face0, "face_with_nest_cover_d_110": face1,
-                               "face_restored": face2, "pass": param_ok}
+    res["parametric_smoke"] = {"depth_before": d0, "depth_with_front_t_plus_1": d1,
+                               "depth_restored": d2, "pass": param_ok}
     files = export(doc, cand, parts, outdir)
     res["step_roundtrip"] = files.pop("_roundtrip")
     res["step_roundtrip"]["pass"] = (res["step_roundtrip"]["solids"] >= res["step_roundtrip"]["expected_solids"]

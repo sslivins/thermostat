@@ -14,6 +14,7 @@ P40,boss_x,44.3,v1.2 ruled: fixed board bosses; not derived from the panel
 P40,boss_yt,36.0,v1.2 ruled: fixed; top-left boss is plastic (no metal screw) for the RF keep-out
 P40,boss_yb,-35.0,v1.2 ruled: fixed; option-2 fallback for the lower-right boss is (+24 -35) if EDLC L max > 44
 P40,tall_left,0,v1.2: left side band is the antenna/copper-free strip
+P40,optd_enable,1,v1.7 live-install route (concept s14.15): option D steel can around R_S + TCO1 with the extended plate pocket; electronics owns the can (not yet accepted)
 P40U,panel_aa,72.0,4.0 in 480x480 class
 P40U,panel_ctp_w,81.0,estimate
 P40U,panel_ctp_h,81.0,estimate
