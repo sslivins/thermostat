@@ -435,6 +435,11 @@ static unsigned trace_count(const sim_t *s, cc_pin_t p, bool level, cc_ms_t from
       n++;
   return n;
 }
+static cc_ms_t trace_first(const sim_t *s, cc_pin_t p, bool level, cc_ms_t from) {
+  for (unsigned i = 0; i < s->hw.ntrace && i < SIM_LOG_MAX; i++)
+    if (s->hw.trace[i].pin == p && s->hw.trace[i].level == level && s->hw.trace[i].t >= from) return s->hw.trace[i].t;
+  return CC_NEVER;
+}
 static bool p_r4f8_one_probe(const sim_t *s) { return s->hw.lift_probes_ok >= 1; }
 
 /* Permitted: a masked epoch's proof fails (ambiguous Rh_sw from the sense
@@ -738,6 +743,102 @@ static void test_r4_f3_ordered_shutdown_kept(void) {
 }
 
 /* ================================================================ */
+/* Round 5 #1: an E8-only row 3 at the LOST entry (a failed NVS write just
+ * before a confirmed dip) does not drop W1/G/M before the return or the
+ * ordered shutdown, on the direct and the HOM path; output row-3 causes,
+ * unsafe-output verdicts and hardware trips still act at once. */
+static void enter_lost_with_e8(void) {
+  C->e8_nvs = true; /* the gate write failed in the step the dip is confirmed */
+  S.w.ac_fail = true;
+  sim_step(&S);
+  TEST_ASSERT_EQUAL(CC_POWER_LOST, C->power);
+  TEST_ASSERT_TRUE(C->e8_nvs);
+}
+static void test_r5_1_direct_e8_rides_through_lost(void) {
+  heat_closed_w1_on(CC_FAN_ON);
+  const cc_ms_t t0 = S.now;
+  enter_lost_with_e8();
+  for (int i = 0; i < 4 && C->power == CC_POWER_LOST; i++) sim_step(&S);
+  TEST_ASSERT_EQUAL(CC_POWER_LOST, C->power);
+  TEST_ASSERT_EQUAL(CC_NEVER, fall_in(CC_PIN_REQ_W1, t0, S.now + 1));
+  TEST_ASSERT_EQUAL(CC_NEVER, fall_in(CC_PIN_REQ_G, t0, S.now + 1));
+  TEST_ASSERT_EQUAL(CC_NEVER, fall_in(CC_PIN_REQ_M, t0, S.now + 1));
+  TEST_ASSERT_EQUAL(CC_M_CLOSED, C->master);
+  S.w.ac_fail = false; /* the return: row 3 is taken */
+  TEST_ASSERT_TRUE(sim_run_until(&S, 3000, p_not_lost));
+  const cc_ms_t t_ret = S.now;
+  sim_run_ms(&S, 200);
+  TEST_ASSERT_TRUE(first_trace(&S, CC_PIN_REQ_M, false, t_ret - 100) != CC_NEVER);
+  TEST_ASSERT_EQUAL(CC_M_OPEN, C->master);
+}
+static void test_r5_1_direct_e8_then_ordered_shutdown(void) {
+  heat_closed_w1_on(CC_FAN_ON);
+  const cc_ms_t t0 = S.now;
+  S.t_ctrl_valid = false;
+  enter_lost_with_e8();
+  sim_run_ms(&S, 2000);
+  TEST_ASSERT_EQUAL(CC_POWER_SHUTDOWN, C->power);
+  const int iw = trace_idx(CC_PIN_REQ_W1, false, t0), ig = trace_idx(CC_PIN_REQ_G, false, t0),
+            im = trace_idx(CC_PIN_REQ_M, false, t0);
+  TEST_ASSERT_TRUE(iw >= 0 && ig > iw && im > ig); /* the ordered shutdown, not a row-3 cut */
+  TEST_ASSERT_TRUE(S.hw.trace[iw].t - t0 >= CC_T_C_LOST_MS);
+}
+static void test_r5_1_hom_e8_rides_through_lost(void) {
+  hom_setup();
+  TEST_ASSERT_TRUE(run_until_d(10 * MIN_MS, p_hom_closed, "hom closed"));
+  sim_run_ms(&S, 2000);
+  const cc_ms_t t0 = S.now;
+  enter_lost_with_e8();
+  for (int i = 0; i < 4 && C->power == CC_POWER_LOST; i++) sim_step(&S);
+  TEST_ASSERT_EQUAL(CC_POWER_LOST, C->power);
+  TEST_ASSERT_EQUAL(CC_M_CLOSED_HOM, C->master);
+  TEST_ASSERT_EQUAL(CC_NEVER, fall_in(CC_PIN_REQ_M, t0, S.now + 1));
+  S.w.ac_fail = false;
+  TEST_ASSERT_TRUE(sim_run_until(&S, 3000, p_not_lost));
+  sim_run_ms(&S, 200);
+  TEST_ASSERT_NOT_EQUAL(CC_M_CLOSED_HOM, C->master);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
+}
+/* the same entry with an output cause or a hardware trip acts at once */
+static void test_r5_1_direct_e8_with_y1_k_acts(void) {
+  heat_closed_w1_on(CC_FAN_ON);
+  C->gate.k[CC_Y1].in_k = 1; /* model: Y1 stuck on latched with the E8 */
+  enter_lost_with_e8();
+  TEST_ASSERT_EQUAL(CC_M_OPEN, C->master);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
+}
+static void test_r5_1_direct_e8_hw_trip_acts(void) {
+  heat_closed_w1_on(CC_FAN_ON);
+  enter_lost_with_e8();
+  TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_M]);
+  S.hw.lockout_sticky = true;
+  sim_step(&S);
+  TEST_ASSERT_NOT_EQUAL(CC_M_CLOSED, C->master);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
+}
+static void test_r5_1_hom_e8_unsafe_and_trip_act(void) {
+  hom_setup();
+  TEST_ASSERT_TRUE(run_until_d(10 * MIN_MS, p_hom_closed, "hom closed"));
+  sim_run_ms(&S, 2000);
+  enter_lost_with_e8();
+  TEST_ASSERT_EQUAL(CC_M_CLOSED_HOM, C->master);
+  C->gate.master_short = 1; /* a trustworthy unsafe-output verdict */
+  sim_step(&S);
+  TEST_ASSERT_EQUAL(CC_POWER_LOST, C->power);
+  TEST_ASSERT_EQUAL(CC_M_OPEN, C->master);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
+  /* hardware trip */
+  hom_setup();
+  TEST_ASSERT_TRUE(run_until_d(10 * MIN_MS, p_hom_closed, "hom closed"));
+  sim_run_ms(&S, 2000);
+  enter_lost_with_e8();
+  S.hw.lockout_sticky = true;
+  sim_step(&S);
+  TEST_ASSERT_NOT_EQUAL(CC_M_CLOSED_HOM, C->master);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
+}
+
+/* ================================================================ */
 /* F4 / round 4 #2: AC_FAIL stuck at boot. The charged wait (10 s) never falls
  * behind the real wall time. F_AC_SENSE is latched from RAM, before any
  * flash write, no later than CC_WD_AC_FAIL_WALL_MAX_MS (12.04 s of wall time,
@@ -1008,11 +1109,13 @@ static void q45_no_output_fault(void) {
 /* v = the reading; driven = G then Y1 (we drive G) or an external fan.
  * Steps until F_AC_INCONS; every step inside the bound holds Y1 (and G)
  * with no latch of any kind. Returns the latch time minus the hold start. */
+static float q45_vbus = 0.0f; /* > 0: V_bus during the low reading (PF/V_bus disagreement) */
 static cc_ms_t q45_hold_to_latch(bool driven, float v) {
   if (driven) cool_drv_g_y1_on();
   else cool_ext_g_y1_on();
   const unsigned m0 = S.hw.m_rises;
   S.w.v_ac = v;
+  if (q45_vbus > 0.0f) S.w.v_bus = q45_vbus;
   cc_ms_t since = CC_NEVER, t_latch = CC_NEVER;
   for (int i = 0; i < 40 && t_latch == CC_NEVER; i++) {
     sim_step(&S);
@@ -1152,6 +1255,129 @@ static void test_q45_status_fail_does_not_restart_bound(void) {
   TEST_ASSERT_TRUE(t_latch != CC_NEVER);
   TEST_ASSERT_TRUE(t_latch - since <= CC_AC_UNCONF_MAX_MS);
 }
+/* ================================================================ */
+/* Round 5 #2: the Q-FW-45 hold freezes the output state: no new calls, no
+ * sense-only stops (an active HOM is not opened by NO_AC on Y1/W1, a new
+ * fan demand waits), the PF/V_bus timer does not feed F_AC_SENSE, no
+ * routine flash op starts, and the bound is counted from the last
+ * conclusive evidence so a blocking op at the onset is charged to it. */
+static void test_r5_2_hom_held_through_hold(void) {
+  hom_setup();
+  TEST_ASSERT_TRUE(run_until_d(10 * MIN_MS, p_hom_closed, "hom closed"));
+  sim_run_ms(&S, 2000);
+  TEST_ASSERT_TRUE(C->cfg.configured[CC_Y1]);
+  /* recovery inside the bound: HOM never opens */
+  S.w.v_ac = 15.5f;
+  for (int i = 0; i < 12; i++) {
+    sim_step(&S);
+    TEST_ASSERT_TRUE(C->ac_hold);
+    TEST_ASSERT_EQUAL(CC_M_CLOSED_HOM, C->master);
+    TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_M]);
+  }
+  S.w.v_ac = 24.0f;
+  sim_run_ms(&S, 3000);
+  TEST_ASSERT_EQUAL(CC_M_CLOSED_HOM, C->master);
+  TEST_ASSERT_FALSE(C->f_ac_incons);
+  /* persistent: held to the bound, then F_AC_INCONS opens it */
+  S.w.v_ac = 15.5f;
+  sim_step(&S);
+  const cc_ms_t since = C->ac_unconf_since;
+  while (!C->f_ac_incons && S.now - since < 3000) {
+    TEST_ASSERT_EQUAL(CC_M_CLOSED_HOM, C->master);
+    sim_step(&S);
+  }
+  TEST_ASSERT_TRUE(C->f_ac_incons);
+  TEST_ASSERT_TRUE(S.now - since <= CC_AC_UNCONF_MAX_MS);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
+  TEST_ASSERT_FALSE(C->f_ac_sense);
+}
+static void test_r5_2_new_fan_demand_waits_for_hold(void) {
+  sim_init(&S, true, true, true, CC_PROFILE_DIRECT);
+  sim_set_temp(&S, 26.0f); /* no heat demand */
+  sim_set_mode(&S, CC_MODE_HEAT, CC_FAN_AUTO);
+  sim_boot_to_closed(&S);
+  sim_run_ms(&S, 5000);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_G]);
+  S.w.v_ac = 15.5f;
+  sim_step(&S);
+  TEST_ASSERT_TRUE(C->ac_hold);
+  sim_set_mode(&S, CC_MODE_HEAT, CC_FAN_ON); /* a new fan demand inside the hold */
+  for (int i = 0; i < 10; i++) {
+    sim_step(&S);
+    TEST_ASSERT_TRUE(C->ac_hold);
+    TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_G]);
+  }
+  S.w.v_ac = 24.0f; /* recovery: the frozen demand is taken */
+  TEST_ASSERT_TRUE(sim_run_until(&S, 2000, p_g_high));
+  TEST_ASSERT_FALSE(C->f_ac_incons);
+}
+/* persistent low input with PF/V_bus disagreement: F_AC_INCONS only */
+static void test_r5_2_pf_vbus_disagreement_incons_only(void) {
+  q45_vbus = 1.0f;
+  q45_hold_to_latch(true, 15.5f);
+  q45_vbus = 0.0f;
+  TEST_ASSERT_FALSE(C->f_ac_sense);
+  TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_FAULT, 61));
+}
+/* worst-case collision: a routine 600 ms flash op runs in the step just
+ * before the low reading is seen. The bound runs from that step (the last
+ * conclusive evidence), so the outputs are safe by evidence + 1666 ms. */
+static void test_r5_2_flash_op_at_onset_charged(void) {
+  cool_drv_g_y1_on();
+  /* align with a watchdog kick so the 600 ms op stays inside the kick
+   * spacing (a later op is the late-kick all-off path, tested elsewhere) */
+  const uint32_t k0 = C->kick.count;
+  for (int i = 0; i < 20 && C->kick.count == k0; i++) sim_step(&S);
+  TEST_ASSERT_TRUE(C->kick.count != k0);
+  S.hw.write_delay_ms = CC_WD_FLASH_OP_MAX_MS; /* one worst-case routine op */
+  C->gate_dirty = true;
+  C->last_fast = S.now - CC_FAST_TICK_MS;
+  const unsigned w0 = S.hw.nwrites;
+  sim_step(&S); /* the routine writes run here; the clock jumps */
+  TEST_ASSERT_TRUE(S.hw.nwrites > w0);
+  const cc_ms_t t_ev = C->ac_evid_at;
+  TEST_ASSERT_EQUAL_UINT(w0 + 1, S.hw.nwrites);
+  TEST_ASSERT_TRUE(S.now - t_ev >= CC_WD_FLASH_OP_MAX_MS);
+  S.w.v_ac = 15.5f;
+  cc_ms_t t_safe = CC_NEVER;
+  for (int i = 0; i < 30 && t_safe == CC_NEVER; i++) {
+    sim_step(&S);
+    if (!S.hw.pin[CC_PIN_REQ_M]) t_safe = S.now;
+  }
+  TEST_ASSERT_TRUE(t_safe != CC_NEVER);
+  TEST_ASSERT_TRUE(C->f_ac_incons);
+  TEST_ASSERT_EQUAL(t_ev, C->ac_unconf_since);
+  TEST_ASSERT_TRUE(trace_first(&S, CC_PIN_REQ_M, false, t_ev) - t_ev <= CC_AC_UNCONF_MAX_MS);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_Y1] || S.hw.pin[CC_PIN_REQ_G] || S.hw.pin[CC_PIN_REQ_W1]);
+}
+/* no routine flash op starts inside the hold, so none can carry it past
+ * the bound; they resume after the latch */
+static void test_r5_2_no_routine_flash_in_hold(void) {
+  cool_drv_g_y1_on();
+  S.hw.write_delay_ms = 600;
+  S.w.v_ac = 15.5f;
+  sim_step(&S);
+  const cc_ms_t since = C->ac_unconf_since;
+  const unsigned w0 = S.hw.nwrites;
+  while (!C->f_ac_incons && S.now - since < 3000) {
+    C->gate_dirty = true;
+    C->op_persist_last = S.now - CC_OP_PERSIST_MS;
+    const unsigned wb = S.hw.nwrites;
+    sim_step(&S);
+    if (!C->f_ac_incons) {
+      TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_M]);
+      TEST_ASSERT_EQUAL_UINT(wb, S.hw.nwrites); /* none inside the hold */
+    }
+  }
+  TEST_ASSERT_TRUE(C->f_ac_incons);
+  const cc_ms_t t_m = trace_first(&S, CC_PIN_REQ_M, false, since);
+  TEST_ASSERT_TRUE(t_m != CC_NEVER);
+  TEST_ASSERT_TRUE(t_m - since <= CC_AC_UNCONF_MAX_MS); /* the pin fell inside the bound */
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
+  sim_run_ms(&S, 2500);
+  TEST_ASSERT_TRUE(S.hw.nwrites > w0);
+}
+
 /* control: inside a genuine switching blank an unconfirmed fan does not stop
  * Y1; once the blank ends with the fan still unconfirmed (status read fails),
  * it does. The blank is modelled by a master-switch command at the fault
@@ -2091,6 +2317,12 @@ int main(void) {
   RUN_TEST(test_r4_f3_hom_trusted_y1_powered_in_debounce);
   RUN_TEST(test_r4_f3_hom_hw_trip_in_lost);
   RUN_TEST(test_r4_f3_ordered_shutdown_kept);
+  RUN_TEST(test_r5_1_direct_e8_rides_through_lost);
+  RUN_TEST(test_r5_1_direct_e8_then_ordered_shutdown);
+  RUN_TEST(test_r5_1_hom_e8_rides_through_lost);
+  RUN_TEST(test_r5_1_direct_e8_with_y1_k_acts);
+  RUN_TEST(test_r5_1_direct_e8_hw_trip_acts);
+  RUN_TEST(test_r5_1_hom_e8_unsafe_and_trip_act);
   RUN_TEST(test_r4_f1_admission_at_edge_after_qual_break);
   RUN_TEST(test_r4_f8_masked_r10_t7_lift_with_qual_break);
   RUN_TEST(test_r4_f8_masked_interrupted_never_lifts);
@@ -2109,6 +2341,11 @@ int main(void) {
   RUN_TEST(test_q45_recovery_inside_bound_resumes);
   RUN_TEST(test_q45_confirmed_loss_takes_lost_path);
   RUN_TEST(test_q45_status_fail_does_not_restart_bound);
+  RUN_TEST(test_r5_2_hom_held_through_hold);
+  RUN_TEST(test_r5_2_new_fan_demand_waits_for_hold);
+  RUN_TEST(test_r5_2_pf_vbus_disagreement_incons_only);
+  RUN_TEST(test_r5_2_flash_op_at_onset_charged);
+  RUN_TEST(test_r5_2_no_routine_flash_in_hold);
   RUN_TEST(test_r3_f6_check_late_delivery);
   RUN_TEST(test_r3_f6_g_interruption_bound);
   RUN_TEST(test_r3_f6_g_interruption_bound_y1_admission);

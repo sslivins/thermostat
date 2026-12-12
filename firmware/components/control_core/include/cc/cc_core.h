@@ -205,6 +205,10 @@ typedef struct {
    * F_AC_INCONS is a sensing-inconsistency fault (E6 class, installer
    * clear), never an output (not-responding) fault. */
   cc_ms_t ac_unconf_since;
+  /* round 5 #2: the last step with conclusive AC evidence (a status read
+   * with V_AC above NO_AC, or a confirmed loss); the hold is counted from
+   * it, so a late step (a blocking flash op) eats into the bound */
+  cc_ms_t ac_evid_at;
   bool ac_hold, f_ac_incons;
   /* Q-FW-49/51/52 (HU12): the PFB_OK cross-check monitor, fed every
    * half-cycle (cc_core_half) and polled every 10 ms (cc_core_tick10) */

@@ -362,6 +362,7 @@ void cc_core_init(cc_core_t *c, const cc_hal_t *hal, const cc_cfg_t *cfg, const 
   c->lost_at = c->ac_clear_since = c->low_since = c->xcheck_lost_since = CC_NEVER;
   c->acs_bad_since = c->pf_bad_since = CC_NEVER;
   c->ac_unconf_since = CC_NEVER;
+  c->ac_evid_at = CC_NEVER;
   c->ll_ok_since = CC_NEVER;
   cc_pfb_init(&c->pfb);
   c->unqual_since = c->qual_since = CC_NEVER;
@@ -677,6 +678,7 @@ void cc_core_installer_clear(cc_core_t *c) {
   c->f_lockout_both = false;
   c->f_ac_incons = false; /* Q-FW-45: a reading still low starts a fresh hold */
   c->ac_unconf_since = CC_NEVER;
+  c->ac_evid_at = c->now; /* the clear starts any fresh hold */
   c->ac_hold = false;
   cc_pfb_clear(&c->pfb); /* Q-FW-49: a disagreement still present starts a fresh dwell */
   c->g_excl_fault = false;
@@ -733,13 +735,20 @@ static void power_step(cc_core_t *c, const cc_in_t *in, cc_ms_t dt) {
    * F_AC_INCONS (outputs safe through the E6 master-gate path): the hold is
    * whole steps, never longer than CC_AC_UNCONF_MAX_MS (round 5 ruling). A
    * failed status read is no evidence either way: the timer keeps running. */
+  const bool was_hold = c->ac_hold;
   if (c->ac_loss || (c->power != CC_POWER_OK && c->power != CC_POWER_LOW)) {
     c->ac_unconf_since = CC_NEVER;
+    if (in->status_ok || c->ac_loss) c->ac_evid_at = c->now;
   } else if (in->status_ok) {
     if (!st->ac_fail && in->v_ac < CC_V_AC_NO_AC) {
-      if (c->ac_unconf_since == CC_NEVER) c->ac_unconf_since = c->now;
+      /* Round 5 #2: counted from the last conclusive evidence, not from this
+       * step: the reading went low at some time after it, so a late step (a
+       * blocking flash op or a scheduler stall before this one) is charged
+       * to the bound, never added to it. */
+      if (c->ac_unconf_since == CC_NEVER) c->ac_unconf_since = c->ac_evid_at != CC_NEVER ? c->ac_evid_at : c->now;
     } else {
       c->ac_unconf_since = CC_NEVER;
+      c->ac_evid_at = c->now;
     }
   }
   if (c->ac_unconf_since != CC_NEVER && !c->f_ac_incons &&
@@ -748,6 +757,8 @@ static void power_step(cc_core_t *c, const cc_in_t *in, cc_ms_t dt) {
     logev(c, CC_LOG_FAULT, 62, -1);
   }
   c->ac_hold = c->ac_unconf_since != CC_NEVER && !c->f_ac_incons;
+  /* Round 5 #2: the hold froze the calls; a recovery re-evaluates them now */
+  if (was_hold && !c->ac_hold) c->full_tick_req = true;
   /* Q-FW-49/51/52: the PFB_OK cross-check runs on the 10 ms poll
    * (cc_core_tick10 / cc_pfb), not here. */
   /* Detector cross-checks (E6). Q-FW-47 (lead ruling): while the Q-FW-45
@@ -765,7 +776,7 @@ static void power_step(cc_core_t *c, const cc_in_t *in, cc_ms_t dt) {
     } else {
       c->acs_bad_since = CC_NEVER;
     }
-    if (pbad) {
+    if (pbad && !unconf) { /* round 5 #2 / Q-FW-47: one disposition (F_AC_INCONS) while the reading is unconfirmed-low */
       if (c->pf_bad_since == CC_NEVER) c->pf_bad_since = c->now;
     } else {
       c->pf_bad_since = CC_NEVER;
@@ -1752,8 +1763,15 @@ static void master_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
     check_step(c, new_window, in);
     return;
   }
-  /* row 3 */
-  if (row3(c)) {
+  /* row 3. Round 5 #1: in `lost` a closed master rides through an E8-only
+   * row 3 (an NVS bookkeeping fault says nothing about an output: §3.4
+   * precedence 2, ruling 7639946918); it is taken at the return or by the
+   * ordered shutdown (row 2). The output row-3 causes (Y1 in K, stuck
+   * unknown, unexpected live) still act at once, and the unsafe-output and
+   * hardware-trip vetoes run below (row 4 HOM; row 1 for ARM). */
+  const bool row3_e8_only = c->e8_nvs && !c->gate.k[CC_Y1].in_k && !c->gate.stuck_unknown && !c->gate.unexpected_live;
+  const bool row3_deferred = power_lost && row3_e8_only && (c->master == CC_M_CLOSED || c->master == CC_M_CLOSED_HOM);
+  if (row3(c) && !row3_deferred) {
     if (c->master != CC_M_OPEN || c->cl != CC_CL_IDLE) {
       if (c->master == CC_M_PROVING) c->cl = CC_CL_IDLE;
       open_master(c, CC_MOPEN_FAULT, CC_CAUSE_NONE);
@@ -1778,7 +1796,8 @@ static void master_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
       const bool hw = heat_wanted(c, in);
       /* Round 4 Q2: in `lost` only an unsafe-output veto acts (§3.4
        * precedence 2: W1 rides through); the rest are taken at the return. */
-      const bool veto = power_lost ? hom_unsafe_veto(c, in) : hom_veto(c, true);
+      /* round 5 #2: the Q-FW-45 hold is no evidence either (NO_AC on Y1/W1) */
+      const bool veto = (power_lost || c->ac_hold) ? hom_unsafe_veto(c, in) : hom_veto(c, true);
       /* review round 4 #3: a demand change in `lost` waits for the return
        * because the W1 call is frozen there (call_update is skipped), so
        * !calling(W1) cannot become true; a call that had already ended
@@ -1817,6 +1836,13 @@ static void master_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
         return;
       }
     }
+  }
+  /* row 5 in `lost` (round 5 #1): the direct path rides through everything
+   * but a hardware-priority trip, which acts at once (as row 4 does for HOM). */
+  if (c->master == CC_M_CLOSED && power_lost &&
+      (c->f_lockout_both || (in->status_ok && (in->st.lockout_both || in->st.hold_trip)))) {
+    open_master(c, CC_MOPEN_FAULT, CC_CAUSE_NONE);
+    return;
   }
   /* row 5 */
   if (c->master == CC_M_CLOSED && !power_lost) {
@@ -2921,7 +2947,7 @@ void cc_core_step(cc_core_t *c, const cc_in_t *in) {
     /* Round 3 F2: no routine flash write while REQ_M is high for a proof
      * (a blocking write would stretch the pulse past T_PROOF); the proof's
      * own outcome writes run after REQ_M falls. */
-    if (!(c->master == CC_M_PROVING && c->m_cmd)) {
+    if (!(c->master == CC_M_PROVING && c->m_cmd) && !c->ac_hold) { /* round 5 #2: none in the Q-FW-45 hold */
       gate_flush(c);
       if (c->now - c->op_persist_last >= CC_OP_PERSIST_MS) counters_persist(c); /* §2.9 */
     }
@@ -2931,7 +2957,7 @@ void cc_core_step(cc_core_t *c, const cc_in_t *in) {
     c->full_tick_req = false;
     c->last_full = c->now;
     demand_step(c, in);
-    if (c->power == CC_POWER_LOST) {
+    if (c->power == CC_POWER_LOST || c->ac_hold) {
       /* §2.4 step 2 / §3.4 precedence 2: W1 and G ride through on their current
        * request; no new calls; Y1 stays WAITING (R_MIN_OFF, power_dip) as set
        * at the loss. Calls are re-evaluated at the AC return or the shutdown. */
@@ -2944,7 +2970,7 @@ void cc_core_step(cc_core_t *c, const cc_in_t *in) {
   if (c->power == CC_POWER_SHUTDOWN) {
     for (int i = 0; i < CC_NCH; i++) req_low(c, (cc_ch_t)i);
   }
-  if (c->power != CC_POWER_LOST) g_drive_step(c);
+  if (c->power != CC_POWER_LOST && !c->ac_hold) g_drive_step(c); /* round 5 #2: frozen in the hold */
   src_step(c);
   step_checks(c, in);
 }
