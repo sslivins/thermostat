@@ -237,9 +237,18 @@ a harness error. It never counts as a survival. The raw log is archived in
 `firmware/mutation-runs/`, named by the git tree hashes of `firmware/components` and
 `firmware/test` it ran against (outside both trees, so archiving it does not change them).
 
-Run archived as `firmware/mutation-runs/components-d62b925_test-1875c0f.log` (commit `5daa4e0`, review round 4; the tree
-hashes match every later commit that changes neither tree). **111 mutations, all with the expected outcome: 107 killed, 4 expected survivors, 0 harness crashes.** `MUT_DRY=1` confirms every
+Run archived as `firmware/mutation-runs/components-bd8ae5b_test-ce7c406.log` (commit `72bbcdc`, Q-FW-45/46; the tree
+hashes match every later commit that changes neither tree). **119 mutations, all with the expected outcome: 115 killed, 4 expected survivors, 0 harness crashes.** `MUT_DRY=1` confirms every
 anchor applies without building.
+
+Previous archive (review round 4): `components-d62b925_test-1875c0f.log`, **111** mutations (107
+killed, 4 expected survivors). Q-FW-45/46 removes `M_r4_f4_no_ac_exempts_undriven` / `_driven` and adds 8
+`M_q45_*` and 2 `M_q46_*`: 111 − 2 + 10 = 119.
+
+**Found by the Q-FW-45/46 full run.** The first full run, at `df572b4`, reported MISMATCH:
+`M_f7_mask_changed_autolifts` survived, because the new Q-FW-46 latch re-latched installer-only one
+sense window later. `test_f7_mask_changed_installer_only` now checks the same-step latch in RAM and
+in the flushed gate record, and kills it (section "Q-FW-45 and Q-FW-46").
 
 **Found by the review-round-4 full run.** The first full run, at `786bd87`, reported MISMATCH. Four
 older mutants no longer applied after the round-4 edits: `M_ac_wait_unbounded`,
@@ -439,8 +448,10 @@ Tests are in `test/host/test_review3.c`. Each rule has reverting `M_q45_*` / `M_
 | Q-FW-45 latch | F_AC_INCONS (FAULT 62) joins the E6 set (`e5e6()`): sense unqualified, the master opens (`CC_MOPEN_FAULT`), every request goes low, no re-close while latched. It is in `installer_fault_other()` (heat_on_master veto, installer-visible) and is cleared by `cc_core_installer_clear` (a reading still low then starts a fresh bound). It is never an nr_cause and sets no channel `faulted` | the two held_then_incons tests (outputs safe at the latch step, 5 min without re-close, clear → re-close) | M_q45_latch_not_safe, _installer_clear_keeps |
 | Q-FW-45 below 15 V | §2.4 F_AC_SENSE (AC_FAIL clear and V_AC < 15 V for > 1 s, spec constant) latches inside the bound: outputs safe, no output fault. Raised as Q-FW-47 | test_q45_below_sense_lo_f_ac_sense_inside_bound | — |
 | Q-FW-46 | `sense_step`: with proof_hold set, not installer-only, a known-fault mask (K non-empty or master short) and the master low, a `CC_SQ_MASTER_MISMATCH` window sets `ph_installer_only`, flushes the gate and logs FAULT 13. No probe, no REQ_M edge and no lift afterwards, even when the old mask reappears and sense requalifies for 60 min; survives a reboot; installer clear releases it | test_q46_mask_mismatch_during_hold_installer_only (replaces test_r4_f8_mask_mismatch_during_hold_restarts) | M_q46_mismatch_no_latch, _latch_not_durable |
+| Q-FW-46 / r4 overlap | The Q-FW-46 latch also catches a lapse in the stage-1 r4 latch, one sense window later. So `M_f7_mask_changed_autolifts` survived the first full run (at `df572b4`). `test_f7_mask_changed_installer_only` now asserts that the r4 outcome itself sets `ph_installer_only` in RAM and in the flushed gate record, in the same step that r4 lands | test_f7_mask_changed_installer_only | M_f7_mask_changed_autolifts |
 
 The round-4 `M_r4_f4_no_ac_exempts_undriven` / `_driven` mutants are removed: they made a NO_AC reading exempt without a bound, which Q-FW-45 now does within the bound, and outside it the F_AC_INCONS latch opens the master anyway, so they no longer change behaviour. `M_q45_fan_rules_ignore_hold` and `M_q45_never_latch` cover the two directions.
+
 ## Known implementation gaps
 
 1. Reboot-loop / OTA rollback (A12, E9) come with the board port (lead ruling).
