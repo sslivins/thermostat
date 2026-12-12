@@ -172,3 +172,12 @@ fbc_recess_d,1.0,mm,design,v1.5 fallback C: top-wall recess depth (wall behind 1
 fbc_recess_clr,0.5,mm,design,v1.5 fallback C: recess clearance around the shield (x +4.0..+32.0 z 3.5..17.1)
 fbc_rs_dy,-0.5,mm,design,v1.5 fallback C: R_S + TCO1 group y shift (electronics change; rs_y0 37.5; air to shield 5.0)
 fbc_pocket_y0,36.5,mm,design,v1.5 fallback C: plate pocket y min (0.5 past the moved sleeve)
+optd_enable,0,bool,design,v1.6 option D switch (s14.14): R_S + TCO1 can (board part; electronics owns)
+optd_can_t,0.4,mm,est,v1.6 option D: tin-plated steel fence + lid thickness
+optd_can_x0,6.5,mm,design,v1.6 option D: can outer x min (1.0 to the box-screw head seat; CAD-check)
+optd_can_x1,29.5,mm,design,v1.6 option D: can outer x max
+optd_can_y0,32.1,mm,design,v1.6 option D: can outer y min (1.6 above C_bulk top)
+optd_can_y1,49.9,mm,design,v1.6 option D: can outer y max (2.4 air to the top-wall inner face)
+optd_can_z0,4.2,mm,design,v1.6 option D: can outer z min (open face on the board back at z 17.6)
+optd_pocket_y0,31.6,mm,design,v1.6 option D: plate pocket y min if extended (CAD-check vs plate outline)
+optd_pocket_y1,50.4,mm,design,v1.6 option D: plate pocket y max if extended

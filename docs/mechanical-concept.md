@@ -1,10 +1,28 @@
-# Mechanical concept: enclosure and mounting (Gate 2a, v1.5)
+# Mechanical concept: enclosure and mounting (Gate 2a, v1.6)
 
 Owner: hw-mechanical. Task: [#4](https://github.com/sslivins/thermostat/issues/4).
 Baseline docs: `requirements.md` and `architecture.md` (§Enclosure, §MCU
 display and sensing), `ux-direction.md` v10.9 and `power-architecture.md`
 v7.6, all at `0befcca`. The CAD skeleton and how to regenerate it are in
 [`../mechanical/README.md`](../mechanical/README.md).
+
+**Changes in v1.6 (documentation and parameters; CAD not regenerated)**
+
+- **Input:** the lead's request for one more option (D) and costs, using electronics' round 7 (`hw/g2a-parts` @ `9ea32a5`). The worst in-scope row is T2 + half-wave: T_S 207.7 °C, PL1 117.6 °C.
+- **Option D (new §14.14):** a 0.4 mm tin-plated steel fence + lid can around R_S + TCO1, soldered to a ground ring, with a printed body. [E]:
+  - can surface 78–89 °C and PL1 64–70 °C when well heat-sunk;
+  - 126 / 91 °C on tabs only;
+  - with no credit for the can, PL1 is 137 °C, **worse than today**.
+- **D needs:** electronics re-layout, a round-7 re-run, and P-RS with the can.
+- **Printable materials checked:** Formlabs FR (UL 94 V-0 at 3 mm as printed, Blue Card; HDT 111), 3DXTech Firewire FR PC-ABS (V-0 at 1.5 mm, base resin only; HDT 125), Polymaker PolyMax PC-FR (third-party IEC V-0; HDT 110) and Stratasys ULTEM 9085 (FAR 25.853 at 1.1 mm printed; HDT 178).
+- **New option E:** ULTEM 9085 printed, with no can and no board change.
+- **Rough costs (USD, estimates):**
+  - A (EXL9330S rapid tool): ≈ $10k–21k for 2–10 sets.
+  - C: A + ≈ $50–200.
+  - D: ≈ $200–700 for 2 sets.
+  - E: ≈ $300–800 for 2 sets.
+- **`base.csv`:** `optd_*` rows (inactive).
+- **`mechanical/out/` is still from `4b6ab0c`.**
 
 **Changes in v1.5 (documentation and parameters; CAD not regenerated)**
 
@@ -568,7 +586,9 @@ a supplier and a measurement.
   ≥ 138 °C (139). Ratings are read from SABIC's data and the UL Yellow
   Card. Prototype route: rapid-tool injection moulding in that grade. No
   printed material qualifies. Plus the 0.5 mm aluminium shield over R_S
-  (§14.12).
+  (§14.12). **v1.6:** printed prototype routes (D: can + printed FR; E:
+  ULTEM 9085) are costed in §14.14. Each needs the lead's acceptance of
+  its evidence gap.
 - PETG (HDT ≈ 70 °C [est, typical TDS range]) and ASA (≈ 95 °C [est]) are
   **excluded** from powered units near R_S.
 - **Latch and fit evaluation:** **MJF PA12** or **SLA tough resin**. FDM
@@ -708,7 +728,7 @@ types are kept separate: **[CAD-check]** is done; everything below is
 | O25 | Nearest-plastic points for P-RS (f) and ρ_pl: TP-PL1 to TP-PL4 (§14.11). The bench body must be **moulded in the named grade (v1.5: EXL9330S)** at the as-designed geometry | hw-electronics (P-RS), hw-mechanical (moulding spec) | O18 |
 | O26 | Panel temperature over the LMR38020 + L1 (x +13 … +28, y +35 … +43). Measure the panel back at ≈ (+20, +39) at TH2 and P-RS (f), against the NHD operating range (not yet retrieved) | hw-electronics (bench) | F3 |
 | O27 | ~~Contract text clean-ups after v0.8a~~ **closed v1.4:** all five recorded in contract v0.8b (§14.12) | — | — |
-| O28 | **Plastic temperature with free-running R_S (v1.4 §14.12, v1.5 §14.13).** Grade named: **LEXAN EXL9330S** (Yellow Card V-0 0.8 mm ALL colours, RTI 125/110/125; HDT 0.45 = 139 [cited]). Limit HDT − 15 = 124 °C; the round-7 modelled worst PL1 of 117.58 °C leaves 6.4 K [E]. Remaining: SABIC colour code and TDS PDF; the lead accepts the grade; the P-RS (g) blocker at 118 °C; PL4 touch to Q-E21. Fallback C (§14.13) is ready if (g) fails | hw-mechanical (colour/TDS), the lead (accept), hw-electronics (P-RS), Q-E21 | Material; freeze of F11 |
+| O28 | **Plastic temperature with free-running R_S (v1.4 §14.12, v1.5 §14.13).** Grade named: **LEXAN EXL9330S** (Yellow Card V-0 0.8 mm ALL colours, RTI 125/110/125; HDT 0.45 = 139 [cited]). Limit HDT − 15 = 124 °C; the round-7 modelled worst PL1 of 117.58 °C leaves 6.4 K [E]. Remaining: SABIC colour code and TDS PDF; the lead accepts the grade; the P-RS (g) blocker at 118 °C; PL4 touch to Q-E21. Fallback C (§14.13) is ready if (g) fails. **v1.6:** prototype routes D (can + printed FR) and E (printed ULTEM 9085) costed against A in §14.14; the lead and Stefan choose | hw-mechanical (colour/TDS), the lead (accept), hw-electronics (P-RS), Q-E21 | Material; freeze of F11 |
 | O29 | **Crowbar group under the TFT FFC tail (contract v0.8b §6).** Group x −12 … +9, y +32 … +41, ≤ 3.85 mm overlaps the FFC path x ±10.25, y +23 … +44. Fine on height (FFC in the 1.0 mm gap above 3.85), but the FFC must not press on part edges and the crowbar heats only while firing. Electronics to confirm no part is taller than 3.85 there and no sharp edge, or shift the group to x ≥ +10.5 / ≤ −10.5 | hw-electronics | F3 |
 
 **v1.5 status:**
@@ -1459,3 +1479,109 @@ about 15 %, roughly 11 K at PL1 [E]. It does not replace the measurement.
 - Title-block material note: "SABIC LEXAN™ Copolymer EXL9330S, colour TBD (UL E45329 / E207780, V-0 0.8 mm ALL)".
 - Draft angles per point 3.
 - Fallback C as a CSV switch (`fbc_enable`), off by default.
+
+### 14.14 Option D: metal can around R_S + TCO1, printed enclosure; costs of A / C / D / E (v1.6)
+
+Input: the lead's request on #4 (after v1.5), costing one more option
+before going to Stefan. Source row: electronics' round 7
+(`hw/g2a-parts` @ `9ea32a5`, `hardware/power/round7.out.md` §1). The worst
+in-scope row is **T2 + half-wave** (b2 + half-wave clearing, also the JOINT
+row): **T_S plateau 207.7 °C**, PL1 117.6 °C at ratio 0.446, T_a 45 °C.
+**Everything here is an estimate [E]; nothing is quoted, ordered or
+measured.**
+
+**1. The can (geometry proposal; a board part, electronics owns it).**
+- **Material:** 0.4 mm **tin-plated steel** (solderable). Aluminium is not solderable to the board, so it would need a screw or clip, which is worse.
+- **Inside:** bright (as-plated, ε ≈ 0.1 [est]), not blackened. A black interior couples R_S to the can and makes the can hotter.
+- **Clearance:** 1.0 mm air to the sleeved R_S + TCO1 envelope in y and z, and 0.6 mm in x.
+- **Outer box:** x +6.5 … +29.5, y +32.1 … +49.9, z 4.2 … 17.6.
+  - It is open on the board face and soldered on a **continuous ring** to a ground pour (C).
+  - R_S and TCO1 leads leave through notches at board level in the two end walls.
+- **Construction:** a fence + lid pair (two-piece), so R_S and TCO1 can be inspected and reworked.
+- **Crowbar:** not included.
+  - It is on the front, under the panel, ≤ 3.85 mm, under the FFC tail (O29), and heats only while firing.
+  - A second front can of ≤ 3.5 mm over x −13 … +10, y +31 … +42 would sit under the FFC; not recommended.
+
+**2. (a) Can surface and PL1–4 for the worst row [E].**
+
+Model: the same quasi-steady ratio method as electronics, with T_S taken as
+given (their adiabatic bound), so the can doesn't raise T_S in the bound.
+- **R_S → can:** air 1.0–1.5 mm plus radiation, over ≈ 900 mm² (R_S + TCO1 surface).
+- **Can → board:** spreading into the ground pour through the solder ring, plus the rest of the board to room. R_board 13–40 K/W [E]; this is the term that matters most.
+- **Can → internal air:** h ≈ 8 W/m²K over ≈ 1500 mm².
+- **Can top → top wall:** 2.4 mm air (was 3.8 mm to the R_S sleeve); can outside ε 0.1. Then the wall, then h_out 12.
+- PL1 is scaled to electronics' basis (× 1.023, as in §14.13).
+
+| Case | R_S→can / can→room (K/W) | Can surface | PL1 (2.2 mm wall) | PL4 (outer) | PL1 (3.0 mm wall, face kept, gap 1.6) |
+|---|---|---|---|---|---|
+| Optimistic: full solder ring, R_board 13, bright inside | 44 / 11 | **78 °C** | **64 °C** | 62 °C | 67 °C |
+| Mid: ring, R_board 20, bright inside | 44 / 16 | **89 °C** | **70 °C** | 67 °C | 74 °C |
+| Pessimistic: tabs only, R_board 40, black inside | 27 / 27 | **126 °C** | **91 °C** | 85 °C | 99 °C |
+| No credit (can = T_S, e.g. a poor solder joint) | — | 208 °C | **137 °C** | — | 154 °C |
+| Today, for reference (v1.4 shield, no can) | — | — | 117.6 °C | — | — |
+
+- **PL2** (plate side): the can bottom is 3.2 mm above the pocket floor inside the pocket, but only **1.2 mm** above the plate face where the can runs past the pocket (y +32.1 … +37 and +49 … +49.9). Fix: extend the pocket to y +31.6 … +50.4 if the plate outline allows [CAD-check]. Then PL2 ≈ PL1 [E].
+- **PL3:** J2 housing, unchanged (lead path; electronics).
+- **What D does and doesn't do:**
+  - It **only helps when the can is well heat-sunk into the board**. With no credit it is *worse* than today, because the can's outer face is 1.4 mm closer to the wall.
+  - It moves fault heat into the board: in the mid case, ≈ 80 % of the R_S heat goes into the ground pour [E]. That warms nearby parts (C_bulk, EDLC, main bridge) during a fault. The sensor tab is about 80 mm away.
+  - It changes electronics' TCO1 model. TCO1 sits in hotter air inside the can, which helps it open but changes X_open, τ_T and the 0.90–0.95 coupling bounds. **Round 7 would need re-running, and P-RS (f)/(g) re-measuring with the can.**
+  - Flame containment by the can is plausible: closed steel box, small lead notches, FR-4 floor. But it is **not a rated fire enclosure, and no claim is made**. Whether the plastic can then drop the V-0 requirement is a Q-E21 / lead decision. The main bridge, C_bulk and LMR are still inside the plastic.
+
+**3. (b) Printable materials (maker data retrieved 2026-12-11).**
+
+| Material (maker, process) | Flammability evidence | Rated as printed? | HDT 0.45 MPa | Limit HDT − 15 (5 K margin) | With D, mid / pessimistic PL1 | Verdict |
+|---|---|---|---|---|---|---|
+| **Formlabs Flame Retardant Resin** (SLA, grey) | UL 94 **V-0 at 3 mm**, V-1 at 2.5, HB at 1.5; UL **Blue Card**; FAR 25.853 | **Yes** (Blue Card = printed AM material) | 111 °C | 96 (≤ 91) | 74 / 99 (3 mm walls, face kept); 70 / 92 (face +1.6 mm) | Only printed material with UL 94 as printed. **Needs 3.0 mm walls** (V-0 not rated thinner). Passes only in the mid case. No RTI published |
+| **3DXTech Firewire FR PC-ABS** (FDM, black listed) | UL 94 V-0 at 1.5 mm "**(*Base Resin)**" | **No** (resin only; no filament UL file) | 125 °C | 110 (≤ 105) | 70 / 91 (2.2 mm walls) | Passes even in the pessimistic case. Evidence is resin-only. No RTI. Black only |
+| **Polymaker PolyMax PC-FR** (FDM) | V-0 per IEC 60695-11-10 method B, third-party test (SGS-CSTC); thickness not on the page | **No UL file** (test report only) | 110 °C | 95 (≤ 90) | 70 / 91 | Mid only. Weakest evidence |
+| **Stratasys ULTEM™ 9085** (FDM, F900/Fortus; natural, black) | FAR 25.853 12 s vertical burn at **1.1 mm, printed**: self-extinguishing, no drips. No UL 94 line in the Stratasys MDS. SABIC's finder lists no UL rows for 9085 resin | **No UL 94** (aerospace vertical burn only) | **178 °C printed** (MDS Table 3) | 163 (≤ 158) | Not needed: **117.6 with today's shield, no can**; 137 even with D and no credit | Thermal margin large. Flammability evidence is not UL 94 |
+
+Sources:
+- Formlabs FR: <https://formlabs.com/products/flame-retardant-resin/>; TDS <https://formlabs-media.formlabs.com/datasheets/2301750-TDS-ENUS-0_1.pdf>.
+- 3DXTech Firewire FR PC-ABS: <https://www.3dxtech.com/products/firewire-r-fr-pc-abs>; TDS v3 <https://cdn.shopify.com/s/files/1/0625/4185/6821/files/FIREWIRE_FR_PCABS_TDS_v3.pdf?v=1723942765>.
+- Polymaker PolyMax PC-FR: <https://us.polymaker.com/products/polymax-pc-fr>.
+- Stratasys ULTEM 9085: MDS <https://www.stratasys.com/contentassets/264560ca109a4876a3761fde68c3ab5e/mds_fdm_ultem9085_0426a.pdf?v=498f6c>.
+- **No printed material publishes an RTI**, so the ruled RTI ≥ 120 °C can't be shown on paper for any of them. That needs the lead's acceptance for prototypes.
+
+**This adds option E:** print the body and plate in **Stratasys ULTEM 9085** through a Stratasys-certified service (F900).
+- No can and no board change; keep the v1.4 shield.
+- HDT margin ≈ 45 K over the ruled limit.
+- The gap is UL 94 evidence. Only the FAR 25.853 vertical burn at 1.1 mm (printed) is published, so it needs the lead's / Q-E21's acceptance as prototype evidence.
+
+**4. (c) Fit of the can in the current envelope.**
+- **Top wall:** 2.4 mm air to the inner face (was 3.8 mm to the sleeve). Already in the numbers above. No outline change at 2.2 mm walls.
+- **Box-screw head seat:** x ≤ 5.5, so the can at x ≥ 6.5 has 1.0 mm. **Tight, [CAD-check].**
+- **Plate pocket:** extend to y +31.6 … +50.4 (x +6 … +30 unchanged), or accept 1.2 mm air under the can's two edge bands [CAD-check against the plate outline].
+- **C_bulk** (x +27 … +51.8, y +20.5 … +30.5) sits 1.6 mm below the can's lower wall at x 27 … 29.5. Move it ≥ 1.5 mm down or right, or accept a ~90 °C metal face near an electrolytic during a fault. Electronics' call.
+- **Main bridge** (x +32 … +40): 2.5 mm from the can ✓.
+- **No-rib band** y +30.5 … +33.5: unchanged. The can is a board part, not a rib.
+- **Formlabs FR route:** needs 3.0 mm walls.
+  - With the 109 mm face kept, the inner face moves in 0.8 mm (air 1.6 mm, PL1 +4 K) and the panel/board clearances shrink by 0.8 mm per side [CAD-check].
+  - Or the face grows to 110.6 mm, which is a UX change and needs review.
+- **Antenna and sensor keep-outs:** unaffected (the can is ≥ 50 mm from both).
+
+**5. (d) Rough costs [E; USD, no quotes, order nothing].**
+
+| Option | What is bought | Tooling / one-off | Per set (body + plate) | 2 sets | 10 sets | Lead time [E] | Other changes |
+|---|---|---|---|---|---|---|---|
+| **A. EXL9330S rapid-tool moulding (Protolabs-class)** | Two aluminium tools (body with lifters/side actions for the latches; plate), resin | $9k–20k (body $6k–14k, plate $3k–6k); customer-supplied resin likely (non-stock grade) +$0.3k–1k; each design change $0.5k–3k | $10–30 | **≈ $10k–21k** | **≈ $10k–21k** | 3–6 weeks after design freeze | None on the board. The geometry must be frozen first |
+| **C. Fallback C** (with A, or with FR6002 in the same tools) | 0.3 mm Al shields, laser cut | Recess in the tool (≈ $0 if designed in; $0.5k–1.5k as a later mod) | $5–20 | A + ≈ $50 | A + ≈ $200 | as A | R_S −0.5 mm and C_bulk move (electronics) |
+| **D. Can + printed FR body** | Custom 0.4 mm tin-plated steel fence + lid (quick-turn sheet metal), printed bodies | Can flat pattern / small batch $100–400 | Can $10–40; print: PolyMax PC-FR or Firewire ≈ $5–15 material in-house (needs an enclosed PC-capable FDM printer), Formlabs FR ≈ $20–30 resin (needs a Form 3/4), or $80–200 via a service | **≈ $200–700** | **≈ $400–2k** | 1–3 weeks | Electronics re-layout (can ring, C_bulk), round-7 re-run, P-RS (f)/(g) with the can |
+| **E. ULTEM 9085 FDM via a Stratasys-certified service** | Printed body + plate | None | $150–400 | **≈ $300–800** | **≈ $1.5k–4k** | 1–2 weeks | None; keep the v1.4 shield. Rough surface; natural (tan) or black |
+
+Costs exclude engineering time and PCBs. Every figure is a planning
+estimate from typical service pricing, not a quote. The Formlabs resin
+price ($249 per 0.84 L, Form 4) is from the maker's page; the rest are [E].
+
+**6. Recommendation (for the lead; not a decision).**
+- **Lowest-risk cheap prototype route: E (ULTEM 9085 printed).**
+  - It meets the thermal limit with ≈ 45 K margin and no board or model change.
+  - It costs ≈ $300–800 for two sets.
+  - The gap is UL 94 evidence (FAR 25.853 at 1.1 mm only).
+- **D works only if the can's heat-sinking is real.** It needs a full solder ring to a ground pour, then electronics' re-model and a P-RS re-measure.
+  - The no-credit case is worse than today.
+  - Its printable materials either lack a UL file as printed (Firewire, PolyMax) or need 3 mm walls and pass only in the mid case (Formlabs FR).
+  - It adds a board change and re-validation for a prototype-only benefit.
+- **A (EXL9330S moulding) remains the production-representative route.** It is the only one whose material meets the ruling on paper. Its ≈ $10k–21k is mostly tooling, which can also serve production pilots if the geometry is frozen first.
+- Whichever prototype route is chosen, **P-RS (g) on the actual prototype material** is still the gate (> 118 °C at PL1 blocks release).
