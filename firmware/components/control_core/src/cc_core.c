@@ -627,6 +627,7 @@ static void resv_withdraw(cc_core_t *c, int32_t why) {
 }
 
 static void proof_inconclusive(cc_core_t *c);
+static void proof_nonpass(cc_core_t *c, cc_cause_t cause);
 /* proof_resv found at boot or AC return -> proof_hold cause interrupted (§2.3.2 step 5). */
 static void resv_check(cc_core_t *c, bool at_boot) {
   if (!at_boot && c->resv_held && c->master == CC_M_PROBING) {

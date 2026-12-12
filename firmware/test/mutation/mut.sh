@@ -457,10 +457,10 @@ run M_r4_q1_masked_ignored_at_boot killed cc_core.c \
   test_review3
 # Q2: heat_on_master opened by a stop veto in lost; or an unsafe veto ignored in lost
 run M_r4_q2_hom_lost_no_defer killed cc_core.c \
-  's#^      const bool veto = power_lost ? hom_unsafe_veto(c, in) : hom_veto(c, true);$#      const bool veto = (0 \&\& hom_unsafe_veto(c, in)) || hom_veto(c, true);#' \
+  's#^      const bool veto = (power_lost || c->ac_hold) ? hom_unsafe_veto(c, in) : hom_veto(c, true);$#      const bool veto = (0 \&\& (power_lost || c->ac_hold) \&\& hom_unsafe_veto(c, in)) || hom_veto(c, true);#' \
   test_review3
 run M_r4_q2_hom_lost_unsafe_ignored killed cc_core.c \
-  's#^      const bool veto = power_lost ? hom_unsafe_veto(c, in) : hom_veto(c, true);$#      const bool veto = power_lost ? (0 \&\& hom_unsafe_veto(c, in)) : hom_veto(c, true);#' \
+  's#^      const bool veto = (power_lost || c->ac_hold) ? hom_unsafe_veto(c, in) : hom_veto(c, true);$#      const bool veto = (power_lost || c->ac_hold) ? (0 \&\& hom_unsafe_veto(c, in)) : hom_veto(c, true);#' \
   test_review3
 # Q3: V0 = min(slot 4, slot 5) (the lower value; not an upper bound of the start OCV)
 run M_r4_q3_v0_min killed cc_lastgasp.c \
@@ -503,7 +503,7 @@ run M_r4_f3_untrusted_window_vetoes killed cc_core.c \
   test_review3
 # #3: lost: calls are re-evaluated during the ride-through (a demand change ends W1/G/M)
 run M_r4_f3_demand_change_in_lost killed cc_core.c \
-  's#^    if (c->power == CC_POWER_LOST) {$#    if (0) {#' \
+  's#^    if (c->power == CC_POWER_LOST || c->ac_hold) {$#    if (c->ac_hold) {#' \
   test_review3
 # #3: lost: invalid T_ctrl stops a direct W1 during the ride-through
 run M_r4_f3_no_temp_in_lost killed cc_core.c \
