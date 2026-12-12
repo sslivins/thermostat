@@ -91,8 +91,7 @@ bool cc_off_coverage(const float *phases, size_t n) {
 }
 
 /* Every sample finite (the peak needs no e: a burst with v_RC = 0, a dead
- * line, is a valid 0 V peak sample; round 6 / HU12: otherwise a lost line
- * would never yield peak_ok halves and BELOW could never form). */
+ * line, is a valid 0 V peak sample for the polarity and the §2.4 cross-check). */
 static bool samples_finite(const cc_burst_t *b) {
   if (!isfinite(b->v_r1) || !isfinite(b->v_r2) || !isfinite(b->v_c1) || !isfinite(b->v_c2) ||
       !isfinite(b->phase_deg))
@@ -111,40 +110,33 @@ void cc_half_classify(const cc_sense_cfg_t *cfg, const cc_burst_t *b, size_t n, 
 
   /* Peak over bursts that pass the step and rail checks. */
   float peak = 0.0f, peak_signed = 0.0f;
-  unsigned npk = 0;
   for (size_t i = 0; i < n; i++) {
     if (!samples_finite(&b[i]) || burst_step(cfg, &b[i], vpk_ref, mains_hz) || burst_rail(cfg, &b[i])) continue;
-    npk++;
     const float v = burst_vrc_mid(&b[i]);
     if (fabsf(v) > peak) {
       peak = fabsf(v);
       peak_signed = v;
     }
   }
-  /* Round 6 #4 (HU12): the first sample above the PFB band in this half */
+  /* Round 7 #1 (HU12): CH0 only. The level is V_AC_pk from the largest CH0
+   * sample; the return time is the earliest stamped CH0 sample whose own
+   * value is above the band (by its own timestamp, not by burst order or
+   * phase). */
   out->t_first_above = CC_NEVER;
-  out->first_above_deg = NAN;
+  float ch0_max = -INFINITY;
+  unsigned nch0 = 0;
   int64_t first_us = 0;
   for (size_t i = 0; i < n; i++) {
-    if (!samples_finite(&b[i]) || burst_step(cfg, &b[i], vpk_ref, mains_hz) || burst_rail(cfg, &b[i])) continue;
-    if (!(fabsf(burst_vrc_mid(&b[i])) > CC_PFB_BAND_HI_VPK)) continue;
-    if (isnan(out->first_above_deg) || b[i].phase_deg < out->first_above_deg) {
-      out->first_above_deg = b[i].phase_deg;
-      first_us = b[i].t_us;
-    }
+    if (!b[i].ch0 || !isfinite(b[i].v_ch0)) continue;
+    nch0++;
+    if (b[i].v_ch0 > ch0_max) ch0_max = b[i].v_ch0;
+    if (b[i].t_ch0_us <= 0 || !(cc_vac_of_ch0(b[i].v_ch0) > CC_PFB_BAND_HI_VPK)) continue;
+    if (first_us == 0 || b[i].t_ch0_us < first_us) first_us = b[i].t_ch0_us;
   }
-  if (!isnan(out->first_above_deg) && first_us > 0) {
-    /* stamped by the board port: ceil(sample time, ms) */
-    out->t_first_above = (cc_ms_t)((first_us + 999) / 1000);
-  } else if (!isnan(out->first_above_deg) && mains_hz > 0) {
-    /* unstamped: from t_end (floor of the true end, so up to 1 ms early)
-     * and the phase, + 1 ms so it is never before the sample (never a
-     * comparison too soon); up to 2 ms late. */
-    const double before_end = (500.0 / (double)mains_hz) * (1.0 - (double)out->first_above_deg / 180.0);
-    out->t_first_above = t_end - (cc_ms_t)floor(before_end) + 1;
-  }
+  out->vac_ok = nch0 >= CC_HALF_MIN_VALID_BURSTS;
+  out->vac_pk = nch0 ? cc_vac_of_ch0(ch0_max) : NAN;
+  if (first_us > 0) out->t_first_above = (cc_ms_t)((first_us + 999) / 1000); /* ceil: never early */
   out->peak_rc = peak;
-  out->peak_ok = npk >= CC_HALF_MIN_VALID_BURSTS;
   out->pol = peak_signed >= 0.0f ? CC_POS : CC_NEG;
   out->ref_mismatch = vpk_ref > 0.0f && fabsf(peak - vpk_ref) > CC_SENSE_REF_TOL * vpk_ref;
 

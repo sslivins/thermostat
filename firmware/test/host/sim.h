@@ -35,13 +35,13 @@ typedef struct {
   bool xcheck_false_loss; /* the frame cross-check reports a loss with AC present */
   bool acf_lag;           /* Q-FW-51: AC_FAIL still reads 1 with AC back (AC_OK not re-qualified); also a sag's LOWPK */
   bool v_ac_nan;          /* round 6 #2: the V_AC measurement is unknown (non-finite) */
-  bool force_peak;        /* Q-FW-52: the measured |v_RC| peak is peak_vpk (else v_ac * sqrt2, 0 on ac_fail) */
+  bool force_peak;        /* Q-FW-52: the measured peak (|v_RC| and CH0 V_AC_pk) is peak_vpk (else v_ac * sqrt2, 0 on ac_fail) */
   float peak_vpk;
   /* Round 6 (HU12): the sampler. Every half-cycle is synthesised as 12
    * bursts at the measured peak and classified by cc_half_classify, then
    * delivered to cc_core_half before the 10 ms poll at or after its end. */
   bool no_halves;         /* the sampler delivers nothing */
-  bool halves_invalid;    /* every half is peak_ok = 0 (rail/step-dirty bursts) */
+  bool halves_invalid;    /* every half is vac_ok = 0 (no finite CH0 reading; R at the rail) */
   /* sense fault injection */
   bool force_amb[CC_NTERM];
   bool force_rho;
@@ -153,6 +153,7 @@ typedef struct {
   bool hc_bad[2];
   uint16_t hc_hz[2];
   bool hc_set[2];
+  int64_t hc_fa_us[2];           /* first CH0 sample above the band, us from the half start (-1: none) */
   unsigned half_pol;
   unsigned nhalves;               /* halves delivered */
 } sim_t;

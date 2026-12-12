@@ -621,7 +621,7 @@ run M_r6_pfb_inband_no_reset killed cc_pfb.c \
   '/^    default:$/,/break;/ s#^      runs_reset(p);$#      (void)0;#' \
   test_sense_render
 run M_r6_pfb_peak_ok_ignored killed cc_pfb.c \
-  's#if (!h->peak_ok || !isfinite(h->peak_rc)) {#if (!isfinite(h->peak_rc)) {#' \
+  's#if (!h->vac_ok || !isfinite(h->vac_pk)) {#if (!isfinite(h->vac_pk)) {#' \
   test_sense_render
 run M_r6_pfb_gap_no_reset killed cc_pfb.c \
   's#if (h->t_end - p->last_half > cc_pfb_gap_max_ms(hz)) runs_reset(p);#(void)0;#' \
@@ -666,7 +666,7 @@ run M_r6_core_half_dropped killed cc_core.c \
   's#{ cc_pfb_half(\&c->pfb, h, c->cfg.mains_hz); }#{ (void)c; (void)h; }#' \
   test_review3
 run M_r6_dead_line_no_peak killed cc_sense.c \
-  's#if (!samples_finite(\&b\[i\]) || burst_step#if (!samples_finite(\&b[i]) || !isfinite(cc_burst_e(\&b[i], CC_T_W1, NULL, NULL)) || burst_step#' \
+  's#if (!b\[i\].ch0 || !isfinite(b\[i\].v_ch0)) continue;#if (!b[i].ch0 || !isfinite(b[i].v_ch0) || !(b[i].v_ch0 > 0.0f)) continue;#' \
   test_sense_render test_review3
 
 # #5: the ambiguous-check ceiling moved past 2.3 s (a resolving window at 2.31-2.4 s would give a verdict)
@@ -766,8 +766,31 @@ run M_r6_4_ts_unchecked killed cc_pfb.c \
 run M_r6_4_stamp_floor killed cc_sense.c \
   's#out->t_first_above = (cc_ms_t)((first_us + 999) / 1000);#out->t_first_above = (cc_ms_t)(first_us / 1000);#' \
   test_sense_render
-run M_r6_4_unstamped_early killed cc_sense.c \
-  's#out->t_first_above = t_end - (cc_ms_t)floor(before_end) + 1;#out->t_first_above = t_end - (cc_ms_t)floor(before_end);#' \
+# Review round 7 #1 (#5 7656927301): the return is the qualifying CH0
+# sample's own value and stamp (not slot 0, not the v_RC proxy)
+run M_r7_1_slot0_stamp killed cc_sense.c \
+  's#if (first_us == 0 || b\[i\].t_ch0_us < first_us) first_us = b\[i\].t_ch0_us;#if (first_us == 0 || b[i].t_ch0_us - 10 < first_us) first_us = b[i].t_ch0_us - 10;#' \
+  test_sense_render
+run M_r7_1_vrc_proxy killed cc_sense.c \
+  's#!(cc_vac_of_ch0(b\[i\].v_ch0) > CC_PFB_BAND_HI_VPK)#!(fabsf(burst_vrc_mid(\&b[i])) > CC_PFB_BAND_HI_VPK)#' \
+  test_sense_render
+run M_r7_1_first_by_order killed cc_sense.c \
+  's#if (first_us == 0 || b\[i\].t_ch0_us < first_us) first_us#if (first_us == 0) first_us#' \
+  test_sense_render
+run M_r7_1_unstamped_used killed cc_sense.c \
+  's#if (b\[i\].t_ch0_us <= 0 || !(#if (!(#; s#if (first_us == 0 || b\[i\].t_ch0_us < first_us) first_us = b\[i\].t_ch0_us;#{ const int64_t ts = b[i].t_ch0_us > 0 ? b[i].t_ch0_us : (int64_t)t_end * 1000 - 8000; if (first_us == 0 || ts < first_us) first_us = ts; }#' \
+  test_sense_render
+run M_r7_1_vac_ok_count killed cc_sense.c \
+  's#out->vac_ok = nch0 >= CC_HALF_MIN_VALID_BURSTS;#out->vac_ok = nch0 >= 1;#' \
+  test_sense_render
+run M_r7_1_gain killed ../include/cc/cc_types.h \
+  's#\#define CC_VAC_CH0_GAIN 22.0f#\#define CC_VAC_CH0_GAIN 21.0f#' \
+  test_sense_render
+run M_r7_1_offset killed ../include/cc/cc_types.h \
+  's#\#define CC_VAC_CH0_OFFSET_V 1.475f#\#define CC_VAC_CH0_OFFSET_V 0.0f#' \
+  test_sense_render
+run M_r7_1_ch0_flag_ignored killed cc_sense.c \
+  's#if (!b\[i\].ch0 || !isfinite(b\[i\].v_ch0)) continue;#if (!isfinite(b[i].v_ch0)) continue;#' \
   test_sense_render
 run M_r6_5_missed_two_polls killed ../include/cc/cc_pfb.h \
   's#\#define CC_PFB_POLL_MISSED_MS (CC_PFB_POLL_MS + CC_PFB_POLL_MS / 2)#\#define CC_PFB_POLL_MISSED_MS (2 * CC_PFB_POLL_MS)#' \

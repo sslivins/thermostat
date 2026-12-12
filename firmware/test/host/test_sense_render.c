@@ -88,6 +88,10 @@ static void make_half(cc_half_t *h, bool pos, const kind_t k[CC_NTERM], float vp
     b[i].v_c1 = b[i].v_c2 = -v / 2.0f;
     for (int t = 0; t < CC_NTERM; t++) b[i].v_t[t] = term_v(k[t], b[i].v_r1, b[i].v_c1, pos);
     b[i].phase_deg = ph;
+    const float vch0 = (fabsf(v) - CC_VAC_CH0_OFFSET_V) / CC_VAC_CH0_GAIN; /* CH0 reads the same line */
+    b[i].ch0 = true;
+    b[i].v_ch0 = vch0 > 0.0f ? vch0 : 0.0f;
+    b[i].t_ch0_us = (int64_t)t_end * 1000 - 8333 + (int64_t)(ph / 180.0f * 8333.0f) + 10;
   }
   cc_half_classify(&SCFG, b, 12, v_ac, 60, t_end, h);
 }
@@ -188,8 +192,8 @@ static void test_ac_xcheck(void) {
 static void ph(cc_pfb_t *p, float vpk, cc_ms_t t_end, bool ok) {
   cc_half_t h;
   memset(&h, 0, sizeof(h));
-  h.peak_rc = vpk;
-  h.peak_ok = ok;
+  h.vac_pk = vpk;
+  h.vac_ok = ok;
   h.t_end = t_end;
   h.t_first_above = t_end - 8; /* the first sample at the half's start */
   cc_pfb_half(p, &h, 60);
@@ -208,27 +212,57 @@ static void test_pfb_band_and_classify(void) {
   TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_pfb_level_of_peak(7.84f));
   TEST_ASSERT_EQUAL(CC_PFBL_BELOW, cc_pfb_level_of_peak(7.83f));
   TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_pfb_level_of_peak(NAN));
-  /* half_classify: clean bursts give peak_ok; a dead line (0 V bursts, v_RC
-   * = 0 so e is undefined) is still a valid 0 V peak, else BELOW could never
-   * form at a real loss */
+  /* half_classify: clean CH0 samples give vac_ok; a dead line (CH0 0 V,
+   * v_RC = 0 so e is undefined) is still a valid V_AC_pk (1.475 V: below
+   * the band), else BELOW could never form at a real loss */
   const kind_t k[CC_NTERM] = {K_OFF, K_OFF, K_OFF, K_OPEN};
   cc_half_t h;
   make_half(&h, true, k, 33.9f, 1000, 24.0f);
-  TEST_ASSERT_TRUE(h.peak_ok);
+  TEST_ASSERT_TRUE(h.vac_ok);
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 33.9f * sinf(83.4f * 3.14159265f / 180.0f), h.vac_pk);
   make_half(&h, true, k, 0.0f, 1000, 24.0f);
-  TEST_ASSERT_TRUE(h.peak_ok);
-  TEST_ASSERT_TRUE(h.peak_rc < 0.01f);
+  TEST_ASSERT_TRUE(h.vac_ok);
+  TEST_ASSERT_FLOAT_WITHIN(1e-4f, CC_VAC_CH0_OFFSET_V, h.vac_pk);
+  TEST_ASSERT_EQUAL(CC_PFBL_BELOW, cc_pfb_level_of_peak(h.vac_pk));
   TEST_ASSERT_FALSE(h.valid); /* no terminal evidence, but the peak stands */
-  /* rail bursts are no peak evidence */
+  /* Round 7 #1: the level and return come from CH0 alone. Terminal bursts
+   * far above the band with no CH0 sample (or a non-finite one) are no
+   * PFB evidence and no return time. */
   cc_burst_t rb[12];
   memset(rb, 0, sizeof(rb));
   for (int i = 0; i < 12; i++) {
-    rb[i].v_r1 = rb[i].v_r2 = SCFG.fs_hi;
+    rb[i].v_r1 = rb[i].v_r2 = 16.95f;
+    rb[i].v_c1 = rb[i].v_c2 = -16.95f;
     rb[i].phase_deg = 15.0f + 13.6f * (float)i;
   }
   cc_half_t hb;
   cc_half_classify(&SCFG, rb, 12, 24.0f, 60, 1000, &hb);
-  TEST_ASSERT_FALSE(hb.peak_ok);
+  TEST_ASSERT_TRUE(hb.peak_rc > 30.0f); /* the terminal proxy reads 33.9 V */
+  TEST_ASSERT_FALSE(hb.vac_ok);
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, hb.t_first_above);
+  for (int i = 0; i < 12; i++) {
+    rb[i].ch0 = true;
+    rb[i].v_ch0 = i < 9 ? NAN : 1.5f;
+    rb[i].t_ch0_us = 990000 + i * 700;
+  }
+  cc_half_classify(&SCFG, rb, 12, 24.0f, 60, 1000, &hb);
+  TEST_ASSERT_FALSE(hb.vac_ok); /* 3 finite CH0 samples < 4 */
+  /* and CH0 alone decides: terminal proxy above, CH0 in the band */
+  for (int i = 0; i < 12; i++) rb[i].v_ch0 = (9.0f - CC_VAC_CH0_OFFSET_V) / CC_VAC_CH0_GAIN;
+  cc_half_classify(&SCFG, rb, 12, 24.0f, 60, 1000, &hb);
+  TEST_ASSERT_TRUE(hb.vac_ok);
+  TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_pfb_level_of_peak(hb.vac_pk));
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, hb.t_first_above);
+  /* §11a absolute values (not via the inverse): V_AC_pk = 22 V_CH0 + 1.475 */
+  for (int i = 0; i < 12; i++) rb[i].v_ch0 = 1.0f;
+  cc_half_classify(&SCFG, rb, 12, 24.0f, 60, 1000, &hb);
+  TEST_ASSERT_FLOAT_WITHIN(1e-4f, 23.475f, hb.vac_pk);
+  rb[5].v_ch0 = 0.42f; /* 10.715 V: above 10.31 */
+  for (int i = 0; i < 12; i++)
+    if (i != 5) rb[i].v_ch0 = 0.40f; /* 10.275 V: in the band */
+  cc_half_classify(&SCFG, rb, 12, 24.0f, 60, 1000, &hb);
+  TEST_ASSERT_EQUAL(CC_PFBL_ABOVE, cc_pfb_level_of_peak(hb.vac_pk));
+  TEST_ASSERT_EQUAL_INT64((990000 + 5 * 700 + 999) / 1000, hb.t_first_above);
 }
 
 static void test_pfb_runs(void) {
@@ -262,7 +296,7 @@ static void test_pfb_runs(void) {
   /* alternating above / in band: never */
   for (int i = 0; i < 40; i++) ph(&p, (i & 1) ? 9.0f : 33.9f, t += 8, true);
   TEST_ASSERT_EQUAL(CC_PFBL_NONE, cc_pfb_expect(&p, t, 60));
-  /* invalid half (peak_ok = 0) inside a run resets it */
+  /* invalid half (vac_ok = 0) inside a run resets it */
   ph_run(&p, 33.9f, 6, &t);
   ph(&p, 33.9f, t += 8, false);
   ph_run(&p, 33.9f, 6, &t);
@@ -537,9 +571,15 @@ typedef struct {
   long k;         /* next half index: ends at off_us + (k + 1) * 1e6 / (2 hz) */
   float vpk;
   float f;        /* first-above fraction of the next above half (0: all above) */
+  /* Round 7 #1: CH0 is converted ch0_dt_us after the burst's slot 0, with
+   * its own stamp. trap: in the next above half, the burst just before the
+   * first CH0 sample above the band reads above the band on the terminal
+   * slots (v_RC) but in the band on CH0 (9 V): the proxy would return there. */
+  int64_t ch0_dt_us;
+  bool trap;
   bool ac_fail, pfb_ok;
   cc_ms_t t, fault_at, first_cmp;
-  int64_t last_end_us, first_above_us;
+  int64_t last_end_us, first_above_us, first_slot0_us;
 } hr_t;
 static int64_t hr_end_us(const hr_t *r, long k) { return r->off_us + ((int64_t)(k + 1) * 1000000) / (2 * r->hz); }
 static cc_ms_t ceil_ms(int64_t us) { return (cc_ms_t)((us + 999) / 1000); }
@@ -547,27 +587,50 @@ static cc_ms_t poll_at_or_after_us(int64_t us) { /* the first 10 ms poll at or a
   const cc_ms_t m = ceil_ms(us);
   return ((m + 9) / 10) * 10;
 }
+static float hr_ch0_of(float vac) { /* the CH0 pin voltage reading V_AC_pk = vac */
+  const float v = (vac - CC_VAC_CH0_OFFSET_V) / CC_VAC_CH0_GAIN;
+  return v > 0.0f ? v : 0.0f;
+}
 static void hr_deliver(hr_t *r, long k) {
   const int64_t e = hr_end_us(r, k), s0 = hr_end_us(r, k - 1), half = e - s0;
   cc_burst_t b[12];
   memset(b, 0, sizeof(b));
-  int64_t fa = 0;
+  int64_t fa = 0, fa_slot0 = 0;
+  int ifa = -1;
   for (int i = 0; i < 12; i++) {
     const float ph = 15.0f + 13.6f * (float)i;
     const float v = r->vpk > 0.0f && ph / 180.0f < r->f ? 5.0f : r->vpk;
-    b[i].v_r1 = b[i].v_r2 = v / 2.0f;
-    b[i].v_c1 = b[i].v_c2 = -v / 2.0f;
+    if (ifa < 0 && v > CC_PFB_BAND_HI_VPK) ifa = i;
+  }
+  for (int i = 0; i < 12; i++) {
+    const float ph = 15.0f + 13.6f * (float)i;
+    const float v = r->vpk > 0.0f && ph / 180.0f < r->f ? 5.0f : r->vpk;
+    const bool trap = r->trap && i == ifa - 1;
+    const float vrc = trap ? r->vpk : v;
+    b[i].v_r1 = b[i].v_r2 = vrc / 2.0f;
+    b[i].v_c1 = b[i].v_c2 = -vrc / 2.0f;
     b[i].phase_deg = ph;
-    b[i].t_us = s0 + (int64_t)llround((double)ph / 180.0 * (double)half);
-    if (fa == 0 && v > CC_PFB_BAND_HI_VPK) fa = b[i].t_us;
+    const int64_t slot0 = s0 + (int64_t)llround((double)ph / 180.0 * (double)half);
+    b[i].ch0 = true;
+    b[i].v_ch0 = hr_ch0_of(trap ? 9.0f : v);
+    b[i].t_ch0_us = slot0 + r->ch0_dt_us;
+    /* the reference: the first CH0 sample whose own value is above 10.31 V */
+    if (fa == 0 && 22.0f * b[i].v_ch0 + 1.475f > 10.31f) { /* contract §11a formula, written out */
+      fa = b[i].t_ch0_us;
+      fa_slot0 = slot0;
+    }
   }
   cc_half_t h;
   cc_half_classify(&SCFG, b, 12, 33.9f, r->hz, (cc_ms_t)(e / 1000), &h);
   if (fa) TEST_ASSERT_EQUAL_INT64(ceil_ms(fa), h.t_first_above);
-  if (r->p.lost && fa && r->first_above_us == 0) r->first_above_us = fa;
+  if (r->p.lost && fa && r->first_above_us == 0) {
+    r->first_above_us = fa;
+    r->first_slot0_us = fa_slot0;
+  }
   cc_pfb_half(&r->p, &h, r->hz);
   r->last_end_us = e;
   r->f = 0.0f;
+  r->trap = false;
 }
 static void hr_init(hr_t *r, uint16_t hz, int64_t off_us, int d) {
   memset(r, 0, sizeof(*r));
@@ -575,6 +638,7 @@ static void hr_init(hr_t *r, uint16_t hz, int64_t off_us, int d) {
   r->hz = hz;
   r->off_us = off_us;
   r->d = d;
+  r->ch0_dt_us = 10; /* CH0 is converted 10 us after slot 0 */
   r->fault_at = r->first_cmp = CC_NEVER;
 }
 static void hr_run_to(hr_t *r, cc_ms_t until) {
@@ -594,31 +658,47 @@ static void hr_run_to(hr_t *r, cc_ms_t until) {
     }
   }
 }
-/* Round 6 #4: the AC-return stamp is never before the true sample. An
- * unstamped burst (t_us = 0) falls back to t_end (the floor of the true
- * end) and the phase, + 1 ms; a missing or implausible stamp at the monitor
- * falls back to t_end + 1. */
+/* Round 7 #1: the AC-return stamp is the qualifying CH0 sample's own stamp,
+ * never before it. Unstamped qualifying samples are never a return time;
+ * the earliest by stamp wins (not by burst order or phase); a missing or
+ * implausible stamp at the monitor falls back to t_end + 1. */
 static void test_pfb_return_stamp_fallbacks(void) {
-  /* 60 Hz, true end 100.900 ms (t_end 100); the first burst (15 deg) is
-   * above: true sample 100900 - 165/180 * 8333.3 = 93261 us -> 94 ms */
   cc_burst_t b[12];
   memset(b, 0, sizeof(b));
   for (int i = 0; i < 12; i++) {
     b[i].v_r1 = b[i].v_r2 = 16.95f;
     b[i].v_c1 = b[i].v_c2 = -16.95f;
     b[i].phase_deg = 15.0f + 13.6f * (float)i;
+    b[i].ch0 = true;
+    b[i].v_ch0 = hr_ch0_of(33.9f);
   }
   cc_half_t h;
+  /* every CH0 sample unstamped: no return time (no reconstruction) */
   cc_half_classify(&SCFG, b, 12, 33.9f, 60, 100, &h);
-  TEST_ASSERT_TRUE(h.t_first_above >= 94);
-  TEST_ASSERT_TRUE(h.t_first_above <= 96);
-  /* stamped: exactly ceil(t_us / 1000) */
-  b[0].t_us = 93261;
+  TEST_ASSERT_TRUE(h.vac_ok);
+  TEST_ASSERT_EQUAL(CC_PFBL_ABOVE, cc_pfb_level_of_peak(h.vac_pk));
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, h.t_first_above);
+  /* stamped: exactly ceil(t_ch0_us / 1000) */
+  for (int i = 0; i < 12; i++) b[i].t_ch0_us = 93261 + 700 * i;
   cc_half_classify(&SCFG, b, 12, 33.9f, 60, 100, &h);
   TEST_ASSERT_EQUAL_INT64(94, h.t_first_above);
-  b[0].t_us = 93000;
+  b[0].t_ch0_us = 93000;
   cc_half_classify(&SCFG, b, 12, 33.9f, 60, 100, &h);
   TEST_ASSERT_EQUAL_INT64(93, h.t_first_above);
+  b[0].t_ch0_us = 93001;
+  cc_half_classify(&SCFG, b, 12, 33.9f, 60, 100, &h);
+  TEST_ASSERT_EQUAL_INT64(94, h.t_first_above);
+  /* the earliest qualifying stamp, wherever it sits in the burst list */
+  b[7].t_ch0_us = 92500;
+  cc_half_classify(&SCFG, b, 12, 33.9f, 60, 100, &h);
+  TEST_ASSERT_EQUAL_INT64(93, h.t_first_above);
+  /* a sample in the band never counts, even if earlier; an unstamped
+   * qualifying one is skipped (the next stamped one is used: later, never
+   * earlier) */
+  b[7].v_ch0 = hr_ch0_of(10.30f);
+  b[0].t_ch0_us = 0;
+  cc_half_classify(&SCFG, b, 12, 33.9f, 60, 100, &h);
+  TEST_ASSERT_EQUAL_INT64(ceil_ms(93261 + 700), h.t_first_above);
   /* the monitor: no stamp, or one outside the half -> t_end + 1 */
   for (unsigned i = 0; i < 3; i++) {
     cc_pfb_t p;
@@ -628,7 +708,8 @@ static void test_pfb_return_stamp_fallbacks(void) {
       t += 8;
       cc_half_t z;
       memset(&z, 0, sizeof z);
-      z.peak_ok = true;
+      z.vac_ok = true;
+      z.vac_pk = CC_VAC_CH0_OFFSET_V; /* CH0 at 0 V */
       z.t_end = t;
       z.t_first_above = CC_NEVER;
       cc_pfb_half(&p, &z, 60);
@@ -637,14 +718,66 @@ static void test_pfb_return_stamp_fallbacks(void) {
     TEST_ASSERT_TRUE(p.lost);
     cc_half_t a;
     memset(&a, 0, sizeof a);
-    a.peak_ok = true;
-    a.peak_rc = 33.9f;
+    a.vac_ok = true;
+    a.vac_pk = 33.9f;
     a.t_end = t + 8;
     a.t_first_above = i == 0 ? CC_NEVER : i == 1 ? a.t_end - 20 : a.t_end + 2;
     cc_pfb_half(&p, &a, 60);
     TEST_ASSERT_TRUE(p.susp);
     TEST_ASSERT_EQUAL_INT64(a.t_end + 1, p.t_ret);
   }
+}
+
+/* Round 7 #1 regression (#5 7656927301): the threshold crossing sits inside
+ * a burst whose slot 0 and CH0 conversion straddle a 10 ms poll boundary
+ * after + 1666 ms. The comparison must start at the first poll at or after
+ * (the qualifying CH0 sample's own time + 1666 ms), never one poll early
+ * (the old slot-0 / v_RC proxy gave 2670 where the contract needs 2680).
+ * A trap burst just before reads above the band on v_RC but 9 V on CH0. */
+static void test_pfb_ch0_crossing_straddles_poll(void) {
+  static const uint16_t HZ[] = {50, 60};
+  static const int64_t SIDE[] = {-10, 10, 0, 1, 9}; /* CH0 time - poll boundary (after + 1666 ms), us */
+  for (unsigned hi = 0; hi < 2; hi++)
+    for (int d = 0; d < 2; d++)
+      for (unsigned si = 0; si < sizeof SIDE / sizeof SIDE[0]; si++) {
+        char msg[96];
+        snprintf(msg, sizeof msg, "hz %u d %d side %lld", HZ[hi], d, (long long)SIDE[si]);
+        /* (s + 1666000) mod 10000 == side  <=>  s mod 10000 == 4000 + side */
+        const int64_t want = 4000 + SIDE[si];
+        int64_t off = 0, s = 0;
+        hr_t r;
+        bool hit = false;
+        for (int it = 0; it < 6 && !hit; it++) {
+          hr_init(&r, HZ[hi], off, d);
+          r.ac_fail = true;
+          hr_run_to(&r, 1000);
+          TEST_ASSERT_TRUE_MESSAGE(r.p.lost, msg);
+          r.vpk = 33.9f;
+          r.f = 0.5f;
+          r.trap = true;
+          hr_run_to(&r, 1100);
+          TEST_ASSERT_TRUE_MESSAGE(r.first_above_us > 0, msg);
+          s = r.first_above_us;
+          const int64_t m = ((s % 10000) + 10000) % 10000;
+          hit = m == want;
+          off = ((off + want - m) % 10000 + 10000) % 10000;
+        }
+        TEST_ASSERT_TRUE_MESSAGE(hit, msg);
+        TEST_ASSERT_EQUAL_INT64_MESSAGE(10, s - r.first_slot0_us, msg); /* CH0 after slot 0 */
+        const cc_ms_t p_ref = poll_at_or_after_us(s + 1666000);
+        hr_run_to(&r, 4000);
+        TEST_ASSERT_EQUAL_INT64_MESSAGE(p_ref, r.first_cmp, msg);
+        TEST_ASSERT_EQUAL_INT64_MESSAGE(p_ref + 110, r.fault_at, msg);
+        TEST_ASSERT_TRUE_MESSAGE((int64_t)r.fault_at * 1000 - s <= 1786000, msg);
+        TEST_ASSERT_TRUE_MESSAGE((int64_t)r.fault_at * 1000 - s <= 1841000, msg);
+        if (SIDE[si] == -10) /* CH0 just before the boundary: that poll */
+          TEST_ASSERT_EQUAL_INT64_MESSAGE(0, ((s + 1666000 + 10) / 1000) % 10, msg);
+        if (SIDE[si] > 0) { /* CH0 just after: the next poll; slot 0 (proxy) would give the one before */
+          TEST_ASSERT_EQUAL_INT64_MESSAGE(0, p_ref % 10, msg);
+          const cc_ms_t p_proxy = poll_at_or_after_us(r.first_slot0_us + 1666000);
+          if (SIDE[si] <= 10) TEST_ASSERT_EQUAL_INT64_MESSAGE(p_proxy + 10, p_ref, msg);
+        }
+      }
 }
 
 static void test_pfb_hu12_reference_sweep(void) {
@@ -988,6 +1121,7 @@ int main(void) {
   RUN_TEST(test_pfb_loss_and_return);
   RUN_TEST(test_pfb_phase_sweep);
   RUN_TEST(test_pfb_return_stamp_fallbacks);
+  RUN_TEST(test_pfb_ch0_crossing_straddles_poll);
   RUN_TEST(test_pfb_hu12_reference_sweep);
   RUN_TEST(test_burst_validity);
   RUN_TEST(test_nonfinite_samples);

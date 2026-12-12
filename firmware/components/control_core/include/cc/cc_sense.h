@@ -20,9 +20,17 @@ typedef struct {
   float v_t[CC_NTERM]; /* slots 2..5 in cc_term_t order */
   float v_r2, v_c2;
   float phase_deg; /* 0..180 within the half-cycle */
-  /* Round 6 #4 (HU12): the slot-0 sample time on the board port's
-   * microsecond clock (same epoch as cc_ms_t * 1000); 0: unstamped */
-  int64_t t_us;
+  /* Round 7 #1 (HU12, contract §11a/§11c): the ADS7953 CH0 (V_AC sense)
+   * sample taken with this burst, as its own value and its own time. The
+   * terminal slots above are never used for the PFB level or AC return.
+   *  ch0:      a CH0 sample was taken (false: none; memset-safe);
+   *  v_ch0:    volts at the ADC pin (V_AC_pk = 22 x v_ch0 + 1.475 V);
+   *  t_ch0_us: the time of that CH0 conversion on the board port's us
+   *            clock (same epoch as cc_ms_t * 1000), never earlier than the
+   *            real sample; 0: unstamped (never an AC-return time). */
+  bool ch0;
+  float v_ch0;
+  int64_t t_ch0_us;
 } cc_burst_t;
 
 typedef struct {
@@ -53,18 +61,21 @@ typedef struct {
   cc_pol_t pol;
   bool valid;
   uint8_t n_valid;
-  float peak_rc; /* half-cycle |v_RC| peak */
-  bool peak_ok;  /* Q-FW-52: peak_rc rests on >= CC_HALF_MIN_VALID_BURSTS finite, step- and rail-clean bursts */
+  float peak_rc; /* half-cycle |v_RC| peak (terminal sense, §2.4 cross-check) */
   bool ref_mismatch; /* |peak - V_AC*sqrt2| > 10 % */
   cc_ms_t t_end;
-  /* Round 6 #4 (HU12: "AC return = the first CH0 sample with V_AC_pk >
-   * 10.31 V after a loss"): the time of the earliest valid burst in this half
-   * with |v_RC| above CC_PFB_BAND_HI_VPK, rounded up to the ms (CC_NEVER:
-   * none), and its phase. From the burst's t_us when the board port stamps
-   * it (the contract path); unstamped, cc_half_classify derives it from
-   * t_end and the phase, never early and up to 2 ms late. */
+  /* Round 7 #1 (HU12, contract §11a/§11c): the PFB level and AC return come
+   * from CH0 only.
+   *  vac_pk: V_AC_pk = 22 x (max CH0 sample of this half) + 1.475 V;
+   *  vac_ok: vac_pk rests on >= CC_HALF_MIN_VALID_BURSTS finite CH0 samples;
+   *  t_first_above: "AC return = the first CH0 sample with V_AC_pk >
+   *    10.31 V": the earliest stamped CH0 sample of this half whose own value
+   *    gives V_AC_pk > CC_PFB_BAND_HI_VPK, as ceil(t_ch0_us / 1000) (never
+   *    before the sample); CC_NEVER: none (an unstamped qualifying sample is
+   *    never a return time). */
+  float vac_pk;
+  bool vac_ok;
   cc_ms_t t_first_above;
-  float first_above_deg;
   cc_half_term_t t[CC_NTERM];
 } cc_half_t;
 

@@ -89,6 +89,12 @@ typedef enum { CC_POS = 0, CC_NEG = 1 } cc_pol_t; /* R-positive / C-positive hal
  * hw/g2a-parts @ fa0cec0): PFB_OK is 1 above 10.31 V and 0 below 7.84 V. */
 #define CC_PFB_BAND_LO_VPK 7.84f
 #define CC_PFB_BAND_HI_VPK 10.31f
+/* Round 7 #1 (HU12 "V_AC_pk = 22 x V_CH0,max + 1.475 V", interface-contract
+ * §11a CH0 row, hw/g2a-parts @ 7ad13eb): the measured V_AC peak comes from
+ * ADS7953 CH0 (volts at the ADC pin), one sample at a time. */
+#define CC_VAC_CH0_GAIN 22.0f
+#define CC_VAC_CH0_OFFSET_V 1.475f
+static inline float cc_vac_of_ch0(float v_ch0) { return CC_VAC_CH0_GAIN * v_ch0 + CC_VAC_CH0_OFFSET_V; }
 typedef enum { CC_PFBL_NONE = 0, CC_PFBL_ABOVE, CC_PFBL_BELOW } cc_pfb_lvl_t;
 /* Q-FW-48 (lead ruling): a proof that sees V_AC below NO_AC is inconclusive
  * (not counted). The retry waits for the line above V_LL for 10 s; three

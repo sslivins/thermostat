@@ -92,9 +92,16 @@ static bool h_read_status(void *ctx, cc_status_t *o) {
 /* ---- the sampler (round 6, HU12) ---- */
 static const cc_sense_cfg_t SIM_SCFG = {-40.0f, 40.0f, 80.0f};
 
-void sim_make_half(cc_half_t *h, bool pos, float vpk, bool bad, uint16_t hz, cc_ms_t t_end) {
-  cc_burst_t b[12];
-  memset(b, 0, sizeof(b));
+/* Round 7 #1: the board port's CH0 (V_AC) conversion sits this long after
+ * the burst's slot 0, with its own timestamp */
+#define SIM_CH0_DT_US 10
+/* 12 bursts of one half-cycle starting at start_us (> 0: CH0 stamped);
+ * returns the offset (us from start_us) of the first CH0 sample above the
+ * PFB band, -1: none */
+static int64_t sim_half_bursts(cc_burst_t b[12], bool pos, float vpk, bool bad, uint16_t hz, int64_t start_us) {
+  memset(b, 0, 12 * sizeof(*b));
+  const int64_t half_us = 1000000 / (2 * (int64_t)hz);
+  int64_t fa = -1;
   /* scaled so the highest burst (83 deg) samples the peak: the measured
    * peak is vpk */
   const float smax = sinf(83.0f * 3.14159265f / 180.0f);
@@ -105,7 +112,20 @@ void sim_make_half(cc_half_t *h, bool pos, float vpk, bool bad, uint16_t hz, cc_
     b[i].v_c1 = b[i].v_c2 = -v / 2.0f;
     for (int t = 0; t < CC_NTERM; t++) b[i].v_t[t] = b[i].v_c1;
     b[i].phase_deg = ph;
+    /* CH0: V_AC_pk = 22 x v_ch0 + 1.475 V reads |v| (bad: no finite CH0) */
+    const float vch0 = (fabsf(v) - CC_VAC_CH0_OFFSET_V) / CC_VAC_CH0_GAIN;
+    const int64_t off = (int64_t)llround((double)ph / 180.0 * (double)half_us) + SIM_CH0_DT_US;
+    b[i].ch0 = true;
+    b[i].v_ch0 = bad ? NAN : vch0 > 0.0f ? vch0 : 0.0f;
+    b[i].t_ch0_us = start_us > 0 ? start_us + off : 0;
+    if (fa < 0 && !bad && cc_vac_of_ch0(b[i].v_ch0) > CC_PFB_BAND_HI_VPK) fa = off;
   }
+  return fa;
+}
+
+void sim_make_half(cc_half_t *h, bool pos, float vpk, bool bad, uint16_t hz, cc_ms_t t_end) {
+  cc_burst_t b[12];
+  sim_half_bursts(b, pos, vpk, bad, hz, (int64_t)t_end * 1000 - 1000000 / (2 * (int64_t)hz));
   cc_half_classify(&SIM_SCFG, b, 12, vpk / 1.41421356f, hz, t_end, h);
 }
 
@@ -133,7 +153,9 @@ static void sim_halves_until(sim_t *s, cc_ms_t now) {
     const float vpk = s->w.force_peak ? s->w.peak_vpk : s->w.ac_fail ? 0.0f : s->w.v_ac * 1.41421356f;
     const bool bad = s->w.halves_invalid;
     if (!s->hc_set[pol] || s->hc_vpk[pol] != vpk || s->hc_bad[pol] != bad || s->hc_hz[pol] != hz) {
-      sim_make_half(&s->hc[pol], pol == 0, vpk, bad, hz, t_end);
+      cc_burst_t b[12];
+      s->hc_fa_us[pol] = sim_half_bursts(b, pol == 0, vpk, bad, hz, 0);
+      cc_half_classify(&SIM_SCFG, b, 12, vpk / 1.41421356f, hz, t_end, &s->hc[pol]);
       s->hc_vpk[pol] = vpk;
       s->hc_bad[pol] = bad;
       s->hc_hz[pol] = hz;
@@ -141,12 +163,13 @@ static void sim_halves_until(sim_t *s, cc_ms_t now) {
     }
     cc_half_t h = s->hc[pol];
     h.t_end = t_end;
-    /* round 6 #4: the board port stamps the first sample above the band
-     * from its own (us) clock: ceil(sample time in ms) */
-    if (h.t_first_above != CC_NEVER && !isnan(h.first_above_deg)) {
+    /* round 7 #1: the cached half's CH0 stamps are relative; the board
+     * port stamps the first CH0 sample above the band on its own us clock
+     * (as cc_half_classify: ceil to the ms) */
+    h.t_first_above = CC_NEVER;
+    if (s->hc_fa_us[pol] >= 0) {
       const int64_t half_us = 1000000 / (2 * (int64_t)hz);
-      const int64_t s_us = t_us - half_us + (int64_t)llround((double)h.first_above_deg / 180.0 * (double)half_us);
-      h.t_first_above = (cc_ms_t)((s_us + 999) / 1000);
+      h.t_first_above = (cc_ms_t)((t_us - half_us + s->hc_fa_us[pol] + 999) / 1000);
     }
     cc_core_half(&s->core, &h);
     s->nhalves++;

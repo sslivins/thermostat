@@ -29,22 +29,23 @@ void cc_pfb_half(cc_pfb_t *p, const cc_half_t *h, uint16_t hz) {
     if (h->t_end - p->last_half > cc_pfb_gap_max_ms(hz)) runs_reset(p); /* a missing half */
   }
   p->last_half = h->t_end;
-  if (!h->peak_ok || !isfinite(h->peak_rc)) {
+  if (!h->vac_ok || !isfinite(h->vac_pk)) {
     runs_reset(p);
     return;
   }
   const cc_ms_t t0 = h->t_end - cc_pfb_half_ms(hz);
-  switch (cc_pfb_level_of_peak(h->peak_rc)) {
+  switch (cc_pfb_level_of_peak(h->vac_pk)) {
     case CC_PFBL_ABOVE:
       p->below_t0 = CC_NEVER;
       if (p->above_t0 == CC_NEVER) p->above_t0 = t0;
       if (p->lost) {
         /* AC return (HU12): the first CH0 sample above the band after a
-         * loss, timestamped by the sampler (round 6 #4). A missing or
-         * implausible timestamp (outside this half, allowing for the 1 ms
-         * rounding of t_end) falls back to t_end + 1, later than any sample
-         * of the half: the suspension then ends no earlier than the bound
-         * from the true return (never a comparison too soon). */
+         * loss, by that sample's own timestamp (round 7 #1; cc_half_t
+         * t_first_above). A missing stamp (the qualifying sample was
+         * unstamped) or an implausible one (outside this half, allowing for
+         * the 1 ms rounding of t_end) falls back to t_end + 1, later than
+         * any sample of the half: the suspension then ends no earlier than
+         * the bound from the true return (never a comparison too soon). */
         p->lost = false;
         p->susp = true;
         const bool ts_ok = h->t_first_above != CC_NEVER && h->t_first_above <= h->t_end + 1 &&

@@ -630,11 +630,38 @@ A poll more than 15 ms after the previous one is missed and resets the dwell (`C
 ### Q-FW-55: Gate 2b hold H-FW-HU12T (bench release blocker)
 
 The host sweep resolves the resume fault at sample + 1785.974 ms against the 1786 ms limit, a margin of 26 µs. That margin holds only if the S3 board port meets this timing contract:
-1. **Stamping.** The ADC sampler stamps every burst's `t_us` on the same clock as the control ms epoch (`esp_timer`), with no rebasing between the stamp and `cc_core_half`.
+1. **Stamping.** The ADC sampler stamps every CH0 conversion with its own `t_ch0_us` (`cc_burst_t`), on the same clock as the control ms epoch (`esp_timer`), with no rebasing between the stamp and `cc_core_half`. If the ADC driver only reports a burst-level time, the port derives each sample's stamp from the sequencer slot timing so that it is never earlier than the real conversion (round 7 #1: never a slot-0 or burst-start time for a later CH0 slot). An unstamped CH0 sample is never a return time.
 2. **Delivery.** Each half-cycle is delivered to `cc_core_half` before the first 10 ms poll at or after its end, so it is never one poll late.
 3. **Fresh status.** `cc_core_tick10` runs every 10 ms and reads AC_FAIL/PFB_OK fresh at every poll. No cached status and no batching. A poll more than 15 ms late counts as missed (Q-FW-54).
 
 Bench test (G-E gate, release blocker): measure the worst-case resume-fault time from the first qualifying CH0 sample, with a stuck-low PFB_OK, while flash writes and radio TX run concurrently, against 1786 ms. If the measured margin is under 1 ms, the contract is revisited before release.
+
+## Review round 7 (hw-reviewer on c3b5491, issue #5 comment 7656927301)
+
+**Finding 1 (blocker): the AC-return time came from a proxy.** `t_first_above` used the burst's slot-0 stamp (`t_us`), and the crossing was decided from the reconstructed v_RC midpoint, not from CH0. A CH0 conversion 10 µs after slot 0 that crossed a poll boundary after + 1666 ms enabled the comparison one poll early (reviewer's example: 2670 where the contract gives 2680).
+
+**Change.** Contract §11a (hw/g2a-parts @ 7ad13eb) says "AC return = the first CH0 sample with V_AC_pk > 10.31 V after a loss" and "qualification runs continuously on CH0". CH0 is now the only source for the PFB level and the return:
+- `cc_burst_t` carries the burst's CH0 conversion: `ch0` (present), `v_ch0` (pin volts) and `t_ch0_us` (that sample's own µs stamp; 0 = unstamped). The burst-level `t_us` is removed.
+- `cc_vac_of_ch0()`: V_AC_pk = `CC_VAC_CH0_GAIN` (22) × V_CH0 + `CC_VAC_CH0_OFFSET_V` (1.475 V), the §11a formula.
+- `cc_half_classify`: `vac_pk` = V_AC_pk of the half's largest finite CH0 sample; `vac_ok` = at least `CC_HALF_MIN_VALID_BURSTS` (4) finite CH0 samples (replaces `peak_ok`). `t_first_above` = ceil(ms) of the **earliest stamp** among stamped CH0 samples whose **own value** is above 10.31 V (by stamp, not burst order or phase). Unstamped samples are skipped; the phase reconstruction (`first_above_deg`) is removed.
+- `cc_pfb` levels from `vac_pk`/`vac_ok`. The `t_ret` plausibility window and the `t_end + 1` fallback are unchanged.
+- `peak_rc` (v_RC) remains for polarity, `ref_mismatch` and the §2.4 cross-check only.
+- The sim synthesises a CH0 sample per burst (10 µs after slot 0) with its own stamp.
+
+| Accept when | Test (test_sense_render) | Mutants |
+|---|---|---|
+| The core gets the qualifying CH0 value with its own timestamp | test_pfb_band_and_classify: bursts far above the band on v_RC with no CH0, or CH0 in the band (9 V), give no level and no return; 3 finite CH0 samples are not `vac_ok`; a dead line (CH0 0 V) is a valid V_AC_pk 1.475 V (BELOW). test_pfb_return_stamp_fallbacks: unstamped → no return; stamped → exactly ceil(t_ch0_us/1000) (93261 → 94, 93000 → 93, 93001 → 94); the earliest stamp wins out of burst order; an in-band earlier sample never counts; an unstamped qualifying sample is skipped (the next stamped one: later, never earlier); the monitor's `t_end + 1` fallback | M_r7_1_vrc_proxy, _first_by_order, _unstamped_used, _vac_ok_count, _ch0_flag_ignored, _gain, _offset, M_r6_dead_line_no_peak (re-anchored to CH0), M_r6_pfb_peak_ok_ignored (re-anchored to `vac_ok`) |
+| A crossing inside a burst with the actual CH0 reference on either side of the poll boundary; exact first enabled poll and fault deadline at 50/60 Hz with the allowed delivery timing | **test_pfb_ch0_crossing_straddles_poll** (new): 50/60 Hz × delivery at ceil(end) or the first poll ≥ end × CH0 time − (poll boundary − 1666 ms) ∈ {−10, 0, +1, +9, +10} µs. The grid offset is solved so the first qualifying CH0 sample lands there; a trap burst just before reads above the band on v_RC but 9 V on CH0. Asserts the CH0 sample is 10 µs after slot 0; first compare == first poll ≥ CH0 + 1666 ms (independent µs reference); for +1..+10 µs that is exactly one poll after the slot-0 proxy's; stuck-low fault == that poll + 110; ≤ CH0 + 1786 ms and ≤ 1841 ms. test_pfb_hu12_reference_sweep (192 cases) now uses the CH0 stamp 10 µs after slot 0 and the §11a formula written out as its reference | M_r7_1_slot0_stamp (stamp 10 µs early), M_r6_4_stamp_floor, _ret_half_start, _ret_t_end, _ts_unchecked |
+| H-FW-HU12T stays a separate bench hold | Unchanged (Q-FW-55 above); contract item 1 now requires a per-CH0-sample stamp never earlier than the real conversion | — |
+
+`M_r6_4_unstamped_early` is removed with the reconstruction it targeted.
+
+**Measured (host sweep, CH0 stamped 10 µs after slot 0).** Resume fault ≤ CH0 sample + 1785.964 ms (limit 1786; 36 µs margin, was 26 µs against the slot-0 time); t_q + 160 ms (175); t_ref + 170 ms (183). H-FW-HU12T is unchanged: the margin is still sub-ms and only the bench can confirm it.
+
+**Disclosures.**
+1. A qualifying CH0 sample in a half with fewer than 4 finite CH0 samples (`vac_ok` false) does not start the return; the next ABOVE half does. Later, never early.
+2. An unstamped qualifying sample is never a return time. If every qualifying sample in the half is unstamped, `cc_pfb` falls back to `t_end + 1`, which is late and can miss 1786 ms. The board-port contract requires per-sample stamps (H-FW-HU12T).
+3. The PFB level now comes from CH0 (`vac_pk`), not the v_RC peak. Electronics' CH0 offset (1.475 V) means a dead line reads V_AC_pk = 1.475 V, still BELOW (< 7.84 V).
 
 ## Known implementation gaps
 

@@ -10,19 +10,20 @@
  *    the PFB_OK GPIO.
  *
  * Qualification (runs continuously, including during the return
- * suspension): a run of consecutive half-cycles whose measured |v_RC| peak
+ * suspension): a run of consecutive half-cycles whose CH0-measured V_AC peak
+ * (cc_half_t vac_pk = 22 x max CH0 + 1.475 V, round 7 #1)
  * is > CC_PFB_BAND_HI_VPK forms the expectation ABOVE (PFB_OK = 1) once it
  * spans >= CC_PFB_ABOVE_RUN_MS; a run < CC_PFB_BAND_LO_VPK forms BELOW
  * (PFB_OK = 0) once it spans >= CC_PFB_BELOW_RUN_MS. A run spans from the
  * start of its first half-cycle (t_end - one half period, rounded down) to
  * the end of its latest. A run never carries across an in-band half, an
- * invalid half (peak_ok = 0 or a non-finite peak), a missing half (gap
+ * invalid half (vac_ok = 0 or a non-finite peak), a missing half (gap
  * > 1.5 half periods), an out-of-order half, or the other side. With no
  * half-cycle delivered within one half period plus one poll there is no
  * expectation.
  *
- * AC return = the time of the first sample above the band (cc_half_t
- * t_first_above, round 6 #4) in the first half above it after a loss (a loss is BELOW
+ * AC return = the time of the first CH0 sample above the band (cc_half_t
+ * t_first_above: that sample's own stamp, round 7 #1) in the first half above it after a loss (a loss is BELOW
  * formed, or AC_FAIL and PFB_OK both reading lost without ABOVE). From it
  * the comparison is suspended until the first poll at which AC_FAIL reads
  * clear, or the first poll at or after return + CC_PFB_RET_SUSPEND_MAX_MS,
