@@ -439,11 +439,23 @@ static void test_f7_qual_break_resets_probe_count(void) {
 
 /* r4: the mask changed. Installer only; the old mask coming back does not
  * auto-lift. */
+static bool p_mask_changed(const sim_t *s) {
+  return s->core.gate.k[CC_G].cause == CC_CAUSE_MASK_CHANGED;
+}
 static void test_f7_mask_changed_installer_only(void) {
   sim_init(&S, true, false, true, CC_PROFILE_DIRECT);
   cc_gate_rec_t g = gate_k(CC_G, CC_CLS_FULL);
   write_gate(&g);
   sim_reboot(&S, true); /* no short in the world: r4 */
+  /* Round 5: the r4 outcome itself latches installer-only, in the same step
+   * and in the flushed gate record. The Q-FW-46 mismatch latch would catch
+   * a lapse one sense window later; it must not be what this relies on. */
+  TEST_ASSERT_TRUE(sim_run_until(&S, 5 * MIN_MS, p_mask_changed));
+  TEST_ASSERT_EQUAL_UINT8(1, C->gate.ph_installer_only);
+  cc_gate_rec_t st;
+  TEST_ASSERT_EQUAL(CC_PR_OK, cc_rec_read(&S.hal, CC_KEY_GATE, CC_GATE_SCHEMA, &st, sizeof(st), NULL));
+  TEST_ASSERT_EQUAL_UINT8(1, st.proof_hold);
+  TEST_ASSERT_EQUAL_UINT8(1, st.ph_installer_only);
   sim_run_ms(&S, 5 * MIN_MS);
   TEST_ASSERT_EQUAL_UINT8(CC_CAUSE_MASK_CHANGED, C->gate.k[CC_G].cause);
   TEST_ASSERT_EQUAL_UINT8(1, C->gate.proof_hold);
