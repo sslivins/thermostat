@@ -104,6 +104,32 @@ Why 1.0.2 and not the newest 26.x: documents saved by 1.0.2 open in 1.0.x and
 in 26.x, but the reverse is not guaranteed. Moving to a newer version is a
 deliberate change: rebuild the image, regenerate the outputs and diff the reports.
 
+## ID mockup renders (v1.9)
+
+`renders/` holds the ID mockup renders (variants A/B/C/D, concept §14.16.4)
+and the pipeline that makes them. Like the CAD, they run on builder.mi only.
+
+```sh
+# 1. CAD with render meshes (writes out/<cand>/render/*.stl, not committed)
+FC_MOUNT=/mnt/fc102 CANDIDATES=P40,P40_B,P40_C,P40_D ./run.sh
+# 2. Blender 4.2.23 LTS (linux-x64 tarball; check it against blender-4.2.23.sha256 from the release dir)
+BLENDER_DIR=$HOME/blender-4.2.23-linux-x64 CAD_REV=<sha of step 1> bash renders/run_renders.sh [job ...]
+```
+
+- Blender is bind-mounted read-only into a small `ubuntu:24.04` image with
+  ImageMagick (`renders/Dockerfile`). The container runs with
+  `--network none`.
+- Jobs are `<variant>_<view>`, e.g. `C_front34_lit` or `C_wall_SP_evening`.
+  With no arguments, all 14 run.
+- Every frame is captioned with the CAD SHA and "Not a photo or a prototype".
+- Screen art is the UX mock in `renders/input/`, copied from `docs/ux-id/` on
+  `ux/g2a-wake`.
+- Screen brightness is calibrated against the wall in each scene.
+- **Renders are not evidence of fit, print quality, PIR field or thermal
+  behaviour.**
+- `P40_B`, `P40_C` and `P40_D` are computed ID bodies on the P40 skeleton.
+  `P40` stays the engineering baseline.
+
 ## Automated checks (per candidate)
 
 | Check | What it proves | What it does not prove |

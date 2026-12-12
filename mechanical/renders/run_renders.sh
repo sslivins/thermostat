@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # ID mockup renders on builder.mi (concept v1.9, issue #4).
 #   BLENDER_DIR=/path/to/blender-4.2.23-linux-x64 CAD_REV=<sha> ./renders/run_renders.sh [job ...]
+#   SKIP_RENDER=1 re-captions existing renders/work/*.png without running Blender.
 # Needs mechanical/out/P40{,_B,_C,_D}/render/*.stl from ./run.sh (CANDIDATES=P40,P40_B,P40_C,P40_D).
 # Writes captioned PNGs and contact_sheet.png to mechanical/renders/; raw frames in renders/work/.
 set -euo pipefail
@@ -17,7 +18,7 @@ fi
 mkdir -p renders/work
 RUN=(docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp
      -v "$PWD":/mech -v "$BLENDER_DIR":/opt/blender:ro -w /mech "$IMAGE")
-"${RUN[@]}" blender -b --factory-startup -noaudio -t 0 -P renders/render.py -- /mech "${JOBS[@]}" \
+[ -n "${SKIP_RENDER:-}" ] || "${RUN[@]}" blender -b --factory-startup -noaudio -t 0 -P renders/render.py -- /mech "${JOBS[@]}" \
   2>&1 | grep -E "RENDERED|Error|Traceback|error" || true
 
 note() {
@@ -41,10 +42,10 @@ for j in "${JOBS[@]}"; do
   # caption: wraps to the image width, so narrow frames (side profile) keep the full text
   "${RUN[@]}" convert "$src" \( -size "$((w - 40))x" -background white -fill '#222' -font DejaVu-Sans \
     -pointsize 22 caption:"$CAP
-$(note "$j") $extra" -bordercolor white -border 20x14 \) -append "renders/$j.png"
+$(note "$j") $extra" -bordercolor white -border 20x14 \) -append +repage -depth 8 -strip "renders/$j.png"
 done
 args=()
 for j in "${JOBS[@]}"; do args+=(-label "$j" "renders/$j.png"); done
 "${RUN[@]}" montage "${args[@]}" -font DejaVu-Sans -pointsize 16 -tile 4x -geometry 560x+10+10 \
-  -title "ID mockups (concept v1.9, CAD @ ${REV}): renders, not photos or prototypes" renders/contact_sheet.png
+  -title "ID mockups (concept v1.9, CAD @ ${REV}): renders, not photos or prototypes" -depth 8 -strip renders/contact_sheet.png
 ls -la renders/*.png

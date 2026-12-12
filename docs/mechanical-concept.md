@@ -1,4 +1,4 @@
-# Mechanical concept: enclosure and mounting (Gate 2a, v1.8)
+# Mechanical concept: enclosure and mounting (Gate 2a, v1.9)
 
 Owner: hw-mechanical. Task: [#4](https://github.com/sslivins/thermostat/issues/4).
 Baseline docs: `requirements.md` and `architecture.md` (§Enclosure, §MCU
@@ -6,6 +6,13 @@ display and sensing), `ux-direction.md` v10.9 and `power-architecture.md`
 v7.6, all at `0befcca`. The CAD skeleton and how to regenerate it are in
 [`../mechanical/README.md`](../mechanical/README.md).
 
+**Changes in v1.9 (ID mockup renders; PIR option S; F6 ±31)**
+
+- **PIR option S** (lead ruling #3 7659249556): EKMB1207112 on a **1.25 ± 0.05 mm spacer**; flat chin at z 29.4 with a **Ø15.6 × 45° countersink**. Lens tip **1.95 proud nominal** [calculated, CAD-check]. My boss-tip-to-face tolerance is **±0.40 [E]** (inside the ±0.50 allowance), so the **worst case is 1.30–2.70 proud** against the 1.0–3.0 limit (§14.16.1).
+- **F6 ±31:** PIR (+31, −46.05), ALS (−31, −46.05), SW1 pinhole x −32. B17/B18 updated (§9); F10 test is now "lens tip 1.0–3.0 mm proud of the local face" (§12).
+- **F3 answered** (§14.16.2): variant C's 1.2 mm front bevel fits the O31 walls on the top and sides. At the **bottom edge** it must drop to **0.3 mm**, or it breaks into the PIR countersink. The rear reveal is **0.2 mm**, not 0.5 (O31 wall 2.0). The inside corners are **R0.5**, not R1.8, because the contract board has square corners.
+- **CAD regenerated** for P40, P40_B, P40_C and P40_D on builder.mi (FreeCAD 1.0.2). Every rule passes except the known UX face target, with no interference (§14.16.3). P40_B/C/D are **ID variants for renders**. P40 stays the engineering baseline.
+- **14 renders plus a contact sheet** in `mechanical/renders/`, made with Blender 4.2.23 LTS Cycles headless in Docker (§14.16.4). These are **renders, not photos or prototypes**. UX reviews them before they go to Stefan.
 **Changes in v1.8 (lead rulings on #4: route 2 accepted, O31 accepted with conditions, O30 is hold H-CAN; P40 regenerated)**
 
 - **Route 2 accepted** for the live-install prototype only: option D can + printed Bambu PC FR, annealed. Production stays EXL9330S moulded with fallback C (§14.13).
@@ -560,8 +567,8 @@ centre, +y up, viewed from the room; z is from the wall.
 | B14 | **Terminal board** (electronics' plate board; the enclosure needs) | **52 × 30**, x ±26, y +1 … +31, 1.6 thick, on 1.5 mm standoffs on the plate. **Passive, 2-layer** (contract v0). **J1 = WAGO 2601-3107**, 7 × 3.5 mm pitch ≈ 24.5 mm long (fits), row along the **bottom edge**, wire entries facing −y (toward the opening). Terminal top ≤ z 16.6 (≤ 10.5 above the board); **check against the WAGO drawing** [not retrieved]. Pads for the spring pins at y +22 … +30, with the detect pads bridged (§14.1). Two Ø3 holes for the plate locating pins (Gate 2b) |
 | B15 | **Panel** | FPC exit and backlight LED bar at the **top** edge. The panel mounts in the body pocket, not on the board. A module drawing (outline, active-area offset, thickness, FPC position and length) is needed to replace the [est] values |
 | B16 | **Board stack heights** | The main board back face sits at z **17.6**, set by terminal top 16.6 + 1 mm clearance; the tall zone alone would need 3 + 1 + 13.5 = 17.5. Reducing depth needs lower terminals **and** a lower tall zone (cell lying flat, Ø12.5) |
-| B17 | **PIR tab** (v1.1, if the PIR stays) | 12 wide, centred at x **+30**, from the board bottom edge down into the chin, outside the sensor chamber. PIR on its **front** face, lens axis +z, behind a face window (§14.2). Not a heat source |
-| B18 | **ALS** (v1.1) | On the front face of the button tab at x −32 (or a separate tab), behind a Ø3 chin window. It must be outside the panel footprint |
+| B17 | **PIR tab** (v1.9: F6, ±31) | 12 wide, centred at x **+31**, from the board bottom edge down into the chin, outside the sensor chamber. PIR **EKMB1207112** on its **front** face on a **1.25 ± 0.05 mm spacer** (option S), lens axis +z, through a Ø15.6 × 45° countersink in the flat chin (§14.16). Not a heat source |
+| B18 | **ALS** (v1.9: F6, ±31) | On the front face of the button tab at **x −31, y −46.05** (mirrors the PIR; electronics to confirm y), behind a Ø3 chin window. SW1 pinhole at x −32. Outside the panel footprint |
 
 **Datum transform to contract v0** (origin = main-board lower-left corner,
 viewed from the front), **[calculated]**:
@@ -596,7 +603,7 @@ Coordinates are as in §9 (P40 datum transform: X = x + 51.8, Y = y + 39.8). Par
 | F10 | **S31-WROOM-1U** | Back face, x −20 … +0.5, y +33.8 … +51.8, 3.2 ± 0.15 [cited, preliminary]. **U.FL end toward −x**, U.FL at ≈ (−17.6, +49.3) [est]. 100 mm coax. **Coax store zone: x −35.4 … −21, y +34 … +51.5; back parts there ≤ 5 mm** |
 | F11 | **R_S + TCO1 (v1.3)** | Vishay AC05-CS Ø10 × 17 [cited] plus TCO1 (≤ Ø4 × 13), one sleeve. Back face top band, **group moved +3.5 mm in x** (§14.11):<br>• R_S body x +9.5 … +26.5, y +38 … +48, standoff 1.5 (z 6.1 … 16.1); pads ≈ x +5.5 / +30.5 [est].<br>• TCO1 x +10.5 … +25.5, y +34 … +38, z 9.1 … 13.1; pads ≈ x +7.5 / +28.5, y +36.<br>• **Combined envelope x +7.5 … +28.5, y +33.5 … +48.5, z 5.6 … 16.6.**<br>• **Plate pocket 2.0 deep at x +6 … +30, y +37 … +49.**<br>• No rib, boss or snap in x +4.5 … +31.5, y +30.5 … +52.3.<br>• LMR38020 + L1 on the front (agreed, §14.11). |
 | F12 | **F1** | Schurter FST 5 × 20 in PCB clips. **Back face, left column x −33.5 … −26.5, y +4 … +30**, ≤ 11.5 mm. Reachable with the body off |
-| B17 (P40, v1.3) | **PIR tab** | 12 wide, **x +24 … +36, from the board bottom edge (−39.8) down to y −50.3**. PIR centre ≈ **(+30, −46.05)**, tip 2.0 above the chin floor (−52.3). Outside the sensor chamber (x ≤ +21.2) and clear of the lower-right boss keep-out (x ≥ +40.3). The lens protrusion to the face (front z 28.2) depends on the PIR part (Q-M7, electronics) |
+| B17 (P40, v1.9) | **PIR tab** | 12 wide, **x +25 … +37, from the board bottom edge (−39.8) down to y −50.3**. PIR centre **(+31, −46.05)** (F6, ruled ±31; was +30), tip 2.0 above the chin floor (−52.3). Option S: 1.25 spacer, lens apex z 31.35, **1.95 proud** of the chin face [calculated, CAD-check] (§14.16). Outside the sensor chamber (x ≤ +21.2) and clear of the lower-right boss keep-out (x ≥ +40.3). The lens protrusion to the face (front z 28.2) depends on the PIR part (Q-M7, electronics) |
 | F13 | **Datum and z stack** | Board back face z 17.6, front z 19.2, panel back z **24.05**, front z 28.2, depth **29.4** (kept; §14.6) |
 
 ---
@@ -752,7 +759,7 @@ types are kept separate: **[CAD-check]** is done; everything below is
 | F7 | Recovery pinhole | A paper clip reaches and presses the switch; a finger can't | Both | Observation |
 | F8 | Usability | Face, bezel, chin slots and touch reach, with hw-ux | UX sign-off | UX notes |
 | F9 | Break sequence (§14.1) | **Unpowered or isolated bench only, current-limited, per the bench plan, with approval.** Scope the detect loop and each power pin's continuity (a low-voltage DC sense, not 24 VAC) while a person removes the body by the intended release and by a fast straight pull. Repeat 20× each | Detect opens **≥ 5 ms** before any power pin opens in every trial (the target in §14.1) | Scope captures and a table |
-| F10 | PIR window (§14.2) | Measure lens protrusion or recess against the face; check FOV clipping with a sight line or a walk test once powered | Lens within ±0.5 mm of the face; no window clipping | Measurements and photos |
+| F10 | PIR window (§14.2) | Measure lens protrusion or recess against the face; check FOV clipping with a sight line or a walk test once powered | **Lens tip 1.0–3.0 mm proud of the local face** (v1.9, option S; predicted 1.30–2.70 worst case, §14.16); no countersink clipping | Measurements and photos |
 | RF1 | Antenna in the enclosure (§14.3), led by hw-electronics | RSSI or a conducted/radiated comparison of the board in free air and in the closed enclosure on a wall | Margin set by electronics | Log |
 | TH2 | Self-heating (bench-plan) | Printed enclosure, each call state and brightness | Offsets recorded; cell ≤ 60 °C | Bench log |
 | TH3 | Room-air characterisation (bench-plan) | On a wall section, still air | Offset and time constant recorded | Bench log |
@@ -778,7 +785,7 @@ types are kept separate: **[CAD-check]** is done; everything below is
 | O4 | ~~Recovery button~~ **ruled** (pinhole, §6). Remaining: SW1 side-actuated MPN; UX wording | hw-electronics, hw-ux | B3 |
 | O5 | Face ≥ 98 mm floor against UX's 85–100; P35 provisional (lead ruling) until the panel is chosen | hw-ux and Stefan | Choice of candidate |
 | O6 | Mercer Island Nest model, base marks; box type and screw pitch at each site (trim plates out of scope) | Stefan (site check) | §3.2, F2, F3 |
-| O7 | Keep or drop the PIR (§14.2); a lens that is visible on the face | hw-ux and hw-electronics | B17, chin layout |
+| O7 | ~~Keep or drop the PIR~~ **Kept (v1.9):** EKMB1207112, black lens, option S, Ø15.6 × 45° countersink (§14.16). Open: countersink vs straight bore at bench P-PIR1; the PIR's own height tolerance (electronics' −0.25/+0.35 share) | hw-electronics (bench P-PIR1), hw-ux | B17, chin layout |
 | O8 | `hot_y_min` distance (25 mm est) | TH2 | B12 |
 | O9 | Box screw pitch primary citation | hw-mechanical | Covered by `box_pitch` and F2 |
 | O10 | Chin front slots: appearance | hw-ux | Exterior freeze |
@@ -937,6 +944,11 @@ time (replacing the 3.1 ms here); the supply current with the cell charging;
 and the spring-pin MPN (stroke, reach, current).
 
 ### 14.2 Q-M2: PIR window
+
+> **Superseded in part by §14.16 (v1.9):** the PIR is now EKMB1207112 at
+> (+31, −46.05) on a 1.25 mm spacer (option S), through a Ø15.6 × 45°
+> countersink in the flat chin; the ALS is at x −31. The text below is the
+> v1.1 study, kept for the record.
 
 Contract v0: Panasonic **EKMC1603111**, TO-5 with lens, front side, lens
 10–14 mm above the board.
@@ -1910,3 +1922,154 @@ Route 1 alone is not recommended.
 - P35 and P40U outputs are still from `4b6ab0c`.
 - No latch, draft or fillet geometry (§11), so the X1C meshes are for **fit coupons and form checks**. They are not yet a live-install print. The live-install print needs the frozen board plus the latch, screw and pinhole details.
 - Nothing has been printed, fitted or heated. Fit (F11, F12) and temperature (TH4) remain [physical] and not done.
+
+### 14.16 PIR option S, F3 and the ID mockup renders (v1.9)
+
+Inputs: lead rulings #4 7658836547 (render A/B/C/D; D is a single "production
+concept" frame; A-ghost dropped), electronics #4 7659108237 (EKMB1207112
+envelope, black lens), round 13 #3 7659126132 (≥ 1.0 mm exposed at worst
+case, ≤ 3.0 mm proud; F6 ±31), the option S ruling #3 7659249556, and the UX
+brief `docs/ux-id-render-brief.md` on `ux/g2a-wake` @ 2a1ca12.
+
+#### 14.16.1 PIR exposure (option S)
+
+**Stack** (z from the wall plane; heights above the board front from
+electronics' envelope):
+
+| Item | z | Source |
+|---|---|---|
+| Board front | 19.20 | F13 [CAD] |
+| Spacer 1.25 ± 0.05 | 20.45 | option S ruling |
+| Shoulder (Ø10.4, 5.8 high) | 26.25 | electronics' envelope |
+| Lens Ø9.3 → Ø9.0 at 9.9 | 30.35 | electronics' envelope |
+| **Lens apex (10.9)** | **31.35** | electronics' envelope |
+| Chin face (flat) | 29.40 | F13 [CAD] |
+| **Nominal exposure** | **1.95** | [calculated]; CAD bbox 1.95 [CAD-check] |
+
+**My boss-tip-to-face tolerance: ±0.40 mm [E]**, replacing the ±0.3
+placeholder. It sits inside the lead's ±0.50 allowance. Arithmetic sum, not
+RSS, because it's a two-part prototype:
+
+| Contributor | ± mm | Basis |
+|---|---|---|
+| X1C Z accuracy over the 29.4 body height (PC FR) | 0.15 | [E] FDM, 0.2 mm layers |
+| Anneal shrink in Z (§14.15.6) | 0.05 | [E]; coupon F11 measures it |
+| Boss tip flatness, the board's seat | 0.05 | [E] |
+| Screw seating, board on the boss | 0.05 | [E] |
+| Chin face flatness at the PIR (bed side) | 0.10 | [E] textured PEI |
+| **Sum** | **0.40** | [E] |
+
+The electronics share of −0.25 / +0.35 is the lead's 1.20 / 2.80 minus
+±0.50. It covers the spacer and the PIR's own height tolerance, which
+electronics hold; I could not retrieve the PIR's height tolerance from
+Panasonic.
+
+**Worst-case exposure: 1.95 − 0.25 − 0.40 = 1.30 mm, and 1.95 + 0.35 + 0.40 =
+2.70 mm** [calculated]. Both are inside 1.0–3.0. The margin is 0.30 at the
+low end and 0.30 at the high end. The FDM numbers are [E]. **F10 measures
+them**, and coupon F11 measures Z shrink.
+
+**Countersink** (45°, Ø15.6 at the face, down to Ø13.2 at the chin inner
+face z 28.2) [calculated; CAD-check values from `out/P40*/…_report.json`]:
+
+- The lens radius at z 28.2 is ≈ 4.58, against a countersink radius of 6.6.
+  That leaves ≈ 2.0 radial, so the 45° cone doesn't clip the lens field
+  above the face. Bench P-PIR1 decides whether to narrow it to a straight
+  bore.
+- PIR to body, minimum: **0.75** [CAD-check] (rule ≥ 0.3).
+- Ligament from the countersink to the bottom face edge, at the face:
+  **0.65** on A/B and **0.35** on C [calculated] (rule ≥ 0.3). On A/B the
+  countersink edge is 0.65 from the bottom edge (y −53.85 against −54.5).
+- From the countersink to the window's bottom edge: **3.16** [calculated]
+  (rule ≥ 2.0).
+- **ALS** at (−31, −46.05): a Ø3 window, mirrored on the PIR's y. The brief
+  said about −47, so **electronics should confirm ALS y**. On B/C a flush
+  dark light pipe is shown for render purposes only; its maker part belongs
+  to electronics. **SW1 pinhole** is at x −32 on the underside (unchanged).
+
+#### 14.16.2 F3: variant C edges against the O31 walls and the plate fit
+
+| Feature | Brief | v1.9 CAD | Why [calculated] |
+|---|---|---|---|
+| Front perimeter bevel | 1.2 × 45° | **1.2 on top and sides; 0.3 at the bottom edge** (a ruled loft, about 14° along the bottom) | The countersink is 0.65 from the bottom edge. A 45° bevel c leaves a ligament of 0.65 − c, so **c ≤ 0.35 keeps ≥ 0.3**. Options for UX: 0.6 uniform (knife edge), move the PIR up (an electronics change), or accept a scallop in the bevel |
+| Top-front corner wall | — | 2.12 normal to the chamfer | (2.2 + 2.0 − 1.2)/√2 ≥ 2.0: O31 met on the top wall over the can |
+| Window step chamfer | 0.6 × 45° | 0.6 | The bezel strip is 1.2; a chamfer doesn't reduce the minimum below O31's geometry-limited 1.2 |
+| Rear reveal | 0.5 × 1.5 | **0.2 × 1.5** | 2.2 − 0.5 = 1.7 < 2.0 within 15 mm of the can (**O31**). 2.2 − 0.2 = 2.0 meets it. A moulded production body may use 0.5 |
+| Plan corners | R4 out / R1.8 in | **R4 out / R0.5 in** | The contract board is square at ±51.8, and the cavity is ±52.3. An R1.8 inner corner clips the board corner (0.005 mm³ [CAD-check]). R0.5 clears it, and the corner wall gets thicker (≥ 2.2). The inside corner isn't visible |
+| Plate corners | R1.5 | R1.5 | Plate to body, minimum **0.3** [CAD-check] (rule ≥ 0.2) |
+
+All of these are in `P40_C` and pass the checks. P40 (variant A) is unchanged
+except for the PIR, ALS and countersink.
+
+#### 14.16.3 CAD regeneration (v1.9)
+
+- **Source:** `mech/g2a-concept` @ **4040834**. FreeCAD 1.0.2 (the same
+  SHA-256-verified AppImage, loop-mounted read-only), headless in Docker on
+  builder.mi. Outputs committed in **e10d554**.
+- **Candidates:**
+  - `P40`, the engineering baseline: PIR enabled.
+  - `P40_B`, `P40_C`, `P40_D`: **ID variants**, computed (non-parametric)
+    bodies built on the P40 skeleton for the renders.
+  - P35 and P40U are retired and were not rerun.
+- **Results (all four):**
+  - no interference;
+  - detector control fires;
+  - every rule passes except the known UX face target (109 > 100);
+  - STEP round trip OK;
+  - X1C meshes manifold.
+- **PIR rules:** nominal 1.95 / CAD 1.95; worst case 1.30 / 2.70; clearance
+  0.75; ligament 0.65 (C 0.35); 3.16 below the window.
+- **New drawing:** `P40*_section_CC_PIR.svg`, a section through the PIR
+  showing the spacer, the countersink and the exposure.
+- **Variant D** is render-only geometry, not mechanically checked beyond
+  the interference run:
+  - 107 mm glass in a pocket with a 0.1 mm film;
+  - underside PIR port Ø10;
+  - no chin slots or front ALS.
+  - It needs a board change (PIR on the underside), which is not proposed.
+- **Two fixes during the run:**
+  1. BoundBox on lofted bodies was loose (0.2 mm), so the CAD exposure rule
+     now uses `optimalBoundingBox`.
+  2. The cavity inner radius, as above.
+
+#### 14.16.4 Renders (for UX review, then Stefan)
+
+- **Tooling:** Blender **4.2.23 LTS**, Cycles CPU, headless in Docker on
+  builder.mi.
+  - The tarball's SHA-256 was checked against the mirror's
+    `blender-4.2.23.sha256`. download.blender.org sat behind a bot check, so
+    I used the OCF mirror with the official checksum file.
+  - Scripts: `mechanical/renders/{render.py,run_renders.sh,Dockerfile}`.
+- **Meshes:** the CAD @ 4040834 render STLs (`out/*/render/`, not
+  committed).
+- **Screen art:** the UX mocks `docs/ux-id/screen-home-{sp-c,mi-f}.png` @
+  2a1ca12.
+- **Brightness:** screen white is calibrated per scene from a wall pre-pass
+  (brief §5): 4× the wall by day and 1.2× in the evening.
+- **Caption:** every frame carries "Render from CAD … Not a photo or a
+  prototype."
+
+| File | View |
+|---|---|
+| `mechanical/renders/A_front34_lit.png`, `A_front34_dark.png` | A: front 3/4 (yaw 30°, +10°), lit and dark |
+| `A_side.png` | A: orthographic side, 109 face, 29.4 deep, lens tip 31.35 (1.95 proud) |
+| `A_chin.png` | A: chin close-up (30° below, 20° yaw) |
+| `B_front34_lit.png`, `B_chin.png` | B: quiet chin |
+| `C_front34_lit.png`, `C_front34_dark.png`, `C_side.png`, `C_chin.png` | C: softened edges |
+| `C_wall_MI.png` | C at Mercer Island (°F), day, beside a 69.9 × 114.3 switch plate |
+| `C_wall_SP.png`, `C_wall_SP_evening.png` | C at Sun Peaks (°C), day and evening |
+| `D_front34_lit.png` | D: production concept (full-bleed glass) |
+| `contact_sheet.png` | All 14 |
+
+**Render departures from the brief** [for UX]:
+
+- The evening lamp colour is rendered part white-balanced (3400 K rather
+  than 2700 K), as a phone camera would. At 2700 K the frame was saturated
+  orange.
+- C's bottom bevel, reveal and inside radius follow §14.16.2, not the
+  brief's values.
+- The PIR lens Fresnel pattern is a procedural ring bump, not the
+  Panasonic facet layout.
+
+The renders show form, scale and finish intent only. They say nothing
+about fit, print quality, PIR field or thermal behaviour.
