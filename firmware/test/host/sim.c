@@ -234,6 +234,18 @@ bool sim_log_has(const sim_t *s, cc_log_ev_t ev, int32_t a) {
   return false;
 }
 
+static bool h_rtc_read(void *ctx, uint32_t *out) {
+  sim_t *s = ctx;
+  if (s->hw.rtc_por) return false;
+  *out = s->hw.rtc_word;
+  return true;
+}
+static void h_rtc_write(void *ctx, uint32_t v) {
+  sim_t *s = ctx;
+  s->hw.rtc_word = v;
+  s->hw.rtc_writes++;
+}
+
 void sim_hal_init(sim_t *s) {
   s->hal.ctx = s;
   s->hal.now_ms = h_now;
@@ -245,6 +257,8 @@ void sim_hal_init(sim_t *s) {
   s->hal.slot_write = h_slot_write;
   s->hal.slot_erase = h_slot_erase;
   s->hal.log = h_log;
+  s->hal.rtc_word_read = s->hw.rtc_absent ? NULL : h_rtc_read;
+  s->hal.rtc_word_write = s->hw.rtc_absent ? NULL : h_rtc_write;
 }
 
 void sim_init(sim_t *s, bool w1, bool y1, bool g, cc_profile_t profile) {
@@ -276,6 +290,8 @@ void sim_init(sim_t *s, bool w1, bool y1, bool g, cc_profile_t profile) {
   s->t_frost_valid = true;
   s->vsup = 2.45f;
   s->hw.gap = true; /* power-on */
+  s->hw.rtc_por = true;
+  s->hw.rtc_word = SIM_RTC_GARBAGE;
   cc_core_init(&s->core, &s->hal, &s->cfg, &s->user);
   cc_core_selftest_done(&s->core, true, true);
 }
@@ -284,6 +300,11 @@ void sim_reboot(sim_t *s, bool por) {
   for (int p = 0; p < CC_PIN__COUNT; p++) s->hw.pin[p] = false;
   s->hw.arm = false;
   if (por) s->hw.gap = true;
+  /* Q-FW-53: RTC memory does not survive a power loss */
+  s->hw.rtc_por = por;
+  if (por) s->hw.rtc_word = SIM_RTC_GARBAGE;
+  s->hal.rtc_word_read = s->hw.rtc_absent ? NULL : h_rtc_read;
+  s->hal.rtc_word_write = s->hw.rtc_absent ? NULL : h_rtc_write;
   s->hw.nkicks = 0;
   s->hw.t_wdi = s->now;
   /* time continues; the core sees boot at s->now */

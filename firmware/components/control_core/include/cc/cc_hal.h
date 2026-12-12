@@ -147,7 +147,24 @@ typedef struct cc_hal {
   int (*slot_write)(void *ctx, unsigned slot, const void *buf, size_t len);
   int (*slot_erase)(void *ctx, unsigned slot);
   void (*log)(void *ctx, cc_log_ev_t ev, int32_t a, int32_t b);
+  /* Q-FW-53 (lead ruling): an RTC-retained "latch pending" word (board
+   * port: RTC_NOINIT memory). Optional: with either entry NULL the core
+   * keeps only the flash latch (and its fast-tick retry). read returns
+   * false when the word was not retained (power-on or brown-out reset: the
+   * port must report that from the reset reason, never pass the power-on
+   * contents); otherwise it gives the last value written this power cycle.
+   * write stores a value; it must survive a WDT, panic or software reset. */
+  bool (*rtc_word_read)(void *ctx, uint32_t *out);
+  void (*rtc_word_write)(void *ctx, uint32_t v);
 } cc_hal_t;
+
+/* Q-FW-53: the latch-pending word values. SET is written before the flash
+ * write of an installer-only latch and replaced by CLEAR only after a read
+ * of the stored gate record confirms the latch. At boot SET reads as
+ * installer-only; any retained value other than SET or CLEAR (corrupt
+ * RTC memory) also reads as installer-only (fail safe). */
+#define CC_RTC_LATCH_SET 0x4C415431u   /* "LAT1" */
+#define CC_RTC_LATCH_CLEAR 0x4C415430u /* "LAT0" */
 
 #ifdef __cplusplus
 }

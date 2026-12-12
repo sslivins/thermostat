@@ -15,6 +15,7 @@
 #define SIM_SLOTS (CC_KEY__COUNT * 2)
 #define SIM_TWDU_MS 1840 /* TPS3430 tWDU max */
 #define SIM_LOG_MAX 512
+#define SIM_RTC_GARBAGE 0xA5A5A5A5u /* RTC_NOINIT contents after a power-on */
 
 typedef struct {
   /* wiring */
@@ -87,6 +88,14 @@ typedef struct {
   /* Round 3: LOCKOUT_BOTH reads 1 whatever the pins (sticky injection) */
   bool lockout_sticky;
   unsigned nwrites; /* slot writes that landed */
+  /* Q-FW-53: the RTC latch-pending word (RTC_NOINIT memory). rtc_por: this
+   * boot followed a power-on (sim_init, sim_reboot(s, true)): the port
+   * reports it not retained, and the contents are garbage (SIM_RTC_GARBAGE)
+   * until written. A later non-power-on reset reads the contents. */
+  bool rtc_por;
+  uint32_t rtc_word;
+  unsigned rtc_writes;
+  bool rtc_absent; /* the board port provides no RTC word (HAL entries NULL) */
   /* Round 3 F8: called after a slot write lands (test hook; may change the world) */
   void (*write_hook)(void *s, unsigned slot);
   /* TPS3430 model (opt-in): no WDI edge for SIM_TWDU_MS since the last kick

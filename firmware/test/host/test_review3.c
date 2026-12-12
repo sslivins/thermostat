@@ -2456,6 +2456,143 @@ static void test_r6_3_q46_no_write_failure_retried(void) {
   TEST_ASSERT_EQUAL_UINT8(0, C->gate.proof_hold);
 }
 /* ================================================================ */
+/* Q-FW-53 (lead ruling, B + C): the RTC latch-pending word. SET before the
+ * flash write of an installer-only latch, CLEAR only once a read of the
+ * stored gate record confirms it; at boot a retained SET (or corrupt) word
+ * reads as installer-only. Three consecutive failed latch writes raise the
+ * HA storage fault (FAULT 64). The disclosed window: a failed latch write
+ * followed by a power loss (the word is not retained) before a retry lands. */
+static bool log_has_ab(cc_log_ev_t ev, int32_t a, int32_t b) {
+  for (unsigned i = 0; i < S.hw.nlog; i++)
+    if (S.hw.log[i].ev == ev && S.hw.log[i].a == a && S.hw.log[i].b == b) return true;
+  return false;
+}
+static void gate_stored(uint8_t *ph, uint8_t *inst) {
+  cc_gate_rec_t g;
+  TEST_ASSERT_EQUAL(CC_PR_OK, cc_rec_read(C->hal, CC_KEY_GATE, CC_GATE_SCHEMA, &g, sizeof g, NULL));
+  *ph = g.proof_hold;
+  *inst = g.ph_installer_only;
+}
+/* the Q-FW-46 latch made in RAM with the next nfail slot writes failing */
+static void q53_latch(int nfail) {
+  r54_masked_hold();
+  TEST_ASSERT_EQUAL_HEX32(CC_RTC_LATCH_CLEAR, S.hw.rtc_word);
+  S.hw.nlog = 0;
+  S.hw.fail_writes = nfail;
+  S.w.short_cls[CC_G] = -1; /* the open pattern no longer matches the mask */
+  for (int i = 0; i < 20 && !C->gate.ph_installer_only; i++) sim_step(&S);
+  TEST_ASSERT_EQUAL_UINT8(1, C->gate.ph_installer_only);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_FAULT, 13));
+}
+static void q53_no_lift_60min(unsigned m0) {
+  const cc_ms_t t0 = S.now;
+  sim_run_ms(&S, 60 * MIN_MS);
+  TEST_ASSERT_EQUAL_UINT(0, S.hw.lifts);
+  TEST_ASSERT_EQUAL_UINT8(1, C->gate.proof_hold);
+  TEST_ASSERT_EQUAL_UINT(m0, S.hw.m_rises);
+  TEST_ASSERT_EQUAL_UINT(0, trace_count(&S, CC_PIN_REQ_M, true, t0, S.now + 1));
+}
+/* set + reset (WDT/panic/software: the word is retained) -> installer-only */
+static void test_q53_set_reset_installer_only(void) {
+  q53_latch(1000);
+  const unsigned m0 = S.hw.m_rises;
+  TEST_ASSERT_EQUAL_HEX32(CC_RTC_LATCH_SET, S.hw.rtc_word); /* set before the flash write */
+  uint8_t ph, inst;
+  gate_stored(&ph, &inst);
+  TEST_ASSERT_EQUAL_UINT8(0, inst); /* nothing landed */
+  sim_run_ms(&S, 5 * CC_FAST_TICK_MS); /* retries keep failing */
+  TEST_ASSERT_TRUE(cc_core_latch_storage_fault(C));
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_FAULT, 64));
+  TEST_ASSERT_EQUAL_HEX32(CC_RTC_LATCH_SET, S.hw.rtc_word);
+  S.w.short_cls[CC_G] = CC_CLS_FULL; /* the old mask is back */
+  S.hw.fail_writes = 0;
+  S.hw.nlog = 0;
+  sim_reboot(&S, false); /* a WDT reset: RTC retained */
+  TEST_ASSERT_EQUAL_UINT8(1, C->gate.proof_hold);
+  TEST_ASSERT_EQUAL_UINT8(1, C->gate.ph_installer_only);
+  TEST_ASSERT_TRUE(log_has_ab(CC_LOG_FAULT, 13, -3));
+  sim_run_ms(&S, 2 * CC_FAST_TICK_MS);
+  /* rewritten, confirmed, and only then cleared */
+  gate_stored(&ph, &inst);
+  TEST_ASSERT_EQUAL_UINT8(1, ph);
+  TEST_ASSERT_EQUAL_UINT8(1, inst);
+  TEST_ASSERT_EQUAL_HEX32(CC_RTC_LATCH_CLEAR, S.hw.rtc_word);
+  TEST_ASSERT_FALSE(cc_core_latch_storage_fault(C));
+  q53_no_lift_60min(m0);
+  /* the flash latch alone holds across a power loss now */
+  sim_reboot(&S, true);
+  TEST_ASSERT_EQUAL_UINT8(1, C->gate.ph_installer_only);
+  cc_core_installer_clear(C);
+  TEST_ASSERT_EQUAL_UINT8(0, C->gate.proof_hold);
+  TEST_ASSERT_EQUAL_HEX32(CC_RTC_LATCH_CLEAR, S.hw.rtc_word);
+}
+/* clear + reset -> the permitted masked recovery lifts (the word written
+ * CLEAR at power-on, not the power-on garbage, is what a WDT reset reads) */
+static void test_q53_clear_reset_lifts(void) {
+  r54_masked_hold();
+  TEST_ASSERT_EQUAL_HEX32(CC_RTC_LATCH_CLEAR, S.hw.rtc_word);
+  sim_reboot(&S, false);
+  TEST_ASSERT_EQUAL_UINT8(1, C->gate.proof_hold);
+  TEST_ASSERT_EQUAL_UINT8(0, C->gate.ph_installer_only);
+  sim_run_ms(&S, 60 * MIN_MS);
+  TEST_ASSERT_EQUAL_UINT(1, S.hw.lifts);
+  TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_FAULT, 13));
+}
+/* the disclosed window: the latch write fails and power is lost before a
+ * retry lands. The word is not retained; the boot reads the clean masked
+ * hold, which is the permitted (auto-liftable) recovery. */
+static void test_q53_power_loss_window_disclosed(void) {
+  q53_latch(1000);
+  TEST_ASSERT_EQUAL_HEX32(CC_RTC_LATCH_SET, S.hw.rtc_word);
+  S.w.short_cls[CC_G] = CC_CLS_FULL;
+  S.hw.fail_writes = 0;
+  sim_reboot(&S, true); /* power loss */
+  TEST_ASSERT_EQUAL_HEX32(CC_RTC_LATCH_CLEAR, S.hw.rtc_word); /* defined again for this power cycle */
+  TEST_ASSERT_EQUAL_UINT8(1, C->gate.proof_hold);
+  TEST_ASSERT_EQUAL_UINT8(0, C->gate.ph_installer_only); /* the latch is lost (disclosed) */
+  sim_run_ms(&S, 60 * MIN_MS);
+  TEST_ASSERT_EQUAL_UINT(1, S.hw.lifts);
+}
+/* a retained word that is neither SET nor CLEAR (corrupt) reads as
+ * installer-only (fail safe) */
+static void test_q53_corrupt_word_installer_only(void) {
+  r54_masked_hold();
+  const unsigned m0 = S.hw.m_rises;
+  S.hw.rtc_word = 0x12345678u;
+  S.hw.nlog = 0;
+  sim_reboot(&S, false);
+  TEST_ASSERT_EQUAL_UINT8(1, C->gate.ph_installer_only);
+  TEST_ASSERT_TRUE(log_has_ab(CC_LOG_FAULT, 13, -4));
+  q53_no_lift_60min(m0);
+}
+/* the storage fault needs three consecutive failures and ends at the next
+ * confirmed latch write */
+static void q53_fail_n(int n) {
+  q53_latch(n);
+  sim_run_ms(&S, (cc_ms_t)(n + 2) * CC_FAST_TICK_MS);
+  TEST_ASSERT_EQUAL_INT(0, S.hw.fail_writes);
+  uint8_t ph, inst;
+  gate_stored(&ph, &inst);
+  TEST_ASSERT_EQUAL_UINT8(1, inst);
+  TEST_ASSERT_EQUAL_HEX32(CC_RTC_LATCH_CLEAR, S.hw.rtc_word);
+  TEST_ASSERT_EQUAL(n >= 3, sim_log_has(&S, CC_LOG_FAULT, 64));
+  TEST_ASSERT_FALSE(cc_core_latch_storage_fault(C));
+}
+static void test_q53_two_failures_no_storage_fault(void) { q53_fail_n(2); }
+static void test_q53_three_failures_storage_fault(void) { q53_fail_n(3); }
+/* an installer clear while the latch is still pending ends it: a reset
+ * after it does not re-latch */
+static void test_q53_installer_clear_while_pending(void) {
+  q53_latch(1000);
+  TEST_ASSERT_EQUAL_HEX32(CC_RTC_LATCH_SET, S.hw.rtc_word);
+  cc_core_installer_clear(C);
+  TEST_ASSERT_EQUAL_HEX32(CC_RTC_LATCH_CLEAR, S.hw.rtc_word);
+  S.w.short_cls[CC_G] = CC_CLS_FULL;
+  S.hw.fail_writes = 0;
+  sim_reboot(&S, false);
+  TEST_ASSERT_EQUAL_UINT8(0, C->gate.ph_installer_only);
+}
+/* ================================================================ */
 /* Q-FW-49 (lead ruling): PFB_OK is a HAL status bit; disagreement with the
  * measured level (Q-FW-52: the PFB threshold dead band) for > 100 ms is a
  * sensing-inconsistency fault (F_AC_INCONS, FAULT 63). Q-FW-52 stuck-low:
@@ -2847,6 +2984,13 @@ int main(void) {
   RUN_TEST(test_r6_1_daily_due_in_hold_expiry);
   RUN_TEST(test_r6_1_trigger_check_in_hold_waits);
   RUN_TEST(test_r6_1_config_reclose_in_hold_waits);
+  RUN_TEST(test_q53_set_reset_installer_only);
+  RUN_TEST(test_q53_clear_reset_lifts);
+  RUN_TEST(test_q53_power_loss_window_disclosed);
+  RUN_TEST(test_q53_corrupt_word_installer_only);
+  RUN_TEST(test_q53_two_failures_no_storage_fault);
+  RUN_TEST(test_q53_three_failures_storage_fault);
+  RUN_TEST(test_q53_installer_clear_while_pending);
   RUN_TEST(test_r6_2_pfb_only_normal_voltage_interrupted);
   RUN_TEST(test_r6_2_acfail_normal_voltage_interrupted);
   RUN_TEST(test_r6_2_unknown_voltage_interrupted);

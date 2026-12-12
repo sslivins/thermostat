@@ -95,19 +95,67 @@ static cc_pr_t core_rec_erase(cc_core_t *c, cc_key_t key) {
   return r;
 }
 
-static void gate_dirty(cc_core_t *c) { c->gate_dirty = true; }
+/* Q-FW-53 (lead ruling): the RTC latch-pending word. It is SET before the
+ * first flash write of an installer-only latch (gate_dirty/gate_flush with
+ * ph_installer_only in RAM), and CLEAR only once a fresh read of the stored
+ * gate record shows the latch (proof_hold and ph_installer_only). An
+ * installer clear writes CLEAR. Remaining window (disclosed): a failed
+ * latch write followed by a power loss (the RTC word does not survive it)
+ * before a retry lands. */
+#define CC_LATCH_WFAIL_MAX 3
+static void rtc_word(cc_core_t *c, uint32_t v) {
+  if (c->hal->rtc_word_write && c->hal->rtc_word_read) c->hal->rtc_word_write(c->hal->ctx, v);
+}
+static void latch_pend(cc_core_t *c) {
+  if (!c->gate.ph_installer_only || c->rtc_pending) return;
+  rtc_word(c, CC_RTC_LATCH_SET);
+  c->rtc_pending = true;
+}
+static void latch_wfail(cc_core_t *c) {
+  if (!c->rtc_pending) return;
+  c->latch_wfail++;
+  if (c->latch_wfail >= CC_LATCH_WFAIL_MAX && !c->f_latch_storage) {
+    c->f_latch_storage = true; /* HA-visible storage fault */
+    logev(c, CC_LOG_FAULT, 64, (int32_t)c->latch_wfail);
+  }
+}
+/* After a gate write landed with the latch pending: confirm by reading the
+ * stored record back (independent of the write's own read-back). */
+static bool latch_confirm(cc_core_t *c) {
+  if (!c->rtc_pending) return true;
+  cc_gate_rec_t g;
+  if (cc_rec_read(c->hal, CC_KEY_GATE, CC_GATE_SCHEMA, &g, sizeof g, NULL) == CC_PR_OK && g.proof_hold &&
+      g.ph_installer_only) {
+    rtc_word(c, CC_RTC_LATCH_CLEAR);
+    c->rtc_pending = false;
+    c->latch_wfail = 0;
+    c->f_latch_storage = false;
+    return true;
+  }
+  c->gate_dirty = true; /* not confirmed: retried at the next fast tick */
+  latch_wfail(c);
+  return false;
+}
+
+static void gate_dirty(cc_core_t *c) {
+  c->gate_dirty = true;
+  latch_pend(c);
+}
 
 /* Persist the gate record in the first flash slot after the action; no new
  * flash operation starts in `lost` or `shutdown` (§2.4). */
 static bool gate_flush(cc_core_t *c) {
   if (!c->gate_dirty) return true;
+  latch_pend(c); /* Q-FW-53: before any write of the latch */
   if (c->power == CC_POWER_LOST || c->power == CC_POWER_SHUTDOWN) return false;
   if (core_rec_write(c, CC_KEY_GATE, CC_GATE_SCHEMA, &c->gate, sizeof(c->gate)) != CC_PR_OK) {
     c->e8_nvs = true;
     logev(c, CC_LOG_FAULT, 8, -1);
+    latch_wfail(c);
     return false;
   }
   c->gate_dirty = false;
+  if (!latch_confirm(c)) return false; /* Q-FW-53: not durable until confirmed */
   /* Round 3 F3: a reservation kept as evidence after a failed R4 gate write
    * is erased only now that the installer latch is durable. */
   if (c->resv_orphan && !c->resv_held) {
@@ -425,6 +473,24 @@ void cc_core_init(cc_core_t *c, const cc_hal_t *hal, const cc_cfg_t *cfg, const 
     c->e8_nvs = true; /* unreadable fault record: row 3 */
     logev(c, CC_LOG_FAULT, 8, -1);
   }
+  /* Q-FW-53 (lead ruling): a retained RTC latch-pending word that is SET
+   * (or corrupt: neither SET nor CLEAR) means an installer-only latch was
+   * made but not confirmed in flash before this reset. It reads as
+   * installer-only, the same as the flash latch, and is rewritten and
+   * confirmed at the first flush (the word stays SET until then). It is
+   * applied after the boot reservation check, so a proof cause found there
+   * is kept. Not retained (power-on): nothing to add (the disclosed window). */
+  int32_t rtc_latch = 0; /* 0: none; -3: SET; -4: corrupt */
+  if (hal->rtc_word_read && hal->rtc_word_write) {
+    uint32_t w = 0;
+    if (!hal->rtc_word_read(hal->ctx, &w)) {
+      /* not retained (power-on): start this power cycle with a defined word
+       * (else a later WDT reset would read the power-on contents) */
+      hal->rtc_word_write(hal->ctx, CC_RTC_LATCH_CLEAR);
+    } else if (w != CC_RTC_LATCH_CLEAR) {
+      rtc_latch = w == CC_RTC_LATCH_SET ? -3 : -4;
+    }
+  }
   /* op_time, the daily master test and the Y1 start history (Q-FW-30;
    * finding 12: bounded before use). Absent = first power-up: op_time and the
    * 24 h period start now, no starts. Unreadable or out of bounds: op_time
@@ -454,6 +520,16 @@ void cc_core_init(cc_core_t *c, const cc_hal_t *hal, const cc_cfg_t *cfg, const 
   if (c->gate.ph_auto_lift_op != -1 && (c->gate.ph_auto_lift_op < 0 || c->gate.ph_auto_lift_op > c->op_base))
     c->gate.ph_auto_lift_op = c->op_base;
   resv_check(c, true);
+  if (rtc_latch) {
+    if (!c->gate.proof_hold || !c->gate.ph_installer_only) {
+      c->gate.proof_hold = 1;
+      c->gate.ph_installer_only = 1;
+      if (c->gate.ph_cause == CC_CAUSE_NONE) c->gate.ph_cause = CC_CAUSE_INTERRUPTED;
+      logev(c, CC_LOG_FAULT, 13, rtc_latch);
+    }
+    c->rtc_pending = true;
+    c->gate_dirty = true;
+  }
 }
 
 void cc_core_selftest_done(cc_core_t *c, bool arm_proven, bool passed) {
@@ -705,6 +781,12 @@ void cc_core_installer_clear(cc_core_t *c) {
   c->gate.master_open = 0;
   c->gate.proof_hold = 0;
   c->gate.ph_installer_only = 0;
+  /* Q-FW-53: the installer clear ends any pending latch (a failed write of
+   * the clear leaves the flash latch: still installer-only, fail safe) */
+  if (c->rtc_pending) rtc_word(c, CC_RTC_LATCH_CLEAR);
+  c->rtc_pending = false;
+  c->latch_wfail = 0;
+  c->f_latch_storage = false;
   c->e5_sense_hw = false;
   c->f_lockout_both = false;
   c->f_ac_incons = false; /* Q-FW-45: a reading still low starts a fresh hold */

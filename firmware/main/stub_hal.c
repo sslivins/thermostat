@@ -2,7 +2,9 @@
 
 #include <string.h>
 
+#include "esp_attr.h"
 #include "esp_log.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 
 static const char *TAG = "stub_hal";
@@ -68,6 +70,23 @@ static void h_log(void *ctx, cc_log_ev_t ev, int32_t a, int32_t b) {
   ESP_LOGI(TAG, "ev=%d a=%ld b=%ld", (int)ev, (long)a, (long)b);
 }
 
+/* Q-FW-53: the RTC latch-pending word. RTC_NOINIT memory survives a WDT,
+ * panic or software reset but not a power loss; its power-on contents are
+ * undefined, so a power-on or brown-out reset reports "not retained" and
+ * the word is never read from it. */
+static RTC_NOINIT_ATTR uint32_t s_rtc_latch;
+static bool h_rtc_read(void *ctx, uint32_t *out) {
+  (void)ctx;
+  const esp_reset_reason_t why = esp_reset_reason();
+  if (why == ESP_RST_POWERON || why == ESP_RST_BROWNOUT || why == ESP_RST_UNKNOWN) return false;
+  *out = s_rtc_latch;
+  return true;
+}
+static void h_rtc_write(void *ctx, uint32_t v) {
+  (void)ctx;
+  s_rtc_latch = v;
+}
+
 void stub_hal_init(cc_hal_t *hal) {
   memset(hal, 0, sizeof(*hal));
   hal->now_ms = h_now;
@@ -79,4 +98,6 @@ void stub_hal_init(cc_hal_t *hal) {
   hal->slot_write = h_slot_write;
   hal->slot_erase = h_slot_erase;
   hal->log = h_log;
+  hal->rtc_word_read = h_rtc_read;
+  hal->rtc_word_write = h_rtc_write;
 }

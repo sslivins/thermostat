@@ -228,6 +228,12 @@ typedef struct {
    * otherwise interrupted. RAM only: a reset in the loss leaves the
    * reservation, read as interrupted. */
   bool ll_retry_pending, proof_cut, proof_dip;
+  /* Q-FW-53: the RTC latch-pending word is SET (an installer-only latch not
+   * yet confirmed in flash); latch_wfail counts consecutive failed latch
+   * writes/confirmations; f_latch_storage (3 in a row) is the HA-visible
+   * storage fault, ended by the next confirmed latch write. */
+  bool rtc_pending, f_latch_storage;
+  unsigned latch_wfail;
   bool shutdown_done, ac_returned_after_release;
   cc_vring_t vring;
   cc_vring_t vring_loss;    /* V_SUP ring frozen at the AC_FAIL edge (finding 13) */
@@ -442,6 +448,10 @@ static inline bool cc_core_tx_cap(const cc_core_t *c) { return cc_core_holdup_ac
 /* Q-FW-48: low-line advisory (three consecutive inconclusive proofs);
  * HA-visible, not an output fault. Ends at the next passing proof. */
 static inline bool cc_core_low_line_advisory(const cc_core_t *c) { return c->adv_low_line; }
+/* Q-FW-53: storage fault (HA-visible): three consecutive installer-only
+ * latch writes failed to land and confirm. The RAM latch and the RTC word
+ * still hold it; ends at the next confirmed latch write. */
+static inline bool cc_core_latch_storage_fault(const cc_core_t *c) { return c->f_latch_storage; }
 
 #ifdef __cplusplus
 }

@@ -585,6 +585,55 @@ The lead rules; the code today is (C) in effect.
 **Round 7 disclosures.**
 1. The configuration change in the hold still drops the calls at once (the protective stop of `cc_core_set_cfg`; only `lost`/`shutdown` defer it, round 3 F7). Only the re-close (master open) waits for the recovery. A user action, not a sense stop.
 2. Round 5 #6 row above: "> 2 poll periods" is superseded by 15 ms, and `M_r6_pfb_t_ret_at_end` is removed (its anchor is replaced by the `M_r6_4_*` set).
+
+## Round 8 (lead rulings Q-FW-53/54/55, issue #5 comment 7649566775)
+
+### Q-FW-53 = B + C: RTC latch-pending word
+
+**HAL contract** (`cc_hal.h`, optional entries; both or neither):
+- `rtc_word_read(ctx, &w)` returns false when the word was not retained. The S3 port (`main/stub_hal.c`, `RTC_NOINIT_ATTR`) returns false on `ESP_RST_POWERON`, `ESP_RST_BROWNOUT` and `ESP_RST_UNKNOWN`. Otherwise it returns the retained word (WDT, panic, software reset, deep-sleep wake).
+- `rtc_word_write(ctx, w)`.
+- Values: `CC_RTC_LATCH_SET` = `0x4C415431` ("LAT1") and `CC_RTC_LATCH_CLEAR` = `0x4C415430` ("LAT0").
+
+**Core behaviour** (`cc_core.c`):
+- **Set before the write.** The core writes SET when the RAM gate becomes installer-only and the latch isn't pending yet (`gate_dirty`, and again at `gate_flush` before any write).
+- **Cleared only after confirmation.** After a gate write lands, `latch_confirm` reads the stored gate record back with a fresh `cc_rec_read`, separate from the write's own read-back. Only if that record shows `proof_hold && ph_installer_only` does it write CLEAR. Otherwise the gate stays dirty and the core retries at the next fast tick (1 s).
+- **Boot.**
+  - Word not retained (power-on): the core writes CLEAR, so a later WDT reset in this power cycle reads a defined value, not power-on contents.
+  - Retained and SET: installer-only (FAULT 13, b = −3).
+  - Retained and corrupt (neither SET nor CLEAR): also installer-only (FAULT 13, b = −4), fail-safe.
+  - The core applies the word after the boot reservation check, so a cause found there (`mask_changed`, `interrupted`) is kept; otherwise the cause becomes `interrupted`. The latch stays pending, and the core rewrites and confirms it at the first flush.
+- **Storage fault.** After three consecutive latch-write failures (a failed write or a failed confirm, while pending) the core latches the storage fault: FAULT 64 (b = count), HA-visible through `cc_core_latch_storage_fault()`. It ends at the next confirmed latch, or at an installer clear.
+- **Installer clear** writes CLEAR (the latch is no longer wanted).
+
+**Disclosed window (C).** The gap: a latch write fails with both copies unchanged, then power is lost (not a reset) before a retry lands. The RTC word doesn't survive the power loss, so the boot sees a clean masked hold, the permitted auto-lift case. With the fast-tick retry, the window is at most one 1 s tick per failed attempt while the flash keeps failing. A board without the RTC entries behaves as (C) alone.
+
+**Residual test gap.** No sim fault gives a write whose own read-back passes but whose confirm read then fails. The content test inside `latch_confirm` is therefore not mutation-tested on its own. `M_q53_confirm_skipped` (the confirm never runs) is.
+
+| Required case | Test (review3) | Mutants |
+|---|---|---|
+| set + reset → installer-only | test_q53_set_reset_installer_only: the write fails continuously and the word is SET before any write. The flash still has no latch, and the storage fault (FAULT 64) appears. After a WDT reboot with the old mask restored: installer-only (FAULT 13/−3); the latch is rewritten, confirmed and only then the word is cleared; no lift or REQ_M edge for 60 min; a later power-on still reads installer-only from flash; an installer clear writes CLEAR | M_q53_no_pend, M_q53_boot_ignores, M_q53_clear_on_fail, M_q53_confirm_skipped |
+| clear + reset → lifts | test_q53_clear_reset_lifts: masked hold, the word is CLEAR, WDT reboot: not installer-only, one lift within 60 min, no FAULT 13 | M_q53_no_por_clear (the power-on garbage would read as corrupt) |
+| power-loss case (disclosed) | test_q53_power_loss_window_disclosed: SET with nothing landed, then a power-on reboot: the word is CLEAR again, not installer-only, one lift within 60 min | — (documents the window) |
+| corrupt word | test_q53_corrupt_word_installer_only: installer-only (FAULT 13/−4), no lift for 60 min | M_q53_corrupt_is_clear |
+| three failures → storage fault | test_q53_two_failures_no_storage_fault (no FAULT 64), test_q53_three_failures_storage_fault (FAULT 64). In both, the retry lands, the word is CLEAR and the fault is cleared | M_q53_wfail_2, M_q53_wfail_4 |
+| installer clear while pending | test_q53_installer_clear_while_pending: the word is CLEAR, and a WDT reboot doesn't re-latch | M_q53_installer_clear_keeps_set |
+
+Regression: `test_r3_f3_r4_both_fail_reset` (the R4 both-fail + reset cases) first failed on this change. Applying the word before `resv_check` replaced the `mask_changed` cause with `interrupted`. The word is now applied after `resv_check`.
+
+### Q-FW-54: accepted
+
+A poll more than 15 ms after the previous one is missed and resets the dwell (`CC_PFB_POLL_MISSED_MS`, `M_r6_5_missed_two_polls`). It is no longer an assumption. Electronics adds it to §11c after its round 11. This supersedes the round-6 "stated as an assumption" bullet above.
+
+### Q-FW-55: Gate 2b hold H-FW-HU12T (bench release blocker)
+
+The host sweep resolves the resume fault at sample + 1785.974 ms against the 1786 ms limit, a margin of 26 µs. That margin holds only if the S3 board port meets this timing contract:
+1. **Stamping.** The ADC sampler stamps every burst's `t_us` on the same clock as the control ms epoch (`esp_timer`), with no rebasing between the stamp and `cc_core_half`.
+2. **Delivery.** Each half-cycle is delivered to `cc_core_half` before the first 10 ms poll at or after its end, so it is never one poll late.
+3. **Fresh status.** `cc_core_tick10` runs every 10 ms and reads AC_FAIL/PFB_OK fresh at every poll. No cached status and no batching. A poll more than 15 ms late counts as missed (Q-FW-54).
+
+Bench test (G-E gate, release blocker): measure the worst-case resume-fault time from the first qualifying CH0 sample, with a stuck-low PFB_OK, while flash writes and radio TX run concurrently, against 1786 ms. If the measured margin is under 1 ms, the contract is revisited before release.
+
 ## Known implementation gaps
 
 1. Reboot-loop / OTA rollback (A12, E9) come with the board port (lead ruling).

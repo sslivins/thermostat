@@ -772,7 +772,36 @@ run M_r6_4_unstamped_early killed cc_sense.c \
 run M_r6_5_missed_two_polls killed ../include/cc/cc_pfb.h \
   's#\#define CC_PFB_POLL_MISSED_MS (CC_PFB_POLL_MS + CC_PFB_POLL_MS / 2)#\#define CC_PFB_POLL_MISSED_MS (2 * CC_PFB_POLL_MS)#' \
   test_sense_render
-rm -rf "$work/mut" "$work/build"echo "HARNESS CRASHES (bare, not counted as kills): $ncrash"
+# Q-FW-53 (lead ruling, #5 7649566775): RTC latch-pending word
+run M_q53_no_pend killed cc_core.c \
+  's#^  rtc_word(c, CC_RTC_LATCH_SET);#  (void)0;#' \
+  test_review3
+run M_q53_boot_ignores killed cc_core.c \
+  's#      rtc_latch = w == CC_RTC_LATCH_SET ? -3 : -4;#      rtc_latch = 0;#' \
+  test_review3
+run M_q53_corrupt_is_clear killed cc_core.c \
+  's#    } else if (w != CC_RTC_LATCH_CLEAR) {#    } else if (w == CC_RTC_LATCH_SET) {#' \
+  test_review3
+run M_q53_no_por_clear killed cc_core.c \
+  's#^      hal->rtc_word_write(hal->ctx, CC_RTC_LATCH_CLEAR);#      (void)0;#' \
+  test_review3
+run M_q53_clear_on_fail killed cc_core.c \
+  's#^    latch_wfail(c);#    latch_wfail(c); rtc_word(c, CC_RTC_LATCH_CLEAR); c->rtc_pending = false;#' \
+  test_review3
+run M_q53_confirm_skipped killed cc_core.c \
+  's#if (!latch_confirm(c)) return false;#(void)latch_confirm;#' \
+  test_review3
+run M_q53_wfail_4 killed cc_core.c \
+  's#\#define CC_LATCH_WFAIL_MAX 3#\#define CC_LATCH_WFAIL_MAX 4#' \
+  test_review3
+run M_q53_wfail_2 killed cc_core.c \
+  's#\#define CC_LATCH_WFAIL_MAX 3#\#define CC_LATCH_WFAIL_MAX 2#' \
+  test_review3
+run M_q53_installer_clear_keeps_set killed cc_core.c \
+  's#if (c->rtc_pending) rtc_word(c, CC_RTC_LATCH_CLEAR);#(void)0;#' \
+  test_review3
+rm -rf "$work/mut" "$work/build"
+echo "HARNESS CRASHES (bare, not counted as kills): $ncrash"
 if [ "$bad" -ne 0 ]; then
   echo "MUTATION CHECK: MISMATCH"
   exit 1
