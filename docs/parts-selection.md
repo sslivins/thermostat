@@ -1,4 +1,4 @@
-# Parts selection v0.9g (Gate 2a)
+# Parts selection v0.9h (Gate 2a)
 
 Status: **proposed** (hw-electronics, issue #3). Baseline: `main` @ 0befcca
 (power-architecture v7.6, architecture, bench-plan v8.6, control-spec
@@ -7,6 +7,12 @@ v13.8.1, ux-direction v10.9). Mechanical input: `mech/g2a-concept` @ ed177e2
 not change any Gate 1 decision itself; where a real part conflicts with
 one, the conflict is listed in §12 as a question for the lead, and the
 v0.4 proposed Gate 1 changes are G1–G6 in §14.
+
+v0.9h changes from v0.9g (158973b): **delta round 10 (#3 7645557900),
+§26.** The round-9 lemma is applied to the per-cycle RMS history (the
+2.773 In floor is per cycle, not instantaneous); start and end partial
+cycles added: ≤ 71.2 J (64.8 J superseded), below the carried 87.0 J;
+envelope unchanged.
 
 v0.9g changes from v0.9f (6fe96ee): **delta round 9 (#3 7645381608),
 §25.** Cumulative residual bound for one fired event that changes band
@@ -3457,7 +3463,7 @@ These hold fabrication. The Gate 2b schematic review must close each one.
 | Hold | Accept when (verbatim from the reviewer) | Annotation (hw-electronics; not part of the clause) |
 |---|---|---|
 | **#3-1** PFB pin level | "show the real output polarity/inversion and fail-off defaults in a pin-level diagram, including exact AC sense/ground/diode connections and isolation from ACS; establish an admissible C-open residual envelope and bounded one-shot timing over parts, supply and temperature. P-PFB/P2/P3/P3b/P7 must test the actual timeout/cut chain with ACS stuck present, including boot and return, and distinguish timing from the last qualifying edge versus the initiating loss. Keep 560 µF DNP." | v0.9: PFB default bias (PFB_OK pull-down, U99 pull-up) and the truth table are fixed at Gate 2a (parts-selection §19.3). v0.9b: HOLD_TRIP charge = MODE = ¬RUN_ON_AC (§20.1); hold-up states in contract §11c. Pin level stays here. |
-| **#3-2** F-a coordination | "retain F-a but show temperature-aware total clearing and non-clearing partial-fault coordination for bridge, resistor, fuse and fixture over the supported source range, using maker-backed bounds or qualified evidence, and recalculate normal/fault/inrush stresses for the ruled VA envelope. Define safe time/temperature limits before P-FUSE; damage is not a stop criterion. Keep Q-E21 and authorized bench evidence as explicit holds." | v0.9: no fault test before qualified stop limits; 200 °C withdrawn (§19.1). v0.9c: R_S band envelope over the whole fault range and every crowbar state, from an optimiser plus vertex and firing-threshold seeding (A ≤ 2.37 W indefinite; B ≤ 489 J / 120.1 s; C ≤ 87 J; D ≤ 167 J; E ≤ 56 J; fired residual ≤ 49.5 J, fired ≥ 3.55 In half / 4.32 In full), the thermal envelope with afterheat and the crowbar-fails-to-fire path (T_S ≤ 192 °C, T_TCO ≤ 162 °C, PL1 ≤ 104 °C shielded) and the TCO1 window (I²t ≤ 57 A²s, break ≤ 4.24 A, τ_T ≤ 20 s, superseded in v0.9d: ≤ 10 s) (round5 §1, §2b, §2c; parts-selection §21.1). The v0.9b round-4 figures (45.7 J, 488 J, staircase peaks) are superseded. SCR and crowbar-bridge stress, FST breaking capacity and total clearing I²t join H-RS. v0.9d (round 6, lead Q-R6-1): the v0.9c thermal envelope and τ_T ≤ 20 s are superseded by the closed-form adiabatic envelope (T_core ≤ 314 °C, T_S ≤ 197 °C, T_TCO1 ≤ 190 °C, PL1 ≤ 113 °C shielded; R_S sacrificial in fault paths) with TCO1 Tf ≤ 98 °C, f ≥ 0.90, τ_T ≤ 10 s, the H-RS-ST self-test and fired prospective 31.0 A (round6 §1–§3; parts-selection §22.1). v0.9e (round 7, lead #3 7644865675 and Q-R7-1): scope = one fault, crowbar-failed transitions with an R_S fault are double faults out of the analytic envelope; joint bound (superseded in v0.9f) PL1 ≤ 117.6 °C vs 123 °C (FR-PC HDT(0.45 MPa) ≥ 138 °C − 15 K), T_core ≤ 351 °C, T_S ≤ 208 °C, T_TCO1 ≤ 200 °C (round7 §1; parts-selection §23.1); the v0.9d envelope is superseded. v0.9f (round 8, lead #3 7645182839): in-scope fired topology = main-bridge diode short with a healthy crowbar; analytic residual ≤ 87.0 J (band C); fallback (C) shield, PL1/rise ≤ 0.379 (mechanical v1.5); joint bound PL1 ≤ 110.6 °C vs the 118 °C line and 123 °C, T_core ≤ 383 °C, T_S ≤ 219 °C, T_TCO1 ≤ 210 °C (round8 §1; parts-selection §24.1); the v0.9e envelope is superseded. v0.9g (round 9, #3 7645381608): one fired event that changes band during clearing is bounded cumulatively, E_RS ≤ R_S,max × k_F × (2.75 In)² × 10 s + arc = 64.8 J ≤ the carried 87.0 J (round9 §1; parts-selection §25.1); the round-8 envelope (T_core ≤ 383 °C, T_S ≤ 219 °C, T_TCO1 ≤ 210 °C, PL1 ≤ 110.6 °C at 0.379) stands; interrupted-clearing sequences (Q-R9-1) are in scope as Gate 2b hold H-RS-PULSE (lead #3 7645523629) with the P-RS (g) pulse-train release blocker. |
+| **#3-2** F-a coordination | "retain F-a but show temperature-aware total clearing and non-clearing partial-fault coordination for bridge, resistor, fuse and fixture over the supported source range, using maker-backed bounds or qualified evidence, and recalculate normal/fault/inrush stresses for the ruled VA envelope. Define safe time/temperature limits before P-FUSE; damage is not a stop criterion. Keep Q-E21 and authorized bench evidence as explicit holds." | v0.9: no fault test before qualified stop limits; 200 °C withdrawn (§19.1). v0.9c: R_S band envelope over the whole fault range and every crowbar state, from an optimiser plus vertex and firing-threshold seeding (A ≤ 2.37 W indefinite; B ≤ 489 J / 120.1 s; C ≤ 87 J; D ≤ 167 J; E ≤ 56 J; fired residual ≤ 49.5 J, fired ≥ 3.55 In half / 4.32 In full), the thermal envelope with afterheat and the crowbar-fails-to-fire path (T_S ≤ 192 °C, T_TCO ≤ 162 °C, PL1 ≤ 104 °C shielded) and the TCO1 window (I²t ≤ 57 A²s, break ≤ 4.24 A, τ_T ≤ 20 s, superseded in v0.9d: ≤ 10 s) (round5 §1, §2b, §2c; parts-selection §21.1). The v0.9b round-4 figures (45.7 J, 488 J, staircase peaks) are superseded. SCR and crowbar-bridge stress, FST breaking capacity and total clearing I²t join H-RS. v0.9d (round 6, lead Q-R6-1): the v0.9c thermal envelope and τ_T ≤ 20 s are superseded by the closed-form adiabatic envelope (T_core ≤ 314 °C, T_S ≤ 197 °C, T_TCO1 ≤ 190 °C, PL1 ≤ 113 °C shielded; R_S sacrificial in fault paths) with TCO1 Tf ≤ 98 °C, f ≥ 0.90, τ_T ≤ 10 s, the H-RS-ST self-test and fired prospective 31.0 A (round6 §1–§3; parts-selection §22.1). v0.9e (round 7, lead #3 7644865675 and Q-R7-1): scope = one fault, crowbar-failed transitions with an R_S fault are double faults out of the analytic envelope; joint bound (superseded in v0.9f) PL1 ≤ 117.6 °C vs 123 °C (FR-PC HDT(0.45 MPa) ≥ 138 °C − 15 K), T_core ≤ 351 °C, T_S ≤ 208 °C, T_TCO1 ≤ 200 °C (round7 §1; parts-selection §23.1); the v0.9d envelope is superseded. v0.9f (round 8, lead #3 7645182839): in-scope fired topology = main-bridge diode short with a healthy crowbar; analytic residual ≤ 87.0 J (band C); fallback (C) shield, PL1/rise ≤ 0.379 (mechanical v1.5); joint bound PL1 ≤ 110.6 °C vs the 118 °C line and 123 °C, T_core ≤ 383 °C, T_S ≤ 219 °C, T_TCO1 ≤ 210 °C (round8 §1; parts-selection §24.1); the v0.9e envelope is superseded. v0.9g (round 9, #3 7645381608): one fired event that changes band during clearing is bounded cumulatively, E_RS ≤ R_S,max × k_F × (2.75 In)² × 10 s + arc = 64.8 J ≤ the carried 87.0 J (round9 §1; parts-selection §25.1); the round-8 envelope (T_core ≤ 383 °C, T_S ≤ 219 °C, T_TCO1 ≤ 210 °C, PL1 ≤ 110.6 °C at 0.379) stands; interrupted-clearing sequences (Q-R9-1) are in scope as Gate 2b hold H-RS-PULSE (lead #3 7645523629) with the P-RS (g) pulse-train release blocker. v0.9h (round 10, #3 7645557900): the round-9 floor is a per-cycle RMS value, so the lemma is applied to the per-cycle RMS history and the start and end partial cycles are added (each ≤ one cycle at the peak R_S current 3.318 A, ×2): E_RS ≤ 50.9 + 6.3 + 14.0 = 71.2 J ≤ the carried 87.0 J (round10 §1; parts-selection §26.1); 64.8 J is superseded; envelope unchanged. |
 | **#3-4** contacts / removal | "tie lead time to the inspectable contact/assembly geometry and specified removal envelope, hold P-BODY/W5 with no unsupported break-under-load credit, and resolve the actual no-WDO reset/ARM/witness behavior in the common truth table." | No superseded limit. |
 | **#3-6** drawing fit | "inspect matching electronics/mechanical drawings for Eaton worst-case length/diameter/retention, moved boss, AC05-CS, screw/tool access, mated antenna route and thermal/sensor distances. Retain exact FFC orientation, NHD LED-edge, ST7701SN flip/touch and module boot/flash qualification holds; mark no unverified alternate as build-qualified." | P40 table in contract §2 (mechanical v1.3 @ ed177e2: F11 shift, F6, B17); fit items remain here. |
 | **#6-1** load/phase, FW-TX1 | "demonstrate ≤5.40 VA across cold start and returns, including longer dropouts, or take the counterexample back to the lead for an explicit new ruling. Make the first second a pass/fail test; enforce ≤3.25 VA in each subsequent sliding 200 ms terminal window from both events. Bound the legal load/phase combinations and attach enforceability evidence for FW-TX1, including exempt-priority traffic; keep P1 measured margin and its ruled fallback separate." | Superseded limit: ≤5.40 VA is replaced by the ruled 16/17 VA first-second envelope and ≤3.25/5.1 VA from 1 s. Still open: load/phase enumeration, the bridge-drop sensitivity (16.024 VA at 0.5 V, §19.4) and FW-TX1 enforceability. |
@@ -3472,7 +3478,7 @@ Other holds (no reviewer clause; a lead clause where one is given):
 |---|---|
 | **H-RS** | Pin-level R_S protection domain: differential true-RMS² sensing across R_S with the error budget (1.03–1.37 W), passive replica memory, aux LDO from the crowbar bridge, normally-fire gate with Q_H hold-off and its power-up ordering, R_CB and crowbar bridge surge ratings (SCR and D22–D25 not claimed to survive a clearing event; failure modes inside the envelope, parts-selection §20.1), FST breaking capacity (prospective 31.0 A rms fired, the round5 §1b conducting maximum with R_F1 = 0 — the 29.5 A figure is withdrawn — / 66 A hard short [E] at 33 VAC) and total clearing I²t, F1 thermal memory (round5 §2c model [E]), AC05 short-time capability, crowbar V_FIRE max (≤ 12 V assumed) and R_CB, verified MPNs; qualified R_S / plastic stop limits before any P-FUSE or P-RS fault test (required enclosure material rating, Q-E21); P-RS cooling-curve check of d ln u/dt ≥ −1/τ_r. **TCO1** MPN, Tf/Th, I_r ≥ 2.5 A AC, U_r ≥ 50 VAC, fusing I²t > F1 clearing I²t, sleeve; Tf ≤ 98 °C, T_m ≥ 210 °C (v0.9f, round8 §1; was 200 °C in v0.9e and 190 °C before); measured k_T, f ≥ 0.90, ρ, ρ_pl and τ_T ≤ 10 s (P-RS (f)) inside the round6 §2 / round8 §1 window; TP-PL1–4 inside the P-RS (f) limits. **Accept when (lead, #3 7641486846, Q5): "no false fire across 17.5-33 VAC, power-up and AC return including 1-1000 ms dropouts and bounce, at both temperature extremes."** |
 | **H-RS-ST** | **R_S protection self-test** (lead ruling Q-R6-1, #3 7644626225): power-on and periodic (period ≤ 24 h) test of the replica detector and the crowbar gate path up to the gate drive, **without firing into the line**; on failure the outputs stay open, the unit faults and HA is told (RS_SELFTEST_FAIL). Concept (parts-selection §22.1): MCU-driven test injection into the RMS² sense input through an isolating, fail-to-fire stage (a stuck injection can only fire the crowbar); the gate-drive node read back through an isolated status; a test-block element in the gate path that conducts unless actively driven and is itself proven to return to conduction in every test. Coverage, the test-block element's own failure modes, the period and the exposure argument are this hold; every crowbar-failed transition combined with an R_S fault is an independent double fault outside the analytic envelope (lead #3 7644865675); this hold limits its exposure to one period (≤ 24 h). **Accept when (lead, #3 7644626225, Q-R6-1): "the coverage shows every single detector or crowbar-gate failure that would prevent firing is detected within one period, and the period is chosen so the exposure is justified in writing."** |
-| **H-RS-PULSE** | **TCO1 lag under pulsed heating (interrupted clearing)** (lead ruling Q-R9-1, #3 7645523629): with an R_S fault (the single fault), mains drops and brownouts are normal environment, so a crowbar event that clears, re-arms and fires again on each AC return is in scope. Gate 2a basis (accepted): each fired event adds ≤ 64.8 J (round9 §1); average R_S power ≤ 2.37 W, TCO1-governed; F1 thermal memory only shortens later clearings. The TCO1 lag under pulsed heating is not yet bounded. Bench: P-RS (g) interrupted-clearing pulse train (repeat AC drops timed inside the clearing until F1 or TCO1 opens), a **release blocker**: PL1 ≤ 118 °C and T_TCO1 ≤ 210 °C, and the unit ends safe. **Accept when (lead, #3 7645523629, Q-R9-1): "before release, bound TCO1 lag under pulsed heating using the chosen TCO1 part's data, or show it with a bench measurement."** |
+| **H-RS-PULSE** | **TCO1 lag under pulsed heating (interrupted clearing)** (lead ruling Q-R9-1, #3 7645523629): with an R_S fault (the single fault), mains drops and brownouts are normal environment, so a crowbar event that clears, re-arms and fires again on each AC return is in scope. Gate 2a basis (accepted): each fired event adds ≤ 71.2 J (round10 §1, per-cycle form; was 64.8 J in round9 §1); average R_S power ≤ 2.37 W, TCO1-governed; F1 thermal memory only shortens later clearings. The TCO1 lag under pulsed heating is not yet bounded. Bench: P-RS (g) interrupted-clearing pulse train (repeat AC drops timed inside the clearing until F1 or TCO1 opens), a **release blocker**: PL1 ≤ 118 °C and T_TCO1 ≤ 210 °C, and the unit ends safe. **Accept when (lead, #3 7645523629, Q-R9-1): "before release, bound TCO1 lag under pulsed heating using the chosen TCO1 part's data, or show it with a bench measurement."** |
 | **H-L5c** | **Accept when (lead, #3 7641486846, Q2): "the modelled margin is re-proven with the real worst PPDU and beacon/DTIM RX timing, with no shed at an empty store."** Interim rule: one PPDU ≤ 6 ms (DU3; round3 §6, round4 §3). |
 | **H-L5a** | IDF on the ESP32-S31 provides, and the degraded-session code uses: Wi-Fi max TX power (`esp_wifi_set_max_tx_power`), 11b rates off (`esp_wifi_config_11b_rate`), HT20 (`esp_wifi_set_bandwidth`), BLE and 802.15.4 TX power setters. If any is missing, use option 2 (16 dBm all radios); if 11b cannot be disabled, P-QB4 measures 11b peak current at the cap before release. Enforceability of DU3 and DU5 (block and window rule, RX/scan/beacon counted, wake radio quiet; modem-sleep listen interval/DTIM). |
 | **H-L5b** | Pin-level re-arm path: TPS61169 CTRL shutdown delay (SNVSA40B) > 20 µs pulse; TPS61021A EN restart and TPS2553 turn-on times (SLVSDM0, SLVS841G); EN gap (boost and LED CTRL both low) ≤ 1 ms (DU8); C_VBR ≥ 470 µF effective (1000 µF design) so V_BR stays ≥ TPS61169 V_IN min (2.70 V [verify]) at zero store (DU7); UI_CHG_INH pin level (U100 into BQ25173 /CE); P-QB4 photodiode shows no blank through a forced shed and re-arm. |
@@ -4863,7 +4869,11 @@ and the lead's suggested approach. Model: `hardware/power/round9.py`,
 output `round9.out.md` (python:3.12-slim on builder.mi). Nothing in the
 circuit, the parts or the mechanical baseline changes.
 
-### 25.1 Cumulative residual bound through band changes (finding 1)
+### 25.1 Cumulative residual bound through band changes (finding 1)
+
+> **Superseded in part by §26.1 (v0.9h):** the floor below is a per-cycle
+> RMS value, not an instantaneous one; §26.1 applies the lemma per cycle
+> and adds the partial cycles (64.8 J → 71.2 J).
 
 The §24.1 per-band products bound clearing that stays in one band. The
 reviewer's history (3.1 s at the band-D power bound, then 7.0 s at the
@@ -4948,6 +4958,92 @@ pulse-train blocker dropped from P-RS). Result on builder.mi: **167 PASS,
 count).
 
 ### 25.3 Cost
+
+Unchanged: **$390.44 per unit at qty 10**, $298.78 at qty 100, $1012.99
+at qty 1 (model estimate).
+
+## 26. Delta round 10 rework (v0.9h)
+
+Input: reviewer round 10 (#3 7645557900, blocker) and the lead's
+suggested approach. Model: `hardware/power/round10.py`, output
+`round10.out.md` (python:3.12-slim on builder.mi). No design change.
+
+### 26.1 Per-cycle form of the cumulative bound
+
+The round-9 lemma needs i² ≥ I_min² at every instant, but the
+2.773 In floor is a full-cycle RMS value: the floor envelope
+max(|e| − 12 V, 0)/10.9 Ω is zero near each zero crossing.
+
+- **(b) Per-cycle form.** The envelope's RMS over any one-period window
+  is the same for any window phase, so every whole line cycle k of one
+  fired event has I_rms,k ≥ 2.773 In. The lemma applied to the per-cycle
+  heating history gives Σ I_rms,k² T ≤ (2.75 In)² × 10 s = 4.727 A²s
+  (× k_F 1.25 = 5.908 A²s), 50.9 J in R_S.
+- **Partial cycles.** The start and end partial cycles are bounded on the
+  R_S side, which is what the energy needs: peak |i_RS| ≤ max(a 1.540 A,
+  b 0.4493 A + c 0.0642 × 44.7 A) = 3.318 A; each ≤ one 16.67 ms cycle at
+  that peak, × 2: 2 × 2 × 16.67 ms × 8.61 Ω × (3.318 A)² = **6.3 J**.
+  (One cycle at the F1 peak, 44.7² × T = 33 A²s, would be the F1-side
+  figure; R_S current is bounded directly.)
+- **Arc.** 14.0 J, kept and not credited (it overlaps the end cycle).
+- **Result: E_RS ≤ 50.9 + 6.3 + 14.0 = 71.2 J** ≤ the carried 87.0 J.
+- **(a) AC reference.** The IEC 60127-2 sheet 3 gate is an AC RMS point,
+  so the reference already contains zero crossings (lead premise; the
+  IEC 60127-1 test-current clause was not accessed and is confirmed under
+  H-RS).
+- **(c) Element time constant [E].** No τ is published for 0034.3111.
+  First order: K = Q_ad and I_∞² = K/τ, so τ = Q_ad / I_∞². With the
+  datasheet melting I²t 0.238 A²s (typical) taken × 0.5 = 0.119 A²s and
+  I_∞ ≤ 2.1 In (IEC: 2.1 In operates ≤ 120 s), **τ ≥ 0.43 s = 26 line
+  cycles**; one cycle changes the element state by ≤ T/τ = 3.9 %. At
+  equal cycle-mean heating a waveform with a larger within-cycle
+  temperature excursion melts no later; the floor waveform (dwell at
+  zero, then peaks) has a larger excursion than the IEC sine, so it
+  melts no later than the sine at the same RMS.
+- **Instantaneous check (not the bound).** Kernels (first order τ 0.43,
+  0.86, 1.7, 5 s; two-pole 0.7/0.43 s + 0.3/20 s) calibrated so a
+  2.75 In **sine** melts at exactly 10 s; real waveforms with zero
+  crossings, random phase, mixed-band additions, pre-heat ≤ 0.5 K:
+
+| Kernel | Floor waveform: melt (s) | its ∫i² / 4.727 | Worst mixed / 4.727 |
+|---|---|---|---|
+| 1st order τ 0.43 s | 1.73 | 0.176 | 0.169 |
+| 1st order τ 0.86 s | 3.47 | 0.353 | 0.342 |
+| 1st order τ 1.7 s | 6.66 | 0.677 | 0.597 |
+| 1st order τ 5 s | 9.49 | 0.965 | 0.704 |
+| 2-pole 0.7/0.43 + 0.3/20 s | 9.76 | 0.992 | 0.915 |
+
+  All ≤ 1 before k_F. The slow two-pole kernel comes closest (0.992):
+  the floor (2.773 In) is only 0.8 % above the 2.75 In gate current, so
+  the margin there is k_F 1.25, not the floor.
+
+| Residual carried (after the (b2) 272.3 J prehistory, ×1.25) | T_core | T_S | T_TCO1 | **PL1 @ 0.379** | vs 118 / 123 °C |
+|---|---|---|---|---|---|
+| Per-cycle cumulative bound 71.2 J (89.0 J) | 355.0 | 209.2 | 201.0 | **107.2** | +10.8 / +15.8 K |
+| Carried 87.0 J (108.8 J; operative) | 382.1 | 218.2 | 209.5 | **110.6** | +7.4 / +12.4 K |
+
+- **Envelope unchanged:** T_core ≤ 383 °C, T_S ≤ 219 °C, T_TCO1 ≤ 210 °C,
+  PL1 ≤ 110.6 °C at 0.379. Headroom: PL1 ≤ 118 °C allows 121.2 J before
+  margin, i.e. up to 2.48 × the lemma Σ I_rms,k² T. Bench P-RS (g) calc
+  values unchanged.
+- **Conditions:** one continuous event with AC present (interrupted
+  clearing, Q-R9-1: H-RS-PULSE); 60 Hz line; the FST curve, thermal memory and
+  τ are confirmed under H-RS.
+
+### 26.2 Documents and consistency
+
+Contract v0.8h §11 fault row (per-cycle floor, partial cycles, 71.2 J,
+instantaneous check, citations), H-RS-PULSE basis (≤ 71.2 J) and the
+#3-2 register (both copies); bench rev 10 P-RS (g); power rev 10 R13;
+README. `consistency.py` (rounds 4–10) moves the live keys to 71.2 J and
+"per-cycle", ties the contract formula (including the partial-cycle term)
+to `round10.out.md`, flags a reinstated instantaneous floor ("I_F1 ≥
+2.773 In pointwise") as stale, and adds planted contradictions (partial
+cycles dropped, model 61.2 J, instantaneous floor reinstated). Result in
+`consistency.out.md`. It remains a string and number check, not an
+engineering review.
+
+### 26.3 Cost
 
 Unchanged: **$390.44 per unit at qty 10**, $298.78 at qty 100, $1012.99
 at qty 1 (model estimate).
