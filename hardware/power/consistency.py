@@ -387,25 +387,40 @@ def run_checks(T):
               and abs(float(mm2.group(2)) - e) < 0.05 and kf == 1.25 and abs(q - 4.727) < 0.001 and r <= 1.25 and e <= 87.0)
     check("6m round-11 arithmetic: R_S,max × k_F × r × Q + arc = E_dir = model value; r ≤ 1.25 and E_dir ≤ carried 87.0 J", ok,
           (m.group(0) if m else "fault-row formula not found") + (f" / model r {mm.group(1)}" if mm else " / model r not found"))
-    # 6n. PIR black lens (lead #3 7658626938): live rows name EKMB1303112K / EKMC1603112; white MPNs only as a record
+    # 6n. PIR re-selection (lead #4): live rows name the low-profile EKMB1207112 / EKMB1107112 and the DXF envelope;
+    #     earlier MPNs (white EKMB1303111K / EKMC1603111, black EKMB1303112K / EKMC1603112) only as a record
     pir = {"contract §6 PIR row": next((l for l in T["contract"] if l.startswith("| PIR tab B17")), ""),
            "parts §1 PIR row": next((l for l in T["parts"] if l.startswith("| Proximity / occupancy | PIR |")), ""),
-           "parts Q-E4 PIR row": next((l for l in T["parts"] if l.startswith("| EKMB1303112K")), ""),
+           "parts Q-E4 PIR row": next((l for l in T["parts"] if l.startswith("| EKMB1207112")), ""),
            "bom U36": next((l for l in T["bom"] if l.split(",")[1:2] == ["U36"]), ""),
            "bench P-PIR1": next((l for l in T["bench88"] if l.startswith("| P-PIR1 |")), "")}
-    pkeys = {"contract §6 PIR row": ["**EKMB1303112K**", "black lens", "EKMC1603112"],
-             "parts §1 PIR row": ["**Panasonic EKMB1303112K**", "EKMC1603112", "17.65"],
-             "parts Q-E4 PIR row": ["EKMC1603112"],
-             "bom U36": [",Panasonic,EKMB1303112K,", "black lens", "EKMC1603112", ",17.65,newark,17.65,newark,"],
-             "bench P-PIR1": ["**EKMB1303112K (black lens)**", "behind the enclosure window"]}
+    pkeys = {"contract §6 PIR row": ["**EKMB1207112**", "black lens", "EKMB1107112", "ast-ind-250542", "Ø 11.0 max",
+                                     "apex 10.9 mm", "(+31, −46.05)", "ALS at x −31"],
+             "parts §1 PIR row": ["**Panasonic EKMB1207112**", "EKMB1107112", "19.34", "Ø 11.0 × 10.9 mm", "Newark 38"],
+             "parts Q-E4 PIR row": ["EKMB1107112", "Newark 38"],
+             "bom U36": [",Panasonic,EKMB1207112,", "black lens", "EKMB1107112", ",19.34,newark,12.69,newark,",
+                         "max dia 11.0", "apex 10.9 mm", "2 uA"],
+             "bench P-PIR1": ["**EKMB1207112 (black, low profile)**", "behind the enclosure window", "5 m", "6 m"]}
     for nm, txt in pir.items():
         miss = [k for k in pkeys[nm] if k not in txt]
-        live = [txt[max(0, m.start() - 30):m.end() + 12] for m in re.finditer(r"EKMB1303111K|EKMC1603111", txt)
+        live = [txt[max(0, m.start() - 30):m.end() + 12]
+                for m in re.finditer(r"EKMB1303111K|EKMC1603111|EKMB1303112K|EKMC1603112", txt)
                 if not re.search(r"was |lens of |datasheet as |→|withdrawn", txt[max(0, m.start() - 30):m.end() + 12])]
-        check(f"6n PIR black-lens MPN in {nm}", txt and not miss and not live, f"missing {miss}; live white {live}")
+        check(f"6n PIR low-profile MPN and envelope in {nm}", txt and not miss and not live, f"missing {miss}; live withdrawn MPN {live}")
     p28 = "\n".join(section(T["parts"], r"^## 28\. ", r"^## "))
     miss = [k for k in ["EKMB1303112K", "EKMC1603112", "$392.25", "$300.60", "$1016.97", "lead #3 7658626938"] if k not in p28]
     check("6n PIR black-lens record and cost in parts §28", not miss, f"missing {miss}")
+    p29 = "\n".join(section(T["parts"], r"^## 29\. ", r"^## "))
+    miss = [k for k in ["EKMB1207112", "EKMB1107112", "ast-ind-250542", "Ø 11.0", "10.9 mm", "$394.03", "$295.39",
+                        "$1020.86", "Newark (Canada) 38", "F6"] if k not in p29]
+    check("6n PIR re-selection record, envelope, F6 and cost in parts §29", not miss, f"missing {miss}")
+    # envelope agreement: apex and max diameter equal in the contract row, parts §29 table and BOM U36
+    env = {"contract": re.search(r"Ø ([\d.]+) max at the seat.*?apex ([\d.]+) mm", pir["contract §6 PIR row"]),
+           "parts §29": re.search(r"\| Max diameter \| Ø ([\d.]+) .*?\| Apex \| ([\d.]+) mm", p29.replace("\n", " ")),
+           "bom": re.search(r"max dia ([\d.]+) at seat.*?apex ([\d.]+) mm", pir["bom U36"])}
+    vals = {k: (m.groups() if m else None) for k, m in env.items()}
+    check("6n PIR lens envelope (max Ø, apex) identical in contract, parts §29 and BOM",
+          all(vals.values()) and len(set(vals.values())) == 1, str(vals))
     for nm, txt, keys in (("contract §11a", c11a, ["8.37 V min, 8.90 V nom, 9.78 V max", "E_VAC = 0.53 V",
                                                    "7.84–10.31 V", "V_AC_pk = 22 × V_CH0,max + 1.475 V"]),
                           ("contract HU12", hu12, ["7.84–10.31 V", "8.37–9.78 V", "E_VAC 0.53 V"]),
@@ -442,7 +457,8 @@ def run_checks(T):
               "parts §25": section(T["parts"], r"^## 25\. ", r"^## "),
               "parts §26": section(T["parts"], r"^## 26\. ", r"^## "),
               "parts §27": section(T["parts"], r"^## 27\. ", r"^## "),
-              "parts §28": section(T["parts"], r"^## 28\. ", r"^## ")}
+              "parts §28": section(T["parts"], r"^## 28\. ", r"^## "),
+              "parts §29": section(T["parts"], r"^## 29\. ", r"^## ")}
     for name, lines in scopes.items():
         hits = [f"{s!r}: {u.strip()[:80]}" for ln, cx in ctx_units(lines) for u, ux in stale_units(ln, cx)
                 for s in STALE if s in u and not MARK.search(ux)]
@@ -471,12 +487,12 @@ def dup_row(T, key, start):
 def main():
     T = load()
     res = run_checks(T)
-    print("# consistency.py output (Gate 2a delta rounds 5-11, PIR black lens)\n")
+    print("# consistency.py output (Gate 2a delta rounds 5-11, PIR low-profile re-selection)\n")
     print("Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tables; per-ID semantic "
           "number+unit checks between the contract row, the parts copy and the tagged bench clause (curated required "
           "values plus a bench-subset-of-contract rule with a named allow-list); the DU3 legal set parsed and compared; "
           "envelope (round-8 O18 analytic residual and joint bound, round-10 per-cycle cumulative band-change bound with its arithmetic (incl. the partial-cycle term) tied to the model output, round-11 kernel-class direct bound (worst r, E_dir arithmetic tied to round11.out.md, r ≤ 1.25 and E_dir ≤ 87.0 J), fallback (C) ratio 0.379, FR-PC HDT 138 °C, H-RS-ST), fallback (C) geometry and CH1 numbers matched in the contract, power delta, bench, parts "
-          "§21–§27 and the model outputs; DU5 late-ready and HU12 deadlines including the off-grid resume and the Q-FW-54 missed-poll rule; the PIR black-lens MPN in the contract, parts, BOM and bench P-PIR1 rows (white MPNs only as a record) and the §28 cost; CH1 "
+          "§21–§27 and the model outputs; DU5 late-ready and HU12 deadlines including the off-grid resume and the Q-FW-54 missed-poll rule; the PIR MPN in the contract, parts, BOM and bench P-PIR1 rows (withdrawn MPNs only as a record), the lens envelope (max Ø, apex) agreeing across contract, parts §29 and BOM, and the §28/§29 cost; CH1 "
           "arithmetic; withdrawn values as live text. **Not covered:** prose outside these rows and sections, values "
           "written in words, whether any number is physically right (that is the model and the review), and "
           "documents not listed in F. A PASS is not an engineering review.\n")
@@ -534,11 +550,14 @@ def main():
         ("contract fault row direct residual 61.7 J", plant(T, "contract", "| **Fault protection", "+ 14.0 J = 67.7 J", "+ 14.0 J = 61.7 J")),
         ("bench Q-FW-54 14 ms case dropped", plant(T, "bench", "| **P-PFB**", "and in a second run to 14 ms", "")),
         ("parts §27 claims r closes at ≤ 1.0", plant(T, "parts", "per the lead\u0027s direction it is **covered by the carried 87.0 J**", "covered by the carried 87.0 J", "closed at r ≤ 1.0")),
-        ("BOM U36 back to white EKMB1303111K", plant(T, "bom", "45,U36", "EKMB1303112K", "EKMB1303111K")),
-        ("contract PIR row names white EKMB1303111K live", plant(T, "contract", "| PIR tab B17", "**EKMB1303112K**", "**EKMB1303111K**")),
-        ("bench P-PIR1 runs the white lens", plant(T, "bench88", "| P-PIR1 |", "**EKMB1303112K (black lens)**", "**EKMB1303111K**")),
-        ("parts §1 fallback back to white EKMC1603111", plant(T, "parts", "| Proximity / occupancy | PIR |", "| Panasonic EKMC1603112 (black lens of", "| Panasonic EKMC1603111 (fallback;")),
+        ("BOM U36 back to long-distance EKMB1303112K", plant(T, "bom", "45,U36", ",EKMB1207112,", ",EKMB1303112K,")),
+        ("contract PIR row names withdrawn EKMB1303112K live", plant(T, "contract", "| PIR tab B17", "**EKMB1207112**", "**EKMB1303112K**")),
+        ("bench P-PIR1 runs the withdrawn long-distance lens", plant(T, "bench88", "| P-PIR1 |", "**EKMB1207112 (black, low profile)**", "**EKMB1303112K (black lens)**")),
+        ("parts §1 fallback back to EKMC1603112", plant(T, "parts", "| Proximity / occupancy | PIR |", "| Panasonic EKMB1107112 (1 µA version;", "| Panasonic EKMC1603112 (fallback;")),
         ("parts §28 qty-10 cost left at $390.44", plant(T, "parts", "| qty 10 | **$392.25**", "**$392.25**", "**$390.44**")),
+        ("parts §29 qty-10 cost left at $392.25", plant(T, "parts", "| qty 10 | **$394.03**", "**$394.03**", "**$392.25**")),
+        ("BOM U36 apex 10.2 mm vs contract 10.9 mm", plant(T, "bom", "45,U36", "apex 10.9 mm", "apex 10.2 mm")),
+        ("contract max lens Ø 20.7", plant(T, "contract", "| PIR tab B17", "Ø 11.0 max at the seat", "Ø 20.7 max at the seat")),
     ]
     print("| Control | Checks failing | Caught |\n|---|---|---|")
     ok_all = True

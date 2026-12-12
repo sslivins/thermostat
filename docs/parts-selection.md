@@ -1,4 +1,4 @@
-# Parts selection v0.9i (Gate 2a)
+# Parts selection v0.9j (Gate 2a)
 
 Status: **proposed** (hw-electronics, issue #3). Baseline: `main` @ 0befcca
 (power-architecture v7.6, architecture, bench-plan v8.6, control-spec
@@ -8,12 +8,19 @@ not change any Gate 1 decision itself; where a real part conflicts with
 one, the conflict is listed in §12 as a question for the lead, and the
 v0.4 proposed Gate 1 changes are G1–G6 in §14.
 
+v0.9j changes from v0.9i (f9ac4e7): **§29, PIR re-selection (lead #4).**
+EKMB1303112K is withdrawn (long-distance lens Ø 20.7 does not fit the
+19.4 mm chin band). U36 is now the low-profile black **EKMB1207112**
+(5 m, 2 µA; fallback EKMB1107112, same drawing). Lens envelope Ø 11.0,
+apex 10.9 mm (Panasonic DXF). F6 ±31 mm mirroring: no conflict. Cost
+$394.03 per unit at qty 10.
+
 v0.9i changes from v0.9h (7ad13eb): **delta round 11 (#3 7645666647;
 lead #3 7656848271), §27.** Direct phase-resolved bound over the admitted
 F1 kernel class: worst r ≤ 1.056, E_RS ≤ 67.7 J, covered by the carried
 87.0 J; envelope unchanged. §20.3 HU12 adds the missed-poll rule
 (Q-FW-54). §18.11 H-RS adds the kernel-class premise. **§28:** PIR moves
-to the black-lens EKMB1303112K (fallback EKMC1603112); cost .25 per
+to the black-lens EKMB1303112K (fallback EKMC1603112); cost $392.25 per
 unit at qty 10.
 
 v0.9h changes from v0.9g (158973b): **delta round 10 (#3 7645557900),
@@ -319,7 +326,7 @@ references and DNP status: `hardware/bom/bom-v0.csv`.
 | Status registers ×2 | 74HC165 | TI SN74HC165PWR | [SCLS116H] | SN74LV165APWR | 0.33 / 0.26 | BODY_OK on a spare bit |
 | Temp / RH | SHT4x | **Sensirion SHT45-AD1B-R2** | [datasheet not retrieved] | SHT41-AD1B-R2 | 3.45 | 25 mm from heat (§11.5) |
 | Ambient light | ALS | TI OPT3001DNPR | [SBOS681C] | **Vishay VEML7700-TT on a second footprint (DNP)** | 1.95 / 1.53 | §10 |
-| Proximity / occupancy | PIR | **Panasonic EKMB1303112K** (black lens, §28; was white EKMB1303111K; #6: wide-angle, 6 µA, always on; energy-buffer §9) | 12 m, WL series, 6 µA, digital, black lens (Panasonic model page, 2026-12-12); 102° × 92° [Newark listing; Panasonic datasheet download timed out, **unverified**]; lens height [unverified]; thin stock | Panasonic EKMC1603112 (black lens of EKMC1603111; same footprint; 170 µA) | 17.65 (Newark 2026-12-12, top of range) | Newark 27, Avnet 100 |
+| Proximity / occupancy | PIR | **Panasonic EKMB1207112** (black lens, low profile, §29; was black EKMB1303112K §28, withdrawn: lens does not fit the chin; #6: room occupancy, 2 µA, always on; energy-buffer §9) | 5 m, WL low-profile type, 2 µA, digital, black lens (Panasonic model page, 2026-12-12); envelope Ø 11.0 × 10.9 mm (Panasonic DXF ast-ind-250542); 90° [distributor listing, **unverified**]; thin stock | Panasonic EKMB1107112 (1 µA version; same drawing and footprint) | 19.34 (Newark CAD 26.86 @10 × 0.72 USD/CAD [assumed rate]) | Newark 38 |
 | Backlight | boost LED driver | TI TPS61169DCKR | [SNVSA40B] | TPS61160ADRVR | 0.49 / 0.38 | Newhaven LED 6.1 V / 140 mA |
 | Recovery button | side-actuated | **Alps Alpine SKRTLAE010** | side push 4.5 × 3.4 × 3.3 mm, 1.63 N, 100k cycles, −40…+90 °C [distributor listing] | Panasonic EVQP7C01P (second footprint) | 0.14 / 0.12 | §11.4 |
 | Antenna | — | **Taoglas FXP73.07.0100A** (U.FL flex) | 2.4 GHz [datasheet not retrieved] | Molex 1461530050 (2.4/5 GHz flex, 34.9 × 9 mm, LCSC 43) | 6.75 | §11.3 |
@@ -1421,7 +1428,7 @@ Stock is LCSC unless stated, 2026-12-11 (`hardware/bom/evidence/jlc-2026-12-11c.
 | WAGO 2601-3107 | 25 | WAGO 2604-3107 (0) | **flag**: buy build quantity early |
 | Mill-Max 0951 | 0 at LCSC; Mill-Max/authorized not retrievable | Mill-Max 0988 | **flag** |
 | Taoglas FXP73.07 | 0 | Molex 1461530050 (43) | **flag** |
-| EKMB1303112K (black; §28) | Newark 27, Avnet 100 (findchips 2026-12-12) | EKMC1603112 (black), same TO-5: Verical 1000 + 100 + 47, TME 47 | ok (thin: buy build quantity early) |
+| EKMB1207112 (black, low profile; §29) | Newark 38 (findchips 2026-12-12) | EKMB1107112 (black, 1 µA), same drawing and footprint: IBS Electronics 47, Unikey 47 (broker); Newark, Avnet, RS, Sager 0 | ok (thin: buy the build quantity early from Newark's 38; alternate stock is not franchised [IBS authorisation unverified]) |
 | SKRTLAE010 | 9162 | Panasonic EVQP7C01P (11 530), second footprint | ok |
 | ESP32-S3-WROOM-1U-N16R2 | 1269 | N16R8 (9710), same footprint | ok |
 
@@ -1506,9 +1513,10 @@ mechanical to confirm.
 - **SW1:** Alps Alpine SKRTLAE010, side-actuated, actuator facing −y at the
   button-tab tip; pinhole per mechanical at x −32. Second footprint
   Panasonic EVQP7C01P.
-- **PIR lens height:** Panasonic EKMB1303112K / EKMC1603112 datasheet **not retrieved**
-  (Panasonic site 403/404). Mechanical's H ≈ 10.2 mm stands as
-  [unverified]; > 10.7 mm needs a cut-out.
+- **PIR lens height:** EKMB1207112 (§29): apex 10.9 mm above the board
+  front face, Ø 11.0 max, from the Panasonic DXF ast-ind-250542 (read
+  2026-12-12). Above 10.7 mm, so the lens passes through a chin opening
+  (§29.2).
 - **Supply current while the cell charges:** §11.2 table.
 
 ### 11.5 P35 outline
@@ -5228,3 +5236,152 @@ includes the order-level minimums and is a model estimate, not a quote.
 - Bench P-PIR1 (v8.8 delta): runs with the black lens behind the
   enclosure window. Noted in v8.9 rev 11.
 - `consistency.py` check 6n.
+
+## 29. PIR re-selection: low-profile black lens (v0.9j)
+
+Ruling: lead #4 (latest comment, 12 Dec 2026). UX found that
+EKMB1303112K (§28) is the long-distance type. Panasonic drawing
+ast-ind-250526 shows a Ø 20.7 mm lens that needs ≥ 7.1 mm exposed, which
+does not fit the 19.4 mm chin band. EKMB1303112K is withdrawn.
+
+Requirements from the ruling:
+
+- black lens inside the 19.4 mm band, ideally flush or ≤ 3 mm proud;
+- detection ≥ 5 m (shorter is better for UX's passer-by wake limit);
+- standby ≤ 10 µA, or the buffer impact stated;
+- digital output on the same interface;
+- an authorised source.
+
+| Item | Was | Now |
+|---|---|---|
+| PIR (U36) | EKMB1303112K (black, long distance, 12 m, 6 µA) | **Panasonic EKMB1207112** (black, WL low-profile type, 5 m, 2 µA) |
+| Fallback | EKMC1603112 (black, 12 m, 170 µA) | **Panasonic EKMB1107112** (black, WL low-profile type, 5 m, 1 µA; same drawing and footprint) |
+
+### 29.1 Candidates
+
+Sources: Panasonic PaPIRs models list and model pages
+(`industrial.panasonic.com/ww/products/pt/papirs/models`, read
+2026-12-12); stock from findchips (2026-12-12).
+
+| MPN | Type | Standby | Range | Drawing | Authorised stock | Verdict |
+|---|---|---|---|---|---|---|
+| EKMB1207112 | WL low profile, black | 2 µA | 5 m | ast-ind-250542 | Newark (Canada) 38; Sager 0 | **Pick** |
+| EKMB1107112 | WL low profile, black | 1 µA | 5 m | ast-ind-250542 | Newark, Avnet, RS, Sager 0; IBS Electronics 47 and Unikey 47 (broker) | **Fallback**: same footprint and envelope |
+| EKMB1210112 | WL flat square, black | 2 µA | 5 m | not read | Newark, Avnet, Sager 0; Unikey 48 (broker) | Not chosen: no authorised stock; drawing not read |
+| EKMB1110112, EKMB1101112 (standard), EKMB1307112 | WL, black | 1–6 µA | 5 m | not read | no findchips result retrieved | Not chosen |
+| EKMB1109112 (ultra slight motion), EKMB1111112 (ultra wide, long) | WL, black | 1 µA | 6 m, 10 m | not read | not checked | Not chosen: longer range than needed |
+| EKMB1303112K | WL long distance, black | 6 µA | 12 m | ast-ind-250526 | — | Withdrawn: lens Ø 20.7 |
+
+The low-profile type is a 5 m part, the shortest range in the
+round-lens WL list that meets the ≥ 5 m floor, which suits the
+passer-by limit.
+
+### 29.2 Lens envelope (for mechanical)
+
+Source: Panasonic 2D DXF `ast-ind-250542.dxf`, the drawing linked from
+both the EKMB1207112 and the EKMB1107112 model page, read 2026-12-12
+from its dimension text. Heights are above the seat, which is the board
+front face (z 19.2, F13).
+
+| Feature | Value |
+|---|---|
+| Max diameter | Ø 11.0 at the seat |
+| Shoulder | Ø 10.4 at 5.8 mm |
+| Lens | Ø 9.3 at 5.8 mm, tapering to Ø 9.0 at 9.9 mm |
+| Apex | 10.9 mm above the seat (z 30.1) |
+| Leads | Ø 0.45, 5.5 mm below the seat; holes 3 × Ø 0.65 (+0.1/0) on P.C.D. Ø 5.08 ± 0.2 |
+
+- **Band fit.** Ø 11.0 in the 19.4 mm band leaves 4.2 mm each side.
+- **Proud.** The apex is at z 30.1. If the chin face is at the F13
+  depth z 29.4, the lens stands 0.7 mm proud (≤ 3 mm). The chin face
+  position is an assumption; the chin geometry is mechanical's.
+- **Required exposure.** The lens above the 5.8 mm shoulder (5.1 mm of
+  height, Ø 9.3) for the full field. For an unobstructed ±45° field from
+  the lens base, use a 45° countersink: opening Ø 9.3 + 2 × (face z −
+  25.0). That is Ø 18.1 at z 29.4 (0.65 mm each side inside the band) or
+  Ø 13.5 with the face at z 27.3 (lens 2.8 mm proud).
+- **Straight bore.** A straight bore (≥ Ø 9.5) cuts the side field. The
+  pattern is narrower, which suits the passer-by limit. P-PIR1 measures
+  whichever opening mechanical picks.
+- These opening rules are an inference from the drawing. Panasonic's
+  window and cover guidance is in the datasheet, which was not read.
+
+### 29.3 F6: ALS and PIR mirrored at ±31 mm
+
+The check is on paper only; there is no layout yet.
+
+- **PIR.** Centre moves from +30 to +31 on B17, and the tab becomes
+  x +25 … +37.
+  - The body (Ø 11.0, x +25.5 … +36.5) is 3.8 mm clear of the lower-right
+    boss keep-out (x ≥ +40.3).
+  - The tab is 3.8 mm clear of the sensor chamber (x ≤ +21.2).
+  - It is 1.4 mm clear of the Ø 9 back-face height zone at (+38, −37)
+    (centre distance 11.4 mm against radii 5.5 + 4.5). It was 2.1 mm at
+    +30. That zone limits back-face height only; the PIR is on the front
+    and only its trimmed leads reach the back.
+- **ALS.** OPT3001 (2.0 × 2.0 mm) on the B3 front moves from x −32 to
+  −31.
+  - B3 spans x −36 … −28, so the part edge stays 2.0 mm inside the tab.
+  - SW1 and the underside pinhole stay at x −32.
+  - The Ø 3 mm chin window moves +1 mm (mechanical).
+- **Routing.** The PIR (Vdd, OUT, GND) runs up the B17 neck. The ALS
+  (I²C and supply) runs up the B3 neck. The two necks are about 55 mm
+  apart with the sensor tab B2 (x ±6) between them, and no nets cross.
+- **Result:** no routing or clearance conflict. Mirroring is about the
+  sensor tab centre, x 0.
+
+### 29.4 Power
+
+Standby is 2 µA (fallback 1 µA). The energy-buffer load row keeps
+6 µA as a conservative budget, so the buffer budget does not change.
+Supply is 2.3–4.0 V (distributor listing); the board rail is 3.3 V.
+
+### 29.5 Stock and price
+
+Source: findchips, 2026-12-12.
+
+| MPN | Stock | Price |
+|---|---|---|
+| EKMB1207112 | Newark (Canada) 38; Sager 0; Unikey 26 (broker) | Newark CAD 30.11 @1, 26.86 @10, 17.63 @100; Sager USD 12.94 @50, 12.58 @100 (MOQ 50, 0 stock); Unikey USD 20.55 |
+| EKMB1107112 | Newark, Avnet, RS, Sager 0; IBS Electronics 47; Unikey 47 (broker) | Newark USD 12.31–14.16; Avnet 11.33–12.94; RS 17.32; Sager 12.08–12.94; IBS 20.21–25.55; Unikey 14.08–19.93 |
+
+- **Q-E4.** Thin. The alternate matches the footprint and envelope
+  (same drawing) but has no authorised stock today, and IBS's
+  authorisation is unverified. Buy the build quantity (10 + spares) from
+  Newark's 38 early.
+- **BOM.** U36 is $19.34 at qty 10 and $12.69 at qty 100: Newark CAD ×
+  0.72 USD/CAD. The rate is an assumption, not a quote. TO CONFIRM: the
+  authorised price at order time.
+
+**Cost.** bom_totals, baseline E, run on builder.mi:
+
+| Quantity | Per unit | Change |
+|---|---|---|
+| qty 10 | **$394.03** (was $392.25) | +$1.78 |
+| qty 100 | $295.39 (was $300.60) | −$5.21 |
+| qty 1 | $1020.86 (was $1016.97) | +$3.89 |
+
+Each change is the part delta plus attrition. The qty-1 figure includes
+the order-level minimums and is a model estimate, not a quote.
+
+### 29.6 Open
+
+- **Datasheet.** `bltn_eng_ekmb129111_ast-ind-247388.pdf` is not
+  readable here; the fetch returns a mangled binary. Still unverified:
+  - the detection pattern (90° from the Newark and Avnet listings);
+  - the pin order on the P.C.D.;
+  - Panasonic's window and cover guidance.
+  Check all three with the footprint before layout.
+- **Range.** Newark's description says 7 m and Panasonic says 5 m.
+  P-PIR1 measures it.
+
+**Documents.**
+
+- Contract header, §6 PIR tab B17 row and §12 notes.
+- Parts §1 row, the Q-E4 stock row and the §11 lens-height note.
+- BOM U36.
+- energy-buffer §1 summary rows: arrow note only.
+- Bench P-PIR1 (v8.8 delta) and the v8.9 rev-11 note.
+- `consistency.py` check 6n, with envelope agreement and planted
+  controls.
+- Evidence: `hardware/bom/evidence/pir-lowprofile-2026-12-12.md`.

@@ -77,8 +77,9 @@ and the zero HU12 allowance.
 P-RS (g): calc values unchanged (direct bound 67.7 J, r ≤ 1.056 of the
 lemma ∫i², covered by the carried 87.0 J). P-PFB (i)(6): missed-poll
 case (Q-FW-54: a poll gap > 15 ms restarts the HU12 dwell). P-PIR1 (v8.8
-buffer delta): runs with the black-lens EKMB1303112K behind the enclosure
-window (lead #3 7658626938).
+buffer delta): runs with the low-profile black EKMB1207112 behind the
+enclosure window, walk test to 6 m (parts §29, lead #4; the black
+EKMB1303112K of lead #3 7658626938 was withdrawn).
 
 **Revision 10 (delta round 10, parts-selection v0.9h §26, `round10.out.md`).**
 P-RS (g): the cumulative bound is now per cycle (71.2 J, was 64.8 J;

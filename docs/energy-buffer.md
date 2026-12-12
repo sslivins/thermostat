@@ -110,7 +110,7 @@ supersedes this document wherever they conflict; models in
 | Layout (a)–(e) | Heat sources fit; **the S31 module moves to the back top band**; BT1 lower left fits; the Eaton length tolerance is **unverified**; the NHD LED-bar edge is **unverified**; retention by RTV staking plus body ribs. | §14 |
 | Lithium | **Rejected** (H1/H2). | §6 |
 | Q-B6 | 2.0 VA **closed as infeasible**; 2.5 VA is the feasible floor. | §1 |
-| PIR | EKMB1303111K accepted, EKMC1603111 fallback (→ black-lens EKMB1303112K / EKMC1603112, parts-selection §28). Panasonic model page verified; **angle still unverified**. | §9 |
+| PIR | EKMB1303111K accepted, EKMC1603111 fallback (→ black-lens EKMB1303112K / EKMC1603112, parts-selection §28, withdrawn → low-profile black EKMB1207112 / EKMB1107112, 2 / 1 µA, parts-selection §29; the 6 µA load row stays as a conservative budget). Panasonic model page verified; **angle still unverified**. | §9 |
 
 Inputs:
 - #6 body: hardware line-draw cap, initial target **≤ 3.0 VA worst case**
@@ -136,7 +136,7 @@ Inputs:
 | Store | **S5: Eaton HV1840-2R7606-R, 60 F 2.7 V, Ø 18 × 42 mm**, through the **board slot** (x 29…47, y −30…+16) into a plate pocket. Meets A at end of life with **+4 J**. Second footprint S4 (Kyocera AVX SCCV40B506SRB 50 F; new only). No lithium (ruling). |
 | Q-W4 (line carries L_min directly) | **Yes at 3.0 VA**: +0.216 W at nominal supply. At steady 17.5 VAC with the buffer empty (Q-B4), see §7.2. |
 | Q-W5 | **Yes** (§2.3): the shed and the low-line inhibit stop charging only; the backlight stays on the store until BUF_LOW. |
-| Q-W6 (PIR) | **Panasonic EKMB1303111K** (accepted), EKMC1603111 fallback (→ black-lens EKMB1303112K / EKMC1603112, parts-selection §28). Model page verified; detection angle still **unverified** (§9). |
+| Q-W6 (PIR) | **Panasonic EKMB1303111K** (accepted), EKMC1603111 fallback (→ black-lens EKMB1303112K / EKMC1603112, parts-selection §28, withdrawn → low-profile black EKMB1207112 / EKMB1107112, 2 / 1 µA, parts-selection §29; the 6 µA load row stays as a conservative budget). Model page verified; detection angle still **unverified** (§9). |
 | Q-E24 condition 1 at 17.5 VAC | Foldback from the shed tap, V_FB0 = 1.02 × V_LL; computed V_LL band **17.82–18.13 V** (§7). |
 | Q-B4 minimum UI at 17.5 VAC, buffer depleted | **Carried** with the hold-up cell ready (+0.177 W at 5.0 Ω, +0.137 W at 5.7 Ω). **Gap ≤ 0.04 W** while the cell recharges below ready at 5.7 Ω (or at 5.0 Ω with TX at the 5 % limit). Lead/UX decision (§7.2). |
 | Per-unit cost | Option E all-in: **$566.62 at qty 2**, $369.19 at qty 10, $284.09 at qty 100 (§10). |

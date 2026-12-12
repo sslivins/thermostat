@@ -1,7 +1,16 @@
-# Interface contract v0.8i-draft (board side)
+# Interface contract v0.8j-draft (board side)
 
-v0.8i-draft also moves the PIR to the black-lens **EKMB1303112K** (fallback
-EKMC1603112; same TO-5, power and pinout; lead #3 7658626938, parts §28).
+v0.8j-draft re-selects the PIR (lead #4, chin-band fit): **EKMB1207112**
+(Panasonic WL low-profile type, black lens, 5 m, 2 µA, digital; fallback
+EKMB1107112, the 1 µA version on the same drawing ast-ind-250542), parts
+§29. Lens envelope Ø 11.0 max, apex 10.9 mm above the board front face
+(§6 B17). The v0.8i black EKMB1303112K is withdrawn: its long-distance
+lens (Ø 20.7, ≥ 7.1 mm exposed) does not fit the 19.4 mm chin band. F6:
+mirroring the ALS and PIR at ±31 mm has no routing or clearance conflict
+(§6 B17, parts §29.3).
+
+v0.8i-draft also moved the PIR to the black-lens EKMB1303112K (fallback
+EKMC1603112; lead #3 7658626938, parts §28); withdrawn in v0.8j.
 
 v0.8i-draft (delta round 11, parts-selection v0.9i §27; reviewer #3
 7645666647, lead #3 7656848271): **§11 Fault protection** closes the
@@ -342,7 +351,7 @@ falls back to D, only these items change:
 |---|---|---|---|
 | Sensor tab B2 | 12 mm wide, x ±6, down to **y −50.3**; sensor centre **(0, −46.05)** (P40) | SHT45-AD1B-R2 | Isolation slots on both sides of the neck. No pours across the neck; minimum traces. **≥ 25 mm from every heat source** (sensor-to-heat, lead ruling). |
 | Button tab B3 | 8 mm wide, centred at x −32, down to **y −48.3** (P40) | SW1 **Alps SKRTLAE010**, side-actuated, actuator facing −y at the tab tip (second footprint Panasonic EVQP7C01P); ALS on the front face | Aligned with the Ø 2 mm underside pinhole |
-| PIR tab B17 | 12 mm wide, **x +24 … +36, down to y −50.3**; PIR centre ≈ (+30, −46.05) (P40, mechanical v1.3) | Panasonic **EKMB1303112K** (black lens, v0.8i, lead #3 7658626938; was white EKMB1303111K, v0.4-draft; fallback EKMC1603112, black lens of EKMC1603111; all the same TO-5 drawing ast-ind-250526) on the front face, lens axis +z. Wide-angle room coverage (12 m, 102° [unverified]); always on; occupancy sensor (#6) | Lens height ≈ 10.2 mm **[unverified]**. Panasonic model page (2026-12-12) confirms EKMB1303112K: WL series, 12 m, 6 µA, digital, black lens, same datasheet as EKMB1303111K; the datasheet PDF still does not download (timeout 2026-12-12), so the 102° × 92° angle is still unverified |
+| PIR tab B17 | 12 mm wide, **x +24 … +36, down to y −50.3**; PIR centre ≈ (+30, −46.05) (P40, mechanical v1.3). **F6 mirror option (v0.8j): tab x +25 … +37, PIR centre (+31, −46.05), with the ALS at x −31 on B3; no routing or clearance conflict (parts §29.3)** | Panasonic **EKMB1207112** (black lens, WL low-profile type, 5 m, 2 µA, digital; v0.8j, lead #4 re-selection, parts §29; was black EKMB1303112K, v0.8i, withdrawn: the long-distance lens Ø 20.7 does not fit the 19.4 mm chin band; fallback EKMB1107112, the 1 µA version, same drawing ast-ind-250542 and footprint) on the front face, lens axis +z. Room occupancy and approach wake, 5 m; 90° [distributor listing; unverified]; always on; occupancy sensor (#6) | **Lens envelope (Panasonic 2D DXF ast-ind-250542, read 2026-12-12; heights above the seat = board front face, z 19.2): Ø 11.0 max at the seat; Ø 10.4 shoulder at 5.8 mm; lens Ø 9.3 at 5.8 mm to Ø 9.0 at 9.9 mm; apex 10.9 mm (z 30.1).** Exposure: the lens above the 5.8 mm shoulder (5.1 mm) for the full field; 0.7 mm proud if the chin face is at the F13 depth z 29.4 [assumption; chin geometry is mechanical's]. Leads Ø 0.45, 5.5 mm below the seat; holes 3 × Ø 0.65 (+0.1/0) on P.C.D. Ø 5.08. Datasheet PDF not readable here: pattern, pin order and window guidance **[unverified]** |
 | ALS B18 | front of the button tab, behind a Ø 3 mm chin window | TI OPT3001DNPR (VEML7700 second footprint, DNP) | outside the panel footprint |
 
 Heat sources to keep ≥ 25 mm from the sensor: the S31 module,
@@ -685,8 +694,8 @@ a no-compare dead band.
 - **Q-M5:** closed on paper (18.1 nominal / 17.5 mm worst, §8; RF1
   measures). **Q-M6:** detect pins break first. **Q-M7:** PIR tab depth
   given by mechanical v1.3 (B17); the lens protrusion to the face
-  depends on the PIR part (electronics: lens height ≈ 10.2 mm
-  [unverified]).
+  depends on the PIR part (electronics v0.8j: EKMB1207112 apex 10.9 mm
+  above the board front face, Panasonic DXF ast-ind-250542; §6 B17).
 - **Q-B1 (closed by the slot baseline):** the 60 F store goes through the
   board slot at the current depth; +5 mm depth is the fallback. CH13/CH14
   are assigned in §11a (hw-firmware to confirm, Q-B7).
@@ -700,8 +709,9 @@ a no-compare dead band.
 - **L1–L5 ruled** (lead #3 7639530099, 7639627513 and the option (a)
   first-second ruling); §11 is the operative baseline. L5 under urgent
   TX is ruled and modelled (parts-selection §19.2); P-QB4 confirms.
-- **PIR:** EKMB1303112K (black lens) detection angle unverified (datasheet PDF not
-  retrieved).
+- **PIR:** EKMB1207112 (black, low profile) detection pattern and pin order
+  unverified (datasheet PDF not readable; envelope from the DXF). Thin stock
+  (Newark 38); fallback EKMB1107112 has no authorised stock (parts §29).
 - **Q-E10:** spring-pin length/stroke and break statement.
 - **VA:** the limit is reopened pending transformer ratings (Q-E7
   superseded). Low line: hardware shed and revised guarantee (Q-E22).
