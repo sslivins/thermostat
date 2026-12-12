@@ -202,7 +202,7 @@ def run_checks(T):
     diff = [first_cell(a) for a, b in zip(c12a, p1811) if a != b]
     check("1b register rows byte-identical", not diff and len(c12a) == len(p1811), f"differing: {diff}")
     keys_c = [first_cell(r) for r in c12a]
-    for must in ["H-RS", "H-RS-ST", "H-L5a", "H-L5b", "H-L5c", "H-PFBIO", "O16", "O17", "O19", "O21", "O22"]:
+    for must in ["H-RS", "H-RS-ST", "H-RS-PULSE", "H-L5a", "H-L5b", "H-L5c", "H-PFBIO", "O16", "O17", "O19", "O21", "O22"]:
         check(f"1c register contains {must}", any(must in k for k in keys_c))
 
     # 2. DU/HU tables: unique IDs, counts, identical copies
@@ -330,7 +330,8 @@ def run_checks(T):
     for nm, txt, keys in (("contract §11 fault row", fault, k9 + ["5.908 A²s", "87.0 J", "6.409 A²s"]),
                           ("power R13", r13, k9 + ["87.0 J"]),
                           ("parts §25", p25, k9 + ["5.908 A²s", "6.409 A²s", "105.9", "110.6", "121.2 J", "2.63"]),
-                          ("bench P-RS", prs, ["5.908 A²s", "Q-R9-1", "interrupted-clearing", "64.8 J"]),
+                          ("bench P-RS", prs, ["5.908 A²s", "Q-R9-1", "interrupted-clearing", "64.8 J", "H-RS-PULSE",
+                                                "pulse train (release blocker, H-RS-PULSE): TP-PL1 ≤ 118 °C and T_TCO1 body ≤ 210 °C, and the unit ends safe"]),
                           ("model round9.out.md", model9, ["**64.8 J**", "4.727 A^2 s", "2.773 In", "Q-R9-1", "6.409 A^2 s",
                                                            "5.908 A^2 s", "105.9", "110.6", "121.2 J", "2.63 x"])):
         miss = [k for k in keys if k not in txt]
@@ -455,6 +456,8 @@ def main():
         ("contract fault row HDT 130 °C", plant(T, "contract", "| **Fault protection", "≥ 138 °C − 15 K", "≥ 130 °C − 15 K")),
         ("bench P-RS (g) blocker 125 °C", plant(T, "bench", "| **P-RS**", "TP-PL1 ≤ 118 °C", "TP-PL1 ≤ 125 °C")),
         ("live τ_T ≤ 20 s in the contract fault row", plant(T, "contract", "| **Fault protection", "τ_T ≤ 10 s", "τ_T ≤ 20 s")),
+        ("H-RS-PULSE register key renamed in contract §12a", plant(T, "contract", "| **H-RS-PULSE**", "| **H-RS-PULSE**", "| **H-RS-PLS**")),
+        ("P-RS pulse-train release blocker dropped", plant(T, "bench", "| **P-RS**", "pulse train (release blocker, H-RS-PULSE): TP-PL1 ≤ 118 °C", "pulse train (logged): TP-PL1 ≤ 118 °C")),
         ("contract cumulative bound 46.8 J (model says 64.8 J)", plant(T, "contract", "| **Fault protection", "= 50.9 + 14.0 = 64.8 J", "= 32.9 + 14.0 = 46.8 J")),
         ("model round9 cumulative 94.8 J (docs say 64.8 J)", plant(T, "model9", "**Cumulative bound.**", "= **64.8 J**", "= **94.8 J**")),
         ("live 'proven maximum' fixed-band claim back in the contract fault row",
