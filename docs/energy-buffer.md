@@ -1,8 +1,19 @@
-# Line-draw cap, UI energy buffer and screen sleep (issue #6, electronics) v0.5
+# Line-draw cap, UI energy buffer and screen sleep (issue #6, electronics) v0.6
+
+**v0.6 note (delta round 4).** **parts-selection v0.9b §20 supersedes the
+v0.5 and v0.4 notes below where they conflict.** The degraded-UI rules are
+stated once as **DU1–DU10** (contract §11b) and the hold-up states as
+**HU1–HU12** (contract §11c). New: FW-L5-WAKE (BL_EN and all radio only at
+V_BR ≥ 3.00 V and ≥ 100 ms after branch enable); RX, scan and beacon listen
+count as blocks; re-arm EN gap ≤ 1 ms; zero-store pass = no shed and
+V_BR ≥ 2.70 V (worst legal V_BR 2.808 V; the 3.16 V figure is withdrawn);
+no new call admitted in a degraded session; admission dwell ≥ 400 ms
+(open cell τ 75 ms, reads ≤ 1.04 V). Design point A to degraded entry:
+≥ 310 s at 1.30 W, ≥ 258 s at 1.232 W.
 
 **v0.5 note (delta round 3).** **parts-selection v0.9 §19** supersedes the
 v0.4 note below where they conflict: cell ready **2.420 V / off 2.338 V**
-(admission samples with CHG_INH asserted ≥ 150 ms); in a degraded session
+(admission samples with CHG_INH asserted ≥ 400 ms, v0.6 HU3); in a degraded session
 **UI_CHG_INH** (U100 into BQ25173 /CE) holds the UI-store charger off and
 **FW-L5-RADIO** limits radio activity (blocks ≤ 5 ms or one PPDU ≤ 6 ms, H-L5c; gap ≥ 50 ms, no
 continuous RX); **C_VBR ≥ 470 µF** (1000 µF design) on V_BR; design point A
@@ -16,8 +27,8 @@ document wherever they conflict; §18.1 is the single operative
 baseline.** In particular:
 - cap ≤ 3.25 VA from 1 s; first second ≤ 16 VA (≤ 17 VA with an in-scope
   fault); in-scope single fault ≤ 5.1 VA;
-- set point 1.30 W, only contingency 1.232 W (design point A 265 s;
-  **≥ 258 s with the L5 reserve**);
+- set point 1.30 W, only contingency 1.232 W (design point A **≥ 258 s**
+  to degraded entry at 1.232 W, ≥ 310 s at 1.30 W);
 - V_LL 16.5 V; CHG_INH 17.0 / 17.4 V; cell ready 2.425 V / off 2.335 V (rev 3: 2.420 / 2.338 V);
   BT1 ≥ 7.8 F;
 - **L5 (ruled (a) + (d), §18.7): degraded session = screen awake and
@@ -28,7 +39,7 @@ baseline.** In particular:
   cut-off (a firmware floor; BUF_LOW is unchanged), so the boost bridges a
   shed until the ≤ 20 µs re-arm. The "non-urgent TX deferred" text below
   is withdrawn;
-- charger/boost overlap is allowed by thermal bound (§18.4, 0.68 W [E]; an estimate, see v0.5 note);
+- charger/boost overlap 0.68 W is an estimate [E], not a bound (see v0.5 note);
 - the LMR38020 + L1 row of the heat table below moves to the **front
   under the panel, x +13 … +28, y +35 … +43** (§18.9).
 

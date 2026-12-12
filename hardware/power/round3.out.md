@@ -4,7 +4,7 @@ Calculations, not measurements. Python 3.12.16, 400 steps/cycle, 60 Hz, set poin
 
 ## 1. L5: dynamic UI-branch model, full phase sweep, zero-store entry (finding 2)
 
-Corner: 17.5 VAC EMF / 4.0 ohm, F1 bound 5.20 ohm, R_S +5 %, C_bulk -20 %, 400 steps/cycle, 60 Hz. LL_SHED on the instantaneous bus at the band top **16.6188 V**; a shed latches the branch off for the rest of the run (counted as a failure). Throttle: total buck-output current <= I_CAP,min 351.9 mA x foldback(bus), foldback zero 17.002 V, full 18.002 V, on the bus filtered with tau_f; the branch gets the remainder after REST + radio, following its target with tau_thr (INA186/OPA388/Q90 loop [E, H-L5b]). V_BR node: branch current-limited below 3.3 V, LED driver input 96.8 mW constant power (45 cd/m2, 11.8 mA), charger BQ25173 at I_CHG max 165 mA gated by U95 (on > 3.22 V, off < 3.17 V), boost TPS61021A holds V_BR >= V_SUP,min 2.919 V only when the store is >= V_CUT (else BUF_LOW: boost off). **UI-store charging inhibited for the whole degraded session (UI_CHG_INH, new; round-3 design)** except where a row says otherwise. REST = awake, CHG_INH held, radio idle = 0.652 W. Radio-active blocks (TX, RX or scan, any radio) at the datasheet row current x 3.3 V x 1.10, repeated every 200 ms; first block start swept over 24 points of the 16.67 ms line cycle (200 ms = 12 cycles, so each run has one fixed phase). Measured 1.0-2.2 s.
+Corner: 17.5 VAC EMF / 4.0 ohm, F1 bound 5.20 ohm, R_S +5 %, C_bulk -20 %, 400 steps/cycle, 60 Hz. LL_SHED on the instantaneous bus at the band top **16.6188 V**; a shed latches the branch off for the rest of the run (counted as a failure). Throttle: total buck-output current <= I_CAP,min 351.9 mA x foldback(bus), foldback zero 17.002 V, full 18.002 V, on the bus filtered with tau_f; the branch gets the remainder after REST + radio, following its target with tau_thr (INA186/OPA388/Q90 loop [E, H-L5b]). V_BR node: branch current-limited below 3.3 V, LED driver input 96.8 mW constant power (45 cd/m2, 11.8 mA), charger BQ25173 at I_CHG max 165 mA gated by U95 (on > 3.22 V, off < 3.17 V), boost TPS61021A holds V_BR >= V_SUP,min 2.919 V only when the store is >= V_CUT (else BUF_LOW: boost off). **UI-store charging inhibited for the whole degraded session (UI_CHG_INH, new; round-3 design)** except where a row says otherwise. REST = awake, CHG_INH held, radio idle = 0.652 W. Radio-active blocks (TX, RX or scan, any radio) at the datasheet row current x 3.3 V x 1.10, repeated every 200 ms; first block start swept over 24 points of the 16.67 ms line cycle (200 ms = 12 cycles, so each run has one fixed phase). Simulated 1.0-2.2 s.
 
 Pass at zero store (no reserve) = no shed AND V_BR >= 2.70 V (TPS61169 V_IN min [verify SLVSB66]). With the store >= V_CUT the boost holds V_BR, so pass = no shed.
 
@@ -146,96 +146,96 @@ Trip band with detector error: nominal 1.2 W x (1 +- 10%) +- 0.05 W = 1.030-1.37
 
 ### 2b. Sweep: every R_S current from 0 to the bolted value, per supply (any fault topology: only I_RS rms matters to R_S, the replica and F1)
 
-| Supply | I_RS A | x In | R_S W (hot) | Replica outcome | t_trip from cold s | Body-filtered bound W | F1 alone | After trip: crowbar I rms / x In / F1 gate | R_S after trip |
+| Supply | I_RS A | x In | R_S W (hot) | Replica outcome | t_trip from cold s | Body-filtered bound W | F1 alone | After trip: crowbar I rms / x In / F1 gate | R_S after trip (residual feed) |
 |---|---|---|---|---|---|---|---|---|---|
 | 17.5 VAC / 4.0 ohm | 0.100 | 0.40 | 0.09 | no trip (below band) | - | 0.09 | may not open (< 1.5 In) | - | - |
 | 17.5 VAC / 4.0 ohm | 0.200 | 0.80 | 0.34 | no trip (below band) | - | 0.34 | may not open (< 1.5 In) | - | - |
 | 17.5 VAC / 4.0 ohm | 0.300 | 1.20 | 0.77 | no trip (below band) | - | 0.77 | may not open (< 1.5 In) | - | - |
 | 17.5 VAC / 4.0 ohm | 0.341 | 1.36 | 1.00 | may trip (in band) | - | 1.00 | may not open (< 1.5 In) | 1.48 A / 5.9 / <= 3 s (4 In) | - |
 | 17.5 VAC / 4.0 ohm | 0.400 | 1.60 | 1.38 | may trip (in band) | - | 1.38 | undefined (1.5-2.1 In) | 1.48 A / 5.9 / <= 3 s (4 In) | - |
-| 17.5 VAC / 4.0 ohm | 0.404 | 1.61 | 1.40 | trips | 66.5 | 1.40 | undefined (1.5-2.1 In) | 1.48 A / 5.9 / <= 3 s (4 In) | 0 (bypassed) |
-| 17.5 VAC / 4.0 ohm | 0.450 | 1.80 | 1.74 | trips | 16.2 | 1.40 | undefined (1.5-2.1 In) | 1.48 A / 5.9 / <= 3 s (4 In) | 0 (bypassed) |
-| 17.5 VAC / 4.0 ohm | 0.525 | 2.10 | 2.37 | trips | 8.9 | 1.40 | <= 120 s (2.1 In) | 1.48 A / 5.9 / <= 3 s (4 In) | 0 (bypassed) |
-| 17.5 VAC / 4.0 ohm | 0.600 | 2.40 | 3.10 | trips | 6.0 | 1.40 | <= 120 s (2.1 In) | 1.48 A / 5.9 / <= 3 s (4 In) | 0 (bypassed) |
-| 17.5 VAC / 4.0 ohm | 0.688 | 2.75 | 4.07 | trips | 4.2 | 1.40 | <= 10 s (2.75 In) | 1.48 A / 5.9 / <= 3 s (4 In) | 0 (bypassed) |
-| 17.5 VAC / 4.0 ohm | 0.800 | 3.20 | 5.51 | trips | 2.9 | 1.40 | <= 10 s (2.75 In) | 1.48 A / 5.9 / <= 3 s (4 In) | 0 (bypassed) |
-| 17.5 VAC / 4.0 ohm | 1.000 | 4.00 | 8.61 | trips | 1.8 | 1.40 | <= 3 s (4 In) | 1.48 A / 5.9 / <= 3 s (4 In) | 0 (bypassed) |
-| 17.5 VAC / 4.0 ohm | 1.363 (bolted) | 5.45 | 16.00 | trips | 0.9 | 1.40 | <= 3 s (4 In) | 1.48 A / 5.9 / <= 3 s (4 In) | 0 (bypassed) |
+| 17.5 VAC / 4.0 ohm | 0.404 | 1.61 | 1.40 | trips | 66.5 | 1.40 | undefined (1.5-2.1 In) | 1.48 A / 5.9 / <= 3 s (4 In) | residual: round4 1a |
+| 17.5 VAC / 4.0 ohm | 0.450 | 1.80 | 1.74 | trips | 16.2 | 1.40 | undefined (1.5-2.1 In) | 1.48 A / 5.9 / <= 3 s (4 In) | residual: round4 1a |
+| 17.5 VAC / 4.0 ohm | 0.525 | 2.10 | 2.37 | trips | 8.9 | 1.40 | <= 120 s (2.1 In) | 1.48 A / 5.9 / <= 3 s (4 In) | residual: round4 1a |
+| 17.5 VAC / 4.0 ohm | 0.600 | 2.40 | 3.10 | trips | 6.0 | 1.40 | <= 120 s (2.1 In) | 1.48 A / 5.9 / <= 3 s (4 In) | residual: round4 1a |
+| 17.5 VAC / 4.0 ohm | 0.688 | 2.75 | 4.07 | trips | 4.2 | 1.40 | <= 10 s (2.75 In) | 1.48 A / 5.9 / <= 3 s (4 In) | residual: round4 1a |
+| 17.5 VAC / 4.0 ohm | 0.800 | 3.20 | 5.51 | trips | 2.9 | 1.40 | <= 10 s (2.75 In) | 1.48 A / 5.9 / <= 3 s (4 In) | residual: round4 1a |
+| 17.5 VAC / 4.0 ohm | 1.000 | 4.00 | 8.61 | trips | 1.8 | 1.40 | <= 3 s (4 In) | 1.48 A / 5.9 / <= 3 s (4 In) | residual: round4 1a |
+| 17.5 VAC / 4.0 ohm | 1.363 (bolted) | 5.45 | 16.00 | trips | 0.9 | 1.40 | <= 3 s (4 In) | 1.48 A / 5.9 / <= 3 s (4 In) | residual: round4 1a |
 | 20.0 VAC / 0.5 ohm | 0.100 | 0.40 | 0.09 | no trip (below band) | - | 0.09 | may not open (< 1.5 In) | - | - |
 | 20.0 VAC / 0.5 ohm | 0.200 | 0.80 | 0.34 | no trip (below band) | - | 0.34 | may not open (< 1.5 In) | - | - |
 | 20.0 VAC / 0.5 ohm | 0.300 | 1.20 | 0.77 | no trip (below band) | - | 0.77 | may not open (< 1.5 In) | - | - |
 | 20.0 VAC / 0.5 ohm | 0.341 | 1.36 | 1.00 | may trip (in band) | - | 1.00 | may not open (< 1.5 In) | 9.15 A / 36.6 / <= 0.300 s (10 In) | - |
 | 20.0 VAC / 0.5 ohm | 0.400 | 1.60 | 1.38 | may trip (in band) | - | 1.38 | undefined (1.5-2.1 In) | 9.15 A / 36.6 / <= 0.300 s (10 In) | - |
-| 20.0 VAC / 0.5 ohm | 0.404 | 1.61 | 1.40 | trips | 66.5 | 1.40 | undefined (1.5-2.1 In) | 9.15 A / 36.6 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 20.0 VAC / 0.5 ohm | 0.450 | 1.80 | 1.74 | trips | 16.2 | 1.40 | undefined (1.5-2.1 In) | 9.15 A / 36.6 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 20.0 VAC / 0.5 ohm | 0.525 | 2.10 | 2.37 | trips | 8.9 | 1.40 | <= 120 s (2.1 In) | 9.15 A / 36.6 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 20.0 VAC / 0.5 ohm | 0.600 | 2.40 | 3.10 | trips | 6.0 | 1.40 | <= 120 s (2.1 In) | 9.15 A / 36.6 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 20.0 VAC / 0.5 ohm | 0.688 | 2.75 | 4.07 | trips | 4.2 | 1.40 | <= 10 s (2.75 In) | 9.15 A / 36.6 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 20.0 VAC / 0.5 ohm | 0.800 | 3.20 | 5.51 | trips | 2.9 | 1.40 | <= 10 s (2.75 In) | 9.15 A / 36.6 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 20.0 VAC / 0.5 ohm | 1.000 | 4.00 | 8.61 | trips | 1.8 | 1.40 | <= 3 s (4 In) | 9.15 A / 36.6 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 20.0 VAC / 0.5 ohm | 1.500 | 6.00 | 19.37 | trips | 0.8 | 1.40 | <= 3 s (4 In) | 9.15 A / 36.6 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 20.0 VAC / 0.5 ohm | 2.000 | 8.00 | 34.44 | trips | 0.4 | 1.40 | <= 3 s (4 In) | 9.15 A / 36.6 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 20.0 VAC / 0.5 ohm | 2.240 (bolted) | 8.96 | 43.21 | trips | 0.3 | 1.40 | <= 3 s (4 In) | 9.15 A / 36.6 / <= 0.300 s (10 In) | 0 (bypassed) |
+| 20.0 VAC / 0.5 ohm | 0.404 | 1.61 | 1.40 | trips | 66.5 | 1.40 | undefined (1.5-2.1 In) | 9.15 A / 36.6 / <= 0.300 s (10 In) | residual: round4 1a |
+| 20.0 VAC / 0.5 ohm | 0.450 | 1.80 | 1.74 | trips | 16.2 | 1.40 | undefined (1.5-2.1 In) | 9.15 A / 36.6 / <= 0.300 s (10 In) | residual: round4 1a |
+| 20.0 VAC / 0.5 ohm | 0.525 | 2.10 | 2.37 | trips | 8.9 | 1.40 | <= 120 s (2.1 In) | 9.15 A / 36.6 / <= 0.300 s (10 In) | residual: round4 1a |
+| 20.0 VAC / 0.5 ohm | 0.600 | 2.40 | 3.10 | trips | 6.0 | 1.40 | <= 120 s (2.1 In) | 9.15 A / 36.6 / <= 0.300 s (10 In) | residual: round4 1a |
+| 20.0 VAC / 0.5 ohm | 0.688 | 2.75 | 4.07 | trips | 4.2 | 1.40 | <= 10 s (2.75 In) | 9.15 A / 36.6 / <= 0.300 s (10 In) | residual: round4 1a |
+| 20.0 VAC / 0.5 ohm | 0.800 | 3.20 | 5.51 | trips | 2.9 | 1.40 | <= 10 s (2.75 In) | 9.15 A / 36.6 / <= 0.300 s (10 In) | residual: round4 1a |
+| 20.0 VAC / 0.5 ohm | 1.000 | 4.00 | 8.61 | trips | 1.8 | 1.40 | <= 3 s (4 In) | 9.15 A / 36.6 / <= 0.300 s (10 In) | residual: round4 1a |
+| 20.0 VAC / 0.5 ohm | 1.500 | 6.00 | 19.37 | trips | 0.8 | 1.40 | <= 3 s (4 In) | 9.15 A / 36.6 / <= 0.300 s (10 In) | residual: round4 1a |
+| 20.0 VAC / 0.5 ohm | 2.000 | 8.00 | 34.44 | trips | 0.4 | 1.40 | <= 3 s (4 In) | 9.15 A / 36.6 / <= 0.300 s (10 In) | residual: round4 1a |
+| 20.0 VAC / 0.5 ohm | 2.240 (bolted) | 8.96 | 43.21 | trips | 0.3 | 1.40 | <= 3 s (4 In) | 9.15 A / 36.6 / <= 0.300 s (10 In) | residual: round4 1a |
 | 24.0 VAC / 0.5 ohm | 0.100 | 0.40 | 0.09 | no trip (below band) | - | 0.09 | may not open (< 1.5 In) | - | - |
 | 24.0 VAC / 0.5 ohm | 0.200 | 0.80 | 0.34 | no trip (below band) | - | 0.34 | may not open (< 1.5 In) | - | - |
 | 24.0 VAC / 0.5 ohm | 0.300 | 1.20 | 0.77 | no trip (below band) | - | 0.77 | may not open (< 1.5 In) | - | - |
 | 24.0 VAC / 0.5 ohm | 0.341 | 1.36 | 1.00 | may trip (in band) | - | 1.00 | may not open (< 1.5 In) | 11.33 A / 45.3 / <= 0.300 s (10 In) | - |
 | 24.0 VAC / 0.5 ohm | 0.400 | 1.60 | 1.38 | may trip (in band) | - | 1.38 | undefined (1.5-2.1 In) | 11.33 A / 45.3 / <= 0.300 s (10 In) | - |
-| 24.0 VAC / 0.5 ohm | 0.404 | 1.61 | 1.40 | trips | 66.5 | 1.40 | undefined (1.5-2.1 In) | 11.33 A / 45.3 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 24.0 VAC / 0.5 ohm | 0.450 | 1.80 | 1.74 | trips | 16.2 | 1.40 | undefined (1.5-2.1 In) | 11.33 A / 45.3 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 24.0 VAC / 0.5 ohm | 0.525 | 2.10 | 2.37 | trips | 8.9 | 1.40 | <= 120 s (2.1 In) | 11.33 A / 45.3 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 24.0 VAC / 0.5 ohm | 0.600 | 2.40 | 3.10 | trips | 6.0 | 1.40 | <= 120 s (2.1 In) | 11.33 A / 45.3 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 24.0 VAC / 0.5 ohm | 0.688 | 2.75 | 4.07 | trips | 4.2 | 1.40 | <= 10 s (2.75 In) | 11.33 A / 45.3 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 24.0 VAC / 0.5 ohm | 0.800 | 3.20 | 5.51 | trips | 2.9 | 1.40 | <= 10 s (2.75 In) | 11.33 A / 45.3 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 24.0 VAC / 0.5 ohm | 1.000 | 4.00 | 8.61 | trips | 1.8 | 1.40 | <= 3 s (4 In) | 11.33 A / 45.3 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 24.0 VAC / 0.5 ohm | 1.500 | 6.00 | 19.37 | trips | 0.8 | 1.40 | <= 3 s (4 In) | 11.33 A / 45.3 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 24.0 VAC / 0.5 ohm | 2.000 | 8.00 | 34.44 | trips | 0.4 | 1.40 | <= 3 s (4 In) | 11.33 A / 45.3 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 24.0 VAC / 0.5 ohm | 2.723 (bolted) | 10.89 | 63.82 | trips | 0.2 | 1.40 | <= 0.300 s (10 In) | 11.33 A / 45.3 / <= 0.300 s (10 In) | 0 (bypassed) |
+| 24.0 VAC / 0.5 ohm | 0.404 | 1.61 | 1.40 | trips | 66.5 | 1.40 | undefined (1.5-2.1 In) | 11.33 A / 45.3 / <= 0.300 s (10 In) | residual: round4 1a |
+| 24.0 VAC / 0.5 ohm | 0.450 | 1.80 | 1.74 | trips | 16.2 | 1.40 | undefined (1.5-2.1 In) | 11.33 A / 45.3 / <= 0.300 s (10 In) | residual: round4 1a |
+| 24.0 VAC / 0.5 ohm | 0.525 | 2.10 | 2.37 | trips | 8.9 | 1.40 | <= 120 s (2.1 In) | 11.33 A / 45.3 / <= 0.300 s (10 In) | residual: round4 1a |
+| 24.0 VAC / 0.5 ohm | 0.600 | 2.40 | 3.10 | trips | 6.0 | 1.40 | <= 120 s (2.1 In) | 11.33 A / 45.3 / <= 0.300 s (10 In) | residual: round4 1a |
+| 24.0 VAC / 0.5 ohm | 0.688 | 2.75 | 4.07 | trips | 4.2 | 1.40 | <= 10 s (2.75 In) | 11.33 A / 45.3 / <= 0.300 s (10 In) | residual: round4 1a |
+| 24.0 VAC / 0.5 ohm | 0.800 | 3.20 | 5.51 | trips | 2.9 | 1.40 | <= 10 s (2.75 In) | 11.33 A / 45.3 / <= 0.300 s (10 In) | residual: round4 1a |
+| 24.0 VAC / 0.5 ohm | 1.000 | 4.00 | 8.61 | trips | 1.8 | 1.40 | <= 3 s (4 In) | 11.33 A / 45.3 / <= 0.300 s (10 In) | residual: round4 1a |
+| 24.0 VAC / 0.5 ohm | 1.500 | 6.00 | 19.37 | trips | 0.8 | 1.40 | <= 3 s (4 In) | 11.33 A / 45.3 / <= 0.300 s (10 In) | residual: round4 1a |
+| 24.0 VAC / 0.5 ohm | 2.000 | 8.00 | 34.44 | trips | 0.4 | 1.40 | <= 3 s (4 In) | 11.33 A / 45.3 / <= 0.300 s (10 In) | residual: round4 1a |
+| 24.0 VAC / 0.5 ohm | 2.723 (bolted) | 10.89 | 63.82 | trips | 0.2 | 1.40 | <= 0.300 s (10 In) | 11.33 A / 45.3 / <= 0.300 s (10 In) | residual: round4 1a |
 | 26.4 VAC / 0.5 ohm | 0.100 | 0.40 | 0.09 | no trip (below band) | - | 0.09 | may not open (< 1.5 In) | - | - |
 | 26.4 VAC / 0.5 ohm | 0.200 | 0.80 | 0.34 | no trip (below band) | - | 0.34 | may not open (< 1.5 In) | - | - |
 | 26.4 VAC / 0.5 ohm | 0.300 | 1.20 | 0.77 | no trip (below band) | - | 0.77 | may not open (< 1.5 In) | - | - |
 | 26.4 VAC / 0.5 ohm | 0.341 | 1.36 | 1.00 | may trip (in band) | - | 1.00 | may not open (< 1.5 In) | 12.64 A / 50.6 / <= 0.300 s (10 In) | - |
 | 26.4 VAC / 0.5 ohm | 0.400 | 1.60 | 1.38 | may trip (in band) | - | 1.38 | undefined (1.5-2.1 In) | 12.64 A / 50.6 / <= 0.300 s (10 In) | - |
-| 26.4 VAC / 0.5 ohm | 0.404 | 1.61 | 1.40 | trips | 66.5 | 1.40 | undefined (1.5-2.1 In) | 12.64 A / 50.6 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 26.4 VAC / 0.5 ohm | 0.450 | 1.80 | 1.74 | trips | 16.2 | 1.40 | undefined (1.5-2.1 In) | 12.64 A / 50.6 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 26.4 VAC / 0.5 ohm | 0.525 | 2.10 | 2.37 | trips | 8.9 | 1.40 | <= 120 s (2.1 In) | 12.64 A / 50.6 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 26.4 VAC / 0.5 ohm | 0.600 | 2.40 | 3.10 | trips | 6.0 | 1.40 | <= 120 s (2.1 In) | 12.64 A / 50.6 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 26.4 VAC / 0.5 ohm | 0.688 | 2.75 | 4.07 | trips | 4.2 | 1.40 | <= 10 s (2.75 In) | 12.64 A / 50.6 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 26.4 VAC / 0.5 ohm | 0.800 | 3.20 | 5.51 | trips | 2.9 | 1.40 | <= 10 s (2.75 In) | 12.64 A / 50.6 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 26.4 VAC / 0.5 ohm | 1.000 | 4.00 | 8.61 | trips | 1.8 | 1.40 | <= 3 s (4 In) | 12.64 A / 50.6 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 26.4 VAC / 0.5 ohm | 1.500 | 6.00 | 19.37 | trips | 0.8 | 1.40 | <= 3 s (4 In) | 12.64 A / 50.6 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 26.4 VAC / 0.5 ohm | 2.000 | 8.00 | 34.44 | trips | 0.4 | 1.40 | <= 3 s (4 In) | 12.64 A / 50.6 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 26.4 VAC / 0.5 ohm | 3.012 (bolted) | 12.05 | 78.11 | trips | 0.2 | 1.40 | <= 0.300 s (10 In) | 12.64 A / 50.6 / <= 0.300 s (10 In) | 0 (bypassed) |
+| 26.4 VAC / 0.5 ohm | 0.404 | 1.61 | 1.40 | trips | 66.5 | 1.40 | undefined (1.5-2.1 In) | 12.64 A / 50.6 / <= 0.300 s (10 In) | residual: round4 1a |
+| 26.4 VAC / 0.5 ohm | 0.450 | 1.80 | 1.74 | trips | 16.2 | 1.40 | undefined (1.5-2.1 In) | 12.64 A / 50.6 / <= 0.300 s (10 In) | residual: round4 1a |
+| 26.4 VAC / 0.5 ohm | 0.525 | 2.10 | 2.37 | trips | 8.9 | 1.40 | <= 120 s (2.1 In) | 12.64 A / 50.6 / <= 0.300 s (10 In) | residual: round4 1a |
+| 26.4 VAC / 0.5 ohm | 0.600 | 2.40 | 3.10 | trips | 6.0 | 1.40 | <= 120 s (2.1 In) | 12.64 A / 50.6 / <= 0.300 s (10 In) | residual: round4 1a |
+| 26.4 VAC / 0.5 ohm | 0.688 | 2.75 | 4.07 | trips | 4.2 | 1.40 | <= 10 s (2.75 In) | 12.64 A / 50.6 / <= 0.300 s (10 In) | residual: round4 1a |
+| 26.4 VAC / 0.5 ohm | 0.800 | 3.20 | 5.51 | trips | 2.9 | 1.40 | <= 10 s (2.75 In) | 12.64 A / 50.6 / <= 0.300 s (10 In) | residual: round4 1a |
+| 26.4 VAC / 0.5 ohm | 1.000 | 4.00 | 8.61 | trips | 1.8 | 1.40 | <= 3 s (4 In) | 12.64 A / 50.6 / <= 0.300 s (10 In) | residual: round4 1a |
+| 26.4 VAC / 0.5 ohm | 1.500 | 6.00 | 19.37 | trips | 0.8 | 1.40 | <= 3 s (4 In) | 12.64 A / 50.6 / <= 0.300 s (10 In) | residual: round4 1a |
+| 26.4 VAC / 0.5 ohm | 2.000 | 8.00 | 34.44 | trips | 0.4 | 1.40 | <= 3 s (4 In) | 12.64 A / 50.6 / <= 0.300 s (10 In) | residual: round4 1a |
+| 26.4 VAC / 0.5 ohm | 3.012 (bolted) | 12.05 | 78.11 | trips | 0.2 | 1.40 | <= 0.300 s (10 In) | 12.64 A / 50.6 / <= 0.300 s (10 In) | residual: round4 1a |
 | 30.0 VAC / 0.5 ohm | 0.100 | 0.40 | 0.09 | no trip (below band) | - | 0.09 | may not open (< 1.5 In) | - | - |
 | 30.0 VAC / 0.5 ohm | 0.200 | 0.80 | 0.34 | no trip (below band) | - | 0.34 | may not open (< 1.5 In) | - | - |
 | 30.0 VAC / 0.5 ohm | 0.300 | 1.20 | 0.77 | no trip (below band) | - | 0.77 | may not open (< 1.5 In) | - | - |
 | 30.0 VAC / 0.5 ohm | 0.341 | 1.36 | 1.00 | may trip (in band) | - | 1.00 | may not open (< 1.5 In) | 14.60 A / 58.4 / <= 0.300 s (10 In) | - |
 | 30.0 VAC / 0.5 ohm | 0.400 | 1.60 | 1.38 | may trip (in band) | - | 1.38 | undefined (1.5-2.1 In) | 14.60 A / 58.4 / <= 0.300 s (10 In) | - |
-| 30.0 VAC / 0.5 ohm | 0.404 | 1.61 | 1.40 | trips | 66.5 | 1.40 | undefined (1.5-2.1 In) | 14.60 A / 58.4 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 30.0 VAC / 0.5 ohm | 0.450 | 1.80 | 1.74 | trips | 16.2 | 1.40 | undefined (1.5-2.1 In) | 14.60 A / 58.4 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 30.0 VAC / 0.5 ohm | 0.525 | 2.10 | 2.37 | trips | 8.9 | 1.40 | <= 120 s (2.1 In) | 14.60 A / 58.4 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 30.0 VAC / 0.5 ohm | 0.600 | 2.40 | 3.10 | trips | 6.0 | 1.40 | <= 120 s (2.1 In) | 14.60 A / 58.4 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 30.0 VAC / 0.5 ohm | 0.688 | 2.75 | 4.07 | trips | 4.2 | 1.40 | <= 10 s (2.75 In) | 14.60 A / 58.4 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 30.0 VAC / 0.5 ohm | 0.800 | 3.20 | 5.51 | trips | 2.9 | 1.40 | <= 10 s (2.75 In) | 14.60 A / 58.4 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 30.0 VAC / 0.5 ohm | 1.000 | 4.00 | 8.61 | trips | 1.8 | 1.40 | <= 3 s (4 In) | 14.60 A / 58.4 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 30.0 VAC / 0.5 ohm | 1.500 | 6.00 | 19.37 | trips | 0.8 | 1.40 | <= 3 s (4 In) | 14.60 A / 58.4 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 30.0 VAC / 0.5 ohm | 2.000 | 8.00 | 34.44 | trips | 0.4 | 1.40 | <= 3 s (4 In) | 14.60 A / 58.4 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 30.0 VAC / 0.5 ohm | 3.446 (bolted) | 13.78 | 102.25 | trips | 0.1 | 1.40 | <= 0.300 s (10 In) | 14.60 A / 58.4 / <= 0.300 s (10 In) | 0 (bypassed) |
+| 30.0 VAC / 0.5 ohm | 0.404 | 1.61 | 1.40 | trips | 66.5 | 1.40 | undefined (1.5-2.1 In) | 14.60 A / 58.4 / <= 0.300 s (10 In) | residual: round4 1a |
+| 30.0 VAC / 0.5 ohm | 0.450 | 1.80 | 1.74 | trips | 16.2 | 1.40 | undefined (1.5-2.1 In) | 14.60 A / 58.4 / <= 0.300 s (10 In) | residual: round4 1a |
+| 30.0 VAC / 0.5 ohm | 0.525 | 2.10 | 2.37 | trips | 8.9 | 1.40 | <= 120 s (2.1 In) | 14.60 A / 58.4 / <= 0.300 s (10 In) | residual: round4 1a |
+| 30.0 VAC / 0.5 ohm | 0.600 | 2.40 | 3.10 | trips | 6.0 | 1.40 | <= 120 s (2.1 In) | 14.60 A / 58.4 / <= 0.300 s (10 In) | residual: round4 1a |
+| 30.0 VAC / 0.5 ohm | 0.688 | 2.75 | 4.07 | trips | 4.2 | 1.40 | <= 10 s (2.75 In) | 14.60 A / 58.4 / <= 0.300 s (10 In) | residual: round4 1a |
+| 30.0 VAC / 0.5 ohm | 0.800 | 3.20 | 5.51 | trips | 2.9 | 1.40 | <= 10 s (2.75 In) | 14.60 A / 58.4 / <= 0.300 s (10 In) | residual: round4 1a |
+| 30.0 VAC / 0.5 ohm | 1.000 | 4.00 | 8.61 | trips | 1.8 | 1.40 | <= 3 s (4 In) | 14.60 A / 58.4 / <= 0.300 s (10 In) | residual: round4 1a |
+| 30.0 VAC / 0.5 ohm | 1.500 | 6.00 | 19.37 | trips | 0.8 | 1.40 | <= 3 s (4 In) | 14.60 A / 58.4 / <= 0.300 s (10 In) | residual: round4 1a |
+| 30.0 VAC / 0.5 ohm | 2.000 | 8.00 | 34.44 | trips | 0.4 | 1.40 | <= 3 s (4 In) | 14.60 A / 58.4 / <= 0.300 s (10 In) | residual: round4 1a |
+| 30.0 VAC / 0.5 ohm | 3.446 (bolted) | 13.78 | 102.25 | trips | 0.1 | 1.40 | <= 0.300 s (10 In) | 14.60 A / 58.4 / <= 0.300 s (10 In) | residual: round4 1a |
 | 33.0 VAC / 0.5 ohm | 0.100 | 0.40 | 0.09 | no trip (below band) | - | 0.09 | may not open (< 1.5 In) | - | - |
 | 33.0 VAC / 0.5 ohm | 0.200 | 0.80 | 0.34 | no trip (below band) | - | 0.34 | may not open (< 1.5 In) | - | - |
 | 33.0 VAC / 0.5 ohm | 0.300 | 1.20 | 0.77 | no trip (below band) | - | 0.77 | may not open (< 1.5 In) | - | - |
 | 33.0 VAC / 0.5 ohm | 0.341 | 1.36 | 1.00 | may trip (in band) | - | 1.00 | may not open (< 1.5 In) | 16.23 A / 64.9 / <= 0.300 s (10 In) | - |
 | 33.0 VAC / 0.5 ohm | 0.400 | 1.60 | 1.38 | may trip (in band) | - | 1.38 | undefined (1.5-2.1 In) | 16.23 A / 64.9 / <= 0.300 s (10 In) | - |
-| 33.0 VAC / 0.5 ohm | 0.404 | 1.61 | 1.40 | trips | 66.5 | 1.40 | undefined (1.5-2.1 In) | 16.23 A / 64.9 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 33.0 VAC / 0.5 ohm | 0.450 | 1.80 | 1.74 | trips | 16.2 | 1.40 | undefined (1.5-2.1 In) | 16.23 A / 64.9 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 33.0 VAC / 0.5 ohm | 0.525 | 2.10 | 2.37 | trips | 8.9 | 1.40 | <= 120 s (2.1 In) | 16.23 A / 64.9 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 33.0 VAC / 0.5 ohm | 0.600 | 2.40 | 3.10 | trips | 6.0 | 1.40 | <= 120 s (2.1 In) | 16.23 A / 64.9 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 33.0 VAC / 0.5 ohm | 0.688 | 2.75 | 4.07 | trips | 4.2 | 1.40 | <= 10 s (2.75 In) | 16.23 A / 64.9 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 33.0 VAC / 0.5 ohm | 0.800 | 3.20 | 5.51 | trips | 2.9 | 1.40 | <= 10 s (2.75 In) | 16.23 A / 64.9 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 33.0 VAC / 0.5 ohm | 1.000 | 4.00 | 8.61 | trips | 1.8 | 1.40 | <= 3 s (4 In) | 16.23 A / 64.9 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 33.0 VAC / 0.5 ohm | 1.500 | 6.00 | 19.37 | trips | 0.8 | 1.40 | <= 3 s (4 In) | 16.23 A / 64.9 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 33.0 VAC / 0.5 ohm | 2.000 | 8.00 | 34.44 | trips | 0.4 | 1.40 | <= 3 s (4 In) | 16.23 A / 64.9 / <= 0.300 s (10 In) | 0 (bypassed) |
-| 33.0 VAC / 0.5 ohm | 3.808 (bolted) | 15.23 | 124.84 | trips | 0.1 | 1.40 | <= 0.300 s (10 In) | 16.23 A / 64.9 / <= 0.300 s (10 In) | 0 (bypassed) |
+| 33.0 VAC / 0.5 ohm | 0.404 | 1.61 | 1.40 | trips | 66.5 | 1.40 | undefined (1.5-2.1 In) | 16.23 A / 64.9 / <= 0.300 s (10 In) | residual: round4 1a |
+| 33.0 VAC / 0.5 ohm | 0.450 | 1.80 | 1.74 | trips | 16.2 | 1.40 | undefined (1.5-2.1 In) | 16.23 A / 64.9 / <= 0.300 s (10 In) | residual: round4 1a |
+| 33.0 VAC / 0.5 ohm | 0.525 | 2.10 | 2.37 | trips | 8.9 | 1.40 | <= 120 s (2.1 In) | 16.23 A / 64.9 / <= 0.300 s (10 In) | residual: round4 1a |
+| 33.0 VAC / 0.5 ohm | 0.600 | 2.40 | 3.10 | trips | 6.0 | 1.40 | <= 120 s (2.1 In) | 16.23 A / 64.9 / <= 0.300 s (10 In) | residual: round4 1a |
+| 33.0 VAC / 0.5 ohm | 0.688 | 2.75 | 4.07 | trips | 4.2 | 1.40 | <= 10 s (2.75 In) | 16.23 A / 64.9 / <= 0.300 s (10 In) | residual: round4 1a |
+| 33.0 VAC / 0.5 ohm | 0.800 | 3.20 | 5.51 | trips | 2.9 | 1.40 | <= 10 s (2.75 In) | 16.23 A / 64.9 / <= 0.300 s (10 In) | residual: round4 1a |
+| 33.0 VAC / 0.5 ohm | 1.000 | 4.00 | 8.61 | trips | 1.8 | 1.40 | <= 3 s (4 In) | 16.23 A / 64.9 / <= 0.300 s (10 In) | residual: round4 1a |
+| 33.0 VAC / 0.5 ohm | 1.500 | 6.00 | 19.37 | trips | 0.8 | 1.40 | <= 3 s (4 In) | 16.23 A / 64.9 / <= 0.300 s (10 In) | residual: round4 1a |
+| 33.0 VAC / 0.5 ohm | 2.000 | 8.00 | 34.44 | trips | 0.4 | 1.40 | <= 3 s (4 In) | 16.23 A / 64.9 / <= 0.300 s (10 In) | residual: round4 1a |
+| 33.0 VAC / 0.5 ohm | 3.808 (bolted) | 15.23 | 124.84 | trips | 0.1 | 1.40 | <= 0.300 s (10 In) | 16.23 A / 64.9 / <= 0.300 s (10 In) | residual: round4 1a |
 
 t_trip diverges as P_RS -> 1.4 W+ (and is undefined inside the band); no finite time or energy bound is claimed there. The bound in that region is the thermal one: body-filtered power <= 1.4 W. Above it the replica trips, the crowbar removes R_S from the loop and F1 clears at the crowbar current.
 

@@ -112,7 +112,7 @@ def section1():
           f"the store is >= V_CUT (else BUF_LOW: boost off). **UI-store charging inhibited for the whole degraded session (UI_CHG_INH, new; round-3 design)** except where a row says otherwise. REST = awake, CHG_INH held, radio idle = {REST_DEG:.3f} W. "
           "Radio-active blocks (TX, RX or scan, any radio) at the datasheet row current x 3.3 V x 1.10, repeated every "
           f"200 ms; first block start swept over {NPH} points of the 16.67 ms line cycle (200 ms = 12 cycles, so each "
-          "run has one fixed phase). Measured 1.0-2.2 s.\n")
+          "run has one fixed phase). Simulated 1.0-2.2 s.\n")
     print("Pass at zero store (no reserve) = no shed AND V_BR >= 2.70 V (TPS61169 V_IN min [verify SLVSB66]). With the "
           "store >= V_CUT the boost holds V_BR, so pass = no shed.\n")
     VB = (("bus-side (VBUCK max)", B.VBUCK_MAX), ("LED-side (VBUCK min)", B.VBUCK_MIN))
@@ -256,7 +256,7 @@ def section2():
           f"inside the specified {P_TRIP[0]}-{P_TRIP[2]} W band (so {P_TRIP[2]} W is the bound with errors).\n")
     print("### 2b. Sweep: every R_S current from 0 to the bolted value, per supply (any fault topology: only I_RS rms matters "
           "to R_S, the replica and F1)\n")
-    print("| Supply | I_RS A | x In | R_S W (hot) | Replica outcome | t_trip from cold s | Body-filtered bound W | F1 alone | After trip: crowbar I rms / x In / F1 gate | R_S after trip |\n|---|---|---|---|---|---|---|---|---|---|")
+    print("| Supply | I_RS A | x In | R_S W (hot) | Replica outcome | t_trip from cold s | Body-filtered bound W | F1 alone | After trip: crowbar I rms / x In / F1 gate | R_S after trip (residual feed) |\n|---|---|---|---|---|---|---|---|---|---|")
     for v, rs in SUP3:
         ib = bolted_rs(v, rs, 0.0)
         icb, _ = cb_current(v, rs, W.RF_MAX if v == 17.5 else W.RF_TYP, V_FIRE)
@@ -273,7 +273,7 @@ def section2():
             m, g = W.fst_gate(I)
             after = f"{icb:.2f} A / {gm:.1f} / {gg}" if out != "no trip (below band)" else "-"
             print(f"| {v} VAC / {rs} ohm | {I:.3f}{' (bolted)' if I == ib else ''} | {m:.2f} | {p:.2f} | {out} | {tt} | "
-                  f"{bound:.2f} | {g} | {after} | {'0 (bypassed)' if out == 'trips' else '-'} |")
+                  f"{bound:.2f} | {g} | {after} | {'residual: round4 1a' if out == 'trips' else '-'} |")
     print("\nt_trip diverges as P_RS -> 1.4 W+ (and is undefined inside the band); no finite time or energy bound is "
           "claimed there. The bound in that region is the thermal one: body-filtered power <= 1.4 W. Above it the "
           "replica trips, the crowbar removes R_S from the loop and F1 clears at the crowbar current.\n")
