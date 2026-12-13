@@ -29,6 +29,8 @@ HERE = os.path.dirname(os.path.abspath(__file__)) if "__file__" in dir() else os
 if not os.path.exists(os.path.join(HERE, "params", "base.csv")):
     HERE = os.environ.get("MECH_DIR", os.getcwd())
 OUT = os.path.join(HERE, "out")
+sys.path.insert(0, HERE)
+import id_fx as idfx  # noqa: E402  futuristic ID directions D1-D4 (id_variant 4..7)
 EPS_VOL = 1e-3  # mm^3; solids sharing faces give ~0 common volume
 
 SHEET = "Params"
@@ -417,6 +419,8 @@ def apply_id(doc, parts, v):
     k = int(round(v["id_variant"]))
     if k == 0:
         return {}
+    if k >= 4:
+        return idfx.apply_fx(doc, parts, v, globals())
     V = App.Vector
     h, d, wall = v["face"] / 2, v["depth"], v["body_wall"]
     hi = v["inner"] / 2
@@ -602,7 +606,7 @@ def checks(parts, v):
         z0 = v["z_mb1"] + hn
         col = Part.makeBox(0.2, 0.2, v["depth"] + 2, App.Vector(v["rad_x"] - 0.1, v["rad_y"] - 0.1, -1))
         cb_ = parts["Body"].Shape.common(col).BoundBox
-        isD = v["id_variant"] >= 2.5  # D: render-only glass pocket over the chin; window not designed (info)
+        isD = 2.5 <= v["id_variant"] < 3.5  # D: render-only glass pocket over the chin; window not designed (info)
         rule("W1F window thickness on the radar axis, CAD (mm)" + (" [D: glass pocket, info]" if isD else ""),
              cb_.ZMax - cb_.ZMin, f"= {v['rad_win_t']} +/- 0.02",
              isD or abs(cb_.ZMax - cb_.ZMin - v["rad_win_t"]) < 0.02, "CAD-check")
@@ -650,7 +654,8 @@ def checks(parts, v):
             dm = min(dm, math.hypot(dx, dy))
         rule(f"nearest face opening to the radar axis (mm; keep-out radius {kr})", dm, f">= {kr}", dm >= kr, "CAD-check")
         # display window bottom edge (incl. the C 45 deg window chamfer at the face) vs the keep-out circle top
-        wb = v["panel_cy"] + v["aa_dy"] - v["window_h"] / 2 - (v["id_win_c"] if 1.5 <= v["id_variant"] < 2.5 else 0)
+        wb = v["panel_cy"] + v["aa_dy"] - v["window_h"] / 2 - (v["id_win_c"] if 1.5 <= v["id_variant"] < 2.5 else
+                                                               v["fx_win_c"] if idfx.is_fx(v) else 0)
         rule("display window edge at the face to the keep-out circle (mm)", wb - (v["rad_y"] + kr), ">= 0.3",
              wb - (v["rad_y"] + kr) >= 0.3, "calculated")
         if v["id_variant"] >= 1.5:
@@ -676,7 +681,9 @@ def checks(parts, v):
             and ab.YMin <= v["rad_y"] - v["rad_pkg_y"] / 2 - 3
         rule(f"ABS-P covers the A121 footprint + 5 mm in x, + 3 mm below (x {ab.XMin:.1f}..{ab.XMax:.1f}, y {ab.YMin:.1f}..{ab.YMax:.1f}); bbox area mm2",
              ab.XLength * ab.YLength, "covers", cov, "calculated")
-    if v["id_variant"] >= 1.5:
+    if idfx.is_fx(v):
+        idfx.fx_checks(parts, v, res)
+    if 1.5 <= v["id_variant"] < 3.5:
         # F3: variant C edge treatment vs the O31 walls near the can and the plate corners
         rule("C: top-front corner wall normal to the 45 deg chamfer, inner corner to chamfer (mm)",
              (v["body_wall"] + v["front_t"] + v["optd_front_pad_t"] - v["id_front_c"]) / math.sqrt(2),
@@ -996,6 +1003,8 @@ def drawings(cand, parts, v, outdir, rev):
     vis, hid = project_edges(Part.makeCompound([parts["Body"].Shape, parts["Panel"].Shape]), "iso")
     for p in vis: s.poly(p, "v")
     files.append(("assembled_iso", s))
+    if idfx.is_fx(v):
+        files += idfx.fx_drawings(cand, parts, v, globals())
 
     out = []
     for name, svg in files:

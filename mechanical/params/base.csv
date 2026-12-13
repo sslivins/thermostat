@@ -154,6 +154,18 @@ id_reveal,0.2,mm,calculated,v1.9 C (F3): rear reveal inset; O31 keeps walls with
 id_reveal_h,1.5,mm,proposal,v1.9 C: rear reveal height from the wall
 id_glass,107.0,mm,proposal,v1.9 D: bonded cover lens size (square; render only)
 id_glass_t,1.1,mm,proposal,v1.9 D: cover lens thickness (render only)
+fx_win_c,0.6,mm,proposal,FX (ux-id-futuristic v1.0): window step chamfer at the face; D1/D4 0 (hairline seam) and D2/D3 0.6 as C
+fx_slot_c,0.3,mm,proposal,FX: chin slot and ALS face chamfer; D1/D4 0 (hairline slots) and D2/D3 0.3 as C
+fx_uc_in,3.0,mm,proposal,FX D2: rear undercut inset per side (UX spec 3.0; Q-FX4: the 2.2 skirt cannot survive more than 1.0)
+fx_uc_h,3.0,mm,proposal,FX D2: rear undercut height from the wall (UX spec 3.0; antenna flex starts at z 3.2)
+fx_facet_w,3.0,mm,proposal,FX D3: top/left/right facet width in the face plane
+fx_facet_a,30,deg,proposal,FX D3: facet angle from the face plane (UX 30; print fallback 45)
+fx_corner_leg,6.0,mm,proposal,FX D3: corner facet leg on the face plane (before the edge facets)
+fx_corner_d,6.0,mm,proposal,FX D3: depth at which the corner facet runs out on the corner edge (45 deg+ for face-down print)
+fx_facet_wall,2.0,mm,design,FX D3: plastic kept normal to each facet by inner fills (O31 2.0 near the can; >= FDM 1.2 elsewhere)
+fx_fill_clr,0.5,mm,design,FX D3: inner facet fills stay this far in front of the main-board front face (z_mb1)
+fx_band_z0,12,mm,proposal,FX D4: side band bottom z (colour change only; above the antenna flex top 11.5)
+fx_band_z1,26,mm,proposal,FX D4: side band top z (colour change only)
 rs_shield_t,0.5,mm,design,v1.4 O28: aluminium shield thickness (flush in a recess of the same depth in the top-wall inner face)
 rs_shield_x0,4.5,mm,design,v1.4 O28: shield x min (1 mm past the R_S/TCO1 pad envelope)
 rs_shield_x1,31.5,mm,design,v1.4 O28: shield x max
