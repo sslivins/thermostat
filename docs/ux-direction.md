@@ -450,6 +450,16 @@ verified until P-RAD2 passes**.
   - Nothing beyond 1.5 m: the front/back budget is built on 1.5 m.
   - Nothing below 0.4 m is needed, because someone that close is already
     reaching for the glass.
+- **Path F fallback (H-CR3-ISO; Q-R16) [UX recommendation].** This
+  applies only if P-RAD2 Path N misses the rear/through-wall target.
+  - First apply **F-R**: the range floor goes to **0.5 m**, and nothing
+    nearer wakes the screen. It adds no latency.
+  - Add **F-C** (confirmed approach, T_c ≤ 0.30 s) only if the T1–T6
+    rerun still shows a rear wake with F-R. It is never used alone.
+  - Lit ≤ 0.8 s after crossing 1.5 m holds in both cases. With F-C it
+    has no margin.
+  - Someone already inside 0.5 m wakes the screen by touch. That is a
+    rare case, and the screen was never meant to light for them first.
 - **Approach branch:** the nearest target moves in by ≥ 0.3 m within 2 s.
   - Wake decision ≤ 0.5 s after the person crosses 1.5 m (P-RAD2 limit).
   - Decision to lit ≤ 300 ms p95, the same path as touch from dark
@@ -721,7 +731,7 @@ or behind a tap). Every word maps to a control-spec v12.4 value in §8:
 | **… state unknown** | Terminal sense can't be trusted; every earlier word is withdrawn | `? Heat output state unknown` |
 | **Power interrupted** | 24 V reference gone (`no_ac`): no terminal reads as off or calling; heat and fan may be riding through. HA and Diagnostics (the screen is dark) | `Power interrupted` |
 | **Setup in progress** | Commissioning; firmware makes no call except a check step | `⚙ Setup in progress · thermostat calls stopped` |
-| **Starting up** | First frame after every boot, before the start-up wait; on Mercer Island heat may then wait up to 5 min for the cooling rest time (§4.11) | `Starting up`, `◔ Starting up · heat resumes shortly` |
+| **Starting up** | First frame after every boot, before the start-up wait. The backlight can't light until **0.47–1.18 s after power-up** (display-branch over-current soft start). Until then the screen stays dark, with no splash expected. The first lit frame is `Starting up`, never a stale, garbage or white frame. A touch before first light is ignored, with no state change; on Mercer Island heat may then wait up to 5 min for the cooling rest time (§4.11) | `Starting up`, `◔ Starting up · heat resumes shortly` |
 | **Thermostat not responding** | The control snapshot is ≥ 5 s old; setpoint controls hidden | `? Thermostat not responding` |
 
 Display rules:
