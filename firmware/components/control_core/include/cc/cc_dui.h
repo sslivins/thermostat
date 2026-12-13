@@ -15,11 +15,15 @@
  *   committed history. Every block that can share a sliding 200 ms window
  *   with the candidate is counted in full (conservative on airtime, exact on
  *   the block count and spacing).
- * - Re-arm (DU8, FW-L5-REARM; contract v0.8m CR-1, hw/g2a-parts @ 7602bb0):
- *   a BL_EN low pulse once every CH1 V_bus sample (FW-VBUS-BURST) has stayed
- *   above CC_V_BUS_REARM (16.90 V) continuously for 100 ms, with LL_SHED set;
- *   LL_SHED read back at the next poll, and a SHED still set (or unread)
- *   restarts the 100 ms qualification (a retry of the same shed).
+ * - Re-arm (DU8, FW-L5-REARM; contract v0.8m CR-1 with r1-r3, frozen at
+ *   hw/g2a-parts @ a171309): a BL_EN pulse once every CH1 V_bus sample
+ *   (FW-VBUS-BURST) has stayed above CC_V_BUS_REARM (16.90 V) continuously
+ *   for 100 ms while SHED is (possibly) set; LL_SHED read back at the next
+ *   poll, and a SHED still set (or unread) restarts the 100 ms qualification
+ *   (r1: one retry, then a persistent shed). r2: T_BL_MAX 800 ms from
+ *   detection ends a backlight-on shed. r3: a 15 ms poll watchdog drives
+ *   BL_EN low on a missed, invalid or stale status poll; SHED is never
+ *   declared clear without a valid fresh read-back.
  */
 #ifndef CC_DUI_H
 #define CC_DUI_H
@@ -66,9 +70,14 @@ typedef int64_t cc_us_t;
  * backlight on; then a persistent shed, with attempts at most once per 1 s */
 #define CC_REARM_N_R 1
 #define CC_REARM_PERSIST_MS 1000
-/* DU8 v0.8m-r2 (hw/g2a-parts @ 791a50a): absolute backlight-on deadline from
- * shed detection (the first poll reading LL_SHED = 1) */
+/* DU8 v0.8m-r2 (hw/g2a-parts @ 791a50a, frozen in r3 @ a171309): absolute
+ * backlight-on deadline from shed detection (the first valid fresh poll
+ * reading LL_SHED = 1) */
 #define CC_T_BL_MAX_MS 800
+/* DU8 v0.8m-r3 (hw/g2a-parts @ a171309): poll watchdog. Every valid 165
+ * status poll re-arms it for 15 ms (Q-FW-54); no valid poll for > 15 ms
+ * drives BL_EN low (fail-dark). */
+#define CC_POLL_WD_MS 15
 /* DU8: the pulse within 150 ms of the end of the 100 ms qualification (the
  * v0.8m per-shed sum 43 + 80 + 100 + 150 = 373 ms adds them in sequence) */
 #define CC_REARM_DEADLINE_MS 150
@@ -147,11 +156,16 @@ typedef struct {
   unsigned late;     /* pulses issued more than CC_REARM_DEADLINE_MS after their qualification end */
   cc_ms_t last_pulse;
   cc_ms_t att_ref;     /* persistent attempts: the 1 s counts from here (last pulse, or the T_BL_MAX entry) */
-  cc_ms_t shed_since;  /* v0.8m-r2: shed detection; CC_NEVER: no shed or persistent */
+  cc_ms_t shed_since;  /* r2: detection of the backlight-on shed; CC_NEVER: none (no shed, dark or persistent) */
+  cc_ms_t last_ok;     /* r3: the latest valid status poll (arms the poll watchdog); CC_NEVER: disarmed */
   unsigned shed_retries; /* retries in the current shed (v0.8m-r1: at most CC_REARM_N_R) */
+  bool shed_active;  /* r3: SHED is (possibly) set: detected, or a watchdog expiry. Cleared only by a valid
+                      * fresh read-back of SHED = 0 */
   bool persist;      /* persistent shed (v0.8m-r1): UI_SHED_PERSIST to HA, the screen sleeps */
-  bool bl_en;        /* the BL_EN level between pulses: false only in a persistent shed */
+  bool bl_en;        /* the BL_EN level between pulses: false in a persistent shed and after a watchdog expiry */
   unsigned persist_events; /* persistent sheds entered (each an HA UI_SHED_PERSIST report) */
+  unsigned deadlines;  /* r2: backlight-on sheds ended by T_BL_MAX */
+  unsigned wd_events;  /* r3: poll-watchdog expiries (BL_EN driven low, no pulse) */
 } cc_rearm_t;
 void cc_rearm_init(cc_rearm_t *a);
 /* One 10 ms poll (control-spec.md §4 DU8). v_new: a CH1 sample arrived since
@@ -171,14 +185,45 @@ void cc_rearm_init(cc_rearm_t *a);
  *   previous pulse, and bl_en returns true only on a read-back of SHED = 0.
  * - v0.8m-r2: T_BL_MAX (CC_T_BL_MAX_MS) from shed detection (the first poll
  *   with a valid LL_SHED = 1), not extended by qualification restarts or the
- *   retry. At the first poll at or after it, the pending read-back is taken
- *   first; unless it showed SHED = 0, no pulse and the persistent shed is
- *   entered (bl_en false, UI_SHED_PERSIST), its first attempt >= 1 s later.
+ *   retry. At the deadline no new pulse: BL_EN low and the persistent path
+ *   (bl_en false, UI_SHED_PERSIST, first attempt >= 1 s later), unless the
+ *   latest read-back is valid, fresh, after the last pulse and SHED = 0. A
+ *   poll at the deadline takes its read-back first (0 ms old); the deadline
+ *   timer (cc_rearm_deadline_tick) counts a pending read-back as SHED = 1.
+ * - v0.8m-r3: SHED is never declared clear without a valid fresh read-back:
+ *   once detected (or after a watchdog expiry) only the post-pulse read-back
+ *   of SHED = 0 clears it; a SHED = 0 at any other poll does not, and the
+ *   attempts continue whatever the polls read.
+ * - v0.8m-r3 poll watchdog: a valid poll (st_ok) re-arms it; a poll more
+ *   than CC_POLL_WD_MS after the last valid one applies the expiry first
+ *   (backstop for a late ISR). Expiry: BL_EN low, no pulse, SHED possibly
+ *   set, a pending read-back counts as SHED = 1, the qualification restarts.
+ *   BL_EN returns only by qualification, pulse (BL_EN high) and a valid fresh
+ *   read-back of SHED = 0; a read-back still 1 (or unread) after an expiry
+ *   enters the persistent path (firmware's choice, control-spec.md §4 DU8).
  * Returns true when the board issues the pulse at this poll: a BL_EN low
- * pulse when bl_en, a BL_EN high pulse in a persistent shed (<= 20 us; EN gap
+ * pulse when bl_en, a BL_EN high pulse otherwise (<= 20 us; EN gap
  * <= 1 ms). A pulse more than CC_REARM_DEADLINE_MS after the
  * qualification end (run start + CC_REARM_LL_MS) is still issued (SHED stays set otherwise) but counted late (HA log). */
 bool cc_rearm_step(cc_rearm_t *a, cc_ms_t now, bool v_new, bool v_valid, float v_min, bool st_ok, bool shed);
+/* r3 poll-watchdog ISR hook (pure logic). The board port runs a hardware
+ * timer (IRAM ISR) re-armed for CC_POLL_WD_MS at every valid poll (due time
+ * cc_rearm_wd_due). The ISR calls this under the same lock as cc_rearm_step
+ * and, when it returns true, drives the BL_EN GPIO low in the ISR itself (no
+ * task hop, no pulse). Returns true when it expired (now >= the last valid
+ * poll + CC_POLL_WD_MS). */
+bool cc_rearm_wd_isr(cc_rearm_t *a, cc_ms_t now);
+cc_ms_t cc_rearm_wd_due(const cc_rearm_t *a); /* CC_NEVER: disarmed */
+/* r2 deadline timer hook: the board arms a one-shot at cc_rearm_deadline_due
+ * so the deadline does not wait for the next poll. Returns true when it ended
+ * the backlight-on shed (BL_EN low, persistent path). */
+bool cc_rearm_deadline_tick(cc_rearm_t *a, cc_ms_t now);
+cc_ms_t cc_rearm_deadline_due(const cc_rearm_t *a); /* CC_NEVER: no backlight-on shed */
+/* The BL_EN level DU8 allows (the board drives BL_EN = DU5 bl_en AND this):
+ * bl_en, and a valid status poll seen since reset or the last watchdog
+ * expiry. Before the first valid poll the watchdog cannot be armed, so BL_EN
+ * stays low (firmware's choice, control-spec.md §4 DU8-WD, Q-FW-62). */
+bool cc_rearm_bl_en(const cc_rearm_t *a);
 
 #ifdef __cplusplus
 }

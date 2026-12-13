@@ -4,6 +4,7 @@
  * firmware/docs/control-spec.md §4. Pure host tests of cc_dui.
  */
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "cc/cc_dui.h"
@@ -276,11 +277,21 @@ static void test_du8_rearm(void) {
   TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 0, 80, 1, true, VHI, true, true, NULL));
   TEST_ASSERT_FALSE(cc_rearm_step(&a, 90, true, false, VHI, true, true));
   TEST_ASSERT_EQUAL_INT64(200, du8_run(&a, 100, 200, 1, true, VHI, true, true, NULL));
-  /* no SHED (or no status) -> no pulse */
+  /* no SHED (or no status) -> no pulse; one invalid poll inside the 15 ms
+   * watchdog (110), then a valid one at 115 detects SHED and pulses */
   cc_rearm_init(&a);
   TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 0, 100, 1, true, VHI, true, false, NULL));
   TEST_ASSERT_FALSE(cc_rearm_step(&a, 110, true, true, VHI, false, true));
-  TEST_ASSERT_TRUE(cc_rearm_step(&a, 120, true, true, VHI, true, true));
+  TEST_ASSERT_TRUE(cc_rearm_step(&a, 115, true, true, VHI, true, true));
+  TEST_ASSERT_EQUAL_UINT(0, a.wd_events);
+  /* a shed in progress, qualified: an invalid poll (100) never pulses; the
+   * next valid poll (105, exactly +15 ms) does */
+  cc_rearm_init(&a);
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 0, 90, 10, true, VHI, true, true, NULL));
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 100, true, true, VHI, false, true));
+  TEST_ASSERT_TRUE(cc_rearm_step(&a, 105, false, true, VHI, true, true));
+  TEST_ASSERT_EQUAL_UINT(1, a.pulses);
+  TEST_ASSERT_EQUAL_UINT(0, a.wd_events);
 }
 
 /* the read-back: SHED = 0 ends it (no retry); a failed read is never taken
@@ -298,13 +309,22 @@ static void test_du8_readback(void) {
    * (the run continued) is pulsed at once */
   TEST_ASSERT_EQUAL_INT64(410, du8_run(&a, 410, 410, 1, true, VHI, true, true, NULL));
   TEST_ASSERT_EQUAL_UINT(2, a.pulses);
-  /* failed read-back */
+  /* failed read-back: a retry; with no valid poll since 100 the watchdog
+   * (v0.8m-r3) expires at the next poll (120): BL_EN low, qualification
+   * restarted there; the dark attempt at 220, read-back 0 raises BL_EN */
   cc_rearm_init(&a);
   TEST_ASSERT_EQUAL_INT64(100, du8_run(&a, 0, 100, 1, true, VHI, true, true, NULL));
   TEST_ASSERT_FALSE(cc_rearm_step(&a, 110, true, true, VHI, false, false));
   TEST_ASSERT_EQUAL_UINT(1, a.retries);
-  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 120, 200, 1, true, VHI, true, true, NULL));
-  TEST_ASSERT_EQUAL_INT64(210, du8_run(&a, 210, 210, 1, true, VHI, true, true, NULL)); /* 110 + 100 */
+  TEST_ASSERT_TRUE(a.bl_en);
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 120, true, true, VHI, true, true));
+  TEST_ASSERT_EQUAL_UINT(1, a.wd_events);
+  TEST_ASSERT_FALSE(a.bl_en);
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 130, 210, 1, true, VHI, true, true, NULL));
+  TEST_ASSERT_EQUAL_INT64(220, du8_run(&a, 220, 220, 1, true, VHI, true, true, NULL)); /* 120 + 100 */
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 230, true, true, VHI, true, false));
+  TEST_ASSERT_TRUE(a.bl_en);
+  TEST_ASSERT_FALSE(a.persist);
 }
 
 /* CC_V_BUS_REARM 16.90 V, strict; 16.85 V (CC_V_BUS_ABOVE_LL) does not re-arm */
@@ -321,9 +341,16 @@ static void test_du8_threshold_strict(void) {
   TEST_ASSERT_EQUAL_UINT(0, a.late);
 }
 
+/* status polls every 10 ms from t0 to t1 with no new CH1 sample (they keep
+ * the v0.8m-r3 poll watchdog fed); asserts none pulses */
+static void du8_idle(cc_rearm_t *a, cc_ms_t t0, cc_ms_t t1, bool shed) {
+  for (cc_ms_t t = t0; t <= t1; t += 10) TEST_ASSERT_FALSE(cc_rearm_step(a, t, false, true, VHI, true, shed));
+}
+
 /* FW-VBUS-BURST cadence: one burst per 100 ms window qualifies when the
  * 100 ms is bracketed by samples; a gap over 115 ms restarts; no sample
- * after the first never qualifies */
+ * after the first never qualifies. Sample gaps are filled with status polls
+ * (no sample) so the poll watchdog stays fed. */
 static void test_du8_burst_cadence(void) {
   cc_rearm_t a;
   cc_rearm_init(&a);
@@ -338,31 +365,40 @@ static void test_du8_burst_cadence(void) {
   /* a 120 ms gap restarts at the next sample */
   cc_rearm_init(&a);
   TEST_ASSERT_FALSE(cc_rearm_step(&a, 0, true, true, VHI, true, true));
+  du8_idle(&a, 10, 110, true);
   TEST_ASSERT_FALSE(cc_rearm_step(&a, 120, true, true, VHI, true, true));
   TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 130, 210, 0, true, VHI, true, true, NULL));
   TEST_ASSERT_TRUE(cc_rearm_step(&a, 220, true, true, VHI, true, true));
   /* the gap is seen without a new sample, too (115 ok, 116 not) */
   cc_rearm_init(&a);
   TEST_ASSERT_FALSE(cc_rearm_step(&a, 0, true, true, VHI, true, true));
+  du8_idle(&a, 10, 110, true);
   TEST_ASSERT_FALSE(cc_rearm_step(&a, 116, false, true, VHI, true, true));
   TEST_ASSERT_FALSE(cc_rearm_step(&a, 117, true, true, VHI, true, true));
+  du8_idle(&a, 127, 207, true);
   TEST_ASSERT_FALSE(cc_rearm_step(&a, 216, true, true, VHI, true, true));
   TEST_ASSERT_TRUE(cc_rearm_step(&a, 217, true, true, VHI, true, true));
   cc_rearm_init(&a);
   TEST_ASSERT_FALSE(cc_rearm_step(&a, 0, true, true, VHI, true, true));
+  du8_idle(&a, 10, 110, true);
   TEST_ASSERT_TRUE(cc_rearm_step(&a, 115, true, true, VHI, true, true));
   cc_rearm_init(&a);
   TEST_ASSERT_FALSE(cc_rearm_step(&a, 0, true, true, VHI, true, true));
+  du8_idle(&a, 10, 110, true);
   TEST_ASSERT_FALSE(cc_rearm_step(&a, 116, true, true, VHI, true, true)); /* restarts at 116 */
+  du8_idle(&a, 126, 206, true);
   TEST_ASSERT_FALSE(cc_rearm_step(&a, 215, true, true, VHI, true, true));
   /* a stale run: samples to 100, then SHED appears at a poll with no new
    * sample; up to 115 ms after the last sample it still counts */
   cc_rearm_init(&a);
   TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 0, 100, 1, true, VHI, true, false, NULL));
+  du8_idle(&a, 110, 210, false);
   TEST_ASSERT_TRUE(cc_rearm_step(&a, 215, false, true, VHI, true, true));
   cc_rearm_init(&a);
   TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 0, 100, 1, true, VHI, true, false, NULL));
+  du8_idle(&a, 110, 210, false);
   TEST_ASSERT_FALSE(cc_rearm_step(&a, 216, false, true, VHI, true, true));
+  TEST_ASSERT_EQUAL_UINT(0, a.wd_events);
 }
 
 /* v0.8m-r1: SHED still set after the one retry -> persistent shed: BL_EN
@@ -391,13 +427,18 @@ static void test_du8_r1_persistent_shed(void) {
   /* a valid SHED = 0 that is not a read-back does not raise BL_EN */
   TEST_ASSERT_FALSE(cc_rearm_step(&a, 1230, true, true, VHI, true, false));
   TEST_ASSERT_FALSE(a.bl_en);
-  /* an unreadable read-back keeps it dark */
+  /* an unreadable read-back keeps it dark; with no valid poll since the 2210
+   * pulse the watchdog expires at 2230 (no change to the dark persistent
+   * shed; the qualification restarts there) */
   TEST_ASSERT_EQUAL_INT64(2210, du8_run(&a, 1240, 2210, 1, true, VHI, true, true, NULL));
   TEST_ASSERT_FALSE(cc_rearm_step(&a, 2220, true, true, VHI, false, false));
   TEST_ASSERT_TRUE(a.persist);
   TEST_ASSERT_FALSE(a.bl_en);
+  TEST_ASSERT_EQUAL_UINT(0, a.wd_events);
   /* read-back SHED = 0 -> BL_EN raised */
   TEST_ASSERT_EQUAL_INT64(3210, du8_run(&a, 2230, 3210, 1, true, VHI, true, true, NULL));
+  TEST_ASSERT_EQUAL_UINT(1, a.wd_events);
+  TEST_ASSERT_EQUAL_UINT(1, a.persist_events);
   TEST_ASSERT_FALSE(cc_rearm_step(&a, 3220, true, true, VHI, true, false));
   TEST_ASSERT_FALSE(a.persist);
   TEST_ASSERT_TRUE(a.bl_en);
@@ -427,17 +468,40 @@ static void test_du8_r1_retry_budget(void) {
   TEST_ASSERT_FALSE(cc_rearm_step(&a, 1030, true, true, VHI, true, false));
   TEST_ASSERT_FALSE(a.persist);
   TEST_ASSERT_TRUE(a.bl_en);
-  /* unreadable read-backs: attempt + retry -> persistent */
+  /* unreadable read-backs, polls every 5 ms so the valid poll after each one
+   * keeps the 15 ms watchdog fed: attempt + retry -> persistent */
+  cc_rearm_init(&a);
+  cc_ms_t p[2] = {CC_NEVER, CC_NEVER};
+  int np = 0;
+  for (cc_ms_t t = 0; t <= 215; t += 5) {
+    const bool unread = t == 105 || t == 210;
+    if (cc_rearm_step(&a, t, true, true, VHI, !unread, true) && np < 2) p[np++] = t;
+    if (t == 105) TEST_ASSERT_FALSE(a.persist);
+  }
+  TEST_ASSERT_EQUAL_INT(2, np);
+  TEST_ASSERT_EQUAL_INT64(100, p[0]);
+  TEST_ASSERT_EQUAL_INT64(205, p[1]); /* qualification restarted at 105 */
+  TEST_ASSERT_TRUE(a.persist);
+  TEST_ASSERT_FALSE(a.bl_en);
+  TEST_ASSERT_EQUAL_UINT(0, a.wd_events);
+  TEST_ASSERT_EQUAL_UINT(2, a.retries);
+  /* 10 ms polls: the unreadable read-back at 110 is followed by the watchdog
+   * at 120 (no valid poll since 100): BL_EN low, a dark attempt at 220, and
+   * its read-back still set (230) -> persistent */
   cc_rearm_init(&a);
   TEST_ASSERT_EQUAL_INT64(100, du8_run(&a, 0, 100, 1, true, VHI, true, true, NULL));
   TEST_ASSERT_FALSE(cc_rearm_step(&a, 110, true, true, VHI, false, false));
   TEST_ASSERT_FALSE(a.persist);
-  TEST_ASSERT_EQUAL_INT64(210, du8_run(&a, 120, 210, 1, true, VHI, true, true, NULL));
-  TEST_ASSERT_FALSE(cc_rearm_step(&a, 220, true, true, VHI, false, false));
+  TEST_ASSERT_EQUAL_INT64(220, du8_run(&a, 120, 220, 1, true, VHI, true, true, NULL));
+  TEST_ASSERT_EQUAL_UINT(1, a.wd_events);
+  TEST_ASSERT_FALSE(a.persist);
+  TEST_ASSERT_FALSE(a.bl_en);
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 230, true, true, VHI, true, true));
   TEST_ASSERT_TRUE(a.persist);
   TEST_ASSERT_FALSE(a.bl_en);
+  TEST_ASSERT_EQUAL_UINT(1, a.persist_events);
   /* persistent: V_bus at 16.90 V -> no attempt, even after 1 s */
-  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 230, 1500, 1, true, CC_V_BUS_REARM, true, true, NULL));
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 240, 1500, 1, true, CC_V_BUS_REARM, true, true, NULL));
   TEST_ASSERT_EQUAL_INT64(1610, du8_run(&a, 1510, 1700, 1, true, VHI, true, true, NULL));
 }
 
@@ -497,22 +561,25 @@ static void test_du8_r2_deadline_readback(void) {
    * 790; read-back at 800 still set -> persistent at 800, no pulse at 800 */
   cc_rearm_init(&a);
   TEST_ASSERT_FALSE(cc_rearm_step(&a, 0, true, true, 16.80f, true, true));
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 10, true, true, 16.80f, true, true));
   dark = CC_NEVER;
   TEST_ASSERT_EQUAL_INT64(790, du8_dips(&a, 20, 800, 690, true, &dark));
   TEST_ASSERT_EQUAL_INT64(800, dark);
   TEST_ASSERT_EQUAL_UINT(1, a.pulses);
   TEST_ASSERT_TRUE(a.persist);
-  /* same, read-back SHED = 0 at 800: the shed is over, BL_EN stays high */
+  TEST_ASSERT_EQUAL_UINT(1, a.deadlines);
+  /* same, read-back SHED = 0 at 800 (0 ms old, after the last pulse): the
+   * shed is over, BL_EN stays high */
   cc_rearm_init(&a);
   TEST_ASSERT_FALSE(cc_rearm_step(&a, 0, true, true, 16.80f, true, true));
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 10, true, true, 16.80f, true, true));
   dark = CC_NEVER;
   TEST_ASSERT_EQUAL_INT64(790, du8_dips(&a, 20, 800, 690, false, &dark));
-  TEST_ASSERT_FALSE(cc_rearm_step(&a, 810, true, true, VHI, true, false));
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 810, 2000, 1, true, VHI, true, false, NULL));
   TEST_ASSERT_EQUAL_INT64(CC_NEVER, dark);
   TEST_ASSERT_FALSE(a.persist);
   TEST_ASSERT_TRUE(a.bl_en);
-  TEST_ASSERT_FALSE(cc_rearm_step(&a, 2000, true, true, VHI, true, false));
-  TEST_ASSERT_TRUE(a.bl_en);
+  TEST_ASSERT_EQUAL_UINT(0, a.deadlines);
   /* qualification completes after the deadline (run from 730, 830): the
    * first persistent attempt waits 1 s from the entry (1800) */
   cc_rearm_init(&a);
@@ -520,7 +587,8 @@ static void test_du8_r2_deadline_readback(void) {
   TEST_ASSERT_EQUAL_INT64(1800, du8_run(&a, 770, 1900, 1, true, VHI, true, true, NULL));
 }
 
-/* a pulse that cannot be issued within 150 ms of the qualification end * (LL_SHED unreadable) is still issued and counted late */
+/* a pulse that cannot be issued within 150 ms of the qualification end
+ * (LL_SHED unreadable) is still issued and counted late */
 static void test_du8_late_pulse_counted(void) {
   cc_rearm_t a;
   cc_rearm_init(&a);
@@ -532,6 +600,350 @@ static void test_du8_late_pulse_counted(void) {
   TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 0, 240, 1, true, VHI, false, true, NULL));
   TEST_ASSERT_TRUE(cc_rearm_step(&a, 250, true, true, VHI, true, true));
   TEST_ASSERT_EQUAL_UINT(0, a.late);
+}
+
+/* ---- v0.8m-r3 (hw/g2a-parts @ a171309): poll watchdog, fail-dark ---- */
+
+/* the 15 ms watchdog: armed by a valid poll only; the ISR fires at last
+ * valid + 15 ms (114 no, 115 yes); the step backstop at > 15 ms (a poll at
+ * exactly +15 is still valid); an invalid poll does not re-arm it */
+static void test_du8_r3_wd_boundaries(void) {
+  TEST_ASSERT_EQUAL_INT(15, CC_POLL_WD_MS);
+  cc_rearm_t a;
+  cc_rearm_init(&a);
+  /* no BL_EN before the first valid poll (the watchdog cannot be armed) */
+  TEST_ASSERT_FALSE(cc_rearm_bl_en(&a));
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 90, true, true, VHI, false, false));
+  TEST_ASSERT_FALSE(cc_rearm_bl_en(&a));
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, cc_rearm_wd_due(&a));
+  TEST_ASSERT_FALSE(cc_rearm_wd_isr(&a, 1000)); /* disarmed before the first valid poll */
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 100, true, true, VHI, true, false));
+  TEST_ASSERT_TRUE(cc_rearm_bl_en(&a));
+  TEST_ASSERT_EQUAL_INT64(115, cc_rearm_wd_due(&a));
+  TEST_ASSERT_FALSE(cc_rearm_wd_isr(&a, 114));
+  TEST_ASSERT_TRUE(a.bl_en);
+  TEST_ASSERT_TRUE(cc_rearm_wd_isr(&a, 115));
+  TEST_ASSERT_FALSE(a.bl_en);
+  TEST_ASSERT_FALSE(cc_rearm_bl_en(&a));
+  TEST_ASSERT_TRUE(a.shed_active);
+  TEST_ASSERT_FALSE(a.persist); /* fail-dark, not UI_SHED_PERSIST */
+  TEST_ASSERT_EQUAL_UINT(1, a.wd_events);
+  TEST_ASSERT_EQUAL_UINT(0, a.pulses);
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, cc_rearm_wd_due(&a));
+  TEST_ASSERT_FALSE(cc_rearm_wd_isr(&a, 130)); /* disarmed until the next valid poll */
+  TEST_ASSERT_EQUAL_UINT(1, a.wd_events);
+  /* the step backstop */
+  cc_rearm_init(&a);
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 100, true, true, VHI, true, false));
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 115, true, true, VHI, true, false));
+  TEST_ASSERT_EQUAL_UINT(0, a.wd_events);
+  TEST_ASSERT_TRUE(a.bl_en);
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 131, true, true, VHI, true, false));
+  TEST_ASSERT_EQUAL_UINT(1, a.wd_events);
+  TEST_ASSERT_FALSE(a.bl_en);
+  TEST_ASSERT_TRUE(a.shed_active);
+  /* an invalid poll does not re-arm it */
+  cc_rearm_init(&a);
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 100, true, true, VHI, true, false));
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 110, true, true, VHI, false, false));
+  TEST_ASSERT_EQUAL_INT64(115, cc_rearm_wd_due(&a));
+  TEST_ASSERT_TRUE(cc_rearm_wd_isr(&a, 115));
+  TEST_ASSERT_FALSE(a.bl_en);
+}
+
+/* polls every 10 ms with a CH1 sample, until a time; returns the first pulse
+ * and asserts bl_en stays at `bl` throughout */
+static cc_ms_t du8_run_bl(cc_rearm_t *a, cc_ms_t t0, cc_ms_t t1, bool shed, bool bl) {
+  cc_ms_t first = CC_NEVER;
+  for (cc_ms_t t = t0; t <= t1; t += 10) {
+    if (cc_rearm_step(a, t, true, true, VHI, true, shed) && first == CC_NEVER) first = t;
+    TEST_ASSERT_EQUAL(bl, a->bl_en);
+  }
+  return first;
+}
+
+/* P-QB4 missed poll at detection: polls suspended 105-135 (the shed sets at
+ * 105, the last valid poll 100). BL_EN low by the ISR at 115 (<= 16 ms after
+ * the last valid poll), no pulse; SHED is not cleared until qualification +
+ * pulse + a valid fresh read-back of SHED = 0 */
+static void test_du8_r3_missed_poll_detection(void) {
+  cc_rearm_t a;
+  for (int variant = 0; variant < 3; variant++) {
+    /* 0: the shed is real and clears at the pulse; 1: no shed happened (a
+     * spurious miss, polls read 0 throughout); 2: still set after the pulse */
+    cc_rearm_init(&a);
+    TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run_bl(&a, 0, 100, false, true));
+    TEST_ASSERT_FALSE(cc_rearm_wd_isr(&a, 114));
+    TEST_ASSERT_TRUE(cc_rearm_wd_isr(&a, 115));
+    TEST_ASSERT_FALSE(a.bl_en);
+    TEST_ASSERT_EQUAL_UINT(0, a.pulses);
+    /* polls resume at 140 */
+    const bool sh = variant != 1;
+    TEST_ASSERT_EQUAL_INT64(240, du8_run_bl(&a, 140, 240, sh, false)); /* dark attempt, run from 140 */
+    TEST_ASSERT_EQUAL_UINT(0, a.late);
+    TEST_ASSERT_EQUAL_INT64(CC_NEVER, cc_rearm_deadline_due(&a)); /* no backlight-on shed */
+    TEST_ASSERT_FALSE(cc_rearm_step(&a, 250, true, true, VHI, true, variant == 2));
+    if (variant < 2) {
+      TEST_ASSERT_TRUE(a.bl_en);
+      TEST_ASSERT_FALSE(a.shed_active);
+      TEST_ASSERT_FALSE(a.persist);
+      TEST_ASSERT_EQUAL_UINT(0, a.persist_events);
+    } else {
+      /* firmware's choice (control-spec.md §4 DU8): a dark attempt that
+       * fails -> the persistent path, next attempt >= 1 s after the pulse */
+      TEST_ASSERT_FALSE(a.bl_en);
+      TEST_ASSERT_TRUE(a.persist);
+      TEST_ASSERT_EQUAL_UINT(1, a.persist_events);
+      TEST_ASSERT_EQUAL_INT64(1240, du8_run_bl(&a, 260, 1240, true, false));
+    }
+    TEST_ASSERT_EQUAL_UINT(1, a.wd_events);
+  }
+  /* a valid poll reading SHED = 1 that the watchdog already darkened does not
+   * start a backlight-on shed (no deadline while dark) */
+  cc_rearm_init(&a);
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 0, true, true, VHI, true, false));
+  TEST_ASSERT_TRUE(cc_rearm_wd_isr(&a, 15));
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 20, true, true, VHI, true, true));
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, a.shed_since);
+}
+
+/* P-QB4 missed poll at the deadline: polls suspended 30 ms spanning T_BL_MAX
+ * (detection at 0, the qualification stalled by dips). Low at the deadline;
+ * never declared clear by the polls that resume */
+static void test_du8_r3_missed_poll_deadline(void) {
+  cc_rearm_t a;
+  /* the deadline timer first: last valid poll 790, deadline tick at 800, ISR 805 */
+  cc_rearm_init(&a);
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_dips(&a, 0, 790, 3000, true, NULL));
+  TEST_ASSERT_TRUE(a.bl_en);
+  TEST_ASSERT_EQUAL_INT64(800, cc_rearm_deadline_due(&a));
+  TEST_ASSERT_TRUE(cc_rearm_deadline_tick(&a, 800));
+  TEST_ASSERT_FALSE(a.bl_en);
+  TEST_ASSERT_TRUE(a.persist);
+  TEST_ASSERT_TRUE(cc_rearm_wd_isr(&a, 805));
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 820, true, true, VHI, true, false)); /* resumes reading 0 */
+  TEST_ASSERT_FALSE(a.bl_en);
+  TEST_ASSERT_TRUE(a.shed_active);
+  TEST_ASSERT_EQUAL_UINT(1, a.persist_events);
+  TEST_ASSERT_EQUAL_UINT(0, a.pulses);
+  /* the next attempt: 1 s from the entry, a valid fresh read-back of 0 */
+  TEST_ASSERT_EQUAL_INT64(1800, du8_run_bl(&a, 830, 1800, false, false));
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 1810, true, true, VHI, true, false));
+  TEST_ASSERT_TRUE(a.bl_en);
+  /* the ISR first: last valid poll 780, ISR at 795 (dark, the backlight-on
+   * shed is over, no deadline left), polls resume at 810 reading 0 */
+  cc_rearm_init(&a);
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_dips(&a, 0, 780, 3000, true, NULL));
+  TEST_ASSERT_TRUE(cc_rearm_wd_isr(&a, 795));
+  TEST_ASSERT_FALSE(a.bl_en);
+  TEST_ASSERT_FALSE(cc_rearm_deadline_tick(&a, 800));
+  TEST_ASSERT_EQUAL_UINT(0, a.deadlines);
+  TEST_ASSERT_EQUAL_INT64(910, du8_run_bl(&a, 810, 910, false, false));
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 920, true, true, VHI, true, false));
+  TEST_ASSERT_TRUE(a.bl_en);
+  /* a pulse in flight: pulse at 790, its read-back poll (800) missing. The
+   * deadline tick counts the pending read-back as SHED = 1; the polls that
+   * resume (810, reading 0) are not read-backs and do not clear it */
+  cc_rearm_init(&a);
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 0, true, true, 16.80f, true, true));
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 10, true, true, 16.80f, true, true));
+  TEST_ASSERT_EQUAL_INT64(790, du8_dips(&a, 20, 790, 690, true, NULL));
+  TEST_ASSERT_TRUE(a.rb_pending);
+  TEST_ASSERT_FALSE(cc_rearm_deadline_tick(&a, 799));
+  TEST_ASSERT_TRUE(cc_rearm_deadline_tick(&a, 800));
+  TEST_ASSERT_FALSE(a.rb_pending);
+  TEST_ASSERT_EQUAL_UINT(1, a.retries);
+  TEST_ASSERT_TRUE(a.persist);
+  TEST_ASSERT_FALSE(a.bl_en);
+  TEST_ASSERT_EQUAL_UINT(1, a.deadlines);
+  TEST_ASSERT_TRUE(cc_rearm_wd_isr(&a, 805));
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 810, true, true, VHI, true, false));
+  TEST_ASSERT_FALSE(a.bl_en);
+  TEST_ASSERT_TRUE(a.shed_active);
+  TEST_ASSERT_EQUAL_UINT(1, a.persist_events);
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, cc_rearm_deadline_due(&a));
+  TEST_ASSERT_FALSE(cc_rearm_deadline_tick(&a, 900)); /* once */
+  TEST_ASSERT_EQUAL_UINT(1, a.persist_events);
+}
+
+/* P-QB4 missed poll at the read-back: polls suspended 105-135 across the
+ * read-back of the 100 pulse. BL_EN low by the ISR at 115 (the lost
+ * read-back counts as SHED = 1); the poll at 140 reading 0 is not a
+ * read-back: dark until a fresh attempt's read-back of 0 */
+static void test_du8_r3_missed_poll_readback(void) {
+  cc_rearm_t a;
+  cc_rearm_init(&a);
+  TEST_ASSERT_EQUAL_INT64(100, du8_run(&a, 0, 100, 1, true, VHI, true, true, NULL));
+  TEST_ASSERT_TRUE(a.rb_pending);
+  TEST_ASSERT_TRUE(cc_rearm_wd_isr(&a, 115));
+  TEST_ASSERT_FALSE(a.bl_en);
+  TEST_ASSERT_FALSE(a.rb_pending);
+  TEST_ASSERT_EQUAL_UINT(1, a.retries);
+  TEST_ASSERT_EQUAL_UINT(1, a.pulses);
+  TEST_ASSERT_EQUAL_INT64(240, du8_run_bl(&a, 140, 240, false, false));
+  TEST_ASSERT_TRUE(a.shed_active);
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 250, true, true, VHI, true, false));
+  TEST_ASSERT_TRUE(a.bl_en);
+  TEST_ASSERT_FALSE(a.shed_active);
+  TEST_ASSERT_EQUAL_UINT(0, a.persist_events);
+  /* without the ISR (a late timer) the step backstop does the same: the
+   * first poll after the suspension (140, reading 0) is not the read-back */
+  cc_rearm_init(&a);
+  TEST_ASSERT_EQUAL_INT64(100, du8_run(&a, 0, 100, 1, true, VHI, true, true, NULL));
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 140, true, true, VHI, true, false));
+  TEST_ASSERT_FALSE(a.bl_en);
+  TEST_ASSERT_TRUE(a.shed_active);
+  TEST_ASSERT_EQUAL_UINT(1, a.wd_events);
+  TEST_ASSERT_EQUAL_UINT(1, a.retries);
+  /* an unreadable read-back is not a clear either (watchdog still armed from
+   * the pulse poll) */
+  cc_rearm_init(&a);
+  TEST_ASSERT_EQUAL_INT64(100, du8_run(&a, 0, 100, 1, true, VHI, true, true, NULL));
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 110, true, true, VHI, false, false));
+  TEST_ASSERT_TRUE(a.shed_active);
+  TEST_ASSERT_TRUE(cc_rearm_wd_isr(&a, 115));
+  TEST_ASSERT_FALSE(a.bl_en);
+}
+
+/* v0.8m-r3 stalled qualification with the deadline timer: polls at 5 + 10k
+ * (detection at 5), CH1 dips every 60 ms for 3 s; the timer at 805 drives
+ * BL_EN low before the next poll (815); no pulse after the deadline */
+static void test_du8_r3_stalled_deadline_timer(void) {
+  cc_rearm_t a;
+  cc_rearm_init(&a);
+  for (cc_ms_t t = 5; t <= 3005; t += 10) {
+    const cc_ms_t d = cc_rearm_deadline_due(&a);
+    if (d != CC_NEVER && d <= t) {
+      TEST_ASSERT_EQUAL_INT64(805, d);
+      TEST_ASSERT_TRUE(cc_rearm_deadline_tick(&a, d));
+      TEST_ASSERT_FALSE(a.bl_en);
+    }
+    const float v = ((t - 5) % 60 == 0) ? 16.80f : VHI;
+    TEST_ASSERT_FALSE(cc_rearm_step(&a, t, true, true, v, true, true));
+    if (t < 805) TEST_ASSERT_TRUE(a.bl_en);
+  }
+  TEST_ASSERT_FALSE(a.bl_en);
+  TEST_ASSERT_TRUE(a.persist);
+  TEST_ASSERT_EQUAL_UINT(1, a.deadlines);
+  TEST_ASSERT_EQUAL_UINT(1, a.persist_events);
+  TEST_ASSERT_EQUAL_UINT(0, a.pulses);
+  TEST_ASSERT_EQUAL_UINT(0, a.wd_events);
+}
+
+/* v0.8m-r3: SHED is never declared clear without a valid fresh read-back:
+ * detection at 0, then polls read SHED = 0 (not read-backs) while the
+ * qualification is stalled; the backlight-on shed still ends at T_BL_MAX.
+ * With the bus qualified the pulse goes out although the polls read 0 and
+ * the post-pulse read-back of 0 clears it */
+static void test_du8_r3_poll_zero_not_clear(void) {
+  cc_rearm_t a;
+  cc_rearm_init(&a);
+  for (cc_ms_t t = 0; t <= 800; t += 10) {
+    const float v = (t % 60 == 0) ? 16.80f : VHI;
+    TEST_ASSERT_FALSE(cc_rearm_step(&a, t, true, true, v, true, t < 30));
+    TEST_ASSERT_TRUE(a.shed_active);
+    if (t < 800) TEST_ASSERT_EQUAL_INT64(800, cc_rearm_deadline_due(&a));
+  }
+  TEST_ASSERT_FALSE(a.bl_en);
+  TEST_ASSERT_TRUE(a.persist);
+  TEST_ASSERT_EQUAL_UINT(1, a.deadlines);
+  cc_rearm_init(&a);
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 0, true, true, VHI, true, true));
+  TEST_ASSERT_EQUAL_INT64(100, du8_run_bl(&a, 10, 100, false, true));
+  TEST_ASSERT_TRUE(a.shed_active);
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 110, true, true, VHI, true, false));
+  TEST_ASSERT_FALSE(a.shed_active);
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, cc_rearm_deadline_due(&a));
+}
+
+/* property (deterministic LCG): random poll gaps (5-40 ms), invalid polls,
+ * CH1 dips and plant SHED events, with the ISR and the deadline timer fired
+ * at their due times. Invariants (v0.8m-r3): BL_EN / SHED clear rise only
+ * at a valid read-back of 0 no more than 15 ms after the pulse; no
+ * backlight-on shed outlives T_BL_MAX; no pulse at or after the deadline
+ * with the backlight on; BL_EN high implies a valid poll <= 15 ms ago (after
+ * the first valid poll) */
+static uint32_t du8_lcg;
+static uint32_t du8_rand(uint32_t n) {
+  du8_lcg = du8_lcg * 1664525u + 1013904223u;
+  return (du8_lcg >> 8) % n;
+}
+static void du8_check_wake(const cc_rearm_t *a, cc_ms_t now, bool ever_ok) {
+  if (a->shed_since != CC_NEVER) TEST_ASSERT_TRUE(now - a->shed_since < CC_T_BL_MAX_MS);
+  if (a->bl_en && ever_ok) {
+    TEST_ASSERT_TRUE(a->last_ok != CC_NEVER);
+    TEST_ASSERT_TRUE(now - a->last_ok <= CC_POLL_WD_MS);
+  }
+  if (!a->shed_active) TEST_ASSERT_TRUE(a->bl_en && !a->persist);
+}
+static void test_du8_r3_property(void) {
+  unsigned clears = 0, wd = 0, dl = 0, pulses = 0, persists = 0;
+  for (uint32_t seed = 1; seed <= 8; seed++) {
+    du8_lcg = seed * 2654435761u;
+    cc_rearm_t a;
+    cc_rearm_init(&a);
+    bool plant = false, ever_ok = false;
+    cc_ms_t t = 0, stall_until = 0;
+    for (int i = 0; i < 6000; i++) {
+      /* mostly 10 ms polls; some jitter, some missed (16-40 ms gaps) */
+      const uint32_t g = du8_rand(1000);
+      t += g < 880 ? 10 : g < 930 ? 5 : g < 980 ? 15 : g < 990 ? 14 : g < 995 ? 16 : g < 998 ? 20 : 40;
+      /* the timers due before this poll, in time order (a poll at the due
+       * time wins the tie: valid at exactly +15 ms; the step applies the
+       * deadline itself) */
+      for (int ev = 0;; ev++) {
+        /* at most the watchdog and the deadline fire between two polls; a
+         * hook that does not disarm itself must fail here, not hang */
+        TEST_ASSERT_TRUE(ev <= 2);
+        const cc_ms_t w = cc_rearm_wd_due(&a), d = cc_rearm_deadline_due(&a);
+        const cc_ms_t m = w == CC_NEVER ? d : d == CC_NEVER ? w : (w < d ? w : d);
+        if (m == CC_NEVER || m >= t) break;
+        const bool bl0 = a.bl_en, sa0 = a.shed_active;
+        if (m == d) {
+          TEST_ASSERT_TRUE(cc_rearm_deadline_tick(&a, m));
+        } else {
+          TEST_ASSERT_TRUE(cc_rearm_wd_isr(&a, m));
+          wd++;
+        }
+        TEST_ASSERT_FALSE(a.bl_en);
+        TEST_ASSERT_TRUE(a.shed_active);
+        TEST_ASSERT_TRUE(!(!bl0 && a.bl_en) && !(sa0 && !a.shed_active));
+        du8_check_wake(&a, m, ever_ok);
+      }
+      if (du8_rand(1000) < 10) plant = true; /* a shed */
+      if (du8_rand(1000) < 6) stall_until = t + 500 + (cc_ms_t)du8_rand(2500); /* a stalled bus */
+      const bool ok = du8_rand(1000) < 997;
+      const bool vn = du8_rand(100) < 80;
+      const float v = du8_rand(100) < (t < stall_until ? 25u : 1u) ? 16.80f : VHI;
+      const bool bl0 = a.bl_en, sa0 = a.shed_active, rb0 = a.rb_pending;
+      const cc_ms_t p0 = a.last_pulse, d0 = cc_rearm_deadline_due(&a);
+      const bool fire = cc_rearm_step(&a, t, vn, true, v, ok, plant);
+      ever_ok = ever_ok || ok;
+      if ((!bl0 && a.bl_en) || (sa0 && !a.shed_active)) {
+        /* the only clear: a valid, fresh read-back of SHED = 0 */
+        TEST_ASSERT_TRUE(rb0 && ok && !plant);
+        TEST_ASSERT_TRUE(t - p0 <= CC_POLL_WD_MS);
+        clears++;
+      }
+      if (fire) {
+        TEST_ASSERT_TRUE(a.shed_active && ok);
+        if (a.bl_en) TEST_ASSERT_TRUE(d0 == CC_NEVER || t < d0);
+        pulses++;
+        if (du8_rand(100) < 70) plant = false; /* the pulse clears the latch */
+      }
+      du8_check_wake(&a, t, ever_ok);
+    }
+    persists += a.persist_events;
+    dl += a.deadlines;
+  }
+  printf("du8 property: %u clears, %u watchdog, %u deadline, %u pulses, %u persistent\n", clears, wd, dl, pulses,
+         persists);
+  /* the run exercises every path */
+  TEST_ASSERT_TRUE(clears > 50);
+  TEST_ASSERT_TRUE(wd > 50);
+  TEST_ASSERT_TRUE(dl > 5);
+  TEST_ASSERT_TRUE(pulses > 100);
+  TEST_ASSERT_TRUE(persists > 5);
 }
 int main(void) {
   UNITY_BEGIN();
@@ -557,5 +969,12 @@ int main(void) {
   RUN_TEST(test_du8_r1_retry_budget);
   RUN_TEST(test_du8_r2_stalled_qualification);
   RUN_TEST(test_du8_r2_deadline_readback);
+  RUN_TEST(test_du8_r3_wd_boundaries);
+  RUN_TEST(test_du8_r3_missed_poll_detection);
+  RUN_TEST(test_du8_r3_missed_poll_deadline);
+  RUN_TEST(test_du8_r3_missed_poll_readback);
+  RUN_TEST(test_du8_r3_stalled_deadline_timer);
+  RUN_TEST(test_du8_r3_poll_zero_not_clear);
+  RUN_TEST(test_du8_r3_property);
   return UNITY_END();
 }

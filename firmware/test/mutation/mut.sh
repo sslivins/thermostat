@@ -920,42 +920,78 @@ run M_du8_gap_116 killed cc_dui.c 's#> CC_REARM_SAMPLE_GAP_MS) a->run_since = no
 run M_du8_idle_gap_ignored killed cc_dui.c 's#\&\& now - a->last_v > CC_REARM_SAMPLE_GAP_MS) {#\&\& 0) {#' test_dui
 run M_du8_idle_gap_116 killed cc_dui.c 's#\&\& now - a->last_v > CC_REARM_SAMPLE_GAP_MS) {#\&\& now - a->last_v > CC_REARM_SAMPLE_GAP_MS + 1) {#' test_dui
 run M_du8_readback_ignored killed cc_dui.c 's#rearm_restart(a); /. a new qualification#(void)0; /* a new qualification#' test_dui
-run M_du8_rb_fail_clear killed cc_dui.c 's#if (!st_ok || shed) {#if ((!st_ok \&\& 0) || shed) {#' test_dui
+run M_du8_rb_fail_clear killed cc_dui.c 's#if (st_ok \&\& !shed) {#if (!shed) {#' test_dui
 run M_du8_retry_uncounted killed cc_dui.c 's#a->retries++;#(void)0;#' test_dui
 run M_du8_multi_pulse killed cc_dui.c 's#a->rb_pending = true;#(void)0;#' test_dui
 run M_du8_not_bracketed killed cc_dui.c 's#if (a->last_v - a->run_since < CC_REARM_LL_MS)#if (now - a->run_since < CC_REARM_LL_MS)#' test_dui
 run M_du8_early killed cc_dui.c 's#a->run_since < CC_REARM_LL_MS) return false;#a->run_since < CC_REARM_LL_MS - 10) return false;#' test_dui
-run M_du8_no_shed killed cc_dui.c 's#|| !st_ok || !shed) return false;#|| !st_ok || (!shed \&\& 0)) return false;#' test_dui
-run M_du8_st_fail_pulses killed cc_dui.c 's#|| !st_ok || !shed) return false;#|| (!st_ok \&\& 0) || !shed) return false;#' test_dui
+run M_du8_no_shed killed cc_dui.c 's#|| !st_ok || !a->shed_active) return false;#|| !st_ok || (!a->shed_active \&\& 0)) return false;#' test_dui
+run M_du8_st_fail_pulses killed cc_dui.c 's#|| !st_ok || !a->shed_active) return false;#|| (!st_ok \&\& 0) || !a->shed_active) return false;#' test_dui
 run M_du8_late_uncounted killed cc_dui.c 's#CC_REARM_DEADLINE_MS) a->late++;#CC_REARM_DEADLINE_MS) (void)0;#' test_dui
 run M_du8_late_at_250 killed cc_dui.c 's#> CC_REARM_LL_MS + CC_REARM_DEADLINE_MS) a->late++;#>= CC_REARM_LL_MS + CC_REARM_DEADLINE_MS) a->late++;#' test_dui
 run M_du8_late_from_run killed cc_dui.c 's#> CC_REARM_LL_MS + CC_REARM_DEADLINE_MS) a->late++;#> CC_REARM_DEADLINE_MS) a->late++;#' test_dui
 # DU8 v0.8m-r1: N_R = 1 retry per shed, then a persistent shed (BL_EN low,
 # UI_SHED_PERSIST), attempts at most once per 1 s, BL_EN raised only on a read-back of 0
-run M_du8_r1_unlimited killed cc_dui.c 's#\&\& a->shed_retries >= CC_REARM_N_R) {#\&\& 0) {#' test_dui
+run M_du8_r1_unlimited killed cc_dui.c 's#|| a->shed_retries >= CC_REARM_N_R) {#|| 0) {#' test_dui
 run M_du8_r1_two_retries killed cc_dui.c 's#a->shed_retries >= CC_REARM_N_R) {#a->shed_retries > CC_REARM_N_R) {#' test_dui
-run M_du8_r1_no_retry killed cc_dui.c 's#\&\& a->shed_retries >= CC_REARM_N_R) {#\&\& (a->shed_retries >= CC_REARM_N_R || 1)) {#' test_dui
+run M_du8_r1_no_retry killed cc_dui.c 's#|| a->shed_retries >= CC_REARM_N_R) {#|| a->shed_retries >= CC_REARM_N_R || 1) {#' test_dui
 run M_du8_r1_persist_bl_on killed cc_dui.c 's#a->bl_en = false; /. BL_EN low#a->bl_en = true; /* BL_EN low#' test_dui
 run M_du8_r1_unreported killed cc_dui.c 's#a->persist_events++;#(void)0;#' test_dui
-run M_du8_r1_budget_not_reset killed cc_dui.c 's#!shed) a->shed_retries = 0;#!shed) (void)0;#' test_dui
+run M_du8_r1_budget_not_reset killed cc_dui.c 's#^      a->shed_retries = 0;#      (void)0;#' test_dui
 run M_du8_r1_persist_no_rate killed cc_dui.c 's#now - a->att_ref < CC_REARM_PERSIST_MS) return false;#now - a->att_ref < 0) return false;#' test_dui
 run M_du8_r1_persist_rate_le killed cc_dui.c 's#now - a->att_ref < CC_REARM_PERSIST_MS) return false;#now - a->att_ref <= CC_REARM_PERSIST_MS) return false;#' test_dui
 run M_du8_r1_last_pulse_unset killed cc_dui.c 's#  a->att_ref = now; /. the 1 s counts from this pulse#  (void)0; /* the 1 s counts from this pulse#' test_dui
 run M_du8_r1_persist_late killed cc_dui.c 's#} else if (now - a->run_since >#} if (now - a->run_since >#' test_dui
-run M_du8_r1_unqualified killed cc_dui.c 's#if (a->run_since == CC_NEVER || !st_ok || !shed) return false;#if ((a->run_since == CC_NEVER \&\& !a->persist) || !st_ok || !shed) return false;#; s#if (a->last_v - a->run_since < CC_REARM_LL_MS) return false;#if (!a->persist \&\& a->last_v - a->run_since < CC_REARM_LL_MS) return false;#' test_dui
+run M_du8_r1_unqualified killed cc_dui.c 's#if (a->run_since == CC_NEVER || !st_ok || !a->shed_active) return false;#if ((a->run_since == CC_NEVER \&\& !a->persist) || !st_ok || !a->shed_active) return false;#; s#if (a->last_v - a->run_since < CC_REARM_LL_MS) return false;#if (!a->persist \&\& a->last_v - a->run_since < CC_REARM_LL_MS) return false;#' test_dui
 run M_du8_r1_clear_stays_dark killed cc_dui.c 's#    a->bl_en = true;#    a->bl_en = false;#' test_dui
-run M_du8_r1_any_zero_unlatches killed cc_dui.c 's#if (!a->persist \&\& st_ok \&\& !shed) a->shed_retries = 0;#if (st_ok \&\& !shed) { a->shed_retries = 0; a->persist = false; a->bl_en = true; }#' test_dui
+run M_du8_r1_any_zero_unlatches killed cc_dui.c 's#a->last_ok = now; /. r3: re-arms#a->last_ok = now; if (!shed \&\& !a->rb_pending) { a->persist = false; a->bl_en = true; a->shed_active = false; a->shed_since = CC_NEVER; a->shed_retries = 0; } /* r3: re-arms#' test_dui
 # DU8 v0.8m-r2: T_BL_MAX 800 ms from shed detection, not extended by
 # qualification restarts or the retry; pending read-back first; then BL_EN low
 # and the persistent path, its first attempt >= 1 s after the entry
-run M_du8_r2_no_deadline killed cc_dui.c 's#now - a->shed_since >= CC_T_BL_MAX_MS) {#now - a->shed_since >= CC_T_BL_MAX_MS \&\& 0) {#' test_dui
-run M_du8_r2_deadline_gt killed cc_dui.c 's#now - a->shed_since >= CC_T_BL_MAX_MS) {#now - a->shed_since > CC_T_BL_MAX_MS) {#' test_dui
-run M_du8_r2_deadline_plus_poll killed cc_dui.c 's#now - a->shed_since >= CC_T_BL_MAX_MS) {#now - a->shed_since >= CC_T_BL_MAX_MS + 10) {#' test_dui
+run M_du8_r2_no_deadline killed cc_dui.c 's#|| now - a->shed_since < CC_T_BL_MAX_MS) return false;#|| 1) return false;#' test_dui
+run M_du8_r2_deadline_gt killed cc_dui.c 's#now - a->shed_since < CC_T_BL_MAX_MS) return false;#now - a->shed_since <= CC_T_BL_MAX_MS) return false;#' test_dui
+run M_du8_r2_deadline_plus_poll killed cc_dui.c 's#now - a->shed_since < CC_T_BL_MAX_MS) return false;#now - a->shed_since < CC_T_BL_MAX_MS + 10) return false;#' test_dui
 run M_du8_r2_restart_extends killed cc_dui.c 's#^  a->run_since = CC_NEVER;#  a->run_since = CC_NEVER; a->shed_since = CC_NEVER;#' test_dui
-run M_du8_r2_retry_extends killed cc_dui.c 's#      a->retries++;#      a->retries++; a->shed_since = now;#' test_dui
-run M_du8_r2_clear_keeps_deadline killed cc_dui.c 's#!a->persist) a->shed_since = CC_NEVER;#!a->persist) (void)0;#' test_dui
-run M_du8_r2_detect_unread killed cc_dui.c 's#if (st_ok \&\& shed \&\& !a->persist \&\& a->shed_since == CC_NEVER)#if (shed \&\& !a->persist \&\& a->shed_since == CC_NEVER)#' test_dui
+run M_du8_r2_retry_extends killed cc_dui.c 's#^      a->retries++;#      a->retries++; a->shed_since = now;#' test_dui
+run M_du8_r2_clear_keeps_deadline killed cc_dui.c 's#^      a->shed_since = CC_NEVER;#      (void)0;#' test_dui
+run M_du8_r2_detect_unread killed cc_dui.c 's#^  if (st_ok) {#  if (st_ok || shed) {#' test_dui
+run M_du8_r2_detect_resets killed cc_dui.c 's#if (shed \&\& !a->shed_active) {#if (shed) {#' test_dui
 run M_du8_r2_entry_no_spacing killed cc_dui.c 's#a->att_ref = now; /. deadline entry#(void)0; /* deadline entry#' test_dui
+run M_du8_r2_deadline_before_rb killed cc_dui.c 's#^  if (a->rb_pending) {#  deadline_check(a, now);\n  if (a->rb_pending) {#' test_dui
+run M_du8_r2_uncounted killed cc_dui.c 's#a->deadlines++;#(void)0;#' test_dui
+# DU8 v0.8m-r3: 15 ms poll watchdog (ISR hook + step backstop): BL_EN low, no
+# pulse, SHED possibly set, a pending read-back lost (SHED = 1), the
+# qualification restarted; BL_EN back only via qualification + pulse + a
+# valid fresh read-back of 0; the deadline timer counts a pending read-back as
+# SHED = 1; SHED never declared clear without a valid fresh read-back
+run M_du8_r3_isr_late killed cc_dui.c 's#now - a->last_ok < CC_POLL_WD_MS) return false;#now - a->last_ok <= CC_POLL_WD_MS) return false;#' test_dui
+run M_du8_r3_isr_early killed cc_dui.c 's#now - a->last_ok < CC_POLL_WD_MS) return false;#now - a->last_ok < CC_POLL_WD_MS - 1) return false;#' test_dui
+run M_du8_r3_isr_dead killed cc_dui.c 's#now - a->last_ok < CC_POLL_WD_MS) return false;#((void)now, 1)) return false;#' test_dui
+run M_du8_r3_isr_disarmed_fires killed cc_dui.c 's#if (a->last_ok == CC_NEVER || now - a->last_ok < CC_POLL_WD_MS)#if (now - a->last_ok < CC_POLL_WD_MS)#' test_dui
+run M_du8_r3_step_ge killed cc_dui.c 's#now - a->last_ok > CC_POLL_WD_MS) wd_expire(a);#now - a->last_ok >= CC_POLL_WD_MS) wd_expire(a);#' test_dui
+run M_du8_r3_step_no_backstop killed cc_dui.c 's#now - a->last_ok > CC_POLL_WD_MS) wd_expire(a);#0) wd_expire(a);#' test_dui
+run M_du8_r3_step_backstop_late killed cc_dui.c 's#now - a->last_ok > CC_POLL_WD_MS) wd_expire(a);#now - a->last_ok > CC_POLL_WD_MS + 10) wd_expire(a);#' test_dui
+run M_du8_r3_wd_not_rearmed killed cc_dui.c 's#a->last_ok = now; /. r3: re-arms#(void)0; /* r3: re-arms#' test_dui
+run M_du8_r3_invalid_rearms killed cc_dui.c 's#^  deadline_check(a, now);#  if (!st_ok \&\& a->last_ok != CC_NEVER) a->last_ok = now;\n  deadline_check(a, now);#' test_dui
+run M_du8_r3_wd_bl_stays killed cc_dui.c 's#^  a->bl_en = false;$#  (void)0;#' test_dui
+run M_du8_r3_wd_no_shed killed cc_dui.c 's#^  a->shed_active = true;#  (void)0;#' test_dui
+run M_du8_r3_wd_rb_kept killed cc_dui.c 's#rb_lost(a);            /. the read-back is lost#(void)0; /* the read-back is lost#' test_dui
+run M_du8_r3_wd_no_restart killed cc_dui.c 's#rearm_restart(a);         /. a fresh 100 ms#(void)0; /* a fresh 100 ms#' test_dui
+run M_du8_r3_wd_keeps_deadline killed cc_dui.c 's#a->shed_since = CC_NEVER; /. the backlight-on shed#(void)0; /* the backlight-on shed#' test_dui
+run M_du8_r3_wd_stays_armed killed cc_dui.c 's#a->last_ok = CC_NEVER; /. disarmed#(void)0; /* disarmed#' test_dui
+run M_du8_r3_wd_uncounted killed cc_dui.c 's#a->wd_events++;#(void)0;#' test_dui
+run M_du8_r3_wd_sets_persist killed cc_dui.c 's#^  a->shed_active = true;#  a->shed_active = true; a->persist = true;#' test_dui
+run M_du8_r3_deadline_rb_kept killed cc_dui.c 's#rb_lost(a); /. a pending read-back counts#(void)0; /* a pending read-back counts#' test_dui
+run M_du8_r3_deadline_tick_dead killed cc_dui.c 's#{ return deadline_check(a, now); }#{ (void)a; (void)now; return false; }#' test_dui
+run M_du8_r3_wd_due_late killed cc_dui.c 's#a->last_ok + CC_POLL_WD_MS;#a->last_ok + CC_POLL_WD_MS + 1;#' test_dui
+run M_du8_r3_deadline_due_late killed cc_dui.c 's#a->shed_since + CC_T_BL_MAX_MS;#a->shed_since + CC_T_BL_MAX_MS + 10;#' test_dui
+run M_du8_r3_dark_fail_not_persist killed cc_dui.c 's#if (!a->bl_en || a->shed_retries#if (a->shed_retries#' test_dui
+run M_du8_r3_pulse_needs_poll_shed killed cc_dui.c 's#|| !st_ok || !a->shed_active) return false;#|| !st_ok || !shed) return false;#' test_dui
+run M_du8_r3_poll_zero_ends_shed killed cc_dui.c 's#a->last_ok = now; /. r3: re-arms#a->last_ok = now; if (!shed \&\& !a->rb_pending \&\& a->bl_en) { a->shed_active = false; a->shed_since = CC_NEVER; a->shed_retries = 0; } /* r3: re-arms#' test_dui
+run M_du8_r3_clear_keeps_shed killed cc_dui.c 's#^      a->shed_active = false;#      (void)0;#' test_dui
+run M_du8_r3_persist_clear_unlatched killed cc_dui.c 's#^      a->persist = false;#      (void)0;#' test_dui
+run M_du8_r3_deadline_while_dark killed cc_dui.c 's#if (shed \&\& !a->shed_active) {#if (shed \&\& (!a->shed_active || !a->bl_en) \&\& a->shed_since == CC_NEVER \&\& !a->persist) {#' test_dui
+run M_du8_r3_bl_before_first_poll killed cc_dui.c 's#return a->bl_en \&\& a->last_ok != CC_NEVER;#return a->bl_en;#' test_dui
 # ---- core integration of admit / keep (control-spec.md §3.4) ----
 run M_cell_prereq_off killed cc_core.c 's#^      !c->cell_admit) /#      0) /#' test_review3
 run M_cell_keep_stop_off killed cc_core.c 's#if (!c->cell_keep \&\& c->power != CC_POWER_LOST#if (0 \&\& c->power != CC_POWER_LOST#' test_review3
