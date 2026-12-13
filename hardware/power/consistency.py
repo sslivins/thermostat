@@ -712,7 +712,9 @@ def run_checks(T):
           "| RAD4-S8 recovery limit |", "**0 recoveries counted**", "record the expected boot count (current + 1) as the new baseline",
           "the next trigger raises **RADAR_FAULT** to HA", "**full interval from V_bus crossing that measured PF trip to MODE ≤ 0.1 ms**",
           "**Bounded reboot wait (revision 6):**", "NACKs and timeouts at 0x52 are ignored for up to **5.00 s**",
-          "outside a bounded reboot wait", "0x52 polled every 50 ms through each outage", "ACK confirmed still pending", "sets presence to **unknown** (thermostat control unaffected)"]
+          "outside a bounded reboot wait", "0x52 polled every 50 ms through each outage", "**Pending-ACK fixture (revision 7):**",
+          "**held low through the injection; released ≥ 10 ms after the dip ends**", "open-drain pull-down on the companion NRST test pad",
+          "the original edge and its deadline are lost with the reset and are not scored", "the boot count in the first ACK after that boot becomes the baseline", "sets presence to **unknown** (thermostat control unaffected)"]
     miss = [k for k in hw if k not in D3]
     edge = [m.group(0) for m in re.finditer(r"[^\n]{0,40}(no edge requirement|ACK at 0x52 within 50 ms|brownout the latch is clear|MODE rises with V_bus ≥|\*\*two separate points:\*\*|one low → high retry|3 times an hour|\*\*PF → MODE ≤ 0\.1 ms\*\*|PF output falling)[^\n]{0,40}", D3)]
     check("6s CR-3 hardware hold-off, enable latch cleared by BRANCH_ON (no re-arm on DU8 clear), WAKE latch, A121 "
@@ -900,6 +902,8 @@ def main():
         ("CR-3 BUF5-R1 PF interval measured from PF_OK (RC excluded)", plant(T, "cr3doc", "| BUF5-R1 transfer", "**full interval from V_bus crossing that measured PF trip to MODE ≤ 0.1 ms**", "**PF → MODE ≤ 0.1 ms**")),
         ("CR-3 commanded reboot wait unbounded", plant(T, "cr3doc", "| FW-RADAR-EN |", "NACKs and timeouts at 0x52 are ignored for up to **5.00 s**", "NACKs and timeouts at 0x52 are ignored")),
         ("CR-3 RAD4-S7 without polling through the outage", plant(T, "cr3doc", "| RAD4-S7", "0x52 polled every 50 ms through each outage", "0x52 not polled during the outage")),
+        ("CR-3 RAD4-S6 NRST released before the injection (ACK not pending)", plant(T, "cr3doc", "| RAD4-S6", "**held low through the injection; released ≥ 10 ms after the dip ends**", "**released 1 s after the edge**")),
+        ("CR-3 RAD4-S6 S31-reset trials scored from the lost deadline", plant(T, "cr3doc", "| RAD4-S6", "the original edge and its deadline are lost with the reset and are not scored", "the original 5.00 s deadline is scored")),
         ("CR-3 out bench V_bus at MODE 12.97 V (the PF trip)", plant(T, "cr3", "- CR3-VMODE-BENCH-V", "12.69", "12.97")),
         ("CR-2 HU13 (e) without hardware LL_SHED (both copies)",
          plant(plant(T, "contract", "| HU13 |", "or hardware LL_SHED = 1", "or a degraded block"),
