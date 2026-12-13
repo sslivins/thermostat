@@ -25,6 +25,7 @@ Run from the repo root (or with DOCS=<path to docs>):
     python hardware/power/consistency.py > hardware/power/consistency.out.md
 """
 import copy
+import math
 import os
 import re
 import sys
@@ -47,6 +48,8 @@ F = {
     "model11": "../hardware/power/round11.out.md",
     "cr1": "../hardware/power/cr1.out.md",
     "bench88": "deltas/bench-plan-v8.8-buffer-delta.md",
+    "cr3doc": "cr3-radar.md",
+    "cr3": "../hardware/power/cr3_radar.out.md",
 }
 
 
@@ -570,6 +573,39 @@ def run_checks(T):
     check("6q contract header v0.8m with CR-1 and CR-2 changelog",
           T["contract"][0].startswith("# Interface contract v0.8m") and "**CR-1 (Q-FW-56, DU8):**" in C
           and "**CR-2 (Q-FW-57, Q-FW-59;" in C)
+    # 6s. CR-3 radar proposal (issue #8; not applied to the frozen contract): the doc numbers equal cr3_radar.out.md,
+    #     recomputed front/back and AC-fail arithmetic, the pin/bit assignment, and the radar-only (no PIR fallback) rule
+    D3 = "\n".join(T["cr3doc"])
+    O3 = "\n".join(T["cr3"])
+    key = lambda k: (re.search(rf"^- {k} = (.+)$", O3, re.M) or [None, None])[1]
+    kv = {k: key(k) for k in ("CR3-DARK-MW", "CR3-AWAKE-MW", "CR3-PEAK-W", "CR3-ACFAIL-MJ", "CR3-FB-DB", "CR3-DELTA")}
+    dl = (kv["CR3-DELTA"] or "").split(" / ")
+    need = {"CR3-DARK-MW": f"| DARK | **{kv['CR3-DARK-MW']} mW**", "CR3-AWAKE-MW": f"| AWAKE | **{kv['CR3-AWAKE-MW']} mW**",
+            "CR3-PEAK-W": f"**{kv['CR3-PEAK-W']} W**", "CR3-ACFAIL-MJ": f"exposure ≤ **{kv['CR3-ACFAIL-MJ']} mJ**",
+            "CR3-FB-DB": f"**≥ {kv['CR3-FB-DB']} dB two-way"}
+    for q, d in zip((1, 2, 10, 100), dl):
+        need[f"CR3-DELTA @{q}"] = f"| {q} | **{d[0]}${d[1:]}** |"
+    miss = [k for k, s in need.items() if None in kv.values() or s not in D3]
+    check("6s CR-3 doc power, peak, AC-fail, front/back and cost-delta values equal cr3_radar.out.md", not miss,
+          f"out keys {kv}; doc missing {miss}")
+    fb = 40 * math.log10(1.5 / 0.4) + 1.0 + 6.0 - 9.8
+    eac = 88e-3 * 3.533 * 0.063 * 1e3
+    ok = kv["CR3-FB-DB"] is not None and abs(float(kv["CR3-FB-DB"]) - fb) < 0.06 and abs(float(kv["CR3-ACFAIL-MJ"]) - eac) < 0.06
+    check("6s CR-3 front/back (40 log10(1.5/0.4) + 1 + 6 − 9.8 dB) and AC-fail (88 mA × 3.533 V × 63 ms) recomputed",
+          ok, f"recomputed {fb:.2f} dB, {eac:.2f} mJ; out {kv['CR3-FB-DB']}, {kv['CR3-ACFAIL-MJ']}")
+    pins = ["| **GPIO56** | PIR_OUT (in) | **RADAR_EN** (out) | out, **10 k pull-down**",
+            "| **165 byte 1 bit 7** | spare | **RADAR_WAKE** |", "| Spare GPIO | 0 | **0** |", "companion address **0x52**"]
+    miss = [k for k in pins if k not in D3]
+    check("6s CR-3 GPIO56 → RADAR_EN, 165 bit 7 → RADAR_WAKE, spare GPIO 0, companion 0x52", not miss, f"missing {miss}")
+    rules = ["**radar only: the PIR is removed entirely, with no footprint and no fallback**",
+             "**no footprint, no fallback** (EKMB1107112 dropped)", "pets are real presence", "no ceiling fans",
+             "**presence / home-away**", "**screen wake**", "**It has no angle of arrival.**", "Range window 0.4 … 1.5 m",
+             "**radar OFF in L5 sessions**", "**0 J impact**"]
+    miss = [k for k in rules if k not in D3]
+    live = [m.group(0) for m in re.finditer(r"[^\n]{0,40}(EKMB1107112|EKMC1603111)[^\n]{0,40}", D3)
+            if "dropped" not in m.group(0)]
+    check("6s CR-3 radar-only scope (no PIR fallback), two-output rule, Stefan's clarification, L5 off, DU6 0 J",
+          not miss and not live, f"missing {miss}; live PIR fallback {live}")
     # 7. stale strings
     scopes = {"contract": T["contract"], "power": T["power"], "bench": T["bench"], "buffer": T["buffer"],
               "parts §18.11": section(T["parts"], r"^### 18\.11 ", r"^##+ "),
@@ -612,7 +648,7 @@ def dup_row(T, key, start):
 def main():
     T = load()
     res = run_checks(T)
-    print("# consistency.py output (Gate 2a delta rounds 5-11, PIR low-profile re-selection, round 13 PIR exposure and F6 ±31, round 14 option S baseline, contract v0.8m CR-1/CR-2, r1 retry scope, r2 backlight deadline, r3 fail-dark status)\n")
+    print("# consistency.py output (Gate 2a delta rounds 5-11, PIR low-profile re-selection, round 13 PIR exposure and F6 ±31, round 14 option S baseline, contract v0.8m CR-1/CR-2, r1 retry scope, r2 backlight deadline, r3 fail-dark status, CR-3 radar proposal)\n")
     print("Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tables; per-ID semantic "
           "number+unit checks between the contract row, the parts copy and the tagged bench clause (curated required "
           "values plus a bench-subset-of-contract rule with a named allow-list); the DU3 legal set parsed and compared; "
@@ -715,7 +751,10 @@ def main():
         ("CR-1 LL_SHED read-back dropped from DU8 (both copies)",
          plant(plant(T, "contract", "| DU8 |", "LL_SHED (74HC165 byte 1 bit 3) is read", "SHED is assumed clear"),
                "parts", "| DU8 |", "LL_SHED (74HC165 byte 1 bit 3) is read", "SHED is assumed clear")),
-        ("CR-2 HU13 (e) without hardware LL_SHED (both copies)",
+        ("CR-3 doc DARK power 12.97 mW (out says 14.97)", plant(T, "cr3doc", "| DARK |", "**14.97 mW**", "**12.97 mW**")),
+        ("CR-3 radar enable on GPIO57", plant(T, "cr3doc", "| **GPIO56** |", "| **GPIO56** |", "| **GPIO57** |")),
+        ("CR-3 PIR fallback reinstated", plant(T, "cr3doc", "| **removed** U36", "**no footprint, no fallback** (EKMB1107112 dropped)", "fallback EKMB1107112 kept")),
+        ("CR-3 out front/back 15.2 dB (not the recomputed 20.2)", plant(T, "cr3", "- CR3-FB-DB", "20.2", "15.2")),        ("CR-2 HU13 (e) without hardware LL_SHED (both copies)",
          plant(plant(T, "contract", "| HU13 |", "or hardware LL_SHED = 1", "or a degraded block"),
                "parts", "| HU13 |", "or hardware LL_SHED = 1", "or a degraded block")),
         ("CR-2 HU5 reverted to valid while Q_CELL stays open (both copies)",

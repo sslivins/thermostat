@@ -1,4 +1,4 @@
-# consistency.py output (Gate 2a delta rounds 5-11, PIR low-profile re-selection, round 13 PIR exposure and F6 ±31, round 14 option S baseline, contract v0.8m CR-1/CR-2, r1 retry scope, r2 backlight deadline, r3 fail-dark status)
+# consistency.py output (Gate 2a delta rounds 5-11, PIR low-profile re-selection, round 13 PIR exposure and F6 ±31, round 14 option S baseline, contract v0.8m CR-1/CR-2, r1 retry scope, r2 backlight deadline, r3 fail-dark status, CR-3 radar proposal)
 
 Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tables; per-ID semantic number+unit checks between the contract row, the parts copy and the tagged bench clause (curated required values plus a bench-subset-of-contract rule with a named allow-list); the DU3 legal set parsed and compared; envelope (round-8 O18 analytic residual and joint bound, round-10 per-cycle cumulative band-change bound with its arithmetic (incl. the partial-cycle term) tied to the model output, round-11 kernel-class direct bound (worst r, E_dir arithmetic tied to round11.out.md, r ≤ 1.25 and E_dir ≤ 87.0 J), fallback (C) ratio 0.379, FR-PC HDT 138 °C, H-RS-ST), fallback (C) geometry and CH1 numbers matched in the contract, power delta, bench, parts §21–§27 and the model outputs; DU5 late-ready and HU12 deadlines including the off-grid resume and the Q-FW-54 missed-poll rule; the PIR MPN in the contract, parts, BOM and bench P-PIR1 rows (withdrawn MPNs only as a record), the lens envelope (max Ø, apex) agreeing across contract, parts §29 and BOM, and the §28/§29 cost; the F6 ±31 coordinates (PIR, ALS, ALS window, SW1/pinhole) in the contract F-table and §6 rows, parts §1 and §30, with no live superseded coordinate; the PIR exposure requirement (E ≥ 1.0 mm worst case, ≤ 3.0 mm) in the contract, parts §30, bench P-PIR1 and BOM, and the option M / S worst-case arithmetic recomputed from the §30.2 tolerance table; CH1 arithmetic; withdrawn values as live text. **Not covered:** prose outside these rows and sections, values written in words, whether any number is physically right (that is the model and the review), and documents not listed in F. A PASS is not an engineering review.
 
@@ -208,25 +208,29 @@ Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tabl
 | 202 | 6r CR-1 fail-dark status + deadline T_BL_MAX = 800 ms (not extended by restarts), worst 816 ms / 0.0986 J, hang 0.2223 J (cr1), stalled and missed-poll cases in P-QB4 | PASS | cr1 ('800', '816', '0.0986', '7.9') ('16', '1840', '0.2223', '5.6'); missing [] |
 | 203 | 6q CR-2 HU5 validity, HU13 (e) LL_SHED → XC_BLOCKED_INH, HU14 recovery | PASS | missing {} |
 | 204 | 6q contract header v0.8m with CR-1 and CR-2 changelog | PASS |  |
-| 205 | 7 no live withdrawn values in contract | PASS |  |
-| 206 | 7 no live withdrawn values in power | PASS |  |
-| 207 | 7 no live withdrawn values in bench | PASS |  |
-| 208 | 7 no live withdrawn values in buffer | PASS |  |
-| 209 | 7 no live withdrawn values in parts §18.11 | PASS |  |
-| 210 | 7 no live withdrawn values in parts §20 | PASS |  |
-| 211 | 7 no live withdrawn values in parts §21 | PASS |  |
-| 212 | 7 no live withdrawn values in parts §22 | PASS |  |
-| 213 | 7 no live withdrawn values in parts §23 | PASS |  |
-| 214 | 7 no live withdrawn values in parts §24 | PASS |  |
-| 215 | 7 no live withdrawn values in parts §25 | PASS |  |
-| 216 | 7 no live withdrawn values in parts §26 | PASS |  |
-| 217 | 7 no live withdrawn values in parts §27 | PASS |  |
-| 218 | 7 no live withdrawn values in parts §28 | PASS |  |
-| 219 | 7 no live withdrawn values in parts §29 | PASS |  |
-| 220 | 7 no live withdrawn values in parts §30 | PASS |  |
-| 221 | 7 no live withdrawn values in bom | PASS |  |
+| 205 | 6s CR-3 doc power, peak, AC-fail, front/back and cost-delta values equal cr3_radar.out.md | PASS | out keys {'CR3-DARK-MW': '14.97', 'CR3-AWAKE-MW': '3.68', 'CR3-PEAK-W': '0.308', 'CR3-ACFAIL-MJ': '19.6', 'CR3-FB-DB': '20.2', 'CR3-DELTA': '+28.76 / +18.26 / +3.31 / +4.45'}; doc missing [] |
+| 206 | 6s CR-3 front/back (40 log10(1.5/0.4) + 1 + 6 − 9.8 dB) and AC-fail (88 mA × 3.533 V × 63 ms) recomputed | PASS | recomputed 20.16 dB, 19.59 mJ; out 20.2, 19.6 |
+| 207 | 6s CR-3 GPIO56 → RADAR_EN, 165 bit 7 → RADAR_WAKE, spare GPIO 0, companion 0x52 | PASS | missing [] |
+| 208 | 6s CR-3 radar-only scope (no PIR fallback), two-output rule, Stefan's clarification, L5 off, DU6 0 J | PASS | missing []; live PIR fallback [] |
+| 209 | 7 no live withdrawn values in contract | PASS |  |
+| 210 | 7 no live withdrawn values in power | PASS |  |
+| 211 | 7 no live withdrawn values in bench | PASS |  |
+| 212 | 7 no live withdrawn values in buffer | PASS |  |
+| 213 | 7 no live withdrawn values in parts §18.11 | PASS |  |
+| 214 | 7 no live withdrawn values in parts §20 | PASS |  |
+| 215 | 7 no live withdrawn values in parts §21 | PASS |  |
+| 216 | 7 no live withdrawn values in parts §22 | PASS |  |
+| 217 | 7 no live withdrawn values in parts §23 | PASS |  |
+| 218 | 7 no live withdrawn values in parts §24 | PASS |  |
+| 219 | 7 no live withdrawn values in parts §25 | PASS |  |
+| 220 | 7 no live withdrawn values in parts §26 | PASS |  |
+| 221 | 7 no live withdrawn values in parts §27 | PASS |  |
+| 222 | 7 no live withdrawn values in parts §28 | PASS |  |
+| 223 | 7 no live withdrawn values in parts §29 | PASS |  |
+| 224 | 7 no live withdrawn values in parts §30 | PASS |  |
+| 225 | 7 no live withdrawn values in bom | PASS |  |
 
-**221 PASS, 0 FAIL.**
+**225 PASS, 0 FAIL.**
 
 ## Negative controls (planted contradictions; each must FAIL)
 
@@ -300,6 +304,10 @@ Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tabl
 | CR-1 retry cap removed from DU8 (both copies) | 6q CR-1 retry path: 373 ms / 17 scoped to clean recovery, N_R = 1 retry bound 713 ms (cr1), persistent shed | yes |
 | CR-1 DU6 17 sheds unscoped (both copies) | 6q CR-1 retry path: 373 ms / 17 scoped to clean recovery, N_R = 1 retry bound 713 ms (cr1), persistent shed | yes |
 | CR-1 LL_SHED read-back dropped from DU8 (both copies) | 6q CR-1 DU8 restated on CH1 with the LL_SHED read-back | yes |
+| CR-3 doc DARK power 12.97 mW (out says 14.97) | 6s CR-3 doc power, peak, AC-fail, front/back and cost-delta values equal cr3_radar.out.md | yes |
+| CR-3 radar enable on GPIO57 | 6s CR-3 GPIO56 → RADAR_EN, 165 bit 7 → RADAR_WAKE, spare GPIO 0, companion 0x52 | yes |
+| CR-3 PIR fallback reinstated | 6s CR-3 radar-only scope (no PIR fallback), two-output rule, Stefan's clarification, L5 off, DU6 0 J | yes |
+| CR-3 out front/back 15.2 dB (not the recomputed 20.2) | 6s CR-3 doc power, peak, AC-fail, front/back and cost-delta values equal cr3_radar.out.md; 6s CR-3 front/back (40 log10(1.5/0.4) + 1 + 6 − 9.8 dB) and AC-fail (88 mA × 3.533 V × 63 ms) recomputed | yes |
 | CR-2 HU13 (e) without hardware LL_SHED (both copies) | 6q CR-2 HU5 validity, HU13 (e) LL_SHED → XC_BLOCKED_INH, HU14 recovery | yes |
 | CR-2 HU5 reverted to valid while Q_CELL stays open (both copies) | 6q CR-2 HU5 validity, HU13 (e) LL_SHED → XC_BLOCKED_INH, HU14 recovery; 7 no live withdrawn values in contract; 7 no live withdrawn values in parts §20 | yes |
 | bench P-PIR1 lets mechanical pick M or S | 6p option S sole operative baseline in bench P-PIR1 | yes |
