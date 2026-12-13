@@ -1,25 +1,31 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-40.0 -397.0 872.6 868.0" width="873" height="868"><style>polyline,polygon,circle{fill:none;stroke-linejoin:round}.v{stroke:#111;stroke-width:1.1}.h{stroke:#888;stroke-width:0.6;stroke-dasharray:3 2}.d{stroke:#0055aa;stroke-width:0.8}.e{stroke:#0055aa;stroke-width:0.4;stroke-dasharray:2 2}.z{stroke:#c06000;stroke-width:0.8;stroke-dasharray:4 2;fill:#c0600014}.a{stroke:#9b009b;stroke-width:0.8;stroke-dasharray:4 2;fill:#9b009b14}.n{stroke:#c00;stroke-width:0.8;stroke-dasharray:6 3}.s{stroke:#111;stroke-width:1.2;fill:#00000010}text{font-family:DejaVu Sans,Arial,sans-serif;font-size:11px;fill:#0055aa}.t{fill:#0055aa}.tt{font-size:15px;fill:#111;font-weight:bold}.tn{font-size:10px;fill:#444}</style><rect x="-40.0" y="-397.0" width="872.6" height="868.0" fill="#fff"/><text class="tt" x="-30.0" y="-375.0">P40: section C-C at x = 31.0 through the A121 radar (W1F flush window, ABS-P)</text><text class="tn" x="-30.0" y="461.0">thermostat enclosure skeleton P40 | units mm | source cbfb4b8 | FreeCAD 1.0.2 headless | nominal CAD only: not a tolerance analysis or measured fit</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-40.0 -397.0 872.6 892.0" width="873" height="892"><style>polyline,polygon,circle{fill:none;stroke-linejoin:round}.v{stroke:#111;stroke-width:1.1}.h{stroke:#888;stroke-width:0.6;stroke-dasharray:3 2}.d{stroke:#0055aa;stroke-width:0.8}.e{stroke:#0055aa;stroke-width:0.4;stroke-dasharray:2 2}.z{stroke:#c06000;stroke-width:0.8;stroke-dasharray:4 2;fill:#c0600014}.a{stroke:#9b009b;stroke-width:0.8;stroke-dasharray:4 2;fill:#9b009b14}.n{stroke:#c00;stroke-width:0.8;stroke-dasharray:6 3}.s{stroke:#111;stroke-width:1.2;fill:#00000010}text{font-family:DejaVu Sans,Arial,sans-serif;font-size:11px;fill:#0055aa}.t{fill:#0055aa}.tt{font-size:15px;fill:#111;font-weight:bold}.tn{font-size:10px;fill:#444}</style><rect x="-40.0" y="-397.0" width="872.6" height="892.0" fill="#fff"/><text class="tt" x="-30.0" y="-375.0">P40: section C-C at x = 31.0 through the A121 radar (W1F flush window, ABS-P)</text><text class="tn" x="-30.0" y="485.0">thermostat enclosure skeleton P40 | units mm | source 48a15ee | FreeCAD 1.0.2 headless | nominal CAD only: not a tolerance analysis or measured fit</text>
 <polyline class="s" points="176.40,-216.54 169.20,-216.54 169.20,-267.60 164.40,-267.60 164.40,-313.80 0.00,-313.80 0.00,-327.00 176.40,-327.00 176.40,-216.54"/>
 <polyline class="s" points="167.52,229.20 169.20,229.20 169.20,210.54 176.40,210.54 176.40,327.00 0.00,327.00 0.00,313.80 167.52,313.80 167.52,229.20"/>
-<polyline class="s" points="18.00,306.00 18.00,312.00 0.00,312.00 0.00,-312.00 18.00,-312.00 18.00,231.00 8.40,231.00 8.40,306.00 18.00,306.00"/>
+<polyline class="s" points="18.00,306.00 18.00,312.00 0.00,312.00 0.00,-312.00 18.00,-312.00 18.00,231.00 6.60,231.00 6.60,306.00 18.00,306.00"/>
 <polyline class="s" points="105.60,301.80 105.60,-310.80 115.20,-310.80 115.20,301.80 105.60,301.80"/>
-<polyline class="s" points="120.21,255.00 120.21,286.20 115.20,286.20 115.20,255.00 120.21,255.00"/>
-<polyline class="z" points="167.51,310.69 120.21,287.10 120.21,254.10 167.51,230.51 167.51,310.69"/>
-<polyline class="z" points="8.40,231.00 18.00,231.00 18.00,287.25 18.00,306.00 8.40,306.00 8.40,231.00"/>
+<polyline class="s" points="120.13,254.10 120.13,287.10 115.20,287.10 115.20,254.10 120.13,254.10"/>
+<polyline class="z" points="167.51,310.73 120.13,287.10 120.13,254.10 167.51,230.47 167.51,310.73"/>
+<polyline class="z" points="17.16,231.00 17.16,306.00 6.60,306.00 6.60,231.00 17.16,231.00"/>
 <polyline class="e" points="176.40,357.00 176.40,198.60"/>
 <text class="t" x="178.20" y="192.60" text-anchor="start">face z=29.4</text>
-<polyline class="d" points="120.21,345.00 167.52,345.00"/>
-<polyline class="d" points="120.21,354.00 120.21,336.00"/>
-<polyline class="e" points="120.21,270.60 120.21,345.00"/>
+<polyline class="d" points="120.13,345.00 167.52,345.00"/>
+<polyline class="d" points="120.13,354.00 120.13,336.00"/>
+<polyline class="e" points="120.13,270.60 120.13,345.00"/>
 <polyline class="d" points="167.52,354.00 167.52,336.00"/>
 <polyline class="e" points="167.52,270.60 167.52,345.00"/>
-<text class="t" x="143.87" y="337.80" text-anchor="middle">d1 7.88</text>
-<polyline class="d" points="167.52,375.00 176.40,375.00"/>
+<text class="t" x="143.82" y="337.80" text-anchor="middle">d1 7.899 (A121 0.821 typ)</text>
+<polyline class="d" points="115.20,375.00 167.52,375.00"/>
+<polyline class="d" points="115.20,384.00 115.20,366.00"/>
+<polyline class="e" points="115.20,270.60 115.20,375.00"/>
 <polyline class="d" points="167.52,384.00 167.52,366.00"/>
 <polyline class="e" points="167.52,270.60 167.52,375.00"/>
-<polyline class="d" points="176.40,384.00 176.40,366.00"/>
-<polyline class="e" points="176.40,270.60 176.40,375.00"/>
-<text class="t" x="171.96" y="367.80" text-anchor="middle">t 1.48</text>
-<text class="tn" x="115.20" y="411.00" text-anchor="start">d1 worst case 7.34 .. 8.43 (contract 7.34 .. 8.43)</text>
+<text class="t" x="141.36" y="367.80" text-anchor="middle">F10 M_b 8.720 boss-tip plane to inner face</text>
+<polyline class="d" points="167.52,405.00 176.40,405.00"/>
+<polyline class="d" points="167.52,414.00 167.52,396.00"/>
+<polyline class="e" points="167.52,270.60 167.52,405.00"/>
+<polyline class="d" points="176.40,414.00 176.40,396.00"/>
+<polyline class="e" points="176.40,270.60 176.40,405.00"/>
+<text class="t" x="171.96" y="397.80" text-anchor="middle">t 1.48</text>
+<text class="tn" x="115.20" y="435.00" text-anchor="start">d1 worst case 7.341 .. 8.429 (contract 7.34 .. 8.43, strict)</text>
 <text class="tn" x="178.20" y="282.60" text-anchor="start">W1F: flush, no paint/labels within dia 18</text>
-<text class="tn" x="3.00" y="243.00" text-anchor="start">ABS-P in plate pocket</text></svg>
+<text class="tn" x="3.00" y="219.00" text-anchor="start">ABS-P in plate pocket 1.9 +/- 0.1</text></svg>

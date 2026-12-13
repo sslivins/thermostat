@@ -13,8 +13,8 @@
    41.0,
    -51.0,
    -38.5,
-   1.4,
-   3.0
+   1.1,
+   2.86
   ],
   "Body": [
    -54.5,
@@ -73,16 +73,16 @@
    16.6
   ],
   "Radar": [
-   28.25,
-   33.75,
-   -47.7,
-   -42.5,
+   28.4,
+   33.6,
+   -47.85,
+   -42.35,
    19.2,
-   20.035
+   20.021
   ],
   "ScrewHeads": [
-   -42.5,
-   42.5,
+   -46.0,
+   46.0,
    -46.15,
    46.15,
    3.0,
@@ -145,11 +145,11 @@
    23.05
   ],
   "Zone_RadarBeam": [
-   23.227,
-   38.773,
-   -51.781,
-   -38.419,
-   20.035,
+   23.218,
+   38.782,
+   -51.788,
+   -38.412,
+   20.021,
    27.919
   ]
  },
@@ -403,38 +403,59 @@
    },
    {
     "evidence": "CAD-check",
+    "limit": "nominal; process allocation +/- 0.35 [E]",
+    "pass": true,
+    "rule": "F10 M_b: boss-tip plane to window inner face on the radar axis, CAD (mm)",
+    "value": 8.719999999999999
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": "<= 1e-6",
+    "pass": true,
+    "rule": "boss-tip plane = board front face z_mb1 (mm, |diff|)",
+    "value": 0.0
+   },
+   {
+    "evidence": "CAD-check",
     "limit": "7.34 .. 8.43",
     "pass": true,
-    "rule": "d1 A121 top to window inner face, nominal (mm)",
-    "value": 7.885
+    "rule": "d1 A121 top to window inner face, nominal at typ 0.821 (mm; contract 7.90)",
+    "value": 7.898999999999999
    },
    {
     "evidence": "calculated",
     "limit": ">= 7.34",
     "pass": true,
-    "rule": "d1 worst-case min (mech + seat + bow) (mm)",
-    "value": 7.341
+    "rule": "d1 worst-case min = (M_b - mech) - (h_max + bow) (mm, unrounded, strict)",
+    "value": 7.340999999999999
    },
    {
     "evidence": "calculated",
     "limit": "<= 8.43",
     "pass": true,
-    "rule": "d1 worst-case max (mech + seat + bow) (mm)",
-    "value": 8.429
+    "rule": "d1 worst-case max = (M_b + mech) - (h_min - bow) (mm, unrounded, strict)",
+    "value": 8.428999999999998
+   },
+   {
+    "evidence": "calculated",
+    "limit": "accept 7.370 .. 8.400; reject outside 7.34 .. 8.43",
+    "pass": true,
+    "rule": "F10 measured-d1 acceptance band (guard band U = 0.03 [E]) (mm, info)",
+    "value": 1.0299999999999998
    },
    {
     "evidence": "CAD-check",
     "limit": ">= 15.5",
     "pass": true,
     "rule": "half-power aperture at the window inner face, x (H-plane) (mm)",
-    "value": 15.547
+    "value": 15.564
    },
    {
     "evidence": "CAD-check",
     "limit": ">= 13.3",
     "pass": true,
     "rule": "half-power aperture at the window inner face, y (E-plane) (mm)",
-    "value": 13.363
+    "value": 13.377
    },
    {
     "evidence": "CAD-check",
@@ -448,35 +469,35 @@
     "limit": "> 0",
     "pass": true,
     "rule": "beam zone to Panel, nominal (mm)",
-    "value": 0.879
+    "value": 0.872
    },
    {
     "evidence": "CAD-check",
     "limit": "info",
     "pass": true,
     "rule": "beam zone to main board (mm, info: starts on the A121)",
-    "value": 0.835
+    "value": 0.821
    },
    {
     "evidence": "CAD-check",
     "limit": ">= 0.3",
     "pass": true,
     "rule": "aperture (nominal) to the chin floor inner face (mm)",
-    "value": 0.519
+    "value": 0.512
    },
    {
     "evidence": "CAD-check",
     "limit": ">= 0.3",
     "pass": true,
     "rule": "aperture (nominal) to the panel pocket edge (mm)",
-    "value": 0.579
+    "value": 0.572
    },
    {
     "evidence": "CAD-check",
     "limit": ">= 0.1",
     "pass": true,
     "rule": "radome pad edges outside the aperture: x0, x1, y1 margins (mm, min)",
-    "value": 0.219
+    "value": 0.212
    },
    {
     "evidence": "calculated",
@@ -503,15 +524,43 @@
     "evidence": "calculated",
     "limit": ">= 1.0",
     "pass": true,
-    "rule": "ABS-P plate pocket floor (mm)",
-    "value": 1.4
+    "rule": "ABS-P plate pocket floor at the deepest pocket (mm)",
+    "value": 1.0
+   },
+   {
+    "evidence": "calculated",
+    "limit": "<= 2.0",
+    "pass": true,
+    "rule": "ABS-P pocket depth max vs contract (mm)",
+    "value": 2.0
    },
    {
     "evidence": "calculated",
     "limit": "<= 0",
     "pass": true,
-    "rule": "ABS-P absorber + PSA fits the pocket, proud of the plate face (mm, <= 0)",
-    "value": 0.0
+    "rule": "ABS-P stack max 1.76 vs shallowest pocket: height proud of the plate face (mm, <= 0)",
+    "value": -0.039999999999999813
+   },
+   {
+    "evidence": "calculated",
+    "limit": "info",
+    "pass": true,
+    "rule": "ABS-P nominal stack (t + PSA) recess below the plate face (mm, info)",
+    "value": 0.29
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": ">= 0",
+    "pass": true,
+    "rule": "ABS-P modelled absorber top (stack max, nominal floor) below the plate face, CAD (mm)",
+    "value": 0.14
+   },
+   {
+    "evidence": "calculated",
+    "limit": ">= 11.6",
+    "pass": true,
+    "rule": "ABS-P air from the absorber top (worst) to the tab back z_mb0 (mm)",
+    "value": 14.64
    },
    {
     "evidence": "calculated",
@@ -525,37 +574,58 @@
     "limit": ">= 0.5",
     "pass": true,
     "rule": "ABS-P absorber to ScrewHeads (mm)",
-    "value": 0.72
+    "value": 0.519
    },
    {
     "evidence": "CAD-check",
     "limit": ">= 0.5",
     "pass": true,
     "rule": "ABS-P absorber to TerminalBoard (mm)",
-    "value": 39.528
+    "value": 39.534
    },
    {
     "evidence": "CAD-check",
     "limit": ">= 1.0",
     "pass": true,
     "rule": "ABS-P absorber to MainBoard (mm)",
-    "value": 14.6
+    "value": 14.74
    },
    {
-    "evidence": "calculated",
-    "limit": "covers",
+    "evidence": "CAD-check",
+    "limit": ">= 0.99999",
     "pass": true,
-    "rule": "ABS-P covers the A121 footprint + 5 mm in x, + 3 mm below (x 22.5..41.0, y -51.0..-38.5); bbox area mm2",
-    "value": 231.25
+    "rule": "ABS-P covers the A121 projection (body +/-0.05, place +/-0.1, absorber +/-0.2) (intersection / projection)",
+    "value": 1.0
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": ">= 0.99999",
+    "pass": true,
+    "rule": "ABS-P covers the required rectangle = toleranced projection + 2.5 every side (intersection / required)",
+    "value": 1.0
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": ">= 2.5",
+    "pass": true,
+    "rule": "ABS-P largest uniform growth fully covered (mm; info)",
+    "value": 2.8
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": "info",
+    "pass": true,
+    "rule": "ABS-P absorber plan area (mm2, info; back-lobe adequacy is P-RAD2: 36.9 dB no-wall / 27.1 dB with-wall two-way)",
+    "value": 220.747
    }
   ],
   "step_roundtrip": {
    "expected_solids": 12,
-   "model_volume_mm3": 122575.5,
+   "model_volume_mm3": 122544.2,
    "pass": true,
-   "rel_err": 3.0866662385673426e-15,
+   "rel_err": 7.124895584561949e-15,
    "solids": 12,
-   "volume_mm3": 122575.5
+   "volume_mm3": 122544.2
   },
   "x1c_meshes": {
    "back_plate": {
@@ -564,7 +634,7 @@
      104.0,
      3.0
     ],
-    "facets": 1120,
+    "facets": 1160,
     "fits_x1c_256": true,
     "non_manifolds": false,
     "pass": true,
@@ -611,20 +681,23 @@
  "params": {
   "aa_dy": -2.88,
   "aa_h": 70.18,
-  "abs_pocket_t": 1.6,
-  "abs_psa": 0.1,
+  "abs_cov_e": 2.5,
+  "abs_land_d": 10.0,
+  "abs_pocket_t": 1.9,
+  "abs_pocket_tol": 0.1,
+  "abs_pos_tol": 0.2,
+  "abs_psa": 0.11,
+  "abs_stack_max": 1.76,
   "abs_t": 1.5,
   "abs_x0": 22.5,
   "abs_x1": 41.0,
-  "abs_xn": 33.0,
   "abs_y0": -51.0,
-  "abs_y1": -42.5,
   "abs_yn": -38.5,
   "als_d": 3.0,
   "als_x": -31.0,
   "als_y": -46.05,
   "anchor_d": 4.5,
-  "anchor_x": 38.0,
+  "anchor_x": 41.5,
   "anchor_y": -37.0,
   "ant_keep": 17.5,
   "ant_w": 30.0,
@@ -761,12 +834,15 @@
   "rad_ap_half": 2.75,
   "rad_ap_min_x": 15.5,
   "rad_ap_min_y": 13.3,
+  "rad_body_tol": 0.05,
   "rad_bow": 0.13,
   "rad_d1_hi": 8.43,
   "rad_d1_lo": 7.34,
   "rad_enable": 1.0,
+  "rad_gauge_u": 0.03,
   "rad_h_max": 0.899,
   "rad_h_min": 0.771,
+  "rad_h_typ": 0.821,
   "rad_hpbw_x": 65.0,
   "rad_hpbw_y": 53.0,
   "rad_keep_d": 18.0,
@@ -774,8 +850,9 @@
   "rad_pad_x0": 22.5,
   "rad_pad_x1": 39.5,
   "rad_pad_y1": -38.2,
-  "rad_pkg_x": 5.5,
-  "rad_pkg_y": 5.2,
+  "rad_pkg_x": 5.2,
+  "rad_pkg_y": 5.5,
+  "rad_place_tol": 0.1,
   "rad_tab_w": 12.0,
   "rad_tab_x": 31.0,
   "rad_tab_y0": -50.3,
@@ -850,6 +927,6 @@
   "z_pan1": 28.2
  },
  "pass": true,
- "source_rev": "cbfb4b8",
+ "source_rev": "48a15ee",
  "units": "mm"
 }
