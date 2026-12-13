@@ -469,7 +469,8 @@ def job(name):
         text(f"{d:.1f} mm deep (face)", P(yd - 6.5, d / 2), 0.0042, blue, rot=rot)
         if v.get("rad_enable", 0) >= 0.5 and var != "D":
             # v2.0: nothing proud of the face; mark the flush W1F radar window on the chin
-            text("flush W1F radar window (chin, x +31)", P(-h - 16, d - 4), 0.0036, blue, rot=rot)        # face height: vertical dimension line in front of the face
+            text("flush W1F radar window (chin, x +31)", P(-h - 25, d / 2), 0.0036, blue, rot=rot)
+        # face height: vertical dimension line in front of the face
         zf = d + 8
         seg(P(-h, zf), P(h, zf))
         seg(P(h, d + 1), P(h, zf + 2)); seg(P(-h, d + 1), P(-h, zf + 2))

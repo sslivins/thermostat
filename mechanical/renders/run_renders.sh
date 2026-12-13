@@ -49,5 +49,5 @@ done
 args=()
 for j in "${SHEET[@]}"; do args+=(-label "$j" "renders/$j.png"); done
 "${RUN[@]}" montage "${args[@]}" -font DejaVu-Sans -pointsize 16 -tile 4x -geometry 560x+10+10 \
-  -title "Variant C ID mockups, radar-only (concept v2.0, CAD @ ${REV}): renders, not photos or prototypes" -depth 8 -strip renders/contact_sheet.png
+  -title "Variant C, radar-only (concept v2.1). Renders, not photos or prototypes." -depth 8 -strip renders/contact_sheet.png
 ls -la renders/*.png
