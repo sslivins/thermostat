@@ -7,6 +7,13 @@ not change any Gate 1 decision itself; where a real part conflicts with
 one, the conflict is listed in §12 as a question for the lead, and the
 v0.4 proposed Gate 1 changes are G1–G6 in §14.
 
+v0.9n r1 (apply review #8 7678661179): U117 SN74LVC1G74DCUR wiring in §31.1;
+§18.11 holds aligned to the lead rulings (#8 7677786378) and H-RAD needs
+P-CAP4-R; MISC31 has no approved non-V-0 alternate; old PIR rows in §3,
+§7 and the source list marked superseded; new §31.6 (fallback D is priced,
+not buildable, revival held). Bench v9.0 (UX #8 7678734022): P-RAD1
+dye-black carbon-free PC coupon first; P-RAD2 informative T7 and T8.
+
 v0.9n changes from v0.9m (a171309): **CR-3 applied, contract v0.9 (radar
 in, PIR out; issue #8, revision 7 approved at #8 7678378510).** New §31
 (parts, cost, holds); the record is docs/cr3-radar.md. §1 occupancy row →
@@ -416,7 +423,7 @@ from ADC_CS in logic).
 
 | Option | Display pins | Other pins | Total | Available | Closes? |
 |---|---|---|---|---|---|
-| A (P4) | DSI is dedicated PHY pins; I²C touch | 19 + touch/PIR/ALS etc. | — | 55 | **yes**, ample |
+| A (P4) | DSI is dedicated PHY pins; I²C touch | 19 + touch/ALS etc. (PIR pin: history, removed by CR-3; radar pins in §31) | — | 55 | **yes**, ample |
 | B, RGB565 HV (16 data + PCLK + HSYNC + VSYNC; DE unused) | 19 | 18 | 37 | 33 | **no** |
 | B, RGB565 DE-only (16 + PCLK + DE), N16R8 | 18 | 18 | 36 | 33 | **no** |
 | B, RGB565 DE-only, N16R2 (quad PSRAM) | 18 | 18 | 36 | 36 | yes, **0 spare**, uses all straps + USB + UART0; DE-only unverified on ST7701S |
@@ -425,7 +432,7 @@ from ADC_CS in logic).
 | **D (BT817 QSPI)** | 6 QSPI + EVE_INT + EVE_PD_N + ST7701 CSX/RST | 19 + 4 | 36 incl. 4 strap/USB/UART test-only pins | 36 | **yes**, map in §4; 0 spare GPIO, 6 spare 165 bits |
 
 On B the expander (TCA6408A, RESET tied to system reset, all I/O inputs at
-reset with external pull-downs) carries touch INT/RST, PIR, ALS INT,
+reset with external pull-downs) carries touch INT/RST, PIR (history; superseded by CR-3, no PIR in any variant, §31), ALS INT,
 backlight enable, recovery-button sense and panel reset. The ST7701 3-wire
 init SPI is bit-banged on RGB data pins before the RGB peripheral starts
 (Espressif's ST7701 example pattern).
@@ -1214,7 +1221,7 @@ Changes from v0 are in **bold**.
 | 35 / 36 / 37 | SPI3 SCK / MOSI / MISO (ADC + 165) | io | — | **SCK/MOSI also clock the ST7701 9-bit 3-wire init, write-only** |
 | 40 / 41 | ADC_CS / STAT_LD | out | 10 k up | |
 | 38 | AC_FAIL | in (IRQ) | per power-arch | |
-| 39 | **RADAR_EN** (v0.9 D fallback policy; was PIR) | out | 10 k down | if D is revived: RADAR_WAKE on a spare 165 bit; no PIR in any variant (§31) |
+| 39 | **RADAR_EN** (v0.9 D fallback policy; was PIR) | out | 10 k down | pin reservation only: **D revival is held (§31.6)** until an equivalent radar supply and off-path (U112 supply point, U115/U116/U117 gating with D's BRANCH_ON and RUN_ON_AC) and the power evidence are reviewed; then RADAR_WAKE on a spare 165 bit; no PIR in any variant (§31) |
 | 42 | **EVE_INT** (BT817 INT_N; touch events) | in | 10 k up | was TOUCH_INT |
 | 46 | **EVE_PD_N** | out | 10 k down | strap; low at reset keeps EVE off; WDO also forces it low |
 | 45 | PANEL_RST (ST7701 RESX) | out | 10 k down | strap: pull-down agrees |
@@ -1328,7 +1335,7 @@ order-level fees, the enclosure or the low-limit.
 | 7.85 | ADS7953 | |
 | 7.50 | 2 × OPA4388 | Q-E5 |
 | 6.75 | Taoglas FXP73 | 200-pc price $2.70 |
-| 5.83 | PIR | |
+| 5.83 | PIR (history; superseded by CR-3, no PIR in any variant; radar cost in §31.2) | |
 | 4.56 / 4.49 | S3 module / BT817 | |
 
 ## 8. Q-E2: 2.5 V reference, rescaled thresholds
@@ -1734,7 +1741,7 @@ re-read for v0.4 (revision to record at schematic):** TLV7011,
 SN74LVC1G04/1G32/1G07, Coilcraft XGL4020, Chemi-Con KZN, onsemi
 MBRS2H100, Nexperia PESD5V0S1BL.
 
-**Not retrieved:** Bridgetek site (BT817 obtained via Crystalfontz), Riverdi, Focus LCDs, Raystar catalogues, Winstar datasheets, Panasonic PIR
+**Not retrieved:** Bridgetek site (BT817 obtained via Crystalfontz), Riverdi, Focus LCDs, Raystar catalogues, Winstar datasheets, Panasonic PIR (history; the PIR is removed by CR-3)
 and EEUFR, Alps SKRT, Taoglas FXP73, Molex 1461530050, Mill-Max drawings,
 WAGO, Littelfuse 454 and 1812L, TVS, Sensirion SHT4x, Eaton SCCT (Gate 1
 values used), Vishay MCA/TNPW/AC03, Rubycon ZLJ, all low-limit thermostats.
@@ -3539,11 +3546,11 @@ Other holds (no reviewer clause; a lead clause where one is given):
 | O21 | Taoglas FXP73 drawing dimensions. |
 | O22 | U.FL mirror and mated height. |
 | **H-PFBIO** | PFB_OK MCU input (lead #5 7642559615, Q-FW-49): GPIO assignment. The §14.7 map has 0 spare GPIO. Proposal: move RECOVERY_BTN (GPIO57, non-safety, polled) to 165 byte 1 bit 5 and put PFB_OK on GPIO57 through U101; fallback PFB_OK on 165 bit 5 (polled, no GPIO) only if the lead accepts a non-GPIO read. Close when the S31 pin map names a non-strapping GPIO with no JTAG/USB/LCD function, hw-firmware confirms the HAL bit, and P-PFB (f) passes. **Lead ruling 6 (#3 7642678566): RECOVERY_BTN moves to 165 bit 5 only if recovery is app-level; the ROM BOOT strap (GPIO61, 10 kΩ pull-up, pulled low on the TC2030 header), the TC2030 UART0 programming path and USB Serial-JTAG download (GPIO33/34) stay unchanged, so recovery works with an unhealthy or non-booting app. Also close when P-PFB (g) shows ROM download entry and a reflash from an image whose app fails to boot.** |
-| **H-RAD** | Radar bench acceptance (CR-3, lead #8 7678378510; docs/deltas/bench-plan-v9.0-cr3-radar-delta.md). Close when P-RAD1–P-RAD6, TH-RAD, RAD4-S1…S8, QB4-R1…R3 and BUF5-R1…R4 all pass on the rev A board at their stated limits, with tab power ≤ 10 mW measured at R118 and the BUF5 transfer headroom ≥ 1.0 ms. None of these rows runs before H-RAD-REG closes. |
+| **H-RAD** | Radar bench acceptance (CR-3, lead #8 7678378510; docs/deltas/bench-plan-v9.0-cr3-radar-delta.md). Close when P-RAD1–P-RAD6, TH-RAD, RAD4-S1…S8, QB4-R1…R3, BUF5-R1…R4 **and P-CAP4-R** all pass on the rev A board at their stated limits, with tab power ≤ 10 mW measured at R118 and the BUF5 transfer headroom ≥ 1.0 ms. **P-CAP4-R** (P-CAP4 with the radar running) must show the throttle settling **≤ 19 ms** from each radar load step and the inherited sliding 200 ms VA limits (**first second ≤ 16 VA, ≤ 17 VA single fault; ≤ 3.25 VA from 1 s**). None of these rows runs before H-RAD-REG closes. |
 | **H-RAD-REG** | FCC/ISED gate for the chip-down A121 (CR-3; docs/cr3-radar.md §6). Before **any** RF operation of our own boards (powered bench, prototype or installed): (1) a qualified FCC/ISED applicability determination by a test lab or regulatory consultant (not an AI review) for the chip-down host, including co-location with the S31 Wi-Fi, BLE and 802.15.4; (2) an authorised test path (FCC Part 5 experimental licence, a lab's authorisation, or host certification, plus the ISED equivalent); (3) a record of what the determination permits and for which hardware revision. The A121 grant (FCC ID 2AQ6KA1201 / IC 24388-A121) and the XE125's do not cover our boards. FW-RADAR-REG keeps RADAR_EN compiled out until this closes. |
-| **H-CR3-ISO** | Front/back wake isolation (Q-R10). Close when P-RAD2 meets the with-wall (27.1 dB) and no-wall (36.9 dB) limits separately with repeatable wake trials, or the lead rules on the fallback (larger window minimum, ABS-T, or accepting wake through an open doorway/glass) from the P-RAD2 data. |
-| **H-CR3-FS** | First-second and short-dropout VA with the radar load (Q-R11). Close when firstsec.py is extended to sub-63 ms dropouts with the radar island schedule and the worst case stays ≤ 16 VA (≤ 17 single fault); the current bound uses the worst modelled return (15.01 / 15.89 VA). |
-| **H-CR3-ABS** | Back absorber ABS-P (Q-R12; MISC31 Laird Eccosorb JCS-Next 1.5 mm -SA). Close when the UL 94 file for JCS-Next is found and shows V-0 at ≤ 1.5 mm with a temperature rating covering the plate pocket, or the lead accepts the fallback (Laird MMI, V-1), and a Laird quote fixes the ordering code and price. |
+| **H-CR3-ISO** | Front/back wake isolation (Q-R10, lead ruling #8 7677786378). Close when P-RAD2 meets the with-wall (27.1 dB) and no-wall (36.9 dB) limits separately with repeatable wake trials. **If either limit is not met, the only fallback is a tighter wake rule** (minimum wake range 0.5 m and/or approach plus dwell, firmware), re-verified by the P-RAD2 repeatable wake trials with that rule. **No hardware change** (no ABS-T, window or layout change) and no acceptance of rear wake closes this hold. |
+| **H-CR3-FS** | First-second and short-dropout VA with the radar load (Q-R11, lead ruling #8 7677786378): **a Gate 2b schematic item**, not apply work. Close at the Gate 2b schematic review when firstsec.py models dropouts shorter than 63 ms with the radar island load and the worst case stays ≤ 16 VA (≤ 17 VA single fault). Until then the bound is the worst modelled return plus the radar term (15.01 / 15.89 VA). |
+| **H-CR3-ABS** | Back absorber ABS-P (Q-R12, lead ruling #8 7677786378; MISC31 Laird Eccosorb JCS-Next 1.5 mm -SA), confirmed at Gate 2b. Close when **both** hold: (1) **either** the UL file shows UL 94 **V-0** at the thickness used (≤ 1.5 mm) with a temperature rating covering the plate pocket, **or** the absorber is moved outside the enclosure-wall flame argument, with explicit flame-boundary evidence from hw-mechanical (a non-V-0 absorber is allowed only with that evidence); and (2) a Laird quote fixes the ordering code and price. No other fallback. |
 
 The Fix-now parts of #3-1, #3-3, #3-4, #3-7, #6-3 and #6-5 are in
 §18.1–§18.5. O20 is closed by the contract (J3/J4 under the panel). O18
@@ -5583,17 +5590,18 @@ the cost and the holds.
 | U114 | TI SN74LVC1T45DBVR | 0.082 / 0.082 / 0.066 (LCSC C7843) | LCSC 175k | — |
 | U115 | TI TPS3808G01DBVR (SBVS050N) | 2.35 / 1.74 / 1.25 (Mouser) [verify price breaks] | Mouser 16,212 | TPS3808G01DBVT [verify stock] |
 | U116 | SN74LVC1G11DBVR, existing BOM line 30 (qty 9 → 10) | existing | — | existing |
-| U117 | SN74LVC1G74DCUR, existing BOM line 28 (qty 6 → 7) | existing | — | existing |
+| U117 | SN74LVC1G74DCUR (VSSOP-8, on V_SYS; D = PRE̅ = V_SYS, CLK = RADAR_EN, CLR̅ = BRANCH_ON), existing BOM line 28 (qty 6 → 7) | existing | — | existing |
 | Y110 | ECS-240-8-36-RWN-TR 24 MHz (ECX-2236) | 0.530 / 0.421 / 0.381 (Mouser) | Mouser 1,654; Verical 16,000 | YXC X322524MOB4SI [verify load C] |
 | R117, R118 | 0.5 Ω / 0.2 Ω 0402 sense links | in MISC30 | — | — |
 | MISC30 | ~24 radar passives (decaps, C_T 470 nF, pulls, links) | — / 0.40 / 0.25 [E] | — | — |
-| MISC31 | Laird Eccosorb JCS-Next 1.5 mm -SA, die-cut (ABS-P; EM-ENXL-DS-10052022) | — / 2.00 / 1.00 [E] | price and ordering code by quote | Eccosorb MMI (UL 94 V-1; H-CR3-ABS) |
+| MISC31 | Laird Eccosorb JCS-Next 1.5 mm -SA, die-cut (ABS-P; EM-ENXL-DS-10052022) | — / 2.00 / 1.00 [E] | price and ordering code by quote | none approved: V-0 required, or the absorber moves outside the enclosure-wall flame argument with flame-boundary evidence (H-CR3-ABS) |
 | removed | U36 PIR and the option S spacer | — | — | none: no footprint, no fallback |
 
 Signals: **GPIO56 = RADAR_EN** (out, 10 kΩ pull-down); **74HC165 byte 1
 bit 7 = RADAR_WAKE** (via U114, 100 kΩ to GND); companion at I²C 0x52
 via U113. EN_LDO = RADAR_EN ∧ RADAR_ARM ∧ RADAR_LATCH (U116; U115 RESET̅
-= RADAR_ARM with MR̅ = RUN_ON_AC; U117 CLK = RADAR_EN, CLR̅ = BRANCH_ON).
+= RADAR_ARM with MR̅ = RUN_ON_AC; U117 SN74LVC1G74DCUR: D = PRE̅ = V_SYS,
+CLK = RADAR_EN, CLR̅ = BRANCH_ON).
 GPIO57 and bit 5 stay with H-PFBIO. Spare GPIO stays 0.
 
 ### 31.2 Cost (bom_totals, variant E, the frozen estimator)
@@ -5635,7 +5643,21 @@ LMR38020 EN-UVLO in the transfer model; IPC bow at the tab.
 - hw-mechanical: B17 radar envelope, W1F, ABS-P pocket, `pir_*` CAD
   parameters and `section_CC_PIR` (mechanical-concept and `mechanical/`
   are theirs).
-- hw-ux (CR-3 wording change): ux-direction §3.3 "Approach at 1–2 m (far-field, PIR class)" →
+- hw-ux (CR-3 wording change): ux-direction §3.3 approach rule, marked
+  superseded by CR-3 in that document; hw-ux is rewriting it to
   "≤ 1.5 m, in front only (radar WAKE)".
 - hw-firmware (#5): FW-RADAR-REG/EN/ACF/L5/AVG/WAKE/PRES/CAL/I2C/UPD,
   FW-COMP, FW-PIR-MIGRATE (CR-3 migration; docs/cr3-radar.md §7).
+
+### 31.6 Fallback D: priced, not buildable
+
+The radar BOM rows are variant `all` **for pricing only**: the D column in
+bom_totals includes them so a D revival isn't under-costed. That does not
+make D buildable with the radar. U112 is fed from VBUCK on the sensed side
+of R90, and R90 and U90 (the BRANCH_ON switch) are **E-only**; the radar
+off-paths (U115 MR̅ = RUN_ON_AC, U116, U117 CLR̅ = BRANCH_ON) and the
+REST/VA/AC-fail evidence in docs/cr3-radar.md §4 are E's. **D revival is
+held** until D's equivalent radar supply point, off-paths (shed clear,
+AC-fail, first-second hold-off) and power evidence are written and reviewed.
+GPIO39 = RADAR_EN in the §4 D map is a pin reservation only.
+No PIR in any variant (CR-3).

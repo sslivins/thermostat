@@ -557,7 +557,7 @@ Model figures, not quotes. Q-B9 (≈ $566 at qty 2 against the accepted
 - Eaton HV series ELX1152; HS hybrid ELX1160; Kyocera AVX SCC series
   (findchips listings and the Eaton PDFs on builder). Taiyo Yuden
   LIC1235RS3R8406 spec sheet.
-- Panasonic EKMB1303111K: model page
+- Panasonic EKMB1303111K (history; the PIR is removed by CR-3): model page
   <https://industrial.panasonic.com/ww/products/pt/papirs/models/EKMB1303111K>
   (2026-12-11, verified: WL, 12 m, 6 µA, white lens). Datasheet
   <https://industrial.panasonic.com/cdbs/www-data/pdf/EWA0000/bltn_eng_ekmb130711_ast-ind-247395.pdf>

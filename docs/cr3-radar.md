@@ -311,9 +311,13 @@ takes the **worst phase**:
 
 Worst corners are εr 3.0 at t 1.53 (|Γ_r|² −13 dB) and tanδ 0.03. Black
 carbon-pigmented PC FR may have higher loss at 60 GHz [E, unknown]: that is
-a **P-RAD1 risk**, measured on coupons (§8). Fallbacks if P-RAD1 fails:
-W1 insert (flat disc in a stepped seat, measure and trim on the two
-prototypes), then a natural or white PC insert.
+a **P-RAD1 risk**, measured on coupons (§8). Fallbacks if P-RAD1 fails,
+in order (UX #8 7678734022): (1) the **dye-black, carbon-free PC** W1F
+(its coupons run in the same P-RAD1 session; FR grade [verify]); (2) a W1
+insert in the same dye-black PC (flat disc in a stepped seat, measure and
+trim on the two prototypes). A natural or white PC insert would be a
+visible light patch about 16 × 14 mm on the face, which UX rejects; it is
+not an approved fallback and needs a lead decision.
 
 **All windows:**
 - clear aperture ≥ 15.5 (x) × 13.3 (y) mm, centred on (+31, −45.1);
@@ -330,11 +334,12 @@ prototypes), then a natural or white PC insert.
 | ABS-T (optional), tab back ≤ 3.0 mm | JCS-Next 1.0 mm on the tab back, with a non-conductive face (0.05 mm polyimide film) or a keep-off from the pads: parts 0.6 + 1.21 = 1.81 mm ≤ 3.0. Fitted only if P-RAD2 needs it |
 | Material data (EM-ENXL-DS-10052022) [C] | black; 30–90+ GHz; about 150 dB/cm at 60 GHz (graph read; Laird notes this is not insertion loss); **−70 … 177 °C**; **UL 94 V-0 "(pending)"** in the datasheet; thickness 0.25–3.0 mm ±10 %; PSA SS6M 0.0045"; 305 × 305 mm sheets |
 | Open | UL file number [verify; if V-0 isn't granted, see fallbacks]; conductivity (JCS-Next is dielectrically loaded; classic JCS is conductive, hence the ABS-T keep-off); ordering code and price by Laird quote [verify] |
-| Fallbacks | Eccosorb MMI (UL 94 V-1, −55 … 165 °C, ≥ 35 GHz, 0.5 / 1 mm); Laird 5G HiF1 (165 °C, UL pending) |
+| Fallbacks | **Ruled (Q-R12, #8 7677786378):** V-0 required, or the absorber moves outside the enclosure-wall flame argument with flame-boundary evidence (H-CR3-ABS). No other fallback. History: Eccosorb MMI (UL 94 V-1) and Laird 5G HiF1 (UL pending) were considered and are not approved alternates |
 
 The enclosure's prototype V-0 disclosure (mechanical §14.15) is unchanged
-by a V-0 absorber; a V-1 fallback needs mechanical's and the lead's
-acceptance.
+by a V-0 absorber. A non-V-0 absorber is allowed only if it moves outside
+the enclosure-wall flame argument, with hw-mechanical's flame-boundary
+evidence (Q-R12 ruling; H-CR3-ABS).
 
 ### 2.4 Mechanical handoff (envelope)
 
@@ -347,7 +352,7 @@ acceptance.
 | d1 | 7.90 (7.34–8.43) electronics stack; mechanical measures boss tip to window inner face; electronics' share is A121 height + bow |
 | Keep-outs | no marking/texture in Ø18 round (+31, −45.1); no back-plate openings behind the chin |
 | ABS-P | L-shaped pocket per mechanical §2, ≤ 2.0 mm, JCS-Next 1.5 mm -SA |
-| ABS-T | optional, ≤ 3.0 mm on the tab back, insulated face |
+| ABS-T | envelope reserved, ≤ 3.0 mm on the tab back, insulated face; not fitted and not an H-CR3-ISO closure path (Q-R10 ruling) |
 
 Mechanical owns the geometry; these are requirements.
 
@@ -426,16 +431,14 @@ All of these must hold within one decision:
   tab, so both are **unverified**. **No front-only wake claim is made
   until P-RAD2 passes.**
 - The no-wall limit (about 18 dB one-way) is likely hard for a bare tab
-  plus absorber [E]. If P-RAD2 can't meet either limit, electronics raises
-  it to the lead (Q-R10) with the options, rather than substituting
-  approach/dwell:
-  - raise the window minimum: 0.5 m needs 33.0 / 23.2 dB (no wall / wall),
-    0.7 m needs 27.1 / 17.3 dB;
-  - add ABS-T;
-  - accept that wake can come from behind an open doorway or glass.
+  plus absorber [E]. **Ruled (Q-R10, #8 7677786378; hold H-CR3-ISO):** if
+  P-RAD2 can't meet either limit, the wake rule tightens (minimum wake
+  range 0.5 m and/or approach plus dwell, firmware) and is re-verified by
+  P-RAD2; no hardware change and no acceptance of rear wake. For reference,
+  a 0.5 m minimum needs 33.0 / 23.2 dB (no wall / wall).
 
 **Back-path measures:** ground on every layer under and around the A121;
-ABS-P (and optional ABS-T, §2.3); no openings in the back plate behind the
+ABS-P (ABS-T envelope reserved only, §2.3); no openings in the back plate behind the
 chin.
 
 ### 3.4 False-trigger mitigations (Stefan's list)
@@ -520,8 +523,9 @@ negligible. Firmware checks the companion's self-reported duty
   radar running into the return. Bound: the worst modelled dropout return
   (14.23 VA; single fault 15.11 VA, firstsec.out.md) + 0.78 VA =
   **15.01 VA ≤ 16** (15.89 ≤ 17 single fault). firstsec.py doesn't model
-  sub-300 ms dropouts; it must add them with the radar load at the apply
-  commit (Q-R11).
+  sub-300 ms dropouts. **Ruled (Q-R11, #8 7677786378):** adding them with
+  the radar load is a Gate 2b schematic item (hold H-CR3-FS), not apply
+  work.
 
 ### 4.4 L5 entry and DU6
 
@@ -675,7 +679,7 @@ firmware obligation, not a hardware term.
 | Y110 | ECS-240-8-36-RWN-TR 24 MHz 8 pF | 0.530 / 0.421 / 0.381 (Mouser) | Mouser 1,654; Verical 16,000 | YXC X322524MOB4SI (LCSC C70590, 273k) [verify load C] |
 | R117, R118 | 0.5 Ω / 0.2 Ω 0402 sense links | in MISC30 | — | — |
 | MISC30 | ~24 passives (decaps, C_T 470 nF, pulls, links) | — / 0.40 / 0.25 [E] | — | — |
-| MISC31 | Laird Eccosorb JCS-Next 1.5 mm -SA, die-cut (ABS-P) | — / 2.00 / 1.00 [E] | ordering code and price by quote | Eccosorb MMI |
+| MISC31 | Laird Eccosorb JCS-Next 1.5 mm -SA, die-cut (ABS-P) | — / 2.00 / 1.00 [E] | ordering code and price by quote | none approved (Q-R12: V-0 or outside the flame argument) |
 | **removed** U36 | EKMB1207112 PIR | −19.34 (p10) / −12.69 (p100) | — | **no footprint, no fallback** (EKMB1107112 dropped) |
 | **removed** | option S 1.25 mm TO-5 spacer | 0 (not costed) | — | — |
 
@@ -773,8 +777,8 @@ Two classes, kept separate:
 
 | ID | Test | Fixture and method | Pass |
 |---|---|---|---|
-| P-RAD1 | radome loss and coupons | coupons printed on the X1C in the actual black PC FR spool: **W1F at t 1.40 / 1.48 / 1.56 / 1.64 mm**, W0 flat-chin control, W2 optional; jig holds the coupon over the A121 at precision spacers d1 7.34 / 7.90 / 8.43 mm (the §2.2 range); trihedral corner reflector at 1.0 m on axis in an absorber-lined bay; 20 frames × 5 repositionings per coupon; loss vs no coupon | the selected t has two-way loss **≤ L_R 4.9 dB** at all three d1; report εr and tanδ fitted |
-| P-RAD2 | front/back isolation and wake boundary | **(a) controlled two-way:** reflector at 0.4 / 0.7 / 1.0 / 1.5 m in front, then the device rotated 180° on the wall-plate fixture and the same reflector behind it, **no-wall and with a stud-wall section** (wall two-way loss measured separately with the same reflector); **(b) strong-rear / weak-front:** rear reflector +3 dB stronger at 0.4 m vs front at 1.5 m; **(c) behavioural:** trajectories T1 front straight approach, T2 front oblique 45°, T3 front walk-up-and-stop, T4 rear straight toward the wall, T5 rear walk-along the wall at 0.4 m, T6 rear walk-up-and-stop; start history ≥ 3 m away and ≥ 10 s still; timer origin a light gate at 1.5 m; approach and dwell branches scored separately | (a) **no-wall ≥ 36.9 dB** and **with-wall ≥ 27.1 dB** two-way isolation, separately; (b) no WAKE; (c) per branch ≥ 50 trials: front WAKE ≥ 48/50 within 0.5 s (approach) or 2.0 s (dwell) of the origin; rear **0/50** per wall condition (≤ 6 % at 95 % confidence, rule of 3). No front-only claim before this passes |
+| P-RAD1 | radome loss and coupons | coupons printed on the X1C in the actual black PC FR spool: **W1F at t 1.40 / 1.48 / 1.56 / 1.64 mm**, W0 flat-chin control, W2 optional; **plus a dye-black, carbon-free PC coupon set** (FR grade [verify], same four t; UX #8 7678734022), run in the same session so it is the first fallback if the carbon-black spool fails, tried before any natural or white insert; jig holds the coupon over the A121 at precision spacers d1 7.34 / 7.90 / 8.43 mm (the §2.2 range); trihedral corner reflector at 1.0 m on axis in an absorber-lined bay; 20 frames × 5 repositionings per coupon; loss vs no coupon | the selected t has two-way loss **≤ L_R 4.9 dB** at all three d1; report εr and tanδ fitted for both materials. If the carbon-black spool fails, the dye-black carbon-free coupon is the fallback; a natural or white insert (a visible light patch on the face, rejected by UX) is not an approved fallback and needs a lead decision |
+| P-RAD2 | front/back isolation and wake boundary | **(a) controlled two-way:** reflector at 0.4 / 0.7 / 1.0 / 1.5 m in front, then the device rotated 180° on the wall-plate fixture and the same reflector behind it, **no-wall and with a stud-wall section** (wall two-way loss measured separately with the same reflector); **(b) strong-rear / weak-front:** rear reflector +3 dB stronger at 0.4 m vs front at 1.5 m; **(c) behavioural:** trajectories T1 front straight approach, T2 front oblique 45°, T3 front walk-up-and-stop, T4 rear straight toward the wall, T5 rear walk-along the wall at 0.4 m, T6 rear walk-up-and-stop; **informative (reported, not scored; UX #8 7678734022):** T7 side approach along the wall 0.5 m out, front side (report the cone-entry point, time to WAKE by approach or dwell after stopping, or no WAKE), and T8 pet-height trajectory (front straight approach with a pet or a pet-sized phantom, body centre ≤ 0.3 m above the floor; report the WAKE rate per 50 trials; input to Q-R6); start history ≥ 3 m away and ≥ 10 s still; timer origin a light gate at 1.5 m; approach and dwell branches scored separately | (a) **no-wall ≥ 36.9 dB** and **with-wall ≥ 27.1 dB** two-way isolation, separately; (b) no WAKE; (c) per branch ≥ 50 trials: front WAKE ≥ 48/50 within 0.5 s (approach) or 2.0 s (dwell) of the origin; rear **0/50** per wall condition (≤ 6 % at 95 % confidence, rule of 3). No front-only claim before this passes. T7 and T8 are reported, with no pass limit |
 | P-RAD3 | state power and tab power | island current at R117 and tab current at R118 (Kelvin, ≤ 3 % uncertainty); VBUCK 3.391 and 3.533 V; 0 / 25 / 40 °C; DARK and AWAKE schedules as §4.1 (duty logged by the companion); 10 s and 60 s averages; peaks in 10 µs and 1 ms windows | 60 s averages DARK **≤ 17.18 mW**, AWAKE **≤ 2.96 mW**; **tab ≤ 10 mW** (R118 × 1.8 V); 1 ms peak ≤ 88 mA; report the 10 µs peak |
 | P-RAD4 | gating | distinguish *commanded* (RADAR_EN), *armed* (RADAR_ARM), *latched* (U117 Q) and *actual island off* (1.8 V < 0.1 V): first second with RADAR_EN forced high from reset; RUN_ON_AC low; LL_SHED; V_SYS brownout and return (both S31-reset and no-S31-reset cases, see RAD4-S5/S6); AC_FAIL with the firmware drop disabled (hardware path) and enabled; AC loss with the ACS forced stuck; hung companion (SDA held low); I²C and RADAR_WAKE pin currents while off; WAKE latch with one missed 165 poll. Timing origin for AC loss: the last qualifying peak (scope trigger on the bus crest before the loss). Island energy integrated across R117 | island off for ≥ 1.0 s after RUN_ON_AC rises with RADAR_EN high; island off ≤ 1 ms after EN_LDO low; **island off ≤ 23.1 ms (normal) / ≤ 64 ms (ACS stuck) after the last qualifying peak with the firmware drop disabled, energy ≤ 7.18 / 19.90 mJ**; firmware drop ≤ 22 ms after AC_FAIL; after AC return with RADAR_EN held high the island stays off until a new edge; bus released and recovered after a hung companion; off-state pin current ≤ 10 µA each; bit 7 reads 0 while off; a WAKE is seen after a missed poll; the healthy sequences below pass |
 | P-RAD5 | false triggers | empty room 3 × 24 h after calibration, HVAC cycling with a curtain in the supply airflow; door slam and duct thump 20× each | false WAKE 0 in 72 h and 0/40 thumps; false PRESENCE ≤ 1 episode and ≤ 10 min per 24 h |
@@ -804,7 +808,8 @@ QB4-R2 / QB4-R3 (stuck-high RADAR_EN through DU8; edge while shed) are
 unchanged and still required.
 
 These replace **P-PIR1**. P-CAP4 adds the radar schedule and
-t_loop ≤ 19 ms.
+t_loop ≤ 19 ms (applied as row **P-CAP4-R** in the bench v9.0 delta;
+required for H-RAD).
 
 **P-QB4 additions (radar cases).**
 
@@ -859,8 +864,8 @@ keep the text and add a "superseded by CR-3" note.
 | buffer.py / buffer.out.md | `"PIR"` load (6 µA) in DARK | operative | → `"RADAR"` 4.862 mA at VBUCK (not on the store) |
 | round5.py / round5.out.md | PIR mentions (lines 863/896/915; 401/405) | operative | re-run with the radar load or note it as off-store |
 | consistency.py / .out.md | checks 6n, 6o, 6p (PIR MPN, envelope, F6 PIR coordinates, option S) and their plants | operative | retire; make the 6s CR-3 checks live |
-| firstsec.py | dropout cases | operative | add sub-63 ms dropouts with the radar load (Q-R11) |
-| ux-direction.md | §3.3 "Approach at 1–2 m (far-field, PIR class)" (line 396) | operative (hw-ux owns) | → "≤ 1.5 m, in front only (radar WAKE)" |
+| firstsec.py | dropout cases | Gate 2b (H-CR3-FS) | add sub-63 ms dropouts with the radar load (Q-R11, ruled a Gate 2b schematic item) |
+| ux-direction.md | §3.3 "Approach at 1–2 m (far-field, PIR class)" (line 396) | operative (hw-ux owns) | marked superseded by CR-3 at the apply; hw-ux rewrites it → "≤ 1.5 m, in front only (radar WAKE)" |
 | power-architecture delta v7.8 (line 20) | PIR standby mention | history | superseded note |
 | mechanical-concept.md, `mechanical/` (hw-mechanical owns) | B17 PIR boss, Ø 15.6 countersink, option S, F10 exposure stack, `pir_*` params, `section_CC_PIR` | operative (mechanical) | mechanical replaces with `rad_*`, W1F, ABS-P, bevel 1.2 |
 | v1.9 chin renders and front 3/4s | PIR visible | history | superseded for the chin; re-render after the CAD update |
@@ -879,9 +884,9 @@ keep the text and add a "superseded by CR-3" note.
 | Q-R7 | Radome | **ruled:** W1F; electronics accepts d1 outside the band with L_R 4.9 dB worst (§2.2) |
 | Q-R8 | 165 bit 7 | **ruled:** yes; bit 5 stays with H-PFBIO |
 | Q-R9 | AC-fail bulk and transfer with the hardware-only radar draw | **closed by analysis (revision 3, §4.5):** headroom ≥ 3.49 ms vs 1.0 ms at the worst corner, no reset, BT1 debit 0 J (conditional on BUF5-R1…R3), reserve 30.6 % unchanged; no hardware change. The 103.6 / 104.0 mJ allowance comparison is withdrawn. Bench: BUF5-R1…R4 (PF trip ≥ 12.97 V and V_bus at MODE ≥ 12.69 V as separate limits), P-RAD4 |
-| **Q-R10** (lead) | If P-RAD2 can't reach the no-wall 36.9 dB (likely hard), which option: larger window minimum, ABS-T, or accept wake through an open doorway/glass? | open; decide after P-RAD2 data |
-| **Q-R11** (lead) | firstsec.py extension for sub-63 ms dropouts with the radar at the apply commit; the bound here uses the worst modelled return (15.01 / 15.89 VA) | open; required at apply |
-| **Q-R12** (lead) | Absorber: accept JCS-Next with UL 94 V-0 "pending" until the UL file is found, fallback MMI (V-1)? Price/ordering code need a Laird quote | open |
+| **Q-R10** (lead) | If P-RAD2 can't reach the no-wall 36.9 dB (likely hard), which option: larger window minimum, ABS-T, or accept wake through an open doorway/glass? | **ruled (#8 7677786378):** tighten the wake rule (min 0.5 m and/or approach + dwell), no hardware change; H-CR3-ISO |
+| **Q-R11** (lead) | firstsec.py extension for sub-63 ms dropouts with the radar; the bound here uses the worst modelled return (15.01 / 15.89 VA) | **ruled (#8 7677786378):** Gate 2b schematic item; H-CR3-FS |
+| **Q-R12** (lead) | Absorber: accept JCS-Next with UL 94 V-0 "pending" until the UL file is found, fallback MMI (V-1)? Price/ordering code need a Laird quote | **ruled (#8 7677786378):** V-0, or the absorber moves outside the enclosure-wall flame argument; UL, price and ordering code at Gate 2b; H-CR3-ABS |
 
 ## 11. Resolution index (review #8 7677305751, Q-R7, review #8 7677798275, 7678063186, 7678173464, 7678268007 and 7678333052)
 

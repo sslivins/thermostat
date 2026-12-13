@@ -52,6 +52,7 @@ F = {
     "cr3doc": "cr3-radar.md",
     "cr3": "../hardware/power/cr3_radar.out.md",
     "bench90": "deltas/bench-plan-v9.0-cr3-radar-delta.md",
+    "ux": "ux-direction.md",
 }
 
 
@@ -483,6 +484,87 @@ def run_checks(T):
     for nm, lines in oper.items():
         live = [l.strip()[:70] for l in lines if re.search(r"\bPIR\b|EKMB|option S\b", l) and not rec.search(l)]
         check(f"6p' no live PIR / EKMB / option S in {nm}", not live, "; ".join(live[:3]))
+    # 6t. CR-3 apply review r1 (#8 7678661179): U117 exact part and wiring, hold rules per the lead rulings
+    #     (#8 7677786378), H-RAD requires P-CAP4-R, live PIR outside the marked history, fallback D priced not buildable
+    u117 = {"contract changelog": (C, ["U117 **SN74LVC1G74DCUR** (VSSOP-8 on V_SYS; D = PRE̅ = V_SYS,\n  CLK = RADAR_EN, CLR̅ = BRANCH_ON"]),
+            "contract §11a RADAR_EN": (next((l for l in c11a_rows if l.startswith("| **RADAR_EN** (v0.9, CR-3)")), ""),
+                                       ["U117 SN74LVC1G74DCUR CLK (D = PRE̅ = V_SYS, CLR̅ = BRANCH_ON)"]),
+            "parts §31 U117": (next((l for l in p31.split("\n") if l.startswith("| U117 |")), ""),
+                               ["SN74LVC1G74DCUR (VSSOP-8, on V_SYS; D = PRE̅ = V_SYS, CLK = RADAR_EN, CLR̅ = BRANCH_ON)"]),
+            "BOM line 28": (next((l for l in bom if l.startswith('28,"U15-U20,U117",7,')), ""),
+                            ["SN74LVC1G74DCUR", "D = PRE = V_SYS, CLK = RADAR_EN, CLR = BRANCH_ON"])}
+    for nm, (txt, keys) in u117.items():
+        miss = [k for k in keys if k not in txt]
+        check(f"6t U117 is SN74LVC1G74DCUR with D = PRE̅ = V_SYS, CLK = RADAR_EN, CLR̅ = BRANCH_ON in {nm}", txt and not miss, f"missing {miss}")
+    u117_lines = ([l for l in T["contract"] if "U117" in l] + [l for l in C.split("\n\n") if "U117" in l]
+                  + [l for l in T["parts"] if "U117" in l] + [l for l in bom if "U117" in l] + [l for l in T["cr3doc"] if "U117" in l])
+    subs = sorted({m.group(0) for l in u117_lines for m in re.finditer(r"\w*(?:2G74|1G79|1G175|1G80|LVC74)\w*", l)
+                   if not re.search(r"removed|withdrawn", l[max(0, m.start() - 40):m.end() + 40])})
+    check("6t no other flip-flop named for U117 (contract, parts, BOM, CR-3 record)", not subs, f"substitutes {subs}")
+    reg = {first_cell(r): r for r in table_rows(section(T["contract"], r"^## 12a\.", r"^## "))}
+    hk = {"H-RAD": (["**and P-CAP4-R**", "**≤ 19 ms**", "**first second ≤ 16 VA, ≤ 17 VA single fault; ≤ 3.25 VA from 1 s**", "H-RAD-REG closes"], []),
+          "H-CR3-ISO": (["#8 7677786378", "**If either limit is not met, the only fallback is a tighter wake rule**", "minimum wake range 0.5 m and/or approach plus dwell",
+                         "**No hardware change**", "no acceptance of rear wake"], ["lead rules on the fallback", "accept wake through"]),
+          "H-CR3-FS": (["#8 7677786378", "**a Gate 2b schematic item**", "≤ 16 VA (≤ 17 VA single fault)"], ["required at apply", "apply commit"]),
+          "H-CR3-ABS": (["#8 7677786378", "UL 94 **V-0**", "moved outside the enclosure-wall flame argument", "explicit flame-boundary evidence",
+                         "a Laird quote fixes the ordering code and price", "No other fallback."], ["MMI", "V-1", "lead accepts the fallback"])}
+    for h, (must, never) in hk.items():
+        r = next((v for k, v in reg.items() if k == f"**{h}**"), "")
+        miss = [k for k in must if k not in r]
+        bad = [k for k in never if k in r]
+        check(f"6t contract §12a {h} closure matches the lead ruling", r and not miss and not bad, f"missing {miss}; forbidden {bad}")
+    rec_q = {q: next((l for l in T["cr3doc"] if l.startswith(f"| **{q}** (lead)")), "") for q in ("Q-R10", "Q-R11", "Q-R12")}
+    check("6t CR-3 record Q-R10/11/12 marked ruled (#8 7677786378); no 'required at apply'",
+          all("**ruled (#8 7677786378):**" in v for v in rec_q.values()) and not any("required at apply" in l for l in T["cr3doc"]),
+          f"{ {k: v[-60:] for k, v in rec_q.items()} }")
+    cap = next((l for l in T["bench90"] if l.startswith("| **P-CAP4-R radar running** |")), "")
+    miss = [k for k in ["throttle settles **≤ 19 ms** after each radar load step", "**first second ≤ 16 VA**", "**≤ 3.25 VA from 1 s**",
+                        "sliding 200 ms window", "R117"] if k not in cap]
+    check("6t bench v9.0 P-CAP4-R measures ≤ 19 ms settling from the radar step and the sliding-window VA limits; H-RAD needs it",
+          cap and not miss and "**including P-CAP4-R**" in b90, f"missing {miss}")
+    alt = [l[:50] for l in bom if l.startswith("RD9,") and "MMI" in l] + [l[:50] for l in p31.split("\n") if l.startswith("| MISC31 |") and "MMI" in l]
+    check("6t no non-V-0 absorber alternate (MMI) in the BOM or parts §31", not alt, f"{alt}")
+    # live PIR in the whole parts doc (outside the changelog head and the superseded §28–§30), energy-buffer outside §9, ux §3.3
+    pl = T["parts"]
+    i1 = next(i for i, l in enumerate(pl) if l.startswith("## 1. "))
+    i28 = next(i for i, l in enumerate(pl) if l.startswith("## 28. "))
+    i31 = next(i for i, l in enumerate(pl) if l.startswith("## 31. "))
+    eb = T["buffer"]
+    j9 = next(i for i, l in enumerate(eb) if l.startswith("## 9. "))
+    j10 = next(i for i, l in enumerate(eb) if l.startswith("## 10. "))
+    wide = {"parts (outside the head and §28–§30)": pl[i1:i28] + pl[i31:],
+            "energy-buffer (outside §9)": eb[:j9] + eb[j10:],
+            "ux-direction §3.3": section(T["ux"], r"^### 3\.3 ", r"^##+ ")}
+    for nm, lines in wide.items():
+        paras, cur = [], []
+        for l in lines + [""]:
+            if cur and l.startswith("- "):
+                paras.append(" ".join(cur))
+                cur = []
+            if l.strip() and not l.startswith("|"):
+                cur.append(l)
+                continue
+            if cur:
+                paras.append(" ".join(cur))
+                cur = []
+            if l.startswith("|"):
+                paras.append(l)
+        live = [p.strip()[:70] for p in paras if re.search(r"\bPIR\b|EKMB|EKMC", p) and not rec.search(p)]
+        check(f"6t no live PIR in {nm} (each mention marked history/superseded/CR-3)", not live, "; ".join(live[:3]))
+    p1 = row("bench90", "| P-RAD1 |")
+    p2 = row("bench90", "| P-RAD2 |")
+    miss = ([k for k in ["**plus a dye-black, carbon-free PC coupon set**", "tried before any natural or white insert",
+                         "not an approved fallback and needs a lead decision"] if k not in p1]
+            + [k for k in ["T7 side approach along the wall 0.5 m out", "T8 pet-height trajectory", "T7 and T8 are reported, with no pass limit"] if k not in p2])
+    check("6t bench v9.0 UX additions (#8 7678734022): P-RAD1 dye-black carbon-free coupon first; P-RAD2 informative T7 side approach and T8 pet height",
+          p1 and p2 and not miss and p1 == row("cr3doc", "| P-RAD1 |") and p2 == row("cr3doc", "| P-RAD2 |"), f"missing {miss}")    # fallback D: priced in all variants, not buildable; revival held until reviewed
+    p316 = "\n".join(section(T["parts"], r"^### 31\.6 ", r"^##+ "))
+    d39 = row("parts", "| 39 | **RADAR_EN** (v0.9 D fallback policy")
+    rd3 = next((l for l in bom if l.startswith("RD3,U112,")), "")
+    ok = (all(k in p316 for k in ["**for pricing only**", "**E-only**", "**D revival is\nheld**", "power evidence are written and reviewed"])
+          and "**D revival is held (§31.6)**" in d39 and "pin reservation only" in d39
+          and "D not buildable until parts-selection 31.6 review" in rd3)
+    check("6t fallback D: radar rows priced in all variants, D not buildable, revival held until supply/off-path/power review", ok)
     for nm, txt, keys in (("contract §11a", c11a, ["8.37 V min, 8.90 V nom, 9.78 V max", "E_VAC = 0.53 V",
                                                    "7.84–10.31 V", "V_AC_pk = 22 × V_CH0,max + 1.475 V"]),
                           ("contract HU12", hu12, ["7.84–10.31 V", "8.37–9.78 V", "E_VAC 0.53 V"]),
@@ -758,7 +840,7 @@ def dup_row(T, key, start):
 def main():
     T = load()
     res = run_checks(T)
-    print("# consistency.py output (Gate 2a delta rounds 5-11, contract v0.8m CR-1/CR-2, r1 retry scope, r2 backlight deadline, r3 fail-dark status, CR-3 radar proposal; CR-3 applied as contract v0.9: PIR checks 6n/6o/6p retired, radar checks 6o'/6p' live)\n")
+    print("# consistency.py output (Gate 2a delta rounds 5-11, contract v0.8m CR-1/CR-2, r1 retry scope, r2 backlight deadline, r3 fail-dark status, CR-3 radar proposal; CR-3 applied as contract v0.9: PIR checks 6n/6o/6p retired, radar checks 6o'/6p' live; apply review r1 checks 6t)\n")
     print("Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tables; per-ID semantic "
           "number+unit checks between the contract row, the parts copy and the tagged bench clause (curated required "
           "values plus a bench-subset-of-contract rule with a named allow-list); the DU3 legal set parsed and compared; "
@@ -845,6 +927,26 @@ def main():
         ("CR-1 LL_SHED read-back dropped from DU8 (both copies)",
          plant(plant(T, "contract", "| DU8 |", "LL_SHED (74HC165 byte 1 bit 3) is read", "SHED is assumed clear"),
                "parts", "| DU8 |", "LL_SHED (74HC165 byte 1 bit 3) is read", "SHED is assumed clear")),
+        ("CR-3 r1: contract names U117 as 74LVC2G74", plant(T, "contract", "  RADAR_ARM ∧ RADAR_LATCH**); enable latch U117", "U117 **SN74LVC1G74DCUR**", "U117 **74LVC2G74**")),
+        ("CR-3 r1: contract §11a U117 clear on RUN_ON_AC", plant(T, "contract", "| **RADAR_EN** (v0.9, CR-3)", "CLR̅ = BRANCH_ON)", "CLR̅ = RUN_ON_AC)")),
+        ("CR-3 r1: BOM line 28 U117 wiring dropped", plant(T, "bom", '28,"U15-U20,U117",7,', "D = PRE = V_SYS, CLK = RADAR_EN, CLR = BRANCH_ON", "CLK = RADAR_EN")),
+        ("CR-3 r1: H-CR3-ISO allows a hardware fallback (both copies)",
+         plant(plant(T, "contract", "| **H-CR3-ISO** |", "**No hardware change**", "ABS-T may be added"), "parts", "| **H-CR3-ISO** |", "**No hardware change**", "ABS-T may be added")),
+        ("CR-3 r1: H-CR3-ABS V-1 fallback (both copies)",
+         plant(plant(T, "contract", "| **H-CR3-ABS** |", "No other fallback.", "Fallback: Eccosorb MMI (V-1)."), "parts", "| **H-CR3-ABS** |", "No other fallback.", "Fallback: Eccosorb MMI (V-1).")),
+        ("CR-3 r1: H-CR3-FS required at apply (both copies)",
+         plant(plant(T, "contract", "| **H-CR3-FS** |", "**a Gate 2b schematic item**, not apply work", "required at apply"), "parts", "| **H-CR3-FS** |", "**a Gate 2b schematic item**, not apply work", "required at apply")),
+        ("CR-3 r1: H-RAD closes without P-CAP4-R (both copies)",
+         plant(plant(T, "contract", "| **H-RAD** |", " **and P-CAP4-R**", ""), "parts", "| **H-RAD** |", " **and P-CAP4-R**", "")),
+        ("CR-3 r1: bench P-CAP4-R settling 50 ms", plant(T, "bench90", "| **P-CAP4-R radar running** |", "throttle settles **≤ 19 ms**", "throttle settles **≤ 50 ms**")),
+        ("CR-3 r1: CR-3 record Q-R11 back to required at apply", plant(T, "cr3doc", "| **Q-R11** (lead)", "**ruled (#8 7677786378):** Gate 2b schematic item", "open; required at apply")),
+        ("CR-3 r1: BOM MISC31 alternate back to MMI", plant(T, "bom", "RD9,MISC31", "none approved: V-0 required", "Eccosorb MMI (UL 94 V-1)")),
+        ("CR-3 r1: parts §7 PIR cost row live", plant(T, "parts", "| 5.83 | PIR", "PIR (history; superseded by CR-3, no PIR in any variant; radar cost in §31.2)", "PIR")),
+        ("CR-3 r1: parts §3 expander carries a live PIR", plant(T, "parts", "reset with external pull-downs) carries", "PIR (history; superseded by CR-3, no PIR in any variant, §31)", "PIR")),
+        ("CR-3 r1: ux §3.3 approach rule unmarked", plant(plant(T, "ux", "- **Approach** at 1–2 m", "**Superseded by", "**Note:"), "ux", "  CR-3 (interface contract v0.9)", "CR-3 (interface contract v0.9): the PIR is removed;", "v0.9:")),
+        ("CR-3 r1: P-RAD1 dye-black coupon dropped", plant(T, "bench90", "| P-RAD1 |", "**plus a dye-black, carbon-free PC coupon set**", "**plus a natural PC coupon set**")),
+        ("CR-3 r1: P-RAD2 T7 side approach dropped", plant(T, "bench90", "| P-RAD2 |", "T7 side approach along the wall 0.5 m out", "T7 omitted")),
+        ("CR-3 r1: BOM U117 named SN74LVC2G74", plant(T, "bom", '28,"U15-U20,U117",7,', "v0.9 CR-3 U117 radar enable latch (", "v0.9 CR-3 U117 SN74LVC2G74 radar enable latch (")),        ("CR-3 r1: fallback D revival not held", plant(T, "parts", "| 39 | **RADAR_EN** (v0.9 D fallback policy", "pin reservation only: **D revival is held (§31.6)**", "if D is revived:")),
         ("CR-3 applied: contract §6 B17 radar centre back at (+31, −46.05)", plant(T, "contract", "| Radar tab B17", "**A121 centre (+31, −45.1 ± 0.1)**", "**A121 centre (+31, −46.05)**")),
         ("CR-3 applied: contract F-table B17 back at x +24 … +36", plant(T, "contract", "| B17 | Radar tab", "**x +25 … +37, from", "**x +24 … +36, from")),
         ("CR-3 applied: contract W1F window 1.20 mm", plant(T, "contract", "| Radar tab B17", "**t 1.48 mm**", "**t 1.20 mm**")),
