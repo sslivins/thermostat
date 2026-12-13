@@ -1,4 +1,4 @@
-# ID exploration brief: "more futuristic" square directions (draft v1.1)
+# ID exploration brief: "more futuristic" square directions (draft v1.2)
 
 Owner: hw-ux. Task: issue #4. Branch: `ux/g2a-wake`.
 Audience: hw-mechanical, who renders these. hw-electronics and hw-firmware
@@ -250,7 +250,7 @@ side heating. The band is outside the sensor chamber path (K6).
 - **Prototype impact:** none. The prototype version of D1 uses the
   printed face.
 
-### 4.2 D2 halo: light guide and LEDs
+### 4.2 D2 halo: light guide and LEDs (v1.2: behaviour superseded by §9)
 
 - **New parts:**
   - a light guide ring (opal PC; printable in natural PETG for the
@@ -321,7 +321,7 @@ No new part and no electronics change. Both are CAD-checks only:
 |---|---|---|
 | Q-FX1 | Stefan | After the renders: which one or two directions go forward to a printed UX body? |
 | Q-FX2 | Stefan | D1 production lens: is a full-face glass worth a radar CR and new sensor validation, or is a printed gloss face enough? |
-| Q-FX3 | Stefan | D2 halo: is it wanted at all? If so, is it "with screen" only, or "always" on the C-wire (Sun Peaks) units? The UX recommendation is with screen only, default off |
+| Q-FX3 | Stefan | **Closed (v1.2):** Stefan, 2026-12-13 13:27 PT: keep the light effect, and keep the titanium-look band. The wall light is a requirement; the behaviour is in §9 |
 | Q-FX4 | hw-mechanical | Can D2's 3 × 3 rear undercut clear the plate, the anchor heads (now at x ±41.5, concept v2.1) and the antenna z 3.2? Can D3's 30° facets be printed on the bed side? |
 | Q-FX5 | hw-electronics | Halo LEDs and light guide: is there a route clear of the antenna and radar keep-outs, and what is the measured LED budget? (Only if Q-FX3 is yes) |
 
@@ -505,3 +505,190 @@ Underglow:
 | Q-FX6 | Stefan | R2 needs a light body behind a black front. Is that OK given the black choice? |
 | Q-FX7 | hw-electronics, hw-firmware | R1: can the CTP sense through a bonded 1.0–1.1 mm PC/PMMA sheet, and what is the tuning path? |
 | Q-FX8 | hw-mechanical | R3: do R14 plan corners clear the board corners and the bosses? Does the R1.2 front fillet hold the radar beam clearance? |
+
+---
+
+## 9. Wall light: behaviour spec (v1.2, for an electronics CR)
+
+**Status.** Stefan (2026-12-13 13:27 PT): "the light effect is a nice
+touch, lets keep that. i do like the titanium-looking band as well." The
+wall light is now a requirement. This section is the UX behaviour that
+electronics scopes a CR against. It supersedes the §4.2 behaviour notes
+and applies to whichever geometry mechanical's band-plus-light variants
+use (a rear-edge halo or a bottom underglow).
+
+**Terms.**
+- "Lit screen" means GLANCE or ACTIVE (ux-wake-buffer §2).
+- "Night" is the same definition as the screen night cap (ux-direction
+  §3).
+- "Running" means the **actual** equipment state from terminal sense:
+  calling heat, cooling or fan. It never means the request.
+
+### 9.1 What the light means
+
+The light has **one job: show what the equipment is actually doing**,
+plus a neutral glow while the screen is lit. It never carries anything
+else.
+
+| Actual state | Light | Notes |
+|---|---|---|
+| **Heat running** | **Amber** (about #FF8A2A, warm) | Including slow radiant heat at Sun Peaks |
+| **Cooling running** | **Blue** (about #3D8BFF) | |
+| **Fan only running** | **Teal** (about #2EC4B6) | Only where a G wire is configured |
+| **Idle**, including "waiting" (compressor rest, start-up wait) and "blocked" (dew point) | **Neutral warm white** (3000 K) at half the running level, **only while the screen is lit**. Otherwise off | Waiting is never shown as running. It is the screen's job to say why |
+| **State unknown or not trusted** (sense blanking, `Power interrupted`, `unexpected_live`, `… state unknown`, setup, update in progress) | The same as idle. Never a running colour | The colour is withdrawn whenever the screen withdraws the word |
+| **Faults and alerts** | No special light: **no red, no blinking** | Alerts live on the screen and in HA |
+
+Rules:
+1. **The light is redundant.** Every state it shows is also on the
+   screen in words. Colour is never the only carrier (guidelines). The
+   amber/blue pair stays distinguishable for common colour-vision
+   deficiencies, and teal is used only with a G wire.
+2. **No animation** except a 1.0 s fade in and out, and a 1.0 s
+   cross-fade when the state changes. No pulsing, breathing or flashing,
+   ever.
+3. It **follows the actual state with the same debounce as the screen's
+   equipment line.** It doesn't change on a setpoint tap or a mode
+   change until the equipment really changes.
+4. **No decorative modes:** no colour picker, no scenes, and no HA
+   `light` entity that could set arbitrary colours (§9.5). Otherwise
+   amber could mean anything.
+
+### 9.2 When it is on
+
+| Setting (`Wall light`) | Power stealing (Mercer Island) | C wire (Sun Peaks) |
+|---|---|---|
+| **Off** | Never | Never |
+| **With screen** (**default**) | Only while the screen is lit. It fades in with the first lit frame and out with the screen fade | The same |
+| **While running** | **Not offered** (the option is hidden) | While the equipment actually runs, even with the screen dark. Plus the idle glow while the screen is lit |
+
+Hard rules, for every setting and power mode:
+- **Off whenever the power budget is not comfortable:**
+  - power stealing: off at buffer level 1 (Low) or deeper, and while
+    Recovering (ux-wake-buffer §5.1);
+  - off during the Q-B4 backup-recharge cap (§5.2a), in SHED, and while
+    the hold-up cell is not ready;
+  - on C wire: off whenever the firmware is limiting the backlight.
+
+  The light is shed **before** any backlight reduction.
+- **Never draws on the hold-up reserve.** On power loss it goes off at
+  once (no fade), before the last-gasp sequence.
+- **Boot:** off until the first lit frame (`Starting up`), so not before
+  the 0.47–1.18 s display start.
+- **The buffer session profile (ux-wake-buffer §4) does not include the
+  light.** It only runs on surplus, so the buffer size must not grow for
+  it.
+- **Night:**
+  - *With screen*: it follows the screen at the night level (§9.3).
+  - *While running*: it is **off at night by default**. An admin can
+    choose `dim` (§9.5).
+  - Radiant heat at Sun Peaks runs for hours, and a hallway glowing all
+    night is not the default.
+
+### 9.3 Brightness [proposal; tune on the prototype]
+
+Values are wall luminance on a white matte wall, measured 10 mm from the
+lit edge.
+
+| Situation | Target | Notes |
+|---|---|---|
+| Running, bright room | up to **20 cd/m²** | The maximum electronics sizes for. In daylight it may barely show, and that's fine |
+| Running, ordinary indoor light | **ALS-scaled**, about 5–10 cd/m² | Never brighter than 0.25 × the screen white at that moment |
+| Idle glow (screen lit) | **0.5 ×** the running level | |
+| Night (*With screen*, or *While running* set to `dim`) | **≤ 2 cd/m²** | Visible in a dark hallway without lighting it |
+| Admin `Brightness` | Scales the running maximum, 20–100 % | Default 60 % [proposal] |
+
+Electronics requirements from the UX side:
+- **No visible flicker at any level.** Use constant-current drive, or
+  PWM ≥ 20 kHz, with no audible noise.
+- ≥ 256 steps, with smooth fades down to the night level, and a stable
+  lowest step with no colour shift.
+- Separate control of amber, blue, teal and warm white. RGB+W (or RGBW)
+  is the expected minimum. RGB alone won't give a good warm white [est].
+- **Latency:** the light must not appear before the screen frame. It
+  may lag by ≤ 100 ms.
+
+### 9.4 Sensor interaction rules (acceptance for the CR)
+
+**Light sensor (ALS, chin at −31):**
+1. **The ALS must not see the wall light.** Firmware either:
+   - samples the ALS only with the light off (blank the LEDs for one ALS
+     integration window, ≤ 100 ms, no more than once every 5 s; the
+     blank is hidden inside the fade or below visibility), **or**
+   - synchronises the LED PWM so it is off during integration.
+
+   Electronics picks the method. Firmware owns it.
+2. **No feedback loop.** ALS-driven brightness must not rise because
+   the light raised the ALS reading.
+3. **Bench check:** at 10 lux ambient, the ALS reading with the light at
+   maximum versus off differs by ≤ 5 %.
+
+**Temperature sensor (chin chamber):**
+1. The **LEDs and driver sit outside the sensor chamber**. The light
+   guide doesn't run through the inlet or outlet air path.
+2. **Thermal acceptance:** in *While running* at maximum brightness for
+   2 h, on a wall in still air, the room-temperature reading shifts by
+   **≤ 0.1 °C** against the light off. Firmware compensation is not an
+   acceptable way to pass.
+3. In power-stealing *With screen* use, the duty is low. It is still
+   tested at a GLANCE every 60 s for 1 h, with the same ≤ 0.1 °C limit.
+
+**Radar and Wi-Fi:** the LEDs, flex and light guide stay outside the
+Ø18 keep-out and clear of the chin radar region (x 13 … 54.5) and the
+antenna keep-out (K3, K8, K9). The P-RAD and RF1 checks are run with the
+light on at maximum, because LED drive switching is a noise source.
+
+### 9.5 Settings and Home Assistant
+
+**On the device:** `Settings › Display › Wall light`, admin-only (the
+same protection as `Wake distance`). Guests at Sun Peaks can't change
+it.
+- `Mode`: Off / **With screen** (default) / While running (shown only
+  on C wire).
+- `Brightness`: 20–100 % (default 60 %).
+- `At night`: Off / Dim. This applies only to *While running*. The
+  default is Off.
+
+**In Home Assistant** (admin entities; the device stays fully usable
+standalone):
+
+| Entity | Type | Values |
+|---|---|---|
+| `select.<device>_wall_light_mode` | select | `off`, `with_screen`, `while_running` (the last only on C wire; firmware rejects it in power-steal mode) |
+| `number.<device>_wall_light_brightness` | number | 20–100 %, step 10 |
+| `select.<device>_wall_light_night` | select | `off`, `dim` |
+| `sensor.<device>_wall_light_state` | diagnostic sensor | `off`, `idle`, `heat`, `cool`, `fan`, `shed` |
+
+- **There is no HA `light` entity**, and automations can't set colours
+  (§9.1, rule 4).
+- A change from HA takes effect on the next state change or wake. It is
+  never shown as a remote-change banner.
+
+### 9.6 Power, for the CR [est; electronics replaces]
+
+- Running at the 20 cd/m² maximum is about 30–40 mW at the input [est,
+  §4.2]. Typical indoor levels are about a third of that.
+- **Sun Peaks, While running:** about 1 % of the 3.25 VA budget while
+  running [est].
+- **Mercer Island:** only on surplus, while the screen is lit, and shed
+  first. The average added draw is negligible, and it isn't included in
+  the buffer sizing.
+
+### 9.7 What the CR must state (electronics)
+
+1. LED part and count, the channels (RGBW), and the driver type and
+   current.
+2. GPIO or driver interface and the PWM frequency.
+3. Placement relative to the K3, K8 and K9 keep-outs and the sensor
+   chamber.
+4. Power at the §9.3 levels in both supply modes.
+5. The ALS blanking or sync method.
+6. The thermal test plan for §9.4.
+7. Any effect on P-RAD and RF1.
+
+Firmware then specifies:
+- the state mapping (§9.1);
+- the shed order (§9.2);
+- the HA entities (§9.5).
+
+UX reviews both.
