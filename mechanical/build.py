@@ -173,19 +173,19 @@ def build(doc, v):
                       f"{P(py1)} - {P(py0)}", f"{P(pt)} + 1", P("rs_pocket_x0"), P(py0),
                       f"{P('plate_t')} - {P(pt)}"))
     if v["rad_enable"] >= 0.5:
-        # v2.0 ABS-P (contract v0.9 B17, MISC31): L-shaped absorber pocket in the plate face behind the
-        # radar tab; lower full-width band plus an upper part notched round the right anchor screw head
+        # v2.0/v2.1 ABS-P (contract v0.9 B17, MISC31): absorber pocket in the plate face behind the radar
+        # tab; v2.1 rectangle with a circular bite that keeps a plate land under the right anchor screw head
+        # (replaces the v2.0 rectangular notch that cut into the A121 projection)
         az = f"{P('plate_t')} - {P('abs_pocket_t')}"
-        ptools.append(box(doc, "AbsPocketLo", f"{P('abs_x1')} - {P('abs_x0')}", f"{P('abs_y1')} - {P('abs_y0')}",
-                          f"{P('abs_pocket_t')} + 1", P("abs_x0"), P("abs_y0"), az))
-        ptools.append(box(doc, "AbsPocketHi", f"{P('abs_xn')} - {P('abs_x0')}", f"{P('abs_yn')} - {P('abs_y0')}",
-                          f"{P('abs_pocket_t')} + 1", P("abs_x0"), P("abs_y0"), az))
-        a_lo = Part.makeBox(v["abs_x1"] - v["abs_x0"], v["abs_y1"] - v["abs_y0"], v["abs_t"] + v["abs_psa"],
-                            App.Vector(v["abs_x0"], v["abs_y0"], v["plate_t"] - v["abs_pocket_t"]))
-        a_hi = Part.makeBox(v["abs_xn"] - v["abs_x0"], v["abs_yn"] - v["abs_y0"], v["abs_t"] + v["abs_psa"],
-                            App.Vector(v["abs_x0"], v["abs_y0"], v["plate_t"] - v["abs_pocket_t"]))
+        prect = box(doc, "AbsPocketRect", f"{P('abs_x1')} - {P('abs_x0')}", f"{P('abs_yn')} - {P('abs_y0')}",
+                    f"{P('abs_pocket_t')} + 1", P("abs_x0"), P("abs_y0"), az)
+        pland = cyl(doc, "AbsHeadLand", P("abs_land_d"), f"{P('plate_t')} + 2", P("anchor_x"), P("anchor_y"), -1)
+        ptools.append(cut(doc, "AbsPocket", prect, pland))
+        a_r = Part.makeBox(v["abs_x1"] - v["abs_x0"], v["abs_yn"] - v["abs_y0"], v["abs_stack_max"],
+                           App.Vector(v["abs_x0"], v["abs_y0"], v["plate_t"] - v["abs_pocket_t"]))
+        a_c = Part.makeCylinder(v["abs_land_d"] / 2, v["plate_t"] + 2, App.Vector(v["anchor_x"], v["anchor_y"], -1))
         ab = doc.addObject("Part::Feature", "Absorber")
-        ab.Shape = a_lo.fuse(a_hi).removeSplitter()
+        ab.Shape = a_r.cut(a_c).removeSplitter()  # modelled at the stack maximum on the nominal floor
         parts["Absorber"] = ab
     plate = cut(doc, "WallPlate", plate_blank, fuse(doc, "PlateTools", ptools))
     parts["WallPlate"] = plate
@@ -347,9 +347,10 @@ def build(doc, v):
                   P("als_y") if v["rad_enable"] >= 0.5 else f"-{P('inner')}/2 + {P('chin_h')}/2",
                   f"{P('z_pan1')} - 1"))
     if v["rad_enable"] >= 0.5:
-        # v2.0 A121 envelope at the nominal seated height, and the beam zone (two-plane frustum from
-        # the package edge at the A121 top to the window inner face; H-plane along x, E-plane along y)
-        hn = (v["rad_h_min"] + v["rad_h_max"]) / 2
+        # v2.0 A121 envelope (v2.1: 5.2 along x, 5.5 along y; at the typical height 0.821, contract d1 7.90
+        # nominal), and the beam zone (two-plane frustum from the package edge at the A121 top to the
+        # window inner face; H-plane along x, E-plane along y)
+        hn = v["rad_h_typ"]
         z0 = v["z_mb1"] + hn
         zw = v["depth"] - v["rad_win_t"]
         rd = doc.addObject("Part::Feature", "Radar")
@@ -527,8 +528,9 @@ def checks(parts, v):
             if vol > EPS_VOL:
                 res["interference"].append({"a": a, "b": b, "volume_mm3": round(vol, 3)})
 
-    def rule(name, value, limit, ok, kind="calculated"):
-        res["rules"].append({"rule": name, "value": round(value, 3), "limit": limit,
+    def rule(name, value, limit, ok, kind="calculated", nd=3):
+        # nd=None keeps the value unrounded (strict-limit rules, e.g. the F10 d1 band)
+        res["rules"].append({"rule": name, "value": value if nd is None else round(value, nd), "limit": limit,
                              "pass": bool(ok), "evidence": kind})
 
     # Negative control: the detector must flag a known overlap (main board pushed
@@ -598,24 +600,42 @@ def checks(parts, v):
     if "Radar" in parts:
         # v2.0 CR-3 W1F flush radome (contract v0.9 B17, F10)
         doc_ = parts["Body"].Document
-        hn = (v["rad_h_min"] + v["rad_h_max"]) / 2
+        hn = v["rad_h_typ"]
         z0 = v["z_mb1"] + hn
         col = Part.makeBox(0.2, 0.2, v["depth"] + 2, App.Vector(v["rad_x"] - 0.1, v["rad_y"] - 0.1, -1))
         cb_ = parts["Body"].Shape.common(col).BoundBox
-        isD = v["id_variant"] >= 2.5  # D: render-only glass pocket over the chin; window not designed (info)
-        rule("W1F window thickness on the radar axis, CAD (mm)" + (" [D: glass pocket, info]" if isD else ""),
+        # D: render-only glass pocket over the chin (0.38 wall); not a W1F window, so every W1F / d1 rule is info
+        isD = v["id_variant"] >= 2.5
+        tD = " [D: non-W1F render-only, info]" if isD else ""
+        rule("W1F window thickness on the radar axis, CAD (mm)" + tD,
              cb_.ZMax - cb_.ZMin, f"= {v['rad_win_t']} +/- 0.02",
              isD or abs(cb_.ZMax - cb_.ZMin - v["rad_win_t"]) < 0.02, "CAD-check")
-        rule("W1F outer face flush with the chin, z (mm)" + (" [D: info]" if isD else ""), cb_.ZMax,
+        rule("W1F outer face flush with the chin, z (mm)" + tD, cb_.ZMax,
              f"= depth {v['depth']:.2f}", isD or abs(cb_.ZMax - v["depth"]) < 0.02, "CAD-check")
-        d1 = cb_.ZMin - z0
-        rule("d1 A121 top to window inner face, nominal (mm)", d1, f"{v['rad_d1_lo']} .. {v['rad_d1_hi']}",
-             v["rad_d1_lo"] <= d1 <= v["rad_d1_hi"], "CAD-check")
-        tol = v["rad_mech_tol"] + (v["rad_h_max"] - v["rad_h_min"]) / 2 + v["rad_bow"]
-        rule("d1 worst-case min (mech + seat + bow) (mm)", d1 - tol, f">= {v['rad_d1_lo']}",
-             d1 - tol >= v["rad_d1_lo"] - 2e-3, "calculated")
-        rule("d1 worst-case max (mech + seat + bow) (mm)", d1 + tol, f"<= {v['rad_d1_hi']}",
-             d1 + tol <= v["rad_d1_hi"] + 2e-3, "calculated")
+        # F10 chain (v2.1): boss-tip seating plane (= board front face z_mb1) -> window inner face, minus the
+        # A121 height above the board front face, minus local bow. No board-thickness term; the window
+        # thickness and outer face are not in the chain.
+        btip = min(doc_.getObject(f"Boss{i}").Shape.BoundBox.ZMin for i in range(4))
+        m_b = cb_.ZMin - btip
+        rule("F10 M_b: boss-tip plane to window inner face on the radar axis, CAD (mm)" + tD, m_b,
+             f"nominal; process allocation +/- {v['rad_mech_tol']} [E]", True, "CAD-check", nd=None)
+        rule("boss-tip plane = board front face z_mb1 (mm, |diff|)" , abs(btip - v["z_mb1"]), "<= 1e-6",
+             abs(btip - v["z_mb1"]) <= 1e-6, "CAD-check", nd=None)
+        d1 = m_b - hn
+        d1_min = (m_b - v["rad_mech_tol"]) - (v["rad_h_max"] + v["rad_bow"])
+        d1_max = (m_b + v["rad_mech_tol"]) - (v["rad_h_min"] - v["rad_bow"])
+        rule("d1 A121 top to window inner face, nominal at typ 0.821 (mm; contract 7.90)" + tD, d1,
+             f"{v['rad_d1_lo']} .. {v['rad_d1_hi']}", isD or v["rad_d1_lo"] <= d1 <= v["rad_d1_hi"], "CAD-check", nd=None)
+        rule("d1 worst-case min = (M_b - mech) - (h_max + bow) (mm, unrounded, strict)" + tD, d1_min,
+             f">= {v['rad_d1_lo']}", isD or d1_min >= v["rad_d1_lo"], "calculated", nd=None)
+        rule("d1 worst-case max = (M_b + mech) - (h_min - bow) (mm, unrounded, strict)" + tD, d1_max,
+             f"<= {v['rad_d1_hi']}", isD or d1_max <= v["rad_d1_hi"], "calculated", nd=None)
+        u = v["rad_gauge_u"]
+        rule(f"F10 measured-d1 acceptance band (guard band U = {u} [E]) (mm, info)",
+             v["rad_d1_hi"] - v["rad_d1_lo"] - 2 * u,
+             f"accept {v['rad_d1_lo'] + u:.3f} .. {v['rad_d1_hi'] - u:.3f}; reject outside {v['rad_d1_lo']} .. {v['rad_d1_hi']}",
+             True, "calculated", nd=None)
+        tol = d1_max - d1  # upper excursion for the aperture growth checks below
         bb = parts["Zone_RadarBeam"].Shape.BoundBox
         rule("half-power aperture at the window inner face, x (H-plane) (mm)", bb.XLength,
              f">= {v['rad_ap_min_x']}", bb.XLength >= v["rad_ap_min_x"] - 1e-3, "CAD-check")
@@ -660,22 +680,56 @@ def checks(parts, v):
             hy_w = v["rad_ap_half"] + (v["depth"] - z0 + tol) * math.tan(math.radians(v["rad_hpbw_y"] / 2))
             m2 = (v["rad_y"] - hy_w) - (-v["face"] / 2 + v["id_front_cb"])
             rule("C: same at worst-case d1 max (mm)", m2, ">= 0.3", m2 >= 0.3, "calculated")
-        # ABS-P plate pocket
-        fl = v["plate_t"] - v["abs_pocket_t"]
-        rule("ABS-P plate pocket floor (mm)", fl, ">= 1.0", fl >= 1.0 - 1e-6, "calculated")
-        rule("ABS-P absorber + PSA fits the pocket, proud of the plate face (mm, <= 0)",
-             v["abs_t"] + v["abs_psa"] - v["abs_pocket_t"], "<= 0", v["abs_t"] + v["abs_psa"] <= v["abs_pocket_t"] + 1e-6,
-             "calculated")
+        # ABS-P plate pocket (v2.1: depth 1.9 +/- 0.1 [E]; stack max 1.76)
+        pk_min = v["abs_pocket_t"] - v["abs_pocket_tol"]
+        pk_max = v["abs_pocket_t"] + v["abs_pocket_tol"]
+        fl = v["plate_t"] - pk_max
+        rule("ABS-P plate pocket floor at the deepest pocket (mm)", fl, ">= 1.0", fl >= 1.0 - 1e-9, "calculated", nd=None)
+        rule("ABS-P pocket depth max vs contract (mm)", pk_max, "<= 2.0", pk_max <= 2.0 + 1e-9, "calculated", nd=None)
+        rule("ABS-P stack max 1.76 vs shallowest pocket: height proud of the plate face (mm, <= 0)",
+             v["abs_stack_max"] - pk_min, "<= 0", v["abs_stack_max"] <= pk_min + 1e-9, "calculated", nd=None)
+        rule("ABS-P nominal stack (t + PSA) recess below the plate face (mm, info)",
+             v["abs_pocket_t"] - v["abs_t"] - v["abs_psa"], "info", True, "calculated")
+        zt = parts["Absorber"].Shape.BoundBox.ZMax
+        rule("ABS-P modelled absorber top (stack max, nominal floor) below the plate face, CAD (mm)",
+             v["plate_t"] - zt, ">= 0", zt <= v["plate_t"] + 1e-9, "CAD-check")
+        rule("ABS-P air from the absorber top (worst) to the tab back z_mb0 (mm)",
+             v["z_mb0"] - (v["plate_t"] - pk_min + v["abs_stack_max"]), ">= 11.6",
+             v["z_mb0"] - (v["plate_t"] - pk_min + v["abs_stack_max"]) >= 11.6, "calculated")
         rule("ABS-P pocket to the plate bottom edge (mm)", v["abs_y0"] + v["plate_s"] / 2, ">= 1.0",
              v["abs_y0"] + v["plate_s"] / 2 >= 1.0, "calculated")
         for b, lim in (("ScrewHeads", 0.5), ("TerminalBoard", 0.5), ("MainBoard", 1.0)):
             d_ = parts["Absorber"].Shape.distToShape(parts[b].Shape)[0]
             rule(f"ABS-P absorber to {b} (mm)", d_, f">= {lim}", d_ >= lim - 1e-6, "CAD-check")
-        ab = parts["Absorber"].Shape.BoundBox
-        cov = ab.XMin <= v["rad_x"] - v["rad_pkg_x"] / 2 - 5 and ab.XMax >= v["rad_x"] + v["rad_pkg_x"] / 2 + 5 \
-            and ab.YMin <= v["rad_y"] - v["rad_pkg_y"] / 2 - 3
-        rule(f"ABS-P covers the A121 footprint + 5 mm in x, + 3 mm below (x {ab.XMin:.1f}..{ab.XMax:.1f}, y {ab.YMin:.1f}..{ab.YMax:.1f}); bbox area mm2",
-             ab.XLength * ab.YLength, "covers", cov, "calculated")
+        # v2.1 coverage by real solid intersection: the A121 package projected along -z onto the absorber,
+        # grown by the +/-0.1 placement tolerance (and then by a uniform margin e), must lie wholly inside it
+        abs_s = parts["Absorber"].Shape
+        zb = abs_s.BoundBox
+        rs_ = parts["Radar"].Shape.BoundBox  # the modelled package (5.2 x 5.5)
+
+        def covered(e):
+            g = v["rad_body_tol"] + v["rad_place_tol"] + v["abs_pos_tol"] + e
+            pr = Part.makeBox(rs_.XLength + 2 * g, rs_.YLength + 2 * g, zb.ZLength - 0.02,
+                              App.Vector(rs_.XMin - g, rs_.YMin - g, zb.ZMin + 0.01))
+            return abs_s.common(pr).Volume / pr.Volume
+
+        # electronics' requirement (#8 7679169822): projection x 28.25..33.75, y -42.20..-48.00 grown by 2.5 on
+        # every side, checked against the absorber shrunk by the +/-0.2 die-cut/placement tolerance
+        c0 = covered(0.0)
+        rule("ABS-P covers the A121 projection (body +/-0.05, place +/-0.1, absorber +/-0.2) (intersection / projection)",
+             c0, ">= 0.99999", c0 >= 0.99999, "CAD-check", nd=6)
+        cr = covered(v["abs_cov_e"])
+        rule(f"ABS-P covers the required rectangle = toleranced projection + {v['abs_cov_e']} every side (intersection / required)",
+             cr, ">= 0.99999", cr >= 0.99999, "CAD-check", nd=6)
+        e_ok = 0.0
+        for k in range(1, 81):
+            if covered(k * 0.05) < 0.99999:
+                break
+            e_ok = k * 0.05
+        rule("ABS-P largest uniform growth fully covered (mm; info)", e_ok, f">= {v['abs_cov_e']}",
+             e_ok >= v["abs_cov_e"] - 1e-9, "CAD-check")
+        rule("ABS-P absorber plan area (mm2, info; back-lobe adequacy is P-RAD2: 36.9 dB no-wall / 27.1 dB with-wall two-way)",
+             abs_s.Volume / zb.ZLength, "info", True, "CAD-check")
     if v["id_variant"] >= 1.5:
         # F3: variant C edge treatment vs the O31 walls near the can and the plate corners
         rule("C: top-front corner wall normal to the 45 deg chamfer, inner corner to chamfer (mm)",
@@ -902,25 +956,37 @@ def drawings(cand, parts, v, outdir, rev):
     # 2c. v2.0 section C-C through the radar axis (W1F flush window, A121, beam, ABS-P)
     if "Radar" in parts:
         xp = v["rad_x"]
-        s = Svg(f"{cand}: section C-C at x = {xp:.1f} through the A121 radar (W1F flush window, ABS-P)", scale=6.0)
+        isD = v["id_variant"] >= 2.5
+        col = Part.makeBox(0.2, 0.2, v["depth"] + 2, App.Vector(v["rad_x"] - 0.1, v["rad_y"] - 0.1, -1))
+        cbs = parts["Body"].Shape.common(col).BoundBox
+        if isD:
+            s = Svg(f"{cand}: section C-C at x = {xp:.1f} through the A121 - RENDER-ONLY, NON-W1F "
+                    f"({cbs.ZLength:.2f} wall, z {cbs.ZMin:.2f}..{cbs.ZMax:.2f}); no radome dims", scale=6.0)
+        else:
+            s = Svg(f"{cand}: section C-C at x = {xp:.1f} through the A121 radar (W1F flush window, ABS-P)", scale=6.0)
         for n in ("Body", "WallPlate", "MainBoard", "Radar"):
             for p in section_polys(parts[n].Shape, "x", xp):
                 s.poly(p, "s")
         for n in ("Zone_RadarBeam", "Absorber"):
             for p in section_polys(parts[n].Shape, "x", xp):
                 s.poly(p, "z")
-        hn = (v["rad_h_min"] + v["rad_h_max"]) / 2
-        z0 = v["z_mb1"] + hn
-        zw = d - v["rad_win_t"]
+        z0 = v["z_mb1"] + v["rad_h_typ"]
+        zw = cbs.ZMin
         y0 = -h - 3
         s.poly([(d, y0 - 2), (d, v["rad_y"] + 12)], "e")
         s.text(d + 0.3, v["rad_y"] + 13, f"face z={d:.1f}", "t", anchor="start")
-        s.dim_h(z0, zw, y0, f"d1 {zw - z0:.2f}", ext_from=v["rad_y"])
-        s.dim_h(zw, d, y0 - 5, f"t {v['rad_win_t']:.2f}", ext_from=v["rad_y"])
-        tol = v["rad_mech_tol"] + (v["rad_h_max"] - v["rad_h_min"]) / 2 + v["rad_bow"]
-        s.text(v["z_mb1"], y0 - 11, f"d1 worst case {zw - z0 - tol:.2f} .. {zw - z0 + tol:.2f} (contract {v['rad_d1_lo']} .. {v['rad_d1_hi']})", "tn", anchor="start")
-        s.text(d + 0.3, v["rad_y"] - 2, "W1F: flush, no paint/labels within dia 18", "tn", anchor="start")
-        s.text(0.5, v["abs_y1"] + 2, "ABS-P in plate pocket", "tn", anchor="start")
+        if not isD:
+            m_b = zw - v["z_mb1"]
+            dmin = m_b - v["rad_mech_tol"] - v["rad_h_max"] - v["rad_bow"]
+            dmax = m_b + v["rad_mech_tol"] - v["rad_h_min"] + v["rad_bow"]
+            s.dim_h(z0, zw, y0, f"d1 {zw - z0:.3f} (A121 0.821 typ)", ext_from=v["rad_y"])
+            s.dim_h(v["z_mb1"], zw, y0 - 5, f"F10 M_b {m_b:.3f} boss-tip plane to inner face", ext_from=v["rad_y"])
+            s.dim_h(zw, d, y0 - 10, f"t {cbs.ZLength:.2f}", ext_from=v["rad_y"])
+            s.text(v["z_mb1"], y0 - 15, f"d1 worst case {dmin:.3f} .. {dmax:.3f} (contract {v['rad_d1_lo']} .. {v['rad_d1_hi']}, strict)", "tn", anchor="start")
+            s.text(d + 0.3, v["rad_y"] - 2, "W1F: flush, no paint/labels within dia 18", "tn", anchor="start")
+        else:
+            s.text(v["z_mb1"], y0 - 5, "variant D: render-only glass pocket; not W1F; W1F pass applies to A/B/C only", "tn", anchor="start")
+        s.text(0.5, v["abs_yn"] + 2, f"ABS-P in plate pocket {v['abs_pocket_t']} +/- {v['abs_pocket_tol']}", "tn", anchor="start")
         files.append(("section_CC_RAD", s))
     # 3. wall plate front view with holes, opening, terminal board and Nest overlays
     s = Svg(f"{cand}: wall plate, terminal board and Nest coverage (front)")

@@ -16,7 +16,7 @@ screw_head_d,9.0,mm,est,Screw head keepout diameter (head about 7 mm + driver/to
 box_pitch,83.3,mm,convention,US single-gang device box screw centres 3-9/32 in (83.3 mm); industry convention not yet cited to a primary standard; measure on site
 box_hole_d,4.0,mm,design,Clearance for 6-32 box screws (3.5 mm major dia)
 box_slot,4.0,mm,design,Horizontal slot length on box holes for levelling (about +/-2.7 deg at 83.3 mm)
-anchor_x,38.0,mm,design,Drywall anchor holes at (+/-anchor_x; anchor_y)
+anchor_x,41.5,mm,design,Drywall anchor holes at (+/-anchor_x; anchor_y); v2.1 moved from 38.0 so the right head land (dia abs_land_d) clears the ABS-P required coverage rectangle (electronics #8 7679169822); contract F5 anchor keep-out (+/-38 -37) must follow -> flagged to the lead/electronics
 anchor_y,-37.0,mm,design,Drywall anchor hole height (v1.2 ruled #6 7637913802: moved from -25 to clear BT1 and the EDLC)
 anchor_d,4.5,mm,design,Clearance for #6/#8 screw into plastic drywall anchor
 hole_edge_min,2.5,mm,design,Minimum material from hole edge to plate edge
@@ -116,13 +116,19 @@ rad_tab_w,12.0,mm,cited,v2.0: radar tab width (B17)
 rad_tab_y0,-50.3,mm,cited,v2.0: radar tab tip y (B17)
 rad_x,31.0,mm,cited,v2.0: A121 (U110) centre x (contract v0.9 B17; F6 +/-31 kept)
 rad_y,-45.1,mm,cited,v2.0: A121 centre y +/-0.1 (contract v0.9 B17; moved from -46.05 per Q-R7a)
-rad_pkg_x,5.5,mm,cited,v2.0: A121 fcCSP side along x (5.5 x 5.2; which side runs along y is electronics' [verify] with the E-plane axis)
-rad_pkg_y,5.2,mm,cited,v2.0: A121 fcCSP side along y
+rad_pkg_x,5.2,mm,cited,v2.1 (review bff6a50 #1): A121 fcCSP 5.2 side along board x (docs/cr3-radar.md s2.1 @ 733e0c9: spans x +28.4..+33.6; Rx-Tx axis along x so the 53 deg E-plane is vertical; E-plane axis [verify] with Acconeer)
+rad_pkg_y,5.5,mm,cited,v2.1 (review bff6a50 #1): A121 fcCSP 5.5 side along board y (cr3-radar.md s2.1: spans y -42.35..-47.85)
 rad_h_min,0.771,mm,cited,v2.0: A121 seated height above the board front face min (contract v0.9 s7)
 rad_h_max,0.899,mm,cited,v2.0: A121 seated height max (contract v0.9 s7)
+rad_h_typ,0.821,mm,cited,v2.1 (review #3): A121 nominal height used for the nominal d1 (cr3-radar.md s2.2: 0.821 typ; d1 7.90 contract nominal); the Radar solid is modelled at this height
+rad_place_tol,0.1,mm,cited,v2.1 (review #2): A121 placement tolerance in x and y (contract v0.9 B17 centre +/-0.1); used for the ABS-P coverage intersection
+rad_body_tol,0.05,mm,cited,v2.1: A121 body size tolerance (DS v1.1 Table 15 via electronics #8 7679169822: 5.20 (5.15-5.25) x 5.50 (5.45-5.55))
+abs_cov_e,2.5,mm,cited,v2.1: required ABS-P coverage growth round the toleranced A121 projection on every side (electronics #8 7679169822; lambda0/2 at 60 GHz; electronics' [E])
+abs_pos_tol,0.2,mm,est,v2.1: absorber die-cut + placement-in-pocket tolerance (electronics' assumed +/-0.2 until the Laird quote; H-CR3-ABS) [E]
+rad_gauge_u,0.03,mm,est,v2.1 (review #3): F10 expanded measurement uncertainty of d1 (k=2; two height-gauge readings each about 0.02 on a surface plate; root-sum-square); acceptance guard band
 rad_hpbw_x,65,deg,cited,v2.0: A121 H-plane HPBW along x (DS v1.8 Table 8 via docs/cr3-radar.md s3.1)
 rad_hpbw_y,53,deg,cited,v2.0: A121 E-plane HPBW along y (E-plane vertical per contract v0.9 B17)
-rad_ap_half,2.75,mm,calculated,v2.0: beam cone start half-size at the A121 top (half the 5.5 package side; conservative; docs/cr3-radar.md s2.2)
+rad_ap_half,2.75,mm,calculated,v2.0: beam cone start half-size at the A121 top in both x and y (half the 5.5 side; conservative in x where the package half is 2.6; docs/cr3-radar.md s2.2)
 rad_win_t,1.48,mm,cited,v2.0 W1F (lead ruling Q-R7; provisional on P-RAD1): flush half-wave window thickness; outer face = chin face (z depth); inner face z depth - t
 rad_pad_x0,22.5,mm,design,v2.0: radome pad x min (aperture x min 23.2 - 0.7; chamber wall at x 21.2)
 rad_pad_x1,39.5,mm,design,v2.0: radome pad x max (aperture x max 38.8 + 0.7; panel pocket x 39.2 is above the pad; lower boss at x >= 41.8)
@@ -132,17 +138,18 @@ rad_ap_min_x,15.5,mm,cited,v2.0: contract clear-aperture minimum along x at the 
 rad_ap_min_y,13.3,mm,cited,v2.0: contract clear-aperture minimum along y
 rad_d1_lo,7.34,mm,cited,v2.0: contract d1 worst-case band low (B17: d1 7.90 (7.34-8.43))
 rad_d1_hi,8.43,mm,cited,v2.0: contract d1 worst-case band high
-rad_mech_tol,0.35,mm,est,v2.0: boss tip to window inner face worst case (X1C z 0.15 + anneal 0.05 + boss tip 0.05 + screw seat 0.05 + local window flatness 0.05; v1.9 +/-0.40 with the chin term 0.10 -> 0.05)
+rad_mech_tol,0.35,mm,est,v2.0: boss tip (board front-face seating plane z_mb1) to window inner face worst case (X1C z 0.15 + anneal 0.05 + boss tip 0.05 + screw seat 0.05 + local window flatness 0.05; v1.9 +/-0.40 with the chin term 0.10 -> 0.05)
 rad_bow,0.13,mm,est,v2.0: board bow at the tab (0.75 % over 17 mm from the boss at (+44.3 -35); IPC-6012 class limit from memory not retrieved; electronics' share)
 abs_x0,22.5,mm,design,v2.0 ABS-P (MISC31 Laird Eccosorb JCS-Next 1.5 mm -SA): plate pocket x min (chamber wall projection x 21.2)
-abs_x1,41.0,mm,design,v2.0 ABS-P: pocket x max (lower band)
+abs_x1,41.0,mm,design,v2.0 ABS-P: pocket x max
 abs_y0,-51.0,mm,design,v2.0 ABS-P: pocket y min (plate edge -52.0 + 1.0)
-abs_y1,-42.5,mm,design,v2.0 ABS-P: pocket y max of the full-width band (anchor head dia 9 at (+38 -37) reaches -41.5)
-abs_xn,33.0,mm,design,v2.0 ABS-P: x max of the upper (notched) part, clear of the anchor head (x >= 33.5)
-abs_yn,-38.5,mm,design,v2.0 ABS-P: y max of the upper part (EDLC lower end at y about -30)
-abs_t,1.5,mm,cited,v2.0 ABS-P: absorber thickness (JCS-Next 1.5 mm; contract v0.9 B17)
-abs_psa,0.1,mm,est,v2.0 ABS-P: PSA layer allowance
-abs_pocket_t,1.6,mm,design,v2.0 ABS-P: plate pocket depth (absorber + PSA flush with the plate face; floor 1.4; contract: pocket <= 2.0)
+abs_yn,-38.5,mm,design,v2.1 ABS-P: pocket y max (EDLC lower end at y about -30); v2.1 replaces the rectangular notch (x > 33 at y > -42.5) with a circular head land
+abs_land_d,10.0,mm,design,v2.1 (review #2): circular plate land kept round the right anchor (anchor_x anchor_y) for the screw-head bearing face: head keep-out dia 9 (screw_head_d) + 0.5 radial; the absorber is die-cut with this bite
+abs_t,1.5,mm,cited,v2.0 ABS-P: absorber thickness nominal (JCS-Next 1.5 mm; contract v0.9 B17)
+abs_stack_max,1.76,mm,cited,v2.1 (review #2): absorber + PSA stack maximum (1.5 +10 % + 0.11 PSA; cr3-radar.md s2.3); the Absorber solid is modelled at this thickness
+abs_psa,0.11,mm,cited,v2.1: PSA layer (cr3-radar.md s2.3)
+abs_pocket_t,1.9,mm,design,v2.1 (review #2): plate pocket depth nominal (was 1.6; stack max 1.76 sat 0.16 proud); +/- abs_pocket_tol gives 1.8..2.0 (contract <= 2.0) and floor 1.0..1.2 (>= 1.0)
+abs_pocket_tol,0.1,mm,est,v2.1: X1C printed pocket depth tolerance (layer 0.1-0.2 + floor sag) [E; verify on the TH4/FF prints]
 id_variant,0,-,design,v1.9 ID renders: 0 = A (as modelled) 1 = B (quiet chin) 2 = C (softened edges) 3 = D (full-bleed glass; render only)
 id_slot_c,0.3,mm,proposal,v1.9 B: 45 deg chamfer on the chin slot and ALS edges at the face
 id_corner_r,4.0,mm,proposal,v1.9 C: plan-view outer corner radius (plate corners 1.5)
