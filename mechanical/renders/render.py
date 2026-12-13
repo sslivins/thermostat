@@ -632,6 +632,8 @@ def add_halo(v, zc, power, var="FX2", color=None):
         yl = zl.cross(xl)
         ob.rotation_euler = Matrix((xl, yl, zl)).transposed().to_euler()
         ob["p_rel"] = Ls / L
+        if var != "FX2":  # the proxy emitter is not a designed part: show its light on the wall, not the strip
+            ob.visible_camera = False
         obs.append(ob)
     return obs
 
@@ -652,6 +654,7 @@ def add_glow(v, zc, power, color=None):
     ob.location = p
     look_at(ob, p + Vector((0.0, 1.0, -1.0)).normalized())
     ob["p_rel"] = 1.0
+    ob.visible_camera = False  # the guide face (CAD part, emissive in glow frames) is what the camera sees
     return [ob]
 
 
