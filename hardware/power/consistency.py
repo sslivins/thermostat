@@ -45,6 +45,7 @@ F = {
     "model9": "../hardware/power/round9.out.md",
     "model10": "../hardware/power/round10.out.md",
     "model11": "../hardware/power/round11.out.md",
+    "cr1": "../hardware/power/cr1.out.md",
     "bench88": "deltas/bench-plan-v8.8-buffer-delta.md",
 }
 
@@ -117,7 +118,7 @@ REQ = {
     "DU5": {"100 ms", "110 ms", "150 ms", "20 ms", "2.929 V", "120 ms", "130 ms"},
     "DU6": {"1.02 V"},
     "DU7": set(),
-    "DU8": {"1 ms", "2.70 V", "2.798 V"},
+    "DU8": {"1 ms", "2.70 V", "2.798 V", "16.90 V", "100 ms", "373 ms"},
     "DU9": {"5 ms", "400 ms"},
     "DU10": set(),
     "HU1": set(),
@@ -144,7 +145,7 @@ ALLOW = {
     "DU5": {"0 V", "10 ms", "1.232 W", "1.30 W", "1.300 W", "30 ms"},  # set-up; poll tolerance; stale-sample hook
     "DU6": {"2.70 V", "300 ms", "10 s"},  # V_BR floor from DU7; forcing pattern
     "DU7": {"0 V"},
-    "DU8": {"470 µF", "20 %"},
+    "DU8": {"470 µF", "20 %", "17.5 VAC", "30 ms"},  # CR-1 re-arm test set-up
     "DU10": {"1.30 W", "1.232 W"},
     "HU3": {"1.10 V", "1.031 V", "2.420 V"},
     "HU4": {"2.338 V"},
@@ -179,7 +180,9 @@ STALE = ["265 s", "τ ≈ 19 ms", "≥ 150 ms", "4.17 In", "25.8 A", "carries no
          "HDT ≥ 130 °C", "T_m ≥ 190 °C", "fires above 4.32 In",
          "T_m ≥ 200 °C", "PL1 ≤ 117.6 °C", "68.5 J", "0 if the window completed",
          "proven maximum", "Proven in-scope residual maximum", "and any transition:",
-         "I_F1 ≥ 2.773 In pointwise", "floor I_F1 ≥ 2.773 In"]
+         "I_F1 ≥ 2.773 In pointwise", "floor I_F1 ≥ 2.773 In",
+         "LL_OK has been high", "Valid while Q_CELL stays open", "stays valid while Q_CELL stays open",
+         "22 sheds at the 293 ms re-arm bound"]
 MARK = re.compile(r"withdrawn|superseded|supersedes|→|~~|was |replaces|replaced|instead of|not \"|no longer|"
                   r"\(now |rev 5: |v0\.9c: HU1–HU14|historical", re.I)
 
@@ -515,6 +518,29 @@ def run_checks(T):
           tot and vals and abs(sum(vals) - float(tot.group(1))) <= 1.0 and abs(float(tot.group(1)) / 1000 - float(tot.group(2))) < 0.005,
           f"sum {sum(vals):.1f} mV over {len(vals)} terms vs {tot.group(1) if tot else '?'}")
 
+    # 6q. Contract v0.8m CR-1 / CR-2 (lead #5 7665626318): DU8 re-arm on CH1 above CC_V_BUS_REARM with an LL_SHED
+    #     read-back, the level proven to imply LL_OK (cr1.out); HU5 validity, HU13 (e) LL_SHED, HU14 recovery.
+    cr1 = "\n".join(T["cr1"])
+    m = re.search(r"Smallest CH1 level that implies LL_OK under the full stack: \*\*(\d+\.\d+) V\*\*", cr1)
+    lvl = re.findall(r"CC_V_BUS_REARM = (\d+\.\d+) V", C + "\n" + "\n".join(T["parts"]) + "\n" + "\n".join(T["bench"]))
+    du8 = rows.get("DU8", {}).get("contract", "")
+    check("6q CR-1 CC_V_BUS_REARM single value, at or above the cr1 proven minimum, cr1 PASS",
+          m and lvl and len(set(lvl)) == 1 and float(lvl[0]) >= float(m.group(1)) and "**Result: PASS.**" in cr1
+          and "CC_V_BUS_REARM = 16.90 V" in c11a,
+          f"cr1 minimum {m.group(1) if m else None}; stated {sorted(set(lvl))}")
+    miss = [k for k in ["CC_V_BUS_REARM = 16.90 V", "continuously for 100 ms", "LL_SHED (74HC165 byte 1 bit 3) is read",
+                        "qualification restarts", "≤ 373 ms per shed"] if k not in du8]
+    check("6q CR-1 DU8 restated on CH1 with the LL_SHED read-back", du8 and not miss, f"missing {miss}")
+    hu = {k: rows.get(k, {}).get("contract", "") for k in ("HU5", "HU13", "HU14")}
+    cr2 = {"HU5": ["**Validity (CR-2", "taken with Q_CELL closed", "until the first expiry case (a)–(d)",
+                   "CHG_INH released and LL_SHED = 0"],
+           "HU13": ["hardware LL_SHED = 1", "XC_BLOCKED_INH"],
+           "HU14": ["SHED cleared by the DU8 re-arm"]}
+    miss = {k: [x for x in v if x not in hu[k]] for k, v in cr2.items() if any(x not in hu[k] for x in v)}
+    check("6q CR-2 HU5 validity, HU13 (e) LL_SHED → XC_BLOCKED_INH, HU14 recovery", not miss, f"missing {miss}")
+    check("6q contract header v0.8m with CR-1 and CR-2 changelog",
+          T["contract"][0].startswith("# Interface contract v0.8m") and "**CR-1 (Q-FW-56, DU8):**" in C
+          and "**CR-2 (Q-FW-57, Q-FW-59;" in C)
     # 7. stale strings
     scopes = {"contract": T["contract"], "power": T["power"], "bench": T["bench"], "buffer": T["buffer"],
               "parts §18.11": section(T["parts"], r"^### 18\.11 ", r"^##+ "),
@@ -557,7 +583,7 @@ def dup_row(T, key, start):
 def main():
     T = load()
     res = run_checks(T)
-    print("# consistency.py output (Gate 2a delta rounds 5-11, PIR low-profile re-selection, round 13 PIR exposure and F6 ±31, round 14 option S baseline)\n")
+    print("# consistency.py output (Gate 2a delta rounds 5-11, PIR low-profile re-selection, round 13 PIR exposure and F6 ±31, round 14 option S baseline, contract v0.8m CR-1/CR-2)\n")
     print("Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tables; per-ID semantic "
           "number+unit checks between the contract row, the parts copy and the tagged bench clause (curated required "
           "values plus a bench-subset-of-contract rule with a named allow-list); the DU3 legal set parsed and compared; "
@@ -638,6 +664,18 @@ def main():
         ("bench P-PIR1 exposure pass at 0.5 mm", plant(T, "bench88", "| P-PIR1 |", "**E ≥ 1.0 mm and ≤ 3.0 mm**", "**E ≥ 0.5 mm and ≤ 3.0 mm**")),
         ("contract B17 operative baseline flipped to option M", plant(T, "contract", "| PIR tab B17", "**Operative baseline: option S only", "**Operative baseline: option M only")),
         ("BOM U36 spacer back to optional (option S adds)", plant(T, "bom", "45,U36", "ASSEMBLY: mount on the REQUIRED 1.25 +/-0.05 mm insulating TO-5 spacer", "option S adds a 1.25 +/-0.05 mm TO-5 spacer")),
+        ("CR-1 re-arm level 16.85 V in contract and parts DU8 (below the cr1 minimum)",
+         plant(plant(T, "contract", "| DU8 |", "CC_V_BUS_REARM = 16.90 V", "CC_V_BUS_REARM = 16.85 V"),
+               "parts", "| DU8 |", "CC_V_BUS_REARM = 16.90 V", "CC_V_BUS_REARM = 16.85 V")),
+        ("CR-1 LL_SHED read-back dropped from DU8 (both copies)",
+         plant(plant(T, "contract", "| DU8 |", "LL_SHED (74HC165 byte 1 bit 3) is read", "SHED is assumed clear"),
+               "parts", "| DU8 |", "LL_SHED (74HC165 byte 1 bit 3) is read", "SHED is assumed clear")),
+        ("CR-2 HU13 (e) without hardware LL_SHED (both copies)",
+         plant(plant(T, "contract", "| HU13 |", "or hardware LL_SHED = 1", "or a degraded block"),
+               "parts", "| HU13 |", "or hardware LL_SHED = 1", "or a degraded block")),
+        ("CR-2 HU5 reverted to valid while Q_CELL stays open (both copies)",
+         plant(plant(T, "contract", "| HU5 |", "**Validity (CR-2, v0.8m):** a passed cross-check is taken with Q_CELL closed and stays valid from acquisition, whether Q_CELL then stays closed or opens, until the first expiry case (a)–(d) below; nothing else expires it", "Valid while Q_CELL stays open with no MODE = 1"),
+               "parts", "| HU5 |", "**Validity (CR-2, v0.8m):** a passed cross-check is taken with Q_CELL closed and stays valid from acquisition, whether Q_CELL then stays closed or opens, until the first expiry case (a)–(d) below; nothing else expires it", "Valid while Q_CELL stays open with no MODE = 1")),
         ("bench P-PIR1 lets mechanical pick M or S", plant(T, "bench88", "| P-PIR1 |", "with option S (the required 1.25 mm PIR spacer fitted, flat chin", "with the option M or S that mechanical picks (flat chin")),
     ]
     print("| Control | Checks failing | Caught |\n|---|---|---|")
