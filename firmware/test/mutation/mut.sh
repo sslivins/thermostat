@@ -920,8 +920,8 @@ run M_du8_gap_116 killed cc_dui.c 's#> CC_REARM_SAMPLE_GAP_MS) a->run_since = no
 run M_du8_idle_gap_ignored killed cc_dui.c 's#\&\& now - a->last_v > CC_REARM_SAMPLE_GAP_MS) {#\&\& 0) {#' test_dui
 run M_du8_idle_gap_116 killed cc_dui.c 's#\&\& now - a->last_v > CC_REARM_SAMPLE_GAP_MS) {#\&\& now - a->last_v > CC_REARM_SAMPLE_GAP_MS + 1) {#' test_dui
 run M_du8_readback_ignored killed cc_dui.c 's#rearm_restart(a); /. a new qualification#(void)0; /* a new qualification#' test_dui
-run M_du8_rb_fail_clear killed cc_dui.c 's#if (!st_ok || shed) a->retries++;#if ((!st_ok \&\& 0) || shed) a->retries++;#' test_dui
-run M_du8_retry_uncounted killed cc_dui.c 's#|| shed) a->retries++;#|| shed) (void)0;#' test_dui
+run M_du8_rb_fail_clear killed cc_dui.c 's#if (!st_ok || shed) {#if ((!st_ok \&\& 0) || shed) {#' test_dui
+run M_du8_retry_uncounted killed cc_dui.c 's#a->retries++;#(void)0;#' test_dui
 run M_du8_multi_pulse killed cc_dui.c 's#a->rb_pending = true;#(void)0;#' test_dui
 run M_du8_not_bracketed killed cc_dui.c 's#if (a->last_v - a->run_since < CC_REARM_LL_MS)#if (now - a->run_since < CC_REARM_LL_MS)#' test_dui
 run M_du8_early killed cc_dui.c 's#a->run_since < CC_REARM_LL_MS) return false;#a->run_since < CC_REARM_LL_MS - 10) return false;#' test_dui
@@ -930,6 +930,21 @@ run M_du8_st_fail_pulses killed cc_dui.c 's#|| !st_ok || !shed) return false;#||
 run M_du8_late_uncounted killed cc_dui.c 's#CC_REARM_DEADLINE_MS) a->late++;#CC_REARM_DEADLINE_MS) (void)0;#' test_dui
 run M_du8_late_at_250 killed cc_dui.c 's#> CC_REARM_LL_MS + CC_REARM_DEADLINE_MS) a->late++;#>= CC_REARM_LL_MS + CC_REARM_DEADLINE_MS) a->late++;#' test_dui
 run M_du8_late_from_run killed cc_dui.c 's#> CC_REARM_LL_MS + CC_REARM_DEADLINE_MS) a->late++;#> CC_REARM_DEADLINE_MS) a->late++;#' test_dui
+# DU8 v0.8m-r1: N_R = 1 retry per shed, then a persistent shed (BL_EN low,
+# UI_SHED_PERSIST), attempts at most once per 1 s, BL_EN raised only on a read-back of 0
+run M_du8_r1_unlimited killed cc_dui.c 's#\&\& a->shed_retries >= CC_REARM_N_R) {#\&\& 0) {#' test_dui
+run M_du8_r1_two_retries killed cc_dui.c 's#a->shed_retries >= CC_REARM_N_R) {#a->shed_retries > CC_REARM_N_R) {#' test_dui
+run M_du8_r1_no_retry killed cc_dui.c 's#\&\& a->shed_retries >= CC_REARM_N_R) {#\&\& (a->shed_retries >= CC_REARM_N_R || 1)) {#' test_dui
+run M_du8_r1_persist_bl_on killed cc_dui.c 's#    a->bl_en = false;#    a->bl_en = true;#' test_dui
+run M_du8_r1_unreported killed cc_dui.c 's#a->persist_events++;#(void)0;#' test_dui
+run M_du8_r1_budget_not_reset killed cc_dui.c 's#!shed) a->shed_retries = 0;#!shed) (void)0;#' test_dui
+run M_du8_r1_persist_no_rate killed cc_dui.c 's#now - a->last_pulse < CC_REARM_PERSIST_MS) return false;#now - a->last_pulse < 0) return false;#' test_dui
+run M_du8_r1_persist_rate_le killed cc_dui.c 's#now - a->last_pulse < CC_REARM_PERSIST_MS) return false;#now - a->last_pulse <= CC_REARM_PERSIST_MS) return false;#' test_dui
+run M_du8_r1_last_pulse_unset killed cc_dui.c 's#  a->last_pulse = now;#  (void)0;#' test_dui
+run M_du8_r1_persist_late killed cc_dui.c 's#} else if (now - a->run_since >#} if (now - a->run_since >#' test_dui
+run M_du8_r1_unqualified killed cc_dui.c 's#if (a->run_since == CC_NEVER || !st_ok || !shed) return false;#if ((a->run_since == CC_NEVER \&\& !a->persist) || !st_ok || !shed) return false;#; s#if (a->last_v - a->run_since < CC_REARM_LL_MS) return false;#if (!a->persist \&\& a->last_v - a->run_since < CC_REARM_LL_MS) return false;#' test_dui
+run M_du8_r1_clear_stays_dark killed cc_dui.c 's#    a->bl_en = true;#    a->bl_en = false;#' test_dui
+run M_du8_r1_any_zero_unlatches killed cc_dui.c 's#if (!a->persist \&\& st_ok \&\& !shed) a->shed_retries = 0;#if (st_ok \&\& !shed) { a->shed_retries = 0; a->persist = false; a->bl_en = true; }#' test_dui
 # ---- core integration of admit / keep (control-spec.md §3.4) ----
 run M_cell_prereq_off killed cc_core.c 's#^      !c->cell_admit) /#      0) /#' test_review3
 run M_cell_keep_stop_off killed cc_core.c 's#if (!c->cell_keep \&\& c->power != CC_POWER_LOST#if (0 \&\& c->power != CC_POWER_LOST#' test_review3

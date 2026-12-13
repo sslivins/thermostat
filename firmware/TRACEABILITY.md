@@ -742,7 +742,7 @@ section numbers (CS §n) are used below. Status key:
 | 5 / Q-FW-58 | R_S self-test failure cleared on reset | `cc_rsst` durable latch (flash `CC_KEY_RSST` + RTC word `rtc_rs`, Q-FW-53 pattern), installer clear + fresh pass, overdue FAULT + hourly retry, open at 72 h, storage fault after 3 writes. CS §6 | test_rsst (12): fail → reset / power cycle → no output, no automatic retest → clear → fresh pass; torn / IO / schema / invalid storage boot latched; RTC pending; power-loss window | M_rsst_* (24) |
 | 6 | Board-port handoff lost timing and measurement requirements | CS §1.5 (FW-VBUS-BURST), §3 HU6 0.3 s, HU7, HU13 (d), §3.1 event dispatch (list of events, LOST exception), §3.2, §4 DU2 Q-W8, DU3/P-QB4 legal vs stress, DU8 late handling, §5 line cap (17.5–33 VAC, 5.1 / 17 VA), §11 host vs board vs bench. Sim: `sim_poll10`, `sim_event_step`; main.c `control_step` dispatches at the poll | test_review3: test_r9_6_event_step_opens_mid_cycle, _opens_hom | M_cell_keep_stop_off, M_cell_hom_veto_off |
 | 7 | Evidence totals | Previous archive corrected to 297 = 293 + 4 (mutation section). Exact inventory for this revision below | — | — |
-| Q-FW-56 | DU8 on CH1 | Implemented first at 16.85 V (c04acc3); **replaced by contract v0.8m CR-1** (section "Contract v0.8m" below) | test_dui: test_du8_* (5) | M_du8_* (18) |
+| Q-FW-56 | DU8 on CH1 | Implemented first at 16.85 V (c04acc3); **replaced by contract v0.8m CR-1 and r1** (section "Contract v0.8m" below) | test_dui: test_du8_* (7) | M_du8_* (31) |
 | 50 Hz | Reject a 50 Hz setting | `cc_core_set_cfg` refuses, init forces 60; CONFIG_REJECTED 128 | test_r9_50hz_rejected, test_r2_f10_staged_hz_exact_step | M_r9_50hz_accepted, M_r9_50hz_init_runs |
 
 **Mutation-suite changes in round 9.**
@@ -750,7 +750,7 @@ section numbers (CS §n) are used below. Status key:
 - `M_rsst_boot_torn_ignored` was equivalent (`cc_rec_read` returns ABSENT only when both copies are cleanly absent; a torn copy reads CORRUPT). The dead torn check in the ABSENT branch was removed and the mutant replaced by `M_rsst_boot_absent_trusted_any` (a CORRUPT record read as "never written").
 - `M_r2_f2_power_before_frame` re-anchored (`power_step(c, in);`).
 
-**Inventory at this revision (round 9 + v0.8m).** Host: **453 Unity cases in 14 suites**, all passing (builder.mi, `espressif/idf:v6.1`; per suite 12, 21, 9, 16, 40, 7, 46, 60, 37, 135, 4, 36, 18, 12). Mutation: **341 mutants = 336 expected kills + 5 expected survivors** (M2_req_high_layer_off, M_f1_confirm_layer_off, M_f7_lift_qual_break_layer_off, M_r2_f3_edge_hom_veto_layer_off, M_r2_f10_stage_after_window). Run log: `firmware/mutation-runs/components-f48ee83_test-e6b2805.log` (full run on `7d193a4`, builder.mi, `espressif/idf:v6.1`: 336 killed + 5 expected survivors, 0 harness crashes, "MUTATION CHECK: all outcomes as expected").
+**Inventory at this revision (round 9 + v0.8m-r1).** Host: **455 Unity cases in 14 suites**, all passing (builder.mi, `espressif/idf:v6.1`; per suite 12, 21, 9, 16, 40, 7, 46, 60, 37, 135, 4, 36, 20, 12). Mutation: **354 mutants = 349 expected kills + 5 expected survivors** (M2_req_high_layer_off, M_f1_confirm_layer_off, M_f7_lift_qual_break_layer_off, M_r2_f3_edge_hom_veto_layer_off, M_r2_f10_stage_after_window). Run log: MUTLOG_PLACEHOLDER. (Previous full run, v0.8m before r1: `firmware/mutation-runs/components-f48ee83_test-e6b2805.log` on `7d193a4`, 341 = 336 + 5, all as expected.)
 
 **Disclosures (round 9).**
 1. F4: a MODE pulse inside one ≤ 15 ms interval with MODE = 0 read at both ends is unobserved; the bound is never reduced for bleed (no discharge law in the contract); the diagnostic is armed only in a cold session, so after the boot proof's WDO it is mostly disarmed. Minor item for the control-spec brief.
@@ -758,15 +758,20 @@ section numbers (CS §n) are used below. Status key:
 3. H-RS-ST: the failed-write-then-power-loss window (CS §6) is the same class as Q-FW-53; the power-on test still gates outputs after it.
 4. The event step (CS §3.1) is a board-port obligation; host tests show the core opens in that step, not the board latency.
 
-## Contract v0.8m (hw/g2a-parts @ 7602bb0, ruling #3 Q-CR1)
+## Contract v0.8m (hw/g2a-parts @ 7602bb0, ruling #3 Q-CR1) and v0.8m-r1 (@ a51c386, #3 7665789115)
 
-The control spec (`docs/control-spec.md`) is traced to **v0.8m @ `7602bb0`**: CR-1 and CR-2 against frozen v0.8l, "wording and firmware constants only, no electrical change". Section numbers are unchanged.
+The control spec (`docs/control-spec.md`) is traced to **v0.8m-r1 @ `a51c386`**, which is v0.8m @ `7602bb0` plus the DU8 retry limit. v0.8m is CR-1 and CR-2 against frozen v0.8l, "wording and firmware constants only, no electrical change". Section numbers are unchanged.
 
 | Contract item (v0.8m) | Status | Code | Tests | Mutants |
 |---|---|---|---|---|
 | CR-1 / DU8: every FW-VBUS-BURST sample > **CC_V_BUS_REARM 16.90 V** continuously for 100 ms (any at or below restarts) | host | `cc_types.h` `CC_V_BUS_REARM`; `cc_rearm_step(now, v_new, v_valid, v_min, st_ok, shed)`, strict `>`; 100 ms bracketed by samples; samples > 115 ms apart break the run (`CC_REARM_SAMPLE_GAP_MS`) | test_dui: test_du8_threshold_strict (16.85 and 16.90 do not re-arm), test_du8_burst_cadence (burst cadence, one-sample run, 115 / 116 ms, stale run) | M_du8_threshold_ge, _threshold_above_ll, _invalid_counts, _gap_ignored, _gap_116, _idle_gap_ignored, _idle_gap_116, _not_bracketed, _early |
 | CR-1 / DU8: LL_SHED read at the next poll; still 1 restarts the 100 ms | host | one pulse sets `rb_pending`; the next poll restarts the run; SHED = 1 **or a failed 165 read** counts a retry | test_dui: test_du8_rearm (pulses at 100, 210, 320; 2 retries), test_du8_readback (cleared → no more pulses; read failure → retry, restart from the read-back poll) | M_du8_readback_ignored, _rb_fail_clear, _retry_uncounted, _multi_pulse |
 | CR-1 / DU8: within 150 ms; ≤ 373 ms per shed (43 + 80 + 100 + 150) | host (150 ms); bench (373 ms) | 150 ms from the qualification end (run start + 250 ms); a later pulse is issued and `late++` | test_dui: test_du8_late_pulse_counted (260 late, 250 in window) | M_du8_late_uncounted, _late_at_250, _late_from_run, M_du8_no_shed, _st_fail_pulses |
+| r1 / DU8: **N_R = 1** retry per shed with the backlight on (a shed with its retry ≤ 713 ms) | host (count); bench (713 ms) | `CC_REARM_N_R` 1; `shed_retries` counts read-backs still 1 (or unread) in the shed; reset when a valid SHED = 0 ends the shed | test_dui: test_du8_r1_persistent_shed (attempt 100, retry 210, persistent at 220), test_du8_r1_retry_budget (a cleared retry ends the shed; the next shed has its own retry; unreadable read-backs count) | M_du8_r1_unlimited, _two_retries, _no_retry, _budget_not_reset |
+| r1 / DU8: persistent shed: BL_EN low, UI_SHED_PERSIST to HA, the screen sleeps | host (state); board port (BL_EN level, HA report, session end) | `persist` = true, `bl_en` = false, `persist_events`++ once per persistent shed | test_du8_r1_persistent_shed | M_du8_r1_persist_bl_on, _unreported |
+| r1 / DU8: attempts at most once per 1 s as a ≤ 20 µs BL_EN high pulse plus read-back | host (rate, read-back); board port (pulse polarity and width) | `CC_REARM_PERSIST_MS` 1000 from the previous pulse; each attempt still qualified (Q-FW-60); never counted late | test_du8_r1_persistent_shed (1210, 2210, 3210 = previous + 1000), test_du8_r1_retry_budget (no attempt at 16.90 V) | M_du8_r1_persist_no_rate, _persist_rate_le, _last_pulse_unset, _persist_late, _unqualified |
+| r1 / DU8: BL_EN raised only after a read-back of SHED = 0; the read-back is never skipped | host | only the post-pulse read-back clears `persist`; an unreadable read-back or a SHED = 0 at another poll does not | test_du8_r1_persistent_shed (1230 non-read-back 0, 2220 unreadable, 3220 clear) | M_du8_r1_clear_stays_dark, _any_zero_unlatches, M_du8_rb_fail_clear |
+| r1 / DU6: 9 worst-case sheds at 713 ms (17 clean at 373 ms) | hardware sizing; bench P-QB4 | CS §4 DU6/DU7 | — | — |
 | CC_V_BUS_ABOVE_LL 16.85 V kept for its other uses (Q-FW-48 retry) | host | `cc_core.c` unchanged | test_review3 (Q-FW-50 tests) | existing |
 | DU6: 17 sheds at the 373 ms bound (22 at the replaced 293 ms) | hardware sizing; bench P-QB4 | CS §4 DU6/DU7 | — | — |
 | CR-2 / HU5 validity; HU13 (e) and HU14 name hardware LL_SHED (XC_BLOCKED_INH) | host (already implemented as Q-FW-57 / Q-FW-59) | no change | existing test_holdup | existing |
@@ -775,7 +780,9 @@ The control spec (`docs/control-spec.md`) is traced to **v0.8m @ `7602bb0`**: CR
 1. `CC_REARM_SAMPLE_GAP_MS` = 115 ms is firmware's choice (one 100 ms FW-VBUS-BURST window + the Q-FW-54 15 ms allowance); the contract says "continuously" without a sample spacing. A board port that misses a burst restarts the qualification, which can push a shed past 373 ms; that is counted `late` and seen at P-QB4.
 2. "Within 150 ms" is read as 150 ms after the 100 ms qualification ends, because the 373 ms sum adds 100 + 150. The v0.8l implementation measured it from the run start.
 3. A read-back that fails (165 unreadable) is treated as SHED still set (retry). The contract says only "if still 1"; this is the conservative reading and matches the later v0.8m-r3 wording.
-4. `hw/g2a-parts` moved on after the brief: v0.8m-r1 `a51c386` (N_R = 1 then persistent shed, 713 ms, DU6 9 sheds), r2 `791a50a` (T_BL_MAX 800 ms), r3 `a171309` (15 ms fail-dark poll watchdog, ≤ 816 ms, DU6 7 sheds). Not implemented; needs a lead decision (CS §10.1). Without r1, `cc_rearm_step` retries without limit.
+4. v0.8m-r1 is implemented (lead brief after #3 7665789115). r2 `791a50a` (T_BL_MAX 800 ms) and r3 `a171309` (15 ms fail-dark poll watchdog, ≤ 816 ms, DU6 7 sheds) are not in a brief and are not implemented (CS §10.1).
+5. **Q-FW-60 (open):** whether a persistent-shed attempt needs the 100 ms qualification above 16.90 V. Firmware requires it; quote and consequence in CS §10.1.
+6. Without r3, a shed whose first qualification or retry qualification never completes (CH1 never above 16.90 V for 100 ms) keeps the backlight on from the store with no bound in `cc_rearm_step`; the 713 ms figure assumes each qualification completes. r3's fail-dark watchdog is the contract's answer.
 
 ## Known implementation gaps
 

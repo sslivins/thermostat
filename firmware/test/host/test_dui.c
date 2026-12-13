@@ -258,15 +258,18 @@ static cc_ms_t du8_run(cc_rearm_t *a, cc_ms_t t0, cc_ms_t t1, int every, bool va
 }
 
 /* every sample above 16.90 V for 100 ms -> one pulse; SHED read back still
- * set at the next poll restarts the 100 ms (a retry, counted) */
+ * set at the next poll restarts the 100 ms (a retry, counted); after the one
+ * retry (v0.8m-r1) the shed is persistent and the next attempt waits 1 s */
 static void test_du8_rearm(void) {
   cc_rearm_t a;
   cc_rearm_init(&a);
   unsigned n = 0;
   TEST_ASSERT_EQUAL_INT64(CC_REARM_LL_MS, du8_run(&a, 0, 320, 1, true, VHI, true, true, &n));
-  /* pulses at 100, then (read-back still set at 110 -> restart at 110) 210, 320 */
-  TEST_ASSERT_EQUAL_UINT(3, n);
+  /* pulses at 100, then (read-back still set at 110 -> restart at 110) 210;
+   * read-back still set at 220 -> persistent, no pulse before 1210 */
+  TEST_ASSERT_EQUAL_UINT(2, n);
   TEST_ASSERT_EQUAL_UINT(2, a.retries);
+  TEST_ASSERT_TRUE(a.persist);
   TEST_ASSERT_EQUAL_UINT(0, a.late);
   /* an invalid sample restarts the 100 ms */
   cc_rearm_init(&a);
@@ -361,6 +364,82 @@ static void test_du8_burst_cadence(void) {
   TEST_ASSERT_FALSE(cc_rearm_step(&a, 216, false, true, VHI, true, true));
 }
 
+/* v0.8m-r1: SHED still set after the one retry -> persistent shed: BL_EN
+ * low, UI_SHED_PERSIST, attempts at most once per 1 s (pulse + read-back),
+ * BL_EN raised only by a read-back of SHED = 0 */
+static void test_du8_r1_persistent_shed(void) {
+  cc_rearm_t a;
+  cc_rearm_init(&a);
+  TEST_ASSERT_TRUE(a.bl_en);
+  unsigned n = 0;
+  TEST_ASSERT_EQUAL_INT64(100, du8_run(&a, 0, 210, 1, true, VHI, true, true, &n));
+  TEST_ASSERT_EQUAL_UINT(2, n);                /* attempt 100, the retry 210 */
+  TEST_ASSERT_TRUE(a.bl_en);                   /* the retry runs with the backlight on */
+  TEST_ASSERT_FALSE(a.persist);
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 220, true, true, VHI, true, true)); /* read-back: still 1 */
+  TEST_ASSERT_TRUE(a.persist);
+  TEST_ASSERT_FALSE(a.bl_en);
+  TEST_ASSERT_EQUAL_UINT(1, a.persist_events);
+  /* qualified from 320, but at most once per 1 s after the 210 pulse */
+  TEST_ASSERT_EQUAL_INT64(1210, du8_run(&a, 230, 1210, 1, true, VHI, true, true, NULL));
+  TEST_ASSERT_EQUAL_UINT(0, a.late);           /* persistent attempts are not DU8-window pulses */
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 1220, true, true, VHI, true, true)); /* still 1 */
+  TEST_ASSERT_TRUE(a.persist);
+  TEST_ASSERT_FALSE(a.bl_en);
+  TEST_ASSERT_EQUAL_UINT(1, a.persist_events); /* one report per persistent shed */
+  /* a valid SHED = 0 that is not a read-back does not raise BL_EN */
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 1230, true, true, VHI, true, false));
+  TEST_ASSERT_FALSE(a.bl_en);
+  /* an unreadable read-back keeps it dark */
+  TEST_ASSERT_EQUAL_INT64(2210, du8_run(&a, 1240, 2210, 1, true, VHI, true, true, NULL));
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 2220, true, true, VHI, false, false));
+  TEST_ASSERT_TRUE(a.persist);
+  TEST_ASSERT_FALSE(a.bl_en);
+  /* read-back SHED = 0 -> BL_EN raised */
+  TEST_ASSERT_EQUAL_INT64(3210, du8_run(&a, 2230, 3210, 1, true, VHI, true, true, NULL));
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 3220, true, true, VHI, true, false));
+  TEST_ASSERT_FALSE(a.persist);
+  TEST_ASSERT_TRUE(a.bl_en);
+  /* a new shed gets its own retry again before going persistent */
+  TEST_ASSERT_EQUAL_INT64(3320, du8_run(&a, 3230, 3320, 1, true, VHI, true, true, NULL)); /* run from 3220 */
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 3330, true, true, VHI, true, true));
+  TEST_ASSERT_FALSE(a.persist);
+  TEST_ASSERT_EQUAL_UINT(1, a.persist_events);
+}
+
+/* a retry that clears ends the shed; the next shed starts with N_R unused.
+ * An unreadable read-back counts as still set. Persistent attempts still
+ * need the 16.90 V qualification. */
+static void test_du8_r1_retry_budget(void) {
+  cc_rearm_t a;
+  cc_rearm_init(&a);
+  TEST_ASSERT_EQUAL_INT64(100, du8_run(&a, 0, 210, 1, true, VHI, true, true, NULL)); /* 100, 210 */
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 220, true, true, VHI, true, false)); /* retry cleared */
+  TEST_ASSERT_FALSE(a.persist);
+  TEST_ASSERT_EQUAL_UINT(0, a.shed_retries);
+  /* next shed at 910: attempt 910, read-back set at 920 (its retry), retry 1020, clear */
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 230, 900, 1, true, VHI, true, false, NULL));
+  TEST_ASSERT_EQUAL_INT64(910, du8_run(&a, 910, 910, 1, true, VHI, true, true, NULL));
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 920, true, true, VHI, true, true));
+  TEST_ASSERT_FALSE(a.persist);
+  TEST_ASSERT_EQUAL_INT64(1020, du8_run(&a, 930, 1020, 1, true, VHI, true, true, NULL));
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 1030, true, true, VHI, true, false));
+  TEST_ASSERT_FALSE(a.persist);
+  TEST_ASSERT_TRUE(a.bl_en);
+  /* unreadable read-backs: attempt + retry -> persistent */
+  cc_rearm_init(&a);
+  TEST_ASSERT_EQUAL_INT64(100, du8_run(&a, 0, 100, 1, true, VHI, true, true, NULL));
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 110, true, true, VHI, false, false));
+  TEST_ASSERT_FALSE(a.persist);
+  TEST_ASSERT_EQUAL_INT64(210, du8_run(&a, 120, 210, 1, true, VHI, true, true, NULL));
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 220, true, true, VHI, false, false));
+  TEST_ASSERT_TRUE(a.persist);
+  TEST_ASSERT_FALSE(a.bl_en);
+  /* persistent: V_bus at 16.90 V -> no attempt, even after 1 s */
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 230, 1500, 1, true, CC_V_BUS_REARM, true, true, NULL));
+  TEST_ASSERT_EQUAL_INT64(1610, du8_run(&a, 1510, 1700, 1, true, VHI, true, true, NULL));
+}
+
 /* a pulse that cannot be issued within 150 ms of the qualification end
  * (LL_SHED unreadable) is still issued and counted late */
 static void test_du8_late_pulse_counted(void) {
@@ -395,5 +474,7 @@ int main(void) {
   RUN_TEST(test_du8_readback);
   RUN_TEST(test_du8_burst_cadence);
   RUN_TEST(test_du8_late_pulse_counted);
+  RUN_TEST(test_du8_r1_persistent_shed);
+  RUN_TEST(test_du8_r1_retry_budget);
   return UNITY_END();
 }

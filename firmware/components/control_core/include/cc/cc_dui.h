@@ -62,6 +62,10 @@ typedef int64_t cc_us_t;
  * continuous: one FW-VBUS-BURST valley window (100 ms) plus the Q-FW-54
  * missed-poll allowance (15 ms). Firmware choice (control-spec.md §4 DU8). */
 #define CC_REARM_SAMPLE_GAP_MS 115
+/* DU8 v0.8m-r1 (hw/g2a-parts @ a51c386): N_R = 1 retry per shed with the
+ * backlight on; then a persistent shed, with attempts at most once per 1 s */
+#define CC_REARM_N_R 1
+#define CC_REARM_PERSIST_MS 1000
 /* DU8: the pulse within 150 ms of the end of the 100 ms qualification (the
  * v0.8m per-shed sum 43 + 80 + 100 + 150 = 373 ms adds them in sequence) */
 #define CC_REARM_DEADLINE_MS 150
@@ -138,6 +142,11 @@ typedef struct {
   unsigned pulses;   /* pulses issued */
   unsigned retries;  /* read-backs that found SHED still set (or unread): qualification restarted */
   unsigned late;     /* pulses issued more than CC_REARM_DEADLINE_MS after their qualification end */
+  cc_ms_t last_pulse;
+  unsigned shed_retries; /* retries in the current shed (v0.8m-r1: at most CC_REARM_N_R) */
+  bool persist;      /* persistent shed (v0.8m-r1): UI_SHED_PERSIST to HA, the screen sleeps */
+  bool bl_en;        /* the BL_EN level between pulses: false only in a persistent shed */
+  unsigned persist_events; /* persistent sheds entered (each an HA UI_SHED_PERSIST report) */
 } cc_rearm_t;
 void cc_rearm_init(cc_rearm_t *a);
 /* One 10 ms poll (control-spec.md §4 DU8). v_new: a CH1 sample arrived since
@@ -149,8 +158,15 @@ void cc_rearm_init(cc_rearm_t *a);
  *   least CC_REARM_LL_MS after the run's first one, and LL_SHED read set.
  * - One pulse, then LL_SHED is read back at the next poll. Still set, or the
  *   read failed: the qualification restarts (retries++). Cleared: done.
- * Returns true when the board issues the BL_EN low pulse (<= 20 us, EN gap
- * <= 1 ms) at this poll. A pulse more than CC_REARM_DEADLINE_MS after the
+ * - v0.8m-r1: one retry per shed (CC_REARM_N_R). A read-back still set (or
+ *   unread) after the retry enters a persistent shed: bl_en = false (BL_EN
+ *   held low, boost off), persist set (board: UI_SHED_PERSIST to HA, the
+ *   screen sleeps, the session ends). Attempts continue, each still needing
+ *   the 100 ms qualification, at most once per CC_REARM_PERSIST_MS after the
+ *   previous pulse, and bl_en returns true only on a read-back of SHED = 0.
+ * Returns true when the board issues the pulse at this poll: a BL_EN low
+ * pulse when bl_en, a BL_EN high pulse in a persistent shed (<= 20 us; EN gap
+ * <= 1 ms). A pulse more than CC_REARM_DEADLINE_MS after the
  * qualification end (run start + CC_REARM_LL_MS) is still issued (SHED stays set otherwise) but counted late (HA log). */
 bool cc_rearm_step(cc_rearm_t *a, cc_ms_t now, bool v_new, bool v_valid, float v_min, bool st_ok, bool shed);
 

@@ -116,6 +116,8 @@ void cc_rearm_init(cc_rearm_t *a) {
   memset(a, 0, sizeof(*a));
   a->run_since = CC_NEVER;
   a->last_v = CC_NEVER;
+  a->last_pulse = CC_NEVER;
+  a->bl_en = true;
 }
 
 static void rearm_restart(cc_rearm_t *a) {
@@ -129,8 +131,23 @@ bool cc_rearm_step(cc_rearm_t *a, cc_ms_t now, bool v_new, bool v_valid, float v
   if (a->rb_pending) {
     a->rb_pending = false;
     rearm_restart(a); /* a new qualification either way */
-    if (!st_ok || shed) a->retries++;
+    if (!st_ok || shed) {
+      a->retries++;
+      if (!a->persist && a->shed_retries >= CC_REARM_N_R) {
+        /* v0.8m-r1: still set after the one retry: persistent shed */
+        a->persist = true;
+        a->bl_en = false;
+        a->persist_events++;
+      } else if (!a->persist) {
+        a->shed_retries++;
+      }
+    } else if (a->persist) {
+      /* only a read-back of SHED = 0 raises BL_EN */
+      a->persist = false;
+      a->bl_en = true;
+    }
   }
+  if (!a->persist && st_ok && !shed) a->shed_retries = 0; /* the shed is over */
   if (v_new) {
     if (!v_valid || !(v_min > CC_V_BUS_REARM)) {
       rearm_restart(a);
@@ -143,7 +160,10 @@ bool cc_rearm_step(cc_rearm_t *a, cc_ms_t now, bool v_new, bool v_valid, float v
   }
   if (a->run_since == CC_NEVER || !st_ok || !shed) return false;
   if (a->last_v - a->run_since < CC_REARM_LL_MS) return false;
-  if (now - a->run_since > CC_REARM_LL_MS + CC_REARM_DEADLINE_MS) a->late++;
+  if (a->persist) {
+    if (now - a->last_pulse < CC_REARM_PERSIST_MS) return false; /* at most once per 1 s */
+  } else if (now - a->run_since > CC_REARM_LL_MS + CC_REARM_DEADLINE_MS) a->late++;
+  a->last_pulse = now;
   a->pulses++;
   a->rb_pending = true;
   return true;
