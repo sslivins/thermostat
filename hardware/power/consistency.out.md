@@ -242,25 +242,27 @@ Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tabl
 | 236 | 6s CR-3 GPIO56 → RADAR_EN, 165 bit 7 → RADAR_WAKE, spare GPIO 0, companion 0x52, new ref-des U110+ (no reuse of U100–U106, Y100, MISC20/21) | PASS | missing []; reused [] |
 | 237 | 6s CR-3 hardware hold-off, enable latch cleared by BRANCH_ON (no re-arm on DU8 clear), WAKE latch, A121 rotation and centre, W1F ruling, H-RAD-REG before any RF operation, firmware drop not credited, live P-PIR1 and D fallback in the touch list, F-RAD vs P-RAD, QB4-R2/R3 stuck-high cases, BUF5-R1…R4, Q-R9 closed | PASS | missing []; superseded text (level enable, 50 ms ACK, brownout clear, PF-at-MODE) [] |
 | 238 | 6s CR-3 radar-only scope (no PIR fallback), two-output rule, Stefan's clarification, L5 off, DU6 nominal 0 J, no front-only claim before P-RAD2 | PASS | missing []; live PIR fallback [] |
-| 239 | 7 no live withdrawn values in contract | PASS |  |
-| 240 | 7 no live withdrawn values in power | PASS |  |
-| 241 | 7 no live withdrawn values in bench | PASS |  |
-| 242 | 7 no live withdrawn values in buffer | PASS |  |
-| 243 | 7 no live withdrawn values in parts §18.11 | PASS |  |
-| 244 | 7 no live withdrawn values in parts §20 | PASS |  |
-| 245 | 7 no live withdrawn values in parts §21 | PASS |  |
-| 246 | 7 no live withdrawn values in parts §22 | PASS |  |
-| 247 | 7 no live withdrawn values in parts §23 | PASS |  |
-| 248 | 7 no live withdrawn values in parts §24 | PASS |  |
-| 249 | 7 no live withdrawn values in parts §25 | PASS |  |
-| 250 | 7 no live withdrawn values in parts §26 | PASS |  |
-| 251 | 7 no live withdrawn values in parts §27 | PASS |  |
-| 252 | 7 no live withdrawn values in parts §28 | PASS |  |
-| 253 | 7 no live withdrawn values in parts §29 | PASS |  |
-| 254 | 7 no live withdrawn values in parts §30 | PASS |  |
-| 255 | 7 no live withdrawn values in bom | PASS |  |
+| 239 | 6v H-VA-FAULT O2 plan numbers equal va_fault_plan.out.md (trip, τ, normal peak/margin, VA from 1 s, first second, D, replica, DU6, T_off, cost, G, RILIM) | PASS |  |
+| 240 | 6v O2 plan status not applied, interlock one gate / no new S31 pin, (ii) vs (i) question, FW-OC, bench rows; contract and parts untouched | PASS | missing []; applied early [] |
+| 241 | 7 no live withdrawn values in contract | PASS |  |
+| 242 | 7 no live withdrawn values in power | PASS |  |
+| 243 | 7 no live withdrawn values in bench | PASS |  |
+| 244 | 7 no live withdrawn values in buffer | PASS |  |
+| 245 | 7 no live withdrawn values in parts §18.11 | PASS |  |
+| 246 | 7 no live withdrawn values in parts §20 | PASS |  |
+| 247 | 7 no live withdrawn values in parts §21 | PASS |  |
+| 248 | 7 no live withdrawn values in parts §22 | PASS |  |
+| 249 | 7 no live withdrawn values in parts §23 | PASS |  |
+| 250 | 7 no live withdrawn values in parts §24 | PASS |  |
+| 251 | 7 no live withdrawn values in parts §25 | PASS |  |
+| 252 | 7 no live withdrawn values in parts §26 | PASS |  |
+| 253 | 7 no live withdrawn values in parts §27 | PASS |  |
+| 254 | 7 no live withdrawn values in parts §28 | PASS |  |
+| 255 | 7 no live withdrawn values in parts §29 | PASS |  |
+| 256 | 7 no live withdrawn values in parts §30 | PASS |  |
+| 257 | 7 no live withdrawn values in bom | PASS |  |
 
-**255 PASS, 0 FAIL.**
+**257 PASS, 0 FAIL.**
 
 ## Negative controls (planted contradictions; each must FAIL)
 
@@ -349,6 +351,12 @@ Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tabl
 | CR-3 r3: P-RAD1 E/H cut dropped (bench) | 6t bench v9.0 UX additions (#8 7678734022): P-RAD1 dye-black carbon-free coupon first; P-RAD2 informative T7 side approach and T8 pet height | yes |
 | CR-3 r3: contract line cap back to 4.996 VA | 6u single-fault VA corrected (continuous RX): 5.712 VA from 1 s reported as not met under H-VA-FAULT; no live 4.996 / 5.003 claim | yes |
 | CR-3 r3: energy-buffer 5.003 VA claim live again | 6u single-fault VA corrected (continuous RX): 5.712 VA from 1 s reported as not met under H-VA-FAULT; no live 4.996 / 5.003 claim | yes |
+| O2 plan: status changed to applied | 6v O2 plan status not applied, interlock one gate / no new S31 pin, (ii) vs (i) question, FW-OC, bench rows; contract and parts untouched | yes |
+| O2 plan: trip max 653 mA (out says 623) | 6v H-VA-FAULT O2 plan numbers equal va_fault_plan.out.md (trip, τ, normal peak/margin, VA from 1 s, first second, D, replica, DU6, T_off, cost, G, RILIM) | yes |
+| O2 plan: interlock needs a new S31 pin | 6v O2 plan status not applied, interlock one gate / no new S31 pin, (ii) vs (i) question, FW-OC, bench rows; contract and parts untouched | yes |
+| O2 out: VA from 1 s 5.212 | 6v H-VA-FAULT O2 plan numbers equal va_fault_plan.out.md (trip, τ, normal peak/margin, VA from 1 s, first second, D, replica, DU6, T_off, cost, G, RILIM) | yes |
+| O2 plan: qty-10 cost +5.36 | 6v H-VA-FAULT O2 plan numbers equal va_fault_plan.out.md (trip, τ, normal peak/margin, VA from 1 s, first second, D, replica, DU6, T_off, cost, G, RILIM) | yes |
+| O2 applied early: OC_OK in the contract | 6v O2 plan status not applied, interlock one gate / no new S31 pin, (ii) vs (i) question, FW-OC, bench rows; contract and parts untouched | yes |
 | CR-3 r3: H-VA-FAULT dropped from the contract register | 1a register keys equal (contract §12a vs parts §18.11); 1b register rows byte-identical; 6t contract §12a H-VA-FAULT closure matches the lead ruling | yes |
 | CR-3 r3: H-VA-FAULT claims closed (both copies) | 6t contract §12a H-VA-FAULT closure matches the lead ruling | yes |
 | CR-3 r3: FW-RADAR-VA companion safe start dropped | 6s CR-3 hardware hold-off, enable latch cleared by BRANCH_ON (no re-arm on DU8 clear), WAKE latch, A121 rotation and centre, W1F ruling, H-RAD-REG before any RF operation, firmware drop not credited, live P-PIR1 and D fallback in the touch list, F-RAD vs P-RAD, QB4-R2/R3 stuck-high cases, BUF5-R1…R4, Q-R9 closed | yes |
