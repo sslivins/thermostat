@@ -597,7 +597,7 @@ def job(name):
         text(f"{d:.1f} mm deep (face)", P(yd - 6.5, d / 2), 0.0042, blue, rot=rot)
         if v.get("rad_enable", 0) >= 0.5 and var != "D":
             # v2.0: nothing proud of the face; mark the flush W1F radar window on the chin
-            text("flush W1F radar window (chin, x +31)", P(-h - 22, d / 2), 0.0036, blue, rot=rot)
+            text("flush W1F radar window (chin, x +31)", P(-h - 25, d / 2), 0.0036, blue, rot=rot)
         # face height: vertical dimension line in front of the face
         fxlab = {"FX2": f"rear undercut {v.get('fx_uc_in', 0):.1f} in x {v.get('fx_uc_h', 0):.1f} deep "
                         f"(plate edge shows {(v['face'] - v['plate_s']) / 2:.1f} in)",
@@ -607,7 +607,7 @@ def job(name):
                         f"({v.get('fx_band_z1', 0) - v.get('fx_band_z0', 0):.0f} mm, non-metal)",
                  "FX1": "gloss face, matte sides"}.get(var)
         if fxlab:
-            text(fxlab, P(-h - 28, d / 2), 0.0036, blue, rot=rot)
+            text(fxlab, P(-h - 31, d / 2), 0.0036, blue, rot=rot)
         if var == "FX4":  # band edges on the side wall
             for zb in (v["fx_band_z0"], v["fx_band_z1"]):
                 seg(P(-h - 3, zb), P(-h - 0.5, zb))
