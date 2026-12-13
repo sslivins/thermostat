@@ -88,3 +88,85 @@ Prints and measurements need a person and Stefan's approval for any printing.
 3. **D2 fit coupon:** plate edge plus a 3 × 3 undercut corner section. Check the gap reads as uniform, the plate edge finish, and that the body still locates without the skirt (needs the Gate 2b internal features).
 4. **D4 band:** an AMS colour-swap test strip to check the band line straightness and the colour seam.
 5. Any chosen direction then goes back through the standard variant-C fit, assembly, thermal (sensor self-heating) and radar/2.4 GHz test plan on a printed full body.
+
+---
+
+# Round 2: R1 dead-front, R2 black tile on a light body, R3 soft square (+ Stefan's band/light combinations)
+
+Brief: `docs/ux-id-futuristic.md` v1.1 §8 (`ux/g2a-wake` @ e84b126); UX round-1 review #4 7680668734; Stefan's input on #4 (likes the D2 wall light and the D4 band → combined variants R1+/R2+/R3+).
+Base: `mech/cr3-radar` @ e9716f2 (anchors (±41.5, −37), ABS-P pocket 1.9 with no notch) was **merged** into `mech/id-futuristic` (ae7d961), not rebased, so the round-1 SHAs stay reachable. Round-1 renders and `out/P40_FX*` are left as they were (built on bff6a50 internals) and are stale against the new base; they were not rebuilt.
+CAD outputs at 0d92ca4 (FreeCAD 1.0.2 AppImage, builder.mi): `P40_C` (regenerated on the merged base), `P40_R1`, `P40_R3`, `P40_R3_CB` (check-only). Renders: Blender 4.2.23 Cycles, `renders/run_renders_r2.sh`, render code rev in each caption.
+
+## Common results
+
+- R1 and R3 have zero interference, a passing STEP round-trip, and X1C meshes that are solid, manifold, without self-intersections and inside 256 mm [CAD-check]. Antenna-to-metal distances are unchanged from C: cell 62.86, panel 0.3, screw heads 17.99 [CAD-check].
+- The C rule set runs on R1/R3 unchanged: W1F 1.48 flush at z 29.4, d1 7.899 nominal (7.341..8.429 worst case), half-power aperture 15.564 × 13.377, beam to body 0.001 nominal [CAD-check]. The only pre-existing FAIL is the "UX face target 85–100 mm" (face 109), as on C.
+- Face 109 × 109, depth 29.4 on all three; no depth change [CAD-check].
+- R2 is colour-only on P40_C, so no new CAD.
+
+| | R1 Dead-front (P40_R1) | R2 Black tile, light body (P40_C) | R3 Soft square (P40_R3) |
+|---|---|---|---|
+| Change vs C | 1.1 PC cover sheet over the face above y −35.5 on 0.1 OCA; rear black mask with a clear active-area window; printed gloss chin keeps W1F, ALS and slots | 2-colour print: z ≥ 25.4 (front 4.0) black, body #E9E5DE (R2W) or #CFCBC4 (R2G) | R14 plan corners (inner R11.8), R1.2 front fillet instead of the 1.2 × 45 bevel, 1.0 × 3.0 frosted guide in the bottom rear edge, x −45..8 |
+| Radar keep-out | sheet edge 0.6 above the Ø18 keep-out top [CAD-check]; chin as C | as C | arc starts 0.5 left of x 40 [CAD-check] |
+| Beam (K4) | face plane ends at y −53.3 on the radar axis; beam margin 0.774 (≥ 0.5) [CAD-check] | as C (0.774) | same: fillet tangent at the same 1.2 inset; 0.774 [CAD-check] |
+| Antenna (K8) | left wall intact, margin 3.2 [CAD-check] | as C | intact, 3.2; arc starts 0.5 above antf_y1 [CAD-check] |
+| Walls | printed frame under the sheet 2.0 at 3 sample points [CAD-check] | as C | corner wall 2.2 (concentric) [CAD-check]; 1.2 behind the guide (outside the can's 15 mm zone) [CAD-check] |
+| Print (X1C, face-down) | bed contact is the chin only; the frame bond face is 1.1 above the bed → support or rear-down print [CAD-check] | as C; one AMS swap at z 25.4 | R1.2 fillet on the bed edge: shallowest face 22.5° [CAD-check]; first layer steps 0.66 out from the bed contact [calculated] |
+| Result | **pass** | n/a (C geometry) | **1 FAIL**: ABS-P pocket corner (below) |
+
+### R1 notes
+- The sheet replaces the face skin, so the outer face stays at z 29.4 and the sheet bonds to the panel cover glass through 0.1 OCA (no air gap) [CAD-check].
+- Mask band between the active-area bottom and the sheet edge: 0.91 [CAD-check].
+- Panel retention changes: the printed chin lip over the cover-glass bottom border is 2.04 [CAD-check]; elsewhere retention is the OCA bond. That is a new bonding step and a service problem (the panel can't come out without debonding) [E].
+- The chin keeps C's side bevel; the sheet edge is square, so there is a small step at the seam on the sides [E].
+- Flags for UX/electronics: capacitive touch through 1.1 PC + 0.1 OCA (Q-FX7, not checked here); AR film for the 2 % reflectance target (not modelled); about +9 % backlight for the sheet's transmission loss [E]; "LCD off = black" is a render assumption.
+- In the asleep render the active-area window still reads as a slightly lighter square against the mask (panel-off #0B0B0C behind clear PC vs #060606 mask). A true dead front needs a tinted sheet or a smoked window print matched to the panel-off black [E]; a sample decides.
+- Seen from the side, the clear PC edge of the sheet reads as a light line above the chin seam [E].
+
+### R2 notes
+- No undercut: a 1.0 inset at the colour line would leave less than the O31 2.0 wall near the can [calculated].
+- It departs from the black-body choice (Q-FX6); Stefan to rule.
+- R2+ uses the non-metal "titanium" #8A8D91 sheen colour for the whole body behind the black front.
+
+### R3 notes
+- **ABS-P pocket corner (FAIL)**: with plate corners R11.5 (concentric with R14), the pocket corner (41.0, −51.0) is 0.988 from the plate outline, against the 1.0 rule [CAD-check]. Options: round the pocket/absorber outer corner ≥ R1 (radar owner, hw-electronics), or tolerate 0.988 by ruling. A smaller plate R would clash with the R11.8 cavity [calculated].
+- Light guide: 1.0 deep, not UX's 1.5, to keep a 1.2 wall behind it; UX's 1.5 would leave 0.7 [CAD-check]. It clears the intake slots (0 overlap), ends 5.0 left of x 13 (K9), and is 85.6 from the R_S can [CAD-check]. Guide to plate 1.5, to screw heads 7.35 [CAD-check].
+- The guide is in CAD; its LEDs, driver and flex are not designed. A light source next to the bottom intake adds heat upstream of the temperature sensor [E]; electronics and thermal review needed before it is real.
+- R1.2 front fillet on the bed edge: printing face-down, the first 0.2 layer sits 0.66 outward of the bed contact line and the next 0.23 [calculated]. Expect a slightly drooped front edge; a coupon decides between the fillet and a printed 0.6 × 45 + small radius [E].
+
+## Q-FX8 answer
+
+**Do R3's R14 corners clear the board and bosses?**
+- **Bosses: yes.** The Ø8 boss keep-outs stay ≥ 4.0 from the inner wall (min of 4) [CAD-check]. They sit on the straight walls, outside the arcs.
+- **Bottom board corners: yes.** No board (with tabs) in the lower corner zones [CAD-check].
+- **Top board corners: no, with the contract board.** The square board's top corners (±51.8, 51.8) are 4.181 beyond the R11.8 inner arc [CAD-check]; P40_R3_CB shows Body ∩ MainBoard = 52.72 mm³ [CAD-check].
+  - P40_R3 uses a proposal board with the top corners rounded R11.3 (concentric, 0.5 board clearance kept): 0 overlap, 0.5 clearance [CAD-check]. It removes 27.4 mm² per corner [calculated]. The top-left corner is the module/antenna corner, so this needs hw-electronics.
+  - With the square contract board, the largest plan corner R is 5.1 (FDM 1.2 wall) or 3.2 (O31 2.0 wall) [CAD-check].
+- Screw heads (anchors ±41.5 and box screws) stay 5.85 inside the R11.5 plate [CAD-check]. The ABS-P pocket corner is the one FAIL (above).
+
+**Does the R1.2 front fillet keep the radar beam clearance?**
+Yes. The fillet is tangent to the face at the same 1.2 inset as C's bevel line, so the face plane still ends at y −53.3 on the radar axis and the beam lower edge keeps 0.774 (≥ 0.5) [CAD-check]. K4 says "1.2 × 45°": the fillet meets it in intent but not in wording, so UX/lead to rule.
+
+## Stefan's combinations (R1+, R2+, R3+)
+
+- The band is D4's: non-metal pearl #8A8D91 on the side walls z 12–26, an AMS colour swap; no metal, paint or plating, and off the face, chin and the antenna z span (flex top z 11.5) [calculated].
+- Wall light: halo for R1+/R2+ (render proxy just outside the rear reveal; a real one needs a rear guide with ≤ 1.0 inset to keep the skirt, as in Q-FX4 [calculated]); underglow for R3+ (the CAD guide).
+- Light level: halo frames set the wall 3–5 mm outside the top edge to 0.25 × screen white in total (as round 1). Below the device the dimmed lamp already lights the wall above that level, so the underglow frames add 0.25 × screen white over the lamp level (total about 0.55 × screen white there) [calculated from the render calibration]. Values per frame are in the render host's `renders/work_r2/<job>.json` (not committed).
+- All light sources are render-only proxies. No LEDs were added to the electronics.
+
+## Round-2 renders
+
+In `mechanical/renders/futuristic/round2/`, captioned "Render from CAD … Not a photo or a prototype":
+- `C_*`, `R1_*`, `R2W_*`, `R3_*`: `front34_lit`, `front34_dark`, `side`, `wall_MI_dark`.
+- Extra frames: `R1_asleep_awake` (front34 dark + lit, side by side), `R2W_wall_MI_side45`, `R2G_wall_MI_side45`, `R2G_wall_MI_dark`, `C_wall_MI_side45`, `R3_wall_MI_evening_glow`, `R3_wall_MI_evening_glow_close`.
+- Combinations: `R1P_front34_lit`, `R1P_wall_MI_evening_halo_close`, `R2P_front34_lit`, `R2P_wall_MI_evening_halo_close`, `R3P_front34_lit`, `R3P_wall_MI_evening_glow_close`.
+- `contact_sheet.png`: rows C / R1 / R2 / R3 with the 4 views, the extra frame and the combinations, plus a row with R2 grey, R3 underglow at 1.5 m and round 1's D2 halo close-up.
+- Screen art is UX mock art (`screen-home-mi-f.png` shows "Not calling"; no "heating running" mock exists).
+- Drawings: `out/P40_R1/`, `out/P40_R3/` (incl. `P40_R3_r3_corners.svg`, plan slices of the corners with board, plate, screw heads and absorber) and `out/P40_R3_CB/`.
+
+## Round-2 physical verification still needed (none done)
+
+1. R1: bond coupon (PC sheet on the printed frame, OCA to glass) and touch through the sheet (with hw-electronics/firmware); AR film sample.
+2. R3: fillet bed-edge coupon (R1.2 vs 0.6 × 45 + radius) and a guide/diffuser coupon with a bench LED (needs approval; not the product electronics).
+3. R2: AMS colour-swap line at z 25.4, light-colour layer-line visibility.
+4. Combinations: band coupon as D4; any wall-light option needs electronics, thermal (sensor self-heating) and UX brightness review before hardware.
