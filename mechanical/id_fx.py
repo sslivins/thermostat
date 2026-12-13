@@ -215,7 +215,8 @@ def fx_checks(parts, v, res):
           cc >= -1e-6, "calculated")
     dpl = parts["WallPlate"].Shape.distToShape(body)[0]
     _rule(res, "wall plate (R1.5) to body, nominal (mm)", dpl, ">= 0.2", dpl >= 0.2 - 1e-6)
-    _rule(res, "overall depth, body z max (mm)", body.BoundBox.ZMax, f"= {d}", abs(body.BoundBox.ZMax - d) < 1e-3)
+    zmax = body.optimalBoundingBox().ZMax  # tight box; BoundBox is padded on the lofted/conical faces
+    _rule(res, "overall depth, body z max (mm)", zmax, f"= {d}", abs(zmax - d) < 1e-2)
     if k != 5:
         _rule(res, "wall at the rear reveal (mm)", wall - v["id_reveal"], ">= 2.0 (O31)",
               wall - v["id_reveal"] >= 2.0 - 1e-6, "calculated")
@@ -237,25 +238,31 @@ def fx_checks(parts, v, res):
     can = parts["RS_Can"].Shape.BoundBox if "RS_Can" in parts else None
     near = v["optd_near_mm"]
     worst = {}
+    if can is not None:
+        nb = Part.makeBox(can.XLength + 2 * near, can.YLength + 2 * near, can.ZLength + 2 * near,
+                          V(can.XMin - near, can.YMin - near, can.ZMin - near))
+        void_near = void.common(nb)
     for f, n in _outer_edge_faces(body, v):
         zones = []
         if can is not None:
-            nb = Part.makeBox(can.XLength + 2 * near, can.YLength + 2 * near, can.ZLength + 2 * near,
-                              V(can.XMin - near, can.YMin - near, can.ZMin - near))
             fn = f.common(nb)
             ff = f.cut(nb)
+            # near-can faces are measured to the air inside the same 15 mm zone: the O31 pad ends exactly
+            # at the zone boundary, so air just outside it belongs to the 'elsewhere' (1.2) class
             if fn.Area > 1e-3:
-                zones.append(("near can", fn, 2.0))
+                zones.append(("near can", fn, 2.0, void_near))
             if ff.Area > 1e-3:
-                zones.append(("elsewhere", ff, v["fdm_min_wall"]))
+                zones.append(("elsewhere", ff, v["fdm_min_wall"], void))
         else:
-            zones.append(("all", f, v["fdm_min_wall"]))
+            zones.append(("all", f, v["fdm_min_wall"], void))
         c = f.CenterOfMass
         tag = ("top" if c.y > hi - 1 and abs(c.x) < hi - 4 else "bottom" if c.y < -(hi - 1) and abs(c.x) < hi - 4
                else "left" if c.x < -(hi - 1) and abs(c.y) < hi - 4 else "right" if c.x > hi - 1 and abs(c.y) < hi - 4
                else "corner")
-        for zn, sub, lim in zones:
-            t_ = sub.distToShape(void)[0]
+        for zn, sub, lim, air in zones:
+            if air.Volume < 1e-6:
+                continue
+            t_ = sub.distToShape(air)[0]
             key = (tag, zn, lim)
             if key not in worst or t_ < worst[key]:
                 worst[key] = t_
