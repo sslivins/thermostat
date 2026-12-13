@@ -322,7 +322,7 @@ No new part and no electronics change. Both are CAD-checks only:
 | Q-FX1 | Stefan | After the renders: which one or two directions go forward to a printed UX body? |
 | Q-FX2 | Stefan | D1 production lens: is a full-face glass worth a radar CR and new sensor validation, or is a printed gloss face enough? |
 | Q-FX3 | Stefan | D2 halo: is it wanted at all? If so, is it "with screen" only, or "always" on the C-wire (Sun Peaks) units? The UX recommendation is with screen only, default off |
-| Q-FX4 | hw-mechanical | Can D2's 3 × 3 rear undercut clear the plate and the antenna z 3.2? Can D3's 30° facets be printed on the bed side? |
+| Q-FX4 | hw-mechanical | Can D2's 3 × 3 rear undercut clear the plate, the anchor heads (now at x ±41.5, concept v2.1) and the antenna z 3.2? Can D3's 30° facets be printed on the bed side? |
 | Q-FX5 | hw-electronics | Halo LEDs and light guide: is there a route clear of the antenna and radar keep-outs, and what is the measured LED budget? (Only if Q-FX3 is yes) |
 
 ## 7. Prototype questions (renders cannot answer)

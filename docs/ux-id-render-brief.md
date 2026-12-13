@@ -438,3 +438,13 @@ a sheet Stefan sees.
 - Take A, B and D (7 tiles) off Stefan's sheet, or re-render them. They
   are obsolete variants showing a part that no longer exists.
 - The v1.9 sheet can stay in the repo as history.
+
+**Sheet re-check (mech/cr3-radar @ 804ad94, renders at 48a15ee): APPROVED.**
+
+- `C_side`, `C_wall_SP` and `C_wall_SP_evening` are re-rendered radar-only:
+  - no dome;
+  - 29.4 deep;
+  - the radar label is clear of the depth dimension;
+  - the evening frame uses a 2700 K lamp.
+- The sheet is C-only (7 tiles). The v1.9 sheet is kept as history.
+- The anchors move to x ±41.5. They are hidden by the skirt, so nothing visible changes.
