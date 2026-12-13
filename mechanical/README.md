@@ -123,6 +123,12 @@ BLENDER_DIR=$HOME/blender-4.2.23-linux-x64 CAD_REV=<sha of step 1> bash renders/
   With no arguments, all 14 run. The contact sheet always shows all 14;
   tiles not in the `V20` list are labelled "(v1.9, PIR era)".
 - Every frame is captioned with the CAD SHA and "Not a photo or a prototype".
+- Futuristic square ID exploration (D1–D4, `docs/ux-id-futuristic.md`,
+  `docs/mechanical-id-futuristic.md`):
+  `CANDIDATES=P40_C,P40_FX1,P40_FX2,P40_FX3,P40_FX3_45,P40_FX4 ./run.sh`, then
+  `BLENDER_DIR=... CAD_REV=<sha> bash renders/run_renders_fx.sh [job ...]`.
+  This writes to `renders/futuristic/` (22 frames and `contact_sheet.png`). The D2 halo
+  is a render-only light proxy.
 - Screen art is the UX mock in `renders/input/`, copied from `docs/ux-id/` on
   `ux/g2a-wake`.
 - Screen brightness is calibrated against the wall in each scene.
