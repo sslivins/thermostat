@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """CR-3 (issue #8): radar-only occupancy (Acconeer A121 chip-down + STM32L431 companion), PIR removed.
 
-Proposal arithmetic for docs/cr3-radar.md (revision 7: review #8 7678333052, RAD4-S6 fixture, doc only; revision 6: review #8 7678268007 findings 1-2; revision 5: review #8 7678173464 findings 1-2; revision 4: review #8 7678063186 findings 1-2; revision 3: review #8
+Proposal arithmetic for docs/cr3-radar.md (apply r2: review #8 7678888921, section 2 line VA per screen state with\nfirstsec.py's load model, replacing the withdrawn REST + peak <= 1.232 W argument; revision 7: review #8 7678333052, RAD4-S6 fixture, doc only; revision 6: review #8 7678268007 findings 1-2; revision 5: review #8 7678173464 findings 1-2; revision 4: review #8 7678063186 findings 1-2; revision 3: review #8
 7677798275 findings 1-2, on top of revision 2:
 review #8 7677305751 findings 1-6 and the Q-R7 radome items of #8 7677380768 / 7677389116). Approved (#8 7678378510) and applied as contract v0.9.
 Tags: C = cited (source in the comment), E = estimate (bench on first boards), A = assumption.
@@ -155,24 +155,84 @@ def section1():
     return dark, awake, tab_d
 
 
+def va_runs(cases):
+    """Line VA with the radar island added to firstsec.py's load model (same bridge, set point, bursts, PFB burden).
+
+    Each case replaces firstsec's non-throttled base (rework.REST_MAX) with the state's REST plus the radar window
+    average, at C x1.2, R_S x0.95, F1 0, every supply corner and 8 phases, cold start. 'norm' = throttle working;
+    'fault' = the in-scope UI-branch single fault (branch at TPS2553 I_OS max, firstsec section 2). The from-1 s value
+    is steady state, so it is the same for any return event."""
+    import sys
+    from multiprocessing import Pool
+    sys.path.insert(0, HERE)
+    import firstsec as FS
+    import rework as RW
+    r0 = RW.REST_MAX
+    res = []
+    for name, rest, rad in cases:
+        out = {}
+        for mode in ("norm", "fault"):
+            RW.REST_MAX = rest + rad
+            jobs = [(v, s, 1.2, 0.95, 0.0, ph, None, mode) for (v, s) in RW.SUP for ph in range(8)]
+            with Pool() as p:
+                rows = p.map(FS.run, jobs, chunksize=4)
+            out[mode] = (max(r[8] for r in rows), max(r[10] for r in rows))
+        RW.REST_MAX = r0
+        res.append((name, rest, rad, out))
+    return res
+
+
 def section2():
     print("\n## 2. Sliding 200 ms VA window, first second, short dropouts\n")
+    import sys
+    sys.path.insert(0, HERE)
+    import firstsec as FS   # first: it sets PCAP = 1.30 W (L1) before rework is imported
+    import buffer as BF
+    import rework as RW
+    assert abs(RW.P_CAP - 1.30) < 1e-9, RW.P_CAP
     p_pk = mw(PEAK_MA)
-    tot = REST_MAX + p_pk
+    rest_dark = BF.REST_DARK + BF.L["HOLDCHG"][0]
+    brx = RW.REST_MAX - RW.TXAVG + RW.RX
+    # AWAKE schedule: frames 1 s apart, so a 200 ms window holds at most one frame + hibernate exit, plus the idle terms
+    q_aw = q_frame("Medium nominal") + PEAK_MA * T_HIB
+    aw_win = mw(q_aw / 0.2 + I_HIB_A121 + I_MCU_STOP + I_STATIC)
     print(f"- The island taps VBUCK on the **sensed side of R90** (after R_TOT, with the TPS61094 input), so the "
-          f"throttle sees it. Any 200 ms window's radar energy is <= the peak power x 0.2 s, whatever the schedule: "
-          f"window average <= **{p_pk:.3f} W** ({PEAK_MA:.1f} mA x {V_IN} V).")
-    print(f"- REST max {REST_MAX} W + radar {p_pk:.3f} W = **{tot:.3f} W** <= contingency set point {SET_CONT} W "
-          f"(margin {SET_CONT - tot:.3f} W; so also below the 1.30 W set point): the non-throttled load stays below "
-          "the set point in every window, so the throttle holds the total at the set point by starving only the UI "
-          "branch, and the 3.25 VA line-cap result (3.176 VA modelled, contract line cap row) is unchanged.")
+          f"throttle sees it, but it is **not** throttled: the throttle only starves the UI branch. Any 200 ms window's "
+          f"radar energy is <= the peak power x 0.2 s, whatever the schedule: window average <= **{p_pk:.3f} W** "
+          f"({PEAK_MA:.1f} mA x {V_IN} V). The AWAKE schedule (one frame per second, hibernate between) is bounded per "
+          f"window by one frame + hibernate exit + idle: **{aw_win * 1e3:.1f} mW**.")
+    print(f"- **Correction (apply r2, #8 7678888921 finding 1 follow-up):** the earlier argument 'REST max {REST_MAX} W + "
+          f"radar {p_pk:.3f} W = {REST_MAX + p_pk:.3f} W <= {SET_CONT} W' left out the continuous-RX awake load that sets "
+          f"the 3.176 VA line-cap result (firstsec/rework BRX: REST_MAX - TXAVG + RX = **{brx:.3f} W**, already at the "
+          "set point). It is withdrawn. The radar is checked instead per screen state with firstsec.py's own load model "
+          "(table below): DARK has no panel load, AWAKE runs the hibernating schedule.")
+    cases = [("AWAKE: REST_MAX (panel on, hold-up recharge) + radar AWAKE window", RW.REST_MAX, aw_win),
+             ("DARK: REST_DARK + hold-up recharge (panel off) + radar at peak", rest_dark, p_pk),
+             ("Overlap: panel on + radar at peak (forbidden by FW-RADAR-VA)", RW.REST_MAX, p_pk)]
+    res = va_runs(cases)
+    print("\n| Case | REST W | radar W | Normal first s / from 1 s VA | Single fault first s / from 1 s VA | Limits 16 / 3.25, 17 / 5.1 |")
+    print("|---|---|---|---|---|---|")
+    va = {}
+    for name, rest, rad, out in res:
+        (n1, n2), (f1, f2) = out["norm"], out["fault"]
+        ok = n1 <= 16.0 and n2 <= 3.25 and f1 <= 17.0 and f2 <= 5.1
+        va[name.split(":")[0]] = (n1, n2, f1, f2, ok)
+        print(f"| {name} | {rest:.3f} | {rad:.4f} | {n1:.2f} / **{n2:.3f}** | {f1:.2f} / **{f2:.3f}** | "
+              f"{'ok' if ok else '**exceeds** (not a legal state)'} |")
+    print("\n- First-second columns assume the radar runs from the event; it is held off in hardware (below), so they "
+          "are bounds. The from-1 s columns are steady state.")
+    print(f"- **FW-RADAR-VA (new firmware obligation):** the panel/UI load and the DARK radar schedule never overlap. "
+          "On wake the S31 commands the companion to AWAKE (or drops RADAR_EN) and waits for its ACK that the A121 is "
+          "in hibernate before raising the panel load; on going dark it turns the panel load off before commanding "
+          "DARK. If the ACK misses, RADAR_EN goes low first (recovery as section 5). The overlap row shows why: "
+          f"{va['Overlap'][1]:.3f} / {va['Overlap'][3]:.3f} VA. P-CAP4-R / P-CAP3-R run the wake and dark transitions.")
     print("- Radar current steps (<= 88 mA) are smaller than the S31 TX steps (<= 340 mA) the line-cap model already "
           "carries through the same loop; P-CAP4 measures the loop.")
     m_va = 3.25 - 3.176
     t_loop = m_va / K_VA * 0.2 / p_pk
     print(f"- Loop-latency bound: a full radar step that the throttle has not yet absorbed adds <= dP x t_loop / 0.2 s "
           f"to one window. With the {m_va:.3f} VA line-cap margin ({m_va / K_VA * 1e3:.1f} mW at {K_VA} VA/W) the throttle "
-          f"must settle within **t_loop <= {t_loop * 1e3:.0f} ms** of a radar step (P-CAP4 measures it with the radar "
+          f"must settle within **t_loop <= {t_loop * 1e3:.0f} ms** of a radar step (P-CAP4-R measures it with the radar "
           "schedule running).")
     hold_va = p_pk * K_VA
     print(f"- First second: the radar at peak would add {hold_va:.2f} VA (k {K_VA} VA/W) that the first-second envelope "
@@ -182,10 +242,9 @@ def section2():
     print(f"- Dropouts shorter than the RUN_ON_AC drop (< 63 ms) can leave the radar running into the return. "
           f"firstsec.py does not model sub-300 ms dropouts; bound used here: the worst modelled dropout return "
           f"({dw} VA; single fault {dwf} VA, firstsec.out.md) + {hold_va:.2f} VA radar at peak for the whole window = "
-          f"**{dw + hold_va:.2f} VA <= 16 VA** ({dwf + hold_va:.2f} <= 17 VA single fault). firstsec.py must add "
-          "sub-63 ms dropouts with the radar load at the apply commit (flag, Q-R11).")
-    return p_pk, tot
-
+          f"**{dw + hold_va:.2f} VA <= 16 VA** ({dwf + hold_va:.2f} <= 17 VA single fault). Adding sub-63 ms dropouts "
+          "with the radar load to firstsec.py is a Gate 2b schematic item (Q-R11 ruling, hold H-CR3-FS).")
+    return p_pk, va
 
 def section3():
     print("\n## 3. L5 entry with the radar quiescent; DU6\n")
@@ -622,7 +681,7 @@ def main():
     print("Generated by `hardware/power/cr3_radar.py`. C = cited, E = estimate, A = assumption. Approved at revision 7 "
           "(#8 7678378510) and applied as contract v0.9; section 8 measures the delta from the a171309 BOM.\n")
     dark, awake, tab = section1()
-    p_pk, tot = section2()
+    p_pk, va = section2()
     v_rl, t_slew = section3()
     e_n, e_s, head, c_req, v_mode, v_lim, tl = section4()
     t_min, t_max, t_ack = section5()
@@ -634,7 +693,10 @@ def main():
     print(f"- CR3-AWAKE-MW = {mw(awake) * 1e3:.2f}")
     print(f"- CR3-TAB-MW = {tab * 1e3:.2f}")
     print(f"- CR3-PEAK-W = {mw(PEAK_MA):.3f}")
-    print(f"- CR3-REST-PEAK-W = {tot:.3f}")
+    print(f"- CR3-VA-AWAKE = {va['AWAKE'][1]:.3f} / {va['AWAKE'][3]:.3f}")
+    print(f"- CR3-VA-DARK = {va['DARK'][1]:.3f} / {va['DARK'][3]:.3f}")
+    print(f"- CR3-VA-OVERLAP = {va['Overlap'][1]:.3f} / {va['Overlap'][3]:.3f}")
+    print(f"- CR3-VA-OK = {'PASS' if va['AWAKE'][4] and va['DARK'][4] and not va['Overlap'][4] else 'FAIL'}")
     print(f"- CR3-HOLDOFF-S = {t_min:.2f}")
     print(f"- CR3-HOLDOFF-MAX-S = {t_max:.2f}")
     print(f"- CR3-ACK-S = {t_ack:.2f}")

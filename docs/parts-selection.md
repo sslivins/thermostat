@@ -7,6 +7,14 @@ not change any Gate 1 decision itself; where a real part conflicts with
 one, the conflict is listed in §12 as a question for the lead, and the
 v0.4 proposed Gate 1 changes are G1–G6 in §14.
 
+v0.9n r2 (apply review #8 7678888921; Stefan #8 7678969413): §18.11
+H-RAD needs P-CAP4-R (normal, 16 / 3.25 VA, ≤ 19 ms) and P-CAP3-R
+(single fault, 17 / 5.1 VA); H-CR3-ISO has Path N and Path F; H-RAD-REG
+is Stefan's owner sign-off. Radar line VA re-run per screen state
+(cr3_radar.out.md §2) with the new FW-RADAR-VA ordering. A121 package
+datum and ABS-P stack/coverage per docs/cr3-radar.md §2.1/§2.3
+(#8 7679169822).
+
 v0.9n r1 (apply review #8 7678661179): U117 SN74LVC1G74DCUR wiring in §31.1;
 §18.11 holds aligned to the lead rulings (#8 7677786378) and H-RAD needs
 P-CAP4-R; MISC31 has no approved non-V-0 alternate; old PIR rows in §3,
@@ -3546,9 +3554,9 @@ Other holds (no reviewer clause; a lead clause where one is given):
 | O21 | Taoglas FXP73 drawing dimensions. |
 | O22 | U.FL mirror and mated height. |
 | **H-PFBIO** | PFB_OK MCU input (lead #5 7642559615, Q-FW-49): GPIO assignment. The §14.7 map has 0 spare GPIO. Proposal: move RECOVERY_BTN (GPIO57, non-safety, polled) to 165 byte 1 bit 5 and put PFB_OK on GPIO57 through U101; fallback PFB_OK on 165 bit 5 (polled, no GPIO) only if the lead accepts a non-GPIO read. Close when the S31 pin map names a non-strapping GPIO with no JTAG/USB/LCD function, hw-firmware confirms the HAL bit, and P-PFB (f) passes. **Lead ruling 6 (#3 7642678566): RECOVERY_BTN moves to 165 bit 5 only if recovery is app-level; the ROM BOOT strap (GPIO61, 10 kΩ pull-up, pulled low on the TC2030 header), the TC2030 UART0 programming path and USB Serial-JTAG download (GPIO33/34) stay unchanged, so recovery works with an unhealthy or non-booting app. Also close when P-PFB (g) shows ROM download entry and a reflash from an image whose app fails to boot.** |
-| **H-RAD** | Radar bench acceptance (CR-3, lead #8 7678378510; docs/deltas/bench-plan-v9.0-cr3-radar-delta.md). Close when P-RAD1–P-RAD6, TH-RAD, RAD4-S1…S8, QB4-R1…R3, BUF5-R1…R4 **and P-CAP4-R** all pass on the rev A board at their stated limits, with tab power ≤ 10 mW measured at R118 and the BUF5 transfer headroom ≥ 1.0 ms. **P-CAP4-R** (P-CAP4 with the radar running) must show the throttle settling **≤ 19 ms** from each radar load step and the inherited sliding 200 ms VA limits (**first second ≤ 16 VA, ≤ 17 VA single fault; ≤ 3.25 VA from 1 s**). None of these rows runs before H-RAD-REG closes. |
-| **H-RAD-REG** | FCC/ISED gate for the chip-down A121 (CR-3; docs/cr3-radar.md §6). Before **any** RF operation of our own boards (powered bench, prototype or installed): (1) a qualified FCC/ISED applicability determination by a test lab or regulatory consultant (not an AI review) for the chip-down host, including co-location with the S31 Wi-Fi, BLE and 802.15.4; (2) an authorised test path (FCC Part 5 experimental licence, a lab's authorisation, or host certification, plus the ISED equivalent); (3) a record of what the determination permits and for which hardware revision. The A121 grant (FCC ID 2AQ6KA1201 / IC 24388-A121) and the XE125's do not cover our boards. FW-RADAR-REG keeps RADAR_EN compiled out until this closes. |
-| **H-CR3-ISO** | Front/back wake isolation (Q-R10, lead ruling #8 7677786378). Close when P-RAD2 meets the with-wall (27.1 dB) and no-wall (36.9 dB) limits separately with repeatable wake trials. **If either limit is not met, the only fallback is a tighter wake rule** (minimum wake range 0.5 m and/or approach plus dwell, firmware), re-verified by the P-RAD2 repeatable wake trials with that rule. **No hardware change** (no ABS-T, window or layout change) and no acceptance of rear wake closes this hold. |
+| **H-RAD** | Radar bench acceptance (CR-3, lead #8 7678378510; docs/deltas/bench-plan-v9.0-cr3-radar-delta.md). Close when P-RAD1, P-RAD2 (Path N, or Path F under H-CR3-ISO), P-RAD3–P-RAD6, TH-RAD, RAD4-S1…S8, QB4-R1…R3, BUF5-R1…R4, **P-CAP4-R** (normal) **and P-CAP3-R** (single fault) all pass on the rev A board at their stated limits, with tab power ≤ 10 mW measured at R118 and the BUF5 transfer headroom ≥ 1.0 ms. **P-CAP4-R** (normal runs, no fault injected) must show the throttle settling **≤ 19 ms** from each radar load step and **first second ≤ 16 VA, ≤ 3.25 VA from 1 s** in every sliding 200 ms window, including the FW-RADAR-VA wake and dark transitions. **P-CAP3-R** (the P-CAP3 UI-branch faults injected, radar running) must show **first second ≤ 17 VA, ≤ 5.1 VA from 1 s**. The stop values (17 / 3.4 VA normal; P-CAP3 limits and 5.5 VA fault) abort a run and are not acceptance. None of these rows runs before H-RAD-REG closes. |
+| **H-RAD-REG** | **Owner sign-off (Stefan) before first RF operation of own boards** (CR-3; Stefan's decision #8 7678969413). Stefan owns the regulatory determination; the team does no regulatory analysis. Closes when Stefan's explicit go-ahead for the first RF operation (powered bench, prototype or installed) of the identified board revision is recorded on the issue. FW-RADAR-REG keeps RADAR_EN compiled out until this closes. |
+| **H-CR3-ISO** | Front/back wake isolation (Q-R10, lead ruling #8 7677786378). Two acceptance paths in P-RAD2 (bench v9.0). **Path N (nominal):** P-RAD2 meets the with-wall (27.1 dB) and no-wall (36.9 dB) limits separately, (b) gives no WAKE and the scored front/rear trials pass. **If either limit is not met, the only fallback is a tighter wake rule** (minimum wake range 0.5 m and/or approach plus dwell, firmware): **Path F.** The measured isolation and shortfall per wall condition are recorded on the issue as a miss; with the tighter rule, (b) and T1–T6 are rerun at the same trial counts, and Path F closes this hold only with **0 rear or through-wall screen wakes** in every rear set and the front 1.5 m wake ≥ 48/50 within **0.8 s** (approach) or 2.0 s (dwell). PRESENCE through walls stays allowed (Stefan accepts it). **No hardware change** (no ABS-T, window or layout change) and no acceptance of rear wake on either path. |
 | **H-CR3-FS** | First-second and short-dropout VA with the radar load (Q-R11, lead ruling #8 7677786378): **a Gate 2b schematic item**, not apply work. Close at the Gate 2b schematic review when firstsec.py models dropouts shorter than 63 ms with the radar island load and the worst case stays ≤ 16 VA (≤ 17 VA single fault). Until then the bound is the worst modelled return plus the radar term (15.01 / 15.89 VA). |
 | **H-CR3-ABS** | Back absorber ABS-P (Q-R12, lead ruling #8 7677786378; MISC31 Laird Eccosorb JCS-Next 1.5 mm -SA), confirmed at Gate 2b. Close when **both** hold: (1) **either** the UL file shows UL 94 **V-0** at the thickness used (≤ 1.5 mm) with a temperature rating covering the plate pocket, **or** the absorber is moved outside the enclosure-wall flame argument, with explicit flame-boundary evidence from hw-mechanical (a non-V-0 absorber is allowed only with that evidence); and (2) a Laird quote fixes the ordering code and price. No other fallback. |
 
@@ -5627,8 +5635,8 @@ unit cost.
 
 ### 31.3 Holds (identical rows in §18.11 and contract §12a)
 
-H-RAD (bench acceptance), H-RAD-REG (FCC/ISED determination and an
-authorised test path before any RF operation of our boards), H-CR3-ISO
+H-RAD (bench acceptance), H-RAD-REG (owner sign-off: Stefan's recorded
+go-ahead before first RF operation of our boards), H-CR3-ISO
 (Q-R10), H-CR3-FS (Q-R11), H-CR3-ABS (Q-R12).
 
 ### 31.4 Unverified [verify before layout]

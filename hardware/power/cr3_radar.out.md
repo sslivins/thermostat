@@ -30,12 +30,21 @@ The companion runs one A121 configuration per frame and interleaves PRESENCE (P)
 
 ## 2. Sliding 200 ms VA window, first second, short dropouts
 
-- The island taps VBUCK on the **sensed side of R90** (after R_TOT, with the TPS61094 input), so the throttle sees it. Any 200 ms window's radar energy is <= the peak power x 0.2 s, whatever the schedule: window average <= **0.311 W** (88.0 mA x 3.533 V).
-- REST max 0.855 W + radar 0.311 W = **1.166 W** <= contingency set point 1.232 W (margin 0.066 W; so also below the 1.30 W set point): the non-throttled load stays below the set point in every window, so the throttle holds the total at the set point by starving only the UI branch, and the 3.25 VA line-cap result (3.176 VA modelled, contract line cap row) is unchanged.
+- The island taps VBUCK on the **sensed side of R90** (after R_TOT, with the TPS61094 input), so the throttle sees it, but it is **not** throttled: the throttle only starves the UI branch. Any 200 ms window's radar energy is <= the peak power x 0.2 s, whatever the schedule: window average <= **0.311 W** (88.0 mA x 3.533 V). The AWAKE schedule (one frame per second, hibernate between) is bounded per window by one frame + hibernate exit + idle: **12.9 mW**.
+- **Correction (apply r2, #8 7678888921 finding 1 follow-up):** the earlier argument 'REST max 0.855 W + radar 0.311 W = 1.166 W <= 1.232 W' left out the continuous-RX awake load that sets the 3.176 VA line-cap result (firstsec/rework BRX: REST_MAX - TXAVG + RX = **1.222 W**, already at the set point). It is withdrawn. The radar is checked instead per screen state with firstsec.py's own load model (table below): DARK has no panel load, AWAKE runs the hibernating schedule.
+
+| Case | REST W | radar W | Normal first s / from 1 s VA | Single fault first s / from 1 s VA | Limits 16 / 3.25, 17 / 5.1 |
+|---|---|---|---|---|---|
+| AWAKE: REST_MAX (panel on, hold-up recharge) + radar AWAKE window | 0.855 | 0.0129 | 15.84 / **3.174** | 16.66 / **5.021** | ok |
+| DARK: REST_DARK + hold-up recharge (panel off) + radar at peak | 0.533 | 0.3109 | 15.83 / **3.171** | 16.64 / **4.975** | ok |
+| Overlap: panel on + radar at peak (forbidden by FW-RADAR-VA) | 0.855 | 0.3109 | 16.01 / **3.649** | 16.93 / **5.591** | **exceeds** (not a legal state) |
+
+- First-second columns assume the radar runs from the event; it is held off in hardware (below), so they are bounds. The from-1 s columns are steady state.
+- **FW-RADAR-VA (new firmware obligation):** the panel/UI load and the DARK radar schedule never overlap. On wake the S31 commands the companion to AWAKE (or drops RADAR_EN) and waits for its ACK that the A121 is in hibernate before raising the panel load; on going dark it turns the panel load off before commanding DARK. If the ACK misses, RADAR_EN goes low first (recovery as section 5). The overlap row shows why: 3.649 / 5.591 VA. P-CAP4-R / P-CAP3-R run the wake and dark transitions.
 - Radar current steps (<= 88 mA) are smaller than the S31 TX steps (<= 340 mA) the line-cap model already carries through the same loop; P-CAP4 measures the loop.
-- Loop-latency bound: a full radar step that the throttle has not yet absorbed adds <= dP x t_loop / 0.2 s to one window. With the 0.074 VA line-cap margin (29.6 mW at 2.5 VA/W) the throttle must settle within **t_loop <= 19 ms** of a radar step (P-CAP4 measures it with the radar schedule running).
+- Loop-latency bound: a full radar step that the throttle has not yet absorbed adds <= dP x t_loop / 0.2 s to one window. With the 0.074 VA line-cap margin (29.6 mW at 2.5 VA/W) the throttle must settle within **t_loop <= 19 ms** of a radar step (P-CAP4-R measures it with the radar schedule running).
 - First second: the radar at peak would add 0.78 VA (k 2.5 VA/W) that the first-second envelope does not carry, so the island is held off in hardware (TPS3808 hold-off, section 5) until >= 1.24 s after RUN_ON_AC rises, and by the U90_EN term (reset default = shed).
-- Dropouts shorter than the RUN_ON_AC drop (< 63 ms) can leave the radar running into the return. firstsec.py does not model sub-300 ms dropouts; bound used here: the worst modelled dropout return (14.23 VA; single fault 15.11 VA, firstsec.out.md) + 0.78 VA radar at peak for the whole window = **15.01 VA <= 16 VA** (15.89 <= 17 VA single fault). firstsec.py must add sub-63 ms dropouts with the radar load at the apply commit (flag, Q-R11).
+- Dropouts shorter than the RUN_ON_AC drop (< 63 ms) can leave the radar running into the return. firstsec.py does not model sub-300 ms dropouts; bound used here: the worst modelled dropout return (14.23 VA; single fault 15.11 VA, firstsec.out.md) + 0.78 VA radar at peak for the whole window = **15.01 VA <= 16 VA** (15.89 <= 17 VA single fault). Adding sub-63 ms dropouts with the radar load to firstsec.py is a Gate 2b schematic item (Q-R11 ruling, hold H-CR3-FS).
 
 ## 3. L5 entry with the radar quiescent; DU6
 
@@ -186,7 +195,10 @@ The absorber has no published price; the model line is $2.00 / $1.00 [E] and the
 - CR3-AWAKE-MW = 2.96
 - CR3-TAB-MW = 8.57
 - CR3-PEAK-W = 0.311
-- CR3-REST-PEAK-W = 1.166
+- CR3-VA-AWAKE = 3.174 / 5.021
+- CR3-VA-DARK = 3.171 / 4.975
+- CR3-VA-OVERLAP = 3.649 / 5.591
+- CR3-VA-OK = PASS
 - CR3-HOLDOFF-S = 1.24
 - CR3-HOLDOFF-MAX-S = 4.75
 - CR3-ACK-S = 5.00
