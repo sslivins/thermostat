@@ -1,10 +1,29 @@
-# Mechanical concept: enclosure and mounting (Gate 2a, v2.0)
+# Mechanical concept: enclosure and mounting (Gate 2a, v2.1)
 
 Owner: hw-mechanical. Task: [#4](https://github.com/sslivins/thermostat/issues/4).
 Baseline docs: `requirements.md` and `architecture.md` (§Enclosure, §MCU
 display and sensing), `ux-direction.md` v10.9 and `power-architecture.md`
 v7.6, all at `0befcca`. The CAD skeleton and how to regenerate it are in
 [`../mechanical/README.md`](../mechanical/README.md).
+
+**Changes in v2.1 (review RETURN of bff6a50, #8 7679083692; electronics' A121 datum #8 7679169822; lead ruling Q-R14; UX sheet RETURN #8 7679078005)** (§14.17.7)
+
+- **A121 package axes fixed:** 5.20 along board x, 5.50 along board y (body x +28.40 … +33.60, y −42.35 … −47.85; 180° in-plane, ball A1 at (+33.25, −47.35), which matters for the assembly drawing only). The beam zone was already correct. The E-plane axis is still **[verify]** with Acconeer, or by P-RAD1/P-RAD2.
+- **ABS-P:**
+  - the pocket is now **1.9 ± 0.1 [E]**, so 1.80–2.00 against the ruled 1.76–2.0. Floor 1.0–1.2; the 1.76 max stack is 0.04 below the face at the shallowest pocket;
+  - **the notch is removed.** The pocket is a rectangle x 22.5 … 41.0, y −51.0 … −38.5 with a Ø10 head land round the right anchor;
+  - **the anchors move from x ±38 to ±41.5** (y −37 unchanged) so that the land clears the required rectangle. **Contract F5 must follow; flagged to the lead and electronics;**
+  - coverage is checked by **solid intersection**: the absorber, shrunk 0.2 for die-cut and placement [E], covers x +25.75 … +36.25, y −39.70 … −50.50 **fully** [CAD-check]. The largest uniform growth that is still fully covered is 2.8 (required 2.5). **No coverage exception** (Q-R14).
+- **F10 / d1:** the chain is the boss-tip seating plane (which is the board front face) to the window inner face, minus the A121 height, minus local bow. There is no board-thickness term and no window-thickness term.
+  - Nominal **7.899** at the 0.821 typ height (contract 7.90). The worst case **7.341 … 8.429** is checked strictly against **7.34 … 8.43**, unrounded and with no slack.
+  - Measured with **accessible datums and no board fitted**: M_b on the body plus M_a on the board, with a guard band U = 0.03 [E]. The guard-banded acceptance is 7.37 … 8.40.
+  - 7.84 / 7.885 / 7.90 are reconciled in §14.17.7.
+- **Variant D section:** labelled "RENDER-ONLY, NON-W1F (0.38 wall, z 27.92 … 28.30)", with no radome dims. Every D W1F/d1 rule is info only. **The W1F pass claim covers A, B and C only.**
+- **CAD regenerated** at `48a15ee` (P40, P40_B, P40_C, P40_D):
+  - no interference;
+  - only the known UX face rule fails;
+  - the C face mesh is byte-identical to `cbfb4b8`.
+- **Renders:** `C_side` (29.4 deep, no PIR dome), `C_wall_SP` and `C_wall_SP_evening` re-rendered. `contact_sheet.png` is **C tiles only**. The v1.9 sheet is kept as `contact_sheet_v1.9.png` for history.
 
 **Changes in v2.0 (CR-3, #8: radar only, the PIR removed; contract v0.9-draft at hw/cr3-radar @ 733e0c9)**
 
@@ -253,7 +272,7 @@ from the room.
 |---|---|---|
 | Plate | Square, body inner − 0.6 mm (P35: **95.0**); 3.0 mm thick | [calculated] |
 | Box screws | 2 × slots at (0, ±41.65); clearance Ø4.0; horizontal slot length 4 mm (≈ ±2.7° levelling) | 83.3 mm pitch [convention, §3.2] |
-| Drywall anchors | 2 × Ø4.5 at (±38, −25). The top box slot takes a third anchor screw where needed | [design] |
+| Drywall anchors | 2 × Ø4.5 at (±41.5, −37) (v2.1; was (±38, −25) in v1.0, (±38, −37) from v1.2). The top box slot takes a third anchor screw where needed | [design] |
 | Wire opening | 36 × 18 mm, centred at (0, −10). Covers a box knockout or a drilled cable hole | [design] |
 | Screw heads | Pan head, ≤ 3 mm high, ≤ 9 mm keepout | [est] Verify against the chosen screws |
 | Hole edge margin | 3.85 mm (P35), 8.35 mm (P40), 4.35 mm (P40U); minimum 2.5 mm | [CAD-check] |
@@ -605,7 +624,7 @@ Coordinates are as in §9 (P40 datum transform: X = x + 51.8, Y = y + 39.8). Par
 | F2 | **Mounting holes** | Fixed (ruled) at **(±44.3, +36.0)** and **(±44.3, −35.0)**, Ø2.7, keep-out Ø8. **Top-left (−44.3, +36): NPTH, no pad, no copper.** It takes a plastic locating pin; the board is held by a plastic snap at the left board edge (§14.7). Lower-right fallback **(+24, −35)** applies only if the Eaton can is longer than 44.0 mm max (O17) |
 | F3 | **Front, under the panel** | Panel 77.86 × 81.84 [cited] at **(0, +3.38)** (x ±38.93, y −37.54 … +44.30). Components **≤ 3.85 mm** (was 2.5; §14.6). **J3 (40-pin) centred at ≈ (0, +23 ± 3) [est]**; J4 (6-pin CTP) beside it per the drawing. **No front parts at x ±13, y +42 … +48** (FFC fold) |
 | F4 | **Front, outside the panel** | ≤ 8 mm, as B6 |
-| F5 | **Back, general** | ≤ 13.5 mm. ≤ 10.5 mm within Ø9 of the box screw heads (0, ±41.65) and of the anchor heads, **now at (±38, −37)**. Terminal shadow, contact zone and wire bay as B8–B10 |
+| F5 | **Back, general** | ≤ 13.5 mm. ≤ 10.5 mm within Ø9 of the box screw heads (0, ±41.65) and of the anchor heads, **now at (±41.5, −37)** (v2.1, was ±38; contract F5 to follow, flagged). Terminal shadow, contact zone and wire bay as B8–B10 |
 | F6 | **BT1** | x −50 … −20, y −20 … −7.5, Ø12.5 lying along x, on the back face, **flat on the board, z 5.1 … 17.6 (v1.3, as in the contract)**. 1 mm plate pocket; plate rib at x ≈ −19. **Thermal:** no LMR38020/L1, TPS61094/L2, BQ25173, R_S or S31 within 10 mm, i.e. **none in x −51.8 … −10, y −30 … +2.5** on either face |
 | F7 | **EDLC (S5)** | Eaton HV1840-2R7606-R, Ø18 × 42 [cited], can x +29 … +47, **body y −28 … +14** (moved up 2 mm), leads at +y. Lead pads at ≈ y +17 [est]. Can z 3.0 … 21.0, plate pocket 2.0 |
 | F8 | **Heat sources** | All at y ≥ −21.05 (sensor 25 mm). **≥ 20 mm from the EDLC body:** at x ≤ +9, or at y ≥ +34. Plus the F6 BT1 zone |
@@ -613,7 +632,7 @@ Coordinates are as in §9 (P40 datum transform: X = x + 51.8, Y = y + 39.8). Par
 | F10 | **S31-WROOM-1U** | Back face, x −20 … +0.5, y +33.8 … +51.8, 3.2 ± 0.15 [cited, preliminary]. **U.FL end toward −x**, U.FL at ≈ (−17.6, +49.3) [est]. 100 mm coax. **Coax store zone: x −35.4 … −21, y +34 … +51.5; back parts there ≤ 5 mm** |
 | F11 | **R_S + TCO1 (v1.3)** | Vishay AC05-CS Ø10 × 17 [cited] plus TCO1 (≤ Ø4 × 13), one sleeve. Back face top band, **group moved +3.5 mm in x** (§14.11):<br>• R_S body x +9.5 … +26.5, y +38 … +48, standoff 1.5 (z 6.1 … 16.1); pads ≈ x +5.5 / +30.5 [est].<br>• TCO1 x +10.5 … +25.5, y +34 … +38, z 9.1 … 13.1; pads ≈ x +7.5 / +28.5, y +36.<br>• **Combined envelope x +7.5 … +28.5, y +33.5 … +48.5, z 5.6 … 16.6.**<br>• **Plate pocket 2.0 deep at x +6 … +30, y +37 … +49.**<br>• No rib, boss or snap in x +4.5 … +31.5, y +30.5 … +52.3.<br>• LMR38020 + L1 on the front (agreed, §14.11). |
 | F12 | **F1** | Schurter FST 5 × 20 in PCB clips. **Back face, left column x −33.5 … −26.5, y +4 … +30**, ≤ 11.5 mm. Reachable with the body off |
-| B17 (P40, v2.0) | **Radar tab** | 12 wide, **x +25 … +37, from the board bottom edge (−39.8) down to y −50.3** (unchanged outline). A121 centre **(+31, −45.1)**, top at z 20.035 nominal. W1F window inner face z 27.92 (pad x 22.5 … 39.5, y −52.3 … −38.2), outer face z 29.4. **d1 7.885** [CAD-check], worst case 7.341–8.429 [calculated]. Outside the sensor chamber (x ≤ +21.2) and clear of the lower-right boss (x ≥ +41.8) (§14.17) |
+| B17 (P40, v2.0) | **Radar tab** | 12 wide, **x +25 … +37, from the board bottom edge (−39.8) down to y −50.3** (unchanged outline). A121 centre **(+31, −45.1)**, **5.20 along x, 5.50 along y** (v2.1), top at z 20.021 at 0.821 typ. W1F window inner face z 27.92 (pad x 22.5 … 39.5, y −52.3 … −38.2), outer face z 29.4. **d1 7.899 nominal** [CAD-check], worst case **7.341–8.429** strict against 7.34–8.43 [calculated] (§14.17.7). Outside the sensor chamber (x ≤ +21.2) and clear of the lower-right boss (x ≥ +41.8) (§14.17) |
 | F13 | **Datum and z stack** | Board back face z 17.6, front z 19.2, panel back z **24.05**, front z 28.2, depth **29.4** (kept; §14.6) |
 
 ---
@@ -769,7 +788,7 @@ types are kept separate: **[CAD-check]** is done; everything below is
 | F7 | Recovery pinhole | A paper clip reaches and presses the switch; a finger can't | Both | Observation |
 | F8 | Usability | Face, bezel, chin slots and touch reach, with hw-ux | UX sign-off | UX notes |
 | F9 | Break sequence (§14.1) | **Unpowered or isolated bench only, current-limited, per the bench plan, with approval.** Scope the detect loop and each power pin's continuity (a low-voltage DC sense, not 24 VAC) while a person removes the body by the intended release and by a fast straight pull. Repeat 20× each | Detect opens **≥ 5 ms** before any power pin opens in every trial (the target in §14.1) | Scope captures and a table |
-| F10 | **Radome (v2.0, §14.17)** | On the printed body: micrometer the W1F window thickness at 5 points inside the Ø15.5 × 13.3 aperture; measure d1 (A121 top to window inner face) with a depth gauge through the open back with the board seated; inspect the Ø18 keep-out for marks, texture change, seams or holes. RF (P-RAD1 coupons and the front/back isolation) is electronics' bench | **t 1.48 ± 0.05** [E, from the bare-slab band 1.43–1.53]; **d1 within 7.34–8.43**; keep-out clean | Measurements and photos |
+| F10 | **Radome (v2.1, §14.17.7)** | No board fitted. **M_b** (body): face down on a grade-0 surface plate, height gauge through the open back to the 4 boss tips (plane fit, evaluated at (+31, −45.1)) and to the window inner face on the radar axis; M_b = tip plane − inner face. **t**: the same inner-face height, with a 0.02 feeler check that the window's outer face touches the plate (ultrasonic gauge otherwise); 5 points in the aperture. **M_a** (board): board clamped on a 4-pillar fixture at the boss pattern, front face up; height gauge to the front face at the 4 boss pads (plane fit) and to the A121 top; M_a = A121 top − pad plane at the A121 (height + local bow). **d1 = M_b − M_a.** Inspect the Ø18 keep-out. RF (P-RAD1/P-RAD2) is electronics' bench | **Accept** d1 7.37 … 8.40 (7.34 … 8.43 less U = 0.03 [E]); **reject** outside 7.34 … 8.43; in between, re-measure with lower U (CMM) or treat as reject for a live install. M_b 8.72 ± 0.35 is a process-capability check only. **t 1.48 ± 0.05** [E]. Keep-out clean | Measurement sheet and photos |
 | RF1 | Antenna in the enclosure (§14.3), led by hw-electronics | RSSI or a conducted/radiated comparison of the board in free air and in the closed enclosure on a wall | Margin set by electronics | Log |
 | TH2 | Self-heating (bench-plan) | Printed enclosure, each call state and brightness | Offsets recorded; cell ≤ 60 °C | Bench log |
 | TH3 | Room-air characterisation (bench-plan) | On a wall section, still air | Offset and time constant recorded | Bench log |
@@ -2100,8 +2119,10 @@ Branch `mech/cr3-radar` (from mech/g2a-concept @ 77084b1).
   radar only: pad x 22.5 … 39.5, y −52.3 (chin floor) … −38.2, inner face
   **z 27.92**, outer face flush at **z 29.4**. Window **t = 1.48** on the
   radar axis [CAD-check, column probe through the body].
-- A121 top at z 19.2 + 0.835 (mid of the 0.771–0.899 seat) = **20.035**;
-  **d1 = 7.885** [CAD-check]. Contract d1 7.90 (7.34–8.43).
+- *(Superseded in v2.1, §14.17.7: nominal d1 now 7.899 at the 0.821 typ
+  height; the worst case is computed from the height extremes and checked
+  strictly.)* A121 top at z 19.2 + 0.835 (mid of the 0.771–0.899 seat) =
+  **20.035**; **d1 = 7.885** [CAD-check]. Contract d1 7.90 (7.34–8.43).
 - Worst case [calculated]: ± (0.35 boss-tip-to-face [E] + 0.064 seat half-band
   + 0.13 board bow [E, IPC figure from memory]) = ± 0.544 → **7.341–8.429**.
   This uses the whole contract band; any growth in my ±0.35 eats into it.
@@ -2141,6 +2162,9 @@ finish, with no mark, texture or hole, and it is outside the half-power
 footprint. **UX to confirm** that this meets the keep-out intent.
 
 #### 14.17.3 ABS-P absorber pocket (plate)
+
+*(v2.0 text below; the pocket depth, notch and coverage check are
+superseded by §14.17.7.2.)*
 
 - **Where:** in the wall plate face (z 3.0 down to 1.4), behind the radar
   tab. It's L-shaped: a lower band x 22.5 … 41.0, y −51.0 … −42.5, and an
@@ -2223,3 +2247,160 @@ face (z 27.92 → 1.48 above the bed) is a top surface. What follows:
     era)" on the sheet. They still show the PIR and C's 0.3 bottom bevel.
   - Regenerating them is a single `run_renders.sh` call if UX wants them.
 - The renders show form only; they are not RF, fit or print evidence.
+
+#### 14.17.7 v2.1: review fixes (RETURN of bff6a50) and the C-only sheet
+
+Inputs:
+- reviewer RETURN #8 7679083692 (items 1–4);
+- electronics' A121 datum and ABS-P requirement, #8 7679169822 (DS v1.1 Table 15 / Figs. 3.1, 9.2, 9.4; Acconeer EBG guideline Figs. 84–85);
+- lead ruling Q-R14 (no coverage exception; pocket 1.76–2.0);
+- UX sheet RETURN #8 7679078005.
+
+Source commit `48a15ee`; outputs regenerated from it.
+
+##### 14.17.7.1 A121 orientation (item 1)
+
+- `rad_pkg_x` = **5.20**, `rad_pkg_y` = **5.50** [cited]. The `Radar` solid
+  spans x +28.40 … +33.60, y −42.35 … −47.85 at z 19.2 … 20.021 (0.821 typ).
+- 180° in-plane rotation, ball A1 at (+33.25, −47.35): this is for the
+  assembly drawing and the footprint only. It has no mechanical effect.
+- The beam zone is unchanged. It starts from a ±2.75 square in both axes,
+  conservative in x where the package half is 2.60.
+- `section_CC_RAD` (x = +31) shows the 5.50 side, regenerated for all four
+  candidates.
+- **E-plane axis: [verify]** (Acconeer confirmation, or P-RAD1/P-RAD2).
+  If it proves to run along x, electronics rotates the package 90° and the
+  aperture rules are rerun.
+
+##### 14.17.7.2 ABS-P pocket and coverage (item 2, Q-R14)
+
+- **Stack** [cited, electronics]: JCS-Next 1.35–1.65 + PSA 0.114, so
+  **1.46 / 1.61 / 1.76** min / nom / max.
+- **Pocket 1.9 ± 0.1** [design, tolerance E]: 1.80 … 2.00, inside the ruled
+  1.76 … 2.0. Floor 1.0 … 1.2 (≥ 1.0) [calculated].
+  - Max stack in the shallowest pocket sits **0.04 below** the plate face;
+    nominal recess 0.29; the min stack leaves up to 0.54 (fine for RF,
+    electronics).
+  - The `Absorber` solid is modelled at the 1.76 max on the nominal floor;
+    its top is 0.14 below the face [CAD-check].
+  - Air from the worst-case absorber top to the tab back: **14.64** (≥ 11.6)
+    [calculated].
+- **Notch removed.** The v2.0 rectangular notch (x > 33 at y > −42.5) cut
+  into the package projection itself.
+  - The required rectangle's top-right corner (+36.25, −39.70) lies *inside*
+    the Ø9 head keep-out of an anchor at (+38, −37). With the anchor there,
+    no notch shape could satisfy Q-R14.
+  - So **both anchors move to x ±41.5** (y −37 kept; spacing 83).
+  - The plate keeps a **Ø10 land** (head Ø9 + 0.5) round the right anchor,
+    and the absorber is die-cut with that bite.
+  - Pocket and absorber: x 22.5 … 41.0, y −51.0 … −38.5, less the land.
+    Plan area 220.7 mm² [CAD-check].
+- **Coverage, solid intersection** [CAD-check]:
+  - The toleranced projection (body ±0.05, placement ±0.1, plus 0.2
+    die-cut/placement shrink [E, electronics' assumption until the Laird
+    quote]) is covered **1.000000**.
+  - The required rectangle (that projection + 2.5 every side, i.e. x +25.75
+    … +36.25, y −39.70 … −50.50 grown by 0.2) is covered **1.000000**.
+  - Largest uniform growth that is still fully covered: **2.8**, limited at
+    the bottom by the plate edge band.
+  - The land edge stays **0.63** clear of the shrunk rectangle's corner
+    (+36.45, −39.50): 5.635 − 5.0 from the anchor centre [calculated].
+- **Clearances** [CAD-check]:
+  - absorber to screw head 0.52 (≥ 0.5);
+  - to the plate edge 1.0;
+  - to the main board 14.74;
+  - interference: none.
+- **Anchor move (flag to the lead and electronics):**
+  - Contract **F5**'s "≤ 10.5 mm within Ø9 of the anchors (±38, −37)" must
+    become **(±41.5, −37)**. The new right circle (x 37 … 46, y −41.5 …
+    −32.5) mostly overlaps the lower-right boss keep-out (boss at
+    (+44.3, −35)) and is below the EDLC slot (y ≥ −31).
+  - The left circle is far from BT1 (y ≥ −20).
+  - Electronics to confirm there are no back-side parts > 10.5 mm there.
+  - Not a board outline change.
+- **Pass limits:** front/back isolation is **P-RAD2** at its pinned limits:
+  no-wall ≥ 36.9 dB, with-wall ≥ 27.1 dB two-way. 20.2 dB is not a pass
+  threshold.
+
+##### 14.17.7.3 F10: d1 chain, datums, uncertainty (item 3)
+
+- **Chain** (the bosses run from the board front face up to the panel, so
+  the board's front face is the seating face):
+  d1 = **M_b − M_a**, where
+  - M_b = window inner face − boss-tip plane, on the radar axis (body only);
+  - M_a = A121 top − boss-pad plane at the A121 (board only; height + local
+    bow).
+  The board thickness is not in the chain. Neither is the window thickness
+  or the outer face: the inner face is measured directly, so nothing is
+  counted twice. `boss-tip plane = z_mb1` is a CAD-check rule (|Δ| 0).
+- **Nominals** [CAD-check / cited]:
+  - M_b = 27.92 − 19.20 = **8.72** (allocation ± 0.35 [E]);
+  - M_a = 0.821 typ (0.771 … 0.899), ± bow 0.13 [E];
+  - **d1 = 7.899**.
+- **Worst case** (unrounded in the report, strict, no slack):
+  - (8.72 − 0.35) − (0.899 + 0.13) = **7.341** ≥ 7.34;
+  - (8.72 + 0.35) − (0.771 − 0.13) = **8.429** ≤ 8.43.
+  - Margin 0.001 at each end [calculated]. The ±0.35 and 0.13 are [E], so
+    any process growth eats it; F10 measures the actual pair.
+- **Reconciling the nominals:**
+  - **7.84** was the v1.9/plan figure with a 0.88 seated height
+    (superseded);
+  - **7.885** (v2.0 CAD) used the 0.835 seat midpoint;
+  - **7.90** (contract) uses 0.821 typ.
+  - The CAD now models 0.821, giving **7.899 ≈ 7.90**. The worst case does
+    not depend on which nominal is quoted, because it uses the height
+    extremes.
+  - The geometry is unchanged: window inner face z 27.92, seat z 19.2.
+- **Datums and method** (no board fitted, so the gauge can reach):
+  - **M_b:** body face down on a grade-0 surface plate, height gauge (0.01
+    resolution) through the open back:
+    - the 4 boss tips, plane fit, evaluated at (+31, −45.1);
+    - the window inner face on the axis.
+    Body tilt cancels because both readings share the plate frame.
+    *Alternative:* a dummy 1.6 mm gauge plate screwed to the bosses with a
+    Ø4 hole on the radar axis, and a depth micrometer through it to the
+    inner face.
+  - **t (window):** the same inner-face reading, valid if a 0.02 feeler
+    doesn't enter under the window; otherwise use an ultrasonic thickness
+    gauge. 5 points inside the 15.5 × 13.3 aperture. RF parameter only; not
+    in d1.
+  - **M_a:** board front face up, clamped by its 4 M2 screws onto equal
+    pillars at the boss pattern. Height gauge to the front-face pads at the
+    4 holes (plane fit) and to the A121 top. This captures the A121 height
+    plus local bow under a clamping like the product's.
+- **Decision rule** (ISO 14253-1 style guard band; U is [E]):
+  - expanded uncertainty of d1, U = 0.03 (k = 2; two height-gauge
+    differences at ≈ 0.02 each, root-sum-square);
+  - **accept** 7.37 … 8.40; **reject** < 7.34 or > 8.43;
+  - in between, re-measure with a CMM (lower U) or treat as reject for a
+    live install;
+  - M_b outside 8.72 ± 0.35 flags the print process even if d1 passes.
+  - Rule in the report: `F10 measured-d1 acceptance band`.
+
+##### 14.17.7.4 Variant D section (item 4)
+
+- `P40_D_section_CC_RAD.svg` is titled **"RENDER-ONLY, NON-W1F (0.38 wall,
+  z 27.92..28.30); no radome dims"**, with no d1/t dimensions.
+- All of D's W1F and d1 rules are tagged "[D: non-W1F render-only, info]".
+- The W1F pass claim (thickness, flush face, d1, aperture) applies to
+  **A (P40), B and C only**.
+
+##### 14.17.7.5 CAD and renders (v2.1)
+
+- **CAD:** FreeCAD 1.0.2 on builder.mi, `SOURCE_REV=48a15ee`, P40 / P40_B /
+  P40_C / P40_D:
+  - no interference;
+  - smoke, STEP and X1C checks pass;
+  - only the UX face target fails (known).
+  - The C face `Body.stl` sha256 equals cbfb4b8's (`e582dba5…`), so the 4
+    approved C renders (cbfb4b8) still show the current face.
+- **Re-rendered** at 48a15ee (Blender 4.2.23 Cycles):
+  - `C_side`: 29.4 deep, no dome, radar label clear of the depth dim;
+  - `C_wall_SP`;
+  - `C_wall_SP_evening`.
+- **`contact_sheet.png`:** the 7 C tiles only. The A/B/D PNGs stay in
+  `renders/` as v1.9 history, off the sheet. **`contact_sheet_v1.9.png`**
+  is the v1.9 sheet restored from 77084b1.
+- **Bevel x 22–40** stays plain (no text, texture, seam, gate or witness
+  mark), per UX's condition on Q-ID-R1. The print Z-seam goes on the rear
+  corners (§14.17.4).
