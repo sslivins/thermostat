@@ -611,9 +611,9 @@ add to conditions 1–6 above.
 | `branch_not_ready` (STUCK_OFF) | Alert, same as (c): `Display power fault · Screen may switch off · Heating and cooling still work` | On the 2nd STUCK_OFF in a row, or > 10 min: `Thermostat screen could not power on (display power circuit). Heating and cooling still work; use Home Assistant to change settings.` |
 | `starve` | Info: `Screen was off · power supply was weak`. ≥ 3 in 24 h: the same alert as (c) | ≥ 3 in 24 h, or > 10 min: `Thermostat screen switched off to protect its power supply. Heating and cooling still work. Check the transformer and C wire; have the thermostat checked if this repeats.` |
 
-    - For `branch_not_ready`, HA also gets `next_trial_after`. STUCK_OFF
-      doesn't double the hold-off, so the attribute stays at the 30 s
-      cadence.
+For `branch_not_ready`, HA also gets `next_trial_after`. STUCK_OFF
+doesn't double the hold-off, so the attribute stays at the 30 s cadence.
+
 11. **ARMING is invisible, and touches are discarded.**
     - The first touch after the hold-off starts ARMING and nothing else.
     - Further touches during ARMING (≤ 1.25 s) are discarded and don't
