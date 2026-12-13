@@ -582,7 +582,8 @@ def run_checks(T):
     key = lambda k: (re.search(rf"^- {k} = (.+)$", O3, re.M) or [None, None])[1]
     names = ("CR3-DARK-MW", "CR3-AWAKE-MW", "CR3-TAB-MW", "CR3-PEAK-W", "CR3-HOLDOFF-S", "CR3-ACFAIL-MJ", "CR3-LR-DB",
              "CR3-FB-DB", "CR3-FB-NOWALL-DB", "CR3-D1-MM", "CR3-DELTA", "CR3-BASE", "CR3-XFER-MS", "CR3-VMODE-V",
-             "CR3-CBULK-MIN-UF", "CR3-HOLDOFF-MAX-S", "CR3-ACK-S", "CR3-VMODE-BENCH-V")
+             "CR3-CBULK-MIN-UF", "CR3-HOLDOFF-MAX-S", "CR3-ACK-S", "CR3-VMODE-BENCH-V",
+             "CR3-TRIG", "CR3-RECOVERY")
     kv = {k: key(k) for k in names}
     nokey = [k for k, v in kv.items() if v is None]
     check("6s CR-3 cr3_radar.out.md summary keys present", not nokey, f"missing {nokey}")
@@ -602,7 +603,7 @@ def run_checks(T):
                 "cbulk": f"**Minimum usable C_bulk for the transfer: {kv['CR3-CBULK-MIN-UF']} µF**",
                 "ack": f"The companion must ACK within **{kv['CR3-ACK-S']} s of the edge** = max hardware hold-off {kv['CR3-HOLDOFF-MAX-S']} s",
                 "ack §1.2": f"companion boot (**{kv['CR3-ACK-S']} s from each edge**",
-                "vmode bench": f"**V_bus at MODE assertion ≥ {kv['CR3-VMODE-BENCH-V']} V**",
+                "vmode bench": f"**PF → MODE ≤ 0.1 ms**, V_bus at MODE ≥ {kv['CR3-VMODE-BENCH-V']} V",
                 "vmode §4.5": f"on V_bus at MODE is **≥ {kv['CR3-VMODE-BENCH-V']} V**",
                 "L_R": f"**L_R = {kv['CR3-LR-DB']} dB two-way**",
                 "P-RAD1 L_R": f"**≤ L_R {kv['CR3-LR-DB']} dB**",
@@ -646,6 +647,25 @@ def run_checks(T):
         vtest = math.sqrt(vpf ** 2 - 2 * pb * 1e-4 / 220e-6)
         vbench = math.floor((vtest - 0.10) * 100) / 100
         hb = 0.5 * 220e-6 * (vbench ** 2 - vfl ** 2) / pb * 1e3
+        tg = dict(re.findall(r"(PF|LOWPK|PFB) ([\d.]+ ms / [\d.]+ V)", kv["CR3-TRIG"]))
+        tv = {k: re.match(r"([\d.]+) ms / ([\d.]+) V", v).groups() for k, v in tg.items()}
+        for k, org in (("PF", "PF output falling"), ("LOWPK", "last qualifying peak"), ("PFB", "last qualifying peak")):
+            need[f"trig {k}"] = f"| {k} | {org} | {tv[k][0]} ms | {tv[k][1]} V |" if k in tv else f"trig {k} missing"
+        need["BUF5 LOWPK"] = f"**LOWPK-triggered:** last qualifying peak → MODE ≤ {tv.get('LOWPK', ('?',))[0]} ms"
+        need["BUF5 PFB"] = f"**PFB-triggered:** last qualifying peak → MODE ≤ {tv.get('PFB', ('?',))[0]} ms"
+        need["BUF5-R2 PFB"] = f"**PFB at {tv.get('PFB', ('?', '?'))[0]} ms (V_bus {tv.get('PFB', ('?', '?'))[1]} V at MODE"
+        rec = re.match(r"low (\d+) ms, deadline ([\d.]+) s, max (\d+) per rolling hour$", kv["CR3-RECOVERY"])
+        need["recovery"] = (f"**RADAR_EN low ≥ {rec.group(1)} ms, then a fresh edge with a new {rec.group(2)} s deadline**"
+                            if rec else "recovery key unparsed")
+        need["recovery limit"] = f"At most **{rec.group(3)} recoveries per rolling hour**" if rec else "recovery key unparsed"
+        trig_ok = (set(tv) == {"PF", "LOWPK", "PFB"} and tv["PF"][0] == "0.10" and tv["PF"][1] == kv["CR3-VMODE-V"]
+                   and tv["LOWPK"][0] == "22.08" and tv["PFB"][0] == "63.00"
+                   and min(float(v[1]) for v in tv.values()) == float(kv["CR3-VMODE-V"])
+                   and bool(rec) and rec.group(2) == kv["CR3-ACK-S"] and int(rec.group(1)) >= 10 and int(rec.group(3)) == 3)
+        miss2 = [k for k in need if k.startswith(("trig ", "BUF5", "recovery")) and need[k] not in D3]
+        check("6s CR-3 per-trigger transfer limits (PF / LOWPK / PFB) and the bounded radar recovery in the doc equal "
+              "cr3_radar.out.md (CR3-TRIG, CR3-RECOVERY); PF row = CR3-VMODE-V; recovery low ≥ 10 ms, ≤ 3 per hour",
+              trig_ok and not miss2, f"trig {tv}; recovery {kv['CR3-RECOVERY']}; doc missing {miss2}")
         ack_ok = (abs(float(kv["CR3-HOLDOFF-MAX-S"]) - hmax) < 0.006 and abs(float(kv["CR3-ACK-S"]) - ack) < 0.006
                   and ack >= hmax + 0.20 and abs(float(kv["CR3-VMODE-BENCH-V"]) - vbench) < 0.006
                   and vbench < vpf and vbench <= vm and hb >= 1.0)
@@ -685,11 +705,14 @@ def run_checks(T):
           "**Arm sequence (U117 latch):**", "Defence in depth only: the AC-fail bound (§4.5) credits the hardware path",
           "**closed by analysis (revision 3, §4.5):**", "BT1 debit from the radar = 0 J, conditional on",
           "**Brownout rule (revision 4, one rule everywhere).**", "a brownout does **not** clear it",
-          "| RAD4-S1 cold power-up |", "| RAD4-S4 edge late in hold-off |", "| RAD4-S5 brownout, S31 resets |",
-          "| RAD4-S6 brownout, S31 not reset |", "NACK while the island is off is expected and not a fault",
-          "(i) PF trip, measured on V_bus", "**I²C slave answering at 0x52 within 0.20 s of island power-up**"]
+          "| RAD4-S1 cold power-up |", "| RAD4-S4 edge late in hold-off |", "| RAD4-S5 brownout while running |",
+          "NACK while the island is off is expected and not a fault",
+          "PF trip ≥ 12.97 V on V_bus (slow falling ramp", "**I²C slave answering at 0x52 within 0.20 s of island power-up**",
+          "**Common to every trigger:**", "| RAD4-S6 brownout during a pending ACK |", "| RAD4-S7 commanded reboot |",
+          "| RAD4-S8 recovery limit |", "**0 recoveries counted**", "record the expected boot count (current + 1) as the new baseline",
+          "the next trigger raises **RADAR_FAULT** to HA", "sets presence to **unknown** (thermostat control unaffected)"]
     miss = [k for k in hw if k not in D3]
-    edge = [m.group(0) for m in re.finditer(r"[^\n]{0,40}(no edge requirement|ACK at 0x52 within 50 ms|brownout the latch is clear|MODE rises with V_bus ≥)[^\n]{0,40}", D3)]
+    edge = [m.group(0) for m in re.finditer(r"[^\n]{0,40}(no edge requirement|ACK at 0x52 within 50 ms|brownout the latch is clear|MODE rises with V_bus ≥|\*\*two separate points:\*\*|one low → high retry|3 times an hour)[^\n]{0,40}", D3)]
     check("6s CR-3 hardware hold-off, enable latch cleared by BRANCH_ON (no re-arm on DU8 clear), WAKE latch, A121 "
           "rotation and centre, W1F ruling, H-RAD-REG before any RF operation, firmware drop not credited, live P-PIR1 "
           "and D fallback in the touch list, F-RAD vs P-RAD, QB4-R2/R3 stuck-high cases, BUF5-R1…R4, Q-R9 closed",
@@ -866,7 +889,11 @@ def main():
         ("CR-3 out ACK deadline 0.80 s (inside the max hold-off)", plant(T, "cr3", "- CR3-ACK-S", "5.00", "0.80")),
         ("CR-3 FW-RADAR-EN back to a 50 ms ACK from the edge", plant(T, "cr3doc", "| FW-RADAR-EN |", "**ACK deadline (revision 4):**", "expect the companion ACK at 0x52 within 50 ms;")),
         ("CR-3 brownout claimed to clear U117", plant(T, "cr3doc", "    is U117's **only** clear input", "a brownout does **not** clear it", "a brownout clears it")),
-        ("CR-3 BUF5-R1 back to PF trip at MODE", plant(T, "cr3doc", "| BUF5-R1 transfer", "**two separate points:**", "MODE rises with V_bus ≥ 12.97 V;")),
+        ("CR-3 BUF5-R1 back to PF trip at MODE", plant(T, "cr3doc", "| BUF5-R1 transfer", "**Trigger-specific timing", "MODE rises with V_bus ≥ 12.97 V; **Trigger-specific timing")),
+        ("CR-3 BUF5-R1 PF -> MODE 0.1 ms applied to every trigger (PFB limit dropped)", plant(T, "cr3doc", "| BUF5-R1 transfer", "**PFB-triggered:** last qualifying peak → MODE ≤ 63.00 ms", "**PFB-triggered:** PF → MODE ≤ 0.1 ms")),
+        ("CR-3 out PFB trigger at 33.00 ms", plant(T, "cr3", "- CR3-TRIG", "PFB 63.00 ms", "PFB 33.00 ms")),
+        ("CR-3 radar recovery limit 5 per hour", plant(T, "cr3doc", "| FW-RADAR-EN |", "At most **3 recoveries per rolling hour**", "At most **5 recoveries per rolling hour**")),
+        ("CR-3 commanded reboot without a boot-count baseline", plant(T, "cr3doc", "| FW-RADAR-UPD |", "record the expected boot count (current + 1) as the new baseline", "reboot the companion")),
         ("CR-3 out bench V_bus at MODE 12.97 V (the PF trip)", plant(T, "cr3", "- CR3-VMODE-BENCH-V", "12.69", "12.97")),
         ("CR-2 HU13 (e) without hardware LL_SHED (both copies)",
          plant(plant(T, "contract", "| HU13 |", "or hardware LL_SHED = 1", "or a degraded block"),

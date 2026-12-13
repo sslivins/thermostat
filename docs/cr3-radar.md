@@ -1,6 +1,6 @@
 # CR-3: radar in v1, PIR removed (change request against contract v0.8m-r3)
 
-Status: **plan_review proposal, revision 4**, issue #8. Base: hw/g2a-parts
+Status: **plan_review proposal, revision 5**, issue #8. Base: hw/g2a-parts
 @ a171309 (contract v0.8m-r3, FROZEN). Nothing here is applied to the
 frozen contract, parts record, BOM or bench plan. Section 9 lists every
 place a later apply commit must touch.
@@ -12,6 +12,9 @@ ruling #8 7677389116). Revision 3 answers the review of revision 2
 §4.5, and the radar enable latch, §1.2). Revision 4 answers the review of
 revision 3 (2165c51; #8 7678063186: PF trip vs V_bus at MODE in
 BUF5-R1/R2, and the firmware ACK origin plus one brownout rule for U117).
+Revision 5 applies the lead's final form for both (#8 7678173464):
+per-trigger transfer timing limits in BUF5-R1/R2, and a generic bounded
+radar recovery in firmware.
 The resolution index is §11.
 
 Inputs:
@@ -135,6 +138,9 @@ BRANCH_ON = ¬SHED ∧ RUN_ON_AC                    (existing U90 EN net, reset 
       after a shed (BRANCH_ON stayed high).
     Firmware therefore never assumes the latch is clear after a brownout;
     the arm sequence (low, then a rising edge) sets Q from any prior state.
+    Firmware does not try to tell these cases apart: an ACK miss or an
+    unexpected companion boot-count change goes through one bounded
+    recovery (FW-RADAR-EN, revision 5).
   - **Read-back:** there is no spare GPIO and no readable RADAR_ARM.
     Firmware's "radar powered" indication is the companion's I²C ACK at
     0x52, with a deadline that covers the maximum hardware hold-off plus
@@ -610,6 +616,17 @@ and bounds the outcome physically (cr3_radar.out.md §4).
   MODE → 6.0 V headroom ≥ 1.0 ms (≥ 2.83 ms modelled even at the
   12.69 V limit with 220 µF), no reset, persist and reserve. The 6.0 V
   floor, PF delay and transfer time stay [A] until P-BUF5 measures them.
+- **Per-trigger transfer limits (revision 5).** The trigger is the first of
+  PF, AC_OK (LOWPK) and PFB_OK to fall before RUN_ON_AC; each has its own
+  timing limit and origin; the transfer criteria are common.
+
+| Trigger | Timing origin | Model worst time to MODE | Model min V_bus at MODE | Model min headroom | Bench timing limit |
+|---|---|---|---|---|---|
+| PF | PF output falling | 0.10 ms | 12.83 V | 3.49 ms | PF → MODE ≤ 0.1 ms; PF trip ≥ 12.97 V; V_bus at MODE ≥ 12.69 V |
+| LOWPK | last qualifying peak | 22.08 ms | 15.25 V | 8.01 ms | peak → MODE ≤ 22.08 ms; V_bus at MODE ≥ measured PF trip |
+| PFB | last qualifying peak | 63.00 ms | 18.63 V | 12.67 ms | peak → MODE ≤ 63.00 ms; V_bus at MODE ≥ measured PF trip |
+
+  Common to all: headroom MODE → 6.0 V ≥ 1.0 ms, no reset, persist, reserve.
 - **Radar exposure, hardware path from the last qualifying peak:**
 
 | Loss | Firmware | Island off by | Radar exposure (bound) |
@@ -728,15 +745,15 @@ joints): +0.87 / +0.44 / +0.40 / +0.33 against revision 2.
 | ID | Obligation |
 |---|---|
 | FW-RADAR-REG | RADAR_EN compiled out until H-RAD-REG closes (§6). |
-| FW-RADAR-EN | Drive GPIO56 RADAR_EN high only when RUN_ON_AC = 1 (fresh read per Q-FW-54), ≥ 1 s after power-up or the last AC return, CH13 > V_RL, not in an L5 or degraded session. Low on MODE = 1, L5, a degraded HU state and companion faults. **Arm sequence (U117 latch):** hold RADAR_EN low ≥ 1 µs; confirm SHED clear (fresh read per Q-FW-54) and the 1 s wait; then a rising edge. **ACK deadline (revision 4):** poll 0x52 every 50 ms; NACK while the island is off is expected and not a fault. The companion must ACK within **5.00 s of the edge** = max hardware hold-off 4.75 s (U115 may still be holding off, and firmware cannot read RADAR_ARM) + companion I²C-ready 0.20 s (FW-COMP) + one poll 0.05 s. The edge is only made with RUN_ON_AC = 1 already read, so the hold-off started no later than the edge and has ended by edge + 4.75 s. If there is no ACK by then: one low → high retry with its own 5.00 s deadline, then report a fault and leave RADAR_EN low. If RUN_ON_AC or SHED changes during a deadline, abandon the attempt without counting it and restart the sequence when the preconditions hold again. **Brownout:** never assume the latch is clear; after an S31 reset RADAR_EN is low from reset; if the companion's boot count changes or it NACKs while armed without an S31 reset (an unseen V_SYS dip restarted the hold-off), treat the island as power-cycled: RADAR_EN low, then the arm sequence with a fresh 5.00 s deadline (counts toward FW-RADAR-I2C's 3 an hour). After any LL_SHED or AC return the latch is clear (BRANCH_ON low): re-arm only through this sequence. (Hardware enforces the first-second hold-off, AC loss, brownout hold-off and SHED regardless, and a stuck-high RADAR_EN can't re-arm after a shed.) |
+| FW-RADAR-EN | Drive GPIO56 RADAR_EN high only when RUN_ON_AC = 1 (fresh read per Q-FW-54), ≥ 1 s after power-up or the last AC return, CH13 > V_RL, not in an L5 or degraded session. Low on MODE = 1, L5, a degraded HU state and companion faults. **Arm sequence (U117 latch):** hold RADAR_EN low ≥ 1 µs; confirm SHED clear (fresh read per Q-FW-54) and the 1 s wait; then a rising edge. **ACK deadline (revision 4):** poll 0x52 every 50 ms; NACK while the island is off is expected and not a fault. The companion must ACK within **5.00 s of the edge** = max hardware hold-off 4.75 s (U115 may still be holding off, and firmware cannot read RADAR_ARM) + companion I²C-ready 0.20 s (FW-COMP) + one poll 0.05 s. The edge is only made with RUN_ON_AC = 1 already read, so the hold-off started no later than the edge and has ended by edge + 4.75 s. If RUN_ON_AC or SHED changes during a deadline, abandon the attempt without counting it and restart the sequence when the preconditions hold again. **Bounded recovery (revision 5; the radar is non-safety, so one generic rule replaces per-case brownout handling):** any ACK miss at the 5.00 s deadline, or any companion boot-count change not caused by a commanded reboot, triggers a recovery: **RADAR_EN low ≥ 10 ms, then a fresh edge with a new 5.00 s deadline**. At most **3 recoveries per rolling hour**; the next trigger raises **RADAR_FAULT** to HA, leaves RADAR_EN low and sets presence to **unknown** (thermostat control unaffected) until the hour window allows a recovery again or the device restarts. A commanded companion reboot (FW-RADAR-UPD, config reload) first records the expected new boot-count baseline, so it does not trigger recovery. Firmware never assumes the latch is clear; the recovery edge sets it from any prior state. After any LL_SHED or AC return the latch is clear (BRANCH_ON low): re-arm only through this sequence. (Hardware enforces the first-second hold-off, AC loss, brownout hold-off and SHED regardless, and a stuck-high RADAR_EN can't re-arm after a shed.) |
 | FW-RADAR-ACF | RADAR_EN low ≤ 22 ms after AC_FAIL (Q-R5), tested in P-RAD4. Defence in depth only: the AC-fail bound (§4.5) credits the hardware path, not this drop. |
 | FW-RADAR-L5 | While the radar is on, read CH13 at least every 100 ms; drop RADAR_EN at CH13 ≤ 1.16 V. At wake with CH13 ≤ 1.16 V, keep it low before enabling U90. No RADAR_EN rising edge for the rest of an L5 session or after a radar-attributed LL_SHED in the session. |
 | FW-RADAR-AVG | Read the companion's self-reported duty and frame counts at ≤ 1 Hz. If the schedule exceeds the §4.1 rates for > 60 s, reload the config or power-cycle. |
 | FW-RADAR-WAKE | Treat 165 bit 7 RADAR_WAKE as an approach event under the UX rules (60 s cap, night rule, alert override), only when RADAR_EN = 1 and READY has been read since the enable. Write WAKE_ACK after acting on it. A stale 165 read (Q-FW-54) ignores RADAR_WAKE; it never wakes. |
-| FW-RADAR-PRES | Read the presence block at ≤ 1 Hz and publish `occupancy` to HA with the hold. It replaces the PIR occupancy entity: same entity ID, source radar. |
+| FW-RADAR-PRES | Read the presence block at ≤ 1 Hz and publish `occupancy` to HA with the hold; publish `unknown` while RADAR_FAULT is set or the radar is off by rule (L5, degraded session, AC loss). It replaces the PIR occupancy entity: same entity ID, source radar. |
 | FW-RADAR-CAL | Empty-room calibration (zone mask and thresholds) from HA, stored on the S31 and pushed to the companion at each enable. |
-| FW-RADAR-I2C | Companion at 0x52. On NACK or timeout once armed and ACKed, set RADAR_EN low for ≥ 100 ms and re-enable through the FW-RADAR-EN arm sequence (5.00 s ACK deadline), at most 3 times an hour, then report a fault. |
-| FW-RADAR-UPD | The companion image is versioned with the S31 image. Update over I²C through the STM32 ROM bootloader [verify AN2606]; a failed update leaves the bootloader reachable (the ROM can't be overwritten); SWD at service. |
+| FW-RADAR-I2C | Companion at 0x52. A NACK or timeout once armed and ACKed is an ACK miss: it goes through the FW-RADAR-EN bounded recovery (RADAR_EN low ≥ 10 ms, fresh edge, 5.00 s deadline, ≤ 3 per rolling hour, then RADAR_FAULT). |
+| FW-RADAR-UPD | The companion image is versioned with the S31 image. Before any commanded companion reboot (update, config reload), record the expected boot count (current + 1) as the new baseline, so the reboot is not counted as a recovery trigger. Update over I²C through the STM32 ROM bootloader [verify AN2606]; a failed update leaves the bootloader reachable (the ROM can't be overwritten); SWD at service. |
 | FW-COMP | Companion firmware (new; #5 or a new issue): built from the XM125 SDK sources plus RSS, pinned toolchain, reproducible CI build. Smart presence with the interleaved PRESENCE/WAKE schedule of §4.1, register map, RADAR_WAKE latch (≥ 40 ms, WAKE_ACK, 2 s auto-clear), READY register, a boot-count register (incremented at every companion POR), **I²C slave answering at 0x52 within 0.20 s of island power-up** (before A121 calibration; FW-RADAR-EN deadline), A121 hibernate in AWAKE, and the §3.4 rejection. RSS licence to check (Q-R2). |
 | FW-PIR-MIGRATE | Remove the PIR_OUT input on GPIO56 and the PIR occupancy source; any fixture or test that toggles PIR_OUT is replaced by the radar register-level fixture. |
 
@@ -764,17 +781,19 @@ C_T fitted so the **measured** t_D is at the low corner (1.24–1.30 s) on
 one board and at or above the high corner (≥ 4.75 s) on another;
 companion firmware build with its I²C-ready time padded to 0.20 s.
 Production firmware (FW-RADAR-EN rule, 5.00 s ACK deadline), logged
-RADAR_EN, RADAR_ARM, U117 Q, island 1.8 V, ACK time and fault/retry
+RADAR_EN, RADAR_ARM, U117 Q, island 1.8 V, ACK time and recovery/RADAR_FAULT
 counters. 20 trials per case per corner.
 
 | Case | Sequence | Pass |
 |---|---|---|
-| RAD4-S1 cold power-up | AC applied from off; firmware arms at its 1 s point | island off until RADAR_ARM high; ACK on the **first** attempt within 5.00 s of the edge; 0 retries, 0 faults |
+| RAD4-S1 cold power-up | AC applied from off; firmware arms at its 1 s point | island off until RADAR_ARM high; ACK on the **first** attempt within 5.00 s of the edge; 0 recoveries, no RADAR_FAULT |
 | RAD4-S2 AC return | AC removed ≥ 2 s (persist), then restored; firmware re-arms | as S1, edge to ACK ≤ 5.00 s; island off from AC loss until RADAR_ARM high after return |
 | RAD4-S3 DU8 recovery | LL_SHED induced, DU8 clears SHED, firmware re-arms | island off from the shed; ACK on the first attempt; 0 faults (hold-off not restarted, so ACK ≤ 0.25 s after the edge) |
-| RAD4-S4 edge late in hold-off | firmware edge made at RADAR_ARM low corner − 10 ms and at high corner − 10 ms | ACK within 5.00 s of the edge; 0 retries |
-| RAD4-S5 brownout, S31 resets | V_SYS dipped to 2.9 V for 50 ms with AC present, no shed | S31 reset seen; RADAR_EN low from reset; island off until the new firmware edge after reboot, whatever U117 Q was; ACK within 5.00 s; 0 faults |
-| RAD4-S6 brownout, S31 not reset | U115 SENSE pulled below its threshold for 50 ms (V_SYS held above the S31 supervisor), radar armed | island off for the full measured hold-off, then **may resume on the existing command** (Q not cleared); firmware detects the companion boot-count change or NACK, re-arms through the sequence, ACK within 5.00 s; no LL_SHED; ≤ 1 FW-RADAR-I2C count |
+| RAD4-S4 edge late in hold-off | firmware edge made at RADAR_ARM low corner − 10 ms and at high corner − 10 ms | ACK within 5.00 s of the edge; 0 recoveries |
+| RAD4-S5 brownout while running | radar armed and ACKed; V_SYS dipped to 2.9 V for 50 ms with AC present, no shed; repeat with only U115 SENSE pulled low (V_SYS above the S31 supervisor) | island off for the measured hold-off; afterwards the radar is running again, either through the boot after an S31 reset or through **one** bounded recovery (boot-count change), ACK ≤ 5.00 s after the recovery edge; no LL_SHED; ≤ 1 recovery counted; no RADAR_FAULT |
+| RAD4-S6 brownout during a pending ACK | edge made, then before the ACK V_SYS (or U115 SENSE alone) dipped as S5, at 0.5 s and at 4.5 s into the 5.00 s deadline | hold-off restarts; if the ACK misses the deadline, exactly one recovery (RADAR_EN low ≥ 10 ms measured, fresh edge, new 5.00 s deadline) and then ACK; ≤ 1 recovery counted; no RADAR_FAULT |
+| RAD4-S7 commanded reboot | firmware commands a companion reboot (config reload and FW-RADAR-UPD update) 10 times in an hour | baseline recorded before each command; **0 recoveries counted**, no RADAR_FAULT; presence resumes after each reboot |
+| RAD4-S8 recovery limit | companion held in reset (NRST low) after ACK | recoveries 1–3 each with RADAR_EN low ≥ 10 ms and a 5.00 s deadline; the 4th trigger within the rolling hour raises RADAR_FAULT to HA, RADAR_EN stays low, `occupancy` = unknown; thermostat control and the UI unaffected; recovery resumes after the window allows |
 
 QB4-R2 / QB4-R3 (stuck-high RADAR_EN through DU8; edge while shed) are
 unchanged and still required.
@@ -794,8 +813,8 @@ t_loop ≤ 19 ms.
 
 | Case | Setup | Pass |
 |---|---|---|
-| BUF5-R1 transfer, low line | 17.5 VAC through 5 Ω, C_bulk a measured 264 µF or less (a 220 µF test part allowed), V_SYS at max load, UI branch held at the U90 backstop (throttle loop open), RADAR_EN forced high with the radar at its peak schedule; AC removed at a crest; ACS normal, then forced stuck | **two separate points:** (i) PF trip, measured on V_bus with a slow falling ramp (≤ 1 V/s), **≥ 12.97 V** (before propagation); (ii) **V_bus at MODE assertion ≥ 12.69 V** (model 12.83 V at 264 µF and 12.80 V at a 220 µF test part, after 0.1 ms PF → MODE, less 0.10 V measurement uncertainty), with PF → MODE ≤ 0.1 ms; VBUCK ≥ 3.391 V at MODE. Governing: bus headroom MODE → 6.0 V **≥ 1.0 ms** measured (model ≥ 2.83 ms at the 12.69 V limit and 220 µF); no RESET̅ and V_SYS ≥ 3.15 V throughout; no BT1 discharge current before MODE (condition for the 0 J cell-debit claim); persist then completes (BUF5-R4) |
-| BUF5-R2 transfer, high line | as R1 at 33 VAC through 0.5 Ω, 396 µF (or the largest part), ACS stuck | as R1, same PF-trip and V_bus-at-MODE limits (model 12.87 V at MODE for 396 µF); MODE by PFB ≤ 63 ms or PF, whichever is first; island energy ≤ 19.90 mJ |
+| BUF5-R1 transfer, low line | 17.5 VAC through 5 Ω, C_bulk a measured 264 µF or less (a 220 µF test part allowed), V_SYS at max load, UI branch held at the U90 backstop (throttle loop open), RADAR_EN forced high with the radar at its peak schedule; AC removed at a crest; ACS normal, then forced stuck. Scope PF, AC_OK, PFB_OK, RUN_ON_AC/MODE, V_bus, VBUCK, V_SYS, BT1 current; trigger = the first of PF / AC_OK / PFB_OK to fall before RUN_ON_AC | **Trigger-specific timing (revision 5, per the per-trigger table in §4.5):** **PF-triggered:** PF trip ≥ 12.97 V on V_bus (slow falling ramp ≤ 1 V/s, before propagation), **PF → MODE ≤ 0.1 ms**, V_bus at MODE ≥ 12.69 V. **LOWPK-triggered:** last qualifying peak → MODE ≤ 22.08 ms, V_bus at MODE ≥ the measured PF trip. **PFB-triggered:** last qualifying peak → MODE ≤ 63.00 ms, V_bus at MODE ≥ the measured PF trip. **Common to every trigger:** VBUCK ≥ 3.391 V at MODE; bus headroom MODE → 6.0 V **≥ 1.0 ms** measured; no RESET̅ and V_SYS ≥ 3.15 V throughout; no BT1 discharge current before MODE (condition for the 0 J cell-debit claim); persist then completes and reserve per BUF5-R4. At 17.5 VAC every modelled corner is PF-triggered |
+| BUF5-R2 transfer, high line | as R1 at 33 VAC through 0.5 Ω, 396 µF (or the largest part), ACS normal then forced stuck, at the high (0.668 W) and low (2.508 W) pre-loss loads | as R1, applying the limit of whichever trigger the trace shows first: the model has LOWPK with the ACS working, **PFB at 63.00 ms (V_bus 18.63 V at MODE, headroom 12.67 ms)** with the ACS stuck at the high pre-loss load, and PF (PF → MODE ≤ 0.1 ms, 12.87 V) with the ACS stuck at the low pre-loss load; island energy ≤ 19.90 mJ; common criteria as R1 |
 | BUF5-R3 reverse block | MODE = 1, VBUCK collapsed (buck disabled), BT1 charged, V_SYS loaded | VBUCK reverse current from V_SYS ≤ 10 µA (TPS61094 §7.3.1 [verify]) |
 | BUF5-R4 reserve | after R1 and R2, run the persist sequence | persist completes; measured true reserve ≥ 25 % (M1 bench criterion) |
 
@@ -859,7 +878,7 @@ keep the text and add a "superseded by CR-3" note.
 | **Q-R11** (lead) | firstsec.py extension for sub-63 ms dropouts with the radar at the apply commit; the bound here uses the worst modelled return (15.01 / 15.89 VA) | open; required at apply |
 | **Q-R12** (lead) | Absorber: accept JCS-Next with UL 94 V-0 "pending" until the UL file is found, fallback MMI (V-1)? Price/ordering code need a Laird quote | open |
 
-## 11. Resolution index (review #8 7677305751, Q-R7, review #8 7677798275 and review #8 7678063186)
+## 11. Resolution index (review #8 7677305751, Q-R7, review #8 7677798275, 7678063186 and 7678173464)
 
 | Item | Where | Resolution |
 |---|---|---|
@@ -877,4 +896,6 @@ keep the text and add a "superseded by CR-3" note.
 | **R3-F1** Q-R9 bulk margin (#8 7677798275) | §4.5, §8 P-BUF5 / P-RAD4 | crest-start bulk decay at the full coincident draw (4.857 W), 264/396 µF and 211 µF EOL, three line corners, both pre-loss loads, LOWPK / PFB / PF timing from the last qualifying peak; worst headroom 3.49 ms ≥ 1.0 ms, V_bus at MODE ≥ 12.83 V, C_bulk min 73 µF; radar 7.18 / 19.90 mJ, BT1 debit 0 J, reserve 30.6 % unchanged; firmware drop not credited; no hardware change; BUF5-R1…R4 |
 | **R3-F2** stuck-high RADAR_EN after a shed (#8 7677798275) | §1.2, §4.4, §7, §8 P-QB4 | U117 SN74LVC1G74 enable latch, CLK = RADAR_EN, CLR̅ = BRANCH_ON; DU8 clear makes no edge, so the radar stays off; re-arm only by a deliberate edge (FW-RADAR-EN sequence); DU6 ≤ 1 radar shed per edge, 0 from stuck-high; QB4-R2 and QB4-R3 |
 | **R4-F1** PF trip vs V_bus at MODE (#8 7678063186) | §4.5, §8 BUF5-R1/R2, cr3_radar.out.md §4 | PF trip ≥ 12.97 V (before propagation) and V_bus at MODE ≥ 12.69 V (model 12.83 / 12.80 V less 0.10 V uncertainty) are separate limits; headroom ≥ 1.0 ms, no reset, persist and reserve govern; 0 J cell debit conditional on BUF5-R1…R3; key CR3-VMODE-BENCH-V |
-| **R4-F2** ACK origin and brownout rule (#8 7678063186) | §1.2, §7 FW-RADAR-EN / FW-RADAR-I2C / FW-COMP, §8 P-RAD4 | ACK deadline 5.00 s from each edge = max hold-off 4.75 s + companion I²C-ready 0.20 s [A] + one poll; no RADAR_ARM read needed; NACK while off is not a fault; brownout is not a latch clear (CLR̅ = BRANCH_ON only): S31 reset → RADAR_EN low from reset, no S31 reset → may resume on the existing command and firmware re-arms on the companion boot count; RAD4-S1…S6 at both hold-off corners; QB4-R2/R3 and the hardware lockout unchanged; keys CR3-HOLDOFF-MAX-S, CR3-ACK-S |
+| **R4-F2** ACK origin and brownout rule (#8 7678063186) | §1.2, §7 FW-RADAR-EN / FW-RADAR-I2C / FW-COMP, §8 P-RAD4 | ACK deadline 5.00 s from each edge = max hold-off 4.75 s + companion I²C-ready 0.20 s [A] + one poll; no RADAR_ARM read needed; NACK while off is not a fault; brownout is not a latch clear (CLR̅ = BRANCH_ON only): S31 reset → RADAR_EN low from reset, no S31 reset → may resume on the existing command and firmware re-arms on the companion boot count (superseded by R5-F2: one bounded recovery); RAD4-S1…S6 at both hold-off corners; QB4-R2/R3 and the hardware lockout unchanged; keys CR3-HOLDOFF-MAX-S, CR3-ACK-S |
+| **R5-F1** per-trigger transfer timing (#8 7678173464) | §4.5 per-trigger table, §8 BUF5-R1/R2 | PF → MODE ≤ 0.1 ms applies to PF-triggered transfers only; LOWPK peak → MODE ≤ 22.08 ms and PFB peak → MODE ≤ 63.00 ms (model worst, V_bus at MODE 15.25 / 18.63 V) verified on the trace; headroom ≥ 1.0 ms, no reset, persist and reserve common to all; key CR3-TRIG |
+| **R5-F2** bounded radar recovery (#8 7678173464) | §1.2, §7 FW-RADAR-EN / I2C / PRES / UPD, §8 P-RAD4 | ACK miss at 5.00 s or an uncommanded boot-count change → RADAR_EN low ≥ 10 ms, fresh edge, new 5.00 s deadline; ≤ 3 per rolling hour, then RADAR_FAULT to HA and presence unknown (control unaffected); commanded reboot records the new baseline first; RAD4-S5 (brownout), S6 (brownout during a pending ACK), S7 (commanded reboot), S8 (limit); key CR3-RECOVERY |

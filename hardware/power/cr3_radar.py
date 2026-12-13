@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """CR-3 (issue #8): radar-only occupancy (Acconeer A121 chip-down + STM32L431 companion), PIR removed.
 
-Proposal arithmetic for docs/cr3-radar.md (revision 4: review #8 7678063186 findings 1-2; revision 3: review #8
+Proposal arithmetic for docs/cr3-radar.md (revision 5: review #8 7678173464 findings 1-2; revision 4: review #8 7678063186 findings 1-2; revision 3: review #8
 7677798275 findings 1-2, on top of revision 2:
 review #8 7677305751 findings 1-6 and the Q-R7 radome items of #8 7677380768 / 7677389116). Not applied to the frozen contract v0.8m-r3.
 Tags: C = cited (source in the comment), E = estimate (bench on first boards), A = assumption.
@@ -60,6 +60,8 @@ V_MEAS_UNC = 0.10      # V, scope + probe uncertainty on a 13 V bus reading (0.7
 # Firmware ACK deadline (revision 4)
 T_COMP_ACK = 0.20      # s, island power-up to companion I2C slave ACK at 0x52 (FW-COMP requirement) [A]
 T_ACK_MARGIN = 0.05    # s, one 50 ms poll interval
+T_REC_LOW = 10e-3      # s, RADAR_EN low time per recovery (lead, #8 7678173464); >> U117/LDO response
+N_REC_HR = 3           # recoveries per rolling hour before RADAR_FAULT
 
 # Peak island current (C unless tagged)
 I_A121_MEAS = 78.1     # mA, A121 MEASURE profile 5, VDIG+VRX+VTX (DS v1.8 Table 7, typical; no max published)
@@ -278,6 +280,7 @@ def section4():
           "Radar pre-off | Branch pre-MODE | Total bulk pre-MODE | Headroom MODE -> floor | Transfer |\n"
           "|---|---|---|---|---|---|---|---|---|---|---|")
     worst_h, worst_vm = 1e9, 1e9
+    trig = {}                              # trigger -> [worst time to MODE from its own origin, min V_MODE, min headroom]
     e_n = p_rad * (T_LOWPK + T_OFF_HW)     # path bounds: independent of the load and the line
     e_s = p_rad * (T_PFB + T_OFF_HW)
     corners = [(17.5, 5.0), (24.0, 0.5), (33.0, 0.5)]
@@ -301,6 +304,9 @@ def section4():
                     etot = p_bulk * tm
                     worst_h = min(worst_h, head)
                     worst_vm = min(worst_vm, vm)
+                    t_own = T_PF_DLY if by == "PF" else tm   # PF: PF -> MODE; LOWPK / PFB: last qualifying peak -> MODE
+                    w = trig.setdefault(by, [0.0, 1e9, 1e9])
+                    trig[by] = [max(w[0], t_own), min(w[1], vm), min(w[2], head)]
                     if True:
                         print(f"| {vrms} VAC, {rsrc} ohm, {cl}, {pl} {pp:.3f} W | {path} | {v0:.2f} V | "
                               f"{tm * 1e3:.2f} ms | {by} | {vm:.2f} V | {er * 1e3:.2f} mJ | {eb * 1e3:.1f} mJ | "
@@ -339,7 +345,22 @@ def section4():
     print("- The rev-2 comparison of 84 mJ + radar against a combined allowance (103.6 mJ in review 7677305751, "
           "104.0 mJ in 7677798275) is **withdrawn**: the pre-MODE draw is bounded physically by the bulk energy above "
           "PF and by the path time, and the outcome that matters (no reset, no cell debit) is shown above.")
-    return e_n, e_s, worst_h, c_req, worst_vm, v_lim
+    print("\n**Per-trigger transfer limits (review #8 7678173464 finding 1).** The trigger is identified on the trace "
+          "as the first of PF, AC_OK (LOWPK) and PFB_OK to fall before RUN_ON_AC. Each trigger has its own timing "
+          "limit from its own origin; the transfer criteria (headroom >= 1.0 ms, no reset, persist, reserve) are "
+          "common.\n")
+    print("| Trigger | Timing origin | Model worst time to MODE | Model min V_bus at MODE | Model min headroom | "
+          "Bench timing limit |\n|---|---|---|---|---|---|")
+    org = {"PF": "PF output falling", "LOWPK": "last qualifying peak", "PFB": "last qualifying peak"}
+    lim = {"PF": f"PF -> MODE <= {T_PF_DLY * 1e3:.1f} ms; PF trip >= {V_PF_LO:.2f} V; V_bus at MODE >= {v_lim:.2f} V",
+           "LOWPK": f"peak -> MODE <= {T_LOWPK * 1e3:.2f} ms; V_bus at MODE >= measured PF trip (PF not yet fired)",
+           "PFB": f"peak -> MODE <= {T_PFB * 1e3:.2f} ms; V_bus at MODE >= measured PF trip (PF not yet fired)"}
+    for k in ("PF", "LOWPK", "PFB"):
+        if k in trig:
+            t, v, h = trig[k]
+            print(f"| {k} | {org[k]} | {t * 1e3:.2f} ms | {v:.2f} V | {h * 1e3:.2f} ms | {lim[k]} |")
+    tl = "; ".join(f"{k} {trig[k][0] * 1e3:.2f} ms / {trig[k][1]:.2f} V" for k in ("PF", "LOWPK", "PFB") if k in trig)
+    return e_n, e_s, worst_h, c_req, worst_vm, v_lim, tl
 
 
 def section5():
@@ -369,6 +390,11 @@ def section5():
           f"poll margin {T_ACK_MARGIN:.2f} s = **{t_ack:.2f} s** to the companion ACK at 0x52 (polled every 50 ms; "
           "NACK while off is expected, not a fault). The edge is only made with RUN_ON_AC = 1 read fresh, so the "
           "hold-off started no later than the edge.")
+    print(f"- **Bounded recovery (review #8 7678173464 finding 2; replaces per-case brownout handling):** an ACK miss at "
+          f"the {t_ack:.2f} s deadline, or a companion boot-count change not caused by a commanded reboot, drives "
+          f"RADAR_EN low >= {T_REC_LOW * 1e3:.0f} ms, then a fresh edge with a new {t_ack:.2f} s deadline; at most "
+          f"{N_REC_HR} recoveries per rolling hour, then RADAR_FAULT to HA and presence = unknown (control unaffected). "
+          "The radar is non-safety; the hardware lockouts (hold-off, AC loss, SHED latch) do not depend on this.")
     return t_min, t_max, t_ack
 
 
@@ -559,13 +585,13 @@ def section8():
 
 
 def main():
-    print("# cr3_radar.py output (CR-3 radar-only proposal, issue #8, revision 4)\n")
+    print("# cr3_radar.py output (CR-3 radar-only proposal, issue #8, revision 5)\n")
     print("Generated by `hardware/power/cr3_radar.py`. C = cited, E = estimate, A = assumption. Proposal only; "
           "the frozen contract v0.8m-r3 is unchanged.\n")
     dark, awake, tab = section1()
     p_pk, tot = section2()
     v_rl, t_slew = section3()
-    e_n, e_s, head, c_req, v_mode, v_lim = section4()
+    e_n, e_s, head, c_req, v_mode, v_lim, tl = section4()
     t_min, t_max, t_ack = section5()
     lr, d1, d1n, d1x = section6()
     fb, fbn = section7(lr)
@@ -579,11 +605,13 @@ def main():
     print(f"- CR3-HOLDOFF-S = {t_min:.2f}")
     print(f"- CR3-HOLDOFF-MAX-S = {t_max:.2f}")
     print(f"- CR3-ACK-S = {t_ack:.2f}")
+    print(f"- CR3-RECOVERY = low {T_REC_LOW * 1e3:.0f} ms, deadline {t_ack:.2f} s, max {N_REC_HR} per rolling hour")
     print(f"- CR3-L5-SLEW-S = {t_slew:.2f}")
     print(f"- CR3-ACFAIL-MJ = {e_n * 1e3:.2f} / {e_s * 1e3:.2f}")
     print(f"- CR3-XFER-MS = {head * 1e3:.2f}")
     print(f"- CR3-VMODE-V = {v_mode:.2f}")
     print(f"- CR3-VMODE-BENCH-V = {v_lim:.2f}")
+    print(f"- CR3-TRIG = {tl}")
     print(f"- CR3-CBULK-MIN-UF = {c_req * 1e6:.0f}")
     print(f"- CR3-LR-DB = {lr:.1f}")
     print(f"- CR3-FB-DB = {fb:.1f}")
