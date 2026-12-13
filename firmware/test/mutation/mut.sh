@@ -882,7 +882,7 @@ run M_du5_radio_late killed cc_dui.c 's#t >= CC_WAKE_RADIO_MS#t >= CC_WAKE_RADIO
 run M_du5_cap_late killed cc_dui.c 's#t >= CC_WAKE_CAP_MS#t >= CC_WAKE_CAP_MS + 10#' test_dui
 run M_du5_fresh_21 killed cc_dui.c 's#now - w->poll_t <= CC_WAKE_FRESH_MS#now - w->poll_t <= CC_WAKE_FRESH_MS + 1#' test_dui
 run M_du5_early_poll killed cc_dui.c 's# \&\& w->poll_t - w->t_en >= CC_WAKE_QUIET_MS##' test_dui
-run M_du5_read_err_ok killed cc_dui.c 's#w->poll_v = read_ok \&\& vbr_ok;#w->poll_v = vbr_ok;#' test_dui
+run M_du5_read_err_ok killed cc_dui.c 's#w->poll_v = read_ok \&\& vbr_ok;#w->poll_v = (read_ok || 1) \&\& vbr_ok;#' test_dui
 run M_du5_invalid_store_ok killed cc_dui.c 's#w->store_low = !(store_ok \&\& #w->store_low = !((store_ok || 1) \&\& #' test_dui
 run M_du5_quiet_off killed cc_dui.c 's#if (t >= CC_WAKE_QUIET_MS) w->radio#if (t >= 0) w->radio#' test_dui
 run M_du5_ui_sticky killed cc_dui.c 's#if (w->bl_en) w->ui_br_not_ready = false;#if (0) w->ui_br_not_ready = false;#' test_dui
@@ -926,7 +926,7 @@ run M_tx1_u90_guard_4ms killed ../include/cc/cc_dui.h 's#define CC_TX1_U90_GUARD
 run M_tx1_u90_rx_counts killed cc_dui.c 's#    if (b->tx \&\& b->t < t + CC_TX1#    if (b->t < t + CC_TX1#' test_dui
 # H-RS-ST schedule and outcome (cc_rsst)
 run M_rsst_ok_without_pass killed cc_rsst.c 's#if (s->failed || !s->passed) return false;#if (s->failed) return true;#' test_rsst
-run M_rsst_no_overdue killed cc_rsst.c 's#return now - s->last_pass <= CC_RSST_PERIOD_MS;#return true;#' test_rsst
+run M_rsst_no_overdue killed cc_rsst.c 's#return now - s->last_pass <= CC_RSST_PERIOD_MS;#return (now - s->last_pass <= CC_RSST_PERIOD_MS) || 1;#' test_rsst
 run M_rsst_period_25h killed ../include/cc/cc_rsst.h 's#define CC_RSST_PERIOD_MS (24LL#define CC_RSST_PERIOD_MS (25LL#' test_rsst
 run M_rsst_fail_not_latched killed cc_rsst.c 's#      s->failed = true;#      s->failed = false;#' test_rsst
 run M_rsst_fail_retests killed cc_rsst.c 's#  if (s->failed || s->running) return false;#  if (s->running) return false;#' test_rsst
