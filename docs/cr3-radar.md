@@ -1,9 +1,13 @@
 # CR-3: radar in v1, PIR removed (change request against contract v0.8m-r3)
 
-Status: **plan_review proposal**, issue #8. Base: hw/g2a-parts @ a171309
-(contract v0.8m-r3, FROZEN). Nothing here is applied to the frozen
-contract, parts record, BOM or bench plan. Section 9 lists every place a
-later apply commit must touch.
+Status: **plan_review proposal, revision 2**, issue #8. Base: hw/g2a-parts
+@ a171309 (contract v0.8m-r3, FROZEN). Nothing here is applied to the
+frozen contract, parts record, BOM or bench plan. Section 9 lists every
+place a later apply commit must touch.
+
+Revision 2 answers the review of revision 1 (6c7124d; #8 7677305751,
+findings 1–6) and the Q-R7 radome plan (mechanical #8 7677380768, lead
+ruling #8 7677389116). The resolution index is §11.
 
 Inputs:
 - radar study #7 (study/radar @ fa07e48, `docs/studies/radar-feasibility.md`,
@@ -22,10 +26,14 @@ Inputs:
   concerns are through-wall motion (for wake only), HVAC airflow (curtains,
   plants, blinds) and the device's own vibration. Range gating is the main
   mitigation.
+- Rulings already made on revision 1 (#8): Q-R3 tab cap ≤ 10 mW; Q-R5
+  firmware RADAR_EN drop ≤ 22 ms on AC_FAIL plus the hardware RUN_ON_AC
+  path; Q-R7 W1F radome; Q-R8 165 bit 7.
 
 Arithmetic is in `hardware/power/cr3_radar.py` → `cr3_radar.out.md`,
-run on builder.mi. Tags: **[C]** cited, **[E]** estimate,
-**[A]** assumption, **[verify]** not yet confirmed.
+run on builder.mi (Docker, Python 3.12). Tags: **[C]** cited, **[E]**
+estimate, **[A]** assumption, **[verify]** not yet confirmed. Calculations
+are not measurements; nothing here has been built, powered or measured.
 
 ## 1. Architecture and interface
 
@@ -34,123 +42,250 @@ run on builder.mi. Tags: **[C]** cited, **[E]** estimate,
 | Option | What | For | Against | Verdict |
 |---|---|---|---|---|
 | **R-A** bare A121 hosted by the S31 (SPI) | A121 + LDO + crystal; RSS runs on the S31 | cheapest (~$12 + LDO) | **no RSS build for the ESP32-S31**: Acconeer ESP32 SDK UG v1.14.0 lists ESP32, ESP32-C3 and ESP32-S3 only (IDF v5.5.5) [C]; RSS is a closed static library, so we can't port it. Also needs SPI CS + ENABLE + INTERRUPT (3 pins; spare = 0) | rejected |
-| R-B XM125 module (A121 + STM32L431CBY6, I²C) | Acconeer module, I²C presence app at 0x52 | modular grant, ready firmware | 18.6 × 15 mm doesn't fit the 10.5 mm (y −39.8 … −50.3) chin tab band; LCSC 84 pcs, $32.93 @1 [C, 2026-12-13]; −40 … 85 °C | rejected (fit) |
-| **R-C** chip-down A121 + companion STM32L431CBU6 (XM125 reference circuit) | A121 on the chin tab; companion MCU runs RSS from the XM125 SDK sources; I²C to the S31 | fits; I²C reuses the existing bus; one freed GPIO and one spare 165 bit are enough; firmware sources exist (XM125 software UG: `i2c_presence_detector.c`, `i2c_application_system_stm32.c` + RSS lib) [C] | second firmware image to own; chip-down 0.5 mm fcCSP; modular-grant conditions (§6) | **recommended** |
+| R-B XM125 module (A121 + STM32L431CBY6, I²C) | Acconeer module, I²C presence app at 0x52 | own module grant, ready firmware | 18.6 × 15 mm doesn't fit the 10.5 mm (y −39.8 … −50.3) chin tab; LCSC 84 pcs, $32.93 @1 [C, 2026-12-13] | rejected (fit) |
+| **R-C** chip-down A121 + companion STM32L431CBU6 (XM125 reference circuit) | A121 on the chin tab; companion MCU runs RSS from the XM125 SDK sources; I²C to the S31 | fits; I²C reuses the existing bus; one freed GPIO and one spare 165 bit are enough; firmware sources exist (XM125 software UG: `i2c_presence_detector.c`, `i2c_application_system_stm32.c` + RSS lib) [C] | second firmware image to own; chip-down 0.5 mm fcCSP; regulatory determination needed (§6) | **recommended** |
 
 **R-C uses UFQFPN48 (CBU6), not the XM125's 0.4 mm WLCSP49 (CBY6).** The
 QFN is easier to place and inspect at 0.5 mm pitch with no via-in-pad. The
-alternate is STM32L431CBT6 (LQFP48, same die). The linker script
-(STM32L431CBYx_FLASH.ld) carries over for the same 128 kB flash and 64 kB
-RAM [verify the CBU6 memory map at the build].
+alternate is STM32L431CBT6 (LQFP48, same die) on a second footprint. The
+linker script (STM32L431CBYx_FLASH.ld) carries over for the same 128 kB
+flash and 64 kB RAM [verify the CBU6 memory map at the build].
 
 ### 1.2 Circuit (R-C)
 
-- **Island rail 1.8 V.** U102 TLV75518PDBVR (SBVS320D: 1.45–5.5 V in,
-  500 mA, active discharge) runs from **VBUCK** (3.391–3.533 V). It feeds:
-  - A121 VDIG, VRX, VTX and VIO;
-  - STM32 VDD.
+New reference designators are **U110–U116, Y110, R117, R118, MISC30 and
+MISC31**; all are free in bom-v0.csv and the contract (grep at a171309).
+U100–U106, Y100 and MISC20/21 are **not** used: U100 is the UI charger
+inhibit and U101 the PFB_OK isolation buffer.
 
-  Everything is at 1.8 V because V_SYS max 3.533 V exceeds the A121 3.3 V
-  VIO range (2.97–3.45 V, DS v1.8) [C].
+**Island rail.**
+- U112 TLV75518PDBVR (SBVS320D: 1.45–5.5 V in, 500 mA, I_Q 25 µA typ,
+  I_SHDN ≤ 1 µA, EN V_IH 1.0 V / V_IL 0.3 V, t_STR 550 µs, 120 Ω active
+  discharge) [C] makes **1.8 V** for the A121 (VDIG, VRX, VTX, VIO) and the
+  companion VDD.
+  - Everything is at 1.8 V because V_SYS max 3.533 V exceeds the A121 VIO
+    range (2.97–3.45 V, DS v1.8) [C].
   - A §6.5 LC filter goes on VDIG if the ripple exceeds 25 mVpp from
     10 kHz to 4 MHz [C; bench].
-  - The LDO is sized for the 3 → 75 mA load step (HW guideline §2.3) [C].
-- **Enable (hardware gate).** EN_RADAR = RADAR_EN ∧ Q:
-  - U105 SN74LVC1G74 has D = 1, CLK = RADAR_EN and CLR̄ = RUN_ON_AC.
-  - U106 SN74LVC1G08 ANDs RADAR_EN with Q to drive the LDO EN.
-  - At power-up and on every AC loss, Q is cleared and stays clear while
-    RUN_ON_AC is low. The radar restarts only on a fresh firmware RADAR_EN
-    rising edge with AC present.
-  - Both are existing BOM types.
-- **Power-down back-feed (HW guideline §2.2).** When the island is off, its
-  I/O must be at 0 V:
-  - U103 TCA9803DGKR puts its A side in high-Z when V_CCB is below its UVLO
-    (SCPS267B §9.3.5) [C], so the B side sees no bus voltage.
-  - U104 SN74LVC1T45 (VCCA = island) has I_off partial-power-down
-    isolation [C].
-- **I²C.** U103 TCA9803:
-  - A side on the main 3.3 V bus, with the existing 4.7 kΩ pull-ups;
-  - B side on the island 1.8 V, with **no B-side pull-ups** (internal current
-    source) [C];
-  - companion address **0x52**, free (SHT45 0x44, OPT3001 0x45–0x47,
-    FT5426G 0x38);
-  - 100 kHz guaranteed, matching the bus;
-  - alternates TCA9802/9801/9800 (pin-compatible family) [C];
-  - **hung-companion recovery:** the firmware drops RADAR_EN, which isolates
-    the bus.
-- **RADAR_WAKE (the screen-wake output).** It runs from a companion GPIO
-  through U104 SN74LVC1T45 (DIR fixed A→B, VCCB = V_SYS) into **165 byte 1
-  bit 7**, with a 100 kΩ pull-down. It is polled every 10 ms with the other
-  status bits, which bounds wake latency at 10 ms plus the radar decision.
-- **Presence (home/away).** Read over I²C at ≤ 1 Hz (register block:
-  PRESENCE, PRESENCE_STICKY, nearest zone, max intra/inter score). The
-  presence timescale is seconds, so it needs no line.
-- **Crystal.** Y100 ECS-240-8-36-RWN-TR, 24 MHz, 8 pF [C, Octopart
-  2026-12-13]. The load capacitors follow the A121 DS §6.2 equation at the
-  schematic. Alternate YXC X322524MOB4SI (LCSC C70590) [verify load C].
-- **Companion clocks.** HSI16/MSI with no crystal [A; check the XM125
-  schematic at the schematic stage].
-- **Debug and update.** SWDIO, SWCLK, NRST and BOOT0 on test pads.
-  - Field update is from the S31 over I²C using the STM32 ROM bootloader,
-    entered by a software jump from the companion firmware [verify AN2606:
-    I²C bootloader pins and address for the L431].
-  - Fallback: SWD at service.
+- **Input: VBUCK on the sensed side of R90**, the same node as the TPS61094
+  input. The energy-buffer throttle therefore sees the radar load (§4.2),
+  and the radar never draws from the UI store or the hold-up cell.
+- **R117** 0.5 Ω 0402 link in the LDO input and **R118** 0.2 Ω 0402 link in
+  the 1.8 V feed to the tab, both with Kelvin pads. They exist so P-RAD3
+  can measure island and tab power directly; 0 Ω after Gate 3 if not
+  needed.
+
+**Enable (hardware gate).**
+
+```
+EN_LDO = RADAR_EN ∧ RADAR_ARM ∧ BRANCH_ON        (U116 SN74LVC1G11, V_SYS)
+RADAR_ARM = TPS3808 RESET̅ (U115):  low while MR̅ = RUN_ON_AC is low or V_SYS < 3.0 V,
+                                   high t_D ≥ 1.24 s after both are good
+BRANCH_ON = ¬SHED ∧ RUN_ON_AC                    (existing U90 EN net, reset default = shed)
+```
+
+- **U115 TPS3808G01DBVR** (SBVS050N) [C]:
+  - VDD = V_SYS; SENSE divider for 3.0 V (0.405 V reference;
+    100 kΩ / 15.6 kΩ);
+  - MR̅ = RUN_ON_AC (U66 AND3 output), with a **10 kΩ pull-down** so an
+    open or unpowered RUN_ON_AC holds the radar off (MR̅ has an internal
+    90 kΩ pull-up; U66 fan-out checked at the schematic [verify]);
+  - **C_T 470 nF X7R ±10 %:** t_D = C_T(nF)/175 = 2.69 s nominal,
+    **≥ 1.24 s** worst case (datasheet spread 0.62/1.03/1.44 s at 180 nF,
+    C_T −10 %, bias and temperature −15 % [E]); max 4.75 s;
+  - RESET̅ is open-drain with a 100 kΩ pull-up to V_SYS: RADAR_ARM.
+  - I_DD 2.4 µA typ, 6 µA max.
+- **U116 SN74LVC1G11DBVR** (3-input AND, existing BOM type, row 30) on
+  V_SYS; LDO EN has a 100 kΩ pull-down.
+- **What this enforces in hardware**, independent of firmware:
+  - **first-second lockout:** the island can't be on until ≥ 1.24 s after
+    RUN_ON_AC rises (power-up or AC return), whatever RADAR_EN does;
+  - **AC loss:** off when RUN_ON_AC falls (≤ 63 ms PFB path);
+  - **brownout:** off below V_SYS 3.0 V, then the full hold-off again;
+  - **any LL_SHED** turns the radar off with the UI branch, so a firmware
+    fault can't make the radar cause more than one shed per enable (§4.4).
+- There is **no edge requirement** any more: revision 1's 1G74 latch is
+  removed. RADAR_EN is a level.
+
+**Reset defaults and sequencing.**
+
+| Net | Reset / boot | Level | Notes |
+|---|---|---|---|
+| RADAR_EN (GPIO56) | low, 10 kΩ pull-down | 3.3 V CMOS out | radar off through reset and boot |
+| RUN_ON_AC | low until AC_OK ∧ PF_OK ∧ PFB_OK | 3.3 V (U66) | 10 kΩ pull-down at MR̅ |
+| RADAR_ARM | low (RESET̅ asserted) | open-drain, 100 kΩ up to V_SYS | high ≥ 1.24 s after MR̅ and SENSE good |
+| BRANCH_ON | low (shed) | 3.3 V | existing |
+| EN_LDO | low, 100 kΩ pull-down | 3.3 V | TLV755P V_IH 1.0 V / V_IL 0.3 V |
+| Island 1.8 V | off; 120 Ω active discharge (τ ≈ 1.2 ms with 10 µF) | — | t_STR 550 µs at turn-on |
+| Companion NRST | internal pull-up on the island rail | 1.8 V | POR with the island |
+
+**Off-path behaviour (island off, V_SYS on).**
+- **I²C. U113 TCA9803DGKR** (SCPS267B): VCCA = V_SYS (main bus side),
+  VCCB = island 1.8 V. Below the VCCB UVLO (1.2–1.6 V falling) the A side
+  goes high-Z (§9.3.5) [C], so the main bus sees only its own pull-ups. All
+  pins are back-power protected (§9.3.6) [C], so the 3.3 V bus can't power
+  the island. B side: no external pull-ups (internal current source) [C].
+  - EN is tied to VCCA; isolation relies on the UVLO, not on toggling EN
+    during traffic (TI guidance).
+  - The companion address **0x52** is free (SHT45 0x44, OPT3001 0x45–0x47,
+    FT5426G 0x38); bus ≤ 400 kHz (100 kHz in use).
+  - Alternates TCA9802/9801/9800 (pin-compatible family) [C].
+- **RADAR_WAKE. U114 SN74LVC1T45DBVR**: VCCA = island, VCCB = V_SYS, DIR
+  fixed A → B. If either supply is off, both ports are high-Z (I_off) [C],
+  and the 100 kΩ pull-down holds **165 byte 1 bit 7** at 0.
+  - Firmware ignores bit 7 unless RADAR_EN = 1 **and** the companion's
+    READY register has been read since the latest enable.
+- **SPI** to the A121 stays inside the island (both ends at 1.8 V), so it
+  can't back-feed.
+- **SWD pads** (SWDIO, SWCLK, NRST, BOOT0, island 1.8 V) can back-power the
+  island from a debugger. Service note: connect SWD only with the island
+  powered or with the debugger's target-sense supply.
+- **Hung companion.** Firmware drives RADAR_EN low for ≥ 100 ms: the island
+  discharges, the TCA9803 A side goes high-Z and the bus is released. A
+  stuck-low SDA on the main side recovers with the normal 9-clock sequence.
+
+**RADAR_WAKE latch.** The companion drives RADAR_WAKE high on a wake
+decision and holds it **≥ 40 ms** and until the S31 writes WAKE_ACK over
+I²C; it auto-clears after 2 s if never acked. At the 10 ms status poll,
+40 ms spans ≥ 2 polls even with one missed poll (Q-FW-54's 15 ms gap
+rule), so a wake event can't fall between polls.
+
+**Presence (home/away).** Read over I²C at ≤ 1 Hz (register block:
+PRESENCE, PRESENCE_STICKY, nearest zone, max intra/inter score). The
+presence timescale is seconds, so it needs no line.
+
+**Crystal.** Y110 ECS-240-8-36-RWN-TR, 24 MHz, 8 pF, ECX-2236 package
+**2.5 × 2.0 × 0.5 ± 0.1 mm** (max 0.6), ±15 ppm / ±15 ppm, −40 … 85 °C
+(ECS ECX-2236 datasheet) [C]. Revision 1 gave 2.0 × 1.6; that was wrong.
+The load capacitors follow the A121 DS §6.2 equation at the schematic.
+Alternate YXC X322524MOB4SI (LCSC C70590) [verify load C].
+
+**Companion clocks.** HSI16/MSI with no crystal [A; check the XM125
+schematic at the schematic stage].
+
+**Debug and update.** SWDIO, SWCLK, NRST and BOOT0 on test pads. Field
+update from the S31 over I²C through the STM32 ROM bootloader, entered by a
+software jump from the companion firmware [verify AN2606: I²C bootloader
+pins and address for the L431]. Recovery if the jump image is broken:
+SWD at service (§7 FW-RADAR-UPD).
 
 ### 1.3 GPIO map revision (E map, parts §14.7)
 
 | GPIO / bit | v0.8m-r3 | CR-3 | Dir / pull |
 |---|---|---|---|
 | **GPIO56** | PIR_OUT (in) | **RADAR_EN** (out) | out, **10 k pull-down** (radar off through reset and boot) |
-| **165 byte 1 bit 7** | spare | **RADAR_WAKE** | in via U104, 100 k pull-down |
-| I²C 20/21 | SHT45, OPT3001, FT5426G | + companion 0x52 via U103 | unchanged pull-ups |
+| **165 byte 1 bit 7** | spare | **RADAR_WAKE** | in via U114, 100 k pull-down |
+| I²C 20/21 | SHT45, OPT3001, FT5426G | + companion 0x52 via U113 | unchanged pull-ups |
 | GPIO57 | RECOVERY_BTN | unchanged | |
+| 165 byte 1 bit 5 | H-PFBIO (pending) | unchanged, independent of bit 7 | |
 | Spare GPIO | 0 | **0** | |
 
 No safety line moves. No strap pin is used.
 
 ## 2. Placement and radome (for mechanical, via the lead)
 
-### 2.1 Placement
+### 2.1 Placement and orientation (Q-R7a)
 
-- **The A121 takes over the freed B17 tab at (+31, −46.05)**, front face,
-  radiating +z. This keeps F6 ±31: ALS at −31, SW1 pinhole at −32.
-  - The tab is 12 × 10.5 mm. The A121 (5.5 × 5.2 mm) spans y −48.65 …
-    −43.45, which leaves 1.65 mm to the tab tip.
-  - It sits 31 mm from the SHT45, so it meets the ≥ 25 mm rule (§6 B2).
-- **On the tab:** A121, crystal and decaps on the **back face** under the
-  sensor (HW guideline §3.3) [C].
+- **The A121 takes over the freed B17 tab, centred at (+31, −45.1 ± 0.1)**,
+  front face, radiating +z. F6 ±31 holds: ALS at −31, SW1 pinhole at −32.
+- **Rotation:** the Rx–Tx antenna axis runs along board x, so the 53°
+  **E-plane is vertical** (board y) and the 65° H-plane horizontal. The
+  package's 5.5 mm side lies along y: the A121 spans y −42.35 … −47.85 and
+  x +28.4 … +33.6, leaving 2.45 mm to the tab tip (y −50.3). [C: DS v1.8
+  Table 8 and Fig. 3.1, figure interpretation; **verify** the E-plane axis
+  against Acconeer's radiation-pattern plot or ask Acconeer before
+  layout.]
+- **Aperture with the E-plane vertical** (cr3_radar.out.md §6, at d1 7.90):
+  13.4 mm high at 53° typ, against 14.46 mm inside height (panel pocket
+  y −37.84 to floor −52.3), so the typical −3 dB cone clears. At the 64°
+  E-plane maximum it is 15.4 mm and clips 0.43 / 0.49 mm at the −3 dB edge
+  only. **Accepted; no floor relief cut.** P-RAD1 measures the assembled
+  loss. Width is 15.3 mm at H 65° (18.0 at 78°) and x is clear.
+- It sits about 31 mm from the SHT45 (≥ 25 mm rule, §6 B2).
+- **On the tab:** the A121 on the front face; crystal and decaps on the
+  **back face** under the sensor (HW guideline §3.3) [C].
   - Solid top-layer ground with no thermal reliefs (+1.5 dB) and openings
     ≪ λ inside the footprint.
-  - Ground on every layer under the sensor (also the back shield, §5).
-- **On the main board:** companion MCU, LDO, U103, U104 and gate logic sit
-  **in the F8 zone** (y ≥ −21.05, x ≤ +9). That keeps LDO and MCU heat off
-  the chin.
-  - SPI runs about 40 mm to the tab at **≤ 20 MHz** (the A121 allows 50 MHz)
-    [E].
-  - The F8 placement is a choice, not a rule: the island isn't on the F8
-    heat-source list. See §4.3.
+  - Ground on every layer under and around the sensor (back-path
+    attenuation, §3.3).
+- **Heights** (A121 DS v1.8 Table 15) [C]: Z 0.821 typ / 0.899 max as
+  shipped; seated **0.771–0.899 mm** above the board front face (ball
+  collapse 0.244 ± 0.05, coplanarity 0.08).
+- **Tab-back parts ≤ 0.6 mm** (Y110 ECX-2236 0.6 max; 0402 passives
+  ≤ 0.55) [C], inside mechanical's ≤ 1.0 mm allowance.
+- **On the main board:** companion MCU, LDO, U113–U116 in the **F8 zone**
+  (y ≥ −21.05, x ≤ +9), keeping LDO and MCU heat off the chin. SPI runs
+  about 40 mm to the tab at **≤ 20 MHz** (the A121 allows 50 MHz) [E].
 - **Behind the display: rejected.** The LCD reflector and metal frame, plus
   the ITO and the CTP sensor, block 60 GHz.
 
-### 2.2 Radome window (chin)
+### 2.2 Radome W1F: RF ruling
 
-Datum: board front face z 19.2; A121 top z 20.08; flat chin inner face
-z 28.2, outer face z 29.4 (1.2 mm wall). Distance d1 = 8.12 mm.
+**W1F is accepted** (lead ruling Q-R7, provisional on P-RAD1):
+- flush **λg/2 window 1.48 mm** thick, outer face flush with the chin at
+  z 29.4, inner face z 27.92 (a local 0.28 mm inward pad on the 1.2 mm
+  wall);
+- **d1 = 7.90 mm (7.34–8.43)** from the A121 top to the window inner face
+  (cr3_radar.out.md §6: board front z 19.2, A121 0.821 typ; mechanical
+  ±0.35, board bow ±0.13 [E, IPC limit not retrieved], A121 height
+  +0.078/−0.050). Mechanical's 7.84 (7.31–8.37) used a 0.88 mm A121
+  height; the difference is inside both ranges.
 
-| Option | Window | d1 rule (HW guideline §3.7.2) [C] | Status |
-|---|---|---|---|
-| **W1 (recommended)** | local window λ/2 thick: **1.48 mm at εr 2.8** (1.43–1.51 mm for εr 3.0–2.7); inner face z **27.51** (local 0.69 mm inward boss), outer face **z 28.99** (local 0.41 mm recess) | d1 = 3·λ0/2 = **7.43 mm ± 0.25** | loss ≤ 0.18 dB one-way over 58–63 GHz at tanδ 0.01 [radar_calc, E] |
-| W2 | keep the 1.2 mm wall, locally thinned to 0.65 mm so the inner face is at z 28.75 | d1 = 7·λ0/4 = **8.67 mm ± 0.5** | the flat chin as-is has d1 = 8.12: **0.05 mm outside** the ±0.5 band, so stack-up fails it |
-| W0 | flat chin unchanged | — | not compliant with the guideline; bench only as a control |
+**Why d1 outside the guideline band is acceptable.** The guideline places
+the radome at 3λ0/2 (7.43 mm) or 7λ0/4 (8.67 mm) so that the radome
+reflection returns in a known phase. Over 57–64 GHz the round-trip phase
+at 7.90 mm moves by about 133°, and the d1 tolerance alone spans about
+158°, so **no buildable d1 holds the guideline phase across the band**.
+Instead the window is made reflection-poor (half-wave) and the budget
+takes the **worst phase**:
 
-All options:
-- clear aperture ≥ **Ø 15 mm** on the A121 axis (HPBW 65° H-plane [C]:
-  7.4·tan 32.5° + 2.75 ≈ 7.5 mm radius), inside the 19.4 mm chin band;
-- **no paint, metallic pigment, label, IMD or texture** in the aperture;
-- material εr and tanδ at 60 GHz stated by mechanical (FR-PC tanδ
-  0.01–0.03 [E]);
-- FDM voids shift λ/2 by up to +0.07 mm (radar_calc Looyenga table), so
-  printed coupons are measured (P-RAD1).
+- worst one-way loss = slab loss (−20 log|T|) + standing-wave term
+  20 log(1 + |Γ_r|), with the sensor side taken as a full reflector;
+- swept over t 1.43–1.53 mm, εr 2.7–3.0, tanδ ≤ 0.03, 57–64 GHz
+  (cr3_radar.out.md §6, lossy complex slab);
+- result **L_R = 4.9 dB two-way** worst (nominal t 1.48, εr 2.8, tanδ 0.01:
+  2.0 dB). Revision 1 used 1.0 dB; L_R now carries into the front/back
+  budget (§3.3) and is the P-RAD1 limit.
+
+Worst corners are εr 3.0 at t 1.53 (|Γ_r|² −13 dB) and tanδ 0.03. Black
+carbon-pigmented PC FR may have higher loss at 60 GHz [E, unknown]: that is
+a **P-RAD1 risk**, measured on coupons (§8). Fallbacks if P-RAD1 fails:
+W1 insert (flat disc in a stepped seat, measure and trim on the two
+prototypes), then a natural or white PC insert.
+
+**All windows:**
+- clear aperture ≥ 15.5 (x) × 13.3 (y) mm, centred on (+31, −45.1);
+- **no paint, metallic pigment, label, IMD or texture** in the aperture,
+  and no marking or logo in a Ø18 mm zone round (+31, −45.1);
+- FDM voids shift λ/2 by up to +0.07 mm (radar_calc Looyenga table); the
+  coupons bracket it.
+
+### 2.3 Back absorber (MISC31)
+
+| Item | Pick |
+|---|---|
+| **ABS-P** (required), plate pocket ≤ 2.0 mm | **Laird Eccosorb JCS-Next, 1.5 mm, -SA (PSA)**: ≤ 1.76 mm with +10 % tolerance and the 0.11 mm PSA, inside the 2.0 mm pocket; ≥ 11.6 mm air to the tab back |
+| ABS-T (optional), tab back ≤ 3.0 mm | JCS-Next 1.0 mm on the tab back, with a non-conductive face (0.05 mm polyimide film) or a keep-off from the pads: parts 0.6 + 1.21 = 1.81 mm ≤ 3.0. Fitted only if P-RAD2 needs it |
+| Material data (EM-ENXL-DS-10052022) [C] | black; 30–90+ GHz; about 150 dB/cm at 60 GHz (graph read; Laird notes this is not insertion loss); **−70 … 177 °C**; **UL 94 V-0 "(pending)"** in the datasheet; thickness 0.25–3.0 mm ±10 %; PSA SS6M 0.0045"; 305 × 305 mm sheets |
+| Open | UL file number [verify; if V-0 isn't granted, see fallbacks]; conductivity (JCS-Next is dielectrically loaded; classic JCS is conductive, hence the ABS-T keep-off); ordering code and price by Laird quote [verify] |
+| Fallbacks | Eccosorb MMI (UL 94 V-1, −55 … 165 °C, ≥ 35 GHz, 0.5 / 1 mm); Laird 5G HiF1 (165 °C, UL pending) |
+
+The enclosure's prototype V-0 disclosure (mechanical §14.15) is unchanged
+by a V-0 absorber; a V-1 fallback needs mechanical's and the lead's
+acceptance.
+
+### 2.4 Mechanical handoff (envelope)
+
+| Item | Value |
+|---|---|
+| A121 centre | (+31, −45.1 ± 0.1), 53° E-plane along y |
+| A121 seated height | 0.771–0.899 mm above board front face (z 19.2) |
+| Tab-back parts | ≤ 0.6 mm |
+| W1F | t 1.48 (P-RAD1 sets it), outer face flush z 29.4, inner face z 27.92, aperture ≥ 15.5 × 13.3 |
+| d1 | 7.90 (7.34–8.43) electronics stack; mechanical measures boss tip to window inner face; electronics' share is A121 height + bow |
+| Keep-outs | no marking/texture in Ø18 round (+31, −45.1); no back-plate openings behind the chin |
+| ABS-P | L-shaped pocket per mechanical §2, ≤ 2.0 mm, JCS-Next 1.5 mm -SA |
+| ABS-T | optional, ≤ 3.0 mm on the tab back, insulated face |
 
 Mechanical owns the geometry; these are requirements.
 
@@ -158,263 +293,416 @@ Mechanical owns the geometry; these are requirements.
 
 ### 3.1 What the A121 can and can't do
 
-- One TX and one RX folded dipole, with **HPBW 53° (E) / 65° (H) on the
-  front side** (DS v1.8 Table 8, simulation) [C]. It measures amplitude and
-  phase per range bin, with a distance std of 2.7–3.5 mm (profiles 1–2) [C].
+- One TX and one RX antenna, with **HPBW 53° (E) / 65° (H) on the front
+  side** (DS v1.8 Table 8, simulation) [C]. It measures amplitude and phase
+  per range bin, with a distance std of 2.7–3.5 mm (profiles 1–2) [C].
 - **It has no angle of arrival.** It can't tell front from back by
   direction. Front/back discrimination must come from:
-  1. back-path attenuation (antenna pattern, ground planes, back shield and
-     the wall itself);
-  2. range gating;
-  3. approach velocity (range rate) and dwell.
-- Smart presence (ref app UG a121-v1.14.0) [C] gives:
-  - detection zones;
-  - intra-frame (fast motion) and inter-frame (slow, 0.2 Hz cutoff ≈
-    breathing) scores per zone;
-  - a wake-up config that switches to a nominal config on detection;
-  - per-zone outputs and a presence distance.
-- The LP Wakeup preset range is **not published** [verify on XE125].
+  1. back-path attenuation (antenna pattern, ground planes, back absorber
+     and the wall itself);
+  2. range gating.
+
+  Approach velocity and dwell are **not** a direction substitute: an
+  identical trajectory behind the wall produces the same range history.
+- Smart presence (ref app UG a121-v1.14.0) [C] gives detection zones,
+  intra-frame (fast motion) and inter-frame (slow, 0.2 Hz cutoff ≈
+  breathing) scores per zone, a wake-up config that switches to a nominal
+  config on detection, and per-zone outputs with a presence distance.
+- Presets used (UG Table 2) [C]: **Medium** wake-up 1.5–2.5 m at 2 Hz,
+  nominal 0.3–2.5 m at 12 Hz; **Long** wake-up 3–5 m at 2 Hz, nominal
+  2–5 m at 12 Hz. The LP Wakeup preset range is **not published**, so the
+  schedule doesn't rely on it [verify on XE125, F-RAD].
 
 ### 3.2 PRESENCE (home / away): maximum sensitivity
 
 | Item | Spec | Basis |
 |---|---|---|
-| Range | 0.3 … ≥ 5 m (Long preset class, profile 5); extend toward 7 m if bench shows it | Long preset 2–5 m nominal [C]; ≥ 5 m [E] |
+| Range | 0.3 … ≥ 5 m (Long preset, profile 5); extend toward 7 m if bench shows it | Long preset 2–5 m [C]; ≥ 5 m [E] |
 | Moving person | intra score, any zone | [C] |
 | Still person (seated, asleep) | inter score (breathing band), presence timeout ≥ 3 s internal; published hold below | [C] |
 | Through-wall and pets | **counted as presence** (Stefan) | — |
 | Thresholds | lowest that stays clear in an empty room at the site; set by an install-time empty-room calibration (HA away + doors locked, 10 min) | [E] |
 | Output | I²C PRESENCE + nearest zone, read ≤ 1 Hz; published to HA as `occupancy` with a hold (default 10 min off-delay, user setting) | firmware #5 |
-| Schedule | dark: Long wake-up class sweep continuously plus Long nominal confirm bursts at 2 % duty; awake: the sweep at half rate | §4 |
+| Schedule | DARK: Long wake-up sweep 2 Hz continuously, Long nominal confirm bursts ≤ 1 % of time; AWAKE: one Medium nominal frame per second, A121 hibernated between | §4.1 |
 
-"As sensitive as possible" is bounded by two limits:
-- the awake 5.2 mW design-point-A budget;
-- the chin-tab heat limit (§4.3).
-
-Continuous Long nominal (72.8 mA, 0.255 W) would fit the line VA, but it
-is **not proposed**: it puts about 130 mW on a tab 31 mm from the
-temperature sensor.
+Continuous Long nominal (72.8 mA) is **not proposed**: about 130 mW on a
+tab 31 mm from the temperature sensor.
 
 ### 3.3 WAKE (screen): only in front, ≤ about 1.5 m
 
-All of these must hold within one decision (target latency ≤ 0.5 s from
-entering 1.5 m):
-1. **Range window 0.4 … 1.5 m.** Targets nearer than 0.4 m are excluded:
-   that covers someone leaning on the far side of the wall, and touch wakes
-   anyway. Short preset class, profile 1–2.
-2. **Approach.** The nearest active zone has moved inward by ≥ 0.3 m over
-   ≤ 2 s, with range rate ≤ −0.2 m/s [E]. Alternatively, a still target
-   holds in the window for ≥ 1.5 s, for the "walked up and stopped" case.
-3. **Amplitude.** The intra score in that zone must be at or above the
-   **wake threshold**. That threshold is set ≥ 6 dB above the response of
-   the worst in-window back target after back-path loss (budget below).
+All of these must hold within one decision:
+1. **Range window 0.4 … 1.5 m.** Nearer than 0.4 m is excluded: that covers
+   someone leaning on the far side of the wall, and touch wakes anyway.
+   Medium preset (wake-up watch 1.5–2.5 m, then nominal 0.3–2.5 m).
+2. **Approach or dwell.** Approach: the nearest active zone moves inward by
+   ≥ 0.3 m over ≤ 2 s with range rate ≤ −0.2 m/s [E]. Dwell: a target holds
+   in the window for ≥ 1.5 s ("walked up and stopped"). These are UX
+   filters, not direction tests.
+3. **Amplitude.** The intra score in that zone is at or above the **wake
+   threshold**, set ≥ 6 dB above the response of the worst in-window back
+   target after back-path loss (budget below).
 4. **Not common mode.** Fewer than 50 % of the zones are active in the same
    frame (vibration rejection, §3.4).
 5. UX rules still apply: at most one approach-GLANCE per 60 s, and no
    approach wake at night except for alerts (ux-direction §3.3/§3.5).
 
-**Front/back budget** (cr3_radar.out.md §3; radar equation SNR ∝ 1/R⁴,
-HW guideline §3.1 [C]):
+**Front/back budget** (cr3_radar.out.md §7; SNR ∝ 1/R⁴, HW guideline §3.1
+[C]):
 
-- A back target at 0.4 m is **23.0 dB** stronger than a front target at
-  1.5 m. Add the 1.0 dB two-way radome loss and a 6 dB margin, and the back
-  path must lose **30.0 dB two-way**.
-- A stud wall gives 9.8–26.3 dB two-way [E]. With the thinnest wall, the
-  board and back shield must give **≥ 20.2 dB two-way (10.1 dB one-way)
-  front-to-back** (CR3-FB-DB).
-- With a 0.3 m window minimum it would be 25.2 dB; with 0.2 m, 32.2 dB.
-- Acconeer doesn't publish front-to-back for a small tab, so it is
-  **unverified**. It is measured as P-RAD2.
+| Term | dB two-way |
+|---|---|
+| Geometry 40 log10(1.5/0.4): back target at the window minimum vs front at the edge | 23.0 |
+| Front radome loss L_R (§2.2) | 4.9 |
+| Target-strength allowance: rear person stronger than the front one [E] | 3.0 |
+| Decision margin [E] | 6.0 |
+| **No wall** (open doorway, glass, half-wall) | **≥ 36.9 dB two-way** |
+| Characterised stud wall (verified ≥ 9.8 dB at P-RAD2) | −9.8 |
+| **With wall** | **≥ 27.1 dB two-way** |
 
-**Back-path measures:**
-- ground on every layer under and around the A121 on the tab;
-- **back shield MISC21:** a 60 GHz absorber sheet (or a grounded metal
-  foil) on the back of the tab and the inside of the back plate behind the
-  chin [E; MPN at Gate 2b]. It cuts diffraction round the tab edges and the
-  back-plate multipath;
-- no openings in the back plate behind the chin.
+- Both are **separate P-RAD2 limits** on the installed assembly (board,
+  ABS-P, back plate). Acconeer doesn't publish front-to-back for a small
+  tab, so both are **unverified**. **No front-only wake claim is made
+  until P-RAD2 passes.**
+- The no-wall limit (about 18 dB one-way) is likely hard for a bare tab
+  plus absorber [E]. If P-RAD2 can't meet either limit, electronics raises
+  it to the lead (Q-R10) with the options, rather than substituting
+  approach/dwell:
+  - raise the window minimum: 0.5 m needs 33.0 / 23.2 dB (no wall / wall),
+    0.7 m needs 27.1 / 17.3 dB;
+  - add ABS-T;
+  - accept that wake can come from behind an open doorway or glass.
 
-**If P-RAD2 falls short:**
-- raise the window minimum to 0.5 m (16.3 dB needed);
-- or require approach plus dwell, i.e. rules 2 and 3 together and never
-  dwell alone.
-
-Range rate alone does **not** reject someone walking toward the wall from
-behind, so the attenuation budget stays a requirement.
+**Back-path measures:** ground on every layer under and around the A121;
+ABS-P (and optional ABS-T, §2.3); no openings in the back plate behind the
+chin.
 
 ### 3.4 False-trigger mitigations (Stefan's list)
 
 | Source | Affects | Mitigation |
 |---|---|---|
-| Through-wall motion | WAKE only (PRESENCE counts it) | §3.3 range window, back-path budget, approach rule; P-RAD2 |
+| Through-wall motion | WAKE only (PRESENCE counts it) | §3.3 range window and back-path budget; P-RAD2 |
 | HVAC airflow (curtains, blinds, plants) | both | range gating: a per-zone mask learned in the empty-room calibration (zones with persistent motion while unoccupied are excluded for WAKE and raised in threshold for PRESENCE); curtains sit at fixed ranges, so the mask is static; re-learned on demand |
 | Own vibration (door slam, HVAC duct thump into the wall) | both | the whole scene moves at once: reject frames where ≥ 50 % of zones trip together; inter-frame filter time constant ≥ 1 s; the device has no motor or relay (SSR outputs) [A: no buzzer, check UX] |
-| Pets | PRESENCE: counted (Stefan); WAKE: a pet within 1.5 m approaching may wake the screen (accepted, rate-limited by the 60 s rule) [ask Stefan] | — |
-| Ceiling fans | none at either site (Stefan) | no mitigation needed; masked by calibration if one is added |
+| Pets | PRESENCE: counted (Stefan); WAKE: a pet approaching within 1.5 m may wake the screen (rate-limited by the 60 s rule) | Q-R6 |
+| Ceiling fans | none at either site (Stefan) | masked by calibration if one is added |
 
 ## 4. Power
 
-### 4.1 Average by state (cr3_radar.out.md §1; Table 6 currents include the XM125 MCU [C]; duties [E])
+### 4.1 Realisable schedule and state power (cr3_radar.out.md §1)
 
-| State | Radar average | Limit | Margin |
-|---|---|---|---|
-| DARK | **14.97 mW** (4.276 mA) | dark headroom with charger 366 mW; REST contingency 377 mW | 351 mW |
-| AWAKE | **3.68 mW** (1.050 mA) | design point A awake budget 5.2 mW | 1.52 mW |
-| LP Wakeup nominal (lead's example) | 2.52 mW | 5.2 mW | 2.68 mW |
-| Fault: peak sustained (88 mA) | **0.308 W** | REST contingency 377 mW | 69 mW; line ≤ 3.25 VA holds. It consumes design point A's +1.6 J surplus while awake, so firmware FW-RADAR-AVG checks it (not a safety path) |
+The companion runs one A121 configuration per frame and **interleaves**
+PRESENCE (P) and WAKE (W) frames; it never runs two presets at once.
+Charge per frame is bounded by the Table 6 average current divided by the
+Table 2 frame rate (smart presence UG) [C], with **I_base = 0**: each frame
+is charged a full measured period of its own deep-sleep idle. A schedule
+that runs each configuration no faster than its Table 2 rate is therefore
+over-counted, never under-counted. Table 6 includes the XM125's MCU, which
+covers the companion. Each configuration change adds a 2 ms sensor
+prepare at the 88 mA peak [E].
 
-The PIR removal credit is 6.6 µW, which is negligible.
-
-### 4.2 Peak, L5, first second, AC fail, DU6
-
-| Item | Rule | Result |
+| State | Frames | mA |
 |---|---|---|
-| Peak 88 mA (A121 MEASURE 78 mA [C] + MCU 10 mA [E]) | L5 degraded no-shed margin 10.4 mA | exceeds, so **radar OFF in L5 sessions** (FW-RADAR-L5). A firmware fault there leads to LL_SHED, which is the safe hardware response |
-| First second | hardware: Q held clear by RUN_ON_AC; firmware gives the RADAR_EN edge only after ≥ 1 s | off |
-| AC fail | hardware off at RUN_ON_AC low (≤ 63 ms PFB path) | exposure ≤ **19.6 mJ**, bulk only (VBUCK is upstream of the TPS61094), no cell debit; **adds to the 84 mJ UI pre-MODE objective → 103.6 mJ: reviewer to rule** |
-| Degraded sessions (any non-normal HU state) | firmware RADAR_EN low | off |
-| DU6 reserve | the store isn't used | **0 J impact** |
+| DARK | P sweep: Long wake-up 2 Hz (1.050 mC/frame) | 2.100 |
+| | W watch: Medium wake-up 2 Hz (0.350 mC/frame) | 0.700 |
+| | W track after a wake-up hit: Medium nominal 12 Hz, 10 % of time [E] | 0.530 |
+| | P confirm: Long nominal 12 Hz, 1 % of time [E] | 0.728 |
+| | config switches ≤ 4/s × 2 ms × 88 mA [E] | 0.704 |
+| | static: LDO I_Q, TPS3808, TCA9803, LVC1T45, LVC1G11 (bound) [E] | 0.100 |
+| AWAKE | one Medium nominal frame/s + hibernate exit/enter 3 ms at peak [E] | 0.706 |
+| | A121 hibernate 11 µA [C] + companion Stop 2 20 µA [E] + static | 0.131 |
 
-### 4.3 Heat on the chin tab
+| State | Island power at VBUCK 3.533 V | Limit | Margin |
+|---|---|---|---|
+| DARK | **17.18 mW** (4.862 mA) | dark headroom with charger at max 366 mW | 349 mW |
+| AWAKE | **2.96 mW** (0.837 mA) | design point A awake budget 5.2 mW | 2.24 mW |
+| DARK tab (all island current at 1.8 V, companion included) | **8.57 mW** | ruled tab cap 10 mW (Q-R3) | 1.43 mW |
 
-- Worst average tab dissipation in DARK is about **7.7 mW**, if all of the
-  4.276 mA is at 1.8 V on the tab [E]. The LDO drop (≈ 7.1 mW) and the MCU
-  are in the F8 zone.
-- **Proposed cap: ≤ 10 mW average on the B17 tab** [E]. Measured under TH2
-  as TH-RAD (the SHT45 offset with the radar on versus off).
-- The F8 list doesn't define a heat-source threshold. Ruling needed (Q-R3).
+The awake schedule doesn't need WAKE detection: the screen-awake session
+is itself occupancy. The PIR removal credit is 6.6 µW, which is
+negligible. Firmware checks the companion's self-reported duty
+(FW-RADAR-AVG); the schedule numbers are P-RAD3 limits.
 
-## 5. BOM, cost and stock (cr3_radar.out.md §4)
+### 4.2 Peak and the sliding 200 ms VA window
+
+- **Peak 88.0 mA** = A121 MEASURE 78.1 mA typ (DS v1.8 Table 7; no max
+  published) + STM32L431 9.6 mA max at 80 MHz, 55 °C (DS11453 Rev 3
+  Table 26) + 0.3 mA peripherals [E] → **0.311 W** at 3.533 V. LDO soft
+  start (10 µF × 1.8 V / 550 µs ≈ 33 mA) is inside that.
+- **Window bound, schedule-independent:** any 200 ms window's radar energy
+  is ≤ peak × 0.2 s, so its window average is ≤ 0.311 W.
+- REST max 0.855 W + 0.311 W = **1.166 W ≤ 1.232 W** (contingency set
+  point; also below 1.30 W). The non-throttled load stays under the set
+  point in every window, so the throttle holds the total at the set point
+  by starving only the UI branch, and the line cap (≤ 3.25 VA, 3.176 VA
+  modelled) is unchanged.
+- **Loop latency:** a step the throttle hasn't yet absorbed adds
+  ΔP × t_loop / 0.2 s to one window. Against the 0.074 VA margin
+  (29.6 mW at 2.5 VA/W) the throttle must settle within **t_loop ≤ 19 ms**
+  of a radar step. Radar steps (≤ 88 mA) are smaller than the S31 TX steps
+  (≤ 340 mA) the model already carries; P-CAP4 measures it with the radar
+  schedule running.
+
+### 4.3 First second and short dropouts
+
+- The radar at peak would add 0.78 VA (2.5 VA/W) that the first-second
+  envelope doesn't carry, so it is held off in **hardware**: RADAR_ARM
+  stays low for **≥ 1.24 s** after RUN_ON_AC rises, and BRANCH_ON is low
+  (shed) out of reset. Firmware also waits 1 s (FW-RADAR-EN), but the
+  hardware credit doesn't depend on it.
+  - Firmware failure case (RADAR_EN high at once): still off until
+    RADAR_ARM, so no first-second VA impact.
+  - Hardware failure case (C_T open → t_D ≈ 0): firmware's 1 s wait still
+    holds; this is a single fault, so the 17 VA single-fault envelope
+    applies and the bound below covers it.
+- **Dropouts shorter than the RUN_ON_AC drop (< 63 ms)** can leave the
+  radar running into the return. Bound: the worst modelled dropout return
+  (14.23 VA; single fault 15.11 VA, firstsec.out.md) + 0.78 VA =
+  **15.01 VA ≤ 16** (15.89 ≤ 17 single fault). firstsec.py doesn't model
+  sub-300 ms dropouts; it must add them with the radar load at the apply
+  commit (Q-R11).
+
+### 4.4 L5 entry and DU6
+
+- **Radar OFF in L5 sessions.** The 88 mA peak exceeds the 10.4 mA L5
+  no-shed margin, so the radar is **quiescent before L5 entry**, not just
+  during it:
+  - **while awake:** firmware drops RADAR_EN when CH13 ≤ **V_RL = 1.16 V**
+    (V_RES + 0.10 V), reading CH13 at least every 100 ms while the radar
+    is on. From 1.16 V to V_RES is 2.08 J of store energy (C_eff 18.7 F
+    from DU6); at ≤ 2 W store discharge [E] that takes ≥ **1.04 s**,
+    against ≤ 123 ms to detect and drop. So the island is off before any
+    DU1 crossing.
+  - **at wake with CH13 ≤ V_RL:** RADAR_EN goes low before U90 is enabled,
+    so the radar contributes only off-state leakage (≤ 30 µA bound) to the
+    10.4 mA margin before DU1/DU5.
+- **Fault path:** EN_LDO includes BRANCH_ON, so any LL_SHED turns the
+  island off. A firmware fault that leaves the radar on into L5 can cause
+  **at most one** radar-caused LL_SHED per enable; FW-RADAR-L5 forbids a
+  re-enable in the session. P-QB4 adds this case.
+- **DU6:** nominal direct debit **0 J** (the island is on VBUCK and off
+  before L5). The fault/transition case is ≤ 1 radar-caused LL_SHED per
+  session, counted inside DU6's existing shed budget (7 worst-case / 17
+  clean-recovery). After that shed the radar is off, so DU8 retries carry
+  no radar term.
+
+### 4.5 AC fail
+
+The radar is on VBUCK, upstream of the TPS61094, so AC-fail exposure is
+bulk energy, not a direct cell debit; it advances the hand-over.
+
+| Path | Radar exposure | With the 84 mJ pre-MODE objective | vs 103.6 mJ allowance |
+|---|---|---|---|
+| **Firmware drop (operative, FW-RADAR-ACF):** RADAR_EN low ≤ 22 ms after AC_FAIL + 1 ms turn-off | **7.15 mJ** | 91.2 mJ | ok, +12.4 mJ |
+| Hardware only (firmware fault), PFB/ACS-stuck 63 ms, no turn-off tail | 19.59 mJ | 103.59 mJ | ok, +0.01 mJ |
+| Hardware only, 63 ms + 1 ms P-RAD4 turn-off allowance | **19.90 mJ** | 103.90 mJ | **over by 0.30 mJ** |
+
+- The firmware drop is the operative requirement (Q-R5 ruling) and P-RAD4
+  tests it. The RUN_ON_AC hardware path stays as the independent backstop.
+- TI doesn't specify the TLV755P turn-off time, so the 1 ms tail can't be
+  credited away. The hardware-only path is **0.30 mJ over** the 103.6 mJ
+  allowance (≈ +0.002 pp reserve), and only under a firmware fault plus
+  the PFB/ACS-stuck loss. **Ruling needed (Q-R9).** The radar's total
+  reserve impact on that path is ≤ 0.12 pp.
+- Bench waveforms (P-RAD4, P-QB4) remain the downstream evidence.
+
+### 4.6 Degraded sessions
+
+Firmware holds RADAR_EN low in any non-normal HU state and in L5. This is a
+firmware obligation, not a hardware term.
+
+## 5. BOM, cost and stock (cr3_radar.out.md §8)
 
 | Ref | Part | Price @1 / @10 / @100 | Stock (date) | Alternate |
 |---|---|---|---|---|
-| U100 | **Acconeer A121-001-T&R** | 15.66 / 11.66 / 9.70 (Mouser) | Mouser 24,427; Digi-Key 16,151; LCSC C5828704 237 (2026-12-13) | none (single source; deep stock) |
-| U101 | **ST STM32L431CBU6** UFQFPN48 | 6.37 / 5.16 / 4.21 (Newark) | Newark 24,774; Avnet 1,544; LCSC C915967 39 (2026-12-13) | STM32L431CBT6 LQFP48 (LCSC C277951 1,215; Newark/TME 0) on a **second footprint** if CBU6 thins |
-| U102 | TI TLV75518PDBVR | 0.54 / 0.373 / 0.29 (Mouser) | Mouser 7,122; LCSC C2877863 1,779 | TLV75518PDBVR is multi-stocked |
-| U103 | TI TCA9803DGKR | 1.29 / 0.938 / 0.751 (Digi-Key) | Digi-Key 5,427; Mouser 238; LCSC 315 | **TCA9802DGKR** (same pinout; Mouser 8,364, Digi-Key 3,112; 2026-12-13) |
-| U104 | TI SN74LVC1T45DBVR | 0.082 / 0.082 / 0.066 (LCSC C7843) | 175k | — |
-| U105 / U106 | SN74LVC1G74DCUR / SN74LVC1G08DBVR | existing BOM types | — | existing |
-| Y100 | ECS-240-8-36-RWN-TR 24 MHz 8 pF | 0.530 / 0.421 / 0.381 (Mouser) | Mouser 1,654; Verical 16,000 | YXC X322524MOB4SI (LCSC C70590, 273k) [verify load C] |
-| MISC20 | ~22 passives | 0.60 / 0.40 / 0.25 [E] | — | — |
-| MISC21 | 60 GHz absorber / back shield | 1.00 / 0.80 / 0.50 [E] | MPN at Gate 2b | — |
-| **removed** U36 | EKMB1207112 PIR | −19.34 / −19.34 / −12.69 | — | **no footprint, no fallback** (EKMB1107112 dropped) |
+| U110 | **Acconeer A121-001-T&R** | 15.66 / 11.66 / 9.70 (Mouser) | Mouser 24,427; Digi-Key 16,151; LCSC C5828704 237 (2026-12-13) | none (single source; deep stock) |
+| U111 | **ST STM32L431CBU6** UFQFPN48 | 6.37 / 5.16 / 4.21 (Newark) | Newark 24,774; Avnet 1,544; LCSC C915967 39 (2026-12-13) | STM32L431CBT6 LQFP48 (LCSC C277951 1,215) on a **second footprint** if CBU6 thins |
+| U112 | TI TLV75518PDBVR | 0.54 / 0.373 / 0.29 (Mouser) | Mouser 7,122; LCSC C2877863 1,779 | multi-stocked |
+| U113 | TI TCA9803DGKR | 1.29 / 0.938 / 0.751 (Digi-Key) | Digi-Key 5,427; Mouser 238; LCSC 315 | **TCA9802DGKR** (same pinout; Mouser 8,364, Digi-Key 3,112; 2026-12-13) |
+| U114 | TI SN74LVC1T45DBVR | 0.082 / 0.082 / 0.066 (LCSC C7843) | 175k | — |
+| U115 | TI TPS3808G01DBVR | 2.35 / 1.74 / 1.25 (Mouser) | Mouser 16,212 (Octopart 2026-12-13) [verify price breaks] | TPS3808G01DBVT (same part, 250 reel) [verify stock] |
+| U116 | SN74LVC1G11DBVR | existing BOM line 30, qty 9 → 10 | — | existing |
+| Y110 | ECS-240-8-36-RWN-TR 24 MHz 8 pF | 0.530 / 0.421 / 0.381 (Mouser) | Mouser 1,654; Verical 16,000 | YXC X322524MOB4SI (LCSC C70590, 273k) [verify load C] |
+| R117, R118 | 0.5 Ω / 0.2 Ω 0402 sense links | in MISC30 | — | — |
+| MISC30 | ~24 passives (decaps, C_T 470 nF, pulls, links) | — / 0.40 / 0.25 [E] | — | — |
+| MISC31 | Laird Eccosorb JCS-Next 1.5 mm -SA, die-cut (ABS-P) | — / 2.00 / 1.00 [E] | ordering code and price by quote | Eccosorb MMI |
+| **removed** U36 | EKMB1207112 PIR | −19.34 (p10) / −12.69 (p100) | — | **no footprint, no fallback** (EKMB1107112 dropped) |
 | **removed** | option S 1.25 mm TO-5 spacer | 0 (not costed) | — | — |
 
-**Delta per unit, variant E** (attrition 5 %, 7 new extended parts at $3
-per order, +179 SMT joints, −3 THT joints):
+**Cost, same estimator as the frozen BOM.** cr3_radar.py imports
+`hardware/bom/tools/bom_totals.py` and runs its own code path on a patched
+copy of bom-v0.csv (variant E): U36 removed; nine rows added; U116 added
+to the existing SN74LVC1G11 line; SMT joints 660 → 842; THT 30 → 27;
+unique extended parts 84 → 90. That means p10 × 1.15 on the 2-board
+minimum at qty 1/2 and p10/p100 × 1.05 at qty 10/100, exactly as the
+frozen totals. The script self-checks the baseline against a171309.
 
-| Qty | Delta | Baseline all-in (bom_totals on a171309) | New all-in |
+| Qty | Baseline all-in (a171309) | CR-3 all-in | Delta / unit |
 |---|---|---|---|
-| 1 | **+$28.76** | $1020.86 | **$1049.62** |
-| 2 | **+$18.26** | $603.19 | **$621.45** |
-| 10 | **+$3.31** | $394.03 | **$397.34** |
-| 100 | **+$4.45** | $295.39 | **$299.84** |
+| 1 | 1020.86 | 1047.59 | **+26.74** |
+| 2 | 603.19 | 616.56 | **+13.37** |
+| 10 | 394.03 | 399.84 | **+5.81** |
+| 100 | 295.39 | 301.41 | **+6.02** |
 
-The radar's parts cost is about the same as the PIR it replaces. The qty-1
-and qty-2 deltas are mostly per-order extended-part fees. This doesn't
-change the standing qty-2 gap to Stefan's $500 target (parts §14.8). These
-are a model, not a quote.
+**Separate budget scenario (not in the totals):** the absorber has no
+published price. If it can only be bought as a 305 × 305 mm sheet at about
+$250 [E] per build, the deltas become +276.74 / +138.37 / +30.81 / +8.52.
 
-The bench kit **XE125 (≈ $121)** is not in the unit cost and needs Stefan's
-approval (Q-R1).
+- The qty-1 and qty-2 deltas are mostly per-order extended-part fees and
+  the 2-board minimum.
+- This doesn't change the standing qty-2 gap to Stefan's $500 target
+  (parts §14.8). These are a model, not a quote.
+- **Dated distributor snapshots are not procurement approval.** Before any
+  order: authorised-source check on the date of order, the Laird quote,
+  the RSS licence (Q-R2), and the companion build and update-recovery
+  gates (§7).
+- The bench kit **XE125 (≈ $121)** is not in the unit cost and needs
+  Stefan's approval (Q-R1).
 
-## 6. Certification
+## 6. Regulatory: gate H-RAD-REG (before any RF operation)
 
-- **FCC:** the A121 holds a *limited* single-modular grant, **FCC ID
-  2AQ6KA1201** (§15.255(c)(3)), and **IC 24388-A121** (DS v1.8 §9) [C].
-  The grant is kept only if:
-  - the host follows Acconeer's integration conditions and the reference
-    layout;
-  - the host label reads "Contains FCC ID: 2AQ6KA1201" / "Contains IC:
-    24388-A121";
-  - the integrator does limited transmitter verification, including
-    radiated spurious emissions;
-  - any lens or radome has the same or lower EIRP ("any changes could
-    invalidate").
+- **The A121's grant doesn't cover our boards.** FCC ID **2AQ6KA1201** /
+  IC **24388-A121** (DS v1.8 §9) [C] is a limited modular grant for the
+  tested XS121 configuration (with or without the LH113 lens). It calls for
+  evaluation of variations and restricts simultaneous transmission except
+  under the multi-transmitter procedures. Our chin tab, ground layout,
+  absorber and W1F radome are variations. Lower EIRP or a host label
+  alone is **not** authorisation. Coverage is not inferred from that
+  grant, nor from the XM125's.
+- **Gate H-RAD-REG:** before **any** RF operation of our own boards
+  (powered bench, prototype or installed), the project needs:
+  1. a **qualified FCC/ISED applicability determination** (a test lab or
+     regulatory consultant, not an AI review) for the chip-down host,
+     including co-location with the S31's Wi-Fi, BLE and 802.15.4;
+  2. an **authorised test path**, for example an FCC Part 5 experimental
+     licence, operation inside a lab's authorisation, or certification of
+     the host, plus the ISED equivalent at Sun Peaks;
+  3. a record of what the determination permits, and for which hardware
+     revision.
 
-  A chip-down layout that departs from the guideline (tab ground, radome)
-  risks losing modular status. The fallback is a full §15.255 / RSS-210
-  certification (cost and lead time **unknown**, Q-R4).
-- **Co-location:** the A121 transmits at the same time as the S31's Wi-Fi,
-  BLE and 802.15.4. The grant requires an evaluation under the FCC
-  multi-transmitter procedures (KDB 447498 / 996369 class) and the ISED
-  20 cm RF-exposure statement [C]. The S31 module grant has its own
-  co-location limits [verify the S31 grant notes].
-- **EU:** ETSI RED 3.1(b)/3.2 applies to the host product; Japan MIC is
-  per DS [C].
-- **Host:** Part 15B / ICES-003 unintentional emissions as before; the
-  companion MCU and 24 MHz crystal add to the scan.
-- No certification is claimed here; this is applicability only.
+  This gate is separate from, and earlier than, any sale decision. Host
+  labelling ("Contains FCC ID …") is **conditional** on that determination.
+- **Firmware:** RADAR_EN is compiled out (**FW-RADAR-REG**) until the gate
+  closes; the board then behaves as radar-absent (RADAR_EN low, bit 7
+  ignored).
+- **XE125:** a separately authorised Acconeer product. Feasibility work on
+  it (if Q-R1 is approved) is kept separate from chip-down acceptance, and
+  runs only as authorised for that product.
+- **EU:** RED 3.1(b)/3.2 applies to the host product; Japan MIC is per DS
+  [C]. **Host:** Part 15B / ICES-003 unintentional emissions as before; the
+  companion and 24 MHz crystal add to the scan.
+- No certification or authorisation is claimed here.
 
 ## 7. Firmware obligations (for #5, hw-firmware)
 
 | ID | Obligation |
 |---|---|
-| FW-RADAR-EN | Drive GPIO56 RADAR_EN high only when RUN_ON_AC = 1, ≥ 1 s after power-up or the last AC return, not in an L5 or degraded session, and after a fresh low→high edge (the hardware Q requires it). Drive it low on MODE = 1, L5, a degraded HU state and companion faults. |
-| FW-RADAR-L5 | Radar off for the whole L5 degraded session (peak 88 mA > 10.4 mA margin). |
-| FW-RADAR-AVG | Read the companion's self-reported average current/duty at ≤ 1 Hz. If AWAKE > 5.2 mW or DARK > 20 mW for > 60 s, reload the config or power-cycle. |
-| FW-RADAR-WAKE | Treat 165 bit 7 RADAR_WAKE as an approach event under the UX rules (60 s cap, night rule, alert override). A stale 165 read (Q-FW-54) ignores RADAR_WAKE; it never wakes. |
-| FW-RADAR-PRES | Read the presence block at ≤ 1 Hz and publish `occupancy` to HA with the hold. Replace the PIR occupancy entity: same entity ID, source radar. |
+| FW-RADAR-REG | RADAR_EN compiled out until H-RAD-REG closes (§6). |
+| FW-RADAR-EN | Drive GPIO56 RADAR_EN high only when RUN_ON_AC = 1, ≥ 1 s after power-up or the last AC return, CH13 > V_RL, not in an L5 or degraded session. Low on MODE = 1, L5, a degraded HU state and companion faults. (Hardware enforces the first-second hold-off, AC loss, brownout and SHED regardless.) |
+| FW-RADAR-ACF | RADAR_EN low ≤ 22 ms after AC_FAIL (Q-R5), tested in P-RAD4. |
+| FW-RADAR-L5 | While the radar is on, read CH13 at least every 100 ms; drop RADAR_EN at CH13 ≤ 1.16 V. At wake with CH13 ≤ 1.16 V, keep it low before enabling U90. No re-enable for the rest of an L5 session or after a radar-caused LL_SHED in the session. |
+| FW-RADAR-AVG | Read the companion's self-reported duty and frame counts at ≤ 1 Hz. If the schedule exceeds the §4.1 rates for > 60 s, reload the config or power-cycle. |
+| FW-RADAR-WAKE | Treat 165 bit 7 RADAR_WAKE as an approach event under the UX rules (60 s cap, night rule, alert override), only when RADAR_EN = 1 and READY has been read since the enable. Write WAKE_ACK after acting on it. A stale 165 read (Q-FW-54) ignores RADAR_WAKE; it never wakes. |
+| FW-RADAR-PRES | Read the presence block at ≤ 1 Hz and publish `occupancy` to HA with the hold. It replaces the PIR occupancy entity: same entity ID, source radar. |
 | FW-RADAR-CAL | Empty-room calibration (zone mask and thresholds) from HA, stored on the S31 and pushed to the companion at each enable. |
-| FW-RADAR-I2C | Companion at 0x52. On NACK or timeout, set RADAR_EN low for ≥ 100 ms and re-enable, at most 3 times an hour, then report a fault. The I²C bus must never hang: TCA9803 isolates it when the island is off. |
-| FW-RADAR-UPD | The companion firmware image is versioned with the S31 image. Update over I²C through the STM32 ROM bootloader [verify AN2606]; SWD at service. |
-| FW-COMP | Companion firmware (new, in #5 or a new issue): built from the XM125 SDK sources plus RSS. Smart presence with two time-multiplexed configs (PRESENCE, WAKE), a register map, RADAR_WAKE drive, and the vibration and common-mode rejection of §3.4. RSS licence terms to check (Q-R2). |
+| FW-RADAR-I2C | Companion at 0x52. On NACK or timeout, set RADAR_EN low for ≥ 100 ms and re-enable, at most 3 times an hour, then report a fault. |
+| FW-RADAR-UPD | The companion image is versioned with the S31 image. Update over I²C through the STM32 ROM bootloader [verify AN2606]; a failed update leaves the bootloader reachable (the ROM can't be overwritten); SWD at service. |
+| FW-COMP | Companion firmware (new; #5 or a new issue): built from the XM125 SDK sources plus RSS, pinned toolchain, reproducible CI build. Smart presence with the interleaved PRESENCE/WAKE schedule of §4.1, register map, RADAR_WAKE latch (≥ 40 ms, WAKE_ACK, 2 s auto-clear), READY register, A121 hibernate in AWAKE, and the §3.4 rejection. RSS licence to check (Q-R2). |
+| FW-PIR-MIGRATE | Remove the PIR_OUT input on GPIO56 and the PIR occupancy source; any fixture or test that toggles PIR_OUT is replaced by the radar register-level fixture. |
 
 ## 8. Bench additions (proposed; Gate 2b)
 
-| ID | Test | Pass |
-|---|---|---|
-| P-RAD1 | radome coupons W0/W1/W2, printed and moulded, measured RLG vs no cover (XE125) | W1 loss ≤ 1 dB two-way vs free space |
-| P-RAD2 | front/back: a person at 0.4–1.5 m behind a stud wall (and an open doorway) vs a person in front at 1.5 m; board + MISC21 on the wall plate | back-path isolation ≥ 20.2 dB two-way; no WAKE from behind in 50 walk-bys; WAKE ≥ 95 % for front approaches at ≤ 1.5 m within 0.5 s |
-| P-RAD3 | state power (DARK, AWAKE) at VBUCK | ≤ 15 mW / ≤ 3.7 mW (± 20 %) |
-| P-RAD4 | gating: first second, AC fail (RUN_ON_AC low → island off ≤ 1 ms), L5, degraded, fresh-edge rule | as §4.2 |
-| P-RAD5 | false triggers: curtains in HVAC airflow, door slam, duct thump | no WAKE; PRESENCE false-on ≤ 1 per 24 h empty room after calibration |
-| P-RAD6 | PRESENCE sensitivity: still seated person at 5 m, sleeping person, pet, through-wall | detected; hold behaviour |
-| TH-RAD | SHT45 offset, radar on vs off (DARK schedule) | ≤ 0.05 °C [E], within the TH2 budget |
+Two classes, kept separate:
+- **F-RAD (feasibility, XE125, optional):** preset ranges, LP Wakeup range
+  and current, coupon pre-screen. Only if Q-R1 is approved, and only as
+  authorised for the XE125. **Not acceptance.**
+- **P-RAD (acceptance, chip-down assembly):** on our boards with the W1F
+  face, ABS-P and back plate, **only after H-RAD-REG closes**.
 
-These replace **P-PIR1**.
+| ID | Test | Fixture and method | Pass |
+|---|---|---|---|
+| P-RAD1 | radome loss and coupons | coupons printed on the X1C in the actual black PC FR spool: **W1F at t 1.40 / 1.48 / 1.56 / 1.64 mm**, W0 flat-chin control, W2 optional; jig holds the coupon over the A121 at precision spacers d1 7.34 / 7.90 / 8.43 mm (the §2.2 range); trihedral corner reflector at 1.0 m on axis in an absorber-lined bay; 20 frames × 5 repositionings per coupon; loss vs no coupon | the selected t has two-way loss **≤ L_R 4.9 dB** at all three d1; report εr and tanδ fitted |
+| P-RAD2 | front/back isolation and wake boundary | **(a) controlled two-way:** reflector at 0.4 / 0.7 / 1.0 / 1.5 m in front, then the device rotated 180° on the wall-plate fixture and the same reflector behind it, **no-wall and with a stud-wall section** (wall two-way loss measured separately with the same reflector); **(b) strong-rear / weak-front:** rear reflector +3 dB stronger at 0.4 m vs front at 1.5 m; **(c) behavioural:** trajectories T1 front straight approach, T2 front oblique 45°, T3 front walk-up-and-stop, T4 rear straight toward the wall, T5 rear walk-along the wall at 0.4 m, T6 rear walk-up-and-stop; start history ≥ 3 m away and ≥ 10 s still; timer origin a light gate at 1.5 m; approach and dwell branches scored separately | (a) **no-wall ≥ 36.9 dB** and **with-wall ≥ 27.1 dB** two-way isolation, separately; (b) no WAKE; (c) per branch ≥ 50 trials: front WAKE ≥ 48/50 within 0.5 s (approach) or 2.0 s (dwell) of the origin; rear **0/50** per wall condition (≤ 6 % at 95 % confidence, rule of 3). No front-only claim before this passes |
+| P-RAD3 | state power and tab power | island current at R117 and tab current at R118 (Kelvin, ≤ 3 % uncertainty); VBUCK 3.391 and 3.533 V; 0 / 25 / 40 °C; DARK and AWAKE schedules as §4.1 (duty logged by the companion); 10 s and 60 s averages; peaks in 10 µs and 1 ms windows | 60 s averages DARK **≤ 17.18 mW**, AWAKE **≤ 2.96 mW**; **tab ≤ 10 mW** (R118 × 1.8 V); 1 ms peak ≤ 88 mA; report the 10 µs peak |
+| P-RAD4 | gating | distinguish *commanded* (RADAR_EN), *armed* (RADAR_ARM) and *actual island off* (1.8 V < 0.1 V): first second with RADAR_EN forced high from reset; RUN_ON_AC low; LL_SHED; V_SYS brownout and return; AC_FAIL firmware drop; hung companion (SDA held low); I²C and RADAR_WAKE pin currents while off; WAKE latch with one missed 165 poll | island off for ≥ 1.0 s after RUN_ON_AC rises with RADAR_EN high; island off ≤ 1 ms after EN_LDO low; firmware drop ≤ 22 ms after AC_FAIL; bus released and recovered after a hung companion; off-state pin current ≤ 10 µA each; bit 7 reads 0 while off; a WAKE is seen after a missed poll |
+| P-RAD5 | false triggers | empty room 3 × 24 h after calibration, HVAC cycling with a curtain in the supply airflow; door slam and duct thump 20× each | false WAKE 0 in 72 h and 0/40 thumps; false PRESENCE ≤ 1 episode and ≤ 10 min per 24 h |
+| P-RAD6 | presence sensitivity | seated still person at 2 / 3 / 5 m, 10 min each; sleeping person (bedroom geometry); pet; person behind a stud wall at 1 m; each 5 trials | PRESENCE held for the whole dwell in ≥ 4/5 trials at 2 and 3 m; 5 m and through-wall reported; hold drops within 10 min + 30 s of leaving |
+| TH-RAD | heat on the temperature reading | TH2 chamber, paired 2 h radar-on (DARK schedule) / 2 h radar-off dwells × 3 pairs; tab power measured in the same run (P-RAD3 method) | mean SHT45 offset difference ≤ 0.05 °C [E] |
+
+These replace **P-PIR1**. P-QB4 adds the radar-on-into-L5 fault case (≤ 1
+LL_SHED per enable, no re-enable). P-CAP4 adds the radar schedule and
+t_loop ≤ 19 ms.
 
 ## 9. PIR removal: touch list (apply commit only, after approval)
 
-| File | Section / ID | Change |
-|---|---|---|
-| interface-contract.md | header and changelog (v0.8i–v0.8l PIR entries) | keep as history; add a v0.9 CR-3 entry |
-| interface-contract.md | §1 assemblies "PIR and ALS are on tabs" | → "radar (A121) and ALS" |
-| interface-contract.md | §2 F-table **B17** "PIR tab" | → radar tab: same outline x +25 … +37, down to y −50.3; A121 centre (+31, −46.05); ground rules §2.1 |
-| interface-contract.md | §2 F-table **B3** / §6 **B18** ALS "mirror of the PIR" | wording → "mirror of the radar"; coordinates unchanged (F6 ±31) |
-| interface-contract.md | §2 **F6** ±31 note | PIR → radar at +31; ALS −31; SW1 −32 unchanged |
-| interface-contract.md | §2 **F8** / §6 heat-source list | add the radar island (LDO, MCU) in the F8 zone; the tab cap ≤ 10 mW (Q-R3) |
-| interface-contract.md | §6 **PIR tab B17** row (lens envelope, exposure E, option S/M, opening Ø 15.6) | **delete**; replace with the A121 row and the radome window W1 (§2.2) |
-| interface-contract.md | §7 height zones | the tab front height drops from the 10.9 mm PIR apex to 0.88 mm |
-| interface-contract.md | §8 radio | add the A121 as a 60 GHz intentional radiator; co-location |
-| interface-contract.md | §11 electrical limits | add the radar island limits (§4) |
-| interface-contract.md | §12 status bits | **bit 7 spare → RADAR_WAKE** |
-| interface-contract.md | §12 open items: Q-M7 PIR depth, PIR apex, **option S handoff**, PIR pattern / pin order | delete; add the radome W1 handoff |
-| interface-contract.md | §12a holds | add H-RAD (front/back P-RAD2, radome P-RAD1, TH-RAD, certification path) |
-| parts-selection.md | §1 "Proximity / occupancy \| PIR" row; Q-E4 EKMB1207112 row | → A121 + STM32L431 (alternates as §5) |
-| parts-selection.md | §14.7 E pin map **GPIO56 PIR_OUT**; §3.9 / S3 maps (lines 727, 1208, record only) | GPIO56 → RADAR_EN (out, 10 k down) |
-| parts-selection.md | §14.8 cost | + CR-3 delta (§5) |
-| parts-selection.md | §28, §29, §30 (PIR black lens, re-selection, exposure, option S) | mark **superseded by CR-3** (record only) |
-| bom-v0.csv | row 45 **U36** (incl. the option S spacer assembly note) | delete; add U100–U106, Y100, MISC20, MISC21 |
-| bom_totals.py | THT_JOINTS_PER_UNIT comment "PIR"; SMT_JOINTS_PER_UNIT e | 30 → 27; 660 → 839 |
-| bench-plan-v8.9-rework-delta.md | **P-PIR1** (lines 79–82, 130) | replace with P-RAD1…6, TH-RAD |
-| bench-plan-v8.8-buffer-delta.md | PIR standby line (30) | → radar DARK average |
-| energy-buffer.md | §9 **Q-W6 PIR**, rows 113/124/139/280/500, wake sources (524) | → radar; DARK load 14.97 mW |
-| buffer.py | `"PIR"` load (6 µA) in DARK | → `"RADAR"` 4.276 mA at VBUCK (not on the store; see §4.2) |
-| consistency.py | checks 6n, 6o, 6p (PIR MPN, envelope, F6 PIR coordinates, option S) and their plants | retire; replace with CR-3 checks (6s here, made live at apply) |
-| ux-direction.md | §3.3 "Approach at 1–2 m (far-field, PIR class)" | → "≤ 1.5 m, in front only (radar WAKE)" (hw-ux owns) |
-| power-architecture delta v7.8 / v7.9 | PIR standby mentions | → radar |
-| mechanical-concept.md (hw-mechanical owns) | B17 PIR boss, lens opening Ø 15.6, option S, "lens within ±0.5 mm of the face" (F10 note) | mechanical replaces them with the W1 radome window |
+Inventory by case-sensitive grep for `PIR`, `EKMB` and `option S` at
+a171309. **Operative** rows change behaviour or numbers; **history** rows
+keep the text and add a "superseded by CR-3" note.
+
+| File | Section / ID | Kind | Change |
+|---|---|---|---|
+| interface-contract.md | header and changelog (v0.8i–v0.8l PIR entries) | history | keep; add a v0.9 CR-3 entry |
+| interface-contract.md | §1 assemblies "PIR and ALS are on tabs" | operative | → "radar (A121) and ALS" |
+| interface-contract.md | §2 F-table **B17** "PIR tab" | operative | → radar tab: same outline x +25 … +37, down to y −50.3; A121 centre (+31, −45.1), E-plane vertical |
+| interface-contract.md | §2 **B3** / §6 **B18** ALS "mirror of the PIR" | operative | → "mirror of the radar"; x unchanged (F6 ±31); ALS y stays −46.05 unless UX/mechanical move it |
+| interface-contract.md | §2 **F6** ±31 note; **F10** PIR exposure | operative | PIR → radar at +31; F10 → W1F radome (§2.4) |
+| interface-contract.md | §2 **F8** / §6 heat-source list | operative | add the radar island (LDO, MCU) in F8; tab ≤ 10 mW |
+| interface-contract.md | §6 **PIR tab B17** row (lens envelope, exposure, option S/M, opening Ø 15.6) | operative | **delete**; A121 row, W1F and ABS-P |
+| interface-contract.md | §7 height zones | operative | tab front height 10.9 mm PIR apex → 0.899 mm |
+| interface-contract.md | §8 radio | operative | A121 60 GHz intentional radiator; H-RAD-REG |
+| interface-contract.md | §11 electrical limits; line cap; DU6; AC-fail rows | operative | radar island limits (§4), V_RL rule, FW-RADAR-ACF |
+| interface-contract.md | §12 status bits | operative | **bit 7 spare → RADAR_WAKE** |
+| interface-contract.md | §12 open items: Q-M7 PIR depth, PIR apex, **option S handoff**, PIR pattern / pin order | operative | delete; add the W1F and ABS-P handoff |
+| interface-contract.md | §12a holds | operative | add H-RAD (P-RAD1–6, TH-RAD) and **H-RAD-REG** |
+| parts-selection.md | §1 "Proximity / occupancy \| PIR" row; Q-E4 EKMB1207112 row | operative | → A121 + STM32L431 (alternates §5) |
+| parts-selection.md | §14.7 E pin map **GPIO56 PIR_OUT** (line 2193) and **§3.9.3 map** (line 727 "56 / 57 PIR_OUT / RECOVERY_BTN") | operative | GPIO56 → RADAR_EN (out, 10 k down) |
+| parts-selection.md | §4 option D map (line 1208 "39 PIR_OUT") | operative (fallback) | **D fallback policy:** if option D is ever revived, its GPIO39 becomes RADAR_EN and RADAR_WAKE uses a 165 spare; no PIR in any variant |
+| parts-selection.md | §14.8 cost | operative | + CR-3 delta (§5) |
+| parts-selection.md | §28, §29, §30 (PIR black lens, re-selection, exposure, option S) | history | mark **superseded by CR-3** |
+| bom-v0.csv | line 45 **U36** (incl. the option S spacer assembly note) | operative | delete; add U110–U115, Y110, MISC30, MISC31; line 30 qty 9 → 10 (U116) |
+| bom_totals.py | THT_JOINTS_PER_UNIT comment "PIR"; SMT_JOINTS_PER_UNIT e | operative | 30 → 27; 660 → 842 |
+| bom/evidence pir-*.md, findchips/jlc json | PIR evidence | history | keep as dated evidence |
+| deltas/bench-plan-v8.8-buffer-delta.md | **live P-PIR1 row** (line 30, consistency key bench88) | operative | replace with P-RAD1…6, TH-RAD; retire the bench88 P-PIR1 check |
+| deltas/bench-plan-v8.9-rework-delta.md | P-PIR1 (lines 79–82, 130) | operative | → P-RAD references |
+| energy-buffer.md | §9 **Q-W6 PIR**, rows 113/124/139/280/459–479/500, wake sources (524), 555–556 | operative | → radar; DARK load 17.18 mW on VBUCK |
+| buffer.py / buffer.out.md | `"PIR"` load (6 µA) in DARK | operative | → `"RADAR"` 4.862 mA at VBUCK (not on the store) |
+| round5.py / round5.out.md | PIR mentions (lines 863/896/915; 401/405) | operative | re-run with the radar load or note it as off-store |
+| consistency.py / .out.md | checks 6n, 6o, 6p (PIR MPN, envelope, F6 PIR coordinates, option S) and their plants | operative | retire; make the 6s CR-3 checks live |
+| firstsec.py | dropout cases | operative | add sub-63 ms dropouts with the radar load (Q-R11) |
+| ux-direction.md | §3.3 "Approach at 1–2 m (far-field, PIR class)" (line 396) | operative (hw-ux owns) | → "≤ 1.5 m, in front only (radar WAKE)" |
+| power-architecture delta v7.8 (line 20) | PIR standby mention | history | superseded note |
+| mechanical-concept.md, `mechanical/` (hw-mechanical owns) | B17 PIR boss, Ø 15.6 countersink, option S, F10 exposure stack, `pir_*` params, `section_CC_PIR` | operative (mechanical) | mechanical replaces with `rad_*`, W1F, ABS-P, bevel 1.2 |
+| v1.9 chin renders and front 3/4s | PIR visible | history | superseded for the chin; re-render after the CAD update |
+| firmware (#5) and fixtures | PIR_OUT input, PIR occupancy entity, PIR walk fixture | operative | FW-PIR-MIGRATE (§7) |
 
 ## 10. Questions (Stefan / lead)
 
-| ID | Question | Proposed answer |
+| ID | Question | Status / proposed answer |
 |---|---|---|
-| **Q-R1** (Stefan) | Approve an XE125 bench kit (~$121) to validate ranges, LP Wakeup, front/back and radome coupons before layout? | yes; no purchase until approved |
-| **Q-R2** (Stefan) | Accept a second firmware image (STM32 companion) and Acconeer's closed RSS library (licence terms to read) in an open-source project? | yes; RSS ships as a binary, as Acconeer's licence allows [verify] |
-| **Q-R3** (lead / reviewer) | Heat-source threshold for the chin tab: accept ≤ 10 mW average on B17 with TH-RAD? | yes |
-| **Q-R4** (Stefan) | Accept the risk that chip-down loses the modular grant (full §15.255 cert) for a product with no certification plan today? | note only, since the devices are for personal use; decide before any sale |
-| **Q-R5** (reviewer) | Accept 19.6 mJ radar exposure on top of the 84 mJ pre-MODE objective (103.6 mJ), or require RADAR_EN low on AC_FAIL as well (firmware, ≤ 22 ms)? | add the firmware drop on AC_FAIL; keep the hardware RUN_ON_AC gate |
-| **Q-R6** (Stefan / UX) | A pet approaching within 1.5 m can wake the screen (rate-limited). OK? | yes |
-| **Q-R7** (mechanical, via lead) | Radome window W1 (local λ/2 window, d1 7.43 ± 0.25) or W2; absorber on the back plate behind the chin | W1 |
-| **Q-R8** (lead) | Is the 165 bit 7 assignment acceptable, given bit 5 RECOVERY_BTN is pending H-PFBIO? | yes; bit 7 was spare |
+| **Q-R1** (Stefan) | Approve an XE125 bench kit (~$121) for F-RAD feasibility (ranges, LP Wakeup, coupons) before layout? | open; yes proposed; no purchase until approved |
+| **Q-R2** (Stefan) | Accept a second firmware image (STM32 companion) and Acconeer's closed RSS library in an open-source project? | open; RSS licence terms to read [verify] |
+| Q-R3 | Tab heat cap | **ruled:** ≤ 10 mW, measured by P-RAD3 (R118) and TH-RAD |
+| **Q-R4** (Stefan) | Engage a qualified FCC/ISED determination and an authorised test path (H-RAD-REG) before any RF operation of our boards? Cost and lead time unknown | open; required before P-RAD; replaces revision 1's "personal use" note |
+| Q-R5 | AC-fail exposure | **ruled:** firmware drop ≤ 22 ms + RUN_ON_AC hardware path |
+| **Q-R6** (Stefan / UX) | A pet approaching within 1.5 m can wake the screen (rate-limited). OK? | open; yes proposed |
+| Q-R7 | Radome | **ruled:** W1F; electronics accepts d1 outside the band with L_R 4.9 dB worst (§2.2) |
+| Q-R8 | 165 bit 7 | **ruled:** yes; bit 5 stays with H-PFBIO |
+| **Q-R9** (lead / reviewer) | The hardware-only AC-fail path (firmware fault + PFB/ACS-stuck) is 0.30 mJ over 103.6 mJ with the unspecified 1 ms LDO turn-off tail. Accept (≈ +0.002 pp reserve), or require a measured turn-off ≤ 0 ms credit / a load switch with a specified turn-off? | open; accept proposed, with P-RAD4 measuring the tail |
+| **Q-R10** (lead) | If P-RAD2 can't reach the no-wall 36.9 dB (likely hard), which option: larger window minimum, ABS-T, or accept wake through an open doorway/glass? | open; decide after P-RAD2 data |
+| **Q-R11** (lead) | firstsec.py extension for sub-63 ms dropouts with the radar at the apply commit; the bound here uses the worst modelled return (15.01 / 15.89 VA) | open; required at apply |
+| **Q-R12** (lead) | Absorber: accept JCS-Next with UL 94 V-0 "pending" until the UL file is found, fallback MMI (V-1)? Price/ordering code need a Laird quote | open |
+
+## 11. Resolution index (review #8 7677305751 and Q-R7)
+
+| Item | Where | Resolution |
+|---|---|---|
+| F1 rail/state arithmetic | §4.1–4.5 | interleaved per-frame schedule with I_base = 0; schedule-independent 200 ms window bound and t_loop ≤ 19 ms; L5 entry with the radar quiescent (V_RL 1.16 V, ≥ 1.04 s slew vs ≤ 123 ms); FW-RADAR-ACF operative; AC fail 7.15 mJ (firmware) / 19.90 mJ (hardware, 0.30 mJ over, Q-R9); DU6 nominal 0 J vs ≤ 1 shed fault case |
+| F2 first-second lockout and off paths | §1.2, §4.3, P-RAD4 | TPS3808 hold-off ≥ 1.24 s in hardware; reset defaults and levels table; TCA9803/LVC1T45 off-path; hung companion; WAKE latch ≥ 40 ms with WAKE_ACK; P-RAD4 commanded/armed/actual |
+| F3 P-RAD2 boundary | §3.3, P-RAD2 | separate no-wall 36.9 / with-wall 27.1 dB limits; controlled two-way and strong-rear cases; trajectories, origin, start history and per-branch scoring; no front-only claim before pass; Q-R10 |
+| F4 bench criteria | §8 | windows, corners, uncertainty; tab power via R118; paired TH-RAD; coupon, empty-room and presence protocols; F-RAD vs P-RAD |
+| F5 ref-des, touch list, cost | §1.2, §5, §9 | U110–U116, Y110, R117/R118, MISC30/31; live P-PIR1 (bench88), §3.9.3 and §4 maps, D fallback policy, firmware/fixture migration, history rows; bom_totals code path with baseline self-check |
+| F6 regulatory | §6 | H-RAD-REG before any RF operation; host label conditional; FW-RADAR-REG; XE125 separate |
+| Q-R7 1 rotation and centre | §2.1 | E-plane vertical, (+31, −45.1 ± 0.1); no floor relief [verify E-plane axis] |
+| Q-R7 2 W1F | §2.2 | accepted; worst-phase L_R 4.9 dB |
+| Q-R7 3 absorber | §2.3 | JCS-Next 1.5 mm -SA; −70 … 177 °C; UL 94 V-0 pending; ABS-T optional |
+| Q-R7 4 heights | §2.1 | A121 seated 0.771–0.899; tab-back ≤ 0.6 |
+| Q-R7 5 black PC risk | §2.2, P-RAD1 | coupons 1.40/1.48/1.56/1.64 + W0 control in the black PC FR spool |

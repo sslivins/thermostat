@@ -24,6 +24,7 @@ units written in words, values in figures or CSV columns other than the named ro
 Run from the repo root (or with DOCS=<path to docs>):
     python hardware/power/consistency.py > hardware/power/consistency.out.md
 """
+import cmath
 import copy
 import math
 import os
@@ -573,39 +574,91 @@ def run_checks(T):
     check("6q contract header v0.8m with CR-1 and CR-2 changelog",
           T["contract"][0].startswith("# Interface contract v0.8m") and "**CR-1 (Q-FW-56, DU8):**" in C
           and "**CR-2 (Q-FW-57, Q-FW-59;" in C)
-    # 6s. CR-3 radar proposal (issue #8; not applied to the frozen contract): the doc numbers equal cr3_radar.out.md,
-    #     recomputed front/back and AC-fail arithmetic, the pin/bit assignment, and the radar-only (no PIR fallback) rule
+    # 6s. CR-3 radar proposal, revision 2 (issue #8; not applied to the frozen contract): the doc values equal
+    #     cr3_radar.out.md; budgets recomputed independently; pin/bit and free ref-des; hardware hold-off; regulatory
+    #     gate; radar-only scope and the two-output rule
     D3 = "\n".join(T["cr3doc"])
     O3 = "\n".join(T["cr3"])
     key = lambda k: (re.search(rf"^- {k} = (.+)$", O3, re.M) or [None, None])[1]
-    kv = {k: key(k) for k in ("CR3-DARK-MW", "CR3-AWAKE-MW", "CR3-PEAK-W", "CR3-ACFAIL-MJ", "CR3-FB-DB", "CR3-DELTA")}
-    dl = (kv["CR3-DELTA"] or "").split(" / ")
-    need = {"CR3-DARK-MW": f"| DARK | **{kv['CR3-DARK-MW']} mW**", "CR3-AWAKE-MW": f"| AWAKE | **{kv['CR3-AWAKE-MW']} mW**",
-            "CR3-PEAK-W": f"**{kv['CR3-PEAK-W']} W**", "CR3-ACFAIL-MJ": f"exposure ≤ **{kv['CR3-ACFAIL-MJ']} mJ**",
-            "CR3-FB-DB": f"**≥ {kv['CR3-FB-DB']} dB two-way"}
-    for q, d in zip((1, 2, 10, 100), dl):
-        need[f"CR3-DELTA @{q}"] = f"| {q} | **{d[0]}${d[1:]}** |"
-    miss = [k for k, s in need.items() if None in kv.values() or s not in D3]
-    check("6s CR-3 doc power, peak, AC-fail, front/back and cost-delta values equal cr3_radar.out.md", not miss,
-          f"out keys {kv}; doc missing {miss}")
-    fb = 40 * math.log10(1.5 / 0.4) + 1.0 + 6.0 - 9.8
-    eac = 88e-3 * 3.533 * 0.063 * 1e3
-    ok = kv["CR3-FB-DB"] is not None and abs(float(kv["CR3-FB-DB"]) - fb) < 0.06 and abs(float(kv["CR3-ACFAIL-MJ"]) - eac) < 0.06
-    check("6s CR-3 front/back (40 log10(1.5/0.4) + 1 + 6 − 9.8 dB) and AC-fail (88 mA × 3.533 V × 63 ms) recomputed",
-          ok, f"recomputed {fb:.2f} dB, {eac:.2f} mJ; out {kv['CR3-FB-DB']}, {kv['CR3-ACFAIL-MJ']}")
+    names = ("CR3-DARK-MW", "CR3-AWAKE-MW", "CR3-TAB-MW", "CR3-PEAK-W", "CR3-HOLDOFF-S", "CR3-ACFAIL-MJ", "CR3-LR-DB",
+             "CR3-FB-DB", "CR3-FB-NOWALL-DB", "CR3-D1-MM", "CR3-DELTA", "CR3-BASE")
+    kv = {k: key(k) for k in names}
+    nokey = [k for k, v in kv.items() if v is None]
+    check("6s CR-3 cr3_radar.out.md summary keys present", not nokey, f"missing {nokey}")
+    if not nokey:
+        ac = kv["CR3-ACFAIL-MJ"].split(" / ")
+        d1 = re.match(r"(\S+) \((\S+)-(\S+)\)$", kv["CR3-D1-MM"])
+        need = {"DARK": f"| DARK | **{kv['CR3-DARK-MW']} mW**", "AWAKE": f"| AWAKE | **{kv['CR3-AWAKE-MW']} mW**",
+                "tab": f"**{kv['CR3-TAB-MW']} mW** | ruled tab cap 10 mW", "peak": f"**{kv['CR3-PEAK-W']} W**",
+                "hold-off": f"**≥ {kv['CR3-HOLDOFF-S']} s**", "ACF fw": f"| **{ac[0]} mJ** |",
+                "ACF hw": f"| **{ac[1]} mJ** |", "L_R": f"**L_R = {kv['CR3-LR-DB']} dB two-way**",
+                "P-RAD1 L_R": f"**≤ L_R {kv['CR3-LR-DB']} dB**",
+                "FB wall": f"| **≥ {kv['CR3-FB-DB']} dB two-way** |",
+                "FB no wall": f"| **≥ {kv['CR3-FB-NOWALL-DB']} dB two-way** |",
+                "P-RAD2 wall": f"**with-wall ≥ {kv['CR3-FB-DB']} dB**",
+                "P-RAD2 no wall": f"**no-wall ≥ {kv['CR3-FB-NOWALL-DB']} dB**",
+                "d1": f"**d1 = {d1.group(1)} mm ({d1.group(2)}–{d1.group(3)})**" if d1 else "d1 key unparsed",
+                "P-RAD3 DARK": f"DARK **≤ {kv['CR3-DARK-MW']} mW**", "P-RAD3 AWAKE": f"AWAKE **≤ {kv['CR3-AWAKE-MW']} mW**"}
+        for q, d in zip((1, 2, 10, 100), kv["CR3-DELTA"].split(" / ")):
+            m = re.search(rf"^\| {q} \| ([\d.]+) \| ([\d.]+) \| \*\*([+\-][\d.]+)\*\* \|", O3, re.M)
+            need[f"cost @{q}"] = f"| {q} | {m.group(1)} | {m.group(2)} | **{d}** |" if m and m.group(3) == d else f"out row @{q}"
+        miss = [k for k, s in need.items() if s not in D3]
+        check("6s CR-3 doc power, tab, peak, hold-off, AC-fail, L_R, front/back (wall and no wall), d1 and cost values "
+              "equal cr3_radar.out.md", not miss, f"out keys {kv}; doc missing {miss}")
+        # independent recomputation
+        def slab(t, er, td, f):
+            n = cmath.sqrt(er * (1 - 1j * td))
+            r = (1 - n) / (1 + n)
+            e2 = cmath.exp(-2j * 2 * math.pi * n * t * f / 299.792458)
+            den = 1 - r * r * e2
+            return abs(r * (1 - e2) / den), abs((1 - r * r) * cmath.sqrt(e2) / den)
+        one = max(-20 * math.log10(tr) + 20 * math.log10(1 + g)
+                  for t in (1.43, 1.48, 1.53) for er in (2.7, 2.8, 3.0) for td in (0.005, 0.01, 0.03)
+                  for f in [57.0 + 0.5 * k for k in range(15)] for g, tr in [slab(t, er, td, f)])
+        lr = round(2 * one, 1)
+        nowall = 40 * math.log10(1.5 / 0.4) + lr + 3.0 + 6.0
+        p = 88e-3 * 3.533
+        efw, ehw = p * 0.023 * 1e3, p * 0.064 * 1e3
+        hold = 470 / 175 * (0.62 / 1.03) * 0.90 * 0.85
+        base_ok = kv["CR3-BASE"] == "1020.86 / 603.19 / 394.03 / 295.39"
+        ok = (abs(float(kv["CR3-LR-DB"]) - lr) < 0.06 and abs(float(kv["CR3-FB-NOWALL-DB"]) - nowall) < 0.06
+              and abs(float(kv["CR3-FB-DB"]) - (nowall - 9.8)) < 0.06
+              and abs(float(ac[0]) - efw) < 0.01 and abs(float(ac[1]) - ehw) < 0.01
+              and abs(float(kv["CR3-HOLDOFF-S"]) - hold) < 0.006 and hold >= 1.0
+              and 0.855 + p <= 1.232 and float(kv["CR3-TAB-MW"]) <= 10.0 and float(kv["CR3-AWAKE-MW"]) <= 5.2
+              and base_ok)
+        check("6s CR-3 recomputed: worst-phase slab L_R (t 1.43–1.53, εr 2.7–3.0, tanδ ≤ 0.03, 57–64 GHz), F/B = "
+              "40 log10(1.5/0.4) + L_R + 3 + 6 (− 9.8 wall), AC fail 88 mA × 3.533 V × 23 / 64 ms, TPS3808 hold-off ≥ 1 s, "
+              "REST + peak ≤ 1.232 W, tab ≤ 10 mW, AWAKE ≤ 5.2 mW, cost baseline = frozen totals", ok,
+              f"recomputed L_R {lr}, no-wall {nowall:.2f}, ACF {efw:.2f}/{ehw:.2f} mJ, hold-off {hold:.3f} s, "
+              f"window {0.855 + p:.3f} W, base_ok {base_ok}; out {kv}")
     pins = ["| **GPIO56** | PIR_OUT (in) | **RADAR_EN** (out) | out, **10 k pull-down**",
-            "| **165 byte 1 bit 7** | spare | **RADAR_WAKE** |", "| Spare GPIO | 0 | **0** |", "companion address **0x52**"]
+            "| **165 byte 1 bit 7** | spare | **RADAR_WAKE** |", "| Spare GPIO | 0 | **0** |", "companion address **0x52**",
+            "| U110 | **Acconeer A121-001-T&R** |", "| U115 | TI TPS3808G01DBVR |"]
     miss = [k for k in pins if k not in D3]
-    check("6s CR-3 GPIO56 → RADAR_EN, 165 bit 7 → RADAR_WAKE, spare GPIO 0, companion 0x52", not miss, f"missing {miss}")
+    reuse = re.findall(r"^\| (U10[0-6]|Y100|MISC2[01])\b[^|]*\|", D3, re.M)
+    check("6s CR-3 GPIO56 → RADAR_EN, 165 bit 7 → RADAR_WAKE, spare GPIO 0, companion 0x52, new ref-des U110+ "
+          "(no reuse of U100–U106, Y100, MISC20/21)", not miss and not reuse, f"missing {miss}; reused {reuse}")
+    hw = ["EN_LDO = RADAR_EN ∧ RADAR_ARM ∧ BRANCH_ON", "MR̅ = RUN_ON_AC", "**10 kΩ pull-down**",
+          "There is **no edge requirement** any more", "**RADAR_WAKE latch.**", "holds it **≥ 40 ms**",
+          "centred at (+31, −45.1 ± 0.1)", "**E-plane is vertical**", "**W1F is accepted**",
+          "**Gate H-RAD-REG:** before **any** RF operation", "**conditional** on that determination",
+          "| FW-RADAR-REG | RADAR_EN compiled out until H-RAD-REG closes", "| FW-RADAR-ACF | RADAR_EN low ≤ 22 ms after AC_FAIL",
+          "**live P-PIR1 row** (line 30, consistency key bench88)", "**D fallback policy:**",
+          "**P-RAD (acceptance, chip-down assembly):**", "**F-RAD (feasibility, XE125, optional):**"]
+    miss = [k for k in hw if k not in D3]
+    check("6s CR-3 hardware hold-off/enable, WAKE latch, A121 rotation and centre, W1F ruling, H-RAD-REG before any RF "
+          "operation, firmware drop, live P-PIR1 and D fallback in the touch list, F-RAD vs P-RAD", not miss,
+          f"missing {miss}")
     rules = ["**radar only: the PIR is removed entirely, with no footprint and no fallback**",
              "**no footprint, no fallback** (EKMB1107112 dropped)", "pets are real presence", "no ceiling fans",
              "**presence / home-away**", "**screen wake**", "**It has no angle of arrival.**", "Range window 0.4 … 1.5 m",
-             "**radar OFF in L5 sessions**", "**0 J impact**"]
+             "**Radar OFF in L5 sessions.**", "nominal direct debit **0 J**", "**No front-only wake claim is made"]
     miss = [k for k in rules if k not in D3]
     live = [m.group(0) for m in re.finditer(r"[^\n]{0,40}(EKMB1107112|EKMC1603111)[^\n]{0,40}", D3)
             if "dropped" not in m.group(0)]
-    check("6s CR-3 radar-only scope (no PIR fallback), two-output rule, Stefan's clarification, L5 off, DU6 0 J",
-          not miss and not live, f"missing {miss}; live PIR fallback {live}")
+    check("6s CR-3 radar-only scope (no PIR fallback), two-output rule, Stefan's clarification, L5 off, DU6 nominal 0 J, "
+          "no front-only claim before P-RAD2", not miss and not live, f"missing {miss}; live PIR fallback {live}")
     # 7. stale strings
     scopes = {"contract": T["contract"], "power": T["power"], "bench": T["bench"], "buffer": T["buffer"],
               "parts §18.11": section(T["parts"], r"^### 18\.11 ", r"^##+ "),
@@ -751,10 +804,17 @@ def main():
         ("CR-1 LL_SHED read-back dropped from DU8 (both copies)",
          plant(plant(T, "contract", "| DU8 |", "LL_SHED (74HC165 byte 1 bit 3) is read", "SHED is assumed clear"),
                "parts", "| DU8 |", "LL_SHED (74HC165 byte 1 bit 3) is read", "SHED is assumed clear")),
-        ("CR-3 doc DARK power 12.97 mW (out says 14.97)", plant(T, "cr3doc", "| DARK |", "**14.97 mW**", "**12.97 mW**")),
+        ("CR-3 doc DARK power 15.18 mW (out says 17.18)", plant(T, "cr3doc", "| DARK |", "**17.18 mW**", "**15.18 mW**")),
         ("CR-3 radar enable on GPIO57", plant(T, "cr3doc", "| **GPIO56** |", "| **GPIO56** |", "| **GPIO57** |")),
         ("CR-3 PIR fallback reinstated", plant(T, "cr3doc", "| **removed** U36", "**no footprint, no fallback** (EKMB1107112 dropped)", "fallback EKMB1107112 kept")),
-        ("CR-3 out front/back 15.2 dB (not the recomputed 20.2)", plant(T, "cr3", "- CR3-FB-DB", "20.2", "15.2")),        ("CR-2 HU13 (e) without hardware LL_SHED (both copies)",
+        ("CR-3 out radome loss back to 1.0 dB (not the worst-phase 4.9)", plant(T, "cr3", "- CR3-LR-DB", "4.9", "1.0")),
+        ("CR-3 A121 reuses U100 (UI charger inhibit)", plant(T, "cr3doc", "| U110 |", "| U110 |", "| U100 |")),
+        ("CR-3 P-RAD2 no-wall limit dropped", plant(T, "cr3doc", "| P-RAD2 |", "**no-wall ≥ 36.9 dB** and ", "")),
+        ("CR-3 regulatory gate only before sale", plant(T, "cr3doc", "- **Gate H-RAD-REG:**", "before **any** RF operation", "before any sale")),
+        ("CR-3 A121 left at y −46.05", plant(T, "cr3doc", "- **The A121 takes over", "(+31, −45.1 ± 0.1)", "(+31, −46.05)")),
+        ("CR-3 out hold-off 0.84 s (under the 1 s first second)", plant(T, "cr3", "- CR3-HOLDOFF-S", "1.24", "0.84")),
+        ("CR-3 doc hardware AC-fail path without the 1 ms tail", plant(T, "cr3doc", "| Hardware only, 63 ms + 1 ms", "**19.90 mJ**", "**19.59 mJ**")),
+        ("CR-2 HU13 (e) without hardware LL_SHED (both copies)",
          plant(plant(T, "contract", "| HU13 |", "or hardware LL_SHED = 1", "or a degraded block"),
                "parts", "| HU13 |", "or hardware LL_SHED = 1", "or a degraded block")),
         ("CR-2 HU5 reverted to valid while Q_CELL stays open (both copies)",

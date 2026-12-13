@@ -208,29 +208,31 @@ Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tabl
 | 202 | 6r CR-1 fail-dark status + deadline T_BL_MAX = 800 ms (not extended by restarts), worst 816 ms / 0.0986 J, hang 0.2223 J (cr1), stalled and missed-poll cases in P-QB4 | PASS | cr1 ('800', '816', '0.0986', '7.9') ('16', '1840', '0.2223', '5.6'); missing [] |
 | 203 | 6q CR-2 HU5 validity, HU13 (e) LL_SHED → XC_BLOCKED_INH, HU14 recovery | PASS | missing {} |
 | 204 | 6q contract header v0.8m with CR-1 and CR-2 changelog | PASS |  |
-| 205 | 6s CR-3 doc power, peak, AC-fail, front/back and cost-delta values equal cr3_radar.out.md | PASS | out keys {'CR3-DARK-MW': '14.97', 'CR3-AWAKE-MW': '3.68', 'CR3-PEAK-W': '0.308', 'CR3-ACFAIL-MJ': '19.6', 'CR3-FB-DB': '20.2', 'CR3-DELTA': '+28.76 / +18.26 / +3.31 / +4.45'}; doc missing [] |
-| 206 | 6s CR-3 front/back (40 log10(1.5/0.4) + 1 + 6 − 9.8 dB) and AC-fail (88 mA × 3.533 V × 63 ms) recomputed | PASS | recomputed 20.16 dB, 19.59 mJ; out 20.2, 19.6 |
-| 207 | 6s CR-3 GPIO56 → RADAR_EN, 165 bit 7 → RADAR_WAKE, spare GPIO 0, companion 0x52 | PASS | missing [] |
-| 208 | 6s CR-3 radar-only scope (no PIR fallback), two-output rule, Stefan's clarification, L5 off, DU6 0 J | PASS | missing []; live PIR fallback [] |
-| 209 | 7 no live withdrawn values in contract | PASS |  |
-| 210 | 7 no live withdrawn values in power | PASS |  |
-| 211 | 7 no live withdrawn values in bench | PASS |  |
-| 212 | 7 no live withdrawn values in buffer | PASS |  |
-| 213 | 7 no live withdrawn values in parts §18.11 | PASS |  |
-| 214 | 7 no live withdrawn values in parts §20 | PASS |  |
-| 215 | 7 no live withdrawn values in parts §21 | PASS |  |
-| 216 | 7 no live withdrawn values in parts §22 | PASS |  |
-| 217 | 7 no live withdrawn values in parts §23 | PASS |  |
-| 218 | 7 no live withdrawn values in parts §24 | PASS |  |
-| 219 | 7 no live withdrawn values in parts §25 | PASS |  |
-| 220 | 7 no live withdrawn values in parts §26 | PASS |  |
-| 221 | 7 no live withdrawn values in parts §27 | PASS |  |
-| 222 | 7 no live withdrawn values in parts §28 | PASS |  |
-| 223 | 7 no live withdrawn values in parts §29 | PASS |  |
-| 224 | 7 no live withdrawn values in parts §30 | PASS |  |
-| 225 | 7 no live withdrawn values in bom | PASS |  |
+| 205 | 6s CR-3 cr3_radar.out.md summary keys present | PASS | missing [] |
+| 206 | 6s CR-3 doc power, tab, peak, hold-off, AC-fail, L_R, front/back (wall and no wall), d1 and cost values equal cr3_radar.out.md | PASS | out keys {'CR3-DARK-MW': '17.18', 'CR3-AWAKE-MW': '2.96', 'CR3-TAB-MW': '8.57', 'CR3-PEAK-W': '0.311', 'CR3-HOLDOFF-S': '1.24', 'CR3-ACFAIL-MJ': '7.15 / 19.90', 'CR3-LR-DB': '4.9', 'CR3-FB-DB': '27.1', 'CR3-FB-NOWALL-DB': '36.9', 'CR3-D1-MM': '7.90 (7.34-8.43)', 'CR3-DELTA': '+26.74 / +13.37 / +5.81 / +6.02', 'CR3-BASE': '1020.86 / 603.19 / 394.03 / 295.39'}; doc missing [] |
+| 207 | 6s CR-3 recomputed: worst-phase slab L_R (t 1.43–1.53, εr 2.7–3.0, tanδ ≤ 0.03, 57–64 GHz), F/B = 40 log10(1.5/0.4) + L_R + 3 + 6 (− 9.8 wall), AC fail 88 mA × 3.533 V × 23 / 64 ms, TPS3808 hold-off ≥ 1 s, REST + peak ≤ 1.232 W, tab ≤ 10 mW, AWAKE ≤ 5.2 mW, cost baseline = frozen totals | PASS | recomputed L_R 4.9, no-wall 36.86, ACF 7.15/19.90 mJ, hold-off 1.237 s, window 1.166 W, base_ok True; out {'CR3-DARK-MW': '17.18', 'CR3-AWAKE-MW': '2.96', 'CR3-TAB-MW': '8.57', 'CR3-PEAK-W': '0.311', 'CR3-HOLDOFF-S': '1.24', 'CR3-ACFAIL-MJ': '7.15 / 19.90', 'CR3-LR-DB': '4.9', 'CR3-FB-DB': '27.1', 'CR3-FB-NOWALL-DB': '36.9', 'CR3-D1-MM': '7.90 (7.34-8.43)', 'CR3-DELTA': '+26.74 / +13.37 / +5.81 / +6.02', 'CR3-BASE': '1020.86 / 603.19 / 394.03 / 295.39'} |
+| 208 | 6s CR-3 GPIO56 → RADAR_EN, 165 bit 7 → RADAR_WAKE, spare GPIO 0, companion 0x52, new ref-des U110+ (no reuse of U100–U106, Y100, MISC20/21) | PASS | missing []; reused [] |
+| 209 | 6s CR-3 hardware hold-off/enable, WAKE latch, A121 rotation and centre, W1F ruling, H-RAD-REG before any RF operation, firmware drop, live P-PIR1 and D fallback in the touch list, F-RAD vs P-RAD | PASS | missing [] |
+| 210 | 6s CR-3 radar-only scope (no PIR fallback), two-output rule, Stefan's clarification, L5 off, DU6 nominal 0 J, no front-only claim before P-RAD2 | PASS | missing []; live PIR fallback [] |
+| 211 | 7 no live withdrawn values in contract | PASS |  |
+| 212 | 7 no live withdrawn values in power | PASS |  |
+| 213 | 7 no live withdrawn values in bench | PASS |  |
+| 214 | 7 no live withdrawn values in buffer | PASS |  |
+| 215 | 7 no live withdrawn values in parts §18.11 | PASS |  |
+| 216 | 7 no live withdrawn values in parts §20 | PASS |  |
+| 217 | 7 no live withdrawn values in parts §21 | PASS |  |
+| 218 | 7 no live withdrawn values in parts §22 | PASS |  |
+| 219 | 7 no live withdrawn values in parts §23 | PASS |  |
+| 220 | 7 no live withdrawn values in parts §24 | PASS |  |
+| 221 | 7 no live withdrawn values in parts §25 | PASS |  |
+| 222 | 7 no live withdrawn values in parts §26 | PASS |  |
+| 223 | 7 no live withdrawn values in parts §27 | PASS |  |
+| 224 | 7 no live withdrawn values in parts §28 | PASS |  |
+| 225 | 7 no live withdrawn values in parts §29 | PASS |  |
+| 226 | 7 no live withdrawn values in parts §30 | PASS |  |
+| 227 | 7 no live withdrawn values in bom | PASS |  |
 
-**225 PASS, 0 FAIL.**
+**227 PASS, 0 FAIL.**
 
 ## Negative controls (planted contradictions; each must FAIL)
 
@@ -304,10 +306,16 @@ Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tabl
 | CR-1 retry cap removed from DU8 (both copies) | 6q CR-1 retry path: 373 ms / 17 scoped to clean recovery, N_R = 1 retry bound 713 ms (cr1), persistent shed | yes |
 | CR-1 DU6 17 sheds unscoped (both copies) | 6q CR-1 retry path: 373 ms / 17 scoped to clean recovery, N_R = 1 retry bound 713 ms (cr1), persistent shed | yes |
 | CR-1 LL_SHED read-back dropped from DU8 (both copies) | 6q CR-1 DU8 restated on CH1 with the LL_SHED read-back | yes |
-| CR-3 doc DARK power 12.97 mW (out says 14.97) | 6s CR-3 doc power, peak, AC-fail, front/back and cost-delta values equal cr3_radar.out.md | yes |
-| CR-3 radar enable on GPIO57 | 6s CR-3 GPIO56 → RADAR_EN, 165 bit 7 → RADAR_WAKE, spare GPIO 0, companion 0x52 | yes |
-| CR-3 PIR fallback reinstated | 6s CR-3 radar-only scope (no PIR fallback), two-output rule, Stefan's clarification, L5 off, DU6 0 J | yes |
-| CR-3 out front/back 15.2 dB (not the recomputed 20.2) | 6s CR-3 doc power, peak, AC-fail, front/back and cost-delta values equal cr3_radar.out.md; 6s CR-3 front/back (40 log10(1.5/0.4) + 1 + 6 − 9.8 dB) and AC-fail (88 mA × 3.533 V × 63 ms) recomputed | yes |
+| CR-3 doc DARK power 15.18 mW (out says 17.18) | 6s CR-3 doc power, tab, peak, hold-off, AC-fail, L_R, front/back (wall and no wall), d1 and cost values equal cr3_radar.out.md | yes |
+| CR-3 radar enable on GPIO57 | 6s CR-3 GPIO56 → RADAR_EN, 165 bit 7 → RADAR_WAKE, spare GPIO 0, companion 0x52, new ref-des U110+ (no reuse of U100–U106, Y100, MISC20/21) | yes |
+| CR-3 PIR fallback reinstated | 6s CR-3 radar-only scope (no PIR fallback), two-output rule, Stefan's clarification, L5 off, DU6 nominal 0 J, no front-only claim before P-RAD2 | yes |
+| CR-3 out radome loss back to 1.0 dB (not the worst-phase 4.9) | 6s CR-3 doc power, tab, peak, hold-off, AC-fail, L_R, front/back (wall and no wall), d1 and cost values equal cr3_radar.out.md; 6s CR-3 recomputed: worst-phase slab L_R (t 1.43–1.53, εr 2.7–3.0, tanδ ≤ 0.03, 57–64 GHz), F/B = 40 log10(1.5/0.4) + L_R + 3 + 6 (− 9.8 wall), AC fail 88 mA × 3.533 V × 23 / 64 ms, TPS3808 hold-off ≥ 1 s, REST + peak ≤ 1.232 W, tab ≤ 10 mW, AWAKE ≤ 5.2 mW, cost baseline = frozen totals | yes |
+| CR-3 A121 reuses U100 (UI charger inhibit) | 6s CR-3 GPIO56 → RADAR_EN, 165 bit 7 → RADAR_WAKE, spare GPIO 0, companion 0x52, new ref-des U110+ (no reuse of U100–U106, Y100, MISC20/21) | yes |
+| CR-3 P-RAD2 no-wall limit dropped | 6s CR-3 doc power, tab, peak, hold-off, AC-fail, L_R, front/back (wall and no wall), d1 and cost values equal cr3_radar.out.md | yes |
+| CR-3 regulatory gate only before sale | 6s CR-3 hardware hold-off/enable, WAKE latch, A121 rotation and centre, W1F ruling, H-RAD-REG before any RF operation, firmware drop, live P-PIR1 and D fallback in the touch list, F-RAD vs P-RAD | yes |
+| CR-3 A121 left at y −46.05 | 6s CR-3 hardware hold-off/enable, WAKE latch, A121 rotation and centre, W1F ruling, H-RAD-REG before any RF operation, firmware drop, live P-PIR1 and D fallback in the touch list, F-RAD vs P-RAD | yes |
+| CR-3 out hold-off 0.84 s (under the 1 s first second) | 6s CR-3 doc power, tab, peak, hold-off, AC-fail, L_R, front/back (wall and no wall), d1 and cost values equal cr3_radar.out.md; 6s CR-3 recomputed: worst-phase slab L_R (t 1.43–1.53, εr 2.7–3.0, tanδ ≤ 0.03, 57–64 GHz), F/B = 40 log10(1.5/0.4) + L_R + 3 + 6 (− 9.8 wall), AC fail 88 mA × 3.533 V × 23 / 64 ms, TPS3808 hold-off ≥ 1 s, REST + peak ≤ 1.232 W, tab ≤ 10 mW, AWAKE ≤ 5.2 mW, cost baseline = frozen totals | yes |
+| CR-3 doc hardware AC-fail path without the 1 ms tail | 6s CR-3 doc power, tab, peak, hold-off, AC-fail, L_R, front/back (wall and no wall), d1 and cost values equal cr3_radar.out.md | yes |
 | CR-2 HU13 (e) without hardware LL_SHED (both copies) | 6q CR-2 HU5 validity, HU13 (e) LL_SHED → XC_BLOCKED_INH, HU14 recovery | yes |
 | CR-2 HU5 reverted to valid while Q_CELL stays open (both copies) | 6q CR-2 HU5 validity, HU13 (e) LL_SHED → XC_BLOCKED_INH, HU14 recovery; 7 no live withdrawn values in contract; 7 no live withdrawn values in parts §20 | yes |
 | bench P-PIR1 lets mechanical pick M or S | 6p option S sole operative baseline in bench P-PIR1 | yes |
