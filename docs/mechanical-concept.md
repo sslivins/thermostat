@@ -1,10 +1,20 @@
-# Mechanical concept: enclosure and mounting (Gate 2a, v2.1)
+# Mechanical concept: enclosure and mounting (Gate 2a, v2.2)
 
 Owner: hw-mechanical. Task: [#4](https://github.com/sslivins/thermostat/issues/4).
 Baseline docs: `requirements.md` and `architecture.md` (§Enclosure, §MCU
 display and sensing), `ux-direction.md` v10.9 and `power-architecture.md`
 v7.6, all at `0befcca`. The CAD skeleton and how to regenerate it are in
 [`../mechanical/README.md`](../mechanical/README.md).
+
+**Changes in v2.2 (review of 804ad94, #8 7679435649: F10 only)** (§14.17.7.3)
+
+- **F10 sign convention fixed.** Every F10 term is a positive distance read in its own gauge frame, and the worked nominal gives **7.899** in the table and in §14.17.7.3:
+  - M_b (body face down): h(boss-tip plane) − h(window inner face) = 10.20 − 1.48 = **8.72**;
+  - M_a (board on the restraint fixture): distance from the boss-tip (pillar-tip) plane to the A121 top = **0.821**;
+  - d1 = M_b − M_a = 8.72 − 0.821 = **7.899**.
+  - v2.1's table read "M_b = tip plane − inner face" without a frame; taken in product z (19.20 − 27.92) that gives −8.72 and a negative gap.
+- **M_a fixture reproduces the installed restraint** (F2): the board's front face seats on 4 lapped pillar tips at (±44.3, +36 / −35), held by **3× M2.5** at (+44.3, +36), (+44.3, −35) and (−44.3, −35), a **Ø2.4 plastic-equivalent locating pin** through the top-left NPTH at (−44.3, +36), and a **hook over the left board edge at y +30 … +42** matching the snap. The v2.1 "4 M2 screws" is withdrawn.
+- No geometry change, so no CAD regeneration; the `48a15ee` outputs and renders stand.
 
 **Changes in v2.1 (review RETURN of bff6a50, #8 7679083692; electronics' A121 datum #8 7679169822; lead ruling Q-R14; UX sheet RETURN #8 7679078005)** (§14.17.7)
 
@@ -788,7 +798,7 @@ types are kept separate: **[CAD-check]** is done; everything below is
 | F7 | Recovery pinhole | A paper clip reaches and presses the switch; a finger can't | Both | Observation |
 | F8 | Usability | Face, bezel, chin slots and touch reach, with hw-ux | UX sign-off | UX notes |
 | F9 | Break sequence (§14.1) | **Unpowered or isolated bench only, current-limited, per the bench plan, with approval.** Scope the detect loop and each power pin's continuity (a low-voltage DC sense, not 24 VAC) while a person removes the body by the intended release and by a fast straight pull. Repeat 20× each | Detect opens **≥ 5 ms** before any power pin opens in every trial (the target in §14.1) | Scope captures and a table |
-| F10 | **Radome (v2.1, §14.17.7)** | No board fitted. **M_b** (body): face down on a grade-0 surface plate, height gauge through the open back to the 4 boss tips (plane fit, evaluated at (+31, −45.1)) and to the window inner face on the radar axis; M_b = tip plane − inner face. **t**: the same inner-face height, with a 0.02 feeler check that the window's outer face touches the plate (ultrasonic gauge otherwise); 5 points in the aperture. **M_a** (board): board clamped on a 4-pillar fixture at the boss pattern, front face up; height gauge to the front face at the 4 boss pads (plane fit) and to the A121 top; M_a = A121 top − pad plane at the A121 (height + local bow). **d1 = M_b − M_a.** Inspect the Ø18 keep-out. RF (P-RAD1/P-RAD2) is electronics' bench | **Accept** d1 7.37 … 8.40 (7.34 … 8.43 less U = 0.03 [E]); **reject** outside 7.34 … 8.43; in between, re-measure with lower U (CMM) or treat as reject for a live install. M_b 8.72 ± 0.35 is a process-capability check only. **t 1.48 ± 0.05** [E]. Keep-out clean | Measurement sheet and photos |
+| F10 | **Radome (v2.2, §14.17.7.3)** | No board fitted to the body. All terms are positive distances; nominals in [ ]. **M_b** (body): face down on a grade-0 surface plate; height gauge through the open back to the 4 boss tips (plane fit, evaluated at (+31, −45.1)) [h 10.20] and to the window inner face on the radar axis [h 1.48]; **M_b = h(tip plane) − h(inner face)** [8.72]. **t**: the inner-face height itself, with a 0.02 feeler check that the outer face touches the plate (ultrasonic gauge otherwise); 5 points in the aperture [1.48]. **M_a** (board): board on the **restraint fixture** of §14.17.7.3 — front face seated on 4 lapped pillar tips at (±44.3, +36 / −35), **3× M2.5** at (+44.3, +36), (+44.3, −35), (−44.3, −35) to the assembly torque, **Ø2.4 pin** (no screw) in the top-left NPTH, **left-edge hook** at y +30 … +42 as the snap; calibrate L = pillar-tip plane to fixture top face, then depth micrometer through the Ø10 hole on the radar axis to the A121 top, reading D; **M_a = L − D** [0.821]. **d1 = M_b − M_a** [8.72 − 0.821 = **7.899**]; a negative or < 7 mm result means a reversed subtraction, not a part. Inspect the Ø18 keep-out. RF (P-RAD1/P-RAD2) is electronics' bench | **Accept** d1 7.37 … 8.40 (7.34 … 8.43 less U = 0.03 [E]); **reject** outside 7.34 … 8.43; in between, re-measure with lower U (CMM) or treat as reject for a live install. M_b 8.72 ± 0.35 is a process-capability check only. **t 1.48 ± 0.05** [E]. Keep-out clean | Measurement sheet and photos |
 | RF1 | Antenna in the enclosure (§14.3), led by hw-electronics | RSSI or a conducted/radiated comparison of the board in free air and in the closed enclosure on a wall | Margin set by electronics | Log |
 | TH2 | Self-heating (bench-plan) | Printed enclosure, each call state and brightness | Offsets recorded; cell ≤ 60 °C | Bench log |
 | TH3 | Room-air characterisation (bench-plan) | On a wall section, still air | Offset and time constant recorded | Bench log |
@@ -2327,9 +2337,14 @@ Source commit `48a15ee`; outputs regenerated from it.
 - **Chain** (the bosses run from the board front face up to the panel, so
   the board's front face is the seating face):
   d1 = **M_b − M_a**, where
-  - M_b = window inner face − boss-tip plane, on the radar axis (body only);
-  - M_a = A121 top − boss-pad plane at the A121 (board only; height + local
-    bow).
+  - **M_b** = distance from the boss-tip plane to the window inner face, on
+    the radar axis (body only). Product z: 27.92 − 19.20; face-down gauge
+    frame: h(tip plane) − h(inner face) = 10.20 − 1.48. Both give 8.72;
+  - **M_a** = distance from the boss-tip (seating) plane to the A121 top at
+    the A121 (board only; height + local bow under the installed restraint)
+    = 0.821;
+  - every term is a positive distance. A negative or sub-7 mm d1 means the
+    subtraction was reversed.
   The board thickness is not in the chain. Neither is the window thickness
   or the outer face: the inner face is measured directly, so nothing is
   counted twice. `boss-tip plane = z_mb1` is a CAD-check rule (|Δ| 0).
@@ -2354,8 +2369,9 @@ Source commit `48a15ee`; outputs regenerated from it.
 - **Datums and method** (no board fitted, so the gauge can reach):
   - **M_b:** body face down on a grade-0 surface plate, height gauge (0.01
     resolution) through the open back:
-    - the 4 boss tips, plane fit, evaluated at (+31, −45.1);
-    - the window inner face on the axis.
+    - the 4 boss tips, plane fit, evaluated at (+31, −45.1) [h 10.20];
+    - the window inner face on the axis [h 1.48];
+    - **M_b = h(tip plane) − h(inner face)** [8.72].
     Body tilt cancels because both readings share the plate frame.
     *Alternative:* a dummy 1.6 mm gauge plate screwed to the bosses with a
     Ø4 hole on the radar axis, and a depth micrometer through it to the
@@ -2364,10 +2380,29 @@ Source commit `48a15ee`; outputs regenerated from it.
     doesn't enter under the window; otherwise use an ultrasonic thickness
     gauge. 5 points inside the 15.5 × 13.3 aperture. RF parameter only; not
     in d1.
-  - **M_a:** board front face up, clamped by its 4 M2 screws onto equal
-    pillars at the boss pattern. Height gauge to the front-face pads at the
-    4 holes (plane fit) and to the A121 top. This captures the A121 height
-    plus local bow under a clamping like the product's.
+  - **M_a: restraint fixture reproducing the installed holding** (F2, §14.7):
+    - a rigid plate (aluminium or steel) with **4 pillars** at the boss
+      pattern (±44.3, +36 / −35); tips lapped coplanar within 0.01, tip
+      diameter equal to the CAD boss tip, so the board's **front face seats
+      on the tips as in the body**;
+    - **3× M2.5** of the product's ISO screw, from the board back into the
+      pillars at (+44.3, +36), (+44.3, −35) and (−44.3, −35), at the
+      assembly torque (value from the insert maker's data; [E] until then);
+    - top-left (−44.3, +36): **Ø2.4 locating pin** through the NPTH Ø2.7,
+      **no screw, no clamp**, as the plastic pin;
+    - a **hook over the left board edge at y +30 … +42** with the snap's
+      lip height and no preload beyond the snap's;
+    - a **Ø10 hole** in the plate on the radar axis (+31, −45.1).
+    - Calibrate **L** = pillar-tip plane to the plate's top face (height
+      gauge on a surface plate, before the board is fitted). Fit the board,
+      then a depth micrometer (0.001) through the Ø10 hole to the A121 top
+      reads **D**. **M_a = L − D** [0.821].
+    - This captures the A121 height plus the local bow under the same
+      restraint (3 screws + pin + snap) as the product. 4 clamped screws
+      would flatten the top-left corner and under-read bow.
+- **Worked nominal** (what the measurement sheet should show for a nominal
+  pair): h(tips) 10.20, h(inner) 1.48 → M_b 8.72; L − D = 0.821 → M_a
+  0.821; **d1 = 7.899**.
 - **Decision rule** (ISO 14253-1 style guard band; U is [E]):
   - expanded uncertainty of d1, U = 0.03 (k = 2; two height-gauge
     differences at ≈ 0.02 each, root-sum-square);
