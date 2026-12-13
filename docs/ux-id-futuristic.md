@@ -1,4 +1,4 @@
-# ID exploration brief: "more futuristic" square directions (draft v1.2)
+# ID exploration brief: "more futuristic" square directions (draft v1.3)
 
 Owner: hw-ux. Task: issue #4. Branch: `ux/g2a-wake`.
 Audience: hw-mechanical, who renders these. hw-electronics and hw-firmware
@@ -27,7 +27,7 @@ hand until a printed body is checked.
 | K1 | **Square overall form**, with the 4" 480×480 panel | Face 109 × 109 mm (ruled). The panel is 77.86 × 81.84, mounted flex-up, with the active area 2.88 mm below the panel centre (ruled on #6). The 1.2 mm bezel strip on the glass stays |
 | K2 | **Radar window** (W1F) | Flush, **1.48 mm** plastic, non-metallic, **no paint or coating**, smooth PEI side out. The A121 sits at (+31, −45.1) |
 | K3 | **Ø18 keep-out** | x 22–40, y −54.1 … −36.1. No marking, texture, hole, light pipe, seam or second material. Plain geometry (a smooth bevel) is allowed, per the Q-ID-R1 precedent |
-| K4 | **Radar beam clearance** | Nothing may come forward of the face plane, or into the beam cone above the bottom bevel line, within x 22–40. **The bottom edge treatment stays at 1.2 × 45° in x 22–40** (calculated clearance 0.78 mm, 0.51 mm at worst-case d1). The beam is ±32.5° horizontal and ±26.5° vertical |
+| K4 | **Radar beam clearance** | Nothing may come forward of the face plane, or into the beam cone above the bottom bevel line, within x 22–40. **The bottom edge treatment keeps the 1.2 setback in x 22–40**: a 1.2 × 45° chamfer, or (v1.3) a fillet tangent at the same 1.2 inset, provided the calculated beam margin stays ≥ 0.5 mm at worst-case d1 (chamfer: 0.78 / 0.51; R3 fillet: 0.774). A print coupon decides between the two (§10.1). The beam is ±32.5° horizontal and ±26.5° vertical |
 | K5 | **ALS** | Ø3 at (−31, −46.05). Open hole or a flush clear pipe. Unobstructed and untinted unless electronics recalibrates (§4) |
 | K6 | **Sensor airflow** | The underside inlet slots and the front chin outlet slots (6 × 1.6 mm) stay, at the same open area and in the same chamber. Restyling is allowed only if the open area and path are unchanged; anything else repeats the sensor validation |
 | K7 | **Wall plate and depth** | A hidden plate inside the body skirt. The minimum outer skirt for box mounting is **97.3 mm** (§3 of the concept). Depth is **29.4 mm**. The body sits on the plate; there is no rear standoff (v1.1: the 0.5 standoff is withdrawn, §8.2) |
@@ -692,3 +692,151 @@ Firmware then specifies:
 - the HA entities (§9.5).
 
 UX reviews both.
+
+---
+
+## 10. Round 2 review (v1.3)
+
+Renders: `mech/id-futuristic` @ 9527d24 (CAD 0d92ca4, render code
+6d04d28), report #4 7682522353, notes in
+`docs/mechanical-id-futuristic.md` "Round 2".
+
+**Inspected (renders only):**
+- `round2/contact_sheet.png`;
+- `R1_asleep_awake.png`;
+- `R1P_wall_MI_evening_halo_close.png`;
+- `R3P_wall_MI_evening_glow_close.png`;
+- `R2P_front34_lit.png`;
+- `R3P_front34_lit.png`;
+- `R2W_wall_MI_side45.png`.
+
+These say nothing about print quality, how the band reads in real light,
+the real light level on a wall, or touch through a cover sheet.
+
+**Verdict: round 2 does what round 1 didn't.** R1, R2 and R3 read as
+three different objects, not finishes on C. The set can go to Stefan
+**after fix F1** (§10.5). F2–F4 are nits.
+
+### 10.1 (a) Does the R3 R1.2 fillet meet K4? Yes
+
+K4 exists for beam clearance, not for the chamfer shape. The fillet is
+tangent at the same 1.2 inset and mechanical calculates a 0.774 margin,
+which is above the 0.5 floor. K4 is reworded (v1.3) to accept either
+edge, provided the setback and margin hold.
+
+- The first-layer step of 0.66 on the fillet is a print question.
+  Mechanical prints a coupon: R1.2 fillet against a 0.6 × 45° lead-in on
+  the fillet. It goes with whichever looks clean face-down on PEI.
+- If a lead-in is added, recompute the margin at x 22–40.
+
+### 10.2 (b) Light levels in the renders
+
+The light must look the way the product will look. It is not boosted
+to make the render read.
+
+1. **Render to wall luminance, not to emitter power.** Both the halo and
+   the underglow are rendered to the §9.3 targets measured on the wall
+   10 mm from the lit edge:
+   - evening, ordinary indoor light: **about 8 cd/m²**, running state;
+   - bright room: up to the 20 cd/m² cap.
+   Mechanical's 0.25 × screen white is the right ceiling. "Lamp level
+   plus 0.25 ×" for the underglow is not on the §9.3 scale; replace it.
+2. **A faint underglow is an honest result.** It lights a thin strip
+   below a black body, and the eye sees less of it than a halo
+   all round. Don't raise it above the cap to compete. If it reads as
+   nothing at 8 cd/m², that is a finding for Stefan, not a render fix.
+3. **Add one frame per light** at the 20 cd/m² cap (evening). Caption it
+   "maximum". Stefan then sees the whole range.
+4. **My read:** the halo carries the effect much better than the
+   underglow at the same level. It is visible all round the body and it
+   outlines the square, which is the "interesting" part. The underglow
+   reads as a reflection.
+
+### 10.3 (c) R1's lighter asleep square: acceptable for exploration only
+
+In `R1_asleep_awake.png` the active area shows as a lighter grey square
+inside the black mask. That breaks R1's one idea (no visible screen edge
+when asleep). It's fine in an exploration render, with a caption. It is
+**not** the production intent.
+
+- **Caption the frame:** "Asleep: panel edge visible through a clear
+  window. A dead-front treatment would hide it; not yet designed."
+- **K11 still holds:** no tint over the active area that would drop the
+  awake floor below 300 cd/m². Hiding the square has to come from:
+  - **matching the mask to the panel**, so the back mask is printed in
+    the dark grey of the panel when off, not pure black (preferred; no
+    power cost); or
+  - **a light neutral tint, ≤ about 10 % absorption**, only if
+    electronics budgets the extra backlight drive (≈ +11 % [est]) on
+    top of R1's +9 %. Owner: hw-electronics. Not applied.
+- Prototype question: whether the edge is visible on a real panel in a
+  hallway, and at what angle (§10.7).
+
+### 10.4 (d) R3 light-guide depth: 1.0 is accepted
+
+- **1.0 × 3.0 is accepted.** The 1.2 wall matters more than the light
+  output. A 1.5 guide is not worth a thin wall next to the chin.
+- Light output through 1.0 is an electronics question (LED choice and
+  count, §9.7). If it can't reach the §9.3 levels, that's reported, and
+  the guide depth isn't increased.
+- The guide stays outside the sensor chamber and the inlet/outlet air
+  path (§9.4).
+- **Fix the ABS-P pocket corner** (0.988 against the 1.0 rule): round it
+  to ≥ R1. That's mechanical's, and it's a nit.
+
+### 10.5 Fixes before Stefan sees the set
+
+| # | Severity | Fix |
+|---|---|---|
+| F1 | **Blocker** | **Lit frames contradict the light meaning.** The halo and underglow frames show **amber** with a screen that says `○ Not calling`. Under §9.1, amber means a confirmed heat call. With `Not calling` the light is warm white at 0.5 ×, or off. Use the new mock `docs/ux-id/screen-home-mi-f-calling.svg` (heat, set 70, room 68 °F, `● Calling for heat`) for every amber frame. Or keep `Not calling` and render the light warm white at 0.5 ×. Re-render the R1+/R2+/R3+ lit frames; the geometry doesn't change |
+| F2 | Nit | Re-render the halo and underglow to the §10.2 levels, plus one "maximum" frame per light |
+| F3 | Nit | Caption R1's asleep frame per §10.3 |
+| F4 | Nit | In `R2W_wall_MI_side45.png` the screen reads washed out. That's the cover reflecting the wall at 45°, which is plausible. Caption it "reflection at 45°, render" so it isn't taken as a legibility result |
+
+### 10.6 Which combos carry the light and the titanium band best
+
+Stefan wants both the light and the titanium-look band. Ranked:
+
+1. **R3+ with the halo (not the underglow), titanium band z 12–26,
+   black front and rear.** It's the most "interesting" silhouette
+   (soft square) and it keeps the black body. The band shows on the side
+   at 3/4, and the halo lights round the rounded outline.
+   - **Flag:** R14 corners need the board's top corners rounded R11.3.
+     That is an **electronics change** on the module/antenna corner.
+     Without it the corners max out at R5.1 (FDM) or R3.2 (O31). An
+     **R3-lite at R5** still reads softer than C (R4 → R5 is small,
+     though); render it if electronics says no.
+   - The halo needs the D2 light guide and LEDs (§4.2, §9).
+2. **R1+ (dead-front tile) with band and halo.** The most futuristic
+   front, but with the most open items: the cover sheet and OCA bond
+   (panel retention becomes the bond; service flag), touch through the
+   sheet (Q-FX7), AR film, and the dead-front fix in §10.3.
+3. **R2+ (black tile on a pearl body).** The pearl body is the band at
+   full height, so it shows the titanium look best. But it's not a black
+   body, so it depends on Q-FX6 (Stefan). Show it as "if you'd consider a
+   light body".
+
+The underglow is the weakest way to carry the light. Keep it as an
+option on R3 only. A halo and an underglow together aren't recommended:
+two light lines on one device means one meaning shown twice.
+
+**First print (UX view):** C geometry plus the titanium band (2-colour,
+no new part). It tests the band in real light at no risk. The light
+needs the electronics CR (§9.7) before it can be printed with a guide.
+
+### 10.7 Open items and prototype questions
+
+| ID | For | Item |
+|---|---|---|
+| Q-FX9 | hw-electronics | R3: can the board's top corners be rounded R11.3 (module/antenna corner)? If not, R3-lite at R5 |
+| Q-FX10 | hw-electronics | R1: is a ≤ 10 % neutral tint over the active area budgetable, or is the matched-grey mask the only route (§10.3)? |
+| Q-FX11 | hw-ux | `Calling for heat` at primary-tier size (60 px) doesn't fit the 480 px call band. The mock squeezes it. Fix the size or wording rule in ux-direction §4 at the next apply |
+
+Prototype questions (renders can't answer):
+- Does the pearl "titanium" band read as metal or as grey plastic in
+  daylight and at 2700 K?
+- Is the halo visible at about 8 cd/m² in an evening hallway at 1.5 m,
+  and does it look intentional or like a light leak?
+- Can the R1 panel edge be seen when asleep, and from what angle?
+- Does the R1.2 fillet print clean face-down, or does it need the
+  lead-in?
