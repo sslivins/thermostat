@@ -118,7 +118,7 @@ REQ = {
     "DU5": {"100 ms", "110 ms", "150 ms", "20 ms", "2.929 V", "120 ms", "130 ms"},
     "DU6": {"1.02 V"},
     "DU7": set(),
-    "DU8": {"1 ms", "2.70 V", "2.798 V", "16.90 V", "100 ms", "373 ms", "713 ms", "800 ms", "831 ms"},
+    "DU8": {"1 ms", "2.70 V", "2.798 V", "16.90 V", "100 ms", "373 ms", "713 ms", "800 ms", "816 ms"},
     "DU9": {"5 ms", "400 ms"},
     "DU10": set(),
     "HU1": set(),
@@ -145,7 +145,7 @@ ALLOW = {
     "DU5": {"0 V", "10 ms", "1.232 W", "1.30 W", "1.300 W", "30 ms"},  # set-up; poll tolerance; stale-sample hook
     "DU6": {"2.70 V", "300 ms", "10 s"},  # V_BR floor from DU7; forcing pattern
     "DU7": {"0 V"},
-    "DU8": {"470 µF", "20 %", "17.5 VAC", "30 ms", "1.02 V", "16.85 V", "60 ms", "3 s"},  # CR-1 re-arm test set-up; store floor
+    "DU8": {"470 µF", "20 %", "17.5 VAC", "30 ms", "1.02 V", "16.85 V", "60 ms", "3 s", "16 ms", "5 ms"},  # CR-1 re-arm test set-up; store floor
     "DU10": {"1.30 W", "1.232 W"},
     "HU3": {"1.10 V", "1.031 V", "2.420 V"},
     "HU4": {"2.338 V"},
@@ -182,7 +182,7 @@ STALE = ["265 s", "τ ≈ 19 ms", "≥ 150 ms", "4.17 In", "25.8 A", "carries no
          "proven maximum", "Proven in-scope residual maximum", "and any transition:",
          "I_F1 ≥ 2.773 In pointwise", "floor I_F1 ≥ 2.773 In",
          "LL_OK has been high", "Valid while Q_CELL stays open", "stays valid while Q_CELL stays open",
-         "22 sheds at the 293 ms re-arm bound", "9 worst-case sheds with the DU8 retry"]
+         "22 sheds at the 293 ms re-arm bound", "9 worst-case sheds with the DU8 retry", "a pending read-back is awaited", "≤ 831 ms"]
 MARK = re.compile(r"withdrawn|superseded|supersedes|→|~~|was |replaces|replaced|instead of|not \"|no longer|"
                   r"\(now |rev 5: |v0\.9c: HU1–HU14|historical", re.I)
 
@@ -538,23 +538,28 @@ def run_checks(T):
     miss = [k for k in ["**Clean recovery**", "≤ 373 ms per shed", "**N_R = 1**", "≤ 713 ms", "0.0861 J",
                         "UI_SHED_PERSIST", "BL_EN low (boost off, no store load)", "The read-back is never skipped",
                         "not a new shed"] if k not in du8]
-    miss += [k for k in ["17 clean-recovery sheds", "7 worst-case sheds at the DU8 T_BL_MAX deadline (≤ 831 ms, 0.1004 J)"] if k not in du6]
+    miss += [k for k in ["17 clean-recovery sheds", "7 worst-case sheds at the DU8 T_BL_MAX deadline (≤ 816 ms, 0.0986 J; one MCU hang at 0.2223 J plus 5 sheds)"] if k not in du6]
     miss += [k for k in ["clean recovery:", "retry:", "persistent:", "≤ 713 ms after the step"] if k not in qb4]
     check("6q CR-1 retry path: 373 ms / 17 scoped to clean recovery, N_R = 1 retry bound 713 ms (cr1), persistent shed",
           calc_ok and m.group(3) == "713" and m.group(4) == "0.0861" and not miss,
           f"cr1 {m.groups() if m else None}; missing {miss}")
     # v0.8m-r2 (#3 7665800275): absolute backlight-on deadline bounds a stalled qualification
-    m2 = re.search(r"T_BL_MAX = (\d+) ms\*\* from shed detection.*?= \*\*(\d+) ms\*\*, \*\*(\d+\.\d+) J\*\* worst per shed"
+    m2 = re.search(r"T_BL_MAX = (\d+) ms\*\* from detection.*?= \*\*(\d+) ms\*\*, \*\*(\d+\.\d+) J\*\* worst per shed"
                    r".*?covers \*\*(\d+\.\d+)\*\* worst-case sheds.*?finish before the deadline \(yes", cr1, re.S)
-    dl_ok = (m2 and m2.group(1) == "800" and m2.group(2) == "831" and m2.group(3) == "0.1004"
+    dl_ok = (m2 and m2.group(1) == "800" and m2.group(2) == "816" and m2.group(3) == "0.0986"
              and int(m2.group(2)) <= 1000 and int(m2.group(1)) >= 713 and float(m2.group(4)) >= 7.0)
     miss = [k for k in ["**T_BL_MAX = 800 ms** from shed detection", "not extended by qualification restarts",
-                        "no new pulse is issued", "a pending read-back is awaited", "whichever of the failed retry and the deadline comes first",
-                        "≤ 831 ms", "0.1004 J"] if k not in du8]
-    miss += [k for k in ["(stalled)", "stalled: BL_EN low ≤ 831 ms after the LL_SHED set edge",
-                         "no re-arm pulse after the deadline"] if k not in qb4]
-    check("6r CR-1 backlight-on deadline T_BL_MAX = 800 ms (not extended by restarts), worst 831 ms / 0.1004 J (cr1), stalled case in P-QB4",
-          dl_ok and not miss, f"cr1 {m2.groups() if m2 else None}; missing {miss}")
+                        "a pending, missing or stale read-back counts as SHED = 1", "**SHED is never declared clear without a valid fresh read-back.**",
+                        "**poll watchdog**", "drives BL_EN low from the ISR with no pulse", "SHED is treated as possibly set",
+                        "the failed retry, a missed poll or the deadline", "≤ 816 ms", "0.0986 J", "≤ 1.84 s", "0.2223 J"] if k not in du8]
+    miss += [k for k in ["(stalled)", "stalled: BL_EN low ≤ 816 ms after the LL_SHED set edge",
+                         "no re-arm pulse after the deadline", "(missed-poll, detection)", "(missed-poll, deadline)",
+                         "(missed-poll, read-back)", "missed-poll (detection): BL_EN low ≤ 16 ms after the last valid poll with no pulse",
+                         "missed-poll (deadline): BL_EN low at the deadline", "SHED never declared clear", "MCU halt: BL_EN_out low at WDO ≤ 1.84 s"] if k not in qb4]
+    m3 = re.search(r"poll watchdog darks the backlight by (\d+) ms.*?\(c\).*?Worst backlight-on time (\d+) ms, \*\*(\d+\.\d+) J\*\*.*?one hang plus \*\*(\d+\.\d+)\*\*", cr1, re.S)
+    dl_ok = dl_ok and m3 and m3.group(1) == "16" and m3.group(3) == "0.2223" and float(m3.group(4)) >= 5.0
+    check("6r CR-1 fail-dark status + deadline T_BL_MAX = 800 ms (not extended by restarts), worst 816 ms / 0.0986 J, hang 0.2223 J (cr1), stalled and missed-poll cases in P-QB4",
+          dl_ok and not miss, f"cr1 {m2.groups() if m2 else None} {m3.groups() if m3 else None}; missing {miss}")
     hu = {k: rows.get(k, {}).get("contract", "") for k in ("HU5", "HU13", "HU14")}
     cr2 = {"HU5": ["**Validity (CR-2", "taken with Q_CELL closed", "until the first expiry case (a)–(d)",
                    "CHG_INH released and LL_SHED = 0"],
@@ -607,7 +612,7 @@ def dup_row(T, key, start):
 def main():
     T = load()
     res = run_checks(T)
-    print("# consistency.py output (Gate 2a delta rounds 5-11, PIR low-profile re-selection, round 13 PIR exposure and F6 ±31, round 14 option S baseline, contract v0.8m CR-1/CR-2, r1 retry scope, r2 backlight deadline)\n")
+    print("# consistency.py output (Gate 2a delta rounds 5-11, PIR low-profile re-selection, round 13 PIR exposure and F6 ±31, round 14 option S baseline, contract v0.8m CR-1/CR-2, r1 retry scope, r2 backlight deadline, r3 fail-dark status)\n")
     print("Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tables; per-ID semantic "
           "number+unit checks between the contract row, the parts copy and the tagged bench clause (curated required "
           "values plus a bench-subset-of-contract rule with a named allow-list); the DU3 legal set parsed and compared; "
@@ -695,7 +700,12 @@ def main():
          plant(plant(T, "contract", "| DU8 |", "not extended by qualification restarts", "restarted by each qualification restart"),
                "parts", "| DU8 |", "not extended by qualification restarts", "restarted by each qualification restart")),
         ("CR-1 stalled-qualification bench case dropped",
-         plant(T, "bench", "| P-QB4", "stalled: BL_EN low ≤ 831 ms after the LL_SHED set edge", "stalled: recorded")),
+         plant(T, "bench", "| P-QB4", "stalled: BL_EN low ≤ 816 ms after the LL_SHED set edge", "stalled: recorded")),
+        ("CR-1 stale read-back treated as clear (both copies)",
+         plant(plant(T, "contract", "| DU8 |", "a pending, missing or stale read-back counts as SHED = 1", "a pending read-back counts as SHED = 0"),
+               "parts", "| DU8 |", "a pending, missing or stale read-back counts as SHED = 1", "a pending read-back counts as SHED = 0")),
+        ("CR-1 missed-poll bench cases dropped",
+         plant(T, "bench", "| P-QB4", "missed-poll (detection): BL_EN low ≤ 16 ms after the last valid poll with no pulse", "missed-poll (detection): recorded")),
         ("CR-1 retry cap removed from DU8 (both copies)",
          plant(plant(T, "contract", "| DU8 |", "**N_R = 1** retry with the backlight on", "unlimited retries with the backlight on"),
                "parts", "| DU8 |", "**N_R = 1** retry with the backlight on", "unlimited retries with the backlight on")),
