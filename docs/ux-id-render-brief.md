@@ -1,4 +1,4 @@
-# ID render brief: what the P40 thermostat could look like (draft v1.1)
+# ID render brief: what the P40 thermostat could look like (draft v1.2)
 
 Issue [#4](https://github.com/sslivins/thermostat/issues/4). Owner: hw-ux.
 Renders: hw-mechanical. Status: **brief for mechanical; flags for the lead.**
@@ -276,3 +276,130 @@ Nits (none is a blocker):
 The checks in §8 pass: the window is centred with a clean unlit border,
 the dark state reads as one object, the chin is quiet, the scale is
 right, the text doesn't glow at night level, and the captions are honest.
+
+---
+
+## 11. CR-3: radar replaces the PIR (v1.2, issue #8)
+
+Stefan chose radar only, and the PIR is removed. Contract v0.9-draft is
+on `hw/cr3-radar` @ 733e0c9 (`docs/cr3-radar.md` §2.1–§2.2).
+
+**What is in the chin now:**
+- An Acconeer A121 behind a **flush λg/2 radome** at **(+31, −45.1)**.
+  - The outer face is the body's own printed face at z 29.4, with no
+    opening.
+  - A 0.28 mm pad on the inside makes it 1.48 mm thick.
+- Nothing stands proud anywhere. The depth is 29.4 mm everywhere.
+
+### 11.1 What changes for the ID
+
+1. **The chin is clean.**
+   - Left to right: the ALS (Ø3 hole, or the flush dark light pipe in B
+     and C) at x −31, the 6-slot grille, and plain face at x +31.
+   - There is no dome, countersink or ring.
+   - My §10 note that the dome might read as a button or camera is
+     **resolved**: there is nothing to see.
+   - Earlier nit 2 (the PIR-tip line on the depth label) is moot: the side
+     profile has one depth, 29.4 mm.
+2. **F1, F2 and F5 are closed.** There is no PIR part, IR window or proud
+   lens. **F6** is now just "ALS at −31", with the radar at +31 and
+   invisible.
+3. **The chin is now asymmetric:** a small dot on the left, nothing on the
+   right. **Accepted, and preferred** to a dummy feature at +31. The
+   keep-out (§11.2) forbids one anyway, and the grille carries the
+   composition.
+4. **Variant C's bottom bevel.** The 0.3 bevel (ruled in §10) was there to
+   keep plastic beside the PIR countersink, and that reason is gone. UX
+   would like an even **1.2 bevel** all round.
+   - At x +31 a 1.2 bevel reaches y −53.3. That is inside the Ø18 zone,
+     whose lowest point is y −54.1, by 0.8 mm.
+   - It is still 1.5 mm outside the clear aperture, whose bottom is at
+     y −51.75.
+   - **Q-ID-R1 (electronics, mechanical):** does a plain geometric chamfer
+     at the zone edge count as "texture"? If it does, the 0.3 bevel stays:
+     it reaches y −54.2 and is clear of the zone. Either way the edge is
+     plain plastic; only its size changes.
+5. **Variant D** still needs every chin feature moved off the face. The
+   radar can't sit behind a glass with ink or metal-oxide coatings without
+   its own RF review. It remains a production concept (F4).
+6. **The recommendation for the first print is still C** (quiet chin plus
+   softened edges), now with no PIR.
+
+### 11.2 Keep-out for logos and marking
+
+The contract rule is: no marking or logo in a **Ø18 mm zone round (+31,
+−45.1)**, and no paint, metallic pigment, label, IMD or texture in the
+clear aperture of **15.5 × 13.3 mm**.
+
+| Feature | Extent on the face | Clearance to the Ø18 zone |
+|---|---|---|
+| Ø18 zone | x 22.0 … 40.0, y −54.1 … −36.1 | — |
+| Clear aperture | x 23.25 … 38.75, y −51.75 … −38.45 | inside |
+| Window bottom edge (centre +0.5, height 71.18) | y −35.09; −35.69 at the face with C's 0.6 chamfer | 1.0 / 0.41 mm above |
+| Chin slots | x ≤ +13.3 | 8.7 mm |
+| Face bottom edge | y −54.5; flat face ends at −54.2 with a 0.3 bevel | 0.1 mm (see Q-ID-R1) |
+| Face right edge | x +54.5 | 14.5 mm |
+
+UX rules (these go into the guidelines):
+
+- **Nothing on the face in the zone:** no logo, model name, regulatory
+  mark, "touch to wake" icon, light pipe, pinhole, label, texture or
+  sticker. It is also the place a user's eye goes least, so nothing is
+  lost.
+- **No front logo at all** (unchanged from §1). If Stefan wants a mark
+  later, it goes on the underside or the back. It does not go at x −31,
+  where it would crowd the ALS.
+- **Regulatory marking** (FCC/ISED IDs, CR-3 §6) goes on a back or plate
+  label, and on an e-label in `Settings › About`. Never on the face.
+- **Print surface: Q-ID-R2 (mechanical, electronics).** The face prints on
+  the bed, so the bed's finish *is* the radome's outer surface. If the
+  body is printed on a textured PEI plate, the whole face, the aperture
+  included, gets that texture.
+  - Either print the face on a smooth plate,
+  - or P-RAD1 coupons are printed on the same plate, so the plate is part
+    of the measured window.
+
+  UX prefers the same plate for the whole face: no visible patch.
+
+### 11.3 Invisibility depends on P-RAD1
+
+- **W1F (accepted, provisional):** the same material, the same bed
+  surface and a flush face, so it should be invisible from the front.
+  Inside, the 0.28 mm pad and the changed wall may show through at a
+  grazing angle as a faint patch (different cooling or gloss) [est].
+  **Prototype check:** look at the P-RAD1 coupons and the printed face
+  under a raking light at 1.5 m and at 0.3 m.
+- **If P-RAD1 fails, the contract fallbacks are visible:**
+  - **W1 insert** (a flat disc in a stepped seat): a seam ring about Ø16
+    shows. Acceptable for the prototype; for production it needs a
+    ruling.
+  - **Natural or white PC insert:** a light patch about 16 × 14 mm on a
+    black face. **UX does not accept it on a face that a household or
+    guest sees.** It is acceptable only on a bench unit.
+
+  UX asks electronics to add one coupon before that step: a **dye-black,
+  carbon-free** PC or PMMA. Dye-based blacks are often used where RF or
+  IR has to pass [est, unverified for 60 GHz]. Then the fallback can
+  still look black.
+
+### 11.4 Renders
+
+If Stefan wants the set updated, re-render only:
+- C front 3/4 (lit and dark);
+- C chin;
+- C side;
+- one wall shot.
+
+The radome area uses the same body material, with no seam and no visible
+feature. Caption: `Radar window behind the chin face, not visible; finish
+to be checked on printed coupons (P-RAD1).` No other frame needs to
+change.
+
+### 11.5 Open items added
+
+| # | For | Item |
+|---|---|---|
+| Q-ID-R1 | electronics, mechanical | Can C's bottom bevel go back to 1.2 (it enters the Ø18 zone by 0.8 mm, outside the aperture), or must it stay 0.3? |
+| Q-ID-R2 | mechanical, electronics | Bed plate for the face: smooth, or textured with P-RAD1 coupons on the same plate |
+| Q-ID-R3 | electronics | Add a dye-black, carbon-free coupon to P-RAD1 before the natural/white fallback |
+| Q-ID-R4 | Stefan | Guests and hidden sensing. The radar counts presence through walls and reports it to HA, and nothing on the face shows it. Should `Settings › About` and any guest information say so? (UX recommends one plain line in both) |

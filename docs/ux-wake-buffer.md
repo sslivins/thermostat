@@ -1,4 +1,13 @@
-# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.2)
+# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.3)
+
+> **v1.3 (CR-3, issue #8): radar replaces the PIR.** The PIR is removed
+> entirely. Screen wake now comes from the A121 radar's **WAKE** output:
+> someone in front, within 0.4–1.5 m, approaching or stopped. Its rules,
+> timing, side approach, `unknown` handling and pets are in
+> `docs/ux-direction.md` §3.3 (v10.10), which wins where the two differ.
+> Elsewhere in this document, read "PIR approach" or "PIR wake" as **radar
+> WAKE**. The PIR placement notes in §3.1 and Q-W6 are closed. The rows
+> changed here are §1 item 2, §2 DARK, §3.1, §3.3 re-arm and §7.
 
 v1.1: §5.2a answers Q-B4 (dimmer minimum while the backup charges at low
 line); Q-W8 added.
@@ -40,10 +49,12 @@ Nothing here has been seen on hardware.
      always-on mode, which is not offered at power-capped sites (§3.5).
 2. **Wake sources:**
    - **Touch** always wakes the screen.
-   - **PIR approach** wakes it to a read-only glance, at most once per 60 s,
-     never at night except with an alert.
-   - Keep the PIR (mechanical O7). Without it the "read it from the
-     hallway" task fails, and guests think a dark unit is dead.
+   - **Radar approach** (CR-3 WAKE output) wakes it to a read-only glance,
+     at most once per 60 s and once per approach, never at night except
+     with an alert.
+   - Without an approach wake the "read it as you walk up" task fails,
+     and guests think a dark unit is dead. The radar takes over that job,
+     within 1.5 m.
 3. **Timing:**
    - A glance stays lit 15 s with no touch.
    - An interactive session lasts until 30 s after the last touch.
@@ -88,7 +99,7 @@ Nothing here has been seen on hardware.
 
 | State | Panel | What the user sees | Leaves by |
 |---|---|---|---|
-| **DARK** | Backlight off, scan-out stopped, panel asleep; CTP monitor mode; PIR on | Nothing: a plain black glass face | PIR approach → GLANCE; touch → ACTIVE |
+| **DARK** | Backlight off, scan-out stopped, panel asleep; CTP monitor mode; radar on (DARK schedule) | Nothing: a plain black glass face | Radar WAKE → GLANCE; touch → ACTIVE |
 | **GLANCE** | Lit at the ambient level (§3) | Home, read-only, with any alert banner | 15 s with no touch → fade → DARK; touch → ACTIVE |
 | **ACTIVE** | Lit at the ambient level | Any user screen | 30 s after the last touch → Home → DARK |
 | **LONG** | Lit | Settings, Wi-Fi/HA pairing, frost, PIN entry, installer setup and wiring check | 120 s after the last touch → DARK. Partial entries are kept for 10 min; the next wake returns to the same step |
@@ -125,17 +136,16 @@ wake. No countdown is shown.
 | Source | Wakes to | Limits |
 |---|---|---|
 | **Touch** (CTP INT from monitor mode) | ACTIVE. The waking touch is consumed (it only wakes) | Always, in every state except SHED. In SHED it is queued for nothing: it is discarded (§6) |
-| **PIR approach** | GLANCE | At most one per 60 s. None at night (ambient below the night threshold) unless an alert other than info is active. None in SAVING. Setting `Display › Wake on approach`: `On` (default), `Alerts only`, `Off` (admin) |
+| **Radar WAKE** (CR-3; ux-direction §3.3) | GLANCE | Someone within 0.4–1.5 m, approaching or stopped (contract §3.3). At most one per 60 s, and a new wake needs a new approach or a dwell after the window has been empty ≥ 5 s. None at night (ambient below the night threshold) unless an alert other than info is active. None in SAVING level 2 or deeper (§5.1). None while presence is `unknown` (touch only). Settings: `Display › Wake on approach` `On` (default), `Alerts only` or `Off`; `Display › Wake distance` 1.5 m (default) or 1.0 m (admin) |
 | **Alert raised** | Nothing by itself. The screen never lights an empty room; the next approach or touch shows it | — |
 | **Remote change** (HA, schedule) | Nothing | — |
 
-**PIR placement and range** (mechanical §14.2):
-- Lens axis horizontal at about 1.3–1.5 m.
-- The aim is detection by 1.5–2 m, so the screen is lit when the person
-  arrives, plus no wake from someone walking past at 3–5 m where possible.
-- Electronics to state the EKMC1603111 detection pattern and whether a
-  shorter-range Panasonic variant fits the same TO-5 footprint [unverified].
-  The window design follows that.
+**Radar placement and range** (contract v0.9-draft §2.1, cr3-radar §3.3):
+- The A121 sits behind a flush radome at (+31, −45.1) in the chin. Its
+  beam is 53° vertical and 65° horizontal at −3 dB.
+- The screen wakes only within 1.5 m, so it is lit as the person arrives.
+  Someone walking past at 2–3 m no longer wakes it.
+- Side approach, pets and the `unknown` state: see ux-direction §3.3.2–§3.3.4.
 
 **Hallway walk-pasts** are the main energy risk, and the profile budgets for
 them (§4). The 60 s limit and night suppression keep them bounded.
@@ -167,7 +177,7 @@ them (§4). The 60 s limit and night suppression keep them bounded.
 | `T_active` (after the last touch) | **30 s** | 60 s | A setpoint change takes 5–15 s; 30 s covers a pause to think |
 | `T_long` (Settings, pairing, setup) | **120 s** | until left | A dead-man timer; entries are kept, so nothing is lost |
 | Fade before dark | 2 s to half | — | Warning without a countdown |
-| PIR re-arm | 60 s | 60 s | Same |
+| Approach re-arm | 60 s, and a new approach or a dwell after the window was empty ≥ 5 s | 60 s | CR-3: someone or a pet staying in front gets one glance, not one a minute |
 | Return to Home | at `T_active` | same | Same |
 
 **Installer setup** is the one long flow. Each step saves on completion, and
@@ -182,9 +192,9 @@ screen (control first, ux-direction §3.1 rule 1).
   scan-out are stopped.
 - **Touch:** the FT5426G is in monitor mode, with INT wired to a
   wake-capable GPIO.
-- **PIR:** output wired to a wake-capable GPIO.
+- **Radar (CR-3):** `RADAR_WAKE` is latched by the companion (≥ 40 ms, until acked) and read at the 10 ms status poll (contract §1.2). The UX need is only the §7 latency.
 - **Dark draw:** these four drive the dark-state draw. Electronics states
-  the figures (the CTP monitor and PIR currents are not in the 3.61 VA
+  the figures (the CTP monitor and radar DARK-schedule currents are not in the 3.61 VA
   row's breakdown).
 - **Wake path:**
   1. panel sleep-out (the ST7701 needs about 120 ms [datasheet value to be
@@ -453,7 +463,7 @@ clears the shed at the first frame.
 |---|---|---|---|
 | **Touch to visible feedback, screen lit** (pressed state or value change) | **≤ 100 ms** | 150 ms | Gate 1 §5 "visible change within 100 ms". The firmware estimate of 40–80 ms fits |
 | **Touch to first frame, from DARK** (panel sleep-out, frame, backlight) | **≤ 300 ms** | 500 ms | Includes the ST7701 sleep-out. A user must never touch twice to see whether it is alive |
-| **PIR detection to lit** | **≤ 400 ms** | 600 ms | So it is lit before the person arrives at 1.5–2 m |
+| **Radar WAKE decision to lit** (CR-3) | **≤ 300 ms** | 500 ms | The same path as touch from dark. With the P-RAD2 decision ≤ 0.5 s after crossing 1.5 m, the screen is lit ≤ 0.8 s after crossing, at about 0.5 m from the face at a 1.2 m/s walk. Dwell: lit ≤ 2.3 s after the person stops |
 | **Hold-repeat on `−`/`+`** | Starts at 0.5 s, then 5 steps/s | — | Unchanged |
 | **Setpoint change to control** | Effective at the next control tick; shown as requested at once | — | The call word still follows evidence (ux-direction §4.0) |
 
@@ -615,7 +625,7 @@ centred on the plate origin, which mechanical should confirm (Q-W9)]:
   - The next ux-direction revision folds this file in. Until then this file
     wins where they differ.
 - **Interface-contract inputs** (for the lead):
-  - CTP INT and PIR OUT on wake-capable GPIOs.
+  - CTP INT on a wake-capable GPIO; `RADAR_WAKE` per contract v0.9 §1.2.
   - Backlight driver able to reach the L_min current (≈ 21 mA) with
     stable dimming.
   - Ambient light sensor kept (it is needed for the night cap and ambient
@@ -635,7 +645,7 @@ centred on the plate origin, which mechanical should confirm (Q-W9)]:
 | Q-W3 | lead / reviewer | Is L_min (≈ 80 cd/m²) accepted as the one labelled exception to the 300 cd/m² floor at the UI floor (§5.2)? | Yes |
 | Q-W4 | electronics | Can the cap carry the minimum sustainable UI from the line (§5.2)? If not, the protected UI slice size | Line-carried |
 | Q-W5 | electronics | With a buffer, can the shed pause charging only and leave the backlight on from the buffer (§6, condition 1)? | Preferred |
-| Q-W6 | electronics | PIR detection pattern and a shorter-range variant (§3.1) | — |
+| Q-W6 | electronics | ~~PIR detection pattern and a shorter-range variant~~ **Closed by CR-3** (PIR removed; radar window 0.4–1.5 m) | — |
 | Q-W7 | Stefan | Face P40U (101 mm) or P40 (109 mm), after the wall mock-up (§8) | P40U |
 | Q-W8 | electronics | Worst-case duration of the backup-charging cap at 17.5 VAC (§5.2a); UX accepts ≤ 30 min | — |
 | Q-W9 | mechanical | With FPC-up, can the module move up ≈ 2.88 mm so that the window is centred on the face (0 to +1.0 mm high), inside 109 mm and 101 mm? Is the face centred on the plate origin? (§8.1) | Centred, no face growth |

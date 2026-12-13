@@ -1,4 +1,4 @@
-# UX and industrial-design direction (draft v10.9)
+# UX and industrial-design direction (draft v10.10)
 
 Status: **proposal by hw-ux, Gate 1 round 10.9 (issue #1).** This is design
 direction only. Nothing here has been built, shown on a panel or tried by a
@@ -57,6 +57,28 @@ Inputs:
 **Codes** are control-spec v13.1's (§5.3): A1–A21 and E1–E11. Titles and
 wording are this document's (§4.14.3). The code is shown on every card and
 in HA and ntfy, so a guest can read it out over the phone.
+
+### Changes in v10.10
+
+CR-3, issue #8. Stefan chose radar only, so **the PIR is removed**. An
+Acconeer A121 sits behind a flush radome in the chin at (+31, −45.1).
+Contract v0.9-draft and `docs/cr3-radar.md` are on `hw/cr3-radar` @
+733e0c9.
+
+- **§3.3 is rewritten for the radar.** It covers:
+  - wake distance 0.4–1.5 m, approach or dwell;
+  - timing targets;
+  - a new re-arm rule, so someone who stays in front doesn't re-wake the
+    screen every 60 s;
+  - approach from the side;
+  - presence `unknown` (RADAR_FAULT, or radar off by rule);
+  - pets (Q-R6, a recommendation for Stefan to decide).
+- §1 glance distance: the screen no longer lights for someone walking past
+  at 2–3 m. Once lit, the glance tier still serves a reader at 1–1.5 m.
+- ID consequences are in `docs/ux-id-render-brief.md` §11. Wake-buffer
+  consequences are in `docs/ux-wake-buffer.md` v1.3.
+- New guidelines 39 (presence never drives the screen) and 40 (the radar
+  window is blank).
 
 ### Changes in v10.9
 
@@ -295,7 +317,7 @@ relay-life or backlight-cap content left.
 | Aspect | Assumption / requirement | Design consequence |
 |---|---|---|
 | Mounting | Wall, hallway, at the old Nest location (Mercer Island); existing locations at Sun Peaks | Cover the old footprint (size **unconfirmed**, Q3). Height inherited, ~1.3–1.5 m (**unconfirmed**). |
-| Viewing distance | **Glance** 1–3 m walking past; **interact** 0.3–0.5 m | Two type tiers |
+| Viewing distance | **Glance** 1–3 m walking past; **interact** 0.3–0.5 m | Two type tiers. The radar wakes the screen only within 1.5 m (§3.3), so the glance tier serves someone who stops at 1–1.5 m. A dark screen does not light for someone passing at 2–3 m |
 | Viewing angle | From above, below and the side | IPS or OLED; no TN |
 | Lighting | Dark at night; daylight and window glare by day | Ambient-driven brightness, night cap, dark theme, matte cover |
 | Users and roles | **User**: family, children, **guests at Sun Peaks**. **Admin**: household admin (admin PIN; HA admin users). **Installer**: wiring and commissioning (installer PIN). | Word **and** icon on every control; no gesture-only tasks. Never the word "owner". |
@@ -396,14 +418,165 @@ reachable only with the body off the wall plate (§5). No jumper.
 Settings, pairing and setup screens stay on until left or the PIN session
 ends. Values are proposals for prototype tuning.
 
-### 3.3 Wake sources
+### 3.3 Wake sources (radar, CR-3)
 
-- **Approach** at 1–2 m (far-field, PIR class; UX recommendation). At most one
-  approach-GLANCE per 60 s; none at night.
-- **Touch**, always.
-- **Alert:** with an active alert (not info), the next approach wakes to
-  GLANCE even at night, at the night cap. The screen never wakes by itself in
-  an empty room.
+**Inputs:**
+- Contract v0.9-draft and `docs/cr3-radar.md` §2.1, §3.3, §3.4 and §7, on
+  `hw/cr3-radar` @ 733e0c9.
+- Stefan on #8: radar only, and the PIR is removed. Pets count as
+  presence. Neither site has ceiling fans.
+
+The A121 has two outputs:
+- **PRESENCE** goes to HA for home/away. It is maximally sensitive and
+  counts people through walls and pets. **It never wakes the screen.**
+- **WAKE** (`RADAR_WAKE`) is the only screen source. It means someone is in
+  front, within 1.5 m, and approaching or has stopped.
+
+The radar measures range only: it has no angle of arrival. "In front" comes
+from the beam, the range window and the front/back budget. It is **not
+verified until P-RAD2 passes**.
+
+| Source | Wakes to | Limits |
+|---|---|---|
+| **Touch** | ACTIVE. The waking touch only wakes | Always, whatever the radar is doing |
+| **Radar WAKE** | GLANCE | All the rules in §3.3.1. Never at night unless an alert other than info is active. Never in SAVING level 2 or deeper (ux-wake-buffer §5) |
+| **Alert raised** | Nothing by itself. The next WAKE or touch shows it, even at night, at the night cap | The screen never lights an empty room by itself |
+| **PRESENCE, remote change, schedule** | Nothing | — |
+
+#### 3.3.1 Distance and timing
+
+- **Range window 0.4–1.5 m.** This is the contract §3.3 value. The admin
+  setting `Display › Wake distance` offers `1.5 m` (default) and `1.0 m`.
+  - Nothing beyond 1.5 m: the front/back budget is built on 1.5 m.
+  - Nothing below 0.4 m is needed, because someone that close is already
+    reaching for the glass.
+- **Approach branch:** the nearest target moves in by ≥ 0.3 m within 2 s.
+  - Wake decision ≤ 0.5 s after the person crosses 1.5 m (P-RAD2 limit).
+  - Decision to lit ≤ 300 ms p95, the same path as touch from dark
+    (ux-wake-buffer §7).
+  - **Lit ≤ 0.8 s after crossing 1.5 m.** At a 1.2 m/s walk the person is
+    then about 0.5 m away, so the screen is lit before the hand reaches it.
+- **Dwell branch:** a target holds in the window for ≥ 1.5 s. Lit ≤ 2.3 s
+  after the person stops (the 2.0 s P-RAD2 limit plus 0.3 s).
+- **Re-arm (new) [proposal].** Two rules apply together:
+  - at most one radar GLANCE per 60 s (unchanged);
+  - another wake needs a new approach, or a dwell that starts after the
+    window has been empty for ≥ 5 s.
+
+  Someone, or a pet, who stays at the counter beside the thermostat
+  therefore gets one GLANCE, not one every 60 s. Touch is never rate
+  limited.
+- **Touch during the wake.** A touch that lands before the first frame has
+  been visible for 300 ms counts as a waking touch (wake only). It never
+  becomes a `−`/`+` press the person did not see.
+- `T_glance` 15 s, `T_active` 30 s and the 2 s fade are unchanged
+  (ux-wake-buffer §3.3).
+
+#### 3.3.2 Approach from the side
+
+The beam is 53° in the E-plane and 65° in the H-plane (−3 dB). The contract
+sets the **E-plane vertical**, giving **±26.5° vertical** and ±32.5°
+horizontal. The axis is still marked "verify". If it turns out the other
+way, the horizontal is ±26.5° and the side numbers below shrink by about
+20 %. The −3 dB edge is a soft edge, not a cut-off.
+
+Vertical coverage, ±26.5° about the sensor height h (the mount height minus
+about 45 mm):
+
+| Range | −3 dB band | Who is in it at h ≈ 1.4 m |
+|---|---|---|
+| 1.5 m | h ± 0.75 m (0.65–2.15 m) | Adults and children from chest height up; a large dog's back is near the lower edge |
+| 1.0 m | h ± 0.50 m (0.9–1.9 m) | Adults; a 1.1 m child's head |
+| 0.5 m | h ± 0.25 m (1.15–1.65 m) | Adult head and shoulders only; children and pets are below |
+
+A child or someone in a wheelchair right in front may be below the main
+beam. That is acceptable because touch always wakes the screen, and the
+glass is within reach.
+
+**Walking along the wall.** Someone walking along the wall at a distance d
+from it enters the ±32.5° cone only at 0.64 d to the side of the device:
+- 0.3 m to the side when d = 0.5 m, at a range of about 0.6 m;
+- 0.25 m to the side when d = 0.5 m and the cone is ±26.5°.
+
+Before that they are off-axis, so the approach branch may not reach the
+wake threshold. The expected behaviour is:
+
+1. **They walk up and stop in front.** The wake usually comes from the
+   dwell branch, lit ≤ 2.3 s after they stop. Many people touch first;
+   the first touch wakes the screen within 300 ms and does nothing else.
+   **Accepted.** Nobody is ever stuck: a guest who touches a dark screen
+   gets a response.
+2. **They walk past without stopping.** Range falls, then rises. An
+   off-axis passer-by may or may not produce a GLANCE. If one does, it is
+   bounded by the 60 s rule and budgeted like the walk-pasts in
+   ux-wake-buffer §4. **Accepted.**
+
+**Request to electronics for P-RAD2:** add an informative (not pass/fail)
+trajectory **T7**: along the wall at 0.5 m, then stop in front. Report the
+time from stopping to WAKE and how many passes fire with no stop. The UX
+target is the dwell limit above.
+
+**Q-R10 (if P-RAD2 fails the front/back budget).** UX ranks the options:
+1. Raise the window minimum to 0.5 m. There is no visible cost: an
+   approacher still crosses 1.5 m, and someone closer than 0.5 m touches.
+2. Raise it to 0.7 m. The only cost is that someone who walks right up and
+   stops gets no dwell wake, so they touch.
+3. ABS-T.
+4. Last: accept wakes from behind an open doorway or glass. Those light
+   the screen with nobody in front of it, which breaks §3.1 principle 2.
+
+#### 3.3.3 Presence unknown (RADAR_FAULT, or the radar off by rule)
+
+The radar has nothing to do with safety. The thermostat controls exactly as
+before (contract FW-RADAR-PRES). The UI states are:
+
+| Radar state (firmware) | Screen wake | Shown where |
+|---|---|---|
+| Working | Radar WAKE and touch | `Display › Wake on approach`: `Working` |
+| **Off by rule**: L5, degraded session, AC loss, the first second and the arm wait after AC return | **Touch only** | Nothing new. The reason already has its own UI: `Saving power` (ux-wake-buffer §5), `Power interrupted` and `Starting up` (§3.6). The settings line reads `Paused to save power` |
+| **RADAR_FAULT**: 3 recoveries in a rolling hour, presence `unknown` | **Touch only** | An **info** alert, listed only (no banner, not shown to guests): `Approach wake not working`. Body: `The screen will only wake when touched. Presence shows as unknown in Home Assistant. It retries every hour.` The settings line reads `Not working (retrying)`. Control-spec assigns the code; this document proposes none |
+
+Rules:
+- **Never show `Working`, `Home`, `Away` or `Occupied` while presence is
+  `unknown`.** The thermostat screen has no home/away display in v1. HA
+  receives `unknown` and must treat it as "no change", never as away. That
+  is a note for the HA integration, and it is Stefan's automation.
+- No banner and no every-wake alert. A guest can't act on it, and touch
+  still works.
+- Recovery clears the info alert silently. Each fault episode is one log
+  entry.
+- A watchdog or power restart never shows a radar message. The radar
+  simply joins once it is armed (≤ 5 s after the enable).
+
+#### 3.3.4 Pets (Q-R6, Stefan decides)
+
+The contract counts pets as PRESENCE, which Stefan wants. For WAKE it says
+"a pet approaching within 1.5 m **may** wake the screen".
+
+**UX recommendation: do not try to classify pets. Keep the contract as
+written, and bound pet wakes with geometry and rules instead.**
+- **Geometry.** A pet is mostly below the −3 dB beam at the ranges that
+  matter: the band's lower edge is about 0.9 m at 1 m and 1.15 m at
+  0.5 m. Its return is also smaller than a person's. The wake threshold
+  (≥ 6 dB above the worst rear target) will reject many pet approaches
+  without any pet logic [est; confirm on the bench].
+- **Rules.** The 60 s rule, the re-arm rule in §3.3.1 and night
+  suppression bound the cost of the pet wakes that do get through. A dog
+  lying in front gets one GLANCE, not one a minute.
+- **Why not a pet filter.** Any threshold or height rule strict enough to
+  reject a medium dog will also miss a small child. That fails the
+  family-and-guests users (§1), and children matter more than pets here.
+- **Household lever.** `Display › Wake on approach` (`On` / `Alerts only` /
+  `Off`, admin) already exists. A home with a pet that keeps waking the
+  screen sets `Alerts only`.
+- **Bench, informative:** add a pet-sized target trajectory, about
+  0.3–0.6 m high, approaching to 0.5 m, to P-RAD2 or P-RAD5. Report the
+  wake rate.
+
+**Alternative for Stefan:** "pets must never wake the screen". That needs
+firmware gating on the approach speed and amplitude profile. It can't be
+promised without bench data, and it risks missing children. UX does not
+recommend it.
 
 ### 3.4 Screen heat, brightness and legibility
 
@@ -1798,6 +1971,15 @@ screen shows `Last restart: power on`.
     what it measures at the terminal and what it infers about the source
     are never merged into one word. An inferred cause is said as
     `possibly`, never as known.
+39. **Presence never drives the screen.** The PRESENCE output (through
+    walls, still people, pets) goes to HA only. Only the WAKE output lights
+    the screen: something approaching or stopping in front within the wake
+    distance. One glance per approach, and touch is never rate limited.
+    While presence is `unknown`, the screen wakes by touch only and never
+    claims `Working`, `Home` or `Away`.
+40. **The radar window is blank.** No logo, mark, label, icon, texture or
+    hole in the Ø18 zone round the radar. There is no front logo, and
+    regulatory marks go on the back and the e-label.
 
 ---
 
