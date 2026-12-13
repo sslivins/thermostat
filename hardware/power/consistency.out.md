@@ -1,4 +1,4 @@
-# consistency.py output (Gate 2a delta rounds 5-11, PIR low-profile re-selection, round 13 PIR exposure and F6 ±31, round 14 option S baseline, contract v0.8m CR-1/CR-2)
+# consistency.py output (Gate 2a delta rounds 5-11, PIR low-profile re-selection, round 13 PIR exposure and F6 ±31, round 14 option S baseline, contract v0.8m CR-1/CR-2, r1 retry scope, r2 backlight deadline)
 
 Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tables; per-ID semantic number+unit checks between the contract row, the parts copy and the tagged bench clause (curated required values plus a bench-subset-of-contract rule with a named allow-list); the DU3 legal set parsed and compared; envelope (round-8 O18 analytic residual and joint bound, round-10 per-cycle cumulative band-change bound with its arithmetic (incl. the partial-cycle term) tied to the model output, round-11 kernel-class direct bound (worst r, E_dir arithmetic tied to round11.out.md, r ≤ 1.25 and E_dir ≤ 87.0 J), fallback (C) ratio 0.379, FR-PC HDT 138 °C, H-RS-ST), fallback (C) geometry and CH1 numbers matched in the contract, power delta, bench, parts §21–§27 and the model outputs; DU5 late-ready and HU12 deadlines including the off-grid resume and the Q-FW-54 missed-poll rule; the PIR MPN in the contract, parts, BOM and bench P-PIR1 rows (withdrawn MPNs only as a record), the lens envelope (max Ø, apex) agreeing across contract, parts §29 and BOM, and the §28/§29 cost; the F6 ±31 coordinates (PIR, ALS, ALS window, SW1/pinhole) in the contract F-table and §6 rows, parts §1 and §30, with no live superseded coordinate; the PIR exposure requirement (E ≥ 1.0 mm worst case, ≤ 3.0 mm) in the contract, parts §30, bench P-PIR1 and BOM, and the option M / S worst-case arithmetic recomputed from the §30.2 tolerance table; CH1 arithmetic; withdrawn values as live text. **Not covered:** prose outside these rows and sections, values written in words, whether any number is physically right (that is the model and the review), and documents not listed in F. A PASS is not an engineering review.
 
@@ -86,7 +86,7 @@ Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tabl
 | 80 | 4b DU6 bench values all stated in the contract row | PASS | bench-only [] |
 | 81 | 4a DU7 required values in contract, parts and bench | PASS | [] |
 | 82 | 4b DU7 bench values all stated in the contract row | PASS | bench-only [] |
-| 83 | 4a DU8 required values in contract, parts and bench | PASS | ['1 ms', '100 ms', '16.90 V', '2.70 V', '2.798 V', '373 ms', '713 ms'] |
+| 83 | 4a DU8 required values in contract, parts and bench | PASS | ['1 ms', '100 ms', '16.90 V', '2.70 V', '2.798 V', '373 ms', '713 ms', '800 ms', '831 ms'] |
 | 84 | 4c DU8 phrase '≤ 1 ms' in contract, parts and bench | PASS | missing in [] |
 | 85 | 4b DU8 bench values all stated in the contract row | PASS | bench-only [] |
 | 86 | 4a DU9 required values in contract, parts and bench | PASS | ['400 ms', '5 ms'] |
@@ -205,27 +205,28 @@ Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tabl
 | 199 | 6q CR-1 CC_V_BUS_REARM single value, at or above the cr1 proven minimum, cr1 PASS | PASS | cr1 minimum 16.8610; stated ['16.90'] |
 | 200 | 6q CR-1 DU8 restated on CH1 with the LL_SHED read-back | PASS | missing [] |
 | 201 | 6q CR-1 retry path: 373 ms / 17 scoped to clean recovery, N_R = 1 retry bound 713 ms (cr1), persistent shed | PASS | cr1 ('1', '340', '713', '0.0861'); missing [] |
-| 202 | 6q CR-2 HU5 validity, HU13 (e) LL_SHED → XC_BLOCKED_INH, HU14 recovery | PASS | missing {} |
-| 203 | 6q contract header v0.8m with CR-1 and CR-2 changelog | PASS |  |
-| 204 | 7 no live withdrawn values in contract | PASS |  |
-| 205 | 7 no live withdrawn values in power | PASS |  |
-| 206 | 7 no live withdrawn values in bench | PASS |  |
-| 207 | 7 no live withdrawn values in buffer | PASS |  |
-| 208 | 7 no live withdrawn values in parts §18.11 | PASS |  |
-| 209 | 7 no live withdrawn values in parts §20 | PASS |  |
-| 210 | 7 no live withdrawn values in parts §21 | PASS |  |
-| 211 | 7 no live withdrawn values in parts §22 | PASS |  |
-| 212 | 7 no live withdrawn values in parts §23 | PASS |  |
-| 213 | 7 no live withdrawn values in parts §24 | PASS |  |
-| 214 | 7 no live withdrawn values in parts §25 | PASS |  |
-| 215 | 7 no live withdrawn values in parts §26 | PASS |  |
-| 216 | 7 no live withdrawn values in parts §27 | PASS |  |
-| 217 | 7 no live withdrawn values in parts §28 | PASS |  |
-| 218 | 7 no live withdrawn values in parts §29 | PASS |  |
-| 219 | 7 no live withdrawn values in parts §30 | PASS |  |
-| 220 | 7 no live withdrawn values in bom | PASS |  |
+| 202 | 6r CR-1 backlight-on deadline T_BL_MAX = 800 ms (not extended by restarts), worst 831 ms / 0.1004 J (cr1), stalled case in P-QB4 | PASS | cr1 ('800', '831', '0.1004', '7.8'); missing [] |
+| 203 | 6q CR-2 HU5 validity, HU13 (e) LL_SHED → XC_BLOCKED_INH, HU14 recovery | PASS | missing {} |
+| 204 | 6q contract header v0.8m with CR-1 and CR-2 changelog | PASS |  |
+| 205 | 7 no live withdrawn values in contract | PASS |  |
+| 206 | 7 no live withdrawn values in power | PASS |  |
+| 207 | 7 no live withdrawn values in bench | PASS |  |
+| 208 | 7 no live withdrawn values in buffer | PASS |  |
+| 209 | 7 no live withdrawn values in parts §18.11 | PASS |  |
+| 210 | 7 no live withdrawn values in parts §20 | PASS |  |
+| 211 | 7 no live withdrawn values in parts §21 | PASS |  |
+| 212 | 7 no live withdrawn values in parts §22 | PASS |  |
+| 213 | 7 no live withdrawn values in parts §23 | PASS |  |
+| 214 | 7 no live withdrawn values in parts §24 | PASS |  |
+| 215 | 7 no live withdrawn values in parts §25 | PASS |  |
+| 216 | 7 no live withdrawn values in parts §26 | PASS |  |
+| 217 | 7 no live withdrawn values in parts §27 | PASS |  |
+| 218 | 7 no live withdrawn values in parts §28 | PASS |  |
+| 219 | 7 no live withdrawn values in parts §29 | PASS |  |
+| 220 | 7 no live withdrawn values in parts §30 | PASS |  |
+| 221 | 7 no live withdrawn values in bom | PASS |  |
 
-**220 PASS, 0 FAIL.**
+**221 PASS, 0 FAIL.**
 
 ## Negative controls (planted contradictions; each must FAIL)
 
@@ -291,7 +292,9 @@ Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tabl
 | bench P-PIR1 exposure pass at 0.5 mm | 6o PIR exposure requirement in bench P-PIR1 | yes |
 | contract B17 operative baseline flipped to option M | 6p option S sole operative baseline in contract §6 B17 | yes |
 | BOM U36 spacer back to optional (option S adds) | 6p option S sole operative baseline in bom U36 | yes |
-| CR-1 re-arm level 16.85 V in contract and parts DU8 (below the cr1 minimum) | 4a DU8 required values in contract, parts and bench; 4b DU8 bench values all stated in the contract row; 6q CR-1 CC_V_BUS_REARM single value, at or above the cr1 proven minimum, cr1 PASS | yes |
+| CR-1 re-arm level 16.85 V in contract and parts DU8 (below the cr1 minimum) | 6q CR-1 CC_V_BUS_REARM single value, at or above the cr1 proven minimum, cr1 PASS; 6q CR-1 DU8 restated on CH1 with the LL_SHED read-back | yes |
+| CR-1 backlight deadline extended by restarts (both copies) | 6r CR-1 backlight-on deadline T_BL_MAX = 800 ms (not extended by restarts), worst 831 ms / 0.1004 J (cr1), stalled case in P-QB4 | yes |
+| CR-1 stalled-qualification bench case dropped | 4a DU8 required values in contract, parts and bench; 6r CR-1 backlight-on deadline T_BL_MAX = 800 ms (not extended by restarts), worst 831 ms / 0.1004 J (cr1), stalled case in P-QB4 | yes |
 | CR-1 retry cap removed from DU8 (both copies) | 6q CR-1 retry path: 373 ms / 17 scoped to clean recovery, N_R = 1 retry bound 713 ms (cr1), persistent shed | yes |
 | CR-1 DU6 17 sheds unscoped (both copies) | 6q CR-1 retry path: 373 ms / 17 scoped to clean recovery, N_R = 1 retry bound 713 ms (cr1), persistent shed | yes |
 | CR-1 LL_SHED read-back dropped from DU8 (both copies) | 6q CR-1 DU8 restated on CH1 with the LL_SHED read-back | yes |

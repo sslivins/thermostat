@@ -107,7 +107,34 @@ def main():
           "(the clocking edge) followed by the read-back, at most one per 1 s; BL_EN returns high only after a "
           f"read-back of SHED = 0. Each attempt costs <= {p_st*20e-6*1e6:.1f} uJ of LED time plus the boost start "
           "transient [E; bench], so retries after the cap draw no material reserve: the loads stay shed.")
-    ok = true_min(CHOSEN) > r_full and read_min > CHOSEN and t_cap <= 1.0
+    # v0.8m-r2 (#3 7665800275): absolute backlight-on deadline from shed detection. A CH1 reading that keeps dipping
+    # restarts the 100 ms qualification indefinitely, so neither the clean pulse nor the retry may ever fire; the
+    # N_R cap alone does not bound the shed. T_BL_MAX is not extended by qualification restarts or retries.
+    t_poll = 0.015      # 165 poll: 10 ms nominal, a gap > 15 ms is a missed poll (Q-FW-54) -> worst 15 ms
+    t_bl_max = 0.800    # T_BL_MAX from shed detection (firmware reads LL_SHED = 1)
+    t_off = 0.001       # deadline timer jitter + BL_EN low -> boost EN low -> store load stops [E; bench]
+    t_dead = t_poll + t_bl_max + t_poll + t_off
+    e_dead = p_st * t_dead
+    print(f"\n**Backlight-on deadline (v0.8m-r2, stalled qualification).** If CH1 keeps dipping to or below "
+          f"{CHOSEN:.2f} V inside every 100 ms, the qualification restarts indefinitely and neither the re-arm pulse "
+          "nor the retry fires, so the N_R cap alone does not bound the shed. Firmware therefore holds an absolute "
+          f"deadline **T_BL_MAX = {t_bl_max*1000:.0f} ms** from shed detection (first poll reading LL_SHED = 1); "
+          "qualification restarts and retries do not extend it. At the deadline, unless a read-back has already "
+          "shown SHED = 0: no new re-arm pulse is issued; if a pulse is already out, its read-back (the next poll) "
+          "is awaited; then BL_EN low and the persistent path.")
+    print(f"- Store-load window: detection <= {t_poll*1000:.0f} ms after latch set (poll gap limit, Q-FW-54) + "
+          f"T_BL_MAX {t_bl_max*1000:.0f} ms + final read-back <= {t_poll*1000:.0f} ms + BL_EN-low transition "
+          f"<= {t_off*1000:.0f} ms [E] = **{t_dead*1000:.0f} ms**, **{e_dead:.4f} J** worst per shed; inside the "
+          f"1 s sizing basis; reserve covers **{reserve/e_dead:.1f}** worst-case sheds (DU6: 7).")
+    no_trunc = t_cap <= t_bl_max
+    print(f"- No truncation of legal recovery: the clean ({t_shed*1000:.0f} ms) and one-retry ({t_cap*1000:.0f} ms) "
+          f"bounds are measured from latch set, and detection is never earlier, so both finish before the deadline "
+          f"({'yes' if no_trunc else 'NO'}; margin {(t_bl_max-t_cap)*1000:.0f} ms).")
+    print("- Whichever comes first ends the backlight-on shed: the failed retry read-back (N_R = 1) or the deadline. "
+          "The persistent path is unchanged (UI_SHED_PERSIST, screen sleeps, at most one <= 20 us pulse plus read-back "
+          "per 1 s; BL_EN raised only after a read-back of SHED = 0).")
+    ok = (true_min(CHOSEN) > r_full and read_min > CHOSEN and t_cap <= 1.0 and t_dead <= 1.0 and no_trunc
+          and reserve / e_dead >= 7.0)
     print(f"\n**Result: {'PASS' if ok else 'FAIL'}.**")
 
 
