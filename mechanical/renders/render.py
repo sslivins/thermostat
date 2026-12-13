@@ -751,7 +751,9 @@ def job(name):
             p0 = 0.05
             lights = add_halo(v, zc, p0, var) if halo else add_glow(v, zc, p0)
             l1 = calibrate(pt, ortho=0.002)
-            tgt = 0.25 * ratio * lum
+            # total 0.25 x screen white; where the dimmed lamp already lights the wall above that (below the
+            # device, R3), the accent adds 0.15 x screen white instead (still well under the screen)
+            tgt = max(0.25 * ratio * lum, l0 + 0.15 * ratio * lum)
             pw = p0 * max(tgt - l0, 0.0) / max(l1 - l0, 1e-9)
             for ob in lights:
                 ob.data.energy = pw
