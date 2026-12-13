@@ -30,7 +30,7 @@ note() {
   case "$1" in
     C_*) echo "Reference: variant C (concept v2.0) as on mech/cr3-radar @ bff6a50: matte black, 1.2 x 45 front bevel, R4 corners, window 0.6 chamfer.";;
     FX1_*) echo "D1 Monolith: gloss-black face (smooth-PEI print assumed; coupon needed) over matte sides; hairline window seam and chin slots, gloss ALS dot. Glass sits 1.2 below the face as CAD: flush needs a cover lens or a stack change (UX s4.1).";;
-    FX2_wall_MI_evening_halo*) echo "D2 Float + Halo, evening, dark hallway: halo is a render-only light proxy - needs an LED ring + light guide that do not exist (UX s4.2, Q-FX3/Q-FX5). Halo set to 0.45 x screen white on the wall 3-5 mm outside the edge. 3.0 x 3.0 rear undercut; the plate edge is the visible step.";;
+    FX2_wall_MI_evening_halo*) echo "D2 Float + Halo, evening, dark hallway: halo is a render-only light proxy - needs an LED ring + light guide that do not exist (UX s4.2, Q-FX3/Q-FX5). Halo set to 0.25 x screen white on the wall 3-5 mm outside the edge. 3.0 x 3.0 rear undercut; the plate edge is the visible step.";;
     FX2_*) echo "D2 Float: 3.0 inset x 3.0 deep rear undercut all round; the wall plate edge (2.5 in) is the visible rear step. No halo in this frame.";;
     FX3_*) echo "D3 Facet: 3.0 x 30 deg facets top/left/right, 6 mm 45 deg-class corner facets, bottom 1.2 x 45 (K4). 30 deg on the bed side needs support; 45 deg fallback in CAD (P40_FX3_45).";;
     FX4_*) echo "D4 Band: D1 front with a non-metal pearl 'titanium' side band z 12-26 (2-colour print; no metal, paint or plating). Glass 1.2 below the face as CAD.";;

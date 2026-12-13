@@ -206,11 +206,11 @@ def fx_body_material(var, v):
         nt.links.new(tc.outputs["Object"], sep.inputs["Vector"])
         gt = nt.nodes.new("ShaderNodeMath")
         gt.operation = "GREATER_THAN"
-        gt.inputs[1].default_value = v["fx_band_z0"] * MM
+        gt.inputs[1].default_value = v["fx_band_z0"]  # STL object coords are mm (import scale is on the object)
         nt.links.new(sep.outputs["Z"], gt.inputs[0])
         lt = nt.nodes.new("ShaderNodeMath")
         lt.operation = "LESS_THAN"
-        lt.inputs[1].default_value = v["fx_band_z1"] * MM
+        lt.inputs[1].default_value = v["fx_band_z1"]
         nt.links.new(sep.outputs["Z"], lt.inputs[0])
         b1 = nt.nodes.new("ShaderNodeMath")
         b1.operation = "MULTIPLY"
@@ -631,7 +631,7 @@ def job(name):
         if halo:
             # darker hallway (lamp at 1/4, e.g. in the next room); the screen keeps its night level, the
             # camera re-exposes for the wall. Halo (wall 3-5 mm outside the top edge, total) is set to
-            # 0.45 x screen white: soft, never brighter than the screen (ux-id-futuristic s5.4).
+            # 0.25 x screen white: soft, never brighter than the screen (ux-id-futuristic s5.4).
             bpy.data.objects["Lamp"].data.energy *= 0.25
             expo_lum = calibrate((0.16, 0, 1.45))
             yp = (v["face"] / 2 + 4) * MM
@@ -640,11 +640,12 @@ def job(name):
             p0 = 0.05
             lights = add_halo(v, zc, p0)
             l1 = calibrate(pt, ortho=0.002)
-            tgt = 0.45 * ratio * lum
+            tgt = 0.25 * ratio * lum
             pw = p0 * max(tgt - l0, 0.0) / max(l1 - l0, 1e-9)
             for ob in lights:
                 ob.data.energy = pw
             extra = {"halo_w_per_strip": pw, "halo_peak_target_linear": tgt, "wall_at_peak_off": l0,
+                     "screen_strength": ratio * lum, "exposure_wall_linear_dimmed": expo_lum,
                      "wall_at_peak_p0": l1, "screen_white_linear": ratio * lum, "lamp_scale": 0.25}
         cam_loc, lens = Vector((0.30, -1.5, 1.6)), 50
         if "close" in rest:  # halo detail: 0.6 m from the wall, slightly above (same scene and exposure)
