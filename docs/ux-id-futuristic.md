@@ -1,4 +1,4 @@
-# ID exploration brief: "more futuristic" square directions (draft v1.0)
+# ID exploration brief: "more futuristic" square directions (draft v1.1)
 
 Owner: hw-ux. Task: issue #4. Branch: `ux/g2a-wake`.
 Audience: hw-mechanical, who renders these. hw-electronics and hw-firmware
@@ -30,7 +30,7 @@ hand until a printed body is checked.
 | K4 | **Radar beam clearance** | Nothing may come forward of the face plane, or into the beam cone above the bottom bevel line, within x 22–40. **The bottom edge treatment stays at 1.2 × 45° in x 22–40** (calculated clearance 0.78 mm, 0.51 mm at worst-case d1). The beam is ±32.5° horizontal and ±26.5° vertical |
 | K5 | **ALS** | Ø3 at (−31, −46.05). Open hole or a flush clear pipe. Unobstructed and untinted unless electronics recalibrates (§4) |
 | K6 | **Sensor airflow** | The underside inlet slots and the front chin outlet slots (6 × 1.6 mm) stay, at the same open area and in the same chamber. Restyling is allowed only if the open area and path are unchanged; anything else repeats the sensor validation |
-| K7 | **Wall plate and depth** | A hidden plate inside the body skirt. The minimum outer skirt for box mounting is **97.3 mm** (§3 of the concept). Depth is **29.4 mm**. The 0.5 mm rear standoff stays |
+| K7 | **Wall plate and depth** | A hidden plate inside the body skirt. The minimum outer skirt for box mounting is **97.3 mm** (§3 of the concept). Depth is **29.4 mm**. The body sits on the plate; there is no rear standoff (v1.1: the 0.5 standoff is withdrawn, §8.2) |
 | K8 | **2.4 GHz antenna** | A flex on the **left inner wall: x ≈ −52, y +11 … +40, z 3.2 … 11.5**, with a 17.5 mm keep-out from metal (F9). The left wall must not move inward over z 3.2 … 11.5 |
 | K9 | **No metal or metallised finish** over the radar (K3, plus the whole chin x 13 … 54.5) or within 17.5 mm of the antenna | See §3, D4 for where a metal look is RF-safe |
 | K10 | **Printable on the X1C** for the first prototype | Face-down on smooth PEI. The rear may only step **inward** (smaller rear), so there is no outward overhang. Two colours are allowed by AMS layer swap. Powered units still need the material ruled for powered bodies; these are UX/form bodies |
@@ -132,7 +132,7 @@ the holding. The optional halo is a soft wall wash coming out of that gap.
   inset 3.0 mm per side, from z 0 to z 3.0** [CAD-check against the
   plate, skirt clearance and antenna z 3.2].
 - That gives a rear footprint of 103 × 103 (≥ 97.3, K7). The undercut
-  reads as a 3 mm shadow band, with the 0.5 mm standoff behind it.
+  reads as a 3 mm shadow band. (v1.1: there is no standoff, and 3.0 is not feasible; see §8.2.)
 - Prints face-down with an inward step only (K10).
 
 **Halo (optional; needs new parts, §4.2):**
@@ -154,7 +154,7 @@ the holding. The optional halo is a soft wall wash coming out of that gap.
 |---|---|
 | Front slab | 109 × 109, 1.2 × 45° chamfer front, matte black face as C (textured PEI) |
 | Rear undercut | 3.0 inset × 3.0 deep, all four sides, sharp inside corner R0.5 |
-| Standoff | 0.5 (unchanged) |
+| Standoff | none (v1.1; the body sits on the plate) |
 | Halo (frame 5) | Wall wash, 2700 K amber for "heating running", **soft**, peak wall luminance about 5–10 cd/m² [proposal]; falls to 0 within 15 mm |
 | Depth | 29.4 overall (unchanged) |
 | Materials | As C. Light guide (when on): opal PC, roughness 0.4. When off it is invisible in the gap |
@@ -333,3 +333,175 @@ No new part and no electronics change. Both are CAD-checks only:
   wall?
 - Is the halo pleasant or distracting in a dark hallway at night?
 - Does the pearl band (D4) look like metal or like plastic at 1.5 m?
+
+---
+
+## 8. Round 1 review and round 2 (v1.1)
+
+### 8.1 Verdict on round 1
+
+**Reviewed:** `mech/id-futuristic` @ 4fa48a5 (CAD 916003d, render code
+c6c7dd9) and `docs/mechanical-id-futuristic.md`. Mechanical's report is
+#4 7680627598. I looked at the contact sheet and at
+`FX2_wall_MI_evening_halo_close` and `FX4_front34_lit` at full size.
+These are renders only.
+
+**I agree with the lead.** D1–D4 read as C with a different finish. The
+renders are honest and faithful to my brief, so the miss is in the brief,
+not the renders. Three things keep C looking like a "printed box", and
+round 1 changed none of them:
+1. **The thick, equal black border.** About 18 mm on each side, plus a
+   chin, round a 72 mm screen. D1 and D4 made it glossy, which only makes
+   it more visible.
+2. **The 29.4 mm slab side, read as one block.** D4's band and D2's
+   undercut were too small to change that at 1.5 m.
+3. **The silhouette.** D3's facets disappear at wall distance.
+
+The only frame that reads as "interesting" is D2's halo close-up.
+
+**Recommendation:** don't show D1–D4 to Stefan as the answer. Show
+round 2 (§8.3), with C as the reference.
+
+### 8.2 Rulings on round 1
+
+1. **D4 band over the antenna wall: allowed, no break needed.**
+   - K9 bans metal and metallised finishes, not colour. A dielectric
+     pearl or mica filament is RF-neutral.
+   - Conditions:
+     - a coupon of the chosen filament reads open-circuit on a
+       multimeter across 10 mm (no metal-filled or "metallic" filament);
+     - any powered unit's RF1 check uses the 2-colour body.
+   - Real metal or PVD still must break at the left wall and the chin
+     (§4.3).
+2. **UX "0.5 standoff": withdrawn.** It came from a Gate 2b note, not
+   the CAD. The body sits on the plate, so K7 and D2 now say "no
+   standoff". If Gate 2b adds one, it is a mechanical decision.
+3. **D2 undercut:** 3.0 is not feasible: it uses up the skirt, shows the
+   plate edge and the ABS-P pocket wall, and leaves 0.2 at the antenna.
+   **Use an inset of ≤ 1.0 wherever an undercut is wanted.** R2 below
+   gets the floating effect from colour instead of geometry.
+4. **D3:** the 30° facet is unprintable face-down, so the 45° fallback
+   stands. D3 does not go to round 2.
+5. **D1 "flush glass":** not achievable within the contract stack (the
+   glass sits 1.2 below the face). R1 below addresses this with a cover
+   sheet, flagged.
+
+### 8.3 Round 2: three bolder square directions
+
+All keep §1 K1–K12 unless a flag says otherwise. Use the same 4 views as
+§3, plus the extra frame noted for each direction. The screen art is the
+existing mocks; for R1, use the dark-background variant (`screen-dark`
+plus the home screen on pure black).
+
+#### R1. Dead-front tile (near-borderless look)
+
+**Idea.** One dark, glossy sheet covers the whole front above the chin.
+When the screen is asleep there is no visible screen edge. When it is
+awake, the UI's pure-black background merges with the border, so the
+content seems to float edge to edge on a 109 mm black tile. That is the
+"near-borderless" look, without a bigger panel (we can't get one).
+
+- **New part (flag):** a 1.0–1.1 mm clear PC or PMMA cover sheet,
+  109 wide, from the top edge down to **y ≥ −35.5**, so it stops above
+  the Ø18 zone (top y −36.1). The rest of the chin stays printed (W1F,
+  ALS, vents).
+  - It is clear over the active area, with a black mask on the back
+    elsewhere. The mask window is aligned to the **active area**, which
+    is 2.88 below the panel centre.
+  - Prototype: laser-cut sheet plus vinyl or screen-printed mask.
+    Production: glass.
+- **Seam:** sheet bottom edge to the chin is a straight, horizontal
+  hairline. Render the chin in gloss black to match.
+- **Flags:**
+  - **Touch:** the CTP has to sense through the extra sheet. It needs
+    optical bonding (OCA) with no air gap, and touch-controller tuning
+    is likely. Without that, touch may fail. Owners: hw-electronics and
+    hw-firmware, with a coupon test first.
+  - **Sun/reflectance:** bonded, it adds one surface (about 4 % without
+    AR). An AR film is needed for the ≤ 2 % target. An air gap is not
+    acceptable.
+  - **Luminance/power:** about 92 % transmission [est], so the backlight
+    needs about +9 % drive for the 300 cd/m² floor [est]. That is small,
+    but it is drawn on every wake. Owner: hw-electronics budget.
+  - **Depth:** the sheet replaces the face skin above the chin, or adds
+    about 1.0. CAD-check, mechanical.
+  - The radar and antenna are unaffected: the sheet stops above the Ø18
+    zone and is dielectric.
+- **Extra frame:** the same 3/4 view asleep and awake side by side.
+
+#### R2. Black tile on a light body (thin-slab illusion)
+
+**Idea.** Only the **front 4 mm** is black. The rest of the body, the
+side walls back to the wall, is a light, wall-like colour. At 1.5 m the
+light sides vanish against the wall, and a thin black tile seems to hover
+off it. This makes the "thin front slab on a recessed body" look without
+recessing anything. A real recess is blocked: the left wall can't move in
+at the antenna (K8), and the back parts run to ±47.3.
+
+- **No new part:** a 2-colour X1C print with the colour swap at z 25.4
+  (front 4.0 black).
+- Optional ≤ 1.0 rear undercut (§8.2) for a crisp line at the wall.
+- **Colours:** body warm white #E9E5DE (MI) or light warm grey #CFCBC4.
+  Render both on the MI wall. Front: matte black as C, or the D1 gloss.
+- **Flags:**
+  - **This departs from Stefan's black-body choice (#4).** Stefan
+    decides (Q-FX6).
+  - The light body helps with sun heating (it absorbs less).
+  - It also shows dirt more.
+- **Extra frame:** a side view at 45° from 1.5 m, to show the hover.
+
+#### R3. Soft square with underglow (pillow plus chin accent)
+
+**Idea.**
+- **Shape:** a squircle (superellipse) outline with large corners, about
+  R14 in plan instead of R4. The front edges get an R1.2 fillet instead
+  of the chamfer.
+- **Accent:** a thin downward **underglow** from the bottom rear edge
+  washes a soft line of light onto the wall below the device. It lights
+  with the screen and shows actual equipment operation, using the same
+  rules as the §3 D2 halo.
+
+Geometry:
+- **Plan corners R14** [CAD-check]:
+  - corner arc centres at (±40.5, ±40.5);
+  - clear of the mount holes (±44.3, +36 / −35, Ø8 keep-out);
+  - clear of the antenna (it ends at y +40);
+  - clear of the board corners, to be checked;
+  - the bottom-right arc starts at x 40.5, outside the Ø18 zone
+    (x ≤ 40).
+- **Front edge R1.2 fillet all round:** it removes less than the
+  1.2 × 45° chamfer, so K4's beam clearance holds. Mechanical to
+  confirm.
+
+Underglow:
+- **New part (flag):** a light guide 1.5 wide, at the bottom rear edge
+  (z 0–3), on **x −45 … +8 only**. That is clear of the radar chin
+  region (x 13 … 54.5, K9) and away from the ALS optical axis. It is lit
+  by 2 LEDs.
+- **Power [est]:** about 15–25 mW, awake-only, shed first. The same
+  rules apply as the D2 halo (§4.2): off at night, off in SAVING, SHED
+  and LOW, and never the only carrier of state.
+- **Firmware:** sample the ALS with the underglow off, or compensate for
+  wall bounce. Owner: hw-firmware.
+- **Electronics:** LED placement and routing near the chin chamber, and
+  keeping their heat away from the temperature sensor. Owners:
+  hw-electronics and hw-mechanical. Thermal: heat in the chin would bias
+  the room reading, so validate it.
+- **Extra frame:** the MI wall in the evening with the underglow on (2700 K
+  room, amber "heating running").
+
+### 8.4 What to show Stefan
+
+- C (reference), R1, R2 and R3, each with the 4 views plus its extra
+  frame.
+- The D2 halo close-up can come along as "light accent, option".
+- Captions must name the new parts: R1 "needs a cover sheet + bonding";
+  R3 "needs a light guide + LEDs".
+
+### 8.5 New open questions
+
+| ID | For | Question |
+|---|---|---|
+| Q-FX6 | Stefan | R2 needs a light body behind a black front. Is that OK given the black choice? |
+| Q-FX7 | hw-electronics, hw-firmware | R1: can the CTP sense through a bonded 1.0–1.1 mm PC/PMMA sheet, and what is the tuning path? |
+| Q-FX8 | hw-mechanical | R3: do R14 plan corners clear the board corners and the bosses? Does the R1.2 front fillet hold the radar beam clearance? |
