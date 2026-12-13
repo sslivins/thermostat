@@ -153,7 +153,7 @@ def body_bump(nt, normal_in):
 
 
 def _sk(socks, name, typ):
-    ""Mix node sockets share names across data types; pick the one of the wanted type.""
+    """Mix node sockets share names across data types; pick the one of the wanted type."""
     return [s for s in socks if s.name == name and s.type == typ][0]
 
 
