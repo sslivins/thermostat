@@ -152,6 +152,11 @@ def body_bump(nt, normal_in):
     return bump.outputs["Normal"]
 
 
+def _sk(socks, name, typ):
+    ""Mix node sockets share names across data types; pick the one of the wanted type.""
+    return [s for s in socks if s.name == name and s.type == typ][0]
+
+
 def _side_step(nt, lo=0.35, hi=0.45):
     """0 on the face and its 45 deg bevel / 30 deg facets, 1 on the side walls (object-space normal)."""
     geo = nt.nodes.new("ShaderNodeNewGeometry")
@@ -191,10 +196,10 @@ def fx_body_material(var, v):
     nt.links.new(coat.outputs["Result"], p.inputs["Coat Weight"])
     col = nt.nodes.new("ShaderNodeMix")
     col.data_type = "RGBA"
-    col.inputs["A"].default_value = srgb("#0E0E0E")
-    col.inputs["B"].default_value = srgb("#1A1A1A")
+    _sk(col.inputs, "A", "RGBA").default_value = srgb("#0E0E0E")
+    _sk(col.inputs, "B", "RGBA").default_value = srgb("#1A1A1A")
     nt.links.new(side, col.inputs["Factor"])
-    rough_out, col_out = rough.outputs["Result"], col.outputs["Result"]
+    rough_out, col_out = rough.outputs["Result"], _sk(col.outputs, "Result", "RGBA")
     if var == "FX4":
         tc = nt.nodes.new("ShaderNodeTexCoord")
         sep = nt.nodes.new("ShaderNodeSeparateXYZ")
@@ -217,21 +222,21 @@ def fx_body_material(var, v):
         nt.links.new(side, band.inputs[1])
         bc = nt.nodes.new("ShaderNodeMix")
         bc.data_type = "RGBA"
-        bc.inputs["B"].default_value = srgb("#8A8D91")
+        _sk(bc.inputs, "B", "RGBA").default_value = srgb("#8A8D91")
         nt.links.new(band.outputs[0], bc.inputs["Factor"])
-        nt.links.new(col_out, bc.inputs["A"])
+        nt.links.new(col_out, _sk(bc.inputs, "A", "RGBA"))
         br = nt.nodes.new("ShaderNodeMix")
         br.data_type = "FLOAT"
-        br.inputs["B"].default_value = 0.35
+        _sk(br.inputs, "B", "VALUE").default_value = 0.35
         nt.links.new(band.outputs[0], br.inputs["Factor"])
-        nt.links.new(rough_out, br.inputs["A"])
+        nt.links.new(rough_out, _sk(br.inputs, "A", "VALUE"))
         sh = nt.nodes.new("ShaderNodeMath")
         sh.operation = "MULTIPLY"
         sh.inputs[1].default_value = 0.4
         nt.links.new(band.outputs[0], sh.inputs[0])
         nt.links.new(sh.outputs[0], p.inputs["Sheen Weight"])
         p.inputs["Sheen Roughness"].default_value = 0.4
-        col_out, rough_out = bc.outputs["Result"], br.outputs["Result"]
+        col_out, rough_out = _sk(bc.outputs, "Result", "RGBA"), _sk(br.outputs, "Result", "VALUE")
     nt.links.new(col_out, p.inputs["Base Color"])
     nt.links.new(rough_out, p.inputs["Roughness"])
     return m
@@ -592,7 +597,8 @@ def job(name):
         text(f"{d:.1f} mm deep (face)", P(yd - 6.5, d / 2), 0.0042, blue, rot=rot)
         if v.get("rad_enable", 0) >= 0.5 and var != "D":
             # v2.0: nothing proud of the face; mark the flush W1F radar window on the chin
-            text("flush W1F radar window (chin, x +31)", P(-h - 16, d - 4), 0.0036, blue, rot=rot)        # face height: vertical dimension line in front of the face
+            text("flush W1F radar window (chin, x +31)", P(-h - 22, d / 2), 0.0036, blue, rot=rot)
+        # face height: vertical dimension line in front of the face
         fxlab = {"FX2": f"rear undercut {v.get('fx_uc_in', 0):.1f} in x {v.get('fx_uc_h', 0):.1f} deep "
                         f"(plate edge shows {(v['face'] - v['plate_s']) / 2:.1f} in)",
                  "FX3": f"top/side facets {v.get('fx_facet_w', 0):.1f} x {v.get('fx_facet_a', 0):.0f} deg; "
@@ -601,7 +607,7 @@ def job(name):
                         f"({v.get('fx_band_z1', 0) - v.get('fx_band_z0', 0):.0f} mm, non-metal)",
                  "FX1": "gloss face, matte sides"}.get(var)
         if fxlab:
-            text(fxlab, P(-h - 22, d / 2), 0.0036, blue, rot=rot)
+            text(fxlab, P(-h - 28, d / 2), 0.0036, blue, rot=rot)
         if var == "FX4":  # band edges on the side wall
             for zb in (v["fx_band_z0"], v["fx_band_z1"]):
                 seg(P(-h - 3, zb), P(-h - 0.5, zb))
@@ -624,17 +630,17 @@ def job(name):
         expo_lum, extra = lum, {}
         if halo:
             # darker hallway (lamp at 1/4, e.g. in the next room); the screen keeps its night level, the
-            # camera re-exposes for the wall. Halo peak (wall 3-7 mm outside the top edge, total) is set to
-            # 0.7 x screen white: soft, never brighter than the screen (ux-id-futuristic s5.4).
+            # camera re-exposes for the wall. Halo (wall 3-5 mm outside the top edge, total) is set to
+            # 0.45 x screen white: soft, never brighter than the screen (ux-id-futuristic s5.4).
             bpy.data.objects["Lamp"].data.energy *= 0.25
             expo_lum = calibrate((0.16, 0, 1.45))
-            yp = (v["face"] / 2 + 5) * MM
+            yp = (v["face"] / 2 + 4) * MM
             pt = (0.0, 0, zc + yp)
-            l0 = calibrate(pt, ortho=0.004)
+            l0 = calibrate(pt, ortho=0.002)
             p0 = 0.05
             lights = add_halo(v, zc, p0)
-            l1 = calibrate(pt, ortho=0.004)
-            tgt = 0.7 * ratio * lum
+            l1 = calibrate(pt, ortho=0.002)
+            tgt = 0.45 * ratio * lum
             pw = p0 * max(tgt - l0, 0.0) / max(l1 - l0, 1e-9)
             for ob in lights:
                 ob.data.energy = pw
