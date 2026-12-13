@@ -21,11 +21,15 @@ from mathutils import Vector
 argv = sys.argv[sys.argv.index("--") + 1:]
 MECH = argv[0]
 JOBS = argv[1:]
-WORK = os.path.join(MECH, "renders", "work")
+WORK = os.environ.get("RENDER_WORK") or os.path.join(MECH, "renders", "work")
 os.makedirs(WORK, exist_ok=True)
 MM = 0.001
+# studio screen art (run_renders_fx.sh uses the MI home screen per ux-id-futuristic s3)
+STUDIO_SCREEN = os.environ.get("RENDER_STUDIO_SCREEN", "screen-home-sp-c.png")
 
-VARIANT = {"A": "P40", "B": "P40_B", "C": "P40_C", "D": "P40_D"}
+VARIANT = {"A": "P40", "B": "P40_B", "C": "P40_C", "D": "P40_D",
+           # ux-id-futuristic directions (exploration, mech/id-futuristic)
+           "FX1": "P40_FX1", "FX2": "P40_FX2", "FX3": "P40_FX3", "FX4": "P40_FX4"}
 
 
 def srgb(h):
@@ -146,6 +150,91 @@ def body_bump(nt, normal_in):
     nt.links.new(side.outputs[0], rm.inputs["Value"])
     nt.links.new(rm.outputs["Result"], p.inputs["Roughness"])
     return bump.outputs["Normal"]
+
+
+def _side_step(nt, lo=0.35, hi=0.45):
+    """0 on the face and its 45 deg bevel / 30 deg facets, 1 on the side walls (object-space normal)."""
+    geo = nt.nodes.new("ShaderNodeNewGeometry")
+    vt = nt.nodes.new("ShaderNodeVectorTransform")
+    vt.vector_type = "NORMAL"
+    vt.convert_from = "WORLD"
+    vt.convert_to = "OBJECT"
+    nt.links.new(geo.outputs["Normal"], vt.inputs["Vector"])
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(vt.outputs["Vector"], sep.inputs["Vector"])
+    ab = nt.nodes.new("ShaderNodeMath")
+    ab.operation = "ABSOLUTE"
+    nt.links.new(sep.outputs["Z"], ab.inputs[0])
+    st = nt.nodes.new("ShaderNodeMapRange")  # side = 1 - |nz| mapped lo..hi -> 0..1 (clamped)
+    st.inputs["From Min"].default_value = 1 - lo
+    st.inputs["From Max"].default_value = 1 - hi
+    nt.links.new(ab.outputs[0], st.inputs["Value"])
+    return st.outputs["Result"]
+
+
+def fx_body_material(var, v):
+    """FX1/FX4: gloss-black face (smooth PEI, ux-id-futuristic D1) over matte layer-lined sides;
+    FX4 adds the dielectric 'titanium' pearl band on the side walls (object z fx_band_z0..z1).
+    Render material choices, not measured finishes."""
+    m = mat_principled("BodyFX", srgb("#1A1A1A"), 0.70, ior=1.58, bevel=0.00025, bump=body_bump)
+    nt = m.node_tree
+    p = nt.nodes["Principled BSDF"]
+    side = _side_step(nt)
+    rough = nt.nodes.new("ShaderNodeMapRange")
+    rough.inputs["To Min"].default_value = 0.15
+    rough.inputs["To Max"].default_value = 0.70
+    nt.links.new(side, rough.inputs["Value"])
+    coat = nt.nodes.new("ShaderNodeMapRange")
+    coat.inputs["To Min"].default_value = 0.5
+    coat.inputs["To Max"].default_value = 0.0
+    nt.links.new(side, coat.inputs["Value"])
+    nt.links.new(coat.outputs["Result"], p.inputs["Coat Weight"])
+    col = nt.nodes.new("ShaderNodeMix")
+    col.data_type = "RGBA"
+    col.inputs["A"].default_value = srgb("#0E0E0E")
+    col.inputs["B"].default_value = srgb("#1A1A1A")
+    nt.links.new(side, col.inputs["Factor"])
+    rough_out, col_out = rough.outputs["Result"], col.outputs["Result"]
+    if var == "FX4":
+        tc = nt.nodes.new("ShaderNodeTexCoord")
+        sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+        nt.links.new(tc.outputs["Object"], sep.inputs["Vector"])
+        gt = nt.nodes.new("ShaderNodeMath")
+        gt.operation = "GREATER_THAN"
+        gt.inputs[1].default_value = v["fx_band_z0"] * MM
+        nt.links.new(sep.outputs["Z"], gt.inputs[0])
+        lt = nt.nodes.new("ShaderNodeMath")
+        lt.operation = "LESS_THAN"
+        lt.inputs[1].default_value = v["fx_band_z1"] * MM
+        nt.links.new(sep.outputs["Z"], lt.inputs[0])
+        b1 = nt.nodes.new("ShaderNodeMath")
+        b1.operation = "MULTIPLY"
+        nt.links.new(gt.outputs[0], b1.inputs[0])
+        nt.links.new(lt.outputs[0], b1.inputs[1])
+        band = nt.nodes.new("ShaderNodeMath")
+        band.operation = "MULTIPLY"
+        nt.links.new(b1.outputs[0], band.inputs[0])
+        nt.links.new(side, band.inputs[1])
+        bc = nt.nodes.new("ShaderNodeMix")
+        bc.data_type = "RGBA"
+        bc.inputs["B"].default_value = srgb("#8A8D91")
+        nt.links.new(band.outputs[0], bc.inputs["Factor"])
+        nt.links.new(col_out, bc.inputs["A"])
+        br = nt.nodes.new("ShaderNodeMix")
+        br.data_type = "FLOAT"
+        br.inputs["B"].default_value = 0.35
+        nt.links.new(band.outputs[0], br.inputs["Factor"])
+        nt.links.new(rough_out, br.inputs["A"])
+        sh = nt.nodes.new("ShaderNodeMath")
+        sh.operation = "MULTIPLY"
+        sh.inputs[1].default_value = 0.4
+        nt.links.new(band.outputs[0], sh.inputs[0])
+        nt.links.new(sh.outputs[0], p.inputs["Sheen Weight"])
+        p.inputs["Sheen Roughness"].default_value = 0.4
+        col_out, rough_out = bc.outputs["Result"], br.outputs["Result"]
+    nt.links.new(col_out, p.inputs["Base Color"])
+    nt.links.new(rough_out, p.inputs["Roughness"])
+    return m
 
 
 def screen_material(name, img_path, strength, base_hex="#141619"):
@@ -291,11 +380,17 @@ def device(var, zc, screen_img, screen_on):
     bpy.context.scene.collection.objects.link(emp)
     emp.location = (0, 0, zc)
     emp.rotation_euler = (math.pi / 2, 0, 0)
-    body_m = mat_principled("Body", srgb("#1A1A1A"), 0.70, ior=1.58, bevel=0.00025, bump=body_bump)
+    body_m = (fx_body_material(var, v) if var in ("FX1", "FX4") else
+              mat_principled("Body", srgb("#1A1A1A"), 0.70, ior=1.58, bevel=0.00025, bump=body_bump))
     import_stl(os.path.join(rdir, "Body.stl"), "Body", body_m, emp)
+    if var == "FX2" and os.path.exists(os.path.join(rdir, "WallPlate.stl")):
+        # D2: the plate edge is the visible rear step in the 3 mm gap (matte black, as printed)
+        pm = mat_principled("Plate", srgb("#161616"), 0.75, ior=1.58)
+        import_stl(os.path.join(rdir, "WallPlate.stl"), "WallPlate", pm, emp)
     # v2.0: the W1F radar window is part of Body.stl (flush, same material, unmarked): nothing to add
     if os.path.exists(os.path.join(rdir, "ALSPipe.stl")):
-        am = mat_principled("ALS", srgb("#08080A"), 0.65)
+        am = (mat_principled("ALS", srgb("#08080A"), 0.12, coat=1.0) if var in ("FX1", "FX4") else
+              mat_principled("ALS", srgb("#08080A"), 0.65))
         import_stl(os.path.join(rdir, "ALSPipe.stl"), "ALSPipe", am, emp)
     # window interior: panel off area (window size) + active area screen, under the cover glass front
     wcy = v["panel_cy"] + v["aa_dy"]
@@ -316,12 +411,12 @@ def device(var, zc, screen_img, screen_on):
 
 # ------------------------------------------------------------ calibration
 
-def calibrate(sample_world, cam_back=0.3):
+def calibrate(sample_world, cam_back=0.3, ortho=0.02):
     """Render a tiny head-on view of a diffuse wall point with the screen off; return mean linear luminance."""
     sc = bpy.context.scene
     keep = (sc.camera, sc.render.resolution_x, sc.render.resolution_y, sc.cycles.samples,
             sc.view_settings.view_transform, sc.view_settings.exposure, sc.render.image_settings.file_format)
-    cam = camera((sample_world[0], -cam_back, sample_world[2]), sample_world, ortho=0.02)
+    cam = camera((sample_world[0], -cam_back, sample_world[2]), sample_world, ortho=ortho)
     sc.render.resolution_x = sc.render.resolution_y = 32
     sc.cycles.samples = 64
     sc.view_settings.view_transform = "Standard"
@@ -395,6 +490,34 @@ def wall_scene(var, site, evening=False):
     return sc, v, rep, zc
 
 
+def add_halo(v, zc, power):
+    """D2 halo render proxy (no such part exists: needs an LED ring + light guide, ux-id-futuristic s4.2).
+    Four strip area lights in the rear gap just outside the plate edge (CAD z 1.5), aimed outward and back
+    at the wall at 45 deg, 2700 K. Returns the light objects."""
+    h_out = v["plate_s"] / 2 + 0.8
+    zg = v["fx_uc_h"] / 2
+    L = v["plate_s"] - 4
+    obs = []
+    for nm, (x, y), (dx, dy) in (("HaloT", (0, h_out), (0, 1)), ("HaloB", (0, -h_out), (0, -1)),
+                                 ("HaloL", (-h_out, 0), (-1, 0)), ("HaloR", (h_out, 0), (1, 0))):
+        p = dev_point(v, x, y, zg, zc)
+        d = Vector((dx, 1.0, dy)).normalized()  # outward in the wall plane + toward the wall (+y world)
+        ld = bpy.data.lights.new(nm, "AREA")
+        ld.shape = "RECTANGLE"
+        if dy:
+            ld.size, ld.size_y = L * MM, 0.8 * MM
+        else:
+            ld.size, ld.size_y = 0.8 * MM, L * MM
+        ld.energy = power
+        ld.color = kelvin(2700)
+        ob = bpy.data.objects.new(nm, ld)
+        bpy.context.scene.collection.objects.link(ob)
+        ob.location = p
+        look_at(ob, p + d)
+        obs.append(ob)
+    return obs
+
+
 def finish(sc, name, wall_lin, target, ratio, res):
     """Exposure so the wall/backdrop sits at `target` linear; screen white = ratio x wall radiance."""
     sc.view_settings.exposure = math.log2(target / max(wall_lin, 1e-6))
@@ -418,7 +541,7 @@ def job(name):
     var, kind = name.split("_", 1)
     if kind in ("front34_lit", "front34_dark"):
         on = kind.endswith("lit")
-        sc, v, rep = studio(var, "screen-home-sp-c.png", on)
+        sc, v, rep = studio(var, STUDIO_SCREEN, on)
         lum = calibrate((0.09, 0, 0.09))
         set_screen(4.0 * lum if on else 0.0)
         tgt = dev_point(v, 0, 0, v["depth"] * 0.6)
@@ -427,7 +550,7 @@ def job(name):
                              dist * math.sin(el))), tgt, lens=85)
         finish(sc, name, lum, 0.55, 4.0 if on else 0, (1600, 1200))
     elif kind == "chin":
-        sc, v, rep = studio(var, "screen-home-sp-c.png", True)
+        sc, v, rep = studio(var, STUDIO_SCREEN, True)
         lum = calibrate((0.09, 0, 0.09))
         set_screen(4.0 * lum)
         tgt = dev_point(v, 0, -v["face"] / 2 + 13, v["depth"] * 0.75)
@@ -436,7 +559,7 @@ def job(name):
                              dist * math.sin(el))), tgt, lens=85)
         finish(sc, name, lum, 0.55, 4.0, (1600, 1200))
     elif kind == "side":
-        sc, v, rep = studio(var, "screen-home-sp-c.png", True)
+        sc, v, rep = studio(var, STUDIO_SCREEN, True)
         # wall plane edge shown as a slab; dimensions as emissive geometry + text
         lum = calibrate((0.09, 0, 0.09))
         set_screen(4.0 * lum)
@@ -470,6 +593,18 @@ def job(name):
         if v.get("rad_enable", 0) >= 0.5 and var != "D":
             # v2.0: nothing proud of the face; mark the flush W1F radar window on the chin
             text("flush W1F radar window (chin, x +31)", P(-h - 16, d - 4), 0.0036, blue, rot=rot)        # face height: vertical dimension line in front of the face
+        fxlab = {"FX2": f"rear undercut {v.get('fx_uc_in', 0):.1f} in x {v.get('fx_uc_h', 0):.1f} deep "
+                        f"(plate edge shows {(v['face'] - v['plate_s']) / 2:.1f} in)",
+                 "FX3": f"top/side facets {v.get('fx_facet_w', 0):.1f} x {v.get('fx_facet_a', 0):.0f} deg; "
+                        f"bottom 1.2 x 45",
+                 "FX4": f"pearl band z {v.get('fx_band_z0', 0):.0f}-{v.get('fx_band_z1', 0):.0f} "
+                        f"({v.get('fx_band_z1', 0) - v.get('fx_band_z0', 0):.0f} mm, non-metal)",
+                 "FX1": "gloss face, matte sides"}.get(var)
+        if fxlab:
+            text(fxlab, P(-h - 22, d / 2), 0.0036, blue, rot=rot)
+        if var == "FX4":  # band edges on the side wall
+            for zb in (v["fx_band_z0"], v["fx_band_z1"]):
+                seg(P(-h - 3, zb), P(-h - 0.5, zb))
         zf = d + 8
         seg(P(-h, zf), P(h, zf))
         seg(P(h, d + 1), P(h, zf + 2)); seg(P(-h, d + 1), P(-h, zf + 2))
@@ -479,14 +614,44 @@ def job(name):
         finish(sc, name, lum, 0.55, 4.0, (1000, 1400))
     elif kind.startswith("wall"):
         _, site, *rest = kind.split("_")
-        evening = bool(rest)
+        evening = "evening" in rest or (bool(rest) and rest[0] not in ("dark",))
+        dark = "dark" in rest  # screen asleep (backlight off; screen-dark.png is an unlit panel)
+        halo = "halo" in rest
         sc, v, rep, zc = wall_scene(var, site, evening)
         lum = calibrate((0.16, 0, 1.45))
-        ratio = 1.2 if evening else 4.0
+        ratio = 0 if dark else (1.2 if evening else 4.0)
         set_screen(ratio * lum)
-        cam_loc = Vector((0.30, -1.5, 1.6))
-        camera(cam_loc, (0.0, 0.0, 1.45), lens=50)
-        finish(sc, name, lum, 0.22 if evening else 1.0, ratio, (1920, 1280))
+        expo_lum, extra = lum, {}
+        if halo:
+            # darker hallway (lamp at 1/4, e.g. in the next room); the screen keeps its night level, the
+            # camera re-exposes for the wall. Halo peak (wall 3-7 mm outside the top edge, total) is set to
+            # 0.7 x screen white: soft, never brighter than the screen (ux-id-futuristic s5.4).
+            bpy.data.objects["Lamp"].data.energy *= 0.25
+            expo_lum = calibrate((0.16, 0, 1.45))
+            yp = (v["face"] / 2 + 5) * MM
+            pt = (0.0, 0, zc + yp)
+            l0 = calibrate(pt, ortho=0.004)
+            p0 = 0.05
+            lights = add_halo(v, zc, p0)
+            l1 = calibrate(pt, ortho=0.004)
+            tgt = 0.7 * ratio * lum
+            pw = p0 * max(tgt - l0, 0.0) / max(l1 - l0, 1e-9)
+            for ob in lights:
+                ob.data.energy = pw
+            extra = {"halo_w_per_strip": pw, "halo_peak_target_linear": tgt, "wall_at_peak_off": l0,
+                     "wall_at_peak_p0": l1, "screen_white_linear": ratio * lum, "lamp_scale": 0.25}
+        cam_loc, lens = Vector((0.30, -1.5, 1.6)), 50
+        if "close" in rest:  # halo detail: 0.6 m from the wall, slightly above (same scene and exposure)
+            cam_loc, lens = Vector((0.16, -0.6, 1.56)), 50
+        camera(cam_loc, (0.0, 0.0, 1.45), lens=lens)
+        finish(sc, name, expo_lum, 0.22 if evening else 1.0, ratio, (1920, 1280))
+        if extra:
+            with open(os.path.join(WORK, name + ".json")) as f:
+                meta = json.load(f)
+            meta.update(extra)
+            with open(os.path.join(WORK, name + ".json"), "w") as f:
+                json.dump(meta, f, indent=1)
+            print("HALO", extra)
     else:
         raise SystemExit("unknown job " + name)
 

@@ -318,6 +318,22 @@ def fx_checks(parts, v, res):
         _rule(res, "D2 rear footprint (plate) >= box-mount minimum 97.3 (mm)", v["plate_s"], ">= 97.3",
               v["plate_s"] >= 97.3 - 1e-6, "calculated")
         info.update({"undercut_in": ui, "undercut_h": uh, "plate_exposed_inset": pex, "body_zmin": body.BoundBox.ZMin})
+        # wall anchors (screw head keep-out dia screw_head_d) vs the undercut outline and the exposed plate edge;
+        # also evaluated at the mech/cr3-radar v2.1 position anchor_x 41.5 (lead ruling Q-R15) without rebasing
+        hr = v["screw_head_d"] / 2
+        for ax, tag in ((v["anchor_x"], "this base"), (41.5, "v2.1 @ 804ad94")):
+            mx = (h - ui) - (ax + hr)
+            my = (h - ui) - (abs(v["anchor_y"]) + hr)
+            _rule(res, f"D2 anchor head (+/-{ax}, {v['anchor_y']}) dia {v['screw_head_d']} edge to the undercut "
+                       f"outline +/-{h - ui} [{tag}], min of x/y (mm)", min(mx, my), "> 0", min(mx, my) > 0,
+                  "calculated")
+            pe = v["plate_s"] / 2 - (ax + hr)
+            _rule(res, f"D2 anchor head edge to the exposed plate edge [{tag}] (mm)", pe, ">= 1.2", pe >= 1.2,
+                  "calculated")
+        pw = v["abs_y0"] + v["plate_s"] / 2
+        _rule(res, "D2 ABS-P pocket wall at the plate bottom edge, now visible in the gap (mm; x abs_x0..abs_x1)",
+              pw, "info (fdm_min_wall {}: {})".format(v["fdm_min_wall"], "met" if pw >= v["fdm_min_wall"] - 1e-6
+                                                       else "not met, cosmetic/print flag"), True, "calculated")
     if k == 6:
         wcy = v["panel_cy"] + v["aa_dy"]
         inner_edge = h - v["fx_facet_w"]
