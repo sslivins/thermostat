@@ -118,7 +118,7 @@ REQ = {
     "DU5": {"100 ms", "110 ms", "150 ms", "20 ms", "2.929 V", "120 ms", "130 ms"},
     "DU6": {"1.02 V"},
     "DU7": set(),
-    "DU8": {"1 ms", "2.70 V", "2.798 V", "16.90 V", "100 ms", "373 ms"},
+    "DU8": {"1 ms", "2.70 V", "2.798 V", "16.90 V", "100 ms", "373 ms", "713 ms"},
     "DU9": {"5 ms", "400 ms"},
     "DU10": set(),
     "HU1": set(),
@@ -145,7 +145,7 @@ ALLOW = {
     "DU5": {"0 V", "10 ms", "1.232 W", "1.30 W", "1.300 W", "30 ms"},  # set-up; poll tolerance; stale-sample hook
     "DU6": {"2.70 V", "300 ms", "10 s"},  # V_BR floor from DU7; forcing pattern
     "DU7": {"0 V"},
-    "DU8": {"470 µF", "20 %", "17.5 VAC", "30 ms"},  # CR-1 re-arm test set-up
+    "DU8": {"470 µF", "20 %", "17.5 VAC", "30 ms", "1.02 V"},  # CR-1 re-arm test set-up; store floor
     "DU10": {"1.30 W", "1.232 W"},
     "HU3": {"1.10 V", "1.031 V", "2.420 V"},
     "HU4": {"2.338 V"},
@@ -531,6 +531,18 @@ def run_checks(T):
     miss = [k for k in ["CC_V_BUS_REARM = 16.90 V", "continuously for 100 ms", "LL_SHED (74HC165 byte 1 bit 3) is read",
                         "qualification restarts", "≤ 373 ms per shed"] if k not in du8]
     check("6q CR-1 DU8 restated on CH1 with the LL_SHED read-back", du8 and not miss, f"missing {miss}")
+    # v0.8m-r1 (#3 7665751699): 373 ms / 17 scoped to clean recovery; retries capped and accounted; persistent shed
+    du6 = rows.get("DU6", {}).get("contract", "")
+    m = re.search(r"Worst shed 373 \+ (\d+) x (\d+) = \*\*(\d+) ms\*\*, \*\*(\d+\.\d+) J\*\*", cr1)
+    calc_ok = m and int(m.group(1)) * int(m.group(2)) + 373 == int(m.group(3)) and int(m.group(3)) <= 1000
+    miss = [k for k in ["**Clean recovery**", "≤ 373 ms per shed", "**N_R = 1**", "≤ 713 ms", "0.0861 J",
+                        "UI_SHED_PERSIST", "BL_EN low (boost off, no store load)", "The read-back is never skipped",
+                        "not a new shed"] if k not in du8]
+    miss += [k for k in ["17 clean-recovery sheds", "9 worst-case sheds with the DU8 retry at 713 ms"] if k not in du6]
+    miss += [k for k in ["clean recovery:", "retry:", "persistent:", "≤ 713 ms after the step"] if k not in qb4]
+    check("6q CR-1 retry path: 373 ms / 17 scoped to clean recovery, N_R = 1 retry bound 713 ms (cr1), persistent shed",
+          calc_ok and m.group(3) == "713" and m.group(4) == "0.0861" and not miss,
+          f"cr1 {m.groups() if m else None}; missing {miss}")
     hu = {k: rows.get(k, {}).get("contract", "") for k in ("HU5", "HU13", "HU14")}
     cr2 = {"HU5": ["**Validity (CR-2", "taken with Q_CELL closed", "until the first expiry case (a)–(d)",
                    "CHG_INH released and LL_SHED = 0"],
@@ -667,6 +679,12 @@ def main():
         ("CR-1 re-arm level 16.85 V in contract and parts DU8 (below the cr1 minimum)",
          plant(plant(T, "contract", "| DU8 |", "CC_V_BUS_REARM = 16.90 V", "CC_V_BUS_REARM = 16.85 V"),
                "parts", "| DU8 |", "CC_V_BUS_REARM = 16.90 V", "CC_V_BUS_REARM = 16.85 V")),
+        ("CR-1 retry cap removed from DU8 (both copies)",
+         plant(plant(T, "contract", "| DU8 |", "**N_R = 1** retry with the backlight on", "unlimited retries with the backlight on"),
+               "parts", "| DU8 |", "**N_R = 1** retry with the backlight on", "unlimited retries with the backlight on")),
+        ("CR-1 DU6 17 sheds unscoped (both copies)",
+         plant(plant(T, "contract", "| DU6 |", "17 clean-recovery sheds", "17 sheds"),
+               "parts", "| DU6 |", "17 clean-recovery sheds", "17 sheds")),
         ("CR-1 LL_SHED read-back dropped from DU8 (both copies)",
          plant(plant(T, "contract", "| DU8 |", "LL_SHED (74HC165 byte 1 bit 3) is read", "SHED is assumed clear"),
                "parts", "| DU8 |", "LL_SHED (74HC165 byte 1 bit 3) is read", "SHED is assumed clear")),

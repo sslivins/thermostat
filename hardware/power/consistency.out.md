@@ -86,7 +86,7 @@ Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tabl
 | 80 | 4b DU6 bench values all stated in the contract row | PASS | bench-only [] |
 | 81 | 4a DU7 required values in contract, parts and bench | PASS | [] |
 | 82 | 4b DU7 bench values all stated in the contract row | PASS | bench-only [] |
-| 83 | 4a DU8 required values in contract, parts and bench | PASS | ['1 ms', '100 ms', '16.90 V', '2.70 V', '2.798 V', '373 ms'] |
+| 83 | 4a DU8 required values in contract, parts and bench | PASS | ['1 ms', '100 ms', '16.90 V', '2.70 V', '2.798 V', '373 ms', '713 ms'] |
 | 84 | 4c DU8 phrase '≤ 1 ms' in contract, parts and bench | PASS | missing in [] |
 | 85 | 4b DU8 bench values all stated in the contract row | PASS | bench-only [] |
 | 86 | 4a DU9 required values in contract, parts and bench | PASS | ['400 ms', '5 ms'] |
@@ -204,27 +204,28 @@ Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tabl
 | 198 | 6d CH1 budget terms sum to the stated linear sum and E_VBUS | PASS | sum 229.4 mV over 12 terms vs 230 |
 | 199 | 6q CR-1 CC_V_BUS_REARM single value, at or above the cr1 proven minimum, cr1 PASS | PASS | cr1 minimum 16.8610; stated ['16.90'] |
 | 200 | 6q CR-1 DU8 restated on CH1 with the LL_SHED read-back | PASS | missing [] |
-| 201 | 6q CR-2 HU5 validity, HU13 (e) LL_SHED → XC_BLOCKED_INH, HU14 recovery | PASS | missing {} |
-| 202 | 6q contract header v0.8m with CR-1 and CR-2 changelog | PASS |  |
-| 203 | 7 no live withdrawn values in contract | PASS |  |
-| 204 | 7 no live withdrawn values in power | PASS |  |
-| 205 | 7 no live withdrawn values in bench | PASS |  |
-| 206 | 7 no live withdrawn values in buffer | PASS |  |
-| 207 | 7 no live withdrawn values in parts §18.11 | PASS |  |
-| 208 | 7 no live withdrawn values in parts §20 | PASS |  |
-| 209 | 7 no live withdrawn values in parts §21 | PASS |  |
-| 210 | 7 no live withdrawn values in parts §22 | PASS |  |
-| 211 | 7 no live withdrawn values in parts §23 | PASS |  |
-| 212 | 7 no live withdrawn values in parts §24 | PASS |  |
-| 213 | 7 no live withdrawn values in parts §25 | PASS |  |
-| 214 | 7 no live withdrawn values in parts §26 | PASS |  |
-| 215 | 7 no live withdrawn values in parts §27 | PASS |  |
-| 216 | 7 no live withdrawn values in parts §28 | PASS |  |
-| 217 | 7 no live withdrawn values in parts §29 | PASS |  |
-| 218 | 7 no live withdrawn values in parts §30 | PASS |  |
-| 219 | 7 no live withdrawn values in bom | PASS |  |
+| 201 | 6q CR-1 retry path: 373 ms / 17 scoped to clean recovery, N_R = 1 retry bound 713 ms (cr1), persistent shed | PASS | cr1 ('1', '340', '713', '0.0861'); missing [] |
+| 202 | 6q CR-2 HU5 validity, HU13 (e) LL_SHED → XC_BLOCKED_INH, HU14 recovery | PASS | missing {} |
+| 203 | 6q contract header v0.8m with CR-1 and CR-2 changelog | PASS |  |
+| 204 | 7 no live withdrawn values in contract | PASS |  |
+| 205 | 7 no live withdrawn values in power | PASS |  |
+| 206 | 7 no live withdrawn values in bench | PASS |  |
+| 207 | 7 no live withdrawn values in buffer | PASS |  |
+| 208 | 7 no live withdrawn values in parts §18.11 | PASS |  |
+| 209 | 7 no live withdrawn values in parts §20 | PASS |  |
+| 210 | 7 no live withdrawn values in parts §21 | PASS |  |
+| 211 | 7 no live withdrawn values in parts §22 | PASS |  |
+| 212 | 7 no live withdrawn values in parts §23 | PASS |  |
+| 213 | 7 no live withdrawn values in parts §24 | PASS |  |
+| 214 | 7 no live withdrawn values in parts §25 | PASS |  |
+| 215 | 7 no live withdrawn values in parts §26 | PASS |  |
+| 216 | 7 no live withdrawn values in parts §27 | PASS |  |
+| 217 | 7 no live withdrawn values in parts §28 | PASS |  |
+| 218 | 7 no live withdrawn values in parts §29 | PASS |  |
+| 219 | 7 no live withdrawn values in parts §30 | PASS |  |
+| 220 | 7 no live withdrawn values in bom | PASS |  |
 
-**219 PASS, 0 FAIL.**
+**220 PASS, 0 FAIL.**
 
 ## Negative controls (planted contradictions; each must FAIL)
 
@@ -291,6 +292,8 @@ Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tabl
 | contract B17 operative baseline flipped to option M | 6p option S sole operative baseline in contract §6 B17 | yes |
 | BOM U36 spacer back to optional (option S adds) | 6p option S sole operative baseline in bom U36 | yes |
 | CR-1 re-arm level 16.85 V in contract and parts DU8 (below the cr1 minimum) | 4a DU8 required values in contract, parts and bench; 4b DU8 bench values all stated in the contract row; 6q CR-1 CC_V_BUS_REARM single value, at or above the cr1 proven minimum, cr1 PASS | yes |
+| CR-1 retry cap removed from DU8 (both copies) | 6q CR-1 retry path: 373 ms / 17 scoped to clean recovery, N_R = 1 retry bound 713 ms (cr1), persistent shed | yes |
+| CR-1 DU6 17 sheds unscoped (both copies) | 6q CR-1 retry path: 373 ms / 17 scoped to clean recovery, N_R = 1 retry bound 713 ms (cr1), persistent shed | yes |
 | CR-1 LL_SHED read-back dropped from DU8 (both copies) | 6q CR-1 DU8 restated on CH1 with the LL_SHED read-back | yes |
 | CR-2 HU13 (e) without hardware LL_SHED (both copies) | 6q CR-2 HU5 validity, HU13 (e) LL_SHED → XC_BLOCKED_INH, HU14 recovery | yes |
 | CR-2 HU5 reverted to valid while Q_CELL stays open (both copies) | 6q CR-2 HU5 validity, HU13 (e) LL_SHED → XC_BLOCKED_INH, HU14 recovery; 7 no live withdrawn values in contract; 7 no live withdrawn values in parts §20 | yes |

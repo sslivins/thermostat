@@ -81,12 +81,33 @@ def main():
           "can leave LL_OK low unseen. The latch then stays set (PRE-bar wins over the BL_EN clock), so the failure is "
           "fail-safe; DU8 adds an LL_SHED read-back after the pulse and restarts the qualification if SHED is still 1.")
     t_shed = 0.043 + 0.080 + 0.100 + 0.150
-    e_293 = 0.0354
-    print(f"\n**Per-shed bound:** LL_OK low <= 43 ms [E] + first CH1 burst after recovery <= 80 ms + 100 ms + 150 ms "
-          f"= **{t_shed*1000:.0f} ms** (was 293 ms). Store cost {e_293*t_shed/0.293:.4f} J per shed (round3: "
-          f"0.0354 J at 293 ms); DU6 reserve 0.779 J covers **{0.779/(e_293*t_shed/0.293):.1f}** sheds "
-          "(sizing basis 1 s per shed unchanged: 6.4).")
-    ok = true_min(CHOSEN) > r_full and read_min > CHOSEN
+    p_st = 0.0354 / 0.293      # W from the store while SHED = 1 (round3: 119 mA at 1.02 V, boost eta 0.80; parts §17)
+    reserve = 0.779
+    e_clean = p_st * t_shed
+    print(f"\n**Clean recovery (one attempt, read-back sees SHED = 0):** LL_OK low <= 43 ms [E] + first CH1 burst "
+          f"after recovery <= 80 ms + 100 ms + 150 ms = **{t_shed*1000:.0f} ms** (was 293 ms). Store cost "
+          f"{p_st:.3f} W x {t_shed:.3f} s = {e_clean:.4f} J; DU6 reserve {reserve} J covers **{reserve/e_clean:.1f}** "
+          "clean sheds (sizing basis 1 s per shed unchanged: 6.4).")
+    # retry path: read-back still SHED = 1 -> fresh qualification. While SHED = 1 the UI branch U90 is off and the boost
+    # (no SHED term) carries the LED from the store whatever V_bus is, so every retry draws reserve.
+    t_retry = 0.010 + 0.080 + 0.100 + 0.150
+    n_r = 1
+    t_cap = t_shed + n_r * t_retry
+    e_cap = p_st * t_cap
+    print(f"\n**Retry (read-back sees SHED = 1).** A retry extends the same shed; it is not a new shed. While SHED = 1 "
+          "U90 is off and the boost (EN has no SHED term) carries the LED from the store at any V_bus, so a retry "
+          "draws reserve even with V_bus above the re-arm level. Each retry: read-back poll <= 10 ms + next CH1 burst "
+          f"<= 80 ms + 100 ms + 150 ms = **{t_retry*1000:.0f} ms**, {p_st*t_retry:.4f} J.")
+    print(f"- **Cap N_R = {n_r} retry with the backlight on.** Worst shed {t_shed*1000:.0f} + {n_r} x "
+          f"{t_retry*1000:.0f} = **{t_cap*1000:.0f} ms**, **{e_cap:.4f} J**; inside the 1 s sizing basis; "
+          f"reserve covers **{reserve/e_cap:.1f}** worst-case sheds.")
+    print("- **After the cap (persistent shed):** firmware drives BL_EN low (boost off: the store carries no LED load), "
+          "reports UI_SHED_PERSIST to HA and lets the screen sleep (the degraded session ends; DU6 holds reserve only "
+          "inside a session). Re-arm attempts continue on the same CH1 qualification, each a <= 20 us BL_EN high pulse "
+          "(the clocking edge) followed by the read-back, at most one per 1 s; BL_EN returns high only after a "
+          f"read-back of SHED = 0. Each attempt costs <= {p_st*20e-6*1e6:.1f} uJ of LED time plus the boost start "
+          "transient [E; bench], so retries after the cap draw no material reserve: the loads stay shed.")
+    ok = true_min(CHOSEN) > r_full and read_min > CHOSEN and t_cap <= 1.0
     print(f"\n**Result: {'PASS' if ok else 'FAIL'}.**")
 
 

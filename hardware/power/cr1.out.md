@@ -18,6 +18,10 @@ Worst-case linear sums; shared REF3125 cancels (reference frame). Source: contra
 
 **Between bursts.** FW-VBUS-BURST samples >= 20 ms of every 100 ms window; a sag inside the 80 ms gap can leave LL_OK low unseen. The latch then stays set (PRE-bar wins over the BL_EN clock), so the failure is fail-safe; DU8 adds an LL_SHED read-back after the pulse and restarts the qualification if SHED is still 1.
 
-**Per-shed bound:** LL_OK low <= 43 ms [E] + first CH1 burst after recovery <= 80 ms + 100 ms + 150 ms = **373 ms** (was 293 ms). Store cost 0.0451 J per shed (round3: 0.0354 J at 293 ms); DU6 reserve 0.779 J covers **17.3** sheds (sizing basis 1 s per shed unchanged: 6.4).
+**Clean recovery (one attempt, read-back sees SHED = 0):** LL_OK low <= 43 ms [E] + first CH1 burst after recovery <= 80 ms + 100 ms + 150 ms = **373 ms** (was 293 ms). Store cost 0.121 W x 0.373 s = 0.0451 J; DU6 reserve 0.779 J covers **17.3** clean sheds (sizing basis 1 s per shed unchanged: 6.4).
+
+**Retry (read-back sees SHED = 1).** A retry extends the same shed; it is not a new shed. While SHED = 1 U90 is off and the boost (EN has no SHED term) carries the LED from the store at any V_bus, so a retry draws reserve even with V_bus above the re-arm level. Each retry: read-back poll <= 10 ms + next CH1 burst <= 80 ms + 100 ms + 150 ms = **340 ms**, 0.0411 J.
+- **Cap N_R = 1 retry with the backlight on.** Worst shed 373 + 1 x 340 = **713 ms**, **0.0861 J**; inside the 1 s sizing basis; reserve covers **9.0** worst-case sheds.
+- **After the cap (persistent shed):** firmware drives BL_EN low (boost off: the store carries no LED load), reports UI_SHED_PERSIST to HA and lets the screen sleep (the degraded session ends; DU6 holds reserve only inside a session). Re-arm attempts continue on the same CH1 qualification, each a <= 20 us BL_EN high pulse (the clocking edge) followed by the read-back, at most one per 1 s; BL_EN returns high only after a read-back of SHED = 0. Each attempt costs <= 2.4 uJ of LED time plus the boost start transient [E; bench], so retries after the cap draw no material reserve: the loads stay shed.
 
 **Result: PASS.**
