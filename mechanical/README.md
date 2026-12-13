@@ -104,7 +104,7 @@ Why 1.0.2 and not the newest 26.x: documents saved by 1.0.2 open in 1.0.x and
 in 26.x, but the reverse is not guaranteed. Moving to a newer version is a
 deliberate change: rebuild the image, regenerate the outputs and diff the reports.
 
-## ID mockup renders (v1.9)
+## ID mockup renders (v1.9; v2.0 radar re-render of 4 C views)
 
 `renders/` holds the ID mockup renders (variants A/B/C/D, concept §14.16.4)
 and the pipeline that makes them. Like the CAD, they run on builder.mi only.
@@ -120,13 +120,14 @@ BLENDER_DIR=$HOME/blender-4.2.23-linux-x64 CAD_REV=<sha of step 1> bash renders/
   ImageMagick (`renders/Dockerfile`). The container runs with
   `--network none`.
 - Jobs are `<variant>_<view>`, e.g. `C_front34_lit` or `C_wall_SP_evening`.
-  With no arguments, all 14 run.
+  With no arguments, all 14 run. The contact sheet always shows all 14;
+  tiles not in the `V20` list are labelled "(v1.9, PIR era)".
 - Every frame is captioned with the CAD SHA and "Not a photo or a prototype".
 - Screen art is the UX mock in `renders/input/`, copied from `docs/ux-id/` on
   `ux/g2a-wake`.
 - Screen brightness is calibrated against the wall in each scene.
-- **Renders are not evidence of fit, print quality, PIR field or thermal
-  behaviour.**
+- **Renders are not evidence of fit, print quality, radar (RF) performance or thermal
+  behaviour.** The W1F radar window is flush and unmarked, so it is not visible.
 - `P40_B`, `P40_C` and `P40_D` are computed ID bodies on the P40 skeleton.
   `P40` stays the engineering baseline.
 

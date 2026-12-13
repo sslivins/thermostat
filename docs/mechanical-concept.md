@@ -1,4 +1,4 @@
-# Mechanical concept: enclosure and mounting (Gate 2a, v1.9)
+# Mechanical concept: enclosure and mounting (Gate 2a, v2.0)
 
 Owner: hw-mechanical. Task: [#4](https://github.com/sslivins/thermostat/issues/4).
 Baseline docs: `requirements.md` and `architecture.md` (§Enclosure, §MCU
@@ -6,6 +6,16 @@ display and sensing), `ux-direction.md` v10.9 and `power-architecture.md`
 v7.6, all at `0befcca`. The CAD skeleton and how to regenerate it are in
 [`../mechanical/README.md`](../mechanical/README.md).
 
+**Changes in v2.0 (CR-3, #8: radar only, the PIR removed; contract v0.9-draft at hw/cr3-radar @ 733e0c9)**
+
+- **PIR removed entirely.** The EKMB1207112, its option S spacer, the Ø15.6 countersink, the `pir_*` parameters and `section_CC_PIR` are gone. §14.16.1 is superseded (kept for history).
+- **Acconeer A121 radar** on the freed B17 chin tab at **(+31, −45.1)**, rotated so the 53° E-plane is vertical (contract v0.9 B17). It sits behind a **W1F flush radome**: the chin wall is padded inward locally to **1.48 mm** (outer face flush at z 29.4, inner face z 27.92). **d1 = 7.885 mm nominal** [CAD-check]; **worst case 7.341–8.429** against the contract's 7.34–8.43 [calculated] (§14.17.1).
+- **Half-power aperture** at the window inner face is **15.55 × 13.36 mm** [CAD-check] (contract ≥ 15.5 × 13.3). Margins: 0.52 to the chin floor and 0.58 to the panel pocket.
+- **Ø18 keep-out** (x 22–40, y −54.1 to −36.1): no marking, texture, hole or light pipe. The nearest opening is 17.7 mm from the axis; the display-window edge (C chamfer included) is 0.41 outside it [CAD-check / calculated].
+- **ABS-P** (MISC31, Laird Eccosorb JCS-Next 1.5 mm -SA, hold H-CR3-ABS): an L-shaped **1.6 mm pocket in the wall plate face** behind the radar tab, floor 1.4 (§14.17.3).
+- **Variant C bottom bevel restored to 1.2** (Q-ID-R1). The beam edge at the outer face is **0.78 above the bevel line** (0.51 at worst-case d1) [calculated].
+- **Q-ID-R2 (UX):** yes, the radome's outer face is the print-bed surface (body prints face-down). Use a **smooth plate**, with a variable-layer stack that lands the window inner face on a layer boundary (§14.17.4).
+- **CAD regenerated** for P40, P40_B, P40_C and P40_D on builder.mi (FreeCAD 1.0.2). Every radar rule passes, with no interference; the only failing rule is the known UX face target. **4 renders redone** (C chin, C front 3/4 lit and dark, C wall MI) plus the contact sheet; the other 10 tiles are labelled v1.9 (PIR era) (§14.17.6).
 **Changes in v1.9 (ID mockup renders; PIR option S; F6 ±31)**
 
 - **PIR option S** (lead ruling #3 7659249556): EKMB1207112 on a **1.25 ± 0.05 mm spacer**; flat chin at z 29.4 with a **Ø15.6 × 45° countersink**. Lens tip **1.95 proud nominal** [calculated, CAD-check]. My boss-tip-to-face tolerance is **±0.40 [E]** (inside the ±0.50 allowance), so the **worst case is 1.30–2.70 proud** against the 1.0–3.0 limit (§14.16.1).
@@ -567,8 +577,8 @@ centre, +y up, viewed from the room; z is from the wall.
 | B14 | **Terminal board** (electronics' plate board; the enclosure needs) | **52 × 30**, x ±26, y +1 … +31, 1.6 thick, on 1.5 mm standoffs on the plate. **Passive, 2-layer** (contract v0). **J1 = WAGO 2601-3107**, 7 × 3.5 mm pitch ≈ 24.5 mm long (fits), row along the **bottom edge**, wire entries facing −y (toward the opening). Terminal top ≤ z 16.6 (≤ 10.5 above the board); **check against the WAGO drawing** [not retrieved]. Pads for the spring pins at y +22 … +30, with the detect pads bridged (§14.1). Two Ø3 holes for the plate locating pins (Gate 2b) |
 | B15 | **Panel** | FPC exit and backlight LED bar at the **top** edge. The panel mounts in the body pocket, not on the board. A module drawing (outline, active-area offset, thickness, FPC position and length) is needed to replace the [est] values |
 | B16 | **Board stack heights** | The main board back face sits at z **17.6**, set by terminal top 16.6 + 1 mm clearance; the tall zone alone would need 3 + 1 + 13.5 = 17.5. Reducing depth needs lower terminals **and** a lower tall zone (cell lying flat, Ø12.5) |
-| B17 | **PIR tab** (v1.9: F6, ±31) | 12 wide, centred at x **+31**, from the board bottom edge down into the chin, outside the sensor chamber. PIR **EKMB1207112** on its **front** face on a **1.25 ± 0.05 mm spacer** (option S), lens axis +z, through a Ø15.6 × 45° countersink in the flat chin (§14.16). Not a heat source |
-| B18 | **ALS** (v1.9: F6, ±31) | On the front face of the button tab at **x −31, y −46.05** (mirrors the PIR; electronics to confirm y), behind a Ø3 chin window. SW1 pinhole at x −32. Outside the panel footprint |
+| B17 | **Radar tab** (v2.0, CR-3; was the PIR tab) | 12 wide, centred at x **+31**, from the board bottom edge down into the chin, outside the sensor chamber. **Acconeer A121** on its **front** face at **(+31, −45.1 ± 0.1)**, E-plane vertical, seated 0.771–0.899 above the board front; tab-back parts ≤ 0.6. Behind the **W1F** flush 1.48 mm chin window, **d1 7.90 (7.34–8.43)**, Ø18 unmarked keep-out (§14.17). ABS-P absorber in the plate behind it. Not a heat source |
+| B18 | **ALS** (v2.0) | On the front face of the button tab at **x −31, y −46.05** target (contract v0.9: final −46.05 … −43.0 at layout), behind a Ø3 chin window. SW1 pinhole at x −32. Outside the panel footprint and 62 mm from the radar axis |
 
 **Datum transform to contract v0** (origin = main-board lower-left corner,
 viewed from the front), **[calculated]**:
@@ -603,7 +613,7 @@ Coordinates are as in §9 (P40 datum transform: X = x + 51.8, Y = y + 39.8). Par
 | F10 | **S31-WROOM-1U** | Back face, x −20 … +0.5, y +33.8 … +51.8, 3.2 ± 0.15 [cited, preliminary]. **U.FL end toward −x**, U.FL at ≈ (−17.6, +49.3) [est]. 100 mm coax. **Coax store zone: x −35.4 … −21, y +34 … +51.5; back parts there ≤ 5 mm** |
 | F11 | **R_S + TCO1 (v1.3)** | Vishay AC05-CS Ø10 × 17 [cited] plus TCO1 (≤ Ø4 × 13), one sleeve. Back face top band, **group moved +3.5 mm in x** (§14.11):<br>• R_S body x +9.5 … +26.5, y +38 … +48, standoff 1.5 (z 6.1 … 16.1); pads ≈ x +5.5 / +30.5 [est].<br>• TCO1 x +10.5 … +25.5, y +34 … +38, z 9.1 … 13.1; pads ≈ x +7.5 / +28.5, y +36.<br>• **Combined envelope x +7.5 … +28.5, y +33.5 … +48.5, z 5.6 … 16.6.**<br>• **Plate pocket 2.0 deep at x +6 … +30, y +37 … +49.**<br>• No rib, boss or snap in x +4.5 … +31.5, y +30.5 … +52.3.<br>• LMR38020 + L1 on the front (agreed, §14.11). |
 | F12 | **F1** | Schurter FST 5 × 20 in PCB clips. **Back face, left column x −33.5 … −26.5, y +4 … +30**, ≤ 11.5 mm. Reachable with the body off |
-| B17 (P40, v1.9) | **PIR tab** | 12 wide, **x +25 … +37, from the board bottom edge (−39.8) down to y −50.3**. PIR centre **(+31, −46.05)** (F6, ruled ±31; was +30), tip 2.0 above the chin floor (−52.3). Option S: 1.25 spacer, lens apex z 31.35, **1.95 proud** of the chin face [calculated, CAD-check] (§14.16). Outside the sensor chamber (x ≤ +21.2) and clear of the lower-right boss keep-out (x ≥ +40.3). The lens protrusion to the face (front z 28.2) depends on the PIR part (Q-M7, electronics) |
+| B17 (P40, v2.0) | **Radar tab** | 12 wide, **x +25 … +37, from the board bottom edge (−39.8) down to y −50.3** (unchanged outline). A121 centre **(+31, −45.1)**, top at z 20.035 nominal. W1F window inner face z 27.92 (pad x 22.5 … 39.5, y −52.3 … −38.2), outer face z 29.4. **d1 7.885** [CAD-check], worst case 7.341–8.429 [calculated]. Outside the sensor chamber (x ≤ +21.2) and clear of the lower-right boss (x ≥ +41.8) (§14.17) |
 | F13 | **Datum and z stack** | Board back face z 17.6, front z 19.2, panel back z **24.05**, front z 28.2, depth **29.4** (kept; §14.6) |
 
 ---
@@ -759,7 +769,7 @@ types are kept separate: **[CAD-check]** is done; everything below is
 | F7 | Recovery pinhole | A paper clip reaches and presses the switch; a finger can't | Both | Observation |
 | F8 | Usability | Face, bezel, chin slots and touch reach, with hw-ux | UX sign-off | UX notes |
 | F9 | Break sequence (§14.1) | **Unpowered or isolated bench only, current-limited, per the bench plan, with approval.** Scope the detect loop and each power pin's continuity (a low-voltage DC sense, not 24 VAC) while a person removes the body by the intended release and by a fast straight pull. Repeat 20× each | Detect opens **≥ 5 ms** before any power pin opens in every trial (the target in §14.1) | Scope captures and a table |
-| F10 | PIR window (§14.2) | Measure lens protrusion or recess against the face; check FOV clipping with a sight line or a walk test once powered | **Lens tip 1.0–3.0 mm proud of the local face** (v1.9, option S; predicted 1.30–2.70 worst case, §14.16); no countersink clipping | Measurements and photos |
+| F10 | **Radome (v2.0, §14.17)** | On the printed body: micrometer the W1F window thickness at 5 points inside the Ø15.5 × 13.3 aperture; measure d1 (A121 top to window inner face) with a depth gauge through the open back with the board seated; inspect the Ø18 keep-out for marks, texture change, seams or holes. RF (P-RAD1 coupons and the front/back isolation) is electronics' bench | **t 1.48 ± 0.05** [E, from the bare-slab band 1.43–1.53]; **d1 within 7.34–8.43**; keep-out clean | Measurements and photos |
 | RF1 | Antenna in the enclosure (§14.3), led by hw-electronics | RSSI or a conducted/radiated comparison of the board in free air and in the closed enclosure on a wall | Margin set by electronics | Log |
 | TH2 | Self-heating (bench-plan) | Printed enclosure, each call state and brightness | Offsets recorded; cell ≤ 60 °C | Bench log |
 | TH3 | Room-air characterisation (bench-plan) | On a wall section, still air | Offset and time constant recorded | Bench log |
@@ -785,7 +795,7 @@ types are kept separate: **[CAD-check]** is done; everything below is
 | O4 | ~~Recovery button~~ **ruled** (pinhole, §6). Remaining: SW1 side-actuated MPN; UX wording | hw-electronics, hw-ux | B3 |
 | O5 | Face ≥ 98 mm floor against UX's 85–100; P35 provisional (lead ruling) until the panel is chosen | hw-ux and Stefan | Choice of candidate |
 | O6 | Mercer Island Nest model, base marks; box type and screw pitch at each site (trim plates out of scope) | Stefan (site check) | §3.2, F2, F3 |
-| O7 | ~~Keep or drop the PIR~~ **Kept (v1.9):** EKMB1207112, black lens, option S, Ø15.6 × 45° countersink (§14.16). Open: countersink vs straight bore at bench P-PIR1; the PIR's own height tolerance (electronics' −0.25/+0.35 share) | hw-electronics (bench P-PIR1), hw-ux | B17, chin layout |
+| O7 | ~~Keep or drop the PIR~~ **PIR removed (v2.0, CR-3).** Radar A121 behind W1F (§14.17). Open: which A121 package axis is the E-plane (electronics); JCS-Next UL 94 file (H-CR3-ABS); loss of black (carbon-pigmented) PC FR at 60 GHz (P-RAD1 coupons); printed window thickness capability (F10) | hw-electronics (P-RAD1), hw-mechanical (F10) | B17, chin layout |
 | O8 | `hot_y_min` distance (25 mm est) | TH2 | B12 |
 | O9 | Box screw pitch primary citation | hw-mechanical | Covered by `box_pitch` and F2 |
 | O10 | Chin front slots: appearance | hw-ux | Exterior freeze |
@@ -1925,6 +1935,8 @@ Route 1 alone is not recommended.
 
 ### 14.16 PIR option S, F3 and the ID mockup renders (v1.9)
 
+> **Superseded in part by §14.17 (v2.0, CR-3):** the PIR is removed. §14.16.1 (option S) and the PIR rules no longer apply; the C bottom bevel is back to 1.2. §14.16.2 (other C edges, O31 walls) and the render pipeline still apply.
+
 Inputs: lead rulings #4 7658836547 (render A/B/C/D; D is a single "production
 concept" frame; A-ghost dropped), electronics #4 7659108237 (EKMB1207112
 envelope, black lens), round 13 #3 7659126132 (≥ 1.0 mm exposed at worst
@@ -2073,3 +2085,141 @@ except for the PIR, ALS and countersink.
 
 The renders show form, scale and finish intent only. They say nothing
 about fit, print quality, PIR field or thermal behaviour.
+
+### 14.17 CR-3: radar W1F radome, ABS-P and UX Q-ID-R1/R2 (v2.0)
+
+Inputs: CR-3 on #8 (Stefan: radar in v1, PIR out), electronics' `docs/cr3-radar.md`
+and contract **v0.9-draft at hw/cr3-radar @ 733e0c9** (B17, B18, F-table,
+H-CR3-ABS), my plan on #8 (7677380768), the lead's W1F ruling, and UX's
+asks on #8 (7678734022: Q-ID-R1, Q-ID-R2, the Ø18 keep-out).
+Branch `mech/cr3-radar` (from mech/g2a-concept @ 77084b1).
+
+#### 14.17.1 W1F flush radome and d1
+
+- The chin front wall (front_t 1.2) is padded inward by **0.28** under the
+  radar only: pad x 22.5 … 39.5, y −52.3 (chin floor) … −38.2, inner face
+  **z 27.92**, outer face flush at **z 29.4**. Window **t = 1.48** on the
+  radar axis [CAD-check, column probe through the body].
+- A121 top at z 19.2 + 0.835 (mid of the 0.771–0.899 seat) = **20.035**;
+  **d1 = 7.885** [CAD-check]. Contract d1 7.90 (7.34–8.43).
+- Worst case [calculated]: ± (0.35 boss-tip-to-face [E] + 0.064 seat half-band
+  + 0.13 board bow [E, IPC figure from memory]) = ± 0.544 → **7.341–8.429**.
+  This uses the whole contract band; any growth in my ±0.35 eats into it.
+- Window thickness tolerance is a separate F10 item (§14.17.4).
+
+| Check (P40 and P40_C; same values) | Value | Limit | Evidence |
+|---|---|---|---|
+| Half-power aperture at the inner face, x (H-plane, 65°) | 15.55 | ≥ 15.5 | CAD-check |
+| Same, y (E-plane, 53°) | 13.36 | ≥ 13.3 | CAD-check |
+| Aperture at worst-case d1 max | 16.24 × 13.91 | info | calculated |
+| Aperture to the chin floor inner face | 0.52 | ≥ 0.3 | CAD-check |
+| Aperture to the panel pocket edge | 0.58 | ≥ 0.3 | CAD-check |
+| Pad edges outside the aperture (min) | 0.22 | ≥ 0.1 | CAD-check |
+| Beam zone to panel | 0.88 | > 0 | CAD-check |
+| Nearest face opening (vents, ALS) to the radar axis | 17.7 | ≥ 9.0 | CAD-check |
+| Display window edge (incl. the C 0.6 chamfer) to the Ø18 circle | 0.41 (C), 1.01 (A/B/D) | ≥ 0.3 | calculated |
+
+At worst-case d1 max the 3 dB edge in y (13.91) reaches the pad's upper
+edge and the chin floor; the chin floor is the enclosure itself, and the
+panel pocket edge stays 0.31 clear [calculated]. Whether that matters is
+an RF question for electronics (P-RAD1), not a fit one.
+
+D (render-only full-bleed glass) cuts the glass pocket through the window,
+so its window rules are info only. Glass over the radar would need its own
+half-wave thickness and no ink. Not designed; D is not produced.
+
+#### 14.17.2 Q-ID-R1: the C bottom bevel at 1.2
+
+**Yes.** With the PIR countersink gone, the bevel is back to 1.2 × 45° all
+round. At the outer face the half-power beam edge is at y −52.52
+(2.75 + 9.365 × tan 26.5°), and the bevel starts at −54.5 + 1.2 = −53.3:
+**0.78 clear** nominal, **0.51 at worst-case d1** [calculated].
+
+The Ø18 keep-out circle reaches y −54.1, so the bottom 0.8 of it overlaps the
+bevel over x 27.3 … 34.7. The bevel is plain form, the same surface and
+finish, with no mark, texture or hole, and it is outside the half-power
+footprint. **UX to confirm** that this meets the keep-out intent.
+
+#### 14.17.3 ABS-P absorber pocket (plate)
+
+- **Where:** in the wall plate face (z 3.0 down to 1.4), behind the radar
+  tab. It's L-shaped: a lower band x 22.5 … 41.0, y −51.0 … −42.5, and an
+  upper part x 22.5 … 33.0, y −42.5 … −38.5, notched around the right
+  anchor screw head (Ø9 [E] at (+38, −37)).
+- **Fit:** JCS-Next 1.5 + PSA 0.1 = 1.6, flush in a **1.6** pocket
+  (contract ≤ 2.0); floor **1.4** [calculated].
+- **Clearances** [CAD-check]:
+  - to the screw head 0.72;
+  - to the plate edge 1.0;
+  - to the board back 14.6;
+  - to the terminal board 39.5.
+- It covers the A121 footprint +5 mm in x and +3 mm below.
+- **Print:** the plate prints wall side down, so the pocket opens upward,
+  with no bridge or support.
+- **Not in the O31 zone:** ≥ 70 mm from the can.
+- **Not shown:** whether ≥ 20.2 dB two-way isolation is reached. That is
+  electronics' bench. The UL 94 file for JCS-Next is still open (H-CR3-ABS).
+
+#### 14.17.4 Q-ID-R2: the radome outer face is the print-bed surface
+
+**Yes.** The face body prints face-down (§14.15.6), so the whole face,
+including the W1F window, is the first layer on the bed. The window's inner
+face (z 27.92 → 1.48 above the bed) is a top surface. What follows:
+
+- **Plate:** use a **smooth PEI (or Bambu engineering) plate + glue**
+  for every body that will carry the radar. Textured PEI leaves a texture
+  of roughly 0.1–0.2 mm [E]. RF-wise that is ≪ λ/10 at 60 GHz [calculated:
+  λ0 ≈ 5 mm], but it eats most of a ±0.05 thickness budget. UX asked for
+  no texture in the keep-out, so the smooth plate gives one uniform
+  satin face with no local change.
+- **Layer stack:** 1.48 is not a multiple of 0.2. Use a height-range
+  modifier: 0.2 × 6 to z 1.2 (the bezel lip), then **one 0.28 layer to
+  1.48**, then 0.2 onward. The alternative is 0.16 layers from a 0.2 first
+  layer (0.2 + 8 × 0.16 = 1.48), but then the 1.2 bezel step lands
+  between layers. [E]
+- **Solid window:** bottom shell ≥ 1.5 mm (≥ 8 layers), so the slicer
+  fills the window region solid, with no sparse infill. The window must be
+  100 % solid with no seam inside the aperture. Put the Z-seam on the rear
+  corners.
+- **First layer:** squish and elephant foot change the first layer by about
+  −0.02 to −0.05 [E]. Check it on F10 coupons (micrometer), then trim the
+  height-range layer if needed. Annealing shrink in z (≈ 0.5 %) is ≈ 0.007
+  on 1.48 [calculated].
+- **Colour:** Bambu PC FR is black-only in stock (v1.8). Carbon black can add
+  loss at 60 GHz. Electronics' P-RAD1 coupons need to be **the same filament,
+  plate and stack**.
+- **Bench/UX bodies** in ASA/PETG on textured PEI are fine for looks, but
+  not for radar evaluation.
+
+#### 14.17.5 What left the face, and what stays
+
+- **Removed:** the PIR, the option S spacer, the Ø15.6 countersink, the PIR
+  rules, `section_CC_PIR` and D's underside PIR port.
+- **Kept:**
+  - ALS at x −31 (y −46.05 target);
+  - SW1 pinhole at x −32 (underside);
+  - the chin outlet slots (|x| ≤ 13.3).
+- **The face is now flat:** nothing proud of the chin. The radar window is
+  invisible by design.
+- **O31:** not affected (≥ 70 mm from the can).
+
+#### 14.17.6 CAD regeneration and renders (v2.0)
+
+- **Builder:** FreeCAD 1.0.2 headless on builder.mi (read-only AppImage
+  mount, sha256 verified), `CANDIDATES=P40,P40_B,P40_C,P40_D`.
+- **Checks:**
+  - no interference, and the detector control fires;
+  - the parametric smoke passes. The radome pad uses `abs()`, so a
+    `front_t` bump stays valid, and the W1F rule would then fail, as it
+    should;
+  - STEP round trip passes;
+  - both X1C meshes are solid, manifold and fit the bed;
+  - only the known UX face rule fails.
+- **New drawing:** `P40*_section_CC_RAD.svg` (A121, beam, window, ABS-P
+  at x +31). New assembly parts: `Radar` and `Absorber`.
+- **Re-rendered** with Blender 4.2.23 LTS Cycles: `C_chin`, `C_front34_lit`,
+  `C_front34_dark`, `C_wall_MI`, plus `contact_sheet.png`.
+  - The other 10 tiles are the v1.9 renders and are labelled "(v1.9, PIR
+    era)" on the sheet. They still show the PIR and C's 0.3 bottom bevel.
+  - Regenerating them is a single `run_renders.sh` call if UX wants them.
+- The renders show form only; they are not RF, fit or print evidence.
