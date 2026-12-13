@@ -574,7 +574,7 @@ def run_checks(T):
     check("6q contract header v0.8m with CR-1 and CR-2 changelog",
           T["contract"][0].startswith("# Interface contract v0.8m") and "**CR-1 (Q-FW-56, DU8):**" in C
           and "**CR-2 (Q-FW-57, Q-FW-59;" in C)
-    # 6s. CR-3 radar proposal, revision 3 (issue #8; not applied to the frozen contract): the doc values equal
+    # 6s. CR-3 radar proposal, revision 4 (issue #8; not applied to the frozen contract): the doc values equal
     #     cr3_radar.out.md; budgets recomputed independently; pin/bit and free ref-des; hardware hold-off; regulatory
     #     gate; radar-only scope and the two-output rule
     D3 = "\n".join(T["cr3doc"])
@@ -582,7 +582,7 @@ def run_checks(T):
     key = lambda k: (re.search(rf"^- {k} = (.+)$", O3, re.M) or [None, None])[1]
     names = ("CR3-DARK-MW", "CR3-AWAKE-MW", "CR3-TAB-MW", "CR3-PEAK-W", "CR3-HOLDOFF-S", "CR3-ACFAIL-MJ", "CR3-LR-DB",
              "CR3-FB-DB", "CR3-FB-NOWALL-DB", "CR3-D1-MM", "CR3-DELTA", "CR3-BASE", "CR3-XFER-MS", "CR3-VMODE-V",
-             "CR3-CBULK-MIN-UF")
+             "CR3-CBULK-MIN-UF", "CR3-HOLDOFF-MAX-S", "CR3-ACK-S", "CR3-VMODE-BENCH-V")
     kv = {k: key(k) for k in names}
     nokey = [k for k, v in kv.items() if v is None]
     check("6s CR-3 cr3_radar.out.md summary keys present", not nokey, f"missing {nokey}")
@@ -600,6 +600,10 @@ def run_checks(T):
                 "Q-R9 xfer": f"headroom ≥ {kv['CR3-XFER-MS']} ms vs 1.0 ms",
                 "vmode": f"V_bus at MODE **≥ {kv['CR3-VMODE-V']} V**",
                 "cbulk": f"**Minimum usable C_bulk for the transfer: {kv['CR3-CBULK-MIN-UF']} µF**",
+                "ack": f"The companion must ACK within **{kv['CR3-ACK-S']} s of the edge** = max hardware hold-off {kv['CR3-HOLDOFF-MAX-S']} s",
+                "ack §1.2": f"companion boot (**{kv['CR3-ACK-S']} s from each edge**",
+                "vmode bench": f"**V_bus at MODE assertion ≥ {kv['CR3-VMODE-BENCH-V']} V**",
+                "vmode §4.5": f"on V_bus at MODE is **≥ {kv['CR3-VMODE-BENCH-V']} V**",
                 "L_R": f"**L_R = {kv['CR3-LR-DB']} dB two-way**",
                 "P-RAD1 L_R": f"**≤ L_R {kv['CR3-LR-DB']} dB**",
                 "FB wall": f"| **≥ {kv['CR3-FB-DB']} dB two-way** |",
@@ -637,19 +641,29 @@ def run_checks(T):
         xfer_ok = (abs(float(kv["CR3-XFER-MS"]) - head) < 0.006 and head >= 1.0
                    and abs(float(kv["CR3-VMODE-V"]) - vm) < 0.006 and abs(float(kv["CR3-CBULK-MIN-UF"]) - creq) < 0.6)
         hold = 470 / 175 * (0.62 / 1.03) * 0.90 * 0.85
+        hmax = 470 / 175 * (1.44 / 1.03) * 1.10 * 1.15
+        ack = hmax + 0.20 + 0.05
+        vtest = math.sqrt(vpf ** 2 - 2 * pb * 1e-4 / 220e-6)
+        vbench = math.floor((vtest - 0.10) * 100) / 100
+        hb = 0.5 * 220e-6 * (vbench ** 2 - vfl ** 2) / pb * 1e3
+        ack_ok = (abs(float(kv["CR3-HOLDOFF-MAX-S"]) - hmax) < 0.006 and abs(float(kv["CR3-ACK-S"]) - ack) < 0.006
+                  and ack >= hmax + 0.20 and abs(float(kv["CR3-VMODE-BENCH-V"]) - vbench) < 0.006
+                  and vbench < vpf and vbench <= vm and hb >= 1.0)
         base_ok = kv["CR3-BASE"] == "1020.86 / 603.19 / 394.03 / 295.39"
         ok = (abs(float(kv["CR3-LR-DB"]) - lr) < 0.06 and abs(float(kv["CR3-FB-NOWALL-DB"]) - nowall) < 0.06
               and abs(float(kv["CR3-FB-DB"]) - (nowall - 9.8)) < 0.06
               and abs(float(ac[0]) - efw) < 0.01 and abs(float(ac[1]) - ehw) < 0.01
               and abs(float(kv["CR3-HOLDOFF-S"]) - hold) < 0.006 and hold >= 1.0
               and 0.855 + p <= 1.232 and float(kv["CR3-TAB-MW"]) <= 10.0 and float(kv["CR3-AWAKE-MW"]) <= 5.2
-              and base_ok and xfer_ok)
+              and base_ok and xfer_ok and ack_ok)
         check("6s CR-3 recomputed: worst-phase slab L_R (t 1.43–1.53, εr 2.7–3.0, tanδ ≤ 0.03, 57–64 GHz), F/B = "
               "40 log10(1.5/0.4) + L_R + 3 + 6 (− 9.8 wall), AC fail 88 mA × 3.533 V × 23.08 / 64 ms, Q-R9 transfer "
               "headroom at the latest PF (4.857 W, 264 µF, 6.0 V floor) ≥ 1.0 ms and C_bulk min, TPS3808 hold-off ≥ 1 s, "
-              "REST + peak ≤ 1.232 W, tab ≤ 10 mW, AWAKE ≤ 5.2 mW, cost baseline = frozen totals", ok,
+              "REST + peak ≤ 1.232 W, tab ≤ 10 mW, AWAKE ≤ 5.2 mW, cost baseline = frozen totals, ACK deadline = max hold-off "
+              "+ 0.20 s companion + 0.05 s poll, bench V_bus at MODE = 220 µF model − 0.10 V (< PF trip, headroom ≥ 1 ms)", ok,
               f"recomputed L_R {lr}, no-wall {nowall:.2f}, ACF {efw:.2f}/{ehw:.2f} mJ, headroom {head:.2f} ms, "
-              f"V_MODE {vm:.2f} V, C_min {creq:.1f} uF, hold-off {hold:.3f} s, "
+              f"V_MODE {vm:.2f} V, C_min {creq:.1f} uF, hold-off {hold:.3f}–{hmax:.3f} s, ACK {ack:.3f} s, "
+              f"bench V_MODE {vbench:.2f} V (headroom {hb:.2f} ms at 220 uF), "
               f"window {0.855 + p:.3f} W, base_ok {base_ok}; out {kv}")
     pins = ["| **GPIO56** | PIR_OUT (in) | **RADAR_EN** (out) | out, **10 k pull-down**",
             "| **165 byte 1 bit 7** | spare | **RADAR_WAKE** |", "| Spare GPIO | 0 | **0** |", "companion address **0x52**",
@@ -669,13 +683,17 @@ def run_checks(T):
           "| **QB4-R2 stuck-high through DU8** |", "**no further LL_SHED**", "| QB4-R3 edge while shed |",
           "| BUF5-R1 transfer, low line |", "| BUF5-R3 reverse block |", "| BUF5-R4 reserve |",
           "**Arm sequence (U117 latch):**", "Defence in depth only: the AC-fail bound (§4.5) credits the hardware path",
-          "**closed by analysis (revision 3, §4.5):**", "BT1 debit from the radar = 0 J; the frozen reserve"]
+          "**closed by analysis (revision 3, §4.5):**", "BT1 debit from the radar = 0 J, conditional on",
+          "**Brownout rule (revision 4, one rule everywhere).**", "a brownout does **not** clear it",
+          "| RAD4-S1 cold power-up |", "| RAD4-S4 edge late in hold-off |", "| RAD4-S5 brownout, S31 resets |",
+          "| RAD4-S6 brownout, S31 not reset |", "NACK while the island is off is expected and not a fault",
+          "(i) PF trip, measured on V_bus", "**I²C slave answering at 0x52 within 0.20 s of island power-up**"]
     miss = [k for k in hw if k not in D3]
-    edge = [m.group(0) for m in re.finditer(r"[^\n]{0,40}no edge requirement[^\n]{0,40}", D3)]
+    edge = [m.group(0) for m in re.finditer(r"[^\n]{0,40}(no edge requirement|ACK at 0x52 within 50 ms|brownout the latch is clear|MODE rises with V_bus ≥)[^\n]{0,40}", D3)]
     check("6s CR-3 hardware hold-off, enable latch cleared by BRANCH_ON (no re-arm on DU8 clear), WAKE latch, A121 "
           "rotation and centre, W1F ruling, H-RAD-REG before any RF operation, firmware drop not credited, live P-PIR1 "
           "and D fallback in the touch list, F-RAD vs P-RAD, QB4-R2/R3 stuck-high cases, BUF5-R1…R4, Q-R9 closed",
-          not miss and not edge, f"missing {miss}; level-enable text {edge}")
+          not miss and not edge, f"missing {miss}; superseded text (level enable, 50 ms ACK, brownout clear, PF-at-MODE) {edge}")
     rules = ["**radar only: the PIR is removed entirely, with no footprint and no fallback**",
              "**no footprint, no fallback** (EKMB1107112 dropped)", "pets are real presence", "no ceiling fans",
              "**presence / home-away**", "**screen wake**", "**It has no angle of arrival.**", "Range window 0.4 … 1.5 m",
@@ -845,6 +863,11 @@ def main():
         ("CR-3 out transfer headroom 0.49 ms (below the 1.0 ms requirement)", plant(T, "cr3", "- CR3-XFER-MS", "3.49", "0.49")),
         ("CR-3 doc C_bulk minimum 37 uF", plant(T, "cr3doc", "- **Minimum usable C_bulk", "73 µF", "37 µF")),
         ("CR-3 Q-R9 still open on the 103.6 mJ allowance", plant(T, "cr3doc", "| Q-R9 |", "**closed by analysis (revision 3, §4.5):**", "open:")),
+        ("CR-3 out ACK deadline 0.80 s (inside the max hold-off)", plant(T, "cr3", "- CR3-ACK-S", "5.00", "0.80")),
+        ("CR-3 FW-RADAR-EN back to a 50 ms ACK from the edge", plant(T, "cr3doc", "| FW-RADAR-EN |", "**ACK deadline (revision 4):**", "expect the companion ACK at 0x52 within 50 ms;")),
+        ("CR-3 brownout claimed to clear U117", plant(T, "cr3doc", "    is U117's **only** clear input", "a brownout does **not** clear it", "a brownout clears it")),
+        ("CR-3 BUF5-R1 back to PF trip at MODE", plant(T, "cr3doc", "| BUF5-R1 transfer", "**two separate points:**", "MODE rises with V_bus ≥ 12.97 V;")),
+        ("CR-3 out bench V_bus at MODE 12.97 V (the PF trip)", plant(T, "cr3", "- CR3-VMODE-BENCH-V", "12.69", "12.97")),
         ("CR-2 HU13 (e) without hardware LL_SHED (both copies)",
          plant(plant(T, "contract", "| HU13 |", "or hardware LL_SHED = 1", "or a degraded block"),
                "parts", "| HU13 |", "or hardware LL_SHED = 1", "or a degraded block")),

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """CR-3 (issue #8): radar-only occupancy (Acconeer A121 chip-down + STM32L431 companion), PIR removed.
 
-Proposal arithmetic for docs/cr3-radar.md (revision 3: review #8 7677798275 findings 1-2, on top of revision 2:
+Proposal arithmetic for docs/cr3-radar.md (revision 4: review #8 7678063186 findings 1-2; revision 3: review #8
+7677798275 findings 1-2, on top of revision 2:
 review #8 7677305751 findings 1-6 and the Q-R7 radome items of #8 7677380768 / 7677389116). Not applied to the frozen contract v0.8m-r3.
 Tags: C = cited (source in the comment), E = estimate (bench on first boards), A = assumption.
 
@@ -54,6 +55,11 @@ T_PF_DLY = 0.1e-3      # s, PF comparator 3 us (SLVSE13J) + input RC <= 100 us [
 T_REQ = 1.0e-3         # s, required bus headroom after MODE for the TPS61094 mode change [A]; P-BUF5 measures
 P_PRE_LO = 2.021 + 0.176 + 0.311   # W rail, low-V0 pre-loss load: REST awake + TX + HOLDCHG + radar peak
 P_PRE_HI = 0.357 + 0.311           # W rail, high-V0 pre-loss load: dark + radar peak
+C_TEST = 220e-6        # F, smallest P-BUF5 test part allowed in BUF5-R1
+V_MEAS_UNC = 0.10      # V, scope + probe uncertainty on a 13 V bus reading (0.75 %) [A]
+# Firmware ACK deadline (revision 4)
+T_COMP_ACK = 0.20      # s, island power-up to companion I2C slave ACK at 0x52 (FW-COMP requirement) [A]
+T_ACK_MARGIN = 0.05    # s, one 50 ms poll interval
 
 # Peak island current (C unless tagged)
 I_A121_MEAS = 78.1     # mA, A121 MEASURE profile 5, VDIG+VRX+VTX (DS v1.8 Table 7, typical; no max published)
@@ -309,6 +315,14 @@ def section4():
     print(f"- **Minimum usable C_bulk for the transfer: {c_req * 1e6:.0f} uF** (headroom = {T_REQ * 1e3:.1f} ms at the "
           f"latest PF and the full draw); 264 uF has {C_MIN / c_req:.1f}x; an end-of-life 211 uF (-36 %, E) still has "
           f"{h_eol * 1e3:.2f} ms.")
+    v_test = math.sqrt(V_PF_LO ** 2 - 2 * p_bulk * T_PF_DLY / C_TEST)
+    v_lim = math.floor((v_test - V_MEAS_UNC) * 100) / 100
+    print(f"- **Bench limits (review #8 7678063186 finding 1).** PF trip and V_bus at MODE are different points: the "
+          f"PF trip is **>= {V_PF_LO:.2f} V** on V_bus (falling, before propagation); V_bus at MODE is that less the "
+          f"decay over PF -> MODE ({T_PF_DLY * 1e3:.1f} ms), **{worst_vm:.2f} V** at 264 uF and {v_test:.2f} V at the "
+          f"{C_TEST * 1e6:.0f} uF test part. Less {V_MEAS_UNC:.2f} V measurement uncertainty: bench limit V_bus at "
+          f"MODE **>= {v_lim:.2f} V**. The governing criteria stay the measured MODE -> {V_FLOOR:.1f} V headroom "
+          f">= {T_REQ * 1e3:.1f} ms, no reset, persist and reserve.")
     print("- While V_bus >= the floor, VBUCK is in its 3.391-3.509 V band and V_SYS >= 3.200 V (rail_e.out.md, R_byp "
           "1.5 x typ) > the 3.137 V supervisor maximum: **no reset before MODE**. After MODE the TPS61094 is in auto "
           "mode: bypass while VIN >= VOUT_REG + 100 mV, boost from BT1 below (SLVSFH6C §7.1), with the bypass and "
@@ -318,13 +332,14 @@ def section4():
           f"({(T_LOWPK + T_OFF_HW) * 1e3:.2f} ms); ACS stuck <= {e_s * 1e3:.2f} mJ ({(T_PFB + T_OFF_HW) * 1e3:.0f} ms), "
           "lower whenever PF comes first.** All of it is bulk energy: before MODE the TPS61094 is in forced buck and "
           "does not discharge BT1, and the island is on VBUCK, which BT1 cannot feed.")
-    print(f"- **Hold-up reserve: BT1 debit from the radar = 0 J; the frozen reserve stands (30.6 % at C_eff 7.8 F, "
+    print(f"- **Hold-up reserve: BT1 debit from the radar = 0 J, conditional on P-BUF5** (no BT1 discharge before "
+          "MODE, BUF5-R1/R2; reverse block, BUF5-R3); **the frozen reserve stands (30.6 % at C_eff 7.8 F, "
           "R_path 0.25 ohm; contract cell-ready row).** The frozen BT1 sequence (holdup_e2.py) charges the full stage "
           "load to the cell from AC_FAIL and credits no bulk energy, so a shorter bulk tail changes nothing in it.")
     print("- The rev-2 comparison of 84 mJ + radar against a combined allowance (103.6 mJ in review 7677305751, "
           "104.0 mJ in 7677798275) is **withdrawn**: the pre-MODE draw is bounded physically by the bulk energy above "
           "PF and by the path time, and the outcome that matters (no reset, no cell debit) is shown above.")
-    return e_n, e_s, worst_h, c_req, worst_vm
+    return e_n, e_s, worst_h, c_req, worst_vm, v_lim
 
 
 def section5():
@@ -343,7 +358,18 @@ def section5():
           "default is low (shed), which clears it before the LDO can be enabled (RADAR_ARM is also low for >= 1 s). "
           "Truth table: CLR low -> Q = 0 regardless of CLK; CLR high and CLK rising -> Q = 1; CLR rising with CLK "
           "already high -> Q stays 0 (no edge).")
-    return t_min, t_max
+    print("- **Brownout:** U117 has no brownout clear (CLR = BRANCH_ON only). Below V_SYS 3.0 V the island is held "
+          "off by RADAR_ARM, then for the full hold-off again. If the S31 also resets (V_SYS supervisor 3.10 V +-1.5 %, "
+          "above the U115 3.0 V SENSE point), RADAR_EN is low from reset, so the island stays off until a fresh "
+          "firmware edge. If the S31 does not reset, Q may still be set and the island resumes after the hold-off on "
+          "the existing command. A brownout is therefore not a re-arm guarantee.")
+    t_ack = t_max + T_COMP_ACK + T_ACK_MARGIN
+    print(f"- **Firmware ACK deadline (review #8 7678063186 finding 2):** no RADAR_ARM read-back exists, so each "
+          f"RADAR_EN edge gets max hold-off {t_max:.2f} s + companion I2C-ready {T_COMP_ACK:.2f} s [A, FW-COMP] + "
+          f"poll margin {T_ACK_MARGIN:.2f} s = **{t_ack:.2f} s** to the companion ACK at 0x52 (polled every 50 ms; "
+          "NACK while off is expected, not a fault). The edge is only made with RUN_ON_AC = 1 read fresh, so the "
+          "hold-off started no later than the edge.")
+    return t_min, t_max, t_ack
 
 
 def slab(t_mm, er, tand, f_ghz):
@@ -533,14 +559,14 @@ def section8():
 
 
 def main():
-    print("# cr3_radar.py output (CR-3 radar-only proposal, issue #8, revision 3)\n")
+    print("# cr3_radar.py output (CR-3 radar-only proposal, issue #8, revision 4)\n")
     print("Generated by `hardware/power/cr3_radar.py`. C = cited, E = estimate, A = assumption. Proposal only; "
           "the frozen contract v0.8m-r3 is unchanged.\n")
     dark, awake, tab = section1()
     p_pk, tot = section2()
     v_rl, t_slew = section3()
-    e_n, e_s, head, c_req, v_mode = section4()
-    t_min, t_max = section5()
+    e_n, e_s, head, c_req, v_mode, v_lim = section4()
+    t_min, t_max, t_ack = section5()
     lr, d1, d1n, d1x = section6()
     fb, fbn = section7(lr)
     base, d = section8()
@@ -551,10 +577,13 @@ def main():
     print(f"- CR3-PEAK-W = {mw(PEAK_MA):.3f}")
     print(f"- CR3-REST-PEAK-W = {tot:.3f}")
     print(f"- CR3-HOLDOFF-S = {t_min:.2f}")
+    print(f"- CR3-HOLDOFF-MAX-S = {t_max:.2f}")
+    print(f"- CR3-ACK-S = {t_ack:.2f}")
     print(f"- CR3-L5-SLEW-S = {t_slew:.2f}")
     print(f"- CR3-ACFAIL-MJ = {e_n * 1e3:.2f} / {e_s * 1e3:.2f}")
     print(f"- CR3-XFER-MS = {head * 1e3:.2f}")
     print(f"- CR3-VMODE-V = {v_mode:.2f}")
+    print(f"- CR3-VMODE-BENCH-V = {v_lim:.2f}")
     print(f"- CR3-CBULK-MIN-UF = {c_req * 1e6:.0f}")
     print(f"- CR3-LR-DB = {lr:.1f}")
     print(f"- CR3-FB-DB = {fb:.1f}")
