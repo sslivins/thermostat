@@ -1,4 +1,4 @@
-# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.4)
+# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.5)
 
 > **v1.3 (CR-3, issue #8): radar replaces the PIR.** The PIR is removed
 > entirely. Screen wake now comes from the A121 radar's **WAKE** output:
@@ -551,7 +551,84 @@ line is already the A6 path.
 |---|---|---|---|
 | **Display locked: low line** | FW-UI-LOCK (a)/(b) | Dark. After a trial: info `Screen was off · 24 V was low` | `display_state = locked`, `display_fault` with cause `low_line` |
 | **Display locked: power fault** | FW-UI-LOCK (c) | Dark. After a trial: alert `Display power fault · Screen may switch off · Heating and cooling still work` | `display_state = locked`, `display_fault` with cause `display_overcurrent`, plus a repair |
----
+
+#### 6.1.1 FW-UI-LOCK rev 3 (v1.5): READY / ARMING / LOCKED / STUCK_OFF, starve
+
+**Source.** H-VA-FAULT plan rev 3, §2.6, §3.6 and §6
+(`docs/cr3-va-fault-plan.md` on hw/cr3-radar @ f0c03bf; #8 7682865934).
+Lead rulings accepted: only a cold power-up (POR) gets the immediate
+trial; a touch is the unlock trigger.
+
+**UX decision: RETURNED.** The state machine is sound for heating. These
+items are needed before apply; they're the UX conditions for rev 3 and
+add to conditions 1–6 above.
+
+7. **No permanent dark from the re-enable cap.** "≤ 4 releases, then
+   LOCKED until POR" can leave a working thermostat dark for weeks, and
+   only a power cycle fixes it. That breaks condition 6 and "never a dead
+   UI".
+   - Define the session the lock counters belong to. DU1 is the degraded
+     awake session, which ends when the screen sleeps, so it can't hold a
+     count across locks as written.
+   - STUCK_OFF trials don't use the cap. They're already rate-limited by
+     the 30 s hold-off and a touch, and they draw from the store only as
+     STARVE counts it.
+   - The count resets with the hold-off (condition 6: 10 min in READY
+     with no counted lock).
+   - If the lead keeps "until POR" for the hung-firmware case, then when
+     it is reached: HA cause `retry_limit`, an immediate repair `Thermostat
+     screen is off until it is restarted. Turn the thermostat's breaker
+     off for 30 s, or remove it from the wall plate for 30 s. Heating and
+     cooling still work.` Touches stay discarded.
+8. **A user's power cycle must be a POR.** Condition 5 depends on it. If
+   the store or hold-up cell keeps the RTC domain alive, the RTC lock state
+   survives. Electronics states the minimum off time for a guaranteed
+   POR (body off the plate, or the breaker). The HA repair text uses that
+   time (30 s above is a placeholder).
+9. **STARVE never trips in legal operation.** Show that a normal awake
+   session never reaches 50 ms of SHED = 0 store draw, then add the
+   result as an IL5 "no nuisance" bench row (0 starve locks). Cover:
+   - the Mercer Island buffered wake (power stealing, store feeding the
+     awake session by design);
+   - the Q-B4 backup-charging cap;
+   - P-QB4 DU1–DU10;
+   - DU5 late-ready;
+   - first light after power-up.
+   If a legal case can reach it, the design is wrong, not the user's
+   wiring.
+10. **Messages and HA for the two new causes.** One
+    `binary_sensor.<dev>_display_fault`, with one `cause` enum:
+    `low_line`, `display_overcurrent`, `branch_not_ready`, `starve`
+    (and `retry_limit` if item 7 keeps it). Firmware's internal flags
+    map onto it (UI_BRANCH_FAULT, UI_OC_FAULT, UI_SHED_PERSIST,
+    UI_BR_NOT_READY). `UI_LOCK_FAIL` is not a display fault: the screen
+    may still be lit. It's a separate diagnostic with its own repair,
+    `Thermostat screen protection circuit fault. Have the thermostat
+    checked.`
+
+| Cause | On device, after a successful trial | HA repair |
+|---|---|---|
+| `branch_not_ready` (STUCK_OFF) | Alert, same as (c): `Display power fault · Screen may switch off · Heating and cooling still work` | On the 2nd STUCK_OFF in a row, or > 10 min: `Thermostat screen could not power on (display power circuit). Heating and cooling still work; use Home Assistant to change settings.` |
+| `starve` | Info: `Screen was off · power supply was weak`. ≥ 3 in 24 h: the same alert as (c) | ≥ 3 in 24 h, or > 10 min: `Thermostat screen switched off to protect its power supply. Heating and cooling still work. Check the transformer and C wire; have the thermostat checked if this repeats.` |
+
+    - For `branch_not_ready`, HA also gets `next_trial_after`. STUCK_OFF
+      doesn't double the hold-off, so the attribute stays at the 30 s
+      cadence.
+11. **ARMING is invisible, and touches are discarded.**
+    - The first touch after the hold-off starts ARMING and nothing else.
+    - Further touches during ARMING (≤ 1.25 s) are discarded and don't
+      restart it.
+    - The backlight comes up only at READY, on a complete Home frame.
+    - This trial path is the one labelled exception to the §7 dark-touch
+      target (≤ 300 ms): it can take up to T_ARM 1.25 s + the first
+      frame. Normal wakes keep §7.
+
+**State rows to add (ux-direction §4, next apply):**
+
+| State | Meaning | On device | HA |
+|---|---|---|---|
+| **Display locked: not ready** | STUCK_OFF (ARMING timeout) | Dark. After a later successful trial: the power-fault alert | `display_fault`, cause `branch_not_ready`; repair per item 10 |
+| **Display locked: supply weak** | FW-UI-STARVE cap (s) | Dark. After a trial: info `Screen was off · power supply was weak` | `display_fault`, cause `starve`; repair per item 10 |---
 
 ## 7. Touch latency target (Q-S31-2, for gate G-E4)
 
