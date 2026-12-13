@@ -1,4 +1,4 @@
-# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.3)
+# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.4)
 
 > **v1.3 (CR-3, issue #8): radar replaces the PIR.** The PIR is removed
 > entirely. Screen wake now comes from the A121 radar's **WAKE** output:
@@ -455,6 +455,102 @@ rule that the screen stays dark until a fresh frame is drawn. The "about
 2–3 s dark at power-up" wording (ux-direction §5) covers it if firmware
 clears the shed at the first frame.
 
+### 6.1 FW-UI-LOCK: display locked by a branch or low-line fault (v1.4)
+
+**Source.** H-VA-FAULT plan rev 2, §2.6 and §3.5 (`docs/cr3-va-fault-plan.md`
+on hw/cr3-radar @ 3e8e12a; #8 7681792735).
+
+**When it locks.** On (a) a failed DU8 retry, (b) a repeated quick shed, or
+(c) a branch over-current (OC_OK = 0). The backlight and the radar go off
+≤ 1.47 s after onset.
+
+**What stays alive.**
+- Thermostat control.
+- The touch controller and the panel logic, which are on VBUCK, not
+  gated.
+- HA.
+
+**Unlock.** One trial at the next wake after ≥ 30 s of SHED = 0. The light
+comes up 0.46–1.19 s later. Each re-lock within 2 s doubles the hold-off,
+up to 1 h.
+
+**UX answer: acceptable as a protective fault mode,** like Q-E24. A
+display fault must never stop heating, and in the plan it doesn't. It is
+acceptable on these conditions:
+
+1. **What the user sees.**
+   - The face goes black, the same as asleep. A session in progress is
+     cut, which is the only allowed exception to "never cut mid-use",
+     as for SHED.
+   - Every committed change is kept, and nothing half-entered is
+     applied.
+   - The wall light (§9 of ux-id-futuristic) is off while locked.
+2. **Touch while locked.**
+   - Touches are discarded, never queued, and they never change a
+     setting.
+   - **Touch is the wake source for the unlock trial,** because the
+     radar is off. A touch during the hold-off doesn't extend it.
+   - After a successful trial, the screen opens on **Home** and the
+     waking-touch rule applies: the 300 ms window starts at the first
+     visible frame.
+   - Approach does nothing, because presence is unknown.
+3. **After a trial succeeds, show the cause once:**
+   - (a)/(b), low line: info, `Screen was off · 24 V was low`. This is
+     the same text and path as the Q-E24 shed. ≥ 3 locks in 24 h raise
+     A6 `24 V low · Check the C wire`.
+   - (c), over-current: an alert (amber, kept in Alerts until
+     acknowledged), `Display power fault · Screen may switch off ·
+     Heating and cooling still work`. Details: the time, the count and
+     "Have the thermostat checked if this repeats".
+   - "Thermostat control was unaffected" is stated only if firmware has
+     confirmed it. Never claim that a heat call ran if it was blocked
+     (XC_BLOCKED_INH is shown as itself).
+4. **Home Assistant (the fallback UI while it is dark):**
+   - **HA must distinguish the cause,** so nobody replaces a good display
+     for a weak supply.
+   - `binary_sensor.<dev>_display_fault` (problem) is on while locked.
+     Attributes:
+     - `cause`: `low_line` (a/b) or `display_overcurrent` (c);
+     - `since`;
+     - `next_trial_after`;
+     - `locks_24h`.
+   - `display_state = locked`, alongside the existing `shed`.
+   - Presence is `unknown`, never `away`, as for RADAR_FAULT.
+   - The climate entity keeps working, and HA remains a full control
+     path.
+   - **A repair or notification is raised** for any (c) lock, or for a
+     lock lasting > 10 min. Text:
+     - (c): `Thermostat screen switched off by a display power fault.
+       Heating and cooling still work; use Home Assistant to change
+       settings.`
+     - low line: `Thermostat screen switched off because 24 V is low.
+       Check the transformer and C wire.`
+   - It is logged with the time, cause and length. Delivery is best
+     effort, like every HA event.
+5. **Recovery a person can do without HA.**
+   - A **power cycle** (lift the body off the plate and refit it, or
+     switch the breaker) must give **one immediate trial**. The hold-off
+     and the doubling are **not persisted across a reboot**. The counters
+     are persisted for diagnostics only.
+   - Rule (c) still locks at once if the fault is real. That is correct,
+     and the HA repair explains it.
+6. **The hold-off resets.** After 10 min unlocked with no re-lock, the
+   hold-off goes back to 30 s. A single bad hour must not leave a
+   1 h dark wait for good.
+
+**Weak-line case (no fault, 17.5 VAC corners).** Rules (a)/(b) can lock
+there. The screen is already ~84 % shed in those corners, so the lock adds
+little. Condition 3's low-line wording and A6 carry the message, and heat
+blocking shows as XC_BLOCKED_INH. That is acceptable on the same terms as
+Q-E24: a transient protective action, not a steady state. A steady weak
+line is already the A6 path.
+
+**State rows (ux-direction §4, to add at the next ux-direction apply):**
+
+| State | Meaning | On device | HA |
+|---|---|---|---|
+| **Display locked: low line** | FW-UI-LOCK (a)/(b) | Dark. After a trial: info `Screen was off · 24 V was low` | `display_state = locked`, `display_fault` with cause `low_line` |
+| **Display locked: power fault** | FW-UI-LOCK (c) | Dark. After a trial: alert `Display power fault · Screen may switch off · Heating and cooling still work` | `display_state = locked`, `display_fault` with cause `display_overcurrent`, plus a repair |
 ---
 
 ## 7. Touch latency target (Q-S31-2, for gate G-E4)
