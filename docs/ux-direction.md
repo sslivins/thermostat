@@ -548,7 +548,10 @@ Rules:
 - A watchdog or power restart never shows a radar message. The radar
   simply joins once it is armed (≤ 5 s after the enable).
 
-#### 3.3.4 Pets (Q-R6, Stefan decides)
+#### 3.3.4 Pets (Q-R6, decided)
+
+**Stefan (#8 7678969413): pets count as presence, with no classification.**
+This matches the recommendation below, which now stands as the rule.
 
 The contract counts pets as PRESENCE, which Stefan wants. For WAKE it says
 "a pet approaching within 1.5 m **may** wake the screen".

@@ -1,4 +1,4 @@
-# ID render brief: what the P40 thermostat could look like (draft v1.2)
+# ID render brief: what the P40 thermostat could look like (draft v1.3)
 
 Issue [#4](https://github.com/sslivins/thermostat/issues/4). Owner: hw-ux.
 Renders: hw-mechanical. Status: **brief for mechanical; flags for the lead.**
@@ -399,7 +399,42 @@ change.
 
 | # | For | Item |
 |---|---|---|
-| Q-ID-R1 | electronics, mechanical | Can C's bottom bevel go back to 1.2 (it enters the Ø18 zone by 0.8 mm, outside the aperture), or must it stay 0.3? |
+| Q-ID-R1 | electronics, mechanical | **Ruled (v1.3): accepted.** C bottom bevel back to 1.2; see §12 |
 | Q-ID-R2 | mechanical, electronics | Bed plate for the face: smooth, or textured with P-RAD1 coupons on the same plate |
 | Q-ID-R3 | electronics | Add a dye-black, carbon-free coupon to P-RAD1 before the natural/white fallback |
-| Q-ID-R4 | Stefan | Guests and hidden sensing. The radar counts presence through walls and reports it to HA, and nothing on the face shows it. Should `Settings › About` and any guest information say so? (UX recommends one plain line in both) |
+| Q-ID-R4 | Stefan | **Dropped:** guest disclosure is out of scope (Stefan, #8 7678969413) |
+
+---
+
+## 12. UX review of the CR-3 enclosure (v1.3)
+
+**Reviewed:** `mech/cr3-radar` @ bff6a50, with CAD at cbfb4b8. The
+mechanical report is #8 7679051628. I looked at `C_chin`,
+`C_front34_lit`, `C_front34_dark`, `C_wall_MI` and `contact_sheet`.
+These are renders, not RF, print or fit evidence.
+
+**The four v2.0 tiles pass §8 and §11.**
+- The chin is clean: ALS at −31, the grille, and plain face at +31.
+- Nothing at the radar is visible, and it carries no marking.
+- The 1.2 bevel is even all round.
+- The window is centred and the dark state reads as one object.
+- The captions are honest.
+
+**Q-ID-R1: accepted.** The bottom 0.8 mm of the Ø18 zone overlaps the
+plain 1.2 bevel at x 27.3 … 34.7.
+- The zone rule is about markings, texture and features. A smooth
+  chamfer, continuous with the rest of the perimeter, is none of those.
+- It stays outside the clear aperture.
+- Conditions:
+  - the bevel stays plain: no text, texture, seam, gate or witness mark
+    at x 22 … 40;
+  - mechanical's calculated beam clearance (0.78 mm, 0.51 mm worst case)
+    is electronics' to confirm in P-RAD1/2.
+
+**Contact sheet.** Variant C must not appear with a PIR dome anywhere on
+a sheet Stefan sees.
+- Re-render `C_side`, `C_wall_SP` and `C_wall_SP_evening` from the
+  radar CAD. `C_side` is in the §11.4 list.
+- Take A, B and D (7 tiles) off Stefan's sheet, or re-render them. They
+  are obsolete variants showing a part that no longer exists.
+- The v1.9 sheet can stay in the repo as history.
