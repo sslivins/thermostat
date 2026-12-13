@@ -95,7 +95,7 @@ Prints and measurements need a person and Stefan's approval for any printing.
 
 Brief: `docs/ux-id-futuristic.md` v1.1 §8 (`ux/g2a-wake` @ e84b126); UX round-1 review #4 7680668734; Stefan's input on #4 (likes the D2 wall light and the D4 band → combined variants R1+/R2+/R3+).
 Base: `mech/cr3-radar` @ e9716f2 (anchors (±41.5, −37), ABS-P pocket 1.9 with no notch) was **merged** into `mech/id-futuristic` (ae7d961), not rebased, so the round-1 SHAs stay reachable. Round-1 renders and `out/P40_FX*` are left as they were (built on bff6a50 internals) and are stale against the new base; they were not rebuilt.
-CAD outputs at 0d92ca4 (FreeCAD 1.0.2 AppImage, builder.mi): `P40_C` (regenerated on the merged base), `P40_R1`, `P40_R3`, `P40_R3_CB` (check-only). Renders: Blender 4.2.23 Cycles, `renders/run_renders_r2.sh`, render code rev in each caption.
+CAD outputs at 0d92ca4 (FreeCAD 1.0.2 AppImage, builder.mi): `P40_R1`, `P40_R3`, `P40_R3_CB` (check-only). `P40_C` was rebuilt on builder.mi as the render reference and passes on the merged base; the committed `out/P40_C` is the one from `mech/cr3-radar` (unchanged). Renders: Blender 4.2.23 Cycles, `renders/run_renders_r2.sh`. The three underglow frames were re-rendered at render code 6d04d28. All other frames are from 11b002a, which differs only in the underglow level, and were re-captioned at 6d04d28.
 
 ## Common results
 
@@ -153,6 +153,7 @@ Yes. The fillet is tangent to the face at the same 1.2 inset as C's bevel line, 
 - Wall light: halo for R1+/R2+ (render proxy just outside the rear reveal; a real one needs a rear guide with ≤ 1.0 inset to keep the skirt, as in Q-FX4 [calculated]); underglow for R3+ (the CAD guide).
 - Light level: halo frames set the wall 3–5 mm outside the top edge to 0.25 × screen white in total (as round 1). Below the device the dimmed lamp already lights the wall above that level, so the underglow frames add 0.25 × screen white over the lamp level (total about 0.55 × screen white there) [calculated from the render calibration]. Values per frame are in the render host's `renders/work_r2/<job>.json` (not committed).
 - All light sources are render-only proxies. No LEDs were added to the electronics.
+- How they read: the halo (R1+/R2+) is clearly visible on the wall. The underglow (R3/R3+) is subtle, because its source is a 1.0 mm strip and the dimmed lamp already lights the wall below the device. A stronger underglow means a brighter or deeper guide. UX should set the level.
 
 ## Round-2 renders
 
