@@ -11,6 +11,7 @@ IMAGE=thermostat-render-rt:1
 test -x "$BLENDER_DIR/blender"
 docker image inspect "$IMAGE" >/dev/null 2>&1 || docker build -t "$IMAGE" renders
 REV=${CAD_REV:?set CAD_REV to the CAD commit the meshes were generated from}
+RREV=$(git rev-parse --short HEAD)$(git diff --quiet HEAD -- renders || echo +dirty)
 VIEWS=(front34_lit front34_dark side wall_MI_dark)
 ROWS=(C FX1 FX2 FX3 FX4)
 ALL=()
@@ -36,7 +37,7 @@ note() {
     FX4_*) echo "D4 Band: D1 front with a non-metal pearl 'titanium' side band z 12-26 (2-colour print; no metal, paint or plating). Glass 1.2 below the face as CAD.";;
   esac
 }
-CAP="Render from CAD mech/id-futuristic @ ${REV} + UX mock art. Exploration render, not a design decision. Not a photo or a prototype."
+CAP="Render from CAD mech/id-futuristic @ ${REV} (render code @ ${RREV}) + UX mock art. Exploration render, not a design decision. Not a photo or a prototype."
 for j in "${JOBS[@]}"; do
   src=renders/work_fx/$j.png
   test -f "$src" || { echo "MISSING $src"; exit 1; }
