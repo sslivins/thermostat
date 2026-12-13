@@ -16,7 +16,7 @@ import os
 import sys
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 argv = sys.argv[sys.argv.index("--") + 1:]
 MECH = argv[0]
@@ -33,7 +33,9 @@ VARIANT = {"A": "P40", "B": "P40_B", "C": "P40_C", "D": "P40_D",
            # round 2 (ux-id-futuristic v1.1 s8.3); R2 is colour-only on C; *P = Stefan's combination
            # (D4-style non-metal band + wall light) of each round-2 direction
            "R1": "P40_R1", "R2W": "P40_C", "R2G": "P40_C", "R3": "P40_R3",
-           "R1P": "P40_R1", "R2P": "P40_C", "R3P": "P40_R3"}
+           "R1P": "P40_R1", "R2P": "P40_C", "R3P": "P40_R3",
+           # UX round-2 review (s10.6 pick 1): R3+ with the rear halo instead of the underglow
+           "R3H": "P40_R3"}
 # body finish per variant (render material choices, not measured finishes):
 #   gloss = D1 gloss face over matte sides; band = D4 pearl band on the side walls (fx_band_z0..z1);
 #   ztone = (hex, sheen): object z < depth - 4 takes this colour (R2: black front 4 mm on a light body)
@@ -41,9 +43,19 @@ STYLE = {"FX1": {"gloss": True}, "FX4": {"gloss": True, "band": True},
          "R1": {"gloss": True}, "R1P": {"gloss": True, "band": True},
          "R2W": {"ztone": ("#E9E5DE", 0.0)}, "R2G": {"ztone": ("#CFCBC4", 0.0)},
          "R2P": {"ztone": ("#8A8D91", 0.4)},
-         "R3": {}, "R3P": {"band": True}}
-HALO = ("FX2", "R1P", "R2P")  # variants with a rear halo proxy in *_halo frames
+         "R3": {}, "R3P": {"band": True}, "R3H": {"band": True}}
+HALO = ("FX2", "R1P", "R2P", "R3H")  # variants with a rear halo proxy in *_halo frames
 GLOW = ("R3", "R3P")  # variants with the underglow light guide
+
+
+# wall-light colour for a confirmed heat call (ux-id-futuristic s9.1: amber about #FF8A2A)
+AMBER_HEX = "#FF8A2A"
+# luminance scale (ux-id-render-brief: evening lamp about 50 lux -> white wall about 13 cd/m2): the evening
+# wall reference point (0.16, 0, 1.45) at full lamp = WALL_CD cd/m2; light targets are cd/m2 on that scale
+WALL_CD = 13.0
+SCREEN_CD_LIGHT = 80.0  # awake screen white in the evening light frames (assumption: 0.25 x 80 = the 20 cap)
+LIGHT_CD = {"run": 8.0, "max": 20.0}  # s9.3 / s10.2: evening running about 8; maximum = the 20 cap
+CALLING_SCREEN = "screen-home-mi-f-calling.png"  # s10.5 F1: amber light frames show a confirmed heat call
 
 
 def srgb(h):
@@ -57,6 +69,9 @@ def kelvin(t):
     table = {2700: (1.0, 0.43, 0.13), 3000: (1.0, 0.50, 0.20), 3400: (1.0, 0.58, 0.28),
              5000: (1.0, 0.82, 0.66), 6500: (1.0, 1.0, 1.0)}
     return table[t]
+
+
+AMBER = srgb(AMBER_HEX)
 
 
 # ------------------------------------------------------------------ scene
@@ -469,10 +484,10 @@ def device(var, zc, screen_img, screen_on):
     if os.path.exists(os.path.join(rdir, "CoverSheet.stl")):
         # R1: 1.1 PC sheet, rear-printed black mask with a clear active-area window (render material)
         import_stl(os.path.join(rdir, "CoverSheet.stl"), "CoverSheet", sheet_material(v), emp)
-    if os.path.exists(os.path.join(rdir, "GlowGuide.stl")):
-        # R3: frosted light guide in the bottom rear edge; emission set by the glow frames only
+    if var in GLOW and os.path.exists(os.path.join(rdir, "GlowGuide.stl")):
+        # R3: frosted light guide in the bottom rear edge; emission set by the glow frames only (R3H: no guide)
         gm = mat_principled("Glow", srgb("#BEBAB2"), 0.5, ior=1.49)
-        gm.node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value = kelvin(2700) + (1.0,)
+        gm.node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value = AMBER
         gm.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.0
         import_stl(os.path.join(rdir, "GlowGuide.stl"), "GlowGuide", gm, emp)
     # v2.0: the W1F radar window is part of Body.stl (flush, same material, unmarked): nothing to add
@@ -548,7 +563,7 @@ def studio(var, screen_img, on):
     return sc, v, rep
 
 
-def wall_scene(var, site, evening=False):
+def wall_scene(var, site, evening=False, img=None):
     sc = reset()
     zc = 1.45
     wall_hex = "#ECE9E2" if site == "MI" else "#F2F0EB"
@@ -566,7 +581,7 @@ def wall_scene(var, site, evening=False):
     plate_m = mat_principled("Switch", srgb("#F7F7F4"), 0.25, ior=1.5)
     box_obj("SwitchPlate", (0.0699, 0.006, 0.1143), (sx, -0.003, 1.20), plate_m, bevel=0.002)
     box_obj("Rocker", (0.033, 0.006, 0.067), (sx, -0.007, 1.20), plate_m, bevel=0.0015)
-    img = "screen-home-mi-f.png" if site == "MI" else "screen-home-sp-c.png"
+    img = img or ("screen-home-mi-f.png" if site == "MI" else "screen-home-sp-c.png")
     if not evening:
         world_colour(srgb("#C8CDD4"), 0.35)
         area_light("Window", (-1.6, -1.2, 1.7), (0, 0, 1.45), 1.4, 900.0, kelvin(5000))
@@ -579,39 +594,51 @@ def wall_scene(var, site, evening=False):
     return sc, v, rep, zc
 
 
-def add_halo(v, zc, power, var="FX2"):
+def add_halo(v, zc, power, var="FX2", color=None):
     """Rear halo render proxy (no such part exists: needs an LED ring + light guide, ux-id-futuristic s4.2).
-    Four strip area lights aimed outward and back at the wall at 45 deg, 2700 K. FX2: in the rear gap just
-    outside the plate edge (CAD z 1.5). R1P/R2P: just outside the rear reveal (z 0.75) - a <= 1.0 inset rear
-    guide would be needed (s8.2 ruling 3). Returns the light objects."""
+    Strip area lights aimed outward and back at the wall at 45 deg. FX2: in the rear gap just outside the
+    plate edge (CAD z 1.5). R1P/R2P/R3H: just outside the rear reveal (z 0.75) - a <= 1.0 inset rear guide
+    would be needed (s8.2 ruling 3). R3H adds one strip per R14 corner (on the arc midpoint, aimed along the
+    diagonal; energy scaled to its length so the radiance matches the side strips). Returns the light objects;
+    each carries 'p_rel' = energy / power so a calibration can rescale them together."""
+    color = color or kelvin(2700)
+    rc = v["r3_corner_r"] if var.startswith("R3") else v["id_corner_r"]
     if var == "FX2":
         h_out, zg, L = v["plate_s"] / 2 + 0.8, v["fx_uc_h"] / 2, v["plate_s"] - 4
     else:
-        h_out, zg, L = v["face"] / 2 + 0.3, v["id_reveal_h"] / 2, v["face"] - 2 * v["id_corner_r"]
+        h_out, zg, L = v["face"] / 2 + 0.3, v["id_reveal_h"] / 2, v["face"] - 2 * rc
+    strips = [("HaloT", (0, h_out), (0, 1), L), ("HaloB", (0, -h_out), (0, -1), L),
+              ("HaloL", (-h_out, 0), (-1, 0), L), ("HaloR", (h_out, 0), (1, 0), L)]
+    if var.startswith("R3"):
+        c, s2 = v["face"] / 2 - rc, math.sqrt(0.5)
+        La = math.pi * rc / 2 * 0.9  # chord-ish length of the quarter arc (flat strip proxy)
+        for nm, sx, sy in (("HaloTR", 1, 1), ("HaloTL", -1, 1), ("HaloBR", 1, -1), ("HaloBL", -1, -1)):
+            strips.append((nm, (sx * (c + (rc + 0.3) * s2), sy * (c + (rc + 0.3) * s2)), (sx * s2, sy * s2), La))
     obs = []
-    for nm, (x, y), (dx, dy) in (("HaloT", (0, h_out), (0, 1)), ("HaloB", (0, -h_out), (0, -1)),
-                                 ("HaloL", (-h_out, 0), (-1, 0)), ("HaloR", (h_out, 0), (1, 0))):
+    for nm, (x, y), (dx, dy), Ls in strips:
         p = dev_point(v, x, y, zg, zc)
         d = Vector((dx, 1.0, dy)).normalized()  # outward in the wall plane + toward the wall (+y world)
         ld = bpy.data.lights.new(nm, "AREA")
         ld.shape = "RECTANGLE"
-        if dy:
-            ld.size, ld.size_y = L * MM, 0.8 * MM
-        else:
-            ld.size, ld.size_y = 0.8 * MM, L * MM
-        ld.energy = power
-        ld.color = kelvin(2700)
+        ld.size, ld.size_y = Ls * MM, 0.8 * MM
+        ld.energy = power * Ls / L
+        ld.color = color[:3]
         ob = bpy.data.objects.new(nm, ld)
         bpy.context.scene.collection.objects.link(ob)
         ob.location = p
-        look_at(ob, p + d)
+        # orientation from axes: area light emits along local -Z; local X (size) runs along the strip
+        zl = -d
+        xl = Vector((-dy, 0.0, dx)).normalized()  # world: in the wall plane, perpendicular to (dx, dy); _|_ d
+        yl = zl.cross(xl)
+        ob.rotation_euler = Matrix((xl, yl, zl)).transposed().to_euler()
+        ob["p_rel"] = Ls / L
         obs.append(ob)
     return obs
 
 
-def add_glow(v, zc, power):
+def add_glow(v, zc, power, color=None):
     """R3 underglow: one strip area light at the light-guide bottom face (CAD x r3_glow_x0..x1, y -face/2,
-    z 0..r3_glow_h), aimed down and back at the wall at 45 deg, 2700 K. The guide exists in CAD; its LEDs
+    z 0..r3_glow_h), aimed down and back at the wall at 45 deg. The guide exists in CAD; its LEDs
     do not (ux-id-futuristic s8.3 flag). Returns the light objects."""
     x0, x1 = v["r3_glow_x0"], v["r3_glow_x1"]
     p = dev_point(v, (x0 + x1) / 2, -v["face"] / 2 - 0.3, v["r3_glow_h"] / 2, zc)
@@ -619,11 +646,12 @@ def add_glow(v, zc, power):
     ld.shape = "RECTANGLE"
     ld.size, ld.size_y = (x1 - x0) * MM, v["r3_glow_t"] * MM
     ld.energy = power
-    ld.color = kelvin(2700)
+    ld.color = (color or kelvin(2700))[:3]
     ob = bpy.data.objects.new("Glow", ld)
     bpy.context.scene.collection.objects.link(ob)
     ob.location = p
     look_at(ob, p + Vector((0.0, 1.0, -1.0)).normalized())
+    ob["p_rel"] = 1.0
     return [ob]
 
 
@@ -732,12 +760,47 @@ def job(name):
         dark = "dark" in rest  # screen asleep (backlight off; screen-dark.png is an unlit panel)
         halo = "halo" in rest
         glow = "glow" in rest
-        sc, v, rep, zc = wall_scene(var, site, evening)
+        light = (halo or glow) and var != "FX2"  # round 2 on: amber, cd/m2 targets, calling mock (s10.2, s10.5)
+        sc, v, rep, zc = wall_scene(var, site, evening, img=CALLING_SCREEN if light else None)
         lum = calibrate((0.16, 0, 1.45))
         ratio = 0 if dark else (1.2 if evening else 4.0)
+        if light:
+            ratio = SCREEN_CD_LIGHT / WALL_CD
         set_screen(ratio * lum)
         expo_lum, extra = lum, {}
-        if halo or glow:
+        if light:
+            # ux-id-futuristic s9.3 / s10.2: render to wall luminance, not emitter power. Full evening lamp
+            # (ordinary indoor light: the reference wall point = WALL_CD cd/m2, so 1 cd/m2 = lum / WALL_CD
+            # linear). Target = the light's own contribution on the wall 10 mm from the lit edge: 8 cd/m2
+            # (running) or 20 cd/m2 ('max' frames = the cap); both <= 0.25 x screen white (SCREEN_CD_LIGHT).
+            # The underglow is held to the same numbers as the halo (not boosted).
+            cd = LIGHT_CD["max" if "max" in rest else "run"]
+            assert cd <= 0.25 * SCREEN_CD_LIGHT + 1e-9 and cd <= 20.0
+            if halo:
+                pt = (0.0, 0, zc + (v["face"] / 2 + 10) * MM)
+            else:
+                pt = (((v["r3_glow_x0"] + v["r3_glow_x1"]) / 2) * MM, 0, zc - (v["face"] / 2 + 10) * MM)
+            l0 = calibrate(pt, ortho=0.002)
+            p0 = 0.05
+            lights = add_halo(v, zc, p0, var, AMBER) if halo else add_glow(v, zc, p0, AMBER)
+            l1 = calibrate(pt, ortho=0.002)
+            add = cd * lum / WALL_CD
+            k_ = add / max(l1 - l0, 1e-9)
+            for ob in lights:
+                ob.data.energy = p0 * k_ * ob["p_rel"]
+            l2 = calibrate(pt, ortho=0.002)  # check: contribution as rendered
+            if glow and "GlowGuide" in bpy.data.objects:  # the guide exit face: 3 x the wall target [render choice]
+                gp = bpy.data.objects["GlowGuide"].active_material.node_tree.nodes["Principled BSDF"]
+                y_amb = 0.2126 * AMBER[0] + 0.7152 * AMBER[1] + 0.0722 * AMBER[2]
+                gp.inputs["Emission Strength"].default_value = 3 * add / y_amb
+            extra = {"light": "halo" if halo else "glow", "light_cd_target": cd, "screen_cd": SCREEN_CD_LIGHT,
+                     "wall_ref_cd": WALL_CD, "wall_ref_linear": lum, "w_per_unit_strip": p0 * k_,
+                     "wall_at_pt_off": l0, "wall_at_pt_on": l2,
+                     "light_cd_rendered": (l2 - l0) * WALL_CD / lum,
+                     "wall_at_pt_off_cd": l0 * WALL_CD / lum, "lamp_scale": 1.0, "peak_point_world": list(pt),
+                     "screen_img": CALLING_SCREEN}
+        elif halo or glow:
+            # round-1 (FX2) behaviour, kept so run_renders_fx.sh reproduces round 1:
             # darker hallway (lamp at 1/4, e.g. in the next room); the screen keeps its night level, the
             # camera re-exposes for the wall. The light accent on the wall (3-5 mm outside the edge, total) is
             # set to 0.25 x screen white: soft, never brighter than the screen (ux-id-futuristic s5.4).
@@ -751,16 +814,10 @@ def job(name):
             p0 = 0.05
             lights = add_halo(v, zc, p0, var) if halo else add_glow(v, zc, p0)
             l1 = calibrate(pt, ortho=0.002)
-            # total 0.25 x screen white; where the dimmed lamp already lights the wall above that (below the
-            # device, R3), the accent adds 0.25 x (underglow) / 0.15 x (halo) screen white over the lamp level,
-            # still about half the screen white or less
             tgt = max(0.25 * ratio * lum, l0 + (0.25 if glow else 0.15) * ratio * lum)
             pw = p0 * max(tgt - l0, 0.0) / max(l1 - l0, 1e-9)
             for ob in lights:
-                ob.data.energy = pw
-            if glow and "GlowGuide" in bpy.data.objects:  # the guide face itself reads as lit
-                gp = bpy.data.objects["GlowGuide"].active_material.node_tree.nodes["Principled BSDF"]
-                gp.inputs["Emission Strength"].default_value = 0.5 * ratio * lum
+                ob.data.energy = pw * ob["p_rel"]
             extra = {("halo" if halo else "glow") + "_w_per_strip": pw, "peak_target_linear": tgt,
                      "wall_at_peak_off": l0, "screen_strength": ratio * lum,
                      "exposure_wall_linear_dimmed": expo_lum, "wall_at_peak_p0": l1,

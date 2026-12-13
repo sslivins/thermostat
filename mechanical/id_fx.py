@@ -201,7 +201,21 @@ def apply_fx(doc, parts, v, H):
         fo.Visibility = False
     ps = v["plate_s"] / 2
     pr = (R - v["body_wall"] - v["plate_clr"]) if k == 10 else 1.5  # R3: concentric with the cavity corner
-    plate = parts["WallPlate"].Shape.common(rrect_prism(-ps, ps, -ps, ps, pr, -1, v["plate_t"] + 1)).removeSplitter()
+    plate = parts["WallPlate"].Shape
+    if k == 10 and v.get("r3_abs_corner_r", 0) > 0 and "Absorber" in parts:
+        # R3 (UX #4 F-list): round the ABS-P pocket outer-bottom corner (abs_x1, abs_y0) so the pocket stays
+        # >= 1.0 from the R11.5 plate corner; the absorber die-cut follows the same radius (flag electronics)
+        rc = v["r3_abs_corner_r"]
+        z0 = v["plate_t"] - v["abs_pocket_t"]
+        fill = Part.makeBox(rc, rc, v["abs_pocket_t"], V(v["abs_x1"] - rc, v["abs_y0"], z0)).cut(
+            Part.makeCylinder(rc, v["abs_pocket_t"] + 2, V(v["abs_x1"] - rc, v["abs_y0"] + rc, z0 - 1)))
+        plate = plate.fuse(fill).removeSplitter()
+        ab = parts["Absorber"].Shape.cut(Part.makeBox(rc, rc, 5, V(v["abs_x1"] - rc, v["abs_y0"], z0 - 1)).cut(
+            Part.makeCylinder(rc, 7, V(v["abs_x1"] - rc, v["abs_y0"] + rc, z0 - 2)))).removeSplitter()
+        fa = doc.addObject("Part::Feature", "AbsorberR3")
+        fa.Shape = ab
+        parts["Absorber"] = fa
+    plate = plate.common(rrect_prism(-ps, ps, -ps, ps, pr, -1, v["plate_t"] + 1)).removeSplitter()
     fp = doc.addObject("Part::Feature", "WallPlateID")
     fp.Shape = plate
     parts["WallPlate"] = fp
@@ -545,10 +559,19 @@ def _round2_checks(parts, v, res, info, k):
         dh = parts["ScrewHeads"].Shape.distToShape(outside)[0]
         _rule(res, f"R3 screw heads (anchors +/-{v['anchor_x']}, box screws) inside the R{pr:.1f} plate: head "
                    "keep-out edge to the plate outline (mm)", dh, "> 0", dh > 1e-3)
+        rc = v.get("r3_abs_corner_r", 0)
         pc = math.hypot(v["abs_x1"] - c, v["abs_y0"] + c) if (v["abs_x1"] > c and v["abs_y0"] < -c) else None
-        pw = (pr - pc) if pc is not None else (v["abs_y0"] + ps)
-        _rule(res, f"R3 ABS-P pocket corner ({v['abs_x1']}, {v['abs_y0']}) to the R{pr:.1f} plate corner (mm)", pw,
-              ">= 1.0 (as the C pocket-to-edge rule)", pw >= 1.0 - 1e-6, "calculated")
+        pw0 = (pr - pc) if pc is not None else (v["abs_y0"] + ps)
+        _rule(res, f"R3 ABS-P square pocket corner ({v['abs_x1']}, {v['abs_y0']}) to the R{pr:.1f} plate corner "
+                   "(round-2 value; info)", pw0, "info", True, "calculated")
+        # pocket outline as modelled (rounded corner rc) vs the plate outline, CAD
+        z0 = v["plate_t"] - v["abs_pocket_t"]
+        pk = H_rrect(v["abs_x0"], v["abs_x1"], v["abs_y0"], v["abs_yn"], max(rc, 1e-3), z0, v["plate_t"]) \
+            if rc > 0 else Part.makeBox(v["abs_x1"] - v["abs_x0"], v["abs_yn"] - v["abs_y0"], v["abs_pocket_t"],
+                                        V(v["abs_x0"], v["abs_y0"], z0))
+        pw = pk.distToShape(outside)[0]
+        _rule(res, f"R3 ABS-P pocket (corner R{rc:g}) to the R{pr:.1f} plate outline, CAD (mm)", pw,
+              ">= 1.0 (as the C pocket-to-edge rule)", pw >= 1.0 - 1e-6)
         da = parts["Absorber"].Shape.distToShape(outside)[0]
         _rule(res, "R3 absorber (modelled) to the plate outline, CAD (mm)", da, "info", True)
         # underglow guide

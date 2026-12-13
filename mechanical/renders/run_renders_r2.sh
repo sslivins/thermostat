@@ -20,7 +20,11 @@ for r in "${ROWS[@]}"; do for vw in "${VIEWS[@]}"; do ALL+=("${r}_${vw}"); done;
 ALL+=(C_wall_MI_side45 R2W_wall_MI_side45 R2G_wall_MI_side45 R2G_wall_MI_dark
       R3_wall_MI_evening_glow R3_wall_MI_evening_glow_close
       R1P_front34_lit R1P_wall_MI_evening_halo_close R2P_front34_lit R2P_wall_MI_evening_halo_close
-      R3P_front34_lit R3P_wall_MI_evening_glow_close)
+      R3P_front34_lit R3P_wall_MI_evening_glow_close
+      # UX round-2 review (s10.5 F2): one 'maximum' (20 cd/m2 cap) frame per light; s10.6: R3+ with the halo
+      R1P_wall_MI_evening_halo_max_close R2P_wall_MI_evening_halo_max_close
+      R3_wall_MI_evening_glow_max_close R3P_wall_MI_evening_glow_max_close
+      R3H_front34_lit R3H_wall_MI_evening_halo R3H_wall_MI_evening_halo_close R3H_wall_MI_evening_halo_max_close)
 JOBS=("$@")
 if [ ${#JOBS[@]} -eq 0 ]; then JOBS=("${ALL[@]}"); fi
 WORKD=renders/work_r2
@@ -41,23 +45,35 @@ fi
 
 SHEET="R1 needs a cover sheet + bonding."
 GUIDE="R3 needs a light guide + LEDs."
+HALOP="Halo is a render-only light proxy: needs an LED ring + a rear light guide (<= 1.0 inset) that do not exist."
+# light level (ux-id-futuristic s9.3/s10.2): rendered to wall luminance from the scene calibration [calculated]
+lvl() {
+  local what=$1
+  case "$2" in
+    *max*) echo "MAXIMUM: $what at the 20 cd/m2 cap (wall luminance added by the light, 10 mm from the lit edge).";;
+    *) echo "Running level: $what at about 8 cd/m2 (wall luminance added by the light, 10 mm from the lit edge).";;
+  esac
+  echo "Amber = heat actually running (s9.1); screen mock 'Calling for heat' (UX, ux/g2a-wake @ 1dc70cd). Evening, full lamp (wall about 13 cd/m2); screen white 80 cd/m2 assumed, so both levels are <= 0.25 x screen white."
+}
 note() {
   case "$1" in
     C_wall_MI_side45) echo "Reference: variant C (concept v2.0, mech/cr3-radar @ e9716f2 merged) seen at 45 deg from 1.5 m, for comparison with R2.";;
     C_*) echo "Reference: variant C (concept v2.0, mech/cr3-radar @ e9716f2 merged): matte black, 1.2 x 45 front bevel, R4 corners, window 0.6 chamfer.";;
-    R1_asleep_awake) echo "R1 dead-front tile, asleep (left) and awake (right), same 3/4 view. $SHEET 1.1 PC sheet on 0.1 OCA over the panel, black rear mask with a clear active-area window; stops at y -35.5 above the radar keep-out; printed gloss chin as C. No AR film modelled. LCD-off black is a render assumption.";;
-    R1P_wall*) echo "R1+ (Stefan's combination): R1 tile + non-metal pearl band z 12-26 + rear halo, evening, dark hallway. $SHEET Halo is a render-only light proxy: needs an LED ring + a rear light guide (<= 1.0 inset) that do not exist. Halo 0.25 x screen white on the wall.";;
+    R1_asleep_awake) echo "R1 dead-front tile, asleep (left) and awake (right), same 3/4 view. Asleep: panel edge visible through a clear window. A dead-front treatment would hide it; not yet designed. Exploration only, not the production intent: production would print the back mask in the panel's off dark grey (preferred) or add a <= 10 % neutral tint if electronics budgets the backlight (Q-FX10). $SHEET 1.1 PC sheet on 0.1 OCA, black rear mask with a clear active-area window; stops at y -35.5 above the radar keep-out. No AR film modelled.";;
+    R1P_wall*) echo "R1+ (Stefan's combination): R1 tile + non-metal pearl band z 12-26 + rear halo, evening. $SHEET $HALOP $(lvl halo "$1")";;
     R1P_*) echo "R1+ (Stefan's combination): R1 dead-front tile + D4-style non-metal pearl 'titanium' side band z 12-26 (2-colour print, no metal/paint/plating). $SHEET Halo off in this frame.";;
     R1_*) echo "R1 dead-front tile: one gloss-black sheet over the whole face above the chin. $SHEET 1.1 PC sheet on 0.1 OCA, black rear mask with a clear active-area window; printed gloss chin (W1F, ALS, slots) as C. No AR film modelled.";;
-    R2W_wall_MI_side45) echo "R2 black tile on a light body, warm white #E9E5DE, at 45 deg from 1.5 m (UX extra frame: the hover). No new part: 2-colour print, swap at z 25.4. Departs from the black-body choice (Q-FX6, Stefan).";;
+    R2W_wall_MI_side45) echo "R2 black tile on a light body, warm white #E9E5DE, at 45 deg from 1.5 m (UX extra frame: the hover). Reflection at 45 deg, render: the washed-out screen is the cover reflecting the lit wall, not a legibility result. No new part: 2-colour print, swap at z 25.4. Departs from the black-body choice (Q-FX6, Stefan).";;
     R2G_wall_MI_side45) echo "R2 black tile on a light body, light warm grey #CFCBC4, at 45 deg from 1.5 m. No new part: 2-colour print, swap at z 25.4. Departs from the black-body choice (Q-FX6, Stefan).";;
     R2G_*) echo "R2 black tile on a light body, light warm grey #CFCBC4. No new part: 2-colour print, swap at z 25.4 (front 4.0 matte black). Departs from the black-body choice (Q-FX6, Stefan).";;
     R2W_*) echo "R2 black tile on a light body, warm white #E9E5DE. No new part: 2-colour print, swap at z 25.4 (front 4.0 matte black as C). Geometry is C. Departs from the black-body choice (Q-FX6, Stefan).";;
-    R2P_wall*) echo "R2+ (Stefan's combination): black front 4.0 on a non-metal pearl 'titanium' body + rear halo, evening, dark hallway. Halo is a render-only light proxy: needs an LED ring + a rear light guide (<= 1.0 inset) that do not exist. Halo 0.25 x screen white on the wall.";;
+    R2P_wall*) echo "R2+ (Stefan's combination): black front 4.0 on a non-metal pearl 'titanium' body + rear halo, evening. $HALOP $(lvl halo "$1")";;
     R2P_*) echo "R2+ (Stefan's combination): black front 4.0 on a non-metal pearl 'titanium' body (2-colour print, swap at z 25.4; no metal/paint/plating). Halo off in this frame.";;
-    R3P_wall*) echo "R3+ (Stefan's combination): R3 soft square + non-metal pearl band z 12-26 + underglow, evening, dark hallway. $GUIDE Guide in CAD (x -45..8, 1.0 x 3.0); LEDs are not designed. Underglow on the wall below the edge: lamp level + 0.25 x screen white (the dimmed lamp already lights the wall there). Mock shows 'Not calling' (no 'heating running' mock exists).";;
+    R3H_wall*) echo "R3+ halo (UX s10.6 pick 1): R3 soft square, black front and rear, non-metal pearl band z 12-26 + rear halo instead of the underglow, evening. $HALOP Proxy follows the R14 corners (strips + one per corner). R14 needs the board top corners rounded R11.3 (Q-FX9, hw-electronics); otherwise R3-lite at R5. $(lvl halo "$1")";;
+    R3H_*) echo "R3+ halo (UX s10.6 pick 1): R3 soft square (R14 plan corners, R1.2 front fillet), black front and rear, D4-style non-metal pearl 'titanium' band z 12-26 (2-colour print; no metal/paint/plating). No underglow guide. R14 needs the board top corners rounded R11.3 (Q-FX9); otherwise R3-lite at R5. Halo off in this frame.";;
+    R3P_wall*) echo "R3+ (Stefan's combination): R3 soft square + non-metal pearl band z 12-26 + underglow, evening. $GUIDE Guide in CAD (x -45..8, 1.0 x 3.0); LEDs are not designed. Underglow held to the same level as the halo (not boosted). $(lvl underglow "$1")";;
     R3P_*) echo "R3+ (Stefan's combination): R3 soft square + D4-style non-metal pearl 'titanium' side band z 12-26 (2-colour print). $GUIDE Underglow off in this frame.";;
-    R3_wall_MI_evening_glow*) echo "R3 soft square, evening (3400 K render of a 2700 K lamp), dark hallway, underglow on. $GUIDE Guide in CAD (x -45..8, 1.0 x 3.0); LEDs not designed. Underglow on the wall below the edge: lamp level + 0.25 x screen white (the dimmed lamp already lights the wall there). Mock shows 'Not calling' (no 'heating running' mock exists).";;
+    R3_wall_MI_evening_glow*) echo "R3 soft square, evening (3400 K render of a 2700 K lamp), underglow on. $GUIDE Guide in CAD (x -45..8, 1.0 x 3.0); LEDs not designed. Underglow held to the same level as the halo (not boosted). $(lvl underglow "$1")";;
     R3_*) echo "R3 soft square: R14 plan corners, R1.2 front fillet, frosted light guide at the bottom rear edge (x -45..8). $GUIDE Needs the main-board top corners rounded R11.3 (Q-FX8, hw-electronics). Underglow off in this frame.";;
   esac
 }
@@ -76,7 +92,8 @@ for j in "${CAPS[@]}"; do
 $(note "$j") $extra" -bordercolor white -border 20x14 \) -append +repage -depth 8 -strip "$OUTD/$j.png"
 done
 # contact sheet: one row per direction; columns = 4 standard views, the UX extra frame, Stefan's combination
-# (front 3/4 lit, evening wall light). Last row: R2 grey, R3 at 1.5 m, and the round-1 D2 halo close-up.
+# (front 3/4 lit, evening wall light, 8 cd/m2). Row 5: R3+ halo and the 20 cd/m2 'maximum' frames. Last row: R2 grey,
+# R3 underglow at 1.5 m and maximum, and the round-1 D2 halo close-up.
 t() { if [ -f "$OUTD/$2.png" ]; then args+=(-label "$1" "$OUTD/$2.png"); else args+=(-label "" "null:"); fi; }
 n() { args+=(-label "" "null:"); }
 args=()
@@ -85,16 +102,21 @@ for r in "${ROWS[@]}"; do
   for vw in "${VIEWS[@]}"; do t "$nm: $vw" "${r}_${vw}"; done
   case "$r" in
     C) t "C: 45 deg, 1.5 m" C_wall_MI_side45; n; n;;
-    R1) t "R1: asleep / awake" R1_asleep_awake; t "R1+ band (lit)" R1P_front34_lit; t "R1+ band + halo, evening" R1P_wall_MI_evening_halo_close;;
-    R2W) t "R2: 45 deg, 1.5 m (hover)" R2W_wall_MI_side45; t "R2+ titanium body (lit)" R2P_front34_lit; t "R2+ titanium + halo, evening" R2P_wall_MI_evening_halo_close;;
-    R3) t "R3: evening underglow (close)" R3_wall_MI_evening_glow_close; t "R3+ band (lit)" R3P_front34_lit; t "R3+ band + underglow, evening" R3P_wall_MI_evening_glow_close;;
+    R1) t "R1: asleep / awake" R1_asleep_awake; t "R1+ band (lit)" R1P_front34_lit; t "R1+ band + halo, 8 cd/m2" R1P_wall_MI_evening_halo_close;;
+    R2W) t "R2: 45 deg, 1.5 m (reflection)" R2W_wall_MI_side45; t "R2+ titanium body (lit)" R2P_front34_lit; t "R2+ titanium + halo, 8 cd/m2" R2P_wall_MI_evening_halo_close;;
+    R3) t "R3: underglow 8 cd/m2 (close)" R3_wall_MI_evening_glow_close; t "R3+ band (lit)" R3P_front34_lit; t "R3+ band + underglow, 8 cd/m2" R3P_wall_MI_evening_glow_close;;
   esac
 done
+# R3+ halo (UX pick 1) and the 'maximum' (20 cd/m2) frames
+t "R3+ halo: band, black front/rear (lit)" R3H_front34_lit; t "R3+ halo: 8 cd/m2 (close)" R3H_wall_MI_evening_halo_close
+t "R3+ halo: MAXIMUM 20 cd/m2" R3H_wall_MI_evening_halo_max_close; t "R3+ halo: 8 cd/m2, 1.5 m" R3H_wall_MI_evening_halo
+t "R1+ halo: MAXIMUM 20 cd/m2" R1P_wall_MI_evening_halo_max_close; t "R2+ halo: MAXIMUM 20 cd/m2" R2P_wall_MI_evening_halo_max_close
+t "R3+ underglow: MAXIMUM 20 cd/m2" R3P_wall_MI_evening_glow_max_close
 t "R2 grey: wall_MI_dark" R2G_wall_MI_dark; t "R2 grey: 45 deg, 1.5 m" R2G_wall_MI_side45
-t "R3: evening underglow, 1.5 m" R3_wall_MI_evening_glow
-args+=(-label "Round 1 D2 halo close (light accent, option)" "renders/futuristic/FX2_wall_MI_evening_halo_close.png")
-n; n; n
+t "R3: underglow 8 cd/m2, 1.5 m" R3_wall_MI_evening_glow; t "R3: underglow MAXIMUM 20 cd/m2" R3_wall_MI_evening_glow_max_close
+args+=(-label "Round 1 D2 halo close (2700 K, old level)" "renders/futuristic/FX2_wall_MI_evening_halo_close.png")
+n; n
 "${RUN[@]}" montage "${args[@]}" -font DejaVu-Sans -pointsize 16 -tile 7x -geometry 480x+10+10 -background white \
-  -title "Round-2 square ID (ux-id-futuristic v1.1 s8.3) + Stefan's band/light combinations, CAD @ ${REV}: renders, not photos or prototypes. R1 needs a cover sheet + bonding; R3 needs a light guide + LEDs." \
+  -title "Round-2 square ID (ux-id-futuristic v1.1 s8.3, review fixes s10.5) + Stefan's band/light combinations, CAD @ ${REV}: renders, not photos or prototypes. Lights are amber (heat running) at wall luminance: 8 cd/m2 running, 20 cd/m2 maximum. R1 needs a cover sheet + bonding; R3 needs a light guide + LEDs; halos need an LED ring + guide." \
   -depth 8 -strip "$OUTD/contact_sheet.png"
 ls -la "$OUTD"/*.png

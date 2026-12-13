@@ -185,6 +185,7 @@ r3_glow_x0,-45.0,mm,proposal,FX R3: underglow light guide x min (UX s8.3)
 r3_glow_x1,8.0,mm,proposal,FX R3: underglow light guide x max (clear of the radar chin region x >= 13)
 r3_glow_t,1.0,mm,design,FX R3: guide depth into the bottom wall (UX 1.5; 1.0 keeps a 1.2 FDM wall behind it)
 r3_glow_h,3.0,mm,proposal,FX R3: guide height from the wall (z 0..3)
+r3_abs_corner_r,1.0,mm,design,FX R3 (UX #4 round-2 review): ABS-P plate pocket outer-bottom corner (abs_x1 abs_y0) radius; keeps the pocket >= 1.0 from the R11.5 plate corner; absorber die-cut follows (flag hw-electronics)
 rs_shield_t,0.5,mm,design,v1.4 O28: aluminium shield thickness (flush in a recess of the same depth in the top-wall inner face)
 rs_shield_x0,4.5,mm,design,v1.4 O28: shield x min (1 mm past the R_S/TCO1 pad envelope)
 rs_shield_x1,31.5,mm,design,v1.4 O28: shield x max
