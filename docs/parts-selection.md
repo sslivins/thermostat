@@ -7,6 +7,11 @@ not change any Gate 1 decision itself; where a real part conflicts with
 one, the conflict is listed in §12 as a question for the lead, and the
 v0.4 proposed Gate 1 changes are G1–G6 in §14.
 
+v0.9n r3 (apply review #8 7679269420): §18.6 / §18.10 single-fault VA
+corrected (continuous RX): 5.712 VA from 1 s, not met; new §18.11 hold
+H-VA-FAULT (lead decision). §18.11 H-RAD adds RAD-VA1…VA5; H-CR3-ISO
+Path F entry and the 0.5 s + T_c deadline.
+
 v0.9n r2 (apply review #8 7678888921; Stefan #8 7678969413): §18.11
 H-RAD needs P-CAP4-R (normal, 16 / 3.25 VA, ≤ 19 ms) and P-CAP3-R
 (single fault, 17 / 5.1 VA); H-CR3-ISO has Path N and Path F; H-RAD-REG
@@ -2738,7 +2743,7 @@ current):
 | D | B10 + TPS2553 enable inrush (I_OS max, 3 ms) coincident with a burst | **3.088** | **3.217** |
 | E | boot/prejoin: branch off (SHED), CHG_INH, RX on, 10 ms TX per 200 ms | 2.662 | 2.662 |
 | E2 | E with the hold-up recharge released (cell not ready) | 3.022 | 3.022 |
-| G | single fault: Q90 short or loop open, branch at I_OS max, + B10 | **5.003 ≤ 5.1** | 5.003 |
+| G | single fault: Q90 short or loop open, branch at I_OS max, + B10 | ~~5.003 ≤ 5.1~~ **5.714, exceeds (CR-3 apply r3, continuous RX; H-VA-FAULT)** | 5.714 |
 
 - Transients under 200 ms are inside these windows by construction (each
   window integrates the burst, the inrush and the bridge pulses).
@@ -2759,7 +2764,7 @@ current):
 
   | Single fault | Limiter left | Bound |
   |---|---|---|
-  | Q90 (or Q90B) short, OPA388 output stuck low, U91 output stuck low, R90 short, VREF divider tap high | TPS2553 | G: 5.003 VA |
+  | Q90 (or Q90B) short, OPA388 output stuck low, U91 output stuck low, R90 short, VREF divider tap high | TPS2553 | G: ~~5.003~~ 5.714 VA (apply r3; H-VA-FAULT) |
   | R90 open | — (VBUCK path open; the board browns out to hold-up) | < A |
   | TPS2553 short or R_ILIM short | loop | A/B10/D |
   | U90 EN stuck high | both (EN does not bypass either limit) | B10/D |
@@ -3322,8 +3327,10 @@ to **faults in the UI cap / branch circuit** (Q90/Q90B D-S short, OPA388
 output stuck, TPS2553 at I_OS). P-CAP3 injects only these. F1 and the
 R_S crowbar (§18.8) cover buck, REST and feedback faults.
 
-firstsec (fault mode, all corners): cold start **16.65 VA ≤ 17**; 300 ms
-dropout 12.75; 500 / 1000 ms 15.11; from 1 s **4.996 VA ≤ 5.1**.
+firstsec (fault mode, all corners; **apply r3 corrected fault load**, continuous
+RX added): cold start **16.89 VA ≤ 17**; 300 ms dropout 13.05; 500 / 1000 ms
+15.37; from 1 s **5.712 VA > 5.1 (not met; hold H-VA-FAULT, §18.11)**. The
+pre-r3 4.996 VA (and rework G 5.003 VA) omitted RX and are withdrawn.
 
 ### 18.7 L5 under urgent TX: ruled (a) + (d), (b) as the bench check
 
@@ -3512,9 +3519,9 @@ Crowbar into F1 (bolted short through the SCR):
 | Normal | dropout ≥ 500 ms | 14.23 | 16 |
 | Normal | dropout 300 ms | 11.92 | 16 |
 | Normal | from 1 s | 3.176 | 3.25 |
-| Fault | cold start | 16.65 | 17 |
-| Fault | dropout 300 ms / 500–1000 ms | 12.75 / 15.11 | 17 |
-| Fault | from 1 s | 4.996 | 5.1 |
+| Fault | cold start | 16.89 (r3) | 17 |
+| Fault | dropout 300 ms / 500–1000 ms | 13.05 / 15.37 (r3) | 17 |
+| Fault | from 1 s | **5.712 (r3; exceeds, H-VA-FAULT)** | 5.1 |
 
 The cold-start margin is thin (1 %). firstsec §4 shows that +0.5 Ω of
 on-board inrush resistance gives 15.42 VA. That is the Gate 2b lever if
@@ -3554,9 +3561,10 @@ Other holds (no reviewer clause; a lead clause where one is given):
 | O21 | Taoglas FXP73 drawing dimensions. |
 | O22 | U.FL mirror and mated height. |
 | **H-PFBIO** | PFB_OK MCU input (lead #5 7642559615, Q-FW-49): GPIO assignment. The §14.7 map has 0 spare GPIO. Proposal: move RECOVERY_BTN (GPIO57, non-safety, polled) to 165 byte 1 bit 5 and put PFB_OK on GPIO57 through U101; fallback PFB_OK on 165 bit 5 (polled, no GPIO) only if the lead accepts a non-GPIO read. Close when the S31 pin map names a non-strapping GPIO with no JTAG/USB/LCD function, hw-firmware confirms the HAL bit, and P-PFB (f) passes. **Lead ruling 6 (#3 7642678566): RECOVERY_BTN moves to 165 bit 5 only if recovery is app-level; the ROM BOOT strap (GPIO61, 10 kΩ pull-up, pulled low on the TC2030 header), the TC2030 UART0 programming path and USB Serial-JTAG download (GPIO33/34) stay unchanged, so recovery works with an unhealthy or non-booting app. Also close when P-PFB (g) shows ROM download entry and a reflash from an image whose app fails to boot.** |
-| **H-RAD** | Radar bench acceptance (CR-3, lead #8 7678378510; docs/deltas/bench-plan-v9.0-cr3-radar-delta.md). Close when P-RAD1, P-RAD2 (Path N, or Path F under H-CR3-ISO), P-RAD3–P-RAD6, TH-RAD, RAD4-S1…S8, QB4-R1…R3, BUF5-R1…R4, **P-CAP4-R** (normal) **and P-CAP3-R** (single fault) all pass on the rev A board at their stated limits, with tab power ≤ 10 mW measured at R118 and the BUF5 transfer headroom ≥ 1.0 ms. **P-CAP4-R** (normal runs, no fault injected) must show the throttle settling **≤ 19 ms** from each radar load step and **first second ≤ 16 VA, ≤ 3.25 VA from 1 s** in every sliding 200 ms window, including the FW-RADAR-VA wake and dark transitions. **P-CAP3-R** (the P-CAP3 UI-branch faults injected, radar running) must show **first second ≤ 17 VA, ≤ 5.1 VA from 1 s**. The stop values (17 / 3.4 VA normal; P-CAP3 limits and 5.5 VA fault) abort a run and are not acceptance. None of these rows runs before H-RAD-REG closes. |
+| **H-RAD** | Radar bench acceptance (CR-3, lead #8 7678378510; docs/deltas/bench-plan-v9.0-cr3-radar-delta.md). Close when P-RAD1, P-RAD2 (Path N, or Path F under H-CR3-ISO), P-RAD3–P-RAD6, TH-RAD, RAD4-S1…S8, RAD-VA1…VA5, QB4-R1…R3, BUF5-R1…R4, **P-CAP4-R** (normal) **and P-CAP3-R** (single fault) all pass on the rev A board at their stated limits, with tab power ≤ 10 mW measured at R118 and the BUF5 transfer headroom ≥ 1.0 ms. **P-CAP4-R** (normal runs, no fault injected) must show the throttle settling **≤ 19 ms** from each radar load step and **first second ≤ 16 VA, ≤ 3.25 VA from 1 s** in every sliding 200 ms window, including the FW-RADAR-VA wake and dark transitions. **P-CAP3-R** (the P-CAP3 UI-branch faults injected, radar running) must show **first second ≤ 17 VA, ≤ 5.1 VA from 1 s** (not met on paper with the r3-corrected fault load; H-VA-FAULT must close first). The stop values (17 / 3.4 VA normal; P-CAP3 limits and 5.5 VA fault) abort a run and are not acceptance. None of these rows runs before H-RAD-REG closes. |
 | **H-RAD-REG** | **Owner sign-off (Stefan) before first RF operation of own boards** (CR-3; Stefan's decision #8 7678969413). Stefan owns the regulatory determination; the team does no regulatory analysis. Closes when Stefan's explicit go-ahead for the first RF operation (powered bench, prototype or installed) of the identified board revision is recorded on the issue. FW-RADAR-REG keeps RADAR_EN compiled out until this closes. |
-| **H-CR3-ISO** | Front/back wake isolation (Q-R10, lead ruling #8 7677786378). Two acceptance paths in P-RAD2 (bench v9.0). **Path N (nominal):** P-RAD2 meets the with-wall (27.1 dB) and no-wall (36.9 dB) limits separately, (b) gives no WAKE and the scored front/rear trials pass. **If either limit is not met, the only fallback is a tighter wake rule** (minimum wake range 0.5 m and/or approach plus dwell, firmware): **Path F.** The measured isolation and shortfall per wall condition are recorded on the issue as a miss; with the tighter rule, (b) and T1–T6 are rerun at the same trial counts, and Path F closes this hold only with **0 rear or through-wall screen wakes** in every rear set and the front 1.5 m wake ≥ 48/50 within **0.8 s** (approach) or 2.0 s (dwell). PRESENCE through walls stays allowed (Stefan accepts it). **No hardware change** (no ABS-T, window or layout change) and no acceptance of rear wake on either path. |
+| **H-VA-FAULT** | **Single-fault line VA (apply r3, reviewer #8 7679269420 finding 1; lead decision pending).** The corrected fault load (continuous RX added; firstsec.py and rework.py case G) gives **5.712 VA from 1 s with no radar** and 5.737 VA with the radar (AWAKE), against **5.1 VA**; first second 16.89 / 16.90 ≤ 17. The 4.996 / 5.003 VA figures are withdrawn. No enforceable exclusion exists in the current design. Options (cr3_radar.out.md §2b): **O1** RILIM ≥ 107 k (I_OS 217–287 mA; 5.031 VA) limits the branch in normal operation below the 320 mA need at 1.30 W; **O2** an independent averaged over-current trip on the total buck current into SHED (trip ≈ 520 mA, τ 30 ms, ≈ 14 ms to trip) [E], recommended; **O3** a re-ruling of the limit. Also pre-existing: the 76.8 k I_OS min (303 mA) is below the 320 mA normal need at the 1.30 W set point. Closes on a lead ruling and, for O1/O2, a reviewed design change and P-CAP3-R. |
+| **H-CR3-ISO** | Front/back wake isolation (Q-R10, lead ruling #8 7677786378). Two acceptance paths in P-RAD2 (bench v9.0). **Path N (nominal):** P-RAD2 meets the with-wall (27.1 dB) and no-wall (36.9 dB) limits separately, (b) gives no WAKE and the scored front/rear trials pass. **If either limit is not met, the only fallback is a tighter wake rule** (minimum wake range 0.5 m and/or approach plus dwell, firmware): **Path F.** **Path F entry (apply r3):** any Path N rear-side miss enters Path F: an (a) isolation shortfall in either wall condition, a WAKE in (b) (a (b)-only miss with (a) met included), or a rear WAKE in T4–T6. Each missed item is **recorded on the issue as a miss** with its measured value ((a) dB shortfall per wall condition; (b) WAKE count and range; rear WAKE count per set) and stays a miss. A front-only miss in (c) (front WAKE late or missing) does not enter Path F: it fails P-RAD2 and goes to the lead. With the tighter rule (F-R: floor 0.5 m, no added latency; F-C: confirmation dwell T_c ≤ 0.30 s; parameters recorded; bench v9.0 P-RAD2), (b) and T1–T6 are rerun at the same trial counts, and Path F closes this hold only with **0 rear or through-wall screen wakes** in every rear set and the front 1.5 m wake ≥ 48/50 within **0.5 s + T_c (≤ 0.8 s)** (approach) or 2.0 s (dwell). PRESENCE through walls stays allowed (Stefan accepts it). **No hardware change** (no ABS-T, window or layout change) and no acceptance of rear wake on either path. |
 | **H-CR3-FS** | First-second and short-dropout VA with the radar load (Q-R11, lead ruling #8 7677786378): **a Gate 2b schematic item**, not apply work. Close at the Gate 2b schematic review when firstsec.py models dropouts shorter than 63 ms with the radar island load and the worst case stays ≤ 16 VA (≤ 17 VA single fault). Until then the bound is the worst modelled return plus the radar term (15.01 / 15.89 VA). |
 | **H-CR3-ABS** | Back absorber ABS-P (Q-R12, lead ruling #8 7677786378; MISC31 Laird Eccosorb JCS-Next 1.5 mm -SA), confirmed at Gate 2b. Close when **both** hold: (1) **either** the UL file shows UL 94 **V-0** at the thickness used (≤ 1.5 mm) with a temperature rating covering the plate pocket, **or** the absorber is moved outside the enclosure-wall flame argument, with explicit flame-boundary evidence from hw-mechanical (a non-V-0 absorber is allowed only with that evidence); and (2) a Laird quote fixes the ordering code and price. No other fallback. |
 
@@ -3877,7 +3885,7 @@ over all transfer states (#6-3 / P-BUF5).
   I²t typ 0.238 A²s.
 - Bridge-drop sensitivity at the 33 VAC cold-start corner: 0.8 V
   15.836 VA, 0.65 V 15.930 VA, **0.5 V 16.024 VA** (over 16).
-- The 15.84 / 16.65 VA and 3.176 / 4.996 VA results are therefore
+- The 15.84 / 16.65 VA and 3.176 / 4.996 VA results (fault values superseded by apply r3: 16.89 / 5.712 VA, H-VA-FAULT) are therefore
   **sensitivities**, not bounds. Device, source, phase and error
   envelope; shorter and repeated returns; in-scope faults one at a time;
   and FW-TX1 enforcement go to #6-1. No added inrush resistance is

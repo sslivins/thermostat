@@ -20,10 +20,10 @@ Worst window starting from 1 s after any event: **3.176 VA** (limit 3.25).
 
 | Event | Worst first-second | Worst from 1 s | Pass 17 / 5.1? |
 |---|---|---|---|
-| cold start (bulk 0 V) | 16.65 | 4.996 | yes |
-| 300 ms dropout | 12.75 | 4.996 | yes |
-| 500 ms dropout | 15.11 | 4.996 | yes |
-| 1000 ms dropout | 15.11 | 4.996 | yes |
+| cold start (bulk 0 V) | 16.89 | 5.712 | **NO** |
+| 300 ms dropout | 13.05 | 5.712 | **NO** |
+| 500 ms dropout | 15.37 | 5.712 | **NO** |
+| 1000 ms dropout | 15.37 | 5.712 | **NO** |
 
 With the in-scope UI-branch fault the first-second limit is 17 VA and the from-1 s limit 5.1 VA (lead ruling (a)).
 

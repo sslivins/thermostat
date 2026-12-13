@@ -89,7 +89,7 @@ supersedes this document wherever they conflict; models in
 | Finding | v0.3 result | Where |
 |---|---|---|
 | #6-1 cap from 1 s | Measured as **true RMS VA at the terminals over sliding 200 ms windows**. 3.0 VA is **not attainable** with 5 % TX and continuous RX at 33 VAC (BRX floor 3.026 VA at any set point). Attainable **3.09 VA** (1.232 W) or **3.22 VA** (1.30 W). Lead decision L1–L3. | ps §17.1–17.2 |
-| #6-2 single fault | Two independent limiters (loop / TPS2553); fault table; **5.003 VA ≤ 5.1** with bursts and recharge | ps §17.2 |
+| #6-2 single fault | Two independent limiters (loop / TPS2553); fault table; ~~5.003 VA ≤ 5.1~~ **superseded (CR-3 apply r3): 5.714 VA with continuous RX, exceeds 5.1; contract H-VA-FAULT** | ps §17.2 |
 | #6-3 isolation | **Q90 + Q90B back-to-back** (both directions blocked when off); path-by-path trace; one reset/WDT/UI table: **BL_EN_out = BL_EN ∧ WDO** (§2.3 item 1 stands; the WDO term is restored, v7.8 B4 corrected) | ps §17.8 |
 | #6-4 Q-B4 | Fixed point solved. With V_LL 18.0 the floor **fails** while the cell recharges. Attainable **≥ 71 cd/m² [E]** with **V_LL 16.5 V** and non-urgent TX deferred in degraded mode (bursts latch the shed). Recovery from 0 V ≤ 19.8 min | ps §17.5 |
 | #6-5 cell ready | State machine (NOT_READY/READY, validity, 3-sample entry); CHG_INH override on the state, not the raw value; no chatter (32.5 mV < 90 mV) | ps §17.9 |
@@ -132,7 +132,7 @@ Inputs:
 
 | Question | Answer (v0.2, 60 Hz) |
 |---|---|
-| Can the board be held to **3.0 VA** in every state from 1 s after power-up (Q-B2)? | **Yes, by design**, with a hardware throttle on total buck current. Cold start, window 1–11 s, throttle at its top tolerance: **2.55–2.92 VA** over 17.5–33 VAC (foldin.out §1). Single fault (throttle shorted): **4.60–4.90 VA**, bounded by the TPS2553 backstop (≤ 5.1 VA). Firmware must keep **TX airtime ≤ 5 %** at 21 dBm in any window ≥ 200 ms. |
+| Can the board be held to **3.0 VA** in every state from 1 s after power-up (Q-B2)? | **Yes, by design**, with a hardware throttle on total buck current. Cold start, window 1–11 s, throttle at its top tolerance: **2.55–2.92 VA** over 17.5–33 VAC (foldin.out §1). Single fault (throttle shorted): **4.60–4.90 VA**, bounded by the TPS2553 backstop (≤ 5.1 VA) (**superseded by CR-3 apply r3: 5.712 VA with continuous RX; contract H-VA-FAULT**). Firmware must keep **TX airtime ≤ 5 %** at 21 dBm in any window ≥ 200 ms. |
 | 2.5 VA? | Feasible floor (Q-B6): A needs 141 J, Q-W4 margin +0.011 W, REST margin +0.037 W. |
 | **2.0 VA** (stretch)? | **Closed as infeasible** (Q-B6). REST_MAX 0.855 W against 0.661 W guaranteed. |
 | Buffer size for design point A at 3.0 VA | **78 J** usable at the backlight driver input (§5). |
@@ -269,7 +269,7 @@ rail 2.231 W.
   inside the stated envelope.
 - **TX.** Covered by the 5 % reserve (§3.1). Continuous TX is not a
   supported state.
-- **Single fault ≤ 5.1 VA** (4.90 VA modelled). The buffer.out §10
+- **Single fault ≤ 5.1 VA** (4.90 VA modelled; **superseded by CR-3 apply r3: 5.712 VA with continuous RX, not met, contract H-VA-FAULT**). The buffer.out §10
   return windows (from t = 0) are kept for reference only.
 
 ## 4. Loads (buffer.out §4)

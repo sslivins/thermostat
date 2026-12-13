@@ -431,7 +431,7 @@ def run_checks(T):
                                         ["U114 SN74LVC1T45", "**74HC165 byte 1 bit 7**", "100 kΩ to GND"]),
            "contract §12 status bits": (C, ["**bit 7\n  RADAR_WAKE (v0.9, CR-3; via U114, 100 kΩ to GND)**", "**GPIO56 =\n  RADAR_EN**"]),
            "contract §11 radar row": (row("contract", "| **Radar island (v0.9, CR-3)** |"),
-                                      ["**DARK 17.18 mW, AWAKE 2.96 mW**", "**AWAKE 3.174 / 5.021 VA, DARK 3.171 / 4.975 VA**", "**FW-RADAR-VA**", "argument is withdrawn", "t_D 1.24–4.75 s", "≤ 7.18 mJ",
+                                      ["**DARK 17.18 mW, AWAKE 2.96 mW**", "**AWAKE 3.174 / 5.737 VA, DARK 3.171 / 5.691 VA**", "**FW-RADAR-VA**", "overlap 3.649 / 6.301 VA", "**H-VA-FAULT**", "argument is withdrawn", "t_D 1.24–4.75 s", "≤ 7.18 mJ",
                                        "≤ 19.90 mJ", "**V_RL 1.16 V**", "headroom ≥ 3.49 ms", "15.01 ≤ 16", "H-CR3-FS"]),
            "parts §3.9.3 / §14.7 GPIO56": ("\n".join(l for l in T["parts"] if l.startswith("| 56 / 57 |")),
                                            ["| 56 / 57 | **RADAR_EN** (v0.9, CR-3) / RECOVERY_BTN | out / in | 10 k down / 10 k up | RADAR_EN",
@@ -503,14 +503,19 @@ def run_checks(T):
     check("6t no other flip-flop named for U117 (contract, parts, BOM, CR-3 record)", not subs, f"substitutes {subs}")
     reg = {first_cell(r): r for r in table_rows(section(T["contract"], r"^## 12a\.", r"^## "))}
     hk = {"H-RAD": (["**P-CAP4-R** (normal) **and P-CAP3-R** (single fault)", "**≤ 19 ms**", "**first second ≤ 16 VA, ≤ 3.25 VA from 1 s**",
-                  "**first second ≤ 17 VA, ≤ 5.1 VA from 1 s**", "are not acceptance", "P-RAD2 (Path N, or Path F under H-CR3-ISO)", "H-RAD-REG closes"],
+                  "**first second ≤ 17 VA, ≤ 5.1 VA from 1 s**", "are not acceptance", "P-RAD2 (Path N, or Path F under H-CR3-ISO)", "H-RAD-REG closes",
+                  "RAD-VA1…VA5", "H-VA-FAULT must close first"],
                  ["≤ 17 VA single fault; ≤ 3.25"]),
           "H-RAD-REG": (["**Owner sign-off (Stefan) before first RF operation of own boards**", "#8 7678969413", "the team does no regulatory analysis",
                          "recorded on the issue", "FW-RADAR-REG"], ["qualified", "determination by", "test path", "FCC", "ISED", "permits"]),
           "H-CR3-ISO": (["#8 7677786378", "**If either limit is not met, the only fallback is a tighter wake rule**", "minimum wake range 0.5 m and/or approach plus dwell",
                          "**No hardware change**", "no acceptance of rear wake", "**Path N (nominal):**", "**Path F.**", "recorded on the issue as a miss",
-                         "**0 rear or through-wall screen wakes**", "within **0.8 s**", "PRESENCE through walls stays allowed"],
-                        ["lead rules on the fallback", "accept wake through"]),
+                         "**0 rear or through-wall screen wakes**", "within **0.5 s + T_c (≤ 0.8 s)**", "PRESENCE through walls stays allowed",
+                         "**Path F entry (apply r3):**", "a (b)-only miss with (a) met included", "does not enter Path F", "T_c ≤ 0.30 s"],
+                        ["lead rules on the fallback", "accept wake through", "within **0.8 s**"]),
+          "H-VA-FAULT": (["reviewer #8 7679269420 finding 1; lead decision pending", "**5.712 VA from 1 s with no radar**", "5.737 VA with the radar",
+                          "are withdrawn", "No enforceable exclusion exists", "**O1**", "**O2**", "**O3**", "320 mA normal need"],
+                         ["≤ 5.1 VA from 1 s (4.996)", "closed"]),
           "H-CR3-FS": (["#8 7677786378", "**a Gate 2b schematic item**", "≤ 16 VA (≤ 17 VA single fault)"], ["required at apply", "apply commit"]),
           "H-CR3-ABS": (["#8 7677786378", "UL 94 **V-0**", "moved outside the enclosure-wall flame argument", "explicit flame-boundary evidence",
                          "a Laird quote fixes the ordering code and price", "No other fallback."], ["MMI", "V-1", "lead accepts the fallback"])}
@@ -527,9 +532,12 @@ def run_checks(T):
     cap3 = next((l for l in T["bench90"] if l.startswith("| **P-CAP3-R radar running, single fault** |")), "")
     miss = ([k for k in ["**Normal runs only (no fault injected).**", "throttle settles **≤ 19 ms** after each radar load step", "**first second ≤ 16 VA**",
                          "**≤ 3.25 VA from 1 s**", "sliding 200 ms window", "R117", "FW-RADAR-VA", "**Pass (normal):**",
-                         "**Stop (abort the run; not acceptance):** > 17 VA in any first-second window or > 3.4 VA"] if k not in cap]
+                         "**Stop (abort the run; not acceptance):** > 17 VA in any first-second window or > 3.4 VA",
+                         "with continuous Wi-Fi RX and FW-TX1 TX bursts allowed (5 %)", "panel load measured off ≥ 20 ms before the first DARK frame"] if k not in cap]
             + [k for k in ["**Fault runs only.**", "Q90 and Q90B D-S linked; OPA388 output forced low; TPS2553 held at I_OS", "**Pass (single fault):**",
-                           "**first second ≤ 17 VA**", "**≤ 5.1 VA from 1 s**", "**Stop (abort the run; not acceptance):** the P-CAP3 (v8.9) safe stop limits, and > 5.5 VA"]
+                           "**first second ≤ 17 VA**", "**≤ 5.1 VA from 1 s**", "**Stop (abort the run; not acceptance):** the P-CAP3 (v8.9) safe stop limits, and > 5.5 VA",
+                           "with continuous Wi-Fi RX and FW-TX1 TX bursts allowed (5 %)", "**modelled 16.90 / 5.737 VA AWAKE, 16.88 / 5.691 VA DARK",
+                           "hold H-VA-FAULT; this row cannot pass until the lead rules"]
                if k not in cap3])
     mixed = [k for k in ["≤ 17 VA", "5.1 VA", "Fail: settling"] if k in cap.split("**Stop")[0].split("| **Pass (normal):**")[-1]]
     check("6t bench v9.0 P-CAP4-R (normal only: ≤ 19 ms settling, 16 / 3.25 VA, own stop 17 / 3.4) and P-CAP3-R (UI-branch faults: 17 / 5.1 VA, "
@@ -582,13 +590,44 @@ def run_checks(T):
     miss = ([k for k in ["**plus a dye-black, carbon-free PC coupon set**", "tried before any natural or white insert",
                          "not an approved fallback and needs a lead decision"] if k not in p1]
             + [k for k in ["T7 side approach along the wall 0.5 m out", "T8 pet-height trajectory", "T7 and T8 are reported, with no pass limit"] if k not in p2]
-            + [k for k in ["**Bevel coupon (Q-ID-R1):**", "1.2 mm bottom bevel"] if k not in p1]
-            + [k for k in ["**Path N (nominal acceptance):**", "**Path F (ruled wake-rule fallback, H-CR3-ISO; only after a Path N (a) or (b) miss):**",
+            + [k for k in ["**Bevel coupon (Q-ID-R1):**", "1.2 mm bottom bevel", "**E/H axis cut (apply r3;", "differ by ≥ 6° [E]",
+                           "the axis stays [verify] and goes to the lead"] if k not in p1]
+            + [k for k in ["**Path N (nominal acceptance):**", "**Path F (ruled wake-rule fallback, H-CR3-ISO):** **Path F entry (apply r3):**",
                            "**recorded on the issue as a miss**", "Path F does not re-score (a)", "**0 rear or through-wall screen wakes**",
-                           "front WAKE ≥ 48/50 within **0.8 s** (approach) or 2.0 s (dwell)", "PRESENCE through the wall stays allowed",
+                           "front WAKE ≥ 48/50 within **0.5 s + T_c (≤ 0.8 s)** (approach) or 2.0 s (dwell)", "PRESENCE through the wall stays allowed",
+                           "**T_c ≤ 0.30 s**", "adds no latency",
                            "rear wake is never accepted", "No front-only claim before Path N or Path F passes"] if k not in p2])
     check("6t bench v9.0 UX additions (#8 7678734022): P-RAD1 dye-black carbon-free coupon first; P-RAD2 informative T7 side approach and T8 pet height",
-          p1 and p2 and not miss and p1 == row("cr3doc", "| P-RAD1 |") and p2 == row("cr3doc", "| P-RAD2 |"), f"missing {miss}")    # fallback D: priced in all variants, not buildable; revival held until reviewed
+          p1 and p2 and not miss and p1 == row("cr3doc", "| P-RAD1 |") and p2 == row("cr3doc", "| P-RAD2 |"), f"missing {miss}")
+    # apply r3 (#8 7679269420) and Q-R15 (#8 7679422389)
+    ent = re.compile(r"\*\*Path F entry \(apply r3\):\*\*.*?goes to the lead\.")
+    ents = {nm: (ent.search(t) or [None])[0] for nm, t in (("bench P-RAD2", p2), ("contract H-CR3-ISO", reg.get("**H-CR3-ISO**", "")),
+                                                          ("parts H-CR3-ISO", row("parts", "| **H-CR3-ISO** |")))}
+    check("6u Path F entry text identical in bench P-RAD2 and both H-CR3-ISO copies ((b)-only miss enters Path F)",
+          all(ents.values()) and len(set(ents.values())) == 1 and "a (b)-only miss with (a) met included" in (ents["bench P-RAD2"] or ""),
+          f"{ {k: (v or '')[-60:] for k, v in ents.items()} }")
+    absx = [nm for nm, t in (("contract", C), ("cr3doc", "\n".join(T["cr3doc"]))) if re.search(r"is a coverage exception|coverage exception (?:that rides|on P-RAD2)", t)]
+    vf = "[verify: Acconeer, or the P-RAD1 E/H cut]"
+    check("6u ABS-P: no coverage exception (Q-R14) in contract B17 and CR-3 §2.3/§2.4; 53° E-plane stays [verify] in both",
+          not absx and "**no coverage exception**" in b6 and "**No coverage exception**" in row("cr3doc", "| **ABS-P** (required)")
+          and "**no coverage exception**" in row("cr3doc", "| ABS-P |") and vf in b6 and vf in row("cr3doc", "| A121 centre |"), f"exception text in {absx}")
+    rv = [k for k in ["**FW-RADAR-VA sequences (apply r3).**", "| RAD-VA1 wake, ACK in time |", "| RAD-VA2 wake, ACK missed |",
+                      "| RAD-VA3 companion reset, panel on |", "| RAD-VA4 recovery and commanded reboot, panel on |", "| RAD-VA5 going dark |",
+                      "panel up ≤ 51 ms after the request", "companion returns in IDLE"] if k not in b90]
+    check("6u bench v9.0 RAD-VA1…VA5 (FW-RADAR-VA through missed ACK, companion reset, recovery, commanded reboot, going dark)", not rv, f"missing {rv}")
+    lc = row("contract", "| **Line cap (operative, L1–L3)** |")
+    fv = (["5.712 VA from 1 s (was 4.996)", "hold H-VA-FAULT"], lc), (["**Single fault from 1 s is not closed (apply r3, hold H-VA-FAULT).**", "0.612 VA predates"], "\n".join(T["cr3doc"])), \
+         (["**5.712 VA > 5.1 (not met; hold H-VA-FAULT, §18.11)**", "| Fault | from 1 s | **5.712 (r3; exceeds, H-VA-FAULT)** | 5.1 |"], "\n".join(T["parts"]))
+    miss = [k for keys, t in fv for k in keys if k not in t]
+    stale = ([k for k in ["**5.003 VA ≤ 5.1**", "(4.90 VA modelled). The"] if k in "\n".join(T["buffer"])]
+             + [k for k in ["| **5.003 ≤ 5.1** |", "| Fault | from 1 s | 4.996 |", "| TPS2553 | G: 5.003 VA |"] if k in "\n".join(T["parts"])]
+             + [k for k in ["(4.996), ≤ 17 VA", "0.079 VA (was 0.104"] if k in C + "\n".join(T["cr3doc"])])
+    check("6u single-fault VA corrected (continuous RX): 5.712 VA from 1 s reported as not met under H-VA-FAULT; no live 4.996 / 5.003 claim",
+          not miss and not stale, f"missing {miss}; stale {stale}")
+    f5 = [l for l in T["contract"] if l.startswith("| F5 |") or l.startswith("| Back, general (F5) |")]
+    old = [m.group(0) for m in re.finditer(r"[^\n]{0,6}\(±38, −37\)", C) if "was " not in m.group(0)]
+    check("6u Q-R15 anchors at (±41.5, −37) in both F5 rows; no live (±38, −37)",
+          len(f5) == 2 and all("(±41.5, −37)" in l for l in f5) and not old and "#8 7679422389" in f5[1], f"f5 {len(f5)}; old {old}")
     p316 = "\n".join(section(T["parts"], r"^### 31\.6 ", r"^##+ "))
     d39 = row("parts", "| 39 | **RADAR_EN** (v0.9 D fallback policy")
     rd3 = next((l for l in bom if l.startswith("RD3,U112,")), "")
@@ -682,7 +721,8 @@ def run_checks(T):
     names = ("CR3-DARK-MW", "CR3-AWAKE-MW", "CR3-TAB-MW", "CR3-PEAK-W", "CR3-HOLDOFF-S", "CR3-ACFAIL-MJ", "CR3-LR-DB",
              "CR3-FB-DB", "CR3-FB-NOWALL-DB", "CR3-D1-MM", "CR3-DELTA", "CR3-BASE", "CR3-XFER-MS", "CR3-VMODE-V",
              "CR3-CBULK-MIN-UF", "CR3-HOLDOFF-MAX-S", "CR3-ACK-S", "CR3-VMODE-BENCH-V",
-             "CR3-TRIG", "CR3-RECOVERY", "CR3-VA-AWAKE", "CR3-VA-DARK", "CR3-VA-OVERLAP", "CR3-VA-OK")
+             "CR3-TRIG", "CR3-RECOVERY", "CR3-VA-AWAKE", "CR3-VA-DARK", "CR3-VA-OVERLAP", "CR3-VA-OK",
+             "CR3-VA-FAULT-OK", "CR3-VA-FAULT-SHORT")
     kv = {k: key(k) for k in names}
     nokey = [k for k, v in kv.items() if v is None]
     check("6s CR-3 cr3_radar.out.md summary keys present", not nokey, f"missing {nokey}")
@@ -773,8 +813,9 @@ def run_checks(T):
                   and vbench < vpf and vbench <= vm and hb >= 1.0)
         base_ok = kv["CR3-BASE"] == "1020.86 / 603.19 / 394.03 / 295.39"
         vaa, vad, vao = ([float(x) for x in kv[k].split(" / ")] for k in ("CR3-VA-AWAKE", "CR3-VA-DARK", "CR3-VA-OVERLAP"))
-        va_ok = (kv["CR3-VA-OK"] == "PASS" and vaa[0] <= 3.25 and vad[0] <= 3.25 and vaa[1] <= 5.1 and vad[1] <= 5.1
-                 and (vao[0] > 3.25 or vao[1] > 5.1))
+        va_ok = (kv["CR3-VA-OK"] == "PASS" and vaa[0] <= 3.25 and vad[0] <= 3.25 and (vao[0] > 3.25 or vao[1] > 5.1)
+                 and kv["CR3-VA-FAULT-OK"] == ("PASS" if max(vaa[1], vad[1]) <= 5.1 else "FAIL")
+                 and abs(float(kv["CR3-VA-FAULT-SHORT"]) - round(max(vaa[1], vad[1]) - 5.1, 3)) < 0.002)
         ok = (abs(float(kv["CR3-LR-DB"]) - lr) < 0.06 and abs(float(kv["CR3-FB-NOWALL-DB"]) - nowall) < 0.06
               and abs(float(kv["CR3-FB-DB"]) - (nowall - 9.8)) < 0.06
               and abs(float(ac[0]) - efw) < 0.01 and abs(float(ac[1]) - ehw) < 0.01
@@ -802,7 +843,8 @@ def run_checks(T):
           "**10 kΩ pull-down**", "**DU8 clearing SHED makes no edge.**", "**RADAR_WAKE latch.**", "holds it **≥ 40 ms**",
           "centred at (+31, −45.1 ± 0.1)", "**E-plane is vertical**", "**W1F is accepted**",
           "**Gate H-RAD-REG:** before **any** RF operation", "**Owner sign-off (Stefan's decision, #8 7678969413).**",
-          "the team does no\n  regulatory analysis", "| FW-RADAR-VA | The panel/UI load and the DARK radar schedule never overlap",
+          "the team does no\n  regulatory analysis", "| FW-RADAR-VA | **Invariant (apply r3):**", "**fresh AWAKE-applied ACK**", "**T_VA_ACK 50 ms** [E]",
+          "**Companion safe start:**", "boots in **IDLE**", "wait ≥ **20 ms** [E]", "RAD-VA1…VA5", "is offered to the lead, not applied",
           "**decided (#8 7678969413):** pets count as presence, no pet classification",
           "| FW-RADAR-REG | RADAR_EN compiled out until H-RAD-REG closes", "| FW-RADAR-ACF | RADAR_EN low ≤ 22 ms after AC_FAIL",
           "**live P-PIR1 row** (line 30, consistency key bench88)", "**D fallback policy:**",
@@ -985,7 +1027,7 @@ def main():
          plant(plant(T, "contract", "| **H-RAD** |", "≤ 5.1 VA from 1 s**", "≤ 5.5 VA from 1 s**"), "parts", "| **H-RAD** |", "≤ 5.1 VA from 1 s**", "≤ 5.5 VA from 1 s**")),
         ("CR-3 r2: P-RAD2 Path F accepts a rear wake", plant(T, "bench90", "| P-RAD2 |", "**0 rear or through-wall screen wakes**", "≤ 1 rear screen wake")),
         ("CR-3 r2: P-RAD2 Path F re-scores the dB miss", plant(T, "bench90", "| P-RAD2 |", "Path F does not re-score (a)", "Path F re-scores (a)")),
-        ("CR-3 r2: P-RAD2 Path F front 2.0 s approach", plant(T, "bench90", "| P-RAD2 |", "within **0.8 s** (approach)", "within **2.0 s** (approach)")),
+        ("CR-3 r2: P-RAD2 Path F front 2.0 s approach", plant(T, "bench90", "| P-RAD2 |", "within **0.5 s + T_c (≤ 0.8 s)** (approach)", "within **2.0 s** (approach)")),
         ("CR-3 r2: cr3doc P-RAD2 row differs from the bench", plant(T, "cr3doc", "| P-RAD2 |", "**Path F (ruled", "**Path F (")),
         ("CR-3 r2: H-CR3-ISO Path F missing (both copies)",
          plant(plant(T, "contract", "| **H-CR3-ISO** |", "**Path F.**", ""), "parts", "| **H-CR3-ISO** |", "**Path F.**", "")),
@@ -996,12 +1038,30 @@ def main():
         ("CR-3 r2: H-RAD-REG not an owner sign-off (both copies)",
          plant(plant(T, "contract", "| **H-RAD-REG** |", "**Owner sign-off (Stefan) before first RF operation of own boards**", "**FCC/ISED gate**"), "parts", "| **H-RAD-REG** |", "**Owner sign-off (Stefan) before first RF operation of own boards**", "**FCC/ISED gate**")),
         ("CR-3 r2: P-RAD1 bevel coupon dropped", plant(T, "bench90", "| P-RAD1 |", "**Bevel coupon (Q-ID-R1):**", "")),
-        ("CR-3 r2: contract radar row VA DARK edited", plant(T, "contract", "| **Radar island (v0.9, CR-3)** |", "DARK 3.171 / 4.975 VA", "DARK 3.171 / 4.875 VA")),
+        ("CR-3 r2: contract radar row VA DARK edited", plant(T, "contract", "| **Radar island (v0.9, CR-3)** |", "DARK 3.171 / 5.691 VA", "DARK 3.171 / 4.975 VA")),
         ("CR-3 r2: A121 package axes swapped in the contract", plant(T, "contract", "| Radar tab B17 (v0.9, CR-3) |",
                                                                      "**package 5.20 (X, columns 1–10, Rx–Tx) ∥ x, 5.50 (Y, rows A–K) ∥ y**",
                                                                      "**package 5.50 (Y, rows A–K) ∥ x, 5.20 (X, columns 1–10, Rx–Tx) ∥ y**")),
         ("CR-3 r2: A121 body extent edited in the CR-3 record", plant(T, "cr3doc", "| A121 package |", "x +28.40 … +33.60", "x +28.25 … +33.75")),
         ("CR-3 r2: FW-RADAR-VA dropped from the record", plant(T, "cr3doc", "| FW-RADAR-VA |", "| FW-RADAR-VA |", "| FW-RADAR-XX |")),
+        ("CR-3 r3: Path F entry drops the (b)-only case in the parts copy", plant(T, "parts", "| **H-CR3-ISO** |", " (a (b)-only miss with (a) met included)", "")),
+        ("CR-3 r3: ABS-P coverage exception restored in the contract", plant(T, "contract", "| Radar tab B17 (v0.9, CR-3) |",
+                                                                              "(**no coverage exception**, lead ruling Q-R14, #8 7679236047: a notch or relief that would intrude is moved or removed)",
+                                                                              "(a cut into it is a coverage exception on P-RAD2, lead ruling)")),
+        ("CR-3 r3: E-plane [verify] dropped from the CR-3 record", plant(T, "cr3doc", "| A121 centre |", " [verify: Acconeer, or the P-RAD1 E/H cut]", "")),
+        ("CR-3 r3: P-RAD1 E/H cut dropped (bench)", plant(T, "bench90", "| P-RAD1 |", "**E/H axis cut (apply r3;", "**Axis note (")),
+        ("CR-3 r3: contract line cap back to 4.996 VA", plant(T, "contract", "| **Line cap (operative, L1–L3)** |", "gives 5.712 VA from 1 s (was 4.996)", "gives 4.996 VA from 1 s")),
+        ("CR-3 r3: energy-buffer 5.003 VA claim live again", plant(T, "buffer", "| #6-2 single fault |", "~~5.003 VA ≤ 5.1~~ **superseded", "**5.003 VA ≤ 5.1** **superseded")),
+        ("CR-3 r3: H-VA-FAULT dropped from the contract register", plant(T, "contract", "| **H-VA-FAULT** |", "| **H-VA-FAULT** |", "| **H-VAF** |")),
+        ("CR-3 r3: H-VA-FAULT claims closed (both copies)",
+         plant(plant(T, "contract", "| **H-VA-FAULT** |", "No enforceable exclusion exists", "closed by exclusion; no enforceable exclusion exists"),
+               "parts", "| **H-VA-FAULT** |", "No enforceable exclusion exists", "closed by exclusion; no enforceable exclusion exists")),
+        ("CR-3 r3: FW-RADAR-VA companion safe start dropped", plant(T, "cr3doc", "| FW-RADAR-VA |", "**Companion safe start:**", "**Companion start:**")),
+        ("CR-3 r3: bench RAD-VA2 row dropped", plant(T, "bench90", "| RAD-VA2 wake, ACK missed |", "| RAD-VA2 wake, ACK missed |", "| RAD-VAx |")),
+        ("CR-3 r3: P-CAP3-R loses the H-VA-FAULT note", plant(T, "bench90", "| **P-CAP3-R radar running, single fault** |", "hold H-VA-FAULT; this row cannot pass until the lead rules", "passes")),
+        ("CR-3 r3 Q-R15: contract §7 anchors back at (±38, −37)", plant(T, "contract", "| Back, general (F5) |", "the anchors (±41.5, −37)**", "the anchors (±38, −37)**")),
+        ("CR-3 r3 Q-R15: contract F5 table anchors back at (±38, −37)", plant(T, "contract", "| F5 |", "**(±41.5, −37)** (anchors", "**(±38, −37)** (anchors")),
+        ("CR-3 r3: cr3 out fault reported PASS at 5.737", plant(T, "cr3", "- CR3-VA-FAULT-OK", "FAIL", "PASS")),
         ("CR-3 r1: CR-3 record Q-R11 back to required at apply", plant(T, "cr3doc", "| **Q-R11** (lead)", "**ruled (#8 7677786378):** Gate 2b schematic item", "open; required at apply")),
         ("CR-3 r1: BOM MISC31 alternate back to MMI", plant(T, "bom", "RD9,MISC31", "none approved: V-0 required", "Eccosorb MMI (UL 94 V-1)")),
         ("CR-3 r1: parts §7 PIR cost row live", plant(T, "parts", "| 5.83 | PIR", "PIR (history; superseded by CR-3, no PIR in any variant; radar cost in §31.2)", "PIR")),

@@ -17,7 +17,7 @@ Rail terms: cap set point max 1.300 W; REST_MAX 0.855 W; 21 dBm burst rail 1.369
 | D: B10 + TPS2553 enable inrush (I_OS max for 3 ms) coincident with a burst | 2.768 | 2.921 | 3.003 | 3.059 | 3.145 | 3.217 | **3.217** | 3.220 | 3.0 | **NO** |
 | E: Boot/prejoin: branch off, CHG_INH, RX on, 10 ms TX per 200 ms | 2.252 | 2.395 | 2.473 | 2.523 | 2.599 | 2.662 | **2.662** | 2.663 | 3.0 | yes |
 | E2: E with the hold-up recharge released (cell below ready) | 2.585 | 2.735 | 2.817 | 2.871 | 2.953 | 3.022 | **3.022** | 3.025 | 3.0 | **NO** |
-| G: Single fault: Q90 short / loop open, branch at I_OS max, + B10 bursts | 4.639 | 4.689 | 4.744 | 4.804 | 4.909 | 5.003 | **5.003** | 5.010 | 5.1 | yes |
+| G: Single fault: Q90 short / loop open, branch at I_OS max, + B10 bursts | 5.502 | 5.422 | 5.450 | 5.506 | 5.614 | 5.714 | **5.714** | 5.888 | 5.1 | **NO** |
 
 Lowest bus in B10/BRX at 17.5 VAC (4.0 ohm, fuse 0): 16.10 V (P1(g) uses the fuse at its bound, section 4).
 
@@ -107,8 +107,8 @@ P1(g) restated (lead #3 7634817587): bus valley >= PF max 13.91 + 0.4 = **14.31 
 | cap, steady | bound 5.20 | 16.53 | +2.22 | 16.61 | +1.67 |
 | cap + 5 % TX (B10) | typ 0.84 | 15.83 | +1.52 | 16.34 | +1.40 |
 | cap + 5 % TX (B10) | bound 5.20 | 14.44 | +0.13 | 16.38 | +1.44 |
-| single fault + bursts (G) [not a legal state: informational; PF/PFB trip to hold-up] | typ 0.84 | 10.90 | -3.41 | 15.63 | +0.69 |
-| single fault + bursts (G) [not a legal state: informational; PF/PFB trip to hold-up] | bound 5.20 | 6.74 | -7.57 | 15.37 | +0.43 |
+| single fault + bursts (G) [not a legal state: informational; PF/PFB trip to hold-up] | typ 0.84 | 10.08 | -4.23 | 15.46 | +0.52 |
+| single fault + bursts (G) [not a legal state: informational; PF/PFB trip to hold-up] | bound 5.20 | 4.87 | -9.44 | 14.69 | -0.25 |
 
 ### 4b. Abrupt sag 24 VAC (0.5 ohm) -> 17.5 VAC (4.0 ohm) with the shed at the V_LL band bottom
 

@@ -81,13 +81,13 @@ Replica: filtered R_S power P_rep = LPF(i_RS^2 x R_S), first order, tau 10 s (se
 | Supply | Mode | Worst replica peak W | Worst first-second R_S energy J | Replica at 40 s W | Margin to trip min |
 |---|---|---|---|---|---|
 | 17.5 VAC | normal | 0.216 | 0.29 | 0.215 | +0.784 W |
-| 17.5 VAC | in-scope UI fault (TPS2553 I_OS) | 0.659 | 0.76 | 0.658 | +0.341 W |
+| 17.5 VAC | in-scope UI fault (TPS2553 I_OS) | 0.952 | 1.05 | 0.951 | +0.048 W |
 | 24.0 VAC | normal | 0.127 | 0.29 | 0.126 | +0.873 W |
-| 24.0 VAC | in-scope UI fault (TPS2553 I_OS) | 0.329 | 0.51 | 0.328 | +0.671 W |
+| 24.0 VAC | in-scope UI fault (TPS2553 I_OS) | 0.433 | 0.62 | 0.433 | +0.567 W |
 | 33.0 VAC | normal | 0.076 | 0.38 | 0.076 | +0.924 W |
-| 33.0 VAC | in-scope UI fault (TPS2553 I_OS) | 0.191 | 0.51 | 0.191 | +0.809 W |
+| 33.0 VAC | in-scope UI fault (TPS2553 I_OS) | 0.249 | 0.57 | 0.249 | +0.751 W |
 
-Worst normal 0.216 W, worst in-scope fault 0.659 W, against trip min 1.0 W.
+Worst normal 0.216 W, worst in-scope fault 0.952 W, against trip min 1.0 W.
 
 ### 3b. Partial faults: time to trip and R_S energy (trip at the band top, worst)
 

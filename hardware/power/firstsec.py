@@ -40,7 +40,10 @@ def load_factory(pcap, ev, mode):
         x = (t - ev) % 0.2
         p = peak if x < 0.010 else base
         if ev + 0.25 <= t < ev + 0.253: p += W.P_OS
-        if mode == "fault": p = max(p, W.REST_MAX - W.TXAVG + W.P_OS + (W.TXB - W.TXAVG if x < 0.010 else 0))
+        # Fault (CR-3 r3 fix, reviewer #8 7679269420): branch at I_OS max on top of the non-throttled rest with
+        # the TX average replaced by continuous RX between bursts and by the 21 dBm burst during bursts (the
+        # pre-r3 line omitted RX and subtracted TXAVG twice in the burst).
+        if mode == "fault": p = max(p, W.REST_MAX - W.TXAVG + W.P_OS + (W.TXB if x < 0.010 else W.RX))
         return p
     return f
 

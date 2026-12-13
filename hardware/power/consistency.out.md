@@ -4,7 +4,7 @@ Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tabl
 
 | # | Check | Result | Detail |
 |---|---|---|---|
-| 1 | 1a register keys equal (contract §12a vs parts §18.11) | PASS | 30 rows |
+| 1 | 1a register keys equal (contract §12a vs parts §18.11) | PASS | 31 rows |
 | 2 | 1b register rows byte-identical | PASS | differing: [] |
 | 3 | 1c register contains H-RS | PASS |  |
 | 4 | 1c register contains H-RS-ST | PASS |  |
@@ -203,58 +203,64 @@ Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tabl
 | 197 | 6t contract §12a H-RAD closure matches the lead ruling | PASS | missing []; forbidden [] |
 | 198 | 6t contract §12a H-RAD-REG closure matches the lead ruling | PASS | missing []; forbidden [] |
 | 199 | 6t contract §12a H-CR3-ISO closure matches the lead ruling | PASS | missing []; forbidden [] |
-| 200 | 6t contract §12a H-CR3-FS closure matches the lead ruling | PASS | missing []; forbidden [] |
-| 201 | 6t contract §12a H-CR3-ABS closure matches the lead ruling | PASS | missing []; forbidden [] |
-| 202 | 6t CR-3 record Q-R10/11/12 marked ruled (#8 7677786378); no 'required at apply' | PASS | {'Q-R10': ' m and/or approach + dwell), no hardware change; H-CR3-ISO /', 'Q-R11': '*ruled (#8 7677786378):** Gate 2b schematic item; H-CR3-FS /', 'Q-R12': 'rgument; UL, price and ordering code at Gate 2b; H-CR3-ABS /'} |
-| 203 | 6t bench v9.0 P-CAP4-R (normal only: ≤ 19 ms settling, 16 / 3.25 VA, own stop 17 / 3.4) and P-CAP3-R (UI-branch faults: 17 / 5.1 VA, own stop) are separate rows; H-RAD needs both | PASS | missing []; fault limit in normal pass [] |
-| 204 | 6t A121 package datum: 5.20 along x, 5.50 along y, body extents = centre ± (2.60, 2.75), ABS-P stack and coverage (contract §6 B17 = CR-3 §2.4) | PASS | missing []; swapped 0; ext x +28.40 … +33.60, y −42.35 … −47.85 |
-| 205 | 6t no non-V-0 absorber alternate (MMI) in the BOM or parts §31 | PASS | [] |
-| 206 | 6t no live PIR in parts (outside the head and §28–§30) (each mention marked history/superseded/CR-3) | PASS |  |
-| 207 | 6t no live PIR in energy-buffer (outside §9) (each mention marked history/superseded/CR-3) | PASS |  |
-| 208 | 6t no live PIR in ux-direction §3.3 (each mention marked history/superseded/CR-3) | PASS |  |
-| 209 | 6t bench v9.0 UX additions (#8 7678734022): P-RAD1 dye-black carbon-free coupon first; P-RAD2 informative T7 side approach and T8 pet height | PASS | missing [] |
-| 210 | 6t fallback D: radar rows priced in all variants, D not buildable, revival held until supply/off-path/power review | PASS |  |
-| 211 | 6e PFB band / CH0 dead-band values in contract §11a | PASS | missing [] |
-| 212 | 6e PFB band / CH0 dead-band values in contract HU12 | PASS | missing [] |
-| 213 | 6e PFB band / CH0 dead-band values in power R20 | PASS | missing [] |
-| 214 | 6e PFB band / CH0 dead-band values in bench P-PFB (h) | PASS | missing [] |
-| 215 | 6e PFB band / CH0 dead-band values in parts §21 | PASS | missing [] |
-| 216 | 6e PFB band / CH0 dead-band values in model round5.out.md | PASS | missing [] |
-| 217 | 6f dead band = PFB band ± E_VAC (model arithmetic) | PASS | PFB band 8.37-9.78 V widened by E_VAC 0.53 V / dead band on the measured V_AC_pk: 7.84-10.31 V |
-| 218 | 6c CH1 arithmetic V_LL band top + E_VBUS = CC_V_BUS_ABOVE_LL | PASS | CC_V_BUS_ABOVE_LL = 16.62 + 0.23 = 16.85 V |
-| 219 | 6d CH1 budget terms sum to the stated linear sum and E_VBUS | PASS | sum 229.4 mV over 12 terms vs 230 |
-| 220 | 6q CR-1 CC_V_BUS_REARM single value, at or above the cr1 proven minimum, cr1 PASS | PASS | cr1 minimum 16.8610; stated ['16.90'] |
-| 221 | 6q CR-1 DU8 restated on CH1 with the LL_SHED read-back | PASS | missing [] |
-| 222 | 6q CR-1 retry path: 373 ms / 17 scoped to clean recovery, N_R = 1 retry bound 713 ms (cr1), persistent shed | PASS | cr1 ('1', '340', '713', '0.0861'); missing [] |
-| 223 | 6r CR-1 fail-dark status + deadline T_BL_MAX = 800 ms (not extended by restarts), worst 816 ms / 0.0986 J, hang 0.2223 J (cr1), stalled and missed-poll cases in P-QB4 | PASS | cr1 ('800', '816', '0.0986', '7.9') ('16', '1840', '0.2223', '5.6'); missing [] |
-| 224 | 6q CR-2 HU5 validity, HU13 (e) LL_SHED → XC_BLOCKED_INH, HU14 recovery | PASS | missing {} |
-| 225 | 6q contract header v0.9 (from v0.8m) with the CR-1 and CR-2 changelog kept | PASS |  |
-| 226 | 6s CR-3 cr3_radar.out.md summary keys present | PASS | missing [] |
-| 227 | 6s CR-3 doc power, tab, peak, hold-off, AC-fail, L_R, front/back (wall and no wall), d1 and cost values equal cr3_radar.out.md | PASS | out keys {'CR3-DARK-MW': '17.18', 'CR3-AWAKE-MW': '2.96', 'CR3-TAB-MW': '8.57', 'CR3-PEAK-W': '0.311', 'CR3-HOLDOFF-S': '1.24', 'CR3-ACFAIL-MJ': '7.18 / 19.90', 'CR3-LR-DB': '4.9', 'CR3-FB-DB': '27.1', 'CR3-FB-NOWALL-DB': '36.9', 'CR3-D1-MM': '7.90 (7.34-8.43)', 'CR3-DELTA': '+27.61 / +13.81 / +6.21 / +6.35', 'CR3-BASE': '1020.86 / 603.19 / 394.03 / 295.39', 'CR3-XFER-MS': '3.49', 'CR3-VMODE-V': '12.83', 'CR3-CBULK-MIN-UF': '73', 'CR3-HOLDOFF-MAX-S': '4.75', 'CR3-ACK-S': '5.00', 'CR3-VMODE-BENCH-V': '12.69', 'CR3-TRIG': 'PF 0.10 ms / 12.83 V; LOWPK 22.08 ms / 15.25 V; PFB 63.00 ms / 18.63 V', 'CR3-RECOVERY': 'low 10 ms, deadline 5.00 s, max 3 per rolling hour', 'CR3-VA-AWAKE': '3.174 / 5.021', 'CR3-VA-DARK': '3.171 / 4.975', 'CR3-VA-OVERLAP': '3.649 / 5.591', 'CR3-VA-OK': 'PASS'}; doc missing [] |
-| 228 | 6s CR-3 per-trigger transfer limits (PF / LOWPK / PFB) and the bounded radar recovery in the doc equal cr3_radar.out.md (CR3-TRIG, CR3-RECOVERY); PF row = CR3-VMODE-V; recovery low ≥ 10 ms, ≤ 3 per hour | PASS | trig {'PF': ('0.10', '12.83'), 'LOWPK': ('22.08', '15.25'), 'PFB': ('63.00', '18.63')}; recovery low 10 ms, deadline 5.00 s, max 3 per rolling hour; doc missing [] |
-| 229 | 6s CR-3 recomputed: worst-phase slab L_R (t 1.43–1.53, εr 2.7–3.0, tanδ ≤ 0.03, 57–64 GHz), F/B = 40 log10(1.5/0.4) + L_R + 3 + 6 (− 9.8 wall), AC fail 88 mA × 3.533 V × 23.08 / 64 ms, Q-R9 transfer headroom at the latest PF (4.857 W, 264 µF, 6.0 V floor) ≥ 1.0 ms and C_bulk min, TPS3808 hold-off ≥ 1 s, line VA per screen state (firstsec model) ≤ 3.25 / 5.1 with the overlap row illegal, tab ≤ 10 mW, AWAKE ≤ 5.2 mW, cost baseline = frozen totals, ACK deadline = max hold-off + 0.20 s companion + 0.05 s poll, bench V_bus at MODE = 220 µF model − 0.10 V (< PF trip, headroom ≥ 1 ms) | PASS | recomputed L_R 4.9, no-wall 36.86, ACF 7.18/19.90 mJ, headroom 3.49 ms, V_MODE 12.83 V, C_min 73.5 uF, hold-off 1.237–4.750 s, ACK 5.000 s, bench V_MODE 12.69 V (headroom 2.83 ms at 220 uF), VA [3.174, 5.021]/[3.171, 4.975]/[3.649, 5.591], base_ok True; out {'CR3-DARK-MW': '17.18', 'CR3-AWAKE-MW': '2.96', 'CR3-TAB-MW': '8.57', 'CR3-PEAK-W': '0.311', 'CR3-HOLDOFF-S': '1.24', 'CR3-ACFAIL-MJ': '7.18 / 19.90', 'CR3-LR-DB': '4.9', 'CR3-FB-DB': '27.1', 'CR3-FB-NOWALL-DB': '36.9', 'CR3-D1-MM': '7.90 (7.34-8.43)', 'CR3-DELTA': '+27.61 / +13.81 / +6.21 / +6.35', 'CR3-BASE': '1020.86 / 603.19 / 394.03 / 295.39', 'CR3-XFER-MS': '3.49', 'CR3-VMODE-V': '12.83', 'CR3-CBULK-MIN-UF': '73', 'CR3-HOLDOFF-MAX-S': '4.75', 'CR3-ACK-S': '5.00', 'CR3-VMODE-BENCH-V': '12.69', 'CR3-TRIG': 'PF 0.10 ms / 12.83 V; LOWPK 22.08 ms / 15.25 V; PFB 63.00 ms / 18.63 V', 'CR3-RECOVERY': 'low 10 ms, deadline 5.00 s, max 3 per rolling hour', 'CR3-VA-AWAKE': '3.174 / 5.021', 'CR3-VA-DARK': '3.171 / 4.975', 'CR3-VA-OVERLAP': '3.649 / 5.591', 'CR3-VA-OK': 'PASS'} |
-| 230 | 6s CR-3 GPIO56 → RADAR_EN, 165 bit 7 → RADAR_WAKE, spare GPIO 0, companion 0x52, new ref-des U110+ (no reuse of U100–U106, Y100, MISC20/21) | PASS | missing []; reused [] |
-| 231 | 6s CR-3 hardware hold-off, enable latch cleared by BRANCH_ON (no re-arm on DU8 clear), WAKE latch, A121 rotation and centre, W1F ruling, H-RAD-REG before any RF operation, firmware drop not credited, live P-PIR1 and D fallback in the touch list, F-RAD vs P-RAD, QB4-R2/R3 stuck-high cases, BUF5-R1…R4, Q-R9 closed | PASS | missing []; superseded text (level enable, 50 ms ACK, brownout clear, PF-at-MODE) [] |
-| 232 | 6s CR-3 radar-only scope (no PIR fallback), two-output rule, Stefan's clarification, L5 off, DU6 nominal 0 J, no front-only claim before P-RAD2 | PASS | missing []; live PIR fallback [] |
-| 233 | 7 no live withdrawn values in contract | PASS |  |
-| 234 | 7 no live withdrawn values in power | PASS |  |
-| 235 | 7 no live withdrawn values in bench | PASS |  |
-| 236 | 7 no live withdrawn values in buffer | PASS |  |
-| 237 | 7 no live withdrawn values in parts §18.11 | PASS |  |
-| 238 | 7 no live withdrawn values in parts §20 | PASS |  |
-| 239 | 7 no live withdrawn values in parts §21 | PASS |  |
-| 240 | 7 no live withdrawn values in parts §22 | PASS |  |
-| 241 | 7 no live withdrawn values in parts §23 | PASS |  |
-| 242 | 7 no live withdrawn values in parts §24 | PASS |  |
-| 243 | 7 no live withdrawn values in parts §25 | PASS |  |
-| 244 | 7 no live withdrawn values in parts §26 | PASS |  |
-| 245 | 7 no live withdrawn values in parts §27 | PASS |  |
-| 246 | 7 no live withdrawn values in parts §28 | PASS |  |
-| 247 | 7 no live withdrawn values in parts §29 | PASS |  |
-| 248 | 7 no live withdrawn values in parts §30 | PASS |  |
-| 249 | 7 no live withdrawn values in bom | PASS |  |
+| 200 | 6t contract §12a H-VA-FAULT closure matches the lead ruling | PASS | missing []; forbidden [] |
+| 201 | 6t contract §12a H-CR3-FS closure matches the lead ruling | PASS | missing []; forbidden [] |
+| 202 | 6t contract §12a H-CR3-ABS closure matches the lead ruling | PASS | missing []; forbidden [] |
+| 203 | 6t CR-3 record Q-R10/11/12 marked ruled (#8 7677786378); no 'required at apply' | PASS | {'Q-R10': ' m and/or approach + dwell), no hardware change; H-CR3-ISO /', 'Q-R11': '*ruled (#8 7677786378):** Gate 2b schematic item; H-CR3-FS /', 'Q-R12': 'rgument; UL, price and ordering code at Gate 2b; H-CR3-ABS /'} |
+| 204 | 6t bench v9.0 P-CAP4-R (normal only: ≤ 19 ms settling, 16 / 3.25 VA, own stop 17 / 3.4) and P-CAP3-R (UI-branch faults: 17 / 5.1 VA, own stop) are separate rows; H-RAD needs both | PASS | missing []; fault limit in normal pass [] |
+| 205 | 6t A121 package datum: 5.20 along x, 5.50 along y, body extents = centre ± (2.60, 2.75), ABS-P stack and coverage (contract §6 B17 = CR-3 §2.4) | PASS | missing []; swapped 0; ext x +28.40 … +33.60, y −42.35 … −47.85 |
+| 206 | 6t no non-V-0 absorber alternate (MMI) in the BOM or parts §31 | PASS | [] |
+| 207 | 6t no live PIR in parts (outside the head and §28–§30) (each mention marked history/superseded/CR-3) | PASS |  |
+| 208 | 6t no live PIR in energy-buffer (outside §9) (each mention marked history/superseded/CR-3) | PASS |  |
+| 209 | 6t no live PIR in ux-direction §3.3 (each mention marked history/superseded/CR-3) | PASS |  |
+| 210 | 6t bench v9.0 UX additions (#8 7678734022): P-RAD1 dye-black carbon-free coupon first; P-RAD2 informative T7 side approach and T8 pet height | PASS | missing [] |
+| 211 | 6u Path F entry text identical in bench P-RAD2 and both H-CR3-ISO copies ((b)-only miss enters Path F) | PASS | {'bench P-RAD2': 'does not enter Path F: it fails P-RAD2 and goes to the lead.', 'contract H-CR3-ISO': 'does not enter Path F: it fails P-RAD2 and goes to the lead.', 'parts H-CR3-ISO': 'does not enter Path F: it fails P-RAD2 and goes to the lead.'} |
+| 212 | 6u ABS-P: no coverage exception (Q-R14) in contract B17 and CR-3 §2.3/§2.4; 53° E-plane stays [verify] in both | PASS | exception text in [] |
+| 213 | 6u bench v9.0 RAD-VA1…VA5 (FW-RADAR-VA through missed ACK, companion reset, recovery, commanded reboot, going dark) | PASS | missing [] |
+| 214 | 6u single-fault VA corrected (continuous RX): 5.712 VA from 1 s reported as not met under H-VA-FAULT; no live 4.996 / 5.003 claim | PASS | missing []; stale [] |
+| 215 | 6u Q-R15 anchors at (±41.5, −37) in both F5 rows; no live (±38, −37) | PASS | f5 2; old [] |
+| 216 | 6t fallback D: radar rows priced in all variants, D not buildable, revival held until supply/off-path/power review | PASS |  |
+| 217 | 6e PFB band / CH0 dead-band values in contract §11a | PASS | missing [] |
+| 218 | 6e PFB band / CH0 dead-band values in contract HU12 | PASS | missing [] |
+| 219 | 6e PFB band / CH0 dead-band values in power R20 | PASS | missing [] |
+| 220 | 6e PFB band / CH0 dead-band values in bench P-PFB (h) | PASS | missing [] |
+| 221 | 6e PFB band / CH0 dead-band values in parts §21 | PASS | missing [] |
+| 222 | 6e PFB band / CH0 dead-band values in model round5.out.md | PASS | missing [] |
+| 223 | 6f dead band = PFB band ± E_VAC (model arithmetic) | PASS | PFB band 8.37-9.78 V widened by E_VAC 0.53 V / dead band on the measured V_AC_pk: 7.84-10.31 V |
+| 224 | 6c CH1 arithmetic V_LL band top + E_VBUS = CC_V_BUS_ABOVE_LL | PASS | CC_V_BUS_ABOVE_LL = 16.62 + 0.23 = 16.85 V |
+| 225 | 6d CH1 budget terms sum to the stated linear sum and E_VBUS | PASS | sum 229.4 mV over 12 terms vs 230 |
+| 226 | 6q CR-1 CC_V_BUS_REARM single value, at or above the cr1 proven minimum, cr1 PASS | PASS | cr1 minimum 16.8610; stated ['16.90'] |
+| 227 | 6q CR-1 DU8 restated on CH1 with the LL_SHED read-back | PASS | missing [] |
+| 228 | 6q CR-1 retry path: 373 ms / 17 scoped to clean recovery, N_R = 1 retry bound 713 ms (cr1), persistent shed | PASS | cr1 ('1', '340', '713', '0.0861'); missing [] |
+| 229 | 6r CR-1 fail-dark status + deadline T_BL_MAX = 800 ms (not extended by restarts), worst 816 ms / 0.0986 J, hang 0.2223 J (cr1), stalled and missed-poll cases in P-QB4 | PASS | cr1 ('800', '816', '0.0986', '7.9') ('16', '1840', '0.2223', '5.6'); missing [] |
+| 230 | 6q CR-2 HU5 validity, HU13 (e) LL_SHED → XC_BLOCKED_INH, HU14 recovery | PASS | missing {} |
+| 231 | 6q contract header v0.9 (from v0.8m) with the CR-1 and CR-2 changelog kept | PASS |  |
+| 232 | 6s CR-3 cr3_radar.out.md summary keys present | PASS | missing [] |
+| 233 | 6s CR-3 doc power, tab, peak, hold-off, AC-fail, L_R, front/back (wall and no wall), d1 and cost values equal cr3_radar.out.md | PASS | out keys {'CR3-DARK-MW': '17.18', 'CR3-AWAKE-MW': '2.96', 'CR3-TAB-MW': '8.57', 'CR3-PEAK-W': '0.311', 'CR3-HOLDOFF-S': '1.24', 'CR3-ACFAIL-MJ': '7.18 / 19.90', 'CR3-LR-DB': '4.9', 'CR3-FB-DB': '27.1', 'CR3-FB-NOWALL-DB': '36.9', 'CR3-D1-MM': '7.90 (7.34-8.43)', 'CR3-DELTA': '+27.61 / +13.81 / +6.21 / +6.35', 'CR3-BASE': '1020.86 / 603.19 / 394.03 / 295.39', 'CR3-XFER-MS': '3.49', 'CR3-VMODE-V': '12.83', 'CR3-CBULK-MIN-UF': '73', 'CR3-HOLDOFF-MAX-S': '4.75', 'CR3-ACK-S': '5.00', 'CR3-VMODE-BENCH-V': '12.69', 'CR3-TRIG': 'PF 0.10 ms / 12.83 V; LOWPK 22.08 ms / 15.25 V; PFB 63.00 ms / 18.63 V', 'CR3-RECOVERY': 'low 10 ms, deadline 5.00 s, max 3 per rolling hour', 'CR3-VA-AWAKE': '3.174 / 5.737', 'CR3-VA-DARK': '3.171 / 5.691', 'CR3-VA-OVERLAP': '3.649 / 6.301', 'CR3-VA-OK': 'PASS', 'CR3-VA-FAULT-OK': 'FAIL', 'CR3-VA-FAULT-SHORT': '0.637'}; doc missing [] |
+| 234 | 6s CR-3 per-trigger transfer limits (PF / LOWPK / PFB) and the bounded radar recovery in the doc equal cr3_radar.out.md (CR3-TRIG, CR3-RECOVERY); PF row = CR3-VMODE-V; recovery low ≥ 10 ms, ≤ 3 per hour | PASS | trig {'PF': ('0.10', '12.83'), 'LOWPK': ('22.08', '15.25'), 'PFB': ('63.00', '18.63')}; recovery low 10 ms, deadline 5.00 s, max 3 per rolling hour; doc missing [] |
+| 235 | 6s CR-3 recomputed: worst-phase slab L_R (t 1.43–1.53, εr 2.7–3.0, tanδ ≤ 0.03, 57–64 GHz), F/B = 40 log10(1.5/0.4) + L_R + 3 + 6 (− 9.8 wall), AC fail 88 mA × 3.533 V × 23.08 / 64 ms, Q-R9 transfer headroom at the latest PF (4.857 W, 264 µF, 6.0 V floor) ≥ 1.0 ms and C_bulk min, TPS3808 hold-off ≥ 1 s, line VA per screen state (firstsec model) ≤ 3.25 / 5.1 with the overlap row illegal, tab ≤ 10 mW, AWAKE ≤ 5.2 mW, cost baseline = frozen totals, ACK deadline = max hold-off + 0.20 s companion + 0.05 s poll, bench V_bus at MODE = 220 µF model − 0.10 V (< PF trip, headroom ≥ 1 ms) | PASS | recomputed L_R 4.9, no-wall 36.86, ACF 7.18/19.90 mJ, headroom 3.49 ms, V_MODE 12.83 V, C_min 73.5 uF, hold-off 1.237–4.750 s, ACK 5.000 s, bench V_MODE 12.69 V (headroom 2.83 ms at 220 uF), VA [3.174, 5.737]/[3.171, 5.691]/[3.649, 6.301], base_ok True; out {'CR3-DARK-MW': '17.18', 'CR3-AWAKE-MW': '2.96', 'CR3-TAB-MW': '8.57', 'CR3-PEAK-W': '0.311', 'CR3-HOLDOFF-S': '1.24', 'CR3-ACFAIL-MJ': '7.18 / 19.90', 'CR3-LR-DB': '4.9', 'CR3-FB-DB': '27.1', 'CR3-FB-NOWALL-DB': '36.9', 'CR3-D1-MM': '7.90 (7.34-8.43)', 'CR3-DELTA': '+27.61 / +13.81 / +6.21 / +6.35', 'CR3-BASE': '1020.86 / 603.19 / 394.03 / 295.39', 'CR3-XFER-MS': '3.49', 'CR3-VMODE-V': '12.83', 'CR3-CBULK-MIN-UF': '73', 'CR3-HOLDOFF-MAX-S': '4.75', 'CR3-ACK-S': '5.00', 'CR3-VMODE-BENCH-V': '12.69', 'CR3-TRIG': 'PF 0.10 ms / 12.83 V; LOWPK 22.08 ms / 15.25 V; PFB 63.00 ms / 18.63 V', 'CR3-RECOVERY': 'low 10 ms, deadline 5.00 s, max 3 per rolling hour', 'CR3-VA-AWAKE': '3.174 / 5.737', 'CR3-VA-DARK': '3.171 / 5.691', 'CR3-VA-OVERLAP': '3.649 / 6.301', 'CR3-VA-OK': 'PASS', 'CR3-VA-FAULT-OK': 'FAIL', 'CR3-VA-FAULT-SHORT': '0.637'} |
+| 236 | 6s CR-3 GPIO56 → RADAR_EN, 165 bit 7 → RADAR_WAKE, spare GPIO 0, companion 0x52, new ref-des U110+ (no reuse of U100–U106, Y100, MISC20/21) | PASS | missing []; reused [] |
+| 237 | 6s CR-3 hardware hold-off, enable latch cleared by BRANCH_ON (no re-arm on DU8 clear), WAKE latch, A121 rotation and centre, W1F ruling, H-RAD-REG before any RF operation, firmware drop not credited, live P-PIR1 and D fallback in the touch list, F-RAD vs P-RAD, QB4-R2/R3 stuck-high cases, BUF5-R1…R4, Q-R9 closed | PASS | missing []; superseded text (level enable, 50 ms ACK, brownout clear, PF-at-MODE) [] |
+| 238 | 6s CR-3 radar-only scope (no PIR fallback), two-output rule, Stefan's clarification, L5 off, DU6 nominal 0 J, no front-only claim before P-RAD2 | PASS | missing []; live PIR fallback [] |
+| 239 | 7 no live withdrawn values in contract | PASS |  |
+| 240 | 7 no live withdrawn values in power | PASS |  |
+| 241 | 7 no live withdrawn values in bench | PASS |  |
+| 242 | 7 no live withdrawn values in buffer | PASS |  |
+| 243 | 7 no live withdrawn values in parts §18.11 | PASS |  |
+| 244 | 7 no live withdrawn values in parts §20 | PASS |  |
+| 245 | 7 no live withdrawn values in parts §21 | PASS |  |
+| 246 | 7 no live withdrawn values in parts §22 | PASS |  |
+| 247 | 7 no live withdrawn values in parts §23 | PASS |  |
+| 248 | 7 no live withdrawn values in parts §24 | PASS |  |
+| 249 | 7 no live withdrawn values in parts §25 | PASS |  |
+| 250 | 7 no live withdrawn values in parts §26 | PASS |  |
+| 251 | 7 no live withdrawn values in parts §27 | PASS |  |
+| 252 | 7 no live withdrawn values in parts §28 | PASS |  |
+| 253 | 7 no live withdrawn values in parts §29 | PASS |  |
+| 254 | 7 no live withdrawn values in parts §30 | PASS |  |
+| 255 | 7 no live withdrawn values in bom | PASS |  |
 
-**249 PASS, 0 FAIL.**
+**255 PASS, 0 FAIL.**
 
 ## Negative controls (planted contradictions; each must FAIL)
 
@@ -337,6 +343,20 @@ Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tabl
 | CR-3 r2: A121 package axes swapped in the contract | 6t A121 package datum: 5.20 along x, 5.50 along y, body extents = centre ± (2.60, 2.75), ABS-P stack and coverage (contract §6 B17 = CR-3 §2.4) | yes |
 | CR-3 r2: A121 body extent edited in the CR-3 record | 6t A121 package datum: 5.20 along x, 5.50 along y, body extents = centre ± (2.60, 2.75), ABS-P stack and coverage (contract §6 B17 = CR-3 §2.4) | yes |
 | CR-3 r2: FW-RADAR-VA dropped from the record | 6s CR-3 hardware hold-off, enable latch cleared by BRANCH_ON (no re-arm on DU8 clear), WAKE latch, A121 rotation and centre, W1F ruling, H-RAD-REG before any RF operation, firmware drop not credited, live P-PIR1 and D fallback in the touch list, F-RAD vs P-RAD, QB4-R2/R3 stuck-high cases, BUF5-R1…R4, Q-R9 closed | yes |
+| CR-3 r3: Path F entry drops the (b)-only case in the parts copy | 1b register rows byte-identical; 6u Path F entry text identical in bench P-RAD2 and both H-CR3-ISO copies ((b)-only miss enters Path F) | yes |
+| CR-3 r3: ABS-P coverage exception restored in the contract | 6u ABS-P: no coverage exception (Q-R14) in contract B17 and CR-3 §2.3/§2.4; 53° E-plane stays [verify] in both | yes |
+| CR-3 r3: E-plane [verify] dropped from the CR-3 record | 6u ABS-P: no coverage exception (Q-R14) in contract B17 and CR-3 §2.3/§2.4; 53° E-plane stays [verify] in both | yes |
+| CR-3 r3: P-RAD1 E/H cut dropped (bench) | 6t bench v9.0 UX additions (#8 7678734022): P-RAD1 dye-black carbon-free coupon first; P-RAD2 informative T7 side approach and T8 pet height | yes |
+| CR-3 r3: contract line cap back to 4.996 VA | 6u single-fault VA corrected (continuous RX): 5.712 VA from 1 s reported as not met under H-VA-FAULT; no live 4.996 / 5.003 claim | yes |
+| CR-3 r3: energy-buffer 5.003 VA claim live again | 6u single-fault VA corrected (continuous RX): 5.712 VA from 1 s reported as not met under H-VA-FAULT; no live 4.996 / 5.003 claim | yes |
+| CR-3 r3: H-VA-FAULT dropped from the contract register | 1a register keys equal (contract §12a vs parts §18.11); 1b register rows byte-identical; 6t contract §12a H-VA-FAULT closure matches the lead ruling | yes |
+| CR-3 r3: H-VA-FAULT claims closed (both copies) | 6t contract §12a H-VA-FAULT closure matches the lead ruling | yes |
+| CR-3 r3: FW-RADAR-VA companion safe start dropped | 6s CR-3 hardware hold-off, enable latch cleared by BRANCH_ON (no re-arm on DU8 clear), WAKE latch, A121 rotation and centre, W1F ruling, H-RAD-REG before any RF operation, firmware drop not credited, live P-PIR1 and D fallback in the touch list, F-RAD vs P-RAD, QB4-R2/R3 stuck-high cases, BUF5-R1…R4, Q-R9 closed | yes |
+| CR-3 r3: bench RAD-VA2 row dropped | 6u bench v9.0 RAD-VA1…VA5 (FW-RADAR-VA through missed ACK, companion reset, recovery, commanded reboot, going dark) | yes |
+| CR-3 r3: P-CAP3-R loses the H-VA-FAULT note | 6t bench v9.0 P-CAP4-R (normal only: ≤ 19 ms settling, 16 / 3.25 VA, own stop 17 / 3.4) and P-CAP3-R (UI-branch faults: 17 / 5.1 VA, own stop) are separate rows; H-RAD needs both | yes |
+| CR-3 r3 Q-R15: contract §7 anchors back at (±38, −37) | 6u Q-R15 anchors at (±41.5, −37) in both F5 rows; no live (±38, −37) | yes |
+| CR-3 r3 Q-R15: contract F5 table anchors back at (±38, −37) | 6u Q-R15 anchors at (±41.5, −37) in both F5 rows; no live (±38, −37) | yes |
+| CR-3 r3: cr3 out fault reported PASS at 5.737 | 6s CR-3 recomputed: worst-phase slab L_R (t 1.43–1.53, εr 2.7–3.0, tanδ ≤ 0.03, 57–64 GHz), F/B = 40 log10(1.5/0.4) + L_R + 3 + 6 (− 9.8 wall), AC fail 88 mA × 3.533 V × 23.08 / 64 ms, Q-R9 transfer headroom at the latest PF (4.857 W, 264 µF, 6.0 V floor) ≥ 1.0 ms and C_bulk min, TPS3808 hold-off ≥ 1 s, line VA per screen state (firstsec model) ≤ 3.25 / 5.1 with the overlap row illegal, tab ≤ 10 mW, AWAKE ≤ 5.2 mW, cost baseline = frozen totals, ACK deadline = max hold-off + 0.20 s companion + 0.05 s poll, bench V_bus at MODE = 220 µF model − 0.10 V (< PF trip, headroom ≥ 1 ms) | yes |
 | CR-3 r1: CR-3 record Q-R11 back to required at apply | 6t CR-3 record Q-R10/11/12 marked ruled (#8 7677786378); no 'required at apply' | yes |
 | CR-3 r1: BOM MISC31 alternate back to MMI | 6t no non-V-0 absorber alternate (MMI) in the BOM or parts §31 | yes |
 | CR-3 r1: parts §7 PIR cost row live | 6t no live PIR in parts (outside the head and §28–§30) (each mention marked history/superseded/CR-3) | yes |

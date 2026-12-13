@@ -122,7 +122,7 @@ def scen(name, pcap):
     if name == "D":   return cap(REST_MAX - TXAVG), cap(rb), 0.2, 0.010, ((1.5, 1.503, P_OS),), None
     if name == "E":   return BOOT_BASE, BOOT_BASE - RX + TXB, 0.2, 0.010, (), None
     if name == "E2":  return BOOT_BASE + HOLDCHG, BOOT_BASE + HOLDCHG - RX + TXB, 0.2, 0.010, (), None
-    if name == "G":   return REST_MAX - TXAVG + P_OS, rb + P_OS, 0.2, 0.010, (), None
+    if name == "G":   return REST_MAX - TXAVG + RX + P_OS, rb + P_OS, 0.2, 0.010, (), None   # CR-3 r3: + continuous RX
     raise KeyError(name)
 
 def job(a):
@@ -340,7 +340,7 @@ def section4():
     print("| State | F1 R | Bus min V | Margin to 14.31 | Lowest terminal peak (rms-eq) | Margin to LOWPK max 14.94 |\n|---|---|---|---|---|---|")
     st = [("cap, steady", lambda t, vc: P_CAP),
           ("cap + 5 % TX (B10)", bursts(P_CAP, REST_MAX - TXAVG + TXB, 0.2, 0.010, 1.0)),
-          ("single fault + bursts (G) [not a legal state: informational; PF/PFB trip to hold-up]", bursts(REST_MAX - TXAVG + P_OS, REST_MAX - TXAVG + TXB + P_OS, 0.2, 0.010, 1.0))]
+          ("single fault + bursts (G) [not a legal state: informational; PF/PFB trip to hold-up]", bursts(REST_MAX - TXAVG + RX + P_OS, REST_MAX - TXAVG + TXB + P_OS, 0.2, 0.010, 1.0))]
     for nm, ld in st:
         for rfn, rf in ((RFT, RF_TYP), (RFB, RF_MAX)):
             r = sim(17.5, R_EXT_LOW, RS*1.05 + rf, C0*0.8, ld, T=2.0)

@@ -33,18 +33,39 @@ The companion runs one A121 configuration per frame and interleaves PRESENCE (P)
 - The island taps VBUCK on the **sensed side of R90** (after R_TOT, with the TPS61094 input), so the throttle sees it, but it is **not** throttled: the throttle only starves the UI branch. Any 200 ms window's radar energy is <= the peak power x 0.2 s, whatever the schedule: window average <= **0.311 W** (88.0 mA x 3.533 V). The AWAKE schedule (one frame per second, hibernate between) is bounded per window by one frame + hibernate exit + idle: **12.9 mW**.
 - **Correction (apply r2, #8 7678888921 finding 1 follow-up):** the earlier argument 'REST max 0.855 W + radar 0.311 W = 1.166 W <= 1.232 W' left out the continuous-RX awake load that sets the 3.176 VA line-cap result (firstsec/rework BRX: REST_MAX - TXAVG + RX = **1.222 W**, already at the set point). It is withdrawn. The radar is checked instead per screen state with firstsec.py's own load model (table below): DARK has no panel load, AWAKE runs the hibernating schedule.
 
-| Case | REST W | radar W | Normal first s / from 1 s VA | Single fault first s / from 1 s VA | Limits 16 / 3.25, 17 / 5.1 |
-|---|---|---|---|---|---|
-| AWAKE: REST_MAX (panel on, hold-up recharge) + radar AWAKE window | 0.855 | 0.0129 | 15.84 / **3.174** | 16.66 / **5.021** | ok |
-| DARK: REST_DARK + hold-up recharge (panel off) + radar at peak | 0.533 | 0.3109 | 15.83 / **3.171** | 16.64 / **4.975** | ok |
-| Overlap: panel on + radar at peak (forbidden by FW-RADAR-VA) | 0.855 | 0.3109 | 16.01 / **3.649** | 16.93 / **5.591** | **exceeds** (not a legal state) |
+**Single-fault load corrected (apply r3, reviewer #8 7679269420 finding 1).** firstsec.py's fault line omitted continuous RX between bursts and subtracted the TX average twice in a burst; rework.py case G omitted RX. Both now carry REST_MAX - TXAVG + P_OS + (RX between bursts, TXB in a burst). The fault columns below use the corrected load.
+
+| Case | REST W | radar W | Normal first s / from 1 s VA | Single fault first s / from 1 s VA | Normal 16 / 3.25 | Fault 17 / 5.1 |
+|---|---|---|---|---|---|---|
+| Baseline: REST_MAX (panel on), no radar (frozen Gate 2a state) | 0.855 | 0.0000 | 15.84 / **3.172** | 16.89 / **5.712** | ok | **EXCEEDS** |
+| AWAKE: REST_MAX (panel on, hold-up recharge) + radar AWAKE window | 0.855 | 0.0129 | 15.84 / **3.174** | 16.90 / **5.737** | ok | **EXCEEDS** |
+| DARK: REST_DARK + hold-up recharge (panel off) + radar at peak | 0.533 | 0.3109 | 15.83 / **3.171** | 16.88 / **5.691** | ok | **EXCEEDS** |
+| Overlap: panel on + radar at peak (forbidden by FW-RADAR-VA) | 0.855 | 0.3109 | 16.01 / **3.649** | 17.18 / **6.301** | **exceeds** (not a legal state) | **EXCEEDS** |
 
 - First-second columns assume the radar runs from the event; it is held off in hardware (below), so they are bounds. The from-1 s columns are steady state.
-- **FW-RADAR-VA (new firmware obligation):** the panel/UI load and the DARK radar schedule never overlap. On wake the S31 commands the companion to AWAKE (or drops RADAR_EN) and waits for its ACK that the A121 is in hibernate before raising the panel load; on going dark it turns the panel load off before commanding DARK. If the ACK misses, RADAR_EN goes low first (recovery as section 5). The overlap row shows why: 3.649 / 5.591 VA. P-CAP4-R / P-CAP3-R run the wake and dark transitions.
+- **Single fault from 1 s is NOT closed.** With the corrected load the in-scope UI-branch fault gives **5.712 VA with no radar** (the frozen Gate 2a state; was reported 4.996) and up to **5.737 VA** with the radar (AWAKE), against 5.1 VA: shortfall **0.637 VA**, of which **0.612 VA predates CR-3** and 0.025 VA is the radar. Neither FW-RADAR-VA nor any radar gating can close it. No enforceable exclusion exists in the current design: the S31 has no measurement of the branch or buck current and Wi-Fi RX is not hardware-gated, so 'RX cannot coincide with the fault' would be an assumption. Returned to the lead as hold **H-VA-FAULT** with the options in section 2b; nothing is applied.
+- **FW-RADAR-VA (firmware invariant, apply r3):** the panel/UI load is never on while the island can run anything above the AWAKE window. The panel load may rise only with (i) RADAR_EN read back low for >= 1 ms (the LDO input current stops with EN_LDO; island off), or (ii) a fresh AWAKE-applied ACK carrying the current companion boot count and the sequence number of the S31's latest command. A companion reset, a boot count change, a NACK or an ACK older than the latest command invalidates (ii). The companion boots in IDLE (A121 off/hibernated, no frames) and enters DARK only on an explicit command, which the S31 sends only with the panel load off for >= 20 ms. P-CAP4-R / P-CAP3-R and RAD-VA1..VA5 test it. The overlap row shows why: 3.649 / 6.301 VA.
 - Radar current steps (<= 88 mA) are smaller than the S31 TX steps (<= 340 mA) the line-cap model already carries through the same loop; P-CAP4 measures the loop.
 - Loop-latency bound: a full radar step that the throttle has not yet absorbed adds <= dP x t_loop / 0.2 s to one window. With the 0.074 VA line-cap margin (29.6 mW at 2.5 VA/W) the throttle must settle within **t_loop <= 19 ms** of a radar step (P-CAP4-R measures it with the radar schedule running).
 - First second: the radar at peak would add 0.78 VA (k 2.5 VA/W) that the first-second envelope does not carry, so the island is held off in hardware (TPS3808 hold-off, section 5) until >= 1.24 s after RUN_ON_AC rises, and by the U90_EN term (reset default = shed).
-- Dropouts shorter than the RUN_ON_AC drop (< 63 ms) can leave the radar running into the return. firstsec.py does not model sub-300 ms dropouts; bound used here: the worst modelled dropout return (14.23 VA; single fault 15.11 VA, firstsec.out.md) + 0.78 VA radar at peak for the whole window = **15.01 VA <= 16 VA** (15.89 <= 17 VA single fault). Adding sub-63 ms dropouts with the radar load to firstsec.py is a Gate 2b schematic item (Q-R11 ruling, hold H-CR3-FS).
+- Dropouts shorter than the RUN_ON_AC drop (< 63 ms) can leave the radar running into the return. firstsec.py does not model sub-300 ms dropouts; bound used here: the worst modelled dropout return (14.23 VA; single fault 15.37 VA, firstsec.out.md) + 0.78 VA radar at peak for the whole window = **15.01 VA <= 16 VA** (16.15 <= 17 VA single fault). Adding sub-63 ms dropouts with the radar load to firstsec.py is a Gate 2b schematic item (Q-R11 ruling, hold H-CR3-FS).
+
+## 2b. H-VA-FAULT: single-fault shortfall and options (for the lead; not applied)
+
+- Normal-operation branch need at the L1 set point 1.30 W (buffer.py rule: I_CAP,max - 0.5 x dark rest current): **320 mA**, against the RILIM 76.8 k I_OS min **303 mA** (sized at 1.232 W). **Pre-existing:** at 1.30 W the backstop can limit the branch in normal operation at the low TPS2553 corner [E]. Reported, not changed.
+
+| Option O1: RILIM (E96) | I_OS min / max mA | Fault from 1 s VA, AWAKE + radar | <= 5.1? | Backstop acts in normal operation? |
+|---|---|---|---|---|
+| 76.8 k | 303 / 392 | 5.737 | no | yes (min < 320 mA need) |
+| 88.7 k | 262 / 342 | 5.404 | no | yes (min < 320 mA need) |
+| 97.6 k | 238 / 313 | 5.207 | no | yes (min < 320 mA need) |
+| 102 k | 227 / 300 | 5.121 | no | yes (min < 320 mA need) |
+| 107 k | 217 / 287 | 5.031 | yes | yes (min < 320 mA need) |
+| 113 k | 205 / 273 | 4.934 | yes | yes (min < 320 mA need) |
+
+- **Option O2 (recommended to the lead) [E]:** an independent averaged over-current trip on the total buck current at R90 (own comparator, not through the OPA388; RC tau 30 ms) that sets SHED through the existing LL_SHED path, so a shorted Q90 / open loop removes the branch. Normal average <= 389 mA; a 10 ms TX burst (648 mA) lifts the filtered value to 462 mA; fault 744 mA. Trip **520 mA**: fault trip in **14 ms**; a window stays <= 5.1 VA if the fault lasts <= 138 ms of it. After the trip the load is the non-branch rest (normal rows). Each DU8 re-arm re-trips within the same time. Tolerance stack, sense headroom and comparator choice are Gate 2b schematic items. About one comparator, an RC and 3 resistors.
+- **Option O3:** a lead re-ruling of the in-scope fault limit (5.1 VA) to >= the corrected value plus margin. Not an electronics decision.
+- Radar-only measures (FW-RADAR-VA, radar off on fault) remove at most the 0.025 VA radar share; they cannot close the no-radar baseline.
 
 ## 3. L5 entry with the radar quiescent; DU6
 
@@ -195,10 +216,16 @@ The absorber has no published price; the model line is $2.00 / $1.00 [E] and the
 - CR3-AWAKE-MW = 2.96
 - CR3-TAB-MW = 8.57
 - CR3-PEAK-W = 0.311
-- CR3-VA-AWAKE = 3.174 / 5.021
-- CR3-VA-DARK = 3.171 / 4.975
-- CR3-VA-OVERLAP = 3.649 / 5.591
+- CR3-VA-AWAKE = 3.174 / 5.737
+- CR3-VA-DARK = 3.171 / 5.691
+- CR3-VA-OVERLAP = 3.649 / 6.301
 - CR3-VA-OK = PASS
+- CR3-VA-FAULT-BASE = 16.89 / 5.712
+- CR3-VA-FAULT-OK = FAIL
+- CR3-VA-FAULT-SHORT = 0.637
+- CR3-VA-O1-RILIM = 107 k (217/287 mA, 5.031 VA)
+- CR3-VA-O2-TRIP-MS = 14
+- CR3-BRANCH-NEED-MA = 320 / 303
 - CR3-HOLDOFF-S = 1.24
 - CR3-HOLDOFF-MAX-S = 4.75
 - CR3-ACK-S = 5.00

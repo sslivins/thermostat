@@ -206,26 +206,44 @@ def section2():
           f"the 3.176 VA line-cap result (firstsec/rework BRX: REST_MAX - TXAVG + RX = **{brx:.3f} W**, already at the "
           "set point). It is withdrawn. The radar is checked instead per screen state with firstsec.py's own load model "
           "(table below): DARK has no panel load, AWAKE runs the hibernating schedule.")
-    cases = [("AWAKE: REST_MAX (panel on, hold-up recharge) + radar AWAKE window", RW.REST_MAX, aw_win),
+    cases = [("Baseline: REST_MAX (panel on), no radar (frozen Gate 2a state)", RW.REST_MAX, 0.0),
+             ("AWAKE: REST_MAX (panel on, hold-up recharge) + radar AWAKE window", RW.REST_MAX, aw_win),
              ("DARK: REST_DARK + hold-up recharge (panel off) + radar at peak", rest_dark, p_pk),
              ("Overlap: panel on + radar at peak (forbidden by FW-RADAR-VA)", RW.REST_MAX, p_pk)]
     res = va_runs(cases)
-    print("\n| Case | REST W | radar W | Normal first s / from 1 s VA | Single fault first s / from 1 s VA | Limits 16 / 3.25, 17 / 5.1 |")
-    print("|---|---|---|---|---|---|")
+    print("\n**Single-fault load corrected (apply r3, reviewer #8 7679269420 finding 1).** firstsec.py's fault line "
+          "omitted continuous RX between bursts and subtracted the TX average twice in a burst; rework.py case G "
+          "omitted RX. Both now carry REST_MAX - TXAVG + P_OS + (RX between bursts, TXB in a burst). The fault columns "
+          "below use the corrected load.\n")
+    print("| Case | REST W | radar W | Normal first s / from 1 s VA | Single fault first s / from 1 s VA | Normal 16 / 3.25 | Fault 17 / 5.1 |")
+    print("|---|---|---|---|---|---|---|")
     va = {}
     for name, rest, rad, out in res:
         (n1, n2), (f1, f2) = out["norm"], out["fault"]
-        ok = n1 <= 16.0 and n2 <= 3.25 and f1 <= 17.0 and f2 <= 5.1
-        va[name.split(":")[0]] = (n1, n2, f1, f2, ok)
+        nok = n1 <= 16.0 and n2 <= 3.25
+        fok = f1 <= 17.0 and f2 <= 5.1
+        va[name.split(":")[0]] = (n1, n2, f1, f2, nok, fok)
         print(f"| {name} | {rest:.3f} | {rad:.4f} | {n1:.2f} / **{n2:.3f}** | {f1:.2f} / **{f2:.3f}** | "
-              f"{'ok' if ok else '**exceeds** (not a legal state)'} |")
+              f"{'ok' if nok else '**exceeds** (not a legal state)'} | {'ok' if fok else '**EXCEEDS**'} |")
+    fb = va["Baseline"][3]
+    fmax = max(va[k][3] for k in ("AWAKE", "DARK"))
     print("\n- First-second columns assume the radar runs from the event; it is held off in hardware (below), so they "
           "are bounds. The from-1 s columns are steady state.")
-    print(f"- **FW-RADAR-VA (new firmware obligation):** the panel/UI load and the DARK radar schedule never overlap. "
-          "On wake the S31 commands the companion to AWAKE (or drops RADAR_EN) and waits for its ACK that the A121 is "
-          "in hibernate before raising the panel load; on going dark it turns the panel load off before commanding "
-          "DARK. If the ACK misses, RADAR_EN goes low first (recovery as section 5). The overlap row shows why: "
-          f"{va['Overlap'][1]:.3f} / {va['Overlap'][3]:.3f} VA. P-CAP4-R / P-CAP3-R run the wake and dark transitions.")
+    print(f"- **Single fault from 1 s is NOT closed.** With the corrected load the in-scope UI-branch fault gives "
+          f"**{fb:.3f} VA with no radar** (the frozen Gate 2a state; was reported 4.996) and up to **{fmax:.3f} VA** with "
+          f"the radar (AWAKE), against 5.1 VA: shortfall **{fmax - 5.1:.3f} VA**, of which **{fb - 5.1:.3f} VA predates "
+          f"CR-3** and {fmax - fb:.3f} VA is the radar. Neither FW-RADAR-VA nor any radar gating can close it. No "
+          "enforceable exclusion exists in the current design: the S31 has no measurement of the branch or buck current "
+          "and Wi-Fi RX is not hardware-gated, so 'RX cannot coincide with the fault' would be an assumption. Returned "
+          "to the lead as hold **H-VA-FAULT** with the options in section 2b; nothing is applied.")
+    print(f"- **FW-RADAR-VA (firmware invariant, apply r3):** the panel/UI load is never on while the island can run "
+          "anything above the AWAKE window. The panel load may rise only with (i) RADAR_EN read back low for >= 1 ms "
+          "(the LDO input current stops with EN_LDO; island off), or (ii) a fresh AWAKE-applied ACK carrying the "
+          "current companion boot count and the sequence number of the S31's latest command. A companion reset, a boot "
+          "count change, a NACK or an ACK older than the latest command invalidates (ii). The companion boots in IDLE "
+          "(A121 off/hibernated, no frames) and enters DARK only on an explicit command, which the S31 sends only "
+          "with the panel load off for >= 20 ms. P-CAP4-R / P-CAP3-R and RAD-VA1..VA5 test it. The overlap row shows why: "
+          f"{va['Overlap'][1]:.3f} / {va['Overlap'][3]:.3f} VA.")
     print("- Radar current steps (<= 88 mA) are smaller than the S31 TX steps (<= 340 mA) the line-cap model already "
           "carries through the same loop; P-CAP4 measures the loop.")
     m_va = 3.25 - 3.176
@@ -238,13 +256,76 @@ def section2():
     print(f"- First second: the radar at peak would add {hold_va:.2f} VA (k {K_VA} VA/W) that the first-second envelope "
           "does not carry, so the island is held off in hardware (TPS3808 hold-off, section 5) until >= 1.24 s after "
           "RUN_ON_AC rises, and by the U90_EN term (reset default = shed).")
-    dw, dwf = 14.23, 15.11   # firstsec.out.md: worst modelled dropout return (500-5000 ms), normal / single fault (VA)
+    dw, dwf = 14.23, 15.37   # firstsec.out.md: worst modelled dropout return (500-5000 ms), normal / single fault (VA; r3 corrected fault load)
     print(f"- Dropouts shorter than the RUN_ON_AC drop (< 63 ms) can leave the radar running into the return. "
           f"firstsec.py does not model sub-300 ms dropouts; bound used here: the worst modelled dropout return "
           f"({dw} VA; single fault {dwf} VA, firstsec.out.md) + {hold_va:.2f} VA radar at peak for the whole window = "
           f"**{dw + hold_va:.2f} VA <= 16 VA** ({dwf + hold_va:.2f} <= 17 VA single fault). Adding sub-63 ms dropouts "
           "with the radar load to firstsec.py is a Gate 2b schematic item (Q-R11 ruling, hold H-CR3-FS).")
     return p_pk, va
+
+def section2b():
+    """H-VA-FAULT options (apply r3): numbers for the lead; nothing here is applied to the design."""
+    import sys
+    from multiprocessing import Pool
+    sys.path.insert(0, HERE)
+    import firstsec as FS
+    import buffer as BF
+    import rework as RW
+    print("\n## 2b. H-VA-FAULT: single-fault shortfall and options (for the lead; not applied)\n")
+    q_aw = q_frame("Medium nominal") + PEAK_MA * T_HIB
+    aw_win = mw(q_aw / 0.2 + I_HIB_A121 + I_MCU_STOP + I_STATIC)
+    r0, p0 = RW.REST_MAX, RW.P_OS
+    i_need13 = RW.P_CAP / BF.VBUCK_MAX - 0.5 * BF.REST_DARK / BF.VBUCK_MAX
+    ios_min0 = BF.ios(76.8 * 1.01)[0] / 1000
+    print(f"- Normal-operation branch need at the L1 set point {RW.P_CAP:.2f} W (buffer.py rule: I_CAP,max - 0.5 x dark "
+          f"rest current): **{i_need13 * 1e3:.0f} mA**, against the RILIM 76.8 k I_OS min **{ios_min0 * 1e3:.0f} mA** "
+          "(sized at 1.232 W). **Pre-existing:** at 1.30 W the backstop can limit the branch in normal operation at the "
+          "low TPS2553 corner [E]. Reported, not changed.")
+    print("\n| Option O1: RILIM (E96) | I_OS min / max mA | Fault from 1 s VA, AWAKE + radar | <= 5.1? | Backstop acts in normal operation? |")
+    print("|---|---|---|---|---|")
+    first_ok = None
+    for rk in (76.8, 88.7, 97.6, 102, 107, 113):
+        imin, imax = BF.ios(rk * 1.01)[0] / 1000, BF.ios(rk * 0.99)[2] / 1000
+        RW.REST_MAX = r0 + aw_win
+        RW.P_OS = imax * BF.VBUCK_MAX
+        jobs = [(v, s, 1.2, 0.95, 0.0, ph, None, "fault") for (v, s) in RW.SUP for ph in range(8)]
+        with Pool() as p:
+            f2 = max(r[10] for r in p.map(FS.run, jobs, chunksize=4))
+        ok = f2 <= 5.1
+        if ok and first_ok is None:
+            first_ok = (rk, imin, imax, f2)
+        print(f"| {rk} k | {imin * 1e3:.0f} / {imax * 1e3:.0f} | {f2:.3f} | {'yes' if ok else 'no'} | "
+              f"{'yes (min < ' + f'{i_need13 * 1e3:.0f} mA need)' if imin < i_need13 else 'no'} |")
+    RW.REST_MAX, RW.P_OS = r0, p0
+    # O2: independent averaged over-current trip on total buck current into SHED
+    v_hi = BF.VBUCK_MAX
+    i_norm = RW.P_CAP / v_hi * (1 + 0.05)                     # throttle top + tolerance allowance [E]
+    i_base = (RW.REST_MAX - RW.TXAVG + RW.RX) / BF.VBUCK_MIN
+    i_tx = (RW.REST_MAX - RW.TXAVG + RW.TXB) / BF.VBUCK_MIN   # 10 ms burst, before the throttle acts
+    i_fault = (RW.REST_MAX - RW.TXAVG + RW.RX + p0 + aw_win) / v_hi
+    tau, i_trip = 0.030, 0.52
+    i_tx_f = i_norm + (i_tx - i_norm) * (1 - math.exp(-0.010 / tau))
+    t_trip = -tau * math.log(1 - (i_trip - i_norm) / (i_fault - i_norm))
+    f_on, n_on = 5.737, 3.25
+    t_mix = 0.2 * (5.1 ** 2 - n_on ** 2) / (f_on ** 2 - n_on ** 2)
+    print(f"\n- **Option O2 (recommended to the lead) [E]:** an independent averaged over-current trip on the total buck "
+          f"current at R90 (own comparator, not through the OPA388; RC tau {tau * 1e3:.0f} ms) that sets SHED through the "
+          f"existing LL_SHED path, so a shorted Q90 / open loop removes the branch. Normal average <= {i_norm * 1e3:.0f} mA; "
+          f"a 10 ms TX burst ({i_tx * 1e3:.0f} mA) lifts the filtered value to {i_tx_f * 1e3:.0f} mA; fault "
+          f"{i_fault * 1e3:.0f} mA. Trip **{i_trip * 1e3:.0f} mA**: fault trip in **{t_trip * 1e3:.0f} ms**; a window "
+          f"stays <= 5.1 VA if the fault lasts <= {t_mix * 1e3:.0f} ms of it. After the trip the load is the non-branch "
+          "rest (normal rows). Each DU8 re-arm re-trips within the same time. Tolerance stack, sense headroom and "
+          "comparator choice are Gate 2b schematic items. About one comparator, an RC and 3 resistors.")
+    print("- **Option O3:** a lead re-ruling of the in-scope fault limit (5.1 VA) to >= the corrected value plus margin. "
+          "Not an electronics decision.")
+    print("- Radar-only measures (FW-RADAR-VA, radar off on fault) remove at most the 0.025 VA radar share; they "
+          "cannot close the no-radar baseline.")
+    return {"CR3-VA-O1-RILIM": (f"{first_ok[0]} k ({first_ok[1] * 1e3:.0f}/{first_ok[2] * 1e3:.0f} mA, "
+                                f"{first_ok[3]:.3f} VA)" if first_ok else "none"),
+            "CR3-VA-O2-TRIP-MS": f"{t_trip * 1e3:.0f}",
+            "CR3-BRANCH-NEED-MA": f"{i_need13 * 1e3:.0f} / {ios_min0 * 1e3:.0f}"}
+
 
 def section3():
     print("\n## 3. L5 entry with the radar quiescent; DU6\n")
@@ -682,6 +763,7 @@ def main():
           "(#8 7678378510) and applied as contract v0.9; section 8 measures the delta from the a171309 BOM.\n")
     dark, awake, tab = section1()
     p_pk, va = section2()
+    fsw = section2b()
     v_rl, t_slew = section3()
     e_n, e_s, head, c_req, v_mode, v_lim, tl = section4()
     t_min, t_max, t_ack = section5()
@@ -697,6 +779,11 @@ def main():
     print(f"- CR3-VA-DARK = {va['DARK'][1]:.3f} / {va['DARK'][3]:.3f}")
     print(f"- CR3-VA-OVERLAP = {va['Overlap'][1]:.3f} / {va['Overlap'][3]:.3f}")
     print(f"- CR3-VA-OK = {'PASS' if va['AWAKE'][4] and va['DARK'][4] and not va['Overlap'][4] else 'FAIL'}")
+    print(f"- CR3-VA-FAULT-BASE = {va['Baseline'][2]:.2f} / {va['Baseline'][3]:.3f}")
+    print(f"- CR3-VA-FAULT-OK = {'PASS' if va['AWAKE'][5] and va['DARK'][5] else 'FAIL'}")
+    print(f"- CR3-VA-FAULT-SHORT = {max(va['AWAKE'][3], va['DARK'][3]) - 5.1:.3f}")
+    for k, v in fsw.items():
+        print(f"- {k} = {v}")
     print(f"- CR3-HOLDOFF-S = {t_min:.2f}")
     print(f"- CR3-HOLDOFF-MAX-S = {t_max:.2f}")
     print(f"- CR3-ACK-S = {t_ack:.2f}")
