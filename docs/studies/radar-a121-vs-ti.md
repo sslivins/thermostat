@@ -1,479 +1,648 @@
 # Radar study: Acconeer A121 (CR-3 v0.9) vs Texas Instruments
 
-Issue #8, CR-3. Paper study only: no purchases, no contract change. The
-baseline remains the applied **contract v0.9-draft** (`hw/cr3-radar`
-733e0c9, `docs/cr3-radar.md` rev 7). This study was asked for by Stefan
-(13 Dec): a proper A121 vs TI head-to-head, and a check for a newer TI
-low-power 60 GHz part. He prefers TI as a company; the decision below is on
-merit.
+Issue #8, CR-3. Paper study only: no purchases, no contract change.
 
-- Calculations: `docs/studies/radar_ti_calc.py` →
-  `radar_ti_calc.out.md` (run on builder.mi, `python:3.12-slim`, Python
-  3.12.16). Section numbers "calc §n" refer to that output.
-- Tags: **[C]** cited (source listed in §12), **[E]** estimate,
-  **[A]** assumption, **[verify]** to confirm before any decision that
-  depends on it. All TI sources were accessed 2026-12-13.
+- **Baseline:** the applied **contract v0.9-draft** (`hw/cr3-radar`, branch
+  base 733e0c9, `docs/cr3-radar.md` rev 7). `hw/cr3-radar` has since moved
+  to 9ed824f (radome fallbacks, absorber Q-R12, ABS-T not fitted). None of
+  the numbers cited here changed. ABS-T is not an H-CR3-ISO closure path in
+  v0.9, so this study does not offer it as a fallback.
+- **Why:** Stefan asked (13 Dec) for a proper A121 vs TI head-to-head and a
+  check for a newer TI low-power 60 GHz part. He prefers TI as a company;
+  the decision here is on merit.
+- **Revision 2** answers review #8 7679087307 (six findings, §14).
+- **Calculations:** `docs/studies/radar_ti_calc.py` →
+  `radar_ti_calc.out.md`, run on builder.mi (`python:3.12-slim`, Python
+  3.12.16). "Calc §n" means that output.
+- **Tags:**
+  - **[C]** cited (source in §13);
+  - **[D]** derived from cited inputs by the arithmetic in the calc;
+  - **[E]** estimate; **[A]** assumption;
+  - **[verify]** confirm before any decision that depends on it.
+
+  Results built on [D]/[E] inputs are **sensitivities, not bounds**. TI
+  sources were accessed 2026-12-13.
 
 ## 0. Answer
 
-1. **No newer TI low-power 60 GHz radar exists** beyond the IWRL6432
-   family. The newest variant is the **IWRL6432W** (wafer-scale package,
-   Dec 2024), which needs PCB antennas. The **IWRL6432AOP** is still the
-   best TI fit and is what TI itself recommends for thermostats (STDA018,
-   Nov 2025). The **xWRL1432** is 76–81 GHz, not 60 GHz. The **IWRL6844**
-   is a higher-power 4T4R part, not a successor.
-2. **Recommendation: keep the A121 for CR-3.** The IWRL6432AOP is the
-   more capable sensor (3RX/2TX, angle of arrival, tracking, 15–20 m,
-   single vendor, no Acconeer RSS). On this board it loses on:
-   - **power path:** its chirp peak is **4× (typ) to 10× (max)** the
-     A121 island's 0.311 W (calc §1);
-   - **aperture:** its ±70° beam doesn't fit the W1F chin pocket (calc §5);
-   - **cost:** about **+$7.27 per unit at qty 100** (calc §6);
-   - **front/back:** its angle of arrival does not solve the hard
-     requirement, P-RAD2 front/back isolation.
-3. **Is TI's peak power a deal-breaker for power stealing?** Not by itself,
-   but it is not free. Fed directly, it breaks v0.9's hardware-only bound
-   (REST + radar peak 2.11–4.08 W against the 1.232 W set point). Fed
-   through an **88 mA current limiter plus a local reservoir** (≈ 680 µF,
-   main board), it fits the **same 0.311 W envelope** as the A121, so
-   every line, first-second, AC-fail and L5 rule is unchanged. The price
-   of that fix:
-   - about $2–3 of parts and roughly 1 cm² of board;
-   - a 1.8 V buck;
-   - a firmware limit of **≤ 14 chirps per burst** (longer frames are
-     split into bursts ≥ 3 ms apart).
-   A wrong config only browns out the radar; it can't load the line.
-4. **When TI would win:** if the product later wants tracking, zones or
-   side-approach angle gating and can give the radar a larger window (or
-   a d1 of ≈ 2.5 mm), and Stefan accepts the cost. §10 lists what would
-   change in v0.9.
+1. **Newer TI parts.** There are two, and neither replaces the
+   IWRL6432AOP for this board today.
+   - **IWRL6322AOP** (silicon, **PREVIEW**). Advance-information datasheet
+     SLVSOI7 (Nov 2026); pre-production orderable XI6322RQGCAQER.
+     - 57–64 GHz, 2TX/2RX antenna-on-package, 5.4 × 7.5 mm.
+     - Configurable "smart front end": a locked application core with a
+       built-in presence/motion algorithm.
+     - SPI/UART/GPIO host interface.
+     - **No electrical or power data published yet.**
+     - It is the first TI part close to the A121 in size. It is a watch
+       item (Q-TI6), not a candidate.
+   - **IWRL6432WMOD** (certified **module**, ACTIVE, Dec 2025). It is built
+     on the IWRL6432W die, so it is not a silicon successor. Screened in
+     §9: it does not fit the chin, and its FCC modular grant does not cover
+     this host as-is.
+   - The IWRL6844 and AWRL6888 are higher-power 4TX/4RX parts on
+     MMWAVE-L-SDK 6, not low-power successors (§1).
+2. **Recommendation: keep the A121 for CR-3.** It is a reasonable choice for
+   this enclosure. This study does **not** show that TI has no viable route.
+   - **Why the A121 stays:** every TI chip-down route needs a
+     current-limited feed with a local reservoir. That topology is
+     **unproven** (§3.3). No catalogue limiter found holds 88 mA at its
+     maximum. The best corner found (TPS2553, 100 mA max) keeps the line
+     set point but breaks the v0.9 radar envelope and the P-RAD4 exposure
+     limits. v0.9's power proofs, ACK key and bench rows would all change.
+   - **Other differences:**
+     - the parts-and-fees subtotal is about **+$7.63 at qty 100** [E] (§7);
+     - TI stock is thinner;
+     - the aperture is a moderate penalty that depends on placement, not a
+       decisive one (§4.5);
+     - the average-power winner is **open** (§3.4).
+3. **Is TI's peak power a deal-breaker for power stealing?**
+   - **Unlimited feed: yes.** The nominal active profile alone, 1.252 W at
+     VBUCK [D], exceeds v0.9's 0.377 W radar allowance. No worst case is
+     needed to show this (calc §2).
+   - **Limited feed: not shown either way.** It might work, but it is
+     unproven until the items in §3.3 are closed.
+4. **When TI would win:**
+   - the product later wants tracking or zones, and Stefan accepts the cost
+     and a power-path redesign; or
+   - the IWRL6322AOP reaches production with a peak power and interface
+     that fit v0.9.
 
-## 1. TI lineup and status (ti.com product pages, 2026-12-13)
+   §11 lists what would change in v0.9.
+
+## 1. TI lineup and status (ti.com, 2026-12-13)
+
+**Silicon**
 
 | Part | Band | Status | What it is | Fit for us |
 |---|---|---|---|---|
-| **IWRL6432AOP** (IWRL6432BRQGAMYR / BRQAAMYR / BRQAAMY) | 57–63.5 GHz | **ACTIVE** | AoP, 3RX/2TX, M4F 160 MHz + HWA 1.2, 1 MB RAM, FCCSP AMY 101-ball 10.9 × 6.7 mm; datasheet SWRS323B (Apr 2024, rev Aug 2025) | **Best TI candidate** |
-| IWRL6432 (BDQGAMFR) | 57–64 GHz | ACTIVE | Same die, FCCSP AMF 102-ball 6.45 × 6.45 mm, **external PCB antennas**; SWRS298B (Mar 2025) | Needs an RF antenna layout and an RF-grade outer layer [E] |
-| **IWRL6432W** (newest 6432 variant) | 57–64 GHz | ACTIVE | WCSP YFF 111-ball 4.93 × 4.54 mm, same die and power, **no AoP**, needs PCB antennas; SWRS311 (Dec 2024) | Smallest, but antenna design risk |
-| IWRL1432 / AWRL1432 | **76–81 GHz** | ACTIVE | Same family (TRM SWRU599) at 77 GHz | Wrong band. US indoor non-vehicular use of 76–81 GHz is not generally authorised [verify] |
-| IWRL6843 / **IWRL6844** | 57–64 GHz | ACTIVE | 4RX/4TX, R5F + C66x DSP, FCCSP 9.1 × 9.1 mm 207-ball, PMIC (LP87524) | Higher power. Not a low-power successor |
-| AWRL6432 / AWRL6844 | 57–64 GHz | ACTIVE | Automotive (AEC-Q100) variants | No benefit here |
-| IWRL6432ALP, IWRL6834, IWRL1432AOP | — | product pages 404 | Not announced | — |
+| **IWRL6432AOP** (IWRL6432BRQGAMYR / BRQAAMYR / BRQAAMY) | 57–63.5 GHz | ACTIVE | AoP, 3RX/2TX, M4F 160 MHz + HWA, FCCSP AMY 101-ball 10.9 × 6.7 mm; SWRS323B | **Best TI chip-down candidate** (§2–§8) |
+| IWRL6432 (BDQGAMFR) | 57–64 GHz | ACTIVE | Same die, 6.45 × 6.45 mm, **external PCB antennas**; SWRS298B | Needs an RF antenna layout and an RF-grade outer layer [E] |
+| IWRL6432W | 57–64 GHz | ACTIVE | Same die, WCSP 4.93 × 4.54 mm, **no AoP**; SWRS311 (Dec 2024) | Antenna design risk. It is the die inside the WMOD |
+| **IWRL6322AOP** (XI6322RQGCAQER, pre-production) | 57–64 GHz | **PREVIEW** (Advance Info SLVSOI7, Nov 2026) | 2RX/2TX AoP, FCCSP AQE 57-ball 5.4 × 7.5 mm, configurable smart front end (locked core), on-chip presence algorithm, SPI/UART/GPIO, 1.8/3.3 V IO, deep sleep. The packaging table also lists **XI6311RQGCAQER** (1RX/1TX by TI's nomenclature [E]) | **Watch.** No power, peak, pattern or I²C data. ti.com preview price $9.18 (1–99) / $7.49 (100–249) [C] |
+| IWRL1432 / AWRL1432 | **76–81 GHz** | ACTIVE | xWRL6432 family at 77 GHz | Wrong band for this use [verify] |
+| IWRL6843 | 57–64 GHz | ACTIVE | **3TX/4RX** high-performance part | Higher power. Not a low-power successor |
+| IWRL6844 / AWRL6844 | 57–64 GHz | ACTIVE | **4TX/4RX** | Higher power. On SDK 6 |
+| AWRL6888 | 57–64 GHz | ACTIVE | Automotive in-cabin, on SDK 6 | No benefit here |
+| AWRL6432 | 57–64 GHz | ACTIVE | Automotive (AEC-Q100) variant | No benefit here |
 
-No 2025–2026 low-power 60 GHz announcement was found on ti.com. The
-software page (MMWAVE-L-SDK 05.05.04.00, 29 Aug 2025) lists the
-xWRL6432, IWRL6432AOP, IWRL6432W, xWRL1432 and xWRL6844 as the supported
-low-power set [C].
+**Module**
 
-## 2. Head-to-head summary
-
-| Item | **A121 island (v0.9)** | **IWRL6432AOP island (TI)** | Better |
+| Part | Status | What it is | Fit for us |
 |---|---|---|---|
-| Radar | 60 GHz pulsed coherent, 1TX/1RX, AiP | 57–63.5 GHz FMCW, 2TX/3RX, AoP | TI (capability) |
-| Processor | STM32L431 companion running closed Acconeer RSS | On-chip M4F + HWA (MMWAVE-L-SDK) | TI (one chip) |
-| Supply | 1.8 V LDO (TLV75518P) | 1.8 V-only BOM-optimised: **buck needed** (peak ≫ LDO) | A121 |
-| Peak at VBUCK | **0.311 W** (88 mA) | **1.25 W typ / 3.22 W max** (calc §1) | A121 |
-| DARK average at VBUCK | 17.18 mW (conservative frame bounds) | ≈ 9.8 mW [E] (4 Hz, 3RX, minor motion); TIDA-010967: 3–10 mW [C] | TI |
-| AWAKE average | 2.96 mW | ≈ 3.0 mW [E] | tie |
-| Tab heat (DARK) | 8.57 mW | ≈ 7.3 mW [E]; 13.4 mW in a heavy minor-motion schedule | tie / risk |
-| Package | 5.5 × 5.2 × 0.88 mm | 10.9 × 6.7 mm, edge ≤ 0.3 mm from PCB edge | A121 |
-| Beam | HPBW 53° (E) / 65° (H): fits the 14.46 mm pocket at d1 7.90 | Sold for ±70° FoV: clips at d1 7.90 (needs d1 ≈ 2.6 mm) | A121 |
+| **IWRL6432WMOD** (IWRL6432BAFCLIMBBR; pre-production XI6432BAFCLIMBBR) | ACTIVE, NEW | Certified module on the IWRL6432W die: patch antennas (3RX/2TX), TPS628502 buck, QSPI flash, 40 MHz crystal; 31 × 15.5 × 3.8 mm; 3.3 V; SPI + GPIO; FCC modular grant 2AXJSIWRL6432BAFCLI; SWRS350B | Screened in §9: does not fit the chin; grant conditions not met as-is |
+
+**SDK split [C]**
+
+- MMWAVE-L-SDK 05.05.04.00 (29 Aug 2025) covers the xWRL6432,
+  IWRL6432AOP, IWRL6432W and xWRL1432.
+- **MMWAVE-L-SDK-6** 06.01.03.04 (14 Oct 2026) covers the IWRL6844 and
+  AWRL6888. SDK 5 does not list the IWRL6844.
+- The WMOD's host side uses **MMWAVE-UDFP-APPSW** 01.01.00.05 (Jul 2026,
+  mmWaveULink library).
+- IWRL6322AOP SDK support is not yet published [verify].
+
+Revision 1 wrongly put the IWRL6843 and IWRL6844 in one 4RX/4TX row, put
+the IWRL6844 on SDK 5, and said there was no 2025–26 low-power part.
+
+## 2. Head-to-head summary (A121 vs IWRL6432AOP chip-down)
+
+| Item | **A121 island (v0.9)** | **IWRL6432AOP island** | Better |
+|---|---|---|---|
+| Radar | 60 GHz pulsed coherent, 1TX/1RX, AiP | FMCW, 2TX/3RX, AoP | TI (capability) |
+| Processor | STM32L431 + closed Acconeer RSS | On-chip M4F + HWA (MMWAVE-L-SDK) | TI (one chip) |
+| Supply | 1.8 V LDO (TLV75518P) | 1.8 V buck (TPS628502) + limited feed | A121 |
+| Peak at VBUCK | 0.311 W (88 mA, built on an A121 typical) | S-nom **1.252 W** [D]; S-pk 3.07 W, S-pk-hi 3.22 W (scenarios) | A121 |
+| Peak containment | none needed | limiter + reservoir: **unproven** (§3.3) | A121 |
+| DARK average at VBUCK | 17.18 mW (conservative frame bound) | 10.2 / 18.4 mW for profiles E1 / E2 [E]; not shown to meet the same detection requirements | **open** |
+| AWAKE average | 2.96 mW | 3.5 mW (E3) [E] | open |
+| Tab heat (DARK) | 8.57 mW | 7.3 / 13.4 mW (E1 / E2) [E] | open |
+| Package | 5.5 × 5.2 × 0.88 mm | 10.9 × 6.7 mm, edge ≤ 0.3 mm from a PCB edge | A121 |
+| Aperture (same method) | clear half-angle y 24/26°, x 30° | y 23/25° and x 21° (short-edge placement) or y 12/34° (long-edge) | A121 (moderate) |
 | Angle of arrival | none | azimuth + elevation | TI |
-| Front/back | back-path loss only | **same**: a planar array can't tell front from back | tie |
+| Front/back | P-RAD2 limits | P-RAD2 limits, not inferred equal | — (bench) |
 | Range | Long preset 5 m (≥ 7 m [E]) | 15 m (TIDA-010967), "up to 20 m" (DS) | TI |
-| Still person | yes (inter-frame breathing band) | yes (minor-motion mode) | tie |
+| Still person | yes (breathing band) | yes (minor-motion mode) | tie |
 | Boot | STM32 internal flash | **external QSPI flash required** | A121 |
-| Firmware | XM125 SDK + closed RSS → I²C target (FW-COMP) | SDK demo → custom I²C target app | tie |
-| Licence | Acconeer RSS closed binary (Q-R2) | TI SDK: TI licence, use only with TI devices [verify]; download export-gated | TI (slightly) |
-| Parts delta at qty 100 | — | **+$7.27/unit** [E] | A121 |
-| Stock (snapshots) | Mouser 24,636 / Digi-Key 16,151 | Digi-Key 1,791 (12 Dec); ti.com out of stock, sample limit (13 Dec) | A121 |
-| Certification | full §15.255 for our host (A121 grant doesn't cover it) | full §15.255 (no grant) | tie |
-| Dev kit | XE125 ≈ $121 | IWRL6432AOPEVM $159.50; IWRL6432BOOST $170.50 (ti.com) | A121 |
+| Licence | Acconeer RSS closed binary | TI licence, export-gated download [verify] | TI (slightly) |
+| Parts-and-fees subtotal, qty 100 | — | **+$7.63** [E] | A121 |
+| Stock (snapshots) | Mouser 24,636 / Digi-Key 16,151 | Digi-Key 1,791 (12 Dec); ti.com out of stock, sample limit | A121 |
+| Certification | full host §15.255 + ISED | full host §15.255 + ISED | tie |
+| Dev kit | XE125 ≈ $121 | IWRL6432AOPEVM $159.50; BOOST $170.50 | A121 |
 
 ## 3. Electrical
 
 ### 3.1 Rails (SWRS323B §7 ROC and power topologies) [C]
 
-- VDD 1.2 V (1.14–1.26 V), 1.8 V analog (1.71–1.89 V), VIOIN 1.8 or
-  3.3 V. VPP is NC in normal operation.
-- **BOM-optimised:** one 1.8 V rail with 1.8 V IO (internal LDOs make
-  1.2 V), or 3.3 V + 1.8 V.
-- **Power-optimised:** external 1.2 V + 1.8 V (+3.3 V IO). It needs two
-  regulators but cuts active power by about 25 %.
-- The 1.8 V ripple limits are tight, e.g. 0.035 mVpp at 10 kHz and
-  0.76 mVpp at 100 kHz. That calls for a buck with an LC post-filter
-  close to the chip [E].
-- Our island is already 1.8 V (TCA9803 ↔ V_SYS), so the **BOM-optimised
-  1.8 V-IO** topology fits the v0.9 island. The **TLV75518P can't stay**:
-  the typical active current alone is 1.064 W / 1.8 V ≈ 0.59 A, and the
-  maximum peak is 1.45 A (Table 7-14). The TPS628502 (2 A, used in
-  TIDA-010967 and TIDA-010254) is the natural replacement.
+- **Rails:**
+  - VDD 1.2 V (1.14–1.26 V);
+  - 1.8 V analog (1.71–1.89 V);
+  - VIOIN 1.8 or 3.3 V.
+- **BOM-optimised:** a single 1.8 V rail with 1.8 V IO.
+- **Power-optimised:** external 1.2 V + 1.8 V, which cuts active power by
+  about 25 %.
+- **Ripple:** the 1.8 V ripple limits are tight (0.035 mVpp at 10 kHz,
+  0.76 mVpp at 100 kHz). That calls for a buck with an LC post-filter
+  [E].
+- **Topology for our island:** our island is already 1.8 V, so the
+  BOM-optimised 1.8 V-IO topology fits. The TLV75518P can't stay, because
+  Table 7-14 gives a 1.45 A peak on the 1.8 V rail. The TPS628502 is the
+  replacement.
 
-### 3.2 Peak current and duration (calc §1–§2)
+### 3.2 Peak power (calc §1–§2)
 
-| | Rails | At VBUCK (η 0.85 [E]) |
-|---|---|---|
-| Active 1TX3RX typ, BOM-optimised | 1.064 W | 1.252 W (369 mA) |
-| Max peak, BOM-optimised (1.8 V 1450 mA) | 2.74 W | 3.22 W (951 mA) |
-| Active typ, power-optimised | 0.803 W | 0.945 W |
-| A121 island (v0.9) | — | 0.311 W (88 mA) |
+**Cited inputs [C].** These are separate from the scenarios below.
 
-**Duration.** The RF is on only while chirping. TI's PresenceDetect
-config (TIDA-010967) has 8 chirps of ≈ 37 µs each, so ≈ 0.3 ms per
-burst, then 80–120 mW processing for a few ms, then deep sleep
-(0.48 mW). People tracking uses far longer bursts.
-
-**Unlimited feed (calc §2).** Each of these breaks a v0.9 hardware-only
-bound:
-
-| v0.9 bound | A121 | TI typ | TI max |
+| Quantity | Value | Source | Meaning |
 |---|---|---|---|
-| REST max + radar peak ≤ 1.232 W | 1.166 W | 2.107 W | 4.079 W |
-| LMR38020 current at full coincident draw (2 A rated) | 1.146 A | 1.423 A | 2.005 A |
-| AC-fail bulk decay power | 4.857 W | 6.03 W | 8.50 W |
-| Radar exposure, normal / ACS stuck | 7.18 / 19.90 mJ | 28.9 / 80.1 mJ | 74.5 / 206 mJ |
+| Active power 1TX3RX, BOM-opt | 1.064 W | Table 7-11 | typical, **nominal active profile** (not a maximum) |
+| Active power, power-opt | 0.803 W | Table 7-12 | typical, nominal profile |
+| Peak current, 1.8 V rail, BOM-opt | 1.45 A | Table 7-14 | at typical rail voltage |
+| TIDA-010967 input | 300 mA at 5 V | TIDUFE0A Table 2-1 | a **source requirement** for a different topology (LDO, USB); not a bound on the chip |
 
-The 200 ms window energy itself is small if the schedule behaves: 9–39 mW
-window average for 8–128-chirp frames (calc §2). But v0.9 deliberately
-proves the 3.25 VA cap, the first second and AC fail **without trusting
-radar firmware**. With TI unlimited, that proof would have to rest on
-the TI firmware and chirp config. A stuck chirp loop then draws
-1.25 W+ continuously.
+**Derived scenarios [D/E].** The buck efficiency η = 0.85 is an estimate;
+calc §1 also shows η 0.80 and 0.90.
 
-### 3.3 The fix: current-limited feed and local reservoir (calc §3) [E]
+| Scenario | Rails | At VBUCK | × A121 0.311 W |
+|---|---|---|---|
+| S-nom (BOM-opt) | 1.064 W | 1.252 W | 4.0× |
+| S-pk: 1.45 A × 1.80 V | 2.61 W | 3.07 W | 9.9× |
+| S-pk-hi: 1.45 A × 1.89 V | 2.74 W | 3.22 W | 10.4× |
 
-- **88 mA limiter** from VBUCK (sensed side of R90, as v0.9). This is the
-  same 0.311 W envelope, so v0.9 §4.2–§4.5 hold unchanged. It is in fact
-  a **harder** bound than v0.9's, because v0.9's 88 mA rests on a
-  typical A121 figure (no max published) while a limiter enforces it.
-- **Reservoir** after the limiter, swinging 3.30 → 2.90 V (TPS628502 VIN
-  min 2.7 V); derating ×0.64 (tolerance and ageing [E]):
+**The deciding fact needs no worst case.** S-nom alone (1.252 W) is above
+v0.9's radar allowance of 1.232 − 0.855 = 0.377 W, so an unlimited feed is
+rejected.
 
-  | Chirps per burst | RF-on | C needed (typ peak) | C needed (max peak) | Nominal for the max peak |
-  |---|---|---|---|---|
-  | 8 | 0.32 ms | 244 µF | 749 µF | 1.17 mF |
-  | 16 | 0.64 ms | 488 µF | 1.50 mF | 2.34 mF |
-  | 64 | 2.56 ms | 1.95 mF | 5.99 mF | 9.36 mF |
+The other rows in calc §2 are **sensitivities**:
 
-- **Proposed:** 680 µF 6.3 V polymer on the main board (not the tab).
-  - It covers **≤ 14 chirps per burst at the typical peak** (≤ 4 at the
-    Table 7-14 maximum).
-  - Longer frames are split into bursts ≥ 3 ms apart. Doppler and
-    minor-motion processing across bursts must be checked in the SDK
-    chain [verify].
-  - If a config overruns, the reservoir sags to the buck UVLO and the
-    radar browns out. That is a radar fault (FW-RADAR-EN bounded
-    recovery), never a line event.
-- **First charge** at enable: ≈ 25 ms at 88 mA. Hold NRESET until the
-  reservoir and the 1.8 V rail are good. The datasheet requires NRESET
-  after all rails are stable, so use a supervisor or the buck PG.
-- **Unchanged by the fix:**
-  - **L5:** the radar stays off in L5, because 88 mA ≫ the 10.4 mA margin.
-  - **DU6:** 0 J.
-  - **First second:** the hold-off is unchanged.
-  - **Dropout:** the bound stays 15.01 VA, because the peak is the same.
+| Check (unlimited feed) | S-nom | S-pk-hi | v0.9 limit |
+|---|---|---|---|
+| LMR38020 current at full coincident draw | 1.42 A | 2.01 A | 2 A rated |
+| AC-fail bulk decay power | 6.03 W | 8.50 W | 4.857 W |
+| Radar exposure (normal / stuck) | 28.9 / 80.1 mJ | 74.5 / 206 mJ | 7.18 / 19.90 mJ |
 
-### 3.4 Average power (calc §4)
+**Duration.** TI's PresenceDetect config has 8 chirps of about 37 µs, so
+about 0.3 ms of RF, then processing (0.120 W typ, a few ms), then deep
+sleep. With a well-behaved schedule the 200 ms window average is
+9–39 mW [E]. That figure rests on TI firmware, whereas v0.9 proves the
+line cap without trusting radar firmware.
+
+### 3.3 Current-limited feed with a local reservoir: **unproven** (calc §3)
+
+Revision 1 proposed an "88 mA limiter plus 680 µF". Review found six
+problems with it:
+
+- the TPS22948 is a fixed ~240 mA part;
+- a nominal limit setting is not a worst-case cap;
+- the reservoir energy was computed with I × VBUCK;
+- the 3 ms burst spacing ignored recharge time;
+- the 8-chirp reference burst doesn't fit at the maximum profile;
+- the reservoir is an energy source after disable.
+
+All six are accepted, and the fix is now marked **unproven**.
+
+**Topology examined.** VBUCK (sensed side of R90) → limiter → reverse block
+→ reservoir C_R → TPS628502 (EN gated) → IWRL6432AOP.
+
+**Limiter corners (datasheet min/typ/max over temperature) [C]:**
+
+| Limiter | min / typ / max | Line power at max | REST + that (≤ 1.232 W) | Exposure normal / stuck (≤ 7.18 / 19.90 mJ) |
+|---|---|---|---|---|
+| TPS2553, ILIM tied to IN | 50 / 75 / 100 mA | 0.353 W | 1.208 W **ok** | 8.16 / 22.61 mJ **over** |
+| TPS2553, RILIM 210 kΩ | 110 / 130 / 150 mA | 0.530 W | 1.385 W over | over |
+| TPS22948 (fixed) | 130 / 240 / 350 mA | 1.237 W | 2.092 W over | over |
+
+- **No catalogue limiter found holds ≤ 88 mA at its maximum.**
+- The best corner (TPS2553 with ILIM tied to IN) has a caveat: that row is
+  outside TI's recommended 15–232 kΩ range [verify with TI]. It keeps the
+  line set point, with 24 mW of margin.
+- It does **not** keep the 0.311 W envelope. So §4.5 (Q-R9 bulk headroom),
+  the dropout bound and the P-RAD4 exposure limits would all need
+  re-proof at 0.353 W.
+
+**Net energy and recharge.** Power into the reservoir node, worst case, is
+50 mA × 2.90 V = 145 mW. Processing draws 141 mW at that node, so the
+reservoir barely recharges (+4 mW) while the chip processes. Recharge
+happens in idle (123 mW net).
+
+| Burst | Scenario | C_R needed (ideal-diode block, derated ×0.64) | C_R with a Schottky block | Min period (burst + 8 ms proc + recharge) |
+|---|---|---|---|---|
+| 8 chirps | S-nom | 446 µF | 1.44 mF | 10.9 ms |
+| 8 chirps | S-pk-hi | 1.24 mF | 3.99 mF | 16.1 ms |
+| 16 chirps | S-nom | 893 µF | 2.87 mF | 14.1 ms |
+| 16 chirps | S-pk-hi | 2.48 mF | 7.99 mF | 24.4 ms |
+
+- **680 µF covers ≤ 12 chirps** at S-nom and **≤ 4** at S-pk / S-pk-hi.
+  The 8-chirp reference burst does not fit at S-pk-hi.
+- **A 4 Hz frame (250 ms) has room** for one 16-chirp burst plus recharge,
+  but only with C_R ≥ 893 µF (S-nom) or ≥ 2.5 mF (S-pk-hi).
+- **Split bursts** need period ≥ burst + processing + recharge, and it is
+  not shown that the SDK detection chain accepts them [verify].
+
+**Startup.**
+- The precharge starts **after** the U115 hold-off: 44.9 ms at 50 mA
+  (29.9 ms typ), then QSPI boot (~8 ms [E]) and app init.
+- CR3-ACK-S (5.00 s = hold-off max 4.75 s + 0.20 s ready [A] + one poll)
+  has no room for that, so the key would grow by ≥ 53 ms [E].
+- Inrush at enable is the limiter current.
+
+**Shutdown and reset.**
+- A charged 680 µF holds 3.70 mJ, of which 1.58 mJ is usable down to a
+  2.5 V buck UVLO [E]. That is about 11 ms of processing after the
+  limiter turns off.
+- P-RAD4 needs the island < 0.1 V within 1 ms of enable low. So the buck EN
+  must sit on the U117-gated signal, and the 1.8 V island (~50 µF [E])
+  needs a ≤ 6.9 Ω discharge: a TPS628502 output-discharge option [verify]
+  or a FET.
+
+**Line-side vs island energy.**
+- After disable or AC loss, **line-side** energy is bounded by the limiter.
+- The energy the radar can still use is the limiter feed **plus** up to
+  3.70 mJ from C_R.
+- So P-RAD4's "island energy across R117" splits into two rows: a
+  line-side energy limit, and an island-off timing limit (buck EN +
+  discharge).
+
+**Reverse feed.**
+- When VBUCK collapses, C_R back-feeds VBUCK through the TPS2553 until its
+  reverse comparator trips (95–190 mV, then 3–7 ms to turn off) [C]. That
+  changes the VBUCK decay P-BUF5 measures.
+- The fix is a separate ideal-diode block (≤ 1 µs [E]), or a Q-R9 re-run
+  that includes the back-feed.
+- A Schottky block costs ~0.35 V of headroom and 3.2× the capacitance.
+
+**Unchanged:**
+- **L5:** the radar stays off (50 mA ≫ the 10.4 mA margin).
+- **DU6:** 0 J.
+- **First second:** the hold-off is unchanged.
+
+**What would prove it:**
+- a limiter whose maximum holds the chosen envelope;
+- §4.2/§4.5/dropout re-proof at that maximum;
+- C_R sized at the limiter minimum for the chosen burst;
+- a schedule the SDK accepts;
+- a revised ACK key;
+- gated buck plus island discharge;
+- reverse blocking;
+- new P-RAD4/P-BUF5 rows;
+- then bench evidence.
+
+None of this exists today.
+
+### 3.4 Average power: profile estimates; winner open (calc §4)
 
 | Schedule | TI at VBUCK | TI on the tab | A121 v0.9 |
 |---|---|---|---|
-| DS Table 7-13: major motion 1 Hz, 1TX1RX (cited) | 1.7 mW | 1.2 mW | — |
-| DARK-equivalent: 4 Hz, 16 chirps, 3RX, 8 ms processing [E] | **9.8 mW** | **7.3 mW** | 17.18 mW (tab 8.57) |
-| DARK heavy: 4 Hz, 32 chirps, 15 ms processing [E] | 17.9 mW | **13.4 mW (> 10)** | — |
-| AWAKE: 1 Hz, 16 chirps [E] | 3.0 mW | 2.2 mW | 2.96 mW |
+| Cited point: DS Table 7-13, major motion 1 Hz, 1TX1RX [C] | 2.2 mW | 1.2 mW | — |
+| Profile E1: 4 Hz, 16 chirps 3RX, 8 ms processing [E] | 10.2 mW | 7.3 mW | 17.18 mW (tab 8.57) |
+| Profile E2: 4 Hz, 32 chirps, 15 ms processing [E] | 18.4 mW | **13.4 mW (> 10)** | — |
+| Profile E3 (awake): 1 Hz, 16 chirps [E] | 3.5 mW | 2.2 mW | 2.96 mW |
 
-- **Cross-check:** TIDA-010967 measures 3–10 mW system average with the
-  same 4 Hz 3RX minor-motion config [C].
-- The A121 figure is a deliberately conservative frame bound. Both fit
-  the 366 mW dark headroom easily.
-- **Tab heat** is the binding item for TI. The whole chip (and flash)
-  sits on the tab, with nothing off-tab to move. The 10 mW cap holds for
-  the DARK-equivalent schedule; a heavier minor-motion schedule breaks it.
-  If TI were picked, FW-RADAR-AVG would need a tab-power rule (§10).
+- **These are profile estimates.** Neither E1 nor E2 is shown to meet the
+  CR-3 detection requirements (through-wall home/away, 0.4–1.5 m approach
+  wake) that the A121 v0.9 schedule is sized for.
+- **Revision 1's cross-check is withdrawn.** TIDUFE0A's 3–10 mW covers only
+  its own test environment and config, and its §3.4.3 measurement is a
+  PIR-gated doorbell workload.
+- **The power and tab-heat winner is open** until a TI schedule that meets
+  the same requirements is supported by evidence (Q-TI7).
+- Both sensors fit the 366 mW dark headroom easily. The limiter path adds
+  about 0.5 mW of static draw [E].
 
 ## 4. Integration
 
-- **Package and tab fit.** The tab is x +25 … +37 (12 mm) by y −39.8 …
-  −50.3 (10.5 mm).
-  - Lay the AoP 10.9 mm along x and 6.7 mm along y, with its edge
-    ≤ 0.3 mm from the tab tip edge (SWRS323B §7.13 note: the AoP edge
-    must be close to the PCB edge to avoid surface-wave pattern ripple)
-    [C]. That leaves ≈ 3.5 mm of y on the front face and 0.55 mm each
-    side in x.
-  - **Tab-back parts ≤ 0.6 mm:**
-    - the 40 MHz crystal (2016, ≤ 0.6 mm [verify]);
-    - 0402 decaps: TI asks for 4.7 µF and three 10 µF + 2.2 µF pairs
-      (SWRS323B decoupling recommendations) [C];
-    - the QSPI flash, which needs a 0.55 mm USON (MX25U1633F class
-      [verify package height]). A WSON 6 × 5 doesn't fit.
-  - Placement is tight but plausible [E]. It needs a layout trial before
-    any claim.
-- **AoP vs a PCB antenna.** The AoP removes the antenna design: no RF
-  laminate, no antenna simulation. The IWRL6432/6432W need patch arrays
-  on an RF outer layer; TI's BOOST boards use a high-frequency laminate
-  [verify]. That means a 4-layer hybrid stackup cost and real antenna
-  risk on our first board, so they are not recommended.
-- **Chin tab or behind the display.** Behind the display is still
-  rejected (LCD reflector, metal frame, ITO), as in v0.9 §2.1. The TI
-  part stays on the tab.
-- **Radome.**
-  - W1F (flush 1.48 mm PC, λg/2 at ≈ 60 GHz, εr 2.9) follows the same
-    rule TI gives in SWRA705 §2.3 (wall = n·λ/2 in the material) [C].
-  - Over TI's sweep (up to 57–63.5 GHz) the window detunes at the band
-    edges. Presence configs use about 2 GHz near 60 GHz [E].
-  - **The aperture is the problem.** TI's AoP is sold for ±70° (az and
-    el; TIDA-010967 Table 1-1) [C]. At d1 7.90 mm that cone is 43 mm
-    high against the 14.46 mm pocket (calc §5). Clipping the elevation
-    beam adds multipath and corrupts angle estimates near the edges, and
-    SWRA705 §4 notes angle error growing with off-boresight radome path.
-  - To keep the angle features, d1 would drop to ≈ 2.6 mm, i.e. the tab
-    rises ≈ 5 mm toward the window (a board-level change), or the pocket
-    grows.
-  - The element pattern is in SWRS323B Fig. 7-9/7-10 (plots, not
-    extracted) [verify actual HPBW].
-- **Absorber** (MISC31): needed exactly as for the A121.
+### 4.1 Package and tab fit
+- **Tab:** x +25 … +37 (12 mm), y −39.8 … −50.3 (10.5 mm).
+- **AoP placement:** the AoP is 10.9 × 6.7 mm, and one package edge must be
+  ≤ 0.3 mm from a PCB edge (SWRS323B §7.13 note, to avoid surface-wave
+  ripple) [C]. Which tab edge is free sets the placement:
+  - **short edge at a tab side edge:** centred in y, array ≈ 1.4 mm off in x;
+  - **long edge at the tab tip:** array ≈ 1.7 mm low in y.
+- **Tab-back parts ≤ 0.6 mm:**
+  - the 40 MHz crystal;
+  - TI's decoupling set;
+  - the QSPI flash in a ≤ 0.55 mm USON [verify].
+
+  Plausible, but it needs a layout trial [E].
+
+### 4.2 AoP vs PCB antennas
+The AoP removes antenna design. The IWRL6432 and IWRL6432W need patch
+arrays on an RF outer layer, which means a hybrid stackup and real antenna
+risk. Not recommended.
+
+### 4.3 Location
+Behind the display is still rejected (LCD reflector, metal frame, ITO),
+as in v0.9 §2.1.
+
+### 4.4 Radome
+- W1F (flush 1.48 mm PC) follows TI's λ/2 rule in SWRA705 §2.3 [C].
+- Presence configs use about 2 GHz near 60 GHz [E].
+- Window loss and angle error at the TI frequencies need the W1F coupon
+  [verify].
+
+### 4.5 Aperture, like-for-like (calc §5)
+**Method.** Both sensors go through the same check:
+- the cr3_radar.py §6 finite-footprint −3 dB cone;
+- the same window (contract minimum 15.5 × 13.3 mm, plus the 14.46 mm
+  pocket);
+- the same d1 stack-up tolerances (±0.35 mechanical, ±0.13 bow, package
+  height);
+- the same ±0.2 mm placement tolerance [E].
+
+The common metric is the **clear half-angle** per side: the largest angle
+at which the whole footprint sees through the window. It is set against
+both the HPBW and the angles CR-3 actually needs.
+
+**Inputs:**
+- **A121:** HPBW 53/64° (E-plane, vertical) [C]. Footprint 5.2 × 5.5 mm,
+  the package, as in v0.9.
+- **IWRL6432AOP:** the radiating extent is 5.97 × 5.88 mm, from the Fig.
+  7-11 dimensions [D]. The one-way element HPBW is ≈ 60–90° in elevation
+  and ≈ 75–95° in azimuth, read by eye from Fig. 7-9/7-10 at 57–63 GHz
+  [E]. That is a beam width, **not** TI's ±70° detection FoV, which
+  revision 1 wrongly used.
+- **Required angles [A]:**
+  - azimuth ±45° (P-RAD2 T2, oblique approach);
+  - elevation −34° to +18° at 0.4 m (device 1.52 m, torso 1.25 m,
+    head 1.65 m), and −10° at 1.5 m.
+
+**Results:**
+
+| | d1 range | Cone y at d1 max, HPBW max | Clip vs 13.3 / 14.46 mm | Clear half-angle y (down / up) | Clear half-angle x |
+|---|---|---|---|---|---|
+| A121, centred | 7.34–8.43 mm | 16.0 mm | 1.57 / 0.99 mm | 24° / 26° | 30° |
+| AoP, short edge at tab side | 7.14–8.30 mm [E height] | 22.5 mm | 4.79 / 4.21 mm | 23° / 25° | 21° |
+| AoP, long edge at tab tip | 7.14–8.30 mm | 22.5 mm | 6.49 / 5.91 mm | 12° / 34° | 29° |
+
+- **Neither sensor** has the 45° azimuth or the −34° near-field elevation
+  inside its clear cone. Both rely on energy outside the −3 dB / clear cone
+  for T2 and close approach.
+- **TI vs A121:**
+  - TI's wider element clips more;
+  - in the short-edge placement TI matches the A121 in y but is ≈ 9°
+    narrower in x;
+  - the long-edge placement halves the downward clearance.
+
+  That is a **moderate, placement-dependent penalty**. Revision 1's
+  "d1 must drop to 2.6 mm" is withdrawn.
+- **Verification:** loss, angle accuracy and front/back at these angles
+  need W1F coupon and assembly measurements (P-RAD1/P-RAD2) for either
+  sensor.
+
+### 4.6 Absorber
+MISC31 is needed exactly as for the A121.
 
 ## 5. Processing, interface, firmware and licence
 
-- **No STM32.** The M4F (160 MHz, 1 MB RAM) runs the MMWAVE-L-SDK
-  presence or tracking chain. U111 and the 24 MHz crystal go; a 40 MHz
-  crystal and a QSPI flash come in.
-- **Interface to the S31:** the pin count is unchanged (0 spare GPIO
-  either way):
-  - I²C target on the shared bus. SWRS323B lists I²C target mode at
-    100/400 kbps, but SDA/SCL are **not fail-safe**, so **TCA9803 stays**
-    [C];
-  - RADAR_WAKE from a TI GPIO through U114 to 74HC165 bit 7;
-  - RADAR_EN (GPIO56) through the same U115/U116/U117 chain, now
-    enabling the limiter and buck.
-  - TI's demos use **UART at 1.25 Mbaud** with a text CLI config. An I²C
-    register-map target is custom work.
+- **No STM32.** The M4F runs the MMWAVE-L-SDK chain. U111 and the 24 MHz
+  crystal go; a 40 MHz crystal and a QSPI flash come in.
+- **Interface to the S31:** no new pins.
+  - I²C target on the shared bus. SWRS323B lists I²C target mode, but
+    SDA/SCL are **not fail-safe**, so the TCA9803 stays [C].
+  - RADAR_WAKE to 74HC165 bit 7.
+  - RADAR_EN (GPIO56) through U115/U116/U117, now gating the limiter and
+    buck.
+  - TI's demos use UART with a text CLI. An I²C register-map target is
+    custom work.
 - **Boot and flash:**
-  - The ROM boots only from QSPI serial flash in functional mode
-    (SWRU622A §2.7). With no flash, it waits for an SPI/UART download.
-  - Tested parts include MX25U1633F (1.8 V), MX25R1635F (wide-voltage),
-    W25Q16 and IS25LP080D (SPRACH9G Table 3-2) [C].
-  - The RBL has fallback images at 0x0/0x80000/0x100000/0x180000, and
-    there is an optional SBL (SWRU622A §2.7.1, §3) [C].
-  - Factory programming goes over UART-B at 115200 with SOP pins set to
-    flashing mode, so we need test pads: UART-B RX/TX, SOP0/1, NRESET,
-    1.8 V, GND.
-  - **Field update:** the ROM has no I²C path. Updating over our I²C
-    needs a custom SBL or an in-application flash writer, using the RBL
-    fallback images for recovery. That is weaker than v0.9's STM32 ROM
-    I²C bootloader [E]; a service UART is the backstop.
-- **Firmware complexity:** comparable [E].
-  - The A121 path is FW-COMP: XM125 SDK reference app plus RSS, ported to
-    an I²C register map.
-  - The TI path ports the motion_and_presence_detection demo to an I²C
-    target. It also has to manage low-power mode, factory calibration
-    (`factoryCalibCfg` stores to flash), config limits (§3.3 burst rule)
-    and the wake decision.
-  - TI's chain is more configurable but has more knobs to get wrong.
-- **Licence and toolchain:**
-  - MMWAVE-L-SDK downloads are behind a TI login with **export approval**
-    (ECCN 5A991F on the chip [C]). Its licence is TI's (use only with TI
-    devices); some components are source, some are binary (FECSS
-    firmware/patches) [verify manifest].
-  - Acconeer's RSS is a closed binary under Acconeer's licence (Q-R2,
-    open).
-  - Neither is open source, so both force a "fetch the vendor SDK" CI
-    step with credentials. TI's is slightly more open (more source) but
-    more gated (export approval). Toolchain: TI Arm Clang / CCS /
-    SysConfig vs GCC for STM32.
+  - The ROM boots only from QSPI flash in functional mode (SWRU622A §2.7)
+    [C].
+  - Factory programming is over UART-B with the SOP pins, so we need test
+    pads.
+  - Field update has no ROM I²C path. It needs a custom SBL or an
+    in-application writer with the RBL fallback images, which is weaker
+    than the STM32 ROM I²C bootloader [E].
+- **Firmware complexity:** comparable [E]. TI has more knobs: low-power
+  mode, factory calibration, the burst/recharge rule of §3.3, and the wake
+  decision.
+- **Licence:**
+  - MMWAVE-L-SDK is a TI licence with an export-gated download (ECCN
+    5A991F) [C]; source/binary split [verify].
+  - Acconeer RSS is a closed binary (Q-R2).
+  - Either way CI needs a credentialed vendor-SDK fetch.
+- **The WMOD and IWRL6322AOP have no I²C host interface** (SPI/UART/GPIO
+  only). That costs pins or a bridge on our board (§9).
 
 ## 6. Function
 
-- **3RX/2TX angle of arrival.**
-  - **Side approach: yes, it helps.** Azimuth plus TI's group tracker
-    (Radar Toolbox people tracking, up to 5 people per STDA018) can
-    require a track heading toward the device within ±30° before a WAKE.
-    That rejects walk-pasts that the A121's range-rate filter would
-    accept. This is a real UX gain.
-  - **Front/back: no.** A planar array on the tab sees a target behind
-    the wall at the mirror angle with the same phase differences, so AoA
-    can't separate front from back. TI's documents make no front/back
-    claim. Front/back still rests on back-path loss (ground, absorber,
-    wall), so **P-RAD2's 27.1 / 36.9 dB limits apply unchanged** and are
-    no easier. TI's higher EIRP (17 dBm, single TX [C]) raises front and
-    rear returns alike.
-- **Range and stationary presence.**
-  - TI: 15 m (TIDA-010967), "up to 20 m" (DS), and minor-motion
-    detection with ≈ 0.08 m/s velocity resolution [C].
-  - A121: Long preset 5 m, breathing-band inter-frame score.
-  - For home/away with through-wall counted, both are enough for a
-    thermostat room. TI is better in a large open-plan space.
-- **Demos.**
-  - TI: motion_and_presence_detection, people tracking/counting, video
-    doorbell, and STDA018's thermostat note (presence, screen wake, zone
-    control).
-  - Acconeer: smart presence reference app (zones, wake-up/nominal
-    presets).
-  - Both match our two outputs. TI adds tracks and zones.
+- **3RX/2TX angle of arrival:**
+  - **Side approach: a hypothesis, not a result.** Azimuth plus TI's group
+    tracker could require a track heading toward the device before a WAKE.
+    That *might* reject walk-pasts the A121's range-rate filter accepts.
+    It needs the §4.5 aperture (x clear half-angle 21–29°), the W1F
+    angle error and a P-RAD2-style trial to show it.
+  - **Front/back:** angle of arrival does not separate a target behind the
+    wall from its mirror in front. Front/back for either sensor rests on
+    back-path loss (ground, absorber, wall) through the actual assembly.
+    No equal margin is inferred from planar-array symmetry.
+    **P-RAD2's 27.1 / 36.9 dB limits apply unchanged** and must be measured
+    for whichever sensor is fitted.
+- **Range and stationary presence:**
+  - TI: 15 m (TIDA-010967), minor-motion detection [C].
+  - A121: Long preset 5 m, breathing-band score.
+  - Both suit a thermostat room; TI is better in a large open-plan space.
+- **Demos:**
+  - TI: motion_and_presence_detection, people tracking, and STDA018's
+    thermostat note.
+  - Acconeer: smart presence reference app.
 
-## 7. BOM, stock and lifecycle (calc §6)
+## 7. Cost: parts-and-fees subtotals (calc §7)
 
-| | qty 1 | qty 10 | qty 100 |
+| Island parts + extended-part fees vs the A121 island [E] | qty 1 | qty 10 | qty 100 |
 |---|---|---|---|
-| TI island − A121 island (parts + extended-part fees [E]) | +8.46 | +8.12 | **+7.27** |
-| CR-3 v0.9 delta vs a171309 (frozen estimator) [C] | +27.61 | +6.21 | +6.35 |
-| **CR-3 delta if TI** [E] | +36.07 | +14.33 | **+13.62** |
+| IWRL6432AOP chip-down (incl. limiter, ideal diode, reservoir, discharge FET) | +12.01 | +9.15 | **+7.63** |
+| IWRL6432WMOD (incl. 3.3 V converter, limiter path, I²C-to-SPI bridge, buffer) | +2.46 | +5.57 | +4.98 |
 
-- The **brief's "+$6.21 at qty 100" is v0.9's qty-10 figure**; the qty-100
-  delta is **+$6.35** (cr3-radar.md §5).
-- **Prices:**
-  - IWRL6432BRQGAMYR: $20.44 at qty 1, $18.53 at qty 100 (Digi-Key
-    snapshot 2026-12-12, `study/radar` fa07e48). The qty-10 price is
-    taken as the qty-1 price [E]. ti.com shows no price, out of stock and
-    a sample limit (2026-12-13).
-  - Support parts (flash, 40 MHz crystal, buck + L, limiter, reservoir,
-    decaps, supervisor) are **estimates [E]**. Distributor sites timed
-    out from this session.
-  - TI removes the A121 $9.70, STM32L431 $4.21, TLV75518P $0.29 and the
-    24 MHz crystal $0.38. It adds back about $3.2 of support parts.
-- **Stock and lifecycle:**
-  - Both parts are ACTIVE.
-  - A121 stock is deep (Mouser 24,636 / Digi-Key 16,151).
-  - IWRL6432AOP stock is thinner (Digi-Key 1,791), and TI direct showed
-    out of stock. **[verify]** on the day of any order.
-  - The TI part is single-source (TI), as the A121 is (Acconeer).
+- **These are subtotals, not CR-3 totals.** The CR-3 v0.9 delta (+$6.35 at
+  qty 100; +$6.21 is the qty-10 figure) comes from the frozen estimator
+  (`hardware/bom/tools/bom_totals.py`) on a different basis (PCB,
+  assembly, fees). Revision 1's mixed "+$13.62" is withdrawn. A TI CR-3
+  total needs that estimator run.
+- **The WMOD subtotal excludes** the larger window and chin rework, and
+  any regulatory work (§9).
+- **Chip-only line, qty 100:**
+  - AoP $18.53 (Digi-Key snapshot) vs the four removed parts
+    (A121 + STM32 + LDO + 24 MHz crystal, $14.58): **+$3.95**;
+  - vs the three without the crystal ($14.20): +$4.33 (the reviewer's
+    figure);
+  - at ti.com list ($25.43 at 100–249): +$10.85.
+- **Support parts are [E]**; distributor sites timed out.
+- **Stock:**
+  - IWRL6432AOP: Digi-Key 1,791; ti.com out of stock with a sample limit.
+  - WMOD: ti.com out of stock with a sample limit.
+  - A121: deep.
+  - All are ACTIVE and single-source.
 
-## 8. Certification
+## 8. Certification (bare-chip designs)
 
-- **No modular path either way.** The A121 has a limited modular grant
-  (FCC ID 2AQ6KA1201 / IC 24388-A121) for Acconeer's tested
-  configuration; it does not cover our chip-down host (v0.9 §6). TI
-  publishes no grant for the IWRL6432AOP. Each path needs a full host
-  authorisation under §15.255 plus ISED, through **gate H-RAD-REG**
-  (qualified determination first).
-- TI-specific points:
-  - the chirp band (57–63.5 GHz) must be configured inside what the
-    determination permits;
-  - TX back-off (0–26 dB) is available to meet EIRP limits (SWRS323B §7.9,
-    SWRA820) [C] [verify against the current §15.255 limits];
-  - export classification ECCN 5A991F on the chip.
-- Both add a 60 GHz intentional radiator co-located with the S31's
-  2.4 GHz radios; the same co-location assessment applies.
+- **Scope:** this compares the **two chip-down designs**, A121 vs
+  IWRL6432AOP. Neither has a grant that covers our host.
+  - The A121's limited modular grant (FCC ID 2AQ6KA1201 / IC 24388-A121) is
+    for Acconeer's tested configuration (v0.9 §6).
+  - TI publishes no grant for the bare AoP.
 
-## 9. Schedule and risk
+  Each needs a full host authorisation under §15.255 plus ISED, through
+  **gate H-RAD-REG** (qualified determination first).
+- **TI points:**
+  - the chirp band must sit inside the determined limits;
+  - TX back-off of 0–26 dB is available (SWRS323B §7.9) [C];
+  - ECCN 5A991F.
+- **Both** add a 60 GHz radiator co-located with the S31's 2.4 GHz radios.
+- The WMOD's modular grant is a different path, treated in §9.
 
-| | A121 | TI |
+## 9. IWRL6432WMOD screen (calc §6; SWRS350B, SBAA802)
+
+| Item | WMOD | Our constraint | Result |
+|---|---|---|---|
+| Size | 31 × 15.5 × 3.8 mm max | tab 12 × 10.5, tab-back ≤ 0.6; pocket 14.46 high; aperture ≥ 15.5 × 13.3 | **Doesn't fit** the tab or the pocket. Needs its own chin location and a larger window (mechanical rework) |
+| Supply | 3.3 V, ROC 3.135–3.465 V | VBUCK 3.391–3.533 V | VBUCK max is over the ROC, and an LDO would need ≤ 91 mV dropout at ~1 A, so it needs its own 3.3 V converter [E] |
+| Peak | VCC 1000 mA + VIO 90 mA max (Table 5-2) | 0.377 W allowance | 3.60–3.78 W [D]: the same unproven limiter/reservoir problem as §3.3 |
+| Average (Table 5-1, typ, indoor) | 4 m 1 Hz 8.70 mW; 11 m 4 Hz 36.1 mW; 15 m 5 Hz 54.5 mW | DARK headroom 366 mW | Fits the line budget. Heat near the chin sensor needs a check [E] |
+| Interface | SPI (host is controller, mmWaveULink) + SPI_BUSY + WAKE_UP + nRESET + PRESENCE; IO non-fail-safe except nRESET | S31: 0 spare GPIO, one 74HC165 bit | **Autonomous mode:** one fixed config → one binary output, but we need two (home/away + wake). **Secondary mode:** ≥ 8 signals → I²C-to-SPI bridge + GPIO [E] and isolation |
+| Firmware | TI presence firmware in on-module flash; mode fixed at load | — | No companion MCU; mmWaveULink port to ESP-IDF [E] |
+| FCC | single-modular grant **2AXJSIWRL6432BAFCLI**; label "Contains FCC ID"; MPE 20 cm; "must not be collocated or operate with any other antenna or transmitter" (§7.1, §7.3) | wall thermostat used at < 20 cm; S31 has 2.4 GHz radios | **Grant conditions not met as-is.** The host still needs a TCB/lab determination (permissive change or new filing) [verify]. A module grant is not approval of this host |
+| ISED | **not listed** (FCC, ETSI/CE, MIC only) | Sun Peaks is in Canada | Separate ISED certification needed [verify] |
+| RF | EIRP 19 dBm max; 4.4 dBi; FoV ±60°; 15 m at boresight | — | §5.7 lists 57.1–59.3 GHz, but the product page says 57–61.5 GHz [verify] |
+| Price / stock | $18.24 (1–99), $15.93 (100–249), $10.99 (1k); out of stock, sample limit; BP-IWRL6432WMOD EVM $163.90 in stock | — | — |
+
+**Result.** The module is a real TI route for products that can host it.
+Here it needs:
+- chin and window rework;
+- a 3.3 V rail;
+- the unproven peak-power containment;
+- ≥ 8 host signals (or a bridge) for two outputs;
+- a host regulatory determination despite the grant.
+
+It is not better than the AoP chip-down for CR-3. If the enclosure ever
+grows a ≥ 32 × 17 mm radar window, re-screen it.
+
+## 10. Schedule and risk
+
+| | A121 | TI (AoP chip-down) |
 |---|---|---|
-| Kit | XE125 ≈ $121 (Q-R1, held) | IWRL6432AOPEVM **$159.50**; IWRL6432BOOST $170.50 (ti.com, USD assumed [verify]) |
-| Tools | Exploration Tool (Python), XM125 SDK | Radar Toolbox, Low-power Visualizer, mmWave Sensing Estimator, SysConfig, CCS, UniFlash |
-| Community | smaller; Acconeer forum | large TI E2E mmWave forum, many reference designs (TIDA-010967 2-layer AoP; TIDA-010254 battery) |
-| New hardware risk | small part, LDO, existing v0.9 analysis | new buck + LC filter, limiter + reservoir, QSPI flash, tight tab layout, aperture/d1 rework |
-| Firmware risk | RSS port, closed library | SDK port to I²C target, burst rule, custom field-update path |
-| v0.9 re-review scope | none | §1.2 circuit, §2 placement/radome, §4.1/§4.2 power, §5 BOM, §7 FW, §8 bench |
+| Kit | XE125 ≈ $121 (Q-R1, held) | IWRL6432AOPEVM $159.50; IWRL6432BOOST $170.50; BP-IWRL6432WMOD $163.90 |
+| Tools | Exploration Tool, XM125 SDK | Radar Toolbox, visualisers, SysConfig, CCS, UniFlash |
+| Community | smaller | large TI E2E mmWave forum, many reference designs |
+| New hardware risk | small part, LDO, existing v0.9 analysis | buck + LC filter, **unproven** limiter/reservoir, QSPI flash, tab layout |
+| Firmware risk | RSS port, closed library | SDK port to an I²C target, burst/recharge rule, custom update path |
+| v0.9 re-review scope | none | §1.2, §2, §4.1–§4.5, §5, §7, §8 (P-RAD4, P-BUF5) |
 
-TI is a strong company to depend on, and its tooling and community are
-larger. That counts, but it doesn't offset the power-path, aperture and
-cost changes on this enclosure.
+## 11. If TI (AoP) were picked: what changes in v0.9
 
-## 10. If TI were picked: what changes in v0.9
-
-**Pins:** none. GPIO56 RADAR_EN and 74HC165 bit 7 RADAR_WAKE stay, and
-I²C 0x52 stays (TI app as an I²C target; address free per v0.9).
+**Pins:** none. GPIO56, 74HC165 bit 7 and I²C 0x52 stay.
 
 **Circuit (§1.2):**
-- **U110:** A121 → IWRL6432BRQGAMYR (AoP) on the tab front, at the tab
-  tip edge (≤ 0.3 mm).
-- **Deleted:** U111 STM32L431 and Y110 24 MHz.
-- **Added on the tab back:**
-  - Y110' 40 MHz;
-  - U118 QSPI flash (SPRACH9 list, ≤ 0.6 mm package);
-  - the TI decoupling set.
-- **U112:** TLV75518P → TPS628502 1.8 V buck with an LC post-filter.
+- **U110:** A121 → IWRL6432BRQGAMYR, with one edge ≤ 0.3 mm from a free
+  tab edge.
+- **Deleted:** U111 and Y110.
+- **Added on the tab:**
+  - a 40 MHz crystal;
+  - a QSPI flash;
+  - TI decoupling.
+- **U112:** → TPS628502 with an LC filter, EN on the U117-gated signal,
+  plus an island discharge.
 - **Added on the main board:**
-  - an 88 mA current limiter, fed from VBUCK on the sensed side of R90;
-  - a ≈ 680 µF reservoir;
-  - an NRESET supervisor (or buck PG).
-- **Unchanged:** U113 TCA9803 (TI I²C is not fail-safe), U114, U115
-  hold-off, U116 AND3 and U117 latch. EN_LDO becomes EN_LIM/EN_BUCK.
-- **Test pads:** SWD pads → UART-B, SOP0/1, NRESET, 1.8 V. The
-  back-powering service note still applies.
+  - a toleranced limiter (best found: TPS2553, 50–100 mA, [verify] mode);
+  - an ideal-diode reverse block;
+  - C_R sized for the chosen burst;
+  - an NRESET supervisor.
+- **Unchanged:** TCA9803, U114, U115, U116 and U117.
 
 **Power (§4):**
-- **§4.1:** the schedule table is replaced by TI frames (DARK ≈ 9.8 mW,
-  AWAKE ≈ 3.0 mW at VBUCK [E]).
-- **§4.2:** the 88 mA becomes the **limiter setting**. REST + 0.311 W =
-  1.166 W ≤ 1.232 W is unchanged, and the t_loop ≤ 19 ms rule is
-  unchanged.
-- **§4.3–§4.5:** unchanged (same envelope). Add the reservoir first
-  charge (≈ 25 ms at 88 mA) inside the hold-off sequence.
-- **§4.4:** L5 off rule and DU6 0 J unchanged.
+- The radar envelope becomes **I_max × VBUCK max = 0.353 W** (not
+  0.311 W).
+- Re-prove §4.2 (1.208 ≤ 1.232 W, 24 mW margin), §4.5 (exposure
+  8.16 / 22.61 mJ, Q-R9 headroom) and the dropout bound.
+- §4.1 schedules are replaced by TI profiles that meet the detection
+  requirements.
+- L5 off and DU6 0 J are unchanged.
 
 **Holds and firmware (§7):**
-- FW-COMP becomes FW-TI. New rules:
-  - **≤ 14 chirps per burst** and burst period ≥ 3 ms;
-  - a tab-power cap on the schedule (≤ 10 mW).
-- FW-RADAR-UPD needs a new update/recovery design (custom SBL over I²C
-  plus fallback images).
-- The 0.20 s ACK deadline needs checking: QSPI boot ≈ 8 ms + reservoir
-  ≈ 25 ms + app init [E].
-- FW-RADAR-AVG reads the TI duty.
+- CR3-ACK-S grows by ≥ 53 ms.
+- New rules:
+  - burst ≤ the C_R limit;
+  - period ≥ burst + processing + recharge;
+  - a tab-power cap.
+- FW-RADAR-UPD needs a new update/recovery design.
 
-**Mechanical (§2):**
-- The tab layout changes.
-- To use angle of arrival, d1 drops from 7.90 to ≈ 2.6 mm (tab raised
-  ≈ 5 mm or the pocket enlarged).
-- Otherwise accept the clipped elevation beam and use the TI as a
-  range/Doppler sensor with azimuth only near boresight.
-- The W1F thickness and absorber stay.
+**Bench (§8):**
+- **P-RAD4:** a line-side energy limit at the limiter; island < 0.1 V
+  ≤ 1 ms with C_R charged; reservoir energy after disable.
+- **P-BUF5:** no back-feed into VBUCK during collapse.
+- **P-RAD2:** limits unchanged, measured for the TI part.
 
-**Cost:** CR-3 delta ≈ **+$13.62 at qty 100** (+$7.27 over v0.9) [E].
-Rerun the frozen estimator if TI is chosen.
+**Mechanical (§2):** the tab layout changes, and the placement choice sets
+the clear half-angles in §4.5. The W1F and absorber stay.
 
-**Bench:** in P-RAD1–P-RAD4 the "88 mA peak" becomes "limiter trips at
-88 mA ±x %; reservoir never back-feeds". P-RAD2 is unchanged.
+**Cost:** parts-and-fees subtotal ≈ +$7.63 at qty 100 [E]. A CR-3 total
+needs the frozen estimator run.
 
-## 11. Open questions
+## 12. Open questions
 
 | ID | Question | Owner |
 |---|---|---|
-| Q-TI1 | Keep the A121 (this study's recommendation), or switch to IWRL6432AOP and accept §10's changes and ≈ +$7.27/unit? | Stefan, via the lead |
-| Q-TI2 | If a bench kit is approved: XE125 only (v0.9 plan), or also an IWRL6432AOPEVM ($159.50) for a side-by-side through the W1F coupon? Nothing has been bought. | Stefan |
-| Q-TI3 | MMWAVE-L-SDK licence manifest and export-approval impact on open-source CI [verify] | hw-firmware |
-| Q-TI4 | Current prices and stock for IWRL6432BRQGAMYR and the support parts (all [E] except the chip snapshot) | electronics, at any order |
-| Q-TI5 | AoP element HPBW from SWRS323B Fig. 7-9/7-10 (and whether a narrower-elevation config is possible) | electronics, if TI is pursued |
+| Q-TI1 | Keep the A121 (recommended), or fund a TI route and accept §11 plus the unproven power path? | Stefan, via the lead |
+| Q-TI2 | If a bench kit is approved: XE125 only, or also an IWRL6432AOPEVM ($159.50) for a W1F-coupon side-by-side? Nothing has been bought. | Stefan |
+| Q-TI3 | MMWAVE-L-SDK licence manifest and export-gating impact on open-source CI [verify] | hw-firmware |
+| Q-TI4 | Current prices and stock for the TI chip, module and support parts (all [E] except the cited snapshots) | electronics, at any order |
+| Q-TI5 | TI confirmation that TPS2553 "ILIM tied to IN" (50–100 mA) is a supported mode; any limiter with max ≤ 88 mA | electronics, if TI is pursued |
+| Q-TI6 | IWRL6322AOP: re-screen when production data publishes power, peak current, patterns and the I²C/SPI interface | electronics, watch |
+| Q-TI7 | A TI schedule that meets the CR-3 detection requirements, with evidence, to settle average power and tab heat | electronics + firmware, if TI is pursued |
+| Q-TI8 | WMOD: ISED status and the band discrepancy (57.1–59.3 vs 57–61.5 GHz) | electronics, if the module route reopens |
 
-## 12. Sources (accessed 2026-12-13 unless stated)
+## 13. Sources (accessed 2026-12-13 unless stated)
 
-- TI **SWRS323B** IWRL6432AOP datasheet (Apr 2024, rev Aug 2025):
-  - §7 ROC and power topologies;
-  - Tables 7-11/7-12 (active, processing, idle and deep-sleep power);
-  - Table 7-13 (major motion 1 Hz, 1.2 mW);
-  - Table 7-14 (peak current per rail);
-  - §7.9 (TX back-off);
-  - §7.12 (RθJA 36.9 °C/W);
-  - §7.13 (AoP edge note, patterns);
-  - decoupling recommendations, I²C target (not fail-safe), boot (SOP
-    modes, QSPI).
-  - https://www.ti.com/lit/gpn/IWRL6432AOP
-- TI SWRS298B IWRL6432 datasheet (Mar 2025); SWRS311 IWRL6432W datasheet
-  (Dec 2024); IWRL1432 and IWRL6844 datasheets and product pages.
-- ti.com product pages IWRL6432AOP, IWRL6432, IWRL6432W, IWRL1432,
-  AWRL1432, AWRL6432, IWRL6844, AWRL6844. Part detail
-  IWRL6432BRQGAMYR: ACTIVE, out of stock, ECCN 5A991F.
-- TI **TIDUFE0A** TIDA-010967 Low-Power Two-Layer mmWave Radar Reference
-  Design (Jun 2025, rev Oct 2025):
-  - Table 1-1 (3–10 mW, ±70°, 15 m);
-  - Table 2-1 (300 mA at 5 V);
-  - the PresenceDetect cfg;
-  - Table 3-2 (0.38 / 0.95 mW duty-cycled).
-- TI TIDUF51 TIDA-010254 battery-powered mmWave radar (Nov 2023):
-  Table 2-1 rails, Table 3-3.
-- TI **STDA018** mmWave Radar Benefits in Thermostats (Nov 2025).
-- TI SWRA754 xWRL6432 power-optimisation techniques; SWRA705 radome
-  design guide (§2.3, §2.4, §4); SWRA820 TX back-off (AoP); **SWRU622A**
-  bootloader flow and warm reset (Sep 2024); **SPRACH9G** flash variants
-  (Dec 2024); SWRU620 and SWRU596 EVM user guides.
+**TI radar parts**
+- **SWRS323B** IWRL6432AOP datasheet (Apr 2024, rev Aug 2025): §7.4 ROC;
+  Tables 7-11/7-12/7-13/7-14; §7.9; §7.13 Fig. 7-9/7-10 (patterns, read
+  by eye); §7.14 Fig. 7-11 (antenna positions).
+  https://www.ti.com/lit/gpn/IWRL6432AOP
+- **SWRS350B** IWRL6432WMOD datasheet (Dec 2025, rev Sep 2026): §5
+  ROC/Table 5-1/5-2/§5.7/§5.11; §6.3; §7 (Table 7-1, §7.1, §7.3); §8.2.
+  https://www.ti.com/lit/gpn/IWRL6432WMOD
+- **SBAA802** IWRL6432WMOD application brief (Apr 2026).
+- **SLVSOI7** IWRL6322AOP advance information (Nov 2026).
+  https://www.ti.com/lit/gpn/IWRL6322AOP
+- SWRS298B IWRL6432; SWRS311 IWRL6432W.
+- ti.com product and part pages:
+  - IWRL6432AOP, IWRL6432W, IWRL6432WMOD (part IWRL6432BAFCLIMBBR);
+  - IWRL6322AOP (PREVIEW);
+  - IWRL6843, IWRL6844, AWRL6888;
+  - IWRL1432/AWRL1432/AWRL6432/AWRL6844.
+
+  Prices come from each page's tiered price list.
 - ti.com tool pages:
-  - MMWAVE-L-SDK 05.05.04.00 (29 Aug 2025; export-approval download);
-  - IWRL6432AOPEVM ($159.50);
-  - IWRL6432BOOST ($170.50).
-- Baseline:
-  - `docs/cr3-radar.md` rev 7 and `hardware/power/cr3_radar.py` at
-    733e0c9 (A121 DS v1.8 values, budgets, costs);
-  - `docs/studies/radar-feasibility.md` at fa07e48 (distributor
-    snapshots 2026-12-12).
+  - MMWAVE-L-SDK 05.05.04.00, MMWAVE-L-SDK-6 06.01.03.04,
+    MMWAVE-UDFP-APPSW 01.01.00.05;
+  - IWRL6432AOPEVM, IWRL6432BOOST, BP-IWRL6432WMOD ($163.90).
+
+**TI limiters**
+- **SLVS841G** TPS2552/TPS2553 (rev Oct 2026): Electrical
+  Characteristics (IOS rows, reverse-voltage comparator), §8.x RILIM
+  equations.
+- **SLVSEZ7A** TPS22948 (Oct 2019): ILIM 130/240/350 mA.
+- SLVS TPS2559 (consulted; its current range is too high for this use).
+
+**TI reference designs and notes**
+- **TIDUFE0A** TIDA-010967 (Jun 2025, rev Oct 2025): Table 1-1, Table 2-1,
+  §3.4.3 (scope noted in §3.4).
+- TIDUF51 TIDA-010254.
+- STDA018 (thermostats).
+- SWRA705 (radome), SWRA820, SWRA754, SWRU622A, SPRACH9G.
+
+**Baseline**
+- `docs/cr3-radar.md` rev 7 and `hardware/power/cr3_radar.py` at 733e0c9
+  (checked against 9ed824f).
+- `docs/studies/radar-feasibility.md` at fa07e48 (distributor snapshots
+  2026-12-12).
+
+## 14. Revision 2: review #8 7679087307
+
+| # | Finding | Resolution |
+|---|---|---|
+| 1 | WMOD missing; silicon vs module; 68xx lineup and SDK split | §0, §1 split into silicon and module. WMOD screened in §9 (size, grant conditions, ISED gap, power, interface, price, stock). §8 scoped to the two bare-chip designs. IWRL6843 is 3TX/4RX and IWRL6844 is 4TX/4RX; the IWRL6844 and AWRL6888 are on SDK 6. Also found: IWRL6322AOP (PREVIEW) |
+| 2 | Peak labels | §3.2 and calc §1 list the cited inputs separately from the derived scenarios S-nom / S-pk / S-pk-hi. The other rows are labelled sensitivities. TIDA 5 V/300 mA is labelled a source requirement. S-nom alone is enough to reject an unlimited feed |
+| 3 | 88 mA limiter and reservoir | Marked **unproven** (§3.3, calc §3). Toleranced limiter corners; reservoir energy at I_min × V_res; recharge with processing; period ≥ burst + processing + recharge; max-profile chirp limit; precharge after the hold-off and the ACK impact; post-disable energy and the island discharge; line-side vs island energy; reverse feed; P-RAD4/P-BUF5 changes |
+| 4 | Aperture | §4.5, calc §5: the same method, window, tolerances and metric (clear half-angle; HPBW, not FoV) for both sensors. Finite footprints, placement offsets and required angles included. Verification left to P-RAD1/P-RAD2. Front/back not inferred |
+| 5 | DARK power | §3.4: profile estimates; the TIDUFE0A cross-check is withdrawn; winner open (Q-TI7). Walk-past rejection is a hypothesis (§6) |
+| 6 | Cost | §7: parts-and-fees subtotals only; the mixed +$13.62 is dropped; chip-only line at +$3.95 / +$4.33 / +$10.85 by basis |
