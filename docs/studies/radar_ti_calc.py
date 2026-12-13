@@ -41,7 +41,7 @@ ACK_S = 5.00            # s, CR3-ACK-S (hold-off max + companion I2C-ready 0.20 
 T_OFF_HW = 1e-3         # s, P-RAD4: island < 0.1 V within 1 ms of enable low
 
 # ---------- IWRL6432AOP cited inputs (C: SWRS323B Apr 2024 rev Aug 2025) ----------
-P_ACT = {"BOM-opt 1.8 V IO": 1.064, "Power-opt 1.8 V IO": 0.803}      # W, Active 1TX3RX typ (Table 7-11/12): nominal profile
+P_ACT = {"BOM-opt 1.8 V IO": 1.064, "Power-opt 1.8 V IO": 0.803}      # W, Active 1TX3RX typ (Table 7-12, 1.8 V IO): nominal profile
 P_PROC = {"BOM-opt 1.8 V IO": 0.120, "Power-opt 1.8 V IO": 0.080}     # W, Processing typ
 P_IDLE = {"BOM-opt 1.8 V IO": 0.0186, "Power-opt 1.8 V IO": 0.0109}   # W, Idle typ
 P_DSLP = 0.48e-3        # W, deep sleep with 114 KB retained (typ)
@@ -64,7 +64,7 @@ def h(t):
     p("")
 
 
-p("# radar_ti_calc.py output (revision 2)")
+p("# radar_ti_calc.py output (revision 3)")
 p("")
 p("A121 (applied v0.9) vs TI. C = cited, D = derived from cited inputs, E = estimate, A = assumption. "
   "Rows built on D/E inputs are sensitivities, not bounds.")
@@ -75,7 +75,7 @@ p("**Cited inputs (C, SWRS323B):**")
 p("")
 p("| Quantity | Value | Source | What it is |")
 p("|---|---|---|---|")
-p(f"| Active power 1TX3RX, BOM-opt 1.8 V IO | {P_ACT['BOM-opt 1.8 V IO']:.3f} W | Table 7-11 | typical, nominal active profile (not a max) |")
+p(f"| Active power 1TX3RX, BOM-opt 1.8 V IO | {P_ACT['BOM-opt 1.8 V IO']:.3f} W | Table 7-12 (1.8 V IO topologies; Table 7-11 is the 3.3 V IO table) | typical, nominal active profile (not a max) |")
 p(f"| Active power 1TX3RX, power-opt 1.8 V IO | {P_ACT['Power-opt 1.8 V IO']:.3f} W | Table 7-12 | typical, nominal active profile |")
 p(f"| Peak current, 1.8 V rail, BOM-opt | {I_PEAK_18*1e3:.0f} mA | Table 7-14 | peak current at typical rail voltage |")
 p(f"| 1.8 V rail range | {1.71:.2f}–{V18_MAX:.2f} V | §7.4 ROC | |")
@@ -101,8 +101,10 @@ p(f"The A121 island 0.311 W is {A121_PEAK_MA:.0f} mA × {V_IN} V, itself built o
 
 # ---------------- 2 ----------------
 h("2. Unlimited TI feed: sensitivities against the v0.9 hardware-only bounds")
-p(f"Deciding fact: the **nominal** scenario alone, {P_NOM:.3f} W, exceeds the v0.9 radar allowance "
-  f"(set point {SET_CONT} − REST max {REST_MAX} = {SET_CONT-REST_MAX:.3f} W). No worst case is needed to reject an unlimited feed.")
+p(f"Deciding fact: the **nominal** scenario alone, {P_NOM:.3f} W [D/E: cited 1.064 W ÷ estimated buck η {ETA_TI_BUCK}], exceeds the "
+  f"v0.9 radar allowance (set point {SET_CONT} − REST max {REST_MAX} = {SET_CONT-REST_MAX:.3f} W). The conclusion does not depend on "
+  f"the η estimate: even a lossless buck (η 1.0) puts {P_ACT['BOM-opt 1.8 V IO']:.3f} W at VBUCK, "
+  f"{P_ACT['BOM-opt 1.8 V IO']/(SET_CONT-REST_MAX):.1f}× the allowance. No worst case is needed to reject an unlimited feed of the IWRL6432AOP.")
 p("")
 p("| Check | A121 (v0.9) | S-nom | S-pk | S-pk-hi | v0.9 limit |")
 p("|---|---|---|---|---|---|")
@@ -131,24 +133,28 @@ p("That average rests on TI firmware and the chirp config; v0.9 proves the line 
 # ---------------- 3 ----------------
 h("3. Current-limited feed + local reservoir (candidate topology; verdict: unproven)")
 p("Topology examined: VBUCK (sensed side of R90) → current limiter → reverse block → reservoir C_R → "
-  "TPS628502 1.8 V buck (EN gated) → IWRL6432AOP. Every limiter value below is a datasheet min/typ/max over temperature.")
+  "TPS628502 1.8 V buck (EN gated) → IWRL6432AOP. Every limiter value below is the datasheet **DC output current limit** "
+  "(min/typ/max over temperature). The line-side columns are therefore **DC sensitivities**, not a line-side pass: they do not "
+  "bound enable/inrush transients, the limiter's response time, input-side capacitance charging, or dynamic input power. "
+  "Startup, dynamic input power and exposure for the actual path are unproven.")
 p("")
 LIMS = [  # name, min, typ, max (A), source
     ("TPS2553 ILIM tied to IN", 0.050, 0.075, 0.100, "C SLVS841G Electrical Characteristics (row 'ILIM shorted to IN'; outside the 15–232 kΩ recommendation [verify with TI])"),
     ("TPS2553 RILIM 210 kΩ", 0.110, 0.130, 0.150, "C SLVS841G Electrical Characteristics"),
     ("TPS22948 (fixed)", 0.130, 0.240, 0.350, "C SLVSEZ7A ILIM, −40…125 °C"),
 ]
-p("**3a. Limiter corners → line side (max) and reservoir side (min)**")
+p("**3a. DC limiter corners → line side (DC max) and reservoir side (DC min): sensitivities**")
 p("")
-p("| Limiter | I min / typ / max | Line power at I max × VBUCK max | REST + that (≤ 1.232 W) | Exposure normal / stuck (≤ 7.18 / 19.90 mJ) | Reservoir input at I min × 2.90 V | Source |")
+p("| Limiter (DC output current limit) | DC I min / typ / max | DC line power at I max × VBUCK max | REST + that, DC (vs 1.232 W) | DC exposure normal / stuck (vs 7.18 / 19.90 mJ) | Reservoir input at I min × 2.90 V | Source |")
 p("|---|---|---|---|---|---|---|")
 for nm, lo, ty, hi, src in LIMS:
     pl = hi * V_IN
-    p(f"| {nm} | {lo*1e3:.0f} / {ty*1e3:.0f} / {hi*1e3:.0f} mA | {pl:.3f} W | {REST_MAX+pl:.3f} W {'ok' if REST_MAX+pl <= SET_CONT else 'OVER'} | "
-      f"{pl*T_LOWPK*1e3:.2f} / {pl*T_PFB*1e3:.2f} mJ {'ok' if pl*T_PFB <= A121_EXP[1] else 'OVER'} | {lo*2.90:.3f} W | {src} |")
+    p(f"| {nm} | {lo*1e3:.0f} / {ty*1e3:.0f} / {hi*1e3:.0f} mA | {pl:.3f} W | {REST_MAX+pl:.3f} W {'below (DC only)' if REST_MAX+pl <= SET_CONT else 'OVER'} | "
+      f"{pl*T_LOWPK*1e3:.2f} / {pl*T_PFB*1e3:.2f} mJ {'below (DC only)' if pl*T_PFB <= A121_EXP[1] else 'OVER'} | {lo*2.90:.3f} W | {src} |")
 p("")
-p("No catalogue limiter found holds ≤ 88 mA at its maximum. The best corner found (TPS2553, ILIM to IN) keeps the line set point "
-  "but not the v0.9 0.311 W envelope or the P-RAD4 exposure limits, so §4.5 (Q-R9 bulk headroom) and the dropout bound would need re-proof.")
+p("No catalogue limiter found has a DC limit ≤ 88 mA at its maximum. The best corner found (TPS2553, ILIM to IN) is below the line "
+  "set point **as a DC sensitivity only**; it is over the v0.9 0.311 W envelope and the P-RAD4 exposure limits even at DC, so §4.5 "
+  "(Q-R9 bulk headroom) and the dropout bound would need re-proof, and the transient behaviour is not analysed.")
 
 I_MIN, I_MAX = 0.050, 0.100
 V_R_HI = 3.30           # A: reservoir full (VBUCK min 3.391 − limiter and ideal-diode drop)
@@ -212,7 +218,9 @@ p(f"- Precharge starts after the U115 hold-off releases: {C_PICK*1e6:.0f} µF to
   f"**{t_pre*1e3:.1f} ms** (typ {C_PICK*V_R_HI/0.075*1e3:.1f} ms). Then QSPI boot ≈ 8 ms [E] and app init. "
   f"CR3-ACK-S {ACK_S:.2f} s = hold-off max {HOLDOFF_MAX} s + 0.20 s ready [A] + one poll has no room: the ACK key would grow by "
   f"≥ {t_pre+8e-3:.3f} s [E].")
-p("- Inrush at enable is the limiter current (≤ 100 mA max), i.e. inside the line-side row of 3a.")
+p("- Inrush at enable is **not bounded** by this study. The 50–100 mA figure is a DC limit; the limiter's transient response "
+  "into an empty reservoir, any capacitance on its input side, and the line-side input power during enable and burst "
+  "transitions are unproven and would need datasheet transient data and a bench measurement.")
 p(f"- Stored energy after disable: ½CV² = {e_store*1e3:.2f} mJ; {e_use*1e3:.2f} mJ usable down to a 2.5 V buck UVLO [E]. "
   f"That could run the radar in processing for {e_use/P_PROC_R*1e3:.0f} ms after the limiter turns off.")
 c_isl = 50e-6
@@ -227,7 +235,9 @@ p("- Reverse feed: when VBUCK collapses, a charged C_R back-feeds VBUCK through 
   "(VOUT − VIN 95–190 mV, then 3–7 ms to turn off; C SLVS841G Electrical Characteristics). That alters the VBUCK decay that P-BUF5 measures "
   f"(up to {e_store*1e3:.2f} mJ). A separate ideal-diode block (≤ 1 µs [E]) is needed, or Q-R9 re-run with the back-feed.")
 p("")
-p("**Verdict: unproven.** A real topology needs: a limiter whose max holds the chosen envelope (none found at 88 mA), "
+p("**Verdict: unproven** for the analysed IWRL6432AOP route under the v0.9 budget. Startup (inrush), dynamic input power and "
+  "exposure for the actual path are unproven; the DC rows in 3a are sensitivities only. A real topology needs: a limiter whose "
+  "DC max holds the chosen envelope (none found at 88 mA) and whose transient behaviour is bounded, "
   "re-proof of §4.2/§4.5/dropout at that max, a reservoir sized for the chosen burst at the limiter min, a schedule with "
   "period ≥ burst + processing + recharge that the SDK chain accepts, a revised ACK key, gated buck + island discharge, "
   "reverse blocking, and new P-RAD4/P-BUF5 rows. None of it is bench evidence.")
@@ -267,8 +277,10 @@ p(f"Main-board static draw rises to ≈ {STATIC_MAIN*1e3:.2f} mW [E] with the li
 
 # ---------------- 5 ----------------
 h("5. Aperture: one method for both sensors")
-p("Method: cr3_radar.py §6 (finite radiating footprint + −3 dB cone at the window inner face), plus the clear half-angle "
-  "per side: θ = atan((W/2 ∓ Δ − F/2) / d1), the largest angle at which the whole footprint still sees through the window. "
+p("Method: cr3_radar.py §6 (finite radiating footprint + −3 dB cone at the window inner face), plus the geometric whole-footprint "
+  "clearance per side: θ_side = atan((W/2 ∓ Δ − tol − F/2) / d1 max), the largest angle at which the whole footprint still has a "
+  "line of sight through the window. The ± placement tolerance is applied against each side independently (each side at its own "
+  "worst corner), not as one signed corner. "
   "Window: contract minimum clear aperture 15.5 (x) × 13.3 (y) mm and the 14.46 mm pocket inside height, centred (+31, −45.1).")
 p("")
 Z_FACE_IN, Z_BOARD = 27.92, 19.2
@@ -287,12 +299,13 @@ REQ_AZ = 45.0           # deg, T2 front oblique 45° (P-RAD2)
 H_MOUNT, H_TORSO, H_HEAD = 1.52, 1.25, 1.65   # m, A: device centre, adult torso centre, head
 req_el_dn = math.degrees(math.atan((H_MOUNT - H_TORSO) / 0.4))
 req_el_up = math.degrees(math.atan((H_HEAD - H_MOUNT) / 0.4))
-p(f"Required angles [A]: azimuth ±{REQ_AZ:.0f}° (T2 oblique approach); elevation −{req_el_dn:.0f}° (torso at 0.4 m, "
+p(f"Angles [A]: azimuth ±{REQ_AZ:.0f}° is a **scenario** for the P-RAD2 T2 oblique trajectory (the fixture sets the real angle); "
+  f"elevation −{req_el_dn:.0f}° (torso at 0.4 m, "
   f"device at {H_MOUNT} m, torso {H_TORSO} m) to +{req_el_up:.0f}° (head {H_HEAD} m at 0.4 m); at 1.5 m "
   f"−{math.degrees(math.atan((H_MOUNT-H_TORSO)/1.5)):.0f}°.")
 p("")
-p("| Sensor | Placement | d1 min / nom / max | HPBW y typ / max | Cone y extent at d1 max (HPBW max) | Clip vs 13.3 / 14.46 (worst side) | "
-  "Clear half-angle y (down / up), 13.3 mm, worst | Clear half-angle x, 15.5 mm, worst | Req. el −/+ | Req. az |")
+p("| Sensor | Placement | d1 min / nom / max | HPBW y typ / max (RF, half-angle typ) | Cone y extent at d1 max (HPBW max) | Clip vs 13.3 / 14.46 (worst side) | "
+  "Geometric clearance y, down / up (13.3 mm), each side at its own worst corner | Geometric clearance x, side A / side B (15.5 mm), each at its own worst corner | Req. el −/+ | Az scenario |")
 p("|---|---|---|---|---|---|---|---|---|---|")
 for sn, (fx, fy, hgt, hx, hy, offs, tag) in sensors.items():
     ht, hmin, hmax = hgt
@@ -300,28 +313,36 @@ for sn, (fx, fy, hgt, hx, hy, offs, tag) in sensors.items():
     d1_lo = d1 - MECH - BOW - (hmax - ht)
     d1_hi = d1 + MECH + BOW + (ht - hmin)
     for on, dx, dy in offs:
-        dyw, dxw = dy + XY_TOL, dx + XY_TOL
         ext = fy + 2 * d1_hi * math.tan(math.radians(hy[1] / 2))
         clips = []
         for W in (13.3, 14.46):
-            clips.append(max(0.0, ext / 2 + dyw - W / 2))
+            clips.append(max(0.0, ext / 2 + abs(dy) + XY_TOL - W / 2))
         def clear(W, F, off, d):
-            return (math.degrees(math.atan((W / 2 - off - F / 2) / d)), math.degrees(math.atan((W / 2 + off - F / 2) / d)))
-        cy = clear(13.3, fy, dyw, d1_hi)
-        cx = clear(15.5, fx, dxw, d1_hi)
-        p(f"| {sn} | {on} (Δ {dx:.2f}, {dy:.2f} ± {XY_TOL}) | {d1_lo:.2f} / {d1:.2f} / {d1_hi:.2f} mm | {hy[0]:.0f}° / {hy[1]:.0f}° | "
-          f"{ext:.1f} mm | {clips[0]:.2f} / {clips[1]:.2f} mm | {cy[0]:.0f}° / {cy[1]:.0f}° | {cx[0]:.0f}° | −{req_el_dn:.0f}° / +{req_el_up:.0f}° | ±{REQ_AZ:.0f}° |")
+            # Per-side worst case: the ± placement error is applied against each side independently,
+            # so side 1 sees (off + tol) and side 2 sees (−off + tol). Not a single signed corner.
+            return (math.degrees(math.atan((W / 2 - off - XY_TOL - F / 2) / d)),
+                    math.degrees(math.atan((W / 2 + off - XY_TOL - F / 2) / d)))
+        cy = clear(13.3, fy, dy, d1_hi)
+        cx = clear(15.5, fx, dx, d1_hi)
+        p(f"| {sn} | {on} (Δ {dx:.2f}, {dy:.2f} ± {XY_TOL} per side) | {d1_lo:.2f} / {d1:.2f} / {d1_hi:.2f} mm | {hy[0]:.0f}° / {hy[1]:.0f}° (±{hy[0]/2:.1f}°) | "
+          f"{ext:.1f} mm | {clips[0]:.2f} / {clips[1]:.2f} mm | {cy[0]:.0f}° / {cy[1]:.0f}° | {cx[0]:.0f}° / {cx[1]:.0f}° | −{req_el_dn:.0f}° / +{req_el_up:.0f}° | ±{REQ_AZ:.0f}° [A] |")
 p("")
 for sn, v in sensors.items():
     p(f"- {sn}: {v[6]}.")
-p("- Neither sensor has the required 45° azimuth or the −34° near-field elevation inside its clear cone; both rely on energy "
-  "outside the −3 dB / clear cone for T2 and close approach. Loss, angle accuracy and front/back at those angles need the W1F "
-  "coupon and assembly measurements (P-RAD1/P-RAD2) for whichever sensor is used.")
+p("- **Geometric clearance is not RF gain.** The clear half-angle is the largest angle at which the whole footprint has an "
+  "unobstructed line of sight through the window. Beyond it, only some rays from part of the footprint clip at the window edge; "
+  "it does not mean the signal lies outside the HPBW, and inside it does not guarantee gain. RF gain at any angle is set by the "
+  "antenna pattern (HPBW column) together with the radome and edge diffraction, and must be measured.")
+p("- Neither sensor has the 45° azimuth scenario or the −34° near-field elevation inside its whole-footprint clear angle, so "
+  "partial clipping is possible there for both. The 45° line of sight is a scenario [A]: P-RAD2 specifies an oblique trajectory, "
+  "not a fixed angle, unless the fixture establishes one. Loss, angle accuracy and front/back at those angles need the W1F coupon "
+  "and assembly measurements (P-RAD1/P-RAD2) for whichever sensor is used.")
 p("- The earlier draft compared TI's ±70° detection FoV with the A121 HPBW and treated the A121 as a point source; both errors "
-  "are withdrawn. Read from the plots, the TI one-way element HPBW (≈ 60–90° [E]) is wider than the A121's (53/64° C), so it "
-  "clips more at the window edge. On the clear half-angle, which does not depend on HPBW: with the short-edge placement TI "
-  "matches the A121 in y (23/25° vs 24/26°) but is ≈ 9° narrower in x (array offset in the package); the long-edge placement "
-  "halves the downward clearance (12°). That is a moderate penalty that depends on the placement, not a decisive one.")
+  "are withdrawn. Read from the plots, the TI one-way element HPBW (≈ 60–90° [E]) is wider than the A121's (53/64° C), so more "
+  "of its −3 dB cone meets the window edge (clip column). On geometric clearance, each side at its own worst corner: the "
+  "centred A121 is symmetric (24°/24° y, 30°/30° x); the TI short-edge placement matches it in y but loses ≈ 9° on one x side; "
+  "the long-edge placement loses ≈ 12° on the down side. That is a moderate, placement-dependent geometric penalty and a bench "
+  "question, not a deciding reason.")
 
 # ---------------- 6 ----------------
 h("6. IWRL6432WMOD screen (certified module; SWRS350B Dec 2025 rev Sep 2026)")
@@ -338,7 +359,8 @@ pkhi = (WM['i_vcc'] + WM['i_vio']) * WM['vcc'][1]
 p(f"| Peak | VCC {WM['i_vcc']*1e3:.0f} mA + VIO {WM['i_vio']*1e3:.0f} mA max (C Table 5-2) | island allowance {SET_CONT-REST_MAX:.3f} W | "
   f"{pk:.2f} W at 3.3 V, {pkhi:.2f} W at {WM['vcc'][1]} V (D): same limiter/reservoir problem as §3, unproven |")
 p(f"| Average | 4 m 1 Hz {WM['p_4m1hz']*1e3:.2f} mW; 11 m 4 Hz {WM['p_11m4hz']*1e3:.2f} mW; 15 m 5 Hz {WM['p_15m5hz']*1e3:.2f} mW (C Table 5-1, typ, 25 °C, indoor) | "
-  f"DARK headroom {LIM_DARK*1e3:.0f} mW; heat source near the chin sensor | fits the line budget; the 11 m 4 Hz profile is "
+  f"DARK headroom {LIM_DARK*1e3:.0f} mW (average); heat source near the chin sensor | these typical **averages** fit the average DARK headroom only; "
+  "the hardware-only peak bound is not met (Peak row); the 11 m 4 Hz profile is "
   f"{WM['p_11m4hz']/A121_DARK:.1f}× the A121 DARK bound and its heat location needs a thermal check [E] |")
 p("| Host interface | SPI (host is controller, mmWaveULink) + SPI_BUSY + WAKE_UP + nRESET + PRESENCE; all IO except nRESET non-fail-safe (C §5.11, §6.3.1) | "
   "S31 has 0 spare GPIO; one 74HC165 bit (RADAR_WAKE) | Autonomous mode: 1 GPIO (PRESENCE) + reset, one fixed config → one output only; "

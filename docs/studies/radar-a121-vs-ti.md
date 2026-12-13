@@ -10,7 +10,9 @@ Issue #8, CR-3. Paper study only: no purchases, no contract change.
 - **Why:** Stefan asked (13 Dec) for a proper A121 vs TI head-to-head and a
   check for a newer TI low-power 60 GHz part. He prefers TI as a company;
   the decision here is on merit.
-- **Revision 2** answers review #8 7679087307 (six findings, §14).
+- **Revision 2** answers review #8 7679087307 (six findings). **Revision 3**
+  answers review #8 7679300760 (four labelling and precision findings). Both
+  change tables are in §14.
 - **Calculations:** `docs/studies/radar_ti_calc.py` →
   `radar_ti_calc.out.md`, run on builder.mi (`python:3.12-slim`, Python
   3.12.16). "Calc §n" means that output.
@@ -33,33 +35,48 @@ Issue #8, CR-3. Paper study only: no purchases, no contract change.
      - Configurable "smart front end": a locked application core with a
        built-in presence/motion algorithm.
      - SPI/UART/GPIO host interface.
-     - **No electrical or power data published yet.**
+     - **No electrical or power data published yet**, so its peak current
+       and power are **unknown**. Nothing in this study's power analysis
+       applies to it.
      - It is the first TI part close to the A121 in size. It is a watch
        item (Q-TI6), not a candidate.
    - **IWRL6432WMOD** (certified **module**, ACTIVE, Dec 2025). It is built
      on the IWRL6432W die, so it is not a silicon successor. Screened in
      §9: it does not fit the chin, and its FCC modular grant does not cover
      this host as-is.
-   - The IWRL6844 and AWRL6888 are higher-power 4TX/4RX parts on
-     MMWAVE-L-SDK 6, not low-power successors (§1).
+   - Not low-power successors (§1):
+     - IWRL6844: 4TX/4RX, on MMWAVE-L-SDK 6;
+     - AWRL6888: **PREVIEW**, 8TX/8RX automotive in-cabin part, on
+       MMWAVE-L-SDK 6.
 2. **Recommendation: keep the A121 for CR-3.** It is a reasonable choice for
-   this enclosure. This study does **not** show that TI has no viable route.
-   - **Why the A121 stays:** every TI chip-down route needs a
-     current-limited feed with a local reservoir. That topology is
-     **unproven** (§3.3). No catalogue limiter found holds 88 mA at its
-     maximum. The best corner found (TPS2553, 100 mA max) keeps the line
-     set point but breaks the v0.9 radar envelope and the P-RAD4 exposure
-     limits. v0.9's power proofs, ACK key and bench rows would all change.
+   this enclosure. This study does **not** show that TI has no viable route,
+   and it does not prove the A121's bench performance.
+   - **Why the A121 stays:** the analysed TI route (IWRL6432AOP chip-down)
+     cannot be fed directly under the v0.9 budget. It would need a
+     current-limited feed with a local reservoir, which is **unproven**
+     (§3.3).
+     - No catalogue limiter found has a DC limit ≤ 88 mA at its maximum.
+     - The best corner found (TPS2553, 100 mA DC max) is below the line set
+       point **as a DC sensitivity only**, and it is over the v0.9 radar
+       envelope and the P-RAD4 exposure limits even at DC.
+     - Startup, dynamic input power and exposure are unproven for the
+       actual path.
+     - v0.9's power proofs, ACK key and bench rows would all change.
+
+     This conclusion covers only the IWRL6432AOP route; other TI parts
+     (notably the IWRL6322AOP) are not analysed.
    - **Other differences:**
      - the parts-and-fees subtotal is about **+$7.63 at qty 100** [E] (§7);
      - TI stock is thinner;
      - the aperture is a moderate penalty that depends on placement, not a
        decisive one (§4.5);
      - the average-power winner is **open** (§3.4).
-3. **Is TI's peak power a deal-breaker for power stealing?**
+3. **Is TI's peak power a deal-breaker for power stealing (IWRL6432AOP)?**
    - **Unlimited feed: yes.** The nominal active profile alone, 1.252 W at
-     VBUCK [D], exceeds v0.9's 0.377 W radar allowance. No worst case is
-     needed to show this (calc §2).
+     VBUCK [D/E: the cited 1.064 W ÷ an estimated buck efficiency of 0.85],
+     exceeds v0.9's 0.377 W radar allowance. That doesn't depend on the
+     efficiency estimate: even a lossless buck gives 1.064 W, 2.8× the
+     allowance. No worst case is needed to show this (calc §2).
    - **Limited feed: not shown either way.** It might work, but it is
      unproven until the items in §3.3 are closed.
 4. **When TI would win:**
@@ -83,7 +100,7 @@ Issue #8, CR-3. Paper study only: no purchases, no contract change.
 | IWRL1432 / AWRL1432 | **76–81 GHz** | ACTIVE | xWRL6432 family at 77 GHz | Wrong band for this use [verify] |
 | IWRL6843 | 57–64 GHz | ACTIVE | **3TX/4RX** high-performance part | Higher power. Not a low-power successor |
 | IWRL6844 / AWRL6844 | 57–64 GHz | ACTIVE | **4TX/4RX** | Higher power. On SDK 6 |
-| AWRL6888 | 57–64 GHz | ACTIVE | Automotive in-cabin, on SDK 6 | No benefit here |
+| AWRL6888 | 57–64 GHz | **PREVIEW** | **8TX/8RX** automotive in-cabin part, on SDK 6 | No benefit here |
 | AWRL6432 | 57–64 GHz | ACTIVE | Automotive (AEC-Q100) variant | No benefit here |
 
 **Module**
@@ -112,13 +129,13 @@ the IWRL6844 on SDK 5, and said there was no 2025–26 low-power part.
 | Radar | 60 GHz pulsed coherent, 1TX/1RX, AiP | FMCW, 2TX/3RX, AoP | TI (capability) |
 | Processor | STM32L431 + closed Acconeer RSS | On-chip M4F + HWA (MMWAVE-L-SDK) | TI (one chip) |
 | Supply | 1.8 V LDO (TLV75518P) | 1.8 V buck (TPS628502) + limited feed | A121 |
-| Peak at VBUCK | 0.311 W (88 mA, built on an A121 typical) | S-nom **1.252 W** [D]; S-pk 3.07 W, S-pk-hi 3.22 W (scenarios) | A121 |
+| Peak at VBUCK | 0.311 W (88 mA, built on an A121 typical) | S-nom **1.252 W** [D/E, buck η estimate]; S-pk 3.07 W, S-pk-hi 3.22 W (scenarios) | A121 |
 | Peak containment | none needed | limiter + reservoir: **unproven** (§3.3) | A121 |
 | DARK average at VBUCK | 17.18 mW (conservative frame bound) | 10.2 / 18.4 mW for profiles E1 / E2 [E]; not shown to meet the same detection requirements | **open** |
 | AWAKE average | 2.96 mW | 3.5 mW (E3) [E] | open |
 | Tab heat (DARK) | 8.57 mW | 7.3 / 13.4 mW (E1 / E2) [E] | open |
 | Package | 5.5 × 5.2 × 0.88 mm | 10.9 × 6.7 mm, edge ≤ 0.3 mm from a PCB edge | A121 |
-| Aperture (same method) | clear half-angle y 24/26°, x 30° | y 23/25° and x 21° (short-edge placement) or y 12/34° (long-edge) | A121 (moderate) |
+| Aperture (same method; geometric whole-footprint clearance, each side at its own worst corner) | y 24/24°, x 30/30° | y 23/23°, x 21/36° (short-edge placement) or y 12/32°, x 29/29° (long-edge) | A121 (moderate) |
 | Angle of arrival | none | azimuth + elevation | TI |
 | Front/back | P-RAD2 limits | P-RAD2 limits, not inferred equal | — (bench) |
 | Range | Long preset 5 m (≥ 7 m [E]) | 15 m (TIDA-010967), "up to 20 m" (DS) | TI |
@@ -155,8 +172,8 @@ the IWRL6844 on SDK 5, and said there was no 2025–26 low-power part.
 
 | Quantity | Value | Source | Meaning |
 |---|---|---|---|
-| Active power 1TX3RX, BOM-opt | 1.064 W | Table 7-11 | typical, **nominal active profile** (not a maximum) |
-| Active power, power-opt | 0.803 W | Table 7-12 | typical, nominal profile |
+| Active power 1TX3RX, BOM-opt 1.8 V IO | 1.064 W | Table 7-12 (1.8 V IO topologies; Table 7-11 is the 3.3 V IO table) | typical, **nominal active profile** (not a maximum) |
+| Active power, power-opt 1.8 V IO | 0.803 W | Table 7-12 | typical, nominal profile |
 | Peak current, 1.8 V rail, BOM-opt | 1.45 A | Table 7-14 | at typical rail voltage |
 | TIDA-010967 input | 300 mA at 5 V | TIDUFE0A Table 2-1 | a **source requirement** for a different topology (LDO, USB); not a bound on the chip |
 
@@ -169,9 +186,11 @@ calc §1 also shows η 0.80 and 0.90.
 | S-pk: 1.45 A × 1.80 V | 2.61 W | 3.07 W | 9.9× |
 | S-pk-hi: 1.45 A × 1.89 V | 2.74 W | 3.22 W | 10.4× |
 
-**The deciding fact needs no worst case.** S-nom alone (1.252 W) is above
-v0.9's radar allowance of 1.232 − 0.855 = 0.377 W, so an unlimited feed is
-rejected.
+**The deciding fact needs no worst case.** S-nom alone (1.252 W [D/E]) is
+above v0.9's radar allowance of 1.232 − 0.855 = 0.377 W, so an unlimited
+feed of the IWRL6432AOP is rejected. The 1.252 W depends on the η 0.85
+estimate, but the conclusion doesn't: at η 1.0 it is 1.064 W, still 2.8×
+the allowance.
 
 The other rows in calc §2 are **sensitivities**:
 
@@ -204,21 +223,29 @@ All six are accepted, and the fix is now marked **unproven**.
 **Topology examined.** VBUCK (sensed side of R90) → limiter → reverse block
 → reservoir C_R → TPS628502 (EN gated) → IWRL6432AOP.
 
-**Limiter corners (datasheet min/typ/max over temperature) [C]:**
+**DC limiter corners (datasheet DC output current limit, min/typ/max over
+temperature) [C].** The line-side columns are **DC sensitivities**, not a
+line-side pass. They don't bound:
+- enable/inrush transients or the limiter's response time;
+- charging of any input-side capacitance;
+- dynamic input power during enable and burst transitions.
 
-| Limiter | min / typ / max | Line power at max | REST + that (≤ 1.232 W) | Exposure normal / stuck (≤ 7.18 / 19.90 mJ) |
+| Limiter (DC limit) | DC min / typ / max | DC line power at max | REST + that, DC (vs 1.232 W) | DC exposure normal / stuck (vs 7.18 / 19.90 mJ) |
 |---|---|---|---|---|
-| TPS2553, ILIM tied to IN | 50 / 75 / 100 mA | 0.353 W | 1.208 W **ok** | 8.16 / 22.61 mJ **over** |
+| TPS2553, ILIM tied to IN | 50 / 75 / 100 mA | 0.353 W | 1.208 W, below **at DC only** | 8.16 / 22.61 mJ **over** |
 | TPS2553, RILIM 210 kΩ | 110 / 130 / 150 mA | 0.530 W | 1.385 W over | over |
 | TPS22948 (fixed) | 130 / 240 / 350 mA | 1.237 W | 2.092 W over | over |
 
-- **No catalogue limiter found holds ≤ 88 mA at its maximum.**
+- **No catalogue limiter found has a DC limit ≤ 88 mA at its maximum.**
 - The best corner (TPS2553 with ILIM tied to IN) has a caveat: that row is
-  outside TI's recommended 15–232 kΩ range [verify with TI]. It keeps the
-  line set point, with 24 mW of margin.
-- It does **not** keep the 0.311 W envelope. So §4.5 (Q-R9 bulk headroom),
-  the dropout bound and the P-RAD4 exposure limits would all need
-  re-proof at 0.353 W.
+  outside TI's recommended 15–232 kΩ range [verify with TI]. As a DC
+  sensitivity it sits 24 mW below the line set point. That is **not** a
+  line-side pass.
+- Even at DC it does **not** keep the 0.311 W envelope or the P-RAD4
+  exposure limits. So §4.5 (Q-R9 bulk headroom), the dropout bound and
+  P-RAD4 would all need re-proof, including transients.
+- **Startup, dynamic input power and exposure for the actual path are
+  unproven.**
 
 **Net energy and recharge.** Power into the reservoir node, worst case, is
 50 mA × 2.90 V = 145 mW. Processing draws 141 mW at that node, so the
@@ -244,7 +271,9 @@ happens in idle (123 mW net).
   (29.9 ms typ), then QSPI boot (~8 ms [E]) and app init.
 - CR3-ACK-S (5.00 s = hold-off max 4.75 s + 0.20 s ready [A] + one poll)
   has no room for that, so the key would grow by ≥ 53 ms [E].
-- Inrush at enable is the limiter current.
+- **Inrush at enable is not bounded by this study.** The 50–100 mA figure
+  is a DC limit. The limiter's transient into an empty reservoir and the
+  line-side input power during enable are unproven.
 
 **Shutdown and reset.**
 - A charged 680 µF holds 3.70 mJ, of which 1.58 mJ is usable down to a
@@ -256,7 +285,8 @@ happens in idle (123 mW net).
   or a FET.
 
 **Line-side vs island energy.**
-- After disable or AC loss, **line-side** energy is bounded by the limiter.
+- After disable or AC loss, **line-side** energy is bounded by the limiter
+  at DC only; its transient contribution is unproven.
 - The energy the radar can still use is the limiter feed **plus** up to
   3.70 mJ from C_R.
 - So P-RAD4's "island energy across R117" splits into two rows: a
@@ -277,8 +307,10 @@ happens in idle (123 mW net).
 - **First second:** the hold-off is unchanged.
 
 **What would prove it:**
-- a limiter whose maximum holds the chosen envelope;
-- §4.2/§4.5/dropout re-proof at that maximum;
+- a limiter whose DC maximum holds the chosen envelope;
+- its transient behaviour (enable/inrush, response time, input-side
+  capacitance, dynamic input power) bounded;
+- §4.2/§4.5/dropout re-proof at that maximum, transients included;
 - C_R sized at the limiter minimum for the chosen burst;
 - a schedule the SDK accepts;
 - a revised ACK key;
@@ -349,9 +381,18 @@ as in v0.9 §2.1.
   height);
 - the same ±0.2 mm placement tolerance [E].
 
-The common metric is the **clear half-angle** per side: the largest angle
-at which the whole footprint sees through the window. It is set against
-both the HPBW and the angles CR-3 actually needs.
+The common metric is the **geometric whole-footprint clearance** per side:
+the largest angle at which the whole footprint has an unobstructed line of
+sight through the window. The ±0.2 mm placement error is applied against
+**each side independently** (each side at its own worst corner), not as one
+signed corner. Revision 2 used one corner for both sides, which wrongly made
+the centred A121 asymmetric (24/26°).
+
+**Geometric clearance is not RF gain.** Beyond the clear angle, only some
+rays from part of the footprint clip at the window edge. That doesn't mean
+the signal lies outside the HPBW, and staying inside the clear angle doesn't
+guarantee gain. RF gain at an angle is set by the antenna pattern (HPBW)
+together with the radome and edge diffraction, and must be measured.
 
 **Inputs:**
 - **A121:** HPBW 53/64° (E-plane, vertical) [C]. Footprint 5.2 × 5.5 mm,
@@ -361,30 +402,36 @@ both the HPBW and the angles CR-3 actually needs.
   and ≈ 75–95° in azimuth, read by eye from Fig. 7-9/7-10 at 57–63 GHz
   [E]. That is a beam width, **not** TI's ±70° detection FoV, which
   revision 1 wrongly used.
-- **Required angles [A]:**
-  - azimuth ±45° (P-RAD2 T2, oblique approach);
+- **Angles [A]:**
+  - azimuth ±45° is a **scenario** for the P-RAD2 T2 oblique trajectory.
+    P-RAD2 specifies a trajectory, not a fixed angle; the fixture sets the
+    real one;
   - elevation −34° to +18° at 0.4 m (device 1.52 m, torso 1.25 m,
     head 1.65 m), and −10° at 1.5 m.
 
-**Results:**
+**Results** (geometric clearance at d1 max, each side at its own worst
+corner):
 
-| | d1 range | Cone y at d1 max, HPBW max | Clip vs 13.3 / 14.46 mm | Clear half-angle y (down / up) | Clear half-angle x |
-|---|---|---|---|---|---|
-| A121, centred | 7.34–8.43 mm | 16.0 mm | 1.57 / 0.99 mm | 24° / 26° | 30° |
-| AoP, short edge at tab side | 7.14–8.30 mm [E height] | 22.5 mm | 4.79 / 4.21 mm | 23° / 25° | 21° |
-| AoP, long edge at tab tip | 7.14–8.30 mm | 22.5 mm | 6.49 / 5.91 mm | 12° / 34° | 29° |
+| | d1 range | HPBW y (RF) | Cone y at d1 max, HPBW max | Clip vs 13.3 / 14.46 mm | Clearance y (down / up) | Clearance x (side A / B) |
+|---|---|---|---|---|---|---|
+| A121, centred | 7.34–8.43 mm | 53/64° | 16.0 mm | 1.57 / 0.99 mm | 24° / 24° | 30° / 30° |
+| AoP, short edge at tab side | 7.14–8.30 mm [E height] | 60/90° [E] | 22.5 mm | 4.79 / 4.21 mm | 23° / 23° | 21° / 36° |
+| AoP, long edge at tab tip | 7.14–8.30 mm | 60/90° [E] | 22.5 mm | 6.49 / 5.91 mm | 12° / 32° | 29° / 29° |
 
-- **Neither sensor** has the 45° azimuth or the −34° near-field elevation
-  inside its clear cone. Both rely on energy outside the −3 dB / clear cone
-  for T2 and close approach.
+- **Neither sensor** has the 45° azimuth scenario or the −34° near-field
+  elevation inside its whole-footprint clear angle. So partial clipping is
+  possible there for both; what that does to RF gain is a measurement
+  question.
 - **TI vs A121:**
-  - TI's wider element clips more;
-  - in the short-edge placement TI matches the A121 in y but is ≈ 9°
-    narrower in x;
-  - the long-edge placement halves the downward clearance.
+  - TI's wider element puts more of its −3 dB cone on the window edge (clip
+    column);
+  - in the short-edge placement TI matches the A121 in y but loses ≈ 9° on
+    one x side;
+  - the long-edge placement loses ≈ 12° on the down side.
 
-  That is a **moderate, placement-dependent penalty**. Revision 1's
-  "d1 must drop to 2.6 mm" is withdrawn.
+  That is a **moderate, placement-dependent geometric penalty** and a bench
+  question, not a deciding reason. Revision 1's "d1 must drop to 2.6 mm" is
+  withdrawn.
 - **Verification:** loss, angle accuracy and front/back at these angles
   need W1F coupon and assembly measurements (P-RAD1/P-RAD2) for either
   sensor.
@@ -429,7 +476,7 @@ MISC31 is needed exactly as for the A121.
   - **Side approach: a hypothesis, not a result.** Azimuth plus TI's group
     tracker could require a track heading toward the device before a WAKE.
     That *might* reject walk-pasts the A121's range-rate filter accepts.
-    It needs the §4.5 aperture (x clear half-angle 21–29°), the W1F
+    It needs the §4.5 aperture (x geometric clearance 21–36° by side), the W1F
     angle error and a P-RAD2-style trial to show it.
   - **Front/back:** angle of arrival does not separate a target behind the
     wall from its mirror in front. Front/back for either sensor rests on
@@ -497,7 +544,7 @@ MISC31 is needed exactly as for the A121.
 | Size | 31 × 15.5 × 3.8 mm max | tab 12 × 10.5, tab-back ≤ 0.6; pocket 14.46 high; aperture ≥ 15.5 × 13.3 | **Doesn't fit** the tab or the pocket. Needs its own chin location and a larger window (mechanical rework) |
 | Supply | 3.3 V, ROC 3.135–3.465 V | VBUCK 3.391–3.533 V | VBUCK max is over the ROC, and an LDO would need ≤ 91 mV dropout at ~1 A, so it needs its own 3.3 V converter [E] |
 | Peak | VCC 1000 mA + VIO 90 mA max (Table 5-2) | 0.377 W allowance | 3.60–3.78 W [D]: the same unproven limiter/reservoir problem as §3.3 |
-| Average (Table 5-1, typ, indoor) | 4 m 1 Hz 8.70 mW; 11 m 4 Hz 36.1 mW; 15 m 5 Hz 54.5 mW | DARK headroom 366 mW | Fits the line budget. Heat near the chin sensor needs a check [E] |
+| Average (Table 5-1, typ, indoor; these are **averages**) | 4 m 1 Hz 8.70 mW; 11 m 4 Hz 36.1 mW; 15 m 5 Hz 54.5 mW | DARK headroom 366 mW (average) | Fits the **average DARK headroom only**. The hardware-only peak bound is not met (Peak row). Heat near the chin sensor needs a check [E] |
 | Interface | SPI (host is controller, mmWaveULink) + SPI_BUSY + WAKE_UP + nRESET + PRESENCE; IO non-fail-safe except nRESET | S31: 0 spare GPIO, one 74HC165 bit | **Autonomous mode:** one fixed config → one binary output, but we need two (home/away + wake). **Secondary mode:** ≥ 8 signals → I²C-to-SPI bridge + GPIO [E] and isolation |
 | Firmware | TI presence firmware in on-module flash; mode fixed at load | — | No companion MCU; mmWaveULink port to ESP-IDF [E] |
 | FCC | single-modular grant **2AXJSIWRL6432BAFCLI**; label "Contains FCC ID"; MPE 20 cm; "must not be collocated or operate with any other antenna or transmitter" (§7.1, §7.3) | wall thermostat used at < 20 cm; S31 has 2.4 GHz radios | **Grant conditions not met as-is.** The host still needs a TCB/lab determination (permissive change or new filing) [verify]. A module grant is not approval of this host |
@@ -542,17 +589,19 @@ grows a ≥ 32 × 17 mm radar window, re-screen it.
 - **U112:** → TPS628502 with an LC filter, EN on the U117-gated signal,
   plus an island discharge.
 - **Added on the main board:**
-  - a toleranced limiter (best found: TPS2553, 50–100 mA, [verify] mode);
+  - a toleranced limiter (best found: TPS2553, 50–100 mA DC limit,
+    [verify] mode; transient behaviour unproven);
   - an ideal-diode reverse block;
   - C_R sized for the chosen burst;
   - an NRESET supervisor.
 - **Unchanged:** TCA9803, U114, U115, U116 and U117.
 
 **Power (§4):**
-- The radar envelope becomes **I_max × VBUCK max = 0.353 W** (not
-  0.311 W).
-- Re-prove §4.2 (1.208 ≤ 1.232 W, 24 mW margin), §4.5 (exposure
-  8.16 / 22.61 mJ, Q-R9 headroom) and the dropout bound.
+- The radar envelope would be at least the DC figure **I_max × VBUCK max
+  = 0.353 W** (not 0.311 W); transients are not bounded.
+- Re-prove §4.2 (1.208 ≤ 1.232 W is a DC sensitivity, 24 mW, not a pass),
+  §4.5 (exposure 8.16 / 22.61 mJ at DC, Q-R9 headroom) and the dropout
+  bound, with startup and dynamic input power included.
 - §4.1 schedules are replaced by TI profiles that meet the detection
   requirements.
 - L5 off and DU6 0 J are unchanged.
@@ -572,7 +621,7 @@ grows a ≥ 32 × 17 mm radar window, re-screen it.
 - **P-RAD2:** limits unchanged, measured for the TI part.
 
 **Mechanical (§2):** the tab layout changes, and the placement choice sets
-the clear half-angles in §4.5. The W1F and absorber stay.
+the geometric clearances in §4.5. The W1F and absorber stay.
 
 **Cost:** parts-and-fees subtotal ≈ +$7.63 at qty 100 [E]. A CR-3 total
 needs the frozen estimator run.
@@ -585,7 +634,7 @@ needs the frozen estimator run.
 | Q-TI2 | If a bench kit is approved: XE125 only, or also an IWRL6432AOPEVM ($159.50) for a W1F-coupon side-by-side? Nothing has been bought. | Stefan |
 | Q-TI3 | MMWAVE-L-SDK licence manifest and export-gating impact on open-source CI [verify] | hw-firmware |
 | Q-TI4 | Current prices and stock for the TI chip, module and support parts (all [E] except the cited snapshots) | electronics, at any order |
-| Q-TI5 | TI confirmation that TPS2553 "ILIM tied to IN" (50–100 mA) is a supported mode; any limiter with max ≤ 88 mA | electronics, if TI is pursued |
+| Q-TI5 | TI confirmation that TPS2553 "ILIM tied to IN" (50–100 mA DC) is a supported mode, plus its transient/inrush behaviour; any limiter with DC max ≤ 88 mA | electronics, if TI is pursued |
 | Q-TI6 | IWRL6322AOP: re-screen when production data publishes power, peak current, patterns and the I²C/SPI interface | electronics, watch |
 | Q-TI7 | A TI schedule that meets the CR-3 detection requirements, with evidence, to settle average power and tab heat | electronics + firmware, if TI is pursued |
 | Q-TI8 | WMOD: ISED status and the band discrepancy (57.1–59.3 vs 57–61.5 GHz) | electronics, if the module route reopens |
@@ -636,7 +685,9 @@ needs the frozen estimator run.
 - `docs/studies/radar-feasibility.md` at fa07e48 (distributor snapshots
   2026-12-12).
 
-## 14. Revision 2: review #8 7679087307
+## 14. Review change tables
+
+### Revision 2: review #8 7679087307
 
 | # | Finding | Resolution |
 |---|---|---|
@@ -646,3 +697,12 @@ needs the frozen estimator run.
 | 4 | Aperture | §4.5, calc §5: the same method, window, tolerances and metric (clear half-angle; HPBW, not FoV) for both sensors. Finite footprints, placement offsets and required angles included. Verification left to P-RAD1/P-RAD2. Front/back not inferred |
 | 5 | DARK power | §3.4: profile estimates; the TIDUFE0A cross-check is withdrawn; winner open (Q-TI7). Walk-past rejection is a hypothesis (§6) |
 | 6 | Cost | §7: parts-and-fees subtotals only; the mixed +$13.62 is dropped; chip-only line at +$3.95 / +$4.33 / +$10.85 by basis |
+
+### Revision 3: review #8 7679300760
+
+| # | Finding | Resolution |
+|---|---|---|
+| 1 | AWRL6888 status; scope of the containment conclusion | §0 and §1: AWRL6888 is **PREVIEW, 8TX/8RX**. §0: the containment conclusion is limited to the analysed IWRL6432AOP route under the v0.9 budget; the IWRL6322AOP peak is stated as unknown |
+| 2 | DC limiter read as a line guarantee | §0, §3.3, §11, Q-TI5 and calc §3: limiter figures are labelled **DC output current limits**, and their rows are DC sensitivities, not a line-side pass. Inrush is not bounded. Startup, dynamic input power and exposure are stated as unproven for the actual path. §9 / calc §6: the WMOD Table 5-1 figures are labelled averages that fit the **average DARK headroom only**, and the peak bound is not met |
+| 3 | Nominal power tags | §3.2 and calc §1: both 1.8 V IO active values are cited to **Table 7-12** (7-11 is the 3.3 V IO table). 1.252 W is tagged [D/E] because it depends on the η 0.85 estimate, with the η-independent check (1.064 W at η 1.0 is 2.8× the allowance) |
+| 4 | Aperture corner | Calc §5 and §4.5: the ± placement error is applied to each side at its own worst corner, so the A121 is 24°/24° y and 30°/30° x; TI is 23°/23° and 21°/36° (short-edge placement) or 12°/32° and 29°/29° (long-edge). Geometric whole-footprint clearance is kept separate from RF gain; the 45° azimuth is labelled a scenario, since P-RAD2 specifies a trajectory, not a fixed angle |

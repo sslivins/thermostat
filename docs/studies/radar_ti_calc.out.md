@@ -1,4 +1,4 @@
-# radar_ti_calc.py output (revision 2)
+# radar_ti_calc.py output (revision 3)
 
 A121 (applied v0.9) vs TI. C = cited, D = derived from cited inputs, E = estimate, A = assumption. Rows built on D/E inputs are sensitivities, not bounds.
 
@@ -8,7 +8,7 @@ A121 (applied v0.9) vs TI. C = cited, D = derived from cited inputs, E = estimat
 
 | Quantity | Value | Source | What it is |
 |---|---|---|---|
-| Active power 1TX3RX, BOM-opt 1.8 V IO | 1.064 W | Table 7-11 | typical, nominal active profile (not a max) |
+| Active power 1TX3RX, BOM-opt 1.8 V IO | 1.064 W | Table 7-12 (1.8 V IO topologies; Table 7-11 is the 3.3 V IO table) | typical, nominal active profile (not a max) |
 | Active power 1TX3RX, power-opt 1.8 V IO | 0.803 W | Table 7-12 | typical, nominal active profile |
 | Peak current, 1.8 V rail, BOM-opt | 1450 mA | Table 7-14 | peak current at typical rail voltage |
 | 1.8 V rail range | 1.71–1.89 V | §7.4 ROC | |
@@ -27,7 +27,7 @@ The A121 island 0.311 W is 88 mA × 3.533 V, itself built on a typical A121 figu
 
 ## 2. Unlimited TI feed: sensitivities against the v0.9 hardware-only bounds
 
-Deciding fact: the **nominal** scenario alone, 1.252 W, exceeds the v0.9 radar allowance (set point 1.232 − REST max 0.855 = 0.377 W). No worst case is needed to reject an unlimited feed.
+Deciding fact: the **nominal** scenario alone, 1.252 W [D/E: cited 1.064 W ÷ estimated buck η 0.85], exceeds the v0.9 radar allowance (set point 1.232 − REST max 0.855 = 0.377 W). The conclusion does not depend on the η estimate: even a lossless buck (η 1.0) puts 1.064 W at VBUCK, 2.8× the allowance. No worst case is needed to reject an unlimited feed of the IWRL6432AOP.
 
 | Check | A121 (v0.9) | S-nom | S-pk | S-pk-hi | v0.9 limit |
 |---|---|---|---|---|---|
@@ -50,17 +50,17 @@ That average rests on TI firmware and the chirp config; v0.9 proves the line cap
 
 ## 3. Current-limited feed + local reservoir (candidate topology; verdict: unproven)
 
-Topology examined: VBUCK (sensed side of R90) → current limiter → reverse block → reservoir C_R → TPS628502 1.8 V buck (EN gated) → IWRL6432AOP. Every limiter value below is a datasheet min/typ/max over temperature.
+Topology examined: VBUCK (sensed side of R90) → current limiter → reverse block → reservoir C_R → TPS628502 1.8 V buck (EN gated) → IWRL6432AOP. Every limiter value below is the datasheet **DC output current limit** (min/typ/max over temperature). The line-side columns are therefore **DC sensitivities**, not a line-side pass: they do not bound enable/inrush transients, the limiter's response time, input-side capacitance charging, or dynamic input power. Startup, dynamic input power and exposure for the actual path are unproven.
 
-**3a. Limiter corners → line side (max) and reservoir side (min)**
+**3a. DC limiter corners → line side (DC max) and reservoir side (DC min): sensitivities**
 
-| Limiter | I min / typ / max | Line power at I max × VBUCK max | REST + that (≤ 1.232 W) | Exposure normal / stuck (≤ 7.18 / 19.90 mJ) | Reservoir input at I min × 2.90 V | Source |
+| Limiter (DC output current limit) | DC I min / typ / max | DC line power at I max × VBUCK max | REST + that, DC (vs 1.232 W) | DC exposure normal / stuck (vs 7.18 / 19.90 mJ) | Reservoir input at I min × 2.90 V | Source |
 |---|---|---|---|---|---|---|
-| TPS2553 ILIM tied to IN | 50 / 75 / 100 mA | 0.353 W | 1.208 W ok | 8.16 / 22.61 mJ OVER | 0.145 W | C SLVS841G Electrical Characteristics (row 'ILIM shorted to IN'; outside the 15–232 kΩ recommendation [verify with TI]) |
+| TPS2553 ILIM tied to IN | 50 / 75 / 100 mA | 0.353 W | 1.208 W below (DC only) | 8.16 / 22.61 mJ OVER | 0.145 W | C SLVS841G Electrical Characteristics (row 'ILIM shorted to IN'; outside the 15–232 kΩ recommendation [verify with TI]) |
 | TPS2553 RILIM 210 kΩ | 110 / 130 / 150 mA | 0.530 W | 1.385 W OVER | 12.24 / 33.92 mJ OVER | 0.319 W | C SLVS841G Electrical Characteristics |
 | TPS22948 (fixed) | 130 / 240 / 350 mA | 1.237 W | 2.092 W OVER | 28.56 / 79.14 mJ OVER | 0.377 W | C SLVSEZ7A ILIM, −40…125 °C |
 
-No catalogue limiter found holds ≤ 88 mA at its maximum. The best corner found (TPS2553, ILIM to IN) keeps the line set point but not the v0.9 0.311 W envelope or the P-RAD4 exposure limits, so §4.5 (Q-R9 bulk headroom) and the dropout bound would need re-proof.
+No catalogue limiter found has a DC limit ≤ 88 mA at its maximum. The best corner found (TPS2553, ILIM to IN) is below the line set point **as a DC sensitivity only**; it is over the v0.9 0.311 W envelope and the P-RAD4 exposure limits even at DC, so §4.5 (Q-R9 bulk headroom) and the dropout bound would need re-proof, and the transient behaviour is not analysed.
 
 **3b. Net energy at the reservoir node** (limiter min 50 mA × 2.9 V = 145 mW in; the earlier draft wrongly used I × VBUCK). Usable ½(V_hi² − V_lo²): 1.240 J/F at 3.3 V (ideal diode), 0.385 J/F at 3.03 V (Schottky); derating ×0.64.
 
@@ -89,13 +89,13 @@ No catalogue limiter found holds ≤ 88 mA at its maximum. The best corner found
 **3c. Startup, shutdown, reverse feed**
 
 - Precharge starts after the U115 hold-off releases: 680 µF to 3.3 V at I min 50 mA = **44.9 ms** (typ 29.9 ms). Then QSPI boot ≈ 8 ms [E] and app init. CR3-ACK-S 5.00 s = hold-off max 4.75 s + 0.20 s ready [A] + one poll has no room: the ACK key would grow by ≥ 0.053 s [E].
-- Inrush at enable is the limiter current (≤ 100 mA max), i.e. inside the line-side row of 3a.
+- Inrush at enable is **not bounded** by this study. The 50–100 mA figure is a DC limit; the limiter's transient response into an empty reservoir, any capacitance on its input side, and the line-side input power during enable and burst transitions are unproven and would need datasheet transient data and a bench measurement.
 - Stored energy after disable: ½CV² = 3.70 mJ; 1.58 mJ usable down to a 2.5 V buck UVLO [E]. That could run the radar in processing for 11 ms after the limiter turns off.
 - P-RAD4 needs the island < 0.1 V within 1 ms of enable low. The buck EN must be on the gated signal (U117 path), and the 1.8 V island (≈ 50 µF decoupling [E]) needs a discharge ≤ 6.9 Ω (TPS628502 output-discharge option [verify] or a FET). Otherwise the reservoir keeps the radar alive after the limiter is off.
 - Line side vs island side: after disable or AC loss, line-side energy is bounded by the limiter (3a). Energy the radar can still use comes from the limiter **plus** up to 3.70 mJ in C_R. P-RAD4's 'island energy across R117' must be split into a line-side limit (limiter) and an island-off timing limit (buck EN + discharge).
 - Reverse feed: when VBUCK collapses, a charged C_R back-feeds VBUCK through the TPS2553 until its reverse comparator trips (VOUT − VIN 95–190 mV, then 3–7 ms to turn off; C SLVS841G Electrical Characteristics). That alters the VBUCK decay that P-BUF5 measures (up to 3.70 mJ). A separate ideal-diode block (≤ 1 µs [E]) is needed, or Q-R9 re-run with the back-feed.
 
-**Verdict: unproven.** A real topology needs: a limiter whose max holds the chosen envelope (none found at 88 mA), re-proof of §4.2/§4.5/dropout at that max, a reservoir sized for the chosen burst at the limiter min, a schedule with period ≥ burst + processing + recharge that the SDK chain accepts, a revised ACK key, gated buck + island discharge, reverse blocking, and new P-RAD4/P-BUF5 rows. None of it is bench evidence.
+**Verdict: unproven** for the analysed IWRL6432AOP route under the v0.9 budget. Startup (inrush), dynamic input power and exposure for the actual path are unproven; the DC rows in 3a are sensitivities only. A real topology needs: a limiter whose DC max holds the chosen envelope (none found at 88 mA) and whose transient behaviour is bounded, re-proof of §4.2/§4.5/dropout at that max, a reservoir sized for the chosen burst at the limiter min, a schedule with period ≥ burst + processing + recharge that the SDK chain accepts, a revised ACK key, gated buck + island discharge, reverse blocking, and new P-RAD4/P-BUF5 rows. None of it is bench evidence.
 
 ## 4. Average power: profile estimates
 
@@ -112,20 +112,21 @@ Main-board static draw rises to ≈ 0.53 mW [E] with the limiter path.
 
 ## 5. Aperture: one method for both sensors
 
-Method: cr3_radar.py §6 (finite radiating footprint + −3 dB cone at the window inner face), plus the clear half-angle per side: θ = atan((W/2 ∓ Δ − F/2) / d1), the largest angle at which the whole footprint still sees through the window. Window: contract minimum clear aperture 15.5 (x) × 13.3 (y) mm and the 14.46 mm pocket inside height, centred (+31, −45.1).
+Method: cr3_radar.py §6 (finite radiating footprint + −3 dB cone at the window inner face), plus the geometric whole-footprint clearance per side: θ_side = atan((W/2 ∓ Δ − tol − F/2) / d1 max), the largest angle at which the whole footprint still has a line of sight through the window. The ± placement tolerance is applied against each side independently (each side at its own worst corner), not as one signed corner. Window: contract minimum clear aperture 15.5 (x) × 13.3 (y) mm and the 14.46 mm pocket inside height, centred (+31, −45.1).
 
-Required angles [A]: azimuth ±45° (T2 oblique approach); elevation −34° (torso at 0.4 m, device at 1.52 m, torso 1.25 m) to +18° (head 1.65 m at 0.4 m); at 1.5 m −10°.
+Angles [A]: azimuth ±45° is a **scenario** for the P-RAD2 T2 oblique trajectory (the fixture sets the real angle); elevation −34° (torso at 0.4 m, device at 1.52 m, torso 1.25 m) to +18° (head 1.65 m at 0.4 m); at 1.5 m −10°.
 
-| Sensor | Placement | d1 min / nom / max | HPBW y typ / max | Cone y extent at d1 max (HPBW max) | Clip vs 13.3 / 14.46 (worst side) | Clear half-angle y (down / up), 13.3 mm, worst | Clear half-angle x, 15.5 mm, worst | Req. el −/+ | Req. az |
+| Sensor | Placement | d1 min / nom / max | HPBW y typ / max (RF, half-angle typ) | Cone y extent at d1 max (HPBW max) | Clip vs 13.3 / 14.46 (worst side) | Geometric clearance y, down / up (13.3 mm), each side at its own worst corner | Geometric clearance x, side A / side B (15.5 mm), each at its own worst corner | Req. el −/+ | Az scenario |
 |---|---|---|---|---|---|---|---|---|---|
-| A121 | centred (Δ 0.00, 0.00 ± 0.2) | 7.34 / 7.90 / 8.43 mm | 53° / 64° | 16.0 mm | 1.57 / 0.99 mm | 24° / 26° | 30° | −34° / +18° | ±45° |
-| IWRL6432AOP | short edge at a tab side edge (Δ 1.40, 0.00 ± 0.2) | 7.14 / 7.72 / 8.30 mm | 60° / 90° | 22.5 mm | 4.79 / 4.21 mm | 23° / 25° | 21° | −34° / +18° | ±45° |
-| IWRL6432AOP | long edge at the tab tip (y −50.3) (Δ 0.00, 1.70 ± 0.2) | 7.14 / 7.72 / 8.30 mm | 60° / 90° | 22.5 mm | 6.49 / 5.91 mm | 12° / 34° | 29° | −34° / +18° | ±45° |
+| A121 | centred (Δ 0.00, 0.00 ± 0.2 per side) | 7.34 / 7.90 / 8.43 mm | 53° / 64° (±26.5°) | 16.0 mm | 1.57 / 0.99 mm | 24° / 24° | 30° / 30° | −34° / +18° | ±45° [A] |
+| IWRL6432AOP | short edge at a tab side edge (Δ 1.40, 0.00 ± 0.2 per side) | 7.14 / 7.72 / 8.30 mm | 60° / 90° (±30.0°) | 22.5 mm | 4.79 / 4.21 mm | 23° / 23° | 21° / 36° | −34° / +18° | ±45° [A] |
+| IWRL6432AOP | long edge at the tab tip (y −50.3) (Δ 0.00, 1.70 ± 0.2 per side) | 7.14 / 7.72 / 8.30 mm | 60° / 90° (±30.0°) | 22.5 mm | 6.49 / 5.91 mm | 12° / 32° | 29° / 29° | −34° / +18° | ±45° [A] |
 
 - A121: C A121 DS v1.8 (HPBW; one-way vs two-way definition [verify]; package used as footprint, as v0.9).
 - IWRL6432AOP: footprint D from Fig. 7-11 dims; HPBW E read by eye from Fig. 7-9/7-10 (57–63 GHz, one-way, RX and TX); package height E [verify].
-- Neither sensor has the required 45° azimuth or the −34° near-field elevation inside its clear cone; both rely on energy outside the −3 dB / clear cone for T2 and close approach. Loss, angle accuracy and front/back at those angles need the W1F coupon and assembly measurements (P-RAD1/P-RAD2) for whichever sensor is used.
-- The earlier draft compared TI's ±70° detection FoV with the A121 HPBW and treated the A121 as a point source; both errors are withdrawn. Read from the plots, the TI one-way element HPBW (≈ 60–90° [E]) is wider than the A121's (53/64° C), so it clips more at the window edge. On the clear half-angle, which does not depend on HPBW: with the short-edge placement TI matches the A121 in y (23/25° vs 24/26°) but is ≈ 9° narrower in x (array offset in the package); the long-edge placement halves the downward clearance (12°). That is a moderate penalty that depends on the placement, not a decisive one.
+- **Geometric clearance is not RF gain.** The clear half-angle is the largest angle at which the whole footprint has an unobstructed line of sight through the window. Beyond it, only some rays from part of the footprint clip at the window edge; it does not mean the signal lies outside the HPBW, and inside it does not guarantee gain. RF gain at any angle is set by the antenna pattern (HPBW column) together with the radome and edge diffraction, and must be measured.
+- Neither sensor has the 45° azimuth scenario or the −34° near-field elevation inside its whole-footprint clear angle, so partial clipping is possible there for both. The 45° line of sight is a scenario [A]: P-RAD2 specifies an oblique trajectory, not a fixed angle, unless the fixture establishes one. Loss, angle accuracy and front/back at those angles need the W1F coupon and assembly measurements (P-RAD1/P-RAD2) for whichever sensor is used.
+- The earlier draft compared TI's ±70° detection FoV with the A121 HPBW and treated the A121 as a point source; both errors are withdrawn. Read from the plots, the TI one-way element HPBW (≈ 60–90° [E]) is wider than the A121's (53/64° C), so more of its −3 dB cone meets the window edge (clip column). On geometric clearance, each side at its own worst corner: the centred A121 is symmetric (24°/24° y, 30°/30° x); the TI short-edge placement matches it in y but loses ≈ 9° on one x side; the long-edge placement loses ≈ 12° on the down side. That is a moderate, placement-dependent geometric penalty and a bench question, not a deciding reason.
 
 ## 6. IWRL6432WMOD screen (certified module; SWRS350B Dec 2025 rev Sep 2026)
 
@@ -134,7 +135,7 @@ Required angles [A]: azimuth ±45° (T2 oblique approach); elevation −34° (to
 | Size | 31.0 × 15.5 × 3.8 mm max (C §9) | tab 12 × 10.5 mm, tab-back ≤ 0.6 mm; pocket 14.46 mm high, aperture ≥ 15.5 × 13.3 | does not fit the tab or the pocket; needs its own chin location and a larger window [mechanical] |
 | Supply | VCC/VIO 3.135–3.465 V (C §5 ROC) | VBUCK 3.391–3.533 V | VBUCK max exceeds 3.465 V; an LDO would need ≤ 91 mV dropout at ~1 A: needs its own 3.3 V converter [E] |
 | Peak | VCC 1000 mA + VIO 90 mA max (C Table 5-2) | island allowance 0.377 W | 3.60 W at 3.3 V, 3.78 W at 3.465 V (D): same limiter/reservoir problem as §3, unproven |
-| Average | 4 m 1 Hz 8.70 mW; 11 m 4 Hz 36.10 mW; 15 m 5 Hz 54.46 mW (C Table 5-1, typ, 25 °C, indoor) | DARK headroom 366 mW; heat source near the chin sensor | fits the line budget; the 11 m 4 Hz profile is 2.1× the A121 DARK bound and its heat location needs a thermal check [E] |
+| Average | 4 m 1 Hz 8.70 mW; 11 m 4 Hz 36.10 mW; 15 m 5 Hz 54.46 mW (C Table 5-1, typ, 25 °C, indoor) | DARK headroom 366 mW (average); heat source near the chin sensor | these typical **averages** fit the average DARK headroom only; the hardware-only peak bound is not met (Peak row); the 11 m 4 Hz profile is 2.1× the A121 DARK bound and its heat location needs a thermal check [E] |
 | Host interface | SPI (host is controller, mmWaveULink) + SPI_BUSY + WAKE_UP + nRESET + PRESENCE; all IO except nRESET non-fail-safe (C §5.11, §6.3.1) | S31 has 0 spare GPIO; one 74HC165 bit (RADAR_WAKE) | Autonomous mode: 1 GPIO (PRESENCE) + reset, one fixed config → one output only; we need two (home/away, wake). Secondary mode: ≥ 8 signals → needs an I²C-to-SPI bridge + GPIO [E] and isolation on non-fail-safe IO |
 | Firmware | TI pre-programmed presence firmware; mode fixed at load (C §6.3.1.2, §6.3.2) | — | no companion MCU; host library port to ESP-IDF [E] |
 | FCC | single-modular grant, FCC ID 2AXJSIWRL6432BAFCLI; MPE statement 20 cm; 'must not be collocated or operate with any other antenna or transmitter' (C §7.1) | wall thermostat touched at < 20 cm; S31 has 2.4 GHz radios | grant conditions not met as-is → host needs a TCB/lab determination (permissive change or new filing) [verify] |
