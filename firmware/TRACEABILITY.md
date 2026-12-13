@@ -698,7 +698,7 @@ section numbers (CS §n) are used below. Status key:
 | Modem sleep, no continuous RX (CS 4) | port; H-L5a | — | — | — |
 | DU4 TX caps: Wi-Fi 17 dBm HT20, no 11b; 802.15.4 17; BLE 16 (CS 4) | port; H-L5a; bench P-QB4 | — | — | — |
 | DU5 radio timer 110 ms, cap 150 ms, BL_EN only on a fresh (≤ 20 ms) valid VBR_OK (CS 4) | host; timer and pins: port; H-L5b | `cc_wake_begin/_poll/_eval` | test_du5_* (6) | M_du5_* (8) |
-| DU8 re-arm on CH1 V_bus > 16.85 V for 100 ms (Q-FW-56 ruled; CR-1); late pulse issued but counted (CS 4) | host; proxy equivalence: CR-1 (electronics); pulse: port, H-L5b | `cc_rearm_step(now, v_valid, v_bus, st_ok, shed)` | test_dui: test_du8_rearm, _threshold_strict, _missed_poll_restarts, _late_pulse_counted | M_du8_* (10) |
+| DU8 re-arm: **superseded by v0.8m CR-1**, see "Contract v0.8m" below | — | — | — | — |
 | DU3 P-QB4 legal set vs 2 × 6 ms stress (CS 4) | host; bench P-QB4 | `cc_rw_check` | test_du3_legal_set | M_du3_* |
 | DU9 repeat blocks (CS 4) | host | `cc_rw_check(after_shed)` | test_du9_after_shed | M_du9_len, _period |
 | FW-TX1 ≤ 5 % TX in 200 ms (CS 4) | host | `CC_RW_TX_DUTY` | test_fw_tx1 | M_tx1_max, _degraded_only, _rx_counts |
@@ -742,7 +742,7 @@ section numbers (CS §n) are used below. Status key:
 | 5 / Q-FW-58 | R_S self-test failure cleared on reset | `cc_rsst` durable latch (flash `CC_KEY_RSST` + RTC word `rtc_rs`, Q-FW-53 pattern), installer clear + fresh pass, overdue FAULT + hourly retry, open at 72 h, storage fault after 3 writes. CS §6 | test_rsst (12): fail → reset / power cycle → no output, no automatic retest → clear → fresh pass; torn / IO / schema / invalid storage boot latched; RTC pending; power-loss window | M_rsst_* (24) |
 | 6 | Board-port handoff lost timing and measurement requirements | CS §1.5 (FW-VBUS-BURST), §3 HU6 0.3 s, HU7, HU13 (d), §3.1 event dispatch (list of events, LOST exception), §3.2, §4 DU2 Q-W8, DU3/P-QB4 legal vs stress, DU8 late handling, §5 line cap (17.5–33 VAC, 5.1 / 17 VA), §11 host vs board vs bench. Sim: `sim_poll10`, `sim_event_step`; main.c `control_step` dispatches at the poll | test_review3: test_r9_6_event_step_opens_mid_cycle, _opens_hom | M_cell_keep_stop_off, M_cell_hom_veto_off |
 | 7 | Evidence totals | Previous archive corrected to 297 = 293 + 4 (mutation section). Exact inventory for this revision below | — | — |
-| Q-FW-56 | DU8 on CH1 | `cc_rearm_step(now, v_valid, v_bus, st_ok, shed)`; strict > 16.85 V; invalid sample or gap > 15 ms restarts; late first pulse issued and counted | test_dui: test_du8_* (4) | M_du8_* (10) |
+| Q-FW-56 | DU8 on CH1 | Implemented first at 16.85 V (c04acc3); **replaced by contract v0.8m CR-1** (section "Contract v0.8m" below) | test_dui: test_du8_* (5) | M_du8_* (18) |
 | 50 Hz | Reject a 50 Hz setting | `cc_core_set_cfg` refuses, init forces 60; CONFIG_REJECTED 128 | test_r9_50hz_rejected, test_r2_f10_staged_hz_exact_step | M_r9_50hz_accepted, M_r9_50hz_init_runs |
 
 **Mutation-suite changes in round 9.**
@@ -750,13 +750,32 @@ section numbers (CS §n) are used below. Status key:
 - `M_rsst_boot_torn_ignored` was equivalent (`cc_rec_read` returns ABSENT only when both copies are cleanly absent; a torn copy reads CORRUPT). The dead torn check in the ABSENT branch was removed and the mutant replaced by `M_rsst_boot_absent_trusted_any` (a CORRUPT record read as "never written").
 - `M_r2_f2_power_before_frame` re-anchored (`power_step(c, in);`).
 
-**Inventory at this revision.** Host: **452 Unity cases in 14 suites**, all passing (builder.mi, `espressif/idf:v6.1`; per suite 12, 21, 9, 16, 40, 7, 46, 60, 37, 135, 4, 36, 17, 12). Mutation: **333 mutants = 328 expected kills + 5 expected survivors** (M2_req_high_layer_off, M_f1_confirm_layer_off, M_f7_lift_qual_break_layer_off, M_r2_f3_edge_hom_veto_layer_off, M_r2_f10_stage_after_window). Run log: MUTLOG_PLACEHOLDER.
+**Inventory at this revision (round 9 + v0.8m).** Host: **453 Unity cases in 14 suites**, all passing (builder.mi, `espressif/idf:v6.1`; per suite 12, 21, 9, 16, 40, 7, 46, 60, 37, 135, 4, 36, 18, 12). Mutation: **341 mutants = 336 expected kills + 5 expected survivors** (M2_req_high_layer_off, M_f1_confirm_layer_off, M_f7_lift_qual_break_layer_off, M_r2_f3_edge_hom_veto_layer_off, M_r2_f10_stage_after_window). Run log: MUTLOG_PLACEHOLDER.
 
 **Disclosures (round 9).**
 1. F4: a MODE pulse inside one ≤ 15 ms interval with MODE = 0 read at both ends is unobserved; the bound is never reduced for bleed (no discharge law in the contract); the diagnostic is armed only in a cold session, so after the boot proof's WDO it is mostly disarmed. Minor item for the control-spec brief.
-2. DU8: CR-1 open. Electronics must confirm CH1 > 16.85 V for 100 ms implies LL_OK, and that a per-poll CH1 sample can be a ripple valley (CS §4 DU8).
+2. DU8: CR-1 is closed by contract v0.8m (16.85 V did not imply LL_OK; 16.90 V does, with a read-back). See "Contract v0.8m".
 3. H-RS-ST: the failed-write-then-power-loss window (CS §6) is the same class as Q-FW-53; the power-on test still gates outputs after it.
 4. The event step (CS §3.1) is a board-port obligation; host tests show the core opens in that step, not the board latency.
+
+## Contract v0.8m (hw/g2a-parts @ 7602bb0, ruling #3 Q-CR1)
+
+The control spec (`docs/control-spec.md`) is traced to **v0.8m @ `7602bb0`**: CR-1 and CR-2 against frozen v0.8l, "wording and firmware constants only, no electrical change". Section numbers are unchanged.
+
+| Contract item (v0.8m) | Status | Code | Tests | Mutants |
+|---|---|---|---|---|
+| CR-1 / DU8: every FW-VBUS-BURST sample > **CC_V_BUS_REARM 16.90 V** continuously for 100 ms (any at or below restarts) | host | `cc_types.h` `CC_V_BUS_REARM`; `cc_rearm_step(now, v_new, v_valid, v_min, st_ok, shed)`, strict `>`; 100 ms bracketed by samples; samples > 115 ms apart break the run (`CC_REARM_SAMPLE_GAP_MS`) | test_dui: test_du8_threshold_strict (16.85 and 16.90 do not re-arm), test_du8_burst_cadence (burst cadence, one-sample run, 115 / 116 ms, stale run) | M_du8_threshold_ge, _threshold_above_ll, _invalid_counts, _gap_ignored, _gap_116, _idle_gap_ignored, _idle_gap_116, _not_bracketed, _early |
+| CR-1 / DU8: LL_SHED read at the next poll; still 1 restarts the 100 ms | host | one pulse sets `rb_pending`; the next poll restarts the run; SHED = 1 **or a failed 165 read** counts a retry | test_dui: test_du8_rearm (pulses at 100, 210, 320; 2 retries), test_du8_readback (cleared → no more pulses; read failure → retry, restart from the read-back poll) | M_du8_readback_ignored, _rb_fail_clear, _retry_uncounted, _multi_pulse |
+| CR-1 / DU8: within 150 ms; ≤ 373 ms per shed (43 + 80 + 100 + 150) | host (150 ms); bench (373 ms) | 150 ms from the qualification end (run start + 250 ms); a later pulse is issued and `late++` | test_dui: test_du8_late_pulse_counted (260 late, 250 in window) | M_du8_late_uncounted, _late_at_250, _late_from_run, M_du8_no_shed, _st_fail_pulses |
+| CC_V_BUS_ABOVE_LL 16.85 V kept for its other uses (Q-FW-48 retry) | host | `cc_core.c` unchanged | test_review3 (Q-FW-50 tests) | existing |
+| DU6: 17 sheds at the 373 ms bound (22 at the replaced 293 ms) | hardware sizing; bench P-QB4 | CS §4 DU6/DU7 | — | — |
+| CR-2 / HU5 validity; HU13 (e) and HU14 name hardware LL_SHED (XC_BLOCKED_INH) | host (already implemented as Q-FW-57 / Q-FW-59) | no change | existing test_holdup | existing |
+
+**Disclosures (v0.8m).**
+1. `CC_REARM_SAMPLE_GAP_MS` = 115 ms is firmware's choice (one 100 ms FW-VBUS-BURST window + the Q-FW-54 15 ms allowance); the contract says "continuously" without a sample spacing. A board port that misses a burst restarts the qualification, which can push a shed past 373 ms; that is counted `late` and seen at P-QB4.
+2. "Within 150 ms" is read as 150 ms after the 100 ms qualification ends, because the 373 ms sum adds 100 + 150. The v0.8l implementation measured it from the run start.
+3. A read-back that fails (165 unreadable) is treated as SHED still set (retry). The contract says only "if still 1"; this is the conservative reading and matches the later v0.8m-r3 wording.
+4. `hw/g2a-parts` moved on after the brief: v0.8m-r1 `a51c386` (N_R = 1 then persistent shed, 713 ms, DU6 9 sheds), r2 `791a50a` (T_BL_MAX 800 ms), r3 `a171309` (15 ms fail-dark poll watchdog, ≤ 816 ms, DU6 7 sheds). Not implemented; needs a lead decision (CS §10.1). Without r1, `cc_rearm_step` retries without limit.
 
 ## Known implementation gaps
 
@@ -818,7 +837,7 @@ Nothing here is settled until the lead rules on it.
 | Q-FW-50 | Q-FW-48 "above V_LL": V_LL was taken from `docs/energy-buffer.md` §7.1 on `hw/g2a-buffer` (17.82–18.13 V) | **Ruled:** V_bus above the operative V_LL band top 16.62 V plus the V_bus measurement error, one named provisional constant: `CC_V_BUS_ABOVE_LL`, now **16.85 V** (CH1 worst-case error 0.23 V, electronics, hw/g2a-parts @ fa0cec0) |
 | Q-FW-51 | interface-contract §11c HU12 (hw/g2a-parts) states the PFB_OK vs cross-check disagreement limit as **> 100 ms**, with the comparison suspended at AC return until AC_OK re-qualifies; Q-FW-49 as implemented used the 1666 ms PFB bound and no return suspension | **Ruled:** HU12 governs: > 100 ms; suspended at return until AC_OK re-qualifies, bounded by the PFB bound, then resumes. Section "Q-FW-47, Q-FW-48, Q-FW-49" rows Q-FW-49/51 |
 | Q-FW-52 | HU12 at 100 ms: a sag in which terminal peaks stay above the PFB threshold (8.37 V pk) but no ≥ 16 VAC peak arrives for > 0.2 s (cross-check lost, PFB_OK = 1, AC_FAIL set) is a disagreement outside a return, so it latches the installer-only F_AC_INCONS. Under Q-FW-49 the same sag needed > 1.666 s | **Ruled:** compare PFB_OK against the measured peak at the PFB threshold with a stated dead band (7.84–10.31 V pk, electronics), not 16 VAC; latch only on clear stuck-high / stuck-low for > 100 ms; a deep sag above the band with AC_FAIL set is normal low line (LOST/hold). AC_FAIL clear as "AC_OK re-qualified" accepted. Rows Q-FW-52 level / compare |
-| Q-FW-56 | **Ruled (#5 7665626318):** DU8 on CH1, V_bus > 16.85 V for 100 ms; CR-1. Implemented in round 9. Original: Contract v0.8l DU8: "SHED cleared by a BL_EN low pulse ≤ 20 µs after LL_OK has been high 100 ms, within 150 ms"; but §12 status byte 1 has no LL_OK (bit 7 spare) and LL_OK exists only at test point FX-LL. Firmware cannot observe LL_OK | `cc_rearm_step` takes an `ll_ok` level that is not wired. Proposal: route LL_OK to 165 byte 1 bit 7, or restate DU8 on CH1 (V_bus > `CC_V_BUS_ABOVE_LL` for 100 ms). docs/control-spec.md §10 |
+| Q-FW-56 | **Ruled (#5 7665626318):** DU8 on CH1, V_bus > 16.85 V for 100 ms; CR-1. Implemented in round 9, then **superseded by contract v0.8m CR-1** (16.90 V, LL_SHED read-back). Original: Contract v0.8l DU8: "SHED cleared by a BL_EN low pulse ≤ 20 µs after LL_OK has been high 100 ms, within 150 ms"; but §12 status byte 1 has no LL_OK (bit 7 spare) and LL_OK exists only at test point FX-LL. Firmware cannot observe LL_OK | `cc_rearm_step` takes an `ll_ok` level that is not wired. Proposal: route LL_OK to 165 byte 1 bit 7, or restate DU8 on CH1 (V_bus > `CC_V_BUS_ABOVE_LL` for 100 ms). docs/control-spec.md §10 |
 | Q-FW-57 | **Ruled:** firmware behaviour accepted; CR-2 wording. Original: HU5: "Acquisition: Q_CELL closed (CHG_INH released)" vs "Valid while Q_CELL stays open with no MODE = 1". Read literally, a cross-check expires when Q_CELL closes again, which makes the 600 s expiry unreachable | Valid until MODE = 1, 600 s, a failed refresh or a reset (expiry (a)–(d)); Q_CELL closing does not expire it (`cc_holdup.c`) |
 | Q-FW-58 | **Ruled:** persistent latch until installer clear + fresh pass; overdue = FAULT + hourly retry, open at 72 h. Implemented in round 9. Original: H-RS-ST: "on failure the outputs stay open, the unit faults and HA is told (RS_SELFTEST_FAIL)". No recovery rule, no overdue rule | Failure latched, installer clear only; no pass within 24 h opens outputs until a pass (`cc_rsst.c`) |
 | Q-FW-59 | **Ruled:** XC_BLOCKED_INH; CR-2. Original: HU13 (e) names "CHG_INH held (degraded-awake or HU11 low-line)" as blocking; a hardware shed (LL_SHED) also holds Q_CELL open | Treated as case (e), cause XC_BLOCKED_INH (`cc_holdup.c` `blocked`; test_hu13_e_shed_blocks) |

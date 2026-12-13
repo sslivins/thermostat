@@ -106,6 +106,10 @@ typedef enum { CC_PFBL_NONE = 0, CC_PFBL_ABOVE, CC_PFBL_BELOW } cc_pfb_lvl_t;
  * V_bus measurement error: CH1 worst-case error 0.23 V, published by
  * electronics (interface-contract §11a, hw/g2a-parts @ fa0cec0). */
 #define CC_V_BUS_ABOVE_LL 16.85f /* 16.62 V band top + 0.23 V CH1 worst-case error */
+/* contract v0.8m CR-1 (hw/g2a-parts @ 7602bb0, §11a): the DU8 re-arm
+ * threshold. A CH1 reading above it guarantees true V_bus >= U78 rising
+ * threshold max + 38.9 mV (LL_OK = 1); 16.85 V does not (-10.9 mV). */
+#define CC_V_BUS_REARM 16.90f
 #define CC_LL_RETRY_MS 10000
 #define CC_INCONCL_ADVISORY_N 3
 #define CC_KICK_HOLD_AFTER_LG_MS 1000 /* §2.4 step 5 */

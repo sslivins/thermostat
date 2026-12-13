@@ -1,14 +1,17 @@
-# Firmware control spec: obligations from interface contract v0.8l
+# Firmware control spec: obligations from interface contract v0.8m
 
-Status: **draft for review** (issue #5). Authority: `docs/interface-contract.md` **v0.8l, frozen**
-at `hw/g2a-parts` @ `f62f5a9` (#3 7659333219), with `docs/parts-selection.md` at the same commit
-for the rules the contract cites. Behaviour of record for the controller itself stays
+Status: **draft for review** (issue #5). Authority: `docs/interface-contract.md` **v0.8m**
+at `hw/g2a-parts` @ `7602bb0` (ruling #3 Q-CR1: CR-1 and CR-2 against frozen v0.8l @ `f62f5a9`,
+#3 7659333219; wording and firmware constants only, no electrical change), with
+`docs/parts-selection.md` at the same commit for the rules the contract cites. Later commits on
+`hw/g2a-parts` (v0.8m-r1 `a51c386`, r2 `791a50a`, r3 `a171309`) are **not** in this brief and
+are not implemented; see §10.1. Behaviour of record for the controller itself stays
 `docs/control-spec.md` v13.8.1 (repo root); this file restates only what the contract adds or
 changes for firmware. Where this file and the contract differ, the contract wins and the
 difference is a bug here.
 
 Every obligation below has one of three statuses, traced in `firmware/TRACEABILITY.md`
-(section "Control-spec v0.8l"):
+(sections "Control-spec v0.8l" and "Contract v0.8m"):
 
 - **implemented + host-tested**: pure logic in `components/control_core`, with host tests and
   reverting mutants. Host tests run against a model; they say nothing about a board.
@@ -16,7 +19,8 @@ Every obligation below has one of three statuses, traced in `firmware/TRACEABILI
   board port (`main/`, not yet written beyond the stub). Not testable on the host.
 - **Gate 2b / bench**: needs a measurement. Named by the contract's hold or bench ID.
 
-Section references (§) are contract v0.8l sections unless marked otherwise.
+Section references (§) are contract v0.8m sections unless marked otherwise (v0.8m keeps the
+v0.8l section numbering).
 
 ## 1. Line and bus thresholds
 
@@ -25,7 +29,7 @@ Section references (§) are contract v0.8l sections unless marked otherwise.
 | 1.1 | Line frequency: 60 Hz only; 50 Hz unsupported | §11 "Line frequency" | **A 50 Hz setting is rejected** (lead ruling, #5 7665626318). `cc_core_set_cfg` refuses any `mains_hz` other than `CC_MAINS_HZ` (60), keeps the configuration in force and logs CONFIG_REJECTED 128; `cc_core_init` forces 60 and logs the same rejection. The 50 Hz arithmetic left inside `cc_sense`, `cc_pfb` and `cc_t_*` is unreachable through the configuration (a low-level render test still sweeps it) | implemented + host-tested (`test_r9_50hz_rejected`, `test_r2_f10_staged_hz_exact_step`) |
 | 1.2 | LOWPK retuned to **14.5 VAC rms-eq ± 3 %**; no PF, LOWPK or AC_FAIL at steady 17.5 VAC | §11 Low line; parts-selection L177 | `CC_V_AC_NO_AC` 14.5 V (was 16.0), also the §2.4 cross-check peak; `CC_V_AC_SENSE_LO` 13.5 V (LOWPK min 14.06 − E_VAC 0.53, rounded down). A steady 14.6 V or 15.79 V with AC_FAIL clear raises no fault and no loss | implemented + host-tested |
 | 1.3 | V_LL **16.5 V, band 16.33–16.62 V**; reset default = shed | §11 Low line (operative, L4) | Hardware. Firmware never assumes "not shed" at boot (HU1, DU8) | hardware; bench P1 |
-| 1.4 | "Above V_LL" = V_bus > **CC_V_BUS_ABOVE_LL = 16.62 + 0.23 = 16.85 V** (CH1 error E_VBUS 0.23 V) | §11a CH1 | `CC_V_BUS_ABOVE_LL` 16.85 V, used by the Q-FW-48 retry | implemented + host-tested (Q-FW-50) |
+| 1.4 | "Above V_LL" = V_bus > **CC_V_BUS_ABOVE_LL = 16.62 + 0.23 = 16.85 V** (CH1 error E_VBUS 0.23 V) | §11a CH1 | `CC_V_BUS_ABOVE_LL` 16.85 V, used by the Q-FW-48 retry. **Not** the DU8 re-arm threshold: v0.8m CR-1 found 16.85 V does not imply LL_OK (−10.9 mV against the U78 rising max); DU8 uses `CC_V_BUS_REARM` **16.90 V** (+38.9 mV, §11a) | implemented + host-tested (Q-FW-50; `test_du8_threshold_strict`) |
 | 1.5 | **FW-VBUS-BURST** (§11a CH1): "in each 100 ms valley window, CH1 is read as a same-channel burst (ADS7953 manual mode, first 2 frames discarded, so no kick-back from another channel) at ≤ 20 µs spacing for ≥ 20 ms. A longer spacing dt adds 1.14 V/ms × dt to E_VBUS." The valley is the minimum of the burst. A sag shorter than the 80 ms between bursts can be missed; the hardware SHED covers it | §11a CH1; §11 Low-line charge inhibit | `cc_ll_step` (HU11) and `cc_rearm_step` (DU8) each take one valley per 100 ms with a validity flag. Board-port obligations: manual mode on CH1 only for the burst; discard the first two frames; ≤ 20 µs between conversions for ≥ 20 ms; report the minimum; mark the valley invalid if the burst was short, the spacing exceeded 20 µs or any frame failed (an invalid valley ends both HU11 runs and the DU8 run). The ≤ 0.23 V E_VBUS behind 16.85 V holds only with this acquisition | core: host-tested; acquisition: board port; bench P-CHGINH (c) |
 
 ## 2. AC-loss sensing: PFB_OK and HU12
@@ -133,8 +137,8 @@ Module `cc_dui.{h,c}`.
 | DU3 | "No continuous RX: Wi-Fi in modem-sleep power save (never PS_NONE); no BLE or 802.15.4 scan or RX outside a block" (parts-selection, FW-L5-RADIO; degraded session) | Obligation: in a degraded session Wi-Fi runs in modem sleep (`WIFI_PS_MIN_MODEM` or `WIFI_PS_MAX_MODEM`, never `WIFI_PS_NONE`) with a listen interval / DTIM that fits DU3; BLE and 802.15.4 scan/RX only inside admitted blocks | board port; H-L5a |
 | DU4 | Urgent-TX caps: **Wi-Fi 17 dBm, HT20 only, 802.11b off; 802.15.4 17 dBm; BLE 16 dBm**; 16 dBm on all radios if an IDF API is missing | Obligation: `esp_wifi_set_max_tx_power`, `esp_wifi_config_11b_rate`, `esp_wifi_set_bandwidth` (HT20), and the BLE and 802.15.4 TX-power setters; fallback 16 dBm everywhere | board port; H-L5a; bench P-QB4 |
 | DU5 | Wake (FW-L5-WAKE): VBR_OK valid only from a completed 10 ms 165 poll ≤ 20 ms old with no read error since the branch enable. Store < BUF_LOW 1.10 V: (1) BL_EN and radio at the first poll at or after 100 ms reading VBR_OK = 1 (service 100–110 ms); (2) **radio-release timer 110 ms, cap 150 ms**; **BL_EN only on a fresh (≤ 20 ms) valid VBR_OK = 1**; (3) at 150 ms UI_BR_NOT_READY to HA, self-clearing. Store ≥ BUF_LOW: the 100 ms quiet window alone | `cc_wake_begin` / `_poll` / `_eval`. An invalid CH13 reading counts as below BUF_LOW. The board port arms a timer 110 ms after the branch enable (the radio release does not wait for a poll) | core: host-tested; timer and pins: board port; H-L5b |
-| DU6/DU7 | Reserve 0.779 J; zero store, no shed | hardware sizing | bench P-QB4 |
-| DU8 | Re-arm (FW-L5-REARM): a BL_EN low pulse ≤ 20 µs after LL_OK has been high 100 ms, within 150 ms; EN gap ≤ 1 ms. **Ruled (Q-FW-56): restated on CH1, V_bus > `CC_V_BUS_ABOVE_LL` 16.85 V for 100 ms** as the LL_OK proxy (contract change request CR-1, electronics to confirm the proxy implies LL_OK) | `cc_rearm_step(now, v_valid, v_bus, st_ok, shed)` at every 10 ms poll. The 100 ms counts an unbroken run of valid samples strictly above 16.85 V; an invalid sample, a sample at or below 16.85 V, or a poll gap > 15 ms restarts it. While LL_SHED reads set, one pulse per poll from 100 ms. **When the 150 ms window cannot be met** (LL_SHED unreadable at 100 ms, a late poll): the pulse is still issued, because SHED otherwise stays set for the rest of the session, but it is never counted as in-window; `late` counts such runs for the HA log, and a run exactly at 150 ms is in window. Board port: each sample is a CH1 valley (FW-VBUS-BURST acquisition over at least one 8.33 ms ripple period, §1.5); a single unsynchronised conversion can read a ripple peak and is not a valid proxy sample (part of CR-1) | core: host-tested (`test_du8_*`); proxy equivalence: CR-1; pulse: board port, H-L5b |
+| DU6/DU7 | Reserve 0.779 J above 1.02 V, held back only after a DU1 crossing: **17 sheds at the 373 ms v0.8m DU8 per-shed bound** (22 at the replaced 293 ms); zero store, no shed | hardware sizing. Firmware's DU8 timing must stay inside 373 ms per shed for the 17-shed figure to hold (§4 DU8) | bench P-QB4 (10 forced sheds) |
+| DU8 | Re-arm (FW-L5-REARM), **contract v0.8m CR-1**: "SHED cleared by a BL_EN low pulse ≤ 20 µs once the CH1 V_bus reading (every FW-VBUS-BURST sample) has stayed above **CC_V_BUS_REARM = 16.90 V** continuously for 100 ms (any sample at or below restarts the 100 ms), within 150 ms; LL_SHED (74HC165 byte 1 bit 3) is read at the next poll and, if still 1 …, the 100 ms qualification restarts … ≤ 373 ms per shed (LL_OK low ≤ 43 ms [E] + first CH1 burst ≤ 80 ms + 100 + 150; the LL_OK-based 293 ms is replaced)" | `cc_rearm_step(now, v_new, v_valid, v_min, st_ok, shed)` at every 10 ms poll; `v_new` marks a CH1 valley (FW-VBUS-BURST, §1.5) that arrived since the previous poll. **Qualification:** a run of valid samples strictly above 16.90 V; an invalid sample or one at or below 16.90 V restarts it. The 100 ms is **bracketed by samples** (a sample at least 100 ms after the run's first one), so polls with no new sample never complete it. Samples more than **`CC_REARM_SAMPLE_GAP_MS` = 115 ms** apart (one 100 ms burst window + the Q-FW-54 15 ms allowance; firmware's choice, the contract does not bound it) break continuity, checked at every poll. **Pulse:** with LL_SHED read set and the run qualified, one pulse; **read-back** at the next poll: LL_SHED = 0 ends it; LL_SHED = 1 **or a failed 165 read** restarts the 100 ms qualification from that poll (`retries`; SHED is never taken as clear without a valid read showing 0). **150 ms:** measured from the end of the 100 ms qualification, as the 373 ms sum adds 100 + 150 in sequence; a pulse later than run start + 250 ms (LL_SHED unreadable, a late poll) is still issued, since SHED otherwise stays set, and counted in `late` for the HA log; exactly 250 ms is in window. CC_V_BUS_ABOVE_LL (16.85 V) is not used here | core: host-tested (`test_du8_*`, 18 `M_du8_*` mutants); 16.90 V ⇒ LL_OK: contract (cr1.py); acquisition and pulse: board port, H-L5b; 373 ms / 17 sheds: bench P-QB4 |
 | DU9 | FW-L5-REP: after a shed, one 5 ms block per 400 ms for the rest of the session, logged | `cc_rw_check(after_shed)`; the log is the board port's | host-tested |
 | DU10 | Set point 1.30 W, contingency 1.232 W | hardware (TPS2553 RILIM) | bench |
 | FW-TX1 | TX airtime ≤ 5 % in every 200 ms window, in every mode | `cc_rw_check` `CC_RW_TX_DUTY` (also outside a session) | host-tested; #6-1 |
@@ -217,10 +221,10 @@ Which IDF version the S31 board port pins (v6.1.x or v6.2) is a Gate 2b decision
 
 | # | Quote (contract v0.8l) | Problem | Ruling and firmware |
 |---|---|---|---|
-| Q-FW-56 | (DU8, LL_OK not readable) | | **Ruled:** restate on CH1, V_bus > 16.85 V for 100 ms at the poll rate; CR-1 (electronics to confirm across tolerances). Implemented (§4 DU8) |
-| Q-FW-57 | (HU5 "while Q_CELL stays open") | | **Ruled:** firmware behaviour accepted; CR-2 wording |
+| Q-FW-56 | (DU8, LL_OK not readable) | | **Ruled:** restate on CH1. **Superseded by contract v0.8m CR-1:** every FW-VBUS-BURST sample > 16.90 V for 100 ms, LL_SHED read-back restarts. Implemented (§4 DU8) |
+| Q-FW-57 | (HU5 "while Q_CELL stays open") | | **Ruled:** firmware behaviour accepted; contract v0.8m CR-2 now states it (HU5 Validity). No code change |
 | Q-FW-58 | (H-RS-ST recovery, overdue) | | **Ruled:** persistent latch until installer clear + fresh pass; overdue = FAULT + hourly retry, outputs open at 72 h; 23 h schedule accepted. Implemented (§6) |
-| Q-FW-59 | (HU13 (e) LL_SHED) | | **Ruled:** XC_BLOCKED_INH; part of CR-2 |
+| Q-FW-59 | (HU13 (e) LL_SHED) | | **Ruled:** XC_BLOCKED_INH; contract v0.8m CR-2 now names hardware LL_SHED in HU13 (e) and HU14. No code change |
 | 50 Hz | §11 "Line frequency" | | **Ruled:** a 50 Hz setting is rejected. Implemented (§1.1) |
 
 The original questions, as raised:
@@ -232,6 +236,17 @@ The original questions, as raised:
 | Q-FW-58 | H-RS-ST: "on failure the outputs stay open, the unit faults and HA is told (RS_SELFTEST_FAIL)" | No recovery rule (latched or retest), and no rule for an overdue test | Latched, installer clear only; overdue (no pass for 24 h) opens outputs until a pass |
 | Q-FW-59 | HU13 (e): "CHG_INH held (degraded-awake or HU11 low-line) blocks the refresh → outputs open at origin + 10 s, XC_BLOCKED_INH" | A hardware SHED (LL_SHED) also holds Q_CELL open and blocks the refresh, but is not named | Treated as case (e), cause XC_BLOCKED_INH |
 
+### 10.1 Contract revisions after the brief (not implemented)
+
+The brief names v0.8m @ `7602bb0`. `hw/g2a-parts` has since moved on; these are recorded, not
+implemented, pending a lead decision:
+
+| Commit | Change (contract wording, abridged) | Firmware impact if adopted |
+|---|---|---|
+| `a51c386` v0.8m-r1 | DU8 retry limit N_R = 1: after one failed read-back the shed is persistent (BL_EN low, UI_SHED_PERSIST); per-shed bound 713 ms; DU6 9 sheds | `cc_rearm_step` gains a retry cap and a persistent-shed state; DU6/DU7 row changes |
+| `791a50a` v0.8m-r2 | T_BL_MAX 800 ms | a new backlight-off bound in DU2/DU8 |
+| `a171309` v0.8m-r3 | fail-dark poll watchdog at 15 ms (IRAM ISR), ≤ 816 ms per shed, DU6 7 worst-case sheds; "SHED never declared clear without a valid fresh read-back" | board-port watchdog; the read-back rule is already met (§4 DU8: a failed read restarts) |
+
 ## 11. Acceptance split: host checks versus board and bench
 
 | Obligation | Host check (this repo, CI + mutation) | Board-port acceptance | Bench / Gate 2b |
@@ -240,7 +255,7 @@ The original questions, as raised:
 | HU6 0.3 s, HU7 "at its start", HU13 deadline/XC_FAIL | event step opens in that step (`test_r9_6_*`) | event step at the poll; CH10 scan every poll | latency measured end to end |
 | HOLD_TRIP 1.30–1.60 s | F_HOLD_TIMER bound tests (`test_r9_4_*`) | cold-session flag from reset reason + WDT_RST | hold timer 1.30–1.60 s |
 | HU12 / PFB_OK | `test_pfb`, `test_review*` HU12 sweeps | §2.4 timing contract | **H-FW-HU12T** (release blocker), P-PFB, H-PFBIO |
-| FW-VBUS-BURST, CHG_INH, DU8 | `cc_ll_step`, `test_du8_*` | burst acquisition (§1.5); valley per sample | P-CHGINH (c); CR-1 proxy equivalence; H-L5b |
+| FW-VBUS-BURST, CHG_INH, DU8 | `cc_ll_step`, `test_du8_*` | burst acquisition (§1.5); valley per sample with `v_new`; one pulse then a 165 read at the next poll | P-CHGINH (c); H-L5b; P-QB4 (373 ms, 17 sheds) |
 | DU3 / FW-TX1 / DU4 | `test_du3_*`, `test_fw_tx1*` | radio stack enforcement; TX power APIs; modem sleep | H-L5a/c; P-QB4 legal set (2 × 6 ms stress only) |
 | DU5 wake | `test_du5_*` | 110 ms timer; BL_EN on a fresh VBR_OK | H-L5b |
 | Line cap | none (no firmware loop) | no load outside §4 | P-CAP3/P-CAP4 (17.5–33 VAC; 3.25/16 VA; 5.1/17 VA single fault) |

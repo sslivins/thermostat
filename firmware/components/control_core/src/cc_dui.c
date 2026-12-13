@@ -114,28 +114,37 @@ void cc_rw_u90_commit(cc_rw_t *r, cc_us_t t) {
 
 void cc_rearm_init(cc_rearm_t *a) {
   memset(a, 0, sizeof(*a));
-  a->ll_ok_since = CC_NEVER;
-  a->prev_poll = CC_NEVER;
-  a->last_pulse = CC_NEVER;
+  a->run_since = CC_NEVER;
+  a->last_v = CC_NEVER;
 }
 
-bool cc_rearm_step(cc_rearm_t *a, cc_ms_t now, bool v_valid, float v_bus, bool st_ok, bool shed) {
-  const bool gap = a->prev_poll == CC_NEVER || now - a->prev_poll > CC_HOLD_OBS_GAP_MS;
-  a->prev_poll = now;
-  if (!v_valid || !(v_bus > CC_V_BUS_ABOVE_LL)) {
-    a->ll_ok_since = CC_NEVER;
-    a->ep_pulsed = false;
-    return false;
+static void rearm_restart(cc_rearm_t *a) {
+  a->run_since = CC_NEVER;
+  a->last_v = CC_NEVER;
+}
+
+bool cc_rearm_step(cc_rearm_t *a, cc_ms_t now, bool v_new, bool v_valid, float v_min, bool st_ok, bool shed) {
+  /* the read-back of the previous poll's pulse: SHED never taken as clear
+   * without a valid read showing 0 */
+  if (a->rb_pending) {
+    a->rb_pending = false;
+    rearm_restart(a); /* a new qualification either way */
+    if (!st_ok || shed) a->retries++;
   }
-  if (a->ll_ok_since == CC_NEVER || gap) { /* a new run (continuity unobserved over a gap) */
-    a->ll_ok_since = now;
-    a->ep_pulsed = false;
+  if (v_new) {
+    if (!v_valid || !(v_min > CC_V_BUS_REARM)) {
+      rearm_restart(a);
+      return false;
+    }
+    if (a->run_since == CC_NEVER || now - a->last_v > CC_REARM_SAMPLE_GAP_MS) a->run_since = now;
+    a->last_v = now;
+  } else if (a->run_since != CC_NEVER && now - a->last_v > CC_REARM_SAMPLE_GAP_MS) {
+    rearm_restart(a); /* continuity unobserved */
   }
-  if (!st_ok || !shed) return false;
-  if (now - a->ll_ok_since < CC_REARM_LL_MS) return false;
-  if (a->last_pulse != CC_NEVER && now - a->last_pulse < CC_TICK10_MS) return false; /* one pulse per poll */
-  if (!a->ep_pulsed && now - a->ll_ok_since > CC_REARM_DEADLINE_MS) a->late++;
-  a->ep_pulsed = true;
-  a->last_pulse = now;
+  if (a->run_since == CC_NEVER || !st_ok || !shed) return false;
+  if (a->last_v - a->run_since < CC_REARM_LL_MS) return false;
+  if (now - a->run_since > CC_REARM_LL_MS + CC_REARM_DEADLINE_MS) a->late++;
+  a->pulses++;
+  a->rb_pending = true;
   return true;
 }

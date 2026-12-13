@@ -15,10 +15,11 @@
  *   committed history. Every block that can share a sliding 200 ms window
  *   with the candidate is counted in full (conservative on airtime, exact on
  *   the block count and spacing).
- * - Re-arm (DU8, FW-L5-REARM; lead ruling Q-FW-56, contract change request
- *   CR-1): a BL_EN low pulse once CH1 V_bus has been above CC_V_BUS_ABOVE_LL
- *   (16.85 V) continuously for 100 ms, sampled at the 10 ms poll, with
- *   LL_SHED set.
+ * - Re-arm (DU8, FW-L5-REARM; contract v0.8m CR-1, hw/g2a-parts @ 7602bb0):
+ *   a BL_EN low pulse once every CH1 V_bus sample (FW-VBUS-BURST) has stayed
+ *   above CC_V_BUS_REARM (16.90 V) continuously for 100 ms, with LL_SHED set;
+ *   LL_SHED read back at the next poll, and a SHED still set (or unread)
+ *   restarts the 100 ms qualification (a retry of the same shed).
  */
 #ifndef CC_DUI_H
 #define CC_DUI_H
@@ -56,8 +57,14 @@ typedef int64_t cc_us_t;
 #define CC_TX1_U90_GUARD_US 5000 /* FW-TX1: U90 enable not within +-5 ms of TX */
 #define CC_RW_N 32             /* history depth; a full in-window history refuses */
 
-#define CC_REARM_LL_MS 100     /* DU8 (Q-FW-56): V_bus > 16.85 V for 100 ms */
-#define CC_REARM_DEADLINE_MS 150 /* DU8: pulse within 150 ms of the window start */
+#define CC_REARM_LL_MS 100     /* DU8 (v0.8m CR-1): V_bus > CC_V_BUS_REARM for 100 ms */
+/* DU8: the longest interval between two CH1 samples that still counts as
+ * continuous: one FW-VBUS-BURST valley window (100 ms) plus the Q-FW-54
+ * missed-poll allowance (15 ms). Firmware choice (control-spec.md §4 DU8). */
+#define CC_REARM_SAMPLE_GAP_MS 115
+/* DU8: the pulse within 150 ms of the end of the 100 ms qualification (the
+ * v0.8m per-shed sum 43 + 80 + 100 + 150 = 373 ms adds them in sequence) */
+#define CC_REARM_DEADLINE_MS 150
 
 /* ---- DU1 / DU2 session ---- */
 typedef struct {
@@ -125,23 +132,27 @@ void cc_rw_u90_commit(cc_rw_t *r, cc_us_t t);
 
 /* ---- DU8 re-arm ---- */
 typedef struct {
-  cc_ms_t ll_ok_since; /* first sample of the current above-16.85 V run; CC_NEVER: none */
-  cc_ms_t prev_poll;   /* the previous call (continuity) */
-  cc_ms_t last_pulse;
-  bool ep_pulsed;      /* a pulse was issued in this run */
-  unsigned late;       /* runs whose first pulse came after CC_REARM_DEADLINE_MS */
+  cc_ms_t run_since; /* first sample of the current above-CC_V_BUS_REARM run; CC_NEVER: none */
+  cc_ms_t last_v;    /* the latest valid sample of the run */
+  bool rb_pending;   /* a pulse was issued: LL_SHED is read back at the next poll */
+  unsigned pulses;   /* pulses issued */
+  unsigned retries;  /* read-backs that found SHED still set (or unread): qualification restarted */
+  unsigned late;     /* pulses issued more than CC_REARM_DEADLINE_MS after their qualification end */
 } cc_rearm_t;
 void cc_rearm_init(cc_rearm_t *a);
-/* One 10 ms poll (control-spec.md §4.5): v_valid/v_bus the CH1 V_bus sample
- * of this poll, st_ok/shed the 165 LL_SHED bit. The 100 ms counts only an
- * unbroken run of valid samples above CC_V_BUS_ABOVE_LL with no poll gap over
- * CC_HOLD_OBS_GAP_MS (a missed poll restarts it: continuity unobserved).
+/* One 10 ms poll (control-spec.md §4 DU8). v_new: a CH1 sample arrived since
+ * the previous poll (a FW-VBUS-BURST burst, or a per-poll valley); v_valid /
+ * v_min: its validity and its minimum. st_ok/shed: this poll's 165 LL_SHED.
+ * - Any valid sample at or below CC_V_BUS_REARM, or an invalid one, ends the
+ *   run; so does no valid sample for more than CC_REARM_SAMPLE_GAP_MS.
+ * - The 100 ms is bracketed by samples: a pulse needs a valid above sample at
+ *   least CC_REARM_LL_MS after the run's first one, and LL_SHED read set.
+ * - One pulse, then LL_SHED is read back at the next poll. Still set, or the
+ *   read failed: the qualification restarts (retries++). Cleared: done.
  * Returns true when the board issues the BL_EN low pulse (<= 20 us, EN gap
- * <= 1 ms) at this poll. A first pulse more than CC_REARM_DEADLINE_MS after
- * the run start (for example LL_SHED unreadable at 100 ms) is still issued
- * (SHED stays set otherwise) but is never counted as in-window: late++ for
- * the HA log. */
-bool cc_rearm_step(cc_rearm_t *a, cc_ms_t now, bool v_valid, float v_bus, bool st_ok, bool shed);
+ * <= 1 ms) at this poll. A pulse more than CC_REARM_DEADLINE_MS after the
+ * qualification end (run start + CC_REARM_LL_MS) is still issued (SHED stays set otherwise) but counted late (HA log). */
+bool cc_rearm_step(cc_rearm_t *a, cc_ms_t now, bool v_new, bool v_valid, float v_min, bool st_ok, bool shed);
 
 #ifdef __cplusplus
 }

@@ -239,85 +239,142 @@ static void test_rw_order_and_full(void) {
   TEST_ASSERT_EQUAL(CC_RW_OK, cc_rw_check(&R, 201 * MS, 100, false, false, false, false));
 }
 
-/* ---------------- DU8 re-arm ---------------- */
-#define VHI 17.0f /* above CC_V_BUS_ABOVE_LL */
-/* run polls every 10 ms from t0 to t1 with v; returns the first pulse time */
-static cc_ms_t du8_run(cc_rearm_t *a, cc_ms_t t0, cc_ms_t t1, bool valid, float v, bool st_ok, bool shed, unsigned *n) {
+/* ---------------- DU8 re-arm (contract v0.8m CR-1) ---------------- */
+#define VHI 17.0f /* above CC_V_BUS_REARM */
+/* polls every 10 ms from t0 to t1; a sample of v at every poll when `every`
+ * is 1, else at every `every`-th 10 ms poll (burst cadence); SHED held at
+ * `shed` (read back unchanged). Returns the first pulse time. */
+static cc_ms_t du8_run(cc_rearm_t *a, cc_ms_t t0, cc_ms_t t1, int every, bool valid, float v, bool st_ok, bool shed,
+                       unsigned *n) {
   cc_ms_t first = CC_NEVER;
-  for (cc_ms_t t = t0; t <= t1; t += 10)
-    if (cc_rearm_step(a, t, valid, v, st_ok, shed)) {
+  for (cc_ms_t t = t0; t <= t1; t += 10) {
+    const bool vn = every > 0 && ((t - t0) / 10) % every == 0;
+    if (cc_rearm_step(a, t, vn, valid, v, st_ok, shed)) {
       if (first == CC_NEVER) first = t;
       if (n) (*n)++;
     }
+  }
   return first;
 }
 
-/* DU8 (Q-FW-56): V_bus > 16.85 V continuously for 100 ms at the poll rate */
+/* every sample above 16.90 V for 100 ms -> one pulse; SHED read back still
+ * set at the next poll restarts the 100 ms (a retry, counted) */
 static void test_du8_rearm(void) {
   cc_rearm_t a;
   cc_rearm_init(&a);
   unsigned n = 0;
-  TEST_ASSERT_EQUAL_INT64(CC_REARM_LL_MS, du8_run(&a, 0, 300, true, VHI, true, true, &n)); /* within 150 ms */
-  TEST_ASSERT_EQUAL_UINT(21, n); /* once per poll while SHED stays set */
+  TEST_ASSERT_EQUAL_INT64(CC_REARM_LL_MS, du8_run(&a, 0, 320, 1, true, VHI, true, true, &n));
+  /* pulses at 100, then (read-back still set at 110 -> restart at 110) 210, 320 */
+  TEST_ASSERT_EQUAL_UINT(3, n);
+  TEST_ASSERT_EQUAL_UINT(2, a.retries);
   TEST_ASSERT_EQUAL_UINT(0, a.late);
   /* an invalid sample restarts the 100 ms */
   cc_rearm_init(&a);
-  TEST_ASSERT_FALSE(cc_rearm_step(&a, 0, true, VHI, true, true));
-  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 10, 80, true, VHI, true, true, NULL));
-  TEST_ASSERT_FALSE(cc_rearm_step(&a, 90, false, VHI, true, true));
-  TEST_ASSERT_EQUAL_INT64(200, du8_run(&a, 100, 200, true, VHI, true, true, NULL));
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 0, 80, 1, true, VHI, true, true, NULL));
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 90, true, false, VHI, true, true));
+  TEST_ASSERT_EQUAL_INT64(200, du8_run(&a, 100, 200, 1, true, VHI, true, true, NULL));
   /* no SHED (or no status) -> no pulse */
   cc_rearm_init(&a);
-  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 0, 100, true, VHI, true, false, NULL));
-  TEST_ASSERT_FALSE(cc_rearm_step(&a, 110, true, VHI, false, true));
-  TEST_ASSERT_TRUE(cc_rearm_step(&a, 120, true, VHI, true, true));
-  TEST_ASSERT_FALSE(cc_rearm_step(&a, 125, true, VHI, true, true)); /* one pulse per 10 ms poll */
-  TEST_ASSERT_TRUE(cc_rearm_step(&a, 130, true, VHI, true, true));
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 0, 100, 1, true, VHI, true, false, NULL));
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 110, true, true, VHI, false, true));
+  TEST_ASSERT_TRUE(cc_rearm_step(&a, 120, true, true, VHI, true, true));
 }
 
-/* the threshold is strict: exactly 16.85 V, or a dip to it, restarts */
-static void test_du8_threshold_strict(void) {
+/* the read-back: SHED = 0 ends it (no retry); a failed read is never taken
+ * as clear (a retry) */
+static void test_du8_readback(void) {
   cc_rearm_t a;
   cc_rearm_init(&a);
-  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 0, 300, true, CC_V_BUS_ABOVE_LL, true, true, NULL));
-  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 310, 400, true, CC_V_BUS_ABOVE_LL + 0.01f, true, true, NULL));
-  TEST_ASSERT_FALSE(cc_rearm_step(&a, 410, true, CC_V_BUS_ABOVE_LL, true, true)); /* one sample at the threshold */
-  TEST_ASSERT_EQUAL_INT64(520, du8_run(&a, 420, 600, true, CC_V_BUS_ABOVE_LL + 0.01f, true, true, NULL));
+  TEST_ASSERT_EQUAL_INT64(100, du8_run(&a, 0, 100, 1, true, VHI, true, true, NULL));
+  TEST_ASSERT_TRUE(a.rb_pending);
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 110, true, true, VHI, true, false)); /* cleared */
+  TEST_ASSERT_EQUAL_UINT(0, a.retries);
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 120, 400, 1, true, VHI, true, false, NULL));
+  TEST_ASSERT_EQUAL_UINT(1, a.pulses);
+  /* a later shed with every sample still above 16.90 V since the read-back
+   * (the run continued) is pulsed at once */
+  TEST_ASSERT_EQUAL_INT64(410, du8_run(&a, 410, 410, 1, true, VHI, true, true, NULL));
+  TEST_ASSERT_EQUAL_UINT(2, a.pulses);
+  /* failed read-back */
+  cc_rearm_init(&a);
+  TEST_ASSERT_EQUAL_INT64(100, du8_run(&a, 0, 100, 1, true, VHI, true, true, NULL));
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 110, true, true, VHI, false, false));
+  TEST_ASSERT_EQUAL_UINT(1, a.retries);
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 120, 200, 1, true, VHI, true, true, NULL));
+  TEST_ASSERT_EQUAL_INT64(210, du8_run(&a, 210, 210, 1, true, VHI, true, true, NULL)); /* 110 + 100 */
+}
+
+/* CC_V_BUS_REARM 16.90 V, strict; 16.85 V (CC_V_BUS_ABOVE_LL) does not re-arm */
+static void test_du8_threshold_strict(void) {
+  TEST_ASSERT_EQUAL_FLOAT(16.90f, CC_V_BUS_REARM);
+  cc_rearm_t a;
+  cc_rearm_init(&a);
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 0, 300, 1, true, CC_V_BUS_ABOVE_LL + 0.04f, true, true, NULL));
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 310, 600, 1, true, CC_V_BUS_REARM, true, true, NULL));
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 610, 700, 1, true, CC_V_BUS_REARM + 0.01f, true, true, NULL));
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 710, true, true, CC_V_BUS_REARM, true, true)); /* one sample at it */
+  TEST_ASSERT_EQUAL_INT64(820, du8_run(&a, 720, 820, 1, true, CC_V_BUS_REARM + 0.01f, true, true, NULL));
   TEST_ASSERT_EQUAL_UINT(0, a.late);
 }
 
-/* a poll gap over 15 ms leaves continuity unobserved: the 100 ms restarts
- * at the next sample (a missed poll is never counted as above) */
-static void test_du8_missed_poll_restarts(void) {
+/* FW-VBUS-BURST cadence: one burst per 100 ms window qualifies when the
+ * 100 ms is bracketed by samples; a gap over 115 ms restarts; no sample
+ * after the first never qualifies */
+static void test_du8_burst_cadence(void) {
   cc_rearm_t a;
   cc_rearm_init(&a);
-  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 0, 60, true, VHI, true, true, NULL));
-  /* 16 ms gap (60 -> 76) */
-  TEST_ASSERT_EQUAL_INT64(176, du8_run(&a, 76, 200, true, VHI, true, true, NULL));
-  /* 15 ms is still continuous (Q-FW-54) */
+  TEST_ASSERT_EQUAL_INT64(100, du8_run(&a, 0, 100, 10, true, VHI, true, true, NULL));
   cc_rearm_init(&a);
-  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 0, 60, true, VHI, true, true, NULL));
-  TEST_ASSERT_EQUAL_INT64(105, du8_run(&a, 75, 200, true, VHI, true, true, NULL));
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 0, 300, 0, true, VHI, true, true, NULL)); /* no samples */
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 310, true, true, VHI, true, true));
+  /* one sample: 100 ms of polls after it is not 100 ms of samples */
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 320, 410, 0, true, VHI, true, true, NULL));
+  /* 110 ms after it: continuous (<= 115), but 100 ms from 310 is bracketed only now */
+  TEST_ASSERT_TRUE(cc_rearm_step(&a, 420, true, true, VHI, true, true));
+  /* a 120 ms gap restarts at the next sample */
+  cc_rearm_init(&a);
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 0, true, true, VHI, true, true));
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 120, true, true, VHI, true, true));
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 130, 210, 0, true, VHI, true, true, NULL));
+  TEST_ASSERT_TRUE(cc_rearm_step(&a, 220, true, true, VHI, true, true));
+  /* the gap is seen without a new sample, too (115 ok, 116 not) */
+  cc_rearm_init(&a);
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 0, true, true, VHI, true, true));
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 116, false, true, VHI, true, true));
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 117, true, true, VHI, true, true));
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 216, true, true, VHI, true, true));
+  TEST_ASSERT_TRUE(cc_rearm_step(&a, 217, true, true, VHI, true, true));
+  cc_rearm_init(&a);
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 0, true, true, VHI, true, true));
+  TEST_ASSERT_TRUE(cc_rearm_step(&a, 115, true, true, VHI, true, true));
+  cc_rearm_init(&a);
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 0, true, true, VHI, true, true));
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 116, true, true, VHI, true, true)); /* restarts at 116 */
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 215, true, true, VHI, true, true));
+  /* a stale run: samples to 100, then SHED appears at a poll with no new
+   * sample; up to 115 ms after the last sample it still counts */
+  cc_rearm_init(&a);
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 0, 100, 1, true, VHI, true, false, NULL));
+  TEST_ASSERT_TRUE(cc_rearm_step(&a, 215, false, true, VHI, true, true));
+  cc_rearm_init(&a);
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 0, 100, 1, true, VHI, true, false, NULL));
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 216, false, true, VHI, true, true));
 }
 
-/* a pulse that cannot be issued within 150 ms (LL_SHED unreadable) is issued
- * late and counted late, never as in-window; once per run */
+/* a pulse that cannot be issued within 150 ms of the qualification end
+ * (LL_SHED unreadable) is still issued and counted late */
 static void test_du8_late_pulse_counted(void) {
   cc_rearm_t a;
   cc_rearm_init(&a);
-  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 0, 150, true, VHI, false, true, NULL));
-  TEST_ASSERT_EQUAL_UINT(0, a.late);
-  TEST_ASSERT_TRUE(cc_rearm_step(&a, 160, true, VHI, true, true));
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 0, 250, 1, true, VHI, false, true, NULL));
+  TEST_ASSERT_TRUE(cc_rearm_step(&a, 260, true, true, VHI, true, true));
   TEST_ASSERT_EQUAL_UINT(1, a.late);
-  TEST_ASSERT_TRUE(cc_rearm_step(&a, 170, true, VHI, true, true));
-  TEST_ASSERT_EQUAL_UINT(1, a.late);
-  /* exactly 150 ms is in window */
+  /* exactly 100 + 150 ms is in window */
   cc_rearm_init(&a);
-  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 0, 140, true, VHI, false, true, NULL));
-  TEST_ASSERT_TRUE(cc_rearm_step(&a, 150, true, VHI, true, true));
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 0, 240, 1, true, VHI, false, true, NULL));
+  TEST_ASSERT_TRUE(cc_rearm_step(&a, 250, true, true, VHI, true, true));
   TEST_ASSERT_EQUAL_UINT(0, a.late);
 }
-
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_du1_session);
@@ -335,7 +392,8 @@ int main(void) {
   RUN_TEST(test_rw_order_and_full);
   RUN_TEST(test_du8_rearm);
   RUN_TEST(test_du8_threshold_strict);
-  RUN_TEST(test_du8_missed_poll_restarts);
+  RUN_TEST(test_du8_readback);
+  RUN_TEST(test_du8_burst_cadence);
   RUN_TEST(test_du8_late_pulse_counted);
   return UNITY_END();
 }
