@@ -603,7 +603,7 @@ def run_checks(T):
                 "cbulk": f"**Minimum usable C_bulk for the transfer: {kv['CR3-CBULK-MIN-UF']} µF**",
                 "ack": f"The companion must ACK within **{kv['CR3-ACK-S']} s of the edge** = max hardware hold-off {kv['CR3-HOLDOFF-MAX-S']} s",
                 "ack §1.2": f"companion boot (**{kv['CR3-ACK-S']} s from each edge**",
-                "vmode bench": f"**PF → MODE ≤ 0.1 ms**, V_bus at MODE ≥ {kv['CR3-VMODE-BENCH-V']} V",
+                "vmode bench": f"the limit stays 0.1 ms), V_bus at MODE ≥ {kv['CR3-VMODE-BENCH-V']} V",
                 "vmode §4.5": f"on V_bus at MODE is **≥ {kv['CR3-VMODE-BENCH-V']} V**",
                 "L_R": f"**L_R = {kv['CR3-LR-DB']} dB two-way**",
                 "P-RAD1 L_R": f"**≤ L_R {kv['CR3-LR-DB']} dB**",
@@ -649,7 +649,7 @@ def run_checks(T):
         hb = 0.5 * 220e-6 * (vbench ** 2 - vfl ** 2) / pb * 1e3
         tg = dict(re.findall(r"(PF|LOWPK|PFB) ([\d.]+ ms / [\d.]+ V)", kv["CR3-TRIG"]))
         tv = {k: re.match(r"([\d.]+) ms / ([\d.]+) V", v).groups() for k, v in tg.items()}
-        for k, org in (("PF", "PF output falling"), ("LOWPK", "last qualifying peak"), ("PFB", "last qualifying peak")):
+        for k, org in (("PF", "V_bus crossing the PF trip"), ("LOWPK", "last qualifying peak"), ("PFB", "last qualifying peak")):
             need[f"trig {k}"] = f"| {k} | {org} | {tv[k][0]} ms | {tv[k][1]} V |" if k in tv else f"trig {k} missing"
         need["BUF5 LOWPK"] = f"**LOWPK-triggered:** last qualifying peak → MODE ≤ {tv.get('LOWPK', ('?',))[0]} ms"
         need["BUF5 PFB"] = f"**PFB-triggered:** last qualifying peak → MODE ≤ {tv.get('PFB', ('?',))[0]} ms"
@@ -710,9 +710,11 @@ def run_checks(T):
           "PF trip ≥ 12.97 V on V_bus (slow falling ramp", "**I²C slave answering at 0x52 within 0.20 s of island power-up**",
           "**Common to every trigger:**", "| RAD4-S6 brownout during a pending ACK |", "| RAD4-S7 commanded reboot |",
           "| RAD4-S8 recovery limit |", "**0 recoveries counted**", "record the expected boot count (current + 1) as the new baseline",
-          "the next trigger raises **RADAR_FAULT** to HA", "sets presence to **unknown** (thermostat control unaffected)"]
+          "the next trigger raises **RADAR_FAULT** to HA", "**full interval from V_bus crossing that measured PF trip to MODE ≤ 0.1 ms**",
+          "**Bounded reboot wait (revision 6):**", "NACKs and timeouts at 0x52 are ignored for up to **5.00 s**",
+          "outside a bounded reboot wait", "0x52 polled every 50 ms through each outage", "ACK confirmed still pending", "sets presence to **unknown** (thermostat control unaffected)"]
     miss = [k for k in hw if k not in D3]
-    edge = [m.group(0) for m in re.finditer(r"[^\n]{0,40}(no edge requirement|ACK at 0x52 within 50 ms|brownout the latch is clear|MODE rises with V_bus ≥|\*\*two separate points:\*\*|one low → high retry|3 times an hour)[^\n]{0,40}", D3)]
+    edge = [m.group(0) for m in re.finditer(r"[^\n]{0,40}(no edge requirement|ACK at 0x52 within 50 ms|brownout the latch is clear|MODE rises with V_bus ≥|\*\*two separate points:\*\*|one low → high retry|3 times an hour|\*\*PF → MODE ≤ 0\.1 ms\*\*|PF output falling)[^\n]{0,40}", D3)]
     check("6s CR-3 hardware hold-off, enable latch cleared by BRANCH_ON (no re-arm on DU8 clear), WAKE latch, A121 "
           "rotation and centre, W1F ruling, H-RAD-REG before any RF operation, firmware drop not credited, live P-PIR1 "
           "and D fallback in the touch list, F-RAD vs P-RAD, QB4-R2/R3 stuck-high cases, BUF5-R1…R4, Q-R9 closed",
@@ -894,6 +896,10 @@ def main():
         ("CR-3 out PFB trigger at 33.00 ms", plant(T, "cr3", "- CR3-TRIG", "PFB 63.00 ms", "PFB 33.00 ms")),
         ("CR-3 radar recovery limit 5 per hour", plant(T, "cr3doc", "| FW-RADAR-EN |", "At most **3 recoveries per rolling hour**", "At most **5 recoveries per rolling hour**")),
         ("CR-3 commanded reboot without a boot-count baseline", plant(T, "cr3doc", "| FW-RADAR-UPD |", "record the expected boot count (current + 1) as the new baseline", "reboot the companion")),
+        ("CR-3 PF timing origin back to the PF_OK edge", plant(T, "cr3doc", "| PF |", "| V_bus crossing the PF trip |", "| PF output falling |")),
+        ("CR-3 BUF5-R1 PF interval measured from PF_OK (RC excluded)", plant(T, "cr3doc", "| BUF5-R1 transfer", "**full interval from V_bus crossing that measured PF trip to MODE ≤ 0.1 ms**", "**PF → MODE ≤ 0.1 ms**")),
+        ("CR-3 commanded reboot wait unbounded", plant(T, "cr3doc", "| FW-RADAR-EN |", "NACKs and timeouts at 0x52 are ignored for up to **5.00 s**", "NACKs and timeouts at 0x52 are ignored")),
+        ("CR-3 RAD4-S7 without polling through the outage", plant(T, "cr3doc", "| RAD4-S7", "0x52 polled every 50 ms through each outage", "0x52 not polled during the outage")),
         ("CR-3 out bench V_bus at MODE 12.97 V (the PF trip)", plant(T, "cr3", "- CR3-VMODE-BENCH-V", "12.69", "12.97")),
         ("CR-2 HU13 (e) without hardware LL_SHED (both copies)",
          plant(plant(T, "contract", "| HU13 |", "or hardware LL_SHED = 1", "or a degraded block"),
