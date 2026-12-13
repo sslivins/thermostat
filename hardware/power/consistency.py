@@ -881,40 +881,53 @@ def run_checks(T):
             if "dropped" not in m.group(0)]
     check("6s CR-3 radar-only scope (no PIR fallback), two-output rule, Stefan's clarification, L5 off, DU6 nominal 0 J, "
           "no front-only claim before P-RAD2", not miss and not live, f"missing {miss}; live PIR fallback {live}")
-    # 6v. H-VA-FAULT O2 plan (plan only, not applied)
+    # 6v. H-VA-FAULT O2 plan rev 2 (plan only, not applied)
     P = "\n".join(T["ocplan"])
+    O = "\n".join(T["ocp"])
     S1 = "\n".join(section(T["ocplan"], r"^## 1\. ", r"^## "))
     kvo = {m.group(1): m.group(2).strip() for m in (re.match(r"- (OCP-[A-Z0-9-]+): (.*)$", l) for l in T["ocp"]) if m}
     need = {"OCP-TRIP-MA": "**562 / 592 / 623 mA**", "OCP-TAU-MS": "**28.7 / 30.2 / 31.7 ms**",
-            "OCP-NORM-PK-MA": "**525.7 mA**", "OCP-NORM-MARGIN": "**+6.9 %**", "OCP-VA-1S": "**4.825 VA**",
-            "OCP-FS-FAULT-VA": "**16.52 VA**", "OCP-D-VA": "**3.225 VA**", "OCP-REP-O2": "**0.594 W**",
-            "OCP-REP-PRE": "**0.967 W**", "OCP-DU6-MJ": "**≤ 21.4 mJ**", "OCP-TOFF-S": "**0.47–1.18 s**"}
+            "OCP-NORM-PK-MA": "**525.7 mA**", "OCP-NORM-MARGIN": "**+6.9 %**", "OCP-VA-1S": "**4.992 VA**",
+            "OCP-FS-FAULT-VA": "**16.66 VA**", "OCP-D-VA": "**3.225 VA**", "OCP-REP-O2": "**0.474 W**",
+            "OCP-REP-PRE": "**0.967 W**", "OCP-DU6-MJ": "**≤ 8.7 mJ**", "OCP-R96-MV": "**≤ 23.9 mV**",
+            "OCP-VSYS-MIN": "**3.176 V**", "OCP-FS-NORM-VA": "**15.84 VA**"}
     bad = []
     for k, s in need.items():
         v = kvo.get(k, "")
         num = re.findall(r"[0-9]+(?:\.[0-9]+)?", s)
         if not v or s not in S1 or not all(n in v for n in num):
             bad.append(f"{k}: out {v!r} vs plan {s!r}")
+    if "**0.462–1.188 s**" not in S1 or "| T_off min | **0.462 s**" not in O or "| T_off max | **1.188 s**" not in O:
+        bad.append("T_off")
     cost = kvo.get("OCP-COST", "")
-    pc = "**+34.83 / +17.42 / +7.36 / +4.21**"
+    pc = "**+43.19 / +21.59 / +9.04 / +5.14**"
     if pc not in S1 or [x for x in re.findall(r"[+-][0-9.]+", cost)] != re.findall(r"[+-][0-9.]+", pc):
         bad.append(f"cost out {cost!r} vs plan {pc!r}")
-    if kvo.get("OCP-G") != "unreachable" or "**G is\n  unreachable.**" not in P.replace("**G is unreachable.**", "**G is\n  unreachable.**"):
-        bad.append("state G")
+    if kvo.get("OCP-G-WORSE") != "0" or "no worse than baseline (0 corners)" not in S1 \
+            or "without the lock: 4" not in kvo.get("OCP-G-NOLOCK", "") or "without the lock 4 corners worse" not in S1:
+        bad.append("state G / heating path")
     if not re.search(r"I_OS \*\*360 / 406 / 459 mA\*\*", P) or "360 / 406 / 459" not in kvo.get("OCP-RILIM", ""):
         bad.append("RILIM")
-    check("6v H-VA-FAULT O2 plan numbers equal va_fault_plan.out.md (trip, τ, normal peak/margin, VA from 1 s, "
-          "first second, D, replica, DU6, T_off, cost, G, RILIM)", not bad, "; ".join(bad))
-    st = ["**Status: plan — not applied; awaiting parts review.**", "| New S31 pins | **none** |",
-          "**one gate** (AND2 → AND3 on the LED CTRL), **no new S31 pin**", "**Question for the\n  lead: rule (ii).**",
-          "**A display fault would stop heating.**", "**FW-OC (new firmware rule):**", "**fresh RADAR_EN edge** after OC_OK = 1",
-          "| IL3 S31 ordering error |", "| P-OC3 no nuisance |"]
+    check("6v H-VA-FAULT O2 plan rev 2 numbers equal va_fault_plan.out.md (trip, τ, normal peak/margin, closed-loop VA "
+          "from 1 s, first second, D, replica, DU6, R96/V_SYS, T_off, cost, G vs baseline, RILIM)", not bad, "; ".join(bad))
+    st = ["**Status: plan — not applied; awaiting parts review.**", "| New S31 pins | **none**", "**0 new gates**",
+          "**zero line-VA credit**", "**Q-R18 (lead):**", "**Q-R19 (lead):**", "**Lock (UI_ALLOW low) at the first of:**",
+          "**FW-UI-STARVE (new).**", "| IL3 S31 ordering error |", "| P-OC3 no nuisance |",
+          "| P-OC6 replica and heating path |", "Q-FW-61/62", "**H-VA-FAULT stays open**", "P-CAP3-R is kept",
+          "**Permit truth table (deterministic across reset, power-up and hang):**"]
     miss = [s for s in st if s not in P]
-    applied = [m.group(0) for m in re.finditer(r"[^\n]{0,40}(BRANCH_ON′|OC_OK|BL_PERMIT|U118|INA186A3)[^\n]{0,40}",
-                                               "\n".join(T["contract"] + T["parts"]))]
-    check("6v O2 plan status not applied, interlock one gate / no new S31 pin, (ii) vs (i) question, FW-OC, bench "
-          "rows; contract and parts untouched", not miss and not applied, f"missing {miss}; applied early {applied[:3]}")
-    # 7. stale strings
+    if P.count("**zero line-VA credit**") < 2 or re.search(r"(full|partial) line-VA credit", P):
+        miss.append("interlock VA credit (zero in §0 and §2.5)")
+    applied = [m.group(0) for m in re.finditer(
+        r"[^\n]{0,40}(BRANCH_ON′|OC_OK|BL_PERMIT|U118|INA186A3|UI_ALLOW|U127|PCA9536|FW-UI-LOCK)[^\n]{0,40}",
+        "\n".join(T["contract"] + T["parts"]))]
+    rv = [l for l in T["bench90"] if l.startswith("| RAD-VA3 ")]
+    rv3 = rv[0] if rv else ""
+    rv_bad = (not rv3) or "or re-commands AWAKE only" in rv3 or "does **not** re-command AWAKE" not in rv3 \
+        or "no stale ACK" not in rv3
+    check("6v O2 plan rev 2 status not applied, 0 new gates / no new S31 pin, zero VA credit, Q-R18/Q-R19, FW-UI-LOCK, "
+          "bench rows; contract and parts untouched; RAD-VA3 aligned (no AWAKE re-command)",
+          not miss and not applied and not rv_bad, f"missing {miss}; applied early {applied[:3]}; RAD-VA3 {rv3[:80]!r}")    # 7. stale strings
     scopes = {"contract": T["contract"], "power": T["power"], "bench": T["bench"], "buffer": T["buffer"],
               "parts §18.11": section(T["parts"], r"^### 18\.11 ", r"^##+ "),
               "parts §20": section(T["parts"], r"^## 20\. ", r"^## "),
@@ -1089,9 +1102,13 @@ def main():
         ("CR-3 r3: energy-buffer 5.003 VA claim live again", plant(T, "buffer", "| #6-2 single fault |", "~~5.003 VA ≤ 5.1~~ **superseded", "**5.003 VA ≤ 5.1** **superseded")),
         ("O2 plan: status changed to applied", plant(T, "ocplan", "**Status: plan", "plan — not applied; awaiting parts review", "applied")),
         ("O2 plan: trip max 653 mA (out says 623)", plant(T, "ocplan", "| Trip current", "**562 / 592 / 623 mA**", "**562 / 592 / 653 mA**")),
-        ("O2 plan: interlock needs a new S31 pin", plant(T, "ocplan", "| Interlock |", "**no new S31 pin**", "one new S31 pin")),
-        ("O2 out: VA from 1 s 5.212", plant(T, "ocp", "- OCP-VA-1S:", "4.825", "5.212")),
-        ("O2 plan: qty-10 cost +5.36", plant(T, "ocplan", "| Cost Δ per unit", "+7.36", "+5.36")),
+        ("O2 plan: interlock needs a new S31 pin", plant(T, "ocplan", "| Interlock |", "**0 new gates**", "one new gate")),
+        ("O2 out: VA from 1 s 5.212", plant(T, "ocp", "- OCP-VA-1S:", "4.992", "5.212")),
+        ("O2 plan: qty-10 cost +5.36", plant(T, "ocplan", "| Cost Δ per unit", "+9.04", "+5.36")),
+        ("O2 plan: G vs baseline 2 corners worse", plant(T, "ocp", "- OCP-G-WORSE:", "0", "2")),
+        ("RAD-VA3: AWAKE re-command restored", plant(T, "bench90", "| RAD-VA3 ", "does **not** re-command AWAKE", "or re-commands AWAKE only")),
+        ("O2 plan: UI_ALLOW applied early in the contract", plant(T, "contract", "| DU8 ", "Re-arm at minimum C", "Re-arm at minimum C, UI_ALLOW")),
+        ("O2 plan: interlock VA credit claimed", plant(T, "ocplan", "interlock therefore earns", "**zero line-VA credit**", "full line-VA credit")),
         ("O2 applied early: OC_OK in the contract", plant(T, "contract", "# Interface contract v0.9-draft", "v0.9-draft", "v0.9-draft OC_OK")),        ("CR-3 r3: H-VA-FAULT dropped from the contract register", plant(T, "contract", "| **H-VA-FAULT** |", "| **H-VA-FAULT** |", "| **H-VAF** |")),
         ("CR-3 r3: H-VA-FAULT claims closed (both copies)",
          plant(plant(T, "contract", "| **H-VA-FAULT** |", "No enforceable exclusion exists", "closed by exclusion; no enforceable exclusion exists"),
