@@ -1,0 +1,1036 @@
+{
+ "bounding_boxes_xmin_xmax_ymin_ymax_zmin_zmax": {
+  "ALSPipe": [
+   -32.45,
+   -29.55,
+   -47.5,
+   -44.6,
+   23.4,
+   29.4
+  ],
+  "Absorber": [
+   22.5,
+   41.0,
+   -51.0,
+   -38.5,
+   1.4,
+   3.0
+  ],
+  "Body": [
+   -54.5,
+   54.5,
+   -54.5,
+   54.5,
+   0.0,
+   29.4
+  ],
+  "Cell15F": [
+   33.15,
+   45.65,
+   -15.0,
+   15.0,
+   4.8,
+   17.3
+  ],
+  "ContactZone": [
+   -12.0,
+   12.0,
+   22.0,
+   30.0,
+   6.1,
+   17.6
+  ],
+  "MainBoard": [
+   -51.8,
+   51.8,
+   -50.3,
+   51.8,
+   17.6,
+   19.2
+  ],
+  "Panel": [
+   -38.93,
+   38.93,
+   -37.54,
+   44.3,
+   24.05,
+   28.2
+  ],
+  "RS_Can": [
+   7.5,
+   29.5,
+   32.1,
+   49.9,
+   4.2,
+   17.6
+  ],
+  "RS_Group": [
+   9.0,
+   27.0,
+   33.5,
+   48.5,
+   5.6,
+   16.6
+  ],
+  "Radar": [
+   28.25,
+   33.75,
+   -47.7,
+   -42.5,
+   19.2,
+   20.035
+  ],
+  "ScrewHeads": [
+   -42.5,
+   42.5,
+   -46.15,
+   46.15,
+   3.0,
+   6.0
+  ],
+  "SensorSHT4x": [
+   -0.75,
+   0.75,
+   -46.8,
+   -45.3,
+   19.2,
+   19.7
+  ],
+  "TerminalBoard": [
+   -26.0,
+   26.0,
+   1.0,
+   31.0,
+   4.5,
+   6.1
+  ],
+  "Terminals": [
+   -17.5,
+   17.5,
+   1.0,
+   13.0,
+   6.1,
+   16.6
+  ],
+  "WallPlate": [
+   -52.0,
+   52.0,
+   -52.0,
+   52.0,
+   0.0,
+   3.0
+  ],
+  "Zone_Antenna": [
+   -52.3,
+   -22.3,
+   44.6,
+   52.3,
+   3.0,
+   28.2
+  ],
+  "Zone_BackTallR": [
+   27.0,
+   51.8,
+   -19.0,
+   25.0,
+   4.0,
+   17.6
+  ],
+  "Zone_FrontUnderPanel": [
+   -38.93,
+   38.93,
+   -37.54,
+   44.3,
+   19.2,
+   23.05
+  ],
+  "Zone_RadarBeam": [
+   23.227,
+   38.773,
+   -51.781,
+   -38.419,
+   20.035,
+   27.919
+  ]
+ },
+ "candidate": "P40_FX3_45",
+ "checks": {
+  "antenna_metal_distance_mm": {
+   "Cell15F": 62.86,
+   "Panel": 0.3,
+   "ScrewHeads": 17.99
+  },
+  "detector_control": {
+   "overlap_mm3": 210.0,
+   "pass": true
+  },
+  "fx": {
+   "corner_depth": 6.0,
+   "corner_leg": 6.0,
+   "direction": "D3 Facet",
+   "facet_angle_deg": 45.0,
+   "facet_drop_z": 3.0,
+   "facet_fill_volume_mm3": 962.2,
+   "facet_fill_zmin": 24.58,
+   "facet_w": 3.0,
+   "id_variant": 6,
+   "print_45deg_area_mm2": 1774.8,
+   "print_bridge_area_mm2": 537.9,
+   "print_shallow_overhangs": []
+  },
+  "interference": [],
+  "nest": [
+   {
+    "covered": true,
+    "item": "Nest Learning 3rd gen assembled dia",
+    "margin_mm": 12.5,
+    "size_mm": 84.0
+   },
+   {
+    "covered": true,
+    "item": "Nest Learning 3rd gen base dia (as listed: 7.6 cm)",
+    "margin_mm": 16.5,
+    "size_mm": 76.0
+   },
+   {
+    "covered": true,
+    "item": "Nest Learning 2nd gen assembled dia",
+    "margin_mm": 13.0,
+    "size_mm": 83.0
+   },
+   {
+    "covered": true,
+    "item": "Nest Learning 2nd gen base dia",
+    "margin_mm": 16.25,
+    "size_mm": 76.5
+   },
+   {
+    "covered": true,
+    "item": "Nest Thermostat E assembled dia",
+    "margin_mm": 14.0,
+    "size_mm": 81.0
+   },
+   {
+    "covered": true,
+    "item": "Nest Thermostat E base dia",
+    "margin_mm": 18.5,
+    "size_mm": 72.0
+   },
+   {
+    "covered": true,
+    "item": "Nest Thermostat (2020) assembled dia",
+    "margin_mm": 12.5,
+    "size_mm": 84.0
+   },
+   {
+    "covered": true,
+    "item": "Nest Learning 4th gen display dia",
+    "margin_mm": 5.5,
+    "size_mm": 98.0
+   },
+   {
+    "covered": false,
+    "item": "Nest 3rd gen / E trim plate",
+    "margin_mm": -20.7,
+    "size_mm": "150.4 x 110.4"
+   },
+   {
+    "covered": false,
+    "item": "Nest 2nd gen trim plate",
+    "margin_mm": -20.5,
+    "size_mm": "150.0 x 112.0"
+   },
+   {
+    "covered": false,
+    "item": "Nest Thermostat (2020) trim plate",
+    "margin_mm": -35.5,
+    "size_mm": "180.0 x 112.0"
+   },
+   {
+    "covered": true,
+    "item": "Nest Thermostat E steel plate (square, if fitted)",
+    "margin_mm": 4.5,
+    "size_mm": "100.0 x 100.0"
+   }
+  ],
+  "parametric_smoke": {
+   "depth_before": 29.400000000000002,
+   "depth_restored": 29.400000000000002,
+   "depth_with_front_t_plus_1": 30.400000000000002,
+   "object": "Body (skeleton); ID body is a computed copy",
+   "pass": true
+  },
+  "rules": [
+   {
+    "evidence": "calculated",
+    "limit": ">= 2.5",
+    "pass": true,
+    "rule": "plate covers box holes with edge margin (mm)",
+    "value": 8.35
+   },
+   {
+    "evidence": "calculated",
+    "limit": ">= 1.0",
+    "pass": true,
+    "rule": "bezel lip over cover-glass border, min of sides/top/bottom (mm)",
+    "value": 2.45
+   },
+   {
+    "evidence": "calculated",
+    "limit": ">= 10.0",
+    "pass": true,
+    "rule": "sensor chamber inner height (mm)",
+    "value": 10.5
+   },
+   {
+    "evidence": "calculated",
+    "limit": ">= 0.5",
+    "pass": true,
+    "rule": "boss fits in side band: inner/2 - (boss_x + boss_d/2) (mm)",
+    "value": 5.5
+   },
+   {
+    "evidence": "calculated",
+    "limit": ">= 1.2",
+    "pass": true,
+    "rule": "FDM wall >= min (mm)",
+    "value": 1.2
+   },
+   {
+    "evidence": "calculated",
+    "limit": ">= 1.5",
+    "pass": true,
+    "rule": "FDM vent slot >= min (mm)",
+    "value": 1.6
+   },
+   {
+    "evidence": "requirement",
+    "limit": "info",
+    "pass": true,
+    "rule": "main-board bottom edge above hot_y_min? (mm, board edge - hot_y_min; heat sources must stay above hot_y_min)",
+    "value": -18.75
+   },
+   {
+    "evidence": "calculated",
+    "limit": "<= 100",
+    "pass": false,
+    "rule": "UX face target 85-100 mm (mm)",
+    "value": 109.0
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": ">= 2.0",
+    "pass": true,
+    "rule": "option D can to Body nominal air (mm)",
+    "value": 2.4
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": ">= 1.0",
+    "pass": true,
+    "rule": "option D can to WallPlate nominal air (mm)",
+    "value": 1.3
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": ">= 1.0",
+    "pass": true,
+    "rule": "option D can to ScrewHeads nominal air (mm)",
+    "value": 3.0
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": ">= 1.0",
+    "pass": true,
+    "rule": "R_S/TCO1 sleeved group to can inner face (mm)",
+    "value": 1.0
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": "info",
+    "pass": true,
+    "rule": "option D can to TerminalBoard (mm, info)",
+    "value": 1.1
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": "info",
+    "pass": true,
+    "rule": "option D can to ContactZone (mm, info)",
+    "value": 2.1
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": ">= 2.0",
+    "pass": true,
+    "rule": "wall within 15 mm of the can: body top wall over the can (mm)",
+    "value": 2.2
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": ">= 2.0",
+    "pass": true,
+    "rule": "wall within 15 mm of the can: plate pocket floor under the can (mm)",
+    "value": 2.0
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": ">= 2.0",
+    "pass": true,
+    "rule": "wall within 15 mm of the can: front wall above the panel (pad) (mm)",
+    "value": 2.0
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": "info (O31 min)",
+    "pass": true,
+    "rule": "wall within 15 mm of the can: bezel strip on the cover glass (geometry-limited) (mm)",
+    "value": 1.2
+   },
+   {
+    "evidence": "calculated",
+    "limit": "info (> 15)",
+    "pass": true,
+    "rule": "body side wall: distance from can to the right inner face (mm, > near means out of scope)",
+    "value": 22.8
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": ">= 0.2",
+    "pass": true,
+    "rule": "front pad to panel (mm)",
+    "value": 0.3
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": "= 1.48 +/- 0.02",
+    "pass": true,
+    "rule": "W1F window thickness on the radar axis, CAD (mm)",
+    "value": 1.48
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": "= depth 29.40",
+    "pass": true,
+    "rule": "W1F outer face flush with the chin, z (mm)",
+    "value": 29.4
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": "7.34 .. 8.43",
+    "pass": true,
+    "rule": "d1 A121 top to window inner face, nominal (mm)",
+    "value": 7.885
+   },
+   {
+    "evidence": "calculated",
+    "limit": ">= 7.34",
+    "pass": true,
+    "rule": "d1 worst-case min (mech + seat + bow) (mm)",
+    "value": 7.341
+   },
+   {
+    "evidence": "calculated",
+    "limit": "<= 8.43",
+    "pass": true,
+    "rule": "d1 worst-case max (mech + seat + bow) (mm)",
+    "value": 8.429
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": ">= 15.5",
+    "pass": true,
+    "rule": "half-power aperture at the window inner face, x (H-plane) (mm)",
+    "value": 15.547
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": ">= 13.3",
+    "pass": true,
+    "rule": "half-power aperture at the window inner face, y (E-plane) (mm)",
+    "value": 13.363
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": "> 0",
+    "pass": true,
+    "rule": "beam zone to Body, nominal (mm)",
+    "value": 0.001
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": "> 0",
+    "pass": true,
+    "rule": "beam zone to Panel, nominal (mm)",
+    "value": 0.879
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": "info",
+    "pass": true,
+    "rule": "beam zone to main board (mm, info: starts on the A121)",
+    "value": 0.835
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": ">= 0.3",
+    "pass": true,
+    "rule": "aperture (nominal) to the chin floor inner face (mm)",
+    "value": 0.519
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": ">= 0.3",
+    "pass": true,
+    "rule": "aperture (nominal) to the panel pocket edge (mm)",
+    "value": 0.579
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": ">= 0.1",
+    "pass": true,
+    "rule": "radome pad edges outside the aperture: x0, x1, y1 margins (mm, min)",
+    "value": 0.219
+   },
+   {
+    "evidence": "calculated",
+    "limit": "info",
+    "pass": true,
+    "rule": "aperture x at worst-case d1 max (mm, info; y is 13.91)",
+    "value": 16.24
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": ">= 9.0",
+    "pass": true,
+    "rule": "nearest face opening to the radar axis (mm; keep-out radius 9.0)",
+    "value": 17.7
+   },
+   {
+    "evidence": "calculated",
+    "limit": ">= 0.3",
+    "pass": true,
+    "rule": "display window edge at the face to the keep-out circle (mm)",
+    "value": 0.41
+   },
+   {
+    "evidence": "calculated",
+    "limit": ">= 0.5",
+    "pass": true,
+    "rule": "C: beam edge at the outer face above the bottom bevel line (mm)",
+    "value": 0.781
+   },
+   {
+    "evidence": "calculated",
+    "limit": ">= 0.3",
+    "pass": true,
+    "rule": "C: same at worst-case d1 max (mm)",
+    "value": 0.51
+   },
+   {
+    "evidence": "calculated",
+    "limit": ">= 1.0",
+    "pass": true,
+    "rule": "ABS-P plate pocket floor (mm)",
+    "value": 1.4
+   },
+   {
+    "evidence": "calculated",
+    "limit": "<= 0",
+    "pass": true,
+    "rule": "ABS-P absorber + PSA fits the pocket, proud of the plate face (mm, <= 0)",
+    "value": 0.0
+   },
+   {
+    "evidence": "calculated",
+    "limit": ">= 1.0",
+    "pass": true,
+    "rule": "ABS-P pocket to the plate bottom edge (mm)",
+    "value": 1.0
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": ">= 0.5",
+    "pass": true,
+    "rule": "ABS-P absorber to ScrewHeads (mm)",
+    "value": 0.72
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": ">= 0.5",
+    "pass": true,
+    "rule": "ABS-P absorber to TerminalBoard (mm)",
+    "value": 39.528
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": ">= 1.0",
+    "pass": true,
+    "rule": "ABS-P absorber to MainBoard (mm)",
+    "value": 14.6
+   },
+   {
+    "evidence": "calculated",
+    "limit": "covers",
+    "pass": true,
+    "rule": "ABS-P covers the A121 footprint + 5 mm in x, + 3 mm below (x 22.5..41.0, y -51.0..-38.5); bbox area mm2",
+    "value": 231.25
+   },
+   {
+    "evidence": "calculated",
+    "limit": ">= 0",
+    "pass": true,
+    "rule": "FX square main-board corner inside the cavity corner, (inner/2 - ri) - mb_w/2 (mm)",
+    "value": 0.0
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": ">= 0.2",
+    "pass": true,
+    "rule": "FX wall plate (R1.5) to body, nominal (mm)",
+    "value": 0.3
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": "= 29.400000000000002",
+    "pass": true,
+    "rule": "FX overall depth, body z max (mm)",
+    "value": 29.4
+   },
+   {
+    "evidence": "calculated",
+    "limit": ">= 2.0 (O31)",
+    "pass": true,
+    "rule": "FX wall at the rear reveal (mm)",
+    "value": 2.0
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": "= 0",
+    "pass": true,
+    "rule": "FX K8 left wall over the antenna flex (x -54.5..-52.3, y 11..40, z 3.2..11.5): missing plastic (mm3)",
+    "value": 0.0
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": ">= 0",
+    "pass": true,
+    "rule": "FX K8 lowest left-wall plastic in the antenna span vs the flex bottom z 3.2: margin (mm)",
+    "value": 3.2
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": ">= 1.2",
+    "pass": true,
+    "rule": "FX outer bottom bevel/facet to internal air, elsewhere (mm)",
+    "value": 1.556
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": ">= 1.2",
+    "pass": true,
+    "rule": "FX outer corner bevel/facet to internal air, elsewhere (mm)",
+    "value": 2.0
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": ">= 1.2",
+    "pass": true,
+    "rule": "FX outer left bevel/facet to internal air, elsewhere (mm)",
+    "value": 2.0
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": ">= 1.2",
+    "pass": true,
+    "rule": "FX outer right bevel/facet to internal air, elsewhere (mm)",
+    "value": 2.0
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": ">= 1.2",
+    "pass": true,
+    "rule": "FX outer top bevel/facet to internal air, elsewhere (mm)",
+    "value": 2.0
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": ">= 2.0",
+    "pass": true,
+    "rule": "FX outer top bevel/facet to internal air, near can (mm)",
+    "value": 2.0
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": "info",
+    "pass": true,
+    "rule": "FX top exhaust slot end to the top bevel/facet (mm, info; C is 1.98)",
+    "value": 1.0
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": "info (>= 45 self-supporting)",
+    "pass": true,
+    "rule": "FX face-down print: shallowest bed-facing face, angle from horizontal (deg; < 45 needs support or degrades)",
+    "value": 90.0
+   },
+   {
+    "evidence": "calculated",
+    "limit": ">= 1.2",
+    "pass": true,
+    "rule": "FX D3 facet inner edge to the window chamfer edge, sides (mm)",
+    "value": 14.47
+   },
+   {
+    "evidence": "calculated",
+    "limit": ">= 1.2",
+    "pass": true,
+    "rule": "FX D3 facet inner edge to the window chamfer edge, top (mm)",
+    "value": 14.81
+   },
+   {
+    "evidence": "calculated",
+    "limit": ">= 0",
+    "pass": true,
+    "rule": "FX D3 facet inner edge outside the panel pocket, sides (mm)",
+    "value": 12.27
+   },
+   {
+    "evidence": "calculated",
+    "limit": ">= 0",
+    "pass": true,
+    "rule": "FX D3 bottom-right corner facet inner x at the face vs the radar keep-out x 40 (mm)",
+    "value": 9.7
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": "covers 22..40",
+    "pass": true,
+    "rule": "FX D3 bottom bevel stays 1.2 x 45 over the radar keep-out x 22..40: bevel face x span covers it (-49.7..49.7)",
+    "value": 99.4
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": ">= 0.5",
+    "pass": true,
+    "rule": "FX D3 inner facet fills above the main-board front face (fill zmin - z_mb1) (mm)",
+    "value": 5.383
+   }
+  ],
+  "step_roundtrip": {
+   "expected_solids": 12,
+   "model_volume_mm3": 121653.1,
+   "pass": true,
+   "rel_err": 9.689781859854774e-12,
+   "solids": 12,
+   "volume_mm3": 121653.1
+  },
+  "x1c_meshes": {
+   "back_plate": {
+    "bbox_xyz": [
+     104.0,
+     104.0,
+     3.0
+    ],
+    "facets": 1376,
+    "fits_x1c_256": true,
+    "non_manifolds": false,
+    "pass": true,
+    "self_intersections": false,
+    "solid": true
+   },
+   "face_body": {
+    "bbox_xyz": [
+     109.0,
+     109.0,
+     29.4
+    ],
+    "facets": 3182,
+    "fits_x1c_256": true,
+    "non_manifolds": false,
+    "pass": true,
+    "self_intersections": false,
+    "solid": true
+   }
+  }
+ },
+ "files": [
+  "P40_FX3_45_Body.step",
+  "P40_FX3_45_Body.stl",
+  "P40_FX3_45_WallPlate.step",
+  "P40_FX3_45_WallPlate.stl",
+  "P40_FX3_45_assembled_iso.svg",
+  "P40_FX3_45_assembly.step",
+  "P40_FX3_45_back_plate_X1C.3mf",
+  "P40_FX3_45_back_plate_X1C.stl",
+  "P40_FX3_45_board_interface.svg",
+  "P40_FX3_45_exploded_iso.svg",
+  "P40_FX3_45_face_body_X1C.3mf",
+  "P40_FX3_45_face_body_X1C.stl",
+  "P40_FX3_45_front.svg",
+  "P40_FX3_45_fx_detail.svg",
+  "P40_FX3_45_section_AA.svg",
+  "P40_FX3_45_section_BB.svg",
+  "P40_FX3_45_section_CC_RAD.svg",
+  "P40_FX3_45_wallplate_nest.svg",
+  "thermostat_P40_FX3_45.FCStd"
+ ],
+ "freecad": "1.0.2",
+ "origin": "wall plane, plate centre; +x right, +y up, +z toward room",
+ "params": {
+  "aa_dy": -2.88,
+  "aa_h": 70.18,
+  "abs_pocket_t": 1.6,
+  "abs_psa": 0.1,
+  "abs_t": 1.5,
+  "abs_x0": 22.5,
+  "abs_x1": 41.0,
+  "abs_xn": 33.0,
+  "abs_y0": -51.0,
+  "abs_y1": -42.5,
+  "abs_yn": -38.5,
+  "als_d": 3.0,
+  "als_x": -31.0,
+  "als_y": -46.05,
+  "anchor_d": 4.5,
+  "anchor_x": 38.0,
+  "anchor_y": -37.0,
+  "ant_keep": 17.5,
+  "ant_w": 30.0,
+  "ant_x0": -52.3,
+  "ant_x1": -22.3,
+  "ant_y0": 44.6,
+  "ant_y1": 52.3,
+  "antf_x": -52.0,
+  "antf_y0": 11.0,
+  "antf_y1": 40.0,
+  "antf_z0": 3.2,
+  "antf_z1": 11.5,
+  "back_clr": 1.0,
+  "back_tall_h": 13.5,
+  "baffle_t": 1.5,
+  "baffle_y0": -41.8,
+  "baffle_y1": -40.3,
+  "body_wall": 2.2,
+  "boss_d": 5.0,
+  "boss_inset": 5.0,
+  "boss_x": 44.3,
+  "boss_yb": -35.0,
+  "boss_yt": 36.0,
+  "box_hole_d": 4.0,
+  "box_pitch": 83.3,
+  "box_slot": 4.0,
+  "bt1_heat_keep": 10.0,
+  "bt1_pocket_t": 1.0,
+  "bt1_x0": -50.0,
+  "bt1_x1": -20.0,
+  "bt1_y0": -20.0,
+  "bt1_y1": -7.5,
+  "bt1_z0": 5.1,
+  "btn_x": -32.0,
+  "btntab_w": 8.0,
+  "cell_d": 12.5,
+  "cell_l": 30.0,
+  "ch_rear_gap": 3.5,
+  "ch_w": 40.0,
+  "ch_wall_t": 1.2,
+  "ch_z0": 6.5,
+  "chin_h": 10.5,
+  "chin_min": 10.0,
+  "cu_pull_x": -35.4,
+  "cz_h": 8.0,
+  "cz_w": 24.0,
+  "depth": 29.4,
+  "edlc_cut_y0": -31.0,
+  "edlc_cut_y1": 15.0,
+  "edlc_cx": 38.0,
+  "edlc_d": 18.0,
+  "edlc_l": 42.0,
+  "edlc_pocket_t": 2.0,
+  "edlc_slot_w": 19.5,
+  "edlc_y1": 14.0,
+  "edlc_z0": 3.0,
+  "encl_hdt045_min": 138.0,
+  "encl_rti_min": 120.0,
+  "encl_v0_tmax": 1.0,
+  "f1_env_h": 11.5,
+  "f1_env_l": 26.0,
+  "f1_env_w": 7.0,
+  "f1_x0": -33.5,
+  "f1_y0": 4.0,
+  "face": 109.0,
+  "face_box": 97.3,
+  "face_nest": 90.0,
+  "face_panel": 106.04,
+  "fbc_enable": 0.0,
+  "fbc_pocket_y0": 36.5,
+  "fbc_recess_clr": 0.5,
+  "fbc_recess_d": 1.0,
+  "fbc_rs_dy": -0.5,
+  "fbc_shield_t": 0.3,
+  "fdm_min_slot": 1.5,
+  "fdm_min_wall": 1.2,
+  "front_clr": 1.0,
+  "front_comp_h": 3.85,
+  "front_t": 1.2,
+  "fx_band_z0": 12.0,
+  "fx_band_z1": 26.0,
+  "fx_corner_d": 6.0,
+  "fx_corner_leg": 6.0,
+  "fx_facet_a": 45.0,
+  "fx_facet_w": 3.0,
+  "fx_facet_wall": 2.0,
+  "fx_fill_clr": 0.5,
+  "fx_slot_c": 0.3,
+  "fx_uc_h": 3.0,
+  "fx_uc_in": 3.0,
+  "fx_win_c": 0.6,
+  "hole_edge_min": 2.5,
+  "hot_keep": 25.0,
+  "hot_y_min": -21.05,
+  "id_corner_r": 4.0,
+  "id_front_c": 1.2,
+  "id_front_cb": 1.2,
+  "id_glass": 107.0,
+  "id_glass_t": 1.1,
+  "id_inner_r": 0.5,
+  "id_reveal": 0.2,
+  "id_reveal_h": 1.5,
+  "id_slot_c": 0.3,
+  "id_variant": 6.0,
+  "id_win_c": 0.6,
+  "inner": 104.6,
+  "inner_h_need": 101.64,
+  "inner_w_need": 91.46,
+  "lip": 2.5,
+  "mb_edge_clr": 0.5,
+  "mb_h": 91.6,
+  "mb_t": 1.6,
+  "mb_w": 103.6,
+  "mb_y0": -39.8,
+  "mb_y1": 51.8,
+  "nest_cover_d": 84.0,
+  "nest_margin": 3.0,
+  "open_h": 18.0,
+  "open_w": 36.0,
+  "open_y": -10.0,
+  "optd_can_t": 0.4,
+  "optd_can_x0": 7.5,
+  "optd_can_x1": 29.5,
+  "optd_can_y0": 32.1,
+  "optd_can_y1": 49.9,
+  "optd_can_z0": 4.2,
+  "optd_enable": 1.0,
+  "optd_front_pad_t": 0.8,
+  "optd_near_mm": 15.0,
+  "optd_pocket_t": 1.0,
+  "optd_pocket_y0": 31.6,
+  "optd_pocket_y1": 50.4,
+  "optd_rboard_max": 60.0,
+  "panel_aa": 71.86,
+  "panel_aa_h": 70.18,
+  "panel_ctp_h": 81.84,
+  "panel_ctp_w": 77.86,
+  "panel_cy": 3.38,
+  "panel_t": 4.15,
+  "pinhole_d": 2.0,
+  "plate_clr": 0.3,
+  "plate_min": 92.3,
+  "plate_s": 104.0,
+  "plate_t": 3.0,
+  "pocket_clr": 0.3,
+  "rad_ap_half": 2.75,
+  "rad_ap_min_x": 15.5,
+  "rad_ap_min_y": 13.3,
+  "rad_bow": 0.13,
+  "rad_d1_hi": 8.43,
+  "rad_d1_lo": 7.34,
+  "rad_enable": 1.0,
+  "rad_h_max": 0.899,
+  "rad_h_min": 0.771,
+  "rad_hpbw_x": 65.0,
+  "rad_hpbw_y": 53.0,
+  "rad_keep_d": 18.0,
+  "rad_mech_tol": 0.35,
+  "rad_pad_x0": 22.5,
+  "rad_pad_x1": 39.5,
+  "rad_pad_y1": -38.2,
+  "rad_pkg_x": 5.5,
+  "rad_pkg_y": 5.2,
+  "rad_tab_w": 12.0,
+  "rad_tab_x": 31.0,
+  "rad_tab_y0": -50.3,
+  "rad_win_t": 1.48,
+  "rad_x": 31.0,
+  "rad_y": -45.1,
+  "rs_air": 3.0,
+  "rs_d": 10.0,
+  "rs_l": 17.0,
+  "rs_pocket_t": 2.0,
+  "rs_pocket_x0": 6.0,
+  "rs_pocket_x1": 30.0,
+  "rs_pocket_y0": 37.0,
+  "rs_pocket_y1": 49.0,
+  "rs_shield_t": 0.5,
+  "rs_shield_x0": 4.5,
+  "rs_shield_x1": 31.5,
+  "rs_shield_z0": 4.0,
+  "rs_shield_z1": 16.6,
+  "rs_sleeve_t": 0.5,
+  "rs_standoff": 1.5,
+  "rs_x0": 9.5,
+  "rs_y0": 38.0,
+  "s31_h": 3.2,
+  "s31_x0": -20.0,
+  "s31_x1": 0.5,
+  "s31_y0": 33.8,
+  "screw_head_d": 9.0,
+  "screw_head_h": 3.0,
+  "sht_y": -46.05,
+  "side_band_min": 6.5,
+  "slot_clr": 0.5,
+  "tab_bottom_clr": 2.0,
+  "tab_w": 12.0,
+  "tab_y0": -50.3,
+  "tall_left": 0.0,
+  "tall_y0": -19.0,
+  "tall_y1": 25.0,
+  "tb_gap": 2.0,
+  "tb_h": 30.0,
+  "tb_standoff": 1.5,
+  "tb_t": 1.6,
+  "tb_w": 52.0,
+  "tb_y0": 1.0,
+  "tco1_d": 4.0,
+  "tco1_l": 13.0,
+  "tco1_x0": 10.5,
+  "tco1_y0": 34.0,
+  "term_clr": 1.0,
+  "term_d": 12.0,
+  "term_h": 10.5,
+  "term_n": 7.0,
+  "term_pitch": 5.0,
+  "term_top": 16.6,
+  "top_band_h": 7.7,
+  "ufl_mated_h": 2.5,
+  "vent_w": 1.6,
+  "win_cy": 0.5,
+  "window": 72.86,
+  "window_h": 71.18,
+  "window_margin": 0.5,
+  "x1c_anneal_h": 6.0,
+  "x1c_anneal_t": 90.0,
+  "x1c_hdt045": 113.0,
+  "x1c_pl_limit": 98.0,
+  "x1c_pl_line": 93.0,
+  "x1c_v0_tested_t": 3.3,
+  "x1c_xy_comp": 0.6,
+  "z_mb0": 17.6,
+  "z_mb1": 19.2,
+  "z_pan0": 24.05,
+  "z_pan1": 28.2
+ },
+ "pass": true,
+ "source_rev": "916003d",
+ "units": "mm"
+}
