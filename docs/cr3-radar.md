@@ -1,13 +1,15 @@
 # CR-3: radar in v1, PIR removed (change request against contract v0.8m-r3)
 
-Status: **plan_review proposal, revision 2**, issue #8. Base: hw/g2a-parts
+Status: **plan_review proposal, revision 3**, issue #8. Base: hw/g2a-parts
 @ a171309 (contract v0.8m-r3, FROZEN). Nothing here is applied to the
 frozen contract, parts record, BOM or bench plan. Section 9 lists every
 place a later apply commit must touch.
 
 Revision 2 answers the review of revision 1 (6c7124d; #8 7677305751,
 findings 1–6) and the Q-R7 radome plan (mechanical #8 7677380768, lead
-ruling #8 7677389116). The resolution index is §11.
+ruling #8 7677389116). Revision 3 answers the review of revision 2
+(8f19754; #8 7677798275, findings 1–2: the Q-R9 bulk and transfer bound,
+§4.5, and the radar enable latch, §1.2). The resolution index is §11.
 
 Inputs:
 - radar study #7 (study/radar @ fa07e48, `docs/studies/radar-feasibility.md`,
@@ -53,7 +55,7 @@ flash and 64 kB RAM [verify the CBU6 memory map at the build].
 
 ### 1.2 Circuit (R-C)
 
-New reference designators are **U110–U116, Y110, R117, R118, MISC30 and
+New reference designators are **U110–U117, Y110, R117, R118, MISC30 and
 MISC31**; all are free in bom-v0.csv and the contract (grep at a171309).
 U100–U106, Y100 and MISC20/21 are **not** used: U100 is the UI charger
 inhibit and U101 the PFB_OK isolation buffer.
@@ -78,7 +80,8 @@ inhibit and U101 the PFB_OK isolation buffer.
 **Enable (hardware gate).**
 
 ```
-EN_LDO = RADAR_EN ∧ RADAR_ARM ∧ BRANCH_ON        (U116 SN74LVC1G11, V_SYS)
+EN_LDO = RADAR_EN ∧ RADAR_ARM ∧ RADAR_LATCH      (U116 SN74LVC1G11, V_SYS)
+RADAR_LATCH = U117 SN74LVC1G74 Q:  D = PRE̅ = V_SYS, CLK = RADAR_EN, CLR̅ = BRANCH_ON
 RADAR_ARM = TPS3808 RESET̅ (U115):  low while MR̅ = RUN_ON_AC is low or V_SYS < 3.0 V,
                                    high t_D ≥ 1.24 s after both are good
 BRANCH_ON = ¬SHED ∧ RUN_ON_AC                    (existing U90 EN net, reset default = shed)
@@ -97,15 +100,41 @@ BRANCH_ON = ¬SHED ∧ RUN_ON_AC                    (existing U90 EN net, reset 
   - I_DD 2.4 µA typ, 6 µA max.
 - **U116 SN74LVC1G11DBVR** (3-input AND, existing BOM type, row 30) on
   V_SYS; LDO EN has a 100 kΩ pull-down.
+- **U117 SN74LVC1G74DCUR** (D flip-flop with PRE̅/CLR̅, existing BOM type,
+  row 28; SCES794G) on V_SYS: the **radar enable latch** (review #8
+  7677798275 finding 2). At 3.3 V ± 0.3 V, −40 to 85 °C [C]: CLR̅ → Q
+  t_pd ≤ 5.9 ns; CLR̅-inactive set-up before CLK 1.2 ns; PRE̅/CLR̅ low pulse
+  ≥ 2.7 ns.
+  - **Set** only by a RADAR_EN rising edge while BRANCH_ON is high.
+  - **Cleared** by BRANCH_ON low: any LL_SHED or AC loss
+    (RUN_ON_AC low). A clear is held for as long as BRANCH_ON stays low,
+    whatever RADAR_EN does.
+  - **DU8 clearing SHED makes no edge.** BRANCH_ON rising with RADAR_EN
+    already high leaves Q = 0, so a stuck-high RADAR_EN can't re-power the
+    radar after a shed. Only a fresh firmware low → high edge does.
+  - **Power-up:** Q is undefined at V_SYS ramp, but BRANCH_ON's reset
+    default is low (shed), which clears it; RADAR_ARM is also low for
+    ≥ 1.24 s, so the LDO can't start meanwhile. A V_SYS brownout with AC
+    present and no shed may leave Q set (or undefined); RADAR_ARM still
+    holds the LDO off for the full hold-off after V_SYS recovers.
+  - **Read-back:** there is no spare GPIO. Firmware confirms the latch
+    through the companion's I²C ACK at 0x52 (§7 FW-RADAR-EN).
 - **What this enforces in hardware**, independent of firmware:
   - **first-second lockout:** the island can't be on until ≥ 1.24 s after
     RUN_ON_AC rises (power-up or AC return), whatever RADAR_EN does;
-  - **AC loss:** off when RUN_ON_AC falls (≤ 63 ms PFB path);
+  - **AC loss:** off when RUN_ON_AC falls (≤ 22.08 ms LOWPK path,
+    ≤ 63 ms PFB path, or PF first), and it stays off after AC returns
+    until a new edge;
   - **brownout:** off below V_SYS 3.0 V, then the full hold-off again;
-  - **any LL_SHED** turns the radar off with the UI branch, so a firmware
-    fault can't make the radar cause more than one shed per enable (§4.4).
-- There is **no edge requirement** any more: revision 1's 1G74 latch is
-  removed. RADAR_EN is a level.
+  - **any LL_SHED** turns the radar off with the UI branch and **keeps it
+    off through DU8 recovery** until firmware makes a new edge, so a
+    stuck-high RADAR_EN causes at most the one shed it was enabled into
+    (§4.4).
+- **Edge requirement (revision 3).** Revision 2 made RADAR_EN a level;
+  the review showed that lets the radar re-power when DU8 clears SHED with
+  RADAR_EN stuck high. Revision 3 restores the latch, now cleared by
+  BRANCH_ON. An edge while CLR̅ is low is ignored, so firmware re-toggles
+  after confirming SHED clear (FW-RADAR-EN).
 
 **Reset defaults and sequencing.**
 
@@ -114,7 +143,8 @@ BRANCH_ON = ¬SHED ∧ RUN_ON_AC                    (existing U90 EN net, reset 
 | RADAR_EN (GPIO56) | low, 10 kΩ pull-down | 3.3 V CMOS out | radar off through reset and boot |
 | RUN_ON_AC | low until AC_OK ∧ PF_OK ∧ PFB_OK | 3.3 V (U66) | 10 kΩ pull-down at MR̅ |
 | RADAR_ARM | low (RESET̅ asserted) | open-drain, 100 kΩ up to V_SYS | high ≥ 1.24 s after MR̅ and SENSE good |
-| BRANCH_ON | low (shed) | 3.3 V | existing |
+| BRANCH_ON | low (shed) | 3.3 V | existing; also U117 CLR̅ |
+| RADAR_LATCH (U117 Q) | low (cleared by BRANCH_ON low) | 3.3 V | set only by a RADAR_EN rising edge with BRANCH_ON high |
 | EN_LDO | low, 100 kΩ pull-down | 3.3 V | TLV755P V_IH 1.0 V / V_IL 0.3 V |
 | Island 1.8 V | off; 120 Ω active discharge (τ ≈ 1.2 ms with 10 µF) | — | t_STR 550 µs at turn-on |
 | Companion NRST | internal pull-up on the island rail | 1.8 V | POR with the island |
@@ -475,35 +505,101 @@ negligible. Firmware checks the companion's self-reported duty
   - **at wake with CH13 ≤ V_RL:** RADAR_EN goes low before U90 is enabled,
     so the radar contributes only off-state leakage (≤ 30 µA bound) to the
     10.4 mA margin before DU1/DU5.
-- **Fault path:** EN_LDO includes BRANCH_ON, so any LL_SHED turns the
-  island off. A firmware fault that leaves the radar on into L5 can cause
-  **at most one** radar-caused LL_SHED per enable; FW-RADAR-L5 forbids a
-  re-enable in the session. P-QB4 adds this case.
+- **Fault path:** EN_LDO includes RADAR_LATCH, which BRANCH_ON clears, so
+  any LL_SHED turns the island off **and keeps it off when DU8 clears
+  SHED**, even with RADAR_EN stuck high (no clock edge; §1.2). A firmware
+  fault that leaves the radar on into L5 can cause **at most one**
+  radar-caused LL_SHED per deliberate RADAR_EN edge, and **zero** further
+  sheds from a stuck-high RADAR_EN. FW-RADAR-L5 forbids a new edge after a
+  radar-attributed shed in the session. P-QB4 adds both cases.
 - **DU6:** nominal direct debit **0 J** (the island is on VBUCK and off
   before L5). The fault/transition case is ≤ 1 radar-caused LL_SHED per
-  session, counted inside DU6's existing shed budget (7 worst-case / 17
-  clean-recovery). After that shed the radar is off, so DU8 retries carry
-  no radar term.
+  session (one deliberate edge, then no edge allowed), counted inside
+  DU6's existing shed budget (7 worst-case / 17 clean-recovery). After
+  that shed the radar is off and stays off through every DU8 retry and
+  clear, so DU8 retries carry no radar term.
 
-### 4.5 AC fail
+### 4.5 AC fail: bulk, transfer and hold-up reserve (Q-R9)
 
-The radar is on VBUCK, upstream of the TPS61094, so AC-fail exposure is
-bulk energy, not a direct cell debit; it advances the hand-over.
+Review #8 7677798275 finding 1 asks for a worst-case bulk and transfer
+bound with the radar's hardware-only draw. Revision 2 compared 84 mJ +
+radar against a combined allowance (103.6 mJ from review 7677305751;
+the new review cites 104.0 mJ). Revision 3 **withdraws that comparison**
+and bounds the outcome physically (cr3_radar.out.md §4).
 
-| Path | Radar exposure | With the 84 mJ pre-MODE objective | vs 103.6 mJ allowance |
+**Model.**
+- **Timing origin: the last qualifying peak.** LOWPK (≤ 22.08 ms) and
+  PFB (≤ 63 ms) are specified from it; the loss itself is 0–8.3 ms later,
+  and with no recharge after that peak the bus trajectory doesn't depend
+  on the loss phase.
+- **Start:** the bus at the source **crest** in steady state (bridge
+  model of envelope.py: 2 × 0.8 V, R_S 8.2 Ω + 5 %, source 5 Ω at 17.5 VAC,
+  0.5 Ω at 24 and 33 VAC, 60 Hz), with the pre-loss load at both ends:
+  2.508 W rail (REST awake + TX + HOLDCHG + radar) and 0.668 W (dark +
+  radar). The crest value is below the end-of-pulse maximum, so it is
+  conservative.
+- **Decay at the full coincident draw, all at bounds:** V_SYS 2.019 W +
+  cell charge 0.180 W + UI branch at the U90 backstop 1.376 W (throttle
+  failed) + radar 0.311 W = 3.886 W at the buck output, **4.857 W** from
+  the bulk at η 0.80. Constant power: V² = V0² − 2Pt/C.
+- **C_bulk 264 µF** (330 µF − 20 %) and 396 µF; end-of-life 211 µF
+  (−36 % [E]) as a sensitivity.
+- **MODE** (= ¬RUN_ON_AC) at the earliest of the path time (LOWPK normal,
+  PFB with the ACS stuck) and PF + 0.1 ms. PF latest trip
+  **12.97 V** (13.5 V − 3 %, less 1 % TLV7034 hysteresis/offset [E]); PF
+  needs no ACS, so it bounds every path.
+- **Regulation floor 6.0 V** [A]. The LMR38020 dropout at the full load is
+  (3.509 + 1.146 A × 0.68 Ω) / 0.96 = 4.47 V (R_DS-ON-HS 303 mΩ typ × 2,
+  t_OFF-MIN 300 ns at the 133 kHz foldback, SNVSC40E §7.5/§8.3.6 [E]); 6.0 V
+  also covers a Gate 2b EN-UVLO divider.
+- **Transfer requirement: ≥ 1.0 ms** of bus headroom after MODE at the
+  full draw [A], for the TPS61094 forced-buck → auto change (SLVSFH6C §7.1
+  gives no time). P-BUF5 measures it.
+- The firmware drop (FW-RADAR-ACF) is **not credited**: in a normal loss
+  LOWPK clears the latch first, and with the ACS stuck the firmware's
+  loss sources (AC_FAIL = PF, the PFB_OK read, the TS cross-check) are no
+  earlier than the hardware edge.
+
+**Result (selected rows; all 24 corners are in cr3_radar.out.md §4).**
+
+| Corner | Path | V_bus at origin | MODE at (by) | V_bus at MODE | Radar pre-off | Headroom to 6.0 V |
+|---|---|---|---|---|---|---|
+| 17.5 VAC / 5 Ω, 264 µF, 2.508 W | either | 15.24 V | 1.84 ms (PF) | 12.83 V | 0.88 mJ | 3.49 ms |
+| 24 VAC / 0.5 Ω, 396 µF, 2.508 W | normal | 27.82 V | 22.08 ms (LOWPK) | 15.25 V | 7.18 mJ | 8.01 ms |
+| 33 VAC / 0.5 Ω, 264 µF, 0.668 W | normal | 43.51 V | 22.08 ms (LOWPK) | 32.88 V | 7.18 mJ | 28.40 ms |
+| 33 VAC / 0.5 Ω, 264 µF, 0.668 W | ACS stuck | 43.51 V | 46.99 ms (PF) | 12.83 V | 14.92 mJ | 3.49 ms |
+| 33 VAC / 0.5 Ω, 396 µF, 2.508 W | ACS stuck | 41.17 V | 62.36 ms (PF) | 12.87 V | 19.70 mJ | 5.29 ms |
+
+- **Transfer closes without reset.** Worst headroom from MODE to the
+  6.0 V floor is **3.49 ms ≥ 1.0 ms**, with V_bus at MODE **≥ 12.83 V**.
+  While V_bus ≥ the floor, VBUCK is in its 3.391–3.509 V band and
+  V_SYS ≥ 3.200 V (rail_e.out.md) > the 3.137 V supervisor maximum. After
+  MODE the TPS61094 is in auto mode: bypass while VIN ≥ VOUT_REG + 0.1 V,
+  boost from BT1 below that (SLVSFH6C §7.1), with the bypass and high-side
+  switches blocking VOUT → VIN in boost (§7.3.1) [verify at P-BUF5]; boost
+  output min 3.234 V > 3.137 V (frozen §14.3).
+- **Minimum usable C_bulk for the transfer: 73 µF**; the 264 µF minimum
+  has 3.6×. An end-of-life 211 µF still has 2.87 ms.
+- **Radar exposure, hardware path from the last qualifying peak:**
+
+| Loss | Firmware | Island off by | Radar exposure (bound) |
 |---|---|---|---|
-| **Firmware drop (operative, FW-RADAR-ACF):** RADAR_EN low ≤ 22 ms after AC_FAIL + 1 ms turn-off | **7.15 mJ** | 91.2 mJ | ok, +12.4 mJ |
-| Hardware only (firmware fault), PFB/ACS-stuck 63 ms, no turn-off tail | 19.59 mJ | 103.59 mJ | ok, +0.01 mJ |
-| Hardware only, 63 ms + 1 ms P-RAD4 turn-off allowance | **19.90 mJ** | 103.90 mJ | **over by 0.30 mJ** |
+| Normal (ACS working) | OK or faulted | LOWPK 22.08 ms + 1 ms | **7.18 mJ** |
+| ACS stuck | OK or faulted | PFB 63 ms + 1 ms (PF earlier when it comes first) | **19.90 mJ** |
 
-- The firmware drop is the operative requirement (Q-R5 ruling) and P-RAD4
-  tests it. The RUN_ON_AC hardware path stays as the independent backstop.
-- TI doesn't specify the TLV755P turn-off time, so the 1 ms tail can't be
-  credited away. The hardware-only path is **0.30 mJ over** the 103.6 mJ
-  allowance (≈ +0.002 pp reserve), and only under a firmware fault plus
-  the PFB/ACS-stuck loss. **Ruling needed (Q-R9).** The radar's total
-  reserve impact on that path is ≤ 0.12 pp.
-- Bench waveforms (P-RAD4, P-QB4) remain the downstream evidence.
+- All of it is **bulk** energy: before MODE the TPS61094 is in forced buck
+  and doesn't discharge BT1, and the island is on VBUCK, which BT1 can't
+  feed (TPS61094 reverse block, [verify] at P-BUF5). The UI branch
+  pre-MODE draw is ≤ 30.4 mJ (normal) and ≤ 86.7 mJ (ACS stuck, 63 ms at
+  1.376 W), also bulk only.
+- **Hold-up reserve: BT1 debit from the radar = 0 J; the frozen reserve
+  stands (30.6 % at C_eff 7.8 F, R_path 0.25 Ω).** The frozen BT1 sequence
+  (holdup_e2.py) charges the full stage load to the cell from AC_FAIL and
+  credits no bulk energy, so the bulk tail doesn't enter it.
+- **No hardware change is needed** (finding 1's fallback "smallest
+  hardware cut" is not used). The 104.0 vs 103.6 mJ allowance discrepancy
+  is moot.
+- Bench evidence: P-BUF5 CR-3 rows and P-RAD4 (§8).
 
 ### 4.6 Degraded sessions
 
@@ -521,6 +617,7 @@ firmware obligation, not a hardware term.
 | U114 | TI SN74LVC1T45DBVR | 0.082 / 0.082 / 0.066 (LCSC C7843) | 175k | — |
 | U115 | TI TPS3808G01DBVR | 2.35 / 1.74 / 1.25 (Mouser) | Mouser 16,212 (Octopart 2026-12-13) [verify price breaks] | TPS3808G01DBVT (same part, 250 reel) [verify stock] |
 | U116 | SN74LVC1G11DBVR | existing BOM line 30, qty 9 → 10 | — | existing |
+| U117 | SN74LVC1G74DCUR (radar enable latch) | existing BOM line 28, qty 6 → 7 | — | existing |
 | Y110 | ECS-240-8-36-RWN-TR 24 MHz 8 pF | 0.530 / 0.421 / 0.381 (Mouser) | Mouser 1,654; Verical 16,000 | YXC X322524MOB4SI (LCSC C70590, 273k) [verify load C] |
 | R117, R118 | 0.5 Ω / 0.2 Ω 0402 sense links | in MISC30 | — | — |
 | MISC30 | ~24 passives (decaps, C_T 470 nF, pulls, links) | — / 0.40 / 0.25 [E] | — | — |
@@ -531,21 +628,23 @@ firmware obligation, not a hardware term.
 **Cost, same estimator as the frozen BOM.** cr3_radar.py imports
 `hardware/bom/tools/bom_totals.py` and runs its own code path on a patched
 copy of bom-v0.csv (variant E): U36 removed; nine rows added; U116 added
-to the existing SN74LVC1G11 line; SMT joints 660 → 842; THT 30 → 27;
+to the existing SN74LVC1G11 line and U117 to the SN74LVC1G74 line; SMT joints 660 → 850; THT 30 → 27;
 unique extended parts 84 → 90. That means p10 × 1.15 on the 2-board
 minimum at qty 1/2 and p10/p100 × 1.05 at qty 10/100, exactly as the
 frozen totals. The script self-checks the baseline against a171309.
 
 | Qty | Baseline all-in (a171309) | CR-3 all-in | Delta / unit |
 |---|---|---|---|
-| 1 | 1020.86 | 1047.59 | **+26.74** |
-| 2 | 603.19 | 616.56 | **+13.37** |
-| 10 | 394.03 | 399.84 | **+5.81** |
-| 100 | 295.39 | 301.41 | **+6.02** |
+| 1 | 1020.86 | 1048.47 | **+27.61** |
+| 2 | 603.19 | 617.00 | **+13.81** |
+| 10 | 394.03 | 400.24 | **+6.21** |
+| 100 | 295.39 | 301.74 | **+6.35** |
 
 **Separate budget scenario (not in the totals):** the absorber has no
 published price. If it can only be bought as a 305 × 305 mm sheet at about
-$250 [E] per build, the deltas become +276.74 / +138.37 / +30.81 / +8.52.
+$250 [E] per build, the deltas become +277.61 / +138.81 / +31.21 / +8.85.
+Revision 3 adds U117 (one SN74LVC1G74 on the existing line, 8 SMT
+joints): +0.87 / +0.44 / +0.40 / +0.33 against revision 2.
 
 - The qty-1 and qty-2 deltas are mostly per-order extended-part fees and
   the 2-board minimum.
@@ -597,9 +696,9 @@ $250 [E] per build, the deltas become +276.74 / +138.37 / +30.81 / +8.52.
 | ID | Obligation |
 |---|---|
 | FW-RADAR-REG | RADAR_EN compiled out until H-RAD-REG closes (§6). |
-| FW-RADAR-EN | Drive GPIO56 RADAR_EN high only when RUN_ON_AC = 1, ≥ 1 s after power-up or the last AC return, CH13 > V_RL, not in an L5 or degraded session. Low on MODE = 1, L5, a degraded HU state and companion faults. (Hardware enforces the first-second hold-off, AC loss, brownout and SHED regardless.) |
-| FW-RADAR-ACF | RADAR_EN low ≤ 22 ms after AC_FAIL (Q-R5), tested in P-RAD4. |
-| FW-RADAR-L5 | While the radar is on, read CH13 at least every 100 ms; drop RADAR_EN at CH13 ≤ 1.16 V. At wake with CH13 ≤ 1.16 V, keep it low before enabling U90. No re-enable for the rest of an L5 session or after a radar-caused LL_SHED in the session. |
+| FW-RADAR-EN | Drive GPIO56 RADAR_EN high only when RUN_ON_AC = 1, ≥ 1 s after power-up or the last AC return, CH13 > V_RL, not in an L5 or degraded session. Low on MODE = 1, L5, a degraded HU state and companion faults. **Arm sequence (U117 latch):** hold RADAR_EN low ≥ 1 µs; confirm SHED clear (fresh read per Q-FW-54) and the 1 s wait; then a rising edge; expect the companion ACK at 0x52 within 50 ms; if absent, one low → high retry, then report a fault and leave RADAR_EN low. After any LL_SHED, AC return or brownout the latch is clear: re-arm only through this sequence. (Hardware enforces the first-second hold-off, AC loss, brownout and SHED regardless, and a stuck-high RADAR_EN can't re-arm.) |
+| FW-RADAR-ACF | RADAR_EN low ≤ 22 ms after AC_FAIL (Q-R5), tested in P-RAD4. Defence in depth only: the AC-fail bound (§4.5) credits the hardware path, not this drop. |
+| FW-RADAR-L5 | While the radar is on, read CH13 at least every 100 ms; drop RADAR_EN at CH13 ≤ 1.16 V. At wake with CH13 ≤ 1.16 V, keep it low before enabling U90. No RADAR_EN rising edge for the rest of an L5 session or after a radar-attributed LL_SHED in the session. |
 | FW-RADAR-AVG | Read the companion's self-reported duty and frame counts at ≤ 1 Hz. If the schedule exceeds the §4.1 rates for > 60 s, reload the config or power-cycle. |
 | FW-RADAR-WAKE | Treat 165 bit 7 RADAR_WAKE as an approach event under the UX rules (60 s cap, night rule, alert override), only when RADAR_EN = 1 and READY has been read since the enable. Write WAKE_ACK after acting on it. A stale 165 read (Q-FW-54) ignores RADAR_WAKE; it never wakes. |
 | FW-RADAR-PRES | Read the presence block at ≤ 1 Hz and publish `occupancy` to HA with the hold. It replaces the PIR occupancy entity: same entity ID, source radar. |
@@ -623,14 +722,30 @@ Two classes, kept separate:
 | P-RAD1 | radome loss and coupons | coupons printed on the X1C in the actual black PC FR spool: **W1F at t 1.40 / 1.48 / 1.56 / 1.64 mm**, W0 flat-chin control, W2 optional; jig holds the coupon over the A121 at precision spacers d1 7.34 / 7.90 / 8.43 mm (the §2.2 range); trihedral corner reflector at 1.0 m on axis in an absorber-lined bay; 20 frames × 5 repositionings per coupon; loss vs no coupon | the selected t has two-way loss **≤ L_R 4.9 dB** at all three d1; report εr and tanδ fitted |
 | P-RAD2 | front/back isolation and wake boundary | **(a) controlled two-way:** reflector at 0.4 / 0.7 / 1.0 / 1.5 m in front, then the device rotated 180° on the wall-plate fixture and the same reflector behind it, **no-wall and with a stud-wall section** (wall two-way loss measured separately with the same reflector); **(b) strong-rear / weak-front:** rear reflector +3 dB stronger at 0.4 m vs front at 1.5 m; **(c) behavioural:** trajectories T1 front straight approach, T2 front oblique 45°, T3 front walk-up-and-stop, T4 rear straight toward the wall, T5 rear walk-along the wall at 0.4 m, T6 rear walk-up-and-stop; start history ≥ 3 m away and ≥ 10 s still; timer origin a light gate at 1.5 m; approach and dwell branches scored separately | (a) **no-wall ≥ 36.9 dB** and **with-wall ≥ 27.1 dB** two-way isolation, separately; (b) no WAKE; (c) per branch ≥ 50 trials: front WAKE ≥ 48/50 within 0.5 s (approach) or 2.0 s (dwell) of the origin; rear **0/50** per wall condition (≤ 6 % at 95 % confidence, rule of 3). No front-only claim before this passes |
 | P-RAD3 | state power and tab power | island current at R117 and tab current at R118 (Kelvin, ≤ 3 % uncertainty); VBUCK 3.391 and 3.533 V; 0 / 25 / 40 °C; DARK and AWAKE schedules as §4.1 (duty logged by the companion); 10 s and 60 s averages; peaks in 10 µs and 1 ms windows | 60 s averages DARK **≤ 17.18 mW**, AWAKE **≤ 2.96 mW**; **tab ≤ 10 mW** (R118 × 1.8 V); 1 ms peak ≤ 88 mA; report the 10 µs peak |
-| P-RAD4 | gating | distinguish *commanded* (RADAR_EN), *armed* (RADAR_ARM) and *actual island off* (1.8 V < 0.1 V): first second with RADAR_EN forced high from reset; RUN_ON_AC low; LL_SHED; V_SYS brownout and return; AC_FAIL firmware drop; hung companion (SDA held low); I²C and RADAR_WAKE pin currents while off; WAKE latch with one missed 165 poll | island off for ≥ 1.0 s after RUN_ON_AC rises with RADAR_EN high; island off ≤ 1 ms after EN_LDO low; firmware drop ≤ 22 ms after AC_FAIL; bus released and recovered after a hung companion; off-state pin current ≤ 10 µA each; bit 7 reads 0 while off; a WAKE is seen after a missed poll |
+| P-RAD4 | gating | distinguish *commanded* (RADAR_EN), *armed* (RADAR_ARM), *latched* (U117 Q) and *actual island off* (1.8 V < 0.1 V): first second with RADAR_EN forced high from reset; RUN_ON_AC low; LL_SHED; V_SYS brownout and return; AC_FAIL with the firmware drop disabled (hardware path) and enabled; AC loss with the ACS forced stuck; hung companion (SDA held low); I²C and RADAR_WAKE pin currents while off; WAKE latch with one missed 165 poll. Timing origin for AC loss: the last qualifying peak (scope trigger on the bus crest before the loss). Island energy integrated across R117 | island off for ≥ 1.0 s after RUN_ON_AC rises with RADAR_EN high; island off ≤ 1 ms after EN_LDO low; **island off ≤ 23.1 ms (normal) / ≤ 64 ms (ACS stuck) after the last qualifying peak with the firmware drop disabled, energy ≤ 7.18 / 19.90 mJ**; firmware drop ≤ 22 ms after AC_FAIL; after AC return with RADAR_EN held high the island stays off until a new edge; bus released and recovered after a hung companion; off-state pin current ≤ 10 µA each; bit 7 reads 0 while off; a WAKE is seen after a missed poll |
 | P-RAD5 | false triggers | empty room 3 × 24 h after calibration, HVAC cycling with a curtain in the supply airflow; door slam and duct thump 20× each | false WAKE 0 in 72 h and 0/40 thumps; false PRESENCE ≤ 1 episode and ≤ 10 min per 24 h |
 | P-RAD6 | presence sensitivity | seated still person at 2 / 3 / 5 m, 10 min each; sleeping person (bedroom geometry); pet; person behind a stud wall at 1 m; each 5 trials | PRESENCE held for the whole dwell in ≥ 4/5 trials at 2 and 3 m; 5 m and through-wall reported; hold drops within 10 min + 30 s of leaving |
 | TH-RAD | heat on the temperature reading | TH2 chamber, paired 2 h radar-on (DARK schedule) / 2 h radar-off dwells × 3 pairs; tab power measured in the same run (P-RAD3 method) | mean SHT45 offset difference ≤ 0.05 °C [E] |
 
-These replace **P-PIR1**. P-QB4 adds the radar-on-into-L5 fault case (≤ 1
-LL_SHED per enable, no re-enable). P-CAP4 adds the radar schedule and
+These replace **P-PIR1**. P-CAP4 adds the radar schedule and
 t_loop ≤ 19 ms.
+
+**P-QB4 additions (radar cases).**
+
+| Case | Setup | Pass |
+|---|---|---|
+| QB4-R1 radar on into L5 | firmware fault: radar left on (deliberate edge) as CH13 falls into L5 | ≤ 1 LL_SHED attributed to the radar; island off within 1 ms of BRANCH_ON low; no further RADAR_EN edge in the session |
+| **QB4-R2 stuck-high through DU8** | RADAR_EN forced high (GPIO overridden) through the shed: LL_SHED, then DU8 clears SHED (BRANCH_ON high), then ≥ 10 s more with RADAR_EN still high; log BRANCH_ON, U117 Q, EN_LDO, island 1.8 V and LL_SHED | island stays off (1.8 V < 0.1 V) from the shed through DU8 clear and the following ≥ 10 s; U117 Q stays low; **no further LL_SHED**; then RADAR_EN low ≥ 1 µs and high again turns the island on (deliberate re-arm works) |
+| QB4-R3 edge while shed | RADAR_EN toggled low → high while SHED is set (BRANCH_ON low), then SHED cleared with RADAR_EN high | island stays off; Q low after SHED clears (the edge during CLR̅ is ignored) |
+
+**P-BUF5 additions (CR-3 rows; Q-R9).**
+
+| Case | Setup | Pass |
+|---|---|---|
+| BUF5-R1 transfer, low line | 17.5 VAC through 5 Ω, C_bulk a measured 264 µF or less (a 220 µF test part allowed), V_SYS at max load, UI branch held at the U90 backstop (throttle loop open), RADAR_EN forced high with the radar at its peak schedule; AC removed at a crest; ACS normal, then forced stuck | MODE rises with V_bus ≥ 12.97 V and VBUCK ≥ 3.391 V; no RESET̅ and V_SYS ≥ 3.15 V throughout; bus headroom MODE → 6.0 V ≥ 1.0 ms; no BT1 discharge current before MODE |
+| BUF5-R2 transfer, high line | as R1 at 33 VAC through 0.5 Ω, 396 µF (or the largest part), ACS stuck | as R1; MODE by PFB ≤ 63 ms or PF, whichever is first; island energy ≤ 19.90 mJ |
+| BUF5-R3 reverse block | MODE = 1, VBUCK collapsed (buck disabled), BT1 charged, V_SYS loaded | VBUCK reverse current from V_SYS ≤ 10 µA (TPS61094 §7.3.1 [verify]) |
+| BUF5-R4 reserve | after R1 and R2, run the persist sequence | persist completes; measured true reserve ≥ 25 % (M1 bench criterion) |
 
 ## 9. PIR removal: touch list (apply commit only, after approval)
 
@@ -658,8 +773,9 @@ keep the text and add a "superseded by CR-3" note.
 | parts-selection.md | §4 option D map (line 1208 "39 PIR_OUT") | operative (fallback) | **D fallback policy:** if option D is ever revived, its GPIO39 becomes RADAR_EN and RADAR_WAKE uses a 165 spare; no PIR in any variant |
 | parts-selection.md | §14.8 cost | operative | + CR-3 delta (§5) |
 | parts-selection.md | §28, §29, §30 (PIR black lens, re-selection, exposure, option S) | history | mark **superseded by CR-3** |
-| bom-v0.csv | line 45 **U36** (incl. the option S spacer assembly note) | operative | delete; add U110–U115, Y110, MISC30, MISC31; line 30 qty 9 → 10 (U116) |
-| bom_totals.py | THT_JOINTS_PER_UNIT comment "PIR"; SMT_JOINTS_PER_UNIT e | operative | 30 → 27; 660 → 842 |
+| bom-v0.csv | line 45 **U36** (incl. the option S spacer assembly note) | operative | delete; add U110–U115, Y110, MISC30, MISC31; line 30 qty 9 → 10 (U116); line 28 qty 6 → 7 (U117) |
+| bom_totals.py | THT_JOINTS_PER_UNIT comment "PIR"; SMT_JOINTS_PER_UNIT e | operative | 30 → 27; 660 → 850 |
+| bench plan P-BUF5, P-QB4 | AC-fail transfer; DU8 recovery | operative | add BUF5-R1…R4 and QB4-R1…R3 (§8) |
 | bom/evidence pir-*.md, findchips/jlc json | PIR evidence | history | keep as dated evidence |
 | deltas/bench-plan-v8.8-buffer-delta.md | **live P-PIR1 row** (line 30, consistency key bench88) | operative | replace with P-RAD1…6, TH-RAD; retire the bench88 P-PIR1 check |
 | deltas/bench-plan-v8.9-rework-delta.md | P-PIR1 (lines 79–82, 130) | operative | → P-RAD references |
@@ -686,23 +802,25 @@ keep the text and add a "superseded by CR-3" note.
 | **Q-R6** (Stefan / UX) | A pet approaching within 1.5 m can wake the screen (rate-limited). OK? | open; yes proposed |
 | Q-R7 | Radome | **ruled:** W1F; electronics accepts d1 outside the band with L_R 4.9 dB worst (§2.2) |
 | Q-R8 | 165 bit 7 | **ruled:** yes; bit 5 stays with H-PFBIO |
-| **Q-R9** (lead / reviewer) | The hardware-only AC-fail path (firmware fault + PFB/ACS-stuck) is 0.30 mJ over 103.6 mJ with the unspecified 1 ms LDO turn-off tail. Accept (≈ +0.002 pp reserve), or require a measured turn-off ≤ 0 ms credit / a load switch with a specified turn-off? | open; accept proposed, with P-RAD4 measuring the tail |
+| Q-R9 | AC-fail bulk and transfer with the hardware-only radar draw | **closed by analysis (revision 3, §4.5):** headroom ≥ 3.49 ms vs 1.0 ms at the worst corner, no reset, BT1 debit 0 J, reserve 30.6 % unchanged; no hardware change. The 103.6 / 104.0 mJ allowance comparison is withdrawn. Bench: BUF5-R1…R4, P-RAD4 |
 | **Q-R10** (lead) | If P-RAD2 can't reach the no-wall 36.9 dB (likely hard), which option: larger window minimum, ABS-T, or accept wake through an open doorway/glass? | open; decide after P-RAD2 data |
 | **Q-R11** (lead) | firstsec.py extension for sub-63 ms dropouts with the radar at the apply commit; the bound here uses the worst modelled return (15.01 / 15.89 VA) | open; required at apply |
 | **Q-R12** (lead) | Absorber: accept JCS-Next with UL 94 V-0 "pending" until the UL file is found, fallback MMI (V-1)? Price/ordering code need a Laird quote | open |
 
-## 11. Resolution index (review #8 7677305751 and Q-R7)
+## 11. Resolution index (review #8 7677305751, Q-R7 and review #8 7677798275)
 
 | Item | Where | Resolution |
 |---|---|---|
-| F1 rail/state arithmetic | §4.1–4.5 | interleaved per-frame schedule with I_base = 0; schedule-independent 200 ms window bound and t_loop ≤ 19 ms; L5 entry with the radar quiescent (V_RL 1.16 V, ≥ 1.04 s slew vs ≤ 123 ms); FW-RADAR-ACF operative; AC fail 7.15 mJ (firmware) / 19.90 mJ (hardware, 0.30 mJ over, Q-R9); DU6 nominal 0 J vs ≤ 1 shed fault case |
+| F1 rail/state arithmetic | §4.1–4.5 | interleaved per-frame schedule with I_base = 0; schedule-independent 200 ms window bound and t_loop ≤ 19 ms; L5 entry with the radar quiescent (V_RL 1.16 V, ≥ 1.04 s slew vs ≤ 123 ms); FW-RADAR-ACF operative; AC fail superseded by R3-F1 (hardware path 7.18 / 19.90 mJ, bulk only); DU6 nominal 0 J vs ≤ 1 shed fault case (latch per R3-F2) |
 | F2 first-second lockout and off paths | §1.2, §4.3, P-RAD4 | TPS3808 hold-off ≥ 1.24 s in hardware; reset defaults and levels table; TCA9803/LVC1T45 off-path; hung companion; WAKE latch ≥ 40 ms with WAKE_ACK; P-RAD4 commanded/armed/actual |
 | F3 P-RAD2 boundary | §3.3, P-RAD2 | separate no-wall 36.9 / with-wall 27.1 dB limits; controlled two-way and strong-rear cases; trajectories, origin, start history and per-branch scoring; no front-only claim before pass; Q-R10 |
 | F4 bench criteria | §8 | windows, corners, uncertainty; tab power via R118; paired TH-RAD; coupon, empty-room and presence protocols; F-RAD vs P-RAD |
-| F5 ref-des, touch list, cost | §1.2, §5, §9 | U110–U116, Y110, R117/R118, MISC30/31; live P-PIR1 (bench88), §3.9.3 and §4 maps, D fallback policy, firmware/fixture migration, history rows; bom_totals code path with baseline self-check |
+| F5 ref-des, touch list, cost | §1.2, §5, §9 | U110–U117, Y110, R117/R118, MISC30/31; live P-PIR1 (bench88), §3.9.3 and §4 maps, D fallback policy, firmware/fixture migration, history rows; bom_totals code path with baseline self-check |
 | F6 regulatory | §6 | H-RAD-REG before any RF operation; host label conditional; FW-RADAR-REG; XE125 separate |
 | Q-R7 1 rotation and centre | §2.1 | E-plane vertical, (+31, −45.1 ± 0.1); no floor relief [verify E-plane axis] |
 | Q-R7 2 W1F | §2.2 | accepted; worst-phase L_R 4.9 dB |
 | Q-R7 3 absorber | §2.3 | JCS-Next 1.5 mm -SA; −70 … 177 °C; UL 94 V-0 pending; ABS-T optional |
 | Q-R7 4 heights | §2.1 | A121 seated 0.771–0.899; tab-back ≤ 0.6 |
 | Q-R7 5 black PC risk | §2.2, P-RAD1 | coupons 1.40/1.48/1.56/1.64 + W0 control in the black PC FR spool |
+| **R3-F1** Q-R9 bulk margin (#8 7677798275) | §4.5, §8 P-BUF5 / P-RAD4 | crest-start bulk decay at the full coincident draw (4.857 W), 264/396 µF and 211 µF EOL, three line corners, both pre-loss loads, LOWPK / PFB / PF timing from the last qualifying peak; worst headroom 3.49 ms ≥ 1.0 ms, V_bus at MODE ≥ 12.83 V, C_bulk min 73 µF; radar 7.18 / 19.90 mJ, BT1 debit 0 J, reserve 30.6 % unchanged; firmware drop not credited; no hardware change; BUF5-R1…R4 |
+| **R3-F2** stuck-high RADAR_EN after a shed (#8 7677798275) | §1.2, §4.4, §7, §8 P-QB4 | U117 SN74LVC1G74 enable latch, CLK = RADAR_EN, CLR̅ = BRANCH_ON; DU8 clear makes no edge, so the radar stays off; re-arm only by a deliberate edge (FW-RADAR-EN sequence); DU6 ≤ 1 radar shed per edge, 0 from stuck-high; QB4-R2 and QB4-R3 |
