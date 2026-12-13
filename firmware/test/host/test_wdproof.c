@@ -558,6 +558,43 @@ static void test_pfb_loss_at_step4_interrupted(void) {
   TEST_ASSERT_EQUAL_UINT(0, W.episodes_intentional);
 }
 
+/* Round 9 #1: the first read is good and PFB_OK falls before the read after
+ * CLR_WDR (the newest before the arm decision): no ARM edge, the deferral
+ * path, and its 10 s bound */
+static void test_r9_1_pfb_low_second_read_no_arm(void) {
+  S.now = 300;
+  S.w.pfb_loss_after_pulse = 1 + CC_PIN_CLR_WDR;
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_AC, cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON));
+  TEST_ASSERT_EQUAL_UINT(1, S.hw.pulses[CC_PIN_CLR_WDR]); /* the first read was good */
+  TEST_ASSERT_EQUAL_UINT(0, S.hw.pulses[CC_PIN_ARM_SET]);
+  TEST_ASSERT_FALSE(S.hw.arm);
+  TEST_ASSERT_EQUAL_UINT8(1, W.attempts);
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_AC, cc_wdp_poll(&W, &S.hal, 300 + CC_WD_AC_WAIT_MAX_MS - 1));
+  TEST_ASSERT_EQUAL(CC_WDP_FAILED, cc_wdp_poll(&W, &S.hal, 300 + CC_WD_AC_WAIT_MAX_MS));
+  TEST_ASSERT_EQUAL(CC_WDF_AC_SENSE, W.fail);
+  TEST_ASSERT_EQUAL_UINT(0, S.hw.pulses[CC_PIN_ARM_SET]);
+}
+/* Round 9 #1: a loss seen immediately after the arm edge: no flag (no proof
+ * evidence), the deferral; the WDO that follows resumes the same counted
+ * attempt, and no PASS can come from it */
+static void test_r9_1_pfb_low_after_arm_edge(void) {
+  S.w.pfb_loss_after_pulse = 1 + CC_PIN_ARM_SET;
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_AC, cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON));
+  TEST_ASSERT_EQUAL_UINT(1, S.hw.pulses[CC_PIN_ARM_SET]);
+  cc_wd_flag_t f;
+  TEST_ASSERT_EQUAL(CC_PR_ABSENT, cc_rec_read(&S.hal, CC_KEY_WD_FLAG, CC_WD_FLAG_SCHEMA, &f, sizeof(f), NULL));
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_AC, cc_wdp_poll(&W, &S.hal, 1500)); /* checkpointed */
+  wdo_fires(); /* kicks withheld: the WDO clears ARM */
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_AC, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+  TEST_ASSERT_EQUAL_UINT8(1, W.attempts); /* the same counted attempt */
+  TEST_ASSERT_FALSE(W.flag_found);
+  TEST_ASSERT_EQUAL_UINT(0, W.episodes_intentional);
+  /* AC back: a new counted attempt, which can pass on its own evidence */
+  S.w.pfb_false_loss = false;
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_poll(&W, &S.hal, 200));
+  TEST_ASSERT_EQUAL_UINT8(2, W.attempts);
+}
+
 /* WDO never arrives: F_WDT_SELFTEST after 2.5 s. */static void test_wdo_never_arrives(void) {
   S.now = 300;
   TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON));
@@ -654,6 +691,8 @@ int main(void) {
   RUN_TEST(test_pfb_loss_stuck_10s_ac_sense);
   RUN_TEST(test_pfb_loss_resume_across_wdo);
   RUN_TEST(test_pfb_loss_at_step4_interrupted);
+  RUN_TEST(test_r9_1_pfb_low_second_read_no_arm);
+  RUN_TEST(test_r9_1_pfb_low_after_arm_edge);
   RUN_TEST(test_wdo_never_arrives);
   RUN_TEST(test_arm_set_needs_reqs_low);
   RUN_TEST(test_torn_flag);

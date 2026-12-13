@@ -46,6 +46,10 @@ static bool h_read_pin(void *ctx, cc_pin_t p) {
 static void h_pulse(void *ctx, cc_pin_t p) {
   sim_t *s = ctx_sim(ctx);
   s->hw.pulses[p]++;
+  if (s->w.pfb_loss_after_pulse == 1 + (int)p) {
+    s->w.pfb_false_loss = true;
+    s->w.pfb_loss_after_pulse = 0;
+  }
   switch (p) {
     case CC_PIN_ARM_SET: {
       const bool reqs_low = !h_read_pin(s, CC_PIN_REQ_W1) && !h_read_pin(s, CC_PIN_REQ_Y1) &&
@@ -77,7 +81,7 @@ static bool h_read_status(void *ctx, cc_status_t *o) {
   o->ac_fail = (s->w.ac_fail || s->w.acf_lag) && !s->w.detector_stuck;
   o->gap = s->hw.gap;
   o->hold_trip = s->hw.hold_trip;
-  o->pf = false;
+  o->pf = s->w.pf_only;
   o->lockout_both = s->hw.lockout_both || s->hw.lockout_sticky;
   o->v_drv_pg = s->hw.arm;
   o->wdt_rst = s->hw.wdt_rst;
@@ -268,6 +272,16 @@ static void h_rtc_write(void *ctx, uint32_t v) {
   s->hw.rtc_word = v;
   s->hw.rtc_writes++;
 }
+static bool h_rtc_rs_read(void *ctx, uint32_t *out) {
+  sim_t *s = ctx;
+  if (s->hw.rtc_por) return false;
+  *out = s->hw.rtc_rs_word;
+  return true;
+}
+static void h_rtc_rs_write(void *ctx, uint32_t v) {
+  sim_t *s = ctx;
+  s->hw.rtc_rs_word = v;
+}
 
 void sim_hal_init(sim_t *s) {
   s->hal.ctx = s;
@@ -282,6 +296,8 @@ void sim_hal_init(sim_t *s) {
   s->hal.log = h_log;
   s->hal.rtc_word_read = s->hw.rtc_absent ? NULL : h_rtc_read;
   s->hal.rtc_word_write = s->hw.rtc_absent ? NULL : h_rtc_write;
+  s->hal.rtc_rs_read = s->hw.rtc_absent ? NULL : h_rtc_rs_read;
+  s->hal.rtc_rs_write = s->hw.rtc_absent ? NULL : h_rtc_rs_write;
 }
 
 void sim_init(sim_t *s, bool w1, bool y1, bool g, cc_profile_t profile) {
@@ -315,7 +331,9 @@ void sim_init(sim_t *s, bool w1, bool y1, bool g, cc_profile_t profile) {
   s->hw.gap = true; /* power-on */
   s->hw.rtc_por = true;
   s->hw.rtc_word = SIM_RTC_GARBAGE;
+  s->hw.rtc_rs_word = SIM_RTC_GARBAGE;
   cc_core_init(&s->core, &s->hal, &s->cfg, &s->user);
+  cc_core_set_hold_diag(&s->core, true); /* a cold power-on at t = 0 */
   cc_core_selftest_done(&s->core, true, true);
 }
 
@@ -326,13 +344,21 @@ void sim_reboot(sim_t *s, bool por) {
   /* Q-FW-53: RTC memory does not survive a power loss */
   s->hw.rtc_por = por;
   if (por) s->hw.rtc_word = SIM_RTC_GARBAGE;
+  if (por) s->hw.rtc_rs_word = SIM_RTC_GARBAGE;
   s->hal.rtc_word_read = s->hw.rtc_absent ? NULL : h_rtc_read;
   s->hal.rtc_word_write = s->hw.rtc_absent ? NULL : h_rtc_write;
+  s->hal.rtc_rs_read = s->hw.rtc_absent ? NULL : h_rtc_rs_read;
+  s->hal.rtc_rs_write = s->hw.rtc_absent ? NULL : h_rtc_rs_write;
   s->hw.nkicks = 0;
   s->hw.t_wdi = s->now;
   /* time continues; the core sees boot at s->now */
   cc_core_init(&s->core, &s->hal, &s->cfg, &s->user);
   cc_core_set_reset_time(&s->core, s->now); /* the kick window runs from this reset */
+  if (por) { /* power off empties the hold-timer integrator */
+    s->hw.acf_accum = 0;
+    s->hw.hold_trip = false;
+  }
+  cc_core_set_hold_diag(&s->core, por && !s->hw.wdt_rst);
   cc_core_selftest_done(&s->core, true, true);
 }
 
@@ -399,6 +425,37 @@ void sim_build_frame(sim_t *s, cc_sense_frame_t *f) {
   if (s->w.force_amb[CC_T_RHSW]) cc_frame_set_ts(f, CC_T_RHSW, CC_TS_AMBIGUOUS);
 }
 
+static void sim_fill_in(sim_t *s, bool with_frame);
+
+/* one 10 ms poll: the hardware models, the sampler, then cc_core_tick10 */
+void sim_poll10(sim_t *s) {
+  s->now += 10;
+  const bool acf_vis = s->w.ac_fail && !s->w.detector_stuck;
+  if (acf_vis && !s->acf_prev) s->acf_edge = s->now - 10;
+  s->acf_prev = acf_vis;
+  /* HOLD_TRIP integrator model: 1.30 s of accumulated AC_FAIL clears ARM
+   * (round 9 #4: optionally charged by MODE, with a settable threshold) */
+  const bool charge = s->w.ac_fail || (s->hw.hold_charge_mode && (s->w.pf_only || s->w.pfb_false_loss));
+  if (charge) {
+    s->hw.acf_accum += 10;
+    if (s->w.ac_fail) {
+      s->hw.gap = true;
+      s->hw.acf_seen = true;
+    }
+    if (s->hw.acf_accum >= (s->hw.hold_trip_ms ? s->hw.hold_trip_ms : 1300)) {
+      s->hw.hold_trip = true;
+      s->hw.arm = false;
+    }
+  } else if (s->hw.acf_accum > 0 && !s->hw.hold_no_bleed) {
+    s->hw.acf_accum -= 10;
+    /* the HOLD_TRIP node is an integrator (§2.4): it reads 0 again once
+     * the accumulated AC_FAIL time has bled away with AC present */
+    if (s->hw.acf_accum == 0) s->hw.hold_trip = false;
+  }
+  sim_halves_until(s, s->now);
+  cc_core_tick10(&s->core, s->now, s->vsup_trace ? s->vsup_trace(s->now) : s->vsup, true);
+}
+
 void sim_step(sim_t *s) {
   if (s->hw.wdo_model && s->now - s->hw.t_wdi >= SIM_TWDU_MS) {
     /* the external watchdog fires (latest tWDU): hardware reset */
@@ -406,38 +463,29 @@ void sim_step(sim_t *s) {
     s->hw.wdt_rst = true;
     sim_reboot(s, false);
   }
-  for (int i = 0; i < 10; i++) {
-    s->now += 10;
-    const bool acf_vis = s->w.ac_fail && !s->w.detector_stuck;
-    if (acf_vis && !s->acf_prev) s->acf_edge = s->now - 10;
-    s->acf_prev = acf_vis;
-    /* HOLD_TRIP integrator model: 1.30 s of accumulated AC_FAIL clears ARM */
-    if (s->w.ac_fail) {
-      s->hw.acf_accum += 10;
-      s->hw.gap = true;
-      s->hw.acf_seen = true;
-      if (s->hw.acf_accum >= 1300) {
-        s->hw.hold_trip = true;
-        s->hw.arm = false;
-      }
-    } else if (s->hw.acf_accum > 0) {
-      s->hw.acf_accum -= 10;
-      /* the HOLD_TRIP node is an integrator (§2.4): it reads 0 again once
-       * the accumulated AC_FAIL time has bled away with AC present */
-      if (s->hw.acf_accum == 0) s->hw.hold_trip = false;
-    }
-    sim_halves_until(s, s->now);
-    cc_core_tick10(&s->core, s->now, s->vsup_trace ? s->vsup_trace(s->now) : s->vsup, true);
-  }
+  for (int i = 0; i < 10; i++) sim_poll10(s);
   const cc_ms_t skew = s->w.step_skew_ms;
   s->now += skew;
+  sim_fill_in(s, true);
+  cc_core_step(&s->core, &s->in);
+  s->now -= skew; /* the fast-tick grid continues (skew < 10 ms) */
+}
+/* Round 9 #6: an event-dispatched control step at the current poll (the
+ * board port runs one when the cell machine drops keep or admit). No new
+ * sense frame: the window is the periodic step's. */
+void sim_event_step(sim_t *s) {
+  sim_fill_in(s, false);
+  cc_core_step(&s->core, &s->in);
+}
+
+static void sim_fill_in(sim_t *s, bool with_frame) {
   memset(&s->in, 0, sizeof(s->in));
   s->in.status_ok = h_read_status(s, &s->in.st);
   s->in.acf_edge_valid = s->acf_prev;
   s->in.acf_edge_ms = s->acf_edge;
   s->in.v_ac = s->w.v_ac_nan ? NAN : s->w.ac_fail ? 0.0f : s->w.v_ac;
   s->in.v_bus = s->w.ac_fail ? 12.0f : s->w.v_bus;
-  if (!s->w.no_frames) {
+  if (with_frame && !s->w.no_frames) {
     if (!s->w.freeze_frame) {
       sim_build_frame(s, &s->frame);
       s->frame.t_start -= s->w.frame_age_ms;
@@ -459,8 +507,6 @@ void sim_step(sim_t *s) {
   s->in.holdup_ready = true;
   s->in.cell_admit = !s->w.cell_not_admit;
   s->in.cell_keep = !s->w.cell_open;
-  cc_core_step(&s->core, &s->in);
-  s->now -= skew; /* the fast-tick grid continues (skew < 10 ms) */
 }
 
 void sim_run_ms(sim_t *s, cc_ms_t ms) {

@@ -42,7 +42,10 @@ static cc_ms_t changeover(const cc_core_t *c) {
 static cc_ms_t t_interlock(const cc_core_t *c) { return tmr(c->cfg.t_interlock_ms, CC_T_INTERLOCK_MS); }
 /* Floors: Y_MIN_OFF / D_MIN_OFF are never shortened (§3.2); T_INTERLOCK is the §3.4 backstop. */
 static void cfg_normalise(cc_cfg_t *f) {
-  if (f->mains_hz != 50) f->mains_hz = 60;
+  /* round 9 (lead ruling on firmware choice 8): the contract covers 60 Hz
+   * only; cc_core_set_cfg refuses any other value, and at init the core
+   * runs at 60 Hz whatever it is given (logged as a rejection). */
+  f->mains_hz = 60;
   if (f->y_min_off_ms && f->y_min_off_ms < CC_Y_MIN_OFF_MS) f->y_min_off_ms = CC_Y_MIN_OFF_MS;
   if (f->d_min_off_ms && f->d_min_off_ms < CC_D_MIN_OFF_MS) f->d_min_off_ms = CC_D_MIN_OFF_MS;
   if (f->t_interlock_ms && f->t_interlock_ms < CC_T_INTERLOCK_MS) f->t_interlock_ms = CC_T_INTERLOCK_MS;
@@ -386,7 +389,13 @@ void cc_core_init(cc_core_t *c, const cc_hal_t *hal, const cc_cfg_t *cfg, const 
   cfg_normalise(&c->cfg);
   c->user = *user;
   c->now = hal->now_ms(hal->ctx);
+  if (cfg->mains_hz != CC_MAINS_HZ) {
+    c->cfg_rejects++;
+    logev(c, CC_LOG_CONFIG_REJECTED, 128, cfg->mains_hz);
+  }
   c->boot_ms = c->now;
+  c->mode_poll_at = CC_NEVER; /* round 9 #4: reset to the first poll is unobserved */
+  c->mode_prev_ub = true;
   if (!hal->read_pin) {
     c->hal_incomplete = true; /* round 2 F3: fail closed (pin_rd) */
     logev(c, CC_LOG_HAL_INCOMPLETE, 0, 0);
@@ -539,6 +548,7 @@ void cc_core_selftest_done(cc_core_t *c, bool arm_proven, bool passed) {
 }
 
 void cc_core_set_reset_time(cc_core_t *c, cc_ms_t rst_ms) { c->rst_ms = rst_ms; }
+void cc_core_set_hold_diag(cc_core_t *c, bool cold_reset) { c->hold_diag_armed = cold_reset; }
 
 void cc_core_set_user(cc_core_t *c, const cc_user_t *user) {
   const bool control_changed = user->control != c->user.control;
@@ -581,6 +591,13 @@ static void cfg_install(cc_core_t *c, const cc_cfg_t *nf) {
 static bool cfg_busy(const cc_core_t *c) { return c->master == CC_M_PROVING || c->master == CC_M_CHECK; }
 
 bool cc_core_set_cfg(cc_core_t *c, const cc_cfg_t *cfg_in) {
+  /* round 9: a line frequency other than 60 Hz (50 Hz included) is refused;
+   * the configuration in force is kept */
+  if (cfg_in->mains_hz != CC_MAINS_HZ) {
+    c->cfg_rejects++;
+    logev(c, CC_LOG_CONFIG_REJECTED, 128, cfg_in->mains_hz);
+    return false;
+  }
   cc_cfg_t nf = *cfg_in;
   cfg_normalise(&nf);
   /* finding 11: a frost setpoint outside 5..11.7 C is refused at the control
@@ -817,7 +834,7 @@ void cc_core_installer_clear(cc_core_t *c) {
 /* §2.4 power                                                          */
 /* ------------------------------------------------------------------ */
 
-static void power_step(cc_core_t *c, const cc_in_t *in, cc_ms_t dt) {
+static void power_step(cc_core_t *c, const cc_in_t *in) {
   const cc_status_t *st = &in->st;
   const bool xcheck = c->have_frame && c->frame.ac_xcheck_lost;
   /* Q-FW-49: PFB_OK = 0 confirms a loss like AC_FAIL (Q-FW-45: "AC_FAIL or
@@ -831,14 +848,7 @@ static void power_step(cc_core_t *c, const cc_in_t *in, cc_ms_t dt) {
   } else {
     c->acf_clear_since = CC_NEVER;
   }
-  /* F_HOLD_TIMER (E6): HOLD_TRIP with accumulated loss time well under
-   * 1.30 s (Q-FW-10). Q-FW-49: HOLD_TRIP integrates a PFB-only loss too, so
-   * PFB_OK = 0 accumulates like AC_FAIL (a PFB-only loss is not a timer fault). */
-  if (in->status_ok && (st->ac_fail || !st->pfb_ok)) c->acf_accum_ms += dt;
-  if (in->status_ok && st->hold_trip && c->acf_accum_ms < CC_HOLD_TIMER_MIN_MS && !c->f_hold_timer) {
-    c->f_hold_timer = true;
-    logev(c, CC_LOG_FAULT, 60, -1);
-  }
+  /* F_HOLD_TIMER: judged on the 10 ms poll (hold_timer_poll, round 9 #4) */
   /* Q-FW-45 (lead ruling): v_ac below the no-AC threshold with AC_FAIL
    * clear is missing evidence, not an output fault. Hold the output state
    * (no P5 latch, no fan-rule stop) for at most the PFB bound. A loss
@@ -996,7 +1006,6 @@ static void power_step(cc_core_t *c, const cc_in_t *in, cc_ms_t dt) {
           c->low_since = CC_NEVER;
           c->epoch++;
           c->last_proof_failed_epoch = false;
-          c->acf_accum_ms = 0;
           for (int i = 0; i < CC_NCH; i++) {
             if (c->ch[i].mo_cause != CC_MO_FAULT) c->ch[i].mo_cause = CC_MO_POWER_DIP;
             /* §3.7 dip row: the origin is the AC return (AC_FAIL clear), never earlier */
@@ -1693,6 +1702,11 @@ static bool hom_veto(const cc_core_t *c, bool closed) {
  * judged at its first window. Any terminal ambiguous is a veto. */
 static bool hom_phase_veto(const cc_core_t *c, const cc_in_t *in) {
   if (hom_stop_veto(c) || installer_fault_other(c) || !heat_wanted(c, in)) return true;
+  /* Round 9 #2 (§11c HU3/HU9): a heat_on_master close is a new call until
+   * its REQ_M edge, so cell_admit is re-validated through admission, probing
+   * and at the edge itself (edge_ok uses this). Once REQ_M has risen
+   * (PROVING) the call is energised: only cell_keep (hom_stop_veto) acts. */
+  if (c->master != CC_M_PROVING && !c->cell_admit) return true;
   const bool raw_phase = c->master == CC_M_PROBING || c->master == CC_M_PROVING;
   if (!raw_phase && !c->qualified) return true;
   if (c->cfg.configured[CC_Y1]) {
@@ -1965,7 +1979,8 @@ static void master_step(cc_core_t *c, const cc_in_t *in, bool new_window) {
     }
     if (c->master == CC_M_OPEN && c->cl == CC_CL_IDLE) {
       /* §11c HU3/HU9: a heat_on_master close is a new call; it starts only
-       * with cell_admit (a close already running is not vetoed by it) */
+       * with cell_admit, which is re-checked up to the REQ_M edge
+       * (hom_phase_veto, round 9 #2); after the edge only cell_keep acts */
       if (heat_wanted(c, in) && c->cell_admit && !hom_veto(c, false) && !power_lost) {
         const cc_ms_t wend = c->ch[CC_W1].origin + min_off(c, CC_W1);
         if (c->now >= wend) c->ctype = CC_CT_HEAT_ON_MASTER;
@@ -2979,6 +2994,36 @@ static void step_checks(cc_core_t *c, const cc_in_t *in) {
 
 void cc_core_half(cc_core_t *c, const cc_half_t *h) { cc_pfb_half(&c->pfb, h, c->cfg.mains_hz); }
 
+/* F_HOLD_TIMER (E6, Q-FW-10; round 9 #4). The hardware charges HOLD_TRIP
+ * whenever MODE = not RUN_ON_AC = not (AC_OK and PF_OK and PFB_OK) is high,
+ * accumulated across episodes, and trips at 1.30-1.60 s (contract v0.8l
+ * §11c HU7, HU13 (b); parts-selection §20.1: a PF-only loss charges it too).
+ * The diagnostic accuses the timer only when even an upper bound on that
+ * charge is under CC_HOLD_TIMER_MIN_MS:
+ *  - reset to the first poll is charged in full (MODE = 1 from power-up);
+ *  - a poll interval is charged in full if MODE (AC_FAIL, PF or PFB_OK = 0)
+ *    reads high at either end, a read fails, or it overruns CC_HOLD_OBS_GAP_MS;
+ *  - the bound is never reduced in a session (no discharge law is specified);
+ *  - it is armed only from a cold reset (the integrator empty at reset): a
+ *    warm session's carried-in charge is unobserved.
+ * Residual observation limit (control-spec.md §2.4): a MODE pulse entirely
+ * inside one <= 15 ms interval whose two reads both show MODE = 0. */
+static void hold_timer_poll(cc_core_t *c, cc_ms_t now, bool st_ok, const cc_status_t *st) {
+  const bool mode = !st_ok || st->ac_fail || st->pf || !st->pfb_ok;
+  if (c->mode_poll_at == CC_NEVER) {
+    c->mode_ub_ms += now > c->rst_ms ? now - c->rst_ms : 0;
+  } else if (now > c->mode_poll_at) {
+    const cc_ms_t gap = now - c->mode_poll_at;
+    if (mode || c->mode_prev_ub || gap > CC_HOLD_OBS_GAP_MS) c->mode_ub_ms += gap;
+  }
+  c->mode_poll_at = now;
+  c->mode_prev_ub = mode;
+  if (c->hold_diag_armed && st_ok && st->hold_trip && c->mode_ub_ms < CC_HOLD_TIMER_MIN_MS && !c->f_hold_timer) {
+    c->f_hold_timer = true;
+    logev(c, CC_LOG_FAULT, 60, -1);
+  }
+}
+
 void cc_core_tick10(cc_core_t *c, cc_ms_t now, float vsup_mean, bool vsup_valid) {
   cc_vring_push_at(&c->vring, now, vsup_mean, vsup_valid);
   if (c->lg_kick_hold_at != CC_NEVER && now >= c->lg_kick_hold_at) c->kick.withheld = true;
@@ -2992,6 +3037,7 @@ void cc_core_tick10(cc_core_t *c, cc_ms_t now, float vsup_mean, bool vsup_valid)
   cc_status_t st;
   memset(&st, 0, sizeof(st));
   const bool st_ok = c->hal->read_status && c->hal->read_status(c->hal->ctx, &st);
+  hold_timer_poll(c, now, st_ok, &st);
   if (c->power == CC_POWER_DC_INJECTED) {
     c->pfb.dis_since = CC_NEVER; /* bench supply: no AC to compare */
   } else if (cc_pfb_poll(&c->pfb, now, c->cfg.mains_hz, st_ok, st.ac_fail, st.pfb_ok)) {
@@ -3044,9 +3090,7 @@ void cc_core_tick10(cc_core_t *c, cc_ms_t now, float vsup_mean, bool vsup_valid)
 }
 
 void cc_core_step(cc_core_t *c, const cc_in_t *in) {
-  const cc_ms_t prev = c->now;
   c->now = c->hal->now_ms(c->hal->ctx);
-  const cc_ms_t dt = c->now > prev ? c->now - prev : 0;
   /* round 2 F10: a staged configuration (mains_hz included) is in force
    * before this step's window is accepted or classified */
   (void)cfg_stage_install(c);
@@ -3062,7 +3106,7 @@ void cc_core_step(cc_core_t *c, const cc_in_t *in) {
   }
 
   frame_install(c, in); /* round 2 F2: the power manager sees this step's window */
-  power_step(c, in, dt);
+  power_step(c, in);
   /* Round 3 F7: an AC loss that just ended a proof frees the staged
    * configuration; it is in force before this step's window is used (the
    * window was accepted under the old one, so it is not evidence). */

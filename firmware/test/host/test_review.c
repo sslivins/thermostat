@@ -179,7 +179,6 @@ static void slow_flash_edge(unsigned hz, cc_ms_t delay) {
 }
 
 static void test_f3_slow_flash_60hz(void) { slow_flash_edge(60, 60); }
-static void test_f3_slow_flash_50hz(void) { slow_flash_edge(50, 70); }
 
 static void test_f3_status_fail_aborts_proof(void) {
   sim_init(&S, true, false, true, CC_PROFILE_DIRECT);
@@ -803,27 +802,35 @@ static void test_f10_dc_injected_transition(void) {
   TEST_ASSERT_EQUAL(CC_POWER_OK, C->power);
 }
 
-/* mains_hz: old-frequency windows are never evidence after the change. With
- * the sense task still at 60 Hz the master does not re-close; once it runs at
- * 50 Hz, only windows started after the change count. */
-static void test_f10_mains_hz_no_old_windows(void) {
+/* Round 9 (lead ruling: the contract covers 60 Hz only): a 50 Hz (or any
+ * non-60) setting is refused at the control boundary with no stop; the
+ * configuration in force is kept and the master stays closed. At init a
+ * non-60 value runs at 60 Hz and is logged as a rejection. */
+static void test_r9_50hz_rejected(void) {
   sim_init(&S, true, true, true, CC_PROFILE_DIRECT);
   sim_boot_to_closed(&S);
   sim_run_ms(&S, 2000);
-  S.hw.wdo_model = true; /* rejected 60 Hz windows stop the kicks: the WDO resets */
-  S.w.sense_hz = 60;
-  S.cfg.mains_hz = 50;
-  TEST_ASSERT_TRUE(cc_core_set_cfg(C, &S.cfg));
-  const cc_ms_t t_change = S.now;
+  const unsigned rejects = C->cfg_rejects;
+  const uint16_t bad[] = {50, 0, 61};
+  for (unsigned i = 0; i < 3; i++) {
+    S.cfg.mains_hz = bad[i];
+    TEST_ASSERT_FALSE(cc_core_set_cfg(C, &S.cfg));
+    TEST_ASSERT_FALSE(C->cfg_next_valid);
+    TEST_ASSERT_EQUAL_UINT16(60, C->cfg.mains_hz);
+  }
+  TEST_ASSERT_EQUAL_UINT(rejects + 3, C->cfg_rejects);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_CONFIG_REJECTED, 128));
   sim_run_ms(&S, 3 * MIN_MS);
-  TEST_ASSERT_EQUAL_UINT16(50, C->cfg.mains_hz);
-  TEST_ASSERT_FALSE(C->qualified);
-  TEST_ASSERT_NOT_EQUAL(CC_M_CLOSED, C->master);
-  TEST_ASSERT_TRUE(C->last_window_t_start < t_change);
-  S.w.sense_hz = 0; /* sense follows the core: 50 Hz windows */
+  TEST_ASSERT_EQUAL(CC_M_CLOSED, C->master);
+  TEST_ASSERT_TRUE(C->qualified);
+  /* a reboot with 50 Hz in the stored configuration runs at 60 Hz */
+  S.cfg.mains_hz = 50;
+  sim_reboot(&S, true);
+  TEST_ASSERT_EQUAL_UINT16(60, C->cfg.mains_hz);
+  TEST_ASSERT_EQUAL_UINT(1, C->cfg_rejects);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_CONFIG_REJECTED, 128));
   TEST_ASSERT_TRUE(sim_run_until(&S, 10 * MIN_MS, p_closed));
-  TEST_ASSERT_TRUE(C->last_window_t_start >= t_change);
-  TEST_ASSERT_EQUAL_UINT16(50, C->frame.mains_hz);
+  TEST_ASSERT_EQUAL_UINT16(60, C->frame.mains_hz);
 }
 
 /* ================================================================ */
@@ -1137,7 +1144,6 @@ int main(void) {
   RUN_TEST(test_f3_arm_lost_before_edge);
   RUN_TEST(test_f3_ac_fail_before_edge);
   RUN_TEST(test_f3_slow_flash_60hz);
-  RUN_TEST(test_f3_slow_flash_50hz);
   RUN_TEST(test_f3_status_fail_aborts_proof);
   RUN_TEST(test_f4_gate_io_blocks_close);
   RUN_TEST(test_f4_resv_io_is_interrupted);
@@ -1171,7 +1177,7 @@ int main(void) {
   RUN_TEST(test_f10_hom_reports_admission);
   RUN_TEST(test_f10_hom_proof_change_is_nonpass);
   RUN_TEST(test_f10_dc_injected_transition);
-  RUN_TEST(test_f10_mains_hz_no_old_windows);
+  RUN_TEST(test_r9_50hz_rejected);
   RUN_TEST(test_f11_boot_below_floor_runs_at_floor);
   RUN_TEST(test_f11_boot_above_range_runs_default);
   RUN_TEST(test_f11_runtime_below_floor_rejected);

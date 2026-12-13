@@ -234,9 +234,9 @@ static void m_cut_bound(uint16_t hz, cc_ms_t skew, cc_ms_t delay) {
   TEST_ASSERT_EQUAL_UINT(0, S.hw.viol_m_without_resv);
 }
 static void test_r3_f2_m_cut_off_grid_sweep(void) {
-  static const uint16_t hz[] = {50, 60};
+  static const uint16_t hz[] = {60}; /* 60 Hz only (round 9) */
   static const cc_ms_t delay[] = {3, 7, 13};
-  for (unsigned a = 0; a < 2; a++)
+  for (unsigned a = 0; a < sizeof hz / sizeof hz[0]; a++)
     for (cc_ms_t skew = 0; skew < CC_TICK10_MS; skew++)
       for (unsigned d = 0; d < 3; d++) m_cut_bound(hz[a], skew, delay[d]);
 }
@@ -2679,6 +2679,116 @@ static void test_q49_pfb_confirms_stuck_detector(void) {
   TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_FAULT, 63));
 }
 
+/* Round 9 #4 (contract v0.8l §11c HU7, HU13 (b); parts-selection §20.1):
+ * HOLD_TRIP charge = MODE = not RUN_ON_AC, across episodes. F_HOLD_TIMER
+ * accuses the timer only when an upper bound on observed-or-unobserved MODE
+ * time is under 1.0 s. */
+static void r9_4_arm(void) {
+  cool_drv_g_y1_on();
+  TEST_ASSERT_TRUE(C->hold_diag_armed); /* cold session: the check is live */
+  S.hw.hold_charge_mode = true;
+}
+/* a PF-only loss (TCO1/F1 open: AC_FAIL clear, PFB_OK = 1) charges the
+ * timer; the trip after 1.3 s is legitimate */
+static void test_r9_4_pf_only_trip_no_latch(void) {
+  r9_4_arm();
+  S.w.pf_only = true;
+  sim_run_ms(&S, 2000);
+  TEST_ASSERT_TRUE(S.hw.hold_trip);
+  TEST_ASSERT_FALSE(C->f_hold_timer);
+  TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_FAULT, 60));
+}
+/* mixed episodes accumulate: 700 ms PF-only, AC back for 3 s (an AC return),
+ * then AC_FAIL until the integrator (no bleed) trips at 1.3 s in total */
+static void test_r9_4_mixed_episodes_trip_no_latch(void) {
+  r9_4_arm();
+  S.hw.hold_no_bleed = true;
+  S.w.pf_only = true;
+  sim_run_ms(&S, 700);
+  S.w.pf_only = false;
+  sim_run_ms(&S, 3000);
+  TEST_ASSERT_FALSE(S.hw.hold_trip);
+  S.w.ac_fail = true;
+  sim_run_ms(&S, 1000);
+  TEST_ASSERT_TRUE(S.hw.hold_trip);
+  TEST_ASSERT_FALSE(C->f_hold_timer);
+  TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_FAULT, 60));
+}
+/* a genuinely premature trip: HOLD_TRIP after 300 ms of MODE in a cold
+ * session -> F_HOLD_TIMER (FAULT 60) */
+static void test_r9_4_premature_trip_latches(void) {
+  r9_4_arm();
+  S.hw.hold_trip_ms = 300;
+  S.w.ac_fail = true;
+  sim_run_ms(&S, 1000);
+  TEST_ASSERT_TRUE(S.hw.hold_trip);
+  TEST_ASSERT_TRUE(C->f_hold_timer);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_FAULT, 60));
+}
+/* observation limits: a warm session (carried-in charge unknown) never
+ * accuses; nor does a session whose status reads failed for the MODE time */
+static void test_r9_4_warm_session_never_accuses(void) {
+  cool_drv_g_y1_on();
+  sim_reboot(&S, false);
+  TEST_ASSERT_FALSE(C->hold_diag_armed);
+  S.hw.hold_charge_mode = true;
+  S.hw.hold_trip_ms = 300;
+  S.w.ac_fail = true;
+  sim_run_ms(&S, 1000);
+  TEST_ASSERT_TRUE(S.hw.hold_trip);
+  TEST_ASSERT_FALSE(C->f_hold_timer);
+}
+/* poll-level charging rule: an interval is charged in full when MODE (PF
+ * here) reads high at either end or the interval exceeds 15 ms; otherwise
+ * nothing is charged */
+static void r9_poll(cc_ms_t dt) {
+  S.now += dt;
+  cc_core_tick10(C, S.now, 2.45f, true);
+}
+static void test_r9_4_poll_level_charge(void) {
+  r9_4_arm();
+  r9_poll(10);
+  r9_poll(10);
+  cc_ms_t ub = C->mode_ub_ms;
+  r9_poll(10);
+  r9_poll(10);
+  TEST_ASSERT_EQUAL_INT64(ub, C->mode_ub_ms); /* MODE = 0 at both ends */
+  r9_poll(40);
+  TEST_ASSERT_EQUAL_INT64(ub + 40, C->mode_ub_ms); /* a 40 ms hole: unobserved, charged */
+  ub = C->mode_ub_ms;
+  r9_poll(15);
+  TEST_ASSERT_EQUAL_INT64(ub, C->mode_ub_ms); /* 15 ms is observed (Q-FW-54) */
+  S.w.pf_only = true;
+  r9_poll(10);
+  TEST_ASSERT_EQUAL_INT64(ub + 10, C->mode_ub_ms); /* PF at the end */
+  S.w.pf_only = false;
+  r9_poll(10);
+  TEST_ASSERT_EQUAL_INT64(ub + 20, C->mode_ub_ms); /* PF at the start */
+  r9_poll(10);
+  TEST_ASSERT_EQUAL_INT64(ub + 20, C->mode_ub_ms);
+}
+/* reset to the first poll is unobserved (MODE = 1 from power-up): charged
+ * in full, so a trip read at a late first poll is not accused */
+static void test_r9_4_boot_to_first_poll_charged(void) {
+  cool_drv_g_y1_on();
+  sim_reboot(&S, true);
+  TEST_ASSERT_TRUE(C->hold_diag_armed);
+  S.hw.hold_trip = true;
+  r9_poll(1200);
+  TEST_ASSERT_TRUE(C->mode_ub_ms >= 1200);
+  TEST_ASSERT_FALSE(C->f_hold_timer);
+}
+static void test_r9_4_unread_mode_time_charged(void) {
+  r9_4_arm();
+  S.w.status_fail = true; /* 1.2 s with no status read: unobserved, charged */
+  sim_run_ms(&S, 1200);
+  S.w.status_fail = false;
+  S.hw.hold_trip = true; /* a trip seen at the next read */
+  sim_run_ms(&S, 100);
+  TEST_ASSERT_FALSE(C->f_hold_timer);
+  TEST_ASSERT_TRUE(C->mode_ub_ms >= 1200);
+}
+
 /* PFB_OK stuck at 1 with a real loss: AC_FAIL and the cross-check confirm
  * the loss; the disagreement latches F_AC_INCONS after > 100 ms (HU12; a
  * loss is never suspended). Round 6: the deadline is t_ref + 183 ms, t_ref
@@ -2981,6 +3091,88 @@ static void test_cell_hom(void) {
   S.w.cell_not_admit = false;
   TEST_ASSERT_TRUE(run_until_d(15 * MIN_MS, p_hom_closed, "hom re-closed"));
 }
+/* Round 9 #6 (control-spec.md §3.1): HU4/HU6/HU7/HU13 open outputs at the
+ * event. The board port runs an event step at the 10 ms poll where keep
+ * drops; the core opens every existing output in that step, mid-cycle,
+ * without a new sense frame, and the periodic grid continues. */
+static void test_r9_6_event_step_opens_mid_cycle(void) {
+  cool_drv_g_y1_on();
+  sim_poll10(&S);
+  sim_poll10(&S);
+  sim_poll10(&S); /* 30 ms after the last periodic step */
+  TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_Y1]);
+  S.w.cell_open = true;
+  sim_event_step(&S);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_Y1]);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_G]);
+  TEST_ASSERT_EQUAL(CC_R_NOT_READY, C->ch[CC_Y1].reason);
+  for (int i = 0; i < 7; i++) sim_poll10(&S);
+  for (int i = 0; i < 600; i++) {
+    sim_step(&S);
+    TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_Y1]);
+  }
+  q45_no_output_fault();
+  S.w.cell_open = false;
+  TEST_ASSERT_TRUE(run_until_d(20 * MIN_MS, p_y1_high, "y1 back"));
+}
+static void test_r9_6_event_step_opens_hom(void) {
+  hom_setup();
+  TEST_ASSERT_TRUE(run_until_d(10 * MIN_MS, p_hom_closed, "hom closed"));
+  sim_run_ms(&S, 2000);
+  for (int i = 0; i < 4; i++) sim_poll10(&S);
+  S.w.cell_open = true;
+  sim_event_step(&S);
+  TEST_ASSERT_NOT_EQUAL(CC_M_CLOSED_HOM, C->master);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
+  for (int i = 0; i < 6; i++) sim_poll10(&S);
+  sim_run_ms(&S, 5000);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
+}
+/* Round 9 #2 (§11c HU3/HU9): cell_admit drops after the heat_on_master close
+ * was selected but before REQ_M rises. The edge re-validates it: no edge, the
+ * reservation withdrawn (none stranded), and the close re-runs from the
+ * start only once admitted again. Variants: in admission, and with the
+ * reservation held right before the edge. */
+static bool p_hom_admitting_r9(const sim_t *s) {
+  return s->core.ctype == CC_CT_HEAT_ON_MASTER && s->core.master == CC_M_ADMITTING;
+}
+static void r9_hom_admit_drop(bool at_edge) {
+  hom_setup();
+  TEST_ASSERT_TRUE(sim_run_until(&S, 10 * MIN_MS, at_edge ? p_resv_held_hom : p_hom_admitting_r9));
+  S.w.cell_not_admit = true;
+  for (int i = 0; i < 15 * 60 * 10; i++) {
+    sim_step(&S);
+    TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
+    TEST_ASSERT_NOT_EQUAL(CC_M_PROVING, C->master);
+    TEST_ASSERT_NOT_EQUAL(CC_M_CLOSED_HOM, C->master);
+  }
+  TEST_ASSERT_EQUAL_UINT(0, S.hw.m_rises);
+  TEST_ASSERT_EQUAL(CC_M_OPEN, C->master);
+  TEST_ASSERT_EQUAL(CC_CL_IDLE, C->cl);
+  TEST_ASSERT_FALSE(C->resv_held);
+  TEST_ASSERT_FALSE(sim_resv_present(&S)); /* no stranded reservation */
+  TEST_ASSERT_EQUAL_UINT8(0, C->gate.proof_hold); /* not a proof outcome */
+  S.w.cell_not_admit = false;
+  TEST_ASSERT_TRUE(run_until_d(15 * MIN_MS, p_hom_closed, "hom closed after re-admission"));
+  TEST_ASSERT_EQUAL_UINT(1, S.hw.m_rises);
+}
+static void test_r9_2_hom_admit_drop_at_edge(void) { r9_hom_admit_drop(true); }
+static void test_r9_2_hom_admit_drop_admitting(void) { r9_hom_admit_drop(false); }
+/* ... and once REQ_M has risen the call is energised: cell_admit no longer
+ * acts on it (only cell_keep does, test_cell_hom); it is not a new call */
+static bool p_hom_proving_r9(const sim_t *s) {
+  return s->core.ctype == CC_CT_HEAT_ON_MASTER && s->core.master == CC_M_PROVING;
+}
+static void test_r9_2_hom_admit_drop_after_edge_kept(void) {
+  hom_setup();
+  TEST_ASSERT_TRUE(sim_run_until(&S, 10 * MIN_MS, p_hom_proving_r9));
+  S.w.cell_not_admit = true;
+  TEST_ASSERT_TRUE(run_until_d(30 * 1000, p_hom_closed, "hom proof completes"));
+  sim_run_ms(&S, 2 * MIN_MS);
+  TEST_ASSERT_EQUAL(CC_M_CLOSED_HOM, C->master);
+  TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_M]);
+  TEST_ASSERT_EQUAL_UINT(1, S.hw.m_rises);
+}
 /* not in `lost` (W1 rides through; the cell is on MODE = 1, HU2/HU7): the
  * open is taken at the return */
 static void test_cell_keep_false_in_lost_taken_at_return(void) {
@@ -3107,6 +3299,13 @@ int main(void) {
   RUN_TEST(test_q52_xcheck_alone_no_latch);
   RUN_TEST(test_q49_real_loss_agrees);
   RUN_TEST(test_q49_pfb_confirms_stuck_detector);
+  RUN_TEST(test_r9_4_pf_only_trip_no_latch);
+  RUN_TEST(test_r9_4_mixed_episodes_trip_no_latch);
+  RUN_TEST(test_r9_4_premature_trip_latches);
+  RUN_TEST(test_r9_4_warm_session_never_accuses);
+  RUN_TEST(test_r9_4_unread_mode_time_charged);
+  RUN_TEST(test_r9_4_poll_level_charge);
+  RUN_TEST(test_r9_4_boot_to_first_poll_charged);
   RUN_TEST(test_q49_pfb_stuck_ok_incons);
   RUN_TEST(test_q51_return_lag_suspended);
   RUN_TEST(test_q51_return_ac_fail_clear_control);
@@ -3121,7 +3320,12 @@ int main(void) {
   RUN_TEST(test_cell_keep_false_opens_outputs);
   RUN_TEST(test_cell_keep_false_opens_w1);
   RUN_TEST(test_cell_admit_false_blocks_new_keeps_existing);
+  RUN_TEST(test_r9_2_hom_admit_drop_at_edge);
+  RUN_TEST(test_r9_2_hom_admit_drop_admitting);
+  RUN_TEST(test_r9_2_hom_admit_drop_after_edge_kept);
   RUN_TEST(test_cell_hom);
+  RUN_TEST(test_r9_6_event_step_opens_mid_cycle);
+  RUN_TEST(test_r9_6_event_step_opens_hom);
   RUN_TEST(test_cell_keep_false_in_lost_taken_at_return);
   return UNITY_END();
 }

@@ -144,7 +144,17 @@ void cc_hu_step(cc_hu_t *h, const cc_hu_in_t *in, cc_hu_out_t *out) {
 
   /* HU3 admission / HU10 availability samples (CHG_INH >= 400 ms) */
   const bool dwell_ok = h->chg_inh && now - h->inh_at >= CC_HU_ADMIT_DWELL_MS;
-  if (h->phase == CC_HU_PH_ADMIT && dwell_ok && sample) {
+  if (h->phase == CC_HU_PH_ADMIT && !h->xc_valid) {
+    /* Round 9 #3: HU3 admits on a current HU5 cross-check only. An expiry
+     * during admission (a degraded hold blocks the refresh) abandons it:
+     * no promotion, no fault cleared; it restarts after a refresh. */
+    h->admit_n = 0;
+    h->phase = CC_HU_PH_CHARGE;
+  } else if (h->phase == CC_HU_PH_ADMIT && dwell_ok && !sample) {
+    /* Round 9 #3: "3 consecutive samples": a poll with no valid sample
+     * (scan error, failed status read, MODE not settled) breaks the run */
+    h->admit_n = 0;
+  } else if (h->phase == CC_HU_PH_ADMIT && dwell_ok && sample) {
     if (sample_ok && in->v_cell >= CC_HU_READY_V) {
       if (++h->admit_n >= CC_HU_ADMIT_N) {
         h->state = CC_HU_READY;

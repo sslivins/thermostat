@@ -285,7 +285,7 @@ run M_r2_f2_end_not_advancing_ok killed cc_core.c \
   's#if (c->last_window_t_end != CC_NEVER \&\& f->t_end <= c->last_window_t_end) return false;##' \
   test_review2
 run M_r2_f2_power_before_frame killed cc_core.c \
-  's#^  frame_install(c, in); /\* round 2 F2.*$##; s#^  power_step(c, in, dt);$#  power_step(c, in, dt);\n  frame_install(c, in);#' \
+  's#^  frame_install(c, in); /\* round 2 F2.*$##; s#^  power_step(c, in);$#  power_step(c, in);\n  frame_install(c, in);#' \
   test_review2
 run M_r2_f3_req_m_not_cut killed cc_core.c \
   's#now - c->cl_t0 + CC_TICK10_MS > t_proof(c)) {#0) {#' \
@@ -332,7 +332,13 @@ run M_r2_f9_daily_done_without_durable killed cc_core.c \
 run M_r2_f10_boot_hold_floor_off killed cc_core.c \
   '/^static void master_step/,/^}/ s#^  if (c->now - c->boot_ms < CC_BOOT_HOLD_MS) {$#  if (0) {#' \
   test_review2
-run M_r2_f10_stage_after_window killed cc_core.c \
+# Round 9: equivalent since 50 Hz is rejected. Installing a staged
+# configuration before the window is accepted matters only when mains_hz
+# changes (frame_acceptable reads no other configuration field); mains_hz
+# can no longer change (cc_core_set_cfg refuses anything but 60), so the
+# order has no observable effect. Kept as an expected survivor so a future
+# frequency option brings the kill back.
+run M_r2_f10_stage_after_window survived cc_core.c \
   '/^void cc_core_step/,$ s#^  (void)cfg_stage_install(c);$##; s#^  c->win_new = frame_acceptable(c, in, c->now);$#  c->win_new = frame_acceptable(c, in, c->now);\n  (void)cfg_stage_install(c);#; s#^  if (cfg_stage_install(c)) {$#  if (0) {#' \
   test_review2
 run M_r2_f10_dc_from_low_ignored killed cc_core.c \
@@ -599,7 +605,7 @@ run M_q49_pfb_not_loss killed cc_core.c \
   's#const bool pfb_lost = in->status_ok \&\& !st->pfb_ok;#const bool pfb_lost = false;#' \
   test_review3
 run M_q49_hold_timer_acf_only killed cc_core.c \
-  's#if (in->status_ok \&\& (st->ac_fail || !st->pfb_ok)) c->acf_accum_ms += dt;#if (in->status_ok \&\& st->ac_fail) c->acf_accum_ms += dt;#' \
+  's#st->ac_fail || st->pf || !st->pfb_ok;#st->ac_fail || st->pf;#' \
   test_review3
 # Q-FW-51 (HU12): > 100 ms disagreement; suspended at return until AC_OK, bounded
 run M_q51_limit_1666 killed ../include/cc/cc_types.h \
@@ -906,6 +912,14 @@ run M_du9_period killed cc_dui.c 's#if (last \&\& t - last->t < CC_RW_REP_PERIOD
 run M_du8_early killed cc_dui.c 's#now - a->ll_ok_since < CC_REARM_LL_MS#now - a->ll_ok_since < CC_REARM_LL_MS - 10#' test_dui
 run M_du8_no_shed killed cc_dui.c 's#if (!st_ok || !shed) return false;#if (!st_ok || (!shed \&\& 0)) return false;#' test_dui
 run M_du8_every_call killed cc_dui.c 's#now - a->last_pulse < CC_TICK10_MS) return false;#now - a->last_pulse < 0) return false;#' test_dui
+# DU8 on CH1 (Q-FW-56): V_bus > 16.85 V, continuous at the poll rate, late pulse counted
+run M_du8_threshold_ge killed cc_dui.c 's#!(v_bus > CC_V_BUS_ABOVE_LL)#!(v_bus >= CC_V_BUS_ABOVE_LL)#' test_dui
+run M_du8_invalid_counts killed cc_dui.c 's#if (!v_valid || !(v_bus#if ((!v_valid \&\& 0) || !(v_bus#' test_dui
+run M_du8_gap_ignored killed cc_dui.c 's#if (a->ll_ok_since == CC_NEVER || gap) {#if (a->ll_ok_since == CC_NEVER || (gap \&\& 0)) {#' test_dui
+run M_du8_gap_16 killed cc_dui.c 's#now - a->prev_poll > CC_HOLD_OBS_GAP_MS;#now - a->prev_poll > CC_HOLD_OBS_GAP_MS + 1;#' test_dui
+run M_du8_late_uncounted killed cc_dui.c 's#a->ll_ok_since > CC_REARM_DEADLINE_MS) a->late++;#a->ll_ok_since > CC_REARM_DEADLINE_MS) (void)0;#' test_dui
+run M_du8_late_at_150 killed cc_dui.c 's#a->ll_ok_since > CC_REARM_DEADLINE_MS) a->late++;#a->ll_ok_since >= CC_REARM_DEADLINE_MS) a->late++;#' test_dui
+run M_du8_late_every_pulse killed cc_dui.c 's#if (!a->ep_pulsed \&\& now#if (now#' test_dui
 # ---- core integration of admit / keep (control-spec.md §3.4) ----
 run M_cell_prereq_off killed cc_core.c 's#^      !c->cell_admit) /#      0) /#' test_review3
 run M_cell_keep_stop_off killed cc_core.c 's#if (!c->cell_keep \&\& c->power != CC_POWER_LOST#if (0 \&\& c->power != CC_POWER_LOST#' test_review3
@@ -924,15 +938,49 @@ run M_tx1_u90_tx_ignored killed cc_dui.c 's#    return CC_RW_U90;#    return CC_
 run M_tx1_u90_check_true killed cc_dui.c 's#d > t - CC_TX1_U90_GUARD_US) return false;#d > t - CC_TX1_U90_GUARD_US) return true;#' test_dui
 run M_tx1_u90_guard_4ms killed ../include/cc/cc_dui.h 's#define CC_TX1_U90_GUARD_US 5000#define CC_TX1_U90_GUARD_US 4000#' test_dui
 run M_tx1_u90_rx_counts killed cc_dui.c 's#    if (b->tx \&\& b->t < t + CC_TX1#    if (b->t < t + CC_TX1#' test_dui
-# H-RS-ST schedule and outcome (cc_rsst)
+# H-RS-ST schedule, outcome and durable latch (cc_rsst; Q-FW-58; round 9 #5)
 run M_rsst_ok_without_pass killed cc_rsst.c 's#if (s->failed || !s->passed) return false;#if (s->failed) return true;#' test_rsst
-run M_rsst_no_overdue killed cc_rsst.c 's#return now - s->last_pass <= CC_RSST_PERIOD_MS;#return (now - s->last_pass <= CC_RSST_PERIOD_MS) || 1;#' test_rsst
+run M_rsst_never_open killed cc_rsst.c 's#return now - s->last_pass <= CC_RSST_OPEN_MS;#return (now - s->last_pass <= CC_RSST_OPEN_MS) || 1;#' test_rsst
+run M_rsst_open_at_24h killed cc_rsst.c 's#return now - s->last_pass <= CC_RSST_OPEN_MS;#return now - s->last_pass <= CC_RSST_PERIOD_MS;#' test_rsst
+run M_rsst_open_73h killed ../include/cc/cc_rsst.h 's#define CC_RSST_OPEN_MS (72LL#define CC_RSST_OPEN_MS (73LL#' test_rsst
+run M_rsst_no_overdue_fault killed cc_rsst.c 's#return now - (s->passed ? s->last_pass : s->boot_at) > CC_RSST_PERIOD_MS;#return (now - (s->passed ? s->last_pass : s->boot_at) > CC_RSST_PERIOD_MS) \&\& 0;#' test_rsst
 run M_rsst_period_25h killed ../include/cc/cc_rsst.h 's#define CC_RSST_PERIOD_MS (24LL#define CC_RSST_PERIOD_MS (25LL#' test_rsst
-run M_rsst_fail_not_latched killed cc_rsst.c 's#      s->failed = true;#      s->failed = false;#' test_rsst
-run M_rsst_fail_retests killed cc_rsst.c 's#  if (s->failed || s->running) return false;#  if (s->running) return false;#' test_rsst
+run M_rsst_retry_not_hourly killed cc_rsst.c 's#(cc_rsst_overdue(s, now) ? CC_RSST_RETRY_OVD_MS : CC_RSST_RETRY_MS)#(cc_rsst_overdue(s, now) ? CC_RSST_RETRY_MS : CC_RSST_RETRY_MS)#' test_rsst
+run M_rsst_fail_not_latched killed cc_rsst.c '/case CC_RSST_FAIL:/,/break;/ s#      s->failed = true;#      s->failed = false;#' test_rsst
+run M_rsst_fail_retests killed cc_rsst.c 's#  if (s->failed \&\& !s->clear_auth) return false; /\* no automatic retest \*/#  (void)0;#' test_rsst
 run M_rsst_sched_24h killed ../include/cc/cc_rsst.h 's#define CC_RSST_SCHED_MS (23LL#define CC_RSST_SCHED_MS (24LL#' test_rsst
-run M_rsst_no_poweron killed cc_rsst.c 's#  if (!s->passed) return true; /\* power-on test \*/#  if (!s->passed) return false;#' test_rsst
-run M_rsst_abort_is_pass killed cc_rsst.c 's#      s->retry_at = now + CC_RSST_RETRY_MS;#      s->passed = true; s->last_pass = now;#' test_rsst
+run M_rsst_no_poweron killed cc_rsst.c 's#  if (!s->passed) return true; /\* power-on (or authorised) test \*/#  if (!s->passed) return false;#' test_rsst
+run M_rsst_abort_is_pass killed cc_rsst.c 's#      s->retry_at = now + (cc_rsst_overdue#      s->passed = true; s->last_pass = now; s->retry_at = now + (cc_rsst_overdue#' test_rsst
+run M_rsst_boot_ignores_record killed cc_rsst.c 's#    s->failed = r.failed == 1;#    s->failed = false;#' test_rsst
+run M_rsst_boot_bad_storage_ok killed cc_rsst.c '/fail safe \*\/$/,/why = 2;/ s#    s->failed = true;#    s->failed = false;#' test_rsst
+run M_rsst_boot_absent_trusted_any killed cc_rsst.c 's#  if (pr == CC_PR_ABSENT) {#  if (pr == CC_PR_ABSENT || pr == CC_PR_CORRUPT) {#' test_rsst
+run M_rsst_boot_rtc_ignored killed cc_rsst.c '/SET (failure not yet confirmed in flash) or corrupt/,/if (why == 0)/ s#      s->failed = true;#      (void)0;#' test_rsst
+run M_rsst_rtc_not_set_before_write killed cc_rsst.c 's#    rtc_rs(hal, CC_RTC_RS_SET); /\* before the flash write \*/#    (void)0;#' test_rsst
+run M_rsst_rtc_cleared_unconfirmed killed cc_rsst.c 's#  if (s->wfail < 255) s->wfail++;#  if (s->rtc_pending) { rtc_rs(hal, CC_RTC_RS_CLEAR); s->rtc_pending = false; } if (s->wfail < 255) s->wfail++;#' test_rsst
+run M_rsst_clear_alone_ends killed cc_rsst.c 's#  s->clear_auth = true;#  s->clear_auth = true; s->failed = false;#' test_rsst
+run M_rsst_clear_unconfirmed killed cc_rsst.c 's#      if (s->failed) s->clear_pass = s->clear_auth; /\* the latch drops once stored \*/#      if (s->failed \&\& s->clear_auth) s->failed = false;#' test_rsst
+run M_rsst_stray_pass_clears killed cc_rsst.c 's#      if (s->failed) s->clear_pass = s->clear_auth; /\* the latch drops once stored \*/#      if (s->failed) s->clear_pass = true;#' test_rsst
+run M_rsst_refail_keeps_auth killed cc_rsst.c '/case CC_RSST_FAIL:/,/break;/ s#      s->clear_auth = false;#      (void)0;#' test_rsst
+run M_rsst_no_storage_fault killed cc_rsst.c 's#if (s->wfail >= CC_RSST_WFAIL_MAX \&\& !s->f_storage)#if (0 \&\& s->wfail >= CC_RSST_WFAIL_MAX \&\& !s->f_storage)#' test_rsst
+run M_rsst_wfail_max_4 killed ../include/cc/cc_rsst.h 's#define CC_RSST_WFAIL_MAX 3#define CC_RSST_WFAIL_MAX 4#' test_rsst
+# ---- round 9 #1: a PFB/AC loss on the read after CLR_WDR or after ARM_SET defers (no flag) ----
+run M_r9_1_clr_read_loss_ignored killed cc_wdproof.c '/is the newest before the arm decision/,/st_loss/ s#  if (st_loss(\&st)) return enter_wait_ac(w, hal, 0);#  (void)0;#' test_wdproof
+run M_r9_1_arm_read_loss_ignored killed cc_wdproof.c '/deferral resumes across it/,/st_loss/ s#  if (st_loss(\&st)) return enter_wait_ac(w, hal, 0);#  (void)0;#' test_wdproof
+# ---- round 9 #2: cell admission re-checked at the REQ_M edge of heat_on_master ----
+run M_r9_2_edge_admit_unchecked killed cc_core.c 's#  if (c->master != CC_M_PROVING \&\& !c->cell_admit) return true;#  (void)0;#' test_review3
+# ---- round 9 #3: HU3 admission needs a current cross-check and 3 consecutive samples ----
+run M_r9_3_xc_expiry_ignored killed cc_holdup.c 's#if (h->phase == CC_HU_PH_ADMIT \&\& !h->xc_valid) {#if (h->phase == CC_HU_PH_ADMIT \&\& !h->xc_valid \&\& 0) {#' test_holdup
+run M_r9_3_missing_sample_keeps_run killed cc_holdup.c 's#} else if (h->phase == CC_HU_PH_ADMIT \&\& dwell_ok \&\& !sample) {#} else if (h->phase == CC_HU_PH_ADMIT \&\& dwell_ok \&\& !sample \&\& 0) {#' test_holdup
+# ---- round 9 #4: F_HOLD_TIMER bound on MODE time (AC_FAIL, PF, PFB_OK = 0) ----
+run M_r9_4_pf_not_mode killed cc_core.c 's#st->ac_fail || st->pf || !st->pfb_ok;#st->ac_fail || !st->pfb_ok;#' test_review3
+run M_r9_4_gap_uncharged killed cc_core.c 's#|| gap > CC_HOLD_OBS_GAP_MS) c->mode_ub_ms#|| 0) c->mode_ub_ms#' test_review3
+run M_r9_4_prev_end_ignored killed cc_core.c 's#if (mode || c->mode_prev_ub || gap#if (mode || gap#' test_review3
+run M_r9_4_boot_uncharged killed cc_core.c 's#    c->mode_ub_ms += now > c->rst_ms ? now - c->rst_ms : 0;#    (void)0;#' test_review3
+run M_r9_4_warm_armed killed cc_core.c 's#if (c->hold_diag_armed \&\& st_ok#if ((c->hold_diag_armed || 1) \&\& st_ok#' test_review3
+run M_r9_4_never_latches killed cc_core.c 's#if (c->hold_diag_armed \&\& st_ok#if (c->hold_diag_armed \&\& 0 \&\& st_ok#' test_review3
+# ---- round 9 ruling: 60 Hz only, 50 Hz refused ----
+run M_r9_50hz_accepted killed cc_core.c 's#  if (cfg_in->mains_hz != CC_MAINS_HZ) {#  if (cfg_in->mains_hz != CC_MAINS_HZ \&\& cfg_in->mains_hz != 50) {#; s#^  f->mains_hz = 60;#  if (f->mains_hz != 50) f->mains_hz = 60;#' test_review test_review2
+run M_r9_50hz_init_runs killed cc_core.c 's#^  f->mains_hz = 60;#  if (f->mains_hz != 50) f->mains_hz = 60;#' test_review
 rm -rf "$work/mut" "$work/build"
 echo "HARNESS CRASHES (bare, not counted as kills): $ncrash"
 if [ "$bad" -ne 0 ]; then

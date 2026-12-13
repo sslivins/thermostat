@@ -21,6 +21,22 @@ static cc_core_t s_core;
 static cc_hu_t s_hu;
 static cc_rsst_t s_rsst;
 
+/* One control step with this moment's inputs. Called every 100 ms, and at
+ * once from the 10 ms poll when the cell machine drops keep or admit
+ * (control-spec.md §3.1: HU4, HU6, HU7, HU13 and XC_FAIL open outputs at the
+ * event, not at the next periodic step). */
+static void control_step(const cc_hu_out_t *hu) {
+  cc_in_t in;
+  memset(&in, 0, sizeof(in));
+  in.status_ok = s_hal.read_status(s_hal.ctx, &in.st);
+  in.frame = NULL;
+  cc_rsst_persist(&s_rsst, &s_hal); /* round 9 #5: durable RS_SELFTEST_FAIL */
+  const bool rs_ok = cc_rsst_ok(&s_rsst, esp_timer_get_time() / 1000);
+  in.cell_admit = hu->admit && rs_ok;
+  in.cell_keep = hu->keep && rs_ok;
+  cc_core_step(&s_core, &in);
+}
+
 static void control_task(void *arg) {
   (void)arg;
   cc_cfg_t cfg;
@@ -37,6 +53,9 @@ static void control_task(void *arg) {
   user.sp_cool = 240;
 
   cc_core_init(&s_core, &s_hal, &cfg, &user);
+  /* Round 9 #4: the board port passes cold = (ESP POWERON and WDT_RST = 0);
+   * the skeleton has no status read, so the F_HOLD_TIMER check stays off. */
+  cc_core_set_hold_diag(&s_core, false);
   /* No board: the §5.5 watchdog proof cannot run, so ARM is never proven. */
   cc_core_selftest_done(&s_core, false, false);
   /* No ADC or 165 read: the cell stays NOT_READY (HU1), so no call is admitted. */
@@ -44,7 +63,7 @@ static void control_task(void *arg) {
   cc_hu_out_t hu = {0};
   /* No protection-domain test path (H-RS-ST, control-spec.md §6): the test is
    * never run, so ok stays false and no output is ever allowed. */
-  cc_rsst_init(&s_rsst);
+  cc_rsst_boot(&s_rsst, &s_hal, esp_timer_get_time() / 1000);
 
   TickType_t wake = xTaskGetTickCount();
   unsigned n = 0;
@@ -54,16 +73,11 @@ static void control_task(void *arg) {
       const cc_ms_t t = esp_timer_get_time() / 1000;
       cc_core_tick10(&s_core, t, 0.0f, false);
       const cc_hu_in_t hin = {.now = t}; /* st_ok = scan_ok = 0 */
+      const bool was_keep = hu.keep, was_admit = hu.admit;
       cc_hu_step(&s_hu, &hin, &hu);
+      if ((was_keep && !hu.keep) || (was_admit && !hu.admit)) control_step(&hu); /* event dispatch */
     }
-    cc_in_t in;
-    memset(&in, 0, sizeof(in));
-    in.status_ok = s_hal.read_status(s_hal.ctx, &in.st);
-    in.frame = NULL;
-    const bool rs_ok = cc_rsst_ok(&s_rsst, esp_timer_get_time() / 1000);
-    in.cell_admit = hu.admit && rs_ok;
-    in.cell_keep = hu.keep && rs_ok;
-    cc_core_step(&s_core, &in);
+    control_step(&hu);
     if (++n % 100 == 0)
       ESP_LOGI(TAG, "%s: master=%d power=%d W1=%d Y1=%d G=%d", CC_SPEC_VERSION, (int)s_core.master,
                (int)s_core.power, (int)s_core.ch[CC_W1].reason, (int)s_core.ch[CC_Y1].reason,

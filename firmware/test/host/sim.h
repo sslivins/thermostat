@@ -32,6 +32,8 @@ typedef struct {
   /* Q-FW-49: PFB backup detector injections */
   bool pfb_stuck_ok;      /* PFB_OK reads 1 whatever the AC */
   bool pfb_false_loss;    /* PFB_OK reads 0 with AC present */
+  bool pf_only;           /* round 9 #4: PF low only (e.g. TCO1/F1 open): status PF = 1, MODE = 1, AC_FAIL and PFB_OK as the AC */
+  int pfb_loss_after_pulse; /* round 9 #1: 1 + pin; PFB_OK reads 0 from just after that pin's next pulse */
   bool xcheck_false_loss; /* the frame cross-check reports a loss with AC present */
   bool acf_lag;           /* Q-FW-51: AC_FAIL still reads 1 with AC back (AC_OK not re-qualified); also a sag's LOWPK */
   bool v_ac_nan;          /* round 6 #2: the V_AC measurement is unknown (non-finite) */
@@ -71,6 +73,12 @@ typedef struct {
   cc_ms_t kick_times[64];
   unsigned nkicks;
   cc_ms_t acf_accum;
+  /* Round 9 #4: the contract integrator (HOLD_TRIP charge = MODE = AC_FAIL
+   * or PF or PFB_OK = 0) instead of the AC_FAIL-only default model; the trip
+   * threshold (0: 1300 ms; a short one is a premature timer); no bleed with
+   * MODE = 0 (accumulates across episodes). */
+  bool hold_charge_mode, hold_no_bleed;
+  cc_ms_t hold_trip_ms;
   /* NVS */
   uint8_t slot[SIM_SLOTS][256];
   int slot_len[SIM_SLOTS];
@@ -98,6 +106,7 @@ typedef struct {
   bool rtc_por;
   uint32_t rtc_word;
   unsigned rtc_writes;
+  uint32_t rtc_rs_word; /* round 9 #5: the H-RS-ST pending word (same retention) */
   bool rtc_absent; /* the board port provides no RTC word (HAL entries NULL) */
   /* Round 3 F8: called after a slot write lands (test hook; may change the world) */
   void (*write_hook)(void *s, unsigned slot);
@@ -175,6 +184,8 @@ void sim_reboot(sim_t *s, bool por);
 void sim_build_frame(sim_t *s, cc_sense_frame_t *f);
 /* Advance 100 ms: ten 10 ms ticks (V_SUP, kicks), one classification. */
 void sim_step(sim_t *s);
+void sim_event_step(sim_t *s);
+void sim_poll10(sim_t *s); /* one 10 ms poll (no control step) */ /* round 9 #6: off-grid event step, no frame */
 void sim_run_ms(sim_t *s, cc_ms_t ms);
 /* Run until pred or timeout; returns true if pred held. */
 bool sim_run_until(sim_t *s, cc_ms_t timeout, bool (*pred)(const sim_t *));

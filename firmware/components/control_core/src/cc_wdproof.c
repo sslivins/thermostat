@@ -114,6 +114,10 @@ static cc_wdp_state_t step1_clear_and_arm(cc_wdp_t *w, const cc_hal_t *hal, cc_l
   if (st_loss(&st)) return enter_wait_ac(w, hal, 0);
   hal->pulse(hal->ctx, CC_PIN_CLR_WDR);
   if (!read_st(hal, &st)) return fail(w, CC_WDF_SELFTEST);
+  /* Round 9 #1: this read is the newest before the arm decision. A loss
+   * observed here inhibits ARM_SET and defers, like the first read (checked
+   * before the latch witness: an AC_FAIL in between also sets ACF_SEEN). */
+  if (st_loss(&st)) return enter_wait_ac(w, hal, 0);
   if (st.wdt_rst || st.acf_seen) return fail(w, CC_WDF_LATCH);
   const bool wit_wdt = st.wdt_rst, wit_acf = st.acf_seen;
   /* step 2: ARM_SET with every REQ low (caller guarantees; read back here).
@@ -123,6 +127,11 @@ static cc_wdp_state_t step1_clear_and_arm(cc_wdp_t *w, const cc_hal_t *hal, cc_l
     if (hal->read_pin(hal->ctx, (cc_pin_t)p)) return fail(w, CC_WDF_SELFTEST);
   hal->pulse(hal->ctx, CC_PIN_ARM_SET);
   if (!read_st(hal, &st)) return fail(w, CC_WDF_SELFTEST);
+  /* Round 9 #1: a loss seen right after the arm edge: no flag is written, so
+   * this attempt can never become proof evidence. It defers like step 1 (the
+   * attempt stays counted, kicks stay withheld, the WDO clears ARM and the
+   * deferral resumes across it with its wait bound). */
+  if (st_loss(&st)) return enter_wait_ac(w, hal, 0);
   if (!st.arm || !st.v_drv_pg) return fail(w, CC_WDF_ARM_STUCK);
   cc_wd_flag_t f;
   memset(&f, 0, sizeof(f));

@@ -70,7 +70,8 @@ typedef enum {
   CC_KEY_WD_ATTEMPTS = 4, /* PROOF_ATTEMPTS */
   CC_KEY_COUNTERS = 5,   /* op_time, Y1 start ring */
   CC_KEY_SETTINGS = 6,   /* admin/user settings incl. frost */
-  CC_KEY__COUNT = 7
+  CC_KEY_RSST = 7,       /* round 9 #5: H-RS-ST RS_SELFTEST_FAIL latch (cc_rsst) */
+  CC_KEY__COUNT = 8
 } cc_key_t;
 
 typedef enum {
@@ -156,6 +157,11 @@ typedef struct cc_hal {
    * write stores a value; it must survive a WDT, panic or software reset. */
   bool (*rtc_word_read)(void *ctx, uint32_t *out);
   void (*rtc_word_write)(void *ctx, uint32_t v);
+  /* Round 9 #5: a second RTC-retained word with the same semantics, the
+   * H-RS-ST failure-pending word (cc_rsst; CC_RTC_RS_SET / CC_RTC_RS_CLEAR).
+   * Optional: with either entry NULL only the flash latch is kept. */
+  bool (*rtc_rs_read)(void *ctx, uint32_t *out);
+  void (*rtc_rs_write)(void *ctx, uint32_t v);
 } cc_hal_t;
 
 /* Q-FW-53: the latch-pending word values. SET is written before the flash

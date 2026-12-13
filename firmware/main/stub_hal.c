@@ -86,6 +86,19 @@ static void h_rtc_write(void *ctx, uint32_t v) {
   (void)ctx;
   s_rtc_latch = v;
 }
+/* Round 9 #5: the H-RS-ST failure-pending word, same retention rule. */
+static RTC_NOINIT_ATTR uint32_t s_rtc_rs;
+static bool h_rtc_rs_read(void *ctx, uint32_t *out) {
+  (void)ctx;
+  const esp_reset_reason_t why = esp_reset_reason();
+  if (why == ESP_RST_POWERON || why == ESP_RST_BROWNOUT || why == ESP_RST_UNKNOWN) return false;
+  *out = s_rtc_rs;
+  return true;
+}
+static void h_rtc_rs_write(void *ctx, uint32_t v) {
+  (void)ctx;
+  s_rtc_rs = v;
+}
 
 void stub_hal_init(cc_hal_t *hal) {
   memset(hal, 0, sizeof(*hal));
@@ -100,4 +113,6 @@ void stub_hal_init(cc_hal_t *hal) {
   hal->log = h_log;
   hal->rtc_word_read = h_rtc_read;
   hal->rtc_word_write = h_rtc_write;
+  hal->rtc_rs_read = h_rtc_rs_read;
+  hal->rtc_rs_write = h_rtc_rs_write;
 }

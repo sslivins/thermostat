@@ -159,6 +159,63 @@ static void test_hu3_needs_cross_check(void) {
   TEST_ASSERT_EQUAL(CC_XC_FAIL, O.cause);
 }
 
+/* ---------------- HU3 round 9 #3 ---------------- */
+/* Round 9 #3: the cross-check expires during admission (a MODE episode,
+ * HU5 (a)) while a degraded session blocks the refresh: no promotion, no
+ * keep, no admit, the fault is not cleared. READY comes only after the
+ * block clears, a refresh, and a new admission. */
+static void test_r9_3_expiry_in_admission_degraded(void) {
+  POLL_WHILE(H.phase != CC_HU_PH_ADMIT);
+  TEST_ASSERT_TRUE(H.xc_valid);
+  I.degraded = true;
+  I.mode = true; /* HU5 (a): the cross-check expires */
+  poll();
+  I.mode = false;
+  TEST_ASSERT_FALSE(H.xc_valid);
+  for (int i = 0; i < 2000; i++) { /* 20 s: the HU13 deadline passes too */
+    poll();
+    TEST_ASSERT_FALSE(O.ready);
+    TEST_ASSERT_FALSE(O.keep);
+    TEST_ASSERT_FALSE(O.admit);
+    TEST_ASSERT_NOT_EQUAL(CC_XC_NONE, O.cause);
+    TEST_ASSERT_NOT_EQUAL(CC_HU_PH_ADMIT, H.phase);
+    TEST_ASSERT_EQUAL_UINT(0, H.admit_n);
+  }
+  TEST_ASSERT_EQUAL(CC_XC_BLOCKED_INH, O.cause);
+  I.degraded = false;
+  TEST_ASSERT_TRUE(run_until_ready(3000));
+  TEST_ASSERT_TRUE(H.xc_valid);
+  TEST_ASSERT_TRUE(O.admit);
+  TEST_ASSERT_EQUAL(CC_XC_NONE, O.cause);
+}
+/* Round 9 #3: a scan error or failed status read between qualifying
+ * samples resets the consecutive count; READY needs 3 more after it */
+static void r9_bad_read_between(bool status_fail) {
+  POLL_WHILE(H.phase != CC_HU_PH_ADMIT);
+  POLL_WHILE(H.admit_n < 2);
+  if (status_fail) I.st_ok = false;
+  else I.scan_ok = false;
+  poll();
+  I.st_ok = I.scan_ok = true;
+  TEST_ASSERT_EQUAL_UINT(0, H.admit_n);
+  TEST_ASSERT_FALSE(O.ready);
+  POLL_WHILE(H.admit_n == 0); /* MODE = 0 re-qualifies after a failed status read */
+  TEST_ASSERT_EQUAL_UINT(1, H.admit_n);
+  TEST_ASSERT_FALSE(O.ready);
+  TEST_ASSERT_FALSE(O.keep);
+  TEST_ASSERT_FALSE(O.admit);
+  TEST_ASSERT_EQUAL(CC_XC_RESET, O.cause);
+  poll();
+  TEST_ASSERT_FALSE(O.ready);
+  poll();
+  TEST_ASSERT_TRUE(O.ready);
+  TEST_ASSERT_TRUE(O.keep);
+  TEST_ASSERT_TRUE(O.admit);
+  TEST_ASSERT_EQUAL(CC_XC_NONE, O.cause);
+}
+static void test_r9_3_scan_error_between_samples(void) { r9_bad_read_between(false); }
+static void test_r9_3_status_fail_between_samples(void) { r9_bad_read_between(true); }
+
 /* ---------------- HU4, HU6: running samples ---------------- */
 static void test_hu4_floor_opens(void) {
   boot_ready();
@@ -602,6 +659,9 @@ int main(void) {
   RUN_TEST(test_hu3_three_consecutive);
   RUN_TEST(test_hu3_dwell_400ms);
   RUN_TEST(test_hu3_needs_cross_check);
+  RUN_TEST(test_r9_3_expiry_in_admission_degraded);
+  RUN_TEST(test_r9_3_scan_error_between_samples);
+  RUN_TEST(test_r9_3_status_fail_between_samples);
   RUN_TEST(test_hu4_floor_opens);
   RUN_TEST(test_hu6_range_invalid_opens);
   RUN_TEST(test_hu6_stale_opens_after_10s);

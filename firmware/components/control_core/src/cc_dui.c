@@ -113,19 +113,29 @@ void cc_rw_u90_commit(cc_rw_t *r, cc_us_t t) {
 }
 
 void cc_rearm_init(cc_rearm_t *a) {
+  memset(a, 0, sizeof(*a));
   a->ll_ok_since = CC_NEVER;
+  a->prev_poll = CC_NEVER;
   a->last_pulse = CC_NEVER;
 }
 
-bool cc_rearm_step(cc_rearm_t *a, cc_ms_t now, bool ll_ok_valid, bool ll_ok, bool st_ok, bool shed) {
-  if (!ll_ok_valid || !ll_ok) {
+bool cc_rearm_step(cc_rearm_t *a, cc_ms_t now, bool v_valid, float v_bus, bool st_ok, bool shed) {
+  const bool gap = a->prev_poll == CC_NEVER || now - a->prev_poll > CC_HOLD_OBS_GAP_MS;
+  a->prev_poll = now;
+  if (!v_valid || !(v_bus > CC_V_BUS_ABOVE_LL)) {
     a->ll_ok_since = CC_NEVER;
+    a->ep_pulsed = false;
     return false;
   }
-  if (a->ll_ok_since == CC_NEVER) a->ll_ok_since = now;
+  if (a->ll_ok_since == CC_NEVER || gap) { /* a new run (continuity unobserved over a gap) */
+    a->ll_ok_since = now;
+    a->ep_pulsed = false;
+  }
   if (!st_ok || !shed) return false;
   if (now - a->ll_ok_since < CC_REARM_LL_MS) return false;
   if (a->last_pulse != CC_NEVER && now - a->last_pulse < CC_TICK10_MS) return false; /* one pulse per poll */
+  if (!a->ep_pulsed && now - a->ll_ok_since > CC_REARM_DEADLINE_MS) a->late++;
+  a->ep_pulsed = true;
   a->last_pulse = now;
   return true;
 }

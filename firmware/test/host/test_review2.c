@@ -216,10 +216,10 @@ static void m_high_bound(uint16_t hz, cc_ms_t delay, cc_ms_t phase) {
   TEST_ASSERT_EQUAL_UINT8(1, C->gate.proof_hold);
 }
 static void test_r2_f3_m_high_sweep(void) {
-  static const uint16_t hz[] = {50, 60};
+  static const uint16_t hz[] = {60}; /* 60 Hz only (round 9) */
   static const cc_ms_t delay[] = {0, 30, 60, 90, 150};
   static const cc_ms_t phase[] = {0, 30, 70};
-  for (unsigned a = 0; a < 2; a++)
+  for (unsigned a = 0; a < sizeof hz / sizeof hz[0]; a++)
     for (unsigned b = 0; b < 5; b++)
       for (unsigned d = 0; d < 3; d++) m_high_bound(hz[a], delay[b], phase[d]);
 }
@@ -517,27 +517,18 @@ static void test_r2_f10_early_cfg_change_no_y1_holds_boot(void) {
   TEST_ASSERT_TRUE(rise - boot >= CC_BOOT_HOLD_MS);
 }
 
-/* A mains_hz change staged during a proof is installed at the start of the
- * first clean step, before that step's window is judged: an old-frequency
- * window delivered on that exact step is not accepted. */
+/* Round 9: the former staged mains_hz change cannot happen (50 Hz refused):
+ * a 50 Hz setting during a proof is refused, nothing is staged and the proof
+ * runs on. */
 static void test_r2_f10_staged_hz_exact_step(void) {
   sim_init(&S, true, false, true, CC_PROFILE_DIRECT);
   TEST_ASSERT_TRUE(sim_run_until(&S, 3 * MIN_MS, p_proving));
   S.cfg.mains_hz = 50;
-  TEST_ASSERT_TRUE(cc_core_set_cfg(C, &S.cfg));
-  TEST_ASSERT_TRUE(C->cfg_next_valid);
+  TEST_ASSERT_FALSE(cc_core_set_cfg(C, &S.cfg));
+  TEST_ASSERT_FALSE(C->cfg_next_valid);
   TEST_ASSERT_EQUAL_UINT16(60, C->cfg.mains_hz);
-  S.w.sense_hz = 60; /* the sense task is still at 60 Hz */
-  int n = 0;
-  while (C->cfg.mains_hz != 50 && n++ < 100) {
-    const cc_ms_t ws = C->last_window_t_start;
-    sim_step(&S);
-    if (C->cfg.mains_hz == 50) {
-      /* the step that installed 50 Hz did not accept its 60 Hz window */
-      TEST_ASSERT_EQUAL_INT64(ws, C->last_window_t_start);
-    }
-  }
-  TEST_ASSERT_EQUAL_UINT16(50, C->cfg.mains_hz);
+  TEST_ASSERT_TRUE(sim_run_until(&S, 3 * MIN_MS, p_closed));
+  TEST_ASSERT_EQUAL_UINT8(0, C->gate.proof_hold);
 }
 
 static void test_r2_f10_dc_injected_from_low(void) {
