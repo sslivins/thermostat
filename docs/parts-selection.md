@@ -1,5 +1,4 @@
-# Parts selection v0.9m (Gate 2a)
-
+# Parts selection v0.9n (Gate 2a)
 Status: **proposed** (hw-electronics, issue #3). Baseline: `main` @ 0befcca
 (power-architecture v7.6, architecture, bench-plan v8.6, control-spec
 v13.8.1, ux-direction v10.9). Mechanical input: `mech/g2a-concept` @ ed177e2
@@ -7,6 +6,16 @@ v13.8.1, ux-direction v10.9). Mechanical input: `mech/g2a-concept` @ ed177e2
 not change any Gate 1 decision itself; where a real part conflicts with
 one, the conflict is listed in §12 as a question for the lead, and the
 v0.4 proposed Gate 1 changes are G1–G6 in §14.
+
+v0.9n changes from v0.9m (a171309): **CR-3 applied, contract v0.9 (radar
+in, PIR out; issue #8, revision 7 approved at #8 7678378510).** New §31
+(parts, cost, holds); the record is docs/cr3-radar.md. §1 occupancy row →
+A121 + STM32L431 companion; §3.9.3 and §14.7 maps GPIO56 → RADAR_EN; §4
+option D fallback policy; §10 Q-E4 radar thin-stock row; §11.4, §12 Q-M7,
+§13 index; §18.11 adds H-RAD, H-RAD-REG, H-CR3-ISO, H-CR3-FS and
+H-CR3-ABS (identical to contract §12a); §28–§30 are superseded history.
+Cost (same estimator): all-in **1048.47 / 617.00 / 400.24 / 301.74** at
+qty 1 / 2 / 10 / 100 (CR-3 delta +27.61 / +13.81 / +6.21 / +6.35).
 
 v0.9m changes from v0.9l (f62f5a9): contract v0.8m change requests
 (lead #5 7665626318). **CR-1:** DU8 re-arm on CH1 above CC_V_BUS_REARM =
@@ -348,7 +357,7 @@ references and DNP status: `hardware/bom/bom-v0.csv`.
 | Status registers ×2 | 74HC165 | TI SN74HC165PWR | [SCLS116H] | SN74LV165APWR | 0.33 / 0.26 | BODY_OK on a spare bit |
 | Temp / RH | SHT4x | **Sensirion SHT45-AD1B-R2** | [datasheet not retrieved] | SHT41-AD1B-R2 | 3.45 | 25 mm from heat (§11.5) |
 | Ambient light | ALS | TI OPT3001DNPR (B3 front face, centre x −31, §30) | [SBOS681C] | **Vishay VEML7700-TT on a second footprint (DNP)** | 1.95 / 1.53 | §10 |
-| Proximity / occupancy | PIR | **Panasonic EKMB1207112** (black lens, low profile, §29; was black EKMB1303112K §28, withdrawn: lens does not fit the chin; #6: room occupancy, 2 µA, always on; energy-buffer §9) | 5 m, WL low-profile type, 2 µA, digital, black lens (Panasonic model page, 2026-12-12); envelope Ø 11.0 × 10.9 mm (Panasonic DXF ast-ind-250542); centre (+31, −46.05); exposure ≥ 1.0 mm worst case, ≤ 3.0 mm (§30); 90° [distributor listing, **unverified**]; thin stock | Panasonic EKMB1107112 (1 µA version; same drawing and footprint) | 19.34 (Newark CAD 26.86 @10 × 0.72 USD/CAD [assumed rate]) | Newark 38 |
+| Presence / occupancy and approach wake (v0.9, CR-3) | 60 GHz radar + companion | **Acconeer A121-001-T&R** (U110, chip-down on B17, centre (+31, −45.1)) with **ST STM32L431CBU6** (U111) running Acconeer RSS; §31 (the PIR was removed by CR-3, no footprint, no fallback; §28–§30 are history) | A121 DS v1.8; presence (any detection, maximum sensitivity) and in-front screen wake ≤ 1.5 m; island DARK 17.18 mW / AWAKE 2.96 mW on VBUCK; H-RAD-REG before RF operation | A121: none (single source, deep stock); U111: STM32L431CBT6 second footprint | 11.66 + 5.16 (@10) | Mouser 24,427 / Newark 24,774 (2026-12-13) |
 | Backlight | boost LED driver | TI TPS61169DCKR | [SNVSA40B] | TPS61160ADRVR | 0.49 / 0.38 | Newhaven LED 6.1 V / 140 mA |
 | Recovery button | side-actuated | **Alps Alpine SKRTLAE010** | side push 4.5 × 3.4 × 3.3 mm, 1.63 N, 100k cycles, −40…+90 °C [distributor listing] | Panasonic EVQP7C01P (second footprint) | 0.14 / 0.12 | §11.4 |
 | Antenna | — | **Taoglas FXP73.07.0100A** (U.FL flex) | 2.4 GHz [datasheet not retrieved] | Molex 1461530050 (2.4/5 GHz flex, 34.9 × 9 mm, LCSC 43) | 6.75 | §11.3 |
@@ -724,7 +733,7 @@ bus goes through the GPIO matrix**. That works at 25 MHz, within [IDF-RGB]'s
 | 24 | PANEL_RST (ST7701 RESX) | out | 10 k down | also held low by WDO |
 | 25 | ST7701_CSX | out | 10 k up | |
 | 54 / 55 | TOUCH_RST / TOUCH_INT | out / in | 10 k down / 10 k up | JTAG pins; JTAG stays on USB by default eFuse, so these are free |
-| 56 / 57 | PIR_OUT / RECOVERY_BTN | in | — / 10 k up | |
+| 56 / 57 | **RADAR_EN** (v0.9, CR-3) / RECOVERY_BTN | out / in | 10 k down / 10 k up | RADAR_EN → U117 CLK and U116 (§31) |
 | 33 / 34 | USB D− / D+ | — | — | USB Serial/JTAG test pads |
 | 58 / 59 | UART0 TX / RX | — | — | TC2030 |
 | 61 / 60 | BOOT / ROM-log straps | strap | 10 k up | TC2030 |
@@ -732,7 +741,7 @@ bus goes through the GPIO matrix**. That works at 25 MHz, within [IDF-RGB]'s
 | 37 | spare | — | — | strap ignored with default eFuse |
 
 **Count:** Gate 1 needs 19 direct pins. The panel takes 19 (HV mode), panel
-and touch control take 4, and PIR, recovery and BL_EN take 3, for **45 in
+and touch control take 4, and RADAR_EN (v0.9; was PIR), recovery and BL_EN take 3, for **45 in
 total**. Available: 42 P2 pins plus the 4 JTAG pins = 46.
 **Spare: GPIO43 and GPIO37 (2)**. No safety line sits on a strap or
 restricted pin. Compare D: 0 spare GPIO.
@@ -1205,7 +1214,7 @@ Changes from v0 are in **bold**.
 | 35 / 36 / 37 | SPI3 SCK / MOSI / MISO (ADC + 165) | io | — | **SCK/MOSI also clock the ST7701 9-bit 3-wire init, write-only** |
 | 40 / 41 | ADC_CS / STAT_LD | out | 10 k up | |
 | 38 | AC_FAIL | in (IRQ) | per power-arch | |
-| 39 | PIR_OUT | in | — | |
+| 39 | **RADAR_EN** (v0.9 D fallback policy; was PIR) | out | 10 k down | if D is revived: RADAR_WAKE on a spare 165 bit; no PIR in any variant (§31) |
 | 42 | **EVE_INT** (BT817 INT_N; touch events) | in | 10 k up | was TOUCH_INT |
 | 46 | **EVE_PD_N** | out | 10 k down | strap; low at reset keeps EVE off; WDO also forces it low |
 | 45 | PANEL_RST (ST7701 RESX) | out | 10 k down | strap: pull-down agrees |
@@ -1450,7 +1459,10 @@ Stock is LCSC unless stated, 2026-12-11 (`hardware/bom/evidence/jlc-2026-12-11c.
 | WAGO 2601-3107 | 25 | WAGO 2604-3107 (0) | **flag**: buy build quantity early |
 | Mill-Max 0951 | 0 at LCSC; Mill-Max/authorized not retrievable | Mill-Max 0988 | **flag** |
 | Taoglas FXP73.07 | 0 | Molex 1461530050 (43) | **flag** |
-| EKMB1207112 (black, low profile; §29) | Newark 38 (findchips 2026-12-12) | EKMB1107112 (black, 1 µA), same drawing and footprint: IBS Electronics 47, Unikey 47 (broker); Newark, Avnet, RS, Sager 0 | ok (thin: buy the build quantity early from Newark's 38; alternate stock is not franchised [IBS authorisation unverified]) |
+| A121-001-T&R (U110; v0.9, CR-3) | Mouser 24,427; Digi-Key 16,151 (2026-12-13) | none (single source); deep stock | ok |
+| STM32L431CBU6 (U111) | Newark 24,774; Avnet 1,544; LCSC 39 (2026-12-13) | STM32L431CBT6 LQFP48 **second footprint** (LCSC C277951 1,215) | ok (second footprint) |
+| TCA9803DGKR (U113) | Digi-Key 5,427; Mouser 238 (2026-12-13) | TCA9802DGKR, same pinout (Mouser 8,364) | ok |
+| ECS-240-8-36-RWN-TR (Y110) | Mouser 1,654 (2026-12-13) | YXC X322524MOB4SI (LCSC C70590, 273k) [verify load C] | ok |
 | SKRTLAE010 | 9162 | Panasonic EVQP7C01P (11 530), second footprint | ok |
 | ESP32-S3-WROOM-1U-N16R2 | 1269 | N16R8 (9710), same footprint | ok |
 
@@ -1536,11 +1548,9 @@ mechanical to confirm.
   button-tab tip; pinhole per mechanical at x −32 (unchanged; the ALS
   beside it is at x −31, §30). Second footprint
   Panasonic EVQP7C01P.
-- **PIR lens height:** EKMB1207112 (§29): apex 10.9 mm above the board
-  front face, Ø 11.0 max, from the Panasonic DXF ast-ind-250542 (read
-  2026-12-12). Above 10.7 mm, so the lens passes through a chin opening
-  (§29.2); exposure ≥ 1.0 mm worst case and ≤ 3.0 mm; option S (required
-  1.25 mm spacer, flat chin) is the only baseline, M non-operative (§30).
+- **Radar heights (v0.9, CR-3; replaces the PIR lens height, removed):**
+  A121 seated 0.771–0.899 mm above the board front face; tab-back parts
+  ≤ 0.6 mm; W1F window t 1.48, inner face z 27.92 (§31).
 - **Supply current while the cell charges:** §11.2 table.
 
 ### 11.5 P35 outline
@@ -1679,7 +1689,7 @@ Cross-discipline (hw-mechanical via the lead):
   square face acceptable for the fallback?
 - **Q-M5:** antenna flex ≈ 9 mm from the panel frame (§11.3).
 - **Q-M6:** detect pins must break first (§11.1); spring-pin free length.
-- **Q-M7:** PIR lens height unverified; enclosure print cost estimate.
+- **Q-M7:** (v0.9, CR-3) radar envelope, W1F and ABS-P handoff (§31, contract §12); enclosure print cost estimate.
 
 ## 13. Datasheet index (all accessed 2026-12-11)
 
@@ -2190,7 +2200,7 @@ corrected: CSX + DCX + SCL + SDA, 8-bit, write only.
 | 20 / 21 | I²C SDA / SCL | io | **4.7 kΩ** shared | CTP 4 / 3 | SHT45, OPT3001, FT5426G (0x38) |
 | 54 / 55 | TOUCH_RST / TOUCH_INT | out / in | 10 k down / 10 k up | CTP 6 / 5 | |
 | 22 / 23 | BL_PWM / BL_EN | out | 10 k down | — | BL_EN gated by WDO and SHED̅ |
-| 56 / 57 | PIR_OUT / RECOVERY_BTN | in | — / 10 k up | — | |
+| 56 / 57 | **RADAR_EN** (v0.9, CR-3) / RECOVERY_BTN | out / in | 10 k down / 10 k up | — | 165 byte 1 bit 7 = RADAR_WAKE (§31) |
 | 33 / 34 | USB D− / D+ | — | — | — | test pads |
 | 58 / 59 | UART0 TX / RX | — | — | — | TC2030 |
 | 61 / 60 | BOOT / ROM-log straps | strap | 10 k up | — | TC2030 |
@@ -3529,6 +3539,11 @@ Other holds (no reviewer clause; a lead clause where one is given):
 | O21 | Taoglas FXP73 drawing dimensions. |
 | O22 | U.FL mirror and mated height. |
 | **H-PFBIO** | PFB_OK MCU input (lead #5 7642559615, Q-FW-49): GPIO assignment. The §14.7 map has 0 spare GPIO. Proposal: move RECOVERY_BTN (GPIO57, non-safety, polled) to 165 byte 1 bit 5 and put PFB_OK on GPIO57 through U101; fallback PFB_OK on 165 bit 5 (polled, no GPIO) only if the lead accepts a non-GPIO read. Close when the S31 pin map names a non-strapping GPIO with no JTAG/USB/LCD function, hw-firmware confirms the HAL bit, and P-PFB (f) passes. **Lead ruling 6 (#3 7642678566): RECOVERY_BTN moves to 165 bit 5 only if recovery is app-level; the ROM BOOT strap (GPIO61, 10 kΩ pull-up, pulled low on the TC2030 header), the TC2030 UART0 programming path and USB Serial-JTAG download (GPIO33/34) stay unchanged, so recovery works with an unhealthy or non-booting app. Also close when P-PFB (g) shows ROM download entry and a reflash from an image whose app fails to boot.** |
+| **H-RAD** | Radar bench acceptance (CR-3, lead #8 7678378510; docs/deltas/bench-plan-v9.0-cr3-radar-delta.md). Close when P-RAD1–P-RAD6, TH-RAD, RAD4-S1…S8, QB4-R1…R3 and BUF5-R1…R4 all pass on the rev A board at their stated limits, with tab power ≤ 10 mW measured at R118 and the BUF5 transfer headroom ≥ 1.0 ms. None of these rows runs before H-RAD-REG closes. |
+| **H-RAD-REG** | FCC/ISED gate for the chip-down A121 (CR-3; docs/cr3-radar.md §6). Before **any** RF operation of our own boards (powered bench, prototype or installed): (1) a qualified FCC/ISED applicability determination by a test lab or regulatory consultant (not an AI review) for the chip-down host, including co-location with the S31 Wi-Fi, BLE and 802.15.4; (2) an authorised test path (FCC Part 5 experimental licence, a lab's authorisation, or host certification, plus the ISED equivalent); (3) a record of what the determination permits and for which hardware revision. The A121 grant (FCC ID 2AQ6KA1201 / IC 24388-A121) and the XE125's do not cover our boards. FW-RADAR-REG keeps RADAR_EN compiled out until this closes. |
+| **H-CR3-ISO** | Front/back wake isolation (Q-R10). Close when P-RAD2 meets the with-wall (27.1 dB) and no-wall (36.9 dB) limits separately with repeatable wake trials, or the lead rules on the fallback (larger window minimum, ABS-T, or accepting wake through an open doorway/glass) from the P-RAD2 data. |
+| **H-CR3-FS** | First-second and short-dropout VA with the radar load (Q-R11). Close when firstsec.py is extended to sub-63 ms dropouts with the radar island schedule and the worst case stays ≤ 16 VA (≤ 17 single fault); the current bound uses the worst modelled return (15.01 / 15.89 VA). |
+| **H-CR3-ABS** | Back absorber ABS-P (Q-R12; MISC31 Laird Eccosorb JCS-Next 1.5 mm -SA). Close when the UL 94 file for JCS-Next is found and shows V-0 at ≤ 1.5 mm with a temperature rating covering the plate pocket, or the lead accepts the fallback (Laird MMI, V-1), and a Laird quote fixes the ordering code and price. |
 
 The Fix-now parts of #3-1, #3-3, #3-4, #3-7, #6-3 and #6-5 are in
 §18.1–§18.5. O20 is closed by the contract (J3/J4 under the panel). O18
@@ -4261,7 +4276,7 @@ All accepted; no defect found.
 | O24 placement | Crowbar group (Q95 DPAK, D22–D25 SMB, R_CB, protection domain) on the front under the panel, x −12 … +9, y +32 … +41, ≤ 3.85 mm; short wide traces F1 → TCO1 line-side pad (+7.5, +36); Kelvin sense to the R_S pads | F8: x ≤ +9; clear of J3/J4 at (0, +23 ± 3) and of J4 at y ≤ +31 if it sits on the +x side; outside the x ±13, y +42 … +48 front keep-out |
 | O24 placement | Main bridge on the back, x +32 … +40, y +38 … +48 | ≥ 3 mm from the envelope (x +28.5); clear of the upper-right boss Ø8 at (+44.3, +36) |
 | BT1 | F6: z 5.1 … 17.6 | already in §7 |
-| B17 | PIR tab 12 wide, x +24 … +36, down to y −50.3; PIR centre (+30, −46.05) (superseded in v0.9k: x +25 … +37, centre (+31, −46.05), §30) | closes the board side of Q-M7 |
+| B17 | PIR tab 12 wide, x +24 … +36, down to y −50.3; PIR centre (+30, −46.05) (history: superseded in v0.9k, then by CR-3 in v0.9n: radar tab, A121 centre (+31, −45.1), §31) | closes the board side of Q-M7 |
 | O27 | §6 R_S coordinates fixed; §8/§12 Q-M5: 18.1 mm nominal / 17.5 mm worst (3D), closed on paper | — |
 | TP-PL | P-RS (f) logs TP-PL1 (+18, +52.3, z 11.1) top wall inner face, 3.8 mm air; TP-PL2 (+18, +43, z 1.0) pocket floor, 4.6 nominal / 3.2 worst; TP-PL3 (+12, +30, z 11) J2 housing, 3.5 mm, against the J2 maker's rating; TP-PL4 (+18, +54.5, z 11) outer face (touch). ρ_pl = max(PL1, PL2). The test body is printed in the candidate material at the as-designed geometry | — |
 | O26 | Panel back logged near (+20, +39) at TH2 and P-RS (f). NHD-4.0-480480AF-ASXP-CTP operating −20 … +70 °C, storage −30 … +80 °C (datasheet rev "-", 09/03/2025, sha256 38c84e32, accessed 2026-12-12) | Limit ≤ 70 °C at the panel back in normal and in-scope states at 45 °C local; fault states are recorded against 80 °C as a functional-damage (availability) criterion |
@@ -5201,6 +5216,8 @@ at qty 1 (model estimate).
 
 ## 28. PIR black lens (v0.9i)
 
+**Superseded by CR-3 (v0.9n, contract v0.9): the PIR is removed. History only.**
+
 Ruling: lead #3 7658626938 (12 Dec 2026). Stefan chose a black body, so
 the lens should match it.
 
@@ -5264,6 +5281,8 @@ includes the order-level minimums and is a model estimate, not a quote.
 - `consistency.py` check 6n.
 
 ## 29. PIR re-selection: low-profile black lens (v0.9j)
+
+**Superseded by CR-3 (v0.9n, contract v0.9): the PIR is removed. History only.**
 
 Ruling: lead #4 (latest comment, 12 Dec 2026). UX found that
 EKMB1303112K (§28) is the long-distance type. Panasonic drawing
@@ -5415,6 +5434,8 @@ the order-level minimums and is a model estimate, not a quote.
 
 ## 30. PIR exposure and the F6 ±31 baseline (v0.9k, round 13)
 
+**Superseded by CR-3 (v0.9n, contract v0.9): the PIR and option S are removed; the F6 ±31 rule stays, with the radar at +31 (§31). History only.**
+
 Source: reviewer #3 7659126132 (round 13 RETURNED, two blockers) and the
 lead's direction (#3, 12 Dec 2026). No part, BOM price or cost changes.
 
@@ -5541,3 +5562,80 @@ the lead). Contract §12 Q-M7 carries the same handoff.
 x −32) in the contract F-table, §6 and here, and the exposure arithmetic
 of options M and S (worst E within 1.0 … 3.0, the same values in the
 contract and here), with planted controls.
+
+## 31. CR-3 radar, applied (v0.9n, contract v0.9)
+
+Applied from docs/cr3-radar.md revision 7 (approved #8 7678378510;
+Stefan's scope on #8: radar only, PIR removed with no footprint and no
+fallback). docs/cr3-radar.md is the record for the circuit (§1.2),
+placement and radome (§2), detection (§3), power (§4), regulatory (§6),
+firmware obligations (§7) and bench (§8); this section carries the parts,
+the cost and the holds.
+
+### 31.1 Parts
+
+| Ref | Part | Price @1 / @10 / @100 (USD) | Stock (2026-12-13) | Alternate |
+|---|---|---|---|---|
+| U110 | **Acconeer A121-001-T&R** (A121 DS v1.8) | 15.66 / 11.66 / 9.70 (Mouser) | Mouser 24,427; Digi-Key 16,151; LCSC C5828704 237 | none (single source; deep stock) |
+| U111 | **ST STM32L431CBU6** UFQFPN48 (DS11453 Rev 3) | 6.37 / 5.16 / 4.21 (Newark) | Newark 24,774; Avnet 1,544; LCSC C915967 39 | STM32L431CBT6 LQFP48 second footprint |
+| U112 | TI TLV75518PDBVR (SBVS320D) | 0.54 / 0.373 / 0.29 (Mouser) | Mouser 7,122; LCSC 1,779 | multi-stocked |
+| U113 | TI TCA9803DGKR (SCPS267B) | 1.29 / 0.938 / 0.751 (Digi-Key) | Digi-Key 5,427; Mouser 238; LCSC 315 | TCA9802DGKR (same pinout) |
+| U114 | TI SN74LVC1T45DBVR | 0.082 / 0.082 / 0.066 (LCSC C7843) | LCSC 175k | — |
+| U115 | TI TPS3808G01DBVR (SBVS050N) | 2.35 / 1.74 / 1.25 (Mouser) [verify price breaks] | Mouser 16,212 | TPS3808G01DBVT [verify stock] |
+| U116 | SN74LVC1G11DBVR, existing BOM line 30 (qty 9 → 10) | existing | — | existing |
+| U117 | SN74LVC1G74DCUR, existing BOM line 28 (qty 6 → 7) | existing | — | existing |
+| Y110 | ECS-240-8-36-RWN-TR 24 MHz (ECX-2236) | 0.530 / 0.421 / 0.381 (Mouser) | Mouser 1,654; Verical 16,000 | YXC X322524MOB4SI [verify load C] |
+| R117, R118 | 0.5 Ω / 0.2 Ω 0402 sense links | in MISC30 | — | — |
+| MISC30 | ~24 radar passives (decaps, C_T 470 nF, pulls, links) | — / 0.40 / 0.25 [E] | — | — |
+| MISC31 | Laird Eccosorb JCS-Next 1.5 mm -SA, die-cut (ABS-P; EM-ENXL-DS-10052022) | — / 2.00 / 1.00 [E] | price and ordering code by quote | Eccosorb MMI (UL 94 V-1; H-CR3-ABS) |
+| removed | U36 PIR and the option S spacer | — | — | none: no footprint, no fallback |
+
+Signals: **GPIO56 = RADAR_EN** (out, 10 kΩ pull-down); **74HC165 byte 1
+bit 7 = RADAR_WAKE** (via U114, 100 kΩ to GND); companion at I²C 0x52
+via U113. EN_LDO = RADAR_EN ∧ RADAR_ARM ∧ RADAR_LATCH (U116; U115 RESET̅
+= RADAR_ARM with MR̅ = RUN_ON_AC; U117 CLK = RADAR_EN, CLR̅ = BRANCH_ON).
+GPIO57 and bit 5 stay with H-PFBIO. Spare GPIO stays 0.
+
+### 31.2 Cost (bom_totals, variant E, the frozen estimator)
+
+`hardware/power/cr3_radar.py` §8 computes the baseline from
+`hardware/bom/history/bom-v0.8m-r3.csv` (byte copy of the a171309 BOM),
+the patched model, and the live `bom-v0.csv` with the live
+`bom_totals.py` constants (SMT joints E 660 → 850, THT 30 → 27), and
+checks that the three agree (CR3-APPLY-SELFCHECK).
+
+| Qty | Baseline all-in (a171309) | v0.9 all-in | Delta / unit |
+|---|---|---|---|
+| 1 | 1020.86 | **1048.47** | +27.61 |
+| 2 | 603.19 | **617.00** | +13.81 |
+| 10 | 394.03 | **400.24** | +6.21 |
+| 100 | 295.39 | **301.74** | +6.35 |
+
+Absorber sheet scenario (not in the totals): if MISC31 can only be bought
+as a 305 × 305 mm sheet at about $250 [E] per build, the deltas become
++277.61 / +138.81 / +31.21 / +8.85. Models, not quotes; dated snapshots
+are not procurement approval. The XE125 kit (≈ $121, Q-R1) is not in the
+unit cost.
+
+### 31.3 Holds (identical rows in §18.11 and contract §12a)
+
+H-RAD (bench acceptance), H-RAD-REG (FCC/ISED determination and an
+authorised test path before any RF operation of our boards), H-CR3-ISO
+(Q-R10), H-CR3-FS (Q-R11), H-CR3-ABS (Q-R12).
+
+### 31.4 Unverified [verify before layout]
+
+A121 E-plane axis; STM32L431CBU6 boot (AN2606) and memory map for the
+RSS build; Y110 load capacitance; TPS3808 price breaks; U66 fan-out with
+U116; JCS-Next UL file; TPS61094 reverse block (BUF5-R3); PF RC and
+LMR38020 EN-UVLO in the transfer model; IPC bow at the tab.
+
+### 31.5 Handoffs
+
+- hw-mechanical: B17 radar envelope, W1F, ABS-P pocket, `pir_*` CAD
+  parameters and `section_CC_PIR` (mechanical-concept and `mechanical/`
+  are theirs).
+- hw-ux (CR-3 wording change): ux-direction §3.3 "Approach at 1–2 m (far-field, PIR class)" →
+  "≤ 1.5 m, in front only (radar WAKE)".
+- hw-firmware (#5): FW-RADAR-REG/EN/ACF/L5/AVG/WAKE/PRES/CAL/I2C/UPD,
+  FW-COMP, FW-PIR-MIGRATE (CR-3 migration; docs/cr3-radar.md §7).

@@ -3,7 +3,7 @@
 
 Proposal arithmetic for docs/cr3-radar.md (revision 7: review #8 7678333052, RAD4-S6 fixture, doc only; revision 6: review #8 7678268007 findings 1-2; revision 5: review #8 7678173464 findings 1-2; revision 4: review #8 7678063186 findings 1-2; revision 3: review #8
 7677798275 findings 1-2, on top of revision 2:
-review #8 7677305751 findings 1-6 and the Q-R7 radome items of #8 7677380768 / 7677389116). Not applied to the frozen contract v0.8m-r3.
+review #8 7677305751 findings 1-6 and the Q-R7 radome items of #8 7677380768 / 7677389116). Approved (#8 7678378510) and applied as contract v0.9.
 Tags: C = cited (source in the comment), E = estimate (bench on first boards), A = assumption.
 
 Sections:
@@ -15,7 +15,7 @@ Sections:
 6. Radome W1F (flush half-wave window, d1 outside the guideline band): slab reflection, worst-phase loss,
    d1 stack-up with the A121 height tolerance, aperture cone with the E-plane vertical.
 7. Front/back budget for screen wake, with-wall and no-wall limits.
-8. Cost: the frozen estimator (hardware/bom/tools/bom_totals.py) on a patched copy of bom-v0.csv.
+8. Cost: the frozen estimator (hardware/bom/tools/bom_totals.py): a171309 baseline vs the applied v0.9 BOM, with self-checks.
 """
 import cmath
 import csv
@@ -550,12 +550,13 @@ def allin(bt, rows, v, smt_joints, tht_joints):
     return out, n_ext
 
 
-def section8():
-    print("\n## 8. Cost with the frozen estimator (bom_totals.py on a patched copy of bom-v0.csv, variant E)\n")
-    bt = _load_bt()
-    rows = bt.load(os.path.join(HERE, "..", "bom", "bom-v0.csv"))
-    e_smt = bt.SMT_JOINTS_PER_UNIT["e"]
-    base, n0 = allin(bt, rows, "e", e_smt, bt.THT_JOINTS_PER_UNIT)
+BASE_SMT_E = 660       # v0.8m-r3 constants (a171309), the baseline the CR-3 delta is measured from
+BASE_THT = 30
+BASE_CSV = os.path.join(HERE, "..", "bom", "history", "bom-v0.8m-r3.csv")   # byte copy of bom-v0.csv at a171309
+
+
+def patch_baseline(rows):
+    """The CR-3 apply as a transform of the a171309 BOM (the review-approved revision-7 arithmetic)."""
     patched = [dict(r) for r in rows if r["ref"] != "U36"]
     for r in patched:
         if r["mpn"] == "SN74LVC1G11DBVR":
@@ -571,12 +572,40 @@ def section8():
                   "package": pkg, "dnp": "no", "p10_usd": str(p10), "src10": s10, "p100_usd": str(p100),
                   "src100": s100})
         patched.append(r)
-    new, n1 = allin(bt, patched, "e", e_smt + SMT_ADD, bt.THT_JOINTS_PER_UNIT - THT_SUB)
+    return patched
+
+
+def section8():
+    print("\n## 8. Cost with the frozen estimator (bom_totals.py; baseline a171309 vs the applied v0.9 BOM, variant E)\n")
+    bt = _load_bt()
+    base_rows = bt.load(BASE_CSV)
+    live_rows = bt.load(os.path.join(HERE, "..", "bom", "bom-v0.csv"))
+    base, n0 = allin(bt, base_rows, "e", BASE_SMT_E, BASE_THT)
+    model, nm = allin(bt, patch_baseline(base_rows), "e", BASE_SMT_E + SMT_ADD, BASE_THT - THT_SUB)
+    new, n1 = allin(bt, live_rows, "e", bt.SMT_JOINTS_PER_UNIT["e"], bt.THT_JOINTS_PER_UNIT)
+    # apply self-checks: the live BOM and bom_totals.py constants reproduce the approved patched-copy arithmetic
+    live_refs = {r["ref"] for r in live_rows}
+    chk = {
+        "U36 removed from the live BOM": not any(r["ref"] == "U36" or "EKMB" in r["mpn"] for r in live_rows),
+        "all NEW_ROWS refs present in the live BOM": all(x[0] in live_refs for x in NEW_ROWS),
+        "U116 on the SN74LVC1G11 line, U117 on the SN74LVC1G74 line": any("U116" in r["ref"] and r["mpn"] == "SN74LVC1G11DBVR"
+                                                                         for r in live_rows)
+        and any("U117" in r["ref"] and r["mpn"] == "SN74LVC1G74DCUR" for r in live_rows),
+        f"bom_totals.py SMT e = {BASE_SMT_E} + {SMT_ADD}": bt.SMT_JOINTS_PER_UNIT["e"] == BASE_SMT_E + SMT_ADD,
+        f"bom_totals.py THT = {BASE_THT} - {THT_SUB}": bt.THT_JOINTS_PER_UNIT == BASE_THT - THT_SUB,
+        "unique extended parts: live = patched copy": n1 == nm,
+        "all-in: live = patched copy (all quantities, 0.005)": all(abs(new[q] - model[q]) < 0.005 for q in bt.QTYS),
+    }
     print(f"Removed U36 (EKMB1207112, p10 19.34 / p100 12.69); added {len(NEW_ROWS)} rows, U116 into the existing "
-          f"SN74LVC1G11 line and U117 into the SN74LVC1G74 line; SMT joints e {e_smt} -> {e_smt + SMT_ADD}; THT {bt.THT_JOINTS_PER_UNIT} -> "
-          f"{bt.THT_JOINTS_PER_UNIT - THT_SUB}; unique extended parts {n0} -> {n1}. Same code path as bom_totals.py "
-          "(p10 x 1.15 on the 2-board minimum at qty 1/2; p10/p100 x 1.05 at qty 10/100).\n")
-    print("| Qty | Baseline all-in (a171309) | CR-3 all-in | **Delta / unit** | + absorber sheet scenario (E) |\n"
+          f"SN74LVC1G11 line and U117 into the SN74LVC1G74 line; SMT joints e {BASE_SMT_E} -> {BASE_SMT_E + SMT_ADD}; THT "
+          f"{BASE_THT} -> {BASE_THT - THT_SUB}; unique extended parts {n0} -> {n1}. Same code path as bom_totals.py "
+          "(p10 x 1.15 on the 2-board minimum at qty 1/2; p10/p100 x 1.05 at qty 10/100). The baseline is "
+          "`hardware/bom/history/bom-v0.8m-r3.csv` (byte copy of bom-v0.csv at a171309).\n")
+    print("Apply self-checks (live bom-v0.csv and bom_totals.py against the approved patched-copy arithmetic):\n")
+    for k, ok in chk.items():
+        print(f"- {k}: **{'PASS' if ok else 'FAIL'}**")
+    print(f"- CR3-APPLY-SELFCHECK = {'PASS' if all(chk.values()) else 'FAIL'}\n")
+    print("| Qty | Baseline all-in (a171309) | CR-3 all-in (live v0.9 BOM) | **Delta / unit** | + absorber sheet scenario (E) |\n"
           "|---|---|---|---|---|")
     d = {}
     for q in bt.QTYS:
@@ -586,13 +615,12 @@ def section8():
               f"per build) |")
     print("\nThe absorber has no published price; the model line is $2.00 / $1.00 [E] and the sheet scenario adds one "
           "305 x 305 mm sheet per build. Distributor snapshots are not procurement approval.")
-    return base, d
-
+    return base, d, new
 
 def main():
-    print("# cr3_radar.py output (CR-3 radar-only proposal, issue #8, revision 7)\n")
-    print("Generated by `hardware/power/cr3_radar.py`. C = cited, E = estimate, A = assumption. Proposal only; "
-          "the frozen contract v0.8m-r3 is unchanged.\n")
+    print("# cr3_radar.py output (CR-3 radar only, issue #8, revision 7, applied as contract v0.9)\n")
+    print("Generated by `hardware/power/cr3_radar.py`. C = cited, E = estimate, A = assumption. Approved at revision 7 "
+          "(#8 7678378510) and applied as contract v0.9; section 8 measures the delta from the a171309 BOM.\n")
     dark, awake, tab = section1()
     p_pk, tot = section2()
     v_rl, t_slew = section3()
@@ -600,7 +628,7 @@ def main():
     t_min, t_max, t_ack = section5()
     lr, d1, d1n, d1x = section6()
     fb, fbn = section7(lr)
-    base, d = section8()
+    base, d, new = section8()
     print("\n## Summary keys\n")
     print(f"- CR3-DARK-MW = {mw(dark) * 1e3:.2f}")
     print(f"- CR3-AWAKE-MW = {mw(awake) * 1e3:.2f}")
@@ -624,6 +652,7 @@ def main():
     print(f"- CR3-D1-MM = {d1:.2f} ({d1n:.2f}-{d1x:.2f})")
     print(f"- CR3-DELTA = {d[1]:+.2f} / {d[2]:+.2f} / {d[10]:+.2f} / {d[100]:+.2f}")
     print(f"- CR3-BASE = {base[1]:.2f} / {base[2]:.2f} / {base[10]:.2f} / {base[100]:.2f}")
+    print(f"- CR3-ALLIN = {new[1]:.2f} / {new[2]:.2f} / {new[10]:.2f} / {new[100]:.2f}")
 
 
 if __name__ == "__main__":

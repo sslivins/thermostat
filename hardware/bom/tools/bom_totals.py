@@ -55,9 +55,10 @@ HAND_FIT_PREFIXES = ("DS", "ANT")  # bought once per unit, not per assembled boa
 EXT_PART_FEE = 3.0          # per unique extended/global part per order
 EXT_MISC_UNIQUE = 12        # unique extended parts hidden in MISC lines
 SMT_JOINT = 0.0017          # per joint
-SMT_JOINTS_PER_UNIT = {"a": 900, "b": 700, "c": 650, "d": 730, "e": 660}
+# v0.9 (CR-3, issue #8): +190 SMT joints in every variant for the radar rows (variant "all"); E 660 -> 850.
+SMT_JOINTS_PER_UNIT = {"a": 1090, "b": 890, "c": 840, "d": 920, "e": 850}
 THT_JOINT = 0.0173          # hand-solder per joint
-THT_JOINTS_PER_UNIT = 30    # terminal, C_BULK, cell, R_S, PIR
+THT_JOINTS_PER_UNIT = 27    # terminal, C_BULK, cell, R_S (v0.9 CR-3: the 3 PIR leads removed, 30 -> 27)
 ATTRITION = 0.05            # extra parts bought for loss / MOQ rounding
 # maker-direct / non-LCSC parts (Newhaven, Mill-Max, Taoglas, TI): per order
 GLOBAL_SOURCING_ORDER = {1: 35.0, 2: 35.0, 10: 40.0, 100: 60.0}

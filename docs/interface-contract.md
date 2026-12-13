@@ -1,4 +1,31 @@
-# Interface contract v0.8m-draft (board side)
+# Interface contract v0.9-draft (board side)
+
+v0.9-draft (**CR-3: radar in, PIR out**; issue #8, CR-3 revision 7
+approved for application at #8 7678378510; Stefan's decision on #8:
+radar only, the PIR removed with no footprint and no fallback). Record:
+docs/cr3-radar.md (revision 7); parts-selection §31; bench delta
+docs/deltas/bench-plan-v9.0-cr3-radar-delta.md. Major bump.
+
+- **Added:** Acconeer **A121** 60 GHz radar (U110) chip-down on the B17
+  tab, with an **STM32L431CBU6** companion (U111) running Acconeer RSS;
+  1.8 V island (U112 TLV75518P) from VBUCK on the sensed side of R90;
+  I²C buffer U113 TCA9803 (companion at 0x52); RADAR_WAKE level shifter
+  U114 SN74LVC1T45; arming supervisor U115 TPS3808G01 (RADAR_ARM, MR̅ =
+  RUN_ON_AC, t_D 1.24–4.75 s); enable AND U116 (**EN_LDO = RADAR_EN ∧
+  RADAR_ARM ∧ RADAR_LATCH**); enable latch U117 74LVC2G74 (CLK =
+  RADAR_EN, CLR̅ = BRANCH_ON, so a shed keeps the island off until a fresh
+  firmware edge); crystal Y110; sense links R117/R118; back absorber
+  MISC31 (ABS-P). **GPIO56 = RADAR_EN**; **165 byte 1 bit 7 = RADAR_WAKE**.
+- **Removed:** the PIR (was U36), its spacer and option S, PIR_OUT, the
+  B17 lens envelope and exposure rules, the Ø 15.6 opening and P-PIR1.
+- **Touched sections:** §1 tab note; §2 B17 and F8 note; §6 B17, B18,
+  heat sources; §7 front tab row; §8 radar bullet; §10 FX-RAD; §11 radar
+  island row; §11a RADAR_EN and RADAR_WAKE rows; §12 Q-M7, open items,
+  status bits; §12a H-RAD, H-RAD-REG, H-CR3-ISO, H-CR3-FS, H-CR3-ABS.
+- **Not changed:** §11b DU1–DU10, §11c HU1–HU14, every existing
+  threshold, GPIO57 and bit 5 (H-PFBIO), the F6 ±31 rule (the radar
+  takes the +31 position). Earlier changelog entries that mention the
+  PIR are history.
 
 v0.8m-draft (contract change requests against frozen v0.8l; lead #5
 7665626318; wording and firmware constants only, no electrical change):
@@ -211,7 +238,7 @@ MCU I²C. There is no BT817 (`docs/parts-selection.md` §3.9). **Option D**
 - J2 is now 9 pins, with the body-detect loop at the row ends.
 - J1 is the WAGO 2601-3107 (lead ruling).
 - SW1 is a side-actuated switch at the button tab.
-- PIR and ALS are on tabs.
+- PIR and ALS are on tabs (v0.1 history; v0.9 CR-3: the radar replaces the PIR).
 - Antenna is a U.FL flex on the inner left wall.
 - VA is updated with the real panel.
 
@@ -222,7 +249,7 @@ MCU I²C. There is no BT817 (`docs/parts-selection.md` §3.9). **Option D**
 | Assembly | What | Boards |
 |---|---|---|
 | Wall plate | screwed to the wall; carries the field terminal and the plate side of the body contacts | **Plate (terminal) board**, 2-layer FR-4 1.6 mm, 52 × 30 mm |
-| Body | panel, main electronics, cell, sensor tab | **Main board**, 4-layer FR-4 1.6 mm |
+| Body | panel, main electronics, cell, sensor tab, button/ALS tab, radar tab (v0.9) | **Main board**, 4-layer FR-4 1.6 mm |
 
 Only J1 sees field wiring. The plate board is passive: terminal, contact
 pads and the detect bridge, with no polarised components. The power stage
@@ -261,14 +288,14 @@ holds (#3-6, O17, O21, O22); nothing here is a CAD or hardware result.
 | F1 | Outline and slot | 103.6 × 91.6, x ±51.8, y −39.8 … +51.8, plus tabs; EDLC slot 19.5 wide, x +28.25 … +47.75, y −31.0 … +15.0 |
 | B2 (P40) | Sensor tab | 12 wide, x ±6, down to **y −50.3**; sensor centre **(0, −46.05)**; isolation slots both sides of the neck |
 | B3 (P40) | Button tab | 8 wide, centred x −32 (x −36 … −28), down to **y −48.3**; side-actuated switch SW1 and the underside pinhole at **x −32**, actuator −y; **ALS centre x −31** on the front face (v0.8k, F6 ±31 ruled) |
-| B17 | PIR tab | **v0.8k (F6 ±31 ruled):** 12 wide, **x +25 … +37, from the board bottom edge (−39.8) down to y −50.3**; PIR centre **(+31, −46.05)**; outside the sensor chamber (x ≤ +21.2; tab 3.8 mm clear), clear of the lower-right boss keep-out (x ≥ +40.3; tab 3.3 mm, PIR body 3.8 mm clear). Was x +24 … +36 with the PIR at +30 (v0.8b, superseded) |
+| B17 | Radar tab | **v0.9 (CR-3):** 12 wide, **x +25 … +37, from the board bottom edge (−39.8) down to y −50.3** (outline unchanged from v0.8k); **A121 (U110) centre (+31, −45.1 ± 0.1)**, 53° E-plane along y (vertical; axis [verify], parts §31); outside the sensor chamber (x ≤ +21.2; tab 3.8 mm clear), clear of the lower-right boss keep-out (x ≥ +40.3; tab 3.3 mm clear). F6 ±31 rule kept: the radar takes the +31 position (CR-3 replaced the PIR there) |
 | F2 | Holes | Ø2.7 at (±44.3, +36.0) and (±44.3, −35.0), keep-out Ø8 both faces; top-left NPTH, no pad, no copper (plastic pin + left-edge plastic snap); fallback (+24, −35) only if Eaton L > 44.0 mm (O17) |
 | F3 | Front under the panel | panel 77.86 × 81.84 at (0, +3.38); parts ≤ 3.85 mm; J3/J4 at ≈ (0, +23 ± 3); no front parts x ±13, y +42 … +48 |
 | F4 | Front outside the panel | ≤ 8 mm |
 | F5 | Back, general | ≤ 13.5 mm; ≤ 10.5 mm within Ø9 of (0, ±41.65) and (±38, −37); terminal shadow x ±26, y +1 … +31 no parts; wire bay x ±18, y −19 … +1 ≤ 1.5 mm |
 | F6 | BT1 | back face, x −50 … −20, y −20 … −7.5, Ø12.5 along x, flat on the board, **z 5.1 … 17.6** (v0.8b, adopted by mechanical v1.3); **1 mm plate pocket; plate rib at x ≈ −19**; **no heat source in x −51.8 … −10, y −30 … +2.5 on either face** |
 | F7 | EDLC | can x +29 … +47, body y −28 … +14, lead pads ≈ y +17 [est], **can z 3.0 … 21.0, plate pocket 2.0** |
-| F8 | Heat sources | **y ≥ −21.05 and (x ≤ +9 or y ≥ +34)**, plus the F6 zone (single rule; the v0.5 "y ≥ +36" is withdrawn) |
+| F8 | Heat sources | **y ≥ −21.05 and (x ≤ +9 or y ≥ +34)**, plus the F6 zone (single rule; the v0.5 "y ≥ +36" is withdrawn). **v0.9:** the radar island (U111–U116) is in F8; the B17 tab dissipates ≤ 10 mW |
 | F9 | Antenna | flex at x ≈ −52.0, **y +11 … +40, z 3.2 … 11.5** (≤ 8.3 mm high); **no copper, all layers, at x < −35.4 over y 0 … +45, extended to the board top edge (y +51.8) if the flex runs to y +46**; no metal within 17.5 mm |
 | F10 | S31 | back face, x −20 … +0.5, y +33.8 … +51.8, 3.2 ± 0.15; U.FL toward −x at ≈ (−17.6, +49.3); coax zone x −35.4 … −21, y +34 … +51.5, back parts ≤ 5 mm |
 | F11 | R_S + TCO1 | **v0.8b (mechanical v1.3 O24, group +3.5 mm in x):** back top band, R_S body **x +9.5 … +26.5**, **y +37.5 … +47.5** (v0.8f, fallback (C): group −0.5 mm in y), standoff 1.5 (z 6.1 … 16.1), pads ≈ x **+5.5 / +30.5** [est]. **TCO1** (thermal link, ≤ Ø 4 × 13 allocation) alongside on −y, **x +10.5 … +25.5**, y +33.5 … +37.5, z 9.1 … 13.1, in contact, one sleeve over both; TCO1 pads ≈ x **+7.5 / +28.5**, y +35.5. **Combined envelope x +7.5 … +28.5, y +33.0 … +48.0, z 5.6 … 16.6**; ≥ 3 mm air around it. **Plate pocket 2.0 deep at x +6 … +30, y +36.5 … +49.** No rib, boss or snap in x +4.5 … +31.5, y +30.0 … +52.8 (mechanical v1.5; no-rib band y +30.0 … +33.0); R_S shield per §6 |
@@ -386,13 +413,17 @@ falls back to D, only these items change:
 |---|---|---|---|
 | Sensor tab B2 | 12 mm wide, x ±6, down to **y −50.3**; sensor centre **(0, −46.05)** (P40) | SHT45-AD1B-R2 | Isolation slots on both sides of the neck. No pours across the neck; minimum traces. **≥ 25 mm from every heat source** (sensor-to-heat, lead ruling). |
 | Button tab B3 | 8 mm wide, centred at x −32 (x −36 … −28), down to **y −48.3** (P40) | SW1 **Alps SKRTLAE010**, side-actuated, actuator facing −y at the tab tip, at **x −32** (second footprint Panasonic EVQP7C01P); ALS on the front face at **x −31** (B18; v0.8k) | SW1 aligned with the Ø 2 mm underside pinhole at x −32 (unchanged) |
-| PIR tab B17 | 12 mm wide, **x +25 … +37, down to y −50.3**; **PIR centre (+31, −46.05)** (v0.8k: F6 ±31 ruled, the only baseline; mirrors the ALS at x −31; no routing or clearance conflict, parts §29.3; was x +24 … +36, centre +30, mechanical v1.3, superseded) | Panasonic **EKMB1207112** (black lens, WL low-profile type, 5 m, 2 µA, digital; v0.8j, lead #4 re-selection, parts §29; was black EKMB1303112K, v0.8i, withdrawn: the long-distance lens Ø 20.7 does not fit the 19.4 mm chin band; fallback EKMB1107112, the 1 µA version, same drawing ast-ind-250542 and footprint) on the front face, lens axis +z. Room occupancy and approach wake, 5 m; 90° [distributor listing; unverified]; always on; occupancy sensor (#6) | **Lens envelope (Panasonic 2D DXF ast-ind-250542, read 2026-12-12; heights above the seat = board front face, z 19.2): Ø 11.0 max at the seat; Ø 10.4 shoulder at 5.8 mm; lens Ø 9.3 at 5.8 mm to Ø 9.0 at 9.9 mm; apex 10.9 mm (z 30.1).** **Exposure requirement (v0.8k): E = apex z − outer face plane z around the PIR opening, E ≥ 1.0 mm at worst-case stack-up (Panasonic ast-ind-250527 rev 1.0 Notes 1–2) and E ≤ 3.0 mm (protrusion).** The flat chin (outer z 29.4, inner 28.2) gives 0.7 mm nominal: **fails**. **Operative baseline: option S only (lead ruling, round 14; v0.8l).** A **required** 1.25 ± 0.05 mm insulating TO-5 spacer under the PIR seat (BOM U36 assembly note; spacer MPN at Gate 2b) and a **flat chin**, outer face z 29.4 (inner 28.2, 1.2 mm wall). Option S E nominal 1.95, worst 1.20 … 2.80, with mechanical boss-tip-to-outer-face ±0.3 and PIR apex ±0.3 [assumptions]; **mechanical tolerance limit ≤ ±0.50** (E 1.00 … 3.00 at the limit). **Opening allocation:** lens clearance Ø 9.7 min; ≥ Ø 15.6 at the chin face for an unclipped ±45° ray from the lens base edge (shoulder at z 26.25) [geometric rule, not a Panasonic field claim], inside the 19.4 mm band. **Option M is non-operative** (record only: local face step to z 28.25, no spacer; Option M E nominal 1.85, worst 1.15 … 2.85; parts §30). Leads Ø 0.45, 5.5 mm below the seat; holes 3 × Ø 0.65 (+0.1/0) on P.C.D. Ø 5.08. Pattern, pin order **[unverified]** |
-| ALS B18 | **centre x −31** on the B3 front face (v0.8k, F6 ±31 ruled), y −46.05 target (mirror of the PIR), final y at layout within −46.05 … −43.0 if SW1 needs the tip; **Ø 3 mm chin window centred on the ALS (x −31, same y)**, independent of the SW1 pinhole at x −32 | TI OPT3001DNPR (VEML7700 second footprint, DNP) | outside the panel footprint |
+| Radar tab B17 (v0.9, CR-3) | 12 mm wide, **x +25 … +37, down to y −50.3**; **A121 centre (+31, −45.1 ± 0.1)**, 53° E-plane vertical (F6 ±31: mirrors the ALS at x −31) | Acconeer **A121-001-T&R** (U110; 60 GHz pulsed coherent radar, 5.5 × 5.2 mm fcCSP) on the front face; crystal Y110 and decaps on the back face; R118 0.2 Ω tab-supply sense link. Outputs: presence/home-away (any detection, maximum sensitivity) and screen wake (in front only, ≤ 1.5 m) (docs/cr3-radar.md §3) | **Heights:** A121 seated **0.771–0.899 mm** above the board front face (z 19.2); **tab-back parts ≤ 0.6 mm**. Solid top-layer ground under the A121 with no thermal reliefs; ground on every layer under and around it. **Radome W1F** (lead ruling Q-R7, provisional on P-RAD1): flush half-wave window **t 1.48 mm**, outer face z 29.4, inner face z 27.92; **d1 7.90 mm (7.34–8.43)**; L_R ≤ 4.9 dB two-way worst; clear aperture ≥ 15.5 (x) × 13.3 (y) mm centred on (+31, −45.1); no paint, metallic pigment, label, IMD or texture in the aperture; no marking or logo within Ø 18 mm round (+31, −45.1). **ABS-P** (MISC31, Laird Eccosorb JCS-Next 1.5 mm -SA) in the ≤ 2.0 mm plate pocket behind the chin; no back-plate openings behind the chin; ABS-T optional (≤ 3.0 mm on the tab back, insulated face). **Tab ≤ 10 mW** (P-RAD3 via R118, TH-RAD). Holds H-RAD, H-RAD-REG, H-CR3-ISO, H-CR3-ABS (§12a) |
+| ALS B18 | **centre x −31** on the B3 front face (v0.8k, F6 ±31 ruled), y −46.05 target (mirror of the radar tab; the radar centre is y −45.1), final y at layout within −46.05 … −43.0 if SW1 needs the tip; **Ø 3 mm chin window centred on the ALS (x −31, same y)**, independent of the SW1 pinhole at x −32 | TI OPT3001DNPR (VEML7700 second footprint, DNP) | outside the panel footprint |
 
 Heat sources to keep ≥ 25 mm from the sensor: the S31 module,
 LMR38020 + inductor, the four TPSI3050, R_S, the TPS61169 and the
 TPS61094. (D fallback: also the BT817.) **v0.4-draft:** also the BQ25173
-UI charger (≤ 0.40 W) and the throttle FET Q90 (≤ 0.21 W).
+UI charger (≤ 0.40 W) and the throttle FET Q90 (≤ 0.21 W). **v0.9
+(CR-3):** the radar island (U112 LDO, U111 companion MCU, U113–U116) is
+on the main board in the F8 zone (y ≥ −21.05, x ≤ +9); only the A121,
+Y110 and passives are on the B17 tab (≤ 10 mW). The A121 is about 31 mm
+from the SHT45.
 
 **Placement rule (F8, operative):** heat sources sit at **y ≥ −21.05 and
 (x ≤ +9 or y ≥ +34)**, outside the F6 BT1 zone. Proposed [estimate,
@@ -496,6 +527,8 @@ panel front 28.2, total depth 29.4 mm.
 |---|---|---|
 | Front, under the panel (77.86 × 81.84 at (0, +3.38)) (F3) | ≤ **3.85 mm**; **no front parts x ±13, y +42 … +48** | SMT only: J3/J4 at (0, +23 ± 3), LMR38020 + L1 (x +13 … +28, y +35 … +43), TPS61094 + L2, throttle, BQ25173 / TPS61021A / L90, TPS61169 |
 | Front, outside the panel (F4) | ≤ 8 mm | SMT only |
+| Front, B17 radar tab (v0.9, CR-3) | A121 seated 0.771–0.899 mm; W1F inner face z 27.92 above it | U110 A121 only on the front face |
+| Back, B17 radar tab (v0.9, CR-3) | ≤ 0.6 mm (mechanical allows ≤ 1.0) | Y110 (0.6 max), 0402 passives (≤ 0.55); optional ABS-T ≤ 3.0 total |
 | Back, general (F5) | ≤ 13.5 mm; **≤ 10.5 mm within Ø 9 of the box screws (0, ±41.65) and the anchors (±38, −37)** | SMT, TPSI3050 |
 | Back, terminal-board region x ±26, y +1 … +31 | no parts | — |
 | Back, wire bay x ±18, y −19 … +1 | ≤ 1.5 mm, flat only | SMT passives only |
@@ -533,7 +566,16 @@ panel front 28.2, total depth 29.4 mm.
   nominal / 17.5 mm worst case (3D, flex top z ≤ 11.5; mechanical
   §14.7, F9). The RF1 bench check measures it; if it fails, move the
   flex to the top wall.
-
+- **v0.9 (CR-3): A121 60 GHz radar (U110)** on the B17 tab, an
+  intentional radiator (57–64 GHz). Acconeer's FCC ID 2AQ6KA1201 /
+  IC 24388-A121 is a limited modular grant for Acconeer's tested
+  configuration and **does not cover our chip-down boards**; the XE125
+  kit is a separately authorised product. **No RF operation of our boards
+  until H-RAD-REG closes** (§12a): a qualified FCC/ISED determination
+  including co-location with the S31's Wi-Fi, BLE and 802.15.4, and an
+  authorised test path. FW-RADAR-REG compiles RADAR_EN out until then
+  (radar-absent behaviour). The companion and its 24 MHz crystal add to
+  the Part 15B / ICES-003 scan (docs/cr3-radar.md §6).
 ## 9. User access and service
 
 | Item | Board side | Enclosure side (hw-mechanical) |
@@ -558,6 +600,7 @@ panel front 28.2, total depth 29.4 mm.
 | FX-BUF (v0.4-draft, #6) | V_BR, UI store +, R90 Kelvin pair, INA186 out, Q90 D/S link pad, BUF_LOW, U95 (charge enable) out |
 | FX-PFB (v0.7-draft) | **TP_PFB** (TLV7011 out), **TP_PFBQ** (LVC1G123 **Q = PFB_OK**), ¬PFB_OK (U99 out), RUN_ON_AC (AND3 out), PFB sense node (1/16), one-shot R_T/C_T node, HOLD_TRIP start (diode-OR) |
 | FX-RS (v0.7-draft, new) | R_S Kelvin pair (both ends, AC side), replica filter output (filtered R_S power), trip comparator output, latch Q, SCR gate (Q95), aux gate supply, C_bulk + / − at the SCR, F1 both ends; a gate-disable link for P-FUSE/P-RS |
+| FX-RAD (v0.9, CR-3) | R117 Kelvin pair (island input), R118 Kelvin pair (tab supply), island 1.8 V, RADAR_EN, U117 Q (RADAR_LATCH), RADAR_ARM (U115 RESET̅), EN_LDO (U116 out), RADAR_WAKE (both sides of U114), companion NRST pad (RAD4-S6 fixture), SWD pads (SWDIO, SWCLK, NRST, GND, 1.8 V) |
 | FX-LL (v0.5-draft) | **TP_VCELL** (cell + at the divider top, ahead of Q_CELL), V_CELL divider tap (ADS7953 CH10), CHG_INH |
 
 **Grounding note:** logic ground is the bridge negative (bench-plan §3.3).
@@ -580,6 +623,7 @@ Every probe must be differential or isolated.
 | **Store isolation invariant (Q-B3)** | **The UI store never feeds the main supply (VBUCK / REST) or the hold-up cell, and the hold-up cell never feeds the UI (V_BR, backlight).** Enforced by topology (parts-selection §17.8 trace): the store C90 connects only to the BQ25173 (charge from V_BR) and the TPS61021A (boost to V_BR). **Q90 + Q90B back-to-back** block V_BR → VBUCK in both directions when off (TPS2553 reverse blocking is not relied on); V_BR max 3.106 V < VBUCK min 3.391 V. On AC fail RUN_ON_AC turns off both U90 and the boost. The hold-up cell sits behind the TPS61094, whose output is V_SYS only, and V_BR is fed only through U90. Schematic review must confirm there is no path in either direction. | lead ruling #6 7636666456 |
 | **Low-line charge inhibit (operative)** | Firmware on ADS7953 CH1 (V_bus), valley = min over each 100 ms. **Enter CHG_INH below 17.0 V for 1 s; exit above 17.4 V for 10 s**; released while the cell state is NOT_READY, except while the screen is awake in a degraded session (L5: held). Hardware SHED at the V_LL band (16.33–16.62 V) sits below and dominates | parts-selection §18.5 |
 | **Cell ready (operative)** | **The operative statement is §11c, rows HU1–HU14.** Summary: V_CELL (CH10) thresholds on true OCV (running 46 mV, admission 30 mV); **READY at ≥ 2.420 V measured on 3 admission samples (CHG_INH ≥ 400 ms, Q_CELL open) plus a valid cross-check; NOT_READY and existing outputs opened below 2.338 V** (true floor 2.292 V); open cell reads ≤ 1.04 V (τ 75 ms); stale > 10 s → NOT_READY; a second MODE = 1 episode before a valid sample opens outputs (FW-CELL-MODE). New outputs only in READY. **BT1 acceptance: C_eff ≥ 7.8 F, R_path ≤ 0.25 Ω at 0 °C after aging** (reserve 30.6 %, Eq. 4 +95 mV at the 2.292 V floor). The 84 mJ pre-MODE UI draw is bulk-only (an objective, not demonstrated; #6-3) | parts-selection §20.3; round4 §4 |
+| **Radar island (v0.9, CR-3)** | A121 + STM32L431 companion on VBUCK (sensed side of R90) via U112 1.8 V LDO. Average **DARK 17.18 mW, AWAKE 2.96 mW**; peak ≤ 88 mA; **REST + peak 1.166 ≤ 1.232 W**; L1–L3 sliding-window cap unchanged with the radar schedule included (first-second **15.01 ≤ 16** VA). **Off paths:** EN_LDO = RADAR_EN ∧ RADAR_ARM ∧ RADAR_LATCH; RADAR_ARM hold-off t_D 1.24–4.75 s after V_SYS recovers (U115, MR = RUN_ON_AC); a shed clears U117; **L5 sessions: radar off** (firmware drops RADAR_EN at **V_RL 1.16 V** on CH13). AC-fail island energy ≤ 7.18 mJ (normal) / ≤ 19.90 mJ (ACS stuck) inside the bulk allowance; rail transfer headroom ≥ 3.49 ms ≥ 1.0 ms. Holds H-RAD, H-CR3-FS | docs/cr3-radar.md §4–§6; parts §31; bench v9.0 delta |
 | Body-detect | loop open → gates off ≤ 0.065 ms; load current zero ≤ 3.19 ms. **Ordering (v0.6-draft):** last detect-pin break leads the first power-pin break by ≥ 3.25 ms at the fastest removal; no break rating credited | parts-selection §14.1, §17.11 |
 | **Fault protection (operative, L4 + O18; round 9)** | PTC1 removed (0 Ω link). **F1 Schurter FST T 0.25 A (0034.3111)**, **R_S Vishay AC05-CS 8.2 Ω**, bridge MBRS2H100. **R_S thermal replica** (true RMS², τ 10 s, passive memory, trip 1.0–1.4 W incl. detector error) in a **self-contained protection domain** (own aux from the crowbar bridge; no board supply or firmware); **ST TS820-600B crowbar ahead of R_S** (node N after F1, ahead of TCO1), floating, own bridge D22–D25, R_CB 0.5 Ω, normally-fire with Q_H hold-off, so F1 clears. **Fired F1 current ≥ 3.55 In half-wave (≤ 10.1 s), ≥ 4.32 In full-wave (≤ 3.1 s)** (round5 §1, optimiser plus firing-threshold-seeded search; the minimum is the knife-edge where the crowbar fires at the line peak, 17.5 VAC, R_th 10.9 Ω, V_FIRE 12 V); the 3.55 In half-wave minimum is the crowbar-diode-open mode, a crowbar failure, so with an R_S fault it is a double fault (round8 §1); the in-scope main-bridge diode short has a search minimum of 3.85 In (band C); peak I_F1 ≤ 44.7 A. **Operative bound = the R_S band envelope over the whole fault range (any R_fault 0–open, 17.5–33 VAC, R_src 0.5–5.7 Ω, R_F1 0–5.2 Ω, V_FIRE 9–12 V, R_S 7.79–8.61 Ω, full / half / no-fire), every crowbar state (healthy fired, commanded-not-fired, failed to fire) and any transition between states (per band; a band change during one fired clearing is covered by the round9 cumulative bound below):** band A (< 2.1 In) **≤ 2.37 W indefinite**; B (2.1–2.75 In) ≤ 4.07 W × 120.1 s, ≤ 489 J; C (2.75–4 In) ≤ 8.61 W × 10.1 s, ≤ 87 J; D (4–10 In) ≤ 53.8 W × 3.1 s, ≤ 167 J; E (≥ 10 In) ≤ 139.8 W × 0.4 s, ≤ 56 J (IEC 60127-2 sheet-3 gates; arcing T_ARC 100 ms [E] added, not credited). Fired residual (R_S in parallel with the fired crowbar until F1 clears): search maxima full-wave fired 49.5 J (round5) and main-bridge diode short 50.4 J (round8); these are search results, the bound is the analytic 87.0 J below (the round-4 45.7 J / 5.97 W figure is withdrawn). Commanded-not-fired is electrically the no-fire path (≤ 9.24 W at 4.36 In, band D). Conducting and prospective fired ≤ 31.0 A rms (44.7 A pk; round5 §1b with R_F1 = 0, which is the prospective value; the 29.5 A figure is withdrawn) / 66 A hard short [E] (F1 breaking capacity: H-RS). SCR and D22–D25 are not claimed to survive a clearing event; short = fail-safe line short, open = half-wave / no-fire rows. Loss of aux/detector fires the crowbar (fail-safe). **Passive TCO1** in series with R_S between node N and R_S (not in the crowbar path), coupled to the R_S body under one sleeve; safe-or-open. **TCO1 safe operating window (every path, incl. a silently failed crowbar): I_r ≥ 2.5 A AC, U_r ≥ 50 VAC, break current ≤ 4.24 A rms at ≤ 33 VAC resistive, I²t ≤ 57 A²s, T_m ≥ 210 °C (round8 §1; 200 °C and 190 °C superseded), Tf ≤ 98 °C (+5 K tolerance), coupling f ≥ 0.90, thermal lag τ_T ≤ 10 s** (round6 §2; the 110 °C fallback and τ_T ≤ 20 s are withdrawn: at Tf 110 °C the lag would have to be ≤ 8.3 s at f 0.90). **Fault-path criterion (lead ruling Q-R6-1, #3 7644626225).** R_S is sacrificial: in fault paths it may exceed its 200 °C operating rating or fail open; pass = PL1–4 inside their limits, no flame or ignition of adjacent materials, and the unit ends safe (outputs off; F1, TCO1 or R_S open); a sacrificial R_S is not itself a pass. The 200 °C rating applies to normal and sub-trip steady states (≤ 1.4 W). **Scope (lead #3 7644865675, clarifies Q-R6-1):** one fault — an R_S/line partial fault with the crowbar healthy, or a crowbar/detector failure alone (benign without an R_S fault; caught by H-RS-ST), or a TCO1 failure alone. **Every crowbar-failed transition combined with an R_S fault is an independent double fault, out of the analytic envelope** from either pre-state (round6 rows 3, 4, 4b, C → D, C → D → E, fired → failed; the reviewer 1.4 W two-segment history, 131.68 °C); exposure limited by H-RS-ST (≤ 24 h); TCO1 stays as defence in depth. With a healthy crowbar a non-firing state is commanded-not-fired (node below V_FIRE), bounded by P_CNF 9.24 W; 4.32 In is the full-wave fired minimum, not a guaranteed firing threshold. **In-scope fired topology (round8 §1):** a main-bridge diode short with the crowbar healthy (asymmetric downstream load, R_f+ and R_f− independent; both polarities still reach the fired crowbar); the crowbar-diode-open half mode is a crowbar failure and, with an R_S fault, a double fault (out of scope). **Analytic residual bound (round8 §1, healthy crowbar commanded):** unlatched |i_RS| = |i_F1| < 1.540 A; latched |i_RS| ≤ 0.4493 A + 0.0642·|i_F1|; so per band E ≤ R_S,max × sup mean(i_RS²) × t_clear: band C (2.75–4 In) 8.61 W × 10.1 s = **87.0 J**, band D 23.63 W × 3.1 s = 73.3 J, band E 139.79 W × 0.4 s = 55.9 J; these per-band products bound fixed-band clearing (band C is reachable in scope: search minimum fired current 3.85 In; 12,960-point search maximum 50.4 J, none above the bound). **Band changes during one fired event (round9 §1, cumulative bound, no band enumeration):** |i_RS| ≤ |i_F1| at every instant, so E_RS ≤ R_S,max × ∫i_F1² dt + arc; while the healthy crowbar holds the event, i_F1 stays above the envelope max(|e| − 12 V, 0)/10.9 Ω (17.5 VAC, V_FIRE 12 V), which is zero near each zero crossing; its RMS over every whole line cycle (any window phase) is 2.773 In, so the **per-cycle floor** is I_rms,k ≥ 2.773 In (round10 §1). The lemma (any passive monotone thermal kernel; pre-heat only lowers it) is applied to the per-cycle RMS history, not to an instantaneous floor: for any per-cycle history above that floor, F1's whole-cycle Σ I_rms,k² T is ≤ its constant-floor value. Cycle averaging rests on (a) the IEC gate being an AC RMS point (the reference already contains zero crossings; lead premise, IEC 60127-1 test-current text to confirm under H-RS) and (c) the F1 element time constant τ ≥ 0.43 s = 26 line cycles ([E]: τ ≥ 0.5 × melting I²t typ 0.238 A²s / (2.1 In)²; no τ is published) ≤ (2.75 In)² × 10 s = 4.727 A²s (IEC 60127-2 sheet 3), × k_F 1.25 (cold ambient, element non-linearity, tolerance) = 5.908 A²s; so **E_RS ≤ 8.61 Ω × 5.908 A²s + 2 × 2 × 16.67 ms × 8.61 Ω × (3.318 A)² + 139.79 W × 0.1 s = 50.9 + 6.3 + 14.0 = 71.2 J** for any band sequence (start and end partial cycles each ≤ one cycle at the peak R_S current max(1.540, 0.4493 + 0.0642 × 44.7) = 3.318 A, ×2; the round-9 64.8 J omitted them and is superseded); the reviewer's 3.1 s band D + 7.0 s band C history (133.52 J) needs ∫i² ≥ 6.409 A²s > 4.727 A²s, so F1 clears first (cannot occur in one event); instantaneous-waveform check with zero crossings (kernels τ 0.43–5 s and two-pole, calibrated so a 2.75 In sine melts at exactly 10 s; random phase, mixed bands, pre-heat): ≤ 0.992 of the lemma bound before k_F (round10 §1). **AC-to-cycle-average calibration (round11 §1; the last O18 analytic round, lead #3 7656848271):** a direct, phase-resolved bound on the instantaneous element response (no cycle averaging) for every kernel in the admitted class: first-order and two-body element models, τ ≥ 0.43 s up to the slowest the FST gates admit, R constant or rising with temperature (R_hot/R_cold ≤ 5.2), each calibrated so a 2.75 In AC sine melts within 10 s at every switching phase and kept only if it meets the FST/IEC gates (2.1 In ≤ 120 s, 4 In 0.15–3 s, 10 In 20–300 ms, 1.5 In no melt). Over every history with i² ≥ the pointwise floor (any band mix, any start and end phase, any pre-heat), the worst ratio of ∫i² at clearing to 4.727 A²s is **r ≤ 1.056** (adjoint comparison bound; fine-resolution bounds of the eight worst kernels ≤ 0.988; no first-order kernel meets the gates). That is 1.0 < r ≤ 1.25, so it is **covered by the carried 87.0 J**: direct **E_RS ≤ 8.61 Ω × 1.25 × 1.056 × 4.727 A²s + 14.0 J = 67.7 J** (covers the whole event, partial cycles included) ≤ 71.2 J ≤ 87.0 J, k_F margin left 1.184; PL1 106.5 °C, T_TCO1 199.1 °C at 0.379. The kernel class and the swept kernel parameters are premises held under H-RS. **Carried residual = 87.0 J** (fixed-band C product, dominates 71.2 J; headroom: PL1 ≤ 118 °C holds up to 2.48 × the lemma Σ I_rms,k² T). Condition: one continuous event with AC present; a line interruption during clearing (sequence of events, Q-R9-1) is in scope as Gate 2b hold **H-RS-PULSE** (lead #3 7645523629: each event ≤ 64.8 J, average R_S power ≤ 2.37 W TCO1-governed, F1 memory only shortens later clearings; TCO1 pulsed lag to be bounded from part data or bench), with the bench P-RS (g) interrupted-clearing pulse train as a release blocker (PL1 ≤ 118 °C, T_TCO1 ≤ 210 °C, unit ends safe). The 68.5 J and 85.6 J figures of round 7 were search results and are withdrawn as bounds. **Joint closed-form bound (round8 §1):** maximum prehistory enthalpy over (a) detector-governed 1.4 W steady, (b1) TCO1-capped 1.60 W steady and (b2) commanded-not-fired to TCO1 opening (any P(t) ≤ 9.24 W, any start, ×1.10 on the rise, plus afterheat; 272.3 J), plus the carried residual 87.0 J × 1.25 = 108.7 J (dominates the round10 per-cycle cumulative 71.2 J × 1.25 = 89.0 J, PL1 107.2 °C, T_TCO1 201.0 °C), adiabatic (no loss to ambient), at 139.79 W for the core. **Conditions of the bound:** PL1/surface-rise ≤ 0.379 with the fallback (C) shield (§6; [E], measured at P-RS (f)); TCO1 coupling 0.90 ≤ f ≤ 0.95; τ_T ≤ 10 s; Tf ≤ 98 °C; R_S network values [E]; P_CNF 9.24 W from round5 §1. **Operative envelope (in scope): T_core ≤ 383 °C, T_S ≤ 219 °C, T_TCO1 ≤ 210 °C, PL1 ≤ 110.6 °C with the fallback (C) shield vs the 118 °C line (margin 7.4 K) and the plastic limit 123 °C (FR-PC HDT(0.45 MPa) ≥ 138 °C − 15 K, lead Q-R7-1; margin 12.4 K); every in-scope row ≤ 118 °C.** Rows at 0.379: (b2) + band C 110.6 °C (worst; T2 + main-bridge diode short), (b2) + band D 107.7 °C (T2), (b2) + band E 103.9 °C, (b2) alone 91.9 °C; the (a) and (b1) rows are lower. For comparison: 122.3 °C at the superseded 0.446 plate, 96.9 °C at 0.30. The detector trip ceiling (1.4 W) is unchanged: it does not govern the commanded-not-fired rows. **Bench release blockers (P-RS (g)):** PL1 > 118 °C on T2 (calc ≤ 107.7 °C) or on T2 + main-bridge diode short (healthy crowbar; calc 110.6 °C); > 115 °C on the round6 row-4 crowbar-held-off check (calc 102.5 °C at 0.379), as ruled. Superseded: the round-7 envelope (T_core 351 °C, T_S 208 °C, T_TCO1 200 °C, PL1 117.6 °C at ratio 0.446), the round-6 envelope (T_core 314 °C, T_S 197 °C, T_TCO1 190 °C, PL1 113 °C vs 115 °C), the round-5 §2b/§2c outputs (T_S 192 °C, T_core 303 °C, T_TCO 162 °C, PL1 104 °C at τ_T ≤ 20 s) and the round-4 staircase peaks. PL4 ≈ 64 °C vs 70 °C. These are model bounds, to be measured at P-RS (f); enclosure grade O28 / Q-E21 (FR-PC, §8) ties before fab. No energized fault test before qualified stop limits. Opening = power loss (safe state, outputs open per PF backup). AC05 short-time capability, F1 thermal memory, V_FIRE max, R_CB and the TCO1 MPN: Gate 2b H-RS | parts-selection §19.1, §20.1, §21.1, §22.1, §23.1, §24.1, §25.1, §26.1; round5 §1; round6 §1–§3; round7 §1; round8 §1; round9 §1; round10 §1 |
 | **PF backup (operative)** | PFB: terminal peak < 8.37 V min for > t_w 30–55 ms → **PFB_OK (LVC1G123 Q) low**. **RUN_ON_AC = AC_OK ∧ PF_OK ∧ PFB_OK** and **v0.8b: HOLD_TRIP charge = MODE = ¬RUN_ON_AC** (every MODE = 1 episode charges the hold timer; a superset of AC_FAIL ∨ ¬PFB_OK; the round-3 "PF-only loss, no timer" text is withdrawn); fail-off on reset, loss, comparator stuck and unpowered parts (**10 kΩ 1 % pull-down on PFB_OK** (v0.9c; the 100 kΩ value is withdrawn), the LVC1G123 Q is high-Z unpowered; pull-up on the U99 output; leakage margins in §11a PFB_OK). MODE = 1 is auto (boost on loss). **Backup bound 1.666 s** of accumulated MODE = 1. **Internal cutoff with terminal AC present** (TCO1 or F1 open): only PF on V_BUS detects it; outputs de-energised in hardware ≤ 1.87 s at 17.5 VAC, ≤ 3.06 s at 33 VAC (0.25 W draw [E]); supervised until PF (round4 §5). Burden 1.03 mA rms. C-open ghost limit (series RC) **15.1 nF at 33 VAC** | parts-selection §18.2, §19.3, §20.1; round4 §5 |
@@ -729,6 +773,8 @@ a no-compare dead band.
 |---|---|---|---|
 | **PFB_OK** | U98 SN74LVC1G123 Q (1 = AC peaks present within t_w; **v0.9c: 10 kΩ 1 % pull-down**, reads 0 when U98 is unpowered) | **U101 SN74LVC1G17** (V_SYS, input on the PFB_OK node) → 1 kΩ → **S31 GPIO with a 22 kΩ pull-down at the pin**, pin a Gate 2b hold (§12a H-PFBIO); internal pulls disabled (FW-PFB-READ) | HAL status bit; second loss source beside the AC cross-check; disagreement > 100 ms → sensing-inconsistency fault (§11c HU12). Node margins (round5 §5, datasheet I_off ± 10 µA, I_I ± 5 µA): U98 unpowered 25 µA → 0.252 V (**+0.548 V** to V_IL 0.8 V); U98 and U101 unpowered 30 µA → 0.303 V (+0.497 V); all unpowered or ramping 40 µA → 0.404 V (+0.396 V); powered, Q drives (V_OL ≤ 0.1 V low; V_OH ≥ 2.4 V high vs V_IH 2.0 V, load 0.37 mA). GPIO side (safe high-Z read): U101 unpowered or open → 15 µA × 23 kΩ = 0.34 V vs S31 V_IL 0.75 V [verify] (+0.41 V) = loss (fail-safe); U101 high → 2.87 V vs V_IH 2.475 V. Misdrive ≤ 3.3 mA through 1 kΩ cannot reach the PFB_OK node. The v0.9b 100 kΩ sizing failed every unpowered state (2.5–4.0 V) and is withdrawn. TP_PFBQ unchanged |
 | **VBR_OK** (v0.9c) | U95 TLV7011 output (V_BR comparator: VBR_OK = 1 at V_BR ≥ 3.22 V rising, 0 below 3.17 V falling) | 1 kΩ → **74HC165 byte 1 bit 6** (polled every 10 ms) | Wake-ready input for FW-L5-WAKE (§11b DU5). No ADC channel used |
+| **RADAR_EN** (v0.9, CR-3) | S31 **GPIO56** output, 10 kΩ pull-down | → U117 CLK and U116 (EN_LDO = RADAR_EN ∧ RADAR_ARM ∧ RADAR_LATCH) | low = island off; FW-RADAR-EN/ACF/L5/REG; a shed clears U117, so only a fresh rising edge re-enables |
+| **RADAR_WAKE** (v0.9, CR-3) | companion (U111) output, 1.8 V | U114 SN74LVC1T45 (1.8 → 3.3 V) → **74HC165 byte 1 bit 7**, 100 kΩ to GND (reads 0 with the island off) | screen-wake request, latched ≥ 40 ms until WAKE_ACK (FW-RADAR-WAKE); ignored while RADAR_EN is low or compiled out |
 | BODY_OK, WDT_RST, ACF_SEEN, LL_SHED, MODE | as before | 74HC165 byte 1 bits 0–4 (§12) | unchanged |
 
 ## 12. Open items
@@ -736,20 +782,14 @@ a no-compare dead band.
 - **Q-M4 / Q-M8:** face size for the ruled panel (4" 101–109 mm). The
   board outline follows.
 - **Q-M5:** closed on paper (18.1 nominal / 17.5 mm worst, §8; RF1
-  measures). **Q-M6:** detect pins break first. **Q-M7:** PIR tab depth
-  given by mechanical v1.3 (B17); the lens protrusion to the face
-  depends on the PIR part (electronics v0.8j: EKMB1207112 apex 10.9 mm
-  above the board front face, Panasonic DXF ast-ind-250542; §6 B17).
-  v0.8k: exposure ≥ 1.0 mm at worst case and ≤ 3.0 mm, parts §30.
-  **v0.8l mechanical handoff (option S, the only operative baseline;
-  lead ruling round 14):** flat chin, outer face z 29.4, 1.2 mm wall, no
-  local face step (option M non-operative); the PIR sits on a required
-  1.25 ± 0.05 mm spacer (apex z 31.35 nominal); opening ≥ Ø 9.7 at the
-  lens and ≥ Ø 15.6 at the chin face (45° taper from the lens shoulder at
-  z 26.25), centred at (+31, −46.05), inside the 19.4 mm band;
-  boss-tip-to-outer-face tolerance ≤ ±0.50 at the PIR. Mechanical-concept
-  B17/B18 (+30 / −32) and the F10 "lens within ±0.5 mm of the face" rule
-  need the matching update (mechanical's file).
+  measures). **Q-M6:** detect pins break first. **Q-M7 (v0.9, CR-3; replaces the
+  PIR depth and option S handoff, removed):** mechanical handoff for the
+  radar: A121 centre (+31, −45.1 ± 0.1), seated 0.771–0.899 mm, tab back
+  ≤ 0.6 mm; W1F flush window t 1.48 (outer z 29.4, inner z 27.92),
+  aperture ≥ 15.5 × 13.3, no marking within Ø 18; ABS-P in the ≤ 2.0 mm
+  plate pocket; no back-plate openings behind the chin (§6 B17).
+  Mechanical-concept B17, F10 and the `pir_*` CAD parameters need the
+  matching update (mechanical's file).
 - **Q-B1 (closed by the slot baseline):** the 60 F store goes through the
   board slot at the current depth; +5 mm depth is the fallback. CH13/CH14
   are assigned in §11a (hw-firmware to confirm, Q-B7).
@@ -763,13 +803,14 @@ a no-compare dead band.
 - **L1–L5 ruled** (lead #3 7639530099, 7639627513 and the option (a)
   first-second ruling); §11 is the operative baseline. L5 under urgent
   TX is ruled and modelled (parts-selection §19.2); P-QB4 confirms.
-- **PIR:** EKMB1207112 (black, low profile) detection pattern and pin order
-  unverified (datasheet PDF not readable; envelope from the DXF). Thin stock
-  (Newark 38); fallback EKMB1107112 has no authorised stock (parts §29).
-  v0.8l: option S is ruled (option M non-operative); the
-  PIR apex tolerance and mechanical's boss-tip-to-face tolerance are
-  assumptions (±0.3 each) until the datasheet and the CAD stack-up give
-  them (parts §30).
+- **Radar (v0.9, CR-3) open items [verify before layout]:** the A121
+  E-plane axis against Acconeer's radiation pattern; the STM32L431CBU6
+  boot path (AN2606) and memory map for the RSS build; the Y110 load
+  capacitance; TPS3808 price breaks; U66 fan-out with U116 added; the
+  JCS-Next UL file (H-CR3-ABS); the TPS61094 reverse block (BUF5-R3).
+  Stefan's open questions Q-R1 (XE125 kit), Q-R2 (companion image and
+  RSS licence), Q-R4 (H-RAD-REG engagement) and Q-R6 (pet wake) don't
+  block the paper application.
 - **Q-E10:** spring-pin length/stroke and break statement.
 - **VA:** the limit is reopened pending transformer ratings (Q-E7
   superseded). Low line: hardware shed and revised guarantee (Q-E22).
@@ -779,8 +820,9 @@ a no-compare dead band.
   confirm.
 - **Status bits (165 byte 1):** bit 0 WDT_RST, bit 1 ACF_SEEN, bit 2
   BODY_OK, bit 3 LL_SHED, bit 4 MODE, **bit 5 RECOVERY_BTN (only when
-  H-PFBIO closes; spare until then), bit 6 VBR_OK (v0.9c, DU5)**, bit 7
-  spare.
+  H-PFBIO closes; spare until then), bit 6 VBR_OK (v0.9c, DU5)**, **bit 7
+  RADAR_WAKE (v0.9, CR-3; via U114, 100 kΩ to GND)**. **GPIO56 =
+  RADAR_EN** (v0.9, CR-3; out, 10 kΩ pull-down).
 
 ## 12a. Gate 2b holds (v0.8-draft)
 
@@ -817,3 +859,8 @@ Other holds (no reviewer clause; a lead clause where one is given):
 | O21 | Taoglas FXP73 drawing dimensions. |
 | O22 | U.FL mirror and mated height. |
 | **H-PFBIO** | PFB_OK MCU input (lead #5 7642559615, Q-FW-49): GPIO assignment. The §14.7 map has 0 spare GPIO. Proposal: move RECOVERY_BTN (GPIO57, non-safety, polled) to 165 byte 1 bit 5 and put PFB_OK on GPIO57 through U101; fallback PFB_OK on 165 bit 5 (polled, no GPIO) only if the lead accepts a non-GPIO read. Close when the S31 pin map names a non-strapping GPIO with no JTAG/USB/LCD function, hw-firmware confirms the HAL bit, and P-PFB (f) passes. **Lead ruling 6 (#3 7642678566): RECOVERY_BTN moves to 165 bit 5 only if recovery is app-level; the ROM BOOT strap (GPIO61, 10 kΩ pull-up, pulled low on the TC2030 header), the TC2030 UART0 programming path and USB Serial-JTAG download (GPIO33/34) stay unchanged, so recovery works with an unhealthy or non-booting app. Also close when P-PFB (g) shows ROM download entry and a reflash from an image whose app fails to boot.** |
+| **H-RAD** | Radar bench acceptance (CR-3, lead #8 7678378510; docs/deltas/bench-plan-v9.0-cr3-radar-delta.md). Close when P-RAD1–P-RAD6, TH-RAD, RAD4-S1…S8, QB4-R1…R3 and BUF5-R1…R4 all pass on the rev A board at their stated limits, with tab power ≤ 10 mW measured at R118 and the BUF5 transfer headroom ≥ 1.0 ms. None of these rows runs before H-RAD-REG closes. |
+| **H-RAD-REG** | FCC/ISED gate for the chip-down A121 (CR-3; docs/cr3-radar.md §6). Before **any** RF operation of our own boards (powered bench, prototype or installed): (1) a qualified FCC/ISED applicability determination by a test lab or regulatory consultant (not an AI review) for the chip-down host, including co-location with the S31 Wi-Fi, BLE and 802.15.4; (2) an authorised test path (FCC Part 5 experimental licence, a lab's authorisation, or host certification, plus the ISED equivalent); (3) a record of what the determination permits and for which hardware revision. The A121 grant (FCC ID 2AQ6KA1201 / IC 24388-A121) and the XE125's do not cover our boards. FW-RADAR-REG keeps RADAR_EN compiled out until this closes. |
+| **H-CR3-ISO** | Front/back wake isolation (Q-R10). Close when P-RAD2 meets the with-wall (27.1 dB) and no-wall (36.9 dB) limits separately with repeatable wake trials, or the lead rules on the fallback (larger window minimum, ABS-T, or accepting wake through an open doorway/glass) from the P-RAD2 data. |
+| **H-CR3-FS** | First-second and short-dropout VA with the radar load (Q-R11). Close when firstsec.py is extended to sub-63 ms dropouts with the radar island schedule and the worst case stays ≤ 16 VA (≤ 17 single fault); the current bound uses the worst modelled return (15.01 / 15.89 VA). |
+| **H-CR3-ABS** | Back absorber ABS-P (Q-R12; MISC31 Laird Eccosorb JCS-Next 1.5 mm -SA). Close when the UL 94 file for JCS-Next is found and shows V-0 at ≤ 1.5 mm with a temperature rating covering the plate pocket, or the lead accepts the fallback (Laird MMI, V-1), and a Laird quote fixes the ordering code and price. |

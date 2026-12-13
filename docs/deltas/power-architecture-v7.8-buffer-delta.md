@@ -17,7 +17,7 @@ basis is `docs/energy-buffer.md` **v0.2**, `docs/parts-selection.md` v0.6
 | B5 | §6 (low line) | **V_LL band, computed: 17.82–18.13 V** (REF3125 ±0.2 %, 0.1 % divider pair, TLV7011 VIO ±8 mV and VHYS 15 mV, SBOS990B), replacing the ±5.8 % allocation. **Throttle foldback** zero at **V_FB0 = 1.02 × V_LL**, full at 1.08 × V_LL, from the same tap. P1(g) after an abrupt sag: 15.04 V, +1.13 V over PF max. |
 | B6 | §7 (hold-up) | No change to the hold-up sequence. On AC fail, RUN_ON_AC disables TPS2553 and the UI boost, so the backlight turns off as before and the UI store can't back-feed VBUCK. |
 | B7 | §9 (heat) | New heat sources: BQ25173 (≤ 0.40 W) and Q90 (≤ 0.21 W). Placement rule (#6 (a)): heat sources at x ≤ +9 or y ≥ +36; the S31 module moves to the back top band. Firmware gets a "UI charging" self-heating term. |
-| B8 | §2.2 (loads) | PIR is Panasonic EKMB1303111K, 6 µA, always on (occupancy); EKMC1603111 (170 µA) is the fallback. Detection angle unverified. |
+| B8 | §2.2 (loads) | PIR is Panasonic EKMB1303111K, 6 µA, always on (occupancy); EKMC1603111 (170 µA) is the fallback. Detection angle unverified. **Superseded by CR-3 (contract v0.9): the PIR is removed; the radar island is on VBUCK (DARK 17.18 mW; docs/cr3-radar.md §4).** |
 | B9 | §2 (budget) | REST is 0.357 W dark, 0.679 W awake and 0.855 W awake with the hold-up recharging (margin +0.274 W at 3.0 VA). |
 | B10 | §2 (supply) | **60 Hz only. 50 Hz is unsupported** (not tested or claimed). |
 | B11 | §2 (budget) | **TX airtime ≤ 5 % at 21 dBm in any window ≥ 200 ms** (firmware limit; the cap set point reserves it). |

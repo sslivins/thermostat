@@ -1,5 +1,7 @@
 # Line-draw cap, UI energy buffer and screen sleep (issue #6, electronics) v0.6
 
+**v0.6d note (CR-3, contract v0.9; issue #8, approved #8 7678378510).** The PIR is removed (no footprint, no fallback). Presence and approach wake come from the Acconeer A121 radar with an STM32L431 companion on a 1.8 V island fed from **VBUCK** (sensed side of R90), **not from the UI store or the hold-up cell**. Island load: **DARK 17.18 mW, AWAKE 2.96 mW**, peak 88 mA / 0.311 W; REST + peak 1.166 ≤ 1.232 W; dark charge headroom 366 → 349 mW (docs/cr3-radar.md §4, cr3_radar.out.md). The radar is off in L5 sessions (CH13 ≤ V_RL 1.16 V), on AC fail and for the first second. PIR text below is history. `hardware/power/buffer.py` keeps its 6 µA PIR term so the v0.2 outputs and their importers stay reproducible; the radar load is budgeted in cr3_radar.py.
+
 **v0.6c note (delta round 7).** parts-selection v0.9e §23.2: DU5 has a
 third, late-ready case. If VBR_OK first reads valid in (110, 150] ms, the
 radio-release timer releases radio at 110 ms (cap 150 ms) regardless of
@@ -110,7 +112,7 @@ supersedes this document wherever they conflict; models in
 | Layout (a)–(e) | Heat sources fit; **the S31 module moves to the back top band**; BT1 lower left fits; the Eaton length tolerance is **unverified**; the NHD LED-bar edge is **unverified**; retention by RTV staking plus body ribs. | §14 |
 | Lithium | **Rejected** (H1/H2). | §6 |
 | Q-B6 | 2.0 VA **closed as infeasible**; 2.5 VA is the feasible floor. | §1 |
-| PIR | EKMB1303111K accepted, EKMC1603111 fallback (→ black-lens EKMB1303112K / EKMC1603112, parts-selection §28, withdrawn → low-profile black EKMB1207112 / EKMB1107112, 2 / 1 µA, parts-selection §29; the 6 µA load row stays as a conservative budget). Panasonic model page verified; **angle still unverified**. | §9 |
+| PIR | EKMB1303111K accepted, EKMC1603111 fallback (→ black-lens EKMB1303112K / EKMC1603112, parts-selection §28, withdrawn → low-profile black EKMB1207112 / EKMB1107112, 2 / 1 µA, parts-selection §29; the 6 µA load row stays as a conservative budget). Panasonic model page verified; **angle still unverified**. | §9 | **Superseded by CR-3 (v0.9): PIR removed; radar, see the v0.6d note.**
 
 Inputs:
 - #6 body: hardware line-draw cap, initial target **≤ 3.0 VA worst case**
@@ -122,7 +124,8 @@ Inputs:
 - Mechanical buffer envelope: #6 comment 7635267197 (P40, depth 29.4 mm,
   back zone 22 × 67 × 13.5 mm).
 - PIR: wide-angle room-coverage occupancy sensor on every unit, always on,
-  own GPIO (#6 comment 7635480078).
+  own GPIO (#6 comment 7635480078). **Superseded by CR-3 (v0.9):** the A121
+  radar on the B17 tab (RADAR_EN on GPIO56, RADAR_WAKE on 165 bit 7).
 - Gate 2a power model: `hardware/power/envelope.py` (unchanged).
 
 ## 1. Summary
@@ -136,7 +139,7 @@ Inputs:
 | Store | **S5: Eaton HV1840-2R7606-R, 60 F 2.7 V, Ø 18 × 42 mm**, through the **board slot** (x 29…47, y −30…+16) into a plate pocket. Meets A at end of life with **+4 J**. Second footprint S4 (Kyocera AVX SCCV40B506SRB 50 F; new only). No lithium (ruling). |
 | Q-W4 (line carries L_min directly) | **Yes at 3.0 VA**: +0.216 W at nominal supply. At steady 17.5 VAC with the buffer empty (Q-B4), see §7.2. |
 | Q-W5 | **Yes** (§2.3): the shed and the low-line inhibit stop charging only; the backlight stays on the store until BUF_LOW. |
-| Q-W6 (PIR) | **Panasonic EKMB1303111K** (accepted), EKMC1603111 fallback (→ black-lens EKMB1303112K / EKMC1603112, parts-selection §28, withdrawn → low-profile black EKMB1207112 / EKMB1107112, 2 / 1 µA, parts-selection §29; the 6 µA load row stays as a conservative budget). Model page verified; detection angle still **unverified** (§9). |
+| Q-W6 (PIR) | **Panasonic EKMB1303111K** (accepted), EKMC1603111 fallback (→ black-lens EKMB1303112K / EKMC1603112, parts-selection §28, withdrawn → low-profile black EKMB1207112 / EKMB1107112, 2 / 1 µA, parts-selection §29; the 6 µA load row stays as a conservative budget). Model page verified; detection angle still **unverified** (§9). | **Superseded by CR-3 (v0.9).**
 | Q-E24 condition 1 at 17.5 VAC | Foldback from the shed tap, V_FB0 = 1.02 × V_LL; computed V_LL band **17.82–18.13 V** (§7). |
 | Q-B4 minimum UI at 17.5 VAC, buffer depleted | **Carried** with the hold-up cell ready (+0.177 W at 5.0 Ω, +0.137 W at 5.7 Ω). **Gap ≤ 0.04 W** while the cell recharges below ready at 5.7 Ω (or at 5.0 Ω with TX at the 5 % limit). Lead/UX decision (§7.2). |
 | Per-unit cost | Option E all-in: **$566.62 at qty 2**, $369.19 at qty 10, $284.09 at qty 100 (§10). |
@@ -277,7 +280,7 @@ rail 2.231 W.
 | Sensors | 0.033 | E |
 | TPSI3050 ×2 | 0.082 | E |
 | Logic | 0.010 | E |
-| PIR EKMB1303111K, 6 µA | 0.000 | B |
+| PIR EKMB1303111K, 6 µA (history; removed by CR-3, radar island on VBUCK: DARK 17.18 mW, see the v0.6d note) | 0.000 | B |
 | Panel asleep + CTP monitor | 0.005 | E (datasheet figure not retrieved) |
 | Buffer quiescent | 0.002 | E |
 | TX average (2 % at 21 dBm) | 0.027 | E |
@@ -458,6 +461,8 @@ U95, so the LED driver runs from the line only. L_min = 21 mA LED
 
 ## 9. Q-W6: PIR
 
+**Superseded by CR-3 (contract v0.9): the PIR is removed; GPIO56 is RADAR_EN. History only.**
+
 | Item | EKMC1603111 (Gate 2a, now fallback) | **EKMB1303111K (accepted)** |
 |---|---|---|
 | Series | EKMC standard | EKMB WL (low current), long distance |
@@ -469,7 +474,7 @@ U95, so the LED driver runs from the line only. L_min = 21 mA LED
 | Stock (findchips 2026-12-11) | LCSC 80 | **Thin**: RS 3 ($23.30), TME 1 ($15.92), Newark 0 (CAD 19.67 @ 50), Sager 0 ($17.64 @ 50) |
 | Status | fallback (ruled) | **accepted** (#6 7636666456) |
 
-- GPIO56, PIR_OUT, interrupt, always on, including dark and screen sleep.
+- (history, removed by CR-3) GPIO56, PIR_OUT, interrupt, always on, including dark and screen sleep.
   hw-firmware to confirm that GPIO56 can wake the S31 from light sleep.
 - Occupancy reports are batched with the HA updates (TX average already
   in REST).
@@ -497,7 +502,7 @@ U95, so the LED driver runs from the line only. L_min = 21 mA LED
 | C90 HV1840-2R7606-R | 6.35 | Richardson RFPD @ 1 |
 | Passives | 0.50 | [E] |
 | **Buffer subtotal** | **≈ 18.8** | |
-| PIR change (EKMB1303111K − EKMC1603111) | +10.1 | TME 15.92 − 5.83 |
+| PIR change (EKMB1303111K − EKMC1603111) | +10.1 | TME 15.92 − 5.83 (history; removed by CR-3) |
 | v0.2: V_CELL divider + 100 nF | +0.10 | [E] (BOM MISC3) |
 | v0.2: RTV staking (C90, BT1) | +0.40 | [E] (BOM MISC8) |
 | v0.2: PTC1 MF-MSMF035/60X (was 050) | 0.00 | [E]; price for 035 not re-checked |
@@ -521,7 +526,7 @@ Model figures, not quotes. Q-B9 (≈ $566 at qty 2 against the accepted
   0.005 W [E]. Datasheet currents were not retrieved.
 - The backlight is off in sleep (BL_EN_out low, boost off). The branch
   then only charges.
-- Wake sources: PIR (GPIO56), touch INT, ALS, and the recovery button.
+- Wake sources (v0.9, CR-3): radar WAKE (165 bit 7, in front ≤ 1.5 m), touch INT, ALS, and the recovery button (the PIR is removed).
   The panel's wake time from sleep-out is the panel datasheet's figure
   (to confirm at schematic) plus the boost start-up.
 

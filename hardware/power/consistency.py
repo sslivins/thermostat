@@ -51,6 +51,7 @@ F = {
     "bench88": "deltas/bench-plan-v8.8-buffer-delta.md",
     "cr3doc": "cr3-radar.md",
     "cr3": "../hardware/power/cr3_radar.out.md",
+    "bench90": "deltas/bench-plan-v9.0-cr3-radar-delta.md",
 }
 
 
@@ -214,7 +215,8 @@ def run_checks(T):
     diff = [first_cell(a) for a, b in zip(c12a, p1811) if a != b]
     check("1b register rows byte-identical", not diff and len(c12a) == len(p1811), f"differing: {diff}")
     keys_c = [first_cell(r) for r in c12a]
-    for must in ["H-RS", "H-RS-ST", "H-RS-PULSE", "H-L5a", "H-L5b", "H-L5c", "H-PFBIO", "O16", "O17", "O19", "O21", "O22"]:
+    for must in ["H-RS", "H-RS-ST", "H-RS-PULSE", "H-L5a", "H-L5b", "H-L5c", "H-PFBIO", "O16", "O17", "O19", "O21", "O22",
+                 "H-RAD", "H-RAD-REG", "H-CR3-ISO", "H-CR3-FS", "H-CR3-ABS"]:
         check(f"1c register contains {must}", any(must in k for k in keys_c))
 
     # 2. DU/HU tables: unique IDs, counts, identical copies
@@ -394,109 +396,93 @@ def run_checks(T):
               and abs(float(mm2.group(2)) - e) < 0.05 and kf == 1.25 and abs(q - 4.727) < 0.001 and r <= 1.25 and e <= 87.0)
     check("6m round-11 arithmetic: R_S,max × k_F × r × Q + arc = E_dir = model value; r ≤ 1.25 and E_dir ≤ carried 87.0 J", ok,
           (m.group(0) if m else "fault-row formula not found") + (f" / model r {mm.group(1)}" if mm else " / model r not found"))
-    # 6n. PIR re-selection (lead #4): live rows name the low-profile EKMB1207112 / EKMB1107112 and the DXF envelope;
-    #     earlier MPNs (white EKMB1303111K / EKMC1603111, black EKMB1303112K / EKMC1603112) only as a record
-    pir = {"contract §6 PIR row": next((l for l in T["contract"] if l.startswith("| PIR tab B17")), ""),
-           "parts §1 PIR row": next((l for l in T["parts"] if l.startswith("| Proximity / occupancy | PIR |")), ""),
-           "parts Q-E4 PIR row": next((l for l in T["parts"] if l.startswith("| EKMB1207112")), ""),
-           "bom U36": next((l for l in T["bom"] if l.split(",")[1:2] == ["U36"]), ""),
-           "bench P-PIR1": next((l for l in T["bench88"] if l.startswith("| P-PIR1 |")), "")}
-    pkeys = {"contract §6 PIR row": ["**EKMB1207112**", "black lens", "EKMB1107112", "ast-ind-250542", "Ø 11.0 max",
-                                     "apex 10.9 mm", "(+31, −46.05)", "ALS at x −31"],
-             "parts §1 PIR row": ["**Panasonic EKMB1207112**", "EKMB1107112", "19.34", "Ø 11.0 × 10.9 mm", "Newark 38"],
-             "parts Q-E4 PIR row": ["EKMB1107112", "Newark 38"],
-             "bom U36": [",Panasonic,EKMB1207112,", "black lens", "EKMB1107112", ",19.34,newark,12.69,newark,",
-                         "max dia 11.0", "apex 10.9 mm", "2 uA"],
-             "bench P-PIR1": ["**EKMB1207112 (black, low profile)**", "behind the enclosure window", "5 m", "6 m"]}
-    for nm, txt in pir.items():
-        miss = [k for k in pkeys[nm] if k not in txt]
-        live = [txt[max(0, m.start() - 30):m.end() + 12]
-                for m in re.finditer(r"EKMB1303111K|EKMC1603111|EKMB1303112K|EKMC1603112", txt)
-                if not re.search(r"was |lens of |datasheet as |→|withdrawn", txt[max(0, m.start() - 30):m.end() + 12])]
-        check(f"6n PIR low-profile MPN and envelope in {nm}", txt and not miss and not live, f"missing {miss}; live withdrawn MPN {live}")
-    p28 = "\n".join(section(T["parts"], r"^## 28\. ", r"^## "))
-    miss = [k for k in ["EKMB1303112K", "EKMC1603112", "$392.25", "$300.60", "$1016.97", "lead #3 7658626938"] if k not in p28]
-    check("6n PIR black-lens record and cost in parts §28", not miss, f"missing {miss}")
-    p29 = "\n".join(section(T["parts"], r"^## 29\. ", r"^## "))
-    miss = [k for k in ["EKMB1207112", "EKMB1107112", "ast-ind-250542", "Ø 11.0", "10.9 mm", "$394.03", "$295.39",
-                        "$1020.86", "Newark (Canada) 38", "F6"] if k not in p29]
-    check("6n PIR re-selection record, envelope, F6 and cost in parts §29", not miss, f"missing {miss}")
-    # envelope agreement: apex and max diameter equal in the contract row, parts §29 table and BOM U36
-    env = {"contract": re.search(r"Ø ([\d.]+) max at the seat.*?apex ([\d.]+) mm", pir["contract §6 PIR row"]),
-           "parts §29": re.search(r"\| Max diameter \| Ø ([\d.]+) .*?\| Apex \| ([\d.]+) mm", p29.replace("\n", " ")),
-           "bom": re.search(r"max dia ([\d.]+) at seat.*?apex ([\d.]+) mm", pir["bom U36"])}
-    vals = {k: (m.groups() if m else None) for k, m in env.items()}
-    check("6n PIR lens envelope (max Ø, apex) identical in contract, parts §29 and BOM",
-          all(vals.values()) and len(set(vals.values())) == 1, str(vals))
-    # 6o. Round 13 (#3 7659126132): F6 ±31 is the only coordinate baseline, and the PIR exposure requirement
-    #     (E ≥ 1.0 mm worst case, ≤ 3.0 mm) with the option M / S stack-up arithmetic
+    # 6n/6o/6p (PIR MPN and envelope, F6 PIR coordinates and exposure, option S) were retired at the CR-3 apply
+    #     (contract v0.9, issue #8 7678378510): the PIR is removed. F6 ±31 stays, with the radar at +31.
+    # 6o'. F6 ±31 coordinates with the A121 radar at +31 (contract v0.9)
     row = lambda key, start: next((l for l in T[key] if l.startswith(start)), "")
     p30 = section(T["parts"], r"^## 30\. ", r"^## ")
-    p30j = "\n".join(p30)
     xy = {"contract F-table B3": (row("contract", "| B3 (P40) | Button tab"), ["**x −32**", "SW1", "pinhole", "**ALS centre x −31**"]),
-          "contract F-table B17": (row("contract", "| B17 | PIR tab"), ["**x +25 … +37", "PIR centre **(+31, −46.05)**"]),
+          "contract F-table B17": (row("contract", "| B17 | Radar tab"), ["**x +25 … +37, from", "**A121 (U110) centre (+31, −45.1 ± 0.1)**"]),
           "contract §6 B3": (row("contract", "| Button tab B3"), ["at **x −32**", "at **x −31**", "pinhole at x −32"]),
-          "contract §6 B17": (pir["contract §6 PIR row"], ["**x +25 … +37, down to y −50.3**", "**PIR centre (+31, −46.05)**"]),
-          "contract §6 B18": (row("contract", "| ALS B18"), ["**centre x −31**", "chin window centred on the ALS (x −31", "pinhole at x −32"]),
-          "parts §30 PIR": (next((l for l in p30 if l.startswith("| PIR U36 centre")), ""), ["| **+31** | −46.05 |", "x +25 … +37"]),
+          "contract §6 B17": (row("contract", "| Radar tab B17"), ["**x +25 … +37, down to y −50.3**", "**A121 centre (+31, −45.1 ± 0.1)**",
+                                                                 "**t 1.48 mm**", "**d1 7.90 mm (7.34–8.43)**", "≥ 15.5 (x) × 13.3 (y) mm",
+                                                                 "Ø 18 mm", "**Tab ≤ 10 mW**", "**0.771–0.899 mm**", "**tab-back parts ≤ 0.6 mm**",
+                                                                 "H-RAD-REG"]),
+          "contract §6 B18": (row("contract", "| ALS B18"), ["**centre x −31**", "chin window centred on the ALS (x −31", "pinhole at x −32",
+                                                             "mirror of the radar tab"]),
           "parts §30 ALS": (next((l for l in p30 if l.startswith("| ALS U-ALS")), ""), ["| **−31** |"]),
           "parts §30 window": (next((l for l in p30 if l.startswith("| ALS chin window")), ""), ["| **−31** |"]),
           "parts §30 SW1": (next((l for l in p30 if l.startswith("| SW1 and the underside pinhole")), ""), ["| **−32** |", "unchanged"]),
           "parts §1 ALS row": (row("parts", "| Ambient light | ALS |"), ["centre x −31"]),
-          "parts §1 PIR row": (pir["parts §1 PIR row"], ["(+31, −46.05)"])}
-    stale_xy = re.compile(r"\+24 … \+36|\(\+30, −46\.05\)|centre \+30\b|ALS[^|]{0,30}x −32\b")
+          "parts §1 radar row": (row("parts", "| Presence / occupancy and approach wake"), ["(+31, −45.1)", "**Acconeer A121-001-T&R**",
+                                                                                          "**ST STM32L431CBU6**"])}
+    stale_xy = re.compile(r"\+24 … \+36|\(\+30, −46\.05\)|centre \+30\b|ALS[^|]{0,30}x −32\b|\(\+31, −46\.05\)")
     for nm, (txt, keys) in xy.items():
         miss = [k for k in keys if k not in txt]
         live = [txt[max(0, m.start() - 40):m.end()] for m in stale_xy.finditer(txt)
-                if not re.search(r"was |superseded", txt[max(0, m.start() - 40):m.end() + 40], re.I)]
-        check(f"6o F6 ±31 coordinates in {nm}", txt and not miss and not live, f"missing {miss}; live old coordinate {live}")
-    # exposure: requirement text, and the option M / S arithmetic recomputed from the §30.2 tolerance table
-    tol = ["| PIR apex above the seat | 10.9 ± 0.3 |", "| Seat float, no spacer | +0 / +0.3 |",
-           "| Seat float on a spacer (pressed during solder) | +0 / +0.1 |", "| Spacer height (option S) | 1.25 ± 0.05 |",
-           "| Tab flatness at the PIR | ± 0.1 |", "| Boss tip to outer face (mechanical) | ± 0.3 |"]
-    miss = [k for k in tol if k not in p30j]
-    check("6o PIR exposure tolerance table in parts §30.2", not miss, f"missing {miss}")
-    apex, tp, fl0, fl1, sp, tsp, tw, tm = 30.1, 0.3, 0.3, 0.1, 1.25, 0.05, 0.1, 0.3
-    calc = {"M": (apex - 28.25, apex - 28.25 - (tp + tw + tm), apex - 28.25 + (tp + fl0 + tw + tm)),
-            "S": (apex + sp - 29.4, apex + sp - 29.4 - (tp + tw + tsp + tm), apex + sp - 29.4 + (tp + fl1 + tw + tsp + tm))}
-    rx = r"Option ([MS]) E nominal (\d+\.\d+), worst (\d+\.\d+) … (\d+\.\d+)"
-    for nm, txt in (("parts §30", p30j), ("contract §6 B17", pir["contract §6 PIR row"])):
-        got = {m[0]: tuple(float(x) for x in m[1:]) for m in re.findall(rx, txt)}
-        ok = (sorted(got) == ["M", "S"] and all(abs(g - c) < 0.006 for k in got for g, c in zip(got[k], calc[k]))
-              and all(g[1] >= 1.0 and g[2] <= 3.0 for g in got.values()))
-        check(f"6o PIR exposure options M / S (worst E within 1.0 … 3.0, arithmetic from the §30.2 table) in {nm}", ok,
-              f"stated {got}; recomputed M {tuple(round(v, 2) for v in calc['M'])}, S {tuple(round(v, 2) for v in calc['S'])}")
-    for nm, txt, keys in (("contract §6 B17", pir["contract §6 PIR row"], ["E ≥ 1.0 mm at worst-case stack-up", "E ≤ 3.0 mm",
-                                                                       "ast-ind-250527", "z 28.25", "1.25 ± 0.05 mm"]),
-                          ("parts §30", p30j, ["**E ≥ 1.0 mm at worst-case stack-up**", "**E ≤ 3.0 mm**", "ast-ind-250527",
-                                               "**z 28.25**", "1.25 ± 0.05 mm"]),
-                          ("bench P-PIR1", pir["bench P-PIR1"], ["**E ≥ 1.0 mm and ≤ 3.0 mm**", "(+31, −46.05)", "x −31"]),
-                          ("bom U36", pir["bom U36"], ["exposure >= 1.0 mm worst case and <= 3.0 mm", "centre (+31 -46.05)"])):
+                if not re.search(r"was |superseded|history", txt[max(0, m.start() - 40):m.end() + 40], re.I)]
+        check(f"6o' F6 ±31 coordinates (radar at +31) in {nm}", txt and not miss and not live, f"missing {miss}; live old coordinate {live}")
+    # 6p'. CR-3 applied (contract v0.9): signals, holds, BOM rows, bench rows, cost, and no live PIR in operative scopes
+    c11a_rows = section(T["contract"], r"^\*\*MCU status inputs", r"^## ")
+    sig = {"contract §11a RADAR_EN": (next((l for l in c11a_rows if l.startswith("| **RADAR_EN** (v0.9, CR-3)")), ""),
+                                      ["S31 **GPIO56** output, 10 kΩ pull-down", "EN_LDO = RADAR_EN ∧ RADAR_ARM ∧ RADAR_LATCH"]),
+           "contract §11a RADAR_WAKE": (next((l for l in c11a_rows if l.startswith("| **RADAR_WAKE** (v0.9, CR-3)")), ""),
+                                        ["U114 SN74LVC1T45", "**74HC165 byte 1 bit 7**", "100 kΩ to GND"]),
+           "contract §12 status bits": (C, ["**bit 7\n  RADAR_WAKE (v0.9, CR-3; via U114, 100 kΩ to GND)**", "**GPIO56 =\n  RADAR_EN**"]),
+           "contract §11 radar row": (row("contract", "| **Radar island (v0.9, CR-3)** |"),
+                                      ["**DARK 17.18 mW, AWAKE 2.96 mW**", "**REST + peak 1.166 ≤ 1.232 W**", "t_D 1.24–4.75 s", "≤ 7.18 mJ",
+                                       "≤ 19.90 mJ", "**V_RL 1.16 V**", "headroom ≥ 3.49 ms", "15.01 ≤ 16", "H-CR3-FS"]),
+           "parts §3.9.3 / §14.7 GPIO56": ("\n".join(l for l in T["parts"] if l.startswith("| 56 / 57 |")),
+                                           ["| 56 / 57 | **RADAR_EN** (v0.9, CR-3) / RECOVERY_BTN | out / in | 10 k down / 10 k up | RADAR_EN",
+                                            "| 56 / 57 | **RADAR_EN** (v0.9, CR-3) / RECOVERY_BTN | out / in | 10 k down / 10 k up | — |"]),
+           "parts §4 D fallback": (row("parts", "| 39 |"), ["**RADAR_EN** (v0.9 D fallback policy", "RADAR_WAKE on a spare 165 bit"])}
+    for nm, (txt, keys) in sig.items():
         miss = [k for k in keys if k not in txt]
-        check(f"6o PIR exposure requirement in {nm}", txt and not miss, f"missing {miss}")
-    # 6p. Round 14 (#3 7659267802, lead ruling): option S (required 1.25 mm PIR spacer, flat chin) is the only
-    #     operative exposure baseline; option M is non-operative. Every live copy carries the S keys and none still
-    #     offers mechanical a choice.
-    hidx = next((i for i, l in enumerate(T["contract"]) if "v0.8l mechanical handoff (option S" in l), None)
-    handoff = "\n".join(T["contract"][hidx:hidx + 10]) if hidx is not None else ""
-    p304 = section(T["parts"], r"^### 30\.4 ", r"^#{2,3} ")
-    banned = re.compile(r"[Mm]echanical chooses|mechanical picks|\bM or S\b|prefers \*\*S|option S adds|Compliant options")
-    for nm, txt, keys in (("contract §6 B17", pir["contract §6 PIR row"], ["**Operative baseline: option S only", "**required** 1.25 ± 0.05 mm",
-                                                                         "**flat chin**, outer face z 29.4", "**Option M is non-operative**",
-                                                                         "≤ ±0.50", "≥ Ø 15.6", "Ø 9.7"]),
-                          ("contract §12 handoff", handoff, ["only operative baseline", "option M non-operative", "z 29.4",
-                                                              "required\n  1.25 ± 0.05 mm spacer", "Ø 15.6", "≤ ±0.50"]),
-                          ("parts §30.2", p30j, ["**Option S (the only operative baseline", "**Option M (non-operative",
-                                                 "Option S is the\nonly operative board and chin baseline"]),
-                          ("parts §30.4", "\n".join(p304), ["**option S only**; option M non-operative", "**required**, 1.25 ± 0.05 mm",
-                                                           "outer face z 29.4", "≥ Ø 15.6 at the chin face", "**≤ ±0.50**"]),
-                          ("bom U36", pir["bom U36"], ["ASSEMBLY: mount on the REQUIRED 1.25 +/-0.05 mm", "option M non-operative",
-                                                      "spacer MPN at Gate 2b"]),
-                          ("bench P-PIR1", pir["bench P-PIR1"], ["with option S (the required 1.25 mm PIR spacer fitted, flat chin",
-                                                                "option M non-operative"])):
-        miss = [k for k in keys if k not in txt]
-        live = banned.findall(txt)
-        check(f"6p option S sole operative baseline in {nm}", txt and not miss and not live, f"missing {miss}; live choice text {live}")
+        check(f"6p' CR-3 signal and limits in {nm}", txt and not miss, f"missing {miss}")
+    check("6p' contract header v0.9 (CR-3 applied)", T["contract"][0].startswith("# Interface contract v0.9-draft")
+          and "**CR-3: radar in, PIR out**" in C and "#8 7678378510" in C)
+    check("6p' parts header v0.9n with §31", T["parts"][0].startswith("# Parts selection v0.9n")
+          and any(l.startswith("## 31. CR-3 radar, applied") for l in T["parts"]))
+    # BOM: radar rows present with MPNs, U116/U117 on the shared lines, no U36 / EKMB / PIR anywhere
+    bom = T["bom"]
+    want = {"U110": "A121-001-T&R", "U111": "STM32L431CBU6", "U112": "TLV75518PDBVR", "U113": "TCA9803DGKR",
+            "U114": "SN74LVC1T45DBVR", "U115": "TPS3808G01DBVR", "Y110": "ECS-240-8-36-RWN-TR", "MISC30": "", "MISC31": "JCS-Next"}
+    miss = [r for r, mpn in want.items() if not any(l.split(",")[1:2] == [r] and mpn in l for l in bom)]
+    shared = (any(l.startswith('30,"U67-U73,U80,U66,U116",10,') for l in bom) and any(l.startswith('28,"U15-U20,U117",7,') for l in bom))
+    live = [l[:60] for l in bom if re.search(r"\bU36\b|EKMB|\bPIR\b", l)]
+    check("6p' BOM radar rows U110–U115, Y110, MISC30/31; U116 on line 30 (qty 10), U117 on line 28 (qty 7); no U36/EKMB/PIR",
+          not miss and shared and not live, f"missing {miss}; shared {shared}; live {live}")
+    # bench v9.0 delta: every radar row, and P-PIR1 superseded in v8.8
+    b90 = "\n".join(T["bench90"])
+    ids = ([f"| P-RAD{i} |" for i in range(1, 7)] + ["| TH-RAD |"] + [f"| RAD4-S{i} " for i in range(1, 9)]
+           + ["| QB4-R1 ", "| **QB4-R2 ", "| QB4-R3 "] + [f"| BUF5-R{i} " for i in range(1, 5)])
+    miss = [k for k in ids if k not in b90]
+    check("6p' bench v9.0 delta carries P-RAD1–6, TH-RAD, RAD4-S1…S8, QB4-R1…R3, BUF5-R1…R4; replaces P-PIR1; H-RAD-REG first",
+          not miss and "These replace **P-PIR1**" in b90 and "before H-RAD-REG closes" in b90, f"missing {miss}")
+    pp = row("bench88", "| P-PIR1 |")
+    check("6p' bench v8.8 P-PIR1 row superseded by CR-3", "**Superseded by CR-3" in pp and "EKMB" not in pp, pp[:80])
+    # cost: parts §31 equals the cr3 out (live BOM through the frozen estimator, self-check PASS)
+    p31 = "\n".join(section(T["parts"], r"^## 31\. ", r"^## "))
+    kv3 = {m.group(1): m.group(2).strip() for m in (re.match(r"- (CR3-[A-Z0-9-]+) = (.*)$", l) for l in T["cr3"]) if m}
+    allin = kv3.get("CR3-ALLIN", "")
+    a = allin.split(" / ")
+    ok = (kv3.get("CR3-APPLY-SELFCHECK") == "PASS" and len(a) == 4
+          and all(f"**{v}**" in p31 for v in a) and kv3.get("CR3-BASE") == "1020.86 / 603.19 / 394.03 / 295.39"
+          and all(f"+{v}" in p31 for v in kv3.get("CR3-DELTA", "x").replace("+", "").split(" / ")))
+    check("6p' parts §31 all-in and delta equal cr3_radar.out.md (live BOM, frozen estimator, CR3-APPLY-SELFCHECK = PASS)", ok,
+          f"ALLIN {allin}; DELTA {kv3.get('CR3-DELTA')}; SELFCHECK {kv3.get('CR3-APPLY-SELFCHECK')}")
+    # no live PIR text in operative scopes (a line marked history / superseded / removed / CR-3 / was is a record)
+    oper = {"contract body": section(T["contract"], r"^## 1\. ", r"(?!x)x"),
+            "parts §1": section(T["parts"], r"^## 1\. ", r"^## "),
+            "parts GPIO maps": [l for l in T["parts"] if l.startswith("| 56 / 57 |") or l.startswith("| 39 |")],
+            "parts §10": section(T["parts"], r"^## 10\. ", r"^## "),
+            "parts §18.11": section(T["parts"], r"^### 18\.11 ", r"^##+ "),
+            "parts §31": section(T["parts"], r"^## 31\. ", r"^## "),
+            "bench v9.0": T["bench90"]}
+    rec = re.compile(r"history|superseded|removed|CR-3|\bwas\b|replaces? \*\*P-PIR1", re.I)
+    for nm, lines in oper.items():
+        live = [l.strip()[:70] for l in lines if re.search(r"\bPIR\b|EKMB|option S\b", l) and not rec.search(l)]
+        check(f"6p' no live PIR / EKMB / option S in {nm}", not live, "; ".join(live[:3]))
     for nm, txt, keys in (("contract §11a", c11a, ["8.37 V min, 8.90 V nom, 9.78 V max", "E_VAC = 0.53 V",
                                                    "7.84–10.31 V", "V_AC_pk = 22 × V_CH0,max + 1.475 V"]),
                           ("contract HU12", hu12, ["7.84–10.31 V", "8.37–9.78 V", "E_VAC 0.53 V"]),
@@ -571,8 +557,8 @@ def run_checks(T):
            "HU14": ["SHED cleared by the DU8 re-arm"]}
     miss = {k: [x for x in v if x not in hu[k]] for k, v in cr2.items() if any(x not in hu[k] for x in v)}
     check("6q CR-2 HU5 validity, HU13 (e) LL_SHED → XC_BLOCKED_INH, HU14 recovery", not miss, f"missing {miss}")
-    check("6q contract header v0.8m with CR-1 and CR-2 changelog",
-          T["contract"][0].startswith("# Interface contract v0.8m") and "**CR-1 (Q-FW-56, DU8):**" in C
+    check("6q contract header v0.9 (from v0.8m) with the CR-1 and CR-2 changelog kept",
+          T["contract"][0].startswith("# Interface contract v0.9") and "**CR-1 (Q-FW-56, DU8):**" in C
           and "**CR-2 (Q-FW-57, Q-FW-59;" in C)
     # 6s. CR-3 radar proposal, revision 4 (issue #8; not applied to the frozen contract): the doc values equal
     #     cr3_radar.out.md; budgets recomputed independently; pin/bit and free ref-des; hardware hold-off; regulatory
@@ -772,12 +758,12 @@ def dup_row(T, key, start):
 def main():
     T = load()
     res = run_checks(T)
-    print("# consistency.py output (Gate 2a delta rounds 5-11, PIR low-profile re-selection, round 13 PIR exposure and F6 ±31, round 14 option S baseline, contract v0.8m CR-1/CR-2, r1 retry scope, r2 backlight deadline, r3 fail-dark status, CR-3 radar proposal)\n")
+    print("# consistency.py output (Gate 2a delta rounds 5-11, contract v0.8m CR-1/CR-2, r1 retry scope, r2 backlight deadline, r3 fail-dark status, CR-3 radar proposal; CR-3 applied as contract v0.9: PIR checks 6n/6o/6p retired, radar checks 6o'/6p' live)\n")
     print("Coverage (honest): exact-copy checks for the Gate 2b register and the DU/HU tables; per-ID semantic "
           "number+unit checks between the contract row, the parts copy and the tagged bench clause (curated required "
           "values plus a bench-subset-of-contract rule with a named allow-list); the DU3 legal set parsed and compared; "
           "envelope (round-8 O18 analytic residual and joint bound, round-10 per-cycle cumulative band-change bound with its arithmetic (incl. the partial-cycle term) tied to the model output, round-11 kernel-class direct bound (worst r, E_dir arithmetic tied to round11.out.md, r ≤ 1.25 and E_dir ≤ 87.0 J), fallback (C) ratio 0.379, FR-PC HDT 138 °C, H-RS-ST), fallback (C) geometry and CH1 numbers matched in the contract, power delta, bench, parts "
-          "§21–§27 and the model outputs; DU5 late-ready and HU12 deadlines including the off-grid resume and the Q-FW-54 missed-poll rule; the PIR MPN in the contract, parts, BOM and bench P-PIR1 rows (withdrawn MPNs only as a record), the lens envelope (max Ø, apex) agreeing across contract, parts §29 and BOM, and the §28/§29 cost; the F6 ±31 coordinates (PIR, ALS, ALS window, SW1/pinhole) in the contract F-table and §6 rows, parts §1 and §30, with no live superseded coordinate; the PIR exposure requirement (E ≥ 1.0 mm worst case, ≤ 3.0 mm) in the contract, parts §30, bench P-PIR1 and BOM, and the option M / S worst-case arithmetic recomputed from the §30.2 tolerance table; CH1 "
+          "§21–§27 and the model outputs; DU5 late-ready and HU12 deadlines including the off-grid resume and the Q-FW-54 missed-poll rule; the F6 ±31 coordinates (A121 radar at +31, −45.1; ALS, ALS window, SW1/pinhole at −31/−32) in the contract F-table and §6 rows, parts §1 and §30, with no live superseded coordinate; CR-3 applied (contract v0.9): RADAR_EN/RADAR_WAKE pin and bit, the §11 radar limits, the §6 B17 radome and height keys, GPIO maps, BOM radar rows and no U36/EKMB/PIR, the bench v9.0 rows, parts §31 cost equal to cr3_radar.out.md (live BOM through the frozen estimator), the five new holds, and no live PIR text in operative scopes; CH1 "
           "arithmetic; withdrawn values as live text. **Not covered:** prose outside these rows and sections, values "
           "written in words, whether any number is physically right (that is the model and the review), and "
           "documents not listed in F. A PASS is not an engineering review.\n")
@@ -835,24 +821,8 @@ def main():
         ("contract fault row direct residual 61.7 J", plant(T, "contract", "| **Fault protection", "+ 14.0 J = 67.7 J", "+ 14.0 J = 61.7 J")),
         ("bench Q-FW-54 14 ms case dropped", plant(T, "bench", "| **P-PFB**", "and in a second run to 14 ms", "")),
         ("parts §27 claims r closes at ≤ 1.0", plant(T, "parts", "per the lead\u0027s direction it is **covered by the carried 87.0 J**", "covered by the carried 87.0 J", "closed at r ≤ 1.0")),
-        ("BOM U36 back to long-distance EKMB1303112K", plant(T, "bom", "45,U36", ",EKMB1207112,", ",EKMB1303112K,")),
-        ("contract PIR row names withdrawn EKMB1303112K live", plant(T, "contract", "| PIR tab B17", "**EKMB1207112**", "**EKMB1303112K**")),
-        ("bench P-PIR1 runs the withdrawn long-distance lens", plant(T, "bench88", "| P-PIR1 |", "**EKMB1207112 (black, low profile)**", "**EKMB1303112K (black lens)**")),
-        ("parts §1 fallback back to EKMC1603112", plant(T, "parts", "| Proximity / occupancy | PIR |", "| Panasonic EKMB1107112 (1 µA version;", "| Panasonic EKMC1603112 (fallback;")),
-        ("parts §28 qty-10 cost left at $390.44", plant(T, "parts", "| qty 10 | **$392.25**", "**$392.25**", "**$390.44**")),
-        ("parts §29 qty-10 cost left at $392.25", plant(T, "parts", "| qty 10 | **$394.03**", "**$394.03**", "**$392.25**")),
-        ("BOM U36 apex 10.2 mm vs contract 10.9 mm", plant(T, "bom", "45,U36", "apex 10.9 mm", "apex 10.2 mm")),
-        ("contract max lens Ø 20.7", plant(T, "contract", "| PIR tab B17", "Ø 11.0 max at the seat", "Ø 20.7 max at the seat")),
-        ("contract §6 PIR centre back at (+30, −46.05)", plant(T, "contract", "| PIR tab B17", "**PIR centre (+31, −46.05)**", "**PIR centre (+30, −46.05)**")),
-        ("contract F-table B17 back at x +24 … +36", plant(T, "contract", "| B17 | PIR tab", "**x +25 … +37, from", "**x +24 … +36, from")),
         ("contract F-table ALS at x −32", plant(T, "contract", "| B3 (P40) | Button tab", "**ALS centre x −31**", "**ALS centre x −32**")),
         ("contract ALS window centred on the pinhole x −32", plant(T, "contract", "| ALS B18", "chin window centred on the ALS (x −31", "chin window centred on the pinhole (x −32")),
-        ("parts §30 PIR tab x +24 … +36", plant(T, "parts", "| PIR U36 centre", "x +25 … +37", "x +24 … +36")),
-        ("contract option S worst E 0.95 mm", plant(T, "contract", "| PIR tab B17", "worst 1.20 … 2.80", "worst 0.95 … 2.80")),
-        ("parts §30.2 mechanical tolerance ±0.2 (results not recomputed)", plant(T, "parts", "| Boss tip to outer face", "| ± 0.3 |", "| ± 0.2 |")),
-        ("bench P-PIR1 exposure pass at 0.5 mm", plant(T, "bench88", "| P-PIR1 |", "**E ≥ 1.0 mm and ≤ 3.0 mm**", "**E ≥ 0.5 mm and ≤ 3.0 mm**")),
-        ("contract B17 operative baseline flipped to option M", plant(T, "contract", "| PIR tab B17", "**Operative baseline: option S only", "**Operative baseline: option M only")),
-        ("BOM U36 spacer back to optional (option S adds)", plant(T, "bom", "45,U36", "ASSEMBLY: mount on the REQUIRED 1.25 +/-0.05 mm insulating TO-5 spacer", "option S adds a 1.25 +/-0.05 mm TO-5 spacer")),
         ("CR-1 re-arm level 16.85 V in contract and parts DU8 (below the cr1 minimum)",
          plant(plant(T, "contract", "| DU8 |", "CC_V_BUS_REARM = 16.90 V", "CC_V_BUS_REARM = 16.85 V"),
                "parts", "| DU8 |", "CC_V_BUS_REARM = 16.90 V", "CC_V_BUS_REARM = 16.85 V")),
@@ -875,6 +845,25 @@ def main():
         ("CR-1 LL_SHED read-back dropped from DU8 (both copies)",
          plant(plant(T, "contract", "| DU8 |", "LL_SHED (74HC165 byte 1 bit 3) is read", "SHED is assumed clear"),
                "parts", "| DU8 |", "LL_SHED (74HC165 byte 1 bit 3) is read", "SHED is assumed clear")),
+        ("CR-3 applied: contract §6 B17 radar centre back at (+31, −46.05)", plant(T, "contract", "| Radar tab B17", "**A121 centre (+31, −45.1 ± 0.1)**", "**A121 centre (+31, −46.05)**")),
+        ("CR-3 applied: contract F-table B17 back at x +24 … +36", plant(T, "contract", "| B17 | Radar tab", "**x +25 … +37, from", "**x +24 … +36, from")),
+        ("CR-3 applied: contract W1F window 1.20 mm", plant(T, "contract", "| Radar tab B17", "**t 1.48 mm**", "**t 1.20 mm**")),
+        ("CR-3 applied: contract §11a RADAR_EN on GPIO57", plant(T, "contract", "| **RADAR_EN** (v0.9, CR-3)", "S31 **GPIO56** output", "S31 **GPIO57** output")),
+        ("CR-3 applied: contract §11a RADAR_WAKE on bit 5", plant(T, "contract", "| **RADAR_WAKE** (v0.9, CR-3)", "**74HC165 byte 1 bit 7**", "**74HC165 byte 1 bit 5**")),
+        ("CR-3 applied: contract §11 radar DARK 15.18 mW", plant(T, "contract", "| **Radar island (v0.9, CR-3)**", "**DARK 17.18 mW, AWAKE 2.96 mW**", "**DARK 15.18 mW, AWAKE 2.96 mW**")),
+        ("CR-3 applied: H-RAD-REG missing from the parts register copy", plant(T, "parts", "| **H-RAD-REG** |", "| **H-RAD-REG** |", "| **H-RADREG** |")),
+        ("CR-3 applied: H-CR3-ABS dropped from both registers",
+         plant(plant(T, "contract", "| **H-CR3-ABS** |", "| **H-CR3-ABS** |", "| **H-ABS** |"), "parts", "| **H-CR3-ABS** |", "| **H-CR3-ABS** |", "| **H-ABS** |")),
+        ("CR-3 applied: parts §14.7 GPIO56 back to PIR_OUT", plant(T, "parts", "| 56 / 57 | **RADAR_EN**", "**RADAR_EN** (v0.9, CR-3) / RECOVERY_BTN | out / in | 10 k down / 10 k up | — |", "PIR_OUT / RECOVERY_BTN | in | — / 10 k up | — |")),
+        ("CR-3 applied: BOM U36 PIR row reinstated", plant(T, "bom", "RD1,U110", "RD1,U110,", "RD1,U36,")),
+        ("CR-3 applied: BOM U111 MPN drift to STM32L431KBU6", plant(T, "bom", "RD2,U111", "STM32L431CBU6", "STM32L431KBU6")),
+        ("CR-3 applied: BOM U116 not on the AND3 line (qty 9)", plant(T, "bom", '30,"U67-U73,U80,U66,U116",10,', '30,"U67-U73,U80,U66,U116",10,', '30,"U67-U73,U80,U66",9,')),
+        ("CR-3 applied: bench v9.0 BUF5-R3 row dropped", plant(T, "bench90", "| BUF5-R3 reverse block", "| BUF5-R3 reverse block", "| BUF5-RX reverse block")),
+        ("CR-3 applied: bench v8.8 P-PIR1 live again", plant(T, "bench88", "| P-PIR1 |", "**Superseded by CR-3 (contract v0.9): the PIR is removed.**", "PIR walk test, EKMB1207112.")),
+        ("CR-3 applied: parts §31 qty-10 all-in 398.24 (out says 400.24)", plant(T, "parts", "| 10 | 394.03 | **400.24**", "**400.24**", "**398.24**")),
+        ("CR-3 applied: cr3 out self-check FAIL", plant(T, "cr3", "- CR3-APPLY-SELFCHECK", "PASS", "FAIL")),
+        ("CR-3 applied: live PIR text in contract §8", plant(T, "contract", "- **v0.9 (CR-3): A121 60 GHz radar (U110)**", "- **v0.9 (CR-3): A121 60 GHz radar (U110)**", "- **PIR wake:")),
+        ("CR-3 applied: contract header back to v0.8m", plant(T, "contract", "# Interface contract v0.9-draft", "v0.9-draft", "v0.8m-draft")),
         ("CR-3 doc DARK power 15.18 mW (out says 17.18)", plant(T, "cr3doc", "| DARK |", "**17.18 mW**", "**15.18 mW**")),
         ("CR-3 radar enable on GPIO57", plant(T, "cr3doc", "| **GPIO56** |", "| **GPIO56** |", "| **GPIO57** |")),
         ("CR-3 PIR fallback reinstated", plant(T, "cr3doc", "| **removed** U36", "**no footprint, no fallback** (EKMB1107112 dropped)", "fallback EKMB1107112 kept")),
@@ -911,7 +900,6 @@ def main():
         ("CR-2 HU5 reverted to valid while Q_CELL stays open (both copies)",
          plant(plant(T, "contract", "| HU5 |", "**Validity (CR-2, v0.8m):** a passed cross-check is taken with Q_CELL closed and stays valid from acquisition, whether Q_CELL then stays closed or opens, until the first expiry case (a)–(d) below; nothing else expires it", "Valid while Q_CELL stays open with no MODE = 1"),
                "parts", "| HU5 |", "**Validity (CR-2, v0.8m):** a passed cross-check is taken with Q_CELL closed and stays valid from acquisition, whether Q_CELL then stays closed or opens, until the first expiry case (a)–(d) below; nothing else expires it", "Valid while Q_CELL stays open with no MODE = 1")),
-        ("bench P-PIR1 lets mechanical pick M or S", plant(T, "bench88", "| P-PIR1 |", "with option S (the required 1.25 mm PIR spacer fitted, flat chin", "with the option M or S that mechanical picks (flat chin")),
     ]
     print("| Control | Checks failing | Caught |\n|---|---|---|")
     ok_all = True

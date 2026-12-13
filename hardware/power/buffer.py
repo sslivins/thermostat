@@ -89,6 +89,9 @@ L = {
  "SENS":   (T["SENS"][0], "E", "Gate 1"),
  "TPSI":   (T["TPSI"][0], "E", "Gate 1"),
  "LOGIC":  (T["LOGIC"][0],"E", "Gate 1"),
+ # v0.9 CR-3: the PIR is removed. This 6 uA term is kept (history) so the v0.2 outputs and the importers
+ # (foldin, rework, round3, round4) stay reproducible; the radar island (VBUCK, DARK 17.18 mW, AWAKE 2.96 mW)
+ # is budgeted in cr3_radar.py section 4 against the operative REST and headroom figures.
  "PIR":    (6e-6*3.3,     "B", "EKMB1303111K 6 uA standby, always on (Panasonic model page, 2026-12-11)"),
  "DARKPN": (0.005,        "E", "panel sleep-in + CTP monitor mode; datasheet figures not retrieved"),
  "BUFIQ":  (3.3*(150e-6+30e-6+2*10e-6+400e-6), "E", "INA186 + OPA388 + 2 x TLV7011 + BQ25173/TPS61021A quiescent, order of magnitude"),

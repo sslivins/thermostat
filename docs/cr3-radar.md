@@ -1,9 +1,11 @@
 # CR-3: radar in v1, PIR removed (change request against contract v0.8m-r3)
 
-Status: **plan_review proposal, revision 7**, issue #8. Base: hw/g2a-parts
-@ a171309 (contract v0.8m-r3, FROZEN). Nothing here is applied to the
-frozen contract, parts record, BOM or bench plan. Section 9 lists every
-place a later apply commit must touch.
+Status: **applied as contract v0.9** (apply commit on hw/cr3-radar;
+revision 7 approved for application at #8 7678378510), issue #8. Base:
+hw/g2a-parts @ a171309 (contract v0.8m-r3). This document is the record
+for the change; the operative text is now in the contract v0.9,
+parts-selection v0.9n §31, bom-v0.csv and the bench v9.0 delta. Section 9
+is the touch list the apply commit followed.
 
 Revision 2 answers the review of revision 1 (6c7124d; #8 7677305751,
 findings 1–6) and the Q-R7 radome plan (mechanical #8 7677380768, lead
