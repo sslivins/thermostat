@@ -172,6 +172,21 @@ def build(doc, v):
     ptools.append(box(doc, "RSPlatePocket", f"{P('rs_pocket_x1')} - {P('rs_pocket_x0')}",
                       f"{P(py1)} - {P(py0)}", f"{P(pt)} + 1", P("rs_pocket_x0"), P(py0),
                       f"{P('plate_t')} - {P(pt)}"))
+    if v["rad_enable"] >= 0.5:
+        # v2.0 ABS-P (contract v0.9 B17, MISC31): L-shaped absorber pocket in the plate face behind the
+        # radar tab; lower full-width band plus an upper part notched round the right anchor screw head
+        az = f"{P('plate_t')} - {P('abs_pocket_t')}"
+        ptools.append(box(doc, "AbsPocketLo", f"{P('abs_x1')} - {P('abs_x0')}", f"{P('abs_y1')} - {P('abs_y0')}",
+                          f"{P('abs_pocket_t')} + 1", P("abs_x0"), P("abs_y0"), az))
+        ptools.append(box(doc, "AbsPocketHi", f"{P('abs_xn')} - {P('abs_x0')}", f"{P('abs_yn')} - {P('abs_y0')}",
+                          f"{P('abs_pocket_t')} + 1", P("abs_x0"), P("abs_y0"), az))
+        a_lo = Part.makeBox(v["abs_x1"] - v["abs_x0"], v["abs_y1"] - v["abs_y0"], v["abs_t"] + v["abs_psa"],
+                            App.Vector(v["abs_x0"], v["abs_y0"], v["plate_t"] - v["abs_pocket_t"]))
+        a_hi = Part.makeBox(v["abs_xn"] - v["abs_x0"], v["abs_yn"] - v["abs_y0"], v["abs_t"] + v["abs_psa"],
+                            App.Vector(v["abs_x0"], v["abs_y0"], v["plate_t"] - v["abs_pocket_t"]))
+        ab = doc.addObject("Part::Feature", "Absorber")
+        ab.Shape = a_lo.fuse(a_hi).removeSplitter()
+        parts["Absorber"] = ab
     plate = cut(doc, "WallPlate", plate_blank, fuse(doc, "PlateTools", ptools))
     parts["WallPlate"] = plate
 
@@ -204,10 +219,10 @@ def build(doc, v):
     mb_btn = box(doc, "MB_buttonTab", P("btntab_w"), f"{P('mb_y0')} - (-{P('inner')}/2 + 4) + 0.01",
                  P("mb_t"), f"{P('btn_x')} - {P('btntab_w')}/2", f"-{P('inner')}/2 + 4", P("z_mb0"))
     mb_parts = [mb_main, mb_tab, mb_btn]
-    if v["pir_enable"] >= 0.5:
-        # B17 PIR tab (v1.9: x +25..+37, down to y -50.3)
-        mb_parts.append(box(doc, "MB_pirTab", P("pir_tab_w"), f"{P('mb_y0')} - {P('pir_tab_y0')} + 0.01",
-                            P("mb_t"), f"{P('pir_tab_x')} - {P('pir_tab_w')}/2", P("pir_tab_y0"), P("z_mb0")))
+    if v["rad_enable"] >= 0.5:
+        # B17 radar tab (v2.0 CR-3, contract v0.9: x +25..+37, down to y -50.3; outline as the v1.9 PIR tab)
+        mb_parts.append(box(doc, "MB_radTab", P("rad_tab_w"), f"{P('mb_y0')} - {P('rad_tab_y0')} + 0.01",
+                            P("mb_t"), f"{P('rad_tab_x')} - {P('rad_tab_w')}/2", P("rad_tab_y0"), P("z_mb0")))
     mb = fuse(doc, "MainBoard", mb_parts)
     holes = [cyl(doc, f"MBHole{i}", "2.2", f"{P('mb_t')} + 2", f"{sx}{P('boss_x')}", P(yy), f"{P('z_mb0')} - 1")
              for i, (sx, yy) in enumerate((("-", "boss_yt"), ("", "boss_yt"), ("-", "boss_yb"), ("", "boss_yb")))]
@@ -289,6 +304,15 @@ def build(doc, v):
                         f"{P('optd_front_pad_t')} + 0.01", f"{P('optd_can_x0')} - 15",
                         f"{P('panel_cy')} + {P('panel_ctp_h')}/2 + {P('pocket_clr')}",
                         f"{P('z_pan1')} - {P('optd_front_pad_t')}"))
+    if v["rad_enable"] >= 0.5:
+        # v2.0 W1F radome: the chin front wall thickened inward locally so the window is rad_win_t thick
+        # with its outer face flush with the chin (z = depth); runs down into the chin floor.
+        # abs() keeps the feature valid if front_t ever exceeds rad_win_t (e.g. the front_t + 1 smoke
+        # test); the W1F thickness rule then fails, as it should.
+        pt_ = f"abs({P('rad_win_t')} - {P('front_t')})"
+        adds.append(box(doc, "RadomePad", f"{P('rad_pad_x1')} - {P('rad_pad_x0')}",
+                        f"{P('rad_pad_y1')} + {P('inner')}/2 + 0.01", f"{pt_} + 0.01",
+                        P("rad_pad_x0"), f"-{P('inner')}/2 - 0.01", f"{P('z_pan1')} - {pt_}"))
     body_solid = fuse(doc, "BodySolid", [shell] + adds)
 
     vt = []
@@ -320,46 +344,27 @@ def build(doc, v):
                       f"{xc} - {P('vent_w')}/2", f"{P('inner')}/2 - 1", "4"))
     # ambient light window (v1.9: D3 at (als_x, als_y), F6 +/-31) and recovery pin hole
     vt.append(cyl(doc, "ALSWindow", P("als_d"), f"{P('front_t')} + 2", P("als_x"),
-                  P("als_y") if v["pir_enable"] >= 0.5 else f"-{P('inner')}/2 + {P('chin_h')}/2",
+                  P("als_y") if v["rad_enable"] >= 0.5 else f"-{P('inner')}/2 + {P('chin_h')}/2",
                   f"{P('z_pan1')} - 1"))
-    if v["pir_enable"] >= 0.5:
-        # v1.9 option S: flat chin at z = depth, 45 deg countersink D pir_cs_d at the face down to
-        # the front-wall inner face (z_pan1); continued 0.5 mm above the face for a clean cut.
-        cs = doc.addObject("Part::Cone", "PIRCountersink")
-        cs.setExpression("Radius1", f"{P('pir_cs_d')}/2 - {P('front_t')}")
-        cs.setExpression("Radius2", f"{P('pir_cs_d')}/2 + 0.5")
-        cs.setExpression("Height", f"{P('front_t')} + 0.5")
-        cs.setExpression(".Placement.Base.x", P("pir_x"))
-        cs.setExpression(".Placement.Base.y", P("pir_y"))
-        cs.setExpression(".Placement.Base.z", P("z_pan1"))
-        vt.append(cs)
-        # PIR part: spacer + seat flange + body to the shoulder + tapered lens + spherical cap
-        zs = P("z_mb1")
-        zp = f"{P('z_mb1')} + {P('pir_spacer')}"
-        pir = [cyl(doc, "PIR_Spacer", P("pir_flange_d"), P("pir_spacer"), P("pir_x"), P("pir_y"), zs),
-               cyl(doc, "PIR_Flange", P("pir_flange_d"), P("pir_flange_h"), P("pir_x"), P("pir_y"), zp),
-               cyl(doc, "PIR_Can", P("pir_sh_d"), P("pir_sh_h"), P("pir_x"), P("pir_y"), zp)]
-        ln = doc.addObject("Part::Cone", "PIR_LensTaper")
-        ln.setExpression("Radius1", f"{P('pir_lens_d0')}/2")
-        ln.setExpression("Radius2", f"{P('pir_lens_d1')}/2")
-        ln.setExpression("Height", f"{P('pir_lens_h1')} - {P('pir_sh_h')}")
-        ln.setExpression(".Placement.Base.x", P("pir_x"))
-        ln.setExpression(".Placement.Base.y", P("pir_y"))
-        ln.setExpression(".Placement.Base.z", f"{zp} + {P('pir_sh_h')}")
-        pir.append(ln)
-        # cap: sphere through the lens top rim (r = d1/2) and the apex; R = (r^2 + h^2) / (2h)
-        sp = doc.addObject("Part::Sphere", "PIR_CapSphere")
-        rr, hh = f"({P('pir_lens_d1')}/2)", f"({P('pir_apex_h')} - {P('pir_lens_h1')})"
-        sp.setExpression("Radius", f"({rr}*{rr} + {hh}*{hh}) / (2*{hh})")
-        sp.setExpression(".Placement.Base.x", P("pir_x"))
-        sp.setExpression(".Placement.Base.y", P("pir_y"))
-        sp.setExpression(".Placement.Base.z", f"{zp} + {P('pir_apex_h')} - ({rr}*{rr} + {hh}*{hh}) / (2*{hh})")
-        capbox = cbox(doc, "PIR_CapBox", P("pir_lens_d1"), P("pir_lens_d1"), f"{hh} + 0.01",
-                      P("pir_x"), P("pir_y"), f"{zp} + {P('pir_lens_h1')} - 0.005")
-        cap = doc.addObject("Part::Common", "PIR_Cap")
-        cap.Base, cap.Tool = sp, capbox
-        pir.append(cap)
-        parts["PIR"] = fuse(doc, "PIR", pir)
+    if v["rad_enable"] >= 0.5:
+        # v2.0 A121 envelope at the nominal seated height, and the beam zone (two-plane frustum from
+        # the package edge at the A121 top to the window inner face; H-plane along x, E-plane along y)
+        hn = (v["rad_h_min"] + v["rad_h_max"]) / 2
+        z0 = v["z_mb1"] + hn
+        zw = v["depth"] - v["rad_win_t"]
+        rd = doc.addObject("Part::Feature", "Radar")
+        rd.Shape = Part.makeBox(v["rad_pkg_x"], v["rad_pkg_y"], hn,
+                                App.Vector(v["rad_x"] - v["rad_pkg_x"] / 2, v["rad_y"] - v["rad_pkg_y"] / 2, v["z_mb1"]))
+        parts["Radar"] = rd
+        a = v["rad_ap_half"]
+        hx = a + (zw - z0) * math.tan(math.radians(v["rad_hpbw_x"] / 2))
+        hy = a + (zw - z0) * math.tan(math.radians(v["rad_hpbw_y"] / 2))
+        cx, cy = v["rad_x"], v["rad_y"]
+        w0 = rect_wire(cx - a, cx + a, cy - a, cy + a, z0)
+        w1 = rect_wire(cx - hx, cx + hx, cy - hy, cy + hy, zw - 0.001)
+        bm = doc.addObject("Part::Feature", "Zone_RadarBeam")
+        bm.Shape = Part.makeLoft([w0, w1], True, True)
+        parts["Zone_RadarBeam"] = bm
     vt.append(cyl(doc, "RecoveryPinHole", P("pinhole_d"), f"{P('body_wall')} + 2", P("btn_x"),
                   f"-{P('face')}/2 - 1", f"{P('z_mb0')} + {P('mb_t')}/2", axis="y"))
     body = cut(doc, "Body", body_solid, fuse(doc, "BodyCuts", vt))
@@ -417,12 +422,12 @@ def apply_id(doc, parts, v):
     hi = v["inner"] / 2
     g = lambda n: doc.getObject(n).Shape  # noqa: E731
     adds = [g(n) for n in ("Boss0", "Boss1", "Boss2", "Boss3", "Baffle", "ChamberWallL", "ChamberWallR",
-                           "ChamberRear", "FrontPadCan") if doc.getObject(n)]
+                           "ChamberRear", "FrontPadCan", "RadomePad") if doc.getObject(n)]
     tool_names = ["TabSlot"] + [f"VentIn{i}" for i in range(6)] + \
                  [f"VentSide{s}{i}" for s in "LR" for i in range(4)] + [f"VentTop{i}" for i in range(10)] + \
                  ["RecoveryPinHole"]
     if k < 3:
-        tool_names += [f"VentChin{i}" for i in range(6)] + ["ALSWindow", "PIRCountersink"]
+        tool_names += [f"VentChin{i}" for i in range(6)] + ["ALSWindow"]
     tools = [g(n) for n in tool_names if doc.getObject(n)]
     extra = {}
 
@@ -464,19 +469,11 @@ def apply_id(doc, parts, v):
         # flush dark light pipe in the ALS window (render part; maker part is electronics')
         extra["ALSPipe"] = Part.makeCylinder(ar - 0.05, 6.0, V(v["als_x"], v["als_y"], d - 6.0))
     else:
-        # D: cover-lens pocket, underside PIR port (render only; the board would change)
+        # D: cover-lens pocket (render only). v2.0: the radar stays behind the chin; a glass cover over
+        # the radar would itself need a half-wave thickness and no ink (not modelled; D is not produced)
         gl = v["id_glass"] / 2
         body = body.cut(rrect_prism(-gl - 0.1, gl + 0.1, -gl - 0.1, gl + 0.1, 3.0, d - v["id_glass_t"], d + 1))
         extra["IDGlass"] = rrect_prism(-gl, gl, -gl, gl, 3.0, d - v["id_glass_t"], d)
-        pz = 12.0
-        port = Part.makeCylinder(5.0, wall + 2, V(v["pir_x"], -h - 1, pz), V(0, 1, 0))
-        body = body.cut(port)
-        # render-only lens: D9 cap 1.0 proud of the underside (same lens as the front PIR)
-        sR = 10.625
-        sph = Part.makeSphere(sR, V(v["pir_x"], -h - 1.0 + sR, pz))
-        capb = Part.makeBox(10.0, 1.0, 10.0, V(v["pir_x"] - 5.0, -h - 1.0, pz - 5.0))
-        extra["PIR_D"] = sph.common(capb).fuse(
-            Part.makeCylinder(4.5, wall + 0.5, V(v["pir_x"], -h, pz), V(0, 1, 0))).removeSplitter()
     body = body.removeSplitter()
     fb = doc.addObject("Part::Feature", "BodyID")
     fb.Shape = body
@@ -488,8 +485,6 @@ def apply_id(doc, parts, v):
         fp = doc.addObject("Part::Feature", "WallPlateID")
         fp.Shape = plate
         parts["WallPlate"] = fp
-    if k == 3 and "PIR" in parts:
-        del parts["PIR"]
     for n, s in extra.items():
         o = doc.addObject("Part::Feature", n)
         o.Shape = s
@@ -509,6 +504,8 @@ ALLOWED = {
     frozenset(("Zone_BackTallL", "MainBoard")),
     frozenset(("Zone_FrontUnderPanel", "MainBoard")),
     frozenset(("ScrewHeads", "WallPlate")),
+    frozenset(("Radar", "MainBoard")), frozenset(("Zone_RadarBeam", "Radar")),
+    frozenset(("Absorber", "WallPlate")),
     frozenset(("RS_Can", "MainBoard")),  # can fence is soldered to the board back face
     # antenna keepout is a volume that may contain the board and plastic, not metal
     frozenset(("Zone_Antenna", "MainBoard")), frozenset(("Zone_Antenna", "Body")),
@@ -598,34 +595,87 @@ def checks(parts, v):
             rule(f"R_S/TCO1 sleeved group to {b} air (mm)", d_, f">= {v['rs_air']}",
                  d_ >= v["rs_air"] - 1e-6, "CAD-check")
 
-    if "PIR" in parts:
-        # v1.9 option S: lens tip proud of the flat chin face (local face z = depth)
-        apex = v["z_mb1"] + v["pir_spacer"] + v["pir_apex_h"]
-        nom = apex - v["depth"]
-        # tight bounds: BoundBox on lofted/B-spline bodies can be loose (B/C read 0.2 high)
-        cad = (parts["PIR"].Shape.optimalBoundingBox(False, False).ZMax
-               - parts["Body"].Shape.optimalBoundingBox(False, False).ZMax)
-        lo = nom - v["pir_ee_lo"] - v["pir_mech_tol"]
-        hi = nom + v["pir_ee_hi"] + v["pir_mech_tol"]
-        rule("PIR lens tip proud of the local face, nominal (mm)", nom, "1.0 .. 3.0",
-             v["pir_expo_min"] <= nom <= v["pir_expo_max"], "calculated")
-        rule("PIR lens tip proud of the face, CAD bbox (mm)", cad, "= nominal",
-             abs(cad - nom) < 0.01, "CAD-check")
-        rule("PIR proud worst-case min (electronics -0.25, mech -pir_mech_tol) (mm)", lo,
-             f">= {v['pir_expo_min']}", lo >= v["pir_expo_min"] - 1e-6, "calculated")
-        rule("PIR proud worst-case max (electronics +0.35, mech +pir_mech_tol) (mm)", hi,
-             f"<= {v['pir_expo_max']}", hi <= v["pir_expo_max"] + 1e-6, "calculated")
-        d_ = parts["PIR"].Shape.distToShape(parts["Body"].Shape)[0]
-        rule("PIR to body clearance (mm)", d_, ">= 0.3", d_ >= 0.3 - 1e-6, "CAD-check")
-        # countersink inside the face: ligament to the bottom outer face at the face plane
-        lig = (v["face"] / 2 + v["pir_y"]) - v["pir_cs_d"] / 2
+    if "Radar" in parts:
+        # v2.0 CR-3 W1F flush radome (contract v0.9 B17, F10)
+        doc_ = parts["Body"].Document
+        hn = (v["rad_h_min"] + v["rad_h_max"]) / 2
+        z0 = v["z_mb1"] + hn
+        col = Part.makeBox(0.2, 0.2, v["depth"] + 2, App.Vector(v["rad_x"] - 0.1, v["rad_y"] - 0.1, -1))
+        cb_ = parts["Body"].Shape.common(col).BoundBox
+        isD = v["id_variant"] >= 2.5  # D: render-only glass pocket over the chin; window not designed (info)
+        rule("W1F window thickness on the radar axis, CAD (mm)" + (" [D: glass pocket, info]" if isD else ""),
+             cb_.ZMax - cb_.ZMin, f"= {v['rad_win_t']} +/- 0.02",
+             isD or abs(cb_.ZMax - cb_.ZMin - v["rad_win_t"]) < 0.02, "CAD-check")
+        rule("W1F outer face flush with the chin, z (mm)" + (" [D: info]" if isD else ""), cb_.ZMax,
+             f"= depth {v['depth']:.2f}", isD or abs(cb_.ZMax - v["depth"]) < 0.02, "CAD-check")
+        d1 = cb_.ZMin - z0
+        rule("d1 A121 top to window inner face, nominal (mm)", d1, f"{v['rad_d1_lo']} .. {v['rad_d1_hi']}",
+             v["rad_d1_lo"] <= d1 <= v["rad_d1_hi"], "CAD-check")
+        tol = v["rad_mech_tol"] + (v["rad_h_max"] - v["rad_h_min"]) / 2 + v["rad_bow"]
+        rule("d1 worst-case min (mech + seat + bow) (mm)", d1 - tol, f">= {v['rad_d1_lo']}",
+             d1 - tol >= v["rad_d1_lo"] - 2e-3, "calculated")
+        rule("d1 worst-case max (mech + seat + bow) (mm)", d1 + tol, f"<= {v['rad_d1_hi']}",
+             d1 + tol <= v["rad_d1_hi"] + 2e-3, "calculated")
+        bb = parts["Zone_RadarBeam"].Shape.BoundBox
+        rule("half-power aperture at the window inner face, x (H-plane) (mm)", bb.XLength,
+             f">= {v['rad_ap_min_x']}", bb.XLength >= v["rad_ap_min_x"] - 1e-3, "CAD-check")
+        rule("half-power aperture at the window inner face, y (E-plane) (mm)", bb.YLength,
+             f">= {v['rad_ap_min_y']}", bb.YLength >= v["rad_ap_min_y"] - 1e-3, "CAD-check")
+        for b in ("Body", "Panel", "MainBoard"):
+            d_ = parts["Zone_RadarBeam"].Shape.distToShape(parts[b].Shape)[0]
+            if b == "MainBoard":
+                rule("beam zone to main board (mm, info: starts on the A121)", d_, "info", True, "CAD-check")
+            else:
+                rule(f"beam zone to {b}, nominal (mm)", d_, "> 0", d_ > 1e-4, "CAD-check")
+        rule("aperture (nominal) to the chin floor inner face (mm)", bb.YMin + v["inner"] / 2, ">= 0.3",
+             bb.YMin + v["inner"] / 2 >= 0.3, "CAD-check")
+        pk = v["panel_cy"] - v["panel_ctp_h"] / 2 - v["pocket_clr"]
+        rule("aperture (nominal) to the panel pocket edge (mm)", pk - bb.YMax, ">= 0.3", pk - bb.YMax >= 0.3, "CAD-check")
+        rule("radome pad edges outside the aperture: x0, x1, y1 margins (mm, min)",
+             min(bb.XMin - v["rad_pad_x0"], v["rad_pad_x1"] - bb.XMax, v["rad_pad_y1"] - bb.YMax), ">= 0.1",
+             min(bb.XMin - v["rad_pad_x0"], v["rad_pad_x1"] - bb.XMax, v["rad_pad_y1"] - bb.YMax) >= 0.1, "CAD-check")
+        hx_hi = v["rad_ap_half"] + (d1 + tol) * math.tan(math.radians(v["rad_hpbw_x"] / 2))
+        hy_hi = v["rad_ap_half"] + (d1 + tol) * math.tan(math.radians(v["rad_hpbw_y"] / 2))
+        rule(f"aperture x at worst-case d1 max (mm, info; y is {2 * hy_hi:.2f})", 2 * hx_hi, "info", True, "calculated")
+        # keep-out: no face opening (vents, ALS) within the rad_keep_d circle
+        kr = v["rad_keep_d"] / 2
+        dm = 1e9
+        for n in [f"VentChin{i}" for i in range(6)] + ["ALSWindow"]:
+            o = doc_.getObject(n)
+            if o is None:
+                continue
+            ob = o.Shape.BoundBox
+            dx = max(ob.XMin - v["rad_x"], 0, v["rad_x"] - ob.XMax)
+            dy = max(ob.YMin - v["rad_y"], 0, v["rad_y"] - ob.YMax)
+            dm = min(dm, math.hypot(dx, dy))
+        rule(f"nearest face opening to the radar axis (mm; keep-out radius {kr})", dm, f">= {kr}", dm >= kr, "CAD-check")
+        # display window bottom edge (incl. the C 45 deg window chamfer at the face) vs the keep-out circle top
+        wb = v["panel_cy"] + v["aa_dy"] - v["window_h"] / 2 - (v["id_win_c"] if 1.5 <= v["id_variant"] < 2.5 else 0)
+        rule("display window edge at the face to the keep-out circle (mm)", wb - (v["rad_y"] + kr), ">= 0.3",
+             wb - (v["rad_y"] + kr) >= 0.3, "calculated")
         if v["id_variant"] >= 1.5:
-            lig -= v["id_front_cb"]
-        rule("PIR countersink to the bottom face edge, ligament at the face (mm)", lig, ">= 0.3",
-             lig >= 0.3 - 1e-6, "calculated")
-        rule("PIR countersink below the window edge (mm)",
-             (v["panel_cy"] + v["aa_dy"] - v["window_h"] / 2) - (v["pir_y"] + v["pir_cs_d"] / 2), ">= 2.0",
-             (v["panel_cy"] + v["aa_dy"] - v["window_h"] / 2) - (v["pir_y"] + v["pir_cs_d"] / 2) >= 2.0, "calculated")
+            hy_o = v["rad_ap_half"] + (v["depth"] - z0) * math.tan(math.radians(v["rad_hpbw_y"] / 2))
+            m = (v["rad_y"] - hy_o) - (-v["face"] / 2 + v["id_front_cb"])
+            rule("C: beam edge at the outer face above the bottom bevel line (mm)", m, ">= 0.5", m >= 0.5, "calculated")
+            hy_w = v["rad_ap_half"] + (v["depth"] - z0 + tol) * math.tan(math.radians(v["rad_hpbw_y"] / 2))
+            m2 = (v["rad_y"] - hy_w) - (-v["face"] / 2 + v["id_front_cb"])
+            rule("C: same at worst-case d1 max (mm)", m2, ">= 0.3", m2 >= 0.3, "calculated")
+        # ABS-P plate pocket
+        fl = v["plate_t"] - v["abs_pocket_t"]
+        rule("ABS-P plate pocket floor (mm)", fl, ">= 1.0", fl >= 1.0 - 1e-6, "calculated")
+        rule("ABS-P absorber + PSA fits the pocket, proud of the plate face (mm, <= 0)",
+             v["abs_t"] + v["abs_psa"] - v["abs_pocket_t"], "<= 0", v["abs_t"] + v["abs_psa"] <= v["abs_pocket_t"] + 1e-6,
+             "calculated")
+        rule("ABS-P pocket to the plate bottom edge (mm)", v["abs_y0"] + v["plate_s"] / 2, ">= 1.0",
+             v["abs_y0"] + v["plate_s"] / 2 >= 1.0, "calculated")
+        for b, lim in (("ScrewHeads", 0.5), ("TerminalBoard", 0.5), ("MainBoard", 1.0)):
+            d_ = parts["Absorber"].Shape.distToShape(parts[b].Shape)[0]
+            rule(f"ABS-P absorber to {b} (mm)", d_, f">= {lim}", d_ >= lim - 1e-6, "CAD-check")
+        ab = parts["Absorber"].Shape.BoundBox
+        cov = ab.XMin <= v["rad_x"] - v["rad_pkg_x"] / 2 - 5 and ab.XMax >= v["rad_x"] + v["rad_pkg_x"] / 2 + 5 \
+            and ab.YMin <= v["rad_y"] - v["rad_pkg_y"] / 2 - 3
+        rule(f"ABS-P covers the A121 footprint + 5 mm in x, + 3 mm below (x {ab.XMin:.1f}..{ab.XMax:.1f}, y {ab.YMin:.1f}..{ab.YMax:.1f}); bbox area mm2",
+             ab.XLength * ab.YLength, "covers", cov, "calculated")
     if v["id_variant"] >= 1.5:
         # F3: variant C edge treatment vs the O31 walls near the can and the plate corners
         rule("C: top-front corner wall normal to the 45 deg chamfer, inner corner to chamfer (mm)",
@@ -803,7 +853,7 @@ def drawings(cand, parts, v, outdir, rev):
     w2 = v["window"] / 2
     s.dim_h(-w2, w2, h + 8, f"window {v['window']:.1f} (active area {v['panel_aa']:.0f})", ext_from=v["panel_cy"] + w2)
     s.dim_v(-h, v["baffle_y1"], h + 10, f"chin {v['baffle_y1'] + h:.1f}", ext_from=h)
-    s.text(0, -h - 4, "chin: sensor-chamber outlet slots; PIR countersink (+31) and ALS window (-31) when modelled", "tn")
+    s.text(0, -h - 4, "chin: sensor-chamber outlet slots; W1F radar window (+31, unmarked, flush) and ALS window (-31) when modelled", "tn")
     files.append(("front", s)); 
 
     # 2. side section A-A at x = 0
@@ -849,25 +899,29 @@ def drawings(cand, parts, v, outdir, rev):
         s.text(v["optd_can_z0"], v["optd_can_y0"] - 4, f"can {v['optd_can_t']} steel, pocket y {v['optd_pocket_y0']}..{v['optd_pocket_y1']}", "tn", anchor="start")
     files.append(("section_BB", s))
 
-    # 2c. v1.9 section C-C through the PIR axis (option S: spacer, flat chin, countersink)
-    if "PIR" in parts:
-        xp = v["pir_x"]
-        s = Svg(f"{cand}: section C-C at x = {xp:.1f} through the PIR (option S)", scale=8.0)
-        for n in ("Body", "MainBoard", "PIR"):
+    # 2c. v2.0 section C-C through the radar axis (W1F flush window, A121, beam, ABS-P)
+    if "Radar" in parts:
+        xp = v["rad_x"]
+        s = Svg(f"{cand}: section C-C at x = {xp:.1f} through the A121 radar (W1F flush window, ABS-P)", scale=6.0)
+        for n in ("Body", "WallPlate", "MainBoard", "Radar"):
             for p in section_polys(parts[n].Shape, "x", xp):
                 s.poly(p, "s")
-        apex = v["z_mb1"] + v["pir_spacer"] + v["pir_apex_h"]
+        for n in ("Zone_RadarBeam", "Absorber"):
+            for p in section_polys(parts[n].Shape, "x", xp):
+                s.poly(p, "z")
+        hn = (v["rad_h_min"] + v["rad_h_max"]) / 2
+        z0 = v["z_mb1"] + hn
+        zw = d - v["rad_win_t"]
         y0 = -h - 3
-        s.poly([(d, y0 - 2), (d, v["pir_y"] + 12)], "e")
-        s.text(d + 0.3, v["pir_y"] + 13, f"face z={d:.1f}", "t", anchor="start")
-        s.dim_h(d, apex, y0, f"{apex - d:.2f} proud", ext_from=v["pir_y"])
-        s.dim_h(v["z_mb1"], v["z_mb1"] + v["pir_spacer"], v["pir_y"] + 9, f"spacer {v['pir_spacer']}")
-        s.text(d + 0.3, v["pir_y"] + v["pir_cs_d"] / 2 + 1, f"countersink dia {v['pir_cs_d']} x 45 deg", "tn", anchor="start")
-        lo = apex - d - v["pir_ee_lo"] - v["pir_mech_tol"]
-        hi = apex - d + v["pir_ee_hi"] + v["pir_mech_tol"]
-        s.text(v["z_mb1"], y0 - 6, f"worst case {lo:.2f} .. {hi:.2f} (limits 1.0 .. 3.0)", "tn", anchor="start")
-        files.append(("section_CC_PIR", s))
-
+        s.poly([(d, y0 - 2), (d, v["rad_y"] + 12)], "e")
+        s.text(d + 0.3, v["rad_y"] + 13, f"face z={d:.1f}", "t", anchor="start")
+        s.dim_h(z0, zw, y0, f"d1 {zw - z0:.2f}", ext_from=v["rad_y"])
+        s.dim_h(zw, d, y0 - 5, f"t {v['rad_win_t']:.2f}", ext_from=v["rad_y"])
+        tol = v["rad_mech_tol"] + (v["rad_h_max"] - v["rad_h_min"]) / 2 + v["rad_bow"]
+        s.text(v["z_mb1"], y0 - 11, f"d1 worst case {zw - z0 - tol:.2f} .. {zw - z0 + tol:.2f} (contract {v['rad_d1_lo']} .. {v['rad_d1_hi']})", "tn", anchor="start")
+        s.text(d + 0.3, v["rad_y"] - 2, "W1F: flush, no paint/labels within dia 18", "tn", anchor="start")
+        s.text(0.5, v["abs_y1"] + 2, "ABS-P in plate pocket", "tn", anchor="start")
+        files.append(("section_CC_RAD", s))
     # 3. wall plate front view with holes, opening, terminal board and Nest overlays
     s = Svg(f"{cand}: wall plate, terminal board and Nest coverage (front)")
     vis, hid = project_edges(parts["WallPlate"].Shape, "front")
@@ -965,13 +1019,13 @@ def export(doc, cand, parts, outdir):
     asm_names = ["WallPlate", "TerminalBoard", "Terminals", "MainBoard", "Cell15F", "Panel", "Body", "RS_Group"]
     if "RS_Can" in parts:
         asm_names.append("RS_Can")
-    for n in ("PIR", "ALSPipe", "IDGlass", "PIR_D"):
+    for n in ("Radar", "Absorber", "ALSPipe", "IDGlass"):
         if n in parts:
             asm_names.append(n)
     # v1.9 render meshes (fine tessellation; consumed by renders/render.py; not committed)
     rdir = os.path.join(outdir, "render")
     os.makedirs(rdir, exist_ok=True)
-    for n in ("Body", "WallPlate", "PIR", "ALSPipe", "IDGlass", "PIR_D"):
+    for n in ("Body", "WallPlate", "ALSPipe", "IDGlass"):
         if n in parts:
             m = MeshPart.meshFromShape(Shape=parts[n].Shape, LinearDeflection=0.01, AngularDeflection=0.05,
                                        Relative=False)

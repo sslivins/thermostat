@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ID mockup renders on builder.mi (concept v1.9, issue #4).
+# ID mockup renders on builder.mi (concept v2.0 radar-only, issues #4 / #8).
 #   BLENDER_DIR=/path/to/blender-4.2.23-linux-x64 CAD_REV=<sha> ./renders/run_renders.sh [job ...]
 #   SKIP_RENDER=1 re-captions existing renders/work/*.png without running Blender.
 # Needs mechanical/out/P40{,_B,_C,_D}/render/*.stl from ./run.sh (CANDIDATES=P40,P40_B,P40_C,P40_D).
@@ -10,11 +10,12 @@ IMAGE=thermostat-render-rt:1
 test -x "$BLENDER_DIR/blender"
 docker image inspect "$IMAGE" >/dev/null 2>&1 || docker build -t "$IMAGE" renders
 REV=${CAD_REV:?set CAD_REV to the CAD commit the meshes were generated from}
+ALL=(A_front34_lit A_front34_dark A_side A_chin B_front34_lit B_chin
+     C_front34_lit C_front34_dark C_side C_chin C_wall_MI C_wall_SP C_wall_SP_evening D_front34_lit)
+# v2.0 (CR-3) re-rendered set; the other tiles on the contact sheet are the v1.9 (PIR) renders
+V20=(C_front34_lit C_front34_dark C_chin C_wall_MI)
 JOBS=("$@")
-if [ ${#JOBS[@]} -eq 0 ]; then
-  JOBS=(A_front34_lit A_front34_dark A_side A_chin B_front34_lit B_chin
-        C_front34_lit C_front34_dark C_side C_chin C_wall_MI C_wall_SP C_wall_SP_evening D_front34_lit)
-fi
+if [ ${#JOBS[@]} -eq 0 ]; then JOBS=("${ALL[@]}"); fi
 mkdir -p renders/work
 RUN=(docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp
      -v "$PWD":/mech -v "$BLENDER_DIR":/opt/blender:ro -w /mech "$IMAGE")
@@ -23,16 +24,16 @@ RUN=(docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp
 
 note() {
   case "$1" in
-    A_*) echo "Variant A: P40 as modelled (sharp edges). PIR EKMB1207112 on a 1.25 mm spacer, Ø15.6 countersink (option S).";;
-    B_*) echo "Variant B: quiet chin (0.3 mm slot/ALS chamfers, flush dark ALS light pipe; PIR +31 / ALS -31).";;
-    C_wall_MI) echo "Variant C at Mercer Island (°F). 109 mm face, 29.4 mm deep; switch plate 69.9 x 114.3 at 1.20 m [est].";;
+    A_*) echo "Variant A: P40 as modelled (sharp edges). Radar-only (CR-3): flush 1.48 mm W1F window at +31, unmarked.";;
+    B_*) echo "Variant B: quiet chin (0.3 mm slot/ALS chamfers, flush dark ALS light pipe at -31; radar W1F window at +31, flush, unmarked).";;
+    C_wall_MI) echo "Variant C at Mercer Island (°F). 109 mm face, 29.4 mm deep; switch plate 69.9 x 114.3 at 1.20 m [est]. Radar-only: flush unmarked chin window, nothing visible.";;
     C_wall_SP_evening) echo "Variant C at Sun Peaks (°C), evening: one 2700 K lamp (colour rendered part white-balanced), screen at night level (~1.2x wall). 109 mm face, 29.4 mm deep.";;
     C_wall_SP) echo "Variant C at Sun Peaks (°C). 109 mm face, 29.4 mm deep; switch plate 69.9 x 114.3 at 1.20 m [est].";;
-    C_*) echo "Variant C: softened edges (front bevel 1.2 top/sides, 0.3 bottom; R4 corners; window 0.6 chamfer; 0.2 rear reveal).";;
-    D_*) echo "Variant D: full-bleed glass. Production concept, not planned (F4). PIR on an underside port.";;
+    C_*) echo "Variant C: softened edges (front bevel 1.2 all round; R4 corners; window 0.6 chamfer; 0.2 rear reveal). Radar behind a flush, unmarked 1.48 mm chin window at +31 (nothing visible); ALS -31.";;
+    D_*) echo "Variant D: full-bleed glass. Production concept, not planned (F4). Radar window not modelled under glass.";;
   esac
 }
-CAP="Render from CAD mech/g2a-concept @ ${REV} + UX mock art. Not a photo or a prototype."
+CAP="Render from CAD mech/cr3-radar @ ${REV} + UX mock art. Not a photo or a prototype."
 for j in "${JOBS[@]}"; do
   src=renders/work/$j.png
   test -f "$src" || { echo "MISSING $src"; exit 1; }
@@ -45,7 +46,11 @@ for j in "${JOBS[@]}"; do
 $(note "$j") $extra" -bordercolor white -border 20x14 \) -append +repage -depth 8 -strip "renders/$j.png"
 done
 args=()
-for j in "${JOBS[@]}"; do args+=(-label "$j" "renders/$j.png"); done
+for j in "${ALL[@]}"; do
+  lab="$j (v1.9, PIR era)"
+  for k in "${V20[@]}"; do [ "$k" = "$j" ] && lab="$j (v2.0 radar)"; done
+  args+=(-label "$lab" "renders/$j.png")
+done
 "${RUN[@]}" montage "${args[@]}" -font DejaVu-Sans -pointsize 16 -tile 4x -geometry 560x+10+10 \
-  -title "ID mockups (concept v1.9, CAD @ ${REV}): renders, not photos or prototypes" -depth 8 -strip renders/contact_sheet.png
+  -title "ID mockups (concept v2.0, v2.0 tiles CAD @ ${REV}): renders, not photos or prototypes" -depth 8 -strip renders/contact_sheet.png
 ls -la renders/*.png

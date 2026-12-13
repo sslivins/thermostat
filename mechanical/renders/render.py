@@ -148,29 +148,6 @@ def body_bump(nt, normal_in):
     return bump.outputs["Normal"]
 
 
-def pir_bump(cx, cy):
-    def f(nt, normal_in):
-        tc = nt.nodes.new("ShaderNodeTexCoord")
-        mp = nt.nodes.new("ShaderNodeMapping")
-        mp.inputs["Location"].default_value = (-cx * MM, -cy * MM, 0)
-        nt.links.new(tc.outputs["Object"], mp.inputs["Vector"])
-        wave = nt.nodes.new("ShaderNodeTexWave")
-        wave.wave_type = "RINGS"
-        wave.rings_direction = "Z"
-        wave.wave_profile = "SIN"
-        wave.inputs["Scale"].default_value = (2 * math.pi) / (20 * 0.0009)
-        wave.inputs["Distortion"].default_value = 0.0
-        nt.links.new(mp.outputs["Vector"], wave.inputs["Vector"])
-        bump = nt.nodes.new("ShaderNodeBump")
-        bump.inputs["Strength"].default_value = 0.10
-        bump.inputs["Distance"].default_value = 0.0001
-        nt.links.new(wave.outputs["Fac"], bump.inputs["Height"])
-        if normal_in is not None:
-            nt.links.new(normal_in, bump.inputs["Normal"])
-        return bump.outputs["Normal"]
-    return f
-
-
 def screen_material(name, img_path, strength, base_hex="#141619"):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
@@ -316,12 +293,7 @@ def device(var, zc, screen_img, screen_on):
     emp.rotation_euler = (math.pi / 2, 0, 0)
     body_m = mat_principled("Body", srgb("#1A1A1A"), 0.70, ior=1.58, bevel=0.00025, bump=body_bump)
     import_stl(os.path.join(rdir, "Body.stl"), "Body", body_m, emp)
-    if os.path.exists(os.path.join(rdir, "PIR.stl")):
-        pm = mat_principled("PIR", srgb("#141414"), 0.30, bevel=0.0001, bump=pir_bump(v["pir_x"], v["pir_y"]))
-        import_stl(os.path.join(rdir, "PIR.stl"), "PIR", pm, emp)
-    if os.path.exists(os.path.join(rdir, "PIR_D.stl")):
-        pm = mat_principled("PIRD", srgb("#202020"), 0.40, bevel=0.0001)
-        import_stl(os.path.join(rdir, "PIR_D.stl"), "PIR_D", pm, emp)
+    # v2.0: the W1F radar window is part of Body.stl (flush, same material, unmarked): nothing to add
     if os.path.exists(os.path.join(rdir, "ALSPipe.stl")):
         am = mat_principled("ALS", srgb("#08080A"), 0.65)
         import_stl(os.path.join(rdir, "ALSPipe.stl"), "ALSPipe", am, emp)
@@ -495,15 +467,9 @@ def job(name):
         seg(P(yd - 2, 0), P(-h - 1, 0)); seg(P(yd - 2, d), P(-h - 1, d))
         rot = (math.pi / 2, 0, math.pi / 2)
         text(f"{d:.1f} mm deep (face)", P(yd - 6.5, d / 2), 0.0042, blue, rot=rot)
-        if "pir_x" in v and v.get("pir_enable", 0) >= 0.5 and var != "D":
-            apex = v["z_mb1"] + v["pir_spacer"] + v["pir_apex_h"]
-            yp = v["pir_y"]
-            yd2 = -h - 22
-            seg(P(yd2, 0), P(yd2, apex))
-            seg(P(yd2 - 2, apex), P(yp - 6, apex))
-            seg(P(yd2 - 2, 0), P(yd - 2, 0))
-            text(f"{apex:.2f} at the PIR lens tip ({apex - d:.2f} proud)", P(yd2 - 6.5, apex / 2), 0.0042, blue, rot=rot)
-        # face height: vertical dimension line in front of the face
+        if v.get("rad_enable", 0) >= 0.5 and var != "D":
+            # v2.0: nothing proud of the face; mark the flush W1F radar window on the chin
+            text("flush W1F radar window (chin, x +31)", P(-h - 16, d - 4), 0.0036, blue, rot=rot)        # face height: vertical dimension line in front of the face
         zf = d + 8
         seg(P(-h, zf), P(h, zf))
         seg(P(h, d + 1), P(h, zf + 2)); seg(P(-h, d + 1), P(-h, zf + 2))

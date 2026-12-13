@@ -60,7 +60,7 @@ btntab_w,8.0,mm,design,Button tab width
 pinhole_d,2.0,mm,design,Recovery pin hole diameter (paper clip)
 als_x,-31.0,mm,design,v1.9 (F6 ruled +/-31; #3 7659126132): ALS window x in the chin (on the button tab front face)
 als_d,3.0,mm,design,v1.9: ALS window diameter (B18)
-als_y,-46.05,mm,design,v1.9: ALS window y (mirror of the PIR; contract y to be confirmed by electronics)
+als_y,-46.05,mm,cited,v2.0: ALS window y (contract v0.9 B18 target -46.05; final within -46.05..-43.0 at layout; radar centre is -45.1)
 ant_w,30.0,mm,est,Antenna keepout width in the top band
 cell_d,12.5,mm,datasheet,BT1 hold-up cell (15 F SCCT30B156SRB) dia (power-architecture S15 table)
 cell_l,30.0,mm,datasheet,BT1 hold-up cell length (power-architecture S15 table)
@@ -110,33 +110,45 @@ rs_pocket_y0,37.0,mm,design,v1.3: plate pocket y +37..+49
 rs_pocket_y1,49.0,mm,design,v1.3: plate pocket y max
 rs_pocket_t,2.0,mm,design,v1.3: plate pocket depth under R_S (floor 1.0; air 4.6 nominal / 3.2 worst)
 bt1_z0,5.1,mm,design,v1.3: BT1 bottom z with the cell flat on the board (contract v0.8a s7 z 5.1..17.6)
-pir_tab_x,31.0,mm,design,v1.9: PIR tab centre x (B17 at P40: 12 wide x +25..+37 down to y -50.3; PIR centre (+31 -46.05); F6 ruled +/-31)
-pir_enable,0,-,design,v1.9: 1 = model the PIR (EKMB1207112) on its tab with the option S spacer and the chin countersink (P40 only)
-pir_x,31.0,mm,design,v1.9: PIR axis x (#3 7659126132)
-pir_y,-46.05,mm,design,v1.9: PIR axis y (#4 7659108237)
-pir_tab_w,12.0,mm,design,v1.9: PIR tab width (B17)
-pir_tab_y0,-50.3,mm,design,v1.9: PIR tab tip y (B17)
-pir_spacer,1.25,mm,cited,v1.9 option S (#3 7659249556): spacer under the PIR 1.25 +/-0.05
-pir_flange_d,11.0,mm,cited,v1.9: PIR seat diameter (Panasonic ast-ind-250527 via electronics #4 7659108237)
-pir_flange_h,0.5,mm,est,v1.9: seat flange height (render/interference only)
-pir_sh_d,10.4,mm,cited,v1.9: PIR shoulder diameter at height pir_sh_h
-pir_sh_h,5.8,mm,cited,v1.9: shoulder height above the seat
-pir_lens_d0,9.3,mm,cited,v1.9: lens diameter at the shoulder
-pir_lens_d1,9.0,mm,cited,v1.9: lens diameter at pir_lens_h1
-pir_lens_h1,9.9,mm,cited,v1.9: lens cylinder/taper top above the seat
-pir_apex_h,10.9,mm,cited,v1.9: lens apex above the seat (Panasonic Note: lens exposed >= 1.0)
-pir_cs_d,15.6,mm,cited,v1.9 option S (#3 7659249556): countersink diameter at the face (minimum); 45 deg per side; flat chin at z = depth
-pir_expo_min,1.0,mm,requirement,v1.9 round 13: lens tip proud of the local face >= 1.0 worst case
-pir_expo_max,3.0,mm,requirement,v1.9 round 13: lens tip proud of the local face <= 3.0 worst case
-pir_ee_lo,0.25,mm,calculated,v1.9: electronics' share of the stack below nominal (option S 1.20 worst min = 1.95 - 0.25 - 0.50 mech allowance)
-pir_ee_hi,0.35,mm,calculated,v1.9: electronics' share of the stack above nominal (2.80 = 1.95 + 0.35 + 0.50)
-pir_mech_tol,0.40,mm,est,v1.9: boss-tip-to-face worst case (X1C z 0.15 + anneal 0.05 + boss-tip top 0.05 + screw seat 0.05 + chin face flatness 0.10; concept s14.2.1)
+rad_enable,0,-,design,v2.0 CR-3 (contract v0.9-draft B17): 1 = model the A121 radar on its tab + the W1F radome window + the ABS-P absorber pocket (P40 only); the PIR is removed with no fallback
+rad_tab_x,31.0,mm,cited,v2.0: radar tab centre x (contract v0.9 B17: 12 wide x +25..+37 from the board edge down to y -50.3; outline unchanged from v0.8k)
+rad_tab_w,12.0,mm,cited,v2.0: radar tab width (B17)
+rad_tab_y0,-50.3,mm,cited,v2.0: radar tab tip y (B17)
+rad_x,31.0,mm,cited,v2.0: A121 (U110) centre x (contract v0.9 B17; F6 +/-31 kept)
+rad_y,-45.1,mm,cited,v2.0: A121 centre y +/-0.1 (contract v0.9 B17; moved from -46.05 per Q-R7a)
+rad_pkg_x,5.5,mm,cited,v2.0: A121 fcCSP side along x (5.5 x 5.2; which side runs along y is electronics' [verify] with the E-plane axis)
+rad_pkg_y,5.2,mm,cited,v2.0: A121 fcCSP side along y
+rad_h_min,0.771,mm,cited,v2.0: A121 seated height above the board front face min (contract v0.9 s7)
+rad_h_max,0.899,mm,cited,v2.0: A121 seated height max (contract v0.9 s7)
+rad_hpbw_x,65,deg,cited,v2.0: A121 H-plane HPBW along x (DS v1.8 Table 8 via docs/cr3-radar.md s3.1)
+rad_hpbw_y,53,deg,cited,v2.0: A121 E-plane HPBW along y (E-plane vertical per contract v0.9 B17)
+rad_ap_half,2.75,mm,calculated,v2.0: beam cone start half-size at the A121 top (half the 5.5 package side; conservative; docs/cr3-radar.md s2.2)
+rad_win_t,1.48,mm,cited,v2.0 W1F (lead ruling Q-R7; provisional on P-RAD1): flush half-wave window thickness; outer face = chin face (z depth); inner face z depth - t
+rad_pad_x0,22.5,mm,design,v2.0: radome pad x min (aperture x min 23.2 - 0.7; chamber wall at x 21.2)
+rad_pad_x1,39.5,mm,design,v2.0: radome pad x max (aperture x max 38.8 + 0.7; panel pocket x 39.2 is above the pad; lower boss at x >= 41.8)
+rad_pad_y1,-38.2,mm,design,v2.0: radome pad y max (panel pocket bottom -37.84 - 0.36); the pad runs down into the chin floor
+rad_keep_d,18.0,mm,cited,v2.0: no paint / label / IMD / texture / marking / opening within this diameter round (rad_x rad_y) on the face (contract v0.9 B17)
+rad_ap_min_x,15.5,mm,cited,v2.0: contract clear-aperture minimum along x at the window inner face
+rad_ap_min_y,13.3,mm,cited,v2.0: contract clear-aperture minimum along y
+rad_d1_lo,7.34,mm,cited,v2.0: contract d1 worst-case band low (B17: d1 7.90 (7.34-8.43))
+rad_d1_hi,8.43,mm,cited,v2.0: contract d1 worst-case band high
+rad_mech_tol,0.35,mm,est,v2.0: boss tip to window inner face worst case (X1C z 0.15 + anneal 0.05 + boss tip 0.05 + screw seat 0.05 + local window flatness 0.05; v1.9 +/-0.40 with the chin term 0.10 -> 0.05)
+rad_bow,0.13,mm,est,v2.0: board bow at the tab (0.75 % over 17 mm from the boss at (+44.3 -35); IPC-6012 class limit from memory not retrieved; electronics' share)
+abs_x0,22.5,mm,design,v2.0 ABS-P (MISC31 Laird Eccosorb JCS-Next 1.5 mm -SA): plate pocket x min (chamber wall projection x 21.2)
+abs_x1,41.0,mm,design,v2.0 ABS-P: pocket x max (lower band)
+abs_y0,-51.0,mm,design,v2.0 ABS-P: pocket y min (plate edge -52.0 + 1.0)
+abs_y1,-42.5,mm,design,v2.0 ABS-P: pocket y max of the full-width band (anchor head dia 9 at (+38 -37) reaches -41.5)
+abs_xn,33.0,mm,design,v2.0 ABS-P: x max of the upper (notched) part, clear of the anchor head (x >= 33.5)
+abs_yn,-38.5,mm,design,v2.0 ABS-P: y max of the upper part (EDLC lower end at y about -30)
+abs_t,1.5,mm,cited,v2.0 ABS-P: absorber thickness (JCS-Next 1.5 mm; contract v0.9 B17)
+abs_psa,0.1,mm,est,v2.0 ABS-P: PSA layer allowance
+abs_pocket_t,1.6,mm,design,v2.0 ABS-P: plate pocket depth (absorber + PSA flush with the plate face; floor 1.4; contract: pocket <= 2.0)
 id_variant,0,-,design,v1.9 ID renders: 0 = A (as modelled) 1 = B (quiet chin) 2 = C (softened edges) 3 = D (full-bleed glass; render only)
 id_slot_c,0.3,mm,proposal,v1.9 B: 45 deg chamfer on the chin slot and ALS edges at the face
 id_corner_r,4.0,mm,proposal,v1.9 C: plan-view outer corner radius (plate corners 1.5)
 id_inner_r,0.5,mm,design,v1.9 C/D: cavity corner radius; <= corner_r - body_wall so the corner wall is >= body_wall and the square main-board corners (contract outline) clear it
 id_front_c,1.2,mm,proposal,v1.9 C: front perimeter chamfer (top and sides; 45 deg)
-id_front_cb,0.3,mm,calculated,v1.9 C (F3): bottom-edge inset of the front bevel; > 0.65 breaks into the dia 15.6 PIR countersink (ligament 0.35 at 0.3)
+id_front_cb,1.2,mm,calculated,v2.0 C: bottom-edge inset of the front bevel restored to 1.2 (= id_front_c): the PIR countersink is gone and the radar beam at the face ends 0.78 above the bevel (rule)
 id_win_c,0.6,mm,proposal,v1.9 C: window step chamfer at the face (45 deg)
 id_reveal,0.2,mm,calculated,v1.9 C (F3): rear reveal inset; O31 keeps walls within 15 mm of the can >= 2.0 so 2.2 - 0.2 (production moulded: 0.5)
 id_reveal_h,1.5,mm,proposal,v1.9 C: rear reveal height from the wall
