@@ -117,12 +117,22 @@ void cc_rearm_init(cc_rearm_t *a) {
   a->run_since = CC_NEVER;
   a->last_v = CC_NEVER;
   a->last_pulse = CC_NEVER;
+  a->att_ref = CC_NEVER;
+  a->shed_since = CC_NEVER;
   a->bl_en = true;
 }
 
 static void rearm_restart(cc_rearm_t *a) {
   a->run_since = CC_NEVER;
   a->last_v = CC_NEVER;
+}
+
+/* persistent shed (v0.8m-r1/r2): BL_EN low, UI_SHED_PERSIST */
+static void enter_persist(cc_rearm_t *a) {
+  a->persist = true;
+  a->bl_en = false; /* BL_EN low */
+  a->persist_events++;
+  a->shed_since = CC_NEVER;
 }
 
 bool cc_rearm_step(cc_rearm_t *a, cc_ms_t now, bool v_new, bool v_valid, float v_min, bool st_ok, bool shed) {
@@ -135,9 +145,7 @@ bool cc_rearm_step(cc_rearm_t *a, cc_ms_t now, bool v_new, bool v_valid, float v
       a->retries++;
       if (!a->persist && a->shed_retries >= CC_REARM_N_R) {
         /* v0.8m-r1: still set after the one retry: persistent shed */
-        a->persist = true;
-        a->bl_en = false;
-        a->persist_events++;
+        enter_persist(a);
       } else if (!a->persist) {
         a->shed_retries++;
       }
@@ -148,6 +156,17 @@ bool cc_rearm_step(cc_rearm_t *a, cc_ms_t now, bool v_new, bool v_valid, float v
     }
   }
   if (!a->persist && st_ok && !shed) a->shed_retries = 0; /* the shed is over */
+  if (st_ok && !shed && !a->persist) a->shed_since = CC_NEVER;
+  /* v0.8m-r2: shed detection = the first poll reading LL_SHED = 1 */
+  if (st_ok && shed && !a->persist && a->shed_since == CC_NEVER) a->shed_since = now;
+  /* T_BL_MAX from detection, never extended by qualification restarts or the
+   * retry. The pending read-back (the previous poll's pulse) was taken above;
+   * unless it showed SHED = 0, no new pulse: BL_EN low, persistent path, the
+   * 1 s attempt spacing counted from here */
+  if (!a->persist && a->shed_since != CC_NEVER && now - a->shed_since >= CC_T_BL_MAX_MS) {
+    enter_persist(a);
+    a->att_ref = now; /* deadline entry */
+  }
   if (v_new) {
     if (!v_valid || !(v_min > CC_V_BUS_REARM)) {
       rearm_restart(a);
@@ -161,9 +180,10 @@ bool cc_rearm_step(cc_rearm_t *a, cc_ms_t now, bool v_new, bool v_valid, float v
   if (a->run_since == CC_NEVER || !st_ok || !shed) return false;
   if (a->last_v - a->run_since < CC_REARM_LL_MS) return false;
   if (a->persist) {
-    if (now - a->last_pulse < CC_REARM_PERSIST_MS) return false; /* at most once per 1 s */
+    if (now - a->att_ref < CC_REARM_PERSIST_MS) return false; /* at most once per 1 s */
   } else if (now - a->run_since > CC_REARM_LL_MS + CC_REARM_DEADLINE_MS) a->late++;
   a->last_pulse = now;
+  a->att_ref = now; /* the 1 s counts from this pulse */
   a->pulses++;
   a->rb_pending = true;
   return true;

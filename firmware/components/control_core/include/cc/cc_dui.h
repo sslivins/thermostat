@@ -66,6 +66,9 @@ typedef int64_t cc_us_t;
  * backlight on; then a persistent shed, with attempts at most once per 1 s */
 #define CC_REARM_N_R 1
 #define CC_REARM_PERSIST_MS 1000
+/* DU8 v0.8m-r2 (hw/g2a-parts @ 791a50a): absolute backlight-on deadline from
+ * shed detection (the first poll reading LL_SHED = 1) */
+#define CC_T_BL_MAX_MS 800
 /* DU8: the pulse within 150 ms of the end of the 100 ms qualification (the
  * v0.8m per-shed sum 43 + 80 + 100 + 150 = 373 ms adds them in sequence) */
 #define CC_REARM_DEADLINE_MS 150
@@ -143,6 +146,8 @@ typedef struct {
   unsigned retries;  /* read-backs that found SHED still set (or unread): qualification restarted */
   unsigned late;     /* pulses issued more than CC_REARM_DEADLINE_MS after their qualification end */
   cc_ms_t last_pulse;
+  cc_ms_t att_ref;     /* persistent attempts: the 1 s counts from here (last pulse, or the T_BL_MAX entry) */
+  cc_ms_t shed_since;  /* v0.8m-r2: shed detection; CC_NEVER: no shed or persistent */
   unsigned shed_retries; /* retries in the current shed (v0.8m-r1: at most CC_REARM_N_R) */
   bool persist;      /* persistent shed (v0.8m-r1): UI_SHED_PERSIST to HA, the screen sleeps */
   bool bl_en;        /* the BL_EN level between pulses: false only in a persistent shed */
@@ -164,6 +169,11 @@ void cc_rearm_init(cc_rearm_t *a);
  *   screen sleeps, the session ends). Attempts continue, each still needing
  *   the 100 ms qualification, at most once per CC_REARM_PERSIST_MS after the
  *   previous pulse, and bl_en returns true only on a read-back of SHED = 0.
+ * - v0.8m-r2: T_BL_MAX (CC_T_BL_MAX_MS) from shed detection (the first poll
+ *   with a valid LL_SHED = 1), not extended by qualification restarts or the
+ *   retry. At the first poll at or after it, the pending read-back is taken
+ *   first; unless it showed SHED = 0, no pulse and the persistent shed is
+ *   entered (bl_en false, UI_SHED_PERSIST), its first attempt >= 1 s later.
  * Returns true when the board issues the pulse at this poll: a BL_EN low
  * pulse when bl_en, a BL_EN high pulse in a persistent shed (<= 20 us; EN gap
  * <= 1 ms). A pulse more than CC_REARM_DEADLINE_MS after the

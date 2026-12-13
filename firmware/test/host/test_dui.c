@@ -314,6 +314,7 @@ static void test_du8_threshold_strict(void) {
   cc_rearm_init(&a);
   TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 0, 300, 1, true, CC_V_BUS_ABOVE_LL + 0.04f, true, true, NULL));
   TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 310, 600, 1, true, CC_V_BUS_REARM, true, true, NULL));
+  cc_rearm_init(&a); /* a fresh shed (T_BL_MAX from detection, v0.8m-r2) */
   TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_run(&a, 610, 700, 1, true, CC_V_BUS_REARM + 0.01f, true, true, NULL));
   TEST_ASSERT_FALSE(cc_rearm_step(&a, 710, true, true, CC_V_BUS_REARM, true, true)); /* one sample at it */
   TEST_ASSERT_EQUAL_INT64(820, du8_run(&a, 720, 820, 1, true, CC_V_BUS_REARM + 0.01f, true, true, NULL));
@@ -440,8 +441,86 @@ static void test_du8_r1_retry_budget(void) {
   TEST_ASSERT_EQUAL_INT64(1610, du8_run(&a, 1510, 1700, 1, true, VHI, true, true, NULL));
 }
 
-/* a pulse that cannot be issued within 150 ms of the qualification end
- * (LL_SHED unreadable) is still issued and counted late */
+/* v0.8m-r2: polls every 10 ms from t0 with SHED = 1 (a read-back poll reads
+ * shed_rb); a CH1 sample at every poll, 16.80 V whenever (t - t0) % 60 == 0
+ * and t < until, else VHI. Returns the first pulse; *dark = the first poll
+ * with bl_en false. */
+static cc_ms_t du8_dips(cc_rearm_t *a, cc_ms_t t0, cc_ms_t t1, cc_ms_t until, bool shed_rb, cc_ms_t *dark) {
+  cc_ms_t first = CC_NEVER;
+  for (cc_ms_t t = t0; t <= t1; t += 10) {
+    const float v = (t < until && (t - t0) % 60 == 0) ? 16.80f : VHI;
+    const bool sh = a->rb_pending ? shed_rb : true;
+    if (cc_rearm_step(a, t, true, true, v, true, sh) && first == CC_NEVER) first = t;
+    if (dark && *dark == CC_NEVER && !a->bl_en) *dark = t;
+  }
+  return first;
+}
+
+/* stalled qualification: CH1 dips every 60 ms for 3 s; BL_EN low at the
+ * T_BL_MAX poll (detection + 800 ms, within the one-poll allowance), no pulse,
+ * one UI_SHED_PERSIST; persistent attempts still need the qualification */
+static void test_du8_r2_stalled_qualification(void) {
+  cc_rearm_t a;
+  cc_rearm_init(&a);
+  cc_ms_t dark = CC_NEVER;
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_dips(&a, 0, 3000, 3000, true, &dark));
+  TEST_ASSERT_EQUAL_INT64(CC_T_BL_MAX_MS, dark); /* detection at 0 */
+  TEST_ASSERT_TRUE(dark <= CC_T_BL_MAX_MS + 10);
+  TEST_ASSERT_TRUE(a.persist);
+  TEST_ASSERT_EQUAL_UINT(1, a.persist_events);
+  TEST_ASSERT_EQUAL_UINT(0, a.pulses);
+  TEST_ASSERT_EQUAL_UINT(0, a.late);
+  /* dips stop (last at 2940): qualified at 3050, the 1 s from the 800 entry long past */
+  TEST_ASSERT_EQUAL_INT64(3050, du8_run(&a, 3010, 3200, 1, true, VHI, true, true, NULL));
+  TEST_ASSERT_FALSE(a.bl_en);
+  /* detection at the first valid LL_SHED = 1, not at the first poll */
+  cc_rearm_init(&a);
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 0, true, true, VHI, false, true));
+  dark = CC_NEVER;
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_dips(&a, 10, 1000, 3000, true, &dark));
+  TEST_ASSERT_EQUAL_INT64(810, dark);
+}
+
+/* the deadline is not extended by the retry; a pulse in flight is read back
+ * first (one poll) and a read-back of SHED = 0 cancels the deadline */
+static void test_du8_r2_deadline_readback(void) {
+  cc_rearm_t a;
+  cc_rearm_init(&a);
+  /* attempt at 100, read-back still set at 110 (the retry), then the retry
+   * qualification stalls: dark at 800, not 110 + 800 */
+  TEST_ASSERT_EQUAL_INT64(100, du8_run(&a, 0, 100, 1, true, VHI, true, true, NULL));
+  cc_ms_t dark = CC_NEVER;
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_dips(&a, 110, 1000, 3000, true, &dark));
+  TEST_ASSERT_EQUAL_INT64(800, dark);
+  TEST_ASSERT_EQUAL_UINT(1, a.persist_events);
+  /* detection at 0; dips at 20 + 60k until 680 -> run from 690 -> pulse at
+   * 790; read-back at 800 still set -> persistent at 800, no pulse at 800 */
+  cc_rearm_init(&a);
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 0, true, true, 16.80f, true, true));
+  dark = CC_NEVER;
+  TEST_ASSERT_EQUAL_INT64(790, du8_dips(&a, 20, 800, 690, true, &dark));
+  TEST_ASSERT_EQUAL_INT64(800, dark);
+  TEST_ASSERT_EQUAL_UINT(1, a.pulses);
+  TEST_ASSERT_TRUE(a.persist);
+  /* same, read-back SHED = 0 at 800: the shed is over, BL_EN stays high */
+  cc_rearm_init(&a);
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 0, true, true, 16.80f, true, true));
+  dark = CC_NEVER;
+  TEST_ASSERT_EQUAL_INT64(790, du8_dips(&a, 20, 800, 690, false, &dark));
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 810, true, true, VHI, true, false));
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, dark);
+  TEST_ASSERT_FALSE(a.persist);
+  TEST_ASSERT_TRUE(a.bl_en);
+  TEST_ASSERT_FALSE(cc_rearm_step(&a, 2000, true, true, VHI, true, false));
+  TEST_ASSERT_TRUE(a.bl_en);
+  /* qualification completes after the deadline (run from 730, 830): the
+   * first persistent attempt waits 1 s from the entry (1800) */
+  cc_rearm_init(&a);
+  TEST_ASSERT_EQUAL_INT64(CC_NEVER, du8_dips(&a, 0, 760, 760, true, NULL));
+  TEST_ASSERT_EQUAL_INT64(1800, du8_run(&a, 770, 1900, 1, true, VHI, true, true, NULL));
+}
+
+/* a pulse that cannot be issued within 150 ms of the qualification end * (LL_SHED unreadable) is still issued and counted late */
 static void test_du8_late_pulse_counted(void) {
   cc_rearm_t a;
   cc_rearm_init(&a);
@@ -476,5 +555,7 @@ int main(void) {
   RUN_TEST(test_du8_late_pulse_counted);
   RUN_TEST(test_du8_r1_persistent_shed);
   RUN_TEST(test_du8_r1_retry_budget);
+  RUN_TEST(test_du8_r2_stalled_qualification);
+  RUN_TEST(test_du8_r2_deadline_readback);
   return UNITY_END();
 }
