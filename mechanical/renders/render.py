@@ -29,7 +29,21 @@ STUDIO_SCREEN = os.environ.get("RENDER_STUDIO_SCREEN", "screen-home-sp-c.png")
 
 VARIANT = {"A": "P40", "B": "P40_B", "C": "P40_C", "D": "P40_D",
            # ux-id-futuristic directions (exploration, mech/id-futuristic)
-           "FX1": "P40_FX1", "FX2": "P40_FX2", "FX3": "P40_FX3", "FX4": "P40_FX4"}
+           "FX1": "P40_FX1", "FX2": "P40_FX2", "FX3": "P40_FX3", "FX4": "P40_FX4",
+           # round 2 (ux-id-futuristic v1.1 s8.3); R2 is colour-only on C; *P = Stefan's combination
+           # (D4-style non-metal band + wall light) of each round-2 direction
+           "R1": "P40_R1", "R2W": "P40_C", "R2G": "P40_C", "R3": "P40_R3",
+           "R1P": "P40_R1", "R2P": "P40_C", "R3P": "P40_R3"}
+# body finish per variant (render material choices, not measured finishes):
+#   gloss = D1 gloss face over matte sides; band = D4 pearl band on the side walls (fx_band_z0..z1);
+#   ztone = (hex, sheen): object z < depth - 4 takes this colour (R2: black front 4 mm on a light body)
+STYLE = {"FX1": {"gloss": True}, "FX4": {"gloss": True, "band": True},
+         "R1": {"gloss": True}, "R1P": {"gloss": True, "band": True},
+         "R2W": {"ztone": ("#E9E5DE", 0.0)}, "R2G": {"ztone": ("#CFCBC4", 0.0)},
+         "R2P": {"ztone": ("#8A8D91", 0.4)},
+         "R3": {}, "R3P": {"band": True}}
+HALO = ("FX2", "R1P", "R2P")  # variants with a rear halo proxy in *_halo frames
+GLOW = ("R3", "R3P")  # variants with the underglow light guide
 
 
 def srgb(h):
@@ -178,67 +192,127 @@ def _side_step(nt, lo=0.35, hi=0.45):
 
 
 def fx_body_material(var, v):
-    """FX1/FX4: gloss-black face (smooth PEI, ux-id-futuristic D1) over matte layer-lined sides;
-    FX4 adds the dielectric 'titanium' pearl band on the side walls (object z fx_band_z0..z1).
-    Render material choices, not measured finishes."""
+    """Body finish from STYLE[var]: gloss-black face (smooth PEI, ux-id-futuristic D1) over matte layer-lined
+    sides, the dielectric 'titanium' pearl band on the side walls (object z fx_band_z0..z1), and the R2
+    two-tone (light body behind a black front 4 mm). Render material choices, not measured finishes."""
+    st = STYLE.get(var, {})
     m = mat_principled("BodyFX", srgb("#1A1A1A"), 0.70, ior=1.58, bevel=0.00025, bump=body_bump)
     nt = m.node_tree
     p = nt.nodes["Principled BSDF"]
     side = _side_step(nt)
-    rough = nt.nodes.new("ShaderNodeMapRange")
-    rough.inputs["To Min"].default_value = 0.15
-    rough.inputs["To Max"].default_value = 0.70
-    nt.links.new(side, rough.inputs["Value"])
-    coat = nt.nodes.new("ShaderNodeMapRange")
-    coat.inputs["To Min"].default_value = 0.5
-    coat.inputs["To Max"].default_value = 0.0
-    nt.links.new(side, coat.inputs["Value"])
-    nt.links.new(coat.outputs["Result"], p.inputs["Coat Weight"])
-    col = nt.nodes.new("ShaderNodeMix")
-    col.data_type = "RGBA"
-    _sk(col.inputs, "A", "RGBA").default_value = srgb("#0E0E0E")
-    _sk(col.inputs, "B", "RGBA").default_value = srgb("#1A1A1A")
-    nt.links.new(side, col.inputs["Factor"])
-    rough_out, col_out = rough.outputs["Result"], _sk(col.outputs, "Result", "RGBA")
-    if var == "FX4":
+    if st.get("gloss"):
+        rough = nt.nodes.new("ShaderNodeMapRange")
+        rough.inputs["To Min"].default_value = 0.15
+        rough.inputs["To Max"].default_value = 0.70
+        nt.links.new(side, rough.inputs["Value"])
+        coat = nt.nodes.new("ShaderNodeMapRange")
+        coat.inputs["To Min"].default_value = 0.5
+        coat.inputs["To Max"].default_value = 0.0
+        nt.links.new(side, coat.inputs["Value"])
+        nt.links.new(coat.outputs["Result"], p.inputs["Coat Weight"])
+        col = nt.nodes.new("ShaderNodeMix")
+        col.data_type = "RGBA"
+        _sk(col.inputs, "A", "RGBA").default_value = srgb("#0E0E0E")
+        _sk(col.inputs, "B", "RGBA").default_value = srgb("#1A1A1A")
+        nt.links.new(side, col.inputs["Factor"])
+        rough_out, col_out = rough.outputs["Result"], _sk(col.outputs, "Result", "RGBA")
+    else:  # matte as C (body_bump already drives roughness 0.70 face / 0.58 sides)
+        rough_out = p.inputs["Roughness"].links[0].from_socket
+        rgb = nt.nodes.new("ShaderNodeRGB")
+        rgb.outputs[0].default_value = srgb("#1A1A1A")
+        col_out = rgb.outputs[0]
+
+    def zmask(lo, hi):
         tc = nt.nodes.new("ShaderNodeTexCoord")
         sep = nt.nodes.new("ShaderNodeSeparateXYZ")
         nt.links.new(tc.outputs["Object"], sep.inputs["Vector"])
         gt = nt.nodes.new("ShaderNodeMath")
         gt.operation = "GREATER_THAN"
-        gt.inputs[1].default_value = v["fx_band_z0"]  # STL object coords are mm (import scale is on the object)
+        gt.inputs[1].default_value = lo  # STL object coords are mm (import scale is on the object)
         nt.links.new(sep.outputs["Z"], gt.inputs[0])
         lt = nt.nodes.new("ShaderNodeMath")
         lt.operation = "LESS_THAN"
-        lt.inputs[1].default_value = v["fx_band_z1"]
+        lt.inputs[1].default_value = hi
         nt.links.new(sep.outputs["Z"], lt.inputs[0])
         b1 = nt.nodes.new("ShaderNodeMath")
         b1.operation = "MULTIPLY"
         nt.links.new(gt.outputs[0], b1.inputs[0])
         nt.links.new(lt.outputs[0], b1.inputs[1])
-        band = nt.nodes.new("ShaderNodeMath")
-        band.operation = "MULTIPLY"
-        nt.links.new(b1.outputs[0], band.inputs[0])
-        nt.links.new(side, band.inputs[1])
+        return b1.outputs[0]
+
+    def blend(fac, hexc, r, sheen):
+        nonlocal col_out, rough_out
         bc = nt.nodes.new("ShaderNodeMix")
         bc.data_type = "RGBA"
-        _sk(bc.inputs, "B", "RGBA").default_value = srgb("#8A8D91")
-        nt.links.new(band.outputs[0], bc.inputs["Factor"])
+        _sk(bc.inputs, "B", "RGBA").default_value = srgb(hexc)
+        nt.links.new(fac, bc.inputs["Factor"])
         nt.links.new(col_out, _sk(bc.inputs, "A", "RGBA"))
         br = nt.nodes.new("ShaderNodeMix")
         br.data_type = "FLOAT"
-        _sk(br.inputs, "B", "VALUE").default_value = 0.35
-        nt.links.new(band.outputs[0], br.inputs["Factor"])
+        _sk(br.inputs, "B", "VALUE").default_value = r
+        nt.links.new(fac, br.inputs["Factor"])
         nt.links.new(rough_out, _sk(br.inputs, "A", "VALUE"))
-        sh = nt.nodes.new("ShaderNodeMath")
-        sh.operation = "MULTIPLY"
-        sh.inputs[1].default_value = 0.4
-        nt.links.new(band.outputs[0], sh.inputs[0])
-        nt.links.new(sh.outputs[0], p.inputs["Sheen Weight"])
-        p.inputs["Sheen Roughness"].default_value = 0.4
+        if sheen:
+            sh = nt.nodes.new("ShaderNodeMath")
+            sh.operation = "MULTIPLY"
+            sh.inputs[1].default_value = sheen
+            nt.links.new(fac, sh.inputs[0])
+            nt.links.new(sh.outputs[0], p.inputs["Sheen Weight"])
+            p.inputs["Sheen Roughness"].default_value = 0.4
         col_out, rough_out = _sk(bc.outputs, "Result", "RGBA"), _sk(br.outputs, "Result", "VALUE")
+
+    if st.get("band"):
+        band = nt.nodes.new("ShaderNodeMath")
+        band.operation = "MULTIPLY"
+        nt.links.new(zmask(v["fx_band_z0"], v["fx_band_z1"]), band.inputs[0])
+        nt.links.new(side, band.inputs[1])
+        blend(band.outputs[0], "#8A8D91", 0.35, 0.4)
+    if st.get("ztone"):
+        hexc, sheen = st["ztone"]
+        blend(zmask(-1.0, v["depth"] - 4.0), hexc, 0.35 if sheen else 0.62, sheen)
     nt.links.new(col_out, p.inputs["Base Color"])
     nt.links.new(rough_out, p.inputs["Roughness"])
+    return m
+
+
+def sheet_material(v):
+    """R1 cover sheet: clear PC over the active area, black gloss (rear mask ink under clear PC) elsewhere.
+    Object coords are CAD mm. No AR film modelled (UX flag: AR needed for the 2 % reflectance target)."""
+    m = bpy.data.materials.new("Sheet")
+    m.use_nodes = True
+    nt = m.node_tree
+    p = nt.nodes["Principled BSDF"]
+    p.inputs["Roughness"].default_value = 0.03
+    p.inputs["IOR"].default_value = 1.585
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(tc.outputs["Object"], sep.inputs["Vector"])
+    wcy = v["panel_cy"] + v["aa_dy"]
+
+    def inside(sock, c, half):
+        d = nt.nodes.new("ShaderNodeMath")
+        d.operation = "SUBTRACT"
+        d.inputs[1].default_value = c
+        nt.links.new(sock, d.inputs[0])
+        a = nt.nodes.new("ShaderNodeMath")
+        a.operation = "ABSOLUTE"
+        nt.links.new(d.outputs[0], a.inputs[0])
+        lt = nt.nodes.new("ShaderNodeMath")
+        lt.operation = "LESS_THAN"
+        lt.inputs[1].default_value = half
+        nt.links.new(a.outputs[0], lt.inputs[0])
+        return lt.outputs[0]
+    win = nt.nodes.new("ShaderNodeMath")
+    win.operation = "MULTIPLY"
+    nt.links.new(inside(sep.outputs["X"], 0.0, v["panel_aa"] / 2), win.inputs[0])
+    nt.links.new(inside(sep.outputs["Y"], wcy, v["panel_aa_h"] / 2), win.inputs[1])
+    col = nt.nodes.new("ShaderNodeMix")
+    col.data_type = "RGBA"
+    _sk(col.inputs, "A", "RGBA").default_value = srgb("#060606")
+    _sk(col.inputs, "B", "RGBA").default_value = (1, 1, 1, 1)
+    nt.links.new(win.outputs[0], col.inputs["Factor"])
+    nt.links.new(_sk(col.outputs, "Result", "RGBA"), p.inputs["Base Color"])
+    nt.links.new(win.outputs[0], p.inputs["Transmission Weight"])
     return m
 
 
@@ -385,16 +459,25 @@ def device(var, zc, screen_img, screen_on):
     bpy.context.scene.collection.objects.link(emp)
     emp.location = (0, 0, zc)
     emp.rotation_euler = (math.pi / 2, 0, 0)
-    body_m = (fx_body_material(var, v) if var in ("FX1", "FX4") else
+    body_m = (fx_body_material(var, v) if var in STYLE else
               mat_principled("Body", srgb("#1A1A1A"), 0.70, ior=1.58, bevel=0.00025, bump=body_bump))
     import_stl(os.path.join(rdir, "Body.stl"), "Body", body_m, emp)
     if var == "FX2" and os.path.exists(os.path.join(rdir, "WallPlate.stl")):
         # D2: the plate edge is the visible rear step in the 3 mm gap (matte black, as printed)
         pm = mat_principled("Plate", srgb("#161616"), 0.75, ior=1.58)
         import_stl(os.path.join(rdir, "WallPlate.stl"), "WallPlate", pm, emp)
+    if os.path.exists(os.path.join(rdir, "CoverSheet.stl")):
+        # R1: 1.1 PC sheet, rear-printed black mask with a clear active-area window (render material)
+        import_stl(os.path.join(rdir, "CoverSheet.stl"), "CoverSheet", sheet_material(v), emp)
+    if os.path.exists(os.path.join(rdir, "GlowGuide.stl")):
+        # R3: frosted light guide in the bottom rear edge; emission set by the glow frames only
+        gm = mat_principled("Glow", srgb("#BEBAB2"), 0.5, ior=1.49)
+        gm.node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value = kelvin(2700) + (1.0,)
+        gm.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.0
+        import_stl(os.path.join(rdir, "GlowGuide.stl"), "GlowGuide", gm, emp)
     # v2.0: the W1F radar window is part of Body.stl (flush, same material, unmarked): nothing to add
     if os.path.exists(os.path.join(rdir, "ALSPipe.stl")):
-        am = (mat_principled("ALS", srgb("#08080A"), 0.12, coat=1.0) if var in ("FX1", "FX4") else
+        am = (mat_principled("ALS", srgb("#08080A"), 0.12, coat=1.0) if STYLE.get(var, {}).get("gloss") else
               mat_principled("ALS", srgb("#08080A"), 0.65))
         import_stl(os.path.join(rdir, "ALSPipe.stl"), "ALSPipe", am, emp)
     # window interior: panel off area (window size) + active area screen, under the cover glass front
@@ -408,9 +491,10 @@ def device(var, zc, screen_img, screen_on):
               screen_material("Scr", s_img, screen_on, base_hex="#0B0B0C"), emp)
     else:
         z = v["z_pan1"]
+        off_hex = "#0B0B0C" if var in ("R1", "R1P") else "#141619"  # R1: black-matrix panel behind the mask
         plane("PanelOff", v["panel_ctp_w"], v["panel_ctp_h"], 0, v["panel_cy"], z - 0.01,
-              screen_material("Off", None, 0), emp)
-        plane("Screen", aa_w, aa_h, 0, wcy, z - 0.005, screen_material("Scr", s_img, screen_on), emp)
+              screen_material("Off", None, 0, base_hex=off_hex), emp)
+        plane("Screen", aa_w, aa_h, 0, wcy, z - 0.005, screen_material("Scr", s_img, screen_on, base_hex=off_hex), emp)
     return emp, v, rep
 
 
@@ -495,13 +579,15 @@ def wall_scene(var, site, evening=False):
     return sc, v, rep, zc
 
 
-def add_halo(v, zc, power):
-    """D2 halo render proxy (no such part exists: needs an LED ring + light guide, ux-id-futuristic s4.2).
-    Four strip area lights in the rear gap just outside the plate edge (CAD z 1.5), aimed outward and back
-    at the wall at 45 deg, 2700 K. Returns the light objects."""
-    h_out = v["plate_s"] / 2 + 0.8
-    zg = v["fx_uc_h"] / 2
-    L = v["plate_s"] - 4
+def add_halo(v, zc, power, var="FX2"):
+    """Rear halo render proxy (no such part exists: needs an LED ring + light guide, ux-id-futuristic s4.2).
+    Four strip area lights aimed outward and back at the wall at 45 deg, 2700 K. FX2: in the rear gap just
+    outside the plate edge (CAD z 1.5). R1P/R2P: just outside the rear reveal (z 0.75) - a <= 1.0 inset rear
+    guide would be needed (s8.2 ruling 3). Returns the light objects."""
+    if var == "FX2":
+        h_out, zg, L = v["plate_s"] / 2 + 0.8, v["fx_uc_h"] / 2, v["plate_s"] - 4
+    else:
+        h_out, zg, L = v["face"] / 2 + 0.3, v["id_reveal_h"] / 2, v["face"] - 2 * v["id_corner_r"]
     obs = []
     for nm, (x, y), (dx, dy) in (("HaloT", (0, h_out), (0, 1)), ("HaloB", (0, -h_out), (0, -1)),
                                  ("HaloL", (-h_out, 0), (-1, 0)), ("HaloR", (h_out, 0), (1, 0))):
@@ -521,6 +607,24 @@ def add_halo(v, zc, power):
         look_at(ob, p + d)
         obs.append(ob)
     return obs
+
+
+def add_glow(v, zc, power):
+    """R3 underglow: one strip area light at the light-guide bottom face (CAD x r3_glow_x0..x1, y -face/2,
+    z 0..r3_glow_h), aimed down and back at the wall at 45 deg, 2700 K. The guide exists in CAD; its LEDs
+    do not (ux-id-futuristic s8.3 flag). Returns the light objects."""
+    x0, x1 = v["r3_glow_x0"], v["r3_glow_x1"]
+    p = dev_point(v, (x0 + x1) / 2, -v["face"] / 2 - 0.3, v["r3_glow_h"] / 2, zc)
+    ld = bpy.data.lights.new("Glow", "AREA")
+    ld.shape = "RECTANGLE"
+    ld.size, ld.size_y = (x1 - x0) * MM, v["r3_glow_t"] * MM
+    ld.energy = power
+    ld.color = kelvin(2700)
+    ob = bpy.data.objects.new("Glow", ld)
+    bpy.context.scene.collection.objects.link(ob)
+    ob.location = p
+    look_at(ob, p + Vector((0.0, 1.0, -1.0)).normalized())
+    return [ob]
 
 
 def finish(sc, name, wall_lin, target, ratio, res):
@@ -605,7 +709,11 @@ def job(name):
                         f"bottom 1.2 x 45",
                  "FX4": f"pearl band z {v.get('fx_band_z0', 0):.0f}-{v.get('fx_band_z1', 0):.0f} "
                         f"({v.get('fx_band_z1', 0) - v.get('fx_band_z0', 0):.0f} mm, non-metal)",
-                 "FX1": "gloss face, matte sides"}.get(var)
+                 "FX1": "gloss face, matte sides",
+                 "R1": f"1.1 PC cover sheet on 0.1 OCA above y {v.get('r1_sheet_y0', 0):.1f}; chin printed",
+                 "R2W": f"light body z 0-{v['depth'] - 4:.1f}, black front 4.0 (2-colour print)",
+                 "R3": f"R{v.get('r3_corner_r', 0):.0f} corners, R{v.get('r3_front_r', 0):.1f} front fillet; "
+                       f"light guide z 0-{v.get('r3_glow_h', 0):.0f} at the bottom"}.get(var)
         if fxlab:
             text(fxlab, P(-h - 31, d / 2), 0.0036, blue, rot=rot)
         if var == "FX4":  # band edges on the side wall
@@ -620,37 +728,48 @@ def job(name):
         finish(sc, name, lum, 0.55, 4.0, (1000, 1400))
     elif kind.startswith("wall"):
         _, site, *rest = kind.split("_")
-        evening = "evening" in rest or (bool(rest) and rest[0] not in ("dark",))
+        evening = "evening" in rest or (bool(rest) and rest[0] not in ("dark", "side45"))
         dark = "dark" in rest  # screen asleep (backlight off; screen-dark.png is an unlit panel)
         halo = "halo" in rest
+        glow = "glow" in rest
         sc, v, rep, zc = wall_scene(var, site, evening)
         lum = calibrate((0.16, 0, 1.45))
         ratio = 0 if dark else (1.2 if evening else 4.0)
         set_screen(ratio * lum)
         expo_lum, extra = lum, {}
-        if halo:
+        if halo or glow:
             # darker hallway (lamp at 1/4, e.g. in the next room); the screen keeps its night level, the
-            # camera re-exposes for the wall. Halo (wall 3-5 mm outside the top edge, total) is set to
-            # 0.25 x screen white: soft, never brighter than the screen (ux-id-futuristic s5.4).
+            # camera re-exposes for the wall. The light accent on the wall (3-5 mm outside the edge, total) is
+            # set to 0.25 x screen white: soft, never brighter than the screen (ux-id-futuristic s5.4).
             bpy.data.objects["Lamp"].data.energy *= 0.25
             expo_lum = calibrate((0.16, 0, 1.45))
-            yp = (v["face"] / 2 + 4) * MM
-            pt = (0.0, 0, zc + yp)
+            if halo:
+                pt = (0.0, 0, zc + (v["face"] / 2 + 4) * MM)
+            else:
+                pt = (((v["r3_glow_x0"] + v["r3_glow_x1"]) / 2) * MM, 0, zc - (v["face"] / 2 + 4) * MM)
             l0 = calibrate(pt, ortho=0.002)
             p0 = 0.05
-            lights = add_halo(v, zc, p0)
+            lights = add_halo(v, zc, p0, var) if halo else add_glow(v, zc, p0)
             l1 = calibrate(pt, ortho=0.002)
             tgt = 0.25 * ratio * lum
             pw = p0 * max(tgt - l0, 0.0) / max(l1 - l0, 1e-9)
             for ob in lights:
                 ob.data.energy = pw
-            extra = {"halo_w_per_strip": pw, "halo_peak_target_linear": tgt, "wall_at_peak_off": l0,
-                     "screen_strength": ratio * lum, "exposure_wall_linear_dimmed": expo_lum,
-                     "wall_at_peak_p0": l1, "screen_white_linear": ratio * lum, "lamp_scale": 0.25}
-        cam_loc, lens = Vector((0.30, -1.5, 1.6)), 50
-        if "close" in rest:  # halo detail: 0.6 m from the wall, slightly above (same scene and exposure)
+            if glow and "GlowGuide" in bpy.data.objects:  # the guide face itself reads as lit
+                gp = bpy.data.objects["GlowGuide"].active_material.node_tree.nodes["Principled BSDF"]
+                gp.inputs["Emission Strength"].default_value = 0.5 * ratio * lum
+            extra = {("halo" if halo else "glow") + "_w_per_strip": pw, "peak_target_linear": tgt,
+                     "wall_at_peak_off": l0, "screen_strength": ratio * lum,
+                     "exposure_wall_linear_dimmed": expo_lum, "wall_at_peak_p0": l1,
+                     "screen_white_linear": ratio * lum, "lamp_scale": 0.25, "peak_point_world": list(pt)}
+        cam_loc, lens, tgt_c = Vector((0.30, -1.5, 1.6)), 50, (0.0, 0.0, 1.45)
+        if "close" in rest:  # light-accent detail: 0.6 m from the wall, slightly above (same scene and exposure)
             cam_loc, lens = Vector((0.16, -0.6, 1.56)), 50
-        camera(cam_loc, (0.0, 0.0, 1.45), lens=lens)
+            if glow:  # below-edge accent: camera level with the device, framed a little lower
+                cam_loc, tgt_c = Vector((0.16, -0.6, 1.47)), (0.0, 0.0, 1.42)
+        if "side45" in rest:  # R2 extra frame: 45 deg to the wall normal, 1.5 m from the device, eye height
+            cam_loc, lens = Vector((1.5 * math.sin(math.radians(45)), -1.5 * math.cos(math.radians(45)), 1.55)), 85
+        camera(cam_loc, tgt_c, lens=lens)
         finish(sc, name, expo_lum, 0.22 if evening else 1.0, ratio, (1920, 1280))
         if extra:
             with open(os.path.join(WORK, name + ".json")) as f:

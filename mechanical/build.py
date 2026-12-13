@@ -1095,13 +1095,13 @@ def export(doc, cand, parts, outdir):
     asm_names = ["WallPlate", "TerminalBoard", "Terminals", "MainBoard", "Cell15F", "Panel", "Body", "RS_Group"]
     if "RS_Can" in parts:
         asm_names.append("RS_Can")
-    for n in ("Radar", "Absorber", "ALSPipe", "IDGlass"):
+    for n in ("Radar", "Absorber", "ALSPipe", "IDGlass", "CoverSheet", "GlowGuide"):
         if n in parts:
             asm_names.append(n)
     # v1.9 render meshes (fine tessellation; consumed by renders/render.py; not committed)
     rdir = os.path.join(outdir, "render")
     os.makedirs(rdir, exist_ok=True)
-    for n in ("Body", "WallPlate", "ALSPipe", "IDGlass"):
+    for n in ("Body", "WallPlate", "ALSPipe", "IDGlass", "CoverSheet", "GlowGuide"):
         if n in parts:
             m = MeshPart.meshFromShape(Shape=parts[n].Shape, LinearDeflection=0.01, AngularDeflection=0.05,
                                        Relative=False)

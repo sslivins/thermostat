@@ -173,6 +173,18 @@ fx_facet_wall,2.0,mm,design,FX D3: plastic kept normal to each facet by inner fi
 fx_fill_clr,0.5,mm,design,FX D3: inner facet fills stay this far in front of the main-board front face (z_mb1)
 fx_band_z0,12,mm,proposal,FX D4: side band bottom z (colour change only; above the antenna flex top 11.5)
 fx_band_z1,26,mm,proposal,FX D4: side band top z (colour change only)
+r1_sheet_y0,-35.5,mm,proposal,FX R1 (ux-id-futuristic v1.1 s8.3): cover sheet bottom edge y (stops above the radar keep-out circle top -36.1)
+r1_oca,0.1,mm,est,FX R1: optical bond (OCA) between the cover sheet and the panel cover glass (no air gap; flag Q-FX7)
+r1_frame_t,2.0,mm,design,FX R1: printed frame under the sheet outside the panel pocket (O31 2.0 class everywhere)
+r1_sheet_r,0.4,mm,proposal,FX R1: edge break on the sheet front edges
+r3_corner_r,14.0,mm,proposal,FX R3: plan-view outer corner radius (UX ~R14 squircle; circular arcs here)
+r3_inner_r,11.8,mm,design,FX R3: cavity corner radius (concentric: corner_r - body_wall)
+r3_front_r,1.2,mm,proposal,FX R3: front edge fillet all round (tangent on the face plane at the 1.2 C inset)
+r3_board_r,0,mm,proposal,FX R3: main-board top corner radius (0 = contract square board; P40_R3 sets the concentric proposal; flag hw-electronics)
+r3_glow_x0,-45.0,mm,proposal,FX R3: underglow light guide x min (UX s8.3)
+r3_glow_x1,8.0,mm,proposal,FX R3: underglow light guide x max (clear of the radar chin region x >= 13)
+r3_glow_t,1.0,mm,design,FX R3: guide depth into the bottom wall (UX 1.5; 1.0 keeps a 1.2 FDM wall behind it)
+r3_glow_h,3.0,mm,proposal,FX R3: guide height from the wall (z 0..3)
 rs_shield_t,0.5,mm,design,v1.4 O28: aluminium shield thickness (flush in a recess of the same depth in the top-wall inner face)
 rs_shield_x0,4.5,mm,design,v1.4 O28: shield x min (1 mm past the R_S/TCO1 pad envelope)
 rs_shield_x1,31.5,mm,design,v1.4 O28: shield x max

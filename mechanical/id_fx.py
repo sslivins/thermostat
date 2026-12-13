@@ -3,6 +3,9 @@
 # baseline, not frozen, no contract/electronics/radar change.
 #
 #   id_variant 4 = D1 Monolith, 5 = D2 Float (halo is render-only), 6 = D3 Facet, 7 = D4 Band
+#   round 2 (ux-id-futuristic v1.1 s8.3): 8 = R1 dead-front tile (CoverSheet part), 10 = R3 soft square
+#   (R14 plan corners, R1.2 front fillet, GlowGuide part). R2 (black tile on a light body) is colour-only
+#   on P40_C: no geometry here.
 #
 # build.py calls apply_fx() (geometry), fx_checks() (rules) and fx_drawings() (detail sections).
 # Every check here is nominal CAD ([CAD-check]) or arithmetic ([calculated]); none is a measured fit.
@@ -13,7 +16,8 @@ import FreeCAD as App
 import Part
 
 V = App.Vector
-NAMES = {4: "D1 Monolith", 5: "D2 Float + Halo", 6: "D3 Facet", 7: "D4 Band"}
+NAMES = {4: "D1 Monolith", 5: "D2 Float + Halo", 6: "D3 Facet", 7: "D4 Band",
+         8: "R1 Dead-front tile", 10: "R3 Soft square + underglow"}
 
 
 def is_fx(v):
@@ -65,12 +69,24 @@ def apply_fx(doc, parts, v, H):
                  [f"VentSide{s}{i}" for s in "LR" for i in range(4)] + [f"VentTop{i}" for i in range(10)] + \
                  ["RecoveryPinHole"] + [f"VentChin{i}" for i in range(6)] + ["ALSWindow"]
     tools = [g(n) for n in tool_names if doc.getObject(n)]
-    R = v["id_corner_r"]
-    Ri = min(v["id_inner_r"], R - wall)
+    R = v["r3_corner_r"] if k == 10 else v["id_corner_r"]
+    Ri = min(v["r3_inner_r"] if k == 10 else v["id_inner_r"], R - wall)
     cavity = rrect_prism(-hi, hi, -hi, hi, Ri, -1, v["z_pan1"])
     fills = []
     rv = v["id_reveal"]
-    if k == 6:
+    if k == 10:
+        # R3: R14 plan corners, R1.2 fillet on every front edge (tangent on the face plane at the same 1.2
+        # inset as the C chamfer, so the K4 beam line is unchanged; checked in fx_checks), C rear reveal
+        base = rrect_prism(-h, h, -h, h, R, 0, d)
+        fe = [e for e in base.Edges if e.BoundBox.ZMin > d - 1e-6]
+        outer = base.makeFillet(v["r3_front_r"], fe)
+        ring = Part.makeBox(2 * h + 10, 2 * h + 10, v["id_reveal_h"] + 1, V(-h - 5, -h - 5, -1)).cut(
+            rrect_prism(-h + rv, h - rv, -h + rv, h - rv, R - rv, -2, v["id_reveal_h"] + 1))
+        outer = outer.cut(ring)
+        # internal skeleton features (chamber walls, baffle) stop at the rounded outline
+        adds = [a.common(outer) for a in adds]
+        adds = [a for a in adds if a.Volume > 1e-6]
+    elif k == 6:
         # D3: sharp square silhouette cut by facet planes
         outer = Part.makeBox(2 * h, 2 * h, d, V(-h, -h, 0))
         for _, n, p0 in facet_planes(v):
@@ -110,6 +126,16 @@ def apply_fx(doc, parts, v, H):
     wcy = v["panel_cy"] + v["aa_dy"]
     ww, wh = v["window"] / 2, v["window_h"] / 2
     window = Part.makeBox(2 * ww, 2 * wh, v["front_t"] + 2, V(-ww, wcy - wh, v["z_pan1"] - 1))
+    if k == 8:
+        # R1: printed frame skin under the cover sheet, outside the panel pocket, r1_frame_t thick (O31 2.0
+        # class everywhere, so the can-side front stays >= 2.0 without the sheet), above y = r1_sheet_y0
+        zs = v["z_pan1"] + v["r1_oca"]
+        px, py0 = v["panel_ctp_w"] / 2 + v["pocket_clr"], v["panel_cy"] - v["panel_ctp_h"] / 2 - v["pocket_clr"]
+        py1 = v["panel_cy"] + v["panel_ctp_h"] / 2 + v["pocket_clr"]
+        y0 = v["r1_sheet_y0"]
+        fr = cavity.common(Part.makeBox(2 * hi + 2, hi + 1 - y0, v["r1_frame_t"], V(-hi - 1, y0, zs - v["r1_frame_t"])))
+        fr = fr.cut(Part.makeBox(2 * px, py1 - py0, 20, V(-px, py0, zs - 10)))
+        fills.append(fr)
     shell = outer.cut(cavity).cut(window)
     if v["fx_win_c"] > 0:
         shell = shell.cut(flare(window.BoundBox, v["fx_win_c"], d))
@@ -123,6 +149,42 @@ def apply_fx(doc, parts, v, H):
             body = body.cut(flare(g(f"VentChin{i}").BoundBox, sc, d))
         body = body.cut(Part.makeCone(ar, ar + sc + 0.2, sc + 0.2, V(v["als_x"], v["als_y"], d - sc)))
     body = body.removeSplitter()
+    extra = {}
+    if k == 8:
+        # R1: the sheet replaces the face skin above y = r1_sheet_y0 (stops above the radar keep-out circle);
+        # the panel pocket opens fully (the sheet, OCA-bonded to the cover glass, now covers the glass border)
+        cut = Part.makeBox(2 * h + 10, h + 5 - y0, 10, V(-h - 5, y0, zs))
+        cut = cut.fuse(Part.makeBox(2 * px, py1 - max(py0, y0), 10, V(-px, max(py0, y0), v["z_pan1"])))
+        body = body.cut(cut).removeSplitter()
+        rs = v["r1_sheet_r"]
+        sheet = rrect_prism(-h, h, y0 - 2 * R, h, R, zs, d).common(Part.makeBox(2 * h, h - y0, d, V(-h, y0, 0)))
+        if rs > 0:
+            sheet = sheet.makeFillet(rs, [e for e in sheet.Edges if e.BoundBox.ZMin > d - 1e-6])
+        extra["CoverSheet"] = sheet
+        H["ALLOWED"].add(frozenset(("Zone_Antenna", "CoverSheet")))
+    if k == 10:
+        # R3 underglow: light guide in a pocket on the outer bottom face at the wall edge (render part; the
+        # LEDs, their board position and routing are electronics', not modelled)
+        gx0, gx1, gt, gh = v["r3_glow_x0"], v["r3_glow_x1"], v["r3_glow_t"], v["r3_glow_h"]
+        guide = Part.makeBox(gx1 - gx0, gt, gh, V(gx0, -h, 0))
+        body = body.cut(Part.makeBox(gx1 - gx0, gt + 0.01, gh + 0.01, V(gx0, -h - 0.01, -0.01))).removeSplitter()
+        extra["GlowGuide"] = guide
+        rb = v["r3_board_r"]
+        if rb > 0:
+            # proposal only (flag for hw-electronics): main-board top corners rounded concentric with the
+            # R14 corners; the contract board (P40_R3_CB) is the check-only candidate that shows the clash
+            mb = parts["MainBoard"].Shape
+            bb = mb.BoundBox
+            cx = h - R
+            for sx in (-1, 1):
+                ccx = sx * cx
+                tool = Part.makeBox(R + 5, R + 5, bb.ZLength + 2,
+                                    V(ccx if sx > 0 else ccx - R - 5, cx, bb.ZMin - 1)).cut(
+                    Part.makeCylinder(rb, bb.ZLength + 4, V(ccx, cx, bb.ZMin - 2)))
+                mb = mb.cut(tool)
+            fm = doc.addObject("Part::Feature", "MainBoardR3")
+            fm.Shape = mb.removeSplitter()
+            parts["MainBoard"] = fm
     fb = doc.addObject("Part::Feature", "BodyID")
     fb.Shape = body
     parts["Body"] = fb
@@ -138,11 +200,12 @@ def apply_fx(doc, parts, v, H):
         fo.Shape = Part.makeCompound(fills)
         fo.Visibility = False
     ps = v["plate_s"] / 2
-    plate = parts["WallPlate"].Shape.common(rrect_prism(-ps, ps, -ps, ps, 1.5, -1, v["plate_t"] + 1)).removeSplitter()
+    pr = (R - v["body_wall"] - v["plate_clr"]) if k == 10 else 1.5  # R3: concentric with the cavity corner
+    plate = parts["WallPlate"].Shape.common(rrect_prism(-ps, ps, -ps, ps, pr, -1, v["plate_t"] + 1)).removeSplitter()
     fp = doc.addObject("Part::Feature", "WallPlateID")
     fp.Shape = plate
     parts["WallPlate"] = fp
-    extra = {"ALSPipe": Part.makeCylinder(ar - 0.05, 6.0, V(v["als_x"], v["als_y"], d - 6.0))}
+    extra["ALSPipe"] = Part.makeCylinder(ar - 0.05, 6.0, V(v["als_x"], v["als_y"], d - 6.0))
     for n, s_ in extra.items():
         o = doc.addObject("Part::Feature", n)
         o.Shape = s_
@@ -157,12 +220,13 @@ def _rule(res, name, value, limit, ok, kind_="CAD-check"):
                          "pass": bool(ok), "evidence": kind_})
 
 
-def _outer_edge_faces(body, v):
-    """Planar outer faces that are neither the face plane nor a side wall: bevels, facets, corner facets."""
+def _outer_edge_faces(body, v, curved=False):
+    """Outer faces that are neither the face plane nor a side wall: bevels, facets, corner facets
+    (and, with curved=True, the R3 front fillets)."""
     hi = v["inner"] / 2
     out = []
     for f in body.Faces:
-        if not isinstance(f.Surface, Part.Plane):
+        if not curved and not isinstance(f.Surface, Part.Plane):
             continue
         c = f.CenterOfMass
         u0, u1, w0, w1 = f.ParameterRange
@@ -211,8 +275,9 @@ def fx_checks(parts, v, res):
     # shared variant-C rules that still apply
     ri = min(v["id_inner_r"], v["id_corner_r"] - wall)
     cc = (hi - ri) - v["mb_w"] / 2
-    _rule(res, "square main-board corner inside the cavity corner, (inner/2 - ri) - mb_w/2 (mm)", cc, ">= 0",
-          cc >= -1e-6, "calculated")
+    if k != 10:
+        _rule(res, "square main-board corner inside the cavity corner, (inner/2 - ri) - mb_w/2 (mm)", cc, ">= 0",
+              cc >= -1e-6, "calculated")
     dpl = parts["WallPlate"].Shape.distToShape(body)[0]
     _rule(res, "wall plate (R1.5) to body, nominal (mm)", dpl, ">= 0.2", dpl >= 0.2 - 1e-6)
     zmax = body.optimalBoundingBox().ZMax  # tight box; BoundBox is padded on the lofted/conical faces
@@ -242,7 +307,7 @@ def fx_checks(parts, v, res):
         nb = Part.makeBox(can.XLength + 2 * near, can.YLength + 2 * near, can.ZLength + 2 * near,
                           V(can.XMin - near, can.YMin - near, can.ZMin - near))
         void_near = void.common(nb)
-    for f, n in _outer_edge_faces(body, v):
+    for f, n in _outer_edge_faces(body, v, curved=(k == 10)):
         zones = []
         if can is not None:
             fn = f.common(nb)
@@ -362,7 +427,164 @@ def fx_checks(parts, v, res):
         info.update({"facet_w": v["fx_facet_w"], "facet_angle_deg": v["fx_facet_a"],
                      "facet_drop_z": round(v["fx_facet_w"] * math.tan(a), 3),
                      "corner_leg": v["fx_corner_leg"], "corner_depth": v["fx_corner_d"]})
+    if k in (8, 10):
+        _round2_checks(parts, v, res, info, k)
     res["fx"] = info
+
+
+def _beam_tangent(body, v):
+    """[CAD-check] y where the outer face plane (z = depth) ends at the bottom edge on the radar axis x, and the
+    margin from the beam's lower E-plane edge at the face to it (same formula as the C rule in build.py)."""
+    d = v["depth"]
+    ws = body.slice(V(1, 0, 0), v["rad_x"])
+    ys = [p.y for w in ws for p in w.discretize(Deflection=0.005) if p.z > d - 2e-3]
+    yt = min(ys)
+    z0 = v["z_mb1"] + v["rad_h_typ"]
+    hy_o = v["rad_ap_half"] + (d - z0) * math.tan(math.radians(v["rad_hpbw_y"] / 2))
+    return yt, (v["rad_y"] - hy_o) - yt
+
+
+def _round2_checks(parts, v, res, info, k):
+    body = parts["Body"].Shape
+    doc = parts["Body"].Document
+    h, d, wall = v["face"] / 2, v["depth"], v["body_wall"]
+    hi = v["inner"] / 2
+    kr = v["rad_keep_d"] / 2
+    yt, mb = _beam_tangent(body, v)
+    _rule(res, f"K4 beam: face plane ends at y {yt:.3f} on the radar axis x {v['rad_x']:.0f} (C chamfer: "
+               f"{-h + v['id_front_cb']:.3f}); beam lower edge at the face to it (mm)", mb, ">= 0.5", mb >= 0.5 - 1e-3)
+    info["face_plane_end_y_at_radar_x"] = round(yt, 4)
+    if k == 8:
+        sh = parts["CoverSheet"].Shape
+        y0, zs = v["r1_sheet_y0"], v["z_pan1"] + v["r1_oca"]
+        m = y0 - (v["rad_y"] + kr)
+        _rule(res, "R1 cover sheet bottom edge above the radar keep-out circle top (mm)", m, ">= 0.3", m >= 0.3 - 1e-6,
+              "calculated")
+        _rule(res, "R1 cover sheet bottom edge y (CAD) (mm)", sh.BoundBox.YMin, f"= {y0}",
+              abs(sh.BoundBox.YMin - y0) < 1e-3)
+        g = sh.distToShape(parts["Panel"].Shape)[0]
+        _rule(res, "R1 sheet to panel cover glass (OCA layer) (mm)", g, f"= {v['r1_oca']} (OCA, no air gap)",
+              abs(g - v["r1_oca"]) < 1e-3)
+        zt = sh.optimalBoundingBox().ZMax
+        _rule(res, "R1 sheet outer face z = depth (no added depth) (mm)", zt, f"= {d}", abs(zt - d) < 1e-2)
+        _rule(res, "R1 sheet thickness (mm)", d - zs, "1.0 .. 1.1 (UX)", 1.0 - 1e-6 <= d - zs <= 1.1 + 1e-6, "calculated")
+        sb = sh.distToShape(body)[0]
+        _rule(res, "R1 sheet to body, nominal (bond line on the frame; 0 = touching, no overlap) (mm)", sb, ">= 0",
+              sb >= 0)
+        for nm, (x, y) in (("left frame", (-46.0, 20.0)), ("top band over the can", (18.5, 48.0)),
+                           ("right frame", (46.0, 0.0))):
+            col = body.common(Part.makeBox(0.2, 0.2, 6.0, V(x - 0.1, y - 0.1, zs - 6.0)))
+            t = col.BoundBox.ZLength if col.Volume > 1e-9 else 0.0
+            _rule(res, f"R1 printed frame under the sheet at ({x:.0f}, {y:.0f}) {nm}, CAD (mm)", t,
+                  ">= 2.0 (O31 class)", t >= 2.0 - 1e-3)
+        wcy = v["panel_cy"] + v["aa_dy"]
+        _rule(res, "R1 mask band between the active-area bottom and the sheet edge (mm)",
+              (wcy - v["panel_aa_h"] / 2) - y0, "info", True, "calculated")
+        lip = y0 - (v["panel_cy"] - v["panel_ctp_h"] / 2)
+        _rule(res, "R1 printed chin lip over the cover-glass bottom border (panel retention elsewhere is the "
+                   "bond to the sheet) (mm)", lip, "info (flag: retention = OCA bond)", True, "calculated")
+        _rule(res, "R1 face-down print: frame bonding face above the bed (chin is the only bed contact) (mm)",
+              d - zs, "info (flag: support under the hidden bond face, or print rear-down with support)", True,
+              "calculated")
+        info.update({"sheet": [round(x, 3) for x in (sh.BoundBox.XMin, sh.BoundBox.XMax, sh.BoundBox.YMin,
+                                                     sh.BoundBox.YMax, zs, d)]})
+    if k == 10:
+        R, Ri = v["r3_corner_r"], min(v["r3_inner_r"], v["r3_corner_r"] - wall)
+        c = h - R
+        info.update({"corner_r": R, "inner_r": Ri, "arc_centre": c, "front_fillet_r": v["r3_front_r"]})
+        _rule(res, "R3 corner wall = outer R - inner R (concentric) (mm)", R - Ri, f">= {wall}", R - Ri >= wall - 1e-6,
+              "calculated")
+        mbs = parts["MainBoard"].Shape
+        wring = H_rrect(-h, h, -h, h, R, 10, 25).cut(H_rrect(-hi, hi, -hi, hi, Ri, 9, 26))
+        dmb = mbs.distToShape(wring)[0]
+        iv = mbs.common(body).Volume
+        tag = "proposal board (top corners R{:.1f})".format(v["r3_board_r"]) if v["r3_board_r"] > 0 else \
+            "contract board (square corners)"
+        _rule(res, f"R3 main board to body, {tag}: overlap volume (mm3)", iv, "= 0", iv < 1e-3)
+        _rule(res, f"R3 main board to the outer wall (inner R{Ri:.1f} cavity), {tag}: nominal clearance (mm)", dmb,
+              f">= {v['mb_edge_clr']}", dmb >= v["mb_edge_clr"] - 1e-3)
+        cb = math.sqrt(2) * (v["mb_w"] / 2 - c) - Ri
+        _rule(res, "R3 contract board top corner (+/-mb_w/2, mb_y1) beyond the inner R arc, radial (mm; > 0 = clash)",
+              cb, "info", True, "calculated")
+        rb_need = Ri - v["mb_edge_clr"]
+        _rule(res, "R3 board corner radius needed (concentric, edge clearance kept) (mm)", rb_need, "info", True,
+              "calculated")
+        _rule(res, "R3 board area removed per top corner at that radius, (1 - pi/4) r^2 (mm2)",
+              (1 - math.pi / 4) * rb_need ** 2, "info (flag: hw-electronics; top-left is the module/antenna corner)",
+              True, "calculated")
+        hb = v["mb_w"] / 2
+        for t, lab in ((v["fdm_min_wall"], "FDM 1.2"), (2.0, "O31 2.0")):
+            rmax = (math.sqrt(2) * (h - hb) - t - v["mb_edge_clr"]) / (math.sqrt(2) - 1)
+            _rule(res, f"R3 largest plan corner R with the square contract board ({lab} wall + board clearance) (mm)",
+                  rmax, "info", True, "calculated")
+        lowv = sum(mbs.common(Part.makeBox(R + 6, R + 6, 60, V(c if sx > 0 else -c - R - 6, -c - R - 6, -10))).Volume
+                   for sx in (-1, 1))
+        _rule(res, "R3 main board (incl. tabs) inside the lower corner zones |x| > c, y < -c (mm3)", lowv,
+              "info (0 = bottom corners need no board change)", True)
+        # bosses: UX keep-out dia 8 round each boss centre vs the inner wall (slice at z 10)
+        ring = Part.makeBox(2 * h + 2, 2 * h + 2, 2, V(-h - 1, -h - 1, 9)).cut(
+            H_rrect(-hi, hi, -hi, hi, Ri, 8, 12))
+        bm = 1e9
+        for i in range(4):
+            o = doc.getObject(f"Boss{i}")
+            if o is None:
+                continue
+            bb = o.Shape.BoundBox
+            cyl = Part.makeCylinder(4.0, 2, V(bb.Center.x, bb.Center.y, 9))
+            bm = min(bm, cyl.distToShape(ring)[0])
+        _rule(res, "R3 boss keep-out dia 8 (UX) to the inner wall, min of 4 (mm)", bm, ">= 0", bm >= 0)
+        _rule(res, "R3 corner arc start x vs the radar keep-out x 40 (bottom-right) (mm)", c - 40.0, ">= 0",
+              c >= 40.0, "calculated")
+        _rule(res, "R3 corner arc start y vs the antenna flex top antf_y1 (mm)", c - v["antf_y1"], ">= 0",
+              c >= v["antf_y1"], "calculated")
+        # wall plate corner (concentric R) vs anchor heads and the ABS-P pocket
+        ps = v["plate_s"] / 2
+        pr = R - wall - v["plate_clr"]
+        outside = Part.makeBox(2 * h + 10, 2 * h + 10, 20, V(-h - 5, -h - 5, -5)).cut(
+            H_rrect(-ps, ps, -ps, ps, pr, -6, 16))
+        dh = parts["ScrewHeads"].Shape.distToShape(outside)[0]
+        _rule(res, f"R3 screw heads (anchors +/-{v['anchor_x']}, box screws) inside the R{pr:.1f} plate: head "
+                   "keep-out edge to the plate outline (mm)", dh, "> 0", dh > 1e-3)
+        pc = math.hypot(v["abs_x1"] - c, v["abs_y0"] + c) if (v["abs_x1"] > c and v["abs_y0"] < -c) else None
+        pw = (pr - pc) if pc is not None else (v["abs_y0"] + ps)
+        _rule(res, f"R3 ABS-P pocket corner ({v['abs_x1']}, {v['abs_y0']}) to the R{pr:.1f} plate corner (mm)", pw,
+              ">= 1.0 (as the C pocket-to-edge rule)", pw >= 1.0 - 1e-6, "calculated")
+        da = parts["Absorber"].Shape.distToShape(outside)[0]
+        _rule(res, "R3 absorber (modelled) to the plate outline, CAD (mm)", da, "info", True)
+        # underglow guide
+        gd = parts["GlowGuide"].Shape
+        vi = sum(gd.common(doc.getObject(f"VentIn{i}").Shape).Volume for i in range(6) if doc.getObject(f"VentIn{i}"))
+        _rule(res, "R3 light guide overlap with the underside intake slots (mm3)", vi, "= 0", vi < 1e-3)
+        _rule(res, "R3 light guide x1 to the radar chin region x 13 (K9) (mm)", 13.0 - v["r3_glow_x1"], ">= 0",
+              v["r3_glow_x1"] <= 13.0, "calculated")
+        _rule(res, "R3 bottom wall left behind the guide = body_wall - guide depth (mm)", wall - v["r3_glow_t"],
+              f">= {v['fdm_min_wall']} (FDM; outside 15 mm of the can)", wall - v["r3_glow_t"] >= v["fdm_min_wall"] - 1e-6,
+              "calculated")
+        can = parts["RS_Can"].Shape if "RS_Can" in parts else None
+        if can is not None:
+            dc = gd.distToShape(can)[0]
+            _rule(res, "R3 light guide to the R_S can (O31 2.0 zone is 15 mm) (mm)", dc, "> 15", dc > v["optd_near_mm"])
+        for b in ("Absorber", "ScrewHeads", "WallPlate"):
+            if b in parts:
+                _rule(res, f"R3 light guide to {b}, nominal (mm)", gd.distToShape(parts[b].Shape)[0], "info", True)
+        _rule(res, "R3 guide width vs UX 1.5: UX width would leave a wall of (mm)", wall - 1.5, "info", True,
+              "calculated")
+
+
+def H_rrect(x0, x1, y0, y1, r, z0, z1):
+    """Local rounded-rectangle prism (same construction as build.rrect_prism, kept here for the checks)."""
+    e = []
+    for (cx, cy), a0 in [((x1 - r, y0 + r), -90), ((x1 - r, y1 - r), 0), ((x0 + r, y1 - r), 90),
+                         ((x0 + r, y0 + r), 180)]:
+        a = math.radians(a0)
+        p1 = V(cx + r * math.cos(a), cy + r * math.sin(a), z0)
+        pm = V(cx + r * math.cos(a + math.pi / 4), cy + r * math.sin(a + math.pi / 4), z0)
+        p2 = V(cx + r * math.cos(a + math.pi / 2), cy + r * math.sin(a + math.pi / 2), z0)
+        if e:
+            e.append(Part.LineSegment(e[-1].Vertexes[-1].Point, p1).toShape())
+        e.append(Part.Arc(p1, pm, p2).toShape())
+    e.append(Part.LineSegment(e[-1].Vertexes[-1].Point, e[0].Vertexes[0].Point).toShape())
+    return Part.Face(Part.Wire(Part.__sortEdges__(e))).extrude(V(0, 0, z1 - z0))
 
 
 # ---------------------------------------------------------------- drawings
@@ -419,6 +641,19 @@ def fx_drawings(cand, parts, v, H):
         s.dim_v(h - w, h, off + d + 3, f"facet {w:.1f}", ext_from=off + d)
         s.text(1, h - 25, f"inner fills keep >= {v['fx_facet_wall']:.1f} plastic normal to each facet "
                           f"(fills at z >= {v['z_mb1'] + v['fx_fill_clr']:.1f})", "tn", anchor="start")
+    elif k == 8:
+        sh = parts["CoverSheet"].Shape
+        for p in sec(sh, clip_a, V(1, 0, 0), 0.0, lambda q: (q.z, q.y)):
+            s.poly(p, "a")
+        zs = v["z_pan1"] + v["r1_oca"]
+        s.dim_h(zs, d, h + 3, f"sheet {d - zs:.1f}", ext_from=h)
+        s.dim_h(zs - v["r1_frame_t"], zs, h - 15, f"frame {v['r1_frame_t']:.1f}", ext_from=h)
+        s.text(1, h - 25, f"R1: {d - zs:.1f} PC sheet (purple) on {v['r1_oca']:.1f} OCA over the cover glass; printed "
+                          f"frame {v['r1_frame_t']:.1f} under the sheet outside the panel pocket", "tn", anchor="start")
+    elif k == 10:
+        s.text(1, h - 25, f"R3: R{v['r3_front_r']:.1f} front fillet (tangent at the 1.2 inset as C); plan corners "
+                          f"R{v['r3_corner_r']:.0f} outside / R{min(v['r3_inner_r'], v['r3_corner_r'] - v['body_wall']):.1f}"
+                          " inside", "tn", anchor="start")
     else:
         c = v["id_front_c"]
         s.dim_v(h - c, h, d + 3, f"{c:.1f} x 45", ext_from=d)
@@ -427,4 +662,38 @@ def fx_drawings(cand, parts, v, H):
                     f"band z {v['fx_band_z0']:.0f}..{v['fx_band_z1']:.0f} (colour change only)", ext_from=h)
         s.text(1, h - 25, f"glass {d - v['z_pan1']:.1f} below the face (contract stack); flush needs a stack "
                           "change or a cover lens", "tn", anchor="start")
-    return [("fx_detail", s)]
+    out = [("fx_detail", s)]
+    if k == 10:
+        # Q-FX8 plan corner detail: section at the main-board mid-plane (body, board) and the plate at z 1.5
+        R = v["r3_corner_r"]
+        c = h - R
+        t = Svg(f"{cand} (R3): Q-FX8 plan corners, top-right and bottom-right quadrants (section z = board mid; plate "
+                "at z 1.5)", scale=6.0)
+        zb = (v["z_mb0"] + v["z_mb1"]) / 2
+        for y_lo, y_hi in ((25.0, h + 2), (-h - 2, -25.0)):
+            clip = Part.makeBox(h + 2 - 25.0, y_hi - y_lo, 40, V(25.0, y_lo, -5))
+            for shp, cls, z in ((body, "s", zb), (parts["MainBoard"].Shape, "z", zb), (plate, "v", 1.5),
+                                (parts["ScrewHeads"].Shape, "n", v["plate_t"] + 0.5),
+                                (parts["Absorber"].Shape, "a", parts["Absorber"].Shape.BoundBox.Center.z)):
+                try:
+                    ws = shp.common(clip).slice(V(0, 0, 1), z)
+                except Exception:
+                    ws = []
+                for w in ws:
+                    t.poly([(p.x, p.y) for p in w.discretize(Deflection=0.02)], cls)
+        # contract (square) board outline for reference
+        hb = v["mb_w"] / 2
+        t.poly([(25.0, v["mb_y1"]), (hb, v["mb_y1"]), (hb, 25.0)], "h")
+        for sy in (1, -1):
+            t.circle(c, sy * c, 0.6, "d")
+            t.poly([(c, sy * c), (c + R * math.sqrt(0.5), sy * (c + R * math.sqrt(0.5)))], "d")
+            t.text(c + 1, sy * (c - 3), f"R{R:.0f} / R{min(v['r3_inner_r'], R - v['body_wall']):.1f} centre "
+                                       f"({c:.1f}, {sy * c:.1f})", "tn", anchor="start")
+        for i in range(4):
+            o = parts["Body"].Document.getObject(f"Boss{i}")
+            if o is not None and o.Shape.BoundBox.Center.x > 0:
+                t.circle(o.Shape.BoundBox.Center.x, o.Shape.BoundBox.Center.y, 4.0, "n")
+        t.text(26, 0, "black: body; orange: main board; grey dashed: contract board corner; red: screw heads, "
+                      "boss dia 8 keep-out; purple: ABS-P", "tn", anchor="start")
+        out.append(("r3_corners", t))
+    return out

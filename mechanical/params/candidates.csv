@@ -40,3 +40,9 @@ P40_FX3_45,fx_facet_a,45,D3 fallback: 45 deg facets are self-supporting face-dow
 P40_FX4,id_variant,7,FX D4 Band: D1 front with a non-metal side band z 12..26 (AMS colour swap; render colour only)
 P40_FX4,fx_win_c,0,D4: as D1
 P40_FX4,fx_slot_c,0,D4: as D1
+P40_R1,id_variant,8,FX R1 dead-front tile (ux-id-futuristic v1.1 s8.3): C outline; 1.1 PC cover sheet over the panel on 0.1 OCA down to y -35.5; printed chin as C
+P40_R1,fx_win_c,0,R1: no window chamfer (the sheet covers the panel; the mask defines the window)
+P40_R1,fx_slot_c,0.3,R1: chin slots and ALS as C
+P40_R3,id_variant,10,FX R3 soft square + underglow: R14 plan corners; R1.2 front fillet; light guide x -45..8 at the bottom rear edge
+P40_R3,r3_board_r,11.3,R3 proposal: main-board top corners rounded concentric (11.8 - 0.5); flag hw-electronics (not the contract outline)
+P40_R3_CB,id_variant,10,R3 check-only with the contract (square) main board: expected Body/MainBoard interference = Q-FX8 evidence (not rendered)
