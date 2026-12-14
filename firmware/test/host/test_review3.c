@@ -2714,18 +2714,73 @@ static void test_r9_4_mixed_episodes_trip_no_latch(void) {
   TEST_ASSERT_FALSE(C->f_hold_timer);
   TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_FAULT, 60));
 }
-/* a genuinely premature trip: HOLD_TRIP after 300 ms of MODE in a cold
- * session -> F_HOLD_TIMER (FAULT 60) */
+/* Round 10 #4: a genuinely premature trip. The integrator was empty at the
+ * cold power-up (pre-reset bound 0); HOLD_TRIP reads 1 about 300 ms later,
+ * so even all time since power-up (< 1.0 s) cannot explain it ->
+ * F_HOLD_TIMER (FAULT 60) */
 static void test_r9_4_premature_trip_latches(void) {
-  r9_4_arm();
+  cool_drv_g_y1_on();
+  sim_reboot(&S, true);
+  TEST_ASSERT_TRUE(C->hold_diag_armed);
+  S.hw.hold_charge_mode = true;
   S.hw.hold_trip_ms = 300;
   S.w.ac_fail = true;
-  sim_run_ms(&S, 1000);
+  sim_run_ms(&S, 600);
   TEST_ASSERT_TRUE(S.hw.hold_trip);
   TEST_ASSERT_TRUE(C->f_hold_timer);
   TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_FAULT, 60));
 }
-/* observation limits: a warm session (carried-in charge unknown) never
+/* Round 10 #4 (review: hidden charge between polls). A legitimate trip whose
+ * MODE time was never observed: 1.1 s of MODE pulses fell between polls that
+ * all read MODE = 0 (modelled as charge injected with no MODE visible), then
+ * a 200 ms PF episode completes the 1.30 s. Any observed-MODE sum (~200 ms)
+ * would accuse the healthy timer; the time-since-power-up bound does not. */
+static void test_r10_4_hidden_charge_trip_no_latch(void) {
+  cool_drv_g_y1_on();
+  sim_reboot(&S, true);
+  TEST_ASSERT_TRUE(C->hold_diag_armed);
+  S.hw.hold_charge_mode = true;
+  S.hw.hold_no_bleed = true;
+  sim_run_ms(&S, 1100);
+  S.hw.acf_accum = 1100; /* unobservable sub-poll MODE pulses */
+  S.w.pf_only = true;
+  sim_run_ms(&S, 300);
+  TEST_ASSERT_TRUE(S.hw.hold_trip);
+  TEST_ASSERT_FALSE(C->f_hold_timer);
+  TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_FAULT, 60));
+}
+/* Round 10 #4: integrator time before the HAL reset time (power-up to reset
+ * release) is part of the bound. With a board bound of 500 ms and 500 ms of
+ * charge already in the integrator at reset, a trip ~800 ms after reset is
+ * legitimate (1.3 s total): no latch. The same trip with the pre-reset time
+ * omitted would be accused. */
+static void test_r10_4_pre_reset_time_charged(void) {
+  cool_drv_g_y1_on();
+  S.hw.hold_pre_ms = 500;
+  sim_reboot(&S, true);
+  TEST_ASSERT_TRUE(C->hold_diag_armed);
+  S.hw.hold_charge_mode = true;
+  S.hw.acf_accum = 500;
+  S.w.ac_fail = true;
+  sim_run_ms(&S, 1000);
+  TEST_ASSERT_TRUE(S.hw.hold_trip);
+  TEST_ASSERT_FALSE(C->f_hold_timer);
+}
+/* Round 10 #4: no defensible bound -> suppressed. An unknown pre-reset bound
+ * (< 0) leaves the diagnostic disarmed even on a cold reset, so the same
+ * premature trip is not accused. */
+static void test_r10_4_unknown_pre_reset_suppressed(void) {
+  cool_drv_g_y1_on();
+  S.hw.hold_pre_ms = -1;
+  sim_reboot(&S, true);
+  TEST_ASSERT_FALSE(C->hold_diag_armed);
+  S.hw.hold_charge_mode = true;
+  S.hw.hold_trip_ms = 300;
+  S.w.ac_fail = true;
+  sim_run_ms(&S, 600);
+  TEST_ASSERT_TRUE(S.hw.hold_trip);
+  TEST_ASSERT_FALSE(C->f_hold_timer);
+}/* observation limits: a warm session (carried-in charge unknown) never
  * accuses; nor does a session whose status reads failed for the MODE time */
 static void test_r9_4_warm_session_never_accuses(void) {
   cool_drv_g_y1_on();
@@ -2738,9 +2793,8 @@ static void test_r9_4_warm_session_never_accuses(void) {
   TEST_ASSERT_TRUE(S.hw.hold_trip);
   TEST_ASSERT_FALSE(C->f_hold_timer);
 }
-/* poll-level charging rule: an interval is charged in full when MODE (PF
- * here) reads high at either end or the interval exceeds 15 ms; otherwise
- * nothing is charged */
+/* Round 10 #4: the bound charges every interval since the reset, whatever
+ * MODE reads at either end (a MODE = 0 / MODE = 0 interval can hide a pulse) */
 static void r9_poll(cc_ms_t dt) {
   S.now += dt;
   cc_core_tick10(C, S.now, 2.45f, true);
@@ -2748,26 +2802,19 @@ static void r9_poll(cc_ms_t dt) {
 static void test_r9_4_poll_level_charge(void) {
   r9_4_arm();
   r9_poll(10);
-  r9_poll(10);
   cc_ms_t ub = C->mode_ub_ms;
+  TEST_ASSERT_EQUAL_INT64(S.now - C->rst_ms, ub);
   r9_poll(10);
-  r9_poll(10);
-  TEST_ASSERT_EQUAL_INT64(ub, C->mode_ub_ms); /* MODE = 0 at both ends */
+  TEST_ASSERT_EQUAL_INT64(ub + 10, C->mode_ub_ms); /* MODE = 0 at both ends: still charged */
   r9_poll(40);
-  TEST_ASSERT_EQUAL_INT64(ub + 40, C->mode_ub_ms); /* a 40 ms hole: unobserved, charged */
-  ub = C->mode_ub_ms;
-  r9_poll(15);
-  TEST_ASSERT_EQUAL_INT64(ub, C->mode_ub_ms); /* 15 ms is observed (Q-FW-54) */
+  TEST_ASSERT_EQUAL_INT64(ub + 50, C->mode_ub_ms);
   S.w.pf_only = true;
   r9_poll(10);
-  TEST_ASSERT_EQUAL_INT64(ub + 10, C->mode_ub_ms); /* PF at the end */
+  TEST_ASSERT_EQUAL_INT64(ub + 60, C->mode_ub_ms);
   S.w.pf_only = false;
   r9_poll(10);
-  TEST_ASSERT_EQUAL_INT64(ub + 20, C->mode_ub_ms); /* PF at the start */
-  r9_poll(10);
-  TEST_ASSERT_EQUAL_INT64(ub + 20, C->mode_ub_ms);
-}
-/* reset to the first poll is unobserved (MODE = 1 from power-up): charged
+  TEST_ASSERT_EQUAL_INT64(ub + 70, C->mode_ub_ms); /* never reduced */
+}/* reset to the first poll is unobserved (MODE = 1 from power-up): charged
  * in full, so a trip read at a late first poll is not accused */
 static void test_r9_4_boot_to_first_poll_charged(void) {
   cool_drv_g_y1_on();
@@ -3302,6 +3349,9 @@ int main(void) {
   RUN_TEST(test_r9_4_pf_only_trip_no_latch);
   RUN_TEST(test_r9_4_mixed_episodes_trip_no_latch);
   RUN_TEST(test_r9_4_premature_trip_latches);
+  RUN_TEST(test_r10_4_hidden_charge_trip_no_latch);
+  RUN_TEST(test_r10_4_pre_reset_time_charged);
+  RUN_TEST(test_r10_4_unknown_pre_reset_suppressed);
   RUN_TEST(test_r9_4_warm_session_never_accuses);
   RUN_TEST(test_r9_4_unread_mode_time_charged);
   RUN_TEST(test_r9_4_poll_level_charge);

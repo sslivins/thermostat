@@ -79,6 +79,7 @@ typedef struct {
    * MODE = 0 (accumulates across episodes). */
   bool hold_charge_mode, hold_no_bleed;
   cc_ms_t hold_trip_ms;
+  cc_ms_t hold_pre_ms; /* round 10 #4: board pre-reset bound passed to cc_core_set_hold_diag (< 0 unknown) */
   /* NVS */
   uint8_t slot[SIM_SLOTS][256];
   int slot_len[SIM_SLOTS];

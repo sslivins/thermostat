@@ -604,9 +604,8 @@ run M_q48_pass_keeps_advisory killed cc_core.c \
 run M_q49_pfb_not_loss killed cc_core.c \
   's#const bool pfb_lost = in->status_ok \&\& !st->pfb_ok;#const bool pfb_lost = false;#' \
   test_review3
-run M_q49_hold_timer_acf_only killed cc_core.c \
-  's#st->ac_fail || st->pf || !st->pfb_ok;#st->ac_fail || st->pf;#' \
-  test_review3
+# (M_q49_hold_timer_acf_only retired in round 10 #4: the F_HOLD_TIMER bound no
+# longer reads MODE terms; it charges all time since the cold power-up)
 # Q-FW-51 (HU12): > 100 ms disagreement; suspended at return until AC_OK, bounded
 run M_q51_limit_1666 killed ../include/cc/cc_types.h \
   's#^\#define CC_PFB_XCHECK_MAX_MS 100#\#define CC_PFB_XCHECK_MAX_MS CC_AC_UNCONF_MAX_MS#' \
@@ -948,31 +947,31 @@ run M_du8_r1_any_zero_unlatches killed cc_dui.c 's#a->last_ok = now; /. r3: re-a
 # DU8 v0.8m-r2: T_BL_MAX 800 ms from shed detection, not extended by
 # qualification restarts or the retry; pending read-back first; then BL_EN low
 # and the persistent path, its first attempt >= 1 s after the entry
-run M_du8_r2_no_deadline killed cc_dui.c 's#|| now - a->shed_since < CC_T_BL_MAX_MS) return false;#|| 1) return false;#' test_dui
-run M_du8_r2_deadline_gt killed cc_dui.c 's#now - a->shed_since < CC_T_BL_MAX_MS) return false;#now - a->shed_since <= CC_T_BL_MAX_MS) return false;#' test_dui
-run M_du8_r2_deadline_plus_poll killed cc_dui.c 's#now - a->shed_since < CC_T_BL_MAX_MS) return false;#now - a->shed_since < CC_T_BL_MAX_MS + 10) return false;#' test_dui
+run M_du8_r2_no_deadline killed cc_dui.c 's#const bool dl_el = dl != CC_NEVER \&\& (at_poll ? now > dl : now >= dl);#const bool dl_el = false;#' test_dui
+run M_du8_r2_deadline_gt killed cc_dui.c 's#(at_poll ? now > dl : now >= dl)#(at_poll ? now > dl : now > dl)#' test_dui
+run M_du8_r2_deadline_plus_poll killed cc_dui.c 's#(at_poll ? now > dl : now >= dl)#(at_poll ? now > dl + 10 : now >= dl + 10)#' test_dui
 run M_du8_r2_restart_extends killed cc_dui.c 's#^  a->run_since = CC_NEVER;#  a->run_since = CC_NEVER; a->shed_since = CC_NEVER;#' test_dui
-run M_du8_r2_retry_extends killed cc_dui.c 's#^      a->retries++;#      a->retries++; a->shed_since = now;#' test_dui
+run M_du8_r2_retry_extends killed cc_dui.c 's#^  a->retries++;#  a->retries++; if (a->shed_since != CC_NEVER) a->shed_since = a->last_pulse;#' test_dui
 run M_du8_r2_clear_keeps_deadline killed cc_dui.c 's#^      a->shed_since = CC_NEVER;#      (void)0;#' test_dui
 run M_du8_r2_detect_unread killed cc_dui.c 's#^  if (st_ok) {#  if (st_ok || shed) {#' test_dui
 run M_du8_r2_detect_resets killed cc_dui.c 's#if (shed \&\& !a->shed_active) {#if (shed) {#' test_dui
-run M_du8_r2_entry_no_spacing killed cc_dui.c 's#a->att_ref = now; /. deadline entry#(void)0; /* deadline entry#' test_dui
-run M_du8_r2_deadline_before_rb killed cc_dui.c 's#^  if (a->rb_pending) {#  deadline_check(a, now);\n  if (a->rb_pending) {#' test_dui
+run M_du8_r2_entry_no_spacing killed cc_dui.c 's#a->att_ref = now; /. deadline entry#(void)now; /* deadline entry#' test_dui
+run M_du8_r2_deadline_before_rb killed cc_dui.c 's#(at_poll ? now > dl : now >= dl)#(now >= dl)#' test_dui
 run M_du8_r2_uncounted killed cc_dui.c 's#a->deadlines++;#(void)0;#' test_dui
 # DU8 v0.8m-r3: 15 ms poll watchdog (ISR hook + step backstop): BL_EN low, no
 # pulse, SHED possibly set, a pending read-back lost (SHED = 1), the
 # qualification restarted; BL_EN back only via qualification + pulse + a
 # valid fresh read-back of 0; the deadline timer counts a pending read-back as
 # SHED = 1; SHED never declared clear without a valid fresh read-back
-run M_du8_r3_isr_late killed cc_dui.c 's#now - a->last_ok < CC_POLL_WD_MS) return false;#now - a->last_ok <= CC_POLL_WD_MS) return false;#' test_dui
-run M_du8_r3_isr_early killed cc_dui.c 's#now - a->last_ok < CC_POLL_WD_MS) return false;#now - a->last_ok < CC_POLL_WD_MS - 1) return false;#' test_dui
-run M_du8_r3_isr_dead killed cc_dui.c 's#now - a->last_ok < CC_POLL_WD_MS) return false;#((void)now, 1)) return false;#' test_dui
-run M_du8_r3_isr_disarmed_fires killed cc_dui.c 's#if (a->last_ok == CC_NEVER || now - a->last_ok < CC_POLL_WD_MS)#if (now - a->last_ok < CC_POLL_WD_MS)#' test_dui
-run M_du8_r3_step_ge killed cc_dui.c 's#now - a->last_ok > CC_POLL_WD_MS) wd_expire(a);#now - a->last_ok >= CC_POLL_WD_MS) wd_expire(a);#' test_dui
-run M_du8_r3_step_no_backstop killed cc_dui.c 's#now - a->last_ok > CC_POLL_WD_MS) wd_expire(a);#0) wd_expire(a);#' test_dui
-run M_du8_r3_step_backstop_late killed cc_dui.c 's#now - a->last_ok > CC_POLL_WD_MS) wd_expire(a);#now - a->last_ok > CC_POLL_WD_MS + 10) wd_expire(a);#' test_dui
+run M_du8_r3_isr_late killed cc_dui.c 's#(at_poll ? now > wd : now >= wd)#(at_poll ? now > wd : now > wd)#' test_dui
+run M_du8_r3_isr_early killed cc_dui.c 's#(at_poll ? now > wd : now >= wd)#(at_poll ? now > wd : now >= wd - 1)#' test_dui
+run M_du8_r3_isr_dead killed cc_dui.c 's#^bool cc_rearm_wd_isr(cc_rearm_t \*a, cc_ms_t now) { return catch_up(a, now, false) > 0; }#bool cc_rearm_wd_isr(cc_rearm_t *a, cc_ms_t now) { (void)a; (void)now; return false; }#' test_dui
+run M_du8_r3_isr_disarmed_fires killed cc_dui.c 's#const bool wd_el = wd != CC_NEVER \&\& #const bool wd_el = #' test_dui
+run M_du8_r3_step_ge killed cc_dui.c 's#(at_poll ? now > wd : now >= wd)#(at_poll ? now >= wd : now >= wd)#' test_dui
+run M_du8_r3_step_no_backstop killed cc_dui.c 's#^  catch_up(a, now, true);#  (void)0;#' test_dui
+run M_du8_r3_step_backstop_late killed cc_dui.c 's#(at_poll ? now > wd : now >= wd)#(at_poll ? now > wd + 10 : now >= wd)#' test_dui
 run M_du8_r3_wd_not_rearmed killed cc_dui.c 's#a->last_ok = now; /. r3: re-arms#(void)0; /* r3: re-arms#' test_dui
-run M_du8_r3_invalid_rearms killed cc_dui.c 's#^  deadline_check(a, now);#  if (!st_ok \&\& a->last_ok != CC_NEVER) a->last_ok = now;\n  deadline_check(a, now);#' test_dui
+run M_du8_r3_invalid_rearms killed cc_dui.c 's#^  catch_up(a, now, false);#  if (!st_ok \&\& a->last_ok != CC_NEVER) a->last_ok = now;\n  catch_up(a, now, false);#' test_dui
 run M_du8_r3_wd_bl_stays killed cc_dui.c 's#^  a->bl_en = false;$#  (void)0;#' test_dui
 run M_du8_r3_wd_no_shed killed cc_dui.c 's#^  a->shed_active = true;#  (void)0;#' test_dui
 run M_du8_r3_wd_rb_kept killed cc_dui.c 's#rb_lost(a);            /. the read-back is lost#(void)0; /* the read-back is lost#' test_dui
@@ -982,16 +981,31 @@ run M_du8_r3_wd_stays_armed killed cc_dui.c 's#a->last_ok = CC_NEVER; /. disarme
 run M_du8_r3_wd_uncounted killed cc_dui.c 's#a->wd_events++;#(void)0;#' test_dui
 run M_du8_r3_wd_sets_persist killed cc_dui.c 's#^  a->shed_active = true;#  a->shed_active = true; a->persist = true;#' test_dui
 run M_du8_r3_deadline_rb_kept killed cc_dui.c 's#rb_lost(a); /. a pending read-back counts#(void)0; /* a pending read-back counts#' test_dui
-run M_du8_r3_deadline_tick_dead killed cc_dui.c 's#{ return deadline_check(a, now); }#{ (void)a; (void)now; return false; }#' test_dui
+run M_du8_r3_deadline_tick_dead killed cc_dui.c 's#^bool cc_rearm_deadline_tick(cc_rearm_t \*a, cc_ms_t now) { return catch_up(a, now, false) > 0; }#bool cc_rearm_deadline_tick(cc_rearm_t *a, cc_ms_t now) { (void)a; (void)now; return false; }#' test_dui
 run M_du8_r3_wd_due_late killed cc_dui.c 's#a->last_ok + CC_POLL_WD_MS;#a->last_ok + CC_POLL_WD_MS + 1;#' test_dui
 run M_du8_r3_deadline_due_late killed cc_dui.c 's#a->shed_since + CC_T_BL_MAX_MS;#a->shed_since + CC_T_BL_MAX_MS + 10;#' test_dui
-run M_du8_r3_dark_fail_not_persist killed cc_dui.c 's#if (!a->bl_en || a->shed_retries#if (a->shed_retries#' test_dui
+run M_du8_r3_dark_fail_not_persist killed cc_dui.c 's#if (a->rb_dark || a->shed_retries#if (a->shed_retries#' test_dui
 run M_du8_r3_pulse_needs_poll_shed killed cc_dui.c 's#|| !st_ok || !a->shed_active) return false;#|| !st_ok || !shed) return false;#' test_dui
 run M_du8_r3_poll_zero_ends_shed killed cc_dui.c 's#a->last_ok = now; /. r3: re-arms#a->last_ok = now; if (!shed \&\& !a->rb_pending \&\& a->bl_en) { a->shed_active = false; a->shed_since = CC_NEVER; a->shed_retries = 0; } /* r3: re-arms#' test_dui
 run M_du8_r3_clear_keeps_shed killed cc_dui.c 's#^      a->shed_active = false;#      (void)0;#' test_dui
 run M_du8_r3_persist_clear_unlatched killed cc_dui.c 's#^      a->persist = false;#      (void)0;#' test_dui
 run M_du8_r3_deadline_while_dark killed cc_dui.c 's#if (shed \&\& !a->shed_active) {#if (shed \&\& (!a->shed_active || !a->bl_en) \&\& a->shed_since == CC_NEVER \&\& !a->persist) {#' test_dui
 run M_du8_r3_bl_before_first_poll killed cc_dui.c 's#return a->bl_en \&\& a->last_ok != CC_NEVER;#return a->bl_en;#' test_dui
+# ---- round 10 (#5 review of cbbdf7a) ----
+# #1: every failed read-back (SHED = 1, invalid, missing, stale) on every path is accounted once
+run M_r10_1_rb_lost_dropped killed cc_dui.c 's#  if (a->rb_pending) rb_fail(a);#  if (a->rb_pending) { a->rb_pending = false; a->retries++; }#' test_dui
+run M_r10_1_dark_flag_unset killed cc_dui.c 's#a->rb_dark = !a->bl_en;#a->rb_dark = false;#' test_dui
+run M_r10_1_persist_reported_twice killed cc_dui.c 's#  if (!a->persist) a->persist_events++;#  a->persist_events++;#' test_dui
+run M_r10_1_persist_rb_resets_spacing killed cc_dui.c 's#^  if (a->persist) return;#  if (a->persist) { a->att_ref = CC_NEVER / 2; return; }#' test_dui
+# #2: elapsed deadlines in due-time order; a read after the deadline cannot rescue
+run M_r10_2_late_rb_rescues killed cc_dui.c 's#(at_poll ? now > dl : now >= dl)#(!at_poll \&\& now >= dl)#' test_dui
+run M_r10_2_wd_before_deadline killed cc_dui.c 's#if (dl_el \&\& (!wd_el || dl <= wd)) {#if (dl_el \&\& !wd_el) {#' test_dui
+run M_r10_2_tie_wd_first killed cc_dui.c 's#if (dl_el \&\& (!wd_el || dl <= wd)) {#if (dl_el \&\& (!wd_el || dl < wd)) {#' test_dui
+run M_r10_2_one_event_per_call killed cc_dui.c 's#for (int i = 0; i < 2; i++) {#for (int i = 0; i < 1; i++) {#' test_dui
+# #3: the normative BL_EN output is DU5 AND the gated DU8 level; stale hooks change nothing
+run M_r10_3_du_bl_raw killed cc_dui.c 's#return w->bl_en \&\& cc_rearm_bl_en(a); }#return w->bl_en \&\& a->bl_en; }#' test_dui
+run M_r10_3_du_ignores_du5 killed cc_dui.c 's#return w->bl_en \&\& cc_rearm_bl_en(a); }#return ((void)w, cc_rearm_bl_en(a)); }#' test_dui
+run M_r10_3_stale_hook_true killed cc_dui.c 's#^bool cc_rearm_wd_isr(cc_rearm_t \*a, cc_ms_t now) { return catch_up(a, now, false) > 0; }#bool cc_rearm_wd_isr(cc_rearm_t *a, cc_ms_t now) { (void)catch_up(a, now, false); return true; }#' test_dui
 # ---- core integration of admit / keep (control-spec.md §3.4) ----
 run M_cell_prereq_off killed cc_core.c 's#^      !c->cell_admit) /#      0) /#' test_review3
 run M_cell_keep_stop_off killed cc_core.c 's#if (!c->cell_keep \&\& c->power != CC_POWER_LOST#if (0 \&\& c->power != CC_POWER_LOST#' test_review3
@@ -1035,6 +1049,9 @@ run M_rsst_stray_pass_clears killed cc_rsst.c 's#      if (s->failed) s->clear_p
 run M_rsst_refail_keeps_auth killed cc_rsst.c '/case CC_RSST_FAIL:/,/break;/ s#      s->clear_auth = false;#      (void)0;#' test_rsst
 run M_rsst_no_storage_fault killed cc_rsst.c 's#if (s->wfail >= CC_RSST_WFAIL_MAX \&\& !s->f_storage)#if (0 \&\& s->wfail >= CC_RSST_WFAIL_MAX \&\& !s->f_storage)#' test_rsst
 run M_rsst_wfail_max_4 killed ../include/cc/cc_rsst.h 's#define CC_RSST_WFAIL_MAX 3#define CC_RSST_WFAIL_MAX 4#' test_rsst
+# round 10 #5: the RTC SET is written synchronously at the FAIL confirmation
+run M_r10_5_fail_no_rtc_set killed cc_rsst.c 's#^          rtc_rs(hal, CC_RTC_RS_SET);#          (void)hal;#' test_rsst
+run M_r10_5_fail_rtc_deferred killed cc_rsst.c 's#^        if (!s->rtc_pending) {#        if (0) {#' test_rsst
 # ---- round 9 #1: a PFB/AC loss on the read after CLR_WDR or after ARM_SET defers (no flag) ----
 run M_r9_1_clr_read_loss_ignored killed cc_wdproof.c '/is the newest before the arm decision/,/st_loss/ s#  if (st_loss(\&st)) return enter_wait_ac(w, hal, 0);#  (void)0;#' test_wdproof
 run M_r9_1_arm_read_loss_ignored killed cc_wdproof.c '/deferral resumes across it/,/st_loss/ s#  if (st_loss(\&st)) return enter_wait_ac(w, hal, 0);#  (void)0;#' test_wdproof
@@ -1043,11 +1060,12 @@ run M_r9_2_edge_admit_unchecked killed cc_core.c 's#  if (c->master != CC_M_PROV
 # ---- round 9 #3: HU3 admission needs a current cross-check and 3 consecutive samples ----
 run M_r9_3_xc_expiry_ignored killed cc_holdup.c 's#if (h->phase == CC_HU_PH_ADMIT \&\& !h->xc_valid) {#if (h->phase == CC_HU_PH_ADMIT \&\& !h->xc_valid \&\& 0) {#' test_holdup
 run M_r9_3_missing_sample_keeps_run killed cc_holdup.c 's#} else if (h->phase == CC_HU_PH_ADMIT \&\& dwell_ok \&\& !sample) {#} else if (h->phase == CC_HU_PH_ADMIT \&\& dwell_ok \&\& !sample \&\& 0) {#' test_holdup
-# ---- round 9 #4: F_HOLD_TIMER bound on MODE time (AC_FAIL, PF, PFB_OK = 0) ----
-run M_r9_4_pf_not_mode killed cc_core.c 's#st->ac_fail || st->pf || !st->pfb_ok;#st->ac_fail || !st->pfb_ok;#' test_review3
-run M_r9_4_gap_uncharged killed cc_core.c 's#|| gap > CC_HOLD_OBS_GAP_MS) c->mode_ub_ms#|| 0) c->mode_ub_ms#' test_review3
-run M_r9_4_prev_end_ignored killed cc_core.c 's#if (mode || c->mode_prev_ub || gap#if (mode || gap#' test_review3
-run M_r9_4_boot_uncharged killed cc_core.c 's#    c->mode_ub_ms += now > c->rst_ms ? now - c->rst_ms : 0;#    (void)0;#' test_review3
+# ---- round 9 #4 / round 10 #4: F_HOLD_TIMER only from a defensible upper bound ----
+# the review's hole: charge only observed MODE time (hidden sub-poll charge accuses a healthy timer)
+run M_r10_4_ub_observed_only killed cc_core.c 's#  c->mode_ub_ms = (now > c->rst_ms ? now - c->rst_ms : 0) + c->hold_pre_ms;#  (void)now; if (!st_ok || st->ac_fail || st->pf || !st->pfb_ok) c->mode_ub_ms += 10;#' test_review3
+run M_r10_4_pre_reset_ignored killed cc_core.c 's#: 0) + c->hold_pre_ms;#: 0);#' test_review3
+run M_r10_4_unknown_pre_armed killed cc_core.c 's#c->hold_diag_armed = cold_reset \&\& pre_reset_ms >= 0;#c->hold_diag_armed = cold_reset;#' test_review3
+run M_r9_4_boot_uncharged killed cc_core.c 's#  c->mode_ub_ms = (now > c->rst_ms ? now - c->rst_ms : 0) + c->hold_pre_ms;#  (void)now; c->mode_ub_ms = c->hold_pre_ms;#' test_review3
 run M_r9_4_warm_armed killed cc_core.c 's#if (c->hold_diag_armed \&\& st_ok#if ((c->hold_diag_armed || 1) \&\& st_ok#' test_review3
 run M_r9_4_never_latches killed cc_core.c 's#if (c->hold_diag_armed \&\& st_ok#if (c->hold_diag_armed \&\& 0 \&\& st_ok#' test_review3
 # ---- round 9 ruling: 60 Hz only, 50 Hz refused ----

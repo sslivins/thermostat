@@ -93,8 +93,12 @@ void cc_rsst_init(cc_rsst_t *s);
 void cc_rsst_boot(cc_rsst_t *s, const cc_hal_t *hal, cc_ms_t now);
 bool cc_rsst_due(const cc_rsst_t *s, cc_ms_t now);
 void cc_rsst_start(cc_rsst_t *s);
-/* ABORTED: the run could not complete (for example AC lost); not a failure. */
-void cc_rsst_result(cc_rsst_t *s, cc_ms_t now, cc_rsst_result_t r);
+/* ABORTED: the run could not complete (for example AC lost); not a failure.
+ * FAIL (round 10 #5): latches at once (cc_rsst_ok false from this call, so
+ * the outputs are inhibited at the next output step without waiting for
+ * flash) and writes the RTC word SET synchronously, so a warm reset before
+ * the record is stored still boots latched. */
+void cc_rsst_result(cc_rsst_t *s, const cc_hal_t *hal, cc_ms_t now, cc_rsst_result_t r);
 bool cc_rsst_ok(const cc_rsst_t *s, cc_ms_t now);
 static inline bool cc_rsst_fault(const cc_rsst_t *s) { return s->failed; }
 bool cc_rsst_overdue(const cc_rsst_t *s, cc_ms_t now);

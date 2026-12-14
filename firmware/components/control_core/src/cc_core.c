@@ -394,8 +394,7 @@ void cc_core_init(cc_core_t *c, const cc_hal_t *hal, const cc_cfg_t *cfg, const 
     logev(c, CC_LOG_CONFIG_REJECTED, 128, cfg->mains_hz);
   }
   c->boot_ms = c->now;
-  c->mode_poll_at = CC_NEVER; /* round 9 #4: reset to the first poll is unobserved */
-  c->mode_prev_ub = true;
+  c->hold_pre_ms = 0; /* the diagnostic is disarmed until cc_core_set_hold_diag */
   if (!hal->read_pin) {
     c->hal_incomplete = true; /* round 2 F3: fail closed (pin_rd) */
     logev(c, CC_LOG_HAL_INCOMPLETE, 0, 0);
@@ -548,7 +547,12 @@ void cc_core_selftest_done(cc_core_t *c, bool arm_proven, bool passed) {
 }
 
 void cc_core_set_reset_time(cc_core_t *c, cc_ms_t rst_ms) { c->rst_ms = rst_ms; }
-void cc_core_set_hold_diag(cc_core_t *c, bool cold_reset) { c->hold_diag_armed = cold_reset; }
+void cc_core_set_hold_diag(cc_core_t *c, bool cold_reset, cc_ms_t pre_reset_ms) {
+  /* armed only with a known integrator-empty instant and a bound on the time
+   * before the HAL reset time; otherwise suppressed (round 10 #4) */
+  c->hold_diag_armed = cold_reset && pre_reset_ms >= 0;
+  c->hold_pre_ms = c->hold_diag_armed ? pre_reset_ms : 0;
+}
 
 void cc_core_set_user(cc_core_t *c, const cc_user_t *user) {
   const bool control_changed = user->control != c->user.control;
@@ -2994,30 +2998,22 @@ static void step_checks(cc_core_t *c, const cc_in_t *in) {
 
 void cc_core_half(cc_core_t *c, const cc_half_t *h) { cc_pfb_half(&c->pfb, h, c->cfg.mains_hz); }
 
-/* F_HOLD_TIMER (E6, Q-FW-10; round 9 #4). The hardware charges HOLD_TRIP
- * whenever MODE = not RUN_ON_AC = not (AC_OK and PF_OK and PFB_OK) is high,
- * accumulated across episodes, and trips at 1.30-1.60 s (contract v0.8l
- * §11c HU7, HU13 (b); parts-selection §20.1: a PF-only loss charges it too).
- * The diagnostic accuses the timer only when even an upper bound on that
- * charge is under CC_HOLD_TIMER_MIN_MS:
- *  - reset to the first poll is charged in full (MODE = 1 from power-up);
- *  - a poll interval is charged in full if MODE (AC_FAIL, PF or PFB_OK = 0)
- *    reads high at either end, a read fails, or it overruns CC_HOLD_OBS_GAP_MS;
- *  - the bound is never reduced in a session (no discharge law is specified);
- *  - it is armed only from a cold reset (the integrator empty at reset): a
- *    warm session's carried-in charge is unobserved.
- * Residual observation limit (control-spec.md §2.4): a MODE pulse entirely
- * inside one <= 15 ms interval whose two reads both show MODE = 0. */
+/* F_HOLD_TIMER (E6, Q-FW-10; round 9 #4, round 10 #4). The hardware charges
+ * HOLD_TRIP whenever MODE = not RUN_ON_AC = not (AC_OK and PF_OK and PFB_OK)
+ * is high, accumulated across episodes, and trips at 1.30-1.60 s (contract
+ * v0.8l §11c HU7, HU13 (b); parts-selection §20.1). A 10 ms status poll
+ * cannot see a MODE pulse between two reads of MODE = 0, so no sum of
+ * observed MODE time bounds the charge. The only defensible upper bound is
+ * the time since the integrator was last known empty: the cold power-up.
+ * mode_ub_ms = (now - rst_ms) + hold_pre_ms, where hold_pre_ms is the board's
+ * bound on integrator time before the HAL reset time (power-up to reset
+ * release). The bound is never reduced (no discharge law is specified). The
+ * diagnostic is armed only by cc_core_set_hold_diag(cold, pre >= 0); a warm
+ * session or an unknown pre-reset bound leaves it disarmed, and once the
+ * bound reaches CC_HOLD_TIMER_MIN_MS it can no longer accuse (suppressed for
+ * the rest of the session). */
 static void hold_timer_poll(cc_core_t *c, cc_ms_t now, bool st_ok, const cc_status_t *st) {
-  const bool mode = !st_ok || st->ac_fail || st->pf || !st->pfb_ok;
-  if (c->mode_poll_at == CC_NEVER) {
-    c->mode_ub_ms += now > c->rst_ms ? now - c->rst_ms : 0;
-  } else if (now > c->mode_poll_at) {
-    const cc_ms_t gap = now - c->mode_poll_at;
-    if (mode || c->mode_prev_ub || gap > CC_HOLD_OBS_GAP_MS) c->mode_ub_ms += gap;
-  }
-  c->mode_poll_at = now;
-  c->mode_prev_ub = mode;
+  c->mode_ub_ms = (now > c->rst_ms ? now - c->rst_ms : 0) + c->hold_pre_ms;
   if (c->hold_diag_armed && st_ok && st->hold_trip && c->mode_ub_ms < CC_HOLD_TIMER_MIN_MS && !c->f_hold_timer) {
     c->f_hold_timer = true;
     logev(c, CC_LOG_FAULT, 60, -1);

@@ -151,6 +151,7 @@ typedef struct {
   cc_ms_t run_since; /* first sample of the current above-CC_V_BUS_REARM run; CC_NEVER: none */
   cc_ms_t last_v;    /* the latest valid sample of the run */
   bool rb_pending;   /* a pulse was issued: LL_SHED is read back at the next poll */
+  bool rb_dark;      /* round 10 #1: that pulse was a dark attempt (BL_EN was low: a BL_EN high pulse) */
   unsigned pulses;   /* pulses issued */
   unsigned retries;  /* read-backs that found SHED still set (or unread): qualification restarted */
   unsigned late;     /* pulses issued more than CC_REARM_DEADLINE_MS after their qualification end */
@@ -199,8 +200,11 @@ void cc_rearm_init(cc_rearm_t *a);
  *   (backstop for a late ISR). Expiry: BL_EN low, no pulse, SHED possibly
  *   set, a pending read-back counts as SHED = 1, the qualification restarts.
  *   BL_EN returns only by qualification, pulse (BL_EN high) and a valid fresh
- *   read-back of SHED = 0; a read-back still 1 (or unread) after an expiry
- *   enters the persistent path (firmware's choice, control-spec.md §4 DU8).
+ *   read-back of SHED = 0. Round 10 #1: every failed read-back (SHED = 1,
+ *   invalid, missing or stale, on any path) is accounted once: a dark attempt
+ *   (BL_EN low at the pulse) or the used-up retry enters the persistent path
+ *   once (one UI_SHED_PERSIST), the next attempt >= 1 s after that pulse; an
+ *   expiry with nothing pending is not persistent.
  * Returns true when the board issues the pulse at this poll: a BL_EN low
  * pulse when bl_en, a BL_EN high pulse otherwise (<= 20 us; EN gap
  * <= 1 ms). A pulse more than CC_REARM_DEADLINE_MS after the
@@ -208,22 +212,30 @@ void cc_rearm_init(cc_rearm_t *a);
 bool cc_rearm_step(cc_rearm_t *a, cc_ms_t now, bool v_new, bool v_valid, float v_min, bool st_ok, bool shed);
 /* r3 poll-watchdog ISR hook (pure logic). The board port runs a hardware
  * timer (IRAM ISR) re-armed for CC_POLL_WD_MS at every valid poll (due time
- * cc_rearm_wd_due). The ISR calls this under the same lock as cc_rearm_step
- * and, when it returns true, drives the BL_EN GPIO low in the ISR itself (no
- * task hop, no pulse). Returns true when it expired (now >= the last valid
- * poll + CC_POLL_WD_MS). */
+ * cc_rearm_wd_due). The ISR calls this under the same lock as cc_rearm_step;
+ * when it returns true it writes the BL_EN GPIO = cc_du_bl_en() in the ISR
+ * itself (no task hop, no pulse). When it returns false (a stale call: the
+ * timer was re-armed by a valid poll) it must not touch the GPIO.
+ * Round 10 #2: both timer hooks apply every elapsed DU8 event (watchdog due
+ * <= now, T_BL_MAX due <= now) in due-time order, deadline first on a tie,
+ * and return true if any was applied. */
 bool cc_rearm_wd_isr(cc_rearm_t *a, cc_ms_t now);
 cc_ms_t cc_rearm_wd_due(const cc_rearm_t *a); /* CC_NEVER: disarmed */
 /* r2 deadline timer hook: the board arms a one-shot at cc_rearm_deadline_due
- * so the deadline does not wait for the next poll. Returns true when it ended
- * the backlight-on shed (BL_EN low, persistent path). */
+ * so the deadline does not wait for the next poll; same contract as
+ * cc_rearm_wd_isr. */
 bool cc_rearm_deadline_tick(cc_rearm_t *a, cc_ms_t now);
 cc_ms_t cc_rearm_deadline_due(const cc_rearm_t *a); /* CC_NEVER: no backlight-on shed */
-/* The BL_EN level DU8 allows (the board drives BL_EN = DU5 bl_en AND this):
- * bl_en, and a valid status poll seen since reset or the last watchdog
- * expiry. Before the first valid poll the watchdog cannot be armed, so BL_EN
- * stays low (firmware's choice, control-spec.md §4 DU8-WD, Q-FW-62). */
+/* The BL_EN level DU8 allows: bl_en, and a valid status poll seen since reset
+ * or the last watchdog expiry. Before the first valid poll the watchdog
+ * cannot be armed, so BL_EN stays low (firmware's choice, control-spec.md §4
+ * DU8-WD, Q-FW-62). Never read the raw cc_rearm_t.bl_en field (it is true at
+ * init, before any valid poll). */
 bool cc_rearm_bl_en(const cc_rearm_t *a);
+/* Round 10 #3: the normative BL_EN output for the board port: DU5 (w->bl_en)
+ * AND the gated DU8 level (cc_rearm_bl_en). Written at every poll, and in a
+ * timer hook only when the hook returned true. */
+bool cc_du_bl_en(const cc_wake_t *w, const cc_rearm_t *a);
 
 #ifdef __cplusplus
 }

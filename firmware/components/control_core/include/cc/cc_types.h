@@ -118,7 +118,6 @@ typedef enum { CC_PFBL_NONE = 0, CC_PFBL_ABOVE, CC_PFBL_BELOW } cc_pfb_lvl_t;
 #define CC_Y1_EXT_CYCLES 3          /* §2.3.1: W1 blocked 3 cycles after TS_Y1 reads off */
 #define CC_HOLD_TIMER_MIN_MS 1000   /* F_HOLD_TIMER: "well under 1.30 s" (firmware choice, Q-FW-10) */
 #define CC_MAINS_HZ 60 /* contract §11 line frequency: 60 Hz only; other values are refused (round 9) */
-#define CC_HOLD_OBS_GAP_MS 15       /* round 9 #4: a poll interval longer than this is unobserved (Q-FW-54 missed poll) */
 
 /* Direct profile timers, §3.2 [proposal; Q-T1] */
 #define CC_Y_MIN_OFF_MS (5 * 60 * 1000)

@@ -72,7 +72,7 @@ bool cc_rsst_due(const cc_rsst_t *s, cc_ms_t now) {
 
 void cc_rsst_start(cc_rsst_t *s) { s->running = true; }
 
-void cc_rsst_result(cc_rsst_t *s, cc_ms_t now, cc_rsst_result_t r) {
+void cc_rsst_result(cc_rsst_t *s, const cc_hal_t *hal, cc_ms_t now, cc_rsst_result_t r) {
   s->running = false;
   switch (r) {
     case CC_RSST_PASS:
@@ -83,7 +83,16 @@ void cc_rsst_result(cc_rsst_t *s, cc_ms_t now, cc_rsst_result_t r) {
       break;
     case CC_RSST_FAIL:
       s->failed = true;
-      if (s->rec != 1) s->rec = -1; /* to be stored */
+      if (s->rec != 1) {
+        s->rec = -1; /* to be stored */
+        /* round 10 #5: the warm-reset-durable RTC word is SET synchronously at
+         * the confirmation, before any output step or flash attempt, so a
+         * reset before the first cc_rsst_persist still boots latched */
+        if (!s->rtc_pending) {
+          rtc_rs(hal, CC_RTC_RS_SET);
+          s->rtc_pending = true;
+        }
+      }
       s->clear_auth = false;
       s->clear_pass = false;
       s->passed = false;

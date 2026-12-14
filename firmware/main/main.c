@@ -30,11 +30,14 @@ static void control_step(const cc_hu_out_t *hu) {
   memset(&in, 0, sizeof(in));
   in.status_ok = s_hal.read_status(s_hal.ctx, &in.st);
   in.frame = NULL;
-  cc_rsst_persist(&s_rsst, &s_hal); /* round 9 #5: durable RS_SELFTEST_FAIL */
+  /* Round 10 #5: outputs first. A FAIL already wrote the RTC SET inside
+   * cc_rsst_result, so the inhibit never waits for flash; the NVS record is
+   * written after the output step. */
   const bool rs_ok = cc_rsst_ok(&s_rsst, esp_timer_get_time() / 1000);
   in.cell_admit = hu->admit && rs_ok;
   in.cell_keep = hu->keep && rs_ok;
   cc_core_step(&s_core, &in);
+  cc_rsst_persist(&s_rsst, &s_hal); /* round 9 #5: durable RS_SELFTEST_FAIL */
 }
 
 static void control_task(void *arg) {
@@ -53,9 +56,10 @@ static void control_task(void *arg) {
   user.sp_cool = 240;
 
   cc_core_init(&s_core, &s_hal, &cfg, &user);
-  /* Round 9 #4: the board port passes cold = (ESP POWERON and WDT_RST = 0);
-   * the skeleton has no status read, so the F_HOLD_TIMER check stays off. */
-  cc_core_set_hold_diag(&s_core, false);
+  /* Round 9/10 #4: the board port passes cold = (ESP POWERON and WDT_RST = 0)
+   * and its bound on integrator time before the HAL reset time; the skeleton
+   * has neither, so the F_HOLD_TIMER check stays off. */
+  cc_core_set_hold_diag(&s_core, false, -1);
   /* No board: the §5.5 watchdog proof cannot run, so ARM is never proven. */
   cc_core_selftest_done(&s_core, false, false);
   /* No ADC or 165 read: the cell stays NOT_READY (HU1), so no call is admitted. */

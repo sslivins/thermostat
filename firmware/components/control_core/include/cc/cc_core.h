@@ -206,13 +206,15 @@ typedef struct {
   cc_power_t power;
   cc_ms_t lost_at, ac_clear_since, low_since, xcheck_lost_since;
   cc_ms_t acs_bad_since, pf_bad_since;
-  /* Round 9 #4 (contract §11c HU7, parts-selection §20.1): HOLD_TRIP charge
-   * = MODE = not RUN_ON_AC, accumulated across episodes. mode_ub_ms is an
-   * upper bound on that charge since reset (every 10 ms poll interval that
-   * shows MODE, fails its read or overruns the poll is charged in full).
-   * hold_diag_armed: the integrator was known empty at reset (cold reset). */
-  cc_ms_t mode_ub_ms, mode_poll_at;
-  bool mode_prev_ub, hold_diag_armed;
+  /* Round 9 #4 / round 10 #4 (contract §11c HU7, parts-selection §20.1):
+   * HOLD_TRIP charge = MODE = not RUN_ON_AC, accumulated across episodes.
+   * hold_diag_armed: cold reset (integrator empty) and a known pre-reset
+   * bound. mode_ub_ms is all time since the cold power-up
+   * (now - rst_ms + hold_pre_ms): a MODE pulse between two polls is
+   * unobservable, so no sum of observed MODE time is an upper bound.
+   * hold_pre_ms: board bound on integrator time before the HAL reset time. */
+  cc_ms_t mode_ub_ms, hold_pre_ms;
+  bool hold_diag_armed;
   bool f_ac_sense, f_hold_timer, f_lockout_both, e8_nvs, e5_sense_hw;
   /* Q-FW-45: unconfirmed no-AC reading (v_ac < 16 with AC_FAIL clear). The
    * hold runs while ac_unconf_since is set and F_AC_INCONS is not latched;
@@ -410,8 +412,13 @@ void cc_core_set_reset_time(cc_core_t *c, cc_ms_t rst_ms);
  * power-on reset (ESP POWERON and WDT_RST = 0, as cc_wdp step 0), when the
  * HOLD_TRIP integrator starts empty. Default false: the F_HOLD_TIMER
  * diagnostic stays disarmed (a warm session cannot bound the carried-in
- * charge; control-spec.md §2.4). */
-void cc_core_set_hold_diag(cc_core_t *c, bool cold_reset);
+ * charge; control-spec.md §2.4).
+ * Round 10 #4: pre_reset_ms = the board's upper bound on HOLD_TRIP integrator
+ * time before the HAL reset time (power-up to reset release); < 0 = unknown,
+ * which keeps the diagnostic disarmed. When armed, F_HOLD_TIMER is asserted
+ * only if HOLD_TRIP reads 1 while (now - reset time) + pre_reset_ms <
+ * CC_HOLD_TIMER_MIN_MS. */
+void cc_core_set_hold_diag(cc_core_t *c, bool cold_reset, cc_ms_t pre_reset_ms);
 void cc_core_set_user(cc_core_t *c, const cc_user_t *user);
 /* Configuration change (§2.7; lead ruling Q-FW-29). A change of the terminal
  * or wiring configuration (configured, not_wired, power_source/dc_injected),

@@ -20,12 +20,12 @@ void tearDown(void) {}
 
 static void pass_at(cc_ms_t t) {
   cc_rsst_start(&R);
-  cc_rsst_result(&R, t, CC_RSST_PASS);
+  cc_rsst_result(&R, &S.hal, t, CC_RSST_PASS);
   cc_rsst_persist(&R, &S.hal);
 }
 static void fail_at(cc_ms_t t) {
   cc_rsst_start(&R);
-  cc_rsst_result(&R, t, CC_RSST_FAIL);
+  cc_rsst_result(&R, &S.hal, t, CC_RSST_FAIL);
   cc_rsst_persist(&R, &S.hal);
 }
 static void reboot(bool por) {
@@ -47,7 +47,7 @@ static void test_rsst_power_on(void) {
   cc_rsst_start(&R);
   TEST_ASSERT_FALSE(cc_rsst_due(&R, 10));
   TEST_ASSERT_FALSE(cc_rsst_ok(&R, 10)); /* running: still no pass */
-  cc_rsst_result(&R, 500, CC_RSST_PASS);
+  cc_rsst_result(&R, &S.hal, 500, CC_RSST_PASS);
   TEST_ASSERT_TRUE(cc_rsst_ok(&R, 500));
   TEST_ASSERT_FALSE(cc_rsst_due(&R, 501));
   TEST_ASSERT_FALSE(cc_rsst_fault(&R));
@@ -78,11 +78,11 @@ static void test_rsst_period_overdue_72h(void) {
 static void test_rsst_retry_hourly_when_overdue(void) {
   pass_at(0);
   cc_rsst_start(&R);
-  cc_rsst_result(&R, 23 * H, CC_RSST_ABORTED);
+  cc_rsst_result(&R, &S.hal, 23 * H, CC_RSST_ABORTED);
   TEST_ASSERT_FALSE(cc_rsst_due(&R, 23 * H + CC_RSST_RETRY_MS - 1));
   TEST_ASSERT_TRUE(cc_rsst_due(&R, 23 * H + CC_RSST_RETRY_MS));
   cc_rsst_start(&R);
-  cc_rsst_result(&R, 24 * H + 10, CC_RSST_ABORTED); /* overdue now */
+  cc_rsst_result(&R, &S.hal, 24 * H + 10, CC_RSST_ABORTED); /* overdue now */
   TEST_ASSERT_FALSE(cc_rsst_due(&R, 24 * H + 10 + CC_RSST_RETRY_MS));
   TEST_ASSERT_FALSE(cc_rsst_due(&R, 25 * H + 9));
   TEST_ASSERT_TRUE(cc_rsst_due(&R, 25 * H + 10));
@@ -92,7 +92,7 @@ static void test_rsst_retry_hourly_when_overdue(void) {
 /* a power-on test blocked for 24 h is overdue too (no outputs: no pass) */
 static void test_rsst_power_on_blocked_overdue(void) {
   cc_rsst_start(&R);
-  cc_rsst_result(&R, 50, CC_RSST_ABORTED);
+  cc_rsst_result(&R, &S.hal, 50, CC_RSST_ABORTED);
   TEST_ASSERT_FALSE(cc_rsst_ok(&R, 60));
   TEST_ASSERT_FALSE(cc_rsst_due(&R, 60));
   TEST_ASSERT_TRUE(cc_rsst_due(&R, 50 + CC_RSST_RETRY_MS));
@@ -116,7 +116,7 @@ static void test_rsst_fail_latches(void) {
   TEST_ASSERT_TRUE(cc_rsst_due(&R, 30 * H));
   TEST_ASSERT_FALSE(cc_rsst_ok(&R, 30 * H));
   cc_rsst_start(&R);
-  cc_rsst_result(&R, 30 * H, CC_RSST_PASS);
+  cc_rsst_result(&R, &S.hal, 30 * H, CC_RSST_PASS);
   TEST_ASSERT_FALSE(cc_rsst_ok(&R, 30 * H)); /* not until the cleared record is confirmed */
   cc_rsst_persist(&R, &S.hal);
   TEST_ASSERT_EQUAL(0, stored_failed());
@@ -167,7 +167,7 @@ static void test_rsst_clear_then_reset_needs_new_clear(void) {
   /* reset between the pass and the confirmed record: still latched */
   cc_rsst_installer_clear(&R);
   cc_rsst_start(&R);
-  cc_rsst_result(&R, S.now, CC_RSST_PASS);
+  cc_rsst_result(&R, &S.hal, S.now, CC_RSST_PASS);
   reboot(true);
   TEST_ASSERT_TRUE(cc_rsst_fault(&R));
   TEST_ASSERT_FALSE(cc_rsst_due(&R, S.now));
@@ -213,6 +213,76 @@ static void test_rsst_power_loss_window_disclosed(void) {
   TEST_ASSERT_FALSE(cc_rsst_fault(&R));
   TEST_ASSERT_FALSE(cc_rsst_ok(&R, S.now)); /* the power-on test still gates outputs */
   TEST_ASSERT_TRUE(cc_rsst_due(&R, S.now));
+}
+
+/* Round 10 #5 (review probe): FAIL -> warm reset BEFORE the first
+ * cc_rsst_persist call. The RTC word is SET inside cc_rsst_result, so the
+ * outputs are inhibited at once (no flash wait) and the warm boot is latched:
+ * no boot test is due, a pass report cannot admit outputs. */
+static void test_r10_5_fail_warm_reset_before_persist(void) {
+  pass_at(100);
+  const unsigned w = S.hw.nwrites;
+  cc_rsst_start(&R);
+  cc_rsst_result(&R, &S.hal, 200, CC_RSST_FAIL);
+  TEST_ASSERT_FALSE(cc_rsst_ok(&R, 200)); /* inhibited without any flash write */
+  TEST_ASSERT_EQUAL_UINT(w, S.hw.nwrites);
+  TEST_ASSERT_EQUAL_HEX32(CC_RTC_RS_SET, S.hw.rtc_rs_word);
+  reboot(false); /* WDT / panic / brown-out-free warm reset */
+  TEST_ASSERT_TRUE(cc_rsst_fault(&R));
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_FAULT, 80));
+  TEST_ASSERT_FALSE(cc_rsst_due(&R, S.now));
+  cc_rsst_start(&R);
+  cc_rsst_result(&R, &S.hal, S.now + 10, CC_RSST_PASS); /* the probe's PASS */
+  TEST_ASSERT_FALSE(cc_rsst_ok(&R, S.now + 10));
+  cc_rsst_persist(&R, &S.hal);
+  TEST_ASSERT_EQUAL(1, stored_failed()); /* now carried by flash */
+  TEST_ASSERT_TRUE(cc_rsst_fault(&R));
+}
+
+/* Round 10 #5: torn and failed first writes after a FAIL, each followed by a
+ * warm reset: latched every time (RTC SET from the confirmation, kept SET
+ * until a read-back confirms the record) */
+static void test_r10_5_torn_or_failed_write_then_warm_reset(void) {
+  for (int k = 0; k < 2; k++) {
+    setUp();
+    if (k == 0) S.hw.tear_write = 1;
+    else S.hw.fail_writes = 1;
+    fail_at(200);
+    TEST_ASSERT_EQUAL_HEX32(CC_RTC_RS_SET, S.hw.rtc_rs_word);
+    reboot(false);
+    TEST_ASSERT_TRUE(cc_rsst_fault(&R));
+    TEST_ASSERT_FALSE(cc_rsst_due(&R, S.now));
+    TEST_ASSERT_FALSE(cc_rsst_ok(&R, S.now));
+  }
+  /* a latch rebuilt from a bad record (no RTC SET at boot) re-SETs the RTC
+   * word before its write, so a failing rewrite stays warm-durable */
+  setUp();
+  S.hw.tear_write = 1;
+  fail_at(200);
+  reboot(true); /* torn copy: latched, word defined CLEAR at power-on */
+  TEST_ASSERT_TRUE(cc_rsst_fault(&R));
+  TEST_ASSERT_EQUAL_HEX32(CC_RTC_RS_CLEAR, S.hw.rtc_rs_word);
+  S.hw.fail_writes = 1;
+  cc_rsst_persist(&R, &S.hal);
+  TEST_ASSERT_EQUAL_HEX32(CC_RTC_RS_SET, S.hw.rtc_rs_word);
+}
+
+/* Round 10 #5: cold interruption between the FAIL and the first flash
+ * program (the residual window put to the lead). The RTC word is lost, so
+ * the boot is not latched, but no output is eligible until a fresh
+ * power-on PASS; a repeat FAIL latches again. */
+static void test_r10_5_cold_interruption_needs_fresh_pass(void) {
+  pass_at(100);
+  cc_rsst_start(&R);
+  cc_rsst_result(&R, &S.hal, 200, CC_RSST_FAIL);
+  reboot(true); /* power lost before cc_rsst_persist */
+  TEST_ASSERT_FALSE(cc_rsst_fault(&R));
+  TEST_ASSERT_FALSE(cc_rsst_ok(&R, S.now));
+  TEST_ASSERT_TRUE(cc_rsst_due(&R, S.now));
+  fail_at(S.now + 10); /* the persistent fault fails the power-on test */
+  TEST_ASSERT_TRUE(cc_rsst_fault(&R));
+  TEST_ASSERT_FALSE(cc_rsst_ok(&R, S.now + 10));
+  TEST_ASSERT_EQUAL(1, stored_failed());
 }
 
 /* an interrupted (torn) write, an unreadable record, another schema or an
@@ -283,7 +353,7 @@ static void test_rsst_storage_fault(void) {
   cc_rsst_installer_clear(&R);
   S.hw.fail_writes = 100;
   cc_rsst_start(&R);
-  cc_rsst_result(&R, 300, CC_RSST_PASS);
+  cc_rsst_result(&R, &S.hal, 300, CC_RSST_PASS);
   for (int i = 0; i < 5; i++) cc_rsst_persist(&R, &S.hal);
   TEST_ASSERT_TRUE(R.f_storage);
   TEST_ASSERT_TRUE(cc_rsst_fault(&R));
@@ -305,6 +375,9 @@ int main(void) {
   RUN_TEST(test_rsst_clear_then_fail_again);
   RUN_TEST(test_rsst_rtc_pending_covers_failed_write);
   RUN_TEST(test_rsst_power_loss_window_disclosed);
+  RUN_TEST(test_r10_5_fail_warm_reset_before_persist);
+  RUN_TEST(test_r10_5_torn_or_failed_write_then_warm_reset);
+  RUN_TEST(test_r10_5_cold_interruption_needs_fresh_pass);
   RUN_TEST(test_rsst_bad_storage_boots_latched);
   RUN_TEST(test_rsst_storage_fault);
   return UNITY_END();

@@ -333,7 +333,7 @@ void sim_init(sim_t *s, bool w1, bool y1, bool g, cc_profile_t profile) {
   s->hw.rtc_word = SIM_RTC_GARBAGE;
   s->hw.rtc_rs_word = SIM_RTC_GARBAGE;
   cc_core_init(&s->core, &s->hal, &s->cfg, &s->user);
-  cc_core_set_hold_diag(&s->core, true); /* a cold power-on at t = 0 */
+  cc_core_set_hold_diag(&s->core, true, 0); /* a cold power-on at t = 0; the sim integrator starts at the HAL reset time */
   cc_core_selftest_done(&s->core, true, true);
 }
 
@@ -358,7 +358,7 @@ void sim_reboot(sim_t *s, bool por) {
     s->hw.acf_accum = 0;
     s->hw.hold_trip = false;
   }
-  cc_core_set_hold_diag(&s->core, por && !s->hw.wdt_rst);
+  cc_core_set_hold_diag(&s->core, por && !s->hw.wdt_rst, s->hw.hold_pre_ms);
   cc_core_selftest_done(&s->core, true, true);
 }
 
