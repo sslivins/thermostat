@@ -1,4 +1,4 @@
-# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.9)
+# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.10)
 
 > **v1.3 (CR-3, issue #8): radar replaces the PIR.** The PIR is removed
 > entirely. Screen wake now comes from the A121 radar's **WAKE** output:
@@ -821,6 +821,40 @@ the next-wake `◔ Waiting · … (after power dip)` line, `last_dip` and
 | State | Meaning | On device | HA |
 |---|---|---|---|
 | **Display returning after a power dip** | SUPPLY_WAIT → auto-ARMING | Dark ≤ T_ARM + one frame after the AC returns, then the same screen if the session is live; no message (the §3.6 dip line shows on the next wake) | `display_state` unchanged (not a fault); `last_dip` / `dips_24h` as today |
+
+#### 6.1.6 H-VA-FAULT rev 8: SUPPLY_WAIT re-check (v1.10)
+
+Source: plan rev 8, `docs/cr3-va-fault-plan.md` §0, §2.6.2 and §6–§7 on
+hw/cr3-radar @ 9f6acbc; #8 7692797641. Text only.
+
+**UX decision: APPROVED.**
+
+| Item | Rev 8 | Result |
+|---|---|---|
+| B1 cause | A 10-in-10-min run reports `low_line` ("Screen was off · 24 V kept dropping out") if any entry was witnessed by SUPPLY_SEEN. `branch_not_ready` only if none was, and for unwitnessed drops with no P3 overlap. Hold-off plus touch, not counted | Met |
+| B2 no self-wake | Awake state and t_sleep are recorded at entry. The branch always re-arms (radar), but the backlight rises at READY only if the screen was awake and now < t_sleep. Otherwise it stays dark, the session ends and the next wake goes to Home. IL10 (c)–(e) | Met |
+| Nit, return state | Touches are discarded while dark. The same screen with edits kept if the session is live, otherwise Home. Recorded for DU8 | Met |
+
+**F-R8-4: both rules confirmed.**
+- **(a) T_SW_MAX 5 s.** With AC back (MODE = 0, SHED = 0) but SUPPLY_SEEN
+  still 1 for 5 s, the cause is inside the device: the V_SYS supervisor or a
+  stuck U136. So `branch_not_ready` (have it checked) is the right message,
+  not the 24 V one. Five seconds is long enough to ride out a slow
+  supervisor recovery and short enough that an awake user isn't left with a
+  dark screen and no explanation. Recovery is the usual hold-off plus touch.
+- **(b) A mixed run reports `low_line`.** An unwitnessed entry exists only
+  through the shared-P3 rule, so it is a dip cleared unseen and not
+  evidence of a board fault. One witnessed real dip is enough to point the
+  user at the transformer and wiring. The hardware fault cases (U134A stuck
+  low, U136 stuck 1, U135 stuck 0 without P3 overlap) still reach
+  `branch_not_ready` by T_SW_MAX or the direct unwitnessed path.
+
+**Nit, apply-time (non-blocking).** The rev 7 apply bullet "rev 7 AC
+return (F-R7-1)" in §6 and the §7 F-R7-1 flag still say the backlight
+returns after the AC return, and STUCK_OFF is `branch_not_ready`. The rev
+7 SUPPLY_WAIT bullet ("SUP_OK = 1, > 10 in 10 min → STUCK_OFF") is stale
+the same way. Replace them with the rev 8 B1/B2 wording, or mark them
+superseded, so the contract doesn't take the older rule.
 
 ---
 
