@@ -1,4 +1,4 @@
-# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.7)
+# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.8)
 
 > **v1.3 (CR-3, issue #8): radar replaces the PIR.** The PIR is removed
 > entirely. Screen wake now comes from the A121 radar's **WAKE** output:
@@ -326,6 +326,7 @@ E × 0.02 / π, about 12.7 cd/m² at 2000 lux. White-on-black contrast is then:
 | 80 cd/m² (L_min) | 26 : 1 | 13.6 : 1 | 7.3 : 1 |
 | **62 cd/m² (0.78×)** | 20 : 1 | 10.7 : 1 | **5.9 : 1** |
 | **45 cd/m² (0.56×)** | 15 : 1 | 8.0 : 1 | **4.5 : 1** |
+| **40 cd/m² (L5 rev 7, §6.1.4)** | 13.6 : 1 | 7.3 : 1 | **4.1 : 1** |
 
 Both levels stay legible indoors, but 45 cd/m² is only marginal in a bright
 room (4.5 : 1, below the 7 : 1 primary target). That is acceptable only
@@ -618,12 +619,12 @@ doesn't double the hold-off, so the attribute stays at the 30 s cadence.
 
 11. **ARMING is invisible, and touches are discarded.**
     - The first touch after the hold-off starts ARMING and nothing else.
-    - Further touches during ARMING (≤ 1.25 s) are discarded and don't
+    - Further touches during ARMING (≤ T_ARM; 1.35 s from rev 7, §6.1.4) are discarded and don't
       restart it.
     - The backlight comes up only at READY, on a complete Home frame.
     - This trial path is the one labelled exception to the §7 dark-touch
-      target (≤ 300 ms): it can take up to T_ARM 1.25 s + the first
-      frame. Normal wakes keep §7.
+      target (≤ 300 ms): it can take up to T_ARM (1.35 s from rev 7) + the
+      first frame. Normal wakes keep §7.
 
 **State rows to add (ux-direction §4, next apply):**
 
@@ -714,6 +715,59 @@ only. The user-facing behaviour is unchanged from rev 4. Nit 1 from
   in-window store draw, budget legal radio draw in DU6 (the lead's
   question) rather than accept the lock. Which of the two to choose is
   the lead's call. UX needs only the no-nuisance result.
+
+No new state rows or messages.
+
+#### 6.1.4 H-VA-FAULT rev 7 margin options D2 and A1 (v1.8)
+
+Source: #8 7687782643 (electronics options) and 7687792756 (lead
+rulings); contract DU1 and parts-selection L5 on hw/cr3-radar @ 61537a2.
+Text only.
+
+**What L5 is.** L5 is the degraded UI session (DU1): the screen is awake,
+the store is at or below V_RES and **the line still carries the LED**.
+It is not AC loss: when the 24 V is gone the backlight goes off at once
+(ux-direction §3.6), and the hold-up cell never feeds the UI. Contract
+and firmware text should say "degraded session", not "hold-up".
+
+**D2, L5 backlight 45 → 40 cd/m²: accepted.** Contrast with a 2 % cover,
+ignoring panel black, so these are upper bounds:
+
+| Ambient on the face | 45 cd/m² | 40 cd/m² | Primary target 7 : 1 |
+|---|---|---|---|
+| 500 lux (hallway) | 15 : 1 | 13.6 : 1 | met |
+| 1000 lux | 8.0 : 1 | 7.3 : 1 | still met |
+| 2000 lux (bright, not sun) | 4.5 : 1 | 4.1 : 1 | below, as at 45 |
+| Direct sun | not legible | not legible | the labelled L_min exception already covers this |
+
+- **Day.** 7 : 1 holds up to about 1000 lux, which covers ordinary MI and
+  SP hallway light. Only the bright-room case drops, from 4.5 to 4.1 : 1;
+  the large glance numerals stay above 3 : 1 there. An 11 % step is hard
+  to notice between sessions, and the level is fixed within a session.
+- **Night.** No issue. 40 is still above the night cap (10–20 cd/m²), so
+  it is readable and slightly less glaring than 45. Optional, not a
+  condition: a lower LED draw only adds DU6 margin, so firmware may use
+  min(40, night cap) when the ALS is dark at session entry, keeping one
+  level per session.
+- The §5.2a conditions still apply unchanged: labelled, time-bounded, one
+  fixed level with no pumping, high-contrast rendering, alerts and HA
+  reports never deferred, never dark from this cause.
+- **Bench:** the §11 L_min row adds 40 cd/m² (Home legible at 0.5 m at
+  2000 lux; glance value at 1.5 m at 1000 lux).
+
+**A1, T_ARM 1.30 → 1.35 s: accepted.** FW-UI-LOCK condition 11 still
+holds:
+- ARMING is invisible, later touches are discarded, and the light comes
+  up only at READY on a complete Home frame;
+- the trial path stays the one labelled exception to §7, now ≤ 1.35 s +
+  one frame (about 1.4 s), and STUCK_OFF is declared 50 ms later;
+- 50 ms on about 1.4 s is not perceptible. The path is reached only after
+  a lock and a hold-off of 30 s or more, and touches during ARMING can't
+  act twice;
+- normal wakes keep ≤ 300 ms.
+
+DU8 and the ux-direction §4 row should say "≤ T_ARM + one frame" rather
+than a number, so a later constant change needs no UX text edit.
 
 No new state rows or messages.
 
