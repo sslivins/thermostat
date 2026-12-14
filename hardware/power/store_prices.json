@@ -1,0 +1,1637 @@
+{
+ "fetched_utc": "2026-12-14T18:18:03+00:00",
+ "source": "findchips.com search, ?currency=USD (findchips conversion)",
+ "parts": {
+  "HV1840-2R7606-R": {
+   "url": "https://www.findchips.com/search/HV1840-2R7606-R?currency=USD",
+   "rows": [
+    {
+     "distributor": "Avnet Americas",
+     "authorised": true,
+     "mfr": "Eaton Corporation",
+     "mpn": "HV1840-2R7606-R",
+     "stock": 0,
+     "breaks": [
+      [
+       30,
+       "USD",
+       6.7571
+      ],
+      [
+       450,
+       "USD",
+       5.4865
+      ],
+      [
+       900,
+       "USD",
+       4.9868
+      ],
+      [
+       3000,
+       "USD",
+       4.7051
+      ],
+      [
+       4500,
+       "USD",
+       4.4375
+      ]
+     ]
+    },
+    {
+     "distributor": "Newark",
+     "authorised": true,
+     "mfr": "Eaton Electronics",
+     "mpn": "HV1840-2R7606-R",
+     "stock": 215,
+     "breaks": [
+      [
+       1,
+       "USD",
+       6.3946
+      ],
+      [
+       25,
+       "USD",
+       4.5245
+      ],
+      [
+       100,
+       "USD",
+       4.3144
+      ],
+      [
+       250,
+       "USD",
+       4.1463
+      ],
+      [
+       500,
+       "USD",
+       4.0133
+      ],
+      [
+       1000,
+       "USD",
+       3.8802
+      ],
+      [
+       2500,
+       "USD",
+       3.7891
+      ]
+     ]
+    },
+    {
+     "distributor": "Newark",
+     "authorised": true,
+     "mfr": "Eaton Bussmann",
+     "mpn": "HV1840-2R7606-R",
+     "stock": 0,
+     "breaks": [
+      [
+       25,
+       "USD",
+       6.4016
+      ],
+      [
+       30,
+       "USD",
+       5.9253
+      ],
+      [
+       450,
+       "USD",
+       5.0849
+      ],
+      [
+       900,
+       "USD",
+       4.7487
+      ],
+      [
+       3000,
+       "USD",
+       4.5946
+      ],
+      [
+       4500,
+       "USD",
+       4.4405
+      ],
+      [
+       9000,
+       "USD",
+       4.2444
+      ]
+     ]
+    },
+    {
+     "distributor": "RS",
+     "authorised": false,
+     "mfr": "Eaton Electronics",
+     "mpn": "HV1840-2R7606-R (7637779P)",
+     "stock": 0,
+     "breaks": [
+      [
+       1,
+       "USD",
+       8.15
+      ]
+     ]
+    },
+    {
+     "distributor": "Sager",
+     "authorised": true,
+     "mfr": "Eaton Bussmann",
+     "mpn": "HV1840-2R7606-R",
+     "stock": 0,
+     "breaks": [
+      [
+       30,
+       "USD",
+       7.17
+      ],
+      [
+       60,
+       "USD",
+       6.76
+      ],
+      [
+       120,
+       "USD",
+       6.57
+      ],
+      [
+       210,
+       "USD",
+       6.39
+      ]
+     ]
+    },
+    {
+     "distributor": "TME",
+     "authorised": true,
+     "mfr": "Eaton Electronics",
+     "mpn": "HV1840-2R7606-R",
+     "stock": 34,
+     "breaks": [
+      [
+       1,
+       "USD",
+       6.62
+      ],
+      [
+       5,
+       "USD",
+       6.1
+      ],
+      [
+       10,
+       "USD",
+       5.03
+      ],
+      [
+       30,
+       "USD",
+       4.29
+      ],
+      [
+       60,
+       "USD",
+       4.07
+      ],
+      [
+       90,
+       "USD",
+       3.84
+      ]
+     ]
+    },
+    {
+     "distributor": "Richardson RFPD",
+     "authorised": true,
+     "mfr": "Eaton Corporation",
+     "mpn": "HV1840-2R7606-R",
+     "stock": 120,
+     "breaks": [
+      [
+       1,
+       "USD",
+       6.35
+      ],
+      [
+       450,
+       "USD",
+       5.45
+      ],
+      [
+       900,
+       "USD",
+       5.09
+      ],
+      [
+       3000,
+       "USD",
+       4.93
+      ],
+      [
+       4500,
+       "USD",
+       4.77
+      ],
+      [
+       90009,
+       "USD",
+       4.55
+      ]
+     ]
+    }
+   ]
+  },
+  "HV1860-2R7107-R": {
+   "url": "https://www.findchips.com/search/HV1860-2R7107-R?currency=USD",
+   "rows": [
+    {
+     "distributor": "Newark",
+     "authorised": true,
+     "mfr": "Eaton Electronics",
+     "mpn": "HV1860-2R7107-R",
+     "stock": 218,
+     "breaks": [
+      [
+       1,
+       "USD",
+       8.6736
+      ]
+     ]
+    },
+    {
+     "distributor": "Newark",
+     "authorised": true,
+     "mfr": "Eaton Electronics",
+     "mpn": "HV1860-2R7107-R",
+     "stock": 26,
+     "breaks": [
+      [
+       1,
+       "USD",
+       10.7123
+      ],
+      [
+       5,
+       "USD",
+       9.7665
+      ],
+      [
+       10,
+       "USD",
+       8.8137
+      ],
+      [
+       25,
+       "USD",
+       8.1972
+      ],
+      [
+       100,
+       "USD",
+       5.9552
+      ],
+      [
+       500,
+       "USD",
+       5.752
+      ],
+      [
+       1000,
+       "USD",
+       5.6469
+      ]
+     ]
+    },
+    {
+     "distributor": "Newark",
+     "authorised": true,
+     "mfr": "Eaton Bussmann",
+     "mpn": "HV1860-2R7107-R",
+     "stock": 0,
+     "breaks": [
+      [
+       10,
+       "USD",
+       16.023
+      ],
+      [
+       50,
+       "USD",
+       14.5377
+      ],
+      [
+       100,
+       "USD",
+       13.3186
+      ],
+      [
+       250,
+       "USD",
+       12.3728
+      ],
+      [
+       500,
+       "USD",
+       11.5671
+      ]
+     ]
+    },
+    {
+     "distributor": "Avnet Americas",
+     "authorised": true,
+     "mfr": "Eaton Corporation",
+     "mpn": "HV1860-2R7107-R",
+     "stock": 0,
+     "breaks": [
+      [
+       30,
+       "USD",
+       10.6286
+      ],
+      [
+       450,
+       "USD",
+       8.9459
+      ],
+      [
+       900,
+       "USD",
+       8.1842
+      ],
+      [
+       3000,
+       "USD",
+       7.7308
+      ],
+      [
+       4500,
+       "USD",
+       7.3125
+      ]
+     ]
+    },
+    {
+     "distributor": "RS",
+     "authorised": false,
+     "mfr": "Eaton Electronics",
+     "mpn": "HV1860-2R7107-R (7637788P)",
+     "stock": 0,
+     "breaks": [
+      [
+       1,
+       "USD",
+       29.22
+      ],
+      [
+       5,
+       "USD",
+       26.88
+      ],
+      [
+       10,
+       "USD",
+       25.71
+      ]
+     ]
+    },
+    {
+     "distributor": "Sager",
+     "authorised": true,
+     "mfr": "Eaton Bussmann",
+     "mpn": "HV1860-2R7107-R",
+     "stock": 0,
+     "breaks": [
+      [
+       30,
+       "USD",
+       10.63
+      ],
+      [
+       60,
+       "USD",
+       10.33
+      ],
+      [
+       120,
+       "USD",
+       10.05
+      ]
+     ]
+    },
+    {
+     "distributor": "TME",
+     "authorised": true,
+     "mfr": "Eaton Electronics",
+     "mpn": "HV1860-2R7107-R",
+     "stock": 29,
+     "breaks": [
+      [
+       1,
+       "USD",
+       10.85
+      ],
+      [
+       5,
+       "USD",
+       10.15
+      ],
+      [
+       10,
+       "USD",
+       9.47
+      ],
+      [
+       20,
+       "USD",
+       8.55
+      ],
+      [
+       30,
+       "USD",
+       7.97
+      ],
+      [
+       60,
+       "USD",
+       7.13
+      ],
+      [
+       90,
+       "USD",
+       6.79
+      ],
+      [
+       120,
+       "USD",
+       6.62
+      ],
+      [
+       150,
+       "USD",
+       6.53
+      ]
+     ]
+    },
+    {
+     "distributor": "Vyrian",
+     "authorised": false,
+     "mfr": "Eaton Corporation",
+     "mpn": "HV1860-2R7107-R",
+     "stock": 17831,
+     "breaks": []
+    }
+   ]
+  },
+  "DGH107Q2R7": {
+   "url": "https://www.findchips.com/search/DGH107Q2R7?currency=USD",
+   "rows": [
+    {
+     "distributor": "Newark",
+     "authorised": true,
+     "mfr": "Knowles CDE",
+     "mpn": "DGH107Q2R7",
+     "stock": 2878,
+     "breaks": [
+      [
+       1,
+       "USD",
+       7.5713
+      ],
+      [
+       25,
+       "USD",
+       6.0234
+      ],
+      [
+       100,
+       "USD",
+       5.1689
+      ],
+      [
+       250,
+       "USD",
+       5.0008
+      ],
+      [
+       500,
+       "USD",
+       4.8327
+      ],
+      [
+       1000,
+       "USD",
+       4.6926
+      ],
+      [
+       2500,
+       "USD",
+       4.6016
+      ]
+     ]
+    },
+    {
+     "distributor": "Vyrian",
+     "authorised": false,
+     "mfr": "Cornell Dubilier Electronics",
+     "mpn": "DGH107Q2R7",
+     "stock": 12229,
+     "breaks": []
+    }
+   ]
+  },
+  "SCCX50B207SSB": {
+   "url": "https://www.findchips.com/search/SCCX50B207SSB?currency=USD",
+   "rows": [
+    {
+     "distributor": "Newark",
+     "authorised": true,
+     "mfr": "Kyocera AVX Components",
+     "mpn": "SCCX50B207SSB",
+     "stock": 398,
+     "breaks": [
+      [
+       1,
+       "USD",
+       10.723
+      ],
+      [
+       5,
+       "USD",
+       9.6654
+      ],
+      [
+       10,
+       "USD",
+       8.6078
+      ],
+      [
+       25,
+       "USD",
+       7.9425
+      ],
+      [
+       100,
+       "USD",
+       7.2771
+      ],
+      [
+       500,
+       "USD",
+       6.8288
+      ],
+      [
+       1000,
+       "USD",
+       6.8078
+      ]
+     ]
+    },
+    {
+     "distributor": "Bristol Electronics",
+     "authorised": false,
+     "mfr": "Kyocera AVX Components",
+     "mpn": "SCCX50B207SSB",
+     "stock": 333,
+     "breaks": []
+    },
+    {
+     "distributor": "TME",
+     "authorised": true,
+     "mfr": "Kyocera AVX Components",
+     "mpn": "SCCX50B207SSB",
+     "stock": 0,
+     "breaks": [
+      [
+       50,
+       "USD",
+       8.97
+      ]
+     ]
+    },
+    {
+     "distributor": "Richardson RFPD",
+     "authorised": true,
+     "mfr": "Kyocera AVX Components",
+     "mpn": "SCCX50B207SSB",
+     "stock": 0,
+     "breaks": []
+    },
+    {
+     "distributor": "Vyrian",
+     "authorised": false,
+     "mfr": "KYOCERA AVX",
+     "mpn": "SCCX50B207SSB",
+     "stock": 15564,
+     "breaks": []
+    }
+   ]
+  },
+  "TV1840-3R0606-R": {
+   "url": "https://www.findchips.com/search/TV1840-3R0606-R?currency=USD",
+   "rows": [
+    {
+     "distributor": "Newark",
+     "authorised": true,
+     "mfr": "Eaton Electronics",
+     "mpn": "TV1840-3R0606-R",
+     "stock": 0,
+     "breaks": [
+      [
+       1,
+       "USD",
+       5.6942
+      ],
+      [
+       5,
+       "USD",
+       5.407
+      ],
+      [
+       10,
+       "USD",
+       4.8257
+      ],
+      [
+       25,
+       "USD",
+       4.3845
+      ],
+      [
+       50,
+       "USD",
+       4.1393
+      ],
+      [
+       100,
+       "USD",
+       3.9432
+      ],
+      [
+       250,
+       "USD",
+       3.7681
+      ]
+     ]
+    },
+    {
+     "distributor": "Newark",
+     "authorised": true,
+     "mfr": "Eaton Bussmann",
+     "mpn": "TV1840-3R0606-R",
+     "stock": 0,
+     "breaks": [
+      [
+       10,
+       "USD",
+       8.3837
+      ],
+      [
+       20,
+       "USD",
+       7.3401
+      ],
+      [
+       30,
+       "USD",
+       6.0794
+      ],
+      [
+       50,
+       "USD",
+       5.9604
+      ],
+      [
+       100,
+       "USD",
+       5.8343
+      ],
+      [
+       250,
+       "USD",
+       5.7152
+      ],
+      [
+       500,
+       "USD",
+       5.5962
+      ]
+     ]
+    },
+    {
+     "distributor": "Avnet Americas",
+     "authorised": true,
+     "mfr": "Eaton Corporation",
+     "mpn": "TV1840-3R0606-R",
+     "stock": 0,
+     "breaks": [
+      [
+       30,
+       "USD",
+       5.9857
+      ],
+      [
+       900,
+       "USD",
+       4.2838
+      ],
+      [
+       4500,
+       "USD",
+       3.5658
+      ],
+      [
+       9000,
+       "USD",
+       3.0225
+      ],
+      [
+       18000,
+       "USD",
+       3.007
+      ]
+     ]
+    },
+    {
+     "distributor": "RS",
+     "authorised": false,
+     "mfr": "Eaton Electronics",
+     "mpn": "TV1840-3R0606-R",
+     "stock": 0,
+     "breaks": [
+      [
+       30,
+       "USD",
+       9.12
+      ]
+     ]
+    },
+    {
+     "distributor": "Sager",
+     "authorised": true,
+     "mfr": "Eaton Bussmann",
+     "mpn": "TV1840-3R0606-R",
+     "stock": 0,
+     "breaks": [
+      [
+       30,
+       "USD",
+       6.35
+      ],
+      [
+       60,
+       "USD",
+       5.99
+      ],
+      [
+       120,
+       "USD",
+       5.82
+      ],
+      [
+       240,
+       "USD",
+       5.66
+      ]
+     ]
+    },
+    {
+     "distributor": "Neutron USA",
+     "authorised": false,
+     "mfr": "Eaton Corporation",
+     "mpn": "TV1840-3R0606-R",
+     "stock": 0,
+     "breaks": [
+      [
+       1,
+       "USD",
+       34.99
+      ]
+     ]
+    },
+    {
+     "distributor": "Vyrian",
+     "authorised": false,
+     "mfr": "Eaton Corporation",
+     "mpn": "TV1840-3R0606-R",
+     "stock": 13458,
+     "breaks": []
+    }
+   ]
+  },
+  "VEC3R0107QG": {
+   "url": "https://www.findchips.com/search/VEC3R0107QG?currency=USD",
+   "rows": [
+    {
+     "distributor": "Richardson RFPD",
+     "authorised": true,
+     "mfr": "Vinatech Co Ltd",
+     "mpn": "VEC3R0107QG",
+     "stock": 0,
+     "breaks": []
+    },
+    {
+     "distributor": "Unikey Electronic Pte Ltd",
+     "authorised": false,
+     "mfr": "Vinatech Co Ltd",
+     "mpn": "VEC3R0107QG",
+     "stock": 88,
+     "breaks": [
+      [
+       1,
+       "USD",
+       9.2232
+      ],
+      [
+       25,
+       "USD",
+       6.3374
+      ],
+      [
+       50,
+       "USD",
+       5.9903
+      ],
+      [
+       100,
+       "USD",
+       5.7049
+      ],
+      [
+       500,
+       "USD",
+       5.2214
+      ]
+     ]
+    },
+    {
+     "distributor": "Vyrian",
+     "authorised": false,
+     "mfr": "Vinatech",
+     "mpn": "VEC3R0107QG",
+     "stock": 17328,
+     "breaks": []
+    }
+   ]
+  },
+  "HS1625-3R8227-R": {
+   "url": "https://www.findchips.com/search/HS1625-3R8227-R?currency=USD",
+   "rows": [
+    {
+     "distributor": "Avnet Americas",
+     "authorised": true,
+     "mfr": "Eaton Corporation",
+     "mpn": "HS1625-3R8227-R",
+     "stock": 0,
+     "breaks": [
+      [
+       1296,
+       "USD",
+       12.3571
+      ],
+      [
+       10008,
+       "USD",
+       9.5135
+      ],
+      [
+       20016,
+       "USD",
+       9.2632
+      ],
+      [
+       40032,
+       "USD",
+       9.0256
+      ],
+      [
+       80064,
+       "USD",
+       8.8
+      ]
+     ]
+    },
+    {
+     "distributor": "Newark",
+     "authorised": true,
+     "mfr": "Eaton Electronics",
+     "mpn": "HS1625-3R8227-R",
+     "stock": 2,
+     "breaks": [
+      [
+       1,
+       "USD",
+       12.46
+      ],
+      [
+       5,
+       "USD",
+       12.2079
+      ],
+      [
+       10,
+       "USD",
+       11.9627
+      ],
+      [
+       25,
+       "USD",
+       11.7106
+      ],
+      [
+       100,
+       "USD",
+       11.4655
+      ],
+      [
+       500,
+       "USD",
+       11.2133
+      ],
+      [
+       1000,
+       "USD",
+       10.9682
+      ]
+     ]
+    },
+    {
+     "distributor": "TME",
+     "authorised": true,
+     "mfr": "Eaton Electronics",
+     "mpn": "HS1625-3R8227-R",
+     "stock": 6,
+     "breaks": [
+      [
+       1,
+       "USD",
+       13.17
+      ],
+      [
+       5,
+       "USD",
+       12.41
+      ],
+      [
+       10,
+       "USD",
+       11.7
+      ],
+      [
+       20,
+       "USD",
+       10.75
+      ],
+      [
+       35,
+       "USD",
+       9.95
+      ],
+      [
+       100,
+       "USD",
+       8.8
+      ]
+     ]
+    },
+    {
+     "distributor": "RS",
+     "authorised": false,
+     "mfr": "Eaton Electronics",
+     "mpn": "HS1625-3R8227-R",
+     "stock": 0,
+     "breaks": [
+      [
+       1296,
+       "USD",
+       15.69
+      ]
+     ]
+    },
+    {
+     "distributor": "Sager",
+     "authorised": true,
+     "mfr": "Eaton Bussmann",
+     "mpn": "HS1625-3R8227-R",
+     "stock": 0,
+     "breaks": [
+      [
+       1296,
+       "USD",
+       11.69
+      ]
+     ]
+    },
+    {
+     "distributor": "Richardson RFPD",
+     "authorised": true,
+     "mfr": "Eaton Corporation",
+     "mpn": "HS1625-3R8227-R",
+     "stock": 0,
+     "breaks": [
+      [
+       1,
+       "USD",
+       11.62
+      ],
+      [
+       100009,
+       "USD",
+       9.46
+      ]
+     ]
+    },
+    {
+     "distributor": "Neutron USA",
+     "authorised": false,
+     "mfr": "Eaton Corporation",
+     "mpn": "HS1625-3R8227-R",
+     "stock": 50,
+     "breaks": [
+      [
+       1,
+       "USD",
+       44.99
+      ]
+     ]
+    }
+   ]
+  },
+  "HSL1625-3R8227-R": {
+   "url": "https://www.findchips.com/search/HSL1625-3R8227-R?currency=USD",
+   "rows": [
+    {
+     "distributor": "Avnet Americas",
+     "authorised": true,
+     "mfr": "Eaton Corporation",
+     "mpn": "HSL1625-3R8227-R",
+     "stock": 0,
+     "breaks": [
+      [
+       1296,
+       "USD",
+       12.3571
+      ],
+      [
+       10008,
+       "USD",
+       9.5135
+      ],
+      [
+       20016,
+       "USD",
+       9.2632
+      ],
+      [
+       40032,
+       "USD",
+       9.0256
+      ],
+      [
+       80064,
+       "USD",
+       8.8
+      ]
+     ]
+    },
+    {
+     "distributor": "Newark",
+     "authorised": true,
+     "mfr": "Eaton Electronics",
+     "mpn": "HSL1625-3R8227-R",
+     "stock": 30,
+     "breaks": [
+      [
+       1,
+       "USD",
+       12.625
+      ],
+      [
+       5,
+       "USD",
+       12.3728
+      ],
+      [
+       10,
+       "USD",
+       12.1206
+      ],
+      [
+       25,
+       "USD",
+       11.8684
+      ],
+      [
+       100,
+       "USD",
+       11.6161
+      ],
+      [
+       500,
+       "USD",
+       11.3639
+      ],
+      [
+       1000,
+       "USD",
+       11.1117
+      ]
+     ]
+    },
+    {
+     "distributor": "RS",
+     "authorised": false,
+     "mfr": "Eaton Electronics",
+     "mpn": "HSL1625-3R8227-R",
+     "stock": 0,
+     "breaks": [
+      [
+       1296,
+       "USD",
+       15.69
+      ]
+     ]
+    },
+    {
+     "distributor": "Sager",
+     "authorised": true,
+     "mfr": "Eaton Bussmann",
+     "mpn": "HSL1625-3R8227-R",
+     "stock": 0,
+     "breaks": [
+      [
+       1296,
+       "USD",
+       13.01
+      ]
+     ]
+    },
+    {
+     "distributor": "IBS Electronics",
+     "authorised": false,
+     "mfr": "Eaton Corporation",
+     "mpn": "HSL1625-3R8227-R",
+     "stock": 300,
+     "breaks": [
+      [
+       50,
+       "USD",
+       20.2335
+      ],
+      [
+       100,
+       "USD",
+       20.1066
+      ],
+      [
+       150,
+       "USD",
+       19.9797
+      ],
+      [
+       200,
+       "USD",
+       9.9405
+      ],
+      [
+       250,
+       "USD",
+       9.8559
+      ]
+     ]
+    },
+    {
+     "distributor": "Richardson RFPD",
+     "authorised": true,
+     "mfr": "Eaton Corporation",
+     "mpn": "HSL1625-3R8227-R",
+     "stock": 0,
+     "breaks": [
+      [
+       1,
+       "USD",
+       11.27
+      ],
+      [
+       1000,
+       "USD",
+       10.13
+      ],
+      [
+       100009,
+       "USD",
+       8.23
+      ]
+     ]
+    },
+    {
+     "distributor": "New Advantage Corporation",
+     "authorised": false,
+     "mfr": "Eaton Corporation",
+     "mpn": "HSL1625-3R8227-R",
+     "stock": 100,
+     "breaks": [
+      [
+       50,
+       "USD",
+       14.24
+      ],
+      [
+       100,
+       "USD",
+       12.95
+      ]
+     ]
+    }
+   ]
+  },
+  "HS1225-3R8127-R": {
+   "url": "https://www.findchips.com/search/HS1225-3R8127-R?currency=USD",
+   "rows": [
+    {
+     "distributor": "Avnet Americas",
+     "authorised": true,
+     "mfr": "Eaton Corporation",
+     "mpn": "HS1225-3R8127-R",
+     "stock": 0,
+     "breaks": [
+      [
+       1200,
+       "USD",
+       9.3143
+      ],
+      [
+       10000,
+       "USD",
+       7.1081
+      ],
+      [
+       20000,
+       "USD",
+       6.9211
+      ],
+      [
+       40000,
+       "USD",
+       6.7436
+      ],
+      [
+       80000,
+       "USD",
+       6.575
+      ]
+     ]
+    },
+    {
+     "distributor": "Newark",
+     "authorised": true,
+     "mfr": "Eaton Electronics",
+     "mpn": "HS1225-3R8127-R",
+     "stock": 19,
+     "breaks": [
+      [
+       1,
+       "USD",
+       8.1036
+      ],
+      [
+       5,
+       "USD",
+       7.9425
+      ],
+      [
+       10,
+       "USD",
+       7.7814
+      ],
+      [
+       25,
+       "USD",
+       7.6203
+      ],
+      [
+       100,
+       "USD",
+       7.4522
+      ],
+      [
+       500,
+       "USD",
+       7.2911
+      ],
+      [
+       1000,
+       "USD",
+       7.13
+      ]
+     ]
+    },
+    {
+     "distributor": "Newark",
+     "authorised": true,
+     "mfr": "Eaton Electronics",
+     "mpn": "HS1225-3R8127-R",
+     "stock": 7,
+     "breaks": [
+      [
+       1,
+       "USD",
+       13.1044
+      ],
+      [
+       5,
+       "USD",
+       12.439
+      ],
+      [
+       10,
+       "USD",
+       11.1153
+      ],
+      [
+       25,
+       "USD",
+       10.0927
+      ],
+      [
+       50,
+       "USD",
+       9.5324
+      ],
+      [
+       100,
+       "USD",
+       9.0771
+      ],
+      [
+       250,
+       "USD",
+       8.6709
+      ]
+     ]
+    },
+    {
+     "distributor": "Newark",
+     "authorised": true,
+     "mfr": "Eaton Bussmann",
+     "mpn": "HS1225-3R8127-R",
+     "stock": 0,
+     "breaks": [
+      [
+       1000,
+       "USD",
+       9.3573
+      ],
+      [
+       10000,
+       "USD",
+       7.5503
+      ]
+     ]
+    },
+    {
+     "distributor": "RS",
+     "authorised": false,
+     "mfr": "Eaton Electronics",
+     "mpn": "HS1225-3R8127-R",
+     "stock": 0,
+     "breaks": [
+      [
+       1200,
+       "USD",
+       11.82
+      ]
+     ]
+    },
+    {
+     "distributor": "Sager",
+     "authorised": true,
+     "mfr": "Eaton Bussmann",
+     "mpn": "HS1225-3R8127-R",
+     "stock": 0,
+     "breaks": [
+      [
+       1200,
+       "USD",
+       9.77
+      ]
+     ]
+    },
+    {
+     "distributor": "TME",
+     "authorised": true,
+     "mfr": "Eaton Electronics",
+     "mpn": "HS1225-3R8127-R",
+     "stock": 0,
+     "breaks": [
+      [
+       100,
+       "USD",
+       6.78
+      ]
+     ]
+    },
+    {
+     "distributor": "Richardson RFPD",
+     "authorised": true,
+     "mfr": "Eaton Corporation",
+     "mpn": "HS1225-3R8127-R",
+     "stock": 0,
+     "breaks": [
+      [
+       1,
+       "USD",
+       9.71
+      ],
+      [
+       1000,
+       "USD",
+       8.76
+      ],
+      [
+       100009,
+       "USD",
+       7.06
+      ]
+     ]
+    }
+   ]
+  },
+  "HS1016-3R8306-R": {
+   "url": "https://www.findchips.com/search/HS1016-3R8306-R?currency=USD",
+   "rows": [
+    {
+     "distributor": "Avnet Americas",
+     "authorised": true,
+     "mfr": "Eaton Corporation",
+     "mpn": "HS1016-3R8306-R",
+     "stock": 0,
+     "breaks": [
+      [
+       1200,
+       "USD",
+       2.9429
+      ],
+      [
+       2400,
+       "USD",
+       2.4865
+      ],
+      [
+       10000,
+       "USD",
+       2.0395
+      ],
+      [
+       20000,
+       "USD",
+       1.9872
+      ],
+      [
+       40000,
+       "USD",
+       1.9375
+      ]
+     ]
+    },
+    {
+     "distributor": "Newark",
+     "authorised": true,
+     "mfr": "Eaton Electronics",
+     "mpn": "HS1016-3R8306-R",
+     "stock": 395,
+     "breaks": [
+      [
+       1,
+       "USD",
+       5.7853
+      ],
+      [
+       10,
+       "USD",
+       5.1059
+      ],
+      [
+       25,
+       "USD",
+       4.2934
+      ],
+      [
+       50,
+       "USD",
+       3.8872
+      ],
+      [
+       100,
+       "USD",
+       3.614
+      ],
+      [
+       500,
+       "USD",
+       3.3969
+      ],
+      [
+       1000,
+       "USD",
+       3.2358
+      ],
+      [
+       2500,
+       "USD",
+       3.1238
+      ]
+     ]
+    },
+    {
+     "distributor": "RS",
+     "authorised": false,
+     "mfr": "Eaton Electronics",
+     "mpn": "HS1016-3R8306-R",
+     "stock": 0,
+     "breaks": [
+      [
+       1200,
+       "USD",
+       4.39
+      ],
+      [
+       6000,
+       "USD",
+       4.04
+      ]
+     ]
+    },
+    {
+     "distributor": "Sager",
+     "authorised": true,
+     "mfr": "Eaton Bussmann",
+     "mpn": "HS1016-3R8306-R",
+     "stock": 0,
+     "breaks": [
+      [
+       1200,
+       "USD",
+       2.78
+      ]
+     ]
+    }
+   ]
+  },
+  "LIC1840Q3R8507": {
+   "url": "https://www.findchips.com/search/LIC1840Q3R8507?currency=USD",
+   "rows": [
+    {
+     "distributor": "Unikey Electronic Pte Ltd",
+     "authorised": false,
+     "mfr": "CDA",
+     "mpn": "LIC1840Q3R8507",
+     "stock": 5000,
+     "breaks": [
+      [
+       9,
+       "USD",
+       5.0665
+      ],
+      [
+       40,
+       "USD",
+       4.6767
+      ],
+      [
+       120,
+       "USD",
+       4.5988
+      ],
+      [
+       360,
+       "USD",
+       4.4819
+      ]
+     ]
+    }
+   ]
+  },
+  "LIC1235RS3R8406": {
+   "url": "https://www.findchips.com/search/LIC1235RS3R8406?currency=USD",
+   "rows": [
+    {
+     "distributor": "Vyrian",
+     "authorised": false,
+     "mfr": "TAIYO YUDEN",
+     "mpn": "LIC1235RS3R8406",
+     "stock": 9623,
+     "breaks": []
+    }
+   ]
+  }
+ }
+}
