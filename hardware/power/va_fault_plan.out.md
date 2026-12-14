@@ -1,6 +1,6 @@
-# H-VA-FAULT plan rev 7 numbers (va_fault_plan.py): O2 + interlock + UI lock + poll one-shot + armed clocked clear + supply preset, PLAN ONLY
+# H-VA-FAULT plan rev 8 numbers (va_fault_plan.py): O2 + interlock + UI lock + poll one-shot + armed clocked clear + supply preset, PLAN ONLY
 
-Calculations, not measurements. 400 steps/cycle, 60 Hz, Python 3.12.16. Set point 1.30 W, I_CAP max 370.5 mA at VBUCK 3.509 V. Rest (screen on, hold-up recharge, radar AWAKE window 12.93 mW) 0.8785 W; with continuous RX 1.2451 W; radar island peak 0.311 W. Review returns #8 7680493133, 7681962696, 7683241457, 7682902984, 7684593122 and 7685933074 (rev 6).
+Calculations, not measurements. 400 steps/cycle, 60 Hz, Python 3.12.16. Set point 1.30 W, I_CAP max 370.5 mA at VBUCK 3.509 V. Rest (screen on, hold-up recharge, radar AWAKE window 12.93 mW) 0.8785 W; with continuous RX 1.2451 W; radar island peak 0.311 W. Review returns #8 7680493133, 7681962696, 7683241457, 7682902984, 7684593122, 7685933074 (rev 6), 7688104373 (rev 7) and 7690896855 (rev 8).
 
 ## 1. Trip comparator: tolerance stack, divider, filter
 
@@ -83,6 +83,22 @@ Enumeration: last poll edge 0 / 0.5 / 1 / 2 / 5 / 10 / 14.5 ms before the reset;
 | A1: A0 in ARMING (CLR_ARM = 1): intended re-enable, time from the return | 16 | 4 / 1200.0 ms (first 0.1 ms) | **16** / 1200.0 ms (earliest 449.5 ms after the return) |
 
 Rev 7 result: **no fresh U90 enable** from reset assertion in families A–C and no re-enable after a supply return in READY (A0). Families D1/D2 depend on the S31 ROM leaving GPIO43 (STAT_LD, rev 7) and GPIO23 (BL_EN) quiet ([verify], P-OC8): a ROM STAT_LD edge with CLR_ARM retained can still clear (D1 246 runs), and a BL_EN glitch with SHED = 1 can re-enable an already-clear latch until FORCE (D2 95 runs, EN high at most until 44.9 ms; the radio is held in reset by the S31 reset and the island needs a fresh RADAR_EN edge, so no RF and no island load in that window). Intended path (A1): earliest re-enable 449 ms after the supply return (≥ T_off min).
+
+**IL9 A2 (rev 8, parts #8 7690896855 finding 2): short-pulse discharge while C_T charges.** A supply dip (RUN_ON_AC or SUP_OK low, FORCE) of width w at t_d after the ARMING release discharges C_T through Q97 (τ_d max 0.250 ms); charging resumes from the residual. Analytic, t_d 0–0.462 s (5 ms) × w 1 µs–200 ms (837 cases).
+
+| w | Residual left (worst t_d) | Shortest delay after the return | Shortest time from the ARMING release |
+|---|---|---|---|
+| 0.001 ms | 485.7 mV (t_d 460 ms) | 4.4 ms | 462.4 ms |
+| 0.01 ms | 468.5 mV (t_d 460 ms) | 21.7 ms | 462.4 ms |
+| 0.1 ms | 326.9 mV (t_d 460 ms) | 161.6 ms | 462.5 ms |
+| 0.5 ms | 66.0 mV (t_d 460 ms) | 403.9 ms | 462.9 ms |
+| 1 ms | 8.9 mV (t_d 460 ms) | 454.5 ms | 463.4 ms |
+| 2.06 ms | 0.1 mV (t_d 460 ms) | 462.3 ms | 464.4 ms |
+| 5 ms | 0.0 mV (t_d 460 ms) | 462.4 ms | 467.4 ms |
+| 20 ms | 0.0 mV (t_d 0 ms) | 462.4 ms | 482.4 ms |
+| 200 ms | 0.0 mV (t_d 0 ms) | 462.4 ms | 662.4 ms |
+
+Shortest delay after a return 4.4 ms (w 1 µs at t_d 460 ms): a dip shorter than the 2.06 ms discharge does **not** restart a full T_off in ARMING. That is safe: the shortest time from the release to T_UP is **462.4 ms ≥ T_off min 462.4 ms** (pass), because C_T never exceeds the uninterrupted charge from the release, and the clear still needs CLR_ARM = 1, PRE̅ high (supply back) and a STAT_LD edge. READY: C_T is held at 0 by Q97 (OC_OK = 1), so a return starts a full T_off; SUPPLY_WAIT / LOCKED / STUCK_OFF: UI_ALLOW = 0 → FORCE holds C_T at 0. A sub-µs PRE̅ glitch with C_T at 0 gives only a ns U90 EN low pulse, never an extra enable.
 
 **Clock and timing details.** T_UP is asynchronous to the clock; a setup violation can only delay the clear by one poll or give a ns-scale metastable output, far shorter than the TPS2553 turn-on [verify t_on min], and after reset assertion there is no clock, so no metastable event either. The strobe stays low ≥ 1 µs (FW rule) so the 74HC165 PL̅ level load (t_w ≈ 80 ns) and U124 see it; the clear lands ≤ one poll (≤ 15 ms) after T_UP, so the branch is back 0.462–1.214 s after a trip and T_ARM 1.35 s keeps 53 ms margin (row above). Hang: with the polls stopped there is **no re-enable** (no clock); with the poll timer running the 5 opportunities stay (each one ledgered under FW-POLL-LEDGER, §9). Rev 7: CLR_ARM = 0 outside ARMING, so a hang in READY with polls running gives ≤ 1 enable (the one already granted; no hardware retry); a hang in ARMING ≤ 5.
 
@@ -246,6 +262,22 @@ State D bound **3.2465 VA ≤ 3.25**, margin **3.5 mVA** (pass); rev 5 claimed 3
 | **Rev 7 sampling bound (worst + adjacent change)** | **3.2115** | — | — |
 
 State D rev 7 bound **3.2115 VA ≤ 3.25**, margin **38.5 mVA** (target ≥ 32 mVA: met; pass). The rest now carries P_ADD 10.2 mW (CLR_ARM pull-down driven during ARMING). Without the cap (rev 6 rules) the same model gives 3.24472 at b ≤ 100 ms; a later power-up (b to 1.1 s) gives 3.24472, so b ≤ 100 ms was the worst. RAD-VA6 carries the worst alignment and logs the Wi-Fi TX power with every RF start.
+
+**State D rev 8: late radar starts (parts #8 7690896855 finding 1).** Rule (FW-WIFI-TXCAP-WIN rev 8): RADAR_EN may rise only while a **verified** 17 dBm cap has been in effect ≥ 210 ms (t_cv: cap set and read back), and the cap is held until max(first READY poll, last RADAR_EN rise) + 1.1 s. Mode **r8** applies the rule (cap re-opened at [t_r − 0.21, t_r + 1.1 s] around the island POR t_r = t_en + b); mode **lift** is the rev 7 cap only, i.e. a radar start after the cap lifted (the boundary the rule forbids). Stage A: 6732 runs (e 1 ms, τ 6 ms, b 11 values 1.0–3.0 s, both modes; the run ends 1.6 s after the POR); stage B: 1209 runs (fine grid around the 4 worst r8 points); stage C: 24 corners at the 3 worst (72 runs); frame-phase check (280 runs).
+
+| b band (island POR after the U90 enable) | r8: worst VA | lift (rule broken): worst VA |
+|---|---|---|
+| 1.00–1.10 s (inside the rev 7 cap) | 3.20774 | 3.20774 |
+| 1.11 s (just after the cap lifts) | 3.20811 | 3.20811 |
+| 1.20–1.30 s | 3.20757 | 3.20774 |
+| 1.31–1.32 s (r8 windows just separate) | 3.20793 | 3.20813 |
+| 1.5–3.0 s | 3.20774 | 3.20774 |
+| **Rev 8 stage B/C worst (r8)** | **3.20882** (e 0.625 ms, τ 143.5 ms, b 1.1100 s; 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95) | — |
+| Frame-phase check at that point | 3.20882 (ψ 0.000 s, ψ2 0 ms) | — |
+| Largest change between adjacent fine-grid points | 1.28 mVA | — |
+| **Rev 8 bound = max(late-start bound, rev 7 bound 3.2115)** | **3.2115** | lift worst 3.20813 at b 1.31 s |
+
+State D rev 8 bound **3.2115 VA ≤ 3.25**, margin **38.5 mVA** (target ≥ 32 mVA: met). For b ≤ 1.1 s the rev 8 cap is a superset of the rev 7 cap, so the rev 7 sweep stays a valid (conservative) bound there; past 1.1 s the r8 rule keeps the island POR and its first frames inside a 17 dBm window. Breaking the rule (lift: a radar start after the cap lifted) reaches 3.20813 VA at stage-A resolution, 3.2094 VA with the adjacent-point change (below the rev 7 bound): a late island power-up is not the state D worst case, because the U90 inrush has left the 200 ms window and the island boot load (C_ISL, 0.30 mJ) is small. The rev 8 bound therefore does not depend on the late-start rule; the rule is kept as defence in depth (no hardware) and RAD-VA6 rev 8 tests RADAR_EN at the cap release ± 10 ms.
 
 ## 7. R_S thermal replica (τ 10 s, trip min 1.0 W), 40 s
 
@@ -517,20 +549,29 @@ A reset cap alone cannot close the reserve while the hang allowance stays; the h
 
 The worst two-stall draw (91.0 ms) is covered by two RST charges (2 × 61 ms) and stays inside the DU6 RST + STARVE terms (2 × 61 + 50 + 61 = 233 ms); the ms terms of the reserve are unchanged.
 
+**IL5 F4d (rev 8, parts #8 7690896855 finding 3): check-to-edge stall.** Previous edge at 0; the ledger check runs at h 0–20 ms (0.5 ms); a stall g_ce 0–60 ms (0.5 ms, plus the 14.8–15.2 ms edge points) separates the check from the STAT_LD edge; then a second stall g2 0–60 ms (2 ms) × t_w 25 / 33 / 45 ms × end {resume with a valid snapshot, resume with an invalid snapshot, warm reset} × draw {continuous, none} × check-to-edge latency T_CE 0 / 5 / 100 µs. **Rev 7** decides the pre-commit at the check (age h > 15 ms); **rev 8 `poll_strobe()`** decides at the edge, inside one critical section: it reads the systimer, commits T_RST_CHG to RTC (sequence + CRC, barrier) if the gap since the previous edge is > 14.9 ms, then drives the edge (T_CE ≤ 100 µs credited; ≤ 5 µs expected [verify]).
+
+| Ledger rule | Cases | Ledger < true draw | Worst true draw | True draw > 233 ms |
+|---|---|---|---|---|
+| Rev 7 (decide at the check) | 8713170 | **219108** (e.g. h 0.0, g_ce 45.0, g2 0 ms, t_w 45, reset: true 91.0 ms, booked 61) | 91.0 ms | 0 |
+| **Rev 8 (atomic strobe)** | 8713170 | **0** | 91.0 ms | 0 |
+
+With the decision at the edge, a gap ≤ 14.9 ms + T_CE leaves at most 15 + 45 + 1 = 61 ms of draw for the post-reset charge, and a longer gap is pre-committed before the edge; the worst draw 91.0 ms is ≤ 2 × 61 ms booked and inside the 233 ms DU6 RST + STARVE terms, so the DU6 reserve terms are unchanged.
+
 ## 10. R96 drop against the downstream rail
 
 R96 sits between the LMR38020 output node (FB sense, regulated 3.391–3.509 V) and every VBUCK load, outside the loop. Drop ≤ 24.0 mV at I_abs 1180 mA (R96 +1.5 %); at the rail_e V_SYS-min case (0.698 A) 14.2 mV. V_SYS min 3.200 V → **3.176 V** (bounding with I_abs): +26 mV to P8 3.15 V and +39 mV to the supervisor max (3.137 V = 3.200 − 0.063). Downstream VBUCK minimum 3.367 V for U90/U112/TPS61169 inputs (all ≤ 3.0 V minimum input) [verify each at apply].
 
 ## 11. Cost delta (frozen estimator bom_totals.py, variant e)
 
-Added rows: 17; quantity +3 on SN74LVC1G74 (U124 OC latch, U131 VBR_LOW_SEEN, U135 TRIP_SEEN rev 7), +1 on SN74LVC1G08 (U130 TPS61169 CTRL = BL_PWM ∧ BL_EN_out), SN74LVC1G11 (U121 BRANCH_ON′ = BRANCH_ON ∧ OC_OK ∧ PRE̅), SN74LVC1G32 (U129 Q97 gate = OC_OK ∨ FORCE) and SN74HC165 (U123 status byte 2). BL_EN_out uses the spare input of the existing AND3 for BL_PERMIT (0 gates). RILIM is a value change. SMT joints +181; unique extended parts 90 → 105.
+Added rows: 17; quantity +4 on SN74LVC1G74 (U124 OC latch, U131 VBR_LOW_SEEN, U135 TRIP_SEEN rev 7, U136 SUPPLY_SEEN rev 8), +1 on SN74LVC1G08 (U130 TPS61169 CTRL = BL_PWM ∧ BL_EN_out), SN74LVC1G11 (U121 BRANCH_ON′ = BRANCH_ON ∧ OC_OK ∧ PRE̅), SN74LVC1G32 (U129 Q97 gate = OC_OK ∨ FORCE) and SN74HC165 (U123 status byte 2). BL_EN_out uses the spare input of the existing AND3 for BL_PERMIT (0 gates). RILIM is a value change. SMT joints +191; unique extended parts 90 → 105.
 
 | Quantity | Baseline (live bom-v0.csv) | With the plan | Δ per unit |
 |---|---|---|---|
-| 1 | 1048.47 | 1110.28 | +61.80 |
-| 2 | 617.00 | 647.90 | +30.90 |
-| 10 | 400.24 | 412.44 | +12.20 |
-| 100 | 301.74 | 308.35 | +6.62 |
+| 1 | 1048.47 | 1111.16 | +62.69 |
+| 2 | 617.00 | 648.34 | +31.34 |
+| 10 | 400.24 | 412.84 | +12.60 |
+| 100 | 301.74 | 308.68 | +6.95 |
 
 ## Summary keys
 
@@ -545,6 +586,7 @@ Added rows: 17; quantity +3 on SN74LVC1G74 (U124 OC latch, U131 VBR_LOW_SEEN, U1
 - OCP-IL9-R7-A0: rev6 4 / rev7 0 of 16
 - OCP-IL9-R7-D2-MS: 44.9
 - OCP-IL9-R7-OK: pass
+- OCP-IL9-A2: 837 cases; min after return 4.4 ms; min from release 462.4 ms >= 462.4 ms: pass
 - OCP-IL9-R5-FRESH: 16836 of 33810
 - OCP-IL9-R6-FRESH: 0 of 33810
 - OCP-IL9-ROM-FRESH: 22956
@@ -589,6 +631,12 @@ Added rows: 17; quantity +3 on SN74LVC1G74 (U124 OC latch, U131 VBR_LOW_SEEN, U1
 - OCP-D7-BOUND-VA: 3.2115
 - OCP-D7-MARGIN-MVA: 38.5
 - OCP-D7-RUNS: 14807 / 1872 / 72 / 280
+- OCP-D8-WORST: 3.20882 at e 0.625 ms, tau 143.5 ms, b 1.1100 s
+- OCP-D8-LIFT: 3.20813 at b 1.31 s
+- OCP-D8-ADJ-MVA: 1.28
+- OCP-D8-BOUND-VA: 3.2115
+- OCP-D8-MARGIN-MVA: 38.5
+- OCP-D8-RUNS: 6732 / 1209 / 72 / 280
 - OCP-REP-PRE: 0.977
 - OCP-REP-O2: 0.474
 - OCP-G: unreachable (sustained G load); heating path no worse than baseline through unlock
@@ -597,6 +645,7 @@ Added rows: 17; quantity +3 on SN74LVC1G74 (U124 OC latch, U131 VBR_LOW_SEEN, U1
 - OCP-G-WORSE: 0
 - OCP-G-MOOT: 2 rows with an extra MODE episode in a baseline with no HU5 window at any origin
 - OCP-G-PHASE: P1 onset→lock 0; P2 locked 0; P3 unlock trial 0; P4 after re-lock 0
+- OCP-IL5-F4D: rev7 219108 / rev8 0 lost of 8713170, worst 91.0 ms
 - OCP-DU6-PLED-MW: 107.4 (45 cd/m2: 120.8)
 - OCP-DU6-PCT: 11.4
 - OCP-DU6-MARGIN45: +2.9
@@ -617,5 +666,5 @@ Added rows: 17; quantity +3 on SN74LVC1G74 (U124 OC latch, U131 VBR_LOW_SEEN, U1
 - OCP-NHW: 5
 - OCP-R96-MV: 24.0
 - OCP-VSYS-MIN: 3.176
-- OCP-COST: 1: +61.80 / 2: +30.90 / 10: +12.20 / 100: +6.62
+- OCP-COST: 1: +62.69 / 2: +31.34 / 10: +12.60 / 100: +6.95
 - OCP-BASE: 1048.47 / 617.00 / 400.24 / 301.74

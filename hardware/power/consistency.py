@@ -881,7 +881,7 @@ def run_checks(T):
             if "dropped" not in m.group(0)]
     check("6s CR-3 radar-only scope (no PIR fallback), two-output rule, Stefan's clarification, L5 off, DU6 nominal 0 J, "
           "no front-only claim before P-RAD2", not miss and not live, f"missing {miss}; live PIR fallback {live}")
-    # 6v. H-VA-FAULT O2 plan rev 7 (plan only, not applied)
+    # 6v. H-VA-FAULT O2 plan rev 8 (plan only, not applied)
     P = "\n".join(T["ocplan"])
     O = "\n".join(T["ocp"])
     S1 = "\n".join(section(T["ocplan"], r"^## 1\. ", r"^## "))
@@ -932,6 +932,24 @@ def run_checks(T):
             bad.append("T_ARM margin < 50 ms")
         if kvo.get("OCP-IL9-R7-OK") != "pass":
             bad.append("IL9 rev 7 fresh enables")
+        # rev 8: late radar starts (TX-cap window), atomic poll strobe, short-pulse discharge
+        d8b_, d8m_ = kvo.get("OCP-D8-BOUND-VA", "9"), kvo.get("OCP-D8-MARGIN-MVA", "0")
+        if float(d8m_) < 32 or float(d8b_) > 3.25 or float(kvo.get("OCP-D8-WORST", "9 ").split()[0]) > float(d8b_):
+            bad.append(f"state D rev 8 bound {d8b_} / margin {d8m_} mVA (< 32)")
+        if f"bound **{d8b_} VA**, margin **{d8m_} mVA**" not in S1 or f"state D **{d8m_} mVA** (≥ 32)" not in P.split("### 0.2 ")[0]:
+            bad.append("state D rev 8 bound/margin not in §1 and §0.1")
+        l8_ = kvo.get("OCP-D8-LIFT", "9 ").split()[0]
+        if float(l8_) + float(kvo.get("OCP-D8-ADJ-MVA", "99")) / 1e3 > float(d8b_) or f"lift 3.20813 (+ 1.28 mVA = 3.2094)" not in P \
+                or l8_ != "3.20813":
+            bad.append(f"state D rev 8: lift (rule broken) {l8_} must stay under the bound and match §3.3")
+        f4d_ = kvo.get("OCP-IL5-F4D", "")
+        if not re.fullmatch(r"rev7 [1-9][0-9]* / rev8 0 lost of 8713170, worst 91\.0 ms", f4d_) \
+                or "**8713170 cases; the rev 7 rule under-books 219108" not in P or "rev 8 under-books 0**" not in P:
+            bad.append(f"IL5 F4d: {f4d_!r}")
+        a2_ = kvo.get("OCP-IL9-A2", "")
+        if not a2_.endswith(": pass") or "min from release 462.4 ms" not in a2_ or "**462.4 ms = T_off\n  min**" not in P \
+                or "≥ 462.4 ms" not in S1:
+            bad.append(f"IL9 A2: {a2_!r}")
         for fam_, (r6_, n_) in il9r7.items():
             if kvo.get(f"OCP-IL9-R7-{fam_}") != f"rev6 {r6_} / rev7 0 of {n_}" or f"{fam_} {r6_} → **0**" not in S1:
                 bad.append(f"IL9 rev 7 {fam_}: {kvo.get(f'OCP-IL9-R7-{fam_}')!r}")
@@ -945,7 +963,7 @@ def run_checks(T):
     if "**0.462–1.199 s**" not in S1 or "| T_off min | **0.462 s**" not in O or "| T_off max | **1.199 s**" not in O:
         bad.append("T_off")
     cost = kvo.get("OCP-COST", "")
-    pc = "**+61.80 / +30.90 / +12.20 / +6.62**"
+    pc = "**" + " / ".join(re.findall(r"[+-][0-9.]+", cost)) + "**"
     if pc not in S1 or [x for x in re.findall(r"[+-][0-9.]+", cost)] != re.findall(r"[+-][0-9.]+", pc):
         bad.append(f"cost out {cost!r} vs plan {pc!r}")
     if kvo.get("OCP-G-WORSE") != "0" or "no worse than baseline (0 rows)" not in S1 \
@@ -954,36 +972,42 @@ def run_checks(T):
         bad.append("state G / heating path")
     if not re.search(r"I_OS \*\*360 / 406 / 459 mA\*\*", P) or "360 / 406 / 459" not in kvo.get("OCP-RILIM", ""):
         bad.append("RILIM")
-    check("6v H-VA-FAULT O2 plan rev 7 numbers equal va_fault_plan.out.md (trip, τ, normal peak/margin, closed-loop VA "
+    check("6v H-VA-FAULT O2 plan rev 8 numbers equal va_fault_plan.out.md (trip, τ, normal peak/margin, closed-loop VA "
           "from 1 s (extremal 5.081, hold target swept), late set and double fault, first second, live normal and with frames, IL3, D no-frame and "
           "with causality + boot quiet (forbidden and in-zone counterexample > 3.25, legal ≤ 3.25), replica, DU6 ledgers and "
-          "margin (rev 7 at 40 cd/m², ≥ 10 %), IL5 0 lost and 0 over bound, IL5 F4c 0 under-booked, state D rev 7 TX-cap sweep margin ≥ 32 mVA, IL9 rev 7 0 fresh enables (A/B/C/A0), radar off 49 ms, T_ARM margin ≥ 50 ms, enable opportunities 5, R96/V_SYS, T_off and T_ARM, force at the clear, cost, G vs baseline "
+          "margin (rev 7 at 40 cd/m², ≥ 10 %), IL5 0 lost and 0 over bound, IL5 F4c 0 under-booked, state D rev 7 TX-cap sweep and rev 8 late-start bound margin ≥ 32 mVA (lift, rule broken, under the bound), IL5 F4d rev 8 0 under-booked, IL9 A2 ≥ T_off min from the release, IL9 rev 7 0 fresh enables (A/B/C/A0), radar off 49 ms, T_ARM margin ≥ 50 ms, enable opportunities 5, R96/V_SYS, T_off and T_ARM, force at the clear, cost, G vs baseline "
           "through unlock by phase, RILIM)", not bad, "; ".join(bad))
-    st = ["**Status: plan — not applied; awaiting parts review of rev 7.**", "| New S31 pins | **none**", "**0 new gates**",
-          "**zero line-VA credit**", "**Q-R18 (lead): ruled**", "**Q-R19 (lead): ruled**", "**Fail-safe power-up default = locked.**", "Lead rulings on the two conflicts", "#### 2.6.2 FW-UI-LOCK rev 7 state machine",
+    st = ["**Status: plan — not applied; awaiting parts and UX review of rev 8.**", "| New S31 pins | **none**", "**0 new gates**",
+          "**zero line-VA credit**", "**Q-R18 (lead): ruled**", "**Q-R19 (lead): ruled**", "**Fail-safe power-up default = locked.**", "Lead rulings on the two conflicts", "#### 2.6.2 FW-UI-LOCK rev 8 state machine",
           "#### 2.6.4 FW-UI-STARVE rev 7 (rev 4 parts finding 3, UX item 3; rev 5, rev 6 and rev 7 parts finding 3)",
           "#### 2.6.3 Reset classes (rev 4 parts finding 2; rev 5 parts finding 2; rev 6 parts finding 2; rev 7 parts finding 2)",
           "D       = ¬(OC_OK ∨ T_UPA)", "T_UPA   = T_UP ∧ CLR_ARM                    U134B", "SUP_AC_OK = SUP_OK ∧ RUN_ON_AC                U134A", "CLK     = ¬STAT_LD", "CLR̅ = V_SYS (tied high, rev 6)", "| U133 | **SN74LVC1G14DBVR**",
           "**FW-POLL-LEDGER**", "**0 re-enables** with the polls stopped (clocked clear)",
           "no GPIO43 falling edge and no GPIO23 rising edge from reset assertion to the first app poll", "radar island off **≤ 49 ms**",
-          "### 0.1 Rev 7: parts review #8 7688104373", "### 0.2 Rev 6: parts review #8 7685933074 (kept for the record)", "**Cap or budget (lead question): budget.**",
+          "### 0.1 Rev 8: parts review #8 7690896855, UX #8 7690354862 and lead ruling #8 7690907755", "### 0.2 Rev 7: parts review #8 7688104373", "### 0.3 Rev 6: parts review #8 7685933074 (kept for the record)",
+          "**FW-WIFI-TXCAP-WIN rev 8**", "**FW-POLL-LEDGER rev 8: atomic `poll_strobe()`", "**SUPPLY_SEEN witness (U136 SN74LVC1G74):**", "| 0xFF | SUPPLY_SEEN = 1",
+          "**F-R8-1 (release-blocking, lead ruling #8 7690907755)**", "**F-R8-2**", "**F-R8-3**", "**F-R8-4 (UX)**", "**F-R8-5**", "**F-R8-6**",
+          "**rev 8 (lead ruling #8 7690907755, mandatory and release-blocking):**", "**(rev 8) late radar starts:**", "**A2: T_UP < 0.447 s from the release write**",
+          "**low_line** (a 10-in-10-min SUPPLY_WAIT run with at least one witnessed entry, UX B1)", "**Supply return and the screen (rev 8, UX B2).**",
+          "**Touches while dark (rev 8, UX nit; ux-wake-buffer v1.9 §6.1.5 @ b62ba4e).**", "**CLR_ARM confirmation (rev 8, parts F2).**",
+          "| U136 SUPPLY_SEEN stuck 1 (rev 8) |", "| U136 SUPPLY_SEEN stuck 0 (rev 8) |", "SN74LVC1G74 quantity **+4 incl. U135 and U136 (rev 8)**", "**Cap or budget (lead question): budget.**",
           "**F-R7-1 (UX)**", "**F-R7-2**", "**F-R7-3**", "**F-R7-4**", "**F-R7-5**", "**F-R7-6**", "**F-R7-7**", "**F-R6-1**", "**F-R6-2 (lead)**", "**F-R6-3**", "**F-R6-4**", "**F-R6-5**", "**F-R6-6**", "**F-R6-7**",
           "**User-facing FW-UI-LOCK behaviour is unchanged in rev 6.**", "IL5 (viii) stays a gate stop",
           "FORCE   = ¬(SUP_AC_OK ∧ PANEL_RST_out ∧ POLL_ALLOW)", "POLL_ALLOW = U132 Q", "**No-nuisance analysis (UX item 3; rev 5 change in bold).**",
           "**FW-RADAR-BOOT-QUIET (companion, new).**", "**FW-DU8-GAP (S31, new).**",
-          "| RAD-VA6 state D with real frames and TX (rev 7, release-blocking) |", "**(rev 7) directed worst alignment:**", "**(rev 7) TX cap:**", "**FW-WIFI-TXCAP-WIN**", "| **L-DEG degraded-session ceiling", "worded \"≤ T_ARM + one frame\" (ruling A1)", "**\"degraded session\"**, never \"hold-up\"",
+          "| RAD-VA6 state D with real frames and TX (rev 7; rev 8 late-start cases; release-blocking) |", "**(rev 7) directed worst alignment:**", "**(rev 7) TX cap:**", "**FW-WIFI-TXCAP-WIN**", "| **L-DEG degraded-session ceiling", "worded \"≤ T_ARM + one frame\" (ruling A1)", "**\"degraded session\"**, never \"hold-up\"",
           "**(rev 6) paced DU1 ledger subtest:**",
           "first frame ≥ 235 ms after the EN rise (FW-RADAR-BOOT-QUIET)", "~~FW-RADAR-EN-HOLD~~ (rev 4) **withdrawn in rev 5**",
           "| IL9 reset classes and supply return (rev 5: scored from reset assertion; rev 6: reset-at-clear cases; rev 7: AC return) |", "| U132 | **SN74LVC1G123DCUR**",
           "PANEL_RST pull-down 10 k → **4.7 k** (value change, lead ruling)", "**ARMING hang ≤ 5 enables**",
           "sampled; bound ≤ 5.09 VA, margin ≥ 10 mVA (F-R7-8).**", "**F-R7-8**", "**F-R5-1**", "**F-R5-2 (UX)**", "**F-R5-3 (lead + UX)**",
-          "**F-R5-4 (UX)**", "**F-R5-6**", "### 0.3 Rev 5: parts review #8 7684593122 (kept for the record)",
-          "### 0.4 Rev 5: UX review #8 7684333837 (APPROVED rev 4)", "| IL5 store draw (STARVE ledgers, rev 7) and re-enable cap |", "| IL10 lock FSM, counter and ARMING (UX) |", "**An off time ≥ 4.3 s guarantees a cold start**",
+          "**F-R5-4 (UX)**", "**F-R5-6**", "### 0.4 Rev 5: parts review #8 7684593122 (kept for the record)",
+          "### 0.5 Rev 5: UX review #8 7684333837 (APPROVED rev 4)", "| IL5 store draw (STARVE ledgers, rev 7) and re-enable cap |", "| IL10 lock FSM, counter and ARMING (UX) |", "**An off time ≥ 4.3 s guarantees a cold start**",
           "labelled exception to the ≤ 300 ms dark-touch", "| retry_limit | UI_BRANCH_FAULT (retry_limit) |",
           "- **Confirmed write (rev 4).**", "**0 starve locks**", "| IL3 S31 ordering error (forbidden radar state) |", "| P-OC3 no nuisance |",
           "| P-OC6 replica and heating path through unlock |", "| **IL7 I²C lock path** |", "| IL8 LED shutoff path |",
           "**TPS61169 CTRL = BL_PWM ∧ BL_EN_out**", "PRE̅     = ¬(TRIP ∨ FORCE)",
-          "**T_ARM 1.30 s**", "| STUCK_OFF | ARMING timeout; a poll-gap drop in READY (rev 5) | 0 | cause branch_not_ready; **not counted**",
+          "**T_ARM 1.30 s**", "| STUCK_OFF | ARMING timeout; a poll-gap drop in READY (rev 5); an unwitnessed READY drop (rev 8); SUPPLY_WAIT limits (rev 8) | 0 | **rev 8 carries a cause:**", "low_line** (a 10-in-10-min SUPPLY_WAIT run with at least one witnessed entry, UX B1); **not counted**, no hold-off doubling",
           "**≤ 17 VA first second and ≤ 5.1 VA sliding 200 ms from 1 s** (single fault, Q-R18)", "**the branch is never\n  permitted**", "**F-R3-3**", "Q-FW-61/62", "**H-VA-FAULT stays open**", "P-CAP3-R is kept",
           "**Permit truth table (deterministic across reset, power-up and hang):**"]
     miss = [s for s in st if s not in P]
@@ -996,7 +1020,7 @@ def run_checks(T):
     rv3 = rv[0] if rv else ""
     rv_bad = (not rv3) or "or re-commands AWAKE only" in rv3 or "does **not** re-command AWAKE" not in rv3 \
         or "no stale ACK" not in rv3
-    check("6v O2 plan rev 7 status not applied, poll-clocked clear, F-R6 flags, 0 new gates / no new S31 pin, zero VA credit, Q-R18/Q-R19, FW-UI-LOCK, "
+    check("6v O2 plan rev 8 status not applied, poll-clocked clear, F-R6 flags, 0 new gates / no new S31 pin, zero VA credit, Q-R18/Q-R19, FW-UI-LOCK, "
           "bench rows; contract and parts untouched; RAD-VA3 aligned (no AWAKE re-command)",
           not miss and not applied and not rv_bad, f"missing {miss}; applied early {applied[:3]}; RAD-VA3 {rv3[:80]!r}")    # 7. stale strings
     scopes = {"contract": T["contract"], "power": T["power"], "bench": T["bench"], "buffer": T["buffer"],
@@ -1171,11 +1195,11 @@ def main():
         ("CR-3 r3: P-RAD1 E/H cut dropped (bench)", plant(T, "bench90", "| P-RAD1 |", "**E/H axis cut (apply r3;", "**Axis note (")),
         ("CR-3 r3: contract line cap back to 4.996 VA", plant(T, "contract", "| **Line cap (operative, L1–L3)** |", "gives 5.712 VA from 1 s (was 4.996)", "gives 4.996 VA from 1 s")),
         ("CR-3 r3: energy-buffer 5.003 VA claim live again", plant(T, "buffer", "| #6-2 single fault |", "~~5.003 VA ≤ 5.1~~ **superseded", "**5.003 VA ≤ 5.1** **superseded")),
-        ("O2 plan: status changed to applied", plant(T, "ocplan", "**Status: plan", "plan — not applied; awaiting parts review", "applied")),
+        ("O2 plan: status changed to applied", plant(T, "ocplan", "**Status: plan", "plan — not applied; awaiting parts and UX review", "applied")),
         ("O2 plan: trip max 653 mA (out says 623)", plant(T, "ocplan", "| Trip current", "**562 / 592 / 623 mA**", "**562 / 592 / 653 mA**")),
         ("O2 plan: interlock needs a new S31 pin", plant(T, "ocplan", "| Interlock |", "**0 new gates**", "one new gate")),
         ("O2 out: VA from 1 s 5.212", plant(T, "ocp", "- OCP-VA-1S:", "5.081", "5.212")),
-        ("O2 plan: qty-10 cost +5.36", plant(T, "ocplan", "| Cost Δ per unit", "+12.20", "+5.36")),
+        ("O2 plan: qty-10 cost +5.36", plant(T, "ocplan", "| Cost Δ per unit", "+12.60", "+5.36")),
         ("O2 plan r3: IL3 drops the 17 VA first-second limit", plant(T, "ocplan", "| IL3 S31 ordering error", "**≤ 17 VA first second and ≤ 5.1 VA", "**≤ 5.1 VA")),
         ("O2 plan r3: ARMING timeout counted as a trip", plant(T, "ocplan", "| STUCK_OFF | ARMING timeout;", "**not counted**", "counted")),
         ("O2 plan r7: DU6 STARVE back to the rev 6 13.41 mJ (out says 11.92)", plant(T, "ocplan", "| DU6 debit |", "**11.92 mJ**", "**13.41 mJ**")),
@@ -1186,6 +1210,11 @@ def main():
         ("O2 plan r6: U133 swapped to a plain 1G04", plant(T, "ocplan", "| U133 |", "**SN74LVC1G14DBVR**", "SN74LVC1G04DBVR")),
         ("O2 out r7: IL9 rev 7 family A fresh enables 12", plant(T, "ocp", "- OCP-IL9-R7-A:", "rev7 0 of", "rev7 12 of")),
         ("O2 out r7: state D margin 28.5 mVA", plant(T, "ocp", "- OCP-D7-MARGIN-MVA:", "38.5", "28.5")),
+        ("O2 out r8: state D rev 8 margin negative", plant(T, "ocp", "- OCP-D8-MARGIN-MVA:", "- OCP-D8-MARGIN-MVA: ", "- OCP-D8-MARGIN-MVA: -")),
+        ("O2 out r8: IL5 F4d rev 8 under-books 12", plant(T, "ocp", "- OCP-IL5-F4D:", "rev8 0 lost", "rev8 12 lost")),
+        ("O2 out r8: IL9 A2 min from release 300.0 ms", plant(T, "ocp", "- OCP-IL9-A2:", "min from release 462.4", "min from release 300.0")),
+        ("O2 plan r8: SUPPLY_SEEN witness dropped", plant(T, "ocplan", "| F4 |", "**SUPPLY_SEEN witness (U136 SN74LVC1G74):**", "**SUP_OK read:**")),
+        ("O2 plan r8: low_line STUCK_OFF cause dropped", plant(T, "ocplan", "| STUCK_OFF |", "**low_line** (a 10-in-10-min", "**branch_not_ready** (a 10-in-10-min")),
         ("O2 out r6: IL5 3 cases over the DU6 term", plant(T, "ocp", "- OCP-IL5:", "0 over bound", "3 over bound")),
         ("O2 out r6: T_ARM need 1.312 s", plant(T, "ocp", "- OCP-TARM-NEED:", "1.297", "1.312")),
         ("O2 plan r6: budget decision dropped", plant(T, "ocplan", "**Cap or budget (lead question): budget.**", "budget.**", "cap.**")),
