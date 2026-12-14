@@ -30,6 +30,7 @@ jobs:
           - { id: "7-F", r9: "F", r9a: "-", r9d: "-" }
           - { id: "8-D-adpq", r9: "D", r9a: "-", r9d: "adpq" }
           - { id: "9-D-rkgn", r9: "D", r9a: "-", r9d: "rkgn" }
+          - { id: "10-D-h", r9: "D", r9a: "-", r9d: "h" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
