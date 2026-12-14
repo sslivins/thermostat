@@ -4,12 +4,13 @@
 # non-metal band + wall light).
 #   BLENDER_DIR=/path/to/blender-4.2.23-linux-x64 CAD_REV=<sha> ./renders/run_renders_r2.sh [job ...]
 #   SKIP_RENDER=1 re-captions existing renders/work_r2/*.png without running Blender.
+#   SHEET_ONLY=1 only rebuilds contact_sheet.png from the captioned PNGs in futuristic/round2/.
 # Needs mechanical/out/P40_{C,R1,R3}/render/*.stl from  CANDIDATES=P40_C,P40_R1,P40_R3 ./run.sh
 # Writes captioned PNGs and contact_sheet.png to mechanical/renders/futuristic/round2/; raw frames in renders/work_r2/.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 IMAGE=thermostat-render-rt:1
-test -x "$BLENDER_DIR/blender"
+if [ -n "${SHEET_ONLY:-}" ]; then SKIP_RENDER=1; BLENDER_DIR=${BLENDER_DIR:-/tmp}; else test -x "$BLENDER_DIR/blender"; fi
 docker image inspect "$IMAGE" >/dev/null 2>&1 || docker build -t "$IMAGE" renders
 REV=${CAD_REV:?set CAD_REV to the CAD commit the meshes were generated from}
 RREV=$(git rev-parse --short HEAD)$(git diff --quiet HEAD -- renders/render.py renders/run_renders_r2.sh renders/Dockerfile renders/input || echo +dirty)
@@ -37,8 +38,8 @@ RUN=(docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp
   2>&1 | grep -E "RENDERED|HALO|Error|Traceback|error" || true
 
 # R1 extra frame: the same 3/4 view asleep (left) and awake (right)
-CAPS=("${JOBS[@]}")
-if [ -f "$WORKD/R1_front34_dark.png" ] && [ -f "$WORKD/R1_front34_lit.png" ]; then
+CAPS=("${JOBS[@]}"); [ -z "${SHEET_ONLY:-}" ] || CAPS=()
+if [ -z "${SHEET_ONLY:-}" ] && [ -f "$WORKD/R1_front34_dark.png" ] && [ -f "$WORKD/R1_front34_lit.png" ]; then
   "${RUN[@]}" convert "$WORKD/R1_front34_dark.png" "$WORKD/R1_front34_lit.png" +append -depth 8 -strip "$WORKD/R1_asleep_awake.png"
   CAPS+=(R1_asleep_awake)
 fi
@@ -78,7 +79,7 @@ note() {
   esac
 }
 CAP="Render from CAD mech/id-futuristic @ ${REV} (render code @ ${RREV}) + UX mock art. Exploration render, not a design decision. Not a photo or a prototype."
-for j in "${CAPS[@]}"; do
+for j in ${CAPS[@]+"${CAPS[@]}"}; do
   src=$WORKD/$j.png
   test -f "$src" || { echo "MISSING $src"; exit 1; }
   extra="Screen content is mock art."
@@ -93,7 +94,10 @@ $(note "$j") $extra" -bordercolor white -border 20x14 \) -append +repage -depth 
 done
 # contact sheet: one row per direction; columns = 4 standard views, the UX extra frame, Stefan's combination
 # (front 3/4 lit, evening wall light, 8 cd/m2). Row 5: R3+ halo and the 20 cd/m2 'maximum' frames. Last row: R2 grey,
-# R3 underglow at 1.5 m and maximum, and the round-1 D2 halo close-up.
+# R3 underglow at 1.5 m and maximum.
+# UX approval note: the underglow maximum frames wash toward white near the body in the render
+UGN=$'\n≈ 20 cd/m2; render washes toward white\nnear the body, product light is amber'
+UGMAX="R3: underglow MAXIMUM$UGN"; UGMAX_P="R3+ underglow: MAXIMUM$UGN"
 t() { if [ -f "$OUTD/$2.png" ]; then args+=(-label "$1" "$OUTD/$2.png"); else args+=(-label "" "null:"); fi; }
 n() { args+=(-label "" "null:"); }
 args=()
@@ -111,11 +115,10 @@ done
 t "R3+ halo: band, black front/rear (lit)" R3H_front34_lit; t "R3+ halo: 8 cd/m2 (close)" R3H_wall_MI_evening_halo_close
 t "R3+ halo: MAXIMUM 20 cd/m2" R3H_wall_MI_evening_halo_max_close; t "R3+ halo: 8 cd/m2, 1.5 m" R3H_wall_MI_evening_halo
 t "R1+ halo: MAXIMUM 20 cd/m2" R1P_wall_MI_evening_halo_max_close; t "R2+ halo: MAXIMUM 20 cd/m2" R2P_wall_MI_evening_halo_max_close
-t "R3+ underglow: MAXIMUM 20 cd/m2" R3P_wall_MI_evening_glow_max_close
+t "$UGMAX_P" R3P_wall_MI_evening_glow_max_close
 t "R2 grey: wall_MI_dark" R2G_wall_MI_dark; t "R2 grey: 45 deg, 1.5 m" R2G_wall_MI_side45
-t "R3: underglow 8 cd/m2, 1.5 m" R3_wall_MI_evening_glow; t "R3: underglow MAXIMUM 20 cd/m2" R3_wall_MI_evening_glow_max_close
-args+=(-label "Round 1 D2 halo close (2700 K, old level)" "renders/futuristic/FX2_wall_MI_evening_halo_close.png")
-n; n
+t "R3: underglow 8 cd/m2, 1.5 m" R3_wall_MI_evening_glow; t "$UGMAX" R3_wall_MI_evening_glow_max_close
+n; n; n
 "${RUN[@]}" montage "${args[@]}" -font DejaVu-Sans -pointsize 16 -tile 7x -geometry 480x+10+10 -background white \
   -title "Round-2 square ID + band/light combos (UX fixes), CAD @ ${REV}. Renders, not photos or prototypes. Amber light: 8 cd/m2 running, 20 max" \
   -depth 8 -strip "$OUTD/contact_sheet.png"
