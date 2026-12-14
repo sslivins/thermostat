@@ -33,6 +33,9 @@ MPNS = [
     "PMV27UPEAR", "TPS22917DBVR", "SF-1206F150-2", "NXFT15XH103FA2B050", "B57861S0103F040",
     # second-source LIC search (VinaTech parts listed by findchips)
     "VEL10303R8107G",
+    # round 4: reverse blocking, low-R switches, interrupt-rated fuse, current sense, latch, low-cell backstop, gap pad
+    "LM66100DCKR", "DMP1022UFDF-7", "3403.0171.11", "3403.0171.24", "INA186A3IDDFR", "TPS3840PL25DBVR",
+    "TPS3840PL24DBVR", "SN74LVC1G74DCUR", "GPVOUS-0.040-01-0816", "TFLEX-340",
 ]
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 DISTS = ["TME", "TTI", "Sager Electronics", "Newark", "Mouser", "DigiKey", "Digi-Key", "Arrow Electronics", "Arrow",
