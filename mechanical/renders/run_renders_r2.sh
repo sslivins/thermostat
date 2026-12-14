@@ -12,7 +12,7 @@ IMAGE=thermostat-render-rt:1
 test -x "$BLENDER_DIR/blender"
 docker image inspect "$IMAGE" >/dev/null 2>&1 || docker build -t "$IMAGE" renders
 REV=${CAD_REV:?set CAD_REV to the CAD commit the meshes were generated from}
-RREV=$(git rev-parse --short HEAD)$(git diff --quiet HEAD -- renders || echo +dirty)
+RREV=$(git rev-parse --short HEAD)$(git diff --quiet HEAD -- renders/render.py renders/run_renders_r2.sh renders/Dockerfile renders/input || echo +dirty)
 VIEWS=(front34_lit front34_dark side wall_MI_dark)
 ROWS=(C R1 R2W R3)
 ALL=()
@@ -59,7 +59,7 @@ note() {
   case "$1" in
     C_wall_MI_side45) echo "Reference: variant C (concept v2.0, mech/cr3-radar @ e9716f2 merged) seen at 45 deg from 1.5 m, for comparison with R2.";;
     C_*) echo "Reference: variant C (concept v2.0, mech/cr3-radar @ e9716f2 merged): matte black, 1.2 x 45 front bevel, R4 corners, window 0.6 chamfer.";;
-    R1_asleep_awake) echo "R1 dead-front tile, asleep (left) and awake (right), same 3/4 view. Asleep: panel edge visible through a clear window. A dead-front treatment would hide it; not yet designed. Exploration only, not the production intent: production would print the back mask in the panel's off dark grey (preferred) or add a <= 10 % neutral tint if electronics budgets the backlight (Q-FX10). $SHEET 1.1 PC sheet on 0.1 OCA, black rear mask with a clear active-area window; stops at y -35.5 above the radar keep-out. No AR film modelled.";;
+    R1_asleep_awake) echo "R1 dead-front tile, asleep (left) and awake (right), same 3/4 view. Asleep: panel edge visible through a clear window. A dead-front treatment would hide it; not yet designed. Exploration only, not the production intent: production would print the back mask in the panel's off dark grey (preferred) or add a <= 10 percent neutral tint if electronics budgets the backlight (Q-FX10). $SHEET 1.1 PC sheet on 0.1 OCA, black rear mask with a clear active-area window; stops at y -35.5 above the radar keep-out. No AR film modelled.";;
     R1P_wall*) echo "R1+ (Stefan's combination): R1 tile + non-metal pearl band z 12-26 + rear halo, evening. $SHEET $HALOP $(lvl halo "$1")";;
     R1P_*) echo "R1+ (Stefan's combination): R1 dead-front tile + D4-style non-metal pearl 'titanium' side band z 12-26 (2-colour print, no metal/paint/plating). $SHEET Halo off in this frame.";;
     R1_*) echo "R1 dead-front tile: one gloss-black sheet over the whole face above the chin. $SHEET 1.1 PC sheet on 0.1 OCA, black rear mask with a clear active-area window; printed gloss chin (W1F, ALS, slots) as C. No AR film modelled.";;
