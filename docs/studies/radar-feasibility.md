@@ -57,6 +57,19 @@ These figures are from the Gate 2a documents and are computed in `radar_calc.out
 
 Throttle behaviour (§18.1): the throttle caps total VBUCK current and starves only the UI branch (backlight and store charger). So a radar load that stays inside the REST headroom never raises line VA. It takes power from the branch instead, so while awake the store drains faster.
 
+## Market precedent (added 2026-12-14)
+
+From Google's Nest specifications page (support.google.com/googlenest/answer/9230098, re-read 2026-12-14):
+- **Nest Learning Thermostat gen 4** lists "Soli sensor for Motion Sense" and **no PIR**. Power: 20–30 VAC, **4 VA startup and 2 VA standby**, with a built-in rechargeable lithium battery. Google says it works without a C wire in all but about 1 % of cases.
+- **Nest Thermostat (2020)** lists **both** "Proximity (passive infrared sensor)" and "Soli sensor for Motion Sense". It is a shipped example of the PIR + radar combination this study recommends. It uses 2 × AAA backup cells, and some systems require a C wire or the Power Connector.
+- **Nest Thermostat E and gen 3** use proximity and motion sensors only.
+- **ecobee Smart Thermostat Premium** product page (re-read 2026-12-14): "Radar technology … for improved occupancy sensing and security". The lead also relayed that the Enhanced model has radar; that page wasn't re-read here.
+- Google support answer 9251212, relayed by the lead and not re-read here: weak no-C power can disable motion sensing and Wi-Fi. This is consistent with gating the radar off in L5 degraded sessions here.
+
+How that compares with this design:
+- Gen 4's 2 VA standby and 4 VA startup sit beside this design's 3.25 VA window cap and 16 VA first second. Gen 4 has a lithium cell where this design has a supercap.
+- Gen 4 shows that a Soli-class radar fits a no-C power-stealing budget. It doesn't show that the radar is always on; Google doesn't publish its duty cycle.
+
 ## Q1 Candidates
 
 Current is at the part's own supply unless stated. Prices are authorised-distributor figures from Octopart or findchips aggregator snapshots taken 2026-12-12; Digi-Key's own site returned 403, so treat all prices as snapshots.
