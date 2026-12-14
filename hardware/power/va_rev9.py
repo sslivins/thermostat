@@ -204,8 +204,10 @@ def _d_r9(a):
     is billed at the cap right up to the enable, gap 0), P_CAP + dp during WIN [t_en, t_en + W); 21 dBm 10 ms bursts
     every 200 ms from t_en + tau (no TX cap); island decoupled (on VBUCK, not cleared by a trip), AWAKE frames at the
     island peak for T_FR once a second at t_en + psi + k. hold: frames that would start inside WIN are deferred to
-    WIN fall (a frame already running at t_en completes). b: S3 broken (island POR at t_en + b; no frames before)."""
-    v, s, cm, rm, e, tau, psi, W, dp, hold, b = a
+    WIN fall (a frame already running at t_en completes). b: S3 broken (island POR at t_en + b; no frames before).
+    pre: retry pre-hold, the companion reads TPL5111 DRV (low for t_IP - (t_IP - 50 ms) = 50 ms before each retry edge,
+    credited >= pre): frames that would start in [t_en - pre, t_en) are also deferred to WIN fall."""
+    v, s, cm, rm, e, tau, psi, W, dp, hold, b, pre = a
     t_en = 1.5 + e
     T = max(2.6, t_en + W + 1.25, (t_en + b + VF.T_BQ_MIN + 1.3) if b is not None else 0.0)
     off = t_en + tau
@@ -220,8 +222,9 @@ def _d_r9(a):
         fr = [tb + VF.T_BQ_MIN + psi % 1.0 + k * VF.FR_PERIOD for k in range(0, 4)]
     fr = [f for f in fr if 0.0 <= f < T]
     if hold and W > 0:
-        inside = [f for f in fr if t_en <= f < t_en + W]
-        fr = [f for f in fr if not (t_en <= f < t_en + W)] + ([t_en + W] if inside else [])
+        h0 = t_en - pre
+        inside = [f for f in fr if h0 <= f < t_en + W]
+        fr = [f for f in fr if not (h0 <= f < t_en + W)] + ([t_en + W] if inside else [])
     extra += [(f, f + VF.T_FR, VF.P_RAD_PK) for f in fr]
     extra = tuple(extra)
     w0, w1 = t_en, t_en + W
@@ -357,7 +360,7 @@ def main():
                 worst = max(worst, m["va"])
             print(f"| {vn} | {nt} | {m['va']:.3f} | {m['tag'][0]} | "
                   f"{('yes' if m['va'] <= VF.LIM2F else '**NO**') if scored else 'not scored (double fault)'} |")
-            K["R9-A-" + "_".join(vn.split()[:5])] = f"{m['va']:.3f}"
+            K["R9-A-" + vn.split()[0] + "".join("_" + x.replace(" ", "") for x in __import__("re").findall(r"[\d.]+ ms", vn))] = f"{m['va']:.3f}"
         print(f"\nWorst scored single-fault VA from 1 s in this run: **{worst:.3f} VA** (limit {VF.LIM2F}).\n")
         K["R9-A-WORST-" + "-".join(parts)] = f"{worst:.3f}"
         if "v1" in " ".join(parts):
@@ -382,24 +385,24 @@ def main():
         K["R9-FS"] = f"{fs:.2f}"
     if "D" in SECT:
         wmin = win_window()[0]
-        V = {"a": ("no ceiling, no hold (reference)", 0.0, False, wmin, None),
-             "b": ("hold only", 0.0, True, wmin, None),
-             "c": ("ceiling −20 mW only", -0.020, False, wmin, None),
-             "d": ("**rev 9: ceiling −20 mW + hold, W min**", -0.020, True, wmin, None),
-             "e": ("ceiling −20 mW + hold, W = 100 ms (UX floor)", -0.020, True, 0.100, None),
-             "f": ("ceiling −30 mW + hold, W min", -0.030, True, wmin, None),
-             "g": ("S3 broken: island POR at t_en + 0.10 s (rev 9 hardware)", -0.020, True, wmin, 0.10),
-             "h": ("S3 broken: island POR at t_en + 0.30 s (rev 9 hardware)", -0.020, True, wmin, 0.30)}
+        V = {"a": ("island decoupled, no ceiling, no hold (reference)", 0.0, False, wmin, None, 0.0),
+             "d": ("island decoupled, ceiling −20 mW + WIN hold, no pre-hold", -0.020, True, wmin, None, 0.0),
+             "i": ("**rev 9 retry enable: island decoupled, ceiling −20 mW + WIN hold + DRV pre-hold 40 ms, W min**", -0.020, True, wmin, None, 0.040),
+             "j": ("island decoupled, WIN hold + DRV pre-hold 40 ms, no ceiling", 0.0, True, wmin, None, 0.040),
+             "k": ("island decoupled, ceiling −20 mW + hold + pre-hold 40 ms, W = 100 ms (UX floor)", -0.020, True, 0.100, None, 0.040),
+             "l": ("island decoupled, ceiling −20 mW + hold + pre-hold 20 ms (sensitivity)", -0.020, True, wmin, None, 0.020),
+             "g": ("**rev 9 boot / DU8 enable: island off (U117 cleared by SHED), RADAR_EN late: island POR at t_en + 0.10 s**", -0.020, True, wmin, 0.10, 0.0),
+             "n": ("island off, S3 broken: island POR at the enable (b = 0)", -0.020, True, wmin, 0.0, 0.0)}
         pick = os.environ.get("R9D", "".join(V)).strip()
         pick = "".join(V) if pick == "-" else pick
         wc = (33.0, 0.5, 0.8, 0.95)
         es = [x * 0.002 for x in range(5)]
         ts = [x * 0.006 for x in range(34)]
-        ps = [-0.008, -0.004, -0.001, 0.0, 0.004, 0.010, 0.030, 0.100, 0.500]
-        jb = [wc + (e, t, p, V[k][3], V[k][1], V[k][2], V[k][4]) for k in pick for e in es for t in ts for p in ps]
+        ps = [-0.060, -0.045, -0.041, -0.040, -0.039, -0.030, -0.020, -0.008, -0.004, -0.001, 0.0, 0.004, 0.010, 0.030, 0.100, 0.500]
+        jb = [wc + (e, t, p, V[k][3], V[k][1], V[k][2], V[k][4], V[k][5]) for k in pick for e in es for t in ts for p in ps]
         with Pool() as pool:
             ra = pool.map(_d_r9, jb, chunksize=8)
-        key = lambda r: (r[7], r[8], r[9], r[10])            # W, dp, hold, b
+        key = lambda r: (r[7], r[8], r[9], r[10], r[11])     # W, dp, hold, b, pre
         best = {}
         for r in ra:
             if key(r) not in best or r[-1] > best[key(r)][-1]:
@@ -408,9 +411,9 @@ def main():
         for r in best.values():
             for de in (-0.001, 0.0, 0.001):
                 for dt_ in (-0.003, 0.0, 0.003):
-                    e = min(max(r[4] + de, 0.0), 0.008); t = min(max(r[5] + dt_, 0.0), 0.199)
+                    e = min(max(r[4] + de, 0.0), 0.008); t = (r[5] + dt_) % 0.2
                     for v, s, cm, rm in VF.corners():
-                        jr.append((v, s, cm, rm, e, t) + r[6:11])
+                        jr.append((v, s, cm, rm, e, t) + r[6:12])
         with Pool() as pool:
             rb = pool.map(_d_r9, jr, chunksize=8)
         for r in rb:
@@ -423,8 +426,8 @@ def main():
               "credited). Load billed at P_CAP right up to the enable (gap 0).\n")
         print("| Variant | W | Worst VA from 1 s | Margin to 3.25 | Worst point |\n|---|---|---|---|---|")
         for k in pick:
-            nm, dp, hold, W, b = V[k]
-            r = best[(W, dp, hold, b)]
+            nm, dp, hold, W, b, pre = V[k]
+            r = best[(W, dp, hold, b, pre)]
             print(f"| {k}: {nm} | {W * 1e3:.0f} ms | {r[-1]:.5f} | {(3.25 - r[-1]) * 1e3:+.1f} mVA | {r[0]} VAC, {r[1]} Ω, C ×{r[2]}, "
                   f"R_S ×{r[3]}, e {r[4] * 1e3:.1f} ms, τ {r[5] * 1e3:.1f} ms, ψ {r[6] * 1e3:g} ms |")
             K[f"R9-D-{k}"] = f"{r[-1]:.5f}"

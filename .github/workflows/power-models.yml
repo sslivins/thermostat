@@ -28,8 +28,8 @@ jobs:
           - { id: "5-A-v1c", r9: "A", r9a: "v1:0.1,0.3", r9d: "-" }
           - { id: "6-A-v2", r9: "A", r9a: "v2", r9d: "-" }
           - { id: "7-F", r9: "F", r9a: "-", r9d: "-" }
-          - { id: "8-D-abcd", r9: "D", r9a: "-", r9d: "abcd" }
-          - { id: "9-D-efgh", r9: "D", r9a: "-", r9d: "efgh" }
+          - { id: "8-D-adij", r9: "D", r9a: "-", r9d: "adij" }
+          - { id: "9-D-klgn", r9: "D", r9a: "-", r9d: "klgn" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
