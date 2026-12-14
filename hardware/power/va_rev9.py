@@ -248,7 +248,10 @@ def _d_r9(a):
     if hold and W > 0:
         h0 = t_en - pre
         inside = [f for f in fr if h0 <= f < t_en + W]
-        fr = [f for f in fr if not (h0 <= f < t_en + W)] + ([t_en + W] if inside else [])
+        if inside:
+            # FW-FR-SPACING: a deferred frame starts at WIN fall and re-phases the schedule (frame starts >= FR_PERIOD
+            # apart), so the next scheduled frame cannot follow the deferred one by less than a period.
+            fr = [f for f in fr if f < h0] + [t_en + W + k * VF.FR_PERIOD for k in range(0, 4)]
     extra += [(f, f + VF.T_FR, VF.P_RAD_PK) for f in fr]
     extra = tuple(extra)
     w0, w1 = t_en, t_en + W
@@ -282,7 +285,7 @@ def rev9_bom():
         + keep["OC4"][5:],
         keep["OC5"],
         keep["OC7"][:4] + ("T2 reference divider from REF3125 (U8), 2 x 0.1 % (values per section T)",) + keep["OC7"][5:],
-        _r("R9-1", "U137", "TPL5111DDCR", "TI", "retry timer: DRV = U124 CLK, t_IP ~30 s (timer mode, DONE = GND)",
+        _r("R9-1", "U137", "TPL5111DDCR", "TI", "retry timer: DRV = U124 CLK, t_IP ~30 s (timer mode, DONE = U124 Q)",
            "SOT-23-6", 0.874, 0.696, "digikey", 6),
         _r("R9-2", "R100", "RT0603BRD0716K9L", "Yageo", "TPL5111 R_EXT 16.9 k 0.1 % 25 ppm/K", "0603", 0.078, 0.073, "mouser", 2),
         _r("R9-3", "C99,C100", "GRM31C5C1E474JE01L", "Murata", "WIN timing C; retry clock delay C (470 nF C0G 5 % 25 V)", "1206", 0.925, 0.430, "newark", 4),
