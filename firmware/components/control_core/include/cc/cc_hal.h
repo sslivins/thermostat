@@ -102,7 +102,9 @@ typedef enum {
   CC_LOG_Y1_CHARGE_FAIL,   /* §2.9: Y1 start could not be charged before the edge: no start */
   CC_LOG_HAL_INCOMPLETE,   /* a required HAL entry (read_pin) is missing: fail closed */
   CC_LOG_WD_AC_SENSE,      /* round 4 #2: F_AC_SENSE latched from RAM (a = charged wait ms, b = boot clock ms) */
-  CC_LOG_WD_TERM_COMMIT    /* round 4 #2: terminal attempts record (a = 1 written / 0 failed / -1 deferred, b = ms) */
+  CC_LOG_WD_TERM_COMMIT,   /* round 4 #2: terminal attempts record (a = 1 written / 0 failed / -1 deferred, b = ms) */
+  CC_LOG_WD_GRACE          /* Q-FW-67(b): a = 0 in-grace HOLD_TRIP (inconclusive), 1 clear after the grace (retry),
+                            * 2 still set after the grace (F_WDT_SELFTEST), 3 retry boot; b = ms or attempts */
 } cc_log_ev_t;
 
 #define CC_SLOT_ABSENT (-1)

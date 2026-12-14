@@ -40,7 +40,9 @@ static void control_step(const cc_hu_out_t *hu) {
    * including the `lost` ride-through (cell_keep is not acted on there) */
   in.rs_fail = cc_rsst_fault(&s_rsst);
   cc_core_step(&s_core, &in);
-  cc_rsst_persist(&s_rsst, &s_hal); /* round 9 #5: durable RS_SELFTEST_FAIL */
+  /* round 9 #5: durable RS_SELFTEST_FAIL; round 11b #2: never an ordinary
+   * flash write in lost, shutdown or the hold (deferred to the AC return) */
+  cc_rsst_persist(&s_rsst, &s_hal, cc_core_flash_ok(&s_core));
 }
 
 static void control_task(void *arg) {

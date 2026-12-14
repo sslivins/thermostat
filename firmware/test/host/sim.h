@@ -101,6 +101,7 @@ typedef struct {
   /* Round 3: LOCKOUT_BOTH reads 1 whatever the pins (sticky injection) */
   bool lockout_sticky;
   unsigned nwrites; /* slot writes that landed */
+  unsigned slot_tries[SIM_SLOTS]; /* round 11b #2: slot writes started (landed, failed or torn) */
   /* Q-FW-53: the RTC latch-pending word (RTC_NOINIT memory). rtc_por: this
    * boot followed a power-on (sim_init, sim_reboot(s, true)): the port
    * reports it not retained, and the contents are garbage (SIM_RTC_GARBAGE)

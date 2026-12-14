@@ -66,6 +66,11 @@ bool cc_core_k_has(const cc_core_t *c, cc_ch_t ch) { return c->gate.k[ch].in_k !
 
 /* Round 11 #2: a new H-RS-ST run needs AC present (power ok, no hold) */
 bool cc_core_rsst_may_start(const cc_core_t *c) { return c->power == CC_POWER_OK && !c->ac_hold; }
+/* Round 11b #2 (lead ruling): an ordinary flash window. No new flash
+ * operation starts in `lost` or `shutdown` (CS §3.3; the pre-erased
+ * shutdown record is the only exception, not this) nor in the Q-FW-45 hold
+ * (an unconfirmed loss, treated as `lost`). */
+bool cc_core_flash_ok(const cc_core_t *c) { return !cc_core_holdup_active(c) && !c->ac_hold; }
 
 static void k_entries(const cc_core_t *c, cc_kent_t k[CC_NCH]) {
   for (int i = 0; i < CC_NCH; i++) {

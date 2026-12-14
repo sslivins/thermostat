@@ -275,6 +275,25 @@ outputs stay open, the unit faults and HA is told (RS_SELFTEST_FAIL)".
       bench, option (C) (a hardware non-volatile latch or a hold-up for the RTC domain) comes back
       into scope. The 50 ms check on a successful write does not bound the whole window: the
       retry and erase cases, and FAIL-to-confirmation, are measured separately (§11 bench rows).
+    - **No write in `lost` (round 11b #2, lead ruling on the round 11 return #5 7699646845).** A
+      FAIL confirmed in `lost` (or in `shutdown`, or in the Q-FW-45 hold) inhibits the outputs in
+      that step and SETs the retained RTC word at once, but starts **no ordinary NVS write**
+      there (§3.3: no new flash operation in `lost`). `cc_rsst_persist(.., flash_ok)` with
+      `flash_ok = cc_core_flash_ok(core)` (false in `lost`, `shutdown` and the hold) defers the
+      record (`deferred`) to the next flash window: the AC return (`ok`, hold ended), or, after a
+      warm reset, the first window of the next boot, which boots latched from the RTC word. The
+      pre-erased shutdown record does not carry this latch.
+    - **Exposure added by the deferral (recorded for H-RS-ST under Q-FW-64(A)):** a **cold** power
+      loss during `lost` before the AC returns (the ordinary end of a ride-through that does not
+      recover) loses the FAIL record: the RTC word is not retained and nothing was written. The
+      outputs were already open from the FAIL step, and with no RTC retention the next boot starts
+      unauthorised (no pass) and needs a **fresh power-on PASS** before any output
+      (`test_r11b_2_deferred_cold_loss_needs_fresh_pass`). The escape is the same as above: an
+      intermittent R_S fault that fails once and passes at the next power-on. The 50 ms escalation
+      to option (C) stands unchanged. Tests: `test_r11b_2_*` in `test_rsst` (deferral, warm reset,
+      cold loss, RTC SET for a boot-rebuilt latch, deferred clear) and `test_review3` (no NVS write
+      in `lost` and written on the AC return; none through `shutdown`; warm reset in `lost` keeps
+      the latch; none in the Q-FW-45 hold). Mutants `M_r11b_2_*` (7).
 - **Board port.** Runs the injection and the gate-drive read-back (the test hardware is still
   the H-RS-ST hold) and never fires into the line. Reports PASS, FAIL or ABORTED. ANDs
   `cc_rsst_ok` into both `cell_admit` and `cell_keep`, **and** passes `cc_in_t.rs_fail` =
@@ -383,6 +402,9 @@ hold trip in the first 1.3 s after boot as a fault. Implemented as `CC_HOLD_PRE_
 **Q-FW-64 (ruled (A), #5 7687250838; review 7687999012: a conditional Gate 2b disposition).** Recorded
 in §6 (exposure, the intermittent-fault escape, the case where writes keep failing, the fresh
 power-on PASS after a cold interruption, and the 50 ms escalation to option (C)). The bench rows are in §11.
+Round 11b (lead ruling, #5 7699646845): no ordinary NVS write while `lost` (or `shutdown`, or the
+Q-FW-45 hold); the record waits for the AC return or the next boot from the RTC word, and the cold
+loss in `lost` before the AC return is recorded in §6 as part of the (A) exposure.
 
 **Q-FW-65 (firmware's choice, round 11 #3; lead to confirm).** Quote (r1 DU8): "attempts continue at
 most once per 1 s as a ≤ 20 µs BL_EN high pulse plus read-back"; DU5: "**BL_EN only on a fresh
@@ -407,19 +429,35 @@ the trip time stays a bench item (hold timer 1.30–1.60 s); (b) electronics pro
 the integrator is empty (for example a defined discharge at power-up, or the integrator state on a
 165 bit), and the rule is restated against it. Firmware recommends (a).
 
-**Q-FW-67 (question, round 11, to the lead and electronics; not changed).** The Q-FW-63 note
-("a trip within the first 1.3 s of boot is not a fault"; residual integrator charge possible) was
-applied to F_HOLD_TIMER, its stated scope. One other boot-time use of HOLD_TRIP exists: the
-watchdog proof's post-WDO boot read (`cc_wdproof.c`, flag-found path, step 4) fails the proof as
-`CC_WDF_SELFTEST` (F_WDT_SELFTEST, ARM never set this boot) when HOLD_TRIP = 1, because the ARM
-loss can then not be attributed to the WDO. That read happens inside the 1.3 s grace. It fails
-closed (no output can be armed), so it is an availability exposure, not a safety one. Options:
-(a) keep it fail-closed and add a bench row (W8: HOLD_TRIP at the post-WDO read across short
-power cycles); (b) treat HOLD_TRIP there as an inconclusive witness: no fault, the counted attempt
-is spent and the proof retries (bounded by `CC_WD_MAX_ATTEMPTS`, which still ends in
-F_WDT_SELFTEST); (c) delay that read until 1.3 s after reset. Firmware recommends (b) if the lead
-reads the Q-FW-63 note as covering every boot-time HOLD_TRIP use, else (a). Not changed in round 11
-(a change to the watchdog proof needs its own review).
+**Q-FW-67 (ruled (b) by the lead, round 11 return #5 7699646845; implemented round 11b).** The Q-FW-63 note
+("a trip within the first 1.3 s of boot is not a fault"; residual integrator charge possible) now
+also covers the watchdog proof's post-WDO boot read (`cc_wdproof.c`, flag-found path, step 4).
+Implemented (`cc_wdproof.h` `CC_WD_LATE_GRACE`):
+- HOLD_TRIP = 1 read before `CC_HOLD_BOOT_GRACE_MS` (1.3 s after reset release) is an
+  **inconclusive** witness. The proof stays fail-closed (ARM never set, no pass on that boot). The
+  attempt stays counted and is marked `late = CC_WD_LATE_GRACE` (2) in PROOF_ATTEMPTS, written at
+  once inside the boot-write budget. The state is `CC_WDP_WAIT_GRACE` (log `CC_LOG_WD_GRACE` a = 0).
+  The other step 4 checks (witness, V_DRV_PG, SUP_OK, ARM, GAP) still fail at once.
+- `cc_wdp_poll` takes a **fresh** status read once the grace has ended. HOLD_TRIP still 1:
+  F_WDT_SELFTEST (a = 2). HOLD_TRIP 0 (a = 1): retry. The read is never reused for a pass.
+- The retry runs **across the WDO**: the first kick window (1.20–1.30 s) has passed with no
+  outcome, so kicks stay withheld and the WDO follows (tWDU ≥ 1.36 s). The next boot finds the
+  marker (no flag; a = 3, not an unplanned WDO) and runs a new counted attempt (CLR_WDR, ARM_SET,
+  flag, WDO); the boot after it evaluates fresh evidence. `CC_WD_MAX_ATTEMPTS` (3) bounds the
+  retries: an in-grace trip on every attempt ends in F_WDT_SELFTEST.
+- "Terminal" for a trip still set after the grace is F_WDT_SELFTEST for that boot. Kicks are then
+  enabled late, so a WDO follows and the next boot spends another counted attempt; a persistent
+  trip therefore ends in F_WDT_SELFTEST at boot within the attempt limit, fail-closed throughout.
+- A post-WDO read that itself happens at or after 1.3 s (a slow boot) with HOLD_TRIP = 1 fails at
+  once, as before.
+- Tests `test_r11b_1_*` (`test_wdproof`), including the reviewer's builder repro (asserted at
+  100 ms, cleared at 1300 ms, the retry passes), still set after the grace (terminal), retry
+  exhaustion, and the marker bound. Mutants `M_r11b_1_*` (13). Bench row in §11.
+
+*Q-FW-67 as raised (round 11), kept for the record:* the post-WDO read failed the proof as
+`CC_WDF_SELFTEST` when HOLD_TRIP = 1 inside the grace. Options were (a) keep it and add a bench
+row; (b) treat it as an inconclusive witness and retry within `CC_WD_MAX_ATTEMPTS`; (c) delay the
+read until 1.3 s.
 
 *Q-FW-64 as raised (round 10 #5), kept for the record:* Quote (contract §12a H-RS-ST): "on
 failure the outputs stay open, the unit faults and HA is told (RS_SELFTEST_FAIL)"; Q-FW-58 ruling: "a
@@ -449,7 +487,8 @@ bench measurement of the NVS write time, with (C) only if the hazard review need
 | DU3 / FW-TX1 / DU4 | `test_du3_*`, `test_fw_tx1*` | radio stack enforcement; TX power APIs; modem sleep | H-L5a/c; P-QB4 legal set (2 × 6 ms stress only) |
 | DU5 wake | `test_du5_*` | 110 ms timer; BL_EN on a fresh VBR_OK | H-L5b |
 | Line cap | none (no firmware loop) | no load outside §4 | P-CAP3/P-CAP4 (17.5–33 VAC; 3.25/16 VA; 5.1/17 VA single fault) |
-| H-RS-ST | `test_rsst` (latch, storage, overdue, 72 h; `test_r10_5_*` warm reset, torn/failed write, cold interruption; `test_r11_1_*` stale clear → FAIL → warm reset, no-RTC fail closed); `test_r11_2_*` FAIL in `lost` (integrated) | injection, gate read-back, never fire; RTC word retention (mandatory hooks); result before the core step; `rs_fail` input; start only when `cc_core_rsst_may_start` | H-RS-ST; **FAIL-to-confirmation time** (FAIL confirmed → RTC `RSF1` written → flash record confirmed by read-back → RTC `RSF0`), including the retry path (writes failing, then succeeding) and a write that needs a sector erase; **NVS write + read-back time** (successful write, retries, erase): over 50 ms on a successful write escalates to option (C) (Q-FW-64); outputs measured open in `lost` after an injected FAIL |
+| H-RS-ST | `test_rsst` (latch, storage, overdue, 72 h; `test_r10_5_*` warm reset, torn/failed write, cold interruption; `test_r11_1_*` stale clear → FAIL → warm reset, no-RTC fail closed; `test_r11b_2_*` deferral); `test_r11_2_*` FAIL in `lost` (integrated); `test_r11b_2_*` no NVS write in `lost` / `shutdown` / the hold, written on the AC return, warm reset in `lost` (integrated) | injection, gate read-back, never fire; RTC word retention (mandatory hooks); result before the core step; `rs_fail` input; start only when `cc_core_rsst_may_start`; `cc_rsst_persist` after the core step with `cc_core_flash_ok` | H-RS-ST; **FAIL-to-confirmation time** (FAIL confirmed → RTC `RSF1` written → flash record confirmed by read-back → RTC `RSF0`), including the retry path (writes failing, then succeeding) and a write that needs a sector erase; **NVS write + read-back time** (successful write, retries, erase): over 50 ms on a successful write escalates to option (C) (Q-FW-64); outputs measured open in `lost` after an injected FAIL; **FAIL in `lost`**: no flash activity until the AC returns (flash bus or current probe), then AC-return-to-`RSF0` time; warm reset in `lost` boots latched |
+| WD proof post-WDO HOLD_TRIP (Q-FW-67(b)) | `test_r11b_1_*` (in-grace trip inconclusive, retry passes; still set after the grace terminal; slow-boot read; exhaustion; marker bound) | poll `cc_wdp_poll` every 10 ms in `CC_WDP_WAIT_GRACE` with kicks withheld | W8: HOLD_TRIP at the post-WDO read (time after reset release), across short power cycles and repeated WDOs; how long residual charge keeps it set (must clear by 1.3 s, else F_WDT_SELFTEST); the retry WDO and the next attempt's pass on a healthy board |
 | RTC latch words | `test_review*` Q-FW-53, `test_rsst` | `RTC_NOINIT` retention per reset reason | S31 RTC retention |
 | 60 Hz only | `test_r9_50hz_rejected` | config UI offers 60 Hz only | none |
 

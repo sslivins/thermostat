@@ -3284,7 +3284,7 @@ static void r11_run_overlaps_loss(void) {
   cc_rsst_boot(&RS, &S.hal, S.now);
   cc_rsst_start(&RS);
   cc_rsst_result(&RS, &S.hal, S.now, CC_RSST_PASS);
-  cc_rsst_persist(&RS, &S.hal);
+  cc_rsst_persist(&RS, &S.hal, cc_core_flash_ok(C));
   rs_wire();
   sim_run_ms(&S, 1000);
   TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_W1]);
@@ -3312,7 +3312,7 @@ static void test_r11_2_rs_fail_in_lost_opens_outputs(void) {
   TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_Y1]);
   TEST_ASSERT_EQUAL(CC_R_FAULT, C->ch[CC_W1].reason);
   TEST_ASSERT_EQUAL_UINT(w0, S.hw.nwrites); /* no flash write before the open */
-  cc_rsst_persist(&RS, &S.hal);          /* after the step: fails, latch holds */
+  cc_rsst_persist(&RS, &S.hal, cc_core_flash_ok(C)); /* lost: deferred (round 11b #2) */
   /* the AC returns: nothing re-admitted while latched */
   S.w.ac_fail = false;
   rs_wire();
@@ -3388,6 +3388,127 @@ static void test_r11_2_core_refuses_calls_on_rs_fail(void) {
     TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_Y1]);
   }
   TEST_ASSERT_EQUAL(CC_R_FAULT, C->ch[CC_G].reason);
+}
+
+/* ================================================================ */
+/* Round 11b #2 (lead ruling on the round 11 return): an R_S FAIL in `lost`
+ * opens the outputs and SETs the retained RTC word at once, but starts no
+ * ordinary NVS write while `lost` (CS §3.3: no new flash operation in
+ * `lost`), nor through `shutdown`, nor in the Q-FW-45 hold. The record is
+ * written at the next flash window (the AC return), or at the next boot from
+ * the RTC word. rs_ctrl_step is main.c's control_step order: gates, core
+ * step, then cc_rsst_persist(.., cc_core_flash_ok(core)). */
+static unsigned rs_tries(void) {
+  return S.hw.slot_tries[CC_KEY_RSST * 2] + S.hw.slot_tries[CC_KEY_RSST * 2 + 1];
+}
+static bool rs_ctrl_step(void) {
+  rs_wire();
+  sim_step(&S);
+  const bool window = cc_core_flash_ok(C);
+  const unsigned t0 = rs_tries();
+  cc_rsst_persist(&RS, &S.hal, window);
+  if (!window) TEST_ASSERT_EQUAL_UINT(t0, rs_tries()); /* never a write outside a window */
+  return window;
+}
+static bool rs_stored_failed(void) {
+  cc_rsst_rec_t r;
+  memset(&r, 0, sizeof r);
+  return cc_rec_read(&S.hal, CC_KEY_RSST, CC_RSST_SCHEMA, &r, sizeof r, NULL) == CC_PR_OK && r.failed == 1;
+}
+/* FAIL in `lost`: outputs open, RTC SET, no write; written on the AC return */
+static void test_r11b_2_no_nvs_write_in_lost_written_on_return(void) {
+  r11_run_overlaps_loss(); /* flash working */
+  const unsigned t0 = rs_tries();
+  cc_rsst_result(&RS, &S.hal, S.now, CC_RSST_FAIL);
+  TEST_ASSERT_EQUAL_HEX32(CC_RTC_RS_SET, S.hw.rtc_rs_word); /* at the FAIL, before any step */
+  for (int i = 0; i < 5; i++) {
+    TEST_ASSERT_FALSE(rs_ctrl_step());
+    TEST_ASSERT_EQUAL(CC_POWER_LOST, C->power);
+    TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_W1]);
+    TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_G]);
+    TEST_ASSERT_TRUE(RS.deferred);
+  }
+  TEST_ASSERT_EQUAL_UINT(t0, rs_tries());
+  TEST_ASSERT_EQUAL_HEX32(CC_RTC_RS_SET, S.hw.rtc_rs_word);
+  TEST_ASSERT_FALSE(rs_stored_failed());
+  /* the AC returns: the first flash window writes and confirms the record */
+  S.w.ac_fail = false;
+  bool wrote = false;
+  for (int i = 0; i < 100 && !wrote; i++) {
+    rs_ctrl_step();
+    wrote = RS.rec == 1;
+  }
+  TEST_ASSERT_TRUE(wrote);
+  TEST_ASSERT_TRUE(cc_core_flash_ok(C));
+  TEST_ASSERT_TRUE(rs_tries() > t0);
+  TEST_ASSERT_TRUE(rs_stored_failed());
+  TEST_ASSERT_FALSE(RS.deferred);
+  TEST_ASSERT_EQUAL_HEX32(CC_RTC_RS_CLEAR, S.hw.rtc_rs_word); /* confirmed: the word is released */
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_W1]);                   /* still latched */
+  TEST_ASSERT_FALSE(cc_rsst_ok(&RS, S.now));
+}
+/* the AC stays away: no write through `shutdown` either */
+static void test_r11b_2_no_nvs_write_through_shutdown(void) {
+  r11_run_overlaps_loss();
+  const unsigned t0 = rs_tries();
+  cc_rsst_result(&RS, &S.hal, S.now, CC_RSST_FAIL);
+  bool saw_shutdown = false;
+  for (int i = 0; i < 40; i++) {
+    TEST_ASSERT_FALSE(rs_ctrl_step());
+    saw_shutdown = saw_shutdown || C->power == CC_POWER_SHUTDOWN;
+    TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_W1]);
+  }
+  TEST_ASSERT_TRUE(saw_shutdown);
+  TEST_ASSERT_EQUAL_UINT(t0, rs_tries());
+  TEST_ASSERT_EQUAL_HEX32(CC_RTC_RS_SET, S.hw.rtc_rs_word);
+}
+/* a warm reset while the write is deferred: the next boot is latched from
+ * the RTC word, outputs stay inhibited, and the record is written at its
+ * first flash window */
+static void test_r11b_2_warm_reset_in_lost_keeps_latch(void) {
+  r11_run_overlaps_loss();
+  cc_rsst_result(&RS, &S.hal, S.now, CC_RSST_FAIL);
+  TEST_ASSERT_FALSE(rs_ctrl_step());
+  TEST_ASSERT_TRUE(RS.deferred);
+  TEST_ASSERT_FALSE(rs_stored_failed());
+  const unsigned t0 = rs_tries();
+  sim_reboot(&S, false); /* warm: RTC memory kept */
+  cc_rsst_boot(&RS, &S.hal, S.now);
+  TEST_ASSERT_TRUE(RS.failed);
+  TEST_ASSERT_TRUE(RS.rtc_pending);
+  TEST_ASSERT_EQUAL_INT8(-1, RS.rec);
+  TEST_ASSERT_FALSE(cc_rsst_ok(&RS, S.now));
+  TEST_ASSERT_FALSE(cc_rsst_due(&RS, S.now)); /* no automatic retest */
+  TEST_ASSERT_EQUAL_UINT(t0, rs_tries());     /* boot itself writes nothing */
+  /* the AC is back at this boot: the first flash window stores it */
+  S.w.ac_fail = false;
+  for (int i = 0; i < 100 && RS.rec != 1; i++) rs_ctrl_step();
+  TEST_ASSERT_TRUE(rs_stored_failed());
+  TEST_ASSERT_EQUAL_HEX32(CC_RTC_RS_CLEAR, S.hw.rtc_rs_word);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_W1]);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_G]);
+}
+/* the Q-FW-45 hold is not a flash window either */
+static void test_r11b_2_no_nvs_write_in_q45_hold(void) {
+  cool_drv_g_y1_on();
+  cc_rsst_boot(&RS, &S.hal, S.now);
+  cc_rsst_start(&RS);
+  cc_rsst_result(&RS, &S.hal, S.now, CC_RSST_PASS);
+  cc_rsst_persist(&RS, &S.hal, cc_core_flash_ok(C));
+  S.w.v_ac = 14.0f;
+  sim_run_ms(&S, 1200);
+  TEST_ASSERT_TRUE(C->ac_hold);
+  TEST_ASSERT_EQUAL(CC_POWER_OK, C->power);
+  TEST_ASSERT_FALSE(cc_core_flash_ok(C));
+  const unsigned t0 = rs_tries();
+  cc_rsst_result(&RS, &S.hal, S.now, CC_RSST_FAIL);
+  TEST_ASSERT_FALSE(rs_ctrl_step());
+  TEST_ASSERT_TRUE(C->ac_hold);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_Y1]);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_G]);
+  TEST_ASSERT_TRUE(RS.deferred);
+  TEST_ASSERT_EQUAL_UINT(t0, rs_tries());
+  TEST_ASSERT_EQUAL_HEX32(CC_RTC_RS_SET, S.hw.rtc_rs_word);
 }
 
 int main(void) {
@@ -3536,5 +3657,9 @@ int main(void) {
   RUN_TEST(test_r11_2_hom_rs_fail_in_lost);
   RUN_TEST(test_r11_2_rs_fail_in_q45_hold_opens_outputs);
   RUN_TEST(test_r11_2_core_refuses_calls_on_rs_fail);
+  RUN_TEST(test_r11b_2_no_nvs_write_in_lost_written_on_return);
+  RUN_TEST(test_r11b_2_no_nvs_write_through_shutdown);
+  RUN_TEST(test_r11b_2_warm_reset_in_lost_keeps_latch);
+  RUN_TEST(test_r11b_2_no_nvs_write_in_q45_hold);
   return UNITY_END();
 }

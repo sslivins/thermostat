@@ -1041,7 +1041,7 @@ run M_rsst_boot_ignores_record killed cc_rsst.c 's#    s->failed = r.failed == 1
 run M_rsst_boot_bad_storage_ok killed cc_rsst.c '/fail safe \*\/$/,/why = 2;/ s#    s->failed = true;#    s->failed = false;#' test_rsst
 run M_rsst_boot_absent_trusted_any killed cc_rsst.c 's#  if (pr == CC_PR_ABSENT) {#  if (pr == CC_PR_ABSENT || pr == CC_PR_CORRUPT) {#' test_rsst
 run M_rsst_boot_rtc_ignored killed cc_rsst.c '/SET (failure not yet confirmed in flash) or corrupt/,/if (why == 0)/ s#      s->failed = true;#      (void)0;#' test_rsst
-run M_rsst_rtc_not_set_before_write killed cc_rsst.c 's#    rtc_rs(hal, CC_RTC_RS_SET); /\* before the flash write \*/#    (void)0;#' test_rsst
+run M_rsst_rtc_not_set_before_write killed cc_rsst.c 's#    rtc_rs(hal, CC_RTC_RS_SET); /\* before the flash write (and through a deferral) \*/#    (void)0;#' test_rsst
 run M_rsst_rtc_cleared_unconfirmed killed cc_rsst.c 's#  if (s->wfail < 255) s->wfail++;#  if (s->rtc_pending) { rtc_rs(hal, CC_RTC_RS_CLEAR); s->rtc_pending = false; } if (s->wfail < 255) s->wfail++;#' test_rsst
 run M_rsst_clear_alone_ends killed cc_rsst.c 's#  s->clear_auth = true;#  s->clear_auth = true; s->failed = false;#' test_rsst
 run M_rsst_clear_unconfirmed killed cc_rsst.c 's#      if (s->failed) s->clear_pass = s->clear_auth; /\* the latch drops once stored \*/#      if (s->failed \&\& s->clear_auth) s->failed = false;#' test_rsst
@@ -1100,6 +1100,30 @@ run M_r11_3_done_without_request killed cc_dui.c '/^bool cc_rearm_pulse_done/,/^
 run M_r11_3_polarity_inverted killed cc_dui.c 's#return !cc_du_bl_en(w, a); }#return cc_du_bl_en(w, a); }#' test_dui
 run M_r11_3_late_dropped killed cc_dui.c 's#  if (a->req_late) a->late++;#  (void)0;#' test_dui
 run M_r11_3_last_pulse_at_request killed cc_dui.c 's#  a->last_pulse = a->req_at;#  (void)0;#' test_dui
+# ---- round 11b #1 (Q-FW-67(b)): a post-WDO HOLD_TRIP inside the boot grace is inconclusive; fresh read after it ----
+run M_r11b_1_grace_terminal killed cc_wdproof.c 's#    if (t >= CC_HOLD_BOOT_GRACE_MS) return fail(w, CC_WDF_SELFTEST);#    (void)t; return fail(w, CC_WDF_SELFTEST);#' test_wdproof
+run M_r11b_1_eval_after_grace_inconclusive killed cc_wdproof.c 's#    if (t >= CC_HOLD_BOOT_GRACE_MS) return fail(w, CC_WDF_SELFTEST);#    (void)t;#' test_wdproof
+run M_r11b_1_eval_grace_gt killed cc_wdproof.c 's#    if (t >= CC_HOLD_BOOT_GRACE_MS) return#    if (t > CC_HOLD_BOOT_GRACE_MS) return#' test_wdproof
+run M_r11b_1_poll_early killed cc_wdproof.c 's#    if (now < CC_HOLD_BOOT_GRACE_MS) return w->state;#    (void)0;#' test_wdproof
+run M_r11b_1_poll_grace_le killed cc_wdproof.c 's#    if (now < CC_HOLD_BOOT_GRACE_MS) return w->state;#    if (now <= CC_HOLD_BOOT_GRACE_MS) return w->state;#' test_wdproof
+run M_r11b_1_poll_passes killed cc_wdproof.c 's#^    w->state = CC_WDP_WAIT_WDO;$#    w->state = CC_WDP_PASS;#' test_wdproof
+run M_r11b_1_poll_ignores_trip killed cc_wdproof.c 's#^    if (st.hold_trip) {$#    if (0) {#' test_wdproof
+run M_r11b_1_no_marker killed cc_wdproof.c 's#    mk.late = CC_WD_LATE_GRACE;#    mk.late = 0;#' test_wdproof
+run M_r11b_1_marker_uncounted killed cc_wdproof.c 's#    mk.attempts = cur.attempts;#    mk.attempts = 0;#' test_wdproof
+run M_r11b_1_load_rejects_marker killed cc_wdproof.c 's#a->late > CC_WD_LATE_GRACE ||#a->late > 1 ||#' test_wdproof
+run M_r11b_1_load_accepts_any killed cc_wdproof.c 's#a->late > CC_WD_LATE_GRACE ||#a->late > 200 ||#' test_wdproof
+run M_r11b_1_retry_as_unplanned killed cc_wdproof.c 's#    if (st.wdt_rst \&\& prev.late == CC_WD_LATE_GRACE) {#    if (0) {#' test_wdproof
+run M_r11b_1_trip_ignored killed cc_wdproof.c 's#^  if (st.hold_trip) {$#  if (0) {#' test_wdproof
+# ---- round 11b #2 (lead ruling): R_S FAIL in `lost`: no ordinary NVS write until a flash window ----
+run M_r11b_2_persist_ignores_window killed cc_rsst.c 's#  if (!flash_ok) {#  if (!flash_ok \&\& 0) {#' test_rsst test_review3
+run M_r11b_2_persist_never_writes killed cc_rsst.c 's#  if (!flash_ok) {#  if (1 || !flash_ok) {#' test_rsst test_review3
+run M_r11b_2_window_in_lost killed cc_core.c 's#return !cc_core_holdup_active(c) \&\& !c->ac_hold; }#return !c->ac_hold; }#' test_review3
+run M_r11b_2_window_in_shutdown killed cc_core.c 's#return !cc_core_holdup_active(c) \&\& !c->ac_hold; }#return c->power != CC_POWER_LOST \&\& !c->ac_hold; }#' test_review3
+run M_r11b_2_window_in_hold killed cc_core.c 's#return !cc_core_holdup_active(c) \&\& !c->ac_hold; }#return !cc_core_holdup_active(c); }#' test_review3
+run M_r11b_2_defer_skips_rtc killed cc_rsst.c 's#    rtc_rs(hal, CC_RTC_RS_SET); /\* before the flash write (and through a deferral) \*/#    if (flash_ok) rtc_rs(hal, CC_RTC_RS_SET);#' test_rsst
+run M_r11b_2_deferred_flag killed cc_rsst.c 's#    s->deferred = true;#    (void)0;#' test_rsst test_review3
+# (main.c's call, cc_rsst_persist(.., cc_core_flash_ok(&s_core)), is port code outside the host build;
+# test_review3's rs_ctrl_step mirrors it and is reviewed against it)
 # ---- round 9 ruling: 60 Hz only, 50 Hz refused ----
 run M_r9_50hz_accepted killed cc_core.c 's#  if (cfg_in->mains_hz != CC_MAINS_HZ) {#  if (cfg_in->mains_hz != CC_MAINS_HZ \&\& cfg_in->mains_hz != 50) {#; s#^  f->mains_hz = 60;#  if (f->mains_hz != 50) f->mains_hz = 60;#' test_review test_review2
 run M_r9_50hz_init_runs killed cc_core.c 's#^  f->mains_hz = 60;#  if (f->mains_hz != 50) f->mains_hz = 60;#' test_review

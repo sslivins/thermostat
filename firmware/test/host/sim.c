@@ -193,6 +193,7 @@ static int h_slot_read(void *ctx, unsigned slot, void *buf, size_t len) {
 static int h_slot_write(void *ctx, unsigned slot, const void *buf, size_t len) {
   sim_t *s = ctx_sim(ctx);
   if (slot >= SIM_SLOTS || len > sizeof(s->hw.slot[0])) return -1;
+  s->hw.slot_tries[slot]++;
   if (s->hw.fail_writes > 0) {
     s->hw.fail_writes--;
     return -1;

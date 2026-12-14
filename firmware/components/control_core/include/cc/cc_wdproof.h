@@ -51,7 +51,8 @@ typedef enum {
   CC_WDP_WAIT_AC,  /* step 1 read deferred while AC_FAIL = 1 (Q-FW-11) */
   CC_WDP_WAIT_WDO, /* step 3: kicks withheld */
   CC_WDP_PASS,
-  CC_WDP_FAILED
+  CC_WDP_FAILED,
+  CC_WDP_WAIT_GRACE /* Q-FW-67(b): post-WDO HOLD_TRIP = 1 inside the boot grace: inconclusive, re-read after it */
 } cc_wdp_state_t;
 
 /* §5.5 step 2 proof flag (schema 3, Q-FW-20, review finding 1). One write:
@@ -77,7 +78,8 @@ typedef struct {
 #define CC_WD_ATT_SCHEMA 4
 typedef struct {
   uint8_t attempts;
-  uint8_t late;       /* this attempt's flag commit was late (Q-FW-20): failed, counted */
+  uint8_t late;       /* 1: this attempt's flag commit was late (Q-FW-20): failed, counted;
+                       * CC_WD_LATE_GRACE: its post-WDO read was inconclusive (Q-FW-67(b)): counted, retried */
   uint8_t confirmed;  /* this attempt's flag was durable by 1.20 s (written after the commit) */
   uint8_t ac_waiting; /* step 1 deferred by AC_FAIL; the same counted attempt continues across WDOs */
   uint32_t proof_seq;   /* the flag this confirmation belongs to */
@@ -85,6 +87,24 @@ typedef struct {
   uint32_t ac_wait_ms;  /* AC_FAIL wait accumulated over the boots of this attempt (Q-FW-11) */
   uint32_t ac_ckpt_at_ms; /* round 3 F4: that boot's clock (ms since reset release) when ac_wait_ms was taken */
 } cc_wd_att_t;
+/* Q-FW-67(b) (lead ruling, round 11b). At the post-WDO boot read (step 4),
+ * HOLD_TRIP = 1 inside CC_HOLD_BOOT_GRACE_MS of reset release can be
+ * residual hold-timer integrator charge (Q-FW-63), so it is no evidence
+ * either way: the witness is inconclusive. Fail closed: ARM is never set and
+ * the proof does not pass on that boot. The attempt stays counted: it is
+ * marked late = CC_WD_LATE_GRACE (written at once, at boot, inside the
+ * boot-write budget) before the wait, so no later write is needed.
+ * cc_wdp_poll takes a fresh status read once the grace has ended:
+ *  - HOLD_TRIP still 1: F_WDT_SELFTEST (a trip that outlasts the grace is
+ *    not residual charge);
+ *  - HOLD_TRIP 0: the retry. The first kick window (1.20-1.30 s) has passed
+ *    with no outcome, so kicks stay withheld and the WDO follows; the next
+ *    boot finds the marker (no flag), logs it as this retry (not an
+ *    unplanned WDO) and runs a new counted attempt with fresh evidence
+ *    (CLR_WDR, ARM_SET, flag, WDO, step 4). The retry never reuses this
+ *    boot's reads, and CC_WD_MAX_ATTEMPTS bounds it across resets: a trip
+ *    seen inside the grace on every attempt ends in F_WDT_SELFTEST. */
+#define CC_WD_LATE_GRACE 2
 #define CC_WD_AC_CKPT_MS 200 /* AC-wait checkpoint period (lower bound: never over-counts) */
 /* Round 2 F8: the uncheckpointed time a WDO cycle can hide. tRST max is the
  * TPS3430 WDO low time (power §5.6, 170-230 ms); CC_WD_POLL_MAX_MS is the
@@ -144,13 +164,15 @@ typedef struct {
   uint32_t seq;
   unsigned episodes_intentional, episodes_unplanned; /* this boot's attribution */
   bool term_pending; /* round 4 #2: F_AC_SENSE latched; its terminal record not yet committed */
+  bool grace_inconclusive; /* Q-FW-67(b): this boot's post-WDO read had HOLD_TRIP = 1 inside the grace */
+  bool grace_retry;        /* Q-FW-67(b): this boot follows such an attempt (marker found) */
 } cc_wdp_t;
 
 /* Run at boot with every REQ low. Executes steps 0-2 (-> WAIT_WDO) or 4-5
  * (-> PASS / FAILED / back to 0-2 on an interrupted attempt).
  * planned_reason != CC_LR_WATCHDOG_TEST marks a planned reset (OTA/user/last gasp). */
 cc_wdp_state_t cc_wdp_boot(cc_wdp_t *w, const cc_hal_t *hal, cc_rst_reason_t esp_reason);
-/* Called while WAIT_AC / WAIT_WDO. */
+/* Called while WAIT_AC / WAIT_WDO / WAIT_GRACE (every CC_WD_POLL_MAX_MS). */
 cc_wdp_state_t cc_wdp_poll(cc_wdp_t *w, const cc_hal_t *hal, cc_ms_t now);
 /* A planned reset (release OTA, user, last gasp): steps 1-3 with that reason. */
 cc_wdp_state_t cc_wdp_planned(cc_wdp_t *w, const cc_hal_t *hal, cc_last_reset_t reason);

@@ -128,12 +128,21 @@ void cc_rsst_installer_clear(cc_rsst_t *s) {
   s->retry_at = CC_NEVER;
 }
 
-void cc_rsst_persist(cc_rsst_t *s, const cc_hal_t *hal) {
+void cc_rsst_persist(cc_rsst_t *s, const cc_hal_t *hal, bool flash_ok) {
   const int8_t want = (s->failed && !s->clear_pass) ? 1 : 0;
+  s->deferred = false;
   if (s->rec == want) return;
   if (want == 1 && !s->rtc_pending) {
-    rtc_rs(hal, CC_RTC_RS_SET); /* before the flash write */
+    rtc_rs(hal, CC_RTC_RS_SET); /* before the flash write (and through a deferral) */
     s->rtc_pending = true;
+  }
+  if (!flash_ok) {
+    /* round 11b #2: no ordinary flash operation starts in lost, shutdown or
+     * the hold; the outputs are already inhibited and the RTC word holds a
+     * FAIL through a warm reset. Written at the next flash window. */
+    s->deferred = true;
+    if (s->ndefer < UINT32_MAX) s->ndefer++;
+    return;
   }
   cc_rsst_rec_t r;
   memset(&r, 0, sizeof r);

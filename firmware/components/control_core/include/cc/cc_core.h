@@ -480,6 +480,9 @@ bool cc_core_k_has(const cc_core_t *c, cc_ch_t ch);
  * when AC is lost may still complete: a FAIL then takes precedence over the
  * ride-through (cc_in_t.rs_fail); a run that cannot complete is ABORTED. */
 bool cc_core_rsst_may_start(const cc_core_t *c);
+/* Round 11b #2: may an ordinary flash operation start now? False in `lost`,
+ * `shutdown` and the Q-FW-45 hold. The port passes it to cc_rsst_persist. */
+bool cc_core_flash_ok(const cc_core_t *c);
 
 /* Hold-up load limits (lead ruling Q-E17, #3). From the AC_FAIL edge seen
  * (power `lost`) through `shutdown`, the board port must keep the backlight

@@ -92,6 +92,8 @@ typedef struct {
   uint8_t wfail;      /* consecutive unconfirmed writes */
   bool f_storage;     /* HA: the latch could not be stored */
   bool no_rtc;        /* round 11 #1: the port has no retained RTC word: cc_rsst_ok always false */
+  bool deferred;      /* round 11b #2: a write is wanted but no flash window (lost/shutdown/hold) */
+  uint32_t ndefer;    /* calls that deferred a wanted write (diagnostic, tests) */
 } cc_rsst_t;
 
 /* pure initial state (no stored failure, boot at 0) */
@@ -111,9 +113,16 @@ static inline bool cc_rsst_fault(const cc_rsst_t *s) { return s->failed; }
 bool cc_rsst_overdue(const cc_rsst_t *s, cc_ms_t now);
 /* installer clear: authorises one retest; the latch stays until it passes */
 void cc_rsst_installer_clear(cc_rsst_t *s);
-/* the board port calls this every control step: writes and confirms the
- * record when it differs from the latch state (retried each call) */
-void cc_rsst_persist(cc_rsst_t *s, const cc_hal_t *hal);
+/* the board port calls this every control step, after the core step:
+ * writes and confirms the record when it differs from the latch state
+ * (retried each call). Round 11b #2 (lead ruling): flash_ok is
+ * cc_core_flash_ok(core) — false in `lost`, `shutdown` and the Q-FW-45
+ * hold, where no ordinary flash operation may start (CS §3.3). Then no
+ * write is started: a pending FAIL keeps the RTC word SET (it is set here
+ * too if it is not) and the write is deferred (`deferred`) to the next
+ * call with flash_ok, i.e. the AC return; a warm reset first boots latched
+ * from the RTC word and writes from there. */
+void cc_rsst_persist(cc_rsst_t *s, const cc_hal_t *hal, bool flash_ok);
 
 #ifdef __cplusplus
 }

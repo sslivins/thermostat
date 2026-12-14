@@ -657,6 +657,138 @@ static void test_attribution(void) {
   TEST_ASSERT_EQUAL(CC_LR_POWER_ON, cc_attribute_reset(CC_RST_POWER_ON, false, false, false, 0, false, false));
 }
 
+/* ================================================================ */
+/* Q-FW-67(b) (lead ruling, round 11b). At the post-WDO boot read HOLD_TRIP =
+ * 1 inside the 1.3 s boot grace is inconclusive: no pass, no ARM, the
+ * attempt stays counted and is marked; a fresh read once the grace has ended
+ * decides: still set -> F_WDT_SELFTEST; clear -> retry by a new counted
+ * attempt across the WDO that follows (kicks withheld), with fresh evidence. */
+static unsigned arm_pulses(void) { return S.hw.pulses[CC_PIN_ARM_SET]; }
+/* attempt 1 armed and committed at a cold boot, then its WDO */
+static void armed_then_wdo(void) {
+  S.now = 0;
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON));
+  wdo_fires();
+}
+/* the post-WDO boot reads HOLD_TRIP = 1 at 100 ms: inconclusive */
+static void eval_in_grace_trip(uint8_t attempts) {
+  S.hw.hold_trip = true;
+  S.now = 100;
+  const unsigned arms = arm_pulses();
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_GRACE, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+  TEST_ASSERT_TRUE(W.grace_inconclusive);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_WD_GRACE, 0));
+  TEST_ASSERT_EQUAL_UINT(arms, arm_pulses()); /* never ARM_SET */
+  TEST_ASSERT_FALSE(S.hw.arm);
+  TEST_ASSERT_EQUAL_UINT(0, W.episodes_intentional);
+  const cc_wd_att_t a = read_att();
+  TEST_ASSERT_EQUAL_UINT8(attempts, a.attempts); /* counted */
+  TEST_ASSERT_EQUAL_UINT8(CC_WD_LATE_GRACE, a.late);
+  TEST_ASSERT_EQUAL_UINT8(0, a.confirmed); /* this attempt's evidence is spent */
+  /* nothing is decided inside the grace, even with the trip gone */
+  S.hw.hold_trip = true;
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_GRACE, cc_wdp_poll(&W, &S.hal, 1200));
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_GRACE, cc_wdp_poll(&W, &S.hal, CC_HOLD_BOOT_GRACE_MS - 1));
+}
+/* the fresh read after the grace sees HOLD_TRIP clear: retry pending */
+static void grace_clears(void) {
+  S.hw.hold_trip = false;
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_poll(&W, &S.hal, CC_HOLD_BOOT_GRACE_MS));
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_WD_GRACE, 1));
+  TEST_ASSERT_NOT_EQUAL(CC_WDP_PASS, W.state);
+  TEST_ASSERT_FALSE(S.hw.arm);
+}
+/* the retry boot: the marker is found (no flag), a new counted attempt arms */
+static void retry_boot(uint8_t attempts) {
+  wdo_fires();
+  S.now = 50;
+  S.hw.nlog = 0;
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+  TEST_ASSERT_TRUE(W.grace_retry);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_WD_GRACE, 3));
+  TEST_ASSERT_EQUAL_UINT(0, W.episodes_unplanned); /* planned: not an unplanned WDO */
+  TEST_ASSERT_FALSE(W.flag_late);
+  TEST_ASSERT_EQUAL_UINT8(attempts, W.attempts);
+  TEST_ASSERT_TRUE(S.hw.arm); /* fresh evidence: a new arm, flag and WDO */
+}
+
+/* the reviewer's builder repro: asserted at 100 ms, cleared at 1300 ms ->
+ * the retry runs and passes on fresh evidence */
+static void test_r11b_1_in_grace_trip_retry_passes(void) {
+  armed_then_wdo();
+  eval_in_grace_trip(1);
+  grace_clears();
+  retry_boot(2);
+  wdo_fires();
+  S.now = 100; /* HOLD_TRIP clear at the new post-WDO read */
+  TEST_ASSERT_EQUAL(CC_WDP_PASS, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+  TEST_ASSERT_EQUAL_UINT(1, W.episodes_intentional);
+  TEST_ASSERT_EQUAL_UINT8(0, read_att().attempts); /* budget reset by the pass */
+}
+/* a trip still asserted after the grace: terminal F_WDT_SELFTEST, no ARM */
+static void test_r11b_1_trip_after_grace_terminal(void) {
+  armed_then_wdo();
+  eval_in_grace_trip(1);
+  S.hw.hold_trip = true;
+  TEST_ASSERT_EQUAL(CC_WDP_FAILED, cc_wdp_poll(&W, &S.hal, CC_HOLD_BOOT_GRACE_MS));
+  TEST_ASSERT_EQUAL(CC_WDF_SELFTEST, W.fail);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_WD_GRACE, 2));
+  TEST_ASSERT_FALSE(S.hw.arm);
+  /* terminal: further polls never leave FAILED */
+  S.hw.hold_trip = false;
+  TEST_ASSERT_EQUAL(CC_WDP_FAILED, cc_wdp_poll(&W, &S.hal, 2000));
+}
+/* the post-WDO read itself already after the grace (slow boot): terminal
+ * at once, as before Q-FW-67 */
+static void test_r11b_1_boot_read_after_grace_terminal(void) {
+  armed_then_wdo();
+  S.hw.hold_trip = true;
+  S.now = CC_HOLD_BOOT_GRACE_MS;
+  TEST_ASSERT_EQUAL(CC_WDP_FAILED, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+  TEST_ASSERT_EQUAL(CC_WDF_SELFTEST, W.fail);
+  TEST_ASSERT_FALSE(W.grace_inconclusive);
+}
+/* the inconclusive path never passes on other bad evidence: the remaining
+ * step 4 checks run first (V_DRV_PG still 1 here) */
+static void test_r11b_1_other_evidence_still_terminal(void) {
+  armed_then_wdo();
+  S.hw.hold_trip = true;
+  S.hw.arm = true; /* ARM (and V_DRV_PG) still 1 after the WDO */
+  S.now = 100;
+  TEST_ASSERT_EQUAL(CC_WDP_FAILED, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+  TEST_ASSERT_FALSE(W.grace_inconclusive);
+}
+/* retry exhaustion: an in-grace trip on every attempt (each clearing after
+ * the grace) ends in F_WDT_SELFTEST once CC_WD_MAX_ATTEMPTS are spent */
+static void test_r11b_1_retry_exhaustion(void) {
+  armed_then_wdo();
+  for (uint8_t n = 1; n < CC_WD_MAX_ATTEMPTS; n++) {
+    eval_in_grace_trip(n);
+    grace_clears();
+    retry_boot((uint8_t)(n + 1));
+    wdo_fires();
+  }
+  eval_in_grace_trip(CC_WD_MAX_ATTEMPTS);
+  grace_clears();
+  wdo_fires();
+  S.now = 50;
+  TEST_ASSERT_EQUAL(CC_WDP_FAILED, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+  TEST_ASSERT_EQUAL(CC_WDF_SELFTEST, W.fail);
+  TEST_ASSERT_FALSE(S.hw.arm);
+}
+/* the marker value is bounded: anything above CC_WD_LATE_GRACE is an NVS
+ * failure, never a fresh budget */
+static void test_r11b_1_marker_bounded(void) {
+  cc_wd_att_t a;
+  memset(&a, 0, sizeof(a));
+  a.attempts = 1;
+  a.late = CC_WD_LATE_GRACE + 1;
+  TEST_ASSERT_EQUAL(CC_PR_OK, cc_rec_write(&S.hal, CC_KEY_WD_ATTEMPTS, CC_WD_ATT_SCHEMA, &a, sizeof(a)));
+  S.hw.wdt_rst = true;
+  TEST_ASSERT_EQUAL(CC_WDP_FAILED, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+  TEST_ASSERT_EQUAL(CC_WDF_NVS, W.fail);
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_pass);
@@ -699,5 +831,11 @@ int main(void) {
   RUN_TEST(test_kick_window);
   RUN_TEST(test_kick_first_missed);
   RUN_TEST(test_attribution);
+  RUN_TEST(test_r11b_1_in_grace_trip_retry_passes);
+  RUN_TEST(test_r11b_1_trip_after_grace_terminal);
+  RUN_TEST(test_r11b_1_boot_read_after_grace_terminal);
+  RUN_TEST(test_r11b_1_other_evidence_still_terminal);
+  RUN_TEST(test_r11b_1_retry_exhaustion);
+  RUN_TEST(test_r11b_1_marker_bounded);
   return UNITY_END();
 }
