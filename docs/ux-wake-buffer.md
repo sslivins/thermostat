@@ -1,4 +1,4 @@
-# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.12)
+# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.13)
 
 > **v1.3 (CR-3, issue #8): radar replaces the PIR.** The PIR is removed
 > entirely. Screen wake now comes from the A121 radar's **WAKE** output:
@@ -1005,6 +1005,44 @@ only; the study's numbers are calculated.
   - The HA repair reads: `Thermostat backup power cell is worn or faulty.
     Heating and cooling still work; the screen may stay dim. Have the
     thermostat serviced.`
+
+### 6.4 H-VA-FAULT plan rev 9: §6.2 conditions re-check (v1.13)
+
+Source: `docs/cr3-va-fault-plan.md` rev 9 on hw/cr3-radar @ 0253714 (§0,
+§2.3–§2.7, §3.5, §4 firmware rules, §6, §8 bench); #8 7712490400. Text
+only; calculated.
+
+**UX decision: APPROVED**, with two apply-time nits.
+
+| §6.2 condition | Rev 9 | Result |
+|---|---|---|
+| S1r retry | TPL5111 hardware retry every 29.1–32.0 s; firmware can't clear the latch | Met |
+| No flash on a retry | BL_HOLD (U131) needs a fresh BL_EN edge after the confirmation; U130 CTRL gate; P-OC11 includes hung firmware with BL_EN high | Met |
+| No self-wake | FW-BL-HOLD lights the screen only if the session is live, ramping over ≥ 1 s | Met |
+| HA and repair | FW-OC-REPORT: `display_fault` (`display_overcurrent`), `trips_24h`, `last_trip_context`; repair at ≥ 3 in 24 h or dark > 10 min; UX texts; P-OC12 | Met |
+| Presence | The radar island is on BRANCH_ON, not BRANCH_ON′, so a display trip doesn't cut it. Frames are held ≤ 2.07 s per retry and ≤ 1.01 s per enable, as held output (not away, not RADAR_FAULT); RAD-VA9 | Met |
+| Quiet enable window | WIN ≥ 796 ms on every U90 enable (ceiling and frame hold) | Met |
+| Nuisance soak | P-OC3 ≥ 1000 enables per type, 0 trips, release-blocking; headroom +9.6 % | Met |
+| S2a | Blank only below V_RES (STORE_OK); FW-S2A-RATE ≤ 1 per 10 s, then step down, ≤ 6 per min; `display_blanks_24h`; label after ≥ 3; P-S2A | Met |
+| S3 ceiling | It lasts only WIN (≤ 1.006 s) while the backlight is still dark, so there is no visible cost. Above V_RES the store covers the 20 mW | Met |
+| No confirmation | FW-CEIL-LOG | Met |
+
+**Line-only luminance (257 against 267 cd/m², 166 against 175 at max
+rest).** Accepted. Line-only happens only below V_RES or with no store, and
+there the degraded ceiling of 40 cd/m² applies anyway. So the 300 cd/m²
+floor is a store-assisted capability, consistent with #9 UX-1. A
+configuration with no store would never meet the floor; that is a #9
+question, not a rev 9 one.
+
+**Nits (apply-time):**
+1. **Sheds are "off by rule", not RADAR_FAULT.** §6 says sheds "use the
+   existing RADAR_FAULT handling". Under ux-direction §3.3.3 a shed (low
+   line, AC loss, boot) is **off by rule**: touch-only wake, no alert. An
+   island re-enable after a shed (FW-RADAR-S3) must not count as a radar
+   recovery toward the "3 in a rolling hour" RADAR_FAULT rule. Otherwise
+   repeated low-line sheds would raise `Approach wake not working`.
+2. **§3.5 (d) says "DU1 holds 45 cd/m²".** The ruled value is 40 cd/m²,
+   and min(40, night cap) when the ALS reads dark (D2, §6.1.4).
 
 ---
 
