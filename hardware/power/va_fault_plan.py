@@ -1,7 +1,15 @@
 #!/usr/bin/env python3
-"""H-VA-FAULT plan rev 5 (issue #8; ruling #8 7679578140; review returns #8 7680493133, 7681962696, 7683241457 (parts)
+"""H-VA-FAULT plan rev 7 (issue #8; ruling #8 7679578140; review returns #8 7680493133, 7681962696, 7683241457 (parts)
 and 7682902984 (UX) with lead counter ruling 7682909049; F-R3-3 ruling 7682873568; rev 5: parts return 7684593122,
-UX approval 7684333837). PLAN ONLY, nothing applied.
+UX approval 7684333837; rev 6: parts return 7685933074; rev 7: parts return 7688104373, lead rulings 7687792756, UX
+7687821298). PLAN ONLY, nothing applied.
+
+Rev 7: state D with FW-WIFI-TXCAP-WIN (17 dBm from >= 210 ms before any U90 enable) and island power-up b swept to
+1.1 s; FORCE gains RUN_ON_AC (U134 SN74LVC2G08: SUP_AC_OK = SUP_OK AND RUN_ON_AC; T_UPA = T_UP AND CLR_ARM) so the
+latch is preset on any supply loss and only an armed clocked clear (CLR_ARM, U127 P2, 4.7 k pull-down) re-enables;
+IL9 rev 7 scores the actual U90 EN from reset assertion including AC return; U135 TRIP_SEEN separates a real trip
+from a supply force; FW-POLL-LEDGER rev 7 commits the resume charge before the STAT_LD edge (IL5 F4c two-stall
+family); DU6 at 40 cd/m2 (degraded session); T_ARM 1.35 s; STAT_LD moves to GPIO43.
 
 Rev 5: FW-RADAR-EN-HOLD withdrawn; state D bound from the U117/U90 EN causality, FW-RADAR-BOOT-QUIET (companion) and
 FW-DU8-GAP (S31), with the island boot load modelled; U132 SN74LVC1G123 poll one-shot (POLL_ALLOW replaces UI_ALLOW at
@@ -64,7 +72,9 @@ P_RAD_PK = CR.mw(CR.PEAK_MA)               # radar island at peak (W)
 # 10 k pull-up pulled low by Q99 3.533^2/10k = 1.25 mW; INA186 I_Q 65 uA x 3.533 = 0.23 mW; 8 LVC1G I_CC 10 uA each
 # 0.28 mW; HC165 #3 I_CC 40 uA 0.14 mW; PCA9536, comparators, dividers < 0.1 mW. Sum 4.6 mW. Rev 5: PANEL_RST 4.7 k
 # pull-down (lead ruling) driven high 2.66 mW, not credited against the old 10 k; U132 I_CC + R_ext < 0.1 mW -> 7.5 mW.
-P_ADD = 0.0075
+# Rev 7: CLR_ARM (U127 P2) 4.7 k pull-down driven high during ARMING, i.e. at every latch-path enable, 2.66 mW; U134
+# 2G08 and U135 1G74 I_CC 10 uA each < 0.1 mW; TRIP_SEEN_CLR 10 k pull-up idles high (no load) -> 10.2 mW.
+P_ADD = 0.0102
 REST = RW.REST_MAX + AW + P_ADD            # non-branch rest, screen on, radar AWAKE window, plan parts (W)
 REST_RX = REST - RW.TXAVG + RW.RX          # continuous RX between bursts (W)
 TXB, RX, TXAVG = RW.TXB, RW.RX, RW.TXAVG
@@ -75,7 +85,15 @@ V_PF_MAX = 13.5 * 1.03                     # V, PF threshold max (13.5 V +3 %): 
 V_PFB = 8.37                               # V, PFB terminal-peak threshold min (contract PF backup)
 V_LL = (16.33, 16.62)                      # V, operative LL band (contract low line; TLV7011 U78, REF3125)
 V_REARM = 16.90                            # V, CC_V_BUS_REARM (DU8)
-P_LED = 0.0986 / 0.816                     # W, store load with the backlight on (DU8 basis: 0.0986 J per 816 ms)
+P_LED45 = 0.0986 / 0.816                   # W, store load with the backlight on at 45 cd/m2 (DU8 basis: 0.0986 J per 816 ms)
+# rev 7 (lead ruling D2 #8 7687792756, UX #8 7687821298): degraded-session brightness 45 -> 40 cd/m2 (min(40, night
+# cap) when the ALS reads dark). The store load scales with the LED current (TPS61169 reference); linear in luminance
+# [E: LED V_F falls slightly at the lower current and the boost/driver efficiency is flat over 11 %; P-QB4 / L_min
+# measure the store power at 40 cd/m2 against P_LED_MAX10 below].
+L_DEG, L_BASE = 40.0, 45.0
+P_LED = P_LED45 * L_DEG / L_BASE
+TXB17 = RW.TX_mA(0.300)                    # W, 17 dBm burst (FW-WIFI-TXCAP-WIN; envelope.py TX_mA at 300 mA)
+T_CAP_LEAD = 0.210                         # s, FW-WIFI-TXCAP-WIN: cap in effect >= 210 ms before any U90 enable
 
 # ---------------------------------------------------------------- parts (C = cited, E = estimate)
 R96 = 0.020;  R96_TOL = 0.010 + 0.005      # WSLP1206R0200FEA 1 % + TCR 75 ppm/K x 65 K (E)
@@ -99,7 +117,8 @@ V_ZERO = 1e-3                              # V, "discharged" level
 WDO_MAX = 1.84                             # s, TPS3430 WDO after the last kick (DU8)
 POLL = 0.010; POLL_WD = 0.015              # s, 165 poll period; poll watchdog (DU8)
 T_LOCK_W = 0.012                           # s, FW-UI-LOCK rev 3: UI_ALLOW write effect after the deciding poll (I2C bound)
-T_ARM = 1.30                               # s, ARMING timeout after a release (rev 4: T_off max 1.200 at V_SYS 3.176 V + t_on 3 ms + 5 polls + poll WD)
+T_ARM = 1.35                               # s, ARMING timeout (rev 7, lead ruling A1: 1.30 -> 1.35; need 1.297 s)
+T_GAP_PRV = 0.015                          # s, rev 7 FW-POLL-LEDGER: a strobe after a gap > POLL_WD commits T_RST_CHG first
 # the real AWAKE frame (cr3_radar.py §1: one Medium nominal frame per second + hibernate exit)
 T_FR = (CR.q_frame("Medium nominal") + CR.PEAK_MA * CR.T_HIB) / CR.PEAK_MA   # s, frame at the island peak (8.02 ms)
 FR_PERIOD = 1.0                            # s, AWAKE frame period (companion minimum spacing)
@@ -566,7 +585,7 @@ def t_off_from(v0):
 # ---------------------------------------------------------------- main
 def main():
     global I_OS_MAX, P_OS_NEW
-    print("# H-VA-FAULT plan rev 6 numbers (va_fault_plan.py): O2 + interlock + UI lock + poll one-shot + clocked clear, PLAN ONLY\n")
+    print("# H-VA-FAULT plan rev 7 numbers (va_fault_plan.py): O2 + interlock + UI lock + poll one-shot + armed clocked clear + supply preset, PLAN ONLY\n")
     print(f"Calculations, not measurements. {N} steps/cycle, 60 Hz, Python {sys.version.split()[0]}. Set point "
           f"{P_CAP:.2f} W, I_CAP max {I_CAP * 1e3:.1f} mA at VBUCK {VMAX} V. Rest (screen on, hold-up recharge, radar "
           f"AWAKE window {AW * 1e3:.2f} mW) {REST:.4f} W; with continuous RX {REST_RX:.4f} W; radar island peak "
@@ -633,7 +652,7 @@ def main():
     print("| Quantity | Value | Basis |\n|---|---|---|")
     print(f"| T_off min | **{tmin:.3f} s** | R_T −1 %, C_T −30 %, V_Q = V_SYS max 3.533 V, leakage +0.10 µA (charging), U120 V_IT+ min 0.490 V, C_T from 0 V |")
     print(f"| T_off max | **{tmax:.3f} s** | R_T +1 %, C_T +25 %, V_Q = V_SYS min {v_tmin:.3f} V (3.200 V less the R96 drop at I_abs; rev 4), leakage −1.05 µA (discharging; V∞ {vi2:.3f} V), V_IT+ max 0.510 V |")
-    print(f"| T_ARM (ARMING timeout) | **{T_ARM:.2f} s** ≥ {t_arm_need + 2 * POLL_WD:.3f} s (margin {(T_ARM - t_arm_need - 2 * POLL_WD) * 1e3:.0f} ms) | T_off max + U90 t_on 3 ms + 5 polls + poll watchdog 15 ms + one poll for U132 POLL_ALLOW to rise after UI_ALLOW = 1 (rev 5) + one poll from T_UP to the clocked clear (rev 6) |")
+    print(f"| T_ARM (ARMING timeout) | **{T_ARM:.2f} s** ≥ {t_arm_need + 2 * POLL_WD:.3f} s (margin {(T_ARM - t_arm_need - 2 * POLL_WD) * 1e3:.0f} ms) | T_off max + U90 t_on 3 ms + 5 polls + poll watchdog 15 ms + one poll for U132 POLL_ALLOW to rise after UI_ALLOW = 1 (rev 5) + one poll from T_UP to the clocked clear (rev 6); rev 7 T_ARM 1.35 s (lead ruling A1), CLR_ARM is written with UI_ALLOW so it adds no time |")
     print(f"| Discharge to 1 mV | ≤ {t_dis * 1e3:.2f} ms | R_D {R_D:.0f} Ω + R_DS(on) ≤ {R_DSON:.0f} Ω [E], C_T +25 %, from V_SYS max + 0.3 V |")
     print(f"| Discharge below V_IT− (U120 output low, clear released) | ≤ {t_dis_vit * 1e3:.2f} ms | same |")
     print(f"| Fastest re-trip after a clear | ≥ **{t_re * 1e3:.1f} ms** | τ min, from the highest rest {y0 * 1e3:.0f} mA, at I_abs {I_ABS * 1e3:.0f} mA, trip min |")
@@ -716,6 +735,53 @@ def main():
           "ms** from reset assertion (rev 5 IL9 said 46 ms for the radar; corrected). The rev 6 result depends on the "
           "S31 ROM and bootloader not driving GPIO2 low ([verify]: P-OC8 scopes GPIO2 from reset assertion; a GPIO2 "
           "edge is a stop and the fix is to move STAT_LD to a pin the ROM provably leaves alone).\n")
+    il9r7 = il9_r7()
+    def _g(a_, f_):
+        return il9r7.get((a_, f_), dict(runs=0, fresh_runs=0, last=0.0, first_min=None))
+    print("**Supply preset and armed clear (rev 7, parts #8 7688104373 finding 2).** Rev 6 left a path with no poll edge: "
+          "U124 already clear (READY, OC_OK = 1), RUN_ON_AC drops and returns, and U90 EN = ¬SHED ∧ RUN_ON_AC ∧ OC_OK "
+          "rises again on the return, including after reset assertion before U132 times out. Rev 7: **FORCE = "
+          "¬(SUP_AC_OK ∧ PANEL_RST_out ∧ POLL_ALLOW) with SUP_AC_OK = SUP_OK ∧ RUN_ON_AC (U134A, SN74LVC2G08)**, so any "
+          "RUN_ON_AC low presets U124 (OFF = 1) and discharges C_T; and **D = NOR(OC_OK, T_UPA), T_UPA = T_UP ∧ CLR_ARM "
+          "(U134B)**, CLR_ARM = U127 P2 with a 4.7 k pull-down (inhibit at PCA9536 POR, at reset of U127 and when the "
+          "pin floats). OC_OK can then only rise at a STAT_LD falling edge with T_UP ∧ CLR_ARM ∧ PRE̅, and the U90 EN "
+          "inputs that can rise without a clock (PRE̅, RUN_ON_AC) both preset OC_OK = 0 while low. Firmware writes "
+          "CLR_ARM = 1 only in ARMING (same PCA9536 write as UI_ALLOW) and 0 at READY entry, so in READY a supply return "
+          "leaves the branch off until SUPPLY_WAIT → ARMING.\n")
+    print("| IL9 rev 7 family (logic model, 0.1 ms steps; app first poll at 300 ms) | Runs per arch | Rev 6: runs with a fresh U90 EN rise / latest EN high | **Rev 7: runs with a fresh U90 EN rise / latest EN high** |\n|---|---|---|---|")
+    fam_txt = (("A", "A: READY, no-WDO reset at 0, RUN_ON_AC low at t_d −50…+10 ms for 0.5–60 ms (reviewer case)"),
+               ("B", "B: ARMING, no-WDO reset at 0, CLR_ARM retained 1, T_UP −20…+60 ms, TRIP none / released −5…20 ms"),
+               ("C", "C: B + RUN_ON_AC low at −20 / −5 / 0 / 10 ms for 2 / 20 ms"),
+               ("D1", "D1 sensitivity: B + ROM STAT_LD edges at 5 / 20 / 40 ms (must not happen; P-OC8 stop)"),
+               ("D2", "D2 sensitivity: READY + reset with SHED = 1, BL_EN↑ glitch at 1…100 ms clears SHED (P-OC8 stop)"),
+               ("A0", "A0: READY, no reset, polls running, RUN_ON_AC blip 0.5–200 ms (counted after the return)"),
+               ("A1", "A1: A0 in ARMING (CLR_ARM = 1): intended re-enable, time from the return"))
+    for f_, txt in fam_txt:
+        a6, a7 = _g("rev6", f_), _g("rev7", f_)
+        x6 = f"{a6['fresh_runs']} / {a6['last'] * 1e3:.1f} ms"
+        x7 = f"**{a7['fresh_runs']}** / {a7['last'] * 1e3:.1f} ms"
+        if f_ == "A1":
+            x6 += f" (first {a6['first_min'] * 1e3:.1f} ms)" if a6["first_min"] is not None else ""
+            x7 += f" (earliest {a7['first_min'] * 1e3:.1f} ms after the return)" if a7["first_min"] is not None else ""
+        print(f"| {txt} | {a7['runs']} | {x6} | {x7} |")
+    a7a, a7b, a7c = _g("rev7", "A"), _g("rev7", "B"), _g("rev7", "C")
+    d2 = _g("rev7", "D2"); d1 = _g("rev7", "D1"); a1 = _g("rev7", "A1")
+    ok7 = a7a["fresh_runs"] == 0 and a7b["fresh_runs"] == 0 and a7c["fresh_runs"] == 0 and _g("rev7", "A0")["fresh_runs"] == 0
+    print(f"\nRev 7 result: **{'no' if ok7 else 'SOME'} fresh U90 enable** from reset assertion in families A–C and no "
+          "re-enable after a supply return in READY (A0). Families D1/D2 depend on the S31 ROM leaving GPIO43 "
+          "(STAT_LD, rev 7) and GPIO23 (BL_EN) quiet ([verify], P-OC8): a ROM STAT_LD edge with CLR_ARM retained can "
+          f"still clear (D1 {d1['fresh_runs']} runs), and a BL_EN glitch with SHED = 1 can re-enable an already-clear "
+          f"latch until FORCE (D2 {d2['fresh_runs']} runs, EN high at most until {d2['last'] * 1e3:.1f} ms; the radio "
+          "is held in reset by the S31 reset and the island needs a fresh RADAR_EN edge, so no RF and no island load in "
+          "that window). Intended path (A1): earliest re-enable "
+          + (f"{a1['first_min'] * 1e3:.0f} ms" if a1["first_min"] is not None else "none")
+          + " after the supply return (≥ T_off min).\n")
+    S["OCP-IL9-R7-A"] = f"rev6 {_g('rev6', 'A')['fresh_runs']} / rev7 {a7a['fresh_runs']} of {a7a['runs']}"
+    S["OCP-IL9-R7-B"] = f"rev6 {_g('rev6', 'B')['fresh_runs']} / rev7 {a7b['fresh_runs']} of {a7b['runs']}"
+    S["OCP-IL9-R7-C"] = f"rev6 {_g('rev6', 'C')['fresh_runs']} / rev7 {a7c['fresh_runs']} of {a7c['runs']}"
+    S["OCP-IL9-R7-A0"] = f"rev6 {_g('rev6', 'A0')['fresh_runs']} / rev7 {_g('rev7', 'A0')['fresh_runs']} of {_g('rev7', 'A0')['runs']}"
+    S["OCP-IL9-R7-D2-MS"] = f"{d2['last'] * 1e3:.1f}"
+    S["OCP-IL9-R7-OK"] = "pass" if ok7 else "FAIL"
     print("**Clock and timing details.** T_UP is asynchronous to the clock; a setup violation can only delay the clear "
           "by one poll or give a ns-scale metastable output, far shorter than the TPS2553 turn-on [verify t_on min], and "
           "after reset assertion there is no clock, so no metastable event either. The strobe stays low ≥ 1 µs (FW rule) "
@@ -723,7 +789,8 @@ def main():
           f"{POLL_WD * 1e3:.0f} ms) after T_UP, so the branch is back 0.462–{tmax + POLL_WD:.3f} s after a trip and T_ARM "
           f"{T_ARM:.2f} s keeps {(T_ARM - t_arm_need - 2 * POLL_WD) * 1e3:.0f} ms margin (row above). Hang: with the polls "
           f"stopped there is **no re-enable** (no clock); with the poll timer running the {n_opp} opportunities stay "
-          "(each one ledgered under FW-POLL-LEDGER, §9).\n")
+          "(each one ledgered under FW-POLL-LEDGER, §9). Rev 7: CLR_ARM = 0 outside ARMING, so a hang in READY with "
+          f"polls running gives ≤ 1 enable (the one already granted; no hardware retry); a hang in ARMING ≤ {n_opp}.\n")
     S["OCP-IL9-R5-FRESH"] = f"{il9['rev5']['fresh']} of {il9['rev5']['runs']}"
     S["OCP-IL9-R6-FRESH"] = f"{il9['rev6']['fresh']} of {il9['rev6']['runs']}"
     S["OCP-IL9-ROM-FRESH"] = f"{il9_rom['rev6']['fresh']}"
@@ -807,9 +874,13 @@ def main():
         for key in ("RX", "TX+RAD"):
             w = bis_const(key, ITR[2], "pwm", per)
             shapes.append((f"pulsed: I_OS max for {w * 1e3:.2f} ms every {per * 1e3:.0f} ms, rest {key}", key, ("pwm", (I_OS_MAX, per, w * 0.9999))))
+    # rev 7: the hold target is swept (0.9999 / 0.999 / 0.998 / 0.995 x trip max) because a single target is sensitive
+    # to the per-step overshoot of the bang-bang hold (it can trip or not trip on a 0.01 % change of the rest load)
     for key in ("RX", "TX+RAD"):
-        shapes.append((f"extremal: dark rest, then I_OS max until the filter reaches the trip max, then hold, rest {key}", key,
-                       ("bang", ITR[2] * 0.9999), BF.REST_DARK))
+        for hf in (0.9999, 0.999, 0.998, 0.995):
+            sfx = "" if hf == 0.9999 else f" ({hf:.4g} × trip max)"
+            shapes.append((f"extremal: dark rest, then I_OS max until the filter reaches the trip max, then hold, rest {key}{sfx}", key,
+                           ("bang", ITR[2] * hf), BF.REST_DARK))
     variants = [("T_off min", toff_min, 0.0, 0.0), ("T_off = 0 (U120 stuck high / U125 stuck low / C_T open)", 0.0, 0.0, 0.0),
                 ("late set 10 ms, T_off min", toff_min, 0.0, 0.010), ("double fault: late set 10 ms + T_off = 0", 0.0, 0.0, 0.010)]
     jobs = []
@@ -1088,6 +1159,94 @@ def main():
     S["OCP-TFR-MS"] = f"{T_FR * 1e3:.2f}"
     S["OCP-TBQ-MS"] = f"{T_BQ_MIN * 1e3:.1f}"
     S["OCP-DU8GAP-MS"] = f"{T_DU8_GAP * 1e3:.0f}"
+    # ---- rev 7 (parts #8 7688104373 finding 1; lead ruling S1 #8 7687792756): FW-WIFI-TXCAP-WIN and later radar starts
+    # Every burst that starts >= T_CAP_LEAD before the U90 enable (and up to 1.1 s after it) is 17 dBm; earlier bursts
+    # are 21 dBm (a frame already in flight when the cap takes effect is a burst that started before t_en - 0.210 s).
+    # The island power-up b is swept to 1.1 s (the post-POR frames keep the boot quiet from the POR); tau is the start
+    # of a burst after the enable as in rev 6.
+    E7 = E6
+    TAU7 = TAU6
+    B7 = (0.0, 0.001, 0.002, 0.005, 0.010, 0.025, 0.050, 0.100, 0.200, 0.300, 0.500, 0.800, 1.100)
+    ja7 = [(wc6[1], wc6[2], wc6[3], wc6[4], e_, t_, b_, wc6[7], 0.0, True) for e_ in E7 for t_ in TAU7 for b_ in B7]
+    rev7_pts = [(wc6[1], wc6[2], wc6[3], wc6[4], 0.005, 0.198, 0.001, wc6[7], 0.0, cap_) for cap_ in (False, True)]
+    # rev 6 rules (no cap) with b extended beyond 100 ms at the rev 6 worst point: a later power-up must not exceed it
+    bext = [(w6[0], w6[1], w6[2], w6[3], w6[4], w6[5], b_, w6[7], 0.0, False) for b_ in B7]
+    with Pool() as pool:
+        ra7 = pool.map(_d_env7, ja7 + rev7_pts + bext, chunksize=32)
+    r_bext = ra7[-len(bext):]; ra7 = ra7[:-len(bext)]
+    r_rev6t, r_rev7t = ra7[-2], ra7[-1]; ra7 = ra7[:-2]
+    top7 = sorted(ra7, key=lambda r: -r[-1])[:4]
+    def _fine7(c, pts):
+        jb_ = []
+        for p in pts:
+            for i in range(-4, 5):
+                for j in range(-6, 7):
+                    for kk in range(-2, 3):
+                        e_ = p[4] + i * 0.000125; t_ = (p[5] + j * 0.0005) % 0.2; b_ = p[6] + kk * 0.00025
+                        if 0.0 <= e_ < 1 / (2 * F) and b_ >= 0.0:
+                            jb_.append((c[0], c[1], c[2], c[3], round(e_, 7), round(t_, 6), round(b_, 6), p[7], 0.0, True))
+        return sorted(set(jb_))
+    jb7 = _fine7(wc6[1:5], top7)
+    with Pool() as pool:
+        rb7 = pool.map(_d_env7, jb7, chunksize=16)
+    top37 = sorted(rb7, key=lambda r: -r[-1])[:3]
+    jc7 = [(v, s, cm, rm, p[4], p[5], p[6], p[7], 0.0, True) for v, s, cm, rm in corners() for p in top37]
+    with Pool() as pool:
+        rc7 = pool.map(_d_env7, jc7, chunksize=4)
+    wcc7 = max(rc7, key=lambda r: r[-1])
+    if wcc7[:4] != top37[0][:4]:
+        with Pool() as pool:
+            rb7 += pool.map(_d_env7, _fine7(wcc7[:4], [wcc7]), chunksize=16)
+    w7 = max(ra7 + rb7 + rc7 + [r_rev7t], key=lambda r: r[-1])
+    # frame phase check at the worst point: psi 0..0.975 s x psi2
+    jp7 = [(w7[0], w7[1], w7[2], w7[3], w7[4], w7[5], w7[6], k * 0.025, p2, True)
+           for k in range(40) for p2 in (0.0, 0.005, 0.02, 0.05, 0.1, 0.2, 0.5)]
+    with Pool() as pool:
+        rp7 = pool.map(_d_env7, jp7, chunksize=8)
+    wp7 = max(rp7, key=lambda r: r[-1])
+    w7f = max([w7, wp7], key=lambda r: r[-1])
+    idx7 = {r[:7]: r[-1] for r in rb7}
+    dmx7 = 0.0
+    for k_, v_ in idx7.items():
+        for d_ in ((0.000125, 0, 0), (0, 0.0005, 0), (0, 0, 0.00025)):
+            n_ = (k_[0], k_[1], k_[2], k_[3], round(k_[4] + d_[0], 7), round((k_[5] + d_[1]) % 0.2, 6), round(k_[6] + d_[2], 6))
+            if n_ in idx7:
+                dmx7 = max(dmx7, abs(idx7[n_] - v_))
+    d7b = w7f[-1] + dmx7
+    bmax6 = max(r_bext, key=lambda r: r[-1])
+    b100 = max((r for r in r_bext if r[6] <= 0.1 + 1e-9), key=lambda r: r[-1])
+    print(f"**State D rev 7 (parts #8 7688104373 finding 1; lead ruling S1).** **FW-WIFI-TXCAP-WIN:** Wi-Fi TX is capped "
+          f"at 17 dBm (burst {TXB17:.3f} W vs 21 dBm {TXB:.3f} W) whenever the display branch is not READY, and the cap is in "
+          f"effect ≥ {T_CAP_LEAD * 1e3:.0f} ms before any U90 enable (DU8 clear ≥ 211 ms after the first SHED = 1 poll; "
+          "latch paths and AC return ≥ T_off min 0.447 s (stress) after the force or trip) until 1.1 s after the first READY poll. "
+          "A 21 dBm burst already in flight when the cap takes effect ends ≥ 200 ms before the enable. The island power-up "
+          f"b after the enable is now swept to **1.1 s** (13 values); Stage A: "
+          f"{len(ja7)} runs (e 0.5 ms, τ 3 ms, b 13 values; the run ends 1.2 s after the island POR) at the rev 5 worst corner; stage B: {len(jb7)} runs (fine grid "
+          f"around the 4 worst); stage C: 24 corners at the 3 worst ({len(jc7)} runs); frame-phase check ψ 0–0.975 s × ψ2 "
+          f"({len(jp7)} runs) at the worst point.\n")
+    print("| Case | Worst sliding 200 ms VA from 1 s | e / τ / b | Corner |\n|---|---|---|---|")
+    print(f"| Reviewer point translated to the rev 6 grid (e 5 ms, τ 198 ms, b 1 ms), rev 6 rules (no cap) | {r_rev6t[-1]:.5f} | 5.000 / 198.0 / 1.00 ms | {_c6(r_rev6t)} |")
+    print(f"| Same point, rev 7 (TX cap) | {r_rev7t[-1]:.5f} | 5.000 / 198.0 / 1.00 ms | {_c6(r_rev7t)} |")
+    print(f"| Rev 6 rules, b extended to 1.1 s at the rev 6 worst (e {w6[4] * 1e3:.3f} ms, τ {w6[5] * 1e3:.1f} ms): worst b ≤ 100 ms / any b | {b100[-1]:.5f} / {bmax6[-1]:.5f} | b {b100[6] * 1e3:.0f} / {bmax6[6] * 1e3:.0f} ms | {_c6(bmax6)} |")
+    print(f"| Rev 7 stage A worst | {max(r[-1] for r in ra7):.5f} | {top7[0][4] * 1e3:.3f} / {top7[0][5] * 1e3:.1f} / {top7[0][6] * 1e3:.2f} ms | {_c6(top7[0])} |")
+    print(f"| Rev 7 stage B/C worst | {w7[-1]:.5f} | {w7[4] * 1e3:.3f} / {w7[5] * 1e3:.1f} / {w7[6] * 1e3:.2f} ms | {_c6(w7)} |")
+    print(f"| Rev 7 frame-phase check at that point (ψ, ψ2) | {wp7[-1]:.5f} | ψ {wp7[7]:.3f} s, ψ2 {wp7[8] * 1e3:.0f} ms | {_c6(wp7)} |")
+    print(f"| Largest change between adjacent fine-grid points | {dmx7 * 1e3:.2f} mVA | e 0.125 ms, τ 0.5 ms or b 0.25 ms | — |")
+    print(f"| **Rev 7 sampling bound (worst + adjacent change)** | **{d7b:.4f}** | — | — |")
+    print(f"\nState D rev 7 bound **{d7b:.4f} VA ≤ {LIM2}**, margin **{(LIM2 - d7b) * 1e3:.1f} mVA** (target ≥ 32 mVA: "
+          f"{'met' if (LIM2 - d7b) >= 0.032 else '**NOT MET**'}; {'pass' if d7b <= LIM2 else '**FAIL**'}). The rest now carries "
+          f"P_ADD {P_ADD * 1e3:.1f} mW (CLR_ARM pull-down driven during ARMING). Without the cap (rev 6 rules) the same "
+          f"model gives {w6[-1]:.5f} at b ≤ 100 ms; a later power-up (b to 1.1 s) gives {bmax6[-1]:.5f}, so b ≤ 100 ms "
+          f"{'was' if bmax6[-1] <= b100[-1] + 1e-9 else 'was **not**'} the worst. RAD-VA6 carries the worst alignment and "
+          "logs the Wi-Fi TX power with every RF start.\n")
+    S["OCP-D7-WORST"] = f"{w7f[-1]:.5f} at e {w7f[4] * 1e3:.3f} ms, tau {w7f[5] * 1e3:.1f} ms, b {w7f[6] * 1e3:.2f} ms"
+    S["OCP-D7-REV6T"] = f"{r_rev6t[-1]:.5f}"
+    S["OCP-D7-REV7T"] = f"{r_rev7t[-1]:.5f}"
+    S["OCP-D7-BEXT6"] = f"{b100[-1]:.5f} / {bmax6[-1]:.5f} (b {bmax6[6] * 1e3:.0f} ms)"
+    S["OCP-D7-ADJ-MVA"] = f"{dmx7 * 1e3:.2f}"
+    S["OCP-D7-BOUND-VA"] = f"{d7b:.4f}"
+    S["OCP-D7-MARGIN-MVA"] = f"{(LIM2 - d7b) * 1e3:.1f}"
+    S["OCP-D7-RUNS"] = f"{len(ja7)} / {len(jb7)} / {len(jc7)} / {len(jp7)}"
     # ---- 7 replica
     print("## 7. R_S thermal replica (τ 10 s, trip min 1.0 W), 40 s\n")
     pick = [s_ for s_ in shapes if s_[1] == "TX+RAD" and (s_[0].startswith("near") or s_[0].startswith("hard")
@@ -1347,6 +1506,46 @@ def main():
           "no term for legal radio draw (pre-existing; lead question). (ii) P_LED assumes the LED is the only V_BR load "
           f"in DU1; a V_BR-side load fault (TPS61021A switch limit {I_SW_TPS61021A:.0f} A typ) is outside the O2 fault "
           "set. (iii) U131 stuck-low is a latent loss of the count (P-OC8); stuck-high reaches the cap (fail-dark).\n")
+    # ---- rev 7: D2 40 cd/m2 in a degraded session; % of reserve; bench limit; FW-POLL-LEDGER pre-commit (F4c)
+    t_eq = (alloc + e_starve + e_rf + e_rst) / P_LED                     # s of LED-on store draw the reserve must carry
+    tot45 = t_eq * P_LED45
+    m45 = 0.779 - tot45
+    pct = margin / 0.779 * 100
+    p_max10 = 0.9 * 0.779 / t_eq
+    m_eta = 0.779 - t_eq * P_LED * 1.02
+    f4c = il5_f4c()
+    print(f"**Rev 7 DU6 at the degraded-session ceiling (lead ruling D2, UX #8 7687821298).** In a degraded session "
+          f"(the display running on the store) the backlight ceiling is **40 cd/m²** (UX optional rule adopted: the lower "
+          f"of 40 and the night cap when the ALS reads dark). The store load scales with LED current [E, P-QB4]: P_LED "
+          f"{P_LED45 * 1e3:.1f} mW at 45 → **{P_LED * 1e3:.1f} mW at 40**. The ledgers hold {t_eq:.3f} s of LED-on "
+          f"store draw in total.\n")
+    print("| Ceiling | P_LED | Total vs 0.779 J | Margin | % of reserve |\n|---|---|---|---|---|")
+    print(f"| 45 cd/m² (rev 6) | {P_LED45 * 1e3:.1f} mW | {tot45:.4f} J | {m45 * 1e3:+.1f} mJ | {m45 / 0.779 * 100:.1f} % |")
+    print(f"| **40 cd/m² (rev 7)** | **{P_LED * 1e3:.1f} mW** | **{0.779 - margin:.4f} J** | **{margin * 1e3:+.1f} mJ** | **{pct:.1f} %** (target ≥ 10 %: {'met' if pct >= 10 else '**NOT MET**'}) |")
+    print(f"| 40 cd/m², boost efficiency 2 % worse (sensitivity) | {P_LED * 1.02 * 1e3:.1f} mW | {t_eq * P_LED * 1.02:.4f} J | {m_eta * 1e3:+.1f} mJ | {m_eta / 0.779 * 100:.1f} % |")
+    print(f"\n**Bench limit (P-QB4 / L_min row):** the measured store power at 40 cd/m² must be ≤ **P_LED_MAX10 = "
+          f"{p_max10 * 1e3:.1f} mW** (0.9 × 0.779 J / {t_eq:.3f} s) to keep ≥ 10 % of the reserve; above it the "
+          "ceiling is lowered before apply, not the reserve.\n")
+    a6_, a7_ = f4c["rev6"], f4c["rev7"]
+    ex6 = a6_["ex"]
+    print(f"**IL5 F4c (rev 7, parts finding 3): late poll + second stall.** g1 20–60 ms (0.5 ms) × g2 0–60 ms (1 ms) × "
+          "t_w 25 / 33 / 45 ms × end {resume, warm reset} × snapshot {valid, invalid} × draw {continuous, stall 1 only, "
+          "stall 2 only, none}. The LED stops at the last STAT_LD edge + t_w + 1 ms once a gap exceeds t_w. Rev 6 "
+          "booked the resume charge when the snapshot was processed; **rev 7 FW-POLL-LEDGER commits T_RST_CHG "
+          f"{T_RST_CHG * 1e3:.0f} ms to the RTC ledger before any strobe that follows a gap > {T_GAP_PRV * 1e3:.0f} ms**, "
+          "then pulses STAT_LD; a refund needs a later valid snapshot with bit 4 = 0.\n")
+    print("| Ledger rule | Cases | Ledger < true draw | Worst true draw | True draw > 233 ms |\n|---|---|---|---|---|")
+    print(f"| Rev 6 (book at processing) | {a6_['n']} | **{a6_['lost']}**" + (f" (e.g. g1 {ex6[0] / 1e3:.1f}, g2 {ex6[1] / 1e3:.0f} ms, t_w {ex6[2] / 1e3:.0f}, {ex6[3]}: true {ex6[6] / 1e3:.1f} ms, booked {ex6[7] / 1e3:.0f})" if ex6 else "") + f" | {a6_['worst'] * 1e3:.1f} ms | {a6_['over']} |")
+    print(f"| **Rev 7 (pre-commit)** | {a7_['n']} | **{a7_['lost']}** | {a7_['worst'] * 1e3:.1f} ms | {a7_['over']} |")
+    print(f"\nThe worst two-stall draw ({a7_['worst'] * 1e3:.1f} ms) is covered by two RST charges (2 × "
+          f"{T_RST_CHG * 1e3:.0f} ms) and stays inside the DU6 RST + STARVE terms (2 × 61 + 50 + 61 = 233 ms); the ms "
+          "terms of the reserve are unchanged.\n")
+    S["OCP-DU6-PLED-MW"] = f"{P_LED * 1e3:.1f} (45 cd/m2: {P_LED45 * 1e3:.1f})"
+    S["OCP-DU6-PCT"] = f"{pct:.1f}"
+    S["OCP-DU6-MARGIN45"] = f"{m45 * 1e3:+.1f}"
+    S["OCP-DU6-PLED-MAX10"] = f"{p_max10 * 1e3:.1f}"
+    S["OCP-DU6-ETA2"] = f"{m_eta * 1e3:+.1f} ({m_eta / 0.779 * 100:.1f} %)"
+    S["OCP-IL5-F4C"] = f"rev6 {a6_['lost']} / rev7 {a7_['lost']} lost of {a7_['n']}, worst {a7_['worst'] * 1e3:.1f} ms"
     S["OCP-DU6-MJ"] = f"{e_starve * 1e3:.2f}"
     S["OCP-DU6-MARGIN"] = f"{margin * 1e3:+.1f}"
     S["OCP-DU8-SHED-MJ"] = f"{du8_shed * 1e3:.2f}"
@@ -1553,6 +1752,195 @@ def il5_r5():
                     b4, "third reset charge spills to STARVE; pre-draw spans are STARVE")
     return dict(cases=cases, lost=lost, gap=gap / 1e6, fam=fam, viol=viol)
 
+def il5_f4c():
+    """IL5 F4c (rev 7, parts #8 7688104373 finding 3): a late poll after stall 1 (g1) and a second stall (g2) between
+    that strobe and its processing, ending in a resume or a warm reset. Integer microseconds, analytic.
+    LED (and any store draw) stops at the last STAT_LD edge + t_w + T_LED_OFF once a gap exceeds t_w (U132 FORCE
+    presets the latch; READY has CLR_ARM = 0, so it stays set). rev 6: spans and the T_RST_CHG resume charge are booked
+    when the snapshot is processed (lost if the reset comes first); rev 7 FW-POLL-LEDGER: before a strobe that follows a
+    gap > T_GAP_PRV the ledger task commits T_RST_CHG to the RTC ledger, then pulses STAT_LD; refunded only after a
+    later valid snapshot reads bit 4 = 0. Both: the first poll after a warm reset with bit 4 = 1 books T_RST_CHG.
+    Returns per arch: cases, cases with ledger < true draw, worst true draw, cases with true > 233 ms."""
+    us = lambda s: int(round(s * 1e6))
+    RST, LOFF, PRV, CNT = us(T_RST_CHG), us(T_LED_OFF), us(T_GAP_PRV), us(T_GAP_CNT)
+    res = {}
+    for arch in ("rev6", "rev7"):
+        n = lost = over = 0; worst = 0; ex = None
+        for g1 in range(20000, 60001, 500):
+            for g2 in range(0, 60001, 1000):
+                for tw in (us(x) for x in T_PW):
+                    for end in ("resume", "reset"):
+                        for valid in (True, False):
+                            for draw in ("cont", "stall1", "stall2", "none"):
+                                n += 1
+                                H = g1 + g2
+                                if g1 > tw:
+                                    off = tw + LOFF
+                                elif g2 > tw or end == "reset":
+                                    off = g1 + tw + LOFF
+                                else:
+                                    off = H
+                                if draw == "cont":
+                                    true = min(off, H) if end == "resume" else off
+                                elif draw == "stall1":
+                                    true = min(off, g1)
+                                elif draw == "stall2":
+                                    true = max(0, (min(off, H) if end == "resume" else off) - g1)
+                                else:
+                                    true = 0
+                                bit = true > 0
+                                led = 0
+                                c1 = RST if g1 > CNT else g1                        # charge for stall 1 (rev 6 rule)
+                                c2 = RST if g2 > CNT else g2
+                                if arch == "rev6":
+                                    if end == "resume":
+                                        led = (c1 + c2) if bit else 0
+                                    else:
+                                        led = RST if bit else 0                    # processing of S1 never happened
+                                else:
+                                    pre1 = RST if g1 > PRV else 0
+                                    if end == "resume":
+                                        pre2 = RST if g2 > PRV else 0
+                                        led = pre1 + pre2 + (0 if g1 > PRV else (g1 if bit else 0)) \
+                                            + (0 if g2 > PRV else (g2 if bit else 0))
+                                        if valid and not bit:
+                                            led = 0                                # refund after a valid bit 4 = 0
+                                    else:
+                                        led = pre1 + (RST if bit else 0)
+                                        if valid and not bit:
+                                            led = 0
+                                if led < true:
+                                    lost += 1
+                                    if ex is None:
+                                        ex = (g1, g2, tw, end, valid, draw, true, led)
+                                worst = max(worst, true)
+                                if true > us(2 * T_RST_CHG + STARVE_CAP) + RST:
+                                    over += 1
+        res[arch] = dict(n=n, lost=lost, worst=worst / 1e6, over=over, ex=ex)
+    return res
+
+
+def _il9_r7_run(a):
+    """One IL9 rev 7 logic run (0.1 ms steps). a = (arch, fam, ph, tw, u, r, td, dur, rom, g, t_end).
+    arch 'rev6': FORCE = not(SUP_OK and PANEL_RST and POLL_ALLOW), D = NOR(OC_OK, T_UP);
+    arch 'rev7': FORCE = not(SUP_OK and RUN_ON_AC and PANEL_RST and POLL_ALLOW) (U134 A), D = NOR(OC_OK, T_UP and CLR_ARM)
+    (U134 B). Both: U124 Q (= OFF) preset asynchronously by TRIP or FORCE, clocked at STAT_LD falling edges, OC_OK = not Q;
+    C_T charges while Q = 1 and FORCE = 0 (Q97 discharges it otherwise), T_UP after T_off min of uninterrupted charge;
+    U90 EN = not SHED and RUN_ON_AC and OC_OK and PRE_N. fam: 'A' READY + no-WDO reset at 0 + RUN_ON_AC low [td, td + dur];
+    'A0' READY, no reset (polls continue), CLR_ARM = 0 (rev 7 READY); 'A1' as A0 with CLR_ARM = 1 (SUPPLY_WAIT -> ARMING,
+    intended re-enable); 'B' ARMING + reset (CLR_ARM retained 1), T_UP at u, TRIP until r; 'C' B + RUN_ON_AC low
+    [td, td + dur]; 'D2' READY + reset with SHED = 1 and a BL_EN glitch at g (SHED cleared). rom: STAT_LD falling edges
+    after the reset (sensitivity). The app's first poll is at 0.300 s (scoring stops there for reset families).
+    Returns (arch, fam, fresh rising edges of U90 EN at t > 0 (A0/A1: after the RUN_ON_AC return), first such time,
+    last time EN is high after 0)."""
+    arch, fam, ph, tw, u, r, td, dur, rom, g, t_end = a
+    dt = 1e-4
+    reset = fam not in ("A0", "A1")
+    if reset:
+        edges = [-ph - 0.010 * k for k in range(0, 12)] + list(rom)
+    else:
+        edges = [-ph + 0.010 * k for k in range(-11, int(t_end / 0.010) + 2)]
+    edges = sorted(edges)
+    clr_arm = fam in ("B", "C", "A1")
+    ready = fam in ("A", "A0", "A1", "D2")
+    q = 0 if ready else 1
+    shed = fam == "D2"
+    toff = T_OFF_MIN_IL9
+    chg = None if ready else u - toff
+    ei = 0
+    n = int(round((t_end + 0.060) / dt))
+    en_prev = None; fresh = 0; first = None; last_hi = None
+    ref = (td + dur) if fam in ("A0", "A1") else 0.0
+    last_e = None
+    for k in range(n + 1):
+        t = round(-0.060 + k * dt, 7)                                   # integer grid (a clock at the reset instant is pre-reset)
+        run = not (td <= t < td + dur)
+        # clock edges in (t - dt, t] (at k = 0 every earlier edge, state initialisation)
+        while ei < len(edges) and edges[ei] <= t + 1e-12:
+            t_up = chg is not None and (edges[ei] - chg) >= toff
+            d_up = t_up and (clr_arm or arch == "rev6")
+            # the clock samples D before this step's asynchronous preset is applied below
+            q = 0 if ((not q) or d_up) else 1
+            last_e = edges[ei]
+            ei += 1
+        # POLL_ALLOW: a falling edge within (t - tw, t] (U132 retriggerable one-shot)
+        pa = last_e is not None and (t - last_e) < tw
+        force = not (run and pa) if arch == "rev7" else (not pa)
+        trip = (fam in ("B", "C")) and (r is not None) and t < r
+        pre_n = not (trip or force)
+        if fam == "D2" and t >= g:
+            shed = False
+        if not pre_n:
+            q = 1
+        oc_ok = not q
+        if q and not force:
+            if chg is None:
+                chg = t
+        else:
+            chg = None
+        en = (not shed) and run and oc_ok and pre_n
+        if en_prev is not None and en and not en_prev and t > ref + 1e-9:
+            fresh += 1
+            if first is None:
+                first = t - ref
+        if en and t > 0:
+            last_hi = t
+        en_prev = en
+    return (arch, fam, fresh, first, last_hi)
+
+
+T_OFF_MIN_IL9 = 0.447                                                    # s, T_off min (section 3)
+
+
+def il9_r7():
+    """IL9 rev 7 families (parts #8 7688104373 finding 2) scored for the rev 6 and rev 7 logic."""
+    jobs = []
+    PH = (0.0, 0.0005, 0.001, 0.002, 0.005, 0.010, 0.0145)
+    for arch in ("rev6", "rev7"):
+        for ph in PH:
+            for tw in T_PW:
+                for td in (-0.050, -0.030, -0.020, -0.010, -0.005, -0.001, 0.0, 0.002, 0.010):
+                    for dur in (0.0005, 0.002, 0.005, 0.010, 0.020, 0.040, 0.060):
+                        jobs.append((arch, "A", ph, tw, None, None, td, dur, (), None, 0.300))
+                for u in [x * 0.004 for x in range(-5, 16)]:
+                    for r_ in (None, -0.005, 0.002, 0.010, 0.020):
+                        jobs.append((arch, "B", ph, tw, u, r_, 9.0, 0.0, (), None, 0.300))
+                    for td in (-0.020, -0.005, 0.0, 0.010):
+                        for dur in (0.002, 0.020):
+                            jobs.append((arch, "C", ph, tw, u, None, td, dur, (), None, 0.300))
+                    jobs.append((arch, "D1", ph, tw, u, None, 9.0, 0.0, (0.005, 0.020, 0.040), None, 0.300))
+                for g in (0.001, 0.005, 0.010, 0.020, 0.030, 0.040, 0.050, 0.100):
+                    jobs.append((arch, "D2", ph, tw, None, None, 9.0, 0.0, (), g, 0.300))
+        for ph in (0.0, 0.005):
+            for td in (0.020, 0.100):
+                for dur in (0.0005, 0.005, 0.040, 0.200):
+                    jobs.append((arch, "A0", ph, T_PW[1], None, None, td, dur, (), None, 1.2))
+                    jobs.append((arch, "A1", ph, T_PW[1], None, None, td, dur, (), None, 1.2))
+    # D1 uses family B with ROM edges
+    jobs = [(j[0], "B", j[2], j[3], j[4], j[5], j[6], j[7], j[8], j[9], j[10]) + ("D1",) if j[1] == "D1" else j + (j[1],)
+            for j in jobs]
+    with Pool() as pool:
+        res = pool.map(_il9_r7_wrap, jobs, chunksize=16)
+    out = {}
+    for j, (arch, fam, fresh, first, last_hi) in zip(jobs, res):
+        key = (arch, j[-1])
+        o = out.setdefault(key, dict(runs=0, fresh_runs=0, last=0.0, first_min=None, ex=None))
+        o["runs"] += 1
+        if fresh:
+            o["fresh_runs"] += 1
+            if o["ex"] is None:
+                o["ex"] = j[:-1]
+            if o["first_min"] is None or (first is not None and first < o["first_min"]):
+                o["first_min"] = first
+        if last_hi is not None:
+            o["last"] = max(o["last"], last_hi)
+    return out
+
+
+def _il9_r7_wrap(a):
+    return _il9_r7_run(a[:-1])
+
+
 def il9_reset_at_clear(rom_edges=()):
     """IL9 rev 6 logic model (parts #8 7685933074 finding 2): a no-WDO warm reset asserted at t = 0 while the display is
     ARMING (UI_ALLOW = 1 and PANEL_RST retained high, SHED clear, the off timer running: OFF = 1). Enumerates the last
@@ -1649,6 +2037,36 @@ def _d_env6(a):
     return (v, s, cm, rm, e, tau, b, psi, psi2, r["va"])
 
 
+def _d_env7(a):
+    """State D rev 7: as _d_env6 plus FW-WIFI-TXCAP-WIN when cap is True: a burst that starts in
+    [t_en - T_CAP_LEAD, t_en + 1.1 s] is 17 dBm (the cap is in effect >= 210 ms before any enable and holds until
+    1.1 s after the first READY poll, which is no earlier than the enable); any other burst is 21 dBm. The run ends
+    1.2 s after the island POR (b up to 1.1 s). Returns (v, s, cm, rm, e, tau, b, psi, psi2, cap, va)."""
+    v, s, cm, rm, e, tau, b, psi, psi2, cap = a
+    t_en = 1.5 + e
+    T = max(2.6, t_en + b + 1.2)
+    base = max(P_CAP, REST_RX)
+    pk21 = max(P_CAP, REST_RX - RX + TXB)
+    pk17 = max(P_CAP, REST_RX - RX + TXB17)
+    off = t_en + tau
+    c0, c1 = t_en - T_CAP_LEAD, t_en + 1.1
+    extra = tuple([(t_en, t_en + 0.003, P_OS_NEW)] + _frames_r5(psi, psi2, t_en=t_en, t_end=T, t_boot=t_en + b))
+
+    def f(t, vc):
+        x = (t - off) % 0.2
+        if 0 <= x < 0.010:
+            st = t - x
+            p = pk17 if (cap and c0 <= st <= c1) else pk21
+        else:
+            p = base
+        for (t0, t1, add) in extra:
+            if t0 <= t < t1:
+                p += add
+        return p
+    r = RW.sim(v, s, RW.RS * rm, RW.C0 * cm, f, T=T)
+    return (v, s, cm, rm, e, tau, b, psi, psi2, cap, r["va"])
+
+
 _PSI = None
 
 
@@ -1714,11 +2132,15 @@ NEW = [  # line, ref, mpn, mfr, block, package, p10, src10, p100, src100, varian
     ("OC14", "C98", "GRM31C5C1H104JA01L", "Murata", "U132 C_ext 100 nF C0G 5 %", "1206", 0.2069, "jlc", 0.1552, "jlc", "e", 2),
     ("OC15", "U133", "SN74LVC1G14DBVR", "TI", "U124 CLK = NOT(STAT_LD): clear only at a poll strobe (rev 6)", "SOT-23-5",
      0.06, "est", 0.05, "est", "e", 5),
+    ("OC16", "U134", "SN74LVC2G08DCUR", "TI", "Rev 7 dual AND: SUP_AC_OK = SUP_OK AND RUN_ON_AC (FORCE input); T_UPA = T_UP AND "
+     "CLR_ARM (U125 input) [stock verify]", "VSSOP-8", 0.10, "est", 0.08, "est", "e", 8),
+    ("OC17", "MISC33", "4.7k CLR_ARM pull-down (U127 P2, inhibit default), 10k TRIP_SEEN_CLR pull-up (U127 P3), 2 x 100 nF "
+     "decap (U134, U135)", "various", "Rev 7 passives", "0402", 0.01, "est", 0.006, "est", "e", 8),
 ]
 # U124 OC latch + U131 VBR_LOW_SEEN (1G74); U130 CTRL gate (1G08); U121 BRANCH_ON' AND3 (1G11); U129 Q97 gate OR (1G32);
-# U123 byte-2 165
-ADD_QTY = {"SN74LVC1G74DCUR": 2, "SN74LVC1G08DBVR": 1, "SN74LVC1G11DBVR": 1, "SN74LVC1G32DBVR": 1, "SN74HC165PWR": 1}
-ADD_JOINTS = 16 + 5 + 6 + 5 + 16
+# U123 byte-2 165; rev 7: U135 TRIP_SEEN (1G74)
+ADD_QTY = {"SN74LVC1G74DCUR": 3, "SN74LVC1G08DBVR": 1, "SN74LVC1G11DBVR": 1, "SN74LVC1G32DBVR": 1, "SN74HC165PWR": 1}
+ADD_JOINTS = 24 + 5 + 6 + 5 + 16
 
 def section_cost(S):
     print("## 11. Cost delta (frozen estimator bom_totals.py, variant e)\n")
@@ -1741,7 +2163,7 @@ def section_cost(S):
         pat.append(r)
         joints += j
     new, n1 = CR.allin(bt, pat, "e", bt.SMT_JOINTS_PER_UNIT["e"] + joints, bt.THT_JOINTS_PER_UNIT)
-    print(f"Added rows: {len(NEW)}; quantity +2 on SN74LVC1G74 (U124 OC latch, U131 VBR_LOW_SEEN), +1 on SN74LVC1G08 "
+    print(f"Added rows: {len(NEW)}; quantity +3 on SN74LVC1G74 (U124 OC latch, U131 VBR_LOW_SEEN, U135 TRIP_SEEN rev 7), +1 on SN74LVC1G08 "
           f"(U130 TPS61169 CTRL = BL_PWM ∧ BL_EN_out), SN74LVC1G11 (U121 BRANCH_ON′ = BRANCH_ON ∧ OC_OK ∧ PRE̅), "
           f"SN74LVC1G32 (U129 Q97 gate = OC_OK ∨ FORCE) and SN74HC165 (U123 status byte 2). BL_EN_out uses the spare "
           f"input of the existing AND3 for BL_PERMIT (0 gates). RILIM is a value change. SMT joints +{joints}; "
