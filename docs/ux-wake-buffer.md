@@ -1,4 +1,4 @@
-# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.6)
+# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.7)
 
 > **v1.3 (CR-3, issue #8): radar replaces the PIR.** The PIR is removed
 > entirely. Screen wake now comes from the A121 radar's **WAKE** output:
@@ -681,6 +681,41 @@ only the one unit.
    it in flash with the diagnostic counters, so the first successful
    trial after a `retry_limit` power cycle shows the power-fault alert
    once (condition 2).
+
+#### 6.1.3 FW-UI-LOCK rev 5 (v1.7): confirmations
+
+Plan rev 5 at hw/cr3-radar @ 1d4b524 (§0.2, §2.6.2, §2.6.4, §7), text
+only. The user-facing behaviour is unchanged from rev 4. Nit 1 from
+§6.1.2 is applied in the plan (an invalid RTC CRC reports
+`branch_not_ready`).
+
+- **F-R5-2, a poll-gap drop while READY: confirmed.** An OC_OK drop seen
+  more than 20 ms after the previous valid poll may be a forced
+  POLL_ALLOW, not proof of over-current. Going to STUCK_OFF with cause
+  `branch_not_ready`, uncounted, with the 30 s hold-off plus touch and no
+  doubling, is the right call. Reporting "not ready" is more honest than
+  an over-current lock the hardware didn't prove. Repeated firmware stalls
+  still surface: the HA repair fires on the 2nd `branch_not_ready` in a
+  row or after > 10 min (§6.1.1 cause table).
+- **F-R5-4, the ledgers reset only at a new DU1 session: confirmed.** A
+  second starve lock in the same session stays dark until the screen
+  sleeps, and the next wake starts a new session. This is bounded and
+  safe: the screen is already dark, heating, cooling and the protection
+  timers are unaffected, and HA reports the state throughout. The starve
+  info message still shows after the next successful trial. The
+  escalation at 3 or more in 24 h is unchanged. Resetting at a supply
+  recovery or unlock would allow a draw-lock-recover loop inside one
+  session, which is worse for the user.
+- **F-R5-3, the 100 ms LEGAL-RF cap: acceptable from the UX side, on one
+  condition.** A starve lock caused only by legal radio or radar draw is
+  a nuisance lock: a dark screen in a normal session. The existing IL5
+  (viii) stop condition (any starve lock in a legal scenario) must stay a
+  **gate stop**, not a disclosed limitation. If P-QB4 shows steady
+  in-window store draw, budget legal radio draw in DU6 (the lead's
+  question) rather than accept the lock. Which of the two to choose is
+  the lead's call. UX needs only the no-nuisance result.
+
+No new state rows or messages.
 
 ---
 
