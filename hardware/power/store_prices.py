@@ -1,4 +1,4 @@
-"""Exact-MPN availability snapshot for the store-upsize study, round 3 (issue #9).
+"""Exact-MPN availability snapshot for the store-upsize study, round 5 (issue #9).
 
 Two public aggregators, exact MPN match only (no prefix match):
   findchips.com/search/<MPN>?currency=USD   rows carry distributor, authorised flag (results-block
@@ -36,6 +36,10 @@ MPNS = [
     # round 4: reverse blocking, low-R switches, interrupt-rated fuse, current sense, latch, low-cell backstop, gap pad
     "LM66100DCKR", "DMP1022UFDF-7", "3403.0171.11", "3403.0171.24", "INA186A3IDDFR", "TPS3840PL25DBVR",
     "TPS3840PL24DBVR", "SN74LVC1G74DCUR", "GPVOUS-0.040-01-0816", "TFLEX-340",
+    # round 5: protection IC + back-to-back N-FET pair, sense resistor, 1.6 A interrupt-rated fuse, gate-pull FET
+    "S-82A1ABT-I6T1U", "CSD83325L", "WSL2512R0330FEA", "3403.0168.11", "3403.0168.24", "DMN2041L-7",
+    # round 5: backup short trip (BST) comparator and its supply Schottky
+    "TLV7031DBVR", "RB751S40T1G",
 ]
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 DISTS = ["TME", "TTI", "Sager Electronics", "Newark", "Mouser", "DigiKey", "Digi-Key", "Arrow Electronics", "Arrow",
