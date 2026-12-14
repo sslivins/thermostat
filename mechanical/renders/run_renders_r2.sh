@@ -117,6 +117,6 @@ t "R3: underglow 8 cd/m2, 1.5 m" R3_wall_MI_evening_glow; t "R3: underglow MAXIM
 args+=(-label "Round 1 D2 halo close (2700 K, old level)" "renders/futuristic/FX2_wall_MI_evening_halo_close.png")
 n; n
 "${RUN[@]}" montage "${args[@]}" -font DejaVu-Sans -pointsize 16 -tile 7x -geometry 480x+10+10 -background white \
-  -title "Round-2 square ID (ux-id-futuristic v1.1 s8.3, review fixes s10.5) + Stefan's band/light combinations, CAD @ ${REV}: renders, not photos or prototypes. Lights are amber (heat running) at wall luminance: 8 cd/m2 running, 20 cd/m2 maximum. R1 needs a cover sheet + bonding; R3 needs a light guide + LEDs; halos need an LED ring + guide." \
+  -title "Round-2 square ID + band/light combos (UX fixes), CAD @ ${REV}. Renders, not photos or prototypes. Amber light: 8 cd/m2 running, 20 max" \
   -depth 8 -strip "$OUTD/contact_sheet.png"
 ls -la "$OUTD"/*.png
