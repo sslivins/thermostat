@@ -417,7 +417,8 @@ def main():
              "q": (f"rev 9 retry enable without the ceiling (WIN hold + pre-hold {PRE9 * 1e3:.0f} ms)", 0.0, True, wmin, None, PRE9),
              "r": ("ceiling −20 mW + hold + pre-hold 210 ms (sensitivity: 200 ms window + frame)", -0.020, True, wmin, None, 0.210),
              "k": (f"ceiling −20 mW + hold + pre-hold {PRE9 * 1e3:.0f} ms, W = 100 ms (UX floor)", -0.020, True, 0.100, None, PRE9),
-             "g": ("**rev 9 boot / DU8 / AC-return enable: island off (U117 cleared by the shed), RADAR_EN late: island POR at t_en + 0.10 s**", -0.020, True, wmin, 0.10, 0.0),
+             "h": ("**rev 9 boot / DU8 / AC-return enable: island off (U117 cleared by the shed), RADAR_EN after the 1.3 s confirmation: island POR at t_en + 1.30 s**", -0.020, True, wmin, 1.30, 0.0),
+             "g": ("boot / DU8 / AC-return, sensitivity: RADAR_EN early, island POR at t_en + 0.10 s", -0.020, True, wmin, 0.10, 0.0),
              "n": ("island off, S3 broken: island POR at the enable (b = 0)", -0.020, True, wmin, 0.0, 0.0)}
         pick = os.environ.get("R9D", "".join(V)).strip()
         pick = "".join(V) if pick == "-" else pick
