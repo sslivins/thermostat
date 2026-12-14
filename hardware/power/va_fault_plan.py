@@ -566,11 +566,11 @@ def t_off_from(v0):
 # ---------------------------------------------------------------- main
 def main():
     global I_OS_MAX, P_OS_NEW
-    print("# H-VA-FAULT plan rev 5 numbers (va_fault_plan.py): O2 + interlock + UI lock + poll one-shot, PLAN ONLY\n")
+    print("# H-VA-FAULT plan rev 6 numbers (va_fault_plan.py): O2 + interlock + UI lock + poll one-shot + clocked clear, PLAN ONLY\n")
     print(f"Calculations, not measurements. {N} steps/cycle, 60 Hz, Python {sys.version.split()[0]}. Set point "
           f"{P_CAP:.2f} W, I_CAP max {I_CAP * 1e3:.1f} mA at VBUCK {VMAX} V. Rest (screen on, hold-up recharge, radar "
           f"AWAKE window {AW * 1e3:.2f} mW) {REST:.4f} W; with continuous RX {REST_RX:.4f} W; radar island peak "
-          f"{P_RAD_PK:.3f} W. Review returns #8 7680493133, 7681962696, 7683241457, 7682902984 and 7684593122 (rev 5).\n")
+          f"{P_RAD_PK:.3f} W. Review returns #8 7680493133, 7681962696, 7683241457, 7682902984, 7684593122 and 7685933074 (rev 6).\n")
     S = {}
 
     # ---- 2 first (I_OS max feeds everything)
@@ -616,7 +616,7 @@ def main():
     v_tmin = V_SYS[0] - R96 * (1 + R96_TOL) * I_ABS                     # rev 4: V_SYS min at the timer (R96 drop at I_abs)
     tmin, tmax, vi1, vi2 = t_off_bounds(v_tmin)
     t_arm_need = tmax + T_ON[1] + 5 * POLL + POLL_WD
-    assert T_ARM >= t_arm_need + POLL_WD, (T_ARM, t_arm_need)          # rev 5: + one poll for POLL_ALLOW to rise at unlock
+    assert T_ARM >= t_arm_need + 2 * POLL_WD, (T_ARM, t_arm_need)      # rev 5: + one poll for POLL_ALLOW; rev 6: + one poll for the clocked clear
     rdis = R_D + R_DSON
     t_dis = rdis * C_T * C_T_HI * math.log((V_SYS[1] + 0.3) / V_ZERO)
     t_dis_vit = rdis * C_T * C_T_HI * math.log((V_SYS[1] + 0.3) / VITN[0])
@@ -633,7 +633,7 @@ def main():
     print("| Quantity | Value | Basis |\n|---|---|---|")
     print(f"| T_off min | **{tmin:.3f} s** | R_T −1 %, C_T −30 %, V_Q = V_SYS max 3.533 V, leakage +0.10 µA (charging), U120 V_IT+ min 0.490 V, C_T from 0 V |")
     print(f"| T_off max | **{tmax:.3f} s** | R_T +1 %, C_T +25 %, V_Q = V_SYS min {v_tmin:.3f} V (3.200 V less the R96 drop at I_abs; rev 4), leakage −1.05 µA (discharging; V∞ {vi2:.3f} V), V_IT+ max 0.510 V |")
-    print(f"| T_ARM (ARMING timeout) | **{T_ARM:.2f} s** ≥ {t_arm_need + POLL_WD:.3f} s | T_off max + U90 t_on 3 ms + 5 polls + poll watchdog 15 ms + one poll for U132 POLL_ALLOW to rise after UI_ALLOW = 1 (rev 5) |")
+    print(f"| T_ARM (ARMING timeout) | **{T_ARM:.2f} s** ≥ {t_arm_need + 2 * POLL_WD:.3f} s (margin {(T_ARM - t_arm_need - 2 * POLL_WD) * 1e3:.0f} ms) | T_off max + U90 t_on 3 ms + 5 polls + poll watchdog 15 ms + one poll for U132 POLL_ALLOW to rise after UI_ALLOW = 1 (rev 5) + one poll from T_UP to the clocked clear (rev 6) |")
     print(f"| Discharge to 1 mV | ≤ {t_dis * 1e3:.2f} ms | R_D {R_D:.0f} Ω + R_DS(on) ≤ {R_DSON:.0f} Ω [E], C_T +25 %, from V_SYS max + 0.3 V |")
     print(f"| Discharge below V_IT− (U120 output low, clear released) | ≤ {t_dis_vit * 1e3:.2f} ms | same |")
     print(f"| Fastest re-trip after a clear | ≥ **{t_re * 1e3:.1f} ms** | τ min, from the highest rest {y0 * 1e3:.0f} mA, at I_abs {I_ABS * 1e3:.0f} mA, trip min |")
@@ -686,8 +686,49 @@ def main():
           f"T_off from the stress residual {t_off_res:.3f} s = {t_space_st:.4f} s. In WDO max {WDO_MAX} s: the initial "
           f"enable at t = 0 plus floor({WDO_MAX} / {t_space_st:.4f}) = {n_ret} retries = **{n_opp} enable "
           "opportunities** (rev 4 said 4 by using the nominal spacing). With U132 (rev 5) a hung S31 stops polling, so "
-          f"POLL_ALLOW forces the latch ≤ {T_PW[2] * 1e3:.0f} ms after the last poll and the hang normally sees ≤ 1 "
+          f"POLL_ALLOW forces the latch ≤ {T_PW[2] * 1e3:.0f} ms after the last poll and (rev 6, clocked clear) the hang sees no re-"
           f"enable; {n_opp} is the bound if the hang keeps the poll timer running (FW single fault).\n")
+    # ---- rev 6 clocked clear (parts #8 7685933074 finding 2)
+    il9 = il9_reset_at_clear()
+    il9_rom = il9_reset_at_clear(rom_edges=(0.005, 0.020, 0.040))
+    print("**Clocked clear (rev 6, parts #8 7685933074 finding 2).** Rev 5 cleared U124 by level: CLR̅ = ¬(T_UP ∧ "
+          "PRE̅). In ARMING a no-WDO reset can retain UI_ALLOW = 1 and PANEL_RST high; if T_UP crossed after the reset "
+          "but before U132 timed out, U124 cleared and U90 newly enabled after reset assertion. Rev 6 makes the poll the "
+          "only clear path: **U124 CLK = STAT_LD inverted by U133 SN74LVC1G14 (the clock edge is the falling edge that "
+          "starts each poll strobe), D = U125 NOR(OC_OK, T_UP) (SN74LVC1G02, was the 1G00 NAND), CLR̅ tied high, "
+          "PRE̅ = ¬(TRIP ∨ FORCE) asynchronous and dominant.** OFF ← 0 only at a poll edge with T_UP high and PRE̅ high; "
+          "while the branch runs OC_OK (= Q̅) = 1 holds D = 0. After reset assertion no poll strobe exists: the pad is retained or released to its 10 k "
+          "pull-up (a rising edge, which neither clocks U124 nor triggers U132), so **no clear and no fresh U90 enable "
+          "is possible until the app has polled**, and the app writes UI_ALLOW = 0 and PANEL_RST = 0 before that poll "
+          "(FORCE high at the first clock). This holds for every reset class and is independent of U132 timing; U132 "
+          f"still bounds how long an enable that existed before the reset lasts (FORCE ≤ T_PW max {T_PW[2] * 1e3:.0f} ms "
+          "after the last poll edge).\n")
+    print("| IL9 reset-at-clear logic model (no-WDO reset at t = 0 in ARMING, UI_ALLOW and PANEL_RST retained high) | "
+          "Runs | Fresh U90 enables after reset assertion | Latest FORCE from reset assertion |\n|---|---|---|---|")
+    print(f"| Rev 5 level clear | {il9['rev5']['runs']} | **{il9['rev5']['fresh']}** (e.g. last poll {il9['rev5']['ex'][0] * 1e3:.1f} ms before, t_w {il9['rev5']['ex'][2] * 1e3:.0f} ms, T_UP at {il9['rev5']['ex'][3] * 1e3:+.1f} ms: enable at {il9['rev5']['ex'][5] * 1e3:.1f} ms) | {il9['rev5']['f_end'] * 1e3:.0f} ms |")
+    print(f"| **Rev 6 clocked clear** | {il9['rev6']['runs']} | **{il9['rev6']['fresh']}** | {il9['rev6']['f_end'] * 1e3:.0f} ms |")
+    print(f"| Rev 6 sensitivity: ROM/bootloader toggles GPIO2 at 5 / 20 / 40 ms (must not happen; P-OC8 stop) | {il9_rom['rev6']['runs']} | {il9_rom['rev6']['fresh']} | {il9_rom['rev6']['f_end'] * 1e3:.0f} ms |")
+    print("\nEnumeration: last poll edge 0 / 0.5 / 1 / 2 / 5 / 10 / 14.5 ms before the reset; pad retained or released; "
+          "U132 t_w 25 / 33 / 45 ms; T_UP crossing −20 … +60 ms in 0.5 ms steps; TRIP none or released at −5 / 2 / 10 / "
+          "20 ms; app write at 300 ms (slow boot). An enable granted by the last pre-reset poll (clock at or before "
+          f"reset assertion) is not fresh: it ends ≤ {il9['rev6']['f_end'] * 1e3:.0f} ms (FORCE) + 1 ms (LED) / + 3 ms "
+          f"(U90 EN) / + 1 ms after EN (island, T_OFF_HW) = **radar off ≤ {(il9['rev6']['f_end'] + 0.003 + CR.T_OFF_HW) * 1e3:.0f} "
+          "ms** from reset assertion (rev 5 IL9 said 46 ms for the radar; corrected). The rev 6 result depends on the "
+          "S31 ROM and bootloader not driving GPIO2 low ([verify]: P-OC8 scopes GPIO2 from reset assertion; a GPIO2 "
+          "edge is a stop and the fix is to move STAT_LD to a pin the ROM provably leaves alone).\n")
+    print("**Clock and timing details.** T_UP is asynchronous to the clock; a setup violation can only delay the clear "
+          "by one poll or give a ns-scale metastable output, far shorter than the TPS2553 turn-on [verify t_on min], and "
+          "after reset assertion there is no clock, so no metastable event either. The strobe stays low ≥ 1 µs (FW rule) "
+          "so the 74HC165 PL̅ level load (t_w ≈ 80 ns) and U124 see it; the clear lands ≤ one poll (≤ "
+          f"{POLL_WD * 1e3:.0f} ms) after T_UP, so the branch is back 0.462–{tmax + POLL_WD:.3f} s after a trip and T_ARM "
+          f"{T_ARM:.2f} s keeps {(T_ARM - t_arm_need - 2 * POLL_WD) * 1e3:.0f} ms margin (row above). Hang: with the polls "
+          f"stopped there is **no re-enable** (no clock); with the poll timer running the {n_opp} opportunities stay "
+          "(each one ledgered under FW-POLL-LEDGER, §9).\n")
+    S["OCP-IL9-R5-FRESH"] = f"{il9['rev5']['fresh']} of {il9['rev5']['runs']}"
+    S["OCP-IL9-R6-FRESH"] = f"{il9['rev6']['fresh']} of {il9['rev6']['runs']}"
+    S["OCP-IL9-ROM-FRESH"] = f"{il9_rom['rev6']['fresh']}"
+    S["OCP-IL9-RADAR-MS"] = f"{(il9['rev6']['f_end'] + 0.003 + CR.T_OFF_HW) * 1e3:.0f}"
+    S["OCP-TARM-NEED"] = f"{t_arm_need + 2 * POLL_WD:.3f}"
     S["OCP-NOPP"] = f"{n_opp} (1 initial + {n_ret} retries at {t_space_st:.4f} s)"
     S["OCP-TOFF-SET"] = f"{tmin:.3f}"
     S["OCP-TOFF-S"] = f"{tmin:.2f}–{tmax:.2f}"
@@ -961,6 +1002,81 @@ def main():
           "the island has been off ≥ 207 ms, after it the quiet is ≥ 235 ms. A companion firmware ordering error "
           "(no quiet) is a single fault judged at ≤ 17 / 5.1 VA (Q-R18; IL3 row). RAD-VA6 logs the last frame end, the "
           "next frame start, every RF start, U90 EN and the terminal sliding VA (plan §5).\n")
+    # ---- rev 6 (parts #8 7685933074 finding 1): U90 enable AC phase, Wi-Fi offset and radar boot offset swept
+    # independently. e = enable time within the rectified half-cycle (|v| repeats every 1/(2F)); tau = start of a
+    # 21 dBm burst after the enable (bursts every 200 ms, so tau covers every alignment); b = island power-up after
+    # the enable (U117 needs a fresh RADAR_EN edge, so any b >= 0 is reachable; post-POR frames follow the boot quiet
+    # from the island POR). Stage A: coarse grid at the coarse-worst corner and psi; stage B: fine grid around the
+    # four worst stage-A points; stage C: all 24 corners at the three worst stage-B points, then a fine grid at the
+    # worst corner if it moved. Sampling bound = worst sample + the largest change between adjacent fine-grid points.
+    wc6 = de
+    E6 = [x * 0.0005 for x in range(17)]                                 # 0 ... 8.0 ms (half-cycle 8.33 ms)
+    TAU6 = [x * 0.003 for x in range(67)]                                # 0 ... 198 ms
+    B6 = (0.0, 0.0005, 0.001, 0.002, 0.003, 0.005, 0.010, 0.025, 0.100)
+    ja = [(wc6[1], wc6[2], wc6[3], wc6[4], e_, t_, b_, wc6[7], 0.0) for e_ in E6 for t_ in TAU6 for b_ in B6]
+    rev_pt = (wc6[1], wc6[2], wc6[3], wc6[4], 0.005, 0.098, 0.001, wc6[7], 0.0)   # the reviewer's alignment
+    with Pool() as pool:
+        ra = pool.map(_d_env6, ja + [rev_pt], chunksize=32)
+    r_rev = ra[-1]; ra = ra[:-1]
+    top = sorted(ra, key=lambda r: -r[-1])[:4]
+    def _fine(c, pts):
+        jb_ = []
+        for p in pts:
+            for i in range(-4, 5):
+                for j in range(-6, 7):
+                    for kk in range(-2, 3):
+                        e_ = p[4] + i * 0.000125; t_ = (p[5] + j * 0.0005) % 0.2; b_ = p[6] + kk * 0.00025
+                        if 0.0 <= e_ < 1 / (2 * F) and b_ >= 0.0:
+                            jb_.append((c[0], c[1], c[2], c[3], round(e_, 7), round(t_, 6), round(b_, 6), p[7], 0.0))
+        return sorted(set(jb_))
+    jb = _fine(wc6[1:5], top)
+    with Pool() as pool:
+        rb6 = pool.map(_d_env6, jb, chunksize=16)
+    top3 = sorted(rb6, key=lambda r: -r[-1])[:3]
+    jc = [(v, s, cm, rm, p[4], p[5], p[6], p[7], 0.0) for v, s, cm, rm in corners() for p in top3]
+    with Pool() as pool:
+        rc6 = pool.map(_d_env6, jc, chunksize=4)
+    wcc = max(rc6, key=lambda r: r[-1])
+    if wcc[:4] != top3[0][:4]:
+        with Pool() as pool:
+            rb6 += pool.map(_d_env6, _fine(wcc[:4], [wcc]), chunksize=16)
+    allv = ra + rb6 + rc6 + [r_rev]
+    w6 = max(allv, key=lambda r: r[-1])
+    # adjacent-point variation on the fine grids (same corner, psi; one coordinate one step apart)
+    idx = {r[:7]: r[-1] for r in rb6}
+    dmx = 0.0
+    for k_, v_ in idx.items():
+        for d_ in ((0.000125, 0, 0), (0, 0.0005, 0), (0, 0, 0.00025)):
+            n_ = (k_[0], k_[1], k_[2], k_[3], round(k_[4] + d_[0], 7), round((k_[5] + d_[1]) % 0.2, 6), round(k_[6] + d_[2], 6))
+            if n_ in idx:
+                dmx = max(dmx, abs(idx[n_] - v_))
+    d6b = w6[-1] + dmx
+    print(f"**State D enable-phase sweep (rev 6, parts #8 7685933074 finding 1).** The rev 5 grid fixed the U90 enable at "
+          f"{t_en} s (AC phase 0) and moved only the Wi-Fi bursts in 50 ms / quarter-cycle steps. Rev 6 sweeps three "
+          "independent offsets: the **enable time e within the rectified half-cycle** (0–8.0 ms, |v| repeats every "
+          f"{1e3 / (2 * F):.2f} ms), the **start τ of a 21 dBm burst after the enable** (0–198 ms; bursts every 200 ms), "
+          "and the **island power-up b after the enable** (0–100 ms; U117 needs a fresh RADAR_EN edge, so any b ≥ 0 is "
+          "reachable; the post-POR frames keep the boot quiet from the island POR). Stage A: "
+          f"{len(ja)} runs (e 0.5 ms, τ 3 ms, b 9 values) at the rev 5 worst corner; stage B: {len(jb)} runs on a fine "
+          "grid (e 0.125 ms, τ 0.5 ms, b 0.25 ms, ±0.5 / ±3 / ±0.5 ms) around the 4 worst stage-A points; stage C: the "
+          f"24 corners at the 3 worst stage-B points ({len(jc)} runs), and a fine grid at the worst corner if it moved.\n")
+    print("| Case | Worst sliding 200 ms VA from 1 s | e / τ / b | Corner |\n|---|---|---|---|")
+    def _c6(r):
+        return f"{r[0]:.1f} VAC, {r[1]} Ω, C ×{r[2]}, R_S ×{r[3]}"
+    print(f"| Rev 5 grid (enable at AC phase 0) | {de[-1]:.5f} | 0 / per δ, phase / 0 | {_dc(de)} |")
+    print(f"| Reviewer's alignment (e 5 ms, τ 98 ms, b 1 ms) | {r_rev[-1]:.5f} | 5.000 / 98.0 / 1.00 ms | {_c6(r_rev)} |")
+    print(f"| Stage A worst | {max(r[-1] for r in ra):.5f} | {top[0][4] * 1e3:.3f} / {top[0][5] * 1e3:.1f} / {top[0][6] * 1e3:.2f} ms | {_c6(top[0])} |")
+    print(f"| Stage B/C worst (all offsets, all corners) | **{w6[-1]:.5f}** | {w6[4] * 1e3:.3f} / {w6[5] * 1e3:.1f} / {w6[6] * 1e3:.2f} ms | {_c6(w6)} |")
+    print(f"| Largest change between adjacent fine-grid points | {dmx * 1e3:.2f} mVA | e 0.125 ms, τ 0.5 ms or b 0.25 ms | — |")
+    print(f"| **Sampling bound (worst + adjacent change)** | **{d6b:.4f}** | — | — |")
+    print(f"\nState D bound **{d6b:.4f} VA ≤ {LIM2}**, margin **{(LIM2 - d6b) * 1e3:.1f} mVA** "
+          f"({'pass' if d6b <= LIM2 else '**FAIL**'}); rev 5 claimed {de[-1]:.4f} VA / {(LIM2 - de[-1]) * 1e3:.1f} mVA at "
+          "a fixed enable phase. RAD-VA6 carries the worst alignment (enable phase, τ, b) as a directed case.\n")
+    S["OCP-D6-WORST"] = f"{w6[-1]:.5f} at e {w6[4] * 1e3:.3f} ms, tau {w6[5] * 1e3:.1f} ms, b {w6[6] * 1e3:.2f} ms"
+    S["OCP-D6-REV"] = f"{r_rev[-1]:.5f}"
+    S["OCP-D6-ADJ-MVA"] = f"{dmx * 1e3:.2f}"
+    S["OCP-D6-BOUND-VA"] = f"{d6b:.4f}"
+    S["OCP-D6-MARGIN-MVA"] = f"{(LIM2 - d6b) * 1e3:.1f}"
     S["OCP-FS-FAULT-VA"] = f"{f1:.2f}"
     S["OCP-FS-NORM-VA"] = f"{n1:.2f} / {n2:.3f}"
     S["OCP-FS-NORMFR-VA"] = f"{nf1:.2f} / {nf2:.3f}"
@@ -1124,17 +1240,32 @@ def main():
           "worse.\n")
 
     # ---- 9 DU6
-    print("## 9. DU6 per-session store bound (rev 5 ledger: mixed SHED spans, LEGAL-RF budget, resets, time order)\n")
+    print("## 9. DU6 per-session store bound (rev 6 ledger: both mixed-SHED boundaries, LEGAL-RF budget, reset spill, hang via U132 + clocked clear)\n")
     span_b = POLL_WD + T_CLR_MAX                                         # largest single charged span (serialised polls)
-    du8_shed = (0.816 + T_REC_ST + span_b) * P_LED                       # rev 5: + the pre-shed part of a mixed span
+    # rev 6 (parts #8 7685933074 finding 3): both mixed-SHED boundaries. The span that crosses the SHED rise (≤ span_b
+    # before it) and the span that crosses the SHED fall (≤ span_b after it, the 2 ms recovery inside it) both go to
+    # the shed, so the per-shed bound is D_shed + 2 × span_b (rev 5: D_shed + 2 ms + one span).
+    du8_shed = (0.816 + 2 * span_b) * P_LED
+    du8_shed5 = (0.816 + T_REC_ST + span_b) * P_LED
     du8_shed4 = (0.816 + T_REC_ST) * P_LED
     alloc_old = max(7 * du8_shed4, 0.2223 + 5 * du8_shed4)
-    alloc = max(7 * du8_shed, 0.2223 + 5 * du8_shed)
-    t_starve = STARVE_CAP + span_b + T_LED_OFF
+    alloc_r5h = max(7 * du8_shed, 0.2223 + 5 * du8_shed)                 # rev 5 structure with the rev 6 per-shed bound
+    # rev 6: the hang allowance is replaced by the RST charge. FW-POLL-LEDGER: STAT_LD is pulsed only by the ledger
+    # task after it has processed the previous snapshot, and with the clocked clear (U133) no re-enable happens
+    # without a poll. Polls running => the ledger runs and charges every span; polls stopped => U132 forces the latch
+    # <= T_PW max after the last poll, the LED is off <= T_RST_CHG after the last snapshot, and the first poll after
+    # the hang (WDO reset or resumed task, gap > T_GAP_CNT) charges T_RST_CHG like a reset.
+    alloc = 7 * du8_shed
+    # rev 6: STARVE overshoot is the largest single increment: a span (+ LED off) or a spilled reset charge
+    t_starve = STARVE_CAP + max(span_b + T_LED_OFF, T_RST_CHG)
+    t_starve_cap = STARVE_CAP + span_b + T_LED_OFF                       # with a per-session reset cap (option)
     e_starve = t_starve * P_LED
     e_rf = RF_CAP * P_LED
     e_rst = N_RST_SESS * T_RST_CHG * P_LED
     margin = 0.779 - alloc - e_starve - e_rf - e_rst
+    margin_cap = 0.779 - alloc - t_starve_cap * P_LED - e_rf - e_rst
+    margin_r5h = 0.779 - alloc_r5h - e_starve - e_rf - e_rst
+    margin_r5h_cap = 0.779 - alloc_r5h - t_starve_cap * P_LED - e_rf - e_rst
     n_w = math.floor((0.779 - e_starve - e_rf - e_rst) / du8_shed)
     il5 = il5_r5()
     print("The store feeds V_BR only while V_BR < the boost set point (3.106 V), i.e. exactly while VBR_OK is low. "
@@ -1151,10 +1282,11 @@ def main():
           f"{span_b * 1e3:.0f} ms. Every instant since the last effective clear is in some charged span.")
     print("3. **Ledger by class (rev 5).** Every charged span goes to exactly one ledger; the sum of the ledgers is ≥ "
           "the true draw at every snapshot (IL5 invariant).")
-    print(f"   - **DU8 ledger of shed j** if SHED = 1 at either bounding snapshot. **Mixed spans** (SHED 0 → 1) are "
-          f"charged in full here, so the pre-shed part (≤ one span, {span_b * 1e3:.0f} ms) enlarges the per-shed bound "
-          f"to (0.816 + {T_REC_ST * 1e3:.0f} ms recovery + {span_b * 1e3:.0f} ms) × P_LED = **{du8_shed * 1e3:.2f} mJ** "
-          "(was 98.84). SHED is a latch held ≥ 0.211 s (FW-DU8-GAP), so every shed is seen by a poll.")
+    print(f"   - **DU8 ledger of shed j** if SHED = 1 at either bounding snapshot. **Mixed spans at both boundaries** "
+          f"(SHED 0 → 1 and 1 → 0) are charged in full here (rev 6: the fall-side span, ≤ {span_b * 1e3:.0f} ms after the "
+          f"shed end with the {T_REC_ST * 1e3:.0f} ms recovery inside it, is now bounded too), so the per-shed bound is "
+          f"(0.816 + 2 × {span_b * 1e3:.0f} ms) × P_LED = **{du8_shed * 1e3:.2f} mJ** (rev 5 {du8_shed5 * 1e3:.2f}, "
+          "rev 4 98.84). SHED is a latch held ≥ 0.211 s (FW-DU8-GAP), so every shed is seen by a poll.")
     print(f"   - **BL-OFF** if BL_EN is low at both snapshots and the span has no BL_EN edge (no LED, no draw).")
     print(f"   - **LEGAL-RF ledger (rev 5, capped)**: a span that overlaps a scheduled DU3/DU9 radio block or an S31-paced "
           f"frame, each extended by T_REC_RF {T_REC_RF * 1e3:.0f} ms [E], is charged in full to a per-session RF ledger "
@@ -1165,7 +1297,8 @@ def main():
           f"T_PW max {T_PW[2] * 1e3:.0f} + LED off {T_LED_OFF * 1e3:.0f} + poll watchdog {POLL_WD * 1e3:.0f} = "
           f"**{T_RST_CHG * 1e3:.0f} ms** (U132 forces the latch, and Q99 drops CTRL, ≤ T_PW max after the last STAT_LD "
           f"edge, whatever the reset class). The first {N_RST_SESS} per DU1 session go to the RST ledger, later ones to "
-          "STARVE. An RTC CRC failure in DU1 sets the STARVE ledger to the cap (fail-dark; reported as display_fault "
+          "STARVE. **A poll after a gap > T_GAP_CNT 20 ms without a reset (a resumed task) is charged the same way** "
+          "(rev 6). An RTC CRC failure in DU1 sets the STARVE ledger to the cap (fail-dark; reported as display_fault "
           "branch_not_ready, UX nit 1).")
     print("   - **STARVE** otherwise, including spill from the RF and RST ledgers.")
     print(f"4. **Cap.** STARVE ≥ {STARVE_CAP * 1e3:.0f} ms → BL_EN low at that poll, display locks (cause starve).")
@@ -1173,26 +1306,41 @@ def main():
           "warm reset; only a new DU1 session (screen asleep, then a new crossing) starts them at zero (UX to confirm "
           "the user-visible consequence: a second starve lock in the same session stays locked until the screen "
           "sleeps).\n")
-    print(f"**IL5 rev 5** (discrete, time-ordered model of U131, the serialised polls and the ledgers; polls 10 ms with "
+    print(f"**IL5 rev 6** (discrete, time-ordered model of U131, the serialised polls and the ledgers; polls 10 ms with "
           f"every third 15 ms; clear completion 0.5 / 6 / 12 ms): {il5['cases']} cases, **{il5['lost']} with ledgers < "
-          "true draw at any snapshot**, max poll gap "
+          f"true draw at any snapshot**, **{il5['viol']} with the true draw above the DU6 term**, max poll gap "
           f"{il5['gap'] * 1e3:.1f} ms.\n")
-    print("| Family | Cases | Locks | Worst true draw at the lock / end | Bound | Notes |\n|---|---|---|---|---|---|")
+    print("| Family | Cases | Locks | Worst true draw at the lock / end | Bound | Over bound | Notes |\n|---|---|---|---|---|---|---|")
     for fam_, d in il5["fam"].items():
         bnd = "—" if d["bound"] is None else f"{d['bound'] * 1e3:.0f} ms"
         lk = "no lock" if d["locks"] == 0 else f"{d['locks']} of {d['n']} lock"
-        print(f"| {fam_} | {d['n']} | {d['locks']} | {d['true'] * 1e3:.1f} ms | {bnd} | {d['note']}; {lk} |")
+        print(f"| {fam_} | {d['n']} | {d['locks']} | {d['true'] * 1e3:.1f} ms | {bnd} | {d['viol']} | {d['note']}; {lk} |")
+    print(f"\n**Bound check (rev 6):** {il5['viol']} cases with the true draw above the family's DU6 term.\n")
     print("\n| Ledger | Per-session bound | Energy |\n|---|---|---|")
-    print(f"| DU8 (worst allocation: max(7 sheds, hang 0.2223 J + 5 sheds)) | {du8_shed * 1e3:.2f} mJ per shed | **{alloc:.4f} J** (rev 4 {alloc_old:.4f}) |")
-    print(f"| STARVE | {STARVE_CAP * 1e3:.0f} + {span_b * 1e3:.0f} + {T_LED_OFF * 1e3:.0f} ms | {e_starve * 1e3:.2f} mJ |")
+    print(f"| DU8 (rev 6: 7 sheds; the hang is an RST charge, see below) | {du8_shed * 1e3:.2f} mJ per shed | **{alloc:.4f} J** (rev 5 {max(7 * du8_shed5, 0.2223 + 5 * du8_shed5):.4f}, rev 4 {alloc_old:.4f}) |")
+    print(f"| STARVE (rev 6: cap + the largest single increment, a spilled reset charge {T_RST_CHG * 1e3:.0f} ms) | {STARVE_CAP * 1e3:.0f} + {max(span_b + T_LED_OFF, T_RST_CHG) * 1e3:.0f} ms = {t_starve * 1e3:.0f} ms | {e_starve * 1e3:.2f} mJ |")
     print(f"| LEGAL-RF | {RF_CAP * 1e3:.0f} ms | {e_rf * 1e3:.2f} mJ |")
     print(f"| RST | {N_RST_SESS} × {T_RST_CHG * 1e3:.0f} ms | {e_rst * 1e3:.2f} mJ |")
     print(f"| **Total vs 0.779 J** | | **{(alloc + e_starve + e_rf + e_rst):.4f} J, margin {margin * 1e3:+.1f} mJ** |")
-    print(f"\nWorst-case sheds covered with the O2 ledgers at their caps: {n_w} (DU6 premise 7). Hang: ≤ {n_opp} enable "
-          f"opportunities (§3, stress spacing) inside the hang allowance 0.2223 J = P_LED × {WDO_MAX} s, which already "
-          "assumes the LED on for the whole hang, so the enable count does not enter; with U132 the LED is off ≤ "
-          f"{(T_PW[2] + T_LED_OFF) * 1e3:.0f} ms after the last poll anyway. Firmware alive: ≤ 4 READY trips per lock "
-          "episode (then retry_limit); each re-enable is BL-OFF until READY + VBR_OK, residue STARVE.\n")
+    print(f"\nWorst-case sheds covered with the O2 ledgers at their caps: {n_w} (DU6 premise 7).\n")
+    print(f"**Hang (rev 6).** Rev 5 kept the hang allowance 0.2223 J = P_LED × {WDO_MAX} s (LED on for the whole hang). "
+          "Rev 6 replaces it with the RST charge, because a hang can no longer draw unledgered for more than "
+          f"T_RST_CHG {T_RST_CHG * 1e3:.0f} ms: (a) **FW-POLL-LEDGER**: STAT_LD is pulsed only by the ledger task, after "
+          "it has processed the previous snapshot (ledger update, lock decision, BL_EN write); no ISR, timer or DMA "
+          "drives it. So while polls run, the ledger runs and charges every span. (b) If polls stop, U132 forces the "
+          f"latch ≤ T_PW max {T_PW[2] * 1e3:.0f} ms after the last poll and the LED is off ≤ {T_RST_CHG * 1e3:.0f} ms after "
+          "the last snapshot; (c) with the **clocked clear (U133, rev 6)** the latch can only clear at a poll edge, so "
+          "a stopped-poll hang gets no re-enable at all. The hang ends in a WDO reset (or a resumed task after a gap "
+          f"> T_GAP_CNT); the first poll charges T_RST_CHG to the RST ledger (or STARVE once 2 are used). Enable "
+          f"opportunities with polls running stay ≤ {n_opp} (P-OC4 (vi)), each one ledgered.\n")
+    print("| Reserve option | DU8 allocation | STARVE | Total | Margin vs 0.779 J |\n|---|---|---|---|---|")
+    print(f"| **Rev 6 (recommended): hang as RST charge, reset spill budgeted in STARVE, no reset cap** | {alloc:.4f} J | {t_starve * 1e3:.0f} ms | {alloc + e_starve + e_rf + e_rst:.4f} J | **{margin * 1e3:+.1f} mJ** |")
+    print(f"| Rev 6 + a per-session reset cap (lock after the 2nd abnormal warm reset; user-facing change) | {alloc:.4f} J | {t_starve_cap * 1e3:.0f} ms | {alloc + t_starve_cap * P_LED + e_rf + e_rst:.4f} J | {margin_cap * 1e3:+.1f} mJ |")
+    print(f"| Rev 5 hang allowance kept, no reset cap | {alloc_r5h:.4f} J | {t_starve * 1e3:.0f} ms | {alloc_r5h + e_starve + e_rf + e_rst:.4f} J | {margin_r5h * 1e3:+.1f} mJ |")
+    print(f"| Rev 5 hang allowance kept, reset cap | {alloc_r5h:.4f} J | {t_starve_cap * 1e3:.0f} ms | {alloc_r5h + t_starve_cap * P_LED + e_rf + e_rst:.4f} J | {margin_r5h_cap * 1e3:+.1f} mJ |")
+    print("\nA reset cap alone cannot close the reserve while the hang allowance stays; the hang credit alone does. "
+          "Firmware alive: ≤ 4 READY trips per lock episode (then retry_limit); each re-enable is BL-OFF until READY + "
+          "VBR_OK, residue STARVE.\n")
     print(f"**Flags.** (i) Legal in-window store draw: rev 3 noted that legal DU3 patterns in DU1 can take V_BR to "
           f"2.81–3.11 V. If P-QB4 shows that in steady DU1, the RF ledger fills after ≈ {RF_CAP / span_b:.0f}–"
           f"{RF_CAP / POLL:.0f} windows and the display starve-locks; it also means the existing DU3/DU6 allocation has "
@@ -1206,7 +1354,10 @@ def main():
     S["OCP-DU6-RF-MJ"] = f"{e_rf * 1e3:.2f}"
     S["OCP-DU6-RST-MJ"] = f"{e_rst * 1e3:.2f}"
     S["OCP-DU6-SHEDS"] = f"{n_w}"
-    S["OCP-IL5"] = f"{il5['cases']} cases, {il5['lost']} lost, gap ≤ {il5['gap'] * 1e3:.1f} ms"
+    S["OCP-IL5"] = f"{il5['cases']} cases, {il5['lost']} lost, {il5['viol']} over bound, gap ≤ {il5['gap'] * 1e3:.1f} ms"
+    S["OCP-DU6-MARGIN-CAP"] = f"{margin_cap * 1e3:+.1f}"
+    S["OCP-DU6-MARGIN-R5H"] = f"{margin_r5h * 1e3:+.1f} / {margin_r5h_cap * 1e3:+.1f}"
+    S["OCP-DU6-STARVE-MS"] = f"{t_starve * 1e3:.0f}"
     S["OCP-NHW"] = f"{n_opp}"
     # ---- 10 R96 drop
     print("## 10. R96 drop against the downstream rail\n")
@@ -1326,15 +1477,17 @@ def il5_r5():
     F1 single pulses and trains (rev 4 set); F2 mixed SHED spans (draw from d_pre before the SHED rise through the
     shed and the post-clear recovery); F3 recurring droops inside legal radio windows (run to the lock); F4 warm resets
     (1 to 3 per session) with and without a continuous draw before the reset."""
-    fam = {}; cases = lost = 0; gap = 0
+    fam = {}; cases = lost = viol = 0; gap = 0
     def rec(name, r, bound, note, true_override=None):
-        nonlocal cases, lost, gap
-        d = fam.setdefault(name, dict(n=0, locks=0, true=0.0, bound=bound, note=note))
+        nonlocal cases, lost, gap, viol
+        d = fam.setdefault(name, dict(n=0, locks=0, true=0.0, bound=bound, note=note, viol=0))
         d["n"] += 1; cases += 1
         lost += r["lost"]; gap = max(gap, r["gap"])
         if r["lock"]: d["locks"] += 1
         tv = (true_override if true_override is not None else r["true"]) / 1e6
         d["true"] = max(d["true"], tv)
+        if bound is not None and tv > bound + 1e-9:            # rev 6: true draw must stay within the DU6 term
+            d["viol"] += 1; viol += 1
     span_b = POLL_WD + T_CLR_MAX
     for tc in (500, 6000, int(T_CLR_MAX * 1e6)):
         # F1
@@ -1347,18 +1500,19 @@ def il5_r5():
                     r = _il5_run(draws, [], [], [], tc, (ph + w + 100_000) if per is None else 4_000_000)
                     rec("F1 single pulses" if per is None else "F1 pulse trains", r, STARVE_CAP + span_b + T_LED_OFF,
                         "unexplained draw; locks at the cap")
-        # F2 mixed SHED spans
+        # F2 mixed SHED spans, both boundaries (rev 6): draw from d_pre before the SHED rise to d_post after the fall
         for d_pre in (1000, 5000, 14000, 26000):
-            for dsh in (211_000, 373_000, 816_000):
-                for ph in range(0, 30000, 2000):
-                    tsh = 100_000 + ph
-                    draws = [(tsh - d_pre, tsh + dsh + int(T_REC_ST * 1e6))]
-                    r = _il5_run(draws, [(tsh, tsh + dsh)], [], [], tc, tsh + dsh + 200_000)
-                    du8 = max(r["led"]["du8"].values()) if r["led"]["du8"] else 0
-                    assert du8 <= (dsh + T_REC_ST * 1e6 + span_b * 1e6) + 1, (du8, dsh)
-                    rec(f"F2 mixed SHED spans, pre-shed draw {d_pre / 1000:g} ms (column: STARVE share)", r, None,
-                        "DU8 ledger ≤ D_shed + 2 + 27 ms asserted in every case; pre-shed draw before the span that "
-                        "SHED bounds is STARVE", true_override=r["led"]["starve"])
+            for d_post in (int(T_REC_ST * 1e6), 12000, 26000):
+                for dsh in (211_000, 373_000, 816_000):
+                    for ph in range(0, 30000, 1000):
+                        tsh = 100_000 + ph
+                        draws = [(tsh - d_pre, tsh + dsh + d_post)]
+                        r = _il5_run(draws, [(tsh, tsh + dsh)], [], [], tc, tsh + dsh + 200_000)
+                        du8 = max(r["led"]["du8"].values()) if r["led"]["du8"] else 0
+                        assert du8 <= (dsh + 2 * span_b * 1e6) + 1, (du8, dsh, d_pre, d_post, ph, tc)
+                        rec(f"F2 mixed SHED spans, pre-shed draw {d_pre / 1000:g} ms (column: STARVE share)", r, None,
+                            "DU8 ledger ≤ D_shed + 2 × 27 ms asserted in every case (post-shed draw 2 / 12 / 26 ms); "
+                            "draw outside the spans that SHED bounds is STARVE", true_override=r["led"]["starve"])
         # F3 recurring in-window droops (2 x 5 ms blocks at 50 ms per 200 ms; DU9 1 x 5 ms per 400 ms)
         for pat in ((0, 50_000, 200_000, 5000), (0, None, 400_000, 5000), (0, 95_000, 200_000, 6000)):
             a0, a1, prd, bl = pat
@@ -1375,7 +1529,8 @@ def il5_r5():
                     r = _il5_run(draws, [], rfw, [], tc, 60 * prd)
                     rec("F3 recurring droops in legal radio windows (to the lock)", r,
                         RF_CAP + STARVE_CAP + span_b + T_LED_OFF, "RF ledger fills, then STARVE locks")
-        # F4 warm resets
+        # F4 warm resets; rev 6 bound = the RST ledger + STARVE cap + the largest increment (a spilled reset charge)
+        b4 = N_RST_SESS * T_RST_CHG + STARVE_CAP + max(span_b + T_LED_OFF, T_RST_CHG)
         for nres in (1, 2, 3):
             for pre in (False, True):
                 for ph in range(0, 30000, 2500):
@@ -1385,18 +1540,66 @@ def il5_r5():
                         for tr in rs:
                             draws.append((tr - 40_000, tr + 300_000))
                     r = _il5_run(draws, [], [], rs, tc, rs[-1] + 600_000)
-                    rec(f"F4 warm resets ({nres} per session{', draw before each' if pre else ''})", r,
-                        N_RST_SESS * T_RST_CHG + STARVE_CAP + span_b,
+                    rec(f"F4 warm resets ({nres} per session{', draw before each' if pre else ''})", r, b4,
                         ("RST ledger full: the third reset charges STARVE" if nres > N_RST_SESS else
                          "reset charge inside the RST ledger") + ("; the 40 ms pre-reset draw is STARVE" if pre else ""))
-    return dict(cases=cases, lost=lost, gap=gap / 1e6, fam=fam)
+        # F4b the parts-review probe (#8 7685933074): two no-draw resets, then pre-draw before the third
+        for dpre in (10_000, 30_000, 44_750, 49_000, 60_000):
+            for ph in range(0, 30000, 500):
+                rs = [200_000 + ph + k * 700_000 for k in range(3)]
+                draws = [(rs[2] - dpre, rs[2] + 300_000)]
+                r = _il5_run(draws, [], [], rs, tc, rs[-1] + 600_000)
+                rec("F4b two no-draw resets, then pre-draw 10–60 ms before the third (reviewer probe 44.75 ms)", r,
+                    b4, "third reset charge spills to STARVE; pre-draw spans are STARVE")
+    return dict(cases=cases, lost=lost, gap=gap / 1e6, fam=fam, viol=viol)
 
-def _frames_r5(psi, psi2, t_en=1.5, t_end=2.6):
+def il9_reset_at_clear(rom_edges=()):
+    """IL9 rev 6 logic model (parts #8 7685933074 finding 2): a no-WDO warm reset asserted at t = 0 while the display is
+    ARMING (UI_ALLOW = 1 and PANEL_RST retained high, SHED clear, the off timer running: OFF = 1). Enumerates the last
+    STAT_LD falling edge before the reset (-ph), the pad behaviour (retained, or released to the 10 k pull-up: a rising
+    edge only), U132 t_w, the T_UP crossing u, and TRIP (none, or released at r). The app writes UI_ALLOW = 0 and
+    PANEL_RST = 0 before its first poll (FORCE high from t_app). rom_edges: hypothetical STAT_LD falling edges during
+    ROM/bootloader (sensitivity: these retrigger U132 and clock U124).
+    rev 5 = level clear CLR_N = not(T_UP and PRE_N); rev 6 = clocked clear (U124 CLK = STAT_LD falling edge via U133,
+    D = NOR(OC_OK, T_UP), PRE_N async). Returns per architecture: runs, fresh enables at t > 0, worst EN-high end."""
+    out = {}
+    t_app = 0.300                                                        # app UI_ALLOW = 0 / PANEL_RST = 0 write (slow boot)
+    for arch in ("rev5", "rev6"):
+        runs = fresh = 0; f_end = 0.0; ex = None
+        for ph in (0.0, 0.0005, 0.001, 0.002, 0.005, 0.010, 0.0145):
+            for pad in ("retained", "released"):                         # released: a rising edge only, no trigger
+                for tw in T_PW:
+                    pa_end = -ph + tw                                    # U132 Q falls t_w after its last falling edge
+                    for x in sorted(rom_edges):
+                        if x <= pa_end:
+                            pa_end = max(pa_end, x + tw)                 # sensitivity: a ROM edge would retrigger U132
+                    off_at = min(pa_end, t_app)                          # FORCE from here on (monotone), PRE_N low
+                    f_end = max(f_end, off_at)
+                    for ui in range(-40, 121):
+                        u = ui * 0.0005                                  # T_UP crossing, -20 ... +60 ms
+                        for r in (None, -0.005, 0.002, 0.010, 0.020):
+                            runs += 1
+                            r_ = -1.0 if r is None else r
+                            if arch == "rev5":                           # level clear: first instant with T_UP, no PRE
+                                t_clr = max(-ph, u, r_)
+                            else:                                        # clocked: only at STAT_LD falling edges
+                                t_clr = next((tk for tk in [-ph] + sorted(rom_edges) if tk >= u and tk >= r_), None)
+                            if t_clr is None or t_clr >= off_at:
+                                continue
+                            if t_clr > 0.0:
+                                fresh += 1
+                                if ex is None or t_clr > ex[-1]:
+                                    ex = (ph, pad, tw, u, r, t_clr)
+        out[arch] = dict(runs=runs, fresh=fresh, f_end=f_end, ex=ex)
+    return out
+
+def _frames_r5(psi, psi2, t_en=1.5, t_end=2.6, t_boot=None):
     """Rev 5 reachable island loads around a U90 enable at t_en: EN fell at t_fall = t_en - (T_DU8_GAP - T_D) (the
     shortest legal low time); frames at psi + k s before it are cut at t_fall + T_OFF_HW (U117 clears, island off);
     at t_en the island boots (C_ISL charge in 1 ms + T_BOOT_RUN at I_MCU_RUN); FW-RADAR-BOOT-QUIET puts the first
     frame at t_en + T_BQ_MIN + psi2, then 1 Hz. Returns (start, end, W) segments."""
     t_fall = t_en - (T_DU8_GAP - T_D)
+    tb = t_en if t_boot is None else t_boot
     z0 = t_fall + CR.T_OFF_HW
     seg = []
     k = -3
@@ -1405,9 +1608,9 @@ def _frames_r5(psi, psi2, t_en=1.5, t_end=2.6):
         if f0 + T_FR > 0.8:
             seg.append((f0, min(f0 + T_FR, z0), P_RAD_PK))
         k += 1
-    seg.append((t_en, t_en + 0.001, C_ISL * CR.V_ISL * CR.V_IN / 0.001))
-    seg.append((t_en, t_en + T_BOOT_RUN, CR.mw(CR.I_MCU_RUN)))
-    f0 = t_en + T_BQ_MIN + psi2
+    seg.append((tb, tb + 0.001, C_ISL * CR.V_ISL * CR.V_IN / 0.001))
+    seg.append((tb, tb + T_BOOT_RUN, CR.mw(CR.I_MCU_RUN)))
+    f0 = tb + T_BQ_MIN + psi2
     while f0 < t_end:
         seg.append((f0, f0 + T_FR, P_RAD_PK))
         f0 += FR_PERIOD
@@ -1434,6 +1637,17 @@ def _d_env(a):
             extra.append((f0, f0 + T_FR, P_RAD_PK)); f0 += FR_PERIOD
     r = RW.sim(v, s, RW.RS * rm, RW.C0 * cm, RW.bursts(base, peak, 0.2, 0.010, off, tuple(extra)), T=2.6)
     return (kind, v, s, cm, rm, ph, dl, psi, psi2, r["va"])
+
+def _d_env6(a):
+    """State D rev 6: enable at 1.5 + e (AC phase), 21 dBm bursts starting tau after the enable, island POR at
+    enable + b (boot load and boot quiet from the POR), pre-fall frames at psi + k s cut at the EN fall + T_OFF_HW."""
+    v, s, cm, rm, e, tau, b, psi, psi2 = a
+    t_en = 1.5 + e
+    base = max(P_CAP, REST_RX); peak = max(P_CAP, REST_RX - RX + TXB)
+    extra = [(t_en, t_en + 0.003, P_OS_NEW)] + _frames_r5(psi, psi2, t_en=t_en, t_boot=t_en + b)
+    r = RW.sim(v, s, RW.RS * rm, RW.C0 * cm, RW.bursts(base, peak, 0.2, 0.010, t_en + tau, tuple(extra)), T=2.6)
+    return (v, s, cm, rm, e, tau, b, psi, psi2, r["va"])
+
 
 _PSI = None
 
@@ -1487,7 +1701,7 @@ NEW = [  # line, ref, mpn, mfr, block, package, p10, src10, p100, src100, varian
     ("OC6", "C97", "CL21B106KOQNNNE", "Samsung", "O2 C_T 10 uF X7R", "0805", 0.0399, "jlc", 0.0313, "jlc", "e", 2),
     ("OC7", "R97,R98", "RT0603BRD07 (E96 0.1 %)", "Yageo", "O2 divider 715 k / 523 k 0.1 %", "0603", 0.0389, "jlc", 0.0389, "jlc", "e", 4),
     ("OC8", "U128", "SN74LVC1G02DBVR", "TI", "O2 level set: PRE_N = NOR(TRIP, FORCE)", "SOT-23-5", 0.06, "est", 0.05, "est", "e", 5),
-    ("OC9", "U125", "SN74LVC1G00DBVR", "TI", "O2 clear: CLR_N = NAND(T_UP, PRE_N)", "SOT-23-5", 0.06, "est", 0.05, "est", "e", 5),
+    ("OC9", "U125", "SN74LVC1G02DBVR", "TI", "O2 clocked clear: U124 D = NOR(OC_OK, T_UP) (rev 6; was 1G00 NAND on CLR_N)", "SOT-23-5", 0.06, "est", 0.05, "est", "e", 5),
     ("OC10", "MISC32", "R_T 453k 1 %, R_D 10R, 10k + 47k BL_PERMIT, 4.7k UI_ALLOW pull-down (fail-safe locked), "
      "10k STARVE_CLR pull-up, 100k ENABLE pull-down, 100k T_UP pull-up [if open-drain], 330k 1 % U132 R_ext, 10 x 100 nF "
      "decap; PANEL_RST pull-down 10k -> 4.7k is a value change", "various",
@@ -1498,6 +1712,8 @@ NEW = [  # line, ref, mpn, mfr, block, package, p10, src10, p100, src100, varian
     ("OC13", "U132", "SN74LVC1G123DCUR", "TI", "Poll one-shot: A_N = STAT_LD, B = V_SYS, CLR_N = UI_ALLOW, Q = POLL_ALLOW (rev 5)",
      "VSSOP-8", 0.15, "est", 0.10, "est", "e", 8),
     ("OC14", "C98", "GRM31C5C1H104JA01L", "Murata", "U132 C_ext 100 nF C0G 5 %", "1206", 0.2069, "jlc", 0.1552, "jlc", "e", 2),
+    ("OC15", "U133", "SN74LVC1G14DBVR", "TI", "U124 CLK = NOT(STAT_LD): clear only at a poll strobe (rev 6)", "SOT-23-5",
+     0.06, "est", 0.05, "est", "e", 5),
 ]
 # U124 OC latch + U131 VBR_LOW_SEEN (1G74); U130 CTRL gate (1G08); U121 BRANCH_ON' AND3 (1G11); U129 Q97 gate OR (1G32);
 # U123 byte-2 165

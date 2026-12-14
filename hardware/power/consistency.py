@@ -881,7 +881,7 @@ def run_checks(T):
             if "dropped" not in m.group(0)]
     check("6s CR-3 radar-only scope (no PIR fallback), two-output rule, Stefan's clarification, L5 off, DU6 nominal 0 J, "
           "no front-only claim before P-RAD2", not miss and not live, f"missing {miss}; live PIR fallback {live}")
-    # 6v. H-VA-FAULT O2 plan rev 5 (plan only, not applied)
+    # 6v. H-VA-FAULT O2 plan rev 6 (plan only, not applied)
     P = "\n".join(T["ocplan"])
     O = "\n".join(T["ocp"])
     S1 = "\n".join(section(T["ocplan"], r"^## 1\. ", r"^## "))
@@ -889,16 +889,22 @@ def run_checks(T):
     need = {"OCP-TRIP-MA": "**562 / 592 / 623 mA**", "OCP-TAU-MS": "**28.7 / 30.2 / 31.7 ms**",
             "OCP-NORM-PK-MA": "**526.2 mA**", "OCP-NORM-MARGIN": "**+6.8 %**", "OCP-VA-1S": "**5.084 VA**",
             "OCP-FS-FAULT-VA": "**16.67 VA**", "OCP-D-VA": "Wi-Fi δ sweep **3.2337 VA**", "OCP-REP-O2": "**0.474 W**",
-            "OCP-REP-PRE": "**0.974 W**", "OCP-DU6-MJ": "STARVE 9.42", "OCP-R96-MV": "**≤ 23.9 mV**",
+            "OCP-REP-PRE": "**0.974 W**", "OCP-DU6-MJ": "STARVE 50 + 61 ms = **13.41 mJ**", "OCP-R96-MV": "**≤ 23.9 mV**",
             "OCP-VSYS-MIN": "**3.176 V**", "OCP-FS-NORM-VA": "**15.84 VA**",
-            "OCP-IL3-VA": "**3.664 VA**", "OCP-D-ENV-VA": "**3.2395 VA**", "OCP-DU6-MARGIN": "margin **+9.9 mJ**",
-            "OCP-DU6-RF-MJ": "LEGAL-RF 12.08", "OCP-DU6-RST-MJ": "RST 14.74 mJ", "OCP-DU8-SHED-MJ": "DU8 per shed 102.10 mJ",
-            "OCP-DU6-ALLOC": "allocation 0.7328 J", "OCP-NOPP": "enable opportunities before WDO **5**",
+            "OCP-IL3-VA": "**3.664 VA**", "OCP-D-ENV-VA": "fixed enable phase 3.2395", "OCP-DU6-MARGIN": "margin **+2.9 mJ**",
+            "OCP-DU6-RF-MJ": "LEGAL-RF 12.08", "OCP-DU6-RST-MJ": "RST 14.74 mJ", "OCP-DU8-SHED-MJ": "DU8 per shed **105.12 mJ**",
+            "OCP-DU6-ALLOC": "allocation **0.7359 J**", "OCP-D6-WORST": "worst **3.24437 VA**",
+            "OCP-D6-BOUND-VA": "sampling bound **3.2461 VA**", "OCP-D6-MARGIN-MVA": "margin **3.9 mVA**",
+            "OCP-DU6-MARGIN-CAP": "a cap would give +6.9 mJ", "OCP-IL9-R6-FRESH": "IL9 reset-at-clear 0 of 33810",
+            "OCP-IL9-R5-FRESH": "rev 5 16836", "OCP-IL9-RADAR-MS": "radar off **≤ 49 ms**",
+            "OCP-TARM-NEED": "(≥ 1.297 s incl. one poll to the clocked clear", "OCP-NOPP": "enable opportunities before WDO **5**",
             "OCP-FS-NORMFR-VA": "**15.91 / 3.203 VA**", "OCP-TARM": "T_ARM **1.30 s**",
             "OCP-FCLR": "a force at the clear 0.246 s (0.19 ms pulse",
             "OCP-VA-LATE": "late set 10 ms ≤ 4.904 VA"}
     need_digits = {"OCP-VA-LATE": ["4.904"], "OCP-FCLR": ["0.246", "0.19"], "OCP-D-VA": ["3.234"], "OCP-IL3-VA": ["3.664"],
-                   "OCP-NOPP": ["5 (1 initial + 4 retries"], "OCP-DU8-SHED-MJ": ["102.10"]}
+                   "OCP-NOPP": ["5 (1 initial + 4 retries"], "OCP-DU8-SHED-MJ": ["105.12"],
+                   "OCP-D6-WORST": ["3.24437"], "OCP-IL9-R6-FRESH": ["0 of 33810"], "OCP-IL9-R5-FRESH": ["16836"],
+                   "OCP-IL9-RADAR-MS": ["49"], "OCP-DU6-MARGIN-CAP": ["+6.9"], "OCP-DU6-MJ": ["13.41"]}
     bad = []
     if "| No frames (Wi-Fi δ sweep) | 3.2337 |" not in O:
         bad.append("state D no-frame 3.2337 not in out §6")
@@ -912,8 +918,14 @@ def run_checks(T):
         if float(kvo.get("OCP-VA-1S", "9")) > 5.1 or float(kvo.get("OCP-DU6-MARGIN", "-1")) <= 0:
             bad.append("single fault ≤ 5.1 and DU6 margin > 0")
         il5 = kvo.get("OCP-IL5", "")
-        if not re.search(r"\b0 lost\b", il5):
-            bad.append(f"IL5 lost: {il5!r}")
+        if not re.search(r"\b0 lost\b", il5) or not re.search(r"\b0 over bound\b", il5):
+            bad.append(f"IL5 lost or over bound: {il5!r}")
+        if float(kvo.get("OCP-D6-BOUND-VA", "9")) > 3.25 or float(kvo.get("OCP-D6-WORST", "9 ").split()[0]) > 3.25:
+            bad.append("state D rev 6 sweep bound > 3.25")
+        if not kvo.get("OCP-IL9-R6-FRESH", "").startswith("0 of "):
+            bad.append(f"IL9 rev 6 fresh enables: {kvo.get('OCP-IL9-R6-FRESH')!r}")
+        if float(kvo.get("OCP-TARM-NEED", "9")) > 1.30:
+            bad.append("T_ARM need > 1.30 s")
     except ValueError:
         bad.append("state D / VA keys not numeric")
     for k, s in need.items():
@@ -924,7 +936,7 @@ def run_checks(T):
     if "**0.462–1.199 s**" not in S1 or "| T_off min | **0.462 s**" not in O or "| T_off max | **1.199 s**" not in O:
         bad.append("T_off")
     cost = kvo.get("OCP-COST", "")
-    pc = "**+54.46 / +27.23 / +10.98 / +6.05**"
+    pc = "**+57.62 / +28.81 / +11.35 / +6.14**"
     if pc not in S1 or [x for x in re.findall(r"[+-][0-9.]+", cost)] != re.findall(r"[+-][0-9.]+", pc):
         bad.append(f"cost out {cost!r} vs plan {pc!r}")
     if kvo.get("OCP-G-WORSE") != "0" or "no worse than baseline (0 rows)" not in S1 \
@@ -933,28 +945,35 @@ def run_checks(T):
         bad.append("state G / heating path")
     if not re.search(r"I_OS \*\*360 / 406 / 459 mA\*\*", P) or "360 / 406 / 459" not in kvo.get("OCP-RILIM", ""):
         bad.append("RILIM")
-    check("6v H-VA-FAULT O2 plan rev 5 numbers equal va_fault_plan.out.md (trip, τ, normal peak/margin, closed-loop VA "
+    check("6v H-VA-FAULT O2 plan rev 6 numbers equal va_fault_plan.out.md (trip, τ, normal peak/margin, closed-loop VA "
           "from 1 s (extremal 5.084), late set and double fault, first second, live normal and with frames, IL3, D no-frame and "
           "with causality + boot quiet (forbidden and in-zone counterexample > 3.25, legal ≤ 3.25), replica, DU6 ledgers and "
-          "margin, IL5 0 lost, enable opportunities 5, R96/V_SYS, T_off and T_ARM, force at the clear, cost, G vs baseline "
+          "margin (rev 6 budget, cap option), IL5 0 lost and 0 over bound, state D rev 6 enable-phase sweep bound ≤ 3.25, IL9 reset-at-clear 0 fresh enables (rev 5 16836), radar off 49 ms, T_ARM need ≤ 1.30, enable opportunities 5, R96/V_SYS, T_off and T_ARM, force at the clear, cost, G vs baseline "
           "through unlock by phase, RILIM)", not bad, "; ".join(bad))
-    st = ["**Status: plan — not applied; awaiting parts review of rev 5.**", "| New S31 pins | **none**", "**0 new gates**",
+    st = ["**Status: plan — not applied; awaiting parts review of rev 6.**", "| New S31 pins | **none**", "**0 new gates**",
           "**zero line-VA credit**", "**Q-R18 (lead): ruled**", "**Q-R19 (lead): ruled**", "**Fail-safe power-up default = locked.**", "Lead rulings on the two conflicts", "#### 2.6.2 FW-UI-LOCK rev 5 state machine",
-          "#### 2.6.4 FW-UI-STARVE rev 5 (rev 4 parts finding 3, UX item 3; rev 5 parts finding 3)",
-          "#### 2.6.3 Reset classes (rev 4 parts finding 2; rev 5 parts finding 2)",
+          "#### 2.6.4 FW-UI-STARVE rev 6 (rev 4 parts finding 3, UX item 3; rev 5 and rev 6 parts finding 3)",
+          "#### 2.6.3 Reset classes (rev 4 parts finding 2; rev 5 parts finding 2; rev 6 parts finding 2)",
+          "D       = ¬(OC_OK ∨ T_UP)", "CLK     = ¬STAT_LD", "CLR̅ = V_SYS (tied high, rev 6)", "| U133 | **SN74LVC1G14DBVR**",
+          "**FW-POLL-LEDGER**", "**0 re-enables** with the polls stopped (clocked clear)",
+          "no GPIO2 falling edge from reset assertion to the first app poll", "radar island off **≤ 49 ms**",
+          "### 0.1 Rev 6: parts review #8 7685933074", "**Cap or budget (lead question): budget.**",
+          "**F-R6-1**", "**F-R6-2 (lead)**", "**F-R6-3**", "**F-R6-4**", "**F-R6-5**", "**F-R6-6**", "**F-R6-7**",
+          "**User-facing FW-UI-LOCK behaviour is unchanged in rev 6.**", "IL5 (viii) stays a gate stop",
           "FORCE   = ¬(SUP_OK ∧ PANEL_RST_out ∧ POLL_ALLOW)", "POLL_ALLOW = U132 Q", "**No-nuisance analysis (UX item 3; rev 5 change in bold).**",
           "**FW-RADAR-BOOT-QUIET (companion, new).**", "**FW-DU8-GAP (S31, new).**",
-          "| RAD-VA6 state D with real frames and TX (rev 5, release-blocking) |",
+          "| RAD-VA6 state D with real frames and TX (rev 6, release-blocking) |", "**(rev 6) directed worst alignment:**",
+          "**(rev 6) paced DU1 ledger subtest:**",
           "first frame ≥ 235 ms after the EN rise (FW-RADAR-BOOT-QUIET)", "~~FW-RADAR-EN-HOLD~~ (rev 4) **withdrawn in rev 5**",
-          "| IL9 reset classes (rev 5: scored from reset assertion) |", "| U132 | **SN74LVC1G123DCUR**",
+          "| IL9 reset classes (rev 5: scored from reset assertion; rev 6: reset-at-clear cases) |", "| U132 | **SN74LVC1G123DCUR**",
           "PANEL_RST pull-down 10 k → **4.7 k** (value change, lead ruling)", "**≤ 5 enables**",
           "**Worst 5.084 VA, margin 16 mVA (F-R5-5).**", "**F-R5-1**", "**F-R5-2 (UX)**", "**F-R5-3 (lead + UX)**",
-          "**F-R5-4 (UX)**", "**F-R5-6**", "### 0.1 Rev 5: parts review #8 7684593122",
-          "### 0.2 Rev 5: UX review #8 7684333837 (APPROVED rev 4)", "| IL5 store draw (STARVE ledgers, rev 5) and re-enable cap |", "| IL10 lock FSM, counter and ARMING (UX) |", "**An off time ≥ 4.3 s guarantees a cold start**",
+          "**F-R5-4 (UX)**", "**F-R5-6**", "### 0.2 Rev 5: parts review #8 7684593122 (kept for the record)",
+          "### 0.3 Rev 5: UX review #8 7684333837 (APPROVED rev 4)", "| IL5 store draw (STARVE ledgers, rev 6) and re-enable cap |", "| IL10 lock FSM, counter and ARMING (UX) |", "**An off time ≥ 4.3 s guarantees a cold start**",
           "labelled exception to the ≤ 300 ms dark-touch", "| retry_limit | UI_BRANCH_FAULT (retry_limit) |",
           "- **Confirmed write (rev 4).**", "**0 starve locks**", "| IL3 S31 ordering error (forbidden radar state) |", "| P-OC3 no nuisance |",
           "| P-OC6 replica and heating path through unlock |", "| **IL7 I²C lock path** |", "| IL8 LED shutoff path |",
-          "**TPS61169 CTRL = BL_PWM ∧ BL_EN_out**", "PRE̅     = ¬(TRIP ∨ FORCE)", "CLR̅     = ¬(T_UP ∧ PRE̅)",
+          "**TPS61169 CTRL = BL_PWM ∧ BL_EN_out**", "PRE̅     = ¬(TRIP ∨ FORCE)",
           "**T_ARM 1.30 s**", "| STUCK_OFF | ARMING timeout; a poll-gap drop in READY (rev 5) | 0 | cause branch_not_ready; **not counted**",
           "**≤ 17 VA first second and ≤ 5.1 VA sliding 200 ms from 1 s** (single fault, Q-R18)", "**the branch is never\n  permitted**", "**F-R3-3**", "Q-FW-61/62", "**H-VA-FAULT stays open**", "P-CAP3-R is kept",
           "**Permit truth table (deterministic across reset, power-up and hang):**"]
@@ -968,7 +987,7 @@ def run_checks(T):
     rv3 = rv[0] if rv else ""
     rv_bad = (not rv3) or "or re-commands AWAKE only" in rv3 or "does **not** re-command AWAKE" not in rv3 \
         or "no stale ACK" not in rv3
-    check("6v O2 plan rev 5 status not applied, 0 new gates / no new S31 pin, zero VA credit, Q-R18/Q-R19, FW-UI-LOCK, "
+    check("6v O2 plan rev 6 status not applied, poll-clocked clear, F-R6 flags, 0 new gates / no new S31 pin, zero VA credit, Q-R18/Q-R19, FW-UI-LOCK, "
           "bench rows; contract and parts untouched; RAD-VA3 aligned (no AWAKE re-command)",
           not miss and not applied and not rv_bad, f"missing {miss}; applied early {applied[:3]}; RAD-VA3 {rv3[:80]!r}")    # 7. stale strings
     scopes = {"contract": T["contract"], "power": T["power"], "bench": T["bench"], "buffer": T["buffer"],
@@ -1147,11 +1166,20 @@ def main():
         ("O2 plan: trip max 653 mA (out says 623)", plant(T, "ocplan", "| Trip current", "**562 / 592 / 623 mA**", "**562 / 592 / 653 mA**")),
         ("O2 plan: interlock needs a new S31 pin", plant(T, "ocplan", "| Interlock |", "**0 new gates**", "one new gate")),
         ("O2 out: VA from 1 s 5.212", plant(T, "ocp", "- OCP-VA-1S:", "5.084", "5.212")),
-        ("O2 plan: qty-10 cost +5.36", plant(T, "ocplan", "| Cost Δ per unit", "+10.98", "+5.36")),
+        ("O2 plan: qty-10 cost +5.36", plant(T, "ocplan", "| Cost Δ per unit", "+11.35", "+5.36")),
         ("O2 plan r3: IL3 drops the 17 VA first-second limit", plant(T, "ocplan", "| IL3 S31 ordering error", "**≤ 17 VA first second and ≤ 5.1 VA", "**≤ 5.1 VA")),
         ("O2 plan r3: ARMING timeout counted as a trip", plant(T, "ocplan", "| STUCK_OFF | ARMING timeout;", "**not counted**", "counted")),
-        ("O2 plan r5: DU6 STARVE debit 8.70 mJ (out says 9.42)", plant(T, "ocplan", "| DU6 debit |", "STARVE 9.42", "STARVE 8.70")),
-        ("O2 plan r5: DU6 margin back to +53.1 mJ", plant(T, "ocplan", "| DU6 debit |", "margin **+9.9 mJ**", "margin **+53.1 mJ**")),
+        ("O2 plan r6: DU6 STARVE back to the rev 5 9.42 mJ (out says 13.41)", plant(T, "ocplan", "| DU6 debit |", "**13.41 mJ**", "**9.42 mJ**")),
+        ("O2 plan r6: DU6 margin back to +9.9 mJ", plant(T, "ocplan", "| DU6 debit |", "margin **+2.9 mJ**", "margin **+9.9 mJ**")),
+        ("O2 plan r6: level clear restored (CLR̅ = ¬(T_UP ∧ PRE̅))", plant(T, "ocplan", "D       = ¬(OC_OK ∨ T_UP)", "D       = ¬(OC_OK ∨ T_UP)", "CLR̅     = ¬(T_UP ∧ PRE̅)")),
+        ("O2 plan r6: P-OC4 polls-stopped back to ≤ 1", plant(T, "ocplan", "| P-OC4", "**0 re-enables** with the polls stopped", "**≤ 1** with the polls stopped")),
+        ("O2 plan r6: IL9 radar off back to 46 ms", plant(T, "ocplan", "| IL9 reset classes", "radar island off **≤ 49 ms**", "radar island off **≤ 46 ms**")),
+        ("O2 plan r6: U133 swapped to a plain 1G04", plant(T, "ocplan", "| U133 |", "**SN74LVC1G14DBVR**", "SN74LVC1G04DBVR")),
+        ("O2 out r6: IL9 rev 6 fresh enables 12", plant(T, "ocp", "- OCP-IL9-R6-FRESH:", "0 of", "12 of")),
+        ("O2 out r6: state D sweep bound 3.2512", plant(T, "ocp", "- OCP-D6-BOUND-VA:", "3.2461", "3.2512")),
+        ("O2 out r6: IL5 3 cases over the DU6 term", plant(T, "ocp", "- OCP-IL5:", "0 over bound", "3 over bound")),
+        ("O2 out r6: T_ARM need 1.312 s", plant(T, "ocp", "- OCP-TARM-NEED:", "1.297", "1.312")),
+        ("O2 plan r6: budget decision dropped", plant(T, "ocplan", "**Cap or budget (lead question): budget.**", "budget.**", "cap.**")),
         ("O2 plan r5: FORCE back on UI_ALLOW", plant(T, "ocplan", "FORCE   = ¬(SUP_OK", "POLL_ALLOW)", "UI_ALLOW)")),
         ("O2 out r5: enable opportunities back to 4", plant(T, "ocp", "- OCP-NOPP:", "5 (1 initial", "4 (1 initial")),
         ("O2 plan r5: PANEL_RST pull-down back to 10 k", plant(T, "ocplan", "| MISC32 |", "10 k → **4.7 k** (value change", "10 k (value change")),
@@ -1164,7 +1192,7 @@ def main():
         ("O2 plan r4: FORCE back on WDO", plant(T, "ocplan", "FORCE   = ¬(SUP_OK", "PANEL_RST_out", "WDO")),
         ("O2 plan r4: no-nuisance IL5 row dropped", plant(T, "ocplan", "| IL5 store draw", "**0 starve locks**", "few starve locks")),
         ("O2 out r3: G origins lost in the unlock trial", plant(T, "ocp", "- OCP-G-PHASE:", "P3 unlock trial 0", "P3 unlock trial 4")),
-        ("O2 plan r5: state D 3.2635 in the summary", plant(T, "ocplan", "| State D from 1 s", "**3.2395 VA**", "**3.2635 VA**")),
+        ("O2 plan r6: state D 3.2635 in the summary", plant(T, "ocplan", "| State D from 1 s", "**3.2461 VA**", "**3.2635 VA**")),
         ("O2 plan: G vs baseline 2 corners worse", plant(T, "ocp", "- OCP-G-WORSE:", "0", "2")),
         ("RAD-VA3: AWAKE re-command restored", plant(T, "bench90", "| RAD-VA3 ", "does **not** re-command AWAKE", "or re-commands AWAKE only")),
         ("O2 plan: UI_ALLOW applied early in the contract", plant(T, "contract", "| DU8 ", "Re-arm at minimum C", "Re-arm at minimum C, UI_ALLOW")),
