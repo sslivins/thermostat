@@ -236,7 +236,8 @@ def rev10_bom():
         rows.append(r)
     add = dict(add9)
     add["SN74LVC1G74DCUR"] = add9["SN74LVC1G74DCUR"] + 1      # U140 synchroniser stage
-    return rows, add, sum(dict(VS.J, SN74LVC1G17DBVR=5)[k] * v for k, v in add.items())
+    add["REF3125AIDBZR"] = 1                                   # U142 dedicated T2 reference (F3: U8 also sets U92 / U78 / ADC)
+    return rows, add, sum(dict(VS.J, SN74LVC1G17DBVR=5, REF3125AIDBZR=3)[k] * v for k, v in add.items())
 
 
 # ================================================================ main
@@ -247,7 +248,8 @@ def sec_T():
     print(f"U118 INA190A3 (G {G10:.0f}, gain error ±{G_ERR10:.4%}, V_OS RTI {VOS10 * 1e6:.1f} µV = "
           + " + ".join(f"{k} {v * 1e6:.2f}" for k, v in VOS10_TERMS.items())
           + f") → R_F {R_F / 1e3:.0f} k ±{R_F_TOL:.4%} / C96 100 nF C0G ±{C_F_TOL10:.3%} (1 % + 30 ppm/K × 65 K) → U119 TLV1821 "
-          f"IN−; IN+ = REF3125 (U8) × {rb / 1e3:g} k / ({rt / 1e3:g} k + {rb / 1e3:g} k) = **{vth:.4f} V**, 100 nF on the "
+          f"IN−; IN+ = **U142 REF3125 (dedicated to T2; same MPN as U8, which also sets the U92 throttle, U78 low line and the "
+          f"ADC)** × {rb / 1e3:g} k / ({rt / 1e3:g} k + {rb / 1e3:g} k) = **{vth:.4f} V**, 100 nF on the "
           f"midpoint. Errors: R96 ±{R96_TOL10:.4%}, REF ±{REF_TOL10:.3%}, divider ±{DIV_TOL:.1%}, TLV1821 V_OS "
           f"{VOS_CMP * 1e3:.0f} mV + I_B·(R_F + R_div) {IB_CMP * (R_F + rth) * 1e3:.2f} mV. All at the supply / temperature "
           f"limits (25 ± 65 K, V_S 3.20–3.45 V). Divider = highest E96 0.1 % threshold with trip max ≤ {TRIP_CAP * 1e3:.0f} mA.\n")
@@ -327,8 +329,9 @@ def sec_B(ith, tau):
     if "phase" in parts:
         print("| Corner | φ_AC | burst phase | DP bound | start state |\n|---|---|---|---|---|")
         phs = [int(x) for x in os.environ.get("R10BPH", "0,1,2,3,4,5,6,7").split(",")]
+        pbs = [float(x) for x in os.environ.get("R10BPB", "0,0.04,0.08,0.12,0.16,0.19").split(",")]
         for pa in [k * math.pi / 8 for k in phs]:
-            for pb in (0.0, 0.04, 0.08, 0.12, 0.16, 0.19):
+            for pb in pbs:
                 t0 = time.time()
                 r, _ = dp_va(*wc, ith, tau, pb, pa)
                 rows.append((wc, pa, pb, r["va_emf"]))
@@ -338,7 +341,7 @@ def sec_B(ith, tau):
         best = max(rows, key=lambda x: x[3])
         print(f"\nWorst phase: φ_AC {best[1] / math.pi:.3f}π, burst {best[2] * 1e3:.0f} ms: **{best[3]:.4f} VA**.\n")
         K["R10-B-PHASE"] = f"{best[3]:.4f}"
-    pa, pb = (best[1], best[2]) if best else (float(os.environ.get("R10PA", "0")), float(os.environ.get("R10PB", "0.10")))
+    pa, pb = (best[1], best[2]) if best else (int(os.environ.get("R10PAK", "0")) * math.pi / 8, float(os.environ.get("R10PB", "0.10")))
     if "corners" in parts:
         print(f"24 supply / wiring / C / R_S corners at φ_AC {pa / math.pi:.3f}π, burst {pb * 1e3:.0f} ms:\n")
         print("| Corner | DP bound |\n|---|---|")
@@ -378,41 +381,48 @@ def sec_B(ith, tau):
 
 
 def sec_F(ith, tau):
-    parts = os.environ.get("R10F", "b1 b2").split()
+    parts = os.environ.get("R10F", "b0 b1 b2").split()
     print(f"## F. First second (limit {VF.LIM1F} VA), DP upper bound\n")
-    print("b1: the bulk never left [V_LL min 16.33 V, peak]: any mode, enable at any step (running-state rest). b2: the bulk "
+    print("b0 (superset, no credit): any bulk voltage from 0 V to peak, any mode, enable at any step, source on. b1: the "
+          "bulk never left [V_LL min 16.33 V, peak]: any mode, enable at any step (running-state rest). b2: the bulk "
           "crossed V_LL (or a cold start): LL_SHED / SUP_OK preset SHED, so the branch is off at the return and the "
           "earliest enable is 100 ms after V_bus > 16.90 V (DU8 re-arm, CR-1) or ≥ 300 ms after SUP_OK (cold start); "
           "credited as no enable before return + 100 ms. Source returns o after the history start; window starts 100 ms "
-          "after the history start. Corner 33 VAC, 0.5 Ω, R_S ×0.95.\n")
-    print("| Case | C | φ_AC | o (ms) | DP bound |\n|---|---|---|---|---|")
+          "after the history start. Corner 33 VAC, 0.5 Ω, R_S ×0.95; burst phases swept.\n")
+    print("| Case | C | φ_AC | burst (ms) | o (ms) | DP bound |\n|---|---|---|---|---|---|")
     res = []
     N = 100
     fph = [int(x) for x in os.environ.get("R10FPH", "0,1,2,3,4,5,6,7").split(",")]
     fcs = [float(x) for x in os.environ.get("R10FC", "1.2,0.8").split(",")]
-    if "b1" in parts:
+    fpb = [float(x) for x in os.environ.get("R10FPB", "0.04,0.08,0.12").split(",")]
+    for bn, vlo_ in (("b0", 0.0), ("b1", 16.33)):
+        if bn not in parts:
+            continue
         for cm in sorted(fcs):
             for pa in [k * math.pi / 8 for k in fph]:
-                r, _ = dp_va(33.0, 0.5, cm, 0.95, ith, tau, 0.10, pa, vlo=16.33)
-                res.append(("b1", cm, pa, 0.0, r["va_emf"]))
-                print(f"| b1 | ×{cm} | {pa / math.pi:.3f}π | – | {r['va_emf']:.3f} |")
-                sys.stdout.flush()
+                for pb in fpb:
+                    r, _ = dp_va(33.0, 0.5, cm, 0.95, ith, tau, pb, pa, vlo=vlo_)
+                    res.append((bn, cm, pa, pb, 0.0, r["va_emf"]))
+                    print(f"| {bn} | ×{cm} | {pa / math.pi:.3f}π | {pb * 1e3:.0f} | – | {r['va_emf']:.3f} |")
+                    sys.stdout.flush()
     if "b2" in parts:
         for cm in fcs:
             for pa in [k * math.pi / 8 for k in fph]:
-                for o in ((0.0, 0.005, 0.01, 0.02, 0.05, 0.1) if cm == 1.2 else (0.0, 0.01)):
-                    son = int(round((0.1 - o) * 60 * N))
-                    r, _ = dp_va(33.0, 0.5, cm, 0.95, ith, tau, 0.10, pa, vlo=0.0, src_on_k=son,
-                                 en_k0=son + int(round(0.1 * 60 * N)), modes0=("PRE", "OFF"))
-                    res.append(("b2", cm, pa, o, r["va_emf"]))
-                    print(f"| b2 | ×{cm} | {pa / math.pi:.3f}π | {o * 1e3:g} | {r['va_emf']:.3f} |")
-                    sys.stdout.flush()
-    for c in ("b1", "b2"):
+                for pb in fpb:
+                    for o in ((0.0, 0.005, 0.01, 0.02, 0.05, 0.1) if cm == 1.2 else (0.0, 0.01)):
+                        son = int(round((0.1 - o) * 60 * N))
+                        r, _ = dp_va(33.0, 0.5, cm, 0.95, ith, tau, pb, pa, vlo=0.0, src_on_k=son,
+                                     en_k0=son + int(round(0.1 * 60 * N)), modes0=("PRE", "OFF"))
+                        res.append(("b2", cm, pa, pb, o, r["va_emf"]))
+                        print(f"| b2 | ×{cm} | {pa / math.pi:.3f}π | {pb * 1e3:.0f} | {o * 1e3:g} | {r['va_emf']:.3f} |")
+                        sys.stdout.flush()
+    for c in ("b0", "b1", "b2"):
         rr = [x for x in res if x[0] == c]
         if rr:
-            w = max(rr, key=lambda x: x[4])
-            print(f"\n{c} worst **{w[4]:.3f} VA** (C ×{w[1]}, φ_AC {w[2] / math.pi:.3f}π, o {w[3] * 1e3:g} ms).")
-            K[f"R10-F-{c}"] = f"{w[4]:.3f}"
+            w = max(rr, key=lambda x: x[5])
+            print(f"\n{c} worst **{w[5]:.3f} VA** (C ×{w[1]}, φ_AC {w[2] / math.pi:.3f}π, burst {w[3] * 1e3:.0f} ms, "
+                  f"o {w[4] * 1e3:g} ms).")
+            K[f"R10-F-{c}"] = f"{w[5]:.3f}"
     print()
 
 
