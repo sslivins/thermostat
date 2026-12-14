@@ -699,7 +699,7 @@
     "limit": "info",
     "pass": true,
     "rule": "ABS-P absorber plan area (mm2, info; back-lobe adequacy is P-RAD2: 36.9 dB no-wall / 27.1 dB with-wall two-way)",
-    "value": 220.747
+    "value": 220.532
    },
    {
     "evidence": "CAD-check",
@@ -885,17 +885,24 @@
    },
    {
     "evidence": "calculated",
-    "limit": ">= 1.0 (as the C pocket-to-edge rule)",
-    "pass": false,
-    "rule": "FX R3 ABS-P pocket corner (41.0, -51.0) to the R11.5 plate corner (mm)",
+    "limit": "info",
+    "pass": true,
+    "rule": "FX R3 ABS-P square pocket corner (41.0, -51.0) to the R11.5 plate corner (round-2 value; info)",
     "value": 0.988
+   },
+   {
+    "evidence": "CAD-check",
+    "limit": ">= 1.0 (as the C pocket-to-edge rule)",
+    "pass": true,
+    "rule": "FX R3 ABS-P pocket (corner R1) to the R11.5 plate outline, CAD (mm)",
+    "value": 1.0
    },
    {
     "evidence": "CAD-check",
     "limit": "info",
     "pass": true,
     "rule": "FX R3 absorber (modelled) to the plate outline, CAD (mm)",
-    "value": 0.988
+    "value": 1.0
    },
    {
     "evidence": "CAD-check",
@@ -958,7 +965,7 @@
    "expected_solids": 13,
    "model_volume_mm3": 120256.3,
    "pass": true,
-   "rel_err": 1.0285642345575429e-14,
+   "rel_err": 9.559594615210587e-15,
    "solids": 13,
    "volume_mm3": 120256.3
   },
@@ -969,7 +976,7 @@
      104.0,
      3.0
     ],
-    "facets": 1464,
+    "facets": 1528,
     "fits_x1c_256": true,
     "non_manifolds": false,
     "pass": true,
@@ -1184,6 +1191,7 @@
   "r1_oca": 0.1,
   "r1_sheet_r": 0.4,
   "r1_sheet_y0": -35.5,
+  "r3_abs_corner_r": 1.0,
   "r3_board_r": 11.3,
   "r3_corner_r": 14.0,
   "r3_front_r": 1.2,
@@ -1287,7 +1295,7 @@
   "z_pan0": 24.05,
   "z_pan1": 28.2
  },
- "pass": false,
- "source_rev": "0d92ca4",
+ "pass": true,
+ "source_rev": "07988d8",
  "units": "mm"
 }

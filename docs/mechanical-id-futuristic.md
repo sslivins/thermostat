@@ -129,7 +129,7 @@ CAD outputs at 0d92ca4 (FreeCAD 1.0.2 AppImage, builder.mi): `P40_R1`, `P40_R3`,
 - R2+ uses the non-metal "titanium" #8A8D91 sheen colour for the whole body behind the black front.
 
 ### R3 notes
-- **ABS-P pocket corner (FAIL)**: with plate corners R11.5 (concentric with R14), the pocket corner (41.0, −51.0) is 0.988 from the plate outline, against the 1.0 rule [CAD-check]. Options: round the pocket/absorber outer corner ≥ R1 (radar owner, hw-electronics), or tolerate 0.988 by ruling. A smaller plate R would clash with the R11.8 cavity [calculated].
+- **ABS-P pocket corner (FAIL at 0d92ca4; fixed at 07988d8 with an R1 corner, see 'Round 2, review fixes')**: with plate corners R11.5 (concentric with R14), the pocket corner (41.0, −51.0) is 0.988 from the plate outline, against the 1.0 rule [CAD-check]. Options: round the pocket/absorber outer corner ≥ R1 (radar owner, hw-electronics), or tolerate 0.988 by ruling. A smaller plate R would clash with the R11.8 cavity [calculated].
 - Light guide: 1.0 deep, not UX's 1.5, to keep a 1.2 wall behind it; UX's 1.5 would leave 0.7 [CAD-check]. It clears the intake slots (0 overlap), ends 5.0 left of x 13 (K9), and is 85.6 from the R_S can [CAD-check]. Guide to plate 1.5, to screw heads 7.35 [CAD-check].
 - The guide is in CAD; its LEDs, driver and flex are not designed. A light source next to the bottom intake adds heat upstream of the temperature sensor [E]; electronics and thermal review needed before it is real.
 - R1.2 front fillet on the bed edge: printing face-down, the first 0.2 layer sits 0.66 outward of the bed contact line and the next 0.23 [calculated]. Expect a slightly drooped front edge; a coupon decides between the fillet and a printed 0.6 × 45 + small radius [E].
@@ -171,3 +171,73 @@ In `mechanical/renders/futuristic/round2/`, captioned "Render from CAD … Not a
 2. R3: fillet bed-edge coupon (R1.2 vs 0.6 × 45 + radius) and a guide/diffuser coupon with a bench LED (needs approval; not the product electronics).
 3. R2: AMS colour-swap line at z 25.4, light-colour layer-line visibility.
 4. Combinations: band coupon as D4; any wall-light option needs electronics, thermal (sensor self-heating) and UX brightness review before hardware.
+
+---
+
+# Round 2, review fixes (UX #4 7682576491, `docs/ux-id-futuristic.md` v1.3 §10 @ 1dc70cd)
+
+CAD 07988d8 (FreeCAD 1.0.2 AppImage, builder.mi): `P40_R3`, `P40_R3_CB` rebuilt. Render code 23d6575 (Blender 4.2.23 Cycles); captions and contact sheet at f1fc35b (render.py unchanged since 23d6575). Only the frames listed below were re-rendered; the other round-2 frames are unchanged (CAD 0d92ca4, render code 6d04d28). Round 1 is unchanged.
+
+## ABS-P pocket corner (R3), fixed
+
+- New parameter `r3_abs_corner_r` = 1.0 (base.csv). In R3 the plate pocket's outer-bottom corner (41.0, −51.0) is rounded R1. The modelled absorber gets the same corner, so the die-cut needs an R1 corner too (flag to hw-electronics; a normal die-cut radius) [E].
+- Check (CAD, pocket solid vs the R11.5 plate outline): **1.000 ≥ 1.0, pass** [CAD-check]. The old square-corner value 0.988 stays in the report as info.
+  - The minimum is now set by the straight bottom edge (pocket y −51.0, plate edge −52.0), as on C. Once the corner is rounded it is no longer the closest point; a larger radius would not raise the 1.0 [calculated].
+- The R1 corner is at x 40–41, y −51…−50, outside the required coverage rectangle (x 25.75–36.25, y −50.5…−39.7). Coverage is unchanged [calculated].
+- P40_R3 now passes with no FAIL except the existing "UX face target 85–100" (face 109, as on C). P40_R3_CB still shows Body ∩ MainBoard 52.72 mm³: this is the Q-FX8 evidence and is check-only [CAD-check].
+
+## Light frames (F1, F2)
+
+- **F1:** every amber frame now shows UX's `screen-home-mi-f-calling.svg` (heat, set 70, room 68 °F, "● Calling for heat").
+  - It was rasterised at 480 × 480 (Segoe UI, as authored) to `renders/input/screen-home-mi-f-calling.png`.
+  - The light colour is amber #FF8A2A (§9.1) for the halo, the underglow and the guide face. Before this it was 2700 K.
+- **F2:** lights are rendered to wall luminance, not emitter power.
+  - **Scale:** the evening scene is lit by the full lamp (round 2 dimmed it to ¼). The reference wall point (16 cm right of the device) at the render brief's evening level is defined as 13 cd/m², so 1 cd/m² = that linear value / 13.
+  - **Target:** the light's own contribution to the wall, 10 mm from the lit edge. For the halo that point is above the top edge; for the underglow it is below the guide, at its centre.
+  - **Calibration:** the scene is rendered with the light off, then at a test power, and the result is scaled. The achieved values are re-measured and logged in `work_r2/<job>.json` [calculated from the render calibration].
+  - **Levels:** running about **8 cd/m²**; one **"maximum"** frame per light at **20 cd/m²**. The screen white is set to 80 cd/m² in these frames (assumption: an awake, ALS-scaled indoor level), so both levels are ≤ 0.25 × screen white.
+    - Flag for UX: at the 15 cd/m² night screen level, the 0.25 × cap would limit the light to 3.75 cd/m².
+  - **No boost:** the underglow is held to the same numbers as the halo. The guide face is rendered at 3 × the wall target (render choice; the guide output depends on electronics).
+  - **Proxy emitters:** they are hidden from the camera. Only their light on the wall shows, plus the CAD guide face for the underglow.
+  - **Halo vs underglow at 8 cd/m²:** the halo outlines the whole square. The underglow is a faint strip under the chin. That is the honest result, not something to fix in the render.
+- **Achieved levels** (re-measured, cd/m² added by the light; "lamp" = lamp-only wall level at that point) [calculated from the render calibration]:
+
+  | Frame | Running | Maximum | Lamp |
+  |---|---|---|---|
+  | R1+ halo | 8.00 | 19.83 | 0.30 |
+  | R2+ halo | 8.20 | 19.32 | 0.60 |
+  | R3+ halo (R3H) | 8.04 | 19.81 | 0.45 |
+  | R3 underglow | 8.37 | 20.50 | 17.3 |
+  | R3+ underglow | 8.40 | 20.62 | 17.8 |
+
+  The underglow maxima are about 3 % over 20. That is calibration noise against the bright lamp-lit wall below the device (one-shot linear scaling), not a boost; it is within render noise and does not change the read.
+- **Lamp shadow:** the wall above the device gets about 0.45 cd/m² from the lamp, because the device shadows it. The wall below gets about 17.8 cd/m². So the same 8 cd/m² reads much stronger as a halo above the device than as an underglow below it. This comes from the scene (one low table lamp) [calculated from the render calibration].
+
+## Captions (F3, F4)
+
+- `R1_asleep_awake`: "Asleep: panel edge visible through a clear window. A dead-front treatment would hide it; not yet designed." The caption also says this is exploration only. For production, the back mask would be printed in the panel's off dark grey (preferred), or a ≤ 10 % neutral tint would be added if electronics budgets the backlight (Q-FX10).
+- `R2W_wall_MI_side45`: "Reflection at 45 deg, render". The washed-out screen is the cover reflecting the lit wall, not a legibility result.
+
+## R3+ halo (R3H, UX's first pick)
+
+- Geometry: P40_R3 (R14, R1.2 fillet). Body black front and rear, with the non-metal pearl band at z 12–26. **No underglow guide** is shown.
+- The halo proxy follows the soft outline: 4 straight strips (face − 2 × R14 = 81 long) plus one strip per corner on the arc midpoint, aimed along the diagonal. Their power is scaled to length so the radiance is even.
+- It needs the same parts as the other halos: an LED ring and a rear guide with ≤ 1.0 inset (neither exists). R14 still needs the board's top corners at R11.3 (Q-FX9); otherwise build it as R3-lite at R5.
+
+## Re-rendered frames
+
+`R1P_wall_MI_evening_halo_close`, `R1P_wall_MI_evening_halo_max_close`, `R2P_wall_MI_evening_halo_close`, `R2P_wall_MI_evening_halo_max_close`, `R3_wall_MI_evening_glow`, `R3_wall_MI_evening_glow_close`, `R3_wall_MI_evening_glow_max_close`, `R3P_wall_MI_evening_glow_close`, `R3P_wall_MI_evening_glow_max_close`, `R3H_front34_lit`, `R3H_wall_MI_evening_halo`, `R3H_wall_MI_evening_halo_close`, `R3H_wall_MI_evening_halo_max_close`.
+
+These were re-rendered only for the new captions: `R1_front34_lit`, `R1_front34_dark` (→ `R1_asleep_awake`), and `R2W_wall_MI_side45`.
+
+`contact_sheet.png` was rebuilt with a new row: R3+ halo (lit, 8 cd/m² close, maximum, 1.5 m) and the maximum frames for R1+, R2+ and R3+. R3's underglow maximum is in the last row.
+
+## UX rulings carried (§10)
+
+- K4 now reads "1.2 setback, chamfer or fillet". R3's fillet meets it with a 0.774 margin.
+- A coupon decides between the fillet and a 0.6 × 45 lead-in. If a lead-in is added, the margin at x 22–40 must be recomputed.
+- The 1.0 × 3.0 underglow guide is accepted.
+- Halo and underglow are never fitted to the same unit.
+- UX's first-print suggestion: C geometry plus the titanium band.
+- Open: Q-FX9 (board corners R11.3, hw-electronics), Q-FX10 (tint vs matched mask, hw-electronics), Q-FX11 (call-band wording, UX).
+- Prototype questions: band reading in real light, halo visibility at about 8 cd/m² at 1.5 m, R1 panel edge when asleep, fillet print.
