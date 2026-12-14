@@ -146,6 +146,25 @@ def win_window():
     return wmin, wnom, wmax, k
 
 
+# Retry clock delay: TPL5111 DRV -> R102 1.00 M 1 % (RC0603FR-071ML) -> C100 1 uF X7R (GCM188R71C105KA64D), D23 BAT54
+# across R102 (fast reset while DRV is low) -> U139 SN74LVC1G17 Schmitt -> U124 CLK. The clear and the branch enable
+# happen D_EN after the DRV rise, i.e. >= 50 ms + D_EN after the DRV fall the companion sees.
+DEN_R, DEN_R_TOL = 1.00e6, 0.01 + 100e-6 * 65
+DEN_C, DEN_C_LO, DEN_C_HI = 1.0e-6, 1 - 0.10 - 0.15 - 0.10, 1 + 0.10 + 0.15   # 10 % initial, X7R 15 %, DC bias <= 10 % at 3.45 V [verify curve]
+VT_P = (1.40, 2.10)        # SN74LVC1G17 VT+ at V_CC 3.2-3.45 V (BOM U38 row: 1.48-1.92 V at 3.0 V; widened) [verify SCES351 at 3.3 V]
+DRV_LOW_CR = 0.040         # s, DRV low time credited (SNAS659B: DRV pulse width t_IP - 50 ms; no tolerance given) [verify]
+
+
+def den_window():
+    dmin = DEN_R * (1 - DEN_R_TOL) * DEN_C * DEN_C_LO * math.log((V_B[1] - VF_RES) / (V_B[1] - VT_P[0]))
+    dnom = DEN_R * DEN_C * math.log(3.3 / (3.3 - 1.70))
+    dmax = DEN_R * (1 + DEN_R_TOL) * DEN_C * DEN_C_HI * math.log(V_B[0] / (V_B[0] - VT_P[1]))
+    return dmin, dnom, dmax
+
+
+PRE9 = round(DRV_LOW_CR + den_window()[0], 3)       # credited frame pre-hold before a retry enable
+
+
 # ================================================================ A. persistent-fault retry proof
 def _dc_t1(p):
     """Open-loop OC trajectory (mk_oc ignores the bus voltage), so the first set time is corner-independent."""
@@ -262,17 +281,19 @@ def rev9_bom():
         _r("R9-2", "R100", "RT0603BRD0716K9L", "Yageo", "TPL5111 R_EXT 16.9 k 0.1 % 25 ppm/K", "0603", 0.078, 0.073, "mouser", 2),
         _r("R9-3", "C99", "GRM31C5C1E474JE01L", "Murata", "WIN timing C 470 nF C0G 5 % 25 V", "1206", 0.925, 0.430, "newark", 2),
         _r("R9-4", "R101", "TNPW12062M00BEEA", "Vishay", "WIN timing R 2.00 M 0.1 % 25 ppm/K", "1206", 0.432, 0.409, "mouser", 2),
-        _r("R9-5", "D22", "BAT54,215", "Nexperia", "WIN timing C fast discharge", "SOT-23", 0.060, 0.059, "arrow", 3),
+        _r("R9-5", "D22,D23", "BAT54,215", "Nexperia", "WIN timing C fast discharge; retry-delay C reset", "SOT-23", 0.060, 0.059, "arrow", 6),
+        _r("R9-7", "R102", "RC0603FR-071ML", "Yageo", "retry clock delay R 1.00 M 1 %", "0603", 0.101, 0.012, "newark", 2),
+        _r("R9-8", "C100", "GCM188R71C105KA64D", "Murata", "retry clock delay C 1 uF X7R 16 V", "0603", 0.074, 0.046, "tme", 2),
         _r("R9-6", "MISC34", "R_F 302 k 0.1 %, WIN divider 100 k / 174 k 0.1 %, 1 k discharge series, 100 k WIN pull-up, "
            "10 k TRIP_N pull-up, 100 k WIN -> companion FT series, R_C ceiling (U92 tap, 1 %), 3 x 100 nF decap", "various",
            "rev 9 passives", "0402/0603", 0.10, 0.06, "est", 24),
     ]
-    add = {"SN74LVC1G74DCUR": 2, "SN74LVC1G08DBVR": 1, "SN74LVC1G11DBVR": 1, "SN74HC165PWR": 1}
-    return rows, add, sum(VS.J[k] * v for k, v in add.items())
+    add = {"SN74LVC1G74DCUR": 2, "SN74LVC1G08DBVR": 1, "SN74LVC1G11DBVR": 1, "SN74HC165PWR": 1, "SN74LVC1G17DBVR": 1}
+    return rows, add, sum(dict(VS.J, SN74LVC1G17DBVR=5)[k] * v for k, v in add.items())
 
 
 def s2a_alt_rows():
-    return [_r("S2-ALT", "U139", "TLV1821DBVR", "TI", "S2a alternative: separate STORE_OK comparator", "SOT-23-5", 0.968, 0.777, "digikey", 5),
+    return [_r("S2-ALT", "U140", "TLV1821DBVR", "TI", "S2a alternative: separate STORE_OK comparator", "SOT-23-5", 0.968, 0.777, "digikey", 5),
             _r("S2-ALT2", "MISC35", "STORE_OK divider 2 x 0.1 %, hysteresis R, pull-up, 100 nF", "various", "S2a alternative passives",
                "0402", 0.07, 0.06, "est", 10)]
 
@@ -330,6 +351,13 @@ def main():
               f"±{IB_CMP * WIN_R * 1e3:.1f} mV at BRANCH_ON' ≥ {V_B[0]:.2f} V. **WIN width {wmin * 1e3:.0f} ms min "
               f"(re-enable after ≥ 10 ms off), {wnom * 1e3:.0f} ms nominal (from cold), {wmax * 1e3:.0f} ms max.** "
               "The UX floor is ≥ 100 ms; the firmware confirmation (1.3 s) is longer than WIN max, so WIN never extends it.\n")
+        dmin, dnom, dmax = den_window()
+        print(f"Retry clock delay (DRV → R102 {DEN_R / 1e6:.2f} M 1 % → C100 1 µF X7R, BAT54 reset → U139 SN74LVC1G17 → U124 CLK): "
+              f"VT+ {VT_P[0]:.2f}–{VT_P[1]:.2f} V, C ×{DEN_C_LO:.2f}–×{DEN_C_HI:.2f}, residual {VF_RES:.2f} V after the 50 ms DRV low: "
+              f"**D_EN {dmin * 1e3:.0f} ms min, {dnom * 1e3:.0f} ms nominal, {dmax * 1e3:.0f} ms max** after the DRV rise. Frame pre-hold "
+              f"credited before every retry enable = DRV low {DRV_LOW_CR * 1e3:.0f} ms (credited of 50) + D_EN min = **{PRE9 * 1e3:.0f} ms** "
+              "(≥ 200 ms window + 8.02 ms frame). Retry period = t_IP (the delay shifts every edge equally).\n")
+        K.update({"R9-DEN": f"{dmin * 1e3:.0f}/{dnom * 1e3:.0f}/{dmax * 1e3:.0f}", "R9-PRE": f"{PRE9 * 1e3:.0f}"})
         K.update({"R9-TIP": f"{tmin:.2f}/{tnom:.2f}/{tmax:.2f}", "R9-WIN": f"{wmin * 1e3:.0f}/{wnom * 1e3:.0f}/{wmax * 1e3:.0f}"})
     if "A" in SECT:
         parts = os.environ.get("R9A", "base v1 v2 v3 v4").split()
@@ -387,18 +415,19 @@ def main():
         wmin = win_window()[0]
         V = {"a": ("island decoupled, no ceiling, no hold (reference)", 0.0, False, wmin, None, 0.0),
              "d": ("island decoupled, ceiling −20 mW + WIN hold, no pre-hold", -0.020, True, wmin, None, 0.0),
-             "i": ("**rev 9 retry enable: island decoupled, ceiling −20 mW + WIN hold + DRV pre-hold 40 ms, W min**", -0.020, True, wmin, None, 0.040),
-             "j": ("island decoupled, WIN hold + DRV pre-hold 40 ms, no ceiling", 0.0, True, wmin, None, 0.040),
-             "k": ("island decoupled, ceiling −20 mW + hold + pre-hold 40 ms, W = 100 ms (UX floor)", -0.020, True, 0.100, None, 0.040),
-             "l": ("island decoupled, ceiling −20 mW + hold + pre-hold 20 ms (sensitivity)", -0.020, True, wmin, None, 0.020),
-             "g": ("**rev 9 boot / DU8 enable: island off (U117 cleared by SHED), RADAR_EN late: island POR at t_en + 0.10 s**", -0.020, True, wmin, 0.10, 0.0),
+             "p": (f"**rev 9 retry enable: island decoupled, ceiling −20 mW + WIN hold + pre-hold {PRE9 * 1e3:.0f} ms (DRV low + D_EN min), W min**", -0.020, True, wmin, None, PRE9),
+             "q": (f"rev 9 retry enable without the ceiling (WIN hold + pre-hold {PRE9 * 1e3:.0f} ms)", 0.0, True, wmin, None, PRE9),
+             "r": ("ceiling −20 mW + hold + pre-hold 210 ms (sensitivity: 200 ms window + frame)", -0.020, True, wmin, None, 0.210),
+             "k": (f"ceiling −20 mW + hold + pre-hold {PRE9 * 1e3:.0f} ms, W = 100 ms (UX floor)", -0.020, True, 0.100, None, PRE9),
+             "g": ("**rev 9 boot / DU8 / AC-return enable: island off (U117 cleared by the shed), RADAR_EN late: island POR at t_en + 0.10 s**", -0.020, True, wmin, 0.10, 0.0),
              "n": ("island off, S3 broken: island POR at the enable (b = 0)", -0.020, True, wmin, 0.0, 0.0)}
         pick = os.environ.get("R9D", "".join(V)).strip()
         pick = "".join(V) if pick == "-" else pick
         wc = (33.0, 0.5, 0.8, 0.95)
         es = [x * 0.002 for x in range(5)]
         ts = [x * 0.006 for x in range(34)]
-        ps = [-0.060, -0.045, -0.041, -0.040, -0.039, -0.030, -0.020, -0.008, -0.004, -0.001, 0.0, 0.004, 0.010, 0.030, 0.100, 0.500]
+        ps = sorted({-0.500, -0.400, -PRE9 - 0.001, -PRE9, -PRE9 + 0.001, -0.300, -0.250, -0.211, -0.210, -0.209, -0.200,
+                     -0.150, -0.100, -0.060, -0.030, -0.008, -0.004, -0.001, 0.0, 0.004, 0.010, 0.030, 0.100, 0.500})
         jb = [wc + (e, t, p, V[k][3], V[k][1], V[k][2], V[k][4], V[k][5]) for k in pick for e in es for t in ts for p in ps]
         with Pool() as pool:
             ra = pool.map(_d_r9, jb, chunksize=8)
