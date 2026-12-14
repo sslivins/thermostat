@@ -312,7 +312,7 @@ run M_r2_f4_flag_io_is_absent killed cc_wdproof.c \
   's#^  if (pr == CC_PR_IO) {$#  if (0) {#' \
   test_wdproof
 run M_r2_f4_att_range_unchecked killed cc_wdproof.c \
-  's#if (a->attempts > CC_WD_MAX_ATTEMPTS || a->late > 1 || a->confirmed > 1 || a->ac_waiting > 1 ||#if (0 ||#' \
+  's#if (a->attempts > CC_WD_MAX_ATTEMPTS || a->late > CC_WD_LATE_GRACE || a->confirmed > 1 || a->ac_waiting > 1 ||#if (0 ||#' \
   test_wdproof
 run M_r2_f5_proving_bridges_any killed cc_core.c \
   's#gap = q == CC_SQ_BLANK \&\& in_blank(c, i) \&\& o != CC_OUT_NO_AC;#gap = in_blank(c, i);#' \
