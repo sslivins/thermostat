@@ -1,4 +1,4 @@
-# ID exploration brief: "more futuristic" square directions (draft v1.4)
+# ID exploration brief: "more futuristic" square directions (draft v1.5)
 
 Owner: hw-ux. Task: issue #4. Branch: `ux/g2a-wake`.
 Audience: hw-mechanical, who renders these. hw-electronics and hw-firmware
@@ -889,3 +889,84 @@ applies. The rule is the lower of the two.
 **Scene note.** The halo reads stronger than the underglow partly
 because the low lamp shades the wall above the device. That's the
 prototype question already in §10.7.
+
+---
+
+## 11. Store relief slots on the right wall (v1.5, #9 M-2)
+
+Source: #9 7713123966 (M-2), mechanical's proposal from calculation only;
+no CAD or render yet. **4 slots, 1.6 (y) × 19 (z)**, at y −30.6 / −28.2 /
+−25.8 / −23.4, running z 4 … 23, in the right wall. Frame: z 0 is the
+wall and z 29.4 the face. They are the store cell's gas exit into the
+room.
+
+**What they look like.** Seen from the side, they are a short stack of
+horizontal gills 8.8 mm tall in the lower third of the right face. They
+are invisible head-on and visible at 3/4 from the right. They're fine as
+a part of the design. The only problem is **where they sit against the
+band**:
+- In R3H and R1+ (band z 12 … 26) the proposed slots **cross the colour
+  change at z 12** and stop 3 mm short of the band's top edge. A slot
+  cut through the colour line makes the band look broken or misprinted.
+  That's the one thing to avoid.
+- In R2+ the whole side is pearl (colour change at z 25.4), so the slots
+  sit in one colour. As proposed they're fine.
+
+They can't hide **behind** the band: the band is a flush colour range,
+not an overhang, and the exit must face the room. They don't need to
+move in y: y −31 … −23 is on the straight wall in every direction (R3's
+R14 arcs start at y −40.5) and outside the antenna (K8, left wall).
+
+### 11.1 Ruling: accept, with the placement depending on the direction
+
+| Direction | Placement | Notes |
+|---|---|---|
+| **R3H, R1+, C plus band** (band z 12 … 26 on black) | **V1, preferred:** black zone only, **z 4.0 … 11.0** (≥ 1.0 web to the halo guide below, ≥ 1.0 to the band edge). Black on black: practically invisible at 1.5 m | Open area is 4 × 1.6 × 7 ≈ 45 mm² against 122. Use it only if E-6 sizing shows that's enough |
+| | **V3, if the area is needed:** two rows split by a **1.0 web centred on the colour change**: z 4.0 … 11.5 and 12.5 … 23.0 (≈ 115 mm² [calc]) | It reads as a 4 × 2 grille aligned to the band, so it looks designed. The colour change never falls inside a slot |
+| | **Rejected:** continuous z 4 … 23 across the colour change | |
+| **R2+** (pearl body) | As proposed, z 4 … 23 continuous | Dark slots on a light body are more visible. Apply the styling rules below |
+
+### 11.2 Constraints (all directions)
+
+1. **Exit faces the room.** Only through the right side wall. Nothing
+   goes through the rear face, the skirt or the plate. Slot z ≥ 4.0, so
+   the gas leaves above the rear edge and the halo guide.
+2. **Styling:** they match the chin outlet slots (K6): **1.6 wide**,
+   full-radius ends (R0.8), equal pitch (2.4), all ends aligned on a
+   z line, parallel to the face. No chamfers and no contrasting colour
+   inside the slots. The slot wall takes the colour of the zone it is in.
+3. **No bright metal visible through the slots** at any angle from the
+   front hemisphere. The stainless VH and the can sleeve sit behind the
+   slots: give VH a dark finish (e.g. black oxide or a dark coating that
+   stays non-combustible), or show by render that the line of sight ends
+   on dark plastic. A silver glint through black gills reads as damage.
+4. **No light leaks through the slots** when the halo or the backlight
+   is lit (§9). Check it in the lit evening frame and on the bench.
+5. **No dummy slots on the left wall** for symmetry. A vent that isn't
+   a vent is decoration, and blind grooves trap dust. One-sided vents
+   are normal on wall devices.
+6. **K6 flag (mechanical, firmware):** these are new openings into the
+   body. K6 says any change to the sensor air path repeats the sensor
+   validation. The dam ribs separate the store channel, but the body
+   self-heating check must be run **with the slots open**.
+7. **Touch/probe (hw-reviewer, electronics):** a 1.6 slot admits a
+   paperclip. E-M2 (no exposed copper in the channel) must hold. That's
+   a safety review item, not UX.
+8. **No user-facing "vent" state.** A vented cell shows up as the
+   existing store service alert (#9, ux-wake-buffer §6.3). The text never
+   mentions gas or venting. A vented unit is a replacement, so residue on
+   the band or the wall below is accepted for that fault.
+
+### 11.3 Render request (mechanical, when the CAD has the slots)
+
+- R3H side 3/4 from the right, daylight and evening halo, with **V1 and
+  V3** side by side.
+- R2+ side 45° from 1.5 m, with the slots as proposed.
+- One close frame at 300 mm, to check rule 3 (no metal visible).
+
+### 11.4 Prototype questions
+
+- Are the black-zone slots (V1) visible at all at 1.5 m in a hallway?
+- Does the V3 grille read as intentional in pearl, or as a cheap
+  speaker grille?
+- Does any halo light escape through the slots in a dark room?
