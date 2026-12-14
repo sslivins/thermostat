@@ -285,8 +285,8 @@ def rev9_bom():
         _r("R9-7", "R102", "RC0603FR-071ML", "Yageo", "retry clock delay R 1.00 M 1 %", "0603", 0.101, 0.012, "newark", 2),
         _r("R9-8", "C100", "GCM188R71C105KA64D", "Murata", "retry clock delay C 1 uF X7R 16 V", "0603", 0.074, 0.046, "tme", 2),
         _r("R9-6", "MISC34", "R_F 302 k 0.1 %, WIN divider 100 k / 174 k 0.1 %, 1 k discharge series, 100 k WIN pull-up, "
-           "10 k TRIP_N pull-up, 100 k WIN -> companion FT series, R_C ceiling (U92 tap, 1 %), 3 x 100 nF decap", "various",
-           "rev 9 passives", "0402/0603", 0.10, 0.06, "est", 24),
+           "           10 k TRIP_N pull-up, 3 x 100 k companion FT series (WIN, DRV, OC_OK), R_C ceiling (U92 tap, 1 %), 4 x 100 nF decap", "various",
+                      "rev 9 passives", "0402/0603", 0.11, 0.07, "est", 30),
     ]
     add = {"SN74LVC1G74DCUR": 2, "SN74LVC1G08DBVR": 1, "SN74LVC1G11DBVR": 1, "SN74HC165PWR": 1, "SN74LVC1G17DBVR": 1}
     return rows, add, sum(dict(VS.J, SN74LVC1G17DBVR=5)[k] * v for k, v in add.items())
