@@ -2,7 +2,9 @@
 
 Status: **planning study. Calculated, not measured.** No contract edits. This revision closes the round-3 review (#9 7712802201: blockers R-1, F4, F5; others F3, F5 handoff, F7) under the lead's rulings (#9 7712748808, L-1…L-5) and folds in mechanical's vent answers M-1…M-4 (#9 7713123966), the lead's ruling on them and the UX conditions that followed.
 
-Author: hw-electronics (claude-opus-5.5), 2026-12-14, 13:00 Pacific.
+**Environment update (Stefan, #9, round 4b).** The room is 0–25 °C, powered or unpowered: never below freezing, never above 25 °C. The 15 min Must applies at a 15–25 °C room and the 10 min Should at a 5 °C room. Cell temperature = room + self-heating rise. The −15 °C soak and sub-zero runtime are dropped; the old 35/45 °C cases are now self-heating checks; life is assessed at a 25 °C room plus the rise. The hardwired cold-charge inhibit stays. This revision re-scores everything on that basis (§2, §3, §4.2, §4.6, §6) and raises one new conflict: with the chosen NTC window a store in a **steady** 5 °C room never charges (L-B, §6).
+
+Author: hw-electronics (claude-opus-5.5), 2026-12-14, 13:00 Pacific; environment update the same day.
 
 **Safety scope.** The HSH1840 is a lithium-ion capacitor (LIC), a lithium-class cell. This study is design input for the hw-reviewer's lithium review (L-5); it does not claim the circuit is safe. There is still no schematic, no SPICE and no ERC/DRC. Everything below is calculation from datasheets.
 
@@ -11,7 +13,7 @@ Author: hw-electronics (claude-opus-5.5), 2026-12-14, 13:00 Pacific.
 **Model and runs.**
 - `hardware/power/store_upsize.py` (v4, stdlib, imports `buffer.py` and `envelope.py`) writes `store_upsize.out.md`. Every number below comes from it unless tagged otherwise. Reproduce: `cd hardware/power && python store_upsize.py > store_upsize.out.md`.
 - `hardware/power/store_prices.py` (network: findchips + octopart, exact MPN) writes `store_prices.json` / `.out.md`. Fetched 2026-12-14 12:41 Pacific.
-- Both ran on **builder.mi** in Docker `python:3.12-slim` (Python 3.12.16): containers `elec-store-prices4` and `elec-store-model`, both exit 0, both removed. sha256: `store_upsize.py` c59d4447186f…, `store_upsize.out.md` 2f63fe7166a9…, `store_prices.json` 41f7d32ff8f0… (byte-identical to the committed files).
+- Both ran on **builder.mi** in Docker `python:3.12-slim` (Python 3.12.16): containers `elec-store-prices4` and `elec-store-model`, both exit 0, both removed. sha256 (environment update, re-run in `elec-store-model`): `store_upsize.py` 566092143b8b…, `store_upsize.out.md` a57918f93575…, `store_prices.json` 41f7d32ff8f0… (byte-identical to the committed files).
 
 **Tags.** **[S]** sourced (primary datasheet; distributor listing for stock and price); **[C]** calculated; **[E]** engineering estimate or design choice; **[U]** unverified.
 
@@ -19,11 +21,12 @@ Author: hw-electronics (claude-opus-5.5), 2026-12-14, 13:00 Pacific.
 
 | Requirement | Result, HSH1840-3R8857-R @ 3.35 V float, EOL, ACT, 1.232 W, η 0.85, 300 cd/m² | |
 |---|---|---|
-| **Must:** ≥ 15 min at 15–35 °C | 35/25 °C **18.4 min** (+206 s); 15 °C **15.9 min** (+53 s) | ✓ |
-| Must, hold-up overlap bound (ACT+H) | 15 °C **15.1 min** (+5 s) | ✓ (thin) |
-| **Should:** ≥ 10 min at 5 °C | 13.1 min | ✓ |
-| UX: degraded reserve ≥ 60 s at 40 cd/m² | 354–442 s (5–35 °C) | ✓ |
-| UX: 400 cd/m² (stated) | 15 °C 11.2 min; 35 °C 13.2 min (300 cd/m² cap stays, ruled) | stated |
+| **Must:** ≥ 15 min at a 15–25 °C room (cell = room + 2 K credited) | 25 °C room **18.4 min** (+206 s); 15 °C room **16.4 min** (+85 s); with no rise credit 15.9 min (+53 s) | ✓ |
+| Must, hold-up overlap bound (ACT+H) | 15 °C room **15.6 min** (+35 s) | ✓ |
+| **Should:** ≥ 10 min at a 5 °C room | 13.7 min (no rise credit 13.1) **if the cell holds charge**; with window A a steady 5 °C room never charges it (§6, L-B) | ✓ runtime / conflict on charge |
+| UX: degraded reserve ≥ 60 s at 40 cd/m² | 340–442 s (0–25 °C room) | ✓ |
+| UX: 400 cd/m² (stated) | 15 °C room 11.6 min; 25 °C room 13.2 min (300 cd/m² cap stays, ruled) | stated |
+| Self-heating checks (were the 35/45 °C cases) | cell max 37 °C: +11.5 K to the NTC hot edge, +33 K to Eaton 70 °C, +23 K to TH2 60 °C | ✓ |
 | UX-2 (a) session end → 5 min restored ≤ 10 min | 25 °C EOL 7.0–8.6 min (D 0–50 %) | ✓ |
 | UX-2 (b) session end → full ≤ 60 min | 25 °C EOL 32.3–46.1 min | ✓ |
 | UX-2 (c) cut-off → 5 min restored ≤ 30 min | firmware cut-off: 7.1–8.8 min; after a **hardware** UV trip 23.5–48.4 min (information, §6) | ✓ (FW cut-off) |
@@ -60,33 +63,40 @@ From `out.md` §1. The radar is on VBUCK and never on the store.
 
 ## 2. Runtime at EOL
 
-EOL = C min × 0.7, ESR max × 2 [S ELX1491]. Cold factors are log-linear between Eaton's 25 °C and −25 °C rows [S; U in between]. Minutes from the float minimum (3.310 V) to V_RES max, loaded; ambient = can temperature (no self-heating credit). Extract of `out.md` §3:
+EOL = C min × 0.7, ESR max × 2 [S ELX1491]. Cold factors are log-linear between Eaton's 25 °C and −25 °C rows [S; U in between]. Minutes from the float minimum (3.310 V) to V_RES max, loaded.
 
-| Store, float | °C | C F | ESR Ω | **ACT min** | margin | reserve s (40 cd/m²) | 400 cd/m² | ACT+H | η 0.80 | breakeven η |
-|---|---|---|---|---|---|---|---|---|---|---|
-| **HSH1840 @3.35 V** | 35 | 476 | 0.140 | **18.4** | +206 s | 442 | 13.2 | 17.5 | 17.2 | 0.706 |
-| | 25 | 476 | 0.140 | **18.4** | +206 s | 442 | 13.2 | 17.5 | 17.2 | 0.706 |
-| | 15 | 428 | 0.222 | **15.9** | +53 s | 398 | 11.2 | **15.1** | 14.8 | 0.809 |
-| | 5 | 381 | 0.352 | **13.1** (Should ✓) | | 354 | 8.9 | 12.4 | 12.2 | 0.947 |
-| | −15 | 286 | 0.883 | 6.9 (best effort) | | 265 | 3.8 | 6.4 | 6.2 | — |
-| HSH1840 @3.30 V | 15 | 428 | 0.222 | 14.3 ✗ | −40 s | 398 | 10.0 | 13.6 | 13.3 | 0.884 |
-| HSH1840 + HS1225 @3.35 V (reserved) | 15 | 489 | 0.164 | 18.7 | +222 s | 454 | 13.3 | 17.8 | 17.5 | 0.700 |
+**Self-heating rise [E].** Mechanical's concept estimate (`docs/mechanical-concept.md` §7, mech/cr3-radar) is a mean internal rise of ≈ 4 K at 0.8 W and ≈ 9 K at 1.7 W (≈ 5.3 K/W, order of magnitude; only bench TH2 gives real numbers). I use:
+- **RISE_MIN 2 K**, credited to runtime (half the dark-idle rise; the cell lags the board and a session follows a dark period);
+- **RISE_NOM 4 K**, dark idle (≈ 0.8 W), used for life and for the cold-charge case;
+- **RISE_MAX 12 K**, a bound at ≈ 2.3 W (1.7 W awake + BQ25173 0.40 W + Q90 0.21 W, power-architecture B7), used for the self-heating checks.
 
-- **V_RES 2.68 V** is the end of the counted session. The reserve from V_RES to the UV trip maximum, **plus the filtered TX-burst dip** at the comparator (13.4 mV), must carry ≥ 60 s at 40 cd/m² and ≥ 0.779 J at 35, 15 and 5 °C. It carries 354–442 s, because the LIC's capacitance is large at the bottom of its window.
-- **The 15 °C Must** passes by 53 s (ACT) and 5 s (ACT+H). η 0.80 fails it (14.8 min), so B-E1 gates it. The HS1225 (reserved, it fits per M-4) is the margin lever if B-E1 or the cold data disappoint.
-- **Cold.** Charging is blocked below the NTC window (§4.2); the UI still runs from the store at Sun Peaks cold soak (−15 °C: 6.9 min). Heating and cooling never depend on the store.
+The "no rise credit" column shows the Must passes even with cell = room. Extract of `out.md` §3:
+
+| Store, float | Room °C | Cell °C | C F | ESR Ω | **ACT min** | margin | reserve s (40 cd/m²) | 400 cd/m² | ACT+H | η 0.80 | breakeven η | no rise credit |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **HSH1840 @3.35 V** | 25 | 27 | 476 | 0.140 | **18.4** | +206 s | 442 | 13.2 | 17.5 | 17.2 | 0.706 | 18.4 |
+| | **15** | 17 | 438 | 0.202 | **16.4** | **+85 s** | 406 | 11.6 | **15.6** | 15.3 | 0.786 | 15.9 (+53 s) |
+| | 5 | 7 | 390 | 0.321 | **13.7** (Should ✓) | | 362 | 9.4 | 13.0 | 12.7 | 0.916 | 13.1 |
+| | 0 (info) | 2 | 367 | 0.404 | 12.3 | | 340 | 8.2 | 11.6 | 11.3 | 0.999 | 11.7 |
+| HSH1840 @3.30 V | 15 | 17 | 438 | 0.202 | 14.8 ✗ | −11 s | 406 | 10.4 | 14.1 | 13.8 | 0.859 | 14.3 |
+| HSH1840 + HS1225 @3.35 V (reserved) | 15 | 17 | 500 | 0.150 | 19.6 | +273 s | 268 | 13.9 | 18.6 | 18.3 | 0.671 | 19.0 |
+
+- **V_RES 2.68 V** is the end of the counted session. The reserve from V_RES to the UV trip maximum, **plus the filtered TX-burst dip** at the comparator (13.4 mV), must carry ≥ 60 s at 40 cd/m² and ≥ 0.779 J. It carries 340–442 s over the 0–25 °C room range, because the LIC's capacitance is large at the bottom of its window.
+- **The Must corner (15 °C room)** passes by 85 s (ACT), 35 s (ACT+H) and 53 s with no rise credit. η 0.80 still passes with the rise credit (15.3 min) but not without it (14.8 min at a 15 °C cell, round-4 figure), so B-E1 still gates it. The HS1225 (reserved, it fits per M-4) remains the margin lever.
+- **Self-heating checks** (replace the old 35/45 °C rows; the cell model is flat above 25 °C, so warm cells score as 25 °C): cell max = 25 + 12 = **37 °C**; NTC hot edge minimum 48.53 °C → +11.5 K, so charging is never hot-inhibited in service; Eaton 70 °C → +33 K; bench TH2 cell ≤ 60 °C → +23 K. The cell's own I²R in a session is ≤ 17 mW.
+- **Cold.** The room never drops below 0 °C; the 0 °C room still gives 12.3 min. Heating and cooling never depend on the store. Charging in a cool room is the open issue (§6).
 
 ## 3. Ageing (hold H-STORE-LIFE)
 
-Unchanged from round 3, ruled a hold. Eaton publishes only the 1000 h endpoint (3.8 V, 70 °C, ΔC ≤ 30 %, ESR ≤ 200 %) [S ELX1491]. Extrapolation (×2 per 10 °C, ×2 per k volts below 3.8 V), not an assurance; `out.md` §4:
+Still a hold. Eaton publishes only the 1000 h endpoint (3.8 V, 70 °C, ΔC ≤ 30 %, ESR ≤ 200 %) [S ELX1491]. Extrapolation (×2 per 10 °C, ×2 per k volts below 3.8 V), not an assurance; `out.md` §4. Cell temperatures are now room + rise: **29 °C = 25 °C room + 4 K nominal rise (the life case)**; 19 °C = 15 °C room + 4 K; 37 °C = 25 °C room + the 12 K maximum held all year (bound).
 
-| Float | k | 25 °C | 35 °C | 45 °C |
+| Float | k | 19 °C cell | **29 °C cell (life case)** | 37 °C cell (bound) |
 |---|---|---|---|---|
-| **3.35 V** | central 0.212 V | **9.9 y** | **4.9 y** | **2.5 y** |
-| 3.35 V | weak 0.33 V [E] | 6.1 | 3.1 | 1.5 |
-| any | no voltage benefit (floor) | 2.6 | 1.3 | 0.6 |
+| **3.35 V** | central 0.212 V | 14.9 y | **7.5 y** | 4.3 y |
+| 3.35 V | weak 0.33 V [E] | 9.3 | 4.6 | 2.7 |
+| any | no voltage benefit (floor) | 3.9 | 2.0 | 1.1 |
 
-Closing it needs Eaton data (E-1) or an accelerated test. The "backup cell needs service" alert and store health in Settings › Power carry the risk (ruled).
+Round 4 quoted 9.9 y at 25 °C; the 4 K rise costs about a quarter of that. A 25 °C room is the ceiling, so a real chalet averaging cooler does better. Closing the hold needs Eaton data (E-1) or an accelerated test, and the rise needs TH2. The "backup cell needs service" alert and store health in Settings › Power carry the risk (ruled).
 
 ## 4. Protection design
 
@@ -151,7 +161,7 @@ Basis: TLV7042 VIO ±8 mV, VHYS 3–25 mV symmetric about the threshold [S SLVSE
 - **ADC budget (±0.65 %)**: ADS7953 offset 3.5 + gain 2 + INL 1 LSB of 4096 at 68 % FS = 0.23 % [S SLAS605C 7.5]; REF3125 0.2 % initial + 20 ppm/°C × 50 K = 0.3 % [U: assumed class values; the TI PDF returned 404 this round and the datasheet is not read]; divider pair 0.1 % [E]. Sum 0.63 %, rounded to 0.65 %.
 - **PL24 at 0 mV.** The PL24 release maximum equals the UV trip minimum, but a UV trip happens under load and the OCV rebounds by I × ESR (≥ 40 mV at EOL), so the cell always sits above the PL24 release after a cut-off. Under no load (storage), the cell drifts below V_OK first (2.501–2.539 V) and charging is refused there anyway. PL24 only ever acts after V_OK and firmware have both failed; it then stops charging at ≤ 2.436 V, below the 2.5 V rating by ≤ 136 mV.
 - **UV filter.** 4.7 kΩ + 47 µF on each UV sense, τ ≥ 109 ms (C −50 % for tolerance and DC bias). A 10 ms TX burst reaches the comparator at 8.7 % of its dip: 152.8 mV raw at 5 °C EOL → 13.4 mV, which is added to the reserve stop. A real cut-off is delayed by ≤ 285 ms.
-- **Consequence of the NTC window.** No charging while the NTC reads below **10.5 °C** (worst unit, T rising). The Eaton cold-charge limit is still [U] (E-3); the window is chosen so the worst unit never charges below 8 °C at the NTC, i.e. 5 °C at the can after the attachment and lag allowances. UX needs this (UX-B).
+- **Consequence of the NTC window.** No charging while the NTC reads below **10.5 °C** (worst unit, T rising), i.e. a room below about 10.5 − rise ≈ **6.5–8.5 °C**. The Eaton cold-charge limit is still [U] (E-3: ELX1491 gives −25…+70 °C operating and no separate charge limit; the application guidelines and whitepaper say nothing on cold charging). The 5 °C can limit is my [E] choice, not Eaton's. In the new 0–25 °C room this matters for the Should (§6, L-B); window B (can ≥ 0 °C, NTC nominal 4.3 °C, edges 3.01–5.57 °C) is modelled as the option. UX needs this (UX-B).
 - **NTC faults.** Open → ratio 1 → reads below −50 °C → blocks. Short → ratio 0 → reads above 150 °C → blocks. Pull-up open → blocks. Detached in air → reads room air (lag only); covered by CL1 retention and bench gate B-N1 (§7.5).
 
 ### 4.3 Reverse-current isolation (R-1)
@@ -218,7 +228,7 @@ The residual (< 86 mA reverse in a MODE fault while discharging) is charge that 
 
 ### 4.6 Storage, shipping and long outages (`out.md` §6)
 
-Cell leakage bound 70 µA (Eaton 72 h figure [S]; long-term [U, E-2]) + board 4.6 µA (4 × TPS3840, LM66100 IQ, cell-powered gate, FET leakage [S/E]). Without 3V3 the dividers are switched off.
+The unpowered room is 0–25 °C (Stefan), so the cold soak is gone and the storage case is ≤ 25 °C, inside Eaton's "< +35 °C" storage condition [S, HS family sheet]. Cell leakage bound 70 µA (Eaton 72 h figure [S]; long-term [U, E-2]) + board 4.6 µA (4 × TPS3840, LM66100 IQ, cell-powered gate, FET leakage [S/E]). Without 3V3 the dividers are switched off.
 
 | Start | Days to V_OK max (2.553 V), new | EOL | Days to 2.5 V, new |
 |---|---|---|---|
@@ -227,7 +237,7 @@ Cell leakage bound 70 µA (Eaton 72 h figure [S]; long-term [U, E-2]) + board 4.
 | shipped at 2.9 V | 36.6 | 25.6 | 42.2 |
 | right after a hardware UV trip (2.561 V) | 0.8 | 0.6 | 6.4 |
 
-After a **firmware** cut-off the cell sits near 2.85 V (§6), about 30 days from V_OK at EOL [C, scaled]. Policy (for the lithium review): ship isolated at about 3.0 V; label an install-by date of 30 days until E-2 is answered; below V_OK the hardware refuses to charge and firmware raises "Backup power cell needs service · Heating and cooling still work" (UX text); replace unless Eaton approves a recovery charge (E-4). The unpowered-chalet limitation is accepted (ruled).
+After a **firmware** cut-off the cell sits near 2.85 V (§6), about 30 days from V_OK at EOL [C, scaled]. Policy (for the lithium review): ship isolated at about 3.0 V; label an install-by date of 30 days until E-2 is answered; below V_OK the hardware refuses to charge and firmware raises "Backup power cell needs service · Heating and cooling still work" (UX text); replace unless Eaton approves a recovery charge (E-4). The unpowered-chalet limitation is accepted (ruled); with the room ≥ 0 °C it is a self-discharge limitation only, not a cold one.
 
 ## 5. Fuse and current limiting (F5)
 
@@ -255,7 +265,7 @@ After a **firmware** cut-off the cell sits near 2.85 V (§6), about 30 days from
 
 - **Hard short downstream, Q_D good:** ≤ 25 A for ≤ 25 µs → I²t 0.015 A²s ≪ 11.6 A²s, no nuisance blow. DMP1022 IDM 90 A (10 µs) [S]. The LM66100 has no published pulse rating [U, TI-1]: failing open loses the store (safe); failing short loses one reverse element (§4.3 covers it).
 - **Sustained lower-current faults** (the brief's PTC-or-electronic option): the electronic slow trip covers 0.476 A and up; below it, UV1/UV2 bound the fault to one store discharge (≤ 2517 J above the UV trip) without firmware. A PTC in series was rejected: any PTC with a useful hold current adds ≥ 50 mΩ [E] to a path whose 15 °C margin is 53 s.
-- **The cold aged short at node N** (6.0 A at 2.7 V, 5 °C EOL) is the case no element is guaranteed to clear quickly: it is ahead of Q_D, so the OC trip cannot isolate it, and 6.0 A is below 2 In. The cell empties into it in about 2.5 min (≈ 2517 J at ≈ 16 W) [C]. Mitigation is construction: node N, R_SENSE and the fuse are a compact island in the protected zone (C-1…C-5), and it is a bench/lithium-review item (B-F2, E-5).
+- **The cold aged short at node N** (6.0 A at 2.7 V, 5 °C EOL) is the case no element is guaranteed to clear quickly: it is ahead of Q_D, so the OC trip cannot isolate it, and 6.0 A is below 2 In. The cell empties into it in about 2.5 min (≈ 2517 J at ≈ 16 W) [C]. Mitigation is construction: node N, R_SENSE and the fuse are a compact island in the protected zone (C-1…C-5), and it is a bench/lithium-review item (B-F2, E-5). With the new environment the coldest cell is 2 °C (0 °C room + 2 K): ESR EOL 0.404 Ω gives ≈ 5.4 A [C, same path resistance], the same conclusion.
 - **Normal maximum fuse current** 0.770 A (24 % of In) [C].
 
 **Construction rules C-1…C-5** (for layout) [E]:
@@ -280,8 +290,8 @@ Chain: V_BR → TPS61023 (V_PRE 3.659–3.901 V) → BQ25173 (R_ISET 1.91 kΩ: *
 | T °C | First charge: V5_fw / V15_fw | EOL, C est −10 % | new-max, C est −10 % |
 |---|---|---|---|
 | 25 | 2.904 / 3.211 | 2.922 / 3.259 | 2.824 / 2.993 |
-| 15 | 2.944 / 3.282 | 2.964 / 3.334 | 2.857 / 3.042 |
-| 12 | 2.959 / 3.307 | 2.980 / 3.361 | 2.869 / 3.061 |
+| 17 (15 °C room) | 2.935 / 3.266 | 2.954 / 3.318 | 2.849 / 3.031 |
+| 8 (5 °C room, if charging is allowed) | 2.983 / 3.344 | 3.004 / 3.401 | 2.888 / 3.088 |
 
 **Sequences at 25 °C (UX-2 scoring condition)**, min:
 
@@ -296,8 +306,18 @@ Chain: V_BR → TPS61023 (V_PRE 3.659–3.901 V) → BQ25173 (R_ISET 1.91 kΩ: *
 
 - **Bounded RX:** all three pass at 25 °C to D = 50 %. I propose **FW-4: D ≤ 20 %** until V15 is declared, which keeps (b) at 36 min with 24 min of margin. The old rule (cap ends at V5) takes 84.5 min for (b), which is why it moved.
 - **(c) from the firmware cut-off.** The counted session ends at V_RES; the 40 cd/m² reserve runs 60 s; firmware then darkens the screen with the cell near 2.85 V (EOL). A **hardware** UV trip is a fault path (firmware failed to end the session); its recharge (23.5–48.4 min) is limited physically by refilling ≈ 0.16 V × 1020 F at ≈ 0.14 A. Question UX-A: confirm that the 30 min condition means the firmware cut-off.
-- **15 °C (information).** EOL (a) is 11.9–14.9 min: the line limits it (≈ 149 mA available at D = 0). (b) 33.7–45.8 min and (c) 12.1–15.1 min. Question UX-A also asks whether (a) applies below 25 °C.
-- **Cold (S5).** At 5 and 7 °C can temperature charging is blocked by the NTC window; at 12 °C, cut-off → V5 is 30.2 min and session end → V15 is 45.2 min.
+- **15 °C room, cell 17 °C (information).** EOL (a) is 10.9–13.6 min: the line limits it. (b) 33.8–46.1 min and (c) 11.1–13.8 min. Question UX-A also asks whether (a) applies below a 25 °C room.
+- **Cool rooms (S5, `out.md` §5b, D = 50 %, EOL).** Window A is the chosen hardwired window (can ≥ 5 °C); window B is the option (can ≥ 0 °C):
+
+| Room °C | Rise K | Cell °C | A: charging | A: cut-off → V5 / end → V15, min | B: charging | B: cut-off → V5 / end → V15, min |
+|---|---|---|---|---|---|---|
+| 0 | 2–4 | 2–4 | blocked | — | blocked | — |
+| 5 | 2 | 7 | **blocked** | — | enabled | 30.6 / 41.1 |
+| 5 | 4 | 9 | **blocked** | — | enabled | 30.4 / 42.8 |
+| 10 | 2 | 12 | enabled | 30.2 / 45.2 | enabled | 30.2 / 45.2 |
+| 15 | 2 | 17 | enabled | 29.9 / 46.1 | enabled | 29.9 / 46.1 |
+
+- **Conflict (L-B).** In a **steady** 5 °C room the worst unit with window A never charges, so the 10 min Should is met only by charge stored while the room was warmer (it is kept: ≈ 56 days to V_OK at EOL, §4.6). A store that reached 5 °C empty stays empty until the room warms above ≈ 7–8.5 °C. Options: (1) keep window A and record the Should as "met on carried charge"; (2) move to window B (same hardware, different resistor values) if Eaton confirms charging at 0–5 °C at ≤ 0.175 A (E-3), which makes the Should hold in a steady 5 °C room; (3) add a cold-current step (charge at ≈ 50 mA between the B and A edges), more parts and only worth it if Eaton limits current rather than temperature. I recommend (2) pending E-3, with (1) as the fallback statement. The inhibit stays hardwired in every option.
 
 ## 7. Vent, gas path and layout rules (M-1…M-4; H-STORE-VENT)
 
@@ -419,11 +439,12 @@ Also for rev 10: venting is **room-side only** through the right-wall slots (L-3
 **Rulings applied:** L-1 single source with H-STORE-SRC; L-2 float 3.35 V and the η ≥ 0.85 release-blocking bench row; L-3 room-side venting; L-4 rev 10 owner; L-5 lithium review is the hw-reviewer's, external review is Stefan's call; unpowered chalet accepted as a limitation; 300 cd/m² cap; VH, slots and CL1 accepted as the basis; M-4 VEL13353 dropped.
 
 **Lead**
+- L-B (new, environment update): the cold-charge window against the 5 °C Should (§6): keep window A (Should met on carried charge only) or adopt window B pending Eaton E-3? Also: are RISE 2/4/12 K acceptable as [E] until TH2?
 - L-A: E-M2 inner-layer GND allowed, or full-stack keepouts (§7.3)?
 
 **UX**
 - UX-A: Does "cut-off → 5 min restored ≤ 30 min" mean the firmware cut-off (7.1–8.8 min) or a hardware UV trip (23.5–48.4 min)? Does (a) ≤ 10 min apply below 25 °C (15 °C EOL: 11.9 min, line-limited)?
-- UX-B: No store charging while the can is below about 10.5 °C (cold chalet). The UI runs line-only until it warms; Settings › Power should say so.
+- UX-B: With window A there is no store charging in a room below about 7–8.5 °C (≈ 1.5–3.5 °C with window B); the UI runs line-only until it warms, and Settings › Power should say so.
 
 **Mechanical**
 - MECH-1: the web strength calculation for E-M1 (or the boss move to (+44.3, −35.6)).
@@ -440,7 +461,7 @@ Also for rev 10: venting is **room-side only** through the right-wall slots (L-3
 > For HSH1840-3R8857-R:
 > - E-1: capacitance fade and ESR growth versus float voltage (3.2–3.5 V) and temperature (25–45 °C);
 > - E-2: long-term self-discharge, and the recommended storage voltage and temperature;
-> - E-3: minimum charge temperature, and the allowed charge current below 10 °C, including small (< 0.1 A) currents;
+> - E-3 (now critical for the 5 °C Should): minimum charge temperature, and the allowed charge current at 0–10 °C cell temperature at up to 0.175 A, including small (< 0.1 A) currents;
 > - E-4: whether a cell below 2.5 V may be recovered, and how;
 > - E-5: minimum ESR, or the short-circuit current at 25 °C and 3.8 V, and the cell's behaviour on a sustained 6 A external short;
 > - E-6 (H-STORE-VENT): written confirmation of the vent end, the clearance needed above the vent, the vent opening pressure and the electrolyte volume;
@@ -463,17 +484,19 @@ Also for rev 10: venting is **room-side only** through the right-wall slots (L-3
 
 - Calculation only, on builder.mi in Docker. No bench data, no SPICE, no schematic, no ERC/DRC.
 - Life beyond Eaton's 1000 h endpoint is extrapolated; cold C and ESR between 25 and −25 °C are interpolated.
-- η 0.85 is a bound. The 15 °C Must has 53 s of margin (5 s with ACT+H) and fails at η 0.80.
+- The self-heating rise (2/4/12 K) is an [E] from mechanical's order-of-magnitude estimate; TH2 replaces it.
+- η 0.85 is a bound. The 15 °C-room Must has 85 s of margin (35 s with ACT+H, 53 s with no rise credit).
 - The REF3125 part of the ADC budget is [U] until the datasheet is read.
 - Fuse clearing at ≤ 4 V and the minimum ESR are not published.
 - Price and stock are a dated snapshot of listings, not quotes.
 - **Bench gates for the prototype test plan** (each needs Stefan's approval and the lithium review):
   1. B-E1: TPS63802 η ≥ 0.85 at 2.6–3.4 V in, ≈ 0.72 W out (release-blocking, L-2);
-  2. runtime at 15 °C, EOL-equivalent;
+  2. runtime at a 15 °C room, EOL-equivalent, with the cell temperature logged (the rise credit);
   3. V_BR loop stability;
   4. the UV, OV1, OV2, V_OK, PL24 and NTC trip points, both edges;
   5. OC fast, slow and reverse trip windows; latch behaviour; no auto-retry;
   6. B-F1: fuse clearing time on a cell short (fixture under the lithium review);
   7. B-F2: the cold aged short at node N (behaviour and cell temperature);
   8. B-N1: NTC versus a thermocouple (§7.5);
-  9. self-heating validation with the slots open (UX condition).
+  9. self-heating validation with the slots open (UX condition): cell rise dark-idle and awake, against RISE 2/4/12 K;
+  10. charge acceptance in a 5 °C room (window A blocks, window B charges), only after E-3.

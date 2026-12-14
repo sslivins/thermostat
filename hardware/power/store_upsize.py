@@ -130,7 +130,13 @@ OV1_NOM = 3.50                              # comparator OV on the cell [E desig
 ADC_TOL = 0.0065                            # cell sensing: ADS7953 (offset 3.5 + gain 2 + INL 1 LSB of 4096, at 68 % FS) 0.23 % [S SLAS605C 7.5]
                                             # + REF3125 0.2 % initial + 20 ppm/C x 50 K [U: datasheet fetch failed] + 0.05 % divider pair 0.1 % [E]
 DEG_S, RES_FLOOR_J = 60.0, 0.779            # UX reserve s at 40 cd/m2 [UX #9 7711679764]; contract L5 reserve J [S]
-T_RES = (35, 15, 5)                         # ambient C at which the reserve is enforced (EOL)
+# Environment (Stefan, #9, round 4 change): room 0-25 C powered or unpowered, never below freezing, never above 25 C.
+# Cell (can) temperature = room + self-heating rise. Mechanical-concept s7 [C, order of magnitude]: mean internal rise ~4 K at
+# 0.8 W, ~9 K at 1.7 W (h ~9 W/m2K, ~5.3 K/W). Dark idle ~0.8 W -> 4 K; worst steady 1.7 W + charger BQ25173 0.40 W + Q90 0.21 W
+# (power-arch B7) ~2.3 W -> 12 K. Runtime credit uses half the idle rise (the screen-on session itself dissipates more) [E].
+RISE_MIN, RISE_NOM, RISE_MAX = 2.0, 4.0, 12.0   # K [E from mechanical s7]; bench TH2 / P-BUF7 replaces them
+ROOM_MUST, ROOM_SHOULD, ROOM_MIN, ROOM_MAX = (15, 25), 5, 0, 25
+T_RES = (ROOM_MAX + RISE_MIN, ROOM_MUST[0] + RISE_MIN, ROOM_SHOULD + RISE_MIN)   # cell C at which the reserve is enforced (EOL)
 # UV sense filter (round 4, F4): 4.7 k (1 %) + 47 uF X5R into each TPS3840 VDD (the monitored input); tau min with -50 % C
 # (tolerance + DC bias) [E design]. The series R adds IDD x R to the cell-referred trip (conservative direction).
 UV_RF = 4.7e3
@@ -417,6 +423,8 @@ NTC_R25, NTC_B, NTC_RTOL, NTC_BTOL = 10e3, 3988.0, 0.01, 0.01   # B57861S0103F04
 NTC_RPU, NTC_RPU_TOL, NTC_STR_TOL = 10e3, 0.01, 0.001          # pull-up 1 %, threshold string 0.1 % ratio [E design]
 V33_MIN = 3.2                                                   # VIO/VHYS referred to the ratio at the lowest 3V3 [E]
 COLD_CAN, HOT_CAN = 5.0, 55.0         # can limits for charging [E: lead F1 5 C Should; hot 55 C chosen under 70 C max]
+COLD_CAN_ALT = 0.0                    # option for the lead: cold edge for a 0 C can (Eaton rates operation -25..+70 C with no separate
+                                      # charge-temperature limit [S ELX1491]; low-current cold charge acceptability is E-3 [U])
 NTC_OFFSET, NTC_LAG = 1.0, 2.0        # K: attachment offset (gap pad, clip) and lag at the slowest can ramp [E; bench gate]
 
 
@@ -455,8 +463,8 @@ def ntc_edges(t_nom):
     return min(allv), max(allv), rng
 
 
-def pick_ntc():
-    lim_cold = COLD_CAN + NTC_OFFSET + NTC_LAG
+def pick_ntc(cold_can=COLD_CAN):
+    lim_cold = cold_can + NTC_OFFSET + NTC_LAG
     lim_hot = HOT_CAN - NTC_OFFSET - NTC_LAG
     tc = lim_cold
     while ntc_edges(tc)[0] < lim_cold:
@@ -522,7 +530,7 @@ def fw_est(v, i, r_true, esr_fw):
     return (v + i*r_true)*(1 - ADC_TOL)/(1 + ADC_TOL) - i*esr_fw
 
 
-def charge_seq(c, r, v0, t_amb, d_cap, rx_until="V15", t0_bt1=None, t_end=None, tmax=4*3600, dt=1.0, p_set=1.232, life=None):
+def charge_seq(c, r, v0, t_amb, d_cap, rx_until="V15", t0_bt1=None, t_end=None, tmax=4*3600, dt=1.0, p_set=1.232, life=None, cold_can=COLD_CAN):
     """Dark charging from OCV v0. Rules: no charge if the NTC window blocks; BT1 has priority while NOT_READY
     (t < t0_bt1, hold=True); BT1 top-off deferred until firmware declares V5, then bounded as running; dark RX duty
     <= d_cap until firmware declares rx_until ('V15' round 4, 'V5' the old FW-4), then continuous RX.
@@ -531,7 +539,7 @@ def charge_seq(c, r, v0, t_amb, d_cap, rx_until="V15", t0_bt1=None, t_end=None, 
     esr_fw = combo(["HSH1840"])[2]*cold(t_amb)[1]*EOL_ESR
     r_tmin = combo(["HSH1840"])[2]*ESR_MIN_F*cold(t_amb)[1]
     vreg = VF*FB_LO
-    tc_nom = pick_ntc()[0]
+    tc_nom = pick_ntc(cold_can)[0]
     if t_amb < ntc_edges(tc_nom)[1]:
         return dict(t5=float("inf"), t15=float("inf"), v_end=v0, blocked=True)
     v, t, t5, t15 = v0, 0.0, None, None
@@ -631,7 +639,7 @@ def main():
        f"{'OK' if ov2[0] > fmax and ov2[1] < 3.8 else 'FAIL'} (+{(ov2[0] - fmax)*1e3:.0f} / {(3.8 - ov2[1])*1e3:.0f} mV) |")
     pr("")
     pr(f"- V_RES (firmware ADC ±{ADC_TOL:.2%}, budget in the ADC_TOL comment): end of the counted session; the reserve to the UV trip max **plus the filtered TX-burst "
-       f"dip** must carry ≥ {DEG_S:.0f} s at 40 cd/m² and ≥ {RES_FLOOR_J} J at EOL at {', '.join(str(t) for t in T_RES)} °C. "
+       f"dip** must carry ≥ {DEG_S:.0f} s at 40 cd/m² and ≥ {RES_FLOOR_J} J at EOL at cells {', '.join(f'{t:.0f}' for t in T_RES)} °C. "
        f"**HSH1840: {v_res(H):.2f} V**.")
     c5_, r5_ = cell(H, 5, "eol")
     pr(f"- UV sense filter (F4): 1 kΩ + 47 µF on each UV sense, τ ≥ {UV_TAU_MIN*1e3:.1f} ms (C −50 % for tolerance and DC bias) [E]. A "
@@ -655,15 +663,18 @@ def main():
     pr(f"- Worst-case 3V3 draw of the NTC divider at 70 °C: {3.3**2/(NTC_RPU + NTC_R25*math.exp(NTC_B*(1/343.15 - 1/298.15)))*1e3:.2f} mW [C].\n")
     # ---------------- 3
     pr("## 3. Runtime envelope at EOL (F1)\n")
-    pr("EOL = C min × 0.7, ESR max × 2 [S]; cold factors from §2 of the study (proxy). Ambient = can temperature (no self-heating credit). "
-       "Minutes from float min to V_RES max, loaded, ACT at 1.232 W, η 0.85, 300 cd/m² unless stated.\n")
-    pr("| Store, float | Ambient °C | C F | ESR Ω | min | margin vs 15 min s | reserve s (40 cd/m²) | 400 cd/m² min | ACT+H min | η 0.80 min | η 0.90 min | 1.30 W min | breakeven η for 15 min |")
-    pr("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    pr("EOL = C min × 0.7, ESR max × 2 [S]; cold factors from §2 of the study (proxy). Room 0–25 °C (Stefan); cell = room + "
+       f"self-heating rise, credited at RISE_MIN {RISE_MIN:.0f} K (nominal {RISE_NOM:.0f} K, max {RISE_MAX:.0f} K [E, mechanical-concept §7]); "
+       "the last column gives no credit (cell = room). Minutes from float min to V_RES max, loaded, ACT at 1.232 W, η 0.85, 300 cd/m² unless stated.\n")
+    pr("| Store, float | Room °C | Cell °C | C F | ESR Ω | min | margin vs 15 min s | reserve s (40 cd/m²) | 400 cd/m² min | ACT+H min | η 0.80 min | η 0.90 min | 1.30 W min | breakeven η for 15 min | min, no rise credit |")
+    pr("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     rows = [(f"HSH1840 @{VF:.2f} V (candidate)", H, VF), ("HSH1840 @3.30 V (round 2)", H, 3.30), ("HSH1840 @3.40 V", H, 3.40),
             (f"HSH1840 + HS1225 @{VF:.2f} V", ["HSH1840", "HS1225"], VF), ("HSH1840 + HS1225 @3.30 V", ["HSH1840", "HS1225"], 3.30)]
     must = {}
     for lab, keys, vf in rows:
-        for ta in (35, 25, 15, 5, -15):
+        for room in (25, 15, 5, 0):
+            ta = room + RISE_MIN
+            s0 = score(keys, vf, room, "eol", ACT, 1.232)
             s = score(keys, vf, ta, "eol", ACT, 1.232)
             s4 = score(keys, vf, ta, "eol", ACT, 1.232, led=LED_400_W)
             sh = score(keys, vf, ta, "eol", ENVELOPES[2][2], 1.232)
@@ -671,25 +682,37 @@ def main():
             e90 = score(keys, vf, ta, "eol", ACT, 1.232, eta=0.90)
             s13 = score(keys, vf, ta, "eol", ACT, 1.30)
             be = eta_breakeven(keys, vf, ta, ACT, 1.232)
-            must[(lab, ta)] = (s, sh, s4)
-            req = T_REQ if 15 <= ta <= 35 else T_SHOULD if ta == 5 else None
+            must[(lab, room)] = (s, sh, s4, s0)
+            req = T_REQ if ROOM_MUST[0] <= room <= ROOM_MUST[1] else T_SHOULD if room == ROOM_SHOULD else None
             tag = "" if req is None else (" ✓" if s["t"] >= req else " ✗")
-            pr(f"| {lab} | {ta} | {s['c']:.0f} | {s['r']:.3f} | **{fm(s['t'])}**{tag} | {s['t'] - T_REQ:+.0f} | {s['tres']:.0f} | "
-               f"{fm(s4['t'])} | {fm(sh['t'])} | {fm(e80['t'])} | {fm(e90['t'])} | {fm(s13['t'])} | {be:.3f} |")
-    pr("\nMust: ≥ 15 min at 15, 25 and 35 °C (✓/✗ on the ACT column). Should: ≥ 10 min at 5 °C. −15 °C is best effort (DU7 below 5 °C). "
-       "The reserve column must be ≥ 60 s.\n")
+            tag0 = "" if req is None else (" ✓" if s0["t"] >= req else " ✗")
+            pr(f"| {lab} | {room} | {ta:.0f} | {s['c']:.0f} | {s['r']:.3f} | **{fm(s['t'])}**{tag} | {s['t'] - T_REQ:+.0f} | {s['tres']:.0f} | "
+               f"{fm(s4['t'])} | {fm(sh['t'])} | {fm(e80['t'])} | {fm(e90['t'])} | {fm(s13['t'])} | {be:.3f} | {fm(s0['t'])}{tag0} |")
+    pr("\nMust: ≥ 15 min at a 15–25 °C room (✓/✗ on the ACT column). Should: ≥ 10 min at a 5 °C room. 0 °C room is information "
+       "(nothing below freezing). The reserve column must be ≥ 60 s. Above 25 °C the cell model is flat (no warm credit), so "
+       "the 25 °C row also covers the warm cell.\n")
     s15 = must[(f"HSH1840 @{VF:.2f} V (candidate)", 15)]
-    pr(f"**Candidate at the Must corner (15 °C, EOL):** ACT {fm(s15[0]['t'])} min ({s15[0]['t'] - T_REQ:+.0f} s), ACT+H bound "
-       f"{fm(s15[1]['t'])} min ({s15[1]['t'] - T_REQ:+.0f} s), 400 cd/m² {fm(s15[2]['t'])} min.\n")
+    pr(f"**Candidate at the Must corner (15 °C room, cell {15 + RISE_MIN:.0f} °C, EOL):** ACT {fm(s15[0]['t'])} min ({s15[0]['t'] - T_REQ:+.0f} s), "
+       f"ACT+H bound {fm(s15[1]['t'])} min ({s15[1]['t'] - T_REQ:+.0f} s), 400 cd/m² {fm(s15[2]['t'])} min; with no rise credit "
+       f"{fm(s15[3]['t'])} min ({s15[3]['t'] - T_REQ:+.0f} s).\n")
+    eh = ntc_edges(pick_ntc()[1])
+    tcell_max = ROOM_MAX + RISE_MAX
+    pr(f"**Self-heating checks (replace the old 35/45 °C cases):** cell max = room 25 + {RISE_MAX:.0f} K = **{tcell_max:.0f} °C**. "
+       f"NTC hot edge min {eh[0]:.2f} °C → {eh[0] - tcell_max:+.1f} K (charging is never hot-inhibited in service); Eaton T max 70 °C → "
+       f"{70 - tcell_max:+.0f} K; bench TH2 limit cell ≤ 60 °C → {60 - tcell_max:+.0f} K. Cell I²R during a session at the 15 °C EOL corner: "
+       f"{(p_cell(LED_300_W, ACT, 1.232)/UV_LO)**2*cell(H, 15, 'eol')[1]*1e3:.0f} mW max (negligible next to the board).\n")
 
     # ---------------- 4
     pr("## 4. Life (F2: sensitivity only; hold H-STORE-LIFE)\n")
     pr("Eaton supports 1000 h at 3.8 V and 70 °C to ΔC ≤ 30 %, ESR ≤ 200 % [S]. Below is an extrapolation, not an assurance: ×2 per 10 °C, "
        "×2 per k volts below 3.8 V at the float maximum.\n")
-    pr("| Float | k | 25 °C | 35 °C | 45 °C |\n|---|---|---|---|---|")
+    tl = (ROOM_MUST[0] + RISE_NOM, ROOM_MAX + RISE_NOM, ROOM_MAX + RISE_MAX)
+    pr(f"Cell temperatures: {tl[0]:.0f} °C (15 °C room + nominal rise), **{tl[1]:.0f} °C (25 °C room + nominal {RISE_NOM:.0f} K: the life case)**, "
+       f"{tl[2]:.0f} °C (25 °C room + max {RISE_MAX:.0f} K held all year: bound).\n")
+    pr(f"| Float | k | {tl[0]:.0f} °C | {tl[1]:.0f} °C | {tl[2]:.0f} °C |\n|---|---|---|---|---|")
     for vf in (3.30, VF, 3.40):
         for kn, k in K_V.items():
-            pr(f"| {vf:.2f} V | {kn} | {life_y('HSH1840', vf, 25, k):.1f} | {life_y('HSH1840', vf, 35, k):.1f} | {life_y('HSH1840', vf, 45, k):.1f} |")
+            pr(f"| {vf:.2f} V | {kn} | {life_y('HSH1840', vf, tl[0], k):.1f} | {life_y('HSH1840', vf, tl[1], k):.1f} | {life_y('HSH1840', vf, tl[2], k):.1f} |")
     pr("")
 
     # ---------------- 5
@@ -722,7 +745,7 @@ def main():
        "(firmware reads the NTC). Times are to the firmware declaration (what UX shows).\n")
     pr("| T °C | first charge (no C estimate): V5_fw / V15_fw | EOL cell, C est −10 %: V5_fw / V15_fw | new-max cell, C est −10 %: V5_fw / V15_fw |")
     pr("|---|---|---|---|")
-    for ta in (25, 15, 12):
+    for ta in (25, 15 + RISE_MIN, 8):
         a0 = fw_thresholds(ta)
         a1 = fw_thresholds(ta, "eol")
         a2 = fw_thresholds(ta, "new-max")
@@ -740,7 +763,7 @@ def main():
     d_ok = {}
     for d in (0.0, 0.1, 0.2, 0.3, 0.5):
         allp = True
-        for ta in (25, 15):
+        for ta in (25, 15 + RISE_MIN):
             for life in ("eol", "new-max"):
                 c, r = cell(H, ta, life)
                 pe = p_cell(LED_300_W, ACT, 1.232)
@@ -778,21 +801,33 @@ def main():
     tcn = pick_ntc()[0]
     cold_hi = ntc_edges(tcn)[1]
     pr("**S5, cold policy (D = " + (f"{dmax:.0%}" if dmax is not None else "0 %") + "):**\n")
-    pr("| Can °C | Charging | cut-off → V5 declared, min | session end → V15 declared, min |\n|---|---|---|---|")
-    for ta in (5, 7, 12):
+    tca = pick_ntc(COLD_CAN_ALT)[0]
+    ea = ntc_edges(tca)
+    pr(f"Window A (chosen): cold nominal {tcn:.1f} °C, edges ≤ {cold_hi:.2f} °C (can ≥ {COLD_CAN:.0f} °C). Window B (option, can ≥ "
+       f"{COLD_CAN_ALT:.0f} °C): cold nominal {tca:.1f} °C, edges {ea[0]:.2f}–{ea[1]:.2f} °C. Both are hardwired; B needs Eaton E-3.\n")
+    pr("| Room °C | Rise K | Can °C | A: charging | A: cut-off → V5, min | A: session end → V15, min | B: charging | B: cut-off → V5, min | B: session end → V15, min |")
+    pr("|---|---|---|---|---|---|---|---|---|")
+    for room, rise in ((0, RISE_MIN), (0, RISE_NOM), (5, RISE_MIN), (5, RISE_NOM), (10, RISE_MIN), (15, RISE_MIN)):
+        ta = room + rise
         c, r = cell(H, ta, "eol")
         pe = p_cell(LED_300_W, ACT, 1.232)
         v_end = discharge(c, r, vreg, vres*(1 + ADC_TOL), pe, tmax=T_REQ)[1]
-        s1 = charge_seq(c, r, UV_LO, ta, dmax or 0.0, life="eol")
-        s2 = charge_seq(c, r, v_end, ta, dmax or 0.0, life="eol")
-        pr(f"| {ta} | {'blocked (NTC window, edges ≤ ' + f'{cold_hi:.1f} °C)' if s1['blocked'] else 'enabled'} | {fm(s1['t5'])} | {fm(s2['t15'])} |")
+        row = f"| {room} | {rise:.0f} | {ta:.0f} |"
+        for cc in (COLD_CAN, COLD_CAN_ALT):
+            s1 = charge_seq(c, r, UV_LO, ta, dmax or 0.0, life="eol", cold_can=cc)
+            s2 = charge_seq(c, r, v_end, ta, dmax or 0.0, life="eol", cold_can=cc)
+            row += f" {'blocked' if s1['blocked'] else 'enabled'} | {fm(s1['t5'])} | {fm(s2['t15'])} |"
+        pr(row)
+    pr(f"\n**Steady 5 °C room:** with window A the worst unit never charges (can {5 + RISE_MIN:.0f}–{5 + RISE_NOM:.0f} °C < {cold_hi:.1f} °C), so "
+       "the 10 min Should holds only for charge stored while the cell was warmer (self-discharge is slow, §6). With window B it charges. "
+       "Lead ruling needed (L-B).")
     pr("")
     v5_25 = fw_thresholds(25)[0]
     uvr_max = UV_HI + UV_HYS[1]
-    pr(f"**Re-arm needs real charge (F4):** firmware sets STORE_ARM only at a declared V5 (≥ {min(fw_thresholds(t, lf)[0] for t in (25, 15, 12) for lf in (None, 'eol', 'new-max')):.3f} V "
+    pr(f"**Re-arm needs real charge (F4):** firmware sets STORE_ARM only at a declared V5 (≥ {min(fw_thresholds(t, lf)[0] for t in (25, 15 + RISE_MIN, 8) for lf in (None, 'eol', 'new-max')):.3f} V "
        f"OCV at any T) with RESET_UV high. The highest rebound after a cut-off is bounded by the UV release max {uvr_max:.3f} V (UV "
        f"stays tripped below it) and, physically, by the pre-trip OCV ≤ trip max + I × ESR; V5_fw exceeds the release max by "
-       f"{(min(fw_thresholds(t, lf)[0] for t in (25, 15, 12) for lf in (None, 'eol', 'new-max')) - uvr_max)*1e3:+.0f} mV, so a rebound alone never re-arms the store.\n")
+       f"{(min(fw_thresholds(t, lf)[0] for t in (25, 15 + RISE_MIN, 8) for lf in (None, 'eol', 'new-max')) - uvr_max)*1e3:+.0f} mV, so a rebound alone never re-arms the store.\n")
 
     # ---------------- 6
     pr("## 6. Protection numbers (F4, F5)\n")

@@ -29,62 +29,61 @@ Comparators: TLV7042, VIO ±8 mV, VHYS 3–25 mV, hysteresis symmetric about VTH
 | OV1 | charge stop (TLV7042 ch B) | 3.500 | 3.464–3.517 | 3.483–3.536 | rise min > float max; fall min > float max (no latch-up below float) | OK (+93 mV rise; fall min > float max) |
 | OV2 | independent: cell-powered TPS3840PL34, disables TPS61023 | 3.400 | release 3.349–3.451 | fires 3.524–3.676 | fire min > float max; fire max < 3.8 V rated | OK (+134 / 124 mV) |
 
-- V_RES (firmware ADC ±0.65%, budget in the ADC_TOL comment): end of the counted session; the reserve to the UV trip max **plus the filtered TX-burst dip** must carry ≥ 60 s at 40 cd/m² and ≥ 0.779 J at EOL at 35, 15, 5 °C. **HSH1840: 2.68 V**.
+- V_RES (firmware ADC ±0.65%, budget in the ADC_TOL comment): end of the counted session; the reserve to the UV trip max **plus the filtered TX-burst dip** must carry ≥ 60 s at 40 cd/m² and ≥ 0.779 J at EOL at cells 27, 17, 7 °C. **HSH1840: 2.68 V**.
 - UV sense filter (F4): 1 kΩ + 47 µF on each UV sense, τ ≥ 109.3 ms (C −50 % for tolerance and DC bias) [E]. A 10 ms TX burst reaches the comparator at 8.7% of its dip. Burst dip at the cell, EOL, 5 °C (largest ESR), at the trip: 152.8 mV raw → **13.4 mV** at the comparator; this is added to the reserve stop. Droop during the 47 µF settling is the cell's 0.07 mV/s at 40 cd/m² [C], negligible. A real cut-off therefore happens at a filtered terminal voltage 2.561–2.639 V; the filter delays it by ≤ 5 τ_max = 285 ms [C, C +20 %].
 - **NTC charge window (F4):** B57861S0103F040 (10 k ±1 %, B ±1 %) [S], 10 k ±1 % pull-up from 3V3, ratiometric threshold string ±0.1 %, TLV7042 VIO and VHYS referred at 3V3 min 3.2 V. Required at the NTC: both edges ≥ can 5 °C + attachment offset 1 K + lag 2 K = **8 °C** (cold); ≤ 55 − 3 = **52 °C** (hot). Chosen nominal cold **9.3 °C** → edges 8.09–10.49 °C (T rising 8.50–10.49, T falling 8.09–10.09); hot **50.2 °C** → edges 48.53–51.94 °C [C]. Charging is enabled only between them (AND with V_OK, ¬OV1, ¬OV2, PL24, SUP_OK, ¬DISCH, BRANCH_ON′, ¬WIN). Open NTC → ratio 1 → reads below −50 °C → blocks; shorted NTC → ratio 0 → reads above 150 °C → blocks; pull-up open → ratio 0 → blocks; NTC detached in air → reads room air (lag only); retention by the CL1 saddle (mechanical M-3) and the bench ΔT gate. **Consequence:** no charging while the NTC reads below 10.5 °C (worst unit).
 - Worst-case 3V3 draw of the NTC divider at 70 °C: 0.93 mW [C].
 
 ## 3. Runtime envelope at EOL (F1)
 
-EOL = C min × 0.7, ESR max × 2 [S]; cold factors from §2 of the study (proxy). Ambient = can temperature (no self-heating credit). Minutes from float min to V_RES max, loaded, ACT at 1.232 W, η 0.85, 300 cd/m² unless stated.
+EOL = C min × 0.7, ESR max × 2 [S]; cold factors from §2 of the study (proxy). Room 0–25 °C (Stefan); cell = room + self-heating rise, credited at RISE_MIN 2 K (nominal 4 K, max 12 K [E, mechanical-concept §7]); the last column gives no credit (cell = room). Minutes from float min to V_RES max, loaded, ACT at 1.232 W, η 0.85, 300 cd/m² unless stated.
 
-| Store, float | Ambient °C | C F | ESR Ω | min | margin vs 15 min s | reserve s (40 cd/m²) | 400 cd/m² min | ACT+H min | η 0.80 min | η 0.90 min | 1.30 W min | breakeven η for 15 min |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| HSH1840 @3.35 V (candidate) | 35 | 476 | 0.140 | **18.4** ✓ | +206 | 442 | 13.2 | 17.5 | 17.2 | 19.6 | 20.5 | 0.706 |
-| HSH1840 @3.35 V (candidate) | 25 | 476 | 0.140 | **18.4** ✓ | +206 | 442 | 13.2 | 17.5 | 17.2 | 19.6 | 20.5 | 0.706 |
-| HSH1840 @3.35 V (candidate) | 15 | 428 | 0.222 | **15.9** ✓ | +53 | 398 | 11.2 | 15.1 | 14.8 | 17.0 | 17.7 | 0.809 |
-| HSH1840 @3.35 V (candidate) | 5 | 381 | 0.352 | **13.1** ✓ | -112 | 354 | 8.9 | 12.4 | 12.2 | 14.1 | 14.8 | 0.947 |
-| HSH1840 @3.35 V (candidate) | -15 | 286 | 0.883 | **6.9** | -487 | 265 | 3.8 | 6.4 | 6.2 | 7.6 | 8.1 | 1.000 |
-| HSH1840 @3.30 V (round 2) | 35 | 476 | 0.140 | **16.7** ✓ | +102 | 442 | 11.9 | 15.9 | 15.6 | 17.8 | 18.5 | 0.772 |
-| HSH1840 @3.30 V (round 2) | 25 | 476 | 0.140 | **16.7** ✓ | +102 | 442 | 11.9 | 15.9 | 15.6 | 17.8 | 18.5 | 0.772 |
-| HSH1840 @3.30 V (round 2) | 15 | 428 | 0.222 | **14.3** ✗ | -40 | 398 | 10.0 | 13.6 | 13.3 | 15.3 | 16.0 | 0.884 |
-| HSH1840 @3.30 V (round 2) | 5 | 381 | 0.352 | **11.8** ✓ | -194 | 354 | 7.9 | 11.1 | 10.9 | 12.6 | 13.2 | 1.000 |
-| HSH1840 @3.30 V (round 2) | -15 | 286 | 0.883 | **5.9** | -546 | 265 | 3.1 | 5.4 | 5.3 | 6.6 | 7.0 | 1.000 |
-| HSH1840 @3.40 V | 35 | 476 | 0.140 | **20.2** ✓ | +312 | 442 | 14.5 | 19.2 | 18.9 | 21.5 | 22.4 | 0.651 |
-| HSH1840 @3.40 V | 25 | 476 | 0.140 | **20.2** ✓ | +312 | 442 | 14.5 | 19.2 | 18.9 | 21.5 | 22.4 | 0.651 |
-| HSH1840 @3.40 V | 15 | 428 | 0.222 | **17.5** ✓ | +148 | 398 | 12.3 | 16.6 | 16.3 | 18.6 | 19.4 | 0.745 |
-| HSH1840 @3.40 V | 5 | 381 | 0.352 | **14.5** ✓ | -28 | 354 | 9.9 | 13.7 | 13.5 | 15.6 | 16.3 | 0.873 |
-| HSH1840 @3.40 V | -15 | 286 | 0.883 | **7.9** | -427 | 265 | 4.5 | 7.3 | 7.1 | 8.7 | 9.2 | 1.000 |
-| HSH1840 + HS1225 @3.35 V | 35 | 543 | 0.104 | **21.4** ✓ | +386 | 504 | 15.4 | 20.4 | 20.1 | 22.8 | 23.7 | 0.614 |
-| HSH1840 + HS1225 @3.35 V | 25 | 543 | 0.104 | **21.4** ✓ | +386 | 504 | 15.4 | 20.4 | 20.1 | 22.8 | 23.7 | 0.614 |
-| HSH1840 + HS1225 @3.35 V | 15 | 489 | 0.164 | **18.7** ✓ | +222 | 454 | 13.3 | 17.8 | 17.5 | 19.9 | 20.8 | 0.700 |
-| HSH1840 + HS1225 @3.35 V | 5 | 435 | 0.260 | **15.8** ✓ | +47 | 404 | 11.0 | 15.0 | 14.7 | 16.9 | 17.6 | 0.814 |
-| HSH1840 + HS1225 @3.35 V | -15 | 326 | 0.654 | **9.3** | -342 | 303 | 5.7 | 8.7 | 8.5 | 10.1 | 10.7 | 1.000 |
-| HSH1840 + HS1225 @3.30 V | 35 | 543 | 0.104 | **19.4** ✓ | +267 | 504 | 14.0 | 18.5 | 18.2 | 20.7 | 21.6 | 0.671 |
-| HSH1840 + HS1225 @3.30 V | 25 | 543 | 0.104 | **19.4** ✓ | +267 | 504 | 14.0 | 18.5 | 18.2 | 20.7 | 21.6 | 0.671 |
-| HSH1840 + HS1225 @3.30 V | 15 | 489 | 0.164 | **16.9** ✓ | +115 | 454 | 12.0 | 16.1 | 15.8 | 18.0 | 18.8 | 0.765 |
-| HSH1840 + HS1225 @3.30 V | 5 | 435 | 0.260 | **14.2** ✓ | -48 | 404 | 9.8 | 13.5 | 13.2 | 15.2 | 15.9 | 0.890 |
-| HSH1840 + HS1225 @3.30 V | -15 | 326 | 0.654 | **8.2** | -410 | 303 | 4.9 | 7.6 | 7.4 | 8.9 | 9.4 | 1.000 |
+| Store, float | Room °C | Cell °C | C F | ESR Ω | min | margin vs 15 min s | reserve s (40 cd/m²) | 400 cd/m² min | ACT+H min | η 0.80 min | η 0.90 min | 1.30 W min | breakeven η for 15 min | min, no rise credit |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| HSH1840 @3.35 V (candidate) | 25 | 27 | 476 | 0.140 | **18.4** ✓ | +206 | 442 | 13.2 | 17.5 | 17.2 | 19.6 | 20.5 | 0.706 | 18.4 ✓ |
+| HSH1840 @3.35 V (candidate) | 15 | 17 | 438 | 0.202 | **16.4** ✓ | +85 | 406 | 11.6 | 15.6 | 15.3 | 17.5 | 18.3 | 0.786 | 15.9 ✓ |
+| HSH1840 @3.35 V (candidate) | 5 | 7 | 390 | 0.321 | **13.7** ✓ | -78 | 362 | 9.4 | 13.0 | 12.7 | 14.7 | 15.4 | 0.916 | 13.1 ✓ |
+| HSH1840 @3.35 V (candidate) | 0 | 2 | 367 | 0.404 | **12.3** | -164 | 340 | 8.2 | 11.6 | 11.3 | 13.2 | 13.8 | 0.999 | 11.7 |
+| HSH1840 @3.30 V (round 2) | 25 | 27 | 476 | 0.140 | **16.7** ✓ | +102 | 442 | 11.9 | 15.9 | 15.6 | 17.8 | 18.5 | 0.772 | 16.7 ✓ |
+| HSH1840 @3.30 V (round 2) | 15 | 17 | 438 | 0.202 | **14.8** ✗ | -11 | 406 | 10.4 | 14.1 | 13.8 | 15.8 | 16.5 | 0.859 | 14.3 ✗ |
+| HSH1840 @3.30 V (round 2) | 5 | 7 | 390 | 0.321 | **12.3** ✓ | -162 | 362 | 8.4 | 11.6 | 11.4 | 13.2 | 13.8 | 1.000 | 11.8 ✓ |
+| HSH1840 @3.30 V (round 2) | 0 | 2 | 367 | 0.404 | **11.0** | -243 | 340 | 7.3 | 10.3 | 10.1 | 11.8 | 12.4 | 1.000 | 10.4 |
+| HSH1840 @3.40 V | 25 | 27 | 476 | 0.140 | **20.2** ✓ | +312 | 442 | 14.5 | 19.2 | 18.9 | 21.5 | 22.4 | 0.651 | 20.2 ✓ |
+| HSH1840 @3.40 V | 15 | 17 | 438 | 0.202 | **18.0** ✓ | +182 | 406 | 12.8 | 17.1 | 16.8 | 19.2 | 20.1 | 0.724 | 17.5 ✓ |
+| HSH1840 @3.40 V | 5 | 7 | 390 | 0.321 | **15.1** ✓ | +8 | 362 | 10.4 | 14.3 | 14.1 | 16.2 | 16.9 | 0.844 | 14.5 ✓ |
+| HSH1840 @3.40 V | 0 | 2 | 367 | 0.404 | **13.6** | -84 | 340 | 9.2 | 12.8 | 12.6 | 14.6 | 15.3 | 0.920 | 13.0 |
+| HSH1840 + HS1225 @3.35 V | 25 | 27 | 543 | 0.104 | **21.8** ✓ | +406 | 291 | 15.7 | 20.7 | 20.4 | 23.1 | 24.1 | 0.606 | 21.8 ✓ |
+| HSH1840 + HS1225 @3.35 V | 15 | 17 | 500 | 0.150 | **19.6** ✓ | +273 | 268 | 13.9 | 18.6 | 18.3 | 20.8 | 21.7 | 0.671 | 19.0 ✓ |
+| HSH1840 + HS1225 @3.35 V | 5 | 7 | 445 | 0.238 | **16.6** ✓ | +98 | 239 | 11.6 | 15.8 | 15.5 | 17.8 | 18.6 | 0.778 | 16.0 ✓ |
+| HSH1840 + HS1225 @3.35 V | 0 | 2 | 418 | 0.299 | **15.1** | +6 | 224 | 10.4 | 14.3 | 14.0 | 16.2 | 16.9 | 0.845 | 14.5 |
+| HSH1840 + HS1225 @3.30 V | 25 | 27 | 543 | 0.104 | **19.8** ✓ | +286 | 291 | 14.2 | 18.8 | 18.5 | 21.0 | 21.9 | 0.661 | 19.8 ✓ |
+| HSH1840 + HS1225 @3.30 V | 15 | 17 | 500 | 0.150 | **17.7** ✓ | +164 | 268 | 12.6 | 16.9 | 16.6 | 18.9 | 19.7 | 0.733 | 17.2 ✓ |
+| HSH1840 + HS1225 @3.30 V | 5 | 7 | 445 | 0.238 | **15.0** ✓ | +2 | 239 | 10.5 | 14.2 | 14.0 | 16.1 | 16.8 | 0.849 | 14.5 ✓ |
+| HSH1840 + HS1225 @3.30 V | 0 | 2 | 418 | 0.299 | **13.6** | -84 | 224 | 9.3 | 12.9 | 12.6 | 14.6 | 15.2 | 0.922 | 13.0 |
 
-Must: ≥ 15 min at 15, 25 and 35 °C (✓/✗ on the ACT column). Should: ≥ 10 min at 5 °C. −15 °C is best effort (DU7 below 5 °C). The reserve column must be ≥ 60 s.
+Must: ≥ 15 min at a 15–25 °C room (✓/✗ on the ACT column). Should: ≥ 10 min at a 5 °C room. 0 °C room is information (nothing below freezing). The reserve column must be ≥ 60 s. Above 25 °C the cell model is flat (no warm credit), so the 25 °C row also covers the warm cell.
 
-**Candidate at the Must corner (15 °C, EOL):** ACT 15.9 min (+53 s), ACT+H bound 15.1 min (+5 s), 400 cd/m² 11.2 min.
+**Candidate at the Must corner (15 °C room, cell 17 °C, EOL):** ACT 16.4 min (+85 s), ACT+H bound 15.6 min (+35 s), 400 cd/m² 11.6 min; with no rise credit 15.9 min (+53 s).
+
+**Self-heating checks (replace the old 35/45 °C cases):** cell max = room 25 + 12 K = **37 °C**. NTC hot edge min 48.53 °C → +11.5 K (charging is never hot-inhibited in service); Eaton T max 70 °C → +33 K; bench TH2 limit cell ≤ 60 °C → +23 K. Cell I²R during a session at the 15 °C EOL corner: 17 mW max (negligible next to the board).
 
 ## 4. Life (F2: sensitivity only; hold H-STORE-LIFE)
 
 Eaton supports 1000 h at 3.8 V and 70 °C to ΔC ≤ 30 %, ESR ≤ 200 % [S]. Below is an extrapolation, not an assurance: ×2 per 10 °C, ×2 per k volts below 3.8 V at the float maximum.
 
-| Float | k | 25 °C | 35 °C | 45 °C |
+Cell temperatures: 19 °C (15 °C room + nominal rise), **29 °C (25 °C room + nominal 4 K: the life case)**, 37 °C (25 °C room + max 12 K held all year: bound).
+
+| Float | k | 19 °C | 29 °C | 37 °C |
 |---|---|---|---|---|
-| 3.30 V | central 0.212 V/doubling | 11.6 | 5.8 | 2.9 |
-| 3.30 V | weak 0.33 V/doubling [E] | 6.8 | 3.4 | 1.7 |
-| 3.30 V | no voltage benefit (floor) | 2.6 | 1.3 | 0.6 |
-| 3.35 V | central 0.212 V/doubling | 9.9 | 4.9 | 2.5 |
-| 3.35 V | weak 0.33 V/doubling [E] | 6.1 | 3.1 | 1.5 |
-| 3.35 V | no voltage benefit (floor) | 2.6 | 1.3 | 0.6 |
-| 3.40 V | central 0.212 V/doubling | 8.4 | 4.2 | 2.1 |
-| 3.40 V | weak 0.33 V/doubling [E] | 5.5 | 2.7 | 1.4 |
-| 3.40 V | no voltage benefit (floor) | 2.6 | 1.3 | 0.6 |
+| 3.30 V | central 0.212 V/doubling | 17.6 | 8.8 | 5.1 |
+| 3.30 V | weak 0.33 V/doubling [E] | 10.3 | 5.1 | 3.0 |
+| 3.30 V | no voltage benefit (floor) | 3.9 | 2.0 | 1.1 |
+| 3.35 V | central 0.212 V/doubling | 14.9 | 7.5 | 4.3 |
+| 3.35 V | weak 0.33 V/doubling [E] | 9.3 | 4.6 | 2.7 |
+| 3.35 V | no voltage benefit (floor) | 3.9 | 2.0 | 1.1 |
+| 3.40 V | central 0.212 V/doubling | 12.7 | 6.3 | 3.6 |
+| 3.40 V | weak 0.33 V/doubling [E] | 8.3 | 4.2 | 2.4 |
+| 3.40 V | no voltage benefit (floor) | 3.9 | 2.0 | 1.1 |
 
 ## 5. Charger and recharge (F3)
 
@@ -115,8 +114,8 @@ Rules scored (all hardware-gated by CHG_ALLOW = V_OK ∧ ¬OV1 ∧ NTC window �
 | T °C | first charge (no C estimate): V5_fw / V15_fw | EOL cell, C est −10 %: V5_fw / V15_fw | new-max cell, C est −10 %: V5_fw / V15_fw |
 |---|---|---|---|
 | 25 | 2.904 / 3.211 | 2.922 / 3.259 | 2.824 / 2.993 |
-| 15 | 2.944 / 3.282 | 2.964 / 3.334 | 2.857 / 3.042 |
-| 12 | 2.959 / 3.307 | 2.980 / 3.361 | 2.869 / 3.061 |
+| 17.0 | 2.935 / 3.266 | 2.954 / 3.318 | 2.849 / 3.031 |
+| 8 | 2.983 / 3.344 | 3.004 / 3.401 | 2.888 / 3.088 |
 
 V15_fw above the float minimum (3.310 V) cannot be declared from voltage; firmware then declares UX-full at the CV taper (store charge current < 10 mA on the INA186 while the charger is in CV). The Must runtime (§3) is from float min, so 'full' = 'charged to float'.
 
@@ -125,24 +124,24 @@ V15_fw above the float minimum (3.310 V) cannot be declared from voltage; firmwa
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 25 | eol | 0% | 2.853 | 7.0 | 32.3 | 7.1 (from 2.850) | 23.5 | 26.6 (2) | 26.5 | 84.5 | ✓ |
 | 25 | new-max | 0% | 3.107 | 0.0 | 0.0 | 0.0 (from 3.105) | 38.3 | 41.3 (0) | 41.3 | 0.0 | ✓ |
-| 15 | eol | 0% | 2.793 | 11.9 | 33.7 | 12.1 (from 2.789) | 23.8 | 26.8 (0) | 26.8 | 72.3 | (info) ✗ |
-| 15 | new-max | 0% | 3.083 | 0.0 | 2.5 | 0.0 (from 3.081) | 39.0 | 42.0 (0) | 42.0 | 2.4 | (info) ✓ |
+| 17.0 | eol | 0% | 2.806 | 10.9 | 33.8 | 11.1 (from 2.803) | 23.7 | 26.7 (0) | 26.7 | 75.2 | (info) ✗ |
+| 17.0 | new-max | 0% | 3.088 | 0.0 | 0.0 | 0.0 (from 3.086) | 38.8 | 41.8 (0) | 41.8 | 0.0 | (info) ✓ |
 | 25 | eol | 10% | 2.853 | 7.0 | 34.0 | 7.1 (from 2.850) | 23.5 | 26.6 (2) | 27.4 | 84.5 | ✓ |
 | 25 | new-max | 10% | 3.107 | 0.0 | 0.0 | 0.0 (from 3.105) | 38.3 | 41.3 (0) | 42.2 | 0.0 | ✓ |
-| 15 | eol | 10% | 2.793 | 11.9 | 34.9 | 12.1 (from 2.789) | 23.8 | 26.8 (0) | 27.6 | 72.3 | (info) ✗ |
-| 15 | new-max | 10% | 3.083 | 0.0 | 2.5 | 0.0 (from 3.081) | 39.0 | 42.0 (0) | 42.9 | 2.4 | (info) ✓ |
+| 17.0 | eol | 10% | 2.806 | 10.9 | 35.0 | 11.1 (from 2.803) | 23.7 | 26.7 (0) | 27.6 | 75.2 | (info) ✗ |
+| 17.0 | new-max | 10% | 3.088 | 0.0 | 0.0 | 0.0 (from 3.086) | 38.8 | 41.8 (0) | 42.7 | 0.0 | (info) ✓ |
 | 25 | eol | 20% | 2.853 | 7.3 | 36.2 | 7.4 (from 2.850) | 24.6 | 27.6 (0) | 28.8 | 85.0 | ✓ |
 | 25 | new-max | 20% | 3.107 | 0.0 | 0.0 | 0.0 (from 3.105) | 40.2 | 43.2 (0) | 44.4 | 0.0 | ✓ |
-| 15 | eol | 20% | 2.793 | 12.5 | 36.9 | 12.7 (from 2.789) | 24.9 | 27.9 (0) | 29.1 | 73.2 | (info) ✗ |
-| 15 | new-max | 20% | 3.083 | 0.0 | 2.5 | 0.0 (from 3.081) | 40.9 | 43.9 (0) | 45.1 | 2.4 | (info) ✓ |
+| 17.0 | eol | 20% | 2.806 | 11.4 | 37.1 | 11.6 (from 2.803) | 24.8 | 27.8 (0) | 29.0 | 75.9 | (info) ✗ |
+| 17.0 | new-max | 20% | 3.088 | 0.0 | 0.0 | 0.0 (from 3.086) | 40.7 | 43.7 (0) | 44.9 | 0.0 | (info) ✓ |
 | 25 | eol | 30% | 2.853 | 7.7 | 38.9 | 7.8 (from 2.850) | 26.1 | 29.1 (0) | 30.6 | 85.6 | ✓ |
 | 25 | new-max | 30% | 3.107 | 0.0 | 0.0 | 0.0 (from 3.105) | 42.6 | 45.6 (0) | 47.0 | 0.0 | ✓ |
-| 15 | eol | 30% | 2.793 | 13.2 | 39.4 | 13.4 (from 2.789) | 26.4 | 29.4 (0) | 30.9 | 74.1 | (info) ✗ |
-| 15 | new-max | 30% | 3.083 | 0.0 | 2.5 | 0.0 (from 3.081) | 43.3 | 46.3 (0) | 47.7 | 2.4 | (info) ✓ |
+| 17.0 | eol | 30% | 2.806 | 12.1 | 39.6 | 12.2 (from 2.803) | 26.3 | 29.3 (0) | 30.8 | 76.8 | (info) ✗ |
+| 17.0 | new-max | 30% | 3.088 | 0.0 | 0.0 | 0.0 (from 3.086) | 43.0 | 46.0 (0) | 47.5 | 0.0 | (info) ✓ |
 | 25 | eol | 50% | 2.853 | 8.6 | 46.1 | 8.8 (from 2.850) | 29.7 | 32.7 (0) | 34.8 | 87.0 | ✓ |
 | 25 | new-max | 50% | 3.107 | 0.0 | 0.0 | 0.0 (from 3.105) | 48.4 | 51.4 (0) | 53.5 | 0.0 | ✓ |
-| 15 | eol | 50% | 2.793 | 14.9 | 45.8 | 15.1 (from 2.789) | 30.0 | 33.0 (0) | 35.1 | 76.4 | (info) ✗ |
-| 15 | new-max | 50% | 3.083 | 0.0 | 2.5 | 0.0 (from 3.081) | 49.1 | 52.1 (0) | 54.1 | 2.4 | (info) ✓ |
+| 17.0 | eol | 50% | 2.806 | 13.6 | 46.1 | 13.8 (from 2.803) | 29.9 | 32.9 (0) | 35.0 | 78.9 | (info) ✗ |
+| 17.0 | new-max | 50% | 3.088 | 0.0 | 0.0 | 0.0 (from 3.086) | 48.9 | 51.9 (0) | 53.9 | 0.0 | (info) ✓ |
 
 **Bounded-RX rule:** (a), (b) and (c) pass at the UX-2 scoring condition (25 °C), EOL and new-max, for dark RX duty up to **D = 50%** held until firmware declares V15.
 
@@ -152,11 +151,18 @@ S3 counts the time from the cut-off including the 10 min dark and the 3 min wake
 
 **S5, cold policy (D = 50%):**
 
-| Can °C | Charging | cut-off → V5 declared, min | session end → V15 declared, min |
-|---|---|---|---|
-| 5 | blocked (NTC window, edges ≤ 10.5 °C) | ∞ | ∞ |
-| 7 | blocked (NTC window, edges ≤ 10.5 °C) | ∞ | ∞ |
-| 12 | enabled | 30.2 | 45.2 |
+Window A (chosen): cold nominal 9.3 °C, edges ≤ 10.49 °C (can ≥ 5 °C). Window B (option, can ≥ 0 °C): cold nominal 4.3 °C, edges 3.01–5.57 °C. Both are hardwired; B needs Eaton E-3.
+
+| Room °C | Rise K | Can °C | A: charging | A: cut-off → V5, min | A: session end → V15, min | B: charging | B: cut-off → V5, min | B: session end → V15, min |
+|---|---|---|---|---|---|---|---|---|
+| 0 | 2 | 2 | blocked | ∞ | ∞ | blocked | ∞ | ∞ |
+| 0 | 4 | 4 | blocked | ∞ | ∞ | blocked | ∞ | ∞ |
+| 5 | 2 | 7 | blocked | ∞ | ∞ | enabled | 30.6 | 41.1 |
+| 5 | 4 | 9 | blocked | ∞ | ∞ | enabled | 30.4 | 42.8 |
+| 10 | 2 | 12 | enabled | 30.2 | 45.2 | enabled | 30.2 | 45.2 |
+| 15 | 2 | 17 | enabled | 29.9 | 46.1 | enabled | 29.9 | 46.1 |
+
+**Steady 5 °C room:** with window A the worst unit never charges (can 7–9 °C < 10.5 °C), so the 10 min Should holds only for charge stored while the cell was warmer (self-discharge is slow, §6). With window B it charges. Lead ruling needed (L-B).
 
 **Re-arm needs real charge (F4):** firmware sets STORE_ARM only at a declared V5 (≥ 2.824 V OCV at any T) with RESET_UV high. The highest rebound after a cut-off is bounded by the UV release max 2.764 V (UV stays tripped below it) and, physically, by the pre-trip OCV ≤ trip max + I × ESR; V5_fw exceeds the release max by +60 mV, so a rebound alone never re-arms the store.
 
