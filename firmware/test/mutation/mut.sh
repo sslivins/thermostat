@@ -1074,7 +1074,7 @@ run M_r11_q63_grace_le killed cc_core.c 's#now - c->rst_ms < CC_HOLD_BOOT_GRACE_
 run M_r11_q63_grace_1290 killed ../include/cc/cc_types.h 's#define CC_HOLD_BOOT_GRACE_MS 1300#define CC_HOLD_BOOT_GRACE_MS 1290#' test_review3
 run M_r11_q63_no_record killed cc_core.c 's#    logev(c, CC_LOG_INFO, 121, (int32_t)c->mode_ub_ms);#    (void)0;#' test_review3
 # ---- round 11 #1: a FAIL always sets the RTC latch and requests flash; RTC hooks mandatory ----
-run M_r11_1_stale_rec_skips_fail killed cc_rsst.c 's#      s->rec = -1; /\* to be stored \*/#      if (s->rec == 1) break; s->rec = -1;#' test_rsst
+run M_r11_1_stale_rec_skips_fail killed cc_rsst.c 's#      s->rec = -1; /\* to be stored \*/#      if (s->rec == 1) { break; } s->rec = -1;#' test_rsst
 run M_r11_1_fail_keeps_stale_rec killed cc_rsst.c 's#      s->rec = -1; /\* to be stored \*/#      (void)0;#' test_rsst
 run M_r11_1_persist_keeps_stale_rec killed cc_rsst.c 's#^  s->rec = -1;$#  (void)0;#' test_rsst
 run M_r11_1_no_rtc_ignored killed cc_rsst.c 's#  if (s->no_rtc) return false;#  (void)0;#' test_rsst
@@ -1095,7 +1095,7 @@ run M_r11_3_step_no_cancel killed cc_dui.c '/^bool cc_rearm_step/,/^}/ s#^  puls
 run M_r11_3_wd_keeps_request killed cc_dui.c '/^static void wd_expire/,/^}/ s#^  pulse_cancel(a);#  (void)0;#' test_dui
 run M_r11_3_deadline_keeps_request killed cc_dui.c 's#  pulse_cancel(a); /\* round 11 \#3: no new pulse#  (void)0; /* round 11 \#3: no new pulse#' test_dui
 run M_r11_3_admit_ignores_du5 killed cc_dui.c 's#  if (w->active \&\& !w->bl_en) return false;#  (void)w;#' test_dui
-run M_r11_3_admit_no_request killed cc_dui.c '/^bool cc_du_pulse_admit/,/^}/ s#  if (!a->pulse_req) return false;#  (void)0;#' test_dui
+run M_r11_3_admit_no_request killed cc_dui.c '/^bool cc_du_pulse_admit/,/^}/ s#  if (!a->pulse_req) return false;#  (void)a;#' test_dui
 run M_r11_3_done_without_request killed cc_dui.c '/^bool cc_rearm_pulse_done/,/^}/ s#  if (!a->pulse_req) return false;#  (void)0;#' test_dui
 run M_r11_3_polarity_inverted killed cc_dui.c 's#return !cc_du_bl_en(w, a); }#return cc_du_bl_en(w, a); }#' test_dui
 run M_r11_3_late_dropped killed cc_dui.c 's#  if (a->req_late) a->late++;#  (void)0;#' test_dui
