@@ -1,4 +1,4 @@
-# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.11)
+# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.12)
 
 > **v1.3 (CR-3, issue #8): radar replaces the PIR.** The PIR is removed
 > entirely. Screen wake now comes from the A121 radar's **WAKE** output:
@@ -962,6 +962,49 @@ outage, a degraded session). Above V_RES, DU8 "no blank" is unchanged.
    - it doesn't count toward away;
    - it doesn't raise RADAR_FAULT.
    Touch remains the wake path.
+
+### 6.3 Store upsize (#9): UX-1 to UX-3 (v1.12)
+
+Source: `docs/studies/store-upsize.md` round 2 on study/store-upsize @
+3fdc6df (§2, §2a, §4 recharge table, §5 V_RES); #9 7711619399. Text
+only; the study's numbers are calculated.
+
+- **UX-1, backlight on the store = min(user, floor): accepted with
+  conditions.**
+  - The cap is the **300 cd/m² floor measured through the cover** on a
+    minimum panel, so the requirement in ux-direction §3.4 is still met.
+  - Brightness is min(user, ALS auto, night cap, floor), and the ALS and
+    night rules are unchanged.
+  - Any change ramps over ≥ 1 s. There is no label: indoors, auto
+    brightness is normally below 300 anyway.
+  - If the margin allows 400 cd/m² (the preferred figure), electronics
+    states the runtime at 400 and the lead decides.
+  - This replaces the "no backlight cap" line for store-powered time only.
+- **UX-2, recharge: confirmed.**
+  - ≥ 5 min of screen is restored in ≤ 10 min dark, in every dark state
+    including DK-RX.
+  - Full in ≤ 60 min, measured from the end of a 15 min session.
+  - From the hardware cut-off, full is best effort. Condition: electronics
+    states the time from the cut-off to "≥ 5 min restored", and UX accepts
+    **≤ 30 min**.
+  - Until then the UI runs as DU7: line only, the degraded ceiling and the
+    `Saving power` label, never dark. This also covers first install with
+    a self-discharged cell.
+- **UX-3, a ≥ 60 s degraded reserve: accepted.** It is stated at the
+  ruled **40 cd/m²** degraded ceiling, not 45, so the reserve is a little
+  longer. Conditions:
+  - entry shows the `Saving power` label at once;
+  - pending setpoint and mode edits are applied as they are made, so a UV
+    cut-off never loses an edit;
+  - after the UV trip the UI continues on the line alone (DU7), not a hard
+    dark.
+- **No runtime or "battery" readout on Home.** The store stays a
+  diagnostic under Settings › Power.
+  - The below-minimum service alert uses: `Backup power cell needs
+    service · Heating and cooling still work`.
+  - The HA repair reads: `Thermostat backup power cell is worn or faulty.
+    Heating and cooling still work; the screen may stay dim. Have the
+    thermostat serviced.`
 
 ---
 
