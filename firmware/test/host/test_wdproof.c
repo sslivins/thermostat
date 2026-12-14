@@ -683,9 +683,9 @@ static void eval_in_grace_trip(uint8_t attempts) {
   TEST_ASSERT_EQUAL_UINT(0, W.episodes_intentional);
   const cc_wd_att_t a = read_att();
   TEST_ASSERT_EQUAL_UINT8(attempts, a.attempts); /* counted */
-  TEST_ASSERT_EQUAL_UINT8(CC_WD_LATE_GRACE, a.late);
+  TEST_ASSERT_EQUAL_UINT8(CC_WD_LATE_PENDING, a.late); /* round 11c #2: unqualified */
   TEST_ASSERT_EQUAL_UINT8(0, a.confirmed); /* this attempt's evidence is spent */
-  /* nothing is decided inside the grace, even with the trip gone */
+  /* nothing is decided inside the grace (the trip still asserted here) */
   S.hw.hold_trip = true;
   TEST_ASSERT_EQUAL(CC_WDP_WAIT_GRACE, cc_wdp_poll(&W, &S.hal, 1200));
   TEST_ASSERT_EQUAL(CC_WDP_WAIT_GRACE, cc_wdp_poll(&W, &S.hal, CC_HOLD_BOOT_GRACE_MS - 1));
@@ -697,6 +697,8 @@ static void grace_clears(void) {
   TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_WD_GRACE, 1));
   TEST_ASSERT_NOT_EQUAL(CC_WDP_PASS, W.state);
   TEST_ASSERT_FALSE(S.hw.arm);
+  /* round 11c #2: only now, after the fresh post-grace read, is the retry qualified */
+  TEST_ASSERT_EQUAL_UINT8(CC_WD_LATE_QUALIFIED, read_att().late);
 }
 /* the retry boot: the marker is found (no flag), a new counted attempt arms */
 static void retry_boot(uint8_t attempts) {
@@ -737,6 +739,8 @@ static void test_r11b_1_trip_after_grace_terminal(void) {
   /* terminal: further polls never leave FAILED */
   S.hw.hold_trip = false;
   TEST_ASSERT_EQUAL(CC_WDP_FAILED, cc_wdp_poll(&W, &S.hal, 2000));
+  /* round 11c #2: the marker is still unqualified */
+  TEST_ASSERT_EQUAL_UINT8(CC_WD_LATE_PENDING, read_att().late);
 }
 /* the post-WDO read itself already after the grace (slow boot): terminal
  * at once, as before Q-FW-67 */
@@ -776,21 +780,215 @@ static void test_r11b_1_retry_exhaustion(void) {
   TEST_ASSERT_EQUAL(CC_WDF_SELFTEST, W.fail);
   TEST_ASSERT_FALSE(S.hw.arm);
 }
-/* the marker value is bounded: anything above CC_WD_LATE_GRACE is an NVS
+/* the marker value is bounded: anything above CC_WD_LATE_MAX is an NVS
  * failure, never a fresh budget */
 static void test_r11b_1_marker_bounded(void) {
   cc_wd_att_t a;
   memset(&a, 0, sizeof(a));
   a.attempts = 1;
-  a.late = CC_WD_LATE_GRACE + 1;
+  a.late = CC_WD_LATE_MAX + 1;
   TEST_ASSERT_EQUAL(CC_PR_OK, cc_rec_write(&S.hal, CC_KEY_WD_ATTEMPTS, CC_WD_ATT_SCHEMA, &a, sizeof(a)));
   S.hw.wdt_rst = true;
   TEST_ASSERT_EQUAL(CC_WDP_FAILED, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
   TEST_ASSERT_EQUAL(CC_WDF_NVS, W.fail);
 }
 
-int main(void) {
-  UNITY_BEGIN();
+/* ================================================================ */
+/* Round 11c #1 (RETURN #5 7712820296). HOLD_TRIP is classified by the
+ * acquisition time of its sample, not by when it is processed. The reviewer's
+ * builder repro: sampled at 1295 ms, slow flash (20 ms per erase, 5 ms per
+ * write) pushes the decision to >= 1315 ms: still inconclusive, and a fresh
+ * read after the grace decides. */
+static void test_r11c_1_sample_time_not_processing_time(void) {
+  armed_then_wdo();
+  S.hw.hold_trip = true;
+  S.hw.erase_delay_ms = 20;
+  S.hw.write_delay_ms = 5;
+  S.now = 1295;
+  const unsigned arms = arm_pulses();
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_GRACE, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+  TEST_ASSERT_TRUE(S.now >= 1315); /* processed after the boundary */
+  TEST_ASSERT_TRUE(W.grace_inconclusive);
+  TEST_ASSERT_EQUAL_UINT(arms, arm_pulses());
+  TEST_ASSERT_EQUAL_UINT8(CC_WD_LATE_PENDING, read_att().late);
+  /* the fresh post-grace read decides: cleared -> qualified */
+  S.hw.hold_trip = false;
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_WDO, cc_wdp_poll(&W, &S.hal, S.now));
+  TEST_ASSERT_EQUAL_UINT8(CC_WD_LATE_QUALIFIED, read_att().late);
+}
+/* the same slow flash with a sample at 1299 ms: inconclusive; a fresh
+ * asserted sample at 1300 ms stays terminal at once (slow flash or not) */
+static void test_r11c_1_boundary_pair(void) {
+  armed_then_wdo();
+  S.hw.hold_trip = true;
+  S.hw.erase_delay_ms = 20;
+  S.now = CC_HOLD_BOOT_GRACE_MS - 1;
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_GRACE, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+  setUp();
+  armed_then_wdo();
+  S.hw.hold_trip = true;
+  S.hw.erase_delay_ms = 20;
+  S.now = CC_HOLD_BOOT_GRACE_MS;
+  const unsigned arms = arm_pulses();
+  TEST_ASSERT_EQUAL(CC_WDP_FAILED, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+  TEST_ASSERT_EQUAL(CC_WDF_SELFTEST, W.fail);
+  TEST_ASSERT_FALSE(W.grace_inconclusive);
+  TEST_ASSERT_EQUAL_UINT(arms, arm_pulses());
+}
+
+/* ================================================================ */
+/* Round 11c #2. A pending (unqualified) grace marker never authorizes a
+ * re-arm across a reset; only a fresh post-grace read with HOLD_TRIP = 0,
+ * made durable as QUALIFIED, does. Each case crosses the following WDO. */
+/* the next boot finds PENDING: no CLR_WDR/ARM_SET, one more counted attempt,
+ * waits for a fresh post-grace read */
+static void requalify_boot(uint8_t attempts, bool trip) {
+  wdo_fires();
+  S.hw.hold_trip = trip;
+  S.now = 50;
+  S.hw.nlog = 0;
+  const unsigned arms = arm_pulses();
+  if (attempts > CC_WD_MAX_ATTEMPTS) {
+    TEST_ASSERT_EQUAL(CC_WDP_FAILED, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+    TEST_ASSERT_EQUAL(CC_WDF_SELFTEST, W.fail);
+  } else {
+    TEST_ASSERT_EQUAL(CC_WDP_WAIT_GRACE, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+    TEST_ASSERT_TRUE(W.grace_requalify);
+    TEST_ASSERT_FALSE(W.grace_retry);
+    TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_WD_GRACE, 4));
+    TEST_ASSERT_EQUAL_UINT(0, W.episodes_unplanned);
+    TEST_ASSERT_FALSE(W.flag_late); /* not a late-commit attempt either */
+    const cc_wd_att_t a = read_att();
+    TEST_ASSERT_EQUAL_UINT8(attempts, a.attempts); /* counted */
+    TEST_ASSERT_EQUAL_UINT8(CC_WD_LATE_PENDING, a.late);
+    /* nothing decided inside the grace */
+    TEST_ASSERT_EQUAL(CC_WDP_WAIT_GRACE, cc_wdp_poll(&W, &S.hal, CC_HOLD_BOOT_GRACE_MS - 1));
+  }
+  TEST_ASSERT_EQUAL_UINT(arms, arm_pulses()); /* never ARM_SET */
+  TEST_ASSERT_FALSE(S.hw.arm);
+}
+/* (a) skipped poll: the WDO (or any reset) comes before the post-grace read */
+static void test_r11c_2_skipped_poll_no_rearm(void) {
+  armed_then_wdo();
+  eval_in_grace_trip(1);
+  requalify_boot(2, false); /* trip gone by now: still no arm on this boot */
+  /* the fresh read qualifies; only the boot after that retries and arms */
+  grace_clears();
+  retry_boot(3);
+}
+/* (b) the post-grace read asserted (terminal on that boot), then the WDO:
+ * no arm on the following boot with HOLD_TRIP still high; bounded */
+static void test_r11c_2_asserted_then_wdo_no_rearm(void) {
+  const unsigned arms0 = 0;
+  armed_then_wdo();
+  const unsigned arms1 = arm_pulses();
+  TEST_ASSERT_TRUE(arms1 > arms0);
+  eval_in_grace_trip(1);
+  for (uint8_t n = 2; n <= CC_WD_MAX_ATTEMPTS + 1; n++) {
+    S.hw.hold_trip = true;
+    TEST_ASSERT_EQUAL(CC_WDP_FAILED, cc_wdp_poll(&W, &S.hal, CC_HOLD_BOOT_GRACE_MS));
+    TEST_ASSERT_EQUAL_UINT8(CC_WD_LATE_PENDING, read_att().late);
+    requalify_boot(n, true);
+    if (W.state == CC_WDP_FAILED) break;
+  }
+  TEST_ASSERT_EQUAL(CC_WDP_FAILED, W.state);
+  TEST_ASSERT_EQUAL_UINT(arms1, arm_pulses()); /* no ARM_SET after the first attempt */
+}
+/* (c) the post-grace read unreadable: fail closed, PENDING kept, no re-arm */
+static void test_r11c_2_unreadable_then_wdo_no_rearm(void) {
+  armed_then_wdo();
+  eval_in_grace_trip(1);
+  S.w.status_fail = true;
+  TEST_ASSERT_EQUAL(CC_WDP_FAILED, cc_wdp_poll(&W, &S.hal, CC_HOLD_BOOT_GRACE_MS));
+  TEST_ASSERT_EQUAL(CC_WDF_SELFTEST, W.fail);
+  S.w.status_fail = false;
+  TEST_ASSERT_EQUAL_UINT8(CC_WD_LATE_PENDING, read_att().late);
+  requalify_boot(2, true);
+}
+/* (d) the successful case across the WDO: QUALIFIED durable before the WDO,
+ * the next boot retries (new counted attempt, fresh ARM) and passes */
+static void test_r11c_2_qualified_retry_passes(void) {
+  armed_then_wdo();
+  eval_in_grace_trip(1);
+  grace_clears();
+  retry_boot(2);
+  TEST_ASSERT_EQUAL_UINT8(0, read_att().late); /* the marker is consumed by the retry */
+  wdo_fires();
+  S.now = 100;
+  TEST_ASSERT_EQUAL(CC_WDP_PASS, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+}
+/* (e) the QUALIFIED write torn by the WDO: the older PENDING copy wins and
+ * the next boot re-qualifies without arming */
+static void test_r11c_2_qualified_write_torn_no_rearm(void) {
+  armed_then_wdo();
+  eval_in_grace_trip(1);
+  S.hw.hold_trip = false;
+  S.hw.write_delay_ms = 100;
+  S.hw.wdo_deadline = CC_WD_TWDU_MIN_MS;
+  S.now = CC_HOLD_BOOT_GRACE_MS;
+  (void)cc_wdp_poll(&W, &S.hal, S.now);
+  TEST_ASSERT_TRUE(S.hw.power_cut);
+  S.hw.power_cut = false;
+  S.hw.wdo_deadline = 0;
+  S.hw.write_delay_ms = 0;
+  requalify_boot(2, false);
+}
+/* (f) a failed QUALIFIED write: fail closed, no re-arm on the next boot */
+static void test_r11c_2_qualified_write_fails_no_rearm(void) {
+  armed_then_wdo();
+  eval_in_grace_trip(1);
+  S.hw.hold_trip = false;
+  S.hw.fail_writes = 1;
+  TEST_ASSERT_EQUAL(CC_WDP_FAILED, cc_wdp_poll(&W, &S.hal, CC_HOLD_BOOT_GRACE_MS));
+  TEST_ASSERT_EQUAL(CC_WDF_NVS, W.fail);
+  requalify_boot(2, false);
+}
+/* (g) a cold power-on keeps PENDING: no arm on the cold boot either */
+static void test_r11c_2_cold_boot_keeps_pending(void) {
+  armed_then_wdo();
+  eval_in_grace_trip(1);
+  /* power cycle: MCU and latches reset, NVS kept */
+  S.hw.wdt_rst = false;
+  S.hw.arm = false;
+  S.hw.gap = true;
+  S.hw.hold_trip = false;
+  S.now = 50;
+  const unsigned arms = arm_pulses();
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_GRACE, cc_wdp_boot(&W, &S.hal, CC_RST_POWER_ON));
+  TEST_ASSERT_TRUE(W.grace_requalify);
+  TEST_ASSERT_EQUAL_UINT8(1, read_att().attempts); /* count restarted, then this one */
+  TEST_ASSERT_EQUAL_UINT8(CC_WD_LATE_PENDING, read_att().late);
+  TEST_ASSERT_EQUAL_UINT(arms, arm_pulses());
+}
+/* (h) a stray flag with a PENDING record (no confirmation): invalid flag,
+ * and still no re-arm */
+static void test_r11c_2_flag_with_pending_no_rearm(void) {
+  armed_then_wdo(); /* flag + confirmation of attempt 1 in NVS */
+  cc_wd_att_t a;
+  memset(&a, 0, sizeof(a));
+  a.attempts = 1;
+  a.late = CC_WD_LATE_PENDING;
+  TEST_ASSERT_EQUAL(CC_PR_OK, cc_rec_write(&S.hal, CC_KEY_WD_ATTEMPTS, CC_WD_ATT_SCHEMA, &a, sizeof(a)));
+  S.now = 50;
+  const unsigned arms = arm_pulses();
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_GRACE, cc_wdp_boot(&W, &S.hal, CC_RST_OTHER));
+  TEST_ASSERT_TRUE(W.flag_invalid);
+  TEST_ASSERT_TRUE(W.grace_requalify);
+  TEST_ASSERT_EQUAL_UINT(arms, arm_pulses());
+}
+/* (i) a planned proof request while PENDING: no arm, re-qualifies */
+static void test_r11c_2_planned_with_pending_no_rearm(void) {
+  armed_then_wdo();
+  eval_in_grace_trip(1);
+  S.w.status_fail = true; /* the post-grace read fails */
+  TEST_ASSERT_EQUAL(CC_WDP_FAILED, cc_wdp_poll(&W, &S.hal, CC_HOLD_BOOT_GRACE_MS));
+  S.w.status_fail = false;
+  const unsigned arms = arm_pulses();
+  TEST_ASSERT_EQUAL(CC_WDP_WAIT_GRACE, cc_wdp_planned(&W, &S.hal, CC_LR_OTA));
+  TEST_ASSERT_EQUAL_UINT(arms, arm_pulses());
+}
+
+int main(void) {  UNITY_BEGIN();
   RUN_TEST(test_pass);
   RUN_TEST(test_interrupted_then_bounded);
   RUN_TEST(test_latch_stuck);
@@ -837,5 +1035,16 @@ int main(void) {
   RUN_TEST(test_r11b_1_other_evidence_still_terminal);
   RUN_TEST(test_r11b_1_retry_exhaustion);
   RUN_TEST(test_r11b_1_marker_bounded);
+  RUN_TEST(test_r11c_1_sample_time_not_processing_time);
+  RUN_TEST(test_r11c_1_boundary_pair);
+  RUN_TEST(test_r11c_2_skipped_poll_no_rearm);
+  RUN_TEST(test_r11c_2_asserted_then_wdo_no_rearm);
+  RUN_TEST(test_r11c_2_unreadable_then_wdo_no_rearm);
+  RUN_TEST(test_r11c_2_qualified_retry_passes);
+  RUN_TEST(test_r11c_2_qualified_write_torn_no_rearm);
+  RUN_TEST(test_r11c_2_qualified_write_fails_no_rearm);
+  RUN_TEST(test_r11c_2_cold_boot_keeps_pending);
+  RUN_TEST(test_r11c_2_flag_with_pending_no_rearm);
+  RUN_TEST(test_r11c_2_planned_with_pending_no_rearm);
   return UNITY_END();
 }

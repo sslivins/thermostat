@@ -38,7 +38,7 @@ static bool load_att(const cc_hal_t *hal, cc_wd_att_t *a) {
   /* Round 2 F4: a CRC-valid record is still bounded before use. An
    * out-of-range count (e.g. 255, which would wrap to 0 on increment) or a
    * non-boolean flag is an NVS failure, never a fresh budget. */
-  if (a->attempts > CC_WD_MAX_ATTEMPTS || a->late > CC_WD_LATE_GRACE || a->confirmed > 1 || a->ac_waiting > 1 ||
+  if (a->attempts > CC_WD_MAX_ATTEMPTS || a->late > CC_WD_LATE_MAX || a->confirmed > 1 || a->ac_waiting > 1 ||
       a->ac_wait_ms > CC_WD_AC_WAIT_MAX_MS || a->t_commit_ms > CC_WD_SELFTEST_ALIVE_MS ||
       a->ac_ckpt_at_ms > CC_WD_AC_WAIT_MAX_MS + CC_WD_BOOT_WRITE_MAX_MS + CC_WD_FLASH_OP_MAX_MS)
     return false;
@@ -49,12 +49,33 @@ static bool store_att(const cc_hal_t *hal, const cc_wd_att_t *a) {
   return cc_rec_write(hal, CC_KEY_WD_ATTEMPTS, CC_WD_ATT_SCHEMA, a, sizeof(*a)) == CC_PR_OK;
 }
 
-static bool store_att_plain(const cc_hal_t *hal, uint8_t attempts, bool late) {
+static bool store_att_mark(const cc_hal_t *hal, uint8_t attempts, uint8_t late) {
   cc_wd_att_t a;
   memset(&a, 0, sizeof(a));
   a.attempts = attempts;
-  a.late = late ? 1 : 0;
+  a.late = late;
   return store_att(hal, &a);
+}
+
+static bool store_att_plain(const cc_hal_t *hal, uint8_t attempts, bool late) {
+  return store_att_mark(hal, attempts, late ? 1 : 0);
+}
+
+/* Round 11c #2: a PENDING grace marker never authorizes a re-arm. This
+ * counts one more attempt (the bound holds across every reset), keeps the
+ * marker PENDING (read back) and waits for a fresh post-grace read
+ * (cc_wdp_poll in WAIT_GRACE). No CLR_WDR, no ARM_SET on this boot. */
+static cc_wdp_state_t grace_requalify(cc_wdp_t *w, const cc_hal_t *hal, uint8_t prev_attempts) {
+  w->attempts = (uint8_t)(prev_attempts + 1);
+  if (w->attempts > CC_WD_MAX_ATTEMPTS) return fail(w, CC_WDF_SELFTEST);
+  cc_wd_att_t back;
+  if (!store_att_mark(hal, w->attempts, CC_WD_LATE_PENDING) || !load_att(hal, &back) ||
+      back.attempts != w->attempts || back.late != CC_WD_LATE_PENDING)
+    return fail(w, CC_WDF_NVS);
+  w->grace_requalify = true;
+  logx(hal, CC_LOG_WD_GRACE, 4, w->attempts);
+  w->state = CC_WDP_WAIT_GRACE;
+  return w->state;
 }
 
 /* Q-FW-20 (lead): a flag commit later than 1.20 s after reset release is a
@@ -191,6 +212,8 @@ static cc_wdp_state_t step1(cc_wdp_t *w, const cc_hal_t *hal, cc_last_reset_t re
       return enter_wait_ac(w, hal, (cc_ms_t)prev.ac_wait_ms + hidden);
     }
   }
+  /* Round 11c #2: an unqualified grace marker starts no attempt */
+  if (prev.late == CC_WD_LATE_PENDING) return grace_requalify(w, hal, prev.attempts);
   /* Count first, read back (an attempt is counted before anything it could repeat). */
   w->attempts = (uint8_t)(prev.attempts + 1);
   if (w->attempts > CC_WD_MAX_ATTEMPTS) return fail(w, CC_WDF_SELFTEST);
@@ -204,7 +227,11 @@ static cc_wdp_state_t step1(cc_wdp_t *w, const cc_hal_t *hal, cc_last_reset_t re
 static cc_wdp_state_t step0(cc_wdp_t *w, const cc_hal_t *hal, cc_rst_reason_t esp, const cc_status_t *st) {
   const bool cold = esp == CC_RST_POWER_ON && !st->wdt_rst;
   if (cold) {
-    if (!store_att_plain(hal, 0, false)) return fail(w, CC_WDF_NVS);
+    /* Round 11c #2: a cold power-on restarts the count but keeps an
+     * unqualified grace marker (a corrupt record is reset, as before). */
+    cc_wd_att_t prev;
+    const bool pend = load_att(hal, &prev) && prev.late == CC_WD_LATE_PENDING;
+    if (!store_att_mark(hal, 0, pend ? CC_WD_LATE_PENDING : 0)) return fail(w, CC_WDF_NVS);
     if (st->arm) return fail(w, CC_WDF_ARM_STUCK);
     if (!st->gap) return fail(w, CC_WDF_AC_SENSE);
   } else if (st->arm) {
@@ -218,6 +245,10 @@ cc_wdp_state_t cc_wdp_boot(cc_wdp_t *w, const cc_hal_t *hal, cc_rst_reason_t esp
   memset(w, 0, sizeof(*w));
   w->seq = seq;
   cc_status_t st;
+  /* Round 11c #1: the acquisition time of this read, taken immediately
+   * before it (the sample is at or after t_st). HOLD_TRIP is classified by
+   * it, not by the time the decision is reached after flash work. */
+  const cc_ms_t t_st = hal->now_ms(hal->ctx);
   if (!read_st(hal, &st)) return fail(w, CC_WDF_SELFTEST);
 
   cc_wd_flag_t f;
@@ -237,10 +268,14 @@ cc_wdp_state_t cc_wdp_boot(cc_wdp_t *w, const cc_hal_t *hal, cc_rst_reason_t esp
     if (pr != CC_PR_ABSENT && cc_rec_erase(hal, CC_KEY_WD_FLAG) != CC_PR_OK) return fail(w, CC_WDF_NVS);
     cc_wd_att_t prev;
     if (!load_att(hal, &prev)) return fail(w, CC_WDF_NVS);
-    if (st.wdt_rst && prev.late == CC_WD_LATE_GRACE) {
-      /* Q-FW-67(b): the WDO that followed an inconclusive post-WDO read
-       * (HOLD_TRIP inside the grace, kicks withheld). Planned, counted; the
-       * retry is the new counted attempt below. */
+    if (prev.late == CC_WD_LATE_PENDING) {
+      /* Round 11c #2: the grace check was never qualified (poll skipped by a
+       * reset, read unreadable or still asserted, or the QUALIFIED write
+       * torn). Planned, not an unplanned WDO; step 1 re-qualifies without ARM. */
+    } else if (st.wdt_rst && prev.late == CC_WD_LATE_QUALIFIED) {
+      /* Q-FW-67(b): the WDO that followed a qualified grace check (a fresh
+       * post-grace read saw HOLD_TRIP = 0, kicks withheld). Planned, counted;
+       * the retry is the new counted attempt below. */
       w->grace_retry = true;
       logx(hal, CC_LOG_WD_GRACE, 3, prev.attempts);
     } else if (st.wdt_rst && prev.late) {
@@ -293,13 +328,13 @@ cc_wdp_state_t cc_wdp_boot(cc_wdp_t *w, const cc_hal_t *hal, cc_rst_reason_t esp
      * is marked counted-and-retried now (boot-time write), then the status
      * is read again once the grace has ended (cc_wdp_poll). After the grace
      * it is terminal, as before. */
-    const cc_ms_t t = hal->now_ms(hal->ctx);
+    const cc_ms_t t = t_st; /* round 11c #1: acquisition time, not now */
     if (t >= CC_HOLD_BOOT_GRACE_MS) return fail(w, CC_WDF_SELFTEST);
     w->attempts = cur.attempts;
     cc_wd_att_t mk;
     memset(&mk, 0, sizeof(mk));
     mk.attempts = cur.attempts;
-    mk.late = CC_WD_LATE_GRACE;
+    mk.late = CC_WD_LATE_PENDING;
     if (!store_att(hal, &mk)) return fail(w, CC_WDF_NVS);
     w->grace_inconclusive = true;
     w->last_reset = cc_attribute_reset(esp, true, true, true, (cc_last_reset_t)f.reason, false, false);
@@ -332,9 +367,13 @@ cc_wdp_state_t cc_wdp_poll(cc_wdp_t *w, const cc_hal_t *hal, cc_ms_t now) {
       logx(hal, CC_LOG_WD_GRACE, 2, (int32_t)now);
       return fail(w, CC_WDF_SELFTEST);
     }
-    /* cleared: retry. The first kick window has passed without an outcome,
-     * so kicks stay withheld; the WDO follows and the next boot runs a new
-     * counted attempt (marker written at boot). No pass on this boot's reads. */
+    /* cleared: qualified. Round 11c #2: only this fresh post-grace read
+     * authorizes the retry, and only once QUALIFIED is durable (a failed
+     * write fails closed; a torn one leaves PENDING, which re-qualifies).
+     * The first kick window has passed without an outcome, so kicks stay
+     * withheld; the WDO follows and the next boot runs a new counted
+     * attempt. No pass on this boot's reads. */
+    if (!store_att_mark(hal, w->attempts, CC_WD_LATE_QUALIFIED)) return fail(w, CC_WDF_NVS);
     logx(hal, CC_LOG_WD_GRACE, 1, (int32_t)now);
     w->t_flag = now; /* F_WDT_SELFTEST if no WDO within CC_WD_SELFTEST_ALIVE_MS */
     w->state = CC_WDP_WAIT_WDO;

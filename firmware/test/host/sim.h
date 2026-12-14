@@ -89,6 +89,7 @@ typedef struct {
   bool read_io[SIM_SLOTS]; /* slot unreadable (I/O error, not absence) */
   bool erase_loses_access; /* an erase "succeeds" but the slot then reads I/O error */
   cc_ms_t write_delay_ms; /* each slot write advances the clock (slow flash) */
+  cc_ms_t erase_delay_ms; /* round 11c #1: each slot erase advances the clock (slow flash) */
   bool pin_stuck_high[CC_PIN__COUNT]; /* read-back of this pin is high whatever is commanded */
   bool drop_arm_on_write;  /* the next slot write clears ARM (ARM falls between probe and edge) */
   int reset_after_writes;  /* > 0: after N more slot writes land, power is cut (later writes/erases are lost) */

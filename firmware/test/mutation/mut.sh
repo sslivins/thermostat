@@ -312,7 +312,7 @@ run M_r2_f4_flag_io_is_absent killed cc_wdproof.c \
   's#^  if (pr == CC_PR_IO) {$#  if (0) {#' \
   test_wdproof
 run M_r2_f4_att_range_unchecked killed cc_wdproof.c \
-  's#if (a->attempts > CC_WD_MAX_ATTEMPTS || a->late > CC_WD_LATE_GRACE || a->confirmed > 1 || a->ac_waiting > 1 ||#if (0 ||#' \
+  's#if (a->attempts > CC_WD_MAX_ATTEMPTS || a->late > CC_WD_LATE_MAX || a->confirmed > 1 || a->ac_waiting > 1 ||#if (0 ||#' \
   test_wdproof
 run M_r2_f5_proving_bridges_any killed cc_core.c \
   's#gap = q == CC_SQ_BLANK \&\& in_blank(c, i) \&\& o != CC_OUT_NO_AC;#gap = in_blank(c, i);#' \
@@ -1108,14 +1108,29 @@ run M_r11b_1_poll_early killed cc_wdproof.c 's#    if (now < CC_HOLD_BOOT_GRACE_
 run M_r11b_1_poll_grace_le killed cc_wdproof.c 's#    if (now < CC_HOLD_BOOT_GRACE_MS) return w->state;#    if (now <= CC_HOLD_BOOT_GRACE_MS) return w->state;#' test_wdproof
 run M_r11b_1_poll_passes killed cc_wdproof.c 's#^    w->state = CC_WDP_WAIT_WDO;$#    w->state = CC_WDP_PASS;#' test_wdproof
 run M_r11b_1_poll_ignores_trip killed cc_wdproof.c 's#^    if (st.hold_trip) {$#    if (0) {#' test_wdproof
-run M_r11b_1_no_marker killed cc_wdproof.c 's#    mk.late = CC_WD_LATE_GRACE;#    mk.late = 0;#' test_wdproof
+run M_r11b_1_no_marker killed cc_wdproof.c 's#    mk.late = CC_WD_LATE_PENDING;#    mk.late = 0;#' test_wdproof
 run M_r11b_1_marker_uncounted killed cc_wdproof.c 's#    mk.attempts = cur.attempts;#    mk.attempts = 0;#' test_wdproof
-run M_r11b_1_load_rejects_marker killed cc_wdproof.c 's#a->late > CC_WD_LATE_GRACE ||#a->late > 1 ||#' test_wdproof
-run M_r11b_1_load_accepts_any killed cc_wdproof.c 's#a->late > CC_WD_LATE_GRACE ||#a->late > 200 ||#' test_wdproof
-run M_r11b_1_retry_as_unplanned killed cc_wdproof.c 's#    if (st.wdt_rst \&\& prev.late == CC_WD_LATE_GRACE) {#    if (0) {#' test_wdproof
+run M_r11b_1_load_rejects_marker killed cc_wdproof.c 's#a->late > CC_WD_LATE_MAX ||#a->late > 1 ||#' test_wdproof
+run M_r11b_1_load_accepts_any killed cc_wdproof.c 's#a->late > CC_WD_LATE_MAX ||#a->late > 200 ||#' test_wdproof
+run M_r11b_1_retry_as_unplanned killed cc_wdproof.c 's#    } else if (st.wdt_rst \&\& prev.late == CC_WD_LATE_QUALIFIED) {#    } else if (0) {#' test_wdproof
 run M_r11b_1_trip_ignored killed cc_wdproof.c 's#^  if (st.hold_trip) {$#  if (0) {#' test_wdproof
-# ---- round 11b #2 (lead ruling): R_S FAIL in `lost`: no ordinary NVS write until a flash window ----
-run M_r11b_2_persist_ignores_window killed cc_rsst.c 's#  if (!flash_ok) {#  if (!flash_ok \&\& 0) {#' test_rsst test_review3
+# ---- round 11c #1: HOLD_TRIP classified by its sample's acquisition time, not processing time ----
+run M_r11c_1_processing_time killed cc_wdproof.c 's#    const cc_ms_t t = t_st; /\* round 11c \#1#    (void)t_st; const cc_ms_t t = hal->now_ms(hal->ctx); /* round 11c \#1#' test_wdproof
+run M_r11c_1_tst_late killed cc_wdproof.c 's#  const cc_ms_t t_st = hal->now_ms(hal->ctx);#  const cc_ms_t t_st = hal->now_ms(hal->ctx) + 20;#' test_wdproof
+# ---- round 11c #2: a PENDING grace marker never authorizes a re-arm; only a fresh post-grace read (QUALIFIED) does ----
+run M_r11c_2_marker_qualified_at_boot killed cc_wdproof.c 's#    mk.late = CC_WD_LATE_PENDING;#    mk.late = CC_WD_LATE_QUALIFIED;#' test_wdproof
+run M_r11c_2_pending_authorizes killed cc_wdproof.c 's#  if (prev.late == CC_WD_LATE_PENDING) return grace_requalify#  if (0) return grace_requalify#' test_wdproof
+run M_r11c_2_requalify_uncounted killed cc_wdproof.c '/^static cc_wdp_state_t grace_requalify/,/^}/ s#  w->attempts = (uint8_t)(prev_attempts + 1);#  w->attempts = prev_attempts;#' test_wdproof
+run M_r11c_2_requalify_unbounded killed cc_wdproof.c '/^static cc_wdp_state_t grace_requalify/,/^}/ s#  if (w->attempts > CC_WD_MAX_ATTEMPTS) return fail(w, CC_WDF_SELFTEST);#  (void)0;#' test_wdproof
+run M_r11c_2_requalify_marks_qualified killed cc_wdproof.c '/^static cc_wdp_state_t grace_requalify/,/^}/ s#store_att_mark(hal, w->attempts, CC_WD_LATE_PENDING)#store_att_mark(hal, w->attempts, CC_WD_LATE_QUALIFIED)#' test_wdproof
+run M_r11c_2_requalify_no_wait killed cc_wdproof.c '/^static cc_wdp_state_t grace_requalify/,/^}/ s#  w->state = CC_WDP_WAIT_GRACE;#  w->state = CC_WDP_WAIT_WDO;#' test_wdproof
+run M_r11c_2_cold_drops_pending killed cc_wdproof.c 's#store_att_mark(hal, 0, pend ? CC_WD_LATE_PENDING : 0)#store_att_mark(hal, 0, pend ? 0 : 0)#' test_wdproof
+run M_r11c_2_pending_as_flag_late killed cc_wdproof.c 's#    if (prev.late == CC_WD_LATE_PENDING) {#    if (0) {#' test_wdproof
+run M_r11c_2_no_qualify_write killed cc_wdproof.c 's#    if (!store_att_mark(hal, w->attempts, CC_WD_LATE_QUALIFIED)) return fail(w, CC_WDF_NVS);#    (void)0;#' test_wdproof
+run M_r11c_2_qualify_write_ignored killed cc_wdproof.c 's#    if (!store_att_mark(hal, w->attempts, CC_WD_LATE_QUALIFIED)) return#    (void)store_att_mark(hal, w->attempts, CC_WD_LATE_QUALIFIED); if (0) return#' test_wdproof
+run M_r11c_2_qualified_uncounted killed cc_wdproof.c 's#store_att_mark(hal, w->attempts, CC_WD_LATE_QUALIFIED)#store_att_mark(hal, 0, CC_WD_LATE_QUALIFIED)#' test_wdproof
+run M_r11c_2_load_rejects_qualified killed cc_wdproof.c 's#a->late > CC_WD_LATE_MAX ||#a->late > CC_WD_LATE_PENDING ||#' test_wdproof
+# ---- round 11b #2 (lead ruling): R_S FAIL in `lost`: no ordinary NVS write until a flash window ----run M_r11b_2_persist_ignores_window killed cc_rsst.c 's#  if (!flash_ok) {#  if (!flash_ok \&\& 0) {#' test_rsst test_review3
 run M_r11b_2_persist_never_writes killed cc_rsst.c 's#  if (!flash_ok) {#  if (1 || !flash_ok) {#' test_rsst test_review3
 run M_r11b_2_window_in_lost killed cc_core.c 's#return !cc_core_holdup_active(c) \&\& !c->ac_hold; }#return !c->ac_hold; }#' test_review3
 run M_r11b_2_window_in_shutdown killed cc_core.c 's#return !cc_core_holdup_active(c) \&\& !c->ac_hold; }#return c->power != CC_POWER_LOST \&\& !c->ac_hold; }#' test_review3

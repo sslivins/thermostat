@@ -430,31 +430,43 @@ the trip time stays a bench item (hold timer 1.30–1.60 s); (b) electronics pro
 the integrator is empty (for example a defined discharge at power-up, or the integrator state on a
 165 bit), and the rule is restated against it. Firmware recommends (a).
 
-**Q-FW-67 (ruled (b) by the lead, round 11 return #5 7699646845; implemented round 11b).** The Q-FW-63 note
+**Q-FW-67 (ruled (b) by the lead, round 11 return #5 7699646845; implemented round 11b, corrected round 11c after RETURN #5 7712820296).** The Q-FW-63 note
 ("a trip within the first 1.3 s of boot is not a fault"; residual integrator charge possible) now
 also covers the watchdog proof's post-WDO boot read (`cc_wdproof.c`, flag-found path, step 4).
-Implemented (`cc_wdproof.h` `CC_WD_LATE_GRACE`):
-- HOLD_TRIP = 1 read before `CC_HOLD_BOOT_GRACE_MS` (1.3 s after reset release) is an
-  **inconclusive** witness. The proof stays fail-closed (ARM never set, no pass on that boot). The
-  attempt stays counted and is marked `late = CC_WD_LATE_GRACE` (2) in PROOF_ATTEMPTS, written at
-  once inside the boot-write budget. The state is `CC_WDP_WAIT_GRACE` (log `CC_LOG_WD_GRACE` a = 0).
-  The other step 4 checks (witness, V_DRV_PG, SUP_OK, ARM, GAP) still fail at once.
-- `cc_wdp_poll` takes a **fresh** status read once the grace has ended. HOLD_TRIP still 1:
-  F_WDT_SELFTEST (a = 2). HOLD_TRIP 0 (a = 1): retry. The read is never reused for a pass.
-- The retry runs **across the WDO**: the first kick window (1.20–1.30 s) has passed with no
-  outcome, so kicks stay withheld and the WDO follows (tWDU ≥ 1.36 s). The next boot finds the
-  marker (no flag; a = 3, not an unplanned WDO) and runs a new counted attempt (CLR_WDR, ARM_SET,
-  flag, WDO); the boot after it evaluates fresh evidence. `CC_WD_MAX_ATTEMPTS` (3) bounds the
-  retries: an in-grace trip on every attempt ends in F_WDT_SELFTEST.
-- "Terminal" for a trip still set after the grace is F_WDT_SELFTEST for that boot. Kicks are then
-  enabled late, so a WDO follows and the next boot spends another counted attempt; a persistent
-  trip therefore ends in F_WDT_SELFTEST at boot within the attempt limit, fail-closed throughout.
-- A post-WDO read that itself happens at or after 1.3 s (a slow boot) with HOLD_TRIP = 1 fails at
-  once, as before.
-- Tests `test_r11b_1_*` (`test_wdproof`), including the reviewer's builder repro (asserted at
-  100 ms, cleared at 1300 ms, the retry passes), still set after the grace (terminal), retry
-  exhaustion, and the marker bound. Mutants `M_r11b_1_*` (13). Bench row in §11.
-
+Implemented (`cc_wdproof.h` `CC_WD_LATE_PENDING`, `CC_WD_LATE_QUALIFIED`):
+- HOLD_TRIP is classified by the **acquisition time of its sample**: the clock is taken immediately
+  before the boot status read, and that time (not the time the decision is reached after the flag
+  read, erase and record reads) is compared with `CC_HOLD_BOOT_GRACE_MS` (1.3 s after reset
+  release). Flash latency cannot age an in-grace sample into a terminal one; a read that may
+  straddle the boundary counts as in-grace, so a fresh read decides (round 11c #1).
+- HOLD_TRIP = 1 sampled before 1.3 s is an **inconclusive** witness. The proof stays fail-closed
+  (ARM never set, no pass on that boot). The attempt stays counted and is marked
+  `late = CC_WD_LATE_PENDING` (2) in PROOF_ATTEMPTS at boot. State `CC_WDP_WAIT_GRACE` (log
+  `CC_LOG_WD_GRACE` a = 0). The other step 4 checks (witness, V_DRV_PG, SUP_OK, ARM, GAP) still fail
+  at once. A sample taken at or after 1.3 s with HOLD_TRIP = 1 fails at once (F_WDT_SELFTEST).
+- **PENDING never authorizes a re-arm** (round 11c #2). `cc_wdp_poll` takes a **fresh** status read
+  once the grace has ended. Unreadable, or HOLD_TRIP still 1: F_WDT_SELFTEST on that boot (a = 2),
+  marker kept PENDING. HOLD_TRIP 0: the marker is rewritten `CC_WD_LATE_QUALIFIED` (3) and only then
+  is the retry allowed (a = 1); a failed write is F_WDT_SELFTEST (NVS), a write torn by the WDO
+  leaves the older PENDING copy (dual-copy record). The read is never reused for a pass.
+- Next boot (no flag): **QUALIFIED** after a WDO is the retry (a = 3, not an unplanned WDO): a new
+  counted attempt with fresh evidence (CLR_WDR, ARM_SET, flag, WDO); the boot after it evaluates
+  it. **PENDING** at any boot (the poll skipped by a reset, the read unreadable or asserted, the
+  QUALIFIED write failed or torn; also a stray flag or a planned proof request while PENDING)
+  starts no attempt: no CLR_WDR, no ARM_SET; one more attempt is counted, PENDING is kept (read
+  back) and the boot waits in `CC_WDP_WAIT_GRACE` for a fresh post-grace read (a = 4). A cold
+  power-on restarts the count at 0 (as at any cold boot) but keeps PENDING.
+- The retry always runs **across a WDO**: the first kick window (1.20–1.30 s) ends with the grace,
+  kicks are withheld, and the WDO follows (tWDU ≥ 1.36 s). `CC_WD_MAX_ATTEMPTS` (3) bounds the
+  whole sequence (counted attempts, re-qualifications and retries): a trip that never clears, a
+  read that never succeeds, or an in-grace trip on every attempt ends in F_WDT_SELFTEST at boot,
+  with no ARM_SET after the original attempt.
+- Tests `test_r11b_1_*` and `test_r11c_*` (`test_wdproof`): the reviewer's repros (asserted at
+  100 ms, cleared at 1300 ms, retry passes; sampled at 1295 ms and processed at ≥ 1315 ms,
+  inconclusive; a fresh asserted sample at 1300 ms terminal), and across the following reset:
+  skipped poll, asserted, unreadable, failed and torn QUALIFIED write, cold power-on, stray flag,
+  planned request, the successful retry, and the bound. Mutants `M_r11b_1_*` (13),
+  `M_r11c_*` (14). Bench row in §11.
 *Q-FW-67 as raised (round 11), kept for the record:* the post-WDO read failed the proof as
 `CC_WDF_SELFTEST` when HOLD_TRIP = 1 inside the grace. Options were (a) keep it and add a bench
 row; (b) treat it as an inconclusive witness and retry within `CC_WD_MAX_ATTEMPTS`; (c) delay the
@@ -489,7 +501,7 @@ bench measurement of the NVS write time, with (C) only if the hazard review need
 | DU5 wake | `test_du5_*` | 110 ms timer; BL_EN on a fresh VBR_OK | H-L5b |
 | Line cap | none (no firmware loop) | no load outside §4 | P-CAP3/P-CAP4 (17.5–33 VAC; 3.25/16 VA; 5.1/17 VA single fault) |
 | H-RS-ST | `test_rsst` (latch, storage, overdue, 72 h; `test_r10_5_*` warm reset, torn/failed write, cold interruption; `test_r11_1_*` stale clear → FAIL → warm reset, no-RTC fail closed; `test_r11b_2_*` deferral); `test_r11_2_*` FAIL in `lost` (integrated); `test_r11b_2_*` no NVS write in `lost` / `shutdown` / the hold, written on the AC return, warm reset in `lost` (integrated) | injection, gate read-back, never fire; RTC word retention (mandatory hooks); result before the core step; `rs_fail` input; start only when `cc_core_rsst_may_start`; `cc_rsst_persist` after the core step with `cc_core_flash_ok` | H-RS-ST; **FAIL-to-confirmation time** (FAIL confirmed → RTC `RSF1` written → flash record confirmed by read-back → RTC `RSF0`), including the retry path (writes failing, then succeeding) and a write that needs a sector erase; **NVS write + read-back time** (successful write, retries, erase): over 50 ms on a successful write escalates to option (C) (Q-FW-64); outputs measured open in `lost` after an injected FAIL; **FAIL in `lost`**: no flash activity until the AC returns (flash bus or current probe), then AC-return-to-`RSF0` time; warm reset in `lost` boots latched |
-| WD proof post-WDO HOLD_TRIP (Q-FW-67(b)) | `test_r11b_1_*` (in-grace trip inconclusive, retry passes; still set after the grace terminal; slow-boot read; exhaustion; marker bound) | poll `cc_wdp_poll` every 10 ms in `CC_WDP_WAIT_GRACE` with kicks withheld | W8: HOLD_TRIP at the post-WDO read (time after reset release), across short power cycles and repeated WDOs; how long residual charge keeps it set (must clear by 1.3 s, else F_WDT_SELFTEST); the retry WDO and the next attempt's pass on a healthy board |
+| WD proof post-WDO HOLD_TRIP (Q-FW-67(b)) | `test_r11b_1_*`, `test_r11c_*` (in-grace trip inconclusive by sample time, retry passes; still set or unreadable after the grace terminal and never re-arms across the reset; PENDING/QUALIFIED marker; exhaustion; marker bound) | take the clock immediately before the boot status read; poll `cc_wdp_poll` every 10 ms in `CC_WDP_WAIT_GRACE` with kicks withheld | W8: HOLD_TRIP at the post-WDO read (time after reset release), across short power cycles and repeated WDOs; how long residual charge keeps it set (must clear by 1.3 s, else F_WDT_SELFTEST); the QUALIFIED write (started at ≥ 1.30 s) completing before the WDO (tWDU ≥ 1.36 s), with the time measured; boot-time status-read and flash latency; the retry WDO and the next attempt's pass on a healthy board |
 | RTC latch words | `test_review*` Q-FW-53, `test_rsst` | `RTC_NOINIT` retention per reset reason | S31 RTC retention |
 | 60 Hz only | `test_r9_50hz_rejected` | config UI offers 60 Hz only | none |
 

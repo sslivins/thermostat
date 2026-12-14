@@ -238,6 +238,7 @@ static int h_slot_erase(void *ctx, unsigned slot) {
   }
   if (s->hw.power_cut) return 0;
   s->hw.slot_len[slot] = 0;
+  s->now += s->hw.erase_delay_ms; /* slow flash model (round 11c #1) */
   if (s->hw.erase_loses_access) s->hw.read_io[slot] = true;
   if (s->hw.reset_after_erases > 0 && --s->hw.reset_after_erases == 0) s->hw.power_cut = true;
   return 0;
