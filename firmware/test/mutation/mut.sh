@@ -1130,7 +1130,8 @@ run M_r11c_2_no_qualify_write killed cc_wdproof.c 's#    if (!store_att_mark(hal
 run M_r11c_2_qualify_write_ignored killed cc_wdproof.c 's#    if (!store_att_mark(hal, w->attempts, CC_WD_LATE_QUALIFIED)) return#    (void)store_att_mark(hal, w->attempts, CC_WD_LATE_QUALIFIED); if (0) return#' test_wdproof
 run M_r11c_2_qualified_uncounted killed cc_wdproof.c 's#store_att_mark(hal, w->attempts, CC_WD_LATE_QUALIFIED)#store_att_mark(hal, 0, CC_WD_LATE_QUALIFIED)#' test_wdproof
 run M_r11c_2_load_rejects_qualified killed cc_wdproof.c 's#a->late > CC_WD_LATE_MAX ||#a->late > CC_WD_LATE_PENDING ||#' test_wdproof
-# ---- round 11b #2 (lead ruling): R_S FAIL in `lost`: no ordinary NVS write until a flash window ----run M_r11b_2_persist_ignores_window killed cc_rsst.c 's#  if (!flash_ok) {#  if (!flash_ok \&\& 0) {#' test_rsst test_review3
+# ---- round 11b #2 (lead ruling): R_S FAIL in `lost`: no ordinary NVS write until a flash window ----
+run M_r11b_2_persist_ignores_window killed cc_rsst.c 's#  if (!flash_ok) {#  if (!flash_ok \&\& 0) {#' test_rsst test_review3
 run M_r11b_2_persist_never_writes killed cc_rsst.c 's#  if (!flash_ok) {#  if (1 || !flash_ok) {#' test_rsst test_review3
 run M_r11b_2_window_in_lost killed cc_core.c 's#return !cc_core_holdup_active(c) \&\& !c->ac_hold; }#return !c->ac_hold; }#' test_review3
 run M_r11b_2_window_in_shutdown killed cc_core.c 's#return !cc_core_holdup_active(c) \&\& !c->ac_hold; }#return c->power != CC_POWER_LOST \&\& !c->ac_hold; }#' test_review3
