@@ -1,4 +1,4 @@
-# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.10)
+# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.11)
 
 > **v1.3 (CR-3, issue #8): radar replaces the PIR.** The PIR is removed
 > entirely. Screen wake now comes from the A121 radar's **WAKE** output:
@@ -855,6 +855,113 @@ returns after the AC return, and STUCK_OFF is `branch_not_ready`. The rev
 7 SUPPLY_WAIT bullet ("SUP_OK = 1, > 10 in 10 min → STUCK_OFF") is stale
 the same way. Replace them with the rev 8 B1/B2 wording, or mark them
 superseded, so the contract doesn't take the older rule.
+
+### 6.2 H-VA-FAULT simplification study: UX flags (v1.11)
+
+Source: `docs/studies/va-fault-simplify.md` on hw/cr3-radar @ 22e04ba
+(§2, §4.5, §4.7, §5, §6); #8 7696008753. Contract cross-check:
+`docs/interface-contract.md` @ 22e04ba, RADAR_EN row (U117 CLR̅ =
+BRANCH_ON). Text only; the study's numbers are calculated.
+
+**Flag 1, S1 versus S1r: S1r is preferred (accept with conditions). S1 is
+the second choice (accept with conditions).**
+
+Why S1r is preferred:
+- **Sun Peaks has guests and no one on site.** Under S1, the only fix is
+  to lift the body off its plate, or cut HVAC power, which on the shared
+  transformer turns off all 5 zones. HA can't fix it remotely, so a single
+  nuisance trip can leave a guest with a dark thermostat for days.
+- **The radar probably goes down with the branch.** The contract clears
+  the radar island with BRANCH_ON. If so, a latched branch also loses
+  presence and home/away, which contradicts "radar keeps running". S1r
+  limits that to about a minute.
+- A 30–60 s self-recovery matches what users expect from a glitch.
+
+Conditions for S1r:
+1. **No flashing on a retry.** The backlight rises after an auto-retry
+   only once the branch has held through the confirmation window (S3,
+   about 1.3 s). With a real fault that retries every 30–60 s, the screen
+   stays dark and never blinks.
+2. **No self-wake.** The rev 8 B2 rule carries over: a retry lights the
+   screen only if a session is still live. Otherwise it stays dark until
+   the next wake.
+3. **Messages.** `display_fault` with cause `display_overcurrent`, plus
+   the attributes `trips_24h` and `last_trip_context`.
+   - On the device, after a recovery: the existing alert `Display power
+     fault · Screen may switch off · Heating and cooling still work`.
+   - HA repair, on ≥ 3 trips in 24 h or dark > 10 min: `Thermostat screen
+     keeps switching off (display power fault). Heating and cooling still
+     work; use Home Assistant to change settings. Have the thermostat
+     checked.`
+4. **Presence.** If the radar is off while the branch is off, presence is
+   reported as `unknown` (the ux-direction §3.3 RADAR_FAULT handling), not
+   `away`.
+
+Conditions if S1 is chosen instead:
+1. **Presence.** As S1r condition 4, for the whole lock. The repair text
+   adds "Presence sensing is also off."
+2. **Repair at once** (no 2nd-event wait), with:
+   `Thermostat screen is off after a display power fault. Heating and
+   cooling still work; use Home Assistant to change settings. To reset it,
+   lift the thermostat off its wall plate for 10 seconds and refit it, or
+   switch off the heating system's power for 10 seconds. If the screen
+   goes off again, have the thermostat checked.` At Sun Peaks the repair
+   says to lift the body, because one transformer feeds 5 units (§6.1.2).
+3. **The device is dark, and touch does nothing**, because the touch
+   controller is on the branch. No new on-device text is possible; HA is
+   the only channel.
+4. **The nuisance-trip gate is release-blocking** (below).
+
+Handling the residual nuisance-trip risk (both options; release-blocking
+for S1):
+- **Quiet enable window.** On every enable, the S3 ceiling applies:
+  backlight held at the reduced ceiling, radar off and Wi-Fi TX within the
+  window rule, for the first ≥ 100 ms. Then the "max backlight + inrush +
+  TX" stack in §4.5 cannot occur. Electronics should state the margin with
+  this rule.
+- **Bench soak.** Measure the inrush and the filtered peak, then run
+  ≥ 1000 enables (boot, DU8 re-arm, retry) at the adverse corner with the
+  maximum requested backlight and TX. Pass = 0 trips. Any trip under S1
+  means a move to S1r.
+- **Trip context logging.** Firmware logs the time since the last enable,
+  the backlight level and the TX state at each trip, and sends it to HA as
+  `last_trip_context`, so a nuisance trip can be told from a real fault.
+
+**Flag 2, S2a: accept with conditions.** A blank of ≤ 373 ms (≤ 816 ms
+worst) at a shed is acceptable only below V_RES (cold boot, after a long
+outage, a degraded session). Above V_RES, DU8 "no blank" is unchanged.
+1. **The frame and session are kept.** Same screen, edits kept (including
+   setup and Wi-Fi entry at first install, when the store is empty), and
+   no change to the sleep timer. Touches during a blank are discarded and
+   never act on hidden controls.
+2. **Rate limit.** At most 1 blank per 10 s. If sheds would come faster,
+   firmware steps the backlight down to a level the line can carry,
+   instead of blinking repeatedly. Never more than 6 blanks per minute; this
+   stays well under the 3 flashes per second photosensitivity threshold.
+3. **Label.** No text per blank. After ≥ 3 blanks in a session, the
+   existing degraded label reads `◐ Saving power · screen may blink`. In
+   HA, add a `display_blanks_24h` diagnostic that feeds the existing
+   low-line alert; no new repair.
+4. **Bench.** Run a shed with the store below V_RES. Measure the blank
+   length, check that the frame and edits are kept, and check the rate
+   limit.
+
+**Flag 3, S3 ceiling: accept with conditions.**
+1. **The −20 mW only bites near the top of the range.** At night and at
+   the degraded ceiling it changes nothing. Electronics states the cd/m²
+   at the reduced ceiling: it must still meet the ≥ 300 cd/m² floor on a
+   minimum panel, or the question comes back to UX.
+2. **The raise ramps over ≥ 1 s,** with no visible step (§5.2a).
+3. **If the confirmation never comes, staying at the reduced ceiling is
+   acceptable** (fail-safe), logged as a diagnostic.
+4. **Radar blind for about 1.3 s.** Enables happen only at boot, DU8
+   re-arms and retries, not at each wake, because the radar is already
+   running to wake the screen. So there is no wake-latency cost. In that
+   window the radar output is held, not "absent":
+   - it doesn't end an awake session;
+   - it doesn't count toward away;
+   - it doesn't raise RADAR_FAULT.
+   Touch remains the wake path.
 
 ---
 
