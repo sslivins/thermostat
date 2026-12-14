@@ -1,4 +1,4 @@
-"""Exact-MPN availability snapshot for the store-upsize study, round 2 (issue #9).
+"""Exact-MPN availability snapshot for the store-upsize study, round 3 (issue #9).
 
 Two public aggregators, exact MPN match only (no prefix match):
   findchips.com/search/<MPN>?currency=USD   rows carry distributor, authorised flag (results-block
@@ -28,6 +28,11 @@ MPNS = [
     "HV1840-2R7606-R",
     # new circuit ICs
     "TPS63802DLAR", "TPS61023DRLR", "BQ25173DSGR",
+    # round 3 protection chain (UV cut-off, independent OV, comparators, reference, isolation, fuse, NTC)
+    "TPS3840PL26DBVR", "TPS3840DL26DBVR", "TPS3840PH26DBVR", "TPS3840PL34DBVR", "TPS3840PL33DBVR", "TLV7042DDFR", "TLV7041DBVR", "REF35250QDBVR", "REF3325AIDBZR", "DMG2305UX-7", "TPS22918DBVR",
+    "PMV27UPEAR", "TPS22917DBVR", "SF-1206F150-2", "NXFT15XH103FA2B050", "B57861S0103F040",
+    # second-source LIC search (VinaTech parts listed by findchips)
+    "VEL10303R8107G",
 ]
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 DISTS = ["TME", "TTI", "Sager Electronics", "Newark", "Mouser", "DigiKey", "Digi-Key", "Arrow Electronics", "Arrow",

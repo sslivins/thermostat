@@ -1,11 +1,19 @@
-"""Energy-store upsizing study, round 2 (issue #9). Calculated, not measured.
+"""Energy-store upsizing study, round 3 (issue #9). Calculated, not measured.
 
-Scores the lead's ruling (#9 7709808448): >= 15 min of continuous active-touch screen at the 3.0 VA
-floor, at end of life, with tolerances; 1 x Eaton HS1625 lithium-ion capacitor (LIC) in the current
-slot, HS1225 reserved. Closes review #9 7709889198 findings 1-5 as far as a calculation can.
+Scores the lead's round-3 rulings (#9 7711635215, 7711782989) and the UX conditions (#9 7711679764):
+  - 1 x Eaton HSH1840-3R8857-R lithium-ion capacitor (LIC) at a 3.3 V float in the HV1840 slot.
+  - Must: >= 15 min of active-touch screen at EOL over 15-35 C ambient, hold-up overlap bounded.
+    Should: >= 10 min at 5 C. Below 5 C: best effort (DU7 line-only).
+  - Reserve >= 60 s at the 40 cd/m2 degraded ceiling; runtime also stated at 400 cd/m2.
+  - Recharge (UX-2): >= 5 min restored in <= 10 min dark in every dark state; full <= 60 min from the
+    end of a 15 min session; from the cut-off, >= 5 min restored in <= 30 min. FW-2 defers the hold-up
+    (BT1) recharge while the store is below its 5-minute point; dark continuous RX is bounded by a FW rule.
+  - Protection: independent charge isolation, hardwired NTC inhibit, guarded restart, storage policy,
+    fuse clearing, reverse-current isolation; VA deltas against contract rev 9.
+Closes review #9 7711768605 findings F1-F7 as far as a calculation can (F2 and F6 are holds).
 
-Imports buffer.py (throttle, VBUCK, loads, LED driver) and reads store_prices.json (exact-MPN
-availability snapshot, store_prices.py). stdlib only:
+Imports buffer.py (throttle, VBUCK, loads, LED driver) and envelope.py; reads store_prices.json
+(exact-MPN availability snapshot from store_prices.py). stdlib only:
   python store_upsize.py > store_upsize.out.md
 
 Tags on every input:
@@ -19,7 +27,7 @@ import json, math, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.argv = sys.argv[:1]                 # buffer.py reads argv[1] as its step count
 import buffer as B                      # noqa: E402
-from envelope import TX_mA              # noqa: E402
+from envelope import TX_mA, LED_mA      # noqa: E402
 
 # =============================================================== 1. load envelope
 RX_W = 0.394            # continuous Wi-Fi RX, rail W [C holdup_e2.py / rework.py RX]
@@ -27,32 +35,37 @@ TX_W = TX_mA(0.377)     # 21 dBm TX burst, rail W (377 mA + 10 %) [S S31 DS v0.6
 TXAVG = B.L["TXAVG"][0] # 2 % TX already inside REST_AWAKE / REST_DARK [C buffer.py]
 D_TX = 0.05             # FW-TX1: TX airtime <= 5 % in every 200 ms window [S contract line-cap row]
 RADAR_AWAKE, RADAR_DARK = 2.96e-3, 17.18e-3   # W at VBUCK max, radar island on VBUCK [C cr3_radar.out.md s4]
-RX_PS = 0.10            # sensitivity only: RX duty with Wi-Fi power save (DTIM listen) [E, needs a FW rule]
 P_SET = {"L1 1.30 W": 1.30, "contingency 1.232 W": 1.232}   # throttle set points [S contract L1]
-ETA_SB = 0.85           # TPS63802 store -> V_BR lower bound [E: SLVSEU9D Fig 10-9, PFM 3.3 V out 100 mA,
-                        #  2.5-4.1 V in reads 0.90-0.93 typ; no guaranteed minimum is published]
-ETA_SB_TYP = 0.90
-VBR_REG = (3.00*0.99*0.998, 3.00, 3.00*1.01*1.002*1.01)   # TPS63802 V_BR set: FB +-1 %, 0.1 % divider,
-                        # +1 % PFM offset on the top [E]; replaces TPS61021A (2.919-3.106 V)
-LED_FLOOR_W = B.led_w(B.LED_FLOOR)   # 78 mA ~ 300 cd/m2 floor, driver input at V_BR 3.0 V [C buffer.py]
-LED_MAX_W = B.led_w(B.LED_MAX)       # 140 mA
-LED_LMIN_W = B.led_w(B.LED_LMIN)     # 21 mA ~ 45 cd/m2 (L5 / degraded)
-T_REQ = 900.0                        # s, 15 min ruling
+ETA_SB = 0.85           # TPS63802 store -> V_BR bound [E: SLVSEU9D Fig 10-9 reads 0.90-0.93 typ; no published minimum]
+ETA_SENS = (0.80, 0.85, 0.90)
+VBR_REG = (3.00*0.99*0.998, 3.00, 3.00*1.01*1.002*1.01)   # TPS63802 V_BR set: FB +-1 %, 0.1 % divider, +1 % PFM [E]
+CD_PER_MA = 300/78      # 78 mA = the 300 cd/m2 floor on the minimum panel; linear in current [E, buffer.py / UX]
+
+
+def led_w_cd(cd):
+    """Driver input W at V_BR for a luminance, linear in LED current [E]."""
+    return LED_mA(cd/CD_PER_MA)*0.85/0.83          # same driver basis as buffer.led_w [C buffer.py]
+
+
+LED_300_W = B.led_w(B.LED_FLOOR)     # 78 mA, the store backlight cap (UX: min(user, ALS, night cap, 300))
+LED_400_W = led_w_cd(400)            # UX: state the EOL runtime at 400 cd/m2
+LED_DEG_W = led_w_cd(40)             # UX ruled degraded ceiling 40 cd/m2 (~10.4 mA)
+T_REQ, T_SHOULD = 900.0, 600.0
 
 
 def radio(rx_frac=1.0):
-    """Average radio rail W: TX for D_TX of the time, RX (or idle) the rest."""
+    """Average radio rail W: TX for D_TX of the time, RX for rx_frac of the rest."""
     return (1 - D_TX)*rx_frac*RX_W + D_TX*TX_W
 
 
-ENVELOPES = [  # key, label, rest W (VBUCK side, includes radar), hold-up recharge concurrent
-    ("LEG", "round 1 legacy: REST awake (2 % TX, no RX), no radar", B.REST_AWAKE, False),
-    ("ACT", "active touch, contract radio (continuous RX + 5 % TX), radar AWAKE",
-     B.REST_AWAKE - TXAVG + radio() + RADAR_AWAKE, False),
-    ("ACT+H", "ACT + hold-up cell recharge (0.176 W) concurrent", B.REST_AWAKE - TXAVG + radio() + RADAR_AWAKE + B.L["HOLDCHG"][0], True),
-    ("PS", "sensitivity: ACT with Wi-Fi power save (RX duty 10 %) [needs FW rule]",
-     B.REST_AWAKE - TXAVG + radio(RX_PS) + RADAR_AWAKE, False),
+ACT = B.REST_AWAKE - TXAVG + radio() + RADAR_AWAKE
+ENVELOPES = [  # key, label, rest W (VBUCK side, includes radar)
+    ("LEG", "round 1 legacy: REST awake (2 % TX, no RX), no radar", B.REST_AWAKE),
+    ("ACT", "active touch: contract radio (continuous RX + 5 % TX), radar AWAKE", ACT),
+    ("ACT+H", "ACT + hold-up (BT1) recharge 0.176 W for the whole session (overlap bound)", ACT + B.L["HOLDCHG"][0]),
 ]
+BT1_F, BT1_V, BT1_VLO = 15.0, 2.5, 0.0   # hold-up cell F, TPS61094 charge target V, empty (bound) [S buffer.py / envelope.py CHG]
+BT1_I = 0.050*0.8                        # TPS61094 ICHG 50 mA -20 % [S SLVSFH6C ICHG_ACY via envelope.py]
 
 
 def branch_w(rest, p_set):
@@ -67,33 +80,21 @@ def p_cell(led_w, rest, p_set, eta=ETA_SB):
 
 
 # =============================================================== 2. stores
-# C nominal F, C tolerance (minus), ESR max initial ohm (DC), leakage uA (72 h, 20-25 C), T_max rated
-# (life anchor), T_min operating, V_min allowed, V_min rated working (None = same), Wh, short-circuit A
 PARTS = {
- "HS1625": dict(mpn="HS1625-3R8227-R", c=220, tol=0.20, esr=0.100, leak=12e-6, tmax=70, tmin=-15, vmin=2.2, vrated=None,
-                wh=0.293, isc=38, icont=1.1, size="Dia 16.5 x 27 max, 7.5 mm pitch", src="Eaton TD 11043 (11/2021)"),
- "HSL1625": dict(mpn="HSL1625-3R8227-R", c=220, tol=0.20, esr=0.100, leak=25e-6, tmax=60, tmin=-25, vmin=2.2, vrated=None,
-                 wh=0.293, isc=38, icont=1.1, size="Dia 16.5 x 27 max", src="Eaton TD 11043 (11/2021)"),
- "HS1225": dict(mpn="HS1225-3R8127-R", c=120, tol=0.20, esr=0.200, leak=7e-6, tmax=70, tmin=-15, vmin=2.2, vrated=None,
-                wh=0.160, isc=19, icont=0.6, size="Dia 12.9 x 27 max, 5 mm pitch", src="Eaton TD 11043 (11/2021)"),
- "HSH1630": dict(mpn="HSH1630-3R8457-R", c=450, tol=0.20, esr=0.060, leak=70e-6, tmax=70, tmin=-25, vmin=2.2, vrated=2.5,
-                 wh=0.512, isc=63.3, icont=2.25, size="Dia 16 x 30 +-2, 7.5 mm pitch", src="Eaton ELX1491 (01/2025)"),
  "HSH1840": dict(mpn="HSH1840-3R8857-R", c=850, tol=0.20, esr=0.070, leak=70e-6, tmax=70, tmin=-25, vmin=2.2, vrated=2.5,
-                 wh=0.967, isc=54.3, icont=4.25, size="Dia 18 x 40 +-2, 7.5 mm pitch", src="Eaton ELX1491 (01/2025)"),
- "VEL13353": dict(mpn="VEL13353R8257G", c=250, tol=0.10, esr=0.100, leak=10e-6, tmax=70, tmin=-25, vmin=2.2, vrated=2.5,
-                  wh=None, isc=None, icont=None, size="Dia 12.5 (13.5 max) x 35 +-1.5", src="VinaTech VEL13353R8257G v1.4 (2022)"),
- "LIC1840": dict(mpn="LIC1840RS3R8107", c=100, tol=0.15, esr=0.060, leak=None, tmax=70, tmin=-30, vmin=2.2, vrated=None,
-                 wh=None, isc=None, icont=None, size="Dia 18 x 40", src="Taiyo Yuden LIC1840RS3R8107 (2021), lifecycle Non-preferred"),
+                 wh=0.967, isc=54.3, icont=4.25, vsurge=4.35, src="Eaton ELX1491 (01/2025)"),
+ "HS1225": dict(mpn="HS1225-3R8127-R", c=120, tol=0.20, esr=0.200, leak=7e-6, tmax=70, tmin=-15, vmin=2.2, vrated=None,
+                wh=0.160, isc=19, icont=0.6, vsurge=4.0, src="Eaton TD 11043 (11/2021)"),
+ "HS1625": dict(mpn="HS1625-3R8227-R", c=220, tol=0.20, esr=0.100, leak=12e-6, tmax=70, tmin=-15, vmin=2.2, vrated=None,
+                wh=0.293, isc=38, icont=1.1, vsurge=4.0, src="Eaton TD 11043 (11/2021)"),
 }
-EOL_C = 0.70            # endurance end criterion dC <= 30 % [S Eaton TD 11043 / ELX1491 life row; VinaTech, Taiyo same]
-EOL_ESR = 2.0           # endurance end criterion ESR <= 200 % of initial; applied to the initial maximum [S same rows]
-COLD = {25: (1.00, 1.0), 35: (1.00, 1.0), 45: (1.00, 1.0)}   # (C factor, ESR factor) at or above 25 C
+EOL_C, EOL_ESR = 0.70, 2.0      # endurance end criteria dC <= 30 %, ESR <= 200 % [S ELX1491 life row]
+ESR_MIN_F = 0.5                 # no published minimum ESR; fault-current basis 0.5 x initial max [E]
 
 
 def cold(t):
-    """C and ESR factors below 25 C. Anchor: Eaton HSH ELX1491 low-temperature row, -25 C: dC <= 50 %,
-    ESR <= 1000 % [S for HSH]; used as the HS/HSL/VinaTech proxy [U]. Linear in T for C,
-    log-linear for ESR."""
+    """C and ESR factors below 25 C, anchored on the HSH -25 C row (dC <= 50 %, ESR <= 1000 %) [S ELX1491];
+    linear in T for C, log-linear for ESR [E shape]. 1.0 at or above 25 C."""
     if t >= 25:
         return 1.0, 1.0
     f = (25 - t)/50.0
@@ -102,35 +103,62 @@ def cold(t):
 
 def combo(keys):
     ps = [PARTS[k] for k in keys]
-    c = sum(p["c"]*(1 - p["tol"]) for p in ps)                         # min new C
-    cmax = sum(p["c"]*(1 + (0.30 if p is PARTS.get("VEL13353") else p["tol"])) for p in ps)
+    c = sum(p["c"]*(1 - p["tol"]) for p in ps)
+    cmax = sum(p["c"]*(1 + p["tol"]) for p in ps)
     g = sum(1/p["esr"] for p in ps)
     return c, cmax, 1/g
 
 
 # =============================================================== 3. thresholds
 FB_LO, FB_HI = 0.99*0.998, 1.01*1.002       # BQ25173 FB 0.8 V +-1 % [S SLUSDY6 6.5], 0.1 % divider
-UV_TOL = 0.015                               # TPS3840 VIT- +-1.5 %, -40..125 C [S SNVSB03E 6.5]
-UV_HYS = (0.075, 0.125)                      # TPS3840 VHYS for VIT- 1.6-3.0 V [S SNVSB03E 6.5]
-ADC_TOL = 0.010                              # V_RES sensing, ADS7953 CH13 + REF3125 + divider [E]
-OV_NOM, OV_TOL = 3.72, 0.012                 # TLV7031 + REF3125 + 0.1 % divider [E]
-DEG_S = 60.0                                 # s of degraded UI (45 cd/m2) the reserve must carry [E, UX to confirm]
-RES_FLOOR_J = 0.779                          # contract L5 reserve [S contract DU1/L5]
+VF = 3.35                                   # design float, round 3 [E design: smallest 50 mV step meeting the Must at 15 C]
+UV_NOM, UV_TOL, UV_HYS = 2.60, 0.015, (0.075, 0.125)   # TPS3840PL26: VIT- +-1.5 %, VHYS 75-125 mV (1.6-3.0 V) [S SNVSB03E 6.5]
+OV2_NOM, OV2_HYS = 3.40, (0.175, 0.225)     # TPS3840PL34 on the cell: VHYS 175-225 mV (3.1-4.9 V) [S SNVSB03E 6.5]
+REF_V = 2.500                               # REF35250QDBVR [S SNAS809C]
+REF_ERR = 0.0005 + 12e-6*50 + 40e-6         # +-0.05 % initial, 12 ppm/C over 25 +-50 C, 40 ppm / 1000 h [S SNAS809C]
+CMP_VIO, CMP_HYS = 0.008, (0.003, 0.025)    # TLV7042 VIO max, VHYS min/max, -40..125 C [S SLVSE13J 5.9]
+DIV_ERR = 0.002                             # 0.1 % resistor pair, worst ratio [E]
+OV1_NOM = 3.50                              # comparator OV on the cell [E design]
+ADC_TOL = 0.010                             # V_RES sensing, ADS7953 CH13 + REF3125 + divider [E]
+DEG_S, RES_FLOOR_J = 60.0, 0.779            # UX reserve s at 40 cd/m2 [UX #9 7711679764]; contract L5 reserve J [S]
+T_RES = (35, 15, 5)                         # ambient C at which the reserve is enforced (EOL)
 
 
-def uv_nom(part_keys):
-    """TPS3840 fixed VIT-: 2.40 V if all cells allow 2.2 V; 2.55 V if any cell has a 2.5 V rated minimum."""
-    return 2.55 if any(PARTS[k]["vrated"] for k in part_keys) else 2.40
+def cmp_rise(vnom):
+    """Cell-side rising threshold window of a TLV7042 channel comparing the cell divider (ratio REF/vnom)
+    with REF35250. Rising threshold = VIO + VHYS/2 at the input [S SLVSE13J], referred to the cell."""
+    k = REF_V/vnom
+    lo = (REF_V*(1 - REF_ERR) - CMP_VIO + CMP_HYS[0]/2)/(k*(1 + DIV_ERR))
+    hi = (REF_V*(1 + REF_ERR) + CMP_VIO + CMP_HYS[1]/2)/(k*(1 - DIV_ERR))
+    return lo, hi
 
 
-def discharge(c, esr, v0, v_stop, p, dt=0.25, tmax=7200):
-    """Constant-power discharge of an ideal C + series R. Returns (t_s, ocv_end, i_end, collapsed)."""
+def pick_vok():
+    """Lowest nominal V_OK (5 mV grid) whose rising threshold is >= 2.500 V (HSH minimum rated working) at its minimum."""
+    v = 2.50
+    while cmp_rise(v)[0] < 2.500:
+        v = round(v + 0.005, 3)
+    return v
+
+
+V_OK = pick_vok()
+UV_LO, UV_HI = UV_NOM*(1 - UV_TOL), UV_NOM*(1 + UV_TOL)
+
+
+def discharge(c, esr, v0, v_stop, p, dt=0.25, tmax=7200, rp=None):
+    """Constant-power discharge of an ideal C + cell ESR + discharge-path R (fuse, Q_D, OC sense, traces; R_DIS).
+    p is the converter input power. The UV supervisor senses the cell terminal (ahead of the fuse), so the stop test
+    is on v - i*esr. Returns (t_s, ocv_end, i_end, collapsed)."""
+    rp = R_DIS if rp is None else rp
+    rt = esr + rp
     v, t, i = v0, 0.0, 0.0
+    if p <= 0:
+        return tmax, v, 0.0, False
     while t < tmax:
-        disc = v*v - 4*esr*p
+        disc = v*v - 4*rt*p
         if disc <= 0:
             return t, v, i, True
-        i = (v - math.sqrt(disc))/(2*esr)
+        i = (v - math.sqrt(disc))/(2*rt)
         if v - i*esr <= v_stop:
             return t, v, i, False
         v -= i*dt/c
@@ -138,79 +166,86 @@ def discharge(c, esr, v0, v_stop, p, dt=0.25, tmax=7200):
     return t, v, i, False
 
 
-def score(keys, vf, t_can, life, env_rest, p_set, led=None, eta=ETA_SB, ures=None):
-    """Seconds of active screen from float (min) to V_RES (max, loaded), and the reserve seconds after it.
-    life: 'new' (C min, ESR max initial) or 'eol' (C min x 0.7, ESR max x 2)."""
-    c0, _, r0 = combo(keys)
-    cf, rf = cold(t_can)
-    c = c0*cf*(EOL_C if life == "eol" else 1)
-    r = r0*rf*(EOL_ESR if life == "eol" else 1)
-    led = LED_FLOOR_W if led is None else led
-    p = p_cell(led, env_rest, p_set, eta)
-    uv = uv_nom(keys)
-    vres = ures if ures is not None else v_res(keys)
+def cell(keys, t_amb, life):
+    c0, cmax, r0 = combo(keys)
+    cf, rf = cold(t_amb)
+    if life == "eol":
+        return c0*cf*EOL_C, r0*rf*EOL_ESR
+    if life == "new-max":
+        return cmax*cf, r0*rf
+    return c0*cf, r0*rf
+
+
+def score(keys, vf, t_amb, life, rest, p_set, led=None, eta=ETA_SB, ures=None):
+    """Seconds of active screen from float (min) to V_RES (max, loaded), and the reserve after it."""
+    c, r = cell(keys, t_amb, life)
+    led = LED_300_W if led is None else led
+    p = p_cell(led, rest, p_set, eta)
+    vres = ures if ures is not None else v_res(keys, vf)
     t, ocv, i, col = discharge(c, r, vf*FB_LO, vres*(1 + ADC_TOL), p)
-    # reserve: degraded UI from the session end (V_RES min, worst), cut at the UV supervisor max
     ocv_r = vres*(1 - ADC_TOL) + i*r
-    p_deg = p_cell(LED_LMIN_W, env_rest, p_set, eta)
-    tr, _, _, _ = discharge(c, r, ocv_r, uv*(1 + UV_TOL), p_deg)
-    # low-ESR corner (ESR -> 0, no published minimum): the session ends with OCV ~ V_RES min
-    tr0, _, _, _ = discharge(c, 1e-3, vres*(1 - ADC_TOL), uv*(1 + UV_TOL), p_deg)
+    p_deg = p_cell(LED_DEG_W, rest, p_set, eta)
+    tr, _, _, _ = discharge(c, r, ocv_r, UV_HI, p_deg)
+    tr0, _, _, _ = discharge(c, 1e-3, vres*(1 - ADC_TOL), UV_HI, p_deg)    # ESR -> 0 corner
     v0 = min(ocv_r, vres*(1 - ADC_TOL))
     return dict(t=t, ocv=ocv, i=i, collapsed=col, c=c, r=r, p=p, tres=min(tr, tr0), p_deg=p_deg,
-                e_res=0.5*c*(v0**2 - (uv*(1 + UV_TOL))**2))
+                e_res=0.5*c*(v0**2 - UV_HI**2))
 
 
 _VRES = {}
 
 
-def v_res(keys):
-    """Lowest V_RES (10 mV grid) whose reserve meets DEG_S and RES_FLOOR_J for EOL C at 25, 35 and 5 C,
-    worst set point and active envelope."""
-    k = tuple(keys)
+def v_res(keys, vf=VF):
+    """Lowest V_RES (10 mV grid) whose reserve meets DEG_S and RES_FLOOR_J at EOL for every T_RES ambient,
+    worst set point (1.232 W) and the ACT envelope."""
+    k = (tuple(keys), vf)
     if k in _VRES:
         return _VRES[k]
-    uv = uv_nom(keys)
-    rest = ENVELOPES[1][2]
-    v = round(uv + 0.02, 2)
+    v = round(UV_HI + 0.01, 2)
     while v < 3.3:
-        ok = True
-        for tc in (35, 5):
-            s = score(keys, 3.6, tc, "eol", rest, 1.232, ures=v)
-            if s["tres"] < DEG_S or s["e_res"] < RES_FLOOR_J:
-                ok = False
-                break
-        if ok:
+        if all((lambda s: s["tres"] >= DEG_S and s["e_res"] >= RES_FLOOR_J)(score(keys, vf, tc, "eol", ACT, 1.232, ures=v))
+               for tc in T_RES):
             break
         v = round(v + 0.01, 2)
     _VRES[k] = v
     return v
 
 
-# =============================================================== 4. life (sensitivity, not an Eaton assurance)
-K_V = {"central 0.212 V/doubling (Eaton HS 3.8 V@70 C = 3.5 V@85 C; Taiyo same)": 0.212,
-       "weak 0.33 V/doubling [E]": 0.33,
-       "no voltage benefit (floor)": None}
-SUP_H = 1000.0          # h at rated voltage and T_max, dC <= 30 %, ESR <= 200 % [S]
+def eta_breakeven(keys, vf, t_amb, rest, p_set, target=T_REQ):
+    lo, hi = 0.5, 1.0
+    for _ in range(30):
+        m = (lo + hi)/2
+        if score(keys, vf, t_amb, "eol", rest, p_set, eta=m)["t"] >= target:
+            hi = m
+        else:
+            lo = m
+    return hi
+
+
+# =============================================================== 4. life (sensitivity only: hold H-STORE-LIFE)
+K_V = {"central 0.212 V/doubling": 0.212, "weak 0.33 V/doubling [E]": 0.33, "no voltage benefit (floor)": None}
+SUP_H = 1000.0          # h at 3.8 V and 70 C to dC <= 30 %, ESR <= 200 % [S ELX1491]
 
 
 def life_y(part, vf, t, k):
-    vhi = vf*FB_HI
-    h = SUP_H * 2**((PARTS[part]["tmax"] - t)/10.0)
+    h = SUP_H*2**((PARTS[part]["tmax"] - t)/10.0)
     if k:
-        h *= 2**((3.8 - vhi)/k)
+        h *= 2**((3.8 - vf*FB_HI)/k)
     return h/8766.0
 
 
 # =============================================================== 5. charger
-V_PRE = 4.10                                  # TPS61023 output (BQ25173 input) [E design]
-V_PRE_LO, V_PRE_HI = V_PRE*0.975*0.998, V_PRE*1.025*1.002   # VREF +-2.5 % [S SLVSF14B 6.5], 0.1 % divider
-ETA_PRE = 0.85                                # TPS61023 3.25-3.5 V -> 4.1 V, 0.1-0.2 A [E lower bound]
+V_PRE = 3.76                                  # TPS61023 output (BQ25173 input), round 3 [E design: min >= float max + VSLEEP]
+V_PRE_LO = V_PRE*0.975*0.998                  # VREF 580 mV min (-2.5 %) [S SLVSF14B 6.5], 0.1 % divider
+V_PRE_HI = V_PRE*1.025*1.002*(601/595)        # VREF 610 mV max, + the PFM typ offset 601/595 as a bound [S typ / E bound]
+ETA_PRE = 0.85                                # TPS61023 3.25-3.5 V -> 3.72 V, 0.1-0.2 A [E lower bound]
 V_BR_DPM = 3.25                               # V_BR regulation point of the charge-current loop [E design]
 V_BR_FREE = B.V_BR_LMIN                       # 3.30 V: V_BR with the throttle out of limit [S buffer.py]
-IQ_IN = 0.6e-3 + 0.1e-3                       # BQ25173 IQ_IN max charging 0.6 mA [S SLUSDY6] + TPS61023 [E]
+IQ_IN = 0.6e-3 + 0.1e-3                       # BQ25173 IQ_IN max charging [S SLUSDY6] + TPS61023 [E]
 VSLEEP = 0.175 + 0.080                        # BQ25173 VSLEEPZ max + hysteresis [S SLUSDY6 6.5]
-R_PATH = 0.10                                 # fuse + traces, ohm [E]
+R_FUSE = (0.076*0.75, 0.076, 0.076*1.25)      # SF-1206F150-2 cold R typ +-25 % [S Bourns SF-1206F]
+R_QCI = 2*0.100                               # 2 x DMG2305UX, RDS(on) max at VGS -2.5 V [S Diodes DS36196 Rev 8]
+R_PATH = R_FUSE[2] + R_QCI + 0.010            # charge path: fuse max + Q_CI + traces [E]
 E96 = B.E96
 
 
@@ -225,40 +260,62 @@ def i_avail(p_set, rest_dark, hold=False):
     return i
 
 
-DARK = [  # key, label, dark REST W (VBUCK side, incl. radar)
-    ("DK", "dark, contract REST_DARK (2 % TX) + radar DARK", B.REST_DARK + RADAR_DARK),
-    ("DK-RX", "dark, contract radio worst (continuous RX + 5 % TX) + radar DARK", B.REST_DARK - TXAVG + radio() + RADAR_DARK),
-]
+def rest_dark(d_rx=None):
+    """Dark REST (VBUCK side, incl. radar). None = contract REST_DARK (2 % TX). d_rx = RX duty under the
+    bounded-RX FW rule, with TX at the FW-TX1 5 % cap."""
+    if d_rx is None:
+        return B.REST_DARK + RADAR_DARK
+    return B.REST_DARK - TXAVG + radio(d_rx) + RADAR_DARK
 
 
-def pick_riset(margin=0.05):
-    """Smallest E96 R_ISET (highest current) whose max current (K 330, R -1 %) keeps the charger branch
-    draw >= margin below the available dark current at 1.232 W, contract REST_DARK, no hold-up recharge,
-    with V_BR at the free (unthrottled) value."""
-    ia = i_avail(1.232, DARK[0][2])
+def pick_riset(i_min_req):
+    """Largest E96 R_ISET (lowest current) whose minimum current (K 270, R +1 %) is >= i_min_req. At the
+    high-K corner the charger may ask for more than the branch has; the V_BR loop then limits it (by design)."""
     best = None
     for dec in (1e3, 10e3):
         for m in E96:
             r = m*dec
             if r < 375 or r > 30e3:
                 continue
-            imax = 330/(r*0.99)
-            if i_branch(imax, V_BR_FREE) <= ia*(1 - margin) and (best is None or r < best):
+            if 270/(r*1.01) >= i_min_req and (best is None or r > best):
                 best = r
     return best
 
 
-def charge(c, esr, v0, vreg, i_set, i_av, dt=1.0, t_end=None, v_target=None, tmax=6*3600):
-    """CC/CV charge: I = min(I_set, branch-limited I, CV (vreg - ocv)/(esr + R_PATH), dropout).
-    Stops at t_end or when ocv >= v_target. Returns (t, ocv)."""
-    i_lim = max(0.0, (i_av - IQ_IN)*ETA_PRE*V_BR_DPM/V_PRE_HI)
+def i_needed_cutoff(margin=1.05):
+    """Charge current that restores 5 min from the UV trip min in 30 min for a new max-C cell at 25 C."""
+    c, r = cell(["HSH1840"], 25, "new-max")
+    v5 = v_for(c, r, p_cell(LED_300_W, ACT, 1.232), v_res(["HSH1840"])*(1 + ADC_TOL), 300)
+    return margin*c*(v5 - UV_LO)/1800.0
+
+
+R_ISET = None
+I_SET = None
+
+
+def set_riset():
+    global R_ISET, I_SET
+    R_ISET = pick_riset(i_needed_cutoff())
+    I_SET = tuple(k/r for k, r in zip(B.KISET, (R_ISET*1.01, R_ISET, R_ISET*0.99)))
+
+
+def i_chg_guar(p_set, rest, hold):
+    ia = i_avail(p_set, rest, hold)
+    return min(I_SET[0], max(0.0, (ia - IQ_IN)*ETA_PRE*V_BR_DPM/V_PRE_HI))
+
+
+def recharge(c, r, v0, vreg, rest, v5, p_set=1.232, fw2=True, dt=1.0, t_end=None, v_target=None, tmax=4*3600):
+    """CC/CV charge at the guaranteed current. FW-2: the hold-up recharge is deferred while OCV < v5 and
+    assumed to run (bound) from then on. Returns (t, ocv)."""
     v, t = v0, 0.0
     while t < tmax:
         if t_end is not None and t >= t_end:
             break
         if v_target is not None and v >= v_target:
             break
-        i = min(i_set, i_lim, max(0.0, (vreg - v)/(esr + R_PATH)), max(0.0, (V_PRE_LO - VSLEEP*0 - v)/(B.RON_CHG + esr)))
+        hold = (v >= v5) if fw2 else True
+        i = min(i_chg_guar(p_set, rest, hold), max(0.0, (vreg - v)/(r + R_PATH)),
+                max(0.0, (V_PRE_LO - v)/(B.RON_CHG + r + R_PATH)))
         if i <= 1e-6:
             return float("inf"), v
         v += i*dt/c
@@ -266,10 +323,29 @@ def charge(c, esr, v0, vreg, i_set, i_av, dt=1.0, t_end=None, v_target=None, tma
     return t, v
 
 
+def v_for(c, r, p, v_stop, secs):
+    """OCV from which a constant-power discharge lasts `secs` to the loaded v_stop."""
+    lo, hi = v_stop, 3.8
+    for _ in range(40):
+        m = (lo + hi)/2
+        if discharge(c, r, m, v_stop, p, dt=0.5, tmax=secs + 5)[0] >= secs:
+            hi = m
+        else:
+            lo = m
+    return hi
+
+
 # =============================================================== 6. protection / VA
-C_VBR_ADD = 54e-6       # net V_BR capacitance added (TPS63802 out + TPS61023 in, less TPS61021A) [E]
+C_VBR_ADD = 54e-6        # net V_BR capacitance added (TPS63802 out + TPS61023 in, less TPS61021A) [E]
 I_OS = (0.303, 0.345, 0.392)   # TPS2553 RILIM 76.8 k [S energy-buffer.md U90]
-LEAK_BOARD = 0.7e-6 + 0.8e-6 + 0.5e-6   # TPS3840 IDD max + BQ25173 IQ_OUT max + FET/NTC-off [S/S/E]
+LEAK_BOARD = 0.7e-6 + 0.7e-6 + 0.5e-6 + 0.1e-6   # TPS3840PL26 + PL34 IDD max [S]; Q_D/Q_CI/TPS22917 off leakage [E]; divider off
+P_3V3_ADD = 3.3*(4*0.75e-6 + 0.75e-6 + 1.3e-6) + 3.3**2/(22.6e3 + 10e3)   # 2 x TLV7042 + TLV7041 + REF35 IQ max [S], NTC divider at 5 C [C]
+FUSE = dict(mpn="SF-1206F150-2", i_n=1.5, r=0.076, i2t_melt=0.144, ir=50.0, v=63, src="Bourns SF-1206F (2025) [S]")
+R_QD = 0.100             # DMG2305UX RDS(on) max at VGS -2.5 V [S Diodes DS36196 Rev 8]
+R_SENSE = 0.050          # OC sense resistor [E design]
+R_DIS = R_FUSE[2] + R_QD + R_SENSE + 0.010   # discharge path: fuse max + Q_D + sense + traces [C/E]
+R_TRACE = 0.005          # cell pad to fuse to the short, minimum [E]
+CT_DELAY = 0.35          # TPS3840 CT delay, set with C_CT (OC hiccup off-time) [E design]
 
 
 def prices():
@@ -281,258 +357,252 @@ def prices():
 
 # =============================================================== output
 def fm(s):
-    return f"{s/60:.1f}"
+    return "∞" if s == float("inf") else f"{s/60:.1f}"
 
 
 def main():
     pr = print
-    pr("# Store upsize, round 2 (issue #9): calculation output\n")
+    H = ["HSH1840"]
+    set_riset()
     pr("`store_upsize.py`, stdlib + `buffer.py`/`envelope.py` imports. **Calculated, not measured.** Tags: [S] sourced, "
        "[C] calculated, [E] estimate/design choice, [U] unverified proxy.\n")
 
     # ---------------- 1
-    pr("## 1. Active-touch load envelope (finding 1)\n")
-    pr(f"LED at the 300 cd/m² floor (78 mA) {LED_FLOOR_W:.3f} W, at 140 mA {LED_MAX_W:.3f} W, at L_min 21 mA (45 cd/m²) "
-       f"{LED_LMIN_W:.3f} W, driver input at V_BR [C buffer.py]. Radio: RX {RX_W} W, TX burst {TX_W:.3f} W, FW-TX1 D = {D_TX:.0%} "
-       f"→ {radio():.4f} W average (contract basis). REST_AWAKE {B.REST_AWAKE:.4f} W already includes CPU 0.198 W [E], panel + CTP "
-       f"0.247 W [S max], RGB stream 0.080 W [E] and 2 % TX {TXAVG:.4f} W, which is replaced by the radio term. "
-       f"V_BR regulated by the TPS63802 at {VBR_REG[0]:.3f}–{VBR_REG[2]:.3f} V. Branch line W = (I_CAP min − REST / VBUCK min) × V_BR min.\n")
-    pr("| Envelope | REST W (VBUCK) | Set point | I_CAP min A | Branch line W | Store W at V_BR (floor) | Store W at cell, η 0.85 | at η 0.90 typ | J for 15 min at cell (η 0.85) |")
-    pr("|---|---|---|---|---|---|---|---|---|")
-    for key, lab, rest, _ in ENVELOPES:
+    pr("## 1. Active-touch load envelope (F1)\n")
+    pr(f"LED driver input at V_BR: 300 cd/m² store cap (78 mA) {LED_300_W:.3f} W; 400 cd/m² ({400/CD_PER_MA:.0f} mA) {LED_400_W:.3f} W; "
+       f"40 cd/m² degraded ceiling ({40/CD_PER_MA:.1f} mA) {LED_DEG_W:.3f} W [C, linear {CD_PER_MA:.2f} cd/m² per mA, E]. Radio: RX {RX_W} W, "
+       f"TX burst {TX_W:.3f} W, FW-TX1 {D_TX:.0%} → {radio():.4f} W. REST_AWAKE {B.REST_AWAKE:.4f} W minus its 2 % TX {TXAVG:.4f} W, plus "
+       f"the radio term and the radar AWAKE share {RADAR_AWAKE*1e3:.2f} mW (radar on VBUCK, never on the store).\n")
+    pr("| Envelope | REST W (VBUCK) | Set point | Branch line W | Store W at cell, 300 cd/m², η 0.85 | at 400 cd/m² | J for 15 min (300) |")
+    pr("|---|---|---|---|---|---|---|")
+    for key, lab, rest in ENVELOPES:
         for pn, ps in P_SET.items():
-            bw = branch_w(rest, ps)
-            pr(f"| {key}: {lab} | {rest:.4f} | {pn} | {B.throttle(ps)[0]:.4f} | {bw:.4f} | {LED_FLOOR_W - bw:.4f} | "
-               f"{p_cell(LED_FLOOR_W, rest, ps):.4f} | {p_cell(LED_FLOOR_W, rest, ps, ETA_SB_TYP):.4f} | {p_cell(LED_FLOOR_W, rest, ps)*T_REQ:.0f} |")
-    act = ENVELOPES[1][2]
-    pr(f"\nScoring envelope: **ACT at 1.232 W** (worst set point) unless stated. Round 1 used LEG at 1.232 W: "
-       f"{LED_FLOOR_W - branch_w(B.REST_AWAKE, 1.232):.3f} W at V_BR (the 0.251 W figure). ACT+H: the hold-up recharge (outside the "
-       f"branch) takes the remaining line share, so the store carries the whole LED. Only time at ≥ the 300 cd/m² floor counts toward "
-       f"15 min; at 140 mA the store load is {p_cell(LED_MAX_W, act, 1.232):.3f} W (sensitivity, §3c).\n")
+            pr(f"| {key}: {lab} | {rest:.4f} | {pn} | {branch_w(rest, ps):.4f} | {p_cell(LED_300_W, rest, ps):.4f} | "
+               f"{p_cell(LED_400_W, rest, ps):.4f} | {p_cell(LED_300_W, rest, ps)*T_REQ:.0f} |")
+    t_bt1 = BT1_F*(BT1_V - BT1_VLO)/BT1_I
+    pr(f"\nACT+H bound: the BT1 recharge (0.176 W) is assumed to run for the whole session. Physically it lasts ≤ 15 F × {BT1_V} V / "
+       f"{BT1_I*1e3:.0f} mA = **{t_bt1/60:.1f} min** from empty at the minimum ICHG [C], and only after an outage or at boot.\n")
 
     # ---------------- 2
-    pr("## 2. Thresholds: float, loaded cut-off and the degraded-session reserve\n")
-    pr(f"- Float: BQ25173 FB 0.8 V ±1 %, 0.1 % divider → V_float × {FB_LO:.4f} … × {FB_HI:.4f} [S SLUSDY6 6.5]. The 15 min "
-       "count starts at the minimum float (CV holds indefinitely while dark; no termination).")
-    pr(f"- Independent loaded cut-off: TPS3840PH (push-pull, active high) on the cell terminal, fixed VIT− **2.40 V** (cells with a 2.2 V "
-       f"minimum) or **2.55 V** (HSH, VinaTech: 2.5 V minimum rated working), ±{UV_TOL:.1%} (−40…125 °C), hysteresis "
-       f"{UV_HYS[0]*1e3:.0f}–{UV_HYS[1]*1e3:.0f} mV, IDD ≤ 0.7 µA [S SNVSB03E 6.5]. It opens the discharge P-FET; because it senses the "
-       "loaded terminal, the cell OCV is always ≥ the trip (orderable 2.4 V / 2.55 V variants [U]).")
-    pr(f"- V_RES (firmware, ADS7953 CH13, ±{ADC_TOL:.0%} [E]): the end of the counted 15 min and the start of the degraded "
-       f"session (45 cd/m²). Chosen per store as the lowest 10 mV step for which the reserve from V_RES min to the UV trip max carries "
-       f"≥ {DEG_S:.0f} s of degraded UI [E, UX] and ≥ {RES_FLOOR_J} J (contract L5) at EOL, 35 °C and 5 °C, ACT at 1.232 W. "
-       "The reserve is not counted in the 15 min.")
-    pr(f"- Cold/aged ESR: initial DC ESR max × 2 at EOL [S] × cold factor (×1 at ≥ 25 °C → ×10 at −25 °C, log-linear; C −50 % at −25 °C, "
-       "linear) [S HSH ELX1491 low-temperature row; U as a proxy for HS/HSL/VinaTech].\n")
+    pr("## 2. Thresholds (F1, F4)\n")
+    vok_lo, vok_hi = cmp_rise(V_OK)
+    ov1_lo, ov1_hi = cmp_rise(OV1_NOM)
+    ov2 = (OV2_NOM*(1 - UV_TOL) + OV2_HYS[0], OV2_NOM*(1 + UV_TOL) + OV2_HYS[1])
+    fmin, fmax = VF*FB_LO, VF*FB_HI
+    pr(f"- Float {VF:.2f} V (design): {fmin:.3f}–{fmax:.3f} V (BQ25173 FB ±1 %, 0.1 % divider) [S SLUSDY6 6.5].")
+    pr(f"- UV cut-off (discharge): TPS3840PL26 on the cell, VIT− {UV_NOM:.2f} V ±1.5 % → **{UV_LO:.3f}–{UV_HI:.3f} V**; release at VIT+ "
+       f"(+{UV_HYS[0]*1e3:.0f}…{UV_HYS[1]*1e3:.0f} mV) → {UV_LO + UV_HYS[0]:.3f}–{UV_HI + UV_HYS[1]:.3f} V [S SNVSB03E 6.5]. "
+       f"Minimum rated working voltage 2.5 V [S ELX1491]: margin {UV_LO - 2.5:+.3f} V at the trip minimum (loaded terminal).")
+    pr(f"- V_OK (charge permitted), TLV7042 + REF35250, rising threshold, cell referred: REF ±{REF_ERR:.3%}, VIO ±{CMP_VIO*1e3:.0f} mV, "
+       f"VHYS {CMP_HYS[0]*1e3:.0f}–{CMP_HYS[1]*1e3:.0f} mV, divider ±{DIV_ERR:.1%} [S/S/E]. Nominal **{V_OK:.3f} V** → "
+       f"**{vok_lo:.3f}–{vok_hi:.3f} V**. Guard: V_OK max {vok_hi:.3f} < UV trip min {UV_LO:.3f} V "
+       f"({'OK' if vok_hi < UV_LO else 'FAIL'}, {(UV_LO - vok_hi)*1e3:.0f} mV), so a normal cut-off never blocks the recharge; V_OK min "
+       f"≥ 2.500 V, so a cell that self-discharged below its rated minimum is never charged by hardware.")
+    pr(f"- OV1 (comparator, opens Q_CI and sets /CE): {OV1_NOM:.2f} V nominal → **{ov1_lo:.3f}–{ov1_hi:.3f} V**; margin over float max "
+       f"{ov1_lo - fmax:+.3f} V; under the 3.8 V rated voltage by {3.8 - ov1_hi:.3f} V.")
+    pr(f"- OV2 (independent: TPS3840PL34 powered by the cell, output high above VIT+, disables the TPS61023): fires at "
+       f"**{ov2[0]:.3f}–{ov2[1]:.3f} V** [S SNVSB03E: VIT− ±1.5 %, VHYS 175–225 mV]; margin over float max {ov2[0] - fmax:+.3f} V; under 3.8 V "
+       f"by {3.8 - ov2[1]:.3f} V.")
+    pr(f"- V_RES (firmware ADC ±{ADC_TOL:.0%} [E]): end of the counted session; the reserve to the UV trip max must carry ≥ {DEG_S:.0f} s at "
+       f"40 cd/m² and ≥ {RES_FLOOR_J} J at EOL at {', '.join(str(t) for t in T_RES)} °C. **HSH1840: {v_res(H):.2f} V**; HSH1840 + HS1225: "
+       f"{v_res(['HSH1840', 'HS1225']):.2f} V.\n")
 
     # ---------------- 3
-    pr("## 3. 15 min score per store (EOL unless stated)\n")
-    pr("C basis: nominal × (1 − tolerance) × 0.7 (EOL); ESR: max initial × 2. Envelope ACT; 'min' = time from float min to V_RES max "
-       "(loaded); margin vs 900 s. Reserve = degraded seconds after V_RES.\n")
-    cand = [("HS1625 @3.6 V (ruled)", ["HS1625"], 3.6), ("HS1625 @3.5 V", ["HS1625"], 3.5), ("HS1625 @3.4 V", ["HS1625"], 3.4),
-            ("HS1625 @3.7 V", ["HS1625"], 3.7), ("HSL1625 @3.6 V", ["HSL1625"], 3.6),
-            ("HS1625 + HS1225 @3.6 V (reserved 2nd cell)", ["HS1625", "HS1225"], 3.6),
-            ("HS1625 + HS1225 @3.5 V", ["HS1625", "HS1225"], 3.5),
-            ("HSH1630 @3.5 V", ["HSH1630"], 3.5), ("HSH1630 @3.4 V", ["HSH1630"], 3.4),
-            ("HSH1840 @3.4 V", ["HSH1840"], 3.4), ("HSH1840 @3.3 V", ["HSH1840"], 3.3), ("HSH1840 @3.2 V", ["HSH1840"], 3.2),
-            ("VEL13353 @3.6 V", ["VEL13353"], 3.6),
-            ("2 x LIC1840RS @3.6 V", ["LIC1840", "LIC1840"], 3.6)]
-    pr("| Store | V_RES nom | UV trip nom | C F (EOL) | ESR Ω (EOL) | 35 °C, 1.232 W: min | margin s | reserve s | 35 °C, 1.30 W: min | "
-       "25 °C new: min | 5 °C EOL: min | −15 °C EOL: min | ACT+H 35 °C: min | PS 35 °C: min | 140 mA 35 °C: min |")
-    pr("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
-    res = {}
-    for lab, keys, vf in cand:
-        vr = v_res(keys)
-        s = score(keys, vf, 35, "eol", act, 1.232)
-        s13 = score(keys, vf, 35, "eol", act, 1.30)
-        sn = score(keys, vf, 25, "new", act, 1.232)
-        s5 = score(keys, vf, 5, "eol", act, 1.232)
-        sm = score(keys, vf, -15, "eol", act, 1.232)
-        sh = score(keys, vf, 35, "eol", ENVELOPES[2][2], 1.232)
-        sp = score(keys, vf, 35, "eol", ENVELOPES[3][2], 1.232)
-        sx = score(keys, vf, 35, "eol", act, 1.232, led=LED_MAX_W)
-        res[lab] = (s, keys, vf)
-        tmin = min(PARTS[k]["tmin"] for k in keys)
-        cm = f"{fm(sm['t'])}" + (" (below rated T_min)" if tmin > -15 else "")
-        pr(f"| {lab} | {vr:.2f} | {uv_nom(keys):.2f} | {s['c']:.1f} | {s['r']:.3f} | **{fm(s['t'])}** | {s['t'] - T_REQ:+.0f} | {s['tres']:.0f} | "
-           f"{fm(s13['t'])} | {fm(sn['t'])} | {fm(s5['t'])} | {cm} | {fm(sh['t'])} | {fm(sp['t'])} | {fm(sx['t'])} |")
-    # degraded EDLC fallback on the existing circuit
-    c2 = 2*60*0.9*0.7
-    pe = p_cell(LED_FLOOR_W, act, 1.232)
-    t2, *_ = discharge(c2, 0.018*2/2, 2.50*0.99*0.998, 1.06*1.01, pe)
-    tl, *_ = discharge(c2, 0.018*2/2, 2.50*0.99*0.998, 1.06*1.01, p_cell(LED_FLOOR_W, B.REST_AWAKE, 1.232))
-    pr(f"| 2 x HV1840 EDLC @2.5 V, TPS61021A (existing circuit) | 1.06 | BUF_LOW 1.00 | {c2:.1f} | 0.018 | **{fm(t2)}** | {t2 - T_REQ:+.0f} | — | "
-       f"— | — | — | — | — | — | — |")
-    pr(f"\n2 x HV1840 with the round-1 legacy load (LEG): {fm(tl)} min, the 11 min the lead quoted; under ACT it is {fm(t2)} min.\n")
-    s = res["HS1625 @3.6 V (ruled)"][0]
-    need = s["p"]*T_REQ
-    pr(f"**Result (finding 1).** 1 × HS1625 at a 3.6 V float gives **{fm(s['t'])} min** at EOL, 35 °C, ACT, 1.232 W, η 0.85: "
-       f"**{s['t'] - T_REQ:+.0f} s** against 15 min. It needs {need:.0f} J at the cell for 15 min at {s['p']:.3f} W. "
-       "The ruling cannot be met by HS1625 alone under the contract radio envelope; see §3b.\n")
-
-    pr("### 3b. What closes the gap (EOL, 35 °C, ACT, 1.232 W)\n")
-    pr("| Lever | Result | Cost / scope |\n|---|---|---|")
-    for lab in ("HS1625 + HS1225 @3.6 V (reserved 2nd cell)", "HSH1630 @3.4 V", "HSH1630 @3.5 V", "HSH1840 @3.4 V",
-                "HSH1840 @3.3 V", "HSH1840 @3.2 V", "VEL13353 @3.6 V"):
-        s_ = res[lab][0]
-        pr(f"| {lab} | {fm(s_['t'])} min ({s_['t'] - T_REQ:+.0f} s) | see §8 sourcing; fit in the study |")
-    sp = score(["HS1625"], 3.6, 35, "eol", ENVELOPES[3][2], 1.232)
-    pr(f"| HS1625 @3.6 V + FW Wi-Fi power save during store sessions | {fm(sp['t'])} min ({sp['t'] - T_REQ:+.0f} s) | firmware rule + reviewer acceptance of a new radio envelope |")
-    spt = score(["HS1625"], 3.6, 35, "eol", act, 1.232, eta=ETA_SB_TYP)
-    pr(f"| HS1625 @3.6 V, η 0.90 typical (not a bound) | {fm(spt['t'])} min ({spt['t'] - T_REQ:+.0f} s) | needs a measured η floor |\n")
-
-    pr("### 3c. Brightness\n")
-    pr("Only time at ≥ 300 cd/m² (78 mA) counts. A user setting above the floor drains faster: at 140 mA the ruled HS1625 gives "
-       f"{fm(score(['HS1625'], 3.6, 35, 'eol', act, 1.232, led=LED_MAX_W)['t'])} min. Proposal for UX: on the store, backlight = "
-       "min(user setting, floor). This conflicts with the UX 'no backlight cap' line, so it needs a UX ruling.\n")
+    pr("## 3. Runtime envelope at EOL (F1)\n")
+    pr("EOL = C min × 0.7, ESR max × 2 [S]; cold factors from §2 of the study (proxy). Ambient = can temperature (no self-heating credit). "
+       "Minutes from float min to V_RES max, loaded, ACT at 1.232 W, η 0.85, 300 cd/m² unless stated.\n")
+    pr("| Store, float | Ambient °C | C F | ESR Ω | min | margin vs 15 min s | reserve s (40 cd/m²) | 400 cd/m² min | ACT+H min | η 0.80 min | η 0.90 min | 1.30 W min | breakeven η for 15 min |")
+    pr("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    rows = [(f"HSH1840 @{VF:.2f} V (candidate)", H, VF), ("HSH1840 @3.30 V (round 2)", H, 3.30), ("HSH1840 @3.40 V", H, 3.40),
+            (f"HSH1840 + HS1225 @{VF:.2f} V", ["HSH1840", "HS1225"], VF), ("HSH1840 + HS1225 @3.30 V", ["HSH1840", "HS1225"], 3.30)]
+    must = {}
+    for lab, keys, vf in rows:
+        for ta in (35, 25, 15, 5, -15):
+            s = score(keys, vf, ta, "eol", ACT, 1.232)
+            s4 = score(keys, vf, ta, "eol", ACT, 1.232, led=LED_400_W)
+            sh = score(keys, vf, ta, "eol", ENVELOPES[2][2], 1.232)
+            e80 = score(keys, vf, ta, "eol", ACT, 1.232, eta=0.80)
+            e90 = score(keys, vf, ta, "eol", ACT, 1.232, eta=0.90)
+            s13 = score(keys, vf, ta, "eol", ACT, 1.30)
+            be = eta_breakeven(keys, vf, ta, ACT, 1.232)
+            must[(lab, ta)] = (s, sh, s4)
+            req = T_REQ if 15 <= ta <= 35 else T_SHOULD if ta == 5 else None
+            tag = "" if req is None else (" ✓" if s["t"] >= req else " ✗")
+            pr(f"| {lab} | {ta} | {s['c']:.0f} | {s['r']:.3f} | **{fm(s['t'])}**{tag} | {s['t'] - T_REQ:+.0f} | {s['tres']:.0f} | "
+               f"{fm(s4['t'])} | {fm(sh['t'])} | {fm(e80['t'])} | {fm(e90['t'])} | {fm(s13['t'])} | {be:.3f} |")
+    pr("\nMust: ≥ 15 min at 15, 25 and 35 °C (✓/✗ on the ACT column). Should: ≥ 10 min at 5 °C. −15 °C is best effort (DU7 below 5 °C). "
+       "The reserve column must be ≥ 60 s.\n")
+    s15 = must[(f"HSH1840 @{VF:.2f} V (candidate)", 15)]
+    pr(f"**Candidate at the Must corner (15 °C, EOL):** ACT {fm(s15[0]['t'])} min ({s15[0]['t'] - T_REQ:+.0f} s), ACT+H bound "
+       f"{fm(s15[1]['t'])} min ({s15[1]['t'] - T_REQ:+.0f} s), 400 cd/m² {fm(s15[2]['t'])} min.\n")
 
     # ---------------- 4
-    pr("## 4. Life and temperature (finding 2)\n")
-    pr("**Supported by Eaton:** 1000 h at 3.8 V and T_max (HS 70 °C, HSL 60 °C, HSH 70 °C) to ΔC ≤ 30 %, ESR ≤ 200 % [S]. "
-       "Everything below is an extrapolation (sensitivity, not an assurance): ×2 per 10 °C below T_max, and ×2 per k volts below 3.8 V "
-       "applied at the float **maximum** (FB +1.2 %). The central k = 0.212 V comes from Eaton's own HS derating (3.8 V at 70 °C ≡ 3.5 V at "
-       "85 °C, i.e. 0.3 V ≡ 15 °C) and Taiyo's identical LIC derating.\n")
-    for part in ("HS1625", "HSL1625", "HSH1630", "HSH1840", "VEL13353"):
-        pr(f"**{part}** (T_max {PARTS[part]['tmax']} °C), years to the EOL criterion:\n")
-        pr("| Float | k | 25 °C | 35 °C | 45 °C |\n|---|---|---|---|---|")
-        for vf in (3.2, 3.3, 3.4, 3.5, 3.6, 3.7):
-            for kn, k in K_V.items():
-                pr(f"| {vf:.1f} V | {kn} | {life_y(part, vf, 25, k):.1f} | {life_y(part, vf, 35, k):.1f} | {life_y(part, vf, 45, k):.1f} |")
-        pr("")
-    pr("Can temperature: 30–35 °C on the room basis (energy-buffer.md §6) → 35 °C scored; 45 °C is the warm-wall-box case. "
-       "At 3.6 V the central estimate at 35 °C is "
-       f"{life_y('HS1625', 3.6, 35, 0.212):.1f} y; with no voltage benefit it is {life_y('HS1625', 3.6, 35, None):.1f} y. "
-       "Cycling: ~20 sessions/day × 10 y = 73k cycles vs 500k (HS) / 250k (HSL) rated [S], small next to float ageing.\n")
-    pr("**Sun Peaks cold soak (unheated chalet).** HS operating −15…+70 °C, HSL −25…+60 °C, HSH/VinaTech −25…+70 °C [S]. "
-       "No storage-temperature range, cold ESR curve or cold-charge limit is published for HS/HSL [U]. The model uses the HSH −25 °C "
-       "row as the proxy. Design rule proposed: charge inhibited below 0 °C and above 60 °C at the can NTC [E, qualified review]; "
-       "discharge (screen on the store) inhibited below the cell T_min (−15 °C HS, −25 °C HSL); below that the UI runs line-only "
-       "(L_min). The 15 min is not claimed below 25 °C; §3 lists 5 °C and −15 °C as derated cases.\n")
+    pr("## 4. Life (F2: sensitivity only; hold H-STORE-LIFE)\n")
+    pr("Eaton supports 1000 h at 3.8 V and 70 °C to ΔC ≤ 30 %, ESR ≤ 200 % [S]. Below is an extrapolation, not an assurance: ×2 per 10 °C, "
+       "×2 per k volts below 3.8 V at the float maximum.\n")
+    pr("| Float | k | 25 °C | 35 °C | 45 °C |\n|---|---|---|---|---|")
+    for vf in (3.30, VF, 3.40):
+        for kn, k in K_V.items():
+            pr(f"| {vf:.2f} V | {kn} | {life_y('HSH1840', vf, 25, k):.1f} | {life_y('HSH1840', vf, 35, k):.1f} | {life_y('HSH1840', vf, 45, k):.1f} |")
+    pr("")
 
     # ---------------- 5
-    pr("## 5. Charger and recharge (finding 3)\n")
-    pr(f"Topology: V_BR → **TPS61023** boost to V_PRE {V_PRE:.2f} V ({V_PRE_LO:.3f}–{V_PRE_HI:.3f} V, VREF ±2.5 % [S SLVSF14B]) → "
-       f"**BQ25173** CC/CV to the float. No current-limited boost: the charge current is set by R_ISET, and a V_BR regulation loop "
-       f"(op-amp on V_BR at {V_BR_DPM:.2f} V driving a FET in series with R_ISET; BQ25173 'changes in R_ISET while charging immediately "
-       "translate to changes in charge current' [S SLUSDY6 7.3.1.1]) lowers the current when the throttle limits, so V_BR stays above "
-       "U95's 3.22 V and the charger never hunts. FET open → R_ISET open → zero current (BQ25173 open-ISET behaviour [S]).")
-    pr(f"BQ25173 headroom: V_PRE min − float max (3.6 V) = {V_PRE_LO - 3.6*FB_HI:.3f} V ≥ VSLEEPZ max + hysteresis {VSLEEP:.3f} V [S].\n")
-    rsel = pick_riset()
-    i_set = tuple(k/r for k, r in zip(B.KISET, (rsel*1.01, rsel, rsel*0.99)))
-    pr(f"R_ISET chosen: **{rsel/1e3:.2f} kΩ** (E96, 1 %) → I_CHG {i_set[0]*1e3:.0f} / {i_set[1]*1e3:.0f} / {i_set[2]*1e3:.0f} mA. "
-       f"Branch draw at I_CHG max, V_BR {V_BR_FREE:.2f} V: {i_branch(i_set[2], V_BR_FREE):.4f} A (= V_PRE max × I / (η {ETA_PRE} × V_BR) + Iq).\n")
-    pr("| Dark state | Set point | Hold-up recharge | Branch available A | Max-setting draw A | Loop acts? | Guaranteed I_CHG A |")
-    pr("|---|---|---|---|---|---|---|")
-    for dk, dl, rest in DARK:
-        for pn, ps in P_SET.items():
-            for hold in (False, True):
-                ia = i_avail(ps, rest, hold)
-                ib = i_branch(i_set[2], V_BR_FREE)
-                ig = min(i_set[0], max(0.0, (ia - IQ_IN)*ETA_PRE*V_BR_DPM/V_PRE_HI))
-                pr(f"| {dk}: {dl} | {pn} | {'yes' if hold else 'no'} | {ia:.4f} | {ib:.4f} | {'yes' if ib > ia else 'no'} | {ig:.4f} |")
-    pr(f"\nIn line-power terms the max-setting charger takes {i_branch(i_set[2], V_BR_FREE)*B.VBUCK_MAX:.3f} W at VBUCK max; the old "
-       f"BQ25173 at 165 mA took {0.165*B.VBUCK_MAX:.3f} W. The charger is inside the throttle, so it cannot raise the line VA in any case.\n")
-
-    pr("### 5b. Recharge trajectories (time-stepped CC/CV, ESR + 0.1 Ω path)\n")
-    pr("'Full' = BQ25173 STAT, OUT ≥ 98 % of VREG [S SLUSDY6]; reported for VREG min. Start = the state at the end of a 15 min session "
-       "from full (or at V_RES if the store runs out first), ACT, 1.232 W, 35 °C. Restore = screen minutes (ACT, to V_RES) available "
-       "after 10 min dark. Requirement (lead, UX to confirm): restore ≥ 5 min in ≤ 10 min; full ≤ 60 min. Cut-to-full (from the UV trip) "
-       "is the stress case. Charge at 25 °C (charging is blocked below 0 °C).\n")
-    pr("| Store | Session envelope | Life | Dark basis | I_CHG A | Start OCV V | Restore after 10 min: min | Session-end → full: min | Cut → full: min |")
-    pr("|---|---|---|---|---|---|---|---|---|")
-    rows = [(lab, "ACT", act) for lab in ("HS1625 @3.6 V (ruled)", "HS1625 + HS1225 @3.6 V (reserved 2nd cell)", "HSH1630 @3.4 V",
-                                          "HSH1840 @3.3 V")]
-    rows.insert(1, ("HS1625 @3.6 V (ruled)", "PS (FW rule)", ENVELOPES[3][2]))
-    for lab, en, erest in rows:
-        keys, vf = res[lab][1], res[lab][2]
-        vreg = vf*FB_LO
-        c0, cmax, r0 = combo(keys)
-        pe_ = p_cell(LED_FLOOR_W, erest, 1.232)
-        for life in ("eol", "new-max"):
-            c = c0*EOL_C if life == "eol" else cmax
-            r = r0*EOL_ESR if life == "eol" else r0
-            sd = discharge(c, r, vreg, v_res(keys)*(1 + ADC_TOL), pe_, tmax=T_REQ)
-            v_after = sd[1]
-            for dk, dl, rest in DARK:
-                ia = i_avail(1.232, rest)
-                ig = min(i_set[0], max(0.0, (ia - IQ_IN)*ETA_PRE*V_BR_DPM/V_PRE_HI))
-                _, v10 = charge(c, r, v_after, vreg, i_set[0], ia, t_end=600)
-                tr, *_ = discharge(c, r, v10, v_res(keys)*(1 + ADC_TOL), pe_)
-                tf, _ = charge(c, r, v_after, vreg, i_set[0], ia, v_target=0.98*vreg)
-                tc, _ = charge(c, r, uv_nom(keys)*(1 + UV_TOL), vreg, i_set[0], ia, v_target=0.98*vreg)
-                pr(f"| {lab} | {en} | {life} | {dk} | {ig:.3f} | {v_after:.3f} | {fm(tr)} | {fm(tf)} | {fm(tc)} |")
+    pr("## 5. Charger and recharge (F3)\n")
+    pr(f"V_BR → TPS61023 (V_PRE {V_PRE:.2f} V: {V_PRE_LO:.3f}–{V_PRE_HI:.3f} V) → BQ25173 → Q_CI → fuse → cell. Headroom at the float: "
+       f"V_PRE min − float max = {V_PRE_LO - fmax:.3f} V ≥ VSLEEPZ max + hysteresis {VSLEEP:.3f} V "
+       f"({'OK' if V_PRE_LO - fmax >= VSLEEP else 'FAIL'}). Double-fault ceiling at the cell (BQ25173 pass short + Q_CI short, TPS61023 "
+       f"regulating): V_PRE max {V_PRE_HI:.3f} V < 4.35 V surge [S ELX1491], and OV2 still disables the TPS61023.")
+    pr(f"R_ISET **{R_ISET/1e3:.2f} kΩ** (E96, 1 %) → I_CHG {I_SET[0]*1e3:.0f} / {I_SET[1]*1e3:.0f} / {I_SET[2]*1e3:.0f} mA [C, K_ISET "
+       f"270/300/330 S SLUSDY6]. Branch draw at the maximum, V_BR {V_BR_FREE:.2f} V: {i_branch(I_SET[2], V_BR_FREE):.4f} A against "
+       f"{i_avail(1.232, rest_dark()):.4f} A available (DK, 1.232 W); line power {i_branch(I_SET[2], V_BR_FREE)*B.VBUCK_MAX:.3f} W at VBUCK max. "
+       f"Chosen as the lowest current whose minimum meets the cut-off target (§5b (c)): need {i_needed_cutoff()*1e3:.0f} mA. "
+       f"{'The high-K corner asks for more than DK provides, so the V_BR loop is active in DK at that corner (by design). ' if i_branch(I_SET[2], V_BR_FREE) > i_avail(1.232, rest_dark()) else 'The loop is idle in DK at every K corner. '}"
+       "The V_BR loop (op-amp at 3.25 V driving a FET in series with R_ISET) lowers I_CHG when the throttle limits; its stability is a later gate (SPICE, bench).\n")
+    pr("| Dark state | REST W | Hold-up | Guaranteed I_CHG mA (1.232 W) | (1.30 W) |\n|---|---|---|---|---|")
+    dstates = [("DK (contract, 2 % TX)", None)] + [(f"DK-RX D={d:.0%} (RX duty, 5 % TX)", d) for d in (0.0, 0.1, 0.2, 0.3, 0.5, 1.0)]
+    for lab, d in dstates:
+        for hold in (False, True):
+            pr(f"| {lab} | {rest_dark(d):.4f} | {'yes' if hold else 'no (FW-2)'} | {i_chg_guar(1.232, rest_dark(d), hold)*1e3:.0f} | "
+               f"{i_chg_guar(1.30, rest_dark(d), hold)*1e3:.0f} |")
     pr("")
+    pr("### 5b. UX-2 recharge targets (FW-2 deferral; charge at 25 °C; 1.232 W)\n")
+    pr("Session = 15 min ACT from float min (or to V_RES if sooner). V5 / V15 = OCV from which 5 / 15 min of ACT reach V_RES max at 25 °C "
+       "for that cell ('≥ 5 min restored' / UX-full). CV98 = OCV ≥ 98 % of VREG min (STAT typ only, no tolerance [S SLUSDY6]); reported, "
+       "not used as the UX criterion. Cut-off start = UV trip min OCV. Targets: (a) ≥ 5 min after 10 min dark; (b) UX-full ≤ 60 min from "
+       "the session end; (c) cut-off → V5 ≤ 30 min.\n")
+    pr("| Life | Dark state | V5 V | V15 V | Session end OCV | (a) restored after 10 min, min | (b) session end → UX-full, min | session end → CV98, min | (c) cut-off → V5, min | pass |")
+    pr("|---|---|---|---|---|---|---|---|---|---|")
+    vreg = VF*FB_LO
+    vres = v_res(H)
+    d_ok = []
+    for d in [None, 0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0]:
+        allp = True
+        lines = []
+        for life in ("eol", "new-max"):
+            c, r = cell(H, 25, life)
+            pe = p_cell(LED_300_W, ACT, 1.232)
+            v5 = v_for(c, r, pe, vres*(1 + ADC_TOL), 300)
+            v15 = v_for(c, r, pe, vres*(1 + ADC_TOL), 900)
+            sd = discharge(c, r, vreg, vres*(1 + ADC_TOL), pe, tmax=T_REQ)
+            v_end = sd[1]
+            rd = rest_dark(d)
+            _, v10 = recharge(c, r, v_end, vreg, rd, v5, t_end=600)
+            ta_, *_ = discharge(c, r, v10, vres*(1 + ADC_TOL), pe)
+            tb, _ = recharge(c, r, v_end, vreg, rd, v5, v_target=v15)
+            tcv, _ = recharge(c, r, v_end, vreg, rd, v5, v_target=0.98*vreg)
+            tc, _ = recharge(c, r, UV_LO, vreg, rd, v5, v_target=v5)
+            ok = ta_ >= 300 and tb <= 3600 and tc <= 1800
+            allp &= ok
+            lines.append(f"| {life} | {'DK' if d is None else f'DK-RX D={d:.0%}'} | {v5:.3f} | {v15:.3f} | {v_end:.3f} | {fm(ta_)} | {fm(tb)} | "
+                         f"{fm(tcv)} | {fm(tc)} | {'✓' if ok else '✗'} |")
+        for ln in lines:
+            pr(ln)
+        if d is not None and allp:
+            d_ok.append(d)
+    dmax = max(d_ok) if d_ok else None
+    pr(f"\n**Bounded-RX rule:** all three targets pass at EOL and new-max for dark RX duty up to **D = {dmax:.0%}** (grid above), with FW-2 "
+       "deferral of the BT1 recharge below V5 and the hold-up recharge assumed to run from V5 onward.\n" if dmax is not None else
+       "\n**No RX duty on the grid passes all three targets.**\n")
+    # cut-off without FW-2
+    c, r = cell(H, 25, "eol")
+    pe = p_cell(LED_300_W, ACT, 1.232)
+    v5 = v_for(c, r, pe, vres*(1 + ADC_TOL), 300)
+    tnf, _ = recharge(c, r, UV_LO, vreg, rest_dark(1.0), v5, fw2=False, v_target=v5)
+    pr(f"Without FW-2 (hold-up recharging throughout) at continuous dark RX, EOL: cut-off → V5 = {fm(tnf)} min (the round-2 F3 case).\n")
+    # charging at 5 C (Should corner)
+    c5, r5 = cell(H, 5, "eol")
+    pe5 = p_cell(LED_300_W, ACT, 1.232)
+    v5c = v_for(c5, r5, pe5, vres*(1 + ADC_TOL), 300)
+    t5c, _ = recharge(c5, r5, UV_LO, vreg, rest_dark(dmax if dmax is not None else None), v5c, v_target=v5c)
+    pr(f"At 5 °C (charging enabled at ≥ 5 °C at the can), EOL, D = {(dmax if dmax is not None else 0):.0%}: cut-off → 5 min restored at 5 °C = {fm(t5c)} min.\n")
 
     # ---------------- 6
-    pr("## 6. Protection numbers (finding 4)\n")
-    for nm, vs in (("HS1625", 4.0), ("HSH1840", 4.35)):
-        _, cmax, _ = combo([nm])
-        p_ = PARTS[nm]
-        pr(f"- Credible fault energy, {nm}: C max {cmax:.0f} F (+20 %) at the {vs:.2f} V surge rating = **{0.5*cmax*vs**2:.0f} J**; at the "
-           f"OV trip max {OV_NOM*(1 + OV_TOL):.2f} V: {0.5*cmax*(OV_NOM*(1 + OV_TOL))**2:.0f} J; rated stored energy {p_['wh']} Wh "
-           f"({p_['wh']*3600:.0f} J). Short-circuit current {p_['isc']} A, continuous {p_['icont']} A [S {p_['src']}].")
-    pr("- HS: 'repeated short circuit permanently damages leads' [S TD 11043]. Shipping: UN3508 asymmetric capacitors ≤ 0.3 Wh are "
-       "exempt (HS1625 0.293 Wh, Eaton states no restrictions); HSH1630 (0.51 Wh) and HSH1840 (0.97 Wh) are above 0.3 Wh, so UN3508 "
-       "packaging and marking apply to the cell and possibly to the finished product [U, shipping review].")
-    ip = LED_MAX_W/ETA_SB/(2.40*(1 - UV_TOL))
-    pr(f"- Highest normal discharge current: LED 140 mA with no line share, η 0.85, at the UV trip min: **{ip:.3f} A** (cell continuous "
-       "rating 1.1 A [S]). Fuse at the cell + terminal: 1.5 A fast-acting, interrupting rating ≥ 50 A DC (> 38 A cell short-circuit "
-       "current) [E, part to select]. A V_BR or board short drives the TPS63802 to its 4–5.75 A boost peak limit [S SLVSEU9D 6.5]; "
-       "the fuse opens that case. A short on the cell side of the fuse is limited only by the cell (38 A): layout and spacing item.")
-    pr(f"- OV: TLV7031 + REF3125 at {OV_NOM:.2f} V ±{OV_TOL:.1%} ({OV_NOM*(1 - OV_TOL):.3f}–{OV_NOM*(1 + OV_TOL):.3f} V) forces BQ25173 "
-       f"/CE high. Float max at 3.6 V = {3.6*FB_HI:.3f} V → {OV_NOM*(1 - OV_TOL) - 3.6*FB_HI:+.3f} V margin; at 3.7 V float it collides "
-       f"({OV_NOM*(1 - OV_TOL) - 3.7*FB_HI:+.3f} V), so 3.7 V is excluded.")
-    for lab, keys, vf in (("HS1625", ["HS1625"], 3.6), ("HSL1625", ["HSL1625"], 3.6), ("HSH1630", ["HSH1630"], 3.4),
-                          ("HSH1840", ["HSH1840"], 3.3)):
-        c0, _, _ = combo(keys)
-        lk = PARTS[keys[0]]["leak"]
-        tot = lk + LEAK_BOARD
-        for life, c in (("new", c0), ("EOL", c0*EOL_C)):
-            d1 = c*(vf*FB_LO - 2.2)/tot/86400
-            d2 = c*(uv_nom(keys) - 2.2)/tot/86400
-            pr(f"- Self-discharge {lab} @{vf} V {life} ({c:.0f} F), cell {lk*1e6:.0f} µA (72 h spec, a bound) + board {LEAK_BOARD*1e6:.1f} µA behind "
-               f"the disconnect: float → 2.2 V **{d1:.0f} days**; UV trip → 2.2 V **{d2:.0f} days**.")
-    pr("")
-    pr("## 7. VA deltas against contract rev 9 (finding 4)\n")
-    for i, (nm, io) in enumerate(zip(("min", "nom", "max"), I_OS)):
-        pr(f"- Added V_BR capacitance {C_VBR_ADD*1e6:.0f} µF [E]: extra inrush charge {C_VBR_ADD*B.VBUCK_MAX*1e3:.3f} mC from 0 V; at I_OS {nm} "
-           f"{io*1e3:.0f} mA it adds {C_VBR_ADD*B.VBUCK_MAX/io*1e3:.2f} ms to the U90 enable.")
-    pr("- First second: SHED is asserted at reset, so U90 is off and the whole store chain (behind U90) is unpowered from the line → no change.")
-    pr("- H-VA-FAULT / P-CAP3: the fault branch is billed at I_OS max (≤ 392 mA) and the store is not credited (va_rev9 §S). The new "
-       "charger chain draws ≤ "
-       f"{i_branch(i_set[2], V_BR_FREE):.3f} A at its max setting, inside the existing branch fault; any single fault in TPS61023/BQ25173/"
-       "the loop FET is the existing branch-at-I_OS case → **no change**, provided nothing of the store circuit sits upstream of U90 "
-       "and no path back-feeds VBUCK (§6 of the study).")
-    pr("")
+    pr("## 6. Protection numbers (F4, F5)\n")
+    _, cmax, r0 = combo(H)
+    p_ = PARTS["HSH1840"]
+    pr(f"- Stored energy at the float max {fmax:.3f} V, C max {cmax:.0f} F: {0.5*cmax*fmax**2:.0f} J (rated {p_['wh']} Wh = "
+       f"{p_['wh']*3600:.0f} J) [C/S]. At OV2 max {ov2[1]:.3f} V: {0.5*cmax*ov2[1]**2:.0f} J.")
+    pr("\n**Fault current and fuse clearing** (fuse " + FUSE["mpn"] + f": {FUSE['i_n']} A, cold R {FUSE['r']*1e3:.0f} mΩ typ ±25 %, "
+       f"melting I²t {FUSE['i2t_melt']} A²s at 10 × In, interrupting rating {FUSE['ir']:.0f} A at {FUSE['v']} VDC; 200 % clears ≤ 60 s, "
+       f"100 % holds ≥ 4 h; −20…+105 °C [S {FUSE['src']}]).\n")
+    pr("| Case | V source | R loop mΩ | Prospective A | vs IR 50 A | Melt time (I²t_melt / I²) | Notes |\n|---|---|---|---|---|---|---|")
+    esr_min = r0*ESR_MIN_F
+    for lab, v, rl, note in (
+            ("Hard short after the fuse (cell side of Q_D), OV2 max, ESR min [E]", ov2[1], esr_min + R_FUSE[0] + R_TRACE, "worst for IR"),
+            ("Same, ESR 0.25 × initial max (stress) [E]", ov2[1], r0*0.25 + R_FUSE[0] + R_TRACE, "sensitivity"),
+            ("Hard short after the fuse, float min, EOL ESR", fmin, r0*EOL_ESR*1.0 + R_FUSE[2] + R_TRACE, "slowest clear (hot cell, aged)"),
+            ("Hard short after the fuse, 5 °C EOL ESR, UV-region cell 2.7 V", 2.7, r0*EOL_ESR*cold(5)[1] + R_FUSE[2] + R_TRACE, "cold, low cell"),
+            ("Short after Q_D (TPS63802 VIN), ESR min", ov2[1], esr_min + R_FUSE[0] + R_QD + R_TRACE, "Q_D in the loop"),
+            ("Short ahead of the fuse (cell pad to pad)", ov2[1], esr_min + R_TRACE, "**not fuse-protected: layout rule**")):
+        ia_ = v/rl
+        mt = FUSE["i2t_melt"]/ia_**2 if "ahead" not in lab else float("nan")
+        pr(f"| {lab} | {v:.3f} | {rl*1e3:.0f} | {ia_:.1f} | {'OK' if ia_ <= FUSE['ir'] else 'EXCEEDS'} | "
+           f"{'—' if mt != mt else f'{mt*1e3:.2f} ms'} | {note} |")
+    i_norm = p_cell(LED_300_W, ENVELOPES[2][2], 1.232)/UV_LO
+    i_norm4 = p_cell(LED_400_W, ENVELOPES[2][2], 1.232)/UV_LO
+    pr(f"\n- Normal maximum fuse current: ACT+H at the store cap, η 0.85, at the UV trip min: **{i_norm:.3f} A** ({i_norm/FUSE['i_n']:.0%} of "
+       f"rating); at 400 cd/m² (not permitted on the store by UX): {i_norm4:.3f} A. Charge ≤ {I_SET[2]*1e3:.0f} mA. TPS63802 start-up is "
+       "soft-started (current-limit ramp 224 µs [S SLVSEU9D]); its input-capacitor charge through Q_D is bounded by I²t = C V² / 2R = "
+       f"{10e-6*ov2[1]**2/(2*(esr_min + R_FUSE[0] + R_QD + R_TRACE)):.2e} A²s for 10 µF [C], ≪ the melting I²t.")
+    i_nc = FUSE["i_n"]*1.0
+    pr(f"- **Converter-limited faults do not clear the fuse.** TPS63802 limits the input current (peak 4–5.75 A boost, 3.8 A typ buck; "
+       "'behaves similar to a current source' [S SLVSEU9D 9.4.2.1]); a soft V_BR fault can hold the cell at ≤ "
+       f"{i_nc:.1f} A for hours without opening the fuse. Bounded by the **store over-current trip** (OC, §5 of the study): a 50 mΩ "
+       f"sense + TLV7041 at 0.6 A nominal pulls TPS3840PL26 MR low → Q_D off, retry after the CT delay ≈ {CT_DELAY} s [E]; firmware "
+       "latches STORE_ON low on the second trip. Duty-cycle energy per retry ≤ 1.5 A × 3.6 V × 50 µs ≈ 0.3 mJ [E].")
+    tot = p_["leak"] + LEAK_BOARD
+    c_new = combo(H)[0]
+    pr("\n**Storage (cell leakage at the 72 h spec, 70 µA, a bound [S]; board " f"{LEAK_BOARD*1e6:.1f} µA behind the open switches [S/E])**\n")
+    pr("| Start | to V_OK max V | new C min (680 F) days | EOL (476 F) days |\n|---|---|---|---|")
+    for lab, v0 in (("float min", fmin), ("ship at 3.0 V", 3.0), ("ship at 2.9 V", 2.9), ("after a UV cut-off (trip min OCV)", UV_LO)):
+        pr(f"| {lab} {v0:.3f} V | {vok_hi:.3f} | {c_new*(v0 - vok_hi)/tot/86400:.1f} | {c_new*EOL_C*(v0 - vok_hi)/tot/86400:.1f} |")
+    pr("\nThe 72 h leakage figure overstates long-term self-discharge; Eaton's long-term figure is [U] (FAE question). "
+       f"Nominal case (trip {UV_NOM:.2f}, V_OK {V_OK:.3f}): {c_new*(UV_NOM - V_OK)/tot/86400:.1f} days after a cut-off at the bound.\n")
+
+    pr("## 7. VA deltas against contract rev 9 (F5)\n")
+    for nm, io in zip(("min", "nom", "max"), I_OS):
+        pr(f"- Added V_BR capacitance {C_VBR_ADD*1e6:.0f} µF [E]: +{C_VBR_ADD*B.VBUCK_MAX*1e3:.3f} mC; at I_OS {nm} {io*1e3:.0f} mA "
+           f"+{C_VBR_ADD*B.VBUCK_MAX/io*1e3:.2f} ms on the U90 enable. V_PRE capacitance is **not** charged at the U90 enable: the TPS61023 "
+           "is held in shutdown (true disconnect [S SLVSF14B]) until CHG_ALLOW." if nm == "min" else
+           f"- At I_OS {nm} {io*1e3:.0f} mA: +{C_VBR_ADD*B.VBUCK_MAX/io*1e3:.2f} ms.")
+    pr(f"- New always-on 3V3 load (REST side, outside U90): 2 × TLV7042 + TLV7041 + REF35 IQ max + the NTC divider at 5 °C = "
+       f"**{P_3V3_ADD*1e3:.2f} mW** [C]; it is present in the first second ({P_3V3_ADD/3.3*1e3:.3f} mA at 3V3) and in every dark state.")
+    pr("- First second: SHED at reset holds U90 off; the store chain behind U90 draws nothing from the line → only the 3V3 term above.")
+    pr(f"- H-VA-FAULT: the branch is billed at I_OS max ({I_OS[2]*1e3:.0f} mA) and the store is not credited; every new part on V_BR is "
+       f"behind U90. Charger at max with the V_BR loop failed: {i_branch(I_SET[2], 3.0):.3f} A at V_BR 3.0 V ≤ I_OS max. A TPS61023 or "
+       "TPS63802 input short is a V_BR short (I_OS). TPS63802 reverse (MODE fault) draws from V_BR inside the I_OS billing, and OV2 disables it; Q90/Q90B block VBUCK. → no change "
+       "to the modelled fault VA beyond the 3V3 term.\n")
 
     # ---------------- 8
     snap = prices()
-    pr("## 8. Exact-MPN availability, executable quantities (finding 5)\n")
+    pr("## 8. Exact-MPN availability, executable quantities (F7)\n")
     if not snap:
         pr("store_prices.json missing; run store_prices.py.\n")
         return
     pr(f"From store_prices.json (fetched {snap['fetched_utc']} UTC; findchips + octopart; listings, not quotes). 'Stock now' = sum of "
-       "exact-MPN stock at distributors both aggregators mark authorised, counting a distributor once (largest figure; Onlinecomponents.com counted as Master Electronics). Verical is Arrow's marketplace and may overlap Arrow. "
-       "'Executable @ q' = lowest unit price at a distributor whose stock ≥ q and MOQ ≤ q.\n")
+       "exact-MPN stock at authorised distributors, one figure per distributor (largest; Onlinecomponents.com counted as Master "
+       "Electronics; Verical is Arrow's marketplace and may overlap Arrow). 'Executable @ q' = lowest unit price at a distributor whose "
+       "stock ≥ q and MOQ ≤ q.\n")
     pr("| MPN | Stock now (authorised) | Distributors with stock | Factory MOQ / lead time | Executable @1 | @10 | @100 |")
     pr("|---|---|---|---|---|---|---|")
-    def dist(n):   # one company, two storefronts: Onlinecomponents.com is Master Electronics' web store
+
+    def dist(n):
         n = n.split()[0]
         return "Master" if n.startswith("Onlinecomponents") else n
     for mpn, d in snap["parts"].items():
         best = {}
-        for r in d.get("findchips", []):
-            if not r["authorised"]:
+        for r_ in d.get("findchips", []):
+            if not r_["authorised"]:
                 continue
-            br = dict((q, p) for q, p in r["breaks"])
-            moq = int(r["moq"]) if str(r["moq"]).isdigit() else 1
-            best.setdefault(dist(r["distributor"]), []).append((r["stock"], moq, br, r.get("lead", "")))
-        for r in d.get("octopart", []):
-            p = r["qty1_10_100_1k_10k"]
+            br = dict((q, p) for q, p in r_["breaks"])
+            moq = int(r_["moq"]) if str(r_["moq"]).isdigit() else 1
+            best.setdefault(dist(r_["distributor"]), []).append((r_["stock"], moq, br, r_.get("lead", "")))
+        for r_ in d.get("octopart", []):
+            p = r_["qty1_10_100_1k_10k"]
             br = {q: v for q, v in zip((1, 10, 100, 1000, 10000), p)}
-            best.setdefault(dist(r["distributor"]), []).append((r["stock"] or 0, r["moq"] or 1, br, ""))
+            best.setdefault(dist(r_["distributor"]), []).append((r_["stock"] or 0, r_["moq"] or 1, br, ""))
         stock = {k: max(x[0] for x in v) for k, v in best.items()}
-        tot = sum(stock.values())
+        tot_s = sum(stock.values())
         withs = ", ".join(f"{k} {v}" for k, v in stock.items() if v)
         fac = sorted({(x[1], x[3]) for v in best.values() for x in v if x[1] >= 100}, reverse=True)
         fac_s = "; ".join(f"MOQ {m}" + (f", {l}" if l else "") for m, l in fac[:2]) or "—"
@@ -546,7 +616,7 @@ def main():
                         if ps:
                             cands.append((ps[-1], k))
             return f"${min(cands)[0]:.2f} ({min(cands)[1]})" if cands else "**no**"
-        pr(f"| {mpn} | {tot} | {withs or '—'} | {fac_s} | {ex(1)} | {ex(10)} | {ex(100)} |")
+        pr(f"| {mpn} | {tot_s} | {withs or '—'} | {fac_s} | {ex(1)} | {ex(10)} | {ex(100)} |")
     pr("")
 
 
