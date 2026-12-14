@@ -148,11 +148,13 @@ def win_window():
 
 # Retry clock delay: TPL5111 DRV -> R102 2.00 M 0.1 % (TNPW12062M00BEEA, = R101) -> C100 470 nF C0G (GRM31C5C1E474JE01L, = C99), D23 BAT54
 # across R102 (fast reset while DRV is low) -> U139 SN74LVC1G17 Schmitt -> U124 CLK. The clear and the branch enable
-# happen D_EN after the DRV rise, i.e. >= 50 ms + D_EN after the DRV fall the companion sees.
+# happen D_EN after the DRV rise. TPL5111 DONE = U124 Q (rises at every set; SNAS659B 7.3.2: a DONE low-to-high
+# transition asserts DRV low for the rest of the interval, the interval itself is unchanged), so a trip resets C100 and
+# no clock edge can follow a set by less than D_EN min: the branch is off >= D_EN min before every retry enable, and the
+# companion (OC_OK = 0 and DRV = 1 -> no frame start) gets >= D_EN min of pre-hold.
 DEN_R, DEN_R_TOL = 2.00e6, 0.001 + 25e-6 * 65
 DEN_C, DEN_C_LO, DEN_C_HI = 470e-9, 1 - 0.05 - 30e-6 * 65, 1 + 0.05 + 30e-6 * 65   # C0G 5 % initial, 30 ppm/K, no DC bias; same MPNs as R101/C99 (no new unique parts)
 VT_P = (1.40, 2.10)        # SN74LVC1G17 VT+ at V_CC 3.2-3.45 V (BOM U38 row: 1.48-1.92 V at 3.0 V; widened) [verify SCES351 at 3.3 V]
-DRV_LOW_CR = 0.040         # s, DRV low time credited (SNAS659B: DRV pulse width t_IP - 50 ms; no tolerance given) [verify]
 
 
 def den_window():
@@ -162,7 +164,8 @@ def den_window():
     return dmin, dnom, dmax
 
 
-PRE9 = round(DRV_LOW_CR + den_window()[0], 3)       # credited frame pre-hold before a retry enable
+PRE9 = round(den_window()[0], 3)       # credited frame pre-hold and branch-off gap before a retry enable (= D_EN min)
+GAP_DU8 = 0.208                        # s, FW-DU8-GAP (kept from rev 5): EN low >= T_DU8_GAP 211 ms - T_D 3 ms before a DU8 re-arm
 
 
 # ================================================================ A. persistent-fault retry proof
@@ -220,13 +223,15 @@ def retry_jobs(thr, rel, tau, parts):
 # ================================================================ D. state D with the WIN ceiling and frame hold
 def _d_r9(a):
     """U90 EN at t_en = 1.5 + e (I_OS max inrush 3 ms on top). Load P_CAP before and after (conservative: the branch
-    is billed at the cap right up to the enable, gap 0), P_CAP + dp during WIN [t_en, t_en + W); 21 dBm 10 ms bursts
+    is billed at the cap outside the branch-off gap), P_CAP + dp during WIN [t_en, t_en + W); 21 dBm 10 ms bursts
     every 200 ms from t_en + tau (no TX cap); island decoupled (on VBUCK, not cleared by a trip), AWAKE frames at the
     island peak for T_FR once a second at t_en + psi + k. hold: frames that would start inside WIN are deferred to
     WIN fall (a frame already running at t_en completes). b: S3 broken (island POR at t_en + b; no frames before).
-    pre: retry pre-hold, the companion reads TPL5111 DRV (low for t_IP - (t_IP - 50 ms) = 50 ms before each retry edge,
-    credited >= pre): frames that would start in [t_en - pre, t_en) are also deferred to WIN fall."""
-    v, s, cm, rm, e, tau, psi, W, dp, hold, b, pre = a
+    pre: retry pre-hold (companion: OC_OK = 0 and DRV = 1 -> no frame start; DRV rises >= D_EN min before the
+    enable): frames that would start in [t_en - pre, t_en) are also deferred to WIN fall. gap: the branch is off for
+    [t_en - gap, t_en), so the line load there is the rest load (REST_RX, bursts on top) instead of P_CAP; gap 0 is the
+    rev 9 first-run billing (P_CAP right up to the enable)."""
+    v, s, cm, rm, e, tau, psi, W, dp, hold, b, pre, gap = a
     t_en = 1.5 + e
     T = max(2.6, t_en + W + 1.25, (t_en + b + VF.T_BQ_MIN + 1.3) if b is not None else 0.0)
     off = t_en + tau
@@ -247,9 +252,10 @@ def _d_r9(a):
     extra += [(f, f + VF.T_FR, VF.P_RAD_PK) for f in fr]
     extra = tuple(extra)
     w0, w1 = t_en, t_en + W
+    g0 = t_en - gap
 
     def f(t, vc):
-        pc = VF.P_CAP + (dp if w0 <= t < w1 else 0.0)
+        pc = 0.0 if g0 <= t < t_en else VF.P_CAP + (dp if w0 <= t < w1 else 0.0)
         x = (t - off) % 0.2
         p = max(pc, pk) if 0 <= x < 0.010 else max(pc, VF.REST_RX)
         for (t0, t1, add) in extra:
@@ -352,9 +358,11 @@ def main():
         dmin, dnom, dmax = den_window()
         print(f"Retry clock delay (DRV → R102 {DEN_R / 1e6:.2f} M 0.1 % → C100 470 nF C0G, BAT54 reset → U139 SN74LVC1G17 → U124 CLK): "
               f"VT+ {VT_P[0]:.2f}–{VT_P[1]:.2f} V, C ×{DEN_C_LO:.2f}–×{DEN_C_HI:.2f}, residual {VF_RES:.2f} V after the 50 ms DRV low: "
-              f"**D_EN {dmin * 1e3:.0f} ms min, {dnom * 1e3:.0f} ms nominal, {dmax * 1e3:.0f} ms max** after the DRV rise. Frame pre-hold "
-              f"credited before every retry enable = DRV low {DRV_LOW_CR * 1e3:.0f} ms (credited of 50) + D_EN min = **{PRE9 * 1e3:.0f} ms** "
-              "(≥ 200 ms window + 8.02 ms frame). Retry period = t_IP (the delay shifts every edge equally).\n")
+              f"**D_EN {dmin * 1e3:.0f} ms min, {dnom * 1e3:.0f} ms nominal, {dmax * 1e3:.0f} ms max** after the DRV rise. TPL5111 DONE = U124 Q: "
+              "a set drives DRV low for the rest of the interval (SNAS659B 7.3.2) and resets C100, so every retry enable follows the "
+              f"set by ≥ D_EN min and the branch is off for ≥ **{PRE9 * 1e3:.0f} ms** before it; the companion holds frames while "
+              "OC_OK = 0 and DRV = 1, which also starts ≥ D_EN min before the enable (≥ 200 ms window + 8.02 ms frame). "
+              "Retry period = t_IP (DONE does not change the interval).\n")
         K.update({"R9-DEN": f"{dmin * 1e3:.0f}/{dnom * 1e3:.0f}/{dmax * 1e3:.0f}", "R9-PRE": f"{PRE9 * 1e3:.0f}"})
         K.update({"R9-TIP": f"{tmin:.2f}/{tnom:.2f}/{tmax:.2f}", "R9-WIN": f"{wmin * 1e3:.0f}/{wnom * 1e3:.0f}/{wmax * 1e3:.0f}"})
     if "A" in SECT:
@@ -411,15 +419,17 @@ def main():
         K["R9-FS"] = f"{fs:.2f}"
     if "D" in SECT:
         wmin = win_window()[0]
-        V = {"a": ("island decoupled, no ceiling, no hold (reference)", 0.0, False, wmin, None, 0.0),
-             "d": ("island decoupled, ceiling −20 mW + WIN hold, no pre-hold", -0.020, True, wmin, None, 0.0),
-             "p": (f"**rev 9 retry enable: island decoupled, ceiling −20 mW + WIN hold + pre-hold {PRE9 * 1e3:.0f} ms (DRV low + D_EN min), W min**", -0.020, True, wmin, None, PRE9),
-             "q": (f"rev 9 retry enable without the ceiling (WIN hold + pre-hold {PRE9 * 1e3:.0f} ms)", 0.0, True, wmin, None, PRE9),
-             "r": ("ceiling −20 mW + hold + pre-hold 210 ms (sensitivity: 200 ms window + frame)", -0.020, True, wmin, None, 0.210),
-             "k": (f"ceiling −20 mW + hold + pre-hold {PRE9 * 1e3:.0f} ms, W = 100 ms (UX floor)", -0.020, True, 0.100, None, PRE9),
-             "h": ("**rev 9 boot / DU8 / AC-return enable: island off (U117 cleared by the shed), RADAR_EN after the 1.3 s confirmation: island POR at t_en + 1.30 s**", -0.020, True, wmin, 1.30, 0.0),
-             "g": ("boot / DU8 / AC-return, sensitivity: RADAR_EN early, island POR at t_en + 0.10 s", -0.020, True, wmin, 0.10, 0.0),
-             "n": ("island off, S3 broken: island POR at the enable (b = 0)", -0.020, True, wmin, 0.0, 0.0)}
+        P = PRE9
+        V = {"a": ("reference: island decoupled, no ceiling, no hold, gap 0", 0.0, False, wmin, None, 0.0, 0.0),
+             "p": (f"**rev 9 retry enable: ceiling −20 mW, WIN hold, pre-hold and branch-off gap {P * 1e3:.0f} ms (D_EN min, DONE = Q), W min**", -0.020, True, wmin, None, P, P),
+             "q": (f"rev 9 retry enable without the ceiling (WIN hold, pre-hold and gap {P * 1e3:.0f} ms)", 0.0, True, wmin, None, P, P),
+             "s": (f"retry enable, DONE path failed (gap 0; ceiling, WIN hold, pre-hold {P * 1e3:.0f} ms)", -0.020, True, wmin, None, P, 0.0),
+             "r": ("retry enable, pre-hold and gap 210 ms (sensitivity: 200 ms window + frame)", -0.020, True, wmin, None, 0.210, 0.210),
+             "k": (f"retry enable, W = 100 ms (UX floor), pre-hold and gap {P * 1e3:.0f} ms", -0.020, True, 0.100, None, P, P),
+             "h": (f"**rev 9 boot / DU8 / AC-return enable: island off (U117 cleared by the shed), RADAR_EN after the 1.3 s confirmation (island POR at t_en + 1.30 s), gap {GAP_DU8 * 1e3:.0f} ms (FW-DU8-GAP)**", -0.020, True, wmin, 1.30, 0.0, GAP_DU8),
+             "m": ("boot / DU8 / AC-return, FW-DU8-GAP broken: gap 100 ms (CR-1 qualification only), island POR at t_en + 1.30 s", -0.020, True, wmin, 1.30, 0.0, 0.100),
+             "g": (f"boot / DU8 / AC-return, sensitivity: RADAR_EN early, island POR at t_en + 0.10 s, gap {GAP_DU8 * 1e3:.0f} ms", -0.020, True, wmin, 0.10, 0.0, GAP_DU8),
+             "n": (f"island off, S3 broken: island POR at the enable (b = 0), gap {GAP_DU8 * 1e3:.0f} ms", -0.020, True, wmin, 0.0, 0.0, GAP_DU8)}
         pick = os.environ.get("R9D", "".join(V)).strip()
         pick = "".join(V) if pick == "-" else pick
         wc = (33.0, 0.5, 0.8, 0.95)
@@ -427,10 +437,10 @@ def main():
         ts = [x * 0.006 for x in range(34)]
         ps = sorted({-0.500, -0.400, -PRE9 - 0.001, -PRE9, -PRE9 + 0.001, -0.300, -0.250, -0.211, -0.210, -0.209, -0.200,
                      -0.150, -0.100, -0.060, -0.030, -0.008, -0.004, -0.001, 0.0, 0.004, 0.010, 0.030, 0.100, 0.500})
-        jb = [wc + (e, t, p, V[k][3], V[k][1], V[k][2], V[k][4], V[k][5]) for k in pick for e in es for t in ts for p in ps]
+        jb = [wc + (e, t, p, V[k][3], V[k][1], V[k][2], V[k][4], V[k][5], V[k][6]) for k in pick for e in es for t in ts for p in ps]
         with Pool() as pool:
             ra = pool.map(_d_r9, jb, chunksize=8)
-        key = lambda r: (r[7], r[8], r[9], r[10], r[11])     # W, dp, hold, b, pre
+        key = lambda r: (r[7], r[8], r[9], r[10], r[11], r[12])     # W, dp, hold, b, pre, gap
         best = {}
         for r in ra:
             if key(r) not in best or r[-1] > best[key(r)][-1]:
@@ -441,7 +451,7 @@ def main():
                 for dt_ in (-0.003, 0.0, 0.003):
                     e = min(max(r[4] + de, 0.0), 0.008); t = (r[5] + dt_) % 0.2
                     for v, s, cm, rm in VF.corners():
-                        jr.append((v, s, cm, rm, e, t) + r[6:12])
+                        jr.append((v, s, cm, rm, e, t) + r[6:13])
         with Pool() as pool:
             rb = pool.map(_d_r9, jr, chunksize=8)
         for r in rb:
@@ -451,11 +461,12 @@ def main():
         print(f"Stage A {len(jb)} runs at 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 (e 0–8 ms step 2, burst τ 0–198 ms step 6, frame ψ "
               f"{', '.join(f'{p * 1e3:g}' for p in ps)} ms); stage B {len(jr)} runs (neighbours × 24 corners). 21 dBm bursts, no "
               f"TX cap. Island peak {VF.P_RAD_PK * 1e3:.0f} mW for {VF.T_FR * 1e3:.2f} ms per frame on top (throttle not "
-              "credited). Load billed at P_CAP right up to the enable (gap 0).\n")
+              "credited). Load billed at P_CAP outside the branch-off gap before the enable; inside it, the rest load REST_RX "
+              f"({VF.REST_RX * 1e3:.0f} mW) with the bursts on top.\n")
         print("| Variant | W | Worst VA from 1 s | Margin to 3.25 | Worst point |\n|---|---|---|---|---|")
         for k in pick:
-            nm, dp, hold, W, b, pre = V[k]
-            r = best[(W, dp, hold, b, pre)]
+            nm, dp, hold, W, b, pre, gap = V[k]
+            r = best[(W, dp, hold, b, pre, gap)]
             print(f"| {k}: {nm} | {W * 1e3:.0f} ms | {r[-1]:.5f} | {(3.25 - r[-1]) * 1e3:+.1f} mVA | {r[0]} VAC, {r[1]} Ω, C ×{r[2]}, "
                   f"R_S ×{r[3]}, e {r[4] * 1e3:.1f} ms, τ {r[5] * 1e3:.1f} ms, ψ {r[6] * 1e3:g} ms |")
             K[f"R9-D-{k}"] = f"{r[-1]:.5f}"
