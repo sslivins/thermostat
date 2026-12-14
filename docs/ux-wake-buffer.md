@@ -1,4 +1,4 @@
-# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.5)
+# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.6)
 
 > **v1.3 (CR-3, issue #8): radar replaces the PIR.** The PIR is removed
 > entirely. Screen wake now comes from the A121 radar's **WAKE** output:
@@ -577,14 +577,16 @@ add to conditions 1–6 above.
      with no counted lock).
    - If the lead keeps "until POR" for the hung-firmware case, then when
      it is reached: HA cause `retry_limit`, an immediate repair `Thermostat
-     screen is off until it is restarted. Turn the thermostat's breaker
-     off for 30 s, or remove it from the wall plate for 30 s. Heating and
+     screen is off until it is restarted. Turn the thermostat's power
+     off for at least 10 s (breaker or transformer), or remove it from
+     the wall plate for at least 10 s. Heating and
      cooling still work.` Touches stay discarded.
 8. **A user's power cycle must be a POR.** Condition 5 depends on it. If
    the store or hold-up cell keeps the RTC domain alive, the RTC lock state
    survives. Electronics states the minimum off time for a guaranteed
    POR (body off the plate, or the breaker). The HA repair text uses that
-   time (30 s above is a placeholder).
+   time (v1.6: ≥ 4.3 s guaranteed, about 6.5 s with hung firmware;
+   the text says 10 s, see §6.1.2).
 9. **STARVE never trips in legal operation.** Show that a normal awake
    session never reaches 50 ms of SHED = 0 store draw, then add the
    result as an IL5 "no nuisance" bench row (0 starve locks). Cover:
@@ -628,7 +630,59 @@ doesn't double the hold-off, so the attribute stays at the 30 s cadence.
 | State | Meaning | On device | HA |
 |---|---|---|---|
 | **Display locked: not ready** | STUCK_OFF (ARMING timeout) | Dark. After a later successful trial: the power-fault alert | `display_fault`, cause `branch_not_ready`; repair per item 10 |
-| **Display locked: supply weak** | FW-UI-STARVE cap (s) | Dark. After a trial: info `Screen was off · power supply was weak` | `display_fault`, cause `starve`; repair per item 10 |---
+| **Display locked: supply weak** | FW-UI-STARVE cap (s) | Dark. After a trial: info `Screen was off · power supply was weak` | `display_fault`, cause `starve`; repair per item 10 |
+
+#### 6.1.2 FW-UI-LOCK rev 4 (v1.6): re-review
+
+**Source.** H-VA-FAULT plan rev 4, §0.2, §2.6.2, §2.6.4, §2.6.5 and §6
+(`docs/cr3-va-fault-plan.md` on hw/cr3-radar @ fa7e821; #8 7684289335).
+Text only.
+
+**UX decision: APPROVED.** Items 7–11 are met:
+
+| Item | Rev 4 | Result |
+|---|---|---|
+| 7 Counters | Per lock episode, in RTC with a CRC. Only READY read-back trips (c) count; STUCK_OFF and ARMING timeouts never do. Reset after 10 continuous minutes in READY; a screen sleep doesn't reset it. 4 trips → `retry_limit`, locked until a cold start, immediate repair | Met |
+| 8 Cold start | POR reset reason; ≥ 4.3 s off with live firmware, about 6.5 s hung [E]. A shorter ride-through doesn't clear it | Met |
+| 9 STARVE no-nuisance | STARVE is active only in DU1. Legal radio and paced radar are excused (LEGAL-RF with an overrun check); DU5, DU7 and first light have BL_EN low; plus an IL5 no-nuisance row (0 locks). The rev 3 nuisance case is disclosed | Met |
+| 10 Causes and HA | One `display_fault` with the five causes, mapped from the firmware flags. UI_LOCK_FAIL is separate | Met |
+| 11 ARMING | First touch starts ARMING only; later touches discarded; light only at READY on a full Home frame; DU8 labels the ≤ 1.30 s + one frame exception | Met |
+
+**F-R4-6 (low_line and starve don't count toward `retry_limit`):
+confirmed.**
+- low_line is the supply, not the device. Counting it would leave a
+  thermostat on a weak transformer dark until someone power-cycles it,
+  and a power cycle doesn't fix a weak line. The A6 path and the low_line
+  repair already carry it.
+- starve has its own cap per DU1 session, and its trials are paced by
+  the user's touch after the 30 s hold-off. The ≥ 3 in 24 h escalation
+  to an alert and repair reports a recurring cause.
+
+**Power-cycle repair text: confirmed at 10 s.** That's more than 2 × the
+guaranteed 4.3 s and 1.5 × the hung-firmware 6.5 s [E], and it's easy to
+count. The text names both ways (power off, or body off the plate),
+because the hold-up cell is in the body and collapses either way:
+
+> Thermostat screen is off until it is restarted. Turn the thermostat's
+> power off for at least 10 s (breaker or transformer), or remove it from
+> the wall plate for at least 10 s. Heating and cooling still work.
+
+At Sun Peaks, one transformer feeds five thermostats. Removing the
+body from the plate is the better instruction there, since it cycles
+only the one unit.
+
+**Apply-time nits (no re-review):**
+1. **A warm reset with an invalid RTC CRC** goes to LOCKED (counter
+   = 3) with no cause. Report `display_state = locked` and
+   `display_fault` with cause `branch_not_ready`, so HA isn't silent
+   during the hold-off.
+2. **The cause message after a cold start.** The hold-off isn't kept
+   across a POR (condition 5), but the last lock cause should be. Keep
+   it in flash with the diagnostic counters, so the first successful
+   trial after a `retry_limit` power cycle shows the power-fault alert
+   once (condition 2).
+
+---
 
 ## 7. Touch latency target (Q-S31-2, for gate G-E4)
 
