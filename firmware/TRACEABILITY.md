@@ -828,6 +828,8 @@ The control spec (`docs/control-spec.md`) is traced to **v0.8m-r3 @ `a171309`** 
 
 **New questions.** Q-FW-65 (pulse admission while DU5 withholds; firmware refuses) and Q-FW-66 (F_HOLD_TIMER unreachable under the 1.3 s grace; firmware recommends retiring it) and Q-FW-67 (the watchdog proof's post-WDO HOLD_TRIP read lies inside the 1.3 s grace and fails closed as F_WDT_SELFTEST; not changed), CS §10.1.
 
+**Inventory at this revision (round 11, `b00ba25`).** Host: **484 Unity cases in 14 suites**, all passing (builder.mi, `espressif/idf:v6.1@sha256:81893c71…`; per suite 12, 21, 9, 16, 40, 7, 46, 60, 37, 144, 4, 36, 34, 18; test_review3 144, test_dui 34, test_rsst 18). Mutation: **430 mutants = 425 expected kills + 5 expected survivors** (M2_req_high_layer_off, M_f1_confirm_layer_off, M_f7_lift_qual_break_layer_off, M_r2_f3_edge_hom_veto_layer_off, M_r2_f10_stage_after_window), 0 harness crashes, "MUTATION CHECK: all outcomes as expected"; 28 `M_r11_*`. Delta from 405: + 28 `M_r11_*` − 3 retired (`M_r10_5_fail_rtc_deferred`, `M_r9_4_warm_armed`, `M_r9_4_never_latches`). Run log: `firmware/mutation-runs/components-210773d_test-c1a47eb.log` (trees of `firmware/components` and `firmware/test` at `b00ba25`; the final `rc=0` line is the container's exit status). The full run on `08bd6b3` reported MISMATCH: two mutants failed to build under `-Werror` (M_r11_1_stale_rec_skips_fail, misleading indentation; M_r11_3_admit_no_request, unused parameter). Their seds were rewritten in `b00ba25` and both are killed in this run.
+
 ## Known implementation gaps
 
 1. Reboot-loop / OTA rollback (A12, E9) come with the board port (lead ruling).
