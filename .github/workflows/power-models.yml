@@ -1,0 +1,56 @@
+name: power-models
+
+# H-VA-FAULT plan rev 9 model runs (hardware/power/va_rev9.py). Calculations, not measurements.
+# Added while builder.mi was unreachable from the electronics agent (2026-12-14); stdlib Python only.
+on:
+  workflow_dispatch:
+  push:
+    branches: [hw/cr3-radar]
+    paths:
+      - hardware/power/va_rev9.py
+      - .github/workflows/power-models.yml
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: "1-calc", r9: "T W E C S", r9a: "-", r9d: "-" }
+          - { id: "2-A-base-v3-v4", r9: "A", r9a: "base v3 v4", r9d: "-" }
+          - { id: "3-A-v1a", r9: "A", r9a: "v1:0.0005,0.002", r9d: "-" }
+          - { id: "4-A-v1b", r9: "A", r9a: "v1:0.005,0.02", r9d: "-" }
+          - { id: "5-A-v1c", r9: "A", r9a: "v1:0.1,0.3", r9d: "-" }
+          - { id: "6-A-v2", r9: "A", r9a: "v2", r9d: "-" }
+          - { id: "7-F", r9: "F", r9a: "-", r9d: "-" }
+          - { id: "8-D-adpq", r9: "D", r9a: "-", r9d: "adpq" }
+          - { id: "9-D-rkgn", r9: "D", r9a: "-", r9d: "rkgn" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12.8"
+      - name: run
+        working-directory: hardware/power
+        env:
+          R9: ${{ matrix.r9 }}
+          R9A: ${{ matrix.r9a }}
+          R9D: ${{ matrix.r9d }}
+        run: |
+          nproc
+          python --version
+          start=$(date +%s)
+          python va_rev9.py > "r9-${{ matrix.id }}.md"
+          echo "" >> "r9-${{ matrix.id }}.md"
+          echo "_job ${{ matrix.id }}: $(( $(date +%s) - start )) s on $(nproc) cores, commit ${GITHUB_SHA::7}, run ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}_" >> "r9-${{ matrix.id }}.md"
+          tail -40 "r9-${{ matrix.id }}.md"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r9-${{ matrix.id }}
+          path: hardware/power/r9-${{ matrix.id }}.md
