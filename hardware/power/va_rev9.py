@@ -146,11 +146,11 @@ def win_window():
     return wmin, wnom, wmax, k
 
 
-# Retry clock delay: TPL5111 DRV -> R102 1.00 M 1 % (RC0603FR-071ML) -> C100 1 uF X7R (GCM188R71C105KA64D), D23 BAT54
+# Retry clock delay: TPL5111 DRV -> R102 2.00 M 0.1 % (TNPW12062M00BEEA, = R101) -> C100 470 nF C0G (GRM31C5C1E474JE01L, = C99), D23 BAT54
 # across R102 (fast reset while DRV is low) -> U139 SN74LVC1G17 Schmitt -> U124 CLK. The clear and the branch enable
 # happen D_EN after the DRV rise, i.e. >= 50 ms + D_EN after the DRV fall the companion sees.
-DEN_R, DEN_R_TOL = 1.00e6, 0.01 + 100e-6 * 65
-DEN_C, DEN_C_LO, DEN_C_HI = 1.0e-6, 1 - 0.10 - 0.15 - 0.10, 1 + 0.10 + 0.15   # 10 % initial, X7R 15 %, DC bias <= 10 % at 3.45 V [verify curve]
+DEN_R, DEN_R_TOL = 2.00e6, 0.001 + 25e-6 * 65
+DEN_C, DEN_C_LO, DEN_C_HI = 470e-9, 1 - 0.05 - 30e-6 * 65, 1 + 0.05 + 30e-6 * 65   # C0G 5 % initial, 30 ppm/K, no DC bias; same MPNs as R101/C99 (no new unique parts)
 VT_P = (1.40, 2.10)        # SN74LVC1G17 VT+ at V_CC 3.2-3.45 V (BOM U38 row: 1.48-1.92 V at 3.0 V; widened) [verify SCES351 at 3.3 V]
 DRV_LOW_CR = 0.040         # s, DRV low time credited (SNAS659B: DRV pulse width t_IP - 50 ms; no tolerance given) [verify]
 
@@ -279,14 +279,12 @@ def rev9_bom():
         _r("R9-1", "U137", "TPL5111DDCR", "TI", "retry timer: DRV = U124 CLK, t_IP ~30 s (timer mode, DONE = GND)",
            "SOT-23-6", 0.874, 0.696, "digikey", 6),
         _r("R9-2", "R100", "RT0603BRD0716K9L", "Yageo", "TPL5111 R_EXT 16.9 k 0.1 % 25 ppm/K", "0603", 0.078, 0.073, "mouser", 2),
-        _r("R9-3", "C99", "GRM31C5C1E474JE01L", "Murata", "WIN timing C 470 nF C0G 5 % 25 V", "1206", 0.925, 0.430, "newark", 2),
-        _r("R9-4", "R101", "TNPW12062M00BEEA", "Vishay", "WIN timing R 2.00 M 0.1 % 25 ppm/K", "1206", 0.432, 0.409, "mouser", 2),
+        _r("R9-3", "C99,C100", "GRM31C5C1E474JE01L", "Murata", "WIN timing C; retry clock delay C (470 nF C0G 5 % 25 V)", "1206", 0.925, 0.430, "newark", 4),
+        _r("R9-4", "R101,R102", "TNPW12062M00BEEA", "Vishay", "WIN timing R; retry clock delay R (2.00 M 0.1 % 25 ppm/K)", "1206", 0.432, 0.409, "mouser", 4),
         _r("R9-5", "D22,D23", "BAT54,215", "Nexperia", "WIN timing C fast discharge; retry-delay C reset", "SOT-23", 0.060, 0.059, "arrow", 6),
-        _r("R9-7", "R102", "RC0603FR-071ML", "Yageo", "retry clock delay R 1.00 M 1 %", "0603", 0.101, 0.012, "newark", 2),
-        _r("R9-8", "C100", "GCM188R71C105KA64D", "Murata", "retry clock delay C 1 uF X7R 16 V", "0603", 0.074, 0.046, "tme", 2),
         _r("R9-6", "MISC34", "R_F 302 k 0.1 %, WIN divider 100 k / 174 k 0.1 %, 1 k discharge series, 100 k WIN pull-up, "
-           "           10 k TRIP_N pull-up, 3 x 100 k companion FT series (WIN, DRV, OC_OK), R_C ceiling (U92 tap, 1 %), 4 x 100 nF decap", "various",
-                      "rev 9 passives", "0402/0603", 0.11, 0.07, "est", 30),
+           "10 k TRIP_N pull-up, 3 x 100 k companion FT series (WIN, DRV, OC_OK), R_C ceiling (U92 tap, 1 %), 4 x 100 nF decap", "various",
+           "rev 9 passives", "0402/0603", 0.11, 0.07, "est", 30),
     ]
     add = {"SN74LVC1G74DCUR": 2, "SN74LVC1G08DBVR": 1, "SN74LVC1G11DBVR": 1, "SN74HC165PWR": 1, "SN74LVC1G17DBVR": 1}
     return rows, add, sum(dict(VS.J, SN74LVC1G17DBVR=5)[k] * v for k, v in add.items())
@@ -352,7 +350,7 @@ def main():
               f"(re-enable after ≥ 10 ms off), {wnom * 1e3:.0f} ms nominal (from cold), {wmax * 1e3:.0f} ms max.** "
               "The UX floor is ≥ 100 ms; the firmware confirmation (1.3 s) is longer than WIN max, so WIN never extends it.\n")
         dmin, dnom, dmax = den_window()
-        print(f"Retry clock delay (DRV → R102 {DEN_R / 1e6:.2f} M 1 % → C100 1 µF X7R, BAT54 reset → U139 SN74LVC1G17 → U124 CLK): "
+        print(f"Retry clock delay (DRV → R102 {DEN_R / 1e6:.2f} M 0.1 % → C100 470 nF C0G, BAT54 reset → U139 SN74LVC1G17 → U124 CLK): "
               f"VT+ {VT_P[0]:.2f}–{VT_P[1]:.2f} V, C ×{DEN_C_LO:.2f}–×{DEN_C_HI:.2f}, residual {VF_RES:.2f} V after the 50 ms DRV low: "
               f"**D_EN {dmin * 1e3:.0f} ms min, {dnom * 1e3:.0f} ms nominal, {dmax * 1e3:.0f} ms max** after the DRV rise. Frame pre-hold "
               f"credited before every retry enable = DRV low {DRV_LOW_CR * 1e3:.0f} ms (credited of 50) + D_EN min = **{PRE9 * 1e3:.0f} ms** "
