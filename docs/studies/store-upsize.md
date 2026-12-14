@@ -1,52 +1,64 @@
-# Energy-store upsizing study (issue #9), round 5
+# Energy-store upsizing study (issue #9), round 6
 
-Status: **planning study. Calculated, not measured.** No contract edits. This revision closes the round-4 review (#9 7714070377, findings F1–F6) under the lead's rulings (#9 7714082773). The main change: the discrete protection chain of rounds 3–4 is replaced by a **standard single-cell protection IC (ABLIC S-82A1ABT-I6T1U) driving a back-to-back N-FET pair (TI CSD83325L)**. The fuse stays, resized to 1.6 A against the IC's short response, and the hardwired NTC cold/hot inhibit stays on the charge FET.
+Status: **planning study. Calculated, not measured.** No contract edits. This revision closes the round-5 review (#9 7716581305, findings 1–8) under the lead's rulings (#9 7716590124): F1–F4 are fixed by design with standard parts; "full" is the settled float; ≤ 45 min with BT1 empty by design; L-C is recorded as an exception; the fallback protection IC is a pre-freeze requirement.
 
-Author: hw-electronics (claude-opus-5.5), 2026-12-14, 14:45 Pacific.
+The main changes:
+- A standard **load switch with current limit and reverse-current blocking (TI TPS22950CDDCR, "U_P")** now sits between the fused cell and the store converter. It replaces the custom backup short trip (BST), which is now DNP.
+- Sensing is now a **two-channel differential reading** (CELL+_S ahead of the fuse, CELL−_S at the cell − tab), so firmware sees the cell whichever FET is open.
+- "15 min restored" is declared **only at settled float**. The float rises to **3.37 V** so that the Must margin, scored from settled float, is ≥ 60 s.
+- **The store has priority over BT1.** BT1 charging is held off until the store has 5 min again. A hardware OR gate stops BT1 charging while the store discharges.
+
+Author: hw-electronics (claude-opus-5.5), 2026-12-14, 15:30 Pacific.
 
 **Safety scope.** The HSH1840 is a lithium-ion capacitor (LIC), a lithium-class cell. This study is design input for the hw-reviewer's lithium review; it does not claim the circuit is safe. There is no schematic, no SPICE and no ERC/DRC. Everything below is calculation from datasheets.
 
 **Branch.** `study/store-upsize`, branched in round 1 from `origin/hw/cr3-radar` @ 22e04ba; references merged in as documents only. Contract rev 9 is in progress on `hw/cr3-radar`; §10 gives the rev 10 inputs (owner: the H-VA-FAULT agent).
 
 **Model and runs.**
-- `hardware/power/store_upsize.py` (v5, stdlib, imports `buffer.py` and `envelope.py`) writes `store_upsize.out.md`. Every number below comes from it unless tagged otherwise. To reproduce: `cd hardware/power && python store_upsize.py > store_upsize.out.md`.
-- `hardware/power/store_prices.py` (network: findchips + octopart, exact MPN) writes `store_prices.json` / `.out.md`. Fetched 2026-12-14 14:30 Pacific.
-- Both ran on **builder.mi** in Docker `python:3.12-slim`: containers `elec-store-prices6` and `elec-store-model`, both exit 0, both removed (no `elec-store-*` container left). sha256: `store_upsize.py` 668ae994233b…, `store_upsize.out.md` 94d00f14ce04…, `store_prices.json` b6ed04950c86…. The committed files are the builder outputs, copied back unchanged.
+- `hardware/power/store_upsize.py` (v6, stdlib, imports `buffer.py` and `envelope.py`) writes `store_upsize.out.md`. Every number below comes from it unless tagged otherwise. To reproduce: `cd hardware/power && python store_upsize.py > store_upsize.out.md`.
+- `hardware/power/store_prices.py` (network: findchips + octopart, exact MPN) writes `store_prices.json` / `.out.md`. Fetched 2026-12-14 15:05 Pacific.
+- Both ran on **builder.mi** in Docker `python:3.12-slim`, as containers `elec-store-prices7` and `elec-store-model6`. Both exited 0 and both were removed; no `elec-store-*` container is left.
+- sha256: `store_upsize.py` 0a00f1848fe7…, `store_upsize.out.md` 7a504260cda4…, `store_prices.json` 94e65e3a96ee…, `store_prices.py` 4fb042c6a124…. The committed files are the builder outputs, copied back unchanged.
 
 **Tags.** **[S]** sourced (primary datasheet; distributor listing for stock and price); **[C]** calculated; **[E]** engineering estimate or design choice; **[U]** unverified.
 
 ## 0. Verdict and finding map
 
-Basis: one HSH1840-3R8857-R at a 3.35 V float, end of life (EOL), active-touch load (ACT), 1.232 W set point, η 0.85, 300 cd/m² cap, **no self-heating credit** unless stated.
+Basis: one HSH1840-3R8857-R at a **3.37 V** float, end of life (EOL), active-touch load (ACT), 1.232 W set point, η 0.85, 300 cd/m² cap, measured from **settled float**, **no self-heating credit** unless stated.
 
 | Requirement | Result | |
 |---|---|---|
-| **Must:** ≥ 15 min + 60 s at a 15–25 °C room | 15 °C room **16.2 min (+75 s)**; 25 °C room **19.8 min (+290 s)** | ✓ by design (no rise, no BT1 overlap) |
-| Must, FW-5 failed (BT1 recharge overlaps) | 15.4 min (+26 s) | information only (not a Must state) |
-| Must at η 0.80 | 15.0 min (+1 s) | bench gate B-E1 stays release-blocking |
-| **Should:** ≥ 10 min at a 5 °C room | 12.2 min (+135 s) | ✓ on carried-over charge (§7.4) |
-| UX: degraded reserve ≥ 60 s at 40 cd/m² | 138–185 s (0–25 °C room) | ✓ |
+| **Must:** ≥ 15 min + 60 s at a 15–25 °C room, from settled float | 15 °C room **16.2 min (+75 s)**; 25 °C room **19.8 min (+291 s)** | ✓ by design (no rise credit, no BT1 overlap) |
+| Must if firmware declares at V_DECL_FULL without the settled rule | 14.7 min (−20 s) | not allowed: the settled rule is required |
+| Must, FW-5 failed (BT1 recharge overlaps) | 15.4 min (+25 s) | information only (hardware interlock, §4.6) |
+| Must at η 0.80 | 15.0 min (+0 s) | bench gate B-E1 is release-blocking |
+| **Should:** ≥ 10 min at a 5 °C room, charge FET on | 12.2 min (+134 s) | ✓ if the cell is charged and CO is on |
+| Steady 5 °C cell, no rise (charge FET held off, body diode) | **6.9 min** | **L-C exception, pending TH2** (§7.4); not a Should pass |
+| UX: degraded reserve ≥ 60 s at 40 cd/m² | 160–200 s (5–25 °C room) | ✓ |
 | UX: 400 cd/m² (stated, not a store state) | 11.4 min (15 °C room), 14.2 min (25 °C room) | stated |
-| UX (a): session end → 5 min ≤ 10 min, 15 and 25 °C rooms | worst 9.6 min (15 °C room, EOL, D = 10 %) | ✓ with FW-4 D ≤ 10 % |
-| UX (b): session end → 15 min ≤ 60 min | worst 40.5 min | ✓ |
-| Ruling: cut-off → 5 min ≤ 45 min | worst 41.6 min (15 °C room, new cell, D = 10 %) | ✓ |
-| Option B charging at 5 °C | **not guaranteed by tolerance** (worst rising edge 5.57 °C); Should met on carried-over charge | stated, as ruled |
+| UX (a): session end → 5 min ≤ 10 min | worst **10.0 min** (15 °C room, EOL, D = 5 %) | ✓, **zero margin** |
+| UX (b): session end → settled full ≤ 60 min | worst 46 min | ✓ |
+| Ruling: cut-off → 5 min ≤ 45 min, **BT1 full or empty** | worst **45.0 min** (15 °C room, new cell, D = 5 %) | ✓, **zero margin** |
+| Option B charging at 5 °C | not guaranteed by tolerance (worst rising edge 5.57 °C) | stated |
 
-| Finding | Closure | Where |
+| Finding | Closure by design | Where |
 |---|---|---|
-| **F1** reverse trip / backfeed | No reverse detector any more. Every current into the cell passes the IC's charge FET and sense resistor: OCV ≤ 3.783 V for any source and any converter mode, including pre-bias and supply loss; charge-OC trip ≤ 16 ms above 1.32 A. Normal charge (≤ 192 mA) is 5.8× below the charge-OC minimum, so it cannot be mistaken for a fault. V12 says "bounded", not "removed". | §4, §5.1, §10 |
-| **F2** UV filter and excursion, PL24, permit tracing | The UV filter, PL24 and V_OK are retired. Firmware V_END keeps the true terminal ≥ 2.500 V; the IC's VDL (2.340–2.455 V) is the hardware backstop, never pre-empting firmware (+45 mV). The fault-path excursion is bounded (≤ 128 ms) and sent to Eaton (E-8). The permits are traced through every failure in §4.5. | §4.3, §4.5, §5.2 |
-| **F3** short containment, minimum loop R, timings | Available-current bound with zero cell ESR: 116 A < 200 A breaking. Found that at EOL the IC's own VDD can collapse below its 1.5 V minimum during a short: added a backup short trip (BST), so every case 0–25 °C is protected. The sub-trip energy is bounded and there is no retry. Faults ahead of the sense point are handled by construction rules. | §6 |
-| **F4** recharge, (a) at 15 °C, Option B, V15 without taper | R_ISET 1.91 k → 1.74 k; D ≤ 10 % until V15; V15 is declared from rest OCV or after a 180 s top-off, never from current taper. Every target passes at 15 and 25 °C rooms. Option B statement made. | §7 |
-| **F5** mechanical/UX acceptance, V11, V12 | Acceptance conditions carried into §8.6 for mechanical and UX; V11 is now max-based (0.25 mJ per enable); V12 says "bounded, not removed". | §8, §10 |
-| **F6** fallback figure | The "11 min" for 2 × HV1840 was on the legacy 0.251 W basis. On the active-touch basis it is ≈ 4.3 min (round 2), and it is not a qualified fallback. The fallback is a second LIC source under H-STORE-SRC. | §9 |
+| **1** charge and reverse envelope | Drawing shows the Kelvin **VINI**/VSS connection at R3. Charge bounded by state, from the real source limit (U90 I_OS max → ≤ 0.73 A into the cell), not from the charge-OC threshold. In the depleted state, where the IC does not monitor charge OC, a new **FW_CHG_OK** gate holds CO off. Reverse feed is **blocked in hardware** twice (TPS63802 MODE = GND, and U_P's reverse-current block). Peak terminal ≤ V_PRE max 3.921 V; OCV ≤ 3.785 V. The Eaton continuous/surge envelope is question E-9. | §4.1, §5.1 |
+| **2** cut-off and recovery | Sensing traced with either FET open (differential CELL+_S − CELL−_S). Timing: ≤ 210 ms to act, ≤ 0.40 mV of OCV in that time, rebound ignored (latched). 0 °C rows added. UV release and OC release are separated by IC state; guarded restart; a second fault latches "store service" (FW-OC2). | §4.3, §5.2 |
+| **3** BST coverage | **The BST is retired (DNP); the footprint stays.** U_P limits any fault downstream of it to 1.09–1.81 A within 5 µs. That keeps the IC's VDD ≥ 1.537 V (≥ 1.5 V) at 0 °C EOL, so the IC's own trip, or U_P's thermal shutdown, ends the fault. No custom comparator is in the path. L-D re-ruling requested. | §4.1, §6.1 |
+| **4** fuse coordination | Prospective current and clearing are now given separately for each path: downstream (port-limited; the fuse is not the clearing element), pack region (IC clears down to a 23 °C EOL cell; below that the fuse clears at ≥ 2.75 In in ≤ 120 s, with a stated containment bound), bypass (fuse ≥ 2.3 In, ≤ 120 s), and failed switch. FET pulse ≤ 32 A for ≤ 1.03 ms. | §6 |
+| **5** Must margin and B-E1 | "Full" = settled float (rest OCV rise ≤ 1.0 mV/min at the 60 s cadence, with the estimate ≥ 3.264 V). The float is raised to 3.37 V, giving +75 s. BT1 overlap is blocked in hardware by an OR gate on CHG_INH. B-E1 is scoped at the converter pin: VIN 2.35–3.19 V, POUT 0.611 W plus 1.585 W bursts. | §2, §4.6 |
+| **6** recharge cadence, BT1 empty | The model now uses the firmware's real cadence: one 2 s rest every 60 s, with declarations only at those instants. The 180 s top-off is removed. With **store priority**, BT1 empty and BT1 full give the same store sequence. FW-4 is tightened to **D ≤ 5 %**. | §7 |
+| **7** Option B | L-C recorded as an exception: 12.2 min (CO on, charged) vs **6.9 min** (CO off, no rise), pending TH2. | §7.4 |
+| **8** fallback IC | H-STORE-SRC now holds a **separate pre-freeze requirement**: a qualified fallback protection IC, distinct from the second LIC source. No tentative part is listed as qualified. | §9 |
 
-**Round-5 changes that move numbers:**
-1. **Discharge path** = R3 33 mΩ + CSD83325L pair + fuse (max, hot) + copper = **264 mΩ** at V_RES (round 4: 298–333 mΩ with the LM66100).
-2. **FW-5:** the BT1 recharge never overlaps a store discharge. ACT+H is no longer a Must state; this alone recovers the ≥ 60 s the ruling asked for.
-3. **V_RES 2.56 V, V_END 2.516 V set** (round 4: 2.68 V). The lower floor is allowed because the IC (VDL max 2.455 V) is the backstop, not a UV supervisor at 2.6 V.
-4. **R_ISET 1.74 kΩ** (154/172/192 mA); the V_BR loop limits it where the line cannot supply it.
-5. **Fuse 1.6 A** (was 3.15 A), so the band that a shorted FET1 leaves uncleared stays inside the cell's 4.25 A continuous rating.
+**Round-6 changes that move numbers:**
+1. **U_P (TPS22950) in the discharge path:** +RON (≈ 76 mΩ at 2.5 V, 45 °C). The path is now 344 mΩ at V_RES.
+2. **ADC tolerance 0.77 %** (two channels, differential) instead of 0.65 %.
+3. **The Must is scored from settled float:** float min − relaxation − settle gap (5.3 mV at the 15 °C EOL corner).
+4. **Float 3.35 → 3.37 V and V_PRE 3.76 → 3.78 V** (keeps BQ25173 headroom 0.268 V ≥ 0.255 V). At 3.35 V the Must corner would be +38 s ✗.
+5. **D ≤ 5 %** dark RX until full (round 5: 10 %), because the 60 s cadence adds up to a minute per declaration.
+6. **V_RES 2.57 V, V_END 2.519 V set** (round 5: 2.56 / 2.516), from the new ADC tolerance.
 
 ## 1. Load envelope
 
@@ -57,294 +69,398 @@ From `out.md` §1. The radar is on VBUCK and never on the store.
 | ACT at VBUCK (REST awake without the 2 % TX term + FW-TX1 radio 0.4427 + radar AWAKE share) | 1.0977 | [C] contract rev 9 |
 | LED at the 300 cd/m² store cap (78 mA), driver input | 0.639 | [C] (400 cd/m²: 0.852; 40 cd/m²: 0.085) |
 | **Store at the converter input, 1.232 W set point, η 0.85** | **0.7186** | [C]; 647 J per 15 min |
-| ACT+H (BT1 recharge 0.176 W overlapping; FW-5 failed) | 0.7518 | [C], information only |
+| ACT+H (BT1 recharge 0.176 W overlapping; interlock failed) | 0.7518 | [C], information only |
 
-**FW-5 (round 5).** The BT1 recharge never runs while the store discharges: it is gated by ¬DISCH in hardware and in firmware. If BT1 is NOT_READY when the screen wakes, the session runs line-only (dimmed, "Saving power") until BT1 is READY. A TX burst adds 1.146 W at the store for ≤ 10 ms.
+A TX burst adds 1.146 W at the store for ≤ 10 ms.
 
-## 2. Runtime at EOL
+## 2. Runtime at EOL (F5)
 
-EOL = C min × 0.7, ESR max × 2 [S ELX1491]. Cold factors are log-linear between Eaton's 25 °C and −25 °C rows [S; U in between]. Minutes run from the float minimum (less the relaxation allowance) to the earliest V_RES stop, measured on the burst-minimum terminal. Extract of `out.md` §3:
+EOL = C min × 0.7, ESR max × 2 [S ELX1491]. Cold factors are log-linear between Eaton's 25 °C and −25 °C rows [S; U in between]. Minutes run from **float min − relaxation − settle gap** to the earliest V_RES stop, measured on the burst-minimum terminal. The path is R3 + FET pair + U_P RON + fuse (max, hot) + copper. Extract of `out.md` §3:
 
 | Float | Room °C | C F | ESR Ω | **min, no rise** | margin | reserve s (40 cd/m²) | +2 K | 400 cd/m² | η 0.80 | breakeven η | ACT+H |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| **3.35 V** | 25 | 476 | 0.140 | **19.8** ✓ | +290 s | 185 | 19.8 | 14.2 | 18.4 | 0.675 | 18.9 |
-| **3.35 V** | **15** | 428 | 0.222 | **16.2** ✓ | **+75 s** | 166 | 17.0 | 11.4 | 15.0 | 0.799 | 15.4 |
-| **3.35 V** | 5 | 381 | 0.352 | **12.2** (Should ✓) | +135 s vs 600 | 148 | 13.1 | 8.3 | 11.2 | 0.976 | 11.6 |
-| 3.35 V | 0 (info) | 357 | 0.443 | 10.1 | | 138 | 11.0 | 6.6 | 9.1 | 1.000 | 9.5 |
-| 3.30 V | 15 | 428 | 0.222 | 14.7 ✗ | −18 s | 166 | 15.4 | 10.3 | 13.6 | 0.863 | 13.9 |
-| 3.40 V | 15 | 428 | 0.222 | 17.8 ✓ | +170 s | 166 | 18.6 | 12.6 | 16.5 | 0.744 | 16.9 |
+| **3.37 V** | 25 | 476 | 0.140 | **19.8** ✓ | +291 s | 200 | 19.8 | 14.2 | 18.5 | 0.675 | 18.9 |
+| **3.37 V** | **15** | 428 | 0.222 | **16.2** ✓ | **+75 s** | 180 | 17.0 | 11.4 | 15.0 | 0.800 | 15.4 |
+| **3.37 V** | 5 | 381 | 0.352 | **12.2** (CO on) | +134 s vs 600 | 160 | 13.1 | 8.2 | 11.1 | 0.976 | 11.6 |
+| 3.37 V | 0 (info) | 357 | 0.443 | 10.0 | | 150 | 10.9 | 6.5 | 9.0 | 1.000 | 9.4 |
+| 3.35 V (round 5) | 15 | 428 | 0.222 | 15.6 ✗ | +38 s | 180 | 16.4 | 10.9 | 14.4 | 0.824 | 14.8 |
+| 3.40 V | 15 | 428 | 0.222 | 17.2 ✓ | +132 s | 180 | 18.0 | 12.1 | 15.9 | 0.766 | 16.3 |
 
-- **Margin by design.** The +75 s at the Must corner uses no rise credit, no BT1 overlap and the worst-case η 0.85 bound. The ruling's alternative (a 3.40 V float, +170 s) is kept in reserve pending Eaton E-1; it is not needed.
-- **Declared full.** A fast-reading unit can declare V15 at a true OCV of 3.252 V. From there the Must corner would give 14.7 min (−15 s), so firmware keeps charging for 180 s after the estimate first reaches 3.252 V. With the minimum guaranteed current (96–112 mA) that brings the OCV to ≥ 3.285 V and the runtime to **15.8 min (+46 s)** at the 15 °C room, 19.3 min at 25 °C (`out.md` §3).
-- **Cold-inhibited discharge.** While the NTC holds the charge FET off (cell ≤ 5.57 °C), discharge runs through its body diode (0.8 V [E]): 7.0 min at a 5 °C cell and 5.2 min at 0 °C. This happens only in a 0 °C room, or in a 5 °C room with no self-heating. The 10 min Should assumes the charge FET is on; at a steady 5 °C cell with no rise it is not met in that state. This is question **L-C** (§11).
-- **Self-heating checks.** Cell maximum = 25 °C room + 12 K = 37 °C: +11.5 K to the NTC hot edge minimum (48.53 °C), +33 K to Eaton's 70 °C. The IC's accuracy table covers −20…+60 °C.
+### 2.1 Settled float = "full" (ruling F5)
+
+Firmware pauses charge for 2 s every 60 s (/CE high) and reads the rest OCV. It declares "15 min restored" only at a rest instant where **both** hold:
+- est = reading/(1 + 0.77 %) − RELAX ≥ **V_DECL_FULL 3.264 V**; and
+- the rest OCV rose **≤ 1.0 mV** since the previous rest (read resolution ±0.5 mV [E]).
+
+**Why that implies CV.** A rise ≤ 1.0 mV in 58 s of charge needs a current below I_settle = (1.0 + 0.5) mV × C / 58 s (+ the path term). At the 15 °C EOL corner I_settle = 11.1 mA. The guaranteed dark charge current is ≥ 88 mA even with BT1 charging and RX at 30 %. So a settled reading can only happen in the BQ25173's CV taper, where OCV ≥ float min − settle gap [C].
+
+| Room °C | Life | settle gap mV | I_settle mA | guaranteed I mA | CV implied | settled OCV V | Must min | margin | from V_DECL_FULL only (info) |
+|---|---|---|---|---|---|---|---|---|---|
+| 15 | EOL | 5.3 | 11.1 | 88 | yes | 3.314 | 16.2 | **+75 s** | 14.7 (−20 s) |
+| 15 | new-max | 8.7 | 23.7 | 88 | yes | 3.311 | 39.2 | +1454 s | 14.7 |
+| 25 | EOL | 4.9 | 12.3 | 88 | yes | 3.315 | 19.8 | +291 s | 18.1 (+183 s) |
+| 25 | new-max | 8.6 | 26.4 | 88 | yes | 3.311 | 45.5 | +1833 s | 18.1 |
+
+The last column shows why the settled rule is needed: a declaration on the voltage threshold alone gives −20 s at the Must corner. There is no top-off timer (round 5's 180 s top-off is removed, which answers review finding 6's point about elapsed time against delivered charge). "15 min restored" (UX) and "full" (Must-ready) are now one and the same state.
+
+### 2.2 B-E1 scope (F5)
+
+At the Must corner (15 °C, EOL) the TPS63802 sees:
+- **VIN at the pin:** 3.193 V at the start, falling to **2.594 V** at the V_RES stop; **burst minimum 2.347 V**.
+- **Input:** 0.719 W constant, current 0.225–0.277 A, plus 0.442 A bursts.
+- **Output:** 0.611 W at η 0.85, VOUT 3.00 V. This is the V_BR side, i.e. the LED at 300 cd/m² (0.639 W) less the throttled line branch.
+
+**B-E1 (release-blocking):** measure η ≥ 0.85 at VIN 2.35–3.19 V, VOUT 3.00 V, POUT 0.611 W steady, and with 10 ms bursts to 1.585 W POUT (TX). Repeat at the reserve load (40 cd/m²). The datasheet efficiency curve (Fig 10-9) is typical only.
+
+### 2.3 Self-heating checks
+
+Cell maximum = 25 °C room + 12 K = 37 °C. That leaves +11.5 K to the NTC hot-edge minimum (48.53 °C) and +33 K to Eaton's 70 °C. The IC's accuracy table covers −20…+60 °C.
 
 ## 3. Life (hold H-STORE-LIFE)
 
-Unchanged from round 4 (`out.md` §4). Eaton publishes only the 1000 h endpoint (3.8 V, 70 °C, ΔC ≤ 30 %, ESR ≤ 200 %) [S ELX1491]. The extrapolation (×2 per 10 °C; ×2 per k volts below 3.8 V) is a sensitivity, not an assurance. At 3.35 V and a 29 °C cell (25 °C room + 4 K): **7.5 y** central, 4.6 y weak-voltage, 2.0 y floor (no voltage benefit). Closing the hold needs Eaton data (E-1) or an accelerated test, and TH2 for the rise.
+`out.md` §4. Eaton publishes only the 1000 h endpoint (3.8 V, 70 °C, ΔC ≤ 30 %, ESR ≤ 200 %) [S ELX1491]. The extrapolation (×2 per 10 °C; ×2 per k volts below 3.8 V) is a sensitivity, not an assurance.
 
-## 4. Protection design (F1, F2; lead ruling: IC + FET pair)
+At a 29 °C cell (25 °C room + 4 K):
+
+| Case | 3.35 V (round 5) | **3.37 V (this round)** | 3.40 V |
+|---|---|---|---|
+| Central | 7.5 y | **7.0 y** | 6.3 y |
+| Weak voltage benefit | 4.6 y | 4.4 y | 4.2 y |
+| Floor (no voltage benefit) | 2.0 y | 2.0 y | 2.0 y |
+
+The +20 mV costs ≈ 0.5 y central. Closing the hold needs Eaton data (E-1, now asked at 3.37 V) or an accelerated test, and TH2 for the rise.
+
+## 4. Protection design (F1–F4)
 
 ### 4.1 Block diagram
 
 ```
- V_BR ──[TPS61023 boost, EN = firmware ∧ ¬DISCH]── V_PRE 3.659–3.901 V
-                                                      │
-                                  [BQ25173 linear CC/CV, ISET 1.74 kΩ (154/172/192 mA), float 3.310–3.390 V;
-                                   /CE: 100 kΩ pull-up to V_BR (off by default) + firmware GPIO; V_BR loop limits I_CHG]
-                                                      │
- V_BR ◄──[TPS63802 buck-boost, VIN 1.3–5.5 V, EN = firmware DISCH]──┐
-                                                      │             │
-                                                   CELL+ (fused) ───┴── firmware ADC (Kelvin, ≥ 100 kΩ at the pad)
-                                                      │
-                                       F1 Schurter UMT 250 T 1.6 A (3403.0168.xx), on the cell + pad
-                                                      │
-                                          ┌───── HSH1840-3R8857-R ─────┐   NTC (B57861S0103F040) on the can, V-0 gap pad
-                                          │ cell+ (unfused, ≤ 5 mm)     │
-                                          │ cell−                       │
-                                          └──────────┬──────────────────┘
-                                                     │  VSS (Kelvin)
-      S-82A1ABT-I6T1U: VDD ← R1 1 kΩ / C1 1 µF from cell+ ; VSS = cell− ; VM ← R2 470 Ω from EB−
-                                                     │
-                                        R3 33 mΩ 1 % (WSL2512R0330FEA)   (cell−/R3/VSS island, §4.6)
-                                                     │
-                       FET1 (DO) ── CSD83325L common-drain pair ── FET2 (CO)
-                        ▲ gate: IC DO via R_DO 2.2 kΩ                 ▲ gate: IC CO via R_G 100 kΩ
-                        │ Q_K (DMN2041L-7) pulls to VSS on BST        │ Q_OV pulls to EB− when NTC out of window
-                        │                                             │   or 3V3 missing while V_BR is up
-                 BST: TLV7031 (VCC from cell+ via D_B RB751S40,       NTC window B: TLV7042 (cold 4.3 °C nom,
-                 10 µF C_B; IN+ = VM via 10 kΩ/1 nF;                  edges 3.01–5.57 °C; hot 50.2 °C nom)
-                 IN− = k·V_B, 10 MΩ/750 kΩ)                            → Q_INV → BLOCK → Q_OV
-                                                     │
-                                                 EB− = board GND
+ V_BR ──[TPS61023 pre-boost, EN = firmware ∧ ¬DISCH]── V_PRE 3.678–3.921 V
+                                                        │
+                       [BQ25173 linear CC/CV, ISET 1.74 kΩ (154/172/192 mA), VREG 3.330–3.411 V;
+                        /CE: 100 kΩ pull-up to V_BR (off by default) + firmware GPIO]
+                                                        │ OUT
+                                                        ▼
+  cell+ ──F1 Schurter UMT 250 T 1.6 A──────────────── PACK+ ──── U_P TPS22950CDDCR ──── TPS63802 VIN ── V_BR
+    │ (≤ 5 mm, on the + pad)                            │          ON = DISCH (GPIO, 100 kΩ pull-down)   (MODE = GND: PFM,
+    │                                                   │          RILIM 825 Ω 1 % → ILIM 1.09–1.81 A     no reverse inductor current)
+    ├─ CELL+_S Kelvin (pre-fuse, ≥ 100 kΩ at the pad)   │          FLT → 74HC165 spare bit
+    │                                                   │          reverse-current block (VOUT > VIN + 44 mV, 3 µs)
+ HSH1840-3R8857-R            NTC B57861S0103F040 on the can (V-0 gap pad)
+    │
+  cell− ─┬─ CELL−_S Kelvin (new ADC CH11)
+         │
+   S-82A1ABT-I6T1U: VDD ← R1 1 kΩ / C1 1 µF from cell+ ; VSS Kelvin at R3 (cell side) ;
+                    VINI Kelvin at R3 (FET side) ; VM ← R2 470 Ω from EB−
+         │
+   R3 33 mΩ 1 % (WSL2512R0330FEA)          ← cell−/R3 island (C-3)
+         │
+   FET1 (DO) ── CSD83325L common-drain pair ── FET2 (CO)
+     ▲ gate: IC DO direct (no R_DO, no Q_K)       ▲ gate: IC CO via R_G 100 kΩ
+     │ [BST footprint, DNP]                       │ Q_OV pulls the gate to EB− when NOT (NTC_OK ∧ FW_CHG_OK)
+         │                                          NTC window B: TLV7042 → NTC_OK (open-drain)
+         │                                          FW_CHG_OK: open-drain GPIO, pull-down = blocked
+       EB− = board GND
 ```
 
-Gate pull-downs: 10 MΩ gate–source on each FET [E], so a dead IC leaves both FETs off (store disconnected, safe direction). They add ≤ 0.7 µA from the cell while the FETs are on; that is not in the model's 11.0 µA and is < 1 % of the 70 µA cell-leakage bound used for storage.
+The gate pull-downs (10 MΩ gate–source on each FET [E]) mean a dead IC leaves both FETs off: the store is disconnected, which is the safe direction.
+
+**What changed from round 5.** U_P is added. The BST (TLV7031, D_B, C_B, Q_K) and R_DO are now DNP, so DO drives FET1 exactly as in ABLIC's connection example. CELL+_S moves ahead of the fuse and CELL−_S is new. FW_CHG_OK is ANDed into the CO override.
 
 ### 4.2 Parts and thresholds
 
-S-82A1ABT-I6T1U [S ABLIC S-82A1A Rev.2.4_00 Tables 2, 4, 6 (−20…+60 °C, design-guaranteed), 13; product row confirmed: VCU 3.750, VCL 3.600, VDL 2.400, VDU 2.600, VDIOV1 0.040, VSHORT 0.060, VCIOV −0.040 V]. Currents = threshold / R3 (R3 33 mΩ ±1.3 % with TCR). From `out.md` §2:
+S-82A1ABT-I6T1U [S ABLIC S-82A1A Rev.2.4_00 Tables 2, 4, 6 (−20…+60 °C, design-guaranteed), 13]. Currents = threshold / R3 (33 mΩ ±1.3 % with TCR). From `out.md` §2:
 
 | Item | Nominal | Range | Requirement | Result |
 |---|---|---|---|---|
-| Float (BQ25173 VREG) | 3.350 V | 3.310–3.390 V | < VCL min | OK (+145 mV to VCL min, +325 mV to VCU min) |
-| VCU overcharge detect (CO off after 0.55–2.0 s) | 3.750 V | 3.715–3.777 V | < 3.8 V rated | OK (23 mV) |
+| Float (BQ25173 VREG) | **3.370 V** | 3.330–3.411 V | < VCL min | OK (+124 mV to VCL min, +304 mV to VCU min) |
+| VCU overcharge detect (CO off after tCU 0.55–2.0 s) | 3.750 V | 3.715–3.777 V | < 3.8 V rated | OK (23 mV) |
 | VCL overcharge release | 3.600 V | 3.535–3.657 V | > float max | OK |
-| VDL overdischarge detect (DO off after 35–128 ms, then power-down) | 2.400 V | 2.340–2.455 V | ≥ 2.2 V; < firmware V_END true minimum 2.500 V | OK (+140 / +45 mV) |
+| VDL overdischarge detect (DO off after tDL 35–128 ms, then power-down) | 2.400 V | 2.340–2.455 V | ≥ 2.2 V; < firmware V_END true minimum 2.500 V | OK (+140 / +45 mV) |
 | VDU release without a charger | 2.600 V | 2.490–2.705 V | with a charger (VM ≤ 0) it releases at VDL | info |
 | Discharge OC VDIOV1 (35–128 ms) | 40 mV | 1.107–1.320 A | > normal maximum 0.901 A | OK (+23 %) |
 | Load short VSHORT (154–560 µs) | 60 mV | 1.197–2.456 A | — | §6 |
-| Charge OC VCIOV (4.4–16 ms) | −40 mV | 1.107–1.320 A | > charger max 192 mA | OK (×5.8) |
+| Charge OC VCIOV (4.4–16 ms) | −40 mV | 1.107–1.320 A | > charger max 192 mA | OK (×5.8); not active in overdischarge [S] |
 | 0 V charge inhibit | — | 0.7–1.7 V | hardware refuses charge below it | info |
 | CSD83325L VGS(th) | 1.0 V | 0.7–1.4 V | ≤ VDL | OK |
 
-The datasheet's delay times can be changed by ABLIC within Table 5's range; the standard ones are used.
+**U_P, TPS22950CDDCR** [S TI TPS22950 datasheet]: VIN 1.6–5.7 V; current limit set by RILIM. ILIM = 1.18 × RILIM(kΩ)^−1.072 A (eq. 1) = **1.45 A nominal at 825 Ω**; band **1.09–1.81 A** using ±25 % (taken from the 1.15 kΩ table row and applied at 825 Ω) [C/E; TI-4]. Limit response tLIM ≈ 5 µs; thermal shutdown 170 °C with 20 K hysteresis, auto-retry; FLT open-drain; reverse-current block at VOUT > VIN + 44 mV within 3 µs; RON ≈ 76 mΩ at 2.5 V and 45 °C (interpolated); IQ 60 µA on, ISD 0.4 µA off (25 °C).
 
-**Deviations from ABLIC's connection example** (ABLIC notes that other circuits are unconfirmed): R_DO 2.2 kΩ in series with DO, so that Q_K can override the gate; and the NTC's Q_OV on the CO gate behind R_G 100 kΩ. Both are question **A-1** to ABLIC. R1 and C1 are at the datasheet maxima (R1 270 Ω–1 kΩ, C1 0.068–1 µF) to give the longest VDD hold-up in a short (§6).
+**Why 825 Ω.** The limit must sit above the normal maximum (0.901 A, +21 % at ILIM min). It must also be low enough that, at 0 °C EOL with the cell at VDL min, ILIM max × ESR does not pull the IC's VDD below 1.5 V. At 825 Ω that gives 1.537 V ✓; at 610 Ω (2.46 A max) it would be 1.25 V ✗.
 
-### 4.3 Firmware levels (F2)
+### 4.3 Firmware levels and sensing (F2)
 
-- **V_END** (end of the degraded reserve): set 2.516 V on the burst-minimum ADC reading → true terminal **≥ 2.500 V including TX bursts**, ≤ 2.533 V. Below V_END firmware disables the TPS63802 (EN) and the UI runs line-only. In normal service the cell never goes below the 2.5 V rated working voltage, and the IC never pre-empts firmware.
-- **V_RES** (end of the counted session): set **2.56 V**, the lowest 10 mV step whose reserve to the latest V_END stop is ≥ 60 s and ≥ 0.779 J at 40 cd/m², EOL, cells 25/15/5 °C with no rise.
-- **ADC budget** ±0.65 % (round 4, unchanged).
-- **FW-LOW:** below 2.2 V OCV firmware refuses charge (/CE high) and shows the store-service message ("Backup power cell needs service · Heating and cooling still work"), pending Eaton E-7b.
-- **FW-OC2:** after an unexplained discharge (OCV falling by > 20 mV/h with DISCH off) firmware refuses charge and flags store service.
-- **FW-NTC:** firmware reads the NTC by ADC and holds /CE high outside window B. This is a second, independent cold/hot block behind the hardware one.
-- Hysteresis needs no hardware: the IC's VDL→VDU and VCU→VCL gaps are its own; firmware declarations are one-way (V5, V15), with re-entry only on a new session.
+- **Sensing.** There are two ADS7953 channels, each through an offset divider referenced to REF3125, so −4…+1 V relative to GND is in range:
+  - **CELL+_S** is a Kelvin tap at the cell + tab, ahead of the fuse;
+  - **CELL−_S** is a Kelvin tap at the cell − tab, on the new **CH11**.
+  
+  Cell voltage = the difference, which is correct with DO or CO open (cell− floats relative to GND when DO is open). ADC tolerance ±0.77 %. CELL−_S on its own shows the IC state (table below).
+- **Timing.** Sampling ≥ 1 kHz with a min-hold per 200 ms window. Firmware acts (U_P OFF, DISCH low) ≤ 210 ms after a crossing. The OCV falls ≤ 0.40 mV in that time (I max, C EOL). The rebound after the load stops is ≤ I × ESR (≤ 0.40 V at 0 °C EOL) and is ignored: the cut-off state latches, and restart needs V5 declared.
+- **V_END** (end of the degraded reserve): set **2.519 V** on the burst-minimum reading → true terminal **≥ 2.500 V including TX bursts**, ≤ 2.539 V. The IC (VDL max 2.455 V) never pre-empts firmware: margin 45 mV.
+- **V_RES** (end of the counted session): set **2.57 V**. This is the lowest 10 mV step whose reserve to the latest V_END stop is ≥ 60 s and ≥ 0.779 J at 40 cd/m², EOL, with cells at 25/15/5 °C and no rise.
+- **FW-LOW:** below 2.2 V OCV, firmware refuses charge (/CE high, FW_CHG_OK low) and shows the store-service message, pending Eaton E-7b.
+- **FW-NTC:** firmware reads the NTC and holds /CE high outside window B. This is a second cold/hot block behind the hardware one.
 
-### 4.4 Retired parts (lead ruling)
+| IC state | DO / CO | CELL−_S wrt GND | Firmware reads it as | Release |
+|---|---|---|---|---|
+| Normal | on / on | 0 to −84 mV | normal | — |
+| Overcharge (VCU) | on / off | +V_F (FET2 body) when discharging, else ≈ 0 | overcharge: /CE high, FW_CHG_OK low | VCL, or discharge |
+| Discharge OC (VDIOV1 / VSHORT) | off / on | between −V_cell and 0 (load vs RVMS) | OC: U_P OFF at once | load removed: VM ≤ VRIOV (0.77–0.83 × VDD) |
+| Overdischarge (VDL, power-down) | off / on | ≈ −V_cell (VM pulled to VDD) | UV: U_P OFF, latched | charger connected (VM < 0) at ≥ VDL |
+| Overdischarge + charging | off / on | ≈ −0.8 V (FET1 body diode) | UV-charging | VDL |
 
-Retired from round 4: INA186A3 and its three comparator channels (OC fast, OC slow, reverse); REF35250; LM66100; DMP1022UFDF pairs Q_CI and Q_DA/Q_DB; TPS3840 UV1, UV2, OV1, OV2, PL24 and V_OK; SN74LVC1G74 latch; TPS22918; the UV RC filter. Their rows stay in the sourcing table (§9) as history; they are not in the design. The TLV7042 stays (now used only for the NTC window). TPS61023 and BQ25173 stay as the charger chain.
+**Guarded restart (separated by state, as the review asked).**
+- **After OC:** firmware turns U_P OFF. The remaining pack load is ≤ 3.8 µA × (RVMS max + R2) = 78 mV < 0.77 × VDD, so the IC releases [C]. U_P stays OFF until a rest reading confirms the cell and V5 is declared.
+- **After UV:** the IC releases only with the charger running (VM < 0) and the cell at ≥ VDL. Firmware enables the charger only with FW_CHG_OK high and the cell ≥ 2.2 V. U_P stays OFF until V5.
+- **FW-OC2:** a second OC, FLT or unexplained-discharge event (OCV falling > 20 mV/h with U_P OFF) within one charge cycle latches "store service" in NVS: U_P OFF, FW_CHG_OK low, /CE high. A persistent fault therefore gets no recharge and no retry. This holds whether the fault first ended in OC or in UV with a charger attached, because the recharge permit is FW_CHG_OK, which hardware holds low unless firmware raises it.
 
-### 4.5 Permit tracing (F2)
+### 4.4 Retired and DNP parts
 
-**Charge permit.** Charge flows only if all of: V_BR up (every charge source is the TPS61023, which runs from V_BR); TPS61023 EN (firmware, ¬DISCH); BQ25173 /CE low (firmware; the pull-up to V_BR means "off" by default); IC CO high (VCL/VCU, charge OC, 0 V inhibit); Q_OV off (NTC in window B and 3V3 up). Two of these are hardware-only (IC CO, Q_OV) and one of them is cell-powered (IC CO).
+- **DNP, footprint kept:** BST (TLV7031, D_B RB751S40, C_B, Q_K DMN2041L-7) and R_DO. Populating them would need the L-D ruling, plus the round-5 F3 coverage proof (sense-path delay with tPLH, gate drive, self-latch).
+- **Retired earlier (history only):** INA186A3, REF35250, LM66100, DMP1022UFDF pairs, TPS3840 supervisors, SN74LVC1G74, TPS22918, the UV RC filter.
 
-**Discharge permit.** The cell supplies the TPS63802 only if IC DO is high (VDL, discharge OC, short), Q_K is off (BST) and firmware enables the converter (V_END).
+### 4.5 Construction rules (layout) [E]
+
+- **C-1:** fuse on the cell + pad, with ≤ 5 mm of copper between the cell lead and the fuse.
+- **C-2:** no other net within 1 mm of the unfused cell+ copper, on either face, and no vias in it. The only tap is CELL+_S, ≥ 100 kΩ at the pad.
+- **C-3:** cell−, R3 and FET1 source form one island ≤ 10 × 10 mm, with a 1 mm keepout from PACK+ on every layer. VSS and VINI are Kelvin at R3.
+- **C-4:** cell leads clinched and soldered; no test points on unfused copper. TP_CELL+ (fused) and TP_CELL− (behind R3) go through 1 kΩ.
+- **C-5:** conformal coat on the island [E].
+- **C-6 (new):** only elements with ≥ 1 kΩ in series may bridge PACK+ to the cell−/R3 island. ≥ 0.5 mm spacing and a solder-mask dam between them. Every capacitor on PACK+ is a **series pair** (so a cracked ceramic fails open, not short); the PACK+ net is kept minimal.
+- **C-7 (new):** the post-fuse tab-to-tab strip under the cell is ≥ 2 mm wide, with Kapton between the cell can and the board.
+
+### 4.6 Permit tracing and the BT1 interlock (F1, F5)
+
+**Charge permit.** Charge flows only if **all** of these hold:
+- V_BR is up;
+- TPS61023 EN is high (firmware ∧ ¬DISCH);
+- BQ25173 /CE is low (firmware; the pull-up makes "off" the default);
+- IC CO is high (VCU/VCL, charge OC, 0 V inhibit);
+- Q_OV is off, i.e. **NTC_OK ∧ FW_CHG_OK** (both open-drain, wired-AND; reset or high-Z = blocked).
+
+Two of these are hardware-only (IC CO and NTC_OK). One is cell-powered (IC CO).
+
+**Discharge permit.** The cell supplies the TPS63802 only if IC DO is high **and** U_P is ON (DISCH, pull-down = off). U_P's current limit and reverse block work whatever firmware does.
+
+**BT1 interlock (new; F5).** BT1 is charged by U2 TPS61094, whose charge is inhibited by **CHG_INH** (pull-up = inhibit, energy-buffer §7.3) [S]. Round 6 drives CHG_INH from **SN74LVC1G32 (OR): CHG_INH = FW_CHG_INH ∨ DISCH**.
+- While U_P is enabled, BT1 cannot charge, regardless of firmware.
+- At reset, FW_CHG_INH is pulled up (inhibit) and DISCH is pulled down (U_P off).
+- With 3V3 lost there is no DISCH, so there is no store discharge to overlap.
+- The firmware rule FW-5 stays as a second layer.
+- [U]: SN74LVC1G32 stock was not scraped this round; it is a jellybean logic part. The added 3V3 load is µW-level.
 
 | Condition | Charge | Discharge | Basis |
 |---|---|---|---|
-| Power-up, firmware not running | off (/CE pulled up to V_BR; TPS61023 EN low) | TPS63802 EN low until firmware | design |
-| 3V3 lost, V_BR up | off (Q_OV blocks FET2; /CE pulled up) | TPS63802 EN default low | design |
+| Power-up, firmware not running | off (/CE pull-up; TPS61023 EN low; FW_CHG_OK low) | U_P OFF (pull-down) | design |
+| 3V3 lost, V_BR up | off (Q_OV on: NTC_OK and FW_CHG_OK both low) | U_P OFF | design |
 | V_BR lost | no source | firmware, if alive on BT1 | design |
-| Firmware hung with /CE low | IC CO and NTC still block; charge stops at CV float or VCU | IC VDL stops it; TPS63802 stays on until VDL | §5.2 |
-| IC dead / VDD open | both FETs off via 10 MΩ pull-downs: store lost, safe | off | design |
-| FET2 shorted | IC charge OV/OC protection lost; BQ25173 CV and firmware remain; cold block falls back to FW-NTC on /CE | unaffected | FMEA |
-| FET1 shorted | unaffected | IC VDL/OC/short lost; firmware V_END, BST (also on FET1, lost), fuse | §6.4 |
+| Firmware hung, /CE low | IC CO and NTC still block; charge stops at CV float or VCU | U_P limit; IC VDL stops it | §5 |
+| IC dead / VDD open | both FETs off (pull-downs): store lost, safe | off | design |
+| FET2 shorted | IC charge OV/OC lost; BQ25173 CV, /CE and TPS61023 EN remain; V_PRE max 3.921 V < 4.35 V surge | unaffected | §6.4 |
+| FET1 shorted | unaffected | U_P limit + TSD/FLT; firmware V_END; fuse | §6.4 |
+| U_P shorted (no limit) | unaffected | IC VDIOV1 / VSHORT, as round 5 | §6.4 |
+| U_P open / stuck off | unaffected | store lost (safe); FLT/firmware reports | design |
 | NTC open or shorted | out of window → blocked | unaffected | window comparator |
-| BST stuck high | — | FET1 held off: store lost, safe | design |
-| BST dead | — | IC primary remains; coverage lost only at EOL low-cell shorts | B-S1 |
 | Cell < 0.7–1.7 V | IC refuses (0 V inhibit); FW-LOW refuses below 2.2 V | — | [S] |
 
-**Low-cell restart.** Overdischarge state: DO off and the IC in power-down. With the charger on, VM goes ≤ 0 and the IC charges through FET1's body diode until VDL, then turns DO on. Headroom: V_PRE min − (VDL max + 0.8 V) = 0.404 V ≥ the BQ25173 dropout of 0.278 V; body-diode dissipation ≤ 153 mW. Between 2.2 V and VDL the restart needs no firmware action beyond /CE. Below 2.2 V firmware refuses (FW-LOW).
+**Low-cell restart.** In the overdischarge state DO is off and the IC is in power-down. With the charger on, VM goes ≤ 0 and the cell charges through FET1's body diode until VDL; then DO turns on. Headroom: V_PRE min − (VDL max + 0.8 V) = **0.423 V** ≥ the BQ25173 dropout of 0.278 V. Body-diode dissipation is ≤ 153 mW normally and ≤ 0.59 W in a charger fault.
 
-### 4.6 Construction rules (layout) [E]
+## 5. Charge-side envelope and discharge excursion
 
-Shorts between the fused cell+ net and the cell−/R3 island do not pass R3, so the IC cannot see them. Only the fuse and the layout protect against them. Available current with the Eaton ESR minimum [E]: 3.777 V / 35 mΩ ≈ 108 A < 200 A breaking [C on E; E-5].
-- **C-1:** fuse on the cell + pad, with ≤ 5 mm of copper between the cell lead and the fuse.
-- **C-2:** no other net within 1 mm of the unfused cell+ copper, on either face, and no vias in it. The ADC and BST taps on cell+ start with ≥ 100 kΩ (ADC) or the D_B diode, placed at the pad.
-- **C-3:** the cell−, R3 and FET1 source form one island ≤ 10 × 10 mm. The fused cell+ net does not run beside it; there is a 1 mm keepout between the two on every layer. The IC VSS and VM sense lines are Kelvin at R3.
-- **C-4:** cell leads are clinched and soldered (no sockets); no test points on unfused copper. Test points TP_CELL+ (fused) and TP_CELL− (behind R3) go through 1 kΩ.
-- **C-5:** conformal coat on the island [E]; bench B-F2 checks the hard-short case.
+### 5.1 Charge side by state (F1)
 
-### 4.7 FMEA (failure → mitigation)
+**Source bound.** Every charge source runs from V_BR, which is fed only by U90 TPS2553 from VBUCK (I_OS ≤ 0.459 A). BT1 is on V_SYS and cannot feed V_BR [S energy-buffer §2.1]. So any current into the cell is ≤ VBUCK max × I_OS max / 2.2 V = **0.73 A** (an η = 1 bound). That is below the charge-OC minimum of 1.107 A, so **a charger fault is stopped by VCU, not by the charge-OC trip**, in every state. The review's objection to using 1.320 A as the bound no longer applies.
 
-| # | Element / failure | Effect | Mitigation | Residual / detection |
-|---|---|---|---|---|
-| 1 | Charger CV high, BQ25173 pass short, or converter reverse-feeds | cell over-voltage | IC VCU → CO off ≤ 2.0 s; OCV ≤ 3.783 V; charge OC ≤ 16 ms | double fault (+ FET2 short): V_PRE max 3.901 V < 4.35 V surge [S] |
-| 2 | Charging cold or hot | plating / damage | NTC window B → Q_OV on FET2; FW-NTC on /CE | E-3 sets the window (freeze-blocking) |
-| 3 | Firmware fails to stop discharge | deep discharge | IC VDL backstop (35–128 ms) | excursion below 2.2 V ≤ 128 ms, E-8 |
-| 4 | Load fault 1.1–1.3 A | heat | IC discharge OC ≤ 128 ms, no retry | — |
-| 5 | Sub-trip load fault < 1.107 A | ≤ 4.48 W, ≤ 3069 J | IC VDL ends it in ≥ 14 min; no retry; FW-OC2 | one discharge, §6.5 |
-| 6 | Board short, IC alive | high current | IC short trip ≤ 560 µs | — |
-| 7 | Board short, IC VDD collapsed (EOL, low cell) | IC cannot act | BST ≤ 30 µs [E] | B-S1; A-1 |
-| 8 | FET1 shorted + load fault | uncontrolled discharge | fuse ≥ 3.2 A ≤ 120 s | 1.6–3.2 A uncleared but inside the 4.25 A cell rating; cell drains (E-8) |
-| 9 | Short ahead of R3 (cell+ to the cell− island) | IC blind | construction C-1…C-5; fuse 200 A breaking | ≈ 108 A with ESR min [E] |
-| 10 | Short on unfused cell+ | cell-limited | construction C-1, C-2, C-4 | cell's own rating (E-5) |
-| 11 | FET pulse above ISM 52 A | FET fails short (→ #8) or open (store lost) | the fuse covers the short case | TI-2 |
-| 12 | NTC detached | reads the board, not the can | V-0 gap pad, B-N1 | lag ≤ 2 K allowance |
-| 13 | Long storage unpowered | deep discharge | IC disconnects at VDL; board 3.9 µA after the trip | §7.5; ship at 3.0 V, E-2 |
+**Interrupted pulses.** Once the OCV is above VCU, the terminal is above it between pulses too, so tCU keeps running. OCV bound = VCU max + R1·I_OPE + I × tCU max / C(EOL) = **3.785 V**. Peak terminal ≤ V_PRE max **3.921 V** (no source exceeds it), < 4.35 V surge [S ELX1491].
 
-## 5. Charge side and discharge excursion
+| State | Path | Current bound | Duration / charge | OCV bound | Peak terminal | Independent stops |
+|---|---|---|---|---|---|---|
+| Normal (CO, DO on) | BQ25173 CC/CV | 0.192 A | to float | 3.411 V | 3.411 V | BQ25173 CV; IC VCU; firmware /CE |
+| Charger fault (pass short / ISET open), CO on | V_PRE → cell | 0.73 A | ≤ tCU max 2 s above VCU | 3.785 V | 3.921 V | IC VCU (CO off); Q_OV (NTC_OK ∧ FW_CHG_OK) |
+| Depleted (IC in OD, DO off; **charge OC not monitored** [S]) | FET1 body diode | 0.192 A normal / 0.73 A fault | until VDL release; body diode ≤ 153 mW / ≤ 0.59 W [E; TI-2] | VDL max 2.455 V, then as above | 3.921 V | **FW_CHG_OK low** (cell < 2.2 V, or OD with no charge rise) holds CO off; NTC |
+| Reverse feed (TPS63802 back from V_BR) | VOUT → U_P | 0 in PFM (MODE = GND [S SLVSEU9D]) | U_P reverse block: off in 3 µs at VOUT > VIN + 44 mV; ≤ 2.7 µC per event | unchanged | V_BR max 3.066 V | MODE strap (hard); U_P RCB (hard); IC VCU |
+| Power loss (V_BR decays) | V_BR caps | 65 µF × ≤ 1 V | ≤ 65 µC → 0.14 µV | unchanged | — | none needed |
+| Cold/hot (any state) | CO held off | 0 | — | — | — | NTC window B (hardwired); FW_CHG_OK |
 
-### 5.1 Backfeed bound (F1)
+**Rev 10 residual (V12):** backfeed is **blocked in hardware** (two independent elements); the IC's VCU bound sits behind both. This replaces round 5's "bounded, not removed" all-mode claim.
 
-From `out.md` §6a. Every current into the cell passes FET2 and R3. The IC stops it at VCU max 3.777 V after ≤ tCU 2.0 s. At any current up to the charge-OC maximum of 1.320 A the overshoot is ≤ 1.320 A × 2.0 s / 476 F = 5.5 mV, so **OCV ≤ 3.783 V < 3.8 V** [C]. Above 1.320 A the charge-OC trip opens FET2 in ≤ 16 ms (< 0.1 mV more). Sub-trip and supra-trip reverse charge are both bounded **without knowing which converter drives it**, including pre-bias and supply loss. A persistent fault re-trips at VCL (3.535–3.657 V) and is bounded the same way each cycle. Outside the NTC window there is no charge at all. Normal charge (≤ 192 mA) never reaches the charge-OC minimum (1.107 A), so no detector has to tell normal charge from a fault: the round-4 R-1 conflict has gone.
+**Eaton envelope:** HSH1840 rated 3.8 V, surge 4.35 V [S]. The design's worst cases are an OCV of 3.785 V and a terminal of 3.921 V for ≤ 2 s per event. Question **E-9**: the allowed duration and repetition at 3.8–3.95 V terminal.
 
 ### 5.2 Discharge-side excursion (F2)
 
-Normal maximum store current: ACT, 300 cd/m², η 0.80, at the 2.50 V terminal: 0.347 A + burst 0.554 A = **0.901 A** (OC min 1.107 A, +23 %). If firmware fails, the IC opens DO ≤ 128 ms after the cell reaches VDL. The worst case is an OCV just above VDL min 2.340 V with the full load stepping on (`out.md` §6b):
+Normal maximum store current: ACT, 300 cd/m², η 0.80, at a 2.50 V terminal less 0.3 V path: 0.347 A + burst 0.554 A = **0.901 A**. U_P ILIM min 1.088 A (+21 %); discharge-OC min 1.107 A (+23 %).
 
-| Load | Cell | Terminal min V | vs 2.2 V | Duration |
-|---|---|---|---|---|
-| normal max 0.901 A | EOL 25 °C | 2.214 | +0.014 | ≤ 128 ms |
-| normal max | EOL 15 °C | 2.140 | −0.060 | ≤ 128 ms |
-| normal max | EOL 5 °C | 2.023 | −0.177 | ≤ 128 ms |
-| sub-trip fault ≤ 1.320 A | EOL 25 °C | 2.155 | −0.045 | ≤ 128 ms |
-| sub-trip fault | EOL 15 °C | 2.047 | −0.153 | ≤ 128 ms |
-| sub-trip fault | EOL 5 °C | 1.876 | −0.324 | ≤ 128 ms |
+The worst firmware-failed case is an OCV just above VDL min 2.340 V when the load steps on. The IC opens DO ≤ tDL max 128 ms after detection. FET1 turn-off through DO with no series resistor is ≤ 0.5 ms [E] and is included in the duration (`out.md` §6b):
 
-The OCV stays ≥ ≈ 2.340 V. This is a firmware-failure path only. Whether Eaton's 2.2 V minimum applies to OCV or to the loaded terminal, and whether loaded excursions below it of ≤ 128 ms are acceptable, is question **E-8**. If Eaton says no, the option is an IC variant with a higher VDL (ABLIC offers variants beyond the listed ones on request [S datasheet remark]), at the cost of reserve.
+| Load | Cell | Terminal min V | vs 2.2 V | VDD ≥ 1.5 V | Duration |
+|---|---|---|---|---|---|
+| normal max 0.901 A | EOL 25 °C | 2.214 | +0.014 | yes | ≤ 129 ms |
+| normal max | EOL 15 °C | 2.140 | −0.060 | yes | ≤ 129 ms |
+| normal max | EOL 5 °C | 2.023 | −0.177 | yes | ≤ 129 ms |
+| normal max | EOL 0 °C | 1.941 | −0.259 | yes | ≤ 129 ms |
+| sub-trip fault ≤ 1.320 A | EOL 0 °C | 1.756 | −0.444 | yes | ≤ 129 ms |
+| U_P-limited ≤ 1.81 A | EOL 0 °C | **1.537** | −0.663 | yes (≥ 1.5) | ≤ 129 ms |
 
-## 6. Short circuit and fuse (F3)
+The OCV stays ≥ ≈ 2.340 V. **In normal service the terminal never goes below 2.500 V**; these rows are the firmware-failed path only. Eaton question **E-8** stays open: is the 2.2 V minimum an OCV or a loaded-terminal limit, and are ≤ 129 ms loaded excursions to 1.5 V acceptable? If Eaton says no, the envelope change is an IC variant with a higher VDL (ABLIC offers custom thresholds [S]), at the cost of reserve. That is not chosen yet.
+
+## 6. Fault paths, clearing and containment (F3, F4)
 
 ### 6.1 Fuse
 
-Schurter UMT 250 T **1.6 A** (3403.0168.24 tape and reel; .11 bulk): melting I²t 5.89 A²s; breaking **200 A @ 63 VDC (UL)**, 100 A @ 125 VDC (IEC); pre-arcing 1.25 In ≥ 60 min, 2 In ≤ 120 s, 10 In ≤ 100 ms; drop at In typ 124 mV, max 300 mV [S Schurter UMT 250 datasheet]. Cold minimum resistance 39 mΩ [E, 0.5 × typ; S-1]. Normal maximum current 0.901 A = 56 % of In; temperature derating per the Schurter curve [U, confirm at layout].
+Schurter UMT 250 T **1.6 A** (3403.0168.24 tape and reel; .11 bulk) [S Schurter UMT 250 datasheet]:
+- melting I²t 5.89 A²s;
+- breaking capacity **200 A @ 63 VDC (UL)**;
+- pre-arcing 1.25 In ≥ 60 min, 2 In ≤ 120 s, 10 In ≤ 100 ms;
+- drop at In: typ 124 mV, max 300 mV.
 
-### 6.2 Available current and minimum loop
+Normal maximum current 0.901 A = 56 % of In. The review could not independently verify the Schurter fetch; S-1 stays open.
 
-Every board-side short (cell+ to GND/EB−) returns through R3, so the IC sees it. Minimum loop outside the cell: R3 min 32.6 + FET pair 7 [E] + fuse cold 39 [E] + copper 5 = **84 mΩ**. Available-current bound, taking the cell ESR, fuse and FET as zero at VCU max: 3.777 / 32.6 mΩ = **116 A < 200 A breaking** [C]. Let-through at that bound for 1.03 ms is 13.8 A²s (the fuse may melt: safe direction).
+### 6.2 Per path (`out.md` §6c)
 
-### 6.3 The IC's own supply in a short (new finding) and the BST
+**(1) Downstream of U_P** (TPS63802, V_BR side, any converter failure).
+- U_P limits the current to 1.09–1.81 A within 5 µs, and the IC's VDD stays ≥ 1.537 V at 0 °C EOL.
+- Above OC max (1.32 A) the IC opens DO in ≤ 128 ms.
+- In the overlap band (1.09–1.32 A), U_P heats to TSD, asserts FLT (10 µs) and firmware turns it OFF; FW-OC2 counts the event.
+- **With firmware dead,** U_P cycles on TSD. Average U_P dissipation is ≤ (170 − 45) °C / RθJA = 1.19 W [C]; peak fault power ≤ V × ILIM max = 6.2 W. This lasts until the IC's UV trip, with total energy ≤ the float→VDL energy of 3.1 kJ.
+- Fuse: 1.81² A² × 128 ms = 0.42 A²s ≪ 5.89 A²s. The fuse is **not** the clearing element here; that is by design.
 
-During a short the cell terminal collapses to I × R_ext, and the IC's VDD follows through R1·C1 (τ ≥ 0.69 ms). The IC must stay at or above its 1.5 V minimum operating voltage until DO is low (≤ tSHORT max 560 µs). FET1's turn-off then reinforces itself (falling current raises the terminal). Extract of `out.md` §6c:
+**(2) Pack region** (the PACK+ net to GND ahead of U_P: U_P VIN, BQ25173 OUT, sense dividers, capacitors). R3 senses it; the IC's VSHORT clears it in ≤ 560 µs + 467 µs gate, **if** its VDD holds (R1·C1 τ ≥ 0.69 ms). The minimum loop outside the cell is 84 mΩ.
 
-| Cell | Cell V | I short A | VDD at 560 µs V | IC alive? | BST trips above A | protected? |
-|---|---|---|---|---|---|---|
-| new, ESR min [E] | 3.390 | 28.6 | 2.84 | yes | 6.11 | ✓ |
-| EOL 25 °C | 2.340 | 10.5 | 1.53 | yes | 4.23 | ✓ |
-| EOL 15 °C | 2.500 | 8.2 | 1.49 | **no** | 4.51 | ✓ (BST) |
-| EOL 15 °C | 2.340 | 7.7 | 1.40 | **no** | 4.23 | ✓ (BST) |
-| EOL 5 °C | 2.500 | 5.7 | 1.38 | **no** | 4.51 | ✓ (BST) |
-| EOL 0 °C | 2.340 | 4.4 | 1.25 | **no** | 4.23 | ✓ (BST) |
+| Cell | V0 | I A | VDD at tSHORT max | IC clears? | if not: fuse |
+|---|---|---|---|---|---|
+| new, ESR min [E] | 3.411 | 28.8 | 2.85 | yes | — |
+| new, ESR max | 2.340 | 15.2 | 1.75 | yes | — |
+| EOL 25 °C | 2.340 | 10.5 | 1.53 | yes | — |
+| EOL 15 °C | 3.411 | 11.2 | 2.04 | yes | — |
+| EOL 15 °C | 2.500 | 8.2 | 1.49 | **no** | 5.1 In → ≤ 120 s |
+| EOL 5 °C | 2.500 | 5.7 | 1.38 | **no** | 3.6 In → ≤ 120 s |
+| EOL 0 °C | 2.340 | 4.4 | 1.25 | **no** | **2.75 In → ≤ 120 s** |
 
-**The IC supply alone does not hold at EOL ≤ 15 °C with a low cell.** ABLIC does not say what DO does when VDD drops below 1.5 V (A-1). The **backup short trip (BST)** covers it:
-- TLV7031 push-pull comparator [S SLVSE13J: VIO ±8 mV, ICC ≤ 0.9 µA, supply 1.6–6.5 V, inputs tolerate 7 V at any VCC]. It runs from the cell through Schottky D_B onto a 10 µF hold capacitor C_B, referenced to cell− (VSS), so C_B keeps it alive when the terminal collapses.
-- IN+ = VM (EB−) through 10 kΩ / 1 nF; IN− = k × V_B (10 MΩ / 750 kΩ, k 0.0685–0.0711).
-- The output drives Q_K (DMN2041L-7), which pulls FET1's gate to VSS; the IC's DO reaches the gate through R_DO 2.2 kΩ.
-- It latches by itself while a short or load holds EB− up, and releases when the charger drives VM negative, the same release rule as the IC.
-- Response: filter 10 µs + tPHL 3 µs typ (no max published [U]) + Q_K ≤ 1 µs ≈ **≤ 30 µs [E]**.
-- **Nuisance margin:** lowest threshold (cell at VDL min, low V_B) **128 mV** against VM at the discharge-OC maximum 1.320 A of 110 mV (+19 mV) and at the normal maximum of 75 mV.
-- Cost ≈ $0.75 at qty 1, 1.2 µA from the cell. If ABLIC confirms (A-1) that DO is held low below 1.5 V, BST can become DNP after bench B-S1.
+**Boundary:** at V0 = VDL min the IC clears a bolted pack-region short down to a **23 °C EOL** cell (8 °C for a new cell at ESR max).
 
-FET pulse: ISM 52 A [S] covers the ESR-minimum case (28.6 A); above ISM is [U] (TI-2). A FET that fails short leaves the fuse (§6.4); one that fails open loses the store (safe).
+**Below that boundary, the containment basis is:**
+- the fault current is ≥ 2.75 In at every corner, so the fuse **does** clear, but within ≤ 120 s, not promptly;
+- board-side power is ≤ terminal × I ≤ 0.68 V × 8.2 A = **5.6 W**, so board-side energy is ≤ 670 J over 120 s; the rest is dissipated in the cell's own ESR, within its 28 A / 3 s and 4.25 A continuous ratings [S];
+- the remaining cause is a **single component failure inside the pack region** (a die short at U_P VIN or BQ25173 OUT; capacitors are series pairs under C-6);
+- C-6 / C-7 reduce its likelihood; they do not prove containment.
 
-### 6.4 Second fault: FET1 shorted
+This is the one case where clearing is not prompt; it is stated, not hidden. It is question **L-F** to the lead, with bench gate **B-S1**. If prompt clearing is required here, there are two options: populate the BST (L-D, with its coverage proof), or move BQ25173 OUT behind its own limited, reverse-blocking switch, which leaves only the two switch dies in the pack region. Neither is done this round.
 
-| Fault current | × In | Pre-arc (UMT 250 T) [S] | Cell rating [S] |
+**Breaking capacity:** ≤ 116 A (VCU max / R3 min, every other R = 0) < 200 A [S].
+
+**(3) Bypass** (current that does not pass R3). No populated element bridges cell+ / PACK+ to the cell− island (BST and C_B DNP; C-6). The only paths are the cell's own tabs (Eaton construction; Isc 54.3 A [S]) and the post-fuse tab-to-tab strip, which the fuse clears: I ≥ 3.7 A at 0 °C EOL = 2.3 In → ≤ 120 s. C-7 keeps that strip ≥ 2 mm wide with Kapton under the cell.
+
+**(4) Failed switch (double faults):**
+
+| First failure | Second | Stopped by | Bound |
 |---|---|---|---|
-| 1.3–2.0 A | 0.81–1.25 | none guaranteed | ≤ 4.25 A continuous |
-| 3.2 A | 2.0 | ≤ 120 s | ≤ 4.25 A continuous |
-| 6.4 A | 4.0 | ≤ 120 s | 28 A for 3 s |
-| 16 A | 10 | ≤ 100 ms | 28 A for 3 s |
+| FET1 short (DO cannot open) | downstream fault | U_P ILIM + TSD/FLT → firmware | ≤ 1.81 A; ≤ 1.19 W average in U_P |
+| FET1 short | pack-region short | fuse | class above |
+| U_P short (no limit) | downstream fault | IC VDIOV1 / VSHORT (behind the converter's own limit) | as round 5 |
+| U_P open / stuck off | — | store lost (safe) | FLT/firmware reports it |
+| FET2 short | charger fault | BQ25173 CV + /CE + TPS61023 EN; V_PRE max 3.921 V < 4.35 V surge | ≤ 3.921 V |
+| IC dead | any | both FETs off (pull-downs) | store lost (safe) |
 
-With FET1 shorted, 1.6–3.2 A is uncleared but inside the cell's continuous rating; the cell then drains to empty (E-8). This is a second fault only.
+### 6.3 Pulse and thermal stress
 
-### 6.5 Sub-trip faults
+- **FET pair in a pack-region short:** ≤ 32 A for ≤ 1.03 ms vs ISM 52 A [S]. The pulse-width basis is TI-2.
+- **U_P in limit:** this is its designed behaviour (TSD) [S].
+- **Fuse I²t in an IC-cleared short:** ≤ 1.04 A²s < 5.89 A²s, so no nuisance opening [C].
+- **Fuse as clearing element** (pack region cold, bypass, FET1-short double fault): 2.3–5.1 In, ≤ 120 s.
 
-Below the discharge-OC minimum (1.107 A), power into the fault is ≤ 4.48 W and energy ≤ one discharge to VDL (≤ 3069 J over ≥ 14 min). The IC then opens DO and powers down. It releases only when a charger is connected **and** the load has gone (VM ≤ 0.8 × VDD), so a persistent fault does not retry. Firmware also refuses to recharge after an unexplained discharge (FW-OC2). The charge feed during a fault: the charger runs only with /CE low and firmware alive; a sub-trip fault on the charge side is bounded by §5.1.
-
-## 7. Recharge (F4)
+## 7. Recharge (F6)
 
 ### 7.1 Charger
 
-The chain is V_BR → TPS61023 (V_PRE 3.659–3.901 V) → BQ25173 → fuse → cell+, returning through FET2/FET1/R3. Charge-path resistance is 256 mΩ. Headroom at float is 0.268 V ≥ 0.255 V. **R_ISET 1.74 kΩ → 154/172/192 mA** [C, K_ISET 270/300/330, S SLUSDY6]. At the maximum the branch asks 0.2671 A at V_BR 3.30 V against 0.2228 A available (DK, 1.232 W); the V_BR loop limits it (SPICE item EL-1). Charge duty is 58/60: a 2 s rest per minute for a rest-OCV reading, only while the estimate is within 50 mV of a pending threshold.
+V_BR → TPS61023 (**V_PRE 3.678–3.921 V**) → BQ25173 → PACK+ (fused) → cell+, returning through FET2/FET1/R3. The charge path is 256 mΩ. Headroom at float: V_PRE min − float max = 0.268 V ≥ 0.255 V.
 
-Guaranteed current at the 1.232 W set point (`out.md` §5): DK 154 mA, with BT1 hold-up 121 mA; dark RX at D = 0 %: 149 / 112 mA; at D = 20 %: 133 / 96 mA.
+**R_ISET 1.74 kΩ → 154/172/192 mA** [C, K_ISET 270/300/330, S SLUSDY6]. At the maximum the branch asks 0.2685 A at V_BR 3.30 V against 0.2228 A available (DK, 1.232 W); the V_BR loop limits it (EL-1). Charge duty is 58/60: a 2 s rest **every** minute. Guaranteed current at 1.232 W (`out.md` §5): DK 154 mA (with BT1 charging 120 mA); dark RX D = 0 %: 148 / 111 mA.
 
-### 7.2 Declarations (V15 without current taper)
+### 7.2 Declarations at the 60 s cadence
 
-Firmware declares only from a **rest OCV**: est = reading/(1 + 0.65 %) − RELAX ≤ true OCV. The thresholds are the lower of the fixed table (the maximum over EOL and new-max, which covers every cell in between) and the in-situ value (C estimate −10 %). **No current threshold is used**, so a line-limited low current can never declare V15. Where V15_fw is above what the slowest unit can read at float (3.252 V), V15 is declared after **180 s of further charging** once the estimate reaches 3.252 V; §2 shows that restores ≥ 15 min (+46 s).
+Every declaration is made only at a rest instant (every 60 s), from est = reading/(1 + 0.77 %) − RELAX ≤ true OCV. **V5** = the lower of the fixed table (max over EOL and new-max) and the in-situ value (C estimate −10 %); at a 15 °C cell, 2.936 V (EOL table) / 2.848 V (new-max in-situ). **Full** is only the settled rule of §2.1. No current threshold and no timer is used.
 
-| Cell °C | table V5 / V15 | V15 rule |
-|---|---|---|
-| 25 | 2.849 / 3.160 | 3.160 |
-| 15 | 2.922 / 3.260 | 3.252 + 180 s |
-| 5 | 3.028 / 3.397 | 3.252 + 180 s |
+### 7.3 Store priority and sequences (ruling F6)
 
-### 7.3 Sequences
+**Store priority.** BT1 charging (READY charge and top-off) is held off (FW_CHG_INH) until V5 is declared. So the store's sequence is the same with BT1 full or empty. BT1 then reaches READY ≤ 15.1 min after V5 (15 F × 2.42 V / 40 mA).
 
-Targets: (a) end of a 15 min session → V5 ≤ 10 min; (b) → V15 ≤ 60 min; (c) firmware cut-off → V5 ≤ 45 min (ruling; dimmed line-only UI with "Saving power" meanwhile). Scored at cell = room and room + 2 K, EOL and new-max, at 15 and 25 °C rooms. Worst rows (`out.md` §5c):
+Targets:
+- (a) end of a 15 min session → V5 ≤ 10 min;
+- (b) → full (settled) ≤ 60 min;
+- (c) cut-off → V5 ≤ 45 min, BT1 full or empty.
 
-| D (dark RX until V15) | (a) worst | (b) worst | (c) worst | IC-trip → V5 (fault path, info) | Pass |
+Each is scored at cell = room and room + 2 K, EOL and new-max, at 15 and 25 °C rooms, with the model stepping in the real 60 s cadence. Worst rows (`out.md` §5c):
+
+| D (dark RX until full) | (a) worst | (b) worst | (c) worst | BT1 READY after a double-empty cut-off | Pass |
 |---|---|---|---|---|---|
-| 0 % | 9.1 (15 °C EOL) | 38.6 | 39.4 (15 °C new-max) | 30.2–55.9 | ✓ |
-| **10 %** | **9.6** | **40.5** | **41.6** | 31.4–59.0 | **✓** |
-| 20 % | 10.1 ✗ | 42.7 | 44.0 | 33.3–62.4 | ✗ |
-| 30 % | 10.8 ✗ | 45.2 | 46.8 ✗ | 35.4–66.3 | ✗ |
+| 0 % | 10.0 (15 °C EOL) | 45.0 | 44.0 (15 °C new-max) | ≤ 59.1 | ✓ |
+| **5 %** | **10.0** | **46.0** | **45.0** | ≤ 60.1 | **✓ (zero margin)** |
+| 10 % | 11.0 ✗ | 47.0 | 46.0 ✗ | ≤ 61.1 | ✗ |
+| 20 % | 11.0 ✗ | 50.0 | 49.0 ✗ | ≤ 64.1 | ✗ |
 
-**FW-4: dark RX duty ≤ 10 % until V15 is declared.** This is the bound for firmware (round 4 used 20 %). A new cell finishes the session above V5 (OCV 3.07–3.10 V), so (a) and (b) are 0 for it; (c) is longest for a new cell because there is more capacity to refill.
+**FW-4: dark RX duty ≤ 5 % until full.** Round 5 allowed 10 %. The cadence costs up to a minute per declaration, and the 15 °C EOL (a) case lands on exactly 10.0 min. The (a) and (c) margins are **zero at the minute grid**. Two possible ways to recover margin: R_ISET 1.62 kΩ (needs the V_BR loop check, EL-1), or a 30 s cadence near a threshold. Neither is done.
 
-### 7.4 Option B at 5 °C (ruling question)
+**BT1 delay: a flag for the lead (L-E).** After a double-empty start (a long outage, or first install), BT1 stays NOT_READY for up to V5 time + 15.1 min = **≤ 60.1 min**, instead of ≤ 15.1 min with BT1 first. Two consequences:
+- Under FW-5, a wake in that window runs line-only (dimmed, "Saving power").
+- Per energy-buffer §7.3, **firmware does not close any HVAC output until BT1 is READY**. So store priority delays the first heating call after a double-empty start by up to ≈ 45 min more.
+
+With BT1 first, HVAC is ready in ≤ 15.1 min but (c) with BT1 empty becomes ≤ 60.1 min, failing the 45 min ruling unless (c) is counted from BT1 READY. **The ruling's example (store priority) is implemented.** I recommend the lead confirm it against the HVAC delay, which matters at the cold Sun Peaks site.
+
+### 7.4 Option B at 5 °C: the L-C exception (F7)
 
 | Room °C | Rise K | Cell °C | Window B charging | cut-off → V5 min |
 |---|---|---|---|---|
 | 5 | 0 | 5 | **blocked** | ∞ |
-| 5 | 2 | 7 | enabled | 25.6 |
-| 5 | 4 | 9 | enabled | 25.1 |
+| 5 | 2 | 7 | enabled | 27.0 |
+| 5 | 4 | 9 | enabled | 27.0 |
 | 0 | 2–4 | 2–4 | blocked | ∞ |
 
-Window B charges only above its worst rising edge, 5.57 °C. In a steady 5 °C room that needs ≥ 0.57 K of powered self-heating, which is inside the ruled 2 K minimum but is an estimate until TH2. **Statement: Option B does not guarantee charging at 5 °C by tolerance alone. With no rise credit, the 10 min Should is met on carried-over charge** (charge stored while the room was warmer; self-discharge in §7.5). As ruled, this is accepted. A store that reaches a steady 5 °C room empty stays empty until the cell warms above 5.57 °C; meanwhile the UI runs line-only and Settings › Power says so (UX-B).
+Window B charges only above its worst rising edge, 5.57 °C.
+
+**Recorded as the L-C exception (ruling 7716590124), pending TH2:**
+- With the cell charged and CO on, a 5 °C room gives **12.2 min**.
+- In a **steady 5 °C cell with no rise**, NTC_OK holds CO off and discharge runs through FET2's body diode: **6.9 min** (round 5: 7.0; U_P RON costs 0.1 min). At 0 °C it is 5.1 min.
+- This is a **Should-tier miss accepted by the lead**, not a Should pass.
+- The 0.57 K of rise needed is steady-state arithmetic at the threshold, not a dynamic guarantee.
+- TH2 and B-N1 check warming and charge-enable from an inhibited start, including the can-to-NTC lag.
+- E-3 stays freeze-blocking for window B.
 
 ### 7.5 Storage, unpowered
 
-Cell leakage bound 70 µA [S, 72 h value used as a bound]. Board load 11.0 µA above VDL (IC 5 + BQ25173 0.8 + TPS63802 0.6 + dividers 3.4 [E] + BST 1.2); 3.9 µA after the IC trip.
+Cell leakage bound 70 µA [S, 72 h value used as a bound]. Board load above VDL is **10.2 µA**: IC 5 + BQ25173 0.8 + U_P ISD 0.4 + TPS63802 0.6 + sense dividers 3.4 [E]. After the IC trip it is 2.7 µA.
 
 | Start | → VDL min, days (new / EOL) | then → 2.2 V (new / EOL) |
 |---|---|---|
-| float min 3.310 V | 94 / 66 | +15 / +10 |
-| shipped at 3.0 V | 64 / 45 | +15 / +10 |
-| firmware cut-off 2.500 V | 16 / 11 | +15 / +10 |
+| float min 3.330 V | 97 / 68 | +15 / +11 |
+| shipped at 3.0 V | 65 / 45 | +15 / +11 |
+| firmware cut-off 2.500 V | 16 / 11 | +15 / +11 |
 
-Policy for the lithium review: ship isolated at ≈ 3.0 V with an install-by date of 45 days, until Eaton answers E-2. Below 2.2 V firmware refuses to charge and asks for service (E-7b). Below 0.7–1.7 V the IC refuses as well.
+Policy for the lithium review: ship isolated at ≈ 3.0 V with an install-by date of 45 days, until Eaton answers E-2. Below 2.2 V firmware refuses to charge and asks for service (E-7b); below 0.7–1.7 V the IC refuses too.
 
 ## 8. Vent, gas path and layout rules (H-STORE-VENT)
 
-### 8.1 Basis (mechanical #9 7713123966 and the lead's ruling, unchanged)
+Unchanged from round 5 except the placement check (§8.2).
+
+### 8.1 Basis (mechanical #9 7713123966 and the lead's ruling)
 - **Vent end:** −y (bottom, opposite the leads), from a representative photo only. **H-STORE-VENT** (freeze-blocking): Eaton must confirm in writing the vent end, the clearance, the opening pressure, the flow and the electrolyte volume (E-6). If the lead end vents, the HSH1840 goes back to the lead.
 - **Room-side venting only:** never into the wall cavity; away from the terminals, the board and the panel.
-- **Vent hood VH:** AISI 304, 0.3 mm, on plate pins, heat-staked, no adhesive. End wall at y −31.6…−31.9, x 28–48, z 1.2–23.3; lid z 23.0–23.3; −x flange x 27.7–28.0; outlet on +x with a 1.5 mm lip. ≥ 3 mm from the vent. Liquid pools in VH (≈ 0.66 mL).
-- **Gas path:** VH → channel x 47.25–52.3 → right-wall slots (four 1.6 mm slots at y −30.6/−28.2/−25.8/−23.4, z 4–23, ≈ 122 mm²; UX accepts V1 ≈ 45 mm² or V3 ≈ 115 mm²). Dam ribs at y −21.5…−20. VH has a dark non-combustible finish; no user-facing "vent" text.
+- **Vent hood VH:** AISI 304, 0.3 mm, on plate pins, heat-staked, no adhesive.
+  - End wall at y −31.6…−31.9, x 28–48, z 1.2–23.3; lid z 23.0–23.3; −x flange x 27.7–28.0.
+  - Outlet on +x with a 1.5 mm lip; ≥ 3 mm from the vent. Liquid pools in VH (≈ 0.66 mL).
+- **Gas path:** VH → channel x 47.25–52.3 → right-wall slots. There are four 1.6 mm slots at y −30.6/−28.2/−25.8/−23.4, z 4–23 (≈ 122 mm²); UX accepts V1 ≈ 45 mm² or V3 ≈ 115 mm². Dam ribs at y −21.5…−20. VH has a dark non-combustible finish and no user-facing "vent" text.
 - **V-0 zone:** plate x 22–52.3, y −42…−16, plus the right wall.
 
 ### 8.2 E-M1, board slot end at −32.4
-The slot end moves to −32.4, leaving a 1.25 mm FR-4 web to the M2.5 hole at (+44.3, −35). Electronics needs the hole to be NPTH with a Ø6 copper-free ring, and nothing else. The boss stays only if mechanical's calculation shows the web carries the clamp load; otherwise it moves to (+44.3, −35.6).
+The slot end moves to −32.4, leaving a 1.25 mm FR-4 web to the M2.5 hole at (+44.3, −35). Electronics needs only an NPTH hole with a Ø6 copper-free ring. The boss stays only if mechanical's calculation shows the web carries the clamp load; otherwise it moves to (+44.3, −35.6).
 
-**Placement check (round 5).** The new protection block (IC, R3, CSD83325L, BST, D_B, C_B, Q_K, fuse) and the charger sit at the +y lead end (pads ≈ y +14…+17), inside the C-3 island and far from the slot end. The NTC pads at (+26.5, −7) are outside zone (b). The slot-end change and both zones move no store part [C from mechanical's coordinates; to verify at layout]. Fewer parts than round 4 (no INA186, REF35, latch, 6 supervisors or LM66100), so the island is smaller.
+**Placement check (round 6).** The protection block sits at the +y lead end (pads ≈ y +14…+17): IC, R3, CSD83325L, fuse, U_P (SOT-23-6-class DDC, ≈ 3 × 3 mm with RILIM), the BST footprint (DNP) and the charger. The C-3 island and the C-6 PACK+ net are both there. U_P adds one small footprint next to the TPS63802 input and moves no part toward the slot end. The NTC pads at (+26.5, −7) are outside zone (b) [C from mechanical's coordinates; verify at layout].
 
 ### 8.3 E-M2, copper-free zones (layout rules)
-On both faces: zone (a) x 47.75–51.8, y −32.4…−20; zone (b) x 24.0–28.25, y −32.4…−22. No outer-layer copper, no footprints. Inner-layer GND only, ≥ 0.5 mm from any edge [E]; solder mask is not counted as insulation. L-A is still open (inner GND or full-stack keepout).
+On both faces:
+- zone (a): x 47.75–51.8, y −32.4…−20;
+- zone (b): x 24.0–28.25, y −32.4…−22.
+
+No outer-layer copper and no footprints in either zone. Inner-layer GND only, ≥ 0.5 mm from any edge [E]; solder mask is not counted as insulation. L-A is still open.
 
 ### 8.4 V-0 parts
 | Item | Candidate | Stock 2026-12-14 | Status |
@@ -354,130 +470,175 @@ On both faces: zone (a) x 47.75–51.8, y −32.4…−20; zone (b) x 24.0–28.
 | Absorber in VH | aramid or glass non-woven (mechanical's part) | — | [U], volume ≥ electrolyte (E-6) |
 
 ### 8.5 NTC bench gate B-N1
-NTC versus a thermocouple on the can at 5, 25 and 45 °C and during charge at 0.17 A: steady-state |ΔT| ≤ **1.0 K**; lag in a 5 K / 10 min ramp ≤ **2.0 K**. These are the allowances window B uses.
+NTC versus a thermocouple on the can at 5, 25 and 45 °C, and during charge at 0.17 A. Pass: steady-state |ΔT| ≤ **1.0 K**; lag in a 5 K / 10 min ramp ≤ **2.0 K**. Also run from a charge-inhibited 5 °C start (F7). These are the allowances window B uses.
 
-### 8.6 Acceptance conditions carried into detailed design (F5; mechanical and UX own them)
+### 8.6 Acceptance conditions for detailed design (mechanical and UX own them)
+- **Probe access (mechanical):** a probe (1.6 mm wire) entering through any slot must not reach any live conductor, including the stainless VH. Either VH is isolated from every circuit net and out of probe reach, or it is covered. A dam or rib bounds how far a probe can go past the slots.
+- **Slot geometry (UX):** record the variant (V1 or V3) and its area on the drawing. No bright sightline into the device and no backlight leak through the slots. TH2 runs with the openings present.
+- **E-6 (Eaton):** vent flow against slot area; electrolyte containment and overflow.
+- **V-0:** at the actual exposed material and process thickness.
 
-Electronics records these so that CAD and the physical checks pick them up. They are not claims of a pass.
-- **Probe access (mechanical):** a positive rule, not just copper-free rectangles. A test probe (paperclip, 1.6 mm wire) entering through any slot must not reach any live conductor, **including the conductive stainless VH hood**: either VH is isolated from every circuit net (no bond to GND or EB−) and is out of probe reach, or it is covered; and probe penetration beyond the slots is bounded by a dam or rib. Inspection: a probe test on the first enclosure.
-- **Slot geometry (UX):** variant (V1 or V3) and area recorded on the drawing; end radii and placement as UX approved; no bright sightline into the device and no light leak from the backlight through the slots; self-heating measured with the openings present (TH2, bench gate 9).
-- **E-6 (Eaton):** vent flow against the slot area, and electrolyte containment and overflow (VH sump volume, absorber), not only which end vents.
-- **V-0:** at the actual exposed material and process thickness, including the dam, clip, gap pad and absorber.
+## 9. Sourcing (H-STORE-SRC, F8)
 
-## 9. Sourcing (F6, H-STORE-SRC)
-
-From `out.md` §8 (fetched 2026-12-14 14:30 Pacific; findchips + octopart; listings, not quotes). The table there is the record; the design parts are extracted here.
+From `out.md` §8 (fetched 2026-12-14 15:05 Pacific; findchips + octopart; listings, not quotes). Design parts:
 
 | MPN | Role | Stock now (authorised) | Distributors | Executable @1 / @10 / @100 |
 |---|---|---|---|---|
-| HSH1840-3R8857-R | store | 414 | Mouser 374, TTI 40; factory MOQ 480, 27 weeks listed | $26.32 / $17.68 / $17.67 (Mouser) |
+| HSH1840-3R8857-R | store | 414 | Mouser 374, TTI 40; factory MOQ 480 | $26.32 / $17.68 / $17.67 (Mouser) |
 | **S-82A1ABT-I6T1U** | protection IC | **87** | **Verical 87 only, MOQ 1250** | **no executable price** |
-| CSD83325L | FET pair | 365,325 | Rochester, Mouser 3575 | $1.01 / $0.46 / $0.24 |
+| **TPS22950CDDCR** (new) | U_P discharge port | **19,049** | Mouser 10,575, DigiKey 8,474 | $0.98 / $0.70 / $0.56 (DigiKey) |
+| CSD83325L | FET pair | 365,325 | Rochester, Mouser 3,575 | $1.01 / $0.46 / $0.24 |
 | WSL2512R0330FEA | R3 | 83,514 | five | $0.34 |
-| 3403.0168.24 / .11 | fuse 1.6 A | 7192 / 2762 | Sager, Master, TME / TME, Newark, Mouser | $0.74 / $0.74 / $0.49 |
-| TLV7031DBVR | BST | 6417 | DigiKey 6343, Arrow 37 | $0.66 / $0.41 / $0.66 |
-| RB751S40T1G | D_B | 75,063 | five | $0.04 |
-| DMN2041L-7 | Q_K | 3523 | Avnet 3000, Mouser 416, Arrow 107 | $0.04 |
+| 3403.0168.24 / .11 | fuse 1.6 A | 7,192 / 4,766 | Sager, Master, TME / Newark, TME, Maritex, Mouser | $0.74 / $0.74 / $0.49 |
 | TLV7042DDFR | NTC window | 18,142 | Mouser, DigiKey | $1.86 / $1.36 / $1.11 |
 | B57861S0103F040 | NTC | 253,741 | five | $1.40 / $0.92 / $0.76 |
 | TPS63802DLAR | store converter | 21,984 | Mouser, DigiKey | $3.40 / $2.55 / $2.10 |
-| TPS61023DRLR | pre-boost | 22,347 | four | $1.07 / $0.67 / $0.80 |
-| BQ25173DSGR | charger | **0 rows** | scraper gap | **[U]** |
+| TPS61023DRLR | pre-boost | 25,017 | five | $0.38 / $0.28 / $0.19 |
+| BQ25173DSGR | charger | **0 rows** | scraper gap | **[U]** (TI-3) |
+| SN74LVC1G32 (BT1 interlock) | OR gate | not scraped | — | [U] |
+| TLV7031DBVR, RB751S40T1G, DMN2041L-7 | BST (DNP) | 6,417 / 56,086 / 3,523 | — | footprint only |
 
-**Stock risks (new this round):**
-- **S-82A1ABT-I6T1U is thin:** one marketplace listing of 87, a factory MOQ of 1250 and no executable price. It is enough for samples via ABLIC, not for a build. Question **A-3** to ABLIC: lead time, sample route and MOQ. The fallback is another standard IC whose OTP thresholds can be set to this window (e.g. a TI BQ2970x-class or ABLIC S-8240A custom variant; S-8240ADC-I6T1U is a listed 3.800/3.600/2.200/2.400 V variant, but VCU 3.800 V is at the cell's rated maximum and needs Eaton's tolerance check). This is open, not chosen.
-- **BQ25173DSGR:** the scraper returned no rows (a gap, not proof of zero stock). Check TI direct and DigiKey by hand.
-- The retired parts' rows (§4.4) are history only.
+TPS22950LYBHR (the WCSP variant) has no listings; the DDC (SOT-23-6) variant is chosen.
 
-**H-STORE-SRC (recorded).** The HSH1840 is single source (Eaton). Authorised stock is 414 today; that is enough for prototypes and a small batch with buffer stock, which the ruling allows. Before any larger build the hold needs: Eaton's lifecycle and lead-time statement (E-7), a buffer-stock decision (lead), and a qualified **second LIC source** or an enclosure change. **HS1225 is reserved volume only** and gets no runtime credit.
+**H-STORE-SRC, recorded with two separate pre-freeze requirements:**
+1. **Store cell.** The HSH1840 is single-source (Eaton), with 414 in authorised stock: enough for prototypes and a small batch with buffer stock, as ruled. Before a larger build we need Eaton's lifecycle and lead-time statement (E-7), a buffer-stock decision (lead), and a qualified **second LIC source** or an enclosure change. HS1225 is reserved volume only and gets no runtime credit.
+2. **Protection IC (new, F8).** S-82A1ABT-I6T1U has one marketplace listing (87), a factory MOQ of 1250 and no executable price: enough for samples via ABLIC, not for a build. **A qualified fallback protection IC is required before freeze.** Qualified means its datasheet thresholds fit the 3.37 V window (VCU ≤ 3.78 V max, VCL > 3.411 V, VDL 2.2–2.455 V max, discharge OC > 0.90 A with R3), authorised stock is executable at 100, and this model has been re-run with it. **No part is qualified today.** Candidates to evaluate (not qualified): an ABLIC S-8240A/S-82A1A custom-threshold order (A-3), and a TI BQ2970x-class OTP variant. S-8240ADC (VCU 3.800 V) is **not** a candidate as listed, because its VCU equals the cell's rated maximum.
 
-**F6, the EDLC fallback.** Earlier rounds quoted "2 × HV1840: 11 min". That figure was on the **legacy 0.251 W basis**. On the active-touch basis the round-2 figure is **≈ 4.3 min**, before this round's path changes. It is not a qualified fallback, and the study does not offer it as one. The fallback for H-STORE-SRC is a second lithium-ion-capacitor source (lead ruling).
+The EDLC fallback (2 × HV1840) is not a qualified fallback (≈ 4.3 min on the active basis; round 5 F6).
 
-## 10. Rev 10 VA inputs (F5 handoff; owner: the H-VA-FAULT agent)
+## 10. Rev 10 VA inputs (owner: the H-VA-FAULT agent)
 
 Against the rev 9 baseline @ 0253714 (RILIM 64.9 k → I_OS 360/406/459 mA; first second 16.94 VA, limit 17; persistent fault 5.085 VA, limit 5.1; state D 3.20803 VA [S va_rev9.out.md]). These are inputs, not a pass/fail call. From `out.md` §7:
 
-| # | Input | Value | Basis |
+| # | Input | Value | Change vs round 5 |
 |---|---|---|---|
-| V1 | Raw V_BR capacitance added (owner nets out U94) | +54 µF nominal, +65 µF max | [E] |
-| V2 | U90 enable: extra charge time at I_OS min / nom / max | +0.63 / +0.56 / +0.50 ms | [C] |
-| V3 | Charger branch draw, loop active, V_BR 3.30 V, I_CHG max | 0.2671 A | [C] |
-| V4 | Charger branch draw, V_BR loop failed, V_BR 3.0 V | 0.2937 A (≤ I_OS max 0.459) | [C] |
-| V5 | Delta against the S5 baseline charger (135–165 mA on V_BR) | +129 mA max | [C] |
-| V6 | Charger sequencing | TPS61023 EN and BQ25173 /CE never overlap WIN or the U90 inrush (/CE pulled up to V_BR: off until firmware runs); V_PRE charge ≈ 83 µC per enable | design |
-| V7 | Always-on 3V3 load | **1.10 mW** (0.333 mA): TLV7042, NTC divider worst at 70 °C 0.93 mW, threshold string, NTC_OK pull-up. Lower than round 4 (≈ 0.40 mW less) | [S/C] |
-| V7b | V_BR pull-ups (behind U90) | 0.120 mW max (BLOCK 1 MΩ, /CE 100 kΩ) | [E] |
-| V8 | Cell-side draw (not line) | 11.0 µA; 3.9 µA after the IC trip | [S/E] |
-| V9 | Store thresholds | V_RES 2.56 V, V_END 2.516 V set (firmware, burst-min); IC VDL 2.340–2.455 V backstop; STORE_OK is a firmware state (no hardware V_OK) | [C] |
-| V10 | U94 TPS61021A → TPS63802 (VIN 1.3–5.5 V), directly on fused cell+ | input range | [S SLVSEU9D] |
-| V11 | Store debit per TPS63802 enable (max-based) | ½ × COUT max (44 µF × 1.2) × V_BR max² = **0.25 mJ** + IQ × t_on (11 µA typ; no max published [U]). Replaces round 4's "≤ 20 mJ", which came from a minimum | [C/S] |
-| V12 | Backfeed into the cell | **bounded, not removed:** any source and mode, OCV ≤ 3.783 V, current ≤ 1.320 A or trip ≤ 16 ms; zero outside the NTC window. Line side: a TPS63802 reverse current is a V_BR load billed at I_OS max, like every other V_BR load | [C] |
+| V1 | Raw V_BR capacitance added | +54 µF nominal, +65 µF max [E] | — |
+| V2 | U90 enable: extra charge time at I_OS min / nom / max | +0.63 / +0.56 / +0.50 ms | — |
+| V3 | Charger branch draw, loop active, V_BR 3.30 V, I_CHG max | **0.2685 A** | +1.4 mA (V_PRE 3.78 V) |
+| V4 | Charger branch draw, V_BR loop failed, V_BR 3.0 V | **0.2953 A** (≤ I_OS max 0.459) | +1.6 mA |
+| V5 | Delta vs the S5 baseline charger | **+130 mA** max | +1 mA |
+| V6 | Charger sequencing | TPS61023 EN and BQ25173 /CE never overlap WIN or the U90 inrush; V_PRE charge ≈ 83 µC per enable | — |
+| V7 | Always-on 3V3 load | **1.10 mW** (0.333 mA) | — |
+| V7b | V_BR pull-ups (behind U90) | 0.120 mW max | — |
+| V8 | Cell-side draw (not line) | **10.2 µA**; 2.7 µA after the IC trip | was 11.0 / 3.9 (BST removed, U_P added) |
+| V9 | Store thresholds | **V_RES 2.57 V, V_END 2.519 V** (firmware, burst-min); IC VDL 2.340–2.455 V backstop | was 2.56 / 2.516 |
+| V10 | U94 TPS61021A → TPS63802 (VIN 1.3–5.5 V), **behind U_P** | input range [S SLVSEU9D] | U_P added |
+| V11 | Store debit per TPS63802 enable | 0.25 mJ + IQ × t_on | — |
+| V12 | Backfeed into the cell | **blocked in hardware**: MODE = GND + U_P reverse block (44 mV, 3 µs); IC VCU bound behind both | was "bounded" |
+| V13 | U_P TPS22950CDDCR between PACK+ and TPS63802 VIN, RILIM 825 Ω | ILIM 1.09–1.81 A; IQ 60 µA on (store side); RON ≤ 76 mΩ | new |
+| V14 | ADC CH11 = CELL−_S; CELL+_S Kelvin moves ahead of the fuse | was v2-reserved | new |
+| V15 | 74HC165 spare bit = U_P FLT (100 k pull-up: 0.109 mW only while asserted) | delta request | new |
+| V16 | FW_CHG_OK GPIO (open-drain, wired-AND with NTC_OK) | one GPIO | new |
+| V17 | BST DNP | no line or 3V3 effect | new |
+| V18 | BT1 interlock SN74LVC1G32: CHG_INH = FW_CHG_INH ∨ DISCH | one gate on 3V3, µW | new |
+| V19 | Line budget, first second, H-VA-FAULT | **no change** from V3–V5's small deltas: U_P, CH11, FLT, FW_CHG_OK and the OR gate are store-side or µW-level on 3V3 | — |
 
-Also for rev 10: venting is **room-side only** (§8.1); the V-0 zone and the E-M2 zones are layout constraints.
+Also for rev 10: venting is room-side only (§8.1); the V-0 zone and the E-M2 zones are layout constraints.
 
 ## 11. Holds, questions and bench gates
 
-**Holds:** H-STORE-LIFE (§3); H-STORE-VENT (§8, freeze-blocking); H-STORE-SRC (§9); **E-3 (freeze-blocking for window B)**; H-SHIP-UN3508 (0.97 Wh > 0.3 Wh; shipping class [U]).
+**Holds:**
+- H-STORE-LIFE (§3)
+- H-STORE-VENT (§8, freeze-blocking)
+- H-STORE-SRC (§9, now with two pre-freeze requirements)
+- E-3 (freeze-blocking for window B)
+- H-SHIP-UN3508 (0.97 Wh > 0.3 Wh; shipping class [U])
 
-**Rulings applied (7714082773):** IC + N-FET pair, fuse kept and resized, NTC inhibit on the charge FET, discrete parts retired; ≥ 60 s margin by design with no BT1 overlap (FW-5); cut-off → V5 ≤ 45 min with the dimmed line-only UI; Should accepted on carried-over charge (§7.4); F5 split (mechanical carries probe and vent, electronics hands over rev 10 inputs); F6 text fixed.
+**Rulings applied (7716590124):** F1–F4 by design with standard parts (U_P, FW_CHG_OK, CELL−_S, the BT1 OR gate); full = settled float with +75 s; ≤ 45 min with BT1 empty via store priority, modelled at the real 60 s cadence; L-C recorded as an exception; fallback IC as a pre-freeze requirement.
 
 **Lead**
+- **L-D (re-ruling):** round 5 kept the BST populated. Round 6 makes it DNP, because U_P keeps the IC alive in every downstream fault. Accept the DNP, or keep it populated? If populated, it needs the F3 coverage proof, and it would also cover the cold pack-region case (L-F).
+- **L-E (new):** store priority delays BT1 READY, and therefore the first HVAC call, by up to ≈ 45 min after a double-empty start (§7.3). Confirm store priority, or choose BT1 first with (c) counted from BT1 READY.
+- **L-F (new):** in a cold EOL cell, a bolted pack-region single-component short is cleared by the fuse in ≤ 120 s (≥ 2.75 In), not promptly; board-side power is ≤ 5.6 W. Accept this with B-S1, or require prompt clearing (BST, or a second switch for BQ25173 OUT)?
+- **L-G (new):** (a) and (c) pass with zero margin at the minute grid with D ≤ 5 %. Accept, or ask for R_ISET 1.62 kΩ (pending EL-1)?
+- **L-H (new):** float 3.37 V (+20 mV; ≈ −0.5 y central life) to reach +60 s from settled float. The alternative of 3.40 V gives +132 s and 6.3 y.
 - L-A: E-M2 inner-layer GND allowed, or full-stack keepouts (§8.3)?
-- **L-C (new):** in a steady 5 °C room with no rise, the charge FET is held off and discharge runs through its body diode: 7.0 min, not 12.2. Accept this as part of "met on carried-over charge with the rise unproven", or add a discharge-only bypass (a third FET or an IC with separate charge/discharge paths)? I recommend accepting it until TH2 measures the rise; with ≥ 0.57 K of rise the charge FET is on.
-- L-D (new): accept the BST as a design element until ABLIC answers A-1?
 
 **UX**
-- UX-B: below the cell's 5.57 °C charge edge the store does not charge; the UI runs line-only and Settings › Power should say so.
-- UX-C (new): FW-4 tightens dark RX to ≤ 10 % until V15. This is a firmware item; any UX-visible effect (slower sync after a session) is for UX to note.
+- UX-B: below the cell's 5.57 °C charge edge the store does not charge; Settings › Power should say so.
+- UX-C: FW-4 tightens dark RX to ≤ 5 % until full (slower sync after a session).
+- **UX-D (new):** "15 min restored" is now declared at settled float, typically 1–2 min later than before.
 
-**Mechanical:** MECH-1 (web strength for E-M1); MECH-2 (absorber, V-0, volume after E-6); MECH-3 (slot area against E-6 flow); **MECH-4 (new): the probe-access rule in §8.6, including VH isolation from every circuit net.**
+**Mechanical:** MECH-1 (web strength for E-M1); MECH-2 (absorber, V-0, volume after E-6); MECH-3 (slot area against E-6 flow); MECH-4 (the probe-access rule in §8.6).
 
-**Radar owner:** RAD-1, the radar routing avoids E-M2 zone (a).
+**Radar owner:** RAD-1, radar routing avoids E-M2 zone (a).
 
-**Firmware:** FW-4 (D ≤ 10 % until V15), FW-5 (no BT1 recharge during discharge; line-only if BT1 NOT_READY), FW-LOW, FW-OC2, FW-NTC, V_END/V_RES, rest-OCV declarations with the 180 s top-off, thresholds = min(table, in-situ).
+**Firmware:**
+- **Declarations:** 60 s rest cadence; settled-float "full"; FW-4 (D ≤ 5 %).
+- **Charge control:** FW-5 (plus the hardware OR gate); store priority via FW_CHG_INH; FW_CHG_OK; FW-LOW; FW-NTC.
+- **Faults and restart:** FW-OC2 (OC, FLT or unexplained discharge; latch); guarded restart by IC state (§4.3).
+- **Levels:** V_END / V_RES.
 
 **Eaton FAE (sendable as is)**
 > For HSH1840-3R8857-R:
-> - E-1: capacitance fade and ESR growth versus float voltage (3.2–3.5 V) and temperature (15–40 °C);
+> - E-1: capacitance fade and ESR growth versus float voltage (3.2–3.5 V, in particular 3.37 V) and temperature (15–40 °C);
 > - E-2: long-term self-discharge, and the recommended storage voltage and temperature;
 > - E-3 (freeze-blocking): the minimum charge temperature, and the allowed charge current at 0–10 °C cell temperature up to 0.2 A;
 > - E-5: minimum ESR, or the short-circuit current at 25 °C and 3.8 V;
 > - E-6 (H-STORE-VENT): written confirmation of the vent end, the clearance above the vent, the opening pressure, the gas flow and the electrolyte volume;
 > - E-7 (H-STORE-SRC): lifecycle status and factory lead time for 500 / 5000 pieces;
 > - E-7b: may a cell that self-discharged below 2.2 V be recharged, and at what current?
-> - E-8: is the 2.2 V minimum an OCV or a loaded-terminal limit? Are loaded excursions to 1.9 V for ≤ 128 ms acceptable? With the discharge FET shorted, is a 1.6–3.2 A drain to empty acceptable?
+> - E-8: is the 2.2 V minimum an OCV or a loaded-terminal limit? Are loaded excursions to 1.5 V for ≤ 130 ms acceptable (firmware-failed path only)? Is a 4.4–8.2 A drain for ≤ 120 s (fuse clearing) acceptable?
+> - **E-9 (new):** the allowed duration and repetition of terminal voltage at 3.8–3.95 V (≤ 2 s per event; OCV ≤ 3.785 V) under the 4.35 V surge rating.
 
-**ABLIC:** A-1: what DO does with VDD below 1.5 V (held low or undefined?); whether the delay counters reset in that state; acceptance of R_DO 2.2 kΩ + Q_K on DO and Q_OV on CO behind R_G. A-3: lead time, samples and MOQ for S-82A1ABT-I6T1U, and a second variant or OTP route for the fallback.
+**ABLIC:**
+- A-1: behaviour of DO below VDD 1.5 V (now only relevant to the cold pack-region case); acceptance of Q_OV on CO behind R_G.
+- A-3: lead time, samples and MOQ for S-82A1ABT-I6T1U, and a custom-threshold route for the fallback (§9).
 
-**TI:** TI-2: CSD83325L single-pulse capability above ISM 52 A for ≤ 600 µs. TI-3: BQ25173DSGR authorised stock or TI direct.
+**TI:**
+- TI-2: CSD83325L single-pulse capability for ≤ 1.03 ms and the body-diode dissipation limits.
+- TI-3: BQ25173DSGR authorised stock or TI direct.
+- **TI-4 (new):** TPS22950 ILIM tolerance at RILIM 825 Ω (the ±25 % band is borrowed from the 1.15 kΩ row), and its TSD versus the IC's tDIOV1 in the 1.09–1.32 A overlap band.
 
-**Schurter:** S-1: UMT 250 1.6 A cold minimum resistance, and arcing at ≤ 4 V DC.
+**Schurter:** S-1: UMT 250 1.6 A cold minimum resistance, pre-arc curve verification, and arcing at ≤ 4 V DC.
 
-**Electronics (mine):** EL-1 SPICE of the V_BR loop and the charger chain; EL-2 SPICE of the short with the IC's VDD RC and the BST; EL-3 the IC fallback (§9).
+**Electronics (mine):**
+- EL-1: SPICE of the V_BR loop and the charger chain (also for R_ISET 1.62 kΩ);
+- EL-2: SPICE of the pack-region short with the IC's VDD RC;
+- EL-3: qualify the fallback IC (§9).
 
 **Bench gates for the prototype test plan** (each needs Stefan's approval and the lithium review; none is done):
-1. **B-E1:** TPS63802 η ≥ 0.85 at 2.5–3.4 V in, ≈ 0.72 W out (release-blocking; η 0.80 leaves +1 s).
-2. Runtime at a 15 °C room, EOL-equivalent, with the cell temperature logged.
+1. **B-E1:** TPS63802 η ≥ 0.85 at VIN 2.35–3.19 V, POUT 0.611 W plus 1.585 W bursts (§2.2). Release-blocking.
+2. Runtime at a 15 °C room, EOL-equivalent, from settled float, with the cell temperature logged.
 3. V_BR loop stability with I_CHG at 192 mA.
-4. IC thresholds in circuit: VCU/VCL, VDL/VDU, discharge OC, charge OC; no retry with a persistent load.
-5. **B-S1:** the short at EOL-equivalent ESR (series resistor) and a low cell: IC alone (BST removed) and with the BST; record VDD, DO and the current.
-6. **B-T1:** the 180 s top-off; firmware declarations against a reference meter.
-7. B-F1: fuse clearing on a FET1-shorted fixture (lithium review).
-8. B-F2: a hard short at the cell−/R3 island (behaviour and cell temperature).
-9. B-N1: NTC versus a thermocouple (§8.5).
-10. TH2: self-heating with the slots open, against RISE 2/4/12 K; the 5 °C-room charge edge.
-11. Window B charge acceptance in a 5 °C room, only after E-3.
+4. IC thresholds in circuit: VCU/VCL, VDL/VDU, discharge OC, charge OC; guarded restart per state; FW-OC2 latch.
+5. **B-S1:** pack-region short at EOL-equivalent ESR (series resistor) and a low cell; record VDD, DO, current and fuse time.
+6. **B-T1:** the settled-float declaration against a reference meter: the OCV at declaration ≥ float min − 5.3 mV.
+7. **B-P1 (new):** U_P ILIM at RILIM 825 Ω (three units, 0 and 25 °C), TSD cycling with firmware held in reset, and the reverse-block event from V_BR.
+8. B-F1: fuse clearing on a FET1-shorted fixture (lithium review).
+9. B-F2: hard short at the cell−/R3 island.
+10. B-N1: NTC versus a thermocouple, including the inhibited 5 °C start (§8.5).
+11. TH2: self-heating with the slots open; the 5 °C-room charge edge (L-C).
+12. Window B charge acceptance in a 5 °C room, only after E-3.
+13. **B-I1 (new):** BT1 interlock: with DISCH high, no TPS61094 charge current whatever FW_CHG_INH is.
 
-## 12. Evidence and limits
+## 12. Pouch portability (for Stefan's Li-ion pouch option)
+
+The topology does not depend on the cell chemistry. Fuse → PACK+ → current-limited, reverse-blocking discharge port; protection IC plus a back-to-back N-FET pair on the low side; Kelvin VINI/VSS at R3; a differential two-channel cell reading; a hardwired NTC window plus FW_CHG_OK on CO; and the BT1 OR interlock. For a 1-cell Li-ion pouch, change only:
+- the IC threshold variant (≈ 4.25–4.30 V VCU, ≈ 2.8–3.0 V VDL);
+- RILIM (re-run the VDD-hold check against the pouch's ESR);
+- the fuse rating;
+- the NTC window (charging 0–45 °C per the pouch datasheet);
+- the charger (a 4.2 V CC/CV part such as the BQ21061 or BQ25180 class, in place of the TPS61023 pre-boost + BQ25173).
+
+The model's §6 tables are parameterised for re-running with pouch data. The storage policy changes too: a pouch needs a shipping state of charge and a PCM-like long-term drain bound.
+
+## 13. Evidence and limits
 
 - Calculation only, on builder.mi in Docker. No bench data, no SPICE, no schematic, no ERC/DRC.
-- IC thresholds are design-guaranteed values over −20…+60 °C [S]; the VDD-collapse behaviour below 1.5 V is unpublished (A-1).
-- TLV7031 has no published maximum propagation delay; the ≤ 30 µs BST response is [E].
+- IC thresholds are design-guaranteed over −20…+60 °C [S]; behaviour below VDD 1.5 V is unpublished (A-1). It now matters only for the cold pack-region case, which the fuse clears.
+- The U_P ILIM band at 825 Ω is extrapolated from a neighbouring table row (TI-4).
 - Life beyond Eaton's 1000 h endpoint is extrapolated; cold C and ESR between 25 and −25 °C are interpolated.
 - The self-heating rise is [E] until TH2; the Must margin does not use it.
 - η 0.85 is a bound; B-E1 is release-blocking.
-- Price and stock are a dated snapshot of listings, not quotes; BQ25173 is a scraper gap.
+- Price and stock are a dated snapshot of listings, not quotes. BQ25173 is a scraper gap; SN74LVC1G32 was not scraped.
 
 ## Appendix: prior art (context only, not design input)
 
-Another agent supplied this; it is not used in any number above. Google lists rechargeable lithium cells in Nest Learning Thermostat Gen 3/Gen 4 and Nest E, and 2 × AAA in the 2020 Nest [S support.google.com/googlenest/answer/9230098]; Google says a weak no-C-wire supply can disable features or cause HVAC chatter [S answer/9251212]. iFixit's 380 mAh replacement for Gen 2/3 is explicitly smaller than the original; the OEM capacity is unverified. The ecobee Premium and Enhanced are touchscreen with radar [S ecobee.com]. Mysa central-HVAC units need a C wire or adapter (≈ 3 VA each) [S help.getmysa.com]. The common approach is a lithium cell with a protection circuit, which this design follows at a lithium-ion-capacitor scale.
+Another agent supplied this; no number above uses it.
+- **Nest:** Google lists rechargeable lithium cells in Nest Learning Thermostat Gen 3 and Gen 4 and Nest E, and 2 × AAA in the 2020 Nest [S support.google.com/googlenest/answer/9230098]. Google says a weak no-C-wire supply can disable features or cause HVAC chatter [S answer/9251212].
+- **iFixit:** its 380 mAh replacement for Gen 2/3 is explicitly smaller than the original; the OEM capacity is unverified.
+- **ecobee:** the Premium and Enhanced are touchscreen models with radar [S ecobee.com].
+- **Mysa:** central-HVAC units need a C wire or an adapter (≈ 3 VA each) [S help.getmysa.com].
+
+The common approach is a lithium cell with a protection circuit, which this design follows at a lithium-ion-capacitor scale.

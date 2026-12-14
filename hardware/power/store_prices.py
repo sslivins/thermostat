@@ -40,6 +40,8 @@ MPNS = [
     "S-82A1ABT-I6T1U", "CSD83325L", "WSL2512R0330FEA", "3403.0168.11", "3403.0168.24", "DMN2041L-7",
     # round 5: backup short trip (BST) comparator and its supply Schottky
     "TLV7031DBVR", "RB751S40T1G",
+    # round 6: current-limited discharge port with reverse-current blocking (replaces the BST), latch-off variant for reference
+    "TPS22950CDDCR", "TPS22950LYBHR",
 ]
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 DISTS = ["TME", "TTI", "Sager Electronics", "Newark", "Mouser", "DigiKey", "Digi-Key", "Arrow Electronics", "Arrow",
