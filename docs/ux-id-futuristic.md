@@ -1,4 +1,4 @@
-# ID exploration brief: "more futuristic" square directions (draft v1.3)
+# ID exploration brief: "more futuristic" square directions (draft v1.4)
 
 Owner: hw-ux. Task: issue #4. Branch: `ux/g2a-wake`.
 Audience: hw-mechanical, who renders these. hw-electronics and hw-firmware
@@ -840,3 +840,52 @@ Prototype questions (renders can't answer):
 - Can the R1 panel edge be seen when asleep, and from what angle?
 - Does the R1.2 fillet print clean face-down, or does it need the
   lead-in?
+
+### 10.8 Re-check of the fixes (v1.4)
+
+Renders: `mech/id-futuristic` @ 65036c2 (CAD 07988d8, render code and
+captions f1fc35b), report #4 7683956388.
+
+**Inspected (renders only):**
+- `round2/contact_sheet.png`, plus a full-resolution crop of the last
+  tile;
+- `R3H_front34_lit.png`;
+- `R3H_wall_MI_evening_halo_close.png`;
+- `R3P_wall_MI_evening_glow_max_close.png`;
+- `R1_asleep_awake.png`.
+
+**Verdict: APPROVED for Stefan**, with two sheet-only items that need no
+re-review:
+
+1. **The round-1 D2 halo tile** (last row, "2700 K, old level") still
+   shows amber with `○ Not calling`. That is the F1 contradiction. Drop
+   it from the sheet. It's superseded by the R1+/R2+/R3H halo frames.
+2. **The underglow MAXIMUM frames** clip to near-white next to the body.
+   White means idle (§9.1). Add to the caption: "hue clips in the render;
+   the product light is amber".
+
+**Fixes:**
+- **F1 fixed.** Every amber frame I checked shows `● Calling for heat`.
+- **F2 fixed.** The levels are 8.0–8.4 running and 19.3–20.6 maximum.
+- **F3 fixed.** The caption is as specified.
+- **F4 fixed.** The caption is as specified.
+- **The ABS-P corner** now passes at 1.000.
+
+**Underglow maximum, about 3 % over 20 cd/m²: accepted.** It's render
+calibration noise on a render-only level. The 20 cd/m² cap is a product
+limit, which electronics and firmware enforce and the bench measures
+(§9.3). The render doesn't set it. Caption it as "≈ 20".
+
+**R3H (R3 + halo + band): accepted.** It's the §10.6 pick 1 as
+specified: black front and rear, a pearl band at z 12–26, and a halo
+following the R14 corners. At 8 cd/m² the halo outlines the soft square
+and reads clearly as amber. The band shows at 3/4. Its captions carry
+the Q-FX9 board-corner flag and the R3-lite fallback.
+
+**Night cap (mechanical's note).** 0.25 × a 15 cd/m² night screen would
+allow 3.75 cd/m². The §9.3 night limit of **≤ 2 cd/m²** is lower, so it
+applies. The rule is the lower of the two.
+
+**Scene note.** The halo reads stronger than the underglow partly
+because the low lamp shades the wall above the device. That's the
+prototype question already in §10.7.
