@@ -28,6 +28,8 @@ import va_rev9 as R9         # noqa: E402
 RW, FS, BF, CR = VF.RW, VF.FS, VF.BF, VF.CR
 SECT = set(os.environ.get("R10", "T W B F D G E S C").split())
 PHDIV = int(os.environ.get("R10PHDIV", "8"))      # B phase sweep: phi_AC = k pi / PHDIV
+FPHDIV = int(os.environ.get("R10FPHDIV", "8"))    # F phase sweep: phi_AC = k pi / FPHDIV
+FOS = os.environ.get("R10FO", "")                   # F b2 window offsets (ms, comma list); empty = default set
 K = {}
 
 # ================================================================ T. trip window (T2, rev 10 parts)
@@ -299,7 +301,7 @@ def sec_W():
           f"{t_cross * 1e9:.2f} ns (RC min {rc_min * 1e9:.2f} ns, crossing at ln({R9.V_B[0]:.2f}/{V_IH_LVC:.1f}) RC), against U124 "
           f"t_h {LVC74['t_h'] * 1e9:.1f} ns: hold met without crediting t_pd. So U124 samples the OLD Q_B on every edge: "
           "a set → first edge loads Q_B = 0 → second edge clears U124. Off time ≥ t_IP min.\n")
-    print(f"**Guaranteed branch-off before any retry ≥ {tmin:.2f} s; retry period {tmin:.2f}–{tmax:.2f} s.**\n")
+    print(f"**Guaranteed branch-off before any retry ≥ {tmin:.2f} s; RETRY_CLK period t_IP {tmin:.2f}–{tmax:.2f} s, so off-time ∈ [t_IP min, 2·t_IP max] = [{tmin:.2f}, {2 * tmax:.2f}] s.**\n")
     print(f"WIN (unchanged from rev 9): **{wmin * 1e3:.0f} / {wnom * 1e3:.0f} / {wmax * 1e3:.0f} ms** (min after ≥ 10 ms off / "
           f"cold nominal / max).\n")
     print("| Branch off before the enable | C99 start (V, max) | WIN min |\n|---|---|---|")
@@ -404,7 +406,7 @@ def sec_F(ith, tau):
         if bn not in parts:
             continue
         for cm in sorted(fcs):
-            for pa in [k * math.pi / 8 for k in fph]:
+            for pa in [k * math.pi / FPHDIV for k in fph]:
                 for pb in fpb:
                     r, _ = dp_va(33.0, 0.5, cm, 0.95, ith, tau, pb, pa, vlo=vlo_)
                     res.append((bn, cm, pa, pb, 0.0, r["va_emf"]))
@@ -412,9 +414,10 @@ def sec_F(ith, tau):
                     sys.stdout.flush()
     if "b2" in parts:
         for cm in fcs:
-            for pa in [k * math.pi / 8 for k in fph]:
+            for pa in [k * math.pi / FPHDIV for k in fph]:
                 for pb in fpb:
-                    for o in ((0.0, 0.005, 0.01, 0.02, 0.05, 0.1) if cm == 1.2 else (0.0, 0.01)):
+                    for o in ([float(x) / 1e3 for x in FOS.split(",")] if FOS else
+                              (0.0, 0.005, 0.01, 0.02, 0.05, 0.1) if cm == 1.2 else (0.0, 0.01)):
                         son = int(round((0.1 - o) * 60 * N))
                         r, _ = dp_va(33.0, 0.5, cm, 0.95, ith, tau, pb, pa, vlo=0.0, src_on_k=son,
                                      en_k0=son + int(round(0.1 * 60 * N)), modes0=("PRE", "OFF"))
