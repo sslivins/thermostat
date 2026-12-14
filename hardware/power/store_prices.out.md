@@ -1,66 +1,74 @@
-# Store price/stock snapshot (issue #9)
+# Store availability snapshot, round 2 (issue #9)
 
-SOURCED from findchips.com search, ?currency=USD (findchips conversion), fetched 2026-12-14T18:18:03+00:00 UTC. Listings, not quotes. A = authorised distributor per the findchips header; B = broker / not marked authorised.
+SOURCED, exact MPN only. findchips and octopart fetched 2026-12-14T19:23:28+00:00 UTC. Listings, not quotes. A = findchips marks the distributor authorised; octopart rows are its own offer table (it lists authorised distributors only on this view). Lead time is the distributor's published factory lead time where shown.
 
-| MPN | Distributor | A/B | Stock | Price breaks (qty: USD) |
-|---|---|---|---|---|
-| HV1840-2R7606-R | Avnet Americas | A | 0 | 30: 6.76, 450: 5.49, 900: 4.99, 3000: 4.71, 4500: 4.44 |
-| HV1840-2R7606-R | Newark | A | 215 | 1: 6.39, 25: 4.52, 100: 4.31, 250: 4.15, 500: 4.01, 1000: 3.88, 2500: 3.79 |
-| HV1840-2R7606-R | Newark | A | 0 | 25: 6.40, 30: 5.93, 450: 5.08, 900: 4.75, 3000: 4.59, 4500: 4.44, 9000: 4.24 |
-| HV1840-2R7606-R (7637779P) | RS | B | 0 | 1: 8.15 |
-| HV1840-2R7606-R | Sager | A | 0 | 30: 7.17, 60: 6.76, 120: 6.57, 210: 6.39 |
-| HV1840-2R7606-R | TME | A | 34 | 1: 6.62, 5: 6.10, 10: 5.03, 30: 4.29, 60: 4.07, 90: 3.84 |
-| HV1840-2R7606-R | Richardson RFPD | A | 120 | 1: 6.35, 450: 5.45, 900: 5.09, 3000: 4.93, 4500: 4.77, 90009: 4.55 |
-| HV1860-2R7107-R | Newark | A | 218 | 1: 8.67 |
-| HV1860-2R7107-R | Newark | A | 26 | 1: 10.71, 5: 9.77, 10: 8.81, 25: 8.20, 100: 5.96, 500: 5.75, 1000: 5.65 |
-| HV1860-2R7107-R | Newark | A | 0 | 10: 16.02, 50: 14.54, 100: 13.32, 250: 12.37, 500: 11.57 |
-| HV1860-2R7107-R | Avnet Americas | A | 0 | 30: 10.63, 450: 8.95, 900: 8.18, 3000: 7.73, 4500: 7.31 |
-| HV1860-2R7107-R (7637788P) | RS | B | 0 | 1: 29.22, 5: 26.88, 10: 25.71 |
-| HV1860-2R7107-R | Sager | A | 0 | 30: 10.63, 60: 10.33, 120: 10.05 |
-| HV1860-2R7107-R | TME | A | 29 | 1: 10.85, 5: 10.15, 10: 9.47, 20: 8.55, 30: 7.97, 60: 7.13, 90: 6.79 |
-| HV1860-2R7107-R | Vyrian | B | 17831 |  |
-| DGH107Q2R7 | Newark | A | 2878 | 1: 7.57, 25: 6.02, 100: 5.17, 250: 5.00, 500: 4.83, 1000: 4.69, 2500: 4.60 |
-| DGH107Q2R7 | Vyrian | B | 12229 |  |
-| SCCX50B207SSB | Newark | A | 398 | 1: 10.72, 5: 9.67, 10: 8.61, 25: 7.94, 100: 7.28, 500: 6.83, 1000: 6.81 |
-| SCCX50B207SSB | Bristol Electronics | B | 333 |  |
-| SCCX50B207SSB | TME | A | 0 | 50: 8.97 |
-| SCCX50B207SSB | Richardson RFPD | A | 0 |  |
-| SCCX50B207SSB | Vyrian | B | 15564 |  |
-| TV1840-3R0606-R | Newark | A | 0 | 1: 5.69, 5: 5.41, 10: 4.83, 25: 4.38, 50: 4.14, 100: 3.94, 250: 3.77 |
-| TV1840-3R0606-R | Newark | A | 0 | 10: 8.38, 20: 7.34, 30: 6.08, 50: 5.96, 100: 5.83, 250: 5.72, 500: 5.60 |
-| TV1840-3R0606-R | Avnet Americas | A | 0 | 30: 5.99, 900: 4.28, 4500: 3.57, 9000: 3.02, 18000: 3.01 |
-| TV1840-3R0606-R | RS | B | 0 | 30: 9.12 |
-| TV1840-3R0606-R | Sager | A | 0 | 30: 6.35, 60: 5.99, 120: 5.82, 240: 5.66 |
-| TV1840-3R0606-R | Neutron USA | B | 0 | 1: 34.99 |
-| TV1840-3R0606-R | Vyrian | B | 13458 |  |
-| VEC3R0107QG | Richardson RFPD | A | 0 |  |
-| VEC3R0107QG | Unikey Electronic Pte Ltd | B | 88 | 1: 9.22, 25: 6.34, 50: 5.99, 100: 5.70, 500: 5.22 |
-| VEC3R0107QG | Vyrian | B | 17328 |  |
-| HS1625-3R8227-R | Avnet Americas | A | 0 | 1296: 12.36, 10008: 9.51, 20016: 9.26, 40032: 9.03, 80064: 8.80 |
-| HS1625-3R8227-R | Newark | A | 2 | 1: 12.46, 5: 12.21, 10: 11.96, 25: 11.71, 100: 11.47, 500: 11.21, 1000: 10.97 |
-| HS1625-3R8227-R | TME | A | 6 | 1: 13.17, 5: 12.41, 10: 11.70, 20: 10.75, 35: 9.95, 100: 8.80 |
-| HS1625-3R8227-R | RS | B | 0 | 1296: 15.69 |
-| HS1625-3R8227-R | Sager | A | 0 | 1296: 11.69 |
-| HS1625-3R8227-R | Richardson RFPD | A | 0 | 1: 11.62, 100009: 9.46 |
-| HS1625-3R8227-R | Neutron USA | B | 50 | 1: 44.99 |
-| HSL1625-3R8227-R | Avnet Americas | A | 0 | 1296: 12.36, 10008: 9.51, 20016: 9.26, 40032: 9.03, 80064: 8.80 |
-| HSL1625-3R8227-R | Newark | A | 30 | 1: 12.62, 5: 12.37, 10: 12.12, 25: 11.87, 100: 11.62, 500: 11.36, 1000: 11.11 |
-| HSL1625-3R8227-R | RS | B | 0 | 1296: 15.69 |
-| HSL1625-3R8227-R | Sager | A | 0 | 1296: 13.01 |
-| HSL1625-3R8227-R | IBS Electronics | B | 300 | 50: 20.23, 100: 20.11, 150: 19.98, 200: 9.94, 250: 9.86 |
-| HSL1625-3R8227-R | Richardson RFPD | A | 0 | 1: 11.27, 1000: 10.13, 100009: 8.23 |
-| HSL1625-3R8227-R | New Advantage Corporation | B | 100 | 50: 14.24, 100: 12.95 |
-| HS1225-3R8127-R | Avnet Americas | A | 0 | 1200: 9.31, 10000: 7.11, 20000: 6.92, 40000: 6.74, 80000: 6.58 |
-| HS1225-3R8127-R | Newark | A | 19 | 1: 8.10, 5: 7.94, 10: 7.78, 25: 7.62, 100: 7.45, 500: 7.29, 1000: 7.13 |
-| HS1225-3R8127-R | Newark | A | 7 | 1: 13.10, 5: 12.44, 10: 11.12, 25: 10.09, 50: 9.53, 100: 9.08, 250: 8.67 |
-| HS1225-3R8127-R | Newark | A | 0 | 1000: 9.36, 10000: 7.55 |
-| HS1225-3R8127-R | RS | B | 0 | 1200: 11.82 |
-| HS1225-3R8127-R | Sager | A | 0 | 1200: 9.77 |
-| HS1225-3R8127-R | TME | A | 0 | 100: 6.78 |
-| HS1225-3R8127-R | Richardson RFPD | A | 0 | 1: 9.71, 1000: 8.76, 100009: 7.06 |
-| HS1016-3R8306-R | Avnet Americas | A | 0 | 1200: 2.94, 2400: 2.49, 10000: 2.04, 20000: 1.99, 40000: 1.94 |
-| HS1016-3R8306-R | Newark | A | 395 | 1: 5.79, 10: 5.11, 25: 4.29, 50: 3.89, 100: 3.61, 500: 3.40, 1000: 3.24 |
-| HS1016-3R8306-R | RS | B | 0 | 1200: 4.39, 6000: 4.04 |
-| HS1016-3R8306-R | Sager | A | 0 | 1200: 2.78 |
-| LIC1840Q3R8507 | Unikey Electronic Pte Ltd | B | 5000 | 9: 5.07, 40: 4.68, 120: 4.60, 360: 4.48 |
-| LIC1235RS3R8406 | Vyrian | B | 9623 |  |
+| MPN | Source | Distributor | A | Stock | MOQ | Mult / pkg | Lead time | USD @1 / 10 / 100 |
+|---|---|---|---|---|---|---|---|---|
+| HS1625-3R8227-R | findchips | Newark | A | 2 | 1 | 1 | - | 12.46 / 11.96 / 11.47 |
+| HS1625-3R8227-R | findchips | Avnet Americas | A | 0 | 1296 | 36 | 27 Weeks, 5 Days | - / - / - |
+| HS1625-3R8227-R | findchips | TME | A | 6 | 1 |  | - | 13.17 / 11.70 / 8.80 |
+| HS1625-3R8227-R | findchips | RS | - | 0 | 1296 | 1 | 28 Weeks, 0 Days | - / - / - |
+| HS1625-3R8227-R | findchips | Sager | A | 0 | 1296 |  | - | - / - / - |
+| HS1625-3R8227-R | findchips | Richardson RFPD | A | 0 | 1296 |  | - | 11.62 / 11.62 / 11.62 |
+| HS1625-3R8227-R | octopart | TME | A | 6 | 1 | - | - | 13.01 / 11.00 / 8.57 |
+| HS1625-3R8227-R | octopart | TTI | A | 0 | 1296 | Bulk | - | 10.81 / - / - |
+| HS1625-3R8227-R | octopart | Sager Electronics | A | 0 | 1296 | Bulk | - | 11.69 / - / - |
+| HS1625-3R8227-R | octopart | Newark | A | 0 | 1 | - | - | 33.26 / 29.11 / 19.96 |
+| HS1625-3R8227-R | octopart | Mouser | A | 33 | 1 | Bulk | - | 15.45 / 11.32 / 10.13 |
+| HS1225-3R8127-R | octopart | Newark | A | 19 | 1 | - | - | 21.81 / 15.81 / 13.09 |
+| HS1225-3R8127-R | octopart | Master Electronics | A | 5 | 5 | - | - | 23.65 / 23.53 / 8.52 |
+| HS1225-3R8127-R | octopart | Onlinecomponents.com | A | 5 | 5 | Bulk | - | 23.65 / 23.53 / 8.52 |
+| HS1225-3R8127-R | octopart | TME | A | 0 | 100 | - | - | 6.46 / 6.23 / 6.23 |
+| HS1225-3R8127-R | octopart | TTI | A | 0 | 1200 | Bulk | - | 6.58 / - / - |
+| HSL1625-3R8227-R | findchips | Newark | A | 30 | 1 | 1 | - | 12.62 / 12.12 / 11.61 |
+| HSL1625-3R8227-R | findchips | Avnet Americas | A | 0 | 1296 | 36 | 27 Weeks, 5 Days | - / - / - |
+| HSL1625-3R8227-R | findchips | RS | - | 0 | 1296 | 1 | 28 Weeks, 0 Days | - / - / - |
+| HSL1625-3R8227-R | findchips | Sager | A | 0 | 1296 |  | - | - / - / - |
+| HSL1625-3R8227-R | findchips | Richardson RFPD | A | 0 | 1296 |  | - | 11.27 / 11.27 / 11.27 |
+| HSL1625-3R8227-R | findchips | IBS Electronics | - | 300 | 50 | 50 | - | - / - / 20.11 |
+| HSL1625-3R8227-R | findchips | New Advantage Corporation | - | 100 | 1 | 50 | - | - / - / 12.95 |
+| HSL1625-3R8227-R | octopart | Future Electronics | A | 150 | 50 | Bag | - | 7.08 / 6.99 / 6.99 |
+| HSL1625-3R8227-R | octopart | Verical | A | 150 | 5 | - | - | 12.82 / 11.71 / 11.71 |
+| HSL1625-3R8227-R | octopart | Master Electronics | A | 150 | 5 | - | - | 10.58 / 10.00 / 9.58 |
+| HSL1625-3R8227-R | octopart | Onlinecomponents.com | A | 150 | 5 | Bulk | - | 10.58 / 10.00 / 9.58 |
+| HSL1225-3R8127-R | octopart | TME | A | 0 | 600 | - | - | 6.34 / 6.34 / - |
+| HSL1225-3R8127-R | octopart | TTI | A | 0 | 1200 | Bulk | - | 6.58 / - / - |
+| HSL1225-3R8127-R | octopart | Sager Electronics | A | 0 | 1200 | Bulk | - | 9.77 / - / - |
+| HSL1225-3R8127-R | octopart | Newark | A | 0 | 1200 | - | - | 12.61 / - / - |
+| HSL1225-3R8127-R | octopart | Richardson RFPD | A | None | 1200 | - | - | 7.06 / - / - |
+| HSH1630-3R8457-R | octopart | TTI | A | 40 | 40 | Box | - | 8.46 / 7.94 / 7.94 |
+| HSH1630-3R8457-R | octopart | Sager Electronics | A | 0 | 960 | Bulk | - | 8.58 / 8.58 / - |
+| HSH1630-3R8457-R | octopart | Newark | A | 0 | 1 | - | - | 14.57 / 13.91 / 10.98 |
+| HSH1630-3R8457-R | octopart | Onlinecomponents.com | A | 0 | 240 | Bulk | - | 8.13 / 8.13 / - |
+| HSH1630-3R8457-R | octopart | Avnet | A | 0 | 960 | - | - | 9.07 / 8.14 / - |
+| HSH1235-3R8307-R | octopart | TTI | A | 50 | 50 | Box | - | 7.57 / 6.81 / 6.81 |
+| HSH1235-3R8307-R | octopart | Sager Electronics | A | 0 | 1200 | Bulk | - | 6.46 / - / - |
+| HSH1235-3R8307-R | octopart | Newark | A | 0 | 1 | - | - | 11.46 / 9.01 / 8.72 |
+| HSH1235-3R8307-R | octopart | Onlinecomponents.com | A | 0 | 300 | Bulk | - | 6.25 / 6.12 / - |
+| HSH1235-3R8307-R | octopart | Avnet | A | 0 | 1200 | - | - | 6.13 / - / - |
+| HSH1840-3R8857-R | findchips | Newark | A | 0 | 1 | 1 | - | 19.42 / 13.98 / 12.87 |
+| HSH1840-3R8857-R | findchips | Avnet Americas | A | 0 | 480 | 40 | 27 Weeks, 5 Days | - / - / - |
+| HSH1840-3R8857-R | findchips | RS | - | 0 | 480 | 1 | 28 Weeks, 0 Days | - / - / - |
+| HSH1840-3R8857-R | findchips | Sager | A | 0 | 480 |  | - | - / - / - |
+| HSH1840-3R8857-R | octopart | TTI | A | 40 | 40 | Box | - | 15.31 / 14.38 / 14.38 |
+| HSH1840-3R8857-R | octopart | Sager Electronics | A | 0 | 480 | Bulk | - | 13.59 / 13.59 / - |
+| HSH1840-3R8857-R | octopart | Newark | A | 0 | 1 | - | - | 29.05 / 20.42 / 20.00 |
+| HSH1840-3R8857-R | octopart | Mouser | A | 374 | 1 | Bulk | - | 26.32 / 17.68 / 17.67 |
+| HSH1840-3R8857-R | octopart | Onlinecomponents.com | A | 0 | 120 | Bulk | - | 12.49 / 12.49 / - |
+| VEL13353R8257G | findchips | Newark | A | 5 | 1 | 1 | - | 5.03 / 5.03 / 4.24 |
+| VEL13353R8257G | octopart | Newark | A | 0 | 1 | - | - | 7.18 / 7.18 / 6.06 |
+| LIC1840RS3R8107 | octopart | Verical | A | 20 | 3 | - | - | 32.15 / 31.29 / 31.29 |
+| LIC1840RH3R8107 | octopart | Onlinecomponents.com | A | 0 | 20 | Bulk | - | 22.69 / 21.56 / 21.56 |
+| LIC1840RH3R8107 | octopart | Master Electronics | A | 0 | 20 | - | - | 22.69 / 21.56 / 21.56 |
+| HV1840-2R7606-R | octopart | Newark | A | 200 | 1 | - | - | 9.15 / 9.15 / 6.19 |
+| HV1840-2R7606-R | octopart | Master Electronics | A | 19354 | 20 | - | - | 10.75 / 10.36 / 8.45 |
+| HV1840-2R7606-R | octopart | Verical | A | 18005 | 10 | - | - | 6.77 / 6.27 / 5.02 |
+| HV1840-2R7606-R | octopart | Arrow Electronics | A | 270 | 30 | - | - | 5.34 / 5.09 / 5.09 |
+| HV1840-2R7606-R | octopart | Onlinecomponents.com | A | 19354 | 20 | Bulk | - | 10.75 / 10.36 / 8.45 |
+| TPS63802DLAR | octopart | Mouser | A | 9654 | 1 | Tape & Reel | - | 3.77 / 2.81 / 2.31 |
+| TPS63802DLAR | octopart | DigiKey | A | 12330 | 1 | Cut Tape | - | 3.40 / 2.55 / 2.10 |
+| TPS61023DRLR | octopart | Arrow Electronics | A | 34 | 1 | - | - | 1.07 / 0.81 / 0.75 |
+| TPS61023DRLR | octopart | Verical | A | 34 | 4 | - | - | 0.81 / 0.67 / 0.60 |
+| TPS61023DRLR | octopart | Mouser | A | 19104 | 1 | Tape & Reel | - | 1.57 / 1.15 / 0.92 |
+| TPS61023DRLR | octopart | DigiKey | A | 3175 | 1 | Cut Tape | - | 1.38 / 1.00 / 0.80 |
+| BQ25173DSGR | both | no exact-MPN listing | | | | | | |
