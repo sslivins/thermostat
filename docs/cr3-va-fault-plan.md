@@ -1,7 +1,8 @@
-# CR-3 H-VA-FAULT plan rev 4: O2 averaged over-current trip, panel/radar interlock, UI lock
+# CR-3 H-VA-FAULT plan rev 5: O2 averaged over-current trip, panel/radar interlock, UI lock
 
-**Status: plan — not applied; awaiting parts review.** UX re-reviews §2.6
-(lock causes, counters, ARMING and the no-nuisance analysis). Nothing in the
+**Status: plan — not applied; awaiting parts review of rev 5.** UX approved
+rev 4 (#8 7684333837) with two apply-time nits (§0.2); rev 5 changes one
+user-visible detail (poll-gap drops, flag F-R5-2) for UX to confirm. Nothing in the
 interface contract, parts-selection, the BOM or the bench deltas changes until
 the lead approves this plan. The one exception is the RAD-VA3 alignment
 correction (rev 1 finding 6), which corrects already-applied text. Every number
@@ -16,8 +17,9 @@ measurements.
   **counter ruling #8 7682909049**.
 - Review returns answered: #8 7680493133 (rev 1, six findings),
   #8 7681962696 (rev 2, five findings), **#8 7683241457** (rev 3 parts, four
-  findings) and **#8 7682902984** (rev 3 UX, items 1–5).
-- Rev 1: 4f04e02. Rev 2: 3e8e12a. Rev 3: f0c03bf.
+  findings), #8 7682902984 (rev 3 UX, items 1–5) and **#8 7684593122** (rev 4
+  parts, four findings).
+- Rev 1: 4f04e02. Rev 2: 3e8e12a. Rev 3: f0c03bf. Rev 4: 76f04da / fa7e821.
 - Baseline: branch `hw/cr3-radar` (CR-3 apply r3, contract v0.9-draft).
 - Hold addressed: **H-VA-FAULT** (single fault + Wi-Fi RX + backstop =
   5.737 VA, over the 5.1 VA limit).
@@ -25,9 +27,34 @@ measurements.
 **H-VA-FAULT stays open** until the bench rows in §5 pass. **P-CAP3-R** and
 the Gate 2b short-dropout hold are unchanged.
 
-## 0. Answers to the rev 3 returns
+## 0. Answers to the returns
 
-### 0.1 Parts review #8 7683241457
+### 0.1 Rev 5: parts review #8 7684593122
+
+| # | Finding | Rev 5 answer | Where |
+|---|---|---|---|
+| 1 | EN-HOLD is not tied to the enable edge it protects | **FW-RADAR-EN-HOLD is withdrawn**, so there is no ACK to wait for and no hold to go stale. The bound now comes from the wiring plus two timing rules. (a) **Causality:** U117 CLR̅ = BRANCH_ON′, which is the U90 EN net itself. EN low clears U117, and the island is off ≤ 1 ms later. The island can only power up after an EN rise, so every companion POR follows a real U90 enable, whatever SHED, RUN_ON_AC or OC_OK were doing. (b) **FW-RADAR-BOOT-QUIET:** from its POR the companion starts no frame for 8000 LSI cycles, **≥ 235.3 ms**. No state carries across an EN low. (c) **FW-DU8-GAP (S31):** the DU8 clear pulse comes ≥ 211 ms after the first SHED = 1 poll, so EN is low ≥ 208 ms on the shortest legal path. Latch paths keep EN low ≥ T_off min. This fits inside the existing DU8 150 ms pulse window, with recovery ≤ 373 ms, so no DU8 deadline moves. A missing ACK can't delay radar-off: the hardware does it ≤ 1 ms after EN falls. **State D: 3.2395 VA** across every reachable frame/TX/inrush/boot combination (margin 10.5 mVA, flag F-R5-1). Frames at any time (forbidden) give 3.2652. The reviewer's counterexample gives 3.2269 at legal positions and 3.2535 only inside the unreachable zone. **RAD-VA6** scores last frame end, next frame start, every RF start, U90 EN and terminal sliding 200 ms VA, and adds the boot-quiet and DU8-gap checks. | §3.3, §5 RAD-VA6, §6 |
+| 2 | No-WDO reset lacks an edge-to-inhibit guarantee | GPIO24 release at reset assertion **cannot be proven** for the pinned S31 from public sources, so it is **not credited**. The S31 restart path resets the CPUs without a documented pad reset. New **hardware pre-reset inhibit U132 SN74LVC1G123DCUR**, a retriggerable one-shot: A̅ = STAT_LD (GPIO2, edge on every 10 ms status poll), B = V_SYS, CLR̅ = UI_ALLOW, R_ext 330 k, C98 100 nF C0G, so t_w 25–45 ms [verify K]. **POLL_ALLOW = U132 Q** replaces UI_ALLOW in U126: **FORCE = ¬(SUP_OK ∧ PANEL_RST_out ∧ POLL_ALLOW)**. Any reset or hang stops the polls, so FORCE rises **≤ 45 ms after reset assertion** whatever GPIO24 or U127 keep. Only a poll with UI_ALLOW = 1 can re-arm it, and boot writes UI_ALLOW = 0 before its first poll. PANEL_RST keeps the **4.7 k** pull-down (lead ruling) as a second path. **IL9** is scored from reset assertion: LED < 1 mA ≤ 46 ms, U90 EN low ≤ 48 ms, radar island off ≤ 46 ms. Each class is run with the pull-down fitted and removed. Abnormal warm resets count and `esp_restart` doesn't. HA receives the reset reason. | §2.4, §2.6.3, §2.8, §5 IL9, P-OC8 |
+| 3 | DU6 reserve misses mixed, reset and exempt-window draw | The clear is **serialised** (no snapshot before the previous clear completes) and IL5 now processes events **in time order**. One session budget with ledgers: **DU8** takes a mixed span in full, so the per-shed bound is 0.816 + 0.002 + 0.027 s at P_LED = **102.10 mJ**. **LEGAL-RF** is capped at **100 ms** per session, after which in-window droops are STARVE, so recurring in-window droops are bounded whatever their correlation. **RST** charges 61 ms at the first poll after each of the first 2 warm resets, and later resets go to STARVE. STARVE is capped at 50 ms. The ledgers reset **only at a new DU1 session**, never at a supply recovery, unlock or warm reset (flag F-R5-4 for UX). **IL5 rev 5**: 2466 cases, **0 with ledgers < true draw at any snapshot**, max poll gap 15.0 ms, with families F1–F4 (pulses and trains, mixed SHED spans, recurring in-window droops, 1–3 warm resets). Legal no-nuisance cases are kept. Reserve: allocation **0.7328 J** + STARVE 9.42 + RF 12.08 + RST 14.74 mJ = **0.7691 J of 0.779 J, margin +9.9 mJ**. | §2.6.4, §3.6, §5 IL5 |
+| 4 | DU6 hardware retry count uses the nominal minimum | The stress spacing is carried: 0.88 ms + 0.449 s = 0.4501 s. In WDO max 1.84 s that gives **1 initial enable + 4 retries = 5 opportunities**. The DU6 hang allowance is P_LED × 1.84 s = 0.2223 J. It already assumes the LED is on for the whole hang, so it covers any count. With U132 a hang that stops polling sees ≤ 1 enable. With firmware alive the count is ≤ 4 READY trips per lock episode, then retry_limit. **P-OC4 (vi)** counts U90 EN rising edges in a hang test build with the poll timer running (≤ 5) and stopped (≤ 1). | §2.6.2, §3.6, §3.7, §5 P-OC4 |
+
+**Thin margins introduced in rev 5 (disclosed).** State D 10.5 mVA (F-R5-1). Worst single fault from 1 s is now **5.084 VA**, 16 mVA under 5.1 (F-R5-5). The rev 4 value of 4.992 understated the extremal family: the rev 4 "bang" case tripped and so never held at the trip maximum. Rev 5 holds the total current just at the trip maximum without tripping, which is the true worst non-tripping sustained load. This is a model correction, not a design change.
+
+### 0.2 Rev 5: UX review #8 7684333837 (APPROVED rev 4)
+
+Both apply-time nits are in the §6 touch list:
+
+1. A warm reset with an invalid RTC CRC goes to LOCKED and reports `display_fault` = `branch_not_ready`, so HA isn't silent during the hold-off.
+2. The last lock cause is kept in flash with the diagnostic counters, so the first successful trial after a `retry_limit` power cycle shows the power-fault alert once.
+
+Rev 5 changes one user-visible detail, which UX needs to confirm:
+- **F-R5-2:** a READY OC_OK drop seen more than T_GAP_CNT 20 ms after the previous valid poll is a poll-gap drop, which goes to STUCK_OFF (branch_not_ready) and isn't counted.
+
+Two more items are for UX to confirm:
+- **F-R5-4:** the STARVE ledgers reset only at a new DU1 session.
+- **F-R5-3:** the legal RF draw cap (also a lead question).
+
+### 0.3 Rev 4 answers to parts review #8 7683241457 (kept for the record)
 
 | # | Finding | Rev 4 answer | Where |
 |---|---|---|---|
@@ -36,7 +63,7 @@ the Gate 2b short-dropout hold are unchanged.
 | 3 | STARVE accounting gaps | **FW-UI-STARVE rev 4**: clear only after a 1; each charged span runs from the previous clear (or snapshot) to this clear, so the **snapshot→clear gap** is charged; interval classes DU8 / BL-OFF / LEGAL-RF / STARVE, with **mixed SHED or BL_EN spans charged to STARVE in full**; the DU8 per-shed bound now includes the 2 ms post-clear recovery. **IL5 phase sweep**: 2700 cases at 0.5 ms phase steps, **0 with charged < true**, lock at ≤ 44.5 ms true draw (bound 78 ms). Reserve recomputed: e_starve **≤ 9.42 mJ**, DU8 per shed 98.84 mJ, allocation 0.7153 → 0.7165 J, margin **+53.1 mJ**. The rev 3 rule nuisance-tripped in legal DU1 radio; that is disclosed and fixed. | §2.6.4, §3.6, §5 IL5 |
 | 4 | A force pulse at the clear gives 0.245 s off-time | **Two timing origins.** The trip origin (C_T held at 0 V while running) sets every retry spacing: ≥ 4.8 ms + 0.462 s (stress 0.92 ms + 0.451 s). The force-release origin is not a retry spacing: a force arriving δ after a clear leaves C_T partly charged; the out §3 table gives **0.246 s for a 0.19 ms force at the clear** (the reviewer's case) and 0.462 s from 2.06 ms. Firmware forces are ≥ 5 ms (lock writes; PANEL_RST pulses by rule), so they always give a full T_off. T_off max is now **1.199 s** (V_SYS min 3.176 V), so **T_ARM 1.30 s**. DU6 hardware retries use the trip origin (n_hw 4). P-OC4 tests pulses of 0.1 / 1 / ≥ 2.1 ms at the clear and at +5 / +50 ms. | §2.4, §3.7, §5 P-OC4 |
 
-### 0.2 UX review #8 7682902984 and the counter ruling #8 7682909049
+### 0.4 Rev 4 answers to UX review #8 7682902984 and the counter ruling #8 7682909049 (kept for the record)
 
 | # | Item | Rev 4 answer | Where |
 |---|---|---|---|
@@ -46,7 +73,7 @@ the Gate 2b short-dropout hold are unchanged.
 | 4 | Causes and HA wiring | One `display_fault` sensor, cause ∈ {low_line, display_overcurrent, branch_not_ready, starve, retry_limit}, mapped from UI_SHED_PERSIST, UI_OC_FAULT, UI_BR_NOT_READY and UI_BRANCH_FAULT, with the repair and alert rules of ux-wake-buffer v1.5 §6.1.1 @ dc8a2ac. UI_LOCK_FAIL is a separate diagnostic. The two ux-direction §4 rows are in the touch list. | §2.6.2, §6 |
 | 5 | ARMING touch | The first touch after the hold-off starts ARMING only; further touches are discarded and do not restart it; the backlight comes up only at READY (after a valid VBR_OK = 1) on a full Home frame. DU8 labels this path (≤ T_ARM 1.30 s + one frame) as the exception to the ≤ 300 ms dark-touch target. | §2.6.2, §6 |
 
-### 0.3 Rev 3 answers to return 7681962696 (kept for the record)
+### 0.5 Rev 3 answers to return 7681962696 (kept for the record)
 
 | # | Finding | Rev 3 answer | Where |
 |---|---|---|---|
@@ -62,23 +89,23 @@ the Gate 2b short-dropout hold are unchanged.
 |---|---|---|
 | Trip current (min / nom / max) | **562 / 592 / 623 mA**; release 540–598 mA | above the normal peak |
 | Filter τ (min / nom / max) | **28.7 / 30.2 / 31.7 ms** | averages TX bursts and inrush |
-| Worst legal normal filtered peak (τ min) | **526.0 mA**, margin **+6.9 %**; sensitivity (every throttle settle 19 ms) 552.3 mA (+1.8 %) | no nuisance trip |
-| Worst single fault from 1 s (closed loop) | **4.992 VA** (was 5.737); late set 10 ms ≤ 4.904 VA | ≤ 5.1 VA |
-| First second, single fault | **16.66 VA** | ≤ 17 VA |
+| Worst legal normal filtered peak (τ min) | **526.2 mA**, margin **+6.8 %**; sensitivity (every throttle settle 19 ms) 552.3 mA (+1.8 %) | no nuisance trip |
+| Worst single fault from 1 s (closed loop) | **5.084 VA** (was 5.737; rev 4 4.992 understated the extremal family, §3.2; margin 16 mVA, F-R5-5); late set 10 ms ≤ 4.904 VA | ≤ 5.1 VA |
+| First second, single fault | **16.67 VA** | ≤ 17 VA |
 | First second, normal (live loads, new I_OS) | **15.84 VA**; from 1 s **3.175 VA**; with the real AWAKE frame train **15.91 / 3.203 VA** | ≤ 16 / ≤ 3.25 VA |
-| IL3 ordering error (radar forbidden state, BL_EN high) | **16.01 VA** first second; **3.659 VA** from 1 s | ≤ 17 / ≤ 5.1 VA |
-| State D from 1 s (live loads, new I_OS) | no frames, Wi-Fi δ sweep **3.233 VA**; real AWAKE frames with FW-RADAR-EN-HOLD **3.2334 VA** (margin 0.0166); without the hold (forbidden) 3.2648, reviewer counterexample 3.2533 | ≤ 3.25 VA |
+| IL3 ordering error (radar forbidden state, BL_EN high) | **16.01 VA** first second; **3.664 VA** from 1 s | ≤ 17 / ≤ 5.1 VA |
+| State D from 1 s (live loads, new I_OS) | no frames, Wi-Fi δ sweep **3.2337 VA**; real AWAKE frames with causality (U117 CLR̅ = U90 EN) + FW-RADAR-BOOT-QUIET + FW-DU8-GAP **3.2395 VA** (margin 10.5 mVA, F-R5-1; no EN-HOLD); frames at any time (forbidden) 3.2652; reviewer counterexample 3.2269 legal / 3.2535 in the unreachable zone | ≤ 3.25 VA |
 | U90 backstop minimum | RILIM 76.8 k → **64.9 k**: I_OS **360 / 406 / 459 mA** (1.127 × the 320 mA need) | ≥ 1.10 × 320 mA |
-| R_S replica, corrected pre-O2 / with O2 | **0.972 W** / **0.474 W** (margin +0.526 W) | < 1.0 W trip min |
-| Rework §4 state G / heating path | sustained G load **unreachable**; through lock, hold-off and unlock with FW-UI-LOCK rev 4 **no worse than baseline (0 rows)**; without the lock 8 rows worse | unreachable or fixed |
-| Off-time T_off | **0.462–1.199 s** from the trip origin; a force at the clear 0.246 s (0.19 ms pulse; not a retry spacing); T_ARM **1.30 s** | — |
-| Reset-class permit | FORCE from PANEL_RST_out at every system reset edge; branch, LED, store boost and radar off until a confirmed UI_ALLOW = 0 write | every reset class |
-| Lock counter | per lock episode in RTC; READY trips only; 4 → retry_limit until a cold power-up | counter ruling |
-| DU6 debit | **≤ 9.42 mJ** per session (margin **+53.1 mJ**); DU8 per shed 98.84 mJ | 0.779 J reserve unchanged |
+| R_S replica, corrected pre-O2 / with O2 | **0.974 W** / **0.474 W** (margin +0.526 W) | < 1.0 W trip min |
+| Rework §4 state G / heating path | sustained G load **unreachable**; through lock, hold-off and unlock with FW-UI-LOCK **no worse than baseline (0 rows)**; without the lock 8 of 64 rows worse | unreachable or fixed |
+| Off-time T_off | **0.462–1.199 s** from the trip origin (stress 0.449 s); a force at the clear 0.246 s (0.19 ms pulse; not a retry spacing); T_ARM **1.30 s** (≥ 1.282 s); enable opportunities before WDO **5** (1 + 4 at the stress spacing) | — |
+| Reset-class permit | **U132 POLL_ALLOW** one-shot on the STAT_LD poll: FORCE ≤ 45 ms after reset assertion for every class, GPIO24 not credited; LED off ≤ 46 ms, U90 EN low ≤ 48 ms, radar off ≤ 46 ms; nothing re-enables before a confirmed UI_ALLOW = 0 write and a poll with UI_ALLOW = 1 | every reset class, from reset assertion |
+| Lock counter | per lock episode in RTC; READY trips only, and only if the previous valid poll is < 20 ms old (a poll-gap drop is STUCK_OFF, F-R5-2); 4 → retry_limit until a cold power-up | counter ruling |
+| DU6 debit | ledgers per DU1 session: STARVE 9.42 + LEGAL-RF 12.08 + RST 14.74 mJ; DU8 per shed 102.10 mJ, allocation 0.7328 J; total **0.7691 J**, margin **+9.9 mJ** | 0.779 J reserve unchanged |
 | R96 drop / V_SYS min | **≤ 23.9 mV** / **3.176 V** | ≥ P8 3.15 V |
 | New S31 pins | **none** (UI_ALLOW and STARVE_CLR̅ on a new PCA9536 I²C expander; there is no spare GPIO) | none |
-| Interlock | **0 new gates** for the permit (spare input of the existing BL_EN_out AND3); +1 1G08 (U130) closes the E CTRL gap; the U126 input moves from WDO to the existing PANEL_RST_out net | ≤ one gate, no new S31 pin |
-| Cost Δ per unit (qty 1 / 2 / 10 / 100) | **+47.60 / +23.80 / +9.98 / +5.70** | — |
+| Interlock | **0 new gates** for the permit (spare input of the existing BL_EN_out AND3); +1 1G08 (U130) closes the E CTRL gap; U126 inputs are SUP_OK, the existing PANEL_RST_out net and U132 POLL_ALLOW (on the existing GPIO2 STAT_LD line) | ≤ one gate, no new S31 pin |
+| Cost Δ per unit (qty 1 / 2 / 10 / 100) | **+54.46 / +27.23 / +10.98 / +6.05** (rev 4 +47.60 / +23.80 / +9.98 / +5.70; adds U132 and C98) | — |
 
 ## 2. Circuit
 
@@ -124,8 +151,11 @@ max.
 ### 2.4 OC latch (level-set) and off-time timer
 
 ```
-FORCE   = ¬(SUP_OK ∧ PANEL_RST_out ∧ UI_ALLOW)   U126 SN74LVC1G10 (NAND3), active high
-PANEL_RST_out = PANEL_RST ∧ WDO               existing 1G08 (also RESETX); rev 4: replaces WDO at U126
+FORCE   = ¬(SUP_OK ∧ PANEL_RST_out ∧ POLL_ALLOW)  U126 SN74LVC1G10 (NAND3), active high (rev 5)
+PANEL_RST_out = PANEL_RST ∧ WDO               existing 1G08 (also RESETX); PANEL_RST 4.7 k pull-down (rev 5)
+POLL_ALLOW = U132 Q                           SN74LVC1G123 retriggerable one-shot (rev 5):
+              A̅ = STAT_LD (GPIO2, every 165 poll), B = V_SYS, CLR̅ = UI_ALLOW (4.7 k pull-down)
+              R_ext 330 k, C_ext 100 nF C0G (C98): t_w 25–45 ms [verify K, SCES416]
 PRE̅     = ¬(TRIP ∨ FORCE)                   U128 SN74LVC1G02 (NOR)   → U124 PRE̅ and U121 input
 CLR̅     = ¬(T_UP ∧ PRE̅)                     U125 SN74LVC1G00 (NAND)  → U124 CLR̅
 U124 SN74LVC1G74: CLK = GND, D = GND;  Q = OFF,  Q̅ = OC_OK
@@ -146,7 +176,7 @@ Q97 BSS138 + R_D 10 Ω across C_T; gate = OC_OK ∨ FORCE   (U129 SN74LVC1G32)
 
 | State | TRIP | FORCE | PRE̅ | CLR̅ | Q (OFF) | OC_OK | U121 (branch) | Q97 (C_T) |
 |---|---|---|---|---|---|---|---|---|
-| Forced (SUP_OK, PANEL_RST_out or UI_ALLOW low; any S31 reset, §2.6.3) | any | 1 | 0 | 1 | 1 | 0 | off | on (held 0 V) |
+| Forced (SUP_OK, PANEL_RST_out or POLL_ALLOW low; UI_ALLOW low; any S31 reset or hang ≤ 45 ms after the last poll, §2.6.3) | any | 1 | 0 | 1 | 1 | 0 | off | on (held 0 V) |
 | Run, no trip | 0 | 0 | 1 | 1 | 0 | 1 | BRANCH_ON | on (held 0 V) |
 | TRIP high | 1 | 0 | 0 | 1 | 1 | 0 | off | off (charging from Q) |
 | T_off running, TRIP low | 0 | 0 | 1 | 1 | 1 | 0 | off | off (charging) |
@@ -157,9 +187,10 @@ Q97 BSS138 + R_D 10 Ω across C_T; gate = OC_OK ∨ FORCE   (U129 SN74LVC1G32)
 - **Minimum off-time (out §3).** T_off is **0.462 s** at R_T −1 %, C_T −30 %,
   V_SYS max, +0.10 µA charging leakage and V_IT+ min. The maximum is
   **1.199 s** (V_SYS min 3.176 V after the R96 drop; rev 3 used 3.200 V and
-  1.188 s). A legal re-trip after a clear takes ≥ 4.8 ms (19 τ_d), so the next
+  1.188 s). A legal re-trip after a clear takes ≥ 4.7 ms (19 τ_d), so the next
   T_off starts from ≈ 0 V. The stress re-trip (radar at peak continuously)
-  takes ≥ 0.92 ms, leaving ≤ 13.01 mV and T_off ≥ **0.451 s**.
+  takes ≥ 0.88 ms, leaving ≤ 14.92 mV and T_off ≥ **0.449 s** (rev 5; rev 4
+  quoted 0.92 ms / 0.451 s at P_ADD 5 mW).
 - **Two timing origins (rev 4, P-OC4).** The **trip origin** sets every retry
   spacing (C_T is held at 0 V while the branch runs). A force arriving at or
   just after a clear is a **force-release origin**: it can leave C_T partly
@@ -167,17 +198,19 @@ Q97 BSS138 + R_D 10 Ω across C_T; gate = OC_OK ∨ FORCE   (U129 SN74LVC1G32)
   a 0.19 ms force at the clear), but it only removes an enable the clear had
   already granted and is not a retry spacing. Firmware forces are ≥ 5 ms and
   always give a full T_off. Table and budgets: §3.7.
-- **Power-up, brownout and warm resets.** UI_ALLOW is low from POR (4.7 k
-  pull-down) and PANEL_RST is low from every S31 reset edge (10 k pull-down)
-  until firmware confirms the UI_ALLOW write after the first valid poll, so
-  FORCE holds through the whole S31 boot (≫ the 2.06 ms discharge) and the
+- **Power-up, brownout and warm resets (rev 5).** U132 POLL_ALLOW is low from
+  POR (C_ext discharged, CLR̅ = UI_ALLOW low) and falls ≤ T_PW max 45 ms
+  after the last STAT_LD edge of any reset or hang, whatever GPIO24 or U127
+  retain; it rises again only at a poll with UI_ALLOW = 1. UI_ALLOW (4.7 k)
+  and PANEL_RST (4.7 k) stay as second paths. FORCE therefore holds through
+  the whole S31 boot (≫ the 2.06 ms discharge) and the
   first T_off starts from ≤ 1 mV (§2.6.3). A SUP_OK pulse shorter than 2.06 ms
   leaves a residual that shortens T_off (T_off(0.1/0.2/0.3 V) =
   0.373/0.282/0.187 s); §3.2 covers every residual down to T_off = 0 as a
   fault variant. The SUP_OK release delay is [verify] (TPS3430/supervisor
   datasheet at apply).
 - The TRIP release with the branch off takes ≤ 20 ms. The filtered rest is
-  ≤ 443 mA (legal) and 535 mA (stress), both below the release min of 540 mA,
+  ≤ 444 mA (legal) and 536 mA (stress), both below the release min of 540 mA,
   so the clear is never blocked.
 
 ### 2.5 Panel/radar interlock and the physical LED shutoff
@@ -235,9 +268,9 @@ Levels (V_SYS 3.200–3.533 V; R96 drop gives 3.176 V min):
 |---|---|---|---|---|---|---|
 | V_SYS off | — | — | 0 | 0 | 0 | |
 | Power-up, SUP_OK low or T_off running | any | 1 | 0 | 0 | 0 | the latch is forced |
-| S31 in reset (any class: WDO, BOD, software, panic, WDT) | any | 1 (PANEL_RST_out low forces) | 0 | 0 | 0 | BL_EN pull-down; PANEL_RST pull-down; §2.6.3 |
+| S31 in reset (any class: WDO, BOD, software, panic, WDT) | any | 1 (POLL_ALLOW low ≤ 45 ms after the last poll; PANEL_RST_out second path) | 0 | 0 | 0 | BL_EN pull-down; PANEL_RST 4.7 k; §2.6.3 (rev 5) |
 | PANEL_RST low (boot until the confirmed write; lock-write fallback; panel re-init) | any | 1 | 0 | 0 | 0 | rev 4 |
-| S31 hung (WDO asserted) | any | 1 | 0 | 0 | 0 | WDO in BL_EN_out and in FORCE |
+| S31 hung (polls stopped; WDO later) | any | 1 | 0 | 0 | 0 | POLL_ALLOW ≤ 45 ms (rev 5); WDO in BL_EN_out and in FORCE |
 | RADAR_EN low (island and companion unpowered) | high-Z | 0 | 1 | BL_EN | BL_EN ∧ PWM | normal dark-radar state |
 | Companion in reset (NRST low) | high-Z | 0 | 1 | BL_EN | BL_EN ∧ PWM | A121 off by the ENABLE pull-down |
 | Companion running, radar not in LP | low | 0 | 0 | 0 | 0 | asserted before A121 ENABLE |
@@ -251,7 +284,7 @@ Levels (V_SYS 3.200–3.533 V; R96 drop gives 3.176 V min):
 | Q99 short (D–S) | any | any | 0 | 0 | 0 | fail-dark |
 | U130 output stuck high | any | any | any | any | 1 | LED follows the branch supply only: U90 off by U121 on a trip, store boost off by BL_EN_out; P-OC8 |
 
-### 2.6 UI_ALLOW, STARVE_CLR̅, reset classes and FW-UI-LOCK rev 4
+### 2.6 UI_ALLOW, STARVE_CLR̅, reset classes and FW-UI-LOCK rev 5
 
 #### 2.6.1 U127 and the lock write
 
@@ -292,23 +325,24 @@ Levels (V_SYS 3.200–3.533 V; R96 drop gives 3.176 V min):
   release). This replaces rev 3's "BL_EN low and the hardware T_off retry", so
   a failed lock write no longer falls back to the no-lock retry rows.
 
-#### 2.6.2 FW-UI-LOCK rev 4 state machine
+#### 2.6.2 FW-UI-LOCK rev 5 state machine
 
 Polls every 10 ms; "valid poll" per DU8; a confirmed write per §2.6.1.
 
 | State | Entry | UI_ALLOW | Exit |
 |---|---|---|---|
-| BOOT | any reset (§2.6.3) | 0 (pull-down or retained, forced by PANEL_RST low) | after the first valid poll: write UI_ALLOW = 0, confirm, release PANEL_RST; then **cold (POR)** → ARMING once (the immediate trial, no touch); **warm, RTC LOCKED** → LOCKED (hold-off and counter continue, no trial); **warm, RTC not locked** → ARMING at the next branch request; **RTC CRC invalid and not POR** → LOCKED with counter = 3 |
-| READY | a valid poll in ARMING with OC_OK = 1 | 1 | **counted trip** (c): a valid poll with OC_OK = 0 and the UI_ALLOW read-back = 1 (the drop was latched while the branch was enabled and past its ready window) → LOCKED; uncounted locks: (a) a DU8 failed retry read-back and (b) the second recurrence of a shed ≤ 1 s after the previous clean read-back (cause low_line); (s) the FW-UI-STARVE cap (cause starve) |
+| BOOT | any reset (§2.6.3) | 0 (pull-down or retained; POLL_ALLOW low ≤ 45 ms after reset assertion forces the latch) | app boot order (§2.6.3): write UI_ALLOW = 0 before any poll, confirm it with the first valid poll, release PANEL_RST; then **cold (POR)** → ARMING once (the immediate trial, no touch); **warm, RTC LOCKED** → LOCKED (hold-off and counter continue, no trial); **warm, RTC not locked** → ARMING at the next branch request; **RTC CRC invalid and not POR** → LOCKED with counter = 3, `display_fault = branch_not_ready` (UX nit 1) |
+| READY | a valid poll in ARMING with OC_OK = 1 | 1 | **counted trip** (c): a valid poll with OC_OK = 0 and the UI_ALLOW read-back = 1, **and the previous valid poll < T_GAP_CNT 20 ms earlier** (the drop was latched while the branch was enabled, past its ready window and with the poll one-shot live) → LOCKED; a drop after a longer poll gap is a **poll-gap drop** (POLL_ALLOW may have expired, so it is not proof of an over-current): not counted, → **STUCK_OFF** (cause branch_not_ready, the existing timeout path: 30 s hold-off + touch, no doubling), so repeated firmware stalls cannot retry without a hold-off (rev 5, flag F-R5-2); uncounted locks: (a) a DU8 failed retry read-back and (b) the second recurrence of a shed ≤ 1 s after the previous clean read-back (cause low_line); (s) the FW-UI-STARVE caps (cause starve) |
 | LOCKED | any lock, STUCK_OFF, power-up | 0 | hold-off expired (continuous SHED = 0 with valid polls for the hold-off, 30 s initially) **and then a touch** → ARMING; with the counter at 4, no exit until a cold power-up (cause retry_limit) |
 | ARMING | the release write, confirmed (read back 1) | 1 | a valid poll with OC_OK = 1 → READY; **T_ARM 1.30 s** without one → STUCK_OFF |
-| STUCK_OFF | ARMING timeout | 0 | cause branch_not_ready; **not counted**, no hold-off doubling; next trial at the next 30 s hold-off + touch |
+| STUCK_OFF | ARMING timeout; a poll-gap drop in READY (rev 5) | 0 | cause branch_not_ready; **not counted**, no hold-off doubling; next trial at the next 30 s hold-off + touch |
 
 - **T_ARM 1.30 s** ≥ T_off max 1.199 s + U90 t_on 3 ms + 5 polls + the poll
-  watchdog 15 ms = 1.267 s (out §3). ARMING is never counted: OC_OK = 0
+  watchdog 15 ms + one poll for POLL_ALLOW to rise after the release = 1.282 s
+  (out §3). ARMING is never counted: OC_OK = 0
   during T_off is expected. A fault that trips again faster than a poll after
-  the clear also lands in STUCK_OFF (fail-dark, not counted). ARMING also
-  sends FW-RADAR-EN-HOLD before the release write (§3.3).
+  the clear also lands in STUCK_OFF (fail-dark, not counted). Rev 5 removes
+  FW-RADAR-EN-HOLD from ARMING (§3.3; EN-HOLD is withdrawn).
 - **Lock counter (counter ruling #8 7682909049).**
   - Kept **per lock episode in RTC** with a CRC. An episode starts at the
     first counted trip.
@@ -330,6 +364,16 @@ Polls every 10 ms; "valid poll" per DU8; a confirmed write per §2.6.1.
     lock" rows [lead to confirm; flag F-R4-5].
   - A warm reset never gets the immediate trial (lead ruling). The
     hold-off is not kept across a POR (UX condition 5).
+  - **Enable counts (rev 5, parts finding 4).** Two different counts, kept
+    apart: (i) **firmware alive:** ≤ 4 READY enables that trip per lock
+    episode (the 4th → retry_limit); (ii) **firmware hung with the poll timer
+    still running** (single fault): the hardware retries at the trip-origin
+    stress spacing 0.4501 s give **5 enable opportunities** in WDO max 1.84 s
+    (1 + floor(1.84 / 0.4501)); rev 4's "4" used the nominal spacing and is
+    withdrawn. If the hang stops the polls, U132 forces the latch ≤ 45 ms
+    later and the hang sees ≤ 1 enable. The DU6 hang allowance 0.2223 J is
+    P_LED × 1.84 s, i.e. the LED on for the whole WDO window, so it covers any
+    number of opportunities; P-OC4 (vi) measures 5 (§3.6, §3.7, §5).
 - **Hold-off.** 30 s; a counted trip within 2 s of a trial doubles it (cap
   1 h); it resets to 30 s after 10 min unlocked (UX condition 6).
 - **ARMING and touch (UX item 5).** Touches while LOCKED are discarded and do
@@ -362,119 +406,167 @@ Polls every 10 ms; "valid poll" per DU8; a confirmed write per §2.6.1.
   with a 30 s hold-off; heating is already XC_BLOCKED_INH there in the
   baseline.
 
-#### 2.6.3 Reset classes (parts finding 2)
+#### 2.6.3 Reset classes (rev 4 parts finding 2; rev 5 parts finding 2)
 
-**Hardware.** FORCE = ¬(SUP_OK ∧ PANEL_RST_out ∧ UI_ALLOW), PANEL_RST_out =
-PANEL_RST ∧ WDO (existing 1G08, also RESETX). PANEL_RST is S31 GPIO24 with a
-10 k pull-down (parts §14.7 row 24). Every S31 **system** reset returns the
-GPIO matrix to its default (input) [verify S31 TRM reset scope], so the pull-down
-takes PANEL_RST low from the reset edge, FORCE goes high and:
-- the latch sets (PRE̅ = 0): U121 removes U90 EN (off ≤ 3 ms), Q99 pulls
-  BL_PERMIT low, so CTRL and the U94 store boost EN are low at once;
-- BRANCH_ON′ = 0 clears U117: the radar island is off; RADAR_EN also has its
-  pull-down;
-- C_T is held at 0 V for the whole boot (≫ 2.06 ms), so the first enable after
-  the release starts a full T_off ≥ 0.462 s;
-- BL_EN has its pull-down; SHED is the reset default.
+**Rev 5: no reliance on GPIO24.** Rev 4 relied on every S31 system reset
+returning GPIO24 (PANEL_RST) to an input so its pull-down forces the latch.
+The reviewer asked for proof from the S31 datasheet or TRM. **I could not
+prove it** from the S31 documents in hand (no per-reset-class scope table
+for the IO MUX / GPIO matrix was found, and the pad's default pull at reset
+is unverified, F-R4-4). Rev 5 therefore adds the hardware pre-reset inhibit
+the reviewer offered and scores IL9 from **reset assertion**.
 
-This holds whatever U127 retained, so a warm reset with UI_ALLOW = 1 and SHED
-cleared is no longer a permit. **Level check:** if the pad's default pull is a
-pull-up (≈ 45 kΩ typ [verify S31]), the node sits at ≈ 3.3 × 10/(10 + 45) =
-0.60 V, below LVC V_IL 0.8 V but thin (flag F-R4-4). The fallback is 4.7 k:
-0.31 V, +2.3 mW while driven high; with U127's 2.3 mW and BL_PERMIT's 0.19 mW
-that is 4.8 mW of the 5 mW plan-parts allowance.
+**Hardware (rev 5).** U132 **SN74LVC1G123DCUR** retriggerable monostable,
+the "poll one-shot":
+- A̅ = STAT_LD (S31 GPIO2, the existing 165 SH/LD̅ line, 10 k pull-up; it
+  idles high and pulses low once per 10 ms poll); B = V_SYS; CLR̅ = UI_ALLOW
+  (U127 P0, 4.7 k pull-down); Q = **POLL_ALLOW**.
+- R_ext 330 k, C_ext **C98 100 nF C0G**: t_w **25–45 ms** [verify K and the
+  R_ext range in the SN74LVC1G123 datasheet; the model uses 25 / 33 / 45 ms].
+- **FORCE = ¬(SUP_OK ∧ PANEL_RST_out ∧ POLL_ALLOW)** (U126 NAND3; UI_ALLOW
+  now reaches FORCE through U132 CLR̅, which drops Q at once).
+- **Any reset stops the polls.** No poll runs from reset assertion until the
+  app's first poll (boot order below), so POLL_ALLOW falls **≤ T_PW max
+  45 ms after the last poll**, which is no later than reset assertion. Then
+  the latch is forced: Q99 drops BL_PERMIT, CTRL and U94 EN fall and the LED
+  current is gone **≤ 1 ms** later (TPS61169 CTRL, SNVSA40B), U90 EN falls
+  ≤ 3 ms later (U121), and BRANCH_ON′ = 0 clears U117 (radar island off
+  ≤ 1 ms). **IL9 bound: everything off ≤ 48 ms from reset assertion** on
+  every reset class, whatever GPIO24, GPIO23 (BL_EN), RADAR_EN or U127 retain.
+- **The ≤ 45 ms window** continues the pre-reset legal state (the S31 radio
+  stops at reset); it is not a new enable, so it adds no VA case. A hung S31
+  (no reset) is the same: polls stop, POLL_ALLOW falls ≤ 45 ms later.
+- **No spurious retrigger.** The '123 also triggers on a CLR̅ rising edge
+  with A̅ low and B high; STAT_LD idles high, so a UI_ALLOW release between
+  polls does not trigger (a release during a poll's low pulse is a normal
+  trigger). POLL_ALLOW rises only at a poll with UI_ALLOW = 1, so an unlock
+  takes one more poll (T_ARM stays 1.30 s ≥ 1.282 s).
+- **[verify] the S31 ROM and the second-stage bootloader do not drive
+  GPIO2** (not a strap, UART0, USB or flash pin in the E map). If ROM toggled
+  it with UI_ALLOW retained high, POLL_ALLOW could be retriggered during
+  boot; PANEL_RST_out stays as the second path. IL9 and P-OC8 scope GPIO2
+  from reset assertion to the first app poll.
+- **PANEL_RST pull-down 4.7 k** (lead ruling; rev 4's 10 k superseded):
+  ≤ 0.31 V against a ≈ 45 k pad pull-up [verify S31], +2.66 mW while driven
+  high (in P_ADD 7.5 mW, §3.3). It is now a second path, not load-bearing.
+  The parts §14.7 row 24 "10 k" is corrected at apply.
 
-**Firmware rules.**
-- A **bootloader hook** drives PANEL_RST, BL_EN and RADAR_EN low before
-  anything else (defence in depth; the hardware does not depend on it).
-- **App boot:** (1) the first valid poll; (2) read the reset reason and the
-  RTC record (CRC); (3) write UI_ALLOW = 0 and confirm it (§2.6.1); (4)
-  release PANEL_RST; (5) the FSM decides (BOOT row). An unconfirmed write keeps
-  PANEL_RST low (dark, UI_LOCK_FAIL).
+**Firmware rules (rev 5 boot order).**
+1. A **bootloader hook** drives PANEL_RST, BL_EN and RADAR_EN low before
+   anything else (defence in depth; the hardware does not depend on it).
+2. **App, before any 165 poll:** write UI_ALLOW = 0 (U132 CLR̅ low, so no
+   later poll can raise POLL_ALLOW) and read the reset reason and the RTC
+   record (CRC).
+3. **First valid poll:** confirms the write (input register and byte 2 bit 3
+   from a poll that started after the ACK, §2.6.1). An unconfirmed write
+   keeps PANEL_RST actively driven low (the app owns the pin by then, so no
+   reset-scope question), raises UI_LOCK_FAIL, and polling continues for
+   heating with the branch forced through PANEL_RST_out.
+4. Release PANEL_RST, then the FSM decides (BOOT row).
 - No `gpio_hold` on PANEL_RST, BL_EN, RADAR_EN or the I²C pins; **no deep
-  sleep**; **CPU-only resets are not used**: every WDT stage is configured for
-  a system reset [verify IDF `esp_restart` is a system reset on the S31].
-- PANEL_RST pulses (panel re-init) are **≥ 5 ms**, so they always start a full
-  T_off. Coupling (flag F-R4-3): a run-time panel re-init forces the branch
-  off, so the display is dark for ≤ T_ARM 1.30 s and goes through ARMING.
+  sleep**; **CPU-only resets are not used** (every WDT stage configured for
+  a system reset) [verify IDF `esp_restart` is a system reset on the S31].
+- PANEL_RST pulses (panel re-init) are **≥ 5 ms**, so they always start a
+  full T_off. Coupling (flag F-R4-3): a run-time panel re-init forces the
+  branch off, so the display is dark for ≤ T_ARM 1.30 s and goes through
+  ARMING.
+- **HA gets the reset reason** at each boot. Abnormal warm resets are
+  counted (§2.6.2). Deliberate restarts (`esp_restart` for OTA or
+  configuration) are not issued inside a DU1 session and are not counted.
 
-| Reset class | From the reset edge | U127 | Branch / LED / store boost / radar until the confirmed write | Counter (§2.6.2) |
+| Reset class | From reset assertion | U127 | Branch / LED / store boost / radar | Counter (§2.6.2) |
 |---|---|---|---|---|
-| V_SYS POR (cold) | SUP_OK low and PANEL_RST low force | POR: inputs, 4.7 k → UI_ALLOW 0 | off / off / off / off | new episode; one immediate trial |
-| S31 brownout (BOD) | system reset: PANEL_RST low | may retain P0 (U127 POR only below its V_POR [verify SCPS125H]) | off | abnormal: counts if ARMING/READY |
-| TPS3430 WDO | WDO low: PANEL_RST_out low and the S31 reset | retained | off | abnormal: counts if ARMING/READY |
-| System resets: software (`esp_restart`), panic, IWDT, TWDT, MWDT, RTC-WDT | system reset: PANEL_RST low | retained | off | panic/WDT count; `esp_restart` does not |
-| Deep-sleep wake | not used (firmware rule) | — | — | — |
-| CPU-only reset | not used (WDT configured for system reset) | — | — | — |
+| V_SYS POR (cold) | SUP_OK low forces at once; U132 Q low from POR | POR: inputs, 4.7 k → UI_ALLOW 0 | off until the confirmed write | new episode; one immediate trial |
+| S31 brownout (BOD) | polls stop: POLL_ALLOW low ≤ 45 ms (PANEL_RST low if the pad releases: not credited) | may retain P0 [verify SCPS125H V_POR] | off ≤ 48 ms | abnormal: counts if ARMING/READY |
+| TPS3430 WDO | WDO low: PANEL_RST_out low at once; polls already stopped | retained | off ≤ 3 ms of WDO (≤ 48 ms of the last poll) | abnormal: counts if ARMING/READY |
+| System resets: software (`esp_restart`), panic, IWDT, TWDT, MWDT, RTC-WDT | polls stop: POLL_ALLOW low ≤ 45 ms | retained | off ≤ 48 ms | panic/WDT count; `esp_restart` does not |
+| S31 hang without a reset (until WDO) | polls stop: POLL_ALLOW low ≤ 45 ms | retained | off ≤ 48 ms | — |
+| Deep-sleep wake | not used (firmware rule); would also stop polls | — | — | — |
+| CPU-only reset | not used (WDT configured for system reset); would also stop polls | — | — | — |
 
 RTC CRC invalid without a POR reason: LOCKED with counter = 3 (one trial
-left; flag F-R4-7). Bench: IL9 (each class), IL5 (iii) and IL7.
+left; flag F-R4-7) and `display_fault = branch_not_ready` (UX nit 1, apply
+time). Bench: IL9 (each class, from reset assertion), IL5 F4 and IL7.
 
-#### 2.6.4 FW-UI-STARVE rev 4 (parts finding 3, UX item 3)
+#### 2.6.4 FW-UI-STARVE rev 5 (rev 4 parts finding 3, UX item 3; rev 5 parts finding 3)
 
 U131 VBR_LOW_SEEN (SN74LVC1G74: PRE̅ = VBR_OK, CLR̅ = STARVE_CLR̅, D = CLK =
 GND, Q → byte 2 bit 4) latches any store draw (VBR_OK low) since the last
 clear, however short. The store feeds V_BR only while V_BR is below the boost
-set point (3.106 V), i.e. exactly while VBR_OK is low.
+set point (3.106 V), i.e. exactly while VBR_OK is low. Ledgers in RTC with a
+CRC, per DU1 session; inactive outside DU1, where the DU6 reserve does not
+exist. (Rev 3 charged every bit-4 poll and would have nuisance-locked in
+legal DU1 radio; rev 4 fixed that and is the base here.)
 
-**Rev 3 disclosure.** Rev 3 charged every poll with bit 4 = 1, BL_EN high and
-SHED = 0 in any session. That nuisance-trips in legal operation: the DU3 legal
-radio patterns in DU1 take V_BR to 2.81–3.11 V (below VBR_OK 3.17 V
-falling), and a radar frame in DU1 can sag V_BR for its 8 ms. Rev 4 replaces
-it. Counter in RTC, per DU1 session; inactive outside DU1, where the DU6
-reserve does not exist.
-
-1. **Clear only after a 1.** STARVE_CLR̅ is pulsed only after a snapshot that
-   read bit 4 = 1; its completion time c_k (≤ 12 ms after the snapshot, S31
-   timestamp after the write ACK) is recorded.
-2. **Charge span.** An observation with bit 4 = 1 at snapshot s_k charges
-   c_k − (c_(k−1) if the previous snapshot read 1, else s_(k−1)). Every
-   instant since the last effective clear is inside some charged span,
-   including the snapshot→clear gap. A single span is ≤ 15 + 12 ms.
-3. **Interval class** (one per span, by its two bounding snapshots): **DU8** if
-   SHED = 1 at either end (including the post-clear recovery ≤ 2 ms [E], now
-   in the DU8 per-shed bound); **BL-OFF** if BL_EN is low at both (no LED, no
-   draw; firmware drops BL_EN at the first poll with OC_OK = 0 and raises it
-   only at READY after a valid VBR_OK = 1); **LEGAL-RF** if the span lies wholly
-   inside a scheduled DU3/DU9 radio block or an S31-paced radar frame, each
-   extended by T_REC_RF 20 ms [E], and bit 4 reads 0 at the first snapshot
-   after the extended window (an overrun charges the span); **STARVE**
-   otherwise. **Mixed spans** (SHED or BL_EN changed between the snapshots)
-   go to STARVE in full unless SHED = 1 at either end.
-4. **Cap.** At 50 ms charged: BL_EN low at that poll, LOCKED (cause starve).
-5. **Warm reset.** If bit 4 = 1 at the first poll after a reset, charge the
-   poll watchdog + T_CLR (BL_EN was low from the reset edge).
+1. **Clear only after a 1, serialised (rev 5).** STARVE_CLR̅ is pulsed only
+   after a snapshot that read bit 4 = 1; its completion c_k (≤ 12 ms, S31
+   timestamp after the I²C ACK) is recorded, and **the next snapshot is not
+   taken before c_k**: s_(k+1) = max(s_k + poll period, c_k). Rev 4 IL5 could
+   apply a 12 ms clear after the next 10 ms snapshot; the order is now fixed
+   and IL5 processes events in time order. The longest poll gap stays
+   ≤ 15 ms < T_GAP_CNT 20 ms < U132 t_w min 25 ms.
+2. **Charge span** (as rev 4): c_k − (c_(k−1) if the previous snapshot read
+   1, else s_(k−1)); ≤ 15 + 12 = 27 ms. Every instant since the last
+   effective clear is in some charged span.
+3. **Ledgers (rev 5).** Every charged span goes to exactly one ledger; the sum
+   of the ledgers is ≥ the true draw at every snapshot (the IL5 invariant).
+   - **DU8 ledger of shed j** if SHED = 1 at either bounding snapshot. **Mixed
+     spans** (SHED 0 → 1 or 1 → 0 between the snapshots) are charged **in
+     full** to that shed, so the per-shed bound grows by one span:
+     (0.816 s + 2 ms recovery + 27 ms) × P_LED (§3.6). SHED is held
+     ≥ 0.211 s (FW-DU8-GAP), so every shed is seen by a poll.
+   - **BL-OFF** if BL_EN is low at both snapshots and there is no BL_EN edge
+     in the span (no LED, no draw).
+   - **LEGAL-RF ledger (capped):** a span that overlaps a scheduled DU3/DU9
+     radio block or an S31-paced frame, each extended by T_REC_RF 20 ms [E], is
+     charged in full to a per-session RF ledger while it stays ≤ **RF_CAP
+     100 ms**; once full, such spans go to STARVE. Rev 4 excused them
+     uncounted; recurring in-window droops are now bounded per session
+     whatever their count or their correlation with the schedule.
+   - **RST ledger:** at the first poll after any warm reset with bit 4 = 1,
+     charge **T_RST_CHG 61 ms** = U132 t_w max 45 + LED off 1 + poll watchdog
+     15 ms (the draw can last at most until U132 forces the latch and Q99 drops
+     CTRL). The first **2** per DU1 session go to the RST ledger, later ones to
+     STARVE. An RTC CRC failure in DU1 sets STARVE to the cap (fail-dark;
+     `display_fault = branch_not_ready`, UX nit 1).
+   - **STARVE** otherwise, including spill from the RF and RST ledgers.
+4. **Cap.** STARVE ≥ 50 ms → BL_EN low at that poll, LOCKED (cause starve).
+5. **Supply recovery and resets.** The ledgers are not reset by a supply
+   recovery, an unlock, a lock-episode reset or a warm reset; only a new DU1
+   session (screen asleep, then a new crossing) starts them at zero [UX to
+   confirm the consequence: a second starve lock in one session stays locked
+   until the screen sleeps; flag F-R5-4].
 
 **FW-RADAR-DU1-PACE.** In DU1 the companion runs AWAKE frames only on an S31
-FRAME_GO (the EN-HOLD command set), which S31 issues ≥ 19 ms clear of its
-radio blocks, so radar sag is excused by schedule.
+FRAME_GO command (kept as a companion command; the rev 4 EN-HOLD set it
+belonged to is withdrawn), which S31 issues ≥ 19 ms clear of its radio blocks, so radar sag
+falls in the LEGAL-RF ledger.
 
-**No-nuisance analysis (UX item 3).**
+**No-nuisance analysis (UX item 3; rev 5 change in bold).**
 
-| Legal scenario | Why it cannot charge STARVE |
+| Legal scenario | Why it does not starve-lock |
 |---|---|
 | MI buffered wake (healthy line) | not DU1: STARVE inactive; and BL_EN stays low until a valid VBR_OK = 1 (DU5) |
 | Q-B4 charge cap, P-QB4 DU1–DU10 | the cap limits store charging, not V_BR draw; in DU1 CHG_INH holds the charger; outside DU1 STARVE is inactive |
-| DU3 / DU9 legal radio in DU1 | LEGAL-RF class (excused, with the overrun check) |
-| Paced radar frames in DU1 | FW-RADAR-DU1-PACE: LEGAL-RF |
-| DU8 shed and re-arm | DU8 class, its own per-shed budget |
+| DU3 / DU9 legal radio and paced radar frames in DU1 | **LEGAL-RF ledger: no lock unless the legal pattern draws from the store for > 100 ms of charged spans in one session** (≈ 4–10 windows). If P-QB4 shows steady in-window draw, this becomes a nuisance lock: flag F-R5-3 (lead and UX) |
+| DU8 shed and re-arm | DU8 ledger, its own per-shed budget (mixed spans included) |
+| Warm resets | RST ledger: ≤ 2 per DU1 session without a lock |
 | DU5 late-ready, DU7 | BL_EN low until a valid VBR_OK = 1: BL-OFF |
 | First light (store at 0 V) | BL_EN low until VBR_OK; not DU1 |
 
-**IL5 model** (U131 flip-flop and the rules above; polls 10 ms with every
-third 15 ms; clear completion 0.5 / 6 / 12 ms after the snapshot; single
-pulses and trains every 7 / 10 / 23 / 100 ms of 0.2 / 1 / 5 ms at 0.5 ms phase
-steps over 30 ms, run to the lock): 2700 cases, **0 with charged < true at any
-snapshot**, true draw at the lock ≤ **44.5 ms** (bound 78 ms), worst
-charged/true ratio 1.36.
+**IL5 rev 5 model** (out §9): U131, the serialised polls (10 ms, every third
+15 ms) and the ledgers, events in time order, clear completion 0.5 / 6 /
+12 ms. Families: **F1** single pulses and trains (rev 4 set, 1 ms phase
+steps); **F2** mixed SHED spans (draw from up to 26 ms before the SHED rise
+through the shed and the recovery; asserts the per-shed ledger ≤ D_shed +
+2 + 27 ms); **F3** recurring droops inside legal radio windows, run to the
+lock; **F4** 1–3 warm resets per session, with and without a draw before
+each. Result: 2466 cases, **0 with ledgers < true draw at any snapshot**, max poll gap 15.0 ms. Locks by family: F1 single pulses 0 of 270, F1 pulse trains 1080 of 1080 (the cap on unexplained draw); F2 mixed SHED spans 0 of 135 at 1 ms and 5 ms pre-shed draw, 1 of 135 at 14 ms and 3 of 135 at 26 ms (the pre-shed STARVE share reaches 54 ms); F3 recurring in-window droops 360 of 360 once LEGAL-RF is full; F4 1 or 2 warm resets per session 0 of 36, with a 40 ms pre-reset draw 18 of 36 and 36 of 36, 3 resets 36 of 36 (RST ledger full). Every lock is unexplained draw over the STARVE cap (F-R5-8); no legal no-nuisance case locks.
 
-**Residuals (flags).** Draw strictly inside an excused LEGAL-RF window is
-uncounted (F-R4-1); a branch-side single fault is not radio-correlated, and
-IL5 injects a radio-correlated periodic droop to show the overrun check
-catches anything that outlasts the window. P_LED assumes the LED is the only
-V_BR load in DU1; a V_BR-side load fault could draw up to the TPS61021A switch
-limit (3 A typ [verify max, SLVSDM0]), outside the O2 fault set and
-pre-existing (F-R4-2).
+**Residuals (flags).** P_LED assumes the LED is the only V_BR load in DU1; a
+V_BR-side load fault could draw up to the TPS61021A switch limit (3 A typ
+[verify max, SLVSDM0]), outside the O2 fault set and pre-existing (F-R4-2).
+F-R4-1 (uncounted in-window draw) is closed by the capped RF ledger.
 
 #### 2.6.5 Cold power-up (UX item 2)
 
@@ -526,14 +618,18 @@ clear retry_limit.
 | U128 stuck high (PRE̅ = 1) | no set and no PRE̅ gating: pre-O2 (latent; second fault) | P-OC8 |
 | U128 stuck low (PRE̅ = 0) | fail-dark | byte 2 OC_OK = 0 |
 | U126 stuck high (FORCE) | fail-dark | byte 2 UI_ALLOW = 1 with OC_OK = 0 |
-| U126 stuck low | lock, SUP_OK and PANEL_RST_out forcing lost; trip still works | P-OC8; IL7; IL9 |
+| U126 stuck low | lock, SUP_OK, PANEL_RST_out and POLL_ALLOW forcing lost; trip still works | P-OC8; IL7; IL9 |
+| U132 Q stuck high (rev 5) | POLL_ALLOW stuck 1: the reset/hang force falls back to PANEL_RST_out (4.7 k; latent, second fault for a no-WDO reset) | P-OC8 (stop polls, POLL_ALLOW must fall ≤ 45 ms); IL9 |
+| U132 Q stuck low (rev 5) | forced: fail-dark | byte 2 OC_OK = 0 with TRIP = 0 → STUCK_OFF |
+| U132 t_w short (C98 open, short or low, R_ext drift; rev 5) | POLL_ALLOW drops between polls: nuisance force → poll-gap drops land in STUCK_OFF (fail-dark, not counted) | P-OC8 t_w measurement (25–45 ms) |
+| U132 t_w long (rev 5) | the reset/hang force is later than 48 ms (bounded by C98 + R_ext tolerance) | P-OC8 t_w measurement |
 | U121 stuck high | U90 EN on regardless: TPS2553 I_OS backstop only (the pre-O2 state; latent) | P-OC8 |
 | R96 open | VBUCK loads lose supply: board reset (same class as a buck output-open fault [verify in the §17.2 list]) | — |
 | R96 short | no sense: pre-O2 (latent) | P-OC1 |
 | Q99 / pull-up faults | §2.5 | byte 2 |
 | U127 stuck low | locked: fail-dark | byte 2 bit 3 |
 | U127 stuck high | the confirmed write fails: PANEL_RST stays low, so FORCE holds the branch off (fail-dark, panel in reset) | byte 2 bit 3 mismatch; UI_LOCK_FAIL |
-| PANEL_RST pull-down open | at a reset the pad default decides [verify S31]; the bootloader hook drives it low; WDO still forces | IL9 |
+| PANEL_RST pull-down open | second path only since rev 5 (U132 carries the reset force); the bootloader hook drives it low; WDO still forces | IL9 |
 | U131 stuck low (never sets) | STARVE count lost (latent) | IL5 injection |
 | U131 stuck high | STARVE cap in ≤ 4 polls: fail-dark | byte 2 bit 4 |
 
@@ -554,12 +650,12 @@ R96 sits between the LMR38020 output node, where FB senses VBUCK (regulated
 
 | Case | Filtered peak (τ min) | Margin to 562 mA |
 |---|---|---|
-| N1 B10: 10 ms 21 dBm burst / 200 ms, TX overshoot 3 ms | 463.2 mA | +21.4 % |
-| N2 N1 + U90 enable inrush at I_OS max | 499.0 mA | +12.7 % |
-| N3 N2 + radar step 88 mA unthrottled 19 ms at each block | **526.0 mA** | **+6.9 %** |
-| N4/N5 DU3 patterns + radar 19 ms + inrush | 496.2 / 485.0 mA | +13.3 / +15.9 % |
+| N1 B10: 10 ms 21 dBm burst / 200 ms, TX overshoot 3 ms | 463.4 mA | +21.3 % |
+| N2 N1 + U90 enable inrush at I_OS max | 499.1 mA | +12.6 % |
+| N3 N2 + radar step 88 mA unthrottled 19 ms at each block | **526.2 mA** | **+6.8 %** |
+| N4/N5 DU3 patterns + radar 19 ms + inrush | 496.3 / 485.0 mA | +13.3 / +15.9 % |
 | S1 sensitivity: N3 with every throttle settle 19 ms | 552.3 mA | +1.8 % |
-| S2/S3 stress: radar at peak continuously (illegal overlap) | 518.9 / 525.2 mA | +8.3 / +7.0 % |
+| S2/S3 stress: radar at peak continuously (illegal overlap) | 519.0 / 525.2 mA | +8.3 / +7.0 % |
 
 ### 3.2 Closed-loop single-fault envelope from 1 s (out §5)
 
@@ -574,13 +670,19 @@ the radar island on through trips (U117 not credited). Coverage is 24 corners
 |---|---|
 | near (no trip, sustained) | 4.825 |
 | slow (incl. T_off = 0 and late set) | 4.904 |
-| hard (incl. T_off = 0) | **4.992** |
-| pulsed | 4.752 |
-| extremal | 4.783 |
+| hard (incl. T_off = 0) | 4.992 |
+| pulsed | 4.731 |
+| extremal (dark rest, I_OS max until the filter reaches the trip max, then held there; rest TX + radar) | **5.084** |
 | late set 10 ms at T_off min (the missed/late-edge model) | ≤ 4.904 |
-| *double fault: late set 10 ms + T_off = 0 (not scored)* | *5.292* |
+| *double fault: late set 10 ms + T_off = 0 (not scored)* | *5.294* |
 
-All single-fault rows ≤ 5.1 VA. The late-set variant keeps the branch on for
+All single-fault rows ≤ 5.1 VA. **Worst 5.084 VA, margin 16 mVA (F-R5-5).**
+Rev 4 reported the extremal family at 4.783 VA and the worst at 4.992 VA. That
+extremal case tripped (it overshot the trip maximum), so it never held the
+filtered current at the threshold. In rev 5 the case holds the total sensed
+current exactly at the trip maximum, which is the largest sustained load that
+never trips, with TX + radar rest. This is a model correction, not a design
+change. It must be in P-OC5 (§5). The late-set variant keeps the branch on for
 10 ms after the trip, which the level-set latch cannot do (there is no edge);
 it is the reviewer's missed-edge case at a nonzero off-time. Combining it with
 T_off = 0 needs two independent failures, so it is reported but not scored.
@@ -591,65 +693,80 @@ The sustained rework §4 G load (I_OS max held) is no longer reachable.
 The fault is applied from the event: cold start and 0.3/0.5/1.0 s dropouts,
 17.5–33 VAC, C +20 %, R_S −5 %, 8 phases, power-up force ignored
 (conservative).
-- Fault, first second: hard **16.66**, near 16.31, extremal 16.65 VA (all
+- Fault, first second: hard **16.67**, near 16.31, extremal 16.65 VA (all
   ≤ 17); from 1 s ≤ 4.412 VA.
-- **Normal (live).** Rest 873 mW = REST_MAX 855 + radar AWAKE average 12.9 +
-  plan parts 5 mW; new I_OS max inrush; cold and 0.3–5 s returns: first second
+- **Normal (live).** Rest 876 mW = REST_MAX 855 + radar AWAKE average 12.9 +
+  plan parts 7.5 mW (rev 5 adds U132); new I_OS max inrush; cold and 0.3–5 s returns: first second
   **15.84 ≤ 16** VA, from 1 s **3.175 ≤ 3.25** VA.
 - **IL3 (ordering error, single fault per Q-R18).** BL_EN raised with the
   radar in a forbidden state (island at peak 311 mW continuously, its AWAKE
   average replaced), no second fault: first second **16.01 ≤ 17** VA, from 1 s
-  **3.659 ≤ 5.1** VA.
+  **3.664 ≤ 5.1** VA (rev 5 P_ADD 7.5 mW).
 - **Normal with the real AWAKE frame train (rev 4).** The same 288 runs ×
   frame phase ψ 0…0.9 s after the event, the island at its full peak 311 mW
   for T_FR 8.02 ms once a second on top of the rest (the AWAKE average not
-  credited), no EN-HOLD (power-up and AC-return enables are hardware, not
-  S31-initiated): first second **15.91 ≤ 16** VA, from 1 s **3.203 ≤ 3.25** VA.
-- **State D (rev 4, parts finding 1).** Base max(P_CAP, rest with continuous
+  credited), the boot quiet not credited (power-up and AC-return enables are
+  hardware, not S31-initiated): first second **15.91 ≤ 16** VA, from 1 s **3.203 ≤ 3.25** VA.
+- **State D (rev 5, parts finding 1).** Base max(P_CAP, rest with continuous
   RX) = 1300 mW, 21 dBm burst 10 ms / 200 ms at offset δ 0 / 50 / 100 /
-  150 ms, new inrush 1611 mW at 1.5 s, 24 corners × 4 phases, from 1 s. The
-  AWAKE frame is the real envelope: island at 311 mW for **T_FR 8.02 ms**
-  (Medium nominal frame + hibernate exit at the peak current; the 12.9 mW
-  average in the rest is not credited) at 1 Hz, ψ 0…0.975 s in 25 ms steps
-  then 2.5 ms around the worst; Wi-Fi bursts at any phase to the frames
-  (FW-RADAR-WIFI-SEP not credited).
+  150 ms, new inrush 1611 mW at the U90 enable (1.5 s), 24 corners × 4
+  phases, from 1 s. The AWAKE frame is the real envelope: island at 311 mW for
+  **T_FR 8.02 ms** at 1 Hz (the 12.9 mW average in the rest is not credited,
+  and is not removed while EN is low). **FW-RADAR-EN-HOLD is withdrawn**: the
+  reviewer showed it was tied to OC_OK, not to the U90 enable, and its no-ACK
+  fallback was unbounded. Rev 5 bounds the frames from the wiring and two
+  timing rules, with no hold and no ACK:
+  - **Causality (hardware).** U117 CLR̅ = BRANCH_ON′, **the same net as U90
+    EN** (§2.1). EN low clears U117 and the island is off ≤ 1 ms later
+    (P-RAD4); it can only power up after an EN rise and a fresh RADAR_EN edge.
+    No frame current exists between EN fall + 1 ms and the EN rise, and every
+    companion POR follows an EN rise. S31 reaches EN only through SHED (the
+    DU8 clear) and FORCE (the latch, EN low ≥ T_off min 0.449 s, stress).
+  - **FW-RADAR-BOOT-QUIET (companion, new).** From its own POR the companion
+    keeps A121 ENABLE low and starts no frame for **8000 LSI cycles** (250 ms
+    nominal, **≥ 235.3 ms** at LSI 34 kHz max [verify DS11453]), in Stop 2
+    after a ≤ 5 ms run. No state crosses an EN low, so a stale or missed
+    command cannot shorten it. The boot load (C_ISL 47 µF [E] to 1.8 V in
+    1 ms, 0.30 mJ, plus 5 ms at 9.6 mA) is modelled.
+  - **FW-DU8-GAP (S31, new).** The DU8 SHED clear pulse is issued ≥ **211 ms**
+    after the first poll that read SHED = 1, so EN is low ≥ 208 ms before a
+    DU8 re-enable. The pulse = max(qualification end, detection + 0.211 s);
+    qualification ends ≥ detection + 0.100 s, so the pulse moves ≤ 111 ms
+    inside the existing 150 ms window: clean recovery stays ≤ 373 ms and
+    T_BL_MAX 800 ms is unchanged.
+  - **Other enables.** Latch paths (trip, lock FORCE, PANEL_RST_out,
+    POLL_ALLOW, boot, WDO) keep EN low ≥ 0.449 s; a force within 2 ms of a
+    clear re-enables before any companion POR completes. RUN_ON_AC enables
+    (power-up, AC return) are the "normal with the frame train" row above,
+    which passes with no quiet credited. A U90 thermal restart happens only
+    under a branch fault (single-fault limits). A companion ordering error (no
+    quiet) is a single fault (Q-R18), bounded by IL3.
 
-| Case | Worst sliding 200 ms VA from 1 s | Worst corner | Result |
+| Case (out §6) | Worst sliding 200 ms VA from 1 s | Worst corner | Result |
 |---|---|---|---|
-| No frames (Wi-Fi δ sweep) | **3.2334** | 33.0 VAC, C ×0.8, R_S ×0.95, phase 0, δ 100 ms | pass |
-| AWAKE frames with FW-RADAR-EN-HOLD (all ψ, δ) | **3.2334** | same, ψ 0.280 s | pass, margin 0.0166 VA (thin, F-R4-8) |
-| AWAKE frames without the hold (forbidden) | 3.2648 | same, ψ 0.4975 s | > 3.25: forbidden by EN-HOLD |
-| Reviewer counterexample (8 ms at peak, 73.3 ms after a burst end; no hold) | 3.2533 | phase 3, δ 0 | > 3.25: excluded by EN-HOLD inside the window |
+| No frames (Wi-Fi δ sweep) | **3.2337** | 33.0 VAC, C ×0.8, R_S ×0.95, phase 0, δ 100 ms | pass |
+| AWAKE frames, causality + boot quiet + DU8 gap (all ψ, ψ2, δ) | **3.2395** | same, ψ 0.285 s, ψ2 0 | **pass, margin 10.5 mVA** (thin, F-R5-1) |
+| Frames at any time (no causality, no quiet; forbidden) | 3.2652 | same, ψ 0.4975 s | > 3.25: unreachable |
+| Reviewer counterexample at legal positions (outside 1.293–1.735 s) | 3.2269 | phase 3, δ 0 | pass |
+| Reviewer counterexample inside the zone | 3.2535 | phase 3, δ 0 | > 3.25: unreachable by causality / quiet |
 
-- **FW-RADAR-EN-HOLD (new, firmware + companion).** Before any S31-initiated
-  branch enable (the UI_ALLOW release write, a SHED clear / DU8 re-arm, the
-  boot release, a PANEL_RST release), S31 writes HOLD to the companion over
-  I²C. The companion ACKs HOLD only when no frame is running and the last
-  frame ended ≥ **210 ms** earlier; it then starts no frame until RELEASE, or
-  until a 2.0 s auto-expiry. S31 reads the hold state back; **an unconfirmed
-  hold drops RADAR_EN** (unconfirmed = off, as RAD-VA3). S31 sends RELEASE at
-  OC_OK = 1 seen + **215 ms**; a frame that fell due inside runs at the
-  release. Modelled window: [t_en − 0.210, t_en + 0.003 + 0.209] s. Frames
-  ≥ 200 ms from the inrush cannot share a 200 ms window with it, and TX alone
-  with the inrush is the no-frame row, so every allowed frame/TX/inrush
-  combination is ≤ 3.2334 VA. ARMING timing: the hold expiry (2.0 s) exceeds
-  the release write + T_ARM + a poll (H_POST + T_ARM + POLL_WD, asserted in
-  the model).
-- **FW-RADAR-WIFI-SEP** (ruled, #8 7682873568) stays: no radar frame within
-  19 ms after a 21 dBm TX burst and no TX while a frame settles. ACKs,
-  retries and beacons are not schedulable, so it is **not load-bearing** for
-  state D. A hardware PTA coexistence line is optional [verify the S31/C6
-  support] (F-R4-9).
-- Power-up and AC-return enables are hardware (no hold); they are the
-  "normal with the frame train" row above, which passes without the hold.
-- **F-R3-3 closed** by EN-HOLD (rev 3 recommended option (i); the hold
-  replaces it with an enforceable, acknowledged rule). Bench: **RAD-VA6**.
-
+  Model: EN falls at 1.292 s (the shortest legal gap, FW-DU8-GAP), pre-fall
+  frames at ψ + k s are cut at 1.293 s, the boot load at 1.5 s, post-quiet
+  frames at 1.7353 s + ψ2 + k s; ψ 0…0.975 s (25 ms, then 2.5 ms around the
+  worst), ψ2 0…0.5 s; Wi-Fi bursts at any phase to the frames
+  (FW-RADAR-WIFI-SEP not credited). A frame cannot share a 200 ms window with
+  the inrush: before the enable the island has been off ≥ 207 ms, after it
+  the quiet is ≥ 235 ms.
+- **FW-RADAR-WIFI-SEP** (ruled, #8 7682873568) stays and is **not
+  load-bearing** (ACKs, retries and beacons are not schedulable). A hardware
+  PTA coexistence line is optional [verify the S31/C6 support] (F-R4-9).
+- **RAD-VA6** (§5) scores the rule on the bench: last frame end, next frame
+  start, every RF start, U90 EN and the terminal sliding VA.
 
 ### 3.4 R_S replica (out §7)
 
 τ 10 s, 40 s runs, 17.5/24/33 VAC, C ±20 %, steady, cold and 0.3 s dropout:
-pre-O2 sustained **0.972 W**; with O2, worst **0.474 W**, margin **+0.526 W**.
+pre-O2 sustained **0.974 W**; with O2, worst **0.474 W**, margin **+0.526 W**.
 
 ### 3.5 State G and the heating path through lock and unlock (out §8)
 
@@ -666,7 +783,7 @@ immediate touch, trial, re-lock, + 10 s deadline):
   (100 ms + poll + scan); **HU13** = an acquisition within 10 s of each origin
   (origins every 0.1 s, 1.0–36 s); **HU7** = a MODE episode starting with no
   acquisition since the previous one;
-- FW-UI-LOCK rev 4 (§2.6.2) including ARMING, T_ARM 1.30 s and the 12 ms write bound (the model output still labels it rev 3; the T_ARM change leaves every G result unchanged).
+- FW-UI-LOCK (§2.6.2) including ARMING, T_ARM 1.30 s and the 12 ms write bound (the model output labels it "lock rev 3"; the rev 4/5 changes (T_ARM, the poll-gap rule, U132) do not change the G timeline, which has polls running and no reset).
 
 A fault row is **worse** if it loses any origin its baseline keeps, adds an
 HU7 event, has a longer MODE episode ≥ 1.0 s, a LOWPK run ≥ 3 and longer, or a
@@ -675,7 +792,7 @@ terminal peak newly below PFB 8.37 V.
 | Firmware | Rows worse than baseline | Notes |
 |---|---|---|
 | today (no lock) | **8** of 64 | a display fault would stop heating (HU5 lost, HU13 opens the outputs) |
-| FW-UI-LOCK rev 4 | **0** of 64 | origins lost: P1 onset→lock 0; P2 locked 0; P3 unlock trial 0; P4 after re-lock 0. First lock ≤ 1.47 s after onset; earliest unlock ≥ 30.03 s after it; LOWPK run 0; terminal peak ≥ 15.89 V |
+| FW-UI-LOCK (rev 5) | **0** of 64 | origins lost: P1 onset→lock 0; P2 locked 0; P3 unlock trial 0; P4 after re-lock 0. First lock ≤ 1.47 s after onset; earliest unlock ≥ 30.03 s after it; LOWPK run 0; terminal peak ≥ 15.89 V |
 
 **Moot rows (flagged F-R3-4; OCP-G-MOOT: 2 rows, the same corner with and without
 the lock).** At 17.5 VAC, C −20 %, F1 at bound, V_LL 16.33, I_OS max, 90° phase, the fault adds one MODE episode at onset (bus ≥ 12.15 V for
@@ -685,34 +802,43 @@ there in the baseline too; the HU7 term can bring that forward by ≤ 10 s. The
 lock cannot change it because the LL shed, not the OC trip, ends the dip. It is
 reported as moot, not scored worse, and flagged for the lead.
 
-### 3.6 DU6 per-session store bound (out §9)
+### 3.6 DU6 per-session store bound (out §9; rev 5 parts findings 3 and 4)
 
-| Interval | Store draw | Bound |
+One budget per DU1 session. Every charged span goes to exactly one ledger
+(§2.6.4), and the ledgers reset only at a new DU1 session.
+
+| Interval | Store draw | Ledger and bound |
 |---|---|---|
-| Branch over-current until the trip (any trip time) | STARVE class if V_BR sags | ≤ the STARVE cap |
-| Trip → branch off (≤ 3 ms) | the latch set drops BL_PERMIT (Q99) → BL_EN_out → CTRL and U94 EN low before U90 opens | gate order; any residue is STARVE or BL-OFF |
-| Snapshot → clear gap | inside the charged span (rule 2) | ≤ the STARVE cap |
-| SHED rise / clear, DU8 recovery (≤ 2 ms) | DU8 class | DU8 per-shed bound (now incl. recovery) |
-| BL_EN edges (mixed spans) | STARVE in full | ≤ the STARVE cap |
-| Each re-enable (OC retries, unlock trials, warm resets) | BL_EN low until READY + VBR_OK: BL-OFF; residue STARVE | ≤ the STARVE cap; the count does not enter |
-| Re-enables per lock episode | ≤ 4 READY trips (RTC; then retry_limit until a cold power-up) | does not change the bound |
-| Warm reset | BL_EN low from the reset edge; bit 4 at the first poll charged (rule 5) | ≤ the STARVE cap |
-| Firmware hung | ≤ **4** hardware retries before WDO (1.84 s / trip-origin spacing 0.463 s, + 1), inside the existing hang allowance 0.2223 J | existing |
-| **All STARVE-class draw, firmware alive** | ≤ (50 + 15 + 12 + 1) ms × P_LED 120.8 mW = **9.42 mJ** per session | FW-UI-STARVE cap |
-| LEGAL-RF class | not charged (residual F-R4-1) | the DU3/DU9 rows of DU6 as today |
+| Branch over-current until the trip (any trip time) | charged spans if V_BR sags | STARVE, ≤ the cap |
+| Trip → branch off (≤ 3 ms) | the latch set drops BL_PERMIT (Q99) → BL_EN_out → CTRL and U94 EN low before U90 opens | gate order; any residue STARVE |
+| Snapshot → clear gap | inside the charged span (rule 2); the clear is serialised, so no snapshot falls inside it | the span's ledger |
+| SHED spans, including **mixed spans** (SHED 0 → 1 or 1 → 0 between snapshots) and the 2 ms post-clear recovery | charged in full to the shed's DU8 ledger | per shed (0.816 + 0.002 + 0.027 s) × P_LED = **102.10 mJ** |
+| Pre-shed draw before the span that SHED bounds | not a shed | STARVE (IL5 F2 shows when it locks) |
+| Scheduled DU3/DU9 blocks and paced frames + 20 ms, **including recurring in-window droops** | charged in full while the RF ledger ≤ 100 ms, then STARVE | LEGAL-RF ≤ 100 ms × P_LED = **12.08 mJ** |
+| Warm reset (any class) | the LED is off ≤ 46 ms after the last poll (U132); bit 4 at the first poll charges 61 ms | RST: 2 per session (**14.74 mJ**), then STARVE |
+| BL_EN edges and re-enables (OC retries, unlock trials) | BL_EN low until READY + VBR_OK; residue in the charged spans | STARVE or BL-OFF |
+| Re-enables per lock episode | ≤ 4 READY trips (RTC; then retry_limit until a cold power-up) | the count does not enter: each re-enable's draw is charged |
+| Firmware hung | ≤ **5** enable opportunities before WDO (stress spacing 0.4501 s; ≤ 1 if the polls stop) | the existing hang allowance 0.2223 J = P_LED × 1.84 s (LED on throughout) |
+| **STARVE cap** | (50 + 27 + 1) ms × P_LED 120.8 mW | **9.42 mJ** |
 | Radar re-edges | 0 J: the island is on VBUCK, not the store | power path |
 
-DU8 per shed (0.816 s + 2 ms recovery) × P_LED = **98.84 mJ** (was 98.6).
-The worst DU6 allocation goes 0.7153 → **0.7165 J** of 0.779 J; the per-session
-O2 debit is **≤ 9.42 mJ**, independent of the trip deadline, the retry count
-and the episode pattern; **margin after O2 +53.1 mJ**.
-
+**Reserve.** The worst DU6 allocation is max(7 sheds, hang 0.2223 J + 5
+sheds) at 102.10 mJ per shed = **0.7328 J** (rev 4 0.7165). Add STARVE 9.42,
+LEGAL-RF 12.08 and RST 14.74 mJ for a total of **0.7691 J of 0.779 J,
+margin +9.9 mJ** (rev 4 +53.1 mJ with fewer ledgers). This is independent of
+the trip deadline, the retry count and the episode pattern. IL5 (§2.6.4)
+checks the invariant ledgers ≥ true draw at every snapshot.
 ### 3.7 Off-time origins, power-up, brownout and the residual charge (out §3)
 
 - **Trip origin (retry spacing).** While the branch runs, Q97 holds C_T at
   ≈ 0 V, so every trip starts a full T_off: enable-to-enable spacing under a
-  fault ≥ 4.8 ms + **0.462 s** (stress 0.92 ms + 0.451 s, i.e. ≥ 452 ms). All
-  retry budgets (§3.2 retry cases, DU6 n_hw = 4) use this origin.
+  fault ≥ 4.7 ms + **0.462 s** (stress 0.88 ms + 0.449 s = **0.4501 s**). All
+  retry budgets use this origin: the §3.2 retry cases, and the hang count of
+  **5 enable opportunities** in WDO max 1.84 s (1 initial + floor(1.84 /
+  0.4501) = 4 retries; rev 4 said 4 by using the nominal spacing, parts finding
+  4). The DU6 hang allowance P_LED × 1.84 s already assumes the LED on for the
+  whole hang, so the count does not enter it; with U132 a hang that stops the
+  polls sees ≤ 1 enable.
 - **Force-release origin (not a retry spacing).** A force that starts δ after
   a clear finds C_T near V_IT+ (≤ 0.510 V) and discharges it only for its own
   width t_p; after the release the latch is set and the branch comes back
@@ -729,13 +855,15 @@ and the episode pattern; **margin after O2 +53.1 mJ**.
 | 5 / 50 ms | 0.10 ms | 0.0 mV | 0.462 s |
 
 - **Firmware forces are ≥ 5 ms** (a lock lasts ≥ the 30 s hold-off; PANEL_RST
-  pulses are ≥ 5 ms by rule; every reset holds PANEL_RST low through boot),
+  pulses are ≥ 5 ms by rule; every reset or hang forces through U132 POLL_ALLOW
+  ≥ T_PW min 25 ms and holds it through boot),
   so each gives a full T_off ≥ 0.462 s. A sub-2 ms SUP_OK glitch is a hardware
   event covered by the T_off = 0 variant (§3.2).
 - **Longest healthy off time** from any release: T_off max **1.199 s** (C_T
   from 0 V at V_SYS min 3.176 V), which sets **T_ARM 1.30 s** (§2.6.2).
-- **Power-up and brownout.** SUP_OK, UI_ALLOW (4.7 k) and PANEL_RST (10 k) are
-  all low from POR until the confirmed write, so FORCE holds through the
+- **Power-up and brownout.** SUP_OK, U132 POLL_ALLOW (C_ext discharged, CLR̅ =
+  UI_ALLOW low), UI_ALLOW (4.7 k) and PANEL_RST (4.7 k) are all low from POR
+  until the confirmed write and the first poll with UI_ALLOW = 1, so FORCE holds through the
   whole S31 boot and the first T_off starts from ≤ 1 mV. A residual (Q97 open,
   a short SUP_OK pulse) is bounded below by T_off = 0, which §3.2 covers.
 
@@ -743,7 +871,8 @@ and the episode pattern; **margin after O2 +53.1 mJ**.
 
 **Pins:** no new S31 pin. One companion FT open-drain pin (BL_PERMIT). Two
 PCA9536 outputs (UI_ALLOW, STARVE_CLR̅). Status on the existing 165 chain
-(+1 byte).
+(+1 byte). U132 (rev 5) triggers from the existing GPIO2 STAT_LD line (a load,
+not a new pin).
 
 | Ref | Part | LCSC / stock (JLC 2026-12-13T20:41Z) | Price 10 / 100 | Alternate |
 |---|---|---|---|---|
@@ -763,15 +892,19 @@ PCA9536 outputs (UI_ALLOW, STARVE_CLR̅). Status on the existing 165 chain
 | U130 | SN74LVC1G08DBVR AND (+1, BOM line 29) | C7666 | — | 74LVC1G08GV |
 | U123 | SN74HC165PWR (+1, BOM line 33) | C43420 / **15 (thin)** | — | SN74LV165APWR C201716 / 6057 |
 | U127 | TI PCA9536DGKR (I²C 0x41) | [verify LCSC/stock] | ~0.45 / 0.35 (est) | NXP PCA9536DP [verify] |
-| MISC32 | R_T 453 k, R_D 10 Ω, 10 k + 47 k BL_PERMIT, 4.7 k UI_ALLOW pull-down (fail-safe locked), 10 k STARVE_CLR̅ pull-up, 100 k ENABLE pull-down, 100 k T_UP pull-up [if open-drain], 9 × 100 nF | basic | ~0.09 | — |
+| U132 | **SN74LVC1G123DCUR** retriggerable monostable (rev 5 poll one-shot; TI SCES416) | [verify LCSC/stock] | ~0.15 / 0.10 (est) | SN74LVC1G123DCTR (SM8, second footprint) [verify]; 74LVC1G123DP (Nexperia, TSSOP-8) [verify pinout] |
+| C98 | GRM31C5C1H104JA01L (U132 C_ext 100 nF C0G 5 %) | C97946 | 0.207 / 0.155 | — |
+| MISC32 | R_T 453 k, R_D 10 Ω, 10 k + 47 k BL_PERMIT, 4.7 k UI_ALLOW pull-down (fail-safe locked), 10 k STARVE_CLR̅ pull-up, 100 k ENABLE pull-down, 100 k T_UP pull-up [if open-drain], **330 k 1 % U132 R_ext**, 10 × 100 nF; PANEL_RST pull-down 10 k → **4.7 k** (value change, lead ruling) | basic | ~0.09 | — |
 | RILIM | 76.8 k → 64.9 k 1 % | value change | — | — |
 | ~~D96~~ | ~~BAT54WS~~ removed (Q99 instead) | — | — | — |
 | ~~Q98~~ | ~~BSS138~~ removed (level-set clear) | — | — | — |
 
 Cost uses the frozen estimator bom_totals.py, variant e, against a baseline of
-1048.47 / 617.00 / 400.24 / 301.74. The delta is **+47.60 / +23.80 / +9.98 /
-+5.70** per unit at qty 1 / 2 / 10 / 100. Unique extended parts go from 90 to
-101, which dominates qty 1.
+1048.47 / 617.00 / 400.24 / 301.74. The delta is **+54.46 / +27.23 / +10.98 /
++6.05** per unit at qty 1 / 2 / 10 / 100 (rev 4 +47.60 / +23.80 / +9.98 /
++5.70; rev 5 adds U132 and C98). Unique extended parts go from 90 to 103,
+which dominates qty 1. U132's price is an estimate until LCSC stock is
+checked at apply.
 
 ## 5. Bench rows (to add to the bench delta at apply)
 
@@ -780,23 +913,23 @@ Cost uses the frozen estimator bom_totals.py, variant e, against a baseline of
 | P-OC1 trip threshold | electronic load after R96, ramp 1 mA/s from 450 mA, 25 °C and chamber corners | trip 562–623 mA; release 540–598 mA | VBUCK < 3.30 V |
 | P-OC2 trip time / latch | steps to 1.002 / 1.05 / 1.2 × trip max and I_OS max from the B10 rest | one set per step; Q set within the modelled time (+10 %); U121 output low while TRIP is high | no trip within 1 s at ≥ 1.05 × |
 | P-OC3 no nuisance | N1–N5 legal cases and S1 (C96 −5 % part for τ min); 1000 cycles each, radar running, 21 dBm bursts | 0 trips | any trip |
-| P-OC4 T_off, force, power-up, brownout | (i) trip, measure OC_OK low from the set; (ii) force pulses on UI_ALLOW **at the clear** (δ 0: 0.1 / 1 / ≥ 2.1 ms) and **after it** (δ +5 / +50 ms, 0.1 ms), measure the branch-back time from the release; (iii) V_SYS ramp and SUP_OK pulses 0.1–5 ms; (iv) re-trip at I_abs (trip-origin spacing); (v) Q97 open (fault) | (i) 0.451–1.199 s; (ii) the out §3 force table ±10 % (0.1 ms at the clear ≈ 0.147 s, ≥ 2.1 ms or δ ≥ 5 ms ≥ 0.451 s); (iii) OC_OK 0 through the S31 boot; (iv) enable-to-enable ≥ 0.451 s; (v) the VA row is P-OC5 T_off = 0 | OC_OK high < 0.45 s after a set |
-| P-OC5 single-fault VA (closed loop) | near (just under the trip max, 60 s), slow 1.002/1.02/1.2 ×, hard, pulsed 4.4 ms/20 ms; T_off = 0 (U120 output forced high); radar running, Wi-Fi RX, 21 dBm bursts; 17.5–33 VAC | ≤ 5.1 VA sliding 200 ms from 1 s; ≤ 17 VA first second | > 5.6 VA |
+| P-OC4 T_off, force, power-up, brownout | (i) trip, measure OC_OK low from the set; (ii) force pulses on UI_ALLOW **at the clear** (δ 0: 0.1 / 1 / ≥ 2.1 ms) and **after it** (δ +5 / +50 ms, 0.1 ms), measure the branch-back time from the release; (iii) V_SYS ramp and SUP_OK pulses 0.1–5 ms; (iv) re-trip at I_abs (trip-origin spacing); (v) Q97 open (fault); (vi) rev 5 enable count: a hard fault with the S31 hung in a test build that keeps the 10 ms STAT_LD poll timer running (single fault), WDI stopped, count U90 EN rising edges from the first enable to WDO; then the same hang with the polls stopped | (i) 0.462–1.199 s from C_T at 0 V (≥ 0.449 s after a stress re-trip); (ii) the out §3 force table ±10 % (0.1 ms at the clear ≈ 0.147 s, ≥ 2.1 ms or δ ≥ 5 ms ≥ 0.449 s); (iii) OC_OK 0 through the S31 boot; (iv) enable-to-enable ≥ 0.449 s (stress); (v) the VA row is P-OC5 T_off = 0; (vi) **≤ 5 enables** before WDO with the timer running (1 initial + 4 retries; the DU6 hang allowance is P_LED × 1.84 s and covers any count), **≤ 1** with the polls stopped (U132 forces ≤ 45 ms after the last poll) | OC_OK high < 0.45 s after a set |
+| P-OC5 single-fault VA (closed loop) | near (just under the trip max, 60 s), slow 1.002/1.02/1.2 ×, hard, pulsed 4.4 ms/20 ms, **extremal** (programmable load at I_OS max until the O2 filter node reaches the trip max, then servoed to hold it just below the trip; rev 5); T_off = 0 (U120 output forced high); radar running, Wi-Fi RX, 21 dBm bursts; 17.5–33 VAC | ≤ 5.1 VA sliding 200 ms from 1 s; ≤ 17 VA first second | > 5.6 VA |
 | P-OC6 replica and heating path through unlock | 17.5 VAC through 4.0 Ω, C −20 % and +20 %; I_OS max and ½ I_OS max branch faults, DU8 re-arm running, lock on and off; run ≥ 46 s through the hold-off and one touch-started trial; **observe SHED, CHG_INH, Q_CELL gate, MODE, HU5 acquisitions, HU13 origin/deadline, PF_OK, PFB_OK, AC_OK, lock state** | replica ≤ 0.55 W; with the lock: an HU5 acquisition by origin + 10 s at every origin where the no-fault run has one, in all four phases; no extra HU7; AC_OK stays 1 | outputs open (HU13) in a corner where the baseline passes |
-| P-OC7 U90 RILIM and D | I_OS at 64.9 k; state D from 1 s with the radar running, frames per FW-RADAR-WIFI-SEP and FW-RADAR-EN-HOLD, TX on real traffic | I_OS 360–459 mA; D ≤ 3.25 VA | — |
-| P-OC8 front end and latch | inject each §2.8 fault (lifted pin / jumper), including U121/U126/U128/U129/U130 stuck states | fail state and byte-2 detection as in §2.8 | branch on with TRIP or FORCE high |
+| P-OC7 U90 RILIM and D | I_OS at 64.9 k; state D from 1 s with the radar running, frames free-running with FW-RADAR-BOOT-QUIET and FW-DU8-GAP, TX on real traffic | I_OS 360–459 mA; D ≤ 3.25 VA | — |
+| P-OC8 front end, latch and poll one-shot | inject each §2.8 fault (lifted pin / jumper), including U121/U126/U128/U129/U130/U132 stuck states; **U132 (rev 5):** with UI_ALLOW = 1 stop the polls and measure POLL_ALLOW t_w at 25 °C and the chamber corners; release UI_ALLOW between polls (no trigger) and during a STAT_LD low pulse; scope GPIO2 from reset assertion through ROM and bootloader to the first app poll | fail state and byte-2 detection as in §2.8; t_w 25–45 ms; no trigger on a release between polls; **no GPIO2 edge before the first app poll** | branch on with TRIP or FORCE high; t_w > 45 ms or a GPIO2 edge during ROM/bootloader |
 | P-OC9 R96 drop | VBUCK at the R96 load side at 0.70 A and 1.18 A | drop ≤ 24 mV; V_SYS ≥ 3.176 V | V_SYS < 3.15 V |
 | IL1 companion unpowered / in reset | RADAR_EN low; then NRST held low | BL_PERMIT ≥ 2.40 V; A121 ENABLE ≤ 0.1 V | A121 ENABLE high |
 | IL2 companion ordering | enable sequence, scope BL_PERMIT and A121 ENABLE | BL_PERMIT low before ENABLE high; released only in LP | A121 on with permit 1 outside LP |
 | IL3 S31 ordering error (forbidden radar state) | test build raises BL_EN with the radar island in a forbidden state (AWAKE unconfirmed, measuring continuously at peak), no second fault; panel, RGB and touch running | **≤ 17 VA first second and ≤ 5.1 VA sliding 200 ms from 1 s** (single fault, Q-R18); CTRL follows BL_PWM ∧ BL_EN_out | > 17.5 VA first second or > 5.6 VA |
 | IL4 hung companion | debugger halt with the pin low; then with the pin released and the A121 active | low: panel dark, RADAR_EN low ≥ 10 ms restores the permit; released: S31 drops RADAR_EN (FW-RADAR-VA) before the panel rises | panel up with the A121 active and unconfirmed |
-| IL5 store draw (STARVE) and re-enable cap | (i) P-OC5 slow and hard shapes with BL_EN high over one session; (ii) **phase sweep**: V_BR droop pulses 0.2 / 1 / 5 ms in 0.5 ms phase steps across the 165 snapshot, the STARVE_CLR̅ pulse, SHED rise and clear, BL_EN edges and warm-reset edges; (iii) a radio-correlated periodic droop that outlasts the LEGAL-RF window; (iv) 5 abnormal warm S31 resets under a branch fault; (v) U131 stuck low injected; (vi) **no-nuisance**: P-QB4 DU1–DU10, DU3/DU9 radio and paced radar frames in DU1, DU5 late-ready, DU7, the MI buffered wake, first light | (i)–(iii) firmware charged ≥ the true store draw (store coulomb count) at every snapshot, lock at ≤ 78 ms true draw, debit ≤ 9.5 mJ per session; (iv) ≤ 4 counted enables, then LOCKED (retry_limit) until a cold power-up; RTC counter survives each reset; (v) detected at P-OC8; (vi) **0 starve locks** | debit > 20 mJ; any starve lock in (vi) |
+| IL5 store draw (STARVE ledgers, rev 5) and re-enable cap | one DU1 session per run, store coulomb count on the TPS61021A input, U131 Q and the firmware ledger log: (i) P-OC5 slow and hard shapes with BL_EN high; (ii) **phase sweep** (F1): V_BR droop pulses 0.2 / 1 / 5 ms and trains in 0.5 ms phase steps across the 165 snapshot and the STARVE_CLR̅ pulse; (iii) **mixed SHED spans** (F2): a droop starting 1–26 ms before a SHED rise and running through the shed and the 2 ms recovery; (iv) **recurring in-window droops** (F3): droops inside every scheduled DU3/DU9 block and paced frame, run until the RF ledger fills, plus a droop that outlasts the window; (v) **warm resets** (F4): 1, 2 and 3 abnormal resets in one session, with and without a 40 ms droop before each; (vi) 5 abnormal warm S31 resets under a branch fault; (vii) U131 stuck low injected; (viii) **no-nuisance**: P-QB4 DU1–DU10, DU3/DU9 radio and paced radar frames in DU1, DU5 late-ready, DU7, the MI buffered wake, first light | (i)–(v) the sum of the ledgers ≥ the true store draw at every snapshot; the log shows no snapshot inside a clear; F1 locks at ≤ 78 ms true draw; per-shed DU8 ledger ≤ D_shed + 29 ms; RF ledger ≤ 100 ms, then STARVE; the first 2 resets charge RST 61 ms each, the third STARVE; session debit ≤ STARVE 9.42 + RF 12.08 + RST 14.74 mJ; (vi) ≤ 4 counted enables, then LOCKED (retry_limit) until a cold power-up; RTC counter survives each reset; (vii) detected at P-OC8; (viii) **0 starve locks**, RF ledger < 100 ms at the end of each legal session | session debit > 40 mJ; any starve lock in (viii)
 | IL6 permit defaults and levels | pull-up open; Q99 open and short; U127 stuck; power-up ramp; S31 reset | as the §2.5 truth table; byte-2 detection | BL_EN_out high with permit 0 |
 | **IL7 I²C lock path** | (i) NACK injection on U127 (address jumper); (ii) SDA held low (bus stuck); (iii) U127 output forced against the register (stale read-back); (iv) a read-back from a poll that started before the ACK; measure from the deciding poll to UI_ALLOW, PANEL_RST and BL_EN | write effect ≤ 12 ms incl. recovery; on an unconfirmed write PANEL_RST and BL_EN low ≤ 1 poll (branch forced through PANEL_RST_out), UI_LOCK_FAIL raised, write retried each poll; (iv) not accepted as confirmation; ARMING timeouts land in STUCK_OFF and are not counted | BL_EN high or PANEL_RST released with an unconfirmed UI_ALLOW write |
 | IL8 LED shutoff path | BL_PWM high, BL_EN_out driven low by each source (BL_EN, WDO, Q99, companion pin); measure LED current and TPS61169 SW | LED current < 1 mA within 1 ms; SW stops ≤ 3 ms; no DC LED current with the boost off at V_BR max | LED current > 1 mA after 5 ms |
-| IL9 reset classes | with UI_ALLOW = 1 and SHED clear in READY, a branch fault present and absent: V_SYS POR, S31 BOD (supply dip), WDO (WDI stopped), `esp_restart`, panic, IWDT, TWDT, MWDT, RTC-WDT; PANEL_RST pull-down open (fault); scope PANEL_RST, FORCE, OC_OK, U90 EN, CTRL, U94 EN, RADAR_EN, U117 Q from the reset edge to the first confirmed read-back | for every class: FORCE high ≤ 1 µs after the pad releases; U90 EN low ≤ 3 ms; CTRL and U94 EN low; radar island off; none rise before the confirmed UI_ALLOW write and PANEL_RST release; then a full T_off ≥ 0.451 s; counter per §2.6.2 (abnormal classes count, `esp_restart` not) | any branch, LED or radar enable before the confirmed write |
+| IL9 reset classes (rev 5: scored from reset assertion) | with UI_ALLOW = 1 and SHED clear in READY, a branch fault present and absent: V_SYS POR, S31 BOD (supply dip), WDO (WDI stopped), `esp_restart`, panic, IWDT, TWDT, MWDT, RTC-WDT, and an S31 hang without a reset; each run twice, with the PANEL_RST pull-down fitted and **removed** (GPIO24 not credited); scope STAT_LD, POLL_ALLOW, PANEL_RST, FORCE, OC_OK, U90 EN, CTRL, LED current, U94 EN, RADAR_EN, U117 Q from **reset assertion** (the reset pin or the trigger event) to the first confirmed read-back | for every class: POLL_ALLOW low and FORCE high **≤ 45 ms** after reset assertion; LED current < 1 mA ≤ 46 ms; U90 EN low ≤ 48 ms; radar island off ≤ 46 ms; none rise before the confirmed UI_ALLOW write and the PANEL_RST release; then a full T_off ≥ 0.449 s; counter per §2.6.2 (abnormal classes count, `esp_restart` not); HA receives the reset reason | any branch, LED or radar enable later than 48 ms after reset assertion or before the confirmed write |
 | IL10 lock FSM, counter and ARMING (UX) | 5 OC trips within 10 min; 4 trips then 10 clean minutes; screen sleep between trips; STUCK_OFF twice in a row; touches during LOCKED, at the hold-off end and during ARMING; panel re-init (PANEL_RST pulse) in READY | counter per episode in RTC, READY trips only; 4 → retry_limit until a cold power-up (≥ 4.3 s off); reset after 10 min in READY; sleep does not reset it; first touch after the hold-off = ARMING only, further touches discarded, no restart; backlight at READY on a full Home frame ≤ T_ARM 1.30 s + one frame; `display_fault` causes and HA repairs per §2.6.2 | backlight before READY; a timeout counted |
-| RAD-VA6 state D with real frames and TX | state D (P_CAP, continuous RX), Wi-Fi at max traffic (iperf), radar AWAKE free-running, branch enables from every S31 path (unlock, DU8 re-arm, boot, PANEL_RST release); RF detector or near-field probe on the 2.4 GHz antenna, companion FRAME debug pad, U90 EN pad; terminal V/I true-RMS sliding 200 ms | every window ≤ 3.25 VA from 1 s; no frame start inside [EN − 210 ms, OC_OK seen + 215 ms]; an unACKed HOLD drops RADAR_EN before the enable | > 3.35 VA |
+| RAD-VA6 state D with real frames and TX (rev 5, release-blocking) | state D (P_CAP, continuous RX), Wi-Fi at max traffic (iperf), radar AWAKE free-running; branch enables from **every** path: unlock trial, DU8 re-arm (shortest qualification), boot, PANEL_RST release, OC retry, AC return, and a companion reset forced mid-frame; RF detector or near-field probe on the 2.4 GHz antenna, companion FRAME debug pad, A121 ENABLE, U90 EN pad, U117 Q; terminal V/I true-RMS sliding 200 ms; log per enable: **last frame end, U90 EN fall, U90 EN rise, next frame start, every RF start** | every window ≤ 3.25 VA from 1 s; for every enable: last frame end ≤ EN fall + 1 ms (island off, U117 cleared); EN low ≥ 208 ms on DU8 re-arms (FW-DU8-GAP) and ≥ 0.449 s on latch paths; first frame ≥ 235 ms after the EN rise (FW-RADAR-BOOT-QUIET) and A121 ENABLE low until then; no frame between EN fall + 1 ms and EN rise; DU8 clean recovery ≤ 373 ms and T_BL_MAX 800 ms unchanged | > 3.35 VA; a frame start < 235 ms after an EN rise; EN low < 208 ms before a re-enable
 
 P-CAP3-R is kept as written.
 
@@ -804,10 +937,10 @@ P-CAP3-R is kept as written.
 
 - **Contract:**
   - §11 radar/VA rows;
-  - §12 BRANCH_ON′ (AND3 with PRE̅), BL_EN_out, TPS61169 CTRL = BL_PWM ∧ BL_EN_out, **FORCE = ¬(SUP_OK ∧ PANEL_RST_out ∧ UI_ALLOW)** (U126 input from PANEL_RST_out, not WDO) and the level-set latch;
+  - §12 BRANCH_ON′ (AND3 with PRE̅), BL_EN_out, TPS61169 CTRL = BL_PWM ∧ BL_EN_out, **FORCE = ¬(SUP_OK ∧ PANEL_RST_out ∧ POLL_ALLOW)** (U126 inputs SUP_OK, PANEL_RST_out and U132 Q; rev 5), U132 wiring (A̅ = STAT_LD GPIO2, B = V_SYS, CLR̅ = UI_ALLOW, 330 k / 100 nF, t_w 25–45 ms), PANEL_RST pull-down 4.7 k, and the level-set latch;
   - §11a status byte 2 (bit 4 VBR_LOW_SEEN; far-end stage, existing bits unmoved);
-  - DU6 (O2 debit ≤ 9.42 mJ; DU8 per shed 98.84 mJ incl. the 2 ms recovery; allocation 0.7165 J);
-  - DU8: FW-UI-LOCK rev 4 (BOOT/LOCKED/ARMING/READY/STUCK_OFF, T_ARM 1.30 s, confirmed-write rule, PANEL_RST fallback), FW-UI-STARVE rev 4 with U131 and the no-nuisance classes, the reset-class table and boot sequence, and **the ARMING path (≤ T_ARM 1.30 s + one frame) as the labelled exception to the ≤ 300 ms dark-touch target**;
+  - DU6 (rev 5 ledgers: STARVE ≤ 9.42, LEGAL-RF ≤ 12.08, RST ≤ 14.74 mJ per DU1 session; DU8 per shed 102.10 mJ incl. the mixed span and the 2 ms recovery; allocation 0.7328 J; total 0.7691 J of 0.779 J, margin +9.9 mJ; hang ≤ 5 enable opportunities inside the existing allowance);
+  - DU8: FW-UI-LOCK rev 5 (BOOT/LOCKED/ARMING/READY/STUCK_OFF, T_ARM 1.30 s, confirmed-write rule, PANEL_RST fallback, poll-gap rule), FW-UI-STARVE rev 5 with U131, the ledgers and the no-nuisance classes, the rev 5 reset-class table (from reset assertion) and boot order, FW-DU8-GAP, and **the ARMING path (≤ T_ARM 1.30 s + one frame) as the labelled exception to the ≤ 300 ms dark-touch target**;
   - H-VA-FAULT closure criteria (P-OC/IL rows, RAD-VA6).
 - **Contract DU8, firmware rulings Q-FW-61/62 (#5 7680535536):**
   - a watchdog-expiry dark is not a persistent shed;
@@ -852,21 +985,45 @@ P-CAP3-R is kept as written.
     diagnostic with the repair "have the thermostat checked" (ux-wake-buffer
     v1.5 §6.1.1 @ dc8a2ac);
   - ARMING touch rule (§2.6.2);
+  - **rev 4 UX approval nits (#8 7684333837):** (1) a warm reset with an
+    invalid RTC CRC goes to LOCKED and reports `display_fault` =
+    `branch_not_ready`; (2) the last lock cause is kept in flash with the
+    diagnostic counters, so the first successful trial after a `retry_limit`
+    power cycle shows the power-fault alert once;
+  - repair text (UX, 7684333837): "Thermostat screen is off until it is
+    restarted. Turn the thermostat's power off for at least 10 s (breaker or
+    transformer), or remove it from the wall plate for at least 10 s. Heating
+    and cooling still work.";
   - cold power-up: "off for at least 10 s" (§2.6.5);
   - **ux-direction §4:** add the rows "Display locked: not ready"
     (branch_not_ready) and "Display locked: supply weak" (starve) — UX owns
     the text; electronics only lists them.
 - **Firmware (new rules):**
-  - **FW-RADAR-EN-HOLD** (§3.3): HOLD before every S31-initiated branch
-    enable; ACK only with no frame running and ≥ 210 ms since the last frame;
-    RELEASE at OC_OK seen + 215 ms; auto-expiry 2.0 s; unconfirmed → RADAR_EN
-    low. Companion protocol change in cr3-radar.md.
+  - ~~FW-RADAR-EN-HOLD~~ (rev 4) **withdrawn in rev 5**: not added anywhere.
+  - **FW-RADAR-BOOT-QUIET** (companion, rev 5, §3.3): from its own POR the
+    companion keeps A121 ENABLE low and starts no frame for 8000 LSI cycles
+    (≥ 235 ms at LSI max), in Stop 2 after a ≤ 5 ms run; no state crosses an
+    EN low. Companion firmware rule in cr3-radar.md.
+  - **FW-DU8-GAP** (S31, rev 5, §3.3): the DU8 SHED clear pulse is issued at
+    max(qualification end, first SHED = 1 poll + 211 ms), inside the existing
+    150 ms pulse window; contract DU8 records it (recovery ≤ 373 ms, T_BL_MAX
+    800 ms unchanged).
+  - **U132 poll one-shot and the rev 5 boot order** (§2.6.3): UI_ALLOW = 0
+    written before any 165 poll; first valid poll confirms; PANEL_RST
+    released after; a poll-gap drop (previous valid poll ≥ 20 ms old) is not
+    counted and goes to STUCK_OFF (§2.6.2).
+  - **HA reset reason** at every boot; abnormal warm resets counted;
+    deliberate restarts not issued in DU1.
+  - **FW-UI-STARVE rev 5 ledgers** (§2.6.4): serialised snapshot/clear, DU8
+    per-shed ledger, capped LEGAL-RF (100 ms) and RST (2 × 61 ms) ledgers,
+    STARVE cap 50 ms, ledgers reset only at a new DU1 session.
   - **FW-RADAR-WIFI-SEP** (ruled #8 7682873568): recorded as not load-bearing.
   - **FW-RADAR-DU1-PACE** (§2.6.4): DU1 frames only on S31 FRAME_GO, ≥ 19 ms
     clear of radio blocks.
-  - Boot and reset rules (§2.6.3): bootloader hook, confirmed write before the
-    PANEL_RST release, no gpio_hold, no deep sleep, no CPU-only resets,
-    PANEL_RST pulses ≥ 5 ms.
+  - Boot and reset rules (§2.6.3): bootloader hook, no GPIO2 edge before the
+    app's first poll, UI_ALLOW = 0 written before that poll, confirmed write
+    before the PANEL_RST release, no gpio_hold, no deep sleep, no CPU-only
+    resets, PANEL_RST pulses ≥ 5 ms.
 - **Q-R16:**
   - F-R first (range floor 0.5 m);
   - F-C (dwell ≤ 0.30 s) only if the T1–T6 rerun with F-R still shows a rear
@@ -876,13 +1033,15 @@ P-CAP3-R is kept as written.
   Path F text.
 - **Parts:**
   - §14.2 gate list (U121 1G11, U124 and U131 1G74, U125 1G00, U126 1G10 with
-    inputs SUP_OK, PANEL_RST_out, UI_ALLOW, U128 1G02, U129 1G32, U130 1G08;
+    inputs SUP_OK, PANEL_RST_out, POLL_ALLOW, U128 1G02, U129 1G32, U130 1G08,
+    **U132 1G123 + C98** (rev 5); GPIO2 STAT_LD gains the U132 A̅ load;
     PANEL_RST_out gains the U126 load; the stale "BL_EN_out = BL_EN ∧ WDO ∧
     SHED̅" row at line 1898 → BL_PERMIT);
   - §14.7 I²C map (U127 0x41, address map per Q-R19; P0 UI_ALLOW, P1
     STARVE_CLR̅); U127 power-up default locked (4.7 k UI_ALLOW pull-down;
-    ≈ 2.3 mW inside the 5 mW plan-parts allowance); GPIO24 PANEL_RST row
-    notes the FORCE role (10 k, F-R4-4);
+    ≈ 2.3 mW inside the 7.5 mW plan-parts allowance); GPIO24 PANEL_RST row
+    notes the FORCE second-path role and the **4.7 k** pull-down (lead ruling;
+    GPIO24 release at reset not credited);
   - §17.2 single-fault table (O2 column);
   - §17.8 truth table;
   - §18.11;
@@ -890,12 +1049,12 @@ P-CAP3-R is kept as written.
 - **BOM:**
   - quantities on lines 28, 29, 30 and 33;
   - RILIM value;
-  - rows OC1–OC12 (D96 and Q98 not added).
-- **Bench delta v9.0:** P-OC1…9, IL1…10 and RAD-VA6.
+  - rows OC1–OC14 (OC13 U132, OC14 C98; D96 and Q98 not added); PANEL_RST pull-down 4.7 k.
+- **Bench delta v9.0:** P-OC1…9 (P-OC4 (vi) enable count, P-OC8 U132), IL1…10 (IL5 rev 5 families, IL9 from reset assertion) and RAD-VA6 rev 5 (boot quiet, DU8 gap).
 - **cr3-radar.md:**
   - FW-RADAR-VA cites the interlock (no credit);
-  - FW-RADAR-EN: fresh edge after OC_OK, not counted;
-  - FW-RADAR-EN-HOLD and FW-RADAR-DU1-PACE in the companion command set;
+  - FW-RADAR-EN: fresh edge after OC_OK, not counted; U117 CLR̅ = BRANCH_ON′ (= the U90 EN net) recorded as the causality the state D bound relies on;
+  - FW-RADAR-BOOT-QUIET and FW-RADAR-DU1-PACE in the companion rules (no EN-HOLD);
   - §1.3 spare GPIO stays 0 (consistent).
 - **RAD-VA3:** already corrected in this commit (alignment).
 
@@ -908,26 +1067,58 @@ P-CAP3-R is kept as written.
   the address map (§2.6.1: no collision) and a fail-safe power-up default
   (§2.6.1: 4.7 k pull-down, locked until the first confirmed write; value
   checked against SCPS125H I_IL).
-- **UX:** FW-UI-LOCK approved with 6 conditions (#8 7681831744); the rev 3
-  review items 1–5 (#8 7682902984) are answered in §0.2 and §2.6. **UX
-  re-review of §2.6 is required before apply.**
+- **UX:** FW-UI-LOCK approved with 6 conditions (#8 7681831744); rev 4
+  APPROVED (#8 7684333837) with two apply-time nits (§0.2, §6). Rev 5 keeps
+  the user-facing behaviour except F-R5-2, which UX needs to confirm.
+- **Flags (rev 5):**
+  - **F-R5-1** State D margin **10.5 mVA** (3.2395 VA; thin). It rests on the
+    U117 CLR̅ = U90 EN causality, FW-RADAR-BOOT-QUIET and FW-DU8-GAP; RAD-VA6
+    is release-blocking. Replaces F-R4-8.
+  - **F-R5-2 (UX)** A READY OC_OK drop whose previous valid poll is ≥ 20 ms old
+    (a poll gap, e.g. a stalled task) goes to STUCK_OFF (branch_not_ready) and
+    is not counted toward retry_limit, because U132 may have forced it. The
+    user sees "not ready" rather than an over-current lock for that case.
+  - **F-R5-3 (lead + UX)** Legal RF store draw: the LEGAL-RF ledger is capped
+    at 100 ms per session. If P-QB4 shows steady in-window store draw in DU1,
+    the display starve-locks after ≈ 4–10 windows. This also means DU3/DU6
+    have no term for legal radio draw today (pre-existing). Lead question:
+    accept the cap, or budget legal radio draw in DU6?
+  - **F-R5-4 (UX)** The STARVE ledgers reset only at a new DU1 session, never
+    at a supply recovery, unlock or warm reset. A second starve lock in the
+    same session stays locked until the screen sleeps.
+  - **F-R5-5** Worst single fault from 1 s is **5.084 VA** (margin 16 mVA).
+    The extremal case (I_OS max until the filter reaches the trip maximum,
+    then held there with TX + radar rest) is the true worst non-tripping
+    sustained load. Rev 4's 4.992 understated it because that case tripped.
+    A model correction, not a design change. P-OC5 adds the extremal shape.
+  - **F-R5-6** DU6 margin **+9.9 mJ** of 0.779 J (1.3 %) with the rev 5
+    ledgers (rev 4 +53.1 mJ with fewer ledgers).
+  - **F-R5-7** U132 is new: LCSC stock, price, K factor and t_w at R_ext
+    330 k / 100 nF [verify SCES416]; GPIO2 behaviour during ROM and the
+    bootloader (no edge before the first app poll) [verify, P-OC8]; LSI
+    34 kHz max for the boot quiet [verify DS11453]; C_ISL 47 µF [E].
+  - **F-R5-8** IL5 F2/F4: a pre-shed or pre-reset draw that spans more than
+    one snapshot before the shed or reset is seen is charged to STARVE and can
+    lock: F2 1 of 135 at 14 ms and 3 of 135 at 26 ms pre-shed draw, F4 18 of 36
+    with one reset and 36 of 36 with two (out §9). That is the cap acting on unexplained
+    draw; no legal scenario produces it (§2.6.4 no-nuisance table).
 - **Flags for the lead (rev 4):**
-  - **F-R4-1** LEGAL-RF residual: draw strictly inside an excused radio or
-    paced-frame window is uncounted; IL5 (iii) checks the overrun path.
+  - ~~F-R4-1~~ closed in rev 5: in-window draw is charged to the capped
+    LEGAL-RF ledger (see F-R5-3).
   - **F-R4-2** P_LED power basis: a V_BR-side load fault (outside the O2 fault
     set, pre-existing) could draw up to the TPS61021A switch limit (3 A typ
     [verify max, SLVSDM0]).
   - **F-R4-3** PANEL_RST coupling: a panel re-init forces the branch off, so
     the display goes through ARMING (≤ 1.30 s dark).
-  - **F-R4-4** PANEL_RST level: 10 k against a possible ≈ 45 k pad pull-up
-    gives 0.60 V < V_IL 0.8 V (thin) [verify S31]; 4.7 k fallback at +2.3 mW.
+  - **F-R4-4** PANEL_RST level: closed in rev 5. The lead ruled 4.7 k, and
+    U132 makes the pull-down a second path (GPIO24 is not credited).
   - **F-R4-5** Warm-reset counting: abnormal warm resets count as a trip,
     `esp_restart` does not. This reconciles "a warm reset counts against the
     cap" with "only READY trips count"; lead to confirm.
   - **F-R4-6** low_line and starve locks do not increment the retry_limit
     counter; UX/lead to confirm.
   - **F-R4-7** RTC CRC invalid without a POR reason → LOCKED with counter = 3.
-  - **F-R4-8** State D margin 0.0166 VA with EN-HOLD (thin; RAD-VA6).
+  - ~~F-R4-8~~ superseded by F-R5-1 (EN-HOLD withdrawn).
   - **F-R4-9** Optional hardware PTA coexistence [verify]; not required.
   - Hung-firmware cold-start time ≈ 6.5 s is an estimate [E]; the user text
     uses 10 s.
@@ -939,8 +1130,9 @@ P-CAP3-R is kept as written.
     > 3.5 V [verify Newhaven]. IL8 tests it.
   - **F-R3-2** UX re-review of the HA causes: superseded by §2.6.2 (rev 4) and
     the UX re-review above.
-  - **F-R3-3** State D radar-step sensitivity: **closed** by FW-RADAR-EN-HOLD
-    (§3.3; 3.2334 VA with real frames).
+  - **F-R3-3** State D radar-step sensitivity: **closed** by the U117
+    causality, FW-RADAR-BOOT-QUIET and FW-DU8-GAP (§3.3; 3.2395 VA with real
+    frames). EN-HOLD is withdrawn.
   - **F-R3-4** Moot G row: an onset MODE episode in a corner whose baseline
     already has no HU5 window (§3.5).
   - The E CTRL gap is closed by +1 gate (U130). The permit itself still uses 0
@@ -948,20 +1140,22 @@ P-CAP3-R is kept as written.
 - **Gate 2b:** SUP_OK release delay; U90 t_on min; R96 downstream minimums;
   PCA9536 POR ramp (SCPS125H Fig. 10-1) against the 3.3 V rail; TLV4041R5
   output type (push-pull or open-drain → T_UP pull-up); SPI3 clock for the
-  third 165; S31 GPIO reset scope and pad default pull (F-R4-4).
+  third 165; S31 GPIO reset scope and pad default pull (not credited; U132
+  covers it); GPIO2 during ROM/bootloader; U132 t_w.
 - **[verify]:**
   - STM32 FT pin with V_DD = 0 (injection leakage) and V_OL;
   - BSS138 R_DS(on) at V_GS 3.2 V and its leakage [E];
   - LVC t_pd skew (≤ 5 ns) and I_I; HC165 I_I;
   - WSLP TCR;
   - TLV3011 alternate;
-  - PCA9536, 1G00, 1G02 and 1G10 LCSC stock; PCA9536 V_POR;
+  - PCA9536, 1G00, 1G02, 1G10 and 1G123 LCSC stock; PCA9536 V_POR; 1G123 K factor;
   - R96 open in the §17.2 list;
   - IDF `esp_restart` reset scope on the S31;
   - A121 datasheet revision (docs cite "DS v1.8"; this plan read v1.1;
     reconcile).
 - **Thin stock:** U118 (429) and U123 SN74HC165PWR (15); alternates in §4.
-- **Thin margins:** state D 0.0166 VA (EN-HOLD); normal with frames 0.047 VA
-  from 1 s; S1 sensitivity +1.8 %; single fault from 1 s 0.108 VA.
+- **Thin margins:** state D 10.5 mVA (F-R5-1); single fault from 1 s 16 mVA
+  (5.084 VA, F-R5-5); DU6 +9.9 mJ (F-R5-6); normal with frames 0.047 VA
+  from 1 s; S1 sensitivity +1.8 %.
 - **H-VA-FAULT stays open** until P-OC5, P-OC6, IL3, IL5, IL7, IL9 and RAD-VA6
   pass on the bench.
