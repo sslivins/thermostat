@@ -3348,6 +3348,29 @@ static void test_r11_2_hom_rs_fail_in_lost(void) {
   TEST_ASSERT_EQUAL(CC_M_OPEN, C->master);
   TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
 }
+/* Round 11 #2 (FAIL precedence in every deferral): in the Q-FW-45 hold
+ * (unconfirmed no-AC reading, calls frozen) Y1 and G ride on; a confirmed
+ * FAIL there opens them in the next step, the hold itself unchanged. The
+ * control half (no FAIL: Y1 rides the hold) is
+ * test_q45_recovery_inside_bound_resumes. */
+static void test_r11_2_rs_fail_in_q45_hold_opens_outputs(void) {
+  cool_drv_g_y1_on();
+  S.w.v_ac = 14.0f;
+  sim_run_ms(&S, 1200);
+  TEST_ASSERT_TRUE(C->ac_hold);
+  TEST_ASSERT_EQUAL(CC_POWER_OK, C->power);
+  TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_Y1]);
+  TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_G]);
+  TEST_ASSERT_FALSE(cc_core_rsst_may_start(C)); /* no new run in the hold */
+  S.w.rs_fail = true;
+  sim_step(&S);
+  TEST_ASSERT_TRUE(C->ac_hold);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_Y1]);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_G]);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_W1]);
+  TEST_ASSERT_EQUAL(CC_R_FAULT, C->ch[CC_Y1].reason);
+}
+
 /* Defence in depth: the core refuses new calls on rs_fail by itself (prereq),
  * even if a port failed to AND cc_rsst_ok into the cell gates. Fan ON keeps a
  * G demand that would otherwise be re-raised at each full tick. */
@@ -3511,6 +3534,7 @@ int main(void) {
   RUN_TEST(test_r11_2_rs_fail_in_lost_opens_outputs);
   RUN_TEST(test_r11_2_ride_through_unchanged);
   RUN_TEST(test_r11_2_hom_rs_fail_in_lost);
+  RUN_TEST(test_r11_2_rs_fail_in_q45_hold_opens_outputs);
   RUN_TEST(test_r11_2_core_refuses_calls_on_rs_fail);
   return UNITY_END();
 }

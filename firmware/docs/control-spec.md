@@ -252,7 +252,11 @@ outputs stay open, the unit faults and HA is told (RS_SELFTEST_FAIL)".
       `test_r11_2_rs_fail_in_lost_opens_outputs` (heat with the fan on, a periodic run started
       with AC present, AC lost while it runs; its FAIL opens W1, Y1 and G in the `lost` step,
       with flash failing and no write before the open; nothing is re-admitted at the AC return),
-      `test_r11_2_ride_through_unchanged`, `test_r11_2_hom_rs_fail_in_lost, test_r11_2_core_refuses_calls_on_rs_fail`.
+      `test_r11_2_ride_through_unchanged`, `test_r11_2_hom_rs_fail_in_lost`,
+      `test_r11_2_rs_fail_in_q45_hold_opens_outputs` (Y1 and G riding the Q-FW-45 hold open in the
+      next step; the hold itself unchanged), `test_r11_2_core_refuses_calls_on_rs_fail`. In
+      `shutdown` every REQ is already driven low each step. Mutants `M_r11_2_*` (8), including
+      `M_r11_2_drop_not_in_lost` and `M_r11_2_drop_not_in_hold`.
   - **Residual window, Q-FW-64 ruled (A) (#5 7687250838), a conditional Gate 2b disposition
     (review #5 7687999012). It is not evidence that the window is bounded.**
     - The window: a **cold** power loss (RTC not retained) after a confirmed FAIL and before the
@@ -387,7 +391,12 @@ DU5 wake is still withholding BL_EN (store not confirmed). Firmware's choice: no
 refuses while `w.active` ∧ ¬`w.bl_en`; the request is dropped at the next poll (no read-back, no retry
 used) and is made again once DU5 allows or the wake ends. Outside a wake (screen asleep, the
 persistent attempts) a high pulse is admitted. The board port must clear `w.active` when the
-wake/session ends, or persistent attempts would be refused for as long as DU5 withholds.
+wake/session ends, or persistent attempts would be refused for as long as DU5 withholds. Options:
+(a) no pulse while DU5 withholds (implemented); (b) admit the pulse anyway (a high pulse from the
+withheld low level, the pin back low after it), so SHED can clear before the store is confirmed;
+(c) defer every pulse until the wake ends. Firmware recommends (a): DU5's "BL_EN only on a fresh
+valid VBR_OK = 1" is not weakened, and the request is renewed every poll, so recovery waits at
+most until DU5 allows or the wake ends.
 
 **Q-FW-66 (challenge, round 11, to the lead and electronics).** Quote (Q-FW-10 / E6): F_HOLD_TIMER
 "well under 1.30 s"; electronics (#8 7687782643): "never treat a hold trip in the first 1.3 s after
@@ -397,6 +406,20 @@ trigger and firmware no longer asserts it (§3.2). Options: (a) retire F_HOLD_TI
 the trip time stays a bench item (hold timer 1.30–1.60 s); (b) electronics provides a means to know
 the integrator is empty (for example a defined discharge at power-up, or the integrator state on a
 165 bit), and the rule is restated against it. Firmware recommends (a).
+
+**Q-FW-67 (question, round 11, to the lead and electronics; not changed).** The Q-FW-63 note
+("a trip within the first 1.3 s of boot is not a fault"; residual integrator charge possible) was
+applied to F_HOLD_TIMER, its stated scope. One other boot-time use of HOLD_TRIP exists: the
+watchdog proof's post-WDO boot read (`cc_wdproof.c`, flag-found path, step 4) fails the proof as
+`CC_WDF_SELFTEST` (F_WDT_SELFTEST, ARM never set this boot) when HOLD_TRIP = 1, because the ARM
+loss can then not be attributed to the WDO. That read happens inside the 1.3 s grace. It fails
+closed (no output can be armed), so it is an availability exposure, not a safety one. Options:
+(a) keep it fail-closed and add a bench row (W8: HOLD_TRIP at the post-WDO read across short
+power cycles); (b) treat HOLD_TRIP there as an inconclusive witness: no fault, the counted attempt
+is spent and the proof retries (bounded by `CC_WD_MAX_ATTEMPTS`, which still ends in
+F_WDT_SELFTEST); (c) delay that read until 1.3 s after reset. Firmware recommends (b) if the lead
+reads the Q-FW-63 note as covering every boot-time HOLD_TRIP use, else (a). Not changed in round 11
+(a change to the watchdog proof needs its own review).
 
 *Q-FW-64 as raised (round 10 #5), kept for the record:* Quote (contract §12a H-RS-ST): "on
 failure the outputs stay open, the unit faults and HA is told (RS_SELFTEST_FAIL)"; Q-FW-58 ruling: "a

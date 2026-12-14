@@ -1082,6 +1082,7 @@ run M_r11_1_no_rtc_never_set killed cc_rsst.c 's#s->no_rtc = !(hal->rtc_rs_read 
 # ---- round 11 #2: an R_S FAIL opens outputs in every power state, incl. `lost`; runs start only with AC ----
 run M_r11_2_drop_off killed cc_core.c 's#  if (c->rs_fail) drop_all_calls(c, CC_R_FAULT);#  (void)0;#' test_review3
 run M_r11_2_drop_not_in_lost killed cc_core.c 's#  if (c->rs_fail) drop_all_calls(c, CC_R_FAULT);#  if (c->rs_fail \&\& c->power != CC_POWER_LOST) drop_all_calls(c, CC_R_FAULT);#' test_review3
+run M_r11_2_drop_not_in_hold killed cc_core.c 's#  if (c->rs_fail) drop_all_calls(c, CC_R_FAULT);#  if (c->rs_fail \&\& !c->ac_hold) drop_all_calls(c, CC_R_FAULT);#' test_review3
 run M_r11_2_input_ignored killed cc_core.c 's#  c->rs_fail = in->rs_fail; /\* round 11 \#2 \*/#  c->rs_fail = false;#' test_review3
 run M_r11_2_hom_unsafe_ignores killed cc_core.c 's#  if (c->rs_fail) return true; /\* round 11 \#2: R_S protection failed#  if (0) return true; /* round 11 \#2: R_S protection failed#' test_review3
 run M_r11_2_prereq_ignores killed cc_core.c 's#c->gate.k\[ch\].in_k || c->rs_fail) return CC_R_FAULT;#c->gate.k[ch].in_k) return CC_R_FAULT;#' test_review3
