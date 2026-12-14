@@ -1,20 +1,80 @@
 name: power-models
 
-# H-VA-FAULT plan rev 9 model runs (hardware/power/va_rev9.py). Calculations, not measurements.
-# Added while builder.mi was unreachable from the electronics agent (2026-12-14); stdlib Python only.
+# H-VA-FAULT plan model runs. Calculations, not measurements.
+# rev 10 (default): hardware/power/va_rev10.py + vadp.py (DP upper bound, numba). Pinned numpy 2.1.3 / numba 0.61.0.
+# rev 9 (kept for reproducibility of va_rev9.out.md): stdlib Python only, workflow_dispatch with which = rev9.
 on:
   workflow_dispatch:
+    inputs:
+      which:
+        description: "model to run (rev10 | rev9)"
+        default: rev10
   push:
     branches: [hw/cr3-radar]
     paths:
-      - hardware/power/va_rev9.py
+      - hardware/power/va_rev10.py
+      - hardware/power/vadp.py
       - .github/workflows/power-models.yml
 
 permissions:
   contents: read
 
 jobs:
-  run:
+  rev10:
+    if: github.event_name == 'push' || inputs.which == 'rev10'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: "01-calc", r10: "T W G E S C", r10b: "-", bph: "0", f: "-", fph: "0", fc: "1.2", d: "-" }
+          - { id: "02-B-ph01", r10: "B", r10b: "phase", bph: "0,1", f: "-", fph: "0", fc: "1.2", d: "-" }
+          - { id: "03-B-ph23", r10: "B", r10b: "phase", bph: "2,3", f: "-", fph: "0", fc: "1.2", d: "-" }
+          - { id: "04-B-ph45", r10: "B", r10b: "phase", bph: "4,5", f: "-", fph: "0", fc: "1.2", d: "-" }
+          - { id: "05-B-ph67", r10: "B", r10b: "phase", bph: "6,7", f: "-", fph: "0", fc: "1.2", d: "-" }
+          - { id: "06-B-corners", r10: "B", r10b: "corners", bph: "0", f: "-", fph: "0", fc: "1.2", d: "-" }
+          - { id: "07-B-refine", r10: "B", r10b: "refine", bph: "0", f: "-", fph: "0", fc: "1.2", d: "-" }
+          - { id: "08-F-b1", r10: "F", r10b: "-", bph: "0", f: "b1", fph: "0,1,2,3,4,5,6,7", fc: "1.2,0.8", d: "-" }
+          - { id: "09-F-b2-0123", r10: "F", r10b: "-", bph: "0", f: "b2", fph: "0,1,2,3", fc: "1.2,0.8", d: "-" }
+          - { id: "10-F-b2-4567", r10: "F", r10b: "-", bph: "0", f: "b2", fph: "4,5,6,7", fc: "1.2,0.8", d: "-" }
+          - { id: "11-D-pqak", r10: "D", r10b: "-", bph: "0", f: "-", fph: "0", fc: "1.2", d: "pqak" }
+          - { id: "12-D-hijl", r10: "D", r10b: "-", bph: "0", f: "-", fph: "0", fc: "1.2", d: "hijl" }
+          - { id: "13-D-mgn", r10: "D", r10b: "-", bph: "0", f: "-", fph: "0", fc: "1.2", d: "mgn" }
+          - { id: "14-D-xyz", r10: "D", r10b: "-", bph: "0", f: "-", fph: "0", fc: "1.2", d: "xyz" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12.8"
+      - name: deps
+        run: python -m pip install numpy==2.1.3 numba==0.61.0
+      - name: run
+        working-directory: hardware/power
+        env:
+          R10: ${{ matrix.r10 }}
+          R10B: ${{ matrix.r10b }}
+          R10BPH: ${{ matrix.bph }}
+          R10F: ${{ matrix.f }}
+          R10FPH: ${{ matrix.fph }}
+          R10FC: ${{ matrix.fc }}
+          R10D: ${{ matrix.d }}
+        run: |
+          nproc
+          python --version
+          start=$(date +%s)
+          python va_rev10.py > "r10-${{ matrix.id }}.md"
+          echo "" >> "r10-${{ matrix.id }}.md"
+          echo "_job ${{ matrix.id }}: $(( $(date +%s) - start )) s on $(nproc) cores, commit ${GITHUB_SHA::7}, run ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}_" >> "r10-${{ matrix.id }}.md"
+          tail -40 "r10-${{ matrix.id }}.md"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r10-${{ matrix.id }}
+          path: hardware/power/r10-${{ matrix.id }}.md
+
+  rev9:
+    if: github.event_name == 'workflow_dispatch' && inputs.which == 'rev9'
     runs-on: ubuntu-24.04
     timeout-minutes: 340
     strategy:
