@@ -173,16 +173,108 @@ static void test_rsst_clear_then_reset_needs_new_clear(void) {
   TEST_ASSERT_FALSE(cc_rsst_due(&R, S.now));
 }
 
-/* a failed retest after the clear latches again without a write */
+/* a failed retest after the clear latches again: round 11 #1, a FAIL always
+ * SETs the RTC word and requests a flash write (the cached record is never
+ * trusted to skip either) */
 static void test_rsst_clear_then_fail_again(void) {
   fail_at(200);
   const unsigned w = S.hw.nwrites;
   cc_rsst_installer_clear(&R);
-  fail_at(300);
+  cc_rsst_start(&R);
+  cc_rsst_result(&R, &S.hal, 300, CC_RSST_FAIL);
+  TEST_ASSERT_EQUAL_HEX32(CC_RTC_RS_SET, S.hw.rtc_rs_word); /* synchronous, before flash */
+  TEST_ASSERT_TRUE(R.rtc_pending);
+  TEST_ASSERT_EQUAL(-1, R.rec); /* a write is requested */
+  cc_rsst_persist(&R, &S.hal);
   TEST_ASSERT_TRUE(cc_rsst_fault(&R));
   TEST_ASSERT_FALSE(cc_rsst_due(&R, 400));
-  TEST_ASSERT_EQUAL_UINT(w, S.hw.nwrites);
+  TEST_ASSERT_EQUAL_UINT(w + 1, S.hw.nwrites);
   TEST_ASSERT_EQUAL(1, stored_failed());
+  TEST_ASSERT_EQUAL_HEX32(CC_RTC_RS_CLEAR, S.hw.rtc_rs_word); /* confirmed */
+}
+
+/* Round 11 #1 (review of 94b6a24): the record lands but its read-back fails */
+static bool r11_hook_armed;
+static void r11_read_err_hook(void *sp, unsigned slot) {
+  sim_t *s = sp;
+  if (!r11_hook_armed || slot / 2u != (unsigned)CC_KEY_RSST) return;
+  r11_hook_armed = false;
+  s->hw.read_io[RS_SLOT_A] = s->hw.read_io[RS_SLOT_A + 1] = true;
+}
+static void r11_clear_lands_unconfirmed(void) {
+  fail_at(200);
+  TEST_ASSERT_EQUAL(1, stored_failed());
+  cc_rsst_installer_clear(&R);
+  cc_rsst_start(&R);
+  cc_rsst_result(&R, &S.hal, 300, CC_RSST_PASS);
+  r11_hook_armed = true;
+  S.hw.write_hook = r11_read_err_hook;
+  cc_rsst_persist(&R, &S.hal); /* the cleared record lands; the read-back is an I/O error */
+  S.hw.write_hook = NULL;
+  TEST_ASSERT_TRUE(cc_rsst_fault(&R)); /* the latch holds until confirmed */
+  TEST_ASSERT_EQUAL(-1, R.rec);        /* the stored value is now unknown */
+}
+
+/* The reviewer's sequence: commit with a read error -> a second clear ->
+ * the retest FAILs -> warm reset before any further persist. The FAIL SETs
+ * the RTC word, so the warm boot is latched: no automatic test, a PASS report
+ * cannot admit outputs; only a new installer clear plus a fresh PASS (stored
+ * and confirmed) ends it. */
+static void test_r11_1_stale_clear_fail_warm_reset(void) {
+  r11_clear_lands_unconfirmed();
+  cc_rsst_installer_clear(&R); /* re-authorised */
+  cc_rsst_start(&R);
+  cc_rsst_result(&R, &S.hal, 400, CC_RSST_FAIL);
+  TEST_ASSERT_EQUAL_HEX32(CC_RTC_RS_SET, S.hw.rtc_rs_word);
+  TEST_ASSERT_FALSE(cc_rsst_ok(&R, 400));
+  S.hw.read_io[RS_SLOT_A] = S.hw.read_io[RS_SLOT_A + 1] = false;
+  TEST_ASSERT_EQUAL(0, stored_failed()); /* flash holds the cleared record */
+  reboot(false); /* warm reset before cc_rsst_persist */
+  TEST_ASSERT_TRUE(cc_rsst_fault(&R));
+  TEST_ASSERT_FALSE(cc_rsst_due(&R, S.now)); /* no automatic test */
+  cc_rsst_start(&R);
+  cc_rsst_result(&R, &S.hal, S.now + 10, CC_RSST_PASS); /* an unauthorised PASS */
+  cc_rsst_persist(&R, &S.hal);
+  TEST_ASSERT_TRUE(cc_rsst_fault(&R));
+  TEST_ASSERT_FALSE(cc_rsst_ok(&R, S.now + 10));
+  TEST_ASSERT_EQUAL(1, stored_failed());
+  /* new authorisation plus a fresh PASS */
+  cc_rsst_installer_clear(&R);
+  TEST_ASSERT_TRUE(cc_rsst_due(&R, S.now + 20));
+  pass_at(S.now + 20);
+  TEST_ASSERT_FALSE(cc_rsst_fault(&R));
+  TEST_ASSERT_TRUE(cc_rsst_ok(&R, S.now + 20));
+  TEST_ASSERT_EQUAL(0, stored_failed());
+}
+
+/* Round 11 #1: after an unconfirmed clear, a re-authorisation (no FAIL)
+ * must rewrite the failed record: a stale cached rec = 1 would skip it and a
+ * warm reset would then boot from the cleared record, unlatched */
+static void test_r11_1_reauth_after_unconfirmed_clear_rewrites(void) {
+  r11_clear_lands_unconfirmed();
+  S.hw.read_io[RS_SLOT_A] = S.hw.read_io[RS_SLOT_A + 1] = false;
+  cc_rsst_installer_clear(&R); /* clear_pass dropped: the latch wants 1 again */
+  cc_rsst_persist(&R, &S.hal);
+  TEST_ASSERT_EQUAL(1, stored_failed());
+  reboot(false);
+  TEST_ASSERT_TRUE(cc_rsst_fault(&R));
+  TEST_ASSERT_FALSE(cc_rsst_due(&R, S.now));
+}
+
+/* Round 11 #1: the RTC hooks are mandatory for an output-capable port; a
+ * port without them never allows outputs (fail closed), even after a PASS */
+static void test_r11_1_no_rtc_fail_closed(void) {
+  S.hw.rtc_absent = true;
+  reboot(true);
+  TEST_ASSERT_TRUE(R.no_rtc);
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_FAULT, 82));
+  pass_at(100);
+  TEST_ASSERT_FALSE(cc_rsst_ok(&R, 100));
+  S.hw.rtc_absent = false;
+  reboot(true);
+  TEST_ASSERT_FALSE(R.no_rtc);
+  pass_at(S.now + 10);
+  TEST_ASSERT_TRUE(cc_rsst_ok(&R, S.now + 10));
 }
 
 /* Q-FW-53 pattern: the RTC word is SET before the flash write; a write that
@@ -378,6 +470,9 @@ int main(void) {
   RUN_TEST(test_r10_5_fail_warm_reset_before_persist);
   RUN_TEST(test_r10_5_torn_or_failed_write_then_warm_reset);
   RUN_TEST(test_r10_5_cold_interruption_needs_fresh_pass);
+  RUN_TEST(test_r11_1_stale_clear_fail_warm_reset);
+  RUN_TEST(test_r11_1_reauth_after_unconfirmed_clear_rewrites);
+  RUN_TEST(test_r11_1_no_rtc_fail_closed);
   RUN_TEST(test_rsst_bad_storage_boots_latched);
   RUN_TEST(test_rsst_storage_fault);
   return UNITY_END();

@@ -62,6 +62,7 @@ typedef struct {
   /* §11c (cc_holdup) levels: default READY (cell_not_admit/cell_open false) */
   bool cell_not_admit;    /* cell_admit = 0: no new call (NOT_READY or degraded) */
   bool cell_open;         /* cell_keep = 0: existing outputs open */
+  bool rs_fail;           /* round 11 #2: cc_in_t.rs_fail (H-RS-ST failure latched) */
 } sim_world_t;
 
 typedef struct {

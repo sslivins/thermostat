@@ -83,6 +83,12 @@ typedef struct {
    * default: no new call and existing outputs open. The board port also
    * ANDs the H-RS-ST level (cc_rsst_ok) into both (control-spec.md §6). */
   bool cell_admit, cell_keep;
+  /* Round 11 #2: a confirmed H-RS-ST failure is latched (cc_rsst_fault).
+   * Precedence over every ride-through: Y1, W1 and G requests drop in the
+   * same step in every power state (ok, low, lost, the Q-FW-45 hold,
+   * shutdown) and a heat_on_master close opens, without waiting for flash.
+   * Independent of cell_keep (which `lost` ignores, HU2/HU7). */
+  bool rs_fail;
   bool flash_busy, persist_busy, ha_session_open, ha_busy, ntfy_enabled, ntfy_busy;
   /* the board port has an internal error pending (task fault, queue
    * overflow, failed peripheral call): no kick (§1.3) */
@@ -215,6 +221,7 @@ typedef struct {
    * hold_pre_ms: board bound on integrator time before the HAL reset time. */
   cc_ms_t mode_ub_ms, hold_pre_ms;
   bool hold_diag_armed;
+  bool hold_early_seen; /* round 11 Q-FW-63: an early (in-grace) trip recorded (INFO 121) */
   bool f_ac_sense, f_hold_timer, f_lockout_both, e8_nvs, e5_sense_hw;
   /* Q-FW-45: unconfirmed no-AC reading (v_ac < 16 with AC_FAIL clear). The
    * hold runs while ac_unconf_since is set and F_AC_INCONS is not latched;
@@ -228,6 +235,7 @@ typedef struct {
   bool ac_hold, f_ac_incons;
   /* §11c (cc_holdup) levels from this step's input (cc_in_t) */
   bool cell_admit, cell_keep;
+  bool rs_fail; /* round 11 #2: this step's cc_in_t.rs_fail */
   /* Q-FW-49/51/52 (HU12): the PFB_OK cross-check monitor, fed every
    * half-cycle (cc_core_half) and polled every 10 ms (cc_core_tick10) */
   cc_pfb_t pfb;
@@ -417,7 +425,11 @@ void cc_core_set_reset_time(cc_core_t *c, cc_ms_t rst_ms);
  * time before the HAL reset time (power-up to reset release); < 0 = unknown,
  * which keeps the diagnostic disarmed. When armed, F_HOLD_TIMER is asserted
  * only if HOLD_TRIP reads 1 while (now - reset time) + pre_reset_ms <
- * CC_HOLD_TIMER_MIN_MS. */
+ * CC_HOLD_TIMER_MIN_MS.
+ * Round 11 (Q-FW-63): pre_reset_ms = CC_HOLD_PRE_RESET_MS (300 ms) until
+ * bench W8(f). Residual charge from a previous session is possible and a
+ * trip in the first CC_HOLD_BOOT_GRACE_MS is never a fault, so F_HOLD_TIMER
+ * is no longer asserted; mode_ub_ms is kept for the INFO 121 record. */
 void cc_core_set_hold_diag(cc_core_t *c, bool cold_reset, cc_ms_t pre_reset_ms);
 void cc_core_set_user(cc_core_t *c, const cc_user_t *user);
 /* Configuration change (§2.7; lead ruling Q-FW-29). A change of the terminal
@@ -462,6 +474,12 @@ static inline cc_ms_t cc_core_op_time(const cc_core_t *c) { return c->op_base + 
 /* Effective PROBE_GATES_CLOSE (§2.3.2 Q-M1). */
 bool cc_core_probe_gates_close(const cc_core_t *c);
 bool cc_core_k_has(const cc_core_t *c, cc_ch_t ch);
+/* Round 11 #2: H-RS-ST preconditions. A new self-test run starts only with
+ * power `ok` and outside the Q-FW-45 hold (not low, lost, shutdown or a DC
+ * supply); the board ANDs this into cc_rsst_due. A run already in progress
+ * when AC is lost may still complete: a FAIL then takes precedence over the
+ * ride-through (cc_in_t.rs_fail); a run that cannot complete is ABORTED. */
+bool cc_core_rsst_may_start(const cc_core_t *c);
 
 /* Hold-up load limits (lead ruling Q-E17, #3). From the AC_FAIL edge seen
  * (power `lost`) through `shutdown`, the board port must keep the backlight

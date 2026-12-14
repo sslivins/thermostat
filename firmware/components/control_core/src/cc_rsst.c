@@ -24,6 +24,11 @@ static void rs_log(const cc_hal_t *hal, int32_t code, int32_t b) {
 void cc_rsst_boot(cc_rsst_t *s, const cc_hal_t *hal, cc_ms_t now) {
   cc_rsst_init(s);
   s->boot_at = now;
+  /* round 11 #1: the retained RTC word is mandatory for an output-capable
+   * port; without it a FAIL would not survive a warm reset before flash
+   * confirms it, so outputs are never allowed (cc_rsst_ok false) */
+  s->no_rtc = !(hal->rtc_rs_read && hal->rtc_rs_write);
+  if (s->no_rtc) rs_log(hal, 82, 0);
   cc_rsst_rec_t r;
   memset(&r, 0, sizeof r);
   const cc_pr_t pr = cc_rec_read(hal, CC_KEY_RSST, CC_RSST_SCHEMA, &r, sizeof r, NULL);
@@ -82,17 +87,16 @@ void cc_rsst_result(cc_rsst_t *s, const cc_hal_t *hal, cc_ms_t now, cc_rsst_resu
       if (s->failed) s->clear_pass = s->clear_auth; /* the latch drops once stored */
       break;
     case CC_RSST_FAIL:
+      /* round 11 #1: a confirmed FAIL always sets the warm-reset-durable RTC
+       * word and requests a flash write, whatever stale clear, retest or
+       * cached-record state exists: the cached rec can be stale (a cleared
+       * record may have landed with a failed read-back), so it is never
+       * trusted to skip either. Synchronous, before any output step or
+       * flash attempt (round 10 #5). */
       s->failed = true;
-      if (s->rec != 1) {
-        s->rec = -1; /* to be stored */
-        /* round 10 #5: the warm-reset-durable RTC word is SET synchronously at
-         * the confirmation, before any output step or flash attempt, so a
-         * reset before the first cc_rsst_persist still boots latched */
-        if (!s->rtc_pending) {
-          rtc_rs(hal, CC_RTC_RS_SET);
-          s->rtc_pending = true;
-        }
-      }
+      s->rec = -1; /* to be stored */
+      rtc_rs(hal, CC_RTC_RS_SET);
+      s->rtc_pending = true;
       s->clear_auth = false;
       s->clear_pass = false;
       s->passed = false;
@@ -106,6 +110,7 @@ void cc_rsst_result(cc_rsst_t *s, const cc_hal_t *hal, cc_ms_t now, cc_rsst_resu
 }
 
 bool cc_rsst_ok(const cc_rsst_t *s, cc_ms_t now) {
+  if (s->no_rtc) return false; /* round 11 #1: no retained word, no outputs (fail closed) */
   if (s->failed || !s->passed) return false;
   return now - s->last_pass <= CC_RSST_OPEN_MS;
 }
@@ -153,6 +158,10 @@ void cc_rsst_persist(cc_rsst_t *s, const cc_hal_t *hal) {
     return;
   }
   if (s->wfail < 255) s->wfail++;
+  /* round 11 #1: an unconfirmed write leaves the stored value unknown (the
+   * record may have landed with only the read-back failing), so the cached
+   * value is dropped and the next call writes again */
+  s->rec = -1;
   if (s->wfail >= CC_RSST_WFAIL_MAX && !s->f_storage) {
     s->f_storage = true;
     rs_log(hal, 81, s->wfail);

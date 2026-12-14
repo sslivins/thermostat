@@ -36,6 +36,9 @@ static void control_step(const cc_hu_out_t *hu) {
   const bool rs_ok = cc_rsst_ok(&s_rsst, esp_timer_get_time() / 1000);
   in.cell_admit = hu->admit && rs_ok;
   in.cell_keep = hu->keep && rs_ok;
+  /* Round 11 #2: a latched FAIL opens outputs in every power state,
+   * including the `lost` ride-through (cell_keep is not acted on there) */
+  in.rs_fail = cc_rsst_fault(&s_rsst);
   cc_core_step(&s_core, &in);
   cc_rsst_persist(&s_rsst, &s_hal); /* round 9 #5: durable RS_SELFTEST_FAIL */
 }
@@ -57,16 +60,19 @@ static void control_task(void *arg) {
 
   cc_core_init(&s_core, &s_hal, &cfg, &user);
   /* Round 9/10 #4: the board port passes cold = (ESP POWERON and WDT_RST = 0)
-   * and its bound on integrator time before the HAL reset time; the skeleton
-   * has neither, so the F_HOLD_TIMER check stays off. */
-  cc_core_set_hold_diag(&s_core, false, -1);
+   * and CC_HOLD_PRE_RESET_MS (Q-FW-63: 300 ms until W8(f) measures it). The
+   * skeleton cannot tell a cold reset, so it passes cold = false. Round 11:
+   * F_HOLD_TIMER is not asserted (Q-FW-63 boot grace), see control-spec §3.2. */
+  cc_core_set_hold_diag(&s_core, false, CC_HOLD_PRE_RESET_MS);
   /* No board: the §5.5 watchdog proof cannot run, so ARM is never proven. */
   cc_core_selftest_done(&s_core, false, false);
   /* No ADC or 165 read: the cell stays NOT_READY (HU1), so no call is admitted. */
   cc_hu_init(&s_hu, esp_timer_get_time() / 1000);
   cc_hu_out_t hu = {0};
   /* No protection-domain test path (H-RS-ST, control-spec.md §6): the test is
-   * never run, so ok stays false and no output is ever allowed. */
+   * never run, so ok stays false and no output is ever allowed. A board port
+   * starts a run only when cc_rsst_due() && cc_core_rsst_may_start() (round
+   * 11 #2), and must provide the RTC hooks (round 11 #1: else ok is false). */
   cc_rsst_boot(&s_rsst, &s_hal, esp_timer_get_time() / 1000);
 
   TickType_t wake = xTaskGetTickCount();

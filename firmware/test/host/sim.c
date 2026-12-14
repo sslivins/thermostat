@@ -507,6 +507,7 @@ static void sim_fill_in(sim_t *s, bool with_frame) {
   s->in.holdup_ready = true;
   s->in.cell_admit = !s->w.cell_not_admit;
   s->in.cell_keep = !s->w.cell_open;
+  s->in.rs_fail = s->w.rs_fail;
 }
 
 void sim_run_ms(sim_t *s, cc_ms_t ms) {

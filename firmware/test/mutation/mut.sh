@@ -926,9 +926,9 @@ run M_du8_not_bracketed killed cc_dui.c 's#if (a->last_v - a->run_since < CC_REA
 run M_du8_early killed cc_dui.c 's#a->run_since < CC_REARM_LL_MS) return false;#a->run_since < CC_REARM_LL_MS - 10) return false;#' test_dui
 run M_du8_no_shed killed cc_dui.c 's#|| !st_ok || !a->shed_active) return false;#|| !st_ok || (!a->shed_active \&\& 0)) return false;#' test_dui
 run M_du8_st_fail_pulses killed cc_dui.c 's#|| !st_ok || !a->shed_active) return false;#|| (!st_ok \&\& 0) || !a->shed_active) return false;#' test_dui
-run M_du8_late_uncounted killed cc_dui.c 's#CC_REARM_DEADLINE_MS) a->late++;#CC_REARM_DEADLINE_MS) (void)0;#' test_dui
-run M_du8_late_at_250 killed cc_dui.c 's#> CC_REARM_LL_MS + CC_REARM_DEADLINE_MS) a->late++;#>= CC_REARM_LL_MS + CC_REARM_DEADLINE_MS) a->late++;#' test_dui
-run M_du8_late_from_run killed cc_dui.c 's#> CC_REARM_LL_MS + CC_REARM_DEADLINE_MS) a->late++;#> CC_REARM_DEADLINE_MS) a->late++;#' test_dui
+run M_du8_late_uncounted killed cc_dui.c 's#CC_REARM_DEADLINE_MS) a->req_late = true;#CC_REARM_DEADLINE_MS) (void)0;#' test_dui
+run M_du8_late_at_250 killed cc_dui.c 's#> CC_REARM_LL_MS + CC_REARM_DEADLINE_MS) a->req_late = true;#>= CC_REARM_LL_MS + CC_REARM_DEADLINE_MS) a->req_late = true;#' test_dui
+run M_du8_late_from_run killed cc_dui.c 's#> CC_REARM_LL_MS + CC_REARM_DEADLINE_MS) a->req_late = true;#> CC_REARM_DEADLINE_MS) a->req_late = true;#' test_dui
 # DU8 v0.8m-r1: N_R = 1 retry per shed, then a persistent shed (BL_EN low,
 # UI_SHED_PERSIST), attempts at most once per 1 s, BL_EN raised only on a read-back of 0
 run M_du8_r1_unlimited killed cc_dui.c 's#|| a->shed_retries >= CC_REARM_N_R) {#|| 0) {#' test_dui
@@ -994,7 +994,7 @@ run M_du8_r3_bl_before_first_poll killed cc_dui.c 's#return a->bl_en \&\& a->las
 # ---- round 10 (#5 review of cbbdf7a) ----
 # #1: every failed read-back (SHED = 1, invalid, missing, stale) on every path is accounted once
 run M_r10_1_rb_lost_dropped killed cc_dui.c 's#  if (a->rb_pending) rb_fail(a);#  if (a->rb_pending) { a->rb_pending = false; a->retries++; }#' test_dui
-run M_r10_1_dark_flag_unset killed cc_dui.c 's#a->rb_dark = !a->bl_en;#a->rb_dark = false;#' test_dui
+run M_r10_1_dark_flag_unset killed cc_dui.c 's#a->rb_dark = high;#a->rb_dark = false; (void)high;#' test_dui
 run M_r10_1_persist_reported_twice killed cc_dui.c 's#  if (!a->persist) a->persist_events++;#  a->persist_events++;#' test_dui
 run M_r10_1_persist_rb_resets_spacing killed cc_dui.c 's#^  if (a->persist) return;#  if (a->persist) { a->att_ref = CC_NEVER / 2; return; }#' test_dui
 # #2: elapsed deadlines in due-time order; a read after the deadline cannot rescue
@@ -1050,8 +1050,7 @@ run M_rsst_refail_keeps_auth killed cc_rsst.c '/case CC_RSST_FAIL:/,/break;/ s# 
 run M_rsst_no_storage_fault killed cc_rsst.c 's#if (s->wfail >= CC_RSST_WFAIL_MAX \&\& !s->f_storage)#if (0 \&\& s->wfail >= CC_RSST_WFAIL_MAX \&\& !s->f_storage)#' test_rsst
 run M_rsst_wfail_max_4 killed ../include/cc/cc_rsst.h 's#define CC_RSST_WFAIL_MAX 3#define CC_RSST_WFAIL_MAX 4#' test_rsst
 # round 10 #5: the RTC SET is written synchronously at the FAIL confirmation
-run M_r10_5_fail_no_rtc_set killed cc_rsst.c 's#^          rtc_rs(hal, CC_RTC_RS_SET);#          (void)hal;#' test_rsst
-run M_r10_5_fail_rtc_deferred killed cc_rsst.c 's#^        if (!s->rtc_pending) {#        if (0) {#' test_rsst
+run M_r10_5_fail_no_rtc_set killed cc_rsst.c 's#^      rtc_rs(hal, CC_RTC_RS_SET);$#      (void)hal;#' test_rsst
 # ---- round 9 #1: a PFB/AC loss on the read after CLR_WDR or after ARM_SET defers (no flag) ----
 run M_r9_1_clr_read_loss_ignored killed cc_wdproof.c '/is the newest before the arm decision/,/st_loss/ s#  if (st_loss(\&st)) return enter_wait_ac(w, hal, 0);#  (void)0;#' test_wdproof
 run M_r9_1_arm_read_loss_ignored killed cc_wdproof.c '/deferral resumes across it/,/st_loss/ s#  if (st_loss(\&st)) return enter_wait_ac(w, hal, 0);#  (void)0;#' test_wdproof
@@ -1066,8 +1065,40 @@ run M_r10_4_ub_observed_only killed cc_core.c 's#  c->mode_ub_ms = (now > c->rst
 run M_r10_4_pre_reset_ignored killed cc_core.c 's#: 0) + c->hold_pre_ms;#: 0);#' test_review3
 run M_r10_4_unknown_pre_armed killed cc_core.c 's#c->hold_diag_armed = cold_reset \&\& pre_reset_ms >= 0;#c->hold_diag_armed = cold_reset;#' test_review3
 run M_r9_4_boot_uncharged killed cc_core.c 's#  c->mode_ub_ms = (now > c->rst_ms ? now - c->rst_ms : 0) + c->hold_pre_ms;#  (void)now; c->mode_ub_ms = c->hold_pre_ms;#' test_review3
-run M_r9_4_warm_armed killed cc_core.c 's#if (c->hold_diag_armed \&\& st_ok#if ((c->hold_diag_armed || 1) \&\& st_ok#' test_review3
-run M_r9_4_never_latches killed cc_core.c 's#if (c->hold_diag_armed \&\& st_ok#if (c->hold_diag_armed \&\& 0 \&\& st_ok#' test_review3
+# (M_r9_4_warm_armed and M_r9_4_never_latches retired in round 11: Q-FW-63
+# never treats a trip in the first 1.3 s after boot as a fault, every bound
+# under 1.0 s lies inside that grace, so the F_HOLD_TIMER latch was removed)
+# ---- round 11 Q-FW-63: a trip in the first 1.3 s after boot is never a fault (INFO 121) ----
+run M_r11_q63_trip_is_fault killed cc_core.c 's#    c->hold_early_seen = true; /\* not a fault (Q-FW-63) \*/#    c->hold_early_seen = true; c->f_hold_timer = true;#' test_review3
+run M_r11_q63_grace_le killed cc_core.c 's#now - c->rst_ms < CC_HOLD_BOOT_GRACE_MS) {#now - c->rst_ms <= CC_HOLD_BOOT_GRACE_MS) {#' test_review3
+run M_r11_q63_grace_1290 killed ../include/cc/cc_types.h 's#define CC_HOLD_BOOT_GRACE_MS 1300#define CC_HOLD_BOOT_GRACE_MS 1290#' test_review3
+run M_r11_q63_no_record killed cc_core.c 's#    logev(c, CC_LOG_INFO, 121, (int32_t)c->mode_ub_ms);#    (void)0;#' test_review3
+# ---- round 11 #1: a FAIL always sets the RTC latch and requests flash; RTC hooks mandatory ----
+run M_r11_1_stale_rec_skips_fail killed cc_rsst.c 's#      s->rec = -1; /\* to be stored \*/#      if (s->rec == 1) break; s->rec = -1;#' test_rsst
+run M_r11_1_fail_keeps_stale_rec killed cc_rsst.c 's#      s->rec = -1; /\* to be stored \*/#      (void)0;#' test_rsst
+run M_r11_1_persist_keeps_stale_rec killed cc_rsst.c 's#^  s->rec = -1;$#  (void)0;#' test_rsst
+run M_r11_1_no_rtc_ignored killed cc_rsst.c 's#  if (s->no_rtc) return false;#  (void)0;#' test_rsst
+run M_r11_1_no_rtc_never_set killed cc_rsst.c 's#s->no_rtc = !(hal->rtc_rs_read \&\& hal->rtc_rs_write);#s->no_rtc = false;#' test_rsst
+# ---- round 11 #2: an R_S FAIL opens outputs in every power state, incl. `lost`; runs start only with AC ----
+run M_r11_2_drop_off killed cc_core.c 's#  if (c->rs_fail) drop_all_calls(c, CC_R_FAULT);#  (void)0;#' test_review3
+run M_r11_2_drop_not_in_lost killed cc_core.c 's#  if (c->rs_fail) drop_all_calls(c, CC_R_FAULT);#  if (c->rs_fail \&\& c->power != CC_POWER_LOST) drop_all_calls(c, CC_R_FAULT);#' test_review3
+run M_r11_2_input_ignored killed cc_core.c 's#  c->rs_fail = in->rs_fail; /\* round 11 \#2 \*/#  c->rs_fail = false;#' test_review3
+run M_r11_2_hom_unsafe_ignores killed cc_core.c 's#  if (c->rs_fail) return true; /\* round 11 \#2: R_S protection failed#  if (0) return true; /* round 11 \#2: R_S protection failed#' test_review3
+run M_r11_2_prereq_ignores killed cc_core.c 's#c->gate.k\[ch\].in_k || c->rs_fail) return CC_R_FAULT;#c->gate.k[ch].in_k) return CC_R_FAULT;#' test_review3
+run M_r11_2_may_start_in_lost killed cc_core.c 's#return c->power == CC_POWER_OK \&\& !c->ac_hold; }#return !c->ac_hold; }#' test_review3
+run M_r11_2_may_start_in_hold killed cc_core.c 's#return c->power == CC_POWER_OK \&\& !c->ac_hold; }#return c->power == CC_POWER_OK; }#' test_review3
+# ---- round 11 #3: DU8 pulse request / admission / polarity / execution ----
+run M_r11_3_step_sets_rb killed cc_dui.c 's#^  a->pulse_req = true;$#  a->pulse_req = true; a->rb_pending = true;#' test_dui
+run M_r11_3_cancel_noop killed cc_dui.c '/^static void pulse_cancel/,/^}/ s#^  a->pulse_req = false;#  (void)0;#' test_dui
+run M_r11_3_step_no_cancel killed cc_dui.c '/^bool cc_rearm_step/,/^}/ s#^  pulse_cancel(a);#  (void)0;#' test_dui
+run M_r11_3_wd_keeps_request killed cc_dui.c '/^static void wd_expire/,/^}/ s#^  pulse_cancel(a);#  (void)0;#' test_dui
+run M_r11_3_deadline_keeps_request killed cc_dui.c 's#  pulse_cancel(a); /\* round 11 \#3: no new pulse#  (void)0; /* round 11 \#3: no new pulse#' test_dui
+run M_r11_3_admit_ignores_du5 killed cc_dui.c 's#  if (w->active \&\& !w->bl_en) return false;#  (void)w;#' test_dui
+run M_r11_3_admit_no_request killed cc_dui.c '/^bool cc_du_pulse_admit/,/^}/ s#  if (!a->pulse_req) return false;#  (void)0;#' test_dui
+run M_r11_3_done_without_request killed cc_dui.c '/^bool cc_rearm_pulse_done/,/^}/ s#  if (!a->pulse_req) return false;#  (void)0;#' test_dui
+run M_r11_3_polarity_inverted killed cc_dui.c 's#return !cc_du_bl_en(w, a); }#return cc_du_bl_en(w, a); }#' test_dui
+run M_r11_3_late_dropped killed cc_dui.c 's#  if (a->req_late) a->late++;#  (void)0;#' test_dui
+run M_r11_3_last_pulse_at_request killed cc_dui.c 's#  a->last_pulse = a->req_at;#  (void)0;#' test_dui
 # ---- round 9 ruling: 60 Hz only, 50 Hz refused ----
 run M_r9_50hz_accepted killed cc_core.c 's#  if (cfg_in->mains_hz != CC_MAINS_HZ) {#  if (cfg_in->mains_hz != CC_MAINS_HZ \&\& cfg_in->mains_hz != 50) {#; s#^  f->mains_hz = 60;#  if (f->mains_hz != 50) f->mains_hz = 60;#' test_review test_review2
 run M_r9_50hz_init_runs killed cc_core.c 's#^  f->mains_hz = 60;#  if (f->mains_hz != 50) f->mains_hz = 60;#' test_review

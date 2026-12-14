@@ -10,6 +10,20 @@
 #include "cc/cc_dui.h"
 #include "unity.h"
 
+/* Round 11 #3: cc_rearm_step only requests a pulse. The tests below model a
+ * board port that admits every request with DU5 allowing (steady level =
+ * cc_rearm_bl_en) and executes it at once: the wrapper calls the real step
+ * and then cc_rearm_pulse_done with the polarity cc_du_pulse_high gives.
+ * Tests of the request/execute split call the real step as (cc_rearm_step). */
+static bool rearm_step_x(cc_rearm_t *a, cc_ms_t now, bool v_new, bool v_valid, float v_min, bool st_ok, bool shed) {
+  if (!cc_rearm_step(a, now, v_new, v_valid, v_min, st_ok, shed)) return false;
+  cc_wake_t on = {.active = true, .bl_en = true};
+  TEST_ASSERT_TRUE(cc_du_pulse_admit(&on, a));
+  TEST_ASSERT_TRUE(cc_rearm_pulse_done(a, cc_du_pulse_high(&on, a)));
+  return true;
+}
+#define cc_rearm_step(...) rearm_step_x(__VA_ARGS__)
+
 void setUp(void) {}
 void tearDown(void) {}
 
@@ -1069,6 +1083,97 @@ static void test_r10_3_gated_bl_en(void) {
   TEST_ASSERT_TRUE(cc_rearm_wd_isr(&a, 335));
   TEST_ASSERT_FALSE(cc_du_bl_en(&w, &a));
 }
+
+/* Round 11 #3: cc_rearm_step only requests a pulse; a read-back is due only
+ * after cc_rearm_pulse_done. An unexecuted request: the next poll is not a
+ * read-back (a SHED = 0 there clears nothing), no retry is used, and the
+ * request is counted `unexec`; a stale pulse_done after it is refused. */
+static void test_r11_3_unexecuted_pulse_no_readback(void) {
+  cc_rearm_t a;
+  cc_rearm_init(&a);
+  for (cc_ms_t t = 0; t < 100; t += 10) TEST_ASSERT_FALSE((cc_rearm_step)(&a, t, true, true, VHI, true, true));
+  TEST_ASSERT_TRUE((cc_rearm_step)(&a, 100, true, true, VHI, true, true)); /* request */
+  TEST_ASSERT_TRUE(a.pulse_req);
+  TEST_ASSERT_FALSE(a.rb_pending);
+  TEST_ASSERT_EQUAL_UINT(0, a.pulses);
+  /* not executed: the 110 poll reads SHED = 0, which must not clear */
+  TEST_ASSERT_TRUE((cc_rearm_step)(&a, 110, true, true, VHI, true, false)); /* dropped, then re-requested */
+  TEST_ASSERT_EQUAL_UINT(1, a.unexec);
+  TEST_ASSERT_TRUE(a.shed_active);
+  TEST_ASSERT_EQUAL_UINT(0, a.retries);
+  TEST_ASSERT_EQUAL_UINT(0, a.shed_retries);
+  /* executed this time (a low pulse from high): the next poll is the read-back */
+  TEST_ASSERT_TRUE(cc_rearm_pulse_done(&a, false));
+  TEST_ASSERT_FALSE(cc_rearm_pulse_done(&a, false)); /* only once */
+  TEST_ASSERT_TRUE(a.rb_pending);
+  TEST_ASSERT_EQUAL_UINT(1, a.pulses);
+  TEST_ASSERT_EQUAL_INT64(110, a.last_pulse);
+  TEST_ASSERT_FALSE((cc_rearm_step)(&a, 120, true, true, VHI, true, false));
+  TEST_ASSERT_FALSE(a.shed_active);
+  TEST_ASSERT_TRUE(cc_rearm_bl_en(&a));
+  /* a request dropped by a timer event: pulse_done after it is refused */
+  cc_rearm_init(&a);
+  for (cc_ms_t t = 0; t < 100; t += 10) TEST_ASSERT_FALSE((cc_rearm_step)(&a, t, true, true, VHI, true, true));
+  TEST_ASSERT_TRUE((cc_rearm_step)(&a, 100, true, true, VHI, true, true));
+  TEST_ASSERT_TRUE(cc_rearm_wd_isr(&a, 115));
+  TEST_ASSERT_FALSE(a.pulse_req);
+  TEST_ASSERT_FALSE(cc_rearm_pulse_done(&a, false));
+  TEST_ASSERT_FALSE(a.rb_pending);
+  TEST_ASSERT_EQUAL_UINT(1, a.unexec);
+  TEST_ASSERT_FALSE(a.persist); /* nothing pending at the expiry: not persistent */
+  /* and at the deadline: the request is dropped, no pulse at T_BL_MAX */
+  cc_rearm_init(&a);
+  TEST_ASSERT_FALSE((cc_rearm_step)(&a, 0, true, false, VHI, true, true)); /* detection, CH1 invalid */
+  for (cc_ms_t t = 10; t < 790; t += 10) TEST_ASSERT_FALSE((cc_rearm_step)(&a, t, true, t >= 690, VHI, true, true));
+  TEST_ASSERT_TRUE((cc_rearm_step)(&a, 790, true, true, VHI, true, true)); /* 690 + 100 */
+  TEST_ASSERT_TRUE(cc_rearm_deadline_tick(&a, 800));
+  TEST_ASSERT_FALSE(cc_rearm_pulse_done(&a, false));
+  TEST_ASSERT_TRUE(a.persist);
+  TEST_ASSERT_EQUAL_UINT(0, a.pulses);
+}
+
+/* Round 11 #3: admission and polarity. Steady level high (DU5 allows, DU8
+ * bl_en): a low pulse, not dark. DU8 dark (watchdog expiry): a high pulse, a
+ * dark attempt. A DU5 wake withholding BL_EN: not admitted, the request is
+ * dropped at the next poll and no read-back follows. Screen asleep (no wake,
+ * persistent shed): admitted, a high pulse. */
+static void test_r11_3_pulse_admit_polarity(void) {
+  cc_rearm_t a;
+  cc_wake_t on = {.active = true, .bl_en = true}, held = {.active = true, .bl_en = false}, asleep = {0};
+  cc_rearm_init(&a);
+  TEST_ASSERT_FALSE(cc_du_pulse_admit(&on, &a)); /* nothing requested */
+  for (cc_ms_t t = 0; t < 100; t += 10) TEST_ASSERT_FALSE((cc_rearm_step)(&a, t, true, true, VHI, true, true));
+  TEST_ASSERT_TRUE((cc_rearm_step)(&a, 100, true, true, VHI, true, true));
+  TEST_ASSERT_TRUE(cc_du_pulse_admit(&on, &a));
+  TEST_ASSERT_FALSE(cc_du_pulse_high(&on, &a)); /* steady high: a low pulse */
+  TEST_ASSERT_FALSE(cc_du_pulse_admit(&held, &a)); /* DU5 withholding: no pulse */
+  TEST_ASSERT_TRUE(cc_du_pulse_admit(&asleep, &a));
+  TEST_ASSERT_TRUE(cc_du_pulse_high(&asleep, &a)); /* steady low: a high pulse */
+  /* DU5 withholds: the board does not execute; the next poll is no read-back */
+  TEST_ASSERT_TRUE((cc_rearm_step)(&a, 110, true, true, VHI, true, false));
+  TEST_ASSERT_TRUE(a.shed_active);
+  TEST_ASSERT_FALSE(a.rb_pending);
+  TEST_ASSERT_EQUAL_UINT(1, a.unexec);
+  /* executed from the steady-low level: a dark attempt; read-back 1 -> persistent once */
+  TEST_ASSERT_TRUE(cc_du_pulse_high(&asleep, &a));
+  TEST_ASSERT_TRUE(cc_rearm_pulse_done(&a, cc_du_pulse_high(&asleep, &a)));
+  TEST_ASSERT_TRUE(a.rb_dark);
+  TEST_ASSERT_FALSE((cc_rearm_step)(&a, 120, true, true, VHI, true, true));
+  TEST_ASSERT_TRUE(a.persist);
+  TEST_ASSERT_EQUAL_UINT(1, a.persist_events);
+  /* persistent: DU8 bl_en false -> a high pulse, admitted asleep */
+  cc_ms_t t = 130, req = CC_NEVER;
+  for (; t <= 1200 && req == CC_NEVER; t += 10)
+    if ((cc_rearm_step)(&a, t, true, true, VHI, true, true)) req = t;
+  TEST_ASSERT_EQUAL_INT64(1110, req); /* 1 s after the executed 110 request */
+  TEST_ASSERT_TRUE(cc_du_pulse_admit(&asleep, &a));
+  TEST_ASSERT_TRUE(cc_du_pulse_high(&asleep, &a));
+  TEST_ASSERT_TRUE(cc_du_pulse_high(&on, &a)); /* DU8 holds it low whatever DU5 says */
+  TEST_ASSERT_TRUE(cc_rearm_pulse_done(&a, true));
+  TEST_ASSERT_FALSE((cc_rearm_step)(&a, 1120, true, true, VHI, true, false));
+  TEST_ASSERT_FALSE(a.persist);
+  TEST_ASSERT_TRUE(cc_du_bl_en(&on, &a));
+}
 /* property (deterministic LCG): random poll gaps (5-40 ms), invalid polls,
  * CH1 dips and plant SHED events, with the ISR and the deadline timer fired
  * at their due times. Invariants (v0.8m-r3): BL_EN / SHED clear rise only
@@ -1192,5 +1297,7 @@ int main(void) {
   RUN_TEST(test_r10_1_unread_dark_attempt_persists_once);
   RUN_TEST(test_r10_2_deadline_order);
   RUN_TEST(test_r10_3_gated_bl_en);
+  RUN_TEST(test_r11_3_unexecuted_pulse_no_readback);
+  RUN_TEST(test_r11_3_pulse_admit_polarity);
   return UNITY_END();
 }

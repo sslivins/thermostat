@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "cc/cc_lastgasp.h"
+#include "cc/cc_rsst.h"
 #include "sim.h"
 #include "unity.h"
 
@@ -2714,10 +2715,10 @@ static void test_r9_4_mixed_episodes_trip_no_latch(void) {
   TEST_ASSERT_FALSE(C->f_hold_timer);
   TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_FAULT, 60));
 }
-/* Round 10 #4: a genuinely premature trip. The integrator was empty at the
- * cold power-up (pre-reset bound 0); HOLD_TRIP reads 1 about 300 ms later,
- * so even all time since power-up (< 1.0 s) cannot explain it ->
- * F_HOLD_TIMER (FAULT 60) */
+/* Round 10 #4 premature trip, round 11 Q-FW-63: the integrator may carry
+ * residual charge from a previous session, so a trip ~300 ms after a cold
+ * power-up (inside the 1.3 s boot grace) is never a fault: no F_HOLD_TIMER,
+ * no FAULT 60; it is recorded once as INFO 121 with the bound */
 static void test_r9_4_premature_trip_latches(void) {
   cool_drv_g_y1_on();
   sim_reboot(&S, true);
@@ -2727,8 +2728,33 @@ static void test_r9_4_premature_trip_latches(void) {
   S.w.ac_fail = true;
   sim_run_ms(&S, 600);
   TEST_ASSERT_TRUE(S.hw.hold_trip);
-  TEST_ASSERT_TRUE(C->f_hold_timer);
-  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_FAULT, 60));
+  TEST_ASSERT_FALSE(C->f_hold_timer);
+  TEST_ASSERT_FALSE(sim_log_has(&S, CC_LOG_FAULT, 60));
+  TEST_ASSERT_TRUE(sim_log_has(&S, CC_LOG_INFO, 121));
+  TEST_ASSERT_TRUE(C->hold_early_seen);
+  TEST_ASSERT_TRUE(C->mode_ub_ms < CC_HOLD_BOOT_GRACE_MS + 600);
+}
+/* Q-FW-63 boundary: the early-trip record covers [reset, reset + 1.3 s);
+ * a trip first read after the grace is not recorded (and not a fault) */
+static void r9_poll(cc_ms_t dt);
+static void test_r11_q63_grace_boundary(void) {
+  cool_drv_g_y1_on();
+  sim_reboot(&S, true);
+  const cc_ms_t rst = C->rst_ms;
+  /* Literal 1300 ms (electronics, #8 7687782643), not the constant, so a
+   * change to CC_HOLD_BOOT_GRACE_MS is caught. */
+  while (S.now + 10 < rst + 1300) r9_poll(10);
+  S.hw.hold_trip = true;
+  r9_poll(rst + 1299 - S.now); /* last ms in the grace */
+  TEST_ASSERT_TRUE(C->hold_early_seen);
+  sim_reboot(&S, true);
+  S.hw.hold_trip = false;
+  const cc_ms_t rst2 = C->rst_ms;
+  while (S.now + 10 < rst2 + 1300) r9_poll(10);
+  S.hw.hold_trip = true;
+  r9_poll(rst2 + 1300 - S.now); /* exactly 1.3 s: outside */
+  TEST_ASSERT_FALSE(C->hold_early_seen);
+  TEST_ASSERT_FALSE(C->f_hold_timer);
 }
 /* Round 10 #4 (review: hidden charge between polls). A legitimate trip whose
  * MODE time was never observed: 1.1 s of MODE pulses fell between polls that
@@ -2765,6 +2791,7 @@ static void test_r10_4_pre_reset_time_charged(void) {
   sim_run_ms(&S, 1000);
   TEST_ASSERT_TRUE(S.hw.hold_trip);
   TEST_ASSERT_FALSE(C->f_hold_timer);
+  TEST_ASSERT_TRUE(C->mode_ub_ms + 10 >= 500 + (S.now - C->rst_ms)); /* pre-reset time in the bound */
 }
 /* Round 10 #4: no defensible bound -> suppressed. An unknown pre-reset bound
  * (< 0) leaves the diagnostic disarmed even on a cold reset, so the same
@@ -3237,6 +3264,109 @@ static void test_cell_keep_false_in_lost_taken_at_return(void) {
   TEST_ASSERT_EQUAL(CC_R_NOT_READY, C->ch[CC_W1].reason);
 }
 
+/* ================================================================ */
+/* Round 11 #2 (review of 94b6a24): an R_S self-test FAIL confirmed during
+ * the AC-loss ride-through (`lost`) opens W1, Y1 and G in that step, without
+ * waiting for flash; the ordinary ride-through is unchanged. The board
+ * wiring is main.c's control_step: cc_rsst_ok ANDed into both cell gates,
+ * rs_fail = cc_rsst_fault, the record written only after the step. */
+static cc_rsst_t RS;
+static void rs_wire(void) {
+  const bool ok = cc_rsst_ok(&RS, S.now);
+  S.w.cell_not_admit = !ok;
+  S.w.cell_open = !ok;
+  S.w.rs_fail = cc_rsst_fault(&RS);
+}
+/* heat on with the fan on, a passed H-RS-ST, then a periodic run started
+ * with AC present and AC lost while it runs */
+static void r11_run_overlaps_loss(void) {
+  heat_closed_w1_on(CC_FAN_ON);
+  cc_rsst_boot(&RS, &S.hal, S.now);
+  cc_rsst_start(&RS);
+  cc_rsst_result(&RS, &S.hal, S.now, CC_RSST_PASS);
+  cc_rsst_persist(&RS, &S.hal);
+  rs_wire();
+  sim_run_ms(&S, 1000);
+  TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_W1]);
+  TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_G]);
+  TEST_ASSERT_TRUE(cc_core_rsst_may_start(C)); /* AC present: a run may start */
+  C->ac_hold = true; /* Q-FW-45 hold (unconfirmed no-AC): no new run */
+  TEST_ASSERT_FALSE(cc_core_rsst_may_start(C));
+  C->ac_hold = false;
+  cc_rsst_start(&RS);
+  S.w.ac_fail = true;
+  TEST_ASSERT_TRUE(sim_run_until(&S, 1000, p_lost));
+  TEST_ASSERT_FALSE(cc_core_rsst_may_start(C)); /* no new run in `lost` */
+}
+static void test_r11_2_rs_fail_in_lost_opens_outputs(void) {
+  r11_run_overlaps_loss();
+  S.hw.fail_writes = 1000; /* flash unusable: the open must not depend on it */
+  const unsigned w0 = S.hw.nwrites;
+  cc_rsst_result(&RS, &S.hal, S.now, CC_RSST_FAIL); /* the overlapping run fails */
+  rs_wire();
+  TEST_ASSERT_TRUE(S.w.rs_fail);
+  sim_step(&S); /* the next control step */
+  TEST_ASSERT_EQUAL(CC_POWER_LOST, C->power);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_W1]);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_G]);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_Y1]);
+  TEST_ASSERT_EQUAL(CC_R_FAULT, C->ch[CC_W1].reason);
+  TEST_ASSERT_EQUAL_UINT(w0, S.hw.nwrites); /* no flash write before the open */
+  cc_rsst_persist(&RS, &S.hal);          /* after the step: fails, latch holds */
+  /* the AC returns: nothing re-admitted while latched */
+  S.w.ac_fail = false;
+  rs_wire();
+  sim_run_ms(&S, 10000);
+  TEST_ASSERT_EQUAL(CC_POWER_OK, C->power);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_W1]);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_G]);
+}
+/* control: the overlapping run aborts (no FAIL): W1 and G ride through `lost` */
+static void test_r11_2_ride_through_unchanged(void) {
+  r11_run_overlaps_loss();
+  cc_rsst_result(&RS, &S.hal, S.now, CC_RSST_ABORTED);
+  rs_wire();
+  TEST_ASSERT_FALSE(S.w.rs_fail);
+  for (int i = 0; i < 3; i++) {
+    sim_step(&S);
+    TEST_ASSERT_EQUAL(CC_POWER_LOST, C->power);
+    TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_W1]);
+    TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_G]);
+  }
+  S.w.ac_fail = false;
+  sim_run_ms(&S, 3000);
+  TEST_ASSERT_EQUAL(CC_POWER_OK, C->power);
+  TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_W1]);
+}
+/* heat_on_master: a FAIL in `lost` opens the master at once (an unsafe-output
+ * veto; the ordinary stop vetoes still wait for the return) */
+static void test_r11_2_hom_rs_fail_in_lost(void) {
+  hom_closed_then_lost();
+  S.w.rs_fail = true;
+  sim_step(&S);
+  TEST_ASSERT_EQUAL(CC_POWER_LOST, C->power);
+  TEST_ASSERT_EQUAL(CC_M_OPEN, C->master);
+  TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_M]);
+}
+/* Defence in depth: the core refuses new calls on rs_fail by itself (prereq),
+ * even if a port failed to AND cc_rsst_ok into the cell gates. Fan ON keeps a
+ * G demand that would otherwise be re-raised at each full tick. */
+static void test_r11_2_core_refuses_calls_on_rs_fail(void) {
+  heat_closed_w1_on(CC_FAN_ON);
+  TEST_ASSERT_TRUE(S.hw.pin[CC_PIN_REQ_G]);
+  S.w.cell_not_admit = false;
+  S.w.cell_open = false;
+  S.w.rs_fail = true;
+  const cc_ms_t end = S.now + 15 * MIN_MS;
+  while (S.now < end) {
+    sim_step(&S);
+    TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_W1]);
+    TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_G]);
+    TEST_ASSERT_FALSE(S.hw.pin[CC_PIN_REQ_Y1]);
+  }
+  TEST_ASSERT_EQUAL(CC_R_FAULT, C->ch[CC_G].reason);
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_r3_f1_kick_control);
@@ -3349,6 +3479,7 @@ int main(void) {
   RUN_TEST(test_r9_4_pf_only_trip_no_latch);
   RUN_TEST(test_r9_4_mixed_episodes_trip_no_latch);
   RUN_TEST(test_r9_4_premature_trip_latches);
+  RUN_TEST(test_r11_q63_grace_boundary);
   RUN_TEST(test_r10_4_hidden_charge_trip_no_latch);
   RUN_TEST(test_r10_4_pre_reset_time_charged);
   RUN_TEST(test_r10_4_unknown_pre_reset_suppressed);
@@ -3377,5 +3508,9 @@ int main(void) {
   RUN_TEST(test_r9_6_event_step_opens_mid_cycle);
   RUN_TEST(test_r9_6_event_step_opens_hom);
   RUN_TEST(test_cell_keep_false_in_lost_taken_at_return);
+  RUN_TEST(test_r11_2_rs_fail_in_lost_opens_outputs);
+  RUN_TEST(test_r11_2_ride_through_unchanged);
+  RUN_TEST(test_r11_2_hom_rs_fail_in_lost);
+  RUN_TEST(test_r11_2_core_refuses_calls_on_rs_fail);
   return UNITY_END();
 }

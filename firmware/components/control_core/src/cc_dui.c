@@ -164,11 +164,21 @@ static void rb_lost(cc_rearm_t *a) {
   if (a->rb_pending) rb_fail(a);
 }
 
+/* Round 11 #3: a pulse request the board did not execute (not admitted, or
+ * an event came first) is dropped: no read-back follows it, no retry is
+ * used, and the persistent 1 s spacing still counts from the request. */
+static void pulse_cancel(cc_rearm_t *a) {
+  if (!a->pulse_req) return;
+  a->pulse_req = false;
+  a->unexec++;
+}
+
 /* r3 poll-watchdog expiry: BL_EN low with no pulse, SHED possibly set; BL_EN
  * returns only through qualification, pulse and a valid fresh read-back. An
  * expiry alone (nothing pending) is not persistent. */
 static void wd_expire(cc_rearm_t *a) {
   a->wd_events++;
+  pulse_cancel(a);
   a->last_ok = CC_NEVER; /* disarmed until the next valid poll */
   rb_lost(a);            /* the read-back is lost: SHED = 1 */
   a->bl_en = false;
@@ -189,6 +199,7 @@ cc_ms_t cc_rearm_deadline_due(const cc_rearm_t *a) {
  * read-back still pending counts as SHED = 1 (r3). The 1 s spacing counts
  * from the deadline entry (or later, if applied late). */
 static void deadline_fire(cc_rearm_t *a, cc_ms_t now) {
+  pulse_cancel(a); /* round 11 #3: no new pulse at the deadline */
   rb_lost(a); /* a pending read-back counts as SHED = 1 */
   enter_persist(a);
   a->att_ref = now; /* deadline entry (or its late application) */
@@ -237,7 +248,35 @@ bool cc_rearm_bl_en(const cc_rearm_t *a) { return a->bl_en && a->last_ok != CC_N
 /* Round 10 #3: the one normative BL_EN output, DU5 AND DU8 (gated) */
 bool cc_du_bl_en(const cc_wake_t *w, const cc_rearm_t *a) { return w->bl_en && cc_rearm_bl_en(a); }
 
+/* Round 11 #3: pulse admission. A requested pulse is admitted unless a DU5
+ * wake is withholding BL_EN (store not yet confirmed: active, bl_en still
+ * false); outside a wake (screen asleep: the persistent attempts) it is. */
+bool cc_du_pulse_admit(const cc_wake_t *w, const cc_rearm_t *a) {
+  if (!a->pulse_req) return false;
+  if (w->active && !w->bl_en) return false; /* DU5 withholds: no pulse (Q-FW-65) */
+  return true;
+}
+
+/* Round 11 #3: polarity is the inverse of the steady pin level: a BL_EN low
+ * pulse when the pin is high, a BL_EN high pulse when it is low */
+bool cc_du_pulse_high(const cc_wake_t *w, const cc_rearm_t *a) { return !cc_du_bl_en(w, a); }
+
+/* Round 11 #3: the board executed the requested pulse (high: a BL_EN high
+ * pulse, i.e. BL_EN was low: a dark attempt). Only now is a read-back due. */
+bool cc_rearm_pulse_done(cc_rearm_t *a, bool high) {
+  if (!a->pulse_req) return false;
+  a->pulse_req = false;
+  a->rb_pending = true;
+  a->rb_dark = high; /* round 10 #1: a dark attempt (BL_EN high pulse) */
+  a->pulses++;
+  a->last_pulse = a->req_at;
+  if (a->req_late) a->late++;
+  return true;
+}
+
 bool cc_rearm_step(cc_rearm_t *a, cc_ms_t now, bool v_new, bool v_valid, float v_min, bool st_ok, bool shed) {
+  /* round 11 #3: a request not executed by now never will be */
+  pulse_cancel(a);
   /* r2/r3 (round 10 #2): timer events due before this poll first, in due
    * order (backstop for a late ISR or deadline timer) */
   catch_up(a, now, true);
@@ -283,13 +322,14 @@ bool cc_rearm_step(cc_rearm_t *a, cc_ms_t now, bool v_new, bool v_valid, float v
   }
   if (a->run_since == CC_NEVER || !st_ok || !a->shed_active) return false;
   if (a->last_v - a->run_since < CC_REARM_LL_MS) return false;
+  a->req_late = false;
   if (a->persist) {
     if (now - a->att_ref < CC_REARM_PERSIST_MS) return false; /* at most once per 1 s */
-  } else if (now - a->run_since > CC_REARM_LL_MS + CC_REARM_DEADLINE_MS) a->late++;
-  a->last_pulse = now;
-  a->att_ref = now; /* the 1 s counts from this pulse */
-  a->pulses++;
-  a->rb_pending = true;
-  a->rb_dark = !a->bl_en; /* round 10 #1: a dark attempt (BL_EN high pulse) */
+  } else if (now - a->run_since > CC_REARM_LL_MS + CC_REARM_DEADLINE_MS) a->req_late = true;
+  a->req_at = now;
+  a->att_ref = now; /* the 1 s counts from this pulse (request) */
+  /* round 11 #3: a request; the read-back is due only once the board has
+   * executed it (cc_rearm_pulse_done) */
+  a->pulse_req = true;
   return true;
 }

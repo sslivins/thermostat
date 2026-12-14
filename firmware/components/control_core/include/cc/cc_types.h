@@ -117,6 +117,12 @@ typedef enum { CC_PFBL_NONE = 0, CC_PFBL_ABOVE, CC_PFBL_BELOW } cc_pfb_lvl_t;
 #define CC_A13_DWELL_MS (5 * 60 * 1000)       /* §3.6 */
 #define CC_Y1_EXT_CYCLES 3          /* §2.3.1: W1 blocked 3 cycles after TS_Y1 reads off */
 #define CC_HOLD_TIMER_MIN_MS 1000   /* F_HOLD_TIMER: "well under 1.30 s" (firmware choice, Q-FW-10) */
+/* Q-FW-63 (electronics #8 7687782643): power-up to reset release, calculated
+ * <= ~261 ms, used as 300 ms until bench W8(f) measures it */
+#define CC_HOLD_PRE_RESET_MS 300
+/* Q-FW-63: a hold trip in the first 1.3 s after boot is never a fault
+ * (residual integrator charge from a previous session is possible) */
+#define CC_HOLD_BOOT_GRACE_MS 1300
 #define CC_MAINS_HZ 60 /* contract §11 line frequency: 60 Hz only; other values are refused (round 9) */
 
 /* Direct profile timers, §3.2 [proposal; Q-T1] */

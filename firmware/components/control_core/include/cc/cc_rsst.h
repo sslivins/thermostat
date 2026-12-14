@@ -39,7 +39,13 @@
  *    as no failure; the power-on test must still pass before any output.
  *    Disclosed window: a failure whose flash write fails or never lands and
  *    then a power loss (the RTC word does not survive it) before a retry
- *    lands; three consecutive write failures raise f_storage (HA).
+ *    lands; three consecutive write failures raise f_storage (HA). Q-FW-64(A)
+ *    (control-spec.md §6): accepted as a conditional Gate 2b disposition.
+ *  - round 11 #1: a FAIL always SETs the RTC word and requests a flash write
+ *    (the cached `rec` is never trusted to skip either: an unconfirmed write
+ *    makes it unknown). The RTC hooks (cc_hal_t rtc_rs_read/rtc_rs_write) are
+ *    mandatory for an output-capable port: without them cc_rsst_ok is always
+ *    false (fail closed, logged FAULT 82).
  */
 #ifndef CC_RSST_H
 #define CC_RSST_H
@@ -85,6 +91,7 @@ typedef struct {
   bool rtc_pending;   /* the RTC word is SET (failure not yet confirmed in flash) */
   uint8_t wfail;      /* consecutive unconfirmed writes */
   bool f_storage;     /* HA: the latch could not be stored */
+  bool no_rtc;        /* round 11 #1: the port has no retained RTC word: cc_rsst_ok always false */
 } cc_rsst_t;
 
 /* pure initial state (no stored failure, boot at 0) */

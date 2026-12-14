@@ -64,6 +64,9 @@ static bool calling(const cc_chan_t *h) { return h->call == CC_CALL_CALLING || h
 
 bool cc_core_k_has(const cc_core_t *c, cc_ch_t ch) { return c->gate.k[ch].in_k != 0; }
 
+/* Round 11 #2: a new H-RS-ST run needs AC present (power ok, no hold) */
+bool cc_core_rsst_may_start(const cc_core_t *c) { return c->power == CC_POWER_OK && !c->ac_hold; }
+
 static void k_entries(const cc_core_t *c, cc_kent_t k[CC_NCH]) {
   for (int i = 0; i < CC_NCH; i++) {
     k[i].in_k = c->gate.k[i].in_k != 0;
@@ -1648,6 +1651,7 @@ static bool hom_stop_veto(const cc_core_t *c) {
   if (c->power != CC_POWER_OK) return true;
   if (c->user.control == CC_CONTROL_COMMISSIONING || c->cfg_reclose_pending) return true;
   if (!c->cell_keep) return true; /* §11c: existing outputs open */
+  if (c->rs_fail) return true;    /* round 11 #2 */
   if (!c->tc_valid && !(c->tf_valid && c->frost.state == CC_FROST_ACTIVE)) return true;
   return false;
 }
@@ -1669,6 +1673,7 @@ static bool hom_stop_veto(const cc_core_t *c) {
  * say nothing about an output (F_AC_SENSE, F_HOLD_TIMER, master stuck open,
  * E8 NVS, F_SENSE_HW). */
 static bool hom_unsafe_veto(const cc_core_t *c, const cc_in_t *in) {
+  if (c->rs_fail) return true; /* round 11 #2: R_S protection failed, acts in `lost` */
   if (c->f_lockout_both || (in->status_ok && (in->st.lockout_both || in->st.hold_trip))) return true;
   if (c->gate.k[CC_Y1].in_k || (c->gate.ext_energised & (1u << CC_Y1)) || c->gate.master_short ||
       c->gate.unexpected_live || c->gate.stuck_unknown)
@@ -2579,7 +2584,7 @@ static cc_reason_t prereq(cc_core_t *c, cc_ch_t ch, cc_ms_t *rem, const cc_in_t 
   if (c->user.control != CC_CONTROL_NORMAL || c->cfg_reclose_pending || !pw_ok || !c->selftest_passed ||
       !c->cell_admit) /* §11c HU1/HU3/HU9: a new call needs READY and no degraded session */
     return CC_R_NOT_READY;
-  if (!c->cfg.configured[ch] || h->faulted || all_scope_fault(c) || c->gate.k[ch].in_k) return CC_R_FAULT;
+  if (!c->cfg.configured[ch] || h->faulted || all_scope_fault(c) || c->gate.k[ch].in_k || c->rs_fail) return CC_R_FAULT;
   if (c->power == CC_POWER_LOW) return CC_R_NO_AC;
   if (c->now - c->boot_ms < CC_BOOT_HOLD_MS) {
     *rem = CC_BOOT_HOLD_MS - (c->now - c->boot_ms);
@@ -2915,6 +2920,12 @@ static void protect_step(cc_core_t *c, const cc_in_t *in) {
     protective_stop(c, CC_G, CC_R_NOT_READY);
     c->g_for_y1 = false;
   }
+  /* Round 11 #2: a confirmed H-RS-ST failure (RS_SELFTEST_FAIL latched)
+   * opens every output in every power state: it is evidence about the
+   * protection itself, so neither the `lost` ride-through (§3.4 precedence
+   * 2) nor the Q-FW-45 hold nor the ordered shutdown defers it. In the same
+   * step as the confirmation; no flash involved. */
+  if (c->rs_fail) drop_all_calls(c, CC_R_FAULT); /* incl. the G overrun */
   /* external Y1 ending count: one per new classification (finding 2), never
    * per step, so a stalled sense task cannot count a stale reading */
   if (y->external) {
@@ -3011,12 +3022,20 @@ void cc_core_half(cc_core_t *c, const cc_half_t *h) { cc_pfb_half(&c->pfb, h, c-
  * diagnostic is armed only by cc_core_set_hold_diag(cold, pre >= 0); a warm
  * session or an unknown pre-reset bound leaves it disarmed, and once the
  * bound reaches CC_HOLD_TIMER_MIN_MS it can no longer accuse (suppressed for
- * the rest of the session). */
+ * the rest of the session).
+ * Round 11, Q-FW-63 (electronics, #8 7687782643): residual integrator charge
+ * from a previous session is possible, so the integrator is not known empty
+ * at a cold power-up, and a trip in the first CC_HOLD_BOOT_GRACE_MS (1.3 s)
+ * after boot is never a fault. Every bound under CC_HOLD_TIMER_MIN_MS lies
+ * inside that grace, so F_HOLD_TIMER has no defensible trigger: it is not
+ * asserted (challenge raised on #5). An early trip is recorded once per
+ * session as INFO 121 (b = mode_ub_ms) for the bench; the trip's HU7/HU13
+ * effects in cc_holdup are unchanged. */
 static void hold_timer_poll(cc_core_t *c, cc_ms_t now, bool st_ok, const cc_status_t *st) {
   c->mode_ub_ms = (now > c->rst_ms ? now - c->rst_ms : 0) + c->hold_pre_ms;
-  if (c->hold_diag_armed && st_ok && st->hold_trip && c->mode_ub_ms < CC_HOLD_TIMER_MIN_MS && !c->f_hold_timer) {
-    c->f_hold_timer = true;
-    logev(c, CC_LOG_FAULT, 60, -1);
+  if (st_ok && st->hold_trip && !c->hold_early_seen && now - c->rst_ms < CC_HOLD_BOOT_GRACE_MS) {
+    c->hold_early_seen = true; /* not a fault (Q-FW-63) */
+    logev(c, CC_LOG_INFO, 121, (int32_t)c->mode_ub_ms);
   }
 }
 
@@ -3096,6 +3115,7 @@ void cc_core_step(cc_core_t *c, const cc_in_t *in) {
   /* §11c: existing outputs open implies no new call either */
   c->cell_keep = in->cell_keep;
   c->cell_admit = in->cell_admit && in->cell_keep;
+  c->rs_fail = in->rs_fail; /* round 11 #2 */
   if (c->full_tick_next) {
     c->full_tick_next = false;
     c->full_tick_req = true;

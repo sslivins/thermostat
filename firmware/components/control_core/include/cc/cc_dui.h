@@ -167,6 +167,10 @@ typedef struct {
   unsigned persist_events; /* persistent sheds entered (each an HA UI_SHED_PERSIST report) */
   unsigned deadlines;  /* r2: backlight-on sheds ended by T_BL_MAX */
   unsigned wd_events;  /* r3: poll-watchdog expiries (BL_EN driven low, no pulse) */
+  bool pulse_req;      /* round 11 #3: a pulse was requested at the last poll and not yet executed */
+  bool req_late;       /* that request is late (counted in `late` only if executed) */
+  cc_ms_t req_at;      /* that request's poll time */
+  unsigned unexec;     /* round 11 #3: requests dropped unexecuted (not admitted, or superseded) */
 } cc_rearm_t;
 void cc_rearm_init(cc_rearm_t *a);
 /* One 10 ms poll (control-spec.md §4 DU8). v_new: a CH1 sample arrived since
@@ -205,11 +209,19 @@ void cc_rearm_init(cc_rearm_t *a);
  *   (BL_EN low at the pulse) or the used-up retry enters the persistent path
  *   once (one UI_SHED_PERSIST), the next attempt >= 1 s after that pulse; an
  *   expiry with nothing pending is not persistent.
- * Returns true when the board issues the pulse at this poll: a BL_EN low
- * pulse when bl_en, a BL_EN high pulse otherwise (<= 20 us; EN gap
- * <= 1 ms). A pulse more than CC_REARM_DEADLINE_MS after the
+ * Returns true when DU8 requests a pulse at this poll (round 11 #3: a
+ * request, not yet a pulse). The board then, under the same lock and before
+ * releasing it: asks cc_du_pulse_admit; if admitted, issues one pulse of
+ * polarity cc_du_pulse_high (<= 20 us; EN gap <= 1 ms) and calls
+ * cc_rearm_pulse_done(a, high). Only an executed pulse makes the next poll a
+ * read-back; a request not executed is dropped at the next step or timer
+ * event (`unexec`). A pulse more than CC_REARM_DEADLINE_MS after the
  * qualification end (run start + CC_REARM_LL_MS) is still issued (SHED stays set otherwise) but counted late (HA log). */
 bool cc_rearm_step(cc_rearm_t *a, cc_ms_t now, bool v_new, bool v_valid, float v_min, bool st_ok, bool shed);
+/* Round 11 #3: the board executed the pulse requested by the last
+ * cc_rearm_step (high: a BL_EN high pulse from a low steady level, a dark
+ * attempt). Returns false (and changes nothing) with no request pending. */
+bool cc_rearm_pulse_done(cc_rearm_t *a, bool high);
 /* r3 poll-watchdog ISR hook (pure logic). The board port runs a hardware
  * timer (IRAM ISR) re-armed for CC_POLL_WD_MS at every valid poll (due time
  * cc_rearm_wd_due). The ISR calls this under the same lock as cc_rearm_step;
@@ -236,6 +248,15 @@ bool cc_rearm_bl_en(const cc_rearm_t *a);
  * AND the gated DU8 level (cc_rearm_bl_en). Written at every poll, and in a
  * timer hook only when the hook returned true. */
 bool cc_du_bl_en(const cc_wake_t *w, const cc_rearm_t *a);
+/* Round 11 #3: pulse admission and polarity, separate from the steady level.
+ * cc_du_pulse_admit: a request is pending and no DU5 wake is withholding
+ * BL_EN (w->active && !w->bl_en: no pulse, firmware's choice Q-FW-65; the
+ * port clears the wake (active = false) when the session ends, so the
+ * persistent attempts with the screen asleep are admitted).
+ * cc_du_pulse_high: the pulse polarity, the inverse of the steady level
+ * cc_du_bl_en (a BL_EN low pulse from high, a high pulse from low). */
+bool cc_du_pulse_admit(const cc_wake_t *w, const cc_rearm_t *a);
+bool cc_du_pulse_high(const cc_wake_t *w, const cc_rearm_t *a);
 
 #ifdef __cplusplus
 }
