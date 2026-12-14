@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
-"""H-VA-FAULT plan rev 3 (issue #8; ruling #8 7679578140; review returns #8 7680493133 and 7681962696). PLAN ONLY,
-nothing applied.
+"""H-VA-FAULT plan rev 4 (issue #8; ruling #8 7679578140; review returns #8 7680493133, 7681962696, 7683241457 (parts)
+and 7682902984 (UX) with lead counter ruling 7682909049; F-R3-3 ruling 7682873568). PLAN ONLY, nothing applied.
+
+Rev 4 adds: the real AWAKE frame envelope in state D with FW-RADAR-EN-HOLD (no companion frame inside the hold window
+around any U90 enable), the reviewer counterexample, T_off max at the R96-loaded V_SYS min, T_ARM 1.30 s, the two
+off-time origins (trip vs force release, force pulse at the clear), and FW-UI-STARVE rev 4 accounting (charge spans
+between clear completions, interval classes, mixed-state intervals, legal-draw excusal, DU8 post-clear recovery).
 
 O2 = an independent averaged over-current trip on the total VBUCK current (R96 shunt outside the LMR38020 FB loop,
 U118 amplifier, C_F filter, U119 comparator), a LEVEL-SET latch with a minimum off-time (rev 3: U128 NOR gives
@@ -18,7 +23,8 @@ Sections:
  4 Normal no-trip: filtered peak of legal overlaps at tau min (19 ms radar settling, TX, inrush), sensitivity
  5 Closed-loop fault envelope from 1 s: near-threshold sustained, slow trips, pulsed faults, extremal, retries,
    all 24 corners x 4 AC phases through the bridge
- 6 First second with the closed-loop fault; normal first second, state D and IL3 with the live E post-radar loads
+ 6 First second with the closed-loop fault; normal first second (with the real AWAKE frame train), IL3, state D with
+   the real AWAKE frame envelope and FW-RADAR-EN-HOLD (rev 4)
  7 R_S thermal replica
  8 State G and the heating path at 17.5 / 20 VAC through lock, unlock and the recurring fault: LL 16.33-16.62 V,
    DU8 re-arm, HU11 CHG_INH, MODE, HU5 acquisition per HU13 origin, HU7, with and without FW-UI-LOCK rev 3
@@ -85,7 +91,19 @@ V_ZERO = 1e-3                              # V, "discharged" level
 WDO_MAX = 1.84                             # s, TPS3430 WDO after the last kick (DU8)
 POLL = 0.010; POLL_WD = 0.015              # s, 165 poll period; poll watchdog (DU8)
 T_LOCK_W = 0.012                           # s, FW-UI-LOCK rev 3: UI_ALLOW write effect after the deciding poll (I2C bound)
-T_ARM = 1.25                               # s, ARMING timeout after a release (T_off max 1.188 + t_on 3 ms + 5 polls)
+T_ARM = 1.30                               # s, ARMING timeout after a release (rev 4: T_off max 1.200 at V_SYS 3.176 V + t_on 3 ms + 5 polls + poll WD)
+# rev 4 FW-RADAR-EN-HOLD and the real AWAKE frame (cr3_radar.py §1: one Medium nominal frame per second + hibernate exit)
+T_FR = (CR.q_frame("Medium nominal") + CR.PEAK_MA * CR.T_HIB) / CR.PEAK_MA   # s, frame at the island peak (8.02 ms)
+FR_PERIOD = 1.0                            # s, AWAKE frame period (companion minimum spacing, re-phased after a hold)
+H_PRE = 0.210                              # s, hold ACK only if the last frame ended >= H_PRE ago; no frame until release
+H_POST = 0.215                             # s, hold kept until S31 has seen OC_OK = 1 plus H_POST
+T_HOLD_EXP = 2.0                           # s, companion auto-expiry of a hold (> T_ARM + POLL_WD + H_POST)
+# rev 4 FW-UI-STARVE accounting
+T_CLR_MAX = 0.012                          # s, STARVE_CLR pulse completion after the snapshot (I2C bound incl. retries, as T_LOCK_W)
+T_REC_ST = 0.002                           # s, store draw after a DU8 clear until U90 lifts V_BR above the boost set point (E; P-QB4 measures)
+T_REC_RF = 0.020                           # s, V_BR back above VBR_OK rising after a legal radio block or paced frame (E; P-QB4 measures)
+STARVE_CAP = 0.050                         # s, cumulative charged STARVE time per DU1 session
+I_SW_TPS61021A = 3.0                       # A, TPS61021A switch current limit typ (ti.com product page, read 2026-12-14; max [verify SLVSDM0])
 HOLD0 = 30.0                               # s, hold-off (continuous SHED = 0 with valid polls) before an unlock trial
 T_ACQ = 0.111                              # s, HU5 acquisition: MODE = 0 and Q_CELL closed 100 ms + poll 10 ms + scan 1 ms
 HC_IN, HC_OUT = 17.0, 17.4                 # V, HU11 CHG_INH valley enter (< 17.0 V for 1 s) / exit (> 17.4 V for 10 s)
@@ -503,9 +521,9 @@ def normal_rest(rad_cont):
     return wv
 
 
-def t_off_bounds():
-    """Minimum and maximum off-time from the latch set (C_T starts at 0 V)."""
-    vq_hi = V_SYS[1]; vq_lo = V_SYS[0]
+def t_off_bounds(vq_lo=V_SYS[0]):
+    """Minimum and maximum off-time from the latch set (C_T starts at 0 V). Rev 4: vq_lo = V_SYS min less the R96 drop."""
+    vq_hi = V_SYS[1]
     rmin = R_T * (1 - R_T_TOL); rmax = R_T * (1 + R_T_TOL)
     cmin = C_T * C_T_LO; cmax = C_T * C_T_HI
     vinf_min = vq_hi + I_LK_CHG * rmin
@@ -526,11 +544,11 @@ def t_off_from(v0):
 # ---------------------------------------------------------------- main
 def main():
     global I_OS_MAX, P_OS_NEW
-    print("# H-VA-FAULT plan rev 3 numbers (va_fault_plan.py): O2 + interlock + UI lock, PLAN ONLY\n")
+    print("# H-VA-FAULT plan rev 4 numbers (va_fault_plan.py): O2 + interlock + UI lock + EN-HOLD, PLAN ONLY\n")
     print(f"Calculations, not measurements. {N} steps/cycle, 60 Hz, Python {sys.version.split()[0]}. Set point "
           f"{P_CAP:.2f} W, I_CAP max {I_CAP * 1e3:.1f} mA at VBUCK {VMAX} V. Rest (screen on, hold-up recharge, radar "
           f"AWAKE window {AW * 1e3:.2f} mW) {REST:.4f} W; with continuous RX {REST_RX:.4f} W; radar island peak "
-          f"{P_RAD_PK:.3f} W. Review returns #8 7680493133 and 7681962696.\n")
+          f"{P_RAD_PK:.3f} W. Review returns #8 7680493133, 7681962696, 7683241457 and 7682902984.\n")
     S = {}
 
     # ---- 2 first (I_OS max feeds everything)
@@ -573,7 +591,11 @@ def main():
 
     # ---- 3 timer
     print("## 3. Latch and minimum off-time\n")
-    tmin, tmax, vi1, vi2 = t_off_bounds()
+    v_tmin = V_SYS[0] - R96 * (1 + R96_TOL) * I_ABS                     # rev 4: V_SYS min at the timer (R96 drop at I_abs)
+    tmin, tmax, vi1, vi2 = t_off_bounds(v_tmin)
+    t_arm_need = tmax + T_ON[1] + 5 * POLL + POLL_WD
+    assert T_ARM >= t_arm_need, (T_ARM, t_arm_need)
+    assert H_POST + T_ARM + POLL_WD < T_HOLD_EXP
     rdis = R_D + R_DSON
     t_dis = rdis * C_T * C_T_HI * math.log((V_SYS[1] + 0.3) / V_ZERO)
     t_dis_vit = rdis * C_T * C_T_HI * math.log((V_SYS[1] + 0.3) / VITN[0])
@@ -589,7 +611,8 @@ def main():
     t_rel = TAU[2] * math.log((ITR[2] - i_rest_off) / (IREL[0] - i_rest_off)) if IREL[0] > i_rest_off else float("inf")
     print("| Quantity | Value | Basis |\n|---|---|---|")
     print(f"| T_off min | **{tmin:.3f} s** | R_T −1 %, C_T −30 %, V_Q = V_SYS max 3.533 V, leakage +0.10 µA (charging), U120 V_IT+ min 0.490 V, C_T from 0 V |")
-    print(f"| T_off max | **{tmax:.3f} s** | R_T +1 %, C_T +25 %, V_Q = V_SYS min 3.200 V, leakage −1.05 µA (discharging; V∞ {vi2:.3f} V), V_IT+ max 0.510 V |")
+    print(f"| T_off max | **{tmax:.3f} s** | R_T +1 %, C_T +25 %, V_Q = V_SYS min {v_tmin:.3f} V (3.200 V less the R96 drop at I_abs; rev 4), leakage −1.05 µA (discharging; V∞ {vi2:.3f} V), V_IT+ max 0.510 V |")
+    print(f"| T_ARM (ARMING timeout) | **{T_ARM:.2f} s** ≥ {t_arm_need:.3f} s | T_off max + U90 t_on 3 ms + 5 polls + poll watchdog 15 ms |")
     print(f"| Discharge to 1 mV | ≤ {t_dis * 1e3:.2f} ms | R_D {R_D:.0f} Ω + R_DS(on) ≤ {R_DSON:.0f} Ω [E], C_T +25 %, from V_SYS max + 0.3 V |")
     print(f"| Discharge below V_IT− (U120 output low, clear released) | ≤ {t_dis_vit * 1e3:.2f} ms | same |")
     print(f"| Fastest re-trip after a clear | ≥ **{t_re * 1e3:.1f} ms** | τ min, from the highest rest {y0 * 1e3:.0f} mA, at I_abs {I_ABS * 1e3:.0f} mA, trip min |")
@@ -603,21 +626,41 @@ def main():
           + " / ".join(f"{t_off_from(v):.3f}" for v in (0.1, 0.2, 0.3)) + " s; any v0 (down to T_off = 0, e.g. U120 stuck "
           "high) is covered by the retry cases of §5, which use T_off = 0 as a fault variant.\n")
     tau_dd = rdis * C_T * C_T_HI
-    print("**Off interval from the set or the first force assertion (rev 3, P-OC4 reconciliation).** C_T only charges "
-          "while Q = 1 with FORCE = 0 and is discharged by Q97 whenever OC_OK = 1 or FORCE = 1. A force pulse of width "
-          "t_p during a running T_off leaves C_T at v ≤ v_start·e^(−t_p/τ_d) (v_start < V_IT+ max 0.510 V while T_off runs), never above "
-          "the pre-pulse value, so the remaining time can only grow: **the off interval measured from the latch set or "
-          f"from the first force assertion is ≥ T_off min {tmin:.3f} s for every force pulse width**. Measured from the "
-          "release alone it is shorter only when the pulse hit a T_off already in progress:\n")
-    print("| Force pulse t_p during T_off | C_T left (from V_IT+ max 0.510 V) | T_off from the release | Off interval from the set |\n|---|---|---|---|")
-    for tp_ in (0.0001, 0.0005, 0.001, 0.002, 0.005):
-        v_ = VIT[2] * math.exp(-tp_ / tau_dd)
-        print(f"| {tp_ * 1e3:.1f} ms | {v_ * 1e3:.1f} mV | {t_off_from(v_):.3f} s | ≥ {tmin:.3f} s |")
-    print("\nAt power-up and after any S31 reset UI_ALLOW is low (4.7 k pull-down; PCA9536 POR = inputs) until firmware "
-          "writes it after the first valid poll, so FORCE is held for the whole boot (≫ the 2.06 ms discharge) and the "
+    print("**Two timing origins (rev 4, parts #8 7683241457 finding 4).** C_T only charges while Q = 1 with FORCE = 0 "
+          "and is discharged by Q97 whenever OC_OK = 1 or FORCE = 1 (τ_d ≤ "
+          f"{tau_dd * 1e6:.0f} µs). (i) **Trip origin:** while the branch runs C_T is held at ≈ 0 V, so a trip starts a "
+          f"full T_off from ≤ 1 mV: enable-to-enable spacing under a fault ≥ re-trip + T_off ≥ {t_re * 1e3:.1f} ms + "
+          f"{tmin:.3f} s (stress {t_res * 1e3:.2f} ms + {t_off_res:.3f} s). (ii) **Force-release origin:** a force pulse "
+          "that starts δ after a clear meets C_T still near V_IT+ (≤ 0.510 V) and leaves v = V_IT+·e^(−(δ + t_p)/τ_d); "
+          "after the release the latch is set and the branch comes back T_off(v) later, from 0 (C_T still above V_IT−) "
+          "up to T_off max. This delay is **not a retry spacing**: the force only removes an enable that the clear had "
+          "already granted. A full T_off needs δ + t_p ≥ the 2.06 ms discharge.\n")
+    print("| δ after the clear | Force width t_p | C_T left (V_IT+ max, τ_d max) | Branch back after the release | From the force start |\n|---|---|---|---|---|")
+    fclr = []
+    for d_, tp_ in ((0.0, 0.00001), (0.0, 0.0001), (0.0, 0.00019), (0.0, 0.0005), (0.0, 0.001), (0.0, t_dis),
+                    (0.005, 0.0001), (0.050, 0.0001)):
+        v_ = VIT[2] * math.exp(-(d_ + tp_) / tau_dd)
+        to_ = 0.0 if v_ >= VITN[0] else t_off_from(v_)
+        fclr.append((d_, tp_, v_, to_))
+        print(f"| {d_ * 1e3:.0f} ms | {tp_ * 1e3:.2f} ms | {v_ * 1e3:.1f} mV | {to_:.3f} s | {tp_ + to_:.3f} s |")
+    v240 = [x for x in fclr if abs(x[1] - 0.00019) < 1e-9][0]
+    print(f"\nThe reviewer's case (C_T ≈ 0.240 V after a force at the clear) is the 0.19 ms row: **{v240[3]:.3f} s** from "
+          "the release. **Budgets (rev 4):** the shortest retry spacing (DU6 hardware retries, §5 retry cases) uses the "
+          f"trip origin, ≥ {t_res * 1e3 + t_off_res * 1e3:.0f} ms (stress); firmware forces are ≥ 5 ms wide (UI_ALLOW "
+          "locks last ≥ the 30 s hold-off; a PANEL_RST panel re-init pulse is ≥ 5 ms by FW rule), so they always start "
+          f"a full T_off ≥ {tmin:.3f} s; a sub-2 ms SUP_OK glitch is a hardware fault covered by the T_off = 0 variant "
+          f"(§5). The longest healthy off-time from any release is T_off max {tmax:.3f} s (C_T from 0 V), which sets "
+          f"T_ARM {T_ARM:.2f} s. P-OC4 tests force pulses at the clear (0.1 / 1 / ≥ 2.1 ms) and 5 / 50 ms after it "
+          "against this table.\n")
+    print("At power-up and after any S31 system reset FORCE is held through the whole boot (rev 4: PANEL_RST low from "
+          "the reset edge, plan §2.10; UI_ALLOW 4.7 k pull-down at a PCA9536 POR), ≫ the 2.06 ms discharge, so the "
           "first T_off starts from ≤ 1 mV. A missed PCA9536 POR (SCPS125H §10.1) is the U127 stuck row of plan §2.8.\n")
     S["OCP-TOFF-SET"] = f"{tmin:.3f}"
     S["OCP-TOFF-S"] = f"{tmin:.2f}–{tmax:.2f}"
+    S["OCP-TOFF-MAX"] = f"{tmax:.3f} at V_SYS {v_tmin:.3f} V"
+    S["OCP-TARM"] = f"{T_ARM:.2f}"
+    t_zero = tau_dd * math.log(VIT[2] / VITN[0])
+    S["OCP-FCLR"] = f"{v240[3]:.3f} s at {v240[2] * 1e3:.0f} mV (0.19 ms force at the clear); 0 s for t_p < {t_zero * 1e6:.0f} µs; full T_off at ≥ {t_dis * 1e3:.2f} ms"
     S["OCP-TDIS-MS"] = f"{t_dis * 1e3:.2f}"
     S["OCP-TRE-MS"] = f"{t_re * 1e3:.1f} (stress {t_res * 1e3:.2f}, residual ≤ {v_res * 1e3:.2f} mV, T_off ≥ {t_off_res:.3f} s)"
 
@@ -766,6 +809,11 @@ def main():
     with Pool() as pool:
         nr = pool.map(FS.run, jobs, chunksize=4)
     n1 = max(r[8] for r in nr); n2 = max(r[10] for r in nr)
+    # rev 4: the same normal runs with the real AWAKE frame train (no hold: hardware enables at power-up / AC return)
+    jf = [j + (psi,) for j in jobs for psi in [x / 10 for x in range(10)]]
+    with Pool() as pool:
+        nf = pool.map(_fs_frames, jf, chunksize=8)
+    nf1 = max(r[8] for r in nf); nf2 = max(r[10] for r in nf)
     # IL3: BL_EN raised with the radar in a forbidden / unconfirmed / high-power state, no second fault: the radar island
     # at its peak continuously on top of the live rest (its AWAKE average is replaced, not credited)
     RW.REST_MAX = REST - AW + P_RAD_PK
@@ -782,24 +830,78 @@ def main():
           f"plan parts {P_ADD * 1e3:.0f} mW; new I_OS max inrush {P_OS_NEW * 1e3:.0f} mW for 3 ms; cold and 0.3–5 s "
           f"returns, 17.5–33 VAC, 8 phases: first second **{n1:.2f} VA ≤ 16** ({'pass' if n1 <= 16.0 else '**FAIL**'}), "
           f"from 1 s **{n2:.3f} VA ≤ {LIM2}** ({'pass' if n2 <= LIM2 else '**FAIL**'}).\n")
+    print(f"Normal with the real AWAKE frame train (rev 4): the same {len(jobs)} runs × frame phase ψ = 0…0.9 s "
+          f"(step 0.1 s) after the event, island at its full peak {P_RAD_PK * 1e3:.0f} mW for {T_FR * 1e3:.2f} ms once "
+          "a second on top of the rest (the AWAKE average is not credited), no EN-HOLD (power-up and AC-return enables "
+          f"are hardware, not S31-initiated): first second **{nf1:.2f} VA ≤ 16** ({'pass' if nf1 <= 16.0 else '**FAIL**'}), "
+          f"from 1 s **{nf2:.3f} VA ≤ {LIM2}** ({'pass' if nf2 <= LIM2 else '**FAIL**'}).\n")
     print(f"IL3 (ordering error = single fault, Q-R18): the radar island at peak {P_RAD_PK * 1e3:.0f} mW continuously "
           f"with the panel and backlight on and no second fault: first second **{i1:.2f} VA ≤ {LIM1F}** "
           f"({'pass' if i1 <= LIM1F else '**FAIL**'}), from 1 s **{i2:.3f} VA ≤ {LIM2F}** ({'pass' if i2 <= LIM2F else '**FAIL**'}).\n")
-    jobs = [(False, v, s, cm, rm, ph) for v, s, cm, rm in corners() for ph in range(4)]
-    jobs += [(True, v, s, cm, rm, ph) for v, s, cm, rm in corners() for ph in range(4)]
+    # ---- state D (rev 4): the real AWAKE frame envelope with FW-RADAR-EN-HOLD
+    D_DL = (0.0, 0.05, 0.10, 0.15)
+    D_PSI = [x * 0.025 for x in range(40)]
+    jd = [("none", v, s, cm, rm, ph, dl, 0.0) for v, s, cm, rm in corners() for ph in range(4) for dl in D_DL]
+    jd += [(k, v, s, cm, rm, ph, dl, psi) for k in ("env", "forbid") for v, s, cm, rm in corners() for ph in range(4)
+           for dl in D_DL for psi in D_PSI]
     with Pool() as pool:
-        dr = pool.map(_d_live, jobs)
-    d = max(r[1] for r in dr if not r[0]); ds = max(r[1] for r in dr if r[0])
-    print(f"State D (live): base max(P_CAP, rest with continuous RX) = {max(P_CAP, REST_RX) * 1e3:.0f} mW, 21 dBm burst "
-          f"10 ms / 200 ms, new inrush at 1.5 s, 24 corners × 4 phases, from 1 s: **{d:.3f} VA ≤ {LIM2}** "
-          f"({'pass' if d <= LIM2 else '**FAIL — flagged**'}). Sensitivity: the radar island at peak "
-          f"(+{(P_RAD_PK - AW) * 1e3:.0f} mW) for 19 ms coinciding with each Wi-Fi burst (worst alignment): **{ds:.3f} VA** "
-          f"({'≤' if ds <= LIM2 else '>'} {LIM2}; {'pass' if ds <= LIM2 else '**flagged**'}).\n")
+        dr = pool.map(_d_env, jd, chunksize=16)
+    dmax = {k: max((r for r in dr if r[0] == k), key=lambda r: r[-1]) for k in ("none", "env", "forbid")}
+    # fine sweep around the worst env and forbid cases (psi step 2.5 ms over +-50 ms, all delta)
+    jfine = []
+    for k in ("env", "forbid"):
+        w = dmax[k]
+        for dl in D_DL:
+            for j in range(-20, 21):
+                p_ = w[7] + j * 0.0025
+                if 0.0 <= p_ < 1.0:
+                    jfine.append((k, w[1], w[2], w[3], w[4], w[5], dl, p_))
+    # reviewer counterexample: P_RAD_PK - AW for 8 ms starting 73.3 ms after the end of any burst within 1.0-2.0 s
+    wc = dmax["none"]
+    for ph in range(4):
+        off = 1.0 + ph / (4 * F)
+        for kb in range(-1, 6):
+            p_ = off + kb * 0.2 + 0.010 + 0.0733
+            if 1.0 <= p_ < 2.2:
+                jfine.append(("cex", wc[1], wc[2], wc[3], wc[4], ph, 0.0, p_))
+    with Pool() as pool:
+        fr_ = pool.map(_d_env, jfine, chunksize=4)
+    for r in fr_:
+        k = r[0]
+        if k not in dmax or r[-1] > dmax[k][-1]:
+            dmax[k] = r
+    dn, de, dfb, dcx = (dmax[k] for k in ("none", "env", "forbid", "cex"))
+    def _dc(r):
+        return f"{r[1]:.1f} VAC, {r[2]} Ω, C ×{r[3]}, R_S ×{r[4]}, phase {r[5]}, δ {r[6] * 1e3:.0f} ms, ψ {r[7]:.4f} s"
+    print(f"**State D (rev 4, parts #8 7683241457 finding 1).** Base max(P_CAP, rest with continuous RX) = "
+          f"{max(P_CAP, REST_RX) * 1e3:.0f} mW, 21 dBm burst 10 ms / 200 ms at offset 1.0 s + phase/(4F) + δ "
+          f"(δ = 0 / 50 / 100 / 150 ms), new inrush {P_OS_NEW * 1e3:.0f} mW at 1.5–1.503 s, from 1 s, 24 corners × 4 "
+          f"phases. The AWAKE frame is the real envelope: the island at its full peak {P_RAD_PK * 1e3:.0f} mW (the "
+          f"{AW * 1e3:.1f} mW average already in the rest is not credited) for T_FR = {T_FR * 1e3:.2f} ms (Medium "
+          "nominal frame + hibernate exit at the peak current), 1 Hz from ψ = 0…0.975 s (step 25 ms, then 2.5 ms "
+          "around the worst), Wi-Fi bursts at any phase relative to the frames (FW-RADAR-WIFI-SEP is not credited). "
+          f"**FW-RADAR-EN-HOLD:** no frame ends later than {H_PRE * 1e3:.0f} ms before a U90 enable or starts earlier than "
+          f"OC_OK = 1 seen + {H_POST * 1e3:.0f} ms (modelled from the inrush end + {(H_POST - 0.006) * 1e3:.0f} ms); a "
+          "frame due inside is deferred to the release.\n")
+    print("| Case | Worst sliding 200 ms VA from 1 s | Worst corner | Result |\n|---|---|---|---|")
+    print(f"| No frames (Wi-Fi δ sweep) | {dn[-1]:.4f} | {_dc(dn)} | {'pass' if dn[-1] <= LIM2 else '**FAIL**'} |")
+    print(f"| AWAKE frames with EN-HOLD (all ψ, δ) | **{de[-1]:.4f}** | {_dc(de)} | {'pass' if de[-1] <= LIM2 else '**FAIL**'} |")
+    print(f"| AWAKE frames without the hold (forbidden by FW-RADAR-EN-HOLD) | {dfb[-1]:.4f} | {_dc(dfb)} | {'≤' if dfb[-1] <= LIM2 else '>'} {LIM2} (forbidden state) |")
+    print(f"| Reviewer counterexample (8 ms at P_RAD_PK − AW, 73.3 ms after a burst end; no hold) | {dcx[-1]:.4f} | {_dc(dcx)} | {'≤' if dcx[-1] <= LIM2 else '>'} {LIM2} (excluded by the hold when within the window) |")
+    print(f"\nWith the hold every frame/TX/inrush combination stays at **{de[-1]:.4f} VA ≤ {LIM2}**: frames ≥ 200 ms from "
+          "the inrush cannot share a 200 ms window with it, and TX alone with the inrush is the no-frame row. "
+          "FW-RADAR-WIFI-SEP stays as ruled but is no longer load-bearing for state D (ACKs, retries and beacons are not "
+          "schedulable). RAD-VA6 logs RF starts, companion frame starts and U90 EN and scores the real sliding VA "
+          "(plan §5).\n")
     S["OCP-FS-FAULT-VA"] = f"{f1:.2f}"
     S["OCP-FS-NORM-VA"] = f"{n1:.2f} / {n2:.3f}"
+    S["OCP-FS-NORMFR-VA"] = f"{nf1:.2f} / {nf2:.3f}"
     S["OCP-IL3-VA"] = f"{i1:.2f} / {i2:.3f}"
-    S["OCP-D-VA"] = f"{d:.3f}"
-    S["OCP-D-RAD-VA"] = f"{ds:.3f}"
+    S["OCP-D-VA"] = f"{dn[-1]:.3f}"
+    S["OCP-D-ENV-VA"] = f"{de[-1]:.4f}"
+    S["OCP-D-FORBID-VA"] = f"{dfb[-1]:.4f}"
+    S["OCP-D-CEX-VA"] = f"{dcx[-1]:.4f}"
+    S["OCP-TFR-MS"] = f"{T_FR * 1e3:.2f}"
     # ---- 7 replica
     print("## 7. R_S thermal replica (τ 10 s, trip min 1.0 W), 40 s\n")
     pick = [s_ for s_ in shapes if s_[1] == "TX+RAD" and (s_[0].startswith("near") or s_[0].startswith("hard")
@@ -953,35 +1055,78 @@ def main():
 
     # ---- 9 DU6
     print("## 9. DU6 per-session store bound (enforceable for intermittent draw and repeated enables)\n")
-    n_hw = math.floor(WDO_MAX / toff_min) + 1
-    t_cap = 0.050
-    t_starve = t_cap + POLL_WD + 0.001
+    t_space = t_res + toff_min                                           # rev 4: trip-origin retry spacing
+    n_hw = math.floor(WDO_MAX / t_space) + 1
+    t_cap = STARVE_CAP
+    t_obs = POLL_WD + T_CLR_MAX                                          # largest single charged span
+    t_starve = t_cap + t_obs + 0.001                                     # + BL_EN GPIO fall to LED off
     e_starve = t_starve * P_LED
-    alloc = max(7 * 0.0986, 0.2223 + 5 * 0.0986)
+    du8_shed = (0.816 + T_REC_ST) * P_LED                                # rev 4: DU8 per shed incl. the post-clear recovery
+    alloc_old = max(7 * 0.0986, 0.2223 + 5 * 0.0986)
+    alloc = max(7 * du8_shed, 0.2223 + 5 * du8_shed)
     margin = 0.779 - alloc
-    print("The store feeds V_BR only while V_BR < the boost set point (3.106 V), i.e. exactly while VBR_OK is low. Rev 3 "
-          "adds **U131 VBR_LOW_SEEN** (SN74LVC1G74, PRE̅ = VBR_OK, CLR̅ = PCA9536 P1 STARVE_CLR̅, Q → status byte 2 bit 4): "
-          "any store draw of any length since the last poll sets it, so intermittent episodes shorter than a poll cannot "
-          "be missed. **FW-UI-STARVE** (per DU1 session, counter in RTC memory, cleared at POR or a new DU1 session): "
-          "each valid poll that reads bit 4 = 1 with BL_EN high and SHED = 0 adds the elapsed poll interval (≤ 15 ms, the "
-          "poll watchdog) to the session total and then pulses STARVE_CLR̅; at a cumulative 50 ms BL_EN goes low and the "
-          "display locks (cause starve, counted, same hold-off as §2.6). Each poll interval is charged to exactly one "
-          "budget: DU8 (SHED = 1) or STARVE (SHED = 0).\n")
+    il5 = starve_il5()
+    print("The store feeds V_BR only while V_BR < the boost set point (3.106 V), i.e. exactly while VBR_OK is low. "
+          "**U131 VBR_LOW_SEEN** (SN74LVC1G74, PRE̅ = VBR_OK, CLR̅ = PCA9536 P1 STARVE_CLR̅, Q → status byte 2 bit 4) "
+          "latches any store draw of any length.\n")
+    print("**Rev 3 disclosure (rev 4 fix).** Rev 3 charged every poll with bit 4 = 1, BL_EN high and SHED = 0 in any "
+          "session. That nuisance-trips in legal operation: round4 DU3 legal radio patterns in DU1 take V_BR to "
+          "2.81–3.11 V (below VBR_OK 3.17 V falling), and a paced radar frame in DU1 can sag V_BR for its 8 ms. "
+          "Rev 3's count would have locked the display in normal DU1 operation. Rev 4 replaces it.\n")
+    print("**FW-UI-STARVE rev 4** (counter in RTC, per DU1 session; inactive outside DU1, where the DU6 reserve does "
+          "not exist and the store is charging or above V_RES):\n")
+    print("1. **Clear only after a 1.** STARVE_CLR̅ is pulsed only after a snapshot that read bit 4 = 1; its completion "
+          f"time c_k (≤ {T_CLR_MAX * 1e3:.0f} ms after the snapshot, S31 timestamp after the I²C write ACK) is recorded.")
+    print("2. **Charge span.** An observation with bit 4 = 1 at snapshot s_k charges c_k − (c_(k−1) if the previous "
+          "snapshot read 1, else s_(k−1)). Every instant since the last effective clear is inside some charged span, "
+          "including the snapshot→clear gap (a draw there either leaves Q set for the next poll or falls before c_k). "
+          f"A single span is ≤ poll watchdog {POLL_WD * 1e3:.0f} + {T_CLR_MAX * 1e3:.0f} ms.")
+    print("3. **Interval class** (one class per span, by the two bounding snapshots): **DU8** if SHED = 1 at either "
+          f"(including the post-clear recovery ≤ {T_REC_ST * 1e3:.0f} ms [E], now inside the DU8 per-shed bound); "
+          "**BL-OFF** if BL_EN is low at both (no LED, no draw; firmware drops BL_EN at the first poll with OC_OK = 0 "
+          "and raises it only at READY after a valid VBR_OK = 1, DU5 rule); **LEGAL-RF** if the span lies wholly inside "
+          f"a scheduled DU3/DU9 radio block or an S31-paced radar frame (FW-RADAR-DU1-PACE), each extended by "
+          f"T_REC_RF {T_REC_RF * 1e3:.0f} ms [E], and bit 4 reads 0 at the first snapshot after the extended window "
+          "(overrun: charge the span); **STARVE** otherwise. Mixed spans (SHED or BL_EN changed between the two "
+          "snapshots) are charged to STARVE in full unless SHED = 1 at either end.")
+    print(f"4. **Cap.** At a cumulative {t_cap * 1e3:.0f} ms charged, BL_EN goes low at that poll and the display "
+          "locks (cause starve, plan §2.6).")
+    print("5. **Warm reset.** If bit 4 = 1 at the first poll after a reset, charge poll watchdog + T_CLR (BL_EN was "
+          "low from the reset edge).\n")
+    print("**FW-RADAR-DU1-PACE.** In DU1 the companion runs AWAKE frames only on an S31 FRAME_GO (the EN-HOLD "
+          "command set), which S31 issues ≥ 19 ms clear of its radio blocks, so radar sag is excused by schedule and "
+          "never needs a radio-correlated exception.\n")
+    print(f"**IL5 model** (discrete flip-flop model of U131 and the rule above; polls 10 ms with every third 15 ms; "
+          f"clear completion 0.5 / 6 / 12 ms after the snapshot; single pulses and trains every 7 / 10 / 23 / 100 ms of "
+          f"0.2 / 1 / 5 ms at 0.5 ms phase steps over 30 ms, run to the lock): {il5['cases']} cases, **{il5['lost']} "
+          f"with charged < true at any snapshot**, true draw at the lock ≤ **{il5['true_lock'] * 1e3:.1f} ms** "
+          f"(bound {t_starve * 1e3:.0f} ms), worst charged/true ratio {il5['ratio']:.2f}.\n")
     print("| Interval | Store draw | Bound |\n|---|---|---|")
-    print("| Branch over-current until the trip (any trip time) | counted by STARVE only if V_BR sags below the set point | ≤ the STARVE cap |")
-    print("| Trip → branch off (≤ 3 ms) | the latch set drops BL_PERMIT (Q99) → BL_EN_out → CTRL low before U90 opens | gate order; any residue is counted by STARVE |")
-    print("| Each re-enable (U90 t_on ≤ 3 ms, OC retries, unlock trials, warm resets) | counted by STARVE | ≤ the STARVE cap; the number of enables does not enter the bound |")
-    print("| Re-enables per session | ≤ 4 (FW-UI-LOCK cap, RTC; a warm reset counts; POR gets one immediate trial) | does not change the bound |")
-    print(f"| Firmware hung | ≤ {n_hw} hardware retries before WDO (≤ {WDO_MAX} s / T_off min + 1), inside the existing hang allowance 0.2223 J (LED on the store for the whole WDO interval) | existing |")
-    print(f"| All store draw with SHED = 0, firmware alive (non-branch starvation, intermittent, near-threshold trips, re-enables) | ≤ ({t_cap * 1e3:.0f} + {POLL_WD * 1e3:.0f} + 1) ms × P_LED {P_LED * 1e3:.0f} mW = **{e_starve * 1e3:.2f} mJ** per session | FW-UI-STARVE cap |")
+    print("| Branch over-current until the trip (any trip time) | STARVE class if V_BR sags | ≤ the STARVE cap |")
+    print("| Trip → branch off (≤ 3 ms) | the latch set drops BL_PERMIT (Q99) → BL_EN_out → CTRL low before U90 opens | gate order; any residue is STARVE or BL-OFF |")
+    print("| Snapshot → clear gap | inside the charged span (rule 2) | ≤ the STARVE cap |")
+    print("| SHED rise / clear, DU8 recovery | DU8 class | DU8 per-shed bound |")
+    print("| BL_EN edges (mixed spans) | STARVE in full | ≤ the STARVE cap |")
+    print("| Each re-enable (OC retries, unlock trials, warm resets) | BL_EN low until READY + VBR_OK: BL-OFF; residue STARVE | ≤ the STARVE cap; count does not enter |")
+    print("| Re-enables per lock episode | ≤ 4 READY trips (RTC; then retry_limit until a cold power-up) | does not change the bound |")
+    print(f"| Firmware hung | ≤ {n_hw} hardware retries before WDO (≤ {WDO_MAX} s / trip-origin spacing {t_space:.3f} s + 1), inside the existing hang allowance 0.2223 J | existing |")
+    print(f"| All STARVE-class draw, firmware alive | ≤ ({t_cap * 1e3:.0f} + {POLL_WD * 1e3:.0f} + {T_CLR_MAX * 1e3:.0f} + 1) ms × P_LED {P_LED * 1e3:.1f} mW = **{e_starve * 1e3:.2f} mJ** per session | FW-UI-STARVE cap |")
+    print("| LEGAL-RF class | not charged (residual below) | DU3/DU9 rows of DU6 as today |")
     print("| Radar re-edges | 0 J: the island is on VBUCK, not the store | power path |")
-    print(f"\nPer-session O2 debit (firmware alive, DU1): ≤ **{e_starve * 1e3:.2f} mJ**, independent of the trip deadline, the "
-          f"retry count and the episode pattern. Existing DU6 worst allocation {alloc:.4f} J of 0.779 J leaves "
-          f"{margin * 1e3:.1f} mJ; margin after O2 **{(margin - e_starve) * 1e3:+.1f} mJ**. U131 stuck-low (never sets) is a "
-          "latent loss of the count: P-OC8 inspection and the IL5 injection; with U131 stuck high the cap is reached in "
-          "≤ 4 polls (fail-dark).\n")
+    print(f"\nDU8 per shed (0.816 + {T_REC_ST * 1e3:.0f} ms recovery) × P_LED = {du8_shed * 1e3:.2f} mJ (was 98.6). DU6 worst "
+          f"allocation {alloc_old:.4f} → **{alloc:.4f} J** of 0.779 J; per-session O2 debit ≤ **{e_starve * 1e3:.2f} mJ**; "
+          f"margin after O2 **{(margin - e_starve) * 1e3:+.1f} mJ**. **Residual (flag):** draw strictly inside an excused "
+          "LEGAL-RF window is uncounted; a branch-side single fault is not radio-correlated, and IL5 injects a "
+          "radio-correlated periodic droop to show the overrun check catches anything outlasting the window. **Power "
+          f"basis (flag):** P_LED assumes the LED is the only V_BR load in DU1 (CHG_INH held); a V_BR-side load fault "
+          f"could draw up to the TPS61021A switch limit ({I_SW_TPS61021A:.0f} A typ), outside the O2 fault set and "
+          "pre-existing. U131 stuck-low is a latent loss of the count (P-OC8, IL5); stuck-high reaches the cap within "
+          f"≤ {t_starve * 1e3:.0f} ms of draw-free operation (fail-dark).\n")
     S["OCP-DU6-MJ"] = f"{e_starve * 1e3:.2f}"
     S["OCP-DU6-MARGIN"] = f"{(margin - e_starve) * 1e3:+.1f}"
+    S["OCP-DU8-SHED-MJ"] = f"{du8_shed * 1e3:.2f}"
+    S["OCP-IL5"] = f"{il5['cases']} cases, {il5['lost']} lost, lock ≤ {il5['true_lock'] * 1e3:.1f} ms"
+    S["OCP-NHW"] = f"{n_hw}"
     # ---- 10 R96 drop
     print("## 10. R96 drop against the downstream rail\n")
     drop = R96 * (1 + R96_TOL) * I_ABS
@@ -1003,19 +1148,119 @@ def main():
         print(f"- {k_}: {v_}")
 
 
-def _d_live(a):
-    """State D with the live rest: base max(P_CAP, REST_RX), 21 dBm burst max(P_CAP, REST_RX - RX + TXB) 10 ms every
-    200 ms, new I_OS max inrush 1.5-1.503 s; rad = the radar island at peak for 19 ms starting with each burst."""
-    rad, v, s, cm, rm, ph = a
+def starve_il5():
+    """IL5 discrete model of FW-UI-STARVE rev 4 against U131 (SN74LVC1G74 with PRE_N = VBR_OK: Q is forced high while
+    VBR_OK is low and stays high after a clear that releases while VBR_OK is still low). Times in us. Returns the case
+    count, the number of cases where the cumulative charge at any snapshot was below the true draw up to the start of
+    the open span, the largest true draw at the lock (BL_EN low 1 ms after the deciding snapshot) and the smallest
+    charged/true ratio at the lock."""
+    cap = int(STARVE_CAP * 1e6)
+    cases = lost = 0; true_lock = 0.0; ratio = 1e9
+    for tc in (500, 6000, int(T_CLR_MAX * 1e6)):
+        for per in (None, 7000, 10000, 23000, 100000):
+            for w in (200, 1000, 5000):
+                if per is not None and w >= per:
+                    continue
+                for ph in range(0, 30000, 500):
+                    cases += 1
+                    draws = [(ph, ph + w)] if per is None else [(ph + k * per, ph + k * per + w) for k in range(0, 300)]
+                    def active(t):
+                        return any(a <= t < b for a, b in draws if a <= t)
+                    def true_upto(t):
+                        return sum(max(0, min(b, t) - a) for a, b in draws if a < t)
+                    def set_in(t0, t1):        # any draw instant in (t0, t1]
+                        return any(a <= t1 and b > t0 for a, b in draws if a <= t1)
+                    s_prev = 0; c_last = 0; prev_one = False; charged = 0; k = 0; t = 0; q_from = 0
+                    locked = False
+                    while t < 60_000_000 and not locked:
+                        k += 1
+                        t = s_prev + (15000 if k % 3 == 0 else 10000)
+                        q = set_in(q_from, t)                       # Q set since the last effective clear
+                        if q:
+                            start = c_last if prev_one else s_prev
+                            c = t + tc
+                            charged += c - start
+                            # clear effective at c unless VBR_OK is low at c (PRE dominates)
+                            q_from = c if not active(c) else c - 1
+                            c_last = c; prev_one = True
+                            if charged < true_upto(c):
+                                lost += 1; break
+                            if charged >= cap:
+                                tl = true_upto(t + 1000)
+                                true_lock = max(true_lock, tl / 1e6)
+                                ratio = min(ratio, charged / max(tl, 1))
+                                locked = True
+                        else:
+                            prev_one = False
+                            if charged < true_upto(t):
+                                lost += 1; break
+                        s_prev = t
+                        if per is None and t > ph + w + 100000:
+                            if charged < w:
+                                lost += 1
+                            break
+    return dict(cases=cases, lost=lost, true_lock=true_lock, ratio=ratio)
+
+
+def _frames(psi, hold, t_end=2.6, t_en=1.5):
+    """Companion AWAKE frame starts (1 Hz from psi) with FW-RADAR-EN-HOLD around a U90 enable at t_en: no frame may
+    end later than t_en - H_PRE or start earlier than the inrush end + (H_POST - 6 ms) (release >= OC_OK seen + H_POST
+    >= enable + H_POST; inrush ends <= enable + t_on 3 ms + 3 ms). A frame hitting the window is deferred to its end;
+    the companion keeps >= FR_PERIOD between frame starts."""
+    w0 = t_en - H_PRE; w1 = t_en + 0.003 + (H_POST - 0.006)
+    out = []; t = psi; last = -9.0
+    while t < t_end:
+        s = max(t, last + FR_PERIOD) if out else t
+        if hold and s < w1 and s + T_FR > w0:
+            s = w1
+        if s < t_end:
+            out.append(s); last = s
+        t = max(t + FR_PERIOD, s + FR_PERIOD)
+    return out
+
+
+def _d_env(a):
+    """State D (rev 4): base max(P_CAP, REST_RX), 21 dBm burst max(P_CAP, REST_RX - RX + TXB) 10 ms every 200 ms at
+    off = 1.0 + ph/(4F) + dl, new I_OS max inrush 1.5-1.503 s, plus the real AWAKE frame envelope: the island at its
+    full peak (not reduced by the AWAKE average already in REST_RX) for T_FR, 1 Hz from psi. kind: 'none' (no frames),
+    'env' (EN-HOLD), 'forbid' (frames, no hold), 'cex' (the reviewer's pulse: P_RAD_PK - AW for 8 ms at a TX end +
+    73.3 ms; psi = pulse start)."""
+    kind, v, s, cm, rm, ph, dl, psi = a
     base = max(P_CAP, REST_RX); peak = max(P_CAP, REST_RX - RX + TXB)
-    off = 1.0 + ph / (4 * F)
+    off = 1.0 + ph / (4 * F) + dl
     extra = [(1.5, 1.503, P_OS_NEW)]
-    if rad:
-        k = 0
-        while off + k * 0.2 < 2.6:
-            extra.append((off + k * 0.2, off + k * 0.2 + 0.019, P_RAD_PK - AW)); k += 1
+    if kind == "cex":
+        extra.append((psi, psi + 0.008, P_RAD_PK - AW))
+    elif kind in ("env", "forbid"):
+        for f0 in _frames(psi, kind == "env"):
+            extra.append((f0, f0 + T_FR, P_RAD_PK))
     r = RW.sim(v, s, RW.RS * rm, RW.C0 * cm, RW.bursts(base, peak, 0.2, 0.010, off, tuple(extra)), T=2.6)
-    return (rad, r["va"])
+    return (kind, v, s, cm, rm, ph, dl, psi, r["va"])
+
+
+_PSI = None
+
+
+def _fs_frames(a):
+    """firstsec 'norm' run with the AWAKE frame train (island full peak, T_FR, 1 Hz from the event + psi) and no hold
+    (hardware enables at AC return / power-up are not S31-initiated)."""
+    psi = a[-1]; a = a[:-1]
+    orig = FS.load_factory
+    def fac(pcap, ev, mode):
+        f = orig(pcap, ev, mode)
+        fr = [ev + psi + k * FR_PERIOD for k in range(-2, 4)]
+        def g(t, vc):
+            p = f(t, vc)
+            for f0 in fr:
+                if f0 <= t < f0 + T_FR and t >= ev:
+                    p += P_RAD_PK
+            return p
+        return g
+    FS.load_factory = fac
+    try:
+        return FS.run(a) + (psi,)
+    finally:
+        FS.load_factory = orig
 
 _FSP = None
 
