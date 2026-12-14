@@ -1,4 +1,4 @@
-# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.8)
+# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.9)
 
 > **v1.3 (CR-3, issue #8): radar replaces the PIR.** The PIR is removed
 > entirely. Screen wake now comes from the A121 radar's **WAKE** output:
@@ -770,6 +770,57 @@ DU8 and the ux-direction §4 row should say "≤ T_ARM + one frame" rather
 than a number, so a later constant change needs no UX text edit.
 
 No new state rows or messages.
+
+#### 6.1.5 H-VA-FAULT rev 7 F-R7-1: backlight after an AC dip (v1.9)
+
+Source: plan rev 7, `docs/cr3-va-fault-plan.md` §2.6.2 (SUPPLY_WAIT),
+§6 and §7 on hw/cr3-radar @ ed7cf8a; #8 7690320263. Text only.
+
+**What changes.** During a ridden-through AC dip the backlight is already
+off at once (ux-direction §3.6, `lost`). In rev 7 it comes back
+≤ T_ARM + one frame (about 1.4 s) after the AC returns, instead of at
+once, through SUPPLY_WAIT → auto-ARMING. That is uncounted, needs no
+touch and shows no lock message. More than 10 entries in 10 min send the
+display to STUCK_OFF.
+
+**Accepted in principle.** The screen is already dark through the dip, so
+the user sees only about 1.4 s more dark time. That is less than the
+watchdog restart a longer outage already causes (≈ 2 s). No lock message
+is right: this isn't a display fault. The §3.6 dip handling stays as it is:
+the next-wake `◔ Waiting · … (after power dip)` line, `last_dip` and
+`dips_24h`, and A5 above 3 in 24 h. The 10-in-10-min limit is acceptable.
+
+**UX decision: RETURNED** for two items (blockers) and one nit:
+
+1. **(Blocker) Cause of the 10-in-10-min STUCK_OFF.** Rev 7 reports
+   `branch_not_ready`, whose HA repair says "could not power on (display
+   power circuit)". When the dips are real, that sends the user to the
+   thermostat instead of the transformer or wiring. Rule:
+   - if every SUPPLY_WAIT entry in the window saw a real supply loss
+     (MODE = 1 or SUP_OK = 0 observed), report cause **`low_line`**. On the
+     device, after the next trial: info `Screen was off · 24 V kept
+     dropping out`. A5 already covers the dips;
+   - if any entry had no supply loss observed (the U134A or U135 fault
+     cases), report **`branch_not_ready`** with the existing repair.
+   - Recovery is unchanged: the 30 s hold-off plus touch, not counted.
+2. **(Blocker) No wake from AC return alone.** Auto-ARMING may restore
+   the backlight only if the awake session is still live at the return:
+   the sleep timeout has not expired, counting the dark time. Otherwise the
+   branch re-arms with the backlight off, or stays off until the next wake,
+   whichever firmware prefers. Either way the screen must never light by
+   itself after a dip at night or in an empty room. Add an IL10 case: a dip
+   with the screen asleep, and a dip that outlasts the session timeout.
+3. **(Nit) Return state.** Touches during SUPPLY_WAIT and auto-ARMING are
+   discarded and never act on the hidden frame (as condition 11). The light
+   returns on the screen the user was on, with any unsaved edit kept, if
+   the session is still live. It returns on Home only if the session
+   ended. Say so in DU8.
+
+**State row (ux-direction §4, next apply):**
+
+| State | Meaning | On device | HA |
+|---|---|---|---|
+| **Display returning after a power dip** | SUPPLY_WAIT → auto-ARMING | Dark ≤ T_ARM + one frame after the AC returns, then the same screen if the session is live; no message (the §3.6 dip line shows on the next wake) | `display_state` unchanged (not a fault); `last_dip` / `dips_24h` as today |
 
 ---
 
