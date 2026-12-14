@@ -27,6 +27,7 @@ import va_rev9 as R9         # noqa: E402
 
 RW, FS, BF, CR = VF.RW, VF.FS, VF.BF, VF.CR
 SECT = set(os.environ.get("R10", "T W B F D G E S C").split())
+PHDIV = int(os.environ.get("R10PHDIV", "8"))      # B phase sweep: phi_AC = k pi / PHDIV
 K = {}
 
 # ================================================================ T. trip window (T2, rev 10 parts)
@@ -130,6 +131,7 @@ def dp_va(vrms, rext, cm, rm, ith, tau, phi_b, phi_ac, N=100, keep=False, **kw):
 L_RD = 50e-6          # s, companion WIN read latency before a frame start [E]
 GAP_RETRY = 0.5       # s, branch off before a retry enable is >= t_IP min (29 s); 0.5 s covers the 200 ms window
 GAP_DU8 = R9.GAP_DU8
+CEIL = float(os.environ.get("R10CEIL", "0.040"))   # W, minimum WIN ceiling step (rev 10: 40 mW; rev 9: 20 mW)
 
 
 def hold_frames(fr, t_en, W, L, per):
@@ -194,7 +196,8 @@ def step_frac(rc):
     return fmin, fnom, fmax, rth
 
 
-def pick_rc(pmin=0.020):
+def pick_rc(pmin=None):
+    pmin = CEIL if pmin is None else pmin
     best = None
     for dec in (1e3, 10e3):
         for m in BF.E96:
@@ -219,6 +222,8 @@ def rev10_bom():
         elif r[0] == "OC5":
             r = _r("OC5", "C96", "GCM31C5C1H104FA16L", "Murata", "O2 filter C_F 100 nF C0G 1 % (TME 69 / Future 2,000 reel, "
                    "franchised stock thin)", "1206", 1.293, 0.791, "tme", 2)
+        elif r[0] == "OC7":
+            r = r[:4] + ("T2 reference divider from U142 REF3125 (dedicated), 2 x 0.1 % (values per section T)",) + r[5:]
         elif r[0] == "R9-1":
             r = _r("R9-1", "U137", "TPL5111DDCR", "TI", "retry clock: free-running DRV (DONE = GND), t_IP ~30 s -> U139 -> "
                    "U140/U124 CLK", "SOT-23-6", 0.874, 0.696, "digikey", 6)
@@ -330,7 +335,7 @@ def sec_B(ith, tau):
         print("| Corner | φ_AC | burst phase | DP bound | start state |\n|---|---|---|---|---|")
         phs = [int(x) for x in os.environ.get("R10BPH", "0,1,2,3,4,5,6,7").split(",")]
         pbs = [float(x) for x in os.environ.get("R10BPB", "0,0.04,0.08,0.12,0.16,0.19").split(",")]
-        for pa in [k * math.pi / 8 for k in phs]:
+        for pa in [k * math.pi / PHDIV for k in phs]:
             for pb in pbs:
                 t0 = time.time()
                 r, _ = dp_va(*wc, ith, tau, pb, pa)
@@ -387,8 +392,8 @@ def sec_F(ith, tau):
           "bulk never left [V_LL min 16.33 V, peak]: any mode, enable at any step (running-state rest). b2: the bulk "
           "crossed V_LL (or a cold start): LL_SHED / SUP_OK preset SHED, so the branch is off at the return and the "
           "earliest enable is 100 ms after V_bus > 16.90 V (DU8 re-arm, CR-1) or ≥ 300 ms after SUP_OK (cold start); "
-          "credited as no enable before return + 100 ms. Source returns o after the history start; window starts 100 ms "
-          "after the history start. Corner 33 VAC, 0.5 Ω, R_S ×0.95; burst phases swept.\n")
+          "credited as no enable before return + 100 ms. The window starts o after the source return (o = 0: the window "
+                    "starts at the return, cold-start inrush inside). Corner 33 VAC, 0.5 Ω, R_S ×0.95; burst phases swept.\n")
     print("| Case | C | φ_AC | burst (ms) | o (ms) | DP bound |\n|---|---|---|---|---|---|")
     res = []
     N = 100
@@ -431,19 +436,28 @@ def sec_D():
     G = GAP_RETRY
     I3 = 0.003
     w05 = win_after_off(0.0005)[0]
-    V = {"p": ("**retry enable: ceiling −20 mW, WIN frame hold (rev 10 rule), W min, gap ≥ 0.5 s**", -0.020, True, wmin, None, G, I3),
+    c = -CEIL
+    cm_ = f"−{CEIL * 1e3:.0f} mW"
+    w1 = win_after_off(0.001)[0]
+    w3 = win_after_off(0.003)[0]
+    V = {"p": (f"**retry enable: ceiling {cm_}, WIN frame hold (rev 10 rule), W min, gap ≥ 0.5 s**", c, True, wmin, None, G, I3),
+         "o": ("retry enable, ceiling −20 mW (rev 9 step, reference)", -0.020, True, wmin, None, G, I3),
          "q": ("retry enable, no ceiling (WIN hold)", 0.0, True, wmin, None, G, I3),
          "a": ("reference: no ceiling, no hold", 0.0, False, wmin, None, G, I3),
-         "k": ("retry enable, W = 100 ms (UX floor)", -0.020, True, 0.100, None, G, I3),
-         "h": ("**boot / DU8 / AC-return: island POR at t_en + b (b = 1.30 s), gap 208 ms**", -0.020, True, wmin, 1.30, GAP_DU8, I3),
-         "i": ("boot / DU8, island POR at t_en + 1.5 s", -0.020, True, wmin, 1.5, GAP_DU8, I3),
-         "j": ("boot / DU8, island POR at t_en + 2.0 s", -0.020, True, wmin, 2.0, GAP_DU8, I3),
-         "l": ("boot / DU8, island POR at t_en + 3.0 s", -0.020, True, wmin, 3.0, GAP_DU8, I3),
-         "m": ("boot / DU8, FW-DU8-GAP broken: gap 100 ms, b 1.30 s", -0.020, True, wmin, 1.30, 0.100, I3),
-         "g": ("sensitivity: island POR at t_en + 0.10 s", -0.020, True, wmin, 0.10, GAP_DU8, I3),
-         "n": ("S3 broken: island POR at the enable (b = 0)", -0.020, True, wmin, 0.0, GAP_DU8, I3),
-         "x": (f"RUN_ON_AC glitch 0.5 ms (U117 cleared → island off, b 1.30 s), W {w05 * 1e3:.0f} ms, full 3 ms inrush", -0.020, True, w05, 1.30, 0.0005, I3),
-         "y": ("RUN_ON_AC glitch < 0.5 ms: W = 0 (no ceiling, no hold), island off (b 1.30 s), full 3 ms inrush (over-billed)", 0.0, False, 0.0, 1.30, 0.0002, I3),
+         "k": ("retry enable, W = 100 ms (UX floor)", c, True, 0.100, None, G, I3),
+         "h": ("**boot / DU8 / AC-return: island POR at t_en + b (b = 1.30 s), gap 208 ms**", c, True, wmin, 1.30, GAP_DU8, I3),
+         "i": ("boot / DU8, island POR at t_en + 1.5 s", c, True, wmin, 1.5, GAP_DU8, I3),
+         "j": ("boot / DU8, island POR at t_en + 2.0 s", c, True, wmin, 2.0, GAP_DU8, I3),
+         "l": ("boot / DU8, island POR at t_en + 3.0 s", c, True, wmin, 3.0, GAP_DU8, I3),
+         "m": ("boot / DU8, FW-DU8-GAP broken: gap 100 ms, b 1.30 s", c, True, wmin, 1.30, 0.100, I3),
+         "g": ("sensitivity: island POR at t_en + 0.10 s", c, True, wmin, 0.10, GAP_DU8, I3),
+         "n": ("S3 broken: island POR at the enable (b = 0)", c, True, wmin, 0.0, GAP_DU8, I3),
+         "y": ("RUN_ON_AC glitch ≤ 0.5 ms: W = 0 (no ceiling, no hold), island off (b 1.30 s), inrush 0.5 ms at I_OS max "
+               "(charge bound: the branch drew ≤ I_OS × t_off while off)", 0.0, False, 0.0, 1.30, 0.0002, 0.0005),
+         "x": (f"RUN_ON_AC glitch 0.5 ms, island off, W {w05 * 1e3:.0f} ms, inrush 0.5 ms", c, True, w05, 1.30, 0.0005, 0.0005),
+         "u": (f"RUN_ON_AC glitch 1 ms, island off, W {w1 * 1e3:.0f} ms, inrush 1 ms", c, True, w1, 1.30, 0.001, 0.001),
+         "w": (f"RUN_ON_AC glitch 3 ms, island off, W {w3 * 1e3:.0f} ms, full 3 ms inrush", c, True, w3, 1.30, 0.003, I3),
+         "v": (f"x over-billed: glitch 0.5 ms, W {w05 * 1e3:.0f} ms, full 3 ms inrush (rev 10 first run)", c, True, w05, 1.30, 0.0005, I3),
          "z": ("RUN_ON_AC glitch, U117 clear failed (island on, frames anywhere), W = 0, inrush 0.5 ms (charge = I_OS × t_off)", 0.0, False, 0.0, None, 0.0005, 0.0005)}
     pick = os.environ.get("R10D", "".join(V)).strip()
     wc = (33.0, 0.5, 0.8, 0.95)
@@ -492,7 +506,7 @@ def sec_G():
     print("## G. WIN ceiling step network (F5)\n")
     print(f"Q98 BSS138 (gate = WIN through 100 k) connects R_C from the U92 set-point tap to GND. Tap = REF3125 × "
           f"{U92_RB / 1e3:g} k / ({U92_RT / 1e3:g} k + {U92_RB / 1e3:g} k), Thevenin {rth:.0f} Ω [E: U92 divider values to be "
-          f"fixed at schematic; the network scales with them]. R_C = largest E96 1 % with the minimum step ≥ 20 mW: "
+          f"fixed at schematic; the network scales with them]. R_C = largest E96 1 % with the minimum step ≥ {CEIL * 1e3:.0f} mW: "
           f"**R_C {rc / 1e3:.3g} k**. Step = R_th / (R_th + R_C + R_DS) of P_CAP: **{fmin:.3%} / {fnom:.3%} / {fmax:.3%} = "
           f"{fmin * VF.P_CAP * 1e3:.1f} / {fnom * VF.P_CAP * 1e3:.1f} / {fmax * VF.P_CAP * 1e3:.1f} mW** (R ±{RC_TOL:.2%}, "
           f"divider ±{U92_TOL:.1%}, R_DS(on) 0–{RDS_Q98:.0f} Ω).\n")
@@ -505,7 +519,7 @@ def sec_G():
     print("Every enable path goes through BRANCH_ON′↑ (boot, DU8, AC return, retry), so every enable gets the window. "
           "No confirmation: firmware keeps BL_PWM = 0, the branch draws ≤ P_CAP − step during W and the panel load after; "
           "the line stays at the state-D numbers (section D, variant p) and later at the P_CAP baseline ≤ 3.25 VA. "
-          "WIN stuck high: stays at the ceiling (−20 mW, safe, logged by the 1.3 s stuck-WIN timeout). WIN stuck low: "
+          f"WIN stuck high: stays at the ceiling (−{CEIL * 1e3:.0f} mW, safe, logged by the 1.3 s stuck-WIN timeout). WIN stuck low: "
           "variant q (no ceiling) plus no frame hold: reported in section D.\n")
     K.update({"R10-RC": f"{rc / 1e3:.3g}k", "R10-STEP-mW": f"{fmin * VF.P_CAP * 1e3:.1f}/{fnom * VF.P_CAP * 1e3:.1f}/{fmax * VF.P_CAP * 1e3:.1f}"})
     return fmax * VF.P_CAP
@@ -528,12 +542,12 @@ def sec_E():
         return lo_
     print(f"Min panel {cpm:.2f} cd/m² per mA. Line-only LED = I_CAP min × VBUCK min − rest.\n")
     print("| Set point | Rest | LED mA | cd/m² (min panel) | vs 300 |\n|---|---|---|---|---|")
-    for pn, pc in (("P_CAP 1.30 W", VF.P_CAP), ("ceiling −20 mW", VF.P_CAP - 0.020)):
+    for pn, pc in (("P_CAP 1.30 W", VF.P_CAP), ("ceiling −20 mW (rev 9)", VF.P_CAP - 0.020), (f"ceiling −{CEIL * 1e3:.0f} mW", VF.P_CAP - CEIL)):
         for rn, rest in (("REST_AWAKE", BF.REST_AWAKE), ("REST_MAX", BF.REST_MAX)):
             pw = BF.throttle(pc)[0] * BF.VBUCK_MIN - rest
             ma = min(inv(pw), BF.LED_MAX)
             print(f"| {pn} | {rn} {rest * 1e3:.0f} mW | {ma:.1f} | {ma * cpm:.0f} | {ma * cpm - 300:+.0f} |")
-            K[f"R10-E-{pn.split()[0]}-{rn}"] = f"{ma * cpm:.0f}"
+            K[f"R10-E-{pn.split()[0]}{pn.split()[1] if pn.startswith('ceiling') else ''}-{rn}"] = f"{ma * cpm:.0f}"
     p45 = VF.P_LED45
     p40 = p45 * 40.0 / 45.0
     print(f"\nDU1 degraded / DU8 relight level: **min(40 cd/m², night cap)** (UX nit; rev 9 said 45). Store load at 45 cd/m² "
