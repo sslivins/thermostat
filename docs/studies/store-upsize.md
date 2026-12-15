@@ -1,4 +1,35 @@
-# Energy-store upsizing study (issue #9), round 10f
+# Energy-store upsizing study (issue #9), round 10g
+
+> **Round 10g (2026-12-15, Pacific): every modelled check passes; STOP on one item for the lead (deep discharge, below).** `hardware/power/store_r10g.py` → `store_r10g.out.md` (full 41×31 grids, builder.mi Docker `python:3.12-slim`, `elec-store-*`, `--rm`; none remain). Calculation only: not measured, nothing built, ordered or energized.
+>
+> **1. Restart margin: (c), topped up with (a).**
+> - (c): U_SAB V− and C_SAB move to a new net CELL−_SAB. R_RET_SAB (100 Ω 1 % 1206, Yageo RC1206FR-07100RL) connects it to CELL−_T on its own track (placement rule). The gain reference R_GS stays on CELL−_B (Kelvin via R_RET_B), and R_SAI stays at the R_SH N pad.
+>   - δ_B drops from 1.70 to 1.27 mV.
+>   - The input-referred offset is unchanged at 131 µV, the input CM is −2.83 mV (limit −100 mV), and the CELL+ → CELL−_SAB bridge is 0.146 W (≤ 0.25 W and ≤ 1.78 W).
+>   - **(c) alone gives 149.94 mV**, still short. The 10d 151 mV came before the 10f R_VDD/BAT54 changes, and the 3.3 µA feedback-string current at the trip still returns through R_RET_B.
+> - (a): **R2_B 39.2 k → 39.7 k** (0.1 %, value only). `trim_r10g.py` → `trim_r10g.out.txt` lists every single-value step. R_fb 7.5 M would keep UV_B min but breaks OV_B max ≤ 3.795 V.
+>   - UV_B becomes 2.2119 / 2.3450 V (was 2.2206 / 2.3541), release 2.4144 / 2.5132 V, OV_B 3.6404 / 3.7865 V; all 10c rules ✓.
+>   - **Restart margin 159.52 mV ✓** (≥ 150).
+>   - VDD_B at UV_B min is 1.905 V (≥ 1.8 ✓).
+> - **2. Charger enable split from the override grant (+2 parts).** Q_OVH (DMG1012T) sits in parallel with Q_OVR on OVR. Its gate is OVR_INH, with R_OVH 100 k to V_SYS, so the default is inhibit; an MCU open-drain GPIO releases it.
+>   - Override = /CE low AND OVR_INH low. The charger runs on the /CE pulse permit at any cell voltage.
+>   - Firmware releases OVR_INH only at a reading ≥ 2.318 V (true ≥ 2.300 V).
+>   - **Recovery 2.20 V → floor on line power: 7.9 min** (EOL cold, I_SET min × duty 147 mA). 2.20 V → UV_A release max takes 30.4 min.
+>   - ΔTj is 14.5 K on the DSG_A body diode and 8.4 K on the SS14 ✓.
+>   - Inhibited OVR is 28 µV, so there is no override discharge path below the floor.
+>   - FW-FLOOR alarm: only when line power is present, charge is permitted and the floor is not reached within 60 min.
+> - **3. Single-fault criterion ✓** with the split rows: inhibit lost → B alone 2.12×; override never → both, charge kept; /CE stuck low → both. The FMEA has part rows (Q_OVH, R_OVH, R_RET_SAB) and net rows (OVR_INH, V_SYS, CELL−_SAB).
+> - **4. OPA333: TI only** (OPA333AIDCKR C44193, JLC 1 286; sourcing_risk). The XBLW alternate is removed.
+> - **Totals:**
+>   - Parts **169** (cap 170).
+>   - Envelopes: A 6.78×, A override 6.78×, B 2.12×, 0 fails each.
+>   - SC_B band 1.231–1.703 A.
+>   - Must at 255 cd/m²: **η 0.80 +103.3 s (+43.3 s over the line)**, η 0.85 +191.8 s.
+>   - EL-7 12.1 / 13.4 min.
+>   - Install-by 13 d (accepted). Peaks < 1.11 A.
+> - **Open item (lead): deep discharge.** Below ≈ 2.08 V the layer A latch resets (POR, Part II §8 R8). U_LA is set only by OVR_A edges, which the floor withholds, so CHG_A stays off and the unit does not self-recover. This needs ≈ 6.1 d without line power after the UV_A trip (2.20 V is reached at 3.4 d at the 264 µA tripped draw, EOL), which is below the locked 2.20 V cell rating. Options: (i) service; (ii) a firmware single latch-set edge below the floor (that opens a brief override path, against item 3); (iii) set U_LA from the charge permit (a level shift, which would exceed the 170-part cap). Against automatic recovery: a cell that has been held below its 2.20 V rating for days may need inspection before it is charged again [U: HSH1840 over-discharge guidance not in the datasheet extract]. The ruling's "recover after any outage" is met only down to ≈ 2.08 V.
+>
+> Informational ✗ rows are unchanged in kind: IOUT_OCP 1.1 A fault (86 K), two-diode override failure, B-OC1 prediction, and the "(c) only" row.
 
 > **Round 10f full model (2026-12-15, Pacific): STOP on one item.** `hardware/power/store_r10f.py` → `store_r10f.out.md` (full 41×31 grids, builder.mi Docker `python:3.12-slim`, `elec-store-*`, `--rm`; none remain). Calculation only: not measured, nothing built, ordered or energized.
 >
