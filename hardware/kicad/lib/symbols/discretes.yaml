@@ -47,7 +47,7 @@
     Datasheet: https://datasheet.lcsc.com/datasheet/pdf/b254ca0d6b937f67538b5270eb35d07d.pdf?productCode=C3720612
     DS_Rev: "Bourns SMBJ series REV 09/20, accessed 2026-12-14 PT (via LCSC)"
     LCSC: C3720612
-    Height_mm: "2.47"
+    Height_mm: "2.44"  # Bourns SMBJ p3 dimension G max
     Ratings: "VRWM 45 V; 600 W peak pulse (series, p1); bidirectional (CA)"
 - name: SMBJ48CA
   template: d_tvs_bi
@@ -62,7 +62,7 @@
     Datasheet: https://datasheet.lcsc.com/datasheet/pdf/4ab84a227fae39f9eac85241b8264ead.pdf?productCode=C151264
     DS_Rev: "Littelfuse SMBJ series JC.07/04/25 v4, accessed 2026-12-14 PT (via LCSC)"
     LCSC: C151264
-    Height_mm: "2.47"
+    Height_mm: "2.61"  # Littelfuse SMBJ p5 dimension D max (body length B 4.75 max)
     Ratings: "VRWM 48 V; 600 W peak pulse 10/1000 us (series, p1); bidirectional (CA)"
 - name: SMAJ48CA
   template: d_tvs_bi

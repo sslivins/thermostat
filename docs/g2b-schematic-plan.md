@@ -2194,6 +2194,8 @@ single fault. Until then the bound is 15.01 / 15.89 VA.
 | **Stub C injection**, RS-1…RS-12 | **R_S / H-RS owner** | requirements §3.3 | schematic freeze (§4.6) |
 | H-STORE-ISET [6b] | Stefan / electronics | R_ISET 1.74 k in the stub BOM | before production |
 | O16, O17, O19, O21, O22 | various | conservative footprints and keepouts; flagged [U] | maker data |
+| **FAB-TOL** mask and land tolerances (rev-schematic, 88d0620) | electronics + Stefan (fab choice) | land/mask/paste per maker drawing, or the project default where the maker gives none (`mask_note`); README "Fabrication-readiness hold" | confirmed with the chosen fab/assembler (mask registration, minimum mask web, paste rules) before fabrication readiness; not a library gate |
+| **SRC-RISK** zero/low-stock frozen parts | lead → block owners | `sourcing_risk` table (#10 7725207014) | before fabrication readiness |
 
 ---
 

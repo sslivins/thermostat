@@ -2,6 +2,12 @@ schema: 1
 symbols:
   FX_R: {source: fixture, licence: fixture, checked_by: fixture}
   FX_D: {source: fixture, licence: fixture, checked_by: fixture}
+  FX_DA:
+    source: fixture
+    licence: fixture
+    checked_by: fixture
+    critical: true
+    pin_table: [["1", A1, passive], ["2", A2, passive], ["3", K, passive]]
   FX_Q:
     source: fixture
     licence: fixture

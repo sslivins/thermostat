@@ -224,6 +224,16 @@ A keyword search is read **to the end**: `jlc_fetch.py` pages through
 error, never a short list, when a full first page has no total, the page cap is
 reached, a later page is empty, or fewer distinct rows than the total arrive
 (fixtures F2-F2-5). Page 1 alone once hid the Bourns SMBJ45CA row (89 hits).
+Every page must carry the same total as page 1. The live result can grow while
+it is being paged (seen: 26 -> 51 hits, the exact row on page 3), which shifts
+the page boundaries, so a changed total restarts the whole read; after 3
+attempts it is an error. A later page without a total, with a bad envelope, a
+non-list list, a row without componentCode, or a row count other than the
+total implies, is an error (fixtures F3-F3-7). The endpoint has no exact-MPN
+mode: searchType, componentModelEn and matchType were probed on
+2026-12-14 PT and returned the unchanged keyword result (SMBJ45CA, 89 hits);
+componentBrandList does filter, but by JLC's own brand strings, so it is not
+used as the primary query.
 Authorised-distributor stock (Digi-Key, Mouser) was not retrievable on
 2026-12-14 PT (HTTP 403 / captcha, no API key); the column says so (Q-M2-1).
 
@@ -238,3 +248,21 @@ pin 2) so every pad maps to a pin. Their pin order differs between makers,
 so each is `critical` with a datasheet `pin_table`. Discrete makers print one
 land outline and no solder-mask definition: those records use the project
 default mask (nsmd 0.05 mm) and say so in `mask_note`.
+
+The diode glyph is derived from the verified pin roles, not a separate flag:
+in a darray the common pin is named K or A and every arm takes the
+opposite role (A1/A2 or K1/K2). common_is is only a cross-check, and
+symgen refuses a contradiction (SYMGEN_REJECT, fixtures N57-N57-3).
+lib_check POLARITY reads the native drawing, so it still holds after the
+freeze: for a glyph whose triangles all point the same way, every K* pin must
+attach beyond the tip and every A* pin behind the base (fixtures N57-4 and
+N57-5 reverse a glyph natively). Bidirectional TVS glyphs and transistor arrows
+(no A/K pin names) are not checked.
+
+**Fabrication-readiness hold (mask and land tolerances).** The land, mask and
+paste geometry follows each maker's drawing, or the project default where the
+maker gives none (mask_note). Before fabrication readiness, confirm with the
+chosen fab and assembler that their solder-mask registration and minimum mask
+web, their paste-aperture rules and their fab tolerances suit these
+footprints, in particular the fine-pitch and exposed-pad TI packages (DSE, DNH,
+DDA, DRC, DSS, DBT). This is not a library gate and is not checked by CI.

@@ -6071,7 +6071,7 @@
 				)
 			)
 		)
-		(property "Height_mm" "2.47"
+		(property "Height_mm" "2.44"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6352,7 +6352,7 @@
 				)
 			)
 		)
-		(property "Height_mm" "2.47"
+		(property "Height_mm" "2.61"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)

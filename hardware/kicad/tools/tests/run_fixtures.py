@@ -982,6 +982,64 @@ def n53_2(lib: pathlib.Path):
     return {"symgen": True}
 
 
+@fixture("N57", "SYMGEN_REJECT", kind="lib")
+def n57(lib: pathlib.Path):
+    """darray: only common_is flipped (K -> A), pins unchanged: symgen
+    refuses the contradiction instead of drawing a reversed glyph"""
+    sub_text(lib / "symbols" / "fx.yaml", "  common_is: K\n", "  common_is: A\n")
+    return {"symgen": True}
+
+
+@fixture("N57-2", "SYMGEN_REJECT", kind="lib")
+def n57_2(lib: pathlib.Path):
+    """darray: arms named with the same role as the common pin (K1/K2 on a K common)"""
+    sub_text(lib / "symbols" / "fx.yaml", "  arms: [[1, A1], [2, A2]]", "  arms: [[1, K1], [2, K2]]")
+    return {"symgen": True}
+
+
+@fixture("N57-3", "SYMGEN_REJECT", kind="lib")
+def n57_3(lib: pathlib.Path):
+    """darray: common_is removed and the common pin given a non-role name"""
+    y = lib / "symbols" / "fx.yaml"
+    sub_text(y, "  common_is: K\n", "")
+    sub_text(y, "  common: [3, K]", "  common: [3, COM]")
+    return {"symgen": True}
+
+
+def _mirror_triangles(lib, symname):
+    """native edit (as in the GUI after freeze): rotate every closed
+    triangle of symname 180 deg about its own centre, reversing the glyph"""
+    from kisexp import dumps, find, find_all, parse
+    p = lib / "thermostat.kicad_sym"
+    tree = parse(p.read_text())
+    sym = next(s for s in find_all(tree, "symbol") if str(s[1]) == symname)
+    hit = 0
+    for u in find_all(sym, "symbol"):
+        for pl in find_all(u, "polyline"):
+            xys = find_all(find(pl, "pts") or [], "xy")
+            if len(xys) == 4 and xys[0][1:] == xys[3][1:]:
+                for k in (1, 2):
+                    vs = [float(x[k]) for x in xys]
+                    c = (min(vs) + max(vs)) / 2
+                    for x in xys:
+                        x[k] = f"{2 * c - float(x[k]):.4f}"
+                hit += 1
+    assert hit, f"{symname}: no triangle to mirror"
+    p.write_text(dumps(tree) + "\n")
+
+
+@fixture("N57-4", "POLARITY", kind="lib")
+def n57_4(lib: pathlib.Path):
+    """darray glyph reversed natively (pins and pin table untouched)"""
+    _mirror_triangles(lib, "FX_DA")
+
+
+@fixture("N57-5", "POLARITY", kind="lib")
+def n57_5(lib: pathlib.Path):
+    """two-pin diode glyph reversed natively; CONVENTION (pins only) cannot see it"""
+    _mirror_triangles(lib, "FX_D")
+
+
 @fixture("L2", None, kind="lib", desc="strictyaml keeps ON/off/yes/No/y as strings; safe_load would not")
 def l2(lib: pathlib.Path):
     sys.path.insert(0, str(TOOLS))
@@ -1007,13 +1065,13 @@ def n31(lib: pathlib.Path):
              '[["1", S, passive], ["2", G, input]')
 
 
-@fixture("N32", "CONVENTION", kind="lib")
+@fixture("N32", "CONVENTION", allowed=("POLARITY",), kind="lib")
 def n32(lib: pathlib.Path):
     """diode symbol with K/A swapped (pin 1 = A): breaks pad 1 = cathode"""
     sym = lib / "thermostat.kicad_sym"
     t = sym.read_text()
     i = t.index('(symbol "FX_D"')
-    j = t.index('(symbol "FX_Q"')
+    j = t.index('(symbol "FX_DA"')
     blk = t[i:j].replace('(name "K"', '(name "@@"').replace('(name "A"', '(name "K"') \
         .replace('(name "@@"', '(name "A"')
     if blk == t[i:j]:
@@ -1207,7 +1265,7 @@ def n56_4(lib):
 @fixture("N56-5", "PIN_TABLE", kind="lib", reason="not in the library")
 def n56_5(lib):
     """critical.yaml lists a symbol that is not drawn (and not pending)"""
-    sub_text(lib / "critical.yaml", "critical: [FX_Q]", "critical: [FX_Q, FX_ABSENT]")
+    sub_text(lib / "critical.yaml", "critical: [FX_Q, FX_DA]", "critical: [FX_Q, FX_DA, FX_ABSENT]")
 
 
 @fixture("N56-6", "PIN_TABLE", kind="lib", reason="frozen library")
@@ -1289,9 +1347,44 @@ def _pager(*pages, total=26):
     return op
 
 
+def _moving(n_moves):
+    """a live search that grows from 26 to 51 hits after page 1 of the
+    first n_moves reads; each read that sees the move restarts.  Once
+    stable, the exact row is on page 3 of 51."""
+    st = {"reads": 0}
+
+    def op(req, timeout=None):
+        n = json.loads(req.data)["currentPage"]
+        if n == 1:
+            st["reads"] += 1
+        moving = st["reads"] <= n_moves
+        if moving:
+            tot = 26 if n == 1 else 51
+            rows = [_other(i) for i in range(25)] if n == 1 else [_other(25 + i) for i in range(25)]
+        else:
+            tot = 51
+            rows = ([_other(i) for i in range(25)] if n == 1 else
+                    [_other(25 + i) for i in range(25)] if n == 2 else [_ROW])
+        return _Resp(200, {"code": 200, "success": True,
+                           "data": {"componentPageInfo": {"list": rows, "total": tot}}})
+    return op
+
+
+def _raw_page2(body):
+    """page 1 valid (25 rows, total 26); page 2 returns body verbatim"""
+    def op(req, timeout=None):
+        if json.loads(req.data)["currentPage"] == 1:
+            return _Resp(200, {"code": 200, "success": True,
+                               "data": {"componentPageInfo": {"list": [_other(i) for i in range(25)], "total": 26}}})
+        return _Resp(200, body)
+    return op
+
+
 def _fetch_expect(op, want):
     """want: 'error' | 'empty' | 'rows'"""
-    got = _jlc().fetch_one("FX123", op)
+    m = _jlc()
+    m.PAGE_WAIT = m.RETRY_WAIT = 0  # fixtures do not sleep
+    got = m.fetch_one("FX123", op)
     kind = ("error" if isinstance(got, dict) and set(got) == {"error"} and got["error"]
             else "empty" if got == [] else "rows" if isinstance(got, list) and got else f"other {got!r}")
     return [] if kind == want else [{"code": "FETCH_CLASS", "msg": f"expected {want}, got {kind}: {got!r}"}]
@@ -1323,6 +1416,14 @@ FETCH_CASES = [
     ("F2-3", "total beyond the page cap", _pager([_other(i) for i in range(25)], total=25 * 41), "error"),
     ("F2-4", "page 2 empty although total says 26", _pager([_other(i) for i in range(25)], []), "error"),
     ("F2-5", "page 2 repeats page 1 (shifted search)", _pager([_other(i) for i in range(25)], [_other(0)]), "error"),
+    # the live result moves while paging (reviewer: 26 -> 51, MPN on page 3)
+    ("F3", "total 26 -> 51 on page 2; the restart reads 51 stably, row on page 3", _moving(1), "rows"),
+    ("F3-2", "total changes on every attempt", _moving(99), "error"),
+    ("F3-3", "page 2 has no total", _raw_page2({"code": 200, "success": True, "data": {"componentPageInfo": {"list": [_ROW]}}}), "error"),
+    ("F3-4", "page 2 is an HTML body", _raw_page2(b"<html>busy</html>"), "error"),
+    ("F3-5", "page 2 list is a string", _raw_page2({"code": 200, "success": True, "data": {"componentPageInfo": {"list": "x", "total": 26}}}), "error"),
+    ("F3-6", "page 2 row without componentCode", _raw_page2({"code": 200, "success": True, "data": {"componentPageInfo": {"list": [{"componentModelEn": "FX123"}], "total": 26}}}), "error"),
+    ("F3-7", "page 2 envelope code 500", _raw_page2({"code": 500, "message": "err", "data": None}), "error"),
 ]
 for _fid, _d, _op, _want in FETCH_CASES:
     def _mk(op=_op, want=_want):

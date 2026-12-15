@@ -21,6 +21,7 @@ YAML keys per symbol:
 from __future__ import annotations
 
 import pathlib
+import re
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
@@ -240,16 +241,29 @@ def build_symbol(d):
     elif tpl == "darray":
         # discrete diodes in a 3-lead package (SOT-23): one diode per arm,
         # arms on the left joined at the common pin on the right.  Keys:
-        # kind d|schottky|zener, common_is K|A, common [num, name],
-        # arms [[num, name], ...] (1 or 2), nc [[num, name], ...] (hidden
-        # no_connect pins for unused leads, so every pad maps to a pin).
+        # kind d|schottky|zener, common [num, name], arms [[num, name], ...]
+        # (1 or 2), nc [[num, name], ...] (hidden no_connect pins for unused
+        # leads, so every pad maps to a pin).  The glyph polarity is derived
+        # from the verified pin roles: the common pin is named K or A, every
+        # arm the opposite role (A1, A2 / K1, K2).  common_is, if given, is a
+        # cross-check only: a contradiction is refused, never drawn.
         kind = d.get("kind", "d")
-        cis = d.get("common_is")
         arms = d.get("arms") or []
-        if kind not in ("d", "schottky", "zener") or cis not in ("K", "A") or not 1 <= len(arms) <= 2:
-            raise ValueError(f"{name}: darray needs kind d|schottky|zener, common_is K|A, 1-2 arms")
-        ys = [0.0] if len(arms) == 1 else [2.54, -2.54]
+        if kind not in ("d", "schottky", "zener") or not 1 <= len(arms) <= 2:
+            raise ValueError(f"{name}: darray needs kind d|schottky|zener and 1-2 arms")
         cn, cname = d["common"]
+        role = lambda nm: (re.match(r"^([AK])\d*$", str(nm)) or [None, None])[1]  # noqa: E731
+        cis = role(cname)
+        if cis is None:
+            raise ValueError(f"{name}: darray common pin name {cname!r} is not a diode role (K or A)")
+        bad = [a for a in arms if role(a[1]) != ("A" if cis == "K" else "K")]
+        if bad:
+            raise ValueError(f"{name}: darray common pin {cname} ({cis}) needs arms of the opposite "
+                             f"role; got {bad}")
+        if "common_is" in d and d["common_is"] != cis:
+            raise ValueError(f"{name}: common_is {d['common_is']!r} contradicts the common pin "
+                             f"name {cname!r} (role {cis}); polarity comes from the pin roles")
+        ys = [0.0] if len(arms) == 1 else [2.54, -2.54]
         pins.append(pin("passive", 7.62, 0, 180, 2.54, str(cname), cn))
         body.append(poly([(5.08, 0), (2.54, 0)]))
         if len(arms) == 2:

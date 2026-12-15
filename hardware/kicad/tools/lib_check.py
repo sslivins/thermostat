@@ -21,6 +21,10 @@ Checks, per symbol in <lib_dir>/thermostat.kicad_sym:
                    A two-pin R/C/L/D/FB-reference part drawn without such a
                    template is also a CONVENTION finding.
                    The stock library must be present (fail-closed).
+  * POLARITY       a diode glyph (triangles all one way) agrees with the pin
+                   roles: K/K1.. pins attach beyond the triangle tip, A/A1..
+                   pins behind its base.  Read from the native drawing, so
+                   it holds after the generator is retired.
   * MODEL_PATH     every footprint model path is ${KIPRJMOD}/../lib/3d/...,
                    never ${KICAD*_3DMODEL_DIR} or absolute, and it resolves
                    from every project directory given
@@ -374,7 +378,55 @@ def land_pattern(fname, fp, ent, require, add, docs=None, frozen=False):
         add("LANDPATTERN", f"{fname}: keep-out zone {z['name']!r} on {z['layers']} not declared in {ref}")
 
 PIN_NAME_BAD = re.compile(r"^(?:True|False|None|[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)$")
+ROLE = re.compile(r"^([AK])\d*$")
 
+
+def _triangles(sym):
+    """closed axis-aligned triangles in the drawing: [(axis, base, tip)],
+    axis 0 = points along x, 1 = along y; base/tip are coordinates on it"""
+    out = []
+    for u in find_all(sym, "symbol"):
+        for pl in find_all(u, "polyline"):
+            pts = [(float(p[1]), float(p[2])) for p in find_all(find(pl, "pts") or [], "xy")]
+            if len(pts) != 4 or not _close(pts[0], pts[3]):
+                continue
+            a, b, c = pts[:3]
+            for (p, q), tip in (((a, b), c), ((b, c), a), ((a, c), b)):
+                for ax in (0, 1):
+                    o = 1 - ax
+                    if (_close([p[ax]], [q[ax]]) and not _close([p[ax]], [tip[ax]])
+                            and min(p[o], q[o]) < tip[o] < max(p[o], q[o])):
+                        out.append((ax, p[ax], tip[ax]))
+    return out
+
+
+def glyph_polarity(sym):
+    """POLARITY (native, survives the generator's retirement): a diode
+    glyph's triangle points at the cathode.  For a symbol whose triangles
+    all point the same way and whose pins carry diode role names (K, K1,
+    A, A2 ...), every K pin must attach beyond the tip and every A pin
+    behind the base.  Bidirectional glyphs (both directions) are skipped."""
+    tris = _triangles(sym)
+    dirs = {(ax, (t > b) - (t < b)) for ax, b, t in tris}
+    if len(dirs) != 1:
+        return []
+    ax, d = dirs.pop()
+    tip = max(t * d for _a, _b, t in tris)
+    base = min(b * d for _a, b, _t in tris)
+    msgs = []
+    for u in find_all(sym, "symbol"):
+        for p in find_all(u, "pin"):
+            nm = str(find(p, "name")[1])
+            m = ROLE.match(nm)
+            if not m or str(p[1]) == "no_connect":
+                continue
+            x = float(find(p, "at")[1 + ax]) * d
+            side = "K" if x > tip else "A" if x < base else "?"
+            if side != m.group(1):
+                msgs.append(f"pin {find(p, 'number')[1]} {nm} is drawn on the "
+                            f"{'cathode (tip)' if side == 'K' else 'anode (base)' if side == 'A' else 'body'} "
+                            "side of the diode glyph")
+    return msgs
 
 def load_docs(lib, add):
     p = lib / "datasheets.yaml"
@@ -452,6 +504,9 @@ def check(lib: pathlib.Path, projects, require_fields, require_lp=False, frozen=
                 if PIN_NAME_BAD.match(nm):
                     add("PIN_NAME", f"{name} pin {num}: name {nm!r} is a bool/number literal "
                         "(YAML coercion?); quote it in the symbol source")
+        # diode glyph direction vs the verified pin roles (darray, two-pin)
+        for msg in glyph_polarity(sym):
+            add("POLARITY", f"{name}: {msg}")
         # stock pin convention for two-pin templates
         if tpl in TWO_PIN and TWO_PIN[tpl][0]:
             stock_name = TWO_PIN[tpl][0]

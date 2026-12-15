@@ -38,6 +38,30 @@
     Alternates: none
     Hand_Class: H1
     State: verified
+- name: FX_DA
+  template: darray
+  kind: schottky
+  common_is: K
+  common: [3, K]
+  arms: [[1, A1], [2, A2]]
+  ref: D
+  value: FXDA
+  footprint: thermostat:FX_SOT23
+  fields:
+    Manufacturer: Fixture
+    MPN: FX-DA-SOT23
+    Datasheet: https://example.invalid/fx
+    DS_Rev: "fixture"
+    LCSC: "n/a"
+    na_reason: fixture part
+    JLC_Class: basic
+    Height_mm: "0.4"
+    Side: top
+    Mount: SMT
+    Ratings: "30 V 0.2 A"
+    Alternates: none
+    Hand_Class: H1
+    State: verified
 - name: FX_Q
   template: ic
   ref: Q

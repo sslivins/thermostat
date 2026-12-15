@@ -626,9 +626,15 @@ footprints:
     licence: project
     checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; checked against Bourns SMBJ p3 (gap <= 2.69, pad h >= 2.10, w >= 1.27) and Littelfuse SMBJ p5 (I >= 2.26, J/L >= 2.16, K <= 2.74)"
     generator: fpgen
-    descr: "SMB (DO-214AA), pad 1 = cathode (band), 2.47 mm max height"
-    envelope: [4.60, 3.95]
-    envelope_note: "body 4.57 max x 3.95 max (onsemi 403A-03 D/E)"
+    descr: "SMB (DO-214AA), pad 1 = cathode (band), 2.61 mm max height (worst of the makers using it)"
+    envelope: [4.75, 3.95]
+    envelope_note: >-
+      body worst case of every part on this footprint: length 4.75 max
+      (Littelfuse SMBJ p5 B; onsemi 403A-03 4.57, Bourns SMBJ p3 A 4.57),
+      width 3.95 max (onsemi E; Littelfuse C 3.94, Bourns B 3.94).  Height
+      per part in its symbol Height_mm: Littelfuse 2.61 (p5 D), onsemi 2.47,
+      Bourns 2.44 (p3 G).  Lead tip-to-tip 5.59 max (all three) lies inside
+      the 6.58 pad span.
     land_pattern:
       drawing: "98ASB42669B"
       rev: "case 403A-03 issue J"
