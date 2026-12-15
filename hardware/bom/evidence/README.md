@@ -36,3 +36,12 @@ or Nexperia 74LVC1G17GV).
 availability and a price level. Under Stefan's rule each part is bought
 from the maker or an authorized distributor; the CSV column
 `purchase_path` says which applies and marks the ones not yet confirmed.
+
+**H-VA-FAULT rev 11a (2026-12-14 PST).** `jlc-r11a.json` (MPN list
+`jlc-r11a.mpns.txt`, fetched 2026-12-15 04:51 UTC) and `jlc-r11a2.json`
+(`jlc-r11a2.mpns.txt`, 04:52 UTC), from `tools/jlc_fetch.py` on builder.mi:
+2N7002, MMBT3906, BAT54, BAV70, BZX84C5V1, SN74LVC74A, SN74LVC2G08,
+74LVC2G14 (Nexperia; the SN74LVC2G14 hit is TECH PUBLIC and is not used),
+SN74LVC1G08 / 1G14 / 1G17 / 1G74, TPS3808G01 (TI stock 0 at LCSC: sourcing
+risk), SUD50P06-15, GRM3195C2A683JA01D and the 22 ohm 2512 resistor options
+(UNI-ROYAL 25121WF220JT4E chosen). Reference prices only.

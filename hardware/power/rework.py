@@ -188,6 +188,11 @@ def section1(pool):
         print(f"| {nm}: {lab} | " + " | ".join(f"{per[v]:.3f}" for v, _ in SUP) + f" | **{wt:.3f}** | {we:.3f} | {lim} | {(lim - wt) * 1e3:+.0f} mVA | {'yes' if wt <= lim else '**NO**'} |", flush=True)
     vmin175 = min(r[10] for r in rows if r[2] == 17.5 and r[0] in ("B10", "BRX"))
     print(f"\nLowest bus in B10/BRX at 17.5 VAC (4.0 ohm, fuse 0): {vmin175:.2f} V (P1(g) uses the fuse at its bound, section 4).\n")
+    print("**Scenario G is superseded (H-VA-FAULT plan rev 9 onwards).** G is the pre-CR-3 single fault with the display "
+          "branch held at I_OS max indefinitely (no over-current trip). Since rev 9 the branch has the hardware averaged trip "
+          "(U118 / U119 / U124) with a guaranteed minimum off-time (U152), so the 5.1 VA single-fault limit is shown by the "
+          "trip / retry duty-cycle analysis (va_rev10.py section B, va_rev11.py / va_rev11a.py), not by this row. The "
+          "**NO** above is the untripped reference, kept for traceability; it is not a contract result.\n")
 
     print("### 1b. AC return after a dropout (bulk recharge; branch off until firmware re-enables)\n")
     print("Steady at the cap, source to 0 V for t_out, load REST_MAX after AC_FAIL. Window VA is the maximum over windows "

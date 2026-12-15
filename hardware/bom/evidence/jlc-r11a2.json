@@ -1,0 +1,174 @@
+{
+ "fetched_utc": "2026-12-15T04:52:56Z",
+ "parts": {
+  "25121WF220JT4E": [
+   {
+    "lcsc": "C118189",
+    "library": "expand",
+    "manufacturer": "UNI-ROYAL(Uniroyal Elec)",
+    "p10": 0.0328,
+    "p100": 0.0263,
+    "stock": 47206,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_uni-royal-uniroyal-elec-25121wf220jt4e_C118189.html"
+   }
+  ],
+  "25121WF220KT4E": [
+   {
+    "lcsc": "C620867",
+    "library": "expand",
+    "manufacturer": "UNI-ROYAL(Uniroyal Elec)",
+    "p10": 0.0734,
+    "p100": 0.061,
+    "stock": 936,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_uni-royal-uniroyal-elec-25121wf220kt4e_C620867.html"
+   }
+  ],
+  "25121WJ0220T4E": [
+   {
+    "lcsc": "C27258",
+    "library": "expand",
+    "manufacturer": "UNI-ROYAL(Uniroyal Elec)",
+    "p10": 0.0287,
+    "p100": 0.0287,
+    "stock": 490,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_uni-royal-uniroyal-elec-25121wj0220t4e_C27258.html"
+   }
+  ],
+  "74LVC2G14GW,125": [
+   {
+    "lcsc": "C6085",
+    "library": "expand",
+    "manufacturer": "Nexperia",
+    "p10": 0.1241,
+    "p100": 0.0976,
+    "stock": 23404,
+    "url": "https://www.lcsc.com/product-detail/inverters_nexperia-74lvc2g14gw-125_C6085.html"
+   }
+  ],
+  "AC2512FK-0722RL": [
+   {
+    "lcsc": "C144431",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0589,
+    "p100": 0.049,
+    "stock": 14,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-ac2512fk-0722rl_C144431.html"
+   }
+  ],
+  "CRCW251222R0FKEG": [
+   {
+    "lcsc": "C2077129",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 0.3651,
+    "p100": 0.2929,
+    "stock": 4,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_vishay-intertech-crcw251222r0fkeg_C2077129.html"
+   }
+  ],
+  "CRCW251222R0JNEG": [
+   {
+    "lcsc": "C4080298",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 0.062,
+    "p100": 0.062,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_vishay-intertech-crcw251222r0jneg_C4080298.html"
+   }
+  ],
+  "RC2512FK-0720RL": [
+   {
+    "lcsc": "C309605",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0759,
+    "p100": 0.0636,
+    "stock": 3747,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rc2512fk-0720rl_C309605.html"
+   }
+  ],
+  "RC2512JK-0722RL": [
+   {
+    "lcsc": "C137007",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0658,
+    "p100": 0.0542,
+    "stock": 1191,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rc2512jk-0722rl_C137007.html"
+   }
+  ],
+  "SN74LVC1G14DBVR": [
+   {
+    "lcsc": "C7835",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.0561,
+    "p100": 0.0441,
+    "stock": 35083,
+    "url": "https://www.lcsc.com/product-detail/inverters_texas-instruments-sn74lvc1g14dbvr_C7835.html"
+   },
+   {
+    "lcsc": "C434069",
+    "library": "expand",
+    "manufacturer": "UMW(Youtai Semiconductor Co., Ltd.)",
+    "p10": 0.0452,
+    "p100": 0.0359,
+    "stock": 110496,
+    "url": "https://www.lcsc.com/product-detail/inverters_umw-youtai-semiconductor-co-ltd-sn74lvc1g14dbvr_C434069.html"
+   },
+   {
+    "lcsc": "C5250998",
+    "library": "expand",
+    "manufacturer": "TWGMC",
+    "p10": 0.0517,
+    "p100": 0.0418,
+    "stock": 1482,
+    "url": "https://www.lcsc.com/product-detail/inverters_twgmc-sn74lvc1g14dbvr_C5250998.html"
+   },
+   {
+    "lcsc": "C19829661",
+    "library": "expand",
+    "manufacturer": "TECH PUBLIC",
+    "p10": 0.0496,
+    "p100": 0.0395,
+    "stock": 2758,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_tech-public-sn74lvc1g14dbvr_C19829661.html"
+   },
+   {
+    "lcsc": "C3272808",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.0622,
+    "p100": 0.0508,
+    "stock": 0,
+    "url": null
+   }
+  ],
+  "SR2512JK-0722RL": [
+   {
+    "lcsc": "C876873",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0887,
+    "p100": 0.0887,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-sr2512jk-0722rl_C876873.html"
+   }
+  ],
+  "WR25X220JTL": [
+   {
+    "lcsc": "C171321",
+    "library": "expand",
+    "manufacturer": "Walsin Tech Corp",
+    "p10": 0.0296,
+    "p100": 0.0296,
+    "stock": 37,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_walsin-tech-corp-wr25x220jtl_C171321.html"
+   }
+  ]
+ },
+ "source": "jlcpcb parts library (LCSC prices, USD)"
+}
