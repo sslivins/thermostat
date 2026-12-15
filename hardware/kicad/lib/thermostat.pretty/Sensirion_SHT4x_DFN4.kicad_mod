@@ -95,7 +95,7 @@
 	(zone
 		(net 0)
 		(net_name "")
-		(layers "F.Cu")
+		(layers "*.Cu")
 		(name "SHT4x no copper under the sensor (5.3)")
 		(hatch full 0.5)
 		(connect_pads

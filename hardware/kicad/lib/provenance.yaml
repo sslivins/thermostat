@@ -1448,9 +1448,15 @@ footprints:
         transparent top view; KiCad y down).  The central die pad is not
         soldered (5.3: Sensirion recommends against it; the heater can
         raise the sensor temperature) and "there shall be no copper under
-        the sensor other than at the pin pads": no die-pad land, and an
-        F.Cu keep-out over the package body (max 1.6 x 1.6) with the
-        pads allowed.
+        the sensor other than at the pin pads": no die-pad land, and a
+        keep-out over the package body (max 1.6 x 1.6) on every copper
+        layer (lead ruling on the 738580e review: the conservative
+        reading, no layer exception): no tracks, vias or pour.  Pads stay
+        "allowed" because KiCad DRC counts this footprint's own four pin
+        lands against its own rule area (tried pads not_allowed: the bare
+        footprint trips items_not_allowed); foreign pads under the body
+        are already excluded by the courtyard.  lp_plot checks the area
+        with KiCad DRC on F.Cu, In1.Cu, In2.Cu and B.Cu.
       pads:
         - {num: 1, at: [-0.7, -0.4], size: [0.5, 0.3]}
         - {num: 2, at: [-0.7, 0.4], size: [0.5, 0.3]}
@@ -1458,6 +1464,6 @@ footprints:
         - {num: 4, at: [0.7, -0.4], size: [0.5, 0.3]}
       keepouts:
         - name: "SHT4x no copper under the sensor (5.3)"
-          layers: ["F.Cu"]
+          layers: ["*.Cu"]
           rules: {tracks: not_allowed, vias: not_allowed, pads: allowed, copperpour: not_allowed, footprints: allowed}
           polygon: [[-0.8, -0.8], [0.8, -0.8], [0.8, 0.8], [-0.8, 0.8]]

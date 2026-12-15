@@ -141,6 +141,81 @@ def board_text(fp_text):
     return dumps(["kicad_pcb"] + head + [fp]) + "\n"
 
 
+CU4 = ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"]
+
+
+def _drc_not_allowed(brd, rpt):
+    """kicad-cli DRC of brd -> the items_not_allowed violations (list), or
+    a str error"""
+    r = subprocess.run(["kicad-cli", "pcb", "drc", "--format", "json", "--severity-all", "--units", "mm",
+                        "--output", str(rpt), str(brd)], capture_output=True, text=True)
+    if not rpt.exists():
+        return f"kicad-cli pcb drc rc {r.returncode}: {(r.stderr or r.stdout)[-300:]}"
+    try:
+        data = json.loads(rpt.read_text())
+    except ValueError as e:
+        return f"DRC report unreadable: {e}"
+    vs = list(data.get("violations") or [])
+    return [v for v in vs if v.get("type") == "items_not_allowed"]
+
+
+def keepout_drc(name, mod, lp, td, add):
+    """738580e review 3: each keep-out rule area is enforced by KiCad's own
+    DRC on the four-layer board, layer by layer.  The footprint is placed
+    with KiCad's native loader (pcbnew.FootprintLoad from the library, at
+    ORIGIN), so the rule area lands where KiCad puts it.  The footprint
+    alone must trip nothing (its own pin lands are the only copper the area
+    allows); then one board per copper layer carries a 0.2 mm no-net track
+    across the area's centroid: DRC must report items_not_allowed exactly
+    on the layers the record lists (*.Cu = all four) when the record
+    forbids tracks.  -> {area/layer: flagged} for the report."""
+    kos = fpgen.keepouts(lp)
+    if not kos:
+        return None
+    shell = td / f"{name}-shell.kicad_pcb"
+    shell.write_text(board_text(mod.read_text()))
+    b0 = td / f"{name}-ko.kicad_pcb"
+    # pcbnew's SWIG wrappers misbehave on a second LoadBoard in one process,
+    # so the native placement runs in a child interpreter per footprint.
+    r = subprocess.run([sys.executable, __file__, "--place", str(shell), str(mod.parent), name,
+                        str(b0)], capture_output=True, text=True)
+    if r.returncode != 0 or not b0.exists():
+        add(f"{name}: keep-out DRC: native placement failed: {(r.stderr or r.stdout).strip()[-300:]}")
+        return None
+    base = b0.read_text().rstrip()  # KiCad's own placement; probes are appended as board tracks
+    v = _drc_not_allowed(b0, td / f"{name}-ko.json")
+    if isinstance(v, str):
+        add(f"{name}: keep-out DRC: {v}")
+        return None
+    if v:
+        add(f"{name}: keep-out DRC: the footprint alone trips items_not_allowed "
+            f"({'; '.join(str(x.get('description')) for x in v)[:200]})")
+    res = {}
+    for k, ko in enumerate(kos):
+        want_layers = set(CU4) if "*.Cu" in ko["layers"] else set(ko["layers"])
+        cx = sum(p[0] for p in ko["polygon"]) / len(ko["polygon"])
+        cy = sum(p[1] for p in ko["polygon"]) / len(ko["polygon"])
+        x, y = ORIGIN[0] + cx, ORIGIN[1] + cy
+        for li, lay in enumerate(CU4):
+            seg = (f'\t(segment\n\t\t(start {x - 0.1:.4f} {y:.4f})\n\t\t(end {x + 0.1:.4f} {y:.4f})\n'
+                   f'\t\t(width 0.1)\n\t\t(layer "{lay}")\n\t\t(net 0)\n'
+                   f'\t\t(uuid "00000000-0000-4000-8000-{k:06d}{li:06d}")\n\t)\n')
+            brd = td / f"{name}-ko{k}-{lay.replace('.', '_')}.kicad_pcb"
+            brd.write_text(base[:-1] + seg + ")\n")
+            v = _drc_not_allowed(brd, brd.with_suffix(".json"))
+            if isinstance(v, str):
+                add(f"{name}: keep-out DRC {lay}: {v}")
+                continue
+            flagged = bool(v)
+            want = lay in want_layers and ko["rules"]["tracks"] == "not_allowed"
+            res[f"{ko['name']}/{lay}"] = flagged
+            if flagged != want:
+                add(f"{name}: keep-out '{ko['name']}' {lay}: a track across it is "
+                    f"{'flagged' if flagged else 'NOT flagged'} by DRC, expected "
+                    f"{'flagged' if want else 'allowed'} (record layers {ko['layers']}, tracks "
+                    f"{ko['rules']['tracks']})")
+    return res
+
 _NUM = re.compile(r"X(-?\d+)|Y(-?\d+)")
 
 
@@ -404,10 +479,27 @@ def run(lib, out, only=None):
                     {"flash": [], "region": [], "draw": 0, "clear": 0, "unknown": []}
             compare(name, exp, got, add)
             pos = placement(name, brd, gd, ent, add, parse(f.read_text()))
+            ko = keepout_drc(name, f, lp, td, add)
             report[name] = {k: {"flash": v["flash"], "region": v["region"], "draw": v["draw"]}
                             for k, v in got.items()}
             report[name]["pos"] = pos
+            if ko is not None:
+                report[name]["keepout_drc"] = ko
     return findings, report
+
+
+def _place(shell, libdir, name, out):
+    import pcbnew
+    mm = pcbnew.FromMM
+    b = pcbnew.LoadBoard(shell)
+    for fp in list(b.GetFootprints()):
+        b.Remove(fp)
+    fp = pcbnew.FootprintLoad(libdir, name)
+    if fp is None:
+        sys.exit(f"pcbnew.FootprintLoad({libdir}, {name}) failed")
+    fp.SetPosition(pcbnew.VECTOR2I(mm(ORIGIN[0]), mm(ORIGIN[1])))
+    b.Add(fp)
+    pcbnew.SaveBoard(out, b)
 
 
 def main():
@@ -428,4 +520,7 @@ def main():
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--place"]:
+        _place(*sys.argv[2:6])
+        sys.exit(0)
     main()
