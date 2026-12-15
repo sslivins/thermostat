@@ -214,7 +214,8 @@ order are checked in phase 2 (§10.3).
 
   `boundary_check.py` checks the **visible** side only: the flag set
   equals the manifest, and no `power_out` exists on any stub
-  placeholder. The hidden sources are **owner- and revision-tagged`n  declarations** in `ports.yaml` (`expected_sources`). The checker
+  placeholder. The hidden sources are **owner- and revision-tagged
+  declarations** in `ports.yaml` (`expected_sources`). The checker
   verifies the full expected set and the stub revision, not drivers it can't
   see. Drawing a stub moves its entries from declared to observed (§6.3).
 - **Analog outputs from a stub** (for example I_VBUCK and CELL_P_S) are
