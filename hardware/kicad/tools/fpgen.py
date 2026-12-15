@@ -40,7 +40,9 @@ land_pattern keys:
                                 frozen library)
       none                      no aperture because the maker forbids
                                 paste on the land (test-probe contacts);
-                                needs a paste_note citing the instruction
+                                needs paste_note: {document, page, rev,
+                                note} citing the maker's instruction
+                                (lib_check resolves document and page)
       {size: [w, h], at: [dx, dy]}           one explicit aperture
       {windows: [{size: [w, h], at: [dx, dy]}, ...]}
                                 the maker's stencil windows (pad-relative);
@@ -247,10 +249,8 @@ def expand(lp):
                 d["paste_margin"], d["hold"] = None, True
             elif paste == "none":
                 # the maker forbids paste on this land (e.g. a test-probe
-                # contact pad); the record must say where
-                if not str(lp.get("paste_note") or "").strip():
-                    raise SpecError(f"pad {num}: paste 'none' needs a paste_note citing the maker's "
-                                    "no-paste instruction")
+                # contact pad); the record must cite where, typed
+                paste_citation(lp.get("paste_note"), num)
                 d["paste_margin"] = None
             elif isinstance(paste, dict):
                 d["paste_margin"] = None
@@ -260,6 +260,25 @@ def expand(lp):
                 raise SpecError(f"pad {num}: paste {paste!r} not land|hold|none|{{size}}|{{windows}}")
             out.append(d)
     return out
+
+
+PASTE_NOTE_KEYS = ("document", "page", "rev", "note")
+
+
+def paste_citation(pn, num="?"):
+    """a typed citation of the maker's no-paste instruction:
+    {document: datasheets.yaml key, page: int >= 1, rev: text, note: text};
+    anything else (a bool, a bare string, a missing or blank field, an extra
+    key) is a SpecError.  lib_check resolves document and page."""
+    if not isinstance(pn, dict) or set(pn) != set(PASTE_NOTE_KEYS):
+        raise SpecError(f"pad {num}: paste 'none' needs paste_note {{{', '.join(PASTE_NOTE_KEYS)}}} "
+                        f"citing the maker's no-paste instruction, got {pn!r}")
+    if isinstance(pn["page"], bool) or not isinstance(pn["page"], int) or pn["page"] < 1:
+        raise SpecError(f"pad {num}: paste_note page {pn['page']!r} is not a page number")
+    for k in ("document", "rev", "note"):
+        if not isinstance(pn[k], str) or not pn[k].strip():
+            raise SpecError(f"pad {num}: paste_note {k} {pn[k]!r} is not a non-blank string")
+    return pn
 
 
 def _npth(spec):

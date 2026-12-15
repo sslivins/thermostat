@@ -284,13 +284,32 @@ DDA, DRC, DSS, DBT). This is not a library gate and is not checked by CI.
 
 ### Modules and connectors (batch 2b)
 
-Fixtures N58 to N58-9 and the P-L2 plot baseline cover the record forms below.
+Fixtures N58 to N58-15 and the P-L2 plot baseline cover the record forms below.
+
+Gates hardened in the be1286c review:
+
+- **jlc_fetch** treats a malformed envelope, a row without a code or model,
+  a page duplicate, a missing total or a short page as a query error. Only
+  the explicit zero envelope (`total: 0`) is a real empty result, and so
+  `not-listed`. Covered by fixtures F4 to F4-11; snapshot `jlc-2026-12-15c`.
+- **`paste: none`** needs `paste_note: {document, page, rev, note}`: a
+  `datasheets.yaml` document, a page within it, and a non-blank revision.
+  A bare `true` fails (N58-10 to N58-15).
+- **The Excellon parser** is a whitelist (KiCad's metric decimal header,
+  G90/G05, defined tools, full `X…Y…` hits, M30). Slots, routes, modal
+  coordinates, inch units, undefined tools and records after M30 fail
+  (fixtures D0 to D7).
+- **POLARITY** is checked per triangle. An arm pin is judged against the
+  triangle on its line, and an array's common pin against every triangle,
+  so one reversed arm fails (N57-6, plus product N57-7 AZ23C12 and N57-8
+  BAT54C). Only opposed triangles on the same pin line (bidirectional
+  TVS) are skipped.
 
 | Part | Footprint | Source | Notes |
 |---|---|---|---|
 | ESP32-S31-WROOM-1U-N16R16V | `Espressif_ESP32-S31-WROOM-1U` | Espressif S31-WROOM-1/1U datasheet v0.5 (preliminary), Table 3-2 pins, Fig 11-2 recommended land | hold **S31-PRELIM** (re-check against the release datasheet); mask and paste are the project default (Espressif gives none); EP thermal vias are hold `VIA-EP` (phase 2). Pin 63 is ANT2 (disabled by default, note 3). Not listed at LCSC (`n/a` with na_reason). |
 | A121-001-T&R | `Acconeer_A121_fcCSP50` | Acconeer A121 datasheet v1.8 Fig 9.1 (top view; Fig 3.1 is a bottom view), cross-checked with Acconeer's Altium library | 0.30 mm NSMD ball lands, 0.5 mm pitch; single source |
-| TC2030-IDC-NL | `TagConnect_TC2030-IDC-NL` | Tag-Connect TC2030-IDC-NL footprint drawing rev B | 6 pads, 3 NPTH, no paste (note 3), contact-area keep-out; hold **TC-CLR** (note 2: 0.51 mm pad-to-track clearance becomes a phase-2 board rule); DNP |
+| TC2030-IDC-NL | `TagConnect_TC2030-IDC-NL` | Tag-Connect TC2030-IDC-NL footprint drawing rev B | 6 pads, 3 NPTH, no paste (note 3), contact-area keep-out; hold **TC-CLR** (note 2: 0.51 mm pad-to-track clearance becomes a phase-2 board rule) and **TC-PLACE** (phase-2 placement: back side, DNP, mating orientation, no paste in the flipped B.Paste output, cable/alignment access); DNP |
 
 Deferred in this batch, with the reason: TS820-600B-TR (the ruled numbering
 source, ST's ECAD model, needs a login), ERJ-P08J103V (Panasonic's land-pattern

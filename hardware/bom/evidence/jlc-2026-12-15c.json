@@ -1,0 +1,2119 @@
+{
+ "fetched_utc": "2026-12-15T07:54:08Z",
+ "parts": {
+  "0031.8201": [
+   {
+    "lcsc": "C3204125",
+    "library": "expand",
+    "manufacturer": "SCHURTER",
+    "p10": 0.7386,
+    "p100": 0.5365,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/fuseholders_schurter-0031-8201_C3204125.html"
+   }
+  ],
+  "0034.3111": [
+   {
+    "lcsc": "C3157799",
+    "library": "expand",
+    "manufacturer": "SCHURTER",
+    "p10": 0.4579,
+    "p100": 0.4579,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/disposable-fuses_schurter-0034-3111_C3157799.html"
+   }
+  ],
+  "0951-0-15-20-71-14-11-0": [
+   {
+    "lcsc": "C21193364",
+    "library": "expand",
+    "manufacturer": "Mill-Max Mfg. Corp.",
+    "p10": 1.262,
+    "p100": 1.262,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/pogo-pin-spring-probe-connector_mill-max-mfg-corp-0951-0-15-20-71-14-11-0_C21193364.html"
+   }
+  ],
+  "2601-3107": [
+   {
+    "lcsc": "C20252918",
+    "library": "expand",
+    "manufacturer": "WAGO",
+    "p10": 8.2501,
+    "p100": 6.5544,
+    "stock": 25,
+    "url": "https://www.lcsc.com/product-detail/spring-clamp-system-terminal-block_wago-2601-3107_C20252918.html"
+   }
+  ],
+  "5051104091": [
+   {
+    "lcsc": "C588009",
+    "library": "expand",
+    "manufacturer": "MOLEX",
+    "p10": 0.3826,
+    "p100": 0.3193,
+    "stock": 2833,
+    "url": "https://www.lcsc.com/product-detail/ffc-fpc-flat-flexible-connector-assemblies_molex-5051104091_C588009.html"
+   }
+  ],
+  "522710679": [
+   {
+    "lcsc": "C293742",
+    "library": "expand",
+    "manufacturer": "MOLEX",
+    "p10": 0.279,
+    "p100": 0.2255,
+    "stock": 5093,
+    "url": "https://www.lcsc.com/product-detail/ffc-fpc-flat-flexible-connector-assemblies_molex-522710679_C293742.html"
+   }
+  ],
+  "74LVC1G17GV,125": [
+   {
+    "lcsc": "C6076",
+    "library": "expand",
+    "manufacturer": "Nexperia",
+    "p10": 0.1262,
+    "p100": 0.1,
+    "stock": 2791,
+    "url": "https://www.lcsc.com/product-detail/buffers-drivers-receivers-transceivers_nexperia-74lvc1g17gv-125_C6076.html"
+   }
+  ],
+  "74LVC1G17GW,125": [
+   {
+    "lcsc": "C426705",
+    "library": "expand",
+    "manufacturer": "Nexperia",
+    "p10": 0.0878,
+    "p100": 0.069,
+    "stock": 73,
+    "url": "https://www.lcsc.com/product-detail/buffers-drivers-receivers-transceivers_nexperia-74lvc1g17gw-125_C426705.html"
+   },
+   {
+    "lcsc": "C124293",
+    "library": "expand",
+    "manufacturer": "Nexperia",
+    "p10": 0.1745,
+    "p100": 0.0783,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/buffers-drivers-receivers-transceivers_nexperia-74lvc1g17gw-125_C124293.html"
+   }
+  ],
+  "74LVC1G17SE-7": [
+   {
+    "lcsc": "C212314",
+    "library": "expand",
+    "manufacturer": "Diodes Incorporated",
+    "p10": 0.2414,
+    "p100": 0.188,
+    "stock": 3382,
+    "url": "https://www.lcsc.com/product-detail/buffers-drivers-receivers-transceivers_diodes-incorporated-74lvc1g17se-7_C212314.html"
+   }
+  ],
+  "74LVC1G17W5-7": [
+   {
+    "lcsc": "C151394",
+    "library": "expand",
+    "manufacturer": "Diodes Incorporated",
+    "p10": 0.1161,
+    "p100": 0.0918,
+    "stock": 14392,
+    "url": "https://www.lcsc.com/product-detail/buffers-drivers-receivers-transceivers_diodes-incorporated-74lvc1g17w5-7_C151394.html"
+   }
+  ],
+  "A121-001-T&R": [
+   {
+    "lcsc": "C5828704",
+    "library": "expand",
+    "manufacturer": "Acconeer",
+    "p10": 10.6077,
+    "p100": 8.7963,
+    "stock": 224,
+    "url": "https://www.lcsc.com/product-detail/rf-misc-ics-and-modules_acconeer-a121-001-t-r_C5828704.html"
+   },
+   {
+    "lcsc": "C7058822",
+    "library": "expand",
+    "manufacturer": "Acconeer",
+    "p10": 18.2496,
+    "p100": 18.2496,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/rf-misc-ics-and-modules_acconeer-ab-a121-001-t-r_C7058822.html"
+   }
+  ],
+  "AC05000008208JACCS": [],
+  "ADS7952SDBTR": [
+   {
+    "lcsc": "C701667",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 4.3566,
+    "p100": 4.174,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/analog-to-digital-converters-adc_texas-instruments-ads7952sdbtr_C701667.html"
+   }
+  ],
+  "ADS7953SBDBTR": [
+   {
+    "lcsc": "C914119",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 5.3006,
+    "p100": 4.3272,
+    "stock": 51,
+    "url": "https://www.lcsc.com/product-detail/analog-to-digital-converters-adc_texas-instruments-ads7953sbdbtr_C914119.html"
+   }
+  ],
+  "ADS7953SDBT": [
+   {
+    "lcsc": "C701093",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 13.6795,
+    "p100": 11.6039,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/analog-to-digital-converters-adc_texas-instruments-ads7953sdbt_C701093.html"
+   }
+  ],
+  "ADS7953SDBTR": [
+   {
+    "lcsc": "C701670",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 5.4588,
+    "p100": 5.2925,
+    "stock": 7,
+    "url": "https://www.lcsc.com/product-detail/analog-to-digital-converters-adc_texas-instruments-ads7953sdbtr_C701670.html"
+   }
+  ],
+  "AZ23C12": [
+   {
+    "lcsc": "C2992023",
+    "library": "expand",
+    "manufacturer": "Jiangsu Changjing Electronics Technology Co., Ltd.",
+    "p10": 0.0335,
+    "p100": 0.0335,
+    "stock": 799,
+    "url": "https://www.lcsc.com/product-detail/zener-diodes_jiangsu-changjing-electronics-technology-co-ltd-az23c12_C2992023.html"
+   }
+  ],
+  "AZ23C12-7-F": [
+   {
+    "lcsc": "C151460",
+    "library": "expand",
+    "manufacturer": "Diodes Incorporated",
+    "p10": 0.0832,
+    "p100": 0.0684,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/zener-diodes_diodes-incorporated-az23c12-7-f_C151460.html"
+   }
+  ],
+  "BAS21-7-F": [
+   {
+    "lcsc": "C459832",
+    "library": "expand",
+    "manufacturer": "Diodes Incorporated",
+    "p10": 0.1391,
+    "p100": 0.1112,
+    "stock": 6615,
+    "url": "https://www.lcsc.com/product-detail/switching-diodes_diodes-incorporated-bas21-7-f_C459832.html"
+   }
+  ],
+  "BAT54C,215": [
+   {
+    "lcsc": "C37704",
+    "library": "expand",
+    "manufacturer": "Nexperia",
+    "p10": 0.014,
+    "p100": 0.014,
+    "stock": 370455,
+    "url": "https://www.lcsc.com/product-detail/schottky-diodes_nexperia-bat54c-215_C37704.html"
+   }
+  ],
+  "BZB84-C12,215": [
+   {
+    "lcsc": "C550117",
+    "library": "expand",
+    "manufacturer": "Nexperia",
+    "p10": 0.046,
+    "p100": 0.0361,
+    "stock": 122739,
+    "url": "https://www.lcsc.com/product-detail/zener-diodes_nexperia-bzb84-c12-215_C550117.html"
+   }
+  ],
+  "CRCW12064M70FKEA": [
+   {
+    "lcsc": "C2080736",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 0.0256,
+    "p100": 0.0256,
+    "stock": 1470,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_vishay-intertech-crcw12064m70fkea_C2080736.html"
+   }
+  ],
+  "CSD19538Q3A": [
+   {
+    "lcsc": "C478471",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 5.3332,
+    "p100": 4.3925,
+    "stock": 4284,
+    "url": "https://www.lcsc.com/product-detail/mosfets_texas-instruments-csd19538q3a_C478471.html"
+   }
+  ],
+  "DMG2305UX-7": [
+   {
+    "lcsc": "C150470",
+    "library": "expand",
+    "manufacturer": "Diodes Incorporated",
+    "p10": 0.204,
+    "p100": 0.1558,
+    "stock": 137717,
+    "url": "https://www.lcsc.com/product-detail/mosfets_diodes-incorporated-dmg2305ux-7_C150470.html"
+   },
+   {
+    "lcsc": "C5261054",
+    "library": "expand",
+    "manufacturer": "HXY MOSFET",
+    "p10": 0.0392,
+    "p100": 0.0392,
+    "stock": 20294,
+    "url": "https://www.lcsc.com/product-detail/mosfets_hxy-mosfet-dmg2305ux-7_C5261054.html"
+   }
+  ],
+  "ECS-240-8-36-RWN-TR": [
+   {
+    "lcsc": "C2450489",
+    "library": "expand",
+    "manufacturer": "ECS",
+    "p10": 0.5691,
+    "p100": 0.5511,
+    "stock": 9,
+    "url": "https://www.lcsc.com/product-detail/crystals_ecs-ecs-240-8-36-rwn-tr_C2450489.html"
+   }
+  ],
+  "EEUFR1J331": [
+   {
+    "lcsc": "C242149",
+    "library": "expand",
+    "manufacturer": "PANASONIC",
+    "p10": 0.5104,
+    "p100": 0.3865,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/aluminum-electrolytic-capacitors-leaded_panasonic-eeufr1j331_C242149.html"
+   }
+  ],
+  "EKZN630ELL561MK25S": [
+   {
+    "lcsc": "C1669404",
+    "library": "expand",
+    "manufacturer": "NCC(Nippon Chemi-Con)",
+    "p10": 0.4044,
+    "p100": 0.3066,
+    "stock": 137,
+    "url": "https://www.lcsc.com/product-detail/aluminum-electrolytic-capacitors-leaded_ncc-nippon-chemi-con-ekzn630ell561mk25s_C1669404.html"
+   }
+  ],
+  "ERJ-P08J103V": [],
+  "ERJP08J103V": [
+   {
+    "lcsc": "C2088065",
+    "library": "expand",
+    "manufacturer": "PANASONIC",
+    "p10": 0.0297,
+    "p100": 0.0297,
+    "stock": 3471,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_panasonic-erjp08j103v_C2088065.html"
+   }
+  ],
+  "ESP32-S31-WROOM-1U-N16R16V": [],
+  "EVQ-P7C01P": [],
+  "FXP73.07.0100A": [
+   {
+    "lcsc": "C6865979",
+    "library": "expand",
+    "manufacturer": "Taoglas",
+    "p10": 6.7354,
+    "p100": 6.7354,
+    "stock": 0,
+    "url": null
+   }
+  ],
+  "GRM1885C1H101GA01D": [
+   {
+    "lcsc": "C882529",
+    "library": "expand",
+    "manufacturer": "Murata Electronics",
+    "p10": 0.0961,
+    "p100": 0.0775,
+    "stock": 2999,
+    "url": "https://www.lcsc.com/product-detail/multilayer-ceramic-capacitors-mlcc-smd-smt_murata-electronics-grm1885c1h101ga01d_C882529.html"
+   }
+  ],
+  "HSH1840-3R8857-R": [],
+  "LMR38020FDDAR": [
+   {
+    "lcsc": "C5149193",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 1.112,
+    "p100": 0.8528,
+    "stock": 12,
+    "url": "https://www.lcsc.com/product-detail/dc-dc-converters_texas-instruments-lmr38020fddar_C5149193.html"
+   }
+  ],
+  "LMR38020FSDDAR": [
+   {
+    "lcsc": "C5219334",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 3.8218,
+    "p100": 3.1126,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/dc-dc-converters_texas-instruments-lmr38020fsddar_C5219334.html"
+   }
+  ],
+  "LMR38020FSDDAT": [],
+  "LMR38020SDDAR": [
+   {
+    "lcsc": "C3192337",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 1.8392,
+    "p100": 1.4805,
+    "stock": 15705,
+    "url": "https://www.lcsc.com/product-detail/dc-dc-converters_texas-instruments-lmr38020sddar_C3192337.html"
+   }
+  ],
+  "MBRS2H100T3G": [
+   {
+    "lcsc": "C83299",
+    "library": "expand",
+    "manufacturer": "onsemi",
+    "p10": 0.3692,
+    "p100": 0.2929,
+    "stock": 4369,
+    "url": "https://www.lcsc.com/product-detail/schottky-diodes_onsemi-mbrs2h100t3g_C83299.html"
+   }
+  ],
+  "MCA1206MD5004BP500": [
+   {
+    "lcsc": "C3983762",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 0.3343,
+    "p100": 0.2462,
+    "stock": 8284,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_vishay-intertech-mca1206md5004bp500_C3983762.html"
+   }
+  ],
+  "OPA4388IPWR": [
+   {
+    "lcsc": "C2058586",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 3.7435,
+    "p100": 3.1696,
+    "stock": 221,
+    "url": "https://www.lcsc.com/product-detail/precision-op-amps_texas-instruments-opa4388ipwr_C2058586.html"
+   }
+  ],
+  "OPT3001DNPR": [
+   {
+    "lcsc": "C90462",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 1.9484,
+    "p100": 1.5229,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/ambient-light-sensors_texas-instruments-opt3001dnpr_C90462.html"
+   },
+   {
+    "lcsc": "C9900341764",
+    "library": "expand",
+    "manufacturer": "JLCPCB Assembly",
+    "p10": 0.0397,
+    "p100": 0.0204,
+    "stock": 0,
+    "url": null
+   }
+  ],
+  "OPT3001DNPT": [
+   {
+    "lcsc": "C544852",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.3131,
+    "p100": 0.3017,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/ambient light sensors_texas instruments_opt3001dnpt_C544852.html"
+   }
+  ],
+  "OPT3004DNPR": [
+   {
+    "lcsc": "C2655153",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 1.1381,
+    "p100": 0.8495,
+    "stock": 3,
+    "url": "https://www.lcsc.com/product-detail/ambient light sensors_texas instruments_opt3004dnpr_C2655153.html"
+   }
+  ],
+  "PESD5V0S1BL,315": [
+   {
+    "lcsc": "C84374",
+    "library": "expand",
+    "manufacturer": "Nexperia",
+    "p10": 0.0331,
+    "p100": 0.0331,
+    "stock": 58564,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_nexperia-pesd5v0s1bl-315_C84374.html"
+   }
+  ],
+  "REF3125AIDBZR": [
+   {
+    "lcsc": "C33297",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.8691,
+    "p100": 0.6441,
+    "stock": 28169,
+    "url": "https://www.lcsc.com/product-detail/voltage-reference_texas-instruments-ref3125aidbzr_C33297.html"
+   }
+  ],
+  "SCCT30B156SRB": [],
+  "SHT45-AD1B-R2": [
+   {
+    "lcsc": "C5221601",
+    "library": "expand",
+    "manufacturer": "Sensirion",
+    "p10": 4.924,
+    "p100": 4.0599,
+    "stock": 5315,
+    "url": null
+   },
+   {
+    "lcsc": "C9900092421",
+    "library": "expand",
+    "manufacturer": "JLCPCB Assembly",
+    "p10": 9.0141,
+    "p100": 4.3439,
+    "stock": 0,
+    "url": null
+   }
+  ],
+  "SKRTLAE010": [
+   {
+    "lcsc": "C110293",
+    "library": "expand",
+    "manufacturer": "ALPSALPINE",
+    "p10": 0.1434,
+    "p100": 0.116,
+    "stock": 48665,
+    "url": "https://www.lcsc.com/product-detail/tactile-switches_alpsalpine-skrtlae010_C110293.html"
+   }
+  ],
+  "SMAJ48CA": [
+   {
+    "lcsc": "C81281",
+    "library": "expand",
+    "manufacturer": "RUILON(Shenzhen Ruilongyuan Elec)",
+    "p10": 0.071,
+    "p100": 0.0561,
+    "stock": 3840,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_ruilon-shenzhen-ruilongyuan-elec-smaj48ca_C81281.html"
+   },
+   {
+    "lcsc": "C151245",
+    "library": "expand",
+    "manufacturer": "Littelfuse",
+    "p10": 0.1062,
+    "p100": 0.0852,
+    "stock": 2453,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_littelfuse-smaj48ca_C151245.html"
+   },
+   {
+    "lcsc": "C173501",
+    "library": "expand",
+    "manufacturer": "MDD(Microdiode Semiconductor)",
+    "p10": 0.0398,
+    "p100": 0.0398,
+    "stock": 11128,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_mdd-microdiode-semiconductor-smaj48ca_C173501.html"
+   },
+   {
+    "lcsc": "C320540",
+    "library": "expand",
+    "manufacturer": "LGE",
+    "p10": 0.087,
+    "p100": 0.0698,
+    "stock": 4526,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_lge-smaj48ca_C320540.html"
+   },
+   {
+    "lcsc": "C353443",
+    "library": "expand",
+    "manufacturer": "Shandong Jingdao Microelectronics",
+    "p10": 0.0317,
+    "p100": 0.0317,
+    "stock": 5413,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_shandong-jingdao-microelectronics-smaj48ca_C353443.html"
+   },
+   {
+    "lcsc": "C383694",
+    "library": "expand",
+    "manufacturer": "BORN",
+    "p10": 0.0587,
+    "p100": 0.047,
+    "stock": 9830,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_born-smaj48ca_C383694.html"
+   },
+   {
+    "lcsc": "C435563",
+    "library": "expand",
+    "manufacturer": "AnBon",
+    "p10": 0.0379,
+    "p100": 0.0297,
+    "stock": 7,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_anbon-smaj48ca_C435563.html"
+   },
+   {
+    "lcsc": "C484340",
+    "library": "expand",
+    "manufacturer": "Yint",
+    "p10": 0.0622,
+    "p100": 0.0481,
+    "stock": 50,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_yint-smaj48ca_C484340.html"
+   },
+   {
+    "lcsc": "C492926",
+    "library": "expand",
+    "manufacturer": "SMC(Sangdest Microelectronicstronic (Nanjing))",
+    "p10": 0.0552,
+    "p100": 0.0372,
+    "stock": 2642,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_smc-sangdest-microelectronicstronic-nanjing-smaj48ca_C492926.html"
+   },
+   {
+    "lcsc": "C719136",
+    "library": "expand",
+    "manufacturer": "Shikues",
+    "p10": 0.0459,
+    "p100": 0.0369,
+    "stock": 6,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_shikues-smaj48ca_C719136.html"
+   },
+   {
+    "lcsc": "C726799",
+    "library": "expand",
+    "manufacturer": "TWGMC",
+    "p10": 0.0374,
+    "p100": 0.0374,
+    "stock": 4752,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_twgmc-smaj48ca_C726799.html"
+   },
+   {
+    "lcsc": "C1509534",
+    "library": "expand",
+    "manufacturer": "Jiangsu Changjing Electronics Technology Co., Ltd.",
+    "p10": 0.0654,
+    "p100": 0.0521,
+    "stock": 4820,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_jiangsu-changjing-electronics-technology-co-ltd-smaj48ca_C1509534.html"
+   },
+   {
+    "lcsc": "C2922198",
+    "library": "expand",
+    "manufacturer": "GOODWORK",
+    "p10": 0.0354,
+    "p100": 0.0354,
+    "stock": 812,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_goodwork-smaj48ca_C2922198.html"
+   },
+   {
+    "lcsc": "C2989747",
+    "library": "expand",
+    "manufacturer": "Liown",
+    "p10": 0.0392,
+    "p100": 0.0309,
+    "stock": 4740,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_liown-smaj48ca_C2989747.html"
+   },
+   {
+    "lcsc": "C3012473",
+    "library": "expand",
+    "manufacturer": "PAKER",
+    "p10": 0.0389,
+    "p100": 0.0389,
+    "stock": 4962,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_paker-smaj48ca_C3012473.html"
+   },
+   {
+    "lcsc": "C3013769",
+    "library": "expand",
+    "manufacturer": "YFW",
+    "p10": 0.0473,
+    "p100": 0.0379,
+    "stock": 1756,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_yfw-smaj48ca_C3013769.html"
+   },
+   {
+    "lcsc": "C5161338",
+    "library": "expand",
+    "manufacturer": "ZHIDE",
+    "p10": 0.0597,
+    "p100": 0.0472,
+    "stock": 288,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_zhide-smaj48ca_C5161338.html"
+   },
+   {
+    "lcsc": "C5353139",
+    "library": "expand",
+    "manufacturer": "FOSAN",
+    "p10": 0.0323,
+    "p100": 0.0323,
+    "stock": 7265,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_fosan-smaj48ca_C5353139.html"
+   },
+   {
+    "lcsc": "C5356054",
+    "library": "expand",
+    "manufacturer": "JUXING",
+    "p10": 0.0297,
+    "p100": 0.0297,
+    "stock": 28,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_juxing-smaj48ca_C5356054.html"
+   },
+   {
+    "lcsc": "C6937262",
+    "library": "expand",
+    "manufacturer": "RealChip",
+    "p10": 0.0325,
+    "p100": 0.0325,
+    "stock": 75,
+    "url": null
+   },
+   {
+    "lcsc": "C7466466",
+    "library": "expand",
+    "manufacturer": "HXY MOSFET",
+    "p10": 0.0331,
+    "p100": 0.0331,
+    "stock": 2216,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_hxy-mosfet-smaj48ca_C7466466.html"
+   },
+   {
+    "lcsc": "C356749",
+    "library": "expand",
+    "manufacturer": "Jiangsu JieJie Microelectronics",
+    "p10": 0.0672,
+    "p100": 0.0532,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_jiangsu-jiejie-microelectronics-smaj48ca_C356749.html"
+   },
+   {
+    "lcsc": "C909621",
+    "library": "expand",
+    "manufacturer": "SEMBO",
+    "p10": 0.0475,
+    "p100": 0.0372,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_sembo-smaj48ca_C909621.html"
+   },
+   {
+    "lcsc": "C3719546",
+    "library": "expand",
+    "manufacturer": "Meritek",
+    "p10": 0.0922,
+    "p100": 0.0922,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_meritek-smaj48ca_C3719546.html"
+   },
+   {
+    "lcsc": "C3720794",
+    "library": "expand",
+    "manufacturer": "Taiwan Semiconductor",
+    "p10": 0.1129,
+    "p100": 0.1129,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_taiwan-semiconductor-smaj48ca_C3720794.html"
+   },
+   {
+    "lcsc": "C7437260",
+    "library": "expand",
+    "manufacturer": "BOURNS",
+    "p10": 0.1365,
+    "p100": 0.1021,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_bourns-smaj48ca_C7437260.html"
+   },
+   {
+    "lcsc": "C5261771",
+    "library": "expand",
+    "manufacturer": "Zhengxin",
+    "p10": 0.0279,
+    "p100": 0.0279,
+    "stock": 3801,
+    "url": null
+   },
+   {
+    "lcsc": "C19077553",
+    "library": "expand",
+    "manufacturer": "hongjiacheng",
+    "p10": 0.0374,
+    "p100": 0.0374,
+    "stock": 87066,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_hongjiacheng-smaj48ca_C19077553.html"
+   },
+   {
+    "lcsc": "C20883159",
+    "library": "expand",
+    "manufacturer": "OTW",
+    "p10": 0.027,
+    "p100": 0.027,
+    "stock": 73,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_taisko-smaj48ca_C20883159.html"
+   },
+   {
+    "lcsc": "C21714341",
+    "library": "expand",
+    "manufacturer": "Slkor(SLKORMICRO Elec.)",
+    "p10": 0.0488,
+    "p100": 0.039,
+    "stock": 766,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_slkor-slkormicro-elec-smaj48ca_C21714341.html"
+   },
+   {
+    "lcsc": "C54318602",
+    "library": "expand",
+    "manufacturer": "MDM",
+    "p10": 0.0127,
+    "p100": 0.0127,
+    "stock": 1031,
+    "url": null
+   },
+   {
+    "lcsc": "C55222927",
+    "library": "expand",
+    "manufacturer": "TDD",
+    "p10": 0.0385,
+    "p100": 0.0385,
+    "stock": 4923,
+    "url": null
+   },
+   {
+    "lcsc": "C56132044",
+    "library": "expand",
+    "manufacturer": "SEP",
+    "p10": 0.0266,
+    "p100": 0.0266,
+    "stock": 2631,
+    "url": null
+   },
+   {
+    "lcsc": "C56174642",
+    "library": "expand",
+    "manufacturer": "baocheng(Shandong Baocheng Elec)",
+    "p10": 0.0372,
+    "p100": 0.0372,
+    "stock": 4900,
+    "url": null
+   },
+   {
+    "lcsc": "C45363749",
+    "library": "expand",
+    "manufacturer": "LRC",
+    "p10": 0.0808,
+    "p100": 0.0808,
+    "stock": 0,
+    "url": null
+   },
+   {
+    "lcsc": "C56374894",
+    "library": "expand",
+    "manufacturer": "CTK",
+    "p10": 0.0424,
+    "p100": 0.0424,
+    "stock": 0,
+    "url": null
+   }
+  ],
+  "SMBJ45CA": [
+   {
+    "lcsc": "C114006",
+    "library": "expand",
+    "manufacturer": "MDD(Microdiode Semiconductor)",
+    "p10": 0.053,
+    "p100": 0.0434,
+    "stock": 3110,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_mdd-microdiode-semiconductor-smbj45ca_C114006.html"
+   },
+   {
+    "lcsc": "C151263",
+    "library": "expand",
+    "manufacturer": "Littelfuse",
+    "p10": 0.0923,
+    "p100": 0.0827,
+    "stock": 4927,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_littelfuse-smbj45ca_C151263.html"
+   },
+   {
+    "lcsc": "C284021",
+    "library": "expand",
+    "manufacturer": "DOWO",
+    "p10": 0.055,
+    "p100": 0.0464,
+    "stock": 1945,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_dowo-smbj45ca_C284021.html"
+   },
+   {
+    "lcsc": "C294916",
+    "library": "expand",
+    "manufacturer": "SEMIWARE",
+    "p10": 0.0406,
+    "p100": 0.0323,
+    "stock": 15,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_semiware-smbj45ca_C294916.html"
+   },
+   {
+    "lcsc": "C309968",
+    "library": "expand",
+    "manufacturer": "Brightking",
+    "p10": 0.0561,
+    "p100": 0.0447,
+    "stock": 1184,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_brightking-smbj45ca_C309968.html"
+   },
+   {
+    "lcsc": "C353357",
+    "library": "expand",
+    "manufacturer": "Shandong Jingdao Microelectronics",
+    "p10": 0.0393,
+    "p100": 0.031,
+    "stock": 1129,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_shandong-jingdao-microelectronics-smbj45ca_C353357.html"
+   },
+   {
+    "lcsc": "C440303",
+    "library": "expand",
+    "manufacturer": "AnBon",
+    "p10": 0.0669,
+    "p100": 0.0532,
+    "stock": 2,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_anbon-smbj45ca_C440303.html"
+   },
+   {
+    "lcsc": "C707465",
+    "library": "expand",
+    "manufacturer": "FTR",
+    "p10": 0.053,
+    "p100": 0.0431,
+    "stock": 1533,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_ftr-smbj45ca_C707465.html"
+   },
+   {
+    "lcsc": "C726878",
+    "library": "expand",
+    "manufacturer": "TWGMC",
+    "p10": 0.0447,
+    "p100": 0.0361,
+    "stock": 21,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_twgmc-smbj45ca_C726878.html"
+   },
+   {
+    "lcsc": "C2891337",
+    "library": "expand",
+    "manufacturer": "GOODWORK",
+    "p10": 0.0433,
+    "p100": 0.0354,
+    "stock": 2,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_goodwork-smbj45ca_C2891337.html"
+   },
+   {
+    "lcsc": "C2989934",
+    "library": "expand",
+    "manufacturer": "Liown",
+    "p10": 0.0468,
+    "p100": 0.0374,
+    "stock": 6550,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_liown-smbj45ca_C2989934.html"
+   },
+   {
+    "lcsc": "C5119561",
+    "library": "expand",
+    "manufacturer": "KUU",
+    "p10": 0.0389,
+    "p100": 0.0389,
+    "stock": 551,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_kuu-smbj45ca_C5119561.html"
+   },
+   {
+    "lcsc": "C5161432",
+    "library": "expand",
+    "manufacturer": "ZHIDE",
+    "p10": 0.0793,
+    "p100": 0.0636,
+    "stock": 455,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_zhide-smbj45ca_C5161432.html"
+   },
+   {
+    "lcsc": "C5241314",
+    "library": "expand",
+    "manufacturer": "RUILON(Shenzhen Ruilongyuan Elec)",
+    "p10": 0.0785,
+    "p100": 0.062,
+    "stock": 2520,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_ruilon-shenzhen-ruilongyuan-elec-smbj45ca_C5241314.html"
+   },
+   {
+    "lcsc": "C5261695",
+    "library": "expand",
+    "manufacturer": "Zhengxin",
+    "p10": 0.0331,
+    "p100": 0.0331,
+    "stock": 428,
+    "url": null
+   },
+   {
+    "lcsc": "C5331125",
+    "library": "expand",
+    "manufacturer": "MSKSEMI",
+    "p10": 0.0348,
+    "p100": 0.0348,
+    "stock": 1012,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_msksemi-smbj45ca_C5331125.html"
+   },
+   {
+    "lcsc": "C5334005",
+    "library": "expand",
+    "manufacturer": "ElecSuper",
+    "p10": 0.0451,
+    "p100": 0.0336,
+    "stock": 2288,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_elecsuper-smbj45ca_C5334005.html"
+   },
+   {
+    "lcsc": "C5353224",
+    "library": "expand",
+    "manufacturer": "FOSAN",
+    "p10": 0.0382,
+    "p100": 0.0382,
+    "stock": 2302,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_fosan-smbj45ca_C5353224.html"
+   },
+   {
+    "lcsc": "C5439945",
+    "library": "expand",
+    "manufacturer": "BORN",
+    "p10": 0.0641,
+    "p100": 0.0508,
+    "stock": 5985,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_born-smbj45ca_C5439945.html"
+   },
+   {
+    "lcsc": "C5764672",
+    "library": "expand",
+    "manufacturer": "YFW",
+    "p10": 0.0517,
+    "p100": 0.0406,
+    "stock": 3000,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_yfw-smbj45ca_C5764672.html"
+   },
+   {
+    "lcsc": "C6937319",
+    "library": "expand",
+    "manufacturer": "RealChip",
+    "p10": 0.0372,
+    "p100": 0.0372,
+    "stock": 116,
+    "url": null
+   },
+   {
+    "lcsc": "C7466424",
+    "library": "expand",
+    "manufacturer": "HXY MOSFET",
+    "p10": 0.0402,
+    "p100": 0.0402,
+    "stock": 8184,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_hxy-mosfet-smbj45ca_C7466424.html"
+   },
+   {
+    "lcsc": "C22371779",
+    "library": "expand",
+    "manufacturer": "JUXING",
+    "p10": 0.0488,
+    "p100": 0.0389,
+    "stock": 2490,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_juxing-smbj45ca_C22371779.html"
+   },
+   {
+    "lcsc": "C9148",
+    "library": "expand",
+    "manufacturer": "RUILON(Shenzhen Ruilongyuan Elec)",
+    "p10": 0.0752,
+    "p100": 0.0587,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_ruilon-shenzhen-ruilongyuan-elec-smbj45ca_C9148.html"
+   },
+   {
+    "lcsc": "C404127",
+    "library": "expand",
+    "manufacturer": "MDD(Microdiode Semiconductor)",
+    "p10": 0.0473,
+    "p100": 0.0372,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_mdd-microdiode-semiconductor-smbj45ca_C404127.html"
+   },
+   {
+    "lcsc": "C3720060",
+    "library": "expand",
+    "manufacturer": "SMC(Sangdest Microelectronicstronic (Nanjing))",
+    "p10": 0.0772,
+    "p100": 0.0772,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_smc-sangdest-microelectronicstronic-nanjing-smbj45ca_C3720060.html"
+   },
+   {
+    "lcsc": "C3720346",
+    "library": "expand",
+    "manufacturer": "Meritek",
+    "p10": 0.1165,
+    "p100": 0.1165,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_meritek-smbj45ca_C3720346.html"
+   },
+   {
+    "lcsc": "C3720612",
+    "library": "expand",
+    "manufacturer": "BOURNS",
+    "p10": 0.206,
+    "p100": 0.1549,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_bourns-smbj45ca_C3720612.html"
+   },
+   {
+    "lcsc": "C5267332",
+    "library": "expand",
+    "manufacturer": "Shenzhen Jinkaisheng Elec",
+    "p10": 0.0578,
+    "p100": 0.0485,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_shenzhen-jinkaisheng-elec-smbj45ca_C5267332.html"
+   },
+   {
+    "lcsc": "C22400500",
+    "library": "expand",
+    "manufacturer": "Foshan Blue Rocket Elec",
+    "p10": 0.0506,
+    "p100": 0.0397,
+    "stock": 2973,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_foshan-blue-rocket-elec-smbj45ca_C22400500.html"
+   },
+   {
+    "lcsc": "C49066949",
+    "library": "expand",
+    "manufacturer": "hongjiacheng",
+    "p10": 0.0475,
+    "p100": 0.0371,
+    "stock": 2676,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_hongjiacheng-smbj45ca_C49066949.html"
+   },
+   {
+    "lcsc": "C49242964",
+    "library": "expand",
+    "manufacturer": "PDW",
+    "p10": 0.041,
+    "p100": 0.0323,
+    "stock": 1880,
+    "url": null
+   },
+   {
+    "lcsc": "C53278497",
+    "library": "expand",
+    "manufacturer": "TECH PUBLIC",
+    "p10": 0.0444,
+    "p100": 0.0349,
+    "stock": 2888,
+    "url": null
+   },
+   {
+    "lcsc": "C226196",
+    "library": "expand",
+    "manufacturer": "Yenji Elec",
+    "p10": 0.079,
+    "p100": 0.0633,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_yenji-elec-smbj45ca_C226196.html"
+   },
+   {
+    "lcsc": "C356772",
+    "library": "expand",
+    "manufacturer": "Jiangsu JieJie Microelectronics",
+    "p10": 0.0455,
+    "p100": 0.0446,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/tvs_jiangsu jiejie microelectronics_smbj45ca_C356772.html"
+   },
+   {
+    "lcsc": "C2443555",
+    "library": "expand",
+    "manufacturer": "Taiwan Semiconductor",
+    "p10": 0.1696,
+    "p100": 0.1696,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/tvs_taiwan semiconductor_smbj45ca_C2443555.html"
+   },
+   {
+    "lcsc": "C2680699",
+    "library": "expand",
+    "manufacturer": "TKS",
+    "p10": 0.0248,
+    "p100": 0.0242,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/tvs_tks_smbj45ca_C2680699.html"
+   },
+   {
+    "lcsc": "C9900020421",
+    "library": "expand",
+    "manufacturer": "JLCPCB Assembly",
+    "p10": 0.0397,
+    "p100": 0.0204,
+    "stock": 0,
+    "url": null
+   },
+   {
+    "lcsc": "C56374938",
+    "library": "expand",
+    "manufacturer": "CTK",
+    "p10": 0.0574,
+    "p100": 0.0574,
+    "stock": 0,
+    "url": null
+   }
+  ],
+  "SMBJ45CA-13-F": [
+   {
+    "lcsc": "C135077",
+    "library": "expand",
+    "manufacturer": "Diodes Incorporated",
+    "p10": 0.1621,
+    "p100": 0.129,
+    "stock": 241,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_diodes-incorporated-smbj45ca-13-f_C135077.html"
+   }
+  ],
+  "SMBJ48CA": [
+   {
+    "lcsc": "C8841",
+    "library": "expand",
+    "manufacturer": "RUILON(Shenzhen Ruilongyuan Elec)",
+    "p10": 0.0809,
+    "p100": 0.0645,
+    "stock": 2006,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_ruilon-shenzhen-ruilongyuan-elec-smbj48ca_C8841.html"
+   },
+   {
+    "lcsc": "C84729",
+    "library": "expand",
+    "manufacturer": "Brightking",
+    "p10": 0.0552,
+    "p100": 0.0446,
+    "stock": 16348,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_brightking-smbj48ca_C84729.html"
+   },
+   {
+    "lcsc": "C143169",
+    "library": "expand",
+    "manufacturer": "FMS(Formosa Microsemi)",
+    "p10": 0.0804,
+    "p100": 0.064,
+    "stock": 8,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_fms-formosa-microsemi-smbj48ca_C143169.html"
+   },
+   {
+    "lcsc": "C151264",
+    "library": "expand",
+    "manufacturer": "Littelfuse",
+    "p10": 0.1559,
+    "p100": 0.1315,
+    "stock": 3525,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_littelfuse-smbj48ca_C151264.html"
+   },
+   {
+    "lcsc": "C151913",
+    "library": "expand",
+    "manufacturer": "BORN",
+    "p10": 0.0698,
+    "p100": 0.0565,
+    "stock": 9174,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_born-smbj48ca_C151913.html"
+   },
+   {
+    "lcsc": "C173522",
+    "library": "expand",
+    "manufacturer": "MDD(Microdiode Semiconductor)",
+    "p10": 0.0527,
+    "p100": 0.0429,
+    "stock": 22156,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_mdd-microdiode-semiconductor-smbj48ca_C173522.html"
+   },
+   {
+    "lcsc": "C294917",
+    "library": "expand",
+    "manufacturer": "SEMIWARE",
+    "p10": 0.0579,
+    "p100": 0.0459,
+    "stock": 48,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_semiware-smbj48ca_C294917.html"
+   },
+   {
+    "lcsc": "C320245",
+    "library": "expand",
+    "manufacturer": "LGE",
+    "p10": 0.0651,
+    "p100": 0.0486,
+    "stock": 144,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_lge-smbj48ca_C320245.html"
+   },
+   {
+    "lcsc": "C353355",
+    "library": "expand",
+    "manufacturer": "Shandong Jingdao Microelectronics",
+    "p10": 0.0398,
+    "p100": 0.0317,
+    "stock": 9,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_shandong-jingdao-microelectronics-smbj48ca_C353355.html"
+   },
+   {
+    "lcsc": "C406700",
+    "library": "expand",
+    "manufacturer": "DOWO",
+    "p10": 0.0547,
+    "p100": 0.0465,
+    "stock": 2039,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_dowo-smbj48ca_C406700.html"
+   },
+   {
+    "lcsc": "C440305",
+    "library": "expand",
+    "manufacturer": "AnBon",
+    "p10": 0.0519,
+    "p100": 0.042,
+    "stock": 5702,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_anbon-smbj48ca_C440305.html"
+   },
+   {
+    "lcsc": "C693510",
+    "library": "expand",
+    "manufacturer": "FTR",
+    "p10": 0.0521,
+    "p100": 0.0423,
+    "stock": 3173,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_ftr-smbj48ca_C693510.html"
+   },
+   {
+    "lcsc": "C726879",
+    "library": "expand",
+    "manufacturer": "TWGMC",
+    "p10": 0.0353,
+    "p100": 0.027,
+    "stock": 3,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_twgmc-smbj48ca_C726879.html"
+   },
+   {
+    "lcsc": "C2683723",
+    "library": "expand",
+    "manufacturer": "ZHIDE",
+    "p10": 0.077,
+    "p100": 0.0614,
+    "stock": 40,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_zhide-smbj48ca_C2683723.html"
+   },
+   {
+    "lcsc": "C2758321",
+    "library": "expand",
+    "manufacturer": "Agertech",
+    "p10": 0.046,
+    "p100": 0.0376,
+    "stock": 266,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_agertech-smbj48ca_C2758321.html"
+   },
+   {
+    "lcsc": "C2891338",
+    "library": "expand",
+    "manufacturer": "GOODWORK",
+    "p10": 0.0397,
+    "p100": 0.0397,
+    "stock": 1192,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_goodwork-smbj48ca_C2891338.html"
+   },
+   {
+    "lcsc": "C2898550",
+    "library": "expand",
+    "manufacturer": "YFW",
+    "p10": 0.0511,
+    "p100": 0.0408,
+    "stock": 21,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_yfw-smbj48ca_C2898550.html"
+   },
+   {
+    "lcsc": "C2932922",
+    "library": "expand",
+    "manufacturer": "LRC",
+    "p10": 0.0966,
+    "p100": 0.0762,
+    "stock": 1851,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_lrc-smbj48ca_C2932922.html"
+   },
+   {
+    "lcsc": "C2989935",
+    "library": "expand",
+    "manufacturer": "Liown",
+    "p10": 0.0481,
+    "p100": 0.0384,
+    "stock": 2528,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_liown-smbj48ca_C2989935.html"
+   },
+   {
+    "lcsc": "C3012529",
+    "library": "expand",
+    "manufacturer": "PAKER",
+    "p10": 0.0424,
+    "p100": 0.034,
+    "stock": 2796,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_paker-smbj48ca_C3012529.html"
+   },
+   {
+    "lcsc": "C5119560",
+    "library": "expand",
+    "manufacturer": "KUU",
+    "p10": 0.0389,
+    "p100": 0.0389,
+    "stock": 2421,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_kuu-smbj48ca_C5119560.html"
+   },
+   {
+    "lcsc": "C5331127",
+    "library": "expand",
+    "manufacturer": "MSKSEMI",
+    "p10": 0.0356,
+    "p100": 0.0356,
+    "stock": 5212,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_msksemi-smbj48ca_C5331127.html"
+   },
+   {
+    "lcsc": "C5353225",
+    "library": "expand",
+    "manufacturer": "FOSAN",
+    "p10": 0.0389,
+    "p100": 0.0389,
+    "stock": 3196,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_fosan-smbj48ca_C5353225.html"
+   },
+   {
+    "lcsc": "C6937321",
+    "library": "expand",
+    "manufacturer": "RealChip",
+    "p10": 0.0371,
+    "p100": 0.0371,
+    "stock": 99,
+    "url": null
+   },
+   {
+    "lcsc": "C7427918",
+    "library": "expand",
+    "manufacturer": "NH",
+    "p10": 0.0574,
+    "p100": 0.0457,
+    "stock": 2873,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_nh-smbj48ca_C7427918.html"
+   },
+   {
+    "lcsc": "C7470968",
+    "library": "expand",
+    "manufacturer": "SURGING",
+    "p10": 0.0508,
+    "p100": 0.0406,
+    "stock": 3393,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_surging-smbj48ca_C7470968.html"
+   },
+   {
+    "lcsc": "C7495263",
+    "library": "expand",
+    "manufacturer": "HXY MOSFET",
+    "p10": 0.0431,
+    "p100": 0.0431,
+    "stock": 2632,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_hxy-mosfet-smbj48ca_C7495263.html"
+   },
+   {
+    "lcsc": "C19077591",
+    "library": "expand",
+    "manufacturer": "hongjiacheng",
+    "p10": 0.049,
+    "p100": 0.0392,
+    "stock": 36891,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_hongjiacheng-smbj48ca_C19077591.html"
+   },
+   {
+    "lcsc": "C20626553",
+    "library": "expand",
+    "manufacturer": "JUXING",
+    "p10": 0.0488,
+    "p100": 0.0389,
+    "stock": 2010,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_juxing-smbj48ca_C20626553.html"
+   },
+   {
+    "lcsc": "C20883196",
+    "library": "expand",
+    "manufacturer": "OTW",
+    "p10": 0.0372,
+    "p100": 0.0372,
+    "stock": 3216,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_taisko-smbj48ca_C20883196.html"
+   },
+   {
+    "lcsc": "C356763",
+    "library": "expand",
+    "manufacturer": "Jiangsu JieJie Microelectronics",
+    "p10": 0.0382,
+    "p100": 0.0372,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_jiangsu-jiejie-microelectronics-smbj48ca_C356763.html"
+   },
+   {
+    "lcsc": "C2920016",
+    "library": "expand",
+    "manufacturer": "Yint",
+    "p10": 0.0747,
+    "p100": 0.0591,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_yint-smbj48ca_C2920016.html"
+   },
+   {
+    "lcsc": "C3719809",
+    "library": "expand",
+    "manufacturer": "Taiwan Semiconductor",
+    "p10": 0.1481,
+    "p100": 0.1481,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_taiwan-semiconductor-smbj48ca_C3719809.html"
+   },
+   {
+    "lcsc": "C3720304",
+    "library": "expand",
+    "manufacturer": "SMC(Sangdest Microelectronicstronic (Nanjing))",
+    "p10": 0.0772,
+    "p100": 0.0772,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_smc-sangdest-microelectronicstronic-nanjing-smbj48ca_C3720304.html"
+   },
+   {
+    "lcsc": "C3720312",
+    "library": "expand",
+    "manufacturer": "BOURNS",
+    "p10": 1.0549,
+    "p100": 0.9066,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_bourns-smbj48ca_C3720312.html"
+   },
+   {
+    "lcsc": "C3720760",
+    "library": "expand",
+    "manufacturer": "Meritek",
+    "p10": 0.1106,
+    "p100": 0.1106,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_meritek-smbj48ca_C3720760.html"
+   },
+   {
+    "lcsc": "C5334006",
+    "library": "expand",
+    "manufacturer": "ElecSuper",
+    "p10": 0.0451,
+    "p100": 0.0336,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_elecsuper-smbj48ca_C5334006.html"
+   },
+   {
+    "lcsc": "C5261696",
+    "library": "expand",
+    "manufacturer": "Zhengxin",
+    "p10": 0.041,
+    "p100": 0.041,
+    "stock": 3334,
+    "url": null
+   },
+   {
+    "lcsc": "C49242965",
+    "library": "expand",
+    "manufacturer": "PDW",
+    "p10": 0.0423,
+    "p100": 0.0336,
+    "stock": 831,
+    "url": null
+   },
+   {
+    "lcsc": "C53278498",
+    "library": "expand",
+    "manufacturer": "TECH PUBLIC",
+    "p10": 0.0444,
+    "p100": 0.0349,
+    "stock": 2161,
+    "url": null
+   },
+   {
+    "lcsc": "C55223025",
+    "library": "expand",
+    "manufacturer": "TDD",
+    "p10": 0.0387,
+    "p100": 0.0387,
+    "stock": 2880,
+    "url": null
+   },
+   {
+    "lcsc": "C56132090",
+    "library": "expand",
+    "manufacturer": "SEP",
+    "p10": 0.0327,
+    "p100": 0.0327,
+    "stock": 2799,
+    "url": null
+   },
+   {
+    "lcsc": "C56174905",
+    "library": "expand",
+    "manufacturer": "baocheng(Shandong Baocheng Elec)",
+    "p10": 0.0424,
+    "p100": 0.0338,
+    "stock": 2990,
+    "url": null
+   },
+   {
+    "lcsc": "C127573",
+    "library": "expand",
+    "manufacturer": "Yenji Elec",
+    "p10": 0.0786,
+    "p100": 0.063,
+    "stock": 0,
+    "url": "https://lcsc.com/product-detail/TVS_Yenji-Elec-SMBJ48CA_C127573.html"
+   },
+   {
+    "lcsc": "C305678",
+    "library": "expand",
+    "manufacturer": "SOCAY Elec",
+    "p10": 0.0967,
+    "p100": 0.0747,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_socay-elec-smbj48ca_C305678.html"
+   },
+   {
+    "lcsc": "C9900222109",
+    "library": "expand",
+    "manufacturer": "JLCPCB Assembly",
+    "p10": 0.0397,
+    "p100": 0.0204,
+    "stock": 0,
+    "url": null
+   },
+   {
+    "lcsc": "C56374939",
+    "library": "expand",
+    "manufacturer": "CTK",
+    "p10": 0.0574,
+    "p100": 0.0574,
+    "stock": 0,
+    "url": null
+   }
+  ],
+  "SN74HC165PWR": [
+   {
+    "lcsc": "C43420",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.1864,
+    "p100": 0.1465,
+    "stock": 1508,
+    "url": "https://www.lcsc.com/product-detail/shift-registers_texas-instruments-sn74hc165pwr_C43420.html"
+   }
+  ],
+  "SN74LVC1G04DBVR": [
+   {
+    "lcsc": "C7827",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.0643,
+    "p100": 0.0506,
+    "stock": 81044,
+    "url": "https://www.lcsc.com/product-detail/inverters_texas-instruments-sn74lvc1g04dbvr_C7827.html"
+   },
+   {
+    "lcsc": "C5250996",
+    "library": "expand",
+    "manufacturer": "TWGMC",
+    "p10": 0.0548,
+    "p100": 0.0449,
+    "stock": 2545,
+    "url": "https://www.lcsc.com/product-detail/inverters_twgmc-sn74lvc1g04dbvr_C5250996.html"
+   },
+   {
+    "lcsc": "C19829658",
+    "library": "expand",
+    "manufacturer": "TECH PUBLIC",
+    "p10": 0.0493,
+    "p100": 0.0392,
+    "stock": 27697,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_tech-public-sn74lvc1g04dbvr_C19829658.html"
+   }
+  ],
+  "SN74LVC1G07DBVR": [
+   {
+    "lcsc": "C7829",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.0892,
+    "p100": 0.0705,
+    "stock": 43817,
+    "url": "https://www.lcsc.com/product-detail/buffers-drivers-receivers-transceivers_texas-instruments-sn74lvc1g07dbvr_C7829.html"
+   },
+   {
+    "lcsc": "C19829659",
+    "library": "expand",
+    "manufacturer": "TECH PUBLIC",
+    "p10": 0.0478,
+    "p100": 0.0371,
+    "stock": 4764,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_tech-public-sn74lvc1g07dbvr_C19829659.html"
+   }
+  ],
+  "SN74LVC1G08DBVR": [
+   {
+    "lcsc": "C7666",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.0486,
+    "p100": 0.0385,
+    "stock": 201216,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_texas-instruments-sn74lvc1g08dbvr_C7666.html"
+   },
+   {
+    "lcsc": "C5250997",
+    "library": "expand",
+    "manufacturer": "TWGMC",
+    "p10": 0.0659,
+    "p100": 0.0556,
+    "stock": 2853,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_twgmc-sn74lvc1g08dbvr_C5250997.html"
+   },
+   {
+    "lcsc": "C19829660",
+    "library": "expand",
+    "manufacturer": "TECH PUBLIC",
+    "p10": 0.0411,
+    "p100": 0.0323,
+    "stock": 5616,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_tech-public-sn74lvc1g08dbvr_C19829660.html"
+   }
+  ],
+  "SN74LVC1G11DBVR": [
+   {
+    "lcsc": "C22046",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.1364,
+    "p100": 0.108,
+    "stock": 25721,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_texas-instruments-sn74lvc1g11dbvr_C22046.html"
+   }
+  ],
+  "SN74LVC1G123DCUR": [
+   {
+    "lcsc": "C352969",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 1.443,
+    "p100": 1.1283,
+    "stock": 1273,
+    "url": "https://www.lcsc.com/product-detail/monostable-multivibrators_texas-instruments-sn74lvc1g123dcur_C352969.html"
+   }
+  ],
+  "SN74LVC1G126DBVR": [
+   {
+    "lcsc": "C7834",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.0674,
+    "p100": 0.0532,
+    "stock": 7728,
+    "url": "https://www.lcsc.com/product-detail/buffers-drivers-receivers-transceivers_texas-instruments-sn74lvc1g126dbvr_C7834.html"
+   }
+  ],
+  "SN74LVC1G17DBVR": [
+   {
+    "lcsc": "C7836",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.1705,
+    "p100": 0.1352,
+    "stock": 2,
+    "url": "https://www.lcsc.com/product-detail/buffers-drivers-receivers-transceivers_texas-instruments-sn74lvc1g17dbvr_C7836.html"
+   },
+   {
+    "lcsc": "C19829662",
+    "library": "expand",
+    "manufacturer": "TECH PUBLIC",
+    "p10": 0.0462,
+    "p100": 0.0361,
+    "stock": 37295,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_tech-public-sn74lvc1g17dbvr_C19829662.html"
+   }
+  ],
+  "SN74LVC1G17DBVT": [
+   {
+    "lcsc": "C2862344",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.3376,
+    "p100": 0.3033,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/buffers-drivers-receivers-transceivers_texas-instruments-sn74lvc1g17dbvt_C2862344.html"
+   }
+  ],
+  "SN74LVC1G17DCKR": [
+   {
+    "lcsc": "C10425",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.1241,
+    "p100": 0.102,
+    "stock": 34737,
+    "url": "https://www.lcsc.com/product-detail/buffers-drivers-receivers-transceivers_texas-instruments-sn74lvc1g17dckr_C10425.html"
+   },
+   {
+    "lcsc": "C19829631",
+    "library": "expand",
+    "manufacturer": "TECH PUBLIC",
+    "p10": 0.0374,
+    "p100": 0.0325,
+    "stock": 12609,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_tech-public-sn74lvc1g17dckr_C19829631.html"
+   }
+  ],
+  "SN74LVC1G32DBVR": [
+   {
+    "lcsc": "C10096",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.0627,
+    "p100": 0.0498,
+    "stock": 123254,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_texas-instruments-sn74lvc1g32dbvr_C10096.html"
+   },
+   {
+    "lcsc": "C19829663",
+    "library": "expand",
+    "manufacturer": "TECH PUBLIC",
+    "p10": 0.0501,
+    "p100": 0.0398,
+    "stock": 7878,
+    "url": null
+   }
+  ],
+  "SN74LVC1G74DCUR": [
+   {
+    "lcsc": "C70285",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.4337,
+    "p100": 0.3376,
+    "stock": 7958,
+    "url": "https://www.lcsc.com/product-detail/flip-flops_texas-instruments-sn74lvc1g74dcur_C70285.html"
+   }
+  ],
+  "SN74LVC1T45DBVR": [
+   {
+    "lcsc": "C7843",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.0821,
+    "p100": 0.0661,
+    "stock": 177593,
+    "url": "https://www.lcsc.com/product-detail/translators-level-shifters_texas-instruments-sn74lvc1t45dbvr_C7843.html"
+   }
+  ],
+  "STM32L431CBU6": [
+   {
+    "lcsc": "C915967",
+    "library": "expand",
+    "manufacturer": "STMicroelectronics",
+    "p10": 3.8202,
+    "p100": 3.0033,
+    "stock": 39,
+    "url": "https://www.lcsc.com/product-detail/microcontrollers-mcu-mpu-soc_stmicroelectronics-stm32l431cbu6_C915967.html"
+   }
+  ],
+  "SWPA4030S100MT": [
+   {
+    "lcsc": "C38117",
+    "library": "expand",
+    "manufacturer": "Sunlord",
+    "p10": 0.0477,
+    "p100": 0.0384,
+    "stock": 34763,
+    "url": "https://www.lcsc.com/product-detail/power-inductors_sunlord-swpa4030s100mt_C38117.html"
+   }
+  ],
+  "SWPA4030S150MT": [
+   {
+    "lcsc": "C83475",
+    "library": "expand",
+    "manufacturer": "Sunlord",
+    "p10": 0.0682,
+    "p100": 0.0565,
+    "stock": 2304,
+    "url": "https://www.lcsc.com/product-detail/power-inductors_sunlord-swpa4030s150mt_C83475.html"
+   }
+  ],
+  "TC2030-IDC-NL": [],
+  "TC2030-NL": [],
+  "TCA6416APWR": [
+   {
+    "lcsc": "C130203",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 2.237,
+    "p100": 1.8441,
+    "stock": 2869,
+    "url": "https://www.lcsc.com/product-detail/i-o-expanders_texas-instruments-tca6416apwr_C130203.html"
+   }
+  ],
+  "TCA9803DGKR": [
+   {
+    "lcsc": "C2687966",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.6261,
+    "p100": 0.5071,
+    "stock": 315,
+    "url": "https://www.lcsc.com/product-detail/translators-level-shifters_texas-instruments-tca9803dgkr_C2687966.html"
+   }
+  ],
+  "TLV3012AIDBVR": [
+   {
+    "lcsc": "C62505",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 2.3511,
+    "p100": 1.8832,
+    "stock": 122,
+    "url": "https://www.lcsc.com/product-detail/comparators_texas-instruments-tlv3012aidbvr_C62505.html"
+   }
+  ],
+  "TLV7011DCKR": [
+   {
+    "lcsc": "C193688",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.3506,
+    "p100": 0.256,
+    "stock": 6221,
+    "url": "https://www.lcsc.com/product-detail/comparators_texas-instruments-tlv7011dckr_C193688.html"
+   }
+  ],
+  "TLV7034PWR": [
+   {
+    "lcsc": "C3658291",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 1.9843,
+    "p100": 1.6223,
+    "stock": 244,
+    "url": "https://www.lcsc.com/product-detail/comparators_texas-instruments-tlv7034pwr_C3658291.html"
+   }
+  ],
+  "TLV75518PDBVR": [
+   {
+    "lcsc": "C2877863",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.1954,
+    "p100": 0.1531,
+    "stock": 1363,
+    "url": "https://www.lcsc.com/product-detail/voltage-regulators-linear-low-drop-out-ldo-regulators_texas-instruments-tlv75518pdbvr_C2877863.html"
+   }
+  ],
+  "TNPW12061M00BEEA": [
+   {
+    "lcsc": "C511360",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 0.2585,
+    "p100": 0.2012,
+    "stock": 34685,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_vishay-intertech-tnpw12061m00beea_C511360.html"
+   }
+  ],
+  "TPS22918DBVR": [
+   {
+    "lcsc": "C131941",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.3394,
+    "p100": 0.2495,
+    "stock": 33553,
+    "url": "https://www.lcsc.com/product-detail/power-distribution-switches_texas-instruments-tps22918dbvr_C131941.html"
+   }
+  ],
+  "TPS3430WDRCR": [
+   {
+    "lcsc": "C2870545",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 3.5446,
+    "p100": 2.8533,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/timers-counters_texas-instruments-tps3430wdrcr_C2870545.html"
+   }
+  ],
+  "TPS3430WDRCT": [],
+  "TPS3431SDRCR": [],
+  "TPS3435": [],
+  "TPS3808G01DBVR": [
+   {
+    "lcsc": "C19653",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 1.4919,
+    "p100": 1.1658,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/supervisor-and-reset-ics_texas-instruments-tps3808g01dbvr_C19653.html"
+   }
+  ],
+  "TPS3808G01DBVT": [
+   {
+    "lcsc": "C702161",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 2.0854,
+    "p100": 1.9093,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/supervisor-and-reset-ics_texas-instruments-tps3808g01dbvt_C702161.html"
+   }
+  ],
+  "TPS3808G01DRVR": [
+   {
+    "lcsc": "C477447",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.8104,
+    "p100": 0.6441,
+    "stock": 2755,
+    "url": "https://www.lcsc.com/product-detail/supervisor-and-reset-ics_texas-instruments-tps3808g01drvr_C477447.html"
+   }
+  ],
+  "TPS3808G01QDBVRQ1": [
+   {
+    "lcsc": "C130062",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 2.7718,
+    "p100": 2.0136,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/supervisor-and-reset-ics_texas-instruments-tps3808g01qdbvrq1_C130062.html"
+   }
+  ],
+  "TPS3840PL30DBVR": [
+   {
+    "lcsc": "C2066767",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.5674,
+    "p100": 0.4272,
+    "stock": 3002,
+    "url": "https://www.lcsc.com/product-detail/supervisor-and-reset-ics_texas-instruments-tps3840pl30dbvr_C2066767.html"
+   }
+  ],
+  "TPS389001DSER": [
+   {
+    "lcsc": "C1509297",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 2.6512,
+    "p100": 2.2175,
+    "stock": 91,
+    "url": "https://lcsc.com/product-detail/supervisor-and-reset-ics_texas-instruments-tps389001dser_C1509297.html"
+   }
+  ],
+  "TPS61094DSSR": [
+   {
+    "lcsc": "C3034939",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 2.2892,
+    "p100": 1.8816,
+    "stock": 9134,
+    "url": "https://www.lcsc.com/product-detail/dc-dc-converters_texas-instruments-tps61094dssr_C3034939.html"
+   }
+  ],
+  "TPS61169DCKR": [
+   {
+    "lcsc": "C71045",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.4166,
+    "p100": 0.3105,
+    "stock": 9510,
+    "url": "https://www.lcsc.com/product-detail/led-drivers_texas-instruments-tps61169dckr_C71045.html"
+   }
+  ],
+  "TPSI3050DWZR": [
+   {
+    "lcsc": "C17227641",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 4.0028,
+    "p100": 3.4745,
+    "stock": 641,
+    "url": "https://www.lcsc.com/product-detail/gate-drivers_texas-instruments-tpsi3050dwzr_C17227641.html"
+   }
+  ],
+  "TS820-600B-TR": [
+   {
+    "lcsc": "C2970068",
+    "library": "expand",
+    "manufacturer": "STMicroelectronics",
+    "p10": 0.6424,
+    "p100": 0.5153,
+    "stock": 1980,
+    "url": "https://www.lcsc.com/product-detail/thyristors-scr-modules_stmicroelectronics-ts820-600b-tr_C2970068.html"
+   }
+  ],
+  "VEML7700-TT": [
+   {
+    "lcsc": "C1850416",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 0.9963,
+    "p100": 0.7468,
+    "stock": 3804,
+    "url": "https://www.lcsc.com/product-detail/ambient-light-sensors_vishay-intertech-veml7700-tt_C1850416.html"
+   }
+  ],
+  "XGL4020-222MEC": [
+   {
+    "lcsc": "C6012410",
+    "library": "expand",
+    "manufacturer": "Coilcraft",
+    "p10": 4.2702,
+    "p100": 3.424,
+    "stock": 2055,
+    "url": "https://www.lcsc.com/product-detail/power-inductors_coilcraft-xgl4020-222mec_C6012410.html"
+   }
+  ]
+ },
+ "source": "jlcpcb parts library (LCSC prices, USD)"
+}

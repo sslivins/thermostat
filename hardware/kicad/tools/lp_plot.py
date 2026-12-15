@@ -55,24 +55,47 @@ TOL = 0.005
 
 
 def parse_excellon(text):
-    """KiCad Excellon (mm, decimal) -> the parse_gerber shape, holes as
-    flash kind "hole" (round drills; a routed slot counts as a draw)."""
+    """KiCad Excellon (mm, decimal, absolute) -> the parse_gerber shape,
+    holes as flash kind "hole".  A whitelist parser (be1286c F3): every
+    line must be one of the records below; anything else (a slot G85, a
+    route G00/G01/M15/M16, a modal or partial coordinate, inch units, an
+    unknown header or body command) is reported in "unknown" and fails."""
     out = {"flash": [], "region": [], "draw": 0, "clear": 0, "unknown": []}
-    tools, cur = {}, None
+    tools, cur, body, metric, ended = {}, None, False, False, False
     for raw in text.splitlines():
         s = raw.strip()
-        m = re.fullmatch(r"T(\d+)C([\d.]+)", s)
-        if m:
-            tools[int(m.group(1))] = float(m.group(2))
+        if not s or s.startswith(";"):
+            continue  # blank line or comment (KiCad's TF attributes)
+        if ended:
+            out["unknown"].append(f"record after M30: {s}")
+            continue
+        if not body:
+            if s in ("M48", "FMAT,2"):
+                continue
+            if re.fullmatch(r"METRIC(,(TZ|LZ))?", s):
+                metric = True
+                continue
+            m = re.fullmatch(r"T(\d+)C(\d+(?:\.\d+)?)", s)
+            if m:
+                tools[int(m.group(1))] = float(m.group(2))
+                continue
+            if s == "%":
+                body = True
+                continue
+            out["unknown"].append(f"header record {s}")
+            continue
+        if s in ("G90", "G05"):
+            continue
+        if s == "M30":
+            ended = True
             continue
         m = re.fullmatch(r"T(\d+)", s)
         if m:
             cur = int(m.group(1))
+            if cur not in tools:
+                out["unknown"].append(f"tool T{cur} selected but not defined")
             continue
-        if s.startswith(("G85", "G00", "G01", "M15", "M16")):
-            out["draw"] += 1  # slots / routed holes
-            continue
-        m = re.fullmatch(r"X(-?[\d.]+)Y(-?[\d.]+)", s)
+        m = re.fullmatch(r"X(-?\d+(?:\.\d+)?)Y(-?\d+(?:\.\d+)?)", s)
         if m:
             if cur not in tools:
                 out["unknown"].append(f"hole with no tool: {s}")
@@ -80,6 +103,12 @@ def parse_excellon(text):
             d = tools[cur]
             x, y = float(m.group(1)), float(m.group(2))
             out["flash"].append((round(x - ORIGIN[0], 4), round(-y - ORIGIN[1], 4), d, d, None, "hole"))
+            continue
+        out["unknown"].append(f"body record {s}")
+    if not metric:
+        out["unknown"].append("no METRIC header (units unknown)")
+    if not ended:
+        out["unknown"].append("no M30 end of program")
     return out
 
 

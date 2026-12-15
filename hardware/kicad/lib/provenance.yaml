@@ -875,7 +875,7 @@ footprints:
       mask: {type: nsmd, margin: 0.05}
       mask_note: "not specified by the maker: project default (pads and NPTH)"
       paste: none
-      paste_note: "drawing note 3: no solder paste on the contact pads"
+      paste_note: {document: tc2030nl, page: 1, rev: "B (12/05/19)", note: "TC2030-IDC-NL-FP note 3: no solder paste on the contact pads"}
       notes: >-
         note 2 (0.51 mm min clearance from the pads to other tracks) is a
         board DRC rule, set in phase 2 as a netclass / custom rule; note 4
@@ -897,3 +897,4 @@ footprints:
           polygon: [[-1.27, -0.635], [1.27, -0.635], [1.27, 0.635], [-1.27, 0.635]]
     holds:
       - {id: TC-CLR, what: "note 2: 0.51 mm pad-to-track clearance as a board rule", owner: hw-electronics, until: "phase 2 layout"}
+      - {id: TC-PLACE, what: "phase-2 placement handoff: back side, DNP, mating orientation vs the cable keyed side, no paste on the flipped (B.Paste) output, TC-CLR rule, cable and alignment-pin access", owner: hw-electronics, until: "phase 2 placement"}

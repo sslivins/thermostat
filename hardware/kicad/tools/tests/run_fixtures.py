@@ -1006,9 +1006,10 @@ def n57_3(lib: pathlib.Path):
     return {"symgen": True}
 
 
-def _mirror_triangles(lib, symname):
+def _mirror_triangles(lib, symname, only=None):
     """native edit (as in the GUI after freeze): rotate every closed
-    triangle of symname 180 deg about its own centre, reversing the glyph"""
+    triangle of symname (or only the one with index `only`) 180 deg about
+    its own centre, reversing the glyph"""
     from kisexp import dumps, find, find_all, parse
     p = lib / "thermostat.kicad_sym"
     tree = parse(p.read_text())
@@ -1018,13 +1019,15 @@ def _mirror_triangles(lib, symname):
         for pl in find_all(u, "polyline"):
             xys = find_all(find(pl, "pts") or [], "xy")
             if len(xys) == 4 and xys[0][1:] == xys[3][1:]:
+                hit += 1
+                if only is not None and hit - 1 != only:
+                    continue
                 for k in (1, 2):
                     vs = [float(x[k]) for x in xys]
                     c = (min(vs) + max(vs)) / 2
                     for x in xys:
                         x[k] = f"{2 * c - float(x[k]):.4f}"
-                hit += 1
-    assert hit, f"{symname}: no triangle to mirror"
+    assert hit and (only is None or only < hit), f"{symname}: no triangle to mirror"
     p.write_text(dumps(tree) + "\n")
 
 
@@ -1038,6 +1041,24 @@ def n57_4(lib: pathlib.Path):
 def n57_5(lib: pathlib.Path):
     """two-pin diode glyph reversed natively; CONVENTION (pins only) cannot see it"""
     _mirror_triangles(lib, "FX_D")
+
+
+@fixture("N57-6", "POLARITY", kind="lib")
+def n57_6(lib: pathlib.Path):
+    """darray: ONE arm reversed natively (mixed directions must not be skipped; be1286c F4)"""
+    _mirror_triangles(lib, "FX_DA", only=1)
+
+
+@fixture("N57-7", "POLARITY", kind="prodlib", reason="AZ23C12")
+def n57_7(lib: pathlib.Path):
+    """product AZ23C12 (common anode): only arm 1 reversed natively"""
+    _mirror_triangles(lib, "AZ23C12", only=0)
+
+
+@fixture("N57-8", "POLARITY", kind="prodlib", reason="BAT54C")
+def n57_8(lib: pathlib.Path):
+    """product BAT54C (common cathode): only arm 2 reversed natively"""
+    _mirror_triangles(lib, "BAT54C", only=1)
 
 
 @fixture("L2", None, kind="lib", desc="strictyaml keeps ON/off/yes/No/y as strings; safe_load would not")
@@ -1285,10 +1306,49 @@ def n58_4(lib):
     return {"plot": [TC]}
 
 
+_TC_NOTE = '{document: tc2030nl, page: 1, rev: "B (12/05/19)", note: "TC2030-IDC-NL-FP note 3: no solder paste on the contact pads"}'
+
+
 @fixture("N58-5", "LANDPATTERN", kind="prodlib", reason="paste_note")
 def n58_5(lib):
-    """paste none with the paste_note removed"""
-    _rec(lib, TC, "paste_note", '"drawing note 3: no solder paste on the contact pads"', '""')
+    """TC2030 paste none with the typed citation replaced by a blank string"""
+    _rec(lib, TC, "paste_note", _TC_NOTE, '""')
+
+
+@fixture("N58-10", "LANDPATTERN", kind="prodlib", reason="paste_note")
+def n58_10(lib):
+    """A121 stencil removed: paste land -> none with a bare paste_note: true (be1286c F2)"""
+    _rec(lib, A121, "paste", "land", "none\n      paste_note: true")
+
+
+@fixture("N58-11", "LANDPATTERN", kind="prodlib", reason="paste_note")
+def n58_11(lib):
+    """A121 paste none with a mapping that cites nothing ({note: ...} only)"""
+    _rec(lib, A121, "paste", "land", 'none\n      paste_note: {note: "no paste"}')
+
+
+@fixture("N58-12", "LANDPATTERN", kind="prodlib", reason="paste_note")
+def n58_12(lib):
+    """TC2030 paste_note blank revision"""
+    _rec(lib, TC, "paste_note", _TC_NOTE, _TC_NOTE.replace('rev: "B (12/05/19)"', 'rev: " "'))
+
+
+@fixture("N58-13", "LANDPATTERN", kind="prodlib", reason="paste_note document")
+def n58_13(lib):
+    """TC2030 paste_note cites a document not in datasheets.yaml"""
+    _rec(lib, TC, "paste_note", _TC_NOTE, _TC_NOTE.replace("document: tc2030nl", "document: nosuchdoc"))
+
+
+@fixture("N58-14", "LANDPATTERN", kind="prodlib", reason="paste_note page")
+def n58_14(lib):
+    """TC2030 paste_note page beyond the document's 3 pages"""
+    _rec(lib, TC, "paste_note", _TC_NOTE, _TC_NOTE.replace("page: 1,", "page: 9,"))
+
+
+@fixture("N58-15", "LANDPATTERN", kind="prodlib", reason="paste_note")
+def n58_15(lib):
+    """TC2030 paste_note page given as a string"""
+    _rec(lib, TC, "paste_note", _TC_NOTE, _TC_NOTE.replace("page: 1,", 'page: "1",'))
 
 
 @fixture("N58-6", "LANDPATTERN", kind="prodlib", reason="unequal")
@@ -1422,7 +1482,9 @@ def _opener(status=200, body=None, exc=None):
 
 _ROW = {"componentModelEn": "FX123", "componentCode": "C1", "componentBrandEn": "Fixture",
         "componentLibraryType": "base", "stockCount": 5, "componentPrices": [], "lcscGoodsUrl": ""}
-_ENV = lambda rows: {"code": 200, "success": True, "data": {"componentPageInfo": {"list": rows}}}  # noqa: E731
+_ENV = lambda rows: {"code": 200, "success": True,  # noqa: E731
+                     "data": {"componentPageInfo": {"list": rows, "total": len(rows or [])}}}
+_RAW = lambda cpi: {"code": 200, "success": True, "data": {"componentPageInfo": cpi}}  # noqa: E731
 _other = lambda i: dict(_ROW, componentModelEn=f"FX123-{i}", componentCode=f"C9{i:03d}")  # noqa: E731
 
 
@@ -1504,7 +1566,7 @@ FETCH_CASES = [
     ("F1-10", "row stockCount is a string", _opener(body=_ENV([dict(_ROW, stockCount="5")])), "error"),
     # keyword search is paged: the exact row may be on page 2+ (SMBJ45CA, Bourns)
     ("F2", "exact row only on page 2 of 2", _pager([_other(i) for i in range(25)], [_ROW]), "rows"),
-    ("F2-2", "full first page without a total", _opener(body=_ENV([_other(i) for i in range(25)])), "error"),
+    ("F2-2", "full first page without a total", _opener(body=_RAW({"list": [_other(i) for i in range(25)]})), "error"),
     ("F2-3", "total beyond the page cap", _pager([_other(i) for i in range(25)], total=25 * 41), "error"),
     ("F2-4", "page 2 empty although total says 26", _pager([_other(i) for i in range(25)], []), "error"),
     ("F2-5", "page 2 repeats page 1 (shifted search)", _pager([_other(i) for i in range(25)], [_other(0)]), "error"),
@@ -1516,12 +1578,54 @@ FETCH_CASES = [
     ("F3-5", "page 2 list is a string", _raw_page2({"code": 200, "success": True, "data": {"componentPageInfo": {"list": "x", "total": 26}}}), "error"),
     ("F3-6", "page 2 row without componentCode", _raw_page2({"code": 200, "success": True, "data": {"componentPageInfo": {"list": [{"componentModelEn": "FX123"}], "total": 26}}}), "error"),
     ("F3-7", "page 2 envelope code 500", _raw_page2({"code": 500, "message": "err", "data": None}), "error"),
+    # ambiguous envelopes are not proof of absence (be1286c review F1): only an
+    # explicit total 0 with no rows is "not listed"
+    ("F4", "componentPageInfo {} (no list, no total)", _opener(body=_RAW({})), "error"),
+    ("F4-2", "row with an LCSC code but no model", _opener(body=_ENV([{"componentCode": "C7", "stockCount": 1}])), "error"),
+    ("F4-3", "row with a blank model", _opener(body=_ENV([dict(_ROW, componentModelEn="  ")])), "error"),
+    ("F4-4", "short first page, no total", _opener(body=_RAW({"list": [_other(1), _other(2)]})), "error"),
+    ("F4-5", "short first page, no total, duplicate ids", _opener(body=_RAW({"list": [_other(1), _other(1)]})), "error"),
+    ("F4-6", "short page with total, duplicate ids", _opener(body=_RAW({"list": [_other(1), _other(1)], "total": 2})), "error"),
+    ("F4-7", "total 0 but rows present", _opener(body=_RAW({"list": [_other(1)], "total": 0})), "error"),
+    ("F4-8", "list null but total 3", _opener(body=_RAW({"list": None, "total": 3})), "error"),
+    ("F4-9", "total 0 with no list key", _opener(body=_RAW({"total": 0})), "error"),
+    ("F4-10", "list null without a total", _opener(body=_RAW({"list": None})), "error"),
+    ("F4-11", "the live zero-hit envelope (total 0, list null, pages 0)", _opener(body=_RAW({"total": 0, "list": None, "pages": 0, "pageNum": 1})), "empty"),
 ]
 for _fid, _d, _op, _want in FETCH_CASES:
     def _mk(op=_op, want=_want):
         return lambda _x: _fetch_expect(op, want)
     fixture(_fid, None, kind="fetch", desc=f"jlc_fetch: {_d} -> {_want}")(_mk())
 
+# ----------------------------------------------------------------- Excellon drill parser (be1286c F3)
+_DRL = ("M48\n; DRILL file KiCad 10.0.9\n; FORMAT={-:-/ absolute / metric / decimal}\n"
+        "; #@! TF.FileFunction,NonPlated,1,2,NPTH\nFMAT,2\nMETRIC\nT1C0.991\n%\nG90\nG05\nT1\n"
+        "X97.46Y-100.0\n@EXTRA@M30\n")
+
+
+def _drl_expect(text, want_unknown):
+    import lp_plot
+    g = lp_plot.parse_excellon(text)
+    bad = bool(g["unknown"])
+    if bad == want_unknown and (want_unknown or len(g["flash"]) == 1):
+        return []
+    return [{"code": "DRILL_CLASS", "msg": f"expected {'rejected' if want_unknown else 'accepted'}: {g}"}]
+
+
+DRILL_CASES = [
+    ("D0", "KiCad's decimal NPTH file, one hole", _DRL.replace("@EXTRA@", ""), False),
+    ("D1", "an inline G85 slot after a matching hole", _DRL.replace("@EXTRA@", "X97.46Y-100.0G85X98.0Y-100.0\n"), True),
+    ("D2", "a modal (partial) coordinate X only", _DRL.replace("@EXTRA@", "X98.0\n"), True),
+    ("D3", "a routed move G00", _DRL.replace("@EXTRA@", "G00X98.0Y-100.0\n"), True),
+    ("D4", "INCH units header", _DRL.replace("@EXTRA@", "").replace("METRIC\n", "INCH\n"), True),
+    ("D5", "no M30 end of program", _DRL.replace("@EXTRA@", "").replace("M30\n", ""), True),
+    ("D6", "a tool selected that the header does not define", _DRL.replace("@EXTRA@", "T2\nX98.0Y-100.0\n"), True),
+    ("D7", "a record after M30", _DRL.replace("@EXTRA@", "") + "X98.0Y-100.0\n", True),
+]
+for _fid, _d, _txt, _bad in DRILL_CASES:
+    def _mkd(txt=_txt, bad=_bad):
+        return lambda _x: _drl_expect(txt, bad)
+    fixture(_fid, None, kind="fetch", desc=f"lp_plot Excellon: {_d} -> {'rejected' if _bad else 'accepted'}")(_mkd())
 # ----------------------------------------------------------------- generator
 @fixture("N33", "LAYOUT_OVERLAP", kind="gen")
 def n33(d):

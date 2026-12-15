@@ -327,6 +327,17 @@ def land_pattern(fname, fp, ent, require, add, docs=None, frozen=False):
                 add("LANDPATTERN", f"{fname}: document {lp['document']} has no page count (pages:)")
             elif lp[k] > n:
                 add("LANDPATTERN", f"{fname}: {k} {lp[k]} beyond {lp['document']}'s {n} pages")
+    # a no-paste citation resolves like the drawing reference (be1286c F2)
+    pn = lp.get("paste_note")
+    if isinstance(pn, dict) and docs is not None:
+        pd = docs.get(str(pn.get("document")))
+        n = pd.get("pages") if isinstance(pd, dict) else None
+        pg = pn.get("page")
+        if pd is None:
+            add("LANDPATTERN", f"{fname}: paste_note document {pn.get('document')!r} not in datasheets.yaml")
+        elif isinstance(n, int) and not isinstance(n, bool) and isinstance(pg, int) \
+                and not isinstance(pg, bool) and pg > n:
+            add("LANDPATTERN", f"{fname}: paste_note page {pg} beyond {pn.get('document')}'s {n} pages")
     try:
         want = fpgen.expand(lp)
         want_f = fpgen.features(lp)
@@ -412,23 +423,24 @@ def _triangles(sym):
                     o = 1 - ax
                     if (_close([p[ax]], [q[ax]]) and not _close([p[ax]], [tip[ax]])
                             and min(p[o], q[o]) < tip[o] < max(p[o], q[o])):
-                        out.append((ax, p[ax], tip[ax]))
+                        out.append((ax, p[ax], tip[ax], min(p[o], q[o]), max(p[o], q[o])))
     return out
 
 
 def glyph_polarity(sym):
     """POLARITY (native, survives the generator's retirement): a diode
-    glyph's triangle points at the cathode.  For a symbol whose triangles
-    all point the same way and whose pins carry diode role names (K, K1,
-    A, A2 ...), every K pin must attach beyond the tip and every A pin
-    behind the base.  Bidirectional glyphs (both directions) are skipped."""
+    glyph's triangle points at the cathode.  Checked per triangle, so one
+    reversed arm of an array cannot hide behind the others:
+      - a role pin (K, K1, A, A2 ...) lying in the cross-section of one or
+        more triangles is judged against each of them: K beyond the tip, A
+        behind the base.  A pin in the cross-section of opposed triangles
+        on the same axis is a bidirectional (back-to-back) glyph: skipped.
+      - a role pin outside every cross-section (the common pin of an
+        array, joined by a bus) is judged against every triangle; mixed
+        directions there are themselves a contradiction."""
     tris = _triangles(sym)
-    dirs = {(ax, (t > b) - (t < b)) for ax, b, t in tris}
-    if len(dirs) != 1:
+    if not tris:
         return []
-    ax, d = dirs.pop()
-    tip = max(t * d for _a, _b, t in tris)
-    base = min(b * d for _a, b, _t in tris)
     msgs = []
     for u in find_all(sym, "symbol"):
         for p in find_all(u, "pin"):
@@ -436,12 +448,19 @@ def glyph_polarity(sym):
             m = ROLE.match(nm)
             if not m or str(p[1]) == "no_connect":
                 continue
-            x = float(find(p, "at")[1 + ax]) * d
-            side = "K" if x > tip else "A" if x < base else "?"
-            if side != m.group(1):
-                msgs.append(f"pin {find(p, 'number')[1]} {nm} is drawn on the "
-                            f"{'cathode (tip)' if side == 'K' else 'anode (base)' if side == 'A' else 'body'} "
-                            "side of the diode glyph")
+            at = [float(find(p, "at")[1]), float(find(p, "at")[2])]
+            cover = [t for t in tris if t[3] - 1e-6 <= at[1 - t[0]] <= t[4] + 1e-6]
+            if cover and len({(t[0], (t[2] > t[1]) - (t[2] < t[1])) for t in cover}) > 1:
+                continue  # bidirectional pair on this pin's line
+            judge = cover or tris
+            for ax, b, tp, lo, hi in judge:
+                d = (tp > b) - (tp < b)
+                x = at[ax] * d
+                side = "K" if x > tp * d else "A" if x < b * d else "?"
+                if side != m.group(1):
+                    msgs.append(f"pin {find(p, 'number')[1]} {nm} is drawn on the "
+                                f"{'cathode (tip)' if side == 'K' else 'anode (base)' if side == 'A' else 'body'} "
+                                f"side of the diode glyph at {'xy'[1 - ax]}={lo:g}..{hi:g}")
     return msgs
 
 def load_docs(lib, add):

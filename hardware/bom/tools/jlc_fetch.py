@@ -16,8 +16,14 @@ non-JSON body, or a JSON body without the search envelope
 data.componentPageInfo, or with code != 200 / success != true) is recorded
 as {"error": "..."}, never as an empty list: an empty list means the search
 ran and no exact-MPN row exists ("not-listed").  lib_catalog relies on it.
+Only an explicit, complete result counts: every page must carry an integer
+total; zero hits is total 0 with a null or empty list (the live encoding,
+checked 2026-12-14 PT); every row needs a non-blank LCSC code and model
+string, and no code may repeat.  Anything else (no list key, no total, a
+row without a model, duplicates, total 0 with rows, no rows for a positive
+total) is an error.
 The search is a keyword match, so every page is read (componentPageInfo
-.total); a result that cannot be read in full (no total on a full page,
+.total); a result that cannot be read in full (no total on any page,
 more than MAX_PAGES pages, a short, empty or malformed page) is an error too.
 Every page must report the same total; if it moves mid-read the whole read
 restarts (RETRIES), then it is an error.
@@ -57,9 +63,14 @@ def envelope_rows(data):
     inner = data.get("data")
     if not isinstance(inner, dict) or not isinstance(inner.get("componentPageInfo"), dict):
         raise QueryError("no data.componentPageInfo in the response (not a search result)")
-    rows = inner["componentPageInfo"].get("list")
+    cpi = inner["componentPageInfo"]
+    if "list" not in cpi:
+        raise QueryError("componentPageInfo has no list key (not a search result)")
+    rows = cpi["list"]
     if rows is None:
-        rows = []  # the endpoint's own encoding of zero hits inside a valid envelope
+        # the endpoint's zero-hit encoding; read_all() then demands an
+        # explicit total 0, so a bare null list is never proof of absence
+        rows = []
     if not isinstance(rows, list):
         raise QueryError(f"componentPageInfo.list is {type(rows).__name__}")
     return rows
@@ -83,6 +94,8 @@ def page_total(data, n_rows):
         return None
     if not isinstance(t, int) or isinstance(t, bool) or t < n_rows:
         raise QueryError(f"componentPageInfo.total {t!r} is not an integer >= the rows returned")
+    if t == 0 and n_rows:
+        raise QueryError(f"total 0 with {n_rows} rows")
     return t
 
 
@@ -104,8 +117,15 @@ def fetch_page(mpn, page, opener):
     except QueryError as e:
         raise QueryError(f"page {page}: {e}") from None
     for c in rows:
-        if not isinstance(c, dict) or not isinstance(c.get("componentCode"), str) or not c["componentCode"]:
+        if not isinstance(c, dict) or not isinstance(c.get("componentCode"), str) or not c["componentCode"].strip():
             raise QueryError(f"page {page}: malformed row {str(c)[:80]!r} (no componentCode)")
+        m = c.get("componentModelEn")
+        if not isinstance(m, str) or not m.strip():
+            # the exact-MPN filter cannot judge a row with no model string
+            raise QueryError(f"page {page}: row {c['componentCode']} has no model (componentModelEn {m!r})")
+    codes = [c["componentCode"] for c in rows]
+    if len(set(codes)) != len(codes):
+        raise QueryError(f"page {page}: duplicate LCSC codes in one page")
     return rows, page_total(data, len(rows))
 
 
@@ -115,9 +135,12 @@ def read_all(mpn, opener):
     the page boundaries did too); every page but the last must be full."""
     rows, total = fetch_page(mpn, 1, opener)
     if total is None:
-        if len(rows) >= PAGE:
-            raise QueryError(f"full first page ({len(rows)} rows) without a total: cannot tell if truncated")
-        return rows
+        # without a total neither completeness nor an empty result is proven
+        raise QueryError(f"page 1 ({len(rows)} rows) without a total: completeness unknown")
+    if total == 0:
+        return []  # explicit, complete zero: total 0 and no rows
+    if not rows:
+        raise QueryError(f"total {total} but page 1 has no rows")
     pages = -(-total // PAGE)
     if pages > MAX_PAGES:
         raise QueryError(f"{total} keyword hits exceed {MAX_PAGES} pages of {PAGE}: not read in full")
@@ -136,9 +159,9 @@ def read_all(mpn, opener):
         rows += more
     # a stable total with shifted contents still shows up as duplicates
     uniq = {c["componentCode"]: c for c in rows}
-    if len(uniq) != total:
-        raise QueryError(f"read {len(uniq)} distinct of {total} keyword hits")
-    return list(uniq.values())
+    if len(uniq) != len(rows) or len(uniq) != total:
+        raise QueryError(f"read {len(uniq)} distinct of {len(rows)} rows for {total} keyword hits")
+    return rows
 
 
 def query(mpn, opener=urllib.request.urlopen):

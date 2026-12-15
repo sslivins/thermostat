@@ -2198,6 +2198,7 @@ single fault. Until then the bound is 15.01 / 15.89 VA.
 | **SRC-RISK** zero/low-stock frozen parts | lead → block owners | `sourcing_risk` table (#10 7725207014) | before fabrication readiness |
 | **S31-PRELIM** S31-1U footprint and pin table from the v0.5 preliminary datasheet | electronics | `Espressif_ESP32-S31-WROOM-1U` record hold; README "Modules and connectors" | re-checked against the released datasheet before fabrication readiness |
 | **TC-CLR** TC2030 note 2 (0.51 mm pad-to-track clearance) | electronics | footprint record hold | phase-2 board rule (netclass / custom DRC rule) |
+| **TC-PLACE** Tag-Connect placement handoff (be1286c F5): back side, DNP, mating orientation, no paste in the flipped output, 0.51 mm clearance (TC-CLR), cable and alignment access | electronics | `TagConnect_TC2030-IDC-NL` record hold; README batch 2b | phase-2 placement review (fab outputs checked for no B.Paste on J-TC pads) |
 | **LIB-2B-DEFER** TS820, ERJ-P08, Mill-Max 0951, SKRTLAE010, EVQ-P7C01P, Molex FFC, WAGO, HSH1840 not yet drawn | electronics (+ lead for the TS820 source and the 0951 rating) | README batch 2b deferral list | before the stable sheets that use them are frozen |
 
 ---
