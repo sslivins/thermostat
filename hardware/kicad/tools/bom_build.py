@@ -15,11 +15,22 @@ Codes:
   BOM_STUB   a schematic row is a stub placeholder but no stub BOM was
              given, or the stub BOM rows are not provisional
   BOM_DUP    a refdes appears more than once across all inputs
+  BOM_NA     a field is "n/a" without an na_reason (plan §5, §7)
+  BOM_EVIDENCE a row claims State=verified but a fitted part has a
+             placeholder maker/MPN (n/a, TBD, ...): verified means the MPN
+             was checked, so the claim is false
+
+Population rules: fitted rows need every NEED field and a real maker and
+MPN before they can be verified; DNP rows need every NEED field, with
+"n/a" allowed only with an na_reason; mechanical rows (excluded from the
+BOM) need refdes and value only.
 
 fab_candidate defaults to false.  It is true only when ALL hold: at least
 one census row, every row verified, no findings, no stub placeholder and
-no stub BOM, and --eligible (passed by ci.py only when the library and
-every project are frozen).  Nothing else can set it.
+no stub BOM, no failed prerequisite gate (--prereq-failed, passed by
+ci.py), the fabrication schema complete (PENDING_SCHEMA empty), and
+--eligible (passed by ci.py only when the library and every project are
+frozen and no prerequisite failed).  Nothing else can set it.
 """
 from __future__ import annotations
 
@@ -31,10 +42,14 @@ import sys
 
 COLS = ["refdes", "board", "population", "evidence", "manufacturer", "mpn", "value",
         "footprint", "side", "mount", "height_mm", "ratings", "lcsc", "jlc_class",
-        "hand_class", "alternates", "datasheet", "ds_rev_access", "state", "source"]
+        "hand_class", "alternates", "datasheet", "ds_rev_access", "state", "na_reason", "source"]
 RAW_COLS = ["Reference", "Value", "Footprint", "Manufacturer", "MPN", "LCSC", "JLC_Class",
             "Height_mm", "Side", "Mount", "Ratings", "Alternates", "Hand_Class", "State",
-            "DS_Rev", "Datasheet", "DNP", "EXCLUDE_FROM_BOM", "EXCLUDE_FROM_BOARD"]
+            "DS_Rev", "Datasheet", "na_reason", "DNP", "EXCLUDE_FROM_BOM", "EXCLUDE_FROM_BOARD"]
+# plan §7 columns this builder does not emit yet; while any remain, no BOM
+# can be a fabrication candidate (cleared when the assembly-case columns land)
+PENDING_SCHEMA = ["placement per case (a, b1, c', c)", "supply per case", "sheet", "variant"]
+PLACEHOLDER = {"n/a", "na", "tbd", "tba", "unknown", "?", "-", "--", "none", "generic", "xxx", "todo"}
 # fields every fitted/DNP row must carry (n/a is a value; empty is not)
 NEED = ["value", "footprint", "manufacturer", "mpn", "lcsc", "jlc_class", "height_mm", "side",
         "mount", "ratings", "alternates", "hand_class", "datasheet", "ds_rev_access", "state"]
@@ -88,11 +103,24 @@ def read_raw(p: pathlib.Path, board: str, findings):
                 "height_mm": r["Height_mm"], "ratings": r["Ratings"], "lcsc": r["LCSC"],
                 "jlc_class": r["JLC_Class"], "hand_class": r["Hand_Class"],
                 "alternates": r["Alternates"], "datasheet": r["Datasheet"],
-                "ds_rev_access": r["DS_Rev"], "state": state, "source": p.name}
+                "ds_rev_access": r["DS_Rev"], "state": state,
+                "na_reason": (r.get("na_reason") or "").strip(), "source": p.name}
             if pop != "mechanical":
                 empty = [k for k in NEED if not str(row.get(k) or "").strip()]
                 if empty:
                     findings.append({"code": "BOM_FIELD", "msg": f"{board}/{ref}: empty {empty}"})
+                na = [k for k in NEED if str(row.get(k) or "").strip().lower() == "n/a"]
+                if na and not row["na_reason"]:
+                    findings.append({"code": "BOM_NA", "msg": f"{board}/{ref}: n/a in {na} without na_reason"})
+            elif not row["value"].strip():
+                findings.append({"code": "BOM_FIELD", "msg": f"{board}/{ref}: mechanical row without value"})
+            if pop == "fitted" and state == "verified":
+                ph = [k for k in ("manufacturer", "mpn")
+                      if str(row.get(k) or "").strip().lower() in PLACEHOLDER]
+                if ph:
+                    findings.append({"code": "BOM_EVIDENCE", "msg": f"{board}/{ref}: State=verified but "
+                                     f"{ph} = placeholder ({[row[k] for k in ph]}); a fitted part needs a real "
+                                     "maker and MPN to be verified"})
             rows.append(row)
     return rows, stubs
 
@@ -114,7 +142,7 @@ def read_stub(p: pathlib.Path, findings):
     return rows
 
 
-def build(raws, stub, out: pathlib.Path, eligible=False):
+def build(raws, stub, out: pathlib.Path, eligible=False, prereq_failed=()):
     findings, rows, stub_refs = [], [], []
     if not raws:
         findings.append({"code": "BOM_INPUT", "msg": "no schematic BOM inputs"})
@@ -146,8 +174,12 @@ def build(raws, stub, out: pathlib.Path, eligible=False):
     nv = [r["refdes"] for r in rows if r["evidence"] != "verified"]
     if nv:
         reasons.append(f"{len(nv)} row(s) not verified")
+    if prereq_failed:
+        reasons.append(f"prerequisite gate(s) failed: {', '.join(prereq_failed)}")
+    if PENDING_SCHEMA:
+        reasons.append(f"fabrication schema incomplete (pending: {'; '.join(PENDING_SCHEMA)})")
     if not eligible:
-        reasons.append("not frozen-eligible (library and every project must be frozen)")
+        reasons.append("not frozen-eligible (library and every project must be frozen, all gates clean)")
     fab = not reasons
     out.mkdir(parents=True, exist_ok=True)
     with (out / "bom-g2b-refs.csv").open("w", newline="") as fh:
@@ -171,8 +203,9 @@ def main():
     ap.add_argument("--stub")
     ap.add_argument("--out", required=True)
     ap.add_argument("--eligible", action="store_true")
+    ap.add_argument("--prereq-failed", nargs="*", default=[])
     a = ap.parse_args()
-    findings, s = build(a.raw, a.stub, pathlib.Path(a.out), a.eligible)
+    findings, s = build(a.raw, a.stub, pathlib.Path(a.out), a.eligible, a.prereq_failed)
     for x in findings:
         print(f"{x['code']}: {x['msg']}")
     print(f"bom_build: {s['rows']} rows, fab_candidate={s['fab_candidate']}, {len(findings)} finding(s)"

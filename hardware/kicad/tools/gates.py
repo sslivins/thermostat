@@ -27,7 +27,7 @@ import erc_gate  # noqa: E402
 from kisexp import parse  # noqa: E402
 
 BOM_FIELDS = ("Reference,Value,Footprint,Manufacturer,MPN,LCSC,JLC_Class,Height_mm,Side,"
-              "Mount,Ratings,Alternates,Hand_Class,State,DS_Rev,Datasheet,${DNP},"
+              "Mount,Ratings,Alternates,Hand_Class,State,DS_Rev,Datasheet,na_reason,${DNP},"
               "${EXCLUDE_FROM_BOM},${EXCLUDE_FROM_BOARD}")
 
 
