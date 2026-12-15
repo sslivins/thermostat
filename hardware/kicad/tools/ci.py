@@ -1,6 +1,12 @@
 """Gate 2b KiCad CI driver (plan §6.2).  Fail-closed.
 
-    python3 ci.py [--root KI] --out OUT [--no-fixtures]
+    python3 ci.py [--root KI] --out OUT [--no-fixtures] [--policy product|demo]
+
+--policy product (the default, and the only policy allowed on the real
+tree) requires exactly the product projects main and plate with their
+boards, and a non-empty ports manifest for main in every state; a gated
+project with ports must produce boundary.json.  --policy demo (CI
+fixtures on the demo tree only) accepts any project set.
 
 KI (default: the directory above tools/) holds projects.yaml, which states
 for the library and every project whether it is generated from YAML or
@@ -17,7 +23,9 @@ failure so the artifact set is complete:
   4. gates-*   ERC gate, boundary check, PDF/netlist/BOM per project that
                is not a skeleton (frozen projects are gated the same way)
   5. bom       reference BOM; --eligible only when library and every
-               project are frozen
+               project are frozen AND every preceding step (state, regen,
+               lib_check, gates-*) passed; failed steps are passed as
+               --prereq-failed so the summary says why
   6. fixtures  gate fixtures and CI fixtures (skipped with --no-fixtures)
   7. outputs   every mandatory output exists and is non-empty
                (OUTPUT_MISSING); deferred outputs are listed, not silent
@@ -52,6 +60,9 @@ HANDOFF = "FROZEN.md"
 PRJ_INPUTS = {"design.yaml", "ports.yaml", "waivers.yaml", "README.md", HANDOFF}
 GEN_SUFFIX = (".kicad_sch", ".kicad_pro")
 GEN_NAMES = ("sym-lib-table", "fp-lib-table")
+# product policy: project id -> fixed board and whether a ports manifest
+# (the contract boundary gate) is mandatory in every state
+PRODUCT = {"main": {"board": "main", "ports": True}, "plate": {"board": "plate", "ports": False}}
 DEFERRED = {
     "pin_tables": "connector/pin tables: generated from the drawn connector sheets (phase 1 end)",
     "test_points": "test-point list: after the stable sheets carry their TPs (phase 1 end)",
@@ -94,7 +105,7 @@ class Run:
         self.record(step, "1" if any(CODE_RE.match(x) for x in lines) else "0", lines)
 
 
-def load_state(ki: pathlib.Path):
+def load_state(ki: pathlib.Path, policy="product"):
     """projects.yaml -> (library dict, projects dict, problems)."""
     bad = []
     p = ki / "projects.yaml"
@@ -116,6 +127,20 @@ def load_state(ki: pathlib.Path):
             continue
         if pr["status"] not in STATES_PRJ:
             bad.append(f"PROJECT_STATE: {name}: status {pr['status']!r} not in {STATES_PRJ}")
+        if "ports" in pr and (not isinstance(pr["ports"], str) or not pr["ports"].strip()):
+            bad.append(f"PROJECT_STATE: {name}: ports must name a manifest file (got {pr['ports']!r})")
+    if policy == "product":
+        if set(prjs) != set(PRODUCT):
+            bad.append(f"PROJECT_STATE: product projects must be exactly {sorted(PRODUCT)}, "
+                       f"got {sorted(prjs)}")
+        for name, rule in PRODUCT.items():
+            pr = prjs.get(name)
+            if not isinstance(pr, dict):
+                continue
+            if pr.get("board") != rule["board"]:
+                bad.append(f"PROJECT_STATE: {name}: board must be {rule['board']!r}, got {pr.get('board')!r}")
+            if rule["ports"] and not (isinstance(pr.get("ports"), str) and pr["ports"].strip()):
+                bad.append(f"PROJECT_STATE: {name}: the contract boundary manifest (ports) is mandatory")
     return lib, prjs, bad
 
 
@@ -228,6 +253,7 @@ def main():
     ap.add_argument("--root", default=str(HERE.parent))
     ap.add_argument("--out", required=True)
     ap.add_argument("--no-fixtures", action="store_true")
+    ap.add_argument("--policy", choices=("product", "demo"), default="product")
     a = ap.parse_args()
     ki = pathlib.Path(a.root).resolve()
     out = pathlib.Path(a.out).resolve()
@@ -238,7 +264,9 @@ def main():
     ver = subprocess.run(["kicad-cli", "--version"], capture_output=True, text=True).stdout.strip()
     (out / "kicad-version.txt").write_text(ver + "\n")
 
-    lib, prjs, bad = load_state(ki)
+    lib, prjs, bad = load_state(ki, a.policy)
+    if a.policy != "product" and ki == HERE.parent.resolve():
+        bad.append("PROJECT_STATE: the product tree must run with --policy product")
     if not bad:
         bad = check_state(ki, lib, prjs)
     run.inline("state", bad)
@@ -264,8 +292,9 @@ def main():
         d = ki / pr["dir"]
         args = [HERE / "gates.py", d / pr["root"], "--waivers", d / pr.get("waivers", "waivers.yaml"),
                 "--out", out / name, "--exports"]
-        if pr.get("ports"):
-            args += ["--ports", d / pr["ports"]]
+        if "ports" in pr:
+            args += ["--ports", d / str(pr["ports"])]
+            mandatory.append(f"{name}/boundary.json")
         run.py(f"gates-{name}", args)
         stem = pathlib.Path(pr["root"]).stem
         raws.append(f"{out / name / (stem + '-bom-raw.csv')}={pr.get('board', name)}")
@@ -274,12 +303,17 @@ def main():
 
     if raws:
         stub = ki.parent / "bom" / "bom-g2b-stub.csv"
-        eligible = (lib or {}).get("status") == "frozen" and all(
+        # candidacy is never computed after a failed prerequisite gate
+        failed = [s for s, st in run.rows if s in ("state", "regen", "lib_check") or s.startswith("gates-")
+                  if st not in ("0", "ok") and not st.startswith(("SKIP", "DEFER"))]
+        frozen = (lib or {}).get("status") == "frozen" and all(
             isinstance(pr, dict) and pr.get("status") == "frozen" for pr in prjs.values())
         args = [HERE / "bom_build.py", "--raw"] + raws + ["--out", out / "bom"]
         if stub.exists():
             args += ["--stub", stub]
-        if eligible:
+        if failed:
+            args += ["--prereq-failed"] + failed
+        elif frozen:
             args.append("--eligible")
         run.py("bom", args)
         mandatory += ["bom/bom-g2b-refs.csv", "bom/bom-g2b-summary.json"]

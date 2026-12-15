@@ -2,9 +2,17 @@
 
     python3 tests/run_ci_fixtures.py --out DIR
 
-Each case copies tests/demo (projects.yaml, lib/, demo/) to a fresh temp
-dir (so nothing depends on the checkout location), applies a mutation and
-runs ``ci.py --root <copy> --no-fixtures``.  C0 must exit 0 with no codes;
+Each case builds a fresh temp tree (so nothing depends on the checkout
+location), applies a mutation and runs ``ci.py --root <tree> --no-fixtures``:
+
+  demo     a copy of tests/demo, run with --policy demo
+  product  the real projects.yaml shape (main + plate, skeleton), --policy product
+  gated    product policy with main generated from the P0 gate fixture
+           (stub boundary manifest included) and plate skeleton
+  real     the checkout's own hardware/kicad (read-only), for policy misuse
+
+A case may add a post-check on the outputs (e.g. boundary.json present,
+BOM summary reasons).  C0 must exit 0 with no codes;
 its outputs (the readable demo PDF, netlist, BOM) are kept as
 DIR/demo/.  Every negative must exit 1 and emit its expected code, and
 only codes in its allowed set.  Writes DIR/ci_fixtures.{json,md}.
@@ -24,18 +32,75 @@ import yaml
 
 TESTS = pathlib.Path(__file__).resolve().parent
 TOOLS = TESTS.parent
+KI_REAL = TOOLS.parent
 DEMO = TESTS / "demo"
+sys.path.insert(0, str(TOOLS))
+import schgen  # noqa: E402
 GATE_FALLOUT = {"CLI_FAIL", "REPORT_CORRUPT", "REPORT_INCOMPLETE", "EXPORT_MISSING", "ERC_ERROR",
                 "ERC_UNWAIVED", "BOM_INPUT", "OUTPUT_MISSING", "CHILD_FAIL"}
 CASES = []
 
 
-def case(cid, expect, allowed=(), desc=""):
+def case(cid, expect, allowed=(), desc="", tree="demo", post=None, ignore_steps=()):
     def deco(fn):
         CASES.append({"id": cid, "expect": expect, "allowed": set(allowed) | ({expect} if expect else set()),
-                      "fn": fn, "desc": desc or (fn.__doc__ or "").strip()})
+                      "fn": fn, "desc": desc or (fn.__doc__ or "").strip(), "tree": tree, "post": post,
+                      "ignore_steps": set(ignore_steps)})
         return fn
     return deco
+
+
+def build_tree(kind, td: pathlib.Path):
+    if kind == "real":
+        return KI_REAL, "demo"
+    ki = td / "ki"
+    if kind == "demo":
+        shutil.copytree(DEMO, ki, ignore=shutil.ignore_patterns("out", "*.kicad_prl", "__pycache__"))
+        return ki, "demo"
+    ki.mkdir()
+    st = yaml.safe_load((KI_REAL / "projects.yaml").read_text())
+    if kind == "gated":
+        shutil.copytree(TESTS / "fixture_lib", ki / "lib")
+        subprocess.run([sys.executable, str(TOOLS / "symgen.py"), str(ki / "lib")], check=True,
+                       capture_output=True)
+        m = ki / "main"
+        m.mkdir()
+        d = yaml.safe_load((TESTS / "p0" / "design.yaml").read_text())
+        d["lib"] = "../lib/thermostat.kicad_sym"
+        d["lib_uri"] = "${KIPRJMOD}/../lib/thermostat.kicad_sym"
+        (m / "design.yaml").write_text(yaml.safe_dump(d, sort_keys=False))
+        shutil.copy(TESTS / "p0" / "ports.yaml", m / "ports.yaml")
+        shutil.copy(TESTS / "p0" / "waivers.yaml", m / "waivers.yaml")
+        schgen.build(m / "design.yaml", m)
+        st["library"]["status"] = "generated"
+        st["projects"]["main"].update(status="generated", root="p0.kicad_sch")
+    (ki / "projects.yaml").write_text(yaml.safe_dump(st, sort_keys=False))
+    return ki, "product"
+
+
+def boundary_applied(out):
+    """main's contract boundary gate ran and passed: boundary.json present and empty"""
+    p = out / "main" / "boundary.json"
+    try:
+        res = json.loads(p.read_text())
+    except (OSError, ValueError) as e:
+        return [{"code": "BOUNDARY_NOT_RUN", "msg": f"{p}: {e}"}]
+    return [] if res == [] else [{"code": "BOUNDARY_NOT_RUN", "msg": f"boundary findings {res[:3]}"}]
+
+
+def prereq_blocks_candidacy(out):
+    """BOM computed with the failed gate recorded; --eligible withheld"""
+    try:
+        s = json.loads((out / "bom" / "bom-g2b-summary.json").read_text())
+        log = (out / "bom.log").read_text()
+    except (OSError, ValueError) as e:
+        return [{"code": "ELIGIBILITY", "msg": f"bom outputs unreadable: {e}"}]
+    bad = []
+    if s.get("fab_candidate") is not False:
+        bad.append("fab_candidate is not false")
+    if "prerequisite gate(s) failed: gates-demo" not in s.get("header", ""):
+        bad.append(f"summary header lacks the failed prerequisite: {s.get('header')!r}")
+    return [{"code": "ELIGIBILITY", "msg": m} for m in bad]
 
 
 def edit_state(ki, fn):
@@ -141,21 +206,83 @@ def c11(ki):
     edit_state(ki, lambda st: st["library"].update(status="frozen"))
 
 
+@case("C12", "ERC_ERROR", {"ERC_UNWAIVED"}, post=prereq_blocks_candidacy,
+      desc="library and project frozen (candidacy-eligible state) but ERC fails: "
+           "BOM records the failed prerequisite and is not offered --eligible")
+def c12(ki):
+    edit_state(ki, lambda st: st["library"].update(status="frozen"))
+    shutil.rmtree(ki / "lib" / "symbols")
+    (ki / "lib" / "FROZEN.md").write_text("Frozen for the fixture.\n")
+    c5(ki)
+
+
+@case("C13", None, tree="product", desc="product policy: the real projects.yaml shape (main+plate skeleton) passes")
+def c13(ki):
+    return None
+
+
+@case("C14", "PROJECT_STATE", tree="product")
+def c14(ki):
+    """product: plate entry deleted"""
+    edit_state(ki, lambda st: st["projects"].pop("plate"))
+
+
+@case("C15", "PROJECT_STATE", tree="product")
+def c15(ki):
+    """product: main ports key omitted (boundary gate would be skipped)"""
+    edit_state(ki, lambda st: st["projects"]["main"].pop("ports"))
+
+
+@case("C16", "PROJECT_STATE", tree="product")
+def c16(ki):
+    """product: main ports blank"""
+    edit_state(ki, lambda st: st["projects"]["main"].update(ports=""))
+
+
+@case("C17", "PROJECT_STATE", tree="product")
+def c17(ki):
+    """product: main entry deleted"""
+    edit_state(ki, lambda st: st["projects"].pop("main"))
+
+
+@case("C18", None, tree="gated", post=boundary_applied, ignore_steps={"lib_check", "bom"},
+      desc="product: generated main with a ports manifest gets the boundary gate "
+           "(boundary.json present and clean; fixture-library field/BOM completeness out of scope)")
+def c18(ki):
+    return None
+
+
+@case("C19", "PROJECT_STATE", GATE_FALLOUT | {"MANIFEST"}, tree="gated", ignore_steps={"lib_check", "bom"})
+def c19(ki):
+    """product: main generated but its ports manifest file deleted"""
+    (ki / "main" / "ports.yaml").unlink()
+
+
+@case("C20", "PROJECT_STATE", tree="real")
+def c20(ki):
+    """the real tree run with --policy demo (policy downgrade)"""
+    return None
+
+
 def run_case(c, td: pathlib.Path):
-    ki = td / "ki"
-    shutil.copytree(DEMO, ki, ignore=shutil.ignore_patterns("out", "*.kicad_prl", "__pycache__"))
-    watch = c["fn"](ki)
+    ki, policy = build_tree(c["tree"], td)
+    if c["tree"] == "real":
+        policy = "demo"  # C20: the misuse under test
+    watch = c["fn"](ki) if c["tree"] != "real" else None
     before = sha(watch) if watch else None
     out = td / "out"
     r = subprocess.run([sys.executable, str(TOOLS / "ci.py"), "--root", str(ki), "--out", str(out),
-                        "--no-fixtures"], capture_output=True, text=True)
+                        "--no-fixtures", "--policy", policy], capture_output=True, text=True)
     try:
         f = json.loads((out / "ci-findings.json").read_text())
     except (OSError, ValueError) as e:
         f = [{"code": "HARNESS_ERROR", "msg": f"ci-findings.json: {e}; rc={r.returncode}\n{r.stdout[-800:]}"}]
+    f = [x for x in f if x.get("step") not in c["ignore_steps"]]
     if watch and sha(watch) != before:
         f.append({"code": "FROZEN_OVERWRITTEN", "msg": f"{watch.name} changed during the CI run"})
-    if c["expect"] is None and r.returncode != 0 and not f:
+    if c["post"]:
+        f += c["post"](out)
+    if c["expect"] is None and r.returncode != 0 and not f and not c["ignore_steps"]:
         f.append({"code": "HARNESS_ERROR", "msg": f"rc={r.returncode} with no codes\n{r.stdout[-800:]}"})
     if c["expect"] is not None and r.returncode == 0:
         f.append({"code": "EXIT_ZERO", "msg": "ci.py exited 0 on a negative case"})
