@@ -1,468 +1,462 @@
-# CR-3 H-VA-FAULT plan rev 9: hardware auto-retry OC latch, store-gated degraded session, confirmed radar enable, enable-window ceiling
+# CR-3 H-VA-FAULT plan rev 10: 2-FF hardware retry, DP bound, dedicated T2 reference, −40 mW enable-window ceiling
 
 **Status: plan, not applied; awaiting review (parts reviewer and UX).**
-Rev 9 replaces the rev 8 design (9f6acbc) entirely. It is built on the lead ruling #8 7708897687, Stefan's decision of 2026-12-14 10:03 PT: **S1r + S2a + S3 + the −20 mW ceiling**. The ruling closed the rev 8 patch line (S0).
+
+Rev 10 answers the parts-review return on rev 9 (#8 7712595479: 7 findings, F1 and F2 blockers) and the two UX apply-time nits (#8 7712535192). It keeps the ruled basis (#8 7708897687, Stefan 2026-12-14 10:03 PT): **S1r + S2a + S3 + an enable-window ceiling**. Following the lead's guidance (#8, rev 10 brief), it changes the circuit where that makes the proof simpler instead of adding analysis:
+
+- the retry clock is a **2-flip-flop synchroniser on a free-running TPL5111** (DONE = GND). Rev 9's DONE = Q path, R102 / C100 / D23 delay and the companion DRV / OC_OK pins are gone;
+- the T2 reference is a **dedicated U142 REF3125**, not the shared U8;
+- the WIN ceiling step is **≥ 40 mW** (rev 9: ≥ 20 mW). **Flag for UX and lead:** the ruling basis said −20 mW (§3.5, §6);
+- the persistent-fault proof is a **dynamic-programming upper bound** over every admissible branch current, not a sampled set of fault shapes.
 
 Nothing in the interface contract, parts-selection, the BOM or the bench delta changes until the lead approves this plan.
 
-Every number comes from `hardware/power/va_rev9.py`. That script reuses `va_fault_plan.py` (VF) and `va_simplify.py` (VS) unchanged. The output is in `hardware/power/va_rev9.out.md`, from run [49377517905](https://github.com/sslivins/thermostat/actions/runs/49377517905) at commit 75aa7ac. **These are calculations, not measurements.**
+Every number comes from `hardware/power/va_rev10.py` and `hardware/power/vadp.py`. They reuse `va_rev9.py`, `va_simplify.py` and `va_fault_plan.py` unchanged. The output is `hardware/power/va_rev10.out.md`, assembled from CI run [49429638362](https://github.com/sslivins/thermostat/actions/runs/49429638362) at commit 2ba2759. **These are calculations, not measurements.**
 
-- **Where the models ran.** builder.mi was unreachable from this agent (ssh timeout to 192.168.1.199, 2026-12-14). The runs moved to GitHub Actions in a new workflow, `.github/workflows/power-models.yml`: Python 3.12.8, stdlib only, push-triggered on this branch. **Flag:** this is a CI addition.
-- **Rulings applied:**
-  - #8 7708897687: basis; pure-hardware retry; a persistent-fault proof; the UX conditions; UX questions (1)–(3); stay store-agnostic.
-  - #8 7679578140: O2, an averaged OC trip on the display branch.
-  - Q-R18 (#8 7681802664): an S31 ordering error is a single fault.
-  - The single-fault margin ruling is unchanged.
-- **Inputs read:**
-  - the simplification study (`docs/studies/va-fault-simplify.md` @ 22e04ba, #8 7696008753);
-  - UX #8 7696075664 (ux-wake-buffer v1.11 §6.2 @ 1d591b3);
-  - the rev 8 return #8 7693656043.
-- **Earlier revisions:**
-  - rev 1 4f04e02; rev 2 3e8e12a; rev 3 f0c03bf; rev 4 76f04da / fa7e821;
-  - rev 5 1d4b524; rev 6 61537a2; rev 7 ed7cf8a; rev 8 9f6acbc.
-
-  Rev 8 text, including its answers to earlier returns, is in git history.
+- **Where the models ran.** GitHub Actions, `.github/workflows/power-models.yml` (job `rev10`, 24 matrix jobs, Python 3.12.8, numpy 2.1.3, numba 0.61.0). builder.mi (named `hw-elec-r10-*` containers) was used for quick checks only; it is shared and about 4× slower per DP point. The rev 9 job stays in the workflow (workflow_dispatch, which = rev9) so `va_rev9.out.md` remains reproducible.
+- **Rulings applied:** #8 7708897687 (basis, pure-hardware retry, persistent-fault proof, UX conditions, store-agnostic); #8 7679578140 (O2); Q-R18 (#8 7681802664, an S31 ordering error is a single fault); the single-fault margin ruling. Lead brief for rev 10: replace sampled maxima with bounds; enumerate the latch edge cases; prefer design changes; recompute at τ min; F4–F7 per the reviewer's Accept-when.
+- **Earlier revisions:** rev 1 4f04e02; rev 2 3e8e12a; rev 3 f0c03bf; rev 4 76f04da / fa7e821; rev 5 1d4b524; rev 6 61537a2; rev 7 ed7cf8a; rev 8 9f6acbc; rev 9 0253714 (#8 7712490400). Rev 9 text is in git history.
 - **Baseline:** branch `hw/cr3-radar` (CR-3 apply r3, contract v0.9-draft).
 
-**H-VA-FAULT stays open** until the bench rows in §8 pass. P-CAP3-R and the Gate 2b holds are unchanged.
+**H-VA-FAULT stays open** until the bench rows in §8 pass. P-CAP3-R, the release-blocking P-OC3 soak and the Gate 2b holds are unchanged.
 
 ## 0. Answers
 
-### 0.1 Lead ruling #8 7708897687
+### 0.1 Parts review #8 7712595479
 
-| Ruling item | Rev 9 answer | Where |
-|---|---|---|
-| S1r: the display recovers by itself, about 30–60 s | U137 TPL5111 timer, **t_IP 29.12 / 30.55 / 32.00 s** (min / nom / max). It clocks the OC latch clear through a delay. Retry period = t_IP. | §2.2, §2.3 |
-| Retry is pure hardware: no CLR_ARM, no poll-clocked clear, no firmware retry counters | The clear sources are only the TPL5111 edge and the existing U3 SUP_OK power-up clear. No GPIO, I²C or poll edge reaches U124. Removed: U127 PCA9536, U125, U126, U128, U129, U132, U133, U134, U135, U136, U120, C97, C98, Q97, the FW-UI-LOCK states and the retry counters. Firmware only reads status: OC_OK, WIN, BL_HOLD and STORE_OK on the U123 byte. | §2.2, §2.9, §5 |
-| Persistent-fault retry ≤ 5.1 VA in every sliding 200 ms window from 1 s, worst case; state the retry period and on-time | **Worst 5.085 VA** (limit 5.1). 28 fault shapes × 2 onset phases × 24 corners, with retry edges swept from 0.5 ms to 300 ms after the set, every 1 ms, and from rest. Retry period t_IP ≥ 29.12 s. On-time per retry = enable to set, as simulated: the fault itself sets it. The worst case is a sub-trip fault that never sets (on-time unbounded, 5.085 VA). First second 16.94 VA (limit 17). | §3.2, §3.3 |
-| UX conditions | All mapped to hardware or firmware rules, plus release-blocking bench rows. | §6, §8 |
-| UX (1): radar on BRANCH_ON? | **The radar island is already decoupled from the display latch.** Contract U117 CLR̅ = BRANCH_ON (= ¬SHED ∧ RUN_ON_AC), not BRANCH_ON′, and rev 9 keeps it that way. An OC trip turns off U90 but not the island, so presence keeps running through trips and retries. The only presence effect is frame **holds** (output held, not absent): ≤ D_EN max + WIN max = **2.07 s per retry**, and ≤ WIN max 1.01 s at each normal enable. Sheds (low line, AC loss) clear the island as today; RADAR_EN then waits for the confirmation (S3). | §2.4, §6 |
-| UX (2): cd/m² at the ceiling vs the 300 floor | In normal sequencing the ceiling never meets a lit backlight: it lasts WIN ≤ 1.006 s, and the backlight is dark until the ≥ 1.3 s confirmation. Above V_RES the store boost covers the 20 mW, so luminance is unchanged. Line-only, minimum panel: P_CAP gives 267 / 175 cd/m² (awake / max rest); the ceiling gives **257 / 166**. Line-only never reaches 300, ceiling or not. 300 cd/m² is a store-assisted level. Below V_RES the DU1 level is 45 cd/m², well under the line capacity. | §3.5 |
-| UX (3): margin with the ceiling on every enable | State D, VA from 1 s (limit 3.25): retry enable **3.20803 (+42.0 mVA)**; boot / DU8 / AC-return enable **3.20868 (+41.3 mVA)**. Sensitivities in §3.4. | §3.4 |
-| Store-agnostic; what depends on S5 | The retry proof, T2 window, WIN, D_EN and state D do not credit the store. The S5-dependent items are listed in §7. | §7 |
+| # | Finding | Rev 10 answer | Where |
+|---|---|---|---|
+| **F1 (blocker)** | DONE does not guarantee a fresh, delayed retry edge; no failure table | **Circuit changed.** DONE = GND: the TPL5111 free-runs and nothing depends on DONE. The retry clear is a 2-FF synchroniser: U140 (D = GND) and U124 (D = Q_B) share the DRV clock and are both preset by TRIP̅. A set needs **two** DRV rises after TRIP̅ releases before OC_OK returns, so **off ≥ t_IP min = 29.12 s** at any set phase, from device limits only (TPL5111 interval tolerance, LVC1G74 hold time). The R102 / C100 / D23 delay, DONE = Q and the companion DRV pre-hold are removed. Edge cases E1–E14 are traced with outcomes (§2.3); P-OC4 / P-OC8 have per-case pass criteria (§8). | §2.2, §2.3, §8 |
+| **F2 (blocker)** | 5.085 / 16.94 VA are sampled, not bounds | **Replaced by a DP upper bound** (`vadp.py`). The adversary picks the total sensed current u(t) at every step, anywhere in [0, rest + I_OS max] while on, with any start state, any enable / disable pattern and the set taken at I_th max, τ max. That covers every waveform, timing, initial state, recurrent retry and non-tripping fault without on-time assumptions. **From 1 s: 5.022 VA** (limit 5.1). **First second: 16.984 VA sampled** (limit 17; only 16 mVA, not certified against the phase residual), **16.836 VA with the proposed FW-AC-RET rule** (§3.3). Grid / phase residuals are stated (§3.2). | §3.2, §3.3 |
+| F3 | T2 corners, independence, τ min, radar upstream / downstream | **INA190A3** (0.3555 % gain, V_OS RTI 37.1 µV all-in), **C96 1 % C0G**, R_F 0.1 %, both comparator input paths, REF line / load; all at 25 ± 65 K and V_S 3.20–3.45 V. **Trip 566.7 / 581.6 / 596.8 mA; τ 29.761 / 30.200 / 30.641 ms.** Nuisance recomputed at the exact τ min: worst legal peak 527.4 mA, **+7.4 %** headroom (rev 9's "+9.6 %" was 28.66 ms against the wrong window; its own number at 30.2 ms was +7.8 %). **Common-reference trace:** U8 REF3125 also sets the U92 throttle, so rev 10 adds a **dedicated U142 REF3125** for T2 (§2.1). The radar island is **downstream** of R96 and sensed (rev 9 §2.4 was wrong). | §2.1, §3.1 |
+| F4 | Frame hold does not match the paths | **One pin, one rule.** The companion reads WIN only. FW-RADAR-WIN rev 10: no frame start while WIN = 1; a deferred frame starts at the WIN fall (or the 1.3 s stuck-WIN timeout); every start ≥ last **actual** start + 1 frame period; a running frame completes. Aborted retries end WIN through its pull-up (BRANCH_ON′). Scored with frames at every phase, including a frame started 1 ms before the enable: **retry enable 3.20895 VA (+41.1 mVA)**. RAD-VA9 tests handoff, aborts, spacing and held presence. | §2.5, §3.4, §8 |
+| F5 | WIN / −20 mW assumed; no-confirmation not enforced | **Step network defined:** Q98 BSS138 switches R_C 21.5 k 1 % from the U92 set-point tap; **step 40.5 / 41.2 / 41.9 mW** over parts; onset ≤ 15 µs + U92 settle; reset with BRANCH_ON′. Every enable path is a BRANCH_ON′ rise; the only short-off path (RUN_ON_AC glitch) is scored at its real W and a charge-bounded inrush. **No confirmation:** BL_HOLD (hardware) keeps a retried backlight dark; the line is then at the P_CAP baseline, which never needs the ceiling. | §2.6, §2.7, §3.4 |
+| F6 | No-flash covers only fast re-trips | U131 reset state defined (CLR̅ tied high; power-up state harmless because BL_EN is low in reset and PRE̅ = OC_OK dominates while tripped). Trip observability is structural: **OC_OK stays 0 for ≥ 29 s after any set**, so every trip is seen by the 20 ms poll. Confirmation = OC_OK = 1 on every poll for 1.3 s. **Slow / intermittent faults can relight after the confirmation and then re-trip:** taken to UX with a proposal (§2.7, §6). | §2.7, §6 |
+| F7 | S2a reserve and DU8 no-blank | Store energy by mode with boost losses, and the S5 cutoff / hysteresis / read-back stack (§3.6). **U94 EN = BL_EN_out ∧ RUN_ON_AC ∧ STORE_OK** in hardware, so no backlight debit ever crosses the falling threshold. Already-lit DU8 above V_RES: boost EN has no SHED term and BL_HOLD is not set by a shed, so no blank. Below V_RES: blank ≤ 816 ms, FW-S2A-RATE. | §2.8, §3.6 |
 
-### 0.2 Rev 8 return #8 7693656043 (closed by removal)
+### 0.2 UX nits #8 7712535192
 
-| # | Finding | Rev 9 disposition |
-|---|---|---|
-| F1 | A Wi-Fi cap invalidation does not revoke an armed U90 enable | **Eliminated.** There is no Wi-Fi TX cap (FW-WIFI-TXCAP-WIN is withdrawn) and no firmware-armed U90 edge. State D is met at 21 dBm with no cap (§3.4). |
-| F2 | The post-dip clear near T_UP is not bounded | **Eliminated.** There is no T_off timer, T_UP, STAT_LD clear or FORCE. A supply dip clears U124 only through U3 SUP_OK (≥ 300 ms delay), with SHED asserted. |
-| F3 | A pre-debit crossing the STARVE cap can renew the one-shot | **Eliminated.** There is no U132 one-shot, no DU6 ledger and no STARVE. Under S2a the store never drives the backlight below V_RES. |
-| F4 | SUPPLY_WAIT can wait for a SHED clear it never issues | **Eliminated.** There is no SUPPLY_WAIT state. Recovery after a supply loss is the existing DU8 / boot path. |
+| Nit | Rev 10 |
+|---|---|
+| 1. Sheds are "off by rule" | A shed (low line, AC loss, boot) is off by rule: touch-only wake, no alert. **An FW-RADAR-S3 re-enable after a shed does not count toward RADAR_FAULT** (3 per rolling hour). OC retries do not touch the island at all (§2.4). §4, §6. |
+| 2. §3.5 (d) 45 → 40 cd/m² | DU1 / DU8 relight level = **min(40 cd/m², night cap)**. Store load at 40 cd/m² ≤ 107.4 mW (§3.5, §3.6). |
 
-The rev 5–7 findings belong to the same three families (latch clear races, DU6 ledgers, Wi-Fi cap). The study §1 shows they are removed with them.
+### 0.3 UX-visible changes from rev 9 (for UX)
+
+| Change | Effect |
+|---|---|
+| Retry off-time | Rev 9: 29.1–32.0 s. **Rev 10: t_IP to 2·t_IP = 29.1–64.0 s** (2-FF: the first edge after the trip arms, the second clears), then the 1.3 s confirmation. Worst case is about 4 s past the "about 30–60 s" in the ruling. |
+| Presence hold per retry | Rev 9: ≤ 2.07 s (pre-hold + WIN). **Rev 10: ≤ WIN max 1.006 s**, the same as a normal enable. |
+| Ceiling depth | −40 mW instead of −20 mW, only during WIN (≤ 1.006 s). The backlight is dark through WIN in normal sequencing; above V_RES the store covers the step. Line-only minimum-panel figures at the ceiling: 247 / 156 cd/m² (rev 9 257 / 166). |
 
 ## 1. Summary
 
-| Item | Rev 9 result (calculated) | Requirement |
+| Item | Rev 10 result (calculated) | Requirement |
 |---|---|---|
-| Trip current (min / nom / max) | **583.1 / 602.6 / 622.8 mA**, no hysteresis (release = trip) | above the normal peak; max ≤ rev 8 622.8 |
-| Filter τ (min / nom / max) | **28.61 / 30.20 / 31.79 ms** (R_F 302 k 0.1 % × C96 100 nF C0G) | averages TX bursts and inrush |
-| Nuisance headroom (worst legal filtered peak 531.9 mA at τ min) | **+9.6 %** (rev 8 +5.7 %). Sensitivity S1 552.5 mA +5.5 %, stress S2 519.4 mA +12.3 %. | > 0; UX soak gate §8 |
-| Retry period | **t_IP 29.12 / 30.55 / 32.00 s** | about 30–60 s |
-| Retry clock delay D_EN after the DRV rise | **376 / 680 / 1059 ms** (min / nom / max) | ≥ 208 ms (200 ms window + 8 ms frame) |
-| Persistent fault with the retry, from 1 s | **5.085 VA** worst (all variants); retry from rest 4.952; double fault 5.341 (not scored) | ≤ 5.1 VA |
-| First second, single fault with retry clocks | **16.94 VA** | ≤ 17 VA |
-| State D, retry enable | **3.20803 VA (+42.0 mVA)** | ≤ 3.25 VA, team target ≥ 32 mVA |
-| State D, boot / DU8 / AC-return enable | **3.20868 VA (+41.3 mVA)** | as above |
-| WIN (ceiling and frame hold) | **796 / 947 / 1006 ms** | ≥ 100 ms (UX); < 1.3 s confirmation |
-| Line-only cd/m² at the ceiling (min panel) | **257 / 166** (P_CAP 267 / 175) | 300 is a store-assisted level (§3.5) |
-| Cost Δ per unit (qty 1 / 2 / 10 / 100) | **+56.37 / +28.18 / +13.99 / +8.44 USD** against the frozen baseline. **Δ vs rev 8: −6.32 / −3.16 / +1.38 / +1.49 USD**. | — |
-| Unique extended parts | 90 → **101** (rev 8: 105) | — |
-| New S31 pins | **none** (status on the existing 165 chain). Companion: 3 FT inputs (WIN, DRV, OC_OK) [verify spare pins] | none |
+| Trip current (min / nom / max) | **566.7 / 581.6 / 596.8 mA** | above the normal peak; max ≤ 600 mA (TRIP_CAP) |
+| Filter τ (min / nom / max) | **29.761 / 30.200 / 30.641 ms** | — |
+| Nuisance headroom at τ min | **+7.4 %** (527.4 mA); S1 547.1 mA +3.6 %; S2 515.0 mA +10.0 % | > 0; P-OC3 soak (release-blocking) |
+| Retry off-time | **≥ 29.12 s, ≤ 2 × 32.00 s** | about 30–60 s |
+| Persistent single fault, from 1 s | **5.022 VA** DP bound (all phases, 24 corners) | ≤ 5.1 VA |
+| First second | **16.984 VA** (rev 10 as is, sampled, residual not closed); **16.836 VA** with FW-AC-RET (§3.3) | ≤ 17 VA |
+| State D, retry enable | **3.20895 VA (+41.1 mVA)** | ≤ 3.25 VA; team target ≥ 32 mVA |
+| State D, boot / DU8 / AC-return enable | **3.20813 VA (+41.9 mVA)** | as above |
+| State D, worst RUN_ON_AC glitch | **3.22865 (w, 3 ms) VA (+21.3 mVA)** | ≤ 3.25 VA |
+| WIN | **796 / 947 / 1006 ms**; after a 0.5 ms off 347 ms | ≥ 100 ms (UX); < 1.3 s |
+| Ceiling step | **40.5 / 41.2 / 41.9 mW** (R_C 21.5 k) | ≥ 40 mW (rev 10) |
+| Store debit per enable (lit above V_RES) | ≤ 60.2 mJ | §3.6 |
+| Cost Δ per unit (qty 1 / 2 / 10 / 100) | **+60.73 / +30.37 / +15.98 / +9.97 USD**; **vs rev 8 −1.95 / −0.98 / +3.38 / +3.02**; vs rev 9 +4.36 / +2.18 / +1.99 / +1.53 | — |
+| Unique extended parts | 90 → **101** (rev 8 105, rev 9 101) | — |
+| New S31 pins | none. Companion: **1** FT input (WIN) [verify spare pin] | — |
 
 ## 2. Circuit
 
-### 2.1 Sense and trip (T2)
+### 2.1 Sense and trip (T2), dedicated reference
 
 ```
-LMR38020 out ──R96 20 mΩ 0.5 %── VBUCK (all loads: U90 branch, radar island, rest)
-R96 ──U118 INA186A3 (100 V/V)──R_F 302 k 0.1 %──┬── U119 TLV1821 IN−
-                                                 C96 100 nF C0G 5 %
-U8 REF3125 2.500 V ──54.9 k──┬──51.1 k── GND      (0.1 % E96 pair, R97/R98)
-                              └── U119 IN+  (V_TH 1.2052 V)
-U119 out (open drain, 10 k to V_SYS) = TRIP̅  (low while the averaged current is above the trip)
+LMR38020 out ──R96 20 mΩ 0.5 %── VBUCK ──┬── U90 TPS2553 (display / backlight branch)
+                                          ├── radar island (U117-switched; downstream of R96, sensed)
+                                          └── rest (MCU, Wi-Fi, sensors)
+R96 ──U118 INA190A3 (100 V/V)──R_F 302 k 0.1 %──┬── U119 TLV1821 IN−
+                                                 C96 100 nF C0G 1 % (GCM31C5C1H104FA16L)
+U142 REF3125 2.500 V ──107 k──┬──93.1 k── GND   (0.1 % E96 pair, R97 / R98; 100 nF on the midpoint)
+                               └── U119 IN+  (V_TH 1.1632 V)
+U119 out (open drain, 10 k to V_SYS) = TRIP̅
 ```
 
-- **Same independence argument as rev 1.** R96 senses the total VBUCK current, and O2 shares no part with the §17.2 single-fault list.
-- **Changes from rev 8:**
-  - TLV4041R5 + 715 k / 523 k becomes a TLV1821 with the REF3125 divider;
-  - R96 goes from 1 % to **WSLP1206R0200DEA, 0.5 % 75 ppm/K**;
-  - the filter is a series R_F into C96 (τ = R_F·C), with no divider.
-- **Error terms** (out §T):
+- **Error budget** (out §T), all at 25 ± 65 K and V_S 3.20–3.45 V:
 
   | Term | Value |
   |---|---|
-  | R96 | ±0.988 % (0.5 % + 75 ppm/K × 65 K) |
-  | INA186 gain | ±1.0 %; V_OS ±50 µV |
-  | REF3125 | ±0.33 % |
+  | R96 | ±0.9875 % (0.5 % + 75 ppm/K × 65 K) |
+  | INA190A3 gain | ±0.3555 % [verify SBOS863 at G 100] |
+  | INA190A3 V_OS RTI | 37.1 µV = 15.0 max + drift 5.2 + PSRR 8.25 + CMRR 2.1 + REF 6.6 |
+  | R_F | ±0.2625 % (0.1 % + 25 ppm/K × 65 K) |
+  | C96 | ±1.195 % (1 % + 30 ppm/K × 65 K) |
+  | REF3125 | ±0.349 % (initial, drift, line / load +0.019 % [verify]) |
   | Divider | ±0.2 % |
-  | TLV1821 V_OS | 4 mV |
-  | I_B·R_F | 0.36 mV |
+  | TLV1821 | V_OS 4 mV; I_B·(R_F + R_div) 0.42 mV, applied to both inputs |
 
-- The divider is the highest E96 pair whose trip max stays at or below the rev 8 trip max, so every rev 8 VA result at trip max carries over.
-- TLV1821 has no hysteresis, so the model uses release = trip. That is the earliest release, which is conservative for the retry. The latch, not hysteresis, makes each trip a single event.
+- The divider is the highest E96 0.1 % threshold whose trip max stays ≤ **TRIP_CAP 600 mA**. The DP sensitivity (§3.2) shows trip max 623 mA would fail (5.19 VA), so TRIP_CAP is a hard design limit.
+- **Common-reference trace (F3).** `energy-buffer.md`:166: U8 REF3125 sets the U92 throttle set point, U78 low line and the ADS7953 REFP. With a shared reference:
+  - U8 low → throttle 0 → dark, safe;
+  - **U8 high (e.g. 3.3 V, ×1.32)** → throttle cap ×1.32 **and** trip ×1.32 → the branch could sit near I_OS max with no trip. That is a single fault that defeats O2.
 
-### 2.2 OC latch and the hardware retry timer
+  **Fix: U142**, a second REF3125AIDBZR (same MPN, so every tolerance and bound is unchanged) feeds only the T2 divider. U142 failure trace: low → permanent trip, dark, reported (OC_OK = 0 > 40 s); high → no over-current exists without a separate branch fault. U8 high → throttle ×1.32, T2 unchanged, the DP bound applies (it allows any u up to I_OS max regardless of throttle). U97 PFB was already independent of REF3125.
+- **Net placement.** R96 is in the LMR38020 output before every VBUCK load, so U90, the radar island and the rest are all sensed. The DP bills rest + radar peak + TX burst on top of I_OS max.
+- TLV1821 has no hysteresis; release = trip is used (the earliest release, conservative).
 
-```
-U124 SN74LVC1G74:  PRE̅ = TRIP̅ (U119)      CLR̅ = SUP_OK (existing U3 TPS389001, ≥ 300 ms delay)
-                   D = GND                 CLK = RETRY_CLK (§2.3)
-                   Q̅ = OC_OK               Q = OC_TRIPPED → TPL5111 DONE, U131 PRE̅ path (§2.6)
-U121 SN74LVC1G11:  BRANCH_ON′ = BRANCH_ON ∧ OC_OK ∧ TRIP̅   → U90 EN, throttle zero
-U137 TPL5111DDCR:  timer mode (EN/ONE_SHOT = VDD), R_EXT R100 16.9 k 0.1 % 25 ppm/K, VDD = V_SYS,
-                   DONE = U124 Q, DRV → retry delay (§2.3)
-```
-
-- **Set.** TRIP̅ low presets Q = 1, so OC_OK = 0 and U90 turns off through U121. The direct TRIP̅ input to U121 turns U90 off even if U124 fails, but the model does not credit it.
-- **Clear (retry).** A rising RETRY_CLK clocks D = 0 in, so OC_OK = 1, but only if TRIP̅ has gone high: a preset held low dominates the clock. There is no firmware path to CLK, PRE̅ or CLR̅.
-- **Power-up.** SUP_OK low clears U124 (OC_OK = 1). The branch is still off, because SHED is the reset default. This is the existing cold-boot path.
-- **SUP_OK stuck low** (U3 fault). PRE̅ and CLR̅ are then both low, so Q = Q̅ = H and only the direct TRIP̅ input of U121 gates the branch. That is the "clear as soon as TRIP falls" behaviour, which variant V3 of the retry proof covers: 5.085 VA from 1 s, 16.94 VA first second. Bench P-OC8 injects it.
-- **TPL5111** (SNAS659B, timer mode).
-  - DRV is high from the start of each interval for t_IP − 50 ms, then low for the last 50 ms.
-  - A DONE low-to-high transition drives DRV low for the rest of the interval (§7.3.2). Only the first DONE per interval is processed, and the interval itself does not change.
-  - **DONE = U124 Q**: every set ends DRV for that interval (§2.3 explains why).
-  - **t_IP tolerance** (out §W): R_EXT ±0.26 %, setting ±0.60 %, oscillator ±0.50 %, temperature 400 ppm/K × 65 K ±2.60 %, supply ±0.08 %, life ±0.24 %. Linear sum ±4.02 %, giving **29.12 / 30.55 / 32.00 s**.
-  - The first DRV edge comes ≤ 120 ms after the TPL5111 power-up, while SUP_OK still holds U124 clear and SHED is asserted.
-
-### 2.3 Retry clock delay and the DONE reset (state-D causality)
+### 2.2 OC latch and the 2-FF retry
 
 ```
-TPL5111 DRV ──R102 2.00 M 0.1 % (= R101 MPN)──┬── U139 SN74LVC1G17 (Schmitt) ── RETRY_CLK → U124 CLK
-          └──◄─ D23 BAT54 (fast reset) ────────┤
-                                               C100 470 nF C0G 5 % (= C99 MPN)
+U137 TPL5111DDCR: timer mode, R_EXT R100 16.9 k 0.1 % 25 ppm/K, VDD = V_SYS, DONE = GND (free-running)
+     DRV ── U139 SN74LVC1G17 ── RETRY_CLK ──┬── U140 CLK          ┬── U124 CLK      (one net, short star)
+U140 SN74LVC1G74: PRE̅ = TRIP̅, CLR̅ = SUP_OK, D = GND,  Q_B ──330 Ω 1 %──┬── U124 D
+                                                                         22 pF C0G
+U124 SN74LVC1G74: PRE̅ = TRIP̅, CLR̅ = SUP_OK, D = Q_B (delayed),  Q̅_A = OC_OK
+U121 SN74LVC1G11: BRANCH_ON′ = BRANCH_ON ∧ OC_OK ∧ TRIP̅   → U90 EN
 ```
 
-- **What the delay does.** The clear, and with it the U90 enable, happens D_EN after each DRV rise:
-  - **D_EN = 376 / 680 / 1059 ms** (min / nom / max; out §W);
-  - VT+ 1.40–2.10 V [verify SCES351 at 3.3 V; the BOM U38 row gives 1.48–1.92 V at 3.0 V];
-  - C ±5 % + 30 ppm/K;
-  - residual ≤ 0.32 V after a reset through BAT54.
-- **What DONE adds.** A set (Q↑ → DONE) pulls DRV low for the rest of the interval, which discharges C100 through D23. So:
-  - a trip at any time before the delayed edge cancels that interval's clock;
-  - a trip in the last 50 ms (DRV already low) leaves C100 discharged;
-  - **every retry enable comes ≥ D_EN min = 376 ms after the set that preceded it.** The branch is therefore off for at least 376 ms before every retry enable. That is more than the 200 ms window, so the enable's 200 ms window does not contain branch load at P_CAP (state D, §3.4).
-  - Without DONE, a set in the D_EN interval could be followed by a clear within milliseconds. Variant s in §3.4 scores that DONE-failed case.
-- **Companion frame pre-hold.** The companion reads DRV, OC_OK and WIN on three FT inputs through 100 k series resistors [verify DS11453 injection and spare pins]. Its rule is FW-RADAR-WIN, rev 9:
-  - **no frame start while (OC_OK = 0 ∧ DRV = 1) or WIN = 1**;
-  - **a held frame starts at WIN fall and re-phases the schedule: frame starts are always ≥ 1 frame period apart** (FW-FR-SPACING). Without it, a frame deferred to WIN fall can be followed by the next fixed-phase frame a few ms later. That double frame was the worst case of the first rev 9 run (14.0 mVA at b0ee4bc, ψ −200 ms against W 796 ms);
-  - DRV rises ≥ D_EN min before the retry enable, so frames are held ≥ 376 ms before it and through WIN after it;
-  - **hold per retry ≤ D_EN max + WIN max = 2.07 s.** Under a persistent fault DRV is high for only about D_EN per interval, because DONE ends it at the re-trip.
-  - This rule is firmware. If it fails, state D falls to the frames-anywhere row of §3.4. The bench covers it (RAD-VA9).
+- **Set.** TRIP̅ low presets both FFs: Q_A = Q_B = 1, OC_OK = 0. U121's direct TRIP̅ input turns U90 off as well (not credited).
+- **Clear.** Each RETRY_CLK rise loads U140 ← 0 and U124 ← the old Q_B. After a set, the first rise after TRIP̅ releases leaves U124 set (old Q_B = 1) and clears U140; the second rise clears U124. **Off-time ∈ [t_IP min, 2·t_IP max] = [29.12, 64.0] s**, at any set phase.
+- **Hold.** On a rise, Q_B changes ≥ t_pd min after CLK, and the 330 Ω / 22 pF RC delays the D fall to V_IH 2.0 V by ≥ 3.21 ns (RC min 6.83 ns) against the LVC1G74 t_h 1.2 ns. The RC alone meets hold; t_pd is not credited (out §W).
+- **t_IP** (SNAS659B §6.5 / §7.3.1, DONE never asserted: DRV rises at each interval start): R_EXT ±0.26 %, setting ±0.60 %, oscillator ±0.50 %, temperature 400 ppm/K × 65 K ±2.60 %, supply ±0.08 %, life ±0.24 %: **29.12 / 30.55 / 32.00 s**. Only rising edges and the interval are used; the DRV pulse width (typical t_IP − 50 ms) is not credited.
+- **No firmware path** reaches CLK, PRE̅, CLR̅ or D. Firmware reads OC_OK, WIN, BL_HOLD, STORE_OK, TRIP̅ and Q_B on U123.
 
-### 2.4 Radar island: decoupled from the OC latch (UX question 1)
+### 2.3 Edge cases (F1)
 
-- The contract (§8, U117 row) has **U117 CLR̅ = BRANCH_ON**, D = PRE̅ = V_SYS and CLK = RADAR_EN (GPIO56). Rev 8 planned to move CLR̅ to BRANCH_ON′; **rev 9 keeps the contract wiring.**
-- An OC trip therefore leaves the radar island powered. Presence keeps running through trips and retries, apart from the held frames in §2.3 and §2.5. The island stays on VBUCK, upstream of R96, so its current is inside the trip sense. The A proof bills it through every trip.
-- **S3 (confirmed radar enable).** A shed (low line, AC loss, boot) clears U117. Only a fresh RADAR_EN edge powers the island again. Firmware raises RADAR_EN only after the branch has held through the confirmation window, ≥ 1.3 s after the enable; this is FW-RADAR-S3. FW-RADAR-BOOT-QUIET (≥ 235 ms after the island power-up) is unchanged.
-- The island power-up therefore never shares a 200 ms window with the U90 inrush (variant h). Variants g and n score early-RADAR_EN sensitivities.
-- No new parts: the decoupling exists already.
+| # | Case | What happens | Outcome |
+|---|---|---|---|
+| E1 | Set, TRIP̅ releases between edges | Edge 1: U124 stays set (old Q_B = 1), U140 ← 0. Edge 2: U124 ← 0 | off ∈ [t_IP, 2·t_IP] |
+| E2 | TRIP̅ held low across edges | Presets dominate; nothing clocks in | clear needs two edges after the release; off longer |
+| E3 | Set coincident with an edge | Asynchronous preset wins at or after the edge; before it, the edge samples the old state and the preset then sets both | same as E1 / E2 |
+| E4 | PRE̅ release at an edge (recovery time violated) | U124 resolves to 1 either way (D = old Q_B = 1); U140 resolves to 0 or 1 | at worst one extra period; metastability resolves long before the next edge (29 s) |
+| E5 | SUP_OK low (supply dip, boot) | Clears both FFs. If TRIP̅ is low at the same time, Q = Q̅ = H; U121's TRIP̅ input and SHED (preset by SUP_OK) still hold U90 off. Release order: TRIP̅ last → set; SUP_OK last → clear | the re-enable is the boot / DU8 path, ≥ 300 ms after SUP_OK (state D h) |
+| E6 | SUP_OK stuck low | Both FFs held clear; SHED held | branch permanently off (dark, reported) |
+| E7 | DRV stuck / TPL5111 dead | No edges | no retry; FW logs "retry timer fault" if OC_OK = 0 > 40 s |
+| E8 | Fast clock (R_EXT open / short, U139 oscillation, runts) | Harmless alone (no over-current without a branch fault) | double fault with a branch fault; bounded by the latch-failed DP case 6.84 VA (not scored) |
+| E9 | U140 Q_B stuck 0 | U124 clears on the first edge after release: off ∈ (0, t_IP] | harmless alone; double fault with a branch fault (≤ 6.84 VA); Q_B on U123 → "sync fault" diagnostic |
+| E10 | U124 stuck (OC_OK stuck 1) | Only the direct TRIP̅ gate acts | double fault with a branch fault (≤ 6.84 VA, the ith = ∞ DP case, a superset of any gating) |
+| E11 | U124 stuck OC_OK = 0 / U121 stuck low | Branch off | dark, reported |
+| E12 | Clock skew between U140 and U124 | Must stay < hold margin 3.21 ns − t_h: one net, short star (layout rule) | layout check at P-OC8 |
+| E13 | MCU reset / hang | No firmware path to the latch | none |
+| E14 | Pin-quiet | Structural for the latch (no MCU pins). GPIO23 BL_EN still needs pin-quiet (DU8 / U131) | P-OC8 |
 
-### 2.5 WIN: enable-window ceiling and frame hold (S3, UX "reduced ceiling on every enable ≥ 100 ms")
+### 2.4 Radar island (UX question 1, unchanged from rev 9)
+
+- U117 CLR̅ = BRANCH_ON (= ¬SHED ∧ RUN_ON_AC), not BRANCH_ON′. An OC trip does not touch the island; presence keeps running through trips and retries apart from the WIN hold.
+- The island is on VBUCK **downstream** of R96, so its current is inside the trip sense, and the DP bills it.
+- A shed or RUN_ON_AC fall clears U117. Only a fresh RADAR_EN edge powers it again, after the confirmation (FW-RADAR-S3). **That re-enable is "off by rule"**, not a radar recovery, and does not count toward RADAR_FAULT (UX nit 1).
+
+### 2.5 WIN and the companion frame hold (F4)
 
 ```
 U138 TLV1821 (open drain, 100 k pull-up to BRANCH_ON′) = WIN
   IN+ = 0.635 × BRANCH_ON′ (100 k / 174 k 0.1 %)
-  IN− = C99 470 nF C0G charged from BRANCH_ON′ via R101 2.00 M 0.1 %;
-        D22 BAT54 + 1 k discharge it when BRANCH_ON′ falls
-WIN → Q98 BSS138 → R_C on the U92 throttle set-point tap (−1.75 % nominal, ≥ 20 mW)
-WIN → companion FT input; WIN → U123 status bit
+  IN− = C99 470 nF C0G 5 % via R101 2.00 M 0.1 % from BRANCH_ON′; D22 BAT54 + 1 k discharge
+WIN → Q98 (ceiling, §2.6); WIN → 100 k → companion FT input (STM32L431, 1.8 V); WIN → U123
 ```
 
-- **WIN is high from every U90 enable**, whatever the cause: boot, DU8, AC return or retry. It lasts **796 ms** min (re-enable after ≥ 10 ms off), 947 ms nominal (from cold) and 1006 ms max.
-- While WIN is high:
-  - the throttle ceiling is P_CAP − ≥ 20 mW;
-  - the companion starts no frame.
-- WIN max < the 1.3 s confirmation, so WIN never delays the backlight.
-- A re-enable < 10 ms after a fall can leave residual charge on C99 and shorten WIN [verify on the bench; P-OC10]. The retry path cannot do this (off ≥ 376 ms). DU8 cannot either (FW-DU8-GAP ≥ 208 ms).
-- **Cost-down option, not taken.** 1 % R and an X7R C would do, because only 100 ms ≤ WIN ≤ 1.3 s matters. Keeping the 0.1 % / C0G parts lets R102 / C100 reuse the same MPNs.
+- **W = 796 / 947 / 1006 ms** (min after ≥ 10 ms off / cold nominal / max). After a short off, C99 is not fully discharged: 0.5 ms → 347 ms; 1 ms → 656; 2 ms → 777; 3 ms → 792; ≥ 5 ms → 794.
+- **FW-RADAR-WIN rev 10** (companion, one pin):
+  1. Before each frame start, read WIN (latency L_RD ≤ 50 µs [E]). If WIN = 1, defer.
+  2. A deferred frame starts at the WIN fall (EXTI), or at the 1.3 s stuck-WIN timeout (then FW-CEIL-LOG).
+  3. **Every start ≥ the last actual start + 1 frame period** (the schedule re-phases; later frames are pushed, never pulled in).
+  4. A running frame completes (≤ 8.02 ms). The model bills a frame that started up to 8 ms before the enable at full power through the inrush.
+- **Aborted retry** (re-trip): BRANCH_ON′ falls, WIN falls with its pull-up, and the held frame starts with the branch off.
+- **Missed retry** (no edge): nothing changes; frames run normally.
+- **Levels.** WIN high = BRANCH_ON′ ≈ 3.3 V into a 1.8 V FT pin (V_IH 0.7·VDD = 1.26 V). When the island is unpowered and WIN is high (the confirmation window after a shed), the FT pin sees ≤ 3.45 V with VDD = 0; FT pins allow V_IN ≤ 4.0 V unpowered with no positive injection path [verify DS11453]. The 100 k limits any current to ≤ 34.5 µA.
+- **Presence hold per enable ≤ W max = 1.006 s**, retry or normal.
 
-### 2.6 BL_HOLD: no backlight flash on a retry (UX condition 1)
+### 2.6 Ceiling step network (F5)
 
-- **U131 SN74LVC1G74** (rev 8 had it as the STARVE latch; rev 9 repurposes it):
-  - PRE̅ = OC_OK, D = GND, CLK = BL_EN (raw);
-  - Q = BL_HOLD → **Q99 BSS138** pulls BL_PERMIT low.
-- While tripped, BL_HOLD = 1. After a retry clears OC_OK, BL_HOLD stays 1 until firmware makes a **fresh BL_EN rising edge**. Firmware does that only after the confirmation, and only if a session is live (§6).
-- So a retry into a persistent fault, which re-trips within milliseconds, can never light the LED, even if firmware is hung with BL_EN high. U130 CTRL = BL_PWM ∧ BL_EN_out still cuts the LED directly.
-- BL_HOLD is UX-only and earns no VA credit.
-- The rev 8 BL_PERMIT node is unchanged (10 k pull-up, 47 k pull-down, companion pin, Q99), apart from Q99's gate moving from U124 Q to BL_HOLD. BL_HOLD is a superset: it is high whenever Q is.
-- **DU8 interaction.** The DU8 SHED clear uses a raw BL_EN↑. While the backlight is held dark after a retry, firmware keeps BL_PWM = 0 during any DU8 pulse, so the BL_HOLD clear it causes cannot light the LED (FW-BL-HOLD).
+- Q98 BSS138, gate = WIN via 100 k, switches **R_C 21.5 k 1 % 100 ppm/K** from the U92 set-point tap to GND. Tap assumed REF3125 × 1 k / (2.37 k + 1 k), Thevenin 703 Ω [E: U92 divider fixed at schematic; R_C scales with it].
+- **Step 3.113 / 3.167 / 3.222 % of P_CAP = 40.5 / 41.2 / 41.9 mW** (R_C ±1.65 %, divider ±0.1 %, R_DS(on) 0–10 Ω).
+- **Onset** ≤ 1 µs comparator + 15 µs gate (100 k × 50 pF to V_GS(th) max) + U92 settle [verify at P-OC10]; in force before the TPS2553 soft-start reaches the load.
+- **Reset** at the W end or when BRANCH_ON′ falls.
+- **Every enable path** is a BRANCH_ON′ rise: retry (off ≥ 29 s); SHED clears for boot / DU8 / LL / SUP_OK (off ≥ 208 ms, FW-DU8-GAP, or ≥ 300 ms, SUP_OK); RUN_ON_AC return (no hardware minimum off). Only the RUN_ON_AC path can give a short off. It also clears U117, so the island is off; §3.4 scores it at its real W and a charge-bounded inrush.
+- **Why 40 mW.** With frames free to start right up to the enable (no pre-hold in rev 10), −20 mW leaves +19.3 mVA at the retry enable, under the 32 mVA target (variant o). −40 mW gives +41.1 mVA. The step only exists during WIN.
+- **WIN stuck high:** stays at the ceiling (safe), logged by the 1.3 s timeout. **WIN stuck low:** no ceiling and no hold, variant a in §3.4.
 
-### 2.7 S2a: the store never drives the backlight below V_RES
+### 2.7 BL_HOLD and confirmation (F5, F6)
 
-- The existing **U96 TLV7011** BUF_LOW comparator is re-thresholded to **V_RES 1.06 V, with hysteresis** [verify the U96 divider values and the hysteresis resistor]. It already disables the U94 store boost. Rev 9 changes its threshold only and routes its output to a U123 status bit as STORE_OK. **Zero new parts.**
-- Below V_RES the backlight runs from the line only. A shed then blanks it until the DU8 re-arm: ≤ 373 ms clean, ≤ 816 ms worst. Above V_RES, DU8 "no blank" is unchanged.
-- DU1 entry is keyed to STORE_OK = 0, as read by firmware. That removes the per-session DU6 ledgers, STARVE, IL5 and FW-POLL-LEDGER. The 0.779 J DU6 reserve keeps only its hang role: the TPS3430 WDO bound of 0.2223 J, once.
-- **Inconsistency to resolve at apply.** BUF_LOW is 1.10 V in contract DU5 but 1.00 V in `energy-buffer.md`. Rev 9 sets 1.06 V = V_RES and both documents change to match.
-- **Alternative, priced only:** a separate STORE_OK comparator (U140 TLV1821) leaving BUF_LOW alone (§5).
+- **U131 SN74LVC1G74:** PRE̅ = OC_OK, CLR̅ = V_SYS (tied high), D = GND, CLK = BL_EN (raw). Q = BL_HOLD → Q99 BSS138 pulls BL_PERMIT low.
+- **Reset state.** Power-up state is indeterminate but harmless: BL_EN is pulled low in reset, and the first BL_EN rise clears BL_HOLD. While tripped, PRE̅ = OC_OK = 0 holds BL_HOLD = 1.
+- **Hardware guarantee.** After a retry, BL_HOLD stays 1 until a fresh BL_EN rise. So a retry can never light the LED by itself, even with firmware hung and BL_EN high. U130 CTRL = BL_PWM ∧ BL_EN_out still cuts the LED directly.
+- **Firmware rule (FW-BL-HOLD).** Confirmation = OC_OK = 1 on every 20 ms poll for 1.3 s. Then, only if a session is live, raise BL_EN (fresh edge) and ramp over ≥ 1 s. During any DU8 BL_EN pulse before the confirmation, BL_PWM = 0.
+- **Observability.** A set holds OC_OK = 0 for ≥ 29 s, so no trip can fall between polls. Every trip is counted.
+- **No confirmation** (F5): firmware never raises BL_EN; BL_HOLD keeps the LED dark in hardware after a retry. After WIN the branch draws the panel logic only, under the P_CAP baseline, so the ceiling is not needed.
+- **Slow / intermittent faults (to UX).** A fault that stays under the trip for > 1.3 s, then trips after the relight, produces one visible relight-then-dark cycle per retry. Proposal: after one relight-retrip in an episode, later retries in that episode stay dark (no relight) until a touch; `last_trip_context` records it. UX decides.
 
-### 2.8 Status (observe only)
+### 2.8 S2a: store-gated backlight (F7)
 
-- U123 (third SN74HC165, the far end of the existing chain) carries **OC_OK, WIN, BL_HOLD, STORE_OK and TRIP̅** (raw), plus spare bits.
-- The STAT_LD poll only reads, and nothing on the latch depends on it.
-- **Trip count.** OC_OK stays 0 for ≥ D_EN min after any set, so every trip is visible to polls at ≤ 20 ms.
+- **U94 EN = BL_EN_out ∧ RUN_ON_AC ∧ STORE_OK** (hardware). U96 TLV7011 is re-thresholded to V_RES 1.06 V with 20 mV hysteresis [E: values at schematic]; its output is STORE_OK, also on U123.
+- **BUF_LOW conflict.** Contract DU5 says 1.10 V; `energy-buffer.md` says 1.00 V. Rev 10 sets 1.06 V; both change at apply.
+- **Already-lit DU8 session above V_RES.** The boost EN has no SHED term and a shed does not set BL_HOLD, so the backlight stays lit from the store: no blank.
+- **Below V_RES:** line only. A shed blanks until the DU8 re-arm, ≤ 816 ms; FW-S2A-RATE limits blanks.
 
-### 2.9 Removed from rev 8
+### 2.9 Status
+
+U123 (third SN74HC165 at the end of the existing chain): OC_OK, WIN, BL_HOLD, STORE_OK, TRIP̅, Q_B and spares. The STAT_LD poll only reads.
+
+### 2.10 Removed from rev 9
 
 | Removed | Was for |
 |---|---|
-| U127 PCA9536 (UI_ALLOW, STARVE_CLR̅, CLR_ARM, TRIP_SEEN_CLR̅) | firmware clear, lock and witness control |
-| U125 NOR, U126 NAND3, U128 NOR, U129 OR, U133 1G14, U134 2G08 | level-set clear, FORCE, poll-clocked clear, supply preset |
-| U132 1G123 + C98 | poll one-shot / reset inhibit |
-| U135, U136 1G74 | TRIP_SEEN and SUPPLY_SEEN witnesses |
-| U120 TLV4041 + C97, R_T, R_D, Q97 | T_off timer |
-| Firmware: FW-UI-LOCK (READY / ARMING / LOCKED / STUCK_OFF / SUPPLY_WAIT), retry counters, status byte 3, FW-WIFI-TXCAP-WIN, FW-POLL-LEDGER, DU6 ledgers / STARVE / IL5, P-OC8 pin-quiet for STAT_LD / CLR_ARM | — |
+| R102 2.00 M, C100 470 nF, D23 BAT54 | retry clock delay D_EN |
+| TPL5111 DONE = U124 Q | interval cancel on a set |
+| Companion DRV and OC_OK inputs (2 × 100 k) | pre-hold |
+| FW pre-hold rule (OC_OK = 0 ∧ DRV = 1) | — |
 
-**Kept:**
-- R96 (MPN changed), U118, U119 (MPN changed), C96, U121, U123, U124, U130, U131 (repurposed), Q99;
-- RILIM 64.9 k (I_OS 360 / 406 / 459 mA);
-- the BL_PERMIT interlock (IL1–IL4, IL8);
-- FW-RADAR-BOOT-QUIET and FW-DU8-GAP.
-
-**Pin-quiet.** P-OC8 pin-quiet is still needed for GPIO23 BL_EN, because DU8 and BL_HOLD clock on it. STAT_LD no longer clocks anything.
+Added: U140 SN74LVC1G74, U142 REF3125AIDBZR, 330 Ω + 22 pF. R_C value 44.2 k → 21.5 k. Everything rev 9 removed from rev 8 stays removed.
 
 ## 3. Behaviour
 
 ### 3.1 No nuisance trip (out §T)
 
-- **Worst legal normal filtered peak at τ min: 531.9 mA.** This is the inrush separated from the bursts and swept; it is 526.6 mA with the inrush on a block start. Against trip min 583.1 mA that is **+9.6 %** headroom.
-  - Sensitivity S1 (every throttle settle 19 ms): 552.5 mA, +5.5 %.
-  - Stress S2: 519.4 mA, +12.3 %.
-- **What the ruling asks.** The study's ≥ 15 % aim was an S1 (latch-forever) criterion, and S1 is out. The ruling does not set a headroom number. It sets the release-blocking ≥ 1000-enable soak with 0 trips (P-OC3).
-- **What a nuisance trip costs under S1r.** The display returns in ≤ t_IP + D_EN max + 1.3 s ≈ 34.4 s. Presence keeps running throughout.
+| Case | Filtered peak at τ min 29.761 ms | Headroom to trip min 566.7 mA |
+|---|---|---|
+| N1–N5 (worst N3) | 522.0 mA | +8.6 % |
+| N2–N5 inrush separated and swept (worst N3, d 12 ms) | **527.4 mA** | **+7.4 %** |
+| S1 (every throttle settle 19 ms, sensitivity) | 547.1 mA | +3.6 % |
+| S2 (stress) | 515.0 mA | +10.0 % |
 
-### 3.2 Persistent single fault with the retry, VA from 1 s (out §A)
+The ruling sets no headroom number; it sets the release-blocking ≥ 1000-enable soak with 0 trips (P-OC3). A nuisance trip costs ≤ 64 s + 1.3 s of dark display; presence keeps running.
 
-**Setup:**
-- trip max 622.8 mA, release = trip, τ max 31.79 ms;
-- the branch goes off 3 ms after the set and on at once after a clear;
-- the enable is credited only through Q;
-- the fault is any branch load up to I_OS max 459 mA. BL_HOLD and the dark backlight are not credited;
-- the radar island is on VBUCK through the trips;
-- 28 fault shapes (VS shapes_for at the rev 9 trip) × 2 onset phases × 24 corners.
+### 3.2 Persistent single fault, VA from 1 s: DP upper bound (F2; out §B)
 
-| Variant | Retry clock | Sets | Worst VA from 1 s |
-|---|---|---|---|
-| base | none in the run (latch) | 1 | **5.085** (extremal 0.9999 TX+RAD) |
-| V1 | one edge 0.5 / 2 / 5 / 20 / 100 / 300 ms after the first set (P ≥ 28 s: one edge per run) | 1–2 | **5.085** at every offset |
-| V2 | retry from rest: tripped ≥ 1.2 s, edge at +0 / +5 / +100 ms | 1 | 4.882 / **4.952** / 4.611 |
-| V3 | edge every 1 ms (TPL5111 or SUP_OK fault: clear as soon as TRIP̅ rises) | 349 | **5.085** |
-| V4 | late set 10 ms, edge 20 ms after the set | 2 | **5.085** |
-| V4d | double fault: late set + edge every 1 ms | 119 | 5.341 (not scored) |
+**Model** (`vadp.py` docstring):
+- the adversary picks the total sensed current u(t) at each step (N = 100 per 60 Hz cycle): **PRE** u ∈ [0, r_max]; **ON** u ∈ [0, r_max + I_OS max 459 mA]; **TRIP** u = r_max + I_OS max for T_D 3 ms; **OFF** u = r_max. r_max = REST_RX + radar peak + a 21 dBm 10 ms burst per 200 ms, at VMAX;
+- the filter y (τ max) sets the latch at I_th max (ON → TRIP, PRE → OFF). PRE ↔ ON is free at every step (any enable, disable, boot, DU8, retry);
+- **OFF is absorbing** over the 300 ms horizon: leaving it needs two retry edges (≥ 29 s) or a SUP_OK clear (≥ 300 ms), both longer than the horizon;
+- **start state = maximum over every grid state** (bulk v, filter y, mode), a superset of the reachable states;
+- line VA_emf over a 200 ms window after 100 ms history (≥ the terminal VA);
+- monotone in I_th and τ, so taken at I_th max 596.8 mA and τ max 30.641 ms.
 
-- **Period and on-time used.**
-  - Retry period = t_IP, **≥ 29.12 s**.
-  - On-time per retry = from the enable to the next set, taken from the simulation rather than assumed.
-  - The worst case (5.085 VA) is the extremal fault just under trip max. It **never** sets, so its on-time is unbounded and the retry does not matter. Every fault that does set gives the same or lower VA.
-- **V1 and V3 cover edges at any phase.** DONE makes edges < D_EN min after a set impossible in practice, so V1 at 0.5–300 ms and V3 are stricter than the design.
+This covers any fault waveform, any enable timing, recurrent retries (one or more enables per window), non-tripping faults (unbounded on-time) and the asynchronous TRIP̅ path, with no on-time assumptions.
+
+| Sweep | Worst |
+|---|---|
+| φ_AC k·π/8 (8) × burst phase 0–190 ms (11, fine 70–100 ms), 33 VAC / 0.5 Ω / C ×0.8 / R_S ×0.95 | 5.0148 (0.625π, burst 95 ms); 5.0133 (0.125π, 90 ms) |
+| Fine: φ_AC k·π/16 around both maxima × burst 80–100 ms in 1 ms steps | **5.0154** (0.125π, burst 91 ms); 5.0148 (0.625π, 95 ms) |
+| 24 supply / wiring / C / R_S corners at the worst phase | 5.0133 at 0.125π / 90 ms; next corner 4.9498 (17.5 VAC / 4 Ω / C ×0.8 / R_S ×1.05) (the 33 VAC / C ×0.8 / R_S ×0.95 corner is worst) |
+
+**Grid sandwich** (0.125π, 90 ms): N 100 5.0133 (forward-achievable 5.0105); N 200 4.9904; dv / dy halved 5.0124; both 4.9887. Finer grids **lower** the value, so the N 100 figures are conservative. **Phase residual:** in the fine sweeps one 1 ms burst step moves the bound by ≤ 3.7 mVA and one π/16 φ_AC step by ≤ 9.4 mVA, so the unsampled points lie ≤ 1.9 + 4.7 = 6.6 mVA above the fine maximum (half-step, Lipschitz from the sampled differences; an estimate, not a proof). Bound = 5.0154 + 0.0066.
+
+**Bound: 5.022 VA** (limit 5.1, margin 78 mVA).
+
+| Sensitivity (same point) | DP bound |
+|---|---|
+| Latch failed (no set at all; any double fault on the latch / clock path, E8–E10) | 6.842 (not scored) |
+| I_th 623 mA (rev 9 trip max) | 5.191 (fails: hence TRIP_CAP 600 mA) |
+| τ 40 ms | 5.135 (fails: τ max must stay near 30.6 ms) |
+
+**Rev 9 V4 / V4d mapped:** V4 (late set, early edge) is now impossible by circuit (off ≥ 29 s). V4d (edge every 1 ms) is E8, a double fault, bounded by the latch-failed row.
 
 ### 3.3 First second (out §F)
 
-| Shape | Clock | First second | From 1 s |
-|---|---|---|---|
-| hard | every 1 ms (V3) | **16.94** | 4.943 |
-| hard | edges at 0.3 s / 0.6 s | 16.67 / 16.74 | 3.695 |
-| extremal | every 1 ms | 16.91 | 4.831 |
-| extremal | edges at 0.3 s / 0.6 s | 16.65 / 16.71 | 3.695 |
+| Case | Start | Worst |
+|---|---|---|
+| b0 | any bulk 0 V to peak, any mode, enable at once, source on | 5.002 (C ×0.8, 0.125π, burst 80 ms) |
+| b1 | bulk stayed in [16.33 V, peak], any mode | 5.001 (C ×0.8, 0.125π, burst 80 ms) |
+| b2 | cold start / return through V_LL: SHED preset, no enable before return + 100 ms; window starts o = 0–100 ms after the return | **16.984** (C ×1.2, 0.375π, burst 99 ms, o 0); no enable in the window: 16.836 |
 
-**Worst 16.94 VA** (limit 17.0). The fault runs from the event, and the power-up hold is not credited.
+C ×1.2 and ×0.8, φ_AC k·π/8, burst 40 / 80 / 120 ms, o 0 / 5 / 10 / 20 / 50 / 100 ms (rows 08–15). The b2 C ×1.2 peak was then refined (row 23): φ_AC 22–26 π/64, burst 95–105 ms in 1 ms steps, earliest enable FEN = return + 100 ms. Row 24 repeats it with no enable in the first 2 s (FEN 2.0).
 
-### 3.4 State D: every enable with the ceiling (UX question 3; out §D)
+| b2, C ×1.2 | o 0 | o 5 | o 10 | o 20 | o 50 | o 100 |
+|---|---|---|---|---|---|---|
+| coarse (rows 12, 13) | 16.695 | 11.194 | 6.723 | 5.228 | 4.640 | 4.874 |
+| fine, enable at return + 100 ms (row 23) | **16.984** | | | | | |
+| fine, no enable (row 24) | **16.836** | | | | | |
 
-**Setup:**
-- 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 (stage A); neighbours × 24 corners (stage B);
-- enable phase e 0–8 ms; burst phase τ 0–198 ms;
-- frame phase ψ on 24 points, including the hold edges;
-- **21 dBm bursts, no TX cap**; inrush I_OS max for 3 ms;
-- island peak 311 mW for 8.02 ms per frame, with the throttle not credited;
-- load at P_CAP outside the branch-off gap, and at the rest load REST_RX inside it.
+- **What drives b2.** A 21 dBm burst that coincides with the source return, while the bulk recharges from 0 V (the model starts at 0 V and scores VA_emf, both conservative). The OC branch adds only **+0.148 VA**; the 16.836 VA is the pre-existing baseline inrush, present in every revision (rev 9 reported 16.94 sampled).
+- **Rev 10 as is: 16.984 VA sampled, 16 mVA under 17.** Residuals measured on the fine grid are ≤ 0.139 VA per 1 ms of burst phase and ≤ 0.022 VA per π/64 of φ_AC. A half-step allowance (~0.07 VA) therefore **does not certify ≤ 17 VA**. I do not claim a bound for this configuration.
+- **Proposed design change: FW-AC-RET (§4).** After any RUN_ON_AC 0→1, firmware keeps SHED asserted until RUN_ON_AC has been 1 continuously for ≥ 300 ms (restarted by any fall). Every 200 ms window that contains the return then has no branch enable, so it is bounded by row 24: **16.836 VA sampled, ~16.90 with the half-step residual, ≥ 100 mVA under 17**. Windows that start after the return (o ≥ 5 ms) are ≤ 11.2 VA. A builder spot check (calculated, not in CI) at FEN 0.2 / 0.3 / 2.0 gave the same 16.807 at the 0.375π / 100 ms point. DU8's low-line path (100 ms) is unchanged, the D-h gap only gets longer, and no firmware path touches the OC latch. **Cost: a contract CR-1 / DU8 edit at apply and 300 ms more before the display relights after an AC return.** Flagged to the lead and UX.
+- **Not closed [E]:** a line dip below V_LL that does not drop RUN_ON_AC. The bulk takes about 0.2 s to drain and PFB / AC_OK drop RUN_ON_AC within about 63 ms, so it cannot reach 0 V with the branch still enabled, but the minimum bulk voltage while AC_OK = 1 is not yet quantified. Hardware alternative if the lead prefers: a supervisor-type rise delay on RUN_ON_AC into U121 (TPS3808-class, not yet verified), which would also cover state D w.
 
-| Variant | Gap before EN | Ceiling / WIN hold / pre-hold | VA from 1 s | Margin |
-|---|---|---|---|---|
-| Variant | Branch-off gap before the enable | Ceiling / WIN hold / pre-hold | Worst VA from 1 s | Margin to 3.25 |
-|---|---|---|---|---|
-| a: reference (frames anywhere) | 0 | no / no / no | 3.27152 | −21.5 mVA (fails) |
-| **p: rev 9 retry enable** | **376 ms (D_EN min, DONE = Q)** | **yes / yes / 376 ms** | **3.20803** | **+42.0 mVA** |
-| q: p without the ceiling | 376 ms | no / yes / 376 ms | 3.23347 | +16.5 mVA |
-| s: p with the DONE path failed | 0 | yes / yes / 376 ms | 3.23242 | +17.6 mVA |
-| r: pre-hold and gap 210 ms | 210 ms | yes / yes / 210 ms | 3.20817 | +41.8 mVA |
-| k: W at the UX floor 100 ms (sensitivity; W min is 796 ms in hardware) | 376 ms | yes / yes / 376 ms | 3.24015 | +9.8 mVA |
-| **h: rev 9 boot / DU8 / AC-return enable (island POR at +1.30 s)** | **208 ms (FW-DU8-GAP)** | **yes / yes / —** | **3.20868** | **+41.3 mVA** |
-| m: h with FW-DU8-GAP broken (100 ms) | 100 ms | yes / yes / — | 3.20868 | +41.3 mVA |
-| g: h with RADAR_EN early (island POR +0.10 s) | 208 ms | yes / yes / — | 3.20825 | +41.8 mVA |
-| n: h with S3 broken (island POR at the enable) | 208 ms | yes / yes / — | 3.20828 | +41.7 mVA |
+### 3.4 State D: every enable (UX question 3; out §D)
 
-**Reading the table:**
+**Setup:** stage A at 33.0 VAC / 0.5 Ω / C ×0.8 / R_S ×0.95 over enable phase e 0–8 ms, burst phase 0–198 ms, frame phase ψ on 23 points including −1 ms, 0, L_RD ± 1 µs and the W edges; stage B refines the worst point over 24 corners. 21 dBm bursts, no TX cap. Inrush I_OS max for 3 ms. Island peak 311 mW for 8.02 ms per frame. P_CAP outside the gap.
 
-- **Retry enable (p).** DONE makes the branch-off gap ≥ D_EN min, and the companion holds frames over the same span. Margin +42.0 mVA.
-- **Boot / DU8 / AC-return enable (h).** The shed cleared U117, and RADAR_EN comes only after the confirmation. The gap is FW-DU8-GAP for DU8; boot and AC return are off much longer. Margin +41.3 mVA.
-- **Sensitivities:**
-  - without the ceiling (q);
-  - DONE failed (s);
-  - the 200 ms-plus-frame minimum hold (r);
-  - WIN at the UX floor (k);
-  - FW-DU8-GAP broken (m);
-  - RADAR_EN early or at the enable (g, n);
-  - the gap-0 / no-hold reference (a).
-- **Note on the model.** These numbers differ from the study's +48.8 mVA (S3 + ceiling). The study lowered the cap for the whole run. Rev 9 lowers it only during WIN, and adds the decoupled island's frames at any phase.
+| Variant | Gap | W | Ceiling | VA from 1 s | Margin |
+|---|---|---|---|---|---|
+| **p** retry enable | ≥ 29.12 s (scored at 0.5 s) | 794 ms | −40 mW | **3.20895** | **+41.1** |
+| o retry, rev 9 step (reference) | as p | 794 ms | −20 mW | 3.23069 | +19.3 |
+| q retry, no ceiling, hold kept | as p | 794 ms | none | 3.26597 | −16.0 (see below) |
+| a no ceiling, no hold (WIN stuck low) | as p | 794 ms | none | 3.26597 | −16.0 (see below) |
+| k retry, W at the UX floor | as p | 100 ms | −40 mW | 3.23022 | +19.8 |
+| **h** boot / DU8 / AC return, island POR at t_en + 1.30 s | 208 ms | 794 ms | −40 mW | **3.20813** | **+41.9** |
+| i island POR at t_en + 1.5 s | 208 ms | 794 ms | −40 mW | 3.20822 | +41.8 |
+| j island POR at t_en + 2.0 s | 208 ms | 794 ms | −40 mW | 3.20825 | +41.8 |
+| l island POR at t_en + 3.0 s | 208 ms | 794 ms | −40 mW | 3.20837 | +41.6 |
+| m FW-DU8-GAP broken | 100 ms | 794 ms | −40 mW | 3.20813 | +41.9 |
+| g island POR at t_en + 0.10 s | 208 ms | 794 ms | −40 mW | 3.20895 | +41.1 |
+| n S3 broken, island POR at the enable | 208 ms | 794 ms | −40 mW | 3.20895 | +41.1 |
+| **y** RUN_ON_AC glitch ≤ 0.5 ms, inrush 0.5 ms (charge bound) | 0.2 ms | 0 | none | **3.20813** | **+41.9** |
+| **x** glitch 0.5 ms, inrush 0.5 ms | 0.5 ms | 347 ms | −40 mW | **3.20813** | **+41.9** |
+| **u** glitch 1 ms, inrush 1 ms | 1 ms | 656 ms | −40 mW | **3.20813** | **+41.9** |
+| **w** glitch 3 ms, full 3 ms inrush | 3 ms | 792 ms | −40 mW | **3.22865** | **+21.3** |
+| v x over-billed (full 3 ms inrush after 0.5 ms off) | 0.5 ms | 347 ms | −40 mW | 3.22926 | +20.7 |
+| z glitch with U117 clear failed (island on, frames anywhere) | 0.5 ms | 0 | none | 3.21837 | +31.6 |
+
+- **Design points:** p (retry), h (boot / DU8 / AC return), x / u / w / y (RUN_ON_AC glitches, island off). All are ≤ 3.25 VA. p and h meet the 32 mVA team target (+41.1 / +41.9).
+- **w is under the 32 mVA target (+21.3 mVA)** (flag for the lead). A 3 ms RUN_ON_AC glitch re-enables with W 792 ms and the full 3 ms I_OS inrush, and its worst point is a frame 500 ms before the enable. It is a supply event, not an enable firmware chooses, and it stays ≤ 3.25 VA. Closing it to 32 mVA needs a deeper ceiling or a RUN_ON_AC minimum off-time; neither is proposed here.
+- **q / a (no ceiling) are −16.0 mVA against 3.25 VA.** That is why the ceiling exists. A WIN stuck low is a single fault, scored against 5.1 VA, where it passes; it is also covered by the B bound, which gives the branch no ceiling at all.
+- **Glitch inrush.** While U90 is off for t_off the branch draws ≤ I_OS × t_off from its own capacitance, so the extra charge on re-enable is billed as I_OS max for t_off (y, x, u) and for the full 3 ms at t_off ≥ 3 ms (w). v shows the over-billed first-run figure.
+- **Sensitivities:** o (−20 mW), q (no ceiling), a (no ceiling, no hold), k (W at the UX floor 100 ms), m (FW-DU8-GAP broken), g / n (RADAR_EN early / at the enable), i / j / l (later island POR), z (U117 clear failed, frames anywhere).
 
 ### 3.5 Luminance at the ceiling (UX question 2; out §E)
 
-Line-only means the store is below V_RES, or there is no store. The minimum panel gives 4.25 cd/m² per mA (595 cd/m² at 140 mA); 300 cd/m² needs 70.6 mA.
+Minimum panel 4.25 cd/m² per mA.
 
-| Set point | Rest | LED mA | cd/m² (min panel) |
-|---|---|---|---|
-| P_CAP 1.30 W | awake 679 mW | 62.7 | 267 |
-| P_CAP 1.30 W | max 855 mW | 41.2 | 175 |
-| **ceiling −20 mW** | awake | 60.4 | **257** |
-| **ceiling −20 mW** | max | 39.0 | **166** |
-| ceiling −22.75 mW (nominal 1.75 %) | awake / max | 60.1 / 38.7 | 256 / 164 |
+| Set point | Rest awake 679 mW | Rest max 855 mW |
+|---|---|---|
+| P_CAP 1.30 W | 267 | 175 |
+| −20 mW (rev 9) | 257 | 166 |
+| **−40 mW (rev 10)** | **247** | **156** |
 
-**For UX:**
-- (a) The ceiling lasts only WIN (≤ 1.006 s), and the backlight is dark through it in normal sequencing. The rise comes after the ≥ 1.3 s confirmation and ramps over ≥ 1 s (UX).
-- (b) Above V_RES the boost supplies the deficit, so luminance is unchanged and the store pays ≤ 20 mW × 1.006 s ≈ 20 mJ.
-- (c) Line-only cannot reach 300 cd/m² with or without the ceiling (267 at best). The 300 floor is met only store-assisted, which is unchanged from P-BUF1.
-- (d) Below V_RES, DU1 holds 45 cd/m².
-- Net: the ceiling has no visible luminance cost. The question does not come back to UX unless UX wants the line-only figures reconsidered.
+- (a) The ceiling lasts only WIN (≤ 1.006 s); the backlight is dark through it in normal sequencing.
+- (b) Above V_RES the boost covers the step: no luminance change.
+- (c) Line-only never reaches 300 cd/m²; 300 is store-assisted (accepted by UX, #8 7712535192).
+- (d) **DU1 / DU8 relight level min(40 cd/m², night cap).**
 
-### 3.6 Store
+### 3.6 Store energy by mode (F7; out §S)
 
-- No rev 9 VA result credits the store.
-- Store energy per enable ≤ 20 mJ (ceiling).
-- S2a removes the DU6 per-session ledgers. DU2, DU3, DU5, DU7 and DU8 stay.
+| Mode | Bound |
+|---|---|
+| Enable above V_RES, backlight lit through WIN (already-lit DU8) | step ≤ 41.9 mW / η 0.7 × 1.006 s = **60.2 mJ** |
+| DU8 relight at 40 cd/m², per shed, ≤ 816 ms | 107.4 mW × 0.816 s = **87.6 mJ** (η 0.80 included) |
+| MCU hang, BL_EN stuck until TPS3430 WDO 1.84 s | 0.2223 J, once; also cut at the STORE_OK fall |
+| Store below V_RES (U94 EN low) | **0** |
+
+**Cutoff stack (S5 at end of life, 37.8 F):**
+
+| Term | Value |
+|---|---|
+| 0.5 J above the 1.02 V cutoff (parts-selection basis) | V ≥ 1.0329 V |
+| 0.779 J (DU6 figure) | V ≥ 1.0400 V |
+| STORE_OK falling (V_RES 1.06 V, ±1.0 % [E], V_OS 5 mV [verify]) | 1.0444–1.0756 V |
+| Rising (+20 mV hysteresis [E]) | ≤ 1.0958 V |
+| Energy between 1.02 V and the falling minimum | **0.952 J** (+0.452 J over 0.5 J; +0.173 J over 0.779 J) |
+| Drawn after the crossing before U94 EN falls (≤ 10 µs at ≤ 1 W) | 0.010 mJ |
+| Firmware read-back | no energy term (hardware gate; the poll only picks the DU1 level) |
+
+Every backlight store debit happens with STORE_OK = 1 and ends in hardware at the falling threshold. The 0.2223 J hang term is no longer a reserve credit; it bounds one hang's debit above V_RES.
 
 ## 4. Firmware rules (observe-only)
 
 | Rule | Content | Credited for VA? |
 |---|---|---|
-| FW-RADAR-S3 | RADAR_EN rises only after the branch has held for the confirmation, ≥ 1.3 s after BRANCH_ON′ rose (OC_OK = 1, no SHED) | state D variant h (g / n show the effect of breaking it) |
-| FW-RADAR-WIN (companion) | no frame start while WIN = 1, or while OC_OK = 0 ∧ DRV = 1; a running frame completes; a held frame starts at WIN fall and re-phases the schedule (FW-FR-SPACING: frame starts ≥ 1 period apart) | state D p (gap-only rows show the effect of breaking it) |
-| FW-RADAR-BOOT-QUIET | unchanged (≥ 235 ms) | yes (as rev 8) |
-| FW-DU8-GAP | unchanged: the SHED clear ≥ 211 ms after the first poll that read SHED = 1 | state D h (m shows the effect of breaking it) |
-| FW-BL-HOLD | on OC_OK = 0: BL_EN low, BL_PWM = 0. After OC_OK = 1 has held through the confirmation: raise BL_EN only if the session is live (UX B2), then ramp over ≥ 1 s | UX only |
-| FW-OC-REPORT | count OC_OK 1→0 edges (trips_24h); log last_trip_context = time since the last enable, enable type, BL level, TX state, WIN, STORE_OK; HA `display_fault` (cause `display_overcurrent`) | no |
-| FW-CEIL-LOG | WIN never seen to fall (stuck) → diagnostic; the backlight stays at the reduced level (fail-safe) | no |
+| FW-RADAR-S3 | RADAR_EN only after the confirmation (≥ 1.3 s after BRANCH_ON′ rose, OC_OK = 1, no SHED). **A re-enable after a shed is off-by-rule: not counted toward RADAR_FAULT** | state D h (g / n break it) |
+| FW-RADAR-WIN rev 10 (companion) | §2.5 rules 1–4; WIN is the only input | state D p (a breaks it) |
+| FW-RADAR-BOOT-QUIET | unchanged (≥ 235 ms) | yes |
+| FW-DU8-GAP | unchanged (SHED clear ≥ 211 ms after the first SHED read) | state D h (m breaks it) |
+| FW-BL-HOLD | on OC_OK = 0: BL_EN low, BL_PWM = 0. After OC_OK = 1 on every poll for 1.3 s and a live session: fresh BL_EN rise, ramp ≥ 1 s. BL_PWM = 0 during DU8 pulses before the confirmation | UX only |
+| FW-OC-REPORT | count OC_OK 1→0 edges (trips_24h); last_trip_context (time since enable, enable type, BL level, TX, WIN, STORE_OK, relight-retrip flag); HA `display_fault`; "retry timer fault" if OC_OK = 0 > 40 s; "sync fault" if Q_B = 0 while OC_OK = 0 right after a set | no |
+| FW-CEIL-LOG | WIN high > 1.3 s → diagnostic; the ceiling stays (safe) | no |
+| FW-S2A-RATE | ≤ 1 blank per 10 s, then step the BL level down; never > 6 / min | UX only |
+| **FW-AC-RET (proposed, §3.3)** | after RUN_ON_AC 0→1, keep SHED until RUN_ON_AC = 1 continuously ≥ 300 ms (restart on any fall); DU8 low-line path unchanged | first second b2 (16.984 → 16.836) |
 
 No firmware path can clear U124, raise U90 EN while OC_OK = 0, or change t_IP.
 
 ## 5. Parts, stock and cost
 
-Stock and prices are from Octopart, captured 2026-12-14 PT. They are not purchases.
+Stock and prices from Octopart / distributor pages, captured 2026-12-14 PT. Not purchases.
 
-| Ref | Part | Role | Stock / price 1 / 10 / 100 (USD) | Flag |
+| Ref | Part | Role | Stock / price (USD) | Flag |
 |---|---|---|---|---|
-| R96 | Vishay **WSLP1206R0200DEA** 20 mΩ 0.5 % 75 ppm/K | shunt | Mouser 3,990 @ 2.38 / 1.66 / 1.33 | TCR 75 ppm/K (not 50); R90 could share it, flagged for #6 |
-| U118 | TI INA186A3IDCKR | sense amp | unchanged (JLC 0.62 / 0.55; LCSC 429, thin) | thin LCSC |
-| U119, U138 | TI **TLV1821DBVR** (open drain) | trip and WIN comparators | DK 5,697 @ 1.33 / 0.968 / 0.777 | — |
-| U137 | TI **TPL5111DDCR** | retry timer | DK 17,118 @ 1.21 / 0.874 / 0.698; Mouser 22,879 | — |
-| R100 | Yageo RT0603BRD0716K9L 16.9 k 0.1 % 25 ppm | R_EXT | Mouser 9,330 @ — / 0.078 / 0.073 | — |
-| U139 | TI SN74LVC1G17DBVR (existing BOM U38 line, +1) | retry clock Schmitt | DK 735 @ 0.150 / 0.101 / 0.075; Mouser 2,039 | thin DK |
-| C99, C100 | Murata GRM31C5C1E474JE01L 470 nF C0G 5 % 25 V | WIN C, retry delay C | Newark 15,184 @ — / 0.925 / 0.430 | — |
-| R101, R102 | Vishay TNPW12062M00BEEA 2.00 M 0.1 % 25 ppm | WIN R, retry delay R | Mouser 6,176 @ — / 0.432 / 0.409 | — |
-| D22, D23 | Nexperia BAT54,215 | C99 / C100 discharge | Arrow 109 + Avnet reel @ 0.060 / 0.059 | thin Arrow |
-| Q98, Q99 | onsemi BSS138 | ceiling step; BL_PERMIT pull-down | Newark 14,068; JLC 0.071 / 0.059 | — |
-| U124, U131 | SN74LVC1G74DCUR (BOM line 28, +2) | OC latch; BL_HOLD | Arrow 1,179 | — |
-| U121 | SN74LVC1G11DBVR (+1) | BRANCH_ON′ AND3 | (line 30) | — |
-| U130 | SN74LVC1G08DBVR (+1) | CTRL gate (rev 2) | (line 29) | — |
-| U123 | SN74HC165PWR (+1) | status byte | LCSC 15 (thin); alt SN74LV165APWR 6,057 | thin |
-| C96 | GRM31C5C1H104JA01L 100 nF C0G | filter | JLC 0.207 / 0.155 | — |
-| R97, R98 | RT0603BRD07 54.9 k / 51.1 k 0.1 % | T2 divider | JLC 0.039 | — |
-| U8 | TI REF3125AIDBZR (existing) | T2 reference (shared) | **Mouser 89 (thin franchised)** | **flag:** existing part, low authorised stock; LCSC authenticity [verify] |
-| MISC34 | R_F 302 k 0.1 %, WIN divider 100 k / 174 k 0.1 %, 1 k, 100 k pull-ups, 10 k TRIP̅ pull-up, 3 × 100 k companion series, R_C, 4 × 100 nF | passives | est. 0.11 / 0.07 | estimate |
+| R96 | Vishay WSLP1206R0200DEA 20 mΩ 0.5 % 75 ppm/K | shunt | Mouser 3,990; 1.66 @ 10, 1.33 @ 100 | TCR 75 ppm/K |
+| U118 | TI **INA190A3IDCKR** | sense amp (G 100) | DK 10,560; 1.60 @ 10, 1.31 @ 100 | gain error [verify SBOS863] |
+| U119, U138 | TI TLV1821DBVR | trip and WIN comparators | DK 5,697; 0.968 / 0.777 | — |
+| C96 | Murata **GCM31C5C1H104FA16L** 100 nF C0G 1 % | filter | TME 69; Future 2,000 reel; 1.29 / 0.79 | **thin franchised stock** |
+| U142 | TI REF3125AIDBZR (existing BOM line, +1) | dedicated T2 reference | Mouser 89 | **thin franchised stock, now 2 per board** |
+| U137 | TI TPL5111DDCR | retry clock | DK 17,118; 0.874 / 0.696 | — |
+| R100 | Yageo RT0603BRD0716K9L 16.9 k 0.1 % | R_EXT | Mouser 9,330 | — |
+| U139 | SN74LVC1G17DBVR (existing line, +1) | clock Schmitt | DK 735; Mouser 2,039 | thin DK |
+| U124, U131, U140 | SN74LVC1G74DCUR (existing line, +3) | latch, BL_HOLD, sync stage | Arrow 1,179 | — |
+| U121 / U130 | SN74LVC1G11 / 1G08 (existing lines) | gates | — | — |
+| U123 | SN74HC165PWR (+1) | status byte | LCSC 15; alt SN74LV165APWR 6,057 | thin |
+| C99 | GRM31C5C1E474JE01L 470 nF C0G 5 % | WIN C | Newark 15,184 | — |
+| R101 | TNPW12062M00BEEA 2.00 M 0.1 % | WIN R | Mouser 6,176 | — |
+| D22 | BAT54,215 | C99 discharge | Arrow 109 + Avnet reel | thin Arrow |
+| Q98, Q99 | BSS138 | ceiling step; BL_PERMIT pull-down | Newark 14,068 | — |
+| R97, R98 | RT0603BRD07 107 k / 93.1 k 0.1 % | T2 divider | JLC | — |
+| MISC34 | R_F 302 k 0.1 %, WIN 100 k / 174 k 0.1 %, 1 k, pull-ups, 1 × 100 k companion series, R_C 21.5 k 1 %, 330 Ω + 22 pF C0G, 6 × 100 nF | passives | est. 0.11 / 0.07 | estimate |
 | RILIM | 76.8 k → 64.9 k 1 % | value change | — | — |
 
-**Cost** (frozen estimator `bom_totals.py`, variant e, live `bom-v0.csv`; out §C):
+**Cost** (frozen `bom_totals.py`, variant e, live `bom-v0.csv`; out §C):
 
-| Build | qty 1 | qty 2 | qty 10 | qty 100 | unique ext. parts | added SMT joints |
+| Build | qty 1 | qty 2 | qty 10 | qty 100 | unique ext. | joints / parts |
 |---|---|---|---|---|---|---|
-| rev 8 | +62.69 | +31.34 | +12.60 | +6.95 | 105 | 191 |
-| **rev 9** | **+56.37** | **+28.18** | **+13.99** | **+8.44** | **101** | 130 joints, 23 parts |
-| **rev 9 − rev 8** | **−6.32** | **−3.16** | **+1.38** | **+1.49** | | |
-| rev 9 with a separate STORE_OK comparator | +61.81 / +30.90 / +15.40 / +9.38 (102 unique, 145 joints) | | | | | |
+| rev 8 | +62.69 | +31.34 | +12.60 | +6.95 | 105 | 191 / 26 |
+| rev 9 | +56.37 | +28.18 | +13.99 | +8.44 | 101 | 130 / 23 |
+| **rev 10** | **+60.73** | **+30.37** | **+15.98** | **+9.97** | **101** | **134 / 22** |
+| **rev 10 − rev 8** | **−1.95** | **−0.98** | **+3.38** | **+3.02** | | |
+| rev 10 − rev 9 | +4.36 | +2.18 | +1.99 | +1.53 | | |
 
-**Why it costs more at volume.** Rev 9 is cheaper at qty 1–2, because it has fewer unique parts. It costs more at qty 10–100: the 0.5 % shunt, two TLV1821, the TPL5111 and the 0.1 % / C0G timing parts replace cheap logic.
-
-**Cost-down options, each priced in the model only by difference:**
-- 1 % R and X7R C for WIN and the delay: about −0.8 USD at qty 100, but +2 unique parts;
-- a 1 % shunt: costs nuisance headroom.
-
-**Availability unverified:** TPL5111 and TLV1821 stock is deep. BAT54 (Arrow) and the 1G17 at Digi-Key are thin. REF3125 is an existing part with thin authorised stock. INA186A3 and HC165 are thin at LCSC. Nothing has been ordered.
+The rise over rev 9 is the INA190, the 1 % C96, the second REF3125 and the sync FF, less the removed delay parts.
 
 ## 6. UX conditions → rules and tests
 
-| UX condition (#8 7696075664, adopted by the ruling) | Implementation | Test |
+| UX condition | Implementation | Test |
 |---|---|---|
-| No backlight flash on a retry; light only after the branch holds through the confirmation | BL_HOLD (hardware) + FW-BL-HOLD; U130 CTRL gate | P-OC11 |
-| A retry lights the screen only if a session is live (B2 carried over) | FW-BL-HOLD | P-OC11 |
-| HA `display_fault`, `trips_24h`, `last_trip_context`; repair at ≥ 3 trips / 24 h or dark > 10 min; device text after recovery | FW-OC-REPORT; the texts are UX's (#8 7696075664 §S1r 3) | P-OC12 |
-| Presence `unknown`, never `away`, while the radar is down | radar is not down during an OC trip (§2.4). Held frames = held output, not away and not RADAR_FAULT. Sheds use the existing RADAR_FAULT handling | RAD-VA9 |
-| S3 reduced ceiling on every enable ≥ 100 ms | WIN hardware, ≥ 796 ms on every U90 enable | P-OC10 |
-| ≥ 1000-enable soak at the worst corner, 0 trips, release-blocking | P-OC3 | P-OC3 |
-| S2a blanks only below V_RES; ≤ 1 per 10 s, then step down; ≤ 6 / min; `display_blanks_24h`; degraded label after ≥ 3 | STORE_OK gate (hardware) + FW-S2A-RATE (step the BL level down to the line capacity when sheds come faster than 1 / 10 s) | P-S2A |
-| Ceiling cd/m² stated against 300; ramp ≥ 1 s | §3.5; FW-BL-HOLD ramp | P-OC10 |
-| No confirmation → stay at the reduced level, log it | FW-CEIL-LOG | P-OC10 |
+| No flash on a retry; light only after the confirmation | BL_HOLD (hardware) + FW-BL-HOLD; U130 | P-OC11 |
+| Retry lights only with a live session | FW-BL-HOLD | P-OC11 |
+| HA `display_fault`, `trips_24h`, `last_trip_context`; repair at ≥ 3 / 24 h or dark > 10 min | FW-OC-REPORT | P-OC12 |
+| Presence never `away` during a trip | island not on the latch (§2.4); hold ≤ 1.006 s per enable | RAD-VA9 |
+| **Sheds are off by rule** (nit 1) | FW-RADAR-S3 re-enable after a shed not counted toward RADAR_FAULT | RAD-VA9 |
+| Ceiling on every enable ≥ 100 ms | WIN ≥ 796 ms (≥ 347 ms after a 0.5 ms glitch) | P-OC10 |
+| ≥ 1000-enable soak, 0 trips, release-blocking | P-OC3 | P-OC3 |
+| S2a blanks only below V_RES, rate limits | STORE_OK gate + FW-S2A-RATE | P-S2A |
+| **DU1 / DU8 level min(40, night cap)** (nit 2) | FW | P-S2A |
+| No confirmation → reduced / dark, logged | BL_HOLD + FW-CEIL-LOG | P-OC10 |
+| **New for UX:** retry off 29–64 s; ceiling −40 mW; relight-retrip proposal (§2.7) | — | P-OC11 |
 
 ## 7. What depends on the store S5 (#9)
 
-**Store-dependent:**
-- V_RES 1.06 V and the U96 STORE_OK threshold and hysteresis (S2a); DU1 entry keyed to STORE_OK;
-- how often a store sits below V_RES, which sets how often the S2a blank can occur. The blank length (DU8 re-arm 373 / 816 ms) does not depend on S5;
-- luminance during WIN with BL_EN high above V_RES (the boost covers 20 mW), and the store debit per enable ≤ 20 mJ;
-- the U94 TPS61021A input range against the new STORE_OK threshold;
-- the DU6 hang term (0.2223 J), if S5 changes the cut-off.
+**Store-dependent:** V_RES 1.06 V and the STORE_OK threshold / hysteresis; the cutoff stack of §3.6 (EOL capacitance, 1.02 V cutoff); how often the store sits below V_RES (S2a blank frequency); the boost covering the ceiling step above V_RES and its debit; the U94 input range; the hang term.
 
-**Store-independent:** the T2 window, the retry proof (§3.2–3.3), WIN, D_EN and state D (§3.4). None of them credits the store.
+**Store-independent:** T2, the retry circuit, the DP bounds (§3.2, §3.3), WIN, the ceiling and state D. None credits the store.
 
-## 8. Bench rows (to add to the bench delta at apply; none run)
+## 8. Bench rows (to add at apply; none run)
 
 | Row | Procedure | Pass | Stop |
 |---|---|---|---|
-| P-OC1 trip threshold | electronic load after R96, ramp 1 mA/s from 450 mA; 25 °C and chamber corners | trip 583–623 mA | VBUCK < 3.30 V |
-| P-OC2 trip time / latch | steps to 1.002 / 1.05 / 1.2 × trip max and to I_OS max | one set per step; time within model +10 % | — |
-| **P-OC3 nuisance soak (release-blocking, UX)** | ≥ 1000 enables per type (boot, DU8 re-arm, retry), worst corner (33 VAC, C −20 %), max requested BL, 21 dBm iperf TX, radar running; C96 −5 % part | **0 trips**; log the filtered peak | any trip |
-| P-OC4 retry timer | t_IP at −20 / 25 / 70 °C; D_EN; DONE forcing DRV low; no clock < D_EN after a set (sweep the set phase over the interval) | 29.1–32.0 s; D_EN 376 / 680 / 1059 ms; min gap ≥ D_EN min | — |
-| P-OC5 persistent-fault VA | near / slow / hard / pulsed / extremal faults held ≥ 3 retry periods; line VA in every sliding 200 ms window | ≤ 5.1 VA from 1 s; ≤ 17 VA first second | > 5.1 VA |
-| P-OC7 RILIM and state D | I_OS at 64.9 k; state D per enable type with real frames and TX, no cap | ≤ 3.25 VA | > 3.25 |
-| P-OC8 latch faults and pin-quiet | lift / jumper U124 PRE̅, CLR̅, CLK, DONE, U139, U121 inputs; SUP_OK stuck low; GPIO23 quiet through ROM / bootloader | per §2.2 / §2.3 failure table; dark or bounded | lit branch with OC_OK = 0 |
+| P-OC1 trip threshold | load after R96, 1 mA/s from 450 mA; 25 °C and chamber corners | 566.7–596.8 mA | VBUCK < 3.30 V |
+| P-OC2 trip time / latch | steps to 1.002 / 1.05 / 1.2 × trip max and I_OS max | one set per step; time within model +10 % | — |
+| **P-OC3 soak (release-blocking)** | ≥ 1000 enables per type at the worst corner, max BL, 21 dBm TX, radar running | **0 trips** | any trip |
+| **P-OC4 retry timer** | t_IP at −20 / 25 / 70 °C; set phase swept over 100 points per interval plus ±1 µs around the edge (pulse generator synced to DRV), 1000 trials | every off ≥ 29.1 s and ≤ 64.0 s; t_IP 29.1–32.0 s | off < 29 s |
+| P-OC5 persistent-fault VA | near / slow / hard / pulsed / extremal faults ≥ 3 retries; sliding 200 ms VA | ≤ 5.1 VA from 1 s; ≤ 17 VA first second | > 5.1 VA |
+| P-OC7 RILIM and state D | I_OS at 64.9 k; state D per enable type, real frames and TX | ≤ 3.25 VA | > 3.25 |
+| **P-OC8 edge cases** | per §2.3: E2 hold TRIP̅ across 2 edges → no clear; E4 release within ±10 ns of an edge (100 trials) → off ≥ 29 s; E5 SUP_OK dip with TRIP̅ low, both release orders → branch off until boot path; E6 SUP_OK held low → dark; E7 TPL5111 VDD lifted → no retry, log at 40 s; E9 U140 Q forced 0 → "sync fault" logged; E10 U124 Q̅ forced high → branch follows TRIP̅ only (double fault, observe); E12 CLK skew measured < 1 ns; E14 GPIO23 quiet through ROM / bootloader / reset | each as stated | lit branch with OC_OK = 0 |
 | P-OC9 R96 drop | 0.70 A and 1.18 A | ≤ 24 mV; V_SYS ≥ 3.176 V | V_SYS < 3.15 V |
-| **P-OC10 WIN and ceiling** | WIN width from cold and after 10 ms / 100 ms / 1 s off; U92 step size; no-confirmation case | 796–1006 ms; ≥ 20 mW; stays reduced and logged | WIN < 100 ms |
-| **P-OC11 no flash** | persistent fault for 5 retries, awake and asleep; photodiode on the panel; hung-firmware variant with BL_EN high | **no LED current** on any retry; lit only after the confirmation with a live session | any light pulse |
-| P-OC12 reporting | 3 trips in 24 h (time-compressed test build); dark > 10 min | HA `display_fault`, `trips_24h`, context, repair | — |
-| **P-S2A** | shed with the store below V_RES; repeated sheds at < 10 s | blank ≤ 816 ms; frame and edits kept; touches discarded; ≤ 1 / 10 s, then step down; never > 6 / min | blank above V_RES |
-| RAD-VA9 companion hold (release-blocking) | scope WIN, DRV, OC_OK and the A121 frame current over 100 retries and 100 normal enables | no frame start in the held spans; presence state held | frame inside a hold |
-| IL1–IL4, IL8 | unchanged from rev 8 (BL_PERMIT interlock) | as rev 8 | as rev 8 |
+| **P-OC10 WIN and ceiling** | W from cold and after 0.5 / 1 / 3 / 10 ms / 1 s off (RUN_ON_AC pulse); step size at the U92 tap; onset; no-confirmation case | W per §2.5; step ≥ 40 mW; onset ≤ 20 µs + settle | W < 100 ms after ≥ 3 ms off |
+| **P-OC11 no flash** | persistent and **slow (trip after 2–5 s)** and intermittent faults, 5 retries, awake and asleep; concurrent DU8; MCU reset; hung BL_EN high; photodiode | no light before the confirmation; relight-retrip per the UX decision | light before confirmation |
+| P-OC12 reporting | 3 trips in 24 h (time-compressed build); dark > 10 min; E7 / E9 diagnostics | HA entities and repair | — |
+| **P-S2A** | sheds below V_RES; repeated < 10 s; already-lit DU8 above V_RES | blank ≤ 816 ms below; **no blank above**; rate limits; 40 cd/m² | blank above V_RES |
+| **RAD-VA9 (release-blocking)** | scope WIN, BRANCH_ON′ and A121 frame current over 100 retries, 100 normal enables, 20 aborted retries, 20 RUN_ON_AC glitches | no frame start while WIN = 1 (except ≤ 50 µs read latency); starts ≥ 1 period apart; held frame starts at WIN fall; presence held, not away; no RADAR_FAULT count after sheds | frame inside a hold |
+| IL1–IL4, IL8 | unchanged | as rev 8 | as rev 8 |
 
 ## 9. Apply touch list (after approval)
 
-1. **Contract:**
-   - §8 / §11a: U118, U119, U121, U123, U124, U130, U131, U137, U138, U139 and the nets TRIP̅, OC_OK, RETRY_CLK, WIN, BL_HOLD;
-   - U117 unchanged;
-   - §11b DU1 keyed to STORE_OK; DU6 ledger text replaced by the hang term;
-   - DU5 BUF_LOW → V_RES;
-   - firmware rules FW-RADAR-S3, FW-RADAR-WIN rev 9, FW-BL-HOLD, FW-OC-REPORT, FW-CEIL-LOG and FW-S2A-RATE;
-   - companion pin list.
-2. **Parts-selection:** rows for §5; REF3125 stock flag.
-3. **BOM:** rows per out §C; RILIM value.
-4. **`energy-buffer.md`:** BUF_LOW → 1.06 V.
-5. **Bench delta:** §8 rows; delete the rev 8 IL5, IL9, IL10 and P-OC4 (T_off) rows.
-6. **Retire the rev 8 model files:** `va_fault_plan.py` stays as a library. Its rev 8 sections and `consistency.py` checks for the removed parts are retired at apply.
+1. **Contract:** §8 / §11a rows for U118 (INA190A3), U119, U121, U123, U124, U130, U131, U137, U138, U139, U140, U142 and the nets TRIP̅, OC_OK, RETRY_CLK, Q_B, WIN, BL_HOLD, STORE_OK; U117 unchanged; §11b DU1 keyed to STORE_OK at min(40, night cap); DU6 ledger text replaced by the hang term; DU5 BUF_LOW → 1.06 V; firmware rules of §4; companion pin (WIN).
+   FW-AC-RET if adopted: CR-1 / DU8 SHED-clear qualification after a RUN_ON_AC return.
+2. **Parts-selection:** §5 rows; stock flags (C96, REF3125 ×2).
+3. **BOM:** out §C rows; RILIM; REF3125 qty 2.
+4. **`energy-buffer.md`:** BUF_LOW → 1.06 V; note U142.
+5. **Bench delta:** §8 rows; delete rev 8 IL5, IL9, IL10 and the rev 8 P-OC4.
+6. **Models:** `va_rev10.py` + `vadp.py` are the record; rev 8 / rev 9 sections retire at apply.
 
 ## 10. Open items and [verify]
 
-- **State D margin against the 32 mVA team target:** see §3.4. Met. The retry enable (p) has +42.0 mVA and the boot / DU8 / AC-return enable (h) has +41.3 mVA, both ≥ 32 mVA. The binding dependencies are the WIN hold with FW-FR-SPACING (a: −21.5 mVA without the hold) and the ceiling (q: +16.5 mVA without it). A failed DONE path (s, +17.6 mVA) and W at the UX floor (k, +9.8 mVA) still pass 3.25 VA but miss the 32 mVA target; neither is the design point. The first run at b0ee4bc gave p +14.0 mVA because a frame deferred to WIN fall could be followed by the next fixed-phase frame; FW-FR-SPACING fixes that (75aa7ac).
-- **SN74LVC1G17 VT+ at 3.2–3.45 V.** Widened to 1.40–2.10 V; check SCES351.
-- **TPL5111:**
-  - the DRV low duration and its tolerance;
-  - DONE timing relative to the DRV rise (a DONE inside the first ms of an interval);
-  - V_IH 0.7 × VDD on DONE from LVC Q.
-- **BAT54 V_F at µA–mA** (residual 0.32 V assumed).
-- **Companion FT inputs:**
-  - three spare pins on the STM32L431;
-  - injection with the island unpowered (DS11453).
-  - Note: the island is powered through trips, but not after a shed.
-- **WIN shortening on sub-10 ms re-enables.** Not reachable on the retry or DU8 paths; bench P-OC10.
-- **U92 set-point tap value R_C** against the U92 divider; **U96 values** for 1.06 V with hysteresis.
-- **REF3125:** franchised stock and LCSC authenticity.
-- **R96 TCR** 75 ppm/K; the R90 shared-MPN note for #6.
-- **Availability:** BAT54 at Arrow, 1G17 at Digi-Key, INA186A3 and HC165 at LCSC.
+- **First second b2:** 16.984 VA sampled without FW-AC-RET (not certified ≤ 17); 16.836 with it. Lead decides; the sub-V_LL dip with RUN_ON_AC = 1 is [E].
+- **State D w (3 ms RUN_ON_AC glitch): +21.3 mVA**, under the 32 mVA target, ≤ 3.25 VA.
+- **Nuisance headroom +7.4 %** (S1 sensitivity +3.6 %). The P-OC3 soak decides.
+- **UX:** retry off up to 64 s; −40 mW ceiling; the relight-retrip proposal (§2.7); +300 ms relight after an AC return if FW-AC-RET is adopted.
+- **INA190A3** gain error and V_OS terms (SBOS863); **TLV1821** t_pd and V_OS; **REF3125** line / load.
+- **U92 divider** values (R_C scales); U92 loop settle time.
+- **U96** divider and hysteresis for 1.06 V; TLV7011 V_OS.
+- **Companion:** spare FT pin; unpowered FT behaviour (DS11453).
+- **LVC1G74 t_h** at 3.2–3.45 V (1.2 ns used); CLK skew layout rule.
+- **Stock:** C96 (TME 69 / Future reel), REF3125 (Mouser 89, now 2 per board), 1G17 at Digi-Key, BAT54 at Arrow, HC165 at LCSC. Nothing ordered.
 - **Not covered:** none of this is measured, and it is not an electrical-safety claim.
