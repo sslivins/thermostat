@@ -227,7 +227,7 @@ All guaranteed peaks ≤ 3.976 V < 4.35 V surge [S ELX1491]; OCV ≤ 3.784 V < 3
 - **Thresholds:** V_END set 2.520 V (ceil to mV; true ≥ 2.5002 V); V_DECL_FULL 3.270 V; V_RES 2.57 V (stop band 2.551–2.589 V).
 - **The dip vs the drift:** the 210 ms response bounds only the OCV drift (≤ 1 mV). The TX-burst dip is covered by evaluating V_END on the predicted burst minimum (steady reading − 1.20 A × (ESR(EOL, NTC T) + path max)) and by the 1 kHz min-hold; the cell never sees a burst-min below 2.500 V in normal service.
 - **CELL−_S is a fail-safe input, not a classifier.** Normal band: −(I_max × (R3 + FETs) + abs) … +abs. **Any** reading outside it → fail-safe at once: U_P OFF, /CE high, CHG_P low. Diagnosis afterwards uses rest readings only (U_P OFF, chargers off): CELL−_S back to 0 within tw max → a kill-chain or OC event; held at ≈ −V_cell → UV / IC power-down; positive → overcharge. The ambiguous OC vs UV indications are therefore never acted on differently in the first 210 ms.
-- **Observability:** CELL−_S is scanned at ≥ 100 Hz in every state. A BST2/UVK trip holds FET1 off for tw ≥ 63 ms, i.e. ≥ 6 consecutive samples: every hardware trip is seen (the 23 µs pulse no longer needs to be).
+- **Observability:** CELL−_S is scanned at ≥ 100 Hz in every state. A BST2/UVK trip holds FET1 off for tw ≥ 2636 ms, i.e. ≥ 263 consecutive samples: every hardware trip is seen (the 23 µs pulse no longer needs to be).
 - **Latch policy:** a trip with U_P OFF (pack-region signature: current with no legitimate load path) → NVS latch at once. A trip with U_P ON (downstream) → one retry after a confirming rest reading and V5, then NVS latch. The latch is read at boot before any enable; if the NVS write fails, a RAM latch blocks every enable for that boot. **Honest limit:** the NVS latch stops firmware re-enables only. The hardware keeps retrying every tw (U_T) whatever firmware does; that hiccup is bounded in §6c, not by the latch.
 - **U_P minimum VIN (1.8 V):** UVK holds the terminal ≥ 2.256 V except during its own response; U_P VIN at ILIM max ≥ 2.256 − 1.81 × (fuse max + copper) = **1.898 V** (≥ 1.8 V ✓). The IC's VDD ≥ 2.26 V ≥ 1.5 V on the same basis (the round-6b 1.537 V case can no longer persist: UVK opens FET1 first).
 
@@ -237,28 +237,28 @@ All guaranteed peaks ≤ 3.976 V < 4.35 V surge [S ELX1491]; OCV ≤ 3.784 V < 3
 |---|---|---|---|---|---|---|---|---|
 | normal max | EOL 25 °C | 0.140 | 2.500 | 2.374 | no (≥ fall min) | — | 2.374 | yes |
 | normal max | EOL 25 °C | 0.140 | 2.455 | 2.329 | no (≥ fall min) | — | 2.329 | yes |
-| normal max | EOL 5 °C | 0.352 | 2.500 | 2.183 | yes | 187 | OCV (FET1 off 63 ms) | yes (C1 holds, τ 0.7 ms) |
-| normal max | EOL 5 °C | 0.352 | 2.455 | 2.138 | yes | 133 | OCV (FET1 off 63 ms) | yes (C1 holds, τ 0.7 ms) |
-| normal max | EOL 0 °C | 0.443 | 2.500 | 2.101 | yes | 128 | OCV (FET1 off 63 ms) | yes (C1 holds, τ 0.7 ms) |
-| normal max | EOL 0 °C | 0.443 | 2.455 | 2.056 | yes | 83 | OCV (FET1 off 63 ms) | yes (C1 holds, τ 0.7 ms) |
+| normal max | EOL 5 °C | 0.352 | 2.500 | 2.183 | yes | 187 | OCV (FET1 off 2636 ms) | yes (C1 holds, τ 0.7 ms) |
+| normal max | EOL 5 °C | 0.352 | 2.455 | 2.138 | yes | 133 | OCV (FET1 off 2636 ms) | yes (C1 holds, τ 0.7 ms) |
+| normal max | EOL 0 °C | 0.443 | 2.500 | 2.101 | yes | 128 | OCV (FET1 off 2636 ms) | yes (C1 holds, τ 0.7 ms) |
+| normal max | EOL 0 °C | 0.443 | 2.455 | 2.056 | yes | 83 | OCV (FET1 off 2636 ms) | yes (C1 holds, τ 0.7 ms) |
 | OC max 1.32 A | EOL 25 °C | 0.140 | 2.500 | 2.315 | no (≥ fall min) | — | 2.315 | yes |
 | OC max 1.32 A | EOL 25 °C | 0.140 | 2.455 | 2.270 | no (≥ fall min) | — | 2.270 | yes |
-| OC max 1.32 A | EOL 5 °C | 0.352 | 2.500 | 2.036 | yes | 89 | OCV (FET1 off 63 ms) | yes (C1 holds, τ 0.7 ms) |
-| OC max 1.32 A | EOL 5 °C | 0.352 | 2.455 | 1.991 | yes | 68 | OCV (FET1 off 63 ms) | yes (C1 holds, τ 0.7 ms) |
-| OC max 1.32 A | EOL 0 °C | 0.443 | 2.500 | 1.916 | yes | 66 | OCV (FET1 off 63 ms) | yes (C1 holds, τ 0.7 ms) |
-| OC max 1.32 A | EOL 0 °C | 0.443 | 2.455 | 1.871 | yes | 52 | OCV (FET1 off 63 ms) | yes (C1 holds, τ 0.7 ms) |
-| ILIM max 1.81 A | EOL 25 °C | 0.140 | 2.500 | 2.246 | yes | 390 | OCV (FET1 off 63 ms) | yes (C1 holds, τ 0.7 ms) |
-| ILIM max 1.81 A | EOL 25 °C | 0.140 | 2.455 | 2.201 | yes | 194 | OCV (FET1 off 63 ms) | yes (C1 holds, τ 0.7 ms) |
-| ILIM max 1.81 A | EOL 5 °C | 0.352 | 2.500 | 1.862 | yes | 60 | OCV (FET1 off 63 ms) | yes (C1 holds, τ 0.7 ms) |
-| ILIM max 1.81 A | EOL 5 °C | 0.352 | 2.455 | 1.817 | yes | 47 | OCV (FET1 off 63 ms) | yes (C1 holds, τ 0.7 ms) |
-| ILIM max 1.81 A | EOL 0 °C | 0.443 | 2.500 | 1.697 | yes | 46 | OCV (FET1 off 63 ms) | yes (C1 holds, τ 0.7 ms) |
-| ILIM max 1.81 A | EOL 0 °C | 0.443 | 2.455 | 1.652 | yes | 37 | OCV (FET1 off 63 ms) | yes (C1 holds, τ 0.7 ms) |
+| OC max 1.32 A | EOL 5 °C | 0.352 | 2.500 | 2.036 | yes | 89 | OCV (FET1 off 2636 ms) | yes (C1 holds, τ 0.7 ms) |
+| OC max 1.32 A | EOL 5 °C | 0.352 | 2.455 | 1.991 | yes | 68 | OCV (FET1 off 2636 ms) | yes (C1 holds, τ 0.7 ms) |
+| OC max 1.32 A | EOL 0 °C | 0.443 | 2.500 | 1.916 | yes | 66 | OCV (FET1 off 2636 ms) | yes (C1 holds, τ 0.7 ms) |
+| OC max 1.32 A | EOL 0 °C | 0.443 | 2.455 | 1.871 | yes | 52 | OCV (FET1 off 2636 ms) | yes (C1 holds, τ 0.7 ms) |
+| ILIM max 1.81 A | EOL 25 °C | 0.140 | 2.500 | 2.246 | yes | 390 | OCV (FET1 off 2636 ms) | yes (C1 holds, τ 0.7 ms) |
+| ILIM max 1.81 A | EOL 25 °C | 0.140 | 2.455 | 2.201 | yes | 194 | OCV (FET1 off 2636 ms) | yes (C1 holds, τ 0.7 ms) |
+| ILIM max 1.81 A | EOL 5 °C | 0.352 | 2.500 | 1.862 | yes | 60 | OCV (FET1 off 2636 ms) | yes (C1 holds, τ 0.7 ms) |
+| ILIM max 1.81 A | EOL 5 °C | 0.352 | 2.455 | 1.817 | yes | 47 | OCV (FET1 off 2636 ms) | yes (C1 holds, τ 0.7 ms) |
+| ILIM max 1.81 A | EOL 0 °C | 0.443 | 2.500 | 1.697 | yes | 46 | OCV (FET1 off 2636 ms) | yes (C1 holds, τ 0.7 ms) |
+| ILIM max 1.81 A | EOL 0 °C | 0.443 | 2.455 | 1.652 | yes | 37 | OCV (FET1 off 2636 ms) | yes (C1 holds, τ 0.7 ms) |
 
 Residual (E-8, conservative): during the UVK response (≤ the times above) the terminal may sit below 2.2 V; with FET1 off it returns to the OCV. The cell is never held below the UVK band.
 
 ### 6c. Fault coverage, clearing and containment (F3, F4)
 
-**Kill chain timing:** BST2/UVK output → diode-OR (RB751S40, ≤ 50 ns) → U_T B (tpd ≤ 57 ns at 1.8 V [S]) → Q_K gate (Ciss 0.6 nF at IOH 4 mA → 270 ns) → FET1 gate (≤ 1 µs [E]) = **1.38 µs**. Comparator tPD 4 µs [S] where the overdrive is ≥ 100 mV, else 20 µs [E; TI-5]. U_T pulse tw = K·R·C = **63–124 ms** [S/E]; Q_K driven rail-to-rail, never linear.
+**Kill chain timing:** BST2/UVK output → diode-OR (RB751S40, ≤ 50 ns) → U_T B (tpd ≤ 57 ns at 1.8 V [S]) → Q_K gate (Ciss 0.6 nF at IOH 4 mA → 270 ns) → FET1 gate (≤ 1 µs [E]) = **1.38 µs**. Comparator tPD 4 µs [S] where the overdrive is ≥ 100 mV, else 20 µs [E; TI-5]. U_T pulse tw = K·R·C = **2636–6851 ms** [S/E]; Q_K driven rail-to-rail, never linear.
 
 **DO contention:** while Q_K holds FET1's gate low, DO sources ≤ 3.784 V / (RDOH min 2.5 k + R_DO 2.2 k) = **0.81 mA**; Q_K V_DS ≤ 81 µV (RDS(on) 0.1 Ω at VGS 1.8 V [U]) ≪ FET1 VGS(th) min 0.7 V: FET1 is fully off, not partially enhanced.
 
@@ -266,28 +266,30 @@ Residual (E-8, conservative): during the UVK response (≤ the times above) the 
 
 **Coverage sweep (F3).** Pack-region fault of resistance R_f from PACK+ (or the converter input) to GND, every cell state, V0 at float max / V_END / VDL max. Detection uses the **least favourable** values (R3, FETs, fuse at max; trips at their max): I = V0/(ESR + R_ext,max + R_f), terminal = V0 − I·ESR. Covered if: **B** I·R3 min ≥ BST2 trip max; **U** terminal < UVK fall min 2.256 V; **S** terminal ≥ UVK fall min (IC VDD ok) and I·R3 min ≥ VSHORT max (≤ 560 µs); **O** … ≥ VDIOV1 max (≤ 128 ms). Else **R** = residual.
 
+Key (round 7b): **L** = LOT catches it in both modes (idle threshold and session threshold), time = the slower; **Li** = LOT idle threshold only (U_P OFF; during a granted session this point is a session residual until DISCH_P falls, §6c-L). LOT times are fault onset → FET1 off (τ_D max, amplifier, tPD, chain).
+
 | Cell | V0 | R_f 0 Ω | R_f 0.03 Ω | R_f 0.1 Ω | R_f 0.3 Ω | R_f 0.5 Ω | R_f 0.75 Ω | R_f 1 Ω | R_f 1.5 Ω | R_f 2 Ω | R_f 3 Ω | R_f 5 Ω |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| new, ESR min [E] | 3.411 | B 6 µs | B 6 µs | B 6 µs | B 22 µs | B 23 µs | B 24 µs | S 560 µs | O 128 ms | O 128 ms | R | R |
-| new, ESR min [E] | 2.500 | B 6 µs | B 6 µs | B 6 µs | B 23 µs | B 26 µs | O 128 ms | O 128 ms | O 128 ms | R | R | R |
-| new, ESR min [E] | 2.455 | B 6 µs | B 6 µs | B 22 µs | B 23 µs | S 560 µs | O 128 ms | O 128 ms | O 128 ms | R | R | R |
-| new, ESR max | 3.411 | B 6 µs | B 6 µs | B 6 µs | B 22 µs | B 23 µs | B 25 µs | S 560 µs | O 128 ms | O 128 ms | R | R |
-| new, ESR max | 2.500 | B 6 µs | B 6 µs | B 22 µs | B 23 µs | S 560 µs | O 128 ms | O 128 ms | O 128 ms | R | R | R |
-| new, ESR max | 2.455 | B 6 µs | B 6 µs | B 22 µs | B 23 µs | U 418 µs | O 128 ms | O 128 ms | O 128 ms | R | R | R |
-| EOL 25 °C | 3.411 | B 6 µs | B 6 µs | B 6 µs | B 22 µs | B 23 µs | S 560 µs | O 128 ms | O 128 ms | O 128 ms | R | R |
-| EOL 25 °C | 2.500 | B 6 µs | B 22 µs | B 22 µs | B 23 µs | U 134 µs | U 206 µs | U 466 µs | R | R | R | R |
-| EOL 25 °C | 2.455 | B 22 µs | B 22 µs | B 22 µs | B 24 µs | U 105 µs | U 146 µs | U 211 µs | R | R | R | R |
-| EOL 15 °C | 3.411 | B 6 µs | B 6 µs | B 22 µs | B 23 µs | B 24 µs | S 560 µs | O 128 ms | O 128 ms | O 128 ms | R | R |
-| EOL 15 °C | 2.500 | B 22 µs | B 22 µs | B 23 µs | B 25 µs | U 69 µs | U 94 µs | U 141 µs | U 255 µs | R | R | R |
-| EOL 15 °C | 2.455 | B 22 µs | B 22 µs | B 23 µs | B 26 µs | U 56 µs | U 73 µs | U 110 µs | U 167 µs | U 292 µs | R | R |
-| EOL 5 °C | 3.411 | B 22 µs | B 22 µs | B 22 µs | B 23 µs | B 28 µs | S 560 µs | O 128 ms | O 128 ms | R | R | R |
-| EOL 5 °C | 2.500 | B 23 µs | B 23 µs | B 24 µs | U 38 µs | U 47 µs | U 59 µs | U 72 µs | U 121 µs | U 167 µs | R | R |
-| EOL 5 °C | 2.455 | B 23 µs | B 23 µs | B 24 µs | U 32 µs | U 39 µs | U 48 µs | U 58 µs | U 81 µs | U 126 µs | U 224 µs | R |
-| EOL 0 °C | 3.411 | B 22 µs | B 22 µs | B 23 µs | B 24 µs | U 298 µs | O 128 ms | O 128 ms | O 128 ms | R | R | R |
-| EOL 0 °C | 2.500 | B 23 µs | B 24 µs | B 27 µs | U 34 µs | U 40 µs | U 49 µs | U 59 µs | U 80 µs | U 124 µs | U 213 µs | R |
-| EOL 0 °C | 2.455 | B 24 µs | B 24 µs | U 23 µs | U 28 µs | U 34 µs | U 40 µs | U 48 µs | U 64 µs | U 82 µs | U 149 µs | R |
+| new, ESR min [E] | 3.411 | B 6 µs | B 6 µs | B 6 µs | B 22 µs | B 23 µs | B 24 µs | S 560 µs | O 128 ms | O 128 ms | L 122 ms | L 612 ms |
+| new, ESR min [E] | 2.500 | B 6 µs | B 6 µs | B 6 µs | B 23 µs | B 26 µs | O 128 ms | O 128 ms | O 128 ms | L 73 ms | L 124 ms | L 729 ms |
+| new, ESR min [E] | 2.455 | B 6 µs | B 6 µs | B 22 µs | B 23 µs | S 560 µs | O 128 ms | O 128 ms | O 128 ms | L 73 ms | L 124 ms | L 748 ms |
+| new, ESR max | 3.411 | B 6 µs | B 6 µs | B 6 µs | B 22 µs | B 23 µs | B 25 µs | S 560 µs | O 128 ms | O 128 ms | L 122 ms | L 613 ms |
+| new, ESR max | 2.500 | B 6 µs | B 6 µs | B 22 µs | B 23 µs | S 560 µs | O 128 ms | O 128 ms | O 128 ms | L 73 ms | L 124 ms | L 731 ms |
+| new, ESR max | 2.455 | B 6 µs | B 6 µs | B 22 µs | B 23 µs | U 418 µs | O 128 ms | O 128 ms | O 128 ms | L 73 ms | L 124 ms | L 751 ms |
+| EOL 25 °C | 3.411 | B 6 µs | B 6 µs | B 6 µs | B 22 µs | B 23 µs | S 560 µs | O 128 ms | O 128 ms | O 128 ms | L 122 ms | L 614 ms |
+| EOL 25 °C | 2.500 | B 6 µs | B 22 µs | B 22 µs | B 23 µs | U 134 µs | U 206 µs | U 466 µs | L 53 ms | L 73 ms | L 124 ms | L 736 ms |
+| EOL 25 °C | 2.455 | B 22 µs | B 22 µs | B 22 µs | B 24 µs | U 105 µs | U 146 µs | U 211 µs | L 53 ms | L 73 ms | L 124 ms | L 757 ms |
+| EOL 15 °C | 3.411 | B 6 µs | B 6 µs | B 22 µs | B 23 µs | B 24 µs | S 560 µs | O 128 ms | O 128 ms | O 128 ms | L 122 ms | L 616 ms |
+| EOL 15 °C | 2.500 | B 22 µs | B 22 µs | B 23 µs | B 25 µs | U 69 µs | U 94 µs | U 141 µs | U 255 µs | L 73 ms | L 124 ms | L 742 ms |
+| EOL 15 °C | 2.455 | B 22 µs | B 22 µs | B 23 µs | B 26 µs | U 56 µs | U 73 µs | U 110 µs | U 167 µs | U 292 µs | L 124 ms | L 764 ms |
+| EOL 5 °C | 3.411 | B 22 µs | B 22 µs | B 22 µs | B 23 µs | B 28 µs | S 560 µs | O 128 ms | O 128 ms | L 72 ms | L 122 ms | L 619 ms |
+| EOL 5 °C | 2.500 | B 23 µs | B 23 µs | B 24 µs | U 38 µs | U 47 µs | U 59 µs | U 72 µs | U 121 µs | U 167 µs | L 124 ms | L 752 ms |
+| EOL 5 °C | 2.455 | B 23 µs | B 23 µs | B 24 µs | U 32 µs | U 39 µs | U 48 µs | U 58 µs | U 81 µs | U 126 µs | U 224 µs | L 776 ms |
+| EOL 0 °C | 3.411 | B 22 µs | B 22 µs | B 23 µs | B 24 µs | U 298 µs | O 128 ms | O 128 ms | O 128 ms | L 72 ms | L 122 ms | L 621 ms |
+| EOL 0 °C | 2.500 | B 23 µs | B 24 µs | B 27 µs | U 34 µs | U 40 µs | U 49 µs | U 59 µs | U 80 µs | U 124 µs | U 213 µs | L 760 ms |
+| EOL 0 °C | 2.455 | B 24 µs | B 24 µs | U 23 µs | U 28 µs | U 34 µs | U 40 µs | U 48 µs | U 64 µs | U 82 µs | U 149 µs | L 786 ms |
 
-**Residual (F3), stated not hidden:** 44 of 198 grid points; R_f 1.5–5 Ω (and above), I ≤ **1.31 A** (below VDIOV1 at terminal ≥ UVK), ≤ **4.47 W** from the cell, ≤ 3.43 W at the fault site. Not cleared by fast hardware; it ends when the OCV falls far enough for UVK or VDL (energy ≤ the cell's float→VDL 3.1 kJ, C max). Firmware sees it (CELL−_S ≥ 43 mV ≫ abs with U_P OFF) and latches, but cannot open FET1 (a cell-domain GPIO was rejected). Behind U_P the same currents are stopped by U_P OFF (firmware) or its limit. **Rev-10 / lead input:** a pack-region soft fault of ≈ 1–5 Ω can dissipate ≤ 3.4 W for hours; mitigated by construction (C-1…C-7, L-I) and the PACK+ net kept minimal.
+**No residual on the 0–5 Ω grid in the idle mode or in a session** (44 former residual points now LOT-covered). The round-7 residual (1.5–5 Ω, ≤ 1.31 A, ≤ 3.43 W) is closed by LOT; the remaining bands are in §6c-L.
 
 **Nuisance immunity:**
 
@@ -308,16 +310,96 @@ Residual (E-8, conservative): during the UVK response (≤ the times above) the 
 | Peak current (ESR min 0.5 × DC max [E], R_ext min, OCV bound) | 31.9 A | FET ISM 52 A [S] (pulse width TI-2) | [C/E; X-ESR] |
 | Guaranteed interrupt bound, no ESR assumption (VCU max / R3 min) | 116 A | fuse breaking 200 A UL [S] | [C/S] |
 | Response at the peak (overdrive ≫ 100 mV) | 5.5 µs | — | [S/C] |
-| Longest covered response (B or U rows) | 466 µs | tw min 63 ms | [C/E] |
-| Duty | ≤ 7.3e-03 | — | [C] |
+| Longest covered response (B or U rows) | 466 µs | tw min 2636 ms | [C/E] |
+| Duty | ≤ 1.8e-04 | — | [C] |
 | Fuse I²t per pulse (worst row) | 0.0059 A²s | 22 % × 5.89 = 1.30 A²s (repetitive pulse derating [E]) | [C] |
-| Fuse RMS | 0.305 A | In 1.6 A | [C] |
-| FET pair average dissipation | ≤ 2.78 mW | — | [C] |
-| Cell drain in hiccup: pulses + DO contention + U_T active + standing | 24.73 + 0.81 + 0.28 + 0.031 = **25.84 mA** | — | [C/S] |
-| End state | OCV falls to VDL in ≈ 8 h (C new min, from float) → IC power-down (DO off), BST2 sees no current; UVK edges cannot recur without a load path | — | [C] |
+| Fuse RMS | 0.047 A | In 1.6 A | [C] |
+| FET pair average dissipation | ≤ 0.07 mW | — | [C] |
+| Cell drain in hiccup: pulses + DO contention + U_T active + standing | 0.60 + 0.81 + 0.28 + 0.040 = **1.72 mA** | — | [C/S] |
+| End state | OCV falls to VDL in ≈ 118 h (C new min, from float) → IC power-down (DO off), BST2 sees no current; UVK edges cannot recur without a load path | — | [C] |
 | Charger feed into a PACK+ short (firmware alive) | ≤ 192 mA (BQ25173 CC; OCP 0.9–1.1 A not reached) until firmware sets /CE high on the CELL+_S/PACK+ signature (≤ 210 ms) | — | [S/C] |
 | Charger feed, firmware hung with /CE low | ≤ 192 mA continuous, ≤ 0.75 W at the fault site, line draw = the normal charger branch (V3) | **residual → rev 10 (V19)** | [C] |
 | Charger feed, BQ25173 pass shorted | ≤ I_OS max 0.459 A at V_BR (≤ 1.61 W) until U90 OS / firmware | rev-9 bound | [S] |
+
+### 6c-L. LOT: low-trip channel on R3 (round 7b, lead Q-L2 ruling)
+
+**Why not a plain current threshold.** The worst legitimate filtered session current is 0.397 A (η 0.80, 300 cd/m², ACT + BT1 top-off, TX bursts through τ_D); with the 15 % margin a current-only threshold sits at ≥ 0.456 A. A 5 Ω fault at VDL max, EOL 0 °C draws only 0.430 A, so a current threshold cannot reach the top of the band. The session load is constant-power and the fault is resistive, so LOT compares **current against the cell voltage** (a resistance threshold R_th = V/I, valid at every state of charge), and uses a lower R_th only while a discharge is granted.
+
+**Circuit (cell domain, VSS = cell−, supply V_B):**
+
+| Ref | Part | Function | Key values |
+|---|---|---|---|
+| R_D, C_D | 100 kΩ 1 % / 1.0 µF X7R 0603 | delay on VINI | τ_D 74–126 ms [C/E] |
+| U_A | TI LPV821DBVR (SNOSD36A) | zero-drift gain, G = 1 + 1.00 MΩ/10.0 kΩ (0.1 %) = 101 | VOS ≤ 10 µV, IQ ≤ 0.79 µA (25 °C) [S], VS 1.7–3.6 V (abs 4.0 V) [S] |
+| R_KT, R_KB, C_K | 1.00 MΩ / 1.60 MΩ 0.1 % 25 ppm/K / 100 nF C0G | IN− = k × cell+ Kelvin (session) | k 0.6149–0.6159; τ_V 57–66 ms |
+| R_KI, Q_G | 35.2 kΩ 0.1 % / DMN2041L-7 | idle leg ∥ R_KB (Q_G on = idle) | k 0.0332–0.0334 |
+| Q_INV, R_G2, C_G | DMN2041L-7 (gate = DISCH_P via 100 k / 1 M) / 2.2 MΩ / 4.7 µF X7R | Q_G gate: pulled low at once on a grant; re-enhanced by R_G2·C_G after the grant ends | idle re-engages 0.93–15.0 s after DISCH_P falls [C/E] |
+| U_L | TI TLV3012BIDBVR | comparator, IN+ = U_A out, IN− = k·V | VOS ≤ 9 mV, hys 2–8 mV, IQ ≤ 3.6 µA [S] |
+| D_OR3 | RB751S40 | into node T (diode-OR with BST2, UVK) | — |
+| U_T (changed) | SN74LVC1G123, R 499 kΩ 1 %, C 10 µF X7R 0805 16 V | hold-off for every kill-chain trip | tw 2.64–6.85 s (was 65–121 ms) [C/E; B-S3] |
+
+Fail-safe direction: DISCH_P low, missing, or V_SYS off → Q_INV off → Q_G on → **idle threshold (most sensitive)**. Q_G open → session threshold always (the round-7 behaviour minus the 1.5–5 Ω band). U_A or U_L dead → LOT lost, BST2/UVK/IC unaffected (latent; production test B-L1). LPV821 is inside its 1.7–3.6 V range from UVK (2.26 V) to the float max 3.411 V; above 3.6 V only in the overcharge-fault rows (≤ 3.784 V < 4.0 V abs max), where LOT is not credited. Differential input stays < 0.1 V (the BST2 pulses are µs and τ_D-filtered; a sustained VINI ≤ BST2 trip max ≈ 90 mV gives ≤ 70 mV with the output at the rail) vs ±0.3 V abs max [S]. Charge current makes VINI negative (≥ −6 mV), U_A sits at its low rail: LOT is discharge-only by construction.
+
+**Thresholds (fault current that trips U_L, A; earliest = false-trip side, latest = detection side) [C]:**
+
+| Terminal V | Session earliest | Session latest | Session R_th Ω (latest) | Idle earliest | Idle latest | Idle R_th Ω (latest) | Worst normal filtered I at this V |
+|---|---|---|---|---|---|---|---|
+| 2.256 | 0.407 | 0.427 | 5.28 | 19.2 mA | 27.2 mA | 83 | — (below the normal domain) |
+| 2.500 | 0.451 | 0.473 | 5.28 | 21.6 mA | 29.7 mA | 84 | — (below the normal domain) |
+| 2.800 | 0.506 | 0.530 | 5.29 | 24.5 mA | 32.7 mA | 86 | 0.358 A |
+| 3.100 | 0.560 | 0.586 | 5.29 | 27.5 mA | 35.8 mA | 87 | 0.322 A |
+| 3.411 | 0.617 | 0.644 | 5.30 | 30.5 mA | 38.9 mA | 88 | 0.290 A |
+
+**False-trip analysis:**
+
+| Case | Legitimate worst | Earliest trip | Margin | Basis |
+|---|---|---|---|---|
+| Session, steady + TX bursts (FW-TX1 10 ms / 200 ms through τ_D min 74 ms, 13.5% of the step); IN− dip through τ_V min (16.5%); 0/5/15/25 °C, new and EOL; η 0.80; burst-min ≥ 2.50 V | worst at 2.543 V, 25 °C: 0.397 A | 0.458 A | ×1.155 (≥ ×1.15) | [C] |
+| Session start: IN− rises idle → session (τ_V max 66 ms) while the current rises (τ_D min); U_P inrush 180 µC added | — | — | ×1.161 | [C] |
+| Session end: filtered current decays (τ_D max) below the idle earliest trip before Q_G conducts | decay ≤ 0.37 s | Q_G ≥ 0.93 s | ×2.5 | [C/E] |
+| Idle (U_P OFF): board standing draw + U_P ISD at 85 °C | 59 µA | 19.2 mA | ×327 | [S/C] |
+| Charging (any mode) | VINI ≤ 0 | — | never trips | [C] |
+| Below V_END (firmware failed to stop) | — | — | a trip here is a wanted second UV stop, not a false trip | design |
+| Firmware defects: continuous TX, backlight above the 300 cd/m² store cap | may trip | — | trip = store off, line-only (safe direction) | design |
+
+**Coverage edges (largest pack-region R_f that LOT still trips on, least-favourable values) and the hold-off:**
+
+| Cell | V0 | Session edge Ω | Idle edge Ω | Fault-site W just above the idle edge | Response at 5 Ω (idle) |
+|---|---|---|---|---|---|
+| new, ESR min [E] | 3.411 | 5.04 | 87 | 0.133 | 10 ms |
+| new, ESR min [E] | 2.500 | 5.02 | 84 | 0.074 | 10 ms |
+| new, ESR min [E] | 2.455 | 5.01 | 84 | 0.072 | 10 ms |
+| new, ESR max | 3.411 | 5.04 | 87 | 0.133 | 10 ms |
+| new, ESR max | 2.500 | 5.02 | 84 | 0.074 | 10 ms |
+| new, ESR max | 2.455 | 5.01 | 84 | 0.072 | 10 ms |
+| EOL 25 °C | 3.411 | 5.04 | 87 | 0.132 | 10 ms |
+| EOL 25 °C | 2.500 | 5.02 | 84 | 0.074 | 10 ms |
+| EOL 25 °C | 2.455 | 5.01 | 84 | 0.072 | 10 ms |
+| EOL 15 °C | 3.411 | 5.04 | 87 | 0.132 | 10 ms |
+| EOL 15 °C | 2.500 | 5.02 | 84 | 0.074 | 10 ms |
+| EOL 15 °C | 2.455 | 5.01 | 84 | 0.071 | 10 ms |
+| EOL 5 °C | 3.411 | 5.04 | 87 | 0.132 | 10 ms |
+| EOL 5 °C | 2.500 | 5.01 | 84 | 0.074 | 10 ms |
+| EOL 5 °C | 2.455 | 5.01 | 84 | 0.071 | 10 ms |
+| EOL 0 °C | 3.411 | 5.04 | 87 | 0.132 | 10 ms |
+| EOL 0 °C | 2.500 | 5.01 | 84 | 0.074 | 10 ms |
+| EOL 0 °C | 2.455 | 5.01 | 84 | 0.071 | 10 ms |
+
+**Hold-off (bounded):** onset → FET1 off ≤ **786 ms** over every former-residual grid point (the slower of the two modes; idle mode alone ≤ 10 ms); then FET1 is held off for tw ≥ 2.64 s by U_T and retried. A persistent fault conducts ≤ 786 ms per ≥ 2.64 s: duty ≤ 23.0%; fault-site average, worst grid point (its own response × its own power) ≤ 0.392 W in a session, ≤ 0.0083 W idle (peak 3.43 W at 1.5 Ω), against the round-7 3.43 W continuous. Firmware sees every trip (CELL−_S ≥ 263 samples) and NVS-latches on the pack-region signature (U_P OFF); the hardware hiccup continues regardless, bounded as above, until the IC powers down at VDL.
+
+**New residual bands (stated, not hidden):**
+
+| Band | Mode | Bound | Ends | Basis |
+|---|---|---|---|---|
+| R_f > idle edge ≥ 84 Ω | any | fault-site ≤ 0.133 W (V0 max, ESR min) | cell discharge to VDL; firmware latch (CELL−_S) | [C] |
+| session edge ≥ 5.01 Ω < R_f ≤ idle edge | **only while DISCH_P is granted** | fault-site ≤ 2.20 W (at the session edge, V0 max, least resistance; falls as 1/R_f above it); energy ≤ the session's store energy 2.7 kJ (C max, float → V_END) | DISCH_P falls (firmware V_END / session end, or permit fail-off ≤ 273 ms on a stale heartbeat) → idle threshold after ≤ 15 s → trip ≤ 786 ms | [C/E] |
+| Fault masked by charge current (store charger feeding PACK+) | idle or session | cell supplies < the trip current; the charger supplies ≤ 192 mA (the existing charger-feed row, V19) | charge permit (fresh requests, fail-off), firmware charge-progress check (not credited) | [C] |
+
+**FW-LOT (firmware, not credited):** during a session, if the measured cell current exceeds 1.3 × the expected P/V for > 1 s, end the session (DISCH_CMD stops) so the idle threshold applies; NVS-latch and report.
+
+**Standing drain and install-by:** LOT adds ≤ **8.46 µA** (typ 7.42) on the cell in the idle mode (U_A 1.18 [E: 25 °C max × 1.5], U_L 3.6 [S], divider 3.67); in a session add R_G2 ≤ 1.6 µA and the gain network ≤ 3.4 µA. U_T's ICC (20 µA max) is unchanged by the longer tw. Install-by: **23.6 → 21.9 days** (worst start 2.90 V → VDL max; §6d carries the new value).
+
+**Proof obligations (LOT):** EL-6 SPICE (TI LPV821 + TLV3012 models) of the start/end transients and TX bursts at 2.5 V and 3.41 V; B-L1 bench: resistive faults 1.5–100 Ω on PACK+ in both modes, EOL-equivalent ESR, cold, record trip time; B-L2 bench: 300 cd/m² session with forced TX at the FW-TX1 cap and BT1 top-off at 2.5 V, no trip over 30 min; B-S3 bench: U_T tw with the 10 µF timing capacitor (K at large C_ext is not tabulated [U]).
 
 **Single-point residuals:** U_T or Q_K failed (open) loses BST2 and UVK together; the IC's DO path (VSHORT/VDIOV1/VDL) is independent and remains, with the fuse behind it. Q_K shorted → FET1 held off (store lost, safe; firmware sees DO-off with the IC normal → service). FET1 shorted → no switch acts on the cell; U_P (downstream) and the fuse (pack region, ≥ 2 In) remain. R3 open → cell disconnected (safe). R3/VINI sense trace open → BST2 and IC OC blind; UVK still acts on the terminal; fuse.
 
@@ -338,20 +420,25 @@ Residual (E-8, conservative): during the UVK response (≤ the times above) the 
 | R_DO | short | Q_K fights DO directly: DO current ≤ VDD/RDOH min ≈ 1.5 mA; FET1 still off | — | safe |
 | C_B | short | R_BS 1 k limits ≤ 3.8 mA; kill chain dead | CELL+_S unaffected; none (latent) | IC; fuse |
 | Q_OV/Q_EN | see permit table | — | readback | IC VCU; /CE |
+| LOT U_A / U_L | no trip | the 1.5–≈80 Ω band returns to the round-7 residual | none (latent; B-L1 at production) | BST2; UVK; IC; fuse |
+| LOT U_L | stuck high | one tw (U_T triggers on edges only), then FET1 back on; node T held high masks later BST2/UVK edges | one unexplained trip seen on CELL−_S → firmware latch + service (B-L1 at production) | IC; fuse |
+| Q_G | open | session threshold in every mode | none (latent; B-L1 idle case) | session coverage only |
+| Q_G / Q_INV | Q_G short or Q_INV open | idle threshold during sessions → LOT trips on the first session | firmware: store never discharges | safe (store lost) |
+| C_D | open | no delay: TX bursts trip LOT in sessions | firmware: session trips | safe (store lost) |
 | Fuse | open | store lost | firmware | safe |
 
 ### 6d. Storage, unpowered (F7): conditional install-by
 
-Conditions (all must hold): stored at 0–25 °C (Stefan: room never below 0 °C or above 25 °C, powered or not); shipped at 2.95 ± 0.05 V (worst 2.90 V); new cell (C ≥ new min 680 F, × 0.75 at 0 °C = 510 F as the bound); cell leakage ≤ 70 µA (the 72 h datasheet value, used as a bound [S]); board draw ≤ LEAK_ON 41.3 µA (max values incl. BST2/UVK/U_T/Q_K 31.1 µA; U_T ICC 20 µA max is the dominant term, its typical is 0.1 µA) [S/C]. Typical board 14.4 µA [E]. Endpoints: VDL max 2.455 V (the latest the IC can power down: first charge then needs the body-diode restart, still automatic) and 2.2 V (FW-LOW: refuse charge → service).
+Conditions (all must hold): stored at 0–25 °C (Stefan: room never below 0 °C or above 25 °C, powered or not); shipped at 2.95 ± 0.05 V (worst 2.90 V); new cell (C ≥ new min 680 F, × 0.75 at 0 °C = 510 F as the bound); cell leakage ≤ 70 µA (the 72 h datasheet value, used as a bound [S]); board draw ≤ LEAK_ON 49.7 µA (max values incl. BST2/UVK/U_T/Q_K/LOT 39.5 µA; U_T ICC 20 µA max is the dominant term, its typical is 0.1 µA) [S/C]. Typical board 21.8 µA [E]. Endpoints: VDL max 2.455 V (the latest the IC can power down: first charge then needs the body-diode restart, still automatic) and 2.2 V (FW-LOW: refuse charge → service).
 
 | Start | Leakage case | I µA | days → VDL max | days → 2.2 V |
 |---|---|---|---|---|
-| 2.90 V | max (cell bound + board max) | 111.3 | 23.6 | 37.1 |
-| 2.90 V | cell bound + board typical | 84.4 | 31.1 | 49.0 |
-| 2.95 V | max (cell bound + board max) | 111.3 | 26.3 | 39.8 |
-| 2.95 V | cell bound + board typical | 84.4 | 34.6 | 52.5 |
+| 2.90 V | max (cell bound + board max) | 119.7 | 21.9 | 34.5 |
+| 2.90 V | cell bound + board typical | 91.8 | 28.6 | 45.0 |
+| 2.95 V | max (cell bound + board max) | 119.7 | 24.4 | 37.0 |
+| 2.95 V | cell bound + board typical | 91.8 | 31.8 | 48.2 |
 
-**Install-by (conditional): 24 days** from the ship charge to the latest VDL, at all the conditions above; to 2.2 V 37 days. The round-6b '43 days' used VDL nominal-class values and is withdrawn. A unit past install-by still restarts automatically down to 2.2 V; below that it needs service (FW-LOW, E-7b).
+**Install-by (conditional): 22 days** from the ship charge to the latest VDL, at all the conditions above; to 2.2 V 35 days. The round-6b '43 days' used VDL nominal-class values and is withdrawn. A unit past install-by still restarts automatically down to 2.2 V; below that it needs service (FW-LOW, E-7b).
 
 ### 6e. Store permits: charge and discharge (lead addition, #10 scope ruling)
 
@@ -471,7 +558,7 @@ Baseline rev 9 @ 0253714: RILIM 64.9 k → I_OS 360/406/459 mA; first second 16.
 | V6 | Charger sequencing | TPS61023 EN and BQ25173 /CE off by default (pull-ups), never overlap WIN or the U90 inrush; V_PRE capacitor charge ≈ 83 µC per enable [E] | design |
 | V7 | Always-on 3V3 load added (REST side) | **2.42 mW** (0.734 mA) | TLV7042 (NTC cold/hot), 2 ch x 0.9 uA max 0.006 mW [S SLVSE13J]; NTC divider, worst at 70 C (10 k + NTC) 0.928 mW [C]; NTC threshold string 200 k 0.054 mW [E design]; NTC_OK pull-up 100 k (worst: output low, out of window) 0.109 mW [E design]; CHG_P / DISCH_P grant pull-down 10 k (one grant high at a time; the other is low) 1.089 mW [E design]; Permit logic quiescent: 2 x TLV3012B 3.6 uA + TPS3831 0.5 uA + 7 x AUP 0.9 uA + 2 x REF divider 12.6 uA 0.129 mW [S/C]; Permit pumps while toggling: 2 x (C_c 47 nF x 3.3 V x 50 Hz + HB filter 10 nF x 3.3 V x 100 Hz) 0.073 mW [C]; Dead-time RC 100 k from NP_X (idle high) to C_d: no DC after charge; Schmitt input only 0.000 mW [C]; BQ25173 STAT pull-up 330 k (STAT low at float) 0.033 mW [E design; STAT leakage 1 uA max -> 0.33 V drop [S]] |
 | V7b | V_BR pull-ups (behind U90) | 0.120 mW max | Q_OV gate pull-up 1 M to V_BR (pulled low by the Q_EN1/Q_EN2 permit pair) 0.011 mW [E design]; BQ25173 /CE pull-up 100 k to V_BR (GPIO low = charge enabled) 0.109 mW [E design] |
-| V8 | Cell-side standing draw (not line) | 41.3 µA; 33.8 µA after a UV trip | [S/E] |
+| V8 | Cell-side standing draw (not line) | 49.7 µA; 42.2 µA after a UV trip | [S/E] |
 | V9 | Store thresholds | V_RES 2.57 V, V_END 2.520 V (burst-min prediction); UVK 2.256–2.368 V; IC VDL 2.340–2.455 V | [C] |
 | V10 | TPS63802 (VIN 1.3–5.5 V) behind U_P | unchanged | [S SLVSEU9D] |
 | V11 | Store debit per TPS63802 enable | ½ × 44 µF × 1.2 × V_BR max² = 0.25 mJ + IQ × t_on [U] | [C/S] |
@@ -480,11 +567,11 @@ Baseline rev 9 @ 0253714: RILIM 64.9 k → I_OS 360/406/459 mA; first second 16.
 | V14 | ADC CH11 = CELL−_S; ranges CELL+_S −0.25…4.50 V, CELL−_S −4.50…0.25 V; ≥ 100 Hz scan in every state | design |
 | V15 | 74HC165 bits: U_P FLT, **BQ25173 STAT, NTC_OK, CHG_P, DISCH_P readback** (5 bits; + P_C, P_D optional; spare-bit availability to confirm on rev 10) | delta request |
 | V16 | Permit inputs: CHG_CMD = GPIO55, DISCH_CMD = GPIO54 (dynamic, §6e); FW_CHG_OK GPIO removed (CHG_P drives Q_EN2) | 0 extra GPIO | design |
-| V17 | Cell-side direct draw of the new protection (BST2 + UVK + U_T + Q_K) | standing ≤ 31.1 µA (typ 9.2) (in V8); after a trip, for tw: U_T ≤ 280 µA + DO contention ≤ 0.81 mA | [S/C] |
-| V17b | Replenishment of V8 by the charger (line side, dark) | ≤ 0.536 mW average (I × 3.37 V / η 0.7), inside the existing dark-charge allowance | [C] |
+| V17 | Cell-side direct draw of the new protection (BST2 + UVK + U_T + Q_K + LOT) | standing ≤ 39.5 µA (typ 16.6) (in V8); after a trip, for tw: U_T ≤ 280 µA + DO contention ≤ 0.81 mA | [S/C] |
+| V17b | Replenishment of V8 by the charger (line side, dark) | ≤ 0.576 mW average (I × 3.37 V / η 0.7), inside the existing dark-charge allowance | [C] |
 | V18 | BT1 order / interlock | BT1 outside the store permits (CHG_INH default charge-allowed, owned by #10); store side: /CE high until BT1 READY + 2 s; READY loss → store /CE high and DISCH_CMD stopped; B-I1 and the DISCH OR withdrawn (§6f) | design |
 | V19 | Line, first second, H-VA-FAULT | first second: store side no change (store charger and U_P off until a fresh re-arm); BT1 may charge at reset (§6f delta for the owner); new V_BR/3V3 pull-ups in V7/V7b; fault: charger into a PACK+ short ≤ the V3 branch continuously if firmware hangs with /CE low; pass short ≤ I_OS max (rev-9 bound). **Inputs for the owner; no pass claim here.** | [C] |
-| V20 | New parts | TLV3012BIDBVR ×2 (BST2, UVK), SN74LVC1G123DCUR (U_T), DMN2041L-7 ×4 (Q_K, Q_OV, Q_EN1, Q_EN2), RB751S40 ×2, R_BS 1 k, C_B 22 µF, UVK 866 k / 1.00 M 0.1 % + 220 pF, U_T 100 k 1 % + 1.0 µF X7R | design |
+| V20 | New parts | TLV3012BIDBVR ×2 (BST2, UVK), SN74LVC1G123DCUR (U_T), DMN2041L-7 ×4 (Q_K, Q_OV, Q_EN1, Q_EN2), RB751S40 ×2, R_BS 1 k, C_B 22 µF, UVK 866 k / 1.00 M 0.1 % + 220 pF, U_T 499 k 1 % + 10 µF X7R (round 7b, tw 2.6–6.9 s). **LOT (round 7b):** LPV821DBVR, TLV3012BIDBVR, RB751S40, DMN2041L-7 ×2 (Q_G, Q_INV), 100 k 1 % + 1.0 µF X7R (τ_D), 1.00 M / 10.0 k 0.1 % (gain), 1.00 M / 1.60 M / 35.2 k 0.1 % 25 ppm/K + 100 nF C0G (k), 2.2 M + 4.7 µF X7R (Q_G delay), 100 k / 1 M (Q_INV gate) | design |
 | V21 | Permit block (§6e) | SN74AUP2G17 ×2, SN74AUP2G14, SN74AUP1G74 ×2, SN74AUP2G08 ×3, 47 k / 33.2 k ON divider, TLV3012B ×2, TPS3831K33, BAT54S ×2, BAT54 ×2; replaces U151/U153/U154; 3V3 load in V7 | design |
 
 ## 8. Exact-MPN availability, executable quantities

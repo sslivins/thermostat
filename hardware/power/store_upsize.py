@@ -269,7 +269,7 @@ BST2 = dict(ref=(1.223, 1.242, 1.260), vos=0.009, hys=(0.002, 0.008), tpd_s=4e-6
             vs_min=1.8, rt=1.37e6, rb=100e3, rtol=0.01, r_in=1e3, c_f=1e-9, r_bs=1.0e3, c_b=22e-6, r_do=2.2e3,
             t_or=0.05e-6, t_ut=57e-9, qk_ciss=0.6e-9, qk_vth=(0.5, 1.2), i_ut=4e-3, t_gate=1e-6, qk_rds=0.10, qk_idss=1e-6)
 UVK = dict(r_t=866e3, r_b=1.00e6, rtol=0.001, c=220e-12, ctol=0.10)
-UT = dict(r=100e3, rtol=0.01, c=(0.65e-6, 1.10e-6), k=(1.0, 1.1), ii=0.25e-6, icc_q=20e-6, icc_q_typ=0.1e-6,
+UT = dict(r=499e3, rtol=0.01, c=(10e-6*0.9*0.85*0.75, 10e-6*1.1*1.05), k=(1.0, 1.1), ii=0.25e-6, icc_q=20e-6, icc_q_typ=0.1e-6,
           icc_act=(165e-6, 280e-6))
 
 
@@ -336,15 +336,191 @@ def ut_tw():
     return u["k"][0]*rmin*u["c"][0]*(1 - lk), u["k"][1]*rmax*u["c"][1]*(1 + lk)
 
 
+# --------------------------------------------------------------- LOT (round 7b): low-trip channel on R3, same kill chain.
+# Lead Q-L2 ruling: the 1.5-5 Ohm pack-region band must be held off in a bounded time. A pure current threshold cannot do it:
+# the legitimate session current (constant power, up to ~0.4 A filtered) overlaps the 5 Ohm fault current at low OCV (~0.45 A).
+# LOT therefore compares the filtered pack current against the cell terminal voltage (a conductance threshold, R_th = V/I),
+# with a lower-resistance (session) threshold only while DISCH_P is granted, and a high-resistance (idle) threshold otherwise.
+# Signal chain (cell domain, VSS = cell-, supply V_B):
+#   VINI -> R_D 100 k 1 % -> C_D 1.0 uF X7R (delay tau_D) -> LPV821 (U_A, zero-drift, non-inverting, G = 1 + 1.00 M/10.0 k, 0.1 %)
+#   -> TLV3012B (U_L) IN+;  IN- = cell+ Kelvin x k  (R_KT top / R_KB bottom, 0.1 %; R_KI leg switched in parallel with R_KB by Q_G)
+#   -> U_L OUT -> D_OR3 (RB751S40) -> node T -> U_T (now tw 2.6-6.4 s) -> Q_K -> FET1 off.  Same kill chain as BST2/UVK.
+# Mode switch: Q_INV (DMN2041L, source VSS) gate = DISCH_P via 100 k / 1 M; Q_INV drain pulls Q_G's gate (C_G 4.7 uF, R_G2 2.2 M to V_B)
+#   low at once when DISCH_P is granted (session threshold); after DISCH_P falls, Q_G re-enhances only after R_G2 x C_G
+#   (idle threshold engages after the filtered session current has decayed). Missing / low DISCH_P = idle = most sensitive.
+# LPV821 SNOSD36A (Dec 2017) [S]: VS 1.7-3.6 V (abs max 4.0 V); VOS +-10 uV max; IQ 650 nA typ / 790 nA max (25 C); GBW 8 kHz;
+#   SR 3.3 V/ms; RRIO; differential input abs max +-0.3 V. Over-temperature IQ not published: x1.5 [E].
+LOT = dict(g=1 + 1.00e6/10.0e3, gtol=0.002, vos_a=10e-6, iq_a=0.79e-6*1.5, iq_a_typ=0.65e-6, r_d=100e3, rdtol=0.01,
+           c_d=1.0e-6, cdtol=(0.75, 1.25), rtol=0.001, t_amp=2.0e-3, margin_ft=1.15, r_kt=1.00e6, c_k=100e-9,
+           r_g2=2.2e6, c_g=(4.7e-6*0.9*0.85*0.75, 4.7e-6*1.1*1.15), vth_g=(0.5, 1.2), rth_idle=100.0, ib_c=10e-12)
+# tau_D band: R 1 % x C (X7R +-10 %, +-15 % temp; DC bias negligible at mV) [E]. C_K (C0G 100 nF +-5 %) across R_KB: tau_V.
+# Round 7b: R_KT/R_KB/R_KI 0.1 % (25 ppm/K) E192 values: the k spread sets how far the detection edge sits below the
+# false-trip edge; at 1 % / E96 the session edge was 4.95 ohm (just inside the 1.5-5 ohm band) [C].
+
+
+def lot_tau():
+    l = LOT
+    return l["r_d"]*(1 - l["rdtol"])*l["c_d"]*l["cdtol"][0], l["r_d"]*(1 + l["rdtol"])*l["c_d"]*l["cdtol"][1]
+
+
+def burst_f(tau):
+    """Worst filtered fraction of a step present for T_BURST every 200 ms (FW-TX1) through a first-order RC of tau [C]."""
+    return (1 - math.exp(-T_BURST/tau))/(1 - math.exp(-0.200/tau))
+
+
+_LOT_MEMO = {}
+
+
+def lot_normal(eta=0.80):
+    """Legitimate session loads seen by LOT, normal domain only (burst-min terminal >= V_WORK: firmware ends the session there;
+    below it a LOT trip is a wanted second UV stop, not a false trip). Rows (vt, i_filt, i_steady, i_burst, esr, t_amb) [C].
+    Load = p_cell(300 cd/m2, ACT + BT1 top-off) at eta; burst = p_step(eta)."""
+    if ("normal", eta) in _LOT_MEMO:
+        return _LOT_MEMO[("normal", eta)]
+    p = p_cell(LED_300_W, ACT + HOLD_W, 1.232, eta)
+    fb = burst_f(lot_tau()[0])
+    out = []
+    for ta in (0, 5, 15, 25):
+        for life in ("eol", "nom"):
+            _, esr = cell(("HSH1840",), ta, life)
+            for j in range(0, 121):
+                vt = 2.40 + j*(VF*FB_HI - 2.40)/120
+                i = p/vt
+                for _ in range(30):
+                    i = p/max(vt - i*r_path(vt), 0.5)
+                vin = vt - i*r_path(vt)
+                ib = p_step(eta)/vin
+                if vt - ib*esr < V_WORK:
+                    continue
+                out.append((vt, i + ib*fb, i, ib, esr, ta))
+    _LOT_MEMO[("normal", eta)] = out
+    return out
+
+
+def lot_kr(r_kt, r_kb):
+    """Divider ratio (min, nom, max) with LOT["rtol"] resistors [C]."""
+    t = LOT["rtol"]
+    return (r_kb*(1 - t)/(r_kt*(1 + t) + r_kb*(1 - t)), r_kb/(r_kt + r_kb), r_kb*(1 + t)/(r_kt*(1 - t) + r_kb*(1 + t)))
+
+
+def lot_itrip(kr, v, hi):
+    """Filtered pack current at which U_L trips for IN- = k x v; hi=True: latest (detection bound), else earliest [C]."""
+    l, b = LOT, BST2
+    e_ib = l["ib_c"]*l["r_kt"]
+    if hi:
+        return (kr[2]*v + b["vos"] + b["hys"][1]/2 + e_ib + l["g"]*(1 + l["gtol"])*l["vos_a"])/(l["g"]*(1 - l["gtol"])*R3[0])
+    return max(0.0, kr[0]*v - b["vos"] - e_ib - l["g"]*(1 + l["gtol"])*l["vos_a"])/(l["g"]*(1 + l["gtol"])*R3[2])
+
+
+E192 = [100, 101, 102, 104, 105, 106, 107, 109, 110, 111, 113, 114, 115, 117, 118, 120, 121, 123, 124, 126, 127, 129, 130, 132,
+        133, 135, 137, 138, 140, 142, 143, 145, 147, 149, 150, 152, 154, 156, 158, 160, 162, 164, 165, 167, 169, 172, 174, 176,
+        178, 180, 182, 184, 187, 189, 191, 193, 196, 198, 200, 203, 205, 208, 210, 213, 215, 218, 221, 223, 226, 229, 232, 234,
+        237, 240, 243, 246, 249, 252, 255, 258, 261, 264, 267, 271, 274, 277, 280, 284, 287, 291, 294, 298, 301, 305, 309, 312,
+        316, 320, 324, 328, 332, 336, 340, 344, 348, 352, 357, 361, 365, 370, 374, 379, 383, 388, 392, 397, 402, 407, 412, 417,
+        422, 427, 432, 437, 442, 448, 453, 459, 464, 470, 475, 481, 487, 493, 499, 505, 511, 517, 523, 530, 536, 542, 549, 556,
+        562, 569, 576, 583, 590, 597, 604, 612, 619, 626, 634, 642, 649, 657, 665, 673, 681, 690, 698, 706, 715, 723, 732, 741,
+        750, 759, 768, 777, 787, 796, 806, 816, 825, 835, 845, 856, 866, 876, 887, 898, 909, 920, 931, 942, 953, 965, 976, 988]
+
+
+def e96(x):
+    """Nearest E192 value (0.1 % series; name kept) [C]."""
+    dec = 10**math.floor(math.log10(x))
+    return min((v/100*dec for v in E192 + [1000]), key=lambda v: abs(v - x))
+
+
+def lot_tau_v(r_kb):
+    """IN- filter (session): (R_KT || R_KB) x C_K, (min, max) [C]."""
+    rp = LOT["r_kt"]*r_kb/(LOT["r_kt"] + r_kb)
+    return rp*0.98*LOT["c_k"]*0.95, rp*1.02*LOT["c_k"]*1.05
+
+
+def lot_ft_ok(r_kb):
+    """Worst false-trip ratio over the normal domain: min of earliest-trip current / filtered load current (IN- dip filtered
+    by tau_V min, the least filtering) [C]."""
+    l = LOT
+    kr = lot_kr(l["r_kt"], r_kb)
+    fv = burst_f(lot_tau_v(r_kb)[0])
+    worst = (INF, None)
+    for vt, i_f, i, ib, esr, ta in lot_normal():
+        v_in = vt - ib*esr*fv
+        m = lot_itrip(kr, v_in, False)/i_f
+        if m < worst[0]:
+            worst = (m, (vt, i_f, v_in, ta, esr))
+    return worst
+
+
+def lot_net():
+    """Divider: R_KT 10 M top, R_KB (session), R_KI idle leg (Q_G on); smallest-R_th session ratio meeting margin_ft [C]."""
+    if "net" in _LOT_MEMO:
+        return _LOT_MEMO["net"]
+    l = LOT
+    r_kt = l["r_kt"]
+    # search E96 R_KB downward from a high ratio to the lowest k that still keeps margin_ft (lowest R_th = widest coverage)
+    cands = sorted({e96(r_kt*10**(x/192.0)) for x in range(-192, 384)})
+    ok = [r for r in cands if lot_ft_ok(r)[0] >= l["margin_ft"]]
+    r_kb = min(ok)
+    kr_s = lot_kr(r_kt, r_kb)
+    ki_t = l["g"]*R3_NOM/l["rth_idle"]
+    rpar = ki_t*r_kt/(1 - ki_t)
+    r_ki = e96(rpar*r_kb/(r_kb - rpar))
+    rp = r_kb*r_ki/(r_kb + r_ki)
+    t = l["rtol"]
+    rp_lo = r_kb*(1 - t)*r_ki*(1 - t)/(r_kb*(1 - t) + r_ki*(1 - t))
+    rp_hi = r_kb*(1 + t)*r_ki*(1 + t)/(r_kb*(1 + t) + r_ki*(1 + t))
+    kr_i = (rp_lo/(r_kt*(1 + t) + rp_lo), rp/(r_kt + rp), rp_hi/(r_kt*(1 - t) + rp_hi))
+    _LOT_MEMO["net"] = dict(r_kt=r_kt, r_kb=r_kb, r_ki=r_ki, kr_s=kr_s, kr_i=kr_i, ft=lot_ft_ok(r_kb))
+    return _LOT_MEMO["net"]
+
+
+def lot_resp(i_ss, i_trip):
+    """Fault onset to FET1 off: filter to the trip current (tau max) + amplifier settle + U_L tPD + chain [C/E]."""
+    if i_ss <= i_trip:
+        return INF
+    return lot_tau()[1]*math.log(i_ss/(i_ss - i_trip)) + LOT["t_amp"] + BST2["tpd_e"] + chain_t()
+
+
+def lot_start(n, steps=4000):
+    """Session start: IN- rises idle -> session with tau_V max while the filtered current rises with tau_D min; worst load step
+    (max filtered normal current, + U_P inrush charge) at the lowest normal terminal. Returns min margin ratio [C]."""
+    l = LOT
+    tv = lot_tau_v(n["r_kb"])[1]
+    td = lot_tau()[0]
+    nm = lot_normal()
+    vt, i_f = min(((x[0], x[1]) for x in nm), key=lambda x: x[0]/x[1])
+    q_inr = 44e-6*1.2*VF*FB_HI
+    worst = INF
+    for s in range(1, steps):
+        t = s*1e-4
+        kt = [n["kr_i"][j] + (n["kr_s"][j] - n["kr_i"][j])*(1 - math.exp(-t/tv)) for j in range(3)]
+        i_t = i_f*(1 - math.exp(-t/td)) + (q_inr/td)*math.exp(-t/td)
+        worst = min(worst, lot_itrip(kt, vt, False)/i_t)
+    return worst
+
+
+def lot_idle_delay():
+    """Q_G re-enhancement after DISCH_P falls: (min, max) s to cross Vth (min: Vth min, V_B max, C min) [C/E]."""
+    l = LOT
+    vb_hi, vb_lo = VF*FB_HI, uvk_band()[0]
+    tmin = l["r_g2"]*0.99*l["c_g"][0]*math.log(vb_hi/(vb_hi - l["vth_g"][0]))
+    tmax = l["r_g2"]*1.01*l["c_g"][1]*math.log(vb_lo/(vb_lo - l["vth_g"][1]))*1.5   # x1.5: to full enhancement [E]
+    return tmin, tmax
+
+def lot_leak(typ=False):
+    """Cell-side standing draw added by LOT in the idle state (Q_G on; Q_INV off -> no R_G2 current), A [S/C]."""
+    n = lot_net()
+    rp = n["r_kb"]*n["r_ki"]/(n["r_kb"] + n["r_ki"])
+    div = 3.8/(n["r_kt"] + rp)
+    return (LOT["iq_a_typ"] if typ else LOT["iq_a"]) + (BST2["iq25"] if typ else BST2["iqt"]) + div
+
+
 def prot_leak(typ=False):
-    """Cell-side standing draw of BST2 + UVK + U_T + Q_K, A, at <= 3.8 V [S/C]."""
+    """Cell-side standing draw of BST2 + UVK + U_T + Q_K + LOT, A, at <= 3.8 V [S/C]."""
     b, u = BST2, UVK
     iq = 2*(b["iq25"] if typ else b["iqt"])
     div = b["ref"][1]/(b["rt"] + b["rb"]) + 3.8/(u["r_t"] + u["r_b"])
-    return iq + div + (UT["icc_q_typ"] if typ else UT["icc_q"]) + (0.0 if typ else b["qk_idss"])
+    return iq + div + (UT["icc_q_typ"] if typ else UT["icc_q"]) + (0.0 if typ else b["qk_idss"]) + lot_leak(typ)
 
 
-BST2_LEAK = prot_leak(typ=False)
 VM_RES_LOAD = 3.4e-6          # residual pack load with the port off: sense dividers (2 x 1.7 uA) [E design] + port ISD (below)
 
 R_PATH_CHG = R3[2] + r_fet(3.0) + R_FUSE[2] + R_TRACE_DIS    # charge path [C/E]
@@ -745,6 +921,7 @@ P_VBR_ITEMS = [
     ("Q_OV gate pull-up 1 M to V_BR (pulled low by the Q_EN1/Q_EN2 permit pair)", 3.3**2/1e6, "E design"),
     ("BQ25173 /CE pull-up 100 k to V_BR (GPIO low = charge enabled)", 3.3**2/100e3, "E design"),
 ]
+BST2_LEAK = prot_leak(typ=False)   # incl. LOT (round 7b)
 LEAK_ON = IC["i_ope"] + 0.8e-6 + PORT["isd25"] + 0.6e-6 + 2*1.7e-6 + BST2_LEAK   # IC + BQ25173 IQ_OUT max + port ISD max 25 C + TPS63802 ISD [S] + 2 sense dividers [E] + BST2 IQ + REF divider
 LEAK_OD = IC["i_od"] + 1.7e-6 + BST2_LEAK              # after a UV trip (DO off): IC + the cell- sense divider + BST2 (across the cell) [S/E]
 
@@ -1306,9 +1483,14 @@ def main():
               ("EOL 15 °C", 15, "eol", 1.0), ("EOL 5 °C", 5, "eol", 1.0), ("EOL 0 °C", 0, "eol", 1.0))
     v0s = (VF*FB_HI, V_WORK, IC["vdl"][2])
     r_ext_min = R3[0] + R_FET_MIN + R_FUSE[0] + R_TRACE_MIN
+    ln_ = lot_net()
+    tw_lot = ut_tw()
+    pr("Key (round 7b): **L** = LOT catches it in both modes (idle threshold and session threshold), time = the slower; **Li** = LOT "
+       "idle threshold only (U_P OFF; during a granted session this point is a session residual until DISCH_P falls, §6c-L). "
+       "LOT times are fault onset → FET1 off (τ_D max, amplifier, tPD, chain).\n")
     pr("| Cell | V0 | " + " | ".join(f"R_f {x:g} Ω" for x in rfs) + " |")
     pr("|---|---|" + "---|"*len(rfs))
-    resid, covered = [], []
+    resid, covered, resid_s, lot_pts = [], [], [], []
     for lab, ta, life, esrf in states:
         _, r = cell(H, ta, life)
         r = r*esrf
@@ -1329,25 +1511,34 @@ def main():
                 elif vin >= IC["vdiov1"][2]:
                     k, t_ = "O", IC["tdiov1"][2]
                 else:
-                    k, t_ = "R", INF
+                    ti = lot_resp(i_, lot_itrip(ln_["kr_i"], term, True))
+                    ts = lot_resp(i_, lot_itrip(ln_["kr_s"], term, True))
+                    if ti < INF and ts < INF:
+                        k, t_ = "L", max(ti, ts)
+                    elif ti < INF:
+                        k, t_ = "Li", ti
+                        resid_s.append((lab, v0, rf, i_, v0*i_, i_**2*rf))
+                    else:
+                        k, t_ = "R", INF
+                    if k != "R":
+                        lot_pts.append((lab, v0, rf, i_, v0*i_, i_**2*rf, t_, i_s, term))
                 if k == "R":
                     resid.append((lab, v0, rf, i_, v0*i_, i_**2*rf))
                 else:
                     covered.append((lab, v0, rf, k, t_, i_s))
                 cells_.append(k if t_ == INF else f"{k} {t_*1e6:.0f} µs" if t_ < 1e-3 else f"{k} {t_*1e3:.0f} ms")
             pr(f"| {lab} | {v0:.3f} | " + " | ".join(cells_) + " |")
+    FW4["lot_resid"] = (resid, resid_s, lot_pts)
     if resid:
         ri = max(x[3] for x in resid)
-        rp = max(x[4] for x in resid)
         rpf = max(x[5] for x in resid)
-        rr = (min(x[2] for x in resid), max(x[2] for x in resid))
-    pr(f"\n**Residual (F3), stated not hidden:** {len(resid)} of {len(resid) + len(covered)} grid points; R_f {rr[0]:g}–{rr[1]:g} Ω "
-       f"(and above), I ≤ **{ri:.2f} A** (below VDIOV1 at terminal ≥ UVK), ≤ **{rp:.2f} W** from the cell, ≤ {rpf:.2f} W at the fault "
-       f"site. Not cleared by fast hardware; it ends when the OCV falls far enough for UVK or VDL (energy ≤ the cell's float→VDL "
-       f"{0.5*cmax*((VF*FB_HI)**2 - IC['vdl'][0]**2)/1e3:.1f} kJ, C max). Firmware sees it (CELL−_S ≥ {ri*R3[0]*1e3:.0f} mV ≫ abs with U_P "
-       "OFF) and latches, but cannot open FET1 (a cell-domain GPIO was rejected). Behind U_P the same currents are stopped by U_P OFF "
-       "(firmware) or its limit. **Rev-10 / lead input:** a pack-region soft fault of ≈ 1–5 Ω can dissipate ≤ "
-       f"{rpf:.1f} W for hours; mitigated by construction (C-1…C-7, L-I) and the PACK+ net kept minimal.\n" if resid else "\nNo residual on the grid.\n")
+        pr(f"\n**Residual on the 0–5 Ω grid, all modes:** {len(resid)} points, I ≤ {ri:.2f} A, ≤ {rpf:.2f} W at the fault site.\n")
+    else:
+        pr(f"\n**No residual on the 0–5 Ω grid in the idle mode{'' if resid_s else ' or in a session'}** ({len(lot_pts)} former residual points now LOT-covered). "
+           f"The round-7 residual (1.5–5 Ω, ≤ 1.31 A, ≤ 3.43 W) is closed by LOT; the remaining bands are in §6c-L.\n")
+    if resid_s:
+        pr(f"Session-only residual on the grid: {len(resid_s)} points (R_f {min(x[2] for x in resid_s):g}–{max(x[2] for x in resid_s):g} Ω), "
+           f"I ≤ {max(x[3] for x in resid_s):.2f} A, ≤ {max(x[5] for x in resid_s):.2f} W at the fault site, bounded as in §6c-L.\n")
     # nuisance
     i_leg = ilim[2]*R3[2]
     pr("**Nuisance immunity:**\n")
@@ -1397,6 +1588,140 @@ def main():
        "draw = the normal charger branch (V3) | **residual → rev 10 (V19)** | [C] |")
     pr(f"| Charger feed, BQ25173 pass shorted | ≤ I_OS max {I_OS[2]:.3f} A at V_BR (≤ {B.VBUCK_MAX*I_OS[2]:.2f} W) until U90 OS / firmware | rev-9 bound | [S] |")
     pr("")
+    # ---- 6c-L LOT (round 7b)
+    ln_ = lot_net()
+    tdl, tdh = lot_tau()
+    tvl, tvh = lot_tau_v(ln_["r_kb"])
+    nm = lot_normal()
+    ft_m, ft_pt = ln_["ft"]
+    st_m = lot_start(ln_)
+    idl = lot_idle_delay()
+    lk_lot, lk_lot_t = lot_leak(), lot_leak(True)
+    pr("### 6c-L. LOT: low-trip channel on R3 (round 7b, lead Q-L2 ruling)\n")
+    i_cur = max(x[1] for x in nm)*LOT["margin_ft"]
+    _, r0e = cell(H, 0, "eol")
+    i5 = IC["vdl"][2]/(r0e + R3[2] + r_fet(IC["vdl"][2] - VGS_DROP) + R_FUSE[2] + R_TRACE_DIS + 5.0)
+    pr(f"**Why not a plain current threshold.** The worst legitimate filtered session current is {max(x[1] for x in nm):.3f} A (η 0.80, "
+       f"300 cd/m², ACT + BT1 top-off, TX bursts through τ_D); with the 15 % margin a current-only threshold sits at ≥ {i_cur:.3f} A. "
+       f"A 5 Ω fault at VDL max, EOL 0 °C draws only {i5:.3f} A, so a current threshold cannot reach the top of the band. The "
+       "session load is constant-power and the fault is resistive, so LOT compares **current against the cell voltage** (a "
+       "resistance threshold R_th = V/I, valid at every state of charge), and uses a lower R_th only while a discharge is granted.\n")
+    pr("**Circuit (cell domain, VSS = cell−, supply V_B):**\n")
+    pr("| Ref | Part | Function | Key values |\n|---|---|---|---|")
+    pr(f"| R_D, C_D | 100 kΩ 1 % / 1.0 µF X7R 0603 | delay on VINI | τ_D {tdl*1e3:.0f}–{tdh*1e3:.0f} ms [C/E] |")
+    pr(f"| U_A | TI LPV821DBVR (SNOSD36A) | zero-drift gain, G = 1 + 1.00 MΩ/10.0 kΩ (0.1 %) = {LOT['g']:.0f} | VOS ≤ 10 µV, IQ ≤ 0.79 µA (25 °C) [S], "
+       "VS 1.7–3.6 V (abs 4.0 V) [S] |")
+    pr(f"| R_KT, R_KB, C_K | {ln_['r_kt']/1e6:.2f} MΩ / {ln_['r_kb']/1e6:.2f} MΩ 0.1 % 25 ppm/K / 100 nF C0G | IN− = k × cell+ Kelvin (session) | "
+       f"k {ln_['kr_s'][0]:.4f}–{ln_['kr_s'][2]:.4f}; τ_V {tvl*1e3:.0f}–{tvh*1e3:.0f} ms |")
+    pr(f"| R_KI, Q_G | {ln_['r_ki']/1e3:.1f} kΩ 0.1 % / DMN2041L-7 | idle leg ∥ R_KB (Q_G on = idle) | k {ln_['kr_i'][0]:.4f}–{ln_['kr_i'][2]:.4f} |")
+    pr(f"| Q_INV, R_G2, C_G | DMN2041L-7 (gate = DISCH_P via 100 k / 1 M) / 2.2 MΩ / 4.7 µF X7R | Q_G gate: pulled low at once on a grant; "
+       f"re-enhanced by R_G2·C_G after the grant ends | idle re-engages {idl[0]:.2f}–{idl[1]:.1f} s after DISCH_P falls [C/E] |")
+    pr("| U_L | TI TLV3012BIDBVR | comparator, IN+ = U_A out, IN− = k·V | VOS ≤ 9 mV, hys 2–8 mV, IQ ≤ 3.6 µA [S] |")
+    pr("| D_OR3 | RB751S40 | into node T (diode-OR with BST2, UVK) | — |")
+    pr(f"| U_T (changed) | SN74LVC1G123, R 499 kΩ 1 %, C 10 µF X7R 0805 16 V | hold-off for every kill-chain trip | tw {tw[0]:.2f}–{tw[1]:.2f} s "
+       "(was 65–121 ms) [C/E; B-S3] |")
+    pr("")
+    pr("Fail-safe direction: DISCH_P low, missing, or V_SYS off → Q_INV off → Q_G on → **idle threshold (most sensitive)**. "
+       "Q_G open → session threshold always (the round-7 behaviour minus the 1.5–5 Ω band). U_A or U_L dead → LOT lost, BST2/UVK/IC "
+       "unaffected (latent; production test B-L1). LPV821 is inside its 1.7–3.6 V range from UVK (2.26 V) to the float max "
+       f"{VF*FB_HI:.3f} V; above 3.6 V only in the overcharge-fault rows (≤ {v_ocv_max:.3f} V < 4.0 V abs max), where LOT is not credited. "
+       "Differential input stays < 0.1 V (the BST2 pulses are µs and τ_D-filtered; a sustained VINI ≤ BST2 trip max ≈ 90 mV gives "
+       "≤ 70 mV with the output at the rail) vs ±0.3 V abs max [S]. Charge current makes VINI negative (≥ −6 mV), U_A sits at "
+       "its low rail: LOT is discharge-only by construction.\n")
+    pr("**Thresholds (fault current that trips U_L, A; earliest = false-trip side, latest = detection side) [C]:**\n")
+    pr("| Terminal V | Session earliest | Session latest | Session R_th Ω (latest) | Idle earliest | Idle latest | Idle R_th Ω (latest) | Worst normal filtered I at this V |")
+    pr("|---|---|---|---|---|---|---|---|")
+    for vv in (uv[0], V_WORK, 2.8, 3.1, VF*FB_HI):
+        a_, b_ = lot_itrip(ln_["kr_s"], vv, False), lot_itrip(ln_["kr_s"], vv, True)
+        c_, d_ = lot_itrip(ln_["kr_i"], vv, False), lot_itrip(ln_["kr_i"], vv, True)
+        nv = [x[1] for x in nm if abs(x[0] - vv) < 0.02]
+        pr(f"| {vv:.3f} | {a_:.3f} | {b_:.3f} | {vv/b_:.2f} | {c_*1e3:.1f} mA | {d_*1e3:.1f} mA | {vv/d_:.0f} | "
+           f"{(format(max(nv), '.3f') + ' A') if nv else '— (below the normal domain)'} |")
+    pr("")
+    pr("**False-trip analysis:**\n")
+    pr("| Case | Legitimate worst | Earliest trip | Margin | Basis |\n|---|---|---|---|---|")
+    pr(f"| Session, steady + TX bursts (FW-TX1 10 ms / 200 ms through τ_D min {tdl*1e3:.0f} ms, {burst_f(tdl):.1%} of the step); IN− dip "
+       f"through τ_V min ({burst_f(tvl):.1%}); 0/5/15/25 °C, new and EOL; η 0.80; burst-min ≥ {V_WORK:.2f} V | worst at {ft_pt[0]:.3f} V, "
+       f"{ft_pt[3]} °C: {ft_pt[1]:.3f} A | {ft_pt[1]*ft_m:.3f} A | ×{ft_m:.3f} (≥ ×{LOT['margin_ft']}) | [C] |")
+    pr(f"| Session start: IN− rises idle → session (τ_V max {tvh*1e3:.0f} ms) while the current rises (τ_D min); U_P inrush "
+       f"{44e-6*1.2*VF*FB_HI*1e6:.0f} µC added | — | — | ×{st_m:.3f} | [C] |")
+    dec_t = tdh*math.log(max(x[1] for x in nm)/lot_itrip(ln_["kr_i"], V_WORK, False))
+    pr(f"| Session end: filtered current decays (τ_D max) below the idle earliest trip before Q_G conducts | decay ≤ {dec_t:.2f} s | Q_G ≥ "
+       f"{idl[0]:.2f} s | ×{idl[0]/dec_t:.1f} | [C/E] |")
+    i_idle = LEAK_ON + PORT["isd85"]
+    pr(f"| Idle (U_P OFF): board standing draw + U_P ISD at 85 °C | {i_idle*1e6:.0f} µA | {lot_itrip(ln_['kr_i'], uv[0], False)*1e3:.1f} mA | "
+       f"×{lot_itrip(ln_['kr_i'], uv[0], False)/i_idle:.0f} | [S/C] |")
+    pr("| Charging (any mode) | VINI ≤ 0 | — | never trips | [C] |")
+    pr(f"| Below V_END (firmware failed to stop) | — | — | a trip here is a wanted second UV stop, not a false trip | design |")
+    pr("| Firmware defects: continuous TX, backlight above the 300 cd/m² store cap | may trip | — | trip = store off, line-only (safe direction) | design |")
+    pr("")
+    # coverage edges
+    def edge(v0, esr, kr):
+        lo_, hi_ = 0.0, 2000.0
+        for _ in range(60):
+            m_ = 0.5*(lo_ + hi_)
+            rx = R3[2] + r_fet(v0 - VGS_DROP) + R_FUSE[2] + R_TRACE_DIS
+            i_ = v0/(esr + rx + m_)
+            if i_ >= lot_itrip(kr, v0 - i_*esr, True):
+                lo_ = m_
+            else:
+                hi_ = m_
+        return lo_
+    pr("**Coverage edges (largest pack-region R_f that LOT still trips on, least-favourable values) and the hold-off:**\n")
+    pr("| Cell | V0 | Session edge Ω | Idle edge Ω | Fault-site W just above the idle edge | Response at 5 Ω (idle) |")
+    pr("|---|---|---|---|---|---|")
+    e_s, e_i, p_above, p_sess = INF, INF, 0.0, 0.0
+    for lab, ta, life, esrf in states:
+        _, r = cell(H, ta, life)
+        r = r*esrf
+        for v0 in v0s:
+            es_, ei_ = edge(v0, r, ln_["kr_s"]), edge(v0, r, ln_["kr_i"])
+            e_s, e_i = min(e_s, es_), min(e_i, ei_)
+            rx = R3[0] + R_FET_MIN + R_FUSE[0] + R_TRACE_MIN
+            pa = (v0/(r + rx + ei_))**2*ei_
+            p_above = max(p_above, pa)
+            p_sess = max(p_sess, (v0/(r + rx + es_))**2*es_)
+            i5_ = v0/(r + R3[2] + r_fet(v0 - VGS_DROP) + R_FUSE[2] + R_TRACE_DIS + 5.0)
+            t5 = lot_resp(i5_, lot_itrip(ln_["kr_i"], v0 - i5_*r, True))
+            pr(f"| {lab} | {v0:.3f} | {es_:.2f} | {ei_:.0f} | {pa:.3f} | {t5*1e3:.0f} ms |")
+    t_l = max(x[6] for x in lot_pts) if lot_pts else 0.0
+    t_li = max((lot_resp(x[3], lot_itrip(ln_["kr_i"], x[8], True)) for x in lot_pts), default=0.0)
+    p_l = max(x[5] for x in lot_pts) if lot_pts else 0.0
+    duty_l = t_l/(t_l + tw[0])
+    FW4["lot"] = dict(e_s=e_s, e_i=e_i, p_above=p_above, t_l=t_l, duty=duty_l, ft=ft_m, st=st_m, leak=lk_lot)
+    pr(f"\n**Hold-off (bounded):** onset → FET1 off ≤ **{t_l*1e3:.0f} ms** over every former-residual grid point (the slower of the two modes; idle mode alone ≤ {t_li*1e3:.0f} ms); then "
+       f"FET1 is held off for tw ≥ {tw[0]:.2f} s by U_T and retried. A persistent fault conducts ≤ {t_l*1e3:.0f} ms per ≥ {tw[0]:.2f} s: duty "
+       f"≤ {duty_l:.1%}; fault-site average, worst grid point (its own response × its own power) ≤ {max(x[5]*x[6]/(x[6] + tw[0]) for x in lot_pts):.3f} W "
+       f"in a session, ≤ {max(x[5]*lot_resp(x[3], lot_itrip(ln_['kr_i'], x[8], True))/(lot_resp(x[3], lot_itrip(ln_['kr_i'], x[8], True)) + tw[0]) for x in lot_pts):.4f} W idle "
+       f"(peak {p_l:.2f} W at 1.5 Ω), against the round-7 {3.43:.2f} W continuous. "
+       f"Firmware sees every trip (CELL−_S ≥ {int(tw[0]/0.01)} samples) and NVS-latches on the pack-region signature (U_P OFF); "
+       "the hardware hiccup continues regardless, bounded as above, until the IC powers down at VDL.\n")
+    sess_e = 0.5*cmax*((VF*FB_HI)**2 - V_WORK**2)
+    pr("**New residual bands (stated, not hidden):**\n")
+    pr("| Band | Mode | Bound | Ends | Basis |\n|---|---|---|---|---|")
+    pr(f"| R_f > idle edge ≥ {e_i:.0f} Ω | any | fault-site ≤ {p_above:.3f} W (V0 max, ESR min) | cell discharge to VDL; firmware latch (CELL−_S) | [C] |")
+    pr(f"| session edge ≥ {e_s:.2f} Ω < R_f ≤ idle edge | **only while DISCH_P is granted** | fault-site ≤ "
+       f"{p_sess:.2f} W (at the session edge, V0 max, least resistance; falls as 1/R_f above it); "
+       f"energy ≤ the session's store energy {sess_e/1e3:.1f} kJ (C max, float → V_END) | DISCH_P falls (firmware V_END / session end, or "
+       f"permit fail-off ≤ 273 ms on a stale heartbeat) → idle threshold after ≤ {idl[1]:.0f} s → trip ≤ {t_l*1e3:.0f} ms | [C/E] |")
+    pr(f"| Fault masked by charge current (store charger feeding PACK+) | idle or session | cell supplies < the trip current; the "
+       f"charger supplies ≤ {I_SET[2]*1e3:.0f} mA (the existing charger-feed row, V19) | charge permit (fresh requests, fail-off), "
+       "firmware charge-progress check (not credited) | [C] |")
+    pr("")
+    pr("**FW-LOT (firmware, not credited):** during a session, if the measured cell current exceeds 1.3 × the expected P/V for > 1 s, "
+       "end the session (DISCH_CMD stops) so the idle threshold applies; NVS-latch and report.\n")
+    c_cold_l = c_new*cold(0)[0]
+    lk_base = PARTS["HSH1840"]["leak"] + LEAK_ON
+    d_old = c_cold_l*(2.90 - IC["vdl"][2])/(lk_base - lk_lot)/86400
+    d_new = c_cold_l*(2.90 - IC["vdl"][2])/lk_base/86400
+    pr(f"**Standing drain and install-by:** LOT adds ≤ **{lk_lot*1e6:.2f} µA** (typ {lk_lot_t*1e6:.2f}) on the cell in the idle mode "
+       f"(U_A {LOT['iq_a']*1e6:.2f} [E: 25 °C max × 1.5], U_L {BST2['iqt']*1e6:.1f} [S], divider {3.8/(ln_['r_kt'] + ln_['r_kb']*ln_['r_ki']/(ln_['r_kb'] + ln_['r_ki']))*1e6:.2f}); "
+       f"in a session add R_G2 ≤ {VF*FB_HI/LOT['r_g2']*1e6:.1f} µA and the gain network ≤ {VF*FB_HI/1.01e6*1e6:.1f} µA. U_T's ICC (20 µA max) is "
+       f"unchanged by the longer tw. Install-by: **{d_old:.1f} → {d_new:.1f} days** (worst start 2.90 V → VDL max; §6d carries the new value).\n")
+    pr("**Proof obligations (LOT):** EL-6 SPICE (TI LPV821 + TLV3012 models) of the start/end transients and TX bursts at 2.5 V and "
+       "3.41 V; B-L1 bench: resistive faults 1.5–100 Ω on PACK+ in both modes, EOL-equivalent ESR, cold, record trip time; B-L2 bench: "
+       "300 cd/m² session with forced TX at the FW-TX1 cap and BT1 top-off at 2.5 V, no trip over 30 min; B-S3 bench: U_T tw with the "
+       "10 µF timing capacitor (K at large C_ext is not tabulated [U]).\n")
     pr("**Single-point residuals:** U_T or Q_K failed (open) loses BST2 and UVK together; the IC's DO path (VSHORT/VDIOV1/VDL) is "
        "independent and remains, with the fuse behind it. Q_K shorted → FET1 held off (store lost, safe; firmware sees DO-off with the "
        "IC normal → service). FET1 shorted → no switch acts on the cell; U_P (downstream) and the fuse (pack region, ≥ 2 In) remain. "
@@ -1419,6 +1744,11 @@ def main():
                 ("R_DO", "short", "Q_K fights DO directly: DO current ≤ VDD/RDOH min ≈ 1.5 mA; FET1 still off", "—", "safe"),
                 ("C_B", "short", "R_BS 1 k limits ≤ 3.8 mA; kill chain dead", "CELL+_S unaffected; none (latent)", "IC; fuse"),
                 ("Q_OV/Q_EN", "see permit table", "—", "readback", "IC VCU; /CE"),
+                ("LOT U_A / U_L", "no trip", "the 1.5–≈80 Ω band returns to the round-7 residual", "none (latent; B-L1 at production)", "BST2; UVK; IC; fuse"),
+                ("LOT U_L", "stuck high", "one tw (U_T triggers on edges only), then FET1 back on; node T held high masks later BST2/UVK edges", "one unexplained trip seen on CELL−_S → firmware latch + service (B-L1 at production)", "IC; fuse"),
+                ("Q_G", "open", "session threshold in every mode", "none (latent; B-L1 idle case)", "session coverage only"),
+                ("Q_G / Q_INV", "Q_G short or Q_INV open", "idle threshold during sessions → LOT trips on the first session", "firmware: store never discharges", "safe (store lost)"),
+                ("C_D", "open", "no delay: TX bursts trip LOT in sessions", "firmware: session trips", "safe (store lost)"),
                 ("Fuse", "open", "store lost", "firmware", "safe")):
         pr("| " + " | ".join(row) + " |")
     pr("")
@@ -1432,7 +1762,7 @@ def main():
     pr(f"Conditions (all must hold): stored at 0–25 °C (Stefan: room never below 0 °C or above 25 °C, powered or not); shipped at "
        f"{ship[1]:.2f} ± 0.05 V (worst {ship[0]:.2f} V); new cell (C ≥ new min {c_new:.0f} F, × {cold(0)[0]:.2f} at 0 °C = {c_cold:.0f} F as "
        f"the bound); cell leakage ≤ {leak_cell*1e6:.0f} µA (the 72 h datasheet value, used as a bound [S]); board draw ≤ LEAK_ON "
-       f"{LEAK_ON*1e6:.1f} µA (max values incl. BST2/UVK/U_T/Q_K {BST2_LEAK*1e6:.1f} µA; U_T ICC 20 µA max is the dominant term, its "
+       f"{LEAK_ON*1e6:.1f} µA (max values incl. BST2/UVK/U_T/Q_K/LOT {BST2_LEAK*1e6:.1f} µA; U_T ICC 20 µA max is the dominant term, its "
        f"typical is 0.1 µA) [S/C]. Typical board {leak_typ*1e6:.1f} µA [E]. Endpoints: VDL max {IC['vdl'][2]:.3f} V (the latest the IC "
        "can power down: first charge then needs the body-diode restart, still automatic) and 2.2 V (FW-LOW: refuse charge → service).\n")
     pr("| Start | Leakage case | I µA | days → VDL max | days → 2.2 V |\n|---|---|---|---|---|")
@@ -1620,7 +1950,7 @@ def main():
     pr("| V14 | ADC CH11 = CELL−_S; ranges CELL+_S −0.25…4.50 V, CELL−_S −4.50…0.25 V; ≥ 100 Hz scan in every state | design |")
     pr("| V15 | 74HC165 bits: U_P FLT, **BQ25173 STAT, NTC_OK, CHG_P, DISCH_P readback** (5 bits; + P_C, P_D optional; spare-bit availability to confirm on rev 10) | delta request |")
     pr("| V16 | Permit inputs: CHG_CMD = GPIO55, DISCH_CMD = GPIO54 (dynamic, §6e); FW_CHG_OK GPIO removed (CHG_P drives Q_EN2) | 0 extra GPIO | design |")
-    pr(f"| V17 | Cell-side direct draw of the new protection (BST2 + UVK + U_T + Q_K) | standing ≤ {BST2_LEAK*1e6:.1f} µA (typ "
+    pr(f"| V17 | Cell-side direct draw of the new protection (BST2 + UVK + U_T + Q_K + LOT) | standing ≤ {BST2_LEAK*1e6:.1f} µA (typ "
        f"{prot_leak(True)*1e6:.1f}) (in V8); after a trip, for tw: U_T ≤ {UT['icc_act'][1]*1e6:.0f} µA + DO contention ≤ {i_do*1e3:.2f} mA | [S/C] |")
     pr(f"| V17b | Replenishment of V8 by the charger (line side, dark) | ≤ {(leak_cell + LEAK_ON)*VF/0.7*1e3:.3f} mW average "
        f"(I × {VF} V / η 0.7), inside the existing dark-charge allowance | [C] |")
@@ -1630,7 +1960,9 @@ def main():
        f"V7/V7b; fault: charger into a PACK+ short ≤ the V3 branch continuously if firmware hangs with /CE low; pass short ≤ I_OS max "
        "(rev-9 bound). **Inputs for the owner; no pass claim here.** | [C] |")
     pr("| V20 | New parts | TLV3012BIDBVR ×2 (BST2, UVK), SN74LVC1G123DCUR (U_T), DMN2041L-7 ×4 (Q_K, Q_OV, Q_EN1, Q_EN2), RB751S40 ×2, "
-       "R_BS 1 k, C_B 22 µF, UVK 866 k / 1.00 M 0.1 % + 220 pF, U_T 100 k 1 % + 1.0 µF X7R | design |")
+       "R_BS 1 k, C_B 22 µF, UVK 866 k / 1.00 M 0.1 % + 220 pF, U_T 499 k 1 % + 10 µF X7R (round 7b, tw 2.6–6.9 s). "
+       "**LOT (round 7b):** LPV821DBVR, TLV3012BIDBVR, RB751S40, DMN2041L-7 ×2 (Q_G, Q_INV), 100 k 1 % + 1.0 µF X7R (τ_D), 1.00 M / 10.0 k 0.1 % (gain), "
+       f"{lot_net()['r_kt']/1e6:.2f} M / {lot_net()['r_kb']/1e6:.2f} M / {lot_net()['r_ki']/1e3:.1f} k 0.1 % 25 ppm/K + 100 nF C0G (k), 2.2 M + 4.7 µF X7R (Q_G delay), 100 k / 1 M (Q_INV gate) | design |")
     pr("| V21 | Permit block (§6e) | SN74AUP2G17 ×2, SN74AUP2G14, SN74AUP1G74 ×2, SN74AUP2G08 ×3, 47 k / 33.2 k ON divider, TLV3012B ×2, TPS3831K33, BAT54S ×2, BAT54 ×2; replaces U151/U153/U154; 3V3 load in V7 | design |")
     pr("")
 
