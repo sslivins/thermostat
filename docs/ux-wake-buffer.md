@@ -1,4 +1,4 @@
-# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.16)
+# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.17)
 
 > **v1.3 (CR-3, issue #8): radar replaces the PIR.** The PIR is removed
 > entirely. Screen wake now comes from the A121 radar's **WAKE** output:
@@ -1202,6 +1202,75 @@ behaviour, under these rules:**
 **Apply at the next ux-direction edit:** §3.4 "No backlight cap in any
 state" becomes "On a store-supplied session the backlight is capped at
 275 cd/m² (silent). Elsewhere, no cap beyond night and degraded levels."
+
+### 6.7 H-VA-FAULT plan rev 11: three UX items (v1.17)
+
+Source: `docs/cr3-va-fault-plan.md` rev 11 on hw/cr3-radar @ 5d70c27
+(§0, §2.3 E7, §2.5, §2.6, §2.7 between-poll transients, §3.4 rows
+J–S/A–M, §3.5, §4 FW-OC-REPORT, §6, §8 P-OC4/P-OC8/P-OC10/P-OC12); #8
+7723388538. Text only; calculated.
+
+**UX decision: APPROVED with conditions.** None of them blocks the plan.
+The rev 10b nit is applied (`supply_path`, `min_off_stuck`, with the
+dark > 10 min repair).
+
+**Item 1, retry timing and the 70 s / 120 s split.** Healthy retries are
+now about 31–93 s nominal, with no production limit on the TPL5111. That
+is past the 29–64 s I accepted in §6.5. It's still acceptable: it only
+follows a trip, the soak requires 0 nuisance trips, and control, HA and
+presence keep running. But a healthy retry at 70–93 s would trip a
+"retry delayed" message, so the split needs these conditions:
+1. **No "delayed" wording at 70 s.** Below the fault threshold, report
+   only a neutral diagnostic, e.g. attribute `retry_wait_s` (elapsed
+   seconds). There's no notification, no device text and no repair,
+   because a healthy retry can reach 93 s.
+2. **"Retry timer fault" (repair) at 120 s: accepted**, provided P-OC4
+   shows the healthy maximum ≤ 100 s on every board and temperature.
+   If it doesn't, the threshold becomes the measured max × 1.2, and the
+   new value comes back to UX if it exceeds 150 s.
+3. The **dark > 10 min repair** and relight-retrip rule e (≥ 29 s) are
+   unchanged.
+
+**Item 2, short-gap WIN exception (< 0.5 ms glitch → W 0–347 ms):
+accepted.** A sub-millisecond glitch isn't a firmware enable, and the
+scored margin is ≥ +75.5 mVA. A 0.5 ms dip is far below what the eye
+sees. Conditions:
+1. **Include the glitches in the nuisance soak.** P-OC3/P-OC10 include
+   0.2 and 0.5 ms BRANCH_ON′ glitches at maximum backlight and TX, with
+   0 trips required.
+2. **No garbage frame.** A glitch that firmware may never see must
+   still not leave the panel or the touch controller corrupted. Either
+   show on the bench that they ride through ≤ 0.5 ms, or firmware checks
+   the panel/touch state after every WIN rise or U117 clear, and redraws
+   or re-inits with the backlight off. Add to P-OC10, with a camera on
+   the panel.
+3. **The radar re-enable after a glitch is off by rule**, like a shed. It
+   doesn't count toward RADAR_FAULT.
+
+**Item 3, luminance at P_CAP 1.28 W, and which limit governs where.**
+The lead's brief quotes a "265" store cap. My ruling on #9 (§6.6) is
+**275 cd/m²**, pre-accepted down to 250.
+
+| Supply state | Governing limit | Peak lit white (minimum panel) |
+|---|---|---|
+| **Store-supplied session** (power stealing, store ≥ V_RES) | **Store cap 275** (§6.6). The boost covers P_CAP (§3.5 b), so P_CAP doesn't bind | 275 |
+| **Line only** (store below V_RES, or no store) | Degraded ceiling **40** (DU1/DU8) when that applies. Otherwise P_CAP: **257** rest awake / **166** rest max | 40 in practice; 166–257 as a transient |
+| **During WIN** (≤ 1.006 s after an enable) | Ceiling **209 / 117**, but the backlight is dark through WIN in normal sequencing (BL_HOLD and the 1.3 s confirmation). The DU8 relight at 40 fits under it | Not visible |
+| **C wire** | No store cap. **Electronics must state whether P_CAP binds here** | See condition 3a |
+
+Conditions:
+- a. **C wire.** If P_CAP 1.28 W also limits a C-wire unit's display
+  branch, a C-wire unit would peak at 166–257 cd/m², below my 250
+  pre-accept at rest max. Electronics states which it is. If P_CAP binds
+  on C-wire, it comes back to UX before apply.
+- b. The line-only 166 at rest max is accepted, because line-only active
+  use only happens in the transient between a store-supplied session and
+  the degraded label. The 300 / 275 figures are store-assisted, as before.
+- c. The WIN 209 / 117 values are not user-visible, provided BL_HOLD
+  keeps the backlight dark through WIN (P-OC11). Nothing more is
+  required.
+- d. No new UI. The 275 cap stays silent, and every change between these
+  limits ramps over ≥ 1 s (§6.6).
 
 ---
 
