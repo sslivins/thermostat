@@ -1,0 +1,3 @@
+# Sourcing snapshot used by tools/lib_catalog.py for catalog.csv.
+# jlc_fetch.py on builder.mi, 2026-12-14 19:17 PT (2026-12-15T03:17:33Z).
+jlc_evidence: ../../bom/evidence/jlc-2026-12-14a.json

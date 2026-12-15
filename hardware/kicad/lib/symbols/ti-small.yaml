@@ -1,0 +1,294 @@
+# Batch 2a-1: small TI logic, supervisors, comparators, regulators and
+# references in SOT-23 / SC-70 / VSSOP packages (frozen blocks, v0.8m-r3
+# + CR-3).  Pin tables: the datasheet "Pin Configuration and Functions"
+# section of the document in DS_Rev (lib/datasheets.yaml has the URL and
+# SHA-256).  Ratings: only values printed on the datasheet's page 1.
+# LCSC = the maker-matched (Texas Instruments) row of
+# hardware/bom/evidence/jlc-2026-12-14a.json; JLC_Class from its
+# componentLibraryType (expand -> extended).
+# Hand_Class: H1 leaded, pitch >= 0.95 mm (iron); H2 leaded, pitch
+# <= 0.65 mm; H3 leadless / thermal pad (hot air or reflow only).
+- &dbv5
+  name: SN74LVC1G08DBVR
+  template: ic
+  ref: U
+  value: SN74LVC1G08
+  footprint: thermostat:TI_DBV0005A
+  description: single 2-input AND gate, SOT-23-5
+  fields: &f
+    Manufacturer: Texas Instruments
+    MPN: SN74LVC1G08DBVR
+    Datasheet: https://www.ti.com/lit/ds/symlink/sn74lvc1g08.pdf
+    DS_Rev: "SCES217AA, accessed 2026-12-14 PT"
+    LCSC: C7666
+    JLC_Class: extended
+    Height_mm: "1.45"
+    Side: top
+    Mount: SMT
+    Ratings: "inputs accept 5.5 V; ICC 10 uA max"
+    Alternates: none
+    Hand_Class: H1
+    State: library-2a
+  pins:
+    - [1, A, input, L]
+    - [2, B, input, L]
+    - [3, GND, power_in, L]
+    - [5, VCC, power_in, R]
+    - [4, Y, output, R]
+- name: SN74LVC1G32DBVR
+  template: ic
+  ref: U
+  value: SN74LVC1G32
+  footprint: thermostat:TI_DBV0005A
+  description: single 2-input OR gate, SOT-23-5
+  fields: {<<: *f, MPN: SN74LVC1G32DBVR, Datasheet: "https://www.ti.com/lit/ds/symlink/sn74lvc1g32.pdf",
+           DS_Rev: "SCES219W, accessed 2026-12-14 PT", LCSC: C10096}
+  pins:
+    - [1, A, input, L]
+    - [2, B, input, L]
+    - [3, GND, power_in, L]
+    - [5, VCC, power_in, R]
+    - [4, Y, output, R]
+- name: SN74LVC1G11DBVR
+  template: ic
+  ref: U
+  value: SN74LVC1G11
+  footprint: thermostat:TI_DBV0006A
+  description: single 3-input AND gate, SOT-23-6
+  fields: {<<: *f, MPN: SN74LVC1G11DBVR, Datasheet: "https://www.ti.com/lit/ds/symlink/sn74lvc1g11.pdf",
+           DS_Rev: "SCES487J, accessed 2026-12-14 PT", LCSC: C22046}
+  pins:
+    - [1, A, input, L]
+    - [3, B, input, L]
+    - [6, C, input, L]
+    - [2, GND, power_in, L]
+    - [5, VCC, power_in, R]
+    - [4, Y, output, R]
+- name: SN74LVC1G17DBVR
+  template: ic
+  ref: U
+  value: SN74LVC1G17
+  footprint: thermostat:TI_DBV0005A
+  description: single Schmitt-trigger buffer, SOT-23-5
+  fields: {<<: *f, MPN: SN74LVC1G17DBVR, Datasheet: "https://www.ti.com/lit/ds/symlink/sn74lvc1g17.pdf",
+           DS_Rev: "SCES351Y, accessed 2026-12-14 PT", LCSC: C7836}
+  pins:
+    - [2, A, input, L]
+    - [3, GND, power_in, L]
+    - [1, NC, no_connect, L]
+    - [5, VCC, power_in, R]
+    - [4, Y, output, R]
+- name: SN74LVC1G04DBVR
+  template: ic
+  ref: U
+  value: SN74LVC1G04
+  footprint: thermostat:TI_DBV0005A
+  description: single inverter, SOT-23-5
+  fields: {<<: *f, MPN: SN74LVC1G04DBVR, Datasheet: "https://www.ti.com/lit/ds/symlink/sn74lvc1g04.pdf",
+           DS_Rev: "SCES214AF, accessed 2026-12-14 PT", LCSC: C7827}
+  pins:
+    - [2, A, input, L]
+    - [3, GND, power_in, L]
+    - [1, NC, no_connect, L]
+    - [5, VCC, power_in, R]
+    - [4, Y, output, R]
+- name: SN74LVC1G07DBVR
+  template: ic
+  ref: U
+  value: SN74LVC1G07
+  footprint: thermostat:TI_DBV0005A
+  description: single open-drain buffer, SOT-23-5
+  fields: {<<: *f, MPN: SN74LVC1G07DBVR, Datasheet: "https://www.ti.com/lit/ds/symlink/sn74lvc1g07.pdf",
+           DS_Rev: "SCES296AG, accessed 2026-12-14 PT", LCSC: C7829,
+           Ratings: "open-drain output, 5.5 V; ICC 10 uA max"}
+  pins:
+    - [2, A, input, L]
+    - [3, GND, power_in, L]
+    - [1, NC, no_connect, L]
+    - [5, VCC, power_in, R]
+    - [4, Y, open_collector, R]
+- name: SN74LVC1G126DBVR
+  template: ic
+  ref: U
+  value: SN74LVC1G126
+  footprint: thermostat:TI_DBV0005A
+  description: single 3-state buffer, active-high OE, SOT-23-5
+  fields: {<<: *f, MPN: SN74LVC1G126DBVR, Datasheet: "https://www.ti.com/lit/ds/symlink/sn74lvc1g126.pdf",
+           DS_Rev: "SCES224S, accessed 2026-12-14 PT", LCSC: C7834}
+  pins:
+    - [2, A, input, L]
+    - [1, OE, input, L]
+    - [3, GND, power_in, L]
+    - [5, VCC, power_in, R]
+    - [4, Y, tri_state, R]
+- name: SN74LVC1G123DCUR
+  template: ic
+  ref: U
+  value: SN74LVC1G123
+  footprint: thermostat:TI_DCU0008A
+  description: retriggerable monostable multivibrator with clear (A active low), VSSOP-8 0.5 mm
+  fields: {<<: *f, MPN: SN74LVC1G123DCUR, Datasheet: "https://www.ti.com/lit/ds/symlink/sn74lvc1g123.pdf",
+           DS_Rev: "SCES586E, accessed 2026-12-14 PT", LCSC: C352969, Height_mm: "0.90", Hand_Class: H2}
+  pins:
+    - [1, A, input, L]
+    - [2, B, input, L]
+    - [3, "~{CLR}", input, L]
+    - [4, GND, power_in, L]
+    - [8, VCC, power_in, R]
+    - [5, Q, output, R]
+    - [6, Cext, passive, R]
+    - [7, Rext/Cext, passive, R]
+- name: SN74LVC1G74DCUR
+  template: ic
+  ref: U
+  value: SN74LVC1G74
+  footprint: thermostat:TI_DCU0008A
+  description: single D flip-flop with preset and clear, VSSOP-8 0.5 mm
+  fields: {<<: *f, MPN: SN74LVC1G74DCUR, Datasheet: "https://www.ti.com/lit/ds/symlink/sn74lvc1g74.pdf",
+           DS_Rev: "SCES794G, accessed 2026-12-14 PT", LCSC: C70285, Height_mm: "0.90", Hand_Class: H2}
+  pins:
+    - [1, CLK, input, L]
+    - [2, D, input, L]
+    - [7, "~{PRE}", input, L]
+    - [6, "~{CLR}", input, L]
+    - [4, GND, power_in, L]
+    - [8, VCC, power_in, R]
+    - [5, Q, output, R]
+    - [3, "~{Q}", output, R]
+- name: SN74LVC1T45DBVR
+  template: ic
+  ref: U
+  value: SN74LVC1T45
+  footprint: thermostat:TI_DBV0006A
+  description: single-bit dual-supply translating transceiver, SOT-23-6
+  fields: {<<: *f, MPN: SN74LVC1T45DBVR, Datasheet: "https://www.ti.com/lit/ds/symlink/sn74lvc1t45.pdf",
+           DS_Rev: "SCES515N, accessed 2026-12-14 PT", LCSC: C7843,
+           Ratings: "VCCA, VCCB 1.65-5.5 V; +/-24 mA at 3.3 V"}
+  pins:
+    - [1, VCCA, power_in, L]
+    - [3, A, bidirectional, L]
+    - [5, DIR, input, L]
+    - [2, GND, power_in, L]
+    - [6, VCCB, power_in, R]
+    - [4, B, bidirectional, R]
+- name: TLV7011DCKR
+  template: ic
+  ref: U
+  value: TLV7011
+  footprint: thermostat:TI_DCK0005A
+  description: micropower push-pull comparator, SC70-5
+  fields: {<<: *f, MPN: TLV7011DCKR, Datasheet: "https://www.ti.com/lit/ds/symlink/tlv7011.pdf",
+           DS_Rev: "SLVSDM5F, accessed 2026-12-14 PT", LCSC: C193688, Height_mm: "1.10", Hand_Class: H2,
+           Ratings: "VCC 1.6-6.5 V; IQ 5 uA; rail-to-rail input"}
+  pins:
+    - [3, IN+, input, L]
+    - [4, IN-, input, L]
+    - [2, VEE, power_in, L]
+    - [5, VCC, power_in, R]
+    - [1, OUT, output, R]
+- name: TLV3012AIDBVR
+  template: ic
+  ref: U
+  value: TLV3012
+  footprint: thermostat:TI_DBV0006A
+  description: nanopower comparator with 1.242 V reference, SOT-23-6
+  fields: {<<: *f, MPN: TLV3012AIDBVR, Datasheet: "https://www.ti.com/lit/ds/symlink/tlv3012.pdf",
+           DS_Rev: "SBOS300C, accessed 2026-12-14 PT", LCSC: C62505,
+           Ratings: "V+ 1.8-5.5 V; REF 1.242 V, 1 % initial"}
+  pins:
+    - [3, IN+, input, L]
+    - [4, IN-, input, L]
+    - [2, V-, power_in, L]
+    - [6, V+, power_in, R]
+    - [1, OUT, output, R]
+    - [5, REF, power_out, R]
+- name: TPS3840PL30DBVR
+  template: ic
+  ref: U
+  value: TPS3840PL30
+  footprint: thermostat:TI_DBV0005A
+  description: nano-IQ voltage supervisor, VIT- 3.0 V, push-pull active-low, MR and CT, SOT-23-5
+  fields: {<<: *f, MPN: TPS3840PL30DBVR, Datasheet: "https://www.ti.com/lit/ds/symlink/tps3840.pdf",
+           DS_Rev: "SNVSB03E, accessed 2026-12-14 PT", LCSC: C2066767,
+           Ratings: "VIT- 3.0 V (PL30 suffix); push-pull active-low"}
+  pins:
+    - [2, VDD, power_in, L]
+    - [4, MR, input, L]
+    - [5, CT, passive, L]
+    - [3, GND, power_in, L]
+    - [1, "~{RESET}", output, R]
+- name: TPS3808G01DBVR
+  template: ic
+  ref: U
+  value: TPS3808G01
+  footprint: thermostat:TI_DBV0006A
+  description: adjustable voltage supervisor, open-drain, SOT-23-6
+  fields: {<<: *f, MPN: TPS3808G01DBVR, Datasheet: "https://www.ti.com/lit/ds/symlink/tps3808.pdf",
+           DS_Rev: "SBVS050N, accessed 2026-12-14 PT", LCSC: C19653,
+           Ratings: "adjustable SENSE down to 0.4 V; 0.5 % typ threshold; open-drain"}
+  pins:
+    - [6, VDD, power_in, L]
+    - [5, SENSE, input, L]
+    - [3, "~{MR}", input, L]
+    - [4, CT, passive, L]
+    - [2, GND, power_in, L]
+    - [1, "~{RESET}", open_collector, R]
+- name: TLV75518PDBVR
+  template: ic
+  ref: U
+  value: TLV75518P
+  footprint: thermostat:TI_DBV0005A
+  description: 500 mA LDO, 1.8 V, active discharge, SOT-23-5
+  fields: {<<: *f, MPN: TLV75518PDBVR, Datasheet: "https://www.ti.com/lit/ds/symlink/tlv755p.pdf",
+           DS_Rev: "SBVS320D, accessed 2026-12-14 PT", LCSC: C2877863,
+           Ratings: "VIN 1.45-5.5 V; 1.8 V; 1 % max at 85 C; foldback limit"}
+  pins:
+    - [1, IN, power_in, L]
+    - [3, EN, input, L]
+    - [2, GND, power_in, L]
+    - [5, OUT, power_out, R]
+    - [4, NC, no_connect, R]
+- name: TPS22918DBVR
+  template: ic
+  ref: U
+  value: TPS22918
+  footprint: thermostat:TI_DBV0006A
+  description: load switch with adjustable rise time and quick output discharge, SOT-23-6
+  fields: {<<: *f, MPN: TPS22918DBVR, Datasheet: "https://www.ti.com/lit/ds/symlink/tps22918.pdf",
+           DS_Rev: "SLVSD76C, accessed 2026-12-14 PT", LCSC: C131941,
+           Ratings: "VIN 1-5.5 V; 2 A; 52 mOhm"}
+  pins:
+    - [1, VIN, power_in, L]
+    - [3, ON, input, L]
+    - [4, CT, passive, L]
+    - [2, GND, power_in, L]
+    - [6, VOUT, power_out, R]
+    - [5, QOD, passive, R]
+- name: REF3125AIDBZR
+  template: ic
+  ref: U
+  value: REF3125
+  footprint: thermostat:TI_DBZ0003A
+  description: 2.5 V series voltage reference, SOT-23-3
+  fields: {<<: *f, MPN: REF3125AIDBZR, Datasheet: "https://www.ti.com/lit/ds/symlink/ref31.pdf",
+           DS_Rev: "SBVS046E, accessed 2026-12-14 PT", LCSC: C33297, Height_mm: "1.12",
+           Ratings: "2.5 V; 0.2 % max; +/-10 mA"}
+  pins:
+    - [1, IN, power_in, L]
+    - [3, GND, power_in, L]
+    - [2, OUT, power_out, R]
+- name: TPS61169DCKR
+  template: ic
+  ref: U
+  value: TPS61169
+  footprint: thermostat:TI_DCK0005A
+  description: boost WLED driver, 40 V switch, SC70-5
+  fields: {<<: *f, MPN: TPS61169DCKR, Datasheet: "https://www.ti.com/lit/ds/symlink/tps61169.pdf",
+           DS_Rev: "SNVSA40B, accessed 2026-12-14 PT", LCSC: C71045, Height_mm: "1.10", Hand_Class: H2,
+           Ratings: "VIN 2.7-5.5 V; 40 V 1.8 A switch; 1.2 A min current limit"}
+  pins:
+    - [5, VIN, power_in, L]
+    - [4, CTRL, input, L]
+    - [2, GND, power_in, L]
+    - [1, SW, passive, R]
+    - [3, FB, input, R]

@@ -1,0 +1,313 @@
+# Product library provenance (plan §5; lib_check PROVENANCE, PIN_TABLE,
+# LANDPATTERN).  Footprints with generator: fpgen are generated from the
+# land_pattern record below (tools/fpgen.py); lib_check LANDPATTERN
+# re-expands each record and compares it with the committed .kicad_mod.
+# A land_pattern record is a transcription of the maker's recommended
+# land pattern: drawing number + revision (as printed on the drawing),
+# the document id in datasheets.yaml and the PDF page.  Dimensions are
+# the drawing's reference values (mm), KiCad orientation (y down), pin 1
+# top left.  envelope = package outline [x, y] used for the fab outline
+# and the courtyard (pads ∪ envelope + 0.25 mm); source: the datasheet's
+# Device/Package Information table unless noted.
+# Reviewer check: compare each record with the cited page.
+schema: 1
+symbols:
+  # pin names/types transcribed from each datasheet's "Pin Configuration
+  # and Functions" section (document in the symbol's DS_Rev field)
+  SN74LVC1G08DBVR: &ti {source: "symgen, pins from datasheet pin table", licence: project, checked_by: "hw-electronics 2026-12-14 PT; PADMAP vs its footprint"}
+  SN74LVC1G32DBVR: *ti
+  SN74LVC1G11DBVR: *ti
+  SN74LVC1G17DBVR: *ti
+  SN74LVC1G04DBVR: *ti
+  SN74LVC1G07DBVR: *ti
+  SN74LVC1G126DBVR: *ti
+  SN74LVC1G123DCUR: *ti
+  SN74LVC1G74DCUR: *ti
+  SN74LVC1T45DBVR: *ti
+  TLV7011DCKR: *ti
+  TLV3012AIDBVR: *ti
+  TPS3840PL30DBVR: *ti
+  TLV75518PDBVR: *ti
+  TPS61169DCKR: *ti
+  # critical (power / reset / reference paths): lib_check PIN_TABLE
+  REF3125AIDBZR:
+    {<<: *ti, critical: true, pin_table: [[1, IN, power_in], [2, OUT, power_out], [3, GND, power_in]]}
+  TPS3808G01DBVR:
+    <<: *ti
+    critical: true
+    pin_table: [[1, "~{RESET}", open_collector], [2, GND, power_in], [3, "~{MR}", input],
+                [4, CT, passive], [5, SENSE, input], [6, VDD, power_in]]
+  TPS22918DBVR:
+    <<: *ti
+    critical: true
+    pin_table: [[1, VIN, power_in], [2, GND, power_in], [3, ON, input],
+                [4, CT, passive], [5, QOD, passive], [6, VOUT, power_out]]
+footprints:
+  TI_DBV0005A:
+    source: "fpgen from TI land pattern DBV0005A (SOT-23-5)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT from the rendered page"
+    generator: fpgen
+    descr: "TI DBV0005A SOT-23-5, 1.45 mm max height"
+    envelope: [1.60, 2.90]
+    land_pattern:
+      drawing: "4214839"
+      rev: "K (08/2024)"
+      document: sn74lvc1g08
+      page: 38
+      pads:
+        - {grid: dual, n: 6, pitch: 0.95, span: 2.6, size: [1.1, 0.6], pins: [1, 2, 3, 4, null, 5]}
+  TI_DBV0006A:
+    source: "fpgen from TI land pattern DBV0006A (SOT-23-6)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT"
+    generator: fpgen
+    descr: "TI DBV0006A SOT-23-6, 1.45 mm max height"
+    envelope: [1.60, 2.90]
+    land_pattern:
+      drawing: "4214840"
+      rev: "G (08/2024)"
+      document: sn74lvc1g11
+      page: 35
+      pads:
+        - {grid: dual, n: 6, pitch: 0.95, span: 2.6, size: [1.1, 0.6]}
+  TI_DBZ0003A:
+    source: "fpgen from TI land pattern DBZ0003A (SOT-23-3)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT"
+    generator: fpgen
+    descr: "TI DBZ0003A SOT-23-3, 1.12 mm max height"
+    envelope: [2.37, 2.92]
+    envelope_note: "REF31xx Device Information package size 2.92 x 2.37 mm (includes leads)"
+    land_pattern:
+      drawing: "4214838"
+      rev: "F (08/2024)"
+      document: ref31
+      page: 29
+      pads:
+        - {num: 1, at: [-1.05, -0.95], size: [1.3, 0.6]}
+        - {num: 2, at: [-1.05, 0.95], size: [1.3, 0.6]}
+        - {num: 3, at: [1.05, 0], size: [1.3, 0.6]}
+  TI_DCK0005A:
+    source: "fpgen from TI land pattern DCK0005A (SC70-5)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT"
+    generator: fpgen
+    descr: "TI DCK0005A SC70-5, 1.1 mm max height"
+    envelope: [1.25, 2.00]
+    land_pattern:
+      drawing: "4214834"
+      rev: "G (11/2024)"
+      document: tlv7011
+      page: 35
+      pads:
+        - {grid: dual, n: 6, pitch: 0.65, span: 2.2, size: [0.95, 0.4], pins: [1, 2, 3, 4, null, 5]}
+  TI_DCU0008A:
+    source: "fpgen from TI land pattern DCU0008A (VSSOP-8, 0.5 mm)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT"
+    generator: fpgen
+    descr: "TI DCU0008A VSSOP-8 0.5 mm pitch, 0.9 mm max height"
+    envelope: [2.00, 2.30]
+    land_pattern:
+      drawing: "4225266"
+      rev: "A (09/2014)"
+      document: sn74lvc1g123
+      page: 27
+      pads:
+        - {grid: dual, n: 8, pitch: 0.5, span: 3.1, size: [0.85, 0.3]}
+  TI_PW0014A:
+    source: "fpgen from TI land pattern PW0014A (TSSOP-14)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT"
+    generator: fpgen
+    descr: "TI PW0014A TSSOP-14, 1.2 mm max height"
+    envelope: [4.40, 5.00]
+    land_pattern:
+      drawing: "4220202"
+      rev: "B (12/2023)"
+      document: opa4388
+      page: 42
+      pads:
+        - {grid: dual, n: 14, pitch: 0.65, span: 5.8, size: [1.5, 0.45]}
+  TI_PW0016A:
+    source: "fpgen from TI land pattern PW0016A (TSSOP-16)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT"
+    generator: fpgen
+    descr: "TI PW0016A TSSOP-16, 1.2 mm max height"
+    envelope: [4.40, 5.10]
+    envelope_note: "length 5.10 conservative (SCLS116H lists 6.60 x 5.10 incl. leads); width 4.40 PW family body"
+    land_pattern:
+      drawing: "4220204"
+      rev: "B (12/2023)"
+      document: sn74hc165
+      page: 27
+      pads:
+        - {grid: dual, n: 16, pitch: 0.65, span: 5.8, size: [1.5, 0.45]}
+  TI_PW0024A:
+    source: "fpgen from TI land pattern PW0024A (TSSOP-24)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT"
+    generator: fpgen
+    descr: "TI PW0024A TSSOP-24, 1.2 mm max height"
+    envelope: [4.40, 7.80]
+    land_pattern:
+      drawing: "4220208"
+      rev: "A (02/2017)"
+      document: tca6416a
+      page: 39
+      pads:
+        - {grid: dual, n: 24, pitch: 0.65, span: 5.8, size: [1.5, 0.45]}
+  TI_DBT0038A:
+    source: "fpgen from TI land pattern DBT0038A (TSSOP-38, 0.5 mm)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT"
+    generator: fpgen
+    descr: "TI DBT0038A TSSOP-38 0.5 mm pitch, 1.2 mm max height"
+    envelope: [4.40, 9.70]
+    land_pattern:
+      drawing: "4220221"
+      rev: "A (05/2020)"
+      document: ads7953
+      page: 85
+      pads:
+        - {grid: dual, n: 38, pitch: 0.5, span: 5.8, size: [1.5, 0.3]}
+  TI_DGK0008A:
+    source: "fpgen from TI land pattern DGK0008A (VSSOP-8)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT"
+    generator: fpgen
+    descr: "TI DGK0008A VSSOP-8 0.65 mm pitch, 1.1 mm max height"
+    envelope: [3.00, 3.00]
+    land_pattern:
+      drawing: "4214862"
+      rev: "A (04/2023)"
+      document: tca9803
+      page: 36
+      pads:
+        - {grid: dual, n: 8, pitch: 0.65, span: 4.4, size: [1.4, 0.45]}
+  TI_DRC0010J:
+    source: "fpgen from TI land pattern DRC0010J (VSON-10 3x3, exposed pad with four tabs)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT (tab offsets read at 220 dpi: centres ±0.25, 0.25 x 0.5 mm, total EP height 3.4)"
+    generator: fpgen
+    descr: "TI DRC0010J VSON-10 3x3 mm, 1 mm max height"
+    envelope: [3.00, 3.00]
+    land_pattern:
+      drawing: "4218878"
+      rev: "B (07/2018)"
+      document: tps3430
+      page: 35
+      pads:
+        - {grid: dual, n: 10, pitch: 0.5, span: 2.8, size: [0.6, 0.24]}
+        - {num: 11, at: [0, 0], size: [1.65, 2.4]}
+        - {num: 11, at: [-0.25, -1.45], size: [0.25, 0.5]}
+        - {num: 11, at: [0.25, -1.45], size: [0.25, 0.5]}
+        - {num: 11, at: [-0.25, 1.45], size: [0.25, 0.5]}
+        - {num: 11, at: [0.25, 1.45], size: [0.25, 0.5]}
+    notes: "EP paste windowing per the TI stencil drawing is set in phase 2 (layout); vias per the drawing are a layout item"
+  TI_DSE0006A:
+    source: "fpgen from TI land pattern DSE0006A (WSON-6 1.5x1.5)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT (pad 1 0.8 mm, outer edge aligned with pads 2-3, read at 200 dpi)"
+    generator: fpgen
+    descr: "TI DSE0006A WSON-6 1.5 x 1.5 mm, 0.8 mm max height"
+    envelope: [1.50, 1.50]
+    land_pattern:
+      drawing: "4220552"
+      rev: "B (01/2024)"
+      document: tps3890
+      page: 25
+      pads:
+        - {num: 1, at: [-0.55, -0.5], size: [0.8, 0.25]}
+        - {num: 2, at: [-0.6, 0], size: [0.7, 0.25]}
+        - {num: 3, at: [-0.6, 0.5], size: [0.7, 0.25]}
+        - {num: 4, at: [0.6, 0.5], size: [0.7, 0.25]}
+        - {num: 5, at: [0.6, 0], size: [0.7, 0.25]}
+        - {num: 6, at: [0.6, -0.5], size: [0.7, 0.25]}
+    notes: "drawing: pads 1-3 solder-mask defined, 4-6 non-solder-mask defined; sizes are the exposed metal; mask expansion is set in phase 2"
+  TI_DSS0012B:
+    source: "fpgen from TI land pattern DSS0012B (WSON-12 2x3)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT"
+    generator: fpgen
+    descr: "TI DSS0012B WSON-12 2 x 3 mm, 0.8 mm max height"
+    envelope: [2.00, 3.00]
+    land_pattern:
+      drawing: "4218908"
+      rev: "A (01/2017)"
+      document: tps61094
+      page: 39
+      pads:
+        - {grid: dual, n: 12, pitch: 0.5, span: 1.9, size: [0.5, 0.25]}
+        - {num: 13, at: [0, 0], size: [1.0, 2.65]}
+  TI_DDA0008B:
+    source: "fpgen from TI land pattern DDA0008B (SO-8 PowerPAD)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT"
+    generator: fpgen
+    descr: "TI DDA0008B HSOIC-8 PowerPAD, 1.7 mm max height"
+    envelope: [3.90, 4.89]
+    land_pattern:
+      drawing: "4214849"
+      rev: "B (09/2025)"
+      document: lmr38020
+      page: 38
+      pads:
+        - {grid: dual, n: 8, pitch: 1.27, span: 5.4, size: [1.55, 0.6]}
+        - {num: 9, at: [0, 0], size: [2.71, 3.4]}
+    notes: "pad 9 = the drawing's solder-mask opening 2.71 x 3.4; the 2.95 x 4.9 metal (note 9) is a copper zone in phase 2"
+  TI_DNP0006A:
+    source: "fpgen from TI land pattern DNP0006A (USON-6 2x2)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT"
+    generator: fpgen
+    descr: "TI DNP0006A USON-6 2 x 2 mm, 0.65 mm max height"
+    envelope: [2.00, 2.00]
+    land_pattern:
+      drawing: "4221434"
+      rev: "C (01/2018)"
+      document: opt3001
+      page: 42
+      pads:
+        - {grid: dual, n: 6, pitch: 0.65, span: 1.9, size: [0.5, 0.25]}
+        - {num: 7, at: [0, 0], size: [0.65, 1.35]}
+    notes: "drawing pads are obround; drawn as rounded rectangles of the same extent"
+  TI_DWZ0008A:
+    source: "fpgen from TI land pattern DWZ0008A (SOIC-8 wide body, 9.1 mm clearance/creepage)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT"
+    generator: fpgen
+    descr: "TI DWZ0008A SOIC-8 wide, 2.8 mm max height"
+    envelope: [7.50, 5.85]
+    land_pattern:
+      drawing: "4226306"
+      rev: "A (09/2020)"
+      document: tpsi3050
+      page: 40
+      pads:
+        - {grid: dual, n: 8, pitch: 1.27, span: 10.9, size: [1.8, 0.6]}
+  TI_DNH0008A:
+    source: "fpgen from TI land pattern DNH0008A (VSONP-8 3.3x3.3, CSD19538Q3A)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT (pad 9 x from -0.56 to +1.215; fingers 5-8 0.635 x 0.3 beyond pad 9)"
+    generator: fpgen
+    descr: "TI DNH0008A VSONP-8 3.3 x 3.3 mm, 0.9 mm max height"
+    envelope: [3.30, 3.30]
+    land_pattern:
+      drawing: "4222499"
+      rev: "C (02/2025)"
+      document: csd19538q3a
+      page: 11
+      pads:
+        - {num: 1, at: [-1.55, -0.975], size: [0.6, 0.3]}
+        - {num: 2, at: [-1.55, -0.325], size: [0.6, 0.3]}
+        - {num: 3, at: [-1.55, 0.325], size: [0.6, 0.3]}
+        - {num: 4, at: [-1.55, 0.975], size: [0.6, 0.3]}
+        - {num: 5, at: [1.5325, 0.975], size: [0.635, 0.3]}
+        - {num: 6, at: [1.5325, 0.325], size: [0.635, 0.3]}
+        - {num: 7, at: [1.5325, -0.325], size: [0.635, 0.3]}
+        - {num: 8, at: [1.5325, -0.975], size: [0.635, 0.3]}
+        - {num: 9, at: [0.3275, 0], size: [1.775, 2.45]}
+    notes: "solder-mask defined per the drawing; fingers 5-8 abut pad 9 (all drain)"

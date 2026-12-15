@@ -1,0 +1,39 @@
+# Datasheets used by the product library (plan §5).  PDFs are not
+# committed: each entry records the maker URL, the document number and
+# revision printed in the PDF, and the SHA-256 of the file fetched on
+# builder.mi on 2026-12-14 (Pacific).  Footprint land_pattern records
+# and symbol pin tables cite these ids.
+schema: 1
+fetched: "2026-12-14 PT (builder.mi, curl)"
+docs:
+  sn74lvc1g08: {url: "https://www.ti.com/lit/ds/symlink/sn74lvc1g08.pdf", doc: "SCES217AA (Aug 2026)", sha256: 627e4419b28215e00ddec21405c2cf1b0193d870ccae0f8768475da620bc1cf4}
+  sn74lvc1g11: {url: "https://www.ti.com/lit/ds/symlink/sn74lvc1g11.pdf", doc: "SCES487J (Nov 2026)", sha256: 05464c6cc1df6867150f87b4ce274f41f34e1f7135fc81174f5b9cef70e3d561}
+  sn74lvc1g17: {url: "https://www.ti.com/lit/ds/symlink/sn74lvc1g17.pdf", doc: "SCES351Y (Oct 2025)", sha256: 008258178704e94bd61b81ca2bf082cc16c0ba765e1afaab6a1019812e1b27b9}
+  sn74lvc1g04: {url: "https://www.ti.com/lit/ds/symlink/sn74lvc1g04.pdf", doc: "SCES214AF (Oct 2025)", sha256: 0b191e6446a4f9f6ccf64643836b2c9eb4846920ce3b08ea4b8dedc758bfb0b0}
+  sn74lvc1g07: {url: "https://www.ti.com/lit/ds/symlink/sn74lvc1g07.pdf", doc: "SCES296AG (Oct 2025)", sha256: 771bc49a138ebfe0adbb87aeffbfab1112cb74a742da38323331dd085cdbc4b1}
+  sn74lvc1g32: {url: "https://www.ti.com/lit/ds/symlink/sn74lvc1g32.pdf", doc: "SCES219W (Aug 2026)", sha256: 58f445df950a01435493e62963d07d8d80813180c6da5b8ca5c853df364ebf93}
+  sn74lvc1g126: {url: "https://www.ti.com/lit/ds/symlink/sn74lvc1g126.pdf", doc: "SCES224S (Aug 2026)", sha256: c73611ec7322b956154ca042b1b96c362d2c3a9e79aeae1e545467071289cadf}
+  sn74lvc1g123: {url: "https://www.ti.com/lit/ds/symlink/sn74lvc1g123.pdf", doc: "SCES586E (Mar 2024)", sha256: 7248ef0ff62af4d2da172bb2900f0f1f136a6ae90109a6485228e01269fa1c1d}
+  sn74lvc1g74: {url: "https://www.ti.com/lit/ds/symlink/sn74lvc1g74.pdf", doc: "SCES794G (Sep 2021)", sha256: e46a5a867fec742290000dca5ed3b291535f3c4418ef2ae267acc4ab51b26d8a}
+  sn74lvc1t45: {url: "https://www.ti.com/lit/ds/symlink/sn74lvc1t45.pdf", doc: "SCES515N (Jun 2024)", sha256: e6fbd8400161399554fe905326e73236e74bb3af0b546ea1942deed14310536e}
+  ref31: {url: "https://www.ti.com/lit/ds/symlink/ref31.pdf", doc: "SBVS046E (Apr 2026)", sha256: 1fd81fb15648b7b69fb9cc14760b4949877fc63eff3632228815f40c79e164f9}
+  tlv7011: {url: "https://www.ti.com/lit/ds/symlink/tlv7011.pdf", doc: "SLVSDM5F (Mar 2020)", sha256: ec38e3bf6555ef6d090cd29619dd589d8cf208408140f6fc786f8f7df7e71754}
+  tlv7034: {url: "https://www.ti.com/lit/ds/symlink/tlv7034.pdf", doc: "SLVSE13J (Nov 2024)", sha256: 1e1b1e0851c6a860ef17af45c32f1b893933ab0e0aca35354193b9fa57cd9d62}
+  tps3840: {url: "https://www.ti.com/lit/ds/symlink/tps3840.pdf", doc: "SNVSB03E (May 2026)", sha256: 8ceeccc575eb91f0f5315235f75647b70c08ba3d5fb5f34b71ddda910ede3508}
+  tlv755p: {url: "https://www.ti.com/lit/ds/symlink/tlv755p.pdf", doc: "SBVS320D (Sep 2024)", sha256: 45404def9a9117803716726ee36e84a4d53d93bc1e430b5c26859c97bc323438}
+  tps22918: {url: "https://www.ti.com/lit/ds/symlink/tps22918.pdf", doc: "SLVSD76C (Jul 2017)", sha256: 766d8364c068a616f89506ab8bc777162d8716edc8a6a5d939ebdf4ed2aeb046}
+  tlv3012: {url: "https://www.ti.com/lit/ds/symlink/tlv3012.pdf", doc: "SBOS300C (Apr 2023)", sha256: 02993c016420887ee4f1ab2fa640e7596c9c1324a73f4f72bee3b32adec38df3}
+  tps3808: {url: "https://www.ti.com/lit/ds/symlink/tps3808.pdf", doc: "SBVS050N (Aug 2026)", sha256: b25476cfb25be6ec75733b5a468123cc01a57996e4d75981cef11523876b0c83}
+  tps61169: {url: "https://www.ti.com/lit/ds/symlink/tps61169.pdf", doc: "SNVSA40B (Jun 2024)", sha256: 38fc70e3821b23c706048dfaf66bbbaf923313952b3625ae16e0b1babe64cbde}
+  opa4388: {url: "https://www.ti.com/lit/ds/symlink/opa4388.pdf", doc: "SBOS777D (Jul 2020)", sha256: 6e572bcf93ca0e497692d33fa7d0917fa291e7c902689067816553b40364a108}
+  sn74hc165: {url: "https://www.ti.com/lit/ds/symlink/sn74hc165.pdf", doc: "SCLS116H (Dec 2015)", sha256: 95af75773e2db79b497b682c0b30dd7a0b34b1af4917b21a9532fc84355c2229}
+  tca6416a: {url: "https://www.ti.com/lit/ds/symlink/tca6416a.pdf", doc: "SCPS194F (Jan 2023)", sha256: a7deab846f35a9f1377c260b3e517fbac90683416bab1aa28028b45e53fc292b}
+  ads7953: {url: "https://www.ti.com/lit/ds/symlink/ads7953.pdf", doc: "SLAS605C (Jul 2018)", sha256: e7922065e4d1691d2c1b9599273a07d1854331a47f7818d70fe830e9a8811d8b}
+  tca9803: {url: "https://www.ti.com/lit/ds/symlink/tca9803.pdf", doc: "SCPS267B (Feb 2020)", sha256: 5fbc80c79629c1a61248883735fb7302069de7fbb34cd19a4cb4bdf8c3a57708}
+  tps3430: {url: "https://www.ti.com/lit/ds/symlink/tps3430.pdf", doc: "SBVS366A (Oct 2021)", sha256: f9887a28788bac6ae6743e211ae50dddd809e3ff7bf0d6a3447c8d71f62c6b4d}
+  tps3890: {url: "https://www.ti.com/lit/ds/symlink/tps3890.pdf", doc: "SLVSD65A (May 2016; covers TPS389001)", sha256: ee79599730e7606ba9718d9820b411020e3dcd9ff7d44572f8ee63fead15b9d0}
+  tps61094: {url: "https://www.ti.com/lit/ds/symlink/tps61094.pdf", doc: "SLVSFH6C (Dec 2021)", sha256: a6f9aa662fe65a5f28d4a15ca35efe3e58fc3de25738ea9bdcba2aa10fd93b20}
+  lmr38020: {url: "https://www.ti.com/lit/ds/symlink/lmr38020.pdf", doc: "SNVSC40E (Sep 2023)", sha256: da2ed000a8525ec9794e943e4cda8e6e3433515b2be24d5ead1d4478916b1585}
+  opt3001: {url: "https://www.ti.com/lit/ds/symlink/opt3001.pdf", doc: "SBOS681C (Nov 2017)", sha256: f2ab3d4822cbd4e6b702b09c4c22144f6d0583931e0cfc168394de9ab942ca11}
+  tpsi3050: {url: "https://www.ti.com/lit/ds/symlink/tpsi3050.pdf", doc: "SLVSGO9C (Aug 2023)", sha256: b1f221f0b5bb596bfca766e4805ffb4e69809e5f19cee968f9b21fcc12fe8478}
+  csd19538q3a: {url: "https://www.ti.com/lit/ds/symlink/csd19538q3a.pdf", doc: "SLPS583B (Oct 2025)", sha256: 17deeae3d6d52e197e2301fa4bae0a848e9d42d76ba1f2e2cdc1fe5286425625}

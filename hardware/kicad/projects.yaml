@@ -6,7 +6,7 @@
 #            (edited in the GUI); FROZEN.md must exist and the YAML is gone.
 # The change generated -> frozen is one-way.
 schema: 1
-library: {dir: lib, status: absent}
+library: {dir: lib, status: generated}
 projects:
   main:
     dir: main
