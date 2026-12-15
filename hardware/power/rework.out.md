@@ -21,6 +21,8 @@ Rail terms: cap set point max 1.232 W; REST_MAX 0.855 W; 21 dBm burst rail 1.369
 
 Lowest bus in B10/BRX at 17.5 VAC (4.0 ohm, fuse 0): 16.20 V (P1(g) uses the fuse at its bound, section 4).
 
+**Scenario G is superseded (H-VA-FAULT plan rev 9 onwards).** G is the pre-CR-3 single fault with the display branch held at I_OS max indefinitely (no over-current trip). Since rev 9 the branch has the hardware averaged trip (U118 / U119 / U124) with a guaranteed minimum off-time (U152), so the 5.1 VA single-fault limit is shown by the trip / retry duty-cycle analysis (va_rev10.py section B, va_rev11.py / va_rev11a.py), not by this row. The **NO** above is the untripped reference, kept for traceability; it is not a contract result.
+
 ### 1b. AC return after a dropout (bulk recharge; branch off until firmware re-enables)
 
 Steady at the cap, source to 0 V for t_out, load REST_MAX after AC_FAIL. Window VA is the maximum over windows starting from 0.1 s before the dropout (includes the recharge), and separately from 1 s after the return.
@@ -243,4 +245,4 @@ Store S5 Eaton HV1840-2R7606-R 60 F: C new min 54 F (-10 %), end of life x 0.7 -
 | 1.300 | 2 % | 54.0 | 0.85 | 0.442 | 0.197 | 61 | 116 | +55 | 589 |
 | 1.300 | 2 % | 54.0 | 0.8 | 0.442 | 0.197 | 61 | 109 | +48 | 554 |
 
-_job 02-rework: 91 s on 4 cores, commit c607108, run https://github.com/sslivins/thermostat/actions/runs/49457690430_
+_job 02-rework: 78 s on 4 cores, commit fe6348a, run https://github.com/sslivins/thermostat/actions/runs/49469581867_
