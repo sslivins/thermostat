@@ -1,4 +1,32 @@
-# Energy-store upsizing study (issue #9), round 10c
+# Energy-store upsizing study (issue #9), round 10d
+
+> **Round 10d (2026-12-15 07:10 Pacific). This section supersedes round 10c wherever the two disagree.** It addresses the five blockers in reviewer RETURN #9 7734487845 by design, as the lead dispositioned them. Model: `hardware/power/store_r10d.py` (stdlib; imports `store_r10c.py`), output `store_r10d.out.md`. Run on builder.mi in Docker `python:3.12-slim` (image 5b5fe805d367) as container `elec-store-model10d` with `--rm`, rc 0; no `elec-store-*` container remains. sha256: `store_r10d.py` 1a33851b…8318; `store_r10d.out.md` af3dd3ab…78a3. **Calculated, not measured**: no SPICE, no schematic, no ERC/DRC, no bench work.
+>
+> | Item | Round 10d result |
+> |---|---|
+> | Store backlight cap | **255 cd/m²** (unchanged) |
+> | Must, 15 min, EOL, worst room, 1 s scan | **η 0.80 +103.3 s (+43.3 over the +60 s line, need ≥ +30); η 0.85 +191.8 s** |
+> | EL-7 (steady 5 °C, both pairs on) | η 0.80 12.1 min |
+> | Parts | **159** (10c 148; stop line ≈ 160) |
+> | Quiescent / install-by | 154.0 µA / **18 d** (calc 18.4) |
+> | Blocker 1 | One raw net per cell terminal (CELL+_T, CELL−_T), pin whitelist, listed joins; worst single short beyond any pin 0.97 W ≤ 1.78 W (R_RET_x 15 Ω 2512); L10-5 rewritten with 4 fixtures |
+> | Blocker 2 | Conservative envelope: per-current sub-interval sweep (time at the lowest current, power at the highest, unclipped; a mechanism counts only above its guaranteed trip). **✗ for both layers** (below). 10c's 61.1 mJ reconciles to 639.1 mJ unclipped |
+> | Blocker 3 | Weighted SC_A reverted. A senses only the R_LIM pair, B only R_SH. SC_A trip min 1.14 A, SC_B 1.15 A; D-RLIM corrected (R_SH + 2 R_LIM via RB_IN2/RB_IN3) |
+> | Blocker 4 | L10-4 minimum includes tolerance (110 k 1 % = 108.9 k); R_QFD 110 k at HB/Q_FN; FMEA generated from the §15 netlist table, one row per physical net |
+> | Blocker 5 | SN74AUP1G74 latch per layer: cleared on power-up (POR_A ratio 3.4), set only by a Schmitt-limited grant edge (≥ 0.11 s apart) while /CLR is high; never by voltage/current; TMP_A not bypassed; R_OD 100 k → 15 k (OVR_A release margin 0.268 V) |
+> | Restart | Layer B margin 0.151 V (≥ 0.15) |
+> | #8 handoff | Store discharge peaks **< 1.11 A**; new FW-RST latch-reset rules |
+>
+> **Envelope blocker (needs a lead decision).** At the bottom of the cell window the gate drive is ≈ 1.8 V against AON5820 V_th max 1.0 V, and each gate's source sits above CELL−_x by the sense offset and the FETs below it. Above a self-limit current I_sl the top FET can go linear (I_sl 1.39 A at 2.20 V, 1.67 A at 2.286 V; SC_A guaranteed trip 1.73 A). Layer A then has no guaranteed latched mechanism while one package can dissipate v0 × I ≈ 4 W (41 failing points; 123 with the override). Layer B fails in a narrow band at 3.43–3.52 A, where only OC's 25 ms delay is credited, at a linear-FET bound of 8–9.5 W (ΔTj 64–77 K vs 60 K; 278 points). Options:
+> - (a) a FET with V_th max ≤ 0.7 V at the AON5820's R_on(1.8 V); 0 parts, but new datasheet and sourcing;
+> - (b) a linear-mode/desat detector per layer (≈ +7 parts each);
+> - (c) a per-layer gate-drive boost (≈ +10 parts each).
+>
+> Any parts option passes the ≈ 160 stop line.
+>
+> **Other known ✗:** override-failed two-diode Q_FB row (1.851 vs 2.65 V, fault state, degraded charge only); OC predicted 4.383 W / 2.373 kJ at 5 Ω (B-OC1, release-blocking).
+
+## Round 10c (kept for history)
 
 > **Round 10c (2026-12-15 04:05 Pacific). This section supersedes round 10b wherever the two disagree.** It fixes the four design blockers in reviewer RETURN #9 7731152410 by design, as the lead dispositioned them in #9 7731164040. Model: `hardware/power/store_r10c.py` (stdlib; imports `store_r10a.py`), output `store_r10c.out.md`. Run on builder.mi in Docker `python:3.12-slim` (image 5b5fe805d367) as container `elec-store-model10c` with `--rm`. The run finished at 03:58 Pacific (11:58 UTC) with rc 0, and no `elec-store-*` container remains. sha256: `store_r10c.py` 718c9bfc…e355; `store_r10c.out.md` 72e10247…ce84. **Calculated, not measured**: no SPICE, no schematic, no ERC/DRC, no bench work.
 >
