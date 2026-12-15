@@ -432,6 +432,35 @@ def c29_5(ki):
     p.write_text(t.replace("ERJ-P08J103V: [ERJP08J103V]", "ERJ-P08J103V: [ERJP08J104V]"))
 
 
+def _erj_dup(**kw):
+    """31d91a0 review F3: the hyphenated spelling's (empty) query gains a row
+    for the same LCSC code C2088065, copied from ERJP08J103V with edits"""
+    def f(d):
+        row = dict(d["parts"]["ERJP08J103V"][0])
+        assert row["lcsc"] == "C2088065"
+        row.update(kw)
+        d["parts"]["ERJ-P08J103V"] = [row]
+    return f
+
+
+@case("C29-6", "CATALOG_QUERY", {"CATALOG_DRIFT", "CATALOG_MAKER", "CATALOG_CLASS"}, tree="product")
+def c29_6(ki):
+    """product: C2088065 under both spellings with conflicting stock (first row must not win)"""
+    snap_edit(ki, _erj_dup(stock=0))
+
+
+@case("C29-7", "CATALOG_QUERY", {"CATALOG_DRIFT", "CATALOG_MAKER", "CATALOG_CLASS"}, tree="product")
+def c29_7(ki):
+    """product: C2088065 under both spellings with conflicting assembly class (basic vs expand)"""
+    snap_edit(ki, _erj_dup(library="base"))
+
+
+@case("C29-8", None, set(), tree="product")
+def c29_8(ki):
+    """product: C2088065 under both spellings with identical rows: one row, no finding"""
+    snap_edit(ki, _erj_dup())
+
+
 @case("C30", "CATALOG_COVERAGE", {"REGEN_DIFF", "CATALOG_DRIFT", "FIELD_MISSING"}, tree="product")
 def c30(ki):
     """product: an on-board native symbol without an MPN (catalog must cover every native symbol)"""

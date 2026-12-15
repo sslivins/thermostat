@@ -947,8 +947,8 @@ def _fx_hold(lib):
     _fx_edit_pad(lib, 3, '(layers "F.Cu" "F.Mask" "F.Paste")', '(layers "F.Cu" "F.Mask")')
     _fx_edit_pad(lib, 3, " (solder_paste_margin 0)", "")
     sub_text(lib / "provenance.yaml", "  FX_SOT23:\n    source: fixture\n",
-             "  FX_SOT23:\n    source: fixture\n    holds: [{id: PASTE-X, what: fixture, owner: fixture, "
-             "until: fixture}]\n")
+             "  FX_SOT23:\n    source: fixture\n    holds: [{id: PASTE-X, what: fixture, owner: hw-electronics, "
+             "until: phase 2 layout}]\n")
 
 
 @fixture("L1", None, kind="lib", desc="owned paste hold in a generated (not frozen) library passes")
@@ -1375,7 +1375,7 @@ def n59_3(lib):
     _rec(lib, "Panasonic_ERJP08", "        id", "LIB-DEV-ERJP08", "IPC-ERJP08")
 
 
-@fixture("N59-4", "LANDPATTERN", kind="prodlib", reason="pad 1")
+@fixture("N59-4", "LANDPATTERN", allowed=("PIN1_CUE",), kind="prodlib", reason="pad 1")
 def n59_4(lib):
     """ST DPAK: K and G lead lands swapped in the footprint only (pin 1 at -y)"""
     p = lib / "thermostat.pretty" / "ST_DPAK.kicad_mod"
@@ -1383,6 +1383,170 @@ def n59_4(lib):
     a, b = '(pad "1" smd', '(pad "3" smd'
     assert a in t and b in t
     p.write_text(t.replace(a, "@@").replace(b, a).replace("@@", b))
+
+
+# --------------------------------------- 31d91a0 review F1: paste_note binding
+@fixture("N58-16", "LANDPATTERN", kind="prodlib", reason="not this footprint's land document")
+def n58_16(lib):
+    """the review probe: TC2030's complete, valid Tag-Connect citation copied into A121 with
+    paste none (would delete all 50 A121 paste apertures)"""
+    _rec(lib, A121, "paste", "land", f"none\n      paste_note: {_TC_NOTE}")
+
+
+@fixture("N58-17", "LANDPATTERN", kind="prodlib", reason="paste_note revision")
+def n58_17(lib):
+    """TC2030 paste_note with a wrong but non-blank revision (C)"""
+    _rec(lib, TC, "paste_note", _TC_NOTE, _TC_NOTE.replace('rev: "B (12/05/19)"', 'rev: "C (01/01/20)"'))
+
+
+@fixture("N58-18", "LANDPATTERN", kind="prodlib", reason="not the revision registered")
+def n58_18(lib):
+    """TC2030 land rev and paste_note rev both changed to C: consistent, but not the revision of
+    the hash-registered document"""
+    _rec(lib, TC, "paste_note", _TC_NOTE, _TC_NOTE.replace('rev: "B (12/05/19)"', 'rev: "C (01/01/20)"'))
+    _rec(lib, TC, "rev", '"B (12/05/19)"', '"C (01/01/20)"')
+
+
+@fixture("N58-19", "LANDPATTERN", kind="prodlib", reason="no approved no-paste instruction")
+def n58_19(lib):
+    """A121 paste none with a self-consistent citation of its own document, page and revision:
+    no approved no-paste instruction is registered for A121"""
+    note = '{document: a121, page: 32, rev: "A121 datasheet v1.8 (2025-02-03)", note: "fixture"}'
+    _rec(lib, A121, "paste", "land", f"none\n      paste_note: {note}")
+
+
+@fixture("N58-20", "LANDPATTERN", kind="prodlib", reason="paste_note document tc2030nl has no valid page count")
+def n58_20(lib):
+    """datasheets.yaml tc2030nl page count removed: the citation's page cannot be range-checked"""
+    sub_text(lib / "datasheets.yaml", "pages: 3, sha256: 46073f8d", "sha256: 46073f8d")
+
+
+# ------------------------------- 31d91a0 review F2: deviation registry and holds
+ERJ = "Panasonic_ERJP08"
+
+
+def _drop_deviation(lib):
+    """delete the ERJP08 deviation record and its LIB-DEV hold together"""
+    p = lib / "provenance.yaml"
+    t = p.read_text()
+    i = t.index(f"\n  {ERJ}:\n")
+    k = t.index("\n  ST_DPAK:\n", i)
+    s = t[i:k]
+    a, b = s.index("      deviation:\n"), s.index("      pads:\n")
+    s = s[:a] + s[b:]
+    a = s.index("    holds:\n")
+    s = s[:a].rstrip("\n")
+    p.write_text(t[:i] + s + t[k:])
+
+
+def _registry(lib, fn):
+    p = lib / "deviations.yaml"
+    d = yaml.safe_load(p.read_text())
+    fn(d)
+    p.write_text(yaml.safe_dump(d, sort_keys=False))
+
+
+def _lp(lib, fp):
+    import strictyaml
+    return strictyaml.load((lib / "provenance.yaml").read_text())["footprints"][fp]["land_pattern"]
+
+
+def _resolve(lib, document, page, rev, add_doc=True):
+    """the recorded resolution path: the maker land document is registered,
+    the land record cites it, the deviation and hold are removed and the
+    registry entry moves to resolved with the land digest"""
+    import fpgen
+    was = yaml.safe_load((lib / "deviations.yaml").read_text())["open"][0]
+    _drop_deviation(lib)
+    _rec(lib, ERJ, "document", "erjp08", document)
+    _rec(lib, ERJ, "page", "3", str(page))
+    _rec(lib, ERJ, "rev", '"datasheet 10-Feb-20 p3; IPC-7351B (2010)"', f'"{rev}"')
+    if add_doc:
+        sub_text(lib / "datasheets.yaml", "  erjp08: {",
+                 '  pana_land: {url: "https://example.invalid/pana-land.pdf", doc: "Panasonic chip resistor '
+                 'land document fixture Rev 7", pages: 4, sha256: ' + "a" * 64 + "}\n  erjp08: {")
+    dig = fpgen.land_digest(_lp(lib, ERJ))
+
+    def f(d):
+        d["open"] = []
+        d["resolved"] = [{"id": "LIB-DEV-ERJP08", "footprint": ERJ,
+                          "was": {"document": was["document"], "page": was["page"],
+                                  "land_sha256": was["land_sha256"]},
+                          "document": document, "page": page, "rev": rev, "land_sha256": dig,
+                          "evidence": "fixture: maker land table p1 equals the record"}]
+    _registry(lib, f)
+
+
+@fixture("N59-5", "LANDPATTERN", kind="prodlib", reason="open deviation not recorded on the footprint")
+def n59_5(lib):
+    """the review probe: ERJP08 deviation AND its LIB-DEV hold deleted together, footprint unchanged"""
+    _drop_deviation(lib)
+
+
+@fixture("N59-6", "LANDPATTERN", kind="prodlib", reason="not registered as open")
+def n59_6(lib):
+    """ERJP08 deviation kept on the footprint but dropped from the independent registry"""
+    _registry(lib, lambda d: d.__setitem__("open", []))
+
+
+@fixture("N59-7", "LANDPATTERN", kind="prodlib", reason="own source")
+def n59_7(lib):
+    """'resolved' by citing the deviated record's own source (erjp08 p3), not a maker land"""
+    _resolve(lib, "erjp08", 3, "10-Feb-20", add_doc=False)
+
+
+@fixture("N59-8", "LANDPATTERN", kind="prodlib", reason="must be in datasheets.yaml")
+def n59_8(lib):
+    """'resolved' citing a document that is not registered (no url/sha256/pages)"""
+    _resolve(lib, "nosuchdoc", 1, "Rev 7", add_doc=False)
+
+
+@fixture("N59-9", "LANDPATTERN", kind="prodlib", reason="holds must be")
+def n59_9(lib):
+    """LIB-DEV hold owner given as the YAML boolean true"""
+    _rec(lib, ERJ, "owner", "hw-electronics", "true")
+
+
+@fixture("N59-10", "LANDPATTERN", kind="prodlib", reason="until")
+def n59_10(lib):
+    """LIB-DEV hold until 'someday' (not a named gate)"""
+    _rec(lib, ERJ, "until", '"fabrication readiness"', '"someday"')
+
+
+@fixture("N59-11", "LANDPATTERN", kind="prodlib", reason="deviation must be")
+def n59_11(lib):
+    """deviation, hold and registry id LIB-DEVICE (not LIB-DEV-<ID>)"""
+    p = lib / "provenance.yaml"
+    p.write_text(p.read_text().replace("LIB-DEV-ERJP08", "LIB-DEVICE"))
+    p = lib / "deviations.yaml"
+    p.write_text(p.read_text().replace("LIB-DEV-ERJP08", "LIB-DEVICE"))
+
+
+@fixture("N59-12", "LANDPATTERN", kind="prodlib", reason="deviated land changed")
+def n59_12(lib):
+    """the deviated land changed (pad centres 2.90 -> 3.00) under the open deviation"""
+    _rec(lib, ERJ, "span", "2.90", "3.00")
+
+
+@fixture("P-L4", None, kind="prodlib", desc="the recorded resolution path: maker land document registered and cited, deviation and hold removed, registry entry resolved with the land digest")
+def p_l4(lib):
+    _resolve(lib, "pana_land", 1, "Rev 7")
+
+
+# ------------------------------------------- 31d91a0 review F4: pin-1 cue
+@fixture("N60", "PIN1_CUE", kind="prodlib", reason="ST_DPAK")
+def n60(lib):
+    """the 31d91a0 ST_DPAK cue: F.Fab chamfer mirrored back to the -x -y corner (pin 1 is at +x +y)"""
+    p = _fp(lib, "ST_DPAK")
+    t = p.read_text()
+    pat = re.compile(r'\(start (\S+) (\S+)\)\n\t\t\(end (\S+) (\S+)\)(\n\t\t\(stroke\n[^)]*\)\n[^)]*\)\n\t\t\)\n'
+                     r'\t\t\(layer "F\.Fab"\))')
+    hits = [m for m in pat.finditer(t) if float(m[1]) != float(m[3]) and float(m[2]) != float(m[4])]
+    assert hits, "no diagonal F.Fab chamfer in ST_DPAK"
+    for m in reversed(hits):
+        xs = [str(-float(v)) for v in m.groups()[:4]]
+        t = t[:m.start()] + f"(start {xs[0]} {xs[1]})\n\t\t(end {xs[2]} {xs[3]}){m[5]}" + t[m.end():]
+    p.write_text(t)
 
 
 @fixture("N58-6", "LANDPATTERN", kind="prodlib", reason="unequal")

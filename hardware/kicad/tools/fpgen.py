@@ -86,6 +86,8 @@ lp_plot confirms this rule against the pinned kicad-cli on every footprint.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import pathlib
 import sys
 
@@ -348,6 +350,19 @@ def keepouts(lp):
     return out
 
 
+def land_digest(lp):
+    """sha256 of the land a record describes: every numbered/npth pad
+    (number, centre, shape, copper, radius, mask and paste margins, paste
+    hold) plus every plotted fab-layer feature and the keep-outs.  It pins
+    the land an entry in deviations.yaml refers to; it changes when the land
+    changes, not when notes or citations do."""
+    pads = sorted(([d["num"], d["x"], d["y"], d["shape"], list(d["cu"]), d["r"], d["mask_margin"],
+                    d["paste_margin"], d["hold"], bool(d.get("npth"))] for d in expand(lp)), key=json.dumps)
+    blob = json.dumps({"pads": pads, "features": [list(f) for f in features(lp)], "keepouts": keepouts(lp)},
+                      sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(blob.encode()).hexdigest()
+
+
 def _f(v):
     s = f"{v:.4f}".rstrip("0").rstrip(".")
     return "0" if s in ("-0", "") else s
@@ -418,9 +433,14 @@ def render(name, ent):
     s.append('\t(duplicate_pad_numbers_are_jumpers no)\n')
     s.append(_rect(-ex / 2, -ey / 2, ex / 2, ey / 2, "F.Fab", 0.1))
     c = min(ex, ey) * 0.25
-    s.append(_line((-ex / 2, -ey / 2 + c), (-ex / 2 + c, -ey / 2), "F.Fab", 0.1))
-    s.append(_rect(cx0, cy0, cx1, cy1, "F.CrtYd", 0.05))
     p1 = next((p for p in pads if p["num"] == "1"), pads[0])
+    # pin-1 cue: chamfer the body corner on pin 1's side (31d91a0 review F4:
+    # the DPAK's pin 1 is at +x +y); on an axis where pin 1 is centred the
+    # cue stays at -x / -y
+    sx = 1 if p1["x"] > 1e-9 else -1
+    sy = 1 if p1["y"] > 1e-9 else -1
+    s.append(_line((sx * ex / 2, sy * (ey / 2 - c)), (sx * (ex / 2 - c), sy * ey / 2), "F.Fab", 0.1))
+    s.append(_rect(cx0, cy0, cx1, cy1, "F.CrtYd", 0.05))
     dx = p1["x"] - p1["cu"][0] / 2 - 0.3
     s.append(f'\t(fp_circle\n\t\t(center {_f(dx)} {_f(p1["y"])})\n\t\t(end {_f(dx + 0.1)} {_f(p1["y"])})\n'
              f'\t\t(stroke\n\t\t\t(width 0.2)\n\t\t\t(type solid)\n\t\t)\n\t\t(fill yes)\n\t\t(layer "F.SilkS")\n\t)\n')

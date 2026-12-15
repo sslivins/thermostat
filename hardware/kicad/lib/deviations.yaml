@@ -1,0 +1,30 @@
+# Recorded land-pattern deviations (lib_check LANDPATTERN; 31d91a0 review F2).
+# The independent list of footprints whose land is NOT the maker's
+# recommended land (lead ruling: IPC-7351B when the maker's land document is
+# unobtainable).  lib_check holds provenance.yaml to it both ways:
+#
+#   open:     {id: LIB-DEV-<ID>, footprint, document, page, land_sha256,
+#              owner, until: fabrication readiness}
+#             The footprint must carry `deviation` and a LIB-DEV hold of the
+#             same id, cite this document/page, and its land must hash to
+#             land_sha256 (fpgen.land_digest).  Deleting the deviation and the
+#             hold from provenance.yaml together fails while it is open.
+#   resolved: {id, footprint, was: {document, page, land_sha256},
+#              document, page, rev, land_sha256, evidence}
+#             Closed only with manufacturer evidence: `document` is a
+#             registered maker land document (url, sha256, pages, rev in its
+#             doc string), not the deviated record's own source; the
+#             footprint's land_pattern now cites it (document, page, rev),
+#             hashes to land_sha256, and carries no deviation or LIB-DEV hold.
+#
+# Moving an entry from open to resolved is a reviewed change.
+schema: 1
+open:
+  - id: LIB-DEV-ERJP08
+    footprint: Panasonic_ERJP08
+    document: erjp08
+    page: 3
+    land_sha256: 0256bbf5f5485a77351dac5bdfabeca7f0e6cb318cd56c2b0c18c1a397e55171
+    owner: hw-electronics
+    until: fabrication readiness
+resolved: []

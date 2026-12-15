@@ -292,9 +292,23 @@ Gates hardened in the be1286c review:
   a page duplicate, a missing total or a short page as a query error. Only
   the explicit zero envelope (`total: 0`) is a real empty result, and so
   `not-listed`. Covered by fixtures F4 to F4-11; snapshot `jlc-2026-12-15c`.
-- **`paste: none`** needs `paste_note: {document, page, rev, note}`: a
-  `datasheets.yaml` document, a page within it, and a non-blank revision.
-  A bare `true` fails (N58-10 to N58-15).
+- **`paste: none`** needs `paste_note: {document, page, rev, note}` bound to
+  the footprint itself: the document and revision are the land record's own
+  (`land_pattern.document` / `rev`), the revision is the one registered for
+  that document in `datasheets.yaml`, the page lies within its `pages`, and
+  the document carries an approval `no_paste: [{footprint, page, rev}]` for
+  this footprint. A valid citation copied from another footprint, a wrong
+  revision or an unapproved self-citation fails (N58-10 to N58-20; N58-16 is
+  the review probe that deleted all 50 A121 paste apertures under the TC2030
+  citation).
+- **Holds** are exactly `{id, what, owner, until}` of non-blank strings,
+  `owner` a hw-* role and `until` one of `phase 2 layout`, `phase 2
+  placement`, `fabrication readiness` (a YAML boolean is not an owner;
+  N59-9, N59-10). A `LIB-DEV-*` hold runs until fabrication readiness.
+- **PIN1_CUE**: every footprint with a declared `envelope` carries a
+  diagonal F.Fab chamfer on pin 1's side of the body on each axis where pin
+  1 is off-centre (fpgen puts it in pin 1's quadrant; N60 moves the ST_DPAK
+  cue back to the 31d91a0 corner).
 - **The Excellon parser** is a whitelist (KiCad's metric decimal header,
   G90/G05, defined tools, full `X…Y…` hits, M30). Slots, routes, modal
   coordinates, inch units, undefined tools and records after M30 fail
@@ -316,11 +330,24 @@ Gates hardened in the be1286c review:
 Recorded deviations: lib_check's LANDPATTERN rule accepts a `deviation` only as
 exactly `{id: LIB-DEV-*, basis, calc}` (non-blank strings) **and** an owned hold
 with the same id, so a deviation can never silently stand in for a maker land
-(fixtures P-L3, N59, N59-2, N59-3; N59-4 swaps the DPAK K/G lands). Catalog
+(fixtures P-L3, N59, N59-2, N59-3; N59-4 swaps the DPAK K/G lands).
+`lib/deviations.yaml` lists every deviation independently: an `open` entry
+pins the footprint, the cited record and `land_sha256` (fpgen.land_digest of
+the deviated land), and while it is open the footprint must carry the
+deviation and its hold, so deleting both together fails (N59-5), as do an
+unregistered deviation (N59-6) and a changed deviated land (N59-12). It
+closes only by moving to `resolved` with manufacturer evidence: a registered
+maker document (url, sha256, pages, the revision in its `doc`) other than the
+deviated record's source, cited by the land record (document, page, rev),
+with the new land's digest, and no deviation or hold left (P-L4; N59-7 cites
+its own source, N59-8 an unregistered document). Catalog
 `query_spellings` (sourcing.yaml) lets a distributor spelling of an MPN be
 queried too: the key must be a drawn MPN, each spelling may differ only by
 hyphens, rows of all spellings merge, and a failed query of any spelling fails
-(run_ci_fixtures C29-4, C29-5).
+(run_ci_fixtures C29-4, C29-5). Rows of the same LCSC code from several
+spellings are one row when maker, class and stock agree (C29-8); when they
+disagree the code is CATALOG_QUERY "conflicting evidence" and no row is used,
+never first-row-wins (C29-6 stock, C29-7 class).
 
 Still deferred, with the reason: Mill-Max 0951 / J2 (lead ruling: the 2 A
 certificate governs, below the 2.35 A needed; alternates proposed on #10, not

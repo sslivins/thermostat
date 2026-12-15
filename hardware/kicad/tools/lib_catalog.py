@@ -168,6 +168,34 @@ def check_admitted(admitted, native_mpns, bad):
     return good
 
 
+def reconcile(rows):
+    """31d91a0 review F3: rows merged from several spellings may carry the
+    same LCSC code.  Rows that agree on maker, library class and stock are
+    one row (deduplicated, first kept); rows that disagree on any of them are
+    contradictory evidence: every row of that code is dropped and the code
+    is returned as a conflict, so list order never decides the claim.
+    -> (rows, [(lcsc, [(maker, library, stock), ...])])"""
+    by = {}
+    for r in rows:
+        if row_ok(r):
+            by.setdefault(r["lcsc"], []).append(r)
+    bad = {}
+    for code, rs in by.items():
+        keys = {(norm(r["manufacturer"]), r["library"], r["stock"]) for r in rs}
+        if len(keys) > 1:
+            bad[code] = sorted(keys, key=str)
+    out, kept = [], set()
+    for r in rows:
+        if not row_ok(r):
+            out.append(r)  # never evidence (row_ok filters it later)
+            continue
+        if r["lcsc"] in bad or r["lcsc"] in kept:
+            continue
+        kept.add(r["lcsc"])
+        out.append(r)
+    return out, sorted(bad.items())
+
+
 def build(lib, src):
     bad = []
     ev = lib / src["jlc_evidence"]
@@ -212,6 +240,11 @@ def build(lib, src):
             q, queried = [], False
         else:
             queried = True
+            q, conflicts = reconcile(q)
+            for code, seen in conflicts:
+                bad.append(f"CATALOG_QUERY: {name}: conflicting evidence for LCSC {code} across the "
+                           f"queried spellings {[mpn] + spellings.get(mpn, [])}: {seen}; neither row is "
+                           "evidence until the snapshot agrees")
         # a malformed row (CATALOG_SNAPSHOT) is never evidence for anything
         match = [r for r in q if row_ok(r) and norm(r["manufacturer"]) in names]
         row = next((r for r in match if r.get("lcsc") == lcsc), None)

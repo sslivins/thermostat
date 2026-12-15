@@ -56,7 +56,9 @@ docs:
   # batch 2b (fetched 2026-12-14 PT on builder.mi)
   s31wroom: {url: "https://documentation.espressif.com/esp32-s31-wroom-1_wroom-1u_datasheet_en.pdf", doc: "ESP32-S31-WROOM-1 & WROOM-1U Datasheet v0.5 (PRELIMINARY)", pages: 73, sha256: c4ac564837a878a2087863ebacf9e8e08e32109d67d3ffabd8dbe5892e5401e8}
   a121: {url: "https://developer.acconeer.com/download/a121-datasheet/", doc: "Acconeer A121 Pulsed Coherent Radar Datasheet v1.8 (2025-02-03)", pages: 36, sha256: 63b0dd38091c5f1d5921872370d53b8ef231cb6c0045655af25b5bac1b55976c}
-  tc2030nl: {url: "https://www.tag-connect.com/wp-content/uploads/bsk-pdf-manager/2019/12/TC2030-IDC-NL-Datasheet-Rev-B.pdf", doc: "Tag-Connect TC2030-IDC-NL-FP Rev B (12/05/19)", pages: 3, sha256: 46073f8d1d7dcfcbe29f054f3173fba1af17975a44059baed49cd59775c0bceb}
+  # no_paste: the approved no-paste instructions in a document; lib_check
+  # binds a footprint's paste_note to one of these (31d91a0 review F1)
+  tc2030nl: {url: "https://www.tag-connect.com/wp-content/uploads/bsk-pdf-manager/2019/12/TC2030-IDC-NL-Datasheet-Rev-B.pdf", doc: "Tag-Connect TC2030-IDC-NL-FP Rev B (12/05/19)", pages: 3, sha256: 46073f8d1d7dcfcbe29f054f3173fba1af17975a44059baed49cd59775c0bceb, no_paste: [{footprint: TagConnect_TC2030-IDC-NL, page: 1, rev: "B (12/05/19)"}]}
   # batch 2b rulings (fetched 2026-12-14 PT on builder.mi; LCSC-hosted maker
   # datasheets, revision matched against the maker's document code)
   erjp08: {url: "https://datasheet.lcsc.com/datasheet/pdf/989c0c5cfafe71c3329f7341a224952d.pdf?productCode=C2088065", doc: "Panasonic Anti-Surge Thick Film Chip Resistors ERJ PA2/P03/PA3/P06/P08/P14 (10-Feb-20)", pages: 8, sha256: 0ea20d4c4cacab2ed4f78f1a5b283482259239d77fafa915f75ff4da1989a4e9}
