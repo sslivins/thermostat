@@ -347,11 +347,14 @@ def sec_G2():
     print(f"| 2. Re-armed | as section F intact | **{va2:.2f} VA** | {16.5 - va2:+.2f} |")
     e0f = vp - V_RA_RISE_MAX
     print(f"| Single fault in the re-arm (PERM stuck set, U156a dead, Q156 short) | U156b / Q157 still opens the bypass "
-          f"and D152 stops the buck: case 1 bound applies; re-closure by VRA_B at ≥ V_RA rise (e ≤ {e0f:.2f} V < e₀) | "
+          f"and D152 stops the buck: case 1 bound applies; re-closure by VRA_B at ≥ V_RA rise (e ≤ {e0f:.2f} V < e₀), or "
+          f"BPF latches dark if R_PC current persists ≥ 10 ms with BP_CMD high (VA-safe, reported) | "
           f"≤ {VMAXL * i1:.2f} VA | {16.5 - VMAXL * i1:+.2f} |")
-    print("| Single fault on the other path (U156b, Q157) | U156a clears PERM: case 2 | as case 2 | — |\n")
+    print("| Single fault on the other path (U156b, Q157, D154) | U156a clears PERM: case 2 | as case 2 | — |\n")
     print("Re-engagement: after a re-arm PERM sets again only on VRA_DLY ∧ SD_OK, i.e. bulk back above V_RA and R_PC "
-          "current low; the bypass then closes with BP_OK still high (crest present). Double faults (both U156 paths) fall "
+          "current low; the bypass then closes with BP_OK still high (crest present). PERM CLR̅ is a wired-AND of U156a, "
+          "VRA_B (D154) and BP_OK (D155), so either re-arm path or a crest loss > t_rst clears PERM and BP_CMD (no false BPF "
+          "on a sag between the two U156 thresholds). Double faults (both U156 paths) fall "
           "back to the crest-only release (t_rst) and are outside the bound.\n")
     K["R11A-SAG-NORA"] = f"{VMAXL * i1:.2f}"
     K["R11A-SAG-RA"] = f"{va2:.2f}"
@@ -446,8 +449,9 @@ def rev11a_bom():
             r = _r("R11-10", "MISC37", "R_PK 261 k / 32.4 k 0.1 %, C_IN 0.22 uF 100 V, Q150a/b G-S 2 x 100 k + gate 2 x 47 k, "
                    "U151 V_DD 47 k + 1 uF, Z152 22 k + 4.7 uF 10 V, 4 x 100 k pull-ups (RESET151, RESET152, VRA_A, VRA_B), "
                    "U156 dividers 2 x (1 M / 30.9 k 0.1 %), Q154 10 k / 30 k 1 %, stretch 100 nF + 470 k, VRA_DLY and BP_DLY "
-                   "RC (2 x 10 k + 2 x 100 nF / 1 uF), MR152 stretch 100 k + 100 pF, U90 EN 100 k pull-down, 6 x 100 nF decap",
-                   "various", "rev 11a passives", "0402/0603/0805", 0.34, 0.21, "est", 70)
+                   "RC (2 x 10 k + 2 x 100 nF / 1 uF), PERM CLR wired-AND 2 x 10 k (D154 / D155), MR152 stretch 100 k + "
+                   "100 pF, U90 EN 100 k pull-down, U159 input 1 k, 6 x 100 nF decap",
+                   "various", "rev 11a passives", "0402/0603/0805", 0.35, 0.22, "est", 76)
         out.append(r)
     out += [
         _r("R11A-1", "R150,R151", "25121WF220JT4E", "UNI-ROYAL", "R_PC precharge 2 x 22 ohm 5 % 2512 1 W (LCSC C118189 "
@@ -460,12 +464,13 @@ def rev11a_bom():
            "C91875 6,260)", "VSSOP-8", 0.4088, 0.3191, "jlc", 8),
         _r("R11A-5", "U159,U164", "74LVC2G14GW,125", "Nexperia", "U159 BR_RDY Schmitt (2 inverters on U90 OUT); U164 SD_OK / "
            "SD_HI (LCSC C6085 23,404)", "SOT-363", 0.1241, 0.0976, "jlc", 6),
-        _r("R11A-6", "D151,D152,D153", "BAT54,215", "Nexperia", "D151 PERM / D152 VRA_B hold LMR38020 EN; D153 MR152 "
-           "stretcher (LCSC C85084 18,689)", "SOT-23", 0.0177, 0.0177, "jlc", 3),
+        _r("R11A-6", "D151,D152,D153,D154,D155", "BAT54,215", "Nexperia", "D151 PERM / D152 VRA_B hold LMR38020 EN; D153 "
+           "MR152 stretcher; D154 / D155 PERM CLR wired-AND from VRA_B / BP_OK (LCSC C85084 18,689)", "SOT-23", 0.0177,
+           0.0177, "jlc", 3),
         _r("R11A-7", "C150", "GRM3195C2A683JA01D", "Murata", "C_PK 68 nF C0G 5 % 100 V (LCSC C20879544 5,549)", "1206", 0.3653,
            0.2821, "jlc", 2)]
     add = dict(add)
-    add["SN74LVC1G08DBVR"] = add.get("SN74LVC1G08DBVR", 0) + 3      # U157 U90 EN; U158 RADAR_EN island; U163 BPF clock
+    add["SN74LVC1G08DBVR"] = add.get("SN74LVC1G08DBVR", 0) + 3      # U157 U90 EN; U158 ISL_OK (U117 CLR); U163 BPF clock
     add["SN74LVC1G74DCUR"] = add.get("SN74LVC1G74DCUR", 0) + 1      # U160 sticky disable bit
     add["TPS3808G01DBVR"] = add.get("TPS3808G01DBVR", 0) + 2        # U156a / U156b bulk re-arm
     j = sum(dict(VS.J, SN74LVC1G17DBVR=5, REF3125AIDBZR=3, TPS3808G01DBVR=6)[k] * v for k, v in add.items())
