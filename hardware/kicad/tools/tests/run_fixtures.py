@@ -34,10 +34,13 @@ import schgen  # noqa: E402
 FIX = []
 
 
-def fixture(fid, expect, allowed=(), kind="sch", desc=""):
+def fixture(fid, expect, allowed=(), kind="sch", desc="", reason=None):
+    """reason: a substring that must appear in at least one finding with the
+    expected code, so a fixture cannot pass on an unrelated finding."""
     def deco(fn):
         FIX.append({"id": fid, "expect": expect, "allowed": set(allowed) | ({expect} if expect else set()),
-                    "kind": kind, "fn": fn, "desc": desc or (fn.__doc__ or "").strip()})
+                    "kind": kind, "fn": fn, "desc": desc or (fn.__doc__ or "").strip(),
+                    "reason": reason})
         return fn
     return deco
 
@@ -1018,6 +1021,294 @@ def n32(lib: pathlib.Path):
     sym.write_text(t[:i] + blk + t[j:])
 
 
+# --------------------------------------------- product library, non-regenerated
+# (29c43d4 review F2) undeclared fab-layer artwork, keep-outs, page range, and
+# the plotted-Gerber cross-check.  Mutations go straight into the committed
+# .kicad_mod / provenance.yaml copy; fpgen is not re-run.
+def _fp(lib, name):
+    return lib / "thermostat.pretty" / f"{name}.kicad_mod"
+
+
+def _add_art(lib, name, sexpr):
+    p = _fp(lib, name)
+    sub_text(p, "\t(embedded_fonts no)", f"\t{sexpr}\n\t(embedded_fonts no)")
+
+
+def _line(layer, a=(-3.0, 0.0), b=(3.0, 0.0), w=0.2):
+    return (f'(fp_line (start {a[0]} {a[1]}) (end {b[0]} {b[1]}) '
+            f'(stroke (width {w}) (type solid)) (layer "{layer}"))')
+
+
+def _rec(lib, fp, key, old, new):
+    """edit `key: old` inside footprint fp's provenance record"""
+    p = lib / "provenance.yaml"
+    t = p.read_text()
+    i = t.index(f"\n  {fp}:\n")
+    j = t.index(f"{key}: {old}", i)
+    p.write_text(t[:j] + f"{key}: {new}" + t[j + len(f"{key}: {old}"):])
+
+
+def _pad_block(t, num, layer=None, start=0):
+    """(i, j) of the pad block `(pad "num" ...)` (multi-line, tab-indented);
+    for unnumbered pads, the first one whose layers include `layer`"""
+    i = start
+    while True:
+        i = t.index(f'\t(pad "{num}"', i)
+        j = t.index("\n\t)\n", i) + 4
+        if layer is None or f'"{layer}"' in t[i:j]:
+            return i, j
+        i = j
+
+
+@fixture("P-L0", None, kind="prodlib", desc="baseline: committed product library, LANDPATTERN required, 0 findings")
+def pl0(lib):
+    return None
+
+
+@fixture("N54", "LANDPATTERN", kind="prodlib", reason="undeclared artwork")
+def n54(lib):
+    """F.Cu line across the TPSI3050 (DWZ0008A) isolation barrier, pin 4 side to pin 5 side"""
+    _add_art(lib, "TI_DWZ0008A", _line("F.Cu", (-5.0, 0.0), (5.0, 0.0)))
+
+
+@fixture("N54-2", "LANDPATTERN", kind="prodlib", reason="undeclared artwork")
+def n54_2(lib):
+    """inner-layer (In1.Cu) line across the TPSI3050 barrier"""
+    _add_art(lib, "TI_DWZ0008A", _line("In1.Cu", (-5.0, 0.0), (5.0, 0.0)))
+
+
+@fixture("N54-3", "LANDPATTERN", kind="prodlib", reason="undeclared artwork")
+def n54_3(lib):
+    """F.Mask line on DSE0006A (an undeclared mask opening)"""
+    _add_art(lib, "TI_DSE0006A", _line("F.Mask", (-0.3, 0.0), (0.3, 0.0), 0.1))
+
+
+@fixture("N54-4", "LANDPATTERN", kind="prodlib", reason="F.Paste")
+def n54_4(lib):
+    """DDA0008B exposed-pad paste window drawn oval instead of the R0.05 roundrect"""
+    p = _fp(lib, "TI_DDA0008B")
+    t = p.read_text()
+    i, j = _pad_block(t, "", "F.Paste")
+    p.write_text(t[:i] + t[i:j].replace("smd roundrect", "smd oval").replace(
+        "\t\t(roundrect_rratio 0.0185)\n", "") + t[j:])
+
+
+@fixture("N54-5", "LANDPATTERN", kind="prodlib", reason="beyond")
+def n54_5(lib):
+    """land_pattern page 99999 (outside the document's page count)"""
+    _rec(lib, "TI_DSE0006A", "page", "25", "99999")
+
+
+@fixture("N54-6", "LANDPATTERN", kind="prodlib", reason="keep-out")
+def n54_6(lib):
+    """declared TPSI3050 isolation keep-out removed from the footprint"""
+    p = _fp(lib, "TI_DWZ0008A")
+    t = p.read_text()
+    i = t.index("\t(zone")
+    j = t.index("\t(embedded_fonts no)", i)
+    p.write_text(t[:i] + t[j:])
+
+
+@fixture("N54-7", "LANDPATTERN", kind="prodlib", reason="not a keep-out")
+def n54_7(lib):
+    """the TPSI3050 barrier zone turned into a copper zone (keepout block removed)"""
+    p = _fp(lib, "TI_DWZ0008A")
+    t = p.read_text()
+    i = t.index("\t\t(keepout")
+    j = t.index("\t\t)\n", i) + 4
+    p.write_text(t[:i] + t[j:])
+
+
+@fixture("N54-8", "LANDPATTERN", kind="prodlib", reason="undeclared artwork")
+def n54_8(lib):
+    """Edge.Cuts line inside a footprint"""
+    _add_art(lib, "TI_DSE0006A", _line("Edge.Cuts", (-0.7, 0.9), (0.7, 0.9), 0.05))
+
+
+@fixture("N54-9", "LANDPATTERN", kind="prodlib")
+def n54_9(lib):
+    """DWZ pad 1 also on B.Cu"""
+    p = _fp(lib, "TI_DWZ0008A")
+    t = p.read_text()
+    i, j = _pad_block(t, "1")
+    p.write_text(t[:i] + t[i:j].replace('(layers "F.Cu" "F.Mask" "F.Paste")',
+                                        '(layers "F.Cu" "B.Cu" "F.Mask" "F.Paste")') + t[j:])
+
+
+@fixture("N54-10", "LANDPATTERN", kind="prodlib", reason="corner radius")
+def n54_10(lib):
+    """DSE pad 1 corner radius reverted (rratio 0.2857 -> 0.1: copper r 0.035, not 0.1)"""
+    p = _fp(lib, "TI_DSE0006A")
+    t = p.read_text()
+    i, j = _pad_block(t, "1")
+    p.write_text(t[:i] + t[i:j].replace("(roundrect_rratio 0.2857)", "(roundrect_rratio 0.1)") + t[j:])
+
+
+@fixture("N54-11", "LANDPATTERN", kind="prodlib", reason="not declared")
+def n54_11(lib):
+    """an extra keep-out zone the record does not declare"""
+    p = _fp(lib, "TI_DWZ0008A")
+    t = p.read_text()
+    i = t.index("\t(zone")
+    j = t.index("\t(embedded_fonts no)", i)
+    z = t[i:j].replace("TPSI3050 isolation barrier", "rogue")
+    p.write_text(t[:j] + z + t[j:])
+
+
+@fixture("P-L1", None, kind="prodlib", desc="baseline plot: DWZ0008A, DDA0008B, DNH0008A, DSE0006A Gerbers match their records")
+def pl1(lib):
+    return {"plot": ["TI_DWZ0008A", "TI_DDA0008B", "TI_DNH0008A", "TI_DSE0006A"]}
+
+
+@fixture("N55", "LP_PLOT", kind="prodlib")
+def n55(lib):
+    """plotted: F.Cu line across the TPSI3050 barrier appears in the Gerber"""
+    _add_art(lib, "TI_DWZ0008A", _line("F.Cu", (-5.0, 0.0), (5.0, 0.0)))
+    return {"plot": ["TI_DWZ0008A"]}
+
+
+@fixture("N55-2", "LP_PLOT", kind="prodlib")
+def n55_2(lib):
+    """plotted: DDA0008B EP paste aperture oval instead of roundrect"""
+    n54_4(lib)
+    return {"plot": ["TI_DDA0008B"]}
+
+
+# ------------------------------------------- critical list / pin tables (F3)
+@fixture("N56", "PIN_TABLE", {"PADMAP"}, kind="lib", reason="more than once")
+def n56(lib):
+    """native symbol FX_Q has pin number 2 twice (pin 3 renumbered 2)"""
+    sym = lib / "thermostat.kicad_sym"
+    t = sym.read_text()
+    i = t.index('(symbol "FX_Q"')
+    j = t.index('(number "3"', i)
+    sym.write_text(t[:j] + '(number "2"' + t[j + len('(number "3"'):])
+
+
+@fixture("N56-2", "PIN_TABLE", kind="lib", reason="pin_table has pin number")
+def n56_2(lib):
+    """FX_Q datasheet pin_table lists pin 1 twice (conflicting names G/S)"""
+    sub_text(lib / "provenance.yaml", '["2", S, passive]', '["1", S, passive]')
+
+
+@fixture("N56-3", "PIN_TABLE", kind="lib", reason="critical flag False")
+def n56_3(lib):
+    """per-symbol critical flag removed from FX_Q (critical.yaml still lists it)"""
+    sub_text(lib / "provenance.yaml", "    critical: true\n", "")
+
+
+@fixture("N56-4", "PIN_TABLE", kind="lib", reason="critical flag False")
+def n56_4(lib):
+    """critical flag AND pin_table removed from FX_Q: the list still demands the table"""
+    sub_text(lib / "provenance.yaml", "    critical: true\n", "")
+    sub_text(lib / "provenance.yaml", '    pin_table: [["1", G, input], ["2", S, passive], ["3", D, passive]]\n', "")
+
+
+@fixture("N56-5", "PIN_TABLE", kind="lib", reason="not in the library")
+def n56_5(lib):
+    """critical.yaml lists a symbol that is not drawn (and not pending)"""
+    sub_text(lib / "critical.yaml", "critical: [FX_Q]", "critical: [FX_Q, FX_ABSENT]")
+
+
+@fixture("N56-6", "PIN_TABLE", kind="lib", reason="frozen library")
+def n56_6(lib):
+    """a pending critical part in a frozen library"""
+    sub_text(lib / "critical.yaml", "pending: []", 'pending: [{name: FX_LATER, why: "fixture"}]')
+    return {"frozen": True}
+
+
+@fixture("L4", None, kind="lib", desc="a pending critical part in a generated (not frozen) library passes")
+def l4(lib):
+    sub_text(lib / "critical.yaml", "pending: []", 'pending: [{name: FX_LATER, why: "fixture"}]')
+
+
+@fixture("N56-7", "PIN_TABLE", kind="lib", reason="critical.yaml missing")
+def n56_7(lib):
+    """critical.yaml deleted"""
+    (lib / "critical.yaml").unlink()
+
+
+@fixture("N56-8", "PIN_TABLE", kind="lib", reason="drawn but still pending")
+def n56_8(lib):
+    """FX_Q drawn and listed but also still pending"""
+    sub_text(lib / "critical.yaml", "pending: []", 'pending: [{name: FX_Q, why: "fixture"}]')
+
+
+@fixture("N56-9", "PIN_TABLE", kind="lib", reason="critical flag True")
+def n56_9(lib):
+    """FX_D flagged critical but not on the independent list"""
+    sub_text(lib / "provenance.yaml", "  FX_D: {source: fixture, licence: fixture, checked_by: fixture}",
+             "  FX_D: {source: fixture, licence: fixture, checked_by: fixture, critical: true}")
+
+# ------------------------------------------------ jlc_fetch (29c43d4 review F4)
+# A failed query is never an empty list.  The opener is injected; no network.
+def _jlc():
+    sys.path.insert(0, str(TOOLS.parent.parent / "bom" / "tools"))
+    import jlc_fetch
+    return jlc_fetch
+
+
+class _Resp:
+    def __init__(self, status, body):
+        self.status, self._b = status, body if isinstance(body, bytes) else json.dumps(body).encode()
+
+    def read(self):
+        return self._b
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def _opener(status=200, body=None, exc=None):
+    def op(req, timeout=None):
+        if exc is not None:
+            raise exc
+        return _Resp(status, body)
+    return op
+
+
+_ROW = {"componentModelEn": "FX123", "componentCode": "C1", "componentBrandEn": "Fixture",
+        "componentLibraryType": "base", "stockCount": 5, "componentPrices": [], "lcscGoodsUrl": ""}
+_ENV = lambda rows: {"code": 200, "success": True, "data": {"componentPageInfo": {"list": rows}}}  # noqa: E731
+
+
+def _fetch_expect(op, want):
+    """want: 'error' | 'empty' | 'rows'"""
+    got = _jlc().fetch_one("FX123", op)
+    kind = ("error" if isinstance(got, dict) and set(got) == {"error"} and got["error"]
+            else "empty" if got == [] else "rows" if isinstance(got, list) and got else f"other {got!r}")
+    return [] if kind == want else [{"code": "FETCH_CLASS", "msg": f"expected {want}, got {kind}: {got!r}"}]
+
+
+def _http_err(code, reason):
+    import urllib.error
+    return urllib.error.HTTPError("https://jlcpcb.com/x", code, reason, {}, None)
+
+
+FETCH_CASES = [
+    ("F0", "valid envelope with an exact row", _opener(body=_ENV([_ROW])), "rows"),
+    ("F0-2", "valid envelope, no rows (list [])", _opener(body=_ENV([])), "empty"),
+    ("F0-3", "valid envelope, list null (zero hits)", _opener(body=_ENV(None)), "empty"),
+    ("F0-4", "valid envelope, rows only for other MPNs", _opener(body=_ENV([dict(_ROW, componentModelEn="FX1234")])), "empty"),
+    ("F1", "HTTP 429 rate limit", _opener(exc=_http_err(429, "Too Many Requests")), "error"),
+    ("F1-2", "HTTP 403", _opener(exc=_http_err(403, "Forbidden")), "error"),
+    ("F1-3", "timeout", _opener(exc=TimeoutError("timed out")), "error"),
+    ("F1-4", "URLError (DNS)", _opener(exc=__import__("urllib.error").error.URLError("no host")), "error"),
+    ("F1-5", "HTTP 200 with an HTML body (captcha)", _opener(body=b"<html>captcha</html>"), "error"),
+    ("F1-6", "JSON without data.componentPageInfo", _opener(body={"code": 200, "data": None}), "error"),
+    ("F1-7", "envelope code 429", _opener(body={"code": 429, "message": "busy", "data": None}), "error"),
+    ("F1-8", "envelope success false", _opener(body={"code": 200, "success": False, "data": {"componentPageInfo": {"list": []}}}), "error"),
+    ("F1-9", "status 204 from the opener", _opener(status=204, body=_ENV([])), "error"),
+    ("F1-10", "row stockCount is a string", _opener(body=_ENV([dict(_ROW, stockCount="5")])), "error"),
+]
+for _fid, _d, _op, _want in FETCH_CASES:
+    def _mk(op=_op, want=_want):
+        return lambda _x: _fetch_expect(op, want)
+    fixture(_fid, None, kind="fetch", desc=f"jlc_fetch: {_d} -> {_want}")(_mk())
+
 # ----------------------------------------------------------------- generator
 @fixture("N33", "LAYOUT_OVERLAP", kind="gen")
 def n33(d):
@@ -1168,8 +1459,29 @@ def run_gen(fx, tmp):
     return []
 
 
+def run_fetch(fx, tmp):
+    return fx["fn"](tmp)
+
+
+def run_prodlib(fx, tmp):
+    """The committed product library, copied and mutated directly (the
+    non-regenerated path: fpgen is NOT re-run, so a hand edit to a
+    .kicad_mod or a record must be caught by the checkers themselves).
+    Options: {"frozen": True}; {"plot": [names]} runs lp_plot on those
+    footprints instead of lib_check."""
+    lib = tmp / "lib"
+    shutil.copytree(TOOLS.parent / "lib", lib)
+    opts = fx["fn"](lib) or {}
+    if opts.get("plot"):
+        import lp_plot
+        f, _rep = lp_plot.run(lib, tmp / "lp", opts["plot"])
+        return f
+    return lib_check.check(lib, [], True, require_lp=True, frozen=bool(opts.get("frozen")))
+
+
 RUNNERS = {"sch": run_sch, "erc_report": run_erc_report, "pipe": run_pipe, "bom": run_bom,
-           "lib": run_lib, "gen": run_gen, "native": run_native}
+           "lib": run_lib, "gen": run_gen, "native": run_native, "prodlib": run_prodlib,
+           "fetch": run_fetch}
 
 
 def main():
@@ -1202,6 +1514,9 @@ def main():
                 ok = not f
             else:
                 ok = fx["expect"] in codes and set(codes) <= fx["allowed"]
+                if ok and fx.get("reason"):
+                    ok = any(x["code"] == fx["expect"] and fx["reason"] in str(x.get("msg"))
+                             for x in f)
             results.append({"id": fx["id"], "kind": fx["kind"], "desc": fx["desc"],
                             "expect": fx["expect"] or "pass", "codes": codes, "ok": ok, "findings": f})
             print(f"{'PASS' if ok else 'FAIL'} {fx['id']:7} expect={fx['expect'] or 'pass':18} got={codes}")

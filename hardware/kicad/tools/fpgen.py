@@ -6,38 +6,50 @@
 Source of truth: ``<lib_dir>/provenance.yaml``.  Every footprint entry with
 ``generator: fpgen`` carries a ``land_pattern`` record transcribed from the
 maker's recommended land pattern and an ``envelope`` (package outline used
-for the fab outline and the courtyard).  lib_check LANDPATTERN re-expands
-the record and compares copper, solder-mask openings and paste apertures
-of the committed footprint with it, so a hand edit, a stale file or an
-import that differs from the record fails.  What no tool can check is the
-transcription itself: the reviewer compares each record with the cited
-page.  Regeneration is a drift check, not independent maker evidence.
+for the fab outline and the courtyard).  Three checks hold the footprint
+to the record: lib_check LANDPATTERN (the .kicad_mod text: every fab-layer
+feature, exact pad layer sets, no undeclared artwork), lp_plot (KiCad's own
+Gerber plot of the footprint, feature for feature) and the regeneration
+drift check.  What no tool can check is the transcription itself: the
+reviewer compares each record with the cited page.
 
 land_pattern keys:
   drawing, rev, document (id in datasheets.yaml), page    the land drawing
   stencil_page            the maker's solder-paste example page
-  corner_r                land corner radius from the drawing ("(R0.05)
-                          TYP" -> 0.05; 0 = square corners)
+  corner_r                corner radius of the PRINTED feature ("(R0.05)
+                          TYP" -> 0.05; 0 = square): the land for nsmd, the
+                          mask opening for smd, the metal for aperture
+  paste_r                 stencil aperture corner radius (default corner_r)
   mask                    default solder-mask definition for every pad:
       {type: nsmd, margin: m}   non-solder-mask-defined: copper = the
-                                printed land, opening = land + m all round
+                                printed land (radius corner_r), opening =
+                                land + m all round
       {type: smd, under: u}     solder-mask-defined: the printed size is
-                                the opening; copper = opening + u all round
-                                (metal under mask)
+                                the opening (radius corner_r); copper =
+                                opening + u all round (radius corner_r + u)
       {type: aperture, size: [w, h], at: [dx, dy]}
                                 copper = the printed metal; the mask opening
-                                is a separate F.Mask rectangle (used where
-                                the maker gives metal and opening as
-                                different, non-uniform sizes)
+                                is a separate unnumbered F.Mask pad (radius
+                                corner_r), for a maker opening that is not a
+                                uniform offset of the metal
   paste                   default paste aperture for every pad:
       land                      aperture = the printed land (for smd: the
-                                opening), as on the maker's stencil page
+                                opening), via the pad's paste margin
       hold                      no aperture; the footprint must carry a
-                                PASTE hold (owned, enforced: an open hold
-                                fails a frozen library)
-      {size: [w, h]}            explicit aperture centred on the pad
+                                PASTE hold (owned; an open hold fails a
+                                frozen library)
+      {size: [w, h], at: [dx, dy]}           one explicit aperture
+      {windows: [{size: [w, h], at: [dx, dy]}, ...]}
+                                the maker's stencil windows (pad-relative);
+                                explicit apertures are unnumbered F.Paste
+                                pads with radius paste_r
   pads                    list of pad specs (below); a spec may override
                           mask, paste and shape (roundrect | rect | oval)
+  keepouts                optional rule areas the maker requires (e.g. an
+                          isolation barrier): [{name, layers: [..],
+                          rules: {tracks, vias, pads, copperpour,
+                          footprints}, polygon: [[x, y], ...]}]; emitted as
+                          footprint keep-out zones, enforced by board DRC
 
 Pad spec:
   {grid: dual, n, pitch, span, size: [w, h], pins: [..]}
@@ -49,6 +61,12 @@ Pad spec:
 Coordinates in mm, KiCad orientation (y down), pad size [x, y].  Pads are
 emitted at rotation 0 with explicit solder_mask_margin and
 solder_paste_margin (never the board default).
+
+Fab-layer features (``features()``): (layer, x, y, w, h, kind, r) with kind
+"rrect" (r = corner radius, 0 = square) or "oval" (r None).  KiCad plots a
+pad margin m as: roundrect r -> r + m (min 0); rect -> rect for m <= 0 and
+a rounded rect of radius m for m > 0 (the true offset); oval -> oval.
+lp_plot confirms this rule against the pinned kicad-cli on every footprint.
 """
 from __future__ import annotations
 
@@ -62,6 +80,8 @@ import strictyaml  # noqa: E402
 R = lambda v: round(float(v) + 0.0, 4)  # noqa: E731
 COURTYARD = 0.25
 SHAPES = ("roundrect", "rect", "oval")
+KO_RULES = ("tracks", "vias", "pads", "copperpour", "footprints")
+KO_LAYERS = {"*.Cu", "F.Cu", "B.Cu", "In1.Cu", "In2.Cu"}
 
 
 class SpecError(ValueError):
@@ -106,16 +126,46 @@ def _positions(p):
     return out
 
 
+def inflate(shape, w, h, r, m):
+    """KiCad's plotted shape of a pad (shape, w, h, corner r) with margin m
+    -> (w', h', kind, r')."""
+    w2, h2 = R(w + 2 * m), R(h + 2 * m)
+    if shape == "oval":
+        return w2, h2, "oval", None
+    if shape == "roundrect":
+        return w2, h2, "rrect", R(max(0.0, r + m))
+    return w2, h2, "rrect", R(m) if m > 0 else 0.0
+
+
+def _windows(paste):
+    if "windows" in paste:
+        ws = paste["windows"]
+        if not isinstance(ws, list) or not ws:
+            raise SpecError("paste windows must be a non-empty list")
+    else:
+        ws = [paste]
+    out = []
+    for wdw in ws:
+        try:
+            pw, ph = (float(v) for v in wdw["size"])
+            dx, dy = (float(v) for v in wdw.get("at", [0, 0]))
+        except (KeyError, TypeError, ValueError) as e:
+            raise SpecError(f"paste window needs size [w, h] (and optional at): {wdw}") from e
+        out.append((dx, dy, pw, ph))
+    return out
+
+
 def expand(lp):
     """land_pattern record -> list of pad dicts:
-    num, x, y, cu (w, h), shape, r (copper corner radius), mask_margin (None =
-    no F.Mask on the pad), openings [(x, y, w, h)], apertures (F.Mask
-    rectangles), paste_margin (None = no F.Paste on the pad), paste_extra
-    (unnumbered paste pads), paste [(x, y, w, h)] effective, hold (bool)."""
+    num, x, y, shape, cu (w, h), r (copper corner radius; None for oval),
+    mask_margin / paste_margin (None = the layer is not on the pad), hold,
+    extra [(layer, x, y, w, h, r)] unnumbered mask/paste pads (roundrect,
+    r = 0 -> rect)."""
     if not isinstance(lp, dict) or not isinstance(lp.get("pads"), list):
         raise SpecError("land_pattern needs a pads list")
     try:
         corner = float(lp["corner_r"])
+        paste_r = float(lp.get("paste_r", corner))
     except (KeyError, TypeError, ValueError) as e:
         raise SpecError("land_pattern needs corner_r (mm; 0 = square)") from e
     dmask, dpaste = lp.get("mask"), lp.get("paste", "land")
@@ -130,41 +180,78 @@ def expand(lp):
             raise SpecError(f"pad shape {shape!r} not in {SHAPES}")
         mt = (mask or {}).get("type")
         for num, x, y, w, h in _positions(spec):
-            d = {"num": num, "x": x, "y": y, "shape": shape, "apertures": [], "paste_extra": [],
-                 "hold": False}
+            d = {"num": num, "x": x, "y": y, "shape": shape, "extra": [], "hold": False}
             if mt == "nsmd":
-                m = float(mask["margin"])
-                d["cu"], d["mask_margin"] = (w, h), R(m)
-                d["openings"] = [(x, y, R(w + 2 * m), R(h + 2 * m))]
+                d["cu"], d["mask_margin"], cr = (w, h), R(mask["margin"]), corner
             elif mt == "smd":
                 u = float(mask["under"])
                 d["cu"], d["mask_margin"] = (R(w + 2 * u), R(h + 2 * u)), R(-u)
-                d["openings"] = [(x, y, w, h)]
+                cr = corner + u if corner > 0 else 0.0
             elif mt == "aperture":
                 aw, ah = (float(v) for v in mask["size"])
                 dx, dy = (float(v) for v in mask.get("at", [0, 0]))
-                d["cu"], d["mask_margin"] = (w, h), None
-                d["apertures"] = [(R(x + dx), R(y + dy), R(aw), R(ah))]
-                d["openings"] = list(d["apertures"])
+                d["cu"], d["mask_margin"], cr = (w, h), None, corner
+                d["extra"].append(("F.Mask", R(x + dx), R(y + dy), R(aw), R(ah), R(corner)))
             else:
                 raise SpecError(f"pad {num}: mask type {mt!r} not nsmd|smd|aperture")
             cw, ch = d["cu"]
-            d["r"] = None if shape == "oval" else (R(min(corner, min(cw, ch) / 2)) if shape == "roundrect" else 0.0)
+            d["r"] = None if shape == "oval" else (R(min(cr, min(cw, ch) / 2)) if shape == "roundrect" else 0.0)
             if paste == "land":
-                d["paste_margin"] = R((w - cw) / 2)
                 if abs((w - cw) - (h - ch)) > 1e-6:
                     raise SpecError(f"pad {num}: paste 'land' needs a uniform copper-to-land offset")
-                d["paste"] = [(x, y, w, h)]
+                d["paste_margin"] = R((w - cw) / 2)
+                if shape != "oval" and abs(paste_r - corner) > 1e-9:
+                    raise SpecError(f"pad {num}: paste 'land' prints radius corner_r; paste_r "
+                                    f"{paste_r} differs, give explicit windows")
             elif paste == "hold":
-                d["paste_margin"], d["paste"], d["hold"] = None, [], True
-            elif isinstance(paste, dict) and "size" in paste:
-                pw, ph = (float(v) for v in paste["size"])
+                d["paste_margin"], d["hold"] = None, True
+            elif isinstance(paste, dict):
                 d["paste_margin"] = None
-                d["paste_extra"] = [(x, y, R(pw), R(ph))]
-                d["paste"] = list(d["paste_extra"])
+                for dx, dy, pw, ph in _windows(paste):
+                    d["extra"].append(("F.Paste", R(x + dx), R(y + dy), R(pw), R(ph), R(paste_r)))
             else:
-                raise SpecError(f"pad {num}: paste {paste!r} not land|hold|{{size}}")
+                raise SpecError(f"pad {num}: paste {paste!r} not land|hold|{{size}}|{{windows}}")
             out.append(d)
+    return out
+
+
+def pad_features(shape, x, y, w, h, r, layers, mask_m, paste_m):
+    """features KiCad plots for one pad (numbered or not)"""
+    out = []
+    for lay in layers:
+        m = 0.0 if lay.endswith(".Cu") else (mask_m if lay.endswith(".Mask") else paste_m)
+        w2, h2, kind, r2 = inflate(shape, w, h, r or 0.0, m)
+        out.append((lay, R(x), R(y), w2, h2, kind, r2))
+    return out
+
+
+def features(lp):
+    """all fab-layer features of the record (see module doc)"""
+    out = []
+    for d in expand(lp):
+        lays = ["F.Cu"] + (["F.Mask"] if d["mask_margin"] is not None else []) + \
+               (["F.Paste"] if d["paste_margin"] is not None else [])
+        out += pad_features(d["shape"], d["x"], d["y"], *d["cu"], d["r"], lays,
+                            d["mask_margin"], d["paste_margin"])
+        for lay, x, y, w, h, r in d["extra"]:
+            out += pad_features("roundrect" if r > 0 else "rect", x, y, w, h, r, [lay], 0.0, 0.0)
+    return sorted(out, key=lambda f: (f[0], f[1], f[2], f[3], f[4]))
+
+
+def keepouts(lp):
+    """validated keepout records -> [{name, layers, rules, polygon}]"""
+    out = []
+    for k in lp.get("keepouts") or []:
+        try:
+            lays = [str(v) for v in k["layers"]]
+            rules = {r: str(k["rules"][r]) for r in KO_RULES}
+            poly = [(R(p[0]), R(p[1])) for p in k["polygon"]]
+        except (KeyError, TypeError, ValueError, IndexError) as e:
+            raise SpecError(f"keepout needs name, layers, rules {KO_RULES}, polygon: {e}") from e
+        if not lays or set(lays) - KO_LAYERS or len(poly) < 3 or \
+                any(v not in ("allowed", "not_allowed") for v in rules.values()):
+            raise SpecError(f"keepout {k.get('name')}: bad layers/rules/polygon")
+        out.append({"name": str(k.get("name", "")), "layers": lays, "rules": rules, "polygon": poly})
     return out
 
 
@@ -190,29 +277,36 @@ def _text(kind, value, x, y, layer, hide=False):
             + '\t\t(effects\n\t\t\t(font\n\t\t\t\t(size 1 1)\n\t\t\t\t(thickness 0.15)\n\t\t\t)\n\t\t)\n\t)\n')
 
 
-def _pad(d):
-    layers = ['"F.Cu"']
-    if d["mask_margin"] is not None:
-        layers.append('"F.Mask"')
-    if d["paste_margin"] is not None:
-        layers.append('"F.Paste"')
-    w, h = d["cu"]
-    s = (f'\t(pad "{d["num"]}" smd {d["shape"]}\n\t\t(at {_f(d["x"])} {_f(d["y"])})\n'
-         f'\t\t(size {_f(w)} {_f(h)})\n\t\t(layers {" ".join(layers)})\n')
-    if d["shape"] == "roundrect":
-        s += f'\t\t(roundrect_rratio {_f(round(d["r"] / min(w, h), 4))})\n'
-    if d["mask_margin"] is not None:
-        s += f'\t\t(solder_mask_margin {_f(d["mask_margin"])})\n'
-    if d["paste_margin"] is not None:
-        s += f'\t\t(solder_paste_margin {_f(d["paste_margin"])})\n'
+def _pad(num, shape, x, y, w, h, r, layers, mask_m, paste_m):
+    s = (f'\t(pad "{num}" smd {shape}\n\t\t(at {_f(x)} {_f(y)})\n'
+         f'\t\t(size {_f(w)} {_f(h)})\n\t\t(layers {" ".join(chr(34) + v + chr(34) for v in layers)})\n')
+    if shape == "roundrect":
+        s += f'\t\t(roundrect_rratio {_f(round(r / min(w, h), 4))})\n'
+    if mask_m is not None:
+        s += f'\t\t(solder_mask_margin {_f(mask_m)})\n'
+    if paste_m is not None:
+        s += f'\t\t(solder_paste_margin {_f(paste_m)})\n'
     return s + "\t)\n"
+
+
+def _zone(k):
+    pts = " ".join(f"(xy {_f(x)} {_f(y)})" for x, y in k["polygon"])
+    lays = " ".join(f'"{v}"' for v in k["layers"])
+    rules = "".join(f"\t\t\t({r} {k['rules'][r]})\n" for r in KO_RULES)
+    return (f'\t(zone\n\t\t(net 0)\n\t\t(net_name "")\n\t\t(layers {lays})\n\t\t(name "{k["name"]}")\n'
+            f'\t\t(hatch full 0.5)\n\t\t(connect_pads\n\t\t\t(clearance 0)\n\t\t)\n\t\t(min_thickness 0.25)\n'
+            f'\t\t(keepout\n{rules}\t\t)\n\t\t(placement\n\t\t\t(enabled no)\n\t\t\t(sheetname "")\n\t\t)\n'
+            f'\t\t(fill\n\t\t\t(thermal_gap 0.5)\n\t\t\t(thermal_bridge_width 0.5)\n\t\t)\n'
+            f'\t\t(polygon\n\t\t\t(pts\n\t\t\t\t{pts}\n\t\t\t)\n\t\t)\n\t)\n')
 
 
 def render(name, ent):
     lp = ent["land_pattern"]
     pads = expand(lp)
+    kos = keepouts(lp)
     ex, ey = (float(v) for v in ent["envelope"])
-    boxes = [(p["x"], p["y"]) + tuple(p["cu"]) for p in pads] + [a for p in pads for a in p["apertures"]]
+    boxes = [(p["x"], p["y"]) + tuple(p["cu"]) for p in pads] + \
+            [e[1:5] for p in pads for e in p["extra"] if e[0] == "F.Mask"]
     xs = [b[0] - b[2] / 2 for b in boxes] + [b[0] + b[2] / 2 for b in boxes] + [-ex / 2, ex / 2]
     ys = [b[1] - b[3] / 2 for b in boxes] + [b[1] + b[3] / 2 for b in boxes] + [-ey / 2, ey / 2]
     cx0, cx1 = min(xs) - COURTYARD, max(xs) + COURTYARD
@@ -238,14 +332,16 @@ def render(name, ent):
     s.append(f'\t(fp_circle\n\t\t(center {_f(dx)} {_f(p1["y"])})\n\t\t(end {_f(dx + 0.1)} {_f(p1["y"])})\n'
              f'\t\t(stroke\n\t\t\t(width 0.2)\n\t\t\t(type solid)\n\t\t)\n\t\t(fill yes)\n\t\t(layer "F.SilkS")\n\t)\n')
     for d in pads:
-        for x, y, w, h in d["apertures"]:
-            s.append(_rect(x - w / 2, y - h / 2, x + w / 2, y + h / 2, "F.Mask", 0, "yes"))
+        lays = ["F.Cu"] + (["F.Mask"] if d["mask_margin"] is not None else []) + \
+               (["F.Paste"] if d["paste_margin"] is not None else [])
+        s.append(_pad(d["num"], d["shape"], d["x"], d["y"], *d["cu"], d["r"], lays,
+                      d["mask_margin"], d["paste_margin"]))
     for d in pads:
-        s.append(_pad(d))
-    for d in pads:
-        for x, y, w, h in d["paste_extra"]:
-            s.append(f'\t(pad "" smd rect\n\t\t(at {_f(x)} {_f(y)})\n\t\t(size {_f(w)} {_f(h)})\n'
-                     f'\t\t(layers "F.Paste")\n\t)\n')
+        for lay, x, y, w, h, r in d["extra"]:
+            s.append(_pad("", "roundrect" if r > 0 else "rect", x, y, w, h, r, [lay],
+                          0 if lay == "F.Mask" else None, 0 if lay == "F.Paste" else None))
+    for k in kos:
+        s.append(_zone(k))
     s.append('\t(embedded_fonts no)\n)\n')
     return "".join(s)
 

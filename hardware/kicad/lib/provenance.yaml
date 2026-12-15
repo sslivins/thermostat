@@ -45,7 +45,12 @@ symbols:
     pin_table: [[1, VIN, power_in], [2, GND, power_in], [3, "ON", input],
                 [4, CT, passive], [5, QOD, passive], [6, VOUT, power_out]]
   # batch 2a-2
-  OPA4388IPWR: *ti
+  OPA4388IPWR:
+    <<: *ti
+    critical: true
+    # SBOS777D section 5 Pin Functions, OPA4388 PW (TSSOP) column
+    pin_table: [["1", "OUT A", output], ["2", "-IN A", input], ["3", "+IN A", input], ["4", "V+", power_in], ["5", "+IN B", input], ["6", "-IN B", input], ["7", "OUT B", output], ["8", "OUT C", output], ["9", "-IN C", input], ["10", "+IN C", input], ["11", "V-", power_in], ["12", "+IN D", input], ["13", "-IN D", input], ["14", "OUT D", output]]
+    erc_notes: "V+/V- power_in; outputs push-pull"
   TLV7034PWR: *ti
   SN74HC165PWR: *ti
   TCA9803DGKR: *ti
@@ -436,10 +441,20 @@ footprints:
       paste: land
       pads:
         - {grid: dual, n: 8, pitch: 1.27, span: 10.9, size: [1.8, 0.6]}
+      # isolation barrier: no copper of any kind between the primary (1-4)
+      # and secondary (5-8) pad rows, inner pad edges x = +-4.55, over the
+      # package width plus courtyard; board DRC enforces it.  A board-level
+      # barrier extension beyond the package (slot / pour pull-back per
+      # the creepage table) is a phase-2 layout item.
+      keepouts:
+        - name: "TPSI3050 isolation barrier"
+          layers: ["*.Cu"]
+          rules: {tracks: not_allowed, vias: not_allowed, pads: not_allowed, copperpour: not_allowed, footprints: allowed}
+          polygon: [[-4.55, -3.175], [4.55, -3.175], [4.55, 3.175], [-4.55, 3.175]]
   TI_DNH0008A:
     source: "fpgen from TI land pattern DNH0008A (VSONP-8 3.3x3.3, CSD19538Q3A)"
     licence: project
-    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT (pad 9 x from -0.56 to +1.215; fingers 5-8 0.635 x 0.3 beyond pad 9); mask/corner/stencil audit 2026-12-15 PT"
+    checked_by: "lib_check LANDPATTERN + lp_plot; transcription by hw-electronics 2026-12-14 PT (pad 9 x from -0.56 to +1.215; fingers 5-8 0.635 x 0.3 beyond pad 9); joined comb and p12 stencil windows 2026-12-15 PT"
     generator: fpgen
     descr: "TI DNH0008A VSONP-8 3.3 x 3.3 mm, 0.9 mm max height"
     envelope: [3.30, 3.30]
@@ -451,9 +466,12 @@ footprints:
       stencil_page: 12
       corner_r: 0.05
       # whole pattern SOLDER MASK DEFINED, 0.05 min metal under mask: the
-      # printed sizes are the openings; copper = opening + 0.1.  Finger
-      # openings 5-8 abut the pad 9 opening (one comb-shaped drain window);
-      # their copper overlaps pad 9 copper (same net, D).
+      # printed sizes are the openings (R0.05); copper = opening + 0.1.
+      # The drain window is one comb (p11/p12 green mask edge): each finger
+      # opening 5-8 runs from the pad 9 opening edge (x 1.215) to x 1.85
+      # and is extended 0.1 into pad 9 (x from 1.115) so the union has no
+      # radius notches at the finger roots; finger and pad 9 copper overlap
+      # (same net, D).
       mask: {type: smd, under: 0.05}
       paste: land
       pads:
@@ -461,11 +479,14 @@ footprints:
         - {num: 2, at: [-1.55, -0.325], size: [0.6, 0.3]}
         - {num: 3, at: [-1.55, 0.325], size: [0.6, 0.3]}
         - {num: 4, at: [-1.55, 0.975], size: [0.6, 0.3]}
-        - {num: 5, at: [1.5325, 0.975], size: [0.635, 0.3], paste: hold}
-        - {num: 6, at: [1.5325, 0.325], size: [0.635, 0.3], paste: hold}
-        - {num: 7, at: [1.5325, -0.325], size: [0.635, 0.3], paste: hold}
-        - {num: 8, at: [1.5325, -0.975], size: [0.635, 0.3], paste: hold}
-        - {num: 9, at: [0.3275, 0], size: [1.775, 2.45], paste: hold}
+        # stencil p12: 8X 0.6 x 0.3 at x = +-1.55 (3.1 span); fingers
+        # 5-8 printed 0.6 x 0.3 at x 1.55 = finger centre + 0.0675
+        - {num: 5, at: [1.4825, 0.975], size: [0.735, 0.3], paste: {size: [0.6, 0.3], at: [0.0675, 0]}}
+        - {num: 6, at: [1.4825, 0.325], size: [0.735, 0.3], paste: {size: [0.6, 0.3], at: [0.0675, 0]}}
+        - {num: 7, at: [1.4825, -0.325], size: [0.735, 0.3], paste: {size: [0.6, 0.3], at: [0.0675, 0]}}
+        - {num: 8, at: [1.4825, -0.975], size: [0.735, 0.3], paste: {size: [0.6, 0.3], at: [0.0675, 0]}}
+        # pad 9 opening x -0.56..1.215; stencil p12: 4X 0.705 x 1.125 at
+        # x -0.208 and -0.208 + 0.905 = 0.697, y +-0.663 (76 %), R0.05
+        - {num: 9, at: [0.3275, 0], size: [1.775, 2.45], paste: {windows: [{size: [0.705, 1.125], at: [-0.5355, -0.663]}, {size: [0.705, 1.125], at: [-0.5355, 0.663]}, {size: [0.705, 1.125], at: [0.3695, -0.663]}, {size: [0.705, 1.125], at: [0.3695, 0.663]}]}}
     holds:
-      - {id: PASTE-EP, what: "drain stencil per p12 (76 %: 4 x 0.705 x 1.125 windows on pad 9, finger apertures 0.6 x 0.3); no drain paste emitted", owner: hw-electronics, until: "phase 2 layout"}
       - {id: VIA-EP, what: "drain-pad thermal vias per the land drawing", owner: hw-electronics, until: "phase 2 layout"}

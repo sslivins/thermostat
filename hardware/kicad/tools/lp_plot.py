@@ -1,0 +1,242 @@
+"""Plotted land-pattern check (2a-1 review F1/F2): KiCad's own Gerber output
+of every footprint is compared with its maker land_pattern record.
+
+    python3 lp_plot.py <lib_dir> --out DIR [--json FILE] [--only NAME ...]
+
+Each footprint with a land_pattern record is placed alone on a synthetic
+board (the pinned image's EuroCard template, stripped to its layer stack
+and setup) and plotted with the pinned kicad-cli to F/B.Cu, F/B.Mask,
+F/B.Paste and Edge.Cuts.  The Gerbers are parsed into flashed apertures
+(rect, oval, circle, RoundRect macro: centre, size, corner radius) and
+regions.  Expected, from fpgen.features() (the same feature list
+lib_check compares the .kicad_mod against):
+
+  F.Cu      one flash per numbered pad: copper size and corner radius
+  F.Mask    one flash per pad opening and per declared aperture (fpgen
+            emits a separate aperture as an unnumbered F.Mask pad)
+  F.Paste   one flash per paste aperture / window (size and radius)
+  B.*, Edge.Cuts   nothing
+
+Regions are never expected (no footprint artwork is declared as a
+filled shape), so any region is undeclared artwork.
+
+Anything else on those layers (a draw, an undeclared flash or region, a
+wrong size or radius, clear polarity) is LP_PLOT.  This is the
+independent half of LANDPATTERN: lib_check reads the .kicad_mod text,
+this reads what a fab would receive.  Synthetic plots are inspection
+evidence for the library, not product plots.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+import fpgen  # noqa: E402
+import strictyaml  # noqa: E402
+from kisexp import dumps, find, find_all, parse  # noqa: E402
+
+TEMPLATE = pathlib.Path("/usr/share/kicad/template/EuroCard160mmX100mm/EuroCard160mmX100mm.kicad_pcb")
+KEEP = ("version", "generator", "generator_version", "general", "paper", "layers", "setup", "net")
+ORIGIN = (100.0, 100.0)
+LAYERS = ["F.Cu", "B.Cu", "F.Mask", "B.Mask", "F.Paste", "B.Paste", "Edge.Cuts"]
+TOL = 0.005
+
+
+def board_text(fp_text):
+    tree = parse(TEMPLATE.read_text())
+    head = [c for c in tree[1:] if isinstance(c, list) and c and c[0] in KEEP]
+    fp = parse(fp_text)
+    at = find(fp, "at")
+    if at is None:
+        fp.insert(2, ["at", f"{ORIGIN[0]:g}", f"{ORIGIN[1]:g}"])
+    else:
+        at[1:] = [f"{ORIGIN[0]:g}", f"{ORIGIN[1]:g}"]
+    return dumps(["kicad_pcb"] + head + [fp]) + "\n"
+
+
+_NUM = re.compile(r"X(-?\d+)|Y(-?\d+)")
+
+
+def parse_gerber(text):
+    """-> {"flash": [(x, y, w, h, r|None, kind)], "region": [bbox], "draw": n,
+           "clear": n}  (board mm, KiCad y-down, relative to ORIGIN)"""
+    fs = re.search(r"%FSLAX(\d)(\d)Y(\d)(\d)\*%", text)
+    dec = int(fs.group(2)) if fs else 6
+    scale = 10 ** dec
+    aps = {}
+    for m in re.finditer(r"%ADD(\d+)([A-Za-z_][\w.]*),?([^*%]*)\*%", text):
+        code, kind, params = int(m.group(1)), m.group(2), m.group(3)
+        p = [float(v) for v in params.split("X") if v]
+        aps[code] = (kind, p)
+    out = {"flash": [], "region": [], "draw": 0, "clear": 0, "unknown": []}
+    cur, x, y = None, 0.0, 0.0
+    in_region, pts = False, []
+    for raw in re.split(r"\*", text):
+        s = raw.strip().strip("%").strip()
+        if not s:
+            continue
+        if s.startswith("LPC"):
+            out["clear"] += 1
+            continue
+        if s == "G36":
+            in_region, pts = True, []
+            continue
+        if s == "G37":
+            in_region = False
+            if pts:
+                xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+                out["region"].append((round((min(xs) + max(xs)) / 2, 4), round((min(ys) + max(ys)) / 2, 4),
+                                      round(max(xs) - min(xs), 4), round(max(ys) - min(ys), 4), len(pts)))
+            continue
+        m = re.fullmatch(r"(?:G54)?D(\d+)", s)
+        if m and int(m.group(1)) >= 10:
+            cur = int(m.group(1))
+            continue
+        m = re.match(r"((?:[XY]-?\d+)+)(D0[123])$", s)
+        if not m:
+            continue
+        for a, b in _NUM.findall(m.group(1)):
+            if a:
+                x = int(a) / scale
+            if b:
+                y = int(b) / scale
+        bx, by = round(x - ORIGIN[0], 4), round(-y - ORIGIN[1], 4)
+        op = m.group(2)
+        if in_region:
+            pts.append((bx, by))
+            continue
+        if op == "D01":
+            out["draw"] += 1
+        elif op == "D03":
+            kind, p = aps.get(cur, ("?", []))
+            if kind == "R":
+                out["flash"].append((bx, by, p[0], p[1], 0.0, "rect"))
+            elif kind == "O":
+                out["flash"].append((bx, by, p[0], p[1], None, "oval"))
+            elif kind == "C":
+                out["flash"].append((bx, by, p[0], p[0], None, "circle"))
+            elif kind == "RoundRect" and len(p) >= 9:
+                r = p[0]
+                cx = [p[1], p[3], p[5], p[7]]
+                cy = [p[2], p[4], p[6], p[8]]
+                # corner-circle centres are in Gerber orientation (y up)
+                ox, oy = (min(cx) + max(cx)) / 2, -(min(cy) + max(cy)) / 2
+                out["flash"].append((round(bx + ox, 4), round(by + oy, 4),
+                                     round(max(cx) - min(cx) + 2 * r, 4),
+                                     round(max(cy) - min(cy) + 2 * r, 4), round(r, 4), "roundrect"))
+            else:
+                out["unknown"].append(f"aperture D{cur} {kind} {p}")
+    return out
+
+
+def got_features(g, lay):
+    out = []
+    for x, y, w, h, r, kind in g["flash"]:
+        if kind == "oval" or kind == "circle":
+            out.append((lay, x, y, w, h, "oval", None))
+        else:
+            out.append((lay, x, y, w, h, "rrect", r))
+    return out
+
+
+def _same(a, b):
+    if a[0] != b[0] or a[5] != b[5] or any(abs(p - q) > TOL for p, q in zip(a[1:5], b[1:5])):
+        return False
+    if a[6] is None or b[6] is None:
+        return a[6] is None and b[6] is None
+    return abs(a[6] - b[6]) <= TOL
+
+
+def compare(name, exp, got, add):
+    for lay in LAYERS:
+        g = got.get(lay)
+        if g is None:
+            continue
+        if g["draw"]:
+            add(f"{name}: {lay}: {g['draw']} drawn stroke(s) (undeclared artwork: lines/arcs/outlines)")
+        if g["clear"]:
+            add(f"{name}: {lay}: clear-polarity (negative) artwork")
+        for u in g["unknown"]:
+            add(f"{name}: {lay}: unsupported {u}")
+        for h in g["region"]:
+            add(f"{name}: {lay}: undeclared region bbox {h[:4]} ({h[4]} vertices)")
+        left = got_features(g, lay)
+        for w in [f for f in exp if f[0] == lay]:
+            hit = next((h for h in left if _same(h, w)), None)
+            if hit is None:
+                add(f"{name}: {lay}: expected {w[5]} at ({w[1]}, {w[2]}) {w[3]} x {w[4]} r {w[6]} not plotted")
+            else:
+                left.remove(hit)
+        for h in left:
+            add(f"{name}: {lay}: undeclared {h[5]} at ({h[1]}, {h[2]}) {h[3]} x {h[4]} r {h[6]}")
+
+def run(lib, out, only=None):
+    prov = strictyaml.load((lib / "provenance.yaml").read_text())
+    fps = prov.get("footprints") or {}
+    findings, report = [], {}
+    add = lambda m: findings.append({"code": "LP_PLOT", "msg": m})  # noqa: E731
+    out.mkdir(parents=True, exist_ok=True)
+    for f in sorted((lib / "thermostat.pretty").glob("*.kicad_mod")):
+        name = f.stem
+        if only and name not in only:
+            continue
+        ent = fps.get(name)
+        lp = ent.get("land_pattern") if isinstance(ent, dict) else None
+        if lp is None:
+            add(f"{name}: no land_pattern record (cannot compare the plot)")
+            continue
+        try:
+            exp = fpgen.features(lp)
+        except (KeyError, TypeError, ValueError) as e:
+            add(f"{name}: land_pattern unreadable: {e}")
+            continue
+        with tempfile.TemporaryDirectory(prefix="elec-sch-lp-") as td:
+            td = pathlib.Path(td)
+            brd = td / f"{name}.kicad_pcb"
+            brd.write_text(board_text(f.read_text()))
+            gd = out / name
+            gd.mkdir(parents=True, exist_ok=True)
+            r = subprocess.run(["kicad-cli", "pcb", "export", "gerbers", "--output", str(gd) + "/",
+                                "--layers", ",".join(LAYERS), "--no-protel-ext", str(brd)],
+                               capture_output=True, text=True)
+            if r.returncode:
+                add(f"{name}: kicad-cli gerber export rc {r.returncode}: {(r.stderr or r.stdout)[-300:]}")
+                continue
+            got = {}
+            for lay in LAYERS:
+                g = list(gd.glob(f"*-{lay.replace('.', '_')}.gbr"))
+                got[lay] = parse_gerber(g[0].read_text()) if g else None
+                if not g:
+                    add(f"{name}: {lay}: no Gerber produced")
+            got = {k: v for k, v in got.items() if v is not None}
+            compare(name, exp, got, add)
+            report[name] = {k: {"flash": v["flash"], "region": v["region"], "draw": v["draw"]}
+                            for k, v in got.items()}
+    return findings, report
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("lib")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--json")
+    ap.add_argument("--only", nargs="*")
+    a = ap.parse_args()
+    findings, report = run(pathlib.Path(a.lib), pathlib.Path(a.out), a.only)
+    (pathlib.Path(a.out) / "lp_plot.json").write_text(json.dumps(report, indent=1) + "\n")
+    if a.json:
+        pathlib.Path(a.json).write_text(json.dumps(findings, indent=1) + "\n")
+    for x in findings:
+        print(f"{x['code']}: {x['msg']}")
+    print(f"lp_plot: {len(report)} footprint(s) plotted, {len(findings)} finding(s)")
+    sys.exit(1 if findings else 0)
+
+
+if __name__ == "__main__":
+    main()

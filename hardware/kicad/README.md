@@ -114,8 +114,14 @@ footprints map without remaps:
 
 `lib_check` enforces this (`CONVENTION`). Every footprint has a provenance entry:
 stock KiCad 10.0.9 with its SHA-256, or a vendor or hand-drawn source with its
-datasheet reference (`PROVENANCE`). Critical ICs carry a reviewed pin table
-(`PIN_TABLE`).
+datasheet reference (`PROVENANCE`). Critical parts carry a datasheet pin table
+(`PIN_TABLE`). Which parts are critical comes from the independent list
+`lib/critical.yaml` (`critical:` drawn parts, `pending:` plan §5 parts not
+drawn yet, each with a reason), not from the per-symbol flag: the flag must agree
+with the list both ways, so dropping the flag or the table from a listed part
+fails. A listed part that is not drawn, a drawn part still pending, duplicate or
+conflicting pin numbers (native symbol or table) and, in a frozen library, any
+pending entry are `PIN_TABLE`.
 
 ### Footprints from maker land patterns (`fpgen`, `LANDPATTERN`)
 
@@ -128,21 +134,42 @@ separate in the record because TI draws them separately:
 
 - `mask: {type: nsmd, margin: m}`: copper = printed land, mask opening = land + m;
 - `mask: {type: smd, under: u}`: copper = land + 2u under the mask, mask opening = land;
-- `mask: {type: aperture, size, at}`: pad on F.Cu only plus a filled F.Mask rectangle;
-- `paste: land` (stencil = land), `paste: {size}` (an unnumbered F.Paste window),
-  or `paste: hold` (no paste yet; needs a `PASTE*` hold record with owner and
-  phase). Per-pad overrides cover mixed pads (DSE, DDA, exposed pads).
+- `mask: {type: aperture, size, at}`: pad on F.Cu only plus an unnumbered F.Mask
+  pad (margin 0) for the opening;
+- `paste: land` (stencil = land; the paste radius must equal the land radius),
+  `paste: {size, at}` or `paste: {windows: [...]}` (unnumbered F.Paste pads,
+  margin 0), or `paste: hold` (no paste yet; needs a `PASTE*` hold record with
+  owner and phase). Per-pad overrides cover mixed pads (DSE, DDA, DNH exposed pads).
+- radii per layer: `corner_r` is the radius of the printed feature; `paste_r`
+  where the stencil drawing gives a different one. KiCad plots a roundrect with
+  margin m at radius r + m, and a rect with m > 0 as a rounded rect of radius m;
+  fpgen sets the copper ratio so every printed radius is the maker's.
+- `keepouts: [{name, layers, rules, polygon}]`: rule areas the footprint
+  carries (the TPSI3050 DWZ isolation-barrier keep-out on `*.Cu`: no tracks,
+  vias, pads or pour), so the board DRC enforces them in phase 2.
 
 `tools/fpgen.py` builds the `.kicad_mod`; CI regenerates and fails on any byte
 difference (`REGEN_DIFF`). `lib_check --require-land-pattern` then re-derives the
 expected geometry from the record and compares every committed footprint
-(`LANDPATTERN`): pad numbers, centres and copper size (0.005 mm), rotation (0 only),
-shape and roundrect ratio, layer set (a numbered pad must be on F.Cu; paste-only
-numbered pads fail), mask margin (explicit; KiCad's implicit board default is not
-accepted) and F.Mask apertures, paste margin and extra paste windows, and the
-drawing/page provenance. Open holds are allowed while the library is generated;
-when it is frozen every open hold is `LIB_HOLD`. A stock copy that differs from
-the maker pattern fails as well.
+(`LANDPATTERN`) at feature level, both ways: every plotted copper, mask and
+paste feature (layer, centre, size, shape, corner radius) must be in the record
+and every recorded feature in the footprint. Pad numbers, rotation (0 only), layer
+set (a numbered pad must be on F.Cu; paste-only numbered pads fail), explicit
+mask and paste margins (KiCad's implicit board default is not accepted) and the
+keep-outs are checked as well. **Undeclared artwork fails**: any line, arc,
+circle, polygon, rectangle, text or copper zone on a copper (any layer, inner
+included), mask, paste or Edge.Cuts layer, and any pad on B.* or an inner layer.
+The drawing reference must resolve: document in `datasheets.yaml` and the page
+within its `pages` count. Open holds are allowed while the library is generated;
+when it is frozen every open hold is `LIB_HOLD`. These checks read the native
+`.kicad_mod` and keep working after the generator is retired.
+
+`tools/lp_plot.py` (CI step `lp_plot`, product policy) is the independent
+half: each footprint is plotted alone to Gerber by the pinned kicad-cli and the
+flashes, regions and draws on F/B.Cu, F/B.Mask, F/B.Paste and Edge.Cuts are
+compared with the same record (`LP_PLOT`). It checks what a fab receives,
+including KiCad's margin and radius arithmetic. The Gerbers are in the
+`lp-plot/` artifact.
 
 What no tool checks is the transcription itself: the **reviewer compares each
 record with the cited page** (the `lib-svg/` renders in the CI artifact help).
@@ -167,7 +194,10 @@ still works after the library is frozen) and writes one row per symbol from the
 JLC snapshot named in `lib/sourcing.yaml` (`hardware/bom/evidence/jlc-<date>.json`).
 CI checks:
 
-- `CATALOG_SNAPSHOT`: snapshot metadata (source, ISO-Z `fetched_utc`) and row shape;
+- `CATALOG_SNAPSHOT`: source; `fetched_utc` an ISO-Z timestamp that parses as a
+  real date and is not in the future; each result a row list or exactly
+  `{error: text}`; rows with library base/expand, `stock` an integer >= 0
+  (not a bool or string) and `lcsc` `C<digits>`;
 - `CATALOG_COVERAGE`: every native symbol with a footprint has Manufacturer and MPN;
 - `CATALOG_QUERY`: the MPN was actually queried (a missing key or an `{error}`
   record is never "not-listed");
@@ -175,11 +205,18 @@ CI checks:
   exactly, via `maker_aliases` (no prefix matching; second-source rows under the
   same MPN never count; the "JLCPCB Assembly" rows are not the maker);
 - `CATALOG_CLASS`: `JLC_Class` equals the snapshot class;
-- `CATALOG_ALT`: a symbol's `Alternates` must name only admitted alternates;
+- `CATALOG_ALT`: a symbol's `Alternates` must name only admitted alternates, and
+  every `admitted_alternates` entry needs `approved: true` (the boolean; `"yes"`
+  or `1` fail), `for` = exact MPNs of drawn symbols, and non-empty `maker`,
+  `lcsc` and `evidence`;
 - `CATALOG_DRIFT`: the committed CSV is current.
 
 `single_source = yes` until an exact alternate is admitted in
 `sourcing.yaml: admitted_alternates` (same maker-verified pinout and land pattern).
 Candidates under review are listed in `alternate_candidates` and never clear the
-flag. Authorised-distributor stock (Digi-Key, Mouser) was not retrievable on
+flag. `hardware/bom/tools/jlc_fetch.py` records a failed query (HTTP 403/429,
+timeout, connection error, a non-JSON body, a JSON body without the search
+envelope, `code` != 200 or `success` false, a non-integer stock) as
+`{error: ...}`; only a valid envelope yields a list, which may be empty
+("not-listed"). Fixtures F0-F1 exercise each case with an injected opener. Authorised-distributor stock (Digi-Key, Mouser) was not retrievable on
 2026-12-14 PT (HTTP 403 / captcha, no API key); the column says so (Q-M2-1).

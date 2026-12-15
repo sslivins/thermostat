@@ -332,7 +332,7 @@ def c23(ki):
     p.write_text(t.replace("(width 0.2)", "(width 0.12)", 1))
 
 
-@case("C24", "LANDPATTERN", {"REGEN_DIFF"}, tree="product")
+@case("C24", "LANDPATTERN", {"REGEN_DIFF", "LP_PLOT"}, tree="product")
 def c24(ki):
     """product: a generated footprint's pad moved 0.1 mm (no longer the maker land pattern)"""
     p = ki / "lib" / "thermostat.pretty" / "TI_PW0014A.kicad_mod"
@@ -341,7 +341,7 @@ def c24(ki):
     p.write_text(t.replace("(at -2.9 -1.95)", "(at -2.8 -1.95)", 1))
 
 
-@case("C25", "LANDPATTERN", tree="product")
+@case("C25", "LANDPATTERN", {"LP_PLOT"}, tree="product")
 def c25(ki):
     """product: a footprint added without a maker land_pattern record (stock copy, no generator)"""
     src = ki / "lib" / "thermostat.pretty" / "TI_DBV0005A.kicad_mod"
@@ -427,10 +427,102 @@ def freeze_lib(ki):
         y.unlink()
 
 
-@case("C31", "LIB_HOLD", tree="product")
+@case("C31", "LIB_HOLD", {"PIN_TABLE"}, tree="product")
 def c31(ki):
-    """product library frozen (YAML deleted) with open EP paste/via holds: LIB_HOLD only, catalog still covers the native symbols"""
+    """product library frozen (YAML deleted) with open EP paste/via holds and plan §5 critical parts still pending: LIB_HOLD (+ PIN_TABLE for the pending list); catalog still covers the native symbols"""
     freeze_lib(ki)
+
+# ------------------------------------ catalog strict typing (29c43d4 review F4)
+def _row(d, mpn="SN74LVC1G08DBVR"):
+    return d["parts"][mpn][0]
+
+
+@case("C32", "CATALOG_SNAPSHOT", {"CATALOG_DRIFT", "CATALOG_MAKER"}, tree="product")
+def c32(ki):
+    """snapshot row stock is the string "12" (not an integer)"""
+    snap_edit(ki, lambda d: _row(d).__setitem__("stock", "12"))
+
+
+@case("C32-2", "CATALOG_SNAPSHOT", {"CATALOG_DRIFT", "CATALOG_MAKER"}, tree="product")
+def c32_2(ki):
+    """snapshot row stock is the boolean true (bool is an int subclass in Python)"""
+    snap_edit(ki, lambda d: _row(d).__setitem__("stock", True))
+
+
+@case("C32-3", "CATALOG_SNAPSHOT", {"CATALOG_DRIFT", "CATALOG_MAKER"}, tree="product")
+def c32_3(ki):
+    """snapshot row stock -1"""
+    snap_edit(ki, lambda d: _row(d).__setitem__("stock", -1))
+
+
+@case("C32-4", "CATALOG_SNAPSHOT", {"CATALOG_DRIFT"}, tree="product")
+def c32_4(ki):
+    """fetched_utc matches the ISO-Z pattern but is not a date (2026-02-30T25:61:00Z)"""
+    snap_edit(ki, lambda d: d.__setitem__("fetched_utc", "2026-02-30T25:61:00Z"))
+
+
+@case("C32-5", "CATALOG_SNAPSHOT", {"CATALOG_DRIFT", "CATALOG_QUERY"}, tree="product")
+def c32_5(ki):
+    """a non-list result that is not exactly {error: text} ({error: "", rows: []})"""
+    snap_edit(ki, lambda d: d["parts"].__setitem__("TPS22918DBVR", {"error": "", "rows": []}))
+
+
+@case("C32-6", "CATALOG_SNAPSHOT", {"CATALOG_DRIFT", "CATALOG_MAKER"}, tree="product")
+def c32_6(ki):
+    """row lcsc 'C7836x' (not C<digits>)"""
+    snap_edit(ki, lambda d: _row(d).__setitem__("lcsc", _row(d)["lcsc"] + "x"))
+
+
+def _src_edit(ki, old, new):
+    p = ki / "lib" / "sourcing.yaml"
+    t = p.read_text()
+    assert old in t, old
+    p.write_text(t.replace(old, new, 1))
+
+
+@case("C33", "CATALOG_ALT", {"CATALOG_DRIFT"}, tree="product")
+def c33(ki):
+    """admitted alternate with approved: "yes" (a string, not the boolean)"""
+    _src_edit(ki, "    approved: true\n", '    approved: "yes"\n')
+
+
+@case("C33-2", "CATALOG_ALT", {"CATALOG_DRIFT"}, tree="product")
+def c33_2(ki):
+    """admitted alternate for a prefix (SN74LVC1G17), not the exact primary MPN"""
+    _src_edit(ki, "    for: [SN74LVC1G17DBVR]\n", "    for: [SN74LVC1G17]\n")
+
+
+@case("C33-3", "CATALOG_ALT", {"CATALOG_DRIFT"}, tree="product")
+def c33_3(ki):
+    """admitted alternate without evidence"""
+    p = ki / "lib" / "sourcing.yaml"
+    t = p.read_text()
+    i = t.index("    evidence: >-", t.index("74LVC1G17W5-7:"))
+    j = t.index("\n\n", i)
+    p.write_text(t[:i] + t[j + 1:])
+
+
+@case("C33-4", "CATALOG_ALT", {"CATALOG_DRIFT"}, tree="product")
+def c33_4(ki):
+    """admitted alternate with approved: 1 (a number, not the boolean)"""
+    _src_edit(ki, "    approved: true\n", "    approved: 1\n")
+
+
+@case("C34", "LANDPATTERN", {"LIB_HOLD", "LP_PLOT", "PIN_TABLE"}, tree="product")
+def c34(ki):
+    """library frozen (no generator, no regeneration check), then an F.Cu line drawn across the TPSI3050 barrier: the native checks still catch it"""
+    freeze_lib(ki)
+    p = ki / "lib" / "thermostat.pretty" / "TI_DWZ0008A.kicad_mod"
+    t = p.read_text()
+    p.write_text(t.replace("\t(embedded_fonts no)",
+                           '\t(fp_line (start -5 0) (end 5 0) (stroke (width 0.2) (type solid)) (layer "F.Cu"))\n'
+                           "\t(embedded_fonts no)", 1))
+
+@case("C35", "STEP_CRASH", {"CATALOG_DRIFT"}, tree="product")
+def c35(ki):
+    """the JLC snapshot is truncated JSON: lib_catalog crashes; the crash is a coded finding, never a silent pass"""
+    p = ki.parent / "bom" / "evidence" / "jlc-2026-12-14a.json"
+    p.write_text(p.read_text()[:200])
 
 def run_case(c, td: pathlib.Path):
     ki, policy = build_tree(c["tree"], td)

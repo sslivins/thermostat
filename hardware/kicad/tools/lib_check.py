@@ -7,9 +7,13 @@ Checks, per symbol in <lib_dir>/thermostat.kicad_sym:
   * FP_MISSING     a Footprint "thermostat:X" exists in thermostat.pretty
   * PADMAP         symbol pin numbers == footprint pad numbers (set equality,
                    EP included; unnumbered/mechanical pads ignored)
-  * PIN_TABLE      a critical part (provenance ``critical: true``) needs a
-                   datasheet pin_table [[number, name, type], ...] and the
-                   symbol must match it on all three, both directions
+  * PIN_TABLE      the critical set is lib/critical.yaml (independent of the
+                   per-symbol flag; the flag must agree with it both ways).
+                   A critical part needs a datasheet pin_table
+                   [[number, name, type], ...] matching the symbol on all
+                   three, both directions.  Duplicate pin numbers (native
+                   symbol or table), a listed part not drawn, a drawn part
+                   still pending, and (--frozen) any pending entry fail.
   * CONVENTION     a two-pin template part (Sym_Template r, c, d, led ...)
                    must have the pin numbers, names and electrical types of
                    the stock KiCad Device symbol it stands for, so stock
@@ -25,10 +29,16 @@ Checks, per symbol in <lib_dir>/thermostat.kicad_sym:
                    footprint; no entries for things that do not exist
   * LANDPATTERN    (--require-land-pattern; the product library) every
                    footprint carries a maker land-pattern record
-                   {drawing, rev, document, page, pads} and its copper pads
-                   equal the expanded record pad-for-pad (number, centre,
-                   size; ±0.005 mm).  A hand edit, a stale generated file or
-                   an import that differs from the cited maker pattern fails.
+                   {drawing, rev, document, page, pads}; the document is in
+                   datasheets.yaml and the pages are within its page count.
+                   Numbered copper pads equal the record pad-for-pad and
+                   every plotted copper/mask/paste feature (layer, centre,
+                   size, shape, corner radius; ±0.005 mm) equals
+                   fpgen.features(record), both directions; declared
+                   keep-outs equal the footprint's keep-out zones.  Any
+                   other artwork on a fab layer (graphics, text or a zone on
+                   *.Cu incl. inner layers, *.Mask, *.Paste, Edge.Cuts; a
+                   pad on B.* or inner copper) is undeclared and fails.
 """
 from __future__ import annotations
 
@@ -53,14 +63,53 @@ PROV_KEYS = {"source", "licence", "checked_by"}
 STOCK = pathlib.Path(os.environ.get("KICAD_STOCK_SYMBOLS", "/usr/share/kicad/symbols"))
 
 
-def sym_pins(sym):
-    """{number: (name, type)}"""
-    out = {}
+def sym_pin_rows(sym):
+    """[(number, name, type)] in file order, duplicates kept"""
+    out = []
     for u in find_all(sym, "symbol"):
         for p in find_all(u, "pin"):
             nm = str(find(p, "name")[1])
-            out[str(find(p, "number")[1])] = ("" if nm == "~" else nm, str(p[1]))
+            out.append((str(find(p, "number")[1]), "" if nm == "~" else nm, str(p[1])))
     return out
+
+
+def sym_pins(sym):
+    """{number: (name, type)} (use sym_pin_rows to see duplicates)"""
+    return {n: (nm, t) for n, nm, t in sym_pin_rows(sym)}
+
+
+def dups(nums):
+    seen, out = set(), []
+    for n in nums:
+        if n in seen and n not in out:
+            out.append(n)
+        seen.add(n)
+    return out
+
+
+def load_critical(lib, add, required):
+    """lib/critical.yaml: the independent list of critical parts (plan
+    §5.1).  -> (set of names, {pending name: why}) or (None, {}) if absent
+    and not required."""
+    p = lib / "critical.yaml"
+    if not p.exists():
+        if required:
+            add("PIN_TABLE", "critical.yaml missing: the critical-part list is independent of the "
+                "per-symbol flag and is required")
+        return None, {}
+    d = strictyaml.load(p.read_text())
+    crit = d.get("critical") if isinstance(d, dict) else None
+    pend = d.get("pending") or [] if isinstance(d, dict) else []
+    if (not isinstance(d, dict) or d.get("schema") != 1 or not isinstance(crit, list)
+            or not all(isinstance(c, str) and c for c in crit) or not isinstance(pend, list)
+            or any(not isinstance(x, dict) or not str(x.get("name") or "").strip()
+                   or not str(x.get("why") or "").strip() for x in pend)):
+        add("PIN_TABLE", "critical.yaml: need schema: 1, critical: [symbol names], "
+            "pending: [{name, why}]")
+        return set(), {}
+    for n in dups(crit):
+        add("PIN_TABLE", f"critical.yaml lists {n} twice")
+    return set(crit), {str(x["name"]): str(x["why"]) for x in pend}
 
 
 def props(node):
@@ -117,89 +166,119 @@ def _num(v):
     return float(v)
 
 
+FAB = re.compile(r"^(?:[^.]+\.(?:Cu|Mask|Paste)|Edge\.Cuts)$")  # fullmatch: F.Cu, In1.Cu, *.Cu, B.Mask, ...
+ARTWORK = ("fp_line", "fp_arc", "fp_circle", "fp_poly", "fp_rect", "fp_curve", "fp_text", "fp_textbox",
+           "property", "image", "dimension", "barcode", "table")
+PAD_LAYERS = ("F.Cu", "F.Mask", "F.Paste")
+
+
+def _layers(node):
+    out = [str(x) for x in (find(node, "layers") or [])[1:]]
+    lay = find(node, "layer")
+    if lay is not None:
+        out.append(str(lay[1]))
+    return out
+
+
 def fp_geometry(fp, fname, add):
-    """Parse a footprint into the three things a land pattern fixes:
-    numbered copper pads, solder-mask openings and paste apertures.
-    -> (pads [{num, x, y, cu, shape, r}], openings [(x, y, w, h)],
-        paste [(x, y, w, h)]).  Anything the comparison cannot represent
-    (no F.Cu on a numbered pad, a non-orthogonal rotation, an implicit
-    mask/paste margin) is a LANDPATTERN finding here."""
-    pads, openings, paste = [], [], []
-    for pad in find_all(fp, "pad"):
-        num = str(pad[1])
-        if pad[2] == "np_thru_hole":
+    """Read every fab-layer feature of a footprint (copper, solder mask,
+    paste, board edge on any layer) the way KiCad plots it.
+    -> (pads [{num, x, y, cu, shape, r}] numbered copper pads,
+        features [(layer, x, y, w, h, kind, r)] all plotted pad features,
+        zones [{name, layers, rules, polygon}] keep-out zones).
+    Anything else on a fab layer (graphics, text, a copper zone), a pad on
+    a layer other than F.Cu/F.Mask/F.Paste, a pad kind other than smd, a
+    non-orthogonal rotation or an implicit mask/paste margin is a
+    LANDPATTERN finding: the record cannot declare it, so it is undeclared
+    artwork."""
+    pads, feats, zones = [], [], []
+    for node in fp[1:]:
+        if not isinstance(node, list) or not node:
             continue
-        layers = [str(x) for x in (find(pad, "layers") or [])[1:]]
-        at, size = find(pad, "at"), find(pad, "size")
-        x, y = _num(at[1]), _num(at[2])
-        rot = _num(at[3]) % 360 if len(at) > 3 else 0.0
-        w, h = _num(size[1]), _num(size[2])
-        if min(abs(rot - a) for a in (0, 90, 180, 270, 360)) > 1e-6:
-            add("LANDPATTERN", f"{fname}: pad {num or '(unnumbered)'} rotated {rot:g} deg; "
-                "only 0/90/180/270 are representable against the maker drawing")
-            continue
-        if round(rot) % 180 == 90:
-            w, h = h, w
-        shape = str(pad[3])
-        if not num:
-            # unnumbered pads may only add paste apertures (stencil windows)
-            if any(lay in layers for lay in ("F.Cu", "B.Cu", "*.Cu", "F.Mask", "B.Mask", "*.Mask")):
-                add("LANDPATTERN", f"{fname}: unnumbered pad at ({x}, {y}) on {layers}: only F.Paste allowed")
-            if "F.Paste" in layers:
-                paste.append((x, y, w, h))
-            continue
-        if not any(lay in layers for lay in ("F.Cu", "*.Cu")):
-            add("LANDPATTERN", f"{fname}: numbered pad {num} has no F.Cu (layers {layers}): "
-                "a paste/mask-only pad is not a land")
-            continue
-        rr = find(pad, "roundrect_rratio")
-        r = (_num(rr[1]) * min(w, h)) if (shape == "roundrect" and rr) else (None if shape in ("oval", "circle") else 0.0)
-        pads.append({"num": num, "x": x, "y": y, "cu": (w, h), "shape": shape, "r": r})
-        if any(lay in layers for lay in ("F.Mask", "*.Mask")):
-            m = find(pad, "solder_mask_margin")
-            if m is None:
-                add("LANDPATTERN", f"{fname}: pad {num}: implicit solder-mask margin (board default); "
-                    "the land pattern fixes it, so it must be explicit")
-            else:
+        head = node[0]
+        if head in ARTWORK:
+            bad = [lay for lay in _layers(node) if FAB.match(lay)]  # anchored both ends
+            if bad:
+                add("LANDPATTERN", f"{fname}: {head} on fab layer(s) {bad}: undeclared artwork "
+                    "(a footprint's fab layers carry only the recorded pads and keep-outs)")
+        elif head == "zone":
+            lays = _layers(node)
+            ko = find(node, "keepout")
+            if ko is None:
+                add("LANDPATTERN", f"{fname}: zone on {lays} is not a keep-out: undeclared copper")
+                continue
+            rules = {str(r[0]): str(r[1]) for r in ko[1:] if isinstance(r, list) and len(r) > 1}
+            pts = find(find(node, "polygon") or [], "pts") or []
+            poly = [(round(_num(p[1]), 4), round(_num(p[2]), 4)) for p in pts[1:]
+                    if isinstance(p, list) and p and p[0] == "xy"]
+            if len(poly) != len(pts) - 1:
+                add("LANDPATTERN", f"{fname}: keep-out zone polygon has non-xy points (arcs)")
+            name = find(node, "name")
+            zones.append({"name": str(name[1]) if name else "", "layers": lays, "rules": rules, "polygon": poly})
+        elif head == "pad":
+            num, kind, shape = str(node[1]), str(node[2]), str(node[3])
+            layers = [str(x) for x in (find(node, "layers") or [])[1:]]
+            what = f"pad {num or '(unnumbered)'}"
+            if kind != "smd":
+                add("LANDPATTERN", f"{fname}: {what} is {kind}; only smd pads are representable in a "
+                    "land_pattern record (no holes, no THT)")
+                continue
+            if shape not in fpgen.SHAPES:
+                add("LANDPATTERN", f"{fname}: {what} shape {shape}: only {fpgen.SHAPES} are representable")
+                continue
+            if set(layers) - set(PAD_LAYERS) or len(set(layers)) != len(layers):
+                add("LANDPATTERN", f"{fname}: {what} layers {layers}: only {PAD_LAYERS}, each once")
+                continue
+            at, size = find(node, "at"), find(node, "size")
+            x, y = _num(at[1]), _num(at[2])
+            rot = _num(at[3]) % 360 if len(at) > 3 else 0.0
+            w, h = _num(size[1]), _num(size[2])
+            if min(abs(rot - a) for a in (0, 90, 180, 270, 360)) > 1e-6:
+                add("LANDPATTERN", f"{fname}: {what} rotated {rot:g} deg; "
+                    "only 0/90/180/270 are representable against the maker drawing")
+                continue
+            if round(rot) % 180 == 90:
+                w, h = h, w
+            if num and "F.Cu" not in layers:
+                add("LANDPATTERN", f"{fname}: numbered pad {num} has no F.Cu (layers {layers}): "
+                    "a paste/mask-only pad is not a land")
+                continue
+            if not num and len(layers) != 1 or not num and layers[0] == "F.Cu":
+                add("LANDPATTERN", f"{fname}: unnumbered pad at ({x}, {y}) on {layers}: an unnumbered pad "
+                    "is one declared F.Mask opening or one F.Paste window, nothing else")
+                continue
+            mm = pm = None
+            if "F.Mask" in layers:
+                m = find(node, "solder_mask_margin")
+                if m is None:
+                    add("LANDPATTERN", f"{fname}: {what}: implicit solder-mask margin (board default); "
+                        "the land pattern fixes it, so it must be explicit")
+                    continue
                 mm = _num(m[1])
-                openings.append((x, y, round(w + 2 * mm, 4), round(h + 2 * mm, 4)))
-        if any(lay in layers for lay in ("F.Paste", "*.Paste")):
-            pm = find(pad, "solder_paste_margin")
-            if pm is None or find(pad, "solder_paste_margin_ratio") is not None:
-                add("LANDPATTERN", f"{fname}: pad {num}: implicit or ratio paste margin; must be an explicit "
-                    "solder_paste_margin")
-            else:
-                p = _num(pm[1])
-                paste.append((x, y, round(w + 2 * p, 4), round(h + 2 * p, 4)))
-    for g in find_all(fp, "fp_rect") + find_all(fp, "fp_poly") + find_all(fp, "fp_circle"):
-        lay = str((find(g, "layer") or [0, ""])[1])
-        if lay not in ("F.Mask", "F.Paste"):
-            continue
-        fill = str((find(g, "fill") or [0, "no"])[1])
-        if g[0] != "fp_rect" or fill not in ("yes", "solid"):
-            add("LANDPATTERN", f"{fname}: {g[0]} on {lay}: only filled fp_rect is representable")
-            continue
-        s, e = find(g, "start"), find(g, "end")
-        x0, y0, x1, y1 = _num(s[1]), _num(s[2]), _num(e[1]), _num(e[2])
-        box = (round((x0 + x1) / 2, 4), round((y0 + y1) / 2, 4), round(abs(x1 - x0), 4), round(abs(y1 - y0), 4))
-        (openings if lay == "F.Mask" else paste).append(box)
-    return pads, openings, paste
+            if "F.Paste" in layers:
+                p = find(node, "solder_paste_margin")
+                if p is None or find(node, "solder_paste_margin_ratio") is not None:
+                    add("LANDPATTERN", f"{fname}: {what}: implicit or ratio paste margin; must be an "
+                        "explicit solder_paste_margin")
+                    continue
+                pm = _num(p[1])
+            rr = find(node, "roundrect_rratio")
+            r = (_num(rr[1]) * min(w, h)) if (shape == "roundrect" and rr) else \
+                (None if shape == "oval" else 0.0)
+            if num:
+                pads.append({"num": num, "x": x, "y": y, "cu": (w, h), "shape": shape, "r": r})
+            feats += fpgen.pad_features(shape, x, y, w, h, r, layers, mm, pm)
+    return pads, feats, zones
 
 
 def _close(a, b):
     return all(abs(p - q) <= LP_TOL for p, q in zip(a, b))
 
 
-def _match_boxes(fname, what, want, have, ref, add):
-    left = list(have)
-    for w in want:
-        hit = next((h for h in left if _close(h, w)), None)
-        if hit is None:
-            add("LANDPATTERN", f"{fname}: {what} {w} per {ref} not in footprint")
-        else:
-            left.remove(hit)
-    for h in left:
-        add("LANDPATTERN", f"{fname}: {what} {h} not in {ref}")
+def _same_feat(a, b):
+    if a[0] != b[0] or a[5] != b[5] or not _close(a[1:5], b[1:5]):
+        return False
+    return (a[6] is None and b[6] is None) or (a[6] is not None and b[6] is not None and abs(a[6] - b[6]) <= LP_TOL)
 
 
 def land_pattern(fname, fp, ent, require, add, docs=None, frozen=False):
@@ -213,14 +292,25 @@ def land_pattern(fname, fp, ent, require, add, docs=None, frozen=False):
         return
     ref = f"{lp['drawing']} rev {lp['rev']}"
     # document provenance: the cited document is a registered datasheet and
-    # the page is a real page number
-    if docs is not None and str(lp["document"]) not in docs:
+    # every cited page exists in it (datasheets.yaml pages: from pdfinfo)
+    doc = docs.get(str(lp["document"])) if docs is not None else None
+    if docs is not None and doc is None:
         add("LANDPATTERN", f"{fname}: document {lp['document']!r} not in datasheets.yaml")
     for k in ("page", "stencil_page"):
-        if k in lp and (isinstance(lp[k], bool) or not isinstance(lp[k], int) or lp[k] < 1):
+        if k not in lp:
+            continue
+        if isinstance(lp[k], bool) or not isinstance(lp[k], int) or lp[k] < 1:
             add("LANDPATTERN", f"{fname}: {k} {lp[k]!r} is not a page number")
+        elif docs is not None and doc is not None:
+            n = doc.get("pages") if isinstance(doc, dict) else None
+            if isinstance(n, bool) or not isinstance(n, int) or n < 1:
+                add("LANDPATTERN", f"{fname}: document {lp['document']} has no page count (pages:)")
+            elif lp[k] > n:
+                add("LANDPATTERN", f"{fname}: {k} {lp[k]} beyond {lp['document']}'s {n} pages")
     try:
         want = fpgen.expand(lp)
+        want_f = fpgen.features(lp)
+        want_ko = fpgen.keepouts(lp)
     except (KeyError, TypeError, ValueError) as e:
         add("LANDPATTERN", f"{fname}: land_pattern unreadable: {e}")
         return
@@ -238,7 +328,8 @@ def land_pattern(fname, fp, ent, require, add, docs=None, frozen=False):
         for h in holds:
             add("LIB_HOLD", f"{fname}: open hold {h.get('id')} ({h.get('what')}; owner {h.get('owner')}, "
                 f"until {h.get('until')}) in a frozen library")
-    pads, openings, paste = fp_geometry(fp, fname, add)
+    pads, feats, zones = fp_geometry(fp, fname, add)
+    # numbered copper: number, centre, size, shape, radius
     left = list(pads)
     for w in want:
         hit = next((h for h in left if h["num"] == w["num"] and
@@ -255,9 +346,32 @@ def land_pattern(fname, fp, ent, require, add, docs=None, frozen=False):
     for h in left:
         add("LANDPATTERN", f"{fname}: pad {h['num']} copper at ({h['x']}, {h['y']}) size "
             f"{h['cu'][0]}x{h['cu'][1]} not in {ref}")
-    _match_boxes(fname, "solder-mask opening", [o for w in want for o in w["openings"]], openings, ref, add)
-    _match_boxes(fname, "paste aperture", [o for w in want for o in w["paste"]], paste, ref, add)
-
+    # every plotted feature on every fab layer: layer, centre, size, shape
+    # and corner radius, both directions (mask openings, paste windows)
+    left = list(feats)
+    for w in want_f:
+        hit = next((h for h in left if _same_feat(h, w)), None)
+        if hit is None:
+            add("LANDPATTERN", f"{fname}: {w[0]} {w[5]} at ({w[1]}, {w[2]}) {w[3]} x {w[4]} r {w[6]} "
+                f"per {ref} not in footprint")
+        else:
+            left.remove(hit)
+    for h in left:
+        add("LANDPATTERN", f"{fname}: {h[0]} {h[5]} at ({h[1]}, {h[2]}) {h[3]} x {h[4]} r {h[6]} "
+            f"not in {ref}")
+    # keep-outs: exactly the declared ones
+    left = list(zones)
+    for k in want_ko:
+        hit = next((z for z in left if z["layers"] == k["layers"] and z["rules"] == k["rules"]
+                    and len(z["polygon"]) == len(k["polygon"])
+                    and all(_close(a, b) for a, b in zip(z["polygon"], k["polygon"]))), None)
+        if hit is None:
+            add("LANDPATTERN", f"{fname}: declared keep-out {k['name']!r} ({k['layers']}, {k['rules']}) "
+                "missing or different in the footprint")
+        else:
+            left.remove(hit)
+    for z in left:
+        add("LANDPATTERN", f"{fname}: keep-out zone {z['name']!r} on {z['layers']} not declared in {ref}")
 
 PIN_NAME_BAD = re.compile(r"^(?:True|False|None|[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)$")
 
@@ -272,7 +386,7 @@ def load_docs(lib, add):
     if not isinstance(docs, dict):
         add("LANDPATTERN", "datasheets.yaml: no docs map")
         return {}
-    return {str(k) for k in docs}
+    return {str(k): v for k, v in docs.items()}
 
 
 def check(lib: pathlib.Path, projects, require_fields, require_lp=False, frozen=False):
@@ -280,6 +394,10 @@ def check(lib: pathlib.Path, projects, require_fields, require_lp=False, frozen=
     add = lambda c, m: out.append({"code": c, "msg": m})  # noqa: E731
     psyms, pfps = load_prov(lib, add)
     docs = load_docs(lib, add) if require_lp else None
+    crit_list, pending = load_critical(lib, add, require_lp)
+    for n, why in sorted(pending.items()):
+        if frozen:
+            add("PIN_TABLE", f"critical part {n} pending ({why}) in a frozen library")
     tree = parse((lib / "thermostat.kicad_sym").read_text())
     fps = {}
     pretty = lib / "thermostat.pretty"
@@ -293,13 +411,24 @@ def check(lib: pathlib.Path, projects, require_fields, require_lp=False, frozen=
             continue
         names.add(name)
         stub = (find(sym, "on_board") or [0, "yes"])[1] == "no"
+        rows = sym_pin_rows(sym)
         pins = sym_pins(sym)
+        for n in dups([r[0] for r in rows]):
+            add("PIN_TABLE", f"{name}: native symbol has pin number {n} more than once "
+                f"({[r[1:] for r in rows if r[0] == n]})")
         ent = psyms.get(name)
-        if ent is None:
+        has_ent = ent is not None
+        if not has_ent:
             add("PROVENANCE", f"symbol {name}: no provenance entry")
             ent = {}
-        # critical datasheet pin table
-        if ent.get("critical"):
+        # critical datasheet pin table; the critical set is the independent
+        # list, the per-symbol flag must agree with it both ways
+        flag = ent.get("critical") is True
+        listed = crit_list is not None and name in crit_list
+        if has_ent and crit_list is not None and flag != listed:
+            add("PIN_TABLE", f"{name}: provenance critical flag {flag} but critical.yaml "
+                f"{'lists' if listed else 'does not list'} it")
+        if has_ent and (flag or listed):
             table = ent.get("pin_table")
             if not isinstance(table, list) or not table or any(
                     not isinstance(r, list) or len(r) != 3 for r in table):
@@ -307,6 +436,9 @@ def check(lib: pathlib.Path, projects, require_fields, require_lp=False, frozen=
             elif any(not isinstance(r[1], str) or not isinstance(r[2], str) for r in table):
                 add("PIN_TABLE", f"{name}: pin_table names/types must be strings (YAML coerced "
                     f"{[r[1] for r in table if not isinstance(r[1], str)]}); quote them")
+            elif dups([str(r[0]) for r in table]):
+                add("PIN_TABLE", f"{name}: pin_table has pin number(s) {dups([str(r[0]) for r in table])} "
+                    "more than once")
             else:
                 want = {str(r[0]): (str(r[1]), str(r[2])) for r in table}
                 for num in sorted(set(want) | set(pins)):
@@ -360,14 +492,22 @@ def check(lib: pathlib.Path, projects, require_fields, require_lp=False, frozen=
         if set(pins) != pads:
             add("PADMAP", f"{name} -> {fname}: pins-only {sorted(set(pins) - pads)} "
                 f"pads-only {sorted(pads - set(pins))}")
+    for k in sorted((crit_list or set()) - names):
+        add("PIN_TABLE", f"critical.yaml lists {k}, which is not in the library "
+            "(move it to pending: with a reason until it is drawn)")
+    for k in sorted(set(pending) & names):
+        add("PIN_TABLE", f"critical.yaml: {k} is drawn but still pending; list it under critical:")
     for k in sorted(set(psyms) - names):
         add("PROVENANCE", f"provenance entry for symbol {k} which is not in the library")
     for k in sorted(set(pfps) - set(fps)):
         add("PROVENANCE", f"provenance entry for footprint {k} which is not in the library")
     for fname, fp in fps.items():
         if fname not in pfps:
+            # PROVENANCE already fails; the land-pattern record lives in the
+            # same (missing) entry, so do not repeat it as LANDPATTERN
             add("PROVENANCE", f"footprint {fname}: no provenance entry")
-        land_pattern(fname, fp, pfps.get(fname), require_lp, add, docs, frozen)
+        else:
+            land_pattern(fname, fp, pfps.get(fname), require_lp, add, docs, frozen)
         for m in find_all(fp, "model"):
             path = str(m[1])
             if re.search(r"\$\{KICAD\d*_3DMODEL_DIR\}", path) or path.startswith("/") or re.match(r"[A-Za-z]:", path):

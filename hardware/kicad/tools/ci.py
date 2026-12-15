@@ -107,7 +107,12 @@ class Run:
         (self.out / f"{step}.log").write_text(txt)
         print(txt.rstrip())
         print("::endgroup::")
-        self.record(step, str(r.returncode), txt.splitlines())
+        lines = txt.splitlines()
+        if r.returncode and not any(CODE_RE.match(x) for x in lines):
+            # a crash or an uncoded failure is still a coded finding (fail closed)
+            lines.append(f"STEP_CRASH: {step} exited {r.returncode} without a finding code: "
+                         + (txt.strip().splitlines() or [""])[-1][:200])
+        self.record(step, str(r.returncode), lines)
         return r.returncode
 
     def inline(self, step, lines):
@@ -384,6 +389,12 @@ def main():
                 f"LIB_RENDER: kicad-cli rc {r.returncode}, {n_svg} svg for {n_fp} footprints: "
                 + (r.stderr or r.stdout)[-400:]]
             run.inline("lib_render", lines)
+            if a.policy == "product":
+                # what a fab receives: each footprint plotted to Gerber by the
+                # pinned kicad-cli and compared with its land_pattern record
+                run.py("lp_plot", [HERE / "lp_plot.py", lib_dir, "--out", out / "lp-plot",
+                                   "--json", out / "lp_plot.json"])
+                mandatory += ["lp_plot.json", "lp-plot/lp_plot.json"]
     elif not blocked:
         run.record("lib_check", "DEFER: library status absent (milestone 2)", [])
 
@@ -407,7 +418,8 @@ def main():
     if raws:
         stub = ki.parent / "bom" / "bom-g2b-stub.csv"
         # candidacy is never computed after a failed prerequisite gate
-        failed = [s for s, st in run.rows if s in ("state", "regen", "lib_check") or s.startswith("gates-")
+        failed = [s for s, st in run.rows if s in ("state", "regen", "lib_check", "lib_catalog", "lib_render", "lp_plot")
+                  or s.startswith("gates-")
                   if st not in ("0", "ok") and not st.startswith(("SKIP", "DEFER"))]
         frozen = (lib or {}).get("status") == "frozen" and all(
             isinstance(pr, dict) and pr.get("status") == "frozen" for pr in prjs.values())

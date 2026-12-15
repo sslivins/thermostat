@@ -10,10 +10,17 @@ match the script records the LCSC code, stock, JLC library type ("base" means
 a basic part with no feeder fee; "expand" means an extended part with a
 per-part loading fee) and the LCSC unit price at 10 and 100 pieces (USD).
 Stdlib only. Read-only: no account, cart or order calls.
+
+A failed query (HTTP error such as 403 or 429, timeout, connection error,
+non-JSON body, or a JSON body without the search envelope
+data.componentPageInfo, or with code != 200 / success != true) is recorded
+as {"error": "..."}, never as an empty list: an empty list means the search
+ran and no exact-MPN row exists ("not-listed").  lib_catalog relies on it.
 """
 import json
 import sys
 import time
+import urllib.error
 import urllib.request
 
 URL = "https://jlcpcb.com/api/overseas-pcb-order/v1/shoppingCart/smtGood/selectSmtComponentList"
@@ -29,17 +36,50 @@ def price_at(prices, qty):
     return None
 
 
-def query(mpn):
+class QueryError(Exception):
+    pass
+
+
+def envelope_rows(data):
+    """The search result rows from a decoded response body, or QueryError
+    if it is not a well-formed search envelope."""
+    if not isinstance(data, dict):
+        raise QueryError(f"body is {type(data).__name__}, not a JSON object")
+    if "code" in data and data["code"] != 200:
+        raise QueryError(f"envelope code {data['code']!r}: {str(data.get('message'))[:120]}")
+    if "success" in data and data["success"] is not True:
+        raise QueryError(f"envelope success {data['success']!r}")
+    inner = data.get("data")
+    if not isinstance(inner, dict) or not isinstance(inner.get("componentPageInfo"), dict):
+        raise QueryError("no data.componentPageInfo in the response (not a search result)")
+    rows = inner["componentPageInfo"].get("list")
+    if rows is None:
+        rows = []  # the endpoint's own encoding of zero hits inside a valid envelope
+    if not isinstance(rows, list):
+        raise QueryError(f"componentPageInfo.list is {type(rows).__name__}")
+    return rows
+
+
+def query(mpn, opener=urllib.request.urlopen):
     body = json.dumps({"keyword": mpn, "currentPage": 1, "pageSize": 25,
                        "searchSource": "search"}).encode()
     req = urllib.request.Request(URL, data=body, headers=HDR, method="POST")
-    with urllib.request.urlopen(req, timeout=60) as r:
-        data = json.load(r)
-    rows = ((data.get("data") or {}).get("componentPageInfo") or {}).get("list") or []
+    with opener(req, timeout=60) as r:
+        status = getattr(r, "status", None)
+        if status != 200:
+            raise QueryError(f"HTTP {status}")
+        raw = r.read()
+    try:
+        data = json.loads(raw)
+    except ValueError as e:
+        raise QueryError(f"non-JSON body ({e}): {raw[:80]!r}") from None
+    rows = envelope_rows(data)
     out = []
     for c in rows:
         if (c.get("componentModelEn") or "").upper() != mpn.upper():
             continue
+        if not isinstance(c.get("stockCount"), int) or isinstance(c.get("stockCount"), bool):
+            raise QueryError(f"row {c.get('componentCode')}: stockCount {c.get('stockCount')!r} is not an integer")
         out.append({
             "lcsc": c.get("componentCode"),
             "manufacturer": c.get("componentBrandEn"),
@@ -52,6 +92,20 @@ def query(mpn):
     return out
 
 
+def fetch_one(mpn, opener=urllib.request.urlopen):
+    """list of exact-MPN rows (possibly empty), or {"error": ...}"""
+    try:
+        return query(mpn, opener)
+    except urllib.error.HTTPError as e:
+        return {"error": f"HTTP {e.code} {e.reason}"}
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        return {"error": f"{type(e).__name__}: {e}"}
+    except QueryError as e:
+        return {"error": str(e)}
+    except Exception as e:  # recorded, not hidden; never an empty list
+        return {"error": f"{type(e).__name__}: {e}"}
+
+
 def main():
     src, dst = sys.argv[1], sys.argv[2]
     mpns = [l.strip() for l in open(src, encoding="utf-8") if l.strip() and not l.startswith("#")]
@@ -59,10 +113,7 @@ def main():
               "fetched_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
               "parts": {}}
     for mpn in mpns:
-        try:
-            result["parts"][mpn] = query(mpn)
-        except Exception as e:  # recorded, not hidden
-            result["parts"][mpn] = {"error": str(e)}
+        result["parts"][mpn] = fetch_one(mpn)
         rows = result["parts"][mpn]
         if isinstance(rows, list) and rows:
             b = max(rows, key=lambda r: r["stock"] or 0)

@@ -71,7 +71,8 @@
   footprint: thermostat:TI_DBV0005A
   description: single Schmitt-trigger buffer, SOT-23-5
   fields: {<<: *f, MPN: SN74LVC1G17DBVR, Datasheet: "https://www.ti.com/lit/ds/symlink/sn74lvc1g17.pdf",
-           DS_Rev: "SCES351Y, accessed 2026-12-14 PT", LCSC: C7836}
+           DS_Rev: "SCES351Y, accessed 2026-12-14 PT", LCSC: C7836,
+           Alternates: "74LVC1G17W5-7"}
   pins:
     - [2, A, input, L]
     - [3, GND, power_in, L]

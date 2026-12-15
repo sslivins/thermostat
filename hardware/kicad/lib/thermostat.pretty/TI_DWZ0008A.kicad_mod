@@ -120,5 +120,36 @@
 		(solder_mask_margin 0.07)
 		(solder_paste_margin 0)
 	)
+	(zone
+		(net 0)
+		(net_name "")
+		(layers "*.Cu")
+		(name "TPSI3050 isolation barrier")
+		(hatch full 0.5)
+		(connect_pads
+			(clearance 0)
+		)
+		(min_thickness 0.25)
+		(keepout
+			(tracks not_allowed)
+			(vias not_allowed)
+			(pads not_allowed)
+			(copperpour not_allowed)
+			(footprints allowed)
+		)
+		(placement
+			(enabled no)
+			(sheetname "")
+		)
+		(fill
+			(thermal_gap 0.5)
+			(thermal_bridge_width 0.5)
+		)
+		(polygon
+			(pts
+				(xy -4.55 -3.175) (xy 4.55 -3.175) (xy 4.55 3.175) (xy -4.55 3.175)
+			)
+		)
+	)
 	(embedded_fonts no)
 )

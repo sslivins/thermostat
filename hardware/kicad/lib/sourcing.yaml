@@ -10,8 +10,27 @@ maker_aliases:
   Texas Instruments: [Texas Instruments]
 
 # Alternates admitted for a part (plan §7.1: approved, never silently
-# substituted).  Only these clear single_source.  None admitted yet.
-admitted_alternates: {}
+# substituted).  Only these clear single_source.  Schema (lib_catalog
+# CATALOG_ALT): maker, lcsc, evidence non-empty text; for = exact primary
+# MPNs drawn in the library; approved = boolean true.
+admitted_alternates:
+  74LVC1G17W5-7:
+    maker: Diodes Incorporated
+    lcsc: C151394
+    for: [SN74LVC1G17DBVR]
+    approved: true
+    evidence: >-
+      Lead ruling (#10, 2a-3 brief, 2026-12-15 PT): admit if the land pattern
+      matches.  Diodes DS35124 Rev 8-2 (sha256 029f345a...fb548): p2 pin
+      descriptions SOT25 1 NC, 2 A, 3 GND, 4 Y, 5 VCC = TI SN74LVC1G17 DBV
+      (SCES351Y); p11 SOT25 outline H 2.90-3.10, L 0.35-0.55, lead width
+      0.35-0.50, height 1.00-1.30 (TI DBV 1.45 max); p15 suggested pad
+      layout Z 3.20, G 1.60, X 0.55, Y 0.80, C2 0.95.  Diodes' own lands
+      (0.55 x 0.80 at 0.80-1.60 mm from centre) lie wholly inside TI
+      DBV0005A's (0.60 x 1.10 at 0.75-1.85 mm, same 0.95 pitch); on the
+      TI land the Diodes lead has toe >= 0.30, heel >= 0.15, side >= 0.05 mm.
+      Same footprint thermostat:TI_DBV0005A; no symbol change.
+      hw-electronics 2026-12-15 PT.
 
 # Candidates under evaluation (catalog column alternate_candidates; they do
 # not clear single_source).  Evidence: ../../bom/evidence/
@@ -19,11 +38,9 @@ admitted_alternates: {}
 # maker datasheets named.
 candidates:
   SN74LVC1G17DBVR: >-
-    Diodes 74LVC1G17W5-7 (SOT25, LCSC C151394, stock 14373; DS35124 rev 8-2:
-    1 NC, 2 A, 3 GND, 4 Y, 5 VCC = TI DBV pinout; land pattern not yet
-    compared with TI DBV0005A); Nexperia 74LVC1G17GV,125 (SOT753, LCSC C6076,
-    stock 2820; datasheet fetch denied 2026-12-14 PT, pinout unverified).
-    Not admitted.
+    Nexperia 74LVC1G17GV,125 (SOT753, LCSC C6076, stock 2820; datasheet
+    fetch denied 2026-12-14 PT, pinout unverified); candidate, not admitted.
+    (Diodes 74LVC1G17W5-7 is admitted above.)
   SN74LVC1G*: >-
     74LVC1G (Nexperia, Diodes): same function; package and pinout unchecked;
     candidate, not admitted

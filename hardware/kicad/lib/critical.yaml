@@ -1,0 +1,33 @@
+# Critical parts (plan §5.1): the independent list lib_check holds the
+# per-symbol provenance flag to.  Every listed symbol needs a datasheet
+# pin_table that matches the native symbol pin for pin; removing the flag
+# (or the table) from a listed part fails, and so does flagging a part
+# that is not listed.
+# Plan §5 list: S31, A121, FFC connectors, J2/plate pads, WAGO, TC2030,
+# TPSI3050, CSD19538Q3A, TPS2553, stub-B power parts at the freeze, U150
+# (TCA6416A).  The other listed parts are flagged critical by the library
+# batches (2a-1/2a-2 pin tables) and are held to the same rule.
+schema: 1
+critical:
+  - ADS7953SDBTR
+  - CSD19538Q3A
+  - LMR38020FSDDAR
+  - OPA4388IPWR
+  - REF3125AIDBZR
+  - TCA6416APWR
+  - TPS22918DBVR
+  - TPS3430WDRCR
+  - TPS3808G01DBVR
+  - TPS389001DSER
+  - TPS61094DSSR
+  - TPSI3050DWZR
+# Plan §5 critical parts not drawn yet; frozen mode fails while any remain.
+pending:
+  - {name: S31-WROOM-1U-N16R16V, why: "module symbol/footprint, batch 2b (drawn mechanical parts and modules)"}
+  - {name: A121, why: "Acconeer A121 radar (CR-3), batch 2b"}
+  - {name: FFC connectors, why: "Molex FFC connectors (contact side), batch 2b"}
+  - {name: J2/plate pads, why: "plate interface pads, batch 2b"}
+  - {name: WAGO 2601-3107, why: "terminal block, batch 2b"}
+  - {name: TC2030-NL, why: "programming pads, batch 2b"}
+  - {name: TPS2553, why: "U90; deferred with #8 H-VA-FAULT stub A, rev 11 (planning comment 7722099800)"}
+  - {name: stub-B power parts, why: "#9 store, round 9 in flux; at the freeze"}

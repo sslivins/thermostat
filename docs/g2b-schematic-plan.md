@@ -1407,6 +1407,25 @@ it in review 7719255669.
   maker identity, query evidence for `not-listed`, and full coverage
   (C26–C31); `single_source` stays `yes` until an exact alternate is
   admitted in `sourcing.yaml`.
+- **29c43d4 review (#10 7723368104) fixes.**
+  - Land-pattern comparison is per feature, both ways, on every fab layer
+    (copper, mask and paste; size, shape and per-layer corner radius).
+  - Undeclared artwork on any fab layer fails: copper on any layer,
+    inner layers included; mask, paste or Edge.Cuts; and B-side or
+    inner-layer pads.
+  - Page numbers are checked against each document's page count.
+  - Footprint keep-outs are declared in the record. The TPSI3050 DWZ
+    isolation barrier is one.
+  - `tools/lp_plot.py` plots every footprint to Gerber and compares the
+    result with the same record (`LP_PLOT`).
+  - Product-library fixtures mutate the committed files without
+    regeneration (N54–N55, P-L0/P-L1, CI C34 frozen).
+  - The critical-part set is the independent `lib/critical.yaml`.
+    Duplicate pins fail (N56–N56-9, L4).
+  - The snapshot and the alternates now have strict types (C32–C33).
+  - `jlc_fetch` keeps query errors apart from a real empty result
+    (F0–F1-10).
+  - A step that crashes without a finding code is `STEP_CRASH` (C35).
 - **Batches** (#10 planning comment 7722099800): 2a-1 TI footprints and
   small TI symbols; 2a-2 the remaining TI ICs (critical pin tables for
   TCA6416A, ADS7953, TPS3430, TPSI3050); 2a-3 discretes and passives;

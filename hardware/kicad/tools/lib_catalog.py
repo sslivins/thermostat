@@ -15,15 +15,22 @@ alternate candidates.
   maker_aliases       {canonical maker: [exact names accepted in the
                       snapshot's manufacturer field]}; matching is exact
                       after normalising case and whitespace, never a prefix
-  admitted_alternates {alternate MPN: {maker, for: [primary MPNs],
-                      evidence, approved}}; only these clear single_source
+  admitted_alternates {alternate MPN: {maker, lcsc, for: [primary MPNs],
+                      evidence, approved}}; only these clear single_source.
+                      approved is the literal boolean true (not "yes"),
+                      every or entry is the exact MPN of a native
+                      symbol, maker/lcsc/evidence are non-empty strings
   candidates          {MPN or MPN prefix ending in '*': text}: alternates
                       under evaluation (never clear single_source)
 
 ``--check`` (CI) regenerates in memory and fails with
   CATALOG_DRIFT     catalog.csv differs from a fresh build
-  CATALOG_SNAPSHOT  snapshot metadata invalid (source, fetched_utc ISO-Z,
-                    parts map, each row's library in {base, expand})
+  CATALOG_SNAPSHOT  snapshot metadata invalid: source; fetched_utc an
+                    ISO-8601 Z timestamp that parses as a real date/time
+                    and is not in the future; parts map whose values are a
+                    row list or exactly {error: non-empty text}; each row
+                    with library in {base, expand}, stock an integer >= 0
+                    (not a bool, not a string), lcsc C<digits>
   CATALOG_COVERAGE  an on-board symbol without Manufacturer/MPN
   CATALOG_QUERY     the MPN has no successful query in the snapshot (key
                     absent or an {error} record): "not-listed" needs a
@@ -34,12 +41,14 @@ alternate candidates.
   CATALOG_CLASS     the symbol's JLC_Class disagrees with the evidence
                     (base -> basic, expand -> extended, none -> not-listed)
   CATALOG_ALT       the Alternates field names an MPN that is not an
-                    admitted alternate for this part
+                    admitted alternate for this part; an admitted_alternates
+                    entry that is malformed (schema above)
 """
 from __future__ import annotations
 
 import argparse
 import csv
+import datetime
 import io
 import json
 import pathlib
@@ -81,25 +90,82 @@ def native_parts(lib, bad):
         yield name, pr
 
 
+def row_ok(r):
+    st = r.get("stock") if isinstance(r, dict) else None
+    return (isinstance(r, dict) and r.get("library") in CLASS and type(st) is int and st >= 0
+            and isinstance(r.get("lcsc"), str) and re.match(r"^C\d+$", r["lcsc"]) is not None
+            and isinstance(r.get("manufacturer"), str))
+
+
 def check_snapshot(snap, ev, bad):
     ok = True
     if not isinstance(snap, dict) or not str(snap.get("source") or "").strip():
         bad.append(f"CATALOG_SNAPSHOT: {ev.name}: no source")
         ok = False
-    if not isinstance(snap, dict) or not ISO_Z.match(str(snap.get("fetched_utc") or "")):
-        bad.append(f"CATALOG_SNAPSHOT: {ev.name}: fetched_utc not ISO-8601 Z")
+    fu = snap.get("fetched_utc") if isinstance(snap, dict) else None
+    when = None
+    if isinstance(fu, str) and ISO_Z.match(fu):
+        try:
+            when = datetime.datetime.strptime(fu, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
+        except ValueError:
+            when = None
+    if when is None:
+        bad.append(f"CATALOG_SNAPSHOT: {ev.name}: fetched_utc {fu!r} is not a real ISO-8601 Z timestamp")
+        ok = False
+    elif when > datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=1):
+        bad.append(f"CATALOG_SNAPSHOT: {ev.name}: fetched_utc {fu} is in the future")
         ok = False
     if not isinstance(snap, dict) or not isinstance(snap.get("parts"), dict):
         bad.append(f"CATALOG_SNAPSHOT: {ev.name}: no parts map")
         return False
     for mpn, rows in snap["parts"].items():
-        if isinstance(rows, list):
-            for r in rows:
-                if not isinstance(r, dict) or r.get("library") not in CLASS or not isinstance(r.get("stock"), int) \
-                        or not str(r.get("lcsc") or "").startswith("C"):
-                    bad.append(f"CATALOG_SNAPSHOT: {ev.name}: {mpn}: malformed row {r}")
-                    ok = False
+        if isinstance(rows, dict):
+            if set(rows) != {"error"} or not isinstance(rows["error"], str) or not rows["error"].strip():
+                bad.append(f"CATALOG_SNAPSHOT: {ev.name}: {mpn}: a non-list result must be exactly "
+                           f"{{error: text}}, got {rows}")
+                ok = False
+            continue
+        if not isinstance(rows, list):
+            bad.append(f"CATALOG_SNAPSHOT: {ev.name}: {mpn}: result is {type(rows).__name__}, "
+                       "not a row list or {error}")
+            ok = False
+            continue
+        for r in rows:
+            if not row_ok(r):
+                bad.append(f"CATALOG_SNAPSHOT: {ev.name}: {mpn}: malformed row {r} (library base|expand, "
+                           "stock int >= 0, lcsc C<digits>)")
+                ok = False
     return ok
+
+
+def check_admitted(admitted, native_mpns, bad):
+    """admitted_alternates schema; -> {alt MPN: entry} of the valid ones"""
+    good = {}
+    if not isinstance(admitted, dict):
+        bad.append("CATALOG_ALT: sourcing.yaml admitted_alternates must be a map")
+        return good
+    for alt, ent in admitted.items():
+        why = []
+        if not isinstance(ent, dict):
+            why.append("entry is not a map")
+            ent = {}
+        if ent.get("approved") is not True:
+            why.append(f"approved {ent.get('approved')!r} is not the boolean true")
+        tgt = ent.get("for")
+        if not isinstance(tgt, list) or not tgt or not all(isinstance(x, str) and x for x in tgt):
+            why.append("for must be a non-empty list of exact primary MPNs")
+        else:
+            miss = [x for x in tgt if x not in native_mpns]
+            if miss:
+                why.append(f"for names {miss}, not the exact MPN of any native symbol")
+        for k in ("maker", "lcsc", "evidence"):
+            if not isinstance(ent.get(k), str) or not ent.get(k).strip():
+                why.append(f"{k} missing or not text")
+        if why:
+            bad.append(f"CATALOG_ALT: admitted alternate {alt}: " + "; ".join(why))
+        else:
+            good[alt] = ent
+    return good
 
 
 def build(lib, src):
@@ -109,10 +175,11 @@ def build(lib, src):
     check_snapshot(snap, ev, bad)
     parts_map = snap.get("parts") if isinstance(snap, dict) and isinstance(snap.get("parts"), dict) else {}
     aliases = {norm(k): {norm(x) for x in (v or [])} | {norm(k)} for k, v in (src.get("maker_aliases") or {}).items()}
-    admitted = src.get("admitted_alternates") or {}
+    parts = list(native_parts(lib, bad))
+    admitted = check_admitted(src.get("admitted_alternates") or {}, {f["MPN"] for _n, f in parts}, bad)
     cands = src.get("candidates") or {}
     rows = []
-    for name, f in native_parts(lib, bad):
+    for name, f in parts:
         mpn, maker, lcsc = f["MPN"], f["Manufacturer"], f.get("LCSC", "").strip()
         flags = []
         if norm(maker) not in aliases:
@@ -125,7 +192,8 @@ def build(lib, src):
             q, queried = [], False
         else:
             queried = True
-        match = [r for r in q if isinstance(r, dict) and norm(r.get("manufacturer", "")) in names]
+        # a malformed row (CATALOG_SNAPSHOT) is never evidence for anything
+        match = [r for r in q if row_ok(r) and norm(r["manufacturer"]) in names]
         row = next((r for r in match if r.get("lcsc") == lcsc), None)
         if not queried:
             lib_class = "unknown"
@@ -151,7 +219,7 @@ def build(lib, src):
         ok_alts = []
         for a in listed:
             ent = admitted.get(a)
-            if not isinstance(ent, dict) or mpn not in (ent.get("for") or []) or not ent.get("approved"):
+            if not isinstance(ent, dict) or mpn not in ent["for"] or ent.get("approved") is not True:
                 bad.append(f"CATALOG_ALT: {name}: Alternates names {a!r}, not an admitted alternate for {mpn}")
             else:
                 ok_alts.append(a)
