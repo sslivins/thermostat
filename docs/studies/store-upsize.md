@@ -1,4 +1,35 @@
-# Energy-store upsizing study (issue #9), round 10a
+# Energy-store upsizing study (issue #9), round 10b
+
+> **Round 10b (2026-12-15 01:58 Pacific). This section supersedes round 10a wherever the two disagree.** It fixes the reviewer RETURN #9 7726569875 findings 1, 2, 3, 5, 6, 7 and 8 by design, as dispositioned by the lead in #9 7726581092. Finding 4 is now the release-blocking bench test **B-OC1**. Model: `hardware/power/store_r10b.py` (stdlib; imports `store_r10a.py`), output `store_r10b.out.md`. Run on builder.mi in Docker `python:3.12-slim` (image 5b5fe805d367) as container `elec-store-model10b`, `--rm`, rc 0, 01:50–01:58 Pacific (09:50–09:58 UTC). No `elec-store-*` container remains. sha256: `store_r10b.py` ab377033…2595; `store_r10b.out.md` 4fa29c0f…74f5. **Calculated, not measured**: no SPICE, no schematic, no ERC/DRC, no bench work.
+>
+> | Item | Round 10b result |
+> |---|---|
+> | Store backlight cap | **255 cd/m²** (unchanged) |
+> | Must, 15 min, EOL, worst room, 1 s scan | **η 0.80 +107.1 s (+47.1 over the +60 s line); η 0.85 +195.3 s** |
+> | EL-7 (steady 5 °C, both pairs on) | η 0.80 12.1 min; η 0.85 13.4 min |
+> | Recharge worst (a)/(b)/(c) | 358 / 418 / 118 s |
+> | Parts | **134** (10a 113; round 10 59) |
+> | Quiescent / install-by | 142.9 µA (+11.2 µA, mostly the two 0.1 % node dividers) / **20 d** (calc 20.1; 10a 21 d) |
+> | F1 ratings | Per-layer TPS7A0233P rail (3.25–3.35 V). Every layer part is at or below its recommended maximum over the whole 2.20–3.80 V cell window. Dead-supply table: gates are off |
+> | F1 windows | NODE_UV_A and UVOC_B are fed by a 0.1 % divider (118 k / 665 k) from the CELL+ Kelvin sense, not a pull-up to VDD. Layer A string re-chosen: 361 k / 22.3 k / 42.7 k / 2.4 M; UV 2.286–2.414, OV 3.568–3.702. Layer B: 442 k / 32.0 k / 54.2 k / 5.6 M; UV 2.230–2.356, release ≤ 2.527, OV 3.638–3.774. **Layer A targets moved to UV_A ≥ 2.28 and OV_A ≤ 3.72 (80 mV inside the cell rating). Lead ruling needed** |
+> | F2 | Order CELL−–R_SH–N–DSG_B–D_B–CHG_B–M–DSG_A–D_A–CHG_A–GND. 5 adjacent bridges are part rows; the 10 non-adjacent bridges are DRC-excluded (L10-1 class STORE_NEG, ≥ 0.5 mm, fixtures). One FMEA row per net. L10-3 (tab feed) and L10-4 (cross-domain links ≥ 100 k or a gate) added |
+> | F3 | F1 credited only from the datasheet pre-arcing gates (2 In ≤ 120 s, 10 In 10–100 ms) and the 100 A breaking capacity. It is guaranteed in 9 of 16 corners and otherwise not credited. Each layer contains every bolted corner on its own supply. Layer A uses SC_A (TLV7041; reference 9.1 M / 300 k; trip 1.1–6.0 A, response ≤ 0.13 ms) or the UV_A sag; layer B uses OC or the UV_B sag. I_pk ≤ 23.2 A |
+> | F5 | DSG_A = (NODE_UV OR OVR_A) AND NODE_T, so the override never masks TMP_A or SC_A. Q_FB moved upstream of the BQ25173. Charger-fed site ≤ 80 °C (θ 25 K/W [E], B-T11) |
+> | F6 | Q_LS/Q_LP level shift: minimum margin 0.399 V. Layer B restart margin 0.151 V (≥ 0.150) |
+> | F7 | A stale DC input reaches the consumer-off deadline in ≤ 420 ms, or ≤ 433 ms with bursts still running (limit 500). Q_RST resets the hold on re-arm. WDO_N drives the permit LDO EN. C_c is now 39 nF: trough 1.97 V (needs ≥ 1.92); fastest grant 11 edges (needs ≥ 10) |
+> | F8 | 100 k series resistor per follower input; clamp current ≤ 57 µA |
+> | #8 handoff | Store discharge peaks (boost start, bulk-cap inrush) must stay below **1.11 A** (SC_A trip minimum), or SC_A latches layer A off (X-SC) |
+>
+> **Open:**
+> - Layer A target change (lead ruling).
+> - SC_A input below VEE in charge (≤ 0.8 µA, X-SC).
+> - AO8810 I_DM 25 A vs I_pk 23.2 A (X-IDM, X-SOA).
+> - θ_site 25 K/W [E].
+> - SS14 reverse leakage [E].
+> - DMG1012T IGSS unverified.
+> - Sourcing: F1 and TLV7042 at 0 stock; BQ25173 thin; AO8810 LTB. Every new IC is on the sourcing_risk list (§16 of the output).
+
+## Round 10a (kept for history)
 
 > **Round 10a (2026-12-14 22:51 Pacific). This section supersedes round 10 wherever the two disagree.** It answers the lead rulings #9 7724499750 and the reviewer RETURN #9 7724578672 by design. Model: `hardware/power/store_r10a.py` (stdlib; imports `store_r10.py` unchanged), output `store_r10a.out.md`. Run on builder.mi in Docker `python:3.12-slim` as container `elec-store-model10a`, `--rm`, rc 0, at 2026-12-14 22:47–22:51 Pacific (06:47–06:51 UTC). No `elec-store-*` container remains. sha256: `store_r10a.py` ca5651ee…9d0f; `store_r10a.out.md` 404db106…3cfd. **Calculated, not measured**: no SPICE, no schematic, no ERC/DRC, no bench work.
 >
