@@ -1,4 +1,26 @@
-# Energy-store upsizing study (issue #9), round 10h
+# Energy-store upsizing study (issue #9), round 10i
+
+> **Round 10i (2026-12-15, Pacific): PASS, for review.** `hardware/power/store_r10i.py` → `store_r10i.out.md` (builder.mi Docker `python:3.12-slim`, `elec-store-r10i-full`, `--rm`; none remain). UV_A search: `store_r10i_uva.py`. Calculation only: not measured, nothing built, ordered or energized.
+>
+> - **C′-F implemented, 180 parts.** EN_SH = (DSG_A AND DSG_B) OR line; Q_STRA/B switch the string returns. Q_AND is now DMN2400UV-7 and U_HB is SN74AUP1G08DCKR (stocked primaries). R_GS_A1/B1 are 2.2 M. R_CHG_A's top moves to VDDF_A. R_ser2a/b are removed.
+> - **UV_A by values only (lever ii):**
+>   - R1_A 172 k, R2_A 9.65 k, R3_A 20.3 k (0.1 %), R_fb_A 1.30 M (1 %); R_UT_A 2 × 19.6 k, R_UB_A 221 k (0.1 %).
+>   - UV_A 2.3837–2.4918 V, release ≥ trip + 213 mV (the 200 mV rule, restored).
+> - **Retention:** board 16.77 µA (6.00 µA [E]), or 19.77 µA with [E] × 1.5. Total 35.77 µA with E-2x at 16 µA, giving **21.2 d** to 2.20 V (357 F, 40 °C, EOL) ✓. Per-net table in I5.
+> - **Must** at 255 cd/m²: **+103.3 s** at η 0.80 (≥ +90 ✓), +191.8 s at η 0.85.
+> - **Install-by:** dark ship (the shipping state) **70 d**; armed (fallback only) 10 d.
+> - **Checks:**
+>   - Restart margin **159.28 mV**.
+>   - Envelopes A / A override / B ✓.
+>   - Single-fault criterion ✓; FMEA rows generated from the netlist.
+>   - PACK+ race: EN hold 262 ms and VDDF_B 794 ms, against 1.5 × 62.53 ms ✓.
+>   - Passive decay ΔTj 58.6 K ≤ 60 K.
+>   - Peaks 350 mA < 1.11 A.
+> - **Deviations from the ruled C′-F (lead to confirm):**
+>   - (1) Q_EN.S and R_X.1 are fed from **VDDF_B**, not VDDF_A. With VDDF_A the race gives 12.8 ms ✗, and a C_VDD_A open becomes a single-fault failure.
+>   - (2) R_X 390 k → 412 k and R_EN 680 k → 1.00 M, so the 3-part C_VDD_B bank meets B ≥ 2 t. The exact RC + constant-current hold is in I3; the off levels in I4 are ≤ 250 / 300 mV.
+>   - (3) δ now includes the string currents through R_RET (+0.51 / +0.16 mV).
+> - **Open:** D-RLIM has lost its CELL−_T reference (#8). Dark ship needs a #8 factory step. The deep-discharge "store needs service" handoff to #8 is in I11.
 
 > **Round 10h-C′ check (2026-12-16, Pacific): STOP.** `hardware/power/store_r10h_c.py` → `store_r10h_c.out.md` (builder.mi Docker `python:3.12-slim`, `elec-store-r10hc`, `--rm`; none remain). Calculation only. The committed design is still 10g (169 parts); C′-F below is a proposal, not implemented.
 >
@@ -1340,10 +1362,12 @@ The C0G 470 nF value is the most likely availability problem; the fallback is 2 
 |---|---|---|
 | E-1 life | 0.212 V/doubling central, floor 2.0 y | H-STORE-LIFE, bench and field |
 | E-2 self-discharge | 70 µA (72 h value) as a bound | storage bench on samples |
-| E-2x tripped-state self-discharge (round 10h ruling) | cell share ≤ 16 µA from 2.35 V at EOL, worst temperature | hold the cell at 2.35 V for ≥ 14 d, cold and at 25 °C, measure float current; target ≤ 16 µA (round 10h-C′ ruling; ≤ 14.1 µA if lever (i) is chosen). Release-blocking for the 21-day rule |
-| X-WIN0 (round 10h) | window-IC input current at VDD = 0, 1 µA/pin bound [E] | bench ≤ 0.1 µA per pin at 3.8 V, 40 °C (TPS3700, TLV6700) |
-| X-SHDN (round 10h) | TPS7A02 I_SHDN hot 1 µA bound [E] | bench ≤ 0.1 µA at 3.8 V, 40 °C |
-| X-IDSS (round 10h) | small-FET IDSS 1 µA (20 V, 25 °C) used hot [E] | bench ≤ 0.1 µA at ≤ 3.8 V, 40 °C (DMG1012T/1013T/Q_AND), or a part with a published hot maximum |
+| E-2x tripped-state self-discharge (round 10h ruling) | cell share ≤ 16 µA from 2.35 V at EOL, worst temperature | hold the cell at 2.35 V for ≥ 14 d, cold and at 25 °C, measure float current; target ≤ 16 µA (round 10h-C′ ruling). Release-blocking for the 21-day rule |
+| X-EN (round 10i) | tripped, no line, 40 °C: EN_SH, VDD_A/B, Q_STR state; board draw from the cell | ≤ 19.77 µA; EN_SH ≤ 0.3 V |
+| X-RACE (round 10i) | bolted PACK+ short at cell 2.20 V and 3.8 V | EN_SH ≥ 1.1 V for ≥ 94 ms (until both layers have cleared) |
+| X-WIN0 (round 10h; margin only) | window-IC input current at VDD = 0, 1 µA/pin bound [E] | bench ≤ 0.1 µA per pin at 3.8 V, 40 °C (TPS3700, TLV6700) |
+| X-SHDN (round 10h; margin only) | TPS7A02 I_SHDN hot 1 µA bound [E] | bench ≤ 0.1 µA at 3.8 V, 40 °C |
+| X-IDSS (round 10h; margin only) | small-FET IDSS 1 µA (20 V, 25 °C) used hot [E] | bench ≤ 0.1 µA at ≤ 3.8 V, 40 °C (DMG1012T/1013T/Q_AND), or a part with a published hot maximum |
 | E-3 cold charge | can ≥ 0 °C; window B ≥ 3.01 °C, guaranteed on ≥ 5.57 °C | B-N1, TH2, window-B acceptance (bench-verify) |
 | E-5 min ESR | 0.5 × DC max | X-ESR incoming |
 | E-6 vent | either end tolerated (§8.1) | first-sample inspection |
