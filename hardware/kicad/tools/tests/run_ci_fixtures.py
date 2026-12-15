@@ -410,6 +410,39 @@ def c37_2(ki):
     """product: Supply 'LCSC-ish' (neither JLC nor consigned)"""
     native_sub(ki, '(property "Supply" "consigned"', '(property "Supply" "LCSC-ish"')
 
+
+@case("C38", "CATALOG_SUPPLY", {"REGEN_DIFF", "CATALOG_DRIFT"}, tree="product")
+def c38(ki):
+    """e9a27b4 review 1: SQD40P10-40L_GE3's Supply and Supply_Note fields both deleted
+    from the native symbol (it would default to JLC); the governed list in critical.yaml
+    still names it, so the catalog fails"""
+    p = ki / "lib" / "thermostat.kicad_sym"
+    new, n = re.subn(r'\t\t\(property "Supply(_Note)?" "[^"]*"\n(?:\t\t\t.*\n)*?\t\t\)\n', "", p.read_text())
+    assert n == 2, n
+    p.write_text(new)
+
+
+@case("C38-2", "CATALOG_SUPPLY", {"REGEN_DIFF", "CATALOG_DRIFT"}, tree="product")
+def c38_2(ki):
+    """e9a27b4 review 1: Supply consigned kept, Supply_Note set to the placeholder 'TBD'"""
+    p = ki / "lib" / "thermostat.kicad_sym"
+    new, n = re.subn(r'\(property "Supply_Note" "[^"]*"', '(property "Supply_Note" "TBD"', p.read_text(), count=1)
+    assert n == 1
+    p.write_text(new)
+
+
+@case("C38-3", "CATALOG_SUPPLY", {"REGEN_DIFF", "CATALOG_DRIFT"}, tree="product")
+def c38_3(ki):
+    """e9a27b4 review 1: the governed entry deleted from critical.yaml while the symbol
+    still says consigned (a consigned part needs a governed entry, so the list cannot
+    be shortened silently)"""
+    p = ki / "lib" / "critical.yaml"
+    t = p.read_text()
+    new, n = re.subn(r"\n  SQD40P10-40L_GE3:\n(?:    .*\n)+", "\n  {}\n", t, count=1)
+    assert n == 1
+    p.write_text(new.replace("consigned:\n  {}\n", "consigned: {}\n"))
+
+
 @case("C26", "CATALOG_MAKER", {"REGEN_DIFF", "CATALOG_DRIFT"}, tree="product")
 def c26(ki):
     """product: a TI logic part cites a second-source LCSC row (TECH PUBLIC C19829662 for 1G17)"""

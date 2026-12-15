@@ -72,6 +72,26 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+  datasheets:
+    # bytes_vary datasheets (TI stamps every download): re-fetch and check
+    # the normalised-text hash + page count (tools/ds_text.py; ruling #10
+    # 7746880999).  A changed text fails; an unreachable maker URL is a
+    # warning, reported as not verified, never as a pass.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      image: kicad/kicad@sha256:95b9db852c7025111dcbe2cd774e2a102522fad71d74c0257807368513180793
+      options: --user root
+    steps:
+      - uses: actions/checkout@v4
+      - name: text hashes
+        shell: bash
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends poppler-utils=25.03.0-5+deb13u4 >/dev/null
+          python3 hardware/kicad/tools/ds_text.py verify hardware/kicad/lib/datasheets.yaml | tee ds_text.txt
+          { echo "### datasheet text hashes"; echo '```'; tail -n 1 ds_text.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
   verify:
     # independent check that the artifact is exactly what the manifest
     # says, for exactly this commit (plan §6.2)

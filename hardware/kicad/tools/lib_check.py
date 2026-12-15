@@ -319,9 +319,23 @@ def fp_geometry(fp, fname, add):
             if shape == "circle" and abs(w - h) > 1e-9:
                 add("LANDPATTERN", f"{fname}: {what} circle with unequal size {w} x {h}")
                 continue
+            # a clipped corner (e9a27b4 review 4): roundrect with rratio 0,
+            # one corner, chamfer_ratio of the short side, unrotated
+            chf, chr_, ch = find(node, "chamfer"), find(node, "chamfer_ratio"), None
+            if chf is not None or chr_ is not None:
+                corners = [str(v) for v in (chf or [])[1:]]
+                ratio = _num(chr_[1]) if chr_ is not None and len(chr_) > 1 else 0.0
+                if shape != "roundrect" or (r or 0.0) > 1e-9 or len(corners) != 1 \
+                        or corners[0] not in fpgen.CHAMFER_CORNERS or not ratio > 0 or abs(rot) > 1e-6:
+                    add("LANDPATTERN", f"{fname}: {what} chamfer {corners} ratio {ratio} on {shape} "
+                        f"r {r} rot {rot:g}: only one clipped corner on an unrotated square-cornered land "
+                        "is representable")
+                    continue
+                ch = (corners[0], fpgen.R(ratio * min(w, h)))
+                shape, r = "rect", 0.0
             if num:
-                pads.append({"num": num, "x": x, "y": y, "cu": (w, h), "shape": shape, "r": r})
-            feats += fpgen.pad_features(shape, x, y, w, h, r, layers, mm, pm)
+                pads.append({"num": num, "x": x, "y": y, "cu": (w, h), "shape": shape, "r": r, "chamfer": ch})
+            feats += fpgen.pad_features(shape, x, y, w, h, r, layers, mm, pm, ch)
     return pads, feats, zones
 
 
@@ -332,11 +346,18 @@ def _close(a, b):
 def _same_feat(a, b):
     if a[0] != b[0] or a[5] != b[5] or not _close(a[1:5], b[1:5]):
         return False
+    if len(a) > 7 or len(b) > 7:  # chamfer (corner, leg, margin)
+        if len(a) != len(b) or a[7][0] != b[7][0] or not _close(a[7][1:], b[7][1:]):
+            return False
     return (a[6] is None and b[6] is None) or (a[6] is not None and b[6] is not None and abs(a[6] - b[6]) <= LP_TOL)
 
 
 HOLD_OWNERS = ("hw-electronics", "hw-mechanical", "hw-firmware", "hw-ux", "hw-lead")
-HOLD_GATES = ("phase 2 layout", "phase 2 placement", "fabrication readiness")
+HOLD_GATES = ("phase 2 layout", "phase 2 placement", "fabrication readiness", "first article")
+# a hold verified on the built board (lead ruling, #10: names-only pin
+# numbering, switch orientation) is held until "first article" and says how
+# in verify_at (e.g. "first-article X-ray or continuity"); verify_at only there
+FIRST_ARTICLE = "first article"
 DEV_ID = re.compile(r"^LIB-DEV-[A-Z0-9]+(?:-[A-Z0-9]+)*$")
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
@@ -405,10 +426,11 @@ def check_holds(fname, holds, add):
         return []
     good = []
     for h in holds:
-        if not isinstance(h, dict) or set(h) != set(HOLD_KEYS) or any(
-                not isinstance(h[k], str) or not h[k].strip() for k in HOLD_KEYS):
+        want = set(HOLD_KEYS) | ({"verify_at"} if isinstance(h, dict) and h.get("until") == FIRST_ARTICLE else set())
+        if not isinstance(h, dict) or set(h) != want or any(
+                not isinstance(h[k], str) or not h[k].strip() for k in want):
             add("LANDPATTERN", f"{fname}: holds must be a list of {{{', '.join(HOLD_KEYS)}}} "
-                f"(non-blank strings), got {h!r}")
+                f"(non-blank strings; plus verify_at exactly when until is {FIRST_ARTICLE!r}), got {h!r}")
             continue
         if h["owner"] not in HOLD_OWNERS or h["until"] not in HOLD_GATES:
             add("LANDPATTERN", f"{fname}: holds {h['id']}: owner {h['owner']!r} must be one of {HOLD_OWNERS} "
@@ -584,6 +606,17 @@ def bare_pad_exempt(fname, fp):
         side = cu[0][0]
         if f"{side}.Mask" not in lay:
             return False, f"pad {num} has no {side}.Mask opening"
+        # e9a27b4 review 3: the mask layer alone is not an opening; the
+        # effective aperture (pad size + 2 x the pad's local margin, else the
+        # footprint's, else 0) must be positive in both axes
+        mm = find(p, "solder_mask_margin") or find(fp, "solder_mask_margin")
+        try:
+            m = float(mm[1]) if mm else 0.0
+        except (TypeError, IndexError, ValueError):
+            return False, f"pad {num} solder_mask_margin {mm and mm[1:]} is not a number"
+        if not (w + 2 * m > 0 and h + 2 * m > 0):
+            return False, (f"pad {num} mask aperture {w + 2 * m:.3f} x {h + 2 * m:.3f} mm "
+                           f"(size {w} x {h}, margin {m}) is closed")
         if any(x.endswith(".Paste") or x == "*.Paste" for x in lay) or any(x.startswith("*.") for x in lay):
             return False, f"pad {num} layers {lay}: paste or wildcard layers"
     return True, ""
@@ -668,7 +701,10 @@ def hold_registry(lib, pfps, add, baseline=None, fetch=None):
         else:
             add("LANDPATTERN", f"holds.yaml: entry status must be open or cleared, got {e!r}")
             continue
-        if set(e) != keys or any(not isinstance(e[k], str) or not e[k].strip() for k in ("id", "footprint")):
+        if e.get("until") == FIRST_ARTICLE:
+            keys = keys | {"verify_at"}
+        if set(e) != keys or any(not isinstance(e[k], str) or not e[k].strip() for k in ("id", "footprint")) \
+                or ("verify_at" in keys and (not isinstance(e["verify_at"], str) or not e["verify_at"].strip())):
             add("LANDPATTERN", f"holds.yaml {st}: entry must be {sorted(keys)}, got {e!r}")
             continue
         if dev_id and not DEV_ID.match(e["id"]):
@@ -696,9 +732,9 @@ def hold_registry(lib, pfps, add, baseline=None, fetch=None):
             if h is None:
                 add("LANDPATTERN", f"{tag}: open hold not on the footprint: a hold clears only by status "
                     "cleared with cleared_by an authorised #10 CLEAR-HOLD comment")
-            elif (h.get("owner"), h.get("until")) != (e["owner"], e["until"]):
-                add("LANDPATTERN", f"{tag}: the footprint hold's owner/until {h.get('owner')!r}/"
-                    f"{h.get('until')!r} differ from the registry")
+            elif (h.get("owner"), h.get("until"), h.get("verify_at")) != (e["owner"], e["until"], e.get("verify_at")):
+                add("LANDPATTERN", f"{tag}: the footprint hold's owner/until/verify_at {h.get('owner')!r}/"
+                    f"{h.get('until')!r}/{h.get('verify_at')!r} differ from the registry")
             if dev_id:
                 if not isinstance(dev, dict) or dev.get("id") != e["id"]:
                     add("LANDPATTERN", f"{tag}: open deviation not recorded on the footprint (deviation and "
@@ -945,6 +981,22 @@ def load_docs(lib, add):
     if not isinstance(docs, dict):
         add("LANDPATTERN", "datasheets.yaml: no docs map")
         return {}
+    # documents whose bytes change on every download (TI stamps each copy)
+    # are bound by revision + the hash of their normalised text (ds_text.py,
+    # pinned pdftotext named by text_tool); CI re-fetches and verifies them
+    tool = str(d.get("text_tool") or "")
+    hexre = re.compile(r"[0-9a-f]{64}")
+    for k, v in docs.items():
+        if not isinstance(v, dict) or str(v.get("bytes_vary", "")).lower() not in ("true", "yes"):
+            continue
+        rev, doc, th = str(v.get("rev") or ""), str(v.get("doc") or ""), str(v.get("text_sha256") or "")
+        if not tool.startswith("pdftotext "):
+            add("LANDPATTERN", f"datasheets.yaml {k}: bytes_vary needs a top-level text_tool (pinned pdftotext)")
+        if not rev.strip() or rev != doc:
+            add("LANDPATTERN", f"datasheets.yaml {k}: bytes_vary needs rev equal to the printed doc revision "
+                f"({rev!r} vs doc {doc!r})")
+        if not hexre.fullmatch(th):
+            add("LANDPATTERN", f"datasheets.yaml {k}: bytes_vary needs text_sha256 (64 hex), got {th!r}")
     return {str(k): v for k, v in docs.items()}
 
 

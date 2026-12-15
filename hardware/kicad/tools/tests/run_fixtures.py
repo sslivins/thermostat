@@ -1955,6 +1955,100 @@ def n62_4(lib):
     return {"findings": _probe_static(_probe(layers='"F.Cu" "F.Paste" "F.Mask"'))}
 
 
+def _closed(text, where="pad"):
+    """e9a27b4 review 3: a 1.0 mm pad with F.Mask but a -0.50 mm local mask
+    margin (aperture 0); on the pad, or inherited from the footprint"""
+    if where == "pad":
+        return text.replace("\t\t(layers", "\t\t(solder_mask_margin -0.5)\n\t\t(layers", 1)
+    return text.replace("\t(attr", "\t(solder_mask_margin -0.5)\n\t(attr", 1)
+
+
+@fixture("N62-5", "LANDPATTERN", kind="prodlib", reason="is closed")
+def n62_5(lib):
+    """e9a27b4 review 3: allowlisted 1.0 mm pad, F.Cu + F.Mask, pad solder_mask_margin -0.50 (closed aperture), both exclusions"""
+    return {"findings": _probe_static(_closed(_probe(size="1.0 1.0")))}
+
+
+@fixture("N62-6", "LANDPATTERN", kind="prodlib", reason="is closed")
+def n62_6(lib):
+    """the same closed aperture inherited from a footprint-level solder_mask_margin -0.50"""
+    return {"findings": _probe_static(_closed(_probe(size="1.0 1.0"), "fp"))}
+
+
+@fixture("N62-7", "LP_PLOT", kind="prodlib", reason="missing from")
+def n62_7(lib):
+    """plotted: the closed-aperture pad is not exempt, so its zero pos rows are a missing part (same predicate in both checks)"""
+    f, _ = _probe_plot(_closed(_probe(size="1.0 1.0")), lib.parent / "probe")
+    return {"findings": f}
+
+
+# ------------------------------------------ e9a27b4 review 4: pin-1 land chamfer
+STM = "ST_UFQFPN48_A0B9"
+
+
+def _stm_pad1(lib, old, new):
+    p = _fp(lib, STM)
+    t = p.read_text()
+    i = t.index('(pad "1" ')
+    j = t.index("\n\t)\n", i)
+    assert old in t[i:j], t[i:j]
+    p.write_text(t[:i] + t[i:j].replace(old, new) + t[j:])
+
+
+@fixture("N65", "LANDPATTERN", kind="prodlib", reason="F.Cu chamfer at (-3.375, -2.75) 0.55 x 0.3 r None per")
+def n65(lib):
+    """STM32 land 1 drawn without its pin-1 chamfer (plain rect) against the record's chamfer"""
+    _stm_pad1(lib, "\t\t(chamfer_ratio 0.3333)\n\t\t(chamfer bottom_right)\n", "")
+
+
+@fixture("N65-2", "LANDPATTERN", kind="prodlib", reason="F.Cu chamfer at (-3.375, -2.75) 0.55 x 0.3 r None per")
+def n65_2(lib):
+    """STM32 land 1 chamfer on the wrong corner (top_left)"""
+    _stm_pad1(lib, "(chamfer bottom_right)", "(chamfer top_left)")
+
+
+@fixture("N65-3", "LP_PLOT", kind="prodlib")
+def n65_3(lib):
+    """plotted: STM32 land 1 chamfer on the wrong corner reaches the copper, mask and paste Gerbers"""
+    n65_2(lib)
+    return {"plot": [STM]}
+
+
+@fixture("N65-4", "LP_PLOT", kind="prodlib")
+def n65_4(lib):
+    """plotted: STM32 land 1 chamfer removed"""
+    n65(lib)
+    return {"plot": [STM]}
+
+
+# ---------------------------------- ruling 7746880999: bytes_vary text-hash binding
+_DS = "ref31: {url: \"https://www.ti.com/lit/ds/symlink/ref31.pdf\", doc: \"SBVS046E (Apr 2026)\""
+
+
+@fixture("N66", "LANDPATTERN", kind="prodlib", reason="needs text_sha256")
+def n66(lib):
+    """a bytes_vary datasheet with its text hash removed (nothing binds the copy we read)"""
+    p = lib / "datasheets.yaml"
+    t = p.read_text()
+    i = t.index(_DS)
+    j = t.index("\n", i)
+    line = re.sub(r", text_sha256: [0-9a-f]{64}", "", t[i:j])
+    assert line != t[i:j]
+    p.write_text(t[:i] + line + t[j:])
+
+
+@fixture("N66-2", "LANDPATTERN", kind="prodlib", reason="needs rev equal")
+def n66_2(lib):
+    """a bytes_vary datasheet whose rev letter disagrees with its printed revision"""
+    sub_text(lib / "datasheets.yaml", 'rev: "SBVS046E (Apr 2026)"', 'rev: "SBVS046D (Apr 2026)"')
+
+
+@fixture("N66-3", "LANDPATTERN", kind="prodlib", reason="top-level text_tool")
+def n66_3(lib):
+    """the pinned text tool removed: text hashes are not reproducible"""
+    sub_text(lib / "datasheets.yaml", 'text_tool: "pdftotext 25.03.0"\n', "")
+
+
 @fixture("P-L7", None, kind="prodlib", desc="fbb4b40 review 2: a valid bare test pad (F.Cu + F.Mask, no paste) with both exclusions passes the static rule, and the pinned pos export's zero rows (all and SMD-only) are the valid result")
 def pl7(lib):
     text = _probe()

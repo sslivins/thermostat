@@ -50,3 +50,6 @@ holds:
   - {id: J2-VIEW, footprint: MillMax_0914-2_J2_1x09, status: open, owner: hw-electronics, until: phase 2 layout}
   - {id: PASTE-EP, footprint: ST_UFQFPN48_A0B9, status: open, owner: hw-electronics, until: phase 2 layout}
   - {id: VIA-EP, footprint: ST_UFQFPN48_A0B9, status: open, owner: hw-electronics, until: phase 2 layout}
+  - {id: ECS-ORIENT, footprint: ECS_ECX-2236, status: open, owner: hw-electronics, until: first article, verify_at: "first-article continuity: 1-3 open (crystal), 2-4 to the lid"}
+  - {id: EVQ-ORIENT, footprint: Panasonic_EVQP7C, status: open, owner: hw-electronics, until: first article, verify_at: "first-article continuity (1-3 and 2-4 common, pairs joined when pressed) and a fit check of the knob direction"}
+  - {id: DMP-PINNUM, footprint: Diodes_SOT223, status: open, owner: hw-electronics, until: first article, verify_at: "first-article X-ray or continuity: G on pad 1, D on pad 2 and the tab, S on pad 3"}

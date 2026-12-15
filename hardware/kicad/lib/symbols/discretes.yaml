@@ -115,6 +115,7 @@
     Datasheet: https://datasheet.lcsc.com/datasheet/pdf/753e903e66757b8dda706efd5e61ce1e.pdf?productCode=C37704
     DS_Rev: "Nexperia BAT54 series product data sheet 1 July 2022, accessed 2026-12-14 PT (via LCSC)"
     LCSC: C37704
+    JLC_Class: preferred
     Height_mm: "1.10"
     Ratings: "VR 30 V; VF <= 800 mV at 100 mA (p1)"
 - name: AZ23C12

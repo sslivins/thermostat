@@ -1127,10 +1127,15 @@ footprints:
         7.30 and inner 6.20 across the pad rows, so pad centres at +/-3.375;
         5.80 = 11 x 0.50 + 0.30 along each row; exposed pad 5.60 x 5.60.
         Pin 1 top left, counter-clockwise (13 bottom left, 25 bottom right,
-        37 top right) as drawn.  p197 note 3: solder the exposed pad to PCB
-        ground.
+        37 top right) as drawn.  Land 1 has its inner corner on the pin-2
+        side clipped (the drawing's pin-1 cue; not dimensioned): read from
+        the vector drawing on p198 as a 45-degree clip with 0.10 mm legs (the
+        clip line spans 2.14 pt in x and y where the 0.55 x 0.30 land spans
+        11.75 x 6.40 pt, 21.35 pt/mm), drawn as chamfer bottom_right 0.10.
+        p197 note 3: solder the exposed pad to PCB ground.
       pads:
-        - {grid: row, n: 12, start: [-3.375, -2.75], step: [0, 0.5], size: [0.55, 0.30], pins: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]}
+        - {num: 1, at: [-3.375, -2.75], size: [0.55, 0.30], chamfer: {corner: bottom_right, size: 0.10}}
+        - {grid: row, n: 11, start: [-3.375, -2.25], step: [0, 0.5], size: [0.55, 0.30], pins: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]}
         - {grid: row, n: 12, start: [-2.75, 3.375], step: [0.5, 0], size: [0.30, 0.55], pins: [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]}
         - {grid: row, n: 12, start: [3.375, 2.75], step: [0, -0.5], size: [0.55, 0.30], pins: [25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36]}
         - {grid: row, n: 12, start: [2.75, -3.375], step: [-0.5, 0], size: [0.30, 0.55], pins: [37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48]}
@@ -1157,16 +1162,30 @@ footprints:
       paste: land
       notes: >-
         Figure 2: pads 1.2 (x) x 1.0 (y), centres 1.7 apart in x and 1.3
-        apart in y.  Figure 1 top view: #1 bottom left, #2 bottom right, #3
-        top right, #4 top left.  The second top view in the drawing is the
-        vertical mirror of the first; either way 1 and 3 are the crystal
-        (interchangeable) and 2 and 4 the lid/ground, so the two readings
-        are electrically the same.
+        apart in y.  Figure 1 has three plan drawings: the outline at left
+        (#4 top left, #3 top right, #1 bottom left, #2 bottom right), the
+        pad drawing labelled <Top View> (#1 top left, #2 top right, #4
+        bottom left, #3 bottom right) and the drawing below it with dashed
+        (hidden) pads and the internal crystal, "#2 & #4: grounded to metal
+        lid" (numbered as the outline).  Pad connections: 1 In/Out, 2 Gnd,
+        3 Out/In, 4 Gnd.  "Pad 1 & 3 are interchangeable" allows only 1
+        with 3 (and 2 with 4) within one view.  The <Top View> drawing is
+        the vertical mirror of the other two, and a vertical mirror moves
+        the crystal pads onto the ground diagonal, so the readings are not
+        electrically the same.  The land follows the outline and the
+        hidden-pad drawing, which agree with each other (#1 bottom left, #2
+        bottom right, #3 top right, #4 top left, viewed from the top;
+        crystal on the 1-3 diagonal, ground on 2-4); the <Top View> label
+        is read as the pad side seen from below.  That reading is a hold
+        (ECS-ORIENT) until the maker confirms it or first-article
+        continuity (1-3 open, 2-4 to lid) checks it.
       pads:
         - {num: 1, at: [-0.85, 0.65], size: [1.2, 1.0]}
         - {num: 2, at: [0.85, 0.65], size: [1.2, 1.0]}
         - {num: 3, at: [0.85, -0.65], size: [1.2, 1.0]}
         - {num: 4, at: [-0.85, -0.65], size: [1.2, 1.0]}
+    holds:
+      - {id: ECS-ORIENT, what: "pad numbering follows the outline and hidden-pad drawings (#1 bottom left, crystal on 1-3); the <Top View> pad drawing is their mirror; confirm with ECS or at first article", owner: hw-electronics, until: "first article", verify_at: "first-article continuity: 1-3 open (crystal), 2-4 to the lid"}
   Bourns_MF-MSMF_Style2:
     source: "fpgen from the Bourns MF-MSMF recommended pad layout, Style 2 (MF-MSMF035/60X-2)"
     licence: project
@@ -1223,6 +1242,8 @@ footprints:
         - {num: 4, at: [1.8, 0.725], size: [1.4, 1.05]}
         - {npth: 0.7, at: [0, -0.9], mask_margin: 0.05}
         - {npth: 0.7, at: [0, 0.9], mask_margin: 0.05}
+    holds:
+      - {id: EVQ-ORIENT, what: "the land figure is assumed drawn in the top-view orientation (not stated); the side-push knob direction and the 1-3 / 2-4 common pairs are checked on the part", owner: hw-electronics, until: "first article", verify_at: "first-article continuity (1-3 and 2-4 common, pairs joined when pressed) and a fit check of the knob direction"}
   onsemi_SOT23_318:
     source: "fpgen from the onsemi SOT-23-3 case 318 recommended mounting footprint (98ASB42226B issue AV) (BSS123, MMBZ5242BLT1G)"
     licence: project
@@ -1282,6 +1303,8 @@ footprints:
         - {num: 2, at: [-3.2, 0], size: [1.60, 1.20]}
         - {num: 3, at: [-3.2, 2.3], size: [1.60, 1.20]}
         - {num: 2, at: [3.2, 0], size: [1.60, 3.30]}
+    holds:
+      - {id: DMP-PINNUM, what: "DS37841 prints pin names only (G, D, S); numbers 1-3 are assigned by the JEDEC SOT223 convention", owner: hw-electronics, until: "first article", verify_at: "first-article X-ray or continuity: G on pad 1, D on pad 2 and the tab, S on pad 3"}
   Vishay_DPAK_AN826:
     source: "fpgen from Vishay AN826 recommended minimum pads for DPAK (TO-252) (SQD40P10-40L_GE3)"
     licence: project

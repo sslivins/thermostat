@@ -1,10 +1,13 @@
 # Sourcing inputs for tools/lib_catalog.py (catalog.csv).
 # jlc_evidence: jlc_fetch.py (paginated keyword search) on builder.mi,
-# 2026-12-15 10:18 PT (2026-12-15T18:18:49Z); MPN list in
-# jlc-2026-12-15e.mpns.txt: the 15d list (J2 contact, batch 2b / #8 / #9
-# MPNs) plus the distributor spellings EVQP7C01P and SQD40P10-40L_GE3 of the
-# batch 2b/C parts (0 errors; not-listed MPNs are clean zero-hit envelopes).
-jlc_evidence: ../../bom/evidence/jlc-2026-12-15e.json
+# 2026-12-15 11:31 PT (2026-12-15T19:31:03Z); MPN list in
+# jlc-2026-12-15f.mpns.txt: the 15e list plus the 24 MHz crystal
+# alternates.  jlc_fetch now records JLC's preferredComponentFlag; the
+# catalog class is basic (base), preferred (expand + flag true), extended
+# (expand + flag false) or unknown (no flag), and costing treats unknown as
+# Extended (lead ruling, #10).  0 errors; not-listed MPNs are clean
+# zero-hit envelopes.
+jlc_evidence: ../../bom/evidence/jlc-2026-12-15f.json
 
 # Exact maker names accepted in the snapshot's manufacturer field (case and
 # whitespace normalised; no prefixes).  A symbol whose Manufacturer has no
@@ -88,12 +91,18 @@ candidates:
     onsemi_SMB_403A meets the Littelfuse SMBJ p5 pad table.  Not admitted
     (the BOM names Bourns; a maker change goes to the block owner).
   SMBJ48CA: >-
-    Pinned maker Littelfuse (C151264, stock 3503 in jlc-2026-12-15e; no JLC
-    SMBJ48CA row of any maker is basic or preferred).  Bourns SMBJ48CA
-    (C3720312, stock 0); same footprint.  Not admitted.
+    Pinned maker Littelfuse (C151264, stock 3503 in jlc-2026-12-15f,
+    extended).  Bourns SMBJ48CA (C3720312, stock 0): maker datasheet
+    https://www.bourns.com/docs/Product-Datasheets/SMBJ.pdf, REV. 09/20
+    (PDF modified 2024-11-25), 6 pages, SHA-256
+    3303bff29fd46a97bf7d703176053f206a3db569cb79e80ae03d81a912f8ab7a,
+    fetched 2026-12-15 PT; land not compared.  hongjiacheng SMBJ48CA
+    (C19077591, stock 37080) is the only Preferred row in 15f; its
+    datasheet is not fetched or evaluated.  Not admitted.
   BSS123: >-
-    Pinned maker onsemi (C513249, stock 45569; no JLC BSS123 row of any maker
-    is basic or preferred).  Other makers, each with its own datasheet
+    Pinned maker onsemi (C513249, stock 44081 in jlc-2026-12-15f, extended).
+    hongjiacheng C7420338 (stock 787954) is the only Preferred row in 15f;
+    datasheet not fetched or evaluated.  Other makers, each with its own datasheet
     (LCSC copy, SHA-256), pinout NOT checked against the onsemi pin table:
     Changjing C79015 (stock 89467; 2be0604f9de84403b4fc219b25268779.pdf,
     3fedce2e98afaabac4da750a3afac7924ca8d442f3737544a6490097a8ac7c55);

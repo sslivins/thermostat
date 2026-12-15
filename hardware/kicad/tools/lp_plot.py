@@ -151,6 +151,14 @@ def parse_gerber(text):
     dec = int(fs.group(2)) if fs else 6
     scale = 10 ** dec
     aps = {}
+    # KiCad's free-polygon macros (a chamfered pad's mask): one outline
+    # primitive with literal vertices and the rotation as $1
+    free = {}
+    for m in re.finditer(r"%AM(FreePoly\d+)\*\s*4,1,(\d+),([-\d.,\s]+),\$1\*%", text):
+        v = [float(s) for s in m.group(3).replace("\n", "").split(",") if s.strip()]
+        n = int(m.group(2))
+        if len(v) == 2 * (n + 1):
+            free[m.group(1)] = [(v[2 * i], v[2 * i + 1]) for i in range(n)]
     for m in re.finditer(r"%ADD(\d+)([A-Za-z_][\w.]*),?([^*%]*)\*%", text):
         code, kind, params = int(m.group(1)), m.group(2), m.group(3)
         p = [float(v) for v in params.split("X") if v]
@@ -211,14 +219,52 @@ def parse_gerber(text):
                 out["flash"].append((round(bx + ox, 4), round(by + oy, 4),
                                      round(max(cx) - min(cx) + 2 * r, 4),
                                      round(max(cy) - min(cy) + 2 * r, 4), round(r, 4), "roundrect"))
+            elif (re.fullmatch(r"Outline([4-8])P", kind) and len(p) == 2 * int(kind[7]) + 1) or kind in free:
+                # a polygon flash: Outline<n>P (n vertices + rotation; a
+                # chamfered land's copper and paste) or a FreePoly macro
+                # (+ rotation; its mask); vertices are Gerber y-up offsets
+                vs = free[kind] if kind in free else [(p[2 * i], p[2 * i + 1]) for i in range(len(p) // 2)]
+                if abs(p[-1]) > 1e-9:
+                    out["unknown"].append(f"aperture D{cur} {kind} rotated {p[-1]}")
+                    continue
+                pts = [(round(bx + vx, 4), round(by - vy, 4)) for vx, vy in vs]
+                xs, ys = [q[0] for q in pts], [q[1] for q in pts]
+                out["flash"].append((round((min(xs) + max(xs)) / 2, 4), round((min(ys) + max(ys)) / 2, 4),
+                                     round(max(xs) - min(xs), 4), round(max(ys) - min(ys), 4), None, "poly", pts))
             else:
                 out["unknown"].append(f"aperture D{cur} {kind} {p}")
     return out
 
 
+def _seg_dist(px, py, a, b):
+    ax, ay = a
+    bx, by = b
+    dx, dy = bx - ax, by - ay
+    t = 0.0 if dx == dy == 0 else max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)))
+    return ((px - ax - t * dx) ** 2 + (py - ay - t * dy) ** 2) ** 0.5
+
+
+def chamfer_match(want, pts):
+    """a plotted polygon is the record's chamfered land grown by margin m:
+    with m = 0 the vertices are exactly the clipped rect's; with m > 0
+    every vertex lies m from the clipped copper outline (KiCad's rounded
+    growth, chords of the corner arcs), so a missing or moved clip fails"""
+    _lay, x, y, w2, h2, _k, _r, (corner, leg, m) = want
+    cu = fpgen.chamfer_poly(x, y, w2 - 2 * m, h2 - 2 * m, (corner, leg))
+    if m == 0:
+        return len(pts) == len(cu) and all(any(abs(a - c) <= TOL and abs(b - d) <= TOL for c, d in cu)
+                                           for a, b in pts)
+    edges = list(zip(cu, cu[1:] + cu[:1]))
+    return len(pts) > len(cu) and all(abs(min(_seg_dist(a, b, e0, e1) for e0, e1 in edges) - m) <= TOL
+                                      for a, b in pts)
+
+
 def got_features(g, lay):
     out = []
-    for x, y, w, h, r, kind in g["flash"]:
+    for x, y, w, h, r, kind, *pts in g["flash"]:
+        if kind == "poly":
+            out.append((lay, x, y, w, h, "poly", None, pts[0]))
+            continue
         if kind == "hole":
             out.append((lay, x, y, w, h, "hole", None))
         elif kind == "oval" or kind == "circle":
@@ -229,6 +275,10 @@ def got_features(g, lay):
 
 
 def _same(a, b):
+    """a: plotted, b: expected"""
+    if b[5] == "chamfer":
+        return a[0] == b[0] and a[5] == "poly" and all(abs(p - q) <= TOL for p, q in zip(a[1:5], b[1:5])) \
+            and chamfer_match(b, a[7])
     if a[0] != b[0] or a[5] != b[5] or any(abs(p - q) > TOL for p, q in zip(a[1:5], b[1:5])):
         return False
     if a[6] is None or b[6] is None:

@@ -39,7 +39,11 @@ alternate candidates.
                     named maker (or an alias); LCSC n/a while such a row
                     exists; a maker with no alias entry
   CATALOG_CLASS     the symbol's JLC_Class disagrees with the evidence
-                    (base -> basic, expand -> extended, none -> not-listed)
+                    (base -> basic; expand with preferred true ->
+                    preferred, false -> extended, flag absent -> unknown;
+                    none -> not-listed).  Costing (bom_totals.py) charges
+                    every placed part the extended fee, so unknown is
+                    costed as Extended, the worst case.
   CATALOG_QTY       BOM_Qty_Per_Refdes (symbol field, default 1: parts per
                     reference designator, e.g. J2 = 9 single contacts on
                     one footprint) is not a positive integer, or is > 1 and
@@ -49,11 +53,14 @@ alternate candidates.
                     admitted alternate for this part; an admitted_alternates
                     entry that is malformed (schema above)
   CATALOG_SUPPLY    the Supply field (default JLC: the assembler buys the
-                    LCSC row) is not JLC or consigned; a consigned part
-                    (bought from an authorised distributor and shipped to
-                    the assembler, e.g. SQD40P10-40L_GE3 per the lead's
-                    ruling) without a non-blank Supply_Note naming the
-                    source and the ruling
+                    LCSC row) is not JLC or consigned.  The governed list
+                    critical.yaml consigned: {MPN: {maker, distributor,
+                    ruling}} decides, independently of the optional
+                    fields: a listed part must say Supply consigned with a
+                    non-placeholder Supply_Note quoting the ruling; a
+                    consigned symbol not on the list, a listed MPN with no
+                    symbol, or a malformed entry fails.  The catalog's
+                    supply column comes from the list.
 """
 from __future__ import annotations
 
@@ -86,6 +93,62 @@ def norm(s):
     return " ".join(str(s).lower().split())
 
 
+def jlc_class(row):
+    """lead ruling (#10, e9a27b4 review 2): the class is what the snapshot
+    shows explicitly.  base -> basic; expand with preferred true -> preferred;
+    expand with preferred false -> extended; expand without a boolean
+    preferred flag (older snapshots) -> unknown.  Costing treats unknown as
+    Extended, the worst case."""
+    lib = row.get("library")
+    if lib == "base":
+        return "basic"
+    if lib == "expand":
+        pf = row.get("preferred")
+        if pf is True:
+            return "preferred"
+        if pf is False:
+            return "extended"
+    return "unknown"
+
+
+PLACEHOLDER = re.compile(r"(tbd|tbc|todo|fixme|xxx|n/?a|none|null|pending|unknown|\?+|-+|\.+)", re.I)
+
+
+def placeholder(s):
+    s = str(s or "").strip()
+    return not s or PLACEHOLDER.fullmatch(s) is not None or re.search(r"\b(TBD|TODO|TBC)\b", s, re.I) is not None
+
+
+RULING = re.compile(r"#\d+ \d{6,}")
+
+
+def load_governed(lib, bad):
+    """critical.yaml consigned: {MPN: {maker, distributor, ruling}} (e9a27b4
+    review 1).  -> the valid entries; a malformed entry is a finding and is
+    still governed (so its part cannot slip back to JLC)."""
+    p = lib / "critical.yaml"
+    d = strictyaml.load(p.read_text()) if p.exists() else None
+    g = d.get("consigned") if isinstance(d, dict) else None
+    if g is None:
+        bad.append("CATALOG_SUPPLY: critical.yaml has no consigned: map (the governed consigned-supply list)")
+        return {}
+    if not isinstance(g, dict):
+        bad.append("CATALOG_SUPPLY: critical.yaml consigned must be a map of MPN -> {maker, distributor, ruling}")
+        return {}
+    out = {}
+    for mpn, e in g.items():
+        e = e if isinstance(e, dict) else {}
+        why = [k for k in ("maker", "distributor", "ruling") if placeholder(e.get(k))]
+        if not why and not RULING.fullmatch(str(e["ruling"]).strip()):
+            why.append(f"ruling {e['ruling']!r} is not '#<issue> <comment id>'")
+        if set(e) - {"maker", "distributor", "ruling"}:
+            why.append(f"unknown keys {sorted(set(e) - {'maker', 'distributor', 'ruling'})}")
+        if why:
+            bad.append(f"CATALOG_SUPPLY: critical.yaml consigned {mpn}: missing/placeholder/invalid {why}")
+        out[str(mpn)] = {k: str(e.get(k) or "").strip() for k in ("maker", "distributor", "ruling")}
+    return out
+
+
 def native_parts(lib, bad):
     tree = parse((lib / "thermostat.kicad_sym").read_text())
     for sym in find_all(tree, "symbol"):
@@ -106,6 +169,7 @@ def row_ok(r):
     st = r.get("stock") if isinstance(r, dict) else None
     return (isinstance(r, dict) and r.get("library") in CLASS and type(st) is int and st >= 0
             and isinstance(r.get("lcsc"), str) and re.match(r"^C\d+$", r["lcsc"]) is not None
+            and ("preferred" not in r or type(r["preferred"]) is bool)
             and isinstance(r.get("manufacturer"), str))
 
 
@@ -193,7 +257,7 @@ def reconcile(rows):
             by.setdefault(r["lcsc"], []).append(r)
     bad = {}
     for code, rs in by.items():
-        keys = {(norm(r["manufacturer"]), r["library"], r["stock"]) for r in rs}
+        keys = {(norm(r["manufacturer"]), r["library"], r["stock"], r.get("preferred")) for r in rs}
         if len(keys) > 1:
             bad[code] = sorted(keys, key=str)
     out, kept = [], set()
@@ -242,6 +306,9 @@ def build(lib, src):
     aliases = {norm(k): {norm(x) for x in (v or [])} | {norm(k)} for k, v in (src.get("maker_aliases") or {}).items()}
     parts = list(native_parts(lib, bad))
     admitted = check_admitted(src.get("admitted_alternates") or {}, {f["MPN"] for _n, f in parts}, bad)
+    governed = load_governed(lib, bad)
+    for g in sorted(set(governed) - {f["MPN"] for _n, f in parts}):
+        bad.append(f"CATALOG_SUPPLY: critical.yaml consigned lists {g}, which no native symbol carries")
     cands = src.get("candidates") or {}
     spellings = src.get("query_spellings") or {}
     native_mpns = {f["MPN"] for _n, f in parts}
@@ -296,8 +363,8 @@ def build(lib, src):
             bad.append(f"CATALOG_MAKER: {name}: LCSC {lcsc} is not a {maker} row for {mpn} in {ev.name}")
             lib_class = "unknown"
         else:
-            lib_class = CLASS.get(row["library"], "unknown")
-        if lib_class != "unknown" and f.get("JLC_Class") != lib_class:
+            lib_class = jlc_class(row)
+        if (row is not None or lib_class == "not-listed") and f.get("JLC_Class") != lib_class:
             bad.append(f"CATALOG_CLASS: {name}: JLC_Class {f.get('JLC_Class')!r} != evidence {lib_class!r}")
         stock = row["stock"] if row else ""
         if row is not None and stock < 100:
@@ -317,14 +384,32 @@ def build(lib, src):
                                        if k.endswith("*") and mpn.startswith(k[:-1])), "")
         supply = f.get("Supply", "").strip() or "JLC"
         note = f.get("Supply_Note", "").strip()
+        gov = governed.get(mpn)
         if supply not in SUPPLY:
             bad.append(f"CATALOG_SUPPLY: {name}: Supply {supply!r} not in {SUPPLY}")
-        elif supply == "consigned" and not note:
-            bad.append(f"CATALOG_SUPPLY: {name}: consigned without a Supply_Note (source and ruling)")
-        elif supply == "JLC" and note:
+        elif gov is not None:
+            # e9a27b4 review 1: the governed list decides, not the optional fields
+            if supply != "consigned":
+                bad.append(f"CATALOG_SUPPLY: {name}: {mpn} is on the governed consigned list "
+                           f"(critical.yaml, {gov['ruling']}) but the symbol says Supply {supply!r}"
+                           f"{' (field missing)' if not f.get('Supply', '').strip() else ''}")
+            elif placeholder(note):
+                bad.append(f"CATALOG_SUPPLY: {name}: consigned Supply_Note {note!r} is blank or a placeholder")
+            elif gov["ruling"] not in note:
+                bad.append(f"CATALOG_SUPPLY: {name}: Supply_Note does not quote the governing ruling "
+                           f"{gov['ruling']!r} (critical.yaml consigned)")
+        elif supply == "consigned":
+            bad.append(f"CATALOG_SUPPLY: {name}: Supply consigned but {mpn} is not on the governed "
+                       "consigned list (critical.yaml consigned; needs a lead ruling)")
+        elif note:
             bad.append(f"CATALOG_SUPPLY: {name}: Supply_Note on a JLC-supplied part")
-        if supply == "consigned":
+        if gov is not None and norm(gov["maker"]) not in names:
+            bad.append(f"CATALOG_SUPPLY: {name}: governed maker {gov['maker']!r} is not the symbol maker {maker!r}")
+        if gov is not None:
             flags.append("consigned")
+            supply_col = f"consigned: {gov['maker']} via {gov['distributor']} ({gov['ruling']})"
+        else:
+            supply_col = "JLC"
         rows.append({
             "symbol": name, "manufacturer": maker, "mpn": mpn, "footprint": f.get("Footprint", ""),
             "hand_class": f.get("Hand_Class", ""), "lcsc": lcsc, "lcsc_maker_ok": "yes" if row else "n/a",
@@ -332,7 +417,7 @@ def build(lib, src):
             "auth_stock": AUTH, "single_source": "no" if ok_alts else "yes",
             "admitted_alternates": "; ".join(ok_alts), "alternate_candidates": cand,
             "bom_qty_per_refdes": bom_qty(lib, name, f, bad),
-            "supply": supply if supply != "consigned" else f"consigned: {note}",
+            "supply": supply_col,
             "flags": "; ".join(flags)})
     rows.sort(key=lambda r: r["symbol"])
     buf = io.StringIO()

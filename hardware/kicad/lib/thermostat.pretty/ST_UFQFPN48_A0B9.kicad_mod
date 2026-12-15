@@ -64,10 +64,13 @@
 		(fill yes)
 		(layer "F.SilkS")
 	)
-	(pad "1" smd rect
+	(pad "1" smd roundrect
 		(at -3.375 -2.75)
 		(size 0.55 0.3)
 		(layers "F.Cu" "F.Mask" "F.Paste")
+		(roundrect_rratio 0)
+		(chamfer_ratio 0.3333)
+		(chamfer bottom_right)
 		(solder_mask_margin 0.05)
 		(solder_paste_margin 0)
 	)

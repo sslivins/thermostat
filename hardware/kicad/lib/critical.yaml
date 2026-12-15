@@ -46,3 +46,15 @@ pending:
   - {name: WAGO 2601-3107, why: "terminal block; deferred from 2b: WAGO datasheet fetch returns HTML, retry"}
   - {name: TPS2553, why: "U90; deferred with #8 H-VA-FAULT stub A, rev 11 (planning comment 7722099800)"}
   - {name: stub-B power parts, why: "#9 store, round 9 in flux; at the freeze"}
+# Consigned supply (e9a27b4 review 1): the governed list of parts JLC does
+# not source.  lib_catalog holds every native symbol to it, independently of
+# the symbol's optional Supply / Supply_Note fields: a listed part must say
+# Supply consigned with a real Supply_Note quoting the ruling; deleting the
+# fields, a placeholder note (TBD, TODO, n/a, ...) or a consigned symbol not
+# listed here fails.  The catalog takes maker, distributor and ruling from
+# here.  Adding or removing an entry needs a lead ruling on the issue.
+consigned:
+  SQD40P10-40L_GE3:
+    maker: Vishay
+    distributor: "Digi-Key or Mouser (authorised Vishay distributors)"
+    ruling: "#10 7744387513"

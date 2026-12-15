@@ -197,6 +197,12 @@ def query(mpn, opener=urllib.request.urlopen):
             "p100": price_at(c.get("componentPrices"), 100),
             "url": c.get("lcscGoodsUrl"),
         })
+        # JLC marks Preferred Extended parts with preferredComponentFlag; the
+        # flag is recorded only when the API returns a real boolean (absent ->
+        # the catalog class stays unknown, costed as Extended)
+        pf = c.get("preferredComponentFlag")
+        if isinstance(pf, bool):
+            out[-1]["preferred"] = pf
     return out
 
 def fetch_one(mpn, opener=urllib.request.urlopen):

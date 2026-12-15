@@ -248,6 +248,8 @@ def expand(lp):
             if shape == "circle" and abs(cw - ch) > 1e-9:
                 raise SpecError(f"pad {num}: circle needs equal width and height, got {cw} x {ch}")
             d["r"] = None if shape in ROUND else (R(min(cr, min(cw, ch) / 2)) if shape == "roundrect" else 0.0)
+            if "chamfer" in spec:
+                d["chamfer"] = _chamfer(spec["chamfer"], num, shape, mt, cw, ch)
             if paste == "land":
                 if abs((w - cw) - (h - ch)) > 1e-6:
                     raise SpecError(f"pad {num}: paste 'land' needs a uniform copper-to-land offset")
@@ -273,6 +275,47 @@ def expand(lp):
 
 
 PASTE_NOTE_KEYS = ("document", "page", "rev", "note")
+
+
+CHAMFER_CORNERS = ("top_left", "top_right", "bottom_left", "bottom_right")
+
+
+def _chamfer(c, num, shape, mt, w, h):
+    """{corner: top_left|top_right|bottom_left|bottom_right, size: leg mm}:
+    one 45-degree clipped corner on a square-cornered land (e9a27b4 review
+    4: the maker's pin-1 land chamfer), in the footprint's y-down frame.
+    KiCad stores it as roundrect (rratio 0) + chamfer_ratio + chamfer.  Only
+    on a rect land with an NSMD (or no) mask: the plotted mask is then the
+    chamfered land grown by the margin."""
+    if not isinstance(c, dict) or set(c) != {"corner", "size"} or c["corner"] not in CHAMFER_CORNERS:
+        raise SpecError(f"pad {num}: chamfer needs {{corner: one of {CHAMFER_CORNERS}, size: mm}}, got {c!r}")
+    try:
+        s = float(c["size"])
+    except (TypeError, ValueError) as e:
+        raise SpecError(f"pad {num}: chamfer size {c['size']!r} is not a number") from e
+    if shape != "rect" or mt != "nsmd":
+        raise SpecError(f"pad {num}: a chamfer is only representable on a rect land with an nsmd mask")
+    if not 0 < s < min(w, h) / 2:
+        raise SpecError(f"pad {num}: chamfer {s} must be > 0 and < half the short side of {w} x {h}")
+    return (c["corner"], R(s))
+
+
+def chamfer_poly(x, y, w, h, ch):
+    """vertices (board mm, y down) of a w x h rect at (x, y) with corner
+    ch[0] clipped by a leg of ch[1]"""
+    corner, s = ch
+    sx = 1 if corner.endswith("right") else -1
+    sy = 1 if corner.startswith("bottom") else -1
+    pts = []
+    for cx, cy in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+        px, py = x + cx * w / 2, y + cy * h / 2
+        if (cx, cy) == (sx, sy):
+            # the clipped corner: two vertices, ordered along the outline
+            a, b = (px - cx * s, py), (px, py - cy * s)
+            pts += [a, b] if (cx * cy > 0) else [b, a]
+        else:
+            pts.append((px, py))
+    return pts
 
 
 def paste_citation(pn, num="?"):
@@ -363,11 +406,18 @@ def npth_features(x, y, dia, m):
             ("NPTH", R(x), R(y), R(dia), R(dia), "hole", None)]
 
 
-def pad_features(shape, x, y, w, h, r, layers, mask_m, paste_m):
-    """features KiCad plots for one pad (numbered or not)"""
+def pad_features(shape, x, y, w, h, r, layers, mask_m, paste_m, chamfer=None):
+    """features KiCad plots for one pad (numbered or not).  A chamfered land
+    is (layer, x, y, w', h', "chamfer", None, (corner, leg, margin)): the
+    copper polygon grown by the layer's margin (lp_plot checks the plotted
+    outline against it)."""
     out = []
     for lay in layers:
         m = 0.0 if lay.endswith(".Cu") else (mask_m if lay.endswith(".Mask") else paste_m)
+        if chamfer is not None:
+            out.append((lay, R(x), R(y), R(w + 2 * m), R(h + 2 * m), "chamfer", None,
+                        (chamfer[0], R(chamfer[1]), R(m))))
+            continue
         w2, h2, kind, r2 = inflate(shape, w, h, r or 0.0, m)
         out.append((lay, R(x), R(y), w2, h2, kind, r2))
     return out
@@ -386,7 +436,7 @@ def features(lp):
         lays = ["F.Cu"] + (["F.Mask"] if d["mask_margin"] is not None else []) + \
                (["F.Paste"] if d["paste_margin"] is not None else [])
         out += pad_features(d["shape"], d["x"], d["y"], *d["cu"], d["r"], lays,
-                            d["mask_margin"], d["paste_margin"])
+                            d["mask_margin"], d["paste_margin"], d.get("chamfer"))
         for lay, x, y, w, h, r in d["extra"]:
             out += pad_features("roundrect" if r > 0 else "rect", x, y, w, h, r, [lay], 0.0, 0.0)
     return sorted(out, key=lambda f: (f[0], f[1], f[2], f[3], f[4]))
@@ -415,8 +465,11 @@ def land_digest(lp):
     hold) plus every plotted fab-layer feature and the keep-outs.  It pins
     the land an entry in holds.yaml refers to; it changes when the land
     changes, not when notes or citations do."""
+    # a chamfer is appended only where present, so lands without one keep
+    # the digests already pinned in holds.yaml
     pads = sorted(([d["num"], d["x"], d["y"], d["shape"], list(d["cu"]), d["r"], d["mask_margin"],
-                    d["paste_margin"], d["hold"], bool(d.get("npth"))] for d in expand(lp)), key=json.dumps)
+                    d["paste_margin"], d["hold"], bool(d.get("npth"))]
+                   + ([list(d["chamfer"])] if d.get("chamfer") else []) for d in expand(lp)), key=json.dumps)
     blob = json.dumps({"pads": pads, "features": [list(f) for f in features(lp)], "keepouts": keepouts(lp)},
                       sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(blob.encode()).hexdigest()
@@ -444,11 +497,15 @@ def _text(kind, value, x, y, layer, hide=False):
             + '\t\t(effects\n\t\t\t(font\n\t\t\t\t(size 1 1)\n\t\t\t\t(thickness 0.15)\n\t\t\t)\n\t\t)\n\t)\n')
 
 
-def _pad(num, shape, x, y, w, h, r, layers, mask_m, paste_m):
+def _pad(num, shape, x, y, w, h, r, layers, mask_m, paste_m, chamfer=None):
+    if chamfer is not None:
+        shape, r = "roundrect", 0.0
     s = (f'\t(pad "{num}" smd {shape}\n\t\t(at {_f(x)} {_f(y)})\n'
          f'\t\t(size {_f(w)} {_f(h)})\n\t\t(layers {" ".join(chr(34) + v + chr(34) for v in layers)})\n')
     if shape == "roundrect":
         s += f'\t\t(roundrect_rratio {_f(round(r / min(w, h), 4))})\n'
+    if chamfer is not None:
+        s += f'\t\t(chamfer_ratio {_f(round(chamfer[1] / min(w, h), 6))})\n\t\t(chamfer {chamfer[0]})\n'
     if mask_m is not None:
         s += f'\t\t(solder_mask_margin {_f(mask_m)})\n'
     if paste_m is not None:
@@ -519,7 +576,7 @@ def render(name, ent):
         lays = ["F.Cu"] + (["F.Mask"] if d["mask_margin"] is not None else []) + \
                (["F.Paste"] if d["paste_margin"] is not None else [])
         s.append(_pad(d["num"], d["shape"], d["x"], d["y"], *d["cu"], d["r"], lays,
-                      d["mask_margin"], d["paste_margin"]))
+                      d["mask_margin"], d["paste_margin"], d.get("chamfer")))
     for d in pads:
         for lay, x, y, w, h, r in d["extra"]:
             s.append(_pad("", "roundrect" if r > 0 else "rect", x, y, w, h, r, [lay],
