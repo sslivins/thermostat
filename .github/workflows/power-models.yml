@@ -35,7 +35,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { id: "01-calc", py: "va_rev11b.py", r11b: "H S3 SD R F RA G2 D2 W Q2 N C", d: "-", tau: "2", bph: "0" }
+          - { id: "01-calc", py: "va_rev11b.py", r11b: "H S3 SD R F RA G2 D2 W Q2 N E C", d: "-", tau: "2", bph: "0" }
           - { id: "02-rework", py: "rework.py", r11b: "-", d: "-", tau: "2", bph: "0" }
           - { id: "03-BL-tmin-a", py: "va_rev11b.py", r11b: "BL", d: "-", tau: "0", bph: "0,1,2,3" }
           - { id: "04-BL-tmin-b", py: "va_rev11b.py", r11b: "BL", d: "-", tau: "0", bph: "4,5,6,7" }
