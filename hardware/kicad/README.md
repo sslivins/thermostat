@@ -1,0 +1,79 @@
+# hardware/kicad
+
+Gate 2b KiCad sources and the CI gates that check them. The design intent and
+gate definitions are in `docs/g2b-schematic-plan.md` (§6). The interface
+contract is `docs/interface-contract.md`; nothing here overrides it.
+
+```
+projects.yaml        the state of the library and of every project (the CI source of truth)
+lib/                 project-local library: symbols/*.yaml -> thermostat.kicad_sym,
+                     thermostat.pretty/ footprints, provenance.yaml
+main/  plate/        the two boards (status: skeleton until their sheets land)
+tools/               generators (symgen, schgen), gates (erc_gate, boundary_check,
+                     lib_check, bom_build), the CI driver (ci.py, ci.sh), manifest.py
+tools/tests/         gate fixtures (run_fixtures.py), CI fixtures (run_ci_fixtures.py),
+                     and tests/demo, the readability exhibit
+```
+
+## Running
+
+These checks run only in the pinned image (`kicad/kicad@sha256:95b9db85…`, KiCad
+10.0.9), in CI or on builder.mi:
+
+```
+bash hardware/kicad/tools/ci.sh /tmp/kicad-out     # everything CI runs, plus manifest.json
+python3 hardware/kicad/tools/ci.py --out /tmp/o --no-fixtures   # quicker local loop
+```
+
+`out/steps.tsv` lists every step and its exit code; `out/ci-findings.json`
+collects all finding codes. A clean rules report checks connectivity and
+conventions only. It does not verify ratings, footprints or safety.
+
+## Project states
+
+| status | source of truth | CI does |
+|---|---|---|
+| `skeleton` | nothing yet | fails if any `.kicad_sch` exists in the dir |
+| `generated` | `design.yaml` (library: `symbols/*.yaml`) | regenerates into a temp dir and fails on any byte difference (`REGEN_DIFF/MISSING/EXTRA`); then runs every gate |
+| `frozen` | the KiCad files, edited in the GUI | runs every gate; never writes to the project; needs `FROZEN.md` and no generator YAML |
+
+A `.kicad_sch` outside every declared project fails as `PROJECT_STATE`.
+
+While a project is `generated`, **do not edit its KiCad files in the GUI**: CI
+will flag the drift. Edit `design.yaml` and run `schgen.py` instead.
+
+## Freeze to hand-maintained (one way)
+
+The generator is scaffolding. To retire it for a project (or for the library),
+when Stefan or a reviewer wants to edit in KiCad:
+
+1. In one commit:
+   - set its `status: frozen` in `projects.yaml`;
+   - add `FROZEN.md` in its directory, recording the commit it was frozen from and the reason;
+   - `git rm` its `design.yaml` (library: `lib/symbols/*.yaml`).
+
+   CI rejects a frozen project that still has generator YAML, or that has no
+   `FROZEN.md` (`PROJECT_STATE`).
+2. From then on, edit only in the KiCad GUI. Regeneration is skipped for that
+   project. ERC gate, boundary check, lib_check, exports and BOM still run, and
+   a CI fixture proves CI never rewrites a frozen file.
+3. Don't go back: there is no frozen → generated path. To use the generator
+   again you would need a new project directory and a lead ruling.
+
+`ports.yaml` (boundary manifest) and `waivers.yaml` (ERC exceptions, each with
+a rationale and reviewer acceptance) are hand-written in every state.
+The generator never writes them.
+
+## Library conventions
+
+Generic R/C/L/D symbols use KiCad's stock pin numbering, so stock and JLC
+footprints map without remaps:
+
+- R, C, C_Polarized, L: pins 1 and 2 (polarised C: pin 1 = +);
+- D, Schottky, Zener, LED: 1 = K, 2 = A, matching diode footprints where pad 1 = cathode;
+- TVS (bidirectional): A1 / A2.
+
+`lib_check` enforces this (`CONVENTION`). Every footprint has a provenance entry:
+stock KiCad 10.0.9 with its SHA-256, or a vendor or hand-drawn source with its
+datasheet reference (`PROVENANCE`). Critical ICs carry a reviewed pin table
+(`PIN_TABLE`).
