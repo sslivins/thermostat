@@ -1,0 +1,68 @@
+{
+ "fetched_utc": "2026-12-15T13:17:46Z",
+ "parts": {
+  "LM5012DDAR": [
+   {
+    "lcsc": "C6079494",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 5.5028,
+    "p100": 4.7479,
+    "stock": 2445,
+    "url": null
+   },
+   {
+    "lcsc": "C9900101758",
+    "library": "expand",
+    "manufacturer": "JLCPCB Assembly",
+    "p10": 0.0397,
+    "p100": 0.0204,
+    "stock": 0,
+    "url": null
+   }
+  ],
+  "LM5013DDAR": [
+   {
+    "lcsc": "C5383001",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 1.1153,
+    "p100": 0.8299,
+    "stock": 17492,
+    "url": "https://www.lcsc.com/product-detail/dc-dc-converters_texas-instruments-lm5013ddar_C5383001.html"
+   }
+  ],
+  "LM5161PWPR": [
+   {
+    "lcsc": "C468246",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 1.8767,
+    "p100": 1.3533,
+    "stock": 1453,
+    "url": "https://www.lcsc.com/product-detail/dc-dc-converters_texas-instruments-lm5161pwpr_C468246.html"
+   }
+  ],
+  "LM5164DDAR": [
+   {
+    "lcsc": "C477928",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 6.2658,
+    "p100": 5.3805,
+    "stock": 990,
+    "url": "https://www.lcsc.com/product-detail/dc-dc-converters_texas-instruments-lm5164ddar_C477928.html"
+   },
+   {
+    "lcsc": "C9900278824",
+    "library": "expand",
+    "manufacturer": "JLCPCB Assembly",
+    "p10": 0.0397,
+    "p100": 0.0204,
+    "stock": 0,
+    "url": null
+   }
+  ]
+ },
+ "source": "jlcpcb parts library (LCSC prices, USD)"
+}

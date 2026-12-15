@@ -65,3 +65,20 @@ risk); (2) −100 V bypass P-FET survey for Q150a/b (SUM90P10-19L-E3 chosen);
 stock 0); (4) final check of the chosen parts; (5) R97 / R98 0.1 % E192
 divider values (RT0603BRD0714K9L / RT0603BRD0712K1L chosen). Reference prices
 only.
+
+**H-VA-FAULT rev 11d (2026-12-15 PST).** `jlc-r11d-1.json` … `jlc-r11d-3.json`
+(MPN lists `jlc-r11d-N.mpns.txt`), fetched 2026-12-15 13:04:38 / 13:06:42 /
+13:07:35 UTC = 05:04:38 / 05:06:42 / 05:07:35 PST with `tools/jlc_fetch.py` on
+builder.mi. (1) Transient-envelope survey: SMBJ48CA (Littelfuse C151264 3,503
+chosen for D5; MDD C173522 22,156), SMBJ45CA (rejected), 100 V C_BULK
+(Panasonic EEVFK2A331M C178734 620 chosen; Rubycon 100ZLH330MEFC12.5X35
+1,152 alt; the search key must have no hyphen), BZX84-B51,215 (2,968 chosen
+for Z160; B56 rejected on tempco headroom), MMBT5551 / MMBT5401, SQD40P10-40L_GE3
+(C141570 1,865 chosen for Q162), DMP10H400SE-13, LVC1G08 / 1G74 / 1G14, BAT54;
+(2) buck survey: LMR38020FSDDAR stock 0 (sourcing hold continues),
+LMR38020FDDAR 17 (FPWM, thin), LMR38020SDDAR 15,672 (PFM, not a drop-in);
+(3) 0805 150 V bulk-side resistors (RC0805FR-07261KL stock 4: thin);
+(4) `jlc-r11d-4.json` (2026-12-15 05:17:46 PST) 100 V buck survey: LM5013DDAR
+17,492 / LM5012DDAR 2,445 (non-synchronous, diode emulation at light load: no
+FPWM), LM5164DDAR 990 and LM5161PWPR 1,453 (1 A, below the 1.028 A I_VBUCK
+worst). None adopted; the Q162 OV clamp keeps the LMR38020. Reference prices only.

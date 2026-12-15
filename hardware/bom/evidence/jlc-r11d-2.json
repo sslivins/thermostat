@@ -1,0 +1,201 @@
+{
+ "fetched_utc": "2026-12-15T13:06:42Z",
+ "parts": {
+  "EEV-FK2A331M": [],
+  "EEVFK2A331M": [
+   {
+    "lcsc": "C178734",
+    "library": "expand",
+    "manufacturer": "PANASONIC",
+    "p10": 2.524,
+    "p100": 1.981,
+    "stock": 620,
+    "url": "https://www.lcsc.com/product-detail/aluminum-electrolytic-capacitors-smd_panasonic-eevfk2a331m_C178734.html"
+   }
+  ],
+  "NXA100V330M12.5X35": [],
+  "SMBJ48CA": [
+   {
+    "lcsc": "C8841",
+    "library": "expand",
+    "manufacturer": "RUILON(Shenzhen Ruilongyuan Elec)",
+    "p10": 0.0809,
+    "p100": 0.0645,
+    "stock": 2006,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_ruilon-shenzhen-ruilongyuan-elec-smbj48ca_C8841.html"
+   },
+   {
+    "lcsc": "C84729",
+    "library": "expand",
+    "manufacturer": "Brightking",
+    "p10": 0.0552,
+    "p100": 0.0446,
+    "stock": 16348,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_brightking-smbj48ca_C84729.html"
+   },
+   {
+    "lcsc": "C143169",
+    "library": "expand",
+    "manufacturer": "FMS(Formosa Microsemi)",
+    "p10": 0.0804,
+    "p100": 0.064,
+    "stock": 8,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_fms-formosa-microsemi-smbj48ca_C143169.html"
+   },
+   {
+    "lcsc": "C151264",
+    "library": "expand",
+    "manufacturer": "Littelfuse",
+    "p10": 0.1559,
+    "p100": 0.1315,
+    "stock": 3503,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_littelfuse-smbj48ca_C151264.html"
+   },
+   {
+    "lcsc": "C151913",
+    "library": "expand",
+    "manufacturer": "BORN",
+    "p10": 0.0698,
+    "p100": 0.0565,
+    "stock": 9174,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_born-smbj48ca_C151913.html"
+   },
+   {
+    "lcsc": "C173522",
+    "library": "expand",
+    "manufacturer": "MDD(Microdiode Semiconductor)",
+    "p10": 0.0527,
+    "p100": 0.0429,
+    "stock": 22156,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_mdd-microdiode-semiconductor-smbj48ca_C173522.html"
+   },
+   {
+    "lcsc": "C294917",
+    "library": "expand",
+    "manufacturer": "SEMIWARE",
+    "p10": 0.0579,
+    "p100": 0.0459,
+    "stock": 48,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_semiware-smbj48ca_C294917.html"
+   },
+   {
+    "lcsc": "C320245",
+    "library": "expand",
+    "manufacturer": "LGE",
+    "p10": 0.0651,
+    "p100": 0.0486,
+    "stock": 144,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_lge-smbj48ca_C320245.html"
+   },
+   {
+    "lcsc": "C353355",
+    "library": "expand",
+    "manufacturer": "Shandong Jingdao Microelectronics",
+    "p10": 0.0398,
+    "p100": 0.0317,
+    "stock": 9,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_shandong-jingdao-microelectronics-smbj48ca_C353355.html"
+   },
+   {
+    "lcsc": "C406700",
+    "library": "expand",
+    "manufacturer": "DOWO",
+    "p10": 0.0547,
+    "p100": 0.0465,
+    "stock": 2039,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_dowo-smbj48ca_C406700.html"
+   },
+   {
+    "lcsc": "C440305",
+    "library": "expand",
+    "manufacturer": "AnBon",
+    "p10": 0.0519,
+    "p100": 0.042,
+    "stock": 5702,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_anbon-smbj48ca_C440305.html"
+   },
+   {
+    "lcsc": "C693510",
+    "library": "expand",
+    "manufacturer": "FTR",
+    "p10": 0.0521,
+    "p100": 0.0423,
+    "stock": 3173,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_ftr-smbj48ca_C693510.html"
+   },
+   {
+    "lcsc": "C726879",
+    "library": "expand",
+    "manufacturer": "TWGMC",
+    "p10": 0.0353,
+    "p100": 0.027,
+    "stock": 3,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_twgmc-smbj48ca_C726879.html"
+   },
+   {
+    "lcsc": "C2683723",
+    "library": "expand",
+    "manufacturer": "ZHIDE",
+    "p10": 0.077,
+    "p100": 0.0614,
+    "stock": 40,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_zhide-smbj48ca_C2683723.html"
+   },
+   {
+    "lcsc": "C2758321",
+    "library": "expand",
+    "manufacturer": "Agertech",
+    "p10": 0.046,
+    "p100": 0.0376,
+    "stock": 266,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_agertech-smbj48ca_C2758321.html"
+   },
+   {
+    "lcsc": "C2891338",
+    "library": "expand",
+    "manufacturer": "GOODWORK",
+    "p10": 0.0397,
+    "p100": 0.0397,
+    "stock": 1192,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_goodwork-smbj48ca_C2891338.html"
+   },
+   {
+    "lcsc": "C2898550",
+    "library": "expand",
+    "manufacturer": "YFW",
+    "p10": 0.0511,
+    "p100": 0.0408,
+    "stock": 21,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_yfw-smbj48ca_C2898550.html"
+   },
+   {
+    "lcsc": "C2932922",
+    "library": "expand",
+    "manufacturer": "LRC",
+    "p10": 0.0966,
+    "p100": 0.0762,
+    "stock": 1851,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_lrc-smbj48ca_C2932922.html"
+   },
+   {
+    "lcsc": "C2989935",
+    "library": "expand",
+    "manufacturer": "Liown",
+    "p10": 0.0481,
+    "p100": 0.0384,
+    "stock": 2528,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_liown-smbj48ca_C2989935.html"
+   },
+   {
+    "lcsc": "C3012529",
+    "library": "expand",
+    "manufacturer": "PAKER",
+    "p10": 0.0424,
+    "p100": 0.034,
+    "stock": 2796,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_paker-smbj48ca_C3012529.html"
+   }
+  ]
+ },
+ "source": "jlcpcb parts library (LCSC prices, USD)"
+}

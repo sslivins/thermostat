@@ -1,6 +1,169 @@
-# CR-3 H-VA-FAULT plan rev 11c: −100 V P-FETs over the TVS clamp, tightened trip chain with nuisance headroom ≥ 5 % and DP margin ≥ 250 mVA, MMBZ5242B clamps (on rev 11b: datasheet-timed hold-off, fail-dark at any load, buck VIN series switch, split bypass chains, WIN and radar from ISL_OK)
+# CR-3 H-VA-FAULT plan rev 11d: ≥ 20 V transient envelope (SMBJ48CA, 100 V C_BULK, Q162 OV clamp for the 80 V buck), structural fail-dark one-attempt invariant (Fix A + U170), Q162 series loss carried into the DP and State D (on rev 11c / 11b)
+- **Not covered:** nothing here is measured, and it is not an electrical-safety claim.
+### 3.4 State D: every enable (rev 11d out §D, Q162 series term carried; finding 5)
 
-**Status: plan, not applied; awaiting review (parts reviewer and UX).** Rev 11c written 2026-12-15 PT on rev 11b (2026-12-14 PT). **Everything here is calculation; nothing was built, bought, energised or measured.**
+Rev 11d re-runs every State D event case with the buck-input series term (Q162 SQD40P10-40L billed 0.08 Ω, R_BP 76 mΩ), 7 ms ceiling onset, CI run 49548603979 jobs 07–12. Rev 11c values in brackets.
+
+| Variant | VA from 1 s | Margin | Envelope |
+|---|---|---|---|
+| p retry enable, −100 mW ceiling | 3.17173 [3.17151] | +78.3 | normal |
+| h, l, m, g, n, i, j boot / DU8 / AC return / POR | ≤ 3.17173 [3.17151] | ≥ +78.3 | normal |
+| k W at the 100 ms UX floor | 3.19825 [3.19802] | **+51.7** | normal (sensitivity; real W ≥ 796 ms): **lowest normal row, ≥ +50 mVA** |
+| J–S glitches 0.2 … 200 ms, island off | ≤ 3.19157 [3.19135] (N) | ≥ +58.4 | normal |
+| o −20 mW ceiling (rev 9 step, reference) | 3.19436 | +55.6 | reference |
+| q / a no ceiling, no hold | 3.22943 [3.22919] | +20.6 to 3.25 | **single fault only** (WIN path failed) |
+| A–I, M, z island on (worst D 3 ms) | ≤ 3.22313 [3.22289] | +26.9 to 3.25; ≥ +1.87 VA to 5.1 | **single fault only** (U117, U158 or U159 failed) |
+
+- The series term costs **+0.2 mVA** on every row (k: +52.0 → +51.7). No design change is needed for the +50 mVA target. The rev 11c ≈ +50.5 estimate (DMP10H400SE 0.6 Ω) no longer applies, because Q162 is now 0.08 Ω.
+- **Finding 5.** WIN runs from BR_RDY, so the U152 hold cannot use up the window. The physical ceiling starts with the actual U90 output, with the 7 ms onset billed. A late or absent WIN is reachable only when the WIN path itself fails. Island-on gaps are single-fault rows (finding 6).
+- **Boot E2** (S3, with Q162) is 3.0182 VA (+231.8 mVA).
+
+# CR-3 H-VA-FAULT plan rev 11d: ≥ 20 V transient envelope (SMBJ48CA, 100 V C_BULK, Q162 OV clamp for the 80 V buck), structural fail-dark one-attempt invariant (Fix A + U170), Q162 series loss carried into the DP and State D (on rev 11c / 11b)
+
+**Status: plan, not applied; awaiting review (reviewer, then UX for §R11d.6).** Rev 11d written 2026-12-15 PT on rev 11c (same day). **Everything here is calculation; nothing was built, bought, energised or measured.** This is not an electrical-safety claim.
+
+**How to read this plan.** **§R11d is the governing apply package.** Where any later section (rev 11c / 11b / 11a text kept as the derivation record) differs from §R11d, §R11d governs. The stale rev 11a first-second, sag, VRA_DLY and "+2 ms" text has been replaced in §2.11, §3.3 and §3.4; §1 is the rev 11d summary.
+
+## R11d. Rev 11d apply package (reviewer RETURN #8 7734299796; lead disposition 7734374511)
+
+Numbers from `hardware/power/va_rev11d.py` (imports `va_rev11c.py` → `va_rev11b.py` → …; routes `vadp` to the new **`vadp_rs.py`**, the DP kernel with a series resistance in the buck input path), output `hardware/power/va_rev11d.out.md`, assembled from CI run [49548603979](https://github.com/sslivins/thermostat/actions/runs/49548603979) at commit 349b910 (11 / 11 green) (job `rev11d`, 11 matrix jobs; Python 3.12.8, numpy 2.1.3, numba 0.61.0). builder.mi (`hw-elec-r11d-*` containers, `--rm`) was used for the LCSC fetches, datasheet text and quick checks. The rev 11c job is now dispatch-only (`which = rev11c`).
+
+### R11d.1 Transient envelope (blocker 1)
+
+**TVS.** **D5 → Littelfuse SMBJ48CA** (same part as D6; LCSC C151264, 3,503 at 2026-12-15 05:04 PST). V_BR 53.3–58.9 V, V_C 77.4 V at I_PP 7.8 A. It must stay off at the 33 VAC + 10 % crest (51.3 V): V_BR min 53.3 V (+2.0 V). **SMBJ45CA is rejected** (V_BR min 50.0 V conducts at that crest). A lower clamp is therefore not available; the residual stays ≈ 77 V and the parts were raised to it.
+
+**Worst residuals:** terminals (C_IN, bridge reverse) **77.4 V**; bridge (+) / bulk = V_C − 2 V_D min = **76.4 V**. Rule: rating − worst ≥ 20 V for every part in any switching state (bypass open / closed, precharge on / off, buck on / off, BPF latched). Out §V2:
+
+| Part | Node | Rating | Worst | Headroom |
+|---|---|---|---|---|
+| C_IN 0.22 µF X7R; bridge MBRS2H100 (reverse) | terminals | 100 V | 77.4 V | **+22.6 V** (smallest) |
+| Q150a / Q150b SUM90P10-19L-E3 | bridge (+) – bulk | −100 V | 76.4 V | +23.6 V |
+| Q158 DMP10H400SE-13 | bridge (+) – R_PC | −100 V | 76.4 V | +23.6 V |
+| **Q162 SQD40P10-40L_GE3** (rev 11d) | bulk – buck VIN | −100 V | 76.4 V | +23.6 V |
+| Q151 Q156 Q157 Q159 Q160 Q163 BSS123 | bulk / gate nets | 100 V | 76.4 V | +23.6 V |
+| C150 GRM3195C2A683 | bulk | 100 V | 76.4 V | +23.6 V |
+| **C_BULK Panasonic EEVFK2A331M** (rev 11d; 63 V EEUFR1J331 would be **−13.4 V**) | bulk | 100 V (surge 125 V) | 76.4 V | +23.6 V |
+| Q154 / **Q164** MMBT5401 | bridge (+) / bulk | 150 V | 76.4 V | +73.6 V |
+| **Q165** MMBT5551 | Q164 base | 160 V | 76.4 V | +83.6 V |
+| **Bulk / bridge-net resistors → 0805 150 V** (U156 1 M tops, P-FET 47 k gate feeds, Z152 22 k, R_PK 261 k, Q154 R_B, Q164 22 k / 47 k, SD 47 k; ≈ 14 parts; 0603 75 V would be −1.4 V) | bulk / bridge (+) | 150 V | 76.4 V | +73.6 V |
+| R_PC 2 × 22 Ω 2512 | bridge (+) – bulk | 200 V | 76.4 V | +123.6 V |
+| **LMR38020 VIN, behind the Q162 OV clamp** (unclamped it would be +3.6 V) | buck VIN | 80 V operating (85 V abs, SNVSC40E) | **55.94 V** | **+24.1 V** |
+| Buck input ceramics 100 V X7R 1206 | buck VIN | 100 V | 55.94 V | +44.1 V |
+| D150–D161 BAT54 | Z152 side | 30 V | 5.3 V | +24.7 V |
+| U156 SENSE; Z152 logic rail | divided / clamped nets | own abs max | 2.3 V; 5.32 V | +4.2 V; +0.18 V (≥ 20 V rule not applicable) |
+
+**C_BULK.** EEVFK2A331M 330 µF 100 V, SMD can **18 × 16.5 mm** (was radial 10 × 20): **footprint and height change → mech / #10**. Ripple bound I_C,rms ≤ 5.1 VA / 17.5 V + 2.75 W / 13.28 V = **498 mA** vs 687.8 mA (LCSC listing; [verify] Panasonic FK table at 105 °C). LCSC C178734, **620** (thin; Rubycon 100ZLH330MEFC12.5X35 C1498065 1,152 is a radial alternate needing its own footprint).
+
+**Buck: Q162 becomes a linear over-voltage clamp** (the buck stays LMR38020FSDDAR):
+
+```
+Q162 SQD40P10-40L_GE3 (P, −100 V, TO-252): S = bulk, D = LMR38020 VIN; G–S 100 k ‖ Z154 MMBZ5242B; G → 47 k → Q163 BSS123 (gate = BP_DLYs)
+Z160 BZX84-B51,215 (51 V 2 %): K = VIN, A → 1 k → Q165 base; 10 k Q165 B–E
+Q165 MMBT5551LT1G: E = GND, C → 22 k → Q164 base
+Q164 MMBT5401LT1G: E = bulk, 47 k B–E, C → Q162 gate
+```
+
+Clamp **46.83–55.94 V** (V_Z 50.0–52.0 V at 2 mA, S_Z ≤ 57.2 mV/K over ±45 K, knee 1.0 V [verify at 45–120 µA], V_BE 0.40–0.75 V [verify], overshoot 0.5 V billed vs 0.12 V estimated). **Inactive at 33 VAC** (bulk ≤ 45.67 V): +1.16 V, so no VA corner sees it. Q162 in the clamp ≤ 1.73 W for ≤ 258 ms, ≤ 0.45 J ([verify] Vishay SOA). BZX84-B56 was rejected: with the hot tempco the buck headroom fell below 20 V. Single faults: clamp parts open → clamp absent (latent, bench P-OV1); Q164 / Q165 / Z160 short → Q162 held off → buck off → dark. Loop stability (C_iss 4.4 nF via 47 k) is P-OV1 / SPICE; no credit is taken for regulation accuracy.
+
+**Buck replacement survey (LCSC 2026-12-15 05:06 and 05:17 PST, `jlc-r11d-2.json`, `jlc-r11d-4.json`).** LMR38020**FSDDAR** C5219334 **0** (sourcing hold continues); LMR38020**FDDAR** C5149193 **17** (FPWM, no spread spectrum: an approved alternate only if stock appears); LMR38020SDDAR 15,672 (PFM at light load: not a drop-in for the FPWM requirement). 100 V class: LM5013DDAR 17,492 and LM5012DDAR 2,445 (non-synchronous, diode emulation at light load: no FPWM, external Schottky); LM5164DDAR 990 and LM5161PWPR 1,453 (1 A, below the 1.028 A I_VBUCK worst). **No buck fixes both FPWM and stock**; the OV clamp gives the envelope with the verified buck. Lead question Q-R11d-3.
+
+### R11d.2 Fail-dark one-attempt invariant, made structural (blocker 2)
+
+```
+Fix A  U169 SN74LVC1G08 (Z152): Q160 gate = PERM̅ ∧ BPF̅   (U161a Q̅, U161b Q̅; 100 k pull-down on the BPF̅ input)
+       → Q158 (the only bulk feed while the bypass is open) conducts only while PERM is clear AND BPF is clear.
+U170   SN74LVC1G74 (Z152) abort latch: D = D_OK̅, CLK = BP_DLYs̅ (U167 spare), CLR̅ = Z152 POR, PRE̅ = 1; Q̅ → U161b PRE̅
+       D_OK̅ = U164 spare Schmitt inverter of BP_DLYs → 100 k → 1 µF; fast reset via D162 BAT54 + 1 k into BP_DLYs low
+       → a closure aborted (BP_DLYs falls) within T_ok 26.8–201.7 ms of its rise sets BPF.
+```
+
+**Structural statement.** With BPF latched: (1) Q160 gate = 0 → **Q158 off whatever PERM does**; (2) D156 holds PERM clear → CHAIN_A / CHAIN_B off → bypass open; (3) BP_CMD = 0 → BP_DLYs = 0 → Q162 off, buck EN low (also Q153). The bypass FETs are back-to-back (no body-diode path) and the Q158 body diode points bulk → bridge, so the bulk has **no feed path**. A VRA clear or release, a PERM clock, a BP_DLYs edge or any crest / trough onset phase changes none of (1)–(3). BPF clears only at Z152 POR (AC removed).
+
+**Reaching BPF (one attempt).**
+- **In-service failure at the loaded trough** (the reviewer's case; 14.42 V at 17.5 VAC, up to 2.749 W incl. Q162 0.08 Ω + 1.719 W branch inrush for 3 ms at 5 offsets + 2 mA leak; V_SD / V_D / C corners; 160 runs at 20,000 steps / cycle): lowest bulk when BPF clocks **14.040 V vs V_RA fall max 13.92 V: +0.116 V**; SD fires ≤ 0.27 ms after the onset. Critical trough 14.31 V vs the model's in-range minimum 14.46 V (§S3): **in range the failure latches BPF directly.**
+- **After a closure onto a failed-open bypass:** the rev 11b temporal invariant (SD before VRA) holds for every line **≥ 17.25 VAC** (+0.51 V at 17.5 VAC). U170 additionally latches any abort within T_ok.
+- **Residual repeated attempts** need a failed-open bypass **and** a line below 17.25 VAC with aborts later than T_ok. Bound for any number of attempts, any onset phase, sag or return shape: the only line current is precharge through R_PC min path 49.3 Ω plus I_UP, so **VA ≤ 17.25 × (23.40 / 49.3 + 0.00939) = 8.35 VA** (+8.15 vs 16.5). Attempts are spaced ≥ 58 ms.
+- **BP_DLYs stuck high** (U167 out, D158 short): BPF latches at the first SD; Fix A then holds Q158 off (rev 11c re-enabled precharge through PERM clear here). From 1 s: **I_UP only, ≤ 0.310 VA.** First second 5.89 VA (out §F).
+
+| New-part single fault | Outcome |
+|---|---|
+| U169 out stuck low / BPF̅ input open | Q158 never on → dark |
+| U169 out stuck high | = Q158 shorted (rev 11b row): latent; with a second fault, precharge continues behind BPF → bench **P-ATT** |
+| U170 Q̅ stuck low / D_OK̅ stuck high / C_OK short | BPF set → dark until AC removed (nuisance-dark, safe) |
+| U170 inert (Q̅ high, D_OK̅ low, C_OK open, CLR̅ low) | falls back to SD-before-VRA + Fix A (in range); latent → P-ATT |
+
+**Trade-off (lead question Q-R11d-2).** U170 also latches on a *legitimate* abort within ≤ 202 ms of a closure (a sag below V_RA, or a dropout shorter than the Z152 hold-up). The unit then stays dark until AC is removed (§R11d.6 repair text). Without U170 the invariant still holds structurally after BPF (Fix A) and in range (SD before VRA); U170 only removes below-range re-attempts that are already bounded at 8.35 VA. Recommendation: **keep Fix A; fit U170 as DNP-able** (D_OK̅ RC populated, U170 footprint), decided by the lead.
+
+### R11d.3 Rev 11c losses in BL and State D (blocker 3)
+
+Q162 is now **SQD40P10-40L_GE3** (48 mΩ max at −4.5 V per the LCSC listing; billed **0.08 Ω** hot) because the DMP10H400SE 0.6 Ω path left the DP only **+2.1 mVA** (builder check q1: `vadp_rs` with rs = 0 reproduces rev 11c 4.8429 VA exactly; at 0.6 Ω 5.0979). The series term is carried everywhere it matters:
+- **BL (DP):** `vadp_rs.py` adds RS_SER · i² to the bulk load in the kernel (quadratic series-R buck current); both τ, all 8 phases: **worst 4.8436 VA (+256.4 mVA ≥ 250)**, per job 4.8314 / 4.8326 / 4.8422 / 4.8436 (rev 11c 4.8308 / 4.8319 / 4.8416 / 4.8429: +0.6 to +0.7 mVA). At the rev 11c 0.6 Ω it would be 5.0979 (+2.1 mVA), so SQD40P10-40L is the margin fix.
+- **State D:** every event case re-run with `rework.sim` replaced by the series-R load (`sim_rs`, inherited by the fork pools): **lowest normal row k (W at the 100 ms UX floor) 3.19825 VA, +51.7 mVA ≥ 50** (rev 11c +52.0). Other normal rows: p 3.17173 (+78.3); boot / POR h–n ≤ 3.17173 (+78.3); island-off J–S ≤ 3.19157 (+58.4). Single-fault rows: island on A–I ≤ 3.22313 (+26.9); q / a 3.22943 (+20.6). Every row moves +0.2 mVA. No bounding debit is needed.
+- **S3 / §F:** E2 3.0182 (+231.8), B10 3.1325 (+117.5), **D 3.1745 (+75.5 mVA)**; §F first second unchanged (worst single fault 11.88 VA).
+- R_BP (the bypass) adds a loss in series with the bulk feed, which lowers the buck's share; omitting it is conservative.
+
+### R11d.4 Trip chain (rev 11c, carried)
+
+R96 PCSR2512BR020M6, U142 REF3425IDBVR, **R97 14.9 k / R98 12.1 k** 0.1 % (RT0603BRD0714K9L / RT0603BRD0712K1L). **Trip 551.4 / 560.2 / 569.1 mA** (min / nom / max); widened min 549.7 mA; I_th billed 572.30 mA. Nuisance basis: gated S1 **523.3 mA** (lead ruling 7734062994): **+5.03 %**, verified on the bench by **P-OC3g**.
+
+### R11d.5 Apply list (rev 11d vs rev 11c)
+
+| Ref | Change | MPN | LCSC (2026-12-15 PST) |
+|---|---|---|---|
+| D5 | SMBJ45CA → | Littelfuse SMBJ48CA | C151264, 3,503 (05:04); p10 0.1559 |
+| C_BULK | EEUFR1J331 63 V → | Panasonic EEVFK2A331M 100 V (18 × 16.5 SMD) | C178734, **620** (05:06); p10 2.524 |
+| Q162 | DMP10H400SE-13 → | Vishay SQD40P10-40L_GE3 (TO-252) | C141570, 1,865 (05:04); p10 1.2588 |
+| Z160 (new) | OV-clamp reference | Nexperia BZX84-B51,215 | C550925, 2,968 (05:04); p10 0.0239 |
+| Q165 (new) | OV-clamp NPN | onsemi MMBT5551LT1G | C41095, 872,701 (05:04) |
+| Q164 (new) | OV-clamp PNP | onsemi MMBT5401LT1G (Q154 line +1) | C21488, 72,466 (05:04) |
+| U169 (new) | Fix A gate | TI SN74LVC1G08DBVR (existing line +1) | C7666, 197,952 (05:04) |
+| U170 (new) | abort latch | TI SN74LVC1G74DCUR (existing line +1) | C70285, 7,771 (05:04) |
+| D162 (new) | U170 RC reset | Nexperia BAT54,215 (line +1) | C85084, 18,512 (05:04) |
+| passives | OV clamp 1 k / 10 k / 22 k / 47 k; U170 100 k + 1 µF + 1 k; U169 100 k; 2 × 100 nF; ≈ 14 bulk-net resistors 0603 → 0805 150 V (Yageo RC0805FR-07…; RC0805FR-07261KL **4** in stock: use the 0.1 % thin-film 0805 alternative at apply) | — | `jlc-r11d-3.json` (05:07) |
+| U1 | unchanged, LMR38020FSDDAR | **sourcing hold** (LCSC 0) | C5219334, 0 (05:06) |
+
+U164 and U167 provide the spare Schmitt sections used by U170 (no new line). `bom-v0.csv` rows D5, C_BULK and U1 are updated in this commit; the D6 row is flagged (priced from MDD C173522 while labelled Littelfuse).
+
+**Cost Δ per unit vs the CR-3 base (qty 1 / 2 / 10 / 100): +188.75 / +94.38 / +52.01 / +33.35 USD.** **vs rev 11c +17.39 / +8.69 / +4.74 / +3.12; vs rev 8 +126.06 / +63.03 / +39.40 / +26.40.** Unique external parts **122** (rev 11c 119, rev 8 105); added parts **81** (rev 11c 75, rev 8 26); added joints 421 (rev 11c 375). Out §C.
+
+### R11d.6 UX conditions 1–2 and the supply_path repair
+
+- **UX 1 — §2.11 first-light table:** **1.94 s held up / 2.78 s rail restart** (closure ≤ 0.506 s + BP_DLY 0.044 s; out §R). §2.11 now carries these values.
+- **UX 2 — `supply_path` repair text:** **"Turn the thermostat's power off for at least 10 s, or lift it off the wall plate for at least 10 s."** At **Sun Peaks** (one transformer feeds five units) the text is **body-off-plate only**: "Lift the thermostat off the wall plate for at least 10 s." (A breaker cycle there would reset all five.) 10 s ≫ the Z152 hold-up (≈ 0.1 s), so BPF and U170 clear.
+- **UX 3 (question) — what runs with BPF latched:** answered in §R11d.7.
+
+### R11d.7 With BPF latched: what keeps running (UX condition 3)
+
+Facts: TPS61094 (SLVSFS3 §8.4): MODE = 0 with EN = 1 is **forced buck** (charges the cell, never boosts); MODE = 1 is auto buck / boost. Contract §11c / HU7: **MODE = ¬RUN_ON_AC, RUN_ON_AC = AC_OK ∧ PF_OK ∧ PFB_OK**, with **PF on V_bus (the bulk), trip ≥ 12.97 V**; HOLD_TRIP (charged by MODE) clears ARM at 1.30–1.60 s of accumulated MODE = 1. With BPF latched the terminals still carry AC (AC_OK = PFB_OK = 1) and, by Fix A, **the bulk is unfed**. So there are two phases:
+
+1. **From BPF until the bulk falls below the PF trip.** The buck is held off, PF_OK = 1, MODE = 0 → no boost → **V_SYS collapses within ms**. The bulk decays only on its buck-off load: U156 dividers (2 × 1.03 MΩ) + PF divider + C_BULK / TVS leakage. Duration [estimate, not bounded above by datasheet leakage]: ≈ 1 s when BPF latches at the loaded trough (14.04 V); ≈ 20–35 s typical from a 24–33 VAC crest with the 0.25 mA leak allowance; **≤ 256 s** on the dividers alone (515 kΩ × C max 396 µF × ln(45.67 / 12.97)).
+2. **Bulk below 12.97 V.** PF_OK = 0 → MODE = 1 → the cell boosts V_SYS → **the MCU cold-boots on the cell** with AC_OK = PFB_OK = 1 and RUN_ON_AC = 0 (the contract's "internal cutoff with terminal AC present" signature) and BP_CMD = 0. HOLD_TRIP clears ARM at 1.30–1.60 s, so outputs stay open in hardware. V_SYS lasts until the cell reserve cutoff (#9): **≈ 37 s idle typical on the 15 F cell [estimate]; guaranteed only the hold-up sequence ≈ 3.1 s [estimate, #9]**. Then dark until AC is removed.
+
+- **(a) What keeps running.** Phase 1: **nothing** (MCU, radio, display, relay drivers all off). Phase 2: MCU and radio on the cell; display only per S5 and firmware (BL_EN is an MCU output); relay drivers held open by HOLD_TRIP / ARM.
+- **(b) How long on the store.** Phase 1: 0 s. Phase 2: ≈ 37 s typical, ≈ 3.1 s guaranteed [estimates, #9], starting ≈ 1 s to ≤ 256 s after BPF.
+- **(c) HVAC outputs.** At BPF, V_DRV is lost (TPSI3050 UVLO) → **every output opens; a call in progress drops** and stays dropped on the store (ARM cleared) and once flat. De-energised = no call: **fail-safe for cooling** (compressor min-off served at the next boot); for **heat** the equipment simply stops (its own limits apply) and the house is unheated until the user acts — the reason the repair must be raised.
+- **(d) HA repair at once.** **Not at once, and not guaranteed.** In phase 1 the firmware is not running (HA shows `unavailable` after its timeout). In phase 2 firmware can raise `supply_path` (signature: AC_OK ∧ PFB_OK ∧ ¬RUN_ON_AC ∧ BP_CMD = 0 after a cold boot) **if** boot + Wi-Fi + HA publish fit in the cell run time — typical yes, guaranteed no. The old §2.11 row "RUN_ON_AC = 1 ∧ BP_CMD = 1 ∧ on store" is not reachable for BPF and is replaced there.
+
+**Options (lead question Q-R11d-1; none applied):**
+- **H — BPF into RUN_ON_AC** (AND3 → AND4 with BPF̅ from the Z152 domain, level-shifted; one LVC1G08 class gate): MODE = 1 at once → phase 1 removed; firmware raises `supply_path` immediately on the cell. Touches the contract hold-up logic (#9, firmware).
+- **H2 — BPF-gated bulk bleeder** (BSS123, gate = BPF, + 4.7 kΩ 2512 bulk → GND; ≤ 0.44 W, ≤ 0.41 J per event): phase 1 ≤ 4.7 k × 396 µF × ln(45.67 / 12.97) = **≤ 2.3 s**, no change to the hold-up logic; it only loads a bulk that is already cut off. Cheaper to review; same cell drain as phase 2 above.
+- Either drains the cell once per BPF event; the #9 reserve and firmware behaviour need their owners' sign-off.
+
+### R11d.8 Bench rows added or changed (none run)
+
+| Row | Procedure | Pass | Stop |
+|---|---|---|---|
+| **P-OC1** trip threshold | new divider R97 14.9 k / R98 12.1 k, R96 PCSR, U142 REF3425 | **551.4 / 560.2 / 569.1 mA** (min / nom / max) | VBUCK < 3.30 V |
+| **P-OC3g** gated S1 (nuisance basis) | radar step during and after the U90 enable inrush, island physically gated (U117 D = WIN̅, CLR̅ = ISL_OK); peak R96 current | peak ≤ 523.3 mA + allowance; 0 trips in the P-OC3 soak | any trip; peak > 549.7 mA |
+| **D5** TVS | isolated bench surge at the terminals (current-limited generator), SMBJ48CA fitted | terminal residual ≤ 77.4 V, bulk ≤ 76.4 V; D5 off at a 36.3 VAC crest (leakage) | any part above the §R11d.1 worst |
+| **P-OV1** OV clamp | ramp the bulk 40 → 70 V with the buck at no / max load | buck VIN ≤ 55.94 V; no oscillation (scope); Q162 case temperature | VIN > 60 V; oscillation |
+| **P-ATT** one-attempt | force the bypass open at a crest and at the loaded trough (17.5 VAC, max load); force BP_DLYs high; insert U169 / U170 faults; sag below V_RA within 200 ms of a closure | one precharge attempt, then dark until AC removed; Q158 gate low with BPF set | a second precharge pulse with BPF set |
+
+### R11d.9 Lead questions
+
+- **Q-R11d-1 (UX 3):** with BPF latched the unit is dark ≈ 1–256 s, then boots on the cell for ≈ 37 s typical (≈ 3.1 s guaranteed) and may raise the repair. Adopt H (BPF into RUN_ON_AC: immediate) or H2 (BPF-gated bleeder: ≤ 2.3 s), or accept the current behaviour?
+- **Q-R11d-2:** keep U170 fitted (any abort within ≤ 202 ms of a closure → dark until AC removed) or DNP it (below-range re-attempts bounded at 8.35 VA)?
+- **Q-R11d-3:** the buck sourcing hold: LMR38020FSDDAR 0 / FDDAR 17 at LCSC. Approve FDDAR as the alternate (no spread spectrum), or open a 100 V buck redesign (none in stock meets FPWM and ≥ 1.03 A)?
 
 ## Rev 11c (lead rulings #8 7731256059)
 
@@ -82,20 +245,20 @@ All rev 11b numbers come from `hardware/power/va_rev11b.py` (imports `va_rev11a.
 
 ## 1. Summary
 
-| Item | Result (calculated; rev 11b unless marked rev 11c) | Requirement |
+| Item | Result (calculated; **rev 11d**, CI run 49548603979, where marked; else rev 11c / 11b carried) | Requirement |
 |---|---|---|
 | First second, intact | **9.97 VA** (33 VAC) | ≤ 16; ≤ 16.5 target |
 | First second, worst single fault | **11.88 VA** (one R_PC shorted); CHAIN short, D150 / D152 open, EN ignored: 9.97 | ≤ 17; ≤ 16.5 target |
-| Loaded precharge without Q162 (why Q162) | 17.08 VA first second, 5.586 VA from 1 s | removed by Q162 |
+| Loaded precharge without Q162 (why Q162) | rev 11d 17.33 VA first second (rev 11b 17.08), 5.586 VA from 1 s | removed by Q162 |
 | Short dips < t_rst 33.8 ms | **≤ 12.38 VA** | ≤ 16.5 |
-| Sag recovery, just above V_RA | **15.69 VA** (t_assert ≤ 20 µs); 16.10 at 1 ms | ≤ 16.5 |
-| Persistent single fault from 1 s (DP, 100 µs latency) | **Rev 11c: 4.8429 VA (+257.1 mVA)** at I_th 572.30 mA (rev 11b 4.8249 at 569.74) | ≤ 5.1; ≥ 250 mVA (brief) |
-| Normal from 1 s (S3, with Q162 0.6 Ω) | **Rev 11c (R_BP 76 mΩ):** E2 3.0195 (+230.5); B10 3.1338 (+116.2); D 3.1759 (+74.1) | ≤ 3.25; ≥ 50 mVA |
-| State D (7 ms onset) | normal (island cannot arm during WIN, by design): p 3.1715 (+78.5); boot / POR h–n ≤ 3.1715 (+78.5); island-off J–S ≤ 3.1914 (+58.6); W floor k 3.1980 (**+52.0**, ≈ +50.5 with the Q162 loss). Single fault (island gate failed, A–I): ≤ 3.2229 (+27.1); no-ceiling reference q / a 3.2292 (+20.8) | ≤ 3.25; ≥ 50 mVA |
+| Sag recovery, just above V_RA | **Rev 11d 15.68 VA** (t_assert ≤ 20 µs); 16.10 at 1 ms; 16.63 at 2 ms (fails: P-IR hold) | ≤ 16.5 |
+| Persistent single fault from 1 s (DP, 100 µs latency) | **Rev 11d: 4.8436 VA (+256.4 mVA)** with the Q162 0.08 Ω series term (`vadp_rs`), I_th 572.30 mA (rev 11c 4.8429; at 0.6 Ω it would be 5.0979) | ≤ 5.1; ≥ 250 mVA (brief) |
+| Normal from 1 s (S3, with Q162) | **Rev 11d (Q162 0.08 Ω, R_BP 76 mΩ):** E2 3.0182 (+231.8); B10 3.1325 (+117.5); D 3.1745 (+75.5) | ≤ 3.25; ≥ 50 mVA |
+| State D (7 ms onset) | **Rev 11d, with the Q162 series term:** normal (island cannot arm during WIN, by design): p 3.1717 (+78.3); boot / POR h–n ≤ 3.1717 (+78.3); island-off J–S ≤ 3.1916 (+58.4); W floor k 3.1983 (**+51.7**). Single fault (island gate failed, A–I): ≤ 3.2231 (+26.9); no-ceiling reference q / a 3.2294 (+20.6) | ≤ 3.25; ≥ 50 mVA |
 | U90 EN with the hold asserted | ≤ 0.10 V vs 0.66 V (+0.56 V) | — |
 | SD node | ≤ 5.32 V vs 5.5 V (+0.18 V) | ≤ 5.5 V |
 | Closed-bypass drop vs V_SD min | **0.419 V** vs 0.882 V (**+0.463 V**; rev 11b 60 mΩ +0.551 V) | > 0 |
-| Fail-dark race at 17.5 VAC | +0.51 V analytic; +2.11 V sampled | > 0 |
+| Fail-dark race at 17.5 VAC | +0.51 V analytic; +2.11 V sampled; **rev 11d loaded trough +0.116 V** (14.040 vs 13.92 V); **one attempt structural (Fix A + U170)**, residual below 17.25 VAC ≤ 8.35 VA | > 0 |
 | Minimum off after the MR̅_A release | **≥ 360 ms** | ≥ 300 ms (DP horizon) |
 | Closure after AC is first seen | ≤ 0.506 s | — |
 | First light | 1.94 s held up; 2.78 s rail restart | ≤ 2.0 s; ≤ 3.3 s |
@@ -104,8 +267,8 @@ All rev 11b numbers come from `hardware/power/va_rev11b.py` (imports `va_rev11a.
 | Luminance rest awake | 257 cd/m² | ≥ 250 |
 | CHAIN / driver V_DS at a TVS clamp | BSS123 +23.6 V | ≥ 0 |
 | P-FET V_DS at a TVS clamp (Q150a / b, Q158, Q162) | **Rev 11c −100 V: +23.6 V** (rev 11b −60 V: −16.4 V) | ≥ +20 V (ruling) |
-| Cost Δ per unit (qty 1 / 10 / 100) | **Rev 11c +171.37 / +47.27 / +30.23 USD** (qty 2 +85.68); vs rev 11a **+17.16 / +3.56 / +2.43**; vs rev 8 **+108.68 / +34.67 / +23.28**; vs rev 11b +6.03 / +1.69 / +1.23 | — |
-| Unique external parts | 90 → **119** (rev 11b 118, rev 11a 115); added parts 75 | — |
+| Cost Δ per unit (qty 1 / 10 / 100) | **Rev 11d +188.75 / +52.01 / +33.35 USD** (vs rev 11c +17.39 / +4.74 / +3.12; vs rev 8 +126.06 / +39.40 / +26.40). Rev 11c +171.37 / +47.27 / +30.23 USD (qty 2 +85.68); vs rev 11a **+17.16 / +3.56 / +2.43**; vs rev 8 **+108.68 / +34.67 / +23.28**; vs rev 11b +6.03 / +1.69 / +1.23 | — |
+| Unique external parts | 90 → **122** rev 11d (rev 11c 119, rev 8 105); added parts 81 (rev 11c 75) | — |
 
 ## 2. Circuit
 
@@ -127,7 +290,7 @@ Removed: U152 TPS389001, its CT capacitors (2 × 470 nF), the MR̅ stretcher (BA
 #### 2.0.2 Fail-dark (Q158, Q154 SD, BPF)
 
 ```
-Q158 SI2309CDS: S = bridge (+), D → R_PC → bulk; G–S 100 k ‖ Z153 BZX84C12; G → 47 k → Q160 BSS123 (gate = PERM̅)
+Q158 DMP10H400SE-13 (rev 11c): S = bridge (+), D → R_PC → bulk; G–S 100 k ‖ Z153 MMBZ5242B; G → 47 k → Q160 BSS123 (gate = U169 PERM̅ ∧ BPF̅, rev 11d Fix A)
 Q154 MMBT5401: E = bridge (+), B → 10 k → bulk, B–E 10 k ‖ D159 BAT54; C → 47 k → SD (100 k to GND, D157 BAT54 to Z152)
 Z152 rail: BZX84C4V7 (line-fed via BAV70 / 22 k) powers U151, U161, U162, U164, U167 and the RESET151 pull-up
 U164 SN74LVC14A: SD → SD_HI; SD_HI / CLR_ALL → D160 / D161 → 220 k ‖ 100 nF → SD_OK (stretch 13.6–51.8 ms)
@@ -143,11 +306,11 @@ V_SD = 2 V_EB = 0.882–1.836 V across the bypass. Z151 BZX84C5V1 and its 47 k b
 ```
 CHAIN_A: Q151 BSS123 (BP_OK) in series with Q156 BSS123 (PERM) → 47 k → Q150a gate
 CHAIN_B: Q157 BSS123 (VRA_B) in series with Q159 BSS123 (PERM) → 47 k → Q150b gate
-Q162 SI2309CDS: S = bulk, D = LMR38020 VIN; G–S 100 k ‖ Z154 BZX84C12; G → 47 k → Q163 BSS123 (gate = BP_DLYs)
+Q162 SQD40P10-40L_GE3 (rev 11d): S = bulk, D = LMR38020 VIN; G–S 100 k ‖ Z154 MMBZ5242B; G → 47 k → Q163 BSS123 (gate = BP_DLYs); OV clamp Z160 / Q165 / Q164 (§R11d.1)
 LMR38020 EN: 100 k pull-up from BP_DLYs; holds D150 (BP_OK), D152 (VRA_B), Q153 (BPF). D151 removed
 ```
 
-Q162 adds ≤ 0.6 Ω (billed hot) in the buck input: +1.4 to +1.5 mVA in S3. Single-fault table: out §F and §3.3 below.
+Q162 adds ≤ 0.08 Ω (rev 11d SQD40P10-40L, billed hot) in the buck input, carried in S3, the DP and State D (§R11d.3). Single-fault table: out §F and §3.3 below.
 
 #### 2.0.4 Re-arm (U156a / U156b)
 
@@ -178,7 +341,7 @@ LMR38020 out ──R96 20 mΩ 0.5 %── VBUCK ──┬── U90 TPS2553 (dis
 U118 INA190A3IDCKR (SC-70-6, G 100): IN+ = R96 supply side, IN− = R96 load side (Kelvin), REF = GND, VS = V_SYS + 100 nF, GND
 U118 OUT ──R_F 302 k 0.1 %──┬── U119 TLV1821 IN−
                              C96 100 nF C0G 1 % (GCM31C5C1H104FA16L)
-U142 REF3125 (IN = V_SYS, 1 µF in / 1 µF out) 2.500 V ──R97 107 k──┬──R98 93.1 k── GND   (0.1 % 25 ppm/K; 100 nF on the midpoint)
+U142 REF3425IDBVR (rev 11c; IN = EN = V_SYS, 1 µF in / 1 µF out) 2.500 V ──R97 14.9 k──┬──R98 12.1 k── GND   (0.1 %; 100 nF on the midpoint)
                                                                      └── U119 IN+  (V_TH 1.1632 V)
 U119 OUT (open drain, 10 k to V_SYS) = TRIP̅
 ```
@@ -192,8 +355,8 @@ U119 OUT (open drain, 10 k to V_SYS) = TRIP̅
   | Set-chain delay | none (t_pd ≤ 1 µs assumed) | **20 µs** billed (TLV1821 t_pd is typical only) × the largest DP slope ≈ 15 A/s | +0.3 mA |
   | REF3125 load | not stated | 12.5 µA divider + I_B; load regulation in the ±0.349 % [verify] | — |
 
-  **Trip 565.0 / 581.6 / 598.5 mA** (min / nom / max), τ 29.761 / 30.200 / 30.641 ms. Trip max ≤ TRIP_CAP 600 mA still holds (1.5 mA spare).
-- **Start / reset.** At power-up U118 OUT and C96 start at 0 and U142 reaches 2.5 V within ~0.1 ms [verify SBOS…], before U90 can be enabled (SUP_OK presets SHED; U152 holds HOLD_OK low, and so U157 holds U90 EN low, for ≥ 0.772 s after V_SYS valid). No start-up state can enable the branch with the trip chain not yet live.
+  **Rev 11c / 11d trip 551.4 / 560.2 / 569.1 mA** (min / nom / max; R96 PCSR2512BR020M6 0.1 %, U142 REF3425, R97 14.9 k / R98 12.1 k; widened min 549.7 mA; I_th billed 572.30 mA). The rev 11 / 11a figures (565.0 / 581.6 / 598.5 mA, R97 107 k / R98 93.1 k) and the rev 11b 115 k / 90.9 k divider are withdrawn.
+- **Start / reset.** At power-up U118 OUT and C96 start at 0 and U142 reaches 2.5 V within ~0.1 ms [verify SBOS…], before U90 can be enabled (SUP_OK presets SHED; U152 holds HOLD_OK low, and so U157 holds U90 EN low, for ≥ 0.36 s after V_SYS valid: U152A / U152B, 2 × t_d min, §2.0.1). No start-up state can enable the branch with the trip chain not yet live.
 - Common-reference fix (dedicated U142) and net placement unchanged from rev 10: the island and the rest are downstream of R96 and inside the DP billing.
 
 ### 2.2 OC latch, 2-FF retry, U152 minimum off-time and the U157 EN gate (finding 1)
@@ -213,7 +376,7 @@ U157 LVC1G08 (VCC = V_SYS): U90 EN = BRANCH_ON′ ∧ HOLD_OK ── U90 EN pin 
 - **EN is one push-pull output (finding 1).** U157 drives the U90 EN pin directly; there is no resistor divider between U121 and U152. With HOLD_OK low (U152 asserted), U157 output ≤ V_OL 0.10 V at the ≤ 1 µA EN load [verify SCES… V_OL at 100 µA]; TPS2553 V_IL 0.66 V (SLVS841G §6.5): **+0.56 V**. HOLD_OK into U157: ≤ 0.25 V (TPS389001 V_OL at 100 k pull-up) vs LVC V_IL 0.7 V: +0.45 V. **V_SYS below 1.65 V** (U157 not specified, U152 below V_POR, RESET undefined): U157 I_off keeps its output high-impedance and the 100 k pull-down holds EN ≤ 0.10 V (EN leakage × 100 k); TPS2553 is also in UVLO there. Out §A.
 - **Set.** TRIP̅ low presets both FFs (OC_OK = 0) and drops U121 → U157 → EN in ns. MR_RAW falls in ≤ t_pd, so MR̅152 falls with it (D153 conducts).
 - **Pulse capture.** MR̅152 rises through 100 k × 100 pF from the D153 drop: any MR_RAW low pulse becomes ≥ **12 µs** at MR̅152 (to the LVC/TPS389001 V_IH), against t_MRW 1 µs (SBVS339A §7.5, listed as a required pulse width). A TRIP̅ pulse long enough to preset the LVC1G74s (t_w a few ns) therefore always meets t_MRW at U152.
-- **Clear.** Two RETRY_CLK rises after TRIP̅ releases clear U124 (as rev 10). OC_OK = 1 releases MR̅152; **U152 then holds HOLD_OK low for t_D = 0.772–1.417 s** (I_CT 0.90–1.35 µA, V_CT 1.17–1.29 V; C_CT 0.94 µF C0G 5 % + 30 ppm/K × 65 K), CT starting discharged. CT discharge while MR̅ is low: for the 12 µs minimum pulse, the CT discharge completeness is a **[verify SBVS339A]** pre-freeze hold (P-OC8 E17). Where it is not complete, the off-time is shorter than 0.772 s only for that minimum-width pulse; a real trip holds TRIP̅ low for the filter decay (tens of ms).
+- **Clear.** Two RETRY_CLK rises after TRIP̅ releases clear U124 (as rev 10). OC_OK = 1 releases MR̅152; **U152 then holds HOLD_OK low for t_D = 0.36–0.84 s** (I_CT 0.90–1.35 µA, V_CT 1.17–1.29 V; C_CT 0.94 µF C0G 5 % + 30 ppm/K × 65 K), CT starting discharged. CT discharge while MR̅ is low: for the 12 µs minimum pulse, the CT discharge completeness is a **[verify SBVS339A]** pre-freeze hold (P-OC8 E17). Where it is not complete, the off-time is shorter than 0.36 s only for that minimum-width pulse; a real trip holds TRIP̅ low for the filter decay (tens of ms).
 - **No firmware path** reaches CLK, PRE̅, CLR̅, D, MR̅152, CT, HOLD_OK or U157.
 
 **Times (finding 1).** t_set = TRIP̅ fall; t_rel = TRIP̅ release; t_ok = OC_OK rise; t_en = U90 EN rise.
@@ -223,8 +386,8 @@ U157 LVC1G08 (VCC = V_SYS): U90 EN = BRANCH_ON′ ∧ HOLD_OK ── U90 EN pin 
 | t_set → U90 EN low | ≤ U121 + U157 t_pd (ns) [verify SCES…] | datasheet |
 | U90 EN low → output off | TPS2553 t_off [verify SLVS841G] | not credited: the DP bills I_OS max + T_D 3 ms after the set |
 | t_rel → t_ok | 1–2 DRV periods; up to 3 if the release meets an edge (E4); **no production limit** (TPL5111 accuracy typical) | bench P-OC4 |
-| t_ok → t_en | **0.772–1.417 s** (U152 via U157; EN dominant) | datasheet limits |
-| **t_rel → t_en, earliest** | **≥ 0.772 s** under any TPL5111 / FF behaviour | U152 + U157 |
+| t_ok → t_en | **0.36–0.84 s** (U152 via U157; EN dominant) | datasheet limits |
+| **t_rel → t_en, earliest** | **≥ 0.36 s** under any TPL5111 / FF behaviour | U152 + U157 |
 | t_set → t_en, healthy | t_rel − t_set + (1…3) × 30.55 s + (0.77…1.42) s ≈ **31–93 s, nominal only** | P-OC4 measures the spread |
 
 ### 2.3 Edge cases
@@ -235,19 +398,19 @@ U157 LVC1G08 (VCC = V_SYS): U90 EN = BRANCH_ON′ ∧ HOLD_OK ── U90 EN pin 
 | E2 | TRIP̅ held across edges | presets dominate | clear needs two edges after the release |
 | E3 | Set coincident with an edge | preset wins at or after the edge | as E1 / E2 |
 | E4 | PRE̅ release at an edge (recovery violated) | U124 resolves to 1 (D = old Q_B = 1); U140 to 0 or 1 | up to one extra period (≤ 3 periods from the set); metastability resolves ≪ 1 period. Policy split covers it (§6) |
-| E5 | SUP_OK low with TRIP̅ low | Q = Q̅ = H on both FFs; SHED preset by SUP_OK; U152 MR̅ low (TRIP̅) | release order TRIP̅ last → set; SUP_OK last → clear. **Either way U152 holds U90 ≥ 0.772 s after MR̅152 rises**, and SHED holds it until firmware clears it |
+| E5 | SUP_OK low with TRIP̅ low | Q = Q̅ = H on both FFs; SHED preset by SUP_OK; U152 MR̅ low (TRIP̅) | release order TRIP̅ last → set; SUP_OK last → clear. **Either way U152 holds U90 ≥ 0.36 s after MR̅152 rises**, and SHED holds it until firmware clears it |
 | E6 | SUP_OK stuck low | FFs clear, SHED held | dark, reported (`supply_path`) |
 | E7 | DRV stuck / TPL5111 dead | no edges | no retry; `retry_wait_s` counts (no text); "retry timer fault" repair at T_RF (120 s, conditional on P-OC4) |
-| E8 | Fast clock (R_EXT fault, runts) | retries every edge pair | off still ≥ 0.772 s (U152); with a branch fault this is a double fault, but the DP holds anyway because OFF ≥ 0.772 s > 300 ms |
+| E8 | Fast clock (R_EXT fault, runts) | retries every edge pair | off still ≥ 0.36 s (U152); with a branch fault this is a double fault, but the DP holds anyway because OFF ≥ 0.36 s > 300 ms |
 | E9 | U140 Q_B stuck 0 | U124 clears on the first edge | as E8; "sync fault" diagnostic |
-| E10 | U124 stuck OC_OK = 1 | U121 TRIP̅ input and U153 act per TRIP̅ pulse | off ≥ 0.772 s after each TRIP̅ release (U152): DP holds (single fault) |
+| E10 | U124 stuck OC_OK = 1 | U121 TRIP̅ input and U153 act per TRIP̅ pulse | off ≥ 0.36 s after each TRIP̅ release (U152): DP holds (single fault) |
 | E11 | U124 stuck OC_OK = 0 / U121 stuck low / U152 RESET stuck low | branch off | dark, reported (`min_off_stuck` when OC_OK = 1 ∧ BRANCH_ON = 1 ∧ EN_LOST = 1 on every poll > 3 s) |
 | E12 | Clock skew U140 / U124 | one net, short star | layout check (P-OC8) |
 | E13 | MCU reset / hang | no firmware path | none |
 | E14 | Pin-quiet | latch structural; GPIO23 BL_EN still pin-quiet | P-OC8 |
-| **E15** | Partial V_SYS ramp (brown-in / brown-out) | Below V_POR RESET is undefined; U157 is unpowered (I_off) and the **100 k pull-down holds EN ≤ 0.10 V**; above V_POR TPS389001 holds RESET low while SENSE < V_IT [verify V_POR]; SUP_OK presets SHED | U90 EN low through any partial rail; first enable ≥ 0.772 s after V_SYS valid |
+| **E15** | Partial V_SYS ramp (brown-in / brown-out) | Below V_POR RESET is undefined; U157 is unpowered (I_off) and the **100 k pull-down holds EN ≤ 0.10 V**; above V_POR TPS389001 holds RESET low while SENSE < V_IT [verify V_POR]; SUP_OK presets SHED | U90 EN low through any partial rail; first enable ≥ 0.36 s after V_SYS valid |
 | **E16** | U152 stuck released (RESET high) | OC path still drops U90 through U121 → U157; off-time then rests on the FFs (≥ 1 DRV period) | single fault; DP's OFF horizon then rests on the 2-FF chain (TPL5111 period ≫ 0.3 s at any credible R_EXT); latent → P-OC8 |
-| **E17** | Minimum-width TRIP̅ pulse | stretched to ≥ 12 µs at MR̅152 (≥ t_MRW); CT discharge completeness on that pulse is [verify] | off-time ≥ 0.772 s if CT discharges in 12 µs, else shorter for this pulse only; P-OC8 measures |
+| **E17** | Minimum-width TRIP̅ pulse | stretched to ≥ 12 µs at MR̅152 (≥ t_MRW); CT discharge completeness on that pulse is [verify] | off-time ≥ 0.36 s if CT discharges in 12 µs, else shorter for this pulse only; P-OC8 measures |
 | **E18** | U157 stuck high | EN high regardless of BRANCH_ON′ / HOLD_OK | **latent, no VA effect alone** (the branch is healthy); with a branch fault it is a double fault. Detected: OC_OK = 0 with EN_LOST = 0 on the next poll → `display_fault` cause `en_gate`; P-OC8 |
 | **E19** | U157 stuck low / EN pull-down shorted | branch off | dark, `min_off_stuck` |
 
@@ -272,7 +435,7 @@ U138 TLV1821 (open drain, 100 k to BR_RDY) = WIN_OD; IN+ = 0.635 × BR_RDY; IN�
 U154 SN74LVC1G17 (VCC = V_SYS): WIN = buffered WIN_OD → Q98 gate (direct), U123, 100 k → companion FT input (STM32L431)
 ```
 
-- **WIN starts at actual admission (finding 5).** The RC and the comparator are supplied from **BR_RDY** (an LVC push-pull output, high only when the U90 output is up), not from BRANCH_ON′. A retry's U152 hold (0.772–1.417 s) is spent with BR_RDY low, so WIN is not consumed before the branch is powered. The model's overlay (WIN from the actual U90 enable + 2 ms onset) now matches the circuit.
+- **WIN starts at actual admission (finding 5).** The RC and the comparator are supplied from **BR_RDY** (an LVC push-pull output, high only when the U90 output is up), not from BRANCH_ON′. A retry's U152 hold (0.36–0.84 s) is spent with BR_RDY low, so WIN is not consumed before the branch is powered. The model's overlay (WIN from the actual U90 enable, ceiling onset billed **7 ms**; need 6.0 ms, out §W) matches the circuit.
 - **W = 796 / 947 / 1006 ms** from the BR_RDY rise (as rev 10; BR_RDY high level ≥ 3.1 V at V_SYS 3.2 V and µA load [verify]). After a short BR_RDY low, C99 is not fully discharged: 0.2 ms → 0; 0.5 ms → 347 ms; 1 ms → 656; 3 ms → 792; ≥ 5 ms → 794.
 - **Frame interlock (FW-RADAR-WIN rev 11, companion; unchanged):**
   1. WIN goes to an EXTI-capable FT pin. Before each frame start the companion samples WIN twice, ≥ 2 µs apart. Either sample = 1 → defer.
@@ -288,7 +451,7 @@ U154 SN74LVC1G17 (VCC = V_SYS): WIN = buffered WIN_OD → Q98 gate (direct), U12
 - **Q98 DMG1012T-7** (Diodes, SOT-523, V_GS(th) ≤ 1.0 V, R_DS(on) ≤ 0.75 Ω at V_GS 1.8 V [verify DS31783]; billed 1.0 Ω), gate driven by U154 (≥ 2.9 V, so ≥ 1.6× the 1.8 V rating point). Switches **R_C 8.06 k 1 % 100 ppm/K** from the U92 set-point tap to GND.
 - **U92 divider** stays the assumed REF3125 × 1 k / (2.37 k + 1 k), Thevenin 703 Ω [E: fixed at schematic; R_C scales with it]. P_CAP set point moves to **1.28 W** (one divider resistor value at apply).
 - **Step 101.1 / 102.7 / 104.4 mW** (R_C ±1.65 %, divider ±0.1 %, R_DS 0–1.0 Ω).
-- **Onset.** U138 t_pd + U154 + gate charge are µs; U92 loop settle is [verify]. **Every state-D run bills the ceiling only from t_en + 2 ms** (R10ONSET), with full I_OS inrush in the first 3 ms. P-OC10 measures settle and fails if > 2 ms.
+- **Onset.** U138 t_pd + U154 + gate charge are µs; U92 loop settle is [verify]. **Every state-D run bills the ceiling only from t_en + 7 ms** (rev 11b R10ONSET; need 6.0 ms, out §W), with full I_OS inrush in the first 3 ms. P-OC10 measures the onset and fails if > 6 ms.
 - **Width.** W as §2.5. **Short-gap exception (for UX):** after a BR_RDY low < 0.5 ms (a supply glitch; a retry cannot cause it, WIN now runs from BR_RDY), W < 347 ms; ≤ 0.2 ms gives W = 0 (no ceiling, no hold). Rows A / J score W = 0 with no ceiling and no hold: **≥ +75.5 mVA**. A gap that short is a supply glitch with the island off (§2.4), not a firmware enable.
 - **Reset:** WIN falls at the end of W or when BRANCH_ON′ falls; Q98 off; set point back to P_CAP.
 - **WIN stuck high:** ceiling stays (safe), logged. **WIN stuck low:** no ceiling and no hold (single fault, 5.1 VA; q / a rows).
@@ -311,7 +474,7 @@ U160 LVC1G74 (VCC = V_SYS): PRE̅ = ISL_OK, D = GND, CLK = STAT_LD (rising edge,
 - **U94 EN = BL_EN_out ∧ RUN_ON_AC ∧ STORE_OK** (hardware), V_RES 1.06 V, 20 mV hysteresis [E].
 - **Hang at any brightness.** The legal brightest state from the store is LED_MAX 140 mA: 1.147 W driver input, ÷ η 0.80 ≈ 1.43 W from the store, × WDO 1.84 s = **2.64 J**. That debit stops at the STORE_OK fall in hardware (≤ 10 µs), so **no hang draws below V_RES**, at any brightness. The 40 cd/m² hang term is **0.1976 J** (107.4 mW × 1.84 s; rev 10 quoted 0.2223 J at 45 cd/m²) and is informational only.
 - **No-blank above V_RES** holds **while STORE_OK = 1**: the backlight runs from the store through a low-line shed (boost EN has no SHED term; a shed does not set BL_HOLD). A shed long enough to take the store to V_RES blanks at the crossing; FW-S2A-RATE pre-dims. Store-side debit at the DU1 level: 0.107 W; at LED_MAX 1.43 W.
-- **AC loss.** U94 EN has RUN_ON_AC, so the backlight is dark through any loss; after a return the relight is the §2.7 confirmation path (≤ 1.79 s held up, §2.11).
+- **AC loss.** U94 EN has RUN_ON_AC, so the backlight is dark through any loss; after a return the relight is the §2.7 confirmation path (≤ 1.94 s held up, ≤ 2.78 s after a rail restart, §2.11).
 - **Below V_RES (line only).** DU8 low-line shed: blank = BRANCH_ON′ low time + U90 turn-on ≤ **816 ms** (DU8 basis). The relight at min(40 cd/m², night cap) is allowed during WIN: line-only minimum at the ceiling is 117 cd/m² ≥ 40, and state D bills the branch at P_CAP − step through W whatever draws it. No 1.3 s confirmation (no trip). This reconciles the 816 ms with rev 10's WIN text.
 
 ### 2.9 Status byte (U123)
@@ -329,89 +492,71 @@ Bits: OC_OK, WIN, BL_HOLD, STORE_OK, TRIP̅, Q_B, **BP_CMD** (bit 6: bypass comm
 
 Added: R150 / R151 (R_PC), Q150b, Z150b, Q153 / Q154 / Q156 / Q157, U156a / U156b TPS3808G01, U157 / U158 / U163 LVC1G08, U159 / U164 74LVC2G14, U160 LVC1G74, U161 SN74LVC74A, U162 SN74LVC2G08, Z152 + D26, D151–D155 BAT54, C150 68 nF C0G (C_PK), crest divider 32.4 k (was 38.3 k), passives (MISC37).
 
-### 2.11 Precharge, bypass, re-arm and fail-dark latch (IR / BP block; findings 2, 3, 8)
+### 2.11 Precharge, bypass, re-arm and fail-dark latch (rev 11d; replaces the rev 11a text)
+
+The rev 11a circuit text (MMBT3906 ×4 sensor, VRA_DLY, U163, D151, Z151, SUD50P06-15, closure 0.401 s, first light 1.79 / 3.21 s) is withdrawn. Current circuit = rev 11b §2.0.2–§2.0.4 with the rev 11c parts and the rev 11d changes (§R11d):
 
 ```
-                 ┌── R150 22 Ω ── R151 22 Ω (2512, 1 W each) ──────────────────────────────────┐
-bridge (+) ──────┤                                                                              ├── bulk (C_bulk)
-                 └── Q150a SUD50P06-15 ── Q150b SUD50P06-15 (P-FETs in series; each G-S 100 k ‖ 12 V zener Z150 / Z150b,
-                         gate pulled down through its own 47 k to the CHAIN node) ────────────────┘
-CHAIN ── Q151 2N7002 (gate BP_OK) ── Q156 2N7002 (gate PERM) ── Q157 2N7002 (gate VRA_B) ── GND      (bypass = BP_OK ∧ PERM ∧ VRA_B)
-
-Q154 MMBT3906: E = bridge (+), B ──10 k── E, B ──30 k── bulk;  C ── 470 k ‖ 100 nF ── GND = SD node (rises fast, holds 35–80 ms)
-U164 74LVC2G14 (Z152 rail): SD_OK = ¬SD (stretched release), SD_HI = SD
-
-Z152 rail (logic that must not depend on the bulk): AC terminals ── D26 BAV70 (diode-OR) ── 22 k ── 4.7 µF ‖ BZX84C5V1 = 5.1 V
-                   (decays ≈ 0.1 s after AC is removed; POR RC on the latch CLR̅ inputs)
-U156a TPS3808G01 (VDD = Z152): SENSE = bulk × 30.9 k / (1 M + 30.9 k); RESET (OD) = VRA_A node (100 k to Z152, 100 nF to GND = POR)
-U156b TPS3808G01 (VDD = Z152): SENSE = its own bulk divider;              RESET (OD) = VRA_B node (100 k to Z152)
-PERM CLR̅ node = VRA_A node, wired-AND with VRA_B (D154 BAT54 + 10 k) and BP_OK (D155 BAT54 + 10 k)
-VRA_DLY = VRA_A node through 10 k / 100 nF
-U162a: PERM_CLK = VRA_DLY ∧ SD_OK      U162b: BP_CMD = BP_OK ∧ PERM → U123 bit 6; BP_DLY = BP_CMD through 10 k / 1 µF (≈ 10 ms)
-U161a (SN74LVC74A, Z152): PERM:  D = 1, CLK = PERM_CLK, CLR̅ = PERM CLR̅ node, PRE̅ = 1
-U163 LVC1G08 (Z152): BPF_CLK = SD_HI ∧ BP_DLY
-U161b: BPF:  D = 1, CLK = BPF_CLK, CLR̅ = Z152 POR only, PRE̅ = 1;  Q = BPF → Q153 2N7002 gate (Q153 drain on LMR38020 EN)
-
-U151 TPS389001DSER: VDD = Z151 5.1 V rail (47 k from the bulk, 1 µF); MR̅ tied to VDD; SENSE = PK node:
-     AC terminals ── D25 BAV70 ── C150 68 nF C0G ── 261 k / 32.4 k 0.1 % ── SENSE ;  CT = 2 × 470 nF C0G in series
-     RESET (OD, 100 k to Z151) = BP_OK
-LMR38020 EN is held low by any one of: D150 (BP_OK = 0), D151 (PERM = 0), D152 (VRA_B = 0), Q153 (BPF = 1)
-U155 LVC1G08: PRE_SHED = SUP_OK ∧ BP_OK → SHED latch preset (as rev 11)
+bridge (+) ─┬─ Q158 DMP10H400SE-13 ── R_PC 2 × 22 Ω 2512 ──────────────┬── bulk (C_BULK EEVFK2A331M 330 µF 100 V)
+            └─ Q150a ── Q150b SUM90P10-19L-E3 (back-to-back, G–S 100 k ‖ MMBZ5242B) ┘
+Q160 BSS123 gate = U169 (PERM̅ ∧ BPF̅): Q158 on only while PERM and BPF are both clear            [rev 11d Fix A]
+CHAIN_A = Q151 (BP_OK) · Q156 (PERM) → 47 k → Q150a;   CHAIN_B = Q157 (VRA_B) · Q159 (PERM) → 47 k → Q150b
+Q154 MMBT5401 across the bypass → SD (V_SD 0.882–1.836 V) → U164 Schmitt → SD_HI; stretch 220 k ‖ 100 nF → SD_OK (13.6–51.8 ms)
+U161a PERM: CLK = SD_OK, D = 1, CLR̅ = VRA_A ∧ VRA_B (D154) ∧ BP_OK (D155) ∧ BPF̅ (D156)
+U162b BP_CMD = BP_OK ∧ PERM (U123 bit 6) → 22 k ‖ D158 → 1 µF → U167 → BP_DLYs (rise 5.9–44.4 ms, fall ≤ 1 µs)
+U162a BPF_CLK = SD_HI ∧ BP_DLYs → U161b BPF: CLR̅ = Z152 POR only, PRE̅ = U170 Q̅ → Q153 (buck EN), D156, U169
+U170 LVC1G74 abort latch: D = D_OK̅ (BP_DLYs high < T_ok 26.8–201.7 ms), CLK = BP_DLYs falling → presets BPF       [rev 11d]
+Q162 SQD40P10-40L_GE3: bulk → LMR38020 VIN, gate from BP_DLYs (Q163); OV clamp Z160 / Q165 / Q164: VIN ≤ 55.94 V   [rev 11d]
+LMR38020 EN: 100 k pull-up from BP_DLYs; held low by D150 (BP_OK), D152 (VRA_B), Q153 (BPF)
+U156a / U156b TPS3808G01, separate 1 M / 30.9 k 0.1 % bulk dividers: V_RA fall 13.28–13.92 V, rise ≤ 14.34 V, t_d 12–28 ms
+U151 TPS389001 crest detector on the Z152 rail: BP_OK after T_bp 0.193–0.354 s; loss → BP_OK low ≤ t_rst 33.8 ms
+Z152 rail: AC terminals → BAV70 → 22 k → BZX84C4V7 (line-fed); its POR clears PERM, BPF and U170 once per AC application
 ```
 
-**No single stuck element closes the bypass.** Closure needs Q151 (BP_OK: crest seen for T_bp), Q156 (PERM: bulk ≥ V_RA **and** R_PC current low) and Q157 (VRA_B: bulk ≥ V_RA on an independent supervisor) all on, and two series P-FETs. The buck needs all four EN holds released.
+**Sequence (power-up, or AC return after > t_rst; out §R).**
+1. AC appears; the Z152 POR holds PERM, BPF and U170 clear. Q158 is on (PERM clear, BPF clear), so the bulk charges through R_PC. The bypass is open and Q162 / the buck EN are held (BP_DLYs low).
+2. U151 releases BP_OK at T_bp; U156a / b release VRA_A / VRA_B when the bulk passes V_RA.
+3. PERM sets only on an SD_OK edge: the bypass gap has stayed below V_SD for the stretch. Q158 turns off; CHAIN_A / CHAIN_B close the bypass (≤ 1.05 ms).
+4. BP_DLYs rises 5.9–44.4 ms after BP_CMD: Q162 conducts and the buck starts. **Closure ≤ 0.506 s, buck enabled ≤ 0.550 s** after AC is first seen (33 VAC slow corner).
+5. Normal operation: closed-bypass drop ≤ 0.419 V < V_SD min 0.882 V (+0.463 V), so SD stays low.
 
-**Sequence (power-up, or AC return after > t_rst).**
-1. AC appears. The Z152 rail rises in ≲ 20 ms; its POR RC holds PERM and BPF clear. BP_OK = 0 (U151 timing), PERM = 0, VRA_B = 0 until the bulk passes V_RA: the bypass is open and the buck is held off (D150, D151, D152).
-2. The bulk charges through R_PC (41.5–46.5 Ω with tolerance and TCR, ±5.65 %). Line current is only the bulk charge plus I_UP 8.65 mA (C_IN 0.22 µF, PFB, crest detector, Z152) and I_LEAK ≤ 2.0 mA.
-3. U151 releases BP_OK at **T_bp 0.193–0.354 s** after the crest is first seen. Bulk ≥ V_RA releases VRA_A / VRA_B.
-4. **PERM sets only on VRA_DLY ∧ SD_OK**: the bulk is above V_RA and the R_PC voltage has stayed below V_SD for the stretch time (35–80 ms). V_SD = V_EB(on) × 4 = **1.76–3.47 V** across R_PC (MMBT3906 V_BE(on) 0.45–0.85 V over temperature [verify onsemi datasheet]).
-5. BP_CMD = BP_OK ∧ PERM closes the bypass (V_GS 9.1–12 V) and releases the buck EN. **Closure ≤ 0.401 s** after the first crest (SD_OK at 33 VAC, slow corner; out §R).
-6. Normal operation: V_RPC ≤ 5.6 A peak × 48 mΩ ≈ 0.27 V ≪ V_SD min, so SD stays low and BPF is never clocked.
+**Loss / sag / re-arm.** Any path that opens the bypass (BP_OK, VRA_A, VRA_B, BPF) clears PERM, which drops BP_CMD and BP_DLYs in ≤ 1 µs. Re-admission is SD-qualified, ≤ 124 ms after V_RA rising (out §RA). Just-above-threshold recovery: 15.68 VA at t_assert 20 µs, 16.10 VA at 1 ms (fails at 2 ms: **t_assert [verify], P-IR**). 17.5 VAC loaded bus ≥ 14.46 V vs V_RA fall max 13.92 V (+0.54 V): no nuisance re-arm.
 
-**Loss.** The PK node decays below the U151 threshold (terminal crest ≈ 10.2 V) ≤ 31.8 ms after the last crest; with gate turn-off **t_rst ≤ 33.8 ms** (out §P). BP_OK falls: the bypass opens (Q151), the buck stops (D150), PERM is cleared (D155), SHED is preset (U155). The store carries V_SYS (§7). The next return is a full precharge and SD-gated closure.
+**Fail-dark.** §R11d.2: one attempt, then dark until AC is removed; structurally held by Fix A.
 
-**Sag recovery (lead ruling, F8).** U156a / U156b watch the **bulk**, not the crest: V_RA falling **13.37–13.83 V**, rising ≤ 14.11 V (TPS3808 2 % hysteresis [verify SBVS050]), latency ≤ 50 µs. Below V_RA: Q157 opens the bypass, D152 stops the buck, PERM is cleared (U156a, and D154 from VRA_B). When the line returns at any level up to 33 VAC, the bulk recharges through R_PC and the bypass recloses only when SD_OK says the bulk is near the crest. **Re-engagement is structural**: any sag that takes the bulk below V_RA re-inserts R_PC. A sag that keeps the bulk ≥ V_RA leaves the bypass closed; its recovery is bounded at **15.62 VA** at the threshold (bulk just above V_RA max, line to 33 VAC; out §G2). The 17.5 VAC bus minimum under load is 14.47 V (B10 / D) and 14.62 V (E2), above V_RA max 13.83 V (+0.64 V), so normal low-line operation does not re-arm. A low-low line step with no sag is not a contract event (lead ruling).
+**Diagnostics (rev 11d; the rev 11a "on store with BP_CMD = 1" row is withdrawn: with BPF latched the firmware is not running until the bulk falls below the PF trip, §R11d.7).**
 
-**Fail-dark latch (finding 2).** BPF sets when the bypass is commanded (BP_DLY: BP_CMD high ≥ 10 ms) and R_PC current is still high (SD_HI). It holds the buck off through Q153 **until AC is removed** (Z152 POR). It is on the AC-fed Z152 rail, so a decaying bulk, a store-backed V_SYS or an MCU reset cannot clear it. Cold start: Z152 POR clears it once per AC application, so a failed-open bypass gets one precharge and one ≤ 10 ms buck attempt per power-up, then stays dark. Normal closures cannot clock it: PERM (and therefore BP_CMD) is set only with SD_OK, every path that opens the bypass also clears PERM (D154, D155, U156a), and SD_OK guarantees R_PC current low for ≥ 35 ms before BP_CMD rises. Light-load failed-open that stays below V_SD: line current ≤ 83 mA (V_SD max / R_PC min), R_PC ≤ 0.32 W total. The unit keeps working through R_PC (latent; P-IR detects it by forcing load).
-
-**Diagnostics (commanded vs conducting).**
-- **Commanded:** BP_CMD (U123 bit 6).
-- **Conducting:** the bus is present (LL_OK) with BP_CMD = 1. BPF = 1 means commanded but not conducting. It is not on U123; firmware infers it from BP_CMD = 1 ∧ RUN_ON_AC = 1 with the system on the store.
-
-| Firmware sees for > 2 s | Cause | Action |
+| Firmware sees | Cause | Action |
 |---|---|---|
-| RUN_ON_AC = 1 ∧ BP_CMD = 0 | `supply_path` (not commanded: detector, PERM or re-arm stuck) | `display_fault` + dark > 10 min repair |
-| RUN_ON_AC = 1 ∧ BP_CMD = 1 ∧ on store (LL_OK = 0) | `supply_path` (commanded, not conducting: BPF latched or Q150 open) | as above; text: "power-cycle the thermostat at the breaker" |
+| RUN_ON_AC = 1 ∧ BP_CMD = 0 for > 2 s after boot | `supply_path` (not commanded: detector, PERM or re-arm stuck) | `display_fault` + repair (text below) |
+| After a cold boot on the cell: AC_OK = 1 ∧ PFB_OK = 1 ∧ RUN_ON_AC = 0 ∧ BP_CMD = 0 | `supply_path` (bus unfed with AC present: BPF latched, or internal cutoff TCO1 / F1) | raise the repair at once while on the cell (§R11d.7 phase 2; not guaranteed) |
 | BP_CMD = 1 when RUN_ON_AC rises | "limiter bypass fault" | `display_fault` |
 
-**First light after an AC return (finding 7, UX ≤ 2.0 s).** Out §R:
+**`supply_path` repair text (UX condition 2):** "Turn the thermostat's power off for at least 10 s, or lift it off the wall plate for at least 10 s." **Sun Peaks** (one transformer feeds five units): body-off-plate only — "Lift the thermostat off the wall plate for at least 10 s." If the fault returns after that, the text adds "If this happens again, the thermostat needs service."
+
+**First light after an AC return (UX condition 1; out §R).**
 
 | Case | Sum | Result |
 |---|---|---|
-| V_SYS held up by the store | closure 0.401 + SHED clear poll 0.020 + first EN_LOST-clear poll 0.020 + epoch 1.30 + BL_EN / frame 0.050 | **1.79 s, pass** |
-| V_SYS restarted (store empty) | closure 0.401 + buck soft start 0.020 + U152 power-up t_D max 1.417 + 0.020 + 1.30 + 0.050 | **3.21 s, FLAG to UX** |
+| V_SYS held up by the store | closure + BP_DLY 0.550 + SHED clear poll 0.020 + EN_LOST-clear poll 0.020 + epoch 1.30 + BL_EN / frame 0.050 | **1.94 s** (≤ 2.0 s) |
+| V_SYS restarted (store empty) | 0.550 + buck soft start 0.020 + U152A / U152B power-up 0.840 + 0.020 + 1.30 + 0.050 | **2.78 s** (≤ 3.3 s) |
 
-The rail-restart case is a cold boot: the store has been run flat, no session exists, and U152's 0.77–1.42 s hold is the guaranteed minimum off-time doing its job. Proposal for UX: accept ≤ 3.3 s for a rail restart; keep ≤ 2.0 s for a held-up return. Closure at 0.401 s is under the 0.6 s flag.
+**Single-fault table (P-IR / P-ATT insert each).** First-second VA from out §F (worst line 33 VAC; rev 11d model):
 
-**Single-fault table (P-IR inserts each).** VA figures are the out §F first-second bounds (worst line, 33 VAC).
-
-| # | Fault | Effect | First-second VA | Class / diagnostic |
-|---|---|---|---|---|
-| IR-1 | One R_PC shorted | 22 Ω precharge; SD threshold scaled | **12.58** | latent → P-IR inrush scope |
-| IR-2 | R_PC open | no precharge; bulk never reaches V_RA; buck held | precharge only, then dark | fail-dark, `supply_path` (not commanded) |
-| IR-3 | Q150a **or** Q150b shorted | other FET still switches | 10.58 | latent → P-IR (V_SD of each FET at closure) |
-| IR-4 | Q150a / Q150b open, Z150 / Z150b shorted, Q151 / Q156 / Q157 open | bypass never conducts → SD_HI with BP_CMD → **BPF latch, dark until AC removal** (or not commanded) | ≤ phase (a) + ≤ 15 ms of buck load through R_PC (i ≤ V′ / R_PC min 1.10 A): **≤ 12.5 VA** (hand arithmetic, disjoint intervals) | fail-dark, `supply_path` (commanded, not conducting) |
-| IR-5 | Q151 shorted / U151 RESET stuck released / C_CT151 open or short | closure still needs PERM ∧ VRA_B (SD-gated) | 10.58 | detected if BP_CMD = 1 at RUN_ON_AC rise; else latent → P-IR |
-| IR-6 | Q156 shorted / PERM stuck set / SD stuck low (SD_OK = 1) | closure at T_bp min, e_c from the worst-case ODE | 10.29 | latent → P-IR |
-| IR-7 | Q157 shorted / U156b stuck released | PERM still SD-gated | 10.58 | latent → P-IR (sag insert) |
-| IR-8 | U156a stuck released / D154 or D155 open | PERM still cleared by the other inputs and clocked only by SD_OK | 10.58 | latent → P-IR |
-| IR-9 | D150, D151 or D152 open | buck still held by the other holds | 10.58 | latent → P-IR (EN probe) |
-| IR-10 | SD stuck high / PERM stuck clear / U156a or U156b stuck asserted / U151 RESET stuck low / Z151 or Z152 short | bypass never commanded | precharge only, then dark | fail-dark, `supply_path` (not commanded) |
-| IR-11 | BPF stuck set / Q153 shorted | buck held off | precharge only | fail-dark, `supply_path` |
-| IR-12 | BPF stuck clear / Q153 open | no VA effect; a later failed-open bypass is then not latched (two faults) | — | latent → P-IR (force IR-4 with BPF observed) |
-| IR-13 | One BAV70 half open (D25) | half-wave detection | possible release at low line → fail-dark | latent / fail-dark |
-| IR-14 | Z152 rail lost (D26 / 22 k open) | PERM, BPF, U156 unpowered: PERM and VRA_B low → bypass open, buck held | precharge only, then dark | fail-dark, `supply_path` |
+| Fault | Effect | First second | Class |
+|---|---|---|---|
+| Intact | SD-gated closure | 9.97 VA | — |
+| One R_PC shorted | SD threshold scaled | **11.88 VA** (worst) | latent → P-IR |
+| Q150a or Q150b shorted; CHAIN_A or CHAIN_B to GND; CHAIN_A–CHAIN_B bridge; Q151 / Q156 / Q157 / Q159 shorted; U156a stuck released; D150 / D152 open; LMR38020 EN ignored; Q162 / Q163 shorted | other path still needs PERM / Q162 | 9.97 VA | latent → P-IR |
+| SD stuck low | closure at T_bp min | 10.33 VA | latent → P-IR |
+| BP_DLYs stuck high | BPF at the first SD; Fix A then holds Q158 off | 5.89 VA; from 1 s ≤ 0.310 VA | fail-dark |
+| Bypass fails open in service or at a closure | §R11d.2 | ≤ intact; below 17.25 VAC repeated attempts ≤ 8.35 VA | fail-dark, `supply_path` |
+| PERM stuck set / Q160, Q158 or R_PC open / Z153 short / U169 out low | no precharge | — | fail-dark |
+| BPF stuck set / Q153 short / SD stuck high / PERM stuck clear / U156a or b stuck asserted / U151 RESET stuck low / Q162 or Q163 open / OV-clamp short | never commanded or buck held | precharge only | fail-dark, `supply_path` |
+| Q158 / Q160 shorted / U169 out high | R_PC stays in parallel | ≤ intact | latent → P-IR / P-ATT |
+| BPF stuck clear / Q153 open / U170 inert | U170 or BPF path lost; the other plus Fix A remain | — | latent → P-ATT |
+| OV clamp open (Z160 / Q164 / Q165) | clamp absent | — | latent → P-OV1 |
+| Z152 rail lost | PERM, BPF, U156 unpowered → bypass open, buck held | precharge only | fail-dark |
 
 ### 2.12 FW-LL-CHG: low-line shed vs BT1 charging (#9 item 1)
 
@@ -468,48 +613,29 @@ Same DP (`vadp.py` via `va_rev10.sec_B`): the adversary chooses the branch curre
 - **OFF is absorbing, by design.** After any set, U157 holds EN low until latch L is cleared by the U152A/U152B timer (OFF ≥ 360 ms datasheet-guaranteed, §2.0.1), longer than the DP's 300 ms horizon.
 - **Status of the number.** **4.8429 VA is a model estimate**: a value iteration on a finite grid with bilinear interpolation. It is not claimed as an upper bound on the continuous system. P-OC2 measures the set latency at grazing overdrive (1.002 × trip max); P-OC5 measures the VA.
 
-### 3.3 First second, short dips and sag recovery (findings 3 and 8; out §F, §D2, §G2)
+### 3.3 First second, short dips and sag recovery (rev 11d; out §F, §RA; replaces the rev 11a text)
 
-**Method (conservative, no sampled maxima).** Any 200 ms window splits into two disjoint intervals: before the closure (phase a) and after it (phase b). ∫i² adds across them; I_UP is added at its peak (Minkowski).
+**Method (conservative, no sampled maxima).** Any 200 ms window splits into two disjoint intervals: before the closure (phase a) and after it (phase b). ∫i² adds across them; I_UP is added at its peak, **9.39 mA** (incl. the Q158 gate network).
 
-- **Phase (a), before the closure.**
-  - The buck is held off, so the only current is the bulk charging through R_PC.
-  - The source never exceeds V′ = √2 V − 2 × 0.5 V.
-  - So ∫i²R ≤ ∫i (V′ − v_c) ≤ ½ C_max V′² + V′ I_LEAK × 0.6 s, with R the smallest resistance in the precharge path.
-  - This holds for **every source-connect phase, every initial bulk voltage (≥ 0) and any precharge timing**. No limiter accuracy or SOA enters it.
-- **Phase (b), after the closure.**
-  - The bulk starts e_c below V′.
-  - **e_c is bounded by measurement:** PERM needs SD_OK, so at the closure V_RPC < V_SD max. That gives e_c ≤ V_SD max × R_path max / R_PC min + 2 (V_D max − V_D min) = **6.37 V** (one R_PC shorted: 7.86 V).
-  - If the SD path is the failed element, e_c comes from the worst-case lower-bound ODE at T_bp min: **5.27 V**.
-  - Excess recharge: √(½ C_max e_c² / R_min / 0.2).
-  - Same-load steady state: the 5.1 VA single-fault value is billed in every row.
-  - Load feedback: an ODE with the buck off below V_RA.
-- **Stated assumption.** The excess line current of a trajectory that starts e_c low is bounded by its ½ C e_c² energy, compared with the same-load trajectory that starts full. **Sensitivity: 1.5 × the phase (b) steady term gives 13.5 VA for the intact path** (hand arithmetic from the out §F terms).
+- **Phase (a), before the closure.** The buck is held off (BP_DLYs low; Q162 blocks VIN even if EN is ignored), so the only current is the bulk charging through R_PC + Q158. ∫i²R ≤ ½ C_max V′² + V′ I_LEAK × 0.6 s on the smallest precharge R, for every source-connect phase, initial bulk voltage and precharge timing.
+- **Phase (b), after the closure.** PERM needs SD_OK, so the bulk starts within **e_c = V_SD max × R_path max / R_PC min + 2 (V_D max − V_D min) = 3.87 V** of V′ (one R_PC shorted 4.68 V; SD path failed: worst-case ODE at T_bp min 5.33 V). Excess recharge √(½ C_max e_c² / R_min / 0.2); the 5.1 VA single-fault steady value is billed in every row.
 
 | Case | Bound (worst line, 33 VAC) | vs 16 normal / 17 fault / 16.5 target |
 |---|---|---|
-| **Intact** | **10.58 VA** (17.5 VAC 7.66; 20 VAC 7.2; 24 VAC 7.99; 26.4 VAC 8.56; 30 VAC 9.58) | +5.42 / — / +5.92 |
-| **Worst single fault** (one R_PC shorted) | **12.58 VA** | — / +4.42 / +3.92 |
-| Q150a or Q150b short; Q151, Q157, U151, U156a/b stuck released; one EN hold open | 10.58 VA | +6.42 / +5.92 |
-| Q156 short, PERM stuck set, SD stuck low | 10.29 VA | +6.71 / +6.21 |
-| Bypass failed open (IR-4): BPF latch after ≤ 15 ms of buck through R_PC | ≤ 12.5 VA (hand arithmetic) | +4.5 / +4.0 |
-| Every other fault in the block | precharge only (phase a), then dark | fail-dark |
+| **Intact** | **9.97 VA** | +6.03 / — / +6.53 |
+| **Worst single fault** (one R_PC shorted) | **11.88 VA** | — / +5.12 / +4.62 |
+| SD stuck low | 10.33 VA | — / +6.67 / +6.17 |
+| BP_DLYs stuck high (BPF at the first SD; Fix A) | 5.89 VA | +10.61 |
+| Failed-open bypass, repeated attempts below 17.25 VAC (§R11d.2) | ≤ 8.35 VA in any window | +8.15 |
+| Every other fault in the block | precharge only, then dark | fail-dark |
 
-**Short dips (< t_rst 33.8 ms, bypass held).** At P_max 4.46 W and C_min the bulk stays ≥ 30.70 V. That is above V_RA max, so U156 does not re-arm. Recharge, same-load, feedback and I_UP give **≤ 12.35 VA** (+4.15).
+**Short dips (< t_rst 33.8 ms, bypass held):** ≤ 12.38 VA (rev 11b, unchanged by rev 11d: the OV clamp is inactive at ≤ 33 VAC and Q162's 0.08 Ω only adds bulk load).
 
-**Sag recovery (lead ruling).**
+**Sag recovery:** bulk ≥ V_RA (no re-arm), line to 33 VAC: **15.68 VA** at t_assert 20 µs, 16.10 VA at 1 ms, 16.63 VA at 2 ms (fails): the TPS3808 t_assert is a **[verify] hold measured in P-IR**. Bulk < V_RA or crest lost > t_rst: re-armed, SD-gated closure, ≤ the intact row.
 
-| Case | Bound | vs 16.5 |
-|---|---|---|
-| Bulk stays ≥ V_RA (no re-arm): bypass closed, e₀ ≤ V′ − V_RA min + latency droop = 32.36 V, SHED set below V_LL | **15.62 VA** | **+0.88** |
-| Bulk < V_RA, or crest lost > t_rst: re-armed; precharge then SD-gated closure | 10.58 VA | +5.92 |
-| Single fault in one re-arm path | the other path still re-arms; or BPF latches dark (VA-safe) | ≤ 15.62 |
+**Pulse energy.** ½ C_max V′² = 0.41 J per precharge, ≤ 0.21 J per R_PC resistor over ≈ 90 ms; **R_PC pulse rating [verify]**, P-IR 20 back-to-back cold starts at 33 VAC.
 
-**What is not covered.** A double fault (both U156 paths) falls back to the crest-only release and is outside the bound. P-IR inserts each single fault.
-
-**Pulse energy.** ½ C_max V′² = 0.41 J per precharge, split over two resistors: ≤ 0.21 J each over ≈ 5 τ = 90 ms. Back-to-back re-arms are limited by the sag rate. **The pulse rating is a [verify] hold**, checked by P-IR with 20 back-to-back cold starts at 33 VAC.
-
-**Bypass resistance.** Two FETs in series give **60 mΩ** (R_DS(on) billed × 1.25 hot at V_GS 9.1 V). The sampled from-1 s check (out §S2) moves by less than 2 mVA: E2 3.0188, B10 3.1332, D 3.1752 VA.
+**Bypass resistance.** R_BP billed **76 mΩ** (2 × SUM90P10-19L, hot, × 1.25); Q162 billed **0.08 Ω** (rev 11d). S3 from 1 s: E2 3.0182, B10 3.1325, D 3.1745 VA.
 
 ### 3.4 State D: every enable (rev 11 out §D; finding 5)
 
@@ -584,6 +710,8 @@ No firmware path can clear U124, BPF or PERM, change U152's timing, raise U90 EN
 
 
 ## 5. Parts, stock and cost
+
+**Rev 11d changes:** §R11d.5 (apply list, LCSC 2026-12-15 05:04–05:17 PST, `hardware/bom/evidence/jlc-r11d-1…4.json`) and §R11d.1 (100 V buck survey, `jlc-r11d-4.json`). Rev 11d supersedes the rev 11c rows below for D5 (SMBJ48CA), C_BULK (EEVFK2A331M) and Q162 (SQD40P10-40L_GE3; Q158 stays DMP10H400SE-13). **Cost Δ vs rev 11c +17.39 / +8.69 / +4.74 / +3.12 USD (qty 1 / 2 / 10 / 100); vs rev 8 +126.06 / +63.03 / +39.40 / +26.40; unique external parts 122 (rev 11c 119, rev 8 105).** New sourcing_risk: C_BULK EEVFK2A331M (620 at LCSC), RC0805FR-07261KL (4: use the 0.1 % 0805 alternative); U1 LMR38020FSDDAR stays a zero-stock hold (Q-R11d-3). Nothing ordered.
 
 **Rev 11c changes** (LCSC public library, fetched **2026-12-15 02:25–02:52 PST**, `hardware/bom/evidence/jlc-r11c-1…5.json`; reference prices, not a purchase path; **nothing ordered**):
 
@@ -693,9 +821,9 @@ As rev 11a, with the hold-up interval now **t_rst ≤ 33.8 ms into a loss until 
 
 | Row | Procedure | Pass | Stop |
 |---|---|---|---|
-| P-OC1 trip threshold | as rev 11, new divider | **537.5–566.5 mA** | VBUCK < 3.30 V |
+| P-OC1 trip threshold | rev 11c divider R97 14.9 k / R98 12.1 k, R96 PCSR, U142 REF3425 | **551.4 / 560.2 / 569.1 mA** (min / nom / max) | VBUCK < 3.30 V |
 | P-OC2 trip time / latch | as rev 11a, set-chain latency at 1.002 × trip max | latency ≤ 100 µs | — |
-| **P-OC3 soak (release-blocking)** | as rev 11a (≥ 1000 enables per type, 0.2 / 0.5 ms glitches, camera); **the +2.7 % nuisance headroom is the reason this row gates release** | 0 trips; no garbage frame | any trip |
+| **P-OC3 soak (release-blocking)** | as rev 11a (≥ 1000 enables per type, 0.2 / 0.5 ms glitches, camera); **the +5.03 % nuisance headroom over the gated S1 523.3 mA (P-OC3g) is why this row gates release** | 0 trips; no garbage frame | any trip |
 | P-OC4 retry timer | as rev 11a | healthy max recorded → T_RF; **every off ≥ 0.36 s after OC_OK rises** | off < 0.36 s |
 | P-OC5 persistent-fault VA | as rev 11 | ≤ 5.1 VA from 1 s | > 5.1 VA |
 | P-OC7 state D | as rev 11a, P_CAP 1.28 W | ≤ 3.25 VA | > 3.25 |
@@ -705,17 +833,29 @@ As rev 11a, with the hold-up interval now **t_rst ≤ 33.8 ms into a loss until 
 | P-OC11, P-OC12 | as rev 11a | as rev 11a | — |
 | **P-IR precharge / bypass (rev 11b)** | as rev 11a, plus: **SD node voltage** (≤ 5.5 V) at 33 VAC cold start and at a TVS-level surge on the bench supply (isolated, current-limited); **bypass forced open after closure at zero / REST_DARK / max load** → dark, latched until AC removal; **TPS3808 t_assert at a 1 V/ms bulk ramp, 0.5 % overdrive** (≤ 1 ms); **Q162: LMR38020 EN forced high during precharge → no buck load before BP_DLYs**; CHAIN_A / CHAIN_B short to GND inserts; first light (photodiode) held up ≤ 2.0 s and rail restart ≤ 3.3 s | first second ≤ 16.5 VA; IR-4 dark at any load; t_assert ≤ 1 ms | > 17 VA; R_PC > 155 °C; SD > 5.5 V |
 | P-LL-CHG, P-S2A, RAD-VA9 | as rev 11a; RAD-VA9 adds RADAR_EN during WIN → island stays off | as rev 11a | as rev 11a |
+| **P-OC3g** gated S1 (rev 11c nuisance basis) | radar step during and after the U90 enable inrush, island physically gated (U117 D = WIN̅, CLR̅ = ISL_OK); peak R96 current | peak ≤ 523.3 mA + allowance; 0 trips in the P-OC3 soak | any trip; peak > 549.7 mA |
+| **D5** TVS (rev 11d) | isolated, current-limited bench surge at the terminals, SMBJ48CA fitted | terminal residual ≤ 77.4 V, bulk ≤ 76.4 V; D5 leakage at a 36.3 VAC crest | any part above its §R11d.1 envelope |
+| **P-OV1** Q162 OV clamp (rev 11d) | bulk ramp 40 → 70 V, buck at no / max load | buck VIN ≤ 55.94 V; no oscillation; Q162 case temperature | VIN > 60 V; oscillation |
+| **P-ATT** one attempt (rev 11d) | bypass forced open at a crest and at the loaded trough (17.5 VAC, max load); BP_DLYs forced high; U169 / U170 fault inserts; sag below V_RA within 200 ms of a closure | one precharge attempt, then dark until AC removed; Q158 gate low with BPF set | a second precharge pulse with BPF set |
 
 ## 9. Apply touch list (after approval)
 
-1. **Contract:** §8 / §11a rows for the §2.0 parts (U152A / B, U153, U157, U158, U159, U164, U166–U168, Q150a / b, Q151, Q153, Q154, Q156–Q163, Z150, Z150b, Z152–Z154, D150, D152, D154–D161, R150 / R151, C150, C99), removed U152 TPS389001 / U154 / U163 / Z151 / D151. Nets: TRIP̅, OC_OK, MR̅_A, RESET_A, RESET_B, HOLD_OK, Q̅_L, U90_EN, BR_RDY, ISL_OK, WIN, BP_OK, PERM, BP_CMD, BP_DLYs, BPF, SD, SD_HI, SD_OK, VRA_A, VRA_B, CHAIN_A, CHAIN_B, Z152. Trip divider R97 115 k / R98 90.9 k. P_CAP 1.28 W.
+1. **Contract:** §8 / §11a rows for the §2.0 parts (U152A / B, U153, U157, U158, U159, U164, U166–U168, Q150a / b, Q151, Q153, Q154, Q156–Q163, Z150, Z150b, Z152–Z154, D150, D152, D154–D161, R150 / R151, C150, C99), removed U152 TPS389001 / U154 / U163 / Z151 / D151. Nets: TRIP̅, OC_OK, MR̅_A, RESET_A, RESET_B, HOLD_OK, Q̅_L, U90_EN, BR_RDY, ISL_OK, WIN, BP_OK, PERM, BP_CMD, BP_DLYs, BPF, SD, SD_HI, SD_OK, VRA_A, VRA_B, CHAIN_A, CHAIN_B, Z152. Trip divider R97 14.9 k / R98 12.1 k (0.1 %), R96 PCSR2512BR020M6, U142 REF3425IDBVR. P_CAP 1.28 W. **Rev 11d additions (§R11d.5):** D5 SMBJ48CA, C_BULK EEVFK2A331M (18 × 16.5 SMD), Q162 SQD40P10-40L_GE3, Z160, Q164, Q165, U169, U170, D162, bulk-net resistors 0805 150 V; nets OVG (Q162 gate clamp), D_OK̅, BPF̅.
 2. **Parts-selection:** §5 rows and the sourcing_risk list.
 3. **BOM:** out §C rows.
 4. **`energy-buffer.md`:** hold-up to 0.550 s after the return (S5).
 5. **Bench delta:** §8 rows.
-6. **Models:** `va_rev11c.py` + `va_rev11b.py` + `va_rev11a.py` + `va_rev11.py` + `va_rev10.py` + `vadp.py`.
+6. **Models:** `va_rev11d.py` + `vadp_rs.py` + `va_rev11c.py` + `va_rev11b.py` + `va_rev11a.py` + `va_rev11.py` + `va_rev10.py` + `vadp.py`.
 
 ## 10. Open items and [verify]
+
+**Rev 11d:**
+- **Lead questions Q-R11d-1 / 2 / 3** (§R11d.9): BPF dark phase (H / H2 / accept), U170 fitted or DNP, buck alternate or 100 V redesign.
+- **Sourcing:** LMR38020FSDDAR LCSC 0 (hold carried); EEVFK2A331M 620; RC0805FR-07261KL 4. Nothing ordered.
+- **Mech / #10:** C_BULK 18 × 16.5 mm SMD can (was 10 × 10.2); Q162 TO-252.
+- **[verify] rev 11d:** SQD40P10-40L R_DS(on) max at −4.5 V hot (billed 0.08 Ω from the LCSC listing 48 mΩ); Q162 SOA at ≤ 1.73 W for ≤ 258 ms (linear mode, OV clamp); OV-clamp loop stability (P-OV1); BZX84-B51 knee current; MMBT5551 V_BE; Panasonic FK ripple rating 687.8 mA at 100 kHz / 105 °C; Z152 POR (U170 CLR̅) through the rail rise; TPS3808 t_assert (carried); R_PC 2512 pulse rating (carried); SMBJ48CA V_C 77.4 V at the maker.
+- **Inherited prose in out §SD** ("below 17.5 VAC ≈ 19.0 V crest", "Q158 SI2309CDS") is rev 11b text; §R11d.2 / out §AT (17.25 VAC; Q158 DMP10H400SE) govern.
+- **Rev 11c item "State D omits the Q162 loss": closed** (§R11d.3, out §D re-run with the series term).
 
 **Rev 11c:**
 - **−60 V P-FETs vs the TVS clamp: resolved** (−100 V parts, +23.6 V; lower-clamp TVS rejected, §V).
@@ -731,7 +871,7 @@ As rev 11a, with the hold-up interval now **t_rst ≤ 33.8 ms into a loss until 
 - **Z152 rail budget:** now also feeds U151 and the RESET151 pull-up (≈ 0.35 mA load vs ≈ 0.43 mA feed at 17.5 VAC) [verify; 15 k feed if short].
 - **Bulk leak allowance 0.25 mA** (electrolytic 0.01 CV class, LMR38020 shutdown current) sets the SD clear time [verify at schematic].
 - **LVC Schmitt thresholds at V_CC 4.4–5.0 V** interpolated between datasheet columns [verify].
-- **State D omits the Q162 loss** (≈ +1.5 mVA, from S3): the W-floor row k drops from +52.0 to ≈ +50.5 mVA, still ≥ 50. Row w (3 ms glitch, +59.1) is carried from rev 11, not re-run.
+- ~~State D omits the Q162 loss~~: closed in rev 11d (§R11d.3).
 - **DP 4.8249 VA is a model estimate** (finite grid, 100 µs latency billed); P-OC2 / P-OC5 measure.
 - **Stock:** §5 sourcing_risk list, especially TPS3808G01 (4 per unit, LCSC 0). Nothing ordered.
 - **[verify] datasheet holds:** SI2309CDS R_DS(on) and Q_g; SUD50P06-15 Q_g 60 nC; BSS123 V_GS(th) / R_DS(on) at 4.4 V; MMBT5401 V_BE(on); BZX84C4V7LT1G V_Z at the rail current; R_PC 2512 pulse rating; TPS2553 V_IL; LVC1G74 PRE̅ / CLR̅ widths; U92 settle; TVS_in V_C.

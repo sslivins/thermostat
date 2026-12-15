@@ -1,0 +1,61 @@
+{
+ "fetched_utc": "2026-12-15T13:07:35Z",
+ "parts": {
+  "BZX84-B47,215": [
+   {
+    "lcsc": "C550922",
+    "library": "expand",
+    "manufacturer": "Nexperia",
+    "p10": 0.0488,
+    "p100": 0.0488,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/zener-diodes_nexperia-bzx84-b47-215_C550922.html"
+   }
+  ],
+  "BZX84-B51,215": [
+   {
+    "lcsc": "C550925",
+    "library": "expand",
+    "manufacturer": "Nexperia",
+    "p10": 0.0239,
+    "p100": 0.0239,
+    "stock": 2968,
+    "url": "https://www.lcsc.com/product-detail/zener-diodes_nexperia-bzx84-b51-215_C550925.html"
+   }
+  ],
+  "BZX84-B56,215": [
+   {
+    "lcsc": "C550926",
+    "library": "expand",
+    "manufacturer": "Nexperia",
+    "p10": 0.0317,
+    "p100": 0.0317,
+    "stock": 5973,
+    "url": "https://www.lcsc.com/product-detail/zener-diodes_nexperia-bzx84-b56-215_C550926.html"
+   }
+  ],
+  "BZX84-C51,215": [
+   {
+    "lcsc": "C503567",
+    "library": "expand",
+    "manufacturer": "Nexperia",
+    "p10": 0.0331,
+    "p100": 0.0331,
+    "stock": 3003,
+    "url": "https://www.lcsc.com/product-detail/zener-diodes_nexperia-bzx84-c51-215_C503567.html"
+   }
+  ],
+  "MMBZ5262BLT1G": [
+   {
+    "lcsc": "C5338817",
+    "library": "expand",
+    "manufacturer": "onsemi",
+    "p10": 0.0397,
+    "p100": 0.0204,
+    "stock": 0,
+    "url": null
+   }
+  ]
+ },
+ "source": "jlcpcb parts library (LCSC prices, USD)"
+}
