@@ -1,4 +1,4 @@
-# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.15)
+# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.16)
 
 > **v1.3 (CR-3, issue #8): radar replaces the PIR.** The PIR is removed
 > entirely. Screen wake now comes from the A121 radar's **WAKE** output:
@@ -1133,6 +1133,75 @@ open) leaves the display dark permanently. The "AC-return delay fault"
 must surface in HA as `display_fault` with its own cause (e.g.
 `display_supply`), and the existing "dark > 10 min" repair must fire for
 it, not only a diagnostic.
+
+### 6.6 Store backlight cap 275 cd/m² (#9 Q-UX-CAP, v1.16)
+
+Source: `docs/studies/store-upsize.md` round 8 on study/store-upsize @
+3620e1c (§0, §1.1, §1.2, §10.3); #9 7721936379, lead rulings 7721946184.
+Text only; calculated.
+
+**Scope, as I read §1.1.** The cap applies "while the store supplies the
+session". On a power-stealing install that is every awake session at
+active brightness, not only a power loss: the line carries ≤ 1.232 W and
+the store covers the rest. On a C-wire install the store doesn't supply
+sessions, so there is no cap. Line-only (store below V_RES) is uncapped,
+but it only reaches 267 cd/m² anyway (§6.4). In practice, then, a
+power-stealing unit (Mercer Island) peaks at about 267–275 cd/m² in every
+state. A C-wire unit (Sun Peaks) keeps the full range.
+
+**Q1, is 275 acceptable, including daylight? Yes, with conditions.**
+- The legibility rule in ux-direction §3.4 is about 7 : 1 at 2000 lux on
+  the face, which needs ≥ 77 cd/m² lit white with a 2 % cover. 275 gives
+  about 29 : 1 [est.] against 32 : 1 at 300. The 300 figure was a panel
+  spec with margin for ageing and the ALS-scaled level, not the
+  legibility threshold.
+- 275 is 8 % below 300. Perceived brightness scales roughly as L^0.33, so
+  that's about 3 % less apparent brightness, below what anyone notices
+  side by side.
+- Direct sun on the face (≥ 10 000 lux) is marginal at 300 and at 275
+  alike (≈ 5.3 vs 5.7 : 1 [est.]). It doesn't change the conclusion.
+
+Conditions:
+1. **275 is measured through the cover on a minimum panel**, the same
+   basis as the 300 floor. It is a ceiling, not a target.
+2. **The panel spec stays ≥ 300 cd/m²** (400 preferred). The cap is a
+   firmware ceiling on store-supplied sessions, so a C-wire unit uses the
+   full panel.
+3. **Re-derivation after B-E1:** a cap down to **250 cd/m²** is accepted
+   without coming back to UX. Below 250 it comes back to UX.
+4. Prototype check: read the home screen at 1.5 m with about 2000 lux on
+   the face at the cap. A physical question, not a render one.
+
+**Q2, silent or indicated? Silent.**
+- No label, icon or banner. The difference is below perception, and a
+  label would only worry people.
+- The **brightness setting does not move**. 100 % still shows 100 %; the
+  cap simply limits the output.
+- In HA, no entity, attribute or repair. The diagnostic dump may log the
+  active ceiling for support.
+
+**Q3, interactions with the v1.15 wake and dim rules: none that change
+behaviour, under these rules:**
+1. **Order of limits:** lit level = min(user, ALS auto, night cap,
+   store cap 275, degraded 40 when that applies). The transient WIN
+   ceiling and S2a blanks sit on top as before. The night cap, the dim
+   glance level and the degraded 40 cd/m² are all far below 275, so they
+   don't change.
+2. **No step at a supply change.** Entering or leaving a store-supplied
+   session (AC loss, AC return, store crossing V_RES) changes the level
+   only by a ≥ 1 s ramp, like every other level change (§5.2a). Since
+   line-only peaks at about 267, the change is ≤ 3 %.
+3. The wake timings, FW-BL-HOLD confirmation and ramp, S2a rate limits,
+   AC-return first light (≤ 1.92 s) and relight-retrip rules are
+   unchanged.
+4. The wall light (ux-id-futuristic §9) is unaffected: 0.25 × 275 = 69
+   is above its own 20 cd/m² cap.
+5. The B-L1/B-L2 bench rows measure luminance through the cover at the
+   cap, with a photometer, against condition 1.
+
+**Apply at the next ux-direction edit:** §3.4 "No backlight cap in any
+state" becomes "On a store-supplied session the backlight is capped at
+275 cd/m² (silent). Elsewhere, no cap beyond night and degraded levels."
 
 ---
 
