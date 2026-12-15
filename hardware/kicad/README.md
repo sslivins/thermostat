@@ -80,7 +80,7 @@ or identity failure stops the run at the `state` step: no gate executes against
 an aliased or redirected project.
 
 A drawn owner sheet (a stub replaced by its owner's circuit) carries title-block
-comments `Owner: #9`, `Owner_Rev: 9r7` and `Sources: V_BR:U94`. A revision bump
+comments `Owner: #9`, `Owner_Rev: 9r7` and `Sources: V_BR:U94:3` (REF:PIN once drawn). A revision bump
 is one commit that updates the sheet, the manifest stub and its source entries;
 `boundary_check` rejects a wrong owner, a stale revision or an inventory mismatch.
 
@@ -90,7 +90,10 @@ them does not turn the row into a "stable" source (`SOURCE_ATTR`). Once drawn, t
 inventory names the pin (`Sources: V_BR:U94:3`, manifest `sources: {V_BR:
 [U94:3]}`), and the observed endpoint must be exactly that refdes and pin on that
 net (`SOURCE_ENDPOINT`); every observed row, owned or stable, names its own refdes
-as endpoint. Stable sources with no owner remain allowed.
+as endpoint. A `(stub, net, REF)` is declared once and a refdes has one row per
+net, whatever the list order (`SOURCE_ATTR`); source declarations are accepted
+only on the power/ground classes that enforce them (`SOURCE_CLASS`). Stable
+sources with no owner remain allowed.
 
 ## Native ERC/DRC overrides
 

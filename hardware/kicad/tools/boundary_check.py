@@ -23,7 +23,7 @@ declare), ENDPOINT_MISMATCH, ENDPOINT_EXTRA, DRIVER_COUNT, OD_PULL_MISSING,
 OD_PUSH_PULL, PULL_MISMATCH, ANALOG_DRIVER, POWER_DECL (expected sources vs
 the owner's inventory in the placeholder's Sources field), POWER_OBSERVED,
 POWER_TRANSITION, FLAG_SET (exactly one flag per manifest net, none
-unplaced, no-connect set), CHAIN_ORDER, VIEW_DIVERGENCE, MANIFEST, SOURCE_ATTR, SOURCE_ENDPOINT,
+unplaced, no-connect set), CHAIN_ORDER, VIEW_DIVERGENCE, MANIFEST, SOURCE_ATTR, SOURCE_ENDPOINT, SOURCE_CLASS,
 CLI_FAIL.  Exit 1 if any finding.
 
 Owner/revision evidence: every stub-owned expected source carries owner
@@ -43,7 +43,10 @@ that refdes and pin, on that net (SOURCE_ENDPOINT: a different component
 standing in, a different pin, or a bare REF in a drawn inventory).  Every
 observed row, stub-owned or stable, names its own refdes as endpoint (no
 aliasing).  Stable sources with no owner stay allowed: they appear in no
-stub inventory.
+stub inventory.  A (stub, net, REF) is declared once (a second pin for the
+same REF, or a second row for the same refdes, is SOURCE_ATTR whatever the
+order), and source declarations (inventory or expected_sources) are only
+accepted on the power/ground classes that enforce them (SOURCE_CLASS).
 """
 from __future__ import annotations
 
@@ -231,6 +234,7 @@ STUB_KEYS = {"sheet", "placeholder", "stub_rev", "state", "owner", "sources"}
 NET_KEYS = {"name", "stub", "class", "endpoints", "endpoints_reason", "declared", "drivers",
             "pulls", "observed_driver", "expected_sources"}
 CLASSES = {"push_pull", "open_drain", "analog", "resistive", "power", "ground"}
+SOURCE_CLASSES = ("power", "ground")  # classes whose check enforces source identity
 SRC_KEYS = {"id", "owner", "stub", "rev", "state", "endpoint"}
 
 
@@ -296,14 +300,37 @@ def validate_manifest(m, out: Findings):
                 ok = False
         if n["class"] in ("power", "ground") and "expected_sources" not in n:
             bad(f"{n['name']}: power/ground net needs expected_sources (may be [])")
+        # source declarations are only meaningful where check_power enforces
+        # them: reclassifying a net must not silently drop the owner checks
+        if "expected_sources" in n and n["class"] not in SOURCE_CLASSES:
+            out.add("SOURCE_CLASS", f"{n['name']}: expected_sources on class {n['class']!r} "
+                    f"(source identity is enforced only on {SOURCE_CLASSES})")
+            ok = False
+        # one row per refdes per net, checked before anything collapses them
+        rids = [s.get("id") for s in (n.get("expected_sources") or []) if isinstance(s, dict)]
+        for r in sorted({x for x in rids if rids.count(x) > 1}, key=str):
+            out.add("SOURCE_ATTR", f"{n['name']}: source {r} declared in {rids.count(r)} expected_sources rows")
+            ok = False
     dup = {x for x in names if names.count(x) > 1}
     if dup:
         bad(f"duplicate nets {sorted(dup)}")
+    cls_of = {n["name"]: n["class"] for n in nets if isinstance(n, dict) and "name" in n and "class" in n}
     for sid, st in stubs.items():
         if isinstance(st, dict):
-            for net in (st.get("sources") or {}):
+            for net, ents in (st.get("sources") or {}).items():
                 if net not in names:
                     bad(f"stub {sid}: sources name net {net} which the manifest does not list")
+                elif cls_of.get(net) not in SOURCE_CLASSES:
+                    out.add("SOURCE_CLASS", f"stub {sid}: inventory names net {net} of class "
+                            f"{cls_of.get(net)!r}, which does not enforce source identity")
+                    ok = False
+                # one declaration per (stub, net, REF): a second pin for the
+                # same REF must not select the source by list order
+                refs = [str(e).partition(":")[0].strip() for e in (ents or []) if isinstance(ents, list)]
+                for r in sorted({x for x in refs if refs.count(x) > 1}):
+                    out.add("SOURCE_ATTR", f"stub {sid}: {net} inventory declares {r} {refs.count(r)} times "
+                            f"({[e for e in ents if str(e).partition(':')[0].strip() == r]})")
+                    ok = False
     return ok
 
 

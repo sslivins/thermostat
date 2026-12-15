@@ -437,6 +437,75 @@ def n47_3(d, p, w):
     p["stubs"]["B"]["sources"] = {"V_BR": ["U94"]}
 
 
+# -------------------------------------- source identity (round 4 ruling)
+def vbr_net(p):
+    return next(n for n in p["nets"] if n["name"] == "V_BR")
+
+
+@fixture("N48", "SOURCE_CLASS", desc="drawn: V_BR reclassified resistive, U94 row stripped and moved "
+         "off the owner sheet (reviewer probe 1)")
+def n48(d, p, w):
+    s, vbr = drawn_b(d, p)
+    for k in ("stub", "owner", "rev"):
+        u94(vbr).pop(k, None)
+    reg = s["parts"].pop()
+    part(d, "root", "R1")[0]["parts"].append(reg)
+    s["parts"] = [{"ref": "C94", "sym": "C", "value": "100n", "pins": {1: "VSYS", 2: "GND"}}]
+    vbr["class"] = "resistive"
+
+
+@fixture("N48-2", "SOURCE_CLASS", allowed=("ERC_ERROR",), desc="drawn: V_BR reclassified resistive, required source U94 absent "
+         "(no part, no row) while the owner inventory still names V_BR:U94:3 (reviewer probe 2)")
+def n48_2(d, p, w):
+    s, vbr = drawn_b(d, p)
+    s["parts"] = [{"ref": "C94", "sym": "C", "value": "100n", "pins": {1: "VSYS", 2: "GND"}}]
+    vbr["endpoints"] = [e for e in vbr["endpoints"] if not e.startswith("U94:")]
+    vbr["expected_sources"] = [x for x in vbr["expected_sources"] if x["id"] != "U94"]
+    vbr["class"] = "resistive"
+
+
+@fixture("N48-3", "SOURCE_CLASS", desc="placeholder: V_BR reclassified analog with expected_sources "
+         "deleted while both stub inventories still name it")
+def n48_3(d, p, w):
+    vbr = vbr_net(p)
+    vbr["class"] = "analog"
+    del vbr["expected_sources"]
+
+
+def dup_pin(d, p, order):
+    s, _ = drawn_b(d, p)
+    s["comments"][2] = "Sources: V_BR:" + ",".join(order)
+    p["stubs"]["B"]["sources"] = {"V_BR": list(order)}
+
+
+@fixture("N49", "SOURCE_ATTR", desc="drawn: inventory declares U94 twice with conflicting pins "
+         "(U94:3 then U94:1)")
+def n49(d, p, w):
+    dup_pin(d, p, ["U94:3", "U94:1"])
+
+
+@fixture("N49-2", "SOURCE_ATTR", desc="drawn: same conflict, reverse order (U94:1 then U94:3)")
+def n49_2(d, p, w):
+    dup_pin(d, p, ["U94:1", "U94:3"])
+
+
+def dup_row(d, p, first):
+    _, vbr = drawn_b(d, p)
+    a = u94(vbr)
+    b = dict(a, endpoint="U94:1")
+    i = vbr["expected_sources"].index(a)
+    vbr["expected_sources"][i:i + 1] = [a, b] if first == "U94:3" else [b, a]
+
+
+@fixture("N50", "SOURCE_ATTR", desc="drawn: two expected_sources rows for U94 (endpoint U94:3 then U94:1)")
+def n50(d, p, w):
+    dup_row(d, p, "U94:3")
+
+
+@fixture("N50-2", "SOURCE_ATTR", desc="drawn: two expected_sources rows for U94, reverse order")
+def n50_2(d, p, w):
+    dup_row(d, p, "U94:1")
+
 @fixture("N47-4", "SOURCE_ENDPOINT", allowed=("POWER_OBSERVED",), desc="stable VSYS source row U1 aliased to endpoint C1:1")
 def n47_4(d, p, w):
     vs = next(n for n in p["nets"] if n["name"] == "VSYS")
