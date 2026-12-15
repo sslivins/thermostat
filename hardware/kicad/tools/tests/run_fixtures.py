@@ -949,8 +949,9 @@ def _fx_hold(lib):
     sub_text(lib / "provenance.yaml", "  FX_SOT23:\n    source: fixture\n",
              "  FX_SOT23:\n    source: fixture\n    holds: [{id: PASTE-X, what: fixture, owner: hw-electronics, "
              "until: phase 2 layout}]\n")
-    sub_text(lib / "holds.yaml", "open: []",
-             "open:\n  - {id: PASTE-X, footprint: FX_SOT23, owner: hw-electronics, until: phase 2 layout}")
+    sub_text(lib / "holds.yaml", "holds: []",
+             "holds:\n  - {id: PASTE-X, footprint: FX_SOT23, status: open, owner: hw-electronics, "
+             "until: phase 2 layout}")
 
 
 @fixture("L1", None, kind="lib", desc="owned paste hold in a generated (not frozen) library passes")
