@@ -1,5 +1,37 @@
-# Energy-store upsizing study (issue #9), round 10b
+# Energy-store upsizing study (issue #9), round 10c
 
+> **Round 10c (2026-12-15 04:05 Pacific). This section supersedes round 10b wherever the two disagree.** It fixes the four design blockers in reviewer RETURN #9 7731152410 by design, as the lead dispositioned them in #9 7731164040. Model: `hardware/power/store_r10c.py` (stdlib; imports `store_r10a.py`), output `store_r10c.out.md`. Run on builder.mi in Docker `python:3.12-slim` (image 5b5fe805d367) as container `elec-store-model10c` with `--rm`. The run finished at 03:58 Pacific (11:58 UTC) with rc 0, and no `elec-store-*` container remains. sha256: `store_r10c.py` 718c9bfc…e355; `store_r10c.out.md` 72e10247…ce84. **Calculated, not measured**: no SPICE, no schematic, no ERC/DRC, no bench work.
+>
+> | Item | Round 10c result |
+> |---|---|
+> | Store backlight cap | **255 cd/m²** (unchanged) |
+> | Must, 15 min, EOL, worst room, 1 s scan | **η 0.80 +104.1 s (+44.1 over the +60 s line, need ≥ +30); η 0.85 +192.3 s** |
+> | EL-7 (steady 5 °C, both pairs on) | η 0.80 12.1 min; η 0.85 13.4 min |
+> | Discharge path at 2.5 V | 473 mΩ (10b 430): 4 × AON5820 plus 2 × 30 mΩ R_LIM |
+> | Parts | **148** (10b 134) |
+> | Quiescent / install-by | 144.2 µA / **19 d** (calc 19.9; 10b 20 d) |
+> | B1 | Every cell-terminal connection goes through F1 or a series limiter placed ≤ 1 mm from the tab (net table §1d). R_UT is split into 2 × 59.0 k at 0.1 %. New rule **L10-5**, net class CELLP_RAW: ≥ 0.5 mm clearance, only first-element pins on the class, no capacitors, with fixtures |
+> | B2 | Q_A/Q_B are now **AON5820** (I_DM 85 A). **R_LIM1 + R_LIM2** (2 × WSL2512 30 mΩ) sit at the GND end of the chain. Guaranteed I_pk ≤ 48.2 A, which is **1.76× I_DM**. A 41 × 31 ESR × v0 scan with each layer acting alone found 0 failures in either layer; ΔTj max is 17.3 K (A) and 30.6 K (B). With one element already shorted (a dormant fault, flagged with diagnostic D-RLIM and bench test X-RLIM), the margin is 1.10× with an R_LIM shorted and 1.32× with R_SH shorted |
+> | B2, SC_A | The first 10c run showed a gap at mid ESR: the SC_A band spanned the 4-FET R_on spread. **SC_A now senses a weighted sum:** IN− = 0.83 V(N) + 0.083 V(GND), through R_SCN 200 k, R_SCG1+R_SCG2 2 × 1 M and R_SCC 2 M. That senses the shunt alone, and the GND share latches the trip at 1.66× trip max. Trip min is 1.18 A with reference 9.1 M / 240 k; response ≤ 0.07 ms. The sense bound now uses one consistent loop. C_VDD_A/B goes from 4.7 to 10 µF to cover a 0.3 ms B hold-up gap |
+> | B3 | The store-negative chain now has 8 nodes (CELL−, N, D_B, M, D_A, S_A, L_M, GND), giving 28 pairs. The AON5820 in-package pairs are enumerated, and each package belongs to one layer only. L10-1 gets an intra-footprint exception and two new fixtures. One FMEA row per distinct net (106 rows). The override level shift (MMBT3904 Q_LS + R_LS1/R_LS2) keeps ≥ 100 k with any one resistor shorted (L10-4, plus a new fixture); minimum margin 0.289 V |
+> | B4 | **Q_T_A** (DMG1013T, gate NODE_T_A) drives Q_M_A on, so CHG_A is off while TMP_A or SC_A is active; it has its own FMEA row. Minimum margin 0.256 V |
+> | Restart | Layer B margin 0.152 V (≥ 0.15) |
+> | #8 handoff | Store discharge peaks must stay **< 1.11 A** (unchanged; SC trip min 1.18 A) |
+>
+> **Known ✗ (explained in the output):**
+> - R_UB_B open: the degraded UV_B min is 2.196 V, 4 mV below the cell minimum. UV_A (min 2.286 V) cuts first. No layer B string meets this check and the 0.15 V restart margin at the same time.
+> - Two degraded pulse-margin rows (1.10× and 1.32×), each of which needs a second fault.
+>
+> **Open:**
+> - AON5820: R_on below 2.5 V, Z_θJC, pin numbering (X-RON, X-SOA).
+> - C_CASE [E].
+> - R_LIM ms-pulse rating [U].
+> - MMBT3904 I_CES [E].
+> - C_VDD effective capacitance (X-CVDD).
+> - Release-on-charge relies on BQ25173 OUT [E].
+> - Sourcing: AON5820 has 95 in stock with lifecycle [U], and its alternate WSD2012DN25 has 2. R_LIM alternates are RALEC and FH. The 10b risks remain.
+
+## Round 10b (kept for history)
 > **Round 10b (2026-12-15 01:58 Pacific). This section supersedes round 10a wherever the two disagree.** It fixes the reviewer RETURN #9 7726569875 findings 1, 2, 3, 5, 6, 7 and 8 by design, as dispositioned by the lead in #9 7726581092. Finding 4 is now the release-blocking bench test **B-OC1**. Model: `hardware/power/store_r10b.py` (stdlib; imports `store_r10a.py`), output `store_r10b.out.md`. Run on builder.mi in Docker `python:3.12-slim` (image 5b5fe805d367) as container `elec-store-model10b`, `--rm`, rc 0, 01:50–01:58 Pacific (09:50–09:58 UTC). No `elec-store-*` container remains. sha256: `store_r10b.py` ab377033…2595; `store_r10b.out.md` 4fa29c0f…74f5. **Calculated, not measured**: no SPICE, no schematic, no ERC/DRC, no bench work.
 >
 > | Item | Round 10b result |
