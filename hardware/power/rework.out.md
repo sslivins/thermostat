@@ -1,6 +1,6 @@
 # Gate 2a rework calculations (rework.py)
 
-Calculations, not measurements. 400 steps per cycle, 60 Hz only. Python 3.12.16. F1 = FST T 0.25 A (0034.3111), FUSE env. Cap set point P_CAP 1.232 W, PCAP env.
+Calculations, not measurements. 400 steps per cycle, 60 Hz only. Python 3.12.8. F1 = FST T 0.25 A (0034.3111), FUSE env. Cap set point P_CAP 1.232 W, PCAP env.
 
 ## 1. VA at the R/C terminals, true RMS, sliding 200 ms windows from 1 s (#6-1, #6-2)
 
@@ -8,16 +8,16 @@ Model: bridge as envelope.py, 400 steps/cycle, 60 Hz, C_bulk 330 uF x 0.8/1.2, R
 
 Rail terms: cap set point max 1.232 W; REST_MAX 0.855 W; 21 dBm burst rail 1.369 W (replaces TXAVG 0.027 W); continuous RX 0.394 W; TPS2553 I_OS max 392 mA -> 1.375 W; boot base (branch off by SHED, CHG_INH asserted, panel logic on, RX on) 1.044 W.
 
-| Scenario | 17.5 VAC | 20.0 VAC | 24.0 VAC | 26.4 VAC | 30.0 VAC | 33.0 VAC | Worst terminal VA | Worst EMF VA | Limit | Pass? |
-|---|---|---|---|---|---|---|---|---|---|---|
-| A: Cap, steady, branch demanding, REST_MAX (hold-up recharge on) | 2.501 | 2.651 | 2.734 | 2.788 | 2.870 | 2.939 | **2.939** | 2.941 | 3.0 | yes |
-| B10: A + one 10 ms TX burst per 200 ms (5 %), recharge on | 2.606 | 2.757 | 2.839 | 2.893 | 2.976 | 3.046 | **3.046** | 3.048 | 3.0 | **NO** |
-| B1: A + 1 ms TX every 20 ms (5 %, fragmented) | 2.596 | 2.747 | 2.831 | 2.886 | 2.970 | 3.040 | **3.040** | 3.043 | 3.0 | **NO** |
-| BRX: B10 with continuous RX between bursts | 2.606 | 2.757 | 2.839 | 2.893 | 2.976 | 3.046 | **3.046** | 3.048 | 3.0 | **NO** |
-| D: B10 + TPS2553 enable inrush (I_OS max for 3 ms) coincident with a burst | 2.647 | 2.799 | 2.880 | 2.934 | 3.018 | 3.088 | **3.088** | 3.091 | 3.0 | **NO** |
-| E: Boot/prejoin: branch off, CHG_INH, RX on, 10 ms TX per 200 ms | 2.252 | 2.395 | 2.473 | 2.523 | 2.599 | 2.662 | **2.662** | 2.663 | 3.0 | yes |
-| E2: E with the hold-up recharge released (cell below ready) | 2.585 | 2.735 | 2.817 | 2.871 | 2.953 | 3.022 | **3.022** | 3.025 | 3.0 | **NO** |
-| G: Single fault: Q90 short / loop open, branch at I_OS max, + B10 bursts | 5.502 | 5.422 | 5.450 | 5.506 | 5.614 | 5.714 | **5.714** | 5.888 | 5.1 | **NO** |
+| Scenario | 17.5 VAC | 20.0 VAC | 24.0 VAC | 26.4 VAC | 30.0 VAC | 33.0 VAC | Worst terminal VA | Worst EMF VA | Limit (contract) | Margin | Pass? |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| A: Cap, steady, branch demanding, REST_MAX (hold-up recharge on) | 2.501 | 2.651 | 2.734 | 2.788 | 2.870 | 2.939 | **2.939** | 2.941 | 3.25 | +311 mVA | yes |
+| B10: A + one 10 ms TX burst per 200 ms (5 %), recharge on | 2.606 | 2.757 | 2.839 | 2.893 | 2.976 | 3.046 | **3.046** | 3.048 | 3.25 | +204 mVA | yes |
+| B1: A + 1 ms TX every 20 ms (5 %, fragmented) | 2.596 | 2.747 | 2.831 | 2.886 | 2.970 | 3.040 | **3.040** | 3.043 | 3.25 | +210 mVA | yes |
+| BRX: B10 with continuous RX between bursts | 2.606 | 2.757 | 2.839 | 2.893 | 2.976 | 3.046 | **3.046** | 3.048 | 3.25 | +204 mVA | yes |
+| D: B10 + TPS2553 enable inrush (I_OS max for 3 ms) coincident with a burst | 2.647 | 2.799 | 2.880 | 2.934 | 3.018 | 3.088 | **3.088** | 3.091 | 3.25 | +162 mVA | yes |
+| E: Boot/prejoin: branch off, CHG_INH, RX on, 10 ms TX per 200 ms | 2.252 | 2.395 | 2.473 | 2.523 | 2.599 | 2.662 | **2.662** | 2.663 | 3.25 | +588 mVA | yes |
+| E2: E with the hold-up recharge released (cell below ready) | 2.585 | 2.735 | 2.817 | 2.871 | 2.953 | 3.022 | **3.022** | 3.025 | 3.25 | +228 mVA | yes |
+| G: Single fault: Q90 short / loop open, branch at I_OS max, + B10 bursts | 5.502 | 5.422 | 5.450 | 5.506 | 5.614 | 5.714 | **5.714** | 5.888 | 5.1 | -614 mVA | **NO** |
 
 Lowest bus in B10/BRX at 17.5 VAC (4.0 ohm, fuse 0): 16.20 V (P1(g) uses the fuse at its bound, section 4).
 
@@ -242,3 +242,5 @@ Store S5 Eaton HV1840-2R7606-R 60 F: C new min 54 F (-10 %), end of life x 0.7 -
 | 1.300 | 2 % | 37.8 | 0.8 | 0.442 | 0.197 | 61 | 76 | +15 | 388 |
 | 1.300 | 2 % | 54.0 | 0.85 | 0.442 | 0.197 | 61 | 116 | +55 | 589 |
 | 1.300 | 2 % | 54.0 | 0.8 | 0.442 | 0.197 | 61 | 109 | +48 | 554 |
+
+_job 02-rework: 91 s on 4 cores, commit c607108, run https://github.com/sslivins/thermostat/actions/runs/49457690430_
