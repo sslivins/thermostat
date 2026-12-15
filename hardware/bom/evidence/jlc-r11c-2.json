@@ -1,0 +1,161 @@
+{
+ "fetched_utc": "2026-12-15T10:28:26Z",
+ "parts": {
+  "IRF5210STRLPBF": [
+   {
+    "lcsc": "C2622",
+    "library": "expand",
+    "manufacturer": "Infineon Technologies",
+    "p10": 0.8805,
+    "p100": 0.6783,
+    "stock": 37333,
+    "url": "https://www.lcsc.com/product-detail/mosfets_infineon-technologies-irf5210strlpbf_C2622.html"
+   },
+   {
+    "lcsc": "C23380867",
+    "library": "expand",
+    "manufacturer": "TECH PUBLIC",
+    "p10": 0.8805,
+    "p100": 0.6539,
+    "stock": 111,
+    "url": "https://www.lcsc.com/product-detail/mosfets_tech-public-irf5210strlpbf_C23380867.html"
+   }
+  ],
+  "SI7113ADN-T1-GE3": [
+   {
+    "lcsc": "C727382",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 26.7524,
+    "p100": 26.4996,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/mosfets_vishay-intertech-si7113adn-t1-ge3_C727382.html"
+   }
+  ],
+  "SI7461DP-T1-GE3": [
+   {
+    "lcsc": "C553968",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 3.3718,
+    "p100": 2.762,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/mosfets_vishay-intertech-si7461dp-t1-ge3_C553968.html"
+   }
+  ],
+  "SIR681DP-T1-RE3": [
+   {
+    "lcsc": "C2930964",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 1.8718,
+    "p100": 1.8115,
+    "stock": 0,
+    "url": null
+   }
+  ],
+  "SIS413DN-T1-GE3": [
+   {
+    "lcsc": "C145006",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 0.6669,
+    "p100": 0.5071,
+    "stock": 839,
+    "url": "https://www.lcsc.com/product-detail/mosfets_vishay-intertech-sis413dn-t1-ge3_C145006.html"
+   }
+  ],
+  "SQ4401EY-T1_GE3": [
+   {
+    "lcsc": "C5205499",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 1.3631,
+    "p100": 0.9522,
+    "stock": 2995,
+    "url": "https://www.lcsc.com/product-detail/mosfets_vishay-intertech-sq4401ey-t1-ge3_C5205499.html"
+   }
+  ],
+  "SQD50P10-33L-GE3": [],
+  "SQJ407EP-T1_GE3": [
+   {
+    "lcsc": "C727764",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 0.8968,
+    "p100": 0.6359,
+    "stock": 3113,
+    "url": "https://www.lcsc.com/product-detail/mosfets_vishay intertech_sqj407ep-t1_ge3_C727764.html"
+   }
+  ],
+  "SQJ469EP-T1_GE3": [
+   {
+    "lcsc": "C7083978",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 2.1522,
+    "p100": 1.6289,
+    "stock": 154,
+    "url": "https://www.lcsc.com/product-detail/mosfets_vishay-intertech-sqj469ep-t1-ge3_C7083978.html"
+   }
+  ],
+  "SQJ479EP-T1_GE3": [
+   {
+    "lcsc": "C141604",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 0.8365,
+    "p100": 0.631,
+    "stock": 6574,
+    "url": "https://www.lcsc.com/product-detail/mosfets_vishay-intertech-sqj479ep-t1-ge3_C141604.html"
+   }
+  ],
+  "SQM120P10_10M1LGE3": [
+   {
+    "lcsc": "C3281565",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 13.0892,
+    "p100": 11.2729,
+    "stock": 95,
+    "url": "https://www.lcsc.com/product-detail/mosfets_vishay-intertech-sqm120p10-10m1lge3_C3281565.html"
+   }
+  ],
+  "SQM40P10-40L_GE3": [
+   {
+    "lcsc": "C3291125",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 2.6952,
+    "p100": 2.1588,
+    "stock": 98,
+    "url": "https://www.lcsc.com/product-detail/mosfets_vishay-intertech-sqm40p10-40l-ge3_C3291125.html"
+   }
+  ],
+  "SQM90P10-19L_GE3": [],
+  "SUD50P10-43L-E3": [
+   {
+    "lcsc": "C913430",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 1.5229,
+    "p100": 1.3843,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/mosfets_vishay-intertech-sud50p10-43l-e3_C913430.html"
+   }
+  ],
+  "SUM110P10-09-E3": [],
+  "SUM90P10-19L-E3": [
+   {
+    "lcsc": "C468007",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 3.6685,
+    "p100": 2.8957,
+    "stock": 1909,
+    "url": "https://www.lcsc.com/product-detail/mosfets_vishay-intertech-sum90p10-19l-e3_C468007.html"
+   }
+  ]
+ },
+ "source": "jlcpcb parts library (LCSC prices, USD)"
+}

@@ -1,0 +1,238 @@
+{
+ "fetched_utc": "2026-12-15T10:25:22Z",
+ "parts": {
+  "BSP322PH6327XTSA1": [
+   {
+    "lcsc": "C9900243426",
+    "library": "expand",
+    "manufacturer": "JLCPCB Assembly",
+    "p10": 0.0397,
+    "p100": 0.0204,
+    "stock": 0,
+    "url": null
+   }
+  ],
+  "BZX84C12-7-F": [
+   {
+    "lcsc": "C85186",
+    "library": "expand",
+    "manufacturer": "Diodes Incorporated",
+    "p10": 0.2803,
+    "p100": 0.2221,
+    "stock": 233,
+    "url": "https://www.lcsc.com/product-detail/zener-diodes_diodes-incorporated-bzx84c12-7-f_C85186.html"
+   }
+  ],
+  "DMP10H400SE-13": [
+   {
+    "lcsc": "C156277",
+    "library": "expand",
+    "manufacturer": "Diodes Incorporated",
+    "p10": 0.4077,
+    "p100": 0.3017,
+    "stock": 8622,
+    "url": "https://www.lcsc.com/product-detail/mosfets_diodes-incorporated-dmp10h400se-13_C156277.html"
+   }
+  ],
+  "DMP10H400SK3-13": [
+   {
+    "lcsc": "C177034",
+    "library": "expand",
+    "manufacturer": "Diodes Incorporated",
+    "p10": 0.4191,
+    "p100": 0.3147,
+    "stock": 728,
+    "url": "https://www.lcsc.com/product-detail/mosfets_diodes-incorporated-dmp10h400sk3-13_C177034.html"
+   }
+  ],
+  "DMP10H4D2S-7": [
+   {
+    "lcsc": "C119037",
+    "library": "expand",
+    "manufacturer": "Diodes Incorporated",
+    "p10": 0.4973,
+    "p100": 0.3881,
+    "stock": 5573,
+    "url": "https://www.lcsc.com/product-detail/mosfets_diodes-incorporated-dmp10h4d2s-7_C119037.html"
+   }
+  ],
+  "FDD5614P": [
+   {
+    "lcsc": "C236892",
+    "library": "expand",
+    "manufacturer": "onsemi",
+    "p10": 0.6669,
+    "p100": 0.4778,
+    "stock": 4651,
+    "url": "https://www.lcsc.com/product-detail/mosfets_onsemi-fdd5614p_C236892.html"
+   },
+   {
+    "lcsc": "C3647112",
+    "library": "expand",
+    "manufacturer": "MSKSEMI",
+    "p10": 0.3495,
+    "p100": 0.2862,
+    "stock": 210,
+    "url": "https://www.lcsc.com/product-detail/mosfets_msksemi-fdd5614p_C3647112.html"
+   },
+   {
+    "lcsc": "C5310927",
+    "library": "expand",
+    "manufacturer": "TECH PUBLIC",
+    "p10": 0.3247,
+    "p100": 0.2612,
+    "stock": 4372,
+    "url": "https://www.lcsc.com/product-detail/mosfets_tech-public-fdd5614p_C5310927.html"
+   },
+   {
+    "lcsc": "C3291045",
+    "library": "expand",
+    "manufacturer": "onsemi",
+    "p10": 0.2935,
+    "p100": 0.2935,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/mosfets_onsemi-fdd5614p_C3291045.html"
+   }
+  ],
+  "IRF9540NSTRLPBF": [
+   {
+    "lcsc": "C33903",
+    "library": "expand",
+    "manufacturer": "Infineon Technologies",
+    "p10": 0.8267,
+    "p100": 0.618,
+    "stock": 33328,
+    "url": "https://www.lcsc.com/product-detail/mosfets_infineon-technologies-irf9540nstrlpbf_C33903.html"
+   },
+   {
+    "lcsc": "C23380868",
+    "library": "expand",
+    "manufacturer": "TECH PUBLIC",
+    "p10": 0.4924,
+    "p100": 0.3767,
+    "stock": 1465,
+    "url": "https://www.lcsc.com/product-detail/mosfets_tech-public-irf9540nstrlpbf_C23380868.html"
+   },
+   {
+    "lcsc": "C409763",
+    "library": "expand",
+    "manufacturer": "Infineon Technologies",
+    "p10": 0.6392,
+    "p100": 0.556,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/mosfets_infineon-technologies-irf9540nstrlpbf_C409763.html"
+   }
+  ],
+  "IRFR5410TRPBF": [
+   {
+    "lcsc": "C3018",
+    "library": "expand",
+    "manufacturer": "Infineon Technologies",
+    "p10": 0.4517,
+    "p100": 0.3457,
+    "stock": 2880,
+    "url": "https://www.lcsc.com/product-detail/mosfets_infineon-technologies-irfr5410trpbf_C3018.html"
+   }
+  ],
+  "IRFR9120NTRPBF": [
+   {
+    "lcsc": "C3019",
+    "library": "expand",
+    "manufacturer": "Infineon Technologies",
+    "p10": 0.2903,
+    "p100": 0.2255,
+    "stock": 6276,
+    "url": "https://www.lcsc.com/product-detail/mosfets_infineon-technologies-irfr9120ntrpbf_C3019.html"
+   }
+  ],
+  "MMBZ5242BLT1G": [
+   {
+    "lcsc": "C236184",
+    "library": "expand",
+    "manufacturer": "onsemi",
+    "p10": 0.0516,
+    "p100": 0.0411,
+    "stock": 6592,
+    "url": "https://www.lcsc.com/product-detail/zener-diodes_onsemi-mmbz5242blt1g_C236184.html"
+   }
+  ],
+  "SI2325DS-T1-GE3": [
+   {
+    "lcsc": "C60773",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 0.4044,
+    "p100": 0.2952,
+    "stock": 12008,
+    "url": "https://www.lcsc.com/product-detail/mosfets_vishay-intertech-si2325ds-t1-ge3_C60773.html"
+   }
+  ],
+  "SQ2361ES-T1_GE3": [
+   {
+    "lcsc": "C727403",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 1.0452,
+    "p100": 0.8886,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/mosfets_vishay-intertech-sq2361es-t1-ge3_C727403.html"
+   }
+  ],
+  "SQD40P10-40L_GE3": [
+   {
+    "lcsc": "C141570",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 1.2588,
+    "p100": 0.9327,
+    "stock": 1865,
+    "url": "https://www.lcsc.com/product-detail/mosfets_vishay-intertech-sqd40p10-40l-ge3_C141570.html"
+   }
+  ],
+  "SQD50P10-33L_GE3": [],
+  "SUD19P10-80-GE3": [],
+  "SUD50P10-43L-GE3": [
+   {
+    "lcsc": "C468005",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 4.6256,
+    "p100": 3.6294,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/mosfets_vishay-intertech-sud50p10-43l-ge3_C468005.html"
+   }
+  ],
+  "TPS3808G01DBVR": [
+   {
+    "lcsc": "C19653",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 1.4919,
+    "p100": 1.1658,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/supervisor-and-reset-ics_texas-instruments-tps3808g01dbvr_C19653.html"
+   }
+  ],
+  "ZXMP10A13FTA": [
+   {
+    "lcsc": "C50185",
+    "library": "expand",
+    "manufacturer": "Diodes Incorporated",
+    "p10": 0.4223,
+    "p100": 0.3278,
+    "stock": 10904,
+    "url": "https://www.lcsc.com/product-detail/mosfets_diodes-incorporated-zxmp10a13fta_C50185.html"
+   },
+   {
+    "lcsc": "C5122068",
+    "library": "expand",
+    "manufacturer": "TECH PUBLIC",
+    "p10": 0.1671,
+    "p100": 0.1342,
+    "stock": 11413,
+    "url": "https://www.lcsc.com/product-detail/mosfets_tech-public-zxmp10a13fta_C5122068.html"
+   }
+  ]
+ },
+ "source": "jlcpcb parts library (LCSC prices, USD)"
+}

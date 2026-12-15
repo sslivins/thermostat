@@ -54,3 +54,14 @@ BSS123 (Nexperia chosen), SN74LVC14A, SN74LVC1G11, TPS3808G01 (TI stock 0 at
 LCSC: sourcing risk), BZX84C12 (233, thin; alt MMBZ5242B), BZX84C4V7LT1G,
 BAT54, 74LVC2G14, SN74LVC74A (2,227), TPS389001 (91, thin). Reference prices
 only.
+
+**H-VA-FAULT rev 11c (2026-12-15 PST).** `jlc-r11c-1.json` … `jlc-r11c-5.json`
+(MPN lists `jlc-r11c-N.mpns.txt`), fetched 2026-12-15 10:25 / 10:28 / 10:30 /
+10:38 / 10:52 UTC = 02:25 / 02:28 / 02:30 / 02:38 / 02:52 PST with
+`tools/jlc_fetch.py` on builder.mi. (1) −100 V P-FET survey for Q158 / Q162
+(DMP10H400SE-13 chosen) plus MMBZ5242BLT1G and TPS3808G01 (stock 0: sourcing
+risk); (2) −100 V bypass P-FET survey for Q150a/b (SUM90P10-19L-E3 chosen);
+(3) trip-chain references and shunts (REF3425IDBVR chosen; WSLP1206R0200DEA
+stock 0); (4) final check of the chosen parts; (5) R97 / R98 0.1 % E192
+divider values (RT0603BRD0714K9L / RT0603BRD0712K1L chosen). Reference prices
+only.

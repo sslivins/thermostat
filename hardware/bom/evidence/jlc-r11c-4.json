@@ -1,0 +1,83 @@
+{
+ "fetched_utc": "2026-12-15T10:38:24Z",
+ "parts": {
+  "DMP10H400SE-13": [
+   {
+    "lcsc": "C156277",
+    "library": "expand",
+    "manufacturer": "Diodes Incorporated",
+    "p10": 0.4077,
+    "p100": 0.3017,
+    "stock": 8622,
+    "url": "https://www.lcsc.com/product-detail/mosfets_diodes-incorporated-dmp10h400se-13_C156277.html"
+   }
+  ],
+  "MMBZ5242BLT1G": [
+   {
+    "lcsc": "C236184",
+    "library": "expand",
+    "manufacturer": "onsemi",
+    "p10": 0.0516,
+    "p100": 0.0411,
+    "stock": 6592,
+    "url": "https://www.lcsc.com/product-detail/zener-diodes_onsemi-mmbz5242blt1g_C236184.html"
+   }
+  ],
+  "PCSR2512BR020M6": [
+   {
+    "lcsc": "C19690158",
+    "library": "expand",
+    "manufacturer": "RESI",
+    "p10": 2.0707,
+    "p100": 1.8376,
+    "stock": 3328,
+    "url": "https://www.lcsc.com/product-detail/current-sense-resistors-shunt-resistors_resi-pcsr2512br020m6_C19690158.html"
+   }
+  ],
+  "REF3425IDBVR": [
+   {
+    "lcsc": "C187836",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.8316,
+    "p100": 0.6343,
+    "stock": 20057,
+    "url": "https://www.lcsc.com/product-detail/voltage-reference_texas-instruments-ref3425idbvr_C187836.html"
+   }
+  ],
+  "SUM90P10-19L-E3": [
+   {
+    "lcsc": "C468007",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 3.6685,
+    "p100": 2.8957,
+    "stock": 1909,
+    "url": "https://www.lcsc.com/product-detail/mosfets_vishay-intertech-sum90p10-19l-e3_C468007.html"
+   }
+  ],
+  "TPS3808G01DBVR": [
+   {
+    "lcsc": "C19653",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 1.4919,
+    "p100": 1.1658,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/supervisor-and-reset-ics_texas-instruments-tps3808g01dbvr_C19653.html"
+   }
+  ],
+  "WSLP1206R0200DEA": [
+   {
+    "lcsc": "C4123527",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 3.5234,
+    "p100": 2.824,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_vishay-intertech-wslp1206r0200dea_C4123527.html"
+   }
+  ]
+ },
+ "source": "jlcpcb parts library (LCSC prices, USD)"
+}

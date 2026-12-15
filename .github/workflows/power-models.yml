@@ -1,7 +1,8 @@
 name: power-models
 
 # H-VA-FAULT plan model runs. Calculations, not measurements.
-# rev 11b (default, push): hardware/power/va_rev11b.py (imports va_rev11a / va_rev11 / va_rev10 / vadp) + rework.py. Pinned numpy 2.1.3 / numba 0.61.0.
+# rev 11c (default, push): hardware/power/va_rev11c.py (imports va_rev11b / va_rev11a / va_rev11 / va_rev10 / vadp) + rework.py.
+# rev 11b (kept for reproducibility of va_rev11b.out.md): workflow_dispatch with which = rev11b. Pinned numpy 2.1.3 / numba 0.61.0.
 # rev 11a (kept for reproducibility of va_rev11a.out.md): workflow_dispatch with which = rev11a.
 # rev 11 (kept for reproducibility of va_rev11.out.md): workflow_dispatch with which = rev11.
 # rev 10 (kept for reproducibility of va_rev10.out.md): workflow_dispatch with which = rev10.
@@ -10,11 +11,12 @@ on:
   workflow_dispatch:
     inputs:
       which:
-        description: "model to run (rev11b | rev11a | rev11 | rev10 | rev9)"
-        default: rev11b
+        description: "model to run (rev11c | rev11b | rev11a | rev11 | rev10 | rev9)"
+        default: rev11c
   push:
     branches: [hw/cr3-radar]
     paths:
+      - hardware/power/va_rev11c.py
       - hardware/power/va_rev11b.py
       - hardware/power/va_rev11a.py
       - hardware/power/va_rev11.py
@@ -27,8 +29,62 @@ permissions:
   contents: read
 
 jobs:
+  rev11c:
+    if: github.event_name == 'push' || inputs.which == 'rev11c'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: "01-calc", py: "va_rev11c.py", r11c: "H S3 SD R F RA G2 D2 W V Z N E C", d: "-", tau: "2", bph: "0" }
+          - { id: "02-rework", py: "rework.py", r11c: "-", d: "-", tau: "2", bph: "0" }
+          - { id: "03-BL-tmin-a", py: "va_rev11c.py", r11c: "BL", d: "-", tau: "0", bph: "0,1,2,3" }
+          - { id: "04-BL-tmin-b", py: "va_rev11c.py", r11c: "BL", d: "-", tau: "0", bph: "4,5,6,7" }
+          - { id: "05-BL-tmax-a", py: "va_rev11c.py", r11c: "BL", d: "-", tau: "2", bph: "0,1,2,3" }
+          - { id: "06-BL-tmax-b", py: "va_rev11c.py", r11c: "BL", d: "-", tau: "2", bph: "4,5,6,7" }
+          - { id: "07-D-ref", py: "va_rev11c.py", r11c: "D", d: "poqak", tau: "2", bph: "0" }
+          - { id: "08-D-por", py: "va_rev11c.py", r11c: "D", d: "hlmgnij", tau: "2", bph: "0" }
+          - { id: "09-D-on-a", py: "va_rev11c.py", r11c: "D", d: "ABCDE", tau: "2", bph: "0" }
+          - { id: "10-D-on-b", py: "va_rev11c.py", r11c: "D", d: "FGIMz", tau: "2", bph: "0" }
+          - { id: "11-D-off-a", py: "va_rev11c.py", r11c: "D", d: "JKLNO", tau: "2", bph: "0" }
+          - { id: "12-D-off-b", py: "va_rev11c.py", r11c: "D", d: "PQRS", tau: "2", bph: "0" }
+          - { id: "13-BLX-tmax-a", py: "va_rev11c.py", r11c: "BLX", d: "-", tau: "2", bph: "0,1,2,3" }
+          - { id: "14-BLX-tmax-b", py: "va_rev11c.py", r11c: "BLX", d: "-", tau: "2", bph: "4,5,6,7" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12.8"
+      - name: deps
+        run: python -m pip install numpy==2.1.3 numba==0.61.0
+      - name: run
+        working-directory: hardware/power
+        env:
+          R11C: ${{ matrix.r11c }}
+          R10D: ${{ matrix.d }}
+          R10TAUIDX: ${{ matrix.tau }}
+          R10B: "phase"
+          R10BPH: ${{ matrix.bph }}
+          R10BPB: "0,0.04,0.07,0.075,0.08,0.085,0.09,0.095,0.10,0.14,0.19"
+          R10PHDIV: "8"
+        run: |
+          nproc
+          python --version
+          start=$(date +%s)
+          python ${{ matrix.py }} > "r11c-${{ matrix.id }}.md"
+          echo "" >> "r11c-${{ matrix.id }}.md"
+          echo "_job ${{ matrix.id }}: $(( $(date +%s) - start )) s on $(nproc) cores, commit ${GITHUB_SHA::7}, run ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}_" >> "r11c-${{ matrix.id }}.md"
+          tail -40 "r11c-${{ matrix.id }}.md"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r11c-${{ matrix.id }}
+          path: hardware/power/r11c-${{ matrix.id }}.md
+
+
   rev11b:
-    if: github.event_name == 'push' || inputs.which == 'rev11b'
+    if: github.event_name == 'workflow_dispatch' && inputs.which == 'rev11b'
     runs-on: ubuntu-24.04
     timeout-minutes: 340
     strategy:

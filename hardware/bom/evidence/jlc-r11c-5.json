@@ -1,0 +1,50 @@
+{
+ "fetched_utc": "2026-12-15T10:52:37Z",
+ "parts": {
+  "RT0603BRD0712K1L": [
+   {
+    "lcsc": "C705723",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0307,
+    "p100": 0.0307,
+    "stock": 10949,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rt0603brd0712k1l_C705723.html"
+   }
+  ],
+  "RT0603BRD0713KL": [
+   {
+    "lcsc": "C861121",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0302,
+    "p100": 0.0302,
+    "stock": 26664,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rt0603brd0713kl_C861121.html"
+   }
+  ],
+  "RT0603BRD0714K9L": [
+   {
+    "lcsc": "C861133",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0291,
+    "p100": 0.0291,
+    "stock": 3384,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rt0603brd0714k9l_C861133.html"
+   }
+  ],
+  "RT0603BRD0716KL": [
+   {
+    "lcsc": "C326732",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0328,
+    "p100": 0.0328,
+    "stock": 15030,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rt0603brd0716kl_C326732.html"
+   }
+  ]
+ },
+ "source": "jlcpcb parts library (LCSC prices, USD)"
+}

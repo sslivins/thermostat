@@ -1,0 +1,163 @@
+{
+ "fetched_utc": "2026-12-15T10:30:53Z",
+ "parts": {
+  "CSNL1206FT40L0": [
+   {
+    "lcsc": "C2567575",
+    "library": "expand",
+    "manufacturer": "SEI(Stackpole Elec)",
+    "p10": 0.2138,
+    "p100": 0.2138,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/current-sense-resistors-shunt-resistors_sei-stackpole-elec-csnl1206ft40l0_C2567575.html"
+   }
+  ],
+  "ERA-3AEB1153V": [
+   {
+    "lcsc": "C2074663",
+    "library": "expand",
+    "manufacturer": "PANASONIC",
+    "p10": 0.0421,
+    "p100": 0.0421,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_panasonic-era-3aeb1153v_C2074663.html"
+   }
+  ],
+  "ERA-3ARW1153V": [],
+  "INA190A3IDCKR": [
+   {
+    "lcsc": "C2058578",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 1.4463,
+    "p100": 1.1805,
+    "stock": 9876,
+    "url": "https://www.lcsc.com/product-detail/current-sense-amplifiers_texas-instruments-ina190a3idckr_C2058578.html"
+   }
+  ],
+  "INA190A4IDCKR": [
+   {
+    "lcsc": "C2060471",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 1.5441,
+    "p100": 1.2979,
+    "stock": 640,
+    "url": "https://www.lcsc.com/product-detail/current-sense-amplifiers_texas-instruments-ina190a4idckr_C2060471.html"
+   }
+  ],
+  "INA190A4IDDFR": [
+   {
+    "lcsc": "C1852066",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 2.8647,
+    "p100": 2.2713,
+    "stock": 78,
+    "url": "https://www.lcsc.com/product-detail/current-sense-amplifiers_texas-instruments-ina190a4iddfr_C1852066.html"
+   }
+  ],
+  "PFC-W0603LF-03-1152-B": [],
+  "REF3125AIDBZR": [
+   {
+    "lcsc": "C33297",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.8691,
+    "p100": 0.6441,
+    "stock": 28123,
+    "url": "https://www.lcsc.com/product-detail/voltage-reference_texas-instruments-ref3125aidbzr_C33297.html"
+   }
+  ],
+  "REF3425IDBVR": [
+   {
+    "lcsc": "C187836",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.8316,
+    "p100": 0.6343,
+    "stock": 20092,
+    "url": "https://www.lcsc.com/product-detail/voltage-reference_texas-instruments-ref3425idbvr_C187836.html"
+   }
+  ],
+  "REF3425IDBVT": [],
+  "RG1608P-1153-B-T5": [
+   {
+    "lcsc": "C2132453",
+    "library": "expand",
+    "manufacturer": "SUSUMU",
+    "p10": 0.0545,
+    "p100": 0.0545,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_susumu-rg1608p-1153-b-t5_C2132453.html"
+   }
+  ],
+  "RT0603BRD07115KL": [
+   {
+    "lcsc": "C861084",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0287,
+    "p100": 0.0287,
+    "stock": 172,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rt0603brd07115kl_C861084.html"
+   }
+  ],
+  "TLV1821DBVR": [
+   {
+    "lcsc": "C7068849",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.9751,
+    "p100": 0.8006,
+    "stock": 993,
+    "url": "https://www.lcsc.com/product-detail/comparators_texas-instruments-tlv1821dbvr_C7068849.html"
+   }
+  ],
+  "WSL1206R0400DEA": [
+   {
+    "lcsc": "C4099597",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 0.8039,
+    "p100": 0.8039,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_vishay-intertech-wsl1206r0400dea_C4099597.html"
+   }
+  ],
+  "WSLP1206R0200DEA": [
+   {
+    "lcsc": "C4123527",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 3.5234,
+    "p100": 2.824,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_vishay-intertech-wslp1206r0200dea_C4123527.html"
+   }
+  ],
+  "WSLP1206R0400DEA": [
+   {
+    "lcsc": "C1518126",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 2.6365,
+    "p100": 2.0397,
+    "stock": 12,
+    "url": "https://www.lcsc.com/product-detail/current-sense-resistors-shunt-resistors_vishay-intertech-wslp1206r0400dea_C1518126.html"
+   }
+  ],
+  "WSLP1206R0400FEA": [
+   {
+    "lcsc": "C511480",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 0.662,
+    "p100": 0.5136,
+    "stock": 125,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_vishay-intertech-wslp1206r0400fea_C511480.html"
+   }
+  ]
+ },
+ "source": "jlcpcb parts library (LCSC prices, USD)"
+}
