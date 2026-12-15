@@ -30,6 +30,7 @@ SECT = set(os.environ.get("R10", "T W B F D G E S C").split())
 PHDIV = int(os.environ.get("R10PHDIV", "8"))      # B phase sweep: phi_AC = k pi / PHDIV
 FPHDIV = int(os.environ.get("R10FPHDIV", "8"))    # F phase sweep: phi_AC = k pi / FPHDIV
 FOS = os.environ.get("R10FO", "")                   # F b2 window offsets (ms, comma list); empty = default set
+FEN = float(os.environ.get("R10FEN", "0.1"))       # F b2 earliest enable after the source return (s)
 K = {}
 
 # ================================================================ T. trip window (T2, rev 10 parts)
@@ -420,7 +421,7 @@ def sec_F(ith, tau):
                               (0.0, 0.005, 0.01, 0.02, 0.05, 0.1) if cm == 1.2 else (0.0, 0.01)):
                         son = int(round((0.1 - o) * 60 * N))
                         r, _ = dp_va(33.0, 0.5, cm, 0.95, ith, tau, pb, pa, vlo=0.0, src_on_k=son,
-                                     en_k0=son + int(round(0.1 * 60 * N)), modes0=("PRE", "OFF"))
+                                     en_k0=son + int(round(FEN * 60 * N)), modes0=("PRE", "OFF"))
                         res.append(("b2", cm, pa, pb, o, r["va_emf"]))
                         print(f"| b2 | ×{cm} | {pa / math.pi:.3f}π | {pb * 1e3:.0f} | {o * 1e3:g} | {r['va_emf']:.3f} |")
                         sys.stdout.flush()
