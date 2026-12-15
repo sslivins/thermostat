@@ -1,4 +1,13 @@
-"""Energy-store upsizing study, round 6 (issue #9). Calculated, not measured.
+"""Energy-store upsizing study, round 6b (issue #9). Calculated, not measured.
+
+Round 6b (lead rulings #9 7717583714; Stefan: C wire or adapter assumed, LIC kept, fixed R_ISET reviewed before
+production):
+  - L-F/L-D: backup short trip BST2 fitted (TI TLV3012B comparator + integrated reference, cell-powered via D_B/C_B,
+    senses R3, drives Q_K DMN2041L on FET1's gate through R_DO 2.2 k; hiccup with ~35-190 ms off-time). Every
+    pack-region short that passes R3 is interrupted within tens of microseconds at every corner.
+  - L-E: BT1 charges first after a double-empty start; target (c) is counted from BT1 READY.
+  - L-G: target (a) relaxed to <= 12 min; FW-4 dark RX duty chosen as the highest passing value on the grid.
+  - Li-ion pouch carry-over dropped (LIC kept).
 
 Round 6 (review #9 7716581305 F1-F8, lead rulings #9 7716590124: fix F1-F4 by design with standard parts that carry over
 to a Li-ion pouch):
@@ -68,6 +77,8 @@ LED_300_W = B.led_w(B.LED_FLOOR)     # 78 mA, the store backlight cap (UX: min(u
 LED_400_W = led_w_cd(400)            # UX: state the EOL runtime at 400 cd/m2
 LED_DEG_W = led_w_cd(40)             # UX ruled degraded ceiling 40 cd/m2 (~10.4 mA)
 T_REQ, T_SHOULD, T_CUT = 900.0, 600.0, 2700.0
+FW4 = {}
+T_A = 720.0                                 # target (a): session end -> V5, round 6b L-G (was 600 s)
 
 
 def radio(rx_frac=1.0):
@@ -218,8 +229,43 @@ def i_band(v):
     return v[0]/R3[2], v[2]/R3[0]
 
 
-# --------------------------------------------------------------- BST retired (round 6): the discharge port bounds every
-# downstream fault current so the IC's own VINI/VSHORT detection keeps its supply; footprints for TLV7031/D_B/C_B/Q_K DNP.
+# --------------------------------------------------------------- BST2 (round 6b, L-F/L-D): backup short trip, fitted.
+# TI TLV3012B (SBOS300C, Apr 2023): push-pull comparator with integrated 1.242 V reference, 1.65-5.5 V supply.
+#   REF 1.223/1.242/1.260 V over temperature [S 6.8/6.9 B table, 1 % initial + 100 ppm/C]; VOS <= 9 mV over -40..125 C
+#   [S]; hysteresis 2-8 mV [S, total; rising trip = threshold + VOS + hys/2]; tPD-LH <= 4 us at VOD 100 mV, CL 10 pF [S
+#   6.10]; no maximum at low overdrive -> 20 us used [E; TI question TI-5]; IQ 3.1 uA (25 C) / 3.6 uA (-40..125 C) [S 6.9];
+#   output rise 10 ns, VOL/VOH curves to ~10 mA [S fig 7-4/7-5].
+# Supply V+ = V_B (C_B 10 uF from cell+ through D_B RB751S40), V- = VSS (cell-): powered by the cell itself, independent of
+# the IC's VDD filter and of the PACK+ node that a pack-region short collapses. IN+ = R3 FET-side Kelvin (VINI) through
+# R_in 1 k / C_f 1 nF (tau 1 us); IN- = REF / (R_T 1.37 M + R_B 100 k, 1 %). OUT -> D_S RB751 -> C_S 4.7 nF || R_S 22 M
+# -> Q_K DMN2041L-7 gate (VGS(th) 0.5-1.2 V [S DMN2041L]); Q_K drain on FET1's gate, source on VSS. R_DO 2.2 k between
+# the IC's DO pin and FET1's gate lets Q_K override DO (hiccup: off-time set by C_S/R_S, no latch).
+BST2 = dict(ref=(1.223, 1.242, 1.260), vos=0.009, hys=(0.002, 0.008), tpd_s=4e-6, tpd_e=20e-6, iq25=3.1e-6, iqt=3.6e-6,
+            vs_min=1.65, rt=1.37e6, rb=100e3, rtol=0.01, r_in=1e3, c_f=1e-9, c_s=4.7e-9, r_s=22e6, qk_vth=(0.5, 1.2),
+            qk_ciss=0.6e-9, i_out=5e-3, t_gate=1e-6, vf_db=(0.25, 0.37), r_do=2.2e3, c_b=10e-6)
+
+
+def bst2_trip():
+    """(min, nom, max) rising trip voltage on R3 (VINI - VSS), V [C]."""
+    b = BST2
+    lo = b["ref"][0]*b["rb"]*(1 - b["rtol"])/(b["rt"]*(1 + b["rtol"]) + b["rb"]*(1 - b["rtol"]))
+    hi = b["ref"][2]*b["rb"]*(1 + b["rtol"])/(b["rt"]*(1 - b["rtol"]) + b["rb"]*(1 + b["rtol"]))
+    nom = b["ref"][1]*b["rb"]/(b["rt"] + b["rb"])
+    return lo - b["vos"], nom, hi + b["vos"] + b["hys"][1]/2
+
+
+def bst2_resp(v_r3):
+    """Short-to-FET1-off time for a step to v_r3 on R3, worst trip: input RC + tPD [E] + C_S/Q_K gate charge + FET1 gate."""
+    b = BST2
+    vt = bst2_trip()[2]
+    if v_r3 <= vt:
+        return INF
+    t_rc = b["r_in"]*b["c_f"]*math.log(v_r3/(v_r3 - vt))
+    t_cs = (b["c_s"] + b["qk_ciss"])*b["qk_vth"][1]/b["i_out"]
+    return t_rc + b["tpd_e"] + t_cs + b["t_gate"]
+
+
+BST2_LEAK = BST2["iq25"] + BST2["ref"][1]/(BST2["rt"] + BST2["rb"])   # cell-side, unpowered storage <= 25 C [S/C]
 VM_RES_LOAD = 3.4e-6          # residual pack load with the port off: sense dividers (2 x 1.7 uA) [E design] + port ISD (below)
 
 R_PATH_CHG = R3[2] + r_fet(3.0) + R_FUSE[2] + R_TRACE_DIS    # charge path [C/E]
@@ -495,7 +541,7 @@ def fw_est(v):
 
 
 def charge_seq(c, r, v0, t_amb, d_cap, bt1_empty=False, t_end=None, tmax=4*3600, dt=1.0, p_set=1.232, life=None,
-               cold_can=COLD_CAN_B):
+               cold_can=COLD_CAN_B, d_pre=None):
     """Dark charging from OCV v0 (round 6). NTC window blocks below its worst rising edge (cell = t_amb). Store priority:
     BT1 charging (READY charge or top-off) is held off until V5 is declared, whether or not BT1 is empty; after V5 the
     BT1 charge bound HOLD_W comes off the line budget. Dark RX duty <= d_cap until 'full' is declared. Below VDL max the
@@ -514,7 +560,7 @@ def charge_seq(c, r, v0, t_amb, d_cap, bt1_empty=False, t_end=None, tmax=4*3600,
         if t_end is not None and t >= t_end:
             break
         hold = t5 is not None
-        rest = rest_dark(1.0 if t15 is not None else d_cap)
+        rest = rest_dark(1.0 if t15 is not None else (d_pre if (d_pre is not None and t5 is None) else d_cap))
         xv = VF_BODY if v < IC["vdl"][2] else 0.0
         i = min(i_chg_guar(p_set, rest, hold), max(0.0, (vreg - v)/(r + R_PATH_CHG)),
                 max(0.0, (V_PRE_LO - v - xv)/(B.RON_CHG + r + R_PATH_CHG)))*DUTY_CHG
@@ -533,7 +579,10 @@ def charge_seq(c, r, v0, t_amb, d_cap, bt1_empty=False, t_end=None, tmax=4*3600,
             break
         v += i*dt/c
         t += dt
-    t_bt1 = (t5 + T_BT1_READY) if (bt1_empty and t5 is not None) else (0.0 if not bt1_empty else INF)
+    # round 6b (L-E): BT1 first. With BT1 empty, the store is held (charger /CE high) until BT1 READY (<= T_BT1_READY at
+    # the full line budget), then runs exactly this sequence; t5/t15 are counted from BT1 READY, t_bt1 is BT1 READY from
+    # the start. BT1 top-off above READY is held until the store's V5 (store priority after READY).
+    t_bt1 = T_BT1_READY if bt1_empty else 0.0
     return dict(t5=INF if t5 is None else t5, t15=INF if t15 is None else t15, t_bt1=t_bt1, v_end=v,
                 v15=v15 if t15 is not None else None, blocked=False)
 
@@ -548,8 +597,8 @@ P_VBR_ITEMS = [
     ("BLOCK pull-up 1 M to V_BR (pulled low by Q_INV when in window)", 3.3**2/1e6, "E design"),
     ("BQ25173 /CE pull-up 100 k to V_BR (GPIO low = charge enabled)", 3.3**2/100e3, "E design"),
 ]
-LEAK_ON = IC["i_ope"] + 0.8e-6 + PORT["isd25"] + 0.6e-6 + 2*1.7e-6   # IC + BQ25173 IQ_OUT max + port ISD max 25 C + TPS63802 ISD [S] + 2 sense dividers [E]
-LEAK_OD = IC["i_od"] + 1.7e-6                          # after a UV trip (DO off): IC + the cell- sense divider (the only return) [S/E]
+LEAK_ON = IC["i_ope"] + 0.8e-6 + PORT["isd25"] + 0.6e-6 + 2*1.7e-6 + BST2_LEAK   # IC + BQ25173 IQ_OUT max + port ISD max 25 C + TPS63802 ISD [S] + 2 sense dividers [E] + BST2 IQ + REF divider
+LEAK_OD = IC["i_od"] + 1.7e-6 + BST2_LEAK              # after a UV trip (DO off): IC + the cell- sense divider + BST2 (across the cell) [S/E]
 
 
 def prices():
@@ -747,16 +796,17 @@ def main():
         pr(f"| {ta} | {a0[0]:.3f} / {a0[1]:.3f} | {a1[0]:.3f} / {a1[1]:.3f} | {a2[0]:.3f} / {a2[1]:.3f} |")
     pr("")
     pr("### 5c. Recharge sequences (F6)\n")
-    pr(f"Targets: (a) end of a 15 min session → V5 ≤ 10 min; (b) → 'full' (settled) ≤ 60 min; (c) **cut-off → V5 ≤ 45 min, also with BT1 "
-       "empty** (ruling). **Store priority:** BT1 charging (READY charge and top-off) is held off until V5 is declared, so the store's "
-       f"sequence is the same whether BT1 is full or empty; BT1 then reaches READY ≤ {T_BT1_READY/60:.1f} min after V5 (15 F × 2.420 V / "
-       f"{BT1_I*1e3:.0f} mA). Cut-off start points: firmware V_END (OCV ≥ 2.500 V) and the IC UV trip (OCV = VDL min "
+    pr(f"Targets (round 6b, L-E/L-G): (a) end of a 15 min session → V5 **≤ 12 min**; (b) → 'full' (settled) ≤ 60 min; (c) firmware "
+       f"cut-off → V5 ≤ 45 min, **counted from BT1 READY** when BT1 is also empty. **BT1 first (L-E):** after a double-empty start the "
+       f"store charger is held (/CE high) and BT1 reaches READY in ≤ {T_BT1_READY/60:.1f} min (15 F × 2.420 V / {BT1_I*1e3:.0f} mA), so "
+       "heating/cooling control is ready first; then the store runs the same sequence as with BT1 full (BT1 top-off above READY waits "
+       f"for the store's V5). Cut-off start points: firmware V_END (OCV ≥ 2.500 V) and the IC UV trip (OCV = VDL min "
        f"{IC['vdl'][0]:.3f} V, body-diode charge). Scored at cell = room and room + 2 K, EOL and new-max; window B.\n")
-    pr("| Room °C | Cell °C | Life | D (dark RX until full) | session-end OCV | (a) min | (b) min | (c) cut-off → V5 (BT1 full or empty) | BT1 READY after cut-off (BT1 empty) | IC trip → V5 (fault path, info) | pass |")
-    pr("|---|---|---|---|---|---|---|---|---|---|---|")
+    pr("| Room °C | Cell °C | Life | D (dark RX until full) | session-end OCV | (a) min | (b) min | (c) cut-off → V5 (from BT1 READY if BT1 empty) | BT1 READY (double-empty start) | double-empty start → store V5 (info) | IC trip → V5 (fault path, info) | pass |")
+    pr("|---|---|---|---|---|---|---|---|---|---|---|---|")
     vstop = vres/(1 - ADC_TOL)
     d_ok = {}
-    for d in (0.0, 0.05, 0.1, 0.2):
+    for d in (0.0, 0.05, 0.075, 0.1, 0.2):
         allp = True
         for room in (25, 15):
             for ta in (room, room + RISE_MIN):
@@ -768,18 +818,48 @@ def main():
                     sc = charge_seq(c, r, V_WORK, ta, d, life=life)
                     s4 = charge_seq(c, r, V_WORK, ta, d, bt1_empty=True, life=life)
                     sh = charge_seq(c, r, IC["vdl"][0], ta, d, life=life)
-                    ok = sa["t5"] <= 600 and sa["t15"] <= 3600 and sc["t5"] <= T_CUT and s4["t5"] <= T_CUT
+                    ok = sa["t5"] <= T_A and sa["t15"] <= 3600 and sc["t5"] <= T_CUT and s4["t5"] <= T_CUT
                     allp &= ok
-                    pr(f"| {room} | {ta} | {life} | {d:.0%} | {v_end:.3f} | {fm(sa['t5'])} | {fm(sa['t15'])} | {fm(max(sc['t5'], s4['t5']))} | "
-                       f"{fm(s4['t_bt1'])} | {fm(sh['t5'])} | {'✓' if ok else '✗'} |")
+                    pr(f"| {room} | {ta} | {life} | {d:.1%} | {v_end:.3f} | {fm(sa['t5'])} | {fm(sa['t15'])} | {fm(max(sc['t5'], s4['t5']))} | "
+                       f"{fm(s4['t_bt1'])} | {fm(s4['t_bt1'] + s4['t5'])} | {fm(sh['t5'])} | {'✓' if ok else '✗'} |")
         d_ok[d] = allp
     good = [d for d, v in d_ok.items() if v]
     dmax = max(good) if good else None
     pr(f"\n**Bounded-RX rule:** all targets pass at 15 and 25 °C rooms, with and without rise, EOL and new-max, BT1 full or empty, for "
-       f"dark RX duty up to **D = {dmax:.0%}** until 'full' is declared.\n" if dmax is not None else "\n**No RX duty on the grid passes every target.**\n")
-    pr(f"**BT1 delay (flag for the lead):** after a double-empty start BT1 stays NOT_READY for V5 time + ≤ {T_BT1_READY/60:.1f} min instead "
-       f"of ≤ {T_BT1_READY/60:.1f} min; the store reaches V5 first. Under FW-5 a wake in that window runs "
-       "line-only (dimmed, 'Saving power') until BT1 is READY.\n")
+       f"dark RX duty up to **D = {dmax:.1%}** until 'full' is declared (zero margin at the top value).\n" if dmax is not None else "\n**No RX duty on the grid passes every target.**\n")
+    pr("**FW-4 choice:** " + ("10 % passes every target; FW-4 stays at 10 %.\n" if d_ok.get(0.1) else
+       f"uniform 10 % fails at least one target (see ✗ rows); the highest passing uniform value is {dmax:.1%}, with zero margin "
+       "(not accepted, L-G). **Superseded by the split FW-4 below.**\n" if dmax is not None else "no grid value passes.\n"))
+    pr(f"**Double-empty start (L-E):** HVAC control ready (BT1 READY) ≤ {T_BT1_READY/60:.1f} min; the store (and the awake screen beyond "
+       "line-only dimmed mode) is unavailable until BT1 READY + the (c) time. A wake in that window runs line-only (dimmed, 'Saving power').\n")
+    # ---- round 6b: margin rule and the split FW-4 (no extra dark RX below V5)
+    pr(f"**Margin (L-G: zero margin not accepted):** declarations happen only at the 60 s rest cadence, so a target is met with margin "
+       f"only if it passes with ≥ one rest interval to spare: (a) ≤ {T_A/60 - 1:.0f} min, (b) ≤ 59 min, (c) ≤ {T_CUT/60 - 1:.0f} min. On the "
+       "uniform grid above the (c) worst case (15 °C, new-max) is 44 / 45 / 45 / 46 min at D = 0 / 5 / 7.5 / 10 %: only D = 0 % keeps "
+       "margin. **Fix by design (firmware FW-4 split): no extra dark RX below V5 (D_pre = 0, contract dark radio only), D after V5 until "
+       "'full'.** The below-V5 phase is where every charge minute counts for (a) and (c); after V5 only (b) is affected.\n")
+    pr("| Room °C | Cell °C | Life | D after V5 | (a) min | (b) min | (c) min (from BT1 READY if BT1 empty) | margins (a)/(b)/(c) s | pass with ≥ 60 s |")
+    pr("|---|---|---|---|---|---|---|---|---|")
+    d_split = {}
+    for d in (0.1, 0.2):
+        allp = True
+        for room in (25, 15):
+            for ta in (room, room + RISE_MIN):
+                for life in ("eol", "new-max"):
+                    c, r = cell(H, ta, life)
+                    pe = p_cell(LED_300_W, ACT, 1.232)
+                    v_end = discharge(c, r, fmin - RELAX - settle_gap(c, r), vstop, pe, tmax=T_REQ)[1]
+                    sa = charge_seq(c, r, v_end, ta, d, life=life, d_pre=0.0)
+                    sc = charge_seq(c, r, V_WORK, ta, d, life=life, d_pre=0.0)
+                    ma, mb, mc = T_A - sa["t5"], 3600 - sa["t15"], T_CUT - sc["t5"]
+                    ok = min(ma, mb, mc) >= 60
+                    allp &= ok
+                    pr(f"| {room} | {ta} | {life} | {d:.0%} | {fm(sa['t5'])} | {fm(sa['t15'])} | {fm(sc['t5'])} | {ma:.0f} / {mb:.0f} / {mc:.0f} | {'✓' if ok else '✗'} |")
+        d_split[d] = allp
+    FW4["split_ok"] = d_split
+    pr("\n**FW-4 (round 6b):** " + ("**D_pre = 0 % below V5, D = 10 % from V5 to 'full'**: every target passes with ≥ 60 s margin at "
+       "15/25 °C rooms, ± rise, EOL and new-max, BT1 full or empty (BT1 first)." if d_split[0.1] else
+       "the split at 10 % does not keep ≥ 60 s margin; see table.") + "\n")
     pr("**Option B at 5 °C (ruling question):**\n")
     pr("| Room °C | Rise K | Cell °C | Window B charging | cut-off → V5 min | Window A charging |\n|---|---|---|---|---|---|")
     for room, rise in ((5, 0.0), (5, RISE_MIN), (5, RISE_NOM), (0, RISE_MIN), (0, RISE_NOM)):
@@ -803,8 +883,8 @@ def main():
     v_ocv_max = IC["vcu"][2] + R1_IC*IC["i_ope"] + i_src*IC["tcu"][2]/c_eol
     pr("Architecture (round 6): cell+ → fuse F1 → **PACK+** → U_P TPS22950CDDCR (ON = firmware DISCH, RILIM "
        f"{PORT['rilim']:.0f} Ω, FLT → 74HC165) → TPS63802 VIN (MODE = GND); BQ25173 OUT → PACK+. Cell− → R3 (Kelvin VSS/VINI) → FET1 (DO) "
-       "→ FET2 (CO, NTC/firmware override) → EB− = GND. BST retired (DNP). Every element is a catalogue part; the same chain carries to a "
-       "Li-ion pouch with a different IC threshold variant, RILIM, fuse, NTC window and charger.\n")
+       "→ FET2 (CO, NTC/firmware override) → EB− = GND. **BST2 fitted (round 6b):** TLV3012B on R3 → Q_K on FET1's gate (R_DO 2.2 kΩ "
+       "from DO). Every element is a catalogue part.\n")
     pr(f"Port ILIM at {PORT['rilim']:.0f} Ω: **{ilim[0]:.2f}–{ilim[2]:.2f} A** (eq. 1 nominal {ilim[1]:.2f} A, ±25 % band from the 1.15 kΩ row) "
        "[C/E; TI-4].\n")
     pr("### 6a. Charge side (F1): bounds by state\n")
@@ -874,7 +954,7 @@ def main():
     pr("### 6c. Fault paths, clearing and containment (F3, F4)\n")
     tau = R1_IC*0.99*C1_IC*C1_EFF
     r_ext = R3[0] + R_FET_MIN + R_FUSE[0] + R_TRACE_MIN
-    t_gate = FET_QG/(FET_VTH[0]/IC["r_out"][2])
+    t_gate = FET_QG/(FET_VTH[0]/(IC["r_out"][2] + BST2["r_do"]))   # round 6b: DO drives FET1 through R_DO
     t_clr = IC["tshort"][2] + t_gate
     i_bound = IC["vcu"][2]/R3[0]
     p_tsd = (PORT["tsd"] - PORT_T)/PORT["rthja"]
@@ -892,9 +972,10 @@ def main():
     pr("**(2) Pack region (PACK+ net to GND before the port: port VIN, BQ25173 OUT, sense dividers):** sensed by R3, cleared by the IC's "
        f"VSHORT in ≤ tSHORT max {IC['tshort'][2]*1e6:.0f} µs + gate {t_gate*1e6:.0f} µs if its VDD holds (R1·C1 τ ≥ {tau*1e3:.2f} ms). "
        f"Loop outside the cell min {r_ext*1e3:.0f} mΩ.\n")
-    pr(f"| Cell state | V0 | ESR Ω | I A | Terminal V | VDD at tSHORT max | IC clears? | I²t (≤ {t_clr*1e3:.2f} ms) A²s | Fuse class if IC fails | Cell rating |")
-    pr("|---|---|---|---|---|---|---|---|---|---|")
+    pr(f"| Cell state | V0 | ESR Ω | I A | Terminal V | VDD at tSHORT max | IC clears? | BST2 interrupts (worst trip, [E] tPD)? | I²t if IC clears (≤ {t_clr*1e3:.2f} ms) A²s | Fuse class if IC and BST2 fail | Cell rating |")
+    pr("|---|---|---|---|---|---|---|---|---|---|---|")
     bound_t = {}
+    bst_rows = []
     for lab, ta, life, esrf in (("new, ESR min [E]", 25, "nom", ESR_MIN_F), ("new, ESR max", 25, "nom", 1.0),
                                 ("EOL 25 °C", 25, "eol", 1.0), ("EOL 15 °C", 15, "eol", 1.0), ("EOL 5 °C", 5, "eol", 1.0),
                                 ("EOL 0 °C", 0, "eol", 1.0)):
@@ -905,9 +986,12 @@ def main():
             vf_ = i_*r_ext
             vdd = vf_ + (v0 - vf_)*math.exp(-IC["tshort"][2]/tau)
             ok = vdd >= IC["vdd_min"] and i_*R3[0] >= IC["vshort"][2]
+            tb2 = bst2_resp(i_*R3[0])
+            bst_rows.append((lab, v0, i_, tb2))
             n = i_/FUSE["i_n"]
             fc = "≤ 100 ms (≥ 10 In)" if n >= 10 else "≤ 120 s (≥ 2 In)" if n >= 2 else "not guaranteed"
-            pr(f"| {lab} | {v0:.3f} | {r:.3f} | {i_:.1f} | {vf_:.2f} | {vdd:.2f} | {'yes' if ok else '**no**'} | {i_**2*t_clr:.2f} | {fc} | "
+            pr(f"| {lab} | {v0:.3f} | {r:.3f} | {i_:.1f} | {vf_:.2f} | {vdd:.2f} | {'yes' if ok else 'no'} | "
+               f"{'**yes**, ' + format(tb2*1e6, '.1f') + ' µs' if tb2 < INF else '**no**'} | {i_**2*t_clr:.2f} | {fc} | "
                f"{'≤ 4.25 A cont.' if i_ <= 4.25 else '28 A 3 s' if i_ <= 28 else 'Isc 54.3 A'} |")
     for life in ("eol", "nom"):
         tb = None
@@ -921,21 +1005,73 @@ def main():
             else:
                 break
         bound_t[life] = tb
-    pr(f"\n**Boundary:** at V0 = VDL min the IC clears a bolted pack-region short down to a cell at **{bound_t['eol']} °C (EOL)** and "
-       f"{bound_t['nom']} °C (new, ESR max). Below that the residual is a **single component failure inside the pack region** (port VIN or "
-       "BQ25173 OUT die short; cracked ceramic). Mitigation by construction: C-6 (only ≥ 1 kΩ-series elements bridge PACK+ to the "
-       "cell−/R3 island; ≥ 0.5 mm spacing, solder-mask dam), pack-region capacitors as series pairs (open-mode), minimal net; then the "
-       "fuse at the class above with containment ≤ V × I for ≤ 120 s and ≤ the cell energy; bench gate B-S1. Breaking capacity: "
+    pr(f"\n**IC boundary (info):** at V0 = VDL min the IC alone clears a bolted pack-region short down to a cell at **{bound_t['eol']} °C "
+       f"(EOL)** and {bound_t['nom']} °C (new, ESR max). Below that its VDD collapses before tSHORT; **BST2 (below) covers every row.** "
+       f"Construction rules stay (C-6: only ≥ 1 kΩ-series elements bridge PACK+ or cell+ to the cell−/R3 island; ≥ 0.5 mm spacing, "
+       "solder-mask dam; pack-region capacitors as series pairs). The fuse is now the third element in the pack region. Breaking capacity: "
        f"≤ {i_bound:.0f} A (VCU max / R3 min, every other R = 0) < {FUSE['ir']:.0f} A UL [S].\n")
-    pr("**(3) Bypass (current that does not pass R3):** no populated element bridges cell+ / PACK+ to the cell− island (BST and C_B "
-       "removed; C-6). The only paths are the cell's own tabs (Eaton construction; Isc 54.3 A rated [S]) and the post-fuse tab-to-tab "
-       f"strip, which the fuse clears: I = V/(ESR + fuse + copper) ≥ {IC['vdl'][0]/(cell(H, 0, 'eol')[1] + R_FUSE[2] + R_TRACE_DIS):.1f} A at 0 °C EOL "
-       f"= {IC['vdl'][0]/(cell(H, 0, 'eol')[1] + R_FUSE[2] + R_TRACE_DIS)/FUSE['i_n']:.1f} In → ≤ 120 s. Layout keeps that strip ≥ 2 mm with "
-       "Kapton under the cell (C-7).\n")
+    # ---- BST2
+    b = BST2
+    tr = bst2_trip()
+    i_leg = ilim[2]*R3[2]
+    t_off = [b["r_s"]*b["c_s"]*math.log((IC["vdl"][0] - 2*b["vf_db"][1])/b["qk_vth"][1]),
+             b["r_s"]*b["c_s"]*math.log((VF*FB_HI - 2*b["vf_db"][0])/b["qk_vth"][0])]
+    t_on_max = max(x[3] for x in bst_rows)
+    i_max_row = max(x[2] for x in bst_rows)
+    duty = t_on_max/t_off[0]
+    vb_min = IC["vdl"][0] - b["vf_db"][1] - 10e3*b["iqt"]
+    r_dg = IC["r_out"][2] + b["r_do"]
+    t_gate_do = FET_QG/(FET_VTH[0]/r_dg)
+    i_do = (VF*FB_HI)/(IC["r_out"][0] + b["r_do"])
+    pr("### 6c-2. Backup short trip BST2 (L-F prompt clearing; L-D refit)\n")
+    pr("Choice: refit the backup short trip, redesigned on standard parts, rather than a charger-output switch: a switch on the "
+       "BQ25173 output cannot reach die shorts at U_P VIN or the sense dividers (they sit on PACK+), BST2 sees every pack-region current "
+       "because all of it returns through R3.\n")
+    pr("Circuit: TI **TLV3012B** (push-pull comparator with integrated 1.242 V reference) between **V_B** and **VSS** (cell−). V_B = cell+ "
+       "Kelvin (ahead of the fuse) → R_BS 10 kΩ → D_B RB751S40 → C_B 10 µF. IN+ = VINI (R3, FET side, Kelvin) through 1 kΩ / 1 nF; "
+       "IN− = REF through 1.37 MΩ / 100 kΩ (1 %). OUT → D_S RB751S40 → C_S 4.7 nF ‖ R_S 22 MΩ → **Q_K DMN2041L-7** gate; Q_K drain on "
+       "FET1's gate, source VSS. **R_DO 2.2 kΩ** between the IC's DO pin and FET1's gate lets Q_K override DO. Powered from the cell, "
+       "not from PACK+ or the IC's VDD filter, so a pack-region short does not take its supply.\n")
+    pr("| Item | Value | Basis |\n|---|---|---|")
+    pr(f"| Rising trip on R3 (REF band, 1 % divider, VOS ±9 mV, + hys/2 ≤ 4 mV) | {tr[0]*1e3:.1f} / {tr[1]*1e3:.1f} / {tr[2]*1e3:.1f} mV | [S SBOS300C 6.8–6.9 / C] |")
+    pr(f"| Trip current (R3 {R3[0]*1e3:.1f}–{R3[2]*1e3:.1f} mΩ) | {tr[0]/R3[2]:.2f}–{tr[2]/R3[0]:.2f} A | [C] |")
+    pr(f"| Largest legitimate R3 voltage: port ILIM max × R3 max | {i_leg*1e3:.1f} mV → **{(tr[0] - i_leg)*1e3:.1f} mV** below the lowest trip (no nuisance trip) | [C] |")
+    pr("| Charge current | VINI negative: never trips | [C] |")
+    pr(f"| Supply V_B at the lowest DO-on cell (VDL min, D_B Vf max, IQ × R_BS) | ≥ {vb_min:.2f} V ≥ {b['vs_min']} V min | [S/C] |")
+    pr(f"| Supply droop during a pulse (C_B 10 µF, IQ + C_S charge 6.4 nC) | ≤ {(b['iqt']*t_on_max + 6.4e-9)/b['c_b']*1e3:.2f} mV | [C] |")
+    pr(f"| Response (input RC + tPD 20 µs [E, TI-5] + C_S/Q_K charge at 5 mA + FET1 gate 1 µs), worst row | ≤ **{t_on_max*1e6:.1f} µs** | [C/E] |")
+    pr(f"| Hiccup off-time (C_S 4.7 nF × R_S 22 MΩ, from V_B − Vf down to Q_K VGS(th)) | {t_off[0]*1e3:.0f}–{t_off[1]*1e3:.0f} ms | [C] |")
+    pr(f"| Duty in a persistent short (worst) | ≤ {duty:.1e} | [C] |")
+    pr(f"| Average cell drain in a persistent pack-region short (≤ {i_max_row:.1f} A peak row) | ≤ {i_max_row*duty*1e3:.0f} mA | [C] |")
+    pr(f"| Average power drawn from the cell in a persistent pack-region short (worst row, all of it: FET pair, fuse, copper and the fault site) | ≤ V·I·duty = {VF*FB_HI*i_max_row*duty*1e3:.0f} mW; time to the IC's VDL power-down of order {c_new*1.2*(VF*FB_HI - IC['vdl'][0])/(i_max_row*duty)/3600:.0f} h (C max, full cell, at that drain; longer as the current falls) [E] | [C/E] |")
+    pr(f"| Fuse I²t per pulse / per second (worst row) | {i_max_row**2*t_on_max:.3f} A²s / {i_max_row**2*t_on_max/t_off[0]:.2f} A²s·s⁻¹; ≪ {FUSE['i2t_melt']} A²s melt, no cumulative opening at {i_max_row*duty:.2f} A avg ≪ In | [C/S] |")
+    pr(f"| FET pair pulse | ≤ {i_max_row:.0f} A × {t_on_max*1e6:.0f} µs vs ISM {FET_ISM:.0f} A [S] | [C] |")
+    pr(f"| R_DO effect on the IC's own turn-off | gate discharge {FET_QG*1e9:.1f} nC via ≤ {r_dg/1e3:.1f} kΩ: ≤ {t_gate_do*1e6:.0f} µs (was {FET_QG/(FET_VTH[0]/IC['r_out'][2])*1e6:.0f} µs); negligible vs tSHORT/tDL | [C] |")
+    pr(f"| DO current while Q_K holds the gate low | ≤ {i_do*1e3:.2f} mA for ≤ {t_off[1]*1e3:.0f} ms per event (cell side) | [C] |")
+    pr(f"| Standing draw (cell side) | IQ {b['iq25']*1e6:.1f} µA (25 °C) + REF divider {b['ref'][1]/(b['rt'] + b['rb'])*1e6:.2f} µA = {BST2_LEAK*1e6:.2f} µA | [S/C] |")
+    pr("")
+    pr("**End state in a persistent pack-region short:** BST2 hiccups (each pulse ≤ the response above). The OCV falls at the average "
+       "drain; when it reaches VDL the IC opens DO for good (power-down; release needs a charger driving VM < 0, impossible with PACK+ "
+       "shorted). Firmware sees the store voltage fall with no load and the hiccup on CELL−_S, and latches FW-OC2 'store service' "
+       "(port OFF, /CE high, FW_CHG_OK low). **Downstream hard short:** an edge faster than U_P's tLIM (≤ 5 µs) can trip BST2 once; after "
+       "the off-time U_P is in limit (≤ ILIM max, below the trip) or TSD-cycling with soft start, so it settles to the designed port "
+       "behaviour of (1). Why no latch: a latch in the cell domain has no release short of removing the cell, which would make one "
+       "downstream edge a service event.\n")
+    pr(f"**(3) Bypass (current that does not pass R3):** populated elements that bridge cell+ to the cell− island are only BST2's supply "
+       "(R_BS 10 kΩ in series: ≤ 0.4 mA if C_B or the comparator shorts) and the 1 kΩ-series sense inputs (C-6). The remaining paths are "
+       "the cell's own tabs (Eaton construction; Isc 54.3 A rated [S]) and a **foreign object or insulation failure from PACK+/cell+ to "
+       "the cell−/R3 island**, which neither the IC nor BST2 sees; the fuse clears it: I = V/(ESR + fuse + copper) ≥ "
+       f"{IC['vdl'][0]/(cell(H, 0, 'eol')[1] + R_FUSE[2] + R_TRACE_DIS):.1f} A at 0 °C EOL = "
+       f"{IC['vdl'][0]/(cell(H, 0, 'eol')[1] + R_FUSE[2] + R_TRACE_DIS)/FUSE['i_n']:.1f} In → ≤ 120 s, ≤ "
+       f"{IC['vdl'][0]**2/(cell(H, 0, 'eol')[1] + R_FUSE[2] + R_TRACE_DIS)*(R_FUSE[2] + R_TRACE_DIS)/(cell(H, 0, 'eol')[1] + R_FUSE[2] + R_TRACE_DIS):.1f} W outside the cell. "
+       "Prevented by construction: strip ≥ 2 mm, Kapton under the cell, cell− island fenced (C-7). **Residual flagged to the lead (L-I).**\n")
     pr("**(4) Failed switch (double faults):**\n")
     pr("| First failure | Second | Stopped by | Bound |\n|---|---|---|---|")
     pr(f"| FET1 short (DO cannot open) | downstream fault | port ILIM + TSD/FLT → firmware | ≤ {ilim[2]:.2f} A, ≤ {p_tsd:.2f} W avg in U_P |")
-    pr(f"| FET1 short | pack-region short | fuse | class above |")
+    pr(f"| FET1 short | pack-region short | fuse (BST2 and the IC both act on FET1 only) | class above |")
+    pr(f"| IC VDD collapse (cold pack-region short) | — | BST2 (cell-powered) | ≤ {t_on_max*1e6:.0f} µs per pulse |")
+    pr(f"| BST2 dead (no trip) | pack-region short | IC where its VDD holds (≥ {bound_t['eol']} °C EOL), else fuse | class above |")
+    pr(f"| Q_K short (FET1 held off) | — | store lost (safe); firmware sees DO-off state with the IC normal → 'store service' | — |")
     pr(f"| U_P short (no limit) | downstream fault | IC VDIOV1/VSHORT (VDD holds: fault is behind the converter's own limit or R ≥ path) | as round 5 |")
     pr(f"| U_P open / stuck off | — | store lost (safe) | FLT/firmware reports |")
     pr(f"| FET2 short | charger fault | IC cannot stop charge; V_PRE max {V_PRE_HI:.3f} V < 4.35 V surge; FW_CHG_OK cannot act (CO) → /CE + TPS61023 EN | ≤ {V_PRE_HI:.3f} V |")
@@ -947,7 +1083,7 @@ def main():
     tot = PARTS["HSH1840"]["leak"] + LEAK_ON
     tot_od = PARTS["HSH1840"]["leak"] + LEAK_OD
     pr(f"Cell leakage bound {PARTS['HSH1840']['leak']*1e6:.0f} µA [S, 72 h value used as a bound]; board {LEAK_ON*1e6:.1f} µA above VDL "
-       f"(IC 5 + BQ25173 IQ_OUT 0.8 + U_P ISD {PORT['isd25']*1e6:.1f} (25 °C; unpowered storage ≤ 25 °C room) + TPS63802 ISD 0.6 [S] + sense dividers 3.4 [E]); {LEAK_OD*1e6:.1f} µA after a UV trip.\n")
+       f"(IC 5 + BQ25173 IQ_OUT 0.8 + U_P ISD {PORT['isd25']*1e6:.1f} (25 °C; unpowered storage ≤ 25 °C room) + TPS63802 ISD 0.6 [S] + sense dividers 3.4 [E] + BST2 {BST2_LEAK*1e6:.2f} [S/C]); {LEAK_OD*1e6:.1f} µA after a UV trip.\n")
     pr("| Start | → VDL min (IC opens DO) days, new C min | EOL | then → 2.2 V days, new C min | EOL |\n|---|---|---|---|---|")
     for lab, v0 in (("float min", fmin), ("ship at 3.0 V", 3.0), ("firmware cut-off", V_WORK)):
         a = c_new*(v0 - IC["vdl"][0])/tot/86400
@@ -994,9 +1130,11 @@ def main():
     pr("| V14 | ADC CH11 = CELL−_S (cell − tab, offset divider to REF3125); CELL+_S Kelvin moves ahead of the fuse | was v2-reserved | design |")
     pr("| V15 | 74HC165 spare bit = U_P FLT (open-drain, 100 k pull-up to 3V3: 0.109 mW only while asserted) | delta request | design |")
     pr("| V16 | FW_CHG_OK GPIO (open-drain wired-AND with NTC_OK; default blocked) | one GPIO | design |")
-    pr("| V17 | BST (TLV7031, D_B, C_B, Q_K) DNP; L-D re-ruling requested | no line or 3V3 effect (cell-powered) | design |")
-    pr("| V18 | Line budget, first second, H-VA-FAULT | **no change from round 5**: U_P, CH11, FLT and FW_CHG_OK are store-side or "
-       "3V3 µW-level; V1–V7 unchanged | [C] |")
+    pr(f"| V17 | BST2 fitted (TLV3012B, R_BS 10 k, D_B, C_B 10 µF, D_S, C_S 4.7 nF, R_S 22 M, Q_K DMN2041L-7, R_DO 2.2 k, 1 k/1 nF, 1.37 M/100 k) | "
+       f"cell-side only: +{BST2_LEAK*1e6:.2f} µA standing (in V8); no line, 3V3 or V_BR effect | design |")
+    pr("| V18 | Line budget, first second, H-VA-FAULT | **no change from round 6 / round 5**: BST2 is cell-powered and the BT1-first "
+       "sequence (L-E) only reorders charging inside the existing dark-charge allowance (BT1 at its own 50 mA, store charger held); V1–V7 "
+       "unchanged | [C] |")
     pr("")
 
     # ---------------- 8

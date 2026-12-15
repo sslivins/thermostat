@@ -127,53 +127,86 @@ Charge always pauses 2 s per minute (/CE high, duty 58/60); the firmware reads t
 
 ### 5c. Recharge sequences (F6)
 
-Targets: (a) end of a 15 min session → V5 ≤ 10 min; (b) → 'full' (settled) ≤ 60 min; (c) **cut-off → V5 ≤ 45 min, also with BT1 empty** (ruling). **Store priority:** BT1 charging (READY charge and top-off) is held off until V5 is declared, so the store's sequence is the same whether BT1 is full or empty; BT1 then reaches READY ≤ 15.1 min after V5 (15 F × 2.420 V / 40 mA). Cut-off start points: firmware V_END (OCV ≥ 2.500 V) and the IC UV trip (OCV = VDL min 2.340 V, body-diode charge). Scored at cell = room and room + 2 K, EOL and new-max; window B.
+Targets (round 6b, L-E/L-G): (a) end of a 15 min session → V5 **≤ 12 min**; (b) → 'full' (settled) ≤ 60 min; (c) firmware cut-off → V5 ≤ 45 min, **counted from BT1 READY** when BT1 is also empty. **BT1 first (L-E):** after a double-empty start the store charger is held (/CE high) and BT1 reaches READY in ≤ 15.1 min (15 F × 2.420 V / 40 mA), so heating/cooling control is ready first; then the store runs the same sequence as with BT1 full (BT1 top-off above READY waits for the store's V5). Cut-off start points: firmware V_END (OCV ≥ 2.500 V) and the IC UV trip (OCV = VDL min 2.340 V, body-diode charge). Scored at cell = room and room + 2 K, EOL and new-max; window B.
 
-| Room °C | Cell °C | Life | D (dark RX until full) | session-end OCV | (a) min | (b) min | (c) cut-off → V5 (BT1 full or empty) | BT1 READY after cut-off (BT1 empty) | IC trip → V5 (fault path, info) | pass |
-|---|---|---|---|---|---|---|---|---|---|---|
-| 25 | 25 | eol | 0% | 2.858 | 4.0 | 42.0 | 24.0 | 39.1 | 33.0 | ✓ |
-| 25 | 25 | new-max | 0% | 3.108 | 1.0 | 45.0 | 40.0 | 55.1 | 59.0 | ✓ |
-| 25 | 27.0 | eol | 0% | 2.858 | 4.0 | 42.0 | 24.0 | 39.1 | 33.0 | ✓ |
-| 25 | 27.0 | new-max | 0% | 3.108 | 1.0 | 45.0 | 40.0 | 55.1 | 59.0 | ✓ |
-| 15 | 15 | eol | 0% | 2.797 | 10.0 | 41.0 | 25.0 | 40.1 | 33.0 | ✓ |
-| 15 | 15 | new-max | 0% | 3.083 | 1.0 | 45.0 | 44.0 | 59.1 | 61.0 | ✓ |
-| 15 | 17.0 | eol | 0% | 2.811 | 9.0 | 41.0 | 25.0 | 40.1 | 33.0 | ✓ |
-| 15 | 17.0 | new-max | 0% | 3.089 | 1.0 | 45.0 | 43.0 | 58.1 | 60.0 | ✓ |
-| 25 | 25 | eol | 5% | 2.858 | 4.0 | 43.0 | 24.0 | 39.1 | 33.0 | ✓ |
-| 25 | 25 | new-max | 5% | 3.108 | 1.0 | 46.0 | 41.0 | 56.1 | 61.0 | ✓ |
-| 25 | 27.0 | eol | 5% | 2.858 | 4.0 | 43.0 | 24.0 | 39.1 | 33.0 | ✓ |
-| 25 | 27.0 | new-max | 5% | 3.108 | 1.0 | 46.0 | 41.0 | 56.1 | 61.0 | ✓ |
-| 15 | 15 | eol | 5% | 2.797 | 10.0 | 43.0 | 26.0 | 41.1 | 34.0 | ✓ |
-| 15 | 15 | new-max | 5% | 3.083 | 1.0 | 46.0 | 45.0 | 60.1 | 62.0 | ✓ |
-| 15 | 17.0 | eol | 5% | 2.811 | 9.0 | 42.0 | 25.0 | 40.1 | 34.0 | ✓ |
-| 15 | 17.0 | new-max | 5% | 3.089 | 1.0 | 46.0 | 44.0 | 59.1 | 62.0 | ✓ |
-| 25 | 25 | eol | 10% | 2.858 | 4.0 | 44.0 | 25.0 | 40.1 | 34.0 | ✓ |
-| 25 | 25 | new-max | 10% | 3.108 | 1.0 | 47.0 | 43.0 | 58.1 | 63.0 | ✓ |
-| 25 | 27.0 | eol | 10% | 2.858 | 4.0 | 44.0 | 25.0 | 40.1 | 34.0 | ✓ |
-| 25 | 27.0 | new-max | 10% | 3.108 | 1.0 | 47.0 | 43.0 | 58.1 | 63.0 | ✓ |
-| 15 | 15 | eol | 10% | 2.797 | 11.0 | 43.0 | 26.0 | 41.1 | 35.0 | ✗ |
-| 15 | 15 | new-max | 10% | 3.083 | 1.0 | 47.0 | 46.0 | 61.1 | 64.0 | ✗ |
-| 15 | 17.0 | eol | 10% | 2.811 | 9.0 | 44.0 | 26.0 | 41.1 | 35.0 | ✓ |
-| 15 | 17.0 | new-max | 10% | 3.089 | 1.0 | 47.0 | 45.0 | 60.1 | 64.0 | ✓ |
-| 25 | 25 | eol | 20% | 2.858 | 4.0 | 47.0 | 26.0 | 41.1 | 36.0 | ✓ |
-| 25 | 25 | new-max | 20% | 3.108 | 1.0 | 49.0 | 45.0 | 60.1 | 66.0 | ✓ |
-| 25 | 27.0 | eol | 20% | 2.858 | 4.0 | 47.0 | 26.0 | 41.1 | 36.0 | ✓ |
-| 25 | 27.0 | new-max | 20% | 3.108 | 1.0 | 49.0 | 45.0 | 60.1 | 66.0 | ✓ |
-| 15 | 15 | eol | 20% | 2.797 | 11.0 | 46.0 | 28.0 | 43.1 | 37.0 | ✗ |
-| 15 | 15 | new-max | 20% | 3.083 | 1.0 | 50.0 | 49.0 | 64.1 | 68.0 | ✗ |
-| 15 | 17.0 | eol | 20% | 2.811 | 10.0 | 46.0 | 28.0 | 43.1 | 37.0 | ✓ |
-| 15 | 17.0 | new-max | 20% | 3.089 | 1.0 | 50.0 | 48.0 | 63.1 | 67.0 | ✗ |
+| Room °C | Cell °C | Life | D (dark RX until full) | session-end OCV | (a) min | (b) min | (c) cut-off → V5 (from BT1 READY if BT1 empty) | BT1 READY (double-empty start) | double-empty start → store V5 (info) | IC trip → V5 (fault path, info) | pass |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 25 | 25 | eol | 0.0% | 2.858 | 4.0 | 42.0 | 24.0 | 15.1 | 39.1 | 33.0 | ✓ |
+| 25 | 25 | new-max | 0.0% | 3.108 | 1.0 | 45.0 | 40.0 | 15.1 | 55.1 | 59.0 | ✓ |
+| 25 | 27.0 | eol | 0.0% | 2.858 | 4.0 | 42.0 | 24.0 | 15.1 | 39.1 | 33.0 | ✓ |
+| 25 | 27.0 | new-max | 0.0% | 3.108 | 1.0 | 45.0 | 40.0 | 15.1 | 55.1 | 59.0 | ✓ |
+| 15 | 15 | eol | 0.0% | 2.797 | 10.0 | 41.0 | 25.0 | 15.1 | 40.1 | 33.0 | ✓ |
+| 15 | 15 | new-max | 0.0% | 3.083 | 1.0 | 45.0 | 44.0 | 15.1 | 59.1 | 61.0 | ✓ |
+| 15 | 17.0 | eol | 0.0% | 2.811 | 9.0 | 41.0 | 25.0 | 15.1 | 40.1 | 33.0 | ✓ |
+| 15 | 17.0 | new-max | 0.0% | 3.089 | 1.0 | 45.0 | 43.0 | 15.1 | 58.1 | 60.0 | ✓ |
+| 25 | 25 | eol | 5.0% | 2.858 | 4.0 | 43.0 | 24.0 | 15.1 | 39.1 | 33.0 | ✓ |
+| 25 | 25 | new-max | 5.0% | 3.108 | 1.0 | 46.0 | 41.0 | 15.1 | 56.1 | 61.0 | ✓ |
+| 25 | 27.0 | eol | 5.0% | 2.858 | 4.0 | 43.0 | 24.0 | 15.1 | 39.1 | 33.0 | ✓ |
+| 25 | 27.0 | new-max | 5.0% | 3.108 | 1.0 | 46.0 | 41.0 | 15.1 | 56.1 | 61.0 | ✓ |
+| 15 | 15 | eol | 5.0% | 2.797 | 10.0 | 43.0 | 26.0 | 15.1 | 41.1 | 34.0 | ✓ |
+| 15 | 15 | new-max | 5.0% | 3.083 | 1.0 | 46.0 | 45.0 | 15.1 | 60.1 | 62.0 | ✓ |
+| 15 | 17.0 | eol | 5.0% | 2.811 | 9.0 | 42.0 | 25.0 | 15.1 | 40.1 | 34.0 | ✓ |
+| 15 | 17.0 | new-max | 5.0% | 3.089 | 1.0 | 46.0 | 44.0 | 15.1 | 59.1 | 62.0 | ✓ |
+| 25 | 25 | eol | 7.5% | 2.858 | 4.0 | 44.0 | 25.0 | 15.1 | 40.1 | 34.0 | ✓ |
+| 25 | 25 | new-max | 7.5% | 3.108 | 1.0 | 46.0 | 42.0 | 15.1 | 57.1 | 62.0 | ✓ |
+| 25 | 27.0 | eol | 7.5% | 2.858 | 4.0 | 44.0 | 25.0 | 15.1 | 40.1 | 34.0 | ✓ |
+| 25 | 27.0 | new-max | 7.5% | 3.108 | 1.0 | 46.0 | 42.0 | 15.1 | 57.1 | 62.0 | ✓ |
+| 15 | 15 | eol | 7.5% | 2.797 | 11.0 | 43.0 | 26.0 | 15.1 | 41.1 | 34.0 | ✓ |
+| 15 | 15 | new-max | 7.5% | 3.083 | 1.0 | 47.0 | 45.0 | 15.1 | 60.1 | 63.0 | ✓ |
+| 15 | 17.0 | eol | 7.5% | 2.811 | 9.0 | 43.0 | 26.0 | 15.1 | 41.1 | 34.0 | ✓ |
+| 15 | 17.0 | new-max | 7.5% | 3.089 | 1.0 | 47.0 | 45.0 | 15.1 | 60.1 | 63.0 | ✓ |
+| 25 | 25 | eol | 10.0% | 2.858 | 4.0 | 44.0 | 25.0 | 15.1 | 40.1 | 34.0 | ✓ |
+| 25 | 25 | new-max | 10.0% | 3.108 | 1.0 | 47.0 | 43.0 | 15.1 | 58.1 | 63.0 | ✓ |
+| 25 | 27.0 | eol | 10.0% | 2.858 | 4.0 | 44.0 | 25.0 | 15.1 | 40.1 | 34.0 | ✓ |
+| 25 | 27.0 | new-max | 10.0% | 3.108 | 1.0 | 47.0 | 43.0 | 15.1 | 58.1 | 63.0 | ✓ |
+| 15 | 15 | eol | 10.0% | 2.797 | 11.0 | 43.0 | 26.0 | 15.1 | 41.1 | 35.0 | ✓ |
+| 15 | 15 | new-max | 10.0% | 3.083 | 1.0 | 47.0 | 46.0 | 15.1 | 61.1 | 64.0 | ✗ |
+| 15 | 17.0 | eol | 10.0% | 2.811 | 9.0 | 44.0 | 26.0 | 15.1 | 41.1 | 35.0 | ✓ |
+| 15 | 17.0 | new-max | 10.0% | 3.089 | 1.0 | 47.0 | 45.0 | 15.1 | 60.1 | 64.0 | ✓ |
+| 25 | 25 | eol | 20.0% | 2.858 | 4.0 | 47.0 | 26.0 | 15.1 | 41.1 | 36.0 | ✓ |
+| 25 | 25 | new-max | 20.0% | 3.108 | 1.0 | 49.0 | 45.0 | 15.1 | 60.1 | 66.0 | ✓ |
+| 25 | 27.0 | eol | 20.0% | 2.858 | 4.0 | 47.0 | 26.0 | 15.1 | 41.1 | 36.0 | ✓ |
+| 25 | 27.0 | new-max | 20.0% | 3.108 | 1.0 | 49.0 | 45.0 | 15.1 | 60.1 | 66.0 | ✓ |
+| 15 | 15 | eol | 20.0% | 2.797 | 11.0 | 46.0 | 28.0 | 15.1 | 43.1 | 37.0 | ✓ |
+| 15 | 15 | new-max | 20.0% | 3.083 | 1.0 | 50.0 | 49.0 | 15.1 | 64.1 | 68.0 | ✗ |
+| 15 | 17.0 | eol | 20.0% | 2.811 | 10.0 | 46.0 | 28.0 | 15.1 | 43.1 | 37.0 | ✓ |
+| 15 | 17.0 | new-max | 20.0% | 3.089 | 1.0 | 50.0 | 48.0 | 15.1 | 63.1 | 67.0 | ✗ |
 
-**Bounded-RX rule:** all targets pass at 15 and 25 °C rooms, with and without rise, EOL and new-max, BT1 full or empty, for dark RX duty up to **D = 5%** until 'full' is declared.
+**Bounded-RX rule:** all targets pass at 15 and 25 °C rooms, with and without rise, EOL and new-max, BT1 full or empty, for dark RX duty up to **D = 7.5%** until 'full' is declared (zero margin at the top value).
 
-**BT1 delay (flag for the lead):** after a double-empty start BT1 stays NOT_READY for V5 time + ≤ 15.1 min instead of ≤ 15.1 min; the store reaches V5 first. Under FW-5 a wake in that window runs line-only (dimmed, 'Saving power') until BT1 is READY.
+**FW-4 choice:** uniform 10 % fails at least one target (see ✗ rows); the highest passing uniform value is 7.5%, with zero margin (not accepted, L-G). **Superseded by the split FW-4 below.**
+
+**Double-empty start (L-E):** HVAC control ready (BT1 READY) ≤ 15.1 min; the store (and the awake screen beyond line-only dimmed mode) is unavailable until BT1 READY + the (c) time. A wake in that window runs line-only (dimmed, 'Saving power').
+
+**Margin (L-G: zero margin not accepted):** declarations happen only at the 60 s rest cadence, so a target is met with margin only if it passes with ≥ one rest interval to spare: (a) ≤ 11 min, (b) ≤ 59 min, (c) ≤ 44 min. On the uniform grid above the (c) worst case (15 °C, new-max) is 44 / 45 / 45 / 46 min at D = 0 / 5 / 7.5 / 10 %: only D = 0 % keeps margin. **Fix by design (firmware FW-4 split): no extra dark RX below V5 (D_pre = 0, contract dark radio only), D after V5 until 'full'.** The below-V5 phase is where every charge minute counts for (a) and (c); after V5 only (b) is affected.
+
+| Room °C | Cell °C | Life | D after V5 | (a) min | (b) min | (c) min (from BT1 READY if BT1 empty) | margins (a)/(b)/(c) s | pass with ≥ 60 s |
+|---|---|---|---|---|---|---|---|---|
+| 25 | 25 | eol | 10% | 4.0 | 44.0 | 24.0 | 480 / 960 / 1260 | ✓ |
+| 25 | 25 | new-max | 10% | 1.0 | 47.0 | 40.0 | 660 / 780 / 300 | ✓ |
+| 25 | 27.0 | eol | 10% | 4.0 | 44.0 | 24.0 | 480 / 960 / 1260 | ✓ |
+| 25 | 27.0 | new-max | 10% | 1.0 | 47.0 | 40.0 | 660 / 780 / 300 | ✓ |
+| 15 | 15 | eol | 10% | 10.0 | 43.0 | 25.0 | 120 / 1020 / 1200 | ✓ |
+| 15 | 15 | new-max | 10% | 1.0 | 47.0 | 44.0 | 660 / 780 / 60 | ✓ |
+| 15 | 17.0 | eol | 10% | 9.0 | 43.0 | 25.0 | 180 / 1020 / 1200 | ✓ |
+| 15 | 17.0 | new-max | 10% | 1.0 | 47.0 | 43.0 | 660 / 780 / 120 | ✓ |
+| 25 | 25 | eol | 20% | 4.0 | 46.0 | 24.0 | 480 / 840 / 1260 | ✓ |
+| 25 | 25 | new-max | 20% | 1.0 | 49.0 | 40.0 | 660 / 660 / 300 | ✓ |
+| 25 | 27.0 | eol | 20% | 4.0 | 46.0 | 24.0 | 480 / 840 / 1260 | ✓ |
+| 25 | 27.0 | new-max | 20% | 1.0 | 49.0 | 40.0 | 660 / 660 / 300 | ✓ |
+| 15 | 15 | eol | 20% | 10.0 | 45.0 | 25.0 | 120 / 900 / 1200 | ✓ |
+| 15 | 15 | new-max | 20% | 1.0 | 50.0 | 44.0 | 660 / 600 / 60 | ✓ |
+| 15 | 17.0 | eol | 20% | 9.0 | 45.0 | 25.0 | 180 / 900 / 1200 | ✓ |
+| 15 | 17.0 | new-max | 20% | 1.0 | 50.0 | 43.0 | 660 / 600 / 120 | ✓ |
+
+**FW-4 (round 6b):** **D_pre = 0 % below V5, D = 10 % from V5 to 'full'**: every target passes with ≥ 60 s margin at 15/25 °C rooms, ± rise, EOL and new-max, BT1 full or empty (BT1 first).
 
 **Option B at 5 °C (ruling question):**
 
 | Room °C | Rise K | Cell °C | Window B charging | cut-off → V5 min | Window A charging |
 |---|---|---|---|---|---|
 | 5 | 0 | 5 | blocked | ∞ | blocked |
-| 5 | 2 | 7 | enabled | 27.0 | blocked |
+| 5 | 2 | 7 | enabled | 28.0 | blocked |
 | 5 | 4 | 9 | enabled | 27.0 | blocked |
 | 0 | 2 | 2 | blocked | ∞ | blocked |
 | 0 | 4 | 4 | blocked | ∞ | blocked |
@@ -182,7 +215,7 @@ Window B charges only where the cell is above its worst rising edge **5.57 °C**
 
 ## 6. Protection numbers (F1–F4)
 
-Architecture (round 6): cell+ → fuse F1 → **PACK+** → U_P TPS22950CDDCR (ON = firmware DISCH, RILIM 825 Ω, FLT → 74HC165) → TPS63802 VIN (MODE = GND); BQ25173 OUT → PACK+. Cell− → R3 (Kelvin VSS/VINI) → FET1 (DO) → FET2 (CO, NTC/firmware override) → EB− = GND. BST retired (DNP). Every element is a catalogue part; the same chain carries to a Li-ion pouch with a different IC threshold variant, RILIM, fuse, NTC window and charger.
+Architecture (round 6): cell+ → fuse F1 → **PACK+** → U_P TPS22950CDDCR (ON = firmware DISCH, RILIM 825 Ω, FLT → 74HC165) → TPS63802 VIN (MODE = GND); BQ25173 OUT → PACK+. Cell− → R3 (Kelvin VSS/VINI) → FET1 (DO) → FET2 (CO, NTC/firmware override) → EB− = GND. **BST2 fitted (round 6b):** TLV3012B on R3 → Q_K on FET1's gate (R_DO 2.2 kΩ from DO). Every element is a catalogue part.
 
 Port ILIM at 825 Ω: **1.09–1.81 A** (eq. 1 nominal 1.45 A, ±25 % band from the 1.15 kΩ row) [C/E; TI-4].
 
@@ -240,55 +273,85 @@ OCV stays ≥ VDL min − I·t/C ≈ 2.340 V. Sub-100 ms loaded excursions below
 
 **(1) Downstream of the port (TPS63802, V_BR side, any converter failure):** U_P limits to 1.09–1.81 A in tLIM 5 µs [S]. The IC's VDD stays ≥ VDL min − ILIM max × ESR(0 °C EOL) = 1.537 V ≥ 1.5 V ✓ (the reason for RILIM 825 Ω instead of 610 Ω, whose 2.46 A gives 1.25 V). Above OC max 1.32 A the IC opens DO in ≤ 128 ms; at 1.09–1.32 A (overlap) the port heats to TSD 170 °C, asserts FLT (10 µs) and firmware turns it OFF (FW-OC2 counts it). Firmware dead: the port cycles on TSD (20 K hysteresis), average port dissipation ≤ (TSD − 45 °C)/RθJA = 1.19 W [C], fault power ≤ V × ILIM max = 6.2 W peak, until the IC UV trip; total energy ≤ the cell's float→VDL energy 3.1 kJ (C max). Fuse: 1.81² A² × 128 ms = 0.42 A²s ≪ 5.89 A²s melt; ILIM max/In = 1.13 → the fuse is not the clearing element here (by design).
 
-**(2) Pack region (PACK+ net to GND before the port: port VIN, BQ25173 OUT, sense dividers):** sensed by R3, cleared by the IC's VSHORT in ≤ tSHORT max 560 µs + gate 467 µs if its VDD holds (R1·C1 τ ≥ 0.69 ms). Loop outside the cell min 84 mΩ.
+**(2) Pack region (PACK+ net to GND before the port: port VIN, BQ25173 OUT, sense dividers):** sensed by R3, cleared by the IC's VSHORT in ≤ tSHORT max 560 µs + gate 501 µs if its VDD holds (R1·C1 τ ≥ 0.69 ms). Loop outside the cell min 84 mΩ.
 
-| Cell state | V0 | ESR Ω | I A | Terminal V | VDD at tSHORT max | IC clears? | I²t (≤ 1.03 ms) A²s | Fuse class if IC fails | Cell rating |
-|---|---|---|---|---|---|---|---|---|---|
-| new, ESR min [E] | 3.411 | 0.035 | 28.8 | 2.40 | 2.85 | yes | 0.85 | ≤ 100 ms (≥ 10 In) | Isc 54.3 A |
-| new, ESR min [E] | 2.500 | 0.035 | 21.1 | 1.76 | 2.09 | yes | 0.46 | ≤ 100 ms (≥ 10 In) | 28 A 3 s |
-| new, ESR min [E] | 2.340 | 0.035 | 19.7 | 1.65 | 1.96 | yes | 0.40 | ≤ 100 ms (≥ 10 In) | 28 A 3 s |
-| new, ESR max | 3.411 | 0.070 | 22.2 | 1.86 | 2.55 | yes | 0.51 | ≤ 100 ms (≥ 10 In) | 28 A 3 s |
-| new, ESR max | 2.500 | 0.070 | 16.3 | 1.36 | 1.87 | yes | 0.27 | ≤ 100 ms (≥ 10 In) | 28 A 3 s |
-| new, ESR max | 2.340 | 0.070 | 15.2 | 1.27 | 1.75 | yes | 0.24 | ≤ 120 s (≥ 2 In) | 28 A 3 s |
-| EOL 25 °C | 3.411 | 0.140 | 15.3 | 1.27 | 2.23 | yes | 0.24 | ≤ 120 s (≥ 2 In) | 28 A 3 s |
-| EOL 25 °C | 2.500 | 0.140 | 11.2 | 0.93 | 1.63 | yes | 0.13 | ≤ 120 s (≥ 2 In) | 28 A 3 s |
-| EOL 25 °C | 2.340 | 0.140 | 10.5 | 0.87 | 1.53 | yes | 0.11 | ≤ 120 s (≥ 2 In) | 28 A 3 s |
-| EOL 15 °C | 3.411 | 0.222 | 11.2 | 0.93 | 2.04 | yes | 0.13 | ≤ 120 s (≥ 2 In) | 28 A 3 s |
-| EOL 15 °C | 2.500 | 0.222 | 8.2 | 0.68 | 1.49 | **no** | 0.07 | ≤ 120 s (≥ 2 In) | 28 A 3 s |
-| EOL 15 °C | 2.340 | 0.222 | 7.7 | 0.64 | 1.40 | **no** | 0.06 | ≤ 120 s (≥ 2 In) | 28 A 3 s |
-| EOL 5 °C | 3.411 | 0.352 | 7.8 | 0.65 | 1.88 | yes | 0.06 | ≤ 120 s (≥ 2 In) | 28 A 3 s |
-| EOL 5 °C | 2.500 | 0.352 | 5.7 | 0.48 | 1.38 | **no** | 0.03 | ≤ 120 s (≥ 2 In) | 28 A 3 s |
-| EOL 5 °C | 2.340 | 0.352 | 5.4 | 0.45 | 1.29 | **no** | 0.03 | ≤ 120 s (≥ 2 In) | 28 A 3 s |
-| EOL 0 °C | 3.411 | 0.443 | 6.5 | 0.54 | 1.82 | yes | 0.04 | ≤ 120 s (≥ 2 In) | 28 A 3 s |
-| EOL 0 °C | 2.500 | 0.443 | 4.8 | 0.40 | 1.33 | **no** | 0.02 | ≤ 120 s (≥ 2 In) | 28 A 3 s |
-| EOL 0 °C | 2.340 | 0.443 | 4.4 | 0.37 | 1.25 | **no** | 0.02 | ≤ 120 s (≥ 2 In) | 28 A 3 s |
+| Cell state | V0 | ESR Ω | I A | Terminal V | VDD at tSHORT max | IC clears? | BST2 interrupts (worst trip, [E] tPD)? | I²t if IC clears (≤ 1.06 ms) A²s | Fuse class if IC and BST2 fail | Cell rating |
+|---|---|---|---|---|---|---|---|---|---|---|
+| new, ESR min [E] | 3.411 | 0.035 | 28.8 | 2.40 | 2.85 | yes | **yes**, 22.4 µs | 0.88 | ≤ 100 ms (≥ 10 In) | Isc 54.3 A |
+| new, ESR min [E] | 2.500 | 0.035 | 21.1 | 1.76 | 2.09 | yes | **yes**, 22.4 µs | 0.47 | ≤ 100 ms (≥ 10 In) | 28 A 3 s |
+| new, ESR min [E] | 2.340 | 0.035 | 19.7 | 1.65 | 1.96 | yes | **yes**, 22.4 µs | 0.41 | ≤ 100 ms (≥ 10 In) | 28 A 3 s |
+| new, ESR max | 3.411 | 0.070 | 22.2 | 1.86 | 2.55 | yes | **yes**, 22.4 µs | 0.52 | ≤ 100 ms (≥ 10 In) | 28 A 3 s |
+| new, ESR max | 2.500 | 0.070 | 16.3 | 1.36 | 1.87 | yes | **yes**, 22.5 µs | 0.28 | ≤ 100 ms (≥ 10 In) | 28 A 3 s |
+| new, ESR max | 2.340 | 0.070 | 15.2 | 1.27 | 1.75 | yes | **yes**, 22.5 µs | 0.25 | ≤ 120 s (≥ 2 In) | 28 A 3 s |
+| EOL 25 °C | 3.411 | 0.140 | 15.3 | 1.27 | 2.23 | yes | **yes**, 22.5 µs | 0.25 | ≤ 120 s (≥ 2 In) | 28 A 3 s |
+| EOL 25 °C | 2.500 | 0.140 | 11.2 | 0.93 | 1.63 | yes | **yes**, 22.6 µs | 0.13 | ≤ 120 s (≥ 2 In) | 28 A 3 s |
+| EOL 25 °C | 2.340 | 0.140 | 10.5 | 0.87 | 1.53 | yes | **yes**, 22.6 µs | 0.12 | ≤ 120 s (≥ 2 In) | 28 A 3 s |
+| EOL 15 °C | 3.411 | 0.222 | 11.2 | 0.93 | 2.04 | yes | **yes**, 22.6 µs | 0.13 | ≤ 120 s (≥ 2 In) | 28 A 3 s |
+| EOL 15 °C | 2.500 | 0.222 | 8.2 | 0.68 | 1.49 | no | **yes**, 22.7 µs | 0.07 | ≤ 120 s (≥ 2 In) | 28 A 3 s |
+| EOL 15 °C | 2.340 | 0.222 | 7.7 | 0.64 | 1.40 | no | **yes**, 22.8 µs | 0.06 | ≤ 120 s (≥ 2 In) | 28 A 3 s |
+| EOL 5 °C | 3.411 | 0.352 | 7.8 | 0.65 | 1.88 | yes | **yes**, 22.8 µs | 0.07 | ≤ 120 s (≥ 2 In) | 28 A 3 s |
+| EOL 5 °C | 2.500 | 0.352 | 5.7 | 0.48 | 1.38 | no | **yes**, 23.0 µs | 0.04 | ≤ 120 s (≥ 2 In) | 28 A 3 s |
+| EOL 5 °C | 2.340 | 0.352 | 5.4 | 0.45 | 1.29 | no | **yes**, 23.1 µs | 0.03 | ≤ 120 s (≥ 2 In) | 28 A 3 s |
+| EOL 0 °C | 3.411 | 0.443 | 6.5 | 0.54 | 1.82 | yes | **yes**, 22.9 µs | 0.04 | ≤ 120 s (≥ 2 In) | 28 A 3 s |
+| EOL 0 °C | 2.500 | 0.443 | 4.8 | 0.40 | 1.33 | no | **yes**, 23.3 µs | 0.02 | ≤ 120 s (≥ 2 In) | 28 A 3 s |
+| EOL 0 °C | 2.340 | 0.443 | 4.4 | 0.37 | 1.25 | no | **yes**, 23.5 µs | 0.02 | ≤ 120 s (≥ 2 In) | 28 A 3 s |
 
-**Boundary:** at V0 = VDL min the IC clears a bolted pack-region short down to a cell at **23 °C (EOL)** and 8 °C (new, ESR max). Below that the residual is a **single component failure inside the pack region** (port VIN or BQ25173 OUT die short; cracked ceramic). Mitigation by construction: C-6 (only ≥ 1 kΩ-series elements bridge PACK+ to the cell−/R3 island; ≥ 0.5 mm spacing, solder-mask dam), pack-region capacitors as series pairs (open-mode), minimal net; then the fuse at the class above with containment ≤ V × I for ≤ 120 s and ≤ the cell energy; bench gate B-S1. Breaking capacity: ≤ 116 A (VCU max / R3 min, every other R = 0) < 200 A UL [S].
+**IC boundary (info):** at V0 = VDL min the IC alone clears a bolted pack-region short down to a cell at **23 °C (EOL)** and 8 °C (new, ESR max). Below that its VDD collapses before tSHORT; **BST2 (below) covers every row.** Construction rules stay (C-6: only ≥ 1 kΩ-series elements bridge PACK+ or cell+ to the cell−/R3 island; ≥ 0.5 mm spacing, solder-mask dam; pack-region capacitors as series pairs). The fuse is now the third element in the pack region. Breaking capacity: ≤ 116 A (VCU max / R3 min, every other R = 0) < 200 A UL [S].
 
-**(3) Bypass (current that does not pass R3):** no populated element bridges cell+ / PACK+ to the cell− island (BST and C_B removed; C-6). The only paths are the cell's own tabs (Eaton construction; Isc 54.3 A rated [S]) and the post-fuse tab-to-tab strip, which the fuse clears: I = V/(ESR + fuse + copper) ≥ 3.7 A at 0 °C EOL = 2.3 In → ≤ 120 s. Layout keeps that strip ≥ 2 mm with Kapton under the cell (C-7).
+### 6c-2. Backup short trip BST2 (L-F prompt clearing; L-D refit)
+
+Choice: refit the backup short trip, redesigned on standard parts, rather than a charger-output switch: a switch on the BQ25173 output cannot reach die shorts at U_P VIN or the sense dividers (they sit on PACK+), BST2 sees every pack-region current because all of it returns through R3.
+
+Circuit: TI **TLV3012B** (push-pull comparator with integrated 1.242 V reference) between **V_B** and **VSS** (cell−). V_B = cell+ Kelvin (ahead of the fuse) → R_BS 10 kΩ → D_B RB751S40 → C_B 10 µF. IN+ = VINI (R3, FET side, Kelvin) through 1 kΩ / 1 nF; IN− = REF through 1.37 MΩ / 100 kΩ (1 %). OUT → D_S RB751S40 → C_S 4.7 nF ‖ R_S 22 MΩ → **Q_K DMN2041L-7** gate; Q_K drain on FET1's gate, source VSS. **R_DO 2.2 kΩ** between the IC's DO pin and FET1's gate lets Q_K override DO. Powered from the cell, not from PACK+ or the IC's VDD filter, so a pack-region short does not take its supply.
+
+| Item | Value | Basis |
+|---|---|---|
+| Rising trip on R3 (REF band, 1 % divider, VOS ±9 mV, + hys/2 ≤ 4 mV) | 72.7 / 84.5 / 100.3 mV | [S SBOS300C 6.8–6.9 / C] |
+| Trip current (R3 32.6–33.4 mΩ) | 2.17–3.08 A | [C] |
+| Largest legitimate R3 voltage: port ILIM max × R3 max | 60.6 mV → **12.1 mV** below the lowest trip (no nuisance trip) | [C] |
+| Charge current | VINI negative: never trips | [C] |
+| Supply V_B at the lowest DO-on cell (VDL min, D_B Vf max, IQ × R_BS) | ≥ 1.93 V ≥ 1.65 V min | [S/C] |
+| Supply droop during a pulse (C_B 10 µF, IQ + C_S charge 6.4 nC) | ≤ 0.65 mV | [C] |
+| Response (input RC + tPD 20 µs [E, TI-5] + C_S/Q_K charge at 5 mA + FET1 gate 1 µs), worst row | ≤ **23.5 µs** | [C/E] |
+| Hiccup off-time (C_S 4.7 nF × R_S 22 MΩ, from V_B − Vf down to Q_K VGS(th)) | 30–182 ms | [C] |
+| Duty in a persistent short (worst) | ≤ 7.9e-04 | [C] |
+| Average cell drain in a persistent pack-region short (≤ 28.8 A peak row) | ≤ 23 mA | [C] |
+| Average power drawn from the cell in a persistent pack-region short (worst row, all of it: FET pair, fuse, copper and the fault site) | ≤ V·I·duty = 77 mW; time to the IC's VDL power-down of order 11 h (C max, full cell, at that drain; longer as the current falls) [E] | [C/E] |
+| Fuse I²t per pulse / per second (worst row) | 0.019 A²s / 0.65 A²s·s⁻¹; ≪ 5.89 A²s melt, no cumulative opening at 0.02 A avg ≪ In | [C/S] |
+| FET pair pulse | ≤ 29 A × 23 µs vs ISM 52 A [S] | [C] |
+| R_DO effect on the IC's own turn-off | gate discharge 10.9 nC via ≤ 32.2 kΩ: ≤ 501 µs (was 467 µs); negligible vs tSHORT/tDL | [C] |
+| DO current while Q_K holds the gate low | ≤ 0.73 mA for ≤ 182 ms per event (cell side) | [C] |
+| Standing draw (cell side) | IQ 3.1 µA (25 °C) + REF divider 0.84 µA = 3.94 µA | [S/C] |
+
+**End state in a persistent pack-region short:** BST2 hiccups (each pulse ≤ the response above). The OCV falls at the average drain; when it reaches VDL the IC opens DO for good (power-down; release needs a charger driving VM < 0, impossible with PACK+ shorted). Firmware sees the store voltage fall with no load and the hiccup on CELL−_S, and latches FW-OC2 'store service' (port OFF, /CE high, FW_CHG_OK low). **Downstream hard short:** an edge faster than U_P's tLIM (≤ 5 µs) can trip BST2 once; after the off-time U_P is in limit (≤ ILIM max, below the trip) or TSD-cycling with soft start, so it settles to the designed port behaviour of (1). Why no latch: a latch in the cell domain has no release short of removing the cell, which would make one downstream edge a service event.
+
+**(3) Bypass (current that does not pass R3):** populated elements that bridge cell+ to the cell− island are only BST2's supply (R_BS 10 kΩ in series: ≤ 0.4 mA if C_B or the comparator shorts) and the 1 kΩ-series sense inputs (C-6). The remaining paths are the cell's own tabs (Eaton construction; Isc 54.3 A rated [S]) and a **foreign object or insulation failure from PACK+/cell+ to the cell−/R3 island**, which neither the IC nor BST2 sees; the fuse clears it: I = V/(ESR + fuse + copper) ≥ 3.7 A at 0 °C EOL = 2.3 In → ≤ 120 s, ≤ 2.6 W outside the cell. Prevented by construction: strip ≥ 2 mm, Kapton under the cell, cell− island fenced (C-7). **Residual flagged to the lead (L-I).**
 
 **(4) Failed switch (double faults):**
 
 | First failure | Second | Stopped by | Bound |
 |---|---|---|---|
 | FET1 short (DO cannot open) | downstream fault | port ILIM + TSD/FLT → firmware | ≤ 1.81 A, ≤ 1.19 W avg in U_P |
-| FET1 short | pack-region short | fuse | class above |
+| FET1 short | pack-region short | fuse (BST2 and the IC both act on FET1 only) | class above |
+| IC VDD collapse (cold pack-region short) | — | BST2 (cell-powered) | ≤ 23 µs per pulse |
+| BST2 dead (no trip) | pack-region short | IC where its VDD holds (≥ 23 °C EOL), else fuse | class above |
+| Q_K short (FET1 held off) | — | store lost (safe); firmware sees DO-off state with the IC normal → 'store service' | — |
 | U_P short (no limit) | downstream fault | IC VDIOV1/VSHORT (VDD holds: fault is behind the converter's own limit or R ≥ path) | as round 5 |
 | U_P open / stuck off | — | store lost (safe) | FLT/firmware reports |
 | FET2 short | charger fault | IC cannot stop charge; V_PRE max 3.921 V < 4.35 V surge; FW_CHG_OK cannot act (CO) → /CE + TPS61023 EN | ≤ 3.921 V |
 | IC dead | any | port ILIM (discharge), BQ25173 CV + FW (charge), fuse | as above |
 
-**Pulse / thermal stress:** FET pair in a pack-region short: ≤ 32 A for ≤ 1.03 ms vs ISM 52 A [S] (pulse-width basis is TI-2). U_P in limit: designed behaviour (TSD) [S]. Fuse I²t in an IC-cleared short ≤ 1.04 A²s < 5.89 A²s (no nuisance opening) [C].
+**Pulse / thermal stress:** FET pair in a pack-region short: ≤ 32 A for ≤ 1.06 ms vs ISM 52 A [S] (pulse-width basis is TI-2). U_P in limit: designed behaviour (TSD) [S]. Fuse I²t in an IC-cleared short ≤ 1.08 A²s < 5.89 A²s (no nuisance opening) [C].
 
 ### 6d. Storage, unpowered (F3 / storage)
 
-Cell leakage bound 70 µA [S, 72 h value used as a bound]; board 10.2 µA above VDL (IC 5 + BQ25173 IQ_OUT 0.8 + U_P ISD 0.4 (25 °C; unpowered storage ≤ 25 °C room) + TPS63802 ISD 0.6 [S] + sense dividers 3.4 [E]); 2.7 µA after a UV trip.
+Cell leakage bound 70 µA [S, 72 h value used as a bound]; board 14.1 µA above VDL (IC 5 + BQ25173 IQ_OUT 0.8 + U_P ISD 0.4 (25 °C; unpowered storage ≤ 25 °C room) + TPS63802 ISD 0.6 [S] + sense dividers 3.4 [E] + BST2 3.94 [S/C]); 6.6 µA after a UV trip.
 
 | Start | → VDL min (IC opens DO) days, new C min | EOL | then → 2.2 V days, new C min | EOL |
 |---|---|---|---|---|
-| float min 3.330 V | 97 | 68 | +15 | +11 |
-| ship at 3.0 V 3.000 V | 65 | 45 | +15 | +11 |
-| firmware cut-off 2.500 V | 16 | 11 | +15 | +11 |
+| float min 3.330 V | 93 | 65 | +14 | +10 |
+| ship at 3.0 V 3.000 V | 62 | 43 | +14 | +10 |
+| firmware cut-off 2.500 V | 15 | 10 | +14 | +10 |
 
 Below 2.2 V: firmware FW-LOW refuses charge and flags 'store service' (Eaton E-7b: may a cell that self-discharged below 2.2 V be recharged, at what current?). Below the IC's 0 V inhibit (0.7–1.7 V) hardware refuses too.
 
@@ -308,7 +371,7 @@ Baseline rev 9 @ 0253714: RILIM 64.9 k → I_OS 360/406/459 mA; first second 16.
 | V6 | Charger sequencing | TPS61023 EN and BQ25173 /CE never overlap WIN or the U90 inrush (firmware + /CE pull-up to V_BR: disabled until firmware runs); V_PRE capacitor charge ≈ 83 µC per enable [E] | design |
 | V7 | Always-on 3V3 load added (REST side) | **1.10 mW** (0.333 mA); round 4 had INA186, REF35, 4 × TLV704x, latch (≈ 0.40 mW more): **delta vs round 4 negative** | TLV7042 (NTC cold/hot), 2 ch x 0.9 uA max 0.006 mW [S SLVSE13J]; NTC divider, worst at 70 C (10 k + NTC) 0.928 mW [C]; NTC threshold string 200 k 0.054 mW [E design]; NTC_OK pull-up 100 k (worst: output low, out of window) 0.109 mW [E design] |
 | V7b | V_BR pull-ups (behind U90) | 0.120 mW max | BLOCK pull-up 1 M to V_BR (pulled low by Q_INV when in window) 0.011 mW [E design]; BQ25173 /CE pull-up 100 k to V_BR (GPIO low = charge enabled) 0.109 mW [E design] |
-| V8 | Cell-side draw (not line) | 10.2 µA; 2.7 µA after a UV trip | [S/E] |
+| V8 | Cell-side draw (not line) | 14.1 µA; 6.6 µA after a UV trip | [S/E] |
 | V9 | Store thresholds | V_RES 2.57 V, V_END 2.519 V set (firmware, burst-min); IC VDL 2.340–2.455 V backstop; STORE_OK = firmware state (no hardware V_OK) | [C] |
 | V10 | U94 TPS61021A → TPS63802 (buck-boost, VIN 1.3–5.5 V) directly on cell+ (no LM66100) | input range | [S SLVSEU9D] |
 | V11 | Store debit per TPS63802 enable (max-based) | ½ × COUT max (44 µF × 1.2) × V_BR max² = 0.25 mJ + IQ × t_on (11 µA typ; no max published [U]) — replaces the round-4 '≤ 20 mJ' derived from a minimum | [C/S] |
@@ -317,8 +380,8 @@ Baseline rev 9 @ 0253714: RILIM 64.9 k → I_OS 360/406/459 mA; first second 16.
 | V14 | ADC CH11 = CELL−_S (cell − tab, offset divider to REF3125); CELL+_S Kelvin moves ahead of the fuse | was v2-reserved | design |
 | V15 | 74HC165 spare bit = U_P FLT (open-drain, 100 k pull-up to 3V3: 0.109 mW only while asserted) | delta request | design |
 | V16 | FW_CHG_OK GPIO (open-drain wired-AND with NTC_OK; default blocked) | one GPIO | design |
-| V17 | BST (TLV7031, D_B, C_B, Q_K) DNP; L-D re-ruling requested | no line or 3V3 effect (cell-powered) | design |
-| V18 | Line budget, first second, H-VA-FAULT | **no change from round 5**: U_P, CH11, FLT and FW_CHG_OK are store-side or 3V3 µW-level; V1–V7 unchanged | [C] |
+| V17 | BST2 fitted (TLV3012B, R_BS 10 k, D_B, C_B 10 µF, D_S, C_S 4.7 nF, R_S 22 M, Q_K DMN2041L-7, R_DO 2.2 k, 1 k/1 nF, 1.37 M/100 k) | cell-side only: +3.94 µA standing (in V8); no line, 3V3 or V_BR effect | design |
+| V18 | Line budget, first second, H-VA-FAULT | **no change from round 6 / round 5**: BST2 is cell-powered and the BT1-first sequence (L-E) only reorders charging inside the existing dark-charge allowance (BT1 at its own 50 mA, store charger held); V1–V7 unchanged | [C] |
 
 ## 8. Exact-MPN availability, executable quantities
 
