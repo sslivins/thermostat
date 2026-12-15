@@ -1,4 +1,4 @@
-# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.13)
+# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.14)
 
 > **v1.3 (CR-3, issue #8): radar replaces the PIR.** The PIR is removed
 > entirely. Screen wake now comes from the A121 radar's **WAKE** output:
@@ -1043,6 +1043,68 @@ question, not a rev 9 one.
    repeated low-line sheds would raise `Approach wake not working`.
 2. **§3.5 (d) says "DU1 holds 45 cd/m²".** The ruled value is 40 cd/m²,
    and min(40, night cap) when the ALS reads dark (D2, §6.1.4).
+
+### 6.5 H-VA-FAULT plan rev 10: four UX flags (v1.14)
+
+Source: `docs/cr3-va-fault-plan.md` rev 10 on hw/cr3-radar @ 7cf9eb7
+(§0.3, §2.3 E7, §2.7, §3.1, §3.3, §3.5, §4 FW rules, §6, §8 P-OC4,
+P-OC8, P-OC11, P-OC12); #8 7719821412. Text only; calculated.
+
+**UX decision: RETURNED** (one HA blocker; the rest are rules to write
+in). The rev 9 nits are fixed: shed re-enables are off by rule (§2.4,
+FW-RADAR-S3), and DU1/DU8 is min(40 cd/m², night cap).
+
+**Flag 1, retry off 29.1–64.0 s: accepted.** It is about 4 s past the
+30–60 s I asked for, which doesn't matter to a user. None of my texts
+promise a time. Control, HA and presence keep running.
+- **Blocker:** FW-OC-REPORT and E7/P-OC8 still raise "retry timer
+  fault" at OC_OK = 0 > 40 s, the rev 9 number. Under rev 10 a healthy
+  retry can take 64 s, so the diagnostic would fire on a good timer in
+  roughly a third of trips. The threshold must be above 2·t_IP max plus
+  margin (e.g. > 70 s), in FW-OC-REPORT, E7, P-OC8 and P-OC12.
+
+**Flag 2, −40 mW ceiling: accepted.** It applies only during WIN
+(≤ 1.006 s), when the backlight is dark in normal sequencing. Above
+V_RES the boost covers it. Line-only 247 / 156 cd/m² is below 300, but
+300 is store-assisted anyway (§6.4). Nothing changes for the user. If WIN
+sticks high (FW-CEIL-LOG), the lit level is 247 line-only: acceptable as a
+logged fail-safe.
+
+**Flag 3, relight-then-re-trip: the proposal is accepted, with rules.**
+A relight that goes dark again 2–5 s later, every 30–60 s, would look
+like a broken screen. Rules:
+1. **Episode.** It starts at a relight-retrip, meaning a trip within
+   the first 60 s after a post-retry relight. It ends only when a
+   relight holds ≥ 10 min with no trip, or at a cold power-up. A new
+   wake session does not end it.
+2. **During an episode, retries stay dark.** Radar approach does not
+   relight. **Only a touch does**, which works once the branch is back up
+   after the confirmation, because the touch controller is on the
+   branch. The ramp is still ≥ 1 s.
+3. **A touch relight shows the existing alert banner first**:
+   `Display power fault · Screen may switch off · Heating and cooling
+   still work`. If the screen goes dark again, the user already knows
+   why.
+4. **HA:** a relight-retrip raises the repair **at once** (it is a real
+   fault, not a nuisance trip, which would happen within about 100 ms of an
+   enable). `display_fault` gains the attribute `relight_held: true`
+   while the episode holds the screen dark.
+5. **Rate:** at most one relight per retry interval (≥ 29 s), even with
+   repeated touches. That keeps it far from any flicker concern.
+6. **P-OC11** asserts rules 1–5 with the slow (2–5 s) fault.
+
+**Flag 4, FW-AC-RET / rev 10b +300 ms before relight after an AC
+return: accepted.** The first light after a return becomes about
+300 ms + 1.3 s confirmation + one frame, ≈ 1.65 s. That replaces the
+"≤ T_ARM + one frame (about 1.4 s)" in §6.1.5. Conditions:
+1. **State a bound.** First light ≤ 2.0 s after RUN_ON_AC returns,
+   including the hardware delay tolerance in rev 10b. If rev 10b's delay
+   can exceed 0.6 s, it comes back to UX.
+2. The §6.1.5 rules carry over: only with a live session; the same
+   screen and edits; touches during the dark are discarded; no message.
+3. **The sleep timer doesn't run during the dark,** so a short dip
+   doesn't eat the user's session.
+4. The DU8 100 ms low-line path is unchanged, as the plan says.
 
 ---
 
