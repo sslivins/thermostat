@@ -1,0 +1,99 @@
+name: datasheets-live
+
+# Scheduled live re-download of the bytes_vary datasheets (lead ruling #10
+# 7749625624): every registered text hash is checked against what the maker
+# serves now.  A mismatch keeps the downloaded files as an artifact and
+# opens (or comments on) an issue; verified downloads refresh the Actions
+# cache the PR gate reads (kicad.yml datasheets job).  Schedules only run
+# on the default branch, so a push that changes this workflow or ds_text.py
+# runs it too.
+on:
+  schedule:
+    - cron: "17 14 * * 1"   # Mondays 14:17 UTC
+  workflow_dispatch:
+  push:
+    branches: ["hw/**"]
+    paths:
+      - .github/workflows/datasheets-live.yml
+      - hardware/kicad/tools/ds_text.py
+      - hardware/kicad/tools/ds_schema.py
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: kicad/kicad@sha256:95b9db852c7025111dcbe2cd774e2a102522fad71d74c0257807368513180793
+      options: --user root
+    steps:
+      - uses: actions/checkout@v4
+      - name: poppler
+        shell: bash
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends poppler-utils=25.03.0-5+deb13u4 >/dev/null
+      - name: cache key
+        id: key
+        shell: bash
+        run: echo "key=$(python3 hardware/kicad/tools/ds_text.py cache-key hardware/kicad/lib/datasheets.yaml)" >> "$GITHUB_OUTPUT"
+      - name: live re-download
+        id: live
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 hardware/kicad/tools/ds_text.py live hardware/kicad/lib/datasheets.yaml \
+            --cache ds-cache --keep ds-mismatch --report ds-report.md | tee ds_live.txt
+          { echo "### live datasheet check"; echo '```'; tail -n 1 ds_live.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: save verified copies
+        if: steps.live.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: ds-cache
+          key: ${{ steps.key.outputs.key }}-live-${{ github.run_id }}
+      - name: keep mismatching downloads
+        if: steps.live.outcome != 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ds-live-mismatch-${{ github.run_id }}
+          path: |
+            ds-mismatch/
+            ds-report.md
+          if-no-files-found: warn
+          retention-days: 90
+      - name: open or update the issue
+        if: steps.live.outcome != 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, urllib.request
+          api, repo, tok = os.environ["GITHUB_API_URL"], os.environ["GITHUB_REPOSITORY"], os.environ["GH_TOKEN"]
+          title = "datasheets-live: maker datasheet text changed"
+          rep = pathlib.Path("ds-report.md")
+          body = (f"Run {os.environ['RUN']} ({os.environ['GITHUB_REF_NAME']}, {os.environ['GITHUB_SHA'][:7]})\n\n"
+                  + (rep.read_text() if rep.exists() else "no report written (see the run log)\n"))
+          def call(method, url, data=None):
+              req = urllib.request.Request(url, method=method, data=None if data is None else json.dumps(data).encode(),
+                                           headers={"Authorization": f"Bearer {tok}",
+                                                    "Accept": "application/vnd.github+json"})
+              with urllib.request.urlopen(req, timeout=60) as r:
+                  return json.load(r)
+          open_ = call("GET", f"{api}/repos/{repo}/issues?state=open&per_page=100")
+          num = next((i["number"] for i in open_ if i["title"] == title and "pull_request" not in i), None)
+          if num:
+              call("POST", f"{api}/repos/{repo}/issues/{num}/comments", {"body": body})
+              print(f"commented on #{num}")
+          else:
+              print(f"opened #{call('POST', f'{api}/repos/{repo}/issues', {'title': title, 'body': body})['number']}")
+          PY
+      - name: fail on mismatch
+        if: steps.live.outcome != 'success'
+        shell: bash
+        run: exit 1

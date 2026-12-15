@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+"""ds_text.py cache/live tests (1cf360b review 2, lead ruling #10
+7749625624).  Needs pdftotext/pdfinfo (poppler); serves hand-built PDFs
+from a local HTTP server.  Exit 1 on any failed case.
+
+  python3 tests/test_ds_text.py
+"""
+from __future__ import annotations
+
+import contextlib
+import functools
+import http.server
+import io
+import pathlib
+import shutil
+import sys
+import tempfile
+import threading
+
+TOOLS = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(TOOLS))
+import ds_text  # noqa: E402
+
+
+def pdf(text, npages=1):
+    """a minimal valid PDF with `text` on every page"""
+    objs = ["<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [%s] /Count %d >>" % (" ".join(f"{4 + 2 * i} 0 R" for i in range(npages)), npages),
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    for i in range(npages):
+        s = f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET"
+        objs.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {5 + 2 * i} 0 R "
+                    "/Resources << /Font << /F1 3 0 R >> >> >>")
+        objs.append(f"<< /Length {len(s)} >>\nstream\n{s}\nendstream")
+    out = io.BytesIO()
+    out.write(b"%PDF-1.4\n")
+    offs = []
+    for n, o in enumerate(objs, 1):
+        offs.append(out.tell())
+        out.write(f"{n} 0 obj\n{o}\nendobj\n".encode())
+    x = out.tell()
+    out.write(f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode())
+    for o in offs:
+        out.write(f"{o:010d} 00000 n \n".encode())
+    out.write(f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{x}\n%%EOF\n".encode())
+    return out.getvalue()
+
+
+class Env:
+    def __init__(self, root):
+        self.root = root
+        self.www = root / "www"
+        self.www.mkdir()
+        self.cache = root / "cache"
+        self.keep = root / "keep"
+        h = functools.partial(Quiet, directory=str(self.www))
+        self.srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), h)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.base = f"http://127.0.0.1:{self.srv.server_address[1]}"
+        self.tool = f"pdftotext {ds_text.pdftotext_version()}"
+
+    def serve(self, name, body):
+        (self.www / name).write_bytes(body)
+        return f"{self.base}/{name}"
+
+    def text_hash(self, body):
+        p = self.root / "h.pdf"
+        p.write_bytes(body)
+        return ds_text.hashes(p)["text_sha256"]
+
+    def yaml(self, docs, bytes_vary="true"):
+        lines = ["schema: 1", f'text_tool: "{self.tool}"', 'fetched: "test"', "docs:"]
+        for k, (url, th, n) in docs.items():
+            lines.append(f'  {k}: {{url: "{url}", doc: "R1", pages: {n}, sha256: \"{"0" * 64}\", '
+                         f'bytes_vary: {bytes_vary}, rev: "R1", text_sha256: \"{th}\"}}')
+        p = self.root / "datasheets.yaml"
+        p.write_text("\n".join(lines) + "\n")
+        return str(p)
+
+    def run(self, *argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = ds_text.main(list(argv))
+        return rc, buf.getvalue()
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+
+CASES = []
+
+
+def case(fn):
+    CASES.append(fn)
+    return fn
+
+
+A = pdf("Datasheet A revision 1")
+B = pdf("Datasheet A revision 2")
+
+
+@case
+def quoted_true_is_a_schema_error(e):
+    url = e.serve("a.pdf", A)
+    y = e.yaml({"a": (url, e.text_hash(A), 1)}, bytes_vary='"true"')
+    rc, out = e.run("verify", y, "--cache", str(e.cache), "--fill")
+    assert rc == 1 and "bytes_vary must be a YAML boolean" in out, out
+    rc, out = e.run("cache-key", y)
+    assert rc == 1, out
+
+
+@case
+def fill_then_cache_hit_without_network(e):
+    url = e.serve("a.pdf", A)
+    y = e.yaml({"a": (url, e.text_hash(A), 1)})
+    rc, out = e.run("verify", y, "--cache", str(e.cache), "--fill")
+    assert rc == 0 and "1 verified" in out and "fresh download, cached" in out, out
+    (e.www / "a.pdf").unlink()  # maker URL gone: the cache alone verifies
+    rc, out = e.run("verify", y, "--cache", str(e.cache))
+    assert rc == 0 and "verified from the cache" in out and "1 verified" in out, out
+
+
+@case
+def corrupted_cache_fails(e):
+    th = e.text_hash(A)
+    y = e.yaml({"a": (e.serve("a.pdf", A), th, 1)})
+    e.cache.mkdir()
+    (e.cache / f"{th}.pdf").write_bytes(B)  # a copy that does not match its name
+    rc, out = e.run("verify", y, "--cache", str(e.cache), "--fill", "--keep", str(e.keep))
+    assert rc == 1 and "cached copy" in out and "1 failed" in out, out
+    assert (e.keep / "a.cached.pdf").exists()
+
+
+@case
+def miss_without_fill_is_not_verified(e):
+    y = e.yaml({"a": (e.serve("a.pdf", A), e.text_hash(A), 1)})
+    rc, out = e.run("verify", y, "--cache", str(e.cache))
+    assert rc == 0 and "0 verified, 1 not verified" in out, out
+
+
+@case
+def miss_unreachable_is_not_verified(e):
+    y = e.yaml({"a": (f"{e.base}/missing.pdf", e.text_hash(A), 1)})
+    rc, out = e.run("verify", y, "--cache", str(e.cache), "--fill")
+    assert rc == 0 and "0 verified, 1 not verified" in out and "HTTP 404" in out, out
+    assert not list(e.cache.glob("*.pdf"))
+
+
+@case
+def fill_mismatch_fails_and_is_not_cached(e):
+    y = e.yaml({"a": (e.serve("a.pdf", B), e.text_hash(A), 1)})
+    rc, out = e.run("verify", y, "--cache", str(e.cache), "--fill", "--keep", str(e.keep))
+    assert rc == 1 and "fresh download does not verify" in out, out
+    assert not list(e.cache.glob("*.pdf")) and (e.keep / "a.pdf").exists()
+
+
+@case
+def page_count_mismatch_fails(e):
+    two = pdf("Datasheet A revision 1", 2)
+    y = e.yaml({"a": (e.serve("a.pdf", two), e.text_hash(two), 1)})
+    rc, out = e.run("verify", y, "--cache", str(e.cache), "--fill")
+    assert rc == 1 and "pages 2 != recorded 1" in out, out
+
+
+@case
+def live_mismatch_exits_1_with_report(e):
+    y = e.yaml({"a": (e.serve("a.pdf", B), e.text_hash(A), 1),
+                "b": (e.serve("b.pdf", A), e.text_hash(A), 1)})
+    rep = e.root / "report.md"
+    rc, out = e.run("live", y, "--cache", str(e.cache), "--keep", str(e.keep), "--report", str(rep))
+    assert rc == 1 and "1 verified" in out and "1 failed" in out, out
+    assert "FAIL a (R1)" in rep.read_text() and (e.keep / "a.pdf").exists()
+
+
+@case
+def live_match_fills_cache(e):
+    th = e.text_hash(A)
+    y = e.yaml({"a": (e.serve("a.pdf", A), th, 1)})
+    rc, out = e.run("live", y, "--cache", str(e.cache), "--keep", str(e.keep), "--report", str(e.root / "r"))
+    assert rc == 0 and (e.cache / f"{th}.pdf").exists(), out
+
+
+@case
+def cache_key_follows_text_hashes(e):
+    y1 = e.yaml({"a": ("http://x/a.pdf", e.text_hash(A), 1)})
+    k1 = e.run("cache-key", y1)[1].strip()
+    y2 = e.yaml({"a": ("http://x/a.pdf", e.text_hash(B), 1)})
+    k2 = e.run("cache-key", y2)[1].strip()
+    assert k1.startswith("ds-verified-") and k1 != k2, (k1, k2)
+
+
+def main():
+    fails = 0
+    for fn in CASES:
+        root = pathlib.Path(tempfile.mkdtemp(prefix="dstext-"))
+        e = Env(root)
+        try:
+            fn(e)
+            print(f"PASS {fn.__name__}")
+        except Exception as x:  # noqa: BLE001
+            fails += 1
+            print(f"FAIL {fn.__name__}: {type(x).__name__}: {x}")
+        finally:
+            e.srv.shutdown()
+            shutil.rmtree(root, ignore_errors=True)
+    print(f"test_ds_text: {len(CASES) - fails}/{len(CASES)} passed")
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

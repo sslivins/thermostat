@@ -73,10 +73,13 @@ jobs:
           retention-days: 90
 
   datasheets:
-    # bytes_vary datasheets (TI stamps every download): re-fetch and check
-    # the normalised-text hash + page count (tools/ds_text.py; ruling #10
-    # 7746880999).  A changed text fails; an unreachable maker URL is a
-    # warning, reported as not verified, never as a pass.
+    # bytes_vary datasheets (TI stamps every download): normalised-text hash
+    # + page count (tools/ds_text.py; rulings #10 7746880999, 7749625624).
+    # The PR gate reads an Actions cache of previously VERIFIED downloads
+    # keyed by the registered text hashes; a doc missing from the cache is
+    # downloaded once (--fill) and cached only if it verifies.  A missing
+    # or unreachable doc is "not verified" (warning), never a pass.  The
+    # live re-download is the scheduled datasheets-live workflow.
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     container:
@@ -84,13 +87,39 @@ jobs:
       options: --user root
     steps:
       - uses: actions/checkout@v4
-      - name: text hashes
+      - name: poppler
         shell: bash
         run: |
           apt-get update -qq
           apt-get install -y -qq --no-install-recommends poppler-utils=25.03.0-5+deb13u4 >/dev/null
-          python3 hardware/kicad/tools/ds_text.py verify hardware/kicad/lib/datasheets.yaml --keep ds-mismatch | tee ds_text.txt
+      - name: ds_text tests
+        shell: bash
+        run: python3 hardware/kicad/tools/tests/test_ds_text.py
+      - name: cache key
+        id: key
+        shell: bash
+        run: echo "key=$(python3 hardware/kicad/tools/ds_text.py cache-key hardware/kicad/lib/datasheets.yaml)" >> "$GITHUB_OUTPUT"
+      - name: restore verified copies
+        id: restore
+        uses: actions/cache/restore@v4
+        with:
+          path: ds-cache
+          key: ${{ steps.key.outputs.key }}
+          restore-keys: ds-verified-
+      - name: text hashes
+        id: verify
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 hardware/kicad/tools/ds_text.py verify hardware/kicad/lib/datasheets.yaml --cache ds-cache --fill --keep ds-mismatch | tee ds_text.txt
           { echo "### datasheet text hashes"; echo '```'; tail -n 1 ds_text.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: save verified copies
+        # only a complete set (every doc verified) under the exact key
+        if: steps.restore.outputs.cache-hit != 'true' && steps.verify.outputs.complete == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ds-cache
+          key: ${{ steps.key.outputs.key }}
       - name: keep mismatching downloads
         if: failure()
         uses: actions/upload-artifact@v4
@@ -99,7 +128,6 @@ jobs:
           path: ds-mismatch/
           if-no-files-found: ignore
           retention-days: 30
-
   verify:
     # independent check that the artifact is exactly what the manifest
     # says, for exactly this commit (plan §6.2)

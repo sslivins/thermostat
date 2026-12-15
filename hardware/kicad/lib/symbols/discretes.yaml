@@ -437,7 +437,6 @@
     DS_Rev: "ECS ECX-2236 (Rev.2021), accessed 2026-12-15 PT"
     LCSC: C2450489
     Height_mm: "0.60"
-    Alternates: "TXM24M0004252BBCEO00T"
     Ratings: "24.000 MHz, CL 8 pF (-8), ESR 60 Ohm max 20-29.999 MHz, R +/-15 ppm tolerance, W +/-15 ppm stability, N -40..+85 C (part-number decode, p1)"
     Hand_Class: H3
     State: library-2b

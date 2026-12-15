@@ -431,7 +431,7 @@ def c38_2(ki):
     p.write_text(new)
 
 
-@case("C38-3", "CATALOG_SUPPLY", {"REGEN_DIFF", "CATALOG_DRIFT"}, tree="product")
+@case("C38-3", "CATALOG_SUPPLY", {"REGEN_DIFF", "CATALOG_DRIFT", "CONSIGN_POLICY"}, tree="product")
 def c38_3(ki):
     """e9a27b4 review 1: the governed entry deleted from critical.yaml while the symbol
     still says consigned (a consigned part needs a governed entry, so the list cannot
@@ -441,6 +441,21 @@ def c38_3(ki):
     new, n = re.subn(r"\n  SQD40P10-40L_GE3:\n(?:    .*\n)+", "\n  {}\n", t, count=1)
     assert n == 1
     p.write_text(new.replace("consigned:\n  {}\n", "consigned: {}\n"))
+
+
+@case("C39", "CONSIGN_POLICY", {"REGEN_DIFF", "CATALOG_DRIFT"}, tree="product")
+def c39(ki):
+    """1cf360b review 1 probe, end to end: the SQD40P10 governed entry AND the symbol's
+    Supply/Supply_Note fields deleted (the catalog row came out a clean JLC row); the
+    consignment policy baseline still has the entry"""
+    p = ki / "lib" / "thermostat.kicad_sym"
+    new, n = re.subn(r'\t\t\(property "Supply(_Note)?" "[^"]*"\n(?:\t\t\t.*\n)*?\t\t\)\n', "", p.read_text())
+    assert n == 2, n
+    p.write_text(new)
+    c = ki / "lib" / "critical.yaml"
+    new, n = re.subn(r"\n  SQD40P10-40L_GE3:\n(?:    .*\n)+", "\n  {}\n", c.read_text(), count=1)
+    assert n == 1
+    c.write_text(new.replace("consigned:\n  {}\n", "consigned: {}\n"))
 
 
 @case("C26", "CATALOG_MAKER", {"REGEN_DIFF", "CATALOG_DRIFT"}, tree="product")
@@ -654,7 +669,9 @@ def run_case(c, td: pathlib.Path):
         # the copied tree is not a git checkout: the hold baseline is the
         # pristine registry, taken before the mutation
         bl = td / "hold-baseline.json"
-        bl.write_text(json.dumps({"keys": sorted(lib_check.registry_keys((ki / "lib" / "holds.yaml").read_text()))}))
+        crit = ki / "lib" / "critical.yaml"
+        bl.write_text(json.dumps({"keys": sorted(lib_check.registry_keys((ki / "lib" / "holds.yaml").read_text())),
+                                  "policy": lib_check.policy_states(crit.read_text()) if crit.exists() else {}}))
         extra = ["--hold-baseline", str(bl)]
     watch = c["fn"](ki) if c["tree"] != "real" else None
     before = sha(watch) if watch else None

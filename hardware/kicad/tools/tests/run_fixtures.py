@@ -1624,6 +1624,181 @@ def n63_11(lib):
     p.write_text(t[:j] + t[t.index("\n", j) + 1:])
     return {"baseline": bl["keys"]}
 
+
+# 1cf360b review 2: one strict datasheets.yaml schema (tools/ds_schema.py)
+@fixture("N67", "LANDPATTERN", kind="prodlib", reason="bytes_vary must be a YAML boolean")
+def n67(lib):
+    """review probe: tps3840 bytes_vary: true quoted as "true" (was accepted by lib_check and
+    silently skipped by ds_text)"""
+    p = lib / "datasheets.yaml"
+    t = p.read_text()
+    i = t.index("  tps3840: {")
+    j = t.index("bytes_vary: true", i)
+    p.write_text(t[:j] + 'bytes_vary: "true"' + t[j + len("bytes_vary: true"):])
+
+
+@fixture("N67-2", "LANDPATTERN", kind="prodlib", reason="pages must be a positive integer")
+def n67_2(lib):
+    """a page count written as a string"""
+    p = lib / "datasheets.yaml"
+    t = p.read_text()
+    i = t.index("  tps3840: {")
+    j = t.index("pages: 51", i)
+    p.write_text(t[:j] + 'pages: "51"' + t[j + len("pages: 51"):])
+
+
+@fixture("N67-3", "LANDPATTERN", kind="prodlib", reason="only apply with bytes_vary: true")
+def n67_3(lib):
+    """a text hash on a byte-stable entry (bytes_vary absent): ambiguous binding"""
+    p = lib / "datasheets.yaml"
+    t = p.read_text()
+    i = t.index("  vishay28950: {")
+    j = t.index("}\n", i)
+    p.write_text(t[:j] + ", text_sha256: " + "a" * 64 + t[j:])
+
+
+# 1cf360b review 1 (lead ruling): the consignment policy (critical.yaml
+# consigned:) is merge-base protected like the hold registry; a change needs
+# an authorised 'POLICY-CHANGE: <MPN> <field>=<value>' #10 comment.
+SQD = "SQD40P10-40L_GE3"
+
+
+def _consigned(lib, fn):
+    p = lib / "critical.yaml"
+    d = yaml.safe_load(p.read_text())
+    fn(d["consigned"])
+    p.write_text(yaml.safe_dump(d, sort_keys=False))
+
+
+def _policy_comment(line, login="sslivins", issue=10, cid=CLEAR_ID):
+    c = _recorded(RULING_ID)
+    c.update({"id": cid, "issue_url": f"https://api.github.com/repos/sslivins/thermostat/issues/{issue}",
+              "body": f"lead changes the consignment policy\n\n{line}\n"})
+    c["user"] = {"login": login}
+    return c
+
+
+def _lcsc_distributor(lib, comment=None):
+    def f(g):
+        g[SQD]["distributor"] = "LCSC"
+        g[SQD]["changes"] = [{"issue": 10, "comment": CLEAR_ID}]
+    _consigned(lib, f)
+    return {"comments": {CLEAR_ID: comment if comment is not None
+                         else _policy_comment(f"POLICY-CHANGE: {SQD} distributor=LCSC")}}
+
+
+@fixture("N68", "CONSIGN_POLICY", kind="prodlib", reason="entries are never deleted")
+def n68(lib):
+    """review probe: the SQD40P10 governed entry deleted (with the symbol's Supply fields, the JLC
+    row came out clean)"""
+    _consigned(lib, lambda g: g.pop(SQD))
+
+
+@fixture("N68-2", "CONSIGN_POLICY", kind="prodlib", reason="distributor 'LCSC' differs from the reference")
+def n68_2(lib):
+    """review probe: distributor changed to LCSC with no authorising comment"""
+    _consigned(lib, lambda g: g[SQD].__setitem__("distributor", "LCSC"))
+
+
+@fixture("N68-3", "CONSIGN_POLICY", kind="prodlib", reason="is not active or removed")
+def n68_3(lib):
+    """status quoted "true" (a string that reads like a boolean)"""
+    sub_text(lib / "critical.yaml", "    status: active\n", '    status: "true"\n')
+
+
+@fixture("N68-4", "CONSIGN_POLICY", kind="prodlib", reason="must be non-empty strings")
+def n68_4(lib):
+    """distributor written as a YAML boolean true"""
+    p = lib / "critical.yaml"
+    t = p.read_text()
+    i = t.index("    distributor:", t.index(f"  {SQD}:"))
+    p.write_text(t[:i] + "    distributor: true" + t[t.index("\n", i):])
+
+
+@fixture("N68-5", "CONSIGN_POLICY", kind="prodlib", reason="is not in hold_authorisers.yaml")
+def n68_5(lib):
+    """the right POLICY-CHANGE line, by an author not on the allowlist"""
+    return _lcsc_distributor(lib, _policy_comment(f"POLICY-CHANGE: {SQD} distributor=LCSC", login="not-the-lead"))
+
+
+@fixture("N68-6", "CONSIGN_POLICY", kind="prodlib", reason="GitHub API lookup failed")
+def n68_6(lib):
+    """an authorised change, but the API is unreachable: fails"""
+    o = _lcsc_distributor(lib)
+    o["fetch_error"] = True
+    return o
+
+
+@fixture("N68-7", "CONSIGN_POLICY", kind="prodlib", reason="differs from the reference")
+def n68_7(lib):
+    """the comment authorises a different value (Mouser) than the one written (LCSC)"""
+    return _lcsc_distributor(lib, _policy_comment(f"POLICY-CHANGE: {SQD} distributor=Mouser"))
+
+
+@fixture("N68-8", "CONSIGN_POLICY", kind="prodlib", reason="is not on sslivins/thermostat#10")
+def n68_8(lib):
+    """an authorised line on another issue"""
+    return _lcsc_distributor(lib, _policy_comment(f"POLICY-CHANGE: {SQD} distributor=LCSC", issue=8))
+
+
+@fixture("N68-9", "CONSIGN_POLICY", kind="prodlib", reason="no policy baseline")
+def n68_9(lib):
+    """no policy baseline supplied (merge base unavailable): fails closed"""
+    return {"policy_baseline": None}
+
+
+@fixture("N68-10", "CONSIGN_POLICY", kind="prodlib", reason="entries are never deleted")
+def n68_10(lib):
+    """git baseline: origin/main has no consigned entry; branch commit 1 adds SQD40P10 and branch
+    commit 2 deletes it; git_policy_baseline must still report it"""
+    import subprocess
+    repo = lib.parent / "gitrepo"
+    rl = repo / "hardware" / "kicad" / "lib"
+    rl.mkdir(parents=True)
+    cy = rl / "critical.yaml"
+    full = (lib / "critical.yaml").read_text()
+
+    def g(*a):
+        subprocess.run(["git", "-C", str(repo), *a], check=True, capture_output=True)
+    g("init", "-q", "-b", "main")
+    g("config", "user.email", "fx@example.invalid")
+    g("config", "user.name", "fixture")
+    (repo / "README").write_text("main\n")
+    g("add", "-A")
+    g("commit", "-q", "-m", "main")
+    g("update-ref", "refs/remotes/origin/main", "HEAD")
+    g("checkout", "-q", "-b", "hw/x")
+    cy.write_text(full)
+    g("add", "-A")
+    g("commit", "-q", "-m", "add")
+    d = yaml.safe_load(full)
+    d["consigned"].pop(SQD)
+    cy.write_text(yaml.safe_dump(d, sort_keys=False))
+    g("commit", "-q", "-am", "drop")
+    bl, err = lib_check.git_policy_baseline(rl)
+    if err or SQD not in (bl or {}):
+        return {"findings": [{"code": "HARNESS_ERROR", "msg": f"branch-history baseline lost {SQD}: {err or bl}"}]}
+    (lib / "critical.yaml").write_text(cy.read_text())
+    return {"policy_baseline": bl}
+
+
+@fixture("P-L8", None, kind="prodlib")
+def pl8(lib):
+    """an authorised POLICY-CHANGE (distributor=LCSC by sslivins on #10, via the recorded API
+    response): the change is accepted, 0 findings"""
+    return _lcsc_distributor(lib)
+
+
+@fixture("P-L9", None, kind="prodlib")
+def pl9(lib):
+    """an authorised removal: status removed with its POLICY-CHANGE line; the entry stays listed"""
+    def f(g):
+        g[SQD]["status"] = "removed"
+        g[SQD]["changes"] = [{"issue": 10, "comment": CLEAR_ID}]
+    _consigned(lib, f)
+    return {"comments": {CLEAR_ID: _policy_comment(f"POLICY-CHANGE: {SQD} status=removed")}}
+
+
 @fixture("N59-5", "LANDPATTERN", kind="prodlib", reason="open deviation not recorded on the footprint")
 def n59_5(lib):
     """the review probe: ERJP08 deviation AND its LIB-DEV hold deleted together, footprint unchanged"""
@@ -2043,7 +2218,7 @@ def n66_2(lib):
     sub_text(lib / "datasheets.yaml", 'rev: "SBVS046E (Apr 2026)"', 'rev: "SBVS046D (Apr 2026)"')
 
 
-@fixture("N66-3", "LANDPATTERN", kind="prodlib", reason="top-level text_tool")
+@fixture("N66-3", "LANDPATTERN", kind="prodlib", reason="text_tool must be")
 def n66_3(lib):
     """the pinned text tool removed: text hashes are not reproducible"""
     sub_text(lib / "datasheets.yaml", 'text_tool: "pdftotext 25.03.0"\n', "")
@@ -2442,16 +2617,22 @@ def run_lib(fx, tmp):
     if r.returncode:
         raise RuntimeError(f"baseline symgen failed: {r.stderr[-300:]}")
     baseline = sorted(lib_check.registry_keys((root / "lib" / "holds.yaml").read_text()))
+    pbase = _policy(root / "lib")
     opts = fx["fn"](root / "lib") or {}
     if opts.get("symgen"):
         r = gen()
         if r.returncode:
             return [{"code": "SYMGEN_REJECT", "msg": (r.stderr or r.stdout).strip()[-300:]}]
     return lib_check.check(root / "lib", [root / "proj"], True, require_lp=True,
-                           frozen=bool(opts.get("frozen")), **_hold_args(opts, baseline))
+                           frozen=bool(opts.get("frozen")), **_hold_args(opts, baseline, pbase))
 
 
-def _hold_args(opts, baseline):
+def _policy(lib):
+    p = lib / "critical.yaml"
+    return lib_check.policy_states(p.read_text()) if p.exists() else {}
+
+
+def _hold_args(opts, baseline, pbase):
     """the hold baseline (the pristine registry, taken before the mutation,
     unless the fixture overrides it) and a fetcher serving recorded API
     responses (a missing id raises, as a 404 would)"""
@@ -2461,7 +2642,8 @@ def _hold_args(opts, baseline):
         if opts.get("fetch_error"):
             raise OSError("fixture: api.github.com unreachable")
         return rec[str(cid)]
-    return {"hold_baseline": opts["baseline"] if "baseline" in opts else baseline, "hold_fetch": fetch}
+    return {"hold_baseline": opts["baseline"] if "baseline" in opts else baseline, "hold_fetch": fetch,
+            "policy_baseline": opts["policy_baseline"] if "policy_baseline" in opts else pbase}
 
 
 def run_native(fx, tmp):
@@ -2510,6 +2692,7 @@ def run_prodlib(fx, tmp):
     lib = tmp / "lib"
     shutil.copytree(TOOLS.parent / "lib", lib)
     baseline = sorted(lib_check.registry_keys((lib / "holds.yaml").read_text()))
+    pbase = _policy(lib)
     opts = fx["fn"](lib) or {}
     if "findings" in opts:
         return opts["findings"]
@@ -2518,7 +2701,7 @@ def run_prodlib(fx, tmp):
         f, _rep = lp_plot.run(lib, tmp / "lp", opts["plot"])
         return f
     return lib_check.check(lib, [], True, require_lp=True, frozen=bool(opts.get("frozen")),
-                           **_hold_args(opts, baseline))
+                           **_hold_args(opts, baseline, pbase))
 
 
 RUNNERS = {"sch": run_sch, "erc_report": run_erc_report, "pipe": run_pipe, "bom": run_bom,

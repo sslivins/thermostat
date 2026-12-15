@@ -771,6 +771,125 @@ def hold_registry(lib, pfps, add, baseline=None, fetch=None):
         if isinstance(dev, dict) and (dev.get("id"), fname) not in reg_open:
             add("LANDPATTERN", f"{fname}: deviation {dev.get('id')!r} not registered as open in holds.yaml")
 
+
+POLICY_FIELDS = ("status", "maker", "distributor", "ruling")
+POLICY_LINE = re.compile(r"^POLICY-CHANGE: (\S+) (status|maker|distributor|ruling)=(.+?)[ \t]*$", re.M)
+
+
+def policy_states(text):
+    """critical.yaml text -> {MPN: {status, maker, distributor, ruling}}
+    (the fields the consignment policy protects; an entry without status
+    is active, the form it had before the field existed)"""
+    d = strictyaml.load(text)
+    g = d.get("consigned") if isinstance(d, dict) else None
+    out = {}
+    for mpn, e in (g.items() if isinstance(g, dict) else []):
+        e = e if isinstance(e, dict) else {}
+        out[str(mpn)] = {k: e.get(k, "active" if k == "status" else None) for k in POLICY_FIELDS}
+    return out
+
+
+def git_policy_baseline(lib):
+    """1cf360b review 1 (lead ruling): the reference state of every consigned
+    entry: the merge base with origin/main if it has the entry, else the
+    first branch commit that has it.  -> ({MPN: state}, error); fail-closed."""
+    import subprocess
+    lib = pathlib.Path(lib).resolve()
+
+    def git(cwd, *a):
+        r = subprocess.run(["git", "-C", str(cwd), *a], capture_output=True, text=True)
+        if r.returncode:
+            raise RuntimeError(f"git {' '.join(a)}: {(r.stderr or r.stdout).strip()[-200:]}")
+        return r.stdout
+    try:
+        top = pathlib.Path(git(lib, "rev-parse", "--show-toplevel").strip()).resolve()
+        path = f"{lib.relative_to(top).as_posix()}/critical.yaml"
+        base = git(top, "merge-base", "HEAD", "origin/main").strip()
+        revs = [base] + git(top, "rev-list", "--reverse", f"{base}..HEAD", "--", path).split()
+    except (RuntimeError, ValueError, OSError) as e:
+        return None, f"consignment policy baseline unavailable ({e}); CI needs the full history and origin/main"
+    ref = {}
+    for rev in revs:
+        try:
+            states = policy_states(git(top, "show", f"{rev}:{path}"))
+        except RuntimeError:
+            continue  # the file did not exist at that revision
+        for mpn, st in states.items():
+            ref.setdefault(mpn, st)
+    return ref, None
+
+
+def consign_policy(lib, baseline, fetch, add):
+    """critical.yaml consigned: is merge-base protected (1cf360b review 1 and
+    the lead's ruling): an entry is never deleted, and a protected field that
+    differs from the reference state needs an authorised POLICY-CHANGE line."""
+    C = "CONSIGN_POLICY"
+    p = lib / "critical.yaml"
+    d = strictyaml.load(p.read_text()) if p.exists() else None
+    g = d.get("consigned") if isinstance(d, dict) else None
+    if not isinstance(g, dict):
+        g = {}  # lib_catalog CATALOG_SUPPLY reports the missing map; baseline entries fail below
+    if baseline is None:
+        add(C, "critical.yaml consigned: no policy baseline (merge base) supplied: deletions and changes "
+            "cannot be ruled out, so the policy check fails")
+        baseline = {}
+    authorisers = load_authorisers(lib)
+    for mpn in sorted(set(baseline) - set(map(str, g))):
+        add(C, f"critical.yaml consigned: {mpn} is in the policy baseline but no longer listed: entries are "
+            "never deleted (status: removed with an authorised POLICY-CHANGE comment)")
+    for mpn, e in g.items():
+        mpn = str(mpn)
+        if not isinstance(e, dict):
+            add(C, f"consigned {mpn}: entry must be a map")
+            continue
+        bad = [k for k in POLICY_FIELDS if not isinstance(e.get(k), str) or not e[k].strip()]
+        if bad:
+            add(C, f"consigned {mpn}: {bad} must be non-empty strings (got "
+                f"{ {k: e.get(k) for k in bad} }); a YAML boolean or number is not a policy value")
+            continue
+        if e["status"] not in ("active", "removed"):
+            add(C, f"consigned {mpn}: status {e['status']!r} is not active or removed")
+        ch = e.get("changes")
+        if not isinstance(ch, list) or any(not _cleared_by_ok(c) for c in ch):
+            add(C, f"consigned {mpn}: changes must be a list of {{issue: {LEAD_ISSUE}, comment: <id>}}, got {ch!r}")
+            continue
+        ref = baseline.get(mpn)
+        if ref is None:
+            continue  # new on this commit: it becomes its own reference
+        diff = [k for k in POLICY_FIELDS if e[k] != ref.get(k)]
+        if not diff:
+            continue
+        lines, why = set(), []
+        if authorisers is None:
+            why.append("hold_authorisers.yaml missing or invalid")
+        for c in ch if authorisers is not None else []:
+            cid = c["comment"]
+            if fetch is None:
+                why.append(f"no verification source for comment {cid}")
+                continue
+            try:
+                r = fetch(cid)
+            except Exception as x:  # noqa: BLE001 -- any lookup failure keeps the change unauthorised
+                why.append(f"comment {cid}: GitHub API lookup failed ({type(x).__name__}: {str(x)[:120]})")
+                continue
+            if not isinstance(r, dict) or str(r.get("id")) != str(cid):
+                why.append(f"comment {cid}: unreadable or wrong response")
+                continue
+            if not str(r.get("issue_url", "")).endswith(f"/repos/{REPO}/issues/{LEAD_ISSUE}"):
+                why.append(f"comment {cid} is not on {REPO}#{LEAD_ISSUE}")
+                continue
+            login = (r.get("user") or {}).get("login") if isinstance(r.get("user"), dict) else None
+            if login not in authorisers:
+                why.append(f"comment {cid} author {login!r} is not in hold_authorisers.yaml")
+                continue
+            lines |= {(m, f, v.strip()) for m, f, v in POLICY_LINE.findall(str(r.get("body") or ""))}
+        for k in diff:
+            if (mpn, k, e[k]) not in lines:
+                add(C, f"consigned {mpn}: {k} {e[k]!r} differs from the reference {ref.get(k)!r} without an "
+                    f"authorised 'POLICY-CHANGE: {mpn} {k}={e[k]}' comment"
+                    + (f" ({'; '.join(why)})" if why else ""))
+
+
 def land_pattern(fname, fp, ent, require, add, docs=None, frozen=False):
     lp = ent.get("land_pattern") if isinstance(ent, dict) else None
     if lp is None:
@@ -976,32 +1095,20 @@ def load_docs(lib, add):
     if not p.exists():
         add("LANDPATTERN", "datasheets.yaml missing: land_pattern documents cannot be resolved")
         return {}
-    d = strictyaml.load(p.read_text()) or {}
+    d = strictyaml.load(p.read_text())
+    # one strict schema shared with ds_text.py (1cf360b review 2): a quoted
+    # "true" or a string page count is an error, never coerced
+    import ds_schema
+    for m in ds_schema.errors(d):
+        add("LANDPATTERN", m)
     docs = d.get("docs") if isinstance(d, dict) else None
     if not isinstance(docs, dict):
-        add("LANDPATTERN", "datasheets.yaml: no docs map")
         return {}
-    # documents whose bytes change on every download (TI stamps each copy)
-    # are bound by revision + the hash of their normalised text (ds_text.py,
-    # pinned pdftotext named by text_tool); CI re-fetches and verifies them
-    tool = str(d.get("text_tool") or "")
-    hexre = re.compile(r"[0-9a-f]{64}")
-    for k, v in docs.items():
-        if not isinstance(v, dict) or str(v.get("bytes_vary", "")).lower() not in ("true", "yes"):
-            continue
-        rev, doc, th = str(v.get("rev") or ""), str(v.get("doc") or ""), str(v.get("text_sha256") or "")
-        if not tool.startswith("pdftotext "):
-            add("LANDPATTERN", f"datasheets.yaml {k}: bytes_vary needs a top-level text_tool (pinned pdftotext)")
-        if not rev.strip() or rev != doc:
-            add("LANDPATTERN", f"datasheets.yaml {k}: bytes_vary needs rev equal to the printed doc revision "
-                f"({rev!r} vs doc {doc!r})")
-        if not hexre.fullmatch(th):
-            add("LANDPATTERN", f"datasheets.yaml {k}: bytes_vary needs text_sha256 (64 hex), got {th!r}")
     return {str(k): v for k, v in docs.items()}
 
 
 def check(lib: pathlib.Path, projects, require_fields, require_lp=False, frozen=False,
-          hold_baseline=None, hold_fetch=None):
+          hold_baseline=None, hold_fetch=None, policy_baseline=None):
     out = []
     add = lambda c, m: out.append({"code": c, "msg": m})  # noqa: E731
     psyms, pfps = load_prov(lib, add)
@@ -1119,6 +1226,7 @@ def check(lib: pathlib.Path, projects, require_fields, require_lp=False, frozen=
     if require_lp:
         hold_registry(lib, {k: v for k, v in pfps.items() if isinstance(v, dict)}, add,
                       hold_baseline, hold_fetch)
+        consign_policy(lib, policy_baseline, hold_fetch, add)
     for fname, fp in fps.items():
         if fname not in pfps:
             # PROVENANCE already fails; the land-pattern record lives in the
@@ -1162,10 +1270,13 @@ def main():
     ap.add_argument("--json")
     a = ap.parse_args()
     pre = []
-    baseline = fetch = None
+    baseline = fetch = pbase = None
     if a.require_land_pattern:
         if a.hold_baseline == "git":
             bl, err = git_hold_baseline(a.lib)
+            pb, perr = git_policy_baseline(a.lib)
+            bl = dict(bl or {}, policy=pb) if not err else bl
+            err = err or perr
         else:
             try:
                 bl, err = json.loads(pathlib.Path(a.hold_baseline).read_text()), None
@@ -1175,6 +1286,7 @@ def main():
             pre.append({"code": "LANDPATTERN", "msg": err})
         else:
             baseline = bl["keys"]
+            pbase = bl.get("policy")  # None (absent): CONSIGN_POLICY fails closed
             print(f"hold baseline: {len(baseline)} hold(s) from {bl.get('revisions', '?')} revision(s), "
                   f"merge base {bl.get('base', 'n/a')}")
         if a.hold_comments:
@@ -1185,7 +1297,7 @@ def main():
                                            os.environ.get("GITHUB_TOKEN"))
     try:
         out = pre + check(pathlib.Path(a.lib), a.projects, a.require_fields, a.require_land_pattern, a.frozen,
-                          baseline, fetch)
+                          baseline, fetch, pbase)
     except (OSError, ValueError, IndexError) as e:
         out = [{"code": "LIB_CORRUPT", "msg": f"{type(e).__name__}: {e}"}]
     for x in out:

@@ -29,6 +29,7 @@ critical:
   - PCSR2512BR020M6
   - REF3125AIDBZR
   - REF3425IDBVR
+  - SHT45-AD1B-R2
   - SQD40P10-40L_GE3
   - STM32L431CBU6
   - SUM90P10-19L-E3
@@ -55,9 +56,21 @@ pending:
 # Supply consigned with a real Supply_Note quoting the ruling; deleting the
 # fields, a placeholder note (TBD, TODO, n/a, ...) or a consigned symbol not
 # listed here fails.  The catalog takes maker, distributor and ruling from
-# here.  Adding or removing an entry needs a lead ruling on the issue.
+# here.  Adding an entry needs a lead ruling on the issue.
+#
+# The policy is merge-base protected like the hold registry (1cf360b review
+# 1, lead ruling): lib_check CONSIGN_POLICY compares every entry with its
+# reference state (the merge base with origin/main, else its first branch
+# commit).  An entry is never deleted (status: removed instead).  A field
+# that differs from the reference (status, maker, distributor, ruling)
+# needs an entry in changes: [{issue: 10, comment: N}] whose comment, read
+# through the GitHub API, is on #10, by an author in hold_authorisers.yaml,
+# and has the line 'POLICY-CHANGE: <MPN> <field>=<new value>'.  A lookup
+# failure fails.
 consigned:
   SQD40P10-40L_GE3:
+    status: active
+    changes: []
     maker: Vishay
     distributor: "Digi-Key or Mouser (authorised Vishay distributors)"
     ruling: "#10 7744387513"

@@ -136,15 +136,22 @@ def load_governed(lib, bad):
         bad.append("CATALOG_SUPPLY: critical.yaml consigned must be a map of MPN -> {maker, distributor, ruling}")
         return {}
     out = {}
+    keys = {"status", "maker", "distributor", "ruling", "changes"}
     for mpn, e in g.items():
         e = e if isinstance(e, dict) else {}
         why = [k for k in ("maker", "distributor", "ruling") if placeholder(e.get(k))]
         if not why and not RULING.fullmatch(str(e["ruling"]).strip()):
             why.append(f"ruling {e['ruling']!r} is not '#<issue> <comment id>'")
-        if set(e) - {"maker", "distributor", "ruling"}:
-            why.append(f"unknown keys {sorted(set(e) - {'maker', 'distributor', 'ruling'})}")
+        if set(e) - keys:
+            why.append(f"unknown keys {sorted(set(e) - keys)}")
+        if e.get("status") not in ("active", "removed"):
+            why.append(f"status {e.get('status')!r} is not active or removed")
         if why:
             bad.append(f"CATALOG_SUPPLY: critical.yaml consigned {mpn}: missing/placeholder/invalid {why}")
+        if e.get("status") == "removed":
+            # an authorised removal (lib_check CONSIGN_POLICY verifies the
+            # POLICY-CHANGE comment); the entry stays, the part is JLC again
+            continue
         out[str(mpn)] = {k: str(e.get(k) or "").strip() for k in ("maker", "distributor", "ruling")}
     return out
 
@@ -310,6 +317,16 @@ def build(lib, src):
     for g in sorted(set(governed) - {f["MPN"] for _n, f in parts}):
         bad.append(f"CATALOG_SUPPLY: critical.yaml consigned lists {g}, which no native symbol carries")
     cands = src.get("candidates") or {}
+    # sourcing_risk {MPN: reason}: parts the lead put on the sourcing-risk
+    # list (single source, low stock); shown in the catalog flags
+    risk = src.get("sourcing_risk")
+    if risk is None:
+        risk = {}
+    if not isinstance(risk, dict) or any(not isinstance(v, str) or placeholder(v) for v in risk.values()):
+        bad.append("CATALOG_RISK: sourcing_risk must map a native MPN to a non-empty reason")
+        risk = {}
+    for k in sorted(set(risk) - {f["MPN"] for _n, f in parts}):
+        bad.append(f"CATALOG_RISK: sourcing_risk lists {k}, which no native symbol carries")
     spellings = src.get("query_spellings") or {}
     native_mpns = {f["MPN"] for _n, f in parts}
     if not isinstance(spellings, dict) or any(
@@ -405,6 +422,8 @@ def build(lib, src):
             bad.append(f"CATALOG_SUPPLY: {name}: Supply_Note on a JLC-supplied part")
         if gov is not None and norm(gov["maker"]) not in names:
             bad.append(f"CATALOG_SUPPLY: {name}: governed maker {gov['maker']!r} is not the symbol maker {maker!r}")
+        if mpn in risk:
+            flags.append(f"sourcing risk: {' '.join(str(risk[mpn]).split())}")
         if gov is not None:
             flags.append("consigned")
             supply_col = f"consigned: {gov['maker']} via {gov['distributor']} ({gov['ruling']})"

@@ -5,12 +5,13 @@ Lead ruling on #10 (7746880999): maker PDFs are not committed (public repo).
 Some makers re-stamp the PDF on every download or every day (TI's
 ti.com/lit symlinks are regenerated daily by iText: new CreationDate and
 object ids, identical text), so their byte SHA-256 cannot be reproduced.
-For those datasheets.yaml records
+For those datasheets.yaml records (schema: tools/ds_schema.py)
 
     bytes_vary: true
     rev:        the maker's revision letter and date as printed
     text_sha256: sha256 of the normalised text (below)
-    sha256:     the byte hash of the download used (informational)
+    sha256:     the bytes of the copy the drawing was reviewed from (the
+                graphics evidence; a text hash does not cover drawings)
 
 Normalised text: ``pdftotext -enc UTF-8`` (poppler, version pinned by the
 top-level ``text_tool`` in datasheets.yaml and checked here), lines matching
@@ -18,25 +19,40 @@ a per-download watermark pattern removed (WATERMARK below plus the entry's
 optional ``strip`` regex list), then every whitespace run collapsed to one
 space and the ends trimmed; SHA-256 of the UTF-8 bytes.
 
+Pull-request CI and the live check are split (lead ruling #10 7749625624):
+
   ds_text.py hash FILE.pdf [--strip REGEX ...]   print the hashes (JSON)
-  ds_text.py verify LIB/datasheets.yaml          CI: fresh download per
-      bytes_vary entry; a text hash or page count that differs FAILS; an
-      unreachable URL (HTTP error, timeout, non-PDF body) is a WARNING
-      (GitHub ::warning::), never a pass; the run summary says how many
-      were verified.  Exit 1 on any failure or a wrong pdftotext version.
+  ds_text.py cache-key LIB/datasheets.yaml       the Actions cache key:
+      ds-verified-<sha256 of the sorted id:text_sha256 list>
+  ds_text.py verify LIB/datasheets.yaml --cache DIR [--fill] [--keep DIR]
+      PR CI.  Each bytes_vary doc is checked against DIR/<text_sha256>.pdf,
+      a copy that a previous run downloaded AND verified.  A cached copy is
+      re-hashed (text and pages); a mismatch FAILS.  A doc with no cached
+      copy is NOT verified: with --fill it is downloaded once; a matching
+      download is written to the cache and counted verified, a mismatching
+      one FAILS and is kept; an unreachable URL is a warning ("not
+      verified", never a pass).  Every doc is in exactly one bucket.
+  ds_text.py live LIB/datasheets.yaml --cache DIR --keep DIR --report FILE
+      the scheduled job (.github/workflows/datasheets-live.yml): always
+      re-downloads every bytes_vary doc; matching copies fill the cache, a
+      mismatch is kept, written to the report and exits 1 (the workflow
+      opens or updates an issue); unreachable URLs are reported.
   ds_text.py survey LIB/datasheets.yaml          fetch every entry and
       report byte match / text hash / pages (maintenance; no exit status)
 
-Rule check, not a document review: it proves the cited text is what the
-maker serves now, not that the land or pin table was read correctly.
+Exit 1 on any failure, a schema error or a wrong pdftotext version.  Rule
+check, not a document review: it proves the cited text is what the maker
+served when verified, not that the land or pin table was read correctly.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
+import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -45,6 +61,7 @@ import urllib.error
 import urllib.request
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import ds_schema  # noqa: E402
 import strictyaml  # noqa: E402
 
 UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -82,13 +99,15 @@ def normalised(pdf, strip=()):
 
 def hashes(pdf, strip=()):
     b = pathlib.Path(pdf).read_bytes()
-    return {"bytes_sha256": hashlib.sha256(b).hexdigest(),
-            "text_sha256": hashlib.sha256(normalised(pdf, strip).encode()).hexdigest(),
-            "pages": pages(pdf)}
+    try:
+        th = hashlib.sha256(normalised(pdf, strip).encode()).hexdigest()
+    except (RuntimeError, UnicodeDecodeError) as e:
+        th = f"unreadable ({e})"
+    return {"bytes_sha256": hashlib.sha256(b).hexdigest(), "text_sha256": th, "pages": pages(pdf)}
 
 
 def fetch(url, dest, tries=2, timeout=90):
-    """dest on success, else the reason (str)."""
+    """None on success (dest written), else the reason (str)."""
     why = "?"
     for i in range(tries):
         try:
@@ -104,13 +123,91 @@ def fetch(url, dest, tries=2, timeout=90):
             why = f"HTTP {e.code}"
         except Exception as e:  # noqa: BLE001 - any network failure is 'unreachable'
             why = f"{type(e).__name__}: {e}"
-        time.sleep(3 * (i + 1))
+        if i + 1 < tries:
+            time.sleep(3 * (i + 1))
     return why
 
 
+class SchemaError(Exception):
+    pass
+
+
 def load(path):
-    d = strictyaml.load(pathlib.Path(path).read_text()) or {}
-    return d, {str(k): v for k, v in (d.get("docs") or {}).items()}
+    """-> (top-level map, {id: entry}); SchemaError on any schema error
+    (the same strict schema lib_check applies)."""
+    d = strictyaml.load(pathlib.Path(path).read_text())
+    errs = ds_schema.errors(d)
+    if errs:
+        raise SchemaError("; ".join(errs))
+    return d, {str(k): v for k, v in d["docs"].items()}
+
+
+def text_docs(docs):
+    return {k: v for k, v in docs.items() if v.get("bytes_vary") is True}
+
+
+def cache_key(docs):
+    s = "\n".join(sorted(f"{k}:{v['text_sha256']}" for k, v in text_docs(docs).items()))
+    return "ds-verified-" + hashlib.sha256(s.encode()).hexdigest()[:32]
+
+
+def mismatch(pdf, v):
+    """[] if pdf matches the entry (text hash and pages), else the reasons."""
+    h = hashes(pdf, v.get("strip") or ())
+    bad = []
+    if h["text_sha256"] != v["text_sha256"]:
+        bad.append(f"text_sha256 {h['text_sha256']} != recorded {v['text_sha256']}")
+    if h["pages"] != v["pages"]:
+        bad.append(f"pages {h['pages']} != recorded {v['pages']}")
+    if bad:
+        try:
+            revs = sorted(set(re.findall(r"[A-Z]{4}[0-9A-Z]{3,5} [^ ]{1,3} [A-Z]+ \d{4} [^ ]{1,3} REVISED [A-Z]+ \d{4}",
+                                         normalised(pdf, v.get("strip") or ()))))[:2]
+        except (RuntimeError, UnicodeDecodeError):
+            revs = []
+        bad.append(f"bytes {h['bytes_sha256']}, {pathlib.Path(pdf).stat().st_size} B, revision line(s) {revs}")
+    return bad
+
+
+def keep(src, keep_dir, name):
+    if keep_dir:
+        pathlib.Path(keep_dir).mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, pathlib.Path(keep_dir) / name)
+
+
+def preflight(a):
+    """-> (docs or None, fails)"""
+    try:
+        d, docs = load(a.yaml)
+    except SchemaError as e:
+        return None, [f"schema: {e}"]
+    have = pdftotext_version()
+    if f"pdftotext {have}" != d["text_tool"]:
+        return None, [f"text_tool is {d['text_tool']!r} but this run has pdftotext {have}"]
+    return docs, []
+
+
+def report(ok, warns, fails, total, mode):
+    for m in ok:
+        print("OK   " + m)
+    for m in warns:
+        print(f"::warning title=datasheet not verified::{m}")
+        print("WARN " + m)
+    for m in fails:
+        print(f"::error title=datasheet text hash::{m}")
+        print("FAIL " + m)
+    line = (f"ds_text {mode}: {total} bytes_vary doc(s): {len(ok)} verified, "
+            f"{len(warns)} not verified (warning, not a pass), {len(fails)} failed")
+    print(line)
+    return line
+
+
+def gh_output(**kw):
+    p = os.environ.get("GITHUB_OUTPUT")
+    if p:
+        with open(p, "a") as f:
+            for k, v in kw.items():
+                f.write(f"{k}={v}\n")
 
 
 def cmd_hash(a):
@@ -120,81 +217,128 @@ def cmd_hash(a):
     return 0
 
 
+def cmd_cache_key(a):
+    try:
+        _d, docs = load(a.yaml)
+    except SchemaError as e:
+        print(f"::error title=datasheets.yaml schema::{e}")
+        return 1
+    print(cache_key(docs))
+    return 0
+
+
 def cmd_verify(a):
-    d, docs = load(a.yaml)
-    want = str(d.get("text_tool") or "")
-    have = pdftotext_version()
-    fails, warns, ok = [], [], []
-    if f"pdftotext {have}" != want:
-        fails.append(f"text_tool is {want!r} but this run has pdftotext {have}")
-    todo = {k: v for k, v in docs.items() if isinstance(v, dict) and v.get("bytes_vary") is True}
+    docs, fails = preflight(a)
+    if docs is None:
+        report([], [], fails, 0, "verify")
+        gh_output(complete="false")
+        return 1
+    todo = text_docs(docs)
+    cache = pathlib.Path(a.cache)
+    cache.mkdir(parents=True, exist_ok=True)
+    ok, warns = [], []
+    with tempfile.TemporaryDirectory() as td:
+        for k, v in sorted(todo.items()):
+            c = cache / f"{v['text_sha256']}.pdf"
+            if c.exists():
+                bad = mismatch(c, v)
+                if bad:
+                    keep(c, a.keep, f"{k}.cached.pdf")
+                    fails.append(f"{k} ({v['rev']}): cached copy {c.name} does not verify: " + "; ".join(bad))
+                else:
+                    ok.append(f"{k}: verified from the cache (a previously verified download)")
+                continue
+            if not a.fill:
+                warns.append(f"{k}: not verified, no cached copy (run with --fill or the scheduled live job)")
+                continue
+            pdf = pathlib.Path(td) / f"{k}.pdf"
+            why = fetch(v["url"], pdf)
+            if why:
+                warns.append(f"{k}: not verified, no cached copy and {v['url']} unreachable ({why})")
+                continue
+            bad = mismatch(pdf, v)
+            if bad:
+                keep(pdf, a.keep, f"{k}.pdf")
+                fails.append(f"{k} ({v['rev']}): fresh download does not verify: " + "; ".join(bad))
+            else:
+                shutil.copyfile(pdf, c)
+                ok.append(f"{k}: verified from a fresh download, cached")
+    assert len(ok) + len(warns) + len(fails) == len(todo), "every doc is in exactly one bucket"
+    report(ok, warns, fails, len(todo), "verify")
+    gh_output(complete="true" if len(ok) == len(todo) else "false")
+    return 1 if fails else 0
+
+
+def cmd_live(a):
+    docs, fails = preflight(a)
+    ok, warns = [], []
+    todo = text_docs(docs) if docs is not None else {}
+    cache = pathlib.Path(a.cache)
+    cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as td:
         for k, v in sorted(todo.items()):
             pdf = pathlib.Path(td) / f"{k}.pdf"
-            why = fetch(str(v.get("url")), pdf)
+            why = fetch(v["url"], pdf)
             if why:
-                warns.append(f"{k}: not verified, {v.get('url')} unreachable ({why})")
+                warns.append(f"{k}: not verified, {v['url']} unreachable ({why})")
                 continue
-            h = hashes(pdf, v.get("strip") or ())
-            bad = []
-            if h["text_sha256"] != v.get("text_sha256"):
-                bad.append(f"text_sha256 {h['text_sha256']} != recorded {v.get('text_sha256')}")
-            if h["pages"] != v.get("pages"):
-                bad.append(f"pages {h['pages']} != recorded {v.get('pages')}")
+            bad = mismatch(pdf, v)
             if bad:
-                revs = sorted(set(re.findall(r"[A-Z]{4}[0-9A-Z]{3,5} [^ ]{1,3} [A-Z]+ \d{4} [^ ]{1,3} REVISED [A-Z]+ \d{4}",
-                                             normalised(pdf, v.get("strip") or ()))))[:2]
-                bad.append(f"download bytes {h['bytes_sha256']}, {pdf.stat().st_size} B, revision line(s) {revs}")
-                if a.keep:
-                    pathlib.Path(a.keep).mkdir(parents=True, exist_ok=True)
-                    (pathlib.Path(a.keep) / f"{k}.pdf").write_bytes(pdf.read_bytes())
-                fails.append(f"{k} ({v.get('rev')}): " + "; ".join(bad))
+                keep(pdf, a.keep, f"{k}.pdf")
+                fails.append(f"{k} ({v['rev']}) {v['url']}: " + "; ".join(bad))
             else:
-                note = "bytes identical" if h["bytes_sha256"] == v.get("sha256") else "bytes differ (expected)"
-                ok.append(f"{k}: text hash verified ({note})")
-    for m in ok:
-        print("OK   " + m)
-    for m in warns:
-        print(f"::warning title=datasheet not verified::{m}")
-        print("WARN " + m)
-    for m in fails:
-        print(f"::error title=datasheet text hash::{m}")
-        print("FAIL " + m)
-    print(f"ds_text verify: {len(todo)} bytes_vary doc(s): {len(ok)} verified, "
-          f"{len(warns)} unreachable (warning, not a pass), {len(fails)} failed")
+                shutil.copyfile(pdf, cache / f"{v['text_sha256']}.pdf")
+                ok.append(f"{k}: live download verified, cached")
+    line = report(ok, warns, fails, len(todo), "live")
+    if a.report:
+        body = [line, ""]
+        body += [f"- FAIL {m}" for m in fails] + [f"- WARN {m}" for m in warns]
+        pathlib.Path(a.report).write_text("\n".join(body) + "\n")
     return 1 if fails else 0
 
 
 def cmd_survey(a):
-    _, docs = load(a.yaml)
+    try:
+        _, docs = load(a.yaml)
+    except SchemaError as e:
+        print(f"schema: {e}")
+        return 1
     with tempfile.TemporaryDirectory() as td:
         for k, v in sorted(docs.items()):
-            if not isinstance(v, dict):
-                continue
             pdf = pathlib.Path(td) / f"{k}.pdf"
-            why = fetch(str(v.get("url")), pdf, tries=1, timeout=60)
+            why = fetch(v["url"], pdf, tries=1, timeout=60)
             if why:
                 print(f"{k}\tUNREACHABLE\t{why}")
                 continue
             h = hashes(pdf, v.get("strip") or ())
-            same = "same" if h["bytes_sha256"] == v.get("sha256") else "BYTES-DIFFER"
-            print(f"{k}\t{same}\t{h['bytes_sha256']}\t{h['text_sha256']}\tpages {h['pages']}/{v.get('pages')}")
+            same = "same" if h["bytes_sha256"] == v["sha256"] else "BYTES-DIFFER"
+            print(f"{k}\t{same}\t{h['bytes_sha256']}\t{h['text_sha256']}\tpages {h['pages']}/{v['pages']}")
     return 0
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     h = sub.add_parser("hash")
     h.add_argument("file")
     h.add_argument("--strip", nargs="*", default=[])
+    k = sub.add_parser("cache-key")
+    k.add_argument("yaml")
     v = sub.add_parser("verify")
     v.add_argument("yaml")
-    v.add_argument("--keep", help="copy every mismatching download here (CI uploads it)")
+    v.add_argument("--cache", required=True, help="verified copies, named <text_sha256>.pdf")
+    v.add_argument("--fill", action="store_true", help="download a doc missing from the cache once")
+    v.add_argument("--keep", help="copy every mismatching file here (CI uploads it)")
+    lv = sub.add_parser("live")
+    lv.add_argument("yaml")
+    lv.add_argument("--cache", required=True)
+    lv.add_argument("--keep")
+    lv.add_argument("--report")
     s = sub.add_parser("survey")
     s.add_argument("yaml")
-    a = ap.parse_args()
-    return {"hash": cmd_hash, "verify": cmd_verify, "survey": cmd_survey}[a.cmd](a)
+    a = ap.parse_args(argv)
+    return {"hash": cmd_hash, "cache-key": cmd_cache_key, "verify": cmd_verify, "live": cmd_live,
+            "survey": cmd_survey}[a.cmd](a)
 
 
 if __name__ == "__main__":

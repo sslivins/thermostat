@@ -29,7 +29,7 @@ maker_aliases:
   Mill-Max: [Mill-Max Mfg. Corp.]
   ECS Inc.: [ECS]
   RESI: [RESI]
-  Yajingxin: [Yajingxin]
+  Sensirion: [Sensirion]
 
 # Distributor spellings of a drawn MPN (lib_catalog: same characters apart
 # from hyphens; the rows of every spelling count, a failed query of any fails).
@@ -41,30 +41,6 @@ query_spellings:
 # CATALOG_ALT): maker, lcsc, evidence non-empty text; for = exact primary
 # MPNs drawn in the library; approved = boolean true.
 admitted_alternates:
-  TXM24M0004252BBCEO00T:
-    maker: Yajingxin
-    lcsc: C284163
-    for: [ECS-240-8-36-RWN-TR]
-    approved: true
-    evidence: >-
-      Lead ruling #10 7746880999 (add a stocked, pin-compatible 24 MHz
-      alternate).  Yajingxin spec Rev A 2018-08-30 (datasheets.yaml
-      yjx_txm24, sha256 de69646c...33afc96, via LCSC): 24.000 MHz
-      fundamental, CL 8 pF, ESR 55 ohm max, drive 100 uW, tolerance +/-10
-      ppm, stability +/-30 ppm, -40 to 85 C; 2.50 x 2.00, 0.65 max.  p2:
-      outline and pad view both pin 1 bottom left, 2 bottom right, 3 top
-      right, 4 top left, crystal 1-3 (2 and 4 not on the crystal), the same
-      as the ECS land's reading (ECS-ORIENT).  Its recommended land
-      (1.00 x 0.90 pads, 0.70 and 0.40 gaps) has the same 1.70 x 1.30
-      centres as ECS_ECX-2236 (1.2 x 1.0 pads), so its land lies wholly
-      inside ours, 0.10 larger in x and 0.05 in y each side.  A121 DS v1.1
-      section 6.2 Equation 1 (oscillator margin), scaled: 0.58 (CL/9)^0.8
-      (ESR/40)^0.61 = 0.645 < 0.7 (ECS primary 8 pF 60 ohm: 0.676).
-      Differences for the reviewer: stability +/-30 ppm vs the primary's
-      +/-15 (A121 sets no ppm limit in its datasheet); height 0.65 vs 0.60;
-      pins 2 and 4 are not labelled ground (assumed lid, as the ECS);
-      Equation 2 load capacitors are recomputed per part at schematic.
-      LCSC stock 17348 (expand, not preferred) in jlc-2026-12-15f.
   74LVC1G17W5-7:
     maker: Diodes Incorporated
     lcsc: C151394
@@ -88,7 +64,21 @@ admitted_alternates:
 # jlc-2026-12-14b-alternates.json (2026-12-14 19:52 PT, 03:52:22Z) and the
 # maker datasheets named.
 candidates:
-  SN74LVC1G17DBVR: >-
+  ECS-240-8-36-RWN-TR: >-
+    Yajingxin TXM24M0004252BBCEO00T (C284163, stock 17348 in
+    jlc-2026-12-15f): NOT admitted (1cf360b review 3; lead ruling #10
+    7749625624).  Rev A 2018-08-30 (datasheets.yaml yjx_txm24) p2: +/-10 ppm
+    at 25 C, +/-30 ppm over -40..85 C, +/-5 ppm/year: +/-45 ppm in year one
+    before load pulling, against the ECS primary's +/-35 (R 15 + W 15 +
+    aging 5, ECX-2236 Rev.2021 p1).  The consumer is the A121 (Y110, docs/
+    cr3-radar.md); neither A121 datasheet v1.8 (section 6.2 gives only the
+    Equation 1 drive condition) nor Acconeer's hardware integration
+    guideline v1.9 (2025-10-02; section 2.5 item 1, load conditions only)
+    states a reference-clock ppm limit.  Reopen only with a full clock
+    budget against a manufacturer-backed or measured A121 limit.  Pad
+    centres and the 1-3 crystal diagonal agree with ECS_ECX-2236.
+    YXC X322524MOB4SI (docs/cr3-radar.md) is a 3.2 x 2.5 package, not
+    land-compatible.  SN74LVC1G17DBVR: >-
     Nexperia 74LVC1G17GV,125 (SOT753, LCSC C6076, stock 2820; datasheet
     fetch denied 2026-12-14 PT, pinout unverified); candidate, not admitted.
     (Diodes 74LVC1G17W5-7 is admitted above.)
@@ -152,3 +142,11 @@ candidates:
   OPT3001DNPR: >-
     TI OPT3001DNPT (250 reel, C544852, stock 0); TI OPT3004DNPR (C2655153,
     stock 3; register/pinout compatibility not checked); not admitted
+
+# Parts on the lead's sourcing-risk list (catalog flags "sourcing risk").
+sourcing_risk:
+  ECS-240-8-36-RWN-TR: >-
+    single source (Yajingxin alternate not admitted, #10 7749625624 and the
+    1cf360b review); LCSC stock 9 in jlc-2026-12-15f.
+  STM32L431CBU6: >-
+    LCSC stock 42 in jlc-2026-12-15f (lead ruling #10 7746880999).
