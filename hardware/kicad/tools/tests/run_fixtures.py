@@ -1273,6 +1273,20 @@ def _opener(status=200, body=None, exc=None):
 _ROW = {"componentModelEn": "FX123", "componentCode": "C1", "componentBrandEn": "Fixture",
         "componentLibraryType": "base", "stockCount": 5, "componentPrices": [], "lcscGoodsUrl": ""}
 _ENV = lambda rows: {"code": 200, "success": True, "data": {"componentPageInfo": {"list": rows}}}  # noqa: E731
+_other = lambda i: dict(_ROW, componentModelEn=f"FX123-{i}", componentCode=f"C9{i:03d}")  # noqa: E731
+
+
+def _pager(*pages, total=26):
+    """opener serving page n of the request body's currentPage, with a
+    total (default 26: one full page of 25 plus one row)"""
+    tot = total
+
+    def op(req, timeout=None):
+        n = json.loads(req.data)["currentPage"]
+        rows = pages[n - 1] if n <= len(pages) else []
+        return _Resp(200, {"code": 200, "success": True,
+                           "data": {"componentPageInfo": {"list": rows, "total": tot}}})
+    return op
 
 
 def _fetch_expect(op, want):
@@ -1303,6 +1317,12 @@ FETCH_CASES = [
     ("F1-8", "envelope success false", _opener(body={"code": 200, "success": False, "data": {"componentPageInfo": {"list": []}}}), "error"),
     ("F1-9", "status 204 from the opener", _opener(status=204, body=_ENV([])), "error"),
     ("F1-10", "row stockCount is a string", _opener(body=_ENV([dict(_ROW, stockCount="5")])), "error"),
+    # keyword search is paged: the exact row may be on page 2+ (SMBJ45CA, Bourns)
+    ("F2", "exact row only on page 2 of 2", _pager([_other(i) for i in range(25)], [_ROW]), "rows"),
+    ("F2-2", "full first page without a total", _opener(body=_ENV([_other(i) for i in range(25)])), "error"),
+    ("F2-3", "total beyond the page cap", _pager([_other(i) for i in range(25)], total=25 * 41), "error"),
+    ("F2-4", "page 2 empty although total says 26", _pager([_other(i) for i in range(25)], []), "error"),
+    ("F2-5", "page 2 repeats page 1 (shifted search)", _pager([_other(i) for i in range(25)], [_other(0)]), "error"),
 ]
 for _fid, _d, _op, _want in FETCH_CASES:
     def _mk(op=_op, want=_want):

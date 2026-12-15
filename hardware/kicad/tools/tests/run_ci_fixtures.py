@@ -362,8 +362,14 @@ def native_sub(ki, old, new):
     p.write_text(t.replace(old, new, 1))
 
 
+def snap_path(ki):
+    """the snapshot lib/sourcing.yaml names (jlc_evidence, relative to lib/)"""
+    rel = yaml.safe_load((ki / "lib" / "sourcing.yaml").read_text())["jlc_evidence"]
+    return (ki / "lib" / rel).resolve()
+
+
 def snap_edit(ki, fn):
-    p = ki.parent / "bom" / "evidence" / "jlc-2026-12-14a.json"
+    p = snap_path(ki)
     d = json.loads(p.read_text())
     fn(d)
     p.write_text(json.dumps(d, indent=1))
@@ -399,9 +405,11 @@ def c29_2(ki):
     snap_edit(ki, lambda d: d["parts"].__setitem__("TPS22918DBVR", {"error": "HTTP 503"}))
 
 
-@case("C29-3", "CATALOG_SNAPSHOT", {"CATALOG_DRIFT"}, tree="product")
+@case("C29-3", "CATALOG_SNAPSHOT", {"CATALOG_DRIFT", "CATALOG_MAKER"}, tree="product")
 def c29_3(ki):
-    """product: snapshot metadata invalid (fetched_utc removed) and a row with library 'unknown'"""
+    """product: snapshot metadata invalid (fetched_utc removed) and a row with library 'unknown'
+    (the malformed row is never evidence, so the symbol's LCSC code also loses its maker row:
+    CATALOG_MAKER is the expected consequence)"""
     def f(d):
         d.pop("fetched_utc")
         d["parts"]["SN74LVC1G08DBVR"][0]["library"] = "unknown"
@@ -521,7 +529,7 @@ def c34(ki):
 @case("C35", "STEP_CRASH", {"CATALOG_DRIFT"}, tree="product")
 def c35(ki):
     """the JLC snapshot is truncated JSON: lib_catalog crashes; the crash is a coded finding, never a silent pass"""
-    p = ki.parent / "bom" / "evidence" / "jlc-2026-12-14a.json"
+    p = snap_path(ki)
     p.write_text(p.read_text()[:200])
 
 def run_case(c, td: pathlib.Path):

@@ -16,6 +16,9 @@ non-JSON body, or a JSON body without the search envelope
 data.componentPageInfo, or with code != 200 / success != true) is recorded
 as {"error": "..."}, never as an empty list: an empty list means the search
 ran and no exact-MPN row exists ("not-listed").  lib_catalog relies on it.
+The search is a keyword match, so every page is read (componentPageInfo
+.total); a result that cannot be read in full (no total on a full page,
+more than MAX_PAGES pages, a short or empty later page) is an error too.
 """
 import json
 import sys
@@ -60,8 +63,22 @@ def envelope_rows(data):
     return rows
 
 
-def query(mpn, opener=urllib.request.urlopen):
-    body = json.dumps({"keyword": mpn, "currentPage": 1, "pageSize": 25,
+PAGE = 25
+MAX_PAGES = 40  # 1000 keyword hits; more is recorded as an error, never truncated
+
+
+def page_total(data, n_rows):
+    """the envelope's total hit count, or None when it gives none"""
+    t = data["data"]["componentPageInfo"].get("total")
+    if t is None:
+        return None
+    if not isinstance(t, int) or isinstance(t, bool) or t < n_rows:
+        raise QueryError(f"componentPageInfo.total {t!r} is not an integer >= the rows returned")
+    return t
+
+
+def fetch_page(mpn, page, opener):
+    body = json.dumps({"keyword": mpn, "currentPage": page, "pageSize": PAGE,
                        "searchSource": "search"}).encode()
     req = urllib.request.Request(URL, data=body, headers=HDR, method="POST")
     with opener(req, timeout=60) as r:
@@ -74,6 +91,35 @@ def query(mpn, opener=urllib.request.urlopen):
     except ValueError as e:
         raise QueryError(f"non-JSON body ({e}): {raw[:80]!r}") from None
     rows = envelope_rows(data)
+    return rows, page_total(data, len(rows))
+
+
+def query(mpn, opener=urllib.request.urlopen):
+    """Every keyword hit, all pages: the search is a keyword match, so the
+    exact-MPN row can sit on page 2+ (SMBJ45CA had 89 hits on 2026-12-14 PT and
+    Bourns was not on page 1).  A result that cannot be read in full is a
+    QueryError, never a short list."""
+    rows, total = fetch_page(mpn, 1, opener)
+    if total is None:
+        if len(rows) >= PAGE:
+            raise QueryError(f"full first page ({len(rows)} rows) without a total: cannot tell if truncated")
+        total = len(rows)
+    pages = -(-total // PAGE)
+    if pages > MAX_PAGES:
+        raise QueryError(f"{total} keyword hits exceed {MAX_PAGES} pages of {PAGE}: not read in full")
+    for p in range(2, pages + 1):
+        time.sleep(0.5)
+        more, _t = fetch_page(mpn, p, opener)
+        if not more:
+            raise QueryError(f"page {p} of {pages} empty (total {total}): result changed while paging")
+        rows += more
+    # pages of a live search can shift: count distinct rows, not page lengths
+    uniq = {}
+    for c in rows:
+        uniq.setdefault(c.get("componentCode") or json.dumps(c, sort_keys=True), c)
+    rows = list(uniq.values())
+    if len(rows) < total:
+        raise QueryError(f"read {len(rows)} distinct of {total} keyword hits")
     out = []
     for c in rows:
         if (c.get("componentModelEn") or "").upper() != mpn.upper():
