@@ -443,7 +443,7 @@ def rev11a_bom():
             r = _r("R11-6", "D25,D26", "BAV70,215", "Nexperia", "crest detector diode-OR; Z152 rail diode-OR (LCSC C2501 "
                    "645,447)", "SOT-23", 0.0105, 0.0105, "jlc", 3)
         elif r[0] == "R11-10":
-            r = _r("R11-10", "MISC37", "R_PK 261 k / 32.4 k 0.1 %, C_IN 0.1 uF 100 V, Q150a/b G-S 2 x 100 k + gate 2 x 47 k, "
+            r = _r("R11-10", "MISC37", "R_PK 261 k / 32.4 k 0.1 %, C_IN 0.22 uF 100 V, Q150a/b G-S 2 x 100 k + gate 2 x 47 k, "
                    "U151 V_DD 47 k + 1 uF, Z152 22 k + 4.7 uF 10 V, 4 x 100 k pull-ups (RESET151, RESET152, VRA_A, VRA_B), "
                    "U156 dividers 2 x (1 M / 30.9 k 0.1 %), Q154 10 k / 30 k 1 %, stretch 100 nF + 470 k, VRA_DLY and BP_DLY "
                    "RC (2 x 10 k + 2 x 100 nF / 1 uF), MR152 stretch 100 k + 100 pF, U90 EN 100 k pull-down, 6 x 100 nF decap",
