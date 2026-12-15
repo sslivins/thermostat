@@ -1,9 +1,9 @@
 # Gate 2b plan: KiCad schematic, BOM, assembly cost and placement (issue #10)
 
-Status: **plan_review, rev 5.** Plan only; no KiCad sources exist yet.
+Status: **plan_review, rev 6.** Plan only; no KiCad sources exist yet.
 Author: hw-electronics (claude-opus-5.5). Rev 1 was 8e9d027; rev 2 was
-a917863; rev 3 was 85b1bf2; rev 4 was 89d8f39; rev 5 was written on
-2026-12-14 from 16:45 Pacific.
+a917863; rev 3 was 85b1bf2; rev 4 was 89d8f39; rev 5 was 69e7941; rev 6
+was written on 2026-12-14 from 16:55 Pacific.
 Reviewer: hw-reviewer (gpt-6.2-sol).
 - Rev 2 answered review 7718166794 (F1–F9) and applied lead rulings
   7718111759 (Q0–Q8).
@@ -15,6 +15,10 @@ Reviewer: hw-reviewer (gpt-6.2-sol).
 - **Rev 5** answers review **7719038164** (R5-1 … R5-7) under the lead's
   scope ruling **7719049805**. Blocks owned elsewhere get boundary
   requirements, not circuits.
+- **Rev 6** answers review **7719255669** (R6-1 … R6-5): per-consumer
+  safe states and consumer-level deadlines, the R_S acceptance terms,
+  BOARD_ID probe levels from SCPS194F limits (passive probe-high), a
+  bounded runtime ID revocation, and the PFB_OK evidence split.
 Branch: `hw/g2b-schematic` from `origin/hw/cr3-radar` @ dcbafca. It will
 be rebased onto `main` after the Gate 2a merge.
 
@@ -64,9 +68,14 @@ Tags:
 | **Rev 4, R4-4 … R4-7** | Adopt as stated. BOARD_ID: resistor-divider code with valid-window bands where open/short fall outside every band; unknown ID keeps HVAC and the store permits off (lead). **Challenged once**; the lead accepted the digital scheme with CH15 unused | §4.5, §6, §9, §10.6, §11 |
 | **Rev 5, R5-1 … R5-3** store permits | Lead scope ruling: the permits become **stub B boundary requirements** owned by #9 (round 7). The U151/U153/U154 circuit is removed and kept only as an "example candidate, owner #9", with its known gaps listed | §3.2.1 (BR-P1…BR-P9), §3.2.2, §4.6 |
 | **Rev 5, R5-4** RS_ST_INJECT | Becomes **stub C boundary requirements** owned by R_S (RS-1…RS-7). The BLK_ACT claim is withdrawn. INJECT moves to candidate P0.7; if R_S can't meet the requirements from the expander, a native pin needs a lead ruling | §3.3, §4.2, §4.6 |
-| **Rev 5, R5-5** BOARD_ID | Lead fault scope: single open, single rail short, adjacent-strap short. Asymmetric straps (1 kΩ up, 10 kΩ down), 100 kΩ probe and far-end probe read-back; single-fault table with margins; runtime requalification failure revokes HVAC and the store commands. CH15 fallback dropped. Own-rail and equal-value shorts are classified "no effect" (lead to confirm) | §4.5, §4.2 |
+| **Rev 5, R5-5** BOARD_ID | Lead fault scope: single open, single rail short, adjacent-strap short. Asymmetric straps (1 kΩ up, 10 kΩ down), 100 kΩ probe and far-end probe read-back; single-fault table with margins; runtime requalification failure revokes HVAC and the store commands. CH15 fallback dropped. Own-rail and equal-value shorts are classified "no effect"; **settled by the lead (review 7719255669)** | §4.5, §4.2 |
 | **Rev 5, R5-6** PFB_OK | Corner budget; the pin pull-down changes 22 kΩ → **39 kΩ** so U101's 100 µA V_OH row applies. Worst-case margins: high +0.594 V, low +0.670 V, unpowered +0.184 V. VDDPST_SD = 3.3 V is required before PFB_OK is used | §4.1, §4.6 |
 | **Rev 5, R5-7** checker | Owner- and revision-tagged `expected_sources` with an explicit declared → observed transition; N7 and N7b; (c′) for (b2) recorded as settled | §6.3, §9.2 |
+| **Rev 6, R6-1** consumer off-state | BR-P6 had the wrong off polarity: /CE and CHG_INH are safe **high**. Per-consumer table with safe state, polarity, datasheet threshold, internal pull/leakage and response, under each rail state. BR-P1/P3/P5 are scored at the physical consumer state. BR-P7/P9 deadlines are stated at the consumer. A restart needs a fresh qualification. #9 owns the constituent bounds; firmware owns the withdrawal timing (reviewer; adopted by the lead) | §3.2.1 |
+| **Rev 6, R6-2** R_S acceptance | Contract H-RS-ST terms carried as **RS-8…RS-12**: power-on self-test, no firing into the line, single-failure coverage within the justified period (≤ 24 h), an owner-justified numeric maximum blocked interval, and an acceptance matrix. P0.7 is PW pin 11, between P0.6 and GND (SCPS194F Fig. 5-1); a pin bridge is a possible stuck request, not a credited low. P0.7 stays provisional (adopted) | §3.3, §4.2, §4.6 |
+| **Rev 6, R6-3** BOARD_ID levels | SCPS194F §6.5 gives V_OH/V_OL only at V_CCP = 3 V and 4.5 V, so a probe V_OH at 3.60 V can't be credited. **Fallback with margin:** probe high is now passive (1.00 kΩ pull-up, driver hi-Z; RB pull-down 10 kΩ), so no V_OH is used. Probe low still uses V_OL; with no 3.1–3.6 V row that is a **design-selection hold** (declared limit test). Unit labels fixed (× V_CCP). The fixture scores both read levels and RB. No-effect ruling recorded as settled; CH15 unused (adopted) | §4.5, §4.2, §4.6 |
+| **Rev 6, R6-4** runtime ID loss | Withholding ARM_SET does not clear a latched ARM. Bounded revocation through REQ_* low (EN = REQ ∧ … ∧ ARM, so the outputs open with ARM still latched; the HU13/HU14 path) ≤ 50.1 ms; escalation to a real ARM clear by withholding WDI (WDO ≤ t_WDU max 1.84 s → OK_ALL low → ARM CLR̅) ≤ 1.95 s. Re-grant only after a fresh ID and admission. Live-fault test with outputs, store commands and an RS self-test active (adopted) | §4.5, §4.6 |
+| **Rev 6, R6-5** PFB_OK evidence | 39 kΩ arithmetic confirmed by the reviewer; no resistor change. U101 Schmitt limits provisional on the SCES351Y rows (no AND3 substitution, no interpolation). GPIO24 / VDDPST_SD rail and reset behaviour provisional. §4.6 split into pre-freeze evidence and post-build Gate 3 captures (adopted) | §4.1, §4.6 |
 
 ---
 
@@ -356,10 +365,45 @@ an acceptance item for #9 round 7):
 | **BR-P3 Dominant inhibit** | Both permits are held off through power-up, power-down, brownout, split supply (V_SYS up / V_BR down and the reverse), **WDO low**, **WDO undefined** (TPS3430 below V_POR) and every reset or download path: CHIP_PU, SW, panic, RTC WDT, ROM, UART and USB download. | A state table covering each case, with the bound. **No grant when clear is released** while the command is already high: SCES586E Table 7-1 allows a '123 trigger on CLR̅ rising with B high, so a '123 candidate must design this out. |
 | **BR-P4 Fresh re-arm** | After any BR-P3 event, a timeout or a conflict, a permit returns only after a **new qualified request** that starts after the event has cleared. No old or surviving request can resume. | Sequence and timing per case. |
 | **BR-P5 Interlock** | Charge and discharge are never granted together. If both are requested, **both are off**. **Break-before-make** holds at the consumers: the gap is at least the slowest consumer turn-off plus the worst-case skew. When one request times out and the other is still live, the live one is **not** granted (no 11 → 01/10 auto-grant) without a fresh request. | An acceptance matrix covering simultaneous edges, skewed edges, conflict release, WDO during a grant, and partial power. The inversion and gating are drawn explicitly. A '123 has only one Q output (SCES586E §4). |
-| **BR-P6 Consumer off-state** | At each consumer input (BQ25173 /CE, the TPS61023 EN, the Q_OV firmware leg, TPS22950 ON, CHG_INH), the off level is guaranteed below that input's V_IL max. This includes driver I_off and leakage into the pull-down. For example, ±10 µA I_off into 100 kΩ gives 1.0 V, which is too high for most EN pins. | Per-consumer V_IL, leakage and the pull value chosen. |
-| **BR-P7 No I²C dependence** | No permit depends on I²C. If **I²C is stalled for > 5 s** [E] while SPI and WDI continue, firmware **withdraws both commands**. HVAC safe mode follows at 60 s (§4.2). | Firmware requirement; #9 confirms that 5 s is acceptable for the store. |
+| **BR-P6 Consumer safe state** (rev 6) | Every consumer reaches its **physical safe state** (table below) whenever its permit is off. **Polarity is per consumer:** BQ25173 /CE and CHG_INH are safe **high**; TPS61023 EN, TPS22950 ON and FW_CHG_OK are safe **low**. Each off level is guaranteed past that consumer's datasheet threshold, including driver I_off, internal pulls and leakage, in every rail state listed under the table. (Example of the trap: ±10 µA I_off into 100 kΩ is 1.0 V.) | The completed table: driver and pull values, worst-case off level against the threshold, consumer response time, every rail state. |
+| **BR-P7 No I²C dependence** | No permit depends on I²C. If **I²C is stalled for > 5 s** [E] while SPI and WDI continue, firmware **withdraws both commands**. **Deadline at the consumer:** 5 s stall + t_detect (≤ one I²C-task period, 100 ms [E]) + t_withdraw (≤ one control-task tick, 50 ms [E]) + T_OFF (which includes t_consumer, below) = **≤ 5.15 s + T_OFF**. HVAC safe mode follows at 60 s (§4.2). | #9 confirms that 5 s is acceptable for the store and supplies T_OFF; firmware owns t_detect and t_withdraw [R firmware]. |
 | **BR-P8 Debug and mux exclusion** | No JTAG, ROM, download or peripheral-mux function can produce command activity on GPIO54/55. | **Freeze test** (§4.6): (a) TRM/datasheet evidence that the pad JTAG mux is off with the chosen eFuses, in every boot mode; (b) the eFuse disposition (Stefan + firmware); (c) a bench capture at Gate 3 showing no toggling on 54/55 through reset, ROM, UART download, USB download and an attached JTAG session. No "the discharge permit is more benign" argument is relied on. |
-| **BR-P9 Unknown identity** | With no qualified BOARD_ID, or when runtime requalification fails, both commands are withheld or withdrawn (§4.5). | Firmware requirement. |
+| **BR-P9 Unknown identity** | With no qualified BOARD_ID both commands are withheld. When runtime requalification fails both are withdrawn. **Deadline at the consumer, from the failing read:** t_withdraw (≤ 50 ms [E]) + T_OFF. Detection latency is bounded by the requalification period (§4.5: ≤ 60 s + 60 s overdue = ≤ 120 s). | #9 supplies T_OFF; firmware owns detection and t_withdraw [R firmware]. |
+
+**Per-consumer safe-state table (BR-P6; rev 6).** Thresholds are datasheet
+limits from the current TI datasheets, read 2026-12-14. Cells marked **#9**
+are owned by #9: this plan states the requirement and #9 supplies the
+evidence. [U] marks a value I could not confirm as a guaranteed limit from
+the extracted table.
+
+| Consumer (round 6 role) | Physical safe state | Safe polarity | Guaranteed threshold [S] | Internal pull / leakage [S] | Off response | What #9 must show, by rail state |
+|---|---|---|---|---|---|---|
+| **BQ25173 /CE** (U100 NAND output) | charging disabled; IC in shutdown | **HIGH** | V_IH 1.3 V, V_IL 0.4 V (SLUSDY6 §6.5, logic input /CE; min/max column [U]) | **R_PD_CE 3.3 MΩ internal pull-down: a floating /CE enables charging** | CE-high → charge-stop time not in the extracted §6.6: **#9** to cite or bound [U] | The /CE driver must hold ≥ 1.3 V at its lowest supply. Any state where that driver is unpowered while BQ25173 IN can be powered (V_BR up / 3V3 down; 3V3 ramp) must be shown blocked by another consumer (Q_OV on, or no V_PRE). |
+| **TPS61023 EN** (pre-boost) | boost off (shutdown) | **LOW** | V_EN_L min 0.35 V (typ 0.42, max 0.45); V_EN_H max 1.2 V; valid for V_IN > 1.8 V or V_OUT > 2.2 V (SLVSF14B §6.5). Below UVLO it does not switch. | internal pull not specified [U]; external pull-down sized so worst-case I_off × R ≤ 0.25 V | shutdown timing: **#9** (SLVSF14B §7.3) [U] | **A disabled boost is not a disconnect:** in shutdown V_IN still reaches V_OUT through the inductor and the rectifier body diode [verify SLVSF14B §7.4]. EN low removes the boost, not the path, so EN is **not credited as a charge block on its own**; /CE or Q_OV must be. |
+| **Q_OV** through **FW_CHG_OK** (firmware leg, open-drain, wired-AND with NTC_OK) | Q_OV **on**: FET1 gate pulled to EB−, charge path blocked | FW_CHG_OK **LOW** (reset or hi-Z = blocked; store doc round 6) | Q_OV / Q_K gate network and thresholds: **#9** | pad leakage and the NTC_OK comparator output leakage into the pull: **#9** | Q_OV turn-on + FET1 gate discharge: **#9** | 3V3 lost with V_BR up → blocked (store doc round-6 state table). This is the hardware charge block that does not depend on /CE. |
+| **TPS22950 ON** (U_P discharge switch) | switch off; quick output discharge on | **LOW** | V_IL max 0.35 V; V_IH min 1.0 V (SLVSFJ2B §7.3) | smart pull-down 500–650 kΩ **only while V_ON ≤ V_IL** (§7.5), so it cannot pull a leaky node down from above 0.35 V; I_ON ≤ 50 nA when high | t_OFF 15–20 µs, t_FALL ≈ 120 µs into the test load (§7.6; min/max status [U]) | External pull-down with worst-case driver I_off × R ≤ 0.25 V (0.10 V margin). V_IN < 1.8 V is outside the ROC: #9 states the off state for V_BR below 1.8 V. |
+| **TPS61094 CHG_INH** (BT1 charge; = FW_CHG_INH ∨ DISCH via the 1G32) | BT1 charging inhibited | **HIGH** | TPS61094 CHG_INH thresholds: **#9** [U] | **#9** | **#9** | High at reset via the FW_CHG_INH 10 k pull-up through the OR gate. With 3V3 (the OR supply) down and the TPS61094 up, the OR output is undefined: #9 shows that it stays inhibited, or that BT1 charging in that state is benign. |
+
+**Rail states to score for every row:** all rails up; V_SYS up / V_BR
+down; V_BR up / V_SYS (3V3) down; each rail ramping through its POR or
+UVLO; WDO low; WDO undefined (TPS3430 below V_POR); MCU in reset, ROM,
+UART download and USB download.
+
+**How BR-P1, BR-P3 and BR-P5 are scored (rev 6).** T_OFF, the BR-P3 state
+table and the BR-P5 break-before-make gap are all measured **at the
+consumer's physical safe state** from this table (charge current stopped,
+U_P output off, BT1 inhibited), not at the permit-logic output. T_OFF
+therefore includes the consumer response.
+
+**Restart after a withdrawal (BR-P4, BR-P7, BR-P9).** A withdrawn command
+restarts only after a **fresh qualification**: I²C recovered and
+re-initialised, BOARD_ID requalified (§4.5), fresh ADC/165 data, and then a
+new qualified request under BR-P4.
+
+**Who owns what.** #9 owns the constituent bounds (thresholds, pulls,
+T_OFF and consumer response). Firmware owns the detection and withdrawal
+timing (t_detect, t_withdraw) [R firmware]. This plan owns the native
+pins, their pulls and the deadline arithmetic.
 
 **Example candidate, owner #9** (not adopted; shown only so the ports make
 sense). Rev 4 proposed two retriggerable one-shots (SN74LVC1G123) with
@@ -425,9 +469,14 @@ expander latch can't inject.
 
 **Signal sources (this task):**
 - **RS_ST_BLOCK** stays native and dynamic on GPIO57 (MTMS), 10 k down.
-- **RS_ST_INJECT** is offered from expander **P0.7** [candidate]. P0.7 is
-  next to the GND pin and a spare input, so a pin bridge forces it to 0
-  [verify SCPS194F pinout].
+- **RS_ST_INJECT** is offered from expander **P0.7** [candidate,
+  provisional]. In the PW (TSSOP-24) package P0.7 is **pin 11, between P0.6
+  (pin 10) and GND (pin 12)** [S SCPS194F Fig. 5-1 and Pin Functions].
+  - A bridge to P0.6 does **not** force P0.7 low: P0.6 is a hi-Z input
+    with a 10 k pull-down, which a driven-high P0.7 overrides.
+  - **No pin bridge is credited as a safe low.** A bridge or a stale latch
+    is treated as a possible **retained or stuck injection request**, which
+    stub C must tolerate (RS-4).
   - If the R_S owner can't meet RS-1…RS-6 with an expander source, they
     must ask for a native pin. Native spare is 0, so that becomes a lead
     ruling (freeze hold, §4.6).
@@ -445,8 +494,15 @@ for the R_S design review):
 | **RS-5** | Isolator faults (stuck either way, loss of the isolated supply) and loss of V_SYS leave the block conducting and injection off. |
 | **RS-6** | A single glitch or edge on RS_ST_BLOCK cannot open the block. This needs evidence, because a '123 does respond to one qualifying edge. |
 | **RS-7** | On any failure: outputs stay open, the unit faults, and HA gets RS_SELFTEST_FAIL (contract). |
+| **RS-8 Power-on self-test** (rev 6) | The self-test runs at **every power-on**, after BOARD_ID qualification and **before the first ARM_SET**; HVAC stays off until it passes. It then repeats at the owner's justified period, **≤ 24 h** (contract H-RS-ST). |
+| **RS-9 No firing into the line** | No test step can fire the crowbar into the line or open F1: the gate path is blocked (RS-1) and the injection stage is fail-to-fire. A stuck injection may at most fire the crowbar outside a test, which is the fail-safe direction (contract H-RS-ST concept). |
+| **RS-10 Coverage** | Every **single** detector or crowbar-gate failure that would prevent firing (replica, comparator, reference, aux supply, gate driver, test-block element stuck blocking, isolator) is detected **within one period**. A coverage table names each failure and the test step that detects it (contract H-RS-ST acceptance wording). |
+| **RS-11 Maximum blocked interval** | The owner states a **numeric** maximum time the crowbar can be blocked, per test and per 24 h, and justifies it in writing against the exposure argument (contract H-RS-ST). It holds under every RS-3 condition (continuing pulses, MCU reset, WDO, I²C/expander failure, ID revocation mid-test, §4.5). |
+| **RS-12 Acceptance matrix** | For each test step and each injected fault (stuck INJECT at entry, run and exit; stuck BLOCK; isolator stuck either way; aux loss; V_SYS loss; MCU reset mid-test; ID revocation mid-test): the observed **gate state, block state, injection state and HVAC output state**, with timing against RS-11. |
 
-If these cannot be met, the expander path is **not adopted**.
+If these cannot be met, the expander path is **not adopted**. P0.7 stays
+provisional; a native-pin ruling is needed only if the R_S owner can't meet
+RS-1…RS-12 with it (native spare is 0).
 | Port | Dir | Domain | Polarity / default | Crosses isolation? | Other end |
 |---|---|---|---|---|---|
 | RS_K1, RS_K2 | input | CB | Kelvin taps | internal | R_S pads (sheet 2) |
@@ -463,7 +519,7 @@ protection design stay provisional until H-RS and H-RS-PULSE close.
 
 ---
 
-## 4. Pin, expander, ADC and status allocation (R3-1/2/5, R4-1/2/3/4, rev 5)
+## 4. Pin, expander, ADC and status allocation (R3-1/2/5, R4-1/2/3/4, rev 5, rev 6)
 
 All of §4 is **[R]**. Firmware is paused, so firmware confirmation is a
 freeze hold (§4.6), not a plan-approval item.
@@ -490,7 +546,7 @@ freeze hold (§4.6), not a plan-approval item.
 
 **Freeing pins.** These move to the expander: PANEL_RST (24), TOUCH_RST
 (54), TOUCH_INT (55), RECOVERY_BTN (57), DCX (43) and, from rev 4,
-**RS_ST_INJECT** (a candidate subject to RS-1…RS-7, §3.3). That frees **24, 43, 54, 55 and 57**;
+**RS_ST_INJECT** (a candidate subject to RS-1…RS-12, §3.3). That frees **24, 43, 54, 55 and 57**;
 **56 keeps RADAR_EN**.
 
 | GPIO | Pad | Chip IO MUX F0 / JTAG role | Was (§14.7) | **Rev 5** | Pull (external) | Why this pad |
@@ -544,11 +600,20 @@ positive at the worst-case leakage budget. 36 kΩ fails the load check
 pad leakage turns out to be ≤ 1 µA, 39 kΩ stays and the unpowered margin
 grows to +0.34 V (11 µA × 39.39 kΩ = 0.433 V).
 
-**U101 input side (contract-owned node).** U98 Q drives 10 kΩ, about
-0.36 mA. The contract §11a margins stand: V_OH ≥ 2.4 V versus the AND3 V_IH
-of 2.0 V, and the unpowered node at ≤ 0.404 V. U101's Schmitt V_T+ max and
-V_T− min at V_CC 3.10–3.60 V must sit inside 0.404 V … 2.4 V [verify
-SCES351Y table; a freeze-hold datasheet check].
+**U101 input side (contract-owned node; provisional, rev 6).** U98 Q
+drives 10 kΩ, about 0.36 mA; the contract §11a figures are V_OH ≥ 2.4 V
+and an unpowered node ≤ 0.404 V. The receiver here is **U101's Schmitt
+input**, so the AND3 V_IH is **not** used (the rev 5 wording is
+withdrawn).
+- SCES351Y gives V_T+ max **1.92 V at V_CC = 3 V** and **2.74 V at
+  V_CC = 4.5 V**. There is no row at 3.10–3.60 V, and **no interpolation is
+  credited**.
+- At 3.0 V the margin is 2.4 − 1.92 = +0.48 V. At 3.10–3.60 V it is **not
+  established**: taking the 4.5 V row, 2.74 V, would fail against 2.4 V.
+- V_T− min must also be shown above 0.404 V.
+- **Status: provisional.** Closing it needs a SCES351Y row that covers
+  3.10–3.60 V, a declared limit test, or a change by the #8/§11a owner
+  (pre-freeze hold, §4.6). No change is made here.
 
 **Contention:** if GPIO24 is mis-set as an output, ≤ 3.6 mA flows through
 1 kΩ into U101's output, and the buffer isolates the U98 node.
@@ -557,14 +622,20 @@ SCES351Y table; a freeze-hold datasheet check].
   VDDPST_SD, which is 3.3 V by default and can be switched by firmware to
   1.8 V. At 1.8 V, a 3.4 V input would overdrive the pad through its ESD
   path, and the level would be wrong.
-  - **Hardware:** the module's VDDPST_SD supply is confirmed to be V_SYS
-    3.3 V [verify the S31-WROOM module pin and power map]. If the module
+  - **Hardware (provisional, rev 6):** the module's VDDPST_SD supply must
+    be confirmed as V_SYS 3.3 V [verify the S31-WROOM module pin and
+    power map]. If the module
     instead routes it through an internal 1.8/3.3 V selectable LDO, the
     pin choice is reopened.
   - **Firmware:** VDDPST_SD is never switched. PFB_OK is **not used**
     (HU12 comparison disabled, the sensing-inconsistency path in its safe
     state) **until** a boot read-back confirms 3.3 V. A mismatch is a
     fault [R firmware].
+  - **Reset behaviour (provisional, rev 6):** the GPIO24 pad state through
+    CHIP_PU, ROM and download, and whether VDDPST_SD can change before
+    firmware runs, come from the preliminary S31 v0.6 datasheet and the
+    TRM. They are a pre-freeze evidence hold (§4.6 (a)), not a Gate 3
+    capture.
 - **H-PFBIO closure** (contract) needs the pin, firmware confirmation of the
   HAL bit, and P-PFB (f)/(g). **The pin part is met by GPIO24.** The rest
   is a freeze hold (§4.6).
@@ -604,7 +675,8 @@ SCES351Y table; a freeze-hold datasheet check].
 
 **Initialisation (mandatory order):**
 1. Write the output latch: all outputs 0 (PANEL_RST, TOUCH_RST, DCX,
-   ID_PROBE, RS_ST_INJECT).
+   ID_PROBE, RS_ST_INJECT). ID_PROBE's **direction stays input** except
+   during the probe-low read (rev 6, §4.5).
 2. Read the latch back, and only if it matches,
 3. write the configuration register.
 
@@ -638,18 +710,18 @@ permit**, because those are native. Injection safety is RS-4 in stub C.
 
 **Pin map:**
 
-| Pin [verify SCPS194F TSSOP-24 numbering] | Signal | Dir | Pull → default | Stale-latch or bridge consequence |
+| Pin (PW pin, SCPS194F Fig. 5-1) | Signal | Dir | Pull → default | Stale-latch or bridge consequence |
 |---|---|---|---|---|
 | P0.0 | PANEL_RST | out | 10 k down | panel dark (RESETX = PANEL_RST ∧ WDO) |
 | P0.1 | TOUCH_RST | out | 10 k down | touch lost |
 | P0.2 | DCX | out | 10 k down | none while CSX (native) is high |
 | P0.3–P0.6 | spare | in | 10 k down | 4 spare |
-| P0.7 | RS_ST_INJECT [candidate] | out | 10 k down | stub C RS-4; neighbours are a spare input and GND |
+| P0.7 (11) | RS_ST_INJECT [candidate, provisional] | out | 10 k down | stub C RS-4. Neighbours: P0.6 (10, spare input, 10 k down) and GND (12). A bridge is a possible stuck request, **not** a credited low |
 | P1.0 | TOUCH_INT | in | 10 k up | polled |
 | P1.1 | RECOVERY_BTN | in | 10 k up | app-level only |
-| P1.2 | ID_PROBE | out | 10 k down | §4.5 |
-| P1.3–P1.6 | BOARD_ID[3:0] | in | asymmetric strap (§4.5) | §4.5 |
-| P1.7 | ID_PROBE_RB | in | 100 k down; wired to the **far end** of the ID_PROBE trace | §4.5 probe check |
+| P1.2 (15) | ID_PROBE | latch 0; **direction toggled** (output = probe low, input = probe high) | **1.00 k up to V_SYS** at the driver end (rev 6) → idle high | §4.5 |
+| P1.3–P1.6 (16–19) | BOARD_ID[3:0] | in | asymmetric strap (§4.5) | §4.5 |
+| P1.7 (20) | ID_PROBE_RB | in | **10 k down** (rev 6; was 100 k); wired to the **far end** of the ID_PROBE trace | §4.5 probe check; neighbour ADDR (21, GND) |
 ### 4.3 ADS7953 channels
 
 | CH | Use |
@@ -684,91 +756,221 @@ a rail, and a short between adjacent straps. Every in-scope fault must read
 **invalid**, without relying on a level inside the TCA6416A threshold gap.
 Double faults are out of scope.
 
-**Circuit:**
+**Settled (lead, review 7719255669):** a strap shorted to **its own** rail,
+and a bridge between two **equal-value** straps, are **no-effect faults**.
+The board is electrically indistinguishable from a healthy one and the ID
+read is still correct, so they are outside the "must read invalid" set.
+
+**Circuit (rev 6):**
 - **Asymmetric straps.** A "1" bit is **1.00 kΩ 1 % to V_SYS**; a "0" bit
   is **10.0 kΩ 1 % to GND**.
-- Each ID pin (P1.3–P1.6) has **100 kΩ 1 %** to the common **ID_PROBE**
-  net, driven push-pull by P1.2.
-- **ID_PROBE_RB** (P1.7, 100 k down) is wired to the **far end** of the
-  ID_PROBE trace, so a probe-driver or trace fault is seen.
+- Each ID pin (P1.3–P1.6, PW pins 16–19) has **100 kΩ 1 %** to the common
+  **ID_PROBE** net.
+- **ID_PROBE (P1.2, pin 15) is pseudo-open-drain (rev 6 fallback for
+  R6-3).** Its output latch is always 0.
+  - **Probe low** = direction output, driven low.
+  - **Probe high** = direction input (hi-Z), pulled up by **1.00 kΩ 1 % to
+    V_SYS** at the driver end. No expander V_OH is relied on.
+  - Reset and idle state = input = probe high.
+- **ID_PROBE_RB** (P1.7, pin 20) has **10.0 kΩ 1 % to GND** (rev 6; was
+  100 k, which left an open pull-up in the threshold gap). It is wired to
+  the **far end** of the ID_PROBE trace, beyond the last 100 k tap, so an
+  open trace, an open pull-up or a stuck driver is seen.
 - **Code:** 2-of-4 constant weight (6 IDs).
 - **Layout rule:** the four strap nodes and the probe trace form one
   group. No other net is routed between or next to them; their only
   neighbours are V_SYS/GND pours and each other (checked in phase 2 by
   `zone_check`).
 
-**Reads:** at PROBE = 0, then PROBE = 1. Each read is ACK plus 2 agreeing
-reads, and ID_PROBE_RB must equal the probe level each time.
+**Reads:** probe low, then probe high. At each level, wait **≥ 1 ms** after
+the direction write [E], then ACK plus 2 agreeing reads of port 1.
+ID_PROBE_RB must equal the probe level at each read.
 
-**Levels and single-fault table.** V_SYS (VCCP) is 3.10–3.60 V. TCA6416A
-thresholds are V_IH = 0.7 × VCCP and V_IL = 0.3 × VCCP; input leakage is
-±1 µA [verify SCPS194F; also confirm there are no internal I/O pulls]. The
-worst rail end is used for each row.
+**Datasheet limits used** [S SCPS194F, rev F, January 2023, read
+2026-12-14]:
+- V_IH = 0.7 × V_CCP and V_IL = 0.3 × V_CCP (§6.3, P-port).
+- I_IH and I_IL ≤ 1 µA per P-port pin (§6.5). No internal I/O pulls are
+  listed: the pins are push-pull and are inputs at power-on (Pin
+  Functions).
+- C_io (P-port) ≤ 8.5 pF (§6.5).
+- **V_OL ≤ 0.25 V at I_OL = 8 mA, V_CCP = 3 V** (−40…125 °C), and 0.20 V at
+  4.5 V (−40…85 °C). **There is no row between 3 V and 4.5 V**, so V_OL at
+  3.10–3.60 V is **not established** and is not interpolated.
+- V_OH is **no longer used**, because probe high is passive.
+- V_CCP = V_SYS = 3.10–3.60 V (§4.1). Resistors are 1 %. Every row uses
+  the worse rail end and the worse tolerance corner.
 
-| Case | Pin voltage (worst corner) | Reads | Margin to threshold | Result |
-|---|---|---|---|---|
-| Intact "1", probe low | V × 99/(99 + 1.01) − 1 mV = 0.990 V | 1, 1 | +0.898 V over V_IH at 3.10 V | valid bit |
-| Intact "0", probe high | V × 10.1/(10.1 + 99) + 9 mV = 0.093 V | 0, 0 | +0.738 V under V_IL at 3.60 V | valid bit |
-| **Strap open** (either value) | probe low: ≤ 0.101 V; probe high: ≥ V − 0.2 − 0.101 V [probe V_OH verify] | **0, 1 (follows probe)** | +0.83 V / +0.63 V at 3.10 V | **invalid** |
-| **Strap shorted to the opposite rail** | hard rail | the flipped bit, twice | rail | weight 1 or 3: **invalid** |
-| Strap shorted to its **own** rail | hard rail, same as the strap | the correct bit | rail | **no effect on the ID** (see below) |
-| **Adjacent straps bridged, opposite values** | R_dn = 9.9 k ∥ 49.5 k = 8.25 k against 1.01 k up: 0.891 V (probe low; higher with probe high) | **1, 1 on both pins** | +0.592 V over V_IH at 3.10 V | weight 3: **invalid** |
-| Adjacent straps bridged, equal values | unchanged | the correct bits | — | **no effect on the ID** |
-| ID pin bridged to ID_PROBE or ID_PROBE_RB (expander neighbours P1.2/P1.7) | follows the push-pull probe | 0, 1 | rail | **invalid** |
-| Probe driver stuck or trace open | — | ID_PROBE_RB ≠ the commanded probe level | — | **invalid** |
-| One 100 kΩ probe resistor open | the strap still sets the pin | the correct bits | — | latent (open detection lost on that pin only); needs a second fault to mis-identify |
+**Probe-low dependence: a design-selection hold.** The worst open-strap
+low read needs V_OL(probe) + 1 µA × 101 kΩ ≤ V_IL = 0.930 V at 3.10 V, so
+**V_OL ≤ 0.829 V at ≤ 7.7 mA**. The 3 V row gives 0.25 V at 8 mA. The value
+at 3.10–3.60 V is a hold: a **declared limit test, V_OL ≤ 0.40 V at 8 mA
+at V_CCP 3.10 V and 3.60 V over the contract temperature range**, or a TI
+statement that covers 3.0–3.6 V. Margins that use V_OL are computed at
+0.25 V and marked **(V_OL hold)**. They are **not established** until the
+hold closes. At the 0.40 V test limit the tightest of them is still
++0.429 V.
 
-**Scope question for the lead (from R5-5).** A strap shorted to **its own**
-rail, and a bridge between two **equal-value** straps, are physically
-indistinguishable from a healthy board in this topology. In both cases the
-ID that is read is still correct. I classify them as **no-effect faults,
-outside the "must read invalid" set**, and ask the lead to confirm that
-reading.
+**Probe currents.** Probe low sinks V/R_PU + V/R_RB + the "1" straps
+through 100 k: ≤ 3.60/0.99 k + 3.60/9.9 k + 2 × 3.60/99 k = **4.07 mA**.
+The worst in-scope fault (a "1" strap shorted onto the probe net) adds
+3.60/0.99 k: **≤ 7.71 mA**, inside the 8 mA row. Idle (probe high) draws
+≤ 3.60 V × (1/9.9 k + 2/108.9 k) = **0.43 mA (1.6 mW)** from V_SYS [R power
+budget].
 
-**Qualification and revocation:**
+**Settling.** Each ID pin: 100 kΩ × (8.5 pF + ~3 pF of trace) ≈ 1.2 µs.
+The probe net on probe high: 1.01 kΩ × (~6 × 8.5 pF + ~20 pF) ≈ 0.07 µs.
+A 1 ms wait is > 800 τ.
+
+**Single-fault table (rev 6).** V = V_CCP. "Node" is the ID_PROBE net.
+
+| Case | Read | Pin or RB voltage (worst corner) | Threshold | Margin | Result |
+|---|---|---|---|---|---|
+| Intact "1" | probe low | V × 99/(99 + 1.01) − 1 µA × 1 k = **0.990 × V_CCP** − 1 mV = 3.068 V at 3.10 V | V_IH 2.170 V | **+0.898 V** | 1 |
+| Intact "1" | probe high | ≥ the probe-low value | V_IH | ≥ +0.898 V | 1 |
+| Intact "0" | probe high (node ≤ V) | V × 10.1/(10.1 + 99) + 1 µA × 9.17 k = **0.0926 × V_CCP** + 9 mV = 0.342 V at 3.60 V | V_IL 1.080 V | **+0.738 V** | 0 |
+| Intact "0" | probe low | ≤ the probe-high value | V_IL | ≥ +0.738 V | 0 |
+| **"1" strap open** | probe low | V_OL + 1 µA × 101 k ≤ 0.25 + 0.101 = 0.351 V | V_IL 0.930 V (3.10 V) | **+0.579 V (V_OL hold)** | reads 0 → weight 1: **invalid** |
+| **"0" strap open** | probe high | node ≥ V × 0.990/(0.990 + 0.101 + 0.009) mS − 2 µA × 0.91 k = 0.8998 × V_CCP − 2 mV; pin = node − 1 µA × 101 k = **2.686 V at 3.10 V; 3.136 V at 3.60 V** | V_IH 2.170 / 2.520 V | **+0.516 V / +0.616 V** | reads 1 → weight 3: **invalid** |
+| **Strap shorted to the opposite rail** | both | hard rail | — | rail | flipped bit, weight 1 or 3: **invalid** |
+| Strap shorted to its own rail | both | hard rail, as intact | — | — | **no effect** (settled) |
+| **Adjacent straps bridged, opposite values** | probe low (worst) | 1.01 k up against 9.9 k ∥ (2 × 99 k to ≤ V_OL) = 8.25 k down: **0.891 × V_CCP** − 2 mV = **2.760 V at 3.10 V** (higher at probe high) | V_IH 2.170 V | **+0.590 V** | 1, 1 on both pins → weight 3: **invalid** |
+| Adjacent straps bridged, equal values | both | as intact | — | — | **no effect** (settled) |
+| **ID pin bridged to the probe net, "0" strap** (P1.3↔P1.2, or P1.6↔P1.7, which is on the probe net) | probe high | node = 0.990/(0.990 + 0.101 + 0.101 + 0.009) mS × V = **0.824 × V_CCP** = 2.555 V at 3.10 V; 2.967 V at 3.60 V | V_IH 2.170 / 2.520 V | **+0.385 V / +0.447 V** | pin and RB read 1 |
+|  | probe low | ≤ V_OL 0.25 V | V_IL 0.930 V | +0.680 V (V_OL hold) | pin reads 0 → **follows the probe: invalid** |
+| **ID pin bridged to the probe net, "1" strap** | probe low | driver sinks ≤ 7.71 mA: ≤ V_OL 0.25 V | V_IL 0.930 V | +0.680 V (V_OL hold) | pin reads 0 |
+|  | probe high | ≥ the intact "1" value | V_IH | ≥ +0.898 V | reads 1 → **follows the probe: invalid** |
+| RB bridged to ADDR (pin 21, GND) | probe high | 0 V | V_IH | rail | RB ≠ probe: **invalid** |
+| **Pull-up open, or probe trace open** | probe high | far node: "1" taps 2 × 1/101 k up against RB 1/9.9 k + "0" taps 2/110 k down = 0.142 × V_CCP + 6 µA × 7.2 k = **0.556 V at 3.60 V** | V_IL 1.080 V | **+0.524 V** | RB reads 0 ≠ probe: **invalid** |
+| Probe driver stuck as output (low) | probe high | ≤ V_OL | V_IL | +0.680 V (V_OL hold) | RB ≠ probe: **invalid** |
+| Probe driver stuck hi-Z | probe low | node stays high (as intact probe high) | V_IH | ≥ +0.596 V | RB ≠ probe: **invalid** |
+| RB, intact board | high / low | node ≥ 0.990/(0.990 + 0.101 + 0.018) mS × V = 0.8924 × V_CCP = 2.766 V at 3.10 V / ≤ V_OL | V_IH / V_IL | **+0.596 V** / +0.680 V (V_OL hold) | tracks |
+| One 100 kΩ probe resistor open | both | the strap still sets the pin | — | — | correct bits; latent (open detection lost on that pin only); a second fault is needed to mis-identify |
+| Neighbour P1.1 RECOVERY_BTN (pin 14, 10 k up) bridged to the probe | both | probe high unaffected; probe low sinks +0.36 mA (still ≤ 8 mA) | — | — | the ID reads correctly; RECOVERY reads "pressed" only during the 1 ms probe-low window, shorter than its hold time (app-level only) |
+
+No in-scope row depends on a level inside the TCA6416A threshold gap. The
+rows marked (V_OL hold) are calculated at the 3 V datasheet row and close
+with the §4.6 (a) limit test.
+
+**Qualification:**
 - **When it is qualified:** the expander is out of reset and ACKs; both
   probe reads agree; no pin follows the probe; ID_PROBE_RB tracks; the
   weight is 2; and the code is in the firmware compatibility table.
-- **At boot:** before any ARM_SET, HVAC request, store command or RS self-test.
-- **Requalified:** every 10 min [E]; after every expander reset or
-  re-initialisation; after every bus recovery. Overdue by > 60 s counts as
-  invalid.
-- **Invalid at boot:** firmware never asserts ARM_SET, the HVAC REQ lines
-  stay at their pull-downs, both store commands stay static (no permit),
-  and the RS self-test does not run.
-- **Invalid at runtime (requalification fails):** firmware **revokes at
-  once**:
-  - it deasserts the HVAC REQ lines and ARM;
-  - it stops both store commands, so stub B fails off within T_OFF
-    (BR-P1);
-  - it aborts any RS self-test in progress through the stub C exit
-    sequence (RS-2).
+- **At boot:** before any ARM_SET, HVAC request, store command or RS
+  self-test.
+- **Requalified (rev 6):** every **60 s** [E; was 10 min]; after every
+  expander reset or re-initialisation; and after every bus recovery.
+  Overdue by > 60 s counts as invalid, so a runtime fault is detected in
+  **≤ 120 s**. The cost is one 1 ms probe-low pulse per minute.
+- **Invalid at boot:** firmware never asserts ARM_SET; the HVAC REQ lines
+  stay at their pull-downs; both store commands stay static (no permit);
+  the RS self-test does not run; the UI shows the fault.
 
-  This is **firmware-enforced**. BOARD_ID is a compatibility check, not a
-  hardware interlock.
+**Runtime revocation (R6-4).** ARM is the 1G74 latch with CLR̅ = OK_ALL =
+WDO ∧ SUP_OK ∧ HT_OK ∧ BODY_OK and PRE̅ tied high (parts-selection, ARM
+latch table). Withholding ARM_SET does **not** clear a latched ARM, and a
+software reset without WDO keeps ARM (parts-selection §18.4 table). So the
+revocation does not rely on ARM clearing:
+
+1. **Open the outputs with ARM still latched (primary, bounded).** Every
+   HVAC enable is REQ-gated: EN_W = REQ_W1 ∧ ¬REQ_Y1 ∧ ARM and EN_Y =
+   REQ_Y1 ∧ ¬REQ_W1 ∧ ARM (then ∧ AC_OK ∧ GAP̅), and the same for G and M.
+   REQ_W1/Y1/G/M are direct GPIO with 10 k pull-downs. Firmware writes
+   **all REQ_* low**, which is the contract's "existing outputs open"
+   action used for HU13/HU14. **Deadline from the failing read:**
+   t_withdraw ≤ 50 ms [E, R firmware] + gates and TPSI3050 gate-off
+   ≤ 0.05 ms (parts-selection §11.1; SLVSGO9C §6.6) = **≤ 50.1 ms**.
+2. **Store and R_S in the same step.** Both store commands stop (the BR-P9
+   deadline at the consumer, §3.2.1). Any RS self-test in progress is
+   aborted through the stub C exit sequence (RS-2: injection removed, block
+   restored and verified).
+3. **What holds the requests off while ARM stays latched.** Firmware enters
+   ID_FAULT (a RAM state plus an NVS fault record). REQ_* and the store
+   commands are written high **only** from the admitted state, which needs
+   a fresh valid BOARD_ID qualification **and** admission (HU1 READY). A
+   crash in ID_FAULT returns the pins to their pull-downs (REQ low,
+   commands static), and the reboot requalifies before anything else.
+4. **Escalation to a real ARM clear.** If the REQ pin read-back, or the
+   contract's output-state read-back, still shows an enabled output 100 ms
+   after step 1, firmware **stops kicking WDI**.
+   - WDO falls ≤ t_WDU max = 1.84 s after the last kick (TPS3430;
+     power-architecture §5.6). OK_ALL goes low and ARM clears (1G74
+     CLR̅ → Q ≤ 6.2 ns).
+   - The same WDO resets the MCU and holds the store permits off (BR-P3).
+   - Bound: 0.1 s + 1.84 s + gate delays = **≤ 1.95 s**.
+   - After that reset ARM is 0, and it stays 0 until a fresh
+     qualification and the boot ARM proof. If the ID is still invalid,
+     the unit stays in the ID-fault safe mode with ARM 0: kicks resume (no
+     reset loop) and no ARM_SET is issued.
 - **Fault record when the UI is unavailable:** an NVS fault-log entry
   with both raw reads, a UART0 log line, and an HA fault entity if Wi-Fi
   is up.
-- **Evidence due at implementation:** a fixture per single-fault row,
-  run as a netlist-level calculation (`board_id_check.py`) at both rail
-  ends; plus a bench item at Gate 3. Neither exists yet.
 
+This remains **firmware-enforced** (BOARD_ID is a compatibility check, not
+a hardware interlock); the hardware contribution is the REQ gating and the
+WDO → ARM clear path, both existing contract paths.
+
+**Live-fault acceptance test (R6-4).** Run first as firmware HIL with a
+forced bad read; then at Gate 3 on hardware, with Stefan's authorisation
+for that revision.
+- **Start state:** W1 on (EN_W high), a store command active, and an RS
+  self-test in progress.
+- **Inject:** an ID fault (a fixture strap opened or bridged, or a forced
+  bad read in HIL).
+- **Record:** REQ_*, EN_*, TPSI3050 outputs, the store consumer states
+  (§3.2.1 table), RS gate, block and injection states, and the timing of
+  each.
+- **Pass:** outputs open ≤ 50.1 ms after the failing read; store consumers
+  safe within the BR-P9 deadline; the self-test aborted with the block
+  verified restored; no re-grant until a fresh qualification and
+  admission.
+- **Second case:** hold one EN stuck (fixture). The escalation must clear
+  ARM ≤ 1.95 s.
+
+**Evidence due at implementation:**
+- `board_id_check.py`: a netlist-level calculation of every single-fault
+  row at **both rail ends and both tolerance corners**. It scores **each
+  read level (probe low and probe high) on every ID pin, and the RB
+  level**, against V_IH/V_IL with its margin, and flags the rows that
+  depend on the V_OL hold. CI fails on any negative margin, or on any
+  in-scope row that does not read invalid.
+- A Gate 3 bench item that injects each single fault and records both
+  reads and RB. Neither exists yet.
 ### 4.6 Schematic-freeze holds (none blocks plan approval)
+
+**(a) Pre-freeze evidence.** Datasheet, TRM, schematic or calculation
+evidence that must close before the schematic freezes:
 
 | Hold | Owner |
 |---|---|
-| Stub B permit circuit meets **BR-P1…BR-P9** (§3.2.1); designed and reviewed in #9 round 7, drawn at the v0.9 apply | #9 owner |
-| Stub C meets **RS-1…RS-7** (§3.3) with INJECT on the expander, or asks for a native pin (then a lead ruling, because native spare is 0) | R_S / H-RS owner |
+| Stub B permit circuit meets **BR-P1…BR-P9**, with the per-consumer table completed (§3.2.1); designed and reviewed in #9 round 7, drawn at the v0.9 apply | #9 owner |
+| Stub C meets **RS-1…RS-12** (§3.3) with INJECT on P0.7 (provisional), or asks for a native pin (then a lead ruling, because native spare is 0) | R_S / H-RS owner |
 | #8 assigns U123's spare bits to the RS_ST readbacks | #8 owner |
-| **BR-P8 freeze test** for GPIO54/55: TRM/datasheet mux evidence in every boot mode, the eFuse disposition, and a Gate 3 bench capture | electronics + firmware + Stefan; bench |
+| **BR-P8 (a) and (b)**: TRM/datasheet IO-mux evidence for GPIO54/55 in every boot mode, and the EFUSE_DIS_PAD_JTAG disposition | electronics + firmware; Stefan (eFuse) |
+| **U101 Schmitt V_T+ / V_T− at 3.10–3.60 V** (SCES351Y has rows at 3 V and 4.5 V only; no interpolation): a covering row, a declared limit test, or a change by the §11a owner (§4.1) | electronics; #8 / §11a owner |
+| **GPIO24 / VDDPST_SD**: the module supply map, and the pad state through reset, ROM and download, from the S31 datasheet and TRM (§4.1; provisional) | electronics + firmware |
+| **TCA6416A V_OL at 3.10–3.60 V** (design-selection hold, §4.5): declared limit test V_OL ≤ 0.40 V at 8 mA, or a TI statement | electronics |
 | Contract §11a: PFB_OK pin pull-down 22 kΩ → **39 kΩ** (§4.1) | lead, at the v0.9 apply |
-| Lead confirms the BOARD_ID no-effect classification (§4.5) | lead |
-| Firmware: pin map, command rules and expiries, latch-before-direction, I²C stall response, bus recovery, BOARD_ID requalification and revocation, VDDPST_SD gate, TRM IO MUX and ROM checks | hw-firmware (paused) |
-| H-PFBIO firmware HAL bit and P-PFB (f)/(g) | firmware + bench |
-| EFUSE_DIS_PAD_JTAG disposition | Stefan + firmware |
-| Datasheet checks: SCES351Y (U101 V_OH/V_OL rows, Schmitt V_T±), S31 V_IL/V_IH and pad leakage, S31 module VDDPST_SD supply, SCPS194F (thresholds, leakage, no pulls, probe V_OH, pinout, RESET) | electronics |
----
+| Firmware: pin map, command rules and expiries, latch before direction, the pseudo-open-drain probe, I²C stall response, bus recovery, BOARD_ID requalification and revocation (including the WDI-withhold escalation), VDDPST_SD gate, TRM IO MUX and ROM checks | hw-firmware (paused) |
+| Datasheet checks: BQ25173 CE response, TPS61023 shutdown path and TPS61094 CHG_INH (#9); S31 V_IL/V_IH and pad leakage; SCPS194F RESET and POR | #9; electronics |
+| `board_id_check.py` and the PFB_OK budget fixture pass in CI | electronics |
 
+**(b) Post-build Gate 3 captures.** Physical tests of the built board.
+They are **not** prerequisites for the freeze or the build, because they
+need the hardware they test. Each needs Stefan's authorisation for that
+revision.
+
+| Capture | Owner |
+|---|---|
+| **BR-P8 (c)**: no toggling on GPIO54/55 through reset, ROM, UART download, USB download and an attached JTAG session | electronics + firmware; bench |
+| H-PFBIO firmware HAL bit and P-PFB (f)/(g) | firmware; bench |
+| BOARD_ID single-fault injection (both reads and RB) | electronics; bench |
+| Live ID-fault revocation with outputs, store commands and an RS self-test active (§4.5) | firmware + electronics; bench |
+| RS-12 acceptance matrix on hardware | R_S owner; bench |
+
+The BOARD_ID no-effect classification is no longer a hold: the lead settled
+it in review 7719255669.
+
+---
 ## 5. Library strategy and integrity (F5)
 
 - **One project library.** It includes generic R/C/D symbols copied from
@@ -1563,7 +1765,7 @@ single fault. Until then the bound is 15.01 / 15.89 VA.
 | **B-F2 total clearing** | bench | carried; no fuse credit for pre-fuse cell+ shorts | bench |
 | #9 6b residuals: READY handoff/re-entry, permits, ADC ranges, BST2 (7718373889) | **#9 owner** | stub B ports only; **not validated**; no BT1-first duration claimed | v0.9 apply |
 | **Stub B permits**, BR-P1…BR-P9 | **#9 owner** (round 7) designs; electronics draws at the v0.9 apply | requirements §3.2.1; native ports §3.2.2 | schematic freeze (§4.6) |
-| **Stub C injection**, RS-1…RS-7 | **R_S / H-RS owner** | requirements §3.3 | schematic freeze (§4.6) |
+| **Stub C injection**, RS-1…RS-12 | **R_S / H-RS owner** | requirements §3.3 | schematic freeze (§4.6) |
 | H-STORE-ISET [6b] | Stefan / electronics | R_ISET 1.74 k in the stub BOM | before production |
 | O16, O17, O19, O21, O22 | various | conservative footprints and keepouts; flagged [U] | maker data |
 
@@ -1583,7 +1785,7 @@ single fault. Until then the bound is 15.01 / 15.89 VA.
      never LEDC/RMT/MCPWM; start only after post-reset checks; stop on
      stale inputs; I²C stall > 5 s withdraws them; gap and jitter limits
      from #9, BR-P2);
-   - BOARD_ID runtime revocation (§4.5).
+   - BOARD_ID runtime revocation and the WDI-withhold escalation (§4.5).
 2. **#8 owner:**
    - the D22 → D140 rename;
    - the BL_PERMIT companion pin;
@@ -1596,28 +1798,28 @@ single fault. Until then the bound is 15.01 / 15.89 VA.
      adoption (freeze hold, §4.6);
    - the 6b residuals (READY handoff and re-entry, ranges, BST2);
    - the [6b] ports at the v0.9 apply.
-3a. **R_S / H-RS owner:** stub C to **RS-1…RS-7** (§3.3), or a request
+3a. **R_S / H-RS owner:** stub C to **RS-1…RS-12** (§3.3), or a request
     for a native INJECT pin.
 4. **Stefan / firmware:** whether to burn EFUSE_DIS_PAD_JTAG at
    provisioning (irreversible).
 5. **Lead / Stefan:** the Laird ordering code and price quote for
    H-CR3-ABS.
-5a. **Lead:** confirm the BOARD_ID **no-effect** classification of
-    own-rail and equal-value shorts (§4.5). Apply the PFB_OK 39 kΩ
-    contract change at v0.9 (§4.1).
+5a. **Lead:** apply the PFB_OK 39 kΩ contract change at v0.9 (§4.1). The
+    BOARD_ID no-effect classification is settled (review 7719255669).
 5b. **Freeze holds** are listed in one place, §4.6.
 6. A121 land pattern (Acconeer) and JLC DFM acceptance, which decide
    Economic eligibility.
 7. **Datasheet checks I still owe:**
    - SN74LVC1G17 **SCES351Y**: the V_OH/V_OL rows at ≤ 100 µA over
-     temperature, and the Schmitt V_T+ max / V_T− min at 3.10–3.60 V
-     (§4.1);
+     temperature, and the Schmitt V_T+ max / V_T− min at 3.10–3.60 V.
+     Only 3 V and 4.5 V rows are given, so this is a pre-freeze hold
+     (§4.1, §4.6 (a));
    - S31 v0.6: V_IL/V_IH ratios, pad leakage, and the module's VDDPST_SD
      supply;
-   - TCA6416A **SCPS194F**: V_IH/V_IL ratios, input leakage, no internal
-     pulls, output V_OH at the probe load, TSSOP-24 pin order (for the
-     P0.7 and P1.2–P1.7 adjacency), RESET pulse width and threshold, POR
-     and register defaults;
+   - TCA6416A **SCPS194F** (rev F, read 2026-12-14): V_IH/V_IL ratios,
+     I_IH/I_IL, C_io, push-pull pins with no listed pulls, and the PW pin
+     order are **checked**. Open: V_OL at 3.10–3.60 V (hold, §4.5), RESET
+     threshold, POR and register defaults;
    - TPS3430: WDO during the V_DD ramp (an input to BR-P3; #9 owns the
      permit response).
    - The '123 timing and clear-release behaviour now belong to #9's
