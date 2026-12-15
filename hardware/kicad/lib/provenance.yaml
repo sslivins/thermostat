@@ -114,6 +114,48 @@ symbols:
     critical: true
     pin_table: [[1, S, passive], [2, S, passive], [3, S, passive], [4, G, passive],
                 [5, D, passive], [6, D, passive], [7, D, passive], [8, D, passive], [9, D, passive]]
+  # batch 2a-3: candidate second package for the TPS3808G01 (lead ruling:
+  # a separate part, not a drop-in; the sheet picks the variant)
+  TPS3808G01DRVR:
+    <<: *ti
+    critical: true
+    erc_notes: "CT is passive (capacitor to GND sets the delay); EP (pin 7) is passive: SBVS050N leaves it unconnected or tied to GND"
+    # SBVS050N Pin Functions table, DRV (WSON-6) column
+    pin_table: [[1, VDD, power_in], [2, SENSE, input], [3, CT, passive], [4, "~{MR}", input],
+                [5, GND, power_in], [6, "~{RESET}", open_collector], [7, EP, passive]]
+  # batch 2a-3 discretes: two-pin parts use the stock Device conventions
+  # (lib_check CONVENTION: pad 1 = K / pin 1); three-lead parts carry a
+  # pin_table from the datasheet's pinout figure (critical)
+  MBRS2H100T3G: &disc {source: "symgen, pins from the datasheet pinout / marking figure", licence: project, checked_by: "hw-electronics 2026-12-14 PT; PADMAP vs its footprint"}
+  SMBJ45CA: *disc
+  SMBJ48CA: *disc
+  SMAJ48CA: *disc
+  PESD5V0S1BL: *disc
+  MCA1206MD5004BP500: *disc
+  TNPW12061M00BEEA: *disc
+  CRCW12064M70FKEA: *disc
+  GRM1885C1H101GA01D: *disc
+  BAT54C:
+    <<: *disc
+    critical: true
+    # BAT54 series section 5 Table 2 Pinning information, BAT54C (SOT23): 1 anode 1, 2 anode 2, 3 common cathode
+    pin_table: [[1, A1, passive], [2, A2, passive], [3, K, passive]]
+  AZ23C12:
+    <<: *disc
+    critical: true
+    # DS18003 p1 Device Schematic: 1 and 2 cathodes, 3 common anode
+    pin_table: [[1, K1, passive], [2, K2, passive], [3, A, passive]]
+  BAS21:
+    <<: *disc
+    critical: true
+    erc_notes: "pin 2 is not connected inside the package (DS12004 p1 top view): a hidden no_connect pin so the pad maps to a pin"
+    # DS12004 p1 Top View Internal Schematic: 1 anode, 2 NC, 3 cathode
+    pin_table: [[1, A, passive], [2, NC, no_connect], [3, K, passive]]
+  DMG2305UX:
+    <<: *disc
+    critical: true
+    # DS36196 p1 Top View: 1 gate (bottom left), 2 source (bottom right), 3 drain (top)
+    pin_table: [[1, G, passive], [2, S, passive], [3, D, passive]]
 footprints:
   # mask/paste/corner per the land page's SOLDER MASK DETAILS, the
   # "(R0.05) TYP" corner note and the stencil page (stencil_page).  EP paste
@@ -122,7 +164,7 @@ footprints:
   TI_DBV0005A:
     source: "fpgen from TI land pattern DBV0005A (SOT-23-5)"
     licence: project
-    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT from the rendered page; mask/corner/stencil audit 2026-12-15 PT"
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT from the rendered page; mask/corner/stencil audit 2026-12-14 PT"
     generator: fpgen
     descr: "TI DBV0005A SOT-23-5, 1.45 mm max height"
     envelope: [1.60, 2.90]
@@ -140,7 +182,7 @@ footprints:
   TI_DBV0006A:
     source: "fpgen from TI land pattern DBV0006A (SOT-23-6)"
     licence: project
-    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-15 PT"
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-14 PT"
     generator: fpgen
     descr: "TI DBV0006A SOT-23-6, 1.45 mm max height"
     envelope: [1.60, 2.90]
@@ -158,7 +200,7 @@ footprints:
   TI_DBZ0003A:
     source: "fpgen from TI land pattern DBZ0003A (SOT-23-3)"
     licence: project
-    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-15 PT"
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-14 PT"
     generator: fpgen
     descr: "TI DBZ0003A SOT-23-3, 1.12 mm max height"
     envelope: [2.37, 2.92]
@@ -179,7 +221,7 @@ footprints:
   TI_DCK0005A:
     source: "fpgen from TI land pattern DCK0005A (SC70-5)"
     licence: project
-    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-15 PT"
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-14 PT"
     generator: fpgen
     descr: "TI DCK0005A SC70-5, 1.1 mm max height"
     envelope: [1.25, 2.00]
@@ -197,7 +239,7 @@ footprints:
   TI_DCU0008A:
     source: "fpgen from TI land pattern DCU0008A (VSSOP-8, 0.5 mm)"
     licence: project
-    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-15 PT"
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-14 PT"
     generator: fpgen
     descr: "TI DCU0008A VSSOP-8 0.5 mm pitch, 0.9 mm max height"
     envelope: [2.00, 2.30]
@@ -215,7 +257,7 @@ footprints:
   TI_PW0014A:
     source: "fpgen from TI land pattern PW0014A (TSSOP-14)"
     licence: project
-    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-15 PT"
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-14 PT"
     generator: fpgen
     descr: "TI PW0014A TSSOP-14, 1.2 mm max height"
     envelope: [4.40, 5.00]
@@ -233,7 +275,7 @@ footprints:
   TI_PW0016A:
     source: "fpgen from TI land pattern PW0016A (TSSOP-16)"
     licence: project
-    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-15 PT"
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-14 PT"
     generator: fpgen
     descr: "TI PW0016A TSSOP-16, 1.2 mm max height"
     envelope: [4.40, 5.10]
@@ -252,7 +294,7 @@ footprints:
   TI_PW0024A:
     source: "fpgen from TI land pattern PW0024A (TSSOP-24)"
     licence: project
-    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-15 PT"
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-14 PT"
     generator: fpgen
     descr: "TI PW0024A TSSOP-24, 1.2 mm max height"
     envelope: [4.40, 7.80]
@@ -270,7 +312,7 @@ footprints:
   TI_DBT0038A:
     source: "fpgen from TI land pattern DBT0038A (TSSOP-38, 0.5 mm)"
     licence: project
-    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-15 PT (stencil 38X 1.5 x 0.3 = land)"
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-14 PT (stencil 38X 1.5 x 0.3 = land)"
     generator: fpgen
     descr: "TI DBT0038A TSSOP-38 0.5 mm pitch, 1.2 mm max height"
     envelope: [4.40, 9.70]
@@ -288,7 +330,7 @@ footprints:
   TI_DGK0008A:
     source: "fpgen from TI land pattern DGK0008A (VSSOP-8)"
     licence: project
-    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-15 PT"
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-14 PT"
     generator: fpgen
     descr: "TI DGK0008A VSSOP-8 0.65 mm pitch, 1.1 mm max height"
     envelope: [3.00, 3.00]
@@ -306,7 +348,7 @@ footprints:
   TI_DRC0010J:
     source: "fpgen from TI land pattern DRC0010J (VSON-10 3x3, exposed pad with four tabs)"
     licence: project
-    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT (tab offsets read at 220 dpi: centres ±0.25, 0.25 x 0.5 mm, total EP height 3.4); mask/corner/stencil audit 2026-12-15 PT"
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT (tab offsets read at 220 dpi: centres ±0.25, 0.25 x 0.5 mm, total EP height 3.4); mask/corner/stencil audit 2026-12-14 PT"
     generator: fpgen
     descr: "TI DRC0010J VSON-10 3x3 mm, 1 mm max height"
     envelope: [3.00, 3.00]
@@ -333,7 +375,7 @@ footprints:
   TI_DSE0006A:
     source: "fpgen from TI land pattern DSE0006A (WSON-6 1.5x1.5)"
     licence: project
-    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT (pad 1 0.8 mm, outer edge aligned with pads 2-3, read at 200 dpi); mask/corner/stencil audit 2026-12-15 PT"
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT (pad 1 0.8 mm, outer edge aligned with pads 2-3, read at 200 dpi); mask/corner/stencil audit 2026-12-14 PT"
     generator: fpgen
     descr: "TI DSE0006A WSON-6 1.5 x 1.5 mm, 0.8 mm max height"
     envelope: [1.50, 1.50]
@@ -359,7 +401,7 @@ footprints:
   TI_DSS0012B:
     source: "fpgen from TI land pattern DSS0012B (WSON-12 2x3)"
     licence: project
-    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-15 PT"
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-14 PT"
     generator: fpgen
     descr: "TI DSS0012B WSON-12 2 x 3 mm, 0.8 mm max height"
     envelope: [2.00, 3.00]
@@ -381,7 +423,7 @@ footprints:
   TI_DDA0008B:
     source: "fpgen from TI land pattern DDA0008B (SO-8 PowerPAD)"
     licence: project
-    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-15 PT"
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-14 PT"
     generator: fpgen
     descr: "TI DDA0008B HSOIC-8 PowerPAD, 1.7 mm max height"
     envelope: [3.90, 4.89]
@@ -404,7 +446,7 @@ footprints:
   TI_DNP0006A:
     source: "fpgen from TI land pattern DNP0006A (USON-6 2x2)"
     licence: project
-    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-15 PT"
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-14 PT"
     generator: fpgen
     descr: "TI DNP0006A USON-6 2 x 2 mm, 0.65 mm max height"
     envelope: [2.00, 2.00]
@@ -426,7 +468,7 @@ footprints:
   TI_DWZ0008A:
     source: "fpgen from TI land pattern DWZ0008A (SOIC-8 wide body, 9.1 mm clearance/creepage)"
     licence: project
-    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-15 PT (no corner radius printed: square)"
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-14 PT (no corner radius printed: square)"
     generator: fpgen
     descr: "TI DWZ0008A SOIC-8 wide, 2.8 mm max height"
     envelope: [7.50, 5.85]
@@ -454,7 +496,7 @@ footprints:
   TI_DNH0008A:
     source: "fpgen from TI land pattern DNH0008A (VSONP-8 3.3x3.3, CSD19538Q3A)"
     licence: project
-    checked_by: "lib_check LANDPATTERN + lp_plot; transcription by hw-electronics 2026-12-14 PT (pad 9 x from -0.56 to +1.215; fingers 5-8 0.635 x 0.3 beyond pad 9); joined comb and p12 stencil windows 2026-12-15 PT"
+    checked_by: "lib_check LANDPATTERN + lp_plot; transcription by hw-electronics 2026-12-14 PT (pad 9 x from -0.56 to +1.215; fingers 5-8 0.635 x 0.3 beyond pad 9); joined comb and p12 stencil windows 2026-12-14 PT"
     generator: fpgen
     descr: "TI DNH0008A VSONP-8 3.3 x 3.3 mm, 0.9 mm max height"
     envelope: [3.30, 3.30]
@@ -490,3 +532,208 @@ footprints:
         - {num: 9, at: [0.3275, 0], size: [1.775, 2.45], paste: {windows: [{size: [0.705, 1.125], at: [-0.5355, -0.663]}, {size: [0.705, 1.125], at: [-0.5355, 0.663]}, {size: [0.705, 1.125], at: [0.3695, -0.663]}, {size: [0.705, 1.125], at: [0.3695, 0.663]}]}}
     holds:
       - {id: VIA-EP, what: "drain-pad thermal vias per the land drawing", owner: hw-electronics, until: "phase 2 layout"}
+  # batch 2a-3.  Discrete makers print one land outline and no solder-mask
+  # definition: those records use the project default mask (nsmd, 0.05 mm
+  # all round; mask_note) and paste = the land.  corner_r 0 where the
+  # drawing is square.
+  TI_DRV0006A:
+    source: "fpgen from TI land pattern DRV0006A (WSON-6 2x2, TPS3808G01DRVR)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-14 PT"
+    generator: fpgen
+    descr: "TI DRV0006A WSON-6 2 x 2 mm, 0.8 mm max height"
+    envelope: [2.00, 2.00]
+    land_pattern:
+      drawing: "4222173"
+      rev: "D (09/2026)"
+      document: tps3808
+      page: 34
+      stencil_page: 35
+      corner_r: 0.05
+      mask: {type: nsmd, margin: 0.07}
+      paste: land
+      pads:
+        - {grid: dual, n: 6, pitch: 0.65, span: 1.95, size: [0.45, 0.3]}
+        # EP: p35 prints two 1.0 x 0.7 windows (2X, 0.2 web): stencil coverage per the example
+        - {num: 7, at: [0, 0], size: [1.0, 1.6], paste: {windows: [{size: [1.0, 0.7], at: [0, -0.45]}, {size: [1.0, 0.7], at: [0, 0.45]}]}}
+    holds:
+      - {id: VIA-EP, what: "EP thermal vias per the land drawing (optional for this part)", owner: hw-electronics, until: "phase 2 layout"}
+  Diodes_SOT23:
+    source: "fpgen from the Diodes Incorporated SOT23 Suggested Pad Layout (AZ23C12, BAS21, DMG2305UX)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; the same SOT23 table is printed in DS12004 p4 and DS36196 p5"
+    generator: fpgen
+    descr: "Diodes SOT23 (3-lead), 1.15 mm max height"
+    envelope: [2.40, 2.90]
+    envelope_note: "E 2.40 max (incl. leads) x D 2.90 max (DS18003 SOT23 package outline)"
+    land_pattern:
+      drawing: "SOT23 Suggested Pad Layout"
+      rev: "DS18003 Rev 17-2"
+      document: az23
+      page: 6
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default"
+      paste: land
+      pads:
+        # C 2.0 (pad row centres), X 0.8 (pad width), Y 0.9 (pad length), pitch 1.9 (pads 1-2)
+        - {num: 1, at: [-1.0, -0.95], size: [0.9, 0.8]}
+        - {num: 2, at: [-1.0, 0.95], size: [0.9, 0.8]}
+        - {num: 3, at: [1.0, 0], size: [0.9, 0.8]}
+  Nexperia_SOT23:
+    source: "fpgen from the Nexperia SOT23 reflow soldering footprint sot023_fr (BAT54C)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT"
+    generator: fpgen
+    descr: "Nexperia SOT23 (TO-236AB), 1.1 mm max height"
+    envelope: [2.40, 2.90]
+    land_pattern:
+      drawing: "sot023_fr"
+      rev: "BAT54 series 1 July 2022, Fig. 6"
+      document: bat54c
+      page: 6
+      corner_r: 0
+      # solder lands 0.7 x 0.6 (copper), solder paste 0.6 x 0.5; the resist
+      # opening is drawn but not dimensioned: 0.075 all round scaled from
+      # the figure (mask_note)
+      mask: {type: nsmd, margin: 0.075}
+      mask_note: "solder resist drawn, not dimensioned in sot023_fr: margin scaled from the figure"
+      paste: {size: [0.6, 0.5]}
+      pads:
+        - {num: 1, at: [-1.0, -0.95], size: [0.7, 0.6]}
+        - {num: 2, at: [-1.0, 0.95], size: [0.7, 0.6]}
+        - {num: 3, at: [1.0, 0], size: [0.7, 0.6]}
+  Nexperia_SOD882:
+    source: "fpgen from the Nexperia SOD882 reflow soldering footprint (PESD5V0S1BL)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT"
+    generator: fpgen
+    descr: "Nexperia SOD882 (DFN1006-2), 0.5 mm max height"
+    envelope: [1.00, 0.60]
+    land_pattern:
+      drawing: "SOD882 reflow soldering footprint"
+      rev: "PESD5V0S1BL 29 April 2024, Fig. 10"
+      document: pesd5v0s1bl
+      page: 8
+      corner_r: 0.05
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "resist opening drawn square, 0.05 all round; KiCad's pad-to-mask offset rounds its corners to r 0.10"
+      paste: {size: [0.3, 0.6]}
+      pads:
+        - {grid: chip, span: 0.7, size: [0.4, 0.7]}
+  onsemi_SMB_403A:
+    source: "fpgen from the onsemi SMB recommended mounting footprint, case 403A-03 (MBRS2H100T3G; also SMBJ45CA/SMBJ48CA)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; checked against Bourns SMBJ p3 (gap <= 2.69, pad h >= 2.10, w >= 1.27) and Littelfuse SMBJ p5 (I >= 2.26, J/L >= 2.16, K <= 2.74)"
+    generator: fpgen
+    descr: "SMB (DO-214AA), pad 1 = cathode (band), 2.47 mm max height"
+    envelope: [4.60, 3.95]
+    envelope_note: "body 4.57 max x 3.95 max (onsemi 403A-03 D/E)"
+    land_pattern:
+      drawing: "98ASB42669B"
+      rev: "case 403A-03 issue J"
+      document: mbrs2h100
+      page: 7
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default"
+      paste: land
+      pads:
+        # 2.261 gap, pads 2.159 x 2.743 (0.085 x 0.108 in)
+        - {grid: chip, span: 4.42, size: [2.159, 2.743]}
+  Littelfuse_SMA:
+    source: "fpgen from the Littelfuse SMA (DO-214AC) solder pad table (SMAJ48CA)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT"
+    generator: fpgen
+    descr: "SMA (DO-214AC), pad 1 = cathode side (bidirectional part: no polarity), 2.29 mm max height"
+    envelope: [4.60, 2.79]
+    envelope_note: "B max x C max (Littelfuse SMA dimensions table)"
+    land_pattern:
+      drawing: "SMA solder pads (I, J, K, L)"
+      rev: "Littelfuse SMAJ revised 11/20/15"
+      document: smaj_lf
+      page: 5
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default"
+      paste: land
+      notes: "the table gives bounds (I >= 1.80 pad height, J/L >= 2.10 pad length, K <= 2.30 gap); the record takes them at the bound: pads 2.10 x 1.80, gap 2.30 (span 4.40). onsemi 403D (2.0 x 2.0 at 4.0) does not meet J >= 2.10."
+      pads:
+        - {grid: chip, span: 4.40, size: [2.10, 1.80]}
+  Vishay_CRCW1206:
+    source: "fpgen from Vishay 20035 recommended solder pad dimensions, reflow (CRCW1206 e3)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT"
+    generator: fpgen
+    descr: "Vishay CRCW1206 e3, 0.60 mm max height"
+    envelope: [3.20, 1.60]
+    land_pattern:
+      drawing: "Recommended solder pad dimensions, reflow (CRCW1206)"
+      rev: "20035 14-Apr-2026"
+      document: crcw
+      page: 11
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default"
+      paste: land
+      pads:
+        # G 1.50 (inner gap), X 1.80, Y 1.05: span = G + Y
+        - {grid: chip, span: 2.55, size: [1.05, 1.80]}
+  Vishay_TNPW1206:
+    source: "fpgen from Vishay 28758 solder pad dimensions (TNPW1206 e3)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT"
+    generator: fpgen
+    descr: "Vishay TNPW1206 e3, 0.65 mm max height"
+    envelope: [3.20, 1.60]
+    land_pattern:
+      drawing: "Solder pad dimensions (TNPW1206)"
+      rev: "28758 23-Sep-2021"
+      document: tnpw
+      page: 13
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default"
+      paste: land
+      pads:
+        # a 0.9 (pad length), b 1.7 (pad width), l 2.0 (inner gap): span = l + a
+        - {grid: chip, span: 2.9, size: [0.9, 1.7]}
+  Vishay_MCA1206:
+    source: "fpgen from Vishay 28950 recommended solder pad dimensions, IPC-7351 reflow (MCA 1206 AT, referenced by 28952 p12)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT"
+    generator: fpgen
+    descr: "Vishay MCA1206 AT, 0.65 mm max height"
+    envelope: [3.20, 1.60]
+    land_pattern:
+      drawing: "Recommended solder pad dimensions, IPC-7351 reflow (1206)"
+      rev: "28950 12-Jul-2022"
+      document: vishay28950
+      page: 1
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default"
+      paste: land
+      pads:
+        # G 1.75, Y 1.15, X 1.80, Z 4.05: span = G + Y = 2.90
+        - {grid: chip, span: 2.90, size: [1.15, 1.80]}
+  Murata_GRM18:
+    source: "fpgen from the Murata GRM18 reflow land dimensions (GRM1885C1H101GA01D reference sheet Table 2)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT"
+    generator: fpgen
+    descr: "Murata GRM18 (0603), 0.9 mm max height"
+    envelope: [1.60, 0.80]
+    land_pattern:
+      drawing: "Land dimensions, reflow (GRM18, Table 2)"
+      rev: "GRM1885C1H101GA01-01A, specs as of Jun.17,2026"
+      document: grm188
+      page: 27
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default"
+      paste: land
+      notes: "Table 2 gives ranges a 0.6-0.8 (gap), b 0.6-0.7 (pad length), c 0.6-0.8 (pad width); the record takes the midpoints a 0.7, b 0.65, c 0.7 (span = a + b = 1.35)"
+      pads:
+        - {grid: chip, span: 1.35, size: [0.65, 0.7]}

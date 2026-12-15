@@ -6,11 +6,16 @@
 # Plan §5 list: S31, A121, FFC connectors, J2/plate pads, WAGO, TC2030,
 # TPSI3050, CSD19538Q3A, TPS2553, stub-B power parts at the freeze, U150
 # (TCA6416A).  The other listed parts are flagged critical by the library
-# batches (2a-1/2a-2 pin tables) and are held to the same rule.
+# batches (2a-1/2a-2/2a-3 pin tables; 2a-3: every three-lead discrete, whose
+# pin order differs between makers) and are held to the same rule.
 schema: 1
 critical:
   - ADS7953SDBTR
+  - AZ23C12
+  - BAS21
+  - BAT54C
   - CSD19538Q3A
+  - DMG2305UX
   - LMR38020FSDDAR
   - OPA4388IPWR
   - REF3125AIDBZR
@@ -18,6 +23,7 @@ critical:
   - TPS22918DBVR
   - TPS3430WDRCR
   - TPS3808G01DBVR
+  - TPS3808G01DRVR
   - TPS389001DSER
   - TPS61094DSSR
   - TPSI3050DWZR

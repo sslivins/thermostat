@@ -1,13 +1,21 @@
 # Sourcing inputs for tools/lib_catalog.py (catalog.csv).
-# jlc_evidence: jlc_fetch.py on builder.mi, 2026-12-14 19:17 PT
-# (2026-12-15T03:17:33Z).
-jlc_evidence: ../../bom/evidence/jlc-2026-12-14a.json
+# jlc_evidence: jlc_fetch.py (paginated keyword search) on builder.mi,
+# 2026-12-14 21:26 PT (2026-12-15T05:26:27Z); MPN list in
+# jlc-2026-12-15a.mpns.txt (14a + 14b lists + the 2a-3 parts and alternates).
+jlc_evidence: ../../bom/evidence/jlc-2026-12-15a.json
 
 # Exact maker names accepted in the snapshot's manufacturer field (case and
 # whitespace normalised; no prefixes).  A symbol whose Manufacturer has no
 # entry here is a CATALOG_MAKER finding.
 maker_aliases:
   Texas Instruments: [Texas Instruments]
+  Diodes Incorporated: [Diodes Incorporated]
+  Nexperia: [Nexperia]
+  Littelfuse: [Littelfuse]
+  onsemi: [onsemi]
+  Vishay: [Vishay Intertech]
+  Murata: [Murata Electronics]
+  Bourns: [BOURNS]
 
 # Alternates admitted for a part (plan §7.1: approved, never silently
 # substituted).  Only these clear single_source.  Schema (lib_catalog
@@ -20,7 +28,7 @@ admitted_alternates:
     for: [SN74LVC1G17DBVR]
     approved: true
     evidence: >-
-      Lead ruling (#10, 2a-3 brief, 2026-12-15 PT): admit if the land pattern
+      Lead ruling (#10, 2a-3 brief, 2026-12-14 PT): admit if the land pattern
       matches.  Diodes DS35124 Rev 8-2 (sha256 029f345a...fb548): p2 pin
       descriptions SOT25 1 NC, 2 A, 3 GND, 4 Y, 5 VCC = TI SN74LVC1G17 DBV
       (SCES351Y); p11 SOT25 outline H 2.90-3.10, L 0.35-0.55, lead width
@@ -30,7 +38,7 @@ admitted_alternates:
       DBV0005A's (0.60 x 1.10 at 0.75-1.85 mm, same 0.95 pitch); on the
       TI land the Diodes lead has toe >= 0.30, heel >= 0.15, side >= 0.05 mm.
       Same footprint thermostat:TI_DBV0005A; no symbol change.
-      hw-electronics 2026-12-15 PT.
+      hw-electronics 2026-12-14 PT.
 
 # Candidates under evaluation (catalog column alternate_candidates; they do
 # not clear single_source).  Evidence: ../../bom/evidence/
@@ -50,13 +58,32 @@ candidates:
   TPS3808G01DBVR: >-
     TI TPS3808G01QDBVRQ1 (SOT-23-6, pin- and land-identical, LCSC C130062,
     stock 0); TI TPS3808G01DBVT (same die and package, 250 reel, C702161,
-    stock 0); TI TPS3808G01DRVR (WSON-6 2x2, C477447, stock 2755; different
-    pin numbers per SBVS050N table 5-1: VDD 1, SENSE 2, CT 3, MR 4, GND 5,
-    RESET 6, so it needs its own symbol and a DRV footprint).  Not admitted.
+    stock 0).  TI TPS3808G01DRVR (WSON-6 2x2, C477447, stock 2755) is drawn
+    as its own library part (symbol TPS3808G01DRVR, footprint TI_DRV0006A;
+    lead ruling: not a drop-in, the sheet picks the variant).  Not admitted.
+  TPS3808G01DRVR: >-
+    TI TPS3808G01DBVR (SOT-23-6, the frozen part; different pin numbers and
+    footprint): the other package of the same die, not a drop-in.
+  AZ23C12-7-F: >-
+    Nexperia BZB84-C12,215 (SOT23 dual zener common anode, C550117, stock
+    122739; pinout unverified, Nexperia datasheet not fetched); Changjing
+    AZ23C12 (C2992023, stock 799; datasheet not fetched).  Not admitted.
+  SMBJ45CA: >-
+    Littelfuse SMBJ45CA (C151263, stock 4927) and Diodes SMBJ45CA-13-F
+    (C135077, stock 241): same SMB package and VRWM; the footprint
+    onsemi_SMB_403A meets the Littelfuse SMBJ p5 pad table.  Not admitted
+    (the BOM names Bourns; a maker change goes to the block owner).
+  SMBJ48CA: >-
+    Bourns SMBJ48CA (C3720312, stock 0); same footprint.  Not admitted.
+  SMAJ48CA: >-
+    Bourns SMAJ48CA (C7437260, stock 0); land pattern not checked.  Not admitted.
   ADS7953SDBTR: >-
-    TI ADS7953SBDBTR (B grade, same package, C914119, stock 51); not admitted
+    TI ADS7953SBDBTR (B grade, same package, C914119, stock 51); TI
+    ADS7952SDBTR (12-channel sibling, C701667, stock 0); not admitted
   LMR38020FSDDAR: >-
     TI LMR38020SDDAR (C3192337, stock 15828): spread spectrum without FPWM, a
-    functional difference to review against the contract; not admitted
+    functional difference to review against the contract; TI LMR38020FDDAR
+    (C5149193, stock 10); not admitted
   OPT3001DNPR: >-
-    TI OPT3001DNPT (250 reel, C544852, stock 0); not admitted
+    TI OPT3001DNPT (250 reel, C544852, stock 0); TI OPT3004DNPR (C2655153,
+    stock 3; register/pinout compatibility not checked); not admitted

@@ -155,6 +155,8 @@ def build_symbol(d):
     elif tpl in TWO_PIN or tpl in ("tp", "fet_n", "fet_p"):
         sym.append(["pin_numbers", ["hide", "yes"]])
         sym.append(["pin_names", ["offset", "0"], ["hide", "yes"]])
+    elif tpl == "darray":  # numbers shown (SOT-23 lead check), glyph carries the names
+        sym.append(["pin_names", ["offset", "0"], ["hide", "yes"]])
     else:
         sym.append(["pin_names", ["offset", "1.016"]])
     sym += [["exclude_from_sim", "yes"], ["in_bom", "yes" if in_bom else "no"],
@@ -235,6 +237,45 @@ def build_symbol(d):
         props = [prop("Reference", d.get("ref", "Q"), 5.08, 1.27),
                  prop("Value", d.get("value", name), 5.08, -1.27)]
         bbox = (-5.08, -5.08, 2.54, 5.08)
+    elif tpl == "darray":
+        # discrete diodes in a 3-lead package (SOT-23): one diode per arm,
+        # arms on the left joined at the common pin on the right.  Keys:
+        # kind d|schottky|zener, common_is K|A, common [num, name],
+        # arms [[num, name], ...] (1 or 2), nc [[num, name], ...] (hidden
+        # no_connect pins for unused leads, so every pad maps to a pin).
+        kind = d.get("kind", "d")
+        cis = d.get("common_is")
+        arms = d.get("arms") or []
+        if kind not in ("d", "schottky", "zener") or cis not in ("K", "A") or not 1 <= len(arms) <= 2:
+            raise ValueError(f"{name}: darray needs kind d|schottky|zener, common_is K|A, 1-2 arms")
+        ys = [0.0] if len(arms) == 1 else [2.54, -2.54]
+        cn, cname = d["common"]
+        pins.append(pin("passive", 7.62, 0, 180, 2.54, str(cname), cn))
+        body.append(poly([(5.08, 0), (2.54, 0)]))
+        if len(arms) == 2:
+            body.append(poly([(2.54, 2.54), (2.54, -2.54)]))
+        for (an, aname), y in zip(arms, ys):
+            pins.append(pin("passive", -7.62, y, 0, 2.54, str(aname), an))
+            body.append(poly([(-5.08, y), (-2.032, y)]))
+            body.append(poly([(0.0, y), (2.54, y)]))
+            # triangle between x -2.032 and 0; it points at the cathode
+            xb, xt = (-2.032, 0.0) if cis == "K" else (0.0, -2.032)
+            body.append(poly([(xb, y + 1.016), (xb, y - 1.016), (xt, y), (xb, y + 1.016)]))
+            s = 1 if cis == "K" else -1  # hook direction follows the bar side
+            if kind == "d":
+                body.append(poly([(xt, y + 1.016), (xt, y - 1.016)]))
+            elif kind == "schottky":
+                body.append(poly([(xt - 0.508 * s, y + 0.762), (xt - 0.508 * s, y + 1.016), (xt, y + 1.016),
+                                  (xt, y - 1.016), (xt + 0.508 * s, y - 1.016), (xt + 0.508 * s, y - 0.762)]))
+            else:
+                body.append(poly([(xt - 0.508 * s, y + 1.524), (xt, y + 1.016), (xt, y - 1.016),
+                                  (xt + 0.508 * s, y - 1.524)]))
+        for nn, nname in d.get("nc") or []:
+            pins.append(pin("no_connect", 0, -5.08, 90, 2.54, str(nname), nn, hidden=True))
+        top = max(ys) + 2.54
+        bot = min(ys) - 2.54
+        props = [prop("Reference", d.get("ref", "D"), 0, top + 1.27),
+                 prop("Value", d.get("value", name), 0, bot - 1.27)]
     else:  # ic, stub, conn: rectangular body, pins left/right
         rows = d["pins"]
         left = [r for r in rows if (r[3] if len(r) > 3 else "L") == "L"]

@@ -218,5 +218,23 @@ flag. `hardware/bom/tools/jlc_fetch.py` records a failed query (HTTP 403/429,
 timeout, connection error, a non-JSON body, a JSON body without the search
 envelope, `code` != 200 or `success` false, a non-integer stock) as
 `{error: ...}`; only a valid envelope yields a list, which may be empty
-("not-listed"). Fixtures F0-F1 exercise each case with an injected opener. Authorised-distributor stock (Digi-Key, Mouser) was not retrievable on
+("not-listed"). Fixtures F0-F1 exercise each case with an injected opener.
+A keyword search is read **to the end**: `jlc_fetch.py` pages through
+`componentPageInfo.total` (25 rows per page, at most 40 pages) and records an
+error, never a short list, when a full first page has no total, the page cap is
+reached, a later page is empty, or fewer distinct rows than the total arrive
+(fixtures F2-F2-5). Page 1 alone once hid the Bourns SMBJ45CA row (89 hits).
+Authorised-distributor stock (Digi-Key, Mouser) was not retrievable on
 2026-12-14 PT (HTTP 403 / captcha, no API key); the column says so (Q-M2-1).
+
+### Discretes (batch 2a-3)
+
+Two-pin parts (`r`, `c`, `d_schottky`, `d_tvs_bi`) use the TWO_PIN templates
+and the stock Device conventions (`CONVENTION`: pin 1 = K for diodes, so the
+footprint's pad 1 is the cathode band). Three-lead diode packages use the
+`darray` template: one glyph per diode, the common terminal on the right,
+pin numbers shown, a hidden `no_connect` pin for an unconnected lead (BAS21
+pin 2) so every pad maps to a pin. Their pin order differs between makers,
+so each is `critical` with a datasheet `pin_table`. Discrete makers print one
+land outline and no solder-mask definition: those records use the project
+default mask (nsmd 0.05 mm) and say so in `mask_note`.

@@ -1,0 +1,234 @@
+# Batch 2a-3: discretes and passives in frozen blocks (Gate 2a v0.8m-r3 +
+# CR-3).  Two-pin parts use the TWO_PIN templates (lib_check CONVENTION:
+# stock Device pin numbers/names/types, so pad 1 = K for diodes); 3-lead
+# diode packages use the darray template (one glyph per diode, the common
+# terminal on the right, hidden no_connect pins for unused leads so every
+# pad maps to a pin).  Pin numbers: the datasheet's pinout / top-view figure
+# named in the provenance pin_table of each critical part.
+# LCSC = the named maker's row in hardware/bom/evidence/jlc-2026-12-15a.json
+# (2026-12-14 21:26 PT); JLC_Class from its componentLibraryType.
+# Ratings: values printed in the datasheet's page-1 summary or absolute-
+# maximum table (cited); MPN-decoded values say so.
+# Hand_Class: H1 leaded / chip >= 0603 (iron); H3 leadless (hot air/reflow).
+# Deferred from 2a-3 (planning comment on #10): ERJ-P08J103V (Panasonic gives
+# no land pattern in the datasheet), TS820-600B-TR (DS2118 does not number
+# the DPAK leads), R_CB, the 33 ohm arrays, the backlight Schottky,
+# R117/R118, L1/L2, and every #8 H-VA-FAULT / #9 store part.
+- name: MBRS2H100T3G
+  template: d_schottky
+  ref: D
+  value: MBRS2H100
+  footprint: thermostat:onsemi_SMB_403A
+  description: 100 V 2 A Schottky rectifier, SMB (pad 1 = cathode band)
+  fields: &f
+    Manufacturer: onsemi
+    MPN: MBRS2H100T3G
+    Datasheet: https://www.onsemi.com/download/data-sheet/pdf/mbrs2h100-d.pdf
+    DS_Rev: "MBRS2H100/D Rev 16 (Aug 2025), accessed 2026-12-14 PT"
+    LCSC: C83299
+    JLC_Class: extended
+    Height_mm: "2.47"
+    Side: top
+    Mount: SMT
+    Ratings: "VRRM 100 V; IO 2.0 A (maximum ratings table)"
+    Alternates: none
+    Hand_Class: H1
+    State: library-2a
+- name: SMBJ45CA
+  template: d_tvs_bi
+  ref: D
+  value: SMBJ45CA
+  footprint: thermostat:onsemi_SMB_403A
+  description: 45 V bidirectional TVS, 600 W, SMB (Bourns; BOM D5)
+  fields:
+    <<: *f
+    Manufacturer: Bourns
+    MPN: SMBJ45CA
+    Datasheet: https://datasheet.lcsc.com/datasheet/pdf/b254ca0d6b937f67538b5270eb35d07d.pdf?productCode=C3720612
+    DS_Rev: "Bourns SMBJ series REV 09/20, accessed 2026-12-14 PT (via LCSC)"
+    LCSC: C3720612
+    Height_mm: "2.47"
+    Ratings: "VRWM 45 V; 600 W peak pulse (series, p1); bidirectional (CA)"
+- name: SMBJ48CA
+  template: d_tvs_bi
+  ref: D
+  value: SMBJ48CA
+  footprint: thermostat:onsemi_SMB_403A
+  description: 48 V bidirectional TVS, 600 W, SMB (Littelfuse; BOM D6)
+  fields:
+    <<: *f
+    Manufacturer: Littelfuse
+    MPN: SMBJ48CA
+    Datasheet: https://datasheet.lcsc.com/datasheet/pdf/4ab84a227fae39f9eac85241b8264ead.pdf?productCode=C151264
+    DS_Rev: "Littelfuse SMBJ series JC.07/04/25 v4, accessed 2026-12-14 PT (via LCSC)"
+    LCSC: C151264
+    Height_mm: "2.47"
+    Ratings: "VRWM 48 V; 600 W peak pulse 10/1000 us (series, p1); bidirectional (CA)"
+- name: SMAJ48CA
+  template: d_tvs_bi
+  ref: D
+  value: SMAJ48CA
+  footprint: thermostat:Littelfuse_SMA
+  description: 48 V bidirectional TVS, 400 W, SMA (Littelfuse; BOM D7-D9)
+  fields:
+    <<: *f
+    Manufacturer: Littelfuse
+    MPN: SMAJ48CA
+    Datasheet: https://datasheet.lcsc.com/datasheet/pdf/bf298e2c0542e0172af23908598fa548.pdf?productCode=C151245
+    DS_Rev: "Littelfuse SMAJ series rev 11/20/15, accessed 2026-12-14 PT (via LCSC)"
+    LCSC: C151245
+    Height_mm: "2.29"
+    Ratings: "VRWM 48 V; 400 W peak pulse (series, p1); bidirectional (CA)"
+- name: PESD5V0S1BL
+  template: d_tvs_bi
+  ref: D
+  value: PESD5V0S1BL
+  footprint: thermostat:Nexperia_SOD882
+  description: 5 V bidirectional ESD diode, SOD882 (DFN1006-2) (BOM D18-D19; the BOM's SOD-323 is wrong for this MPN)
+  fields:
+    <<: *f
+    Manufacturer: Nexperia
+    MPN: "PESD5V0S1BL,315"
+    Datasheet: https://datasheet.lcsc.com/datasheet/pdf/6ed961455ecd1d39daf0ef391bc43af1.pdf?productCode=C84374
+    DS_Rev: "Nexperia PESD5V0S1BL product data sheet 29 Apr 2024, accessed 2026-12-14 PT (via LCSC)"
+    LCSC: C84374
+    Height_mm: "0.50"
+    Ratings: "VRWM 5 V; PPPM 130 W; IEC 61000-4-2 level 4; Cd 35 pF typ (p1)"
+    Hand_Class: H3
+- name: BAT54C
+  template: darray
+  kind: schottky
+  common_is: K
+  common: [3, K]
+  arms: [[1, A1], [2, A2]]
+  ref: D
+  value: BAT54C
+  footprint: thermostat:Nexperia_SOT23
+  description: dual Schottky, common cathode, SOT23 (BOM D20-D21)
+  fields:
+    <<: *f
+    Manufacturer: Nexperia
+    MPN: "BAT54C,215"
+    Datasheet: https://datasheet.lcsc.com/datasheet/pdf/753e903e66757b8dda706efd5e61ce1e.pdf?productCode=C37704
+    DS_Rev: "Nexperia BAT54 series product data sheet 1 July 2022, accessed 2026-12-14 PT (via LCSC)"
+    LCSC: C37704
+    Height_mm: "1.10"
+    Ratings: "VR 30 V; VF <= 800 mV at 100 mA (p1)"
+- name: AZ23C12
+  template: darray
+  kind: zener
+  common_is: A
+  common: [3, A]
+  arms: [[1, K1], [2, K2]]
+  ref: D
+  value: AZ23C12
+  footprint: thermostat:Diodes_SOT23
+  description: dual 12 V zener, common anode, SOT23 (BOM D10-D13)
+  fields:
+    <<: *f
+    Manufacturer: Diodes Incorporated
+    MPN: AZ23C12-7-F
+    Datasheet: https://datasheet.lcsc.com/datasheet/pdf/fc448c0d94079d5c1e31cc9e7a2e59c1.pdf?productCode=C151460
+    DS_Rev: "Diodes DS18003 Rev 17-2 (Oct 2021), accessed 2026-12-14 PT (via LCSC)"
+    LCSC: C151460
+    Height_mm: "1.15"
+    Ratings: "VZ 12 V nom (C: 5 %); 300 mW; common anode (p1)"
+- name: BAS21
+  template: darray
+  kind: d
+  common_is: K
+  common: [3, K]
+  arms: [[1, A]]
+  nc: [[2, NC]]
+  ref: D
+  value: BAS21
+  footprint: thermostat:Diodes_SOT23
+  description: 250 V switching diode, SOT23, pin 2 not connected (BOM D14-D17)
+  fields:
+    <<: *f
+    Manufacturer: Diodes Incorporated
+    MPN: BAS21-7-F
+    Datasheet: https://datasheet.lcsc.com/datasheet/pdf/6658b1bf0680bdc690433bee93fce5be.pdf?productCode=C459832
+    DS_Rev: "Diodes DS12004 Rev 24-2 (Nov 2024), accessed 2026-12-14 PT (via LCSC)"
+    LCSC: C459832
+    Height_mm: "1.15"
+    Ratings: "VRRM 250 V; IFM 400 mA; PD 250 mW (maximum ratings table)"
+- name: DMG2305UX
+  template: fet_p
+  ref: Q
+  value: DMG2305UX
+  footprint: thermostat:Diodes_SOT23
+  description: -20 V P-channel MOSFET, SOT23 (BOM Q1, Q_CELL)
+  fields:
+    <<: *f
+    Manufacturer: Diodes Incorporated
+    MPN: DMG2305UX-7
+    Datasheet: https://datasheet.lcsc.com/datasheet/pdf/47e4eca1ed8982a4ce6cf0c3e9eb9c9f.pdf?productCode=C150470
+    DS_Rev: "Diodes DS36196 Rev 8-2 (Jul 2021), accessed 2026-12-14 PT (via LCSC)"
+    LCSC: C150470
+    Height_mm: "1.15"
+    Ratings: "BVDSS -20 V; RDS(on) 52 mOhm max at VGS -4.5 V; ID -5.0 A (p1)"
+  pins:
+    - [1, G, passive, G]
+    - [2, S, passive, S]
+    - [3, D, passive, D]
+- name: MCA1206MD5004BP500
+  template: r
+  ref: R
+  value: 5M 0.1%
+  footprint: thermostat:Vishay_MCA1206
+  description: 5 Mohm 0.1 % 25 ppm/K thin-film resistor, 1206 (BOM R1-R30, TS strings)
+  fields:
+    <<: *f
+    Manufacturer: Vishay
+    MPN: MCA1206MD5004BP500
+    Datasheet: https://datasheet.lcsc.com/datasheet/pdf/cc6fbf059cdc0b525b9f00a567965626.pdf?productCode=C3983762
+    DS_Rev: "Vishay 28952 rev 02-Dec-2022, accessed 2026-12-14 PT (via LCSC)"
+    LCSC: C3983762
+    Height_mm: "0.65"
+    Ratings: "5.00 Mohm, B 0.1 %, D 25 ppm/K (MPN code); MCA 1206 AT P70 up to 0.52 W (p1)"
+- name: TNPW12061M00BEEA
+  template: r
+  ref: R
+  value: 1M 0.1%
+  footprint: thermostat:Vishay_TNPW1206
+  description: 1.00 Mohm 0.1 % 25 ppm/K thin-film resistor, 1206 (BOM R31-R36, TS taps)
+  fields:
+    <<: *f
+    Manufacturer: Vishay
+    MPN: TNPW12061M00BEEA
+    Datasheet: https://datasheet.lcsc.com/datasheet/pdf/b19aead5bee956848397b2fed1f2b97a.pdf?productCode=C511360
+    DS_Rev: "Vishay 28758 TNPW e3 rev 23-Sep-2021, accessed 2026-12-14 PT (via LCSC)"
+    LCSC: C511360
+    Height_mm: "0.65"
+    Ratings: "1.00 Mohm, B 0.1 %, E 25 ppm/K (MPN code); TNPW1206 e3 rated 0.25 W"
+- name: CRCW12064M70FKEA
+  template: r
+  ref: R
+  value: 4M7 1%
+  footprint: thermostat:Vishay_CRCW1206
+  description: 4.7 Mohm 1 % thick-film resistor, 1206 (BOM R37-R46, R_probe/R_pd)
+  fields:
+    <<: *f
+    Manufacturer: Vishay
+    MPN: CRCW12064M70FKEA
+    Datasheet: https://www.vishay.com/docs/20035/dcrcwe3.pdf
+    DS_Rev: "Vishay 20035 D/CRCW e3 rev 14-Apr-2026, accessed 2026-12-14 PT"
+    LCSC: C2080736
+    Height_mm: "0.60"
+    Ratings: "4.70 Mohm, F 1 %, K 100 ppm/K (MPN code); 1206 thick film"
+- name: GRM1885C1H101GA01D
+  template: c
+  ref: C
+  value: 100p C0G
+  footprint: thermostat:Murata_GRM18
+  description: 100 pF 2 % C0G 50 V MLCC, 0603 (BOM C1-C6, TS tap caps)
+  fields:
+    <<: *f
+    Manufacturer: Murata
+    MPN: GRM1885C1H101GA01D
+    Datasheet: https://search.murata.co.jp/Ceramy/image/img/A01X/G101/ENG/GRM1885C1H101GA01-01A.pdf
+    DS_Rev: "Murata reference sheet GRM1885C1H101GA01-01A (specs as of Jun 17 2026), accessed 2026-12-14 PT"
+    LCSC: C882529
+    Height_mm: "0.90"
+    Ratings: "100 pF +/-2 %; C0G (5C); DC 50 V; -55 to 125 C (p2)"

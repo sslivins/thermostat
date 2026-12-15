@@ -234,6 +234,28 @@
     - [4, CT, passive, L]
     - [2, GND, power_in, L]
     - [1, "~{RESET}", open_collector, R]
+# 2a-3 (lead ruling on #10): the WSON-6 DRV variant is a separate CANDIDATE
+# part with its own symbol and footprint, not a drop-in for the DBVR (pin
+# numbers differ: SBVS050N table 5-1).  Which variant the U115 sheet uses is
+# decided at sheet-drawing time.
+- name: TPS3808G01DRVR
+  template: ic
+  ref: U
+  value: TPS3808G01
+  footprint: thermostat:TI_DRV0006A
+  description: adjustable voltage supervisor, open-drain, WSON-6 2 x 2 (candidate for the DBVR; not a drop-in)
+  fields: {<<: *f, MPN: TPS3808G01DRVR, Datasheet: "https://www.ti.com/lit/ds/symlink/tps3808.pdf",
+           DS_Rev: "SBVS050N, accessed 2026-12-14 PT", LCSC: C477447, Height_mm: "0.8", Hand_Class: H3,
+           Ratings: "adjustable SENSE down to 0.4 V; 0.5 % typ threshold; open-drain",
+           State: library-2a-candidate}
+  pins:
+    - [1, VDD, power_in, L]
+    - [2, SENSE, input, L]
+    - [4, "~{MR}", input, L]
+    - [3, CT, passive, L]
+    - [5, GND, power_in, L]
+    - [7, EP, passive, L]
+    - [6, "~{RESET}", open_collector, R]
 - name: TLV75518PDBVR
   template: ic
   ref: U
