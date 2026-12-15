@@ -1,4 +1,4 @@
-# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.20)
+# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.21)
 
 > **v1.3 (CR-3, issue #8): radar replaces the PIR.** The PIR is removed
 > entirely. Screen wake now comes from the A121 radar's **WAKE** output:
@@ -1429,6 +1429,49 @@ with heating off. At Sun Peaks in winter that is a freeze risk.
 - In either case P-IR / P-OC3 must include an outage-return sequence
   with a sag inside 68 s and require no latch.
 - The lead rules; this is not a UX authority call.
+
+#### 6.7.4 H-VA-FAULT rev 11e in full: line-only cap and condition 3 (v1.21)
+
+Source: #8 7747026368 (rev 11e, hw/cr3-radar @ d744b75, "UX answers"),
+lead rulings #8 7739719581 and 7747049033. Text only; calculated.
+
+**1. Line-only cap 236 cd/m² (233 with P_ADD): ACCEPTED with conditions.**
+- **233 is the design value.** It is about 3 × the 77 cd/m² need at
+  2000 lux, and about 9 % below 257, which isn't visible between sessions.
+  It replaces the 245 pre-acceptance.
+- **P-OC10 photometer:** ≥ 225 cd/m² rest awake through the cover on
+  a minimum panel. Anything below 225 comes back to UX.
+- **The store session cap is separate: 275 cd/m²** (boost and store
+  budget, doesn't share P_CAP). That is within my §6.6 ruling. #9
+  round 10a had 255; whichever value #9 finalises in 250–275 is
+  accepted, and the lead states which one is operative.
+- **Line/store step.** The step is now about 15 % (275 → 233). It is
+  allowed only behind the ≥ 1 s ramp. If the supply flips back and
+  forth, the level changes at most once per 10 s, so it never pumps.
+- The silent rules stay, as does P-OC10's no-dip > 5 % criterion.
+
+**2. Condition 3 data (a)–(d): accepted, with the order corrected.**
+The unit cold-boots on the cell after ≤ 2.26 s dark, outputs open and
+stay open (the lead's agreed fail-safe), and the HA report is best
+effort. My §6.7.3 rule "HA report first, raised at once" assumed a
+running MCU, so it becomes:
+1. **Boot order on the cell:** detect the BPF condition, then write the
+   cause to non-volatile memory (milliseconds; guaranteed inside 3.1 s),
+   then Wi-Fi and a retained `supply_path` publish if they fit. The
+   screen is not lit unless touched; no self-wake.
+2. **A touch during the cell phase** shows `Power fault · Thermostat
+   shutting down · Heating and cooling are off`, never `Starting up` or
+   the normal home screen.
+3. **After the power cycle,** the stored cause gives `Restarted after a
+   power fault` once on the device and a `supply_path` history entry
+   plus the repair text (§6.7.3) in HA. If the bypass really failed, it
+   latches again and the same text recurs ("have it serviced").
+4. **What's missing:** the only guaranteed signal is HA seeing the
+   thermostat go *unavailable*. Because heat stays off until someone
+   acts, an HA notification on `unavailable for > 5 min` (`Thermostat
+   offline · heating may be off`) is the real safety net, not the
+   repair. That is HA configuration with no owner yet. It is a question
+   for the lead and Stefan, not a blocker for the plan.
 
 ---
 
