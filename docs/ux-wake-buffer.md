@@ -1,4 +1,4 @@
-# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.14)
+# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.15)
 
 > **v1.3 (CR-3, issue #8): radar replaces the PIR.** The PIR is removed
 > entirely. Screen wake now comes from the A121 radar's **WAKE** output:
@@ -1105,6 +1105,34 @@ return: accepted.** The first light after a return becomes about
 3. **The sleep timer doesn't run during the dark,** so a short dip
    doesn't eat the user's session.
 4. The DU8 100 ms low-line path is unchanged, as the plan says.
+
+#### 6.5.1 H-VA-FAULT plan rev 10b: re-check (v1.15)
+
+Source: `docs/cr3-va-fault-plan.md` rev 10b on hw/cr3-radar @ 749ab35
+(§0, §2.1, §2.3 E7, §2.7, §2.11 R-E1 … R-E9, §4 FW-BL-HOLD /
+FW-OC-REPORT, §6, §8 P-OC8, P-OC11, P-OC12, P-OC13); #8 7721090236.
+Text only; calculated.
+
+**UX decision: APPROVED**, with one apply-time nit.
+- **Item 1 met.** The retry-timer fault threshold is 70 s in §2.1, E7,
+  FW-OC-REPORT, P-OC8 and P-OC12. P-OC8 and P-OC12 assert no report on a
+  healthy retry ≤ 64 s.
+- **Item 4 met.** Rules a–e are in §2.7 as written, and in FW-BL-HOLD,
+  FW-OC-REPORT and P-OC11. P-OC11 checks that an episode survives a new
+  wake session.
+- **Item 5 met.** A hardware RUN_Q delay of 398–504 ms gives first light
+  ≤ 1.92 s after an AC return. That is under the 2.0 s bound and the
+  0.6 s delay flag. The session rules and the paused sleep timer are in
+  FW-BL-HOLD and tested in P-OC11 and P-OC13.
+- **R-E6b (one delay resistor open → about 2.4 s): accepted.** It's a
+  single component fault, the cost is about 0.4 s of extra dark after a
+  power dip, and it is reported.
+
+**Apply-time nit.** R-E6 (U143 stuck low, C101 short, both resistors
+open) leaves the display dark permanently. The "AC-return delay fault"
+must surface in HA as `display_fault` with its own cause (e.g.
+`display_supply`), and the existing "dark > 10 min" repair must fire for
+it, not only a diagnostic.
 
 ---
 
