@@ -36,7 +36,7 @@ Resolved since the last list (no action needed):
 - **Sensirion SHT45**: https://sensirion.com/media/documents/33FD6951/6555C40E/Sensirion_Datasheet_SHT4x.pdf
   now returns the PDF (200; Version 6.4, November 2023; 24 pages; two
   downloads identical, sha256 c615676c5b1ddc7b1e389eb7c93345f20e4a88dadc36ebe2eb93074559cbc614;
-  land pattern in section 5.3). To be drawn in the next head.
+  land pattern in Figure 17, p16). Drawn.
 - **SUM90P10-19L-E3** (Vishay Rev. F, S25-0551) and **PCSR2512BR020M6**
   (RESI C16009 V8, Chinese-language) are drawn. An English edition of the
   RESI sheet would still help the reviewer.

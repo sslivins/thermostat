@@ -214,6 +214,14 @@ symbols:
                 [6, G, passive], [7, S1, passive], [8, S2, passive], [9, DET_B, passive]]
   # batch 2b/C (hw-electronics 2026-12-15 PT; pins from the figure named)
   MF-MSMF035/60X-2: *disc
+  SHT45-AD1B-R2:
+    source: "symgen, pins from the Sensirion SHT4x datasheet v6.4 section 5.4 pin assignment table and Figure 18 (p16, transparent top view)"
+    licence: project
+    checked_by: "hw-electronics 2026-12-15 PT; PADMAP vs Sensirion_SHT4x_DFN4"
+    critical: true
+    erc_notes: "SCL is a unidirectional input (5.4 table); the die pad is not connected to any pin and is not soldered (5.3), so it has no pad"
+    # v6.4 p16 table: 1 SDA, 2 SCL, 3 VDD, 4 VSS
+    pin_table: [[1, SDA, bidirectional], [2, SCL, input], [3, VDD, power_in], [4, VSS, power_in]]
   STM32L431CBU6:
     source: "symgen, pins from ST DS11453 Rev 3 Figure 13 UFQFPN48 pinout (p58, top view)"
     licence: project
@@ -1352,8 +1360,8 @@ footprints:
     checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-15 PT from the rendered page"
     generator: fpgen
     descr: "Vishay D2PAK (TO-263) 3-lead, 4.83 mm max height"
-    envelope: [15.88, 10.42]
-    envelope_note: "L 15.875 max (lead tip to tab end) x E 10.414 max (p6 TO-263 outline 71198 Rev L, thick lead); centred on the land (AN826 gives no package-to-land offset)"
+    envelope: [15.88, 10.55]
+    envelope_note: "combined body envelope of both factory packages in TO-263 outline 71198 Rev L (S24-1080, 28-Oct-2024) of the hashed 73474 Rev F (1cf360b review 4): overall length max(facility T L 15.875 (p6), facility N H 15.6 (p7)) = 15.875 x width max(T E 10.414, N E 10.55) = 10.55; height max(T A 4.826, N A 4.56) = 4.826; centred on the land (AN826 gives no package-to-land offset)"
     land_pattern:
       drawing: "AN826 recommended minimum pads for D2PAK: 3-Lead"
       rev: "73397 (11-Apr-05)"
@@ -1369,7 +1377,8 @@ footprints:
         0.135 (3.429) high, 16.129 overall; lead pads 0.200 (5.080) apart
         edge to edge (= centre pitch) and 0.050 (printed 1.257) wide.  The
         bracketed 1.257 is used, as for the other figures (0.050 in is
-        1.270; the drawing scales to 1.25).  Lead pair centred on the tab
+        1.270; the drawing scales to 1.25; the 0.013 mm difference is recorded,
+        not resolved: the narrower printed mm figure is drawn).  Lead pair centred on the tab
         (as drawn; not dimensioned).  Origin at the overall centre: tab
         centre -3.556, lead centres +6.350 from it.  Orientation as
         Vishay_DPAK_AN826: tab left; with the tab up the leads read 1 G
@@ -1411,3 +1420,44 @@ footprints:
         - {num: 2, at: [-2.95, 1.25], size: [1.4, 1.2]}
         - {num: 3, at: [2.95, -1.25], size: [1.4, 1.2]}
         - {num: 4, at: [2.825, 0.85], size: [1.65, 2.0]}
+    holds:
+      - {id: PCSR-ALIGN, what: "ASSUMPTION: the I/V pad alignment within each end (shared outer edge, point-symmetric ends) is read from the p3 drawing, not dimensioned (1cf360b review 5, lead ruling #10 7749625624)", owner: hw-electronics, until: "first article", verify_at: "first article: (1) inspect pad-to-contact overlap at each of the four terminations (X-ray or top-down optical; each I and V contact fully on its pad, no I-V bridge across the 0.5 f gap); (2) solder seating: wetted fillet at every termination, part flat (no tilt or tombstone); (3) Kelvin 4-wire resistance at the V pads equals 20 mOhm within the 0.1 % (B) tolerance plus meter uncertainty, with current through the I pads"}
+  Sensirion_SHT4x_DFN4:
+    source: "fpgen from the Sensirion SHT4x recommended land pattern (Figure 17) (SHT45-AD1B-R2)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-15 PT from the rendered page (200 dpi)"
+    generator: fpgen
+    descr: "Sensirion SHT4x DFN-4 1.5 x 1.5 mm (blank package), 0.59 mm max height"
+    envelope: [1.60, 1.60]
+    envelope_note: "1.5 +/-0.1 x 1.5 +/-0.1, height 0.54 +/-0.05 (Figure 15, blank package; SHT45-AD1B is option B, Table 11)"
+    land_pattern:
+      drawing: "SHT4x Figure 17 recommended land pattern"
+      rev: "Version 6.4 (November 2023)"
+      document: sht4x
+      page: 16
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default"
+      paste: land
+      notes: >-
+        Figure 17 (p16): pads 0.5 (x) x 0.3 (y); centres 1.4 apart in x
+        and 0.8 in y; each pad extends (0.2) beyond the dashed package
+        outline (1.5 wide), so its inner edge (0.45 from the centre)
+        meets the package contact (0.3 x 0.4, Figure 15).  Pin 1 top
+        left, 2 bottom left, 3 bottom right, 4 top right (Figure 18,
+        transparent top view; KiCad y down).  The central die pad is not
+        soldered (5.3: Sensirion recommends against it; the heater can
+        raise the sensor temperature) and "there shall be no copper under
+        the sensor other than at the pin pads": no die-pad land, and an
+        F.Cu keep-out over the package body (max 1.6 x 1.6) with the
+        pads allowed.
+      pads:
+        - {num: 1, at: [-0.7, -0.4], size: [0.5, 0.3]}
+        - {num: 2, at: [-0.7, 0.4], size: [0.5, 0.3]}
+        - {num: 3, at: [0.7, 0.4], size: [0.5, 0.3]}
+        - {num: 4, at: [0.7, -0.4], size: [0.5, 0.3]}
+      keepouts:
+        - name: "SHT4x no copper under the sensor (5.3)"
+          layers: ["F.Cu"]
+          rules: {tracks: not_allowed, vias: not_allowed, pads: allowed, copperpour: not_allowed, footprints: allowed}
+          polygon: [[-0.8, -0.8], [0.8, -0.8], [0.8, 0.8], [-0.8, 0.8]]

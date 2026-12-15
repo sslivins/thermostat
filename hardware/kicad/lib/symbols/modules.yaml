@@ -300,3 +300,28 @@
     - [26, "PB13", bidirectional, R]
     - [27, "PB14", bidirectional, R]
     - [28, "PB15", bidirectional, R]
+- name: SHT45-AD1B-R2
+  template: ic
+  ref: U
+  value: SHT45
+  footprint: thermostat:Sensirion_SHT4x_DFN4
+  description: humidity and temperature sensor, +/-1.0 %RH +/-0.1 C, I2C 0x44, DFN-4 1.5 x 1.5 mm (die pad not soldered)
+  fields:
+    Manufacturer: Sensirion
+    MPN: SHT45-AD1B-R2
+    Datasheet: https://sensirion.com/media/documents/33FD6951/6555C40E/Sensirion_Datasheet_SHT4x.pdf
+    DS_Rev: "Sensirion SHT4x datasheet Version 6.4 (November 2023), accessed 2026-12-15 PT"
+    LCSC: C5221601
+    JLC_Class: extended
+    Height_mm: "0.59"
+    Side: top
+    Mount: SMT
+    Ratings: "VDD 1.08-3.6 V (Table 5); I2C address 0x44 (A, Table 11); blank package B, no membrane (Table 11/12); MSL 1 (5.1)"
+    Alternates: none
+    Hand_Class: H3
+    State: library-2b
+  pins:
+    - [3, VDD, power_in, L]
+    - [4, VSS, power_in, L]
+    - [1, SDA, bidirectional, R]
+    - [2, SCL, input, R]

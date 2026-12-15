@@ -427,8 +427,14 @@ MMBZ5242BLT1G, DMP10H400SE-13 and SQD40P10-40L_GE3.
 Batch 2b/C2 adds REF3425IDBVR (TI DBV0006A; datasheet by text hash, see
 datasheets.yaml `bytes_vary`), SUM90P10-19L-E3 (Vishay_D2PAK_AN826, from
 AN826 on datasheet p8) and PCSR2512BR020M6 (RESI_PCSR2512, Kelvin 4-pad,
-from the RESI C16009 V8 land on p3). The crystal has an admitted alternate,
-Yajingxin TXM24M0004252BBCEO00T (C284163), on the same land (sourcing.yaml).
+from the RESI C16009 V8 land on p3). SUM90P10's envelope is the combined
+T/N factory-package maximum; PCSR2512 carries hold PCSR-ALIGN (first-article
+overlap, seating and Kelvin 4-wire check). The crystal is single source:
+the Yajingxin TXM24M0004252BBCEO00T was not admitted (+/-45 ppm year one vs
+the ECS +/-35, and no A121 reference-clock limit is published), so the ECS
+part carries `sourcing_risk` in sourcing.yaml (catalog flag, CATALOG_RISK if
+the MPN is unknown). SHT45-AD1B-R2 (Sensirion_SHT4x_DFN4, SHT4x v6.4
+Figure 17) has no die-pad land and an F.Cu keep-out under the body (5.3).
 
 Supply (lib_catalog CATALOG_SUPPLY): a symbol may carry `Supply`. The default
 is `JLC` (bought and placed by JLC). `consigned` means the part is bought
@@ -437,9 +443,27 @@ source and the ruling, and the catalog flags it `consigned`. A `Supply_Note`
 on a JLC part, or any other value, is a finding. SQD40P10-40L_GE3 is
 consigned (Vishay via Digi-Key or Mouser; lead ruling on #10).
 
+Consignment policy (lib_check CONSIGN_POLICY): the governed list in
+`lib/critical.yaml` `consigned:` is protected like holds. Each entry has
+`status` (active | removed), `maker`, `distributor`, `ruling` and `changes`,
+all real strings. Entries are never deleted; CI compares them with the merge
+base (plus the first branch commit carrying each entry). Any change needs a
+`changes:` record citing an #10 comment by an author in
+`lib/hold_authorisers.yaml` that contains `POLICY-CHANGE: <MPN>
+<field>=<value>` for each changed field; CI verifies it through the GitHub
+API and fails if the API cannot be reached.
+
+Datasheet text hashes (`bytes_vary` docs): PR CI (`kicad.yml` datasheets job)
+verifies against an Actions cache filled only by a download whose text hash
+and page count matched; a cache miss with no reachable download is a warning,
+not a pass. `datasheets-live.yml` re-downloads every week and opens or
+comments on the issue "datasheets-live: maker datasheet text changed" on a
+mismatch. `tools/ds_schema.py` is the one strict schema both tools use
+(booleans must be YAML booleans, hashes quoted hex).
+
 Still deferred, with the reason: the parts listed in
 `datasheets/inbox/README.md` (maker document not retrievable or ambiguous:
 Molex FFCs, WAGO 2601, AC05, BT1, HSH1840, F1 clips, AON5820, VEML7700,
-SKRTLAE010) and SHT45 (datasheet now in hand, next head). C_BULK and
+SKRTLAE010). C_BULK and
 LMR38020 are on hold (#8); #9 store parts
 other than AON5820 stay out.
