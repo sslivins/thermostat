@@ -185,14 +185,14 @@ the thermostat makes calls; the equipment keeps its own safety controls.
   (Stefan, 2026-12-15).
 - **Sun Peaks:** the 5 zone thermostats are wired R, C, W1, Y1 to a **Caleffi ZSR106** (Z-one ZSR series,
   6-zone pump switching relay) (Stefan, 2026-12-15, from the Caleffi product sheet):
-  - Supply 120 VAC 50/60 Hz; **built-in 20 VA, 24 VAC transformer** (6-zone model; 3- and 4-zone models
-    have 12 VA), shared by every thermostat on it and the ZSR's own zone relays.
+  - Supply 120 VAC 50/60 Hz; **built-in 24 VAC transformer: 20 VA (6-zone) / 12 VA (3-4 zone) per the 2016 brochure,
+    but 40 VA for both per the 2023 manual, 2026 catalogue and product page (#12); the installed label decides**, shared by every thermostat on it and the ZSR's own zone relays.
   - **Automatic resettable fuse on the 24 V circuit:** an overload or a wiring fault trips heat for every
     zone at once, not just one.
   - Thermostat terminals R, W, C (also labelled T, T, COM); 2-, 3- and 4-wire thermostats.
   - Zone priority with a 1-hour time-out; expandable by a 3-wire link between controls.
   - Rated to 43 °C ambient, 90 % RH non-condensing.
-  - At 0.8 × nameplate the design limit is **16 VA** for the 5 thermostats plus the ZSR's own load.
+  - At 0.8 × nameplate the design limit is **16 VA** (20 VA label) or **32 VA** (40 VA label) for the 5 thermostats plus the ZSR's own load.
     The ZSR's relay-coil and logic draw is not published, so the per-thermostat share is still open.
 
 ## Open
