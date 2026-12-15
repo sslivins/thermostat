@@ -23,7 +23,7 @@ declare), ENDPOINT_MISMATCH, ENDPOINT_EXTRA, DRIVER_COUNT, OD_PULL_MISSING,
 OD_PUSH_PULL, PULL_MISMATCH, ANALOG_DRIVER, POWER_DECL (expected sources vs
 the owner's inventory in the placeholder's Sources field), POWER_OBSERVED,
 POWER_TRANSITION, FLAG_SET (exactly one flag per manifest net, none
-unplaced, no-connect set), CHAIN_ORDER, VIEW_DIVERGENCE, MANIFEST,
+unplaced, no-connect set), CHAIN_ORDER, VIEW_DIVERGENCE, MANIFEST, SOURCE_ATTR, SOURCE_ENDPOINT,
 CLI_FAIL.  Exit 1 if any finding.
 
 Owner/revision evidence: every stub-owned expected source carries owner
@@ -32,6 +32,18 @@ placeholder carries Owner, Stub_Rev and Sources fields; a drawn owner
 sheet carries title-block comments Owner, Owner_Rev and Sources, and every
 observed stub-owned source must sit on that sheet.  A revision bump is
 therefore one commit touching the manifest, the sheet and the sources.
+
+Source identity: a stub's inventory (``sources: {net: [REF | REF:PIN]}``)
+binds each (net, REF) to exactly one expected_sources row, and that row
+must carry the full attribution stub/owner/rev of that stub (SOURCE_ATTR:
+a row naming an inventory REF with the stub, owner or rev stripped, or a
+REF claimed by two stubs).  Once the stub is drawn every inventory entry
+names its pin (REF:PIN), and an observed row's endpoint must be exactly
+that refdes and pin, on that net (SOURCE_ENDPOINT: a different component
+standing in, a different pin, or a bare REF in a drawn inventory).  Every
+observed row, stub-owned or stable, names its own refdes as endpoint (no
+aliasing).  Stable sources with no owner stay allowed: they appear in no
+stub inventory.
 """
 from __future__ import annotations
 
@@ -246,8 +258,10 @@ def validate_manifest(m, out: Findings):
             bad(f"stub {sid}: unknown state {st['state']!r} (placeholder | drawn)")
             ok = False
         if not isinstance(st["sources"], dict) or any(
-                not isinstance(v, list) for v in st["sources"].values()):
-            bad(f"stub {sid}: sources must map net -> [source ids]")
+                not isinstance(v, list) or not all(
+                    isinstance(x, str) and re.fullmatch(r"[A-Za-z_]\w*(:\w+)?", x) for x in v)
+                for v in st["sources"].values()):
+            bad(f"stub {sid}: sources must map net -> [REF or REF:PIN]")
             ok = False
     names = []
     for n in nets:
@@ -274,6 +288,9 @@ def validate_manifest(m, out: Findings):
             need = (["owner", "rev"] if s.get("stub") is not None else []) + \
                 (["endpoint"] if s["state"] == "observed" else ["stub"])
             miss = [k for k in need if not str(s.get(k) or "").strip()]
+            if ":" in str(s.get("id", "")) or not str(s.get("id") or "").strip():
+                bad(f"{n['name']}: expected source id {s.get('id')!r} must be a bare refdes")
+                ok = False
             if miss:
                 bad(f"{n['name']}: expected source {s.get('id')} lacks {miss}")
                 ok = False
@@ -288,6 +305,15 @@ def validate_manifest(m, out: Findings):
                 if net not in names:
                     bad(f"stub {sid}: sources name net {net} which the manifest does not list")
     return ok
+
+
+def inv_entries(st, net):
+    """Stub inventory for one net -> {ref: pin or None}."""
+    out = {}
+    for e in ((st.get("sources") or {}).get(net) or []):
+        ref, _, pin = str(e).partition(":")
+        out[ref.strip()] = pin.strip() or None
+    return out
 
 
 def parse_sources(s: str):
@@ -539,14 +565,49 @@ def check_power(n, name, nodes, pwr_out, stub_pwr, placeholders, stubs, comps, m
                     f"rev {st['stub_rev']!r}")
     # completeness against each stub's own source table
     ids = {s.get("id") for s in srcs}
+    owner_of = {}
     for sid, st in stubs.items():
-        for src in (st.get("sources", {}) or {}).get(name, []):
-            if src not in ids:
-                out.add("POWER_DECL", f"{name}: stub {sid} supplies {src} but expected_sources lacks it")
+        for ref in inv_entries(st, name):
+            if ref in owner_of:
+                out.add("SOURCE_ATTR", f"{name}: {ref} claimed by stubs {owner_of[ref]} and {sid}")
+            owner_of.setdefault(ref, sid)
+            if ref not in ids:
+                out.add("POWER_DECL", f"{name}: stub {sid} supplies {ref} but expected_sources lacks it")
     for s in srcs:
         sid = s.get("stub")
-        if sid and s.get("id") not in (stubs.get(sid, {}).get("sources", {}) or {}).get(name, []):
+        if sid and s.get("id") not in inv_entries(stubs.get(sid, {}), name):
             out.add("POWER_DECL", f"{name}: source {s.get('id')} not in stub {sid}'s source table")
+    # identity: an inventory REF binds its row to the full attribution of
+    # the owning stub; stripping stub/owner/rev does not make it "stable"
+    for s in srcs:
+        osid = owner_of.get(s.get("id"))
+        if osid is None:
+            continue
+        ost = stubs[osid]
+        # wrong (non-empty) owner/rev values are POWER_DECL/POWER_TRANSITION
+        # below; here: wrong or missing stub, or stripped owner/rev
+        if s.get("stub") != osid or not str(s.get("owner") or "").strip() or \
+                not str(s.get("rev") or "").strip():
+            out.add("SOURCE_ATTR", f"{name}: {s.get('id')} is in stub {osid}'s inventory but its row has "
+                    f"stub={s.get('stub')!r} owner={s.get('owner')!r} rev={s.get('rev')!r} "
+                    f"(need {osid!r}/{ost['owner']!r}/{ost['stub_rev']!r})")
+    # endpoint identity: refdes, pin and net of every observed row
+    onnet = {(x["ref"], x["pin"]) for x in nodes}
+    for s in observed:
+        r, p = ep(s["endpoint"])[:2]
+        if r != s.get("id"):
+            out.add("SOURCE_ENDPOINT", f"{name}: observed source {s.get('id')} names endpoint {r}:{p} "
+                    "(a different component; the endpoint refdes must be the source id)")
+        if (r, p) not in onnet:
+            out.add("SOURCE_ENDPOINT", f"{name}: observed endpoint {r}:{p} is not on net {name}")
+        osid = owner_of.get(s.get("id"))
+        if osid is not None and stubs[osid].get("state") == "drawn":
+            ipin = inv_entries(stubs[osid], name)[s.get("id")]
+            if ipin is None:
+                out.add("SOURCE_ENDPOINT", f"{name}: drawn stub {osid} inventory names {s.get('id')} "
+                        "without its pin (REF:PIN required once drawn)")
+            elif ipin != p:
+                out.add("SOURCE_ENDPOINT", f"{name}: observed {r}:{p} != owner-declared {s.get('id')}:{ipin}")
     if len({s.get("id") for s in srcs}) != len(srcs):
         out.add("POWER_DECL", f"{name}: duplicate expected_sources ids")
     fl = set((manifest.get("flags", {}) or {}).get("pwr_flag", []))

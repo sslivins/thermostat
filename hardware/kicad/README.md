@@ -70,10 +70,27 @@ every state, so the contract boundary gate can never be skipped. Once `main` is
 gated, `out/main/boundary.json` is a mandatory output. `ci.py --policy demo`
 exists only for the CI fixtures and is refused on this tree.
 
+Each product id is bound to its canonical identity: `main` is `main/` with root
+`thermostat-main.kicad_sch` and the reviewed manifest `main/ports.yaml`; `plate`
+is `plate/` with root `thermostat-plate.kicad_sch` and no manifest. Under every
+policy, `dir` must be a plain relative path inside the tree (no absolute path,
+no `..`, no symlink), file keys must be bare names, nothing may be a symlink,
+and no two projects may resolve to one directory or root schematic. A registry
+or identity failure stops the run at the `state` step: no gate executes against
+an aliased or redirected project.
+
 A drawn owner sheet (a stub replaced by its owner's circuit) carries title-block
 comments `Owner: #9`, `Owner_Rev: 9r7` and `Sources: V_BR:U94`. A revision bump
 is one commit that updates the sheet, the manifest stub and its source entries;
 `boundary_check` rejects a wrong owner, a stale revision or an inventory mismatch.
+
+Source identity: every `(net, REF)` in a stub's inventory binds exactly one
+`expected_sources` row carrying that stub, its owner and its revision; stripping
+them does not turn the row into a "stable" source (`SOURCE_ATTR`). Once drawn, the
+inventory names the pin (`Sources: V_BR:U94:3`, manifest `sources: {V_BR:
+[U94:3]}`), and the observed endpoint must be exactly that refdes and pin on that
+net (`SOURCE_ENDPOINT`); every observed row, owned or stable, names its own refdes
+as endpoint. Stable sources with no owner remain allowed.
 
 ## Native ERC/DRC overrides
 

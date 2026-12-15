@@ -1605,6 +1605,13 @@ reason counts as a fixture failure.
   `--eligible` and passes the failed steps, which the summary names. It
   also stays false while plan columns are unimplemented
   (`PENDING_SCHEMA`: per-case placement/supply, sheet, variant).
+- **Project and source identity (milestone-1 rework 3).** Product ids
+  are bound to canonical dir, root and (main) `ports.yaml`; aliases,
+  path escapes, symlinks and redirected manifests fail `PROJECT_STATE`
+  before any gate runs (C21–C22-3). Each owner-inventory `(net, REF)`
+  binds one fully attributed source row (`SOURCE_ATTR`: N46–N46-3), and
+  observed endpoints must match the owner-declared refdes, pin and net
+  (`SOURCE_ENDPOINT`: N47–N47-4).
 - **Fabrication-candidate prohibition.** `bom_build.py` sets
   `fab_candidate: false`, and the report header says **"NOT a
   fabrication candidate"**, while **any** row has

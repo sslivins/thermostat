@@ -113,7 +113,7 @@ def n7(d, p, w):
     vbr["expected_sources"] = [s for s in vbr["expected_sources"] if s["id"] != "U94"]
 
 
-@fixture("N7b-1", "POWER_TRANSITION", {"POWER_OBSERVED"})
+@fixture("N7b-1", "POWER_TRANSITION", {"POWER_OBSERVED", "SOURCE_ENDPOINT"})
 def n7b1(d, p, w):
     """source marked observed while its stub is still a placeholder"""
     vbr = next(n for n in p["nets"] if n["name"] == "V_BR")
@@ -313,8 +313,9 @@ def drawn_b(d, p, rev="9r7"):
     s, _ = part(d, "energy_store", "XB1")
     s["parts"] = [{"ref": "U94", "sym": "FX_REG", "value": "REG",
                    "pins": {1: "VSYS", 2: "GND", 3: "V_BR"}}]
-    s["comments"] = ["Owner: #9", f"Owner_Rev: {rev}", "Sources: V_BR:U94"]
-    p["stubs"]["B"].update(state="drawn", stub_rev=rev)
+    # once drawn, the owner inventory names the source pin (REF:PIN)
+    s["comments"] = ["Owner: #9", f"Owner_Rev: {rev}", "Sources: V_BR:U94:3"]
+    p["stubs"]["B"].update(state="drawn", stub_rev=rev, sources={"V_BR": ["U94:3"]})
     vbr = next(n for n in p["nets"] if n["name"] == "V_BR")
     vbr["endpoints"].append("U94:3 VOUT")
     vbr["declared"] = [x for x in vbr["declared"] if not x.startswith("XB1:")]
@@ -386,6 +387,60 @@ def n41(d, p, w):
 def n42(d, p, w):
     vbr = next(n for n in p["nets"] if n["name"] == "V_BR")
     del vbr["expected_sources"][0]["owner"]
+
+
+# ------------------------------------------- source identity (round 3)
+@fixture("N46", "SOURCE_ATTR", desc="drawn: U94 stays in the owner inventory but its source row has "
+         "stub/owner/rev stripped (posing as a stable source)")
+def n46(d, p, w):
+    _, vbr = drawn_b(d, p)
+    for k in ("stub", "owner", "rev"):
+        u94(vbr).pop(k, None)
+
+
+@fixture("N46-2", "SOURCE_ATTR", allowed=("POWER_DECL",),
+         desc="drawn: stripped U94 row and its visible endpoint moved to the root sheet")
+def n46_2(d, p, w):
+    s, vbr = drawn_b(d, p)
+    for k in ("stub", "owner", "rev"):
+        u94(vbr).pop(k, None)
+    reg = s["parts"].pop()
+    part(d, "root", "R1")[0]["parts"].append(reg)
+    s["parts"] = [{"ref": "C94", "sym": "C", "value": "100n", "pins": {1: "VSYS", 2: "GND"}}]
+
+
+@fixture("N46-3", "SOURCE_ATTR", desc="drawn: U94 row keeps owner/rev but drops its stub")
+def n46_3(d, p, w):
+    _, vbr = drawn_b(d, p)
+    u94(vbr).pop("stub")
+
+
+@fixture("N47", "SOURCE_ENDPOINT", allowed=("ENDPOINT_MISMATCH", "ENDPOINT_EXTRA"),
+         desc="drawn: a different component (U95) stands in for U94; the U94 row points at U95:3")
+def n47(d, p, w):
+    s, vbr = drawn_b(d, p)
+    s["parts"][0]["ref"] = "U95"
+    u94(vbr)["endpoint"] = "U95:3"
+
+
+@fixture("N47-2", "SOURCE_ENDPOINT", desc="drawn: owner inventory declares U94:1, observed endpoint is U94:3")
+def n47_2(d, p, w):
+    s, _ = drawn_b(d, p)
+    s["comments"][2] = "Sources: V_BR:U94:1"
+    p["stubs"]["B"]["sources"] = {"V_BR": ["U94:1"]}
+
+
+@fixture("N47-3", "SOURCE_ENDPOINT", desc="drawn: owner inventory names bare U94 (no pin) on sheet and manifest")
+def n47_3(d, p, w):
+    s, _ = drawn_b(d, p)
+    s["comments"][2] = "Sources: V_BR:U94"
+    p["stubs"]["B"]["sources"] = {"V_BR": ["U94"]}
+
+
+@fixture("N47-4", "SOURCE_ENDPOINT", allowed=("POWER_OBSERVED",), desc="stable VSYS source row U1 aliased to endpoint C1:1")
+def n47_4(d, p, w):
+    vs = next(n for n in p["nets"] if n["name"] == "VSYS")
+    vs["expected_sources"][0]["endpoint"] = "C1:1"
 
 @fixture("N21", "PORT_UNDECLARED")
 def n21(d, p, w):
