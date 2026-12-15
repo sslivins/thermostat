@@ -1,4 +1,4 @@
-# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.18)
+# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.19)
 
 > **v1.3 (CR-3, issue #8): radar replaces the PIR.** The PIR is removed
 > entirely. Screen wake now comes from the A121 radar's **WAKE** output:
@@ -1322,6 +1322,50 @@ the 250 floor, so no exemption is needed. Raising it would change the
 10a settles it at ≥ 250 under the §6.6 pre-acceptance. With a C-wire peak
 of 257 and a store cap of 250–275, the brightest setting is about the same
 at every site. I'll check the final value when it's sent.
+
+#### 6.7.2 H-VA-FAULT plan rev 11b + 11c: re-check (v1.19)
+
+Source: `docs/cr3-va-fault-plan.md` rev 11c on hw/cr3-radar @ f9add28
+(§0.2, §0.3, §2.0.2, §2.11, §4 FW-OC-REPORT / FW-PANEL-VERIFY, §6, §8
+P-OC3/P-OC4/P-OC10/P-IR); #8 7729396374 and 7734040553. Text only;
+calculated.
+
+**UX decision: APPROVED with conditions.** None of them blocks the plan.
+
+**Confirmed in the plan:**
+- Rail-restart first light is 2.78 s (bound ≤ 3.3 s). The first lit
+  frame is `Starting up` or the live state, and touches before first
+  light are discarded (§0.2, §6, P-IR photodiode).
+- Held-up first light is 1.94 s (bound ≤ 2.0 s, P-IR). The margin is
+  only 0.06 s, so P-IR measures it and any miss comes back to UX. A
+  widened bound is not pre-accepted.
+- P-OC10: no radio-burst-correlated dip > 5 % during a session;
+  257 cd/m² at rest awake on line only (P_CAP 1.28 W).
+- Rev 11 items 1a, 1b, 2a, 2b and 2c are all carried (FW-OC-REPORT,
+  FW-PANEL-VERIFY, FW-RADAR-S3, P-OC3 camera). 2c is now also
+  structural (U117).
+- §0.3: a minimum off of ≥ 0.36 s after a trip is invisible next to the
+  31–93 s retry. No UX change.
+
+**Conditions:**
+1. **Stale §2.11 first-light table.** It still shows the rev 11a sums
+   (1.79 / 3.21 s, U152 1.417 s, "FLAG to UX"). §0 says §2.0
+   supersedes it, but the derivation of 1.94 / 2.78 s should replace it
+   at the next edit so P-IR tests the right sum.
+2. **`supply_path` (commanded, not conducting, the BPF latch) text.**
+   §2.11 gives "power-cycle the thermostat at the breaker". Use the §6.1
+   power-cycle wording instead: power off ≥ 10 s, or the body off the
+   plate ≥ 10 s. At Sun Peaks, body off the plate is the instruction,
+   because one transformer feeds five units.
+3. **Don't claim "Heating and cooling still work" for the BPF latch
+   unless it's true.** BPF holds the buck off until AC removal, so the
+   unit runs on the store and then stops. That differs from a display
+   fault. Electronics must state what keeps running, for how long, and
+   what the HVAC outputs do when the store is flat. The text then says,
+   e.g., `Thermostat power fault · It will shut down soon · Turn its
+   power off for 10 s or lift it off the wall plate`. The HA repair is
+   urgent (raised at once, not after 10 min dark), while the store can
+   still report it.
 
 ---
 
