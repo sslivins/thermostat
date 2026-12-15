@@ -354,23 +354,83 @@ def c25(ki):
     p.write_text(yaml.safe_dump(st, sort_keys=False))
 
 
+def native_sub(ki, old, new):
+    """edit the native product symbol library (lib_catalog reads it, not the YAML)"""
+    p = ki / "lib" / "thermostat.kicad_sym"
+    t = p.read_text()
+    assert old in t, old
+    p.write_text(t.replace(old, new, 1))
+
+
+def snap_edit(ki, fn):
+    p = ki.parent / "bom" / "evidence" / "jlc-2026-12-14a.json"
+    d = json.loads(p.read_text())
+    fn(d)
+    p.write_text(json.dumps(d, indent=1))
+
+
 @case("C26", "CATALOG_MAKER", {"REGEN_DIFF", "CATALOG_DRIFT"}, tree="product")
 def c26(ki):
     """product: a TI logic part cites a second-source LCSC row (TECH PUBLIC C19829662 for 1G17)"""
-    p = ki / "lib" / "symbols" / "ti-small.yaml"
-    t = p.read_text()
-    assert "LCSC: C7836}" in t
-    p.write_text(t.replace("LCSC: C7836}", "LCSC: C19829662}", 1))
+    native_sub(ki, '(property "LCSC" "C7836"', '(property "LCSC" "C19829662"')
 
 
 @case("C27", "CATALOG_CLASS", {"REGEN_DIFF", "CATALOG_DRIFT"}, tree="product")
 def c27(ki):
     """product: JLC_Class claimed basic for an extended part"""
-    p = ki / "lib" / "symbols" / "ti-small.yaml"
-    t = p.read_text()
-    assert "    JLC_Class: extended\n" in t
-    p.write_text(t.replace("    JLC_Class: extended\n", "    JLC_Class: basic\n", 1))
+    native_sub(ki, '(property "JLC_Class" "extended"', '(property "JLC_Class" "basic"')
 
+
+@case("C28", "CATALOG_MAKER", {"REGEN_DIFF", "CATALOG_DRIFT"}, tree="product")
+def c28(ki):
+    """product: maker 'Texas Instrumentz' shares the 8-char prefix with the row's maker (prefix loophole)"""
+    native_sub(ki, '(property "Manufacturer" "Texas Instruments"', '(property "Manufacturer" "Texas Instrumentz"')
+
+
+@case("C29", "CATALOG_QUERY", {"CATALOG_DRIFT"}, tree="product")
+def c29(ki):
+    """product: the MPN key is absent from the snapshot (no query): cannot be 'not-listed'"""
+    snap_edit(ki, lambda d: d["parts"].pop("TPS22918DBVR"))
+
+
+@case("C29-2", "CATALOG_QUERY", {"CATALOG_DRIFT"}, tree="product")
+def c29_2(ki):
+    """product: the snapshot holds an {error} record for the MPN (failed query)"""
+    snap_edit(ki, lambda d: d["parts"].__setitem__("TPS22918DBVR", {"error": "HTTP 503"}))
+
+
+@case("C29-3", "CATALOG_SNAPSHOT", {"CATALOG_DRIFT"}, tree="product")
+def c29_3(ki):
+    """product: snapshot metadata invalid (fetched_utc removed) and a row with library 'unknown'"""
+    def f(d):
+        d.pop("fetched_utc")
+        d["parts"]["SN74LVC1G08DBVR"][0]["library"] = "unknown"
+    snap_edit(ki, f)
+
+
+@case("C30", "CATALOG_COVERAGE", {"REGEN_DIFF", "CATALOG_DRIFT", "FIELD_MISSING"}, tree="product")
+def c30(ki):
+    """product: an on-board native symbol without an MPN (catalog must cover every native symbol)"""
+    native_sub(ki, '(property "MPN" "SN74LVC1G08DBVR"', '(property "MPN" ""')
+
+
+@case("C30-2", "CATALOG_ALT", {"REGEN_DIFF", "CATALOG_DRIFT"}, tree="product")
+def c30_2(ki):
+    """product: Alternates names a candidate that is not admitted (would clear single_source)"""
+    native_sub(ki, '(property "Alternates" "none"', '(property "Alternates" "74LVC1G17W5-7"')
+
+
+def freeze_lib(ki):
+    edit_state(ki, lambda st: st["library"].update(status="frozen"))
+    (ki / "lib" / "FROZEN.md").write_text("Frozen for the fixture; hand-maintained from here.\n")
+    for y in (ki / "lib" / "symbols").glob("*.yaml"):
+        y.unlink()
+
+
+@case("C31", "LIB_HOLD", tree="product")
+def c31(ki):
+    """product library frozen (YAML deleted) with open EP paste/via holds: LIB_HOLD only, catalog still covers the native symbols"""
+    freeze_lib(ki)
 
 def run_case(c, td: pathlib.Path):
     ki, policy = build_tree(c["tree"], td)

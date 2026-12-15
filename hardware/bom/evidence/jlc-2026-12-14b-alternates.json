@@ -1,0 +1,180 @@
+{
+ "fetched_utc": "2026-12-15T03:52:22Z",
+ "parts": {
+  "74LVC1G17GV,125": [
+   {
+    "lcsc": "C6076",
+    "library": "expand",
+    "manufacturer": "Nexperia",
+    "p10": 0.1262,
+    "p100": 0.1,
+    "stock": 2820,
+    "url": "https://www.lcsc.com/product-detail/buffers-drivers-receivers-transceivers_nexperia-74lvc1g17gv-125_C6076.html"
+   }
+  ],
+  "74LVC1G17GW,125": [
+   {
+    "lcsc": "C426705",
+    "library": "expand",
+    "manufacturer": "Nexperia",
+    "p10": 0.0878,
+    "p100": 0.069,
+    "stock": 113,
+    "url": "https://www.lcsc.com/product-detail/buffers-drivers-receivers-transceivers_nexperia-74lvc1g17gw-125_C426705.html"
+   },
+   {
+    "lcsc": "C124293",
+    "library": "expand",
+    "manufacturer": "Nexperia",
+    "p10": 0.1745,
+    "p100": 0.0783,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/buffers-drivers-receivers-transceivers_nexperia-74lvc1g17gw-125_C124293.html"
+   }
+  ],
+  "74LVC1G17SE-7": [
+   {
+    "lcsc": "C212314",
+    "library": "expand",
+    "manufacturer": "Diodes Incorporated",
+    "p10": 0.2414,
+    "p100": 0.188,
+    "stock": 3381,
+    "url": "https://www.lcsc.com/product-detail/buffers-drivers-receivers-transceivers_diodes-incorporated-74lvc1g17se-7_C212314.html"
+   }
+  ],
+  "74LVC1G17W5-7": [
+   {
+    "lcsc": "C151394",
+    "library": "expand",
+    "manufacturer": "Diodes Incorporated",
+    "p10": 0.1161,
+    "p100": 0.0918,
+    "stock": 14373,
+    "url": "https://www.lcsc.com/product-detail/buffers-drivers-receivers-transceivers_diodes-incorporated-74lvc1g17w5-7_C151394.html"
+   }
+  ],
+  "ADS7953SBDBTR": [
+   {
+    "lcsc": "C914119",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 5.3006,
+    "p100": 4.3272,
+    "stock": 51,
+    "url": "https://www.lcsc.com/product-detail/analog-to-digital-converters-adc_texas-instruments-ads7953sbdbtr_C914119.html"
+   }
+  ],
+  "ADS7953SDBT": [
+   {
+    "lcsc": "C701093",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 13.6795,
+    "p100": 11.6039,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/analog-to-digital-converters-adc_texas-instruments-ads7953sdbt_C701093.html"
+   }
+  ],
+  "LMR38020FDDAR": [
+   {
+    "lcsc": "C5149193",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 1.112,
+    "p100": 0.8528,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/dc-dc-converters_texas-instruments-lmr38020fddar_C5149193.html"
+   }
+  ],
+  "LMR38020FSDDAT": [],
+  "LMR38020SDDAR": [
+   {
+    "lcsc": "C3192337",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 1.8392,
+    "p100": 1.4805,
+    "stock": 15828,
+    "url": "https://www.lcsc.com/product-detail/dc-dc-converters_texas-instruments-lmr38020sddar_C3192337.html"
+   }
+  ],
+  "OPT3001DNPT": [
+   {
+    "lcsc": "C544852",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.3131,
+    "p100": 0.3017,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/ambient light sensors_texas instruments_opt3001dnpt_C544852.html"
+   }
+  ],
+  "SN74LVC1G17DBVT": [
+   {
+    "lcsc": "C2862344",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.3376,
+    "p100": 0.3033,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/buffers-drivers-receivers-transceivers_texas-instruments-sn74lvc1g17dbvt_C2862344.html"
+   }
+  ],
+  "SN74LVC1G17DCKR": [
+   {
+    "lcsc": "C10425",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.1241,
+    "p100": 0.102,
+    "stock": 34876,
+    "url": "https://www.lcsc.com/product-detail/buffers-drivers-receivers-transceivers_texas-instruments-sn74lvc1g17dckr_C10425.html"
+   },
+   {
+    "lcsc": "C19829631",
+    "library": "expand",
+    "manufacturer": "TECH PUBLIC",
+    "p10": 0.0374,
+    "p100": 0.0325,
+    "stock": 12609,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_tech-public-sn74lvc1g17dckr_C19829631.html"
+   }
+  ],
+  "TPS3430WDRCT": [],
+  "TPS3808G01DBVT": [
+   {
+    "lcsc": "C702161",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 2.0854,
+    "p100": 1.9093,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/supervisor-and-reset-ics_texas-instruments-tps3808g01dbvt_C702161.html"
+   }
+  ],
+  "TPS3808G01DRVR": [
+   {
+    "lcsc": "C477447",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.8104,
+    "p100": 0.6441,
+    "stock": 2755,
+    "url": "https://www.lcsc.com/product-detail/supervisor-and-reset-ics_texas-instruments-tps3808g01drvr_C477447.html"
+   }
+  ],
+  "TPS3808G01QDBVRQ1": [
+   {
+    "lcsc": "C130062",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 2.7718,
+    "p100": 2.0136,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/supervisor-and-reset-ics_texas-instruments-tps3808g01qdbvrq1_C130062.html"
+   }
+  ]
+ },
+ "source": "jlcpcb parts library (LCSC prices, USD)"
+}

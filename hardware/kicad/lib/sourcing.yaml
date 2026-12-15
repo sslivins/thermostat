@@ -1,3 +1,45 @@
-# Sourcing snapshot used by tools/lib_catalog.py for catalog.csv.
-# jlc_fetch.py on builder.mi, 2026-12-14 19:17 PT (2026-12-15T03:17:33Z).
+# Sourcing inputs for tools/lib_catalog.py (catalog.csv).
+# jlc_evidence: jlc_fetch.py on builder.mi, 2026-12-14 19:17 PT
+# (2026-12-15T03:17:33Z).
 jlc_evidence: ../../bom/evidence/jlc-2026-12-14a.json
+
+# Exact maker names accepted in the snapshot's manufacturer field (case and
+# whitespace normalised; no prefixes).  A symbol whose Manufacturer has no
+# entry here is a CATALOG_MAKER finding.
+maker_aliases:
+  Texas Instruments: [Texas Instruments]
+
+# Alternates admitted for a part (plan §7.1: approved, never silently
+# substituted).  Only these clear single_source.  None admitted yet.
+admitted_alternates: {}
+
+# Candidates under evaluation (catalog column alternate_candidates; they do
+# not clear single_source).  Evidence: ../../bom/evidence/
+# jlc-2026-12-14b-alternates.json (2026-12-14 19:52 PT, 03:52:22Z) and the
+# maker datasheets named.
+candidates:
+  SN74LVC1G17DBVR: >-
+    Diodes 74LVC1G17W5-7 (SOT25, LCSC C151394, stock 14373; DS35124 rev 8-2:
+    1 NC, 2 A, 3 GND, 4 Y, 5 VCC = TI DBV pinout; land pattern not yet
+    compared with TI DBV0005A); Nexperia 74LVC1G17GV,125 (SOT753, LCSC C6076,
+    stock 2820; datasheet fetch denied 2026-12-14 PT, pinout unverified).
+    Not admitted.
+  SN74LVC1G*: >-
+    74LVC1G (Nexperia, Diodes): same function; package and pinout unchecked;
+    candidate, not admitted
+  SN74LVC1T45*: >-
+    74LVC1T45 (Nexperia): same function; package and pinout unchecked;
+    candidate, not admitted
+  TPS3808G01DBVR: >-
+    TI TPS3808G01QDBVRQ1 (SOT-23-6, pin- and land-identical, LCSC C130062,
+    stock 0); TI TPS3808G01DBVT (same die and package, 250 reel, C702161,
+    stock 0); TI TPS3808G01DRVR (WSON-6 2x2, C477447, stock 2755; different
+    pin numbers per SBVS050N table 5-1: VDD 1, SENSE 2, CT 3, MR 4, GND 5,
+    RESET 6, so it needs its own symbol and a DRV footprint).  Not admitted.
+  ADS7953SDBTR: >-
+    TI ADS7953SBDBTR (B grade, same package, C914119, stock 51); not admitted
+  LMR38020FSDDAR: >-
+    TI LMR38020SDDAR (C3192337, stock 15828): spread spectrum without FPWM, a
+    functional difference to review against the contract; not admitted
+  OPT3001DNPR: >-
+    TI OPT3001DNPT (250 reel, C544852, stock 0); not admitted

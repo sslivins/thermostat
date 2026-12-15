@@ -362,7 +362,8 @@ def main():
         # land-pattern records are required for product parts; the demo
         # fixture library (not real parts) is exempt
         run.py("lib_check", [HERE / "lib_check.py", lib_dir, "--require-fields"]
-               + (["--require-land-pattern"] if a.policy == "product" else []) + [
+               + (["--require-land-pattern"] if a.policy == "product" else [])
+               + (["--frozen"] if lib.get("status") == "frozen" else []) + [
                              "--projects"]
                + [ki / pr["dir"] for pr in prjs.values()
                   if isinstance(pr, dict) and pr.get("status") in ("generated", "frozen")]

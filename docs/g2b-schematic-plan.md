@@ -1396,6 +1396,17 @@ it in review 7719255669.
   `CATALOG_CLASS` and `CATALOG_DRIFT` in CI (C26, C27). Digi-Key and
   Mouser stock could not be retrieved on 2026-12-14 PT (403 / captcha,
   no API key): Q-M2-1.
+- **2a-1 review (#10 7722765708) fixes.** Land-pattern records encode
+  copper, solder mask (nsmd margin / smd under-mask / F.Mask aperture)
+  and paste (land / window / hold) separately; `LANDPATTERN` checks
+  layers, rotation, shape, mask, paste and drawing provenance (fixtures
+  N52–N52-10); open paste/via holds become `LIB_HOLD` when the library
+  is frozen (L1, N52-10). All YAML goes through `tools/strictyaml.py`
+  (true/false only); `PIN_NAME` scans native symbols (N53, N53-2, L2,
+  L3). The catalog enumerates the native symbol library, requires exact
+  maker identity, query evidence for `not-listed`, and full coverage
+  (C26–C31); `single_source` stays `yes` until an exact alternate is
+  admitted in `sourcing.yaml`.
 - **Batches** (#10 planning comment 7722099800): 2a-1 TI footprints and
   small TI symbols; 2a-2 the remaining TI ICs (critical pin tables for
   TCA6416A, ADS7953, TPS3430, TPSI3050); 2a-3 discretes and passives;

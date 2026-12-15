@@ -8,10 +8,13 @@ stock-library copies), so the library has a single source: the YAML
 pin tables, which carry the datasheet provenance fields.
 
 YAML keys per symbol:
-  name, ref, template (ic | stub | conn | tp | power | flag | one of
-  TWO_PIN: r c c_pol l d d_schottky d_zener d_tvs d_tvs_bi led sw),
+  name, ref, template (ic | stub | conn | tp | power | flag | fet_n | fet_p
+  | one of TWO_PIN: r c c_pol l d d_schottky d_zener d_tvs d_tvs_bi led sw),
   value, description, footprint, fields{...},
   pins: [[number, name, type, side], ...]   (ic, stub, conn)
+  pins: [[number, name, type, role], ...]   (fet_n, fet_p; role G | D | S)
+  Pin names must be YAML strings: the loader (strictyaml) keeps on/off/
+  yes/no as strings and a non-string name is an error here.
   power_net: <net>                          (power)
   in_bom / on_board                         (default yes; stub: no)
 """
@@ -20,9 +23,8 @@ from __future__ import annotations
 import pathlib
 import sys
 
-import yaml
-
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
+import strictyaml  # noqa: E402
 from kisexp import Q, dumps  # noqa: E402
 
 G = 2.54
@@ -137,6 +139,10 @@ def two_pin_body(tpl):
 def build_symbol(d):
     name = d["name"]
     tpl = d.get("template", "ic")
+    for r in d.get("pins") or []:
+        if not isinstance(r, list) or len(r) < 3 or not isinstance(r[1], str) or not isinstance(r[2], str):
+            raise ValueError(f"{name}: pin {r!r}: name and type must be YAML strings "
+                             "(quote ON/OFF/YES/NO and numeric names)")
     flds = d.get("fields", {}) or {}
     is_power = tpl in ("power", "flag")
     in_bom = d.get("in_bom", not is_power and tpl != "stub")
@@ -146,7 +152,7 @@ def build_symbol(d):
         sym.append(["power", "global"])
         sym.append(["pin_numbers", ["hide", "yes"]])
         sym.append(["pin_names", ["offset", "0"], ["hide", "yes"]])
-    elif tpl in TWO_PIN or tpl == "tp":
+    elif tpl in TWO_PIN or tpl in ("tp", "fet_n", "fet_p"):
         sym.append(["pin_numbers", ["hide", "yes"]])
         sym.append(["pin_names", ["offset", "0"], ["hide", "yes"]])
     else:
@@ -195,6 +201,40 @@ def build_symbol(d):
         props = [prop("Reference", d.get("ref", "TP"), 1.524, 2.54),
                  prop("Value", d.get("value", name), 1.524, 0.508)]
         bbox = (-2.54, 0, 2.54, 2.54)
+    elif tpl in ("fet_n", "fet_p"):
+        # stock Q_NMOS_SSSGD / Q_PMOS convention: G left at (-5.08, 0), the
+        # drain/source pins on the right rail; multi-pin D/S (power package
+        # leads + exposed pad) are stacked on one point, first visible, the
+        # rest hidden, so every pad maps to a pin (PADMAP) with one wire.
+        rows = d["pins"]
+        n = tpl == "fet_n"
+        dy = 5.08 if n else -5.08  # drain end: top for N, bottom for P
+        at = {"G": (-5.08, 0, 0), "D": (2.54, dy, 270 if n else 90), "S": (2.54, -dy, 90 if n else 270)}
+        seen = set()
+        for r in rows:
+            role = r[3] if len(r) > 3 else None
+            if role not in at:
+                raise ValueError(f"{name}: fet pin {r[0]} needs role G|D|S, got {role!r}")
+            x, y, ang = at[role]
+            pins.append(pin(r[2], x, y, ang, 2.54, str(r[1]), r[0], hidden=role in seen))
+            seen.add(role)
+        if seen != {"G", "D", "S"}:
+            raise ValueError(f"{name}: fet needs G, D and S pins, got {sorted(seen)}")
+        s = 1 if n else -1
+        body = [poly([(-2.54, 0), (-1.778, 0)]),
+                poly([(-1.778, -1.905), (-1.778, 1.905)]),
+                poly([(-1.016, 1.27), (-1.016, 2.032)], w=0.4),
+                poly([(-1.016, -0.381), (-1.016, 0.381)], w=0.4),
+                poly([(-1.016, -2.032), (-1.016, -1.27)], w=0.4),
+                poly([(-1.016, 1.651 * s), (2.54, 1.651 * s), (2.54, 2.54 * s)]),
+                poly([(-1.016, -1.651 * s), (2.54, -1.651 * s), (2.54, -2.54 * s)]),
+                poly([(-1.016, 0), (0.762, 0), (0.762, -1.651 * s)])]
+        # arrow on the body lead: into the channel for N, out for P
+        tip, base = (-1.016, 0.254) if n else (0.254, -1.016)
+        body.append(poly([(tip, 0), (base, 0.508), (base, -0.508), (tip, 0)], fill="outline"))
+        props = [prop("Reference", d.get("ref", "Q"), 5.08, 1.27),
+                 prop("Value", d.get("value", name), 5.08, -1.27)]
+        bbox = (-5.08, -5.08, 2.54, 5.08)
     else:  # ic, stub, conn: rectangular body, pins left/right
         rows = d["pins"]
         left = [r for r in rows if (r[3] if len(r) > 3 else "L") == "L"]
@@ -247,7 +287,7 @@ def main(lib_dir):
     lib_dir = pathlib.Path(lib_dir)
     syms = []
     for f in sorted((lib_dir / "symbols").glob("*.yaml")):
-        data = yaml.safe_load(f.read_text())
+        data = strictyaml.load(f.read_text())
         for d in data if isinstance(data, list) else [data]:
             syms.append(build_symbol(d))
     names = [s[1] for s in syms]

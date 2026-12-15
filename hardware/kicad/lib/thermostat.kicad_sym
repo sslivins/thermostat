@@ -4736,7 +4736,7 @@
 			(pin input line
 				(at -10.16 1.27 0)
 				(length 2.54)
-				(name "True"
+				(name "ON"
 					(effects
 						(font
 							(size 1.27 1.27)

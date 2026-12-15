@@ -18,6 +18,9 @@ footprints:
       rev: A
       document: fixture
       page: 1
+      corner_r: 0.135
+      mask: {type: nsmd, margin: 0}
+      paste: land
       pads: [{grid: chip, span: 1.02, size: [0.54, 0.64]}]
   FX_SOT23:
     source: fixture
@@ -28,6 +31,9 @@ footprints:
       rev: A
       document: fixture
       page: 1
+      corner_r: 0.15
+      mask: {type: nsmd, margin: 0}
+      paste: land
       pads:
         - {num: 1, at: [-0.95, 1.1], size: [0.6, 0.7]}
         - {num: 2, at: [0.95, 1.1], size: [0.6, 0.7]}

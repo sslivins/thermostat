@@ -2,22 +2,39 @@
 
     python3 lib_catalog.py <lib_dir> [--check]
 
-The JLC/LCSC snapshot is named in ``<lib_dir>/sourcing.yaml``
-(``jlc_evidence``, a path relative to the library directory).
+Enumerates every on-board, non-power symbol in the NATIVE library
+``<lib_dir>/thermostat.kicad_sym`` (not the YAML sources, so a frozen,
+hand-maintained library is covered the same way) and writes
+``<lib_dir>/catalog.csv``: footprint, the JLC/LCSC row that matches the
+named maker, its library class and stock at the evidence snapshot, the
+authorised-distributor stock status, the single-source flag and the
+alternate candidates.
 
-Writes ``<lib_dir>/catalog.csv``: one row per real part in
-``<lib_dir>/symbols/*.yaml`` with the footprint, the JLC/LCSC row that
-matches the named maker, its library class and stock at the evidence
-snapshot, the authorised-distributor stock status and a single-source flag.
+``<lib_dir>/sourcing.yaml``:
+  jlc_evidence        path (relative to lib_dir) of the jlc_fetch snapshot
+  maker_aliases       {canonical maker: [exact names accepted in the
+                      snapshot's manufacturer field]}; matching is exact
+                      after normalising case and whitespace, never a prefix
+  admitted_alternates {alternate MPN: {maker, for: [primary MPNs],
+                      evidence, approved}}; only these clear single_source
+  candidates          {MPN or MPN prefix ending in '*': text}: alternates
+                      under evaluation (never clear single_source)
 
 ``--check`` (CI) regenerates in memory and fails with
-  CATALOG_DRIFT   catalog.csv differs from a fresh build
-  CATALOG_MAKER   the symbol's LCSC code is not a row from the named maker
-                  in the evidence (second-source makers never count)
-  CATALOG_CLASS   the symbol's JLC_Class disagrees with the evidence
-                  (base -> basic, expand -> extended, absent -> not-listed)
-Parts without an LCSC code (LCSC n/a + na_reason) must be absent from the
-evidence or have no maker-matched row.
+  CATALOG_DRIFT     catalog.csv differs from a fresh build
+  CATALOG_SNAPSHOT  snapshot metadata invalid (source, fetched_utc ISO-Z,
+                    parts map, each row's library in {base, expand})
+  CATALOG_COVERAGE  an on-board symbol without Manufacturer/MPN
+  CATALOG_QUERY     the MPN has no successful query in the snapshot (key
+                    absent or an {error} record): "not-listed" needs a
+                    query that returned a list
+  CATALOG_MAKER     the symbol's LCSC code is not a row from exactly the
+                    named maker (or an alias); LCSC n/a while such a row
+                    exists; a maker with no alias entry
+  CATALOG_CLASS     the symbol's JLC_Class disagrees with the evidence
+                    (base -> basic, expand -> extended, none -> not-listed)
+  CATALOG_ALT       the Alternates field names an MPN that is not an
+                    admitted alternate for this part
 """
 from __future__ import annotations
 
@@ -26,68 +43,128 @@ import csv
 import io
 import json
 import pathlib
+import re
 import sys
 
-import yaml
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+import strictyaml  # noqa: E402
+from kisexp import find, find_all, parse  # noqa: E402
 
 CLASS = {"base": "basic", "expand": "extended"}
+ISO_Z = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
 # Authorised-distributor stock: Digi-Key (digikey.com/.ca) and Mouser
 # returned 403 / captcha to both the laptop and builder.mi on 2026-12-14 PT
 # and no API key is stored (open question Q-M2-1).  Recorded, not guessed.
 AUTH = "not retrieved: Digi-Key 403 / Mouser captcha 2026-12-14 PT; Digi-Key API pending (Q-M2-1)"
-# Second sources: a drop-in made by another maker under its own MPN.  None
-# is approved (plan §7.1); listing one only clears the single-source flag.
-SECOND = {
-    "SN74LVC1G": "74LVC1G (Nexperia, Diodes): same function; package and pinout unchecked; candidate, not approved",
-    "SN74LVC1T45": "74LVC1T45 (Nexperia): same function; package and pinout unchecked; candidate, not approved",
-}
 COLS = ["symbol", "manufacturer", "mpn", "footprint", "hand_class", "lcsc", "lcsc_maker_ok",
-        "jlc_library", "jlc_stock", "jlc_fetched_utc", "auth_stock", "single_source", "second_source",
-        "flags"]
+        "jlc_library", "jlc_stock", "jlc_fetched_utc", "auth_stock", "single_source",
+        "admitted_alternates", "alternate_candidates", "flags"]
 
 
-def parts(lib):
-    for y in sorted((lib / "symbols").glob("*.yaml")):
-        for d in yaml.safe_load(y.read_text()) or []:
-            f = d.get("fields") or {}
-            if d.get("template") in ("power", "flag", "stub") or not f.get("MPN"):
-                continue
-            yield d, f
+def norm(s):
+    return " ".join(str(s).lower().split())
 
 
-def build(lib, ev):
+def native_parts(lib, bad):
+    tree = parse((lib / "thermostat.kicad_sym").read_text())
+    for sym in find_all(tree, "symbol"):
+        if find(sym, "power") is not None:
+            continue
+        ob = find(sym, "on_board")
+        if ob is not None and str(ob[1]) == "no":
+            continue
+        pr = {str(p[1]): str(p[2]) for p in find_all(sym, "property")}
+        name = str(sym[1])
+        if not pr.get("MPN", "").strip() or not pr.get("Manufacturer", "").strip():
+            bad.append(f"CATALOG_COVERAGE: {name}: on-board symbol without Manufacturer/MPN")
+            continue
+        yield name, pr
+
+
+def check_snapshot(snap, ev, bad):
+    ok = True
+    if not isinstance(snap, dict) or not str(snap.get("source") or "").strip():
+        bad.append(f"CATALOG_SNAPSHOT: {ev.name}: no source")
+        ok = False
+    if not isinstance(snap, dict) or not ISO_Z.match(str(snap.get("fetched_utc") or "")):
+        bad.append(f"CATALOG_SNAPSHOT: {ev.name}: fetched_utc not ISO-8601 Z")
+        ok = False
+    if not isinstance(snap, dict) or not isinstance(snap.get("parts"), dict):
+        bad.append(f"CATALOG_SNAPSHOT: {ev.name}: no parts map")
+        return False
+    for mpn, rows in snap["parts"].items():
+        if isinstance(rows, list):
+            for r in rows:
+                if not isinstance(r, dict) or r.get("library") not in CLASS or not isinstance(r.get("stock"), int) \
+                        or not str(r.get("lcsc") or "").startswith("C"):
+                    bad.append(f"CATALOG_SNAPSHOT: {ev.name}: {mpn}: malformed row {r}")
+                    ok = False
+    return ok
+
+
+def build(lib, src):
+    bad = []
+    ev = lib / src["jlc_evidence"]
     snap = json.loads(ev.read_text())
-    rows, bad = [], []
-    for d, f in parts(lib):
-        mpn, maker, lcsc = f["MPN"], f["Manufacturer"], str(f.get("LCSC", ""))
-        cands = snap["parts"].get(mpn) or []
-        match = [r for r in cands if r.get("manufacturer", "").lower().startswith(maker.lower()[:8])]
-        row = next((r for r in match if r["lcsc"] == lcsc), None)
+    check_snapshot(snap, ev, bad)
+    parts_map = snap.get("parts") if isinstance(snap, dict) and isinstance(snap.get("parts"), dict) else {}
+    aliases = {norm(k): {norm(x) for x in (v or [])} | {norm(k)} for k, v in (src.get("maker_aliases") or {}).items()}
+    admitted = src.get("admitted_alternates") or {}
+    cands = src.get("candidates") or {}
+    rows = []
+    for name, f in native_parts(lib, bad):
+        mpn, maker, lcsc = f["MPN"], f["Manufacturer"], f.get("LCSC", "").strip()
         flags = []
-        if lcsc.lower() == "n/a":
+        if norm(maker) not in aliases:
+            bad.append(f"CATALOG_MAKER: {name}: maker {maker!r} has no maker_aliases entry in sourcing.yaml")
+        names = aliases.get(norm(maker), {norm(maker)})
+        q = parts_map.get(mpn)
+        if not isinstance(q, list):
+            bad.append(f"CATALOG_QUERY: {name}: no successful query for {mpn} in {ev.name} "
+                       f"({'absent' if q is None else 'error record'})")
+            q, queried = [], False
+        else:
+            queried = True
+        match = [r for r in q if isinstance(r, dict) and norm(r.get("manufacturer", "")) in names]
+        row = next((r for r in match if r.get("lcsc") == lcsc), None)
+        if not queried:
+            lib_class = "unknown"
+        elif lcsc.lower() == "n/a":
             if match:
-                bad.append(f"CATALOG_MAKER: {d['name']}: LCSC n/a but evidence has {maker} row(s) "
+                bad.append(f"CATALOG_MAKER: {name}: LCSC n/a but evidence has {maker} row(s) "
                            f"{[r['lcsc'] for r in match]}")
             lib_class = "not-listed"
         elif row is None:
-            bad.append(f"CATALOG_MAKER: {d['name']}: LCSC {lcsc} is not a {maker} row for {mpn} in {ev.name}")
+            bad.append(f"CATALOG_MAKER: {name}: LCSC {lcsc} is not a {maker} row for {mpn} in {ev.name}")
             lib_class = "unknown"
         else:
-            lib_class = CLASS.get(row["library"], row["library"])
-        if f.get("JLC_Class") != lib_class and lib_class != "unknown":
-            bad.append(f"CATALOG_CLASS: {d['name']}: JLC_Class {f.get('JLC_Class')!r} != evidence {lib_class!r}")
+            lib_class = CLASS.get(row["library"], "unknown")
+        if lib_class != "unknown" and f.get("JLC_Class") != lib_class:
+            bad.append(f"CATALOG_CLASS: {name}: JLC_Class {f.get('JLC_Class')!r} != evidence {lib_class!r}")
         stock = row["stock"] if row else ""
         if row is not None and stock < 100:
             flags.append(f"LCSC stock {stock} < 100")
         if row is not None and stock == 0:
             flags.append("no LCSC stock")
-        second = next((v for k, v in SECOND.items() if mpn.startswith(k)), "")
+        alt_field = f.get("Alternates", "").strip()
+        listed = [] if norm(alt_field) in ("", "none") else [a.strip() for a in alt_field.split(";") if a.strip()]
+        ok_alts = []
+        for a in listed:
+            ent = admitted.get(a)
+            if not isinstance(ent, dict) or mpn not in (ent.get("for") or []) or not ent.get("approved"):
+                bad.append(f"CATALOG_ALT: {name}: Alternates names {a!r}, not an admitted alternate for {mpn}")
+            else:
+                ok_alts.append(a)
+        cand = cands.get(mpn) or next((v for k, v in cands.items()
+                                       if k.endswith("*") and mpn.startswith(k[:-1])), "")
         rows.append({
-            "symbol": d["name"], "manufacturer": maker, "mpn": mpn, "footprint": d.get("footprint", ""),
+            "symbol": name, "manufacturer": maker, "mpn": mpn, "footprint": f.get("Footprint", ""),
             "hand_class": f.get("Hand_Class", ""), "lcsc": lcsc, "lcsc_maker_ok": "yes" if row else "n/a",
             "jlc_library": lib_class, "jlc_stock": stock, "jlc_fetched_utc": snap.get("fetched_utc", ""),
-            "auth_stock": AUTH, "single_source": "no" if second else "yes", "second_source": second,
+            "auth_stock": AUTH, "single_source": "no" if ok_alts else "yes",
+            "admitted_alternates": "; ".join(ok_alts), "alternate_candidates": cand,
             "flags": "; ".join(flags)})
+    rows.sort(key=lambda r: r["symbol"])
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=COLS, lineterminator="\n")
     w.writeheader()
@@ -101,8 +178,8 @@ def main():
     ap.add_argument("--check", action="store_true")
     a = ap.parse_args()
     lib = pathlib.Path(a.lib)
-    src = yaml.safe_load((lib / "sourcing.yaml").read_text())
-    text, bad = build(lib, lib / src["jlc_evidence"])
+    src = strictyaml.load((lib / "sourcing.yaml").read_text())
+    text, bad = build(lib, src)
     out = lib / "catalog.csv"
     if a.check:
         if not out.exists() or out.read_text() != text:

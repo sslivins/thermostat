@@ -120,32 +120,66 @@ datasheet reference (`PROVENANCE`). Critical ICs carry a reviewed pin table
 ### Footprints from maker land patterns (`fpgen`, `LANDPATTERN`)
 
 Every product footprint carries a `land_pattern` record in `lib/provenance.yaml`:
-the maker's drawing number and revision as printed, the document id (URL and
-SHA-256 in `lib/datasheets.yaml`), the page, and the pads transcribed in mm
-(KiCad orientation, y down, pin 1 top left). `tools/fpgen.py` turns the record
-plus the package `envelope` into the `.kicad_mod`; CI regenerates and fails on any
-byte difference (`REGEN_DIFF`). `lib_check --require-land-pattern` then compares
-every committed footprint pad-for-pad (number, centre, size, 0.005 mm) with its
-record (`LANDPATTERN`); a footprint with no record fails. A stock copy that differs
-from the maker pattern therefore fails as well.
+the maker's drawing number and revision as printed, the document id (it must
+exist in `lib/datasheets.yaml`, with URL and SHA-256), the land page and the
+stencil page (integers >= 1), the corner radius, and the pads transcribed in mm
+(KiCad orientation, y down, pin 1 top left). Copper, solder mask and paste are
+separate in the record because TI draws them separately:
+
+- `mask: {type: nsmd, margin: m}`: copper = printed land, mask opening = land + m;
+- `mask: {type: smd, under: u}`: copper = land + 2u under the mask, mask opening = land;
+- `mask: {type: aperture, size, at}`: pad on F.Cu only plus a filled F.Mask rectangle;
+- `paste: land` (stencil = land), `paste: {size}` (an unnumbered F.Paste window),
+  or `paste: hold` (no paste yet; needs a `PASTE*` hold record with owner and
+  phase). Per-pad overrides cover mixed pads (DSE, DDA, exposed pads).
+
+`tools/fpgen.py` builds the `.kicad_mod`; CI regenerates and fails on any byte
+difference (`REGEN_DIFF`). `lib_check --require-land-pattern` then re-derives the
+expected geometry from the record and compares every committed footprint
+(`LANDPATTERN`): pad numbers, centres and copper size (0.005 mm), rotation (0 only),
+shape and roundrect ratio, layer set (a numbered pad must be on F.Cu; paste-only
+numbered pads fail), mask margin (explicit; KiCad's implicit board default is not
+accepted) and F.Mask apertures, paste margin and extra paste windows, and the
+drawing/page provenance. Open holds are allowed while the library is generated;
+when it is frozen every open hold is `LIB_HOLD`. A stock copy that differs from
+the maker pattern fails as well.
 
 What no tool checks is the transcription itself: the **reviewer compares each
 record with the cited page** (the `lib-svg/` renders in the CI artifact help).
-Exposed-pad paste windowing, thermal vias and copper zones beyond the mask
-opening are layout items (phase 2), noted per footprint.
+Thermal vias under exposed pads (`VIA-EP` holds) and copper zones are layout
+items (phase 2).
 
+### YAML and pin names
+
+All generator and gate YAML is read with `tools/strictyaml.py`: only `true` and
+`false` are booleans, so a pin named `ON`, `OFF`, `YES` or `NO` stays a string.
+symgen rejects non-string pin names or types (`SYMGEN_REJECT`), and `lib_check`
+scans every native IC symbol for pin names that would be booleans or numbers in
+YAML 1.1 (`PIN_NAME`), independently of the generator.
 Footprint names are the maker's package code (`TI_DBV0005A`). Hand_Class:
 H1 leaded, pitch ≥ 0.95 mm (iron); H2 leaded, pitch ≤ 0.65 mm; H3 leadless or
 thermal pad (reflow or hot air only); H4 hand-only mechanical items.
 
 ### Sourcing catalog (`lib/catalog.csv`)
 
-`tools/lib_catalog.py` writes one row per library part from the JLC snapshot
-named in `lib/sourcing.yaml` (`hardware/bom/evidence/jlc-<date>.json`). CI
-checks that the symbol's LCSC code is a row **from the named maker**
-(`CATALOG_MAKER`; second-source rows under the same MPN never count), that
-`JLC_Class` equals the snapshot class (`CATALOG_CLASS`), and that the file is
-current (`CATALOG_DRIFT`). Authorised-distributor stock (Digi-Key, Mouser) was
-not retrievable on 2026-12-14 PT (HTTP 403 / captcha, no API key); the column
-says so rather than guessing. `single_source = yes` means no second maker's
-drop-in has been identified; a listed second source is a candidate only.
+`tools/lib_catalog.py` enumerates the **native** `thermostat.kicad_sym` (so it
+still works after the library is frozen) and writes one row per symbol from the
+JLC snapshot named in `lib/sourcing.yaml` (`hardware/bom/evidence/jlc-<date>.json`).
+CI checks:
+
+- `CATALOG_SNAPSHOT`: snapshot metadata (source, ISO-Z `fetched_utc`) and row shape;
+- `CATALOG_COVERAGE`: every native symbol with a footprint has Manufacturer and MPN;
+- `CATALOG_QUERY`: the MPN was actually queried (a missing key or an `{error}`
+  record is never "not-listed");
+- `CATALOG_MAKER`: the LCSC code is a row whose maker equals the symbol's maker
+  exactly, via `maker_aliases` (no prefix matching; second-source rows under the
+  same MPN never count; the "JLCPCB Assembly" rows are not the maker);
+- `CATALOG_CLASS`: `JLC_Class` equals the snapshot class;
+- `CATALOG_ALT`: a symbol's `Alternates` must name only admitted alternates;
+- `CATALOG_DRIFT`: the committed CSV is current.
+
+`single_source = yes` until an exact alternate is admitted in
+`sourcing.yaml: admitted_alternates` (same maker-verified pinout and land pattern).
+Candidates under review are listed in `alternate_candidates` and never clear the
+flag. Authorised-distributor stock (Digi-Key, Mouser) was not retrievable on
+2026-12-14 PT (HTTP 403 / captcha, no API key); the column says so (Q-M2-1).

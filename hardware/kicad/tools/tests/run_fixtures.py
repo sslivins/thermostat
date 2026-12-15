@@ -864,6 +864,139 @@ def n51_6(lib: pathlib.Path):
     sub_text(lib / "provenance.yaml", "{num: 2, at: [0.95, 1.1]", "{num: 2, at: [-0.95, 1.1]")
 
 
+# LANDPATTERN layers / shape / rotation / mask / paste / provenance (2a-1 review F2)
+def _fx_pad_line(lib, num, fp="FX_SOT23"):
+    p = lib / "thermostat.pretty" / f"{fp}.kicad_mod"
+    t = p.read_text()
+    i = t.index(f'(pad "{num}"')
+    return p, t, i, t.index("\n", i)
+
+
+def _fx_edit_pad(lib, num, old, new, fp="FX_SOT23"):
+    p, t, i, j = _fx_pad_line(lib, num, fp)
+    line = t[i:j]
+    if old not in line:
+        raise RuntimeError(f"fixture anchor {old!r} not in pad {num} of {fp}")
+    p.write_text(t[:i] + line.replace(old, new, 1) + t[j:])
+
+
+@fixture("N52", "LANDPATTERN", kind="lib")
+def n52(lib: pathlib.Path):
+    """numbered pad 3 on F.Paste only (no copper): paste-only pad is not a land"""
+    _fx_edit_pad(lib, 3, '(layers "F.Cu" "F.Mask" "F.Paste")', '(layers "F.Paste")')
+
+
+@fixture("N52-2", "LANDPATTERN", kind="lib")
+def n52_2(lib: pathlib.Path):
+    """pad 3 rotated 45 deg"""
+    _fx_edit_pad(lib, 3, "(at 0 -1.1)", "(at 0 -1.1 45)")
+
+
+@fixture("N52-3", "LANDPATTERN", kind="lib")
+def n52_3(lib: pathlib.Path):
+    """pad 1 shape changed roundrect -> rect (same extent)"""
+    _fx_edit_pad(lib, 1, "smd roundrect", "smd rect")
+
+
+@fixture("N52-4", "LANDPATTERN", kind="lib")
+def n52_4(lib: pathlib.Path):
+    """pad 2 solder-mask opening widened (margin 0 -> 0.05): wrong aperture"""
+    _fx_edit_pad(lib, 2, "(solder_mask_margin 0)", "(solder_mask_margin 0.05)")
+
+
+@fixture("N52-5", "LANDPATTERN", kind="lib")
+def n52_5(lib: pathlib.Path):
+    """pad 1 mask margin removed (implicit board default)"""
+    _fx_edit_pad(lib, 1, " (solder_mask_margin 0)", "")
+
+
+@fixture("N52-6", "LANDPATTERN", kind="lib")
+def n52_6(lib: pathlib.Path):
+    """pad 2 paste aperture shrunk (paste margin 0 -> -0.05)"""
+    _fx_edit_pad(lib, 2, "(solder_paste_margin 0)", "(solder_paste_margin -0.05)")
+
+
+@fixture("N52-7", "LANDPATTERN", kind="lib")
+def n52_7(lib: pathlib.Path):
+    """land_pattern cites a document not in datasheets.yaml"""
+    sub_text(lib / "provenance.yaml", "drawing: FX-SOT23\n      rev: A\n      document: fixture",
+             "drawing: FX-SOT23\n      rev: A\n      document: no-such-doc")
+
+
+@fixture("N52-8", "LANDPATTERN", kind="lib")
+def n52_8(lib: pathlib.Path):
+    """land_pattern page is not a page number (0)"""
+    sub_text(lib / "provenance.yaml", "page: 1\n      corner_r: 0.15", "page: 0\n      corner_r: 0.15")
+
+
+@fixture("N52-9", "LANDPATTERN", kind="lib")
+def n52_9(lib: pathlib.Path):
+    """paste withheld on pad 3 (record paste: hold, footprint has no F.Paste) with no PASTE hold record"""
+    sub_text(lib / "provenance.yaml", "{num: 3, at: [0, -1.1], size: [0.6, 0.7]}",
+             "{num: 3, at: [0, -1.1], size: [0.6, 0.7], paste: hold}")
+    _fx_edit_pad(lib, 3, '(layers "F.Cu" "F.Mask" "F.Paste")', '(layers "F.Cu" "F.Mask")')
+    _fx_edit_pad(lib, 3, " (solder_paste_margin 0)", "")
+
+
+def _fx_hold(lib):
+    sub_text(lib / "provenance.yaml", "{num: 3, at: [0, -1.1], size: [0.6, 0.7]}",
+             "{num: 3, at: [0, -1.1], size: [0.6, 0.7], paste: hold}")
+    _fx_edit_pad(lib, 3, '(layers "F.Cu" "F.Mask" "F.Paste")', '(layers "F.Cu" "F.Mask")')
+    _fx_edit_pad(lib, 3, " (solder_paste_margin 0)", "")
+    sub_text(lib / "provenance.yaml", "  FX_SOT23:\n    source: fixture\n",
+             "  FX_SOT23:\n    source: fixture\n    holds: [{id: PASTE-X, what: fixture, owner: fixture, "
+             "until: fixture}]\n")
+
+
+@fixture("L1", None, kind="lib", desc="owned paste hold in a generated (not frozen) library passes")
+def l1(lib: pathlib.Path):
+    _fx_hold(lib)
+
+
+@fixture("N52-10", "LIB_HOLD", kind="lib")
+def n52_10(lib: pathlib.Path):
+    """the same owned paste hold in a frozen library (open hold blocks freeze/fab)"""
+    _fx_hold(lib)
+    return {"frozen": True}
+
+
+# PIN_NAME (2a-1 review F3): YAML coercion of pin names
+@fixture("N53", "PIN_NAME", {"PIN_TABLE"}, kind="lib")
+def n53(lib: pathlib.Path):
+    """native symbol pin named True (what ON became under YAML 1.1)"""
+    sym = lib / "thermostat.kicad_sym"
+    t = sym.read_text()
+    i = t.index('(symbol "FX_Q"')
+    j = t.index('(name "G"', i)
+    sym.write_text(t[:j] + '(name "True"' + t[j + len('(name "G"'):])
+
+
+@fixture("N53-2", "SYMGEN_REJECT", kind="lib")
+def n53_2(lib: pathlib.Path):
+    """symgen refuses a non-string pin name (unquoted 1.5 -> float)"""
+    y = lib / "symbols" / "fx.yaml"
+    sub_text(y, "    - [1, G, input, L]", "    - [1, 1.5, input, L]")
+    return {"symgen": True}
+
+
+@fixture("L2", None, kind="lib", desc="strictyaml keeps ON/off/yes/No/y as strings; safe_load would not")
+def l2(lib: pathlib.Path):
+    sys.path.insert(0, str(TOOLS))
+    import strictyaml
+    txt = "[ON, off, yes, No, y, true, False, 08, 1.5]"
+    got = strictyaml.load(txt)
+    want = ["ON", "off", "yes", "No", "y", True, False]
+    if got[:7] != want or not all(isinstance(v, str) for v in got[:5]):
+        raise RuntimeError(f"strictyaml coerced {got}")
+    if yaml.safe_load("[ON]") != [True]:
+        raise RuntimeError("PyYAML safe_load no longer coerces ON: the fixture lost its meaning")
+
+
+@fixture("L3", None, kind="native", desc="product native symbol TPS22918DBVR pin 3 is named ON; no bool/number pin names")
+def l3(_):
+    return None
+
+
 @fixture("N31", "PIN_TABLE", kind="lib")
 def n31(lib: pathlib.Path):
     """critical part's datasheet pin table disagrees with the symbol (G/S swapped)"""
@@ -983,12 +1116,46 @@ def run_bom(fx, tmp):
 
 
 def run_lib(fx, tmp):
+    """libfix copy -> symgen -> fixture mutation -> lib_check.  A fixture may
+    return {"symgen": True} (mutated the YAML: re-run symgen, a refusal is
+    SYMGEN_REJECT) or {"frozen": True} (check as a frozen library)."""
     root = tmp / "libfix"
     shutil.copytree(TESTS / "libfix", root)
-    subprocess.run([sys.executable, str(TOOLS / "symgen.py"), str(root / "lib")], check=True,
-                   capture_output=True)
-    fx["fn"](root / "lib")
-    return lib_check.check(root / "lib", [root / "proj"], True, require_lp=True)
+    gen = lambda: subprocess.run([sys.executable, str(TOOLS / "symgen.py"), str(root / "lib")],  # noqa: E731
+                                 capture_output=True, text=True)
+    r = gen()
+    if r.returncode:
+        raise RuntimeError(f"baseline symgen failed: {r.stderr[-300:]}")
+    opts = fx["fn"](root / "lib") or {}
+    if opts.get("symgen"):
+        r = gen()
+        if r.returncode:
+            return [{"code": "SYMGEN_REJECT", "msg": (r.stderr or r.stdout).strip()[-300:]}]
+    return lib_check.check(root / "lib", [root / "proj"], True, require_lp=True,
+                           frozen=bool(opts.get("frozen")))
+
+
+def run_native(fx, tmp):
+    """Independent assertions on the committed product symbol library (not
+    via YAML): pin names read straight from thermostat.kicad_sym."""
+    from kisexp import find, find_all, parse
+    lib = TOOLS.parent / "lib" / "thermostat.kicad_sym"
+    tree = parse(lib.read_text())
+    out = []
+    syms = {str(s[1]): s for s in find_all(tree, "symbol")}
+    pins = lib_check.sym_pins(syms["TPS22918DBVR"]) if "TPS22918DBVR" in syms else {}
+    if pins.get("3", ("",))[0] != "ON":
+        out.append({"code": "PIN_NAME", "msg": f"TPS22918DBVR pin 3 = {pins.get('3')}, datasheet name ON"})
+    for name, s in syms.items():
+        if find(s, "power") is not None:
+            continue
+        tpl = lib_check.props(s).get("Sym_Template", "")
+        if tpl in lib_check.TWO_PIN or tpl in ("conn", "tp"):
+            continue
+        for num, (nm, _t) in lib_check.sym_pins(s).items():
+            if lib_check.PIN_NAME_BAD.match(nm):
+                out.append({"code": "PIN_NAME", "msg": f"{name} pin {num}: {nm!r}"})
+    return out
 
 
 def run_gen(fx, tmp):
@@ -1002,7 +1169,7 @@ def run_gen(fx, tmp):
 
 
 RUNNERS = {"sch": run_sch, "erc_report": run_erc_report, "pipe": run_pipe, "bom": run_bom,
-           "lib": run_lib, "gen": run_gen}
+           "lib": run_lib, "gen": run_gen, "native": run_native}
 
 
 def main():

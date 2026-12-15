@@ -259,7 +259,7 @@
            Ratings: "VIN 1-5.5 V; 2 A; 52 mOhm"}
   pins:
     - [1, VIN, power_in, L]
-    - [3, ON, input, L]
+    - [3, "ON", input, L]
     - [4, CT, passive, L]
     - [2, GND, power_in, L]
     - [6, VOUT, power_out, R]
