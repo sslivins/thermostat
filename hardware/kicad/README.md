@@ -424,6 +424,11 @@ confirms the mirrored view.
 Batch 2b/C adds STM32L431CBU6 (UFQFPN48, EP holds PASTE-EP and VIA-EP),
 the ECS-240-8-36-RWN-TR crystal, EVQP7C01P, MF-MSMF035/60X-2, BSS123,
 MMBZ5242BLT1G, DMP10H400SE-13 and SQD40P10-40L_GE3.
+Batch 2b/C2 adds REF3425IDBVR (TI DBV0006A; datasheet by text hash, see
+datasheets.yaml `bytes_vary`), SUM90P10-19L-E3 (Vishay_D2PAK_AN826, from
+AN826 on datasheet p8) and PCSR2512BR020M6 (RESI_PCSR2512, Kelvin 4-pad,
+from the RESI C16009 V8 land on p3). The crystal has an admitted alternate,
+Yajingxin TXM24M0004252BBCEO00T (C284163), on the same land (sourcing.yaml).
 
 Supply (lib_catalog CATALOG_SUPPLY): a symbol may carry `Supply`. The default
 is `JLC` (bought and placed by JLC). `consigned` means the part is bought
@@ -434,7 +439,7 @@ consigned (Vishay via Digi-Key or Mouser; lead ruling on #10).
 
 Still deferred, with the reason: the parts listed in
 `datasheets/inbox/README.md` (maker document not retrievable or ambiguous:
-Molex FFCs, WAGO 2601, AC05, BT1, HSH1840, SHT45, F1 clips, AON5820,
-VEML7700, SKRTLAE010, REF3425), SUM90P10-19L-E3 and PCSR2512BR020M6 (in
-hand, next batch). C_BULK and LMR38020 are on hold (#8); #9 store parts
+Molex FFCs, WAGO 2601, AC05, BT1, HSH1840, F1 clips, AON5820, VEML7700,
+SKRTLAE010) and SHT45 (datasheet now in hand, next head). C_BULK and
+LMR38020 are on hold (#8); #9 store parts
 other than AON5820 stay out.

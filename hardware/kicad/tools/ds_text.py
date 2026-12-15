@@ -142,6 +142,12 @@ def cmd_verify(a):
             if h["pages"] != v.get("pages"):
                 bad.append(f"pages {h['pages']} != recorded {v.get('pages')}")
             if bad:
+                revs = sorted(set(re.findall(r"[A-Z]{4}[0-9A-Z]{3,5} [^ ]{1,3} [A-Z]+ \d{4} [^ ]{1,3} REVISED [A-Z]+ \d{4}",
+                                             normalised(pdf, v.get("strip") or ()))))[:2]
+                bad.append(f"download bytes {h['bytes_sha256']}, {pdf.stat().st_size} B, revision line(s) {revs}")
+                if a.keep:
+                    pathlib.Path(a.keep).mkdir(parents=True, exist_ok=True)
+                    (pathlib.Path(a.keep) / f"{k}.pdf").write_bytes(pdf.read_bytes())
                 fails.append(f"{k} ({v.get('rev')}): " + "; ".join(bad))
             else:
                 note = "bytes identical" if h["bytes_sha256"] == v.get("sha256") else "bytes differ (expected)"
@@ -184,6 +190,7 @@ def main():
     h.add_argument("--strip", nargs="*", default=[])
     v = sub.add_parser("verify")
     v.add_argument("yaml")
+    v.add_argument("--keep", help="copy every mismatching download here (CI uploads it)")
     s = sub.add_parser("survey")
     s.add_argument("yaml")
     a = ap.parse_args()

@@ -89,8 +89,16 @@ jobs:
         run: |
           apt-get update -qq
           apt-get install -y -qq --no-install-recommends poppler-utils=25.03.0-5+deb13u4 >/dev/null
-          python3 hardware/kicad/tools/ds_text.py verify hardware/kicad/lib/datasheets.yaml | tee ds_text.txt
+          python3 hardware/kicad/tools/ds_text.py verify hardware/kicad/lib/datasheets.yaml --keep ds-mismatch | tee ds_text.txt
           { echo "### datasheet text hashes"; echo '```'; tail -n 1 ds_text.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: keep mismatching downloads
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ds-mismatch-${{ github.sha }}
+          path: ds-mismatch/
+          if-no-files-found: ignore
+          retention-days: 30
 
   verify:
     # independent check that the artifact is exactly what the manifest

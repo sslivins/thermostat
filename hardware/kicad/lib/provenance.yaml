@@ -32,6 +32,8 @@ symbols:
   # critical (power / reset / reference paths): lib_check PIN_TABLE
   REF3125AIDBZR:
     {<<: *ti, critical: true, pin_table: [[1, IN, power_in], [2, OUT, power_out], [3, GND, power_in]]}
+  REF3425IDBVR:
+    {<<: *ti, critical: true, pin_table: [[1, GND_F, power_in], [2, GND_S, input], [3, EN, input], [4, IN, power_in], [5, OUT_S, input], [6, OUT_F, power_out]]}
   TPS3808G01DBVR:
     <<: *ti
     critical: true
@@ -256,6 +258,17 @@ symbols:
     critical: true
     # DS37841 Rev 3-2 p1 Pin Out - Top View (names only; numbering per the Diodes_SOT223 record): 1 G, 2 D (and tab), 3 S
     pin_table: [[1, G, passive], [2, D, passive], [3, S, passive]]
+  SUM90P10-19L-E3:
+    <<: *disc
+    critical: true
+    # 73474 Rev F p1 TO-263 Top View (tab at the back): G, D (cut, tab), S left to right; numbering as the DPAK: 1 G, 2 D (tab), 3 S
+    pin_table: [[1, G, passive], [2, D, passive], [3, S, passive]]
+  PCSR2512BR020M6:
+    <<: *disc
+    critical: true
+    # C16009 V8 p3 recommended land: each end split into an "I" (current) and a "V" (sense) pad; the maker numbers none.
+    # Numbered as KiCad's R_Shunt: 1 and 4 the current pads, 2 and 3 the sense pads; 1-2 one end, 3-4 the other
+    pin_table: [[1, I1, passive], [2, V1, passive], [3, V2, passive], [4, I2, passive]]
   SQD40P10-40L_GE3:
     <<: *disc
     critical: true
@@ -285,7 +298,7 @@ footprints:
       pads:
         - {grid: dual, n: 6, pitch: 0.95, span: 2.6, size: [1.1, 0.6], pins: [1, 2, 3, 4, null, 5]}
   TI_DBV0006A:
-    source: "fpgen from TI land pattern DBV0006A (SOT-23-6)"
+    source: "fpgen from TI land pattern DBV0006A (SOT-23-6); REF3425IDBVR prints the same drawing 4214840/G 08/2024 (SBAS804G p27)"
     licence: project
     checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-14 PT"
     generator: fpgen
@@ -1333,3 +1346,68 @@ footprints:
         - {num: 2, at: [-2.244, 0], size: [6.180, 5.690]}
         - {num: 1, at: [4.191, 2.286], size: [2.286, 1.397]}
         - {num: 3, at: [4.191, -2.286], size: [2.286, 1.397]}
+  Vishay_D2PAK_AN826:
+    source: "fpgen from Vishay AN826 recommended minimum pads for D2PAK 3-lead (73397) (SUM90P10-19L-E3)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-15 PT from the rendered page"
+    generator: fpgen
+    descr: "Vishay D2PAK (TO-263) 3-lead, 4.83 mm max height"
+    envelope: [15.88, 10.42]
+    envelope_note: "L 15.875 max (lead tip to tab end) x E 10.414 max (p6 TO-263 outline 71198 Rev L, thick lead); centred on the land (AN826 gives no package-to-land offset)"
+    land_pattern:
+      drawing: "AN826 recommended minimum pads for D2PAK: 3-Lead"
+      rev: "73397 (11-Apr-05)"
+      document: sum90p10
+      page: 8
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default"
+      paste: land
+      notes: >-
+        Drawn tab up, inches primary (mm in brackets): tab pad 0.420
+        (10.668) wide x 0.355 (9.017) high; gap 0.145 (3.683); lead pads
+        0.135 (3.429) high, 16.129 overall; lead pads 0.200 (5.080) apart
+        edge to edge (= centre pitch) and 0.050 (printed 1.257) wide.  The
+        bracketed 1.257 is used, as for the other figures (0.050 in is
+        1.270; the drawing scales to 1.25).  Lead pair centred on the tab
+        (as drawn; not dimensioned).  Origin at the overall centre: tab
+        centre -3.556, lead centres +6.350 from it.  Orientation as
+        Vishay_DPAK_AN826: tab left; with the tab up the leads read 1 G
+        (left), 3 S (right), rotated 90 deg counter-clockwise (no mirror) G
+        is at +y.  Pin 2 (drain) is the tab; the centre lead is cut.
+      pads:
+        - {num: 2, at: [-3.556, 0], size: [9.017, 10.668]}
+        - {num: 1, at: [6.350, 2.54], size: [3.429, 1.257]}
+        - {num: 3, at: [6.350, -2.54], size: [3.429, 1.257]}
+  RESI_PCSR2512:
+    source: "fpgen from the RESI PCSR2512 recommended land (spec C16009 V8 p3) (PCSR2512BR020M6)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-15 PT from the rendered page"
+    generator: fpgen
+    descr: "RESI PCSR2512 moulded alloy shunt, four-pad Kelvin land, 0.90 mm max height"
+    envelope: [6.60, 3.40]
+    envelope_note: "L 6.4 +/-0.2 x W 3.2 +/-0.2, T 0.8 +/-0.1 (p3 table)"
+    land_pattern:
+      drawing: "PCSR2512 recommended land (推荐焊盘尺寸)"
+      rev: "C16009 V8 (2025-10-29)"
+      document: pcsr2512
+      page: 3
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default"
+      paste: land
+      notes: >-
+        Table p3: a 4.0 (between the inner edges of the two "I" current
+        pads), d 1.65 x c 2.0 ("I" pads), e 1.4 x b 1.2 ("V" sense pads), f
+        0.5 (I to V gap within one end).  As drawn (not dimensioned) each
+        end's I and V pads share their outer edge and the two ends span the
+        same c + f + b = 3.7 in y; the ends are point-symmetric (left: I
+        top, V below; right: V top, I below).  So outer edges +/-3.65; I
+        centres x +/-2.825, V centres x +/-2.95; left I y -0.85, left V
+        y +1.25, right V y -1.25, right I y +0.85.  The sheet warns that a
+        different land degrades TCR and current-sense accuracy.
+      pads:
+        - {num: 1, at: [-2.825, -0.85], size: [1.65, 2.0]}
+        - {num: 2, at: [-2.95, 1.25], size: [1.4, 1.2]}
+        - {num: 3, at: [2.95, -1.25], size: [1.4, 1.2]}
+        - {num: 4, at: [2.825, 0.85], size: [1.65, 2.0]}

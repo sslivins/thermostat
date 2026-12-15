@@ -300,6 +300,22 @@
     - [1, IN, power_in, L]
     - [3, GND, power_in, L]
     - [2, OUT, power_out, R]
+- name: REF3425IDBVR
+  template: ic
+  ref: U
+  value: REF3425
+  footprint: thermostat:TI_DBV0006A
+  description: 2.5 V series voltage reference with enable and force/sense, SOT-23-6
+  fields: {<<: *f, MPN: REF3425IDBVR, Datasheet: "https://www.ti.com/lit/ds/symlink/ref34.pdf",
+           DS_Rev: "SBAS804G, accessed 2026-12-15 PT", LCSC: C187836, Height_mm: "1.45",
+           Ratings: "2.5 V; 0.05 % max, 6 ppm/C max; VIN to 12 V; +/-10 mA"}
+  pins:
+    - [4, IN, power_in, L]
+    - [3, EN, input, L]
+    - [1, GND_F, power_in, L]
+    - [2, GND_S, input, L]
+    - [6, OUT_F, power_out, R]
+    - [5, OUT_S, input, R]
 - name: TPS61169DCKR
   template: ic
   ref: U

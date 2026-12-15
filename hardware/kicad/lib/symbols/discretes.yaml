@@ -14,9 +14,9 @@
 # the lead's rulings (LIB-DEV-ERJP08 IPC land; DS2118 Rev 9 DPAK numbering).
 # Batch 2b/C (end of file) adds BSS123, MMBZ5242BLT1G, DMP10H400SE-13,
 # SQD40P10-40L_GE3 (consigned), MF-MSMF035/60X-2, the 24 MHz crystal and EVQP7C01P.
+# Batch 2b/C2 adds SUM90P10-19L-E3 and PCSR2512BR020M6 (REF3425IDBVR is in ti-small.yaml).
 # Still deferred (planning comment on #10): R_CB, the 33 ohm arrays, the backlight Schottky,
-# R117/R118, L1/L2, the remaining #8 H-VA-FAULT parts (SUM90P10-19L-E3,
-# PCSR2512BR020M6, REF3425IDBVR; C_BULK and LMR38020 on hold) and the #9 store parts.
+# R117/R118, L1/L2, C_BULK and LMR38020 (on hold) and the #9 store parts.
 - name: MBRS2H100T3G
   template: d_schottky
   ref: D
@@ -339,6 +339,45 @@
     - [1, G, passive, G]
     - [2, D, passive, D]
     - [3, S, passive, S]
+- name: SUM90P10-19L-E3
+  template: fet_p
+  ref: Q
+  value: SUM90P10-19L
+  footprint: thermostat:Vishay_D2PAK_AN826
+  description: -100 V P-channel MOSFET, TO-263 (D2PAK), tab = drain
+  fields:
+    <<: *f
+    Manufacturer: Vishay
+    MPN: SUM90P10-19L-E3
+    Datasheet: https://www.vishay.com/docs/73474/sum90p10.pdf
+    DS_Rev: "Vishay 73474 S25-0551-Rev. F (26-May-2025), accessed 2026-12-15 PT"
+    LCSC: C468007
+    Height_mm: "4.83"
+    Ratings: "VDS -100 V; VGS +/-20 V; RDS(on) 0.019 Ohm max at VGS -10 V; ID -90 A at TC 25 C (package limited); RthJC 0.4 C/W max (p1)"
+  pins:
+    - [1, G, passive, G]
+    - [2, D, passive, D]
+    - [3, S, passive, S]
+- name: PCSR2512BR020M6
+  template: ic
+  ref: R
+  value: 20m 0.1%
+  footprint: thermostat:RESI_PCSR2512
+  description: 20 mohm 0.1 % 15 ppm/C four-terminal (Kelvin land) alloy current-sense resistor, 2512
+  fields:
+    <<: *f
+    Manufacturer: RESI
+    MPN: PCSR2512BR020M6
+    Datasheet: "https://datasheet.lcsc.com/datasheet/pdf/05425929c0729a00549784e1bbbb2667.pdf?productCode=C19690158"
+    DS_Rev: "RESI spec C16009 V8 (effective 2025-10-29), accessed 2026-12-15 PT (via LCSC)"
+    LCSC: C19690158
+    Height_mm: "0.90"
+    Ratings: "20 mohm, B 0.1 %, M 15 ppm/C, 6 unmarked (ordering code p3); 1 W at 70 C, 3-8 A, -55 to 170 C (10-100 mohm row, p2)"
+  pins:
+    - [1, I1, passive, L]
+    - [2, V1, passive, L]
+    - [4, I2, passive, R]
+    - [3, V2, passive, R]
 - name: SQD40P10-40L_GE3
   template: fet_p
   ref: Q
@@ -398,6 +437,7 @@
     DS_Rev: "ECS ECX-2236 (Rev.2021), accessed 2026-12-15 PT"
     LCSC: C2450489
     Height_mm: "0.60"
+    Alternates: "TXM24M0004252BBCEO00T"
     Ratings: "24.000 MHz, CL 8 pF (-8), ESR 60 Ohm max 20-29.999 MHz, R +/-15 ppm tolerance, W +/-15 ppm stability, N -40..+85 C (part-number decode, p1)"
     Hand_Class: H3
     State: library-2b
