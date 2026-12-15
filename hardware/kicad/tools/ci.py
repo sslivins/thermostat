@@ -332,6 +332,9 @@ def main():
     ap.add_argument("--root", default=str(HERE.parent))
     ap.add_argument("--out", required=True)
     ap.add_argument("--no-fixtures", action="store_true")
+    ap.add_argument("--hold-baseline", default="git",
+                    help="lib_check hold baseline: 'git' (merge base) or a JSON file (CI fixtures)")
+    ap.add_argument("--hold-comments", help="recorded API responses for cleared holds (CI fixtures)")
     ap.add_argument("--policy", choices=("product", "demo"), default="product")
     a = ap.parse_args()
     ki = pathlib.Path(a.root).resolve()
@@ -367,7 +370,8 @@ def main():
         # land-pattern records are required for product parts; the demo
         # fixture library (not real parts) is exempt
         run.py("lib_check", [HERE / "lib_check.py", lib_dir, "--require-fields"]
-               + (["--require-land-pattern"] if a.policy == "product" else [])
+               + (["--require-land-pattern", "--hold-baseline", a.hold_baseline] if a.policy == "product" else [])
+               + (["--hold-comments", a.hold_comments] if a.policy == "product" and a.hold_comments else [])
                + (["--frozen"] if lib.get("status") == "frozen" else []) + [
                              "--projects"]
                + [ki / pr["dir"] for pr in prjs.values()

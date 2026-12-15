@@ -422,24 +422,171 @@ def check_holds(fname, holds, add):
     return good
 
 
-REG_OPEN = {"id", "footprint", "owner", "until"}
+REG_OPEN = {"id", "footprint", "status", "owner", "until"}
 REG_OPEN_DEV = REG_OPEN | {"document", "page", "land_sha256"}
-REG_CLEARED = {"id", "footprint", "cleared_by", "land_sha256", "note"}
+REG_CLEARED = REG_OPEN | {"cleared_by", "land_sha256", "note"}
+REG_CLEARED_DEV = REG_CLEARED | {"document", "page"}
 LEAD_ISSUE = 10
+REPO = "sslivins/thermostat"
+CLEAR_LINE = re.compile(r"^CLEAR-HOLD: (\S+) land_sha256=([0-9a-f]{64})[ \t]*$", re.M)
 
 
 def _cleared_by_ok(cb):
-    """{issue: 10, comment: <positive int>}: the lead comment on the task
-    issue that cleared the hold.  Nothing else clears a hold."""
+    """{issue: 10, comment: <positive int>}: the authorised #10 comment that
+    carries the CLEAR-HOLD line.  Nothing else clears a hold."""
     return isinstance(cb, dict) and set(cb) == {"issue", "comment"} and cb["issue"] == LEAD_ISSUE \
         and isinstance(cb["comment"], int) and not isinstance(cb["comment"], bool) and cb["comment"] > 0
 
+
+def registry_keys(text):
+    """every (id, footprint) a holds registry text lists, any schema the
+    registry has had (deviations.yaml schema 1 open/resolved; holds.yaml
+    schema 2 open/cleared; schema 3 holds with status)"""
+    d = yaml.safe_load(text)
+    keys = set()
+    if not isinstance(d, dict):
+        return keys
+    for k in ("open", "resolved", "cleared", "holds"):
+        for e in d.get(k) or []:
+            if isinstance(e, dict) and isinstance(e.get("id"), str) and isinstance(e.get("footprint"), str):
+                keys.add((e["id"], e["footprint"]))
+    return keys
+
+
+def git_hold_baseline(lib):
+    """fbb4b40 review 1 (lead ruling): the holds that may never disappear.
+    The union of every registry state from the merge base with origin/main
+    through every branch commit that touched it (holds.yaml, or its earlier
+    name deviations.yaml), so a hold registered and later deleted on the
+    branch is caught as well.  Returns (keys, error); fail-closed on any git
+    failure."""
+    import subprocess
+    lib = pathlib.Path(lib).resolve()
+
+    cwd = [lib]  # becomes the top level: pathspecs are relative to -C
+
+    def git(*a):
+        r = subprocess.run(["git", "-C", str(cwd[0]), *a], capture_output=True, text=True)
+        if r.returncode:
+            raise RuntimeError(f"git {' '.join(a)}: {(r.stderr or r.stdout).strip()[-200:]}")
+        return r.stdout
+    try:
+        top = pathlib.Path(git("rev-parse", "--show-toplevel").strip()).resolve()
+        rel = lib.relative_to(top).as_posix()
+        cwd[0] = top
+        base = git("merge-base", "HEAD", "origin/main").strip()
+        paths = [f"{rel}/holds.yaml", f"{rel}/deviations.yaml"]
+        revs = [base] + git("rev-list", f"{base}..HEAD", "--", *paths).split()
+    except (RuntimeError, ValueError, OSError) as e:
+        return None, f"hold baseline unavailable ({e}); CI needs the full history and origin/main"
+    keys = set()
+    for rev in revs:
+        for p in paths:
+            try:
+                keys |= registry_keys(git("show", f"{rev}:{p}"))
+            except RuntimeError:
+                continue  # the file did not exist at that revision
+    return {"base": base, "revisions": len(revs), "keys": sorted(keys)}, None
+
+
+def load_authorisers(lib):
+    p = lib / "hold_authorisers.yaml"
+    d = strictyaml.load(p.read_text()) if p.exists() else None
+    if not isinstance(d, dict) or d.get("schema") != 1 or not isinstance(d.get("authorisers"), list) \
+            or not d["authorisers"] or any(not isinstance(x, str) or not x.strip() for x in d["authorisers"]):
+        return None
+    return {x.strip() for x in d["authorisers"]}
+
+
+def github_comment_fetcher(repo=REPO, token=None):
+    """GET /repos/{repo}/issues/comments/{id} with the workflow token
+    (read-only); raises on any failure (the caller keeps the hold open)"""
+    import urllib.request
+
+    def fetch(cid):
+        req = urllib.request.Request(f"https://api.github.com/repos/{repo}/issues/comments/{int(cid)}",
+                                     headers={"Accept": "application/vnd.github+json",
+                                              "User-Agent": "thermostat-lib-check"})
+        if token:
+            req.add_header("Authorization", f"Bearer {token}")
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.load(r)
+    return fetch
+
+
+def verify_clear(e, dig, fetch, authorisers):
+    """[] when the cleared_by comment authorises exactly this clear: it is a
+    comment on issue LEAD_ISSUE of REPO, by an allowlisted author, with the
+    line 'CLEAR-HOLD: <id> land_sha256=<digest>' for this id and the land as
+    it is now.  Every failure (lookup included) is a finding."""
+    cid = e["cleared_by"]["comment"]
+    if authorisers is None:
+        return ["hold_authorisers.yaml missing or invalid (schema: 1, authorisers: [logins])"]
+    if fetch is None:
+        return [f"no verification source for comment {cid} (GitHub API or recorded response)"]
+    try:
+        c = fetch(cid)
+    except Exception as x:  # noqa: BLE001 -- any lookup failure keeps the hold open
+        return [f"comment {cid}: GitHub API lookup failed ({type(x).__name__}: {str(x)[:120]})"]
+    out = []
+    if not isinstance(c, dict):
+        return [f"comment {cid}: unreadable response"]
+    if str(c.get("id")) != str(cid):
+        out.append(f"comment {cid}: response is comment {c.get('id')}")
+    if not str(c.get("issue_url", "")).endswith(f"/repos/{REPO}/issues/{LEAD_ISSUE}"):
+        out.append(f"comment {cid} is not on {REPO}#{LEAD_ISSUE} (issue_url {c.get('issue_url')})")
+    login = (c.get("user") or {}).get("login") if isinstance(c.get("user"), dict) else None
+    if login not in authorisers:
+        out.append(f"comment {cid} author {login!r} is not in hold_authorisers.yaml")
+    lines = set(CLEAR_LINE.findall(str(c.get("body") or "")))
+    if (e["id"], e["land_sha256"]) not in lines:
+        out.append(f"comment {cid} has no line 'CLEAR-HOLD: {e['id']} land_sha256={e['land_sha256']}' "
+                   f"(found {sorted(lines) or 'none'})")
+    if dig is not None and dig != e["land_sha256"]:
+        out.append(f"the land is now {dig}, not the cleared {e['land_sha256']}")
+    return out
 
 ATTR_CLASS = ("smd", "through_hole")
 # tokens that drop a footprint from the placement (pos) files or the BOM:
 # only bare test pads and fiducials (no part is placed) may carry them
 ATTR_EXCLUDE = ("exclude_from_pos_files", "exclude_from_bom")
 POS_EXCLUDE_OK = re.compile(r"(TestPoint_Pad|Fiducial)_[A-Za-z0-9_.-]+")
+
+
+def bare_pad_exempt(fname, fp):
+    """fbb4b40 review 2 (lead ruling): THE one definition of a bare test pad
+    or fiducial, shared by placement_attr (static) and lp_plot.placement
+    (the pinned kicad-cli pos export).  Exempt iff: the name is on the
+    allowlist (POS_EXCLUDE_OK), there is at least one pad, and every pad is
+    an smd pad with a positive size on exactly one copper side (F.Cu or
+    B.Cu), a mask opening on that side, and no paste.  Returns
+    (exempt, why_not)."""
+    if not POS_EXCLUDE_OK.fullmatch(fname):
+        return False, f"name not on the allowlist {POS_EXCLUDE_OK.pattern}"
+    pads = [p for p in find_all(fp, "pad") if isinstance(p, list) and len(p) > 2]
+    if not pads:
+        return False, "no pads"
+    for p in pads:
+        num = str(p[1]) or "(unnumbered)"
+        if str(p[2]) != "smd":
+            return False, f"pad {num} is {p[2]}, not smd"
+        size = find(p, "size")
+        try:
+            w, h = float(size[1]), float(size[2])
+        except (TypeError, IndexError, ValueError):
+            w = h = 0.0
+        if not (w > 0 and h > 0):
+            return False, f"pad {num} has no copper geometry (size {size and size[1:]})"
+        lay = [str(v) for v in (find(p, "layers") or [])[1:]]
+        cu = [x for x in lay if x.endswith(".Cu")]
+        if cu not in (["F.Cu"], ["B.Cu"]):
+            return False, f"pad {num} copper {cu}: need exactly one of F.Cu / B.Cu"
+        side = cu[0][0]
+        if f"{side}.Mask" not in lay:
+            return False, f"pad {num} has no {side}.Mask opening"
+        if any(x.endswith(".Paste") or x == "*.Paste" for x in lay) or any(x.startswith("*.") for x in lay):
+            return False, f"pad {num} layers {lay}: paste or wildcard layers"
+    return True, ""
 
 
 def placement_attr(fname, fp, require_lp):
@@ -467,13 +614,10 @@ def placement_attr(fname, fp, require_lp):
     if other:
         out.append(f"{fname}: attr {shown}: tokens {other} are not allowed (only one of {list(ATTR_CLASS)}, "
                    "plus the exclusions for an allowlisted bare pad)")
-    bare = bool(POS_EXCLUDE_OK.fullmatch(fname)) and not tht and all(
-        str(p[2]) == "smd" and "F.Paste" not in [str(v) for v in (find(p, "layers") or [])[1:]]
-        and "B.Paste" not in [str(v) for v in (find(p, "layers") or [])[1:]] for p in pads)
+    bare, why = bare_pad_exempt(fname, fp)
     if exc and not bare:
         out.append(f"{fname}: attr {shown}: {exc} only on an allowlisted bare test pad or fiducial "
-                   f"({POS_EXCLUDE_OK.pattern}, smd copper/mask pads, no paste); a placed part stays in the "
-                   "placement and BOM outputs")
+                   f"(bare_pad_exempt: {why}); a placed part stays in the placement and BOM outputs")
     if len(cls) > 1:
         out.append(f"{fname}: attr {shown}: more than one placement class; exactly one of {list(ATTR_CLASS)}")
     elif cls and cls[0] != want:
@@ -483,88 +627,105 @@ def placement_attr(fname, fp, require_lp):
     return out
 
 
-def hold_registry(lib, pfps, add):
-    """2f0dbd5 review 1 (lead ruling): lib/holds.yaml is the independent list
-    of every footprint hold.  open: one entry per hold carried in
-    provenance.yaml (same id, footprint, owner, until); a LIB-DEV deviation
-    entry also pins the cited record (document, page) and the digest of the
-    deviated land.  A hold leaves open only by moving to cleared: with
-    cleared_by {issue: 10, comment: N}, the lead's comment that cleared it,
-    and the digest of the land at clearing.  The checker does not judge
-    evidence: without cleared_by the hold stays open, so deleting it from
-    provenance.yaml fails."""
+def hold_registry(lib, pfps, add, baseline=None, fetch=None):
+    """lib/holds.yaml (schema 3) is the independent, permanent list of every
+    footprint hold (fbb4b40 review 1 and the lead's ruling on it):
+
+      * every entry has status open or cleared; an open entry matches a hold
+        on the footprint (id, owner, until) and a LIB-DEV entry also pins the
+        deviated land (document, page, land_sha256);
+      * a hold is never deleted: every (id, footprint) in the baseline
+        (git_hold_baseline, or the fixture's) must still be listed;
+      * status cleared needs cleared_by {issue: 10, comment: N} where comment
+        N, fetched from the GitHub API (or a recorded response in fixtures),
+        is on #10, is by an author in hold_authorisers.yaml and carries
+        'CLEAR-HOLD: <id> land_sha256=<digest>' for this id and the land as
+        it is now.  A lookup failure fails.  Only then may the footprint drop
+        the hold (and its deviation)."""
     p = lib / "holds.yaml"
     if not p.exists():
         add("LANDPATTERN", "holds.yaml missing: the hold registry is required")
         return
     d = strictyaml.load(p.read_text())
-    opn = d.get("open") if isinstance(d, dict) else None
-    clr = d.get("cleared") if isinstance(d, dict) else None
-    if not isinstance(d, dict) or d.get("schema") != 2 or set(d) != {"schema", "open", "cleared"} \
-            or not isinstance(opn, list) or not isinstance(clr, list):
-        add("LANDPATTERN", "holds.yaml: need schema: 2, open: [...], cleared: [...]")
+    rows = d.get("holds") if isinstance(d, dict) else None
+    if not isinstance(d, dict) or d.get("schema") != 3 or set(d) != {"schema", "holds"} \
+            or not isinstance(rows, list):
+        add("LANDPATTERN", "holds.yaml: need schema: 3, holds: [...] (each entry status open|cleared)")
         return
+    if baseline is None:
+        add("LANDPATTERN", "holds.yaml: no hold baseline (merge base) supplied: deletions cannot be "
+            "ruled out, so the registry check fails")
+    authorisers = load_authorisers(lib)
     seen = set()
     reg_open = set()
-    for kind, rows in (("open", opn), ("cleared", clr)):
-        for e in rows:
-            dev_id = isinstance(e, dict) and isinstance(e.get("id"), str) and e["id"].startswith("LIB-DEV")
-            keys = REG_CLEARED if kind == "cleared" else (REG_OPEN_DEV if dev_id else REG_OPEN)
-            if not isinstance(e, dict) or set(e) != keys or any(
-                    not isinstance(e[k], str) or not e[k].strip() for k in ("id", "footprint")):
-                add("LANDPATTERN", f"holds.yaml {kind}: entry must be {sorted(keys)}, got {e!r}")
-                continue
-            if dev_id and not DEV_ID.match(e["id"]):
-                add("LANDPATTERN", f"holds.yaml {kind}: {e['id']}: a deviation must be LIB-DEV-<ID>")
-                continue
-            key = (e["id"], e["footprint"])
-            if key in seen:
-                add("LANDPATTERN", f"holds.yaml: {e['id']} on {e['footprint']} listed more than once")
-            seen.add(key)
-            ent = pfps.get(e["footprint"])
-            if not isinstance(ent, dict):
-                add("LANDPATTERN", f"holds.yaml {kind} {e['id']}: footprint {e['footprint']} not in provenance.yaml")
-                continue
-            lp = ent.get("land_pattern") if isinstance(ent.get("land_pattern"), dict) else {}
-            try:
-                dig = fpgen.land_digest(lp) if lp else None
-            except (KeyError, TypeError, ValueError):
-                dig = None  # land_pattern() reports the unreadable record
-            dev = lp.get("deviation")
-            on_fp = {h.get("id"): h for h in (ent.get("holds") or []) if isinstance(h, dict)}
-            tag = f"holds.yaml {kind} {e['id']} ({e['footprint']})"
-            if kind == "open":
-                reg_open.add(key)
-                h = on_fp.get(e["id"])
-                if h is None:
-                    add("LANDPATTERN", f"{tag}: open hold not on the footprint: a hold clears only by moving "
-                        "to cleared: with cleared_by {issue: 10, comment: <lead comment id>}")
-                elif (h.get("owner"), h.get("until")) != (e["owner"], e["until"]):
-                    add("LANDPATTERN", f"{tag}: the footprint hold's owner/until {h.get('owner')!r}/"
-                        f"{h.get('until')!r} differ from the registry")
-                if dev_id:
-                    if not isinstance(dev, dict) or dev.get("id") != e["id"]:
-                        add("LANDPATTERN", f"{tag}: open deviation not recorded on the footprint (deviation and "
-                            "LIB-DEV hold of the same id)")
-                    if e["until"] != "fabrication readiness":
-                        add("LANDPATTERN", f"{tag}: a deviation is held until 'fabrication readiness'")
-                    if (lp.get("document"), lp.get("page")) != (e["document"], e["page"]):
-                        add("LANDPATTERN", f"{tag}: the land record cites {lp.get('document')} p{lp.get('page')}, "
-                            f"the open deviation {e['document']} p{e['page']}")
-                    if dig is not None and dig != e["land_sha256"]:
-                        add("LANDPATTERN", f"{tag}: the deviated land changed (land_sha256 {dig}); "
-                            "a changed deviated land is re-recorded and reviewed")
-                continue
-            if not _cleared_by_ok(e["cleared_by"]):
-                add("LANDPATTERN", f"{tag}: cleared_by must be {{issue: {LEAD_ISSUE}, comment: <lead comment id>}}, "
-                    f"got {e['cleared_by']!r}: the hold stays open")
-            if e["id"] in on_fp or (dev_id and dev is not None):
-                add("LANDPATTERN", f"{tag}: cleared but the footprint still carries the hold or its deviation")
-            if dig is not None and dig != e["land_sha256"]:
-                add("LANDPATTERN", f"{tag}: the land changed after clearing (land_sha256 {dig}); "
-                    "the lead clears the land it saw")
-            if not isinstance(e["note"], str) or not e["note"].strip():
-                add("LANDPATTERN", f"{tag}: note missing")
+    for e in rows:
+        st = e.get("status") if isinstance(e, dict) else None
+        dev_id = isinstance(e, dict) and isinstance(e.get("id"), str) and e["id"].startswith("LIB-DEV")
+        if st == "open":
+            keys = REG_OPEN_DEV if dev_id else REG_OPEN
+        elif st == "cleared":
+            keys = REG_CLEARED_DEV if dev_id else REG_CLEARED
+        else:
+            add("LANDPATTERN", f"holds.yaml: entry status must be open or cleared, got {e!r}")
+            continue
+        if set(e) != keys or any(not isinstance(e[k], str) or not e[k].strip() for k in ("id", "footprint")):
+            add("LANDPATTERN", f"holds.yaml {st}: entry must be {sorted(keys)}, got {e!r}")
+            continue
+        if dev_id and not DEV_ID.match(e["id"]):
+            add("LANDPATTERN", f"holds.yaml {st}: {e['id']}: a deviation must be LIB-DEV-<ID>")
+            continue
+        key = (e["id"], e["footprint"])
+        if key in seen:
+            add("LANDPATTERN", f"holds.yaml: {e['id']} on {e['footprint']} listed more than once")
+        seen.add(key)
+        ent = pfps.get(e["footprint"])
+        if not isinstance(ent, dict):
+            add("LANDPATTERN", f"holds.yaml {st} {e['id']}: footprint {e['footprint']} not in provenance.yaml")
+            continue
+        lp = ent.get("land_pattern") if isinstance(ent.get("land_pattern"), dict) else {}
+        try:
+            dig = fpgen.land_digest(lp) if lp else None
+        except (KeyError, TypeError, ValueError):
+            dig = None  # land_pattern() reports the unreadable record
+        dev = lp.get("deviation")
+        on_fp = {h.get("id"): h for h in (ent.get("holds") or []) if isinstance(h, dict)}
+        tag = f"holds.yaml {st} {e['id']} ({e['footprint']})"
+        if st == "open":
+            reg_open.add(key)
+            h = on_fp.get(e["id"])
+            if h is None:
+                add("LANDPATTERN", f"{tag}: open hold not on the footprint: a hold clears only by status "
+                    "cleared with cleared_by an authorised #10 CLEAR-HOLD comment")
+            elif (h.get("owner"), h.get("until")) != (e["owner"], e["until"]):
+                add("LANDPATTERN", f"{tag}: the footprint hold's owner/until {h.get('owner')!r}/"
+                    f"{h.get('until')!r} differ from the registry")
+            if dev_id:
+                if not isinstance(dev, dict) or dev.get("id") != e["id"]:
+                    add("LANDPATTERN", f"{tag}: open deviation not recorded on the footprint (deviation and "
+                        "LIB-DEV hold of the same id)")
+                if e["until"] != "fabrication readiness":
+                    add("LANDPATTERN", f"{tag}: a deviation is held until 'fabrication readiness'")
+                if (lp.get("document"), lp.get("page")) != (e["document"], e["page"]):
+                    add("LANDPATTERN", f"{tag}: the land record cites {lp.get('document')} p{lp.get('page')}, "
+                        f"the open deviation {e['document']} p{e['page']}")
+                if dig is not None and dig != e["land_sha256"]:
+                    add("LANDPATTERN", f"{tag}: the deviated land changed (land_sha256 {dig}); "
+                        "a changed deviated land is re-recorded and reviewed")
+            continue
+        if not _cleared_by_ok(e["cleared_by"]):
+            add("LANDPATTERN", f"{tag}: cleared_by must be {{issue: {LEAD_ISSUE}, comment: <comment id>}}, "
+                f"got {e['cleared_by']!r}: the hold stays open")
+        else:
+            for m in verify_clear(e, dig, fetch, authorisers):
+                add("LANDPATTERN", f"{tag}: clear not authorised: {m}: the hold stays open")
+        if e["id"] in on_fp or (dev_id and dev is not None):
+            add("LANDPATTERN", f"{tag}: cleared but the footprint still carries the hold or its deviation")
+        if not isinstance(e["note"], str) or not e["note"].strip():
+            add("LANDPATTERN", f"{tag}: note missing")
+    if baseline is not None:
+        for hid, fp in sorted(set(map(tuple, baseline)) - seen):
+            add("LANDPATTERN", f"holds.yaml: hold {hid} on {fp} is in the baseline (merge base or a branch "
+                "commit) but no longer listed: holds are never deleted, they move to status cleared")
     for fname, ent in sorted(pfps.items()):
         for h in (ent.get("holds") or []) if isinstance(ent.get("holds"), list) else []:
             if isinstance(h, dict) and (h.get("id"), fname) not in reg_open:
@@ -787,7 +948,8 @@ def load_docs(lib, add):
     return {str(k): v for k, v in docs.items()}
 
 
-def check(lib: pathlib.Path, projects, require_fields, require_lp=False, frozen=False):
+def check(lib: pathlib.Path, projects, require_fields, require_lp=False, frozen=False,
+          hold_baseline=None, hold_fetch=None):
     out = []
     add = lambda c, m: out.append({"code": c, "msg": m})  # noqa: E731
     psyms, pfps = load_prov(lib, add)
@@ -903,7 +1065,8 @@ def check(lib: pathlib.Path, projects, require_fields, require_lp=False, frozen=
     for k in sorted(set(pfps) - set(fps)):
         add("PROVENANCE", f"provenance entry for footprint {k} which is not in the library")
     if require_lp:
-        hold_registry(lib, {k: v for k, v in pfps.items() if isinstance(v, dict)}, add)
+        hold_registry(lib, {k: v for k, v in pfps.items() if isinstance(v, dict)}, add,
+                      hold_baseline, hold_fetch)
     for fname, fp in fps.items():
         if fname not in pfps:
             # PROVENANCE already fails; the land-pattern record lives in the
@@ -939,10 +1102,38 @@ def main():
     ap.add_argument("--require-fields", action="store_true")
     ap.add_argument("--require-land-pattern", action="store_true")
     ap.add_argument("--frozen", action="store_true", help="library status frozen: open holds fail (LIB_HOLD)")
+    ap.add_argument("--hold-baseline", default="git",
+                    help="'git' (merge base with origin/main plus branch history) or a JSON file "
+                         "{keys: [[id, footprint], ...]}")
+    ap.add_argument("--hold-comments", help="JSON {comment_id: recorded API response} instead of the "
+                    "live GitHub API (fixtures)")
     ap.add_argument("--json")
     a = ap.parse_args()
+    pre = []
+    baseline = fetch = None
+    if a.require_land_pattern:
+        if a.hold_baseline == "git":
+            bl, err = git_hold_baseline(a.lib)
+        else:
+            try:
+                bl, err = json.loads(pathlib.Path(a.hold_baseline).read_text()), None
+            except (OSError, ValueError) as e:
+                bl, err = None, f"hold baseline {a.hold_baseline}: {e}"
+        if err:
+            pre.append({"code": "LANDPATTERN", "msg": err})
+        else:
+            baseline = bl["keys"]
+            print(f"hold baseline: {len(baseline)} hold(s) from {bl.get('revisions', '?')} revision(s), "
+                  f"merge base {bl.get('base', 'n/a')}")
+        if a.hold_comments:
+            rec = json.loads(pathlib.Path(a.hold_comments).read_text())
+            fetch = lambda cid: rec[str(cid)]  # noqa: E731  (KeyError: lookup failed)
+        else:
+            fetch = github_comment_fetcher(os.environ.get("GITHUB_REPOSITORY") or REPO,
+                                           os.environ.get("GITHUB_TOKEN"))
     try:
-        out = check(pathlib.Path(a.lib), a.projects, a.require_fields, a.require_land_pattern, a.frozen)
+        out = pre + check(pathlib.Path(a.lib), a.projects, a.require_fields, a.require_land_pattern, a.frozen,
+                          baseline, fetch)
     except (OSError, ValueError, IndexError) as e:
         out = [{"code": "LIB_CORRUPT", "msg": f"{type(e).__name__}: {e}"}]
     for x in out:

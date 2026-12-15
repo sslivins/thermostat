@@ -331,21 +331,38 @@ Recorded deviations: lib_check's LANDPATTERN rule accepts a `deviation` only as
 exactly `{id: LIB-DEV-*, basis, calc}` (non-blank strings) **and** an owned hold
 with the same id, so a deviation can never silently stand in for a maker land
 (fixtures P-L3, N59, N59-2, N59-3; N59-4 swaps the DPAK K/G lands).
-`lib/holds.yaml` is the independent registry of **every** footprint hold
-(not only deviations). An `open` entry names id, footprint, owner and until,
+`lib/holds.yaml` (schema 3) is the independent, permanent registry of
+**every** footprint hold (not only deviations); each entry has `status: open`
+or `status: cleared`. An open entry names id, footprint, owner and until,
 and while it is open the footprint must carry that hold with the same owner
 and until; a LIB-DEV entry also pins the cited record and `land_sha256`
 (fpgen.land_digest of the deviated land), and the footprint must carry the
 deviation. Deleting a hold (N59-16), or a deviation and its hold together
 (N59-5), fails, as do an unregistered hold or deviation (N59-17, N59-6), a
-hold whose until moved (N59-18) and a changed deviated land (N59-12). The
-checker does not judge evidence (lead ruling on the 2f0dbd5 review): a hold
-leaves `open` only by moving to `cleared` with `cleared_by: {issue: 10,
-comment: N}`, the #10 comment in which the lead cleared it, plus the land
-digest at clearing and a note, and with the hold and deviation gone from the
-footprint (P-L4). A document assertion without cleared_by (N59-7), a
-cleared_by that is not a #10 comment id (N59-8, N59-13), a cleared hold still
-on the footprint (N59-14) and a land changed after clearing (N59-15) fail.
+hold whose until moved (N59-18) and a changed deviated land (N59-12).
+
+Holds are never deleted (lead ruling on the fbb4b40 review): lib_check takes
+a baseline, every (id, footprint) in the registry at the merge base with
+origin/main and at every branch commit that touched holds.yaml (or its old
+name deviations.yaml), and any of them missing now fails (N63-5 J2 MM-HOLE
+deleted from both files, N63-6 the ERJP08 deviation, hold and entry deleted
+together, N63-11 the git baseline over a branch that registered and then
+deleted a hold). No baseline fails closed (N63-10); CI checks out the full
+history for it. The checker does not judge evidence: a hold becomes
+`status: cleared` only with `cleared_by: {issue: 10, comment: N}`, a land
+digest and a note, and CI fetches comment N through the GitHub API
+(workflow token, read-only `issues: read`). The comment must be on #10, its
+author in `lib/hold_authorisers.yaml`, and its body must contain the line
+`CLEAR-HOLD: <ID> land_sha256=<digest>` for that id and the land as it is
+now; then the footprint may drop the hold and its deviation (P-L4, from a
+recorded API response). A missing comment (N63), a wrong author (N63-2), id
+(N63-3) or digest (N63-4), a real lead comment that does not clear it
+(N63-7), a comment on another issue (N63-8) and an unreachable API (N63-9)
+fail, as do a cleared entry without cleared_by (N59-7) or with a non-#10
+reference (N59-8, N59-13), a cleared hold still on the footprint (N59-14)
+and a land changed after clearing (N59-15). Recorded responses for fixtures
+are in `tools/tests/hold_api/` (real API responses, trimmed to the fields
+lib_check reads).
 Catalog
 `query_spellings` (sourcing.yaml) lets a distributor spelling of an MPN be
 queried too: the key must be a drawn MPN, each spelling may differ only by
@@ -372,12 +389,25 @@ plotted regression with the inner lands removed).
 
 Placement attributes: exactly one class token, the one the pads make it
 (`through_hole` with a plated hole, else `smd`); `exclude_from_pos_files` and
-`exclude_from_bom` only on the allowlist of bare test pads and fiducials
-(`TestPoint_Pad_*`, `Fiducial_*`, smd copper/mask pads, no paste); any other
-attr token fails (N61-5, N61-9, N61-10, N61-12, N61-14). lp_plot also checks
-KiCad's actual pick-and-place export: the part is listed once, and in the
-`--smd-only` file iff the provenance mount is SMD (N61-11 doubled class,
-N61-13 a placed part excluded).
+`exclude_from_bom` only on an exempt bare pad; any other attr token fails
+(N61-5, N61-9, N61-10, N61-12, N61-14). lp_plot also checks KiCad's actual
+pick-and-place export: the part is listed once, and in the `--smd-only` file
+iff the provenance mount is SMD (N61-11 doubled class, N61-13 a placed part
+excluded). One definition of an exempt bare pad, `lib_check.bare_pad_exempt`,
+serves both checks: the name is `TestPoint_Pad_*` or `Fiducial_*` and every
+pad is smd with a positive size on exactly one copper side, a mask opening
+on that side and no paste. With `exclude_from_pos_files` such a footprint
+must give zero rows in both pick-and-place files, and zero rows is then the
+valid result (P-L7); without a mask opening (N62, plotted N62-2), without
+copper geometry (N62-3) or with paste (N62-4) it is a placed part.
+
+BOM quantity per refdes (lead ruling): the symbol field `BOM_Qty_Per_Refdes`
+(default 1) is the number of parts one reference designator places; J2 = 9
+(nine single contacts on one footprint). lib_catalog CATALOG_QTY requires a
+positive integer and, when it is above 1, the footprint's count of numbered
+plated (thru_hole) pads (run_ci_fixtures C36 J2 = 8, C36-2 an SMD part = 2,
+C36-3 not an integer). bom_build carries it as `qty` (line quantity = qty x
+boards).
 
 J2 (lead rulings, provisionally accepted): `MillMax_0914-2-15-20-77-14-11-0`
 is one contact; `MillMax_0914-2_J2_1x09` is the nine-contact row (DET_A R C W1

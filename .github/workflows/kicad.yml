@@ -22,6 +22,9 @@ on:
 
 permissions:
   contents: read
+  # lib_check reads the #10 comment that authorises a cleared hold
+  # (lib/holds.yaml, CLEAR-HOLD); read-only
+  issues: read
 
 env:
   KICAD_IMAGE: kicad/kicad@sha256:95b9db852c7025111dcbe2cd774e2a102522fad71d74c0257807368513180793
@@ -38,9 +41,17 @@ jobs:
         HOME: /tmp
     steps:
       - uses: actions/checkout@v4
+        with:
+          # lib_check's hold baseline: the registry at the merge base with
+          # origin/main and at every branch commit (holds are never deleted)
+          fetch-depth: 0
       - name: gates
         shell: bash
-        run: bash hardware/kicad/tools/ci.sh "$GITHUB_WORKSPACE/kicad-out"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          bash hardware/kicad/tools/ci.sh "$GITHUB_WORKSPACE/kicad-out"
       - name: summary
         if: always()
         shell: bash

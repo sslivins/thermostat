@@ -35,6 +35,7 @@ TOOLS = TESTS.parent
 KI_REAL = TOOLS.parent
 DEMO = TESTS / "demo"
 sys.path.insert(0, str(TOOLS))
+import lib_check  # noqa: E402
 import schgen  # noqa: E402
 GATE_FALLOUT = {"CLI_FAIL", "REPORT_CORRUPT", "REPORT_INCOMPLETE", "EXPORT_MISSING", "ERC_ERROR",
                 "ERC_UNWAIVED", "BOM_INPUT", "OUTPUT_MISSING", "CHILD_FAIL"}
@@ -375,6 +376,23 @@ def snap_edit(ki, fn):
     p.write_text(json.dumps(d, indent=1))
 
 
+@case("C36", "CATALOG_QTY", {"REGEN_DIFF", "CATALOG_DRIFT"}, tree="product")
+def c36(ki):
+    """product: J2 BOM_Qty_Per_Refdes 8 on a nine-contact footprint (lead ruling: equals the plated pads)"""
+    native_sub(ki, '(property "BOM_Qty_Per_Refdes" "9"', '(property "BOM_Qty_Per_Refdes" "8"')
+
+
+@case("C36-2", "CATALOG_QTY", {"REGEN_DIFF", "CATALOG_DRIFT"}, tree="product")
+def c36_2(ki):
+    """product: BOM_Qty_Per_Refdes 2 on an all-SMD part (ST_DPAK has no plated contact pads)"""
+    native_sub(ki, '(property "MPN" "TS820-600B-TR"', '(property "BOM_Qty_Per_Refdes" "2")\n\t\t(property "MPN" "TS820-600B-TR"')
+
+
+@case("C36-3", "CATALOG_QTY", {"REGEN_DIFF", "CATALOG_DRIFT"}, tree="product")
+def c36_3(ki):
+    """product: J2 BOM_Qty_Per_Refdes 'nine' (not a positive integer)"""
+    native_sub(ki, '(property "BOM_Qty_Per_Refdes" "9"', '(property "BOM_Qty_Per_Refdes" "nine"')
+
 @case("C26", "CATALOG_MAKER", {"REGEN_DIFF", "CATALOG_DRIFT"}, tree="product")
 def c26(ki):
     """product: a TI logic part cites a second-source LCSC row (TECH PUBLIC C19829662 for 1G17)"""
@@ -581,11 +599,18 @@ def run_case(c, td: pathlib.Path):
     ki, policy = build_tree(c["tree"], td)
     if c["tree"] == "real":
         policy = "demo"  # C20: the misuse under test
+    extra = []
+    if (ki / "lib" / "holds.yaml").exists():
+        # the copied tree is not a git checkout: the hold baseline is the
+        # pristine registry, taken before the mutation
+        bl = td / "hold-baseline.json"
+        bl.write_text(json.dumps({"keys": sorted(lib_check.registry_keys((ki / "lib" / "holds.yaml").read_text()))}))
+        extra = ["--hold-baseline", str(bl)]
     watch = c["fn"](ki) if c["tree"] != "real" else None
     before = sha(watch) if watch else None
     out = td / "out"
     r = subprocess.run([sys.executable, str(TOOLS / "ci.py"), "--root", str(ki), "--out", str(out),
-                        "--no-fixtures", "--policy", policy], capture_output=True, text=True)
+                        "--no-fixtures", "--policy", policy] + extra, capture_output=True, text=True)
     try:
         f = json.loads((out / "ci-findings.json").read_text())
     except (OSError, ValueError) as e:

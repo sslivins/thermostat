@@ -40,6 +40,11 @@ alternate candidates.
                     exists; a maker with no alias entry
   CATALOG_CLASS     the symbol's JLC_Class disagrees with the evidence
                     (base -> basic, expand -> extended, none -> not-listed)
+  CATALOG_QTY       BOM_Qty_Per_Refdes (symbol field, default 1: parts per
+                    reference designator, e.g. J2 = 9 single contacts on
+                    one footprint) is not a positive integer, or is > 1 and
+                    differs from the footprint's count of numbered plated
+                    (thru_hole) pads
   CATALOG_ALT       the Alternates field names an MPN that is not an
                     admitted alternate for this part; an admitted_alternates
                     entry that is malformed (schema above)
@@ -67,7 +72,7 @@ ISO_Z = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
 AUTH = "not retrieved: Digi-Key 403 / Mouser captcha 2026-12-14 PT; Digi-Key API pending (Q-M2-1)"
 COLS = ["symbol", "manufacturer", "mpn", "footprint", "hand_class", "lcsc", "lcsc_maker_ok",
         "jlc_library", "jlc_stock", "jlc_fetched_utc", "auth_stock", "single_source",
-        "admitted_alternates", "alternate_candidates", "flags"]
+        "admitted_alternates", "alternate_candidates", "bom_qty_per_refdes", "flags"]
 
 
 def norm(s):
@@ -196,6 +201,31 @@ def reconcile(rows):
     return out, sorted(bad.items())
 
 
+def plated_pads(lib, fp_field):
+    """numbered thru_hole pads of thermostat:<name> (None if unreadable)"""
+    lname, _, fname = fp_field.partition(":")
+    p = lib / "thermostat.pretty" / f"{fname}.kicad_mod"
+    if lname != "thermostat" or not p.exists():
+        return None
+    return sum(1 for pad in find_all(parse(p.read_text()), "pad")
+               if len(pad) > 2 and str(pad[1]).strip() and str(pad[2]) == "thru_hole")
+
+
+def bom_qty(lib, name, f, bad):
+    """lead ruling (#10, J2): parts per refdes; > 1 only where one footprint
+    carries that many single-contact parts, so it must equal the plated pads"""
+    raw = f.get("BOM_Qty_Per_Refdes", "1").strip() or "1"
+    if not re.fullmatch(r"[1-9]\d*", raw):
+        bad.append(f"CATALOG_QTY: {name}: BOM_Qty_Per_Refdes {raw!r} is not a positive integer")
+        return raw
+    if int(raw) > 1:
+        n = plated_pads(lib, f.get("Footprint", ""))
+        if n != int(raw):
+            bad.append(f"CATALOG_QTY: {name}: BOM_Qty_Per_Refdes {raw} but footprint {f.get('Footprint')} "
+                       f"has {n} numbered plated contact pad(s)")
+    return raw
+
+
 def build(lib, src):
     bad = []
     ev = lib / src["jlc_evidence"]
@@ -284,6 +314,7 @@ def build(lib, src):
             "jlc_library": lib_class, "jlc_stock": stock, "jlc_fetched_utc": snap.get("fetched_utc", ""),
             "auth_stock": AUTH, "single_source": "no" if ok_alts else "yes",
             "admitted_alternates": "; ".join(ok_alts), "alternate_candidates": cand,
+            "bom_qty_per_refdes": bom_qty(lib, name, f, bad),
             "flags": "; ".join(flags)})
     rows.sort(key=lambda r: r["symbol"])
     buf = io.StringIO()

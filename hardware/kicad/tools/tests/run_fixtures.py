@@ -1453,27 +1453,175 @@ def _lp(lib, fp):
     return strictyaml.load((lib / "provenance.yaml").read_text())["footprints"][fp]["land_pattern"]
 
 
-LEAD_CLEAR = {"issue": 10, "comment": 7741076488}
+# fbb4b40 review 1 (lead ruling): a clear is authorised by a #10 comment
+# fetched through the GitHub API.  Fixtures use recorded responses
+# (tests/hold_api/<id>.json, real API responses trimmed to the fields
+# lib_check reads); a valid clear substitutes the CLEAR-HOLD line into the
+# body of a recorded response.
+HOLD_API = TESTS / "hold_api"
+CLEAR_ID = 990000001       # the synthesised authorising comment
+RULING_ID = 7744469298     # real: the lead's hold ruling, no CLEAR-HOLD line
+LEAD_CLEAR = {"issue": 10, "comment": CLEAR_ID}
 
 
-def _clear(lib, cleared_by=LEAD_CLEAR, drop=True, note="fixture: lead cleared the deviation"):
-    """the recorded clearing path (2f0dbd5 review 1, lead ruling): the
-    deviation and its hold leave provenance.yaml and the registry entry moves
-    to cleared: with cleared_by (the lead's #10 comment) and the land digest.
-    cleared_by=None omits the key."""
+def _recorded(cid):
+    return json.loads((HOLD_API / f"{cid}.json").read_text())
+
+
+def _clear_comment(hid, dig, login="sslivins", issue=10, cid=CLEAR_ID):
+    c = _recorded(RULING_ID)
+    c.update({"id": cid, "issue_url": f"https://api.github.com/repos/sslivins/thermostat/issues/{issue}",
+              "body": f"lead clears the hold after review\n\nCLEAR-HOLD: {hid} land_sha256={dig}\n"})
+    c["user"] = {"login": login}
+    return c
+
+
+def _clear(lib, cleared_by=LEAD_CLEAR, drop=True, note="fixture: lead cleared the deviation", comment=None):
+    """the recorded clearing path (fbb4b40 review 1, lead ruling): the
+    deviation and its hold leave provenance.yaml and the registry entry goes
+    to status cleared with cleared_by (the authorising #10 comment) and the
+    land digest.  cleared_by=None omits the key.  Returns the fixture
+    options: the recorded comments the fetcher serves (default: a valid
+    CLEAR-HOLD for LIB-DEV-ERJP08 at the current land)."""
     import fpgen
     if drop:
         _drop_deviation(lib)
     dig = fpgen.land_digest(_lp(lib, ERJ))
 
     def f(d):
-        d["open"] = [e for e in d["open"] if e["id"] != "LIB-DEV-ERJP08"]
-        e = {"id": "LIB-DEV-ERJP08", "footprint": ERJ}
-        if cleared_by is not None:
-            e["cleared_by"] = cleared_by
-        e.update({"land_sha256": dig, "note": note})
-        d["cleared"] = [e]
+        for e in d["holds"]:
+            if e["id"] == "LIB-DEV-ERJP08":
+                e["status"] = "cleared"
+                if cleared_by is not None:
+                    e["cleared_by"] = cleared_by
+                e["land_sha256"] = dig
+                e["note"] = note
     _registry(lib, f)
+    return {"comments": {CLEAR_ID: comment if comment is not None else _clear_comment("LIB-DEV-ERJP08", dig),
+                         RULING_ID: _recorded(RULING_ID)}}
+
+
+def _erj_digest(lib):
+    import fpgen
+    return fpgen.land_digest(_lp(lib, ERJ))
+
+
+@fixture("N63", "LANDPATTERN", kind="prodlib", reason="GitHub API lookup failed")
+def n63(lib):
+    """fbb4b40 review 1 probe: cleared_by a comment id that does not exist (the API 404s)"""
+    return _clear(lib, cleared_by={"issue": 10, "comment": 1})
+
+
+@fixture("N63-2", "LANDPATTERN", kind="prodlib", reason="is not in hold_authorisers.yaml")
+def n63_2(lib):
+    """a correct CLEAR-HOLD line on #10, by an author not on the allowlist"""
+    o = _clear(lib)
+    o["comments"][CLEAR_ID] = _clear_comment("LIB-DEV-ERJP08", _erj_digest(lib), login="not-the-lead")
+    return o
+
+
+@fixture("N63-3", "LANDPATTERN", kind="prodlib", reason="has no line 'CLEAR-HOLD: LIB-DEV-ERJP08")
+def n63_3(lib):
+    """the authorising comment clears another hold id (MM-HOLE) with the ERJP08 digest"""
+    o = _clear(lib)
+    o["comments"][CLEAR_ID] = _clear_comment("MM-HOLE", _erj_digest(lib))
+    return o
+
+
+@fixture("N63-4", "LANDPATTERN", kind="prodlib", reason="has no line 'CLEAR-HOLD: LIB-DEV-ERJP08")
+def n63_4(lib):
+    """the authorising comment names LIB-DEV-ERJP08 with a different land digest"""
+    o = _clear(lib)
+    o["comments"][CLEAR_ID] = _clear_comment("LIB-DEV-ERJP08", "0" * 64)
+    return o
+
+
+@fixture("N63-5", "LANDPATTERN", kind="prodlib", reason="holds are never deleted")
+def n63_5(lib):
+    """fbb4b40 review 1 probe: the J2 MM-HOLE deleted from BOTH provenance.yaml and holds.yaml"""
+    p = lib / "provenance.yaml"
+    t = p.read_text()
+    i = t.index("\n  MillMax_0914-2_J2_1x09:\n")
+    j = t.index("      - {id: MM-HOLE,", i)
+    p.write_text(t[:j] + t[t.index("\n", j) + 1:])
+    _registry(lib, lambda d: d.__setitem__("holds", [e for e in d["holds"] if not (
+        e["id"] == "MM-HOLE" and e["footprint"] == "MillMax_0914-2_J2_1x09")]))
+
+
+@fixture("N63-6", "LANDPATTERN", kind="prodlib", reason="holds are never deleted")
+def n63_6(lib):
+    """the ERJP08 deviation, its hold and its registry entry all deleted together"""
+    _drop_deviation(lib)
+    _registry(lib, lambda d: d.__setitem__("holds", [e for e in d["holds"] if e["id"] != "LIB-DEV-ERJP08"]))
+
+
+@fixture("N63-7", "LANDPATTERN", kind="prodlib", reason="has no line 'CLEAR-HOLD")
+def n63_7(lib):
+    """fbb4b40 review 1 probe: cleared_by a real lead comment that does not clear it (the recorded
+    hold ruling 7744469298, which keeps the holds open)"""
+    return _clear(lib, cleared_by={"issue": 10, "comment": RULING_ID})
+
+
+@fixture("N63-8", "LANDPATTERN", kind="prodlib", reason="is not on sslivins/thermostat#10")
+def n63_8(lib):
+    """a correct CLEAR-HOLD line by the lead, but the comment is on #8"""
+    o = _clear(lib)
+    o["comments"][CLEAR_ID] = _clear_comment("LIB-DEV-ERJP08", _erj_digest(lib), issue=8)
+    return o
+
+
+@fixture("N63-9", "LANDPATTERN", kind="prodlib", reason="GitHub API lookup failed")
+def n63_9(lib):
+    """the API is unreachable: the clear fails, never passes"""
+    o = _clear(lib)
+    o["fetch_error"] = True
+    return o
+
+
+@fixture("N63-10", "LANDPATTERN", kind="prodlib", reason="no hold baseline")
+def n63_10(lib):
+    """no baseline supplied (merge base unavailable): the registry check fails closed"""
+    return {"baseline": None}
+
+
+@fixture("N63-11", "LANDPATTERN", kind="prodlib", reason="holds are never deleted")
+def n63_11(lib):
+    """git baseline: a temporary repo whose origin/main has no registry; branch commit 1 registers
+    MM-HOLE on J2 and branch commit 2 deletes it; git_hold_baseline must still report it"""
+    import subprocess
+    repo = lib.parent / "gitrepo"
+    rl = repo / "hardware" / "kicad" / "lib"
+    rl.mkdir(parents=True)
+    hy = rl / "holds.yaml"
+    full = (lib / "holds.yaml").read_text()
+
+    def g(*a):
+        subprocess.run(["git", "-C", str(repo), *a], check=True, capture_output=True)
+    g("init", "-q", "-b", "main")
+    g("config", "user.email", "fx@example.invalid")
+    g("config", "user.name", "fixture")
+    (repo / "README").write_text("main\n")
+    g("add", "-A")
+    g("commit", "-q", "-m", "main")
+    g("update-ref", "refs/remotes/origin/main", "HEAD")
+    g("checkout", "-q", "-b", "hw/x")
+    hy.write_text(full)
+    g("add", "-A")
+    g("commit", "-q", "-m", "register")
+    d = yaml.safe_load(full)
+    d["holds"] = [e for e in d["holds"] if not (e["id"] == "MM-HOLE" and e["footprint"] == "MillMax_0914-2_J2_1x09")]
+    hy.write_text(yaml.safe_dump(d, sort_keys=False))
+    g("commit", "-q", "-am", "drop")
+    bl, err = lib_check.git_hold_baseline(rl)
+    if err or ["MM-HOLE", "MillMax_0914-2_J2_1x09"] not in [list(k) for k in bl["keys"]]:
+        return {"findings": [{"code": "HARNESS_ERROR", "msg": f"branch-history baseline lost MM-HOLE: {err or bl}"}]}
+    (lib / "holds.yaml").write_text(hy.read_text())
+    p = lib / "provenance.yaml"
+    t = p.read_text()
+    i = t.index("\n  MillMax_0914-2_J2_1x09:\n")
+    j = t.index("      - {id: MM-HOLE,", i)
+    p.write_text(t[:j] + t[t.index("\n", j) + 1:])
+    return {"baseline": bl["keys"]}
 
 @fixture("N59-5", "LANDPATTERN", kind="prodlib", reason="open deviation not recorded on the footprint")
 def n59_5(lib):
@@ -1484,39 +1632,40 @@ def n59_5(lib):
 @fixture("N59-6", "LANDPATTERN", kind="prodlib", reason="not registered as open")
 def n59_6(lib):
     """ERJP08 deviation kept on the footprint but dropped from the independent registry"""
-    _registry(lib, lambda d: d.__setitem__("open", []))
+    _registry(lib, lambda d: d.__setitem__("holds", [e for e in d["holds"] if e["id"] != "LIB-DEV-ERJP08"]))
 
 
 @fixture("N59-7", "LANDPATTERN", kind="prodlib", reason="entry must be")
 def n59_7(lib):
     """2f0dbd5 review 1 probe: moved to cleared on a document assertion alone (Panasonic ERJP08
     p2 rating table), no cleared_by; IPC land unchanged"""
-    _clear(lib, cleared_by=None, note="erjp08 p2 confirms the land")
+    return _clear(lib, cleared_by=None, note="erjp08 p2 confirms the land")
 
 
 @fixture("N59-8", "LANDPATTERN", kind="prodlib", reason="cleared_by must be")
 def n59_8(lib):
     """2f0dbd5 review 1 probe: cleared_by names a document (ST DS2118 p8 DPAK land), not a lead comment"""
-    _clear(lib, cleared_by={"issue": 10, "comment": "ts820 p8"})
+    return _clear(lib, cleared_by={"issue": 10, "comment": "ts820 p8"})
 
 
 @fixture("N59-13", "LANDPATTERN", kind="prodlib", reason="cleared_by must be")
 def n59_13(lib):
     """cleared_by cites a comment on another issue (#8), not the task issue #10"""
-    _clear(lib, cleared_by={"issue": 8, "comment": 7741076488})
+    return _clear(lib, cleared_by={"issue": 8, "comment": 7741076488})
 
 
 @fixture("N59-14", "LANDPATTERN", kind="prodlib", reason="cleared but the footprint still carries")
 def n59_14(lib):
     """cleared with a valid lead comment, but the deviation and hold are still on the footprint"""
-    _clear(lib, drop=False)
+    return _clear(lib, drop=False)
 
 
-@fixture("N59-15", "LANDPATTERN", kind="prodlib", reason="land changed after clearing")
+@fixture("N59-15", "LANDPATTERN", kind="prodlib", reason="the land is now")
 def n59_15(lib):
     """cleared by the lead, then the land changed (span 2.90 -> 3.00)"""
-    _clear(lib)
+    o = _clear(lib)
     _rec(lib, ERJ, "span", "2.90", "3.00")
+    return o
 
 
 @fixture("N59-16", "LANDPATTERN", kind="prodlib", reason="open hold not on the footprint")
@@ -1578,9 +1727,9 @@ def n59_12(lib):
     _rec(lib, ERJ, "span", "2.90", "3.00")
 
 
-@fixture("P-L4", None, kind="prodlib", desc="the clearing path: deviation and hold removed, registry entry cleared_by the lead's #10 comment with the land digest")
+@fixture("P-L4", None, kind="prodlib", desc="the clearing path: deviation and hold removed, registry entry status cleared, cleared_by a #10 comment by an authoriser carrying CLEAR-HOLD with the current land digest (recorded API response)")
 def p_l4(lib):
-    _clear(lib)
+    return _clear(lib)
 
 
 # ------------------------------------------- 31d91a0 review F4: pin-1 cue
@@ -1747,6 +1896,72 @@ def n61_18(lib):
 def pl6(lib):
     return {"plot": ["MillMax_0914-2_J2_1x09", "ST_DPAK"]}
 
+
+# ------------------------------- fbb4b40 review 2: one bare-pad exemption rule
+PROBE = "TestPoint_Pad_Probe"
+
+
+def _probe(layers='"F.Cu" "F.Mask"', size="1.5 1.5", attr="smd exclude_from_pos_files exclude_from_bom"):
+    return (f'(footprint "{PROBE}"\n\t(version 20260206)\n\t(generator "fixture")\n\t(layer "F.Cu")\n'
+            f'\t(property "Reference" "TP**"\n\t\t(at 0 -2 0)\n\t\t(layer "F.SilkS")\n\t)\n'
+            f'\t(attr {attr})\n'
+            f'\t(pad "1" smd circle\n\t\t(at 0 0)\n\t\t(size {size})\n\t\t(layers {layers})\n\t)\n)\n')
+
+
+def _probe_static(text):
+    from kisexp import parse
+    return [{"code": "LANDPATTERN", "msg": m} for m in lib_check.placement_attr(PROBE, parse(text), True)]
+
+
+def _probe_plot(text, tmp):
+    """the pinned kicad-cli pos export (all and --smd-only) through
+    lp_plot.placement, the same code path the product plot uses"""
+    import lp_plot
+    from kisexp import parse
+    tmp.mkdir(parents=True, exist_ok=True)
+    brd = tmp / f"{PROBE}.kicad_pcb"
+    brd.write_text(lp_plot.board_text(text))
+    f = []
+    rep = lp_plot.placement(PROBE, brd, tmp, {"mount": "SMD"}, lambda m: f.append({"code": "LP_PLOT", "msg": m}),
+                            parse(text))
+    if not f and rep.get("all") is None:
+        f.append({"code": "HARNESS_ERROR", "msg": f"no pos export ran: {rep}"})
+    return f, rep
+
+
+@fixture("N62", "LANDPATTERN", kind="prodlib", reason="no F.Mask opening")
+def n62(lib):
+    """fbb4b40 review 2 probe: allowlisted one-pad TestPoint_Pad with both exclusions but no mask opening"""
+    return {"findings": _probe_static(_probe(layers='"F.Cu"'))}
+
+
+@fixture("N62-2", "LP_PLOT", kind="prodlib", reason="missing from")
+def n62_2(lib):
+    """plotted: the same unmasked pad; not exempt, so its zero pos rows are a missing part"""
+    f, _ = _probe_plot(_probe(layers='"F.Cu"'), lib.parent / "probe")
+    return {"findings": f}
+
+
+@fixture("N62-3", "LANDPATTERN", kind="prodlib", reason="no copper geometry")
+def n62_3(lib):
+    """allowlisted pad with zero size (no copper/mask geometry) and both exclusions"""
+    return {"findings": _probe_static(_probe(size="0 0"))}
+
+
+@fixture("N62-4", "LANDPATTERN", kind="prodlib", reason="paste")
+def n62_4(lib):
+    """allowlisted pad with a paste aperture and both exclusions"""
+    return {"findings": _probe_static(_probe(layers='"F.Cu" "F.Paste" "F.Mask"'))}
+
+
+@fixture("P-L7", None, kind="prodlib", desc="fbb4b40 review 2: a valid bare test pad (F.Cu + F.Mask, no paste) with both exclusions passes the static rule, and the pinned pos export's zero rows (all and SMD-only) are the valid result")
+def pl7(lib):
+    text = _probe()
+    f = _probe_static(text)
+    g, rep = _probe_plot(text, lib.parent / "probe")
+    if not g and (rep.get("all"), rep.get("smd_only"), rep.get("exempt_zero_rows")) != (0, 0, True):
+        g.append({"code": "HARNESS_ERROR", "msg": f"expected zero rows under the exemption, got {rep}"})
+    return {"findings": f + g}
 
 @fixture("N58-6", "LANDPATTERN", kind="prodlib", reason="unequal")
 def n58_6(lib):
@@ -2131,13 +2346,27 @@ def run_lib(fx, tmp):
     r = gen()
     if r.returncode:
         raise RuntimeError(f"baseline symgen failed: {r.stderr[-300:]}")
+    baseline = sorted(lib_check.registry_keys((root / "lib" / "holds.yaml").read_text()))
     opts = fx["fn"](root / "lib") or {}
     if opts.get("symgen"):
         r = gen()
         if r.returncode:
             return [{"code": "SYMGEN_REJECT", "msg": (r.stderr or r.stdout).strip()[-300:]}]
     return lib_check.check(root / "lib", [root / "proj"], True, require_lp=True,
-                           frozen=bool(opts.get("frozen")))
+                           frozen=bool(opts.get("frozen")), **_hold_args(opts, baseline))
+
+
+def _hold_args(opts, baseline):
+    """the hold baseline (the pristine registry, taken before the mutation,
+    unless the fixture overrides it) and a fetcher serving recorded API
+    responses (a missing id raises, as a 404 would)"""
+    rec = {str(k): v for k, v in (opts.get("comments") or {}).items()}
+
+    def fetch(cid):
+        if opts.get("fetch_error"):
+            raise OSError("fixture: api.github.com unreachable")
+        return rec[str(cid)]
+    return {"hold_baseline": opts["baseline"] if "baseline" in opts else baseline, "hold_fetch": fetch}
 
 
 def run_native(fx, tmp):
@@ -2185,12 +2414,16 @@ def run_prodlib(fx, tmp):
     footprints instead of lib_check."""
     lib = tmp / "lib"
     shutil.copytree(TOOLS.parent / "lib", lib)
+    baseline = sorted(lib_check.registry_keys((lib / "holds.yaml").read_text()))
     opts = fx["fn"](lib) or {}
+    if "findings" in opts:
+        return opts["findings"]
     if opts.get("plot"):
         import lp_plot
         f, _rep = lp_plot.run(lib, tmp / "lp", opts["plot"])
         return f
-    return lib_check.check(lib, [], True, require_lp=True, frozen=bool(opts.get("frozen")))
+    return lib_check.check(lib, [], True, require_lp=True, frozen=bool(opts.get("frozen")),
+                           **_hold_args(opts, baseline))
 
 
 RUNNERS = {"sch": run_sch, "erc_report": run_erc_report, "pipe": run_pipe, "bom": run_bom,

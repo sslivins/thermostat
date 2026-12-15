@@ -1,45 +1,50 @@
-# Hold registry (lib_check LANDPATTERN; 31d91a0 review F2, 2f0dbd5 review 1
-# and the lead's ruling on it).  The independent list of every footprint hold
-# in provenance.yaml; lib_check holds the two to each other both ways.
+# Hold registry (lib_check LANDPATTERN; 31d91a0 review F2, 2f0dbd5 review 1,
+# fbb4b40 review 1 and the lead's rulings on them).  The independent,
+# permanent list of every footprint hold in provenance.yaml; lib_check holds
+# the two to each other both ways.
 #
-#   open:    {id, footprint, owner, until}: the footprint carries a hold of
-#            this id with the same owner and until.  A LIB-DEV-<ID> land
-#            deviation (a land that is NOT the maker's recommended land)
-#            also pins document, page and land_sha256 (fpgen.land_digest of
-#            the deviated land): the footprint carries `deviation` of the
-#            same id and cites that record, and the land may not change.
-#   cleared: {id, footprint, cleared_by: {issue: 10, comment: N},
-#             land_sha256, note}
-#            A hold leaves open ONLY by moving here with cleared_by, the
-#            #10 comment in which the lead cleared it; the checker does not
-#            judge evidence.  land_sha256 is the land at clearing (a later
-#            land change fails until re-recorded).  The footprint no longer
-#            carries the hold (or the deviation).
+#   status: open     {id, footprint, status, owner, until}: the footprint
+#            carries a hold of this id with the same owner and until.  A
+#            LIB-DEV-<ID> land deviation (a land that is NOT the maker's
+#            recommended land) also pins document, page and land_sha256
+#            (fpgen.land_digest of the deviated land): the footprint carries
+#            `deviation` of the same id and cites that record, and the land
+#            may not change.
+#   status: cleared  the same keys plus cleared_by: {issue: 10, comment: N},
+#            land_sha256 and note.  Comment N, fetched by CI through the
+#            GitHub API (workflow token, read-only), must be on #10, be
+#            written by an author in hold_authorisers.yaml, and contain the
+#            line
+#                CLEAR-HOLD: <id> land_sha256=<digest>
+#            for this id and the land as it is now.  An unreachable API fails
+#            the run.  Only then may the footprint drop the hold (and its
+#            deviation).
 #
-# Deleting a hold from provenance.yaml while it is listed here as open fails;
-# a hold on a footprint that is not listed as open fails.
-schema: 2
-open:
-  - {id: PASTE-EP, footprint: TI_DRC0010J, owner: hw-electronics, until: phase 2 layout}
-  - {id: VIA-EP, footprint: TI_DRC0010J, owner: hw-electronics, until: phase 2 layout}
-  - {id: PASTE-EP, footprint: TI_DSS0012B, owner: hw-electronics, until: phase 2 layout}
-  - {id: VIA-EP, footprint: TI_DSS0012B, owner: hw-electronics, until: phase 2 layout}
-  - {id: VIA-EP, footprint: TI_DDA0008B, owner: hw-electronics, until: phase 2 layout}
-  - {id: PASTE-EP, footprint: TI_DNP0006A, owner: hw-electronics, until: phase 2 layout}
-  - {id: VIA-EP, footprint: TI_DNH0008A, owner: hw-electronics, until: phase 2 layout}
-  - {id: VIA-EP, footprint: TI_DRV0006A, owner: hw-electronics, until: phase 2 layout}
-  - {id: S31-PRELIM, footprint: Espressif_ESP32-S31-WROOM-1U, owner: hw-electronics, until: fabrication readiness}
-  - {id: VIA-EP, footprint: Espressif_ESP32-S31-WROOM-1U, owner: hw-electronics, until: phase 2 layout}
-  - {id: TC-CLR, footprint: TagConnect_TC2030-IDC-NL, owner: hw-electronics, until: phase 2 layout}
-  - {id: TC-PLACE, footprint: TagConnect_TC2030-IDC-NL, owner: hw-electronics, until: phase 2 placement}
+# Entries are never deleted: CI compares against the registry at the merge
+# base with origin/main and at every branch commit that touched it, and a
+# missing (id, footprint) fails.
+schema: 3
+holds:
+  - {id: PASTE-EP, footprint: TI_DRC0010J, status: open, owner: hw-electronics, until: phase 2 layout}
+  - {id: VIA-EP, footprint: TI_DRC0010J, status: open, owner: hw-electronics, until: phase 2 layout}
+  - {id: PASTE-EP, footprint: TI_DSS0012B, status: open, owner: hw-electronics, until: phase 2 layout}
+  - {id: VIA-EP, footprint: TI_DSS0012B, status: open, owner: hw-electronics, until: phase 2 layout}
+  - {id: VIA-EP, footprint: TI_DDA0008B, status: open, owner: hw-electronics, until: phase 2 layout}
+  - {id: PASTE-EP, footprint: TI_DNP0006A, status: open, owner: hw-electronics, until: phase 2 layout}
+  - {id: VIA-EP, footprint: TI_DNH0008A, status: open, owner: hw-electronics, until: phase 2 layout}
+  - {id: VIA-EP, footprint: TI_DRV0006A, status: open, owner: hw-electronics, until: phase 2 layout}
+  - {id: S31-PRELIM, footprint: Espressif_ESP32-S31-WROOM-1U, status: open, owner: hw-electronics, until: fabrication readiness}
+  - {id: VIA-EP, footprint: Espressif_ESP32-S31-WROOM-1U, status: open, owner: hw-electronics, until: phase 2 layout}
+  - {id: TC-CLR, footprint: TagConnect_TC2030-IDC-NL, status: open, owner: hw-electronics, until: phase 2 layout}
+  - {id: TC-PLACE, footprint: TagConnect_TC2030-IDC-NL, status: open, owner: hw-electronics, until: phase 2 placement}
   - id: LIB-DEV-ERJP08
     footprint: Panasonic_ERJP08
+    status: open
     owner: hw-electronics
     until: fabrication readiness
     document: erjp08
     page: 3
     land_sha256: 0256bbf5f5485a77351dac5bdfabeca7f0e6cb318cd56c2b0c18c1a397e55171
-  - {id: MM-HOLE, footprint: MillMax_0914-2-15-20-77-14-11-0, owner: hw-electronics, until: fabrication readiness}
-  - {id: MM-HOLE, footprint: MillMax_0914-2_J2_1x09, owner: hw-electronics, until: fabrication readiness}
-  - {id: J2-VIEW, footprint: MillMax_0914-2_J2_1x09, owner: hw-electronics, until: phase 2 layout}
-cleared: []
+  - {id: MM-HOLE, footprint: MillMax_0914-2-15-20-77-14-11-0, status: open, owner: hw-electronics, until: fabrication readiness}
+  - {id: MM-HOLE, footprint: MillMax_0914-2_J2_1x09, status: open, owner: hw-electronics, until: fabrication readiness}
+  - {id: J2-VIEW, footprint: MillMax_0914-2_J2_1x09, status: open, owner: hw-electronics, until: phase 2 layout}

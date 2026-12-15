@@ -270,13 +270,20 @@ def _pos_rows(brd, dest, smd_only):
     return rows, None
 
 
-def placement(name, brd, gd, ent, add):
+def placement(name, brd, gd, ent, add, fp=None):
     """2f0dbd5 review 2, the actual placement output: kicad-cli's
     pick-and-place file must list the part (one row), and the SMD-only file
     must list it iff the provenance mount is SMD.  The expectation is the
-    record's mount, not the footprint's attr text."""
+    record's mount, not the footprint's attr text.  fbb4b40 review 2: the
+    one exception is lib_check.bare_pad_exempt (the same predicate as the
+    static check) with exclude_from_pos_files: then BOTH files must have
+    zero rows, and a zero-row file is the valid result."""
+    import lib_check
     want_smd = (ent.get("mount") if isinstance(ent, dict) else None) != "THT"
-    out = {}
+    toks = [str(a) for at in (fp or []) if isinstance(at, list) and at and at[0] == "attr" for a in at[1:]]
+    excluded = "exclude_from_pos_files" in toks
+    exempt = excluded and fp is not None and lib_check.bare_pad_exempt(name, fp)[0]
+    out = {"exempt_zero_rows": exempt}
     for smd_only in (False, True):
         rows, err = _pos_rows(brd, gd / f"pos{'-smd' if smd_only else ''}.csv", smd_only)
         key = "smd_only" if smd_only else "all"
@@ -284,7 +291,7 @@ def placement(name, brd, gd, ent, add):
             add(f"{name}: kicad-cli pos export ({key}) {err}")
             return out
         out[key] = len(rows)
-        want = (1 if want_smd else 0) if smd_only else 1
+        want = 0 if exempt else ((1 if want_smd else 0) if smd_only else 1)
         if len(rows) != want:
             add(f"{name}: placement file ({key}) lists {len(rows)} row(s), expected {want} "
                 f"(mount {'SMD' if want_smd else 'THT'}): the part {'is missing from' if len(rows) < want else 'is wrongly in'} "
@@ -346,7 +353,7 @@ def run(lib, out, only=None):
                 got[lay] = parse_excellon(files[0].read_text()) if files else \
                     {"flash": [], "region": [], "draw": 0, "clear": 0, "unknown": []}
             compare(name, exp, got, add)
-            pos = placement(name, brd, gd, ent, add)
+            pos = placement(name, brd, gd, ent, add, parse(f.read_text()))
             report[name] = {k: {"flash": v["flash"], "region": v["region"], "draw": v["draw"]}
                             for k, v in got.items()}
             report[name]["pos"] = pos

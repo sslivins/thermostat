@@ -6162,7 +6162,7 @@
 				)
 			)
 		)
-		(property "Description" "J2 plate-to-body contacts: 9 x Mill-Max 0914-2-15-20-77-14-11-0 long-stroke spring pins in one row (BOM quantity 9 per J2)"
+		(property "Description" "J2 plate-to-body contacts: 9 x Mill-Max 0914-2-15-20-77-14-11-0 long-stroke spring pins in one row (BOM_Qty_Per_Refdes 9)"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6306,6 +6306,17 @@
 			)
 		)
 		(property "State" "library-2b"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "BOM_Qty_Per_Refdes" "9"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)

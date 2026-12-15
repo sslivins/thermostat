@@ -7,6 +7,9 @@ hand-kept provisional stub BOM (hardware/bom/bom-g2b-stub.csv).  Writes
 DIR/bom-g2b-refs.csv (one row per refdes, all boards) and
 DIR/bom-g2b-summary.json.
 
+Each row carries qty = BOM_Qty_Per_Refdes (default 1): the parts one refdes
+places (J2: 9 single contacts on one footprint); line quantity = qty x boards.
+
 Codes:
   BOM_INPUT  an input file is missing or unreadable, lacks a required
              column, or has no data rows (a header-only census is not a
@@ -42,7 +45,7 @@ import sys
 
 COLS = ["refdes", "board", "population", "evidence", "manufacturer", "mpn", "value",
         "footprint", "side", "mount", "height_mm", "ratings", "lcsc", "jlc_class",
-        "hand_class", "alternates", "datasheet", "ds_rev_access", "state", "na_reason", "source"]
+        "hand_class", "alternates", "datasheet", "ds_rev_access", "state", "na_reason", "source", "qty"]
 RAW_COLS = ["Reference", "Value", "Footprint", "Manufacturer", "MPN", "LCSC", "JLC_Class",
             "Height_mm", "Side", "Mount", "Ratings", "Alternates", "Hand_Class", "State",
             "DS_Rev", "Datasheet", "na_reason", "DNP", "EXCLUDE_FROM_BOM", "EXCLUDE_FROM_BOARD"]
@@ -104,7 +107,13 @@ def read_raw(p: pathlib.Path, board: str, findings):
                 "jlc_class": r["JLC_Class"], "hand_class": r["Hand_Class"],
                 "alternates": r["Alternates"], "datasheet": r["Datasheet"],
                 "ds_rev_access": r["DS_Rev"], "state": state,
-                "na_reason": (r.get("na_reason") or "").strip(), "source": p.name}
+                "na_reason": (r.get("na_reason") or "").strip(), "source": p.name,
+                "qty": (r.get("BOM_Qty_Per_Refdes") or "").strip() or "1"}
+            # parts per refdes (lead ruling, J2 = 9 contacts on one footprint;
+            # lib_catalog CATALOG_QTY ties it to the plated pad count)
+            if not row["qty"].isdigit() or int(row["qty"]) < 1:
+                findings.append({"code": "BOM_FIELD", "msg": f"{board}/{ref}: BOM_Qty_Per_Refdes "
+                                 f"{row['qty']!r} is not a positive integer"})
             if pop != "mechanical":
                 empty = [k for k in NEED if not str(row.get(k) or "").strip()]
                 if empty:
@@ -157,6 +166,8 @@ def build(raws, stub, out: pathlib.Path, eligible=False, prereq_failed=()):
     elif stub_refs:
         findings.append({"code": "BOM_STUB", "msg": f"stub placeholder(s) {sorted(stub_refs)} "
                          "but no stub BOM given"})
+    for r in stub_rows:
+        r.setdefault("qty", "1")
     rows += stub_rows
     seen = {}
     for r in rows:

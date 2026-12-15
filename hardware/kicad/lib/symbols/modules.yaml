@@ -201,7 +201,7 @@
   ref: J
   value: J2 0914-2 x9
   footprint: thermostat:MillMax_0914-2_J2_1x09
-  description: "J2 plate-to-body contacts: 9 x Mill-Max 0914-2-15-20-77-14-11-0 long-stroke spring pins in one row (BOM quantity 9 per J2)"
+  description: "J2 plate-to-body contacts: 9 x Mill-Max 0914-2-15-20-77-14-11-0 long-stroke spring pins in one row (BOM_Qty_Per_Refdes 9)"
   fields:
     Manufacturer: Mill-Max
     MPN: 0914-2-15-20-77-14-11-0
@@ -216,6 +216,7 @@
     Alternates: none
     Hand_Class: H1
     State: library-2b
+    BOM_Qty_Per_Refdes: "9"
   pins:
     - [1, DET_A, passive, L]
     - [2, R, passive, L]

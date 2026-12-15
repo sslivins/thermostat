@@ -1,0 +1,6 @@
+# Accounts whose #10 comments may clear a library hold (lib/holds.yaml):
+# the lead posts under sslivins (lead ruling on the fbb4b40 review).  A change
+# here is a reviewed change.
+schema: 1
+authorisers:
+  - sslivins
