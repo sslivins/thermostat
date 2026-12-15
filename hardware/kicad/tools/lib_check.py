@@ -511,13 +511,117 @@ def git_hold_baseline(lib):
     return {"base": base, "revisions": len(revs), "keys": sorted(keys)}, None
 
 
+AUTH_LINE = re.compile(r"^AUTHORISER-CHANGE: (add|remove) ([A-Za-z0-9][A-Za-z0-9-]*)[ \t]*$", re.M)
+
+
+def parse_authorisers(text):
+    """hold_authorisers.yaml text -> (set of logins, changes list) or
+    (None, None) when the file is not schema 1 with a non-empty list"""
+    d = strictyaml.load(text) if text is not None else None
+    if not isinstance(d, dict) or d.get("schema") != 1 or not set(d) <= {"schema", "authorisers", "changes"} \
+            or not isinstance(d.get("authorisers"), list) or not d["authorisers"] \
+            or any(not isinstance(x, str) or not x.strip() for x in d["authorisers"]):
+        return None, None
+    return {x.strip() for x in d["authorisers"]}, d.get("changes", [])
+
+
 def load_authorisers(lib):
-    p = lib / "hold_authorisers.yaml"
-    d = strictyaml.load(p.read_text()) if p.exists() else None
-    if not isinstance(d, dict) or d.get("schema") != 1 or not isinstance(d.get("authorisers"), list) \
-            or not d["authorisers"] or any(not isinstance(x, str) or not x.strip() for x in d["authorisers"]):
+    p = pathlib.Path(lib) / "hold_authorisers.yaml"
+    return parse_authorisers(p.read_text() if p.exists() else None)[0]
+
+
+def git_authoriser_baseline(lib):
+    """738580e review 1 (lead ruling): approvers are read from the merge base
+    with origin/main only (else, while the file is new on this branch, from
+    the first branch commit that has it); edits on the PR head count only
+    through an authorised AUTHORISER-CHANGE comment (effective_authorisers).
+    -> (sorted logins, error); fail-closed."""
+    import subprocess
+    lib = pathlib.Path(lib).resolve()
+
+    def git(cwd, *a):
+        r = subprocess.run(["git", "-C", str(cwd), *a], capture_output=True, text=True)
+        if r.returncode:
+            raise RuntimeError(f"git {' '.join(a)}: {(r.stderr or r.stdout).strip()[-200:]}")
+        return r.stdout
+    try:
+        top = pathlib.Path(git(lib, "rev-parse", "--show-toplevel").strip()).resolve()
+        path = f"{lib.relative_to(top).as_posix()}/hold_authorisers.yaml"
+        base = git(top, "merge-base", "HEAD", "origin/main").strip()
+        revs = [base] + git(top, "rev-list", "--reverse", f"{base}..HEAD", "--", path).split()
+    except (RuntimeError, ValueError, OSError) as e:
+        return None, f"approver baseline unavailable ({e}); CI needs the full history and origin/main"
+    for rev in revs:
+        try:
+            text = git(top, "show", f"{rev}:{path}")
+        except RuntimeError:
+            continue  # the file did not exist at that revision
+        s, _ = parse_authorisers(text)
+        if s is None:
+            return None, f"approver baseline: hold_authorisers.yaml at {rev[:12]} is invalid"
+        return sorted(s), None
+    return None, "approver baseline: hold_authorisers.yaml exists neither at the merge base nor on the branch"
+
+
+def effective_authorisers(lib, baseline, fetch, add):
+    """the approver set the hold and consignment checks use: the baseline
+    (merge base) set, plus each head-side addition or removal that an
+    AUTHORISER-CHANGE: add|remove <login> line authorises, in a #10 comment
+    (listed under changes:) by a BASELINE approver, verified through the
+    API.  An unauthorised edit is a finding and is ignored.  None (no
+    baseline, invalid file) fails every clear and policy change closed."""
+    C = "AUTHORISERS"
+    if baseline is None:
+        add(C, "hold_authorisers.yaml: no approver baseline (merge base) supplied: approvers are read only "
+            "from the merge base, so every clear and policy change fails")
         return None
-    return {x.strip() for x in d["authorisers"]}
+    base = set(baseline)
+    p = pathlib.Path(lib) / "hold_authorisers.yaml"
+    head, ch = parse_authorisers(p.read_text() if p.exists() else None)
+    if head is None:
+        add(C, "hold_authorisers.yaml missing or invalid (schema: 1, authorisers: [logins], changes: [...])")
+        return base
+    if not isinstance(ch, list) or any(not _cleared_by_ok(c) for c in ch):
+        add(C, f"hold_authorisers.yaml: changes must be a list of {{issue: {LEAD_ISSUE}, comment: <id>}}, "
+            f"got {ch!r}")
+        ch = []
+    want = [("add", x) for x in sorted(head - base)] + [("remove", x) for x in sorted(base - head)]
+    if not want:
+        return base
+    lines, why = set(), []
+    for c in ch:
+        cid = c["comment"]
+        if fetch is None:
+            why.append(f"no verification source for comment {cid}")
+            continue
+        try:
+            r = fetch(cid)
+        except Exception as x:  # noqa: BLE001 -- any lookup failure leaves the edit unauthorised
+            why.append(f"comment {cid}: GitHub API lookup failed ({type(x).__name__}: {str(x)[:120]})")
+            continue
+        if not isinstance(r, dict) or str(r.get("id")) != str(cid):
+            why.append(f"comment {cid}: unreadable or wrong response")
+            continue
+        if not str(r.get("issue_url", "")).endswith(f"/repos/{REPO}/issues/{LEAD_ISSUE}"):
+            why.append(f"comment {cid} is not on {REPO}#{LEAD_ISSUE}")
+            continue
+        login = (r.get("user") or {}).get("login") if isinstance(r.get("user"), dict) else None
+        if login not in base:
+            why.append(f"comment {cid} author {login!r} is not a merge-base approver")
+            continue
+        lines |= set(AUTH_LINE.findall(str(r.get("body") or "")))
+    eff = set(base)
+    for op, who in want:
+        if (op, who) in lines:
+            (eff.add if op == "add" else eff.discard)(who)
+        else:
+            add(C, f"hold_authorisers.yaml: {op} {who!r} differs from the merge-base approvers {sorted(base)} "
+                f"without an authorised 'AUTHORISER-CHANGE: {op} {who}' comment: ignored"
+                + (f" ({'; '.join(why)})" if why else ""))
+    if not eff:
+        add(C, "hold_authorisers.yaml: the effective approver list is empty")
+        return None
+    return eff
 
 
 def github_comment_fetcher(repo=REPO, token=None):
@@ -543,7 +647,7 @@ def verify_clear(e, dig, fetch, authorisers):
     it is now.  Every failure (lookup included) is a finding."""
     cid = e["cleared_by"]["comment"]
     if authorisers is None:
-        return ["hold_authorisers.yaml missing or invalid (schema: 1, authorisers: [logins])"]
+        return ["no effective approver list (merge-base hold_authorisers.yaml)"]
     if fetch is None:
         return [f"no verification source for comment {cid} (GitHub API or recorded response)"]
     try:
@@ -660,7 +764,7 @@ def placement_attr(fname, fp, require_lp):
     return out
 
 
-def hold_registry(lib, pfps, add, baseline=None, fetch=None):
+def hold_registry(lib, pfps, add, baseline=None, fetch=None, authorisers=None):
     """lib/holds.yaml (schema 3) is the independent, permanent list of every
     footprint hold (fbb4b40 review 1 and the lead's ruling on it):
 
@@ -688,7 +792,6 @@ def hold_registry(lib, pfps, add, baseline=None, fetch=None):
     if baseline is None:
         add("LANDPATTERN", "holds.yaml: no hold baseline (merge base) supplied: deletions cannot be "
             "ruled out, so the registry check fails")
-    authorisers = load_authorisers(lib)
     seen = set()
     reg_open = set()
     for e in rows:
@@ -819,7 +922,7 @@ def git_policy_baseline(lib):
     return ref, None
 
 
-def consign_policy(lib, baseline, fetch, add):
+def consign_policy(lib, baseline, fetch, add, authorisers=None):
     """critical.yaml consigned: is merge-base protected (1cf360b review 1 and
     the lead's ruling): an entry is never deleted, and a protected field that
     differs from the reference state needs an authorised POLICY-CHANGE line."""
@@ -833,7 +936,6 @@ def consign_policy(lib, baseline, fetch, add):
         add(C, "critical.yaml consigned: no policy baseline (merge base) supplied: deletions and changes "
             "cannot be ruled out, so the policy check fails")
         baseline = {}
-    authorisers = load_authorisers(lib)
     for mpn in sorted(set(baseline) - set(map(str, g))):
         add(C, f"critical.yaml consigned: {mpn} is in the policy baseline but no longer listed: entries are "
             "never deleted (status: removed with an authorised POLICY-CHANGE comment)")
@@ -861,7 +963,7 @@ def consign_policy(lib, baseline, fetch, add):
             continue
         lines, why = set(), []
         if authorisers is None:
-            why.append("hold_authorisers.yaml missing or invalid")
+            why.append("no effective approver list (merge-base hold_authorisers.yaml)")
         for c in ch if authorisers is not None else []:
             cid = c["comment"]
             if fetch is None:
@@ -1108,7 +1210,7 @@ def load_docs(lib, add):
 
 
 def check(lib: pathlib.Path, projects, require_fields, require_lp=False, frozen=False,
-          hold_baseline=None, hold_fetch=None, policy_baseline=None):
+          hold_baseline=None, hold_fetch=None, policy_baseline=None, authoriser_baseline=None):
     out = []
     add = lambda c, m: out.append({"code": c, "msg": m})  # noqa: E731
     psyms, pfps = load_prov(lib, add)
@@ -1224,9 +1326,10 @@ def check(lib: pathlib.Path, projects, require_fields, require_lp=False, frozen=
     for k in sorted(set(pfps) - set(fps)):
         add("PROVENANCE", f"provenance entry for footprint {k} which is not in the library")
     if require_lp:
+        auth = effective_authorisers(lib, authoriser_baseline, hold_fetch, add)
         hold_registry(lib, {k: v for k, v in pfps.items() if isinstance(v, dict)}, add,
-                      hold_baseline, hold_fetch)
-        consign_policy(lib, policy_baseline, hold_fetch, add)
+                      hold_baseline, hold_fetch, auth)
+        consign_policy(lib, policy_baseline, hold_fetch, add, auth)
     for fname, fp in fps.items():
         if fname not in pfps:
             # PROVENANCE already fails; the land-pattern record lives in the
@@ -1270,13 +1373,14 @@ def main():
     ap.add_argument("--json")
     a = ap.parse_args()
     pre = []
-    baseline = fetch = pbase = None
+    baseline = fetch = pbase = abase = None
     if a.require_land_pattern:
         if a.hold_baseline == "git":
             bl, err = git_hold_baseline(a.lib)
             pb, perr = git_policy_baseline(a.lib)
-            bl = dict(bl or {}, policy=pb) if not err else bl
-            err = err or perr
+            ab, aerr = git_authoriser_baseline(a.lib)
+            bl = dict(bl or {}, policy=pb, authorisers=ab) if not err else bl
+            err = err or perr or aerr
         else:
             try:
                 bl, err = json.loads(pathlib.Path(a.hold_baseline).read_text()), None
@@ -1287,6 +1391,7 @@ def main():
         else:
             baseline = bl["keys"]
             pbase = bl.get("policy")  # None (absent): CONSIGN_POLICY fails closed
+            abase = bl.get("authorisers")  # None (absent): AUTHORISERS fails closed
             print(f"hold baseline: {len(baseline)} hold(s) from {bl.get('revisions', '?')} revision(s), "
                   f"merge base {bl.get('base', 'n/a')}")
         if a.hold_comments:
@@ -1297,7 +1402,7 @@ def main():
                                            os.environ.get("GITHUB_TOKEN"))
     try:
         out = pre + check(pathlib.Path(a.lib), a.projects, a.require_fields, a.require_land_pattern, a.frozen,
-                          baseline, fetch, pbase)
+                          baseline, fetch, pbase, abase)
     except (OSError, ValueError, IndexError) as e:
         out = [{"code": "LIB_CORRUPT", "msg": f"{type(e).__name__}: {e}"}]
     for x in out:
