@@ -1012,6 +1012,177 @@ def sec_F1():
     R10.sec_F(ith, tau)
 
 
+# ================================================================ F2. first second: DP on the rev 11e sequence
+# Lead ruling #8 7747049033 item 1: the rev 10 DP (F1) models the superseded LL_SHED / burst enable sequence. F2 is a
+# control-free value-iteration bound on the rev 11e sequence: PRE (bypass open, bulk fed only through Q158 + R_PC,
+# Q162 off) -> CL (SD-qualified closure: bulk >= V_RA min and >= V' - e_c) -> EN (Q162 / buck on). Superset choices:
+# closure at any instant the gate allows, enable any time after closure (T_DLY >= 0), buck input power 0 or P_max
+# (TX-burst level + branch inrush, both billed continuous, + Q162 loss) at every step, window starting from any
+# reachable state (PRE: any bulk 0 ... V'; CL / EN: any bulk >= the loaded floor). Charging steps are integrated exactly
+# (constant source over the step: exponential approach, int i^2 closed form); drains are forward Euler.
+F2_ROWS = (("intact", "Intact (2 × R_PC, SD-qualified closure)"),
+           ("rpc1", "One R_PC shorted (closure error e_c with one R_PC)"),
+           ("sd", "SD stuck low: closure at any bulk ≥ v_lb(T_bp min) (ODE lower bound)"),
+           ("bpdly", "**Double fault (reported; not a single fault in rev 11e)**: BP_DLYs stuck high **and** the Q165 / PC_EN force-off failed, so the buck loads the bulk during precharge once bulk ≥ V_RA min"),
+           ("reopen", "Bypass fails open after closure (any number of re-precharges; superset of the N = 2 count)"))
+
+
+def f2_params(vrms, rext, cm, row):
+    npc = 1 if row == "rpc1" else 2
+    vp = A.vprime(vrms)
+    r_pre = rext + RW.RS * 0.95 + npc * A.R_PC1 * (1 - A.R_PC_TOL)
+    r_cl = rext + RW.RS * 0.95                                  # Q150a / b and R_BP 0 Ohm (more current)
+    rb, pos = B.p_half_energy()
+    pin = rb + pos
+    pin += (pin / B.V_RA_FALL[0]) ** 2 * Dd.R_Q162_D
+    if row == "sd":
+        vgate = max(B.V_RA_FALL[0], A.v_at(vrms, A.T_BP[0], npc))
+    else:
+        vgate = max(B.V_RA_FALL[0], vp - A.e_sd(17.5, npc))
+    # loaded floor of a closed, enabled bulk: slowest bypass path, C min, V_D max, P_max from the closure level
+    rmax = rext + (RW.RF_MAX if vrms == 17.5 else 0.0) + RW.RS * 1.05 + A.R_BP + Dd.R_Q162_D
+    C = RW.C0 * 0.8
+    w = 2 * math.pi * RW.F
+    n = 2000
+    dt = 1 / (RW.F * n)
+    v, vfl = vgate, vgate
+    for k in range(int(0.6 * RW.F * n)):
+        vs = abs(SQ2 * vrms * math.sin(w * k * dt)) - 2 * A.VD_MAX
+        i = max(0.0, (vs - v) / rmax)
+        v += (i - pin / max(v, 5.0) - i_bulk_11e(v)) * dt / C
+        vfl = min(vfl, v)
+    return dict(vp=vp, r_pre=r_pre, r_cl=r_cl, pin=pin, vgate=vgate, vfloor=max(0.0, vfl), C=RW.C0 * cm, npc=npc)
+
+
+def f2_dp(vrms, rext, cm, row, ph, nstep=800, dv=0.01, T=0.2):
+    import numpy as np
+    p = f2_params(vrms, rext, cm, row)
+    C = p["C"]
+    vmax = SQ2 * vrms - 2 * A.VD_MIN + 0.5
+    vg = np.arange(0.0, vmax + dv, dv)
+    iaux = np.array([i_bulk_11e(x) for x in vg])
+    w = 2 * math.pi * RW.F
+    dt = 1 / (RW.F * nstep)
+    n = int(round(T * RW.F * nstep))
+    idr = np.where(vg >= 5.0, p["pin"] / np.maximum(vg, 5.0), 0.0)
+    gate = vg >= p["vgate"]
+    vra = vg >= B.V_RA_FALL[0]
+    NEG = -1.0
+    Vp = np.zeros_like(vg)
+    Vc = np.zeros_like(vg)
+    Ve = np.zeros_like(vg)
+
+    def charge(vsrc, r):
+        tau = r * C
+        d = np.maximum(0.0, vsrc - vg)
+        e1 = math.exp(-dt / tau)
+        v1 = vsrc - d * e1
+        v1 = np.where(d > 0, v1, vg)
+        s = (d / r) ** 2 * tau / 2 * (1 - e1 * e1)
+        return v1, s
+
+    for k in reversed(range(n)):
+        vsrc = abs(SQ2 * vrms * math.sin(w * k * dt + ph)) - 2 * A.VD_MIN
+        # PRE
+        v1, s = charge(vsrc, p["r_pre"])
+        vp_ = s + np.interp(np.maximum(v1 - iaux * dt / C, 0.0), vg, Vp)
+        if row == "bpdly":
+            vd_ = s + np.interp(np.maximum(v1 - (iaux + idr) * dt / C, 0.0), vg, Vp)
+            vp_ = np.where(vra, np.maximum(vp_, vd_), vp_)
+        # CL, EN
+        v1, s = charge(vsrc, p["r_cl"])
+        vc_ = s + np.interp(np.maximum(v1 - iaux * dt / C, 0.0), vg, Vc)
+        ve0 = s + np.interp(np.maximum(v1 - iaux * dt / C, 0.0), vg, Ve)
+        ve1 = s + np.interp(np.maximum(v1 - (iaux + idr) * dt / C, 0.0), vg, Ve)
+        ve_ = np.maximum(ve0, ve1)
+        # instantaneous transitions (taken before the step): EN any time after closure; closure where the gate allows;
+        # reopen (fault row) back to PRE
+        for _ in range(2):
+            vc_ = np.maximum(vc_, ve_)
+            vp_ = np.where(gate, np.maximum(vp_, vc_), vp_)
+            if row == "reopen":
+                vc_ = np.maximum(vc_, vp_)
+                ve_ = np.maximum(ve_, vp_)
+        Vp, Vc, Ve = vp_, vc_, ve_
+    ok_cl = vg >= min(p["vfloor"], p["vgate"])
+    best = max(float(Vp[vg <= p["vp"] + 1e-9].max()), float(np.where(ok_cl, np.maximum(Vc, Ve), NEG).max()))
+    return best, p
+
+
+def f2_va(vrms, S, T=0.2):
+    isag = irms_line(vrms, f=lambda a: abs(a) / ((R_SAGT + R_SAGB) * 0.99))
+    return vrms * (math.sqrt(S / T) + I_UP_E + isag)
+
+
+def _f2_job(a):
+    vrms, rext, cm, row, k, nph, nstep, dv = a
+    S, p = f2_dp(vrms, rext, cm, row, k * math.pi / nph, nstep=nstep, dv=dv)
+    return a + (S, f2_va(vrms, S))
+
+
+def sec_F2():
+    from multiprocessing import Pool
+    nph = int(os.environ.get("R11E_F2PH", "64"))
+    nstep = int(os.environ.get("R11E_F2N", "800"))
+    dv = float(os.environ.get("R11E_F2DV", "0.01"))
+    rows = os.environ.get("R11E_F2ROWS", " ".join(r for r, _ in F2_ROWS)).split()
+    sups = [float(x) for x in os.environ.get("R11E_F2V", "17.5,24,33").split(",")]
+    src = dict(RW.SUP)
+    print("## F2. First second on the rev 11e precharge / closure / enable sequence: control-free DP (ruling 7747049033 "
+          "item 1)\n")
+    print("Value iteration over the bulk voltage and the mode (PRE: bypass open, bulk fed only through Q158 + R_PC, Q162 "
+          "off; CL: bypass closed; EN: Q162 / buck on). The adversary chooses the window start state (PRE at any bulk "
+          "0 … V′; CL / EN at any bulk ≥ the loaded floor), the closure instant (any time the SD / V_RA gate allows: "
+          "bulk ≥ max(V_RA min, V′ − e_c)), the enable instant (any time after closure: T_DLY ≥ 0) and the buck input "
+          "power at every step (0 or P_max = TX-burst level + branch inrush billed continuous + Q162 loss). Path "
+          "resistances at their minimum (R_S × 0.95, R_PC min, Q150 / Q158 / R_BP 0 Ω), V_D min; bulk aux at datasheet "
+          "maximum. At 17.5 VAC the billed P_max exceeds what the line can carry through the slowest bypass path, so the loaded floor is 0 V and the CL / EN start set is every bulk voltage (a superset). Line VA = V_rms × (√(max ∫i² / 0.2 s) + I_UP + sag divider) (rms triangle inequality). 200 ms "
+          f"window; {nph} AC phases over π; {nstep} steps per cycle; bulk grid {dv * 1e3:.0f} mV. **Calculation.**\n")
+    jobs = [(v, src[v], cm, row, k, nph, nstep, dv) for row in rows for v in sups for cm in (0.8, 1.2)
+            for k in range(nph)]
+    with Pool() as pool:
+        rr = pool.map(_f2_job, jobs, chunksize=1)
+    print("| Row | Worst VA | Line | C | φ_AC | P_max (W) | closure gate (V) | loaded floor (V) | vs 16.5 |\n"
+          "|---|---|---|---|---|---|---|---|---|")
+    worst = {}
+    for row, lab in F2_ROWS:
+        if row not in rows:
+            continue
+        r = max((x for x in rr if x[3] == row), key=lambda x: x[9])
+        p = f2_params(r[0], r[1], r[2], row)
+        worst[row] = r
+        print(f"| {lab} | **{r[9]:.3f}** | {r[0]:g} VAC | ×{r[2]} | {r[4]}π/{nph} | {p['pin']:.2f} | {p['vgate']:.2f} | "
+              f"{p['vfloor']:.2f} | {16.5 - r[9]:+.3f} |")
+        K[f"R11E-F2-{row}"] = f"{r[9]:.3f}"
+    # per-line / C maxima for the record
+    print("\n| Row | " + " | ".join(f"{v:g} VAC C×{cm}" for v in sups for cm in (0.8, 1.2)) + " |\n|---|" +
+          "---|" * (2 * len(sups)))
+    for row, lab in F2_ROWS:
+        if row not in rows:
+            continue
+        cells = [max(x[9] for x in rr if x[3] == row and x[0] == v and x[2] == cm) for v in sups for cm in (0.8, 1.2)]
+        print(f"| {row} | " + " | ".join(f"{c:.3f}" for c in cells) + " |")
+    # phase-grid residual and grid-refinement check at the overall worst
+    wr = max(worst.values(), key=lambda x: x[9])
+    ph_res = 0.0
+    for row in worst:
+        for v in sups:
+            for cm in (0.8, 1.2):
+                seq = [x[9] for x in sorted((x for x in rr if x[3] == row and x[0] == v and x[2] == cm),
+                                            key=lambda x: x[4])]
+                ph_res = max(ph_res, max(abs(seq[i] - seq[(i + 1) % len(seq)]) for i in range(len(seq))))
+    S2, _ = f2_dp(wr[0], wr[1], wr[2], wr[3], wr[4] * math.pi / nph, nstep=2 * nstep, dv=dv / 2)
+    va2 = f2_va(wr[0], S2)
+    est = wr[9] + ph_res / 2 + max(0.0, va2 - wr[9])
+    print(f"\nPhase-grid residual: max adjacent Δ {ph_res:.3f} VA per π/{nph} step. Grid refinement at the worst point "
+          f"({wr[3]}, {wr[0]:g} VAC, C ×{wr[2]}): {nstep} → {2 * nstep} steps / cycle, {dv * 1e3:.0f} → {dv * 500:.0f} mV: "
+          f"{wr[9]:.3f} → {va2:.3f} VA. **Bound with residuals: {wr[9]:.3f} + {ph_res / 2:.3f} + "
+          f"{max(0.0, va2 - wr[9]):.3f} = {est:.3f} VA** (vs 16.5: {16.5 - est:+.3f}).\n")
+    K["R11E-F2-WORST"] = f"{wr[9]:.3f} ({wr[3]})"
+    K["R11E-F2-BOUND"] = f"{est:.3f}"
+    K["R11E-F2-REFINE"] = f"{va2:.3f}"
+
+
 def main():
     r_new = VS.init()
     print("# H-VA-FAULT plan rev 11e numbers (va_rev11e.py)\n")
@@ -1057,6 +1228,8 @@ def main():
         sec_BL()
     if "F1" in SECT:
         sec_F1()
+    if "F2" in SECT:
+        sec_F2()
     if "D" in SECT:
         R10.sec_D()
     print("## Keys\n")

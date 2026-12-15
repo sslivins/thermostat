@@ -1,0 +1,293 @@
+{
+ "fetched_utc": "2026-12-15T21:48:18Z",
+ "parts": {
+  "0805W8F1505T5E": [
+   {
+    "lcsc": "C42861",
+    "library": "expand",
+    "manufacturer": "UNI-ROYAL(Uniroyal Elec)",
+    "p10": 0.0062,
+    "p100": 0.0062,
+    "stock": 9586,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_uni-royal-uniroyal-elec-0805w8f1505t5e_C42861.html"
+   }
+  ],
+  "ATL431LIBQDBZR": [
+   {
+    "lcsc": "C701720",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.1497,
+    "p100": 0.1187,
+    "stock": 4646,
+    "url": "https://www.lcsc.com/product-detail/voltage-reference_texas-instruments-atl431libqdbzr_C701720.html"
+   }
+  ],
+  "BAS116,215": [
+   {
+    "lcsc": "C48502",
+    "library": "expand",
+    "manufacturer": "Nexperia",
+    "p10": 0.017,
+    "p100": 0.017,
+    "stock": 103421,
+    "url": "https://www.lcsc.com/product-detail/switching-diodes_nexperia-bas116-215_C48502.html"
+   }
+  ],
+  "MBRS2H100T3G": [
+   {
+    "lcsc": "C83299",
+    "library": "expand",
+    "manufacturer": "onsemi",
+    "p10": 0.3692,
+    "p100": 0.2929,
+    "stock": 4369,
+    "url": "https://www.lcsc.com/product-detail/schottky-diodes_onsemi-mbrs2h100t3g_C83299.html"
+   }
+  ],
+  "RC0805FR-07100KL": [
+   {
+    "lcsc": "C96346",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0033,
+    "p100": 0.0033,
+    "stock": 3206157,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rc0805fr-07100kl_C96346.html"
+   }
+  ],
+  "RC0805FR-072M2L": [
+   {
+    "lcsc": "C137552",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0031,
+    "p100": 0.0031,
+    "stock": 22108,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rc0805fr-072m2l_C137552.html"
+   }
+  ],
+  "RC0805FR-07470KL": [
+   {
+    "lcsc": "C89104",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0083,
+    "p100": 0.0083,
+    "stock": 84813,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rc0805fr-07470kl_C89104.html"
+   }
+  ],
+  "RC0805FR-0751K1L": [
+   {
+    "lcsc": "C276307",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0043,
+    "p100": 0.0043,
+    "stock": 9062,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rc0805fr-0751k1l_C276307.html"
+   }
+  ],
+  "RC0805FR-07619RL": [
+   {
+    "lcsc": "C273913",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0071,
+    "p100": 0.0071,
+    "stock": 2823,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rc0805fr-07619rl_C273913.html"
+   }
+  ],
+  "REF3312AIDBZR": [
+   {
+    "lcsc": "C183104",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 1.006,
+    "p100": 0.8267,
+    "stock": 12842,
+    "url": "https://www.lcsc.com/product-detail/voltage-reference_texas-instruments-ref3312aidbzr_C183104.html"
+   }
+  ],
+  "RT0805BRD07422KL": [
+   {
+    "lcsc": "C865483",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0462,
+    "p100": 0.0462,
+    "stock": 2723,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rt0805brd07422kl_C865483.html"
+   }
+  ],
+  "RT0805BRD0766K5L": [
+   {
+    "lcsc": "C865607",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0436,
+    "p100": 0.0436,
+    "stock": 8,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rt0805brd0766k5l_C865607.html"
+   }
+  ],
+  "RT0805BRD0775KL": [
+   {
+    "lcsc": "C136919",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0437,
+    "p100": 0.0437,
+    "stock": 27676,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rt0805brd0775kl_C136919.html"
+   }
+  ],
+  "SM15T56CAY": [
+   {
+    "lcsc": "C1976813",
+    "library": "expand",
+    "manufacturer": "STMicroelectronics",
+    "p10": 0.4908,
+    "p100": 0.4468,
+    "stock": 1092,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_stmicroelectronics-sm15t56cay_C1976813.html"
+   }
+  ],
+  "SN74LVC1G02DBVR": [
+   {
+    "lcsc": "C16360",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.2281,
+    "p100": 0.2128,
+    "stock": 262,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_texas-instruments-sn74lvc1g02dbvr_C16360.html"
+   },
+   {
+    "lcsc": "C55549556",
+    "library": "expand",
+    "manufacturer": "VCC",
+    "p10": 0.0861,
+    "p100": 0.0861,
+    "stock": 0,
+    "url": null
+   }
+  ],
+  "SN74LVC1G08DBVR": [
+   {
+    "lcsc": "C7666",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.0486,
+    "p100": 0.0385,
+    "stock": 194654,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_texas-instruments-sn74lvc1g08dbvr_C7666.html"
+   },
+   {
+    "lcsc": "C5250997",
+    "library": "expand",
+    "manufacturer": "TWGMC",
+    "p10": 0.0659,
+    "p100": 0.0556,
+    "stock": 2853,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_twgmc-sn74lvc1g08dbvr_C5250997.html"
+   },
+   {
+    "lcsc": "C19829660",
+    "library": "expand",
+    "manufacturer": "TECH PUBLIC",
+    "p10": 0.0411,
+    "p100": 0.0323,
+    "stock": 5616,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_tech-public-sn74lvc1g08dbvr_C19829660.html"
+   }
+  ],
+  "SN74LVC1G27DBVR": [
+   {
+    "lcsc": "C128410",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.2141,
+    "p100": 0.175,
+    "stock": 726,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_texas-instruments-sn74lvc1g27dbvr_C128410.html"
+   },
+   {
+    "lcsc": "C52817171",
+    "library": "expand",
+    "manufacturer": "TECH PUBLIC",
+    "p10": 0.0488,
+    "p100": 0.0385,
+    "stock": 2841,
+    "url": null
+   }
+  ],
+  "SN74LVC1G32DBVR": [
+   {
+    "lcsc": "C10096",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.0627,
+    "p100": 0.0498,
+    "stock": 123011,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_texas-instruments-sn74lvc1g32dbvr_C10096.html"
+   },
+   {
+    "lcsc": "C19829663",
+    "library": "expand",
+    "manufacturer": "TECH PUBLIC",
+    "p10": 0.0501,
+    "p100": 0.0398,
+    "stock": 7878,
+    "url": null
+   }
+  ],
+  "TLV3011BIDBVR": [
+   {
+    "lcsc": "C20345920",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 1.7707,
+    "p100": 1.4463,
+    "stock": 903,
+    "url": "https://www.lcsc.com/product-detail/comparators_texas-instruments-tlv3011bidbvr_C20345920.html"
+   }
+  ],
+  "TLV3012BIDBVR": [
+   {
+    "lcsc": "C20345924",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 1.7756,
+    "p100": 1.4511,
+    "stock": 324,
+    "url": "https://www.lcsc.com/product-detail/comparators_texas-instruments-tlv3012bidbvr_C20345924.html"
+   }
+  ],
+  "TLV7031DBVR": [
+   {
+    "lcsc": "C2869832",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.3897,
+    "p100": 0.3093,
+    "stock": 81427,
+    "url": "https://www.lcsc.com/product-detail/comparators_texas-instruments-tlv7031dbvr_C2869832.html"
+   }
+  ],
+  "TNPW080566K5BEEA": [
+   {
+    "lcsc": "C2088938",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 0.5626,
+    "p100": 0.4223,
+    "stock": 419,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_vishay-intertech-tnpw080566k5beea_C2088938.html"
+   }
+  ]
+ },
+ "source": "jlcpcb parts library (LCSC prices, USD)"
+}

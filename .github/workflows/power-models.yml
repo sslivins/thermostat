@@ -1,7 +1,8 @@
 name: power-models
 
 # H-VA-FAULT plan model runs. Calculations, not measurements.
-# rev 11e (default, push): hardware/power/va_rev11e.py (imports va_rev11d and patches rework.sim / va_rev10.dp_va with the aux
+# rev 11f (default, push): hardware/power/va_rev11f.py (imports va_rev11e; pinned base BOM hardware/bom/pinned/bom-v0@349b910.csv).
+# rev 11e (kept for reproducibility of va_rev11e.out.md): workflow_dispatch with which = rev11e. Was: hardware/power/va_rev11e.py (imports va_rev11d and patches rework.sim / va_rev10.dp_va with the aux
 #   currents; pinned base BOM hardware/bom/pinned/bom-v0@349b910.csv).
 # rev 11d (kept for reproducibility of va_rev11d.out.md): workflow_dispatch with which = rev11d. Was:
 #   hardware/power/va_rev11d.py (imports va_rev11c / va_rev11b / va_rev11a / va_rev11 / va_rev10; routes
@@ -16,11 +17,12 @@ on:
   workflow_dispatch:
     inputs:
       which:
-        description: "model to run (rev11e | rev11d | rev11c | rev11b | rev11a | rev11 | rev10 | rev9)"
-        default: rev11e
+        description: "model to run (rev11f | rev11e | rev11d | rev11c | rev11b | rev11a | rev11 | rev10 | rev9)"
+        default: rev11f
   push:
     branches: [hw/cr3-radar]
     paths:
+      - hardware/power/va_rev11f.py
       - hardware/power/va_rev11e.py
       - hardware/power/va_rev11d.py
       - hardware/bom/pinned/**
@@ -38,8 +40,72 @@ permissions:
   contents: read
 
 jobs:
+  rev11f:
+    if: github.event_name == 'push' || inputs.which == 'rev11f'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: "01-calc", r11f: "AUX Z PC OV3 SAG CNT TW H2 S3 SD R F RA W C", d: "-", tau: "2", bph: "0", f: "-", fph: "0", fc: "1.2", fo: "", fen: "0.3" }
+          - { id: "02-N", r11f: "N", d: "-", tau: "2", bph: "0", f: "-", fph: "0", fc: "1.2", fo: "", fen: "0.3" }
+          - { id: "03-BL-tmin-a", r11f: "BL", d: "-", tau: "0", bph: "0,1,2,3", f: "-", fph: "0", fc: "1.2", fo: "", fen: "0.3" }
+          - { id: "04-BL-tmin-b", r11f: "BL", d: "-", tau: "0", bph: "4,5,6,7", f: "-", fph: "0", fc: "1.2", fo: "", fen: "0.3" }
+          - { id: "05-BL-tmax-a", r11f: "BL", d: "-", tau: "2", bph: "0,1,2,3", f: "-", fph: "0", fc: "1.2", fo: "", fen: "0.3" }
+          - { id: "06-BL-tmax-b", r11f: "BL", d: "-", tau: "2", bph: "4,5,6,7", f: "-", fph: "0", fc: "1.2", fo: "", fen: "0.3" }
+          - { id: "07-F1-b2-C12a", r11f: "F1", d: "-", tau: "2", bph: "0", f: "b2", fph: "0,1,2,3", fc: "1.2", fo: "0,5,10,20,50,100,150,200", fen: "0.3" }
+          - { id: "08-F1-b2-C12b", r11f: "F1", d: "-", tau: "2", bph: "0", f: "b2", fph: "4,5,6,7", fc: "1.2", fo: "0,5,10,20,50,100,150,200", fen: "0.3" }
+          - { id: "09-F1-b2b3-C08", r11f: "F1", d: "-", tau: "2", bph: "0", f: "b2 b3", fph: "0,1,2,3,4,5,6,7", fc: "0.8", fo: "0,100,150,200", fen: "0.3" }
+          - { id: "10-D-ref", r11f: "D", d: "poqak", tau: "2", bph: "0", f: "-", fph: "0", fc: "1.2", fo: "", fen: "0.3" }
+          - { id: "11-D-por", r11f: "D", d: "hlmgnij", tau: "2", bph: "0", f: "-", fph: "0", fc: "1.2", fo: "", fen: "0.3" }
+          - { id: "12-D-glitch", r11f: "D", d: "yxuwv", tau: "2", bph: "0", f: "-", fph: "0", fc: "1.2", fo: "", fen: "0.3" }
+          - { id: "13-D-on-a", r11f: "D", d: "ABCDE", tau: "2", bph: "0", f: "-", fph: "0", fc: "1.2", fo: "", fen: "0.3" }
+          - { id: "14-D-on-b", r11f: "D", d: "FGIMz", tau: "2", bph: "0", f: "-", fph: "0", fc: "1.2", fo: "", fen: "0.3" }
+          - { id: "15-D-off-a", r11f: "D", d: "JKLNO", tau: "2", bph: "0", f: "-", fph: "0", fc: "1.2", fo: "", fen: "0.3" }
+          - { id: "16-D-off-b", r11f: "D", d: "PQRS", tau: "2", bph: "0", f: "-", fph: "0", fc: "1.2", fo: "", fen: "0.3" }
+          - { id: "17-F2", r11f: "F2", d: "-", tau: "2", bph: "0", f: "-", fph: "0", fc: "1.2", fo: "", fen: "0.3" }
+          - { id: "18-HS", r11f: "HS", d: "-", tau: "2", bph: "0", f: "-", fph: "0", fc: "1.2", fo: "", fen: "0.3" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12.8"
+      - name: deps
+        run: python -m pip install numpy==2.1.3 numba==0.61.0
+      - name: run
+        working-directory: hardware/power
+        env:
+          R11F: ${{ matrix.r11f }}
+          R10D: ${{ matrix.d }}
+          R10TAUIDX: ${{ matrix.tau }}
+          R10B: "phase"
+          R10BPH: ${{ matrix.bph }}
+          R10BPB: "0,0.04,0.07,0.075,0.08,0.085,0.09,0.095,0.10,0.14,0.19"
+          R10PHDIV: "8"
+          R10F: ${{ matrix.f }}
+          R10FPH: ${{ matrix.fph }}
+          R10FC: ${{ matrix.fc }}
+          R10FPB: "0.04,0.08,0.12"
+          R10FPHDIV: "8"
+          R10FO: ${{ matrix.fo }}
+          R10FEN: ${{ matrix.fen }}
+        run: |
+          nproc
+          python --version
+          start=$(date +%s)
+          python va_rev11f.py > "r11f-${{ matrix.id }}.md"
+          echo "" >> "r11f-${{ matrix.id }}.md"
+          echo "_job ${{ matrix.id }}: $(( $(date +%s) - start )) s on $(nproc) cores, commit ${GITHUB_SHA::7}, run ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}_" >> "r11f-${{ matrix.id }}.md"
+          tail -40 "r11f-${{ matrix.id }}.md"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r11f-${{ matrix.id }}
+          path: hardware/power/r11f-${{ matrix.id }}.md
+
   rev11e:
-    if: github.event_name == 'push' || inputs.which == 'rev11e'
+    if: github.event_name == 'workflow_dispatch' && inputs.which == 'rev11e'
     runs-on: ubuntu-24.04
     timeout-minutes: 340
     strategy:
