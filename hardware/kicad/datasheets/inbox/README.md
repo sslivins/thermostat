@@ -22,7 +22,7 @@ the body actually was. Lead ruling 7746880999 asked for the exact URLs.
 | Eaton HSH1840 | datasheet with land pattern | https://www.eaton.com/content/dam/eaton/products/electronic-components/resources/data-sheet/eaton-hsh-shielded-power-inductors-data-sheet.pdf | 403 |
 | Eaton HSH1840 | as above (Mouser mirror) | https://www.mouser.com/datasheet/2/87/eaton_hsh_shielded_power_inductors_data_sheet-3239920.pdf | 200, 14 kB bot-check HTML, not the PDF |
 | Schurter 0034.x fuse clips (F1) | PCB hole layout for the exact clip MPN | https://www.schurter.com/en/datasheet/typ_OGN.pdf | 200 PDF, but it has no hole pattern for the clip MPN; need the clip drawing |
-| AOS AON5820 | DFN 2x5 package outline and land | https://www.aosmd.com/res/packaging_information/DFN2x5_8L_EP2_S.pdf | 404, 818-byte HTML |
+| AOS AON5820 | DFN 2x5 package outline and land (the datasheet is now in hand but has none) | https://www.aosmd.com/res/packaging_information/DFN2x5_8L_EP2_S.pdf | 404, 818-byte HTML. The datasheet https://www.aosmd.com/res/datasheets/AON5820.pdf now downloads (Rev 1.0 Sep 2023, 6 pages, sha256 11b859167adc3327f30d5ff7a4a0a0b7074b63a00665a34ac4200a4856aeeb51, stable bytes) but has only a pad-function picture: no outline, land or pin numbers. Need the AOS DFN2x5 package/land drawing PDF from the product page (JavaScript-rendered here) |
 | Vishay VEML7700 | unambiguous pin 1 / land drawing | https://www.vishay.com/docs/84286/veml7700.pdf | 200 PDF (in hand); pin 1 differs between the pinout and the package drawing, so needs a maker answer or the land/3D drawing |
 | C&K SKRTLAE010 | current land drawing | https://www.ckswitches.com/media/1462/skrt.pdf | 200, 187 kB HTML page, not a PDF; the 2017 drawing in hand is ambiguous |
 

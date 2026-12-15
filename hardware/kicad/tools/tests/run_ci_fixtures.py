@@ -443,6 +443,17 @@ def c38_3(ki):
     p.write_text(new.replace("consigned:\n  {}\n", "consigned: {}\n"))
 
 
+@case("C40", "CATALOG_YAML", {"REGEN_DIFF", "CATALOG_DRIFT"}, tree="product")
+def c40(ki):
+    """738580e review 4: the SN74LVC1G17DBVR candidate key re-indented into the ECS
+    crystal's folded text (the slip that dropped it from the catalog)"""
+    p = ki / "lib" / "sourcing.yaml"
+    t = p.read_text()
+    old = "    land-compatible.\n  SN74LVC1G17DBVR: >-\n"
+    assert old in t
+    p.write_text(t.replace(old, "    land-compatible.  SN74LVC1G17DBVR: >-\n", 1))
+
+
 @case("C39", "CONSIGN_POLICY", {"REGEN_DIFF", "CATALOG_DRIFT"}, tree="product")
 def c39(ki):
     """1cf360b review 1 probe, end to end: the SQD40P10 governed entry AND the symbol's
@@ -671,7 +682,8 @@ def run_case(c, td: pathlib.Path):
         bl = td / "hold-baseline.json"
         crit = ki / "lib" / "critical.yaml"
         bl.write_text(json.dumps({"keys": sorted(lib_check.registry_keys((ki / "lib" / "holds.yaml").read_text())),
-                                  "policy": lib_check.policy_states(crit.read_text()) if crit.exists() else {}}))
+                                  "policy": lib_check.policy_states(crit.read_text()) if crit.exists() else {},
+                                  "authorisers": sorted(lib_check.load_authorisers(ki / "lib") or [])}))
         extra = ["--hold-baseline", str(bl)]
     watch = c["fn"](ki) if c["tree"] != "real" else None
     before = sha(watch) if watch else None

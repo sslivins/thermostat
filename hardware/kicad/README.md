@@ -434,7 +434,18 @@ the Yajingxin TXM24M0004252BBCEO00T was not admitted (+/-45 ppm year one vs
 the ECS +/-35, and no A121 reference-clock limit is published), so the ECS
 part carries `sourcing_risk` in sourcing.yaml (catalog flag, CATALOG_RISK if
 the MPN is unknown). SHT45-AD1B-R2 (Sensirion_SHT4x_DFN4, SHT4x v6.4
-Figure 17) has no die-pad land and an F.Cu keep-out under the body (5.3).
+Figure 17) has no die-pad land and a keep-out under the body (5.3) on every
+copper layer (`*.Cu`; lead ruling on the 738580e review): no tracks, vias or
+pour; pads stay allowed because KiCad counts the footprint's own four lands
+against its own rule area.
+
+Keep-out DRC (`lp_plot`): every footprint with a rule area is placed on the
+four-layer board by KiCad itself (`pcbnew.FootprintLoad`, in a child process)
+and checked with `kicad-cli pcb drc`. The bare footprint must trip no
+`items_not_allowed`; a 0.2 mm track across the area's centroid must be
+flagged on exactly the layers the record lists (P-L10: SHT4x and the TPSI3050
+barrier on F/In1/In2/B, TC2030 on F.Cu only). The SHT4x area narrowed to F.Cu
+in the footprint fails on In1 (N71) and B (N71-2).
 
 Supply (lib_catalog CATALOG_SUPPLY): a symbol may carry `Supply`. The default
 is `JLC` (bought and placed by JLC). `consigned` means the part is bought
@@ -448,15 +459,28 @@ Consignment policy (lib_check CONSIGN_POLICY): the governed list in
 `status` (active | removed), `maker`, `distributor`, `ruling` and `changes`,
 all real strings. Entries are never deleted; CI compares them with the merge
 base (plus the first branch commit carrying each entry). Any change needs a
-`changes:` record citing an #10 comment by an author in
-`lib/hold_authorisers.yaml` that contains `POLICY-CHANGE: <MPN>
-<field>=<value>` for each changed field; CI verifies it through the GitHub
-API and fails if the API cannot be reached.
+`changes:` record citing an #10 comment by an approver that contains
+`POLICY-CHANGE: <MPN> <field>=<value>` for each changed field; CI verifies it
+through the GitHub API and fails if the API cannot be reached.
+
+Approvers (lib_check AUTHORISERS; lead ruling on the 738580e review): for
+both holds and the consignment policy the approvers are read only from
+`lib/hold_authorisers.yaml` at the merge base (while the file is new on the
+branch, its first branch commit). An edit on the PR head counts only when a
+`changes:` record cites an #10 comment by a merge-base approver with the line
+`AUTHORISER-CHANGE: add|remove <login>`, verified through the API; any other
+edit is reported and ignored. Fixtures: the PR adds itself and approves its
+own POLICY-CHANGE (N70, N70-2) or CLEAR-HOLD with its own AUTHORISER-CHANGE
+(N70-3, N70-4); no approver baseline (N70-5); an authorised addition (P-L11).
 
 Datasheet text hashes (`bytes_vary` docs): PR CI (`kicad.yml` datasheets job)
-verifies against an Actions cache filled only by a download whose text hash
-and page count matched; a cache miss with no reachable download is a warning,
-not a pass. `datasheets-live.yml` re-downloads every week and opens or
+never downloads (lead ruling on the 738580e review): it re-hashes the copies
+in an Actions cache that only `datasheets-live.yml` writes, from a download
+whose text hash and page count matched. A doc missing from the cache fails
+with "cache miss: run datasheets-live" (test_ds_text
+cold_pr_cache_makes_no_vendor_request asserts no request reaches the vendor).
+`datasheets-live.yml` runs weekly, on workflow_dispatch and on pushes to
+`hw/**` that touch the datasheet tools or `datasheets.yaml`; it opens or
 comments on the issue "datasheets-live: maker datasheet text changed" on a
 mismatch. `tools/ds_schema.py` is the one strict schema both tools use
 (booleans must be YAML booleans, hashes quoted hex). When a maker serves more

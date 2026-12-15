@@ -1821,6 +1821,94 @@ def pl9(lib):
     return {"comments": {CLEAR_ID: _policy_comment(f"POLICY-CHANGE: {SQD} status=removed")}}
 
 
+# ------------------------------------------- 738580e review 1: approvers come from the merge base
+AUTH_ID = 990000002        # a synthesised AUTHORISER-CHANGE comment
+
+
+def _add_approver(lib, who="mallory", cid=None):
+    p = lib / "hold_authorisers.yaml"
+    t = p.read_text().rstrip("\n") + f"\n  - {who}\n"
+    if cid is not None:
+        t += f"changes:\n  - {{issue: 10, comment: {cid}}}\n"
+    p.write_text(t)
+
+
+def _auth_comment(line, login="sslivins", issue=10, cid=AUTH_ID):
+    c = _policy_comment(line, login=login, issue=issue, cid=cid)
+    c["body"] = f"lead changes the approver list\n\n{line}\n"
+    return c
+
+
+@fixture("N70", "AUTHORISERS", {"CONSIGN_POLICY"}, kind="prodlib", reason="without an authorised 'AUTHORISER-CHANGE: add mallory'")
+def n70(lib):
+    """the PR adds itself (mallory) as an approver, then authorises its own POLICY-CHANGE:
+    the head-side approver edit is ignored (and reported)"""
+    _add_approver(lib)
+    return _lcsc_distributor(lib, _policy_comment(f"POLICY-CHANGE: {SQD} distributor=LCSC", login="mallory"))
+
+
+@fixture("N70-2", "CONSIGN_POLICY", {"AUTHORISERS"}, kind="prodlib", reason="is not in hold_authorisers.yaml")
+def n70_2(lib):
+    """same as N70: the policy change by the self-added approver is still unauthorised"""
+    return n70(lib)
+
+
+@fixture("N70-3", "LANDPATTERN", {"AUTHORISERS"}, kind="prodlib", reason="is not in hold_authorisers.yaml")
+def n70_3(lib):
+    """the PR adds mallory as an approver plus mallory's own AUTHORISER-CHANGE comment, then
+    clears LIB-DEV-ERJP08 by a CLEAR-HOLD comment from mallory: the hold stays open"""
+    _add_approver(lib, cid=AUTH_ID)
+    o = _clear(lib)
+    o["comments"][CLEAR_ID] = _clear_comment("LIB-DEV-ERJP08", _erj_digest(lib), login="mallory")
+    o["comments"][AUTH_ID] = _auth_comment("AUTHORISER-CHANGE: add mallory", login="mallory")
+    return o
+
+
+@fixture("N70-4", "AUTHORISERS", {"LANDPATTERN"}, kind="prodlib", reason="is not a merge-base approver")
+def n70_4(lib):
+    """as N70-3: the AUTHORISER-CHANGE comment by mallory is itself rejected"""
+    return n70_3(lib)
+
+
+@fixture("N70-5", "AUTHORISERS", kind="prodlib", reason="no approver baseline")
+def n70_5(lib):
+    """no merge-base approver list supplied: fails closed"""
+    return {"authoriser_baseline": None}
+
+
+@fixture("P-L11", None, kind="prodlib")
+def pl11(lib):
+    """an authorised approver change: sslivins (a merge-base approver) posts
+    'AUTHORISER-CHANGE: add mallory' on #10; mallory's POLICY-CHANGE then counts: 0 findings"""
+    _add_approver(lib, cid=AUTH_ID)
+    o = _lcsc_distributor(lib, _policy_comment(f"POLICY-CHANGE: {SQD} distributor=LCSC", login="mallory"))
+    o["comments"][AUTH_ID] = _auth_comment("AUTHORISER-CHANGE: add mallory")
+    return o
+
+
+# ------------------------------------------- 738580e review 3: keep-out rule areas under KiCad DRC
+SHT = "Sensirion_SHT4x_DFN4"
+
+
+@fixture("P-L10", None, kind="prodlib", desc="baseline keep-out DRC: SHT4x area flags a track on F/In1/In2/B.Cu; TPSI3050 barrier on all four; TC2030 on F.Cu only; the bare footprints trip nothing")
+def pl10(lib):
+    return {"plot": [SHT, "TI_DWZ0008A", TC]}
+
+
+@fixture("N71", "LP_PLOT", kind="prodlib", reason="In1.Cu: a track across it is NOT flagged")
+def n71(lib):
+    """the SHT4x rule area narrowed to F.Cu in the footprint: DRC no longer flags inner layers"""
+    sub_text(_fp(lib, SHT), '(layers "*.Cu")', '(layers "F.Cu")')
+    return {"plot": [SHT]}
+
+
+@fixture("N71-2", "LP_PLOT", kind="prodlib", reason="B.Cu: a track across it is NOT flagged")
+def n71_2(lib):
+    """the SHT4x rule area narrowed to F.Cu in the footprint: DRC no longer flags the back layer"""
+    n71(lib)
+    return {"plot": [SHT]}
+
+
 @fixture("N59-5", "LANDPATTERN", kind="prodlib", reason="open deviation not recorded on the footprint")
 def n59_5(lib):
     """the review probe: ERJP08 deviation AND its LIB-DEV hold deleted together, footprint unchanged"""
@@ -2640,13 +2728,20 @@ def run_lib(fx, tmp):
         raise RuntimeError(f"baseline symgen failed: {r.stderr[-300:]}")
     baseline = sorted(lib_check.registry_keys((root / "lib" / "holds.yaml").read_text()))
     pbase = _policy(root / "lib")
+    abase = _approvers(root / "lib")
     opts = fx["fn"](root / "lib") or {}
     if opts.get("symgen"):
         r = gen()
         if r.returncode:
             return [{"code": "SYMGEN_REJECT", "msg": (r.stderr or r.stdout).strip()[-300:]}]
     return lib_check.check(root / "lib", [root / "proj"], True, require_lp=True,
-                           frozen=bool(opts.get("frozen")), **_hold_args(opts, baseline, pbase))
+                           frozen=bool(opts.get("frozen")), **_hold_args(opts, baseline, pbase, abase))
+
+
+def _approvers(lib):
+    """the pristine (pre-mutation) approver list stands in for the merge base"""
+    s = lib_check.load_authorisers(lib)
+    return sorted(s) if s else None
 
 
 def _policy(lib):
@@ -2654,7 +2749,7 @@ def _policy(lib):
     return lib_check.policy_states(p.read_text()) if p.exists() else {}
 
 
-def _hold_args(opts, baseline, pbase):
+def _hold_args(opts, baseline, pbase, abase):
     """the hold baseline (the pristine registry, taken before the mutation,
     unless the fixture overrides it) and a fetcher serving recorded API
     responses (a missing id raises, as a 404 would)"""
@@ -2665,7 +2760,8 @@ def _hold_args(opts, baseline, pbase):
             raise OSError("fixture: api.github.com unreachable")
         return rec[str(cid)]
     return {"hold_baseline": opts["baseline"] if "baseline" in opts else baseline, "hold_fetch": fetch,
-            "policy_baseline": opts["policy_baseline"] if "policy_baseline" in opts else pbase}
+            "policy_baseline": opts["policy_baseline"] if "policy_baseline" in opts else pbase,
+            "authoriser_baseline": opts["authoriser_baseline"] if "authoriser_baseline" in opts else abase}
 
 
 def run_native(fx, tmp):
@@ -2715,6 +2811,7 @@ def run_prodlib(fx, tmp):
     shutil.copytree(TOOLS.parent / "lib", lib)
     baseline = sorted(lib_check.registry_keys((lib / "holds.yaml").read_text()))
     pbase = _policy(lib)
+    abase = _approvers(lib)
     opts = fx["fn"](lib) or {}
     if "findings" in opts:
         return opts["findings"]
@@ -2723,7 +2820,7 @@ def run_prodlib(fx, tmp):
         f, _rep = lp_plot.run(lib, tmp / "lp", opts["plot"])
         return f
     return lib_check.check(lib, [], True, require_lp=True, frozen=bool(opts.get("frozen")),
-                           **_hold_args(opts, baseline, pbase))
+                           **_hold_args(opts, baseline, pbase, abase))
 
 
 RUNNERS = {"sch": run_sch, "erc_report": run_erc_report, "pipe": run_pipe, "bom": run_bom,
