@@ -1,0 +1,1537 @@
+{
+ "fetched_utc": "2026-12-15 04:53",
+ "fetched_pt": "2026-12-14 20:53",
+ "rows": [
+  {
+   "code": "C3682295",
+   "mpn": "S-82A1ABT-I6T1U",
+   "role": "integrated protector (cand. 1)",
+   "fit": "VCU 3.715-3.777 / VDL 2.340-2.455: fits; no stock",
+   "jlc_stock": 0,
+   "jlc_mpn": "S-82A1ABT-I6T1U",
+   "brand": "ABLIC",
+   "lcsc_url": "https://www.lcsc.com/product-detail/battery-management_ablic-s-82a1abt-i6t1u_C3682295.html",
+   "jlc_prices": [
+    [
+     1,
+     0.3897
+    ],
+    [
+     10,
+     0.3897
+    ],
+    [
+     12,
+     0.3897
+    ],
+    [
+     200,
+     0.1509
+    ],
+    [
+     500,
+     0.1456
+    ],
+    [
+     1000,
+     0.143
+    ]
+   ],
+   "lcsc_stock": 0,
+   "lcsc_prices": [
+    [
+     1,
+     0.3778
+    ],
+    [
+     200,
+     0.1462
+    ],
+    [
+     500,
+     0.1411
+    ],
+    [
+     1000,
+     0.1386
+    ]
+   ]
+  },
+  {
+   "code": "C22375648",
+   "mpn": "HY2112-HB",
+   "role": "integrated protector (cand. 2)",
+   "fit": "VCU 3.625-3.675 / VDL 2.45-2.55: fits OV; VDL truncates reserve; no stock",
+   "jlc_stock": 0,
+   "jlc_mpn": "HY2112-HB",
+   "brand": "HYCON Tech",
+   "lcsc_url": "https://www.lcsc.com/product-detail/battery-management_hycon-tech-hy2112-hb_C22375648.html",
+   "jlc_prices": [
+    [
+     1,
+     11.2208
+    ],
+    [
+     10,
+     9.6914
+    ],
+    [
+     30,
+     8.7604
+    ],
+    [
+     100,
+     7.9778
+    ],
+    [
+     102,
+     7.9778
+    ],
+    [
+     104,
+     7.9778
+    ]
+   ],
+   "lcsc_stock": 0,
+   "lcsc_prices": [
+    [
+     1,
+     10.3828
+    ],
+    [
+     10,
+     8.9677
+    ],
+    [
+     30,
+     8.1062
+    ],
+    [
+     100,
+     7.3821
+    ]
+   ]
+  },
+  {
+   "code": "C2876297",
+   "mpn": "BQ29706DSER",
+   "role": "integrated protector (cand. 3)",
+   "fit": "OVP 3.85 V > 3.80 V rated: fails",
+   "jlc_stock": 5102,
+   "jlc_mpn": "BQ29706DSER",
+   "brand": "Texas Instruments",
+   "lcsc_url": "https://www.lcsc.com/product-detail/battery-management_texas-instruments-bq29706dser_C2876297.html",
+   "jlc_prices": [
+    [
+     1,
+     0.5136
+    ],
+    [
+     10,
+     0.424
+    ],
+    [
+     30,
+     0.3799
+    ],
+    [
+     100,
+     0.3408
+    ],
+    [
+     500,
+     0.3294
+    ],
+    [
+     1000,
+     0.3229
+    ]
+   ],
+   "lcsc_stock": 5102,
+   "lcsc_prices": [
+    [
+     1,
+     0.5206
+    ],
+    [
+     10,
+     0.4297
+    ],
+    [
+     30,
+     0.3851
+    ],
+    [
+     100,
+     0.3454
+    ],
+    [
+     500,
+     0.3339
+    ],
+    [
+     1000,
+     0.3273
+    ]
+   ]
+  },
+  {
+   "code": "C168763",
+   "mpn": "HY2112-AB",
+   "role": "LFP protector (ref.)",
+   "fit": "VDL 2.05-2.15 V < 2.20 V: fails",
+   "jlc_stock": 4188,
+   "jlc_mpn": "HY2112-AB",
+   "brand": "HYCON Tech",
+   "lcsc_url": "https://www.lcsc.com/product-detail/battery-management_hycon-tech-hy2112-ab_C168763.html",
+   "jlc_prices": [
+    [
+     1,
+     0.1261
+    ],
+    [
+     50,
+     0.0989
+    ],
+    [
+     150,
+     0.0853
+    ],
+    [
+     500,
+     0.0752
+    ],
+    [
+     3000,
+     0.0671
+    ],
+    [
+     6000,
+     0.063
+    ]
+   ],
+   "lcsc_stock": 4185,
+   "lcsc_prices": [
+    [
+     5,
+     0.1279
+    ],
+    [
+     50,
+     0.1004
+    ],
+    [
+     150,
+     0.0866
+    ],
+    [
+     500,
+     0.0763
+    ],
+    [
+     3000,
+     0.068
+    ],
+    [
+     6000,
+     0.0639
+    ]
+   ]
+  },
+  {
+   "code": "C168764",
+   "mpn": "HY2112-CB",
+   "role": "LFP protector (ref.)",
+   "fit": "VDL 2.05-2.15 V < 2.20 V: fails",
+   "jlc_stock": 17534,
+   "jlc_mpn": "HY2112-CB",
+   "brand": "HYCON Tech",
+   "lcsc_url": "https://www.lcsc.com/product-detail/battery-management_hycon-tech-hy2112-cb_C168764.html",
+   "jlc_prices": [
+    [
+     1,
+     0.1287
+    ],
+    [
+     50,
+     0.1023
+    ],
+    [
+     150,
+     0.0892
+    ],
+    [
+     500,
+     0.0793
+    ],
+    [
+     3000,
+     0.0661
+    ],
+    [
+     6000,
+     0.062
+    ]
+   ],
+   "lcsc_stock": 15505,
+   "lcsc_prices": [
+    [
+     5,
+     0.1307
+    ],
+    [
+     50,
+     0.1039
+    ],
+    [
+     150,
+     0.0906
+    ],
+    [
+     500,
+     0.0806
+    ],
+    [
+     3000,
+     0.0671
+    ],
+    [
+     6000,
+     0.0631
+    ]
+   ]
+  },
+  {
+   "code": "C47326420",
+   "mpn": "HT2122ARTZ",
+   "role": "LFP protector (ref.)",
+   "fit": "OV 3.65 / UV 2.0 V < 2.20 V: fails",
+   "jlc_stock": 406,
+   "jlc_mpn": "HT2122ARTZ",
+   "brand": "HTCSEMI",
+   "lcsc_url": "https://www.lcsc.com/product-detail/battery-management_htcsemi-ht2122artz_C47326420.html",
+   "jlc_prices": [
+    [
+     1,
+     0.1876
+    ],
+    [
+     50,
+     0.1465
+    ],
+    [
+     150,
+     0.1289
+    ],
+    [
+     500,
+     0.1068
+    ],
+    [
+     3000,
+     0.0971
+    ],
+    [
+     6000,
+     0.0912
+    ]
+   ],
+   "lcsc_stock": 405,
+   "lcsc_prices": [
+    [
+     5,
+     0.1877
+    ],
+    [
+     50,
+     0.1466
+    ],
+    [
+     150,
+     0.1289
+    ],
+    [
+     500,
+     0.107
+    ],
+    [
+     3000,
+     0.0972
+    ],
+    [
+     6000,
+     0.0913
+    ]
+   ]
+  },
+  {
+   "code": "C33002",
+   "mpn": "TPS3700DDCR",
+   "role": "layer A window (selected)",
+   "fit": "resistor-set; VIT+ 396-404 mV; fits by design",
+   "jlc_stock": 10483,
+   "jlc_mpn": "TPS3700DDCR",
+   "brand": "Texas Instruments",
+   "lcsc_url": "https://www.lcsc.com/product-detail/comparators_texas-instruments-tps3700ddcr_C33002.html",
+   "jlc_prices": [
+    [
+     1,
+     1.5115
+    ],
+    [
+     10,
+     1.2669
+    ],
+    [
+     30,
+     1.1316
+    ],
+    [
+     100,
+     0.9799
+    ],
+    [
+     500,
+     0.9131
+    ],
+    [
+     1000,
+     0.8821
+    ]
+   ],
+   "lcsc_stock": 10485,
+   "lcsc_prices": [
+    [
+     1,
+     1.5264
+    ],
+    [
+     10,
+     1.2794
+    ],
+    [
+     30,
+     1.1428
+    ],
+    [
+     100,
+     0.9896
+    ],
+    [
+     500,
+     0.9221
+    ],
+    [
+     1000,
+     0.8908
+    ]
+   ]
+  },
+  {
+   "code": "C2868382",
+   "mpn": "TLV6700DDCR",
+   "role": "layer B window (selected)",
+   "fit": "resistor-set; VIT+ 396-404 mV; fits by design",
+   "jlc_stock": 819,
+   "jlc_mpn": "TLV6700DDCR",
+   "brand": "Texas Instruments",
+   "lcsc_url": "https://www.lcsc.com/product-detail/comparators_texas-instruments-tlv6700ddcr_C2868382.html",
+   "jlc_prices": [
+    [
+     1,
+     1.9256
+    ],
+    [
+     10,
+     1.7316
+    ],
+    [
+     30,
+     1.6126
+    ],
+    [
+     100,
+     1.4886
+    ],
+    [
+     500,
+     1.4332
+    ],
+    [
+     1000,
+     1.4088
+    ]
+   ],
+   "lcsc_stock": 819,
+   "lcsc_prices": [
+    [
+     1,
+     1.9491
+    ],
+    [
+     10,
+     1.7527
+    ],
+    [
+     30,
+     1.6322
+    ],
+    [
+     100,
+     1.5068
+    ],
+    [
+     500,
+     1.4507
+    ],
+    [
+     1000,
+     1.4259
+    ]
+   ]
+  },
+  {
+   "code": "C21426",
+   "mpn": "AO8810",
+   "role": "FET pair A and B (selected)",
+   "fit": "20 V common-drain dual N, 20 mOhm @ 4.5 V",
+   "jlc_stock": 11290,
+   "jlc_mpn": "AO8810",
+   "brand": "Alpha & Omega Semicon",
+   "lcsc_url": "https://www.lcsc.com/product-detail/mosfets_alpha-omega-semicon-ao8810_C21426.html",
+   "jlc_prices": [
+    [
+     1,
+     0.2714
+    ],
+    [
+     50,
+     0.2123
+    ],
+    [
+     150,
+     0.1871
+    ],
+    [
+     500,
+     0.1556
+    ],
+    [
+     3000,
+     0.1416
+    ],
+    [
+     6000,
+     0.1331
+    ]
+   ],
+   "lcsc_stock": 11290,
+   "lcsc_prices": [
+    [
+     5,
+     0.2733
+    ],
+    [
+     50,
+     0.2139
+    ],
+    [
+     150,
+     0.1885
+    ],
+    [
+     500,
+     0.1568
+    ],
+    [
+     3000,
+     0.1426
+    ],
+    [
+     6000,
+     0.1341
+    ]
+   ]
+  },
+  {
+   "code": "C2830320",
+   "mpn": "FS8205A",
+   "role": "FET pair alternate",
+   "fit": "20 V common-drain dual N",
+   "jlc_stock": 127774,
+   "jlc_mpn": "FS8205A",
+   "brand": "TECH PUBLIC",
+   "lcsc_url": "https://www.lcsc.com/product-detail/mosfets_tech-public-fs8205a_C2830320.html",
+   "jlc_prices": [
+    [
+     1,
+     0.0498
+    ],
+    [
+     100,
+     0.0379
+    ],
+    [
+     300,
+     0.032
+    ],
+    [
+     3000,
+     0.0305
+    ],
+    [
+     6000,
+     0.027
+    ],
+    [
+     9000,
+     0.0253
+    ]
+   ],
+   "lcsc_stock": 127780,
+   "lcsc_prices": [
+    [
+     10,
+     0.0504
+    ],
+    [
+     100,
+     0.0384
+    ],
+    [
+     300,
+     0.0324
+    ],
+    [
+     3000,
+     0.031
+    ],
+    [
+     6000,
+     0.0274
+    ],
+    [
+     9000,
+     0.0256
+    ]
+   ]
+  },
+  {
+   "code": "C96676",
+   "mpn": "DMG1013T-7",
+   "role": "CHG level shift P-FET",
+   "fit": "VGS(th) -0.5..-1.0 V",
+   "jlc_stock": 319743,
+   "jlc_mpn": "DMG1013T-7",
+   "brand": "Diodes Incorporated",
+   "lcsc_url": "https://www.lcsc.com/product-detail/mosfets_diodes-incorporated-dmg1013t-7_C96676.html",
+   "jlc_prices": [
+    [
+     1,
+     0.0684
+    ],
+    [
+     100,
+     0.0555
+    ],
+    [
+     300,
+     0.0491
+    ],
+    [
+     3000,
+     0.0393
+    ],
+    [
+     6000,
+     0.0354
+    ],
+    [
+     9000,
+     0.0336
+    ]
+   ],
+   "lcsc_stock": 314700,
+   "lcsc_prices": [
+    [
+     10,
+     0.0694
+    ],
+    [
+     100,
+     0.0564
+    ],
+    [
+     300,
+     0.0498
+    ],
+    [
+     3000,
+     0.0399
+    ],
+    [
+     6000,
+     0.036
+    ],
+    [
+     9000,
+     0.034
+    ]
+   ]
+  },
+  {
+   "code": "C20512",
+   "mpn": "DMG1012T-7",
+   "role": "CHG level shift N / Q_CE / interlock",
+   "fit": "VGS(th) 0.5..1.0 V",
+   "jlc_stock": 41501,
+   "jlc_mpn": "DMG1012T-7",
+   "brand": "Diodes Incorporated",
+   "lcsc_url": "https://www.lcsc.com/product-detail/mosfets_diodes-incorporated-dmg1012t-7_C20512.html",
+   "jlc_prices": [
+    [
+     1,
+     0.0731
+    ],
+    [
+     100,
+     0.0586
+    ],
+    [
+     300,
+     0.0514
+    ],
+    [
+     3000,
+     0.0459
+    ],
+    [
+     6000,
+     0.0416
+    ],
+    [
+     9000,
+     0.0393
+    ]
+   ],
+   "lcsc_stock": 32710,
+   "lcsc_prices": [
+    [
+     10,
+     0.0742
+    ],
+    [
+     100,
+     0.0595
+    ],
+    [
+     300,
+     0.0521
+    ],
+    [
+     3000,
+     0.0466
+    ],
+    [
+     6000,
+     0.0421
+    ],
+    [
+     9000,
+     0.0399
+    ]
+   ]
+  },
+  {
+   "code": "C2942216",
+   "mpn": "BQ25173DSGR",
+   "role": "charger (kept)",
+   "fit": "CV <= 3.411 V by FB; OCP 0.9-1.1 A latched",
+   "jlc_stock": 118,
+   "jlc_mpn": "BQ25173DSGR",
+   "brand": "Texas Instruments",
+   "lcsc_url": "https://www.lcsc.com/product-detail/battery-management_texas-instruments-bq25173dsgr_C2942216.html",
+   "jlc_prices": [
+    [
+     1,
+     7.8408
+    ],
+    [
+     10,
+     6.7876
+    ],
+    [
+     30,
+     6.1452
+    ],
+    [
+     100,
+     5.6071
+    ],
+    [
+     102,
+     5.6071
+    ],
+    [
+     104,
+     5.6071
+    ]
+   ],
+   "lcsc_stock": 55,
+   "lcsc_prices": [
+    [
+     1,
+     7.9431
+    ],
+    [
+     10,
+     6.8761
+    ],
+    [
+     30,
+     6.2253
+    ],
+    [
+     100,
+     5.6803
+    ]
+   ]
+  },
+  {
+   "code": "C7587833",
+   "mpn": "TPS22950CDDCR",
+   "role": "discharge port (kept)",
+   "fit": "",
+   "jlc_stock": 4824,
+   "jlc_mpn": "TPS22950CDDCR",
+   "brand": "Texas Instruments",
+   "lcsc_url": "https://www.lcsc.com/product-detail/power-distribution-switches_texas-instruments-tps22950cddcr_C7587833.html",
+   "jlc_prices": [
+    [
+     1,
+     0.7109
+    ],
+    [
+     10,
+     0.5707
+    ],
+    [
+     30,
+     0.5006
+    ],
+    [
+     100,
+     0.4321
+    ],
+    [
+     500,
+     0.3914
+    ],
+    [
+     1000,
+     0.3685
+    ]
+   ],
+   "lcsc_stock": 4623,
+   "lcsc_prices": [
+    [
+     1,
+     0.7213
+    ],
+    [
+     10,
+     0.579
+    ],
+    [
+     30,
+     0.5079
+    ],
+    [
+     100,
+     0.4384
+    ],
+    [
+     500,
+     0.397
+    ],
+    [
+     1000,
+     0.3739
+    ]
+   ]
+  },
+  {
+   "code": "C2845237",
+   "mpn": "TPS63802DLAR",
+   "role": "store converter (kept)",
+   "fit": "",
+   "jlc_stock": 30683,
+   "jlc_mpn": "TPS63802DLAR",
+   "brand": "Texas Instruments",
+   "lcsc_url": "https://www.lcsc.com/product-detail/dc-dc-converters_texas-instruments-tps63802dlar_C2845237.html",
+   "jlc_prices": [
+    [
+     1,
+     0.9555
+    ],
+    [
+     10,
+     0.8071
+    ],
+    [
+     30,
+     0.7011
+    ],
+    [
+     100,
+     0.6147
+    ],
+    [
+     500,
+     0.587
+    ],
+    [
+     1000,
+     0.5707
+    ]
+   ],
+   "lcsc_stock": 30350,
+   "lcsc_prices": [
+    [
+     1,
+     0.9689
+    ],
+    [
+     10,
+     0.8184
+    ],
+    [
+     30,
+     0.711
+    ],
+    [
+     100,
+     0.6234
+    ],
+    [
+     500,
+     0.5952
+    ],
+    [
+     1000,
+     0.5787
+    ]
+   ]
+  },
+  {
+   "code": "C2867856",
+   "mpn": "TLV7042DDFR",
+   "role": "NTC window (kept)",
+   "fit": "",
+   "jlc_stock": 0,
+   "jlc_mpn": "TLV7042DDFR",
+   "brand": "Texas Instruments",
+   "lcsc_url": "https://www.lcsc.com/product-detail/comparators_texas-instruments-tlv7042ddfr_C2867856.html",
+   "jlc_prices": [
+    [
+     1,
+     0.8609
+    ],
+    [
+     10,
+     0.8414
+    ],
+    [
+     30,
+     0.8299
+    ],
+    [
+     100,
+     0.8169
+    ],
+    [
+     102,
+     0.8169
+    ],
+    [
+     104,
+     0.8169
+    ]
+   ],
+   "lcsc_stock": 0,
+   "lcsc_prices": [
+    [
+     1,
+     0.8692
+    ],
+    [
+     10,
+     0.8494
+    ],
+    [
+     30,
+     0.8379
+    ],
+    [
+     100,
+     0.8247
+    ],
+    [
+     5,
+     0.2819
+    ],
+    [
+     50,
+     0.2
+    ]
+   ]
+  },
+  {
+   "code": "C255493",
+   "mpn": "RS8907XF",
+   "role": "NTC window, LCSC-stocked alternate [U]",
+   "fit": "not datasheet-checked",
+   "jlc_stock": 512,
+   "jlc_mpn": "RS8907XF",
+   "brand": "Jiangsu RUNIC Tech",
+   "lcsc_url": "https://www.lcsc.com/product-detail/comparators_jiangsu-runic-tech-rs8907xf_C255493.html",
+   "jlc_prices": [
+    [
+     1,
+     0.2805
+    ],
+    [
+     50,
+     0.199
+    ],
+    [
+     150,
+     0.1631
+    ],
+    [
+     500,
+     0.1631
+    ],
+    [
+     3000,
+     0.1631
+    ],
+    [
+     6000,
+     0.1631
+    ]
+   ],
+   "lcsc_stock": 510,
+   "lcsc_prices": [
+    [
+     5,
+     0.2819
+    ],
+    [
+     50,
+     0.2
+    ],
+    [
+     150,
+     0.1639
+    ]
+   ]
+  },
+  {
+   "code": "C209896",
+   "mpn": "B57861S0103F040",
+   "role": "NTC (kept)",
+   "fit": "",
+   "jlc_stock": 10532,
+   "jlc_mpn": "B57861S0103F040",
+   "brand": "TDK",
+   "lcsc_url": "https://www.lcsc.com/product-detail/ntc-thermistors_tdk-b57861s0103f040_C209896.html",
+   "jlc_prices": [
+    [
+     1,
+     0.4778
+    ],
+    [
+     10,
+     0.3702
+    ],
+    [
+     30,
+     0.3245
+    ],
+    [
+     100,
+     0.2674
+    ],
+    [
+     500,
+     0.243
+    ],
+    [
+     1000,
+     0.2267
+    ]
+   ],
+   "lcsc_stock": 10532,
+   "lcsc_prices": [
+    [
+     1,
+     0.4843
+    ],
+    [
+     10,
+     0.3752
+    ],
+    [
+     30,
+     0.3289
+    ],
+    [
+     100,
+     0.2711
+    ],
+    [
+     500,
+     0.2463
+    ],
+    [
+     1000,
+     0.2298
+    ]
+   ]
+  },
+  {
+   "code": "C37593",
+   "mpn": "ADS1115IDGSR",
+   "role": "readback ADC (kept)",
+   "fit": "",
+   "jlc_stock": 59293,
+   "jlc_mpn": "ADS1115IDGSR",
+   "brand": "Texas Instruments",
+   "lcsc_url": "https://www.lcsc.com/product-detail/analog-to-digital-converters-adc_texas-instruments-ads1115idgsr_C37593.html",
+   "jlc_prices": [
+    [
+     1,
+     1.1789
+    ],
+    [
+     10,
+     1.0338
+    ],
+    [
+     30,
+     0.8984
+    ],
+    [
+     100,
+     0.7973
+    ],
+    [
+     500,
+     0.7549
+    ],
+    [
+     1000,
+     0.7337
+    ]
+   ],
+   "lcsc_stock": 58504,
+   "lcsc_prices": [
+    [
+     1,
+     1.1949
+    ],
+    [
+     10,
+     1.0479
+    ],
+    [
+     30,
+     0.9107
+    ],
+    [
+     100,
+     0.8082
+    ],
+    [
+     500,
+     0.7652
+    ],
+    [
+     1000,
+     0.7438
+    ]
+   ]
+  },
+  {
+   "code": "C47546",
+   "mpn": "BAT54S,215",
+   "role": "permit pump",
+   "fit": "",
+   "jlc_stock": 456985,
+   "jlc_mpn": "BAT54S,215",
+   "brand": "Nexperia",
+   "lcsc_url": "https://www.lcsc.com/product-detail/schottky-diodes_nexperia-bat54s-215_C47546.html",
+   "jlc_prices": [
+    [
+     1,
+     0.0181
+    ],
+    [
+     200,
+     0.0137
+    ],
+    [
+     600,
+     0.0116
+    ],
+    [
+     3000,
+     0.0101
+    ],
+    [
+     9000,
+     0.0095
+    ],
+    [
+     21000,
+     0.0091
+    ]
+   ],
+   "lcsc_stock": 454440,
+   "lcsc_prices": [
+    [
+     20,
+     0.0185
+    ],
+    [
+     200,
+     0.0139
+    ],
+    [
+     600,
+     0.0118
+    ],
+    [
+     3000,
+     0.0103
+    ],
+    [
+     9000,
+     0.0097
+    ],
+    [
+     21000,
+     0.0092
+    ]
+   ]
+  },
+  {
+   "code": "C37704",
+   "mpn": "BAT54C,215",
+   "role": "WDO clamp",
+   "fit": "",
+   "jlc_stock": 376776,
+   "jlc_mpn": "BAT54C,215",
+   "brand": "Nexperia",
+   "lcsc_url": "https://www.lcsc.com/product-detail/schottky-diodes_nexperia-bat54c-215_C37704.html",
+   "jlc_prices": [
+    [
+     1,
+     0.014
+    ],
+    [
+     500,
+     0.0104
+    ],
+    [
+     3000,
+     0.0088
+    ],
+    [
+     6000,
+     0.0076
+    ],
+    [
+     24000,
+     0.0071
+    ],
+    [
+     51000,
+     0.0068
+    ]
+   ],
+   "lcsc_stock": 331450,
+   "lcsc_prices": [
+    [
+     50,
+     0.0142
+    ],
+    [
+     500,
+     0.0106
+    ],
+    [
+     3000,
+     0.0089
+    ],
+    [
+     6000,
+     0.0077
+    ],
+    [
+     24000,
+     0.0072
+    ],
+    [
+     51000,
+     0.0069
+    ]
+   ]
+  },
+  {
+   "code": "C3166327",
+   "mpn": "3403.0168.11",
+   "role": "F1 pack fuse (selected)",
+   "fit": "1.6 A T, 200 A @ 63 V",
+   "jlc_stock": 0,
+   "jlc_mpn": "3403.0168.11",
+   "brand": "SCHURTER",
+   "lcsc_url": "https://www.lcsc.com/product-detail/disposable-fuses_schurter-3403-0168-11_C3166327.html",
+   "jlc_prices": [
+    [
+     1,
+     1.0403
+    ],
+    [
+     10,
+     1.0403
+    ],
+    [
+     30,
+     1.0403
+    ],
+    [
+     200,
+     0.4028
+    ],
+    [
+     500,
+     0.3881
+    ],
+    [
+     1000,
+     0.3816
+    ]
+   ],
+   "lcsc_stock": 0,
+   "lcsc_prices": [
+    [
+     1,
+     1.0116
+    ],
+    [
+     200,
+     0.3917
+    ],
+    [
+     500,
+     0.3774
+    ],
+    [
+     1000,
+     0.371
+    ],
+    [
+     1,
+     1.1922
+    ],
+    [
+     10,
+     0.9913
+    ]
+   ]
+  },
+  {
+   "code": "C2692009",
+   "mpn": "S6125-H-1.6A",
+   "role": "F1 LCSC-stocked alternate [U]",
+   "fit": "50 A @ 125 V; I2t not checked",
+   "jlc_stock": 1004,
+   "jlc_mpn": "S6125-H-1.6A",
+   "brand": "SART(Nanjing Sart Tech)",
+   "lcsc_url": "https://www.lcsc.com/product-detail/disposable-fuses_sart-nanjing-sart-tech-s6125-h-1-6a_C2692009.html",
+   "jlc_prices": [
+    [
+     1,
+     0.158
+    ],
+    [
+     50,
+     0.1271
+    ],
+    [
+     150,
+     0.1116
+    ],
+    [
+     1000,
+     0.0897
+    ],
+    [
+     2000,
+     0.0804
+    ],
+    [
+     5000,
+     0.0759
+    ]
+   ],
+   "lcsc_stock": 1000,
+   "lcsc_prices": [
+    [
+     5,
+     0.1604
+    ],
+    [
+     50,
+     0.1289
+    ],
+    [
+     150,
+     0.1132
+    ],
+    [
+     1000,
+     0.0911
+    ],
+    [
+     2000,
+     0.0817
+    ],
+    [
+     5000,
+     0.077
+    ]
+   ]
+  },
+  {
+   "code": "C22396318",
+   "mpn": "SETfuse B0",
+   "role": "TCO1/TCO2 (selected)",
+   "fit": "opens 73 +-2 C, Th 53 C, 3 A",
+   "jlc_stock": 625,
+   "jlc_mpn": "B0",
+   "brand": "SETsafe  |  SETfuse",
+   "lcsc_url": "https://www.lcsc.com/product-detail/thermal-fuses-tco_setsafe-setfuse-b0_C22396318.html",
+   "jlc_prices": [
+    [
+     1,
+     0.0729
+    ],
+    [
+     50,
+     0.0711
+    ],
+    [
+     200,
+     0.07
+    ],
+    [
+     500,
+     0.0689
+    ],
+    [
+     510,
+     0.0689
+    ],
+    [
+     520,
+     0.0689
+    ]
+   ],
+   "lcsc_stock": 625,
+   "lcsc_prices": [
+    [
+     5,
+     0.0734
+    ],
+    [
+     50,
+     0.0717
+    ],
+    [
+     200,
+     0.0705
+    ],
+    [
+     500,
+     0.0694
+    ]
+   ]
+  },
+  {
+   "code": "C3032532",
+   "mpn": "SETfuse B18",
+   "role": "TCO alternate",
+   "fit": "opens 81 +-2 C: above the 70 C cell rating",
+   "jlc_stock": 2415,
+   "jlc_mpn": "B18",
+   "brand": "SETsafe  |  SETfuse",
+   "lcsc_url": "https://www.lcsc.com/product-detail/thermal-fuses-tco_setsafe-setfuse-b18_C3032532.html",
+   "jlc_prices": [
+    [
+     1,
+     0.1311
+    ],
+    [
+     50,
+     0.1024
+    ],
+    [
+     200,
+     0.0881
+    ],
+    [
+     500,
+     0.0773
+    ],
+    [
+     2500,
+     0.0687
+    ],
+    [
+     5000,
+     0.0645
+    ]
+   ],
+   "lcsc_stock": 2415,
+   "lcsc_prices": [
+    [
+     5,
+     0.1329
+    ],
+    [
+     50,
+     0.1038
+    ],
+    [
+     200,
+     0.0893
+    ],
+    [
+     500,
+     0.0783
+    ],
+    [
+     2500,
+     0.0696
+    ],
+    [
+     5000,
+     0.0652
+    ]
+   ]
+  }
+ ]
+}

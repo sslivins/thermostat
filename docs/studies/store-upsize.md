@@ -1,120 +1,303 @@
-# Energy-store upsizing study (issue #9), round 9
+# Energy-store upsizing study (issue #9), round 10
 
-Status: **planning study. Calculated, not measured.** No contract edits. Round 9 is the final challenge round. It answers review #9 7722001151 (findings 1–8) by design, under lead ruling #9 7722009409. It also takes up UX's conditions on the store backlight cap (#9 7721980025).
+Status: **planning study. Calculated, not measured.** No contract edits. Round 10 answers review #9 7723303914 under the architecture ruling #9 7723315562: **two independent protection layers**, proven by a per-part/net FMEA, replacing the discrete BST2 / LOT / UVK / kill-chain / heartbeat-logic stages of rounds 7–9.
 
-The settled choices stay: one Eaton **HSH1840-3R8857-R** at a **3.37 V** float, BT1 charging first (L-E), the split FW-4 (L-G), BST2 and the protection IC.
+The settled choices stay: one Eaton **HSH1840-3R8857-R** at a **3.37 V** float, BT1 charging first (L-E), the split FW-4 (L-G), the 265 cd/m² silent store backlight cap (UX #9 7721980025), and C wire or adapter assumed.
 
-**What changed in round 9 (one line each):**
-- **1 Fail-off by topology:** every consumer is pulled to OFF by a passive part: /CE 4.7 k to V_PRE, BLOCK 100 k to V_BR, G_D 10 k to GND. Each direction has its own TPS3831G33 and its own PE2_X = RESET_X ∧ WDO_rx, which gates the grant (a 3-input AND) and sits in series on /CE (Q_CE2). A reset clears the request store in hardware. Fail-off is **≤ 469 ms** at the consumer (§4).
-- **2 Common cause + interlock:** the round-8 consolidation is undone, and no package is shared between directions or between BST2, UVK, LOT-S and LOT-I. UVK has its own TLV3012B, and LOT uses 2 × TLV7031. A hardware charge/discharge interlock on /CE: Q_IL1 (G_D) and Q_IL2 (P_D) (§4, §5.3).
-- **3 Fail to TRIP:** a series chain of "OK = high" comparator FETs, on two reservoirs with two trip nodes and Q_K1/Q_K2. Losing either reservoir trips through the other side. D_Q and U_T (LVC1G123) are gone. The hold-off is an AUP1G74 + RC timer, **tw 2.20–10.09 s** over full tolerance. Chain ≤ **142 µs** at the lowest reservoir (§5.3).
-- **4 Q-10A (per ruling):** the firmware PACK+ stop is not credited. The charger feed into a PACK+ short is a stated residual for rev 10 (V19). The readback moves to U150 P0.3–P0.6, with an ADS1115 at 0x49 (§5.2, §9).
-- **5 Must trajectory:** the BT1 refill is modelled as a power trajectory at the true BT1 limits (2.292 → 2.55 V, 60 mA), scanned over every start time, plus two admission ramps. 275 cd/m² misses at η 0.80, so the store cap is re-derived to **265 cd/m²**. That is inside UX's pre-accepted range (≥ 250), and the panel spec stays ≥ 300 (§1.2).
-- **6 Charge timing:** each rest now includes a re-grant (t_on + consumer restart = 210 ms) and a 100 ms observation window. The /CE pull-up current is in the charger-branch draw, and BT1 READY uses its 2.292 V low edge (§6, §7).
-- **7 Wording:** 16 VA first second (normal) and 17 VA under a fault. The rev-9 figures are historical baselines. "Zero BT1 modelling delta". The low-line statement covers the boot state only, and E2's valley goes to #8 (§4.6, §9).
-- **8 Install-by and holds:** VDL max is the **earliest** IC power-down. Install-by is **21 days**, conditional (calculated 22.5 days). H-LOT-SRC, the fallback protection IC and EL-4 are kept as distinct holds (§7.6, §10).
+**What changed in round 10 (one line each):**
+- **Layer A (integrated charger/protector):** BQ25173 (CV ≤ 3.411 V, OCP 0.9–1.1 A latched, TSHUT, NTC window on /CE) + TPS22950 port (ILIM 1.09–1.81 A) + a **TPS3700** OV/UV window driving FET pair A (AO8810). No stocked single-chip LIC protector fits the 2.20–3.80 V window (§R.1), so layer A is three integrated ICs, not one: **lead question Q10-1**.
+- **Layer B (independent):** F1 (1.6 A T, 200 A break) + TCO1 (SETfuse B0 on the can, 73 ± 2 °C) + TCO2 (B0 in the charger feed) + a **TLV6700** OV/UV window on its own VDD RC and Kelvin traces, driving FET pair B (AO8810). No package, supply trace, reference or GND trace is shared with layer A.
+- **Retired:** BST2, UVK, LOT-S/LOT-I, the kill chain and its reservoirs, the AUP1G74 retry timer, TPS3831 × 2, all AUP logic, TLV3011B × 2, DMN63D8LDW × 4, R3 and I_PACK, the S-82A1ABT and the CSD83325L.
+- **Permits kept, but functional only** (not a protection layer): a passive charge pump per direction from GPIO55/54, fail-off **≤ 207 ms** at the consumer, WDO clamp, fresh edges required, hardware cross-interlock (§R.8).
+- **Restart defect found and fixed in this round:** with latching UV on both layers a dead cell could not recharge (release needed two body diodes). Layer A now has a **CHG-permit UV override**; layer B releases ≤ 2.552 V and restarts through one body diode at ≥ 56 mA (§R.5).
+- **FMEA:** 36 rows. One both-layer single fault remains — the **cell−/GND bridge** — excluded by layout rule **L10-1** (lead question Q10-4) (§R.7).
+- **Must at 265 cd/m²:** **η 0.80 +64.4 s, η 0.85 +149.4 s** (15 °C room) over 15 min. Path resistance rose 312 → 365 mΩ (two FET pairs + TCO), costing ≈ 10 s.
+- **Part count 139 → 59** (same scope as round 9's 122 + 7 core + 10 readback); round-8 basis 84.
+- **Install-by 21 days, conditional** (calculated 22.6 days at 125.6 µA).
+- **Residual band in the PACK+ zone:** R_f 0.5–5 Ω gives up to **6.47 W** at the fault site for ≤ 28 min, bounded by TCO1/TCO2 only. This is **larger than the 3.43 W the lead called a fire risk** in round 7b. Flagged prominently: **Q10-2** (§R.6).
 
-Author: hw-electronics (claude-opus-5.5). Round 8 was 2026-12-14 19:05 Pacific; round 9 is 2026-12-14 20:15 Pacific.
+Author: hw-electronics (claude-opus-5.5). Round 9 was 2026-12-14 20:15 Pacific; round 10 is 2026-12-14 21:30 Pacific.
 
 **Safety scope.** The HSH1840 is a lithium-ion capacitor (LIC), so it is a lithium-class cell. This study is design input for the hw-reviewer's lithium review. It does not claim the circuit is safe. There is no schematic, no SPICE and no ERC/DRC. Everything below is calculated from datasheets.
 
 **Branch.** `study/store-upsize`, branched in round 1 from `origin/hw/cr3-radar` @ 22e04ba. Reference documents were merged in as documents only.
 
 **Model and runs.**
-- `hardware/power/store_upsize.py` (round 9; stdlib; imports `buffer.py` and `envelope.py`) writes `store_upsize.out.md`. Every number below comes from that file unless tagged otherwise.
-  - Reproduce: `cd hardware/power && python store_upsize.py > store_upsize.out.md` (a few minutes).
-  - **`out.md` holds the full tables** (§3 Must, §5 recharge, §6c kill chain and FMEA, §6c-L LOT, §6d install-by, §6e permits, §6g round-9 summary, §7 V-inputs). This document summarises them.
-- builder.mi was reachable this round. The model ran there in Docker `python:3.12-slim` (Docker 29.9.2) as container **`elec-store-model9`**, `--rm`, rc 0, at 2026-12-14 20:15 Pacific. No `elec-store-*` container remains.
-  - sha256: `store_upsize.py` 7c310410…26ca; `store_upsize.out.md` 1491adb0…f599. The committed out.md is the builder output.
-  - An earlier local Docker run of the same round-9 model gave identical results.
-- `hardware/power/bt1_reset_recheck.py` / `.out.md` (a025135) holds the #8 recheck (round 8, unchanged).
-- Prices and stock come from `store_prices.json`, fetched 2026-12-14 15:05 Pacific. They are listings, not quotes.
+- `hardware/power/store_r10.py` (round 10; stdlib) imports `store_upsize.py` (round 9, unchanged) and replaces the protection, permits, leakage and path. It writes `store_r10.out.md`. **Every round-10 number below comes from that file unless tagged otherwise.**
+  - Reproduce: `cd hardware/power && python store_r10.py > store_r10.out.md` (about 3 min). Needs `store_upsize.py`, `buffer.py`, `envelope.py`, `store_prices.json`, `store_stock.json`.
+- `hardware/power/store_stock.py` writes `store_stock.json` / `store_stock.out.md`: LCSC/JLC stock for the 25 candidate parts, fetched **2026-12-14 20:53 Pacific** (listings, not quotes).
+- builder.mi was reachable. The model ran there in Docker `python:3.12-slim` as container **`elec-store-model10`**, `--rm`, rc 0, at **2026-12-14 21:09 Pacific** (2026-12-15 05:09 UTC). The stock snapshot ran there too. No `elec-store-*` container remains.
+  - sha256: `store_r10.py` 8c8ba3e1…686d; `store_r10.out.md` e2ade605…9583; `store_stock.py` 95ff4e2d…fa92; `store_stock.json` 4c1feaed…f092. The committed out.md files are the builder outputs.
+- `store_upsize.py` / `store_upsize.out.md` (round 9, 2e7266f) stay as the base model; their protection, permit and kill-chain sections are superseded.
 
 **Tags.** **[S]** sourced (a primary datasheet; a distributor listing for stock and price). **[C]** calculated. **[E]** engineering estimate or design choice. **[U]** unverified.
 
-**Withdrawn in round 9:**
-- the shared packages: SN74LVC08A quad, AUP2G08, the LVC1G38 /CE NAND, one TPS3831K33 for both directions, and the TLV7034 quad (UVK + LOT-S + LOT-I);
-- the diode-OR kill chain: node T, D_OR1–4, D_Q, U_T (SN74LVC1G123) and its 2.64–6.85 s tw;
-- the round-8 1.6 µs kill-chain claim (it used a TLV7034 VOH that is not specified at low V_B);
-- the LOT idle gate U_G (AUP1G08) and R_G2 220 k (now 470 k, re-arm ≥ 0.74 s);
-- the 1 MΩ BLOCK pull-up (now 100 k);
-- the 74HC165 readback (now U150 P0.3–P0.6 + ADS1115);
-- the PACK+ 210 ms firmware stop as a credited bound;
-- the **275 cd/m² store cap** (now 265), and the "time debit" BT1 method;
-- the BT1 READY floor of 2.338 V (now 2.292 V);
-- "BT1 and the store never charge at once" (now overlap ≤ T_OFF 269 ms, to #8);
-- T_OFF 273 ms / stale 473 ms (now 269 / 469 ms);
-- install-by "calculated 22.4 days" (now 22.5).
+**Withdrawn in round 10:**
+- the S-82A1ABT-I6T1U protection IC (0 stock at LCSC/JLC; Verical 87 at MOQ 1250), its R1/C1/R2, R3 33 mΩ and the CSD83325L pair;
+- BST2, UVK, LOT-S, LOT-I (TLV3012B × 3, TLV7031 × 2, LPV821), the kill chain (S, T1/T2, Q_K1/Q_K2, reservoirs V_B1/V_B2), the hold/retry (AUP1G74, R_H/C_H, tw 2.20–10.09 s);
+- the round-9 permit logic: TPS3831G33 × 2, PE2_X, AUP1G08/1G11/2G17/1G14/1G74, TLV3011B × 2, DMN63D8LDW × 4, Q_CE1/Q_CE2 in series, BLOCK and Q_OV/Q_EN1–3;
+- H-LOT-SRC and EL-4 (the parts are gone);
+- the readback of G_C/G_D/PE2 on U150 P0.3–P0.6 and AIN1 I_PACK;
+- the round-9 values T_OFF 269 ms / stale 469 ms (now 207 ms), the BT1 + store overlap ≤ 269 ms (now ≤ 207 ms), V8 46.5 µA (now 55.6 µA board), install-by "calculated 22.5" (now 22.6), Must +75.2 / +161.7 s (now +64.4 / +149.4 s, 1 s scan);
+- the L-T layout rule (no chain node S).
 
-Everything withdrawn in rounds 6b–8 stays withdrawn (including the 43-day install-by, B-I1, the DISCH OR and every dependency on a written Eaton answer).
+The round-9 §4 and §5 text below is kept for the record and marked superseded; git 2e7266f has it unchanged.
 
-## 0. Verdict and finding map
+## 0. Verdict and deliverable map
 
-Basis:
-- HSH1840 at a 3.37 V float, end of life (EOL);
-- active-touch load (ACT) at the 1.232 W set point;
-- the **265 cd/m² store backlight cap**;
-- scored from the **earliest real settled-float declaration**;
-- the **BT1 refill as a power trajectory** (worst start) plus two ramps;
-- **no self-heating credit** unless stated.
+Basis: HSH1840 at 3.37 V, EOL; active-touch load (ACT) at 1.232 W; the **265 cd/m² store cap**; scored from the earliest settled-float declaration; the BT1 refill as a power trajectory, **worst start on a 1 s scan**, plus two ramps; round-10 path resistance; no self-heating credit unless stated.
 
-| Requirement | Result | |
+| Requirement | Result (round 10) | |
 |---|---|---|
-| **Must at η 0.80** (B-E1 floor): ≥ 15 min + 60 s at a 15–25 °C room | 15 °C room **16.3 min, +75.2 s over 15 min** (+15.2 s over the +60 s line); 25 °C room 20.3 min (+317 s) | ✓ by design; **B-E1** release-blocking |
-| **Must at η 0.85** | 15 °C room **17.7 min, +161.7 s**; 25 °C room 22.0 min (+418 s) | ✓ |
-| Same at 275 cd/m² (round 8 cap) | η 0.80 15 °C **+35.5 s ✗** (< +60 s); η 0.85 +119 s | replaced by 265 |
-| Same at 300 cd/m² | η 0.80 15 °C −58 s ✗; η 0.85 +13 s ✗ | reference only |
-| **Should:** ≥ 10 min at a 5 °C room, cell charged, CO on | 14.2 min (+254 s), before the BT1 debit | ✓ |
-| Steady 5 °C cell, no rise (CO held off, body diode) | 8.3 min | **L-C exception**, pending TH2 (§7.5) |
-| UX: 400 cd/m² (stated, not a store state) | 11.3 min (15 °C room), 14.1 min (25 °C) | stated |
-| UX: degraded reserve ≥ 60 s at 40 cd/m² | 168–209 s | ✓ |
-| (a) end of a 15 min session → 5 min ≤ 12 min | worst scored 7.0 min | ✓ **+298 s** |
-| (b) → settled full ≤ 60 min | worst scored 50.0 min | ✓ +598 s |
-| (c) cut-off → 5 min ≤ 45 min, from BT1 READY (19.87 min worst) | worst scored 43.0 min | ✓ **+118 s**; +43 s after one READY loss (a wake-class restart, §7.2) |
-| Double-empty start → store 5 min | ≤ 62.9 min (HVAC ready at BT1 READY ≤ 19.87 min) | stated |
-| Pack-region short | Bolted and low-resistance: BST2 or UVK, chain ≤ 142 µs, longest B/U response **607 µs**. 1.5–5 Ω: LOT ≤ 11 ms idle, ≤ **304 ms** in a session. Hold-off tw ≥ 2.20 s (duty ≤ 12.1 %). **No residual on the 0–5 Ω grid in either mode.** Stated bands: 5.26–73 Ω only while a session is granted (≤ 2.10 W); > 73 Ω at any time (≤ 0.149 W) | §5.3, §5.3b |
-| Supply loss in the kill chain | either reservoir lost → **trip** (ruling 3) | §5.3 |
-| Store permits: fail-off ≤ 500 ms at the consumer; WDO dominant; fresh re-arm; break-before-make | T_OFF ≤ **269 ms**; stale ≤ **469 ms**; WDO ≤ 1 µs + 1 ms; ≥ 3 fresh edges after any reset (hardware); break-before-make **20.2 ms**; hardware /CE interlock | §4 |
-| BT1 outside the permits; DISCH OR | BT1 charges by default; DISCH OR dropped (E2 3.022 VA ≤ 3.25 VA) | §4.6 |
-| Unpowered install-by | **21 days, conditional** (calculated 22.5) | §7.6 |
-| Part count, protection + permit blocks | **84 → 122** (+ 10 readback parts, counted separately) | §0.2 |
+| **Must at η 0.80** (B-E1 floor): ≥ 15 min + 60 s, 15–25 °C room | 15 °C room **16.1 min, +64.4 s** (+4.4 s over the +60 s line); 25 °C 20.1 min (+305.9 s) | ✓ by design; thin; **B-E1** release-blocking |
+| **Must at η 0.85** | 15 °C **17.5 min, +149.4 s**; 25 °C 21.7 min (+400.4 s) | ✓ |
+| At 250 cd/m² (UX floor) | η 0.80 +136.5 s; η 0.85 +226.7 s | ✓ (fallback if B-E1 is marginal) |
+| At 275 cd/m² | η 0.80 **+28.5 s ✗**; η 0.85 +104.5 s | not used |
+| **Should:** ≥ 10 min at a 5 °C room | η 0.80 12.9 min (+173 s); η 0.85 14.1 min (+247 s) | ✓ |
+| (a) end of 15 min session → 5 min ≤ 12 min | worst scored 7.0 min | ✓ **+298 s** |
+| (b) → settled full ≤ 60 min | worst scored 53.0 min | ✓ +418 s |
+| (c) cut-off → 5 min ≤ 45 min, from BT1 READY (19.87 min worst) | worst scored 43.0 min (15 °C, new-max cell) | ✓ **+118 s**; +43 s after one READY loss |
+| Double-empty start → store 5 min | ≤ 62.9 min | stated |
+| Layer A / B thresholds inside 2.20–3.80 V | UV_A 2.302–2.418, OV_A 3.564–3.686; UV_B 2.253–2.367, OV_B 3.620–3.744 V | ✓ all 13 checks (§R.3) |
+| Single fault across the layers | 36-row FMEA; **1 both-layer fault (cell−/GND bridge) excluded by layout L10-1** | Q10-4 |
+| Pack-zone hard short | 27 A peak, F1 clears ≤ 8 ms (200 A break) | ✓; X-IDM (AO8810 pulsed rating) |
+| Pack-zone soft short 0.5–5 Ω | **E band: ≤ 2.95 A, ≤ 6.47 W at the site, ≤ 28 min to UV_A; TCO1/TCO2 bound** | **✗ against the 3.43 W line → Q10-2** |
+| Permits (functional): fail-off ≤ 500 ms at the consumer; WDO dominant; fresh re-arm; break-before-make | **207 ms**; WDO clamp ≤ 0.21 V; new edges only; cross-interlock in hardware | ✓ (§R.8) |
+| BT1 outside the permits | unchanged; store charge only after READY + 2 s; overlap after a READY loss ≤ 207 ms | ✓ |
+| Unpowered install-by | **21 days, conditional** (calculated 22.6; ≥ 31.4 days to 2.20 V) | §R.13 |
+| Part count | **139 → 59** (round-8 basis 84) | §0.2 |
 
-### 0.1 Review map (#9 7722001151; ruling #9 7722009409)
+### 0.1 Ruling deliverables (#9 7723315562)
 
-| # | Finding | Closure | Where |
+| Ruling item | Where | Result |
+|---|---|---|
+| Layer A: integrated LIC-capable charger/protector | §R.1, §R.2 | No stocked single-chip protector fits; BQ25173 + TPS22950 + TPS3700 window (Q10-1) |
+| Layer B: fuse + TCO1 + independent OV/UV on its own supply and package | §R.2–§R.4 | F1 + TCO1 + TCO2 + TLV6700 on its own VDD RC and Kelvin traces |
+| Single-fault criterion across layers, per-part/net FMEA | §R.7, `out.md` §6 | 36 rows; one excluded by layout (Q10-4) |
+| Retire discrete BST2/LOT/UVK/heartbeat logic | §R, §0.2 | all retired; permits reduced to passive pumps |
+| Candidate ICs, dated LCSC/JLC stock, HSH1840 fit | §R.1, `out.md` §0 | 25 parts, 2026-12-14 20:53 Pacific |
+| FMEA | §R.7 | as above |
+| Part count well below 84 | §0.2 | **59** |
+| Must at η 0.80/0.85, cap ≥ 250 | §0, §R.3 | +64.4 / +149.4 s at 265 |
+| Install-by with the new quiescent draws | §R.13 | 125.6 µA; 21 days conditional |
+| Firmware permits and BT1 roles | §R.9 | stated |
+| #10 boundary and #8 handoff | §R.10, §R.11, §9 | stated |
+
+### 0.2 Part count (protection + permits + readback)
+
+Same scope as round 9 (122 protection/permit + 7 core charge-permit + 10 readback = 139). Hand count from `out.md` §8 [C]. BQ25173, TPS61023, TPS22950, TPS63802, NTC + TLV7042, ADS1115 and ADS7953 are kept and not counted in either round.
+
+| Block | Round 9 | Round 10 | Parts (round 10) |
 |---|---|---|---|
-| 1 | Fail-off depended on logic levels, not topology | Every consumer is pulled to OFF passively: **/CE 4.7 k to V_PRE**, **BLOCK 100 k to V_BR**, **G_D 10 k to GND**. Each direction has its own TPS3831G33 (push-pull, valid from V_SYS 0.6 V) and AUP1G08 forming **PE2_X = RESET_X ∧ WDO_rx**. PE2_X is an input of the 3-input grant AND (AUP1G11) **and** gates Q_CE2, in series with Q_CE1 on /CE. Q_PEI/Q_SR empty C_s whenever PE2_X is low, so **every reset, brownout or WDO wipes the request**; a grant needs ≥ 3 new edges. With V_SYS < 0.6 V, /CE ≥ 2.49 V and G_D ≤ 6 mV (P13). Fail-off **≤ 269 ms**; stale **≤ 469 ms** | §4 |
-| 2 | Consolidation created common-cause faults; no hardware charge/discharge interlock | Undone. No package is shared between directions (2 × TPS3831, 4 × AUP1G08, 2 × AUP1G11, 2 × TLV3011B, …) or between BST2 / UVK / LOT-S / LOT-I (3 × TLV3012B + 2 × TLV7031 on two reservoirs). **Interlock:** Q_IL1 (gate G_D) clamps Q_CE1's gate, and Q_IL2 (gate P_D) clamps Q_CE2's gate. A discharge grant **or a discharge request** blocks charge, whatever the charge logic does. DMN63D8LDW packages A = {Q_CE1, Q_IL1} and B = {Q_CE2, Q_IL2}, so one package fault never removes both halves of a pair | §4, §5.3 |
-| 3 | Chain didn't fail to TRIP on supply loss; D_Q short unbounded; retry hold-off had no tolerance worst case | Series chain S → Q_H → Q_BST2 → Q_UVK → Q_LOTS → Q_LOTI(∥ Q_BY) → VSS; every comparator is "OK = high" and is **low when unpowered** [S]. Trip nodes T1 (1 M to V_B1) and T2 (1 M to V_B2) join S through a BAT54C and drive **Q_K1/Q_K2**. Losing V_B1 drops BST2 → T2 rises → Q_K2 kills, and vice versa. **D_Q is gone** (no diode-OR node). Hold tw **2.20–10.09 s** over R ±1 %, C_H tolerance, temperature, DC bias and threshold. Chain **142 µs** at V_B 2.315 V, from the passive R_T·C_T rise to the VGS where RDS(on) is specified. Latent residual: an S-to-VSS short (layout rule **L-T**, test B-S1) | §5.3 |
-| 4 | Q-10A | Per the ruling: firmware PACK+ stop **not credited**; the charger feed into a PACK+ short while the charge HB runs is a residual (≤ V3 branch, ≤ 0.75 W at the site) for rev 10 (V19). A hung MCU drops the grant ≤ 269 ms. Readback: U150 P0.3–P0.6; ADS1115 at 0x49 AIN0–3 | §5.4, §9 |
-| 5 | Must used a time debit, not the BT1 trajectory | BT1 refill 2.292 → 2.55 V at ICHG max 60 mA, applied as cell power from every 30 s start; minimum scored; two 1 s ramps at 400 cd/m². 275 misses at η 0.80 (+35.5 s); **265 cd/m²** passes: **+75.2 s (η 0.80), +161.7 s (η 0.85)** | §1.2 |
-| 6 | Charge-timing gaps | Rest = observe consumer off (G_C low on P0.5, ≤ 100 ms budget) + 2 s rest + re-grant 210 ms (t_on 160 ms + 50 ms consumer restart [E/U]); duty 57.69/60, integrated exactly. /CE pull-up 0.84 mA is in the branch draw. BT1 READY from its 2.292 V low edge (worst 19.87 min) | §6, §7 |
-| 7 | Wording | 16 VA first second (normal), 17 VA fault; rev-9 16.94/5.085 VA historical; "zero BT1 modelling delta"; low-line covers the boot state only. E2 valley **16.22 V at 17.5 VAC / 4 Ω < V_LL min 16.33 V → #8** | §4.6, §9 |
-| 8 | Install-by and holds | VDL max is the **earliest** IC power-down; **21 days** conditional (calculated 22.5); 35 days to 2.2 V. H-LOT-SRC, fallback IC and EL-4 are separate holds | §7.6, §10 |
+| Protection | 55 (kill chain 33 + LOT 22) | **37** (layer A 19 + layer B 18) | TPS3700/TLV6700 + 0.1 % strings, R_fb, C_INA, VDD RC, gate pull-ups, level shifts Q_P/Q_M, AO8810 × 2, override Q_OA/Q_PA/R_gPA/R_SA, F1, TCO1, TCO2 |
+| Permits + charge permit | 67 (60 + 7) | **19** | per direction R_pad, C_c, BAT54S, C_h, R_b, R_s, R_pd; BAT54C WDO clamp; Q_ILC/Q_ILD/Q_CE; R_CE 4.7 k |
+| Readback | 10 | **3** | M_S divider (2), /CE → U150 100 k |
+| **Total** | **139** (round-8 basis 84) | **59** | |
 
-**UX conditions (#9 7721980025):** the store cap is 265 cd/m², silent (no UI indication), inside the pre-accepted re-derivation down to 250; the panel spec stays ≥ 300 cd/m². If B-E1 measures η < 0.80, `store_cap()` is re-run with the measured η; a result below 250 goes back to UX.
 
-### 0.2 Part count before and after (protection + permit blocks)
+## R. Round 10: two-layer protection (supersedes the round-9 §2.2 IC rows, the §3 permit rows, §4 and §5)
 
-A hand count from the parts lists in `out.md` §6a, §6c, §6c-L and §6e: ICs, discretes and passives per block, decoupling excluded [C].
+All numbers here are from `store_r10.out.md` (builder run `elec-store-model10`).
 
-| Block | Round 8 | Round 9 | Change |
-|---|---|---|---|
-| Permits (§4) | 43 | 60 | per-direction packages: 2 × TPS3831G33, 4 × AUP1G08, 2 × AUP1G11, 2 × TLV3011B, 2 × DMN63D8LDW (C_s clear); − SN74LVC08A, − AUP2G08, − LVC1G38 NAND |
-| Charge permit / interlock (§3) | 7 | 7 | /CE series Q_CE1/Q_CE2 + interlock Q_IL1/Q_IL2 in 2 duals replace the NAND path |
-| Kill chain (§5.3) | 20 | 33 | − TLV7034, − LVC1G123, − D_OR/D_Q; + UVK TLV3012B, + hold TLV3012B + AUP1G74, + 4 chain FETs + Q_H, + 2 reservoirs, + BAT54C, + Q_K2 |
-| LOT (§5.3b) | 14 | 22 | + 2 × TLV7031, + Q_INV2/Q_BY bypass with 10 M/C_BYP; − AUP1G08 |
-| **Total** | **84** | **122** | **+38**: the price of no shared package and of fail-to-trip on supply loss (rulings 2 and 3) |
-| Readback (counted separately) | — | 10 | 4 × 10 k into U150 P0.3–P0.6, ADS1115 at 0x49, PACK+ 1 M/1 M, I_PACK 10 k/100 nF, STAT 330 k, /PG 100 k |
+### R.1 Integrated candidates and stock (ruling: layer A integrated; Q10-1)
 
-**Simplifications considered and rejected:**
-- **Merging comparators or logic** (the round-8 direction): this is what created the common-cause faults ruling 2 forbids.
-- **Drop BST2:** the IC VDD can collapse within its tSHORT (560 µs) in a cold bolted short.
-- **Drop UVK:** U_P has no UVLO and the IC's tDL is up to 128 ms.
-- **Drop LOT (either channel):** Q-L2 needs 1.5–5 Ω held off when no session runs.
-- **Drop U_P:** it is the discharge consumer and the reverse-feed block.
-- **An integrated load switch with an edge-armed, reset-cleared permit:** none was found.
-- **One reservoir:** a single R_B open would then be unpowered on every channel. With two, its loss trips through the other side.
+LCSC/JLC snapshot 2026-12-14 20:53 Pacific (`out.md` §0; listings, not quotes). Window needed: OV trip inside 3.48–3.80 V (above float max 3.411 V + 0.15 V nuisance margin, below the 3.80 V rating) and UV trip ≥ 2.20 V and ≤ the burst-minimum terminal − 0.05 V (2.50 V).
+
+| MPN | Role | LCSC | JLC | Fit to HSH1840 | Verdict |
+|---|---|---|---|---|---|
+| S-82A1ABT-I6T1U | single-chip protector (round 9) | 0 | 0 | VCU 3.715–3.777, VDL 2.340–2.455: fits | **no stock** (Verical 87, MOQ 1250) |
+| HY2112-HB | single-chip protector | 0 | 0 | VCU 3.625–3.675 fits; VDL 2.45–2.55 truncates the reserve | no stock, poor fit |
+| BQ29706DSER | single-chip protector | 5,102 | 5,102 | OVP 3.85 V > 3.80 V rating | **fails** |
+| HY2112-AB / -CB, HT2122ARTZ | LFP protectors | 4,185–17,534 | — | UV 2.0–2.15 V < 2.20 V | **fail** |
+| **TPS3700DDCR** | layer A window | 10,485 | 10,483 | resistor-set, VIT+ 396–404 mV | **selected** |
+| **TLV6700DDCR** | layer B window | 819 | 819 | resistor-set, VIT+ 396–404 mV | **selected** |
+| **AO8810** | FET pairs A and B | 11,290 | 11,290 | 20 V common-drain dual N, 20 mΩ @ 4.5 V | selected; alt FS8205A (127,780) |
+| DMG1013T-7 / DMG1012T-7 | level shift, override, interlock | 314,700 / 32,710 | | VGS(th) −0.5…−1.0 / 0.5…1.0 V | selected |
+| BQ25173DSGR | charger (kept) | 55 | 118 | CV ≤ 3.411 V by FB | kept; **thin** |
+| TPS22950CDDCR / TPS63802DLAR | port / converter (kept) | 4,623 / 30,350 | | | kept |
+| TLV7042DDFR | NTC window (kept) | **0** | **0** | | alt RS8907XF (510) **[U]**, not datasheet-checked |
+| 3403.0168.11 (Schurter) | F1 | **0** | **0** | 1.6 A T, 200 A @ 63 V | authorised stock elsewhere (round 9: 4,766); LCSC alt SART S6125-H-1.6A (1,000) **[U]**: 50 A @ 125 V, I²t not checked |
+| SETfuse B0 | TCO1/TCO2 | 625 | 625 | opens 73 ± 2 °C, 3 A | selected; B18 (81 °C) rejected: above the 70 °C cell rating |
+
+**Deviation (Q10-1).** There is no stocked single-chip LIC protector whose thresholds fit. "Layer A integrated" is therefore BQ25173 (CV, OCP, TSHUT) + TPS22950 (ILIM, reverse block) + a TPS3700 resistor-set window. If the lead wants a true single-chip layer A, the only fitting part is the S-82A1ABT reel (MOQ 1250, Verical); the FMEA does not change.
+
+**Diversity (stated).** TPS3700 and TLV6700 are different TI parts but share the 400 mV window architecture. Random faults are independent; systematic diversity is limited. A different-vendor layer-B window was not searched in this round (Q10-6).
+
+### R.2 Block diagram
+
+```
+ V_PRE ─ BQ25173 (CV ≤3.411 V, OCP 0.9–1.1 A latched, TSHUT; /CE ← NTC window ∧ CHG permit via Q_CE)
+           OUT ─ TCO2 (B0) ─┐
+ cell+ ─ F1 1.6 A T ─ TCO1 (B0 on the can) ─ PACK+ ──┴─ TPS22950 (ILIM 1.09–1.81 A; ON ← DISCH permit) ─ TPS63802 ─ VSYS
+ cell− ─ [AO8810 pair A: DSG_A | CHG_A] ─ node M ─ [AO8810 pair B: DSG_B | CHG_B] ─ GND
+
+ Layer A: VDD_A = cell+ Kelvin A ─ R_VDD_A 1 k ─ C_VDD_A 100 nF;  GND_A = cell− Kelvin A
+          TPS3700: string R1 422 k / R2 25.5 k / R3 49.9 k (0.1 %), R_fb 3.3 M (UV latch), C_INA 47 nF C0G
+          OUTA (UV) ─ R_SA 22 k ─ DSG_A gate (220 k pull-up to VDD_A)   ← override Q_PA (VDD_A) when CHG permit up
+          OUTB (OV) ─ Q_P_A ─ Q_M_A (source M) ─ CHG_A gate (220 k pull-up to VDD_A)
+ Layer B: VDD_B / GND_B on their own Kelvin traces;
+          TLV6700: R1 432 k / R2 30.1 k / R3 53.0 k (0.1 %), R_fb 6.2 M
+          OUTA ─ DSG_B gate (220 k);  OUTB ─ Q_P_B ─ Q_M_B (source GND) ─ CHG_B gate (220 k);  no override
+          + F1, TCO1, TCO2
+```
+
+The pairs are common-drain. DSG gates are driven directly (their source is the more negative end in discharge). CHG gates sit below cell− while charging, so each needs the level shift: OUTB low → Q_P on → Q_M on → CHG gate = its source → off. Q_M VGS ≥ cell voltage (≥ 2.2 V) ≫ VGS(th) max 1.0 V [S].
+
+### R.3 Thresholds and checks (`out.md` §1)
+
+Corners: R ±0.1 %, R_fb ±1 %, R_pu ±1 %, input bias ±25 / ±15 nA, VIT+ 396–404 mV, VIT− 387–400 mV over −40…125 °C [S/C].
+
+| Layer | UV trip V (min/nom/max) | UV release V | OV trip V (min/nom/max) | OV release V | string µA |
+|---|---|---|---|---|---|
+| A (TPS3700) | 2.302 / 2.366 / 2.418 | 2.643–2.737 | 3.564 / 3.625 / 3.686 | 3.483–3.650 | 6.03 |
+| B (TLV6700) | 2.253 / 2.316 / 2.367 | 2.463–2.552 | 3.620 / 3.682 / 3.744 | 3.538–3.707 | 5.82 |
+
+All 13 checks pass: OV_B max 3.744 ≤ 3.80; OV_A max 3.686 ≤ 3.70; OV_A min − float max 0.154 V and OV_B 0.210 V (≥ 0.15); UV_A/UV_B min ≥ 2.20; V_END burst-minimum terminal − UV_A max 0.082 V and − UV_B max 0.133 V (> 0.05); UV_A hysteresis ≥ 0.225 V (> ESR rebound 0.14 V); UV_B hysteresis ≥ 0.096 V; UV_B release max 2.552 ≤ 2.553 (restart); override off-level 0.251 V < 0.4 V; UV_A release max 2.737 < float min 3.330.
+
+**Ordering.** A and B overlap (two ±1.5 % references give each OV band ≈ 120 mV); strict A-inside-B ordering is infeasible inside 3.48–3.80 V. B is placed to stay inside the rating and clear of normal operation; the BQ25173 CV normally acts first, then OV_A, then OV_B.
+
+INA+ filter: 47 nF C0G, τ 3.0 ms (noise only).
+
+### R.4 Fail-to-trip on supply or reference loss (each layer)
+
+- **VDD trace, R_VDD open or C_VDD short:** the gate pull-ups lose supply → DSG and CHG gates fall → that layer is OFF (store lost, safe). R_VDD limits a C_VDD short to 3.8 mA.
+- **VDD below UVLO (1.3–1.7 V):** OUTA is driven low → DSG off [S]. OUTB goes Hi-Z → CHG may stay on; this is only reachable with the cell below 1.7 V, already outside the window (FW-LOW, service).
+- **Kelvin GND trace open:** that layer's outputs are undefined and it may stay ON; the other layer is intact (FMEA).
+- No timing proof inside a layer is needed (ruling); comparator propagation is µs-class [S].
+
+### R.5 Restart after a UV trip (defect found and fixed)
+
+The first round-10 draft latched UV on both layers with R_fb. Release (2.737 V) then needed the cell charged through **both** DSG body diodes, which the BQ25173 headroom cannot do: recharge (c) was infinite. Fix:
+
+- **Layer A override.** While the CHG permit is granted, Q_OA (DMG1012T, gate = the Q_CE gate node) turns on Q_PA (DMG1013T, source VDD_A, R_gPA 1 M pull-up), which drives DSG_A to VDD_A. OUTA reaches the gate through R_SA 22 k, so the override wins. Draw ≤ 124 µA from VDD_A, only while charging. Without the override, the gate sits ≤ 0.25 V (< VGS(th) min 0.4 V).
+- The override cannot discharge the cell: with the CHG permit up the port and converter are off (hardware cross-interlock, §R.8). If the interlock also fails (a double fault), layer B's UV still covers.
+- **Layer B has no override** and a small hysteresis: release max 2.552 V ≤ B_REL_MAX = V_PRE min 3.678 − 1.0 V body diode − 50 mA × 2.5 Ω = 2.553 V. A dead cell charges through the DSG_B body diode at **≥ 56 mA** at the release point (≥ 50 mA required); diode loss ≤ 192 mW.
+- A stuck load after a layer-A failure gives a bounded hiccup on layer B: each on-period ends at UV_B trip, so OCV stays ≥ 2.20 V. No retry timer.
+- Body-diode charging is modelled up to the UV_B trip band; recharge (c) uses it (§0).
+
+### R.6 Faults in the PACK+ zone, and the residual band (Q10-2, flagged)
+
+PACK+ zone = F1/TCO1 output → TPS22950 IN, plus the TCO2 → PACK+ charger feed. Faults behind the port are limited by ILIM. Clearing: I ≥ 10 In → t ≤ I²t/I² (F1 I²t 5.89 A²s); 2–10 In → ≤ 120 s (UL 248-14); < 2 In not credited [S/C]. Full grid in `out.md` §4.
+
+| R_f | Outcome (worst row) |
+|---|---|
+| 0 Ω, new cell, ESR 0.5 × max [E] | 27 A peak, F1 clears ≤ 8 ms; F1 breaks 200 A ✓; AO8810 pulsed rating **X-IDM** to confirm |
+| 0–0.3 Ω, other cells | UV_A trips at once (U) or F1 clears ≤ 120 s |
+| **0.5–5 Ω** | **E band: I ≤ 2.95 A, ≤ 6.47 W at the site, cell drains to UV_A in ≤ 28 min**; temperature bounded only by TCO1/TCO2 (71–75 °C) plus the gradient [E, bench B-T10] |
+| Charger into a PACK+ short | BQ25173 CC ≤ 192 mA, ≤ 0.75 W; TCO2; the permit drops /CE ≤ 207 ms on a hang |
+
+**This is the weak point of round 10.** In round 7b the lead ruled 3.43 W at a fault site a fire risk and the LOT channel was added. The ruling retires LOT, and neither the TPS3700 nor the TLV6700 measures current, so the 0.5–5 Ω band is back at up to 6.47 W. Mitigations in the design: the PACK+ zone is kept tiny with no GND copper adjacent (L10-2), and only open-mode, flex-termination or series-pair MLCCs sit on PACK+, so the credible initiator is an IC-internal short in TPS22950 or BQ25173. **Lead options (Q10-2):**
+1. accept the band with L10-2 and the MLCC rule, bounded by TCO1/TCO2 (0 parts);
+2. buy the S-82A1ABT reel (its VDIOV1 1.107–1.320 A would trip the band down to ≈ 2.5 Ω [E]; still residual above);
+3. add one current-sense comparator channel on a shunt in layer B (≈ +8 parts [E], +33 mΩ path, ≈ −10 s Must [E]), trip ≥ 1.1 A, which reduces but does not close the band above ≈ 3 Ω [E].
+
+### R.7 FMEA summary (`out.md` §6, 36 rows)
+
+Every part and net in both layers, the permits, the charger, the port and the readback. Each row states the effect on layer A, on layer B, and what still covers OV (H1), UV (H2), overcurrent (H3), over-temperature (H4) and cold charge (H5).
+
+- **No shared package, supply trace, reference or GND trace** between layers. Separate Kelvin traces from the cell tabs.
+- **Single faults that defeat both layers: 1.** The **cell−/GND bridge** bypasses both FET pairs. H1 is still covered by the BQ25173 CV and H3 by F1/TCO1, but H2 (over-discharge) is left to firmware only. **Excluded by layout rule L10-1** (cell− and GND never adjacent; node M island between them, ≥ 0.5 mm, no shared via field). **Lead ruling Q10-4.**
+- Node M short to cell− (pair A bypassed) or to GND (pair B bypassed): the other pair covers.
+- Override Q_OA/Q_PA D-S short or R_SA short: UV_A lost; UV_B covers. Override open: the store may not recharge (safe; firmware diagnostic).
+- BQ25173 pass short: OV_A and OV_B cut charge; V_PRE ≤ 3.90 V.
+- NTC window stuck "OK": cold-charge inhibit lost, no layer-B cold block. Covered by Stefan's room ≥ 0 °C and the low charge rate (0.43 C) [E]; hot by TCO1. **Q10-5:** does the lead accept no second cold block?
+- Permits: any permit fault leaves both layers intact (the permits are not a protection layer).
+
+### R.8 Permits (functional; ruling: fail-off ≤ 500 ms at the consumer)
+
+Per direction: GPIO (software-toggled, 100 Hz ± 20 %, period 8.3–12.5 ms) → C_c 47 nF C0G → BAT54S pump → hold C_h 100 nF C0G ∥ R_b 1.5 M ∥ (R_s 100 k + R_pd 2.2 M) → consumer gate. GPIO55 = CHG (→ Q_CE → BQ25173 /CE, 4.7 k pull-up to V_PRE = off), GPIO54 = DISCH (→ TPS22950 ON and TPS63802 EN).
+
+| Property | Bound | Basis |
+|---|---|---|
+| Fail-off, stuck / stale / missing command | **≤ 207 ms** (TPS22950 ON); 173 ms (/CE via Q_CE); 109 ms (TPS63802 EN) | [C/S] |
+| Turn-on | 7 edges, ≤ 88 ms | [C] |
+| GPIO stuck high or low | C_c blocks DC → hold decays as above | topology |
+| Power-up / brownout / power-down | GPIOs Hi-Z with pad pull-downs → no edges → holds stay 0 or decay | topology |
+| WDO asserted | BAT54C clamps both holds ≤ 0.21 V (< 0.35 V) | [E; B-P1] |
+| Fresh request after reset or WDO release | only new edges charge the hold; no DC path can hold a grant | topology |
+| Interlock | Q_ILD (gate = CHG hold) clamps the DISCH gate; Q_ILC (gate = DISCH hold) clamps Q_CE; both off once either hold ≥ 1.0 V | [S] hardware |
+| Break-before-make | firmware T_HANDOFF 2 s ≥ t_off; a firmware fault can overlap ≤ 101 ms | [C] |
+| Single faults | R_b open 523 ms, R_pd open 348 ms (functional; both layers intact) | [C] |
+| Boot glitch (one edge, fast corner) | enable ≤ 117 ms; harmless | [C] |
+
+WDO_N no longer needs its 1 M pull-down: an open WDO just means no clamp, and the permits still fail off by topology.
+
+### R.9 What the firmware permits and BT1 still do
+
+- **Permits:** functional gating only. CHG = run the charger (after BT1 READY + 2 s, inside the NTC window, cell ≥ 2.2 V); DISCH = run the store session. **New role:** a granted CHG permit also overrides layer-A UV, so a cell below UV_A restarts. Firmware stops CHG below 2.2 V OCV (FW-LOW) and outside window B (FW-NTC, a second block behind the hardware one).
+- **Not credited** for protection: OV, UV, OC, OT and cold charge are covered by layers A and B without firmware.
+- **Rest protocol:** T_OBS = 207 ms + 10 ms read = 217 ms; T_REGRANT = 7 × 12.5 ms + 50 ms = 138 ms; duty 57.65/60.
+- **Settled full:** unchanged from §1.3 (3 qualified rests over ≥ 120 s, ≤ 3.0 mV rise, ≥ 3.270 V, STAT steady LOW), except the qualification sources: the grant is now read as **/CE on a U150 bit** (was G_C/PE2_C on P0.3/P0.5), and G_D is no longer read (the DISCH hold is inferred from the TPS22950 output on AIN1).
+- **BT1:** outside the permits, charges from reset, CHG_INH defaults to allowed (B-I1 and the DISCH OR stay withdrawn). Store charging starts only after BT1 READY + 2 s. On a READY loss firmware stops CHG_CMD; BT1 and store charging overlap ≤ **207 ms** (was 269 ms).
+
+### R.10 Changes at the #10 boundary
+
+| Item | Round 9 | Round 10 |
+|---|---|---|
+| Native pins | GPIO55 CHG, GPIO54 DISCH | unchanged; **period 8.3–12.5 ms** (was 16–20 ms) |
+| Stub B parts | TPS3831 × 2, PE2 logic, BLOCK / FET2 permit, kill chain, R3 | **removed** |
+| WDO_N | 1 M pull-down required | not required (no clamp when open; still fail-off) |
+| U150 expander | P0.3 PE2_C, P0.4 PE2_D, P0.5 G_C, P0.6 G_D | **one bit: /CE readback via 100 k**; three bits freed |
+| ADS1115 (0x49) | AIN0 PACK+, AIN1 I_PACK, AIN2 STAT, AIN3 /PG | AIN0 PACK+, **AIN1 TPS22950 OUT**, AIN2 STAT, AIN3 /PG |
+| ADS7953 | CELL+_S, CELL−_S | + **M_S** (node M divider) on a spare channel |
+| Layout rules | L-T, L-I-1…4, E-M2 | **L10-1, L10-2, MLCC rule** (§R.12); L-T withdrawn; L-I-1…4 and E-M2 stand |
+
+### R.11 #8 handoff
+
+- V3/V4 unchanged (charger branch, /CE 4.7 k pull-up kept).
+- V7 always-on 3V3 load ≈ **1.6 mW** [E] (was 3.12): NTC 0.93, STAT/PG 0.14, ADS 0.017, pumps ≈ 0.26 per active direction.
+- V7b: BLOCK removed; /CE 3.89 mW while charging.
+- V8: board standing draw **55.6 µA** (cell leakage excluded).
+- V9: new thresholds (§R.3). V17 removed. V20/V21 replaced (§9).
+- BT1 + store overlap after a READY loss ≤ 207 ms (Q-8C, was 269 ms).
+- No change to V_PRE timing, the first-second budget or the E2 valley (Q-8A/Q-8B stand).
+
+### R.12 Layout rules for #10 (requirements)
+
+- **L10-1:** cell− and GND copper never adjacent on any layer; the node M island sits between them with ≥ 0.5 mm clearance and no shared via field. Kelvin traces A and B from the cell− tab are separate.
+- **L10-2:** the PACK+ zone (F1/TCO1 out → TPS22950 IN, TCO2 feed) is as small as possible, with no GND copper adjacent on the same or the next layer.
+- **MLCC rule:** capacitors on PACK+ and VDD_A/VDD_B are open-mode, flex-termination or series pairs.
+- Separate VDD_A / VDD_B Kelvin traces from the cell+ tab, routed apart.
+- TCO1 thermally bonded to the can; TCO2 inside the PACK+ zone.
+
+### R.13 Quiescent draw and install-by (`out.md` §7)
+
+| Item | µA |
+|---|---|
+| HSH1840 leakage bound (72 h value) [S] | 70.0 |
+| TPS3700 + TLV6700 IDD max [S] | 26.0 |
+| Strings A + B incl. R_fb/R_pu branches [C] | 13.2 |
+| AO8810 gates through 220 k (IGSS bound [E], **X-IGSS**) | 4.0 |
+| Level shifts, BQ25173, TPS22950, TPS63802 off | 2.2 |
+| Sense dividers CELL+_S, CELL−_S, PACK+, M_S [E] | 6.8 |
+| Split-rail clamp leakage [C/E] | 3.4 |
+| **Total** | **125.6** (round 9: 116.5) |
+
+Shipped at 2.95 ± 0.05 V, C new min at 0 °C (510 F), stored 0–25 °C: **22.6 days** to UV_A max; ≥ 31.4 days to 2.20 V after the trip currents. **Install-by 21 days, conditional** on the same conditions as round 9 (ship voltage, storage temperature, the 70 µA leakage bound). Past UV_A, the unit restarts when firmware grants CHG (§R.5), down to 2.20 V; below that FW-LOW → service.
+
+### R.14 Round-10 questions, holds and bench gates
+
+**Lead:**
+- **Q10-1:** accept "layer A integrated" = BQ25173 + TPS22950 + TPS3700 window (no stocked single-chip protector fits), or buy the S-82A1ABT reel.
+- **Q10-2 (prominent):** the PACK+ 0.5–5 Ω band at ≤ 6.47 W for ≤ 28 min, TCO-bounded. Choose option 1, 2 or 3 in §R.6.
+- **Q10-4:** accept the cell−/GND bridge as excluded by layout L10-1.
+- **Q10-5:** accept no second cold-charge block in layer B (room ≥ 0 °C).
+- **Q10-6:** systematic diversity between TPS3700 and TLV6700 is limited (same TI architecture). Accept, or require a different-vendor layer-B window (search not done).
+
+**Open [E]/[U] items:**
+- X-IDM: the AO8810 pulsed rating against the 27 A, ≤ 8 ms peak.
+- X-IGSS: the AO8810 IGSS at 3 V (1 µA bound used; spec 10 µA at 8 V).
+- The TCO resistance (10 mΩ [U]) and the TCO-to-fault gradient (B-T10).
+- Stock: TLV7042 (0 at LCSC/JLC; RS8907XF alternate not datasheet-checked); Schurter F1 (0 at LCSC/JLC; SART alternate's I²t unchecked); BQ25173 thin (55/118).
+- A body-diode VSD of 1.0 V at 1 A is used as a conservative bound.
+
+**New bench gates** (each needs Stefan's approval and the lithium review; none is done):
+- **B-A1/B-B1:** each window's OV/UV trip and release in circuit, both layers, 3 units, 5/25 °C.
+- **B-FM1:** the FMEA fault inserts on a fixture: VDD trace open, Kelvin GND open, node M shorts, override shorts, OUTA/OUTB stuck.
+- **B-R2:** restart from 2.25 V (below UV_A, above UV_B trip) and from 2.21 V (below UV_B), CHG permit granted; current ≥ 50 mA.
+- **B-T10:** PACK+ 1 Ω and 3 Ω faults with thermocouples at the site, TCO1 and TCO2 (only if Q10-2 option 1 is chosen).
+- B-E1 (η ≥ 0.80) stays release-blocking.
+
 
 ## 1. Load, Must and "full"
 
@@ -133,6 +316,8 @@ A TX burst adds about 1.15 W at the store for ≤ 10 ms.
 **Store backlight cap (finding 5).** While the store supplies the session, firmware caps the backlight at **265 cd/m²**, silently. On line-only power the UX levels are unchanged.
 
 ### 1.2 Must at EOL with the BT1 trajectory (finding 5)
+
+> **Round 10:** the method below is unchanged, but the path is now 4 × AO8810 + F1 + TCO1 + copper + TPS22950 (364.8 mΩ at 3.40 V, 399.9 mΩ at V_RES) and the worst start is scanned at 1 s. Current numbers: **265 cd/m² η 0.80 +64.4 s, η 0.85 +149.4 s** (15 °C room), 250 cd/m² +136.5 / +226.7 s, 275 cd/m² η 0.80 +28.5 s ✗ (`store_r10.out.md` §2). The table below is round 9.
 
 EOL = C min × 0.7 and ESR max × 2 [S ELX1491]. The path is R3 + FET pair (both on) + U_P RON + fuse max + copper, 344 mΩ at V_RES.
 
@@ -217,6 +402,8 @@ The hold is tracked by bench and field data (ruling 7717874323).
 
 ### 2.2 IC thresholds and firmware levels (F2)
 
+> **Round 10:** the S-82A1ABT rows and UVK are superseded by the layer A/B windows in §R.3. The firmware levels (V_END 2.520 V on the predicted burst minimum, V_RES 2.57 V, FW-LOW, FW-NTC) are unchanged; V_END clears UV_A max by 0.082 V and UV_B max by 0.133 V.
+
 S-82A1ABT-I6T1U [S ABLIC Rev.2.4_00, Tables 2, 4, 6, 13; −20…+60 °C design-guaranteed]. R3 is 33 mΩ ±1.3 %.
 
 | Item | Range | Requirement | Result |
@@ -242,6 +429,8 @@ Firmware levels. The sense error is 0.45 % relative plus 7.5 mV absolute (§5.2)
 - **FW-NTC:** firmware also stops CHG_CMD outside window B. This is a second block behind the hardware one.
 
 ## 3. Charge side: signed bounds by state (F1)
+
+> **Round 10:** the source bounds (≤ 0.434 A at ≥ 3.715 V, ≤ 0.732 A at ≥ 2.2 V) still hold. The overcharge stops are now the BQ25173 CV, then OV_A (pair A CHG off, ≥ 3.564 V) and OV_B (pair B, ≤ 3.744 V); OCV stays < 3.80 V. FET2, Q_OV, BLOCK and Q_EN1–3 are gone: the charge-permit rows below are superseded by §R.8, and the cold/hot block is the NTC window on /CE only (Q10-5).
 
 Sign: + is into the cell. **Source bound.** Every charge source is derived from V_BR:
 - U90 TPS2553 from VBUCK, I_OS ≤ 0.459 A;
@@ -284,6 +473,8 @@ In round 7b FET2 stayed off during a permitted discharge, so the session ran thr
 | Q_OV shorted | always off (safe); firmware sees no rise → service |
 
 ## 4. Store permits: charge and discharge (round 9: fail-off by topology; findings 1, 2)
+
+> **Superseded in round 10 by §R.8–§R.10** (passive pumps, fail-off ≤ 207 ms, BAT54C WDO clamp, hardware cross-interlock). Kept for the record.
 
 The store owns **CHG_P** and **DISCH_P**. Lead ruling: fail-off **≤ 500 ms at the consumer**, WDO dominant, fresh re-arm and break-before-make at the consumer. Round 8 shared packages between the directions and relied on a NAND on V_BR for /CE, so a single package fault could hold a grant or defeat the interlock. Round 9 builds **each direction from its own packages**, pulls **every consumer to OFF** with a passive part, and gates every consumer with its own direction's PE2_X **in series** with the grant. Full tables: `out.md` §6e.
 
@@ -400,6 +591,8 @@ The store owns **CHG_P** and **DISCH_P**. Lead ruling: fail-off **≤ 500 ms at 
 **Low-line (boot state only).** With BT1 charging from reset, the E2 valley is **16.22 V at 17.5 VAC / 4 Ω**, below V_LL min 16.33 V. This goes to **#8**, with the V_PRE timing (TPS61023 EN = VBR_OK).
 
 ## 5. Protection architecture and fault behaviour (findings 2–4)
+
+> **Superseded in round 10 by §R.2–§R.7** (two layers, FMEA, PACK+ fault grid). §5.5 (L-I fused bypass → #10) and §5.6 construction rules still apply, reading "the cell−/M island" for "the cell−/R3 island" and dropping the BST2/LOT/R_B elements from C-6; L-T is withdrawn; L10-1/L10-2 are added (§R.12). Kept for the record.
 
 ### 5.1 Block diagram (round 9)
 
@@ -582,6 +775,8 @@ Persistent pack-region short, hardware retrying every tw min (`out.md` §6c):
 
 ## 6. Charger (finding 6)
 
+> **Round 10:** charge path 320.3 mΩ (4 FETs + F1 + TCO1 + TCO2 + copper); float headroom 0.268 V ≥ VSLEEP 0.255 V. Restart is §R.5 (layer-A override, one body diode on layer B, ≥ 56 mA). Rest protocol: step (3) observes the consumer off through the **/CE readback bit** (T_OBS = 207 ms + 10 ms = 217 ms); step (6) T_REGRANT = 7 edges × 12.5 ms + 50 ms = **138 ms**; duty 57.65/60. The text below is round 9.
+
 V_BR → TPS61023 (V_PRE 3.678–3.921 V; EN = VBR_OK) → BQ25173 → fuse → cell+, returning through FET2/FET1/R3. /CE is the round-9 permit consumer (§4). Path 256 mΩ; headroom at float 0.268 V ≥ 0.255 V.
 
 - **Overdischarge restart** through the FET1 body diode: headroom 0.423 V ≥ dropout 0.278 V; ≤ 153 mW in the diode until VDL.
@@ -636,6 +831,8 @@ The worst session-end OCV is 2.864 V (15 °C, EOL). The 210 ms re-grant and the 
 
 ### 7.5 Option B at 5 °C (L-C exception) and the no-charge floor
 
+> **Round 10:** the NTC window now acts on BQ25173 /CE only; it no longer holds a charge FET off, so a cold session runs with both pairs on, not through a body diode. The 8.3 min body-diode case below therefore no longer arises; the steady-5 °C-cell runtime was not re-run this round [E], so the L-C exception stays recorded until it is (EL-7). The window edges (3.01 °C off, 5.57 °C on) and the 26.0 min cut-off → 5 min at a 5 °C room + 2 K are unchanged (`store_r10.out.md` §3).
+
 - **Window B** (E-3 taken conservatively as can ≥ 0 °C, + 1 K offset + 2 K lag): the nominal cold edge is 4.3 °C.
   - Charge is **guaranteed blocked below 3.01 °C** (lowest falling edge over all tolerances).
   - Charge is **guaranteed allowed above 5.57 °C** (highest rising edge).
@@ -647,6 +844,8 @@ The worst session-end OCV is 2.864 V (15 °C, EOL). The 210 ms re-grant and the 
 - **Q-L1 (ruled, round 7):** the floor stays at 3.01 °C guaranteed-off and 5.57 °C guaranteed-on.
 
 ### 7.6 Unpowered storage: install-by is conditional (finding 8)
+
+> **Round 10 (§R.13):** board standing draw 55.6 µA, total 125.6 µA with the 70 µA cell bound. Endpoint is UV_A max 2.418 V (layer A), **22.6 days** from 2.90 V; ≥ 31.4 days to 2.20 V. **Install-by stays 21 days**, with the same conditions except the board term (55.6 µA). The table below is round 9.
 
 **Conditions (all must hold):**
 - stored at 0–25 °C;
@@ -710,6 +909,28 @@ No outer copper or footprints in either zone. Inner GND is allowed only ≥ 0.5 
 
 ## 9. Rev 10 VA inputs (owner: the H-VA-FAULT agent)
 
+**Round-10 deltas (these replace the rows of the same number in the table below):**
+
+| # | Round 10 |
+|---|---|
+| V6 | /CE 4.7 k pull-up to V_PRE (off by default); low only via Q_CE (CHG permit hold) and the NTC window; Q_ILC interlock |
+| V7 | always-on 3V3 ≈ **1.6 mW** [E]: NTC 0.93, STAT/PG 0.14, ADS1115 0.017, pumps ≈ 0.26 per active direction |
+| V7b | BLOCK removed; /CE 4.7 k 3.89 mW while charging |
+| V8 | board standing draw **55.6 µA**; + 11.4 µA (A) / + 10.6 µA (B) after a UV trip |
+| V9 | V_RES 2.57, V_END 2.520 (burst-min); **UV_A 2.302–2.418 (release 2.643–2.737), OV_A 3.564–3.686; UV_B 2.253–2.367 (release 2.463–2.552), OV_B 3.620–3.744 V** |
+| V10 | TPS63802 EN = DISCH hold (via the pump), not G_D |
+| V12 | backfeed: TPS22950 OFF blocks; ON counted as a V_BR source; OV_A / OV_B cut the charge FETs (≤ 3.744 V); RCB/PFM not credited |
+| V14 | ADC: CELL+_S, CELL−_S and **M_S** on ADS7953 |
+| V15 | readback: **/CE on one U150 bit (100 k)**; ADS1115 0x49 AIN0 PACK+, **AIN1 TPS22950 OUT**, AIN2 STAT, AIN3 /PG |
+| V16 | GPIO55/54 software-toggled at 8.3–12.5 ms; **WDO_N pull-down not required**; BAT54C WDO clamp; 0 extra GPIO |
+| V17 | **removed** (no kill chain or LOT) |
+| V18 | BT1 + store charge overlap after a READY loss **≤ 207 ms** (→ #8) |
+| V19 | 16 VA first second (normal), 17 VA fault; charger into a PACK+ short ≤ V3, ≤ 0.75 W, TCO2-bounded; hung MCU drops the grant ≤ 207 ms; **PACK+ 0.5–5 Ω residual ≤ 6.47 W, ≤ 28 min (Q10-2)** |
+| V20 | cell-domain parts: TPS3700DDCR, TLV6700DDCR, AO8810 × 2, DMG1013T × 3, DMG1012T × 3, F1 3403.0168, SETfuse B0 × 2, 0.1 % strings, R_fb 3.3 M / 6.2 M, 47 nF C0G × 2, VDD RC × 2, 220 k pull-ups × 6, 1 M × 3, R_SA 22 k |
+| V21 | permits: per direction 100 k, 47 nF C0G, BAT54S, 100 nF C0G, 1.5 M, 100 k, 2.2 M; BAT54C; DMG1012T × 3 (Q_ILC, Q_ILD, Q_CE); /CE 4.7 k |
+
+V1–V5, V11, V13 and V17b are unchanged.
+
 Baseline rev 9 @ 0253714 (historical; finding 7): I_OS 360/406/459 mA; first second 16.94 VA; persistent fault 5.085 VA; state D 3.20803 VA. **Current limits: 16 VA first second (normal), 17 VA under a fault.** **Inputs only, no pass/fail claim.** The full table is `out.md` §7; round-9 changes are in bold.
 
 | # | Input | Value |
@@ -738,11 +959,13 @@ Baseline rev 9 @ 0253714 (historical; finding 7): I_OS 360/406/459 mA; first sec
 | **V20** | Cell-domain parts (round 9) | TLV3012BIDBVR ×3 (BST2, UVK, hold), TLV7031DBVR ×2, LPV821DBVR, SN74AUP1G74 (hold), DMG1012T ×9, DMN2041L-7 ×5 (Q_OV, Q_EN1–3, Q_INV), BAT54C, BAT54S + BAT54, R_B1/R_B2 1 k + C_B1/C_B2 22 µF, R_T1/R_T2 1.00 M, R_H 1.00 M + C_H 10 µF, UVK 866 k / 1.00 M 0.1 % + 220 pF, LOT string 1.330 M / 1.560 M / 100 k 0.1 %, gain 1.00 M / 10.0 k, τ_D 100 k + 1.0 µF, IDLE_SEL 470 k + 22 µF + 22 Ω, BYP 10 M. **Removed:** TLV7034, LVC1G123, RB751S40 ×5, AUP1G08 (U_G) |
 | **V21** | Permit block | per direction: TPS3831G33, AUP1G08 ×2, AUP2G17, AUP1G14, TLV3011B, AUP1G74, AUP1G11, DMN63D8LDW, BAT54S, BAT54, C0G/X7R; shared: DMN63D8LDW ×2 (/CE packages A, B), WDO_rx 1 M, /CE 4.7 k, BLOCK 100 k. **Removed:** SN74LVC08A, AUP2G08, LVC1G38, TPS3831K33 |
 
-Venting is room-side only (§8). The V-0 and E-M2 zones, L-I-1…4 and **L-T** are layout requirements for #10.
+Venting is room-side only (§8). The V-0 and E-M2 zones, L-I-1…4 and **L-T** are layout requirements for #10. **Round 10:** L-T is withdrawn; L10-1, L10-2 and the MLCC rule are added (§R.12).
 
 ## 10. Sourcing, holds, questions and bench gates
 
 ### 10.1 Sourcing (H-STORE-SRC)
+
+> **Round 10:** the LCSC/JLC snapshot for the round-10 parts is §R.1 (`store_stock.out.md`, 2026-12-14 20:53 Pacific). The S-82A1ABT, CSD83325L, R3, TLV3012B, TLV7031, LPV821 and the round-9 logic rows below are withdrawn, and with them H-LOT-SRC and EL-4. H-STORE-SRC item 2 becomes: **a qualified second source for the TPS3700/TLV6700 windows** (pre-freeze). New stock flags: TLV7042 and Schurter F1 at 0 on LCSC/JLC; BQ25173 thin (55/118).
 
 From `out.md` §8, fetched 2026-12-14 15:05 Pacific; listings, not quotes.
 
@@ -793,6 +1016,8 @@ The questions in the round-6b FAE list are optional confirmations now; nothing w
 
 ### 10.3 Questions and handoffs
 
+> **Round 10:** the current questions are §R.14 (Q10-1, **Q10-2**, Q10-4, Q10-5, Q10-6) plus Q-8A/Q-8B (unchanged) and Q-8C (overlap now ≤ 207 ms). Withdrawn: L-T, EL-2, EL-4, EL-6, FW-LOT, the LOT bands and the kill-chain residuals. New: EL-7 (re-run the steady-5 °C-cell runtime with the pairs on). UX: the 265 cd/m² cap stands.
+
 - **#8 (lead to forward):**
   - **Q-8A:** E2 valley 16.22 V at 17.5 VAC / 4 Ω is below V_LL min 16.33 V (boot state only, BT1 charging from reset).
   - **Q-8B:** V_PRE timing with TPS61023 EN = VBR_OK.
@@ -827,6 +1052,8 @@ The questions in the round-6b FAE list are optional confirmations now; nothing w
 
 ### 10.4 Bench gates (each needs Stefan's approval and the lithium review; none is done)
 
+> **Round 10:** gates 5–7, 17, 18, 19 and 20 (BST2, kill chain, hold, LOT, UVK, Q_EN3) are withdrawn with their parts. Added: B-A1/B-B1, B-FM1, B-R2, B-T10 (§R.14). B-PM now tests the §R.8 table; B-R1's bound is 207 ms.
+
 1. **B-E1:** η ≥ 0.80 over the §1.4 window. **Release-blocking.**
 2. Runtime at a 15 °C room, EOL-equivalent, from settled full, 265 cd/m², with a BT1 refill late in the session and the cell temperature logged.
 3. V_BR loop with I_CHG 192 mA (H-STORE-ISET).
@@ -849,6 +1076,13 @@ The questions in the round-6b FAE list are optional confirmations now; nothing w
 20. **B-Q3:** Q_EN3 production test (FET2 on in a session, off with no grant).
 
 ## 11. Evidence and limits
+
+- **Round 10:** calculation only. `store_r10.py` ran on **builder.mi** in Docker `python:3.12-slim` (`elec-store-model10`, `--rm`, rc 0, 2026-12-14 21:09 Pacific); the stock snapshot `store_stock.py` ran there at 20:53 Pacific. sha256 in the header. No bench data, no SPICE, no schematic, no ERC/DRC.
+- Round-10 window thresholds use TPS3700/TLV6700 datasheet limits (VIT± over −40…125 °C, input bias), 0.1 % resistors and ±1 % R_fb/R_pu. The AO8810 IGSS and IDM checks are open (X-IGSS, X-IDM). The TCO resistance and the fault-site gradient are [U]/[E].
+- The FMEA is a desk analysis against a block diagram, not a schematic; it must be redone on the #10 schematic.
+- The part count is a hand count from `out.md` §8 [C].
+
+Round 9 (kept):
 
 - Calculation only. Run on **builder.mi** in Docker (`elec-store-model9`, round 9, 2026-12-14 20:15 Pacific, rc 0, `--rm`), matching an earlier local Docker run. No bench data, no SPICE, no schematic, no ERC/DRC.
 - **Typical-only datasheet values are not credited** in any guaranteed bound; estimates are tagged [E] or [U] in `out.md`.
