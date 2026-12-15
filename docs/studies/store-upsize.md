@@ -1,5 +1,17 @@
 # Energy-store upsizing study (issue #9), round 10h
 
+> **Round 10h implementation check (2026-12-15, Pacific): STOP. The accepted 10h-P shutdown does not shut anything down, and no layer-only shutdown reaches ≤ 11 µA at datasheet bounds.** `hardware/power/store_r10h_en.py` → `store_r10h_en.out.md` (builder.mi Docker `python:3.12-slim`, `elec-store-r10h-en`, `--rm`; none remain). Calculation only. Nothing implemented; the committed design is still 10g (169 parts).
+>
+> - **10h-P topology error.** The FET pairs are low-side, and F1/TCO1 tie PACK+ to CELL+ permanently. PACK+ − CELL−_x = V_cell in every state, so the BAT54C (V_PRE OR PACK+) EN hold never releases (EN ≥ 2.11 V tripped). As built, the tripped draw is 267.0 µA → 2.3 d. The "PACK+ collapses" premise below is withdrawn.
+> - **GND float is clamped.** After a trip, the GND↔CELL− crossings (CELL−_S readback 218 k into unpowered U_RB, Q_M_A body diode → R_CHG_A → VDD_A → TPS7A02 60 Ω discharge, Q_LS) hold GND at 0.45 V (25 °C) / 1.27 V (hot). A GND-sensing hold would need ≥ 2.10 V, i.e. ≥ 18.8 µA through those paths. Rejected; the hold must be command-based.
+> - **PACK+ loads stay on the cell** (10h-P zeroed two): BQ25173 IQ_OUT 0.6/0.8 µA, TPS22950 ISD 0.4 µA (25 °C) / **9 µA** (−40…85 °C) [S], TPS63802 ISD 0.6 µA (if EN low, #8 [U]), readback tops 0.77 µA, BQ FB divider value [U]. Total 2.37 / 11.17 µA.
+> - **Option C (command hold):** armed = DSG_A AND DSG_B, OR line present; Q_AND dual N (MPN [U]), R_X, Q_EN, R_EN, Q_LN, R_GLN, R_LN, Q_STRA/B: +9 → 178. All margins pass (EN armed ≥ 1.96 V, disarmed ≤ 0.24 V, line 1.34–4.79 V). Fail-off: an unpowered layer holds its gates off. But the 1 µA IDSS bound forces R_X/R_EN = 240 k, costing 21.6 µA normal-state → install-by 12 d ✗, and board 13.9 / 22.7 µA ✗.
+> - **Option C′** (C plus breaking the crossings: drop CELL−_S readback −2, block the Q_M_A path +1, ≈ 177): board 12.5 / 13.8 µA ✗.
+> - **What closes it:** bench-qualify X-WIN0, X-SHDN and X-IDSS to ≤ 0.1 µA (bench table §10.2). Then C′ board = 3.5 / 4.75 µA ✓, R_X/R_EN 2.4 M, install-by ≥ 13 d ✓, cell share left 16.1 µA (E-2x target 10 µA fits).
+> - **E-2x** added to the bench plan. **#8 deep-discharge handoff** stands as written below; additionally #8 to state U_STO (TPS63802) EN in the tripped state and the BQ25173 FB divider values.
+> - Single-fault, envelopes, restart margin, PACK+ short race: 10g values unchanged (no design change committed). Option C's FMEA rows are not generated yet.
+> - **Lead decision needed:** (a) C′ + bench-qualified leakage as the route; (b) a higher board share or lower install-by; or (c) a PACK+ high-side disconnect (architecture change). Also confirm the 40 °C retention ambient [E].
+
 > **Round 10h (2026-12-15, Pacific): STOP. The 30-day tripped-retention rule cannot be met on the current cell data, whatever the board draws.** `hardware/power/store_r10h.py` → `store_r10h.out.md` (builder.mi Docker `python:3.12-slim`, `elec-store-*`, `--rm`; none remain). Calculation only: not measured, nothing built, ordered or energized. The 10g design is unchanged; 10h-P below is a proposal, not implemented.
 >
 > - **Budget.** C at end of life and 0 °C is 850 F × 0.8 × 0.75 × 0.70 = 357 F. From UV_A min 2.3517 V to 2.20 V (151.7 mV), 30 days allows **20.9 µA in total, cell included**.
@@ -1309,6 +1321,10 @@ The C0G 470 nF value is the most likely availability problem; the fallback is 2 
 |---|---|---|
 | E-1 life | 0.212 V/doubling central, floor 2.0 y | H-STORE-LIFE, bench and field |
 | E-2 self-discharge | 70 µA (72 h value) as a bound | storage bench on samples |
+| E-2x tripped-state self-discharge (round 10h ruling) | cell share ≤ 10 µA from 2.35 V at EOL, worst temperature | hold the cell at 2.35 V for ≥ 14 d, cold and at 25 °C, measure float current; target ≤ 10 µA. Release-blocking for the 30-day rule |
+| X-WIN0 (round 10h) | window-IC input current at VDD = 0, 1 µA/pin bound [E] | bench ≤ 0.1 µA per pin at 3.8 V, 40 °C (TPS3700, TLV6700) |
+| X-SHDN (round 10h) | TPS7A02 I_SHDN hot 1 µA bound [E] | bench ≤ 0.1 µA at 3.8 V, 40 °C |
+| X-IDSS (round 10h) | small-FET IDSS 1 µA (20 V, 25 °C) used hot [E] | bench ≤ 0.1 µA at ≤ 3.8 V, 40 °C (DMG1012T/1013T/Q_AND), or a part with a published hot maximum |
 | E-3 cold charge | can ≥ 0 °C; window B ≥ 3.01 °C, guaranteed on ≥ 5.57 °C | B-N1, TH2, window-B acceptance (bench-verify) |
 | E-5 min ESR | 0.5 × DC max | X-ESR incoming |
 | E-6 vent | either end tolerated (§8.1) | first-sample inspection |
