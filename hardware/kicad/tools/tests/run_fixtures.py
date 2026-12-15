@@ -949,6 +949,8 @@ def _fx_hold(lib):
     sub_text(lib / "provenance.yaml", "  FX_SOT23:\n    source: fixture\n",
              "  FX_SOT23:\n    source: fixture\n    holds: [{id: PASTE-X, what: fixture, owner: hw-electronics, "
              "until: phase 2 layout}]\n")
+    sub_text(lib / "holds.yaml", "open: []",
+             "open:\n  - {id: PASTE-X, footprint: FX_SOT23, owner: hw-electronics, until: phase 2 layout}")
 
 
 @fixture("L1", None, kind="lib", desc="owned paste hold in a generated (not frozen) library passes")
@@ -1440,7 +1442,7 @@ def _drop_deviation(lib):
 
 
 def _registry(lib, fn):
-    p = lib / "deviations.yaml"
+    p = lib / "holds.yaml"
     d = yaml.safe_load(p.read_text())
     fn(d)
     p.write_text(yaml.safe_dump(d, sort_keys=False))
@@ -1451,31 +1453,27 @@ def _lp(lib, fp):
     return strictyaml.load((lib / "provenance.yaml").read_text())["footprints"][fp]["land_pattern"]
 
 
-def _resolve(lib, document, page, rev, add_doc=True):
-    """the recorded resolution path: the maker land document is registered,
-    the land record cites it, the deviation and hold are removed and the
-    registry entry moves to resolved with the land digest"""
+LEAD_CLEAR = {"issue": 10, "comment": 7741076488}
+
+
+def _clear(lib, cleared_by=LEAD_CLEAR, drop=True, note="fixture: lead cleared the deviation"):
+    """the recorded clearing path (2f0dbd5 review 1, lead ruling): the
+    deviation and its hold leave provenance.yaml and the registry entry moves
+    to cleared: with cleared_by (the lead's #10 comment) and the land digest.
+    cleared_by=None omits the key."""
     import fpgen
-    was = yaml.safe_load((lib / "deviations.yaml").read_text())["open"][0]
-    _drop_deviation(lib)
-    _rec(lib, ERJ, "document", "erjp08", document)
-    _rec(lib, ERJ, "page", "3", str(page))
-    _rec(lib, ERJ, "rev", '"datasheet 10-Feb-20 p3; IPC-7351B (2010)"', f'"{rev}"')
-    if add_doc:
-        sub_text(lib / "datasheets.yaml", "  erjp08: {",
-                 '  pana_land: {url: "https://example.invalid/pana-land.pdf", doc: "Panasonic chip resistor '
-                 'land document fixture Rev 7", pages: 4, sha256: ' + "a" * 64 + "}\n  erjp08: {")
+    if drop:
+        _drop_deviation(lib)
     dig = fpgen.land_digest(_lp(lib, ERJ))
 
     def f(d):
-        d["open"] = []
-        d["resolved"] = [{"id": "LIB-DEV-ERJP08", "footprint": ERJ,
-                          "was": {"document": was["document"], "page": was["page"],
-                                  "land_sha256": was["land_sha256"]},
-                          "document": document, "page": page, "rev": rev, "land_sha256": dig,
-                          "evidence": "fixture: maker land table p1 equals the record"}]
+        d["open"] = [e for e in d["open"] if e["id"] != "LIB-DEV-ERJP08"]
+        e = {"id": "LIB-DEV-ERJP08", "footprint": ERJ}
+        if cleared_by is not None:
+            e["cleared_by"] = cleared_by
+        e.update({"land_sha256": dig, "note": note})
+        d["cleared"] = [e]
     _registry(lib, f)
-
 
 @fixture("N59-5", "LANDPATTERN", kind="prodlib", reason="open deviation not recorded on the footprint")
 def n59_5(lib):
@@ -1489,16 +1487,68 @@ def n59_6(lib):
     _registry(lib, lambda d: d.__setitem__("open", []))
 
 
-@fixture("N59-7", "LANDPATTERN", kind="prodlib", reason="own source")
+@fixture("N59-7", "LANDPATTERN", kind="prodlib", reason="entry must be")
 def n59_7(lib):
-    """'resolved' by citing the deviated record's own source (erjp08 p3), not a maker land"""
-    _resolve(lib, "erjp08", 3, "10-Feb-20", add_doc=False)
+    """2f0dbd5 review 1 probe: moved to cleared on a document assertion alone (Panasonic ERJP08
+    p2 rating table), no cleared_by; IPC land unchanged"""
+    _clear(lib, cleared_by=None, note="erjp08 p2 confirms the land")
 
 
-@fixture("N59-8", "LANDPATTERN", kind="prodlib", reason="must be in datasheets.yaml")
+@fixture("N59-8", "LANDPATTERN", kind="prodlib", reason="cleared_by must be")
 def n59_8(lib):
-    """'resolved' citing a document that is not registered (no url/sha256/pages)"""
-    _resolve(lib, "nosuchdoc", 1, "Rev 7", add_doc=False)
+    """2f0dbd5 review 1 probe: cleared_by names a document (ST DS2118 p8 DPAK land), not a lead comment"""
+    _clear(lib, cleared_by={"issue": 10, "comment": "ts820 p8"})
+
+
+@fixture("N59-13", "LANDPATTERN", kind="prodlib", reason="cleared_by must be")
+def n59_13(lib):
+    """cleared_by cites a comment on another issue (#8), not the task issue #10"""
+    _clear(lib, cleared_by={"issue": 8, "comment": 7741076488})
+
+
+@fixture("N59-14", "LANDPATTERN", kind="prodlib", reason="cleared but the footprint still carries")
+def n59_14(lib):
+    """cleared with a valid lead comment, but the deviation and hold are still on the footprint"""
+    _clear(lib, drop=False)
+
+
+@fixture("N59-15", "LANDPATTERN", kind="prodlib", reason="land changed after clearing")
+def n59_15(lib):
+    """cleared by the lead, then the land changed (span 2.90 -> 3.00)"""
+    _clear(lib)
+    _rec(lib, ERJ, "span", "2.90", "3.00")
+
+
+@fixture("N59-16", "LANDPATTERN", kind="prodlib", reason="open hold not on the footprint")
+def n59_16(lib):
+    """an ordinary fabrication hold (MM-HOLE on the J2 row) deleted from provenance.yaml while open"""
+    p = lib / "provenance.yaml"
+    t = p.read_text()
+    i = t.index("\n  MillMax_0914-2_J2_1x09:\n")
+    j = t.index("      - {id: MM-HOLE,", i)
+    k = t.index("\n", j) + 1
+    p.write_text(t[:j] + t[k:])
+
+
+@fixture("N59-17", "LANDPATTERN", kind="prodlib", reason="not registered as open in holds.yaml")
+def n59_17(lib):
+    """a new hold on a footprint that the registry does not list"""
+    p = lib / "provenance.yaml"
+    t = p.read_text()
+    i = t.index("\n  MillMax_0914-2_J2_1x09:\n")
+    j = t.index("      - {id: J2-VIEW,", i)
+    p.write_text(t[:j] + '      - {id: J2-NEW, what: fixture, owner: hw-electronics, until: "phase 2 layout"}\n' + t[j:])
+
+
+@fixture("N59-18", "LANDPATTERN", kind="prodlib", reason="differ from the registry")
+def n59_18(lib):
+    """MM-HOLE on the J2 row moved to 'phase 2 layout' in provenance only (registry: fabrication readiness)"""
+    p = lib / "provenance.yaml"
+    t = p.read_text()
+    i = t.index("\n  MillMax_0914-2_J2_1x09:\n")
+    j = t.index("      - {id: MM-HOLE,", i)
+    k = t.index("\n", j)
+    p.write_text(t[:j] + t[j:k].replace('until: "fabrication readiness"', 'until: "phase 2 layout"') + t[k:])
 
 
 @fixture("N59-9", "LANDPATTERN", kind="prodlib", reason="holds must be")
@@ -1518,7 +1568,7 @@ def n59_11(lib):
     """deviation, hold and registry id LIB-DEVICE (not LIB-DEV-<ID>)"""
     p = lib / "provenance.yaml"
     p.write_text(p.read_text().replace("LIB-DEV-ERJP08", "LIB-DEVICE"))
-    p = lib / "deviations.yaml"
+    p = lib / "holds.yaml"
     p.write_text(p.read_text().replace("LIB-DEV-ERJP08", "LIB-DEVICE"))
 
 
@@ -1528,9 +1578,9 @@ def n59_12(lib):
     _rec(lib, ERJ, "span", "2.90", "3.00")
 
 
-@fixture("P-L4", None, kind="prodlib", desc="the recorded resolution path: maker land document registered and cited, deviation and hold removed, registry entry resolved with the land digest")
+@fixture("P-L4", None, kind="prodlib", desc="the clearing path: deviation and hold removed, registry entry cleared_by the lead's #10 comment with the land digest")
 def p_l4(lib):
-    _resolve(lib, "pana_land", 1, "Rev 7")
+    _clear(lib)
 
 
 # ------------------------------------------- 31d91a0 review F4: pin-1 cue
@@ -1621,6 +1671,81 @@ def n61_9(lib):
     t = p.read_text()
     assert "\t(attr smd)\n" in t
     p.write_text(t.replace("\t(attr smd)\n", "", 1))
+
+
+@fixture("N61-10", "LANDPATTERN", kind="prodlib", reason="more than one placement class")
+def n61_10(lib):
+    """2f0dbd5 review 2 probe: 0914-2 attr 'through_hole smd' (KiCad reads the last class)"""
+    _mm_sub(lib, "(attr through_hole)", "(attr through_hole smd)")
+
+
+@fixture("N61-11", "LP_PLOT", kind="prodlib", reason="placement file")
+def n61_11(lib):
+    """plotted: 0914-2 attr 'through_hole smd' lands it in the SMD-only placement file"""
+    _mm_sub(lib, "(attr through_hole)", "(attr through_hole smd)")
+    return {"plot": [MM]}
+
+
+@fixture("N61-12", "LANDPATTERN", kind="prodlib", reason="allowlisted bare test pad")
+def n61_12(lib):
+    """2f0dbd5 review 2 probe: ST_DPAK attr 'exclude_from_pos_files' (a placed part out of the placement file)"""
+    p = _fp(lib, "ST_DPAK")
+    t = p.read_text()
+    assert "\t(attr smd)\n" in t
+    p.write_text(t.replace("\t(attr smd)\n", "\t(attr exclude_from_pos_files)\n", 1))
+
+
+@fixture("N61-13", "LP_PLOT", kind="prodlib", reason="missing from")
+def n61_13(lib):
+    """plotted: ST_DPAK 'smd exclude_from_pos_files' drops out of the pick-and-place output"""
+    p = _fp(lib, "ST_DPAK")
+    t = p.read_text()
+    p.write_text(t.replace("\t(attr smd)\n", "\t(attr smd exclude_from_pos_files)\n", 1))
+    return {"plot": ["ST_DPAK"]}
+
+
+@fixture("N61-14", "LANDPATTERN", kind="prodlib", reason="not allowed")
+def n61_14(lib):
+    """TC2030 attr 'smd board_only' (an unlisted token)"""
+    p = _fp(lib, TC)
+    t = p.read_text()
+    p.write_text(t.replace("\t(attr smd)\n", "\t(attr smd board_only)\n", 1))
+
+
+@fixture("N61-15", "LANDPATTERN", kind="prodlib", reason="keep_end_layers")
+def n61_15(lib):
+    """2f0dbd5 review 3 probe: 0914-2 'remove_unused_layers yes' + 'keep_end_layers yes' (In1/In2 lands gone)"""
+    p = _fp(lib, MM)
+    t = p.read_text()
+    p.write_text(t.replace("(remove_unused_layers no)", "(remove_unused_layers yes)\n\t\t(keep_end_layers yes)"))
+
+
+@fixture("N61-16", "LANDPATTERN", kind="prodlib", reason="In.Cu")
+def n61_16(lib):
+    """0914-2 'remove_unused_layers yes' alone: the inner lands the record declares are missing"""
+    p = _fp(lib, MM)
+    t = p.read_text()
+    p.write_text(t.replace("(remove_unused_layers no)", "(remove_unused_layers yes)"))
+
+
+@fixture("N61-17", "LP_PLOT", kind="prodlib", reason="In1.Cu: expected")
+def n61_17(lib):
+    """four-layer plot regression: 0914-2 with unused inner layers removed plots no In1.Cu/In2.Cu lands"""
+    p = _fp(lib, MM)
+    t = p.read_text()
+    p.write_text(t.replace("(remove_unused_layers no)", "(remove_unused_layers yes)\n\t\t(keep_end_layers yes)"))
+    return {"plot": [MM]}
+
+
+@fixture("N61-18", "LANDPATTERN", kind="prodlib", reason="inner")
+def n61_18(lib):
+    """record: an 'inner' key on the plated land (only inner lands present is representable)"""
+    _rec(lib, MM, "drill", "0.85}", "0.85, inner: none}")
+
+
+@fixture("P-L6", None, kind="prodlib", desc="baseline plot: 0914-2 J2 nine-contact row, four-layer board: F/In1/In2/B copper, masks, PTH drills and the THT placement rows match")
+def pl6(lib):
+    return {"plot": ["MillMax_0914-2_J2_1x09", "ST_DPAK"]}
 
 
 @fixture("N58-6", "LANDPATTERN", kind="prodlib", reason="unequal")

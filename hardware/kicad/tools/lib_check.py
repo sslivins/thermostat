@@ -258,7 +258,17 @@ def fp_geometry(fp, fname, add):
                     w, h = h, w
                 r = None if shape in fpgen.ROUND else 0.0
                 pads.append({"num": num, "x": x, "y": y, "cu": (w, h), "shape": shape, "r": r})
-                feats += fpgen.pth_features(shape, x, y, w, h, r, _num(m[1]), dd[0])
+                # layer policy (2f0dbd5 review 3): (remove_unused_layers yes)
+                # drops the inner lands KiCad would otherwise flash; the
+                # record always declares them, so that pad mismatches it.
+                # keep_end_layers / zone_layer_connections are not representable.
+                rul = find(node, "remove_unused_layers")
+                if find(node, "keep_end_layers") is not None or find(node, "zone_layer_connections") is not None \
+                        or (rul is not None and (len(rul) != 2 or str(rul[1]) not in ("yes", "no"))):
+                    add("LANDPATTERN", f"{fname}: {what} thru_hole: keep_end_layers / zone_layer_connections "
+                        "are not representable (the record's inner-layer policy is lands on every layer)")
+                inner = not (rul is not None and str(rul[1]) == "yes")
+                feats += fpgen.pth_features(shape, x, y, w, h, r, _num(m[1]), dd[0], inner)
                 continue
             if kind != "smd":
                 add("LANDPATTERN", f"{fname}: {what} is {kind}; only smd pads, plated round-hole lands and "
@@ -412,104 +422,157 @@ def check_holds(fname, holds, add):
     return good
 
 
-REG_OPEN = {"id", "footprint", "document", "page", "land_sha256", "owner", "until"}
-REG_RES = {"id", "footprint", "was", "document", "page", "rev", "land_sha256", "evidence"}
-REG_WAS = {"document", "page", "land_sha256"}
+REG_OPEN = {"id", "footprint", "owner", "until"}
+REG_OPEN_DEV = REG_OPEN | {"document", "page", "land_sha256"}
+REG_CLEARED = {"id", "footprint", "cleared_by", "land_sha256", "note"}
+LEAD_ISSUE = 10
 
 
-def deviation_registry(lib, pfps, docs, add):
-    """31d91a0 review F2: lib/deviations.yaml is the independent list of
-    recorded land deviations (like critical.yaml for pin tables).  An open
-    entry pins the footprint, the cited record (document, page) and a digest
-    of the deviated land; while it is open the footprint must carry the
-    deviation and its LIB-DEV hold, so deleting both from provenance.yaml
-    fails.  It closes only by moving to resolved: with manufacturer
-    evidence: a registered maker document (url, sha256, page count, the
-    revision in its doc string) other than the deviated record's source,
-    which the footprint's land_pattern now cites (document, page, rev), and
-    the digest of that land.  The deviation and its hold are then gone."""
-    p = lib / "deviations.yaml"
+def _cleared_by_ok(cb):
+    """{issue: 10, comment: <positive int>}: the lead comment on the task
+    issue that cleared the hold.  Nothing else clears a hold."""
+    return isinstance(cb, dict) and set(cb) == {"issue", "comment"} and cb["issue"] == LEAD_ISSUE \
+        and isinstance(cb["comment"], int) and not isinstance(cb["comment"], bool) and cb["comment"] > 0
+
+
+ATTR_CLASS = ("smd", "through_hole")
+# tokens that drop a footprint from the placement (pos) files or the BOM:
+# only bare test pads and fiducials (no part is placed) may carry them
+ATTR_EXCLUDE = ("exclude_from_pos_files", "exclude_from_bom")
+POS_EXCLUDE_OK = re.compile(r"(TestPoint_Pad|Fiducial)_[A-Za-z0-9_.-]+")
+
+
+def placement_attr(fname, fp, require_lp):
+    """2f0dbd5 review 2: the footprint's placement attributes.  Exactly one
+    class token, and it is the one the pads make it (a plated hole ->
+    through_hole, else smd); KiCad otherwise honours whichever it reads last.
+    exclude_from_pos_files / exclude_from_bom only on the allowlist
+    (POS_EXCLUDE_OK: bare test pads and fiducials, which have only
+    smd copper+mask pads and no paste), so a placed part cannot leave the
+    pick-and-place file.  Any other attr token (board_only, dnp, ...) fails.
+    A bare pad may omit the class; elsewhere a missing class fails in the
+    product library only (generated fixture libraries predate the rule)."""
+    pads = [p for p in find_all(fp, "pad") if isinstance(p, list) and len(p) > 2]
+    tht = any(str(p[2]) == "thru_hole" for p in pads)
+    want = "through_hole" if tht else "smd"
+    attrs = [a for a in fp if isinstance(a, list) and a and a[0] == "attr"]
+    toks = [str(a) for at in attrs for a in at[1:]]
+    shown = " ".join(toks) or None
+    cls = [a for a in toks if a in ATTR_CLASS]
+    exc = [a for a in toks if a in ATTR_EXCLUDE]
+    other = [a for a in toks if a not in ATTR_CLASS + ATTR_EXCLUDE]
+    out = []
+    if len(attrs) > 1 or len(set(toks)) != len(toks):
+        out.append(f"{fname}: attr {shown}: one attr list, each token once")
+    if other:
+        out.append(f"{fname}: attr {shown}: tokens {other} are not allowed (only one of {list(ATTR_CLASS)}, "
+                   "plus the exclusions for an allowlisted bare pad)")
+    bare = bool(POS_EXCLUDE_OK.fullmatch(fname)) and not tht and all(
+        str(p[2]) == "smd" and "F.Paste" not in [str(v) for v in (find(p, "layers") or [])[1:]]
+        and "B.Paste" not in [str(v) for v in (find(p, "layers") or [])[1:]] for p in pads)
+    if exc and not bare:
+        out.append(f"{fname}: attr {shown}: {exc} only on an allowlisted bare test pad or fiducial "
+                   f"({POS_EXCLUDE_OK.pattern}, smd copper/mask pads, no paste); a placed part stays in the "
+                   "placement and BOM outputs")
+    if len(cls) > 1:
+        out.append(f"{fname}: attr {shown}: more than one placement class; exactly one of {list(ATTR_CLASS)}")
+    elif cls and cls[0] != want:
+        out.append(f"{fname}: attr {shown} but its pads make it {want}")
+    elif not cls and (tht or (require_lp and not bare)):
+        out.append(f"{fname}: attr {shown} but its pads make it {want}")
+    return out
+
+
+def hold_registry(lib, pfps, add):
+    """2f0dbd5 review 1 (lead ruling): lib/holds.yaml is the independent list
+    of every footprint hold.  open: one entry per hold carried in
+    provenance.yaml (same id, footprint, owner, until); a LIB-DEV deviation
+    entry also pins the cited record (document, page) and the digest of the
+    deviated land.  A hold leaves open only by moving to cleared: with
+    cleared_by {issue: 10, comment: N}, the lead's comment that cleared it,
+    and the digest of the land at clearing.  The checker does not judge
+    evidence: without cleared_by the hold stays open, so deleting it from
+    provenance.yaml fails."""
+    p = lib / "holds.yaml"
     if not p.exists():
-        add("LANDPATTERN", "deviations.yaml missing: the recorded-deviation list is required")
+        add("LANDPATTERN", "holds.yaml missing: the hold registry is required")
         return
     d = strictyaml.load(p.read_text())
     opn = d.get("open") if isinstance(d, dict) else None
-    res = d.get("resolved") if isinstance(d, dict) else None
-    if not isinstance(d, dict) or d.get("schema") != 1 or set(d) != {"schema", "open", "resolved"} \
-            or not isinstance(opn, list) or not isinstance(res, list):
-        add("LANDPATTERN", "deviations.yaml: need schema: 1, open: [...], resolved: [...]")
+    clr = d.get("cleared") if isinstance(d, dict) else None
+    if not isinstance(d, dict) or d.get("schema") != 2 or set(d) != {"schema", "open", "cleared"} \
+            or not isinstance(opn, list) or not isinstance(clr, list):
+        add("LANDPATTERN", "holds.yaml: need schema: 2, open: [...], cleared: [...]")
         return
-    seen = []
-    for kind, rows, keys in (("open", opn, REG_OPEN), ("resolved", res, REG_RES)):
+    seen = set()
+    reg_open = set()
+    for kind, rows in (("open", opn), ("cleared", clr)):
         for e in rows:
-            if not isinstance(e, dict) or set(e) != keys or not isinstance(e.get("id"), str) \
-                    or not DEV_ID.match(e["id"]) or not isinstance(e.get("footprint"), str):
-                add("LANDPATTERN", f"deviations.yaml {kind}: entry must be {sorted(keys)} with id LIB-DEV-<ID>, "
-                    f"got {e!r}")
+            dev_id = isinstance(e, dict) and isinstance(e.get("id"), str) and e["id"].startswith("LIB-DEV")
+            keys = REG_CLEARED if kind == "cleared" else (REG_OPEN_DEV if dev_id else REG_OPEN)
+            if not isinstance(e, dict) or set(e) != keys or any(
+                    not isinstance(e[k], str) or not e[k].strip() for k in ("id", "footprint")):
+                add("LANDPATTERN", f"holds.yaml {kind}: entry must be {sorted(keys)}, got {e!r}")
                 continue
-            if e["id"] in seen:
-                add("LANDPATTERN", f"deviations.yaml: {e['id']} listed more than once")
-            seen.append(e["id"])
+            if dev_id and not DEV_ID.match(e["id"]):
+                add("LANDPATTERN", f"holds.yaml {kind}: {e['id']}: a deviation must be LIB-DEV-<ID>")
+                continue
+            key = (e["id"], e["footprint"])
+            if key in seen:
+                add("LANDPATTERN", f"holds.yaml: {e['id']} on {e['footprint']} listed more than once")
+            seen.add(key)
             ent = pfps.get(e["footprint"])
-            lp = ent.get("land_pattern") if isinstance(ent, dict) else None
-            if not isinstance(lp, dict):
-                add("LANDPATTERN", f"deviations.yaml {e['id']}: footprint {e['footprint']} has no land_pattern")
+            if not isinstance(ent, dict):
+                add("LANDPATTERN", f"holds.yaml {kind} {e['id']}: footprint {e['footprint']} not in provenance.yaml")
                 continue
+            lp = ent.get("land_pattern") if isinstance(ent.get("land_pattern"), dict) else {}
             try:
-                dig = fpgen.land_digest(lp)
+                dig = fpgen.land_digest(lp) if lp else None
             except (KeyError, TypeError, ValueError):
                 dig = None  # land_pattern() reports the unreadable record
             dev = lp.get("deviation")
-            hold_ids = [h.get("id") for h in (ent.get("holds") or []) if isinstance(h, dict)]
-            tag = f"deviations.yaml {kind} {e['id']} ({e['footprint']})"
+            on_fp = {h.get("id"): h for h in (ent.get("holds") or []) if isinstance(h, dict)}
+            tag = f"holds.yaml {kind} {e['id']} ({e['footprint']})"
             if kind == "open":
-                if e["owner"] not in HOLD_OWNERS or e["until"] != "fabrication readiness":
-                    add("LANDPATTERN", f"{tag}: owner must be a hw-* role and until 'fabrication readiness'")
-                if not isinstance(dev, dict) or dev.get("id") != e["id"] or e["id"] not in hold_ids:
-                    add("LANDPATTERN", f"{tag}: open deviation not recorded on the footprint (deviation and "
-                        "LIB-DEV hold of the same id): it stays open until resolved with maker evidence")
-                if (lp.get("document"), lp.get("page")) != (e["document"], e["page"]):
-                    add("LANDPATTERN", f"{tag}: the land record cites {lp.get('document')} p{lp.get('page')}, "
-                        f"the open deviation {e['document']} p{e['page']}")
-                if dig is not None and dig != e["land_sha256"]:
-                    add("LANDPATTERN", f"{tag}: the deviated land changed (land_sha256 {dig}); "
-                        "a changed deviated land is re-recorded and reviewed")
+                reg_open.add(key)
+                h = on_fp.get(e["id"])
+                if h is None:
+                    add("LANDPATTERN", f"{tag}: open hold not on the footprint: a hold clears only by moving "
+                        "to cleared: with cleared_by {issue: 10, comment: <lead comment id>}")
+                elif (h.get("owner"), h.get("until")) != (e["owner"], e["until"]):
+                    add("LANDPATTERN", f"{tag}: the footprint hold's owner/until {h.get('owner')!r}/"
+                        f"{h.get('until')!r} differ from the registry")
+                if dev_id:
+                    if not isinstance(dev, dict) or dev.get("id") != e["id"]:
+                        add("LANDPATTERN", f"{tag}: open deviation not recorded on the footprint (deviation and "
+                            "LIB-DEV hold of the same id)")
+                    if e["until"] != "fabrication readiness":
+                        add("LANDPATTERN", f"{tag}: a deviation is held until 'fabrication readiness'")
+                    if (lp.get("document"), lp.get("page")) != (e["document"], e["page"]):
+                        add("LANDPATTERN", f"{tag}: the land record cites {lp.get('document')} p{lp.get('page')}, "
+                            f"the open deviation {e['document']} p{e['page']}")
+                    if dig is not None and dig != e["land_sha256"]:
+                        add("LANDPATTERN", f"{tag}: the deviated land changed (land_sha256 {dig}); "
+                            "a changed deviated land is re-recorded and reviewed")
                 continue
-            was = e["was"]
-            if not isinstance(was, dict) or set(was) != REG_WAS:
-                add("LANDPATTERN", f"{tag}: was must be {sorted(REG_WAS)} (the deviated record)")
-                continue
-            doc = docs.get(str(e["document"])) if docs is not None else None
-            n = _page_count(doc)
-            if doc is None or not SHA256.match(str(doc.get("sha256", ""))) \
-                    or not str(doc.get("url", "")).startswith("https://") or n is None:
-                add("LANDPATTERN", f"{tag}: resolution document {e['document']!r} must be in datasheets.yaml "
-                    "with url, sha256 and pages")
-            else:
-                if not _is_page(e["page"]) or e["page"] > n:
-                    add("LANDPATTERN", f"{tag}: resolution page {e['page']!r} beyond {e['document']}'s {n} pages")
-                if not isinstance(e["rev"], str) or not e["rev"].strip() or e["rev"] not in str(doc.get("doc", "")):
-                    add("LANDPATTERN", f"{tag}: resolution revision {e['rev']!r} is not the registered "
-                        f"revision of {e['document']} ({doc.get('doc')!r})")
-            if (e["document"], e["page"]) == (was["document"], was["page"]):
-                add("LANDPATTERN", f"{tag}: resolution cites the deviated record's own source "
-                    f"({was['document']} p{was['page']}), not the maker's land")
-            if not isinstance(e["evidence"], str) or not e["evidence"].strip():
-                add("LANDPATTERN", f"{tag}: resolution evidence missing")
-            if dev is not None or e["id"] in hold_ids:
-                add("LANDPATTERN", f"{tag}: resolved but the footprint still carries the deviation or its hold")
-            if (lp.get("document"), lp.get("page"), lp.get("rev")) != (e["document"], e["page"], e["rev"]):
-                add("LANDPATTERN", f"{tag}: the land record does not cite the resolution document "
-                    f"({lp.get('document')} p{lp.get('page')} rev {lp.get('rev')!r})")
+            if not _cleared_by_ok(e["cleared_by"]):
+                add("LANDPATTERN", f"{tag}: cleared_by must be {{issue: {LEAD_ISSUE}, comment: <lead comment id>}}, "
+                    f"got {e['cleared_by']!r}: the hold stays open")
+            if e["id"] in on_fp or (dev_id and dev is not None):
+                add("LANDPATTERN", f"{tag}: cleared but the footprint still carries the hold or its deviation")
             if dig is not None and dig != e["land_sha256"]:
-                add("LANDPATTERN", f"{tag}: the land record is not the resolved land (land_sha256 {dig})")
+                add("LANDPATTERN", f"{tag}: the land changed after clearing (land_sha256 {dig}); "
+                    "the lead clears the land it saw")
+            if not isinstance(e["note"], str) or not e["note"].strip():
+                add("LANDPATTERN", f"{tag}: note missing")
     for fname, ent in sorted(pfps.items()):
-        lp = ent.get("land_pattern") if isinstance(ent, dict) else None
+        for h in (ent.get("holds") or []) if isinstance(ent.get("holds"), list) else []:
+            if isinstance(h, dict) and (h.get("id"), fname) not in reg_open:
+                add("LANDPATTERN", f"{fname}: hold {h.get('id')!r} not registered as open in holds.yaml")
+        lp = ent.get("land_pattern")
         dev = lp.get("deviation") if isinstance(lp, dict) else None
-        if isinstance(dev, dict) and not any(
-                isinstance(e, dict) and e.get("id") == dev.get("id") and e.get("footprint") == fname for e in opn):
-            add("LANDPATTERN", f"{fname}: deviation {dev.get('id')!r} not registered as open in deviations.yaml")
-
+        if isinstance(dev, dict) and (dev.get("id"), fname) not in reg_open:
+            add("LANDPATTERN", f"{fname}: deviation {dev.get('id')!r} not registered as open in holds.yaml")
 
 def land_pattern(fname, fp, ent, require, add, docs=None, frozen=False):
     lp = ent.get("land_pattern") if isinstance(ent, dict) else None
@@ -553,7 +616,7 @@ def land_pattern(fname, fp, ent, require, add, docs=None, frozen=False):
     # a land not taken from the maker (lead ruling: IPC-7351B when the maker
     # document is unobtainable) is a recorded deviation {id LIB-DEV-<ID>,
     # basis, calc} with an owned hold of the same id, so it blocks fab
-    # eligibility; deviations.yaml lists it independently (registry check)
+    # eligibility; holds.yaml lists it independently (registry check)
     dev = lp.get("deviation")
     if dev is not None:
         if not isinstance(dev, dict) or set(dev) != {"id", "basis", "calc"} or any(
@@ -840,7 +903,7 @@ def check(lib: pathlib.Path, projects, require_fields, require_lp=False, frozen=
     for k in sorted(set(pfps) - set(fps)):
         add("PROVENANCE", f"provenance entry for footprint {k} which is not in the library")
     if require_lp:
-        deviation_registry(lib, {k: v for k, v in pfps.items() if isinstance(v, dict)}, docs, add)
+        hold_registry(lib, {k: v for k, v in pfps.items() if isinstance(v, dict)}, add)
     for fname, fp in fps.items():
         if fname not in pfps:
             # PROVENANCE already fails; the land-pattern record lives in the
@@ -852,19 +915,8 @@ def check(lib: pathlib.Path, projects, require_fields, require_lp=False, frozen=
                 # a declared body outline carries the pin-1 cue
                 for msg in pin1_cue(fname, fp):
                     add("PIN1_CUE", msg)
-            # placement class: a footprint with plated holes is through_hole
-            # (pick-and-place / selective solder), else smd
-            tht = any(isinstance(p, list) and len(p) > 2 and str(p[2]) == "thru_hole" for p in find_all(fp, "pad"))
-            attr = find(fp, "attr")
-            want = "through_hole" if tht else "smd"
-            toks = [str(a) for a in attr[1:]] if attr is not None else []
-            have = next((a for a in toks if a in ("smd", "through_hole")), None)
-            # a missing class on an all-SMD footprint is only an error where
-            # land records are required (the product library), and not for
-            # a bare-pad footprint kept out of the placement files
-            bare = "exclude_from_pos_files" in toks and not tht
-            if have != want and (tht or have is not None or (require_lp and not bare)):
-                add("LANDPATTERN", f"{fname}: attr {' '.join(toks) or None} but its pads make it {want}")
+            for msg in placement_attr(fname, fp, require_lp):
+                add("LANDPATTERN", msg)
         for m in find_all(fp, "model"):
             path = str(m[1])
             if re.search(r"\$\{KICAD\d*_3DMODEL_DIR\}", path) or path.startswith("/") or re.match(r"[A-Za-z]:", path):

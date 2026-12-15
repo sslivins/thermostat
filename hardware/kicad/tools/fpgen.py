@@ -296,7 +296,11 @@ def _pth(spec, dmask):
     (a round finished hole).  Copper of the spec's size and shape on F.Cu
     and B.Cu, an NSMD mask opening on F.Mask and B.Mask, no paste (a THT
     joint is hand/selective/wave soldered, not stencil printed: a paste key
-    is an error), the hole on the PTH pseudo-layer."""
+    is an error), the hole on the PTH pseudo-layer.  Layer policy: the land
+    is kept on every inner copper layer ((remove_unused_layers no)); the
+    record has no key to say otherwise, so an `inner` key is an error."""
+    if "inner" in spec:
+        raise SpecError(f"plated pad {spec}: inner lands are always present; no `inner` key is representable")
     if "paste" in spec:
         raise SpecError(f"plated pad {spec}: no paste key (a THT land is not stencil printed)")
     try:
@@ -323,11 +327,16 @@ def _pth(spec, dmask):
     return out
 
 
-def pth_features(shape, x, y, w, h, r, m, dia):
+def pth_features(shape, x, y, w, h, r, m, dia, inner=True):
     """what KiCad plots for a plated round-hole pad on *.Cu *.Mask: copper
-    and mask on both outer sides and the hole (pseudo-layer PTH)"""
-    return pad_features(shape, x, y, w, h, r, ["F.Cu", "B.Cu", "F.Mask", "B.Mask"], m, None) + \
-        [("PTH", R(x), R(y), R(dia), R(dia), "hole", None)]
+    and mask on both outer sides, the land on every inner copper layer
+    (pseudo-layer In.Cu; 2f0dbd5 review 3: the record's layer policy is
+    inner lands present, which is what (remove_unused_layers no) plots) and
+    the hole (pseudo-layer PTH).  inner=False is what a pad with
+    (remove_unused_layers yes) plots on an unconnected board; no record
+    declares it, so such a pad mismatches its record."""
+    return pad_features(shape, x, y, w, h, r, ["F.Cu", "B.Cu", "F.Mask", "B.Mask"] + (["In.Cu"] if inner else []),
+                        m, None) + [("PTH", R(x), R(y), R(dia), R(dia), "hole", None)]
 
 
 def _npth(spec):
@@ -404,7 +413,7 @@ def land_digest(lp):
     """sha256 of the land a record describes: every numbered/npth pad
     (number, centre, shape, copper, radius, mask and paste margins, paste
     hold) plus every plotted fab-layer feature and the keep-outs.  It pins
-    the land an entry in deviations.yaml refers to; it changes when the land
+    the land an entry in holds.yaml refers to; it changes when the land
     changes, not when notes or citations do."""
     pads = sorted(([d["num"], d["x"], d["y"], d["shape"], list(d["cu"]), d["r"], d["mask_margin"],
                     d["paste_margin"], d["hold"], bool(d.get("npth"))] for d in expand(lp)), key=json.dumps)

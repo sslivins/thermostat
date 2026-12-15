@@ -196,3 +196,33 @@
     - [4, "4", passive, R]
     - [5, "5", passive, R]
     - [6, "6", passive, R]
+- name: J2_0914-2-15-20-77-14-11-0_x9
+  template: conn
+  ref: J
+  value: J2 0914-2 x9
+  footprint: thermostat:MillMax_0914-2_J2_1x09
+  description: "J2 plate-to-body contacts: 9 x Mill-Max 0914-2-15-20-77-14-11-0 long-stroke spring pins in one row (BOM quantity 9 per J2)"
+  fields:
+    Manufacturer: Mill-Max
+    MPN: 0914-2-15-20-77-14-11-0
+    Datasheet: https://www.mill-max.com/products/discrete-spring-loaded-pins/spring-loaded-pin-with-standard-tail/0914/0914-2-15-20-77-14-11-0
+    DS_Rev: "0914-X-15-20-77-14-11-0 drawing (0914-x.svg 2020-02) and part page, accessed 2026-12-15 PT; pin order contract section 4"
+    LCSC: C21432417
+    JLC_Class: extended
+    Height_mm: "8.48"
+    Side: bottom
+    Mount: THT
+    Ratings: "per contact 7 A at 30 C rise, 5.6 A derated; 1,000,000 cycles at mid stroke; -55..125 C [maker web, series data; per-part certificate requested]; quantity 9 per J2"
+    Alternates: none
+    Hand_Class: H1
+    State: library-2b
+  pins:
+    - [1, DET_A, passive, L]
+    - [2, R, passive, L]
+    - [3, C, passive, L]
+    - [4, W1, passive, L]
+    - [5, Y1, passive, L]
+    - [6, G, passive, R]
+    - [7, S1, passive, R]
+    - [8, S2, passive, R]
+    - [9, DET_B, passive, R]

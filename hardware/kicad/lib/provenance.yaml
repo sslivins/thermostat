@@ -202,6 +202,14 @@ symbols:
     # ruling), so 1 K, 2 A, 3 G.  Fig 16 p8 places the lead lands at the
     # tab's +x side: pad 1 (K) at +y, pad 3 (G) at -y in the top view.
     pin_table: [[1, K, passive], [2, A, passive], [3, G, input]]
+  J2_0914-2-15-20-77-14-11-0_x9:
+    source: "symgen, 9-contact row; numbers and signals from docs/interface-contract.md section 4 (pin 1 DET_A ... pin 9 DET_B)"
+    licence: project
+    checked_by: "hw-electronics 2026-12-15 PT; PADMAP vs MillMax_0914-2_J2_1x09"
+    critical: true
+    erc_notes: "spring contacts to the wall plate: every pin passive (24 VAC terminals and the body-detect loop)"
+    pin_table: [[1, DET_A, passive], [2, R, passive], [3, C, passive], [4, W1, passive], [5, Y1, passive],
+                [6, G, passive], [7, S1, passive], [8, S2, passive], [9, DET_B, passive]]
 footprints:
   # mask/paste/corner per the land page's SOLDER MASK DETAILS, the
   # "(R0.05) TYP" corner note and the stencil page (stencil_page).  EP paste
@@ -991,12 +999,57 @@ footprints:
       mask_note: "not specified by the maker: project default"
       notes: >-
         The maker fixes only the mounting hole (.029 in = 0.737 mm minimum)
-        for a .025 in (0.635 +/- 0.05 mm) tail.  Finished hole 0.85 mm
-        (fab tolerance +/-0.08 -> 0.77 to 0.93: >= 0.737 min, and <= 0.15
-        radial gap around the maximum 0.686 tail for solder fill).  Copper
-        1.40 mm round = the .055 seating-shoulder diameter (annular ring
-        0.275).  Neither the drill nor the ring is a maker land: hold MM-HOLE.
+        for a .025 +/- .002 in tail (0.5842 to 0.6858 mm).  Finished hole
+        0.85 mm, fab tolerance +/-0.08 assumed (0.77 to 0.93, >= the 0.737
+        minimum).  Stack-up (2f0dbd5 review 4): radial gap tail-to-hole
+        from (0.77 - 0.6858)/2 = 0.042 to (0.93 - 0.5842)/2 = 0.173 mm; no
+        maximum gap is proven (the earlier "<= 0.15" was wrong: the
+        smallest tail in the largest hole gives 0.173).  Copper 1.40 mm
+        round = the .055 seating-shoulder diameter: annular ring 0.275 at
+        the nominal hole, 0.235 at the 0.93 maximum, before drill
+        registration.  Neither the drill nor the ring is a maker land, and
+        the acceptable gap for the solder process is unconfirmed: hold
+        MM-HOLE stays open.
       pads:
         - {num: 1, at: [0, 0], size: [1.40, 1.40], drill: 0.85}
     holds:
-      - {id: MM-HOLE, what: "0.85 finished hole / 1.40 ring chosen against the maker's .029 min hole: confirm the finished-hole tolerance with the selected fab and the solder process (THT on the back face)", owner: hw-electronics, until: "fabrication readiness"}
+      - {id: MM-HOLE, what: "0.85 finished hole / 1.40 ring chosen against the maker's .029 min hole: confirm the finished-hole tolerance with the selected fab and that a radial gap up to 0.173 (min tail in max hole) suits the solder process (THT on the back face); 0.15 unproven", owner: hw-electronics, until: "fabrication readiness"}
+  MillMax_0914-2_J2_1x09:
+    source: "fpgen: nine Mill-Max 0914-2-15-20-77-14-11-0 contacts (land as MillMax_0914-2-15-20-77-14-11-0) at the contract J2 pitch"
+    licence: project
+    checked_by: "lib_check LANDPATTERN + lp_plot; positions by hw-electronics 2026-12-15 PT from contract section 4 and the lead pitch ruling (#10 7740984693)"
+    generator: fpgen
+    mount: THT
+    descr: "J2 plate-to-body contact row: 9 x Mill-Max 0914-2-15-20-77-14-11-0, pin order DET_A R C W1 Y1 G S1 S2 DET_B; drawn as seen from the component (back) face, so place on B.Cu"
+    envelope: [28.15, 1.83]
+    envelope_note: "hull of the nine .072 (1.83) flanges: centre span 26.32 + 1.83; each contact as MillMax_0914-2-15-20-77-14-11-0 (seat to tip .334 = 8.48 free)"
+    land_pattern:
+      drawing: "0914-X-15-20-77-14-11-0 Long stroke, solder mount in .029 min. mounting hole"
+      rev: "0914-x.svg 2020-02"
+      document: millmax0914
+      page: 1
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default"
+      notes: >-
+        Each land as MillMax_0914-2-15-20-77-14-11-0 (0.85 hole, 1.40 land;
+        radial gap 0.042 to 0.173, ring 0.235 at the maximum hole before
+        registration; hold MM-HOLE).  Positions: contract section 4 pitch 2.54 mm with
+        +1.5 mm on both sides of R (pin 2) and C (pin 3), extras adding (lead
+        ruling #10 7740984693): gaps 1-2 4.04, 2-3 5.54, 3-4 4.04, then
+        2.54; span 26.32, centred on the origin (pin 1 at -13.16).  Pad
+        edges reach x +/-13.86 and the flange hull +/-14.075, inside zone B9
+        x +/-17 if the row centre is placed at x 0 (layout).
+      pads:
+        - {num: 1, at: [-13.16, 0], size: [1.40, 1.40], drill: 0.85}
+        - {num: 2, at: [-9.12, 0], size: [1.40, 1.40], drill: 0.85}
+        - {num: 3, at: [-3.58, 0], size: [1.40, 1.40], drill: 0.85}
+        - {num: 4, at: [0.46, 0], size: [1.40, 1.40], drill: 0.85}
+        - {num: 5, at: [3.00, 0], size: [1.40, 1.40], drill: 0.85}
+        - {num: 6, at: [5.54, 0], size: [1.40, 1.40], drill: 0.85}
+        - {num: 7, at: [8.08, 0], size: [1.40, 1.40], drill: 0.85}
+        - {num: 8, at: [10.62, 0], size: [1.40, 1.40], drill: 0.85}
+        - {num: 9, at: [13.16, 0], size: [1.40, 1.40], drill: 0.85}
+    holds:
+      - {id: MM-HOLE, what: "0.85 finished hole / 1.40 ring chosen against the maker's .029 min hole (as the single contact): confirm the fab hole tolerance and that a radial gap up to 0.173 suits the solder process; 0.15 unproven", owner: hw-electronics, until: "fabrication readiness"}
+      - {id: J2-VIEW, what: "pin 1 at -x in the component (back) face view, i.e. contract 'back view' left to right; layout and mechanical confirm the mirrored front view before placement", owner: hw-electronics, until: "phase 2 layout"}

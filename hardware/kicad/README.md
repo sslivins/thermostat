@@ -331,16 +331,22 @@ Recorded deviations: lib_check's LANDPATTERN rule accepts a `deviation` only as
 exactly `{id: LIB-DEV-*, basis, calc}` (non-blank strings) **and** an owned hold
 with the same id, so a deviation can never silently stand in for a maker land
 (fixtures P-L3, N59, N59-2, N59-3; N59-4 swaps the DPAK K/G lands).
-`lib/deviations.yaml` lists every deviation independently: an `open` entry
-pins the footprint, the cited record and `land_sha256` (fpgen.land_digest of
-the deviated land), and while it is open the footprint must carry the
-deviation and its hold, so deleting both together fails (N59-5), as do an
-unregistered deviation (N59-6) and a changed deviated land (N59-12). It
-closes only by moving to `resolved` with manufacturer evidence: a registered
-maker document (url, sha256, pages, the revision in its `doc`) other than the
-deviated record's source, cited by the land record (document, page, rev),
-with the new land's digest, and no deviation or hold left (P-L4; N59-7 cites
-its own source, N59-8 an unregistered document). Catalog
+`lib/holds.yaml` is the independent registry of **every** footprint hold
+(not only deviations). An `open` entry names id, footprint, owner and until,
+and while it is open the footprint must carry that hold with the same owner
+and until; a LIB-DEV entry also pins the cited record and `land_sha256`
+(fpgen.land_digest of the deviated land), and the footprint must carry the
+deviation. Deleting a hold (N59-16), or a deviation and its hold together
+(N59-5), fails, as do an unregistered hold or deviation (N59-17, N59-6), a
+hold whose until moved (N59-18) and a changed deviated land (N59-12). The
+checker does not judge evidence (lead ruling on the 2f0dbd5 review): a hold
+leaves `open` only by moving to `cleared` with `cleared_by: {issue: 10,
+comment: N}`, the #10 comment in which the lead cleared it, plus the land
+digest at clearing and a note, and with the hold and deviation gone from the
+footprint (P-L4). A document assertion without cleared_by (N59-7), a
+cleared_by that is not a #10 comment id (N59-8, N59-13), a cleared hold still
+on the footprint (N59-14) and a land changed after clearing (N59-15) fail.
+Catalog
 `query_spellings` (sourcing.yaml) lets a distributor spelling of an MPN be
 queried too: the key must be a drawn MPN, each spelling may differ only by
 hyphens, rows of all spellings merge, and a failed query of any spelling fails
@@ -353,13 +359,37 @@ Plated through-hole lands: a pad spec with `drill: d` is a plated land
 (copper and nsmd mask on both faces, round finished hole d, no paste key; the
 hole must leave an annular ring). lib_check accepts a `thru_hole` pad only as
 a numbered circle/oval/rect with one round drill on `*.Cu *.Mask` with an
-explicit mask margin, compares it with the record like any land, and requires
-`(attr through_hole)` on a footprint with plated holes and `(attr smd)`
-otherwise (run_fixtures N61..N61-9; plotted P-L5, N61-2). J2 is drawn as one
-Mill-Max 0914-2-15-20-77-14-11-0 contact (lead ruling, provisionally accepted):
-the maker gives only the .029 in minimum hole for the .025 in tail, so the
-0.85 mm hole / 1.40 mm land are a project calculation under hold MM-HOLE. The
-9-contact row is placed on the board once the contract pitch is settled.
+explicit mask margin and compares it with the record like any land
+(run_fixtures N61..N61-8; plotted P-L5, N61-2).
+
+Inner layers: the record's layer policy for a plated land is a land on every
+inner copper layer (`(remove_unused_layers no)`; the record has no key to say
+otherwise, N61-18). A pad with `(remove_unused_layers yes)` mismatches its
+record (N61-16), and `keep_end_layers` / `zone_layer_connections` are not
+representable (N61-15). lp_plot plots every footprint on a four-layer board
+and expects each plated land on In1.Cu and In2.Cu (P-L5, P-L6; N61-17 is the
+plotted regression with the inner lands removed).
+
+Placement attributes: exactly one class token, the one the pads make it
+(`through_hole` with a plated hole, else `smd`); `exclude_from_pos_files` and
+`exclude_from_bom` only on the allowlist of bare test pads and fiducials
+(`TestPoint_Pad_*`, `Fiducial_*`, smd copper/mask pads, no paste); any other
+attr token fails (N61-5, N61-9, N61-10, N61-12, N61-14). lp_plot also checks
+KiCad's actual pick-and-place export: the part is listed once, and in the
+`--smd-only` file iff the provenance mount is SMD (N61-11 doubled class,
+N61-13 a placed part excluded).
+
+J2 (lead rulings, provisionally accepted): `MillMax_0914-2-15-20-77-14-11-0`
+is one contact; `MillMax_0914-2_J2_1x09` is the nine-contact row (DET_A R C W1
+Y1 G S1 S2 DET_B) at the contract 2.54 mm pitch with +1.5 mm on both sides of
+R and C (gaps 4.04, 5.54, 4.04, then 2.54; span 26.32, flange hull +/-14.075,
+inside zone B9 x +/-17 with the row centred at x 0). The maker gives only the
+.029 in minimum hole for the .025 +/- .002 in tail, so the 0.85 mm hole / 1.40
+mm land are a project calculation under hold MM-HOLE: the radial gap runs
+0.042 to 0.173 mm and the ring is 0.235 mm at the 0.93 maximum hole before
+registration; the 0.15 gap limit is unproven until the fab and solder process
+confirm it. Hold J2-VIEW: pin 1 at -x in the component (back) face view; layout
+confirms the mirrored view.
 
 Still deferred, with the reason: SKRTLAE010, EVQ-P7C01P, VEML7700, ECS-240,
 STM32L431CBU6, Molex FFC and WAGO (drawings in hand or being re-fetched;

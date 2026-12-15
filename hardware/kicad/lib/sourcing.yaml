@@ -1,9 +1,10 @@
 # Sourcing inputs for tools/lib_catalog.py (catalog.csv).
 # jlc_evidence: jlc_fetch.py (paginated keyword search) on builder.mi,
-# 2026-12-14 22:43 PT (2026-12-15T06:43:21Z); MPN list in
-# jlc-2026-12-15c.mpns.txt (the 15b list re-fetched 2026-12-14 23:57 PT with the hardened fetcher,
-# be1286c F1: S31-WROOM-1U-N16R16V and TC2030-IDC-NL are clean zero-hit envelopes).
-jlc_evidence: ../../bom/evidence/jlc-2026-12-15c.json
+# 2026-12-15 08:10 PT (2026-12-15T16:10:27Z); MPN list in
+# jlc-2026-12-15d.mpns.txt: the 15c list (hardened fetcher, be1286c F1) plus
+# the J2 contact 0914-2-15-20-77-14-11-0 and the batch 2b / #8 / #9 MPNs
+# drawn next (0 errors; not-listed MPNs are clean zero-hit envelopes).
+jlc_evidence: ../../bom/evidence/jlc-2026-12-15d.json
 
 # Exact maker names accepted in the snapshot's manufacturer field (case and
 # whitespace normalised; no prefixes).  A symbol whose Manufacturer has no
@@ -22,6 +23,7 @@ maker_aliases:
   Tag-Connect: [Tag-Connect]
   Panasonic: [PANASONIC]
   STMicroelectronics: [STMicroelectronics]
+  Mill-Max: [Mill-Max Mfg. Corp.]
 
 # Distributor spellings of a drawn MPN (lib_catalog: same characters apart
 # from hyphens; the rows of every spelling count, a failed query of any fails).

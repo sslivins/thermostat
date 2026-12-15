@@ -18,6 +18,7 @@ critical:
   - CSD19538Q3A
   - DMG2305UX
   - ESP32-S31-WROOM-1U-N16R16V
+  - J2_0914-2-15-20-77-14-11-0_x9
   - LMR38020FSDDAR
   - OPA4388IPWR
   - REF3125AIDBZR
@@ -34,7 +35,7 @@ critical:
 # Plan §5 critical parts not drawn yet; frozen mode fails while any remain.
 pending:
   - {name: FFC connectors, why: "Molex FFC connectors (contact side); deferred from 2b: Molex drawings time out (LCSC copies are not maker-hosted)"}
-  - {name: J2/plate pads, why: "J2 = Mill-Max 0914-2-15-20-77-14-11-0 (lead ruling, provisional): the single-contact footprint is drawn (MM-HOLE hold); the 9-contact symbol and row wait on the contract pitch question (2.54 + 1.5 mm each side of R and C: R-C gap 4.04 or 5.54?) and the per-part current rating Stefan asked Mill-Max for; plate lands are phase 2"}
+  - {name: plate pads, why: "plate-side ENIG target lands for J2 (contract section 4): phase 2 (plate board)"}
   - {name: WAGO 2601-3107, why: "terminal block; deferred from 2b: WAGO datasheet fetch returns HTML, retry"}
   - {name: TPS2553, why: "U90; deferred with #8 H-VA-FAULT stub A, rev 11 (planning comment 7722099800)"}
   - {name: stub-B power parts, why: "#9 store, round 9 in flux; at the freeze"}

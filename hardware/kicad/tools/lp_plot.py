@@ -18,10 +18,18 @@ lib_check compares the .kicad_mod against):
   B.Mask    the back openings of declared npth alignment holes and of
             plated (drill) lands
   B.Cu      one flash per plated (drill) land, as on F.Cu
+  In1.Cu, In2.Cu   the synthetic board is four-layer: one flash per
+            plated land on each inner layer (the record's layer policy:
+            inner lands present; 2f0dbd5 review 3)
   NPTH, PTH pseudo-layers from kicad-cli's Excellon drill export
             (plated and non-plated files apart): one hole per declared
             npth, and one per plated land, at its finished diameter
   B.Paste, Edge.Cuts   nothing
+
+Placement: kicad-cli's pick-and-place export (all parts, and --smd-only)
+lists the footprint once, and in the SMD-only file iff the provenance mount
+is SMD (2f0dbd5 review 2: a doubled class or exclude_from_pos_files on a
+placed part shows here).
 
 Regions are never expected (no footprint artwork is declared as a
 filled shape), so any region is undeclared artwork.
@@ -45,12 +53,13 @@ import tempfile
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import fpgen  # noqa: E402
 import strictyaml  # noqa: E402
-from kisexp import dumps, find, find_all, parse  # noqa: E402
+from kisexp import Q, dumps, find, find_all, parse  # noqa: E402
 
 TEMPLATE = pathlib.Path("/usr/share/kicad/template/EuroCard160mmX100mm/EuroCard160mmX100mm.kicad_pcb")
 KEEP = ("version", "generator", "generator_version", "general", "paper", "layers", "setup", "net")
 ORIGIN = (100.0, 100.0)
-LAYERS = ["F.Cu", "B.Cu", "F.Mask", "B.Mask", "F.Paste", "B.Paste", "Edge.Cuts"]
+LAYERS = ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu", "F.Mask", "B.Mask", "F.Paste", "B.Paste", "Edge.Cuts"]
+INNER = ("In1.Cu", "In2.Cu")  # the synthetic board is four-layer; fpgen.features names them In.Cu
 DRILLS = ["NPTH", "PTH"]  # pseudo-layers: KiCad's Excellon drill files
 TOL = 0.005
 
@@ -116,6 +125,13 @@ def parse_excellon(text):
 def board_text(fp_text):
     tree = parse(TEMPLATE.read_text())
     head = [c for c in tree[1:] if isinstance(c, list) and c and c[0] in KEEP]
+    # four copper layers (2f0dbd5 review 3): a plated land must also plot
+    # on In1.Cu and In2.Cu (KiCad 10 layer ids 4 and 6)
+    lays = next(c for c in head if c[0] == "layers")
+    names = [str(v[1]) for v in lays[1:] if isinstance(v, list) and len(v) > 1]
+    if "In1.Cu" not in names:
+        i = next(k for k, v in enumerate(lays) if isinstance(v, list) and len(v) > 1 and str(v[1]) == "B.Cu")
+        lays[i:i] = [["4", Q("In1.Cu"), "signal"], ["6", Q("In2.Cu"), "signal"]]  # copper in stack order, B.Cu last
     fp = parse(fp_text)
     at = find(fp, "at")
     if at is None:
@@ -234,7 +250,8 @@ def compare(name, exp, got, add):
         for h in g["region"]:
             add(f"{name}: {lay}: undeclared region bbox {h[:4]} ({h[4]} vertices)")
         left = got_features(g, lay)
-        for w in [f for f in exp if f[0] == lay]:
+        for w in [f for f in exp if f[0] == lay or (lay in INNER and f[0] == "In.Cu")]:
+            w = (lay,) + tuple(w[1:])
             hit = next((h for h in left if _same(h, w)), None)
             if hit is None:
                 add(f"{name}: {lay}: expected {w[5]} at ({w[1]}, {w[2]}) {w[3]} x {w[4]} r {w[6]} not plotted")
@@ -242,6 +259,38 @@ def compare(name, exp, got, add):
                 left.remove(hit)
         for h in left:
             add(f"{name}: {lay}: undeclared {h[5]} at ({h[1]}, {h[2]}) {h[3]} x {h[4]} r {h[6]}")
+
+def _pos_rows(brd, dest, smd_only):
+    args = ["kicad-cli", "pcb", "export", "pos", "--output", str(dest), "--format", "csv", "--units", "mm",
+            "--side", "both"] + (["--smd-only"] if smd_only else []) + [str(brd)]
+    r = subprocess.run(args, capture_output=True, text=True)
+    if r.returncode:
+        return None, f"rc {r.returncode}: {(r.stderr or r.stdout)[-300:]}"
+    rows = [ln for ln in dest.read_text().splitlines()[1:] if ln.strip()]
+    return rows, None
+
+
+def placement(name, brd, gd, ent, add):
+    """2f0dbd5 review 2, the actual placement output: kicad-cli's
+    pick-and-place file must list the part (one row), and the SMD-only file
+    must list it iff the provenance mount is SMD.  The expectation is the
+    record's mount, not the footprint's attr text."""
+    want_smd = (ent.get("mount") if isinstance(ent, dict) else None) != "THT"
+    out = {}
+    for smd_only in (False, True):
+        rows, err = _pos_rows(brd, gd / f"pos{'-smd' if smd_only else ''}.csv", smd_only)
+        key = "smd_only" if smd_only else "all"
+        if err:
+            add(f"{name}: kicad-cli pos export ({key}) {err}")
+            return out
+        out[key] = len(rows)
+        want = (1 if want_smd else 0) if smd_only else 1
+        if len(rows) != want:
+            add(f"{name}: placement file ({key}) lists {len(rows)} row(s), expected {want} "
+                f"(mount {'SMD' if want_smd else 'THT'}): the part {'is missing from' if len(rows) < want else 'is wrongly in'} "
+                "the pick-and-place output")
+    return out
+
 
 def run(lib, out, only=None):
     prov = strictyaml.load((lib / "provenance.yaml").read_text())
@@ -297,8 +346,10 @@ def run(lib, out, only=None):
                 got[lay] = parse_excellon(files[0].read_text()) if files else \
                     {"flash": [], "region": [], "draw": 0, "clear": 0, "unknown": []}
             compare(name, exp, got, add)
+            pos = placement(name, brd, gd, ent, add)
             report[name] = {k: {"flash": v["flash"], "region": v["region"], "draw": v["draw"]}
                             for k, v in got.items()}
+            report[name]["pos"] = pos
     return findings, report
 
 
