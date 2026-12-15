@@ -1,10 +1,10 @@
 # Gate 2b plan: KiCad schematic, BOM, assembly cost and placement (issue #10)
 
-Status: **plan_review, rev 8.** Plan only; no KiCad sources exist yet.
+Status: **plan_review, rev 9.** Plan only; no KiCad sources exist yet.
 Author: hw-electronics (claude-opus-5.5). Rev 1 was 8e9d027; rev 2 was
 a917863; rev 3 was 85b1bf2; rev 4 was 89d8f39; rev 5 was 69e7941; rev 6
-was c6e9ba5; rev 7 was b3252de; rev 8 was written on 2026-12-14 from 17:15
-Pacific.
+was c6e9ba5; rev 7 was b3252de; rev 8 was f9f8acb; rev 9 was written on
+2026-12-14 from 17:21 Pacific.
 Reviewer: hw-reviewer (gpt-6.2-sol).
 - Rev 2 answered review 7718166794 (F1–F9) and applied lead rulings
   7718111759 (Q0–Q8).
@@ -30,6 +30,12 @@ Reviewer: hw-reviewer (gpt-6.2-sol).
   check, so no boot can re-power the drivers onto a fault the escalation
   cut; separate deadlines for classification, escalation, the physical
   cutoff and post-reboot confirmation; and the settled rulings recorded.
+- **Rev 9** answers review **7719789310** (R9-1 … R9-3) under the lead's
+  rev-9 rulings: the marker fails closed (bounded write, unreadable =
+  SET), one terminal-sense decision table for boot and runtime, and
+  qualified watchdog phase for the no-arm safe modes. All of it is
+  **firmware behaviour**, stated as requirements, tests and firmware holds
+  (FW-H1 … FW-H3), not as designs.
 Branch: `hw/g2b-schematic` from `origin/hw/cr3-radar` @ dcbafca. It will
 be rebased onto `main` after the Gate 2a merge.
 
@@ -93,6 +99,9 @@ Tags:
 | **Rev 8, R8-1** escalation undone by the next boot | **Lead:** the escalation commits a persistent **ESC marker** (NVS) before it stops the kicks. Every boot reads the marker and **terminal sense before any ARM_SET** (the proof's included). Marker set, or a terminal energised without a request (internal or unresolved by the contract's classes) → **SM_LATCH**: proof skipped, ARM never set, UI fault. Only a deliberate service action clears it, never a reboot. The §5.6 reset distinctions are carried (MCU-only reset ≠ WDO/POR; a flag without its fresh witness is not a pass). A test holds the fault through the reboot and monitors the terminal continuously. Residuals recorded against the contract, not plan blockers: a master that cannot isolate a downstream-shorted load, and a latent double stuck-EN that is invisible with V_DRV off | §4.5, §4.6, §12 |
 | **Rev 8, R8-2** deadlines | **Lead:** four separate deadlines at 50 Hz, using the contract's acquisition allowance: healthy classification **≤ t0 + 0.35 s**; escalation (marker committed, kicks stopped) **≤ t0 + 0.45 s**; physical cutoff measured by a fixture **≤ t0 + 2.30 s**; post-reboot TS confirmation **≤ t0 + 3.1 s**. Physical OFF, ARM/V_DRV status and onboard TS reporting are kept apart | §4.5 |
 | **Rev 8, R8-3** rulings recorded | B-I1 and the BT1 reset inhibit are **withdrawn**. Only the DISCH OR may survive, and only if #9 round 7 shows a line-budget need. The store-side BT1-first rule stays. 5d is a recorded contract gap, not an open decision. SM_RS: store commands **stay off** | §3.2.1, §3.2.2, §4.5, §4.6, §12 |
+| **Rev 9, R9-1** marker storage failure | **Lead:** fail closed. **ESC-1…ESC-6:** the SET write has a hard timeout (0.10 s from the decision); on success, error or timeout the kicks stop anyway. At boot, arming is allowed only on a **positively verified CLEAR** (every copy readable, integrity-checked, CLEAR, and no open intent record). Unreadable, corrupt, missing or mixed reads count as **SET**. An **intent record** written at ID_FAULT entry covers a reset before the SET is readable. Redundant copies with a CRC are required (cheap). Fault-injection tests are listed | §4.5, §4.6 FW-H1 |
+| **Rev 9, R9-2** one decision table | **Lead:** a single table (TS-1…TS-5) for the pre-ARM gate and runtime. Proven outside power does not latch at runtime either. A valid all-OFF verdict after the master opens (masked EN) means **no WDO**; the test accepts that path and the contract pre-close probe catches the stuck switch at re-admission. Invalid evidence fails closed: escalate; D3 is fixture-scored independently; D4 is scored only once evidence is valid, and invalid evidence after the reboot stays latched | §4.5, §4.6 FW-H2 |
+| **Rev 9, R9-3** safe-mode watchdog phase | **Lead:** kicks without a proof are allowed in SM_LATCH and SM_WAIT **only on a phase-qualified boot** (WDT_RST read 1 after a witnessed clear on the previous qualified boot). Every other boot (cold power-up, MCU-only reset with ARM 0 or 1) withholds kicks for one WDO first. Tests cover no-evidence boot and MCU-only reset with ARM 0 and 1. The 5e exception is extended and listed for the contract | §4.5, §4.6 FW-H3, §12 5e |
 
 ---
 
@@ -913,15 +922,18 @@ with the §4.6 (a) limit test.
   **≤ 120 s**. The cost is one 1 ms probe-low pulse per minute.
 - **Invalid at boot:** safe mode SM_ID (boot timeline below).
 
-**Boot timeline (R7-2, R8-1; lead rulings).** t = 0 is reset release
-(CHIP_PU high). Contract reference: power-architecture §5.6 (proof) and
-§5.7 (terminal sense, pre-close probe, discrimination). Three phases are
-kept apart:
-- the **pre-ARM gate** (rev 8, new): it reads the ESC marker and terminal
-  sense **before any ARM_SET, the proof's included**. Nothing is commanded,
-  so no T_BLANK applies, and with ARM = 0 the master Q_M is open (contract
-  pre-close probe configuration). TS is read by ADC over SPI; no I²C is
-  needed;
+**Boot timeline (R7-2, R8-1, R9; lead rulings).** Everything in this
+block is **firmware behaviour** (hw-firmware is paused). It is stated as
+requirements and tests, and held as FW-H1 … FW-H3 (§4.6). Firmware picks
+the mechanisms before the freeze; the outcomes below are fixed now.
+t = 0 is reset release (CHIP_PU high). Contract references:
+power-architecture §5.6 (proof, kick rules, MCU-only resets) and §5.7
+(terminal sense, pre-close probe, discrimination). Three phases are kept
+apart:
+- the **pre-ARM gate**: it reads the ESC marker and terminal sense
+  **before any ARM_SET, the proof's included**. Nothing is commanded, so no
+  T_BLANK applies, and with ARM = 0 the master Q_M is open (the contract
+  pre-close probe configuration). TS is read by ADC over SPI; no I²C;
 - the **non-actuating ARM proof** (contract): one ARM_SET with every REQ
   low and GAP = 1, so Q_M stays open. It needs no BOARD_ID or R_S result
   and keeps its **1.20 s** commit deadline;
@@ -929,43 +941,56 @@ kept apart:
   passed → HU1 READY → the contract pre-close probe → the **first
   operational ARM_SET**.
 
-**ESC marker (rev 8).** It is a persistent record, `{reason, t0, episode,
-TS snapshot}`, written to **NVS** with the same atomic write the contract
-uses for the proof flag. RTC-retained memory is **not** relied on: the WDO
-drives CHIP_PU, and whether RTC memory survives that is an open contract
-item (power-architecture Gate 2 list, "ESP32-S3 CHIP_PU reset behaviour").
-It is written by the runtime escalation (below) and by the pre-ARM gate.
-It is **cleared only by a deliberate service action**, never by a reboot,
-a power cycle, an OTA or a requalification.
+**ESC marker requirements (R8-1, R9-1; lead: fail closed).**
+
+| # | Requirement | Fault-injection test (FW-H1) |
+|---|---|---|
+| **ESC-1 Record** | A persistent record with two values, **CLEAR** and **SET** (`{value, reason, t0, episode, TS snapshot}`). It is kept as **≥ 2 independent copies, each with a CRC** (or an equivalent integrity check), written one after the other so a torn write leaves at most one copy bad. Not RTC memory: retention across a WDO-driven CHIP_PU reset is an open contract item. **CLEAR is written only** at factory provisioning and by a service clear. | corrupt one copy; corrupt both; mixed CLEAR/SET |
+| **ESC-2 Boot read = verified CLEAR or SET** | The arming path continues only if **every** copy is readable within T_RD (≤ 0.05 s [E]), passes its integrity check, reads CLEAR, **and** there is no open intent record (ESC-3). **Anything else is SET:** storage that won't initialise, a read error or timeout, a CRC failure, a missing record, mixed copies, or an open intent. | NVS partition unmountable; record erased (blank flash); read stalled past T_RD |
+| **ESC-3 Intent at t0** | On entering ID_FAULT, firmware writes an **intent record** (same integrity rules). It does not wait for it: REQ low (step 1) is never delayed. It is **closed** only by a D1 verdict of all OFF or proven outside power (TS-1/TS-2). A reset while it is open reads as SET (ESC-2). | reset at t0 + ε (before the intent is readable); reset between the intent and D1; power loss mid-write |
+| **ESC-4 Bounded SET write** | At the escalation decision t_D, write SET with a hard timeout **T_ESC_TO = 0.10 s**. Kicks continue only until success, an error or the timeout, **whichever is first**. Then they stop. So t_K ≤ t_D + 0.10 s **whatever the storage does**. | write error injected; write stalled > 0.10 s: kicks stop at ≤ t_D + 0.10 s and the boot reads SET (through the open intent) |
+| **ESC-5 Exposure before anything is readable** | A reset between t0 and a readable intent (≤ T_NVS) leaves a verified CLEAR. Then REQ_* sit at their pull-downs, the gate re-reads TS (G2), and a single stuck EN is still held off by an open Q_x or Q_M during the proof. **Only the recorded double stuck-EN residual is exposed**, for one proof window. The same holds if the intent and SET writes both fail silently while a valid CLEAR still reads. That case needs a storage fault and a double fault together; it is recorded, not claimed covered. | reset at t0 + ε with a case-3b fixture: measure and report against the residual |
+| **ESC-6 Service clear** | A deliberate, confirmed action (an on-device service menu with hold-to-confirm, or an authenticated HA service call; lead + UX choose). It is logged, writes CLEAR to every copy and reads them back. Then one deliberate WDO (kicks withheld), so the next boot runs the full gate and Boot A. | clear with the fault still present → re-latched by G4 without an ARM_SET |
+
+**Terminal-sense decision table (R9-2): one table for the pre-ARM gate
+(G4) and the runtime ID_FAULT path.** Q_M is open in both: ARM = 0 at
+the gate, and REQ_M is low in ID_FAULT. Classes follow contract §5.7; only
+a valid window counts (evidence rule).
+
+| # | Evidence (valid windows on W1, Y1, G and RHSW) | Gate (boot) | Runtime (ID_FAULT) |
+|---|---|---|---|
+| **TS-1 Off** | W1/Y1/G all OFF or OPEN; RHSW in the PROBE band (or as the contract expects with Q_M open); REQ read-back = 0 | continue to G5/G6 | D1 met; **close the intent; no escalation, no WDO.** If the master opened a stuck EN (masked), the contract pre-close probe at re-admission reads CONFIRMED_OFF → `F_STUCK_ON_UNKNOWN`, and Q_M stays open |
+| **TS-2 Proven outside power** | contract discrimination: TS_x FULL ∧ TS_RHSW PROBE ∧ no other terminal FULL | **no latch**; contract handling (e.g. `LOW_LIMIT_CALLING`, W1 blocked while Y1 FULL) | **no latch, no escalation**; close the intent; same contract handling |
+| **TS-3 Internal or unresolved** | FULL/HALF not meeting TS-2; RHSW CONFIRMED_OFF or POWERED; AMBIGUOUS past T_AMB; more than one terminal FULL; REQ read-back ≠ 0 | write SET (ESC-4) → **SM_LATCH** | **escalate** (step 5) → SM_LATCH |
+| **TS-4 No valid evidence** | NO_AC, AC_FAIL, V_AC < 16 VAC, F_SENSE_REF | marker CLEAR → **SM_WAIT** (no ARM_SET; the latch refuses ARM_SET under AC_FAIL anyway); marker SET → SM_LATCH | **fail closed: escalate** at t_D = t0 + 0.35 s. D2 and D3 are scored independently. D4 is scored **only once evidence is valid**; until then the board stays latched |
+| **TS-5 After an escalation** | any | marker SET → SM_LATCH whatever TS reads. G2 still logs TS for D4. **Invalid TS stays latched**, and D4 is reported "pending: no valid evidence" | — |
 
 **Pre-ARM gate** (every boot, before contract step 0):
 
 | Step | Action | Bound |
 |---|---|---|
-| G1 | Read the ESC marker. | ≤ 0.05 s after release [E] |
+| G1 | Read the ESC marker (ESC-2). Not verified CLEAR → SM_LATCH. | ≤ 0.05 s after release [E] |
 | G2 | Read ARM, V_DRV_PG and WDT_RST (74HC165) and terminal sense TS_W1/Y1/G/RHSW. One valid window: acquisition ≤ 1 cycle + window + classify = 20 + 120 + 100 ms at 50 Hz. | ≤ 0.30 s boot-to-ADC [E] + 0.24 s = **≤ 0.54 s** (50 Hz) |
-| G3 | **Marker set → SM_LATCH.** | — |
-| G4 | **Terminal energised with no request → write the marker, then SM_LATCH.** The classes are the contract's (Q_M is open): W1/Y1/G FULL or HALF that is **not** classified as outside power (outside power = TS_x FULL ∧ TS_RHSW PROBE ∧ no other terminal FULL, contract §5.7); TS_RHSW CONFIRMED_OFF (`F_STUCK_ON_UNKNOWN`) or POWERED (`F_MASTER_SHORT`, `F_BACKFEED`). AMBIGUOUS counts as energised after T_AMB, per the contract evidence rule. | — |
-| G5 | **No valid evidence** (NO_AC, AC_FAIL, F_SENSE_REF, V_AC < 16 VAC) → no ARM_SET this boot (the latch refuses ARM_SET under AC_FAIL in any case) → **SM_WAIT** (below). | — |
-| G6 | All clean, or outside power only (handled as the contract specifies, e.g. W1 blocked while Y1 is FULL) → contract step 0, then the proof. | proof commit ≤ 1.20 s, so G1–G6 must finish by ≈ 1.0 s [E; W9 measures] |
+| G4 | Apply the decision table (TS-1 … TS-5). | — |
+| G6 | TS-1 or TS-2 with a verified CLEAR → contract step 0, then the proof. | proof commit ≤ 1.20 s, so G1–G4 must finish by ≈ 1.0 s [E; W9 measures] |
 
-*Boot A, the proof boot* (any boot with no proof flag and no marker:
-cold boot, POR, or an unplanned WDO):
+*Boot A, the proof boot* (no proof flag, verified CLEAR, TS-1/TS-2: cold
+boot, POR, or an unplanned WDO):
 
 | t | Step |
 |---|---|
 | 0 | Reset release. REQ_*, CHG_CMD, DISCH_CMD and WDI sit at their pull-downs. ARM = 0 after POR or WDO; it may read 1 after an MCU-only reset (contract §3.5, §5.6). |
-| ≤ 0.54 s | Pre-ARM gate G1–G6. |
+| ≤ 0.54 s | Pre-ARM gate. |
 | ≤ 1.20 s | Proof steps 0–2: the cold-boot check, witness WDT_RST/ACF_SEEN cleared, pulse ARM_SET, read ARM = 1 and V_DRV_PG = 1, commit the flag. **No I²C, BOARD_ID or R_S work runs before the commit** [R firmware]. |
 | ≤ 2.07 s | Proof step 3, no kicks: WDO ≤ t_WDU max 1.84 s after the window opens (≤ 0.23 s after release). ARM clears; the MCU resets. |
 
-*Boot B, after the proof WDO* (flag present, marker clear):
+*Boot B, after the proof WDO* (flag present, verified CLEAR):
 
 | t | Step |
 |---|---|
-| ≤ 0.05 s [E] | G1 (marker). Then consume the flag and evaluate it (contract step 4): pass only with the fresh witness. **A flag without its fresh witness, or WDT_RST = 0 with the flag (an MCU-only reset or POR), is not a pass**: interrupted, retry from step 0 (≤ 3 attempts, contract). |
-| ≤ 0.54 s | G2–G6 again: the terminals are re-read with ARM = 0 after the proof. |
-| 1.20–1.30 s, then every 1.0 s (0.95–1.30 s) | WDI kicks (contract step 5 onward). From here on they run **in every state below, including the safe modes**; they never wait on I²C, BOARD_ID or R_S. |
+| ≤ 0.05 s [E] | G1. Then consume the flag and evaluate it (contract step 4): pass only with the fresh witness. **A flag without its fresh witness, or WDT_RST = 0 with the flag (an MCU-only reset or POR), is not a pass**: interrupted, retry from step 0 (≤ 3 attempts, contract). |
+| ≤ 0.54 s | G2–G4 again: the terminals are re-read with ARM = 0 after the proof. |
+| 1.20–1.30 s, then every 1.0 s (0.95–1.30 s) | WDI kicks (contract step 5 onward). They never wait on I²C, BOARD_ID or R_S. |
 | ≤ 0.80 s [E] | I²C and expander init (≈ 70 ms), then BOARD_ID qualification (≈ 10 ms). |
 | ≤ 0.80 s + T_RS | R_S power-on self-test (T_RS owned by R_S, RS-11). |
 | then | HU1 READY → contract pre-close probe (≥ 6 cycles, Q_M open) → first operational ARM_SET. Store commands may start (BR-P preconditions; L-E). |
@@ -978,40 +1003,31 @@ READY + pre-close probe. BT1 charges throughout under its own charger
 store commands are off, the UI and HA show the fault, and BT1 is
 unaffected.
 
-| Mode | Entered by | Watchdog | Exit |
-|---|---|---|---|
-| **SM_ID** | persistent invalid BOARD_ID in Boot B (marker clear) | normal kicks; no WDO, no loop | a fresh qualification → R_S self-test (if none passed this boot) → READY → pre-close probe → ARM_SET; no reboot |
-| **SM_RS** | R_S power-on self-test failed (RS_SELFTEST_FAIL to HA) | normal kicks | the R_S owner's retest policy (RS-11); no ARM_SET without a pass. **Store commands stay off** (lead, rev 8) |
-| **SM_WAIT** | G5: no valid pre-ARM evidence | normal kicks from 1.20–1.30 s (no proof ran, so the window phase is the boot's, below) | valid evidence returns and reads clean → firmware withholds kicks **once** (a logged, deliberate WDO) so the next boot runs Boot A. Valid evidence reading energised → marker → SM_LATCH |
-| **SM_LATCH** | marker set (G3), or G4 | see below | **service action only** (below) |
+| Mode | Entered by | Proof ran this boot? | Watchdog | Exit |
+|---|---|---|---|---|
+| **SM_ID** | persistent invalid BOARD_ID in Boot B | yes | contract kicks (post-proof) | a fresh qualification → R_S self-test (if none passed this boot) → READY → pre-close probe → ARM_SET; no reboot |
+| **SM_RS** | R_S power-on self-test failed (RS_SELFTEST_FAIL to HA) | yes | contract kicks | the R_S owner's retest policy (RS-11); no ARM_SET without a pass. **Store commands stay off** (lead, rev 8) |
+| **SM_WAIT** | TS-4 at the gate, marker verified CLEAR | no | **WD-1 … WD-4** (below) | valid evidence returns: TS-1/TS-2 → one deliberate WDO so the next boot runs Boot A; TS-3 → SET → SM_LATCH |
+| **SM_LATCH** | marker not verified CLEAR (G1), or TS-3 | no | **WD-1 … WD-4** | service clear only (ESC-6) |
 
-**SM_LATCH and the watchdog (rev 8).**
-- **The proof is skipped.** The contract proof exists to show that a fresh
-  WDO clears ARM before arming. A board that will not arm does not need
-  it, and running it is exactly what would re-power the drivers. This
-  matches the contract's existing "refuse to arm" outcomes (§5.6 steps
-  0, 1, 4 and 5).
-- **Any proof flag found is consumed** (erased) and logged, **never
-  evaluated as a pass**.
-- **ARM must read 0 before kicking starts.** After a WDO or a POR it does.
-  After an MCU-only reset (for example a crash after the marker commit but
-  before the escalation WDO) ARM may still read 1 and the TPS3430 window
-  phase is unknown. Firmware then **withholds kicks**: the WDO comes ≤ 1.84 s
-  after the last pre-reset kick (contract MCU-only reset rule) and clears
-  ARM. The next boot sees the marker and ARM = 0.
-- **With ARM = 0** on a WDO-released or POR boot, firmware kicks normally
-  (first kick at 1.20–1.30 s). There is no further WDO and **no reset
-  loop**: at most one WDO per MCU-only reset.
-- **Contract change needed:** the §5.6 rule "never kick until the boot ARM
-  proof has completed" gains "or until the board has entered a no-arm safe
-  mode with ARM read 0 on a WDO- or POR-released boot". The rule's purpose
-  (a fresh proof WDO) does not arise when no proof runs. §12 item 5e.
-- **Service clear.** A deliberate, confirmed action: an on-device service
-  menu with hold-to-confirm, or an authenticated HA service call. Which
-  one is decided by the lead and UX. It is logged; it erases the marker;
-  then firmware withholds kicks once (a deliberate WDO) so the next boot
-  runs the whole pre-ARM gate and Boot A. If the fault is still visible,
-  G4 latches again without arming.
+**Watchdog in the no-proof safe modes, SM_WAIT and SM_LATCH (R9-3).** The
+contract rule "never kick until the boot ARM proof has completed" exists
+because after an MCU-only reset the TPS3430 window keeps its old phase
+(§5.6). ARM = 0 does **not** prove the phase: an MCU-only reset can leave
+ARM at 0 while the window is mid-phase. The proof is skipped in these
+modes (running it is what would re-power the drivers), which matches the
+contract's refuse-to-arm outcomes. So:
+
+| # | Requirement |
+|---|---|
+| **WD-1 Phase-qualified boot** | A boot is phase-qualified **only if WDT_RST reads 1** at G2 **and** the previous phase-qualified boot (or the proof) witnessed it cleared to 0 (CLR_WDR edge, read 0) before it started kicking. That makes the 1 fresh: this boot was released by a WDO, so the window started at that WDO's release (contract first-kick table). |
+| **WD-2 Qualified: kick** | First kick at 1200–1300 ms after release, then every 1000 ms (950–1300 ms). Before the first kick: one CLR_WDR edge, read WDT_RST = 0 (re-arming WD-1 for the next boot). |
+| **WD-3 Not qualified: one WDO first** | Withhold every kick. This covers a cold power-up into SM_LATCH/SM_WAIT (WDT_RST = 0 from the POR clear) and any MCU-only reset (WDT_RST = 0 because WD-2 cleared it), **with ARM 0 or 1**. The WDO then comes ≤ 0.23 + 1.84 s after power-up, or ≤ 1.84 s after the last pre-reset kick. It clears ARM if it was 1, and the next boot is qualified (WD-1). **Cost: one WDO per cold boot or MCU-only reset in these modes.** A cold-boot reset reason is not used, because the module may report any CHIP_PU release as power-on. |
+| **WD-4 WDT_RST latch faulted** | If the WD-2 clear fails (reads 1: `F_WDT_LATCH`, contract FM29), phase can never be qualified. Firmware then kicks best-effort at 1200–1300 ms and logs the fault. A mis-phased kick only causes another WDO with ARM already 0; ARM_SET is never pulsed. A periodic reset is possible in this double fault and is accepted. |
+
+**Contract change (§12 5e, extended):** the §5.6 kick rule gains an
+exception for **SM_LATCH and SM_WAIT**: WD-1…WD-4 replace "after the
+proof". The pre-ARM gate, ESC-1…ESC-6 and TS-1…TS-5 become contract text.
 
 *Transitions:*
 - **Cold boot:** gate → A → gate → B → operational.
@@ -1019,39 +1035,47 @@ unaffected.
 - **Proof evaluation fails in B:** the contract §5.6 handling is unchanged;
   no operational ARM_SET.
 - **Persistent invalid ID → SM_ID; R_S failure → SM_RS** (table above).
-- **Runtime escalation** (below): marker → kicks stopped → WDO → the next
-  boot is caught by **G3 → SM_LATCH**. Boot A is never reached, so V_DRV is
-  **never re-powered** while the marker stands.
-- **MCU-only reset while latched:** gate → G3 → ARM-read-1 case above → one
-  WDO → SM_LATCH with kicks.
+- **Runtime escalation:** intent → SET (or timeout) → kicks stopped → WDO →
+  the next boot fails G1 → SM_LATCH, which is phase-qualified (WD-1).
+  Boot A is never reached, so V_DRV is **never re-powered** while the
+  marker is not verified CLEAR.
+- **Cold power-up or MCU-only reset into SM_LATCH/SM_WAIT:** WD-3 → one
+  WDO → WD-2.
 
 **Residuals recorded against the contract (lead, rev 8; not plan blockers):**
 - **The master cannot isolate a downstream-shorted load.** With an output
   FET and Q_M both shorted (or back-fed), no thermostat cut exists. The
-  thermostat raises F_BACKFEED or F_MASTER_SHORT and latches (G4); the load
-  stays energised until someone removes the field supply. This is a
+  thermostat raises F_BACKFEED or F_MASTER_SHORT and latches (TS-3); the
+  load stays energised until someone removes the field supply. This is a
   contract residual (§5.7 "the thermostat can only stop what it feeds").
 - **A latent double stuck-EN is invisible with V_DRV off.** If EN_x and
   EN_M are both stuck high downstream of the AND gates (two faults, or one
   common-cause gate failure), TS reads clean with ARM = 0. The proof's
   ARM_SET then energises the load until the proof WDO (≤ ≈ 2.1 s from
-  release). This applies to every cold boot in the contract today, and
-  after a service clear. The marker only prevents it **after** an
-  escalation has seen it. No EN read-back exists to catch it earlier
-  (the recorded gap, §12 5d). A single stuck EN is covered: Q_M or Q_x is
-  open during the proof.
+  release). This applies to every cold boot in the contract today, after a
+  service clear, and in the ESC-5 window. The marker only prevents it
+  **after** an escalation has seen it. No EN read-back exists to catch it
+  earlier (the recorded gap, §12 5d). A single stuck EN is covered: Q_M
+  or Q_x is open during the proof.
 
-*Boot tests* (firmware HIL first, Gate 3 after): cold boot; proof WDO;
-persistent bad ID; R_S failure; SM_WAIT with AC absent then restored;
-recovery; runtime escalation; MCU-only reset while latched; and the
-service clear with the fault still present. Each records: commit time
-(≤ 1.20 s); the WDO count; REQ_*, ARM, ARM_SET edges, V_DRV_PG and the
-store commands; terminal sense. **Pass:** no HVAC or store grant outside
-admission; no ARM_SET pulse in SM_LATCH; at most the listed WDOs (1 proof
-+ 1 escalation + 1 per MCU-only reset, or 1 per service clear), then
-**zero over ≥ 10 min**; and no reset loop.
+*Boot and watchdog tests* (firmware HIL first, Gate 3 after; FW-H3):
+- cold boot; proof WDO; persistent bad ID; R_S failure; recovery;
+- **no-evidence boot** (AC absent at power-up): WD-3 → one WDO → SM_WAIT
+  with qualified kicks; then AC restored → one deliberate WDO → Boot A;
+- **MCU-only reset in SM_LATCH and in SM_WAIT, with ARM initially 0 and
+  initially 1** (forced panic; ARM preset by the fixture): WD-3 → one WDO
+  → WD-2;
+- runtime escalation; service clear with the fault still present;
+- WDT_RST latch forced stuck (WD-4).
 
-**Runtime revocation (R6-4, R7-3, R8-1, R8-2).** Time origin: **t0 = the
+Each records the commit time (≤ 1.20 s), the WDO count, REQ_*, ARM_SET
+edges, ARM, V_DRV_PG, the store commands and terminal sense. **Pass:** no
+ARM_SET pulse and no store command in any safe mode or WD-3 interval; no
+HVAC or store grant outside admission; WDOs only as listed (1 proof, 1
+escalation, 1 per cold boot or MCU-only reset into a no-proof safe mode,
+1 per deliberate exit), then **zero over ≥ 10 min**.
+
+**Runtime revocation (R6-4, R7-3, R8, R9).** Time origin: **t0 = the
 detection instant**, the end of the failing requalification read or the
 expiry of the 60 s overdue window. All deadlines below run from t0. 50 Hz
 is the worst case; 60 Hz figures are in brackets.
@@ -1069,56 +1093,55 @@ clearing:
    is the contract's "existing outputs open" action for HU13/HU14. EN falls
    ≤ 3 µs and the load current decays ≤ 3 ms (power-architecture §5.5), so
    the switches are off by **≤ t0 + 53 ms** if nothing downstream is stuck.
+   The ESC-3 intent write starts in parallel; it never delays this step.
 2. **Store and R_S in the same step.** Both store commands stop (BR-P9).
    Any RS self-test in progress is aborted through the stub C exit
    sequence (RS-2: injection removed, block restored and verified). **BT1
    is not touched** (rev 7).
 3. **What holds the requests off while ARM stays latched.** Firmware
-   enters ID_FAULT (a RAM state plus an NVS fault record). REQ_* and the
-   store commands are written high **only** from the admitted state, which
-   needs a fresh valid BOARD_ID qualification **and** admission (HU1
-   READY). A crash in ID_FAULT returns the pins to their pull-downs (REQ
-   low, commands static), and the reboot goes through the pre-ARM gate.
-4. **Observation: the contract's per-channel terminal sense** (power-
-   architecture §5.7: TS_W1, TS_Y1, TS_G and TS_RHSW, both polarities,
-   classified OFF / FULL / HALF / OPEN / AMBIGUOUS).
+   enters ID_FAULT (a RAM state, plus the ESC-3 intent and an NVS fault
+   record). REQ_* and the store commands are written high **only** from
+   the admitted state, which needs a fresh valid BOARD_ID qualification
+   **and** admission (HU1 READY). A crash in ID_FAULT returns the pins to
+   their pull-downs (REQ low, commands static), and the reboot meets the
+   open intent at G1 → SM_LATCH.
+4. **Observation and decision: the contract's per-channel terminal sense**
+   (power-architecture §5.7: TS_W1, TS_Y1, TS_G and TS_RHSW, both
+   polarities), decided by **TS-1 … TS-5** above.
    - **Validity:** no evidence during AC_FAIL, V_AC < 16 VAC,
      F_SENSE_REF, or T_BLANK (3 cycles after a command on that terminal).
    - **Latency (contract path A′ terms):** REQ low 50 ms + T_BLANK 60 ms +
      acquisition ≤ 1 cycle 20 ms + window 120 ms + classify 100 ms =
-     **t0 + 0.35 s** [0.05 + 0.05 + 0.017 + 0.10 + 0.10 = 0.32 s].
-   - In ID_FAULT, any verdict other than OFF on W1, Y1 or G, **or no valid
-     OFF verdict on all three by t0 + 0.35 s**, counts as **not open**.
-     That timeout fails closed; it is not a healthy verdict.
+     **t0 + 0.35 s** [0.05 + 0.05 + 0.017 + 0.10 + 0.10 = 0.32 s]. The
+     window also serves the contract discrimination read (≥ 6 cycles after
+     a 3-cycle blank) for TS-2.
    - A **REQ pin read-back** (the GPIO input register) at t0 + 50 ms tells
-     a stuck REQ from a downstream stuck EN; a mismatch decides "not open"
-     at once.
+     a stuck REQ from a downstream stuck EN; a mismatch is TS-3 at once.
    - **There is no direct EN read-back in the contract.** Terminal sense
      is the observable (the recorded gap, §12 5d).
-5. **Escalation (R8-1 ordering).** On "not open" at decision time t_D
-   (≤ t0 + 0.35 s):
-   1. **commit the ESC marker** to NVS. The control task keeps kicking on
-      its normal schedule until the commit completes (T_NVS ≤ 0.10 s [E,
-      including NVS page reclaim; R firmware: measure the worst case]), so
-      the WDO cannot come before the marker exists;
-   2. **then stop kicking**, at t_K ≤ t0 + 0.45 s. The last kick is ≤ t_K,
-      so WDO ≤ t_K + t_WDU max 1.84 s (TPS3430; power-architecture §5.6);
+5. **Escalation** (TS-3 at t_D, or TS-4 at t_D = t0 + 0.35 s):
+   1. write SET under **ESC-4**: kicks continue only until success, an
+      error or the 0.10 s timeout;
+   2. **then stop kicking**, at t_K ≤ t_D + 0.10 s ≤ t0 + 0.45 s. The last
+      kick is ≤ t_K, so WDO ≤ t_K + t_WDU max 1.84 s (TPS3430;
+      power-architecture §5.6);
    3. WDO → OK_ALL low → ARM clears (≤ 6.2 ns). That gives (a) every EN low
       (≤ 3 µs), and (b) **V_DRV off** (its load switch has EN = ARM), which
       removes every TPSI3050's VDDP. VDDH reaches UVLO and VDRV is forced
       low in ≤ 2.75 ms, then the load decays in ≤ 3 ms (power-architecture
       §5.5, path b). Path b does not depend on the EN gate, so it also
       covers a stuck EN_M ("master unavailable");
-   4. the next boot meets the marker at G3 → SM_LATCH. **V_DRV stays off.**
+   4. the next boot fails G1 (SET, or the open intent if the SET write
+      failed) → SM_LATCH. **V_DRV stays off.**
 
-**Deadlines (R8-2), each a different kind of evidence:**
+**Deadlines (R8-2, R9-2), each a different kind of evidence:**
 
 | # | What | Measured by | 50 Hz [60 Hz] |
 |---|---|---|---|
-| D1 | **Healthy classification:** a valid OFF verdict on W1, Y1 and G | onboard TS (firmware log) | **≤ t0 + 0.35 s** [0.32 s] |
-| D2 | **Escalation:** marker committed and kicks stopped (t_K). The fail-closed decision t_D comes at the D1 deadline at the latest | WDI edges + NVS log | **≤ t0 + 0.45 s** [0.42 s] |
-| D3 | **Physical cutoff:** switch off, load current decayed = t_K + 1.84 s + 2.75 ms + 3 ms | **independent fixture** at the terminal and switch (not onboard TS, which is resetting) | **≤ t0 + 2.30 s** [2.27 s]; load release + 0.1 s [assumption] = 2.40 s |
-| D4 | **Post-reboot confirmation:** WDO + tRST 0.23 s + boot-to-ADC 0.30 s [E] + one window 0.24 s | onboard TS at G2, logged with the marker | **≤ t0 + 3.1 s** [3.01 s] |
+| D1 | **Healthy classification:** a valid TS-1 or TS-2 verdict | onboard TS (firmware log) | **≤ t0 + 0.35 s** [0.32 s] |
+| D2 | **Escalation:** kicks stopped (t_K), with SET committed **or** the write timed out or failed (ESC-4). The fail-closed decision t_D comes at the D1 deadline at the latest | WDI edges + NVS log | **≤ t0 + 0.45 s** [0.42 s], hard bound |
+| D3 | **Physical cutoff:** switch off, load current decayed = t_K + 1.84 s + 2.75 ms + 3 ms | **independent fixture** at the terminal and switch (not onboard TS, which is resetting) | **≤ t0 + 2.30 s** [2.27 s]; load release + 0.1 s [assumption] = 2.40 s. Scored **with or without valid TS evidence** (TS-4) |
+| D4 | **Post-reboot confirmation:** WDO + tRST 0.23 s + boot-to-ADC 0.30 s [E] + one window 0.24 s | onboard TS at G2, logged with the marker | **≤ t0 + 3.1 s** [3.01 s] **when evidence is valid**. Without valid evidence (no AC): "pending", the board stays latched, and D4 is scored when evidence first becomes valid. It is not a timed OFF guarantee |
 
 - **ARM/V_DRV status** (ARM = 0, V_DRV_PG = 0 read at G2) corroborates D3.
   It is **not** evidence of a physical OFF, and **ARM clear alone gets no
@@ -1126,18 +1149,20 @@ clearing:
 - **Onboard TS is unavailable** from the WDO until G2 completes (≤ 0.77 s).
   D3 therefore needs the fixture; D4 is the in-service confirmation.
 
-| Fault | How it is seen | Cut | Credited by | Deadline |
+| Fault | How it is seen | Decision | Cut | Credited by |
 |---|---|---|---|---|
-| None | TS OFF on W1/Y1/G | REQ low | D1 | off ≤ t0 + 53 ms; verified ≤ D1 |
-| **REQ stuck high** (pin or GPIO) | REQ read-back ≠ 0 at t0 + 50 ms, and/or TS not OFF | ARM clear: path a (EN low) and path b (V_DRV off); V_DRV stays off (marker) | D3 fixture, D4 TS | D3, D4 |
-| **Downstream EN stuck high**, master healthy | REQ read-back = 0, TS not OFF | REQ_M low opens Q_M (≤ 53 ms); escalation still runs | D3, D4 | ≤ t0 + 53 ms at the load; D3, D4 |
-| **Downstream EN stuck high**, EN_M also stuck (master unavailable) | as above, TS stays not OFF | path b only (V_DRV off → VDDH UVLO), held off by the marker | D3, D4 | D3, D4 |
-| Output FET shorted, or back-feed | TS FULL/HALF persists with V_DRV off | none beyond the master; with Q_M also shorted, none at all | contract FM rows (F_BACKFEED, F_MASTER_SHORT) | **not credited**: contract residual (above) |
-| ARM latch stuck at 1 | ARM = 1 and V_DRV_PG = 1 at G2 after the WDO | none: one latch feeds both paths | — | covered by the contract boot proof (F_ARM_STUCK), not by this path |
+| None | TS-1 | no escalation | REQ low (≤ t0 + 53 ms) | D1 |
+| Outside power on a terminal | TS-2 | no escalation, no latch | none needed; contract handling | D1 |
+| **REQ stuck high** (pin or GPIO) | REQ read-back ≠ 0 at t0 + 50 ms | TS-3 → escalate | ARM clear: path a + path b; marker holds V_DRV off | D2, D3 fixture, D4 |
+| **EN stuck high, master healthy** (masked) | REQ read-back = 0; REQ_M low opens Q_M; TS-1 | **no escalation, no WDO** | Q_M open (≤ t0 + 53 ms at the load) | D1; the pre-close probe flags `F_STUCK_ON_UNKNOWN` at re-admission and Q_M stays open |
+| **EN_x and EN_M stuck high** (master unavailable) | TS-3 persists | escalate | path b only (V_DRV off → VDDH UVLO), held off by the marker | D2, D3, D4 |
+| Any fault with no valid evidence (AC absent) | TS-4 | escalate (fail closed) | as above | D2, D3; D4 when evidence returns |
+| Output FET shorted, or back-feed | TS-3 persists with V_DRV off | latched | none beyond the master; with Q_M also shorted, none at all | contract FM rows (F_BACKFEED, F_MASTER_SHORT); **not credited**: contract residual |
+| ARM latch stuck at 1 | ARM = 1 and V_DRV_PG = 1 at G2 after the WDO | latched | none: one latch feeds both paths | covered by the contract boot proof (F_ARM_STUCK), not by this path |
 
 There is one escalation per ID_FAULT episode; the marker is the latch.
-After it, the board stays in SM_LATCH and does not escalate again, so
-there is no reset loop.
+After it the board stays in SM_LATCH, does not escalate again, and kicks
+under WD-1…WD-4, so there is no reset loop.
 
 *Noted, not adopted:* a deliberate early WDI edge inside the closed window
 would trigger WDO sooner [verify SBVS366A]. It departs from the contract's
@@ -1151,38 +1176,51 @@ This stays **firmware-enforced** (BOARD_ID is a compatibility check, not a
 hardware interlock). The hardware contribution is the REQ gating, terminal
 sense and the WDO → ARM → V_DRV cut, all existing contract paths.
 
-**Live-fault acceptance test (R6-4, R7-3, R8-1, R8-2).** Run first as
-firmware HIL with a forced bad read, then at Gate 3 on hardware with
-Stefan's authorisation for that revision. The time origin is t0
-throughout. **An independent fixture monitors every terminal voltage and
-switch current continuously from t0 to ≥ 10 min after the escalation
-reboot**, through the WDO, the reset, the pre-ARM gate and SM_LATCH. It
-also records ARM_SET, ARM, V_DRV and V_DRV_PG on a scope.
+**Live-fault acceptance test (FW-H2; R6-4 … R9-2).** Run first as firmware
+HIL with a forced bad read, then at Gate 3 on hardware with Stefan's
+authorisation for that revision. The time origin is t0 throughout. **An
+independent fixture monitors every terminal voltage and switch current
+continuously from t0 to ≥ 10 min after the last reboot**, through any WDO,
+reset, the pre-ARM gate and the safe mode. It also records ARM_SET, ARM,
+V_DRV and V_DRV_PG on a scope.
 - **Start state:** W1 on (EN_W high), a store command active, and an RS
   self-test in progress.
 - **Inject:** an ID fault (a fixture strap opened or bridged, or a forced
   bad read in HIL).
-- **Record:** REQ_* and their read-back, the WDI edges, the marker commit
-  time, onboard TS per channel, the store consumer states (§3.2.1 table),
-  and the RS gate, block and injection states.
-- **Case 1 (healthy):** D1 met; store consumers safe within the BR-P9
-  deadline; the self-test aborted with the block verified restored; BT1
-  unaffected; no escalation; no re-grant until a fresh qualification and
-  admission.
-- **Case 2 (REQ stuck high, fixture), Case 3a (EN stuck, master healthy)
-  and Case 3b (EN_x and EN_M stuck): the fault stays asserted throughout.**
-  Pass needs D2 and D3 (fixture) and D4 (onboard), **and after D3 the
-  fixture sees no re-energisation of any terminal, no ARM_SET pulse and
+- **Record:** REQ_* and their read-back, the WDI edges, the intent and
+  marker write times and results, onboard TS per channel, the store
+  consumer states (§3.2.1 table), and the RS gate, block and injection
+  states.
+- **Case 1 (healthy):** D1 met (TS-1); the intent closed; no WDO; store
+  consumers safe within the BR-P9 deadline; the self-test aborted with
+  the block verified restored; BT1 unaffected; no re-grant until a fresh
+  qualification and admission.
+- **Case 1o (outside power on W1, fixture feed):** TS-2; no latch, no WDO;
+  contract handling.
+- **Case 2 (REQ stuck high) and Case 3b (EN_x and EN_M stuck), with the
+  fault held throughout:** D2, D3 (fixture) and D4 (onboard). After D3 the
+  fixture sees **no re-energisation of any terminal, no ARM_SET pulse and
   V_DRV staying off**, through the reboot and for ≥ 10 min. Exactly one
-  escalation WDO. Passing on ARM clear alone, or on onboard TS alone for
-  D3, fails the case.
-- **Case 4:** a crash (forced panic) between the marker commit and the
-  WDO. Pass: the MCU-only reset path (ARM read 1 → kicks withheld → one
-  WDO → SM_LATCH) with no re-energisation.
-- **Case 5:** a service clear with the fault still present. Pass: one
-  deliberate WDO and G4 re-latches. For case 3b the contract residual
-  above is expected: energised ≤ ≈ 2.1 s during the proof, measured and
-  reported against the residual, not passed silently.
+  escalation WDO, and SM_LATCH kicks qualified (WD-1). Passing on ARM clear
+  alone, or on onboard TS alone for D3, fails the case.
+- **Case 3a (EN_x stuck, master healthy):** **the no-WDO path is a pass**.
+  TS-1 by D1 with Q_M open; no escalation; at re-admission the pre-close
+  probe reports `F_STUCK_ON_UNKNOWN` and Q_M is never closed. A WDO here is
+  not required.
+- **Case 4 (no valid evidence: AC removed at t0, case-3b fixture):** TS-4
+  → escalate; D2 and D3 met on the fixture; after the reboot the board
+  stays latched with D4 "pending"; D4 is scored when AC is restored.
+- **Case 5:** a crash (forced panic) at t0 + ε, between the intent and the
+  SET, and after the SET but before the WDO. Pass: the boot reads not
+  verified CLEAR → SM_LATCH; WD-3 → one WDO → WD-2; no re-energisation
+  (the t0 + ε case is scored against the ESC-5 residual).
+- **Case 6 (storage):** the ESC-1/2/4 injections from the ESC table.
+  Pass: kicks stop by D2 in every case, and every boot that cannot verify
+  CLEAR latches.
+- **Case 7:** a service clear with the fault still present. Pass: one
+  deliberate WDO and G4 re-latches. For case 3b the contract residual is
+  expected: energised ≤ ≈ 2.1 s during the proof, measured and reported
+  against the residual, not passed silently.
 **Evidence due at implementation:**
 - `board_id_check.py`: a netlist-level calculation of every single-fault
   row at **both rail ends and both tolerance corners**. It scores **each
@@ -1211,7 +1249,9 @@ evidence that must close before the schematic freezes:
 | Datasheet checks: BQ25173 CE response, TPS61023 shutdown path and TPS61094 CHG_INH (#9); S31 V_IL/V_IH and pad leakage; SCPS194F RESET and POR | #9; electronics |
 | `board_id_check.py` and the PFB_OK budget fixture pass in CI | electronics |
 | **Boot timeline** (§4.5): pre-ARM gate (marker + TS) before any ARM_SET, then the proof, then ID and R_S, then the operational ARM_SET; SM_ID / SM_RS / SM_WAIT / SM_LATCH; contract §5.6 text reconciled, including the kick-rule amendment (§12 5e) | lead + firmware + R_S owner + contract owner |
-| **ESC marker and service clear** (§4.5): NVS record format, worst-case T_NVS, and the service-clear UI/HA action | firmware; lead + UX |
+| **FW-H1 ESC marker** (§4.5 ESC-1…ESC-6): record and integrity mechanism, T_RD, T_ESC_TO 0.10 s, the intent record, verified-CLEAR boot rule, and the storage fault-injection tests (live-fault case 6); the service-clear action | firmware; lead + UX (clear action) |
+| **FW-H2 Decision table** (§4.5 TS-1…TS-5): the same table at the gate and at runtime, outside power excepted, the masked-EN no-WDO path, TS-4 fail-closed, and live-fault cases 1–5, 7 | firmware |
+| **FW-H3 Safe-mode watchdog** (§4.5 WD-1…WD-4): phase qualification through WDT_RST, one WDO on unqualified boots, and the no-evidence and MCU-only-reset (ARM 0 and 1) tests | firmware; contract owner (§12 5e) |
 | **BT1 inhibit vs round 6b** (§3.2.1, settled): #9 round 7 removes B-I1, the reset inhibit and the top-off wait; the DISCH OR goes too unless #9 shows a line-budget need | #9 owner |
 | **EN read-back gap** (§4.5): recorded against the contract; terminal sense is the accepted observable (not a plan hold) | contract owner (record only) |
 
@@ -2050,8 +2090,9 @@ single fault. Until then the bound is 15.01 / 15.89 VA.
    - BOARD_ID runtime revocation and the WDI-withhold escalation (§4.5);
    - the boot timeline: the pre-ARM gate before any ARM_SET, no I²C/ID/R_S
      work before the proof commit, kicks independent of ID and R_S,
-     SM_ID/SM_RS/SM_WAIT/SM_LATCH, the ESC marker committed before kicks
-     stop, and the service clear (§4.5).
+     SM_ID/SM_RS/SM_WAIT/SM_LATCH, and holds FW-H1 (ESC marker, fail
+     closed), FW-H2 (decision table) and FW-H3 (safe-mode watchdog phase)
+     (§4.5, §4.6).
 2. **#8 owner:**
    - the D22 → D140 rename;
    - the BL_PERMIT companion pin;
@@ -2079,10 +2120,16 @@ single fault. Until then the bound is 15.01 / 15.89 VA.
 5d. **Recorded contract gap (contract owner):** there is no direct EN
     read-back. Terminal sense is the accepted in-service observable
     (§4.5). This is not an open decision for this plan.
-5e. **Contract owner / lead (rev 8), at the v0.9 apply:**
-    - the §5.6 kick-rule amendment for the no-arm safe modes;
+5e. **Contract owner / lead (rev 8, extended rev 9), at the v0.9 apply:**
+    - the §5.6 kick-rule exception for **SM_LATCH and SM_WAIT**:
+      WD-1…WD-4 (kicks only on a WDT_RST-qualified boot; one WDO
+      otherwise, with ARM 0 or 1; the stuck-latch fallback) replace "after
+      the proof" in those modes;
     - the pre-ARM gate (marker and TS before any ARM_SET, the proof's
-      included) and the ESC marker as contract text;
+      included), ESC-1…ESC-6 (the fail-closed marker) and TS-1…TS-5 (one
+      decision table, outside power excepted) as contract text;
+    - the ESC-5 exposure (reset before the intent is readable) recorded
+      with the double stuck-EN residual;
     - the two residuals in §4.5 (a master that cannot isolate a
       downstream-shorted load; a latent double stuck-EN energised during
       the proof);
