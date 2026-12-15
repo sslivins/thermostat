@@ -2196,6 +2196,9 @@ single fault. Until then the bound is 15.01 / 15.89 VA.
 | O16, O17, O19, O21, O22 | various | conservative footprints and keepouts; flagged [U] | maker data |
 | **FAB-TOL** mask and land tolerances (rev-schematic, 88d0620) | electronics + Stefan (fab choice) | land/mask/paste per maker drawing, or the project default where the maker gives none (`mask_note`); README "Fabrication-readiness hold" | confirmed with the chosen fab/assembler (mask registration, minimum mask web, paste rules) before fabrication readiness; not a library gate |
 | **SRC-RISK** zero/low-stock frozen parts | lead → block owners | `sourcing_risk` table (#10 7725207014) | before fabrication readiness |
+| **S31-PRELIM** S31-1U footprint and pin table from the v0.5 preliminary datasheet | electronics | `Espressif_ESP32-S31-WROOM-1U` record hold; README "Modules and connectors" | re-checked against the released datasheet before fabrication readiness |
+| **TC-CLR** TC2030 note 2 (0.51 mm pad-to-track clearance) | electronics | footprint record hold | phase-2 board rule (netclass / custom DRC rule) |
+| **LIB-2B-DEFER** TS820, ERJ-P08, Mill-Max 0951, SKRTLAE010, EVQ-P7C01P, Molex FFC, WAGO, HSH1840 not yet drawn | electronics (+ lead for the TS820 source and the 0951 rating) | README batch 2b deferral list | before the stable sheets that use them are frozen |
 
 ---
 

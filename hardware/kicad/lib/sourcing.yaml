@@ -1,8 +1,8 @@
 # Sourcing inputs for tools/lib_catalog.py (catalog.csv).
 # jlc_evidence: jlc_fetch.py (paginated keyword search) on builder.mi,
-# 2026-12-14 21:26 PT (2026-12-15T05:26:27Z); MPN list in
-# jlc-2026-12-15a.mpns.txt (14a + 14b lists + the 2a-3 parts and alternates).
-jlc_evidence: ../../bom/evidence/jlc-2026-12-15a.json
+# 2026-12-14 22:43 PT (2026-12-15T06:43:21Z); MPN list in
+# jlc-2026-12-15b.mpns.txt (the 15a list + the batch 2b parts).
+jlc_evidence: ../../bom/evidence/jlc-2026-12-15b.json
 
 # Exact maker names accepted in the snapshot's manufacturer field (case and
 # whitespace normalised; no prefixes).  A symbol whose Manufacturer has no
@@ -16,6 +16,9 @@ maker_aliases:
   Vishay: [Vishay Intertech]
   Murata: [Murata Electronics]
   Bourns: [BOURNS]
+  Espressif Systems: [Espressif Systems, ESPRESSIF]
+  Acconeer: [Acconeer]
+  Tag-Connect: [Tag-Connect]
 
 # Alternates admitted for a part (plan §7.1: approved, never silently
 # substituted).  Only these clear single_source.  Schema (lib_catalog

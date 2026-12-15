@@ -223,9 +223,22 @@ def fp_geometry(fp, fname, add):
             num, kind, shape = str(node[1]), str(node[2]), str(node[3])
             layers = [str(x) for x in (find(node, "layers") or [])[1:]]
             what = f"pad {num or '(unnumbered)'}"
+            if kind == "np_thru_hole":
+                # an alignment hole: unnumbered, round, pad = drill (no
+                # copper ring), both masks with an explicit margin
+                at, size, drill = find(node, "at"), find(node, "size"), find(node, "drill")
+                m = find(node, "solder_mask_margin")
+                dd = [_num(v) for v in drill[1:] if not isinstance(v, list)] if drill else []
+                if num or shape != "circle" or len(dd) != 1 or abs(_num(size[1]) - dd[0]) > 1e-6 \
+                        or abs(_num(size[2]) - dd[0]) > 1e-6 or sorted(layers) != ["*.Cu", "*.Mask"] or m is None:
+                    add("LANDPATTERN", f"{fname}: {what} np_thru_hole: only an unnumbered round hole with "
+                        "pad size = drill, layers *.Cu *.Mask and an explicit mask margin is representable")
+                    continue
+                feats += fpgen.npth_features(_num(at[1]), _num(at[2]), dd[0], _num(m[1]))
+                continue
             if kind != "smd":
-                add("LANDPATTERN", f"{fname}: {what} is {kind}; only smd pads are representable in a "
-                    "land_pattern record (no holes, no THT)")
+                add("LANDPATTERN", f"{fname}: {what} is {kind}; only smd pads and npth alignment holes are "
+                    "representable in a land_pattern record (no plated holes, no THT)")
                 continue
             if shape not in fpgen.SHAPES:
                 add("LANDPATTERN", f"{fname}: {what} shape {shape}: only {fpgen.SHAPES} are representable")
@@ -268,7 +281,10 @@ def fp_geometry(fp, fname, add):
                 pm = _num(p[1])
             rr = find(node, "roundrect_rratio")
             r = (_num(rr[1]) * min(w, h)) if (shape == "roundrect" and rr) else \
-                (None if shape == "oval" else 0.0)
+                (None if shape in fpgen.ROUND else 0.0)
+            if shape == "circle" and abs(w - h) > 1e-9:
+                add("LANDPATTERN", f"{fname}: {what} circle with unequal size {w} x {h}")
+                continue
             if num:
                 pads.append({"num": num, "x": x, "y": y, "cu": (w, h), "shape": shape, "r": r})
             feats += fpgen.pad_features(shape, x, y, w, h, r, layers, mm, pm)
@@ -335,7 +351,7 @@ def land_pattern(fname, fp, ent, require, add, docs=None, frozen=False):
     pads, feats, zones = fp_geometry(fp, fname, add)
     # numbered copper: number, centre, size, shape, radius
     left = list(pads)
-    for w in want:
+    for w in [p for p in want if not p.get("npth")]:
         hit = next((h for h in left if h["num"] == w["num"] and
                     _close((h["x"], h["y"]) + tuple(h["cu"]), (w["x"], w["y"]) + tuple(w["cu"]))), None)
         if hit is None:

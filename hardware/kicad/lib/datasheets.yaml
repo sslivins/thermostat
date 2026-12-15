@@ -53,3 +53,7 @@ docs:
   crcw: {url: "https://www.vishay.com/docs/20035/dcrcwe3.pdf", doc: "Vishay 20035 D/CRCW e3 (14-Apr-2026)", pages: 13, sha256: ef9bb1e10a526cc550b6629d0a8b0f5485a61fd56ec75d71b3dc337c42d6fb47}
   tnpw: {url: "https://datasheet.lcsc.com/datasheet/pdf/b19aead5bee956848397b2fed1f2b97a.pdf?productCode=C511360", doc: "Vishay 28758 TNPW e3 (23-Sep-2021)", pages: 14, sha256: 25040828c77b881a1691fb6d5a156497ea9dee37a71c6b967783a9fe57c079fe}
   grm188: {url: "https://search.murata.co.jp/Ceramy/image/img/A01X/G101/ENG/GRM1885C1H101GA01-01A.pdf", doc: "Murata GRM1885C1H101GA01 reference sheet (specs as of Jun.17,2026)", pages: 33, sha256: e20856d0ae858402468a7f200fd71038b7f27b70ebcd218c4a6f3d57e41132be}
+  # batch 2b (fetched 2026-12-14 PT on builder.mi)
+  s31wroom: {url: "https://documentation.espressif.com/esp32-s31-wroom-1_wroom-1u_datasheet_en.pdf", doc: "ESP32-S31-WROOM-1 & WROOM-1U Datasheet v0.5 (PRELIMINARY)", pages: 73, sha256: c4ac564837a878a2087863ebacf9e8e08e32109d67d3ffabd8dbe5892e5401e8}
+  a121: {url: "https://developer.acconeer.com/download/a121-datasheet/", doc: "Acconeer A121 Pulsed Coherent Radar Datasheet v1.8 (2025-02-03)", pages: 36, sha256: 63b0dd38091c5f1d5921872370d53b8ef231cb6c0045655af25b5bac1b55976c}
+  tc2030nl: {url: "https://www.tag-connect.com/wp-content/uploads/bsk-pdf-manager/2019/12/TC2030-IDC-NL-Datasheet-Rev-B.pdf", doc: "Tag-Connect TC2030-IDC-NL-FP Rev B (12/05/19)", pages: 3, sha256: 46073f8d1d7dcfcbe29f054f3173fba1af17975a44059baed49cd59775c0bceb}

@@ -10,15 +10,18 @@
 # pin order differs between makers) and are held to the same rule.
 schema: 1
 critical:
+  - A121-001-T&R
   - ADS7953SDBTR
   - AZ23C12
   - BAS21
   - BAT54C
   - CSD19538Q3A
   - DMG2305UX
+  - ESP32-S31-WROOM-1U-N16R16V
   - LMR38020FSDDAR
   - OPA4388IPWR
   - REF3125AIDBZR
+  - TC2030-IDC-NL
   - TCA6416APWR
   - TPS22918DBVR
   - TPS3430WDRCR
@@ -29,11 +32,8 @@ critical:
   - TPSI3050DWZR
 # Plan §5 critical parts not drawn yet; frozen mode fails while any remain.
 pending:
-  - {name: S31-WROOM-1U-N16R16V, why: "module symbol/footprint, batch 2b (drawn mechanical parts and modules)"}
-  - {name: A121, why: "Acconeer A121 radar (CR-3), batch 2b"}
-  - {name: FFC connectors, why: "Molex FFC connectors (contact side), batch 2b"}
-  - {name: J2/plate pads, why: "plate interface pads, batch 2b"}
-  - {name: WAGO 2601-3107, why: "terminal block, batch 2b"}
-  - {name: TC2030-NL, why: "programming pads, batch 2b"}
+  - {name: FFC connectors, why: "Molex FFC connectors (contact side); deferred from 2b: Molex drawings time out (LCSC copies are not maker-hosted)"}
+  - {name: J2/plate pads, why: "Mill-Max 0951 spring pins + plate target lands; deferred from 2b: 2 A (2018 certificate) vs 8 A (web) rating conflict for the 2.35 A R/C path, drawing URL to re-capture; plate lands are phase 2"}
+  - {name: WAGO 2601-3107, why: "terminal block; deferred from 2b: WAGO datasheet fetch returns HTML, retry"}
   - {name: TPS2553, why: "U90; deferred with #8 H-VA-FAULT stub A, rev 11 (planning comment 7722099800)"}
   - {name: stub-B power parts, why: "#9 store, round 9 in flux; at the freeze"}

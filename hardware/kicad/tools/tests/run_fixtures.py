@@ -1232,6 +1232,98 @@ def n55_2(lib):
     return {"plot": ["TI_DDA0008B"]}
 
 
+# ------------------------------------------- batch 2b: npth, paste none, circle, row/array grids
+TC = "TagConnect_TC2030-IDC-NL"
+A121 = "Acconeer_A121_fcCSP50"
+S31 = "Espressif_ESP32-S31-WROOM-1U"
+
+
+def _npth_block(t, n=0):
+    i = -1
+    for _ in range(n + 1):
+        i = t.index('\t(pad "" np_thru_hole', i + 1)
+    return i, t.index("\n\t)\n", i) + 4
+
+
+@fixture("P-L2", None, kind="prodlib", desc="baseline plot: S31-1U module, A121 ball array, TC2030 pads + NPTH drill file match their records")
+def pl2(lib):
+    return {"plot": [S31, A121, TC]}
+
+
+@fixture("N58", "LANDPATTERN", kind="prodlib", reason="np_thru_hole")
+def n58(lib):
+    """TC2030 alignment hole given a copper ring (pad 1.5 over drill 0.991)"""
+    p = _fp(lib, TC)
+    t = p.read_text()
+    i, j = _npth_block(t)
+    p.write_text(t[:i] + t[i:j].replace("(size 0.991 0.991)", "(size 1.5 1.5)") + t[j:])
+
+
+@fixture("N58-2", "LANDPATTERN", kind="prodlib", reason="thru_hole")
+def n58_2(lib):
+    """TC2030 alignment hole turned into a plated hole"""
+    p = _fp(lib, TC)
+    t = p.read_text()
+    i, j = _npth_block(t)
+    p.write_text(t[:i] + t[i:j].replace("np_thru_hole", "thru_hole") + t[j:])
+
+
+@fixture("N58-3", "LANDPATTERN", kind="prodlib", reason="NPTH hole")
+def n58_3(lib):
+    """record NPTH diameter 0.991 -> 1.1 for one hole; footprint unchanged"""
+    _rec(lib, TC, "npth", "0.991", "1.1")
+
+
+@fixture("N58-4", "LP_PLOT", kind="prodlib", reason="NPTH")
+def n58_4(lib):
+    """plotted: TC2030 NPTH drilled 1.2 (pad and drill) against the record's 0.991"""
+    p = _fp(lib, TC)
+    t = p.read_text()
+    i, j = _npth_block(t)
+    p.write_text(t[:i] + t[i:j].replace("(size 0.991 0.991)", "(size 1.2 1.2)")
+                 .replace("(drill 0.991)", "(drill 1.2)") + t[j:])
+    return {"plot": [TC]}
+
+
+@fixture("N58-5", "LANDPATTERN", kind="prodlib", reason="paste_note")
+def n58_5(lib):
+    """paste none with the paste_note removed"""
+    _rec(lib, TC, "paste_note", '"drawing note 3: no solder paste on the contact pads"', '""')
+
+
+@fixture("N58-6", "LANDPATTERN", kind="prodlib", reason="unequal")
+def n58_6(lib):
+    """A121 ball land drawn as a 0.3 x 0.35 'circle'"""
+    p = _fp(lib, A121)
+    t = p.read_text()
+    i, j = _pad_block(t, "A2")
+    p.write_text(t[:i] + t[i:j].replace("(size 0.3 0.3)", "(size 0.3 0.35)") + t[j:])
+
+
+@fixture("N58-7", "LANDPATTERN", kind="prodlib", reason="outside rows")
+def n58_7(lib):
+    """A121 record lists ball A11 on a 10-column array"""
+    _rec(lib, A121, "pins", "[A2,", "[A11,")
+
+
+@fixture("N58-8", "LANDPATTERN", kind="prodlib", reason="row grid needs pins")
+def n58_8(lib):
+    """S31 left pad row n 14 with 14 pin numbers -> n 13 (pins length mismatch)"""
+    _rec(lib, S31, "n", "14", "13")
+
+
+@fixture("N58-9", "LANDPATTERN", kind="prodlib")
+def n58_9(lib):
+    """A121 ball A2 moved 0.1 mm off its grid position in the footprint"""
+    p = _fp(lib, A121)
+    t = p.read_text()
+    i, j = _pad_block(t, "A2")
+    k = t.index("(at ", i)
+    e = t.index(")", k)
+    x, y = t[k + 4:e].split()[:2]
+    p.write_text(t[:k] + f"(at {float(x) + 0.1:g} {y})" + t[e + 1:])
+
+
 # ------------------------------------------- critical list / pin tables (F3)
 @fixture("N56", "PIN_TABLE", {"PADMAP"}, kind="lib", reason="more than once")
 def n56(lib):

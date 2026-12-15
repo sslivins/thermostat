@@ -15,7 +15,12 @@ lib_check compares the .kicad_mod against):
   F.Mask    one flash per pad opening and per declared aperture (fpgen
             emits a separate aperture as an unnumbered F.Mask pad)
   F.Paste   one flash per paste aperture / window (size and radius)
-  B.*, Edge.Cuts   nothing
+  B.Mask    only the back openings of declared npth alignment holes
+  NPTH, PTH pseudo-layers from kicad-cli's Excellon drill export
+            (plated and non-plated files apart): one hole per declared
+            npth at its diameter; PTH always empty (no plated holes are
+            representable)
+  B.Cu, B.Paste, Edge.Cuts   nothing
 
 Regions are never expected (no footprint artwork is declared as a
 filled shape), so any region is undeclared artwork.
@@ -45,7 +50,37 @@ TEMPLATE = pathlib.Path("/usr/share/kicad/template/EuroCard160mmX100mm/EuroCard1
 KEEP = ("version", "generator", "generator_version", "general", "paper", "layers", "setup", "net")
 ORIGIN = (100.0, 100.0)
 LAYERS = ["F.Cu", "B.Cu", "F.Mask", "B.Mask", "F.Paste", "B.Paste", "Edge.Cuts"]
+DRILLS = ["NPTH", "PTH"]  # pseudo-layers: KiCad's Excellon drill files
 TOL = 0.005
+
+
+def parse_excellon(text):
+    """KiCad Excellon (mm, decimal) -> the parse_gerber shape, holes as
+    flash kind "hole" (round drills; a routed slot counts as a draw)."""
+    out = {"flash": [], "region": [], "draw": 0, "clear": 0, "unknown": []}
+    tools, cur = {}, None
+    for raw in text.splitlines():
+        s = raw.strip()
+        m = re.fullmatch(r"T(\d+)C([\d.]+)", s)
+        if m:
+            tools[int(m.group(1))] = float(m.group(2))
+            continue
+        m = re.fullmatch(r"T(\d+)", s)
+        if m:
+            cur = int(m.group(1))
+            continue
+        if s.startswith(("G85", "G00", "G01", "M15", "M16")):
+            out["draw"] += 1  # slots / routed holes
+            continue
+        m = re.fullmatch(r"X(-?[\d.]+)Y(-?[\d.]+)", s)
+        if m:
+            if cur not in tools:
+                out["unknown"].append(f"hole with no tool: {s}")
+                continue
+            d = tools[cur]
+            x, y = float(m.group(1)), float(m.group(2))
+            out["flash"].append((round(x - ORIGIN[0], 4), round(-y - ORIGIN[1], 4), d, d, None, "hole"))
+    return out
 
 
 def board_text(fp_text):
@@ -138,7 +173,9 @@ def parse_gerber(text):
 def got_features(g, lay):
     out = []
     for x, y, w, h, r, kind in g["flash"]:
-        if kind == "oval" or kind == "circle":
+        if kind == "hole":
+            out.append((lay, x, y, w, h, "hole", None))
+        elif kind == "oval" or kind == "circle":
             out.append((lay, x, y, w, h, "oval", None))
         else:
             out.append((lay, x, y, w, h, "rrect", r))
@@ -154,7 +191,7 @@ def _same(a, b):
 
 
 def compare(name, exp, got, add):
-    for lay in LAYERS:
+    for lay in LAYERS + DRILLS:
         g = got.get(lay)
         if g is None:
             continue
@@ -215,6 +252,20 @@ def run(lib, out, only=None):
                 if not g:
                     add(f"{name}: {lay}: no Gerber produced")
             got = {k: v for k, v in got.items() if v is not None}
+            # holes: KiCad's Excellon output, plated and non-plated apart
+            dd = gd / "drill"
+            dd.mkdir(exist_ok=True)
+            r = subprocess.run(["kicad-cli", "pcb", "export", "drill", "--output", str(dd) + "/",
+                                "--format", "excellon", "--excellon-separate-th", "--excellon-units", "mm",
+                                "--excellon-zeros-format", "decimal", str(brd)],
+                               capture_output=True, text=True)
+            if r.returncode:
+                add(f"{name}: kicad-cli drill export rc {r.returncode}: {(r.stderr or r.stdout)[-300:]}")
+                continue
+            for lay in DRILLS:
+                files = list(dd.glob(f"*-{lay}.drl"))
+                got[lay] = parse_excellon(files[0].read_text()) if files else \
+                    {"flash": [], "region": [], "draw": 0, "clear": 0, "unknown": []}
             compare(name, exp, got, add)
             report[name] = {k: {"flash": v["flash"], "region": v["region"], "draw": v["draw"]}
                             for k, v in got.items()}

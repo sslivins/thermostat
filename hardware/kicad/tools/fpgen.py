@@ -38,13 +38,17 @@ land_pattern keys:
       hold                      no aperture; the footprint must carry a
                                 PASTE hold (owned; an open hold fails a
                                 frozen library)
+      none                      no aperture because the maker forbids
+                                paste on the land (test-probe contacts);
+                                needs a paste_note citing the instruction
       {size: [w, h], at: [dx, dy]}           one explicit aperture
       {windows: [{size: [w, h], at: [dx, dy]}, ...]}
                                 the maker's stencil windows (pad-relative);
                                 explicit apertures are unnumbered F.Paste
                                 pads with radius paste_r
   pads                    list of pad specs (below); a spec may override
-                          mask, paste and shape (roundrect | rect | oval)
+                          mask, paste and shape (roundrect | rect | oval |
+                          circle; circle needs w == h, e.g. a BGA ball land)
   keepouts                optional rule areas the maker requires (e.g. an
                           isolation barrier): [{name, layers: [..],
                           rules: {tracks, vias, pads, copperpour,
@@ -57,7 +61,16 @@ Pad spec:
         x = +span/2 (bottom to top), pin 1 top left (KiCad y down).
         ``pins`` maps positions to pad numbers (null = no pad); default 1..n.
   {grid: chip, span, size: [w, h], pins: [a, b]}  two pads on the x axis
+  {grid: row, n, start: [x, y], step: [dx, dy], size: [w, h], pins: [..]}
+        n pads from start in equal steps (a module edge row); pins required
+  {grid: array, rows: "ABC..", cols, pitch, size: [w, h], pins: [A2, ..]}
+        a ball array centred on the origin, row A at the top, column 1 at
+        the left (top view, KiCad y down); pins lists the balls present
   {num, at: [x, y], size: [w, h]}                 one explicit pad
+  {npth: d, at: [x, y], mask_margin: m}           one unnumbered non-plated
+        round hole (alignment/locating), pad size = drill (no copper), mask
+        opening d + 2m on F and B; its hole is checked against KiCad's
+        NPTH drill file by lp_plot (pseudo-layer NPTH)
 Coordinates in mm, KiCad orientation (y down), pad size [x, y].  Pads are
 emitted at rotation 0 with explicit solder_mask_margin and
 solder_paste_margin (never the board default).
@@ -79,7 +92,8 @@ import strictyaml  # noqa: E402
 
 R = lambda v: round(float(v) + 0.0, 4)  # noqa: E731
 COURTYARD = 0.25
-SHAPES = ("roundrect", "rect", "oval")
+SHAPES = ("roundrect", "rect", "oval", "circle")
+ROUND = ("oval", "circle")  # no corner radius; circle needs w == h
 KO_RULES = ("tracks", "vias", "pads", "copperpour", "footprints")
 KO_LAYERS = {"*.Cu", "F.Cu", "B.Cu", "In1.Cu", "In2.Cu"}
 
@@ -118,6 +132,27 @@ def _positions(p):
         a, b = p.get("pins") or [1, 2]
         out.append((str(a), R(-span / 2), 0.0, R(w), R(h)))
         out.append((str(b), R(span / 2), 0.0, R(w), R(h)))
+    elif g == "row":
+        n = int(p["n"])
+        x0, y0 = (float(v) for v in p["start"])
+        dx, dy = (float(v) for v in p["step"])
+        pins = p.get("pins")
+        if not isinstance(pins, list) or len(pins) != n:
+            raise SpecError(f"row grid needs pins: a list of {n} pad numbers")
+        for i in range(n):
+            out.append((str(pins[i]), R(x0 + i * dx), R(y0 + i * dy), R(w), R(h)))
+    elif g == "array":
+        rows, cols, pitch = str(p["rows"]), int(p["cols"]), float(p["pitch"])
+        balls = p.get("pins")
+        if not isinstance(balls, list) or not balls or len(set(map(str, balls))) != len(balls):
+            raise SpecError("array grid needs pins: a list of distinct ball names (row letter + column)")
+        for b in balls:
+            b = str(b)
+            r, c = b[:1], b[1:]
+            if r not in rows or not c.isdigit() or not 1 <= int(c) <= cols:
+                raise SpecError(f"array grid: ball {b} outside rows {rows} x columns 1..{cols}")
+            out.append((b, R((int(c) - (cols + 1) / 2) * pitch), R((rows.index(r) - (len(rows) - 1) / 2) * pitch),
+                        R(w), R(h)))
     elif g is None and "at" in p:
         x, y = (float(v) for v in p["at"])
         out.append((str(p["num"]), R(x), R(y), R(w), R(h)))
@@ -130,7 +165,7 @@ def inflate(shape, w, h, r, m):
     """KiCad's plotted shape of a pad (shape, w, h, corner r) with margin m
     -> (w', h', kind, r')."""
     w2, h2 = R(w + 2 * m), R(h + 2 * m)
-    if shape == "oval":
+    if shape in ROUND:
         return w2, h2, "oval", None
     if shape == "roundrect":
         return w2, h2, "rrect", R(max(0.0, r + m))
@@ -173,6 +208,9 @@ def expand(lp):
         raise SpecError("land_pattern needs a default mask {type: nsmd|smd|aperture, ...}")
     out = []
     for spec in lp["pads"]:
+        if isinstance(spec, dict) and "npth" in spec:
+            out.append(_npth(spec))
+            continue
         mask = spec.get("mask", dmask)
         paste = spec.get("paste", dpaste)
         shape = spec.get("shape", "roundrect" if corner > 0 else "rect")
@@ -195,24 +233,57 @@ def expand(lp):
             else:
                 raise SpecError(f"pad {num}: mask type {mt!r} not nsmd|smd|aperture")
             cw, ch = d["cu"]
-            d["r"] = None if shape == "oval" else (R(min(cr, min(cw, ch) / 2)) if shape == "roundrect" else 0.0)
+            if shape == "circle" and abs(cw - ch) > 1e-9:
+                raise SpecError(f"pad {num}: circle needs equal width and height, got {cw} x {ch}")
+            d["r"] = None if shape in ROUND else (R(min(cr, min(cw, ch) / 2)) if shape == "roundrect" else 0.0)
             if paste == "land":
                 if abs((w - cw) - (h - ch)) > 1e-6:
                     raise SpecError(f"pad {num}: paste 'land' needs a uniform copper-to-land offset")
                 d["paste_margin"] = R((w - cw) / 2)
-                if shape != "oval" and abs(paste_r - corner) > 1e-9:
+                if shape not in ROUND and abs(paste_r - corner) > 1e-9:
                     raise SpecError(f"pad {num}: paste 'land' prints radius corner_r; paste_r "
                                     f"{paste_r} differs, give explicit windows")
             elif paste == "hold":
                 d["paste_margin"], d["hold"] = None, True
+            elif paste == "none":
+                # the maker forbids paste on this land (e.g. a test-probe
+                # contact pad); the record must say where
+                if not str(lp.get("paste_note") or "").strip():
+                    raise SpecError(f"pad {num}: paste 'none' needs a paste_note citing the maker's "
+                                    "no-paste instruction")
+                d["paste_margin"] = None
             elif isinstance(paste, dict):
                 d["paste_margin"] = None
                 for dx, dy, pw, ph in _windows(paste):
                     d["extra"].append(("F.Paste", R(x + dx), R(y + dy), R(pw), R(ph), R(paste_r)))
             else:
-                raise SpecError(f"pad {num}: paste {paste!r} not land|hold|{{size}}|{{windows}}")
+                raise SpecError(f"pad {num}: paste {paste!r} not land|hold|none|{{size}}|{{windows}}")
             out.append(d)
     return out
+
+
+def _npth(spec):
+    """{npth: d, at: [x, y], mask_margin: m}: an unnumbered non-plated round
+    hole (an alignment or locating hole).  Pad size = drill (no copper);
+    mask opening d + 2m on both sides."""
+    try:
+        dia = float(spec["npth"])
+        x, y = (float(v) for v in spec["at"])
+        m = float(spec["mask_margin"])
+    except (KeyError, TypeError, ValueError) as e:
+        raise SpecError(f"npth spec needs npth (diameter), at [x, y] and mask_margin: {spec}") from e
+    if dia <= 0 or set(spec) - {"npth", "at", "mask_margin"}:
+        raise SpecError(f"npth spec: bad diameter or unknown keys {sorted(set(spec) - {'npth', 'at', 'mask_margin'})}")
+    return {"num": "", "x": R(x), "y": R(y), "shape": "circle", "cu": (R(dia), R(dia)), "r": None,
+            "mask_margin": R(m), "paste_margin": None, "extra": [], "hold": False, "npth": True}
+
+
+def npth_features(x, y, dia, m):
+    """what KiCad plots for an NPTH with pad size = drill: a mask opening on
+    each side and the hole (pseudo-layer NPTH, from the drill file)"""
+    o = R(dia + 2 * m)
+    return [("F.Mask", R(x), R(y), o, o, "oval", None), ("B.Mask", R(x), R(y), o, o, "oval", None),
+            ("NPTH", R(x), R(y), R(dia), R(dia), "hole", None)]
 
 
 def pad_features(shape, x, y, w, h, r, layers, mask_m, paste_m):
@@ -229,6 +300,9 @@ def features(lp):
     """all fab-layer features of the record (see module doc)"""
     out = []
     for d in expand(lp):
+        if d.get("npth"):
+            out += npth_features(d["x"], d["y"], d["cu"][0], d["mask_margin"])
+            continue
         lays = ["F.Cu"] + (["F.Mask"] if d["mask_margin"] is not None else []) + \
                (["F.Paste"] if d["paste_margin"] is not None else [])
         out += pad_features(d["shape"], d["x"], d["y"], *d["cu"], d["r"], lays,
@@ -332,6 +406,12 @@ def render(name, ent):
     s.append(f'\t(fp_circle\n\t\t(center {_f(dx)} {_f(p1["y"])})\n\t\t(end {_f(dx + 0.1)} {_f(p1["y"])})\n'
              f'\t\t(stroke\n\t\t\t(width 0.2)\n\t\t\t(type solid)\n\t\t)\n\t\t(fill yes)\n\t\t(layer "F.SilkS")\n\t)\n')
     for d in pads:
+        if d.get("npth"):
+            dia = d["cu"][0]
+            s.append(f'\t(pad "" np_thru_hole circle\n\t\t(at {_f(d["x"])} {_f(d["y"])})\n'
+                     f'\t\t(size {_f(dia)} {_f(dia)})\n\t\t(drill {_f(dia)})\n'
+                     f'\t\t(layers "*.Cu" "*.Mask")\n\t\t(solder_mask_margin {_f(d["mask_margin"])})\n\t)\n')
+            continue
         lays = ["F.Cu"] + (["F.Mask"] if d["mask_margin"] is not None else []) + \
                (["F.Paste"] if d["paste_margin"] is not None else [])
         s.append(_pad(d["num"], d["shape"], d["x"], d["y"], *d["cu"], d["r"], lays,

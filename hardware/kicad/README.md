@@ -147,6 +147,20 @@ separate in the record because TI draws them separately:
 - `keepouts: [{name, layers, rules, polygon}]`: rule areas the footprint
   carries (the TPSI3050 DWZ isolation-barrier keep-out on `*.Cu`: no tracks,
   vias, pads or pour), so the board DRC enforces them in phase 2.
+- `paste: none` (batch 2b): no stencil aperture because the maker forbids
+  paste on the land (the TC2030 test-probe pads); needs a `paste_note` citing
+  the instruction, otherwise the record is unreadable (`LANDPATTERN`).
+- shapes `roundrect | rect | oval | circle`; `circle` (a BGA ball land) needs
+  equal width and height in the record and in the footprint.
+- pad grids: `{grid: row, n, start, step, size, pins}` for a module edge row
+  (pins must list exactly n numbers) and `{grid: array, rows, cols, pitch,
+  size, pins}` for a ball array centred on the origin, row A at the top and
+  column 1 at the left (top view); pins lists the balls present and each must
+  lie inside rows x columns.
+- `{npth: d, at, mask_margin}`: an unnumbered non-plated round alignment hole,
+  pad size = drill (no copper ring), mask opening d + 2m on both sides. Plated
+  holes and THT pads are still not representable. lp_plot also exports KiCad's
+  Excellon drill files and checks each hole (pseudo-layers `NPTH`, `PTH`).
 
 `tools/fpgen.py` builds the `.kicad_mod`; CI regenerates and fails on any byte
 difference (`REGEN_DIFF`). `lib_check --require-land-pattern` then re-derives the
@@ -185,7 +199,8 @@ scans every native IC symbol for pin names that would be booleans or numbers in
 YAML 1.1 (`PIN_NAME`), independently of the generator.
 Footprint names are the maker's package code (`TI_DBV0005A`). Hand_Class:
 H1 leaded, pitch ≥ 0.95 mm (iron); H2 leaded, pitch ≤ 0.65 mm; H3 leadless or
-thermal pad (reflow or hot air only); H4 hand-only mechanical items.
+thermal pad (reflow or hot air only); H4 hand-only mechanical items; H0 bare
+copper with no part fitted (the TC2030 test-probe pads; DNP in the BOM).
 
 ### Sourcing catalog (`lib/catalog.csv`)
 
@@ -266,3 +281,20 @@ chosen fab and assembler that their solder-mask registration and minimum mask
 web, their paste-aperture rules and their fab tolerances suit these
 footprints, in particular the fine-pitch and exposed-pad TI packages (DSE, DNH,
 DDA, DRC, DSS, DBT). This is not a library gate and is not checked by CI.
+
+### Modules and connectors (batch 2b)
+
+Fixtures N58 to N58-9 and the P-L2 plot baseline cover the record forms below.
+
+| Part | Footprint | Source | Notes |
+|---|---|---|---|
+| ESP32-S31-WROOM-1U-N16R16V | `Espressif_ESP32-S31-WROOM-1U` | Espressif S31-WROOM-1/1U datasheet v0.5 (preliminary), Table 3-2 pins, Fig 11-2 recommended land | hold **S31-PRELIM** (re-check against the release datasheet); mask and paste are the project default (Espressif gives none); EP thermal vias are hold `VIA-EP` (phase 2). Pin 63 is ANT2 (disabled by default, note 3). Not listed at LCSC (`n/a` with na_reason). |
+| A121-001-T&R | `Acconeer_A121_fcCSP50` | Acconeer A121 datasheet v1.8 Fig 9.1 (top view; Fig 3.1 is a bottom view), cross-checked with Acconeer's Altium library | 0.30 mm NSMD ball lands, 0.5 mm pitch; single source |
+| TC2030-IDC-NL | `TagConnect_TC2030-IDC-NL` | Tag-Connect TC2030-IDC-NL footprint drawing rev B | 6 pads, 3 NPTH, no paste (note 3), contact-area keep-out; hold **TC-CLR** (note 2: 0.51 mm pad-to-track clearance becomes a phase-2 board rule); DNP |
+
+Deferred in this batch, with the reason: TS820-600B-TR (the ruled numbering
+source, ST's ECAD model, needs a login), ERJ-P08J103V (Panasonic's land-pattern
+document not retrievable), Mill-Max 0951 (drawing not retrievable and the
+current rating is inconsistent between maker documents), SKRTLAE010,
+EVQ-P7C01P, Molex FFC and WAGO (official drawings not retrieved), HSH1840
+(Eaton returns 403). The #8 H-VA-FAULT and #9 store parts stay out.
