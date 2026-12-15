@@ -116,3 +116,36 @@ footprints map without remaps:
 stock KiCad 10.0.9 with its SHA-256, or a vendor or hand-drawn source with its
 datasheet reference (`PROVENANCE`). Critical ICs carry a reviewed pin table
 (`PIN_TABLE`).
+
+### Footprints from maker land patterns (`fpgen`, `LANDPATTERN`)
+
+Every product footprint carries a `land_pattern` record in `lib/provenance.yaml`:
+the maker's drawing number and revision as printed, the document id (URL and
+SHA-256 in `lib/datasheets.yaml`), the page, and the pads transcribed in mm
+(KiCad orientation, y down, pin 1 top left). `tools/fpgen.py` turns the record
+plus the package `envelope` into the `.kicad_mod`; CI regenerates and fails on any
+byte difference (`REGEN_DIFF`). `lib_check --require-land-pattern` then compares
+every committed footprint pad-for-pad (number, centre, size, 0.005 mm) with its
+record (`LANDPATTERN`); a footprint with no record fails. A stock copy that differs
+from the maker pattern therefore fails as well.
+
+What no tool checks is the transcription itself: the **reviewer compares each
+record with the cited page** (the `lib-svg/` renders in the CI artifact help).
+Exposed-pad paste windowing, thermal vias and copper zones beyond the mask
+opening are layout items (phase 2), noted per footprint.
+
+Footprint names are the maker's package code (`TI_DBV0005A`). Hand_Class:
+H1 leaded, pitch ≥ 0.95 mm (iron); H2 leaded, pitch ≤ 0.65 mm; H3 leadless or
+thermal pad (reflow or hot air only); H4 hand-only mechanical items.
+
+### Sourcing catalog (`lib/catalog.csv`)
+
+`tools/lib_catalog.py` writes one row per library part from the JLC snapshot
+named in `lib/sourcing.yaml` (`hardware/bom/evidence/jlc-<date>.json`). CI
+checks that the symbol's LCSC code is a row **from the named maker**
+(`CATALOG_MAKER`; second-source rows under the same MPN never count), that
+`JLC_Class` equals the snapshot class (`CATALOG_CLASS`), and that the file is
+current (`CATALOG_DRIFT`). Authorised-distributor stock (Digi-Key, Mouser) was
+not retrievable on 2026-12-14 PT (HTTP 403 / captcha, no API key); the column
+says so rather than guessing. `single_source = yes` means no second maker's
+drop-in has been identified; a listed second source is a candidate only.

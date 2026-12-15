@@ -1380,6 +1380,29 @@ it in review 7719255669.
   - resolve every symbol, footprint and model link;
   - fail on any `${KICAD*_3DMODEL_DIR}` or absolute path.
 
+### 5.1 Milestone 2 implementation notes
+
+- **Land patterns are generated, not drawn by hand.** Every product
+  footprint has a `land_pattern` record (maker drawing and revision,
+  document, page, pads); `tools/fpgen.py` builds the footprint from it
+  and CI checks regeneration (`REGEN_DIFF`) and pad-for-pad agreement
+  (`LANDPATTERN`, CI fixtures C23–C25, gate fixtures N51–N51-6). The
+  transcription itself is a reviewer check against the cited page;
+  `lib-svg/` renders are in the CI artifact. This applies to stock
+  sources too: a stock copy is only kept if it equals the maker record.
+- **Sourcing.** `lib/catalog.csv` (`tools/lib_catalog.py`) records the
+  maker-matched LCSC row, JLC class and stock from the dated snapshot
+  `hardware/bom/evidence/jlc-2026-12-14a.json`, with `CATALOG_MAKER`,
+  `CATALOG_CLASS` and `CATALOG_DRIFT` in CI (C26, C27). Digi-Key and
+  Mouser stock could not be retrieved on 2026-12-14 PT (403 / captcha,
+  no API key): Q-M2-1.
+- **Batches** (#10 planning comment 7722099800): 2a-1 TI footprints and
+  small TI symbols; 2a-2 the remaining TI ICs (critical pin tables for
+  TCA6416A, ADS7953, TPS3430, TPSI3050); 2a-3 discretes and passives;
+  2b drawn mechanical parts and modules; 2c 3D bodies. Deferred: #8
+  stub A (H-VA-FAULT), #9 stub B (store) except HSH1840, stub C, TCO1,
+  option D/P4/EVE.
+
 ---
 
 ## 6. KiCad version and CI (F4, F9)
