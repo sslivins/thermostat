@@ -4,9 +4,11 @@ name: datasheets-live
 # 7749625624): every registered text hash is checked against what the maker
 # serves now.  A mismatch keeps the downloaded files as an artifact and
 # opens (or comments on) an issue; verified downloads refresh the Actions
-# cache the PR gate reads (kicad.yml datasheets job).  Schedules only run
-# on the default branch, so a push that changes this workflow or ds_text.py
-# runs it too.
+# cache the PR gate reads (kicad.yml datasheets job).  This is the only job
+# that downloads (lead ruling on the 738580e review: PR CI never does; a PR
+# cache miss says "run datasheets-live").  Schedules only run on the
+# default branch, so a push that changes this workflow, the tools or the
+# registered datasheets runs it too, and workflow_dispatch keeps it warm.
 on:
   schedule:
     - cron: "17 14 * * 1"   # Mondays 14:17 UTC
@@ -17,6 +19,7 @@ on:
       - .github/workflows/datasheets-live.yml
       - hardware/kicad/tools/ds_text.py
       - hardware/kicad/tools/ds_schema.py
+      - hardware/kicad/lib/datasheets.yaml
 
 permissions:
   contents: read
@@ -40,6 +43,16 @@ jobs:
         id: key
         shell: bash
         run: echo "key=$(python3 hardware/kicad/tools/ds_text.py cache-key hardware/kicad/lib/datasheets.yaml)" >> "$GITHUB_OUTPUT"
+      - name: restore earlier verified copies
+        # a doc unreachable today keeps its earlier verified copy (PR verify
+        # re-hashes every cached copy, so a stale file cannot pass)
+        uses: actions/cache/restore@v4
+        with:
+          path: ds-cache
+          key: ${{ steps.key.outputs.key }}-live-${{ github.run_id }}
+          restore-keys: |
+            ${{ steps.key.outputs.key }}-live-
+            ds-verified-
       - name: live re-download
         id: live
         continue-on-error: true

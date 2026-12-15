@@ -27,16 +27,15 @@ Pull-request CI and the live check are split (lead ruling #10 7749625624):
   ds_text.py hash FILE.pdf [--strip REGEX ...]   print the hashes (JSON)
   ds_text.py cache-key LIB/datasheets.yaml       the Actions cache key:
       ds-verified-<sha256 of the sorted id:accepted-text-hashes list>
-  ds_text.py verify LIB/datasheets.yaml --cache DIR [--fill] [--keep DIR]
-      PR CI.  Each bytes_vary doc is checked against DIR/<text hash>.pdf,
-      a copy that a previous run downloaded AND verified.  A cached copy is
-      re-hashed (text and pages); a mismatch FAILS.  A doc with no cached
-      copy is NOT verified: with --fill it is downloaded once; a matching
-      download is written to the cache and counted verified, a mismatching
-      one FAILS and is kept; an unreachable URL is a warning ("not
-      verified", never a pass).  Every doc is in exactly one bucket.
+  ds_text.py verify LIB/datasheets.yaml --cache DIR [--keep DIR]
+      PR CI; never touches the network (lead ruling on the 738580e
+      review).  Each bytes_vary doc is checked against DIR/<accepted text
+      hash>.pdf, a copy the live job downloaded AND verified.  A cached
+      copy is re-hashed (text and pages); a mismatch FAILS.  A doc with no
+      cached copy FAILS with "cache miss: run datasheets-live".
   ds_text.py live LIB/datasheets.yaml --cache DIR --keep DIR --report FILE
-      the scheduled job (.github/workflows/datasheets-live.yml): always
+      the only downloader (.github/workflows/datasheets-live.yml: weekly,
+      workflow_dispatch, and pushes to hw/** that touch the library):
       re-downloads every bytes_vary doc; matching copies fill the cache, a
       mismatch is kept, written to the report and exits 1 (the workflow
       opens or updates an issue); unreachable URLs are reported.
@@ -247,32 +246,19 @@ def cmd_verify(a):
     cache = pathlib.Path(a.cache)
     cache.mkdir(parents=True, exist_ok=True)
     ok, warns = [], []
-    with tempfile.TemporaryDirectory() as td:
-        for k, v in sorted(todo.items()):
-            c = next((cache / f"{h}.pdf" for h in accepted(v) if (cache / f"{h}.pdf").exists()), None)
-            if c is not None:
-                bad = mismatch(c, v)
-                if bad:
-                    keep(c, a.keep, f"{k}.cached.pdf")
-                    fails.append(f"{k} ({v['rev']}): cached copy {c.name} does not verify: " + "; ".join(bad))
-                else:
-                    ok.append(f"{k}: verified from the cache (a previously verified download)")
-                continue
-            if not a.fill:
-                warns.append(f"{k}: not verified, no cached copy (run with --fill or the scheduled live job)")
-                continue
-            pdf = pathlib.Path(td) / f"{k}.pdf"
-            why = fetch(v["url"], pdf)
-            if why:
-                warns.append(f"{k}: not verified, no cached copy and {v['url']} unreachable ({why})")
-                continue
-            bad = mismatch(pdf, v)
-            if bad:
-                keep(pdf, a.keep, f"{k}.pdf")
-                fails.append(f"{k} ({v['rev']}): fresh download does not verify: " + "; ".join(bad))
-            else:
-                shutil.copyfile(pdf, cache / f"{hashes(pdf, v.get('strip') or ())['text_sha256']}.pdf")
-                ok.append(f"{k}: verified from a fresh download, cached")
+    for k, v in sorted(todo.items()):
+        c = next((cache / f"{h}.pdf" for h in accepted(v) if (cache / f"{h}.pdf").exists()), None)
+        if c is None:
+            # 738580e review 2 (lead ruling): PR CI never downloads
+            fails.append(f"{k} ({v['rev']}): cache miss: run datasheets-live (the scheduled/dispatched "
+                         "workflow fills the cache from a verified download; PR CI never downloads)")
+            continue
+        bad = mismatch(c, v)
+        if bad:
+            keep(c, a.keep, f"{k}.cached.pdf")
+            fails.append(f"{k} ({v['rev']}): cached copy {c.name} does not verify: " + "; ".join(bad))
+        else:
+            ok.append(f"{k}: verified from the cache (a previously verified download)")
     assert len(ok) + len(warns) + len(fails) == len(todo), "every doc is in exactly one bucket"
     report(ok, warns, fails, len(todo), "verify")
     gh_output(complete="true" if len(ok) == len(todo) else "false")
@@ -337,7 +323,6 @@ def main(argv=None):
     v = sub.add_parser("verify")
     v.add_argument("yaml")
     v.add_argument("--cache", required=True, help="verified copies, named <text_sha256>.pdf")
-    v.add_argument("--fill", action="store_true", help="download a doc missing from the cache once")
     v.add_argument("--keep", help="copy every mismatching file here (CI uploads it)")
     lv = sub.add_parser("live")
     lv.add_argument("yaml")

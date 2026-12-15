@@ -89,6 +89,16 @@ class Env:
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
+    requests = 0  # every request the stand-in vendor server receives
+
+    def do_GET(self):
+        Quiet.requests += 1
+        super().do_GET()
+
+    def do_HEAD(self):
+        Quiet.requests += 1
+        super().do_HEAD()
+
     def log_message(self, *a):
         pass
 
@@ -109,21 +119,46 @@ B = pdf("Datasheet A revision 2")
 def quoted_true_is_a_schema_error(e):
     url = e.serve("a.pdf", A)
     y = e.yaml({"a": (url, e.text_hash(A), 1)}, bytes_vary='"true"')
-    rc, out = e.run("verify", y, "--cache", str(e.cache), "--fill")
+    rc, out = e.run("verify", y, "--cache", str(e.cache))
     assert rc == 1 and "bytes_vary must be a YAML boolean" in out, out
     rc, out = e.run("cache-key", y)
     assert rc == 1, out
 
 
 @case
-def fill_then_cache_hit_without_network(e):
+def live_fills_then_pr_verifies_without_network(e):
     url = e.serve("a.pdf", A)
     y = e.yaml({"a": (url, e.text_hash(A), 1)})
-    rc, out = e.run("verify", y, "--cache", str(e.cache), "--fill")
-    assert rc == 0 and "1 verified" in out and "fresh download, cached" in out, out
+    rc, out = e.run("live", y, "--cache", str(e.cache), "--keep", str(e.keep), "--report", str(e.root / "r"))
+    assert rc == 0 and "1 verified" in out and "live download verified, cached" in out, out
     (e.www / "a.pdf").unlink()  # maker URL gone: the cache alone verifies
+    n = Quiet.requests
     rc, out = e.run("verify", y, "--cache", str(e.cache))
     assert rc == 0 and "verified from the cache" in out and "1 verified" in out, out
+    assert Quiet.requests == n, "PR verify contacted the vendor"
+
+
+@case
+def cold_pr_cache_makes_no_vendor_request(e):
+    # 738580e review 2 (lead ruling): PR CI never downloads; a miss fails
+    y = e.yaml({"a": (e.serve("a.pdf", A), e.text_hash(A), 1)})
+    n = Quiet.requests
+    rc, out = e.run("verify", y, "--cache", str(e.cache), "--keep", str(e.keep))
+    assert rc == 1 and "cache miss: run datasheets-live" in out and "1 failed" in out, out
+    assert Quiet.requests == n, f"PR verify made {Quiet.requests - n} vendor request(s)"
+    assert not list(e.cache.glob("*.pdf"))
+
+
+@case
+def verify_has_no_fill_option(e):
+    y = e.yaml({"a": (e.serve("a.pdf", A), e.text_hash(A), 1)})
+    try:
+        with contextlib.redirect_stderr(io.StringIO()):
+            e.run("verify", y, "--cache", str(e.cache), "--fill")
+    except SystemExit as x:
+        assert x.code == 2, x.code
+    else:
+        raise AssertionError("verify accepted --fill")
 
 
 @case
@@ -132,31 +167,24 @@ def corrupted_cache_fails(e):
     y = e.yaml({"a": (e.serve("a.pdf", A), th, 1)})
     e.cache.mkdir()
     (e.cache / f"{th}.pdf").write_bytes(B)  # a copy that does not match its name
-    rc, out = e.run("verify", y, "--cache", str(e.cache), "--fill", "--keep", str(e.keep))
+    rc, out = e.run("verify", y, "--cache", str(e.cache), "--keep", str(e.keep))
     assert rc == 1 and "cached copy" in out and "1 failed" in out, out
     assert (e.keep / "a.cached.pdf").exists()
 
 
 @case
-def miss_without_fill_is_not_verified(e):
-    y = e.yaml({"a": (e.serve("a.pdf", A), e.text_hash(A), 1)})
-    rc, out = e.run("verify", y, "--cache", str(e.cache))
-    assert rc == 0 and "0 verified, 1 not verified" in out, out
-
-
-@case
-def miss_unreachable_is_not_verified(e):
+def live_unreachable_is_not_verified(e):
     y = e.yaml({"a": (f"{e.base}/missing.pdf", e.text_hash(A), 1)})
-    rc, out = e.run("verify", y, "--cache", str(e.cache), "--fill")
+    rc, out = e.run("live", y, "--cache", str(e.cache), "--keep", str(e.keep), "--report", str(e.root / "r"))
     assert rc == 0 and "0 verified, 1 not verified" in out and "HTTP 404" in out, out
     assert not list(e.cache.glob("*.pdf"))
 
 
 @case
-def fill_mismatch_fails_and_is_not_cached(e):
+def live_mismatch_is_not_cached(e):
     y = e.yaml({"a": (e.serve("a.pdf", B), e.text_hash(A), 1)})
-    rc, out = e.run("verify", y, "--cache", str(e.cache), "--fill", "--keep", str(e.keep))
-    assert rc == 1 and "fresh download does not verify" in out, out
+    rc, out = e.run("live", y, "--cache", str(e.cache), "--keep", str(e.keep), "--report", str(e.root / "r"))
+    assert rc == 1 and "is not an accepted hash" in out, out
     assert not list(e.cache.glob("*.pdf")) and (e.keep / "a.pdf").exists()
 
 
@@ -164,7 +192,7 @@ def fill_mismatch_fails_and_is_not_cached(e):
 def page_count_mismatch_fails(e):
     two = pdf("Datasheet A revision 1", 2)
     y = e.yaml({"a": (e.serve("a.pdf", two), e.text_hash(two), 1)})
-    rc, out = e.run("verify", y, "--cache", str(e.cache), "--fill")
+    rc, out = e.run("live", y, "--cache", str(e.cache), "--keep", str(e.keep), "--report", str(e.root / "r"))
     assert rc == 1 and "pages 2 != recorded 1" in out, out
 
 
@@ -215,11 +243,11 @@ def second_accepted_hash_verifies(e):
 @case
 def unlisted_third_hash_still_fails(e):
     y = e.yaml({"a": (e.serve("a.pdf", C), e.text_hash(A), 1, [(e.text_hash(B), WHY)])})
-    rc, out = e.run("verify", y, "--cache", str(e.cache), "--fill", "--keep", str(e.keep))
+    rc, out = e.run("live", y, "--cache", str(e.cache), "--keep", str(e.keep), "--report", str(e.root / "r"))
     assert rc == 1 and "is not an accepted hash" in out and "1 failed" in out, out
     assert not list(e.cache.glob("*.pdf"))
-    rc, out = e.run("live", y, "--cache", str(e.cache), "--keep", str(e.keep), "--report", str(e.root / "r"))
-    assert rc == 1 and "1 failed" in out, out
+    rc, out = e.run("verify", y, "--cache", str(e.cache), "--keep", str(e.keep))
+    assert rc == 1 and "cache miss: run datasheets-live" in out, out
 
 
 @case
