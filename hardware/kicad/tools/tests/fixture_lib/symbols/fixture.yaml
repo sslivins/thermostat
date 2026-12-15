@@ -1,0 +1,88 @@
+# Fixture-only symbols for the gate tests (tools/tests). Not product parts.
+- {name: R, template: r, ref: R, value: R, fields: {State: fixture}}
+- {name: C, template: c, ref: C, value: C, fields: {State: fixture}}
+- {name: PWR_FLAG, template: flag}
+- {name: GND, template: power, power_net: GND}
+- {name: VSYS, template: power, power_net: VSYS}
+- {name: V_BR, template: power, power_net: V_BR}
+- name: FX_REG
+  ref: U
+  description: fixture regulator (VIN power_in, VOUT power_out)
+  fields: {State: fixture}
+  pins:
+    - [1, VIN, power_in, L]
+    - [2, GND, power_in, L]
+    - [3, VOUT, power_out, R]
+- name: FX_LOAD
+  ref: U
+  description: fixture consumer (driver IC / ADC / buffer)
+  fields: {State: fixture}
+  pins:
+    - [1, VDD, power_in, L]
+    - [2, GND, power_in, L]
+    - [3, CTRL, input, L]
+    - [4, nFLT, input, L]
+    - [5, CH0, input, L]
+    - [6, CH1, input, L]
+    - [7, CH2, input, L]
+    - [8, MISO, output, R]
+    - [9, MISO_IN, input, R]
+- name: FX_OPA
+  ref: U
+  fields: {State: fixture}
+  pins:
+    - [1, VDD, power_in, L]
+    - [2, GND, power_in, L]
+    - [3, IN, input, L]
+    - [4, OUT, output, R]
+- name: FX_165
+  ref: U
+  fields: {State: fixture}
+  pins:
+    - [1, VDD, power_in, L]
+    - [2, GND, power_in, L]
+    - [3, SER, input, L]
+    - [4, QH, output, R]
+- name: FX_STUB_A
+  template: stub
+  ref: XA
+  value: "STUB - see #8"
+  fields: {State: stub}
+  pins:
+    - [1, V_BR, passive, R]
+    - [2, GND, passive, R]
+    - [3, CTRL, output, R]
+    - [4, nFLT, open_collector, R]
+    - [5, I_SNS, passive, R]
+    - [6, QH, output, R]
+    - [7, VSYS, passive, R]
+- name: FX_STUB_B
+  template: stub
+  ref: XB
+  value: "STUB - see #9"
+  fields: {State: stub}
+  pins:
+    - [1, V_BR, passive, R]
+    - [2, GND, passive, R]
+# variants used by negative fixtures
+- name: FX_STUB_B_PWR
+  template: stub
+  ref: XB
+  value: "STUB - bad (power_out)"
+  fields: {State: stub}
+  pins:
+    - [1, V_BR, power_out, R]
+    - [2, GND, passive, R]
+- name: FX_STUB_A_ANA
+  template: stub
+  ref: XA
+  value: "STUB - bad (analog output)"
+  fields: {State: stub}
+  pins:
+    - [1, V_BR, passive, R]
+    - [2, GND, passive, R]
+    - [3, CTRL, output, R]
+    - [4, nFLT, open_collector, R]
+    - [5, I_SNS, output, R]
+    - [6, QH, output, R]
+    - [7, VSYS, passive, R]

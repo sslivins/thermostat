@@ -1,0 +1,20 @@
+- name: FX_R
+  template: r
+  ref: R
+  value: 10k
+  footprint: thermostat:FX_R0402
+  fields:
+    Manufacturer: Fixture
+    MPN: FX-R-0402
+    Datasheet: https://example.invalid/fx
+    DS_Rev: "fixture"
+    LCSC: "n/a"
+    na_reason: fixture part
+    JLC_Class: basic
+    Height_mm: "0.4"
+    Side: top
+    Mount: SMT
+    Ratings: "50 V"
+    Alternates: none
+    Hand_Class: H1
+    State: verified

@@ -1,0 +1,381 @@
+"""Gate fixtures (plan §6.3): P0 must pass; each negative must fail with
+its reason code, and only with codes in its allowed set.
+
+    python3 tests/run_fixtures.py --out DIR
+
+Fixtures are P0 plus a declared mutation, generated fresh every run from
+tests/p0 (design.yaml, ports.yaml, waivers.yaml) and tests/libfix.
+Writes DIR/fixtures.json and DIR/fixtures.md; exit 1 on any fixture failure.
+"""
+from __future__ import annotations
+
+import argparse
+import copy
+import csv
+import json
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+import yaml
+
+TESTS = pathlib.Path(__file__).resolve().parent
+TOOLS = TESTS.parent
+sys.path.insert(0, str(TOOLS))
+import bom_build  # noqa: E402
+import erc_gate  # noqa: E402
+import gates  # noqa: E402
+import lib_check  # noqa: E402
+import schgen  # noqa: E402
+
+FIX = []
+
+
+def fixture(fid, expect, allowed=(), kind="sch", desc=""):
+    def deco(fn):
+        FIX.append({"id": fid, "expect": expect, "allowed": set(allowed) | ({expect} if expect else set()),
+                    "kind": kind, "fn": fn, "desc": desc or (fn.__doc__ or "").strip()})
+        return fn
+    return deco
+
+
+def part(d, sheet, ref):
+    for s in d["sheets"]:
+        if s["name"] == sheet:
+            for p in s["parts"]:
+                if p["ref"] == ref:
+                    return s, p
+    raise KeyError(ref)
+
+
+def sub_text(path, old, new, count=1):
+    t = path.read_text()
+    if t.count(old) < 1:
+        raise RuntimeError(f"fixture anchor not found in {path.name}: {old}")
+    path.write_text(t.replace(old, new, count))
+
+
+# ----------------------------------------------------------------- schematic
+@fixture("P0", None, desc="baseline: every net class, both declared V_BR sources, chain, flags")
+def p0(d, p, w):
+    return None
+
+
+@fixture("N1", "PORT_MISSING", {"PORT_UNLISTED", "ERC_ERROR", "ERC_UNWAIVED", "DRIVER_COUNT"})
+def n1(d, p, w):
+    """renamed hierarchical port (sub-sheet label CTRL -> CTRL_X)"""
+    return lambda out: sub_text(out / "ui_branch.kicad_sch", '(hierarchical_label "CTRL"',
+                                '(hierarchical_label "CTRL_X"')
+
+
+@fixture("N2", "ENDPOINT_MISMATCH", {"ENDPOINT_EXTRA"})
+def n2(d, p, w):
+    """stable endpoint moved to a different pin (U2 CTRL wired to pin 6)"""
+    _, u2 = part(d, "root", "U2")
+    u2["pins"][3], u2["pins"][6] = u2["pins"][6], u2["pins"][3]
+
+
+@fixture("N3", "ENDPOINT_EXTRA", {"PULL_MISMATCH"})
+def n3(d, p, w):
+    """extra endpoint on a boundary net (R9 CTRL->GND)"""
+    part(d, "root", "R1")[0]["parts"].append({"ref": "R9", "sym": "R", "value": "1M",
+                                             "pins": {1: "CTRL", 2: "GND"}})
+
+
+@fixture("N4", "DRIVER_COUNT", {"ENDPOINT_EXTRA", "ERC_ERROR"})
+def n4(d, p, w):
+    """two outputs on a push-pull net"""
+    part(d, "root", "R1")[0]["parts"].append({"ref": "U9", "sym": "FX_OPA", "value": "OPA",
+                                             "pins": {1: "VSYS", 2: "GND", 3: "ID", 4: "CTRL"}})
+
+
+@fixture("N5", "OD_PULL_MISSING", {"ENDPOINT_MISMATCH", "ERC_ERROR"})
+def n5(d, p, w):
+    """open-drain net with its pull removed"""
+    s, r1 = part(d, "root", "R1")
+    s["parts"].remove(r1)
+
+
+@fixture("N6", "OD_PUSH_PULL", {"ENDPOINT_EXTRA", "ERC_ERROR"})
+def n6(d, p, w):
+    """open-drain net with a push-pull output driver"""
+    part(d, "root", "R1")[0]["parts"].append({"ref": "U9", "sym": "FX_OPA", "value": "OPA",
+                                             "pins": {1: "VSYS", 2: "GND", 3: "ID", 4: "nFLT"}})
+
+
+@fixture("N7", "POWER_DECL")
+def n7(d, p, w):
+    """V_BR with one of its two expected_sources entries deleted"""
+    vbr = next(n for n in p["nets"] if n["name"] == "V_BR")
+    vbr["expected_sources"] = [s for s in vbr["expected_sources"] if s["id"] != "U94"]
+
+
+@fixture("N7b-1", "POWER_TRANSITION", {"POWER_OBSERVED"})
+def n7b1(d, p, w):
+    """source marked observed while its stub is still a placeholder"""
+    vbr = next(n for n in p["nets"] if n["name"] == "V_BR")
+    vbr["expected_sources"][0]["state"] = "observed"
+    vbr["expected_sources"][0]["endpoint"] = "XA1:1"
+
+
+@fixture("N7b-2", "POWER_TRANSITION")
+def n7b2(d, p, w):
+    """stub sheet Stub_Rev differs from the manifest"""
+    part(d, "ui_branch", "XA1")[1]["fields"]["Stub_Rev"] = "8r11"
+
+
+@fixture("N7b-3", "POWER_TRANSITION")
+def n7b3(d, p, w):
+    """manifest says the stub is drawn but the placeholder is still there"""
+    p["stubs"]["B"]["state"] = "drawn"
+
+
+@fixture("N8-1", "POWER_OBSERVED", {"ERC_ERROR"})
+def n81(d, p, w):
+    """power_out pin on a stub placeholder"""
+    part(d, "energy_store", "XB1")[1]["sym"] = "FX_STUB_B_PWR"
+
+
+@fixture("N8-2", "POWER_OBSERVED", {"ENDPOINT_EXTRA", "ERC_ERROR"})
+def n82(d, p, w):
+    """unlisted visible power_out on V_BR"""
+    part(d, "root", "R1")[0]["parts"].append({"ref": "U9", "sym": "FX_REG", "value": "REG",
+                                             "pins": {1: "VSYS", 2: "GND", 3: "V_BR"}})
+
+
+@fixture("N9-1", "FLAG_SET", {"ERC_ERROR"})
+def n91(d, p, w):
+    """PWR_FLAG removed from V_BR"""
+    part(d, "root", "R1")[0]["flags"] = ["GND"]
+
+
+@fixture("N9-2", "FLAG_SET", {"ERC_ERROR"})
+def n92(d, p, w):
+    """extra PWR_FLAG on VSYS"""
+    part(d, "root", "R1")[0]["flags"] = ["GND", "V_BR", "VSYS"]
+
+
+@fixture("N9-3", "FLAG_SET", {"PORT_MISSING", "ERC_ERROR", "ERC_UNWAIVED"})
+def n93(d, p, w):
+    """stub pin no-connected but not listed as such"""
+    part(d, "ui_branch", "XA1")[1]["pins"][5] = "NC"
+
+
+@fixture("N10", "CHAIN_ORDER", {"ENDPOINT_MISMATCH", "ENDPOINT_EXTRA"})
+def n10(d, p, w):
+    """reversed 165 chain"""
+    _, u4 = part(d, "root", "U4")
+    _, u5 = part(d, "root", "U5")
+    u4["pins"].update({3: "Q0", 4: "Q1"})
+    u5["pins"].update({3: "QH_A", 4: "Q0"})
+
+
+@fixture("N11", "ERC_UNWAIVED")
+def n11(d, p, w):
+    """new ERC warning (dangling no-connect) with no waiver"""
+    return add_dangling_nc
+
+
+def add_dangling_nc(out):
+    sub_text(out / "p0.kicad_sch", "\t(sheet_instances",
+             '\t(no_connect (at 300.99 280.67) (uuid "0b0b0b0b-0000-4000-8000-000000000011"))\n\t(sheet_instances')
+
+
+@fixture("P0w", None, desc="N11 plus a one-to-one waiver with rationale and ack: must pass")
+def p0w(d, p, w):
+    w["erc"] = [{"rule": "no_connect_dangling", "sheet": "/",
+                 "items": ["0b0b0b0b-0000-4000-8000-000000000011"],
+                 "rationale": "fixture: proves a matched waiver passes", "ack": "fixture"}]
+    return add_dangling_nc
+
+
+@fixture("N12", "WAIVER_STALE")
+def n12(d, p, w):
+    """stale waiver (matches no violation)"""
+    w["erc"] = [{"rule": "pin_not_connected", "sheet": "/", "items": ["00000000-0000-4000-8000-000000000000"],
+                 "rationale": "stale", "ack": "fixture"}]
+
+
+@fixture("N13-1", "NATIVE_EXCLUSION")
+def n131(d, p, w):
+    """native severity override (a rule set to ignore) in .kicad_pro"""
+    def post(out):
+        pro = json.loads((out / "p0.kicad_pro").read_text())
+        pro["erc"] = {"rule_severities": {"no_connect_dangling": "ignore"}}
+        (out / "p0.kicad_pro").write_text(json.dumps(pro, indent=2))
+    return post
+
+
+@fixture("N13-2", "NATIVE_EXCLUSION", {"ERC_UNWAIVED"})
+def n132(d, p, w):
+    """native ERC exclusion in .kicad_pro"""
+    def post(out):
+        add_dangling_nc(out)
+        pro = json.loads((out / "p0.kicad_pro").read_text())
+        pro["erc"] = {"erc_exclusions": [["no_connect_dangling|300990000|280670000|"
+                                          "0b0b0b0b-0000-4000-8000-000000000011|"
+                                          "00000000-0000-0000-0000-000000000000", ""]]}
+        (out / "p0.kicad_pro").write_text(json.dumps(pro, indent=2))
+    return post
+
+
+@fixture("N14", "CLI_FAIL", {"REPORT_CORRUPT"})
+def n14(d, p, w):
+    """kicad-cli exits non-zero (truncated root schematic)"""
+    def post(out):
+        t = (out / "p0.kicad_sch").read_text()
+        (out / "p0.kicad_sch").write_text(t[: len(t) // 2])
+    return post
+
+
+@fixture("N20b-1", "ANALOG_DRIVER", {"ERC_ERROR"})
+def n20b1(d, p, w):
+    """stub analog pin typed output"""
+    part(d, "ui_branch", "XA1")[1]["sym"] = "FX_STUB_A_ANA"
+
+
+@fixture("N20b-2", "ANALOG_DRIVER", {"ENDPOINT_EXTRA", "ERC_ERROR"})
+def n20b2(d, p, w):
+    """analog net with two output drivers"""
+    part(d, "root", "R1")[0]["parts"].append({"ref": "U9", "sym": "FX_OPA", "value": "OPA",
+                                             "pins": {1: "VSYS", 2: "GND", 3: "ID", 4: "AOUT"}})
+
+
+# ----------------------------------------------------------------- other gates
+@fixture("N15", "REPORT_CORRUPT", kind="erc_report")
+def n15(rep: pathlib.Path):
+    """ERC report truncated / not valid JSON"""
+    t = rep.read_text()
+    rep.write_text(t[: len(t) // 3])
+
+
+@fixture("N16", "BOM_DUP", kind="bom")
+def n16(a: pathlib.Path, b: pathlib.Path):
+    """duplicate refdes across the BOMs (main and stub)"""
+    with b.open("a", newline="") as fh:
+        csv.writer(fh).writerow(["R1", "main", "fitted", "provisional"])
+
+
+@fixture("L0", None, kind="lib", desc="library baseline: fields, pads, provenance and model path resolve")
+def l0(lib: pathlib.Path):
+    return None
+
+
+@fixture("N17", "PADMAP", kind="lib")
+def n17(lib: pathlib.Path):
+    """footprint pad/pin mismatch (pad 2 renumbered 3)"""
+    sub_text(lib / "thermostat.pretty" / "FX_R0402.kicad_mod", '(pad "2"', '(pad "3"')
+
+
+@fixture("N18-1", "MODEL_PATH", kind="lib")
+def n181(lib: pathlib.Path):
+    """3D path uses ${KICAD10_3DMODEL_DIR}"""
+    sub_text(lib / "thermostat.pretty" / "FX_R0402.kicad_mod", "${KIPRJMOD}/../lib/3d/",
+             "${KICAD10_3DMODEL_DIR}/Resistor_SMD.3dshapes/")
+
+
+@fixture("N18-2", "MODEL_PATH", kind="lib")
+def n182(lib: pathlib.Path):
+    """3D model file missing (path does not resolve)"""
+    (lib / "3d" / "FX_R0402.step").unlink()
+
+
+# ----------------------------------------------------------------- runner
+def run_sch(fx, tmp: pathlib.Path):
+    d = yaml.safe_load((TESTS / "p0" / "design.yaml").read_text())
+    p = yaml.safe_load((TESTS / "p0" / "ports.yaml").read_text())
+    w = yaml.safe_load((TESTS / "p0" / "waivers.yaml").read_text())
+    post = fx["fn"](d, p, w)
+    src = tmp / "src"
+    src.mkdir()
+    d["lib"] = str((tmp / "fixture_lib" / "thermostat.kicad_sym").resolve())
+    (src / "design.yaml").write_text(yaml.safe_dump(d, sort_keys=False))
+    (src / "ports.yaml").write_text(yaml.safe_dump(p, sort_keys=False))
+    (src / "waivers.yaml").write_text(yaml.safe_dump(w, sort_keys=False))
+    proj = tmp / "proj"
+    schgen.build(src / "design.yaml", proj)
+    if post:
+        post(proj)
+    f = gates.run(proj / "p0.kicad_sch", src / "ports.yaml", src / "waivers.yaml", tmp / "gates")
+    return f
+
+
+def run_erc_report(fx, tmp):
+    base = run_sch({"fn": p0}, tmp)
+    if base:
+        return [{"code": "BASELINE_FAIL", "msg": str(base)}]
+    rep = tmp / "gates" / "erc.json"
+    fx["fn"](rep)
+    return [{"code": c, "msg": m} for c, m in erc_gate.gate(rep, TESTS / "p0" / "waivers.yaml",
+                                                            tmp / "proj" / "p0.kicad_pro", 0)]
+
+
+def run_bom(fx, tmp):
+    a = tmp / "main.csv"
+    b = tmp / "stub.csv"
+    a.write_text("Reference,Value,State\nR1,10k,verified\nR2,10k,verified\n")
+    b.write_text(",".join(bom_build.COLS[:4]) + "\nXA_U90,stub,fitted,provisional\n")
+    fx["fn"](a, b)
+    f, _ = bom_build.build([f"{a}=main"], str(b), tmp / "bom")
+    return f
+
+
+def run_lib(fx, tmp):
+    root = tmp / "libfix"
+    shutil.copytree(TESTS / "libfix", root)
+    subprocess.run([sys.executable, str(TOOLS / "symgen.py"), str(root / "lib")], check=True,
+                   capture_output=True)
+    fx["fn"](root / "lib")
+    return lib_check.check(root / "lib", [root / "proj"], True)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--only", nargs="*")
+    a = ap.parse_args()
+    out = pathlib.Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    results = []
+    with tempfile.TemporaryDirectory(prefix="elec-sch-fx-") as td:
+        td = pathlib.Path(td)
+        flib = td / "fixture_lib"
+        shutil.copytree(TESTS / "fixture_lib", flib)
+        subprocess.run([sys.executable, str(TOOLS / "symgen.py"), str(flib)], check=True,
+                       capture_output=True)
+        for fx in FIX:
+            if a.only and fx["id"] not in a.only:
+                continue
+            tmp = td / re.sub(r"\W", "_", fx["id"])
+            tmp.mkdir()
+            if fx["kind"] in ("sch", "erc_report"):
+                shutil.copytree(flib, tmp / "fixture_lib")
+            try:
+                f = {"sch": run_sch, "erc_report": run_erc_report, "bom": run_bom,
+                     "lib": run_lib}[fx["kind"]](fx, tmp)
+            except Exception as e:  # a crash is a fixture failure, never a pass
+                f = [{"code": "HARNESS_ERROR", "msg": f"{type(e).__name__}: {e}"}]
+            codes = sorted({x["code"] for x in f})
+            if fx["expect"] is None:
+                ok = not f
+            else:
+                ok = fx["expect"] in codes and set(codes) <= fx["allowed"]
+            results.append({"id": fx["id"], "desc": fx["desc"], "expect": fx["expect"] or "pass",
+                            "codes": codes, "ok": ok, "findings": f})
+            print(f"{'PASS' if ok else 'FAIL'} {fx['id']:7} expect={fx['expect'] or 'pass':18} got={codes}")
+    (out / "fixtures.json").write_text(json.dumps(results, indent=1) + "\n")
+    lines = ["| Fixture | Description | Expected | Emitted codes | Result |", "|---|---|---|---|---|"]
+    for r in results:
+        lines.append(f"| {r['id']} | {r['desc']} | `{r['expect']}` | {', '.join(f'`{c}`' for c in r['codes']) or '—'} "
+                     f"| {'pass' if r['ok'] else '**FAIL**'} |")
+    (out / "fixtures.md").write_text("\n".join(lines) + "\n")
+    bad = [r["id"] for r in results if not r["ok"]]
+    print(f"fixtures: {len(results) - len(bad)}/{len(results)} ok" + (f"; FAILED {bad}" if bad else ""))
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__":
+    main()

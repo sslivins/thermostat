@@ -1,0 +1,234 @@
+"""Generate the project symbol library from reviewed YAML pin tables.
+
+    python3 symgen.py <lib_dir>
+
+Reads ``<lib_dir>/symbols/*.yaml`` and writes
+``<lib_dir>/thermostat.kicad_sym``.  Every symbol is drawn here (no
+stock-library copies), so the library has a single source: the YAML
+pin tables, which carry the datasheet provenance fields.
+
+YAML keys per symbol:
+  name, ref, template (ic | r | c | c_pol | l | d | d_tvs | power |
+  flag | stub | tp | sw | conn), value, description, fields{...},
+  pins: [[number, name, type, side], ...]   (ic, stub, conn)
+  power_net: <net>                          (power)
+  in_bom / on_board                         (default yes; stub: no)
+"""
+from __future__ import annotations
+
+import pathlib
+import sys
+
+import yaml
+
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+from kisexp import Q, dumps  # noqa: E402
+
+G = 2.54
+PIN_TYPES = {
+    "input", "output", "bidirectional", "tri_state", "passive", "free",
+    "unspecified", "power_in", "power_out", "open_collector",
+    "open_emitter", "no_connect",
+}
+REQUIRED_FIELDS = [
+    "Manufacturer", "MPN", "Datasheet", "DS_Rev", "LCSC", "JLC_Class",
+    "Height_mm", "Side", "Mount", "Ratings", "Alternates", "Hand_Class",
+    "State",
+]
+
+
+def font(size=1.27):
+    return ["effects", ["font", ["size", str(size), str(size)]]]
+
+
+def prop(name, value, x=0.0, y=0.0, hide=False, rot=0):
+    p = ["property", Q(name), Q(value), ["at", f"{x:g}", f"{y:g}", str(rot)],
+         ["show_name", "no"], ["do_not_autoplace", "no"]]
+    if hide:
+        p.append(["hide", "yes"])
+    p.append(font())
+    return p
+
+
+def pin(ptype, x, y, ang, length, name, number, hidden=False):
+    assert ptype in PIN_TYPES, ptype
+    p = ["pin", ptype, "line", ["at", f"{x:g}", f"{y:g}", str(ang)],
+         ["length", f"{length:g}"]]
+    if hidden:
+        p.append(["hide", "yes"])
+    p += [["name", Q(name), font()], ["number", Q(str(number)), font()]]
+    return p
+
+
+def stroke(w=0.254):
+    return ["stroke", ["width", f"{w:g}"], ["type", "default"]]
+
+
+def rect(x1, y1, x2, y2, fill="background"):
+    return ["rectangle", ["start", f"{x1:g}", f"{y1:g}"],
+            ["end", f"{x2:g}", f"{y2:g}"], stroke(), ["fill", ["type", fill]]]
+
+
+def poly(pts, fill="none", w=0.254):
+    return ["polyline", ["pts"] + [["xy", f"{x:g}", f"{y:g}"] for x, y in pts],
+            stroke(w), ["fill", ["type", fill]]]
+
+
+def ceil_to(v, step):
+    k = -(-v // step)
+    return k * step
+
+
+def two_pin_body(tpl):
+    """Vertical two-pin body; pins at (0, +/-3.81) like the stock R."""
+    if tpl == "r":
+        return [rect(-1.016, -2.54, 1.016, 2.54, "none")]
+    if tpl == "l":
+        return [rect(-1.016, -2.54, 1.016, 2.54, "outline")]
+    if tpl in ("c", "c_pol"):
+        g = [poly([(-2.032, 0.762), (2.032, 0.762)], w=0.508),
+             poly([(-2.032, -0.762), (2.032, -0.762)], w=0.508),
+             poly([(0, 2.54), (0, 0.762)]), poly([(0, -2.54), (0, -0.762)])]
+        if tpl == "c_pol":
+            g.append(poly([(-1.778, 2.032), (-0.762, 2.032)]))
+        return g
+    if tpl in ("d", "d_tvs"):
+        # anode (pin 2) at bottom, cathode (pin 1) at top
+        g = [poly([(-1.27, -1.27), (1.27, -1.27), (0, 1.27), (-1.27, -1.27)]),
+             poly([(-1.27, 1.27), (1.27, 1.27)])]
+        if tpl == "d_tvs":
+            g.append(poly([(-1.27, 1.27), (-1.778, 0.762)]))
+        return g
+    if tpl == "sw":
+        return [poly([(0, -2.54), (1.27, 1.27)]), poly([(0, 2.54), (0, 1.27)])]
+    raise ValueError(tpl)
+
+
+def build_symbol(d):
+    name = d["name"]
+    tpl = d.get("template", "ic")
+    flds = d.get("fields", {}) or {}
+    is_power = tpl in ("power", "flag")
+    in_bom = d.get("in_bom", not is_power and tpl != "stub")
+    on_board = d.get("on_board", not is_power and tpl != "stub")
+    sym = ["symbol", Q(name)]
+    if is_power:
+        sym.append(["power", "global"])
+        sym.append(["pin_numbers", ["hide", "yes"]])
+        sym.append(["pin_names", ["offset", "0"], ["hide", "yes"]])
+    elif tpl in ("r", "c", "c_pol", "l", "d", "d_tvs", "sw", "tp"):
+        sym.append(["pin_numbers", ["hide", "yes"]])
+        sym.append(["pin_names", ["offset", "0"], ["hide", "yes"]])
+    else:
+        sym.append(["pin_names", ["offset", "1.016"]])
+    sym += [["exclude_from_sim", "yes"], ["in_bom", "yes" if in_bom else "no"],
+            ["on_board", "yes" if on_board else "no"],
+            ["in_pos_files", "yes" if on_board else "no"],
+            ["duplicate_pin_numbers_are_jumpers", "no"]]
+
+    body = []
+    pins = []
+    if tpl in ("power", "flag"):
+        net = d.get("power_net", name)
+        is_gnd = "GND" in net or net.endswith("_N") or net == "VSS"
+        if tpl == "flag":
+            body.append(poly([(0, 0), (0, 1.27), (-1.016, 1.905), (0, 2.54),
+                              (1.016, 1.905), (0, 1.27)]))
+            pins.append(pin("power_out", 0, 0, 90, 0, "", 1))
+            ref, val, vy = "#FLG", "PWR_FLAG", 3.81
+        elif is_gnd:
+            body.append(poly([(0, 0), (0, -1.27), (1.27, -1.27), (0, -2.54),
+                              (-1.27, -1.27), (0, -1.27)]))
+            pins.append(pin("power_in", 0, 0, 270, 0, "", 1))
+            ref, val, vy = "#PWR", net, -3.81
+        else:
+            body.append(poly([(0, 0), (0, 1.27)]))
+            body.append(poly([(-1.27, 1.27), (1.27, 1.27)], w=0.3))
+            pins.append(pin("power_in", 0, 0, 90, 0, "", 1))
+            ref, val, vy = "#PWR", net, 2.54
+        props = [prop("Reference", ref, 0, vy - 2.54, hide=True),
+                 prop("Value", val, 0, vy)]
+        bbox = (-2.54, -5.08, 2.54, 5.08)
+    elif tpl in ("r", "c", "c_pol", "l", "d", "d_tvs", "sw"):
+        body = two_pin_body(tpl)
+        ptype = "passive"
+        pins = [pin(ptype, 0, 3.81, 270, 1.27, "K" if tpl.startswith("d") else "~", 1),
+                pin(ptype, 0, -3.81, 90, 1.27, "A" if tpl.startswith("d") else "~", 2)]
+        props = [prop("Reference", d.get("ref", "X"), 2.54, 0.635),
+                 prop("Value", d.get("value", name), 2.54, -1.27)]
+        bbox = (-2.54, -3.81, 2.54, 3.81)
+    elif tpl == "tp":
+        body = [["circle", ["center", "0", "1.27"], ["radius", "0.762"], stroke(),
+                 ["fill", ["type", "none"]]]]
+        pins = [pin("passive", 0, 0, 90, 0.508, "1", 1)]
+        props = [prop("Reference", d.get("ref", "TP"), 1.524, 2.54),
+                 prop("Value", d.get("value", name), 1.524, 0.508)]
+        bbox = (-2.54, 0, 2.54, 2.54)
+    else:  # ic, stub, conn: rectangular body, pins left/right
+        rows = d["pins"]
+        left = [r for r in rows if (r[3] if len(r) > 3 else "L") == "L"]
+        right = [r for r in rows if (r[3] if len(r) > 3 else "L") == "R"]
+        nl = max(len(left), len(right), 1)
+        lmax = max([len(str(r[1])) for r in left] + [1])
+        rmax = max([len(str(r[1])) for r in right] + [1])
+        w = max(10.16, ceil_to((lmax + rmax) * 1.27 * 0.75 + 5.08, 5.08))
+        h = (nl + 1) * G
+        y0 = ((nl - 1) * G) / 2.0
+        y0 = round(y0 / 1.27) * 1.27
+        plen = G
+        for k, r in enumerate(left):
+            ptype = r[2]
+            pins.append(pin(ptype, -w / 2 - plen, y0 - k * G, 0, plen,
+                            str(r[1]), r[0]))
+        for k, r in enumerate(right):
+            pins.append(pin(r[2], w / 2 + plen, y0 - k * G, 180, plen,
+                            str(r[1]), r[0]))
+        top = y0 + G
+        bot = y0 - nl * G
+        body.append(rect(-w / 2, top, w / 2, bot,
+                         "none" if tpl == "stub" else "background"))
+        if tpl == "stub":
+            body.append(rect(-w / 2 + 0.635, top - 0.635, w / 2 - 0.635,
+                             bot + 0.635, "none"))
+        props = [prop("Reference", d.get("ref", "U"), 0, top + 1.27),
+                 prop("Value", d.get("value", name), 0, bot - 1.27)]
+
+    props.append(prop("Footprint", d.get("footprint", ""), hide=True))
+    props.append(prop("Datasheet", flds.get("Datasheet", ""), hide=True))
+    props.append(prop("Description", d.get("description", ""), hide=True))
+    if not is_power:
+        for k in REQUIRED_FIELDS:
+            if k == "Datasheet":
+                continue
+            props.append(prop(k, str(flds.get(k, "")), hide=True))
+        for k, v in flds.items():
+            if k not in REQUIRED_FIELDS:
+                props.append(prop(k, str(v), hide=True))
+    sym += props
+    sym.append(["symbol", Q(f"{name}_0_1")] + body)
+    sym.append(["symbol", Q(f"{name}_1_1")] + pins)
+    sym.append(["embedded_fonts", "no"])
+    return sym
+
+
+def main(lib_dir):
+    lib_dir = pathlib.Path(lib_dir)
+    syms = []
+    for f in sorted((lib_dir / "symbols").glob("*.yaml")):
+        data = yaml.safe_load(f.read_text())
+        for d in data if isinstance(data, list) else [data]:
+            syms.append(build_symbol(d))
+    names = [s[1] for s in syms]
+    dup = {n for n in names if names.count(n) > 1}
+    if dup:
+        sys.exit(f"duplicate symbol names: {sorted(dup)}")
+    syms.sort(key=lambda s: s[1])
+    lib = ["kicad_symbol_lib", ["version", "20251024"],
+           ["generator", Q("thermostat_symgen")], ["generator_version", Q("10.0")]] + syms
+    out = lib_dir / "thermostat.kicad_sym"
+    out.write_text(dumps(lib) + "\n", newline="\n")
+    print(f"wrote {out} ({len(syms)} symbols)")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

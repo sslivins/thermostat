@@ -1,0 +1,31 @@
+# P0 baseline fixture: one net of each class, both declared V_BR
+# sources, an observed VSYS source, the 165 chain and the flag set.
+project: p0
+title: Gate fixture P0
+rev: fixture
+lib: ../fixture_lib/thermostat.kicad_sym
+power_nets: [GND, VSYS, V_BR]
+sheets:
+  - name: root
+    flags: [GND, V_BR]
+    parts:
+      - {ref: U1, sym: FX_REG, value: REG, pins: {1: V_BR, 2: GND, 3: VSYS}}
+      - {ref: C1, sym: C, value: 1u, pins: {1: VSYS, 2: GND}}
+      - {ref: U2, sym: FX_LOAD, value: LOAD,
+         pins: {1: VSYS, 2: GND, 3: CTRL, 4: nFLT, 5: I_SNS, 6: ID, 7: AOUT, 8: NC, 9: Q1}}
+      - {ref: R1, sym: R, value: 10k, pins: {1: VSYS, 2: nFLT}}
+      - {ref: R2, sym: R, value: 10k, pins: {1: VSYS, 2: ID}}
+      - {ref: R3, sym: R, value: 10k, pins: {1: ID, 2: GND}}
+      - {ref: U3, sym: FX_OPA, value: OPA, pins: {1: VSYS, 2: GND, 3: ID, 4: AOUT}}
+      - {ref: U4, sym: FX_165, value: TAIL, pins: {1: VSYS, 2: GND, 3: QH_A, 4: Q0}}
+      - {ref: U5, sym: FX_165, value: HEAD, pins: {1: VSYS, 2: GND, 3: Q0, 4: Q1}}
+  - name: ui_branch
+    file: ui_branch.kicad_sch
+    ports: {CTRL: output, nFLT: output, I_SNS: output, QH_A: output}
+    parts:
+      - {ref: XA1, sym: FX_STUB_A, fields: {Stub_Rev: "8r10"},
+         pins: {1: V_BR, 2: GND, 3: CTRL, 4: nFLT, 5: I_SNS, 6: QH_A, 7: VSYS}}
+  - name: energy_store
+    file: energy_store.kicad_sch
+    parts:
+      - {ref: XB1, sym: FX_STUB_B, fields: {Stub_Rev: "9r6"}, pins: {1: V_BR, 2: GND}}

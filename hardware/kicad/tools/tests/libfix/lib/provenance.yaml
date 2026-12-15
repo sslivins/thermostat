@@ -1,0 +1,5 @@
+schema: 1
+symbols:
+  FX_R: {source: fixture, licence: fixture, checked_by: fixture}
+footprints:
+  FX_R0402: {source: fixture, licence: fixture, checked_by: fixture}
