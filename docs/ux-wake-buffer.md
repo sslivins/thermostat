@@ -1,4 +1,4 @@
-# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.17)
+# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.18)
 
 > **v1.3 (CR-3, issue #8): radar replaces the PIR.** The PIR is removed
 > entirely. Screen wake now comes from the A121 radar's **WAKE** output:
@@ -1271,6 +1271,57 @@ Conditions:
   required.
 - d. No new UI. The 275 cap stays silent, and every change between these
   limits ramps over ≥ 1 s (§6.6).
+
+#### 6.7.1 H-VA-FAULT plan rev 11a: re-check and the rail-restart first light (v1.18)
+
+Source: `docs/cr3-va-fault-plan.md` rev 11a on hw/cr3-radar @ c2af17f
+(§0 UX rows, §2.4, §2.7, §2.11 first light, §3.5, §4 FW-PANEL-VERIFY /
+FW-OC-REPORT / FW-RADAR-S3, §6, §8 P-OC3, P-OC4, P-OC11, P-OC12, P-IR,
+RAD-VA9); #8 7724937460. Text only; calculated.
+
+**UX decision: APPROVED with conditions.**
+
+**My rev 11 conditions in 11a: all reflected.**
+- 1a: `retry_wait_s` only, with no text.
+- 1b: T_RF is 120 s, or 1.2 × the P-OC4 healthy max.
+- 2a: the 0.2 and 0.5 ms glitches are in P-OC3.
+- 2b: FW-PANEL-VERIFY, with "never light a frame that has not been
+  redrawn since the last EN_LOST", camera-checked.
+- 2c: off by rule in FW-RADAR-S3 and RAD-VA9.
+- 3a: answered.
+- 3c and 3d are carried from rev 11.
+
+**First light 3.21 s after a rail restart: accepted, as a boot.**
+- A rail restart means V_SYS restarted, so the MCU rebooted too. That is
+  the boot path, not a return to a session. The ux-direction boot row
+  already says the screen is dark through about 2 s of self-test, with no
+  splash, and the first lit frame is `Starting up`.
+- The ≤ 2.0 s bound stays for the held-up case (1.79 s), where a session
+  can be live.
+- Conditions:
+  1. Bound ≤ 3.3 s from AC return to first light after a rail restart,
+     photodiode-checked in P-IR.
+  2. The first lit frame is `Starting up` (or the live current state),
+     never a stale or garbage frame. FW-PANEL-VERIFY's
+     never-unredrawn-frame rule covers it.
+  3. Touches before first light are discarded.
+  4. At apply, ux-direction §3.6's "0.47–1.18 s" boot row becomes "up to
+     about 3.3 s after power returns, dark, no splash".
+
+**C wire: P_CAP applies, 257 cd/m² at rest awake. Accepted.** It meets
+the 250 floor, so no exemption is needed. Raising it would change the
+3.25 VA limit, and UX does not ask for that. Condition:
+- **No burst pumping.** 166 cd/m² "with max TX bursts" must never show as
+  brightness dips that follow the radio. Above V_RES the store covers the
+  bursts, and the backlight stays steady. Line-only (below V_RES) runs at
+  the degraded level, or firmware holds a steady level it can carry. A
+  photodiode check in P-OC10: no TX-correlated luminance dip > 5 % during
+  a session.
+
+**Store cap.** The lead says store round 9 retuned it to 265, and round
+10a settles it at ≥ 250 under the §6.6 pre-acceptance. With a C-wire peak
+of 257 and a store cap of 250–275, the brightest setting is about the same
+at every site. I'll check the final value when it's sent.
 
 ---
 
