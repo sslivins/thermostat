@@ -7,6 +7,8 @@ Rev 11 buys margin by design (lead ruling after the rev 10b parts-review return 
    T_bp 0.19-0.36 s. While the bypass is open, BP_OK = 0 holds the LMR38020 EN low (D150) and presets SHED (U155), so
    the bulk only charges: the limiter-phase current is bounded by charge (I_OL max x C_max V_crest), and the
    post-closure phase starts from a full bulk (no inrush through R_S). The rev 10b RUN_Q block is removed.
+ - Q152 turns U150 off ~10 ms after BP_OK rises, so no state can run the loads through the limiter after the closure
+   (a failed-open bypass goes fail-dark instead of drawing I_OL continuously).
  - U152: guaranteed minimum branch off-time after any trip (TPS389001, MR = OC_OK AND TRIP_N, RESET pulls U90 EN low).
  - State D: WIN ceiling step 100 mW (was 40), P_CAP set point 1.28 W (was 1.30), ceiling onset delay 2 ms, Q98 -> DMG1012T.
  - Store items (#9): shed-vs-BT1 cycling at 17.5 VAC; E2 (BT1 charging at reset) against 3.25 VA, radar off at boot.
@@ -463,8 +465,8 @@ def rev11_bom():
            "8,161)", "HTSSOP-16", 1.2636, 0.9539, "jlc", 17),
         _r("R11-2", "Q150", "SUD50P06-15-GE3", "Vishay", "IR bypass P-FET -60 V 15 mOhm (LCSC C141584 3,159)", "DPAK", 2.943,
            2.3593, "jlc", 3),
-        _r("R11-3", "Q151", "BSS123-7-F", "Diodes", "IR bypass gate driver 100 V (LCSC Diodes stock 0: thin [verify]; alt "
-           "2N7002)", "SOT-23", 0.0697, 0.0684, "jlc", 3),
+        _r("R11-3", "Q151,Q152", "BSS123-7-F", "Diodes", "Q151 IR bypass gate driver 100 V; Q152 turns U150 off once BP_OK = 1 "
+           "(LCSC Diodes stock 0: thin [verify]; alt 2N7002)", "SOT-23", 0.0697, 0.0684, "jlc", 6),
         _r("R11-4", "Z150", "BZX84C12-7-F", "Diodes", "Q150 V_GS clamp 12 V (LCSC 233)", "SOT-23", 0.2803, 0.2221, "jlc", 2),
         _r("R11-5", "Z151", "BZX84C5V1-7-F", "Diodes", "U151 V_DD rail 5.1 V from the bulk (LCSC 5,366)", "SOT-23", 0.1476, 0.1179,
            "jlc", 2),
@@ -476,8 +478,8 @@ def rev11_bom():
            "SOT-523", 0.0731, 0.0586, "jlc", 3),
         _r("R11-10", "MISC37", "C_PK 47 nF C0G 100 V 1206 [est], R_PK 261 k / 38.3 k 0.1 %, R_ILIM 33.2 k 1 %, UVLO/OVP "
            "dividers (4 x 1 %), C_IN 0.1 uF 100 V, dVdT open, Q150 G-S 100 k, Q151 47 k drain, 47 k + 1 uF V_DD rail, 2 x 100 k "
-           "RESET pull-ups, 10 k U90 EN series, 2 x 100 nF decap", "various", "rev 11 passives", "0402/0603/1206", 0.20, 0.12,
-           "est", 36)]
+           "RESET pull-ups, 10 k U90 EN series, 2 x 100 nF decap, Q152 gate 100 k + 100 nF (U150 off ~10 ms after BP_OK)", "various", "rev 11 passives", "0402/0603/1206", 0.21, 0.13,
+           "est", 40)]
     add = dict(add)
     add["SN74LVC1G08DBVR"] = add.get("SN74LVC1G08DBVR", 0) + 2     # U153 MR = OC_OK AND TRIP_N; U155 PRE_SHED = SUP_OK AND BP_OK
     add["SN74LVC1G17DBVR"] = add.get("SN74LVC1G17DBVR", 0) + 1     # U154 WIN buffer
