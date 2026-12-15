@@ -45,3 +45,12 @@ from the maker or an authorized distributor; the CSV column
 SN74LVC1G08 / 1G14 / 1G17 / 1G74, TPS3808G01 (TI stock 0 at LCSC: sourcing
 risk), SUD50P06-15, GRM3195C2A683JA01D and the 22 ohm 2512 resistor options
 (UNI-ROYAL 25121WF220JT4E chosen). Reference prices only.
+
+**H-VA-FAULT rev 11b (2026-12-14 PST).** `jlc-r11b.json` (MPN list
+`jlc-r11b.mpns.txt`, fetched 2026-12-15 06:47 UTC = 2026-12-14 22:47 PST),
+`jlc-r11b2.json` (06:57 UTC) and `jlc-r11b3.json` (06:58 UTC), from
+`tools/jlc_fetch.py` on builder.mi: MMBT5401, SI2309CDS (Q158 / Q162),
+BSS123 (Nexperia chosen), SN74LVC14A, SN74LVC1G11, TPS3808G01 (TI stock 0 at
+LCSC: sourcing risk), BZX84C12 (233, thin; alt MMBZ5242B), BZX84C4V7LT1G,
+BAT54, 74LVC2G14, SN74LVC74A (2,227), TPS389001 (91, thin). Reference prices
+only.

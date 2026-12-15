@@ -1,0 +1,198 @@
+{
+ "fetched_utc": "2026-12-15T06:57:11Z",
+ "parts": {
+  "BSS123,215": [
+   {
+    "lcsc": "C78962",
+    "library": "expand",
+    "manufacturer": "Nexperia",
+    "p10": 0.0389,
+    "p100": 0.0389,
+    "stock": 168249,
+    "url": "https://www.lcsc.com/product-detail/mosfets_nexperia-bss123-215_C78962.html"
+   }
+  ],
+  "BSS123-7-F": [
+   {
+    "lcsc": "C85107",
+    "library": "expand",
+    "manufacturer": "Diodes Incorporated",
+    "p10": 0.0697,
+    "p100": 0.0684,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/mosfets_diodes-incorporated-bss123-7-f_C85107.html"
+   },
+   {
+    "lcsc": "C41365200",
+    "library": "expand",
+    "manufacturer": "ElecSuper",
+    "p10": 0.0193,
+    "p100": 0.0193,
+    "stock": 47,
+    "url": null
+   }
+  ],
+  "BSS123LT1G": [
+   {
+    "lcsc": "C78755",
+    "library": "expand",
+    "manufacturer": "onsemi",
+    "p10": 0.0495,
+    "p100": 0.0379,
+    "stock": 115050,
+    "url": "https://www.lcsc.com/product-detail/mosfets_onsemi-bss123lt1g_C78755.html"
+   },
+   {
+    "lcsc": "C7419968",
+    "library": "expand",
+    "manufacturer": "TECH PUBLIC",
+    "p10": 0.0256,
+    "p100": 0.0256,
+    "stock": 6457,
+    "url": "https://www.lcsc.com/product-detail/mosfets_tech-public-bss123lt1g_C7419968.html"
+   },
+   {
+    "lcsc": "C41365202",
+    "library": "expand",
+    "manufacturer": "ElecSuper",
+    "p10": 0.0193,
+    "p100": 0.0193,
+    "stock": 3000,
+    "url": null
+   }
+  ],
+  "BZX84C4V7,215": [],
+  "BZX84C4V7-7-F": [
+   {
+    "lcsc": "C384560",
+    "library": "expand",
+    "manufacturer": "Diodes Incorporated",
+    "p10": 0.0429,
+    "p100": 0.0429,
+    "stock": 11,
+    "url": "https://www.lcsc.com/product-detail/zener-diodes_diodes-incorporated-bzx84c4v7-7-f_C384560.html"
+   }
+  ],
+  "BZX84C5V1-7-F": [
+   {
+    "lcsc": "C124209",
+    "library": "expand",
+    "manufacturer": "Diodes Incorporated",
+    "p10": 0.1476,
+    "p100": 0.1179,
+    "stock": 5341,
+    "url": "https://www.lcsc.com/product-detail/zener-diodes_diodes-incorporated-bzx84c5v1-7-f_C124209.html"
+   }
+  ],
+  "DMN10H170SVT-7": [
+   {
+    "lcsc": "C2934604",
+    "library": "expand",
+    "manufacturer": "Diodes Incorporated",
+    "p10": 0.2609,
+    "p100": 0.2056,
+    "stock": 1404,
+    "url": "https://www.lcsc.com/product-detail/mosfets_diodes-incorporated-dmn10h170svt-7_C2934604.html"
+   }
+  ],
+  "DMN10H220L-7": [
+   {
+    "lcsc": "C102615",
+    "library": "expand",
+    "manufacturer": "Diodes Incorporated",
+    "p10": 0.2948,
+    "p100": 0.2373,
+    "stock": 12757,
+    "url": "https://www.lcsc.com/product-detail/mosfets_diodes-incorporated-dmn10h220l-7_C102615.html"
+   }
+  ],
+  "SN74LVC1G08DBVR": [
+   {
+    "lcsc": "C7666",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.0486,
+    "p100": 0.0385,
+    "stock": 201566,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_texas-instruments-sn74lvc1g08dbvr_C7666.html"
+   },
+   {
+    "lcsc": "C5250997",
+    "library": "expand",
+    "manufacturer": "TWGMC",
+    "p10": 0.0659,
+    "p100": 0.0556,
+    "stock": 2853,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_twgmc-sn74lvc1g08dbvr_C5250997.html"
+   },
+   {
+    "lcsc": "C19829660",
+    "library": "expand",
+    "manufacturer": "TECH PUBLIC",
+    "p10": 0.0411,
+    "p100": 0.0323,
+    "stock": 5616,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_tech-public-sn74lvc1g08dbvr_C19829660.html"
+   }
+  ],
+  "SN74LVC1G14DBVR": [
+   {
+    "lcsc": "C7835",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.0561,
+    "p100": 0.0441,
+    "stock": 34972,
+    "url": "https://www.lcsc.com/product-detail/inverters_texas-instruments-sn74lvc1g14dbvr_C7835.html"
+   },
+   {
+    "lcsc": "C434069",
+    "library": "expand",
+    "manufacturer": "UMW(Youtai Semiconductor Co., Ltd.)",
+    "p10": 0.0452,
+    "p100": 0.0359,
+    "stock": 110432,
+    "url": "https://www.lcsc.com/product-detail/inverters_umw-youtai-semiconductor-co-ltd-sn74lvc1g14dbvr_C434069.html"
+   },
+   {
+    "lcsc": "C5250998",
+    "library": "expand",
+    "manufacturer": "TWGMC",
+    "p10": 0.0517,
+    "p100": 0.0418,
+    "stock": 1482,
+    "url": "https://www.lcsc.com/product-detail/inverters_twgmc-sn74lvc1g14dbvr_C5250998.html"
+   },
+   {
+    "lcsc": "C19829661",
+    "library": "expand",
+    "manufacturer": "TECH PUBLIC",
+    "p10": 0.0496,
+    "p100": 0.0395,
+    "stock": 2758,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_tech-public-sn74lvc1g14dbvr_C19829661.html"
+   },
+   {
+    "lcsc": "C3272808",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.0622,
+    "p100": 0.0508,
+    "stock": 0,
+    "url": null
+   }
+  ],
+  "SN74LVC2G08DCUR": [
+   {
+    "lcsc": "C91875",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.4088,
+    "p100": 0.3191,
+    "stock": 6179,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_texas-instruments-sn74lvc2g08dcur_C91875.html"
+   }
+  ]
+ },
+ "source": "jlcpcb parts library (LCSC prices, USD)"
+}

@@ -1,0 +1,81 @@
+{
+ "fetched_utc": "2026-12-15T06:57:50Z",
+ "parts": {
+  "BZX84-C4V7,215": [
+   {
+    "lcsc": "C143853",
+    "library": "expand",
+    "manufacturer": "Nexperia",
+    "p10": 0.2133,
+    "p100": 0.1732,
+    "stock": 4859,
+    "url": "https://www.lcsc.com/product-detail/zener-diodes_nexperia-bzx84-c4v7-215_C143853.html"
+   }
+  ],
+  "BZX84C4V3LT1G": [
+   {
+    "lcsc": "C152532",
+    "library": "expand",
+    "manufacturer": "onsemi",
+    "p10": 0.0398,
+    "p100": 0.0314,
+    "stock": 1307,
+    "url": "https://www.lcsc.com/product-detail/zener-diodes_onsemi-bzx84c4v3lt1g_C152532.html"
+   }
+  ],
+  "BZX84C4V7LT1G": [
+   {
+    "lcsc": "C82472",
+    "library": "expand",
+    "manufacturer": "onsemi",
+    "p10": 0.0341,
+    "p100": 0.0341,
+    "stock": 30127,
+    "url": "https://www.lcsc.com/product-detail/zener-diodes_onsemi-bzx84c4v7lt1g_C82472.html"
+   },
+   {
+    "lcsc": "C9900344289",
+    "library": "expand",
+    "manufacturer": "JLCPCB Assembly",
+    "p10": 0.0397,
+    "p100": 0.0204,
+    "stock": 0,
+    "url": null
+   }
+  ],
+  "MMBZ5229BLT1G": [
+   {
+    "lcsc": "C236154",
+    "library": "expand",
+    "manufacturer": "onsemi",
+    "p10": 0.0548,
+    "p100": 0.0439,
+    "stock": 373,
+    "url": "https://www.lcsc.com/product-detail/zener-diodes_onsemi-mmbz5229blt1g_C236154.html"
+   }
+  ],
+  "MMBZ5230BLT1G": [
+   {
+    "lcsc": "C150088",
+    "library": "expand",
+    "manufacturer": "onsemi",
+    "p10": 0.0467,
+    "p100": 0.0467,
+    "stock": 14016,
+    "url": "https://www.lcsc.com/product-detail/zener-diodes_onsemi-mmbz5230blt1g_C150088.html"
+   }
+  ],
+  "MMSZ4688T1G": [
+   {
+    "lcsc": "C242285",
+    "library": "expand",
+    "manufacturer": "onsemi",
+    "p10": 0.0481,
+    "p100": 0.0387,
+    "stock": 8551,
+    "url": "https://www.lcsc.com/product-detail/zener-diodes_onsemi-mmsz4688t1g_C242285.html"
+   }
+  ]
+ },
+ "source": "jlcpcb parts library (LCSC prices, USD)"
+}
