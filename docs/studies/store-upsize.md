@@ -1,5 +1,24 @@
 # Energy-store upsizing study (issue #9), round 10h
 
+> **Round 10h-C′ check (2026-12-16, Pacific): STOP.** `hardware/power/store_r10h_c.py` → `store_r10h_c.out.md` (builder.mi Docker `python:3.12-slim`, `elec-store-r10hc`, `--rm`; none remain). Calculation only. The committed design is still 10g (169 parts); C′-F below is a proposal, not implemented.
+>
+> - **C′ as proposed in E4 fails.** EN_SH was fed through an R_LN/R_EN divider, which ignored the TPS7A02 smart-enable pull-down (500 kΩ typical, ×2 pins). At the lowest line-present V_PRE − CELL− (2.18 V), EN_SH is 0.97 V (typical), below the 1.1 V V_EN(HI). So charging below the floor would never start. A divider also cannot span 2.18–7.72 V within EN ≤ 6 V.
+> - **Corrected C′-F: 180 parts** (cap about 177 ✗).
+>   - Changes: Q_AND (DMG1024UV-7 dual), U_HB (SN74AUP1G34 on VDD_B), R_X 390k, C_X 1 µF, Q_EN (DMG1013T, driven from VDDF_A), R_EN 680k, Q_LN + R_GLN + R_LN 110k (L10-4 crossing) + R_XG + Q_X (line sense), Q_STRA/B.
+>   - Removed: R_ser2a/b. Moved: R_CHG_A top to VDDF_A.
+>   - R_GS_x1 changes 10 M → 2.2 M, needed for the passive gate decay of an unpowered layer (ΔTj 57 K ≤ 60 K). This is latent in 10g as well.
+>   - Variant C′-FN (178 parts) drops Q_X/R_XG. It needs #8 to hold U_STO off while the store is disarmed.
+> - **Tripped draw at 40 °C: board 15.75 µA** (CELL− group 9.79 µA, GND group 5.96 µA; 6.00 µA of this are [E] bounds), against ≤ 13.85 µA ✗. With E-2x at 16 µA: 31.75 µA → **19.7 d** to 2.20 V at 357 F ✗ (26.3 d at 476 F, info only).
+> - **Install-by:** armed ship gives 12 d ✗. Dark ship (firmware stops the permits before line removal) gives 77 d ✓ but needs a #8 factory step.
+> - **Levers (lead):**
+>   - (i) E-2x ≤ 14.1 µA.
+>   - (ii) UV_A +9.7 mV (values only; Must η 0.80 ≈ +98 s, rough model).
+>   - (iii) Credit the powered datasheet maxima at VDD = 0 (board 10.45 µA).
+>   - (iv) Use 476 F.
+> - **Sourcing risk:** DMG1024UV-7 (JLC stock 7; alternates NTZD3154NT1G, DMN2004DMK-7, TECH PUBLIC clone [U]) and SN74AUP1G34DCKR (469).
+> - **Not re-run** pending the ruling: FMEA, single-fault criterion, envelopes, restart margin, PACK+ race and Must (10g values stand).
+>
+
 > **Round 10h implementation check (2026-12-15, Pacific): STOP. The accepted 10h-P shutdown does not shut anything down, and no layer-only shutdown reaches ≤ 11 µA at datasheet bounds.** `hardware/power/store_r10h_en.py` → `store_r10h_en.out.md` (builder.mi Docker `python:3.12-slim`, `elec-store-r10h-en`, `--rm`; none remain). Calculation only. Nothing implemented; the committed design is still 10g (169 parts).
 >
 > - **10h-P topology error.** The FET pairs are low-side, and F1/TCO1 tie PACK+ to CELL+ permanently. PACK+ − CELL−_x = V_cell in every state, so the BAT54C (V_PRE OR PACK+) EN hold never releases (EN ≥ 2.11 V tripped). As built, the tripped draw is 267.0 µA → 2.3 d. The "PACK+ collapses" premise below is withdrawn.
@@ -1321,7 +1340,7 @@ The C0G 470 nF value is the most likely availability problem; the fallback is 2 
 |---|---|---|
 | E-1 life | 0.212 V/doubling central, floor 2.0 y | H-STORE-LIFE, bench and field |
 | E-2 self-discharge | 70 µA (72 h value) as a bound | storage bench on samples |
-| E-2x tripped-state self-discharge (round 10h ruling) | cell share ≤ 10 µA from 2.35 V at EOL, worst temperature | hold the cell at 2.35 V for ≥ 14 d, cold and at 25 °C, measure float current; target ≤ 10 µA. Release-blocking for the 30-day rule |
+| E-2x tripped-state self-discharge (round 10h ruling) | cell share ≤ 16 µA from 2.35 V at EOL, worst temperature | hold the cell at 2.35 V for ≥ 14 d, cold and at 25 °C, measure float current; target ≤ 16 µA (round 10h-C′ ruling; ≤ 14.1 µA if lever (i) is chosen). Release-blocking for the 21-day rule |
 | X-WIN0 (round 10h) | window-IC input current at VDD = 0, 1 µA/pin bound [E] | bench ≤ 0.1 µA per pin at 3.8 V, 40 °C (TPS3700, TLV6700) |
 | X-SHDN (round 10h) | TPS7A02 I_SHDN hot 1 µA bound [E] | bench ≤ 0.1 µA at 3.8 V, 40 °C |
 | X-IDSS (round 10h) | small-FET IDSS 1 µA (20 V, 25 °C) used hot [E] | bench ≤ 0.1 µA at ≤ 3.8 V, 40 °C (DMG1012T/1013T/Q_AND), or a part with a published hot maximum |
