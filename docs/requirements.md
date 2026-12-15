@@ -179,12 +179,29 @@ the thermostat makes calls; the equipment keeps its own safety controls.
     is part of the hold; setup confirmation on the device or bench tests
     alone do not lift it.
 
+## Site facts
+
+- **Mercer Island:** v1 assumes a C wire is present; Stefan provides it (spare conductor or an adapter)
+  (Stefan, 2026-12-15).
+- **Sun Peaks:** the 5 zone thermostats are wired R, C, W1, Y1 to a **Caleffi ZSR106** (Z-one ZSR series,
+  6-zone pump switching relay) (Stefan, 2026-12-15, from the Caleffi product sheet):
+  - Supply 120 VAC 50/60 Hz; **built-in 20 VA, 24 VAC transformer** (6-zone model; 3- and 4-zone models
+    have 12 VA), shared by every thermostat on it and the ZSR's own zone relays.
+  - **Automatic resettable fuse on the 24 V circuit:** an overload or a wiring fault trips heat for every
+    zone at once, not just one.
+  - Thermostat terminals R, W, C (also labelled T, T, COM); 2-, 3- and 4-wire thermostats.
+  - Zone priority with a 1-hour time-out; expandable by a 3-wire link between controls.
+  - Rated to 43 °C ambient, 90 % RH non-condensing.
+  - At 0.8 × nameplate the design limit is **16 VA** for the 5 thermostats plus the ZSR's own load.
+    The ZSR's relay-coil and logic draw is not published, so the per-thermostat share is still open.
+
 ## Open
 
-- Furnace model and control board (W/Y/G input type and impedance); confirm the spare conductor at Mercer Island.
+- Furnace model and control board (W/Y/G input type and impedance).
 - Heat pump / condenser contactor coil rating.
-- Sun Peaks zone-controller model and input ratings; existing freeze
-  protection and alerting there.
+- Sun Peaks: the ZSR106's own 24 V draw (relay coils with 5 zones calling, plus its logic), which sets
+  the per-thermostat VA share; a photo of the ZSR106 thermostat terminals to confirm the Nests use C;
+  existing freeze protection and alerting there.
 - Screen size (square); always-on information vs wake on approach.
 - Bench testing by Stefan; instrument list to be agreed before Gate 5.
 - Repo is public; permanent product name to be chosen later.
