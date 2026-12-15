@@ -68,3 +68,14 @@ docs:
   # https://www.mill-max.com/products/discrete-spring-loaded-pins/spring-loaded-pin-with-standard-tail/0914/0914-2-15-20-77-14-11-0
   # (an Illustrator SVG; one sheet)
   millmax0914: {url: "https://www.mill-max.com/sites/default/files/external/products/fullsize/2020-02/0914-x.svg", doc: "Mill-Max 0914-X-15-20-77-14-11-0 Long stroke product drawing (0914-x.svg 2020-02)", pages: 1, sha256: 6e52668a7795f3328ec92db007fadc71efd16a94d5fef19cc85b1c4ce44acbf2}
+  # batch 2b/C parts (fetched 2026-12-15 PT on builder.mi; each URL re-fetched
+  # 2026-12-15 evening PT and its SHA-256 matched; LCSC-hosted maker
+  # datasheets where noted, revision read from the PDF footer)
+  stm32l431: {url: "https://www.st.com/resource/en/datasheet/stm32l431cb.pdf", doc: "ST DS11453 Rev 3 STM32L431xx", pages: 208, sha256: 71963de3cb899f8fc731e05a46c8bcb62c8ce893fe99f3877b0027ae9dfc5c6f}
+  ecx2236: {url: "https://ecsxtal.com/store/pdf/ECX-2236.pdf", doc: "ECS ECX-2236 SMD crystal (Rev.2021)", pages: 2, sha256: dfda265f7b2eeae33bc02c70b053910b322bacb512e473f71cb9388e2a5e71b4}
+  mfmsmf: {url: "https://www.bourns.com/docs/Product-Datasheets/mf-msmf.pdf", doc: "Bourns MF-MSMF Series PTC Resettable Fuses (PDF modified 2026-09-10; printed revision code not in the text layer)", pages: 16, sha256: 50d80228581842471d563e28ba0f1b67ab095ee95dfac4079f4a49f7f7bbf3c8}
+  evqp7: {url: "https://datasheet.lcsc.com/datasheet/pdf/50f2e5c5d2b1740c391cf2c92c7be0fe.pdf?productCode=C388883", doc: "Panasonic Light Touch Switches EVQP7/P3/9P7 ANCTB21E 201703-Fd", pages: 4, sha256: c8f63cffc050639c6949ee1129e89e5c052561ac2a5a87ca94699fd1964e9189}
+  dmp10h400se: {url: "https://www.diodes.com/assets/Datasheets/DMP10H400SE.pdf", doc: "Diodes DS37841 Rev 3-2 (November 2015)", pages: 7, sha256: acd7aa2691f79892e35b095519740bbc1eaa5a455ca3fb66b4632eba54bdf495}
+  sqd40p10: {url: "https://datasheet.lcsc.com/datasheet/pdf/4b016b1dcba2496590303ffc215c1427.pdf?productCode=C141570", doc: "Vishay 67022 S11-1559-Rev. B (22-Aug-11) SQD40P10-40L; p7 ordering 66957 (01-Jul-16); p8 DPAK outline 64424 (02-Sep-13); p9 AN826 72594 (21-Jan-08)", pages: 10, sha256: 5710434b19e832cdbefbce2eb254733009c141e031f1e520da24b61fd57c50e2}
+  bss123_on: {url: "https://www.onsemi.com/download/data-sheet/pdf/bss123-d.pdf", doc: "onsemi BSS123/D Rev. 12 (October 2025); p7 case 318 issue AV (98ASB42226B)", pages: 9, sha256: 0549fb932ad301342667cf17ebda635a30cd9fbfb75b7b909627b3c1a6fa8a6c}
+  mmbz5221_on: {url: "https://www.onsemi.com/download/data-sheet/pdf/mmbz5221blt1-d.pdf", doc: "onsemi MMBZ5221BLT1/D Rev. 17 (November 2026); p7 case 318 issue AV (98ASB42226B)", pages: 9, sha256: 3be83b52548d343e5c2fc9093667993196ed4c34ece221bb351e2f865a89243f}

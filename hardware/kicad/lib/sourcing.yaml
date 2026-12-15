@@ -1,10 +1,10 @@
 # Sourcing inputs for tools/lib_catalog.py (catalog.csv).
 # jlc_evidence: jlc_fetch.py (paginated keyword search) on builder.mi,
-# 2026-12-15 08:10 PT (2026-12-15T16:10:27Z); MPN list in
-# jlc-2026-12-15d.mpns.txt: the 15c list (hardened fetcher, be1286c F1) plus
-# the J2 contact 0914-2-15-20-77-14-11-0 and the batch 2b / #8 / #9 MPNs
-# drawn next (0 errors; not-listed MPNs are clean zero-hit envelopes).
-jlc_evidence: ../../bom/evidence/jlc-2026-12-15d.json
+# 2026-12-15 10:18 PT (2026-12-15T18:18:49Z); MPN list in
+# jlc-2026-12-15e.mpns.txt: the 15d list (J2 contact, batch 2b / #8 / #9
+# MPNs) plus the distributor spellings EVQP7C01P and SQD40P10-40L_GE3 of the
+# batch 2b/C parts (0 errors; not-listed MPNs are clean zero-hit envelopes).
+jlc_evidence: ../../bom/evidence/jlc-2026-12-15e.json
 
 # Exact maker names accepted in the snapshot's manufacturer field (case and
 # whitespace normalised; no prefixes).  A symbol whose Manufacturer has no
@@ -24,6 +24,7 @@ maker_aliases:
   Panasonic: [PANASONIC]
   STMicroelectronics: [STMicroelectronics]
   Mill-Max: [Mill-Max Mfg. Corp.]
+  ECS Inc.: [ECS]
 
 # Distributor spellings of a drawn MPN (lib_catalog: same characters apart
 # from hyphens; the rows of every spelling count, a failed query of any fails).
@@ -87,7 +88,23 @@ candidates:
     onsemi_SMB_403A meets the Littelfuse SMBJ p5 pad table.  Not admitted
     (the BOM names Bourns; a maker change goes to the block owner).
   SMBJ48CA: >-
-    Bourns SMBJ48CA (C3720312, stock 0); same footprint.  Not admitted.
+    Pinned maker Littelfuse (C151264, stock 3503 in jlc-2026-12-15e; no JLC
+    SMBJ48CA row of any maker is basic or preferred).  Bourns SMBJ48CA
+    (C3720312, stock 0); same footprint.  Not admitted.
+  BSS123: >-
+    Pinned maker onsemi (C513249, stock 45569; no JLC BSS123 row of any maker
+    is basic or preferred).  Other makers, each with its own datasheet
+    (LCSC copy, SHA-256), pinout NOT checked against the onsemi pin table:
+    Changjing C79015 (stock 89467; 2be0604f9de84403b4fc219b25268779.pdf,
+    3fedce2e98afaabac4da750a3afac7924ca8d442f3737544a6490097a8ac7c55);
+    AnBon C397175 (stock 499; c86e0420aa8f1c9b47b142975c7fba26.pdf,
+    8f282d4867a9b4e738c071f817d313afd8e14a19d92ea55aa5c0d9137d7fe3f9);
+    MDD C427379 (stock 173949; 22ede24fe75f8cde039a1776ade326c1.pdf,
+    6c226a8d26fc87bf8f9bc6e0f23bafc78721184a0068f625058e15a50dbb9cda);
+    BORN C431506 (stock 4096; 7ce83b1bb684a69c23ce4bf3d4a93a94.pdf,
+    5514df29b1542c5a6250725303326a7f4e39769bd903a30a435c14b216822966).
+    URLs https://datasheet.lcsc.com/datasheet/pdf/<file>?productCode=<LCSC>,
+    fetched 2026-12-15 PT.  Not admitted; other makers not evaluated.
   SMAJ48CA: >-
     Bourns SMAJ48CA (C7437260, stock 0); land pattern not checked.  Not admitted.
   ADS7953SDBTR: >-

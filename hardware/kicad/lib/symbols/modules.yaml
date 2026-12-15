@@ -7,10 +7,11 @@
 # exact-MPN query ran and returned no row (lib_catalog CATALOG_QUERY).
 # Hand_Class: H3 leadless / bottom-terminated (hot plate or hot air with
 # stencil), H0 no component (bare pads).
-# Deferred from 2b (implementing comment on #10): the J2 9-contact symbol
-# (pitch question; the 0914-2 contact footprint is drawn), SKRTLAE010 (2017 web drawing ambiguous), EVQ-P7C01P, the Molex FFCs and
-# WAGO 2601 (maker drawings not retrievable), HSH1840 (Eaton 403),
-# SHT45, VEML7700, STM32L431, ECS crystal and every #8 / #9 part.
+# STM32L431CBU6 (end of file): batch 2b/C, LCSC from jlc-2026-12-15e.json.
+# EVQP7C01P and the ECS crystal are in discretes.yaml.  Still deferred
+# (implementing comment on #10; hardware/kicad/datasheets/inbox/README.md):
+# SKRTLAE010 (2017 web drawing ambiguous), the Molex FFCs, WAGO 2601,
+# HSH1840, SHT45, VEML7700 (pin 1 ambiguous), F1 clips, AC05, BT1 and AON5820.
 - name: ESP32-S31-WROOM-1U-N16R16V
   template: ic
   ref: U
@@ -227,3 +228,75 @@
     - [7, S1, passive, R]
     - [8, S2, passive, R]
     - [9, DET_B, passive, R]
+# batch 2b/C (hw-electronics 2026-12-15 PT): LCSC / JLC_Class from
+# hardware/bom/evidence/jlc-2026-12-15e.json (2026-12-15T18:18:49Z).
+- name: STM32L431CBU6
+  template: ic
+  ref: U
+  value: STM32L431CBU6
+  footprint: thermostat:ST_UFQFPN48_A0B9
+  description: Arm Cortex-M4 MCU, 128 KB flash, 64 KB SRAM, UFQFPN48 7 x 7 mm (EP = pin 49, solder to ground)
+  fields:
+    Manufacturer: STMicroelectronics
+    MPN: STM32L431CBU6
+    Datasheet: https://www.st.com/resource/en/datasheet/stm32l431cb.pdf
+    DS_Rev: "ST DS11453 Rev 3, accessed 2026-12-15 PT"
+    LCSC: C915967
+    JLC_Class: extended
+    Height_mm: "0.60"
+    Side: top
+    Mount: SMT
+    Ratings: "VDD 1.71-3.6 V (p1); suffix 6 = -40..85 C ambient, 105 C junction (p206 ordering information)"
+    Alternates: none
+    Hand_Class: H3
+    State: library-2b
+  pins:
+    - [1, "VBAT", power_in, L]
+    - [24, "VDD", power_in, L]
+    - [36, "VDD", power_in, L]
+    - [48, "VDD", power_in, L]
+    - [9, "VDDA/VREF+", power_in, L]
+    - [7, "NRST", bidirectional, L]
+    - [44, "PH3/BOOT0", bidirectional, L]
+    - [5, "PH0-OSC_IN", bidirectional, L]
+    - [6, "PH1-OSC_OUT", bidirectional, L]
+    - [3, "PC14-OSC32_IN", bidirectional, L]
+    - [4, "PC15-OSC32_OUT", bidirectional, L]
+    - [2, "PC13", bidirectional, L]
+    - [8, "VSSA/VREF-", power_in, L]
+    - [23, "VSS", power_in, L]
+    - [35, "VSS", power_in, L]
+    - [47, "VSS", power_in, L]
+    - [49, "EP", passive, L]
+    - [10, "PA0", bidirectional, R]
+    - [11, "PA1", bidirectional, R]
+    - [12, "PA2", bidirectional, R]
+    - [13, "PA3", bidirectional, R]
+    - [14, "PA4", bidirectional, R]
+    - [15, "PA5", bidirectional, R]
+    - [16, "PA6", bidirectional, R]
+    - [17, "PA7", bidirectional, R]
+    - [29, "PA8", bidirectional, R]
+    - [30, "PA9", bidirectional, R]
+    - [31, "PA10", bidirectional, R]
+    - [32, "PA11", bidirectional, R]
+    - [33, "PA12", bidirectional, R]
+    - [34, "PA13", bidirectional, R]
+    - [37, "PA14", bidirectional, R]
+    - [38, "PA15", bidirectional, R]
+    - [18, "PB0", bidirectional, R]
+    - [19, "PB1", bidirectional, R]
+    - [20, "PB2", bidirectional, R]
+    - [39, "PB3", bidirectional, R]
+    - [40, "PB4", bidirectional, R]
+    - [41, "PB5", bidirectional, R]
+    - [42, "PB6", bidirectional, R]
+    - [43, "PB7", bidirectional, R]
+    - [45, "PB8", bidirectional, R]
+    - [46, "PB9", bidirectional, R]
+    - [21, "PB10", bidirectional, R]
+    - [22, "PB11", bidirectional, R]
+    - [25, "PB12", bidirectional, R]
+    - [26, "PB13", bidirectional, R]
+    - [27, "PB14", bidirectional, R]
+    - [28, "PB15", bidirectional, R]

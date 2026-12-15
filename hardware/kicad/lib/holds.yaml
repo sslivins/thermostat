@@ -48,3 +48,5 @@ holds:
   - {id: MM-HOLE, footprint: MillMax_0914-2-15-20-77-14-11-0, status: open, owner: hw-electronics, until: fabrication readiness}
   - {id: MM-HOLE, footprint: MillMax_0914-2_J2_1x09, status: open, owner: hw-electronics, until: fabrication readiness}
   - {id: J2-VIEW, footprint: MillMax_0914-2_J2_1x09, status: open, owner: hw-electronics, until: phase 2 layout}
+  - {id: PASTE-EP, footprint: ST_UFQFPN48_A0B9, status: open, owner: hw-electronics, until: phase 2 layout}
+  - {id: VIA-EP, footprint: ST_UFQFPN48_A0B9, status: open, owner: hw-electronics, until: phase 2 layout}

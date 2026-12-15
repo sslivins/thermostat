@@ -23,6 +23,7 @@ import argparse
 import hashlib
 import json
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -392,6 +393,22 @@ def c36_2(ki):
 def c36_3(ki):
     """product: J2 BOM_Qty_Per_Refdes 'nine' (not a positive integer)"""
     native_sub(ki, '(property "BOM_Qty_Per_Refdes" "9"', '(property "BOM_Qty_Per_Refdes" "nine"')
+
+
+@case("C37", "CATALOG_SUPPLY", {"REGEN_DIFF", "CATALOG_DRIFT"}, tree="product")
+def c37(ki):
+    """product: SQD40P10-40L_GE3 consigned with its Supply_Note blanked (lead ruling: name the source)"""
+    p = ki / "lib" / "thermostat.kicad_sym"
+    t = p.read_text()
+    new, n = re.subn(r'\(property "Supply_Note" "[^"]*"', '(property "Supply_Note" ""', t, count=1)
+    assert n == 1
+    p.write_text(new)
+
+
+@case("C37-2", "CATALOG_SUPPLY", {"REGEN_DIFF", "CATALOG_DRIFT"}, tree="product")
+def c37_2(ki):
+    """product: Supply 'LCSC-ish' (neither JLC nor consigned)"""
+    native_sub(ki, '(property "Supply" "consigned"', '(property "Supply" "LCSC-ish"')
 
 @case("C26", "CATALOG_MAKER", {"REGEN_DIFF", "CATALOG_DRIFT"}, tree="product")
 def c26(ki):

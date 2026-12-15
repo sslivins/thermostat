@@ -421,8 +421,20 @@ registration; the 0.15 gap limit is unproven until the fab and solder process
 confirm it. Hold J2-VIEW: pin 1 at -x in the component (back) face view; layout
 confirms the mirrored view.
 
-Still deferred, with the reason: SKRTLAE010, EVQ-P7C01P, VEML7700, ECS-240,
-STM32L431CBU6, Molex FFC and WAGO (drawings in hand or being re-fetched;
-next batch), HSH1840 (Eaton 403; distributor mirror next), SHT45, F1 clips,
-AC05, C_BULK, BT1 (plated-hole support now exists; next batch). The #8 H-VA-FAULT and #9 store
-parts stay out.
+Batch 2b/C adds STM32L431CBU6 (UFQFPN48, EP holds PASTE-EP and VIA-EP),
+the ECS-240-8-36-RWN-TR crystal, EVQP7C01P, MF-MSMF035/60X-2, BSS123,
+MMBZ5242BLT1G, DMP10H400SE-13 and SQD40P10-40L_GE3.
+
+Supply (lib_catalog CATALOG_SUPPLY): a symbol may carry `Supply`. The default
+is `JLC` (bought and placed by JLC). `consigned` means the part is bought
+elsewhere and consigned to JLC; it needs a non-empty `Supply_Note` naming the
+source and the ruling, and the catalog flags it `consigned`. A `Supply_Note`
+on a JLC part, or any other value, is a finding. SQD40P10-40L_GE3 is
+consigned (Vishay via Digi-Key or Mouser; lead ruling on #10).
+
+Still deferred, with the reason: the parts listed in
+`datasheets/inbox/README.md` (maker document not retrievable or ambiguous:
+Molex FFCs, WAGO 2601, AC05, BT1, HSH1840, SHT45, F1 clips, AON5820,
+VEML7700, SKRTLAE010, REF3425), SUM90P10-19L-E3 and PCSR2512BR020M6 (in
+hand, next batch). C_BULK and LMR38020 are on hold (#8); #9 store parts
+other than AON5820 stay out.

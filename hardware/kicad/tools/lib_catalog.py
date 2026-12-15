@@ -48,6 +48,12 @@ alternate candidates.
   CATALOG_ALT       the Alternates field names an MPN that is not an
                     admitted alternate for this part; an admitted_alternates
                     entry that is malformed (schema above)
+  CATALOG_SUPPLY    the Supply field (default JLC: the assembler buys the
+                    LCSC row) is not JLC or consigned; a consigned part
+                    (bought from an authorised distributor and shipped to
+                    the assembler, e.g. SQD40P10-40L_GE3 per the lead's
+                    ruling) without a non-blank Supply_Note naming the
+                    source and the ruling
 """
 from __future__ import annotations
 
@@ -72,7 +78,8 @@ ISO_Z = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
 AUTH = "not retrieved: Digi-Key 403 / Mouser captcha 2026-12-14 PT; Digi-Key API pending (Q-M2-1)"
 COLS = ["symbol", "manufacturer", "mpn", "footprint", "hand_class", "lcsc", "lcsc_maker_ok",
         "jlc_library", "jlc_stock", "jlc_fetched_utc", "auth_stock", "single_source",
-        "admitted_alternates", "alternate_candidates", "bom_qty_per_refdes", "flags"]
+        "admitted_alternates", "alternate_candidates", "bom_qty_per_refdes", "supply", "flags"]
+SUPPLY = ("JLC", "consigned")
 
 
 def norm(s):
@@ -308,6 +315,16 @@ def build(lib, src):
                 ok_alts.append(a)
         cand = cands.get(mpn) or next((v for k, v in cands.items()
                                        if k.endswith("*") and mpn.startswith(k[:-1])), "")
+        supply = f.get("Supply", "").strip() or "JLC"
+        note = f.get("Supply_Note", "").strip()
+        if supply not in SUPPLY:
+            bad.append(f"CATALOG_SUPPLY: {name}: Supply {supply!r} not in {SUPPLY}")
+        elif supply == "consigned" and not note:
+            bad.append(f"CATALOG_SUPPLY: {name}: consigned without a Supply_Note (source and ruling)")
+        elif supply == "JLC" and note:
+            bad.append(f"CATALOG_SUPPLY: {name}: Supply_Note on a JLC-supplied part")
+        if supply == "consigned":
+            flags.append("consigned")
         rows.append({
             "symbol": name, "manufacturer": maker, "mpn": mpn, "footprint": f.get("Footprint", ""),
             "hand_class": f.get("Hand_Class", ""), "lcsc": lcsc, "lcsc_maker_ok": "yes" if row else "n/a",
@@ -315,6 +332,7 @@ def build(lib, src):
             "auth_stock": AUTH, "single_source": "no" if ok_alts else "yes",
             "admitted_alternates": "; ".join(ok_alts), "alternate_candidates": cand,
             "bom_qty_per_refdes": bom_qty(lib, name, f, bad),
+            "supply": supply if supply != "consigned" else f"consigned: {note}",
             "flags": "; ".join(flags)})
     rows.sort(key=lambda r: r["symbol"])
     buf = io.StringIO()

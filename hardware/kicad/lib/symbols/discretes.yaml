@@ -12,8 +12,11 @@
 # Hand_Class: H1 leaded / chip >= 0603 (iron); H3 leadless (hot air/reflow).
 # ERJ-P08J103V and TS820-600B-TR were deferred from 2a-3 and added in 2b per
 # the lead's rulings (LIB-DEV-ERJP08 IPC land; DS2118 Rev 9 DPAK numbering).
-# Still deferred from 2a-3 (planning comment on #10): R_CB, the 33 ohm arrays, the backlight Schottky,
-# R117/R118, L1/L2, and every #8 H-VA-FAULT / #9 store part.
+# Batch 2b/C (end of file) adds BSS123, MMBZ5242BLT1G, DMP10H400SE-13,
+# SQD40P10-40L_GE3 (consigned), MF-MSMF035/60X-2, the 24 MHz crystal and EVQP7C01P.
+# Still deferred (planning comment on #10): R_CB, the 33 ohm arrays, the backlight Schottky,
+# R117/R118, L1/L2, the remaining #8 H-VA-FAULT parts (SUM90P10-19L-E3,
+# PCSR2512BR020M6, REF3425IDBVR; C_BULK and LMR38020 on hold) and the #9 store parts.
 - name: MBRS2H100T3G
   template: d_schottky
   ref: D
@@ -268,3 +271,153 @@
     LCSC: C2970068
     Height_mm: "2.40"
     Ratings: "IT(RMS) 8 A, VDRM/VRRM 600 V, IGT 0.2 mA (p1 product summary)"
+# batch 2b/C (hw-electronics 2026-12-15 PT): LCSC / JLC_Class from
+# hardware/bom/evidence/jlc-2026-12-15e.json (2026-12-15 10:18 PT,
+# 2026-12-15T18:18:49Z).  No BSS123 or SMBJ48CA row at JLC is basic or
+# preferred (every row "expand"): both stay pinned to the in-stock row of
+# the maker of record, alternates listed with their datasheet SHA-256 in
+# sourcing.yaml candidates.
+- name: BSS123
+  template: fet_n
+  ref: Q
+  value: BSS123
+  footprint: thermostat:onsemi_SOT23_318
+  description: 100 V 0.17 A N-channel logic-level MOSFET, SOT-23 (onsemi pinned)
+  fields:
+    <<: *f
+    Manufacturer: onsemi
+    MPN: BSS123
+    Datasheet: https://www.onsemi.com/download/data-sheet/pdf/bss123-d.pdf
+    DS_Rev: "onsemi BSS123/D Rev. 12 (October 2025), accessed 2026-12-15 PT"
+    LCSC: C513249
+    Height_mm: "1.11"
+    Ratings: "VDSS 100 V; VGSS +/-20 V; ID 0.17 A; PD 0.36 W (p2 absolute maximum ratings)"
+    State: library-2b
+  pins:
+    - [1, G, passive, G]
+    - [2, S, passive, S]
+    - [3, D, passive, D]
+- name: MMBZ5242BLT1G
+  template: darray
+  kind: zener
+  common_is: K
+  common: [3, K]
+  arms: [[1, A]]
+  nc: [[2, NC]]
+  ref: D
+  value: MMBZ5242B
+  footprint: thermostat:onsemi_SOT23_318
+  description: 12 V 225 mW zener, SOT-23, pin 2 not connected
+  fields:
+    <<: *f
+    Manufacturer: onsemi
+    MPN: MMBZ5242BLT1G
+    Datasheet: https://www.onsemi.com/download/data-sheet/pdf/mmbz5221blt1-d.pdf
+    DS_Rev: "onsemi MMBZ5221BLT1/D Rev. 17 (November 2026), accessed 2026-12-15 PT"
+    LCSC: C236184
+    Height_mm: "1.11"
+    Ratings: "VZ 11.40 / 12 / 12.60 V at IZT 20 mA (p3 table, MMBZ5242BLT1G); PD 225 mW FR-5 (p1)"
+    State: library-2b
+- name: DMP10H400SE-13
+  template: fet_p
+  ref: Q
+  value: DMP10H400SE
+  footprint: thermostat:Diodes_SOT223
+  description: -100 V P-channel MOSFET, SOT223, tab = drain
+  fields:
+    <<: *f
+    Manufacturer: Diodes Incorporated
+    MPN: DMP10H400SE-13
+    Datasheet: https://www.diodes.com/assets/Datasheets/DMP10H400SE.pdf
+    DS_Rev: "Diodes DS37841 Rev 3-2 (November 2015), accessed 2026-12-15 PT"
+    LCSC: C156277
+    Height_mm: "1.65"
+    Ratings: "BVDSS -100 V; RDS(on) 250 mOhm max at VGS -10 V; ID -2.3 A (p1 product summary)"
+    State: library-2b
+  pins:
+    - [1, G, passive, G]
+    - [2, D, passive, D]
+    - [3, S, passive, S]
+- name: SQD40P10-40L_GE3
+  template: fet_p
+  ref: Q
+  value: SQD40P10-40L
+  footprint: thermostat:Vishay_DPAK_AN826
+  description: -100 V P-channel automotive MOSFET, TO-252 (DPAK), tab = drain; consigned
+  fields:
+    <<: *f
+    Manufacturer: Vishay
+    MPN: SQD40P10-40L_GE3
+    Datasheet: https://datasheet.lcsc.com/datasheet/pdf/4b016b1dcba2496590303ffc215c1427.pdf?productCode=C141570
+    DS_Rev: "Vishay 67022 S11-1559-Rev. B (22-Aug-11); ordering code per 66957 (01-Jul-16), accessed 2026-12-15 PT (via LCSC)"
+    LCSC: C141570
+    Height_mm: "2.38"
+    Ratings: "VDS -100 V; VGS +/-20 V; RDS(on) 0.040 Ohm at VGS -10 V; ID -38 A at TC 25 C (p1)"
+    State: library-2b
+    Supply: consigned
+    Supply_Note: "Vishay part bought from Digi-Key or Mouser and consigned to JLC (lead ruling #10 7744387513); the LCSC row is evidence only"
+  pins:
+    - [1, G, passive, G]
+    - [2, D, passive, D]
+    - [3, S, passive, S]
+- name: MF-MSMF035/60X-2
+  template: r
+  ref: F
+  value: MF-MSMF035/60X
+  footprint: thermostat:Bourns_MF-MSMF_Style2
+  description: PPTC resettable fuse 0.35 A hold 60 V, 1812, Style 2 terminations
+  fields:
+    <<: *f
+    Manufacturer: Bourns
+    MPN: MF-MSMF035/60X-2
+    Datasheet: https://www.bourns.com/docs/Product-Datasheets/mf-msmf.pdf
+    DS_Rev: "Bourns MF-MSMF Series (PDF modified 2026-09-10; printed revision code not in the text layer), accessed 2026-12-15 PT"
+    LCSC: n/a
+    JLC_Class: not-listed
+    na_reason: "exact-MPN JLC query returned no row (jlc-2026-12-15e)"
+    Height_mm: "1.80"
+    Ratings: "Vmax 60 V; Imax 10 A; Ihold 0.35 A; Itrip 0.70 A at 23 C (p1 electrical characteristics, MF-MSMF035/60X)"
+    State: library-2b
+- name: ECS-240-8-36-RWN-TR
+  template: ic
+  ref: Y
+  value: 24MHz 8pF
+  footprint: thermostat:ECS_ECX-2236
+  description: 24.000 MHz crystal, 8 pF, +/-15 ppm, ECX-2236 2.5 x 2.0 mm (pins 2 and 4 = lid/ground)
+  pins:
+    - [1, X1, passive, L]
+    - [2, GND, passive, L]
+    - [3, X3, passive, R]
+    - [4, GND, passive, R]
+  fields:
+    <<: *f
+    Manufacturer: ECS Inc.
+    MPN: ECS-240-8-36-RWN-TR
+    Datasheet: https://ecsxtal.com/store/pdf/ECX-2236.pdf
+    DS_Rev: "ECS ECX-2236 (Rev.2021), accessed 2026-12-15 PT"
+    LCSC: C2450489
+    Height_mm: "0.60"
+    Ratings: "24.000 MHz, CL 8 pF (-8), ESR 60 Ohm max 20-29.999 MHz, R +/-15 ppm tolerance, W +/-15 ppm stability, N -40..+85 C (part-number decode, p1)"
+    Hand_Class: H3
+    State: library-2b
+- name: EVQP7C01P
+  template: ic
+  ref: SW
+  value: EVQP7C01P
+  footprint: thermostat:Panasonic_EVQP7C
+  description: Side-push light-touch switch with boss, 2.2 N, 1.35 mm ((1)-(1') and (2)-(2') common)
+  pins:
+    - [1, T1, passive, L]
+    - [3, "T1'", passive, L]
+    - [2, T2, passive, R]
+    - [4, "T2'", passive, R]
+  fields:
+    <<: *f
+    Manufacturer: Panasonic
+    MPN: EVQP7C01P
+    Datasheet: https://datasheet.lcsc.com/datasheet/pdf/50f2e5c5d2b1740c391cf2c92c7be0fe.pdf?productCode=C388883
+    DS_Rev: "Panasonic ANCTB21E 201703-Fd, accessed 2026-12-15 PT (via LCSC)"
+    LCSC: C388883
+    Height_mm: "1.35"
+    Ratings: "50 mA 12 V DC; operating force 2.2 N; 100,000 cycles; -20..+70 C (ANCTB21E)"
+    State: library-2b
