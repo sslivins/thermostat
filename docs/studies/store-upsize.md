@@ -1,4 +1,61 @@
-# Energy-store upsizing study (issue #9), round 10d
+# Energy-store upsizing study (issue #9), round 10e
+
+> **Round 10e (2026-12-15, Pacific): STOP. Neither option (a) nor (d), nor the two combined, closes the clearing envelope with margin.** This follows the lead's ruling on round 10d (#9 7739561022): evaluate (a) a logic-level FET and (d) raising the protection floor; if neither closes the envelope, report and stop. **The design is unchanged from round 10d**, so the 10d figures stand: 255 cd/m²; Must η 0.80 +103.3 s, η 0.85 +191.8 s; 159 parts; install-by 18 d.
+>
+> Evidence scripts (stdlib; each imports `store_r10d.py` and leaves it unmodified):
+> - `explore_r10e.py`: FET candidates × UV shifts on the 10d envelope at a 9×7 grid;
+> - `floor_r10e.py`: the highest failing v0 per FET and layer, at 9 ESRs and 20 mV steps;
+> - `hold_r10e.py`: VDD_A hold in the override state;
+> - `must_floor_r10e.py`: Must against the firmware/usable-window bottom V_WORK.
+>
+> Outputs are the matching `*_r10e.out.txt` files. All ran on builder.mi in Docker `python:3.12-slim` (`elec-store-*`, `--rm`); none remain. **Calculated, not measured.**
+>
+> **(a) Logic-level FET.**
+> - About 2,600 LCSC/JLC MOSFET listings were searched (three keyword sweeps, with overlap), and datasheets read for 26 candidates. **No part with V_th max ≤ 0.7 V was found.** Every logic-level part found, including those specified at 1.2 V, has V_th max ≥ 0.8 V.
+> - The best are:
+>   - **DMN1019USN** (Diodes DS36999 Rev. 2: 12 V; V_th 0.35/0.53/**0.8** V; R_DS(on) max 41/18/14 mΩ at 1.2/1.5/1.8 V; I_DM 70 A at 10 µs; LCSC C145103, stock 480);
+>   - **SIA414DJ** (Vishay: 8 V; V_th 0.35–**0.8** V; 41/22/16 mΩ at 1.2/1.5/1.8 V; I_DM 40 A; C727574, stock 1,721);
+>   - the 9926A dual (Hottech C181101 / UMW CEM9926A C3001990: 20 V; V_th 0.3/0.5/**0.8**; 42 mΩ at 1.8 V; I_DM 40 A).
+> - All three are single or separate-drain parts. The two singles need four packages instead of two common-drain duals (**+2 → 161 parts, over the 159 guard**).
+> - **All three fail the ≥ 1.5× pulse rule** at the guaranteed I_pk of 48.2 A: 1.45×, 0.83× and 0.83× (AON5820: 1.76×).
+> - With the 9926A, R_θJL is 40 K/W, so ΔTj reaches 400 K or more at high v0. It is worse than the AON5820.
+>
+> **(d) Raise the floor.**
+> - The firmware ends the reserve at a burst-min terminal of ≥ 2.50 V (V_END), so UV_x max must stay below 2.50 V.
+> - Moving V_END itself is not affordable. The Must at 15 °C, η 0.80, falls from +104.8 s (30 s refill-step scan; the 10d 1 s scan gives +103.3 s) to **+29.3 s at V_WORK 2.55** and to −55.7 s at 2.60 (`must_floor_r10e.out.txt`). The lead's ≥ +90 s therefore allows about 8 mV.
+> - Within those limits, UV_A can rise by about +0.066 V (min 2.352, max 2.48), and that **closes layer A (normal)** with the AON5820.
+> - UV_B is capped by the restart rule (lead 10b: margin ≥ 150 mV). The UV_B release max is already at the limit B_REL_MAX = 2.525 V.
+>
+> **Highest failing cell voltage per layer** (`floor_r10e.out.txt`; must be below the layer's UV min, or below the override floor):
+>
+> | FET | A (normal) | A (override) | B |
+> |---|---|---|---|
+> | AON5820 (10d) | 2.30 (gate self-limit) | 2.34 | **2.72** (gate self-limit, OC band 3.43–3.52 A) |
+> | DMN1019USN | none | 2.34 | 2.34 |
+> | SIA414DJ | none | 2.34 | 2.36 |
+> | ideal FET (R 10 mΩ, V_th 0.4 V) | none | **2.34** | **2.34** |
+>
+> The ideal-FET row shows the remaining limits do not depend on the FET:
+> - **B:** VDD_B hold (≈ 27 ms) is shorter than the OC trip time (≈ 28 ms) for currents just below SC_B's guaranteed trip.
+> - **A in override:** see the new finding below.
+>
+> So with any FET, UV_B min must be ≥ 2.36 V; with the AON5820 it must be ≥ 2.74 V. A UV_B band of 2.36–2.49 V needs a release max of ≥ 2.60 V, which is above 2.525 V (restart ✗), and it leaves about 10 mV to V_END (Must ✗ / no margin). **Neither option, nor the combination, closes B.**
+>
+> **New finding (from round 10d, self-found): R_OD 15 k starves VDD_A in the override.**
+> - The override draw is 288 µA, against 45 µA normal; most of it is R_OD. Through R_FEED 1 k plus VF it drops VDDF_A to V_FUNC + dropout at a cell voltage of 2.338 V.
+> - In the override, **layer A's detectors are therefore not guaranteed functional below about 2.34 V, short or no short** (`hold_r10e.out.txt`: hold 0 ms at ≤ 2.34 V; 0.09 ms at 2.36 V).
+> - Round 10d's "A override" failures at 2.20–2.31 V were partly this. It needs a fix in the next design round (R_OD/R_FEED values, or a floor on the override grant), whichever option the lead takes.
+>
+> **PF divider (#8 rev 11e, ≥ 1 MΩ): N/A.** R_PFB (32 k) is on the #8 24 VAC front-end sense arm and touches no store net.
+>
+> **Lead decision needed.** Options:
+> - Re-open a parts option, (b) or (c), at about 173–179 parts.
+> - Relax a rule: the 1.5× pulse margin for a 1.2 V-rated single FET, plus +2 parts; or the B restart margin.
+> - Accept a bounded B exception band.
+>
+> In every case, the R_OD/R_FEED override hold above must be fixed.
+
+## Round 10d (kept for history)
 
 > **Round 10d (2026-12-15 07:10 Pacific). This section supersedes round 10c wherever the two disagree.** It addresses the five blockers in reviewer RETURN #9 7734487845 by design, as the lead dispositioned them. Model: `hardware/power/store_r10d.py` (stdlib; imports `store_r10c.py`), output `store_r10d.out.md`. Run on builder.mi in Docker `python:3.12-slim` (image 5b5fe805d367) as container `elec-store-model10d` with `--rm`, rc 0; no `elec-store-*` container remains. sha256: `store_r10d.py` 1a33851b…8318; `store_r10d.out.md` af3dd3ab…78a3. **Calculated, not measured**: no SPICE, no schematic, no ERC/DRC, no bench work.
 >
