@@ -11,8 +11,14 @@ Codes:
                     DRC exclusions; a rule severity below KiCad's built-in
                     default (error->warning, anything->ignore); an unknown
                     rule key; a pin-map cell below default; report
-                    ignored_checks != the default ignore set; a violation
-                    reported with severity "exclusion"
+                    ignored_checks != the effective ignore set (defaults
+                    minus rules the project raised); a violation reported
+                    with severity "exclusion"
+
+Override policy (lead ruling, #10): native ERC/DRC severity or pin-map
+overrides that make a check STRICTER than KiCad's default are allowed
+(warning->error, ignore->warning/error, pin-map OK->warning->error).  Any
+weakening is rejected.  Every exception to a check lives in waivers.yaml.
   ERC_ERROR         any error (never waivable)
   ERC_UNWAIVED      a warning without exactly one matching waiver
   WAIVER_STALE      a waiver matching nothing; WAIVER_INVALID: malformed
@@ -45,6 +51,16 @@ def defaults(ver=KICAD_VERSION):
 
 def default_ignored(d):
     return {k for k, v in d["erc_rule_severities"].items() if v == "ignore"}
+
+
+def effective_ignored(pro: dict, d: dict):
+    """Default-ignored ERC rules, minus those the project raised to warning/error."""
+    sev = ((pro.get("erc", {}) or {}).get("rule_severities", {}) or {}) if isinstance(pro, dict) else {}
+    eff = dict(d["erc_rule_severities"])
+    for k, v in sev.items():
+        if k in eff and v in RANK and RANK[v] >= RANK[eff[k]]:
+            eff[k] = v  # only raises take effect here; lowerings are findings anyway
+    return {k for k, v in eff.items() if v == "ignore"}
 
 
 def hierarchy(root_sch: pathlib.Path):
@@ -187,10 +203,6 @@ def gate(report_p, waivers_p, root_sch, rc):
     got = [sh["uuid_path"] for sh in sheets]
     if want is not None and (set(got) != want or len(got) != len(set(got))):
         out.append(("REPORT_INCOMPLETE", f"report sheets {sorted(got)} != hierarchy {sorted(want)}"))
-    ignored = {c.get("key") for c in rep["ignored_checks"] if isinstance(c, dict)}
-    if ignored != default_ignored(d):
-        out.append(("NATIVE_EXCLUSION", f"ignored checks differ from KiCad defaults: "
-                    f"+{sorted(ignored - default_ignored(d))} -{sorted(default_ignored(d) - ignored)}"))
     pro_p = pathlib.Path(root_sch).with_suffix(".kicad_pro")
     try:
         pro = json.loads(pro_p.read_text())
@@ -201,6 +213,14 @@ def gate(report_p, waivers_p, root_sch, rc):
         pro = {}
     for m in project_overrides(pro, d):
         out.append(("NATIVE_EXCLUSION", m))
+    # the report's ignored set must be exactly the effective one: KiCad
+    # defaults minus any rule the project raised (stricter is allowed);
+    # anything else ignored is a weakening
+    ignored = {c.get("key") for c in rep["ignored_checks"] if isinstance(c, dict)}
+    want = effective_ignored(pro, d)
+    if ignored != want:
+        out.append(("NATIVE_EXCLUSION", f"report ignored checks differ from the effective set: "
+                    f"+{sorted(ignored - want)} -{sorted(want - ignored)}"))
 
     waivers = load_waivers(pathlib.Path(waivers_p), out)
     used = [0] * len(waivers)

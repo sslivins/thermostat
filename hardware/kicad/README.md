@@ -64,6 +64,25 @@ when Stefan or a reviewer wants to edit in KiCad:
 a rationale and reviewer acceptance) are hand-written in every state.
 The generator never writes them.
 
+The product registry is fixed: `projects.yaml` must hold exactly `main` and
+`plate` (boards `main`, `plate`), and `main` must name its `ports` manifest in
+every state, so the contract boundary gate can never be skipped. Once `main` is
+gated, `out/main/boundary.json` is a mandatory output. `ci.py --policy demo`
+exists only for the CI fixtures and is refused on this tree.
+
+A drawn owner sheet (a stub replaced by its owner's circuit) carries title-block
+comments `Owner: #9`, `Owner_Rev: 9r7` and `Sources: V_BR:U94`. A revision bump
+is one commit that updates the sheet, the manifest stub and its source entries;
+`boundary_check` rejects a wrong owner, a stale revision or an inventory mismatch.
+
+## Native ERC/DRC overrides
+
+Exclusions and anything that **weakens** a check are rejected
+(`NATIVE_EXCLUSION`). That covers a severity lowered below KiCad's default, a
+rule set to ignore, a pin-map cell lowered, and DRC exclusions. Overrides that
+make a check **stricter** are allowed: warning → error, ignore → warning or error,
+or a pin-map cell raised. Every exception goes in `waivers.yaml`.
+
 ## Library conventions
 
 Generic R/C/L/D symbols use KiCad's stock pin numbering, so stock and JLC

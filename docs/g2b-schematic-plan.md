@@ -1416,7 +1416,12 @@ it in review 7719255669.
     (rule, sheet, item UUIDs, rationale, reviewer ack);
   - fails on any **stale** waiver;
   - fails if the `.kicad_pro` contains **any native ERC/DRC exclusion or
-    severity override**, so all exceptions live in `waivers.yaml`;
+    weakening severity/pin-map override**, so all exceptions live in
+    `waivers.yaml`. Overrides that make a check **stricter** than KiCad's
+    default (warning → error, ignore → warning/error, a pin-map cell
+    raised) are allowed (lead ruling, #10 milestone-1 rework); the report's
+    ignored set must equal the defaults minus the raised rules. Fixtures:
+    N13-1…5 (weakening rejected), P0s (stricter accepted);
   - fails if a report is missing or can't be parsed.
 - **Boundary:** `boundary_check.py` (§6.3).
 - **Library:** `lib_check.py` and the clean-container check (§5).
@@ -1592,6 +1597,14 @@ reason counts as a fixture failure.
 | `evidence` | `verified` (MPN, maker, datasheet rev and ratings checked) / `provisional` (stub or [6b] part, owner-tagged) / `unknown` (no MPN yet, e.g. TCO1, R90, C91, L1 [U]) | how far the part is established |
 
   "n/a" in any field needs an `na_reason`.
+- **Candidate evidence (milestone-1 rework).** A fitted row cannot be
+  `verified` with a placeholder maker/MPN (n/a, TBD, …), even with an
+  `na_reason` (`BOM_EVIDENCE`). DNP rows may carry "n/a" with an
+  `na_reason`; mechanical rows need refdes and value only. Candidacy is
+  never computed after a failed prerequisite gate: `ci.py` withholds
+  `--eligible` and passes the failed steps, which the summary names. It
+  also stays false while plan columns are unimplemented
+  (`PENDING_SCHEMA`: per-case placement/supply, sheet, variant).
 - **Fabrication-candidate prohibition.** `bom_build.py` sets
   `fab_candidate: false`, and the report header says **"NOT a
   fabrication candidate"**, while **any** row has
