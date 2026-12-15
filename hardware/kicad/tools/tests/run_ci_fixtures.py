@@ -59,6 +59,11 @@ def build_tree(kind, td: pathlib.Path):
         return ki, "demo"
     ki.mkdir()
     st = yaml.safe_load((KI_REAL / "projects.yaml").read_text())
+    if kind == "product" and (KI_REAL / "lib").is_dir():
+        # the real product library (fpgen footprints, symgen symbols)
+        shutil.copytree(KI_REAL / "lib", ki / "lib", ignore=shutil.ignore_patterns("__pycache__"))
+        # catalog evidence resolves from lib/sourcing.yaml as ../../bom/evidence
+        shutil.copytree(KI_REAL.parent / "bom" / "evidence", td / "bom" / "evidence")
     if kind == "gated":
         shutil.copytree(TESTS / "fixture_lib", ki / "lib")
         subprocess.run([sys.executable, str(TOOLS / "symgen.py"), str(ki / "lib")], check=True,
@@ -246,14 +251,14 @@ def c17(ki):
     edit_state(ki, lambda st: st["projects"].pop("main"))
 
 
-@case("C18", None, tree="gated", post=boundary_applied, ignore_steps={"lib_check", "bom"},
+@case("C18", None, tree="gated", post=boundary_applied, ignore_steps={"lib_check", "lib_catalog", "bom"},
       desc="product: generated main with a ports manifest gets the boundary gate "
            "(boundary.json present and clean; fixture-library field/BOM completeness out of scope)")
 def c18(ki):
     return None
 
 
-@case("C19", "PROJECT_STATE", GATE_FALLOUT | {"MANIFEST"}, tree="gated", ignore_steps={"lib_check", "bom"})
+@case("C19", "PROJECT_STATE", GATE_FALLOUT | {"MANIFEST"}, tree="gated", ignore_steps={"lib_check", "lib_catalog", "bom"})
 def c19(ki):
     """product: main generated but its ports manifest file deleted"""
     (ki / "main" / "ports.yaml").unlink()
@@ -315,6 +320,56 @@ def c22_3(ki):
     shutil.copy(ki / "main" / "ports.yaml", alt)
     (ki / "main" / "ports.yaml").unlink()
     (ki / "main" / "ports.yaml").symlink_to(alt)
+
+
+# ------------------------------------------- product library (milestone 2)
+@case("C23", "REGEN_DIFF", tree="product")
+def c23(ki):
+    """product: generated footprint hand-edited off the pads (silk moved): fpgen drift"""
+    p = ki / "lib" / "thermostat.pretty" / "TI_DBV0005A.kicad_mod"
+    t = p.read_text()
+    assert '(layer "F.SilkS")' in t
+    p.write_text(t.replace("(width 0.2)", "(width 0.12)", 1))
+
+
+@case("C24", "LANDPATTERN", {"REGEN_DIFF"}, tree="product")
+def c24(ki):
+    """product: a generated footprint's pad moved 0.1 mm (no longer the maker land pattern)"""
+    p = ki / "lib" / "thermostat.pretty" / "TI_PW0014A.kicad_mod"
+    t = p.read_text()
+    assert "(at -2.9 -1.95)" in t
+    p.write_text(t.replace("(at -2.9 -1.95)", "(at -2.8 -1.95)", 1))
+
+
+@case("C25", "LANDPATTERN", tree="product")
+def c25(ki):
+    """product: a footprint added without a maker land_pattern record (stock copy, no generator)"""
+    src = ki / "lib" / "thermostat.pretty" / "TI_DBV0005A.kicad_mod"
+    (ki / "lib" / "thermostat.pretty" / "X_SOT23-5.kicad_mod").write_text(
+        src.read_text().replace('(footprint "TI_DBV0005A"', '(footprint "X_SOT23-5"', 1))
+    p = ki / "lib" / "provenance.yaml"
+    st = yaml.safe_load(p.read_text())
+    st["footprints"]["X_SOT23-5"] = {"source": "KiCad stock copy", "licence": "CC-BY-SA-4.0",
+                                     "checked_by": "nobody"}
+    p.write_text(yaml.safe_dump(st, sort_keys=False))
+
+
+@case("C26", "CATALOG_MAKER", {"REGEN_DIFF", "CATALOG_DRIFT"}, tree="product")
+def c26(ki):
+    """product: a TI logic part cites a second-source LCSC row (TECH PUBLIC C19829662 for 1G17)"""
+    p = ki / "lib" / "symbols" / "ti-small.yaml"
+    t = p.read_text()
+    assert "LCSC: C7836}" in t
+    p.write_text(t.replace("LCSC: C7836}", "LCSC: C19829662}", 1))
+
+
+@case("C27", "CATALOG_CLASS", {"REGEN_DIFF", "CATALOG_DRIFT"}, tree="product")
+def c27(ki):
+    """product: JLC_Class claimed basic for an extended part"""
+    p = ki / "lib" / "symbols" / "ti-small.yaml"
+    t = p.read_text()
+    assert "    JLC_Class: extended\n" in t
+    p.write_text(t.replace("    JLC_Class: extended\n", "    JLC_Class: basic\n", 1))
 
 
 def run_case(c, td: pathlib.Path):

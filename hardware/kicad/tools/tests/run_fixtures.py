@@ -785,7 +785,7 @@ def l0(lib: pathlib.Path):
     return None
 
 
-@fixture("N17", "PADMAP", kind="lib")
+@fixture("N17", "PADMAP", {"LANDPATTERN"}, kind="lib")
 def n17(lib: pathlib.Path):
     """footprint pad/pin mismatch (pad 2 renumbered 3)"""
     sub_text(lib / "thermostat.pretty" / "FX_R0402.kicad_mod", '(pad "2"', '(pad "3"')
@@ -804,10 +804,64 @@ def n182(lib: pathlib.Path):
     (lib / "3d" / "FX_R0402.step").unlink()
 
 
-@fixture("N30", "PROVENANCE", kind="lib")
+@fixture("N30", "PROVENANCE", {"LANDPATTERN"}, kind="lib")
 def n30(lib: pathlib.Path):
     """provenance.yaml deleted"""
     (lib / "provenance.yaml").unlink()
+
+
+# LANDPATTERN (milestone 2): footprint vs the maker land_pattern record
+@fixture("N51", "LANDPATTERN", kind="lib")
+def n51(lib: pathlib.Path):
+    """pad pitch changed in the footprint (SOT-23 pads 1/2 at +/-0.9 instead of 0.95)"""
+    p = lib / "thermostat.pretty" / "FX_SOT23.kicad_mod"
+    sub_text(p, "(at -0.95 1.1)", "(at -0.9 1.1)")
+    sub_text(p, "(at 0.95 1.1)", "(at 0.9 1.1)")
+
+
+@fixture("N51-2", "LANDPATTERN", kind="lib")
+def n51_2(lib: pathlib.Path):
+    """pad size changed in the footprint (0402 pad 2 widened 0.54 -> 0.6)"""
+    p = lib / "thermostat.pretty" / "FX_R0402.kicad_mod"
+    t = p.read_text()
+    i = t.index('(pad "2"')
+    j = t.index("(size 0.54 0.64)", i)
+    p.write_text(t[:j] + "(size 0.6 0.64)" + t[j + len("(size 0.54 0.64)"):])
+
+
+@fixture("N51-3", "LANDPATTERN", {"PADMAP"}, kind="lib")
+def n51_3(lib: pathlib.Path):
+    """footprint pad removed (SOT-23 pad 3)"""
+    p = lib / "thermostat.pretty" / "FX_SOT23.kicad_mod"
+    t = p.read_text()
+    i = t.index('\t(pad "3"')
+    j = t.index("\n", i) + 1
+    p.write_text(t[:i] + t[j:])
+
+
+@fixture("N51-4", "LANDPATTERN", kind="lib")
+def n51_4(lib: pathlib.Path):
+    """land_pattern record without the drawing revision"""
+    p = lib / "provenance.yaml"
+    st = yaml.safe_load(p.read_text())
+    del st["footprints"]["FX_SOT23"]["land_pattern"]["rev"]
+    p.write_text(yaml.safe_dump(st, sort_keys=False))
+
+
+@fixture("N51-5", "LANDPATTERN", kind="lib")
+def n51_5(lib: pathlib.Path):
+    """footprint with no land_pattern record at all (required for product parts)"""
+    p = lib / "provenance.yaml"
+    st = yaml.safe_load(p.read_text())
+    st["footprints"]["FX_R0402"] = {"source": "fixture", "licence": "fixture", "checked_by": "fixture"}
+    p.write_text(yaml.safe_dump(st, sort_keys=False))
+
+
+@fixture("N51-6", "LANDPATTERN", kind="lib")
+def n51_6(lib: pathlib.Path):
+    """pad renumbered in the record vs footprint (pins 1/2 swapped: wrong pin-1 orientation)"""
+    sub_text(lib / "provenance.yaml", "{num: 1, at: [-0.95, 1.1]", "{num: 1, at: [0.95, 1.1]")
+    sub_text(lib / "provenance.yaml", "{num: 2, at: [0.95, 1.1]", "{num: 2, at: [-0.95, 1.1]")
 
 
 @fixture("N31", "PIN_TABLE", kind="lib")
@@ -934,7 +988,7 @@ def run_lib(fx, tmp):
     subprocess.run([sys.executable, str(TOOLS / "symgen.py"), str(root / "lib")], check=True,
                    capture_output=True)
     fx["fn"](root / "lib")
-    return lib_check.check(root / "lib", [root / "proj"], True)
+    return lib_check.check(root / "lib", [root / "proj"], True, require_lp=True)
 
 
 def run_gen(fx, tmp):

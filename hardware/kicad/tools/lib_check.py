@@ -23,6 +23,12 @@ Checks, per symbol in <lib_dir>/thermostat.kicad_sym:
   * PROVENANCE     provenance.yaml exists, is schema 1, and has a complete
                    entry (source, licence, checked_by) for every symbol and
                    footprint; no entries for things that do not exist
+  * LANDPATTERN    (--require-land-pattern; the product library) every
+                   footprint carries a maker land-pattern record
+                   {drawing, rev, document, page, pads} and its copper pads
+                   equal the expanded record pad-for-pad (number, centre,
+                   size; ±0.005 mm).  A hand edit, a stale generated file or
+                   an import that differs from the cited maker pattern fails.
 """
 from __future__ import annotations
 
@@ -38,6 +44,7 @@ import yaml
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from kisexp import find, find_all, parse  # noqa: E402
 from symgen import TWO_PIN  # noqa: E402
+import fpgen  # noqa: E402
 
 REQUIRED = ["Manufacturer", "MPN", "Datasheet", "DS_Rev", "LCSC", "JLC_Class", "Height_mm",
             "Side", "Mount", "Ratings", "Alternates", "Hand_Class", "State"]
@@ -100,7 +107,56 @@ def load_prov(lib, add):
     return out[0], out[1]
 
 
-def check(lib: pathlib.Path, projects, require_fields):
+LP_KEYS = ("drawing", "rev", "document", "page", "pads")
+LP_TOL = 0.005
+
+
+def fp_pads(fp):
+    """copper pads of a parsed footprint -> [(num, x, y, w, h)], rotation applied"""
+    out = []
+    for pad in find_all(fp, "pad"):
+        num = str(pad[1])
+        if not num or pad[2] == "np_thru_hole":
+            continue
+        at, size = find(pad, "at"), find(pad, "size")
+        rot = float(at[3]) % 180 if len(at) > 3 else 0.0
+        w, h = float(size[1]), float(size[2])
+        if abs(rot - 90) < 1e-6:
+            w, h = h, w
+        out.append((num, float(at[1]), float(at[2]), w, h))
+    return out
+
+
+def land_pattern(fname, fp, ent, require, add):
+    lp = ent.get("land_pattern") if isinstance(ent, dict) else None
+    if lp is None:
+        if require:
+            add("LANDPATTERN", f"{fname}: no maker land_pattern record in provenance.yaml")
+        return
+    if not isinstance(lp, dict) or any(not str(lp.get(k) or "").strip() for k in LP_KEYS):
+        add("LANDPATTERN", f"{fname}: land_pattern needs non-empty {list(LP_KEYS)}")
+        return
+    try:
+        want = fpgen.expand(lp["pads"])
+    except (KeyError, TypeError, ValueError) as e:
+        add("LANDPATTERN", f"{fname}: land_pattern pads unreadable: {e}")
+        return
+    have = fp_pads(fp)
+    left = list(have)
+    for w in want:
+        hit = next((h for h in left if h[0] == w[0] and
+                    all(abs(a - b) <= LP_TOL for a, b in zip(h[1:], w[1:]))), None)
+        if hit is None:
+            add("LANDPATTERN", f"{fname}: pad {w[0]} at ({w[1]}, {w[2]}) size {w[3]}x{w[4]} "
+                f"per {lp['drawing']} rev {lp['rev']} not in footprint")
+        else:
+            left.remove(hit)
+    for h in left:
+        add("LANDPATTERN", f"{fname}: pad {h[0]} at ({h[1]}, {h[2]}) size {h[3]}x{h[4]} "
+            f"not in {lp['drawing']} rev {lp['rev']}")
+
+
+def check(lib: pathlib.Path, projects, require_fields, require_lp=False):
     out = []
     add = lambda c, m: out.append({"code": c, "msg": m})  # noqa: E731
     psyms, pfps = load_prov(lib, add)
@@ -181,6 +237,7 @@ def check(lib: pathlib.Path, projects, require_fields):
     for fname, fp in fps.items():
         if fname not in pfps:
             add("PROVENANCE", f"footprint {fname}: no provenance entry")
+        land_pattern(fname, fp, pfps.get(fname), require_lp, add)
         for m in find_all(fp, "model"):
             path = str(m[1])
             if re.search(r"\$\{KICAD\d*_3DMODEL_DIR\}", path) or path.startswith("/") or re.match(r"[A-Za-z]:", path):
@@ -201,10 +258,11 @@ def main():
     ap.add_argument("lib")
     ap.add_argument("--projects", nargs="*", default=[])
     ap.add_argument("--require-fields", action="store_true")
+    ap.add_argument("--require-land-pattern", action="store_true")
     ap.add_argument("--json")
     a = ap.parse_args()
     try:
-        out = check(pathlib.Path(a.lib), a.projects, a.require_fields)
+        out = check(pathlib.Path(a.lib), a.projects, a.require_fields, a.require_land_pattern)
     except (OSError, ValueError, IndexError) as e:
         out = [{"code": "LIB_CORRUPT", "msg": f"{type(e).__name__}: {e}"}]
     for x in out:

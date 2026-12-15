@@ -9,5 +9,26 @@ symbols:
     critical: true
     pin_table: [["1", G, input], ["2", S, passive], ["3", D, passive]]
 footprints:
-  FX_R0402: {source: fixture, licence: fixture, checked_by: fixture}
-  FX_SOT23: {source: fixture, licence: fixture, checked_by: fixture}
+  FX_R0402:
+    source: fixture
+    licence: fixture
+    checked_by: fixture
+    land_pattern:
+      drawing: FX-0402
+      rev: A
+      document: fixture
+      page: 1
+      pads: [{grid: chip, span: 1.02, size: [0.54, 0.64]}]
+  FX_SOT23:
+    source: fixture
+    licence: fixture
+    checked_by: fixture
+    land_pattern:
+      drawing: FX-SOT23
+      rev: A
+      document: fixture
+      page: 1
+      pads:
+        - {num: 1, at: [-0.95, 1.1], size: [0.6, 0.7]}
+        - {num: 2, at: [0.95, 1.1], size: [0.6, 0.7]}
+        - {num: 3, at: [0, -1.1], size: [0.6, 0.7]}

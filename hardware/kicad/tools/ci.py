@@ -56,6 +56,7 @@ import yaml
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import schgen  # noqa: E402
+import fpgen  # noqa: E402
 
 CODE_RE = re.compile(r"^(\[\w+\] )?([A-Z][A-Z0-9_]+): ")
 STATES_LIB = ("absent", "generated", "frozen")
@@ -276,6 +277,19 @@ def regen(ki, lib, prjs):
                 bad.append(f"REGEN_MISSING: {lib['dir']}/thermostat.kicad_sym")
             elif not filecmp.cmp(td / "lib" / "thermostat.kicad_sym", ld / "thermostat.kicad_sym", False):
                 bad.append(f"REGEN_DIFF: {lib['dir']}/thermostat.kicad_sym differs from symgen output")
+            # generated footprints (fpgen, from provenance land_pattern records);
+            # a missing provenance.yaml is lib_check's PROVENANCE finding
+            try:
+                names = fpgen.build(ld, td / "fp") if (ld / "provenance.yaml").exists() else []
+            except Exception as e:  # noqa: BLE001 - any generator failure fails the step
+                bad.append(f"REGEN_DIFF: fpgen failed: {type(e).__name__}: {e}")
+                names = []
+            for n in names:
+                have = ld / "thermostat.pretty" / f"{n}.kicad_mod"
+                if not have.exists():
+                    bad.append(f"REGEN_MISSING: {lib['dir']}/thermostat.pretty/{n}.kicad_mod")
+                elif not filecmp.cmp(td / "fp" / f"{n}.kicad_mod", have, False):
+                    bad.append(f"REGEN_DIFF: {lib['dir']}/thermostat.pretty/{n}.kicad_mod differs from fpgen output")
         for name, pr in prjs.items():
             if not isinstance(pr, dict) or pr.get("status") != "generated":
                 continue
@@ -345,11 +359,30 @@ def main():
     mandatory = ["steps.tsv", "kicad-version.txt", "ci-findings.json"]
     lib_dir = ki / (lib or {}).get("dir", "lib")
     if lib and lib.get("status") != "absent":
-        run.py("lib_check", [HERE / "lib_check.py", lib_dir, "--require-fields", "--projects"]
+        # land-pattern records are required for product parts; the demo
+        # fixture library (not real parts) is exempt
+        run.py("lib_check", [HERE / "lib_check.py", lib_dir, "--require-fields"]
+               + (["--require-land-pattern"] if a.policy == "product" else []) + [
+                             "--projects"]
                + [ki / pr["dir"] for pr in prjs.values()
                   if isinstance(pr, dict) and pr.get("status") in ("generated", "frozen")]
                + ["--json", out / "lib_check.json"])
         mandatory.append("lib_check.json")
+        if a.policy == "product":
+            # catalog: LCSC maker match, JLC class vs the dated snapshot, no drift
+            run.py("lib_catalog", [HERE / "lib_catalog.py", lib_dir, "--check"])
+        # KiCad must load every footprint; the SVGs are the reviewer's
+        # land-pattern renders (artifact lib-svg/)
+        if (lib_dir / "thermostat.pretty").exists():
+            (out / "lib-svg").mkdir()
+            r = subprocess.run(["kicad-cli", "fp", "export", "svg", "--output", str(out / "lib-svg"),
+                                str(lib_dir / "thermostat.pretty")], capture_output=True, text=True)
+            n_fp = len(list((lib_dir / "thermostat.pretty").glob("*.kicad_mod")))
+            n_svg = len(list((out / "lib-svg").glob("*.svg")))
+            lines = [] if r.returncode == 0 and n_svg == n_fp else [
+                f"LIB_RENDER: kicad-cli rc {r.returncode}, {n_svg} svg for {n_fp} footprints: "
+                + (r.stderr or r.stdout)[-400:]]
+            run.inline("lib_render", lines)
     elif not blocked:
         run.record("lib_check", "DEFER: library status absent (milestone 2)", [])
 
