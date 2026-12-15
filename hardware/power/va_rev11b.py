@@ -743,7 +743,7 @@ def sec_C():
         if r[0].startswith("R11") or r[0] == "R9-3":
             print(f"| {r[0]} | {r[1]} | {r[2]} | {r[4]} | {r[6]} | {r[8]} | {r[7]} |")
     print(f"\nAdded to existing lines (vs base): {a1b}. Stock / price: LCSC public library, "
-          "hardware/bom/evidence/jlc-r11b2.json (2026-12-14 22:47 PST; reference price, not a purchase path).\n")
+          "hardware/bom/evidence/jlc-r11b-plan*.json (2026-12-14 22:47–22:58 PST; reference price, not a purchase path).\n")
 
 
 def main():

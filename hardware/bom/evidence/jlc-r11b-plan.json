@@ -1,0 +1,250 @@
+{
+ "fetched_utc": "2026-12-15T06:47:28Z",
+ "parts": {
+  "2N7002,215": [
+   {
+    "lcsc": "C65189",
+    "library": "expand",
+    "manufacturer": "Nexperia",
+    "p10": 0.0155,
+    "p100": 0.0155,
+    "stock": 920726,
+    "url": "https://www.lcsc.com/product-detail/mosfets_nexperia-2n7002-215_C65189.html"
+   }
+  ],
+  "74LVC14APW,118": [
+   {
+    "lcsc": "C6066",
+    "library": "expand",
+    "manufacturer": "Nexperia",
+    "p10": 0.143,
+    "p100": 0.1121,
+    "stock": 205801,
+    "url": "https://www.lcsc.com/product-detail/inverters_nexperia-74lvc14apw-118_C6066.html"
+   }
+  ],
+  "74LVC2G14GW,125": [
+   {
+    "lcsc": "C6085",
+    "library": "expand",
+    "manufacturer": "Nexperia",
+    "p10": 0.1241,
+    "p100": 0.0976,
+    "stock": 23404,
+    "url": "https://www.lcsc.com/product-detail/inverters_nexperia-74lvc2g14gw-125_C6085.html"
+   }
+  ],
+  "74LVC3G14DP,125": [
+   {
+    "lcsc": "C458186",
+    "library": "expand",
+    "manufacturer": "Nexperia",
+    "p10": 0.3376,
+    "p100": 0.3261,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/inverters_nexperia-74lvc3g14dp-125_C458186.html"
+   },
+   {
+    "lcsc": "C9900006099",
+    "library": "expand",
+    "manufacturer": "JLCPCB Assembly",
+    "p10": 0.0007,
+    "p100": 0.0007,
+    "stock": 0,
+    "url": null
+   }
+  ],
+  "BAT54,215": [
+   {
+    "lcsc": "C85084",
+    "library": "expand",
+    "manufacturer": "Nexperia",
+    "p10": 0.0177,
+    "p100": 0.0177,
+    "stock": 18689,
+    "url": "https://www.lcsc.com/product-detail/schottky-diodes_nexperia-bat54-215_C85084.html"
+   }
+  ],
+  "BZX84C12,215": [],
+  "BZX84C12-7-F": [
+   {
+    "lcsc": "C85186",
+    "library": "expand",
+    "manufacturer": "Diodes Incorporated",
+    "p10": 0.2803,
+    "p100": 0.2221,
+    "stock": 233,
+    "url": "https://www.lcsc.com/product-detail/zener-diodes_diodes-incorporated-bzx84c12-7-f_C85186.html"
+   }
+  ],
+  "DMG1012T-7": [
+   {
+    "lcsc": "C20512",
+    "library": "expand",
+    "manufacturer": "Diodes Incorporated",
+    "p10": 0.0731,
+    "p100": 0.0586,
+    "stock": 41501,
+    "url": "https://www.lcsc.com/product-detail/mosfets_diodes-incorporated-dmg1012t-7_C20512.html"
+   },
+   {
+    "lcsc": "C7473321",
+    "library": "expand",
+    "manufacturer": "KUU",
+    "p10": 0.0279,
+    "p100": 0.0279,
+    "stock": 13120,
+    "url": "https://www.lcsc.com/product-detail/mosfets_kuu-dmg1012t-7_C7473321.html"
+   }
+  ],
+  "MMBT5401LT1G": [
+   {
+    "lcsc": "C21488",
+    "library": "expand",
+    "manufacturer": "onsemi",
+    "p10": 0.0372,
+    "p100": 0.0372,
+    "stock": 72620,
+    "url": "https://www.lcsc.com/product-detail/bipolar-bjt_onsemi-mmbt5401lt1g_C21488.html"
+   }
+  ],
+  "MMBZ5242BLT1G": [
+   {
+    "lcsc": "C236184",
+    "library": "expand",
+    "manufacturer": "onsemi",
+    "p10": 0.0516,
+    "p100": 0.0411,
+    "stock": 7592,
+    "url": "https://www.lcsc.com/product-detail/zener-diodes_onsemi-mmbz5242blt1g_C236184.html"
+   }
+  ],
+  "SI2309CDS-T1-GE3": [
+   {
+    "lcsc": "C10493",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 0.2052,
+    "p100": 0.1561,
+    "stock": 49569,
+    "url": "https://www.lcsc.com/product-detail/mosfets_vishay-intertech-si2309cds-t1-ge3_C10493.html"
+   },
+   {
+    "lcsc": "C5350873",
+    "library": "expand",
+    "manufacturer": "TECH PUBLIC",
+    "p10": 0.0734,
+    "p100": 0.0587,
+    "stock": 7054,
+    "url": "https://www.lcsc.com/product-detail/mosfets_tech-public-si2309cds-t1-ge3_C5350873.html"
+   },
+   {
+    "lcsc": "C3280181",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 0.3245,
+    "p100": 0.2414,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/mosfets_vishay-intertech-si2309cds-t1-ge3_C3280181.html"
+   }
+  ],
+  "SN74LVC14APWR": [
+   {
+    "lcsc": "C7663",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.2167,
+    "p100": 0.1723,
+    "stock": 179284,
+    "url": "https://www.lcsc.com/product-detail/inverters_texas-instruments-sn74lvc14apwr_C7663.html"
+   }
+  ],
+  "SN74LVC1G11DBVR": [
+   {
+    "lcsc": "C22046",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.1364,
+    "p100": 0.108,
+    "stock": 25748,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_texas-instruments-sn74lvc1g11dbvr_C22046.html"
+   }
+  ],
+  "SN74LVC74APWR": [
+   {
+    "lcsc": "C350561",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.3066,
+    "p100": 0.2299,
+    "stock": 2227,
+    "url": "https://www.lcsc.com/product-detail/flip-flops_texas-instruments-sn74lvc74apwr_C350561.html"
+   }
+  ],
+  "SQ2309ES-T1_GE3": [
+   {
+    "lcsc": "C85137",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 0.3816,
+    "p100": 0.287,
+    "stock": 9468,
+    "url": "https://www.lcsc.com/product-detail/mosfets_vishay-intertech-sq2309es-t1-ge3_C85137.html"
+   }
+  ],
+  "TPS3808G01DBVR": [
+   {
+    "lcsc": "C19653",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 1.4919,
+    "p100": 1.1658,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/supervisor-and-reset-ics_texas-instruments-tps3808g01dbvr_C19653.html"
+   }
+  ],
+  "TPS3808G01DBVT": [
+   {
+    "lcsc": "C702161",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 2.0854,
+    "p100": 1.9093,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/supervisor-and-reset-ics_texas-instruments-tps3808g01dbvt_C702161.html"
+   }
+  ],
+  "TPS389001DSER": [
+   {
+    "lcsc": "C1509297",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 2.6512,
+    "p100": 2.2175,
+    "stock": 91,
+    "url": "https://lcsc.com/product-detail/supervisor-and-reset-ics_texas-instruments-tps389001dser_C1509297.html"
+   }
+  ],
+  "ZXMP6A13FTA": [
+   {
+    "lcsc": "C154761",
+    "library": "expand",
+    "manufacturer": "Diodes Incorporated",
+    "p10": 0.4712,
+    "p100": 0.3669,
+    "stock": 97,
+    "url": "https://www.lcsc.com/product-detail/mosfets_diodes-incorporated-zxmp6a13fta_C154761.html"
+   },
+   {
+    "lcsc": "C3021114",
+    "library": "expand",
+    "manufacturer": "TECH PUBLIC",
+    "p10": 0.0819,
+    "p100": 0.0729,
+    "stock": 19914,
+    "url": "https://www.lcsc.com/product-detail/mosfets_tech-public-zxmp6a13fta_C3021114.html"
+   }
+  ]
+ },
+ "source": "jlcpcb parts library (LCSC prices, USD)"
+}
