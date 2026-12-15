@@ -61,6 +61,10 @@ alternate candidates.
                     consigned symbol not on the list, a listed MPN with no
                     symbol, or a malformed entry fails.  The catalog's
                     supply column comes from the list.
+  CATALOG_YAML      a sourcing.yaml text value contains what looks like a
+                    swallowed key ("<MPN>: >-" or "<MPN>: |" inside a folded
+                    scalar: an indentation slip that merges one entry into
+                    the previous one; 738580e review 4)
 """
 from __future__ import annotations
 
@@ -304,6 +308,21 @@ def bom_qty(lib, name, f, bad):
     return raw
 
 
+SWALLOWED = re.compile(r"(?:^|\s)[A-Za-z0-9][\w.,*+/-]*:\s*[>|][-+]?(?=\s|$)")
+
+
+def _texts(d, where=""):
+    """every string value in the sourcing map with its key path"""
+    if isinstance(d, dict):
+        for k, v in d.items():
+            yield from _texts(v, f"{where}.{k}" if where else str(k))
+    elif isinstance(d, list):
+        for i, v in enumerate(d):
+            yield from _texts(v, f"{where}[{i}]")
+    elif isinstance(d, str):
+        yield where, d
+
+
 def build(lib, src):
     bad = []
     ev = lib / src["jlc_evidence"]
@@ -316,6 +335,11 @@ def build(lib, src):
     governed = load_governed(lib, bad)
     for g in sorted(set(governed) - {f["MPN"] for _n, f in parts}):
         bad.append(f"CATALOG_SUPPLY: critical.yaml consigned lists {g}, which no native symbol carries")
+    for where, text in _texts(src):
+        m = SWALLOWED.search(text)
+        if m:
+            bad.append(f"CATALOG_YAML: sourcing.yaml {where}: the text contains {m.group(0)!r}, a key "
+                       "swallowed into the folded value above it (re-indent it as its own entry)")
     cands = src.get("candidates") or {}
     # sourcing_risk {MPN: reason}: parts the lead put on the sourcing-risk
     # list (single source, low stock); shown in the catalog flags

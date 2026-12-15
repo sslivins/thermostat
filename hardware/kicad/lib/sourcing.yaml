@@ -78,7 +78,8 @@ candidates:
     budget against a manufacturer-backed or measured A121 limit.  Pad
     centres and the 1-3 crystal diagonal agree with ECS_ECX-2236.
     YXC X322524MOB4SI (docs/cr3-radar.md) is a 3.2 x 2.5 package, not
-    land-compatible.  SN74LVC1G17DBVR: >-
+    land-compatible.
+  SN74LVC1G17DBVR: >-
     Nexperia 74LVC1G17GV,125 (SOT753, LCSC C6076, stock 2820; datasheet
     fetch denied 2026-12-14 PT, pinout unverified); candidate, not admitted.
     (Diodes 74LVC1G17W5-7 is admitted above.)
