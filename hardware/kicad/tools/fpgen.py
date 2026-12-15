@@ -73,6 +73,11 @@ Pad spec:
         round hole (alignment/locating), pad size = drill (no copper), mask
         opening d + 2m on F and B; its hole is checked against KiCad's
         NPTH drill file by lp_plot (pseudo-layer NPTH)
+  {num, at: [x, y], size: [w, h], drill: d, shape: circle|oval|rect}
+        (or a grid spec with drill) plated through-hole lands: copper on
+        F.Cu and B.Cu, NSMD mask on F.Mask and B.Mask, never paste (no
+        paste key), round finished hole d on the PTH pseudo-layer (lp_plot
+        checks it against KiCad's PTH drill file); default shape circle
 Coordinates in mm, KiCad orientation (y down), pad size [x, y].  Pads are
 emitted at rotation 0 with explicit solder_mask_margin and
 solder_paste_margin (never the board default).
@@ -215,6 +220,9 @@ def expand(lp):
         if isinstance(spec, dict) and "npth" in spec:
             out.append(_npth(spec))
             continue
+        if isinstance(spec, dict) and "drill" in spec:
+            out += _pth(spec, dmask)
+            continue
         mask = spec.get("mask", dmask)
         paste = spec.get("paste", dpaste)
         shape = spec.get("shape", "roundrect" if corner > 0 else "rect")
@@ -283,6 +291,45 @@ def paste_citation(pn, num="?"):
     return pn
 
 
+def _pth(spec, dmask):
+    """a plated through-hole land: any numbered pad spec with ``drill: d``
+    (a round finished hole).  Copper of the spec's size and shape on F.Cu
+    and B.Cu, an NSMD mask opening on F.Mask and B.Mask, no paste (a THT
+    joint is hand/selective/wave soldered, not stencil printed: a paste key
+    is an error), the hole on the PTH pseudo-layer."""
+    if "paste" in spec:
+        raise SpecError(f"plated pad {spec}: no paste key (a THT land is not stencil printed)")
+    try:
+        dia = float(spec["drill"])
+    except (TypeError, ValueError) as e:
+        raise SpecError(f"plated pad drill must be a diameter: {spec}") from e
+    mask = spec.get("mask", dmask)
+    if not isinstance(mask, dict) or mask.get("type") != "nsmd":
+        raise SpecError(f"plated pad {spec}: mask must be nsmd {{type: nsmd, margin}}")
+    shape = spec.get("shape", "circle")
+    if shape not in ROUND + ("rect",):
+        raise SpecError(f"plated pad shape {shape!r} not circle|oval|rect")
+    out = []
+    for num, x, y, w, h in _positions({k: v for k, v in spec.items() if k != "drill"}):
+        if not num:
+            raise SpecError("a plated pad is numbered")
+        if shape == "circle" and abs(w - h) > 1e-9:
+            raise SpecError(f"pad {num}: circle needs equal width and height, got {w} x {h}")
+        if dia <= 0 or dia >= min(w, h):
+            raise SpecError(f"pad {num}: drill {dia} must be > 0 and leave an annular ring in {w} x {h}")
+        out.append({"num": num, "x": x, "y": y, "shape": shape, "cu": (w, h),
+                    "r": None if shape in ROUND else 0.0, "mask_margin": R(mask["margin"]),
+                    "paste_margin": None, "extra": [], "hold": False, "drill": R(dia)})
+    return out
+
+
+def pth_features(shape, x, y, w, h, r, m, dia):
+    """what KiCad plots for a plated round-hole pad on *.Cu *.Mask: copper
+    and mask on both outer sides and the hole (pseudo-layer PTH)"""
+    return pad_features(shape, x, y, w, h, r, ["F.Cu", "B.Cu", "F.Mask", "B.Mask"], m, None) + \
+        [("PTH", R(x), R(y), R(dia), R(dia), "hole", None)]
+
+
 def _npth(spec):
     """{npth: d, at: [x, y], mask_margin: m}: an unnumbered non-plated round
     hole (an alignment or locating hole).  Pad size = drill (no copper);
@@ -323,6 +370,9 @@ def features(lp):
     for d in expand(lp):
         if d.get("npth"):
             out += npth_features(d["x"], d["y"], d["cu"][0], d["mask_margin"])
+            continue
+        if d.get("drill"):
+            out += pth_features(d["shape"], d["x"], d["y"], *d["cu"], d["r"], d["mask_margin"], d["drill"])
             continue
         lays = ["F.Cu"] + (["F.Mask"] if d["mask_margin"] is not None else []) + \
                (["F.Paste"] if d["paste_margin"] is not None else [])
@@ -450,6 +500,12 @@ def render(name, ent):
             s.append(f'\t(pad "" np_thru_hole circle\n\t\t(at {_f(d["x"])} {_f(d["y"])})\n'
                      f'\t\t(size {_f(dia)} {_f(dia)})\n\t\t(drill {_f(dia)})\n'
                      f'\t\t(layers "*.Cu" "*.Mask")\n\t\t(solder_mask_margin {_f(d["mask_margin"])})\n\t)\n')
+            continue
+        if d.get("drill"):
+            s.append(f'\t(pad "{d["num"]}" thru_hole {d["shape"]}\n\t\t(at {_f(d["x"])} {_f(d["y"])})\n'
+                     f'\t\t(size {_f(d["cu"][0])} {_f(d["cu"][1])})\n\t\t(drill {_f(d["drill"])})\n'
+                     f'\t\t(layers "*.Cu" "*.Mask")\n\t\t(remove_unused_layers no)\n'
+                     f'\t\t(solder_mask_margin {_f(d["mask_margin"])})\n\t)\n')
             continue
         lays = ["F.Cu"] + (["F.Mask"] if d["mask_margin"] is not None else []) + \
                (["F.Paste"] if d["paste_margin"] is not None else [])

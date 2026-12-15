@@ -1549,6 +1549,80 @@ def n60(lib):
     p.write_text(t)
 
 
+# ------------------------------------------- plated through-hole lands (THT)
+MM = "MillMax_0914-2-15-20-77-14-11-0"
+
+
+def _mm_sub(lib, old, new):
+    p = _fp(lib, MM)
+    t = p.read_text()
+    assert old in t, old
+    p.write_text(t.replace(old, new, 1))
+
+
+@fixture("P-L5", None, kind="prodlib", desc="baseline plot: Mill-Max 0914-2 plated land: F/B copper and mask and the PTH drill file match the record")
+def pl5(lib):
+    return {"plot": [MM]}
+
+
+@fixture("N61", "LANDPATTERN", kind="prodlib", reason="PTH")
+def n61(lib):
+    """0914-2 finished hole 0.85 -> 0.60 in the footprint only (smaller than the maker's .029 min)"""
+    _mm_sub(lib, "(drill 0.85)", "(drill 0.6)")
+
+
+@fixture("N61-2", "LP_PLOT", kind="prodlib", reason="PTH")
+def n61_2(lib):
+    """plotted: 0914-2 drilled 0.6 against the record's 0.85"""
+    _mm_sub(lib, "(drill 0.85)", "(drill 0.6)")
+    return {"plot": [MM]}
+
+
+@fixture("N61-3", "LANDPATTERN", kind="prodlib", reason="thru_hole")
+def n61_3(lib):
+    """0914-2 plated pad on F.Cu only (no back copper or mask): not a representable plated land"""
+    _mm_sub(lib, '(layers "*.Cu" "*.Mask")', '(layers "F.Cu" "F.Mask")')
+
+
+@fixture("N61-4", "LANDPATTERN", kind="prodlib", reason="thru_hole")
+def n61_4(lib):
+    """0914-2 oval (slotted) drill"""
+    _mm_sub(lib, "(drill 0.85)", "(drill oval 0.85 1.2)")
+
+
+@fixture("N61-5", "LANDPATTERN", kind="prodlib", reason="attr")
+def n61_5(lib):
+    """0914-2 placement attribute smd (would go into the SMT placement file)"""
+    _mm_sub(lib, "(attr through_hole)", "(attr smd)")
+
+
+@fixture("N61-6", "LANDPATTERN", kind="prodlib", reason="paste")
+def n61_6(lib):
+    """record: a paste key on the plated land (THT is not stencil printed)"""
+    _rec(lib, MM, "drill", "0.85}", "0.85, paste: land}")
+
+
+@fixture("N61-7", "LANDPATTERN", kind="prodlib", reason="annular ring")
+def n61_7(lib):
+    """record: drill 1.5 in a 1.40 land (no annular ring)"""
+    _rec(lib, MM, "drill", "0.85", "1.5")
+
+
+@fixture("N61-8", "LANDPATTERN", kind="prodlib", reason="not in")
+def n61_8(lib):
+    """0914-2 copper ring 1.40 -> 1.10 in the footprint only"""
+    _mm_sub(lib, "(size 1.4 1.4)", "(size 1.1 1.1)")
+
+
+@fixture("N61-9", "LANDPATTERN", kind="prodlib", reason="attr None")
+def n61_9(lib):
+    """TC2030 (all-SMD) loses its placement attribute: it would drop out of the SMT placement file"""
+    p = _fp(lib, TC)
+    t = p.read_text()
+    assert "\t(attr smd)\n" in t
+    p.write_text(t.replace("\t(attr smd)\n", "", 1))
+
+
 @fixture("N58-6", "LANDPATTERN", kind="prodlib", reason="unequal")
 def n58_6(lib):
     """A121 ball land drawn as a 0.3 x 0.35 'circle'"""

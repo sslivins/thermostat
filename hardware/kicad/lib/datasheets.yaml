@@ -63,3 +63,8 @@ docs:
   # datasheets, revision matched against the maker's document code)
   erjp08: {url: "https://datasheet.lcsc.com/datasheet/pdf/989c0c5cfafe71c3329f7341a224952d.pdf?productCode=C2088065", doc: "Panasonic Anti-Surge Thick Film Chip Resistors ERJ PA2/P03/PA3/P06/P08/P14 (10-Feb-20)", pages: 8, sha256: 0ea20d4c4cacab2ed4f78f1a5b283482259239d77fafa915f75ff4da1989a4e9}
   ts820: {url: "https://datasheet.lcsc.com/datasheet/pdf/5dbe28b3e1e047f1d3ccfbbaab40d8fa.pdf?productCode=C2970068", doc: "ST DS2118 Rev 9 (November 2021) TN805, TN815, TS820, TYN608", pages: 20, sha256: 90a411e20256cd54ffd1d1c67b991a7f977b8d053f60e5b07e6d11c647677c6d}
+  # J2 (lead ruling 7734796615; fetched 2026-12-15 PT on builder.mi): the
+  # maker's series drawing from the part page
+  # https://www.mill-max.com/products/discrete-spring-loaded-pins/spring-loaded-pin-with-standard-tail/0914/0914-2-15-20-77-14-11-0
+  # (an Illustrator SVG; one sheet)
+  millmax0914: {url: "https://www.mill-max.com/sites/default/files/external/products/fullsize/2020-02/0914-x.svg", doc: "Mill-Max 0914-X-15-20-77-14-11-0 Long stroke product drawing (0914-x.svg 2020-02)", pages: 1, sha256: 6e52668a7795f3328ec92db007fadc71efd16a94d5fef19cc85b1c4ce44acbf2}

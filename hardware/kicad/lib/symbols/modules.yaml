@@ -7,9 +7,8 @@
 # exact-MPN query ran and returned no row (lib_catalog CATALOG_QUERY).
 # Hand_Class: H3 leadless / bottom-terminated (hot plate or hot air with
 # stencil), H0 no component (bare pads).
-# Deferred from 2b (implementing comment on #10): Mill-Max 0951 (J2; rating
-# conflict 2 A certificate vs 8 A web page, drawing URL not re-captured),
-# SKRTLAE010 (2017 web drawing ambiguous), EVQ-P7C01P, the Molex FFCs and
+# Deferred from 2b (implementing comment on #10): the J2 9-contact symbol
+# (pitch question; the 0914-2 contact footprint is drawn), SKRTLAE010 (2017 web drawing ambiguous), EVQ-P7C01P, the Molex FFCs and
 # WAGO 2601 (maker drawings not retrievable), HSH1840 (Eaton 403),
 # SHT45, VEML7700, STM32L431, ECS crystal and every #8 / #9 part.
 - name: ESP32-S31-WROOM-1U-N16R16V

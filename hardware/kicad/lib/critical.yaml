@@ -34,7 +34,7 @@ critical:
 # Plan §5 critical parts not drawn yet; frozen mode fails while any remain.
 pending:
   - {name: FFC connectors, why: "Molex FFC connectors (contact side); deferred from 2b: Molex drawings time out (LCSC copies are not maker-hosted)"}
-  - {name: J2/plate pads, why: "Mill-Max 0951 spring pins + plate target lands; not built: lead ruling, the 2 A per-part certificate governs (below 2.35 A); alternates proposed on #10 for mechanical; plate lands are phase 2"}
+  - {name: J2/plate pads, why: "J2 = Mill-Max 0914-2-15-20-77-14-11-0 (lead ruling, provisional): the single-contact footprint is drawn (MM-HOLE hold); the 9-contact symbol and row wait on the contract pitch question (2.54 + 1.5 mm each side of R and C: R-C gap 4.04 or 5.54?) and the per-part current rating Stefan asked Mill-Max for; plate lands are phase 2"}
   - {name: WAGO 2601-3107, why: "terminal block; deferred from 2b: WAGO datasheet fetch returns HTML, retry"}
   - {name: TPS2553, why: "U90; deferred with #8 H-VA-FAULT stub A, rev 11 (planning comment 7722099800)"}
   - {name: stub-B power parts, why: "#9 store, round 9 in flux; at the freeze"}

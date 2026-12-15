@@ -15,12 +15,13 @@ lib_check compares the .kicad_mod against):
   F.Mask    one flash per pad opening and per declared aperture (fpgen
             emits a separate aperture as an unnumbered F.Mask pad)
   F.Paste   one flash per paste aperture / window (size and radius)
-  B.Mask    only the back openings of declared npth alignment holes
+  B.Mask    the back openings of declared npth alignment holes and of
+            plated (drill) lands
+  B.Cu      one flash per plated (drill) land, as on F.Cu
   NPTH, PTH pseudo-layers from kicad-cli's Excellon drill export
             (plated and non-plated files apart): one hole per declared
-            npth at its diameter; PTH always empty (no plated holes are
-            representable)
-  B.Cu, B.Paste, Edge.Cuts   nothing
+            npth, and one per plated land, at its finished diameter
+  B.Paste, Edge.Cuts   nothing
 
 Regions are never expected (no footprint artwork is declared as a
 filled shape), so any region is undeclared artwork.

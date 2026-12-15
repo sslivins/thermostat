@@ -972,3 +972,31 @@ footprints:
         - {num: 2, at: [-3.0, 0], size: [6.7, 6.7]}
         - {num: 1, at: [4.85, 2.286], size: [3.0, 1.6]}
         - {num: 3, at: [4.85, -2.286], size: [3.0, 1.6]}
+  MillMax_0914-2-15-20-77-14-11-0:
+    source: "fpgen from the Mill-Max 0914-X-15-20-77-14-11-0 Long stroke product drawing (0914-x.svg 2020-02): solder mount in a .029 min. mounting hole"
+    licence: project
+    checked_by: "lib_check LANDPATTERN + lp_plot; transcription by hw-electronics 2026-12-15 PT from the rendered drawing"
+    generator: fpgen
+    mount: THT
+    descr: "Mill-Max 0914-2-15-20-77-14-11-0 long-stroke spring-loaded pin, solder tail (one J2 contact; the 9-pin row is placed on the board)"
+    envelope: [1.83, 1.83]
+    envelope_note: ".072 dia flange (1.83); the .055 dia shoulder (1.40) seats on the board; 0914-2 A .334 (8.48) seat to tip, B .272 (6.91), full stroke .090 +/-.005 (2.29), mid stroke .045; tail .025 dia x .115 (2.92) below the seat; lengths +/-.006, diameters +/-.002"
+    land_pattern:
+      drawing: "0914-X-15-20-77-14-11-0 Long stroke, solder mount in .029 min. mounting hole"
+      rev: "0914-x.svg 2020-02"
+      document: millmax0914
+      page: 1
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default"
+      notes: >-
+        The maker fixes only the mounting hole (.029 in = 0.737 mm minimum)
+        for a .025 in (0.635 +/- 0.05 mm) tail.  Finished hole 0.85 mm
+        (fab tolerance +/-0.08 -> 0.77 to 0.93: >= 0.737 min, and <= 0.15
+        radial gap around the maximum 0.686 tail for solder fill).  Copper
+        1.40 mm round = the .055 seating-shoulder diameter (annular ring
+        0.275).  Neither the drill nor the ring is a maker land: hold MM-HOLE.
+      pads:
+        - {num: 1, at: [0, 0], size: [1.40, 1.40], drill: 0.85}
+    holds:
+      - {id: MM-HOLE, what: "0.85 finished hole / 1.40 ring chosen against the maker's .029 min hole: confirm the finished-hole tolerance with the selected fab and the solder process (THT on the back face)", owner: hw-electronics, until: "fabrication readiness"}

@@ -349,10 +349,20 @@ spellings are one row when maker, class and stock agree (C29-8); when they
 disagree the code is CATALOG_QUERY "conflicting evidence" and no row is used,
 never first-row-wins (C29-6 stock, C29-7 class).
 
-Still deferred, with the reason: Mill-Max 0951 / J2 (lead ruling: the 2 A
-certificate governs, below the 2.35 A needed; alternates proposed on #10, not
-built until mechanical decides), SKRTLAE010, EVQ-P7C01P, VEML7700, ECS-240,
+Plated through-hole lands: a pad spec with `drill: d` is a plated land
+(copper and nsmd mask on both faces, round finished hole d, no paste key; the
+hole must leave an annular ring). lib_check accepts a `thru_hole` pad only as
+a numbered circle/oval/rect with one round drill on `*.Cu *.Mask` with an
+explicit mask margin, compares it with the record like any land, and requires
+`(attr through_hole)` on a footprint with plated holes and `(attr smd)`
+otherwise (run_fixtures N61..N61-9; plotted P-L5, N61-2). J2 is drawn as one
+Mill-Max 0914-2-15-20-77-14-11-0 contact (lead ruling, provisionally accepted):
+the maker gives only the .029 in minimum hole for the .025 in tail, so the
+0.85 mm hole / 1.40 mm land are a project calculation under hold MM-HOLE. The
+9-contact row is placed on the board once the contract pitch is settled.
+
+Still deferred, with the reason: SKRTLAE010, EVQ-P7C01P, VEML7700, ECS-240,
 STM32L431CBU6, Molex FFC and WAGO (drawings in hand or being re-fetched;
 next batch), HSH1840 (Eaton 403; distributor mirror next), SHT45, F1 clips,
-AC05, C_BULK, BT1 (need plated-hole support). The #8 H-VA-FAULT and #9 store
+AC05, C_BULK, BT1 (plated-hole support now exists; next batch). The #8 H-VA-FAULT and #9 store
 parts stay out.

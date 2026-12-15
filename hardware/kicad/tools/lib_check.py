@@ -236,9 +236,33 @@ def fp_geometry(fp, fname, add):
                     continue
                 feats += fpgen.npth_features(_num(at[1]), _num(at[2]), dd[0], _num(m[1]))
                 continue
+            if kind == "thru_hole":
+                # a plated land: numbered, round finished hole, layers
+                # *.Cu *.Mask (both outer sides), explicit mask margin, no
+                # paste; copper/mask on F and B plus the hole (pseudo-layer
+                # PTH) are compared with the record like any other feature
+                at, size, drill = find(node, "at"), find(node, "size"), find(node, "drill")
+                m = find(node, "solder_mask_margin")
+                raw = [v for v in drill[1:] if not isinstance(v, list)] if drill else []
+                dd = [_num(v) for v in raw] if len(raw) == 1 and re.fullmatch(r"-?\d+(\.\d+)?", str(raw[0])) else []
+                off = find(drill, "offset") if drill else None
+                rot = _num(at[3]) % 360 if at is not None and len(at) > 3 else 0.0
+                if not num or shape not in ("circle", "oval", "rect") or len(dd) != 1 or off is not None \
+                        or sorted(layers) != ["*.Cu", "*.Mask"] or m is None or rot % 90 > 1e-6:
+                    add("LANDPATTERN", f"{fname}: {what} thru_hole: only a numbered circle/oval/rect pad with "
+                        "one round centred drill, layers *.Cu *.Mask, an explicit mask margin and an "
+                        "orthogonal rotation is representable")
+                    continue
+                x, y, w, h = _num(at[1]), _num(at[2]), _num(size[1]), _num(size[2])
+                if round(rot) % 180 == 90:
+                    w, h = h, w
+                r = None if shape in fpgen.ROUND else 0.0
+                pads.append({"num": num, "x": x, "y": y, "cu": (w, h), "shape": shape, "r": r})
+                feats += fpgen.pth_features(shape, x, y, w, h, r, _num(m[1]), dd[0])
+                continue
             if kind != "smd":
-                add("LANDPATTERN", f"{fname}: {what} is {kind}; only smd pads and npth alignment holes are "
-                    "representable in a land_pattern record (no plated holes, no THT)")
+                add("LANDPATTERN", f"{fname}: {what} is {kind}; only smd pads, plated round-hole lands and "
+                    "npth alignment holes are representable in a land_pattern record")
                 continue
             if shape not in fpgen.SHAPES:
                 add("LANDPATTERN", f"{fname}: {what} shape {shape}: only {fpgen.SHAPES} are representable")
@@ -828,6 +852,19 @@ def check(lib: pathlib.Path, projects, require_fields, require_lp=False, frozen=
                 # a declared body outline carries the pin-1 cue
                 for msg in pin1_cue(fname, fp):
                     add("PIN1_CUE", msg)
+            # placement class: a footprint with plated holes is through_hole
+            # (pick-and-place / selective solder), else smd
+            tht = any(isinstance(p, list) and len(p) > 2 and str(p[2]) == "thru_hole" for p in find_all(fp, "pad"))
+            attr = find(fp, "attr")
+            want = "through_hole" if tht else "smd"
+            toks = [str(a) for a in attr[1:]] if attr is not None else []
+            have = next((a for a in toks if a in ("smd", "through_hole")), None)
+            # a missing class on an all-SMD footprint is only an error where
+            # land records are required (the product library), and not for
+            # a bare-pad footprint kept out of the placement files
+            bare = "exclude_from_pos_files" in toks and not tht
+            if have != want and (tht or have is not None or (require_lp and not bare)):
+                add("LANDPATTERN", f"{fname}: attr {' '.join(toks) or None} but its pads make it {want}")
         for m in find_all(fp, "model"):
             path = str(m[1])
             if re.search(r"\$\{KICAD\d*_3DMODEL_DIR\}", path) or path.startswith("/") or re.match(r"[A-Za-z]:", path):
