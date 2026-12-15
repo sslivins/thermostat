@@ -70,9 +70,11 @@ C_CT151_RANGE = (C_CT151 * (1 - 0.05 - 30e-6 * 65), C_CT151 * (1 + 0.05 + 30e-6 
 I_LEAK = 1.5e-3
 # T2 envelope widening (F3 / finding 4): INA190 V_OS billed at 60 uV RTI all-in (4 x the 15 uV row at V_S 1.8 V, covering
 # V_S 3.20-3.45 V PSRR and drift [verify SBOS863D 6.5]) instead of rev 10's VOS10 37.2 uV, over R96 20 mOhm; set-chain delay
-# (TLV1821 t_pd typical only) billed 20 us at minimum overdrive [E]: the filter output moves < 0.1 mA in 20 us, so the
-# widening is the offset term. Applied to the DP I_th max (section B) and to the nuisance headroom (plan section 3.1).
-DI_T2X = (60e-6 - R10.VOS10) / 0.020
+# (TLV1821 t_pd typical only) billed 20 us [E]: at the largest DP slope (I_OS max + rest - I_th) / tau min ~ 15 A/s the filter output moves
+# <= 0.3 mA in 20 us, billed as +0.3 mA on I_th. Divider tracking: R97 / R98 0.1 % each with 25 ppm/K in opposite directions over 65 K gives
+# a ratio error (1 - k)(2 x 0.1 % + 2 x 25 ppm/K x 65 K) = 0.465 x 0.525 % = 0.244 % vs the 0.2 % rev 10 billed: +0.044 % of
+# the trip max. Applied to the DP I_th max (section B) and to the nuisance headroom (plan section 3.1).
+DI_T2X = (60e-6 - R10.VOS10) / 0.020 + 0.00044 * 0.5968 + 0.3e-3
 C_CT152 = 0.94e-6                                  # 2 x GRM31C5C1E474JE01L C0G 5 %
 C_CT152_RANGE = (C_CT152 * (1 - 0.05 - 30e-6 * 65), C_CT152 * (1 + 0.05 + 30e-6 * 65))
 # bulk and series path
