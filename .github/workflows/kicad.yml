@@ -1,21 +1,18 @@
 name: kicad
 
-# Gate 2b schematic gates (docs/g2b-schematic-plan.md §6.2): regeneration,
-# library integrity, ERC gate, stub boundary check, exports, BOM and the
-# reason-coded gate fixtures. Rule checks, not measurements.
+# Gate 2b KiCad gates (docs/g2b-schematic-plan.md §6.2): project state,
+# regeneration, library integrity, ERC gate, stub boundary check, exports,
+# BOM, gate and CI fixtures, mandatory-output check, run manifest; then an
+# independent job verifies the uploaded artifact against the manifest and
+# the commit.  Rule checks, not measurements.
 on:
   workflow_dispatch:
   push:
+    # no path filter: every hw/** revision gets a revision-matched run
     branches: ["hw/**"]
-    paths:
-      - hardware/kicad/**
-      - hardware/bom/**
-      - .github/workflows/kicad.yml
   pull_request:
     paths:
-      - hardware/kicad/**
-      - hardware/bom/**
-      - hardware/power/**
+      - hardware/**
       - docs/interface-contract.md
       - docs/parts-selection.md
       - docs/studies/**
@@ -32,7 +29,7 @@ env:
 jobs:
   gates:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     container:
       # tag 10.0.9-amd64, pinned by digest (plan §6.1)
       image: kicad/kicad@sha256:95b9db852c7025111dcbe2cd774e2a102522fad71d74c0257807368513180793
@@ -54,10 +51,28 @@ jobs:
             cat kicad-out/kicad-version.txt kicad-out/steps.tsv 2>/dev/null
             echo '```'
             [ -f kicad-out/fixtures/fixtures.md ] && cat kicad-out/fixtures/fixtures.md
+            [ -f kicad-out/ci_fixtures/ci_fixtures.md ] && cat kicad-out/ci_fixtures/ci_fixtures.md
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: kicad-${{ github.sha }}
           path: kicad-out/
+          if-no-files-found: error
           retention-days: 90
+
+  verify:
+    # independent check that the artifact is exactly what the manifest
+    # says, for exactly this commit (plan §6.2)
+    needs: gates
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: kicad-${{ github.sha }}
+          path: artifact
+      - name: verify manifest
+        shell: bash
+        run: python3 hardware/kicad/tools/manifest.py --repo "$GITHUB_WORKSPACE" --out artifact --verify --commit "$GITHUB_SHA"

@@ -1,0 +1,316 @@
+"""Gate 2b KiCad CI driver (plan §6.2).  Fail-closed.
+
+    python3 ci.py [--root KI] --out OUT [--no-fixtures]
+
+KI (default: the directory above tools/) holds projects.yaml, which states
+for the library and every project whether it is generated from YAML or
+frozen (hand-maintained in the KiCad GUI).  Steps, all run even after a
+failure so the artifact set is complete:
+
+  1. state     projects.yaml schema and the files each state requires
+               (PROJECT_STATE)
+  2. regen     generated library/projects must equal a fresh generator run
+               into a temp dir, as an exact file set (REGEN_DIFF,
+               REGEN_MISSING, REGEN_EXTRA).  Frozen items are not
+               regenerated and are never written to.
+  3. lib_check library integrity (absent library: deferred, recorded)
+  4. gates-*   ERC gate, boundary check, PDF/netlist/BOM per project that
+               is not a skeleton (frozen projects are gated the same way)
+  5. bom       reference BOM; --eligible only when library and every
+               project are frozen
+  6. fixtures  gate fixtures and CI fixtures (skipped with --no-fixtures)
+  7. outputs   every mandatory output exists and is non-empty
+               (OUTPUT_MISSING); deferred outputs are listed, not silent
+
+Writes OUT/steps.tsv (step, status), OUT/ci-findings.json (codes from all
+step logs) and exits 1 on any failed step.  manifest.py runs after this.
+"""
+from __future__ import annotations
+
+import argparse
+import filecmp
+import json
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+import yaml
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import schgen  # noqa: E402
+
+CODE_RE = re.compile(r"^(\[\w+\] )?([A-Z][A-Z0-9_]+): ")
+STATES_LIB = ("absent", "generated", "frozen")
+STATES_PRJ = ("skeleton", "generated", "frozen")
+PRJ_KEYS = {"dir", "root", "status", "design", "ports", "waivers", "board"}
+HANDOFF = "FROZEN.md"
+# hand-kept files a generated project dir may hold besides generator output
+PRJ_INPUTS = {"design.yaml", "ports.yaml", "waivers.yaml", "README.md", HANDOFF}
+GEN_SUFFIX = (".kicad_sch", ".kicad_pro")
+GEN_NAMES = ("sym-lib-table", "fp-lib-table")
+DEFERRED = {
+    "pin_tables": "connector/pin tables: generated from the drawn connector sheets (phase 1 end)",
+    "test_points": "test-point list: after the stable sheets carry their TPs (phase 1 end)",
+    "pcb": "PCB outline/placement, DRC, Gerbers, drills, placement: phase 2 (plan §9)",
+}
+
+
+class Run:
+    def __init__(self, out: pathlib.Path):
+        self.out = out
+        self.rows = []
+        self.findings = []
+        self.fail = False
+
+    def record(self, step, status, lines):
+        self.rows.append((step, status))
+        for ln in lines:
+            m = CODE_RE.match(ln)
+            if m:
+                self.findings.append({"step": step, "code": m.group(2), "msg": ln})
+        if status not in ("0", "ok") and not status.startswith(("SKIP", "DEFER")):
+            self.fail = True
+            print(f"STEP FAILED: {step} ({status})")
+
+    def py(self, step, args):
+        print(f"::group::{step}")
+        r = subprocess.run([sys.executable] + [str(a) for a in args], capture_output=True, text=True)
+        txt = r.stdout + r.stderr
+        (self.out / f"{step}.log").write_text(txt)
+        print(txt.rstrip())
+        print("::endgroup::")
+        self.record(step, str(r.returncode), txt.splitlines())
+        return r.returncode
+
+    def inline(self, step, lines):
+        (self.out / f"{step}.log").write_text("\n".join(lines) + "\n")
+        print(f"::group::{step}")
+        print("\n".join(lines) or f"{step}: ok")
+        print("::endgroup::")
+        self.record(step, "1" if any(CODE_RE.match(x) for x in lines) else "0", lines)
+
+
+def load_state(ki: pathlib.Path):
+    """projects.yaml -> (library dict, projects dict, problems)."""
+    bad = []
+    p = ki / "projects.yaml"
+    try:
+        st = yaml.safe_load(p.read_text())
+    except (OSError, yaml.YAMLError) as e:
+        return None, {}, [f"PROJECT_STATE: {p.name} unreadable: {e}"]
+    if not isinstance(st, dict) or st.get("schema") != 1 or set(st) - {"schema", "library", "projects"}:
+        return None, {}, ["PROJECT_STATE: projects.yaml needs schema: 1, library, projects only"]
+    lib = st.get("library") or {}
+    prjs = st.get("projects") or {}
+    if set(lib) != {"dir", "status"} or lib.get("status") not in STATES_LIB:
+        bad.append(f"PROJECT_STATE: library needs dir and status in {STATES_LIB}")
+    if not isinstance(prjs, dict):
+        return lib, {}, bad + ["PROJECT_STATE: projects must be a map"]
+    for name, pr in prjs.items():
+        if not isinstance(pr, dict) or not {"dir", "root", "status"} <= set(pr) or set(pr) - PRJ_KEYS:
+            bad.append(f"PROJECT_STATE: {name}: keys must be dir, root, status [+ design, ports, waivers, board]")
+            continue
+        if pr["status"] not in STATES_PRJ:
+            bad.append(f"PROJECT_STATE: {name}: status {pr['status']!r} not in {STATES_PRJ}")
+    return lib, prjs, bad
+
+
+def check_state(ki, lib, prjs):
+    bad = []
+    if lib:
+        ld = ki / lib.get("dir", "lib")
+        sym = ld / "thermostat.kicad_sym"
+        ymls = sorted((ld / "symbols").glob("*.yaml")) if (ld / "symbols").is_dir() else []
+        s = lib.get("status")
+        if s == "absent" and (sym.exists() or ymls):
+            bad.append("PROJECT_STATE: library status absent but library files exist")
+        if s == "generated" and not ymls:
+            bad.append("PROJECT_STATE: library generated but no symbols/*.yaml source")
+        if s == "frozen":
+            if not (ld / HANDOFF).exists():
+                bad.append(f"PROJECT_STATE: library frozen without {HANDOFF} handoff note")
+            if ymls:
+                bad.append("PROJECT_STATE: library frozen but symbols/*.yaml remain (delete at freeze)")
+            if not sym.exists():
+                bad.append("PROJECT_STATE: library frozen but thermostat.kicad_sym missing")
+    known = set()
+    for name, pr in prjs.items():
+        if not isinstance(pr, dict) or pr.get("status") not in STATES_PRJ:
+            continue
+        d = ki / pr["dir"]
+        known.add(d.resolve())
+        root = d / pr["root"]
+        s = pr["status"]
+        design = d / pr.get("design", "design.yaml")
+        if s == "skeleton":
+            if list(d.glob("*.kicad_sch")):
+                bad.append(f"PROJECT_STATE: {name}: skeleton but schematics exist")
+            continue
+        if not (d / pr.get("waivers", "waivers.yaml")).exists():
+            bad.append(f"PROJECT_STATE: {name}: waivers file missing")
+        if pr.get("ports") and not (d / pr["ports"]).exists():
+            bad.append(f"PROJECT_STATE: {name}: ports manifest {pr['ports']} missing")
+        if s == "generated":
+            if not design.exists():
+                bad.append(f"PROJECT_STATE: {name}: status generated but {design.name} missing")
+            elif (d / HANDOFF).exists():
+                bad.append(f"PROJECT_STATE: {name}: {HANDOFF} present but status generated")
+        if s == "frozen":
+            if not (d / HANDOFF).exists():
+                bad.append(f"PROJECT_STATE: {name}: frozen without {HANDOFF} handoff note")
+            if design.exists():
+                bad.append(f"PROJECT_STATE: {name}: frozen but {design.name} remains (delete at freeze)")
+            if not root.exists():
+                bad.append(f"PROJECT_STATE: {name}: frozen but {pr['root']} missing")
+    # a schematic outside every declared project is unmanaged
+    for sch in sorted(ki.rglob("*.kicad_sch")):
+        rel = sch.relative_to(ki)
+        if rel.parts[0] in ("tools", "out") or any(p.endswith("-backups") for p in rel.parts):
+            continue
+        if sch.parent.resolve() not in known:
+            bad.append(f"PROJECT_STATE: {rel} is not in any projects.yaml entry")
+    return bad
+
+
+def regen(ki, lib, prjs):
+    bad = []
+    with tempfile.TemporaryDirectory(prefix="elec-sch-regen-") as td:
+        td = pathlib.Path(td)
+        if lib and lib.get("status") == "generated":
+            ld = ki / lib["dir"]
+            shutil.copytree(ld / "symbols", td / "lib" / "symbols")
+            r = subprocess.run([sys.executable, str(HERE / "symgen.py"), str(td / "lib")],
+                               capture_output=True, text=True)
+            if r.returncode:
+                bad.append(f"REGEN_DIFF: symgen failed: {r.stdout}{r.stderr}".strip())
+            elif not (ld / "thermostat.kicad_sym").exists():
+                bad.append(f"REGEN_MISSING: {lib['dir']}/thermostat.kicad_sym")
+            elif not filecmp.cmp(td / "lib" / "thermostat.kicad_sym", ld / "thermostat.kicad_sym", False):
+                bad.append(f"REGEN_DIFF: {lib['dir']}/thermostat.kicad_sym differs from symgen output")
+        for name, pr in prjs.items():
+            if not isinstance(pr, dict) or pr.get("status") != "generated":
+                continue
+            d = ki / pr["dir"]
+            design = d / pr.get("design", "design.yaml")
+            if not design.exists():
+                continue  # PROJECT_STATE already reported
+            gen = td / f"gen-{name}"
+            # generator output carries no absolute paths (libs via
+            # ${KIPRJMOD}), so a temp-dir run is byte-comparable
+            try:
+                written = set(schgen.build(design, gen))
+            except Exception as e:  # GenError or a crash: both fail the step
+                bad.append(f"REGEN_DIFF: {name}: generator failed: {e}")
+                continue
+            expect = set(schgen.generated_files(design))
+            if written != expect:
+                bad.append(f"REGEN_DIFF: {name}: generator wrote {sorted(written)} != declared {sorted(expect)}")
+            if pr["root"] not in expect:
+                bad.append(f"PROJECT_STATE: {name}: root {pr['root']} is not a generated file")
+            present = {p.name for p in d.iterdir() if p.is_file() and
+                       (p.suffix in GEN_SUFFIX or p.name in GEN_NAMES)}
+            for f in sorted(expect - present):
+                bad.append(f"REGEN_MISSING: {name}/{f}")
+            for f in sorted(present - expect):
+                bad.append(f"REGEN_EXTRA: {name}/{f} is not generator output (stale or hand-added)")
+            for f in sorted(expect & present):
+                if not filecmp.cmp(gen / f, d / f, False):
+                    bad.append(f"REGEN_DIFF: {name}/{f} differs from schgen output")
+    return bad
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--root", default=str(HERE.parent))
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--no-fixtures", action="store_true")
+    a = ap.parse_args()
+    ki = pathlib.Path(a.root).resolve()
+    out = pathlib.Path(a.out).resolve()
+    if out.exists():
+        shutil.rmtree(out)  # never let a previous run's outputs count
+    out.mkdir(parents=True)
+    run = Run(out)
+    ver = subprocess.run(["kicad-cli", "--version"], capture_output=True, text=True).stdout.strip()
+    (out / "kicad-version.txt").write_text(ver + "\n")
+
+    lib, prjs, bad = load_state(ki)
+    if not bad:
+        bad = check_state(ki, lib, prjs)
+    run.inline("state", bad)
+    run.inline("regen", regen(ki, lib, prjs) if lib is not None else
+               ["PROJECT_STATE: regen not run (projects.yaml invalid)"])
+
+    mandatory = ["steps.tsv", "kicad-version.txt", "ci-findings.json"]
+    lib_dir = ki / (lib or {}).get("dir", "lib")
+    if lib and lib.get("status") != "absent":
+        run.py("lib_check", [HERE / "lib_check.py", lib_dir, "--require-fields", "--projects"]
+               + [ki / pr["dir"] for pr in prjs.values()
+                  if isinstance(pr, dict) and pr.get("status") in ("generated", "frozen")]
+               + ["--json", out / "lib_check.json"])
+        mandatory.append("lib_check.json")
+    else:
+        run.record("lib_check", "DEFER: library status absent (milestone 2)", [])
+
+    raws = []
+    for name, pr in prjs.items():
+        if not isinstance(pr, dict) or pr.get("status") not in ("generated", "frozen"):
+            run.record(f"gates-{name}", "DEFER: skeleton (no schematic yet)", [])
+            continue
+        d = ki / pr["dir"]
+        args = [HERE / "gates.py", d / pr["root"], "--waivers", d / pr.get("waivers", "waivers.yaml"),
+                "--out", out / name, "--exports"]
+        if pr.get("ports"):
+            args += ["--ports", d / pr["ports"]]
+        run.py(f"gates-{name}", args)
+        stem = pathlib.Path(pr["root"]).stem
+        raws.append(f"{out / name / (stem + '-bom-raw.csv')}={pr.get('board', name)}")
+        mandatory += [f"{name}/{stem}.pdf", f"{name}/{stem}.net", f"{name}/{stem}-bom-raw.csv",
+                      f"{name}/erc.json", f"{name}/findings.json"]
+
+    if raws:
+        stub = ki.parent / "bom" / "bom-g2b-stub.csv"
+        eligible = (lib or {}).get("status") == "frozen" and all(
+            isinstance(pr, dict) and pr.get("status") == "frozen" for pr in prjs.values())
+        args = [HERE / "bom_build.py", "--raw"] + raws + ["--out", out / "bom"]
+        if stub.exists():
+            args += ["--stub", stub]
+        if eligible:
+            args.append("--eligible")
+        run.py("bom", args)
+        mandatory += ["bom/bom-g2b-refs.csv", "bom/bom-g2b-summary.json"]
+    else:
+        run.record("bom", "DEFER: no gated project yet", [])
+
+    if a.no_fixtures:
+        run.record("fixtures", "SKIP: --no-fixtures (CI-fixture child run)", [])
+    else:
+        run.py("fixtures", [HERE / "tests" / "run_fixtures.py", "--out", out / "fixtures"])
+        run.py("ci_fixtures", [HERE / "tests" / "run_ci_fixtures.py", "--out", out / "ci_fixtures"])
+        mandatory += ["fixtures/fixtures.json", "fixtures/fixtures.md", "ci_fixtures/ci_fixtures.json",
+                      "ci_fixtures/ci_fixtures.md", "ci_fixtures/demo/demo/demo.pdf"]
+
+    for k, why in DEFERRED.items():
+        run.record(f"defer-{k}", f"DEFER: {why}", [])
+
+    # steps.tsv and ci-findings.json are written before the output check so
+    # it can see them; the check's own row is appended afterwards
+    def flush():
+        (out / "steps.tsv").write_text("".join(f"{s}\t{st}\n" for s, st in run.rows))
+        (out / "ci-findings.json").write_text(json.dumps(run.findings, indent=1) + "\n")
+    flush()
+    miss = [f"OUTPUT_MISSING: {m}" for m in mandatory
+            if not (out / m).is_file() or (out / m).stat().st_size == 0]
+    run.inline("outputs", miss)
+    flush()
+    print("---- steps ----")
+    print((out / "steps.tsv").read_text())
+    sys.exit(1 if run.fail else 0)
+
+
+if __name__ == "__main__":
+    main()
