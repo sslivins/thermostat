@@ -8,4 +8,5 @@ python3 --version
 python3 zsr_load.py > zsr_load.out.md
 python3 cap.py > cap.out.md
 python3 impact.py > impact.out.md
-sha256sum zsr_load.py cap.py impact.py zsr_load.out.md cap.out.md impact.out.md
+python3 budget.py > budget.out.md
+sha256sum zsr_load.py cap.py impact.py budget.py zsr_load.out.md cap.out.md impact.out.md budget.out.md
