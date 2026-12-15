@@ -44,6 +44,71 @@ symbols:
     erc_notes: "CT (slew capacitor) and QOD (quick-output-discharge resistor or tie) are passive: component terminals, not logic pins"
     pin_table: [[1, VIN, power_in], [2, GND, power_in], [3, "ON", input],
                 [4, CT, passive], [5, QOD, passive], [6, VOUT, power_out]]
+  # batch 2a-2
+  OPA4388IPWR: *ti
+  TLV7034PWR: *ti
+  SN74HC165PWR: *ti
+  TCA9803DGKR: *ti
+  OPT3001DNPR: *ti
+  TCA6416APWR:
+    <<: *ti
+    critical: true
+    pin_table: [[1, "~{INT}", open_collector], [2, VCCI, power_in], [3, "~{RESET}", input],
+                [4, P00, bidirectional], [5, P01, bidirectional], [6, P02, bidirectional], [7, P03, bidirectional],
+                [8, P04, bidirectional], [9, P05, bidirectional], [10, P06, bidirectional], [11, P07, bidirectional],
+                [12, GND, power_in],
+                [13, P10, bidirectional], [14, P11, bidirectional], [15, P12, bidirectional], [16, P13, bidirectional],
+                [17, P14, bidirectional], [18, P15, bidirectional], [19, P16, bidirectional], [20, P17, bidirectional],
+                [21, ADDR, input], [22, SCL, input], [23, SDA, bidirectional], [24, VCCP, power_in]]
+  ADS7953SDBTR:
+    <<: *ti
+    critical: true
+    erc_notes: "REFM is passive (tied to AGND per the datasheet); the two +VA and five AGND pins are separate pins on one net each"
+    pin_table: [[1, GPIO2/RANGE, bidirectional], [2, "GPIO3/~{PD}", bidirectional], [3, REFM, passive], [4, REFP, input],
+                [5, "+VA", power_in], [6, AGND, power_in], [7, MXO, output], [8, AINP, input], [9, AINM, input],
+                [10, AGND, power_in], [11, Ch15, input], [12, Ch14, input], [13, Ch13, input], [14, Ch12, input],
+                [15, Ch11, input], [16, Ch10, input], [17, Ch9, input], [18, Ch8, input], [19, AGND, power_in],
+                [20, AGND, power_in], [21, Ch7, input], [22, Ch6, input], [23, Ch5, input], [24, Ch4, input],
+                [25, Ch3, input], [26, Ch2, input], [27, Ch1, input], [28, Ch0, input], [29, "+VA", power_in],
+                [30, AGND, power_in], [31, "~{CS}", input], [32, SCLK, input], [33, SDI, input], [34, SDO, tri_state],
+                [35, BDGND, power_in], [36, "+VBD", power_in], [37, GPIO0/ALARM, bidirectional], [38, GPIO1, bidirectional]]
+  TPS3430WDRCR:
+    <<: *ti
+    critical: true
+    erc_notes: "CWD and CRST are passive (a capacitor to GND, NC or VDD selects the timing; not logic inputs). NC (pin 9) must be left floating: no_connect. VDD2 must be tied to VDD1 externally (SBVS366A pin table). EP is internally GND."
+    pin_table: [[1, VDD1, power_in], [2, CWD, passive], [3, SET0, input], [4, CRST, passive], [5, GND, power_in],
+                [6, SET1, input], [7, WDI, input], [8, "~{WDO}", open_collector], [9, NC, no_connect],
+                [10, VDD2, power_in], [11, EP, passive]]
+  TPS389001DSER:
+    <<: *ti
+    critical: true
+    erc_notes: "CT is passive (a capacitor to GND or open sets the delay)"
+    pin_table: [[1, SENSE, input], [2, GND, power_in], [3, "~{MR}", input], [4, VDD, power_in],
+                [5, CT, passive], [6, "~{RESET}", open_collector]]
+  TPS61094DSSR:
+    <<: *ti
+    critical: true
+    erc_notes: "SW, SUP (supercap terminal, charge and discharge), ICHG/VCHG (programming resistors) and EP are passive; VOUT pin 10 is passive so two power outputs are not tied (pins 9 and 10 are both VOUT)"
+    pin_table: [[1, OSEL, input], [2, MODE, input], [3, EN, input], [4, VIN, power_in], [5, SW, passive],
+                [6, SUP, passive], [7, PGND, power_in], [8, AGND, power_in], [9, VOUT, power_out],
+                [10, VOUT, passive], [11, ICHG, passive], [12, VCHG, passive], [13, EP, passive]]
+  LMR38020FSDDAR:
+    <<: *ti
+    critical: true
+    erc_notes: "SW and BOOT are passive (switch node and bootstrap capacitor); EP is GND per the datasheet"
+    pin_table: [[1, GND, power_in], [2, EN, input], [3, VIN, power_in], [4, RT/SYNC, input], [5, FB, input],
+                [6, PG, open_collector], [7, BOOT, passive], [8, SW, passive], [9, EP, passive]]
+  TPSI3050DWZR:
+    <<: *ti
+    critical: true
+    erc_notes: "VSSS is the isolated secondary reference, passive so ERC does not demand a supply on the isolated side; VDDH/VDDM are generated on the secondary (power_out); PXFR is a power-transfer programming resistor (passive)"
+    pin_table: [[1, EN, input], [2, PXFR, passive], [3, VDDP, power_in], [4, VSSP, power_in],
+                [5, VSSS, passive], [6, VDDM, power_out], [7, VDDH, power_out], [8, VDRV, output]]
+  CSD19538Q3A:
+    <<: *ti
+    critical: true
+    pin_table: [[1, S, passive], [2, S, passive], [3, S, passive], [4, G, passive],
+                [5, D, passive], [6, D, passive], [7, D, passive], [8, D, passive], [9, D, passive]]
 footprints:
   # mask/paste/corner per the land page's SOLDER MASK DETAILS, the
   # "(R0.05) TYP" corner note and the stencil page (stencil_page).  EP paste
