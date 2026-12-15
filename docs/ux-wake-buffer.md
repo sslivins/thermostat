@@ -1,4 +1,4 @@
-# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.19)
+# Gate 2a UX: screen wake, sleep and the energy buffer (draft v1.20)
 
 > **v1.3 (CR-3, issue #8): radar replaces the PIR.** The PIR is removed
 > entirely. Screen wake now comes from the A121 radar's **WAKE** output:
@@ -1366,6 +1366,69 @@ calculated.
    power off for 10 s or lift it off the wall plate`. The HA repair is
    urgent (raised at once, not after 10 min dark), while the store can
    still report it.
+
+#### 6.7.3 H-VA-FAULT rev 11e: line-only cap and the BPF shutdown (v1.20)
+
+Source: #8 7739639887 (rev 11e author, hw/cr3-radar @ 996cfc3, probes
+only) and lead rulings #8 7739664011. Text only; calculated.
+
+**1. Line-only backlight cap: pre-accepted down to 245 cd/m², silent.**
+- 245 is about 5 % below 257, which isn't visible across sessions. It is
+  still more than 3 × the 77 cd/m² that gives about 7 : 1 at 2000 lux.
+- The same rules as the store cap apply: silent (no label, no HA
+  entity, the slider doesn't move); measured through the cover on a
+  minimum panel; it is a ceiling; the panel spec stays ≥ 300; ≥ 1 s
+  ramp at supply changes; limit order min(user, ALS, night, cap,
+  degraded 40).
+- This covers C-wire units too, because P_CAP also binds there.
+- **Lowest I'd accept: 225 cd/m²**, as long as it is reported to UX
+  with the final P_CAP and margin. It is still about 2.9 × the need, and
+  the line/store step stays ≤ 12 % behind the ramp. Below 225 comes back
+  to UX. The 229 of option (A) would be inside this range.
+- The P-OC10 criterion (no radio-burst-correlated dip > 5 %) stays.
+- Electronics states whether the store cap (255) shares P_CAP. If it
+  does, the store cap may follow, with the same 225 lower bound.
+
+**2. Condition 3 (BPF latch) settled with the rev 11e data.**
+Data: the MCU is up on the cell ≤ 2.26 s after BPF; all HVAC outputs
+open and a call in progress drops; the cell phase lasts about 37 s
+typical, **3.1 s guaranteed**. So this is a **shutdown**, not a display
+fault, and the user-facing rules are:
+1. **The HA report goes first.** On the cell, firmware publishes the
+   `supply_path` cause (retained) before any screen work. 3.1 s is only
+   enough if Wi-Fi is already connected; no reconnect is attempted for
+   a lit screen.
+2. **The cause persists.** It is written to non-volatile memory, so after
+   the power cycle the device shows `Restarted after a power fault` once
+   and HA records it.
+3. **The device text** (only if a session is already lit; no self-wake):
+   `Power fault · Thermostat shutting down · Heating and cooling are
+   off`. Never "still work".
+4. **The HA repair** is raised at once: `Thermostat shut down after a
+   power-supply fault. Heating and cooling are off until it is
+   restarted. Turn its power off for at least 10 s, or lift it off the
+   wall plate for at least 10 s, then refit it. If this happens again,
+   have it serviced.` At Sun Peaks, only the wall-plate instruction is
+   given.
+5. **The heat risk is HA-side.** Heat relies on the alert, so HA must
+   send a notification, not only a repair, when the thermostat becomes
+   unavailable with `supply_path` as its last cause. That is an HA
+   automation (Stefan's), noted here as a question.
+
+**3. Flag: a nuisance shutdown after power returns.** Rev 11e item 2
+says that power-up plus one legitimate sag re-arm within the count
+window leaves the unit dark until AC is removed. With the accepted Q13
+fix, that window is about 68 s. A flickering supply after an outage,
+or equipment restarting and sagging the 24 VAC, falls exactly in that
+window. Under condition 3 the result is a thermostat that stays off
+with heating off. At Sun Peaks in winter that is a freeze risk.
+- UX does not accept that as designed behaviour without evidence.
+- Either a legitimate sag re-arm must not count toward BPF, or
+  electronics must show it can't happen on a real 24 VAC transformer
+  under equipment start.
+- In either case P-IR / P-OC3 must include an outage-return sequence
+  with a sag inside 68 s and require no latch.
+- The lead rules; this is not a UX authority call.
 
 ---
 
