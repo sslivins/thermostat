@@ -67,6 +67,12 @@ nets:
     endpoints_reason: ground
     declared: ["XA1:2 GND", "XB1:2 GND"]
     expected_sources: []
+  # resistive ID divider shared with the stub's BID strap
+  - name: ID
+    stub: A
+    class: resistive
+    endpoints: ["R2:2", "R3:1", "U2:6 CH1", "U3:3 IN"]
+    declared: ["XA1:8 BID"]
   # analog net with an observed (stable) driver, for the analog rule
   - name: AOUT
     class: analog

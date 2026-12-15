@@ -8,8 +8,9 @@ stock-library copies), so the library has a single source: the YAML
 pin tables, which carry the datasheet provenance fields.
 
 YAML keys per symbol:
-  name, ref, template (ic | r | c | c_pol | l | d | d_tvs | power |
-  flag | stub | tp | sw | conn), value, description, fields{...},
+  name, ref, template (ic | stub | conn | tp | power | flag | one of
+  TWO_PIN: r c c_pol l d d_schottky d_zener d_tvs d_tvs_bi led sw),
+  value, description, footprint, fields{...},
   pins: [[number, name, type, side], ...]   (ic, stub, conn)
   power_net: <net>                          (power)
   in_bom / on_board                         (default yes; stub: no)
@@ -79,8 +80,24 @@ def ceil_to(v, step):
     return k * step
 
 
+# Two-pin templates and the stock KiCad Device symbol whose pin numbers,
+# names and types they must reproduce (lib_check CONVENTION), so stock and
+# JLC footprints map pad-for-pin: R/C/L pad 1 = pin 1, diode pad 1 = K.
+TWO_PIN = {
+    "r": ("R", ("", "")), "c": ("C", ("", "")), "c_pol": ("C_Polarized", ("", "")),
+    "l": ("L", ("1", "2")),
+    "d": ("D", ("K", "A")), "d_schottky": ("D_Schottky", ("K", "A")),
+    "d_zener": ("D_Zener", ("K", "A")), "d_tvs": ("D_Zener", ("K", "A")),
+    "led": ("LED", ("K", "A")), "d_tvs_bi": ("D_TVS", ("A1", "A2")),
+    "sw": (None, ("1", "2")),
+}
+
+
 def two_pin_body(tpl):
-    """Vertical two-pin body; pins at (0, +/-3.81) like the stock R."""
+    """Vertical two-pin body between y=-2.54 and +2.54; pins (length 1.27)
+    end there, pin 1 at the top (0, +3.81) like the stock R.  Every glyph
+    reaches both pin ends: no gaps."""
+    lead = lambda y0, y1: poly([(0, y0), (0, y1)])  # noqa: E731
     if tpl == "r":
         return [rect(-1.016, -2.54, 1.016, 2.54, "none")]
     if tpl == "l":
@@ -88,21 +105,34 @@ def two_pin_body(tpl):
     if tpl in ("c", "c_pol"):
         g = [poly([(-2.032, 0.762), (2.032, 0.762)], w=0.508),
              poly([(-2.032, -0.762), (2.032, -0.762)], w=0.508),
-             poly([(0, 2.54), (0, 0.762)]), poly([(0, -2.54), (0, -0.762)])]
-        if tpl == "c_pol":
-            g.append(poly([(-1.778, 2.032), (-0.762, 2.032)]))
+             lead(2.54, 0.762), lead(-2.54, -0.762)]
+        if tpl == "c_pol":  # "+" marks pin 1 (top plate)
+            g += [poly([(-1.778, 1.778), (-0.762, 1.778)]), poly([(-1.27, 1.27), (-1.27, 2.286)])]
         return g
-    if tpl in ("d", "d_tvs"):
-        # anode (pin 2) at bottom, cathode (pin 1) at top
+    if tpl in ("d", "d_schottky", "d_zener", "d_tvs", "led"):
+        # cathode (pin 1) top, anode (pin 2) bottom; triangle points at K
         g = [poly([(-1.27, -1.27), (1.27, -1.27), (0, 1.27), (-1.27, -1.27)]),
-             poly([(-1.27, 1.27), (1.27, 1.27)])]
-        if tpl == "d_tvs":
-            g.append(poly([(-1.27, 1.27), (-1.778, 0.762)]))
+             lead(1.27, 2.54), lead(-1.27, -2.54)]
+        if tpl == "d":
+            g.append(poly([(-1.27, 1.27), (1.27, 1.27)]))
+        elif tpl == "d_schottky":
+            g.append(poly([(-1.27, 0.762), (-1.27, 1.27), (1.27, 1.27), (1.27, 1.778)]))
+        elif tpl in ("d_zener", "d_tvs"):
+            g.append(poly([(-1.778, 0.762), (-1.27, 1.27), (1.27, 1.27), (1.778, 1.778)]))
+        else:  # led: bar plus two emission arrows
+            g.append(poly([(-1.27, 1.27), (1.27, 1.27)]))
+            for dy in (0.0, -1.016):
+                g.append(poly([(1.778, dy), (2.794, dy + 1.016)]))
+                g.append(poly([(2.794, dy + 1.016), (2.286, dy + 1.016), (2.794, dy + 0.508),
+                               (2.794, dy + 1.016)], fill="outline"))
         return g
+    if tpl == "d_tvs_bi":
+        return [poly([(-1.27, 2.54), (1.27, 2.54), (0, 0), (-1.27, 2.54)]),
+                poly([(-1.27, -2.54), (1.27, -2.54), (0, 0), (-1.27, -2.54)]),
+                poly([(-1.778, -0.508), (-1.27, 0), (1.27, 0), (1.778, 0.508)])]
     if tpl == "sw":
-        return [poly([(0, -2.54), (1.27, 1.27)]), poly([(0, 2.54), (0, 1.27)])]
+        return [poly([(0, -2.54), (1.27, 1.27)]), lead(2.54, 1.27)]
     raise ValueError(tpl)
-
 
 def build_symbol(d):
     name = d["name"]
@@ -116,7 +146,7 @@ def build_symbol(d):
         sym.append(["power", "global"])
         sym.append(["pin_numbers", ["hide", "yes"]])
         sym.append(["pin_names", ["offset", "0"], ["hide", "yes"]])
-    elif tpl in ("r", "c", "c_pol", "l", "d", "d_tvs", "sw", "tp"):
+    elif tpl in TWO_PIN or tpl == "tp":
         sym.append(["pin_numbers", ["hide", "yes"]])
         sym.append(["pin_names", ["offset", "0"], ["hide", "yes"]])
     else:
@@ -149,11 +179,12 @@ def build_symbol(d):
         props = [prop("Reference", ref, 0, vy - 2.54, hide=True),
                  prop("Value", val, 0, vy)]
         bbox = (-2.54, -5.08, 2.54, 5.08)
-    elif tpl in ("r", "c", "c_pol", "l", "d", "d_tvs", "sw"):
+    elif tpl in TWO_PIN:
         body = two_pin_body(tpl)
         ptype = "passive"
-        pins = [pin(ptype, 0, 3.81, 270, 1.27, "K" if tpl.startswith("d") else "~", 1),
-                pin(ptype, 0, -3.81, 90, 1.27, "A" if tpl.startswith("d") else "~", 2)]
+        n1, n2 = TWO_PIN[tpl][1]
+        pins = [pin(ptype, 0, 3.81, 270, 1.27, n1, 1),
+                pin(ptype, 0, -3.81, 90, 1.27, n2, 2)]
         props = [prop("Reference", d.get("ref", "X"), 2.54, 0.635),
                  prop("Value", d.get("value", name), 2.54, -1.27)]
         bbox = (-2.54, -3.81, 2.54, 3.81)
@@ -196,6 +227,7 @@ def build_symbol(d):
     props.append(prop("Footprint", d.get("footprint", ""), hide=True))
     props.append(prop("Datasheet", flds.get("Datasheet", ""), hide=True))
     props.append(prop("Description", d.get("description", ""), hide=True))
+    props.append(prop("Sym_Template", tpl, hide=True))
     if not is_power:
         for k in REQUIRED_FIELDS:
             if k == "Datasheet":

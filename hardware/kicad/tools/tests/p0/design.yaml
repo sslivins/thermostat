@@ -4,6 +4,7 @@ project: p0
 title: Gate fixture P0
 rev: fixture
 lib: ../fixture_lib/thermostat.kicad_sym
+lib_uri: ${KIPRJMOD}/../fixture_lib/thermostat.kicad_sym
 power_nets: [GND, VSYS, V_BR]
 sheets:
   - name: root
@@ -21,11 +22,11 @@ sheets:
       - {ref: U5, sym: FX_165, value: HEAD, pins: {1: VSYS, 2: GND, 3: Q0, 4: Q1}}
   - name: ui_branch
     file: ui_branch.kicad_sch
-    ports: {CTRL: output, nFLT: output, I_SNS: output, QH_A: output}
+    ports: {CTRL: output, nFLT: output, I_SNS: output, QH_A: output, ID: passive}
     parts:
-      - {ref: XA1, sym: FX_STUB_A, fields: {Stub_Rev: "8r10"},
-         pins: {1: V_BR, 2: GND, 3: CTRL, 4: nFLT, 5: I_SNS, 6: QH_A, 7: VSYS}}
+      - {ref: XA1, sym: FX_STUB_A, fields: {Stub_Rev: "8r10", Sources: "V_BR:U90"},
+         pins: {1: V_BR, 2: GND, 3: CTRL, 4: nFLT, 5: I_SNS, 6: QH_A, 7: VSYS, 8: ID}}
   - name: energy_store
     file: energy_store.kicad_sch
     parts:
-      - {ref: XB1, sym: FX_STUB_B, fields: {Stub_Rev: "9r6"}, pins: {1: V_BR, 2: GND}}
+      - {ref: XB1, sym: FX_STUB_B, fields: {Stub_Rev: "9r6", Sources: "V_BR:U94"}, pins: {1: V_BR, 2: GND}}

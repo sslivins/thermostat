@@ -1,15 +1,25 @@
-"""Reference-level BOM builder (plan §7).  Phase-1 skeleton.
+"""Reference-level BOM builder (plan §7).  Fail-closed.
 
-    python3 bom_build.py --raw main.csv [plate.csv] [--stub stub.csv] --out DIR
+    python3 bom_build.py --raw main.csv[=board] ... [--stub stub.csv] --out DIR [--eligible]
 
 Inputs are kicad-cli per-refdes BOM exports (gates.py --exports) and the
-hand-kept provisional stub BOM.  Writes DIR/bom-g2b-refs.csv (one row per
-refdes, all boards) and DIR/bom-g2b-summary.json.
+hand-kept provisional stub BOM (hardware/bom/bom-g2b-stub.csv).  Writes
+DIR/bom-g2b-refs.csv (one row per refdes, all boards) and
+DIR/bom-g2b-summary.json.
 
-Codes: BOM_DUP (a refdes appears more than once across all inputs),
-BOM_FIELD (a fitted row lacks a field the schema needs).
-fab_candidate is false while any row is provisional/unknown or any stub
-remains; nothing overrides it.
+Codes:
+  BOM_INPUT  an input file is missing or unreadable, lacks a required
+             column, or has no data rows (a header-only census is not a
+             census)
+  BOM_FIELD  a fitted or DNP row lacks a field the schema needs
+  BOM_STUB   a schematic row is a stub placeholder but no stub BOM was
+             given, or the stub BOM rows are not provisional
+  BOM_DUP    a refdes appears more than once across all inputs
+
+fab_candidate defaults to false.  It is true only when ALL hold: at least
+one census row, every row verified, no findings, no stub placeholder and
+no stub BOM, and --eligible (passed by ci.py only when the library and
+every project are frozen).  Nothing else can set it.
 """
 from __future__ import annotations
 
@@ -22,64 +32,123 @@ import sys
 COLS = ["refdes", "board", "population", "evidence", "manufacturer", "mpn", "value",
         "footprint", "side", "mount", "height_mm", "ratings", "lcsc", "jlc_class",
         "hand_class", "alternates", "datasheet", "ds_rev_access", "state", "source"]
+RAW_COLS = ["Reference", "Value", "Footprint", "Manufacturer", "MPN", "LCSC", "JLC_Class",
+            "Height_mm", "Side", "Mount", "Ratings", "Alternates", "Hand_Class", "State",
+            "DS_Rev", "Datasheet", "DNP", "EXCLUDE_FROM_BOM", "EXCLUDE_FROM_BOARD"]
+# fields every fitted/DNP row must carry (n/a is a value; empty is not)
+NEED = ["value", "footprint", "manufacturer", "mpn", "lcsc", "jlc_class", "height_mm", "side",
+        "mount", "ratings", "alternates", "hand_class", "datasheet", "ds_rev_access", "state"]
+STUB_NEED = ["refdes", "board", "population", "manufacturer", "mpn", "value", "state"]
+TRUE = ("yes", "1", "true", "dnp", "excluded from bom", "excluded from board")
 
 
-def read_raw(p: pathlib.Path, board: str):
-    rows = []
-    with p.open(newline="") as fh:
-        for r in csv.DictReader(fh):
-            refs = [x.strip() for x in r.get("Reference", "").split(",") if x.strip()]
-            for ref in refs:
-                if ref.startswith("#"):
-                    continue
-                excl_bom = r.get("EXCLUDE_FROM_BOM", "").strip().lower() in ("excluded from bom", "yes", "1", "true")
-                state = r.get("State", "").strip()
-                dnp = r.get("DNP", "").strip().lower() in ("dnp", "yes", "1", "true")
-                if state == "stub":
-                    continue  # placeholders are covered by the stub BOM
-                pop = "dnp" if dnp else ("mechanical" if excl_bom else "fitted")
-                ev = {"verified": "verified", "provisional": "provisional"}.get(state, "unknown")
-                rows.append({
-                    "refdes": ref, "board": board, "population": pop, "evidence": ev,
-                    "manufacturer": r.get("Manufacturer", ""), "mpn": r.get("MPN", ""),
-                    "value": r.get("Value", ""), "footprint": r.get("Footprint", ""),
-                    "side": r.get("Side", ""), "mount": r.get("Mount", ""),
-                    "height_mm": r.get("Height_mm", ""), "ratings": r.get("Ratings", ""),
-                    "lcsc": r.get("LCSC", ""), "jlc_class": r.get("JLC_Class", ""),
-                    "hand_class": r.get("Hand_Class", ""), "alternates": r.get("Alternates", ""),
-                    "datasheet": r.get("Datasheet", ""), "ds_rev_access": r.get("DS_Rev", ""),
-                    "state": state, "source": p.name})
+def _read(p: pathlib.Path, need, findings):
+    try:
+        with p.open(newline="") as fh:
+            rd = csv.DictReader(fh)
+            hdr = rd.fieldnames or []
+            rows = list(rd)
+    except (OSError, UnicodeDecodeError, csv.Error) as e:
+        findings.append({"code": "BOM_INPUT", "msg": f"{p}: {type(e).__name__}: {e}"})
+        return None
+    miss = [c for c in need if c not in hdr]
+    if miss:
+        findings.append({"code": "BOM_INPUT", "msg": f"{p.name}: missing column(s) {miss}"})
+        return None
+    if not rows:
+        findings.append({"code": "BOM_INPUT", "msg": f"{p.name}: header only, no rows"})
+        return None
     return rows
 
 
-def read_stub(p: pathlib.Path):
-    rows = []
-    with p.open(newline="") as fh:
-        for r in csv.DictReader(fh):
-            row = {c: r.get(c, "") for c in COLS}
-            row["evidence"] = "provisional"
-            row["source"] = p.name
+def read_raw(p: pathlib.Path, board: str, findings):
+    rows, stubs = [], []
+    data = _read(p, RAW_COLS, findings)
+    if data is None:
+        return rows, stubs
+    for r in data:
+        refs = [x.strip() for x in (r.get("Reference") or "").split(",") if x.strip()]
+        if not refs:
+            findings.append({"code": "BOM_FIELD", "msg": f"{p.name}: row without Reference"})
+        for ref in refs:
+            if ref.startswith("#"):
+                continue
+            state = (r.get("State") or "").strip()
+            if state == "stub":
+                stubs.append(ref)  # placeholders are covered by the stub BOM
+                continue
+            dnp = (r.get("DNP") or "").strip().lower() in TRUE
+            excl = (r.get("EXCLUDE_FROM_BOM") or "").strip().lower() in TRUE
+            pop = "dnp" if dnp else ("mechanical" if excl else "fitted")
+            row = {
+                "refdes": ref, "board": board, "population": pop,
+                "evidence": {"verified": "verified", "provisional": "provisional"}.get(state, "unknown"),
+                "manufacturer": r["Manufacturer"], "mpn": r["MPN"], "value": r["Value"],
+                "footprint": r["Footprint"], "side": r["Side"], "mount": r["Mount"],
+                "height_mm": r["Height_mm"], "ratings": r["Ratings"], "lcsc": r["LCSC"],
+                "jlc_class": r["JLC_Class"], "hand_class": r["Hand_Class"],
+                "alternates": r["Alternates"], "datasheet": r["Datasheet"],
+                "ds_rev_access": r["DS_Rev"], "state": state, "source": p.name}
+            if pop != "mechanical":
+                empty = [k for k in NEED if not str(row.get(k) or "").strip()]
+                if empty:
+                    findings.append({"code": "BOM_FIELD", "msg": f"{board}/{ref}: empty {empty}"})
             rows.append(row)
+    return rows, stubs
+
+
+def read_stub(p: pathlib.Path, findings):
+    rows = []
+    data = _read(p, STUB_NEED, findings)
+    for r in data or []:
+        row = {c: (r.get(c) or "") for c in COLS}
+        if row["state"] not in ("provisional", "stub"):
+            findings.append({"code": "BOM_STUB", "msg": f"{p.name}/{row['refdes']}: stub rows must be "
+                             f"provisional, got {row['state']!r}"})
+        empty = [k for k in STUB_NEED if not row[k].strip()]
+        if empty:
+            findings.append({"code": "BOM_FIELD", "msg": f"{p.name}/{row['refdes']}: empty {empty}"})
+        row["evidence"] = "provisional"
+        row["source"] = p.name
+        rows.append(row)
     return rows
 
 
-def build(raws, stub, out: pathlib.Path):
-    rows = []
+def build(raws, stub, out: pathlib.Path, eligible=False):
+    findings, rows, stub_refs = [], [], []
+    if not raws:
+        findings.append({"code": "BOM_INPUT", "msg": "no schematic BOM inputs"})
     for spec in raws:
-        p, _, board = spec.partition("=")
-        rows += read_raw(pathlib.Path(p), board or pathlib.Path(p).stem)
-    stubs_present = False
+        p, _, board = str(spec).partition("=")
+        r, s = read_raw(pathlib.Path(p), board or pathlib.Path(p).stem, findings)
+        rows += r
+        stub_refs += s
+    stub_rows = []
     if stub:
-        rows += read_stub(pathlib.Path(stub))
-        stubs_present = True
-    findings = []
+        stub_rows = read_stub(pathlib.Path(stub), findings)
+    elif stub_refs:
+        findings.append({"code": "BOM_STUB", "msg": f"stub placeholder(s) {sorted(stub_refs)} "
+                         "but no stub BOM given"})
+    rows += stub_rows
     seen = {}
     for r in rows:
-        seen.setdefault(r["refdes"], []).append(r["source"])
+        seen.setdefault(r["refdes"], []).append(f"{r['board']}:{r['source']}")
     for ref, srcs in sorted(seen.items()):
         if len(srcs) > 1:
             findings.append({"code": "BOM_DUP", "msg": f"{ref} appears {len(srcs)}x: {srcs}"})
-    fab = not stubs_present and all(r["evidence"] == "verified" for r in rows)
+    reasons = []
+    if not rows:
+        reasons.append("empty census")
+    if findings:
+        reasons.append(f"{len(findings)} finding(s)")
+    if stub_refs or stub_rows or stub:
+        reasons.append("stub placeholders remain")
+    nv = [r["refdes"] for r in rows if r["evidence"] != "verified"]
+    if nv:
+        reasons.append(f"{len(nv)} row(s) not verified")
+    if not eligible:
+        reasons.append("not frozen-eligible (library and every project must be frozen)")
+    fab = not reasons
     out.mkdir(parents=True, exist_ok=True)
     with (out / "bom-g2b-refs.csv").open("w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=COLS)
@@ -87,7 +156,7 @@ def build(raws, stub, out: pathlib.Path):
         for r in sorted(rows, key=lambda r: (r["board"], r["refdes"])):
             w.writerow(r)
     summary = {"fab_candidate": fab,
-               "header": "" if fab else "NOT a fabrication candidate",
+               "header": "" if fab else "NOT a fabrication candidate: " + "; ".join(reasons),
                "rows": len(rows),
                "by_evidence": {e: sum(r["evidence"] == e for r in rows)
                                for e in ("verified", "provisional", "unknown")},
@@ -101,11 +170,13 @@ def main():
     ap.add_argument("--raw", nargs="+", required=True, help="csv[=board]")
     ap.add_argument("--stub")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--eligible", action="store_true")
     a = ap.parse_args()
-    findings, s = build(a.raw, a.stub, pathlib.Path(a.out))
+    findings, s = build(a.raw, a.stub, pathlib.Path(a.out), a.eligible)
     for x in findings:
         print(f"{x['code']}: {x['msg']}")
-    print(f"bom_build: {s['rows']} rows, fab_candidate={s['fab_candidate']}, {len(findings)} finding(s)")
+    print(f"bom_build: {s['rows']} rows, fab_candidate={s['fab_candidate']}, {len(findings)} finding(s)"
+          + (f" [{s['header']}]" if s["header"] else ""))
     sys.exit(1 if findings else 0)
 
 

@@ -158,7 +158,7 @@ def n92(d, p, w):
     part(d, "root", "R1")[0]["flags"] = ["GND", "V_BR", "VSYS"]
 
 
-@fixture("N9-3", "FLAG_SET", {"PORT_MISSING", "ERC_ERROR", "ERC_UNWAIVED"})
+@fixture("N9-3", "FLAG_SET", {"PORT_MISSING", "PORT_UNDECLARED", "ERC_ERROR", "ERC_UNWAIVED"})
 def n93(d, p, w):
     """stub pin no-connected but not listed as such"""
     part(d, "ui_branch", "XA1")[1]["pins"][5] = "NC"
@@ -244,7 +244,104 @@ def n20b2(d, p, w):
                                              "pins": {1: "VSYS", 2: "GND", 3: "ID", 4: "AOUT"}})
 
 
-# ----------------------------------------------------------------- other gates
+@fixture("N13-3", "NATIVE_EXCLUSION")
+def n133(d, p, w):
+    """ERC rule downgraded below the KiCad default (pin_not_connected error -> warning)"""
+    def post(out):
+        pro = json.loads((out / "p0.kicad_pro").read_text())
+        pro.setdefault("erc", {})["rule_severities"] = {"pin_not_connected": "warning"}
+        (out / "p0.kicad_pro").write_text(json.dumps(pro, indent=2))
+    return post
+
+
+@fixture("N13-4", "NATIVE_EXCLUSION")
+def n134(d, p, w):
+    """DRC exclusion and a lowered DRC severity in the project file"""
+    def post(out):
+        pro = json.loads((out / "p0.kicad_pro").read_text())
+        pro.setdefault("board", {})["design_settings"] = {
+            "drc_exclusions": ["clearance|1|2|x|y"], "rule_severities": {"clearance": "warning"}}
+        (out / "p0.kicad_pro").write_text(json.dumps(pro, indent=2))
+    return post
+
+
+@fixture("N13-5", "NATIVE_EXCLUSION")
+def n135(d, p, w):
+    """ERC pin_map weakened (an error cell set to OK)"""
+    def post(out):
+        ref = json.loads((TOOLS / "kicad_defaults" / "kicad-10.0.9.json").read_text())["erc_pin_map"]
+        pm = copy.deepcopy(ref)
+        i, j = next((i, j) for i, r in enumerate(pm) for j, v in enumerate(r) if v == 2)
+        pm[i][j] = 0
+        pro = json.loads((out / "p0.kicad_pro").read_text())
+        pro.setdefault("erc", {})["pin_map"] = pm
+        (out / "p0.kicad_pro").write_text(json.dumps(pro, indent=2))
+    return post
+
+
+# ------------------------------------------------------- boundary additions
+@fixture("P1", None, desc="drawn transition: stub B replaced by its source U94, manifest updated: must pass")
+def p1(d, p, w):
+    s, _ = part(d, "energy_store", "XB1")
+    s["parts"] = [{"ref": "U94", "sym": "FX_REG", "value": "REG",
+                   "pins": {1: "VSYS", 2: "GND", 3: "V_BR"}}]
+    p["stubs"]["B"]["state"] = "drawn"
+    vbr = next(n for n in p["nets"] if n["name"] == "V_BR")
+    vbr["endpoints"].append("U94:3 VOUT")
+    vbr["declared"] = [x for x in vbr["declared"] if not x.startswith("XB1:")]
+    for src in vbr["expected_sources"]:
+        if src["id"] == "U94":
+            src.update({"state": "observed", "endpoint": "U94:3"})
+    gnd = next(n for n in p["nets"] if n["name"] == "GND")
+    gnd["declared"] = [x for x in gnd["declared"] if not x.startswith("XB1:")]
+    # V_BR now has an observed driver: its PWR_FLAG goes, in sheet and manifest
+    part(d, "root", "R1")[0]["flags"] = ["GND"]
+    p["flags"]["pwr_flag"] = ["GND"]
+
+
+@fixture("N21", "PORT_UNDECLARED")
+def n21(d, p, w):
+    """stub pin on a wildcard (GND) net but missing from declared"""
+    gnd = next(n for n in p["nets"] if n["name"] == "GND")
+    gnd["declared"] = [x for x in gnd["declared"] if x != "XA1:2 GND"]
+
+
+@fixture("N22", "POWER_DECL")
+def n22(d, p, w):
+    """manifest drops source U94 consistently but the owner's placeholder still lists it"""
+    p["stubs"]["B"]["sources"] = {}
+    vbr = next(n for n in p["nets"] if n["name"] == "V_BR")
+    vbr["expected_sources"] = [s for s in vbr["expected_sources"] if s["id"] != "U94"]
+
+
+@fixture("N23", "FLAG_SET", {"ERC_ERROR", "ERC_UNWAIVED"})
+def n23(d, p, w):
+    """duplicate PWR_FLAG on V_BR (second flag on the energy_store sheet)"""
+    part(d, "energy_store", "XB1")[0]["flags"] = ["V_BR"]
+
+
+@fixture("N24", "MANIFEST")
+def n24(d, p, w):
+    """unknown stub state in the manifest"""
+    p["stubs"]["A"]["state"] = "half-drawn"
+
+
+@fixture("N25", "DRIVER_COUNT", {"ENDPOINT_EXTRA", "ERC_ERROR", "ERC_UNWAIVED"})
+def n25(d, p, w):
+    """output driver added on the resistive ID node"""
+    part(d, "root", "R1")[0]["parts"].append({"ref": "U9", "sym": "FX_OPA", "value": "OPA",
+                                             "pins": {1: "VSYS", 2: "GND", 3: "AOUT", 4: "ID"}})
+
+
+# ----------------------------------------------------------------- ERC report
+def _rep(rep):
+    return json.loads(rep.read_text())
+
+
+def _put(rep, data):
+    rep.write_text(json.dumps(data, indent=1))
+
+
 @fixture("N15", "REPORT_CORRUPT", kind="erc_report")
 def n15(rep: pathlib.Path):
     """ERC report truncated / not valid JSON"""
@@ -252,14 +349,182 @@ def n15(rep: pathlib.Path):
     rep.write_text(t[: len(t) // 3])
 
 
+@fixture("N15-2", "REPORT_INCOMPLETE", kind="erc_report")
+def n152(rep):
+    """ERC report with an empty sheets list"""
+    d = _rep(rep)
+    d["sheets"] = []
+    _put(rep, d)
+
+
+@fixture("N15-3", "REPORT_CORRUPT", kind="erc_report")
+def n153(rep):
+    """a sheet entry without its violations list"""
+    d = _rep(rep)
+    del d["sheets"][0]["violations"]
+    _put(rep, d)
+
+
+@fixture("N15-4", "REPORT_INCOMPLETE", kind="erc_report")
+def n154(rep):
+    """a hierarchy sheet missing from the report"""
+    d = _rep(rep)
+    d["sheets"] = d["sheets"][:-1]
+    _put(rep, d)
+
+
+@fixture("N15-5", "REPORT_CORRUPT", kind="erc_report")
+def n155(rep):
+    """report from a different KiCad version than the pinned image"""
+    d = _rep(rep)
+    d["kicad_version"] = "9.0.1"
+    _put(rep, d)
+
+
+@fixture("N15-6", "NATIVE_EXCLUSION", kind="erc_report")
+def n156(rep):
+    """report shows an extra ignored check (pin_not_connected)"""
+    d = _rep(rep)
+    d["ignored_checks"].append({"description": "x", "key": "pin_not_connected"})
+    _put(rep, d)
+
+
+# ----------------------------------------------------------- pipeline (gates.sh)
+def _fake_boundary(behaviour):
+    def fake(cmd, real):
+        if any(str(c).endswith("boundary_check.py") for c in cmd):
+            out = pathlib.Path(cmd[cmd.index("--json") + 1])
+            if behaviour == "rc1_empty":
+                out.write_text("[]\n")
+                return 1, "fixture: boundary exits 1, reports nothing"
+            if behaviour == "no_json":
+                return 1, "fixture: boundary crashed before writing JSON"
+        return real(cmd)
+    return fake
+
+
+@fixture("G1", "CHILD_FAIL", kind="pipe")
+def g1(tmp):
+    """boundary child exits 1 but reports []"""
+    return _fake_boundary("rc1_empty"), None
+
+
+@fixture("G2", "REPORT_CORRUPT", kind="pipe")
+def g2(tmp):
+    """boundary child writes no JSON"""
+    return _fake_boundary("no_json"), None
+
+
+@fixture("G3", "EXPORT_MISSING", kind="pipe")
+def g3(tmp):
+    """PDF export exits 0 but leaves no file"""
+    def fake(cmd, real):
+        if cmd[:4] == ["kicad-cli", "sch", "export", "pdf"]:
+            return 0, "fixture: pdf export skipped"
+        return real(cmd)
+    return fake, None
+
+
+@fixture("G4", "REPORT_CORRUPT", kind="pipe")
+def g4(tmp):
+    """stale passing boundary.json in a reused out dir; child then crashes"""
+    def pre(out):
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "boundary.json").write_text("[]\n")
+    return _fake_boundary("no_json"), pre
+
+
+# ----------------------------------------------------------------- BOM
+def _raw_row(ref, **kw):
+    r = {"Reference": ref, "Value": "10k", "Footprint": "thermostat:R_0402_1005Metric",
+         "Manufacturer": "Yageo", "MPN": "RC0402FR-0710KL", "LCSC": "C25744", "JLC_Class": "basic",
+         "Height_mm": "0.40", "Side": "top", "Mount": "SMT", "Ratings": "50 V 1/16 W",
+         "Alternates": "none", "Hand_Class": "H1", "State": "verified", "DS_Rev": "2024-05",
+         "Datasheet": "https://example.invalid/ds.pdf", "DNP": "", "EXCLUDE_FROM_BOM": "",
+         "EXCLUDE_FROM_BOARD": ""}
+    r.update(kw)
+    return r
+
+
+def _write_raw(path, rows, header=True):
+    with path.open("w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=bom_build.RAW_COLS)
+        if header:
+            w.writeheader()
+        for r in rows:
+            w.writerow(r)
+    return path
+
+
+@fixture("B0", "FAB_CANDIDATE", kind="bom",
+         desc="all rows verified, no stubs, --eligible: the only way fab_candidate becomes true")
+def b0(tmp):
+    return [f"{_write_raw(tmp / 'm.csv', [_raw_row('R1'), _raw_row('R2')])}=main"], None, True
+
+
+@fixture("B1", None, kind="bom", desc="same census without --eligible: passes, fab_candidate false")
+def b1(tmp):
+    return [f"{_write_raw(tmp / 'm.csv', [_raw_row('R1'), _raw_row('R2')])}=main"], None, False
+
+
+@fixture("B2", None, kind="bom", desc="--eligible but one provisional row: fab_candidate false")
+def b2(tmp):
+    rows = [_raw_row("R1"), _raw_row("R2", State="provisional")]
+    return [f"{_write_raw(tmp / 'm.csv', rows)}=main"], None, True
+
+
 @fixture("N16", "BOM_DUP", kind="bom")
-def n16(a: pathlib.Path, b: pathlib.Path):
+def n16(tmp):
     """duplicate refdes across the BOMs (main and stub)"""
-    with b.open("a", newline="") as fh:
-        csv.writer(fh).writerow(["R1", "main", "fitted", "provisional"])
+    stub = tmp / "stub.csv"
+    with stub.open("w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=bom_build.COLS)
+        w.writeheader()
+        w.writerow({"refdes": "R1", "board": "main", "population": "fitted", "manufacturer": "TBD",
+                    "mpn": "TBD", "value": "TBD", "state": "provisional"})
+    return [f"{_write_raw(tmp / 'm.csv', [_raw_row('R1')])}=main"], str(stub), False
 
 
-@fixture("L0", None, kind="lib", desc="library baseline: fields, pads, provenance and model path resolve")
+@fixture("N26", "BOM_INPUT", kind="bom")
+def n26(tmp):
+    """schematic BOM input file missing"""
+    return [f"{tmp / 'absent.csv'}=main"], None, True
+
+
+@fixture("N27", "BOM_INPUT", kind="bom")
+def n27(tmp):
+    """header-only BOM (empty census)"""
+    return [f"{_write_raw(tmp / 'm.csv', [])}=main"], None, True
+
+
+@fixture("N28", "BOM_FIELD", kind="bom")
+def n28(tmp):
+    """fitted row with an empty MPN and ratings"""
+    rows = [_raw_row("R1"), _raw_row("R2", MPN="", Ratings="")]
+    return [f"{_write_raw(tmp / 'm.csv', rows)}=main"], None, True
+
+
+@fixture("N29", "BOM_STUB", kind="bom")
+def n29(tmp):
+    """stub placeholder in the schematic BOM but no stub BOM given"""
+    rows = [_raw_row("R1"), _raw_row("XA1", State="stub")]
+    return [f"{_write_raw(tmp / 'm.csv', rows)}=main"], None, True
+
+
+@fixture("N29-2", "BOM_INPUT", kind="bom")
+def n292(tmp):
+    """schematic BOM missing a required column (MPN)"""
+    p = tmp / "m.csv"
+    cols = [c for c in bom_build.RAW_COLS if c != "MPN"]
+    with p.open("w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=cols, extrasaction="ignore")
+        w.writeheader()
+        w.writerow(_raw_row("R1"))
+    return [f"{p}=main"], None, True
+
+
+# ----------------------------------------------------------------- library
+@fixture("L0", None, kind="lib", desc="library baseline: fields, pads, provenance, pin tables, conventions")
 def l0(lib: pathlib.Path):
     return None
 
@@ -283,24 +548,82 @@ def n182(lib: pathlib.Path):
     (lib / "3d" / "FX_R0402.step").unlink()
 
 
+@fixture("N30", "PROVENANCE", kind="lib")
+def n30(lib: pathlib.Path):
+    """provenance.yaml deleted"""
+    (lib / "provenance.yaml").unlink()
+
+
+@fixture("N31", "PIN_TABLE", kind="lib")
+def n31(lib: pathlib.Path):
+    """critical part's datasheet pin table disagrees with the symbol (G/S swapped)"""
+    sub_text(lib / "provenance.yaml", '[["1", G, input], ["2", S, passive]',
+             '[["1", S, passive], ["2", G, input]')
+
+
+@fixture("N32", "CONVENTION", kind="lib")
+def n32(lib: pathlib.Path):
+    """diode symbol with K/A swapped (pin 1 = A): breaks pad 1 = cathode"""
+    sym = lib / "thermostat.kicad_sym"
+    t = sym.read_text()
+    i = t.index('(symbol "FX_D"')
+    j = t.index('(symbol "FX_Q"')
+    blk = t[i:j].replace('(name "K"', '(name "@@"').replace('(name "A"', '(name "K"') \
+        .replace('(name "@@"', '(name "A"')
+    if blk == t[i:j]:
+        raise RuntimeError("fixture anchor: FX_D pin names not found")
+    sym.write_text(t[:i] + blk + t[j:])
+
+
+# ----------------------------------------------------------------- generator
+@fixture("N33", "LAYOUT_OVERLAP", kind="gen")
+def n33(d):
+    """two blocks placed at the same explicit position"""
+    root = d["sheets"][0]
+    parts = root.pop("parts")
+    root["blocks"] = [{"name": "a", "at": [30, 40], "parts": parts[:3]},
+                      {"name": "b", "at": [30, 40], "parts": parts[3:]}]
+
+
+@fixture("N34", "LAYOUT_OVERFLOW", kind="gen")
+def n34(d):
+    """content larger than paper_max A4 (no silent paper upsizing)"""
+    d["paper_max"] = "A4"
+    d["sheets"][0]["parts"] += [{"ref": f"R{100 + i}", "sym": "R", "value": "1k",
+                                 "pins": {1: "VSYS", 2: f"N{i}"}} for i in range(400)]
+
+
+@fixture("G0", None, kind="gen", desc="P0 design generates within paper_max with no overlap")
+def g0(d):
+    return None
+
+
 # ----------------------------------------------------------------- runner
-def run_sch(fx, tmp: pathlib.Path):
-    d = yaml.safe_load((TESTS / "p0" / "design.yaml").read_text())
-    p = yaml.safe_load((TESTS / "p0" / "ports.yaml").read_text())
-    w = yaml.safe_load((TESTS / "p0" / "waivers.yaml").read_text())
-    post = fx["fn"](d, p, w)
+def load_p0():
+    return (yaml.safe_load((TESTS / "p0" / "design.yaml").read_text()),
+            yaml.safe_load((TESTS / "p0" / "ports.yaml").read_text()),
+            yaml.safe_load((TESTS / "p0" / "waivers.yaml").read_text()))
+
+
+def gen_p0(d, p, w, tmp):
     src = tmp / "src"
-    src.mkdir()
+    src.mkdir(exist_ok=True)
     d["lib"] = str((tmp / "fixture_lib" / "thermostat.kicad_sym").resolve())
     (src / "design.yaml").write_text(yaml.safe_dump(d, sort_keys=False))
     (src / "ports.yaml").write_text(yaml.safe_dump(p, sort_keys=False))
     (src / "waivers.yaml").write_text(yaml.safe_dump(w, sort_keys=False))
     proj = tmp / "proj"
     schgen.build(src / "design.yaml", proj)
+    return src, proj
+
+
+def run_sch(fx, tmp: pathlib.Path):
+    d, p, w = load_p0()
+    post = fx["fn"](d, p, w)
+    src, proj = gen_p0(d, p, w, tmp)
     if post:
         post(proj)
-    f = gates.run(proj / "p0.kicad_sch", src / "ports.yaml", src / "waivers.yaml", tmp / "gates")
-    return f
+    return gates.run(proj / "p0.kicad_sch", src / "ports.yaml", src / "waivers.yaml", tmp / "gates")
 
 
 def run_erc_report(fx, tmp):
@@ -310,16 +633,32 @@ def run_erc_report(fx, tmp):
     rep = tmp / "gates" / "erc.json"
     fx["fn"](rep)
     return [{"code": c, "msg": m} for c, m in erc_gate.gate(rep, TESTS / "p0" / "waivers.yaml",
-                                                            tmp / "proj" / "p0.kicad_pro", 0)]
+                                                            tmp / "proj" / "p0.kicad_sch", 0)]
+
+
+def run_pipe(fx, tmp):
+    """Full P0 pipeline with exports, gates.sh replaced by a faulty child."""
+    fake, pre = fx["fn"](tmp)
+    d, p, w = load_p0()
+    src, proj = gen_p0(d, p, w, tmp)
+    out = tmp / "gates"
+    if pre:
+        pre(out)
+    real = gates.sh
+    gates.sh = lambda cmd: fake(cmd, real)
+    try:
+        return gates.run(proj / "p0.kicad_sch", src / "ports.yaml", src / "waivers.yaml", out, True)
+    finally:
+        gates.sh = real
 
 
 def run_bom(fx, tmp):
-    a = tmp / "main.csv"
-    b = tmp / "stub.csv"
-    a.write_text("Reference,Value,State\nR1,10k,verified\nR2,10k,verified\n")
-    b.write_text(",".join(bom_build.COLS[:4]) + "\nXA_U90,stub,fitted,provisional\n")
-    fx["fn"](a, b)
-    f, _ = bom_build.build([f"{a}=main"], str(b), tmp / "bom")
+    raws, stub, eligible = fx["fn"](tmp)
+    f, summary = bom_build.build(raws, stub, tmp / "bom", eligible)
+    f = list(f)
+    if summary.get("fab_candidate"):
+        # pseudo-code so the only positive case is asserted explicitly
+        f.append({"code": "FAB_CANDIDATE", "msg": "summary fab_candidate=true"})
     return f
 
 
@@ -330,6 +669,20 @@ def run_lib(fx, tmp):
                    capture_output=True)
     fx["fn"](root / "lib")
     return lib_check.check(root / "lib", [root / "proj"], True)
+
+
+def run_gen(fx, tmp):
+    d, p, w = load_p0()
+    fx["fn"](d)
+    try:
+        gen_p0(d, p, w, tmp)
+    except schgen.GenError as e:
+        return [{"code": e.code, "msg": str(e)}]
+    return []
+
+
+RUNNERS = {"sch": run_sch, "erc_report": run_erc_report, "pipe": run_pipe, "bom": run_bom,
+           "lib": run_lib, "gen": run_gen}
 
 
 def main():
@@ -351,11 +704,10 @@ def main():
                 continue
             tmp = td / re.sub(r"\W", "_", fx["id"])
             tmp.mkdir()
-            if fx["kind"] in ("sch", "erc_report"):
+            if fx["kind"] in ("sch", "erc_report", "pipe", "gen"):
                 shutil.copytree(flib, tmp / "fixture_lib")
             try:
-                f = {"sch": run_sch, "erc_report": run_erc_report, "bom": run_bom,
-                     "lib": run_lib}[fx["kind"]](fx, tmp)
+                f = RUNNERS[fx["kind"]](fx, tmp)
             except Exception as e:  # a crash is a fixture failure, never a pass
                 f = [{"code": "HARNESS_ERROR", "msg": f"{type(e).__name__}: {e}"}]
             codes = sorted({x["code"] for x in f})
@@ -363,14 +715,18 @@ def main():
                 ok = not f
             else:
                 ok = fx["expect"] in codes and set(codes) <= fx["allowed"]
-            results.append({"id": fx["id"], "desc": fx["desc"], "expect": fx["expect"] or "pass",
-                            "codes": codes, "ok": ok, "findings": f})
+            results.append({"id": fx["id"], "kind": fx["kind"], "desc": fx["desc"],
+                            "expect": fx["expect"] or "pass", "codes": codes, "ok": ok, "findings": f})
             print(f"{'PASS' if ok else 'FAIL'} {fx['id']:7} expect={fx['expect'] or 'pass':18} got={codes}")
+            if not ok:
+                for x in f[:6]:
+                    print(f"      {x['code']}: {str(x.get('msg'))[:200]}")
     (out / "fixtures.json").write_text(json.dumps(results, indent=1) + "\n")
-    lines = ["| Fixture | Description | Expected | Emitted codes | Result |", "|---|---|---|---|---|"]
+    lines = ["| Fixture | Kind | Description | Expected | Emitted codes | Result |",
+             "|---|---|---|---|---|---|"]
     for r in results:
-        lines.append(f"| {r['id']} | {r['desc']} | `{r['expect']}` | {', '.join(f'`{c}`' for c in r['codes']) or '—'} "
-                     f"| {'pass' if r['ok'] else '**FAIL**'} |")
+        lines.append(f"| {r['id']} | {r['kind']} | {r['desc']} | `{r['expect']}` | "
+                     f"{', '.join(f'`{c}`' for c in r['codes']) or '—'} | {'pass' if r['ok'] else '**FAIL**'} |")
     (out / "fixtures.md").write_text("\n".join(lines) + "\n")
     bad = [r["id"] for r in results if not r["ok"]]
     print(f"fixtures: {len(results) - len(bad)}/{len(results)} ok" + (f"; FAILED {bad}" if bad else ""))

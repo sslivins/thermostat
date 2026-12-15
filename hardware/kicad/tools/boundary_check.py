@@ -2,12 +2,29 @@
 
     python3 boundary_check.py <project.kicad_sch> <ports.yaml> [--json out.json]
 
-Exports a *boundary-view* netlist with kicad-cli from a temporary copy of
-the project in which only two things change: stub placeholders become
-``on_board yes`` and PWR_FLAG instances lose the ``#`` prefix.  KiCad
-otherwise omits both from netlists.  Connectivity is KiCad's own.
+The manifest (ports.yaml) is hand-written and never generated from the
+schematic.  It is schema-checked first (MANIFEST: exact stub keys, state
+placeholder | drawn, known net classes, expected_sources shape, stub
+source tables naming listed nets).
 
-Every finding carries a reason code; exit 1 if any finding.
+Connectivity proof: kicad-cli exports a *boundary-view* netlist from a
+temporary copy of the project in which only two kinds of instance change,
+identified by role, not by name: stub placeholders (library State=stub,
+on_board/in_bom no, not power) and PWR_FLAGs (power symbol, Value
+PWR_FLAG).  They become on_board and get a hidden BoundaryRole property,
+because KiCad otherwise omits both from netlists.  A second, native export
+of the untouched project must agree on every non-boundary node
+(VIEW_DIVERGENCE otherwise), so the temporary edit cannot change
+connectivity.
+
+Codes: PORT_MISSING, PORT_UNLISTED, PORT_UNDECLARED (a placeholder pin on
+any listed net, wildcard nets included, that the manifest does not
+declare), ENDPOINT_MISMATCH, ENDPOINT_EXTRA, DRIVER_COUNT, OD_PULL_MISSING,
+OD_PUSH_PULL, PULL_MISMATCH, ANALOG_DRIVER, POWER_DECL (expected sources vs
+the owner's inventory in the placeholder's Sources field), POWER_OBSERVED,
+POWER_TRANSITION, FLAG_SET (exactly one flag per manifest net, none
+unplaced, no-connect set), CHAIN_ORDER, VIEW_DIVERGENCE, MANIFEST,
+CLI_FAIL.  Exit 1 if any finding.
 """
 from __future__ import annotations
 
@@ -32,58 +49,92 @@ class Findings(list):
 
 
 # ---------------------------------------------------------------- netlist
+def export_net(proj_sch: pathlib.Path, net: pathlib.Path):
+    r = subprocess.run(["kicad-cli", "sch", "export", "netlist", "--format", "kicadsexpr",
+                        "-o", str(net), str(proj_sch)], capture_output=True, text=True)
+    if r.returncode != 0 or not net.exists():
+        raise RuntimeError(f"CLI_FAIL netlist export rc={r.returncode}: {r.stderr[-400:]}")
+    return parse(net.read_text())
+
+
+def role_prop(sym, role):
+    ref = next((p for p in find_all(sym, "property") if p[1] == "Reference"), None)
+    at = list(find(ref, "at")) if ref is not None else ["at", "0", "0", "0"]
+    return ["property", Q("BoundaryRole"), Q(role), at, ["hide", "yes"],
+            ["effects", ["font", ["size", "1.27", "1.27"]]]]
+
+
 def boundary_view(sch: pathlib.Path, tmp: pathlib.Path):
+    """Netlist of a temp copy in which only stub placeholders (lib symbol
+    State=stub, on_board/in_bom no, not power) become on_board, and PWR_FLAG
+    power symbols become ordinary parts; both get a hidden BoundaryRole
+    field (placeholder | flag) so they are identified by role, not by ref.
+    Returns (view_tree, native_tree): the native netlist of the untouched
+    project, for the VIEW_DIVERGENCE comparison."""
     src = sch.parent
+    native = export_net(sch, tmp / "native.net")
     dst = tmp / "proj"
     shutil.copytree(src, dst, ignore=shutil.ignore_patterns("*.net", "*.json", "*-backups"))
-    libdir = src  # sym-lib-table may point outside; rewrite to absolute
     for tbl in ("sym-lib-table", "fp-lib-table"):
         p = dst / tbl
         if p.exists():
-            t = p.read_text().replace("${KIPRJMOD}", str(libdir.resolve()))
-            p.write_text(t)
+            p.write_text(p.read_text().replace("${KIPRJMOD}", str(src.resolve())))
     for f in dst.glob("*.kicad_sch"):
         try:
             tree = parse(f.read_text())
         except (ValueError, IndexError) as e:
             raise RuntimeError(f"CLI_FAIL schematic {f.name} unreadable: {e}")
-        stub_libs = set()
+        stub_libs, flag_libs = set(), set()
         for ls in find_all(find(tree, "lib_symbols") or [], "symbol"):
-            ob = find(ls, "on_board")
-            ib = find(ls, "in_bom")
-            if find(ls, "power") is None and ob and ob[1] == "no" and ib and ib[1] == "no":
+            ob, ib = find(ls, "on_board"), find(ls, "in_bom")
+            pw = find(ls, "power")
+            pr = {str(p[1]): str(p[2]) for p in find_all(ls, "property")}
+            if (pw is None and ob and ob[1] == "no" and ib and ib[1] == "no"
+                    and pr.get("State") == "stub"):
                 ob[1] = "yes"
                 stub_libs.add(str(ls[1]))
-            if str(ls[1]).endswith(":PWR_FLAG"):
-                pw = find(ls, "power")
-                if pw:
-                    ls.remove(pw)
-                ob = find(ls, "on_board")
+            elif pw is not None and pr.get("Value") == "PWR_FLAG":
+                ls.remove(pw)
                 if ob:
                     ob[1] = "yes"
                 for p in find_all(ls, "property"):
                     if p[1] == "Reference":
                         p[2] = Q("FLG")
+                flag_libs.add(str(ls[1]))
         for s in find_all(tree, "symbol"):
             lid = str(find(s, "lib_id")[1])
-            if lid in stub_libs or lid.endswith(":PWR_FLAG"):
+            if lid in stub_libs or lid in flag_libs:
                 ob = find(s, "on_board")
                 if ob:
                     ob[1] = "yes"
-            if lid.endswith(":PWR_FLAG"):
+                s.insert(len(s) - 1, role_prop(s, "placeholder" if lid in stub_libs else "flag"))
+            if lid in flag_libs:
                 for p in find_all(s, "property"):
                     if p[1] == "Reference":
                         p[2] = Q(str(p[2]).lstrip("#"))
                 for r in walk(s, "reference"):
                     r[1] = Q(str(r[1]).lstrip("#"))
         f.write_text(dumps(tree) + "\n")
-    net = tmp / "view.net"
-    r = subprocess.run(["kicad-cli", "sch", "export", "netlist", "--format", "kicadsexpr",
-                        "-o", str(net), str(dst / sch.name)], capture_output=True, text=True)
-    if r.returncode != 0 or not net.exists():
-        raise RuntimeError(f"CLI_FAIL netlist export rc={r.returncode}: {r.stderr[-400:]}")
-    return parse(net.read_text())
+    return export_net(dst / sch.name, tmp / "view.net"), native
 
+
+def view_divergence(vcomps, vnets, ncomps, nnets, out):
+    """The view may only ADD placeholder/flag nodes; everything else equal."""
+    added = {r for r, c in vcomps.items() if c.get("BoundaryRole") in ("placeholder", "flag")}
+    clash = added & set(ncomps)
+    if clash:
+        out.add("VIEW_DIVERGENCE", f"boundary refs collide with real parts: {sorted(clash)}")
+    if set(vcomps) - added != set(ncomps):
+        out.add("VIEW_DIVERGENCE", f"component sets differ: view-only {sorted(set(vcomps) - added - set(ncomps))} "
+                f"native-only {sorted(set(ncomps) - set(vcomps))}")
+    key = lambda nodes: sorted((x["ref"], x["pin"], x["type"]) for x in nodes)  # noqa: E731
+    vn = {k: key([x for x in v if x["ref"] not in added]) for k, v in vnets.items()}
+    vn = {k: v for k, v in vn.items() if v}
+    nn = {k: key(v) for k, v in nnets.items() if v}
+    # a net consisting only of placeholder pins does not exist natively
+    for k in sorted(set(vn) | set(nn)):
+        if vn.get(k) != nn.get(k):
+            out.add("VIEW_DIVERGENCE", f"net {k}: view {vn.get(k)} != native {nn.get(k)}")
 
 def norm_net(name: str) -> str:
     if name.startswith("/") and name.count("/") == 1:
@@ -129,15 +180,101 @@ def ep(s: str):
     return ref, pin, (fn.strip() or None)
 
 
+STUB_KEYS = {"sheet", "placeholder", "stub_rev", "state", "owner", "sources"}
+NET_KEYS = {"name", "stub", "class", "endpoints", "endpoints_reason", "declared", "drivers",
+            "pulls", "observed_driver", "expected_sources"}
+CLASSES = {"push_pull", "open_drain", "analog", "resistive", "power", "ground"}
+SRC_KEYS = {"id", "owner", "stub", "rev", "state", "endpoint"}
+
+
+def validate_manifest(m, out: Findings):
+    """Schema and coverage of the hand-written manifest.  True if usable."""
+    bad = lambda msg: out.add("MANIFEST", msg)  # noqa: E731
+    if not isinstance(m, dict) or m.get("schema") != 1:
+        bad("ports manifest needs schema: 1")
+        return False
+    extra = set(m) - {"schema", "stubs", "flags", "chain", "nets"}
+    if extra:
+        bad(f"unknown top-level keys {sorted(extra)}")
+    stubs = m.get("stubs")
+    nets = m.get("nets")
+    if not isinstance(stubs, dict) or not isinstance(nets, list) or not nets:
+        bad("stubs must be a map and nets a non-empty list")
+        return False
+    ok = True
+    for sid, st in stubs.items():
+        if not isinstance(st, dict) or set(st) != STUB_KEYS:
+            bad(f"stub {sid}: keys must be exactly {sorted(STUB_KEYS)}")
+            ok = False
+            continue
+        if st["state"] not in ("placeholder", "drawn"):
+            bad(f"stub {sid}: unknown state {st['state']!r} (placeholder | drawn)")
+            ok = False
+        if not isinstance(st["sources"], dict) or any(
+                not isinstance(v, list) for v in st["sources"].values()):
+            bad(f"stub {sid}: sources must map net -> [source ids]")
+            ok = False
+    names = []
+    for n in nets:
+        if not isinstance(n, dict) or "name" not in n or "class" not in n:
+            bad(f"net entry {n!r} lacks name/class")
+            ok = False
+            continue
+        names.append(n["name"])
+        if set(n) - NET_KEYS:
+            bad(f"{n['name']}: unknown keys {sorted(set(n) - NET_KEYS)}")
+        if n["class"] not in CLASSES:
+            bad(f"{n['name']}: unknown class {n['class']!r}")
+            ok = False
+        if n.get("stub") is not None and n["stub"] not in stubs:
+            bad(f"{n['name']}: stub {n['stub']!r} not defined")
+        for s in n.get("expected_sources", []) or []:
+            if not isinstance(s, dict) or set(s) - SRC_KEYS or s.get("state") not in ("declared", "observed"):
+                bad(f"{n['name']}: expected_sources entry {s!r} invalid "
+                    "(keys id/owner/stub/rev/state/endpoint; state declared | observed)")
+                ok = False
+        if n["class"] in ("power", "ground") and "expected_sources" not in n:
+            bad(f"{n['name']}: power/ground net needs expected_sources (may be [])")
+    dup = {x for x in names if names.count(x) > 1}
+    if dup:
+        bad(f"duplicate nets {sorted(dup)}")
+    for sid, st in stubs.items():
+        if isinstance(st, dict):
+            for net in (st.get("sources") or {}):
+                if net not in names:
+                    bad(f"stub {sid}: sources name net {net} which the manifest does not list")
+    return ok
+
+
+def parse_sources(s: str):
+    """Placeholder Sources field 'V_BR:U90,U91; V_x:U2' -> {net: {ids}}."""
+    out = {}
+    for part in filter(None, (x.strip() for x in (s or "").split(";"))):
+        net, _, ids = part.partition(":")
+        out[net.strip()] = {i.strip() for i in ids.split(",") if i.strip()}
+    return out
+
+
 def check(manifest, comps, nets, out: Findings):
     stubs = manifest.get("stubs", {}) or {}
     placeholders = {v["placeholder"]: k for k, v in stubs.items()}
-    flag_refs = {r for r in comps if r.startswith("FLG")}
+    flag_refs = {r for r, c in comps.items() if c.get("BoundaryRole") == "flag"}
+    role_ph = {r for r, c in comps.items() if c.get("BoundaryRole") == "placeholder"}
+    for r in sorted(role_ph - set(placeholders)):
+        out.add("PORT_UNLISTED", f"stub placeholder {r} is not a manifest stub")
 
-    # stub state and revision
+    # stub state, revision and the owner's source inventory
     for sid, st in stubs.items():
         ph = st["placeholder"]
-        present = ph in comps
+        present = ph in role_ph
+        if ph in comps and not present:
+            out.add("POWER_TRANSITION", f"stub {sid}: {ph} exists but is not a stub placeholder")
+        if present:
+            want = {k: set(v) for k, v in (st.get("sources") or {}).items() if v}
+            got = parse_sources(comps[ph].get("Sources", ""))
+            if got != want:
+                out.add("POWER_DECL", f"stub {sid}: placeholder {ph} Sources {comps[ph].get('Sources')!r} "
+                        f"(owner inventory) != manifest sources {st.get('sources')}")
         state = st.get("state", "placeholder")
         if state == "placeholder" and not present:
             out.add("POWER_TRANSITION", f"stub {sid}: placeholder {ph} missing but state=placeholder")
@@ -162,8 +299,15 @@ def check(manifest, comps, nets, out: Findings):
         for r, p, fn in decl:
             if (r, p) not in have:
                 out.add("PORT_MISSING", f"{name}: stub port {r}:{p} not on this net")
+            elif r not in role_ph:
+                out.add("PORT_MISSING", f"{name}: declared {r}:{p} is not a stub placeholder pin")
+        declk = {(r, p) for r, p, _ in decl}
+        # every placeholder pin on the net must be declared, wildcard or not
+        for k in sorted(x for x in have - declk if x[0] in role_ph):
+            out.add("PORT_UNDECLARED", f"{name}: stub pin {k[0]}:{k[1]} on net but not declared")
         any_ep = n.get("endpoints") == "*"
         if any_ep:
+            # the wildcard waives only the enumeration of stable loads
             if cls not in ("power", "ground") or not n.get("endpoints_reason"):
                 out.add("ENDPOINT_MISMATCH", f"{name}: wildcard endpoints need class power/ground and a reason")
         else:
@@ -175,11 +319,8 @@ def check(manifest, comps, nets, out: Findings):
                 elif fn and byk[(r, p)]["fn"] != fn:
                     out.add("ENDPOINT_MISMATCH",
                             f"{name}: {r}:{p} is {byk[(r, p)]['fn']!r}, manifest says {fn!r}")
-            declk = {(r, p) for r, p, _ in decl}
             for k in sorted(have - expk - declk):
-                if k[0] in placeholders:
-                    out.add("PORT_MISSING", f"{name}: undeclared stub pin {k[0]}:{k[1]} on net")
-                else:
+                if k[0] not in role_ph:
                     out.add("ENDPOINT_EXTRA", f"{name}: unexpected endpoint {k[0]}:{k[1]}")
         for r, p, fn in decl:
             x = byk.get((r, p))
@@ -229,7 +370,7 @@ def check(manifest, comps, nets, out: Findings):
     for name, nodes in nets.items():
         if name in listed:
             continue
-        hit = [x for x in nodes if x["ref"] in placeholders and "no_connect" not in x["type"]]
+        hit = [x for x in nodes if x["ref"] in role_ph and "no_connect" not in x["type"]]
         if hit:
             out.add("PORT_UNLISTED", f"{name}: crosses stub pin(s) "
                     + ", ".join(f"{x['ref']}:{x['pin']}" for x in hit) + " but is not in ports.yaml")
@@ -237,15 +378,24 @@ def check(manifest, comps, nets, out: Findings):
     # flags
     fl = manifest.get("flags", {}) or {}
     want_flags = set(fl.get("pwr_flag", []))
-    got_flags = {nm for nm, nodes in nets.items()
-                 if any(x["ref"] in flag_refs for x in nodes)}
-    if want_flags != got_flags:
+    got_flags = {}
+    for nm, nodes in nets.items():
+        k = len({x["ref"] for x in nodes if x["ref"] in flag_refs})
+        if k:
+            got_flags[nm] = k
+    if want_flags != set(got_flags):
         out.add("FLAG_SET", f"PWR_FLAG nets {sorted(got_flags)} != manifest {sorted(want_flags)}")
+    for nm, k in sorted(got_flags.items()):
+        if k > 1:
+            out.add("FLAG_SET", f"{nm}: {k} PWR_FLAGs (exactly one per flagged net)")
+    unplaced = flag_refs - {x["ref"] for nodes in nets.values() for x in nodes}
+    if unplaced:
+        out.add("FLAG_SET", f"PWR_FLAG(s) on no net: {sorted(unplaced)}")
     want_nc = {tuple(ep(e)[:2]) for e in fl.get("no_connect", [])}
     got_nc = set()
     for nm, nodes in nets.items():
         for x in nodes:
-            if "no_connect" in x["type"] and x["type"] != "no_connect" and x["ref"] in placeholders:
+            if "no_connect" in x["type"] and x["type"] != "no_connect" and x["ref"] in role_ph:
                 got_nc.add((x["ref"], x["pin"]))
     if want_nc != got_nc:
         out.add("FLAG_SET", f"no-connected stub pins {sorted(got_nc)} != manifest {sorted(want_nc)}")
@@ -288,7 +438,8 @@ def check_power(n, name, nodes, pwr_out, stub_pwr, placeholders, stubs, comps, m
                 + ", ".join(f"{x['ref']}:{x['pin']}" for x in stub_pwr))
     observed = [s for s in srcs if s.get("state") == "observed"]
     declared = [s for s in srcs if s.get("state") == "declared"]
-    vis = {(x["ref"], x["pin"]) for x in pwr_out if x["ref"] not in placeholders}
+    vis = {(x["ref"], x["pin"]) for x in pwr_out if x["ref"] not in placeholders
+           and comps.get(x["ref"], {}).get("BoundaryRole") != "flag"}
     want = {tuple(ep(s["endpoint"])[:2]) for s in observed}
     if vis != want:
         out.add("POWER_OBSERVED", f"{name}: visible power_out {sorted(vis)} != observed sources {sorted(want)}")
@@ -298,7 +449,8 @@ def check_power(n, name, nodes, pwr_out, stub_pwr, placeholders, stubs, comps, m
         if st is None:
             out.add("POWER_DECL", f"{name}: declared source {s.get('id')} names unknown stub {sid}")
             continue
-        if st.get("state", "placeholder") != "placeholder" or st["placeholder"] not in comps:
+        if st.get("state", "placeholder") != "placeholder" or \
+                comps.get(st["placeholder"], {}).get("BoundaryRole") != "placeholder":
             out.add("POWER_TRANSITION", f"{name}: {s.get('id')} declared but stub {sid} is drawn")
         if str(s.get("rev")) != str(st["stub_rev"]):
             out.add("POWER_TRANSITION", f"{name}: {s.get('id')} rev {s.get('rev')} != stub {sid} rev {st['stub_rev']}")
@@ -332,10 +484,13 @@ def main():
     out = Findings()
     try:
         manifest = yaml.safe_load(pathlib.Path(a.ports).read_text())
-        with tempfile.TemporaryDirectory(prefix="elec-sch-bnd-") as td:
-            tree = boundary_view(pathlib.Path(a.sch).resolve(), pathlib.Path(td))
-        comps, nets = read_netlist(tree)
-        check(manifest, comps, nets, out)
+        if validate_manifest(manifest, out):
+            with tempfile.TemporaryDirectory(prefix="elec-sch-bnd-") as td:
+                tree, ntree = boundary_view(pathlib.Path(a.sch).resolve(), pathlib.Path(td))
+            comps, nets = read_netlist(tree)
+            ncomps, nnets = read_netlist(ntree)
+            view_divergence(comps, nets, ncomps, nnets, out)
+            check(manifest, comps, nets, out)
     except RuntimeError as e:
         code = str(e).split(" ", 1)[0]
         out.add(code if re.fullmatch(r"[A-Z_]+", code) else "CLI_FAIL", str(e))
