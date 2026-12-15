@@ -127,7 +127,7 @@ def n7b2(d, p, w):
     part(d, "ui_branch", "XA1")[1]["fields"]["Stub_Rev"] = "8r11"
 
 
-@fixture("N7b-3", "POWER_TRANSITION")
+@fixture("N7b-3", "POWER_TRANSITION", {"POWER_DECL"})
 def n7b3(d, p, w):
     """manifest says the stub is drawn but the placeholder is still there"""
     p["stubs"]["B"]["state"] = "drawn"
@@ -279,25 +279,113 @@ def n135(d, p, w):
     return post
 
 
+@fixture("P0s", None, desc="stricter-only native overrides (lead ruling): a default-ignored ERC rule "
+         "raised to warning, a warning rule raised to error, an unused pin-map cell raised, "
+         "a DRC warning raised to error: must pass")
+def p0s(d, p, w):
+    def post(out):
+        ref = json.loads((TOOLS / "kicad_defaults" / "kicad-10.0.9.json").read_text())
+        erc = ref["erc_rule_severities"]
+        ign = "four_way_junction" if erc.get("four_way_junction") == "ignore" else \
+            next(k for k, v in erc.items() if v == "ignore")
+        warn = "similar_labels" if erc.get("similar_labels") == "warning" else \
+            next(k for k, v in erc.items() if v == "warning")
+        drcw = next(k for k, v in ref["drc_rule_severities"].items() if v == "warning")
+        pm = copy.deepcopy(ref["erc_pin_map"])
+        oe = 10  # open_emitter: no fixture symbol uses it
+        j = next(j for j, v in enumerate(pm[oe]) if v == 0)
+        pm[oe][j] = 1
+        pm[j][oe] = max(pm[j][oe], 1)
+        pro = json.loads((out / "p0.kicad_pro").read_text())
+        e = pro.setdefault("erc", {})
+        e["rule_severities"] = {ign: "warning", warn: "error"}
+        e["pin_map"] = pm
+        pro.setdefault("board", {})["design_settings"] = {"rule_severities": {drcw: "error"}}
+        (out / "p0.kicad_pro").write_text(json.dumps(pro, indent=2))
+    return post
+
+
 # ------------------------------------------------------- boundary additions
-@fixture("P1", None, desc="drawn transition: stub B replaced by its source U94, manifest updated: must pass")
-def p1(d, p, w):
+def drawn_b(d, p, rev="9r7"):
+    """Stub B drawn by its owner in one commit with a revision bump: the
+    placeholder becomes U94, the drawn sheet states owner/revision/sources,
+    the manifest stub and U94's source entry move to the new revision."""
     s, _ = part(d, "energy_store", "XB1")
     s["parts"] = [{"ref": "U94", "sym": "FX_REG", "value": "REG",
                    "pins": {1: "VSYS", 2: "GND", 3: "V_BR"}}]
-    p["stubs"]["B"]["state"] = "drawn"
+    s["comments"] = ["Owner: #9", f"Owner_Rev: {rev}", "Sources: V_BR:U94"]
+    p["stubs"]["B"].update(state="drawn", stub_rev=rev)
     vbr = next(n for n in p["nets"] if n["name"] == "V_BR")
     vbr["endpoints"].append("U94:3 VOUT")
     vbr["declared"] = [x for x in vbr["declared"] if not x.startswith("XB1:")]
     for src in vbr["expected_sources"]:
         if src["id"] == "U94":
-            src.update({"state": "observed", "endpoint": "U94:3"})
+            src.update({"state": "observed", "endpoint": "U94:3", "rev": rev})
     gnd = next(n for n in p["nets"] if n["name"] == "GND")
     gnd["declared"] = [x for x in gnd["declared"] if not x.startswith("XB1:")]
     # V_BR now has an observed driver: its PWR_FLAG goes, in sheet and manifest
     part(d, "root", "R1")[0]["flags"] = ["GND"]
     p["flags"]["pwr_flag"] = ["GND"]
+    return s, vbr
 
+
+def u94(vbr):
+    return next(x for x in vbr["expected_sources"] if x["id"] == "U94")
+
+
+@fixture("P1", None, desc="drawn transition with same-commit revision bump 9r6 -> 9r7 "
+         "(sheet, manifest and source agree): must pass")
+def p1(d, p, w):
+    drawn_b(d, p)
+
+
+@fixture("N35", "POWER_DECL", desc="drawn: observed U94 entry names the wrong owner")
+def n35(d, p, w):
+    _, vbr = drawn_b(d, p)
+    u94(vbr)["owner"] = "#wrong"
+
+
+@fixture("N36", "POWER_TRANSITION", desc="drawn: observed U94 entry keeps an obsolete revision")
+def n36(d, p, w):
+    _, vbr = drawn_b(d, p)
+    u94(vbr)["rev"] = "obsolete"
+
+
+@fixture("N37", "POWER_TRANSITION", desc="drawn: sheet Owner_Rev stale (9r6) while manifest bumped to 9r7")
+def n37(d, p, w):
+    s, _ = drawn_b(d, p)
+    s["comments"][1] = "Owner_Rev: 9r6"
+
+
+@fixture("N38", "POWER_DECL", desc="drawn: sheet Owner differs from the manifest stub owner")
+def n38(d, p, w):
+    s, _ = drawn_b(d, p)
+    s["comments"][0] = "Owner: #8"
+
+
+@fixture("N39", "POWER_DECL", desc="drawn: sheet source inventory omits U94")
+def n39(d, p, w):
+    s, _ = drawn_b(d, p)
+    s["comments"][2] = "Sources: V_BR:U95"
+
+
+@fixture("N40", "POWER_DECL", desc="drawn: observed stub-owned source placed off the owner's sheet")
+def n40(d, p, w):
+    s, _ = drawn_b(d, p)
+    reg = s["parts"].pop()
+    part(d, "root", "R1")[0]["parts"].append(reg)
+    s["parts"] = [{"ref": "C94", "sym": "C", "value": "100n", "pins": {1: "VSYS", 2: "GND"}}]
+
+
+@fixture("N41", "POWER_DECL", desc="placeholder Owner field differs from the manifest stub owner")
+def n41(d, p, w):
+    part(d, "energy_store", "XB1")[1]["fields"]["Owner"] = "#8"
+
+
+@fixture("N42", "MANIFEST", desc="stub-owned source without owner/rev (both states must carry them)")
+def n42(d, p, w):
+    vbr = next(n for n in p["nets"] if n["name"] == "V_BR")
+    del vbr["expected_sources"][0]["owner"]
 
 @fixture("N21", "PORT_UNDECLARED")
 def n21(d, p, w):
@@ -440,7 +528,7 @@ def _raw_row(ref, **kw):
          "Manufacturer": "Yageo", "MPN": "RC0402FR-0710KL", "LCSC": "C25744", "JLC_Class": "basic",
          "Height_mm": "0.40", "Side": "top", "Mount": "SMT", "Ratings": "50 V 1/16 W",
          "Alternates": "none", "Hand_Class": "H1", "State": "verified", "DS_Rev": "2024-05",
-         "Datasheet": "https://example.invalid/ds.pdf", "DNP": "", "EXCLUDE_FROM_BOM": "",
+         "Datasheet": "https://example.invalid/ds.pdf", "na_reason": "", "DNP": "", "EXCLUDE_FROM_BOM": "",
          "EXCLUDE_FROM_BOARD": ""}
     r.update(kw)
     return r
@@ -456,10 +544,54 @@ def _write_raw(path, rows, header=True):
     return path
 
 
+# opts: complete=True simulates the finished fabrication schema
+# (PENDING_SCHEMA emptied for this fixture only); prereq = failed gates;
+# reason = text the summary header must contain
 @fixture("B0", "FAB_CANDIDATE", kind="bom",
-         desc="all rows verified, no stubs, --eligible: the only way fab_candidate becomes true")
+         desc="valid candidate: real MPNs, all verified, no stubs, --eligible, clean prerequisites, "
+              "complete schema: the only way fab_candidate becomes true")
 def b0(tmp):
-    return [f"{_write_raw(tmp / 'm.csv', [_raw_row('R1'), _raw_row('R2')])}=main"], None, True
+    return [f"{_write_raw(tmp / 'm.csv', [_raw_row('R1'), _raw_row('R2')])}=main"], None, True, \
+        {"complete": True}
+
+
+@fixture("B3", None, kind="bom", desc="B0 census with the real (incomplete) fabrication schema: "
+         "fab_candidate false, header says schema incomplete")
+def b3(tmp):
+    return [f"{_write_raw(tmp / 'm.csv', [_raw_row('R1'), _raw_row('R2')])}=main"], None, True, \
+        {"reason": "fabrication schema incomplete"}
+
+
+@fixture("B4", None, kind="bom", desc="DNP row with MPN n/a and an na_reason: accepted (DNP rule)")
+def b4(tmp):
+    rows = [_raw_row("R1"), _raw_row("R9", DNP="DNP", MPN="n/a", na_reason="optional strap, value set at bring-up")]
+    return [f"{_write_raw(tmp / 'm.csv', rows)}=main"], None, False
+
+
+@fixture("N43", "BOM_EVIDENCE", kind="bom",
+         desc="fitted row State=verified with MPN n/a (even with an na_reason), otherwise a full candidate")
+def n43(tmp):
+    rows = [_raw_row("R1"), _raw_row("R2", MPN="n/a", na_reason="generic resistor")]
+    return [f"{_write_raw(tmp / 'm.csv', rows)}=main"], None, True, {"complete": True}
+
+
+@fixture("N43-2", "BOM_EVIDENCE", kind="bom", desc="fitted row State=verified with maker TBD")
+def n432(tmp):
+    rows = [_raw_row("R1"), _raw_row("R2", Manufacturer="TBD")]
+    return [f"{_write_raw(tmp / 'm.csv', rows)}=main"], None, True, {"complete": True}
+
+
+@fixture("N44", "BOM_NA", kind="bom", desc="n/a in a field without an na_reason")
+def n44(tmp):
+    rows = [_raw_row("R1"), _raw_row("R2", LCSC="n/a")]
+    return [f"{_write_raw(tmp / 'm.csv', rows)}=main"], None, False
+
+
+@fixture("N45", None, kind="bom", desc="complete-looking candidate (frozen, verified, complete schema) "
+         "but a preceding gate failed: fab_candidate false, header names the gate")
+def n45(tmp):
+    return [f"{_write_raw(tmp / 'm.csv', [_raw_row('R1'), _raw_row('R2')])}=main"], None, True, \
+        {"complete": True, "prereq": ["gates-main"], "reason": "prerequisite gate(s) failed: gates-main"}
 
 
 @fixture("B1", None, kind="bom", desc="same census without --eligible: passes, fab_candidate false")
@@ -653,9 +785,19 @@ def run_pipe(fx, tmp):
 
 
 def run_bom(fx, tmp):
-    raws, stub, eligible = fx["fn"](tmp)
-    f, summary = bom_build.build(raws, stub, tmp / "bom", eligible)
+    spec = fx["fn"](tmp)
+    raws, stub, eligible = spec[:3]
+    opts = spec[3] if len(spec) > 3 else {}
+    saved = list(bom_build.PENDING_SCHEMA)
+    if opts.get("complete"):
+        bom_build.PENDING_SCHEMA[:] = []
+    try:
+        f, summary = bom_build.build(raws, stub, tmp / "bom", eligible, opts.get("prereq", ()))
+    finally:
+        bom_build.PENDING_SCHEMA[:] = saved
     f = list(f)
+    if opts.get("reason") and opts["reason"] not in summary.get("header", ""):
+        f.append({"code": "REASON_MISSING", "msg": f"header {summary.get('header')!r} lacks {opts['reason']!r}"})
     if summary.get("fab_candidate"):
         # pseudo-code so the only positive case is asserted explicitly
         f.append({"code": "FAB_CANDIDATE", "msg": "summary fab_candidate=true"})

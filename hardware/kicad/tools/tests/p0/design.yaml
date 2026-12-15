@@ -24,9 +24,9 @@ sheets:
     file: ui_branch.kicad_sch
     ports: {CTRL: output, nFLT: output, I_SNS: output, QH_A: output, ID: passive}
     parts:
-      - {ref: XA1, sym: FX_STUB_A, fields: {Stub_Rev: "8r10", Sources: "V_BR:U90"},
+      - {ref: XA1, sym: FX_STUB_A, fields: {Stub_Rev: "8r10", Owner: "#8", Sources: "V_BR:U90"},
          pins: {1: V_BR, 2: GND, 3: CTRL, 4: nFLT, 5: I_SNS, 6: QH_A, 7: VSYS, 8: ID}}
   - name: energy_store
     file: energy_store.kicad_sch
     parts:
-      - {ref: XB1, sym: FX_STUB_B, fields: {Stub_Rev: "9r6", Sources: "V_BR:U94"}, pins: {1: V_BR, 2: GND}}
+      - {ref: XB1, sym: FX_STUB_B, fields: {Stub_Rev: "9r6", Owner: "#9", Sources: "V_BR:U94"}, pins: {1: V_BR, 2: GND}}

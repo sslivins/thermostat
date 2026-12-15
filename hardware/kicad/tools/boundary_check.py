@@ -25,6 +25,13 @@ the owner's inventory in the placeholder's Sources field), POWER_OBSERVED,
 POWER_TRANSITION, FLAG_SET (exactly one flag per manifest net, none
 unplaced, no-connect set), CHAIN_ORDER, VIEW_DIVERGENCE, MANIFEST,
 CLI_FAIL.  Exit 1 if any finding.
+
+Owner/revision evidence: every stub-owned expected source carries owner
+and rev in both states, which must equal the stub's owner and stub_rev.  A
+placeholder carries Owner, Stub_Rev and Sources fields; a drawn owner
+sheet carries title-block comments Owner, Owner_Rev and Sources, and every
+observed stub-owned source must sit on that sheet.  A revision bump is
+therefore one commit touching the manifest, the sheet and the sources.
 """
 from __future__ import annotations
 
@@ -171,6 +178,34 @@ def read_netlist(tree):
     return comps, nets
 
 
+SHEET_KEYS = ("Owner", "Owner_Rev", "Sources")
+
+
+def read_sheets(tree):
+    """Netlist design section -> ({sheet name: {Owner, Owner_Rev, Sources}},
+    {ref: sheet name}).  A drawn owner sheet states its owner, the owner's
+    revision and its source inventory as title-block comments
+    ``Owner: #9`` / ``Owner_Rev: 9r7`` / ``Sources: V_BR:U94``."""
+    sheets = {}
+    for sh in walk(find(tree, "design"), "sheet"):
+        name = str(find(sh, "name")[1]).strip("/")
+        kv = {}
+        tb = find(sh, "title_block")
+        for c in find_all(tb, "comment") if tb is not None else []:
+            v = find(c, "value")
+            txt = str(v[1]) if v is not None and len(v) > 1 else ""
+            k, sep, val = txt.partition(":")
+            if sep and k.strip() in SHEET_KEYS:
+                kv[k.strip()] = val.strip()
+        sheets[name] = kv
+    where = {}
+    for c in walk(find(tree, "components"), "comp"):
+        sp = find(c, "sheetpath")
+        nm = find(sp, "names") if sp is not None else None
+        where[str(find(c, "ref")[1])] = str(nm[1]).strip("/") if nm is not None else ""
+    return sheets, where
+
+
 # ---------------------------------------------------------------- checks
 def ep(s: str):
     """'U2:3 CTRL' -> ('U2', '3', 'CTRL'|None)."""
@@ -233,6 +268,15 @@ def validate_manifest(m, out: Findings):
                 bad(f"{n['name']}: expected_sources entry {s!r} invalid "
                     "(keys id/owner/stub/rev/state/endpoint; state declared | observed)")
                 ok = False
+                continue
+            # a stub-owned source carries its owner and the owner's revision
+            # in BOTH states; an observed source names its visible endpoint
+            need = (["owner", "rev"] if s.get("stub") is not None else []) + \
+                (["endpoint"] if s["state"] == "observed" else ["stub"])
+            miss = [k for k in need if not str(s.get(k) or "").strip()]
+            if miss:
+                bad(f"{n['name']}: expected source {s.get('id')} lacks {miss}")
+                ok = False
         if n["class"] in ("power", "ground") and "expected_sources" not in n:
             bad(f"{n['name']}: power/ground net needs expected_sources (may be [])")
     dup = {x for x in names if names.count(x) > 1}
@@ -255,8 +299,9 @@ def parse_sources(s: str):
     return out
 
 
-def check(manifest, comps, nets, out: Findings):
+def check(manifest, comps, nets, out: Findings, sheets=None, where=None):
     stubs = manifest.get("stubs", {}) or {}
+    sheets, where = sheets or {}, where or {}
     placeholders = {v["placeholder"]: k for k, v in stubs.items()}
     flag_refs = {r for r, c in comps.items() if c.get("BoundaryRole") == "flag"}
     role_ph = {r for r, c in comps.items() if c.get("BoundaryRole") == "placeholder"}
@@ -283,6 +328,26 @@ def check(manifest, comps, nets, out: Findings):
         if present and comps[ph].get("Stub_Rev") != str(st["stub_rev"]):
             out.add("POWER_TRANSITION",
                     f"stub {sid}: sheet Stub_Rev={comps[ph].get('Stub_Rev')!r} != manifest {st['stub_rev']!r}")
+        if present and comps[ph].get("Owner") != str(st["owner"]):
+            out.add("POWER_DECL", f"stub {sid}: placeholder {ph} Owner={comps[ph].get('Owner')!r} "
+                    f"!= manifest owner {st['owner']!r}")
+        if state == "drawn":
+            # the drawn sheet itself is the evidence: owner, revision and
+            # source inventory in its title block must match the manifest
+            sh = sheets.get(str(st["sheet"]))
+            if sh is None:
+                out.add("POWER_TRANSITION", f"stub {sid}: drawn sheet {st['sheet']!r} not in the schematic")
+            else:
+                if sh.get("Owner") != str(st["owner"]):
+                    out.add("POWER_DECL", f"stub {sid}: drawn sheet Owner={sh.get('Owner')!r} "
+                            f"!= manifest owner {st['owner']!r}")
+                if sh.get("Owner_Rev") != str(st["stub_rev"]):
+                    out.add("POWER_TRANSITION", f"stub {sid}: drawn sheet Owner_Rev={sh.get('Owner_Rev')!r} "
+                            f"!= manifest stub_rev {st['stub_rev']!r} (stale drawn revision)")
+                want = {k: set(v) for k, v in (st.get("sources") or {}).items() if v}
+                if parse_sources(sh.get("Sources", "")) != want:
+                    out.add("POWER_DECL", f"stub {sid}: drawn sheet Sources={sh.get('Sources')!r} "
+                            f"(owner inventory) != manifest sources {st.get('sources')}")
 
     listed = set()
     for n in manifest.get("nets", []):
@@ -362,7 +427,7 @@ def check(manifest, comps, nets, out: Findings):
             if got != want and not ph_out and len(outputs) <= 1:
                 out.add("ANALOG_DRIVER", f"{name}: observed driver {sorted(got)} != manifest {sorted(want)}")
         elif cls in ("power", "ground"):
-            check_power(n, name, nodes, pwr_out, stub_pwr, placeholders, stubs, comps, manifest, out)
+            check_power(n, name, nodes, pwr_out, stub_pwr, placeholders, stubs, comps, manifest, out, where)
         else:
             out.add("MANIFEST", f"{name}: unknown class {cls}")
 
@@ -431,7 +496,7 @@ def check_pulls(n, nodes, name, nets, out, code):
             out.add(code, f"{name}: {p['ref']} goes to {other}, manifest says {p['rail']}")
 
 
-def check_power(n, name, nodes, pwr_out, stub_pwr, placeholders, stubs, comps, manifest, out):
+def check_power(n, name, nodes, pwr_out, stub_pwr, placeholders, stubs, comps, manifest, out, where):
     srcs = n.get("expected_sources", []) or []
     if stub_pwr:
         out.add("POWER_OBSERVED", f"{name}: power_out on stub placeholder "
@@ -452,12 +517,26 @@ def check_power(n, name, nodes, pwr_out, stub_pwr, placeholders, stubs, comps, m
         if st.get("state", "placeholder") != "placeholder" or \
                 comps.get(st["placeholder"], {}).get("BoundaryRole") != "placeholder":
             out.add("POWER_TRANSITION", f"{name}: {s.get('id')} declared but stub {sid} is drawn")
-        if str(s.get("rev")) != str(st["stub_rev"]):
-            out.add("POWER_TRANSITION", f"{name}: {s.get('id')} rev {s.get('rev')} != stub {sid} rev {st['stub_rev']}")
     for s in observed:
         sid = s.get("stub")
         if sid and stubs.get(sid, {}).get("state", "placeholder") == "placeholder":
             out.add("POWER_TRANSITION", f"{name}: {s.get('id')} marked observed while stub {sid} is a placeholder")
+        if sid in stubs:
+            ref = ep(s["endpoint"])[0]
+            if where.get(ref) != str(stubs[sid]["sheet"]):
+                out.add("POWER_DECL", f"{name}: observed source {s.get('id')} ({ref}) is on sheet "
+                        f"{where.get(ref)!r}, not owner sheet {stubs[sid]['sheet']!r}")
+    # owner and revision of every stub-owned source, in both states
+    for s in srcs:
+        sid = s.get("stub")
+        st = stubs.get(sid)
+        if st is None:
+            continue
+        if str(s.get("owner")) != str(st["owner"]):
+            out.add("POWER_DECL", f"{name}: {s.get('id')} owner {s.get('owner')!r} != stub {sid} owner {st['owner']!r}")
+        if str(s.get("rev")) != str(st["stub_rev"]):
+            out.add("POWER_TRANSITION", f"{name}: {s.get('id')} rev {s.get('rev')!r} != stub {sid} "
+                    f"rev {st['stub_rev']!r}")
     # completeness against each stub's own source table
     ids = {s.get("id") for s in srcs}
     for sid, st in stubs.items():
@@ -483,14 +562,18 @@ def main():
     a = ap.parse_args()
     out = Findings()
     try:
-        manifest = yaml.safe_load(pathlib.Path(a.ports).read_text())
+        try:
+            manifest = yaml.safe_load(pathlib.Path(a.ports).read_text())
+        except OSError as e:
+            raise ValueError(f"ports manifest unreadable: {e}") from None
         if validate_manifest(manifest, out):
             with tempfile.TemporaryDirectory(prefix="elec-sch-bnd-") as td:
                 tree, ntree = boundary_view(pathlib.Path(a.sch).resolve(), pathlib.Path(td))
             comps, nets = read_netlist(tree)
             ncomps, nnets = read_netlist(ntree)
             view_divergence(comps, nets, ncomps, nnets, out)
-            check(manifest, comps, nets, out)
+            sheets, where = read_sheets(tree)
+            check(manifest, comps, nets, out, sheets, where)
     except RuntimeError as e:
         code = str(e).split(" ", 1)[0]
         out.add(code if re.fullmatch(r"[A-Z_]+", code) else "CLI_FAIL", str(e))
