@@ -1,3 +1,4 @@
+| `bt1_reset_recheck.py` | #9 round 8 (for the #8 owner) | Re-runs the `lowline_dyn.py` start-up at 17.5 VAC and the `rework.py` boot state E with BT1 charging from reset (CHG_INH now defaults to charge-allowed); imports both models unchanged and adds HOLDCHG (and a radar DARK sensitivity). Output `bt1_reset_recheck.out.md`. Run: `python bt1_reset_recheck.py`. |
 # Power calculations (Gate 2a, option E)
 
 These are calculations, not measurements. Nothing here has been built or
