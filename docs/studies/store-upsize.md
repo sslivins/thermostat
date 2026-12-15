@@ -1,4 +1,30 @@
-# Energy-store upsizing study (issue #9), round 10
+# Energy-store upsizing study (issue #9), round 10a
+
+> **Round 10a (2026-12-14 22:51 Pacific). This section supersedes round 10 wherever the two disagree.** It answers the lead rulings #9 7724499750 and the reviewer RETURN #9 7724578672 by design. Model: `hardware/power/store_r10a.py` (stdlib; imports `store_r10.py` unchanged), output `store_r10a.out.md`. Run on builder.mi in Docker `python:3.12-slim` as container `elec-store-model10a`, `--rm`, rc 0, at 2026-12-14 22:47–22:51 Pacific (06:47–06:51 UTC). No `elec-store-*` container remains. sha256: `store_r10a.py` ca5651ee…9d0f; `store_r10a.out.md` 404db106…3cfd. **Calculated, not measured**: no SPICE, no schematic, no ERC/DRC, no bench work.
+>
+> Provenance: the previous engineer crashed and left an uncommitted draft of `store_r10a.py` and `store_search.py` in the worktree. I reviewed that draft, rewrote the OC channel, the VDD feed, the permits, the readback and the FMEA, and reran it. Both files are committed here.
+>
+> | Item | Round 10a result |
+> |---|---|
+> | Store backlight cap (ruling) | **255 cd/m²** (largest ≥ 250 with η 0.80 ≥ +90 s) |
+> | Must, 15 min, EOL, worst room, 1 s scan | **η 0.80 +102.8 s; η 0.85 +191.1 s** |
+> | Recharge worst (a)/(b)/(c) | 358 / 178 / 118 s |
+> | EL-7 (steady 5 °C cell, both pairs on) | η 0.80 12.1 min (+124 s over 10 min); η 0.85 13.4 min. At 0 °C: η 0.80 9.5 min (info) |
+> | Q10-2 OC channel (layer B) | 20 mΩ shunt → LOT RC → LPV821 (G 128) → TLV3011B. Trip 450–521 mA filtered, false-trip margin 1.29. **AC monostable** (C_FB 4.7 µF to IN+): T_OFF 2.46–7.54 s |
+> | 0.5–5 Ω PACK+ short, session | worst mean **0.195 W** (≤ 2.2 W), worst session **0.319 kJ** (≤ 2.7 kJ) |
+> | Bolted PACK+ short | I_pk ≤ 23.2 A (≤ IDM 25 A). F1 clears in every corner alone (≤ 684 ms). VDD hold-up 16–132 ms > OC ≤ 19.5 ms; UV-on-sag acts first in 14 of 16 corners. F1 alone can reach T_j 189 °C (a FET may be lost, still contained); with the first responder ≤ 117 °C [E] |
+> | F1 off-level | push-pull SN74AUP1G97 per DSG gate on a diode-fed VDD; V_GS(off) ≤ 0.114 V vs 0.20 V limit; 10 M gate-source on all four FETs |
+> | F3 thermal | TMP390 per layer (A on the can → DSG_A; B in the PACK+ zone → DSG_B + charger-feed P-FET); TCO1 not credited. The BQ25173 has no safety timer: the charger-fed duration is bounded by temperature only (Q10a-1) |
+> | F4 restart | full CC (≥ 154 mA) through the SS14 to the UV_B release (replaces 56 / 50.4 mA); OC-latched state modelled (H10); OVR level margin 0.12 V (thin) |
+> | F5 permits | pulse-only AC pump; fail-off 386 ms; combinational lockout (AND3) + dead time 21–74 ms + 10 µs RC at each consumer; fresh re-arm 2 ticks |
+> | F6 readback | TLV9004 followers on 3V3, 10 M divider tops; /CE via 330 k / 1 M → AUP1G17. A reader fault cannot enable the charger |
+> | FMEA | 120 part rows (113 counted + 7 kept), 60 net rows. Three both-layer single faults, each excluded by a DRC rule. The OC function is single-layer (Q10a-3) |
+> | DRC rules to #10 (Q10-4) | L10-1, L10-2, MLCC (series pair, or a single cap behind ≥ 1 kΩ), RB-attach. Each comes with a must-FAIL fixture |
+> | Quiescent / install-by | 131.7 µA; **install-by 21 days** (calculated 21.6) |
+> | Part count | **113** (round 10: 59) |
+> | sourcing_risk | TLV7042, F1 (0 stock: alternates in §14 of the output), BQ25173 (thin), AO8810 (LTB), LPV821, TLV3011B, AUP1G97 (LVC1G97 fallback), AUP1G11, TMP390 |
+>
+> Open: Q10a-1 (hardware charge timer?); Q10a-2 (fault above 5 Ω: ≤ 1.78 W sub-trip until UV_B, energy bounded by the cell only, ≤ 3.34 kJ); Q10a-3 (OC is single-layer); Q10a-4 (113 parts vs the round-8 basis of 84). Bench/SPICE obligations: X-CFB, X-SAG, X-OVR, X-SOA, X-IDM, X-RSH, X-IOFF.
 
 Status: **planning study. Calculated, not measured.** No contract edits. Round 10 answers review #9 7723303914 under the architecture ruling #9 7723315562: **two independent protection layers**, proven by a per-part/net FMEA, replacing the discrete BST2 / LOT / UVK / kill-chain / heartbeat-logic stages of rounds 7–9.
 
