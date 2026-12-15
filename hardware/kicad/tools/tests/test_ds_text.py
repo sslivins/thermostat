@@ -70,9 +70,13 @@ class Env:
 
     def yaml(self, docs, bytes_vary="true"):
         lines = ["schema: 1", f'text_tool: "{self.tool}"', 'fetched: "test"', "docs:"]
-        for k, (url, th, n) in docs.items():
+        for k, (url, th, n, *also) in docs.items():
+            extra = ""
+            if also:
+                extra = ", text_sha256_also: [" + ", ".join(
+                    f'{{text_sha256: "{a[0]}", why: "{a[1]}", ruling: "#10 7752472985"}}' for a in also[0]) + "]"
             lines.append(f'  {k}: {{url: "{url}", doc: "R1", pages: {n}, sha256: \"{"0" * 64}\", '
-                         f'bytes_vary: {bytes_vary}, rev: "R1", text_sha256: \"{th}\"}}')
+                         f'bytes_vary: {bytes_vary}, rev: "R1", text_sha256: \"{th}\"{extra}}}')
         p = self.root / "datasheets.yaml"
         p.write_text("\n".join(lines) + "\n")
         return str(p)
@@ -189,6 +193,52 @@ def cache_key_follows_text_hashes(e):
     y2 = e.yaml({"a": ("http://x/a.pdf", e.text_hash(B), 1)})
     k2 = e.run("cache-key", y2)[1].strip()
     assert k1.startswith("ds-verified-") and k1 != k2, (k1, k2)
+
+
+C = pdf("Datasheet A revision 3")
+WHY = "maker serves two copies of R1; addendum date differs"
+
+
+@case
+def second_accepted_hash_verifies(e):
+    # lead ruling #10 7752472985 (#14): a listed second copy verifies, live
+    # and from the cache, and is cached under its own hash
+    hb = e.text_hash(B)
+    y = e.yaml({"a": (e.serve("a.pdf", B), e.text_hash(A), 1, [(hb, WHY)])})
+    rc, out = e.run("live", y, "--cache", str(e.cache), "--keep", str(e.keep), "--report", str(e.root / "r"))
+    assert rc == 0 and "1 verified" in out and (e.cache / f"{hb}.pdf").exists(), out
+    (e.www / "a.pdf").unlink()
+    rc, out = e.run("verify", y, "--cache", str(e.cache))
+    assert rc == 0 and "verified from the cache" in out, out
+
+
+@case
+def unlisted_third_hash_still_fails(e):
+    y = e.yaml({"a": (e.serve("a.pdf", C), e.text_hash(A), 1, [(e.text_hash(B), WHY)])})
+    rc, out = e.run("verify", y, "--cache", str(e.cache), "--fill", "--keep", str(e.keep))
+    assert rc == 1 and "is not an accepted hash" in out and "1 failed" in out, out
+    assert not list(e.cache.glob("*.pdf"))
+    rc, out = e.run("live", y, "--cache", str(e.cache), "--keep", str(e.keep), "--report", str(e.root / "r"))
+    assert rc == 1 and "1 failed" in out, out
+
+
+@case
+def accepted_hash_needs_why_and_no_duplicate(e):
+    ha = e.text_hash(A)
+    y = e.yaml({"a": ("http://x/a.pdf", ha, 1, [(e.text_hash(B), "")])})
+    rc, out = e.run("cache-key", y)
+    assert rc == 1 and "why must say" in out, out
+    y = e.yaml({"a": ("http://x/a.pdf", ha, 1, [(ha, WHY)])})
+    rc, out = e.run("cache-key", y)
+    assert rc == 1 and "duplicates an accepted text hash" in out, out
+
+
+@case
+def cache_key_follows_accepted_hashes(e):
+    ha = e.text_hash(A)
+    k1 = e.run("cache-key", e.yaml({"a": ("http://x/a.pdf", ha, 1)}))[1].strip()
+    k2 = e.run("cache-key", e.yaml({"a": ("http://x/a.pdf", ha, 1, [(e.text_hash(B), WHY)])}))[1].strip()
+    assert k1 != k2, (k1, k2)
 
 
 def main():

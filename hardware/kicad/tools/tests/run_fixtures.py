@@ -1626,6 +1626,28 @@ def n63_11(lib):
 
 
 # 1cf360b review 2: one strict datasheets.yaml schema (tools/ds_schema.py)
+@fixture("N69", "LANDPATTERN", kind="prodlib", reason="why must say")
+def n69(lib):
+    """#14 ruling (option b): an accepted extra text hash without a reason
+    why the copies differ is a schema error"""
+    p = lib / "datasheets.yaml"
+    t = p.read_text()
+    i = t.index("why: ", t.index("  tps3840: {"))
+    j = t.index('"}]', i)
+    p.write_text(t[:i] + 'why: "x' + t[j:])
+
+
+@fixture("N69-2", "LANDPATTERN", kind="prodlib", reason="text_sha256_also")
+def n69_2(lib):
+    """text_sha256_also on a stable-bytes doc (no bytes_vary) is rejected"""
+    p = lib / "datasheets.yaml"
+    t = p.read_text()
+    i = t.index("  sht4x: {")
+    j = t.index("}\n", i)
+    p.write_text(t[:j] + ', text_sha256_also: [{text_sha256: ' + "a" * 64
+                 + ', why: "two copies differ", ruling: "#10 7752472985"}]' + t[j:])
+
+
 @fixture("N67", "LANDPATTERN", kind="prodlib", reason="bytes_vary must be a YAML boolean")
 def n67(lib):
     """review probe: tps3840 bytes_vary: true quoted as "true" (was accepted by lib_check and

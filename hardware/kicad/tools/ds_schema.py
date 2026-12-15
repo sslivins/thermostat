@@ -16,6 +16,12 @@ Top level: exactly schema (1), text_tool ("pdftotext <version>"), fetched
   rev       == doc; required with bytes_vary true, else forbidden
   text_sha256 64 hex; required with bytes_vary true, else forbidden
   strip     list of regexes (ds_text watermark lines); bytes_vary only
+  text_sha256_also  bytes_vary only: further accepted text hashes (lead
+            ruling #10 7752472985: the maker serves more than one copy of
+            the same revision).  A list of {text_sha256, why, ruling}: why
+            says how the copies differ, ruling cites the decision; each
+            enters through a reviewed commit.  No duplicates, none equal to
+            text_sha256.  Any other text hash still fails.
   no_paste  list (lib_check validates the entries)          optional
 """
 from __future__ import annotations
@@ -24,7 +30,8 @@ import re
 
 TOP = {"schema", "text_tool", "fetched", "docs"}
 REQ = ("url", "doc", "pages", "sha256")
-OPT = {"bytes_vary", "rev", "text_sha256", "strip", "no_paste"}
+OPT = {"bytes_vary", "rev", "text_sha256", "text_sha256_also", "strip", "no_paste"}
+ALSO = {"text_sha256", "why", "ruling"}
 HEX = re.compile(r"[0-9a-f]{64}")
 
 
@@ -76,6 +83,25 @@ def errors(d):
                            f"({v.get('rev')!r} vs doc {v.get('doc')!r})")
             if not isinstance(v.get("text_sha256"), str) or not HEX.fullmatch(v["text_sha256"]):
                 out.append(f"{w}: bytes_vary needs text_sha256 (64 hex), got {v.get('text_sha256')!r}")
+            also = v.get("text_sha256_also", [])
+            if not isinstance(also, list) or not also and "text_sha256_also" in v:
+                out.append(f"{w}: text_sha256_also must be a non-empty list of {sorted(ALSO)} maps")
+            else:
+                seen = {v.get("text_sha256")}
+                for i, a in enumerate(also):
+                    ww = f"{w} text_sha256_also[{i}]"
+                    if not isinstance(a, dict) or set(map(str, a)) != ALSO:
+                        out.append(f"{ww}: keys must be exactly {sorted(ALSO)}")
+                        continue
+                    h = a["text_sha256"]
+                    if not isinstance(h, str) or not HEX.fullmatch(h):
+                        out.append(f"{ww}: text_sha256 must be 64 hex, got {h!r}")
+                    elif h in seen:
+                        out.append(f"{ww}: {h} duplicates an accepted text hash")
+                    seen.add(h)
+                    for f in ("why", "ruling"):
+                        if not isinstance(a[f], str) or len(a[f].strip()) < 8:
+                            out.append(f"{ww}: {f} must say why the copies differ / cite the ruling, got {a[f]!r}")
             st = v.get("strip", [])
             if not isinstance(st, list) or any(not isinstance(s, str) for s in st):
                 out.append(f"{w}: strip must be a list of regex strings")
@@ -86,7 +112,7 @@ def errors(d):
                     except re.error as e:
                         out.append(f"{w}: strip regex {s!r}: {e}")
         else:
-            bad = sorted({"rev", "text_sha256", "strip"} & set(v))
+            bad = sorted({"rev", "text_sha256", "text_sha256_also", "strip"} & set(v))
             if bad:
                 out.append(f"{w}: {bad} only apply with bytes_vary: true")
     return out

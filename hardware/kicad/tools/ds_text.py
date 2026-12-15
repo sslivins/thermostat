@@ -10,6 +10,9 @@ For those datasheets.yaml records (schema: tools/ds_schema.py)
     bytes_vary: true
     rev:        the maker's revision letter and date as printed
     text_sha256: sha256 of the normalised text (below)
+    text_sha256_also: further accepted text hashes, each with why the
+                copies differ and the ruling (the maker serves more than one
+                copy of one revision); any other hash fails
     sha256:     the bytes of the copy the drawing was reviewed from (the
                 graphics evidence; a text hash does not cover drawings)
 
@@ -23,9 +26,9 @@ Pull-request CI and the live check are split (lead ruling #10 7749625624):
 
   ds_text.py hash FILE.pdf [--strip REGEX ...]   print the hashes (JSON)
   ds_text.py cache-key LIB/datasheets.yaml       the Actions cache key:
-      ds-verified-<sha256 of the sorted id:text_sha256 list>
+      ds-verified-<sha256 of the sorted id:accepted-text-hashes list>
   ds_text.py verify LIB/datasheets.yaml --cache DIR [--fill] [--keep DIR]
-      PR CI.  Each bytes_vary doc is checked against DIR/<text_sha256>.pdf,
+      PR CI.  Each bytes_vary doc is checked against DIR/<text hash>.pdf,
       a copy that a previous run downloaded AND verified.  A cached copy is
       re-hashed (text and pages); a mismatch FAILS.  A doc with no cached
       copy is NOT verified: with --fill it is downloaded once; a matching
@@ -146,17 +149,24 @@ def text_docs(docs):
     return {k: v for k, v in docs.items() if v.get("bytes_vary") is True}
 
 
+def accepted(v):
+    """the accepted text hashes, primary first (ds_schema text_sha256_also)"""
+    return [v["text_sha256"]] + [a["text_sha256"] for a in v.get("text_sha256_also") or []]
+
+
 def cache_key(docs):
-    s = "\n".join(sorted(f"{k}:{v['text_sha256']}" for k, v in text_docs(docs).items()))
+    s = "\n".join(sorted(f"{k}:{','.join(accepted(v))}" for k, v in text_docs(docs).items()))
     return "ds-verified-" + hashlib.sha256(s.encode()).hexdigest()[:32]
 
 
 def mismatch(pdf, v):
-    """[] if pdf matches the entry (text hash and pages), else the reasons."""
+    """[] if pdf matches the entry (one of its accepted text hashes, and the
+    pages), else the reasons."""
     h = hashes(pdf, v.get("strip") or ())
     bad = []
-    if h["text_sha256"] != v["text_sha256"]:
-        bad.append(f"text_sha256 {h['text_sha256']} != recorded {v['text_sha256']}")
+    acc = accepted(v)
+    if h["text_sha256"] not in acc:
+        bad.append(f"text_sha256 {h['text_sha256']} is not an accepted hash (recorded {', '.join(acc)})")
     if h["pages"] != v["pages"]:
         bad.append(f"pages {h['pages']} != recorded {v['pages']}")
     if bad:
@@ -239,8 +249,8 @@ def cmd_verify(a):
     ok, warns = [], []
     with tempfile.TemporaryDirectory() as td:
         for k, v in sorted(todo.items()):
-            c = cache / f"{v['text_sha256']}.pdf"
-            if c.exists():
+            c = next((cache / f"{h}.pdf" for h in accepted(v) if (cache / f"{h}.pdf").exists()), None)
+            if c is not None:
                 bad = mismatch(c, v)
                 if bad:
                     keep(c, a.keep, f"{k}.cached.pdf")
@@ -261,7 +271,7 @@ def cmd_verify(a):
                 keep(pdf, a.keep, f"{k}.pdf")
                 fails.append(f"{k} ({v['rev']}): fresh download does not verify: " + "; ".join(bad))
             else:
-                shutil.copyfile(pdf, c)
+                shutil.copyfile(pdf, cache / f"{hashes(pdf, v.get('strip') or ())['text_sha256']}.pdf")
                 ok.append(f"{k}: verified from a fresh download, cached")
     assert len(ok) + len(warns) + len(fails) == len(todo), "every doc is in exactly one bucket"
     report(ok, warns, fails, len(todo), "verify")
@@ -287,7 +297,7 @@ def cmd_live(a):
                 keep(pdf, a.keep, f"{k}.pdf")
                 fails.append(f"{k} ({v['rev']}) {v['url']}: " + "; ".join(bad))
             else:
-                shutil.copyfile(pdf, cache / f"{v['text_sha256']}.pdf")
+                shutil.copyfile(pdf, cache / f"{hashes(pdf, v.get('strip') or ())['text_sha256']}.pdf")
                 ok.append(f"{k}: live download verified, cached")
     line = report(ok, warns, fails, len(todo), "live")
     if a.report:

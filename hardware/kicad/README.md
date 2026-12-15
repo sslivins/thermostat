@@ -459,7 +459,10 @@ and page count matched; a cache miss with no reachable download is a warning,
 not a pass. `datasheets-live.yml` re-downloads every week and opens or
 comments on the issue "datasheets-live: maker datasheet text changed" on a
 mismatch. `tools/ds_schema.py` is the one strict schema both tools use
-(booleans must be YAML booleans, hashes quoted hex).
+(booleans must be YAML booleans, hashes quoted hex). When a maker serves more
+than one copy of the same revision, `text_sha256_also` lists the other
+accepted text hashes, each with `why` the copies differ and the `ruling`,
+added in a reviewed commit; any other hash still fails (tps3840, #14).
 
 Still deferred, with the reason: the parts listed in
 `datasheets/inbox/README.md` (maker document not retrievable or ambiguous:

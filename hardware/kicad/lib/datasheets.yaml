@@ -9,6 +9,10 @@
 # revision) plus text_sha256, the SHA-256 of the document text as
 # normalised by tools/ds_text.py using text_tool; CI re-fetches and
 # verifies it (ruling #10 7746880999).  sha256 is the copy we read.
+# text_sha256_also lists further accepted text hashes when the maker serves
+# more than one copy of the same revision (ruling #10 7752472985, #14):
+# each one is added in a reviewed commit with why the copies differ and the
+# ruling.  Any other text hash fails.
 schema: 1
 text_tool: "pdftotext 25.03.0"
 fetched: "2026-12-14 PT (builder.mi, curl)"
@@ -27,7 +31,8 @@ docs:
   ref34: {url: "https://www.ti.com/lit/ds/symlink/ref34.pdf", doc: "SBAS804G (Apr 2026)", pages: 29, sha256: ea49234bfe9464295f73f77e28e6d13971b8c9a19818e39f350f9c6d50aaa7e1, bytes_vary: true, rev: "SBAS804G (Apr 2026)", text_sha256: 2af975205e6feee3ba1d1be95c08ec3f1755a332131809f484b3f93196360c4e}
   tlv7011: {url: "https://www.ti.com/lit/ds/symlink/tlv7011.pdf", doc: "SLVSDM5F (Mar 2020)", pages: 54, sha256: ec38e3bf6555ef6d090cd29619dd589d8cf208408140f6fc786f8f7df7e71754, bytes_vary: true, rev: "SLVSDM5F (Mar 2020)", text_sha256: fce2fb983fa92d9f3bcfbb405fbb53007d1dfe187839e924d4d635f00301888f}
   tlv7034: {url: "https://www.ti.com/lit/ds/symlink/tlv7034.pdf", doc: "SLVSE13J (Nov 2024)", pages: 72, sha256: 1e1b1e0851c6a860ef17af45c32f1b893933ab0e0aca35354193b9fa57cd9d62, bytes_vary: true, rev: "SLVSE13J (Nov 2024)", text_sha256: b1d8ad4b7826a13d3d59eb073a735c3e8c3d29276ab1ca1d24cafaf67c288eb0}
-  tps3840: {url: "https://www.ti.com/lit/ds/symlink/tps3840.pdf", doc: "SNVSB03E (May 2026)", pages: 51, sha256: 8ceeccc575eb91f0f5315235f75647b70c08ba3d5fb5f34b71ddda910ede3508, bytes_vary: true, rev: "SNVSB03E (May 2026)", text_sha256: 3bf407084d99c2084977e1880962d0bb48510f2d313f6ff7e2fd53bda5c57287}
+  tps3840: {url: "https://www.ti.com/lit/ds/symlink/tps3840.pdf", doc: "SNVSB03E (May 2026)", pages: 51, sha256: 8ceeccc575eb91f0f5315235f75647b70c08ba3d5fb5f34b71ddda910ede3508, bytes_vary: true, rev: "SNVSB03E (May 2026)", text_sha256: 3bf407084d99c2084977e1880962d0bb48510f2d313f6ff7e2fd53bda5c57287,
+    text_sha256_also: [{text_sha256: 652b18b57699ca79db6449e4f74e944b1a87ac6bc04ab6f32251884c225c70ff, ruling: "#10 7752472985 (option b; issue #14)", why: "ti.com serves two copies of SNVSB03E (May 2026). This one is the reviewed bytes (sha256 8ceecc..., kept by datasheets-live run 49650894124). pdftotext diff against the recorded copy: only the auto-generated PACKAGE OPTION ADDENDUM differs, i.e. the page date stamp (13-Dec-2026 vs 14-Dec-2026) and the TPS3840PL43DBVR.A lead finish (SN vs NIPDAU). The project part is TPS3840PL30DBVR."}]}
   tlv755p: {url: "https://www.ti.com/lit/ds/symlink/tlv755p.pdf", doc: "SBVS320D (Sep 2024)", pages: 51, sha256: 45404def9a9117803716726ee36e84a4d53d93bc1e430b5c26859c97bc323438, bytes_vary: true, rev: "SBVS320D (Sep 2024)", text_sha256: bd6b62df5cbe5d86b33e2260d74d483afcd4fcd7aa554bce19e8f5a9ca1c80b0}
   tps22918: {url: "https://www.ti.com/lit/ds/symlink/tps22918.pdf", doc: "SLVSD76C (Jul 2017)", pages: 30, sha256: 766d8364c068a616f89506ab8bc777162d8716edc8a6a5d939ebdf4ed2aeb046, bytes_vary: true, rev: "SLVSD76C (Jul 2017)", text_sha256: fa2bffd9b0d8afbc77e89859dbbcdb7d5a1e13cc2881a0864d52fdbea152c903}
   tlv3012: {url: "https://www.ti.com/lit/ds/symlink/tlv3012.pdf", doc: "SBOS300C (Apr 2023)", pages: 43, sha256: 02993c016420887ee4f1ab2fa640e7596c9c1324a73f4f72bee3b32adec38df3, bytes_vary: true, rev: "SBOS300C (Apr 2023)", text_sha256: 3dbd1ad46268e58a8a77ff5433f87118f7faad80a1b3c9e1f21dff5f00cdff62}
