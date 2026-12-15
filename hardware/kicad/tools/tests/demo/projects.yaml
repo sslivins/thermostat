@@ -1,0 +1,10 @@
+# Project states for this tree (see hardware/kicad/README.md).
+schema: 1
+library: {dir: lib, status: generated}
+projects:
+  demo:
+    dir: demo
+    root: demo.kicad_sch
+    status: generated
+    design: design.yaml
+    waivers: waivers.yaml
