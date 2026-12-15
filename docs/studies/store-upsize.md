@@ -1,4 +1,59 @@
-# Energy-store upsizing study (issue #9), round 10e
+# Energy-store upsizing study (issue #9), round 10f
+
+> **Round 10f (2026-12-15, Pacific): partial STOP.** Ruling items 1 and 3 close; item 2 (layer B) does not close within the approved fix classes. **The design is unchanged from 10d, apart from the proposed values below, until the lead rules.** Calculated, not measured.
+>
+> Evidence scripts (stdlib; they import `store_r10d.py` and leave it unmodified):
+> - `diag_r10f.py`: B failure mechanism;
+> - `explore_r10f.py`: B fixes, including C_VDD_B ×k, OC τ scale, a B gate boost, pair order and the SC_B guaranteed trip;
+> - `check_r10f.py`: minimum C_VDD_B per SC_B trip, A with UV_A +0.066 V, the A override vs R_VDD_A, and install-by.
+>
+> Outputs are `explore_r10f.out.txt` and `check_r10f.out.txt`. Both ran on builder.mi in Docker `python:3.12-slim` (`elec-store-*`, `--rm`); none remain.
+>
+> **1. UV_A +0.066 V: closes.**
+> - UV_A becomes 2.3517 / 2.4237 / 2.4799 V.
+> - The layer A normal envelope now has **0 fails** (10d had 41).
+> - The Must is computed against V_WORK 2.50 V, which stays above UV_A max 2.48 V, so it is unchanged at 255 cd/m²: **η 0.80 +103.3 s (+43.3 s over the +60 s line, need ≥ +30 ✓), η 0.85 +191.8 s.** EL-7 at η 0.80/0.85 stays 12.1 / 13.4 min.
+> - **Install-by drops from 18 d to 15 d** (calculated 18.4 → 15.9 d; ship 2.90 V to the new UV_A max + δ_A).
+>
+> **2. Layer B: does not close with value-only fixes or a gate boost.** Fails are counted on a 20 mV × 9-ESR grid from UV_B min 2.2206 V; 10d had 147.
+>
+> - **Mechanism** (`diag_r10f.py`): the failures are mainly **thermal**, not hold-up. When A has failed, A's pair is gated from VDD_A, and its source rides i·(R_SH + 2 R_LIM + B pair) above CELL−_A. So the **A pair goes linear first** at 1.5–3.4 A for low v0.
+>   - B's only guaranteed clearing below SC_B's guaranteed 3.43 A is the OC channel, 25–60 ms. At the band top that gives ΔTj 61–76 K against the 60 K limit.
+>   - With an ideal A pair, B closes (run 10: 0 fails), which confirms this mechanism.
+> - **C_VDD_B hold** (2× the OC time):
+>   - ×4 → 110 fails; ×10 → 75.
+>   - Adding OC τ ×0.8 → 64. τ can shrink only about 20 %: the false-trip margin is 1.274 at ×0.8 and 1.202 at ×0.6, against a 1.25 minimum.
+> - **B-only gate boost** (V_G 3.6 or 5 V from VDD_B):
+>   - alone → 162 fails;
+>   - with ×10 C → 51;
+>   - with ×10 C and the A pair moved next to the sense string → 39.
+>   - The boost cannot help, because the linear FETs are A's.
+> - **What closes B is fast clearing below the A-linear current: SC_B guaranteed trip ≤ 2.0 A together with C_VDD_B ×10.**
+>   - 1.8 A and 2.0 A both need ×10 C; ×6 leaves 14 fails at v0 ≤ 2.24 V.
+>   - 10d's SC_B band is 1.146–3.43 A: TLV7041 V_IO 11 mV + V_HYS 17 mV on a 20 mV/A shunt. Narrowing it needs a B-only precision sense front end, which is **outside the approved fix class** (value-only + gate boost).
+> - **Proposal for the lead (not modelled in the envelope):**
+>   - A B-domain zero-drift amplifier (OPA333/TLV333 class) at gain about 10 ahead of the SC_B comparator. That gives 200 mV/A, so V_IO + V_HYS is about 0.14 A.
+>   - The SC_B threshold would be re-centred at about 1.4 A, for a band of about 1.25–1.6 A: TMIN ≥ 1.11 A ✓, guaranteed ≤ 1.8 A ✓.
+>   - C_VDD_B ×10 means about 51 µF effective at 3.3 V; package and DC bias are [E].
+>   - About +4 to +6 parts → **≈ 163–165 (cap 170)**. Amp I_Q about 17 µA lowers install-by by about 1.5 d (→ about 14 d).
+>   - **Required checks before adopting:** the amp's delay (tens of µs) added to B-alone clearing against the AON5820 1.5× pulse rule; an FMEA row (amp output stuck low → A contains the fault; stuck high → false trip, fail-safe); and the amp's supply range across UV_B.
+>
+> **3. R_OD/R_FEED override starvation: fixed by values. The residual sustained-linear issue needs the grant floor.**
+> - **R_VDD_A 1 kΩ → 220 Ω (0805)** with the BAT54 V_F at 288 µA (0.277 V [S]).
+>   - VDDF_A stays ≥ V_FUNC + drop down to v0 2.150 V (it was 2.375 V).
+>   - The override hold at 2.20 V rises from 0 to 0.59 ms, against SC_A clearing ≤ 0.07 ms.
+>   - A VDDF short now dissipates about 66 mW in R_VDD_A; the R_RET bound is unchanged.
+> - **The A-override still fails at v0 2.20–2.28 V (45 points, ΔTj up to 187 K).** This is the 10d defect: AON5820 sustained-linear just below SC_A's guaranteed 1.73 A. It does not come from starvation; 150 Ω only moves it to ≤ 2.26 V.
+> - The lead's fallback applies: **an override grant floor at ≥ 2.30 V.**
+>   - **Open:** a hardware floor needs a comparator (parts); a firmware ADC gate is not hardware.
+>   - **Caveat:** OVR_A also clocks the latch resets, so a floor can hold an A latch set below 2.30 V until line power is lost. Below the floor, charging is only through the DSG_A body diode.
+>
+> **Part count 159** (unchanged; proposals: +4 to 6). Handoffs:
+> - **#8:** the latch-clear firmware rules, plus the override grant floor if it is firmware.
+> - **#10:** R_VDD_A 220 Ω 0805, C_VDD_B bulk footprint.
+> - **PF divider:** N/A to store nets.
+
+# Round 10e (kept for history)
 
 > **Round 10e (2026-12-15, Pacific): STOP. Neither option (a) nor (d), nor the two combined, closes the clearing envelope with margin.** This follows the lead's ruling on round 10d (#9 7739561022): evaluate (a) a logic-level FET and (d) raising the protection floor; if neither closes the envelope, report and stop. **The design is unchanged from round 10d**, so the 10d figures stand: 255 cd/m²; Must η 0.80 +103.3 s, η 0.85 +191.8 s; 159 parts; install-by 18 d.
 >

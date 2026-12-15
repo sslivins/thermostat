@@ -1,0 +1,19 @@
+B SC_B guaranteed 2.0 A, C_VDD_B x1: fails 60; highest v0 2.381 esr 443m [1.99,2.00] OC lin True t 43.78ms hold 32.23ms p 2.72W dTj 27
+B SC_B guaranteed 2.0 A, C_VDD_B x2: fails 60; highest v0 2.381 esr 443m [1.99,2.00] OC lin True t 43.78ms hold 66.50ms p 2.72W dTj 27
+B SC_B guaranteed 2.0 A, C_VDD_B x3: fails 48; highest v0 2.341 esr 443m [1.85,1.89] OC lin True t 47.50ms hold 86.47ms p 2.63W dTj 27
+B SC_B guaranteed 2.0 A, C_VDD_B x4: fails 35; highest v0 2.301 esr 443m [1.72,1.72] OC lin True t 51.82ms hold 96.91ms p 2.54W dTj 27
+B SC_B guaranteed 2.0 A, C_VDD_B x6: fails 14; highest v0 2.241 esr 443m [1.52,1.56] OC lin True t 59.82ms hold 103.48ms p 2.41W dTj 28
+B SC_B guaranteed 2.0 A, C_VDD_B x10: fails 0; highest none
+B SC_B guaranteed 1.8 A, C_VDD_B x1: fails 40; highest v0 2.321 esr 443m [1.78,1.80] OC lin True t 49.58ms hold 25.08ms p 2.58W dTj 27
+B SC_B guaranteed 1.8 A, C_VDD_B x2: fails 40; highest v0 2.321 esr 443m [1.78,1.80] OC lin True t 49.58ms hold 52.20ms p 2.58W dTj 27
+B SC_B guaranteed 1.8 A, C_VDD_B x3: fails 40; highest v0 2.321 esr 443m [1.78,1.80] OC lin True t 49.58ms hold 79.32ms p 2.58W dTj 27
+B SC_B guaranteed 1.8 A, C_VDD_B x4: fails 34; highest v0 2.301 esr 443m [1.72,1.72] OC lin True t 51.82ms hold 96.91ms p 2.54W dTj 27
+B SC_B guaranteed 1.8 A, C_VDD_B x6: fails 14; highest v0 2.241 esr 443m [1.52,1.56] OC lin True t 59.82ms hold 103.48ms p 2.41W dTj 28
+B SC_B guaranteed 1.8 A, C_VDD_B x10: fails 0; highest none
+A normal, UV_A 2.3517-2.4799: fails 0; highest none
+A override R_VDD 1000 ohm, VF 0.277 V at 288 uA: VDDF_A >= V_FUNC + drop down to v0 2.375 V; override hold ms 2.20: 0.00, 2.25: 0.00, 2.30: 0.00, 2.35: 0.00; fails 89 (v0 2.20-2.38); highest v0 2.380 esr 443m [1.99,2.08] SC_A lin True t 0.07ms hold 0.00ms p 2.72W dTj 1
+A override R_VDD 330 ohm, VF 0.277 V at 288 uA: VDDF_A >= V_FUNC + drop down to v0 2.182 V; override hold ms 2.20: 0.02, 2.25: 0.91, 2.30: 1.80, 2.35: 2.69; fails 45 (v0 2.20-2.28); highest v0 2.280 esr 443m [1.71,1.72] sustained lin True t -1.00ms hold -1.00ms p 2.49W dTj 187
+A override R_VDD 220 ohm, VF 0.277 V at 288 uA: VDDF_A >= V_FUNC + drop down to v0 2.150 V; override hold ms 2.20: 0.59, 2.25: 1.48, 2.30: 2.37, 2.35: 3.26; fails 45 (v0 2.20-2.28); highest v0 2.280 esr 443m [1.73,1.73] sustained lin True t -1.00ms hold -1.00ms p 2.49W dTj 187
+A override R_VDD 150 ohm, VF 0.277 V at 288 uA: VDDF_A >= V_FUNC + drop down to v0 2.130 V; override hold ms 2.20: 0.94, 2.25: 1.84, 2.30: 2.73, 2.35: 3.62; fails 36 (v0 2.20-2.26); highest v0 2.260 esr 443m [1.67,1.72] sustained lin True t -1.00ms hold -1.00ms p 2.45W dTj 184
+install-by, UV_A +0.000: UV_A max 2.4139 V -> 18.4 days (floor 18 d)
+install-by, UV_A +0.066: UV_A max 2.4799 V -> 15.9 days (floor 15 d)
