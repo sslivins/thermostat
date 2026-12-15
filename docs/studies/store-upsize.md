@@ -1,4 +1,22 @@
-# Energy-store upsizing study (issue #9), round 10g
+# Energy-store upsizing study (issue #9), round 10h
+
+> **Round 10h (2026-12-15, Pacific): STOP. The 30-day tripped-retention rule cannot be met on the current cell data, whatever the board draws.** `hardware/power/store_r10h.py` → `store_r10h.out.md` (builder.mi Docker `python:3.12-slim`, `elec-store-*`, `--rm`; none remain). Calculation only: not measured, nothing built, ordered or energized. The 10g design is unchanged; 10h-P below is a proposal, not implemented.
+>
+> - **Budget.** C at end of life and 0 °C is 850 F × 0.8 × 0.75 × 0.70 = 357 F. From UV_A min 2.3517 V to 2.20 V (151.7 mV), 30 days allows **20.9 µA in total, cell included**.
+> - **The cell alone uses 3.3× that.** The only self-discharge figure the model holds for the HSH1840 is the 72 h leakage, 70 µA [S ELX1491], taken at rated voltage. With a 0 µA board it gives 9.0 d. Keeping that bound would need UV_A min ≥ 2.787 V, which costs roughly 250 s of runtime (Must ≈ −148 s at η 0.80, rough energy model). Not viable.
+> - **10g tripped draw: 263.5 µA** (board 193.5 + cell 70). Per-net table in `store_r10h.out.md` H0. The biggest items are the window outputs sinking R_UT (33.6 + 32.7 µA), OPA333 IQ (28), TRIP_A pull-up (15.4), and the window ICs (13 + 13).
+> - **10h-P board shutdown: 10.8 µA board at datasheet maxima** (E bounds where no hot maximum is published: TPS7A02 I_SHDN, window-IC input current at VDD = 0, DMG1012T IDSS). Per layer:
+>   - D_ENx BAT54C (V_PRE OR PACK+) → U_LDOx EN, with R_ENx 2.2 M and C_ENx 100 nF (EN held ≥ 132 ms after PACK+ collapses, so a PACK+ short is cleared by the layers before the LDO drops out);
+>   - Q_STRx DMG1012T (gate VDD_x) switching the window string and R_UB_x returns.
+>   - After any trip with no line power: PACK+ collapses, the LDOs turn off, the strings float, and the latches come back cleared on the next line power.
+>   - **+8 parts → 177 (cap 175, +2).** Dropping C_ENx reaches 175 but needs the PACK+-short race analysed.
+> - **Days to 2.20 V with 10h-P:** 7.8 d (EOL 0 °C), 10.3 d (EOL 25 °C), 11.1 d (BOL-min 0 °C). Board alone, cell 0: 49.4 d ✓.
+> - **What closes it:** with 10h-P, the cell's own self-discharge between 2.35 and 2.20 V must be ≤ **10.1 µA** at the worst temperature and end of life. That needs Eaton data or a bench self-discharge test at about 2.3 V (E-2 extended); the 72 h figure cannot show it.
+> - **Correction to 10g:** recovery() used BOL-min capacitance (510 F) for t_220. The 10g "≈ 3.4 d" is 2.4 d at EOL. The 10g recovery times are unaffected (a larger C is the conservative side for charging).
+> - **Deep discharge (i), service case:** handoff to #8 and the firmware backlog. On line return, firmware measures the store OCV before any grant. Below 2.20 V it raises "store needs service" in HA and on the device and keeps the store disabled (no CHG/override grants, OVR_INH held). No automatic recovery; the cell must be replaced. UX owns the wording. The FW-FLOOR 60-min alarm (10g) is a separate #8 item.
+> - **Single-fault, envelopes, restart margin:** unchanged from 10g, because no design change was made (10g: A 6.78×, override 6.78×, B 2.12×; restart 159.52 mV; Must +103.3 / +191.8 s; install-by 13 d; 169 parts).
+
+# Round 10g
 
 > **Round 10g (2026-12-15, Pacific): every modelled check passes; STOP on one item for the lead (deep discharge, below).** `hardware/power/store_r10g.py` → `store_r10g.out.md` (full 41×31 grids, builder.mi Docker `python:3.12-slim`, `elec-store-*`, `--rm`; none remain). Calculation only: not measured, nothing built, ordered or energized.
 >
