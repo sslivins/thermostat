@@ -1,5 +1,32 @@
 # Energy-store upsizing study (issue #9), round 10f
 
+> **Round 10f full model (2026-12-15, Pacific): STOP on one item.** `hardware/power/store_r10f.py` → `store_r10f.out.md` (full 41×31 grids, builder.mi Docker `python:3.12-slim`, `elec-store-*`, `--rm`; none remain). Calculation only: not measured, nothing built, ordered or energized.
+>
+> **Fails (stop and report):**
+> - **Layer B restart margin 149.53 mV vs ≥ 150 mV.** 10d had 151 mV. U_SAB's 28 µA IQ returns through R_RET_B (15.15 Ω max), so δ_B rises from 1.23 to 1.70 mV, and that comes off the margin. No fix applied; the options are for the lead to choose.
+>
+> **Flag:** install-by is 13 d (calc 13.5) against the accepted ≈ 14 d.
+>
+> **Passes:**
+> - **U_SAB:** OPA333AIDCKR (C44193, JLC 1 286, thin), G 10.03–10.15 (R_FS 909 k / R_GS 100 k, 0.1 % 25 ppm), R_SAI 10 k, C_SAB 100 nF. It is powered from VDD_B (1.914 V at UV_B min ≥ 1.8 V) and all datasheet checks pass (§F1).
+> - **SC_B guaranteed band:** 1.231–1.724 A (R_REFbB 280 k, 0.1 %) ✓ within 1.221–2.0 A.
+> - **Amplifier faults (generated from netlist pins):** open, stuck at V− or saturated low leave SC_B blind, so A alone contains the fault. Stuck at V+ or open loop is a fail-safe trip. Gain 1 degrades SC_B, so A alone again.
+> - **C_VDD_B:** 3 × GRM32ER61A107ME20L (C84455, JLC 29 711), modelled at 34 µF each (×0.5 DC bias [E/U] × 0.8 tolerance × 0.85 X5R temperature). With 1 or 2 parts the B envelope fails (14 / 7 points); with 3 it has 0.
+> - **Envelopes (0 fails each):**
+>   - A normal: 6.78×.
+>   - A override from 2.30 V: 6.78×.
+>   - B alone (U_SAB + OC, hold ≥ 2 t): ΔTj 44.8 K → 2.01×.
+> - **Single-fault criterion ✓.**
+> - **Override floor:** firmware ADC gate at 2.318 V set point. With ±0.45 % ± 7.5 mV error the true cell is ≥ 2.300 V.
+> - **Body-diode charge** at I_SET max: 0.192 A, ΔTj 14.5 K ✓. The IOUT_OCP 1.1 A fault row (86 K) is informational only. Time 2.20 → 2.30 V: 5.8 min.
+> - **New finding, no parts added:** /CE is both the charger enable and the override, so below the floor the cell gets no charge at all. Self-discharge from UV_A min to 2.30 V takes 1.2 d (EOL) without grants. This makes it a service case (FW-FLOOR alarm).
+> - **Parts 166** (cap 170).
+> - **Must at 255 cd/m²:** η 0.80 +103.3 s (+43.3 s over the line), η 0.85 +191.8 s.
+> - **EL-7:** 12.1 / 13.4 min.
+> - **Peaks:** < 1.11 A; SC_A min 1.138 A, SC_B min 1.231 A.
+>
+> Fault-case and informational ✗ rows (two-diode override failure; B-OC1 prediction) are carried from 10d and are unchanged in kind.
+
 > **Round 10f (2026-12-15, Pacific): partial STOP.** Ruling items 1 and 3 close; item 2 (layer B) does not close within the approved fix classes. **The design is unchanged from 10d, apart from the proposed values below, until the lead rules.** Calculated, not measured.
 >
 > Evidence scripts (stdlib; they import `store_r10d.py` and leave it unmodified):
