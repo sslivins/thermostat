@@ -117,7 +117,7 @@ R_G162, R_GS162, VZ154 = 1.0e6, 2.2e6, 11.4
 R_B164, R_IN165 = 1.0e6, 470e3
 # OV divider: R_OVT = 3 x 1.00 M 0.1 % (C706228); R_OVB, R_H from the search (section OV3)
 R_OVT = 3.0e6
-R_OVB = float(os.environ.get("R11F_ROVB", "75.0e3"))
+R_OVB = float(os.environ.get("R11F_ROVB", "76.8e3"))     # Vishay TNPW060376K8BEEA 0.1 % 25 ppm 0603 (C1870357)
 R_OVH = float(os.environ.get("R11F_ROVH", "15.0e6"))
 # sag divider: 1.00 M 0.1 % / R_SAGB 0.1 %
 R_SAGT = 1.0e6
@@ -524,7 +524,10 @@ def sec_OV3():
           "allocation is 12× the datasheet sum |")
     print(f"| **Buck VIN max** | rising max {rmax:.2f} + {od:.2f} + {dvdt / 1e3:.2f} V/ms × {T_ALLOC * 1e6:.0f} µs = "
           f"**{vin:.2f} V** (datasheet sum: {vin_ds:.2f} V) | LMR38020 80 V: **{80 - vin:+.1f} V** (rule ≥ 20 V) |\n")
-    print("Search (stocked 0.1 % R_OVB × 1 % R_H): pick the lowest VIN max whose falling min ≥ 33 VAC bulk + 0.5 V:\n")
+    print("Search (0.1 % R_OVB × 1 % R_H). Rule (lead disposition item 1): buck VIN max ≤ 57.5 V with the 200 µs "
+          "allocation and ≥ 20 V headroom; among those, keep the largest falling margin over the 33 VAC bulk. 76.8 k / 15 M "
+          "qualifies (75 k gives 58.3 V; 78.7 k cuts the falling margin to ≈ +1.1 V). R_OVB is 0603 (≤ 1.7 V across it; "
+          "no stocked 0805 76.8 k 0.1 % on LCSC 2026-12-15 13:57 PST).\n")
     print("| R_OVB | R_H | Rising | Falling | Falling − (V_B33 + 0.5) | VIN max | Headroom |\n|---|---|---|---|---|---|---|")
     for rb in (73.2e3, 75.0e3, 76.8e3, 78.7e3):
         for rh in (10e6, 12e6, 15e6):
@@ -764,26 +767,33 @@ def sec_TW():
     print("**Bounds (control-free DP: the adversary interleaves precharge and line-absent steps at will; no drain, Fix A).**\n")
     print("| Case | Line | Start bulk | C | Window VA | Limit (target) | Margin |\n|---|---|---|---|---|---|---|")
     res = {}
-    for nm, vr, v0, lim, tgt in (("Count defeated (U178 out low, CONF stuck high, U177 / U178 SAG pin stuck) AND bypass failed open (double fault): one segment per window from the restart bulk", 33.0, v_restart, 5.1, 4.80),
-                                 ("", 26.4, v_restart, 5.1, 4.80), ("", 24.0, v_restart, 5.1, 4.80),
-                                 ("", 17.5, v_restart, 5.1, 4.80),
+    dbl = ("Double: count defeated (U178 out low, CONF stuck high, U177 / U178 SAG pin stuck) AND bypass failed open, "
+           "SD race not credited (≤ 20 VAC, rev 11d / 11e SD-race band)")
+    tri = ("Triple: the double fault AND the SD path missed in range (the SD path latches BPF on the first failed "
+           "in-range attempt, independent of the counter)")
+    for nm, vr, v0, lim, tgt in ((dbl, 20.0, v_restart, 5.1, 4.80), ("", 17.5, v_restart, 5.1, 4.80),
+                                 (tri, 33.0, v_restart, 5.1, 4.80), ("", 26.4, v_restart, 5.1, 4.80),
+                                 ("", 24.0, v_restart, 5.1, 4.80),
                                  ("Mixed sag / return (event): one segment from 0 V", 33.0, 0.0, 17.0, 16.5)):
         for cm in (0.8, 1.2):
             va = att_seg_va(vr, v0, cm)
-            res[(nm, vr, cm)] = va
+            res[(nm or ("D" if vr <= 20.0 else "T"), vr, cm)] = va
             print(f"| {nm} | {vr} VAC | {v0:.2f} V | ×{cm} | **{va:.3f}** | {lim} ({tgt}) | {(tgt - va) * 1e3:+.0f} mVA |")
             sys.stdout.flush()
-    pe = max(v for (nm, vr, cm), v in res.items() if not nm.startswith("Mixed"))
+    pe = max(v for (nm, vr, cm), v in res.items() if vr <= 20.0)
+    pt = max(v for (nm, vr, cm), v in res.items() if not nm.startswith("Mixed") and vr > 20.0)
     ev = max(v for (nm, vr, cm), v in res.items() if nm.startswith("Mixed"))
-    print(f"\n**Count-defeat double faults (any number of uncounted attempts with a failed-open bypass, any sag / return interleaving): ≤ {pe:.3f} VA "
-          f"in any 200 ms window from 1 s** vs 4.80 ({(4.80 - pe) * 1e3:+.0f} mVA). **Mixed sag / return windows: ≤ {ev:.3f} VA** "
+    print(f"\n**Count-defeat double faults (counter defeated AND bypass failed open; the SD path latches BPF in range, so "
+          f"repeated attempts are possible only in the ≤ 20 VAC SD-race band): ≤ {pe:.3f} VA in any 200 ms window from 1 s** vs "
+          f"4.80 ({(4.80 - pe) * 1e3:+.0f} mVA). **Triple fault (also the SD path missed in range): ≤ {pt:.3f} VA** at 33 VAC, "
+          f"C ×1.2 vs 5.1 ({(5.1 - pt) * 1e3:+.0f} mVA; reported, not a design case: three independent faults). **Mixed sag / return windows: ≤ {ev:.3f} VA** "
           f"(one segment from 0 V) vs 16.5. A 1 s window holds ≤ ⌈1 / T_W min⌉ = {math.ceil(1 / tlo)} segments; each 200 ms "
-          "sub-window is bounded above. The rev 11e control-free att DP (unlimited segments) stays as the double-fault "
-          "report (T_W fails AND a count fault AND a failed bypass: triple). A stuck-asserted SAG net is fail-dark (section CNT) and "
+          "sub-window is bounded above. The rev 11e control-free att DP (unlimited segments) stays as the quadruple-fault "
+          "report (T_W also fails). A stuck-asserted SAG net is fail-dark (section CNT) and "
           "needs no T_W credit; every SINGLE fault that leaves the counter defeated also leaves the bypass healthy, so the attempt "
           "closes and the State D / S3 envelope applies.\n")
     K["R11F-TW"] = f"{tlo:.3f}-{thi:.3f}"
-    K["R11F-TW-PERSIST"] = f"{pe:.3f}"
+    K["R11F-TW-PERSIST"] = f"{pe:.3f} (double, <= 20 VAC); triple {pt:.3f}"
     K["R11F-TW-EVENT"] = f"{ev:.3f}"
     K["R11F-VRESTART"] = f"{v_restart:.2f}"
 
@@ -836,7 +846,7 @@ def sec_HS():
 
 # ================================================================ C. cost / part count
 ADDED_F = [("U181", "REF3312AIDBZR", "shared 1.25 V reference"), ("C (U181 in / out)", "100 nF ×2", "REF decoupling (2)"),
-           ("U177", "SN74LVC1G32DBVR", "MR = PERM̅ OR SAG"), ("U178", "SN74LVC1G02DBVR", "CNT_CLR̅ = NOR(CONF, SAG)"),
+           ("U177", "SN74LVC1G32DBVR", "MR = PERM̅ OR SAG"), ("U178", "SN74LVC1G02DCKR", "CNT_CLR̅ = NOR(CONF, SAG)"),
            ("U179", "TLV7031DBVR", "T_W comparator"), ("U180", "SN74LVC1G08DBVR", "Q160 gate AND W_ok"),
            ("decaps U177 / U178 / U179 / U180", "100 nF ×4", "one per IC (4)"),
            ("D_W, C_W, R_W", "BAS116 + 100 nF C0G + 3.3 M", "T_W timer (3)"),
