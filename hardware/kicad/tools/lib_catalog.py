@@ -178,6 +178,15 @@ def build(lib, src):
     parts = list(native_parts(lib, bad))
     admitted = check_admitted(src.get("admitted_alternates") or {}, {f["MPN"] for _n, f in parts}, bad)
     cands = src.get("candidates") or {}
+    spellings = src.get("query_spellings") or {}
+    native_mpns = {f["MPN"] for _n, f in parts}
+    if not isinstance(spellings, dict) or any(
+            k not in native_mpns or not isinstance(v, list) or not v
+            or any(not isinstance(x, str) or norm(x.replace("-", "")) != norm(k.replace("-", "")) for x in v)
+            for k, v in spellings.items()):
+        bad.append("CATALOG_QUERY: query_spellings must map a native MPN to a list of the same MPN "
+                   "spelt without/with hyphens (no other change)")
+        spellings = {}
     rows = []
     for name, f in parts:
         mpn, maker, lcsc = f["MPN"], f["Manufacturer"], f.get("LCSC", "").strip()
@@ -186,6 +195,17 @@ def build(lib, src):
             bad.append(f"CATALOG_MAKER: {name}: maker {maker!r} has no maker_aliases entry in sourcing.yaml")
         names = aliases.get(norm(maker), {norm(maker)})
         q = parts_map.get(mpn)
+        # distributor spelling of the same MPN (sourcing.yaml query_spellings,
+        # e.g. LCSC lists ERJ-P08J103V as ERJP08J103V): the rows of every
+        # spelling count, and a failed query of any spelling is a failure
+        for alt in spellings.get(mpn, []):
+            qa = parts_map.get(alt)
+            if not isinstance(q, list):
+                break
+            if not isinstance(qa, list):
+                q = qa
+                break
+            q = q + qa
         if not isinstance(q, list):
             bad.append(f"CATALOG_QUERY: {name}: no successful query for {mpn} in {ev.name} "
                        f"({'absent' if q is None else 'error record'})")

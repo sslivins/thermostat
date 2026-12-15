@@ -1351,6 +1351,40 @@ def n58_15(lib):
     _rec(lib, TC, "paste_note", _TC_NOTE, _TC_NOTE.replace("page: 1,", 'page: "1",'))
 
 
+# ----------------------------------------------------------------- recorded land deviation (LIB-DEV)
+@fixture("P-L3", None, kind="prodlib", desc="baseline: ERJP08 IPC-7351B deviation with its owned hold; ST DPAK")
+def p_l3(lib):
+    return None
+
+
+@fixture("N59", "LANDPATTERN", kind="prodlib", reason="no owned hold")
+def n59(lib):
+    """ERJP08 deviation kept, its LIB-DEV hold removed (the deviation would no longer block fab)"""
+    _rec(lib, "Panasonic_ERJP08", "- {id", "LIB-DEV-ERJP08", "LIB-DEV-ERJP08-DONE")
+
+
+@fixture("N59-2", "LANDPATTERN", kind="prodlib", reason="deviation must be")
+def n59_2(lib):
+    """ERJP08 deviation without its calculation"""
+    _rec(lib, "Panasonic_ERJP08", "        calc", ">-", ">-\n        calcx: >-")
+
+
+@fixture("N59-3", "LANDPATTERN", kind="prodlib", reason="deviation must be")
+def n59_3(lib):
+    """ERJP08 deviation id not in the LIB-DEV series (a deviation must be visibly flagged)"""
+    _rec(lib, "Panasonic_ERJP08", "        id", "LIB-DEV-ERJP08", "IPC-ERJP08")
+
+
+@fixture("N59-4", "LANDPATTERN", kind="prodlib", reason="pad 1")
+def n59_4(lib):
+    """ST DPAK: K and G lead lands swapped in the footprint only (pin 1 at -y)"""
+    p = lib / "thermostat.pretty" / "ST_DPAK.kicad_mod"
+    t = p.read_text()
+    a, b = '(pad "1" smd', '(pad "3" smd'
+    assert a in t and b in t
+    p.write_text(t.replace(a, "@@").replace(b, a).replace("@@", b))
+
+
 @fixture("N58-6", "LANDPATTERN", kind="prodlib", reason="unequal")
 def n58_6(lib):
     """A121 ball land drawn as a 0.3 x 0.35 'circle'"""

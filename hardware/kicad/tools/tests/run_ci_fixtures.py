@@ -416,6 +416,22 @@ def c29_3(ki):
     snap_edit(ki, f)
 
 
+@case("C29-4", "CATALOG_QUERY", {"CATALOG_DRIFT"}, tree="product")
+def c29_4(ki):
+    """product: the distributor spelling (ERJP08J103V) of a drawn MPN holds a failed query:
+    the hyphenated MPN's empty result must not stand alone"""
+    snap_edit(ki, lambda d: d["parts"].__setitem__("ERJP08J103V", {"error": "HTTP 429"}))
+
+
+@case("C29-5", "CATALOG_QUERY", {"CATALOG_DRIFT", "CATALOG_MAKER"}, tree="product")
+def c29_5(ki):
+    """product: query_spellings maps ERJ-P08J103V to a different MPN (a 100 k part), not a spelling"""
+    p = ki / "lib" / "sourcing.yaml"
+    t = p.read_text()
+    assert "ERJ-P08J103V: [ERJP08J103V]" in t
+    p.write_text(t.replace("ERJ-P08J103V: [ERJP08J103V]", "ERJ-P08J103V: [ERJP08J104V]"))
+
+
 @case("C30", "CATALOG_COVERAGE", {"REGEN_DIFF", "CATALOG_DRIFT", "FIELD_MISSING"}, tree="product")
 def c30(ki):
     """product: an on-board native symbol without an MPN (catalog must cover every native symbol)"""

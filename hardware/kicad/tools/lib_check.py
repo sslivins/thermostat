@@ -352,6 +352,17 @@ def land_pattern(fname, fp, ent, require, add, docs=None, frozen=False):
             not isinstance(h, dict) or any(not str(h.get(k) or "").strip() for k in HOLD_KEYS) for h in holds):
         add("LANDPATTERN", f"{fname}: holds must be a list of {{{', '.join(HOLD_KEYS)}}}")
         holds = []
+    # a land not taken from the maker (lead ruling: IPC-7351B when the maker
+    # document is unobtainable) is a recorded deviation {id LIB-DEV*, basis,
+    # calc} with an owned hold of the same id, so it blocks fab eligibility
+    dev = lp.get("deviation")
+    if dev is not None:
+        if not isinstance(dev, dict) or set(dev) != {"id", "basis", "calc"} or any(
+                not isinstance(dev[k], str) or not dev[k].strip() for k in dev) \
+                or not str(dev.get("id")).startswith("LIB-DEV"):
+            add("LANDPATTERN", f"{fname}: deviation must be {{id: LIB-DEV..., basis, calc}} (non-blank strings)")
+        elif not any(str(h.get("id")) == dev["id"] for h in holds):
+            add("LANDPATTERN", f"{fname}: deviation {dev['id']} has no owned hold of the same id")
     if any(p["hold"] for p in want) and not any(str(h.get("id", "")).startswith("PASTE") for h in holds):
         add("LANDPATTERN", f"{fname}: paste held on pads {[p['num'] for p in want if p['hold']]} "
             "without an owned PASTE hold record")

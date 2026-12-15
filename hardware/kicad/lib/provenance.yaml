@@ -191,6 +191,17 @@ symbols:
     critical: true
     erc_notes: "pads only (no part placed); pin names are the pad numbers: the contract assigns no TC2030 signals, the sheet does"
     pin_table: [[1, "1", passive], [2, "2", passive], [3, "3", passive], [4, "4", passive], [5, "5", passive], [6, "6", passive]]
+  # batch 2b rulings (lead 2026-12-14 23:34 PT)
+  ERJ-P08J103V: *disc
+  TS820-600B-TR:
+    <<: *disc
+    critical: true
+    # DS2118 Rev 9 p1 DPAK package figure: leads K, A (cut centre lead = tab), G
+    # left to right seen from the top with the leads towards the viewer; the
+    # standard DPAK (TO-252) numbering is 1, 2 (tab), 3 in that order (lead
+    # ruling), so 1 K, 2 A, 3 G.  Fig 16 p8 places the lead lands at the
+    # tab's +x side: pad 1 (K) at +y, pad 3 (G) at -y in the top view.
+    pin_table: [[1, K, passive], [2, A, passive], [3, G, input]]
 footprints:
   # mask/paste/corner per the land page's SOLDER MASK DETAILS, the
   # "(R0.05) TYP" corner note and the stencil page (stencil_page).  EP paste
@@ -898,3 +909,66 @@ footprints:
     holds:
       - {id: TC-CLR, what: "note 2: 0.51 mm pad-to-track clearance as a board rule", owner: hw-electronics, until: "phase 2 layout"}
       - {id: TC-PLACE, what: "phase-2 placement handoff: back side, DNP, mating orientation vs the cable keyed side, no paste on the flipped (B.Paste) output, TC-CLR rule, cable and alignment-pin access", owner: hw-electronics, until: "phase 2 placement"}
+  Panasonic_ERJP08:
+    source: "fpgen from an IPC-7351B density-B land computed from the Panasonic ERJP08 body dimensions (deviation LIB-DEV-ERJP08)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; calculation by hw-electronics 2026-12-15 PT"
+    generator: fpgen
+    descr: "Panasonic ERJP08 (1206) anti-surge chip resistor, 0.70 mm max height"
+    envelope: [3.25, 1.65]
+    envelope_note: "L 3.20 +0.05/-0.20, W 1.60 +0.05/-0.15 (ERJP08 dimensions table, p3)"
+    land_pattern:
+      drawing: "IPC-7351B RESC3216 density level B, from the ERJP08 dimensions table"
+      rev: "datasheet 10-Feb-20 p3; IPC-7351B (2010)"
+      document: erjp08
+      page: 3
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default"
+      paste: land
+      deviation:
+        id: LIB-DEV-ERJP08
+        basis: >-
+          Lead ruling 2026-12-14 23:34 PT: Panasonic's recommended land
+          (chip-resistor general technical document) was not retrievable;
+          industrial.panasonic.com timed out from builder.mi (curl, browser
+          UA, 40 s x 5 document URLs) and from the laptop (HTTP/1.1, 90 s)
+          on 2026-12-14 23:58 to 2026-12-15 00:20 PT.  The ERJP08 datasheet
+          refers land patterns to that document.
+        calc: >-
+          ERJP08 p3: L 3.00-3.25, W 1.45-1.65, b (terminal) 0.30-0.70.
+          Smin = Lmin - 2 Tmax = 1.60, Smax = Lmax - 2 Tmin = 2.65; S RMS
+          tol = sqrt(0.25^2 + 2 x 0.40^2) = 0.618 -> S 1.816-2.434.  IPC-7351B
+          density B, chip >= 0603: toe 0.35, heel 0.00, side 0.00; F 0.05,
+          P 0.025.  Zmax = 3.00 + 0.70 + sqrt(0.25^2+F^2+P^2) = 3.956 -> 4.00;
+          Gmin = 2.434 - 0.621 = 1.813 -> 1.80; Xmax = 1.45 + sqrt(0.20^2+F^2+P^2)
+          = 1.658 -> 1.70 (Z up, G down, X up to 0.05).  Pad (Z-G)/2 = 1.10
+          x 1.70, centres (Z+G)/2 = 2.90 apart.
+      pads:
+        - {grid: chip, span: 2.90, size: [1.10, 1.70]}
+    holds:
+      - {id: LIB-DEV-ERJP08, what: "IPC-7351B land in place of Panasonic's recommended ERJP08 land: verify against the Panasonic chip-resistor land document", owner: hw-electronics, until: "fabrication readiness"}
+  ST_DPAK:
+    source: "fpgen from ST DS2118 Rev 9 Figure 16 DPAK recommended footprint (TS820-600B)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-15 PT from the rendered page"
+    generator: fpgen
+    descr: "ST DPAK (TO-252), 2.40 mm max height"
+    envelope: [10.40, 6.73]
+    envelope_note: "H 10.40 max (lead tip to tab end) x E 6.73 max (Table 5 p8); centred on the land (Fig 16 gives no package-to-land offset)"
+    land_pattern:
+      drawing: "Figure 16 DPAK recommended footprint"
+      rev: "DS2118 Rev 9"
+      document: ts820
+      page: 8
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default"
+      paste: land
+      pads:
+        # 12.7 overall = tab land 6.7 + gap 3.0 + lead land 3.0; tab land
+        # 6.7 x 6.7; lead lands 1.6 high, centres 4.572 apart (2 e),
+        # symmetric about the tab centreline A; origin = centre of the 12.7
+        - {num: 2, at: [-3.0, 0], size: [6.7, 6.7]}
+        - {num: 1, at: [4.85, 2.286], size: [3.0, 1.6]}
+        - {num: 3, at: [4.85, -2.286], size: [3.0, 1.6]}

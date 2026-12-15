@@ -310,10 +310,22 @@ Gates hardened in the be1286c review:
 | ESP32-S31-WROOM-1U-N16R16V | `Espressif_ESP32-S31-WROOM-1U` | Espressif S31-WROOM-1/1U datasheet v0.5 (preliminary), Table 3-2 pins, Fig 11-2 recommended land | hold **S31-PRELIM** (re-check against the release datasheet); mask and paste are the project default (Espressif gives none); EP thermal vias are hold `VIA-EP` (phase 2). Pin 63 is ANT2 (disabled by default, note 3). Not listed at LCSC (`n/a` with na_reason). |
 | A121-001-T&R | `Acconeer_A121_fcCSP50` | Acconeer A121 datasheet v1.8 Fig 9.1 (top view; Fig 3.1 is a bottom view), cross-checked with Acconeer's Altium library | 0.30 mm NSMD ball lands, 0.5 mm pitch; single source |
 | TC2030-IDC-NL | `TagConnect_TC2030-IDC-NL` | Tag-Connect TC2030-IDC-NL footprint drawing rev B | 6 pads, 3 NPTH, no paste (note 3), contact-area keep-out; hold **TC-CLR** (note 2: 0.51 mm pad-to-track clearance becomes a phase-2 board rule) and **TC-PLACE** (phase-2 placement: back side, DNP, mating orientation, no paste in the flipped B.Paste output, cable/alignment access); DNP |
+| TS820-600B-TR | `ST_DPAK` | ST DS2118 Rev 9: Fig 16 p8 DPAK footprint (tab 6.7 x 6.7, leads 3.0 x 1.6 at 4.572), pin numbering from the standard DPAK numbering of the p1 package figure (K, A on the tab, G), cross-checked against the outline's anode/cathode marking (lead ruling) | critical, pin_table 1 K / 2 A (tab) / 3 G; body envelope assumed centred on the land |
+| ERJ-P08J103V | `Panasonic_ERJP08` | Panasonic ERJP08 datasheet p3 dimensions; land is **IPC-7351B 1206 density B, recorded deviation LIB-DEV-ERJP08** (Panasonic's land document timed out from builder.mi and the laptop, every mirror tried) | hold **LIB-DEV-ERJP08** blocks fabrication readiness until verified against Panasonic's recommended land |
 
-Deferred in this batch, with the reason: TS820-600B-TR (the ruled numbering
-source, ST's ECAD model, needs a login), ERJ-P08J103V (Panasonic's land-pattern
-document not retrievable), Mill-Max 0951 (drawing not retrievable and the
-current rating is inconsistent between maker documents), SKRTLAE010,
-EVQ-P7C01P, Molex FFC and WAGO (official drawings not retrieved), HSH1840
-(Eaton returns 403). The #8 H-VA-FAULT and #9 store parts stay out.
+Recorded deviations: lib_check's LANDPATTERN rule accepts a `deviation` only as
+exactly `{id: LIB-DEV-*, basis, calc}` (non-blank strings) **and** an owned hold
+with the same id, so a deviation can never silently stand in for a maker land
+(fixtures P-L3, N59, N59-2, N59-3; N59-4 swaps the DPAK K/G lands). Catalog
+`query_spellings` (sourcing.yaml) lets a distributor spelling of an MPN be
+queried too: the key must be a drawn MPN, each spelling may differ only by
+hyphens, rows of all spellings merge, and a failed query of any spelling fails
+(run_ci_fixtures C29-4, C29-5).
+
+Still deferred, with the reason: Mill-Max 0951 / J2 (lead ruling: the 2 A
+certificate governs, below the 2.35 A needed; alternates proposed on #10, not
+built until mechanical decides), SKRTLAE010, EVQ-P7C01P, VEML7700, ECS-240,
+STM32L431CBU6, Molex FFC and WAGO (drawings in hand or being re-fetched;
+next batch), HSH1840 (Eaton 403; distributor mirror next), SHT45, F1 clips,
+AC05, C_BULK, BT1 (need plated-hole support). The #8 H-VA-FAULT and #9 store
+parts stay out.

@@ -10,9 +10,9 @@
 # Ratings: values printed in the datasheet's page-1 summary or absolute-
 # maximum table (cited); MPN-decoded values say so.
 # Hand_Class: H1 leaded / chip >= 0603 (iron); H3 leadless (hot air/reflow).
-# Deferred from 2a-3 (planning comment on #10): ERJ-P08J103V (Panasonic gives
-# no land pattern in the datasheet), TS820-600B-TR (DS2118 does not number
-# the DPAK leads), R_CB, the 33 ohm arrays, the backlight Schottky,
+# ERJ-P08J103V and TS820-600B-TR were deferred from 2a-3 and added in 2b per
+# the lead's rulings (LIB-DEV-ERJP08 IPC land; DS2118 Rev 9 DPAK numbering).
+# Still deferred from 2a-3 (planning comment on #10): R_CB, the 33 ohm arrays, the backlight Schottky,
 # R117/R118, L1/L2, and every #8 H-VA-FAULT / #9 store part.
 - name: MBRS2H100T3G
   template: d_schottky
@@ -232,3 +232,39 @@
     LCSC: C882529
     Height_mm: "0.90"
     Ratings: "100 pF +/-2 %; C0G (5C); DC 50 V; -55 to 125 C (p2)"
+# batch 2b rulings (lead, 2026-12-14 23:34 PT): ERJ-P08 on an IPC-7351B
+# land (LIB-DEV-ERJP08), TS820 numbered per DS2118 Rev 9.
+- name: ERJ-P08J103V
+  template: r
+  ref: R
+  value: 10k 5% 0.66W
+  footprint: thermostat:Panasonic_ERJP08
+  description: 10 kohm 5 % anti-surge thick-film resistor, 1206, 0.66 W (BOM R47-R48)
+  fields:
+    <<: *f
+    Manufacturer: Panasonic
+    MPN: ERJ-P08J103V
+    Datasheet: https://datasheet.lcsc.com/datasheet/pdf/989c0c5cfafe71c3329f7341a224952d.pdf?productCode=C2088065
+    DS_Rev: "Panasonic Anti-Surge Thick Film Chip Resistors ERJ PA2/P03/PA3/P06/P08/P14 (10-Feb-20), LCSC copy, accessed 2026-12-14 PT"
+    LCSC: C2088065
+    Height_mm: "0.70"
+    Ratings: "10 kohm, J 5 % (MPN code); ERJP08 1206 0.66 W at 70 C (p1)"
+- name: TS820-600B-TR
+  template: ic
+  ref: Q
+  value: TS820-600B
+  footprint: thermostat:ST_DPAK
+  description: 8 A 600 V sensitive-gate SCR (IGT 0.2 mA), DPAK; tab = anode (BOM Q95)
+  pins:
+    - [2, A, passive, L]
+    - [3, G, input, L]
+    - [1, K, passive, R]
+  fields:
+    <<: *f
+    Manufacturer: STMicroelectronics
+    MPN: TS820-600B-TR
+    Datasheet: https://www.st.com/resource/en/datasheet/ts820.pdf
+    DS_Rev: "DS2118 Rev 9 (November 2021), accessed 2026-12-14 PT"
+    LCSC: C2970068
+    Height_mm: "2.40"
+    Ratings: "IT(RMS) 8 A, VDRM/VRRM 600 V, IGT 0.2 mA (p1 product summary)"

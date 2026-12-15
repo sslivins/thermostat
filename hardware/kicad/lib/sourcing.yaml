@@ -20,6 +20,13 @@ maker_aliases:
   Espressif Systems: [Espressif Systems, ESPRESSIF]
   Acconeer: [Acconeer]
   Tag-Connect: [Tag-Connect]
+  Panasonic: [PANASONIC]
+  STMicroelectronics: [STMicroelectronics]
+
+# Distributor spellings of a drawn MPN (lib_catalog: same characters apart
+# from hyphens; the rows of every spelling count, a failed query of any fails).
+query_spellings:
+  ERJ-P08J103V: [ERJP08J103V]
 
 # Alternates admitted for a part (plan §7.1: approved, never silently
 # substituted).  Only these clear single_source.  Schema (lib_catalog
