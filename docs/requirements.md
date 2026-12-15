@@ -71,12 +71,20 @@ sites) as a backstop; at Sun Peaks it is not expected to trigger.
    returns, outputs re-sequence with compressor minimum-off counted from the latest plausible dropout
    (AC return, end of an outside Y1 feed, or recovery of trustworthy sense), never from the loss.
    v1 limits: no heat-pump heating (O/B), no multi-stage, single transformer only.
-   Input power from R–C: at most **4.5 VA RMS with no AC return in progress, ≤ 4.7 VA with one return
-   (supercap recharge), peaks ≤ 6.7 VA for ≤ 200 ms**, budgeted at 100 % radio airtime (predicted
-   4.26 VA worst case at PF ≥ 0.63; provisional until bench P1). Radio transmit power and rate are
-   also capped in the radio stack as defence in depth. No relay coils are fed
-   from the thermostat, so the call state does not change input power. Each site must check
-   its transformer VA against all thermostats on it (Sun Peaks: 5 units).
+   Input power from R–C (Stefan, 2026-12-15, #12):
+   - **Design draw: 2.0 VA continuous.** Firmware holds a running average (VA², about 30 s time
+     constant) at or below 2.0 VA. When it is reached, it sheds load in this order: backlight onto the store, slower store
+     charging, Wi-Fi power save, screen dim/off, then slower hold-up charging. HVAC outputs are never
+     throttled. This is one universal figure, with no per-site setting: 6 thermostats on a 20 VA
+     transformer at 0.8 × nameplate leave 4 VA for the zone controller itself.
+   - **Hard ceiling (hardware): ≤ 3.25 VA in any 200 ms window from 1 s after power-up; ≤ 17 VA in the
+     first second.** Bursts above 2.0 VA are carried by the store and paid back under the average.
+   - Consequences accepted: a continuous screen session may dim a little short of 15 min, and a full store
+     recharge after an outage can take up to a few hours. The hold-up
+     cell is ready in about 20 min. After an outage each unit waits a random 0–60 s before it starts
+     charging the store.
+   - Radio transmit power and rate are also capped in the radio stack as defence in depth. No relay
+     coils are fed from the thermostat, so the call state does not change input power.
 8. Status shown on the device and in Home Assistant describes what the
    thermostat is **calling for**, not whether equipment is running, which it
    usually cannot observe.
@@ -185,22 +193,22 @@ the thermostat makes calls; the equipment keeps its own safety controls.
   (Stefan, 2026-12-15).
 - **Sun Peaks:** the 5 zone thermostats are wired R, C, W1, Y1 to a **Caleffi ZSR106** (Z-one ZSR series,
   6-zone pump switching relay) (Stefan, 2026-12-15, from the Caleffi product sheet):
-  - Supply 120 VAC 50/60 Hz; **built-in 24 VAC transformer: 20 VA (6-zone) / 12 VA (3-4 zone) per the 2016 brochure,
-    but 40 VA for both per the 2023 manual, 2026 catalogue and product page (#12); the installed label decides**, shared by every thermostat on it and the ZSR's own zone relays.
+  - Supply 120 VAC 50/60 Hz; **built-in 24 VAC transformer: 20 VA (6-zone)**, the figure we design to (Stefan, 2026-12-15).
+    Some Caleffi documents say 40 VA; we ignore that. The transformer is shared by every thermostat on it and the ZSR's own zone relays.
   - **Automatic resettable fuse on the 24 V circuit:** an overload or a wiring fault trips heat for every
     zone at once, not just one.
   - Thermostat terminals R, W, C (also labelled T, T, COM); 2-, 3- and 4-wire thermostats.
   - Zone priority with a 1-hour time-out; expandable by a 3-wire link between controls.
   - Rated to 43 °C ambient, 90 % RH non-condensing.
-  - At 0.8 × nameplate the design limit is **16 VA** (20 VA label) or **32 VA** (40 VA label) for the 5 thermostats plus the ZSR's own load.
-    The ZSR's relay-coil and logic draw is not published, so the per-thermostat share is still open.
+  - At 0.8 × nameplate the design limit is **16 VA**. At the 2.0 VA design draw, 6 thermostats use 12 VA,
+    leaving 4 VA for the ZSR's own relay coils and logic (not published; to be measured).
 
 ## Open
 
 - Furnace model and control board (W/Y/G input type and impedance).
 - Heat pump / condenser contactor coil rating.
-- Sun Peaks: the ZSR106's own 24 V draw (relay coils with 5 zones calling, plus its logic), which sets
-  the per-thermostat VA share; a photo of the ZSR106 thermostat terminals to confirm the Nests use C;
+- Sun Peaks: the ZSR106's own 24 V draw (relay coils with all zones calling, plus its logic), to confirm
+  it fits the 4 VA left by the 2.0 VA design draw; a photo of the ZSR106 thermostat terminals to confirm the Nests use C;
   existing freeze protection and alerting there.
 - Screen size (square); always-on information vs wake on approach.
 - Bench testing by Stefan; instrument list to be agreed before Gate 5.
