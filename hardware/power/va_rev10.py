@@ -26,7 +26,7 @@ import va_simplify as VS     # noqa: E402
 import va_rev9 as R9         # noqa: E402
 
 RW, FS, BF, CR = VF.RW, VF.FS, VF.BF, VF.CR
-SECT = set(os.environ.get("R10", "T W B F D G E S C").split())
+SECT = set(os.environ.get("R10", "T W R B F D G E S C").split())
 PHDIV = int(os.environ.get("R10PHDIV", "8"))      # B phase sweep: phi_AC = k pi / PHDIV
 FPHDIV = int(os.environ.get("R10FPHDIV", "8"))    # F phase sweep: phi_AC = k pi / FPHDIV
 FOS = os.environ.get("R10FO", "")                   # F b2 window offsets (ms, comma list); empty = default set
@@ -112,6 +112,70 @@ def win_after_off(toff):
     if v0 >= kmin:
         return 0.0, vres
     return rcmin * math.log((1 - v0) / (1 - kmin)), vres
+
+
+# ================================================================ R. rev 10b qualified-rise delay on RUN_ON_AC (lead ruling)
+# LINE_Q = RUN_ON_AC AND LL_OK (U144 SN74LVC1G08; LL_OK = U78 TLV7011 output before the SHED latch [verify net at schematic])
+# charges C101 (470 nF C0G, C99 MPN) through R103 || R104 (2 x TNPW12062M00BEEA 2.00 M 0.1 %, R101 MPN) = 1.00 M;
+# D24 BAT54 + R105 220 R discharge C101 into LINE_Q when it falls. U143 TLV1821 (open drain): IN+ = C101, IN- = k LINE_Q
+# (100 k / 174 k 0.1 %, the WIN divider values), output pulled up to LINE_Q (100 k) = RUN_DLY. U146 SN74LVC1G08:
+# RUN_Q = RUN_ON_AC AND RUN_DLY replaces RUN_ON_AC at the U121 input, so BRANCH_ON' falls with RUN_ON_AC through two
+# gate delays and rises only when LINE_Q has been high for the delay. Ratiometric (charge source and divider are LINE_Q).
+DLY_R = 1.00e6
+DLY_C = 470e-9
+DLY_CTOL = 0.05 + 30e-6 * 65
+DLY_RDIS = 220.0
+DLY_REQ = float(os.environ.get("R10DREQ", "0.300"))   # s, required qualified-rise delay (lead ruling)
+T_LL = 1.0e-4                                          # s, LL_OK response after V_bus < V_LL (TLV7011 t_pd + input RC) [E, verify]
+LVC08_TPD = 4.0e-9                                     # s, SN74LVC1G08 t_pd max at 3.3 V (SCES217) [verify]
+
+
+def dly_window():
+    k = R9.WIN_RB / (R9.WIN_RT + R9.WIN_RB)
+    ek = (VOS_CMP + IB_CMP * DLY_R) / R9.V_B[0]
+    kmin, kmax = k * (1 - DIV_TOL) - ek, k * (1 + DIV_TOL) + ek
+    rcmin = DLY_R * (1 - R9.R_EXT_TOL) * DLY_C * (1 - DLY_CTOL)
+    rcmax = DLY_R * (1 + R9.R_EXT_TOL) * DLY_C * (1 + DLY_CTOL)
+    v0 = R9.VF_RES / R9.V_B[0]
+    return (rcmin * math.log((1 - v0) / (1 - kmin)), DLY_R * DLY_C * math.log(1 / (1 - k)),
+            rcmax * math.log(1 / (1 - kmax)), k)
+
+
+def dly_after_off(toff):
+    """Minimum delay after LINE_Q was low for toff (C101 from the LINE_Q max toward the BAT54 floor, slowest C)."""
+    vres = R9.VF_RES + (R9.V_B[1] - R9.VF_RES) * math.exp(-toff / (DLY_RDIS * DLY_C * (1 + DLY_CTOL)))
+    k = R9.WIN_RB / (R9.WIN_RT + R9.WIN_RB)
+    kmin = k * (1 - DIV_TOL) - (VOS_CMP + IB_CMP * DLY_R) / R9.V_B[0]
+    rcmin = DLY_R * (1 - R9.R_EXT_TOL) * DLY_C * (1 - DLY_CTOL)
+    v0 = min(vres / R9.V_B[0], 0.999)
+    if v0 >= kmin:
+        return 0.0, vres
+    return rcmin * math.log((1 - v0) / (1 - kmin)), vres
+
+
+def dly_tfull(req=None):
+    req = DLY_REQ if req is None else req
+    lo, hi = 0.0, 0.05
+    for _ in range(60):
+        m = (lo + hi) / 2
+        if dly_after_off(m)[0] >= req:
+            hi = m
+        else:
+            lo = m
+    return hi
+
+
+def dip_floor(ith):
+    """Lowest bulk voltage reachable while LINE_Q was low for < t_full (so the delay may be short): V_LL min minus the
+    drain over t_full + T_LL at the maximum bulk draw (rail at its maximum with the branch at the trip ceiling, / eta),
+    from C_bulk min (C0 x 0.8). Iterated because the drain current rises as the bulk falls."""
+    t = dly_tfull() + T_LL
+    p_rail = VF.REST_RX + (VF.TXB - VF.RX) + VF.P_RAD_PK + ith * 3.45
+    p_bulk = p_rail / RW.ETA
+    v = 16.33
+    for _ in range(50):
+        v = 16.33 - p_bulk * t / (RW.C0 * 0.8 * v)
+    return v, t, p_bulk
 
 
 # ================================================================ B. DP bound from 1 s
@@ -215,7 +279,7 @@ def pick_rc(pmin=None):
 _r = R9._r
 
 
-def rev10_bom():
+def rev10_bom(b10=False):
     rows9, add9, _ = R9.rev9_bom()
     rows = []
     for r in rows9:
@@ -241,8 +305,21 @@ def rev10_bom():
                    "10 k TRIP_N pull-up, 1 x 100 k companion FT series (WIN), R_C ceiling (U92 tap, 1 %), 330 R 1 % + 22 pF C0G "
                    "(sync hold RC), 100 nF T2 divider midpoint, 5 x 100 nF decap", "various", "rev 10 passives", "0402/0603",
                    0.11, 0.07, "est", 30)
+        if b10 and r[0] == "OC3":
+            r = r[:1] + ("U119,U138,U143",) + r[2:4] + (r[4] + "; rev 10b U143 RUN_DLY qualified-rise comparator",) + r[5:11] + (r[11] + 5,)
         rows.append(r)
+    if b10:
+        rows = [(_r("R9-3", "C99,C101", "GRM31C5C1E474JE01L", "Murata", "WIN timing C; rev 10b RUN_DLY delay C (470 nF C0G 5 %)",
+                    "1206", 0.925, 0.430, "newark", 4) if r[0] == "R9-3" else
+                 _r("R9-4", "R101,R103,R104", "TNPW12062M00BEEA", "Vishay", "WIN timing R; rev 10b RUN_DLY R (2 x 2.00 M in parallel = "
+                    "1.00 M, 0.1 %)", "1206", 0.432, 0.409, "mouser", 6) if r[0] == "R9-4" else
+                 _r("R9-5", "D22,D24", "BAT54,215", "Nexperia", "WIN timing C discharge; rev 10b RUN_DLY C discharge", "SOT-23",
+                    0.060, 0.059, "arrow", 6) if r[0] == "R9-5" else r) for r in rows]
+        rows.append(_r("R10B-1", "MISC36", "RUN_DLY divider 100 k / 174 k 0.1 %, R105 220 R 1 %, 100 k RUN_DLY pull-up, 3 x 100 nF "
+                       "decap (U143, U144, U146)", "various", "rev 10b passives", "0402/0603", 0.04, 0.03, "est", 12))
     add = dict(add9)
+    if b10:
+        add["SN74LVC1G08DBVR"] = add9["SN74LVC1G08DBVR"] + 2   # U144 LINE_Q, U146 RUN_Q
     add["SN74LVC1G74DCUR"] = add9["SN74LVC1G74DCUR"] + 1      # U140 synchroniser stage
     add["REF3125AIDBZR"] = 1                                   # U142 dedicated T2 reference (F3: U8 also sets U92 / U78 / ADC)
     return rows, add, sum(dict(VS.J, SN74LVC1G17DBVR=5, REF3125AIDBZR=3)[k] * v for k, v in add.items())
@@ -320,6 +397,43 @@ def sec_W():
               "R10-SYNC-HOLD-NS": f"{t_cross * 1e9:.2f}"})
 
 
+def sec_R(ith):
+    dmin, dnom, dmax, k = dly_window()
+    tf = dly_tfull()
+    vfl, tdip, pb = dip_floor(ith)
+    print("## R. Rev 10b: qualified-rise delay on RUN_ON_AC (lead ruling on F b2)\n")
+    print(f"LINE_Q = RUN_ON_AC ∧ LL_OK (U144 SN74LVC1G08; LL_OK = the U78 TLV7011 low-line output before the SHED latch). "
+          f"C101 {DLY_C * 1e9:.0f} nF C0G (C99 MPN) charges from LINE_Q through R103 ∥ R104 = {DLY_R / 1e6:.2f} M (2 × R101 MPN, "
+          f"0.1 %); D24 BAT54 + R105 {DLY_RDIS:.0f} Ω discharge it into LINE_Q. U143 TLV1821 (open drain, pulled up to LINE_Q by "
+          f"100 k): IN+ = C101, IN− = k·LINE_Q, k = {k:.4f} (100 k / 174 k 0.1 %) → RUN_DLY. U146 SN74LVC1G08: **RUN_Q = RUN_ON_AC "
+          f"∧ RUN_DLY** replaces RUN_ON_AC at U121. Ratiometric; C0G ±{DLY_CTOL:.2%} (5 % + 30 ppm/K × 65 K), R ±"
+          f"{R9.R_EXT_TOL:.2%}, comparator V_OS and I_B·R, residual ≤ {R9.VF_RES:.2f} V (BAT54 floor).\n")
+    print(f"**Delay {dmin * 1e3:.0f} / {dnom * 1e3:.0f} / {dmax * 1e3:.0f} ms** (min after ≥ t_full off / nominal from 0 V / "
+          f"max from 0 V). Requirement ≥ {DLY_REQ * 1e3:.0f} ms: margin {(dmin - DLY_REQ) * 1e3:+.0f} ms. UX limit 0.6 s: "
+          f"{'met' if dmax <= 0.6 else 'EXCEEDED, back to UX'} ({dmax * 1e3:.0f} ms).\n")
+    print("| LINE_Q low for | C101 start (V, max) | delay min |\n|---|---|---|")
+    for toff in (0.00005, 0.0001, 0.0002, 0.0005, 0.001, 0.002, 0.003, 0.005, 0.010):
+        d, vr = dly_after_off(toff)
+        print(f"| {toff * 1e3:g} ms | {vr:.3f} | {d * 1e3:.0f} ms |")
+        K[f"R10B-DLY-{toff * 1e3:g}ms"] = f"{d * 1e3:.0f}"
+    print(f"\n**t_full = {tf * 1e3:.3f} ms**: LINE_Q low for ≥ t_full gives a delay ≥ {DLY_REQ * 1e3:.0f} ms. Shorter lows give a "
+          f"shorter (possibly zero) delay; then the bulk cannot have fallen below V_LL min − drain over t_full + T_LL "
+          f"({T_LL * 1e3:.1f} ms [E]) at the maximum bulk draw {pb:.2f} W from C_bulk min {RW.C0 * 0.8 * 1e6:.0f} µF: "
+          f"**floor {vfl:.2f} V**. Section F b3 bounds that case with no delay credit at all.\n")
+    t_ll_rise, t_conf, t_poll, t_frame = 0.050, 1.30, 0.020, 0.050
+    fl = t_ll_rise + dmax + t_conf + t_poll + t_frame
+    print(f"**First light after RUN_ON_AC returns ≤ {fl:.2f} s** = LL_OK rise after RUN_ON_AC ≤ {t_ll_rise * 1e3:.0f} ms [E: bulk "
+          f"recharge to V_LL max + hysteresis] + delay max {dmax * 1e3:.0f} ms + confirmation {t_conf:.2f} s (FW-BL-HOLD, OC_OK = 1 "
+          f"on every poll) + one poll {t_poll * 1e3:.0f} ms + one frame {t_frame * 1e3:.0f} ms (UX figure). UX bound 2.0 s: "
+          f"{'met' if fl <= 2.0 else 'NOT met'} ({(2.0 - fl) * 1e3:+.0f} ms).\n")
+    print(f"**Loss path:** BRANCH_ON′ falls with RUN_ON_AC through U146 + U121: + ≤ {LVC08_TPD * 1e9:.0f} ns over rev 10 "
+          "(rev 10: U121 only). RUN_ON_AC gains two LVC inputs (U144, U146: I_I ≤ ±5 µA each, ≤ 5 pF each [verify SCES217]). "
+          "MODE, HOLD_TRIP, U94 EN, U115 MR, PFB / AC_OK / PF_OK and the hold-up path are not touched. RUN_DLY falls "
+          f"≤ ~1 µs after LINE_Q (pull-up to LINE_Q), and C101 is below k·V_B within {tf * 1e3:.2f} ms for a full restart.\n")
+    K.update({"R10B-DLY": f"{dmin * 1e3:.0f}/{dnom * 1e3:.0f}/{dmax * 1e3:.0f}", "R10B-TFULL-ms": f"{tf * 1e3:.3f}",
+              "R10B-FLOOR-V": f"{vfl:.2f}", "R10B-FIRSTLIGHT-s": f"{fl:.2f}"})
+
+
 def _corner_name(c):
     return f"{c[0]} VAC, {c[1]} Ω, C ×{c[2]}, R_S ×{c[3]}"
 
@@ -395,7 +509,8 @@ def sec_F(ith, tau):
           "bulk never left [V_LL min 16.33 V, peak]: any mode, enable at any step (running-state rest). b2: the bulk "
           "crossed V_LL (or a cold start): LL_SHED / SUP_OK preset SHED, so the branch is off at the return and the "
           "earliest enable is 100 ms after V_bus > 16.90 V (DU8 re-arm, CR-1) or ≥ 300 ms after SUP_OK (cold start); "
-          "credited as no enable before return + 100 ms. The window starts o after the source return (o = 0: the window "
+          f"credited as no enable before return + {FEN * 1e3:.0f} ms (rev 10: 100 ms; rev 10b: the RUN_Q qualified-rise "
+          "delay, section R). The window starts o after the source return (o = 0: the window "
                     "starts at the return, cold-start inrush inside). Corner 33 VAC, 0.5 Ω, R_S ×0.95; burst phases swept.\n")
     print("| Case | C | φ_AC | burst (ms) | o (ms) | DP bound |\n|---|---|---|---|---|---|")
     res = []
@@ -423,13 +538,43 @@ def sec_F(ith, tau):
                         r, _ = dp_va(33.0, 0.5, cm, 0.95, ith, tau, pb, pa, vlo=0.0, src_on_k=son,
                                      en_k0=son + int(round(FEN * 60 * N)), modes0=("PRE", "OFF"))
                         res.append(("b2", cm, pa, pb, o, r["va_emf"]))
-                        print(f"| b2 | ×{cm} | {pa / math.pi:.3f}π | {pb * 1e3:.0f} | {o * 1e3:g} | {r['va_emf']:.3f} |")
+                        print(f"| b2 | ×{cm} | {pa / math.pi:.4f}π | {pb * 1e3:.2f} | {o * 1e3:g} | {r['va_emf']:.3f} |")
                         sys.stdout.flush()
-    for c in ("b0", "b1", "b2"):
+    if "b3" in parts:
+        # rev 10b: LINE_Q low for < t_full, so the qualified-rise delay may be short or zero. The bulk cannot be below
+        # dip_floor() (section R). Start state anywhere in [floor, peak], any mode, source on, window starts 5 ms after the
+        # start (inrush inside the window), enable at any step (no delay credit).
+        vfl = dip_floor(ith)[0]
+        for cm in sorted(fcs):
+            for pa in [k * math.pi / FPHDIV for k in fph]:
+                for pb in fpb:
+                    r, _ = dp_va(33.0, 0.5, cm, 0.95, ith, tau, pb, pa, vlo=vfl, T_hist=0.005)
+                    res.append(("b3", cm, pa, pb, 0.0, r["va_emf"]))
+                    print(f"| b3 (floor {vfl:.2f} V) | ×{cm} | {pa / math.pi:.3f}π | {pb * 1e3:.2f} | – | {r['va_emf']:.3f} |")
+                    sys.stdout.flush()
+    rb2 = [x for x in res if x[0] == "b2"]
+    if len(rb2) > 1:
+        # sampling residual: largest change between adjacent grid points (burst at fixed phase, phase at fixed burst)
+        db = dp_ = 0.0
+        for cm in {x[1] for x in rb2}:
+            for o in {x[4] for x in rb2}:
+                g = {(x[2], x[3]): x[5] for x in rb2 if x[1] == cm and x[4] == o}
+                pas, pbs = sorted({a for a, _ in g}), sorted({b for _, b in g})
+                for a in pas:
+                    v = [g[(a, b)] for b in pbs if (a, b) in g]
+                    db = max([db] + [abs(v[i + 1] - v[i]) for i in range(len(v) - 1)])
+                for b in pbs:
+                    v = [g[(a, b)] for a in pas if (a, b) in g]
+                    dp_ = max([dp_] + [abs(v[i + 1] - v[i]) for i in range(len(v) - 1)])
+        w = max(rb2, key=lambda x: x[5])
+        print(f"\nb2 grid residual (this job): max adjacent Δ {db:.3f} VA per burst step, {dp_:.3f} VA per phase step; "
+              f"half-step estimate {w[5]:.3f} + {(db + dp_) / 2:.3f} = **{w[5] + (db + dp_) / 2:.3f} VA**.")
+        K["R10-F-b2-RESID"] = f"{(db + dp_) / 2:.3f}"
+    for c in ("b0", "b1", "b2", "b3"):
         rr = [x for x in res if x[0] == c]
         if rr:
             w = max(rr, key=lambda x: x[5])
-            print(f"\n{c} worst **{w[5]:.3f} VA** (C ×{w[1]}, φ_AC {w[2] / math.pi:.3f}π, burst {w[3] * 1e3:.0f} ms, "
+            print(f"\n{c} worst **{w[5]:.3f} VA** (C ×{w[1]}, φ_AC {w[2] / math.pi:.4f}π, burst {w[3] * 1e3:.2f} ms, "
                   f"o {w[4] * 1e3:g} ms).")
             K[f"R10-F-{c}"] = f"{w[5]:.3f}"
     print()
@@ -463,7 +608,15 @@ def sec_D():
          "w": (f"RUN_ON_AC glitch 3 ms, island off, W {w3 * 1e3:.0f} ms, full 3 ms inrush", c, True, w3, 1.30, 0.003, I3),
          "v": (f"x over-billed: glitch 0.5 ms, W {w05 * 1e3:.0f} ms, full 3 ms inrush (rev 10 first run)", c, True, w05, 1.30, 0.0005, I3),
          "z": ("RUN_ON_AC glitch, U117 clear failed (island on, frames anywhere), W = 0, inrush 0.5 ms (charge = I_OS × t_off)", 0.0, False, 0.0, None, 0.0005, 0.0005)}
-    pick = os.environ.get("R10D", "".join(V)).strip()
+    # rev 10b: with the RUN_Q delay a LINE_Q low of t_off holds the branch off for t_off + delay(t_off), which can be any
+    # gap from t_off (delay 0 below ~0.05 ms) to t_off + 504 ms. Score the gap sweep with the full 3 ms inrush (charge bound:
+    # the branch was off for the whole gap), W after the gap, island off (U117 cleared by the BRANCH_ON fall).
+    dmin_ = dly_window()[0]
+    V["H"] = (f"**rev 10b AC return: gap = delay min {dmin_ * 1e3:.0f} ms, island POR at t_en + 1.30 s**", c, True, wmin, 1.30, dmin_, I3)
+    for ch, gp in (("1", 0.010), ("2", 0.030), ("3", 0.060), ("4", 0.100), ("5", 0.150), ("6", 0.200)):
+        V[ch] = (f"rev 10b partial-delay gap {gp * 1e3:.0f} ms (LINE_Q low < t_full), W {win_after_off(gp)[0] * 1e3:.0f} ms, full 3 ms inrush, "
+                 "island off", c, True, win_after_off(gp)[0], 1.30, gp, I3)
+    pick = os.environ.get("R10D", "pqakhijlmgnyxuwvz").strip()
     wc = (33.0, 0.5, 0.8, 0.95)
     es = [x * 0.002 for x in range(5)]
     ts = [x * 0.006 for x in range(34)]
@@ -620,20 +773,28 @@ def sec_C():
     d9, _, n9, j9, p9, _ = VS.cost_delta(r9, a9, j9_)
     rows, add, aj10 = rev10_bom()
     d10, _, n10, j10, p10, _ = VS.cost_delta(rows, add, aj10)
+    rowsb, addb, ajb = rev10_bom(True)
+    db_, _, nb, jb, pb_, _ = VS.cost_delta(rowsb, addb, ajb)
     print("| Build | " + " | ".join(f"Δ qty {q}" for q in Q) + " | unique ext. parts | added joints | added parts |\n|---|"
           + "---|" * (len(Q) + 3))
-    for nm, d, n, j, p in (("rev 8", d8, n8, j8, p8), ("rev 9", d9, n9, j9, p9), ("**rev 10**", d10, n10, j10, p10)):
+    for nm, d, n, j, p in (("rev 8", d8, n8, j8, p8), ("rev 9", d9, n9, j9, p9), ("rev 10", d10, n10, j10, p10), ("**rev 10b**", db_, nb, jb, pb_)):
         print(f"| {nm} | " + " | ".join(f"{d[q]:+.2f}" for q in Q) + f" | {n0} → {n} | {j} | {p} |")
     print("\n| Rev 10 vs | " + " | ".join(str(q) for q in Q) + " |\n|---|" + "---|" * len(Q))
     print("| rev 8 | " + " | ".join(f"{d10[q] - d8[q]:+.2f}" for q in Q) + " |")
     print("| rev 9 | " + " | ".join(f"{d10[q] - d9[q]:+.2f}" for q in Q) + " |\n")
+    print("| Rev 10b vs | " + " | ".join(str(q) for q in Q) + " |\n|---|" + "---|" * len(Q))
+    print("| rev 8 | " + " | ".join(f"{db_[q] - d8[q]:+.2f}" for q in Q) + " |")
+    print("| rev 10 | " + " | ".join(f"{db_[q] - d10[q]:+.2f}" for q in Q) + " |\n")
+    K["R10B-COST"] = " / ".join(f"{db_[q]:+.2f}" for q in Q)
+    K["R10B-COST-VS-R8"] = " / ".join(f"{db_[q] - d8[q]:+.2f}" for q in Q)
+    K["R10B-COST-VS-R10"] = " / ".join(f"{db_[q] - d10[q]:+.2f}" for q in Q)
     K["R10-COST"] = " / ".join(f"{d10[q]:+.2f}" for q in Q)
     K["R10-COST-VS-R8"] = " / ".join(f"{d10[q] - d8[q]:+.2f}" for q in Q)
     K["R10-COST-VS-R9"] = " / ".join(f"{d10[q] - d9[q]:+.2f}" for q in Q)
     print("| Line | Ref | MPN | Block | p10 | p100 | src |\n|---|---|---|---|---|---|---|")
-    for r in rows:
+    for r in rowsb:
         print(f"| {r[0]} | {r[1]} | {r[2]} | {r[4]} | {r[6]} | {r[8]} | {r[7]} |")
-    print(f"\nLogic added to existing BOM lines: {add}.\n")
+    print(f"\nRev 10b lines above. Logic added to existing BOM lines: rev 10 {add}; rev 10b {addb}.\n")
 
 
 def main():
@@ -648,6 +809,8 @@ def main():
         ith = sec_T()
     if "W" in SECT:
         sec_W()
+    if "R" in SECT:
+        sec_R(ith)
     if "B" in SECT:
         sec_B(ith, tau)
     if "F" in SECT:
