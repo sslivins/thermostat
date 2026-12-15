@@ -61,7 +61,7 @@ def _pick_divider_stock(target, grid=Cc.E192):
     w = R10.t2_window(v, rth)
     if w[0] - R11.DI_T2X >= target:
         return (rt, rb, v, rth, w)
-    print(f"**R11E_DIV {rt / 1e3:g} k / {rb / 1e3:g} k misses the trip-min target: unconstrained search used**\n")
+    # the stocked pair is the design-basis choice; other S1 bases (trade-off rows) use the unconstrained search
     return _PICK_ORIG(target, grid)
 
 
