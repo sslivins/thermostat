@@ -515,7 +515,7 @@ Minimum panel 4.25 cd/m² per mA, line only (rev 11 out §E at 1.28 W and the 10
 | DU8 relight at 40 cd/m² per shed (≤ 816 ms) | 107.4 mW × 0.816 s = **87.6 mJ** |
 | Low-line shed above V_RES, lit at the DU1 level | **0.107 W** for the shed duration, until STORE_OK falls |
 | MCU hang at any brightness until WDO 1.84 s | ≤ **2.64 J above V_RES** (LED_MAX); 0 below V_RES |
-| AC loss (backlight dark, U94 EN has RUN_ON_AC) | system hold-up from t_rst ≤ 33.8 ms to the closure ≤ 0.401 s after the return (store; S5) |
+| AC loss (backlight dark, U94 EN has RUN_ON_AC) | system hold-up from t_rst ≤ 33.8 ms to the buck enable ≤ 0.550 s after the return (rev 11b; hold-up cell via TPS61094, not the UI store) |
 | Store below V_RES | backlight **0** |
 
 Cutoff stack: rev 10's 37.8 F figures (0.952 J between 1.02 V and the STORE_OK falling minimum) are **for the legacy S5 only** and are handed to #9 with the cutoff / ESR tests (§7). Rev 11 does not credit them.
@@ -603,6 +603,25 @@ Most of the qty 1 delta is per-line setup for the new lines (LVC1G11, LVC14A, BS
 ## 7. What depends on the store S5 (#9)
 
 As rev 11a, with the hold-up interval now **t_rst ≤ 33.8 ms into a loss until the buck enable ≤ 0.550 s after the return** (rev 11a 0.401 s). Handed to #9. Nothing in §2.0 credits the store.
+
+**#9 round 10b handoff: store discharge peaks < 1.11 A (SC_A trip min). Accepted; no H-VA-FAULT budget assumes otherwise.**
+
+- **The precharge / limiter path carries no store current.** U150, R_PC, Q150a/b, Q158, Q162 and U151 sit between bridge (+) and the LMR38020 VIN. The store's only connections are:
+  - charge in from V_PRE, which is line-fed; BQ25173 reverse block and Q_FB prevent back-feed;
+  - discharge out through the UI boost into V_BR.
+
+  Q90 + Q90B block V_BR → VBUCK in both directions (contract Q-B3). No rev 11b part is on V_BR or the cell side. The rev 11b additions load V_SYS (logic, µA class, fed by the hold-up cell through the TPS61094) and the bulk-derived Z152 rail.
+- **H-VA-FAULT uses only store energy and power upper bounds, never a store peak current.**
+  - The largest is S2a LED_MAX: 1.43 W at the boost input (η 0.80 assumed). That is **≤ 0.627 A average** at the layer A UV floor of 2.28 V, 57 % of 1.11 A.
+  - Boost input ripple, boost start and bulk-cap inrush belong to #9 (X-SC).
+  - If #9 lowers the store-side ceiling to meet 1.11 A, every §3.6 term only gets smaller.
+- **Losing the store never raises line VA.**
+  - If SC_A latches layer A off, STORE_OK falls and U94 turns off, so the backlight goes dark (§2.8).
+  - U90 timing, the trip and the DP are unchanged.
+  - The charger stays billed at its maximum in the line budget.
+- **Rev 11b only changes when the store is used, not its peak.**
+  - A trip, SD or BPF with AC present hands the V_BR load to the already-enabled boost as V_BR decays to its set point. That is a load step at ≤ the LED_MAX input, not a capacitor inrush; rev 11a behaved the same way.
+  - The longest hold-off per trip falls to **≤ 0.84 s** (rev 11a ≤ 1.417 s), so the store energy per trip falls too.
 
 ## 8. Bench rows (to add at apply; none run)
 
