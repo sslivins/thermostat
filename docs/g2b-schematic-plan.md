@@ -1250,6 +1250,14 @@ V_DRV and V_DRV_PG on a scope.
     diagnosis here.
   - If the fixture's TS_RHSW record matches neither signature, the run is
     **void** (fixture fault), not a pass or a fail of the diagnosis.
+  - **Observation windows (approval note):** the case-3a signature is
+    taken from the **re-admission pre-close probe window** (after TS-1,
+    before any Q_M close), not from the D1 verdict. A loaded terminal that
+    already reads CONFIRMED_OFF at D1 is classified **TS-3**, not the TS-1
+    no-WDO pass, and is scored under that row. The fixture logs every
+    TS_RHSW transition through re-admission. For the 3a-O in-service
+    check, use W1 or Y1 as the stuck channel; if G is used, score it
+    separately under §5.7 / FM3.
 - **Case 4 (no valid evidence: AC removed at t0, case-3b fixture):** TS-4
   → escalate; D2 and D3 met on the fixture; after the reboot the board
   stays latched with D4 "pending"; D4 is scored when AC is restored.
