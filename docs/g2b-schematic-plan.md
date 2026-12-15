@@ -1,10 +1,14 @@
 # Gate 2b plan: KiCad schematic, BOM, assembly cost and placement (issue #10)
 
-Status: **plan_review, rev 2.** Plan only; no KiCad sources exist yet.
-Author: hw-electronics (claude-opus-5.5), rev 2 on 2026-12-14 at 16:10–17:00
-Pacific. Rev 1 was 8e9d027.
-Reviewer: hw-reviewer (gpt-6.2-sol). Rev 2 answers review 7718166794
-(F1–F9) and applies the lead rulings in 7718111759 (Q0–Q8).
+Status: **plan_review, rev 3.** Plan only; no KiCad sources exist yet.
+Author: hw-electronics (claude-opus-5.5). Rev 1 was 8e9d027; rev 2 was
+a917863; rev 3 was written on 2026-12-14 between 16:20 and 17:10 Pacific.
+Reviewer: hw-reviewer (gpt-6.2-sol).
+- Rev 2 answered review 7718166794 (F1–F9) and applied lead rulings
+  7718111759 (Q0–Q8).
+- **Rev 3** answers review **7718502659** (R3-1 … R3-8, numbered R3-n here
+  to keep them apart from rev 2's F-numbers). It also applies the lead's
+  rev-3 rulings (§0) and the #9 L-I ruling 7718278074.
 Branch: `hw/g2b-schematic` from `origin/hw/cr3-radar` @ dcbafca. It will
 be rebased onto `main` after the Gate 2a merge.
 
@@ -41,10 +45,13 @@ Tags:
 | Q4 stub C | R_S protection domain approved as stub C (lead) | §3.3 |
 | Q5 KiCad | 10.0.9 pinned by digest approved (lead) | §6 |
 | Q6 sourcing (interim) | JLC/LCSC sourcing allowed **for the comparison**; Stefan to confirm | §9 |
-| Q7 hand tools (interim) | Hand assembly assumes a hot plate, stencil and magnifier | §9.4 |
+| Q7 hand tools (interim) | Hand assembly assumes a hot plate, stencil and magnifier. Rev 3: hot plate only on boards with no JLC parts, i.e. case (c) | §9.2 |
 | Q8 collaborators (interim) | KiCad ≥ 10 | §6 |
 | Stefan, 2026-12-14 | C wire or adapter assumed (no power stealing); LIC store kept; fixed charge resistor (R_ISET 1.74 k, H-STORE-ISET [6b]); Eaton questions non-blocking with conservative footprints; firmware paused after round 11c | throughout |
 | Ops | builder.mi: 12 GB free (lead) | §6.4 |
+| **Rev 3, R3-1** | No safety- or charge-permitting output on the expander. FW_CHG_OK and any charge, boost or discharge enable is native GPIO, or gated by the hardware watchdog so that a hung MCU or I²C bus blocks charging regardless. Expander outputs are convenience and indication only. Inputs and readbacks may stay on the expander. Add a bus-recovery and expander-reset path on a native GPIO (lead) | §4.1, §4.2 |
+| **Rev 3, R3-2** | Prefer remapping away from GPIO54/55/57 if any free non-JTAG pin exists; a slow input may move to the expander to free one. Otherwise document the IO mux states through reset, ROM and download from the datasheet/TRM and fit external pulls that hold safe states (lead) | §4.1 |
+| **Rev 3, R3-3 … R3-8** | Adopt as stated (lead). Also: price at 5 / 10 / **100** sets; unknown BOARD_ID boots to a safe mode (HVAC outputs off, UI fault); (c′) is a defined split (JLC: A121, S31 and all fine-pitch parts; hand: passives, connectors, THT) with inspection per step; carry L-I (#9 7718278074) into phase 2 as DRC rules with a trigger fixture | §3, §6, §7, §9, §10, §11 |
 
 ---
 
@@ -113,9 +120,9 @@ plus the CR-3 additions (v0.9). Changes since rev 1 are in **bold**.
 | 6 | `terminal_sense` | R1–R36, C1–C6, U10/U11 OPA4388, D14–D17, R37–R46, V_OFS | stable | §11a CH4–CH9 |
 | 7 | `adc` | U9 ADS7953, U8 REF3125 (ADC, U78 low line, **U92 set-point tap via VREF_2V5**), CH0/CH1, CH10; CH11–CH14 are ports (§4.3) | stable | §11a |
 | 8 | `safety_logic` | U12, U13, U15–U20, U60–U81, U78, U79, U5 TPS3430, **AND3 for BL_EN_out with BL_PERMIT on its spare input** [R] | stable | §10, §11b, §11c; parts §17.8 |
-| 9 | `pf_backup` | U97–U99, U101 → **PFB_OK on GPIO57** (H-PFBIO), D20/D21, passives | stable | §11; parts §19.3, §20.9 |
+| 9 | `pf_backup` | U97–U99, U101 → **PFB_OK on GPIO54** (H-PFBIO; §4.1), D20/D21, passives | stable | §11; parts §19.3, §20.9 |
 | 10 | `status_chain` | the two stable 74HC165 (byte 0, byte 1), U27 MISO buffer; SER of the tail register comes from stub A U123 | stable; **bit 5 = UP_FLT̅** [R] | §12 |
-| 11 | `mcu` | S31-WROOM-1U-N16R16V, straps, CHIP_PU, TC2030, USB pads, I²C pulls; **U150 TCA6416A expander** (§4.2) [R] | stable + expander | §5; parts §14.7 |
+| 11 | `mcu` | S31-WROOM-1U-N16R16V, straps, CHIP_PU, TC2030, USB pads, I²C pulls; **U150 TCA6416A expander (convenience I/O only) + U152 1G08 reset gate**; **U151 2G08 WDO gate for DISCH and STORE_CHG_EN** (§4) [R] | stable + additions | §5; parts §14.7 |
 | 12 | `display` | J3, J4, 33 Ω arrays, RESETX = PANEL_RST ∧ WDO, U37 TPS61169 (VIN = V_BR, CTRL = BL_CTRL from stub A) | stable | §5 |
 | 13 | `sensor_tabs` | B2 SHT45; B18 OPT3001 + VEML7700 (DNP); B3 SW1 (+ DNP alt) | stable | §6 |
 | 14 | `radar` | U110 A121, Y110, R118; island U111–U117; R117 fed from **VBUCK_SNS** (sensed side of R90) | stable (CR-3) | §6 B17, §8, §11; parts §31 |
@@ -219,14 +226,19 @@ Conventions:
 #### 3.1.1 Power path (rev 10 order)
 
 ```
-U1 LMR38020 → L1 → VBUCK_PRE ─(FB sense here)─ R96 20 mΩ WSLP1206R0200DEA ─ VBUCK (REST loads)
-                                                     └ R90 throttle shunt ─ VBUCK_SNS ─┬ U90 TPS2553 → V_BR
-                                                                                       └ R117 → U112 (radar island)
+U1 LMR38020 → L1 → VBUCK_PRE ── R96 20 mΩ ── VBUCK ── R90 ── VBUCK_SNS ─┬─ U90 TPS2553 → V_BR
+                   (FB sense)   WSLP1206R0200DEA │  (throttle   (sensed     └─ R117 → U112 (radar island)
+                                                 │   shunt)      side)
+                                                 └─ REST loads
 ```
 
+The chain is strictly series: VBUCK_PRE → R96 → VBUCK → R90 → VBUCK_SNS.
+The REST loads take VBUCK, between the two shunts. The U90 branch and the
+radar island take VBUCK_SNS.
+
 Sources: va_fault_plan.py L28–35 ("R96 shunt outside the LMR38020 FB
-loop"); contract §11 radar row (the island on the sensed side of R90).
-The exact R90 tap point is [R].
+loop"); contract §11 radar row (the island sits on the sensed side of
+R90).
 
 #### 3.1.2 Ports
 
@@ -240,12 +252,14 @@ The exact R90 tap point is [R].
 | VREF_2V5 | input | 2.5 V ref | — | U8 output | U92 set-point tap only (U142 now serves T2) | va_rev10 L198–245 |
 | BRANCH_ON | input | 3V3 | high = branch allowed (¬SHED ∧ RUN_ON_AC) | low through reset (safety_logic default [verify parts §17.8]) | safety_logic; also U117 CLR̅ on `radar` | va-fault §2.2/§2.4 |
 | SUP_OK | input | 3V3 | high = supplies good | low during POR (U3) | U3; U124/U140 CLR_N | va_rev10 F1 |
-| BL_PWM | input | 3V3 | high = on | 10 k down (GPIO22) | GPIO22 | parts §14.7 |
-| BL_EN_OUT | input | 3V3 | high = backlight permitted | low while WDO is low or BL_EN is low (10 k down) | safety_logic AND3 | §5; va_fault_plan |
+| BL_PWM | input | 3V3 | high = on | 10 k down (GPIO22) | GPIO22; U130 | parts §14.7 |
+| **BL_EN** (raw) | input | 3V3 | high = firmware requests backlight; **U131 uses its edge** for the carried BL_HOLD logic | 10 k down (GPIO23): low at reset | GPIO23 (the same net also feeds the AND3 on `safety_logic`) | va_fault_plan; parts §14.7 |
+| BL_EN_OUT | input | 3V3 | high = backlight permitted (= BL_EN ∧ WDO ∧ BL_PERMIT, **a gated signal, not the same as BL_EN**) | low while WDO, BL_EN or BL_PERMIT is low | safety_logic AND3 output | §5; va_fault_plan |
 | BL_PERMIT | output (resistive node) | 3V3 | high = permit | 10 k up / 47 k down; Q99 pulls low on BL_HOLD (U131); high at reset unless BL_HOLD | AND3 spare input on `safety_logic` | va_fault_plan L28–35 [R: contract §5 still says BL_EN ∧ WDO] |
 | BL_CTRL | output | 3V3 | high = LED driver on | low while BL_EN_OUT is low (U130 = BL_PWM ∧ BL_EN_out) | U37 CTRL | va-fault §2.6 |
 | I_VBUCK | output (analog) | 0–2.5 V | proportional to branch current | 0 V with no current | ADC CH14 | §11a |
-| WIN | output | 3V3 → 1V8i FT pin via 1 × 100 k | high = post-enable window (≈ 200 ms nominal; frames start at WIN fall) | 100 k pull-up gated by BRANCH_ON′; low with the branch off | U111 FT input [pin verify, parts §31] | va_rev10 §W, MISC34 |
+| WIN | output | 3V3 → 1V8i FT pin via 1 × 100 k | high = post-enable window; frames start at WIN fall. **Rev 10 bounds (va_rev10 §W, run at dcbafca, unchanged from rev 9): 796 / 947 / 1006 ms** (min after ≥ 10 ms off / cold nominal / max). **Short-return behaviour:** after a branch-off of 0.5 / 1 / 2 / ≥ 3 ms, WIN min is 347 / 656 / 777 / ≥ 792 ms, falling toward 0 below 0.5 ms. Only the RUN_ON_AC return path can give a short off; that path clears the island through U117 and needs a fresh RADAR_EN. | 100 k pull-up gated by BRANCH_ON′; low with the branch off | U111 FT input [pin verify, parts §31] | va_rev10 §W, MISC34 |
+| RS_ST_GATE_RB, RS_ST_BLOCK_RB | input (pass-through to U123 spare bits) | 3V3 | from stub C (§3.3) | per isolator | U123 D-inputs (2 of its 3 spare bits) [R #8 owner] | §4.4 |
 | SR_CLK, STAT_LD | input | 3V3 | LD low = parallel load | STAT_LD 10 k up | SPI3 SCK, GPIO2 | §14.7 |
 | SR_QH_OUT | output | 3V3 | serial status, U123 → tail SER | U123 bits per §4.4 | SER of the stable tail 165 | va-fault §2.8 |
 | STORE_OK | input | 3V3 | high = store above V_RES (hysteresis) | low until the store charges | stub B (U96) | va_rev10 §S |
@@ -253,7 +267,9 @@ The exact R90 tap point is [R].
 **Dropped since rev 1 (F1):**
 - RETRY_DRV and OC_OK to the companion. Rev 10 keeps only the single
   WIN FT series resistor, and the frame-hold rule uses WIN only.
-- R102/C100/D23 (the rev-9 delay), which rev 10 removed.
+- The rev-9 delay network R102/C100 and its diode, which rev 10 removed.
+  Rev 9 called that diode "D23"; **only that stub-A timing use is
+  retired**. D23 as part of the stable crowbar bridge D22–D25 stays.
 
 **Internal to stub A, not ports:**
 - TRIP_N, DRV (U137 → U139 → clocks);
@@ -267,14 +283,15 @@ The exact R90 tap point is [R].
 | Issue | Proposal |
 |---|---|
 | D22 is the rev-10 WIN BAT54 (va_rev10 L235), and also D22 in the crowbar bridge D22–D25 (contract H-RS) | Rename the stub-A diode **D140**. Flag it to the #8 owner for the v0.9 apply. |
-| D23 (rev-9 delay) | Retired. It will not appear in any BOM. |
+| D23 used for the rev-9 delay diode | That use is retired with the delay. **Crowbar D23 (D22–D25) is unchanged.** |
 | U142 (T2 reference), U140 (sync FF), U118 → INA190A3, C96 → GCM31C5C1H104FA16L | Taken from rev 10 as listed |
 | BL_PERMIT "companion pin" (rev 8 text) | Not in any rev-10 row. **Open item for the #8 owner.** It is not drawn as a port until it is ruled on. |
 
 ### 3.2 Stub B, `energy_store` (#9 round 6 @ 89330b7; [6b] provisional)
 
-#### 3.2.1 Permit structure (store §4.6)
+#### 3.2.1 Permit structure (store §4.6; rev-3 gating per the lead's R3-1 ruling)
 
+**Round 6 structure** [S 89330b7]:
 - **Charge** requires all of:
   - V_BR up;
   - TPS61023 EN = firmware permit ∧ ¬DISCH;
@@ -283,15 +300,60 @@ The exact R90 tap point is [R].
   - Q_OV off (NTC_OK ∧ FW_CHG_OK).
 - **Discharge** requires IC DO on and U_P TPS22950 ON = DISCH.
 - **BT1 interlock:** CHG_INH = FW_CHG_INH ∨ DISCH (SN74LVC1G32).
-- **L-E [6b]:** after a double-empty start, BT1 charges to READY
-  (≤ 15.1 min) before the store. Firmware enforces this through
-  **UI_CHG_INH**, whose hardware default is "inhibit".
-- **L-F [6b]:** BST2 (TLV3012B + Q_K DMN2041L-7 + R_DO 2.2 k) is internal
+
+**Rev 3 proposal to the #9 owner** [R]: every firmware charge, boost and
+discharge permit is **native and watchdog-gated**.
+- **One native permit, STORE_CHG_EN** (GPIO56, 100 k pull-down, active
+  high), replaces UI_CHG_INH, FW_CHG_OK and a separate PREBOOST_EN.
+- **U151 SN74LVC2G08 gates both native permits with WDO** [U, verify the
+  SCES198 revision]. A hung MCU drops WDO, which removes both permits
+  within the TPS3430 timeout, so this inhibit is bounded:
+  - STORE_CHG_EN_G = STORE_CHG_EN ∧ WDO;
+  - DISCH_G = DISCH ∧ WDO.
+- **Through MCU reset, boot and ROM download** the GPIO pads are inputs
+  (§4.1), so the 100 k pull-downs hold both permits low whatever WDO
+  does. WDO therefore only has to cover the "hung MCU holding a high"
+  case.
+- **Derived signals:**
+  - BQ25173 /CE = NAND(VBR_OK (U95), STORE_CHG_EN_G). This is U100,
+    contract H-L5b re-expressed: /CE = ¬U95 ∨ ¬STORE_CHG_EN_G.
+  - TPS61023 EN = STORE_CHG_EN_G ∧ ¬DISCH_G.
+  - Q_OV's firmware leg = STORE_CHG_EN_G, as **push-pull active-high
+    with a pull-down**, combined with NTC_OK through a gate. A wired-AND
+    of open-drain outputs can't put "released" and "reset" on the same
+    level, so it is not used. NTC_OK stays independent hardware.
+  - U_P ON = DISCH_G.
+  - CHG_INH = FW_CHG_INH ∨ DISCH_G.
+- **Why one permit:** no native pin is left for a second one (§4.1).
+  - The hardware paths stay separate: /CE, pre-boost EN and Q_OV each
+    have their own gate. Only the firmware source is shared, and the WDO
+    gate covers a stuck source.
+  - **Fallback if #9 needs FW_CHG_OK separate:** FW_CHG_OK on the
+    expander is **not** allowed (R3-1). The fallback is to move one more
+    convenience output to the expander and free a native pin. Candidates
+    are given in §4.1.
+- **None of this is claimed safe.** The #9 electrical implementation of
+  these permits stays an **owned stub hold**: charge and reverse permits,
+  ADC ranges, BST2, READY handoff and re-entry (review 7718373889).
+
+**Round 6b behaviour** [6b, provisional, #9-owned, **not validated**]:
+- **L-E, BT1 first:** after a double-empty start, BT1 charges to READY
+  before the store. The store charge is held off until then by firmware
+  keeping STORE_CHG_EN low; the hardware default is "inhibit". **No
+  duration is claimed:** 6b's figure is unverified (7718373889), and the
+  READY handoff and re-entry belong to #9.
+- **L-F, BST2:** TLV3012B + Q_K DMN2041L-7 + R_DO 2.2 k. It is internal
   to the pack region and adds no external port.
-- **STORE_OK vs V_BR source permit.** STORE_OK (U96 at V_RES with
-  hysteresis) feeds **U94 EN = BL_EN_out ∧ RUN_ON_AC ∧ STORE_OK**
-  (va_rev10 §S). It is not a permit for the U90 V_BR source, which is
-  BRANCH_ON′ in stub A.
+- **L-I, bypass short:** PACK+ or cell+ onto the cell−/R3 island. Accepted
+  as fuse-only, with **enforced construction controls**. Phase 2 enforces
+  them as DRC rules with a trigger fixture (§10.6).
+  - **B-F2 total clearing** is carried.
+  - **Pre-fuse cell+ shorts get no fuse credit.**
+
+**STORE_OK vs the V_BR source permit.** STORE_OK (U96 at V_RES with
+hysteresis) feeds **U94 EN = BL_EN_out ∧ RUN_ON_AC ∧ STORE_OK** (va_rev10
+§S). It is not a permit for the U90 V_BR source; that is BRANCH_ON′ in
+stub A.
 
 #### 3.2.2 Ports
 
@@ -299,19 +361,18 @@ The exact R90 tap point is [R].
 |---|---|---|---|---|---|---|
 | V_BR | passive (power) | V_BR | — | charger input and U94 output (declared source 2) | stub A, U37 | store §4.1 |
 | V_SYS, GND, VREF_2V5 | passive / input | 3V3 / 2.5 V | — | — | — | store §4.3 |
+| WDO | input | 3V3 | high = watchdog OK | per TPS3430 (low on timeout) | U5 | contract §11c |
 | BL_EN_OUT | input | 3V3 | high = permit | low at reset | safety_logic | va_rev10 §S |
 | RUN_ON_AC | input | 3V3 | high = on AC | per safety_logic | safety_logic | §11 Q-B3 |
 | STORE_OK | output | 3V3 | high = store ≥ V_RES | low when empty or with the stub off | stub A | va_rev10 §S |
 | VBR_OK | output | 3V3 via 1 k | high = V_BR ≥ 3.22 V rising / 3.17 V falling | low with V_BR off | 165 byte 1 bit 6 | contract §11a |
-| DISCH | input | 3V3 | high = discharge the store (U_P on) | **100 k pull-down: off at reset and off** | **GPIO24** (§4.1) | store §4.1, §4.6 |
-| UI_CHG_INH | input | 3V3 | high = inhibit store charge (/CE high) | **pull-up = inhibit at reset** (also L-E) | **GPIO54** (§4.1) | contract §12a H-L5b (U100 /CE = ¬U95 ∨ UI_CHG_INH); L-E |
-| PRE_EN (TPS61023) | internal | 3V3 | EN = NOR(UI_CHG_INH, DISCH) (one SN74LVC1G02) | off at reset | — | **proposal** replacing a separate PREBOOST_EN GPIO [R, #9 owner] |
-| FW_CHG_OK | input, open-drain sink | CELL-referenced gate drive via Q_OV | released = permit; held low = blocked | **pull-down = blocked** (store 6b text: "open-drain GPIO, pull-down = blocked") | **U150 P0.4** (§4.2) | store §4.6, V16 |
+| DISCH | input | 3V3, native | high = discharge (U_P on) | **100 k down: off through reset, boot and download**; then ∧ WDO (U151) | **GPIO43** (§4.1) | store §4.1, §4.6 |
+| STORE_CHG_EN | input | 3V3, native | high = store charge permitted | **100 k down: inhibit through reset, boot and download**; then ∧ WDO (U151) | **GPIO56** (§4.1) | [R] replaces UI_CHG_INH, FW_CHG_OK and PREBOOST_EN |
 | FW_CHG_INH | input | 3V3 | high = inhibit BT1 charge | 10 k up at GPIO1 = inhibit | GPIO1 (parts §14.7 "CHG_INH") | store §4.6 |
-| CHG_INH | output | 3V3 | high = BT1 charge inhibited (= FW_CHG_INH ∨ DISCH) | high at reset | `power` (TPS61094 inhibit, U77/U81) | store §4.6, V18 |
-| CELL_P_S | output (analog) | offset divider to 0–2.5 V | cell+ (pre-fuse Kelvin, ≥ 100 k at the pad) | — | ADC CH13 | store §4.3, V14 |
-| CELL_N_S | output (analog) | offset divider | cell− (VSS) | — | ADC CH11 | store §10 V14 |
-| STORE_NTC | output (analog) | 0–2.5 V | FW-NTC | — | ADC CH12 | store §4.3 |
+| CHG_INH | output | 3V3 | high = BT1 charge inhibited (= FW_CHG_INH ∨ DISCH_G) | high at reset | `power` (TPS61094 inhibit, U77/U81) | store §4.6, V18 |
+| CELL_P_S | output (analog) | offset divider to 0–2.5 V | cell+ (pre-fuse Kelvin, ≥ 100 k at the pad) | — | ADC CH13 | store §4.3, V14; range hold #9 |
+| CELL_N_S | output (analog) | offset divider | cell− (VSS) | — | ADC CH11 | store §10 V14; range hold #9 |
+| STORE_NTC | output (analog) | 0–2.5 V | FW-NTC | — | ADC CH12 | store §4.3; range hold #9 |
 | UP_FLT_N | output, open-drain | 3V3 | **low = U_P fault** | 100 k pull-up: reads "no fault" when U_P is unpowered. This is not permissive, because DISCH defaults off. | 165 byte 1 **bit 5** | store §10 V15; Q3 |
 
 ### 3.3 Stub C, `rs_protect` (H-RS, H-RS-ST)
@@ -319,12 +380,21 @@ The exact R90 tap point is [R].
 H-RS-ST behaviour (contract §12a; parts §22.1 concept):
 - The MCU injects a test signal into the RMS² input through an
   isolating, **fail-to-fire** stage. A stuck injection can only fire the
-  crowbar, which is the safe direction.
+  crowbar.
 - The gate drive is read back through an isolated status line.
 - A **test-block element** in the gate path **conducts unless actively
   driven**. It is proven back in conduction after every test.
 - On a failure, the outputs stay open, the unit faults and HA gets
   RS_SELFTEST_FAIL. The test period is ≤ 24 h.
+
+**Rev 3 changes:**
+- **Readbacks move off the expander** to U123's spare 165 bits. That
+  register is clocked over SPI every status poll and needs no I²C.
+- **Restoring the test block never depends on a read.** Hardware
+  restores it whenever the drive stops.
+- **Freshness rule for test results:** a pass needs the readback to be
+  seen in **both** states within the test window (block opened, then
+  block conducting again). A stale or constant value fails the test.
 
 | Port | Dir | Domain | Polarity / default | Crosses isolation? | Other end |
 |---|---|---|---|---|---|
@@ -332,78 +402,193 @@ H-RS-ST behaviour (contract §12a; parts §22.1 concept):
 | NODE_N | input | CB | — | internal | node after F1 |
 | CB_P, CB_N | passive (power) | CB | CB_N = domain reference | internal | D22–D25 DC side |
 | SCR_G | output | CB | gate drive; normally fire, held off by Q_H | internal | Q95 gate |
-| RS_ST_INJECT | input | 3V3 → CB | high = inject; **10 k pull-down, idle at reset**; a stuck high can only fire | **crosses** (isolator) | **GPIO55** |
-| RS_ST_BLOCK | input | 3V3 → CB | **dynamic (pulse train) drive opens the block** [E, design proposal]; static or reset = conducts (not blocked) | **crosses** | **GPIO25** |
-| RS_ST_GATE_RB | output | CB → 3V3 | gate-drive readback; isolated; reset default per the isolator's fail state [U] | **crosses** | U150 P1.2 |
-| RS_ST_BLOCK_RB | output | CB → 3V3 | block-element state readback | **crosses** | U150 P1.3 |
+| RS_ST_INJECT | input | 3V3 → CB | high = inject; **10 k down, idle through reset, boot and download**; a stuck high can only fire | **crosses** (isolator) | **GPIO24** (non-JTAG) |
+| RS_ST_BLOCK | input | 3V3 → CB | **only a dynamic (pulse-train) drive opens the block** [E, proposal]; static, reset or a glitch = conducts | **crosses** | **GPIO55** (MTCK) |
+| RS_ST_GATE_RB | output | CB → 3V3 | gate-drive readback; isolated; fail state of the isolator [U] | **crosses** | U123 spare bit (via stub A) |
+| RS_ST_BLOCK_RB | output | CB → 3V3 | block-element state readback | **crosses** | U123 spare bit (via stub A) |
 
 The design of stub C is not drawn in this task. TCO1 and all of the
 protection design stay provisional until H-RS and H-RS-PULSE close.
 
 ---
 
-## 4. Pin, expander, ADC and status allocation (F3)
+## 4. Pin, expander, ADC and status allocation (R3-1, R3-2, R3-5)
 
-All of §4 is **[R]**: these are proposals to the v0.9 apply. Firmware is
-paused, so hw-firmware confirmation stays open.
+All of §4 is **[R]**: a proposal for the v0.9 apply. Firmware is paused,
+so hw-firmware confirmation stays open.
 
-### 4.1 Native GPIO reassignments
+**Sources:**
+- Espressif **ESP32-S31 chip datasheet pre-release v0.6** and
+  **S31-WROOM-1/-1U datasheet pre-release v0.5**. Both were fetched on
+  2026-12-14 at ≈ 16:25 PT from `documentation.espressif.com` and
+  text-extracted on builder.mi. Sections used:
+  - Table 2-1 pin settings "at reset / after reset";
+  - Table 2-2 IO MUX functions;
+  - §2.3.4–2.3.5 GPIO restrictions and priorities;
+  - §3 strapping and eFuses;
+  - Table 3-7 JTAG signal source.
+- TI TCA6416A **SCPS194F** §§8.3–8.6, as the reviewer cited it. I still
+  need to read it myself for the pin-level numbers [U].
 
-| GPIO | Was (parts §14.7) | Becomes | Why native |
-|---|---|---|---|
-| 57 | RECOVERY_BTN (in, 10 k up) | **PFB_OK** via U101 (H-PFBIO) | power-fail timing |
-| 24 | PANEL_RST (out, 10 k down) | **DISCH** (out, 100 k down in stub B) | discharge permit; fast and fail-off |
-| 54 | TOUCH_RST (out, 10 k down) | **UI_CHG_INH** (out, pull-up = inhibit) | charge-path permit, read with DISCH by the NOR |
-| 55 | TOUCH_INT (in, 10 k up) | **RS_ST_INJECT** (out, 10 k down) | timed self-test stimulus |
-| 25 | ST7701 CSX (out, 10 k up) | **RS_ST_BLOCK** (out, dynamic) | needs edges (charge pump) and timing |
+### 4.1 Native GPIO
 
-- PANEL_RST, TOUCH_RST, TOUCH_INT and CSX move to the expander (§4.2).
-- Native spare GPIO stays at **0**.
-- **Check before drawing:** confirm that GPIO24/25/54/55/57 have no
-  strap, JTAG, USB or LCD-peripheral role that conflicts on the
-  S31-WROOM-1U datasheet v0.5 [U]. The current map (parts §14.7) assigns
-  only plain digital functions to them.
-- **ROM recovery is unchanged:** GPIO61 BOOT strap (10 k up, pulled low
-  through the TC2030), UART0 on 58/59, USB on 33/34. The app-level
-  RECOVERY_BTN moves to the expander.
+**Rules (R3-1):**
+- Every charge, boost and discharge permit, every self-test drive and the
+  expander reset/bus recovery are **native**.
+- The expander only carries outputs whose stale value is harmless
+  (convenience and indication) and slow inputs.
 
-### 4.2 I²C expander U150
+**Freeing pins.** Six non-critical lines move to the expander:
+- PANEL_RST (24);
+- TOUCH_RST (54);
+- TOUCH_INT (55);
+- RECOVERY_BTN (57);
+- **DCX (43)**: init-only and don't-care while CSX is high;
+- **RADAR_EN (56)**: radar power is convenience, its load is inside the
+  normal VA budget, and U117/BRANCH_ON already clear the island
+  [R #8 CR-3 owner].
 
-- **Part:** TI **TCA6416APWR**: 16-bit, TSSOP-24, 1.65–5.5 V, with a
-  `RESET` pin and push-pull outputs. Datasheet SCPS194 [U, verify the
-  revision and LCSC/authorised stock before drawing]. It is in the Q1
-  class; TCA9535 is the alternate, but it has no reset pin.
-- **Address 0x20** (ADDR = GND). It doesn't clash with:
-  - FT5426 0x38;
-  - SHT45 0x44;
-  - OPT3001 (strapped away from 0x44, [verify] its ADDR pin);
-  - VEML7700 0x10;
-  - the companion 0x52, which sits behind U113.
-- **RESET = WDO ∧ POR.** On reset every pin becomes a high-Z input, so
-  the external pulls set the defaults below.
-- **I²C load:** about +10 pF [E]. t_r ≈ 0.847 × 4.7 k × 90 pF ≈ 358 ns
-  [C], well inside 100 kHz (≤ 1000 ns).
+That frees 24, 43, 54, 55, 56 and 57: **two non-JTAG pins (24, 43) and
+four JTAG pads.**
 
-| Pin | Signal | Dir | Pull → reset default | Note |
+**Remap preference (lead R3-2).** Six native signals are needed, but
+only two free non-JTAG pins exist. I checked the remaining native
+assignments (parts §14.7); none can move:
+- the safety outputs (42, 46–53);
+- AC_FAIL (0);
+- FW_CHG_INH (1, a charge permit);
+- SPI3, ADC_CS, STAT_LD;
+- RGB565 data, PCLK, HS and VS;
+- BL_PWM and BL_EN (DU8 ≤ 20 µs re-arm pulse);
+- I²C;
+- **CSX (25)**, which **stays native** so that no expander latch can
+  hold the panel selected across ADC/165 traffic (R3-1).
+
+So the JTAG pads are used, with the mux documentation the lead's ruling
+requires. Each one is matched to its JTAG direction:
+- the only pad that JTAG drives (MTDO) takes an **input**;
+- outputs go on the pads that are JTAG **inputs** (MTCK, MTDI, MTMS), so
+  the TAP can never drive them.
+
+| GPIO | Pad (module) | Chip IO MUX F0 / JTAG role | Was | **Becomes** | Pull (external) | Why this pad |
+|---|---|---|---|---|---|---|
+| 24 | 19 | SDIO_CLK; GPIO24 (P2, "free") | PANEL_RST | **RS_ST_INJECT** (out) | 10 k down | Quietest pin for the crowbar-adjacent stimulus: no JTAG or strap role |
+| 43 | — [verify module pad] | GPIO43; LCD_H_ENABLE alternate (unused) (P2) | DCX | **DISCH** (out) | 100 k down (in stub B) + WDO gate | non-JTAG |
+| 54 | 34 | **MTDO (O/T)** | TOUCH_RST | **PFB_OK** (in, via U101 + 22 k series) | 10 k down (H-PFBIO) | MTDO is the only pad the TAP drives. It is driven only if pad JTAG is selected, which the default eFuses don't do (below). Even then, 22 k limits contention to ≤ 150 µA [C]. |
+| 55 | 35 | MTCK (JTAG input) | TOUCH_INT | **RS_ST_BLOCK** (out, dynamic) | 10 k down | TAP never drives it; static or glitch = block conducts |
+| 56 | 38 | MTDI (JTAG input) | RADAR_EN | **STORE_CHG_EN** (out) | 100 k down + WDO gate | TAP never drives it |
+| 57 | 39 | MTMS (JTAG input) | RECOVERY_BTN | **EXP_RST_N** (out) | **10 k down = expander held in reset** | TAP never drives it |
+
+- Native spare GPIO: **0**.
+- **Fallback** if #9 needs a separate native FW_CHG_OK: move BL_PWM
+  dimming to the TPS61169's own PWM input path [verify SNVSA40B], or
+  merge FW_CHG_INH (GPIO1) into STORE_CHG_EN. Either needs an owner
+  ruling.
+
+**Mux and reset states [S chip DS v0.6]:**
+- **Pad settings.** Table 2-1 shows GPIO24/25/43 and the four JTAG pads
+  as **IE only: input enabled, with no internal pull-up or pull-down**,
+  at and after reset. (The text extraction loses the column split, so I
+  will confirm it on the rendered PDF [U].) The external pulls therefore
+  set the level while the pad is an input.
+- **eFuses.** JTAG source per Table 3-7: with the defaults
+  (EFUSE_DIS_PAD_JTAG = 0, EFUSE_DIS_USB_JTAG = 0,
+  EFUSE_JTAG_SEL_ENABLE = 0), JTAG is routed to the **USB Serial/JTAG
+  controller** and GPIO37 is ignored. Pads 54–57 are not connected to
+  the TAP.
+  - Assumption: **no JTAG eFuse is burned by default.**
+  - Proposal for the provisioning plan (Stefan and firmware decide; it is
+    irreversible): burn **EFUSE_DIS_PAD_JTAG = 1**. Pad JTAG then becomes
+    permanently impossible, while USB JTAG stays.
+- **GPIO37** stays NC. With the default eFuses it is ignored (§3.4),
+  which matches contract "reserved, NC".
+- **ROM and download (UART0/USB, GPIO60/61 straps).** The datasheet
+  assigns no function to pads 24/43/54–57 in either boot mode. I have
+  found no documented ROM drive on them, and the TRM still has to be
+  checked [U].
+  - The design does not depend on that check: each output's safe level
+    is its **external pull**, and each output is either gated (WDO) or
+    safe when static.
+  - The ROM recovery path is unchanged: GPIO61 BOOT strap through the
+    TC2030, UART0 on 58/59, USB on 33/34.
+- **MCU-only resets** (software, panic, RTC WDT). Whether every reset
+  source returns IO MUX/GPIO to the Table 2-1 state is a TRM item [U].
+  - If a reset leaves a pad driven, the hardware watchdog (WDO) still
+    gates DISCH and STORE_CHG_EN.
+  - EXP_RST_N's worst case is that the expander is not reset, which is
+    harmless (convenience outputs only).
+- **Power domains.**
+  - **GPIO24/25 are on VDDPST_SD**: 3.3 V from VDDPST_2 by default, but
+    firmware can switch them to 1.8 V. **Firmware rule: never switch
+    VDDPST_SD to 1.8 V** (DS §2.5.2) [R firmware].
+  - GPIO43 is VDDPST_3 and 54–57 are VDDPST_4, both 3.3 V.
+- **Firmware rules** [R, paused]:
+  - Drive DISCH, STORE_CHG_EN and RS_ST_* only after reading the reset
+    reason.
+  - Never enable pad JTAG.
+  - Keep JTAG debugging on USB.
+
+### 4.2 Expander U150 (convenience and slow inputs only)
+
+**Part and bus:**
+- TI **TCA6416APWR**, TSSOP-24, at address 0x20 (ADDR = GND). There is
+  no clash on the bus (list in rev 2).
+- I²C rise time ≈ 358 ns [C], which is fine at 100 kHz.
+
+**Power and reset truth table:**
+
+| Condition | VCCI / VCCP | RESET_N = EXP_RST_N ∧ WDO (U152 SN74LVC1G08) | Expander state | Outputs |
 |---|---|---|---|---|
-| P0.0 | PANEL_RST | out | 10 k down → panel held in reset | RESETX = PANEL_RST ∧ WDO unchanged |
-| P0.1 | TOUCH_RST | out | 10 k down → touch held in reset | |
-| P0.2 | CSX | out | 10 k up → deselected | Toggled per init transaction (≈ 150 ms once at boot). **Firmware rule:** SPI3 is shared with the ADC/165 chain, so CSX must not be held low across other SPI3 traffic. |
-| P0.3 | spare | in | 10 k down | |
-| P0.4 | FW_CHG_OK | out (open-drain emulated by direction) | pull-down = blocked | Not timing-critical: Q_OV also needs NTC_OK in hardware |
-| P0.5–P0.7 | BOARD_ID[2:0] | in | strap resistors | replaces the CH12 divider |
-| P1.0 | TOUCH_INT | in | 10 k up | touch polled over I²C, or INT read via the expander |
-| P1.1 | RECOVERY_BTN | in | 10 k up | app-level only |
-| P1.2 | RS_ST_GATE_RB | in | per isolator | **A stuck bus fails the self-test**, so the outputs stay open (fail-safe) |
-| P1.3 | RS_ST_BLOCK_RB | in | per isolator | same |
-| P1.4–P1.7 | spare | in | 10 k down | 4 spare |
+| Power-up | both on V_SYS (one rail, so no partial power) | low (EXP_RST_N 10 k down; GPIO57 is an input) | internal POR, then held in reset | **all pins inputs**, so the external pulls set every level |
+| MCU in reset, boot or ROM download | on | low (GPIO57 is an input, pulled down) | held in reset | pulls |
+| MCU running, firmware releases | on | high, once firmware drives GPIO57 high | registers at defaults: **output latch 0xFF, all pins configured as inputs** (SCPS194F) | pulls until configured |
+| Hung MCU | on | low once WDO trips | reset | pulls |
+| Bus stuck, MCU alive | on | firmware pulses EXP_RST_N low (≥ the t_W(RST) minimum [verify SCPS194F]) | reset | pulls |
+| V_SYS lost | off | — | unpowered | pulls to GND; nothing is powered downstream |
 
-**Expander failure modes:**
-- A dead or hung expander leaves every output at its pull default.
-  Those are panel in reset, touch in reset, CSX deselected and charge
-  blocked, so the display, touch and store charging are lost and nothing
-  becomes permissive.
-- Self-test readbacks fail, so the unit faults.
+**Configuration order (firmware rule):**
+1. Write the **output latch** with the safe value: PANEL_RST = 0,
+   TOUCH_RST = 0, DCX = 0, RADAR_EN = 0.
+2. Only then write the **configuration** (direction) register.
+
+The latch resets to 0xFF, so setting the direction first would briefly
+drive every output high. Even that glitch is harmless here, because the
+outputs are convenience only.
+
+**Bus recovery** (native, GPIO20/21):
+1. On a NACK, a timeout or SDA held low, re-mux SCL to a GPIO and clock
+   it 9 times, then send a STOP.
+2. If SDA is still low, pulse **EXP_RST_N**. The expander releases SDA,
+   and its pins revert to their pulls. That puts the **panel and touch
+   controller into reset** (PANEL_RST and TOUCH_RST pulls), so the
+   FT5426 releases the bus too.
+3. The SHT45, OPT3001 and VEML7700 get their own soft reset or power
+   cycle per their datasheets [verify].
+4. If the bus can't be recovered, the device continues with no display
+   or touch. The status shows a fault and HVAC behaviour is unaffected,
+   because nothing on the expander gates HVAC.
+
+**Stale or failed reads:**
+- An expander input counts only after an ACKed read, with **two
+  consecutive reads agreeing**.
+- If a read fails: RECOVERY_BTN is treated as not pressed, TOUCH_INT
+  falls back to polling the touch controller directly, and BOARD_ID
+  follows §4.5.
+- **No HVAC enable, permit or self-test result depends on an expander
+  read.**
+
+**Pin map:**
+
+| Pin | Signal | Dir | Pull → default | Stale-latch consequence |
+|---|---|---|---|---|
+| P0.0 | PANEL_RST | out | 10 k down → panel in reset | panel dark (RESETX = PANEL_RST ∧ WDO unchanged) |
+| P0.1 | TOUCH_RST | out | 10 k down → touch in reset | touch lost |
+| P0.2 | DCX | out | 10 k down | none while CSX (native) is high |
+| P0.3 | RADAR_EN | out | 10 k down → island off | radar stays on or off. Its load is within the normal budget [verify cr3-radar VA terms]; U117 CLR̅ = BRANCH_ON still clears it |
+| P0.4–P0.7 | BOARD_ID[2:0] + parity | in | strap resistors | §4.5 |
+| P1.0 | TOUCH_INT | in | 10 k up | polled instead |
+| P1.1 | RECOVERY_BTN | in | 10 k up | app-level only |
+| P1.2–P1.7 | spare | in | 10 k down | 6 spare |
 
 ### 4.3 ADS7953 channels
 
@@ -411,39 +596,48 @@ paused, so hw-firmware confirmation stays open.
 |---|---|---|
 | 0–10 | stable functions (§11a) | none |
 | 11 | CELL−_S | was the v2 reserve (Q2) |
-| 12 | STORE_NTC (FW-NTC) | BOARD_ID moves to the expander |
-| 13 | CELL+_S | was V_STORE [U per store §4.3] |
+| 12 | STORE_NTC (FW-NTC) | BOARD_ID moved to the expander |
+| 13 | CELL+_S | was V_STORE |
 | 14 | I_VBUCK | none |
-| **15** | **spare (genuine)** | — |
+| **15** | **spare (genuine)** | depends on the BOARD_ID move (§4.5); never used for BOARD_ID |
 
-A second spare is blocked by:
-- CH0–10, which hold fixed stable functions;
-- CH11 and CH13, the store Kelvin pair (round 6 V14);
-- CH12, the FW-NTC;
-- CH14, I_VBUCK (H-VA-FAULT).
-
-A second spare would need STORE_NTC to move onto the store IC's own NTC
-reporting, or BOARD_ID's expander move to come with an NTC elsewhere. Both
-are #9 decisions. The ruled spare minimum of ≥ 1 is met.
+- **Second spare:** blocked by CH0–10 (stable), CH11/13 (the Kelvin
+  pair), CH12 (FW-NTC) and CH14 (I_VBUCK).
+- **ADC acquisition and range** for CH11–13 stay a **#9-owned hold**
+  (#6-5).
 
 ### 4.4 Status bits
 
 | Register | Bit | Signal | Polarity | Source |
 |---|---|---|---|---|
-| byte 1 | 0 | WDT_RST | per contract | §12 |
-| byte 1 | 1 | ACF_SEEN | | §12 |
-| byte 1 | 2 | BODY_OK | | §12 |
-| byte 1 | 3 | LL_SHED | | §12 |
-| byte 1 | 4 | MODE | | §12 |
+| byte 1 | 0–4 | WDT_RST, ACF_SEEN, BODY_OK, LL_SHED, MODE | per contract | §12 |
 | byte 1 | **5** | **UP_FLT̅** (stub B) | low = fault | Q3 [R]; contract text says RECOVERY_BTN |
 | byte 1 | 6 | VBR_OK | high = V_BR good | §11a |
-| byte 1 | 7 | RADAR_WAKE | high = wake | §11a, CR-3 |
-| byte 0 | 0–7 | unchanged | | transcribed from §12 and parts at drawing time; any mismatch is reported [U] |
-| U123 (stub A) | 5 bits + 3 spare | OC_OK, WIN, BL_HOLD, STORE_OK, TRIP̅ | per rev 10 | va-fault §2.8 [R] |
+| byte 1 | 7 | RADAR_WAKE | high = wake | §11a |
+| byte 0 | 0–7 | unchanged | | transcribed when drawing [U] |
+| U123 (stub A) | 5 | OC_OK, WIN, BL_HOLD, STORE_OK, TRIP̅ | per rev 10 | va-fault §2.8 |
+| U123 | **2 of 3 spares** | **RS_ST_GATE_RB, RS_ST_BLOCK_RB** | per stub C | [R #8 owner]; 1 spare left |
 
-Chain order: U123 QH → SER of the tail stable register. Which of the two
-is the tail is checked against the contract figure when drawing.
+Chain: U123 QH → SER of the tail stable register. Which one is the tail
+is checked when drawing [U].
 
+### 4.5 BOARD_ID validity (lead ruling, R3-5)
+
+- **Encoding:** 3 bits plus 1 odd-parity bit on U150 P0.4–P0.7, set by
+  0402 straps to V_SYS or GND (one per pin, no pull to the other rail).
+- **A read is valid only if all of these hold:**
+  - the expander is ACKed and out of reset;
+  - **two consecutive reads agree**;
+  - the parity is correct;
+  - the value is in firmware's compatibility table.
+- **Anything else is unknown.** Firmware boots to **safe mode**:
+  - HVAC outputs off: REQ lines held at their pull-downs, ARM never set;
+  - UI shows a "board ID" fault;
+  - no silent default;
+  - CH15 is not used as a fallback.
+- **Detected:** a single open or wrong strap (parity fails).
+- **Not detected:** a two-strap error that keeps parity. Recorded as a
+  residual [E].
 ---
 
 ## 5. Library strategy and integrity (F5)
@@ -524,7 +718,8 @@ is the tail is checked against the contract figure when drawing.
 - **Triggers:** push to `hw/**`, plus PRs touching any of:
   - `hardware/kicad/**`, `hardware/bom/**`, `hardware/power/**`;
   - `docs/interface-contract.md`, `docs/parts-selection.md`,
-    `docs/studies/**`;
+    `docs/studies/**`, `docs/cr3-*.md` (the #8 plan),
+    `docs/g2b-*.md`;
   - the workflow itself.
 - **Job:**
   - `container: kicad/kicad@sha256:95b9…`, `--user root`, `HOME=/tmp`;
@@ -563,43 +758,98 @@ is the tail is checked against the contract figure when drawing.
   - `kicad-cli version`;
   - SHA-256 of every input (sources, libraries, yaml) and every output.
 
-### 6.3 Boundary check and negative fixtures
+### 6.3 Boundary check and fixtures (R3-6)
 
-- **`ports.yaml`** is the reviewed source of truth, generated from the §3
-  tables. Each port lists:
-  - name and stub;
-  - direction and electrical type;
-  - expected endpoint pins as refdes.pin, for example `U37.CTRL` or
-    `U9.CH14`;
-  - expected driver count;
-  - for power nets, the declared sources;
-  - for the status chain, the chain order.
-- **`boundary_check.py`** parses the exported netlist and checks:
-  - **exact endpoint pins** on every boundary net;
-  - **driver count**: one `output` per logic net, and the declared
-    sources on power nets;
-  - **chain direction**: U123 QH → tail SER → … → U27 → MISO;
-  - **rail drivers** on shared nets;
-  - that no stub placeholder pin is `power_out`.
-- **Negative fixtures** in `tools/tests/`. Each is a small project or a
-  netlist mutation, run in CI from a clean checkout, and each must make
-  its gate **fail**:
-  1. a renamed hierarchical port;
-  2. a miswired endpoint (CTRL moved to another pin);
-  3. two drivers on BL_CTRL;
-  4. a reversed shift-register chain;
-  5. a new ERC warning with no waiver;
-  6. a stale waiver;
-  7. a native exclusion in `.kicad_pro`;
-  8. a missing or corrupt ERC report;
-  9. a duplicate refdes in the BOMs;
-  10. a footprint pad/pin mismatch;
-  11. an unresolved 3D path;
-  12. (phase 2) a track or via present;
-  13. (phase 2) a part placed in a forbidden zone.
+Everything here is a **specification**. Execution evidence (a passing
+baseline plus each negative failing for its coded reason) is due at
+implementation review.
 
-  The CI job fails if any fixture **passes**.
+**One manifest: `hardware/kicad/ports.yaml`.**
+- Hand-written and reviewed, transcribed from the §3/§4 tables.
+- **Never generated from the schematic or netlist**, so a wiring error
+  can't hide in both.
+- For each boundary net it gives:
+  - `name`, `stub`, `net_class` (`push_pull`, `open_drain`,
+    `resistive`, `power`, `analog`);
+  - **observed stable endpoints**, as real refdes, **numeric pin** and
+    datasheet function name, for example `U37:4 (CTRL)`,
+    `U9:23 (CH14)` or `U40E:34 (GPIO54/MTDO)` [pin numbers transcribed at
+    drawing time]. These are checked against
+    the netlist;
+  - **declared stub internals**, listed separately and marked
+    `declared`. These are the stub's placeholder pins, which prove
+    nothing about the hidden circuit;
+  - `drivers`: the expected driver endpoints;
+  - `pulls`: resistor refdes and the rail it goes to;
+  - for power nets, `sources`, every one declared. **V_BR lists both
+    sources (U90 via BRANCH_ON′ and U94), each tagged `declared` until
+    stub A/B are drawn.**
+  - for the 165 chain, the order, ending at U123 QH → tail SER → … →
+    U27 → MISO.
 
+**`boundary_check.py`** reads the KiCad netlist (`kicad-cli sch export
+netlist --format kicadsexpr`) and applies driver rules per net class:
+
+| Class | Rule |
+|---|---|
+| `push_pull` | exactly **1** endpoint of pin type `output`; pulls only as declared |
+| `open_drain` | ≥ 1 `open_collector` endpoint **and** exactly the declared pull resistor(s); no `output` |
+| `resistive` | a declared divider or bias node: the resistor endpoints match `ports.yaml`, and there is no `output` unless declared |
+| `power` | the drivers equal the declared `sources` set exactly; a stub `power_out` is allowed only where the manifest declares it |
+| `analog` | the endpoints match; no `output` |
+
+It also checks:
+- each endpoint set equals the manifest set **exactly**: a missing or an
+  extra endpoint both fail;
+- the set of flags and no-connects on boundary nets equals the manifest;
+- the chain order;
+- that every net in `ports.yaml` exists and that no unlisted net crosses a
+  stub sheet pin.
+
+**Intended airwires (phase 2).** `airwires.py` derives the expected
+unrouted pad-pair set **from the schematic netlist**: for each net, the
+pads that should connect. The DRC "unconnected" set must equal that set
+exactly, so the check never uses DRC output to define itself. With
+nothing routed, the two sets match only if the board copies the
+schematic.
+
+**Fixtures** in `hardware/kicad/tools/tests/`. Each has a **reason
+code** that the gate must emit; a negative that fails for any other
+reason counts as a fixture failure.
+
+| # | Fixture | Expected |
+|---|---|---|
+| P0 | **baseline**: a small two-sheet project with one of each net class, both V_BR sources, chain and flags | **pass** (all gates) |
+| N1 | renamed hierarchical port | `PORT_MISSING` |
+| N2 | endpoint moved to a different pin number | `ENDPOINT_MISMATCH` |
+| N3 | extra endpoint added | `ENDPOINT_EXTRA` |
+| N4 | two outputs on a push-pull net | `DRIVER_COUNT` |
+| N5 | open-drain net with its pull removed | `OD_PULL_MISSING` |
+| N6 | open-drain net with an `output` driver | `OD_PUSH_PULL` |
+| N7 | V_BR with one source declaration removed | `POWER_SOURCE_SET` |
+| N8 | V_BR with an undeclared extra source | `POWER_SOURCE_SET` |
+| N9 | missing or extra PWR_FLAG / no-connect | `FLAG_SET` |
+| N10 | reversed 165 chain | `CHAIN_ORDER` |
+| N11 | new ERC warning with no waiver | `ERC_UNWAIVED` |
+| N12 | stale waiver | `WAIVER_STALE` |
+| N13 | native ERC/DRC exclusion or severity override in `.kicad_pro` / `.kicad_dru` | `NATIVE_EXCLUSION` |
+| N14 | kicad-cli exits non-zero | `CLI_FAIL` |
+| N15 | ERC/DRC report missing, truncated or not valid JSON | `REPORT_CORRUPT` |
+| N16 | duplicate refdes across the BOMs | `BOM_DUP` |
+| N17 | footprint pad/pin mismatch | `PADMAP` |
+| N18 | unresolved 3D path | `MODEL_PATH` |
+| N19 | (phase 2) schematic-parity error | `DRC_PARITY` |
+| N20 | (phase 2) an unconnected item not in the intended set, or an intended pair missing | `AIRWIRE_SET` |
+| N21 | (phase 2) a track, via or arc present | `UNROUTED` |
+| N22 | (phase 2) a part in a forbidden zone or over its height limit | `ZONE` |
+| N23–N25 | (phase 2) L-I rules (§10.6) | `LI_CLEARANCE`, `LI_UNDER_ISLAND`, plus a 0.6 mm **pass** case |
+| N26 | (phase 2) B17 back part > 0.6 mm or A121 wrong face/rotation | `B17` |
+
+- Every fixture runs in CI from a clean checkout.
+- CI fails if P0 fails, if any negative passes, or if a negative emits
+  the wrong code.
+- **Triggers (§6.2) gain** `docs/cr3-*.md`, `docs/g2b-*.md` and
+  `hardware/kicad/ports.yaml`.
 ### 6.4 builder.mi operations (F9)
 
 - **Disk:** 96 GB total, 80 GB used, **12 GB free (88 %)**. Checked by me
@@ -629,33 +879,39 @@ is the tail is checked against the contract figure when drawing.
     side + variant + state.
   - `bom-g2b-stub.csv`: provisional stub parts, also one row per refdes.
   - `bom-g2b.md`: a summary.
-- **`state`** must be one of:
-  - `fitted`;
-  - `dnp`;
-  - `provisional` (stub);
-  - `unknown` (no MPN, for example TCO1, R90, C91, L1 [U]);
-  - `mechanical`;
-  - `manual` (hand-fitted).
+- **Three separate fields** replace rev 2's single `state` (R3-5), so a
+  population decision can't hide an unresolved part:
 
-  "n/a" in any field needs a `na_reason`. **Any `unknown` row blocks
-  fabrication-candidate status**, and the report says so.
+| Field | Values | Meaning |
+|---|---|---|
+| `population` | `fitted` / `dnp` / `mechanical` | is the part on the built board |
+| `assembly` | `jlc_smt` / `jlc_tht` / `hand` / `consigned` / `none`, **per case** (a, b1, c′, c) | who fits it in each case (§9) |
+| `evidence` | `verified` (MPN, maker, datasheet rev and ratings checked) / `provisional` (stub or [6b] part, owner-tagged) / `unknown` (no MPN yet, e.g. TCO1, R90, C91, L1 [U]) | how far the part is established |
+
+  "n/a" in any field needs an `na_reason`.
+- **Fabrication-candidate prohibition.** `bom_build.py` sets
+  `fab_candidate: false`, and the report header says **"NOT a
+  fabrication candidate"**, while **any** row has
+  `evidence ∈ {provisional, unknown}` or any stub remains. This applies
+  to the stub BOM too. No flag or waiver overrides it; only the contract
+  freeze and real MPNs clear it.
 - **Columns:**
 
 | Column | Content |
 |---|---|
-| refdes, board, sheet, state, variant | one refdes per row |
-| manufacturer, mpn, package, footprint | |
+| refdes, board, sheet, variant | one refdes per row |
+| population, assembly_a, assembly_b1, assembly_c1, assembly_c, evidence | as above |
+| manufacturer, mpn, package, footprint, pitch_mm, lead_type | pitch and lead type drive the §9 split |
 | side, mount, joints | top/bottom; SMT/THT/THR/manual/mech; solder joints per part |
 | value, ratings, design_stress, derating | rating vs applied stress, cited |
-| height_mm, heat | maximum height; heat-source tag (§10.4) |
+| height_mm, heat | maximum height; heat-source tag (§10.3) |
 | alternates | approved alternates only (§7.1) |
 | datasheet, ds_rev_access | |
 | lcsc, lcsc_maker_ok | the LCSC maker must equal the named maker |
 | jlc_library, jlc_stock, jlc_fetched | §8 |
 | auth_stock, auth_src | authorised-distributor stock |
-| price tiers | requested tiers at 5 and 10 sets, plus **actual order quantity** (MOQ, reel or cut-tape increment, price break) and the extended cost at that quantity, plus leftovers |
+| price_5, price_10, price_100 | unit price at the **5, 10 and 100 set** tiers; each tier also records the **actual order quantity** (MOQ, reel or cut-tape increment, price break), its extended cost and the leftovers. **Where no price exists at a tier the cell says `unavailable` with the source**; nothing is extrapolated. |
 | hand_class, purchase_path, notes | |
-
 ### 7.1 Alternates
 
 An alternate is "approved" only after a recorded check against the
@@ -692,9 +948,12 @@ merged class:
 | **assembly method** | SMT, manual joint (THT), hand-only (Stefan), consigned |
 
 - **A121 eligibility.** A121-001-T&R is fcCSP 5.5 × 5.2 × 0.821 typ /
-  0.899 max (DS v1.8 Table 15) [S]. Its **ball pitch is not yet
-  verified**. If it is below 0.5 mm, the A121 is not Economic-eligible.
-  Until then it is **conditional** in every Economic case.
+  0.899 max (DS v1.8 Table 15) [S]. CR-3 cites a **0.5 mm** pitch, which
+  is exactly at Economic's BGA limit. Eligibility stays **conditional** in
+  every Economic case until two things are archived:
+  - Acconeer's recommended land pattern (hardware guideline);
+  - JLC's acceptance of that land pattern at DFM review. That happens at
+    order time and is **not** done in this task.
 
 ### 8.3 Published JLC fee sources (archived)
 
@@ -754,34 +1013,45 @@ or order.
 
 ---
 
-## 9. Assembly cost comparison (F6)
+## 9. Assembly cost comparison (F6, R3-7)
 
 ### 9.1 Model
 
 `hardware/bom/tools/assembly_cost.py` is stdlib-only.
 
 **Inputs:**
-- the reference BOM;
-- the fee JSON;
-- the per-dimension classification.
+- the reference BOM (§7), including its per-case `assembly_*` columns;
+- the fee JSON (§8.3);
+- the per-dimension classification (§8.2).
 
-**For each case, at 5 and 10 sets, it lists:**
-- the **fitted refdes list** for JLC and for Stefan;
+**Tiers: 5, 10 and 100 sets.** At 100 sets:
+- Economic is out of range (2–50 pcs, §8.3), so any Economic case is
+  shown as **"not offered at 100"** rather than priced;
+- 100 main boards need panelising (FAQ §10: > 30 pcs).
+
+**For each case and tier, it lists:**
+- the **exact JLC refdes list** and the **exact hand refdes list**. The
+  two are generated from the BOM, must be disjoint, and must together
+  cover every fitted refdes. CI fails on a gap or overlap.
 - the **SMT joint count** and the **manual joint count**;
-- the **X-ray count** (BGA, CSP and QFN classes) × $;
+- the **X-ray count** (A121 and the QFN/DFN/CSP classes) × $1.64;
 - each fee line, with conditional fees shown and explained:
   - handling shortfall;
   - SMT floor;
   - fixture;
   - per-part feeder fees by library class;
-- panelisation or rails needed (Standard), and their PCB cost effect;
+- the **PCB cost for that case's actual board form**: single boards,
+  boards with **edge rails and fiducials**, or a panel. Standard needs
+  rails, so its PCB cost is priced with them. PCB prices come from the
+  public price page, or are marked [E] for Stefan to read; they are not
+  shared across cases.
 - parts cost at the **actual order quantities** (MOQ and reel), with
   leftovers listed;
-- PCB fabrication, common to all cases. It comes from the public price
-  page, or is marked [E] for Stefan to read.
+- consignment logistics (S31): **excluded and flagged** [U], because no
+  fee is published (§8.3).
 
 **Stefan's side:**
-- the hand stencil (if bought);
+- hand stencil, if the case needs one (only (c));
 - consumables [E];
 - labour **hours** by part class [E]. Hours are not converted to dollars
   unless Stefan gives a rate.
@@ -790,36 +1060,67 @@ or order.
 - `docs/g2b-assembly-cost.md`, a CSV, and the inputs' SHA-256 values;
 - the fee snapshot dates printed in the report header.
 
+**Split rule (for (c′), the lead's ruling).** The BOM generator applies
+this in order:
+1. **JLC:** the S31 module, the A121, and every part that is
+   **leadless** (QFN, DFN, SON, LGA, CSP, BGA, module castellations) or
+   has a **lead pitch ≤ 0.65 mm** [E threshold, stated in the report].
+   - Indicatively, from bom-v0 @ dcbafca: U110 (A121 fcCSP), U40E (S31
+     module), U2 (WSON-12), U3 (WSON-6), U5 (VSON-10), Q2–Q9 (VSON-CLIP),
+     U34 (SHT45 DFN-4), U35 (OPT3001 USON-6), U9 (TSSOP-38), U10–U12,
+     U28–U29 (TSSOP), U13/U15–U20/U117/U98 (VSSOP-8), U113, U150
+     (TSSOP-24), the SC-70 parts (U37, U78, U91, U95–U97) and the stub-B
+     WSON parts.
+   - The exact list comes from the BOM's `pitch_mm`/`lead_type`, not
+     from this text.
+2. **Hand (Stefan):** the complement:
+   - all passives;
+   - SOT-23/SOT-223/SOIC parts at ≥ 0.95 mm pitch;
+   - connectors;
+   - THT parts;
+   - the hand-only items (LIC and BT1 staking, U.FL coax and flex
+     antenna, plate J1).
+3. A part that is fine-pitch **and** not stocked at JLC is **consigned**
+   to JLC, or else the case is marked **incomplete**. It is never
+   silently moved to hand.
+
 ### 9.2 Cases
 
-| Case | JLC does | Stefan does | Service |
-|---|---|---|---|
-| **(a)** | every part it can place, both sides, plus manual THT joints for stocked THT parts | hand-only items: LIC staking, BT1 staking, U.FL coax and flex antenna, plate J1; Mill-Max if not stocked | Standard, double |
-| **(b1)** | one side only: the side with the fine-pitch and leadless parts (fixed at placement) | the other side, all leaded and THT parts | Economic, single (A121 conditional per §8.2) |
-| **(b2)** | **only** the fine-pitch, leadless and CSP parts, on both sides | every leaded part and all passives (0402 by hand) | Standard, double |
-| **(c)** | bare boards and stencil | everything, from authorised-distributor parts | — |
+| Case | JLC does | Stefan does | Service | Complete? |
+|---|---|---|---|---|
+| **(a)** | every SMT part on both sides, plus manual joints for the stocked THT parts | the hand-only items only | **Standard, double** (rails and fiducials) | yes |
+| **(b1)** | the **front** side only: A121 + front parts | the back side, including the **S31 by hot air** and the back-side QFNs | Economic, single (A121 conditional, §8.2); not offered at 100 | yes, but **flagged**: the S31 ground-pad and back-QFN joints can't be inspected by Stefan |
+| **(c′)** | the **split-rule JLC set** (A121 front, S31 and the other fine-pitch parts on both sides) | the split-rule hand set | **Standard, double**: the A121 is front and the S31 is back, so a single-sided service can't cover the set | yes, if every fine-pitch part is stocked or consigned |
+| **(c)** | bare boards and stencil only | everything | — | **no**: the A121 can't be hand-fitted and verified. Reported as an **incomplete subtotal**, never ranked against complete builds. |
 
-- **(c) is not ranked as equivalent** to the others wherever a part can't
-  be hand-assembled and verified. The A121 fcCSP needs X-ray to verify,
-  and that isn't available to Stefan. The report shows (c) with that
-  caveat, and as **(c′)**, a hybrid where JLC places only the A121 and
-  the hard leadless parts.
-- **Hand-feasibility classes** (with Q7's hot plate + stencil +
-  magnifier):
+**(c′) order of work and inspection:**
+1. **JLC places the split set.** The order includes AOI and **X-ray for
+   the A121 and the QFNs** ($1.64/pc, §8.3). The JLC inspection reports
+   are kept with the build record.
+2. **Stefan fits the hand set by iron or local hot air only.**
+   - **No hot plate or oven reflow on a JLC-populated board:** reflowing
+     it would invalidate JLC's inspection of the hidden joints.
+   - Hot air stays local, with Kapton masking over the nearby JLC
+     fine-pitch parts.
+   - The hot-plate assumption (Q7) applies only to case (c).
+3. **Stefan's inspection, per joint:**
+   - magnified visual inspection;
+   - polarity and orientation against the assembly drawing (§10.4);
+   - a **rail-to-ground resistance/short check** on every rail before
+     any power;
+   - **no power-up without Stefan's explicit approval** for that board
+     and test scope (Gate 3).
+4. **Hand stencil:** none, because the hand set is iron work.
 
-| Class | Parts | (c) treatment |
-|---|---|---|
-| Not hand-verifiable | A121 fcCSP; CSD83325L (stub B, package [verify]) | excluded from (c), so it becomes (c′) |
-| Leadless with a thermal pad | STM32L431 UFQFPN48, TPS61094, TPS3430, TPS389001, CSD19538Q3A ×8, OPT3001, SHT45, U_P TPS22950, BQ25173/TPS63802 (stub) | feasible with a hot plate + stencil; the second side is the problem; hours counted |
-| Module | S31-WROOM-1U | hot plate |
-| 0402 passives (≈ 150 [E]) | — | slow; counted in hours |
+**(b1) inspection:** as in (c′), plus a recorded caveat that the
+hand-fitted S31 and back QFN thermal pads can't be verified without
+X-ray.
 
-- **Purchase path.** Q6 (interim) allows LCSC sourcing for the
-  comparison. Stefan's authorised-distributor rule still applies to any
-  real order. The report prices parts both ways where data exists.
+**Purchase path.** Q6 (interim) allows LCSC sourcing for the
+comparison. Stefan's authorised-distributor rule still applies to any
+real order, and the report prices parts both ways where data exists.
 
 ---
-
 ## 10. Phase 2: board, stackup and placement (F7)
 
 ### 10.1 Outline
@@ -859,7 +1160,7 @@ or order.
 | F10 S31 / coax | S31 x −20 … +0.5, y +33.8 … +51.8; U.FL ≈ (−17.6, +49.3) facing −x; coax zone x −35.4 … −21, y +34 … +51.5, back parts ≤ 5 mm | back |
 | **F11 R_S + TCO1** | envelope x +7.5 … +28.5, y +33.0 … +48.0, z 5.6 … 16.6; ≥ 3 mm air; **R_S shield** per §6; **plate pocket** x +6 … +30, y +36.5 … +49, 2.0 deep; **no-rib volume** x +4.5 … +31.5, y +30.0 … +52.8 | back |
 | **F12 F1** | x −33.5 … −26.5, y +4 … +30, ≤ 11.5 mm, with **fuse access** for replacement checked against the plate | back |
-| **B17 A121** | centre (+31, −45.1 ± 0.1); package 5.20 ∥ x, 5.50 ∥ y; **rotated 180°**; front face; **seated height 0.771–0.899 mm** (parts L1572); ABS-P absorber 1.46–1.76 mm stack and **coverage rectangle**; radome clearance; solid ground beneath | front / back |
+| **B17 A121** (contract L447, L562) | centre (+31, −45.1 ± 0.1); body x +28.40 … +33.60, y −42.35 … −47.85; package 5.20 ∥ x, 5.50 ∥ y; **placed 180° (A1 at front-view lower-right)**; **front face**; seated height 0.771–0.899 mm; **tab-back parts ≤ 0.6 mm** (Y110 0.6 max, 0402 ≤ 0.55; mechanical allows ≤ 1.0); ABS-T envelope ≤ 3.0 reserved, not fitted; solid L1 ground under the A121 with no thermal reliefs, ground on every layer under and around it; ABS-P coverage rectangle x +25.75 … +36.25, y −39.70 … −50.50 on a user layer; radome aperture ≥ 15.5 × 13.3 on a user layer | front / back |
 | **J2 / plate** | J2 pitch and order mirrored to the plate pads; mating geometry and **make/break order** (DET loop order per contract §4 [verify]) | both boards |
 
 ### 10.3 Placement of the stable blocks
@@ -905,14 +1206,35 @@ or order.
 - **Zone check** (`zone_check.py`): courtyards against forbidden zones per
   face; heights per zone; heat-source rules; F9 copper; J2 pitch and
   order; tab parts inside their tabs.
+- **B17 checks** (fixture N26):
+  - U110 on F.Cu, rotated 180°, with its centre within ±0.1 mm of
+    (+31, −45.1) through the datum transform;
+  - pad A1 at the front-view lower-right, checked from the footprint pad
+    names;
+  - every B.Cu part on the tab has a model height ≤ 0.6 mm;
+  - no thermal relief on any U110 ground pad.
+- **Mechanical sign-off checklist** (hw-mechanical owns it; the board
+  STEP, the user layers and this list go with the handoff). Each item
+  needs dimensions **with tolerances** against revision-matched P40
+  sections:
+  - ABS-P stack 1.46–1.76 mm in a pocket ≥ 1.76 / ≤ 2.0 mm deep, and the
+    coverage rectangle with cut and position tolerance and no
+    notch/relief intrusion;
+  - radome W1F t 1.48, d1 7.90 (7.34–8.43), aperture ≥ 15.5 × 13.3,
+    and no back-plate openings behind the chin;
+  - B17 back-part heights (≤ 0.6 mm) against the plate;
+  - J2/plate contact geometry and make/break order, with mating
+    tolerances (DET loop breaks first / makes last per contract §4
+    [verify]);
+  - F2 hole/boss alignment, F12 fuse access and F10 coax route.
 - **Fit evidence is separate.** The board STEP goes to hw-mechanical,
   who checks fit and access against **revision-matched sections** of
   `P40_*.step` (mech/cr3-radar @ e9716f2): the Eaton envelope, boss,
   AC05-CS, fuse and screw access, antenna route and FFC. **A clean
   courtyard or zone check is not fit evidence.**
 - **Unrouted state** is checked positively: tracks = 0, vias = 0,
-  arcs = 0, and every unconnected item is an intended airwire (all of
-  them, since nothing is routed). Any copper fill is limited to declared
+  arcs = 0, and the unconnected set equals the schematic-derived
+  intended-airwire set (§6.3). Any copper fill is limited to declared
   planes.
 
 ### 10.5 Stackup proposal
@@ -938,6 +1260,55 @@ or order.
     requirements and the TPSI3050 datasheet, not from fabrication
     minimums.
 
+### 10.6 L-I construction controls (#9 ruling 7718278074; R3-4)
+
+**Status: provisional reservation.** No store is routed and stub B is
+not drawn, so these rules apply to **rule areas and placeholder pads**.
+**No production clearance is claimed.**
+
+**Net classes** (in `.kicad_pro`, declared from `ports.yaml`):
+- `PACK_P`: PACK+ and cell+ (pre-fuse and post-fuse);
+- `CELL_N_ISL`: cell− (VSS) and the R3 sense island.
+
+**Custom rules** in `hardware/kicad/p40.kicad_dru` (versioned; no
+exclusions allowed, N13):
+
+```
+(rule LI_clearance
+  (condition "A.NetClass == 'PACK_P' && B.NetClass == 'CELL_N_ISL'")
+  (constraint clearance (min 0.5mm)))          # every copper layer
+(rule LI_no_pack_under_island
+  (condition "A.NetClass == 'PACK_P' && A.intersectsArea('LI_ISLAND')")
+  (constraint disallow track via zone pad))
+```
+
+- `LI_ISLAND` is a rule area on all layers around the cell−/R3 island
+  footprint pads, with ≥ 0.5 mm margin.
+- **C-6 items** are checked by `li_check.py`, because DRC can't express
+  them:
+  - every element bridging PACK_P to CELL_N_ISL is in a ≥ 1 kΩ series
+    position (from the netlist);
+  - there is a solder-mask dam between their pads;
+  - capacitors across the gap are series pairs.
+
+**Trigger fixture** `tests/li_fixture/`: a synthetic 2-net board.
+
+| Case | Geometry | Expected |
+|---|---|---|
+| N23 | PACK_P track 0.4 mm from a CELL_N_ISL pad (on L1, then repeated on L3) | `LI_CLEARANCE` |
+| N24 | PACK_P track crossing under the island on an inner layer | `LI_UNDER_ISLAND` |
+| N25 | same geometry at 0.6 mm, nothing under the island | **pass** |
+| N25b | single 100 Ω bridging resistor | `LI_SERIES` |
+
+**Owners (per the ruling):**
+
+| Control | Owner | Evidence |
+|---|---|---|
+| net classes, DRC rules, fixture, `li_check.py` | **electronics (me)** | CI fixture results at implementation review |
+| **H-STORE-VENT**: LIC tab sleeving, mechanical insulation and vent path, revision-matched | mechanical | drawing and STEP section |
+| fuse I²t clearing ≤ 120 s; **B-F2 total clearing** | bench | measurement (none here) |
+| pre-fuse cell+ shorts | — | **no fuse credit** in any analysis; only construction controls |
+
 ---
 
 ## 11. Holds (F8)
@@ -949,13 +1320,28 @@ revision-matched `firstsec.py` run showing that dropouts shorter than
 63 ms, with the radar load included, stay ≤ 16 VA normal and ≤ 17 VA
 single fault. Until then the bound is 15.01 / 15.89 VA.
 
-**Plan:**
-- Add a radar-load dropout sweep from 1 to 62 ms to `firstsec.py`, using
-  the cr3_radar and va_rev10 load terms at the schematic's SHA.
-- Run it on builder.mi in `elec-sch-fs` (python:3 stdlib image, `--rm`).
-- Commit the output with the SHA.
-- This is a calculation, not a measurement.
-
+**Coverage strategy (R3-8).** A bounded sweep, not integers only:
+- **Dropout duration grid:**
+  - 0.05 to 2 ms in **0.1 ms** steps;
+  - 2 to 62 ms in **0.5 ms** steps;
+  - plus 62.9 ms.
+- **× return phase:** 0–330° in 30° steps.
+- **× load state:** normal and single fault, with the radar load from
+  cr3_radar and the va_rev10 terms at the schematic SHA.
+- **Threshold and glitch cases:**
+  - dropouts that just reach, and just miss, the AC_FAIL and PF
+    thresholds (± their tolerance band);
+  - sub-cycle glitches (< 1 half-cycle);
+  - repeated dropouts: 2–5 events with gaps of 1, 10 and 100 ms;
+  - the **WIN short-return rows** from va_rev10 §W: off 0.5 / 1 / 2 /
+    3 ms giving WIN 347 / 656 / 777 / ≥ 792 ms, plus the < 0.5 ms
+    limit going to 0.
+- **Refinement:** around the worst grid point, halve the step until the
+  peak VA changes by < 1 %. Report the refined worst case and its
+  margin to 16 / 17 VA.
+- **How it runs:** on builder.mi in `elec-sch-fs` (python:3 stdlib,
+  `--rm`). The output is committed with the SHA. It is a calculation,
+  not a measurement.
 ### 11.2 Hold map
 
 | Hold | Owner | Evidence this task produces | Closes at |
@@ -971,13 +1357,18 @@ single fault. Until then the bound is 15.01 / 15.89 VA.
 | #6-6 as-built thermal/energy | electronics + mechanical | placement (§10) | phase 2 + mechanical |
 | H-RS, H-RS-ST, H-RS-PULSE | electronics | stub C ports only. **Interrupted clearing** is carried. | later task |
 | H-L5a / b / c | firmware / electronics | H-L5b pin-level re-arm (U100 /CE port) | after #8/#9 |
-| H-PFBIO | electronics + firmware | GPIO57 = PFB_OK (§4.1) | firmware confirmation (paused) |
+| H-PFBIO | electronics + firmware | **GPIO54 (MTDO)** = PFB_OK, 10 k low bias and 22 k series kept; JTAG/mux states documented (§4.1) | firmware confirmation (paused) |
 | H-RAD | bench | none | bench |
 | H-RAD-REG | **Stefan** | none. No RF operation is implied. | Stefan sign-off |
 | H-VA-FAULT | #8 owner | stub A ports | v0.9 apply |
 | H-CR3-ISO | bench | — | bench |
 | H-CR3-FS | electronics | §11.1 | Gate 2b schematic review |
-| H-CR3-ABS | mechanical / lead | ABS-P coverage rectangle on a user layer | flame evidence |
+| H-CR3-ABS | mechanical / lead | ABS-P coverage rectangle on a user layer; mechanical checklist item (§10.4) | **both exits needed:** (1) UL 94 V-0 (or equivalent) flame-boundary evidence for the absorber, **and** (2) a Laird ordering code with a price quote. The lead or Stefan obtains the quote; I do not. |
+| **L-I** (#9 7718278074) | electronics (DRC + fixture) / mechanical / bench | §10.6 rules, fixture N23–N25b | provisional reservation; production clearance at a routed store |
+| **H-STORE-VENT** | mechanical | none from me; §10.6 owner row | mechanical, revision-matched |
+| **B-F2 total clearing** | bench | carried; no fuse credit for pre-fuse cell+ shorts | bench |
+| #9 6b residuals: READY handoff/re-entry, permits, ADC ranges, BST2 (7718373889) | **#9 owner** | stub B ports only; **not validated**; no BT1-first duration claimed | v0.9 apply |
+| R3-1 permit gating (STORE_CHG_EN, DISCH via U151) | #9 owner adopts / electronics draws | §3.2, §4.1 | v0.9 apply |
 | H-STORE-ISET [6b] | Stefan / electronics | R_ISET 1.74 k in the stub BOM | before production |
 | O16, O17, O19, O21, O22 | various | conservative footprints and keepouts; flagged [U] | maker data |
 
@@ -986,32 +1377,60 @@ single fault. Until then the bound is 15.01 / 15.89 VA.
 ## 12. Risks and open questions
 
 **Open, need an owner:**
-1. **Firmware confirmation** of the §4 pin moves and the expander (paused
-   after 11c).
+1. **Firmware confirmation** (paused after 11c) of:
+   - the §4 pin moves;
+   - expander sequencing (latch before direction);
+   - bus recovery;
+   - BOARD_ID safe mode;
+   - the VDDPST_SD 3.3 V rule;
+   - "never enable pad JTAG".
 2. **#8 owner:**
    - the D22 → D140 rename;
-   - the BL_PERMIT "companion pin";
-   - contract §5 BL_EN_out text.
+   - the BL_PERMIT companion pin;
+   - contract §5 BL_EN_out text;
+   - **RADAR_EN moving to the expander**;
+   - U123's 2 spare bits for the RS_ST readbacks.
 3. **#9 owner:**
-   - the NOR-derived PRE_EN proposal;
+   - the **STORE_CHG_EN merge** (replacing UI_CHG_INH, FW_CHG_OK and
+     PREBOOST_EN) and the **WDO gating** (§3.2). If a separate native
+     FW_CHG_OK is required, use the §4.1 fallback;
+   - the 6b residuals (READY handoff and re-entry, ranges, BST2);
    - the [6b] ports at the v0.9 apply.
-4. A121 ball pitch, which decides Economic eligibility.
-5. TCA6416A datasheet revision and stock [U].
-6. S31 v0.5 pin functions for GPIO24/25/54/55/57 [U].
-7. 165 byte-0 contents and which register is the chain tail [U].
+4. **Stefan / firmware:** whether to burn EFUSE_DIS_PAD_JTAG at
+   provisioning (irreversible).
+5. **Lead / Stefan:** the Laird ordering code and price quote for
+   H-CR3-ABS.
+6. A121 land pattern (Acconeer) and JLC DFM acceptance, which decide
+   Economic eligibility.
+7. **Datasheet checks I still owe:**
+   - TCA6416A SCPS194F: RESET pulse width and threshold, POR, register
+     defaults;
+   - TPS3430 WDO state at startup;
+   - SN74LVC1G08/2G08 revision.
+8. S31 datasheet v0.6: the Table 2-1 at-reset / after-reset column split
+   (from the rendered PDF), and TRM behaviour of IO MUX across CPU-only
+   resets and ROM download.
+9. 165 byte-0 contents and which register is the chain tail [U].
+10. Native spare GPIO is **0** after rev 3. Any new native need forces a
+    further expander move or an owner ruling.
 
 **Risks:**
-- The S31 datasheet is preliminary.
+- The S31 datasheets are **preliminary** (chip v0.6, module v0.5).
 - Drawings not yet retrieved: WAGO, Mill-Max, Eaton, Taoglas, Molex
   contact side.
-- MPNs not yet assigned: R90, C91, TCO1, L1, MISC passives. They are
-  `unknown` and block fabrication-candidate status.
+- MPNs not yet assigned: R90, C91, TCO1, L1, MISC passives. Their
+  `evidence = unknown` blocks fabrication-candidate status (§7).
 - Stub ports will change at the freeze; `boundary_check.py` makes every
   change visible.
 - Placement will churn if the stub reservations are mis-sized.
 - JLC fee pages and the FAQ disagree; the price page governs.
-- Price scrapes may only partly cover the BOM. Gaps are marked, not
-  filled.
+- Price scrapes may only partly cover the BOM. Gaps are marked
+  `unavailable`, not filled.
+- (c′) Standard double-sided pricing may erase most of the saving
+  against (a). That is a result to report, not a reason to bias the
+  split.
+- The L-I rules are a reservation only; a routed store may need more
+  area than the slot leaves.
 
 ---
 
@@ -1019,17 +1438,17 @@ single fault. Until then the bound is 15.01 / 15.89 VA.
 
 | Work | Sessions |
 |---|---|
-| Library (~62 symbols, ~57 footprints, ~22 drawn), provenance, 3D generation, lib_check, clean-container check | 4–5 |
-| Stable schematic: 15 sheets plus the expander, TP symbols | 4–5 |
-| Stubs (3), `ports.yaml`, `boundary_check.py` | 1 |
-| CI workflow, gates, manifest, 13 negative fixtures | 1.5–2 |
-| BOM build (reference level), JLC fetch, 4-dimension classification | 1.5 |
-| Assembly-cost model and report | 1 |
-| H-CR3-FS firstsec sweep | 0.5 |
-| **Phase 1 subtotal** | **≈ 13.5–16** |
-| Phase 2: outline and zones, datum fixture, stackup verification, placement, zone_check, DRC gate, renders/STEP | 5–7 |
+| Library (~64 symbols, ~59 footprints, ~22 drawn; adds U150/U151/U152), provenance, 3D generation, lib_check, clean-container check | 4–5 |
+| Stable schematic: 15 sheets plus the expander, WDO gates, TP symbols | 4.5–5.5 |
+| Stubs (3), `ports.yaml`, `boundary_check.py` with net-class rules | 1.5 |
+| CI workflow, gates, manifest, **P0 + 26 reason-coded fixtures** | 2–2.5 |
+| BOM build (reference level, 3 state fields, 3 tiers), JLC fetch, 4-dimension classification | 1.5–2 |
+| Assembly-cost model and report (4 cases × 3 tiers, split rule) | 1–1.5 |
+| H-CR3-FS firstsec sweep with refinement | 0.5–1 |
+| **Phase 1 subtotal** | **≈ 15–19** |
+| Phase 2: outline and zones, datum fixture, stackup verification, placement, zone_check, B17 checks, **L-I rules and fixture**, DRC gate, renders/STEP, mechanical checklist | 6–8 |
 | Review fixes (2 rounds est.) | 2–3 |
-| **Total** | **≈ 20–26** (rev 1: 16–22) |
+| **Total** | **≈ 23–30** (rev 2: 20–26) |
 
 **Order of work:**
 1. CI skeleton and gates with their fixtures;
@@ -1038,4 +1457,5 @@ single fault. Until then the bound is 15.01 / 15.89 VA.
 4. the power side;
 5. the stubs and boundary check;
 6. BOM and cost report. The cost report ships with phase 1, because
-   Stefan is waiting for it.
+   Stefan is waiting for it. It can come out **earlier** from bom-v0
+   plus the stable-sheet refdes, marked preliminary.
