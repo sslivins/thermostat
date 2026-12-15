@@ -14,7 +14,7 @@ timing proofs with structural circuits):
  - First second: CHAIN split (CHAIN_A = BP_OK AND PERM for Q150a, CHAIN_B = VRA_B AND PERM for Q150b); the LMR38020 EN
    pull-up is sourced from BP_DLYs, so an open EN-hold diode cannot release the buck. Chain drivers BSS123 (100 V).
  - Re-arm: TPS3808G01 limits (+/-2 %, hysteresis 3 % max, I_SENSE +/-25 nA), no credit for the typical SENSE delay.
- - Persistent fault: P_CAP 1.20 W (U92 divider) and trip cap 0.5668 A (R97 115 k / R98 90.9 k) buy DP margin.
+ - Persistent fault: trip cap 0.5668 A (R97 115 k / R98 90.9 k) buys DP margin; P_CAP stays 1.28 W (UX luminance floor).
  - State D: WIN RC supplied from ISL_OK and reset by Q161 on ISL_OK low; ceiling onset billed 7 ms after the enable;
    U117 D = WIN_N so the island cannot be armed during WIN.
 Sections (env R11B, default "H SD R F RA S2 G2 D2 W Q2 N C"); "BL" runs the DP (rev 10 section B) with the rev 11b trip;
@@ -24,13 +24,13 @@ import math
 import sys
 from multiprocessing import Pool
 
-os.environ.setdefault("PCAP", "1.20")          # rev 11b set point (U92 divider): DP margin by design (brief item 5)
+os.environ.setdefault("PCAP", "1.28")          # rev 11a set point kept: 1.20 W would cut rest-awake luminance to 218 cd/m2 (< 250 UX floor)
 os.environ.setdefault("R10ONSET", "0.007")     # rev 11b ceiling onset after the enable (section W)
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import va_rev11a as A        # noqa: E402
 R11, R10, VF, RW, VS, R9 = A.R11, A.R10, A.VF, A.RW, A.VS, A.R9
-SECT = set(os.environ.get("R11B", "H S3 SD R F RA G2 D2 W Q2 N C").split())
+SECT = set(os.environ.get("R11B", "H S3 SD R F RA G2 D2 W Q2 N E C").split())
 K = {}
 VMAXL = A.VMAXL
 
@@ -483,7 +483,7 @@ def sec_S3():
             for ph in (0, 2) for rq in (0.0, R_Q162)]
     with Pool() as pool:
         rr = pool.map(_s3_job, jobs, chunksize=2)
-    print("## S3. Normal states from 1 s at P_CAP 1.20 W with the Q162 conduction loss (sampled)\n")
+    print(f"## S3. Normal states from 1 s at P_CAP {VF.P_CAP:.2f} W with the Q162 conduction loss (sampled)\n")
     print(f"As §S2 (R_BP {A.R_BP * 1e3:.0f} mΩ, every supply × C / R_S corner × 2 burst phases), with Q162 billed {R_Q162} Ω "
           "at the buck input (I² R added to the bulk load).\n")
     print("| State | VA from 1 s without / **with Q162** | Margin to 3.25 | Bus min 17.5 VAC | vs V_RA fall max |\n"
@@ -603,7 +603,7 @@ def sec_Q2():
     K["R11B-CHAIN-VDS"] = f"{100 - (77.4 - 2 * A.VD_MIN):+.1f}"
 
 
-# ================================================================ N. nuisance at P_CAP 1.20 with the rev 11b trip
+# ================================================================ N. nuisance at P_CAP 1.28 with the rev 11b trip
 def _n_job(a):
     nm, d, tau = a
     VS.init()
@@ -746,6 +746,16 @@ def sec_C():
           "hardware/bom/evidence/jlc-r11b-plan*.json (2026-12-14 22:47–22:58 PST; reference price, not a purchase path).\n")
 
 
+def sec_E():
+    print("## E. Luminance at the kept P_CAP (UX floor 250 cd/m², rest awake, line only)\n")
+    print("Rev 10 section E at the rev 11b P_CAP (its row label 'P_CAP 1.30 W' is rev 10 text; the row is computed at "
+          f"VF.P_CAP = {VF.P_CAP:.2f} W).\n")
+    R10.sec_E()
+    print("\n_P_CAP sensitivity (calculation, builder.mi probe, recorded for the plan): at 1.20 W the same row gives "
+          "**218 cd/m²** rest awake (< 250 floor), while the DP at one phase moved only 4.8150 → 4.8020 VA (−13 mVA). "
+          "The DP margin therefore comes from the trip cap, and P_CAP stays 1.28 W._\n")
+
+
 def main():
     r_new = VS.init()
     print("# H-VA-FAULT plan rev 11b numbers (va_rev11b.py)\n")
@@ -781,6 +791,8 @@ def main():
         sec_Q2()
     if "N" in SECT:
         sec_N()
+    if "E" in SECT:
+        sec_E()
     if "C" in SECT:
         sec_C()
     if "BL" in SECT:
