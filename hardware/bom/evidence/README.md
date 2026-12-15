@@ -115,3 +115,12 @@ C137568 26,138, 330 k RC0603FR-07330KL C114618 330,939, 27 k RC0603FR-0727KL
 C114614, U92 RT TNPW06032K49BEEA C2075951 5,122. MMDT5551 (Diodes) is thin:
 the prototype alternate is the hongjiacheng / YONGYUTAI part, pending a
 datasheet check.
+
+- `jlc-r11f-3.search.txt`: rev 11f #10 `sourcing_risk` alternates, JLC smtGood
+API via `jsearch.py` on builder.mi, 2026-12-15 15:17:59-15:18:10 PST (a first
+console-only pass ran 15:11:37-15:11:46 PST with the same results). LMR38020FDDAR
+C5149193 **2** (no FPWM alternate stocked); SN74LVC1G27DCKR C2871289 326 (TI
+primary; Nexperia 74LVC1G27GW,125 C548320 2,572 unadmitted); TLV3012BIDBVR
+C20345924 317; 66.5 k / 453 k 0.1 % alternates; MMDT5551 second sources
+(datasheets not retrieved: unadmitted); C_T CC1206JRNPO9BN223 C7500389 9,964.
+Catalogue snapshot only; no purchase.

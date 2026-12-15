@@ -1,0 +1,81 @@
+# rev 11f sourcing_risk alternates: LCSC/JLC keyword search (JLC smtGood API, jsearch.py), builder.mi, start 2026-12-15 15:17:59 PST
+# CALCULATION-SUPPORT EVIDENCE: catalogue stock snapshot only; no purchase. Top 12 rows per keyword by stock.
+== LMR38020 6
+C3192337      15660 LMR38020SDDAR              Texas Inst $2.1033 -40℃~+150℃@(TJ) 1 1V~75V 2.2MHz 2A 4.2V~80V 40uA Adjustable Buck Buck Built-in Yes SOP-8-EP DC-DC Co | https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2302282230_Texas-Instruments-LMR38020SDDAR_C3192337.pdf
+C5149193          2 LMR38020FDDAR              Texas Inst $1.2718 -40℃~+150℃@(TJ) 1 1V~75V 2A 4.2V~80V 40uA 525kHz Adjustable Buck Buck Built-in Yes SO-PowerPAD-8 DC- | https://www.lcsc.com/datasheet/lcsc_datasheet_2305120130_Texas-Instruments-LMR38020FDDAR_C5149193.pdf
+C9900242830        0 LMR38020-Q1                JLCPCB Ass $0.0397 ESOP-8 SMT ROHS | 
+C5219334          0 LMR38020FSDDAR             Texas Inst $4.4137 -40℃~+150℃@(TJ) 1 1V~75V 200kHz~2.2MHz 2A 4.2V~80V 40uA Adjustable Buck Built-in Overcurrent Protect | https://www.lcsc.com/datasheet/lcsc_datasheet_2410121900_Texas-Instruments-LMR38020FSDDAR_C5219334.pdf
+C18212861         0 LMR38020SQDDARQ1           Texas Inst $6.3278 -40℃~+150℃ 1 1V~75V 200kHz~2.2MHz 2A 4.2V~80V 40uA Adjustable Buck Built-in Overcurrent Protection、L | https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2407151536_Texas-Instruments-LMR38020SQDDARQ1_C18212861.pdf
+C20345530         0 LMR38020FSQDDARQ1          Texas Inst $2.9055 -40℃~+150℃ 1 1V~75V 200kHz~2.2MHz 2A 4.2V~80V 40uA Adjustable Buck Buck Built-in SOP-8 DC-DC Convert | 
+== SN74LVC1G27 9
+C52817171      2841 SN74LVC1G27DBVR            TECH PUBLI $0.0488 -40℃~+125℃ 1 1.2V、1.9V、2.3V、2.4V、3.8V 1.65V~5.5V 1.7V、2V 100mV、300mV、400mV、450mV、550mV 10uA 3 32mA 3 | 
+C30602464      2743 SN74LVC1G27DCKR-MS         MSKSEMI    $0.0406 SC-70-6 Logic Gates ROHS | 
+C128410         726 SN74LVC1G27DBVR            Texas Inst $0.2141 -40℃~+125℃ 1 1.65V~5.5V 1.7V~2V 10uA 3 3.6ns@5V,50pF 32mA 32mA 700mV~800mV 74LVC Series NOR Gate Rea | https://www.lcsc.com/datasheet/lcsc_datasheet_1810010810_Texas-Instruments-SN74LVC1G27DBVR_C128410.pdf
+C2871289        326 SN74LVC1G27DCKR            Texas Inst $0.1465 -40℃~+125℃ 1 1.65V~5.5V 1.7V~2V 10uA 2.3V 3 3.6ns@5V,50pF 32mA 32mA 550mV 700mV~800mV 74LVC Series N | https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2303010230_Texas-Instruments-SN74LVC1G27DCKR_C2871289.pdf
+C2871295          6 SN74LVC1G27YZPR            Texas Inst $0.6816 -40℃~+85℃ 1 1.2V、1.9V、2.3V、2.4V、3.8V 1.65V~5.5V 1.7V~2V 10uA 3 3.6ns@5V,50pF 300mV、400mV、450mV、550mV | https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2302220600_Texas-Instruments-SN74LVC1G27YZPR_C2871295.pdf
+C2865443          0 SN74LVC1G27DRYR            Texas Inst $0.3798 -40℃~+125℃ 1 1.65V~5.5V 1.7V~2V 10uA 2.4V、3.8V 3 3.6ns@5V,50pF 32mA 32mA 450mV、550mV 700mV~800mV 74L | https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2303010630_Texas-Instruments-SN74LVC1G27DRYR_C2865443.pdf
+C2878118          0 SN74LVC1G27DSFR            Texas Inst $0.1962 -40℃~+125℃ 1 1.65V~5.5V 1.7V~2V 10uA 3.6ns@5V,50pF 32mA 32mA 700mV~800mV 74LVC Series NOR Gate SON-6 | https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2302282330_Texas-Instruments-SN74LVC1G27DSFR_C2878118.pdf
+C2878855          0 SN74LVC1G27DCKRG4          Texas Inst $0.3177 -40℃~+125℃ 1 1.65V~5.5V 10uA 2.3V 3 32mA 32mA 5.4ns@3.3V,50pF 550mV 74LVC NOR Gate Rear drive protec | https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2302282300_Texas-Instruments-SN74LVC1G27DCKRG4_C2878855.pdf
+C4469613          0 SN74LVC1G27DCKRE4          Texas Inst $0.3124 -40℃~+125℃ -、1.7V、2V -、700mV、800mV 1 1.65V~5.5V 10uA 2.3V 24mA 3 32mA 4.5ns@3.3V 550mV 74LVC NOR Gat | https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2302220400_Texas-Instruments-SN74LVC1G27DCKRE4_C4469613.pdf
+== 74LVC1G27GW 3
+C548320        2572 74LVC1G27GW,125            Nexperia   $0.1652 -40℃~+125℃ 1 1.2V、1.9V、2V、2.2V、3.8V 1.65V~5.5V 1.7V、2V 3 300mV、400mV、450mV、550mV 32mA 32mA 4.5ns@5V, | https://www.lcsc.com/datasheet/lcsc_datasheet_2407241040_Nexperia-74LVC1G27GW-125_C548320.pdf
+C52988864      2498 74LVC1G27GW-MS             MSKSEMI    $0.0847 -40℃~+125℃ 1 1.65V~5.5V 10uA 3 32mA 32mA 5.4ns@3.3V,50pF 74LVC Local shutdown mode NOR Gate SOT-363  | 
+C548321           0 74LVC1G27GW-Q100H          Nexperia   $0.5511 -40℃~+125℃ 1 1.65V~5.5V 32mA 32mA 4.5ns@5V,50pF 4uA 74LVC Series 950mV~3.4V Local shutdown mode NOR  | https://www.lcsc.com/datasheet/lcsc_datasheet_2407241040_Nexperia-74LVC1G27GW-Q100H_C548321.pdf
+== TLV3012 15
+C20345924       317 TLV3012BIDBVR              Texas Inst $2.0153 -40℃~+125℃ 1 1.65V~5.5V 10ns 12uV/℃ 1pA 2.4uA 300uV 4.5pA 4us 74dB 8mV CMOS Push-pull Rail-to-rail i | https://www.lcsc.com/datasheet/lcsc_datasheet_2403281333_Texas-Instruments-TLV3012BIDBVR_C20345924.pdf
+C62505          122 TLV3012AIDBVR              Texas Inst $2.7196 -40℃~+125℃ 1.8V~5.5V 100pA 10pA 12uV/℃ 12us 2.8uA 500uV 60dB CMOS Push-pull Rail-to-rail input Singl | https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_Texas-Instruments-TLV3012AIDBVR_C62505.pdf
+C20345925        81 TLV3012BIDCKR              Texas Inst $3.168 -40℃~+125℃ 1 1.65V~5.5V 10ns 12uV/℃ 1pA 2.4uA 300uV 4.5pA 4us 74dB 7V 8mV CMOS Fail-safe function、Bu | https://www.lcsc.com/datasheet/lcsc_datasheet_2403281333_Texas-Instruments-TLV3012BIDCKR_C20345925.pdf
+C2860248         53 TLV3012AIDCKR              Texas Inst $1.3223 -40℃~+85℃ 0.1us 1 1.8V~5.5V 100uV/℃ 10pA 12mV 1pA 2.8uA 6.5us 74dB 7V Push-pull SC-70-6 Comparators  | https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2303011030_Texas-Instruments-TLV3012AIDCKR_C2860248.pdf
+C702106           5 TLV3012AQDCKRQ1            Texas Inst $1.9876 -40℃~+125℃ 1 1.8V~5.5V 10pA 13.5us 15mV 5uA 6mV 74dB CMOS Rail-to-Rail Input, Rail-to-Rail Output SC | https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2302221801_Texas-Instruments-TLV3012AQDCKRQ1_C702106.pdf
+C2868531          1 TLV3012AIDCKT              Texas Inst $2.6723 -40℃~+125℃ 1 1.8V~5.5V 100uV/℃ 1pA 1pA 2.8uA 500uV 6us 74dB CMOS Push-pull SC-70-6 Comparators ROHS | https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2303010430_Texas-Instruments-TLV3012AIDCKT_C2868531.pdf
+C2863635          0 TLV3012AIDBVT              Texas Inst $2.1751 -40℃~+85℃ 1.8V~5.5V 10pA 10pA 12mV 12uV/℃ 2.8uA 6us 74dB Push-pull Rail-to-rail input SOT-23-6 Compa | https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2303010730_Texas-Instruments-TLV3012AIDBVT_C2863635.pdf
+C3658985          0 TLV3012AIDBVRG4            Texas Inst $1.7593 SOT-23-6 Comparators ROHS | https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2302282101_Texas-Instruments-TLV3012AIDBVRG4_C3658985.pdf
+C3659080          0 TLV3012AIDBVTG4            Texas Inst $2.3642 SOT-23-6 Comparators ROHS | https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2302282101_Texas-Instruments-TLV3012AIDBVTG4_C3659080.pdf
+C6333181          0 TLV3012AQDBVRQ1            Texas Inst $3.6099 -40℃~+125℃ 1 10pA 12us 2.8uA 500uV 9mV Fail-safe function、Built-in hysteresis、Built-in reference sou | https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2402261340_Texas-Instruments-TLV3012AQDBVRQ1_C6333181.pdf
+C20345926         0 TLV3012BQDBVRQ1            Texas Inst $3.2854 -40℃~+125℃ 1.65V~5.5V 10pA 12uV/℃ 12us 3.1uA 300uV 4.5pA 6mV 74dB Fail-safe function、Built-in hyster | 
+C20345927         0 TLV3012BQDCKRQ1            Texas Inst $4.2653 -40℃~+125℃ 1 12us 3.1uA 300uV 4.5pA 6mV Fail-safe function、Built-in hysteresis、Built-in reference so | https://www.lcsc.com/datasheet/lcsc_datasheet_2401261423_Texas-Instruments-TLV3012BQDCKRQ1_C20345927.pdf
+== TLV3011 13
+C2870632       5659 TLV3011AIDBVR              Texas Inst $1.5245 -40℃~+125℃ 1.8V~5.5V 10pA 12mV 13.5us 5uA 74dB Open-drain SOT-23-6 Comparators ROHS | https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2303010300_Texas-Instruments-TLV3011AIDBVR_C2870632.pdf
+C20345920       903 TLV3011BIDBVR              Texas Inst $2.0104 -40℃~+125℃ 1 1.65V~5.5V 2.4uA 300uV 4.5pA 4us 74dB 7V 8mV CMOS Fail-safe function、Built-in hysteresi | https://www.lcsc.com/datasheet/lcsc_datasheet_2410121837_Texas-Instruments-TLV3011BIDBVR_C20345920.pdf
+C20345922        83 TLV3011BQDBVRQ1            Texas Inst $4.6354 -40℃~+125℃ 1 12us 3.1uA 300uV 4.5pA 6mV Rail-to-rail input SOT-23-6 Comparators ROHS | https://www.lcsc.com/datasheet/lcsc_datasheet_2401261423_Texas-Instruments-TLV3011BQDBVRQ1_C20345922.pdf
+C2867795         24 TLV3011AIDBVT              Texas Inst $1.8669 -40℃~+125℃ 1.8V~5.5V 100uV/℃ 10pA 12mV 13.5us 1pA 5uA 74dB Built-in reference source Open-drain SOT- | https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2303010500_Texas-Instruments-TLV3011AIDBVT_C2867795.pdf
+C2870493          1 TLV3011AMDBVREP            Texas Inst $8.9039 -55℃~+125℃ 1 1.8V~5.5V 10pA 10pA 12uV/℃ 500uV 5uA 6us 74dB Built-in reference source Open-drain TTL、 | https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2302220630_Texas-Instruments-TLV3011AMDBVREP_C2870493.pdf
+C132093           0 TLV3011AIDCKT              Texas Inst $3.1158 -40℃~+125℃ 1.8V~5.5V 10pA 12mV 12uV/℃ 13.5us 1pA 5uA 74dB Open-drain SOT-363-6 Comparators ROHS | https://www.lcsc.com/datasheet/lcsc_datasheet_1806121228_Texas-Instruments-TLV3011AIDCKT_C132093.pdf
+C702105           0 TLV3011AIDCKR              Texas Inst $2.9528 -40℃~+125℃ 1 1.8V~5.5V 12uV/℃ 1pA 1pA 2.8uA 500uV 6us 74dB Built-in reference source CMOS Open-drain | https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2303021030_Texas-Instruments-TLV3011AIDCKR_C702105.pdf
+C20345921         0 TLV3011BIDCKR              Texas Inst $2.7539 -40℃~+125℃ 0.01us 1 1.65V~5.5V 12uV/℃ 1pA 2.4uA 300uV 4.5pA 4us 74dB 8mV Fail-safe function、Built-in | https://www.lcsc.com/datasheet/lcsc_datasheet_2403281333_Texas-Instruments-TLV3011BIDCKR_C20345921.pdf
+C3659049          0 TLV3011AIDCKRG4            Texas Inst $1.7593 Fail-safe function、Built-in hysteresis、Built-in reference source SC-70-6 Comparators ROHS | https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2302220130_Texas-Instruments-TLV3011AIDCKRG4_C3659049.pdf
+C5960960          0 TLV3011AQDBVRQ1            Texas Inst $3.6099 -40℃~+125℃ 1 10pA 12us 2.8uA 500uV 9mV Rail-to-rail input TTL、CMOS SOT-23-6 Comparators ROHS | https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2309211014_Texas-Instruments-TLV3011AQDBVRQ1_C5960960.pdf
+C7361727          0 TLV3011AQDCKRQ1            Texas Inst $3.6099 -40℃~+125℃ 1 10pA 12us 2.8uA 500uV 9mV Fail-safe function、Built-in hysteresis、Built-in reference sou | https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2402261340_Texas-Instruments-TLV3011AQDCKRQ1_C7361727.pdf
+C20345923         0 TLV3011BQDCKRQ1            Texas Inst $4.2653 -40℃~+125℃ 1 12us 3.1uA 300uV 4.5pA 6mV Fail-safe function、Built-in hysteresis、Built-in reference so | https://www.lcsc.com/datasheet/lcsc_datasheet_2401261423_Texas-Instruments-TLV3011BQDCKRQ1_C20345923.pdf
+== TNPW080566K5BEEA 1
+C2088938        419 TNPW080566K5BEEA           Vishay Int $0.7028 -55℃~+155℃ 150V 200mW 66.5kΩ Thin Film Resistor ±0.1% ±25ppm/℃ 0805 Chip Resistor - Surface Mount RO | https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2304140030_Vishay-Intertech-TNPW080566K5BEEA_C2088938.pdf
+== TNPW060366K5BEEA 1
+C2075645        952 TNPW060366K5BEEA           Vishay Int $0.0969 -55℃~+155℃ 125mW 66.5kΩ 75V Thin Film Resistor ±0.1% ±25ppm/℃ 0603 Chip Resistor - Surface Mount ROH | https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2304140030_Vishay-Intertech-TNPW060366K5BEEA_C2075645.pdf
+== ARG03BTC6652 1
+C2684569       1430 ARG03BTC6652               Viking Tec $0.0256 -55℃~+155℃ 100mW 66.5kΩ 75V Thin Film Resistor ±0.1% ±25ppm/℃ 0603 Chip Resistor - Surface Mount ROH | https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2304140030_Viking-Tech-ARG03BTC6652_C2684569.pdf
+== RT0603BRD0766K5L 1
+C861515         842 RT0603BRD0766K5L           YAGEO      $0.0411 -55℃~+155℃ 100mW 66.5kΩ 75V Thin Film Resistor ±0.1% ±25ppm/℃ 0603 Chip Resistor - Surface Mount ROH | https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2203300930_YAGEO-RT0603BRD0766K5L_C861515.pdf
+== RT0805BRD07453KL 1
+C865502         234 RT0805BRD07453KL           YAGEO      $0.0473 -55℃~+155℃ 125mW 150V 453kΩ Thin Film Resistor ±0.1% ±25ppm/℃ 0805 Chip Resistor - Surface Mount ROH | https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2210182130_YAGEO-RT0805BRD07453KL_C865502.pdf
+== ARG05BTC4533N 1
+C2683099         12 ARG05BTC4533N              Viking Tec $0.0348 -55℃~+155℃ 125mW 150V 453kΩ Thin Film Resistor ±0.1% ±25ppm/℃ 0805 Chip Resistor - Surface Mount ROH | https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2304140030_Viking-Tech-ARG05BTC4533N_C2683099.pdf
+== RT1206BRD07453KL 1
+C870746        4969 RT1206BRD07453KL           YAGEO      $0.0835 -55℃~+155℃ 200V 250mW 453kΩ Thin Film Resistor ±0.1% ±25ppm/℃ 1206 Chip Resistor - Surface Mount ROH | https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2311211102_YAGEO-RT1206BRD07453KL_C870746.pdf
+== MMDT5551 21
+C33960091     55768 MMDT5551-JSM               JSMSEMI    $0.0221 160V 2 NPN 200mA 200mV 200mW 300 300MHz 50nA 6V NPN SOT-363 Bipolar (BJT) ROHS | https://www.lcsc.com/datasheet/lcsc_datasheet_2407261411_JSMSEMI-MMDT5551-JSM_C33960091.pdf
+C41375116     26159 MMDT5551                   hongjiache $0.0369 160V 2 NPN 200mA 200mV 200mW 300 300MHz 50nA 6V NPN Standalone SOT-363 Bipolar (BJT) ROHS | https://www.lcsc.com/datasheet/lcsc_datasheet_2409051048_hongjiacheng-MMDT5551_C41375116.pdf
+C2919803      18881 MMDT5551DW                 CBI        $0.0431 160V 2 NPN 200mA 200mV 200mW 300 300MHz 50nA 6V NPN SOT-363 Bipolar (BJT) ROHS | https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2201121300_CBI-MMDT5551DW_C2919803.pdf
+C148105        6387 MMDT5551(RANGE:100-300)    Jiangsu Ch $0.0512 -55℃~+150℃ 160V 2 NPN 200mA 200mV 200mW 300MHz 50nA 6V 80 NPN SOT-363 Bipolar (BJT) ROHS | https://www.lcsc.com/datasheet/lcsc_datasheet_1809212222_Jiangsu-Changjing-Electronics-Technology-Co---Ltd--MMDT5551-RANGE-100-300_C148105.pdf
+C49242201      5684 MMDT5551                   GOODWORK   $0.0266 100MHz 150V 2 PNP 300 300mW 500mV 50nA 5V 600mA NPN SOT-363 Bipolar (BJT) ROHS | 
+C19267760      3014 MMDT5551                   HXY MOSFET $0.0361 -55℃~+150℃ 160V 2 NPN 200mA 200mV 200mW 300 300MHz 50nA 6V NPN SOT-363 Bipolar (BJT) ROHS | https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2311271011_HXY-MOSFET-MMDT5551_C19267760.pdf
+C6562213       2963 MMDT5551                   YONGYUTAI  $0.024 150mV 160V 2 NPN 200mA 200mW 300 300MHz 50nA 6V NPN Standalone SOT-363 Bipolar (BJT) ROHS | https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2306061503_YONGYUTAI-MMDT5551_C6562213.pdf
+C7603400       2933 MMDT5551                   TECH PUBLI $0.0356 -55℃~+150℃ 150mV 160V 2 NPN 200mA 200mW 300MHz 50nA 6V 80 NPN Standalone SOT-363 Bipolar (BJT) ROHS | https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2309061013_TECH-PUBLIC-MMDT5551_C7603400.pdf
+C49308270      2760 JTDMMDT5551                JTD        $0.0271 160V 2 NPN 200mA 200mV 200mW 300 300MHz 50nA 6V NPN Standalone SOT-363 Bipolar (BJT) ROHS | 
+C7603401       2486 TPMMDT5551                 TECH PUBLI $0.034 -55℃~+150℃ 1 NPN + 1 PNP 100MHz 150mV 160V 200mA 200mW 50nA 6V 80 NPN+PNP SOT-363 Bipolar (BJT) ROHS | https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2309061013_TECH-PUBLIC-TPMMDT5551_C7603401.pdf
+C53477423      2178 MMDT5551                   YTL        $0.0292 150mV 160V 2 NPN 200mW 250 300MHz 50nA 600mA 6V NPN SOT-363 Bipolar (BJT) ROHS | 
+C22356947      1997 MMDT5551                   Foshan Blu $0.0258 100nA 110MHz 160V 2 NPN 300 300mV 500mW 600mA 6V NPN SOT-363 Bipolar (BJT) ROHS | https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2403121714_Foshan-Blue-Rocket-Elec-MMDT5551_C22356947.pdf
+== CC1206JRNPO9BN223 1
+C7500389       9964 CC1206JRNPO9BN223          YAGEO      $0.2515 22nF 50V NP0、C0G ±5% 1206 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS | https://www.lcsc.com/datasheet/lcsc_datasheet_2311211121_YAGEO-CC1206JRNPO9BN223_C7500389.pdf
+== 1206N223J500CT 1
+C880899         835 1206N223J500CT             Walsin Tec $0.1282 22nF 50V NP0 ±5% 1206 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS | https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_Walsin-Tech-Corp-1206N223J500CT_C880899.pdf
+# end 2026-12-15 15:18:10 PST

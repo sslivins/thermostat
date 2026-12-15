@@ -8,11 +8,11 @@ settled by buying margin in the design, not by a tighter proof.
     reference and a lower threshold; the buck VIN bound uses the worst-case slew into C_BULK min, the 100 mV overdrive
     point and a 200 us cutoff-delay allocation (TLV3012B t_pd is specified at 25 C only; bench P-OV1). Section OV3.
  2. COUNT: the sag threshold sits below the lowest loaded admitted crest, so a loaded crest cannot hold the count clear;
-    CNT_CLR = NOR(CONF, SAG) and MR = PERM_n OR SAG are push-pull gates (Q167 / 330 k removed); a T_W hold-off
-    (U179 + C_W / R_W) after every PERM fall limits any 200 ms window to one precharge segment; U169 becomes a 3-input
-    NOR(PERM, BPF, SAG), so a stuck-asserted SAG is fail-dark and the T_W bound is left for count-defeat double
-    faults. D158 and U167 rows carry their own F2 evidence.
-    Sections SAG, CNT, TW, F2.
+    CNT_CLR = NOR(CONF, SAG) and MR = PERM_n OR SAG are push-pull gates (Q167 / 330 k removed); the draft T_W hold-off
+    (U179 + C_W / R_W) is DROPPED (lead ruling 7752879917: it only limited a double fault; section ATT re-derives
+    every bound without it; R11F_TW=1 restores it for comparison). U169 becomes a 3-input NOR(PERM, BPF, SAG), so a
+    stuck-asserted SAG is fail-dark; count-defeat double faults are information only. D158 and U167 rows carry their
+    own F2 evidence. Sections SAG, CNT, ATT, F2.
  3. AUX: every current at datasheet maximum incl. the C_IN current (signed C dv/dt in the sim; K_H x omega C V in the
     DP). Margin bought: Q150 sinks R_E 27 k -> 51.1 k with an NPN follower turn-off (G-S 100 k -> 2.2 M), Q162 gate
     1 M / 2.2 M, Q164 base 1 M, Q165 inputs 470 k, Z152 pull-ups 330 k -> 1 M, R_ZS 619. The SD-clear bulk leak is now
@@ -21,7 +21,7 @@ settled by buying margin in the design, not by a tighter proof.
     with the rail ripple simulated. Section Z.
  5. H2 with #9's worst PF threshold; Q166-short State D run. Section H2.
  6. One apply package (plan §R11f); FDDAR pin map; cost from the pinned BOM. Section C.
-Sections (env R11F, default "AUX Z PC OV3 CNT SAG TW H2 S3 SD R F RA W C"); "N", "BL", "F1", "F2", "D", "HS" as rev 11e
+Sections (env R11F, default "AUX Z PC OV3 CNT SAG ATT H2 S3 SD R F RA W C"; TW = ATT unless R11F_TW=1); "N", "BL", "F1", "F2", "D", "HS" as rev 11e
 (HS = Q166 short in State D). Linux (fork).
 """
 import hashlib
@@ -38,7 +38,7 @@ sys.argv = _argv[:1]
 Dd, Cc, B, A, R11, R10, VF, RW, VS, R9, BF = E.Dd, E.Cc, E.B, E.A, E.R11, E.R10, E.VF, E.RW, E.VS, E.R9, E.BF
 R_PC1_11E = A.R_PC1
 A.R_PC1 = float(os.environ.get("R11F_RPC", "22.0"))      # precharge resistors 2 x R_PC1 (call-time attribute everywhere)
-SECT = set(os.environ.get("R11F", "AUX Z PC OV3 CNT SAG TW H2 S3 SD R F RA W C").split())
+SECT = set(os.environ.get("R11F", "AUX Z PC OV3 CNT SAG ATT H2 S3 SD R F RA W C").split())
 K = {}
 SQ2 = math.sqrt(2)
 VMAXL = B.VMAXL
@@ -127,6 +127,9 @@ C_T, C_T_TOL = 22e-9, 0.05 + 30e-6 * 65
 R_T = float(os.environ.get("R11F_RT", "422e3"))
 R_T_TOL = 0.001 + 25e-6 * 65
 C_W, C_W_TOL, R_W, R_W_TOL = 100e-9, 0.05 + 30e-6 * 65, 3.3e6, 0.01 + 100e-6 * 65
+# T_W hold-off: DROPPED by lead ruling #8 7752879917 item 1 (it only limited a double fault). R11F_TW=1 restores the
+# rev 11f draft (U179 / U180 / D_W / C_W / R_W + 2 decaps) for comparison only; the operative build is R11F_TW=0.
+TW_ON = os.environ.get("R11F_TW", "0") == "1"
 I_R_BAV199, I_R_BAS116 = 80e-9, 80e-9                     # 150 C datasheet maxima, billed at every temperature
 V_F_BAV199, V_F_BAS116 = (0.45, 0.9), (0.45, 1.0)
 V_F_BAV70 = (0.3, 0.715)                                   # 1 mA max (Nexperia); the sag pick-off carries < 25 uA
@@ -142,12 +145,15 @@ def z152_load():
     rows = [("Inherited rev 11b–11d logic (U156, LVC1G / LVC14 ×6) [verify at schematic freeze]", Z152_INH),
             ("Four Z152-domain pull-ups 1 M (all low)", 4 * v / (R_PU_F * 0.99)),
             ("U171 / U173 TLV3012B I_Q max", 2 * TLV["IQ"]),
-            ("U174 / U179 TLV7031 I_CC max", 2 * T31["IQ"]),
+            (("U174 / U179 TLV7031 I_CC max" if TW_ON else "U174 TLV7031 I_CC max"), (2 if TW_ON else 1) * T31["IQ"]),
             ("U181 REF3312 I_Q max [verify DS]", REF["IQ"]),
-            ("U170 / U172 LVC1G74, U177 LVC1G32, U178 LVC1G02, U180 LVC1G08: I_CC 10 µA max each", 5 * 10e-6),
+            (("U170 / U172 LVC1G74, U177 LVC1G32, U178 LVC1G02, U180 LVC1G08: I_CC 10 µA max each" if TW_ON else
+              "U170 / U172 LVC1G74, U177 LVC1G32, U178 LVC1G02: I_CC 10 µA max each"), (5 if TW_ON else 4) * 10e-6),
             ("U175 74HC4060 I_CC max (85 °C, 6 V)", 80e-6),
-            ("C_T recharge (22 nF to V_H max at 121.2 crests / s)", C_T * (1 + C_T_TOL) * (v - V_F_BAV199[0]) * 2 * 60.6),
-            ("R_W discharge path (C_W recharge on PERM↑, averaged ≤ 1 / T_W)", v / (R_W * (1 - R_W_TOL))),
+            ("C_T recharge (22 nF to V_H max at 121.2 crests / s)", C_T * (1 + C_T_TOL) * (v - V_F_BAV199[0]) * 2 * 60.6)]
+    if TW_ON:
+        rows += [("R_W discharge path (C_W recharge on PERM↑, averaged ≤ 1 / T_W)", v / (R_W * (1 - R_W_TOL)))]
+    rows += [
             ("Q165 inputs 3 × 470 k (OV, BPF, PC_EN̅ all high)", 3 * v / (R_IN165 * 0.99)),
             ("U182 ATL431 I_min max (regulation)", ATL["IMIN"]),
             ("ATL431 divider 88.7 k + 100 k", v / ((R1Z + R2Z) * 0.99))]
@@ -429,7 +435,7 @@ def sec_Z():
           f"≤ {V_DZ[1]} V, rail at its max, 59.4 Hz |")
     print(f"| **Rail minimum** (ripple between crests, C_R 10 µF X7R min {C_R[0] * 1e6:.1f} µF) | **{rmin:.3f} V** | the "
           "ATL431 stops sinking below its regulation point; the load is billed in full (incl. its own I_min) |")
-    marg = [("SN74LVC1G74 / 1G32 / 1G02 / 1G08 V_CC min", 1.65), ("TLV3012B V_S min", 1.8), ("TLV7031 V_DD min", 1.6),
+    marg = [(("SN74LVC1G74 / 1G32 / 1G02 / 1G08 V_CC min" if TW_ON else "SN74LVC1G74 / 1G32 / 1G02 V_CC min"), 1.65), ("TLV3012B V_S min", 1.8), ("TLV7031 V_DD min", 1.6),
             ("74HC4060 V_CC min", 2.0), ("REF3312 V_IN min [verify DS]", 1.8), ("U156 TPS3808 V_DD min", 1.7)]
     for nm, vmin in marg:
         print(f"| Reset / operating margin: {nm} | {rmin - vmin:+.2f} V | rail min − {vmin} V |")
@@ -505,7 +511,7 @@ def sec_OV3():
     vin, od, dvdt = ov3_vin(R_OVB, R_OVH)
     vin_ds, _, _ = ov3_vin(R_OVB, R_OVH, T_RESP_DS)
     print("## OV3. OV cutoff and the transient envelope (finding 1)\n")
-    print("```\nU181 REF3312 1.25 V (Z152) → REF net: U171 IN−, U173 IN−, U174 IN+, U179 IN+ (one reference; 100 nF out)\n"
+    print("```\nU181 REF3312 1.25 V (Z152) → REF net: U171 IN−, U173 IN−, U174 IN+" + (", U179 IN+" if TW_ON else "") + " (one reference; 100 nF out)\n"
           f"U171 TLV3012B: IN+ = bulk × {R_OVB / 1e3:g} k / (3 × 1.00 M 0.1 % + {R_OVB / 1e3:g} k 0.1 %), R_H {R_OVH / 1e6:g} M 1 % "
           f"OUT → IN+; OUT = OV → {R_IN165 / 1e3:g} k → Q165 (B–E 1 M)\nQ165 → Q164 (base {R_B164 / 1e6:g} M from the bulk, B–E 100 k) → Q162 gate "
           "to source: Q162 fully OFF (no linear region)\n```\n")
@@ -673,8 +679,11 @@ def sec_CNT():
           "U177 SN74LVC1G32: U175 MR = PERM̅ OR SAG        (CONF restarts on any missing crest)\nU175 74HC4060: CLK = U173 "
           "pulse (120 Hz), Q14 = CONF (8192 consecutive admitted crests while PERM)\nZ152 POR: C_T = 0 → SAG high → count "
           "cleared and CONF reset at power-up\nU169 SN74LVC1G27 (was LVC1G08): PRE_OK = NOR(PERM, BPF, SAG)   (U161a Q, "
-          "U161b Q with a 100 k pull-up: open = dark; U174 SAG)\nU180 SN74LVC1G08: Q160 gate = PRE_OK AND W_ok   (precharge "
-          "only while PERM low, BPF clear, no sag and the hold-off over)\n```\n")
+          "U161b Q with a 100 k pull-up: open = dark; U174 SAG)\n" + (
+              "U180 SN74LVC1G08: Q160 gate = PRE_OK AND W_ok   (precharge only while PERM low, BPF clear, no sag and the "
+              "hold-off over)\n" if TW_ON else
+              "Q160 gate = PRE_OK (U169) directly: precharge only while PERM low, BPF clear and no sag (T_W hold-off U179 / "
+              "U180 dropped, lead ruling 7752879917)\n") + "```\n")
     vsag_hi = sag_thr()[1]
     print("**SAG gates the precharge (new in rev 11f).** A stuck-asserted SAG net blocks the precharge, so it is fail-dark "
           "by structure, not a counted case. At power-up the precharge waits for the first crest above the sag threshold "
@@ -690,16 +699,15 @@ def sec_CNT():
     print("| Single fault | Outcome | Bound / evidence |\n|---|---|---|")
     rows = [
         ("U170 / U172 Q stuck high, CNT_CLR̅ stuck high", "BPF at the next PERM↑ (nuisance-dark)", "dark; P-ATT"),
-        ("U170 / U172 inert, CNT_CLR̅ stuck low (U178 out low)", "count never reaches 2: SD path in range; T_W bound below "
-         "range", "section TW single-segment bound"),
+        ("U170 / U172 inert, CNT_CLR̅ stuck low (U178 out low)", "count never reaches 2; healthy bypass: the attempt closes (normal); in range the SD path latches a failed closure", "single fault: State D / S3; with a failed bypass (double): section ATT (information)"),
         ("U175 stuck (no CONF)", "count cleared only by sags: nuisance-dark after a later no-sag restart", "dark; P-ATT2"),
-        ("U175 Q14 stuck high (CONF stuck on)", "count held clear", "SD path + section TW bound"),
+        ("U175 Q14 stuck high (CONF stuck on)", "count held clear", "single fault: State D / S3 (healthy bypass); double: section ATT"),
         ("**SAG net stuck asserted** (U174 out high, C_T short, U173 out low / stuck high, sag divider top open, D164 open)",
          "U169 NOR input high: **Q160 never on, no precharge** (structural; independent of the counter and the bypass)",
          f"**fail-dark; VA ≤ 33 VAC × I_UP {I_UP_F * 1e3:.2f} mA = {33.0 * I_UP_F:.3f} VA** (coarse bound)"),
         ("U177 / U178 SAG input stuck high (pin fault after the net)", "count held clear, CONF reset; precharge gating "
-         "intact. Healthy bypass: the attempt closes → normal operation", "alone: State D / S3 envelope; **with a failed-open "
-         "bypass (double fault): section TW**"),
+         "intact. Healthy bypass: the attempt closes → normal operation", "alone: State D / S3 envelope; with a failed-open "
+         "bypass (double fault): section ATT (information)"),
         ("U169 SAG input open / stuck low", "precharge no longer paused by a sag; the counter still sees SAG", "count intact: "
          "N = 2 bounds (rev 11e) unchanged"),
         ("U169 BPF input open", "100 k pull-up to Z152 → BPF read high → Q160 off", "dark (fail-dark)"),
@@ -708,10 +716,10 @@ def sec_CNT():
         ("**D158 short** (forced immediate enable)", "enable at closure (T_DLY = 0)", "F2 row d158 (own run)"),
         ("**U167 output stuck (BP_DLYs = 1)**", "Q162 still forced off in PRE by PC_EN̅ through Q165; BPF may nuisance-latch "
          "through BPF_CLK = SD_HI", "F2 row u167 (own run)"),
-        ("U179 out stuck high (W_ok always)", "no hold-off: count + SD paths unchanged", "single fault: no effect (count "
-         "intact); with a count fault AND a failed bypass (triple): rev 11e att DP (reported)"),
-        ("U179 out stuck low / U180 out low", "Q160 never on: no precharge", "dark (fail-dark)"),
     ]
+    if TW_ON:
+        rows += [("U179 out stuck high (W_ok always)", "no hold-off: count + SD paths unchanged", "single fault: no effect"),
+                 ("U179 out stuck low / U180 out low", "Q160 never on: no precharge", "dark (fail-dark)")]
     for r in rows:
         print(f"| {r[0]} | {r[1]} | {r[2]} |")
     print()
@@ -798,6 +806,113 @@ def sec_TW():
     K["R11F-VRESTART"] = f"{v_restart:.2f}"
 
 
+def att_dp_v0(vrms, cm, T, ph, v0=0.0, nstep=200, dv=0.05, rext=0.0):
+    """E.att_dp (precharge / drain / idle at every step: UNLIMITED segments, any sag / return shape, no T_W) with the
+    window start restricted to bulk >= v0. v0 = 0 is E.att_dp exactly."""
+    import numpy as np
+    rmin = RW.RS * 0.95 + 2 * A.R_PC1 * (1 - A.R_PC_TOL) + rext
+    C = RW.C0 * cm
+    rb, pos = B.p_half_energy()
+    pmax = rb + (rb / B.V_RA_FALL[0]) ** 2 * Dd.R_Q162_D
+    vmax = SQ2 * vrms - 2 * A.VD_MIN + 0.5
+    vg = np.arange(0.0, vmax + dv, dv)
+    iaux = np.array([i_bulk_max(x) for x in vg])
+    w = 2 * math.pi * RW.F
+    dt = 1 / (RW.F * nstep)
+    n = int(round(T * RW.F * nstep))
+    Vf = np.zeros_like(vg)
+    idr = np.where(vg >= B.V_RA_FALL[0], (pmax / RW.ETA) / np.maximum(vg, 1.0), 0.0)
+    for k in reversed(range(n)):
+        vs = SQ2 * vrms * abs(math.sin(w * k * dt + ph))
+        ip = np.maximum(0.0, vs - 2 * A.VD_MIN - vg) / rmin
+        r1 = ip * ip * dt + np.interp(vg + (ip - iaux) * dt / C, vg, Vf)
+        r0 = np.interp(np.maximum(vg - iaux * dt / C, 0.0), vg, Vf)
+        r2 = np.where(idr > 0, np.interp(np.maximum(vg - (idr + iaux) * dt / C, 0.0), vg, Vf), -1.0)
+        Vf = np.maximum(np.maximum(r1, r0), r2)
+    return float(Vf[vg >= v0 - 1e-9].max())
+
+
+def att_va_v0(vrms, cm, T, v0=0.0, rext=0.0, nph=8):
+    best = max(att_dp_v0(vrms, cm, T, k * math.pi / nph, v0=v0, rext=rext) for k in range(nph))
+    isag = irms_line_f(vrms, f=lambda a: abs(a) / ((R_SAGT + R_SAGB) * 0.99))
+    return vrms * (math.sqrt(best / T) + I_UP_F + isag)
+
+
+def sec_ATT():
+    """T_W dropped (lead ruling 7752879917 item 1): every bound that cited T_W re-derived without it."""
+    v_r = max(0.0, B.V_RA_FALL[0] - 0.5)
+    print("## ATT. T_W dropped: repeated-attempt bounds without the hold-off, and the T_W dependence check (ruling item 1)\n")
+    print("Lead ruling #8 7752879917 item 1 drops the T_W hold-off (U179, U180, D_W, C_W, R_W and two decaps: −7 parts) "
+          "because it only limited a double fault. Q160 is now driven by PRE_OK = NOR(PERM, BPF, SAG) (U169) directly. "
+          "First light is unchanged: T_W was transparent at power-up (C_W = 0). Every bound below is **control-free and "
+          "has no segment limit**: at every step the adversary chooses precharge (Q158 on through the R_PC minimum path), "
+          f"drain (buck on at P_max, only while bulk ≥ V_RA fall min {B.V_RA_FALL[0]:.2f} V) or idle (aux only), so any "
+          "number of sag / return cycles, attempts and aborts, at any onset phase, is inside it. Source resistance 0 Ω (the "
+          "reviewer's sensitivity), R_PC at minimum, aux at datasheet maximum, 8 window phases, line VA = V_rms × (√(∫i² / T) "
+          "+ I_UP + sag divider). **Calculation.**\n")
+    print("| Case | Class | Line | Start bulk | C | Window | Bound (VA) | Limit (target) | Margin |\n"
+          "|---|---|---|---|---|---|---|---|---|")
+    res = {}
+    cases = [("Mixed sag / return, **bypass failed open** (single fault + admitted line disturbance)", "event", 33.0,
+              0.0, (0.2, 1.0), 17.0, 16.5),
+             ("same", "event", 24.0, 0.0, (0.2,), 17.0, 16.5),
+             ("Mixed sag / return from 1 s, bypass failed open, bulk ≥ restart level (information: the reviewer's 4.80 "
+              "question; with T_W the single-segment value was 5.139)", "info", 33.0, v_r, (0.2,), 5.1, 4.80),
+             ("Double: counter defeated AND bypass failed open, ≤ 20 VAC SD-race band (information; not a design case)",
+              "info", 20.0, v_r, (0.2,), 5.1, 4.80),
+             ("same", "info", 17.5, v_r, (0.2,), 5.1, 4.80)]
+    for nm, cl, vr, v0, Ts, lim, tgt in cases:
+        for cm in (0.8, 1.2):
+            for T in Ts:
+                va = att_va_v0(vr, cm, T, v0=v0)
+                res[(nm[:12], cl, vr, cm, T)] = va
+                print(f"| {nm} | {cl} | {vr} VAC | {v0:.2f} V | ×{cm} | {T * 1e3:.0f} ms | **{va:.3f}** | {lim} ({tgt}) | "
+                      f"{(tgt - va) * 1e3:+.0f} mVA |")
+                sys.stdout.flush()
+    ev = max(v for k, v in res.items() if k[1] == "event")
+    p1 = max(v for k, v in res.items() if k[0].startswith("Mixed sag / return from") or (k[1] == "info" and k[2] == 33.0))
+    dbl = max(v for k, v in res.items() if k[1] == "info" and k[2] <= 20.0)
+    print(f"\n**Mixed sag / return windows with a failed-open bypass (single fault), no T_W: ≤ {ev:.3f} VA** in any 200 ms "
+          f"or 1 s window vs 16.5 (**{(16.5 - ev):+.2f} VA**). With T_W the same class was 6.863 VA (one segment): the drop "
+          "costs bound, not a pass. A healthy-bypass sag / return sequence is the F2 `reopen` row (any number of "
+          "re-precharges and closures, job F2): it never used T_W.\n")
+    print(f"**From 1 s with the bulk at the restart level (information): ≤ {p1:.3f} VA** at 33 VAC. This does not meet 4.80, "
+          "and **it did not with T_W either** (single segment 5.139 VA). The class stays an AC-return event, as in rev 11e "
+          "and the rev 11f draft: each return is a line disturbance; once the line is steady and in range the SD path latches "
+          "the first failed closure. Open for the reviewer as before; T_W does not change the answer.\n")
+    print(f"**Double fault (information only, ruling item 3 classes double / triple faults as not design cases): ≤ "
+          f"{dbl:.3f} VA** at ≤ 20 VAC (was 1.504 with T_W).\n")
+    print("### T_W dependence (FMEA): nothing single-fault depends on T_W\n")
+    print("| Row that cited T_W in the rev 11f draft | Single fault? | T_W-free evidence | Result without T_W |\n"
+          "|---|---|---|---|")
+    deps = [
+        ("U170 / U172 inert, CNT_CLR̅ stuck low (counter defeated)", "yes", "bypass healthy → the attempt closes; State D "
+         "jobs 10–16 / S3; in range a failed closure latches through SD", "pass (no T_W credit used)"),
+        ("U175 Q14 stuck high (CONF stuck on)", "yes", "as above", "pass"),
+        ("U177 / U178 SAG pin stuck high", "yes", "as above; precharge gate intact", "pass"),
+        ("SAG net stuck asserted", "yes", "U169 NOR blocks Q160: fail-dark, ≤ "
+         f"{33.0 * I_UP_F:.3f} VA (section CNT)", "pass (structural)"),
+        ("SAG stuck released / U175 stuck (no CONF)", "yes", "nuisance-dark; P-ATT2", "unchanged"),
+        ("Bypass failed open + admitted mixed sag / return windows", "yes (one fault)",
+         f"this section, unlimited segments: ≤ {ev:.3f} VA", f"pass vs 16.5 ({(16.5 - ev):+.2f} VA)"),
+        ("Healthy bypass + mixed sag / return windows", "no fault", "F2 `reopen` row (job F2)", "pass (never used T_W)"),
+        ("First second, worst corner + worst single fault", "yes", "F2 rows (job F2); T_W transparent at power-up",
+         "unchanged"),
+        ("First light", "—", "C_W = 0 at power-up: T_W never delayed first light", "unchanged (1.97 / 2.81 s)"),
+        ("Counter defeated AND bypass failed open (≤ 20 VAC)", "**no: double**", f"this section ≤ {dbl:.3f} VA",
+         "information only (ruling items 1, 3)"),
+        ("Triple (also the SD path missed at 33 VAC)", "no: triple", f"this section ≤ {p1:.3f} VA",
+         "information only (ruling item 3)"),
+    ]
+    for d in deps:
+        print(f"| {' | '.join(d)} |")
+    print("\n**Result: no single-fault row depends on T_W; T_W is dropped.**\n")
+    K["R11F-ATT-MIXED"] = f"{ev:.3f}"
+    K["R11F-ATT-FROM1S"] = f"{p1:.3f}"
+    K["R11F-ATT-DOUBLE"] = f"{dbl:.3f}"
+    K["R11F-TW-DEP"] = "none (dropped)"
+
+
 # ================================================================ H2 / HS
 R_BL = E.R_BL
 V_PF9 = 12.97                                               # #9 worst PF threshold (handoff)
@@ -855,6 +970,9 @@ ADDED_F = [("U181", "REF3312AIDBZR", "shared 1.25 V reference"), ("C (U181 in / 
            ("Q181 + D181 / D182", "MMDT5551 + BAS116 ×2", "Q150 turn-off followers (3)"),
            ("R_OVT", "3 × 1.00 M 0.1 % (was one 3.32 M)", "OV divider (+2)")]
 REMOVED_F = [("Q167", "BSS123 CONF open drain"), ("CNT_CLR̅ 330 k", "pull-up"), ("Z152 BZX84C4V7LT1G", "replaced by U182")]
+if not TW_ON:                                               # T_W dropped (ruling 7752879917): -7 parts
+    ADDED_F = [a for a in ADDED_F if a[0] not in ("U179", "U180", "D_W, C_W, R_W")]
+    ADDED_F = [("decaps U177 / U178", "100 nF ×2", "one per IC (2)") if a[0].startswith("decaps") else a for a in ADDED_F]
 
 
 def part_count_f():
@@ -893,24 +1011,30 @@ def rev11f_bom():
         _r("R11F-2", "U177", "SN74LVC1G32DBVR", "TI", "OR gate (LCSC C10096 123,011)", "SOT-23-5", 0.063, 0.05, "jlc", 5),
         _r("R11F-3", "U178", "SN74LVC1G02DCKR", "TI", "NOR gate (LCSC C113520 16,482; TI maker; was a UMW row under the TI "
            "DBV MPN, not acceptable)", "SC-70-5", 0.0653, 0.06, "jlc", 5),
-        _r("R11F-4", "U180", "SN74LVC1G08DBVR", "TI", "AND gate (LCSC C7666 194,654)", "SOT-23-5", 0.049, 0.04, "jlc", 5),
+    ] + ([_r("R11F-4", "U180", "SN74LVC1G08DBVR", "TI", "AND gate (LCSC C7666 194,654)", "SOT-23-5", 0.049, 0.04, "jlc", 5)] if TW_ON else []) + [
         _r("R11F-5", "U182", "ATL431LIBQDBZR", "TI", "Z152 shunt 2.5 V ref, I_min 80 uA (LCSC C701720 4,646)", "SOT-23-3",
            0.15, 0.12, "jlc", 3),
         _r("R11F-6", "D5", "SM15T56CAY", "STMicroelectronics", "terminal TVS 1500 W, V_RM 48 V (LCSC C1976813 1,092)", "SMC",
            0.5348, 0.45, "jlc", 2),
-        _r("R11F-7", "U174,U179", "TLV7031DBVR", "TI", "SAG / T_W comparators 0.9 uA push-pull (LCSC C2869832 81,427)",
-           "SOT-23-5", 0.39, 0.32, "jlc", 10),
-        _r("R11F-8", "D181,D182,D_W", "BAS116", "Nexperia", "low-leakage diodes (LCSC C48502)", "SOT-23", 0.03, 0.02, "est", 9),
-        _r("R11F-9", "MISC39", "rev 11f passives", "various", "REF caps 2, decaps 4, C_W 100 nF C0G + R_W 3.3 M, ATL431 "
-           "88.7 k / 100 k, C_R 10 uF, OV 3 x 1 M 0.1 % (- 3.32 M), - CNT_CLR 330 k; value-only changes not counted",
-           "0603/0805/1206", 0.10, 0.07, "est", 26),
+        _r("R11F-7", "U174,U179" if TW_ON else "U174", "TLV7031DBVR", "TI", "SAG / T_W comparators 0.9 uA push-pull (LCSC C2869832 81,427)" if TW_ON else "SAG timer comparator 0.9 uA push-pull (LCSC C2869832 81,427)",
+           "SOT-23-5", 0.39, 0.32, "jlc", 10 if TW_ON else 5),
+        _r("R11F-8", "D181,D182,D_W" if TW_ON else "D181,D182", "BAS116", "Nexperia", "low-leakage diodes (LCSC C48502)",
+           "SOT-23", 0.03, 0.02, "est", 9 if TW_ON else 6),
+        (_r("R11F-9", "MISC39", "rev 11f passives", "various", "REF caps 2, decaps 4, C_W 100 nF C0G + R_W 3.3 M, ATL431 "
+            "88.7 k / 100 k, C_R 10 uF, OV 3 x 1 M 0.1 % (- 3.32 M), - CNT_CLR 330 k; value-only changes not counted",
+            "0603/0805/1206", 0.10, 0.07, "est", 26) if TW_ON else
+         _r("R11F-9", "MISC39", "rev 11f passives", "various", "REF caps 2, decaps 2 (U177 / U178), ATL431 88.7 k / 100 k, "
+            "C_R 10 uF, OV 3 x 1 M 0.1 % (- 3.32 M), - CNT_CLR 330 k; T_W C_W / R_W dropped; value-only changes not counted",
+            "0603/0805/1206", 0.067, 0.047, "est", 18)),
     ]
     add = dict(add)
     if add.get("SN74LVC1G08DBVR", 0) > 0:                  # U169 LVC1G08 -> LVC1G27 (R11F-10)
         add["SN74LVC1G08DBVR"] -= 1
-    out.append(_r("R11F-10", "U169", "74LVC1G27GW,125", "Nexperia", "3-input NOR PRE_OK = NOR(PERM, BPF, SAG) (LCSC C548320 "
-                  "2,572; approved alternate on the same SOT-363 / SC-70-6 land: TI SN74LVC1G27DCKR C2871289 326)", "SOT-363", 0.1652,
-                  0.15, "jlc", 1))
+    # U169: TI primary (lead ruling 7752879917 item 5); Nexperia 74LVC1G27GW,125 is an UNADMITTED alternate until its pin
+    # map is verified from its own datasheet. TI SCES488F DCK pinout: A 1, GND 2, B 3, Y 4, VCC 5, C 6.
+    out.append(_r("R11F-10", "U169", "SN74LVC1G27DCKR", "TI", "3-input NOR PRE_OK = NOR(PERM, BPF, SAG) (LCSC C2871289 326, "
+                  "THIN: sourcing_risk; unadmitted alternate on the same SC-70-6 land: Nexperia 74LVC1G27GW,125 C548320 "
+                  "2,572, pin map unverified)", "SC-70-6", 0.1465, 0.13, "jlc", 1))
     return out, add, j
 
 
@@ -939,8 +1063,10 @@ def sec_C():
     for nm, d in (("rev 8", d8), ("rev 11c", d1c), ("rev 11d", d1d), ("rev 11e", d1e)):
         print(f"| {nm} | " + " | ".join(f"{d1f[q] - d[q]:+.2f}" for q in Q) + " |")
     add, rem = part_count_f()
-    print(f"\n**Part count vs rev 11e: +{add} added, −{rem} removed, net +{add - rem}** (rev 11e was +22 vs rev 11d; the lead "
-          "asked for a report above ≈ 10). The rev 11e STPS3150U bridge change is reverted (MBRS2H100, pinned).\n")
+    print(f"\n**Part count vs rev 11e: +{add} added, −{rem} removed, net +{add - rem}**" +
+          (" (rev 11e was +22 vs rev 11d; the lead asked for a report above ≈ 10)" if TW_ON else
+           " (T_W dropped: U179, U180, D_W, C_W, R_W and two decaps, −7 vs the rev 11f draft's +20; lead ruling 7752879917 "
+           "item 2 accepts +13)") + ". The rev 11e STPS3150U bridge change is reverted (MBRS2H100, pinned).\n")
     print("| Added | MPN / value | Function |\n|---|---|---|")
     for a in ADDED_F:
         print(f"| {a[0]} | {a[1]} | {a[2]} |")
@@ -957,6 +1083,36 @@ def sec_C():
         K[f"R11F-COST-VS-{nm}"] = " / ".join(f"{d1f[q] - d[q]:+.2f}" for q in Q)
     K["R11F-UNIQUE"] = f"{n1f} (11e {n1e}, 11d {n1d}, 11c {n1c}, rev 8 {n8})"
     K["R11F-PARTS-VS-11E"] = f"+{add} -{rem} = +{add - rem}"
+    print("### #10 `sourcing_risk` additions (rev 11f; LCSC / JLC search 2026-12-15 15:17:59–15:18:10 PST, "
+          "`hardware/bom/evidence/jlc-r11f-3.search.txt`; earlier rows 13:48–13:57 PST)\n")
+    print("| Ref | Part (LCSC, stock) | Alternate | Note |\n|---|---|---|---|")
+    for r in SOURCING_RISK_F:
+        print(f"| {' | '.join(r)} |")
+    print()
+
+
+SOURCING_RISK_F = [
+    ("U1", "TI LMR38020FDDAR (C5149193, **2**; was 7 at 13:48)", "**none found** with FPWM: LMR38020FSDDAR C5219334 0, "
+     "FSQDDARQ1 0; LMR38020SDDAR (15,660) is not FPWM (rejected)", "TI-direct / distributor path [verify]"),
+    ("U169", "TI SN74LVC1G27DCKR (C2871289, **326**)", "Nexperia 74LVC1G27GW,125 C548320 2,572, same land, **unadmitted** "
+     "(pin map from its own datasheet not yet verified); TI SN74LVC1G27DBVR C128410 726 (SOT-23-6, different land)",
+     "TECH PUBLIC / MSKSEMI rows under TI MPNs not acceptable"),
+    ("U171, U173", "TI TLV3012BIDBVR (C20345924, **317**; 2 per unit)", "TLV3012BIDCKR C20345925 81 (SC-70-6, other land); "
+     "TLV3012AIDBVR C62505 122 (same land; A-grade V_OS / t_pd: OV3 and SAG re-run required)", "thin"),
+    ("R_SAGB", "Vishay TNPW080566K5BEEA 66.5 k 0.1 % 0805 (C2088938, **419**)", "0603 land: Viking ARG03BTC6652 C2684569 "
+     "1,430; Vishay TNPW060366K5BEEA C2075645 952; Yageo RT0603BRD0766K5L C861515 842 (0.1 % 25 ppm, 75 V: ≥ 1.3 V "
+     "across it)", "footprint choice at schematic freeze"),
+    ("R_F", "Yageo RT0805BRD07453KL 453 k 0.1 % 0805 (C865502, **234**)", "Viking ARG05BTC4533N C2683099 12 (0805); "
+     "Yageo RT1206BRD07453KL C870746 4,969 (1206 land, 200 V)", "thin"),
+    ("Q168, Q176, Q181", "Diodes MMDT5551-7-F (C500783, thin)", "JSMSEMI MMDT5551-JSM C33960091 55,768; hongjiacheng "
+     "MMDT5551 C41375116 26,159; CBI MMDT5551DW C2919803 18,881: **unadmitted**, datasheets not retrieved (LCSC serves "
+     "HTML to scripted fetches); admit only after h_FE 50–300 at 0.1–1 mA, V_CEO ≥ 150 V and the SOT-363 pin map are checked",
+     "HFE_Z (50, 300) is the design basis"),
+    ("C_T", "Yageo CC1206JRNPO9BN223 22 nF C0G 5 % 50 V 1206 (C7500389, 9,964)", "Walsin 1206N223J500CT C880899 835",
+     "**not thin**: now pinned (was not fetched)"),
+    ("carried", "TPS3808G01DBVR (LCSC 0), SN74LVC74APWR, TPS389001DSER, BZX84C12-7-F, C96, REF3125, BAT54", "see rev 11c / 11d "
+     "lists", "unchanged"),
+]
 
 
 # ================================================================ F2 (rev 11e port + D158 / U167 rows)
@@ -1015,7 +1171,7 @@ def main():
           f"{i_cin_rms(33.0) * 1e3:.3f} mA at 33 VAC, Z152 load {Z_LOAD * 1e3:.3f} mA, R_ZS {R_ZS:g} Ω, bypass turn-on ≤ "
           f"{B.T_BP_ON * 1e3:.2f} ms. Sections: {' '.join(sorted(SECT))}.\n")
     for s, f in (("AUX", sec_AUX), ("Z", sec_Z), ("PC", sec_PC), ("OV3", sec_OV3), ("SAG", sec_SAG), ("CNT", sec_CNT),
-                 ("TW", sec_TW), ("H2", sec_H2)):
+                 ("TW", sec_TW if TW_ON else sec_ATT), ("ATT", sec_ATT), ("H2", sec_H2)):
         if s in SECT:
             f()
             sys.stdout.flush()
