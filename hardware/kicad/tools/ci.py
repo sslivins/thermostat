@@ -4,14 +4,20 @@
 
 --policy product (the default, and the only policy allowed on the real
 tree) requires exactly the product projects main and plate with their
-boards, and a non-empty ports manifest for main in every state; a gated
+boards and their canonical identity (dir, root schematic and, for main,
+the reviewed ports manifest main/ports.yaml) in every state; a gated
 project with ports must produce boundary.json.  --policy demo (CI
-fixtures on the demo tree only) accepts any project set.
+fixtures on the demo tree only) accepts any project set.  Under every
+policy, project paths must be plain relative paths inside the tree, file
+keys bare names, no symlinks, and no two projects may resolve to one
+directory or root schematic.
 
 KI (default: the directory above tools/) holds projects.yaml, which states
 for the library and every project whether it is generated from YAML or
-frozen (hand-maintained in the KiCad GUI).  Steps, all run even after a
-failure so the artifact set is complete:
+frozen (hand-maintained in the KiCad GUI).  Steps run even after a
+gate failure so the artifact set is complete, except that an invalid
+registry or project identity stops the run at step 1 (no gate executes
+against an aliased or redirected project):
 
   1. state     projects.yaml schema and the files each state requires
                (PROJECT_STATE)
@@ -62,7 +68,13 @@ GEN_SUFFIX = (".kicad_sch", ".kicad_pro")
 GEN_NAMES = ("sym-lib-table", "fp-lib-table")
 # product policy: project id -> fixed board and whether a ports manifest
 # (the contract boundary gate) is mandatory in every state
-PRODUCT = {"main": {"board": "main", "ports": True}, "plate": {"board": "plate", "ports": False}}
+# and the canonical identity (directory, root schematic, reviewed manifest):
+# two ids may never alias one project, and main's boundary manifest is its own
+PRODUCT = {
+    "main": {"board": "main", "dir": "main", "root": "thermostat-main.kicad_sch", "ports": "ports.yaml"},
+    "plate": {"board": "plate", "dir": "plate", "root": "thermostat-plate.kicad_sch", "ports": None},
+}
+FILE_KEYS = ("root", "design", "ports", "waivers")
 DEFERRED = {
     "pin_tables": "connector/pin tables: generated from the drawn connector sheets (phase 1 end)",
     "test_points": "test-point list: after the stable sheets carry their TPs (phase 1 end)",
@@ -141,7 +153,55 @@ def load_state(ki: pathlib.Path, policy="product"):
                 bad.append(f"PROJECT_STATE: {name}: board must be {rule['board']!r}, got {pr.get('board')!r}")
             if rule["ports"] and not (isinstance(pr.get("ports"), str) and pr["ports"].strip()):
                 bad.append(f"PROJECT_STATE: {name}: the contract boundary manifest (ports) is mandatory")
+            for k in ("dir", "root", "ports"):
+                if pr.get(k) != rule[k]:
+                    bad.append(f"PROJECT_STATE: {name}: {k} must be {rule[k]!r} (canonical product identity), "
+                               f"got {pr.get(k)!r}")
     return lib, prjs, bad
+
+
+def identity(ki: pathlib.Path, prjs):
+    """Path identity, checked before any gate runs: every project directory
+    is a plain relative path inside the tree (no absolute path, no ..,
+    no symlink), file keys are bare file names, and no two projects share a
+    directory or a root schematic after resolution.  The ports manifest is
+    a regular file inside its own project directory."""
+    bad, seen_dir, seen_root = [], {}, {}
+    kr = ki.resolve()
+    for name, pr in prjs.items():
+        if not isinstance(pr, dict):
+            continue
+        dv = str(pr.get("dir", ""))
+        pp = pathlib.PurePosixPath(dv)
+        if not dv or pp.is_absolute() or "\\" in dv or ".." in pp.parts or dv in (".", "./"):
+            bad.append(f"PROJECT_STATE: {name}: dir {dv!r} must be a plain relative path inside the tree")
+            continue
+        for k in FILE_KEYS:
+            v = pr.get(k)
+            if v is not None and (not isinstance(v, str) or "/" in v or "\\" in v or v in (".", "..")):
+                bad.append(f"PROJECT_STATE: {name}: {k} {v!r} must be a bare file name in the project dir")
+        d = ki / dv
+        rd = d.resolve()
+        p, link = d, False
+        while p != ki and p != p.parent:
+            link = link or p.is_symlink()
+            p = p.parent
+        if link:
+            bad.append(f"PROJECT_STATE: {name}: dir {dv!r} is or passes through a symlink")
+        if rd != kr and kr not in rd.parents:
+            bad.append(f"PROJECT_STATE: {name}: dir {dv!r} escapes the KiCad tree")
+        if rd in seen_dir:
+            bad.append(f"PROJECT_STATE: {name}: dir aliases project {seen_dir[rd]} ({dv!r})")
+        seen_dir.setdefault(rd, name)
+        root = (rd / str(pr.get("root", ""))).resolve()
+        if root in seen_root:
+            bad.append(f"PROJECT_STATE: {name}: root schematic aliases project {seen_root[root]}")
+        seen_root.setdefault(root, name)
+        for k in FILE_KEYS:
+            v = pr.get(k)
+            if isinstance(v, str) and (d / v).is_symlink():
+                bad.append(f"PROJECT_STATE: {name}: {k} {v!r} is a symlink (redirected identity)")
+    return bad
 
 
 def check_state(ki, lib, prjs):
@@ -267,11 +327,20 @@ def main():
     lib, prjs, bad = load_state(ki, a.policy)
     if a.policy != "product" and ki == HERE.parent.resolve():
         bad.append("PROJECT_STATE: the product tree must run with --policy product")
+    bad += identity(ki, prjs)
+    blocked = bool(bad)
     if not bad:
         bad = check_state(ki, lib, prjs)
     run.inline("state", bad)
-    run.inline("regen", regen(ki, lib, prjs) if lib is not None else
-               ["PROJECT_STATE: regen not run (projects.yaml invalid)"])
+    if blocked:
+        # an invalid registry or project identity never reaches a gate: the
+        # state step already fails the run; nothing below executes
+        run.record("regen", "SKIP: blocked by state (registry/identity invalid)", [])
+        run.record("gates", "SKIP: blocked by state (registry/identity invalid)", [])
+        prjs, lib = {}, None
+    else:
+        run.inline("regen", regen(ki, lib, prjs) if lib is not None else
+                   ["PROJECT_STATE: regen not run (projects.yaml invalid)"])
 
     mandatory = ["steps.tsv", "kicad-version.txt", "ci-findings.json"]
     lib_dir = ki / (lib or {}).get("dir", "lib")
@@ -281,7 +350,7 @@ def main():
                   if isinstance(pr, dict) and pr.get("status") in ("generated", "frozen")]
                + ["--json", out / "lib_check.json"])
         mandatory.append("lib_check.json")
-    else:
+    elif not blocked:
         run.record("lib_check", "DEFER: library status absent (milestone 2)", [])
 
     raws = []
@@ -317,7 +386,7 @@ def main():
             args.append("--eligible")
         run.py("bom", args)
         mandatory += ["bom/bom-g2b-refs.csv", "bom/bom-g2b-summary.json"]
-    else:
+    elif not blocked:
         run.record("bom", "DEFER: no gated project yet", [])
 
     if a.no_fixtures:

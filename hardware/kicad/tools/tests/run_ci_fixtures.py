@@ -66,6 +66,7 @@ def build_tree(kind, td: pathlib.Path):
         m = ki / "main"
         m.mkdir()
         d = yaml.safe_load((TESTS / "p0" / "design.yaml").read_text())
+        d["project"] = "thermostat-main"  # the canonical product root schematic
         d["lib"] = "../lib/thermostat.kicad_sym"
         d["lib_uri"] = "${KIPRJMOD}/../lib/thermostat.kicad_sym"
         (m / "design.yaml").write_text(yaml.safe_dump(d, sort_keys=False))
@@ -73,7 +74,7 @@ def build_tree(kind, td: pathlib.Path):
         shutil.copy(TESTS / "p0" / "waivers.yaml", m / "waivers.yaml")
         schgen.build(m / "design.yaml", m)
         st["library"]["status"] = "generated"
-        st["projects"]["main"].update(status="generated", root="p0.kicad_sch")
+        st["projects"]["main"].update(status="generated")
     (ki / "projects.yaml").write_text(yaml.safe_dump(st, sort_keys=False))
     return ki, "product"
 
@@ -262,6 +263,58 @@ def c19(ki):
 def c20(ki):
     """the real tree run with --policy demo (policy downgrade)"""
     return None
+
+
+
+# ------------------------------------------------ project identity (round 3)
+@case("C21", "PROJECT_STATE", tree="product")
+def c21(ki):
+    """product: plate aliases main (same dir and root schematic)"""
+    edit_state(ki, lambda st: st["projects"]["plate"].update(dir="main", root="thermostat-main.kicad_sch"))
+
+
+@case("C21-2", "PROJECT_STATE", tree="demo")
+def c21_2(ki):
+    """any policy: a second project id resolving to the same dir/root (demo/. alias)"""
+    edit_state(ki, lambda st: st["projects"].update(
+        alias=dict(st["projects"]["demo"], dir="demo/.")))
+
+
+@case("C21-3", "PROJECT_STATE", tree="demo")
+def c21_3(ki):
+    """any policy: project dir escapes the tree via .."""
+    edit_state(ki, lambda st: st["projects"]["demo"].update(dir="../ki/demo"))
+
+
+@case("C21-4", "PROJECT_STATE", tree="demo")
+def c21_4(ki):
+    """any policy: project dir is a symlink to another project's directory"""
+    (ki / "demo2").symlink_to(ki / "demo", target_is_directory=True)
+    edit_state(ki, lambda st: st["projects"].update(alias=dict(st["projects"]["demo"], dir="demo2")))
+
+
+@case("C22", "PROJECT_STATE", tree="gated")
+def c22(ki):
+    """product: main bound to a different manifest file in its own dir (redirected manifest)"""
+    shutil.copy(ki / "main" / "ports.yaml", ki / "main" / "ports-relaxed.yaml")
+    edit_state(ki, lambda st: st["projects"]["main"].update(ports="ports-relaxed.yaml"))
+
+
+@case("C22-2", "PROJECT_STATE", tree="gated")
+def c22_2(ki):
+    """product: main ports redirected outside its project dir"""
+    (ki / "plate").mkdir(exist_ok=True)
+    shutil.copy(ki / "main" / "ports.yaml", ki / "plate" / "ports.yaml")
+    edit_state(ki, lambda st: st["projects"]["main"].update(ports="../plate/ports.yaml"))
+
+
+@case("C22-3", "PROJECT_STATE", tree="gated")
+def c22_3(ki):
+    """product: main/ports.yaml is a symlink to another manifest"""
+    alt = ki / "elsewhere.yaml"
+    shutil.copy(ki / "main" / "ports.yaml", alt)
+    (ki / "main" / "ports.yaml").unlink()
+    (ki / "main" / "ports.yaml").symlink_to(alt)
 
 
 def run_case(c, td: pathlib.Path):
