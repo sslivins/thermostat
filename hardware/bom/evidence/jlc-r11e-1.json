@@ -1,0 +1,563 @@
+{
+ "fetched_utc": "2026-12-15T15:33:10Z",
+ "parts": {
+  "74HC4060PW,118": [
+   {
+    "lcsc": "C547023",
+    "library": "expand",
+    "manufacturer": "Nexperia",
+    "p10": 0.437,
+    "p100": 0.3327,
+    "stock": 2209,
+    "url": "https://www.lcsc.com/product-detail/counters-dividers_nexperia-74hc4060pw-118_C547023.html"
+   }
+  ],
+  "74LV4060D,118": [
+   {
+    "lcsc": "C548000",
+    "library": "expand",
+    "manufacturer": "Nexperia",
+    "p10": 0.3799,
+    "p100": 0.3734,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/counters-dividers_nexperia-74lv4060d-118_C548000.html"
+   }
+  ],
+  "74LV4060PW,118": [
+   {
+    "lcsc": "C548005",
+    "library": "expand",
+    "manufacturer": "Nexperia",
+    "p10": 0.3303,
+    "p100": 0.2604,
+    "stock": 4,
+    "url": "https://www.lcsc.com/product-detail/counters-dividers_nexperia-74lv4060pw-118_C548005.html"
+   }
+  ],
+  "BAT54,215": [
+   {
+    "lcsc": "C85084",
+    "library": "expand",
+    "manufacturer": "Nexperia",
+    "p10": 0.0177,
+    "p100": 0.0177,
+    "stock": 18361,
+    "url": "https://www.lcsc.com/product-detail/schottky-diodes_nexperia-bat54-215_C85084.html"
+   }
+  ],
+  "BAV70,215": [
+   {
+    "lcsc": "C2501",
+    "library": "expand",
+    "manufacturer": "Nexperia",
+    "p10": 0.0105,
+    "p100": 0.0105,
+    "stock": 638102,
+    "url": "https://www.lcsc.com/product-detail/switching-diodes_nexperia-bav70-215_C2501.html"
+   }
+  ],
+  "BSS123": [
+   {
+    "lcsc": "C79015",
+    "library": "expand",
+    "manufacturer": "Jiangsu Changjing Electronics Technology Co., Ltd.",
+    "p10": 0.0214,
+    "p100": 0.0214,
+    "stock": 89467,
+    "url": "https://www.lcsc.com/product-detail/mosfets_jiangsu-changjing-electronics-technology-co-ltd-bss123_C79015.html"
+   },
+   {
+    "lcsc": "C397175",
+    "library": "expand",
+    "manufacturer": "AnBon",
+    "p10": 0.0248,
+    "p100": 0.0248,
+    "stock": 499,
+    "url": "https://www.lcsc.com/product-detail/mosfets_anbon-bss123_C397175.html"
+   },
+   {
+    "lcsc": "C427379",
+    "library": "expand",
+    "manufacturer": "MDD(Microdiode Semiconductor)",
+    "p10": 0.0201,
+    "p100": 0.0201,
+    "stock": 173949,
+    "url": "https://www.lcsc.com/product-detail/mosfets_mdd-microdiode-semiconductor-bss123_C427379.html"
+   },
+   {
+    "lcsc": "C431506",
+    "library": "expand",
+    "manufacturer": "BORN",
+    "p10": 0.027,
+    "p100": 0.027,
+    "stock": 4096,
+    "url": "https://www.lcsc.com/product-detail/mosfets_born-bss123_C431506.html"
+   },
+   {
+    "lcsc": "C513249",
+    "library": "expand",
+    "manufacturer": "onsemi",
+    "p10": 0.0783,
+    "p100": 0.062,
+    "stock": 45935,
+    "url": "https://www.lcsc.com/product-detail/mosfets_onsemi-bss123_C513249.html"
+   },
+   {
+    "lcsc": "C784617",
+    "library": "expand",
+    "manufacturer": "FUXINSEMI",
+    "p10": 0.0201,
+    "p100": 0.0201,
+    "stock": 55691,
+    "url": "https://www.lcsc.com/product-detail/mosfets_fuxinsemi-bss123_C784617.html"
+   },
+   {
+    "lcsc": "C2681368",
+    "library": "expand",
+    "manufacturer": "Slkor(SLKORMICRO Elec.)",
+    "p10": 0.0296,
+    "p100": 0.0296,
+    "stock": 2958,
+    "url": "https://www.lcsc.com/product-detail/mosfets_slkor-slkormicro-elec-bss123_C2681368.html"
+   },
+   {
+    "lcsc": "C2903845",
+    "library": "expand",
+    "manufacturer": "LGE",
+    "p10": 0.0323,
+    "p100": 0.0323,
+    "stock": 4726,
+    "url": "https://www.lcsc.com/product-detail/mosfets_lge-bss123_C2903845.html"
+   },
+   {
+    "lcsc": "C5119541",
+    "library": "expand",
+    "manufacturer": "KUU",
+    "p10": 0.0165,
+    "p100": 0.0165,
+    "stock": 61,
+    "url": "https://www.lcsc.com/product-detail/mosfets_kuu-bss123_C5119541.html"
+   },
+   {
+    "lcsc": "C5190145",
+    "library": "expand",
+    "manufacturer": "Guangdong Hottech",
+    "p10": 0.0214,
+    "p100": 0.0214,
+    "stock": 2720,
+    "url": "https://www.lcsc.com/product-detail/mosfets_guangdong-hottech-bss123_C5190145.html"
+   },
+   {
+    "lcsc": "C5334590",
+    "library": "expand",
+    "manufacturer": "Shikues",
+    "p10": 0.025,
+    "p100": 0.025,
+    "stock": 444,
+    "url": "https://www.lcsc.com/product-detail/mosfets_shikues-bss123_C5334590.html"
+   },
+   {
+    "lcsc": "C6069530",
+    "library": "expand",
+    "manufacturer": "YFW",
+    "p10": 0.0279,
+    "p100": 0.0279,
+    "stock": 2986,
+    "url": "https://www.lcsc.com/product-detail/mosfets_yfw-bss123_C6069530.html"
+   }
+  ],
+  "EEVFK2A331M": [
+   {
+    "lcsc": "C178734",
+    "library": "expand",
+    "manufacturer": "PANASONIC",
+    "p10": 2.524,
+    "p100": 1.981,
+    "stock": 620,
+    "url": "https://www.lcsc.com/product-detail/aluminum-electrolytic-capacitors-smd_panasonic-eevfk2a331m_C178734.html"
+   }
+  ],
+  "LMR38020FDDAR": [
+   {
+    "lcsc": "C5149193",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 1.112,
+    "p100": 0.8528,
+    "stock": 7,
+    "url": "https://www.lcsc.com/product-detail/dc-dc-converters_texas-instruments-lmr38020fddar_C5149193.html"
+   }
+  ],
+  "LMR38020FSDDAR": [
+   {
+    "lcsc": "C5219334",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 3.8218,
+    "p100": 3.1126,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/dc-dc-converters_texas-instruments-lmr38020fsddar_C5219334.html"
+   }
+  ],
+  "MMBT5401LT1G": [
+   {
+    "lcsc": "C21488",
+    "library": "expand",
+    "manufacturer": "onsemi",
+    "p10": 0.0372,
+    "p100": 0.0372,
+    "stock": 72460,
+    "url": "https://www.lcsc.com/product-detail/bipolar-bjt_onsemi-mmbt5401lt1g_C21488.html"
+   }
+  ],
+  "MMBT5551LT1G": [
+   {
+    "lcsc": "C41095",
+    "library": "expand",
+    "manufacturer": "onsemi",
+    "p10": 0.0185,
+    "p100": 0.0185,
+    "stock": 872681,
+    "url": "https://www.lcsc.com/product-detail/bipolar-bjt_onsemi-mmbt5551lt1g_C41095.html"
+   }
+  ],
+  "RC0805FR-0715KL": [
+   {
+    "lcsc": "C114559",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0035,
+    "p100": 0.0035,
+    "stock": 18832,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rc0805fr-0715kl_C114559.html"
+   }
+  ],
+  "RC0805FR-0720KL": [
+   {
+    "lcsc": "C114566",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0042,
+    "p100": 0.0042,
+    "stock": 2089171,
+    "url": "https://lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rc0805fr-0720kl_C114566.html"
+   }
+  ],
+  "RC0805FR-073M32L": [
+   {
+    "lcsc": "C483095",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0039,
+    "p100": 0.0039,
+    "stock": 7,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rc0805fr-073m32l_C483095.html"
+   }
+  ],
+  "RC0805FR-07470KL": [
+   {
+    "lcsc": "C89104",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0083,
+    "p100": 0.0083,
+    "stock": 84813,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rc0805fr-07470kl_C89104.html"
+   }
+  ],
+  "RC0805FR-077M32L": [
+   {
+    "lcsc": "C483219",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0026,
+    "p100": 0.0026,
+    "stock": 2832,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rc0805fr-077m32l_C483219.html"
+   }
+  ],
+  "RC2512FK-074K53L": [
+   {
+    "lcsc": "C878078",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0413,
+    "p100": 0.0413,
+    "stock": 3880,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rc2512fk-074k53l_C878078.html"
+   }
+  ],
+  "RT0603BRD0711K3L": [
+   {
+    "lcsc": "C861088",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0301,
+    "p100": 0.0301,
+    "stock": 22616,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rt0603brd0711k3l_C861088.html"
+   }
+  ],
+  "RT0603BRD0716K4L": [],
+  "RT0805BRD07453KL": [
+   {
+    "lcsc": "C865502",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0473,
+    "p100": 0.0473,
+    "stock": 234,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rt0805brd07453kl_C865502.html"
+   }
+  ],
+  "RT0805BRD0776K8L": [
+   {
+    "lcsc": "C865647",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0271,
+    "p100": 0.0271,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rt0805brd0776k8l_C865647.html"
+   }
+  ],
+  "SMBJ48CA": [
+   {
+    "lcsc": "C8841",
+    "library": "expand",
+    "manufacturer": "RUILON(Shenzhen Ruilongyuan Elec)",
+    "p10": 0.0809,
+    "p100": 0.0645,
+    "stock": 2006,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_ruilon-shenzhen-ruilongyuan-elec-smbj48ca_C8841.html"
+   },
+   {
+    "lcsc": "C84729",
+    "library": "expand",
+    "manufacturer": "Brightking",
+    "p10": 0.0552,
+    "p100": 0.0446,
+    "stock": 16348,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_brightking-smbj48ca_C84729.html"
+   },
+   {
+    "lcsc": "C143169",
+    "library": "expand",
+    "manufacturer": "FMS(Formosa Microsemi)",
+    "p10": 0.0804,
+    "p100": 0.064,
+    "stock": 8,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_fms-formosa-microsemi-smbj48ca_C143169.html"
+   },
+   {
+    "lcsc": "C151264",
+    "library": "expand",
+    "manufacturer": "Littelfuse",
+    "p10": 0.1559,
+    "p100": 0.1315,
+    "stock": 3503,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_littelfuse-smbj48ca_C151264.html"
+   },
+   {
+    "lcsc": "C151913",
+    "library": "expand",
+    "manufacturer": "BORN",
+    "p10": 0.0698,
+    "p100": 0.0565,
+    "stock": 9174,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_born-smbj48ca_C151913.html"
+   },
+   {
+    "lcsc": "C173522",
+    "library": "expand",
+    "manufacturer": "MDD(Microdiode Semiconductor)",
+    "p10": 0.0527,
+    "p100": 0.0429,
+    "stock": 22156,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_mdd-microdiode-semiconductor-smbj48ca_C173522.html"
+   },
+   {
+    "lcsc": "C294917",
+    "library": "expand",
+    "manufacturer": "SEMIWARE",
+    "p10": 0.0579,
+    "p100": 0.0459,
+    "stock": 48,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_semiware-smbj48ca_C294917.html"
+   },
+   {
+    "lcsc": "C320245",
+    "library": "expand",
+    "manufacturer": "LGE",
+    "p10": 0.0651,
+    "p100": 0.0486,
+    "stock": 144,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_lge-smbj48ca_C320245.html"
+   },
+   {
+    "lcsc": "C353355",
+    "library": "expand",
+    "manufacturer": "Shandong Jingdao Microelectronics",
+    "p10": 0.0398,
+    "p100": 0.0317,
+    "stock": 9,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_shandong-jingdao-microelectronics-smbj48ca_C353355.html"
+   },
+   {
+    "lcsc": "C406700",
+    "library": "expand",
+    "manufacturer": "DOWO",
+    "p10": 0.0547,
+    "p100": 0.0465,
+    "stock": 2039,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_dowo-smbj48ca_C406700.html"
+   },
+   {
+    "lcsc": "C440305",
+    "library": "expand",
+    "manufacturer": "AnBon",
+    "p10": 0.0519,
+    "p100": 0.042,
+    "stock": 5702,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_anbon-smbj48ca_C440305.html"
+   },
+   {
+    "lcsc": "C693510",
+    "library": "expand",
+    "manufacturer": "FTR",
+    "p10": 0.0521,
+    "p100": 0.0423,
+    "stock": 3173,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_ftr-smbj48ca_C693510.html"
+   },
+   {
+    "lcsc": "C726879",
+    "library": "expand",
+    "manufacturer": "TWGMC",
+    "p10": 0.0353,
+    "p100": 0.027,
+    "stock": 3,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_twgmc-smbj48ca_C726879.html"
+   },
+   {
+    "lcsc": "C2683723",
+    "library": "expand",
+    "manufacturer": "ZHIDE",
+    "p10": 0.077,
+    "p100": 0.0614,
+    "stock": 40,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_zhide-smbj48ca_C2683723.html"
+   },
+   {
+    "lcsc": "C2758321",
+    "library": "expand",
+    "manufacturer": "Agertech",
+    "p10": 0.046,
+    "p100": 0.0376,
+    "stock": 266,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_agertech-smbj48ca_C2758321.html"
+   },
+   {
+    "lcsc": "C2891338",
+    "library": "expand",
+    "manufacturer": "GOODWORK",
+    "p10": 0.0397,
+    "p100": 0.0397,
+    "stock": 1192,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_goodwork-smbj48ca_C2891338.html"
+   },
+   {
+    "lcsc": "C2898550",
+    "library": "expand",
+    "manufacturer": "YFW",
+    "p10": 0.0511,
+    "p100": 0.0408,
+    "stock": 21,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_yfw-smbj48ca_C2898550.html"
+   },
+   {
+    "lcsc": "C2932922",
+    "library": "expand",
+    "manufacturer": "LRC",
+    "p10": 0.0966,
+    "p100": 0.0762,
+    "stock": 1851,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_lrc-smbj48ca_C2932922.html"
+   },
+   {
+    "lcsc": "C2989935",
+    "library": "expand",
+    "manufacturer": "Liown",
+    "p10": 0.0481,
+    "p100": 0.0384,
+    "stock": 2528,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_liown-smbj48ca_C2989935.html"
+   },
+   {
+    "lcsc": "C3012529",
+    "library": "expand",
+    "manufacturer": "PAKER",
+    "p10": 0.0424,
+    "p100": 0.034,
+    "stock": 2796,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_paker-smbj48ca_C3012529.html"
+   }
+  ],
+  "SN74LV4040APWR": [
+   {
+    "lcsc": "C180412",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.9848,
+    "p100": 0.7533,
+    "stock": 116,
+    "url": "https://www.lcsc.com/product-detail/counters-dividers_texas-instruments-sn74lv4040apwr_C180412.html"
+   }
+  ],
+  "SN74LVC1G74DCUR": [
+   {
+    "lcsc": "C70285",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.4337,
+    "p100": 0.3376,
+    "stock": 7777,
+    "url": "https://www.lcsc.com/product-detail/flip-flops_texas-instruments-sn74lvc1g74dcur_C70285.html"
+   }
+  ],
+  "SQD40P10-40L_GE3": [
+   {
+    "lcsc": "C141570",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 1.2588,
+    "p100": 0.9327,
+    "stock": 1865,
+    "url": "https://www.lcsc.com/product-detail/mosfets_vishay-intertech-sqd40p10-40l-ge3_C141570.html"
+   }
+  ],
+  "TLV3011BIDBVR": [
+   {
+    "lcsc": "C20345920",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 1.7707,
+    "p100": 1.4463,
+    "stock": 905,
+    "url": "https://www.lcsc.com/product-detail/comparators_texas-instruments-tlv3011bidbvr_C20345920.html"
+   }
+  ],
+  "TLV3012BIDBVR": [
+   {
+    "lcsc": "C20345924",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 1.7756,
+    "p100": 1.4511,
+    "stock": 324,
+    "url": "https://www.lcsc.com/product-detail/comparators_texas-instruments-tlv3012bidbvr_C20345924.html"
+   }
+  ]
+ },
+ "source": "jlcpcb parts library (LCSC prices, USD)"
+}

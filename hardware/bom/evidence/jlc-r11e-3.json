@@ -1,0 +1,81 @@
+{
+ "fetched_utc": "2026-12-15T15:55:25Z",
+ "parts": {
+  "C1206C224KCRACTU": [],
+  "C3216X7R2E224K160AA": [],
+  "CC0603FRNPO9BN473": [],
+  "CC1206KKX7RCBB224": [],
+  "CL21C473FBANNNC": [],
+  "CL31B224KDFNNNE": [],
+  "ERA-3AEB1963V": [
+   {
+    "lcsc": "C4298707",
+    "library": "expand",
+    "manufacturer": "PANASONIC",
+    "p10": 0.0899,
+    "p100": 0.0879,
+    "stock": 2,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_panasonic-era-3aeb1963v_C4298707.html"
+   }
+  ],
+  "ERA-3AEB2491V": [],
+  "ERA-3AEB7682V": [
+   {
+    "lcsc": "C2076439",
+    "library": "expand",
+    "manufacturer": "PANASONIC",
+    "p10": 0.0421,
+    "p100": 0.0421,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_panasonic-era-3aeb7682v_C2076439.html"
+   }
+  ],
+  "GRM1885C1H473JA01D": [],
+  "GRM31CR72E224KW03L": [],
+  "RT0603BRD07191KL": [
+   {
+    "lcsc": "C861179",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0317,
+    "p100": 0.0317,
+    "stock": 1681,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rt0603brd07191kl_C861179.html"
+   }
+  ],
+  "RT0603BRD07200KL": [
+   {
+    "lcsc": "C728585",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0367,
+    "p100": 0.0367,
+    "stock": 216635,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rt0603brd07200kl_C728585.html"
+   }
+  ],
+  "RT0603BRD0775KL": [
+   {
+    "lcsc": "C723587",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0351,
+    "p100": 0.0351,
+    "stock": 139930,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rt0603brd0775kl_C723587.html"
+   }
+  ],
+  "RT0603BRD0778K7L": [
+   {
+    "lcsc": "C861558",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0389,
+    "p100": 0.0389,
+    "stock": 2537,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rt0603brd0778k7l_C861558.html"
+   }
+  ]
+ },
+ "source": "jlcpcb parts library (LCSC prices, USD)"
+}

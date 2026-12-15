@@ -1,0 +1,291 @@
+{
+ "fetched_utc": "2026-12-15T17:32:24Z",
+ "parts": {
+  "1N5296": [
+   {
+    "lcsc": "C17213063",
+    "library": "expand",
+    "manufacturer": "Solid State System",
+    "p10": 7.324,
+    "p100": 7.324,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/current-source-constant-current-source_solid-state-system-1n5296_C17213063.html"
+   },
+   {
+    "lcsc": "C17279293",
+    "library": "expand",
+    "manufacturer": "Microchip Tech",
+    "p10": 52.4628,
+    "p100": 52.4628,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/current-source-constant-current-source_microchip-tech-1n5296_C17279293.html"
+   }
+  ],
+  "1N5297": [
+   {
+    "lcsc": "C17256574",
+    "library": "expand",
+    "manufacturer": "Microchip Tech",
+    "p10": 52.4628,
+    "p100": 52.4628,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/current-source-constant-current-source_microchip-tech-1n5297_C17256574.html"
+   },
+   {
+    "lcsc": "C17530536",
+    "library": "expand",
+    "manufacturer": "Solid State System",
+    "p10": 6.4077,
+    "p100": 6.4077,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/current-source-constant-current-source_solid-state-system-1n5297_C17530536.html"
+   }
+  ],
+  "74LV4060PW,118": [
+   {
+    "lcsc": "C548005",
+    "library": "expand",
+    "manufacturer": "Nexperia",
+    "p10": 0.3303,
+    "p100": 0.2604,
+    "stock": 4,
+    "url": "https://www.lcsc.com/product-detail/counters-dividers_nexperia-74lv4060pw-118_C548005.html"
+   }
+  ],
+  "BSS126H6327XTSA2": [
+   {
+    "lcsc": "C672308",
+    "library": "expand",
+    "manufacturer": "Infineon Technologies",
+    "p10": 0.3653,
+    "p100": 0.3001,
+    "stock": 0,
+    "url": null
+   },
+   {
+    "lcsc": "C9900039935",
+    "library": "expand",
+    "manufacturer": "JLCPCB Assembly",
+    "p10": 0.0397,
+    "p100": 0.0204,
+    "stock": 0,
+    "url": null
+   }
+  ],
+  "CCLH080": [],
+  "CCLM0500": [],
+  "CCLM0750": [],
+  "CCLM1000": [
+   {
+    "lcsc": "C9900304706",
+    "library": "expand",
+    "manufacturer": "JLCPCB Assembly",
+    "p10": 0.0397,
+    "p100": 0.0204,
+    "stock": 0,
+    "url": null
+   }
+  ],
+  "DN2470K4-G": [
+   {
+    "lcsc": "C618541",
+    "library": "expand",
+    "manufacturer": "Microchip Tech",
+    "p10": 1.5751,
+    "p100": 1.1903,
+    "stock": 204,
+    "url": "https://www.lcsc.com/product-detail/mosfets_microchip-tech-dn2470k4-g_C618541.html"
+   }
+  ],
+  "E-102": [
+   {
+    "lcsc": "C20564953",
+    "library": "expand",
+    "manufacturer": "SEMITEC",
+    "p10": 0.8479,
+    "p100": 0.8479,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/current-source-constant-current-source_semitec-e-102_C20564953.html"
+   }
+  ],
+  "E-103": [],
+  "E-822": [],
+  "LND150K1-G": [
+   {
+    "lcsc": "C145393",
+    "library": "expand",
+    "manufacturer": "Microchip Tech",
+    "p10": 0.7484,
+    "p100": 0.5577,
+    "stock": 726,
+    "url": "https://www.lcsc.com/product-detail/mosfets_microchip-tech-lnd150k1-g_C145393.html"
+   }
+  ],
+  "LND150N3-G": [
+   {
+    "lcsc": "C631704",
+    "library": "expand",
+    "manufacturer": "Microchip Tech",
+    "p10": 0.9424,
+    "p100": 0.7044,
+    "stock": 89,
+    "url": "https://www.lcsc.com/product-detail/mosfets_microchip-tech-lnd150n3-g_C631704.html"
+   }
+  ],
+  "MMDT5551": [
+   {
+    "lcsc": "C5344612",
+    "library": "expand",
+    "manufacturer": "Shikues",
+    "p10": 0.024,
+    "p100": 0.024,
+    "stock": 14,
+    "url": "https://www.lcsc.com/product-detail/bipolar-bjt_shikues-mmdt5551_C5344612.html"
+   },
+   {
+    "lcsc": "C6562213",
+    "library": "expand",
+    "manufacturer": "YONGYUTAI",
+    "p10": 0.024,
+    "p100": 0.024,
+    "stock": 2963,
+    "url": "https://www.lcsc.com/product-detail/bipolar-bjt_yongyutai-mmdt5551_C6562213.html"
+   },
+   {
+    "lcsc": "C7603400",
+    "library": "expand",
+    "manufacturer": "TECH PUBLIC",
+    "p10": 0.0356,
+    "p100": 0.0356,
+    "stock": 2933,
+    "url": "https://www.lcsc.com/product-detail/bipolar-bjt_tech-public-mmdt5551_C7603400.html"
+   },
+   {
+    "lcsc": "C17703036",
+    "library": "expand",
+    "manufacturer": "MSKSEMI",
+    "p10": 0.024,
+    "p100": 0.024,
+    "stock": 477,
+    "url": "https://www.lcsc.com/product-detail/bipolar-bjt_msksemi-mmdt5551_C17703036.html"
+   },
+   {
+    "lcsc": "C18164950",
+    "library": "expand",
+    "manufacturer": "LGE",
+    "p10": 0.0483,
+    "p100": 0.0385,
+    "stock": 437,
+    "url": "https://www.lcsc.com/product-detail/bipolar-bjt_lge-mmdt5551_C18164950.html"
+   },
+   {
+    "lcsc": "C19267760",
+    "library": "expand",
+    "manufacturer": "HXY MOSFET",
+    "p10": 0.0361,
+    "p100": 0.0361,
+    "stock": 3014,
+    "url": "https://www.lcsc.com/product-detail/bipolar-bjt_hxy-mosfet-mmdt5551_C19267760.html"
+   },
+   {
+    "lcsc": "C22356947",
+    "library": "expand",
+    "manufacturer": "Foshan Blue Rocket Elec",
+    "p10": 0.0258,
+    "p100": 0.0258,
+    "stock": 1997,
+    "url": "https://www.lcsc.com/product-detail/bipolar-bjt_foshan-blue-rocket-elec-mmdt5551_C22356947.html"
+   },
+   {
+    "lcsc": "C22392322",
+    "library": "expand",
+    "manufacturer": "Slkor(SLKORMICRO Elec.)",
+    "p10": 0.0323,
+    "p100": 0.0323,
+    "stock": 1435,
+    "url": "https://www.lcsc.com/product-detail/bipolar-bjt_slkor-slkormicro-elec-mmdt5551_C22392322.html"
+   },
+   {
+    "lcsc": "C41375116",
+    "library": "expand",
+    "manufacturer": "hongjiacheng",
+    "p10": 0.0369,
+    "p100": 0.0369,
+    "stock": 26179,
+    "url": "https://www.lcsc.com/product-detail/bipolar-bjt_hongjiacheng-mmdt5551_C41375116.html"
+   },
+   {
+    "lcsc": "C49242201",
+    "library": "expand",
+    "manufacturer": "GOODWORK",
+    "p10": 0.0266,
+    "p100": 0.0266,
+    "stock": 5684,
+    "url": null
+   },
+   {
+    "lcsc": "C53477423",
+    "library": "expand",
+    "manufacturer": "YTL",
+    "p10": 0.0292,
+    "p100": 0.0292,
+    "stock": 2178,
+    "url": null
+   }
+  ],
+  "MMDT5551-7-F": [
+   {
+    "lcsc": "C500783",
+    "library": "expand",
+    "manufacturer": "Diodes Incorporated",
+    "p10": 0.2886,
+    "p100": 0.2237,
+    "stock": 4,
+    "url": "https://www.lcsc.com/product-detail/bipolar-bjt_diodes-incorporated-mmdt5551-7-f_C500783.html"
+   }
+  ],
+  "NSI50350ADT4G": [
+   {
+    "lcsc": "C146728",
+    "library": "expand",
+    "manufacturer": "onsemi",
+    "p10": 1.6664,
+    "p100": 1.3044,
+    "stock": 32,
+    "url": "https://www.lcsc.com/product-detail/led-drivers_onsemi-nsi50350adt4g_C146728.html"
+   }
+  ],
+  "S-102T": [
+   {
+    "lcsc": "C9900091199",
+    "library": "expand",
+    "manufacturer": "JLCPCB Assembly",
+    "p10": 0.0397,
+    "p100": 0.0204,
+    "stock": 0,
+    "url": null
+   },
+   {
+    "lcsc": "C9900149343",
+    "library": "expand",
+    "manufacturer": "JLCPCB Assembly",
+    "p10": 0.0397,
+    "p100": 0.0204,
+    "stock": 0,
+    "url": null
+   }
+  ],
+  "S-822T": [
+   {
+    "lcsc": "C9900009688",
+    "library": "expand",
+    "manufacturer": "JLCPCB Assembly",
+    "p10": 0.0007,
+    "p100": 0.0007,
+    "stock": 0,
+    "url": null
+   }
+  ]
+ },
+ "source": "jlcpcb parts library (LCSC prices, USD)"
+}

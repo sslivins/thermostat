@@ -1,0 +1,22 @@
+{
+ "fetched_utc": "2026-12-15T17:02:57Z",
+ "parts": {
+  "0603WAF1842T5E": [],
+  "AR03BTCX1842": [],
+  "ERA-3AEB1842V": [],
+  "RG1608P-1842-B-T5": [],
+  "RT0603BRE0718K4L": [],
+  "TNPW060318K4BEEA": [
+   {
+    "lcsc": "C4078106",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 0.1249,
+    "p100": 0.1249,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_vishay-intertech-tnpw060318k4beea_C4078106.html"
+   }
+  ]
+ },
+ "source": "jlcpcb parts library (LCSC prices, USD)"
+}

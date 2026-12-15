@@ -1,0 +1,176 @@
+{
+ "fetched_utc": "2026-12-15T16:21:12Z",
+ "parts": {
+  "0805W8F3321T5E": [
+   {
+    "lcsc": "C32391",
+    "library": "expand",
+    "manufacturer": "UNI-ROYAL(Uniroyal Elec)",
+    "p10": 0.0045,
+    "p100": 0.0045,
+    "stock": 13126,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_uni-royal-uniroyal-elec-0805w8f3321t5e_C32391.html"
+   }
+  ],
+  "0805W8F7321T5E": [
+   {
+    "lcsc": "C35729",
+    "library": "expand",
+    "manufacturer": "UNI-ROYAL(Uniroyal Elec)",
+    "p10": 0.0023,
+    "p100": 0.0023,
+    "stock": 3348,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_uni-royal-uniroyal-elec-0805w8f7321t5e_C35729.html"
+   }
+  ],
+  "1206B224K201CT": [
+   {
+    "lcsc": "C3881059",
+    "library": "expand",
+    "manufacturer": "Walsin Tech Corp",
+    "p10": 0.0687,
+    "p100": 0.0687,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/multilayer-ceramic-capacitors-mlcc-smd-smt_walsin-tech-corp-1206b224k201ct_C3881059.html"
+   }
+  ],
+  "1206B224K251CT": [
+   {
+    "lcsc": "C880778",
+    "library": "expand",
+    "manufacturer": "Walsin Tech Corp",
+    "p10": 0.0434,
+    "p100": 0.0343,
+    "stock": 3,
+    "url": "https://www.lcsc.com/product-detail/multilayer-ceramic-capacitors-mlcc-smd-smt_walsin-tech-corp-1206b224k251ct_C880778.html"
+   }
+  ],
+  "ARG03BTC2491": [],
+  "C1608C0G1H473J080AC": [],
+  "C2012C0G1H473J125AA": [],
+  "C3216X7R2D224K160AA": [],
+  "C3216X7R2E104K160AA": [
+   {
+    "lcsc": "C3846685",
+    "library": "expand",
+    "manufacturer": "TDK",
+    "p10": 0.1977,
+    "p100": 0.1492,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/multilayer-ceramic-capacitors-mlcc-smd-smt_tdk-c3216x7r2e104k160aa_C3846685.html"
+   }
+  ],
+  "CC0805FRNPO9BN473": [],
+  "CC0805JRNPO9BN473": [],
+  "CC1206KKX7RDBB224": [],
+  "CGA5L3X7R2E224K160AA": [],
+  "CL10C473JB8NNNC": [],
+  "CL21C473JBFNNNE": [],
+  "CL31B104KDHNNNE": [
+   {
+    "lcsc": "C159756",
+    "library": "expand",
+    "manufacturer": "Samsung Electro-Mechanics",
+    "p10": 0.0894,
+    "p100": 0.0736,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/multilayer-ceramic-capacitors-mlcc-smd-smt_samsung-electro-mechanics-cl31b104kdhnnne_C159756.html"
+   }
+  ],
+  "CL31B104KEHNNNE": [
+   {
+    "lcsc": "C346235",
+    "library": "expand",
+    "manufacturer": "Samsung Electro-Mechanics",
+    "p10": 0.1793,
+    "p100": 0.1447,
+    "stock": 3,
+    "url": "https://www.lcsc.com/product-detail/multilayer-ceramic-capacitors-mlcc-smd-smt_samsung-electro-mechanics-cl31b104kehnnne_C346235.html"
+   }
+  ],
+  "CL31B224KEHNNNE": [],
+  "CL32B224KEJNNNE": [],
+  "ERA-3ARB2491V": [
+   {
+    "lcsc": "C1728433",
+    "library": "expand",
+    "manufacturer": "PANASONIC",
+    "p10": 0.2262,
+    "p100": 0.2262,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_panasonic-era-3arb2491v_C1728433.html"
+   }
+  ],
+  "GRM1885C1H473JA01D": [],
+  "GRM2195C1H473JA01D": [],
+  "GRM31CR72D224KW03L": [],
+  "RC0805FR-073M3L": [
+   {
+    "lcsc": "C246033",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0049,
+    "p100": 0.0049,
+    "stock": 18882,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rc0805fr-073m3l_C246033.html"
+   }
+  ],
+  "RG1608P-2491-B-T5": [
+   {
+    "lcsc": "C2073625",
+    "library": "expand",
+    "manufacturer": "SUSUMU",
+    "p10": 0.0495,
+    "p100": 0.0495,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_susumu-rg1608p-2491-b-t5_C2073625.html"
+   }
+  ],
+  "RT0603BRD072K43L": [
+   {
+    "lcsc": "C861298",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0534,
+    "p100": 0.0444,
+    "stock": 4,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rt0603brd072k43l_C861298.html"
+   }
+  ],
+  "RT0603BRD072K52L": [
+   {
+    "lcsc": "C412510",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0283,
+    "p100": 0.0283,
+    "stock": 158,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rt0603brd072k52l_C412510.html"
+   }
+  ],
+  "RT0603BRD072K55L": [
+   {
+    "lcsc": "C326728",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0393,
+    "p100": 0.0393,
+    "stock": 8371,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rt0603brd072k55l_C326728.html"
+   }
+  ],
+  "TNPW06032K49BEEA": [
+   {
+    "lcsc": "C2075951",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 0.055,
+    "p100": 0.048,
+    "stock": 5122,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_vishay-intertech-tnpw06032k49beea_C2075951.html"
+   }
+  ],
+  "TNPW06032K52BEEA": []
+ },
+ "source": "jlcpcb parts library (LCSC prices, USD)"
+}

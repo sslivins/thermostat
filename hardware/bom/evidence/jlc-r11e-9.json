@@ -1,0 +1,56 @@
+{
+ "fetched_utc": "2026-12-15T17:34:25Z",
+ "parts": {
+  "EEU-FC2A331": [
+   {
+    "lcsc": "C1669447",
+    "library": "expand",
+    "manufacturer": "PANASONIC",
+    "p10": 0.9897,
+    "p100": 0.9897,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/aluminum-electrolytic-capacitors-leaded_panasonic-eeu-fc2a331_C1669447.html"
+   }
+  ],
+  "UCZ2A331MNQ1MS": [],
+  "UKL2A221MHD": [
+   {
+    "lcsc": "C1598591",
+    "library": "expand",
+    "manufacturer": "Nichicon",
+    "p10": 0.8283,
+    "p100": 0.8283,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/aluminum-electrolytic-capacitors-leaded_nichicon-ukl2a221mhd_C1598591.html"
+   }
+  ],
+  "UKL2A221MPD": [],
+  "UKL2A331KHD": [
+   {
+    "lcsc": "C1583943",
+    "library": "expand",
+    "manufacturer": "Nichicon",
+    "p10": 0.8022,
+    "p100": 0.8022,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/aluminum-electrolytic-capacitors-leaded_nichicon-ukl2a331khd_C1583943.html"
+   }
+  ],
+  "UKL2A331MHD": [
+   {
+    "lcsc": "C5111309",
+    "library": "expand",
+    "manufacturer": "Nichicon",
+    "p10": 0.8153,
+    "p100": 0.8153,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/aluminum-electrolytic-capacitors-leaded_nichicon-ukl2a331mhd_C5111309.html"
+   }
+  ],
+  "UKL2A331MHD1TN": [],
+  "UKL2A331MPD": [],
+  "UKW2A331MHD": [],
+  "ULD2A331MNL1GS": []
+ },
+ "source": "jlcpcb parts library (LCSC prices, USD)"
+}

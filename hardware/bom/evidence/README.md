@@ -82,3 +82,36 @@ LMR38020FDDAR 17 (FPWM, thin), LMR38020SDDAR 15,672 (PFM, not a drop-in);
 17,492 / LM5012DDAR 2,445 (non-synchronous, diode emulation at light load: no
 FPWM), LM5164DDAR 990 and LM5161PWPR 1,453 (1 A, below the 1.028 A I_VBUCK
 worst). None adopted; the Q162 OV clamp keeps the LMR38020. Reference prices only.
+
+**H-VA-FAULT rev 11e (2026-12-15 PST).** `jlc-r11e-1.json` … `jlc-r11e-4.json`
+(MPN lists `jlc-r11e-N.mpns.txt`, PST stamps `jlc-r11e-N.stamp.txt`), fetched
+2026-12-15 07:33:10 / 07:54:20 / 07:55:25 / 08:21:12 PST with
+`tools/jlc_fetch.py` on builder.mi. (1) OV cutoff and counter: TLV3012BIDBVR /
+TLV3011BIDBVR, 74LV4060 / SN74LV4040A, SN74LVC1G74DCUR, BSS123, BAV70, BAT54,
+MMBT5551 / MMBT5401, LMR38020FDDAR (C5149193 7: thin; prototype alternate) and
+LMR38020FSDDAR (C5219334 0: sourcing hold), SMBJ48CA, the R_F 453 k and
+bleeder resistors, EEVFK2A331M, SQD40P10-40L_GE3; (2) 100 V-class rectifier
+survey: STPS3150U (C40041 1,818 chosen for D1–D4 / D22–D25), STPS2150A,
+SS3H15, BAV199, and 250 V 0.22 uF C_IN candidates (none found by MPN);
+(3) 0.1 % divider values and 47 nF C0G 1 % candidates for C_T (none found by
+MPN: flag); (4) R_OVT 0805W8F3321T5E (C32391 13,126), R_H 0805W8F7321T5E
+(C35729 3,348), U92 RT candidates (RT0603BRD072K49L 4: thin;
+TNPW06032K49BEEA 5,122; RT0603BRD072K55L C326728 8,371), and 1206 C_IN
+candidates (1206B224K251CT 3; CL31B104KEHNNNE 3; others 0 or not listed).
+Reference prices only; availability of C_IN (250 V 0.22 uF) and C_T (47 nF
+C0G 1 %) is unverified.
+
+Rev 11e fetches 5-10 (2026-12-15 Pacific; stamps in jlc-r11e-N.stamp.txt):
+(5) 09:02 PST: E192 search values 18.4 k / 11.8 k / 71.5 k / 2.55 k and C_T /
+C_IN candidates (all empty); (6) 09:03 PST: 18.4 k alternates
+(TNPW060318K4BEEA 0); (7) 09:04 PST: stocked divider pairs (23.7 k C861245
+9,173; 15.2 k 4,559; 12.7 k 7,821; others); (8) 09:33 PST: current-source /
+limiter parts (CRDs CCLM / 1N5297 / E-102 0 or not listed; LND150K1-G 726;
+MMDT5551-7-F C500783 4 (thin), alternates C41375116 26,179 and C6562213 2,963
+[verify datasheet]); (9) 09:34 PST: low-leakage bulk caps (all 0);
+(10) 09:36 PST: R97 36.1 k RT0603BRD0736K1L C861351 26,002, 29.4 k 4,392,
+R_ZS 820 RC0603FR-07820RL C114638 100,122, R_ZB 220 k RC0805FR-07220KL
+C137568 26,138, 330 k RC0603FR-07330KL C114618 330,939, 27 k RC0603FR-0727KL
+C114614, U92 RT TNPW06032K49BEEA C2075951 5,122. MMDT5551 (Diodes) is thin:
+the prototype alternate is the hongjiacheng / YONGYUTAI part, pending a
+datasheet check.

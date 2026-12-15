@@ -1,0 +1,193 @@
+{
+ "fetched_utc": "2026-12-15T15:54:21Z",
+ "parts": {
+  "BAV199,215": [
+   {
+    "lcsc": "C40919",
+    "library": "expand",
+    "manufacturer": "Nexperia",
+    "p10": 0.0376,
+    "p100": 0.0376,
+    "stock": 30322,
+    "url": "https://www.lcsc.com/product-detail/diodes-general-purpose_nexperia-bav199-215_C40919.html"
+   }
+  ],
+  "CL31B224KDHNNNE": [],
+  "GRM1885C1H473FA01D": [],
+  "GRM31CR72E224KW03L": [],
+  "RC0603FR-0720KL": [
+   {
+    "lcsc": "C105575",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0023,
+    "p100": 0.0023,
+    "stock": 4311472,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rc0603fr-0720kl_C105575.html"
+   },
+   {
+    "lcsc": "C9900325118",
+    "library": "expand",
+    "manufacturer": "JLCPCB Assembly",
+    "p10": 0.0397,
+    "p100": 0.0204,
+    "stock": 0,
+    "url": null
+   }
+  ],
+  "RC0805FR-0713KL": [
+   {
+    "lcsc": "C137592",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.003,
+    "p100": 0.003,
+    "stock": 6776,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rc0805fr-0713kl_C137592.html"
+   }
+  ],
+  "RC0805FR-073M32L": [
+   {
+    "lcsc": "C483095",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0039,
+    "p100": 0.0039,
+    "stock": 7,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rc0805fr-073m32l_C483095.html"
+   }
+  ],
+  "RC0805FR-077M32L": [
+   {
+    "lcsc": "C483219",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0026,
+    "p100": 0.0026,
+    "stock": 2832,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rc0805fr-077m32l_C483219.html"
+   }
+  ],
+  "RT0603BRD0712K1L": [
+   {
+    "lcsc": "C705723",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0307,
+    "p100": 0.0307,
+    "stock": 10949,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rt0603brd0712k1l_C705723.html"
+   }
+  ],
+  "RT0603BRD0714K9L": [
+   {
+    "lcsc": "C861133",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0291,
+    "p100": 0.0291,
+    "stock": 3384,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rt0603brd0714k9l_C861133.html"
+   }
+  ],
+  "RT0603BRD07196KL": [
+   {
+    "lcsc": "C705733",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0351,
+    "p100": 0.0351,
+    "stock": 16,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rt0603brd07196kl_C705733.html"
+   }
+  ],
+  "RT0603BRD072K49L": [
+   {
+    "lcsc": "C861299",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0405,
+    "p100": 0.0318,
+    "stock": 4,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rt0603brd072k49l_C861299.html"
+   }
+  ],
+  "RT0603BRD0757K6L": [
+   {
+    "lcsc": "C861476",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0387,
+    "p100": 0.0387,
+    "stock": 2693,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rt0603brd0757k6l_C861476.html"
+   }
+  ],
+  "RT0603BRD0776K8L": [
+   {
+    "lcsc": "C705795",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0512,
+    "p100": 0.0512,
+    "stock": 5,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rt0603brd0776k8l_C705795.html"
+   }
+  ],
+  "RT0805BRD071ML": [
+   {
+    "lcsc": "C706228",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0723,
+    "p100": 0.0581,
+    "stock": 74778,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rt0805brd071ml_C706228.html"
+   }
+  ],
+  "RT0805BRD07453KL": [
+   {
+    "lcsc": "C865502",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0473,
+    "p100": 0.0473,
+    "stock": 234,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rt0805brd07453kl_C865502.html"
+   }
+  ],
+  "SS3H15-E3/57T": [],
+  "STPS2150A": [
+   {
+    "lcsc": "C82304",
+    "library": "expand",
+    "manufacturer": "STMicroelectronics",
+    "p10": 0.1679,
+    "p100": 0.1295,
+    "stock": 9619,
+    "url": "https://www.lcsc.com/product-detail/schottky-diodes_stmicroelectronics-stps2150a_C82304.html"
+   },
+   {
+    "lcsc": "C5377823",
+    "library": "expand",
+    "manufacturer": "Tokmas",
+    "p10": 0.056,
+    "p100": 0.0442,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/schottky-diodes_tokmas-stps2150a_C5377823.html"
+   }
+  ],
+  "STPS3150U": [
+   {
+    "lcsc": "C40041",
+    "library": "expand",
+    "manufacturer": "STMicroelectronics",
+    "p10": 0.2343,
+    "p100": 0.1885,
+    "stock": 1818,
+    "url": "https://www.lcsc.com/product-detail/schottky-diodes_stmicroelectronics-stps3150u_C40041.html"
+   }
+  ]
+ },
+ "source": "jlcpcb parts library (LCSC prices, USD)"
+}

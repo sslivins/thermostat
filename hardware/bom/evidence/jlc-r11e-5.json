@@ -1,0 +1,69 @@
+{
+ "fetched_utc": "2026-12-15T17:02:19Z",
+ "parts": {
+  "C0603C473F5GACTU": [],
+  "C3216X7R2E224K160AA": [],
+  "CC0603FRNPO9BN473": [],
+  "CL10C473FB8NNNC": [],
+  "CL31B224KCHNNNE": [],
+  "GRM1885C1H473FA01J": [],
+  "GRM31CR72E224KW03L": [],
+  "RC0603FR-0771K5L": [
+   {
+    "lcsc": "C185312",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0022,
+    "p100": 0.0022,
+    "stock": 8962,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rc0603fr-0771k5l_C185312.html"
+   }
+  ],
+  "RT0603BRD0711K8L": [
+   {
+    "lcsc": "C861089",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0304,
+    "p100": 0.0304,
+    "stock": 9281,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rt0603brd0711k8l_C861089.html"
+   }
+  ],
+  "RT0603BRD0718K4L": [],
+  "RT0603BRD072K55L": [
+   {
+    "lcsc": "C326728",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0393,
+    "p100": 0.0393,
+    "stock": 8371,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rt0603brd072k55l_C326728.html"
+   }
+  ],
+  "RT0603BRD0771K5L": [
+   {
+    "lcsc": "C861546",
+    "library": "expand",
+    "manufacturer": "YAGEO",
+    "p10": 0.0605,
+    "p100": 0.0473,
+    "stock": 4035,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_yageo-rt0603brd0771k5l_C861546.html"
+   }
+  ],
+  "TNPW06032K55BEEA": [
+   {
+    "lcsc": "C2075371",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 0.1011,
+    "p100": 0.1011,
+    "stock": 5,
+    "url": "https://www.lcsc.com/product-detail/chip-resistor-surface-mount_vishay-intertech-tnpw06032k55beea_C2075371.html"
+   }
+  ]
+ },
+ "source": "jlcpcb parts library (LCSC prices, USD)"
+}
