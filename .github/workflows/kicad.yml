@@ -42,9 +42,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: gates
+        shell: bash
         run: bash hardware/kicad/tools/ci.sh "$GITHUB_WORKSPACE/kicad-out"
       - name: summary
         if: always()
+        shell: bash
         run: |
           {
             echo "### KiCad gates @ ${GITHUB_SHA::7}"
