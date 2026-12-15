@@ -1,0 +1,135 @@
+{
+ "fetched_utc": "2026-12-15T03:12:15Z",
+ "parts": {
+  "BAV70,215": [
+   {
+    "lcsc": "C2501",
+    "library": "expand",
+    "manufacturer": "Nexperia",
+    "p10": 0.0105,
+    "p100": 0.0105,
+    "stock": 645497,
+    "url": "https://www.lcsc.com/product-detail/switching-diodes_nexperia-bav70-215_C2501.html"
+   }
+  ],
+  "BSS123-7-F": [
+   {
+    "lcsc": "C85107",
+    "library": "expand",
+    "manufacturer": "Diodes Incorporated",
+    "p10": 0.0697,
+    "p100": 0.0684,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/mosfets_diodes-incorporated-bss123-7-f_C85107.html"
+   },
+   {
+    "lcsc": "C41365200",
+    "library": "expand",
+    "manufacturer": "ElecSuper",
+    "p10": 0.0193,
+    "p100": 0.0193,
+    "stock": 47,
+    "url": null
+   }
+  ],
+  "BZX84C12-7-F": [
+   {
+    "lcsc": "C85186",
+    "library": "expand",
+    "manufacturer": "Diodes Incorporated",
+    "p10": 0.2803,
+    "p100": 0.2221,
+    "stock": 233,
+    "url": "https://www.lcsc.com/product-detail/zener-diodes_diodes-incorporated-bzx84c12-7-f_C85186.html"
+   }
+  ],
+  "BZX84C5V1-7-F": [
+   {
+    "lcsc": "C124209",
+    "library": "expand",
+    "manufacturer": "Diodes Incorporated",
+    "p10": 0.1476,
+    "p100": 0.1179,
+    "stock": 5366,
+    "url": "https://www.lcsc.com/product-detail/zener-diodes_diodes-incorporated-bzx84c5v1-7-f_C124209.html"
+   }
+  ],
+  "DMG1012T-7": [
+   {
+    "lcsc": "C20512",
+    "library": "expand",
+    "manufacturer": "Diodes Incorporated",
+    "p10": 0.0731,
+    "p100": 0.0586,
+    "stock": 41501,
+    "url": "https://www.lcsc.com/product-detail/mosfets_diodes-incorporated-dmg1012t-7_C20512.html"
+   },
+   {
+    "lcsc": "C7473321",
+    "library": "expand",
+    "manufacturer": "KUU",
+    "p10": 0.0279,
+    "p100": 0.0279,
+    "stock": 13120,
+    "url": "https://www.lcsc.com/product-detail/mosfets_kuu-dmg1012t-7_C7473321.html"
+   }
+  ],
+  "GRM21BR71A225KA01L": [
+   {
+    "lcsc": "C117966",
+    "library": "expand",
+    "manufacturer": "Murata Electronics",
+    "p10": 0.0437,
+    "p100": 0.0351,
+    "stock": 1700,
+    "url": "https://www.lcsc.com/product-detail/multilayer-ceramic-capacitors-mlcc-smd-smt_murata-electronics-grm21br71a225ka01l_C117966.html"
+   }
+  ],
+  "GRM3195C2A473JA01D": [],
+  "SQD50P06-15L-GE3": [
+   {
+    "lcsc": "C784370",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 1.174,
+    "p100": 0.8952,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/mosfets_vishay-intertech-sqd50p06-15l-ge3_C784370.html"
+   }
+  ],
+  "TPS26600PWPR": [
+   {
+    "lcsc": "C544399",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 1.2636,
+    "p100": 0.9539,
+    "stock": 8161,
+    "url": "https://www.lcsc.com/product-detail/surge-protection-devices-spds_texas-instruments-tps26600pwpr_C544399.html"
+   }
+  ],
+  "TPS26600PWPT": [
+   {
+    "lcsc": "C202261",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 2.1914,
+    "p100": 2.0332,
+    "stock": 101,
+    "url": "https://www.lcsc.com/product-detail/surge suppressors_texas instruments_tps26600pwpt_C202261.html"
+   }
+  ],
+  "TPS389001DSER": [
+   {
+    "lcsc": "C1509297",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 2.6512,
+    "p100": 2.2175,
+    "stock": 115,
+    "url": "https://lcsc.com/product-detail/supervisor-and-reset-ics_texas-instruments-tps389001dser_C1509297.html"
+   }
+  ]
+ },
+ "source": "jlcpcb parts library (LCSC prices, USD)"
+}

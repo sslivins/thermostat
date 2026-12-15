@@ -18,7 +18,7 @@ Sections (env R9, default all):
  S   what depends on the store S5
 Run: python va_rev9.py  (stdlib only; Linux fork for the pools)."""
 import os
-os.environ["PCAP"] = "1.30"
+os.environ.setdefault("PCAP", "1.30")   # rev 11 (va_rev11.py) sets 1.28 before import
 import math
 import sys
 from multiprocessing import Pool

@@ -9,7 +9,7 @@ STUDY ONLY: calculations, not measurements, not full proofs. Reuses the rev 8 mo
     21 dBm (no TX cap), the island POR swept after a hardware delay; and the same with the cap kept.
 Run with no arguments. Stdlib only."""
 import os
-os.environ["PCAP"] = "1.30"
+os.environ.setdefault("PCAP", "1.30")   # rev 11 (va_rev11.py) sets 1.28 before import
 import math
 import sys
 from multiprocessing import Pool

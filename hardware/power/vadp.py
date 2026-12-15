@@ -193,6 +193,25 @@ def solve_nb(vg, yg, absvs, inwin, restw, rmax, uhik, frac, vmax, eta, vcl, vd, 
                             VP_n[iv, iy] = val
                             if keep:
                                 enbuf[k, iv, iy] = nF + 1
+                # rev 11 (F2-VA): grazing arc u = (I_th (1 - 1e-9) - a y) / (1 - a), the largest u that does not set the latch
+                for iy in range(Ny):
+                    u = (ith * (1.0 - 1e-9) - a * yg[iy]) / (1.0 - a)
+                    if u < ylo or u > hi:
+                        continue
+                    jv, wv = _loc(vg, _stepv(v, ib[iv], u * vmax, eta, vcl, dtc))
+                    yp = a * yg[iy] + (1 - a) * u
+                    jy, wy = _loc(yg, yp)
+                    val = _i2(VON, jv, wv, jy, wy) if mode == 0 else _i2(VP, jv, wv, jy, wy)
+                    if mode == 0:
+                        if val > VON_n[iv, iy]:
+                            VON_n[iv, iy] = val
+                            if keep:
+                                polbuf[k, iv, iy] = nF + 2
+                    else:
+                        if val > VP_n[iv, iy]:
+                            VP_n[iv, iy] = val
+                            if keep:
+                                enbuf[k, iv, iy] = nF + 2
             for iy in range(Ny):
                 VON_n[iv, iy] += c2[iv]
                 VP_n[iv, iy] += c2[iv]
@@ -281,8 +300,10 @@ def forward(p, res):
                 u = p.ylo + FRAC[j] * (hi - p.ylo)
             elif j == nF:
                 u = min(ith, hi)
-            else:
+            elif j == nF + 1:
                 u = min(max(y, p.ylo), hi)
+            else:   # rev 11 grazing arc
+                u = min(max((ith * (1 - 1e-9) - p.a * y) / (1 - p.a), p.ylo), hi)
             # the grid policy was computed at the nearest grid y; if it did not intend a set there but would set the
             # latch from the continuous y, clip u to hold y just below I_th (still an admissible control)
             intend = p.a * yg[iy] + (1 - p.a) * u >= ith

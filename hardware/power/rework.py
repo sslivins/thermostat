@@ -174,8 +174,8 @@ def section1(pool):
              ("G", "Single fault: Q90 short / loop open, branch at I_OS max, + B10 bursts")]
     jobs = [(nm, P_CAP, v, s, cm, rm, ph, None) for nm, _ in names for (v, s) in SUP for cm, rm in CORN for ph in range(4)]
     rows = pool.map(job, jobs, chunksize=4)
-    print("| Scenario | " + " | ".join(f"{v} VAC" for v, _ in SUP) + " | Worst terminal VA | Worst EMF VA | Limit | Pass? |")
-    print("|---" * (len(SUP) + 5) + "|")
+    print("| Scenario | " + " | ".join(f"{v} VAC" for v, _ in SUP) + " | Worst terminal VA | Worst EMF VA | Limit (contract) | Margin | Pass? |")
+    print("|---" * (len(SUP) + 6) + "|")
     res = {}
     for nm, lab in names:
         per = {}
@@ -183,9 +183,9 @@ def section1(pool):
             if r[0] != nm: continue
             per[r[2]] = max(per.get(r[2], 0), r[8])
         wt = max(r[8] for r in rows if r[0] == nm); we = max(r[9] for r in rows if r[0] == nm)
-        lim = 5.1 if nm == "G" else 3.0
+        lim = 5.1 if nm == "G" else 3.25   # contract limits (normal 3.25 VA, single fault 5.1 VA); 3.0 is the design set point (section 2)
         res[nm] = wt
-        print(f"| {nm}: {lab} | " + " | ".join(f"{per[v]:.3f}" for v, _ in SUP) + f" | **{wt:.3f}** | {we:.3f} | {lim} | {'yes' if wt <= lim else '**NO**'} |", flush=True)
+        print(f"| {nm}: {lab} | " + " | ".join(f"{per[v]:.3f}" for v, _ in SUP) + f" | **{wt:.3f}** | {we:.3f} | {lim} | {(lim - wt) * 1e3:+.0f} mVA | {'yes' if wt <= lim else '**NO**'} |", flush=True)
     vmin175 = min(r[10] for r in rows if r[2] == 17.5 and r[0] in ("B10", "BRX"))
     print(f"\nLowest bus in B10/BRX at 17.5 VAC (4.0 ohm, fuse 0): {vmin175:.2f} V (P1(g) uses the fuse at its bound, section 4).\n")
 

@@ -1,0 +1,88 @@
+{
+ "fetched_utc": "2026-12-15T03:11:46Z",
+ "parts": {
+  "DMP6023LE-13": [
+   {
+    "lcsc": "C154901",
+    "library": "expand",
+    "manufacturer": "Diodes Incorporated",
+    "p10": 0.7403,
+    "p100": 0.5511,
+    "stock": 3,
+    "url": "https://www.lcsc.com/product-detail/mosfets_diodes-incorporated-dmp6023le-13_C154901.html"
+   }
+  ],
+  "SN74LVC1G08DBVR": [
+   {
+    "lcsc": "C7666",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.0486,
+    "p100": 0.0385,
+    "stock": 201654,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_texas-instruments-sn74lvc1g08dbvr_C7666.html"
+   },
+   {
+    "lcsc": "C5250997",
+    "library": "expand",
+    "manufacturer": "TWGMC",
+    "p10": 0.0659,
+    "p100": 0.0556,
+    "stock": 2853,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_twgmc-sn74lvc1g08dbvr_C5250997.html"
+   },
+   {
+    "lcsc": "C19829660",
+    "library": "expand",
+    "manufacturer": "TECH PUBLIC",
+    "p10": 0.0411,
+    "p100": 0.0323,
+    "stock": 5625,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_tech-public-sn74lvc1g08dbvr_C19829660.html"
+   }
+  ],
+  "SN74LVC1G17DBVR": [
+   {
+    "lcsc": "C7836",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.1705,
+    "p100": 0.1352,
+    "stock": 2,
+    "url": "https://www.lcsc.com/product-detail/buffers-drivers-receivers-transceivers_texas-instruments-sn74lvc1g17dbvr_C7836.html"
+   },
+   {
+    "lcsc": "C19829662",
+    "library": "expand",
+    "manufacturer": "TECH PUBLIC",
+    "p10": 0.0462,
+    "p100": 0.0361,
+    "stock": 37379,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_tech-public-sn74lvc1g17dbvr_C19829662.html"
+   }
+  ],
+  "SUD50P06-15-GE3": [
+   {
+    "lcsc": "C141584",
+    "library": "expand",
+    "manufacturer": "Vishay Intertech",
+    "p10": 2.943,
+    "p100": 2.3593,
+    "stock": 3159,
+    "url": "https://www.lcsc.com/product-detail/mosfets_vishay-intertech-sud50p06-15-ge3_C141584.html"
+   }
+  ],
+  "TPS389001DSET": [
+   {
+    "lcsc": "C2066907",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 2.0365,
+    "p100": 1.8359,
+    "stock": 1,
+    "url": "https://www.lcsc.com/product-detail/supervisor-and-reset-ics_texas-instruments-tps389001dset_C2066907.html"
+   }
+  ]
+ },
+ "source": "jlcpcb parts library (LCSC prices, USD)"
+}

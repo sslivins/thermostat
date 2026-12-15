@@ -13,7 +13,7 @@ Rev 10 closes the rev 9 parts-review return (#8 7712595479, F1-F7) and the UX ni
 Sections (env R10, default all): T W B F D G E S C.  R10B splits B (phase corners refine); R10F splits F (b1 b2).
 Run on Linux (fork pools; numba for B and F)."""
 import os
-os.environ["PCAP"] = "1.30"
+os.environ.setdefault("PCAP", "1.30")   # rev 11 (va_rev11.py) sets 1.28 before import
 import math
 import sys
 import time
@@ -198,7 +198,8 @@ def dp_va(vrms, rext, cm, rm, ith, tau, phi_b, phi_ac, N=100, keep=False, **kw):
 L_RD = 50e-6          # s, companion WIN read latency before a frame start [E]
 GAP_RETRY = 0.5       # s, branch off before a retry enable is >= t_IP min (29 s); 0.5 s covers the 200 ms window
 GAP_DU8 = R9.GAP_DU8
-CEIL = float(os.environ.get("R10CEIL", "0.040"))   # W, minimum WIN ceiling step (rev 10: 40 mW; rev 9: 20 mW)
+CEIL = float(os.environ.get("R10CEIL", "0.040"))   # W, minimum WIN ceiling step (rev 10: 40 mW; rev 9: 20 mW; rev 11: 100 mW)
+ONSET = float(os.environ.get("R10ONSET", "0.0"))   # s, ceiling onset after the enable (rev 11: U92 settle, 2 ms)
 
 
 def hold_frames(fr, t_en, W, L, per):
@@ -233,7 +234,7 @@ def _d_r10(a):
     fr = [f for f in fr if 0.0 <= f < T]
     extra += [(f, f + VF.T_FR, VF.P_RAD_PK) for f in fr]
     extra = tuple(extra)
-    w0, w1, g0 = t_en, t_en + W, t_en - gap
+    w0, w1, g0 = t_en + ONSET, t_en + W, t_en - gap   # rev 11: ceiling onset delay (U92 settle) after the enable
 
     def f(t, vc):
         pc = 0.0 if g0 <= t < t_en else VF.P_CAP + (dp if w0 <= t < w1 else 0.0)
@@ -249,7 +250,7 @@ def _d_r10(a):
 
 # ================================================================ G. WIN ceiling step network
 U92_RT, U92_RB, U92_TOL = 2.37e3, 1.00e3, 0.001    # U92 set-point divider from REF3125 [E: verify at schematic]
-RDS_Q98 = 10.0                                     # BSS138 R_DS(on) bound at V_GS 3.2 V (as VF.R_DSON) [E]
+RDS_Q98 = float(os.environ.get("R10RDSQ98", "10.0"))   # BSS138 R_DS(on) bound at V_GS 3.2 V (as VF.R_DSON) [E]; rev 11 env
 RC_TOL = 0.01 + 100e-6 * 65                        # R_C 1 % 100 ppm/K
 
 
@@ -616,6 +617,14 @@ def sec_D():
     for ch, gp in (("1", 0.010), ("2", 0.030), ("3", 0.060), ("4", 0.100), ("5", 0.150), ("6", 0.200)):
         V[ch] = (f"rev 10b partial-delay gap {gp * 1e3:.0f} ms (LINE_Q low < t_full), W {win_after_off(gp)[0] * 1e3:.0f} ms, full 3 ms inrush, "
                  "island off", c, True, win_after_off(gp)[0], 1.30, gp, I3)
+    # rev 11: gap sweep with the ceiling onset delayed by ONSET; inrush = min(gap, 3 ms) at I_OS max (charge bound);
+    # island ON (b None: frames anywhere, U117 clear not credited) = letters A..I, island OFF (b 1.30 s) = J..R
+    for ch_on, ch_off, gp in zip("ABCDEFGIM", "JKLNOPQRS", (0.0002, 0.0005, 0.001, 0.003, 0.010, 0.030, 0.060, 0.100, 0.200)):
+        wg = win_after_off(gp)[0]
+        V[ch_on] = (f"rev 11 gap {gp * 1e3:g} ms, island ON, W {wg * 1e3:.0f} ms, inrush {min(gp, I3) * 1e3:g} ms",
+                    c if wg > 0 else 0.0, wg > 0, wg, None, gp, min(gp, I3))
+        V[ch_off] = (f"rev 11 gap {gp * 1e3:g} ms, island off, W {wg * 1e3:.0f} ms, inrush {min(gp, I3) * 1e3:g} ms",
+                     c if wg > 0 else 0.0, wg > 0, wg, 1.30, gp, min(gp, I3))
     pick = os.environ.get("R10D", "pqakhijlmgnyxuwvz").strip()
     wc = (33.0, 0.5, 0.8, 0.95)
     es = [x * 0.002 for x in range(5)]
@@ -804,7 +813,7 @@ def main():
           f"I_OS max {VF.I_OS_MAX * 1e3:.1f} mA. Sections: {' '.join(sorted(SECT))}.\n")
     rt, rb, vth, rth = pick_divider()
     ith = t2_window(vth, rth)[2]
-    tau = TAU10[2]
+    tau = TAU10[int(os.environ.get("R10TAUIDX", "2"))]   # rev 11: DP at tau min (0) and tau max (2), no monotonicity claim
     if "T" in SECT:
         ith = sec_T()
     if "W" in SECT:
