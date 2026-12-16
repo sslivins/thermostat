@@ -2,9 +2,10 @@ name: kicad
 
 # Gate 2b KiCad gates (docs/g2b-schematic-plan.md §6.2): project state,
 # regeneration, library integrity, ERC gate, stub boundary check, exports,
-# BOM, gate and CI fixtures, mandatory-output check, run manifest; then an
-# independent job verifies the uploaded artifact against the manifest and
-# the commit.  Rule checks, not measurements.
+# BOM, mandatory-output check, run manifest; the gate and CI fixtures run
+# in a sharded matrix whose merge job proves full coverage; then an
+# independent job verifies both artifacts against their manifests and the
+# commit.  Rule checks, not measurements.
 on:
   workflow_dispatch:
   push:
@@ -32,9 +33,9 @@ env:
 jobs:
   gates:
     runs-on: ubuntu-24.04
-    # the fixture suites grew from 17 to 45 min (31d91a0..273bdcc); the run
-    # was cancelled at 45 with every lib fixture passed
-    timeout-minutes: 90
+    # gates without the fixture suites (those run in the fixtures matrix
+    # below; lead ruling on the ffc7e9c round: split, no loss of coverage)
+    timeout-minutes: 45
     container:
       # tag 10.0.9-amd64, pinned by digest (plan §6.1)
       image: kicad/kicad@sha256:95b9db852c7025111dcbe2cd774e2a102522fad71d74c0257807368513180793
@@ -53,7 +54,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          bash hardware/kicad/tools/ci.sh "$GITHUB_WORKSPACE/kicad-out"
+          bash hardware/kicad/tools/ci.sh "$GITHUB_WORKSPACE/kicad-out" --fixtures-external
       - name: summary
         if: always()
         shell: bash
@@ -63,14 +64,108 @@ jobs:
             echo '```'
             cat kicad-out/kicad-version.txt kicad-out/steps.tsv 2>/dev/null
             echo '```'
-            [ -f kicad-out/fixtures/fixtures.md ] && cat kicad-out/fixtures/fixtures.md
-            [ -f kicad-out/ci_fixtures/ci_fixtures.md ] && cat kicad-out/ci_fixtures/ci_fixtures.md
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: kicad-${{ github.sha }}
           path: kicad-out/
+          if-no-files-found: error
+          retention-days: 90
+
+  fixtures:
+    # the gate fixtures (lib) and CI fixtures (ci), round-robin sharded by
+    # registration index (tests/shard.py); fixtures-merge proves that every
+    # registered id ran exactly once, on this commit, and passed
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [lib, ci]
+        shard: [1, 2, 3]
+    name: fixtures (${{ matrix.suite }} ${{ matrix.shard }}/3)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    container:
+      image: kicad/kicad@sha256:95b9db852c7025111dcbe2cd774e2a102522fad71d74c0257807368513180793
+      options: --user root
+      env:
+        HOME: /tmp
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: fixtures
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          T=hardware/kicad/tools/tests
+          R=$([ "${{ matrix.suite }}" = lib ] && echo run_fixtures.py || echo run_ci_fixtures.py)
+          python3 "$T/$R" --out "$GITHUB_WORKSPACE/fx" --shard "${{ matrix.shard }}/3" --commit "$GITHUB_SHA"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fx-${{ matrix.suite }}-${{ matrix.shard }}-${{ github.sha }}
+          path: fx/
+          if-no-files-found: error
+          retention-days: 7
+
+  fixtures-merge:
+    needs: fixtures
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container:
+      image: kicad/kicad@sha256:95b9db852c7025111dcbe2cd774e2a102522fad71d74c0257807368513180793
+      options: --user root
+      env:
+        HOME: /tmp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: fx-*-${{ github.sha }}
+          path: shards
+      - name: merge tests
+        shell: bash
+        run: python3 hardware/kicad/tools/tests/test_merge_fixtures.py
+      - name: merge
+        shell: bash
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          T=hardware/kicad/tools/tests
+          # the expected ids come from the runners at this commit, not from the shards
+          python3 $T/run_fixtures.py --list > /tmp/lib.ids
+          python3 $T/run_ci_fixtures.py --list > /tmp/ci.ids
+          rc=0
+          python3 $T/merge_fixtures.py --suite lib --commit "$GITHUB_SHA" --expect-ids /tmp/lib.ids \
+            --out fx-out/fixtures shards/fx-lib-*-"$GITHUB_SHA" || rc=1
+          python3 $T/merge_fixtures.py --suite ci --commit "$GITHUB_SHA" --expect-ids /tmp/ci.ids \
+            --out fx-out/ci_fixtures shards/fx-ci-*-"$GITHUB_SHA" || rc=1
+          for f in fixtures/fixtures.json fixtures/fixtures.md ci_fixtures/ci_fixtures.json \
+                   ci_fixtures/ci_fixtures.md ci_fixtures/demo/demo/demo.pdf; do
+            [ -s "fx-out/$f" ] || { echo "OUTPUT_MISSING: $f"; rc=1; }
+          done
+          python3 hardware/kicad/tools/manifest.py --repo "$GITHUB_WORKSPACE" --out fx-out || rc=1
+          exit $rc
+      - name: summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### KiCad fixtures @ ${GITHUB_SHA::7}"
+            [ -f fx-out/fixtures/fixtures.md ] && cat fx-out/fixtures/fixtures.md
+            [ -f fx-out/ci_fixtures/ci_fixtures.md ] && cat fx-out/ci_fixtures/ci_fixtures.md
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kicad-fixtures-${{ github.sha }}
+          path: fx-out/
           if-no-files-found: error
           retention-days: 90
 
@@ -128,7 +223,7 @@ jobs:
   verify:
     # independent check that the artifact is exactly what the manifest
     # says, for exactly this commit (plan §6.2)
-    needs: gates
+    needs: [gates, fixtures-merge]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -137,6 +232,14 @@ jobs:
         with:
           name: kicad-${{ github.sha }}
           path: artifact
-      - name: verify manifest
+      - uses: actions/download-artifact@v4
+        with:
+          name: kicad-fixtures-${{ github.sha }}
+          path: fixtures-artifact
+      - name: verify manifests
         shell: bash
-        run: python3 hardware/kicad/tools/manifest.py --repo "$GITHUB_WORKSPACE" --out artifact --verify --commit "$GITHUB_SHA"
+        run: |
+          rc=0
+          python3 hardware/kicad/tools/manifest.py --repo "$GITHUB_WORKSPACE" --out artifact --verify --commit "$GITHUB_SHA" || rc=1
+          python3 hardware/kicad/tools/manifest.py --repo "$GITHUB_WORKSPACE" --out fixtures-artifact --verify --commit "$GITHUB_SHA" || rc=1
+          exit $rc

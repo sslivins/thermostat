@@ -28,6 +28,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 import yaml
 
@@ -38,6 +39,7 @@ DEMO = TESTS / "demo"
 sys.path.insert(0, str(TOOLS))
 import lib_check  # noqa: E402
 import schgen  # noqa: E402
+import shard  # noqa: E402  (tests/shard.py)
 GATE_FALLOUT = {"CLI_FAIL", "REPORT_CORRUPT", "REPORT_INCOMPLETE", "EXPORT_MISSING", "ERC_ERROR",
                 "ERC_UNWAIVED", "BOM_INPUT", "OUTPUT_MISSING", "CHILD_FAIL"}
 CASES = []
@@ -708,15 +710,32 @@ def run_case(c, td: pathlib.Path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out", required=True)
+    ap.add_argument("--out")
     ap.add_argument("--only", nargs="*")
+    ap.add_argument("--shard", help="K/N: run every N-th case from the K-th (1-based; tests/shard.py)")
+    ap.add_argument("--commit", help="the revision under test, recorded in shard.json")
+    ap.add_argument("--list", action="store_true", help="print the registered case ids and exit")
     a = ap.parse_args()
+    if a.list:
+        print("\n".join(c["id"] for c in CASES))
+        return
+    if not a.out:
+        ap.error("--out is required")
+    sh = shard.parse(a.shard)
     dst = pathlib.Path(a.out)
     dst.mkdir(parents=True, exist_ok=True)
+    ids = [c["id"] for c in CASES]
+    dup = sorted({i for i in ids if ids.count(i) > 1})
+    if dup:
+        raise SystemExit(f"duplicate case ids: {dup}")
+    (dst / "shard.json").write_text(json.dumps(shard.header("ci", a.commit, sh, ids), indent=1) + "\n")
     results = []
-    for c in CASES:
+    for n, c in enumerate(CASES):
         if a.only and c["id"] not in a.only:
             continue
+        if not shard.mine(n, sh):
+            continue
+        t0 = time.monotonic()
         with tempfile.TemporaryDirectory(prefix="elec-sch-ci-") as td:
             td = pathlib.Path(td)
             try:
@@ -730,7 +749,7 @@ def main():
                     shutil.rmtree(dst / "demo")
                 shutil.copytree(out, dst / "demo")
         results.append({"id": c["id"], "desc": c["desc"], "expect": c["expect"] or "pass",
-                        "codes": codes, "ok": ok, "findings": f})
+                        "codes": codes, "ok": ok, "findings": f, "seconds": round(time.monotonic() - t0, 1)})
         print(f"{'PASS' if ok else 'FAIL'} {c['id']:4} expect={c['expect'] or 'pass':16} got={codes}")
         if not ok:
             for x in f[:8]:

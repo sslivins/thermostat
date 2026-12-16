@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 import yaml
 
@@ -30,6 +31,7 @@ import erc_gate  # noqa: E402
 import gates  # noqa: E402
 import lib_check  # noqa: E402
 import schgen  # noqa: E402
+import shard  # noqa: E402  (tests/shard.py)
 
 FIX = []
 
@@ -1876,6 +1878,56 @@ def n70_5(lib):
     return {"authoriser_baseline": None}
 
 
+def _auth_repo(lib, base_has_file):
+    """a temporary repo: origin/main with or without hold_authorisers.yaml
+    (sslivins); branch commit 1 writes a candidate list naming mallory"""
+    import subprocess
+    repo = lib.parent / "authrepo"
+    rl = repo / "hardware" / "kicad" / "lib"
+    rl.mkdir(parents=True)
+
+    def g(*a):
+        subprocess.run(["git", "-C", str(repo), *a], check=True, capture_output=True)
+    g("init", "-q", "-b", "main")
+    g("config", "user.email", "fx@example.invalid")
+    g("config", "user.name", "fixture")
+    (repo / "README").write_text("main\n")
+    if base_has_file:
+        (rl / "hold_authorisers.yaml").write_text("schema: 1\nauthorisers:\n  - sslivins\n")
+    g("add", "-A")
+    g("commit", "-q", "-m", "main")
+    g("update-ref", "refs/remotes/origin/main", "HEAD")
+    g("checkout", "-q", "-b", "hw/x")
+    (rl / "hold_authorisers.yaml").write_text("schema: 1\nauthorisers:\n  - mallory\n")
+    g("add", "-A")
+    g("commit", "-q", "-m", "candidate allowlist")
+    return lib_check.git_authoriser_baseline(rl)
+
+
+@fixture("N72", "AUTHORISERS", {"CONSIGN_POLICY"}, kind="prodlib", reason="no approver baseline")
+def n72(lib):
+    """ffc7e9c review 1: git baseline, origin/main WITHOUT hold_authorisers.yaml and the branch's
+    first commit naming mallory: the candidate list is not a trust root, the baseline fails closed
+    and mallory's POLICY-CHANGE is refused"""
+    bl, err = _auth_repo(lib, False)
+    if bl is not None or "absent at the merge base" not in (err or ""):
+        return {"findings": [{"code": "HARNESS_ERROR", "msg": f"branch allowlist was trusted: {bl} / {err}"}]}
+    o = _lcsc_distributor(lib, _policy_comment(f"POLICY-CHANGE: {SQD} distributor=LCSC", login="mallory"))
+    o["authoriser_baseline"] = bl
+    return o
+
+
+@fixture("N72-2", "CONSIGN_POLICY", {"AUTHORISERS"}, kind="prodlib", reason="is not in hold_authorisers.yaml")
+def n72_2(lib):
+    """the same history with the file on origin/main (sslivins): the baseline is the merge base's
+    list, not the branch's mallory list, so mallory's POLICY-CHANGE is still refused"""
+    bl, err = _auth_repo(lib, True)
+    if err or bl != ["sslivins"]:
+        return {"findings": [{"code": "HARNESS_ERROR", "msg": f"baseline is not the merge base's list: {bl} / {err}"}]}
+    o = _lcsc_distributor(lib, _policy_comment(f"POLICY-CHANGE: {SQD} distributor=LCSC", login="mallory"))
+    o["authoriser_baseline"] = bl
+    return o
+
 @fixture("P-L11", None, kind="prodlib")
 def pl11(lib):
     """an authorised approver change: sslivins (a merge-base approver) posts
@@ -2830,11 +2882,25 @@ RUNNERS = {"sch": run_sch, "erc_report": run_erc_report, "pipe": run_pipe, "bom"
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out", required=True)
+    ap.add_argument("--out")
     ap.add_argument("--only", nargs="*")
+    ap.add_argument("--shard", help="K/N: run every N-th fixture from the K-th (1-based; tests/shard.py)")
+    ap.add_argument("--commit", help="the revision under test, recorded in shard.json")
+    ap.add_argument("--list", action="store_true", help="print the registered fixture ids and exit")
     a = ap.parse_args()
+    if a.list:
+        print("\n".join(fx["id"] for fx in FIX))
+        return
+    if not a.out:
+        ap.error("--out is required")
+    sh = shard.parse(a.shard)
     out = pathlib.Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
+    ids = [fx["id"] for fx in FIX]
+    dup = sorted({i for i in ids if ids.count(i) > 1})
+    if dup:
+        raise SystemExit(f"duplicate fixture ids: {dup}")
+    (out / "shard.json").write_text(json.dumps(shard.header("lib", a.commit, sh, ids), indent=1) + "\n")
     results = []
     with tempfile.TemporaryDirectory(prefix="elec-sch-fx-") as td:
         td = pathlib.Path(td)
@@ -2842,9 +2908,12 @@ def main():
         shutil.copytree(TESTS / "fixture_lib", flib)
         subprocess.run([sys.executable, str(TOOLS / "symgen.py"), str(flib)], check=True,
                        capture_output=True)
-        for fx in FIX:
+        for n, fx in enumerate(FIX):
             if a.only and fx["id"] not in a.only:
                 continue
+            if not shard.mine(n, sh):
+                continue
+            t0 = time.monotonic()
             tmp = td / re.sub(r"\W", "_", fx["id"])
             tmp.mkdir()
             if fx["kind"] in ("sch", "erc_report", "pipe", "gen"):
@@ -2862,7 +2931,8 @@ def main():
                     ok = any(x["code"] == fx["expect"] and fx["reason"] in str(x.get("msg"))
                              for x in f)
             results.append({"id": fx["id"], "kind": fx["kind"], "desc": fx["desc"],
-                            "expect": fx["expect"] or "pass", "codes": codes, "ok": ok, "findings": f})
+                            "expect": fx["expect"] or "pass", "codes": codes, "ok": ok, "findings": f,
+                            "seconds": round(time.monotonic() - t0, 1)})
             print(f"{'PASS' if ok else 'FAIL'} {fx['id']:7} expect={fx['expect'] or 'pass':18} got={codes}")
             if not ok:
                 for x in f[:6]:

@@ -1454,9 +1454,12 @@ footprints:
         reading, no layer exception): no tracks, vias or pour.  Pads stay
         "allowed" because KiCad DRC counts this footprint's own four pin
         lands against its own rule area (tried pads not_allowed: the bare
-        footprint trips items_not_allowed); foreign pads under the body
-        are already excluded by the courtyard.  lp_plot checks the area
-        with KiCad DRC on F.Cu, In1.Cu, In2.Cu and B.Cu.
+        footprint trips items_not_allowed).  Foreign pads on the front are
+        caught by courtyard overlap, but a foreign pad on the BACK side
+        under the sensor trips neither courtyard nor this area (ffc7e9c
+        review 3): hold SHT45-PADS blocks layout signoff until a board
+        check flags it.  lp_plot checks tracks across the area with KiCad
+        DRC on F.Cu, In1.Cu, In2.Cu and B.Cu.
       pads:
         - {num: 1, at: [-0.7, -0.4], size: [0.5, 0.3]}
         - {num: 2, at: [-0.7, 0.4], size: [0.5, 0.3]}
@@ -1467,3 +1470,5 @@ footprints:
           layers: ["*.Cu"]
           rules: {tracks: not_allowed, vias: not_allowed, pads: allowed, copperpour: not_allowed, footprints: allowed}
           polygon: [[-0.8, -0.8], [0.8, -0.8], [0.8, 0.8], [-0.8, 0.8]]
+    holds:
+      - {id: SHT45-PADS, what: "no copper under the sensor except its four lands (5.3): the rule area allows pads (its own four would trip it), and a foreign pad on the back side under the body trips neither courtyard overlap nor the area (ffc7e9c review 3, lead ruling #10 7755763046)", owner: hw-electronics, until: "layout signoff", verify_at: "layout signoff: a negative board fixture (a foreign pad on B.Cu under the SHT45 body) is flagged by the board check, and the same board without it is clean; does not block the library"}

@@ -1,6 +1,7 @@
 """Gate 2b KiCad CI driver (plan §6.2).  Fail-closed.
 
-    python3 ci.py [--root KI] --out OUT [--no-fixtures] [--policy product|demo]
+    python3 ci.py [--root KI] --out OUT [--no-fixtures | --fixtures-external]
+                  [--policy product|demo]
 
 --policy product (the default, and the only policy allowed on the real
 tree) requires exactly the product projects main and plate with their
@@ -32,7 +33,11 @@ against an aliased or redirected project):
                project are frozen AND every preceding step (state, regen,
                lib_check, gates-*) passed; failed steps are passed as
                --prereq-failed so the summary says why
-  6. fixtures  gate fixtures and CI fixtures (skipped with --no-fixtures)
+  6. fixtures  gate fixtures and CI fixtures (skipped with --no-fixtures;
+               with --fixtures-external the kicad.yml fixtures matrix runs
+               them in shards and the fixtures-merge job proves every
+               registered fixture ran once and passed, so the workflow keeps
+               the same coverage)
   7. outputs   every mandatory output exists and is non-empty
                (OUTPUT_MISSING); deferred outputs are listed, not silent
 
@@ -332,6 +337,8 @@ def main():
     ap.add_argument("--root", default=str(HERE.parent))
     ap.add_argument("--out", required=True)
     ap.add_argument("--no-fixtures", action="store_true")
+    ap.add_argument("--fixtures-external", action="store_true",
+                    help="the fixture suites run in the sharded kicad.yml jobs (product tree only)")
     ap.add_argument("--hold-baseline", default="git",
                     help="lib_check hold baseline: 'git' (merge base) or a JSON file (CI fixtures)")
     ap.add_argument("--hold-comments", help="recorded API responses for cleared holds (CI fixtures)")
@@ -441,6 +448,11 @@ def main():
 
     if a.no_fixtures:
         run.record("fixtures", "SKIP: --no-fixtures (CI-fixture child run)", [])
+    elif a.fixtures_external:
+        if a.policy != "product":
+            run.inline("fixtures", ["PROJECT_STATE: --fixtures-external is for the product tree only"])
+        else:
+            run.record("fixtures", "SKIP: external (kicad.yml fixtures shards; fixtures-merge checks coverage)", [])
     else:
         run.py("fixtures", [HERE / "tests" / "run_fixtures.py", "--out", out / "fixtures"])
         run.py("ci_fixtures", [HERE / "tests" / "run_ci_fixtures.py", "--out", out / "ci_fixtures"])

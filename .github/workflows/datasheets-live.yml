@@ -9,10 +9,22 @@ name: datasheets-live
 # cache miss says "run datasheets-live").  Schedules only run on the
 # default branch, so a push that changes this workflow, the tools or the
 # registered datasheets runs it too, and workflow_dispatch keeps it warm.
+#
+# PR onboarding (lead ruling on the ffc7e9c review): a PR CI run sees only
+# caches from its own ref and main, so a PR that adds a datasheet or hash
+# misses.  Dispatch this workflow ON MAIN with `pr: <N>`: it keeps main's
+# tools, reads only lib/datasheets.yaml from that PR's head commit, does
+# the verified download and saves the cache under main's scope with the
+# key the PR computes.  Re-run the PR's datasheets job; it stays offline.
 on:
   schedule:
     - cron: "17 14 * * 1"   # Mondays 14:17 UTC
   workflow_dispatch:
+    inputs:
+      pr:
+        description: "fill main's cache for this PR's datasheets.yaml (dispatch on main)"
+        required: false
+        default: ""
   push:
     branches: ["hw/**"]
     paths:
@@ -34,6 +46,38 @@ jobs:
       options: --user root
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: datasheet manifest source
+        id: src
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          if [ -z "${PR:-}" ]; then
+            echo "yaml=hardware/kicad/lib/datasheets.yaml" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          [[ "$PR" =~ ^[0-9]+$ ]] || { echo "pr must be a PR number, got: $PR"; exit 1; }
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "pr: dispatch on main (it fills main's cache); ref is $GITHUB_REF"; exit 1; }
+          head=$(python3 - "$PR" <<'PY'
+          import json, os, sys, urllib.request
+          req = urllib.request.Request(f"{os.environ['GITHUB_API_URL']}/repos/{os.environ['GITHUB_REPOSITORY']}/pulls/{sys.argv[1]}",
+                                       headers={"Authorization": f"Bearer {os.environ['GH_TOKEN']}",
+                                                "Accept": "application/vnd.github+json"})
+          with urllib.request.urlopen(req, timeout=60) as r:
+              p = json.load(r)
+          assert p["base"]["repo"]["full_name"] == os.environ["GITHUB_REPOSITORY"], "PR is for another repo"
+          print(p["head"]["sha"])
+          PY
+          )
+          git fetch -q origin "refs/pull/$PR/head"
+          [ "$(git rev-parse FETCH_HEAD)" = "$head" ] || { echo "pull/$PR/head moved; re-run"; exit 1; }
+          git show "$head:hardware/kicad/lib/datasheets.yaml" > "$RUNNER_TEMP/pr-datasheets.yaml"
+          echo "yaml=$RUNNER_TEMP/pr-datasheets.yaml" >> "$GITHUB_OUTPUT"
+          echo "### datasheets for PR #$PR @ ${head::7} (tools from main ${GITHUB_SHA::7})" >> "$GITHUB_STEP_SUMMARY"
       - name: poppler
         shell: bash
         run: |
@@ -42,7 +86,7 @@ jobs:
       - name: cache key
         id: key
         shell: bash
-        run: echo "key=$(python3 hardware/kicad/tools/ds_text.py cache-key hardware/kicad/lib/datasheets.yaml)" >> "$GITHUB_OUTPUT"
+        run: echo "key=$(python3 hardware/kicad/tools/ds_text.py cache-key "${{ steps.src.outputs.yaml }}")" >> "$GITHUB_OUTPUT"
       - name: restore earlier verified copies
         # a doc unreachable today keeps its earlier verified copy (PR verify
         # re-hashes every cached copy, so a stale file cannot pass)
@@ -59,7 +103,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          python3 hardware/kicad/tools/ds_text.py live hardware/kicad/lib/datasheets.yaml \
+          python3 hardware/kicad/tools/ds_text.py live "${{ steps.src.outputs.yaml }}" \
             --cache ds-cache --keep ds-mismatch --report ds-report.md | tee ds_live.txt
           { echo "### live datasheet check"; echo '```'; tail -n 1 ds_live.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: save verified copies
@@ -79,7 +123,8 @@ jobs:
           if-no-files-found: warn
           retention-days: 90
       - name: open or update the issue
-        if: steps.live.outcome != 'success'
+        # a PR's own fill failing is reported by this run, not as a maker change
+        if: steps.live.outcome != 'success' && inputs.pr == ''
         env:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

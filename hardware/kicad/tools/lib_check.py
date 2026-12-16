@@ -532,10 +532,11 @@ def load_authorisers(lib):
 
 def git_authoriser_baseline(lib):
     """738580e review 1 (lead ruling): approvers are read from the merge base
-    with origin/main only (else, while the file is new on this branch, from
-    the first branch commit that has it); edits on the PR head count only
-    through an authorised AUTHORISER-CHANGE comment (effective_authorisers).
-    -> (sorted logins, error); fail-closed."""
+    with origin/main only; edits on the PR head count only through an
+    authorised AUTHORISER-CHANGE comment (effective_authorisers).  The file
+    is anchored on main (#16); a merge base without it FAILS CLOSED (ffc7e9c
+    review 1: a candidate-selected first allowlist is not a trust root, so
+    branch commits are never consulted).  -> (sorted logins, error)."""
     import subprocess
     lib = pathlib.Path(lib).resolve()
 
@@ -548,19 +549,17 @@ def git_authoriser_baseline(lib):
         top = pathlib.Path(git(lib, "rev-parse", "--show-toplevel").strip()).resolve()
         path = f"{lib.relative_to(top).as_posix()}/hold_authorisers.yaml"
         base = git(top, "merge-base", "HEAD", "origin/main").strip()
-        revs = [base] + git(top, "rev-list", "--reverse", f"{base}..HEAD", "--", path).split()
     except (RuntimeError, ValueError, OSError) as e:
         return None, f"approver baseline unavailable ({e}); CI needs the full history and origin/main"
-    for rev in revs:
-        try:
-            text = git(top, "show", f"{rev}:{path}")
-        except RuntimeError:
-            continue  # the file did not exist at that revision
-        s, _ = parse_authorisers(text)
-        if s is None:
-            return None, f"approver baseline: hold_authorisers.yaml at {rev[:12]} is invalid"
-        return sorted(s), None
-    return None, "approver baseline: hold_authorisers.yaml exists neither at the merge base nor on the branch"
+    try:
+        text = git(top, "show", f"{base}:{path}")
+    except RuntimeError:
+        return None, (f"approver baseline: hold_authorisers.yaml is absent at the merge base {base[:12]}; "
+                      "approvers come only from main (fail closed; branch commits are not a trust root)")
+    s, _ = parse_authorisers(text)
+    if s is None:
+        return None, f"approver baseline: hold_authorisers.yaml at the merge base {base[:12]} is invalid"
+    return sorted(s), None
 
 
 def effective_authorisers(lib, baseline, fetch, add):

@@ -29,6 +29,30 @@ python3 hardware/kicad/tools/ci.py --out /tmp/o --no-fixtures   # quicker local 
 collects all finding codes. A clean rules report checks connectivity and
 conventions only. It does not verify ratings, footprints or safety.
 
+In GitHub CI (`.github/workflows/kicad.yml`) the fixture suites run apart
+from the gates, so that no job exceeds 45 minutes:
+
+- `gates` runs `ci.sh OUT --fixtures-external`. The fixtures step is
+  recorded as `SKIP: external`, and the flag is refused on the demo tree.
+- `fixtures` is a matrix of {lib, ci} × shards 1..3. Each job runs
+  `run_fixtures.py` or `run_ci_fixtures.py --shard K/3 --commit $GITHUB_SHA`.
+  Shards are round robin by registration index (`tests/shard.py`). Each
+  shard writes `shard.json` (suite, commit, shard, every registered id)
+  and a per-fixture `seconds`.
+- `fixtures-merge` runs `tests/merge_fixtures.py` for each suite. The
+  expected ids come from the runner's own `--list` at this commit, not from
+  the shards. The merge fails (FIXTURE_COVERAGE / FIXTURE_FAIL) on any of:
+  - a missing or repeated shard, or a mismatched N or commit;
+  - a registered list that differs from `--list`;
+  - an id that ran zero or two times, or ran without being registered;
+  - any failed fixture.
+  It then writes the usual `fixtures/` and `ci_fixtures/` outputs with
+  their own manifest (artifact `kicad-fixtures-<sha>`).
+  `tests/test_merge_fixtures.py` covers each failure case and runs first.
+- `verify` checks both artifacts against their manifests and the commit.
+
+Locally, `ci.sh` with no options still runs both suites unsharded.
+
 ## Project states
 
 | status | source of truth | CI does |
