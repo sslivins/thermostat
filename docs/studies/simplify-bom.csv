@@ -1,0 +1,58 @@
+block,ref,qty,kind,mfr,mpn,lifecycle,p10_usd,p100_usd,price_src,notes
+plate,J1,1,placed,WAGO,2601-3107,Active [C],8.27,6.57,bom-v0,wall plate terminal (unchanged)
+plate,J2,7,placed,Mill-Max,0951-0-15-20-71-14-11-0,Active [C],1.27,1.27,bom-v0,plate-to-body spring pins; 9 -> 7 (DET_A/DET_B removed)
+front end,F1,1,placed,Schurter,0034.3111,Active [C],0.60,0.45,bom-v0,FST 5x20 T 0.25 A
+front end,FH1-FH2,2,clip,Schurter,fuse clip 5x20 (MPN at layout),[E],0.20,0.15,est,through-hole clips for F1; counted separately
+front end,D1,1,placed,Vishay,MB2S-E3/80,verify [S doc 88661 rev 31-Oct-2025],0.20,0.12,est,packaged bridge 200 V 0.5 A (replaces 4 x STPS3150U; VA-neutral per model section C)
+front end,D5,1,placed,ST,SM15T56CAY,verify [E],0.45,0.35,est,input TVS SMC 1500 W; V_BR min 53.3 V; V_CL 69.18 V at 7.8 A 70 C [C rev 11f]
+front end,R_S,1,placed,Vishay,AC05000008208JACCS,Active [C],0.75,0.55,bom-v0,8.2 ohm 5 W cemented wirewound (BOM part kept)
+front end,C_BULK,1,placed,Panasonic,EEVFK2A331M,Active [C],2.52,1.98,bom-v0,330 uF 100 V (BOM part kept)
+front end,C_IN,1,placed,TDK,C3216X7R2E224K160AA,Active [C],0.10,0.07,est,0.22 uF 250 V X7R 1206
+buck,U1,1,placed,TI,LM5164DDAR,Active [S],1.60,1.25,est,100 V 1 A COT buck SNVSAU4D
+buck,L1,1,placed,TBD,33 uH Isat >= 2.0 A shielded (MPN at schematic),[E],0.40,0.30,est,
+buck,C1-C2,2,placed,TDK,CGA6N3X7R2A225K230AB,Active [S TI example],0.30,0.22,est,CIN 2.2 uF 100 V
+buck,C3-C4,2,placed,generic,22 uF 10 V X7R 1210,Active,0.15,0.10,est,COUT
+buck,C5,1,placed,generic,2.2 nF 0402 X7R,Active,0.01,0.01,est,CBST
+buck,C6-C7,2,placed,generic,3.3 nF X7R / 330 pF C0G 0402,Active,0.01,0.01,est,CA / CB ripple injection
+buck,R1-R6,6,placed,generic,0402 1 %: RRON 28.7k; RFB 90.9k / 49.9k; RA 150k; EN 2 x (MPN at schematic),Active,0.01,0.01,est,
+watchdog,U2,1,placed,TI,TPS3851H33EDRBR,Active [S],1.30,1.00,est,SBVS300B: V_ITN 3.044-3.094 V; CWD NC + SET1 high = 1.36-1.84 s watchdog; RESET and WDO wire-ORed to CHIP_PU
+watchdog,R7-R8,2,placed,generic,0402: WDI 10 k to GND (defined while S31 pad is high-Z); RESET/WDO pull-up 10 k,Active,0.01,0.01,est,
+watchdog,C8,1,placed,generic,100 nF 0402,Active,0.01,0.01,est,decap
+interlock,U3-U4,2,placed,TI,SN74LVC1G97DBVR,Active [S],0.10,0.08,est,configured as A AND NOT B
+interlock,C9-C10,2,placed,generic,100 nF 0402,Active,0.01,0.01,est,
+interlock,R9-R11,3,placed,generic,10 k 0402,Active,0.01,0.01,est,W/Y/G drive pulldowns
+outputs,U5-U7,3,placed,TI,TPSI3050DWZR,Active [C],4.01,3.48,bom-v0,W1 Y1 G isolated switch drivers
+outputs,Q1-Q6,6,placed,TI,CSD19538Q3A,Active [C],1.33,1.18,bom-v0,back-to-back AC switch FETs
+outputs,D6-D8,3,placed,Diodes,AZ23C12-7-F,Active [C],0.18,0.12,bom-v0,G-S zener
+outputs,D9-D11,3,placed,Diodes,BAS21-7-F,Active [C],0.01,0.01,bom-v0,ACS diode
+outputs,D12-D14,3,placed,Littelfuse,SMAJ48CA,Active [C],0.04,0.04,bom-v0,output TVS
+outputs,C11-C19 R12-R14,12,placed,generic,CDIV1 CDIV2 CVDDP per channel + RPXFR 7.32 k,Active,0.02,0.015,est,TI reference set
+sense,R15-R22,8,placed,Vishay,CRCW120610M0FKEA,Active [E],0.05,0.03,est,2 x 10 M per channel (W1 Y1 G C)
+sense,R23-R26,4,placed,Vishay,CRCW12061M00FKEA,Active [E],0.02,0.01,est,1 M bottom per channel
+sense,C20-C23,4,placed,generic,1 nF C0G 0402,Active,0.01,0.01,est,
+sense,R27-R28 C24,3,placed,generic,V_bus 1 M + 47 k + 1 nF,Active,0.01,0.01,est,
+sensors,U8,1,placed,Sensirion,SHT45-AD1B-R2,Active [C],3.45,3.45,bom-v0,
+sensors,U9,1,placed,TI,OPT3001DNPR,Active [C],1.95,1.53,bom-v0,
+sensors,SW1,1,placed,C&K,SKRTLAE010,Active [C],0.14,0.12,bom-v0,
+sensors,R29-R30 C25-C26,4,placed,generic,I2C pull-ups + decaps,Active,0.01,0.01,est,
+backlight,U10,1,placed,TI,TPS61169DCKR,Active [C],0.49,0.38,bom-v0,
+backlight,L2 D15 C27-C28,4,placed,various,SWPA4030S100MT + Schottky + CIN + COUT,Active [C],0.0375,0.025,bom-v0 MISC1,
+backlight,R31,1,placed,generic,R_SET 4.64 ohm 1 % 0603 (hardware LED cap),Active,0.02,0.01,est,section 4.1
+mcu,U11,1,placed,Espressif,ESP32-S31-WROOM-1U-N16R16V,Active [C est],7.00,6.00,bom-v0,
+mcu,DS1,1,placed,Newhaven,NHD-4.0-480480AF-ASXP-CTP,Active [C],45.88,45.88,bom-v0,hand-fit
+mcu,J3,1,placed,Molex,5051104091,Active [C],0.38,0.32,bom-v0,
+mcu,J4,1,placed,Molex,522710679,Active [C],0.28,0.23,bom-v0,
+mcu,ANT1,1,placed,Taoglas,FXP73.07.0100A,Active [C],6.75,6.75,bom-v0,hand-fit
+mcu,RN1-RN5 C29-C32,9,placed,various,5 x 33 ohm arrays + 4 caps,Active,0.0333,0.0222,bom-v0 MISC6,
+mcu,R32-R38 C33-C37,11,placed,generic,EN RC; module decaps; CTP and strap pulls,Active,0.01,0.01,est,
+radar,U12,1,placed,Acconeer,A121-001-T&R,Active [C],11.66,9.70,bom-v0,
+radar,U13,1,placed,ST,STM32L431CBU6,Active [C],5.16,4.21,bom-v0,
+radar,U14,1,placed,TI,TLV75518PDBVR,Active [C],0.373,0.29,bom-v0,
+radar,U15,1,placed,TI,TCA9803DGKR,Active [C],0.938,0.751,bom-v0,
+radar,U16,1,placed,TI,SN74LVC1T45DBVR,Active [C],0.082,0.066,bom-v0,
+radar,Y1,1,placed,ECS,ECS-240-8-36-RWN-TR,Active [C],0.421,0.381,bom-v0,
+radar,MISC,19,placed,generic,decaps and pulls (MISC30 less the U115/U116/U117 parts),Active,0.0167,0.0104,bom-v0 MISC30,
+radar,ABS1,1,nonplaced,Laird,Eccosorb JCS-Next 1.5 mm -SA,[C],2.00,1.00,bom-v0 MISC31,absorber in the plate pocket (required; not a placed part)
+misc,MISC,8,placed,generic,board-ID divider + rail bulk/decoupling,Active,0.02,0.015,est,
+option,U17,0,option,TI,TCA6416ARTWR + 3 passives,Active [E],1.20,0.90,est,only if S31 pins run short (+4 parts)
+option,U18,0,option,TI,ADS7038 8-ch 12-bit ADC (orderable code at schematic) + 2 passives,Active [E],1.50,1.10,est,only if S31 ADC channels run short (+3 parts)
