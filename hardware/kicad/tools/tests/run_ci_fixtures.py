@@ -61,6 +61,10 @@ def build_tree(kind, td: pathlib.Path):
         return ki, "demo"
     ki.mkdir()
     st = yaml.safe_load((KI_REAL / "projects.yaml").read_text())
+    # the product fixtures test the real policy *shape* on an empty tree:
+    # the real projects may be generated, the copied tree has no design
+    for p in st["projects"].values():
+        p["status"] = "skeleton"
     if kind == "product" and (KI_REAL / "lib").is_dir():
         # the real product library (fpgen footprints, symgen symbols)
         shutil.copytree(KI_REAL / "lib", ki / "lib", ignore=shutil.ignore_patterns("__pycache__"))

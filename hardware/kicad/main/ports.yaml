@@ -31,7 +31,7 @@ stubs:
     owner: "H-RS"
     sources: {}
 flags:
-  pwr_flag: [GND, VBUCK_PRE, VBUCK, VBUCK_SNS, V_BR, CB_P, CB_N, V_bus, RAD_VIN, V_1V8T]
+  pwr_flag: [GND, VBUCK_PRE, VBUCK, VBUCK_SNS, V_BR, CB_P, CB_N, V_bus, RAD_VIN, V_1V8T, V_SUP]
   no_connect: []
 chain:
   # 165 chain (plan §4.4): stub A U123 QH -> U29 SER -> U29 QH -> U28 SER -> U28 QH -> U27 -> MISO
@@ -96,7 +96,7 @@ nets:
     declared: ["XA1:9"]
     pulls:
       - {ref: R0417, rail: V_SYS}
-      - {ref: R0818, rail: SUP_OK_DLY}   # 100k into the SUP_OK_DLY RC, not a pull
+      - {ref: R0818, rail: safety_logic/SUP_OK_DLY}   # 100k into the SUP_OK_DLY RC, not a pull
   - name: BL_PWM
     stub: A
     class: resistive
@@ -164,7 +164,7 @@ nets:
     declared: ["XA1:21"]
     drivers: [XA1:21]
     pulls:
-      - {ref: R1408, rail: WIN_1V8}       # the single 100k FT series resistor, not a pull
+      - {ref: R1408, rail: radar/WIN_1V8}       # the single 100k FT series resistor, not a pull
   - name: SR_QH_A                         # SR_QH_OUT on stub A
     stub: A
     class: push_pull
@@ -209,7 +209,7 @@ nets:
     declared: ["XB1:12"]
     drivers: [XB1:12]
     pulls:
-      - {ref: R1002, rail: VBR_OK_B}      # 1k series into the 165, not a pull
+      - {ref: R1002, rail: status_chain/VBR_OK_B}      # 1k series into the 165, not a pull
   - name: CHG_INH
     stub: B
     class: push_pull

@@ -2932,7 +2932,7 @@
 		(in_pos_files no)
 		(dnp no)
 		(uuid "3c3f33d2-5d04-59cd-8d06-81bd0ddf546b")
-		(property "Reference" "#PWR0114"
+		(property "Reference" "#PWR0115"
 			(at 34.29 44.45 90)
 			(show_name no)
 			(do_not_autoplace yes)
@@ -3014,7 +3014,7 @@
 		(instances
 			(project "thermostat-main"
 				(path "/426b5e99-9923-5ccb-a3d6-9f1f66bad330/bd76b20a-2b17-579d-8d67-0fe8d5d5eebf"
-					(reference "#PWR0114")
+					(reference "#PWR0115")
 					(unit 1)
 				)
 			)
@@ -3076,7 +3076,7 @@
 		(in_pos_files no)
 		(dnp no)
 		(uuid "4f03ab04-72ba-5ef5-a767-2dffb8b47880")
-		(property "Reference" "#PWR0115"
+		(property "Reference" "#PWR0116"
 			(at 27.94 52.07 90)
 			(show_name no)
 			(do_not_autoplace yes)
@@ -3158,7 +3158,7 @@
 		(instances
 			(project "thermostat-main"
 				(path "/426b5e99-9923-5ccb-a3d6-9f1f66bad330/bd76b20a-2b17-579d-8d67-0fe8d5d5eebf"
-					(reference "#PWR0115")
+					(reference "#PWR0116")
 					(unit 1)
 				)
 			)
@@ -3506,7 +3506,7 @@
 		(in_pos_files no)
 		(dnp no)
 		(uuid "53d95c1d-7ab8-501a-a260-90d4367dd2ac")
-		(property "Reference" "#PWR0116"
+		(property "Reference" "#PWR0117"
 			(at 83.82 64.77 0)
 			(show_name no)
 			(do_not_autoplace yes)
@@ -3588,7 +3588,7 @@
 		(instances
 			(project "thermostat-main"
 				(path "/426b5e99-9923-5ccb-a3d6-9f1f66bad330/bd76b20a-2b17-579d-8d67-0fe8d5d5eebf"
-					(reference "#PWR0116")
+					(reference "#PWR0117")
 					(unit 1)
 				)
 			)
@@ -4384,7 +4384,7 @@
 		(in_pos_files no)
 		(dnp no)
 		(uuid "9ffa8ff1-4e66-5cf4-a9a4-aa62274a1922")
-		(property "Reference" "#PWR0117"
+		(property "Reference" "#PWR0118"
 			(at 163.83 44.45 0)
 			(show_name no)
 			(do_not_autoplace yes)
@@ -4466,7 +4466,7 @@
 		(instances
 			(project "thermostat-main"
 				(path "/426b5e99-9923-5ccb-a3d6-9f1f66bad330/bd76b20a-2b17-579d-8d67-0fe8d5d5eebf"
-					(reference "#PWR0117")
+					(reference "#PWR0118")
 					(unit 1)
 				)
 			)
@@ -4491,7 +4491,7 @@
 		(in_pos_files no)
 		(dnp no)
 		(uuid "2c104cfd-e7ba-5ca7-8dd6-53bc43146681")
-		(property "Reference" "#PWR0118"
+		(property "Reference" "#PWR0119"
 			(at 163.83 63.5 0)
 			(show_name no)
 			(do_not_autoplace yes)
@@ -4573,7 +4573,7 @@
 		(instances
 			(project "thermostat-main"
 				(path "/426b5e99-9923-5ccb-a3d6-9f1f66bad330/bd76b20a-2b17-579d-8d67-0fe8d5d5eebf"
-					(reference "#PWR0118")
+					(reference "#PWR0119")
 					(unit 1)
 				)
 			)
@@ -7479,7 +7479,7 @@
 		(in_pos_files no)
 		(dnp no)
 		(uuid "366b0495-f019-5a02-9710-5a9c536eeed5")
-		(property "Reference" "#PWR0119"
+		(property "Reference" "#PWR0120"
 			(at 34.29 90.17 90)
 			(show_name no)
 			(do_not_autoplace yes)
@@ -7561,7 +7561,7 @@
 		(instances
 			(project "thermostat-main"
 				(path "/426b5e99-9923-5ccb-a3d6-9f1f66bad330/bd76b20a-2b17-579d-8d67-0fe8d5d5eebf"
-					(reference "#PWR0119")
+					(reference "#PWR0120")
 					(unit 1)
 				)
 			)
@@ -7623,7 +7623,7 @@
 		(in_pos_files no)
 		(dnp no)
 		(uuid "5f0e3154-f848-536b-a6b7-97c28b94c1f7")
-		(property "Reference" "#PWR0120"
+		(property "Reference" "#PWR0121"
 			(at 27.94 97.79 90)
 			(show_name no)
 			(do_not_autoplace yes)
@@ -7705,7 +7705,7 @@
 		(instances
 			(project "thermostat-main"
 				(path "/426b5e99-9923-5ccb-a3d6-9f1f66bad330/bd76b20a-2b17-579d-8d67-0fe8d5d5eebf"
-					(reference "#PWR0120")
+					(reference "#PWR0121")
 					(unit 1)
 				)
 			)
@@ -8053,7 +8053,7 @@
 		(in_pos_files no)
 		(dnp no)
 		(uuid "465e64f8-0319-518e-ac3f-dd831a3dc582")
-		(property "Reference" "#PWR0121"
+		(property "Reference" "#PWR0122"
 			(at 83.82 111.76 0)
 			(show_name no)
 			(do_not_autoplace yes)
@@ -8135,7 +8135,7 @@
 		(instances
 			(project "thermostat-main"
 				(path "/426b5e99-9923-5ccb-a3d6-9f1f66bad330/bd76b20a-2b17-579d-8d67-0fe8d5d5eebf"
-					(reference "#PWR0121")
+					(reference "#PWR0122")
 					(unit 1)
 				)
 			)
@@ -8931,7 +8931,7 @@
 		(in_pos_files no)
 		(dnp no)
 		(uuid "72b0b678-5028-5046-8f2e-fd4aaba03ec0")
-		(property "Reference" "#PWR0122"
+		(property "Reference" "#PWR0123"
 			(at 163.83 91.44 0)
 			(show_name no)
 			(do_not_autoplace yes)
@@ -9013,7 +9013,7 @@
 		(instances
 			(project "thermostat-main"
 				(path "/426b5e99-9923-5ccb-a3d6-9f1f66bad330/bd76b20a-2b17-579d-8d67-0fe8d5d5eebf"
-					(reference "#PWR0122")
+					(reference "#PWR0123")
 					(unit 1)
 				)
 			)
@@ -9038,7 +9038,7 @@
 		(in_pos_files no)
 		(dnp no)
 		(uuid "4ac7d09f-f237-5f0a-bc1e-d4cd017382f5")
-		(property "Reference" "#PWR0123"
+		(property "Reference" "#PWR0124"
 			(at 163.83 110.49 0)
 			(show_name no)
 			(do_not_autoplace yes)
@@ -9120,7 +9120,7 @@
 		(instances
 			(project "thermostat-main"
 				(path "/426b5e99-9923-5ccb-a3d6-9f1f66bad330/bd76b20a-2b17-579d-8d67-0fe8d5d5eebf"
-					(reference "#PWR0123")
+					(reference "#PWR0124")
 					(unit 1)
 				)
 			)
@@ -12037,7 +12037,7 @@
 		(in_pos_files no)
 		(dnp no)
 		(uuid "a4fa5a50-fa1f-50eb-9408-5a5c4144baca")
-		(property "Reference" "#PWR0124"
+		(property "Reference" "#PWR0125"
 			(at 34.29 135.89 90)
 			(show_name no)
 			(do_not_autoplace yes)
@@ -12119,7 +12119,7 @@
 		(instances
 			(project "thermostat-main"
 				(path "/426b5e99-9923-5ccb-a3d6-9f1f66bad330/bd76b20a-2b17-579d-8d67-0fe8d5d5eebf"
-					(reference "#PWR0124")
+					(reference "#PWR0125")
 					(unit 1)
 				)
 			)
@@ -12181,7 +12181,7 @@
 		(in_pos_files no)
 		(dnp no)
 		(uuid "57a73e28-6e4b-5951-a7e7-857254136f14")
-		(property "Reference" "#PWR0125"
+		(property "Reference" "#PWR0126"
 			(at 27.94 143.51 90)
 			(show_name no)
 			(do_not_autoplace yes)
@@ -12263,7 +12263,7 @@
 		(instances
 			(project "thermostat-main"
 				(path "/426b5e99-9923-5ccb-a3d6-9f1f66bad330/bd76b20a-2b17-579d-8d67-0fe8d5d5eebf"
-					(reference "#PWR0125")
+					(reference "#PWR0126")
 					(unit 1)
 				)
 			)
@@ -12611,7 +12611,7 @@
 		(in_pos_files no)
 		(dnp no)
 		(uuid "eb874f38-aee3-5601-8e7a-d292dc1ceb70")
-		(property "Reference" "#PWR0126"
+		(property "Reference" "#PWR0127"
 			(at 83.82 157.48 0)
 			(show_name no)
 			(do_not_autoplace yes)
@@ -12693,7 +12693,7 @@
 		(instances
 			(project "thermostat-main"
 				(path "/426b5e99-9923-5ccb-a3d6-9f1f66bad330/bd76b20a-2b17-579d-8d67-0fe8d5d5eebf"
-					(reference "#PWR0126")
+					(reference "#PWR0127")
 					(unit 1)
 				)
 			)
@@ -13489,7 +13489,7 @@
 		(in_pos_files no)
 		(dnp no)
 		(uuid "3429a116-5e85-5e76-b93b-14b33a184893")
-		(property "Reference" "#PWR0127"
+		(property "Reference" "#PWR0128"
 			(at 163.83 137.16 0)
 			(show_name no)
 			(do_not_autoplace yes)
@@ -13571,7 +13571,7 @@
 		(instances
 			(project "thermostat-main"
 				(path "/426b5e99-9923-5ccb-a3d6-9f1f66bad330/bd76b20a-2b17-579d-8d67-0fe8d5d5eebf"
-					(reference "#PWR0127")
+					(reference "#PWR0128")
 					(unit 1)
 				)
 			)
@@ -13596,7 +13596,7 @@
 		(in_pos_files no)
 		(dnp no)
 		(uuid "c59e948d-4952-5113-86ec-fc15ce1fbe13")
-		(property "Reference" "#PWR0128"
+		(property "Reference" "#PWR0129"
 			(at 163.83 156.21 0)
 			(show_name no)
 			(do_not_autoplace yes)
@@ -13678,7 +13678,7 @@
 		(instances
 			(project "thermostat-main"
 				(path "/426b5e99-9923-5ccb-a3d6-9f1f66bad330/bd76b20a-2b17-579d-8d67-0fe8d5d5eebf"
-					(reference "#PWR0128")
+					(reference "#PWR0129")
 					(unit 1)
 				)
 			)
@@ -16595,7 +16595,7 @@
 		(in_pos_files no)
 		(dnp no)
 		(uuid "d05522d1-64ec-5524-b92e-ba227bf9e1c3")
-		(property "Reference" "#PWR0129"
+		(property "Reference" "#PWR0130"
 			(at 34.29 181.61 90)
 			(show_name no)
 			(do_not_autoplace yes)
@@ -16677,7 +16677,7 @@
 		(instances
 			(project "thermostat-main"
 				(path "/426b5e99-9923-5ccb-a3d6-9f1f66bad330/bd76b20a-2b17-579d-8d67-0fe8d5d5eebf"
-					(reference "#PWR0129")
+					(reference "#PWR0130")
 					(unit 1)
 				)
 			)
@@ -16739,7 +16739,7 @@
 		(in_pos_files no)
 		(dnp no)
 		(uuid "c6c449f8-0e2f-5e70-837f-f45679b8e6e2")
-		(property "Reference" "#PWR0130"
+		(property "Reference" "#PWR0131"
 			(at 27.94 189.23 90)
 			(show_name no)
 			(do_not_autoplace yes)
@@ -16821,7 +16821,7 @@
 		(instances
 			(project "thermostat-main"
 				(path "/426b5e99-9923-5ccb-a3d6-9f1f66bad330/bd76b20a-2b17-579d-8d67-0fe8d5d5eebf"
-					(reference "#PWR0130")
+					(reference "#PWR0131")
 					(unit 1)
 				)
 			)
@@ -17169,7 +17169,7 @@
 		(in_pos_files no)
 		(dnp no)
 		(uuid "0bbcc4f4-c3a2-5db1-a694-94f9369ed8dd")
-		(property "Reference" "#PWR0131"
+		(property "Reference" "#PWR0132"
 			(at 83.82 203.2 0)
 			(show_name no)
 			(do_not_autoplace yes)
@@ -17251,7 +17251,7 @@
 		(instances
 			(project "thermostat-main"
 				(path "/426b5e99-9923-5ccb-a3d6-9f1f66bad330/bd76b20a-2b17-579d-8d67-0fe8d5d5eebf"
-					(reference "#PWR0131")
+					(reference "#PWR0132")
 					(unit 1)
 				)
 			)
@@ -18047,7 +18047,7 @@
 		(in_pos_files no)
 		(dnp no)
 		(uuid "b5a377f6-8b20-5d04-875f-a687a74649e8")
-		(property "Reference" "#PWR0132"
+		(property "Reference" "#PWR0133"
 			(at 163.83 182.88 0)
 			(show_name no)
 			(do_not_autoplace yes)
@@ -18129,7 +18129,7 @@
 		(instances
 			(project "thermostat-main"
 				(path "/426b5e99-9923-5ccb-a3d6-9f1f66bad330/bd76b20a-2b17-579d-8d67-0fe8d5d5eebf"
-					(reference "#PWR0132")
+					(reference "#PWR0133")
 					(unit 1)
 				)
 			)
@@ -18154,7 +18154,7 @@
 		(in_pos_files no)
 		(dnp no)
 		(uuid "a3028db3-93ec-57b2-90db-7d69523154b4")
-		(property "Reference" "#PWR0133"
+		(property "Reference" "#PWR0134"
 			(at 163.83 201.93 0)
 			(show_name no)
 			(do_not_autoplace yes)
@@ -18236,7 +18236,7 @@
 		(instances
 			(project "thermostat-main"
 				(path "/426b5e99-9923-5ccb-a3d6-9f1f66bad330/bd76b20a-2b17-579d-8d67-0fe8d5d5eebf"
-					(reference "#PWR0133")
+					(reference "#PWR0134")
 					(unit 1)
 				)
 			)

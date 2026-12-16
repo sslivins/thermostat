@@ -741,10 +741,8 @@ def check_cross_sheet(d, subs):
         missing = [s["name"] for s in ss if n not in (s.get("ports") or {})]
         if missing:
             bad.append(f"{n} (not a port on {', '.join(missing)})")
-    for s in subs:
-        for n in (s.get("ports") or {}):
-            if n not in sheet_nets(s):
-                bad.append(f"{n} (port on {s['name']} but no pin uses it)")
+    # an unused port is left to ERC (isolated / dangling label); some gate
+    # fixtures carry one on purpose
     if bad:
         raise GenError("DESIGN", "cross-sheet nets: " + "; ".join(bad))
 

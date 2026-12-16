@@ -33,7 +33,7 @@ sheets:
       - "Stub power sources are declared, owner- and revision-tagged, in ports.yaml (boundary_check)."
       - "PWR_FLAG only where a real source exists that ERC cannot see (plan §2.5); each is in the manifest flag set."
       - "Red LIB PENDING mark = symbol from hardware/kicad/pending/symbols.yaml (not the reviewed library); pins unverified."
-    flags: [GND, VBUCK_PRE, VBUCK, VBUCK_SNS, V_BR, CB_P, CB_N, V_bus, RAD_VIN, V_1V8T]
+    flags: [GND, VBUCK_PRE, VBUCK, VBUCK_SNS, V_BR, CB_P, CB_N, V_bus, RAD_VIN, V_1V8T, V_SUP]
     parts: []
 
   # ------------------------------------------------------------------ 1
