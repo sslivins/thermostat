@@ -1,13 +1,11 @@
-# H-VA-FAULT plan rev 11f: model output (va_rev11f.py, vadp_rs.py)
+# H-VA-FAULT rev 11f model output (CALCULATIONS, NOT MEASUREMENTS)
 
-Assembled from CI run https://github.com/sslivins/thermostat/actions/runs/49657644377 (workflow power-models, job rev11f, 18 matrix jobs, all green) at commit 776d6aa. Each job section ends with its own job/commit/run line. **These are calculations, not measurements.**
-
----
+CI run https://github.com/sslivins/thermostat/actions/runs/49672454322, commit 0e52064, rev11f job, 18 jobs, all green. T_W dropped (lead ruling #8 7752879917); section ATT replaces TW.
 
 <!-- r11f-01-calc -->
 # H-VA-FAULT plan rev 11f numbers (va_rev11f.py)
 
-Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.469 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: AUX C CNT F H2 OV3 PC R RA S3 SAG SD TW W Z.
+Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.457 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: ATT AUX C CNT F H2 OV3 PC R RA S3 SAG SD W Z.
 
 ## AUX. Aux currents at datasheet maximum, every state (finding 3)
 
@@ -48,24 +46,23 @@ DP billing: rest + η × **34.1 mW** (bulk aux, max of the run / precharge state
 | Inherited rev 11b–11d logic (U156, LVC1G / LVC14 ×6) [verify at schematic freeze] | 150.0 µA |
 | Four Z152-domain pull-ups 1 M (all low) | 19.8 µA |
 | U171 / U173 TLV3012B I_Q max | 7.2 µA |
-| U174 / U179 TLV7031 I_CC max | 1.8 µA |
+| U174 TLV7031 I_CC max | 0.9 µA |
 | U181 REF3312 I_Q max [verify DS] | 8.5 µA |
-| U170 / U172 LVC1G74, U177 LVC1G32, U178 LVC1G02, U180 LVC1G08: I_CC 10 µA max each | 50.0 µA |
+| U170 / U172 LVC1G74, U177 LVC1G32, U178 LVC1G02: I_CC 10 µA max each | 40.0 µA |
 | U175 74HC4060 I_CC max (85 °C, 6 V) | 80.0 µA |
 | C_T recharge (22 nF to V_H max at 121.2 crests / s) | 12.5 µA |
-| R_W discharge path (C_W recharge on PERM↑, averaged ≤ 1 / T_W) | 1.5 µA |
 | Q165 inputs 3 × 470 k (OV, BPF, PC_EN̅ all high) | 31.6 µA |
 | U182 ATL431 I_min max (regulation) | 80.0 µA |
 | ATL431 divider 88.7 k + 100 k | 26.2 µA |
-| **Total** | **0.469 mA** |
+| **Total** | **0.457 mA** |
 
 | Quantity | Value | Basis |
 |---|---|---|
 | Regulated rail (I_KA ≥ 80 µA) | **4.587–4.901 V** | ATL431LI V_REF 2.487–2.512 V ± V_I(dev) 27 mV, R1 88.7 k / R2 100 k 1 %, I_ref ≤ 0.7 µA × R1, ΔV_ref/ΔV_KA −2.7 mV/V, Z_KA 0.65 Ω |
 | Lowest terminal crest with Z152 required | **22.97 V** | State D loaded 23.19 V; early precharge (17.5 VAC, R_ext 4 Ω, bulk 0) 22.97 V |
-| Limiter, delivered (min corner) | **0.514 mA** average vs load 0.469 mA: **+10 %** | V_BE ≥ 0.4 V, h_FE ≥ 50, Q176a V_BE ≤ 1.0 V, BAV70 ≤ 0.855 V, rail at its max, 59.4 Hz |
-| **Rail minimum** (ripple between crests, C_R 10 µF X7R min 6.5 µF) | **4.440 V** | the ATL431 stops sinking below its regulation point; the load is billed in full (incl. its own I_min) |
-| Reset / operating margin: SN74LVC1G74 / 1G32 / 1G02 / 1G08 V_CC min | +2.79 V | rail min − 1.65 V |
+| Limiter, delivered (min corner) | **0.514 mA** average vs load 0.457 mA: **+12 %** | V_BE ≥ 0.4 V, h_FE ≥ 50, Q176a V_BE ≤ 1.0 V, BAV70 ≤ 0.855 V, rail at its max, 59.4 Hz |
+| **Rail minimum** (ripple between crests, C_R 10 µF X7R min 6.5 µF) | **4.445 V** | the ATL431 stops sinking below its regulation point; the load is billed in full (incl. its own I_min) |
+| Reset / operating margin: SN74LVC1G74 / 1G32 / 1G02 V_CC min | +2.79 V | rail min − 1.65 V |
 | Reset / operating margin: TLV3012B V_S min | +2.64 V | rail min − 1.8 V |
 | Reset / operating margin: TLV7031 V_DD min | +2.84 V | rail min − 1.6 V |
 | Reset / operating margin: 74HC4060 V_CC min | +2.44 V | rail min − 2.0 V |
@@ -85,7 +82,7 @@ U92 RT 2.49 k → **P_CAP 1.2360 W** (unchanged from rev 11e). Line-only rest-aw
 ## OV3. OV cutoff and the transient envelope (finding 1)
 
 ```
-U181 REF3312 1.25 V (Z152) → REF net: U171 IN−, U173 IN−, U174 IN+, U179 IN+ (one reference; 100 nF out)
+U181 REF3312 1.25 V (Z152) → REF net: U171 IN−, U173 IN−, U174 IN+ (one reference; 100 nF out)
 U171 TLV3012B: IN+ = bulk × 76.8 k / (3 × 1.00 M 0.1 % + 76.8 k 0.1 %), R_H 15 M 1 % OUT → IN+; OUT = OV → 470 k → Q165 (B–E 1 M)
 Q165 → Q164 (base 1 M from the bulk, B–E 100 k) → Q162 gate to source: Q162 fully OFF (no linear region)
 ```
@@ -175,7 +172,7 @@ U177 SN74LVC1G32: U175 MR = PERM̅ OR SAG        (CONF restarts on any missing c
 U175 74HC4060: CLK = U173 pulse (120 Hz), Q14 = CONF (8192 consecutive admitted crests while PERM)
 Z152 POR: C_T = 0 → SAG high → count cleared and CONF reset at power-up
 U169 SN74LVC1G27 (was LVC1G08): PRE_OK = NOR(PERM, BPF, SAG)   (U161a Q, U161b Q with a 100 k pull-up: open = dark; U174 SAG)
-U180 SN74LVC1G08: Q160 gate = PRE_OK AND W_ok   (precharge only while PERM low, BPF clear, no sag and the hold-off over)
+Q160 gate = PRE_OK (U169) directly: precharge only while PERM low, BPF clear and no sag (T_W hold-off U179 / U180 dropped, lead ruling 7752879917)
 ```
 
 **SAG gates the precharge (new in rev 11f).** A stuck-asserted SAG net blocks the precharge, so it is fail-dark by structure, not a counted case. At power-up the precharge waits for the first crest above the sag threshold (≤ one half-cycle, 8.4 ms at 59.4 Hz, after Z152 is valid; the 17.5 VAC unloaded crest is 24.7 V). A healthy precharge is never paused in range: the lowest precharge-loaded crest 22.97 V (section Z) − D164 V_F 0.715 V = 22.25 V vs the sag threshold max 21.19 V: **+1.06 V**.
@@ -185,52 +182,59 @@ T_conf ≥ **67.6 s** (8192 crests at 2 × 60.6 Hz); unfed-bulk decay to SD ≤ 
 | Single fault | Outcome | Bound / evidence |
 |---|---|---|
 | U170 / U172 Q stuck high, CNT_CLR̅ stuck high | BPF at the next PERM↑ (nuisance-dark) | dark; P-ATT |
-| U170 / U172 inert, CNT_CLR̅ stuck low (U178 out low) | count never reaches 2: SD path in range; T_W bound below range | section TW single-segment bound |
+| U170 / U172 inert, CNT_CLR̅ stuck low (U178 out low) | count never reaches 2; healthy bypass: the attempt closes (normal); in range the SD path latches a failed closure | single fault: State D / S3; with a failed bypass (double): section ATT (information) |
 | U175 stuck (no CONF) | count cleared only by sags: nuisance-dark after a later no-sag restart | dark; P-ATT2 |
-| U175 Q14 stuck high (CONF stuck on) | count held clear | SD path + section TW bound |
+| U175 Q14 stuck high (CONF stuck on) | count held clear | single fault: State D / S3 (healthy bypass); double: section ATT |
 | **SAG net stuck asserted** (U174 out high, C_T short, U173 out low / stuck high, sag divider top open, D164 open) | U169 NOR input high: **Q160 never on, no precharge** (structural; independent of the counter and the bypass) | **fail-dark; VA ≤ 33 VAC × I_UP 7.21 mA = 0.238 VA** (coarse bound) |
-| U177 / U178 SAG input stuck high (pin fault after the net) | count held clear, CONF reset; precharge gating intact. Healthy bypass: the attempt closes → normal operation | alone: State D / S3 envelope; **with a failed-open bypass (double fault): section TW** |
+| U177 / U178 SAG input stuck high (pin fault after the net) | count held clear, CONF reset; precharge gating intact. Healthy bypass: the attempt closes → normal operation | alone: State D / S3 envelope; with a failed-open bypass (double fault): section ATT (information) |
 | U169 SAG input open / stuck low | precharge no longer paused by a sag; the counter still sees SAG | count intact: N = 2 bounds (rev 11e) unchanged |
 | U169 BPF input open | 100 k pull-up to Z152 → BPF read high → Q160 off | dark (fail-dark) |
 | SAG stuck released (U174 out low, R_T open) | sags no longer clear the count (outage-return sequences can latch) | dark; P-ATT2 |
 | **D158 short** (forced immediate enable) | enable at closure (T_DLY = 0) | F2 row d158 (own run) |
 | **U167 output stuck (BP_DLYs = 1)** | Q162 still forced off in PRE by PC_EN̅ through Q165; BPF may nuisance-latch through BPF_CLK = SD_HI | F2 row u167 (own run) |
-| U179 out stuck high (W_ok always) | no hold-off: count + SD paths unchanged | single fault: no effect (count intact); with a count fault AND a failed bypass (triple): rev 11e att DP (reported) |
-| U179 out stuck low / U180 out low | Q160 never on: no precharge | dark (fail-dark) |
 
-## TW. Re-attempt hold-off T_W: one precharge segment per 200 ms window (finding 2)
+## ATT. T_W dropped: repeated-attempt bounds without the hold-off, and the T_W dependence check (ruling item 1)
 
-```
-PERM → D_W BAS116 → C_W 100 nF C0G 5 % ‖ R_W 3.3 M 1 % → U179 TLV7031 IN− (IN+ = REF): OUT = W_ok
-U180 SN74LVC1G08: Q160 gate = PRE_OK (U169) AND W_ok
-Power-up: C_W = 0 → W_ok = 1 (first light unchanged)
-```
+Lead ruling #8 7752879917 item 1 drops the T_W hold-off (U179, U180, D_W, C_W, R_W and two decaps: −7 parts) because it only limited a double fault. Q160 is now driven by PRE_OK = NOR(PERM, BPF, SAG) (U169) directly. First light is unchanged: T_W was transparent at power-up (C_W = 0). Every bound below is **control-free and has no segment limit**: at every step the adversary chooses precharge (Q158 on through the R_PC minimum path), drain (buck on at P_max, only while bulk ≥ V_RA fall min 13.28 V) or idle (aux only), so any number of sag / return cycles, attempts and aborts, at any onset phase, is inside it. Source resistance 0 Ω (the reviewer's sensitivity), R_PC at minimum, aux at datasheet maximum, 8 window phases, line VA = V_rms × (√(∫i² / T) + I_UP + sag divider). **Calculation.**
 
-| Quantity | Value | Basis |
-|---|---|---|
-| T_W (PERM↓ → W_ok) | **0.270–0.456 s** | C_W charged to rail − V_F in µs while PERM is high (≥ ms); discharge R_W with BAS116 I_R 80 nA billed; TLV7031 V_OS / V_HYS; REF |
-| Requirement | T_W min > 0.200 s: **+70 ms** | every 200 ms window holds at most ONE precharge segment (a segment ends at PERM↑; the next cannot start for T_W) |
-| Restart bulk | ≥ V_RA fall min 13.28 − 0.5 (t_assert droop, rev 11e RA) − aux × T_W max / C min (1.03 V) = **11.75 V** | buck off after PERM↓ (EN held); aux at the precharge-state maximum |
-| UX / #9 note | a re-attempt after a brownout / sag waits ≤ 0.46 s more | first light at power-up unchanged (C_W = 0) |
+| Case | Class | Line | Start bulk | C | Window | Bound (VA) | Limit (target) | Margin |
+|---|---|---|---|---|---|---|---|---|
+| Mixed sag / return, **bypass failed open** (single fault + admitted line disturbance) | event | 33.0 VAC | 0.00 V | ×0.8 | 200 ms | **10.911** | 17.0 (16.5) | +5589 mVA |
+| Mixed sag / return, **bypass failed open** (single fault + admitted line disturbance) | event | 33.0 VAC | 0.00 V | ×0.8 | 1000 ms | **10.500** | 17.0 (16.5) | +6000 mVA |
+| Mixed sag / return, **bypass failed open** (single fault + admitted line disturbance) | event | 33.0 VAC | 0.00 V | ×1.2 | 200 ms | **11.363** | 17.0 (16.5) | +5137 mVA |
+| Mixed sag / return, **bypass failed open** (single fault + admitted line disturbance) | event | 33.0 VAC | 0.00 V | ×1.2 | 1000 ms | **10.806** | 17.0 (16.5) | +5694 mVA |
+| same | event | 24.0 VAC | 0.00 V | ×0.8 | 200 ms | **5.409** | 17.0 (16.5) | +11091 mVA |
+| same | event | 24.0 VAC | 0.00 V | ×1.2 | 200 ms | **5.680** | 17.0 (16.5) | +10820 mVA |
+| Mixed sag / return from 1 s, bypass failed open, bulk ≥ restart level (information: the reviewer's 4.80 question; with T_W the single-segment value was 5.139) | info | 33.0 VAC | 12.78 V | ×0.8 | 200 ms | **10.516** | 5.1 (4.8) | -5716 mVA |
+| Mixed sag / return from 1 s, bypass failed open, bulk ≥ restart level (information: the reviewer's 4.80 question; with T_W the single-segment value was 5.139) | info | 33.0 VAC | 12.78 V | ×1.2 | 200 ms | **10.812** | 5.1 (4.8) | -6012 mVA |
+| Double: counter defeated AND bypass failed open, ≤ 20 VAC SD-race band (information; not a design case) | info | 20.0 VAC | 12.78 V | ×0.8 | 200 ms | **3.075** | 5.1 (4.8) | +1725 mVA |
+| Double: counter defeated AND bypass failed open, ≤ 20 VAC SD-race band (information; not a design case) | info | 20.0 VAC | 12.78 V | ×1.2 | 200 ms | **3.181** | 5.1 (4.8) | +1619 mVA |
+| same | info | 17.5 VAC | 12.78 V | ×0.8 | 200 ms | **1.994** | 5.1 (4.8) | +2806 mVA |
+| same | info | 17.5 VAC | 12.78 V | ×1.2 | 200 ms | **2.054** | 5.1 (4.8) | +2746 mVA |
 
-**Bounds (control-free DP: the adversary interleaves precharge and line-absent steps at will; no drain, Fix A).**
+**Mixed sag / return windows with a failed-open bypass (single fault), no T_W: ≤ 11.363 VA** in any 200 ms or 1 s window vs 16.5 (**+5.14 VA**). With T_W the same class was 6.863 VA (one segment): the drop costs bound, not a pass. A healthy-bypass sag / return sequence is the F2 `reopen` row (any number of re-precharges and closures, job F2): it never used T_W.
 
-| Case | Line | Start bulk | C | Window VA | Limit (target) | Margin |
-|---|---|---|---|---|---|---|
-| Double: count defeated (U178 out low, CONF stuck high, U177 / U178 SAG pin stuck) AND bypass failed open, SD race not credited (≤ 20 VAC, rev 11d / 11e SD-race band) | 20.0 VAC | 11.75 V | ×0.8 | **1.276** | 5.1 (4.8) | +3524 mVA |
-| Double: count defeated (U178 out low, CONF stuck high, U177 / U178 SAG pin stuck) AND bypass failed open, SD race not credited (≤ 20 VAC, rev 11d / 11e SD-race band) | 20.0 VAC | 11.75 V | ×1.2 | **1.504** | 5.1 (4.8) | +3296 mVA |
-|  | 17.5 VAC | 11.75 V | ×0.8 | **0.893** | 5.1 (4.8) | +3907 mVA |
-|  | 17.5 VAC | 11.75 V | ×1.2 | **1.045** | 5.1 (4.8) | +3755 mVA |
-| Triple: the double fault AND the SD path missed in range (the SD path latches BPF on the first failed in-range attempt, independent of the counter) | 33.0 VAC | 11.75 V | ×0.8 | **4.300** | 5.1 (4.8) | +500 mVA |
-| Triple: the double fault AND the SD path missed in range (the SD path latches BPF on the first failed in-range attempt, independent of the counter) | 33.0 VAC | 11.75 V | ×1.2 | **5.139** | 5.1 (4.8) | -339 mVA |
-|  | 26.4 VAC | 11.75 V | ×0.8 | **2.548** | 5.1 (4.8) | +2252 mVA |
-|  | 26.4 VAC | 11.75 V | ×1.2 | **3.031** | 5.1 (4.8) | +1769 mVA |
-|  | 24.0 VAC | 11.75 V | ×0.8 | **2.022** | 5.1 (4.8) | +2778 mVA |
-|  | 24.0 VAC | 11.75 V | ×1.2 | **2.399** | 5.1 (4.8) | +2401 mVA |
-| Mixed sag / return (event): one segment from 0 V | 33.0 VAC | 0.00 V | ×0.8 | **5.713** | 17.0 (16.5) | +10787 mVA |
-| Mixed sag / return (event): one segment from 0 V | 33.0 VAC | 0.00 V | ×1.2 | **6.863** | 17.0 (16.5) | +9637 mVA |
+**From 1 s with the bulk at the restart level (information): ≤ 10.812 VA** at 33 VAC. This does not meet 4.80, and **it did not with T_W either** (single segment 5.139 VA). The class stays an AC-return event, as in rev 11e and the rev 11f draft: each return is a line disturbance; once the line is steady and in range the SD path latches the first failed closure. Open for the reviewer as before; T_W does not change the answer.
 
-**Count-defeat double faults (counter defeated AND bypass failed open; the SD path latches BPF in range, so repeated attempts are possible only in the ≤ 20 VAC SD-race band): ≤ 1.504 VA in any 200 ms window from 1 s** vs 4.80 (+3296 mVA). **Triple fault (also the SD path missed in range): ≤ 5.139 VA** at 33 VAC, C ×1.2 vs 5.1 (-39 mVA; reported, not a design case: three independent faults). **Mixed sag / return windows: ≤ 6.863 VA** (one segment from 0 V) vs 16.5. A 1 s window holds ≤ ⌈1 / T_W min⌉ = 4 segments; each 200 ms sub-window is bounded above. The rev 11e control-free att DP (unlimited segments) stays as the quadruple-fault report (T_W also fails). A stuck-asserted SAG net is fail-dark (section CNT) and needs no T_W credit; every SINGLE fault that leaves the counter defeated also leaves the bypass healthy, so the attempt closes and the State D / S3 envelope applies.
+**Double fault (information only, ruling item 3 classes double / triple faults as not design cases): ≤ 3.181 VA** at ≤ 20 VAC (was 1.504 with T_W).
+
+### T_W dependence (FMEA): nothing single-fault depends on T_W
+
+| Row that cited T_W in the rev 11f draft | Single fault? | T_W-free evidence | Result without T_W |
+|---|---|---|---|
+| U170 / U172 inert, CNT_CLR̅ stuck low (counter defeated) | yes | bypass healthy → the attempt closes; State D jobs 10–16 / S3; in range a failed closure latches through SD | pass (no T_W credit used) |
+| U175 Q14 stuck high (CONF stuck on) | yes | as above | pass |
+| U177 / U178 SAG pin stuck high | yes | as above; precharge gate intact | pass |
+| SAG net stuck asserted | yes | U169 NOR blocks Q160: fail-dark, ≤ 0.238 VA (section CNT) | pass (structural) |
+| SAG stuck released / U175 stuck (no CONF) | yes | nuisance-dark; P-ATT2 | unchanged |
+| Bypass failed open + admitted mixed sag / return windows | yes (one fault) | this section, unlimited segments: ≤ 11.363 VA | pass vs 16.5 (+5.14 VA) |
+| Healthy bypass + mixed sag / return windows | no fault | F2 `reopen` row (job F2) | pass (never used T_W) |
+| First second, worst corner + worst single fault | yes | F2 rows (job F2); T_W transparent at power-up | unchanged |
+| First light | — | C_W = 0 at power-up: T_W never delayed first light | unchanged (1.97 / 2.81 s) |
+| Counter defeated AND bypass failed open (≤ 20 VAC) | **no: double** | this section ≤ 3.181 VA | information only (ruling items 1, 3) |
+| Triple (also the SD path missed at 33 VAC) | no: triple | this section ≤ 10.812 VA | information only (ruling item 3) |
+
+**Result: no single-fault row depends on T_W; T_W is dropped.**
 
 ## H2. Bleeder timing with #9's worst PF threshold, buck pin map (finding 5)
 
@@ -441,16 +445,16 @@ Base: `hardware/bom/pinned/bom-v0@349b910.csv` (sha256 `2835d56e027eb9a6…`).
 | rev 11c | +171.37 | +85.68 | +47.27 | +30.23 | 90 → 119 | 375 |
 | rev 11d | +188.75 | +94.38 | +52.01 | +33.35 | 90 → 122 | 421 |
 | rev 11e | +218.49 | +109.24 | +60.25 | +39.01 | 90 → 127 | 513 |
-| **rev 11f** | +240.82 | +120.41 | +64.03 | +40.85 | 90 → 133 | 574 |
+| **rev 11f** | +236.55 | +118.27 | +63.15 | +40.34 | 90 → 132 | 553 |
 
 | Rev 11f vs | 1 | 2 | 10 | 100 |
 |---|---|---|---|---|
-| rev 8 | +178.13 | +89.06 | +51.43 | +33.90 |
-| rev 11c | +69.45 | +34.72 | +16.76 | +10.63 |
-| rev 11d | +52.06 | +26.03 | +12.03 | +7.51 |
-| rev 11e | +22.33 | +11.16 | +3.79 | +1.84 |
+| rev 8 | +173.86 | +86.93 | +50.55 | +33.39 |
+| rev 11c | +65.18 | +32.59 | +15.88 | +10.12 |
+| rev 11d | +47.79 | +23.90 | +11.14 | +7.00 |
+| rev 11e | +18.06 | +9.03 | +2.90 | +1.33 |
 
-**Part count vs rev 11e: +23 added, −3 removed, net +20** (rev 11e was +22 vs rev 11d; the lead asked for a report above ≈ 10). The rev 11e STPS3150U bridge change is reverted (MBRS2H100, pinned).
+**Part count vs rev 11e: +16 added, −3 removed, net +13** (T_W dropped: U179, U180, D_W, C_W, R_W and two decaps, −7 vs the rev 11f draft's +20; lead ruling 7752879917 item 2 accepts +13). The rev 11e STPS3150U bridge change is reverted (MBRS2H100, pinned).
 
 | Added | MPN / value | Function |
 |---|---|---|
@@ -458,10 +462,7 @@ Base: `hardware/bom/pinned/bom-v0@349b910.csv` (sha256 `2835d56e027eb9a6…`).
 | C (U181 in / out) | 100 nF ×2 | REF decoupling (2) |
 | U177 | SN74LVC1G32DBVR | MR = PERM̅ OR SAG |
 | U178 | SN74LVC1G02DCKR | CNT_CLR̅ = NOR(CONF, SAG) |
-| U179 | TLV7031DBVR | T_W comparator |
-| U180 | SN74LVC1G08DBVR | Q160 gate AND W_ok |
-| decaps U177 / U178 / U179 / U180 | 100 nF ×4 | one per IC (4) |
-| D_W, C_W, R_W | BAS116 + 100 nF C0G + 3.3 M | T_W timer (3) |
+| decaps U177 / U178 | 100 nF ×2 | one per IC (2) |
 | U182 + R1 / R2 | ATL431LIBQDBZR + 88.7 k + 100 k | Z152 shunt (3) |
 | C_R | 10 µF 16 V X7R 0805 | Z152 reservoir |
 | Q181 + D181 / D182 | MMDT5551 + BAS116 ×2 | Q150 turn-off followers (3) |
@@ -475,6 +476,19 @@ Base: `hardware/bom/pinned/bom-v0@349b910.csv` (sha256 `2835d56e027eb9a6…`).
 
 Value-only changes: D5 / D6 SMBJ48CA → SM15T56CAY (SMB → SMC footprint), C_IN 0.22 µF 250 V → 100 nF 100 V, R_E 27 k → 51.1 k, Q150 G–S 100 k → R_X 2.2 M, Q162 gate 470 k / 1 M → 1 M / 2.2 M, Q165 inputs 47 k → 470 k, Q164 base 100 k → 1 M, U169 SN74LVC1G08 → SN74LVC1G27 (3-input NOR; its BPF̅ 100 k pull-down becomes a BPF 100 k pull-up), Z152 pull-ups 330 k → 1 M, R_ZS 820 → 619 Ω, OV R_OVB / R_H, sag R_SAGB, C_T 47 → 22 nF, R_T 200 k → 422 k, U174 TLV3011B → TLV7031.
 
+### #10 `sourcing_risk` additions (rev 11f; LCSC / JLC search 2026-12-15 15:17:59–15:18:10 PST, `hardware/bom/evidence/jlc-r11f-3.search.txt`; earlier rows 13:48–13:57 PST)
+
+| Ref | Part (LCSC, stock) | Alternate | Note |
+|---|---|---|---|
+| U1 | TI LMR38020FDDAR (C5149193, **2**; was 7 at 13:48) | **none found** with FPWM: LMR38020FSDDAR C5219334 0, FSQDDARQ1 0; LMR38020SDDAR (15,660) is not FPWM (rejected) | TI-direct / distributor path [verify] |
+| U169 | TI SN74LVC1G27DCKR (C2871289, **326**) | Nexperia 74LVC1G27GW,125 C548320 2,572, same land, **unadmitted** (pin map from its own datasheet not yet verified); TI SN74LVC1G27DBVR C128410 726 (SOT-23-6, different land) | TECH PUBLIC / MSKSEMI rows under TI MPNs not acceptable |
+| U171, U173 | TI TLV3012BIDBVR (C20345924, **317**; 2 per unit) | TLV3012BIDCKR C20345925 81 (SC-70-6, other land); TLV3012AIDBVR C62505 122 (same land; A-grade V_OS / t_pd: OV3 and SAG re-run required) | thin |
+| R_SAGB | Vishay TNPW080566K5BEEA 66.5 k 0.1 % 0805 (C2088938, **419**) | 0603 land: Viking ARG03BTC6652 C2684569 1,430; Vishay TNPW060366K5BEEA C2075645 952; Yageo RT0603BRD0766K5L C861515 842 (0.1 % 25 ppm, 75 V: ≥ 1.3 V across it) | footprint choice at schematic freeze |
+| R_F | Yageo RT0805BRD07453KL 453 k 0.1 % 0805 (C865502, **234**) | Viking ARG05BTC4533N C2683099 12 (0805); Yageo RT1206BRD07453KL C870746 4,969 (1206 land, 200 V) | thin |
+| Q168, Q176, Q181 | Diodes MMDT5551-7-F (C500783, thin) | JSMSEMI MMDT5551-JSM C33960091 55,768; hongjiacheng MMDT5551 C41375116 26,159; CBI MMDT5551DW C2919803 18,881: **unadmitted**, datasheets not retrieved (LCSC serves HTML to scripted fetches); admit only after h_FE 50–300 at 0.1–1 mA, V_CEO ≥ 150 V and the SOT-363 pin map are checked | HFE_Z (50, 300) is the design basis |
+| C_T | Yageo CC1206JRNPO9BN223 22 nF C0G 5 % 50 V 1206 (C7500389, 9,964) | Walsin 1206N223J500CT C880899 835 | **not thin**: now pinned (was not fetched) |
+| carried | TPS3808G01DBVR (LCSC 0), SN74LVC74APWR, TPS389001DSER, BZX84C12-7-F, C96, REF3125, BAT54 | see rev 11c / 11d lists | unchanged |
+
 ## Keys
 
 - R11F-AUX-D-mW: 31.1 (11e 36.5)
@@ -483,9 +497,9 @@ Value-only changes: D5 / D6 SMBJ48CA → SM15T56CAY (SMB → SMC footprint), C_I
 - R11F-IUP: 7.21
 - R11F-TBP-ON: 4.01 ms (net 36.4 uA)
 - R11F-Z-SUBSET: pass
-- R11F-Z-LOAD: 0.469 mA
-- R11F-Z-DELIV: 0.514 mA (+10 %)
-- R11F-Z-RAILMIN: 4.440 V (regulated 4.587-4.901)
+- R11F-Z-LOAD: 0.457 mA
+- R11F-Z-DELIV: 0.514 mA (+12 %)
+- R11F-Z-RAILMIN: 4.445 V (regulated 4.587-4.901)
 - R11F-Z-LINEMAX: 1.330 mA
 - R11F-LUM: 236 (233 with P_ADD)
 - R11F-OV-RISE: 49.45-51.21
@@ -499,19 +513,19 @@ Value-only changes: D5 / D6 SMBJ48CA → SM15T56CAY (SMB → SMC footprint), C_I
 - R11F-SAG-PRE-MARGIN: +1.06
 - R11F-TCONF: 67.6
 - R11F-DECAY: 28.4
-- R11F-TW: 0.270-0.456
-- R11F-TW-PERSIST: 1.504 (double, <= 20 VAC); triple 5.139
-- R11F-TW-EVENT: 6.863
-- R11F-VRESTART: 11.75
+- R11F-ATT-MIXED: 11.363
+- R11F-ATT-FROM1S: 10.812
+- R11F-ATT-DOUBLE: 3.181
+- R11F-TW-DEP: none (dropped)
 - R11F-H2-T: 2.281 s (#9 allowance 0.719 s)
 - R11F-H2-OPEN: 220 s
-- R11F-COST: +240.82 / +120.41 / +64.03 / +40.85
-- R11F-COST-VS-R11E: +22.33 / +11.16 / +3.79 / +1.84
-- R11F-COST-VS-R11D: +52.06 / +26.03 / +12.03 / +7.51
-- R11F-COST-VS-R11C: +69.45 / +34.72 / +16.76 / +10.63
-- R11F-COST-VS-R8: +178.13 / +89.06 / +51.43 / +33.90
-- R11F-UNIQUE: 133 (11e 127, 11d 122, 11c 119, rev 8 105)
-- R11F-PARTS-VS-11E: +23 -3 = +20
+- R11F-COST: +236.55 / +118.27 / +63.15 / +40.34
+- R11F-COST-VS-R11E: +18.06 / +9.03 / +2.90 / +1.33
+- R11F-COST-VS-R11D: +47.79 / +23.90 / +11.14 / +7.00
+- R11F-COST-VS-R11C: +65.18 / +32.59 / +15.88 / +10.12
+- R11F-COST-VS-R8: +173.86 / +86.93 / +50.55 / +33.39
+- R11F-UNIQUE: 132 (11e 127, 11d 122, 11c 119, rev 8 105)
+- R11F-PARTS-VS-11E: +16 -3 = +13
 - (11b fn) R11B-S3-E2: 3.0883
 - (11b fn) R11B-S3-B10: 3.1186
 - (11b fn) R11B-S3-D: 3.1605
@@ -535,15 +549,14 @@ Value-only changes: D5 / D6 SMBJ48CA → SM15T56CAY (SMB → SMC footprint), C_I
 - (11c fn) R11C-BP-ON: 4.01
 - (11c fn) R11C-SD-CLOSED: +0.463
 
-_job 01-calc: 49 s on 4 cores, commit 776d6aa, run https://github.com/sslivins/thermostat/actions/runs/49657644377_
-
+_job 01-calc: 46 s on 4 cores, commit 0e52064, run https://github.com/sslivins/thermostat/actions/runs/49672454322_
 
 ---
 
 <!-- r11f-02-N -->
 # H-VA-FAULT plan rev 11f numbers (va_rev11f.py)
 
-Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.469 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: N.
+Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.457 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: N.
 
 ## N. Nuisance / trip at the rev 11f aux (P_CAP 1.2360 W)
 
@@ -605,15 +618,14 @@ Model: τ min 44.641 ms; U90 enable at 1.0 s + d, d = 0…199 ms (1 ms grid, no 
 - (11c fn) R11C-NUIS-HEADROOM: +5.01
 - (11c fn) R11C-ITH-LITERAL: 597.86
 
-_job 02-N: 415 s on 4 cores, commit 776d6aa, run https://github.com/sslivins/thermostat/actions/runs/49657644377_
-
+_job 02-N: 350 s on 4 cores, commit 0e52064, run https://github.com/sslivins/thermostat/actions/runs/49672454322_
 
 ---
 
 <!-- r11f-03-BL-tmin-a -->
 # H-VA-FAULT plan rev 11f numbers (va_rev11f.py)
 
-Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.469 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: BL.
+Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.457 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: BL.
 
 ## BL. Persistent single fault from 1 s: DP with the rev 11f aux (incl. C_IN, K_H) 
 
@@ -625,50 +637,50 @@ vadp.py, I_th = trip max 507.0 mA, τ = τ max 44.641 ms, I_OS max 429 mA, T_D 3
 
 | Corner | φ_AC | burst phase | DP bound | start state |
 |---|---|---|---|---|
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 0 ms | 4.6595 | PRE v 3.0 y 0 mA (33 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 40 ms | 4.6852 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 70 ms | 4.7292 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 75 ms | 4.7326 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 80 ms | 4.7300 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 85 ms | 4.7254 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 90 ms | 4.7192 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 95 ms | 4.7197 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 100 ms | 4.7170 | PRE v 3.0 y 0 mA (24 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 140 ms | 4.6595 | PRE v 3.0 y 0 mA (24 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 190 ms | 4.6595 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 0 ms | 4.6528 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 40 ms | 4.6806 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 70 ms | 4.7242 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 75 ms | 4.7267 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 80 ms | 4.7219 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 85 ms | 4.7144 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 90 ms | 4.7109 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 95 ms | 4.7110 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 100 ms | 4.7063 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 140 ms | 4.6527 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 190 ms | 4.6528 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 0 ms | 4.6563 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 40 ms | 4.6857 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 70 ms | 4.7284 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 75 ms | 4.7300 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 80 ms | 4.7244 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 85 ms | 4.7142 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 90 ms | 4.7129 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 95 ms | 4.7114 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 100 ms | 4.7085 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 140 ms | 4.6561 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 190 ms | 4.6561 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 0 ms | 4.6647 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 40 ms | 4.6935 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 70 ms | 4.7373 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 75 ms | 4.7362 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 80 ms | 4.7325 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 85 ms | 4.7228 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 90 ms | 4.7228 | PRE v 3.0 y 0 mA (24 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 95 ms | 4.7216 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 100 ms | 4.7172 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 140 ms | 4.6646 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 190 ms | 4.6644 | PRE v 3.0 y 0 mA (23 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 0 ms | 4.6595 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 40 ms | 4.6852 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 70 ms | 4.7292 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 75 ms | 4.7326 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 80 ms | 4.7300 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 85 ms | 4.7254 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 90 ms | 4.7192 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 95 ms | 4.7197 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 100 ms | 4.7170 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 140 ms | 4.6595 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 190 ms | 4.6595 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 0 ms | 4.6528 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 40 ms | 4.6806 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 70 ms | 4.7242 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 75 ms | 4.7267 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 80 ms | 4.7219 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 85 ms | 4.7144 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 90 ms | 4.7109 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 95 ms | 4.7110 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 100 ms | 4.7063 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 140 ms | 4.6527 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 190 ms | 4.6528 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 0 ms | 4.6563 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 40 ms | 4.6857 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 70 ms | 4.7284 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 75 ms | 4.7300 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 80 ms | 4.7244 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 85 ms | 4.7142 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 90 ms | 4.7129 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 95 ms | 4.7114 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 100 ms | 4.7085 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 140 ms | 4.6561 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 190 ms | 4.6561 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 0 ms | 4.6647 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 40 ms | 4.6935 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 70 ms | 4.7373 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 75 ms | 4.7362 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 80 ms | 4.7325 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 85 ms | 4.7228 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 90 ms | 4.7228 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 95 ms | 4.7216 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 100 ms | 4.7172 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 140 ms | 4.6646 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 190 ms | 4.6644 | PRE v 3.0 y 0 mA (18 s) |
 
 Worst phase: φ_AC 0.375π, burst 70 ms: **4.7373 VA**.
 
@@ -676,15 +688,14 @@ Worst phase: φ_AC 0.375π, burst 70 ms: **4.7373 VA**.
 
 - R10-B-PHASE: 4.7373
 
-_job 03-BL-tmin-a: 1037 s on 4 cores, commit 776d6aa, run https://github.com/sslivins/thermostat/actions/runs/49657644377_
-
+_job 03-BL-tmin-a: 789 s on 4 cores, commit 0e52064, run https://github.com/sslivins/thermostat/actions/runs/49672454322_
 
 ---
 
 <!-- r11f-04-BL-tmin-b -->
 # H-VA-FAULT plan rev 11f numbers (va_rev11f.py)
 
-Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.469 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: BL.
+Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.457 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: BL.
 
 ## BL. Persistent single fault from 1 s: DP with the rev 11f aux (incl. C_IN, K_H) 
 
@@ -696,50 +707,50 @@ vadp.py, I_th = trip max 507.0 mA, τ = τ max 44.641 ms, I_OS max 429 mA, T_D 3
 
 | Corner | φ_AC | burst phase | DP bound | start state |
 |---|---|---|---|---|
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 0 ms | 4.6538 | PRE v 3.0 y 0 mA (33 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 40 ms | 4.6767 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 70 ms | 4.7238 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 75 ms | 4.7234 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 80 ms | 4.7250 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 85 ms | 4.7181 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 90 ms | 4.7117 | PRE v 3.0 y 0 mA (24 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 95 ms | 4.7094 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 100 ms | 4.7122 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 140 ms | 4.6541 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 190 ms | 4.6542 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 0 ms | 4.6524 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 40 ms | 4.6723 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 70 ms | 4.7214 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 75 ms | 4.7236 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 80 ms | 4.7257 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 85 ms | 4.7206 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 90 ms | 4.7108 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 95 ms | 4.7115 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 100 ms | 4.7087 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 140 ms | 4.6524 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 190 ms | 4.6526 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 0 ms | 4.6556 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 40 ms | 4.6775 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 70 ms | 4.7264 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 75 ms | 4.7272 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 80 ms | 4.7282 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 85 ms | 4.7232 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 90 ms | 4.7123 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 95 ms | 4.7121 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 100 ms | 4.7087 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 140 ms | 4.6557 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 190 ms | 4.6557 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 0 ms | 4.6636 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 40 ms | 4.6863 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 70 ms | 4.7339 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 75 ms | 4.7356 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 80 ms | 4.7340 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 85 ms | 4.7314 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 90 ms | 4.7223 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 95 ms | 4.7225 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 100 ms | 4.7193 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 140 ms | 4.6638 | PRE v 3.0 y 0 mA (23 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 190 ms | 4.6637 | PRE v 3.0 y 0 mA (23 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 0 ms | 4.6538 | PRE v 3.0 y 0 mA (30 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 40 ms | 4.6767 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 70 ms | 4.7238 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 75 ms | 4.7234 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 80 ms | 4.7250 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 85 ms | 4.7181 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 90 ms | 4.7117 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 95 ms | 4.7094 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 100 ms | 4.7122 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 140 ms | 4.6541 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 190 ms | 4.6542 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 0 ms | 4.6524 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 40 ms | 4.6723 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 70 ms | 4.7214 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 75 ms | 4.7236 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 80 ms | 4.7257 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 85 ms | 4.7206 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 90 ms | 4.7108 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 95 ms | 4.7115 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 100 ms | 4.7087 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 140 ms | 4.6524 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 190 ms | 4.6526 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 0 ms | 4.6556 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 40 ms | 4.6775 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 70 ms | 4.7264 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 75 ms | 4.7272 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 80 ms | 4.7282 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 85 ms | 4.7232 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 90 ms | 4.7123 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 95 ms | 4.7121 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 100 ms | 4.7087 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 140 ms | 4.6557 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 190 ms | 4.6557 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 0 ms | 4.6636 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 40 ms | 4.6863 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 70 ms | 4.7339 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 75 ms | 4.7356 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 80 ms | 4.7340 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 85 ms | 4.7314 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 90 ms | 4.7223 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 95 ms | 4.7225 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 100 ms | 4.7193 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 140 ms | 4.6638 | PRE v 3.0 y 0 mA (25 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 190 ms | 4.6637 | PRE v 3.0 y 0 mA (25 s) |
 
 Worst phase: φ_AC 0.875π, burst 75 ms: **4.7356 VA**.
 
@@ -747,15 +758,14 @@ Worst phase: φ_AC 0.875π, burst 75 ms: **4.7356 VA**.
 
 - R10-B-PHASE: 4.7356
 
-_job 04-BL-tmin-b: 1035 s on 4 cores, commit 776d6aa, run https://github.com/sslivins/thermostat/actions/runs/49657644377_
-
+_job 04-BL-tmin-b: 1099 s on 4 cores, commit 0e52064, run https://github.com/sslivins/thermostat/actions/runs/49672454322_
 
 ---
 
 <!-- r11f-05-BL-tmax-a -->
 # H-VA-FAULT plan rev 11f numbers (va_rev11f.py)
 
-Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.469 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: BL.
+Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.457 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: BL.
 
 ## BL. Persistent single fault from 1 s: DP with the rev 11f aux (incl. C_IN, K_H) 
 
@@ -767,50 +777,50 @@ vadp.py, I_th = trip max 507.0 mA, τ = τ max 45.962 ms, I_OS max 429 mA, T_D 3
 
 | Corner | φ_AC | burst phase | DP bound | start state |
 |---|---|---|---|---|
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 0 ms | 4.6770 | PRE v 3.0 y 0 mA (25 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 40 ms | 4.7026 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 70 ms | 4.7465 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 75 ms | 4.7498 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 80 ms | 4.7472 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 85 ms | 4.7420 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 90 ms | 4.7349 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 95 ms | 4.7362 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 100 ms | 4.7337 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 140 ms | 4.6770 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 190 ms | 4.6770 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 0 ms | 4.6702 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 40 ms | 4.6979 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 70 ms | 4.7413 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 75 ms | 4.7439 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 80 ms | 4.7391 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 85 ms | 4.7318 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 90 ms | 4.7268 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 95 ms | 4.7278 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 100 ms | 4.7232 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 140 ms | 4.6701 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 190 ms | 4.6702 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 0 ms | 4.6736 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 40 ms | 4.7030 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 70 ms | 4.7455 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 75 ms | 4.7470 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 80 ms | 4.7415 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 85 ms | 4.7314 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 90 ms | 4.7292 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 95 ms | 4.7282 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 100 ms | 4.7256 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 140 ms | 4.6734 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 190 ms | 4.6734 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 0 ms | 4.6819 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 40 ms | 4.7107 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 70 ms | 4.7542 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 75 ms | 4.7531 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 80 ms | 4.7494 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 85 ms | 4.7394 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 90 ms | 4.7389 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 95 ms | 4.7382 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 100 ms | 4.7344 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 140 ms | 4.6818 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 190 ms | 4.6816 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 0 ms | 4.6770 | PRE v 3.0 y 0 mA (17 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 40 ms | 4.7026 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 70 ms | 4.7465 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 75 ms | 4.7498 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 80 ms | 4.7472 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 85 ms | 4.7420 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 90 ms | 4.7349 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 95 ms | 4.7362 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 100 ms | 4.7337 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 140 ms | 4.6770 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.000π | 190 ms | 4.6770 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 0 ms | 4.6702 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 40 ms | 4.6979 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 70 ms | 4.7413 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 75 ms | 4.7439 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 80 ms | 4.7391 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 85 ms | 4.7318 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 90 ms | 4.7268 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 95 ms | 4.7278 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 100 ms | 4.7232 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 140 ms | 4.6701 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.125π | 190 ms | 4.6702 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 0 ms | 4.6736 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 40 ms | 4.7030 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 70 ms | 4.7455 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 75 ms | 4.7470 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 80 ms | 4.7415 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 85 ms | 4.7314 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 90 ms | 4.7292 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 95 ms | 4.7282 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 100 ms | 4.7256 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 140 ms | 4.6734 | PRE v 3.0 y 0 mA (12 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.250π | 190 ms | 4.6734 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 0 ms | 4.6819 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 40 ms | 4.7107 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 70 ms | 4.7542 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 75 ms | 4.7531 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 80 ms | 4.7494 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 85 ms | 4.7394 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 90 ms | 4.7389 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 95 ms | 4.7382 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 100 ms | 4.7344 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 140 ms | 4.6818 | PRE v 3.0 y 0 mA (13 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.375π | 190 ms | 4.6816 | PRE v 3.0 y 0 mA (12 s) |
 
 Worst phase: φ_AC 0.375π, burst 70 ms: **4.7542 VA**.
 
@@ -818,15 +828,14 @@ Worst phase: φ_AC 0.375π, burst 70 ms: **4.7542 VA**.
 
 - R10-B-PHASE: 4.7542
 
-_job 05-BL-tmax-a: 789 s on 4 cores, commit 776d6aa, run https://github.com/sslivins/thermostat/actions/runs/49657644377_
-
+_job 05-BL-tmax-a: 566 s on 4 cores, commit 0e52064, run https://github.com/sslivins/thermostat/actions/runs/49672454322_
 
 ---
 
 <!-- r11f-06-BL-tmax-b -->
 # H-VA-FAULT plan rev 11f numbers (va_rev11f.py)
 
-Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.469 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: BL.
+Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.457 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: BL.
 
 ## BL. Persistent single fault from 1 s: DP with the rev 11f aux (incl. C_IN, K_H) 
 
@@ -838,50 +847,50 @@ vadp.py, I_th = trip max 507.0 mA, τ = τ max 45.962 ms, I_OS max 429 mA, T_D 3
 
 | Corner | φ_AC | burst phase | DP bound | start state |
 |---|---|---|---|---|
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 0 ms | 4.6699 | PRE v 3.0 y 0 mA (25 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 40 ms | 4.6928 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 70 ms | 4.7397 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 75 ms | 4.7392 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 80 ms | 4.7407 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 85 ms | 4.7335 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 90 ms | 4.7278 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 95 ms | 4.7268 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 100 ms | 4.7305 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 140 ms | 4.6701 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 190 ms | 4.6703 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 0 ms | 4.6698 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 40 ms | 4.6896 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 70 ms | 4.7386 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 75 ms | 4.7407 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 80 ms | 4.7429 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 85 ms | 4.7379 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 90 ms | 4.7283 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 95 ms | 4.7275 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 100 ms | 4.7255 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 140 ms | 4.6698 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 190 ms | 4.6700 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 0 ms | 4.6730 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 40 ms | 4.6948 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 70 ms | 4.7435 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 75 ms | 4.7443 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 80 ms | 4.7453 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 85 ms | 4.7403 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 90 ms | 4.7295 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 95 ms | 4.7283 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 100 ms | 4.7255 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 140 ms | 4.6730 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 190 ms | 4.6731 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 0 ms | 4.6808 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 40 ms | 4.7034 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 70 ms | 4.7508 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 75 ms | 4.7525 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 80 ms | 4.7509 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 85 ms | 4.7483 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 90 ms | 4.7387 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 95 ms | 4.7386 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 100 ms | 4.7360 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 140 ms | 4.6810 | PRE v 3.0 y 0 mA (18 s) |
-| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 190 ms | 4.6808 | PRE v 3.0 y 0 mA (18 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 0 ms | 4.6699 | PRE v 3.0 y 0 mA (37 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 40 ms | 4.6928 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 70 ms | 4.7397 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 75 ms | 4.7392 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 80 ms | 4.7407 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 85 ms | 4.7335 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 90 ms | 4.7278 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 95 ms | 4.7268 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 100 ms | 4.7305 | PRE v 3.0 y 0 mA (33 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 140 ms | 4.6701 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.500π | 190 ms | 4.6703 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 0 ms | 4.6698 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 40 ms | 4.6896 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 70 ms | 4.7386 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 75 ms | 4.7407 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 80 ms | 4.7429 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 85 ms | 4.7379 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 90 ms | 4.7283 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 95 ms | 4.7275 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 100 ms | 4.7255 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 140 ms | 4.6698 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.625π | 190 ms | 4.6700 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 0 ms | 4.6730 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 40 ms | 4.6948 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 70 ms | 4.7435 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 75 ms | 4.7443 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 80 ms | 4.7453 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 85 ms | 4.7403 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 90 ms | 4.7295 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 95 ms | 4.7283 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 100 ms | 4.7255 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 140 ms | 4.6730 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.750π | 190 ms | 4.6731 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 0 ms | 4.6808 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 40 ms | 4.7034 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 70 ms | 4.7508 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 75 ms | 4.7525 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 80 ms | 4.7509 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 85 ms | 4.7483 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 90 ms | 4.7387 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 95 ms | 4.7386 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 100 ms | 4.7360 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 140 ms | 4.6810 | PRE v 3.0 y 0 mA (32 s) |
+| 33.0 VAC, 0.5 Ω, C ×0.8, R_S ×0.95 | 0.875π | 190 ms | 4.6808 | PRE v 3.0 y 0 mA (32 s) |
 
 Worst phase: φ_AC 0.875π, burst 75 ms: **4.7525 VA**.
 
@@ -889,15 +898,14 @@ Worst phase: φ_AC 0.875π, burst 75 ms: **4.7525 VA**.
 
 - R10-B-PHASE: 4.7525
 
-_job 06-BL-tmax-b: 789 s on 4 cores, commit 776d6aa, run https://github.com/sslivins/thermostat/actions/runs/49657644377_
-
+_job 06-BL-tmax-b: 1400 s on 4 cores, commit 0e52064, run https://github.com/sslivins/thermostat/actions/runs/49672454322_
 
 ---
 
 <!-- r11f-07-F1-b2-C12a -->
 # H-VA-FAULT plan rev 11f numbers (va_rev11f.py)
 
-Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.469 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: F1.
+Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.457 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: F1.
 
 ## F1. First second, rev 10 DP re-run with the rev 11f aux
 
@@ -1013,15 +1021,14 @@ b2 worst **16.712 VA** (C ×1.2, φ_AC 0.3750π, burst 120.00 ms, o 0 ms).
 - R10-F-b2-RESID: 0.504
 - R10-F-b2: 16.712
 
-_job 07-F1-b2-C12a: 3418 s on 4 cores, commit 776d6aa, run https://github.com/sslivins/thermostat/actions/runs/49657644377_
-
+_job 07-F1-b2-C12a: 1337 s on 4 cores, commit 0e52064, run https://github.com/sslivins/thermostat/actions/runs/49672454322_
 
 ---
 
 <!-- r11f-08-F1-b2-C12b -->
 # H-VA-FAULT plan rev 11f numbers (va_rev11f.py)
 
-Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.469 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: F1.
+Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.457 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: F1.
 
 ## F1. First second, rev 10 DP re-run with the rev 11f aux
 
@@ -1137,15 +1144,14 @@ b2 worst **16.327 VA** (C ×1.2, φ_AC 0.5000π, burst 120.00 ms, o 0 ms).
 - R10-F-b2-RESID: 0.925
 - R10-F-b2: 16.327
 
-_job 08-F1-b2-C12b: 1274 s on 4 cores, commit 776d6aa, run https://github.com/sslivins/thermostat/actions/runs/49657644377_
-
+_job 08-F1-b2-C12b: 2403 s on 4 cores, commit 0e52064, run https://github.com/sslivins/thermostat/actions/runs/49672454322_
 
 ---
 
 <!-- r11f-09-F1-b2b3-C08 -->
 # H-VA-FAULT plan rev 11f numbers (va_rev11f.py)
 
-Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.469 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: F1.
+Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.457 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: F1.
 
 ## F1. First second, rev 10 DP re-run with the rev 11f aux
 
@@ -1288,15 +1294,14 @@ b3 worst **7.965 VA** (C ×0.8, φ_AC 0.7500π, burst 40.00 ms, o 0 ms).
 - R10-F-b2: 14.067
 - R10-F-b3: 7.965
 
-_job 09-F1-b2b3-C08: 2006 s on 4 cores, commit 776d6aa, run https://github.com/sslivins/thermostat/actions/runs/49657644377_
-
+_job 09-F1-b2b3-C08: 1448 s on 4 cores, commit 0e52064, run https://github.com/sslivins/thermostat/actions/runs/49672454322_
 
 ---
 
 <!-- r11f-10-D-ref -->
 # H-VA-FAULT plan rev 11f numbers (va_rev11f.py)
 
-Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.469 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: D.
+Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.457 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: D.
 
 ## D. State D (U90 enable), rev 10 frame-hold rule, VA from 1 s
 
@@ -1318,15 +1323,14 @@ Hold rule: a frame scheduled in [t_en + 50 µs, t_en + W) starts at WIN fall; ev
 - R10-D-a: 3.22254
 - R10-D-k: 3.22254
 
-_job 10-D-ref: 1823 s on 4 cores, commit 776d6aa, run https://github.com/sslivins/thermostat/actions/runs/49657644377_
-
+_job 10-D-ref: 2495 s on 4 cores, commit 0e52064, run https://github.com/sslivins/thermostat/actions/runs/49672454322_
 
 ---
 
 <!-- r11f-11-D-por -->
 # H-VA-FAULT plan rev 11f numbers (va_rev11f.py)
 
-Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.469 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: D.
+Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.457 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: D.
 
 ## D. State D (U90 enable), rev 10 frame-hold rule, VA from 1 s
 
@@ -1352,15 +1356,14 @@ Hold rule: a frame scheduled in [t_en + 50 µs, t_en + W) starts at WIN fall; ev
 - R10-D-i: 3.18907
 - R10-D-j: 3.18907
 
-_job 11-D-por: 3789 s on 4 cores, commit 776d6aa, run https://github.com/sslivins/thermostat/actions/runs/49657644377_
-
+_job 11-D-por: 4729 s on 4 cores, commit 0e52064, run https://github.com/sslivins/thermostat/actions/runs/49672454322_
 
 ---
 
 <!-- r11f-12-D-glitch -->
 # H-VA-FAULT plan rev 11f numbers (va_rev11f.py)
 
-Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.469 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: D.
+Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.457 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: D.
 
 ## D. State D (U90 enable), rev 10 frame-hold rule, VA from 1 s
 
@@ -1382,15 +1385,14 @@ Hold rule: a frame scheduled in [t_en + 50 µs, t_en + W) starts at WIN fall; ev
 - R10-D-w: 3.18907
 - R10-D-v: 3.18907
 
-_job 12-D-glitch: 3231 s on 4 cores, commit 776d6aa, run https://github.com/sslivins/thermostat/actions/runs/49657644377_
-
+_job 12-D-glitch: 3292 s on 4 cores, commit 0e52064, run https://github.com/sslivins/thermostat/actions/runs/49672454322_
 
 ---
 
 <!-- r11f-13-D-on-a -->
 # H-VA-FAULT plan rev 11f numbers (va_rev11f.py)
 
-Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.469 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: D.
+Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.457 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: D.
 
 ## D. State D (U90 enable), rev 10 frame-hold rule, VA from 1 s
 
@@ -1412,15 +1414,14 @@ Hold rule: a frame scheduled in [t_en + 50 µs, t_en + W) starts at WIN fall; ev
 - R10-D-D: 3.22254
 - R10-D-E: 3.22254
 
-_job 13-D-on-a: 1795 s on 4 cores, commit 776d6aa, run https://github.com/sslivins/thermostat/actions/runs/49657644377_
-
+_job 13-D-on-a: 1806 s on 4 cores, commit 0e52064, run https://github.com/sslivins/thermostat/actions/runs/49672454322_
 
 ---
 
 <!-- r11f-14-D-on-b -->
 # H-VA-FAULT plan rev 11f numbers (va_rev11f.py)
 
-Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.469 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: D.
+Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.457 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: D.
 
 ## D. State D (U90 enable), rev 10 frame-hold rule, VA from 1 s
 
@@ -1442,15 +1443,14 @@ Hold rule: a frame scheduled in [t_en + 50 µs, t_en + W) starts at WIN fall; ev
 - R10-D-M: 3.22254
 - R10-D-z: 3.17242
 
-_job 14-D-on-b: 1879 s on 4 cores, commit 776d6aa, run https://github.com/sslivins/thermostat/actions/runs/49657644377_
-
+_job 14-D-on-b: 1904 s on 4 cores, commit 0e52064, run https://github.com/sslivins/thermostat/actions/runs/49672454322_
 
 ---
 
 <!-- r11f-15-D-off-a -->
 # H-VA-FAULT plan rev 11f numbers (va_rev11f.py)
 
-Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.469 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: D.
+Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.457 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: D.
 
 ## D. State D (U90 enable), rev 10 frame-hold rule, VA from 1 s
 
@@ -1472,15 +1472,14 @@ Hold rule: a frame scheduled in [t_en + 50 µs, t_en + W) starts at WIN fall; ev
 - R10-D-N: 3.18907
 - R10-D-O: 3.18907
 
-_job 15-D-off-a: 3249 s on 4 cores, commit 776d6aa, run https://github.com/sslivins/thermostat/actions/runs/49657644377_
-
+_job 15-D-off-a: 4267 s on 4 cores, commit 0e52064, run https://github.com/sslivins/thermostat/actions/runs/49672454322_
 
 ---
 
 <!-- r11f-16-D-off-b -->
 # H-VA-FAULT plan rev 11f numbers (va_rev11f.py)
 
-Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.469 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: D.
+Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.457 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: D.
 
 ## D. State D (U90 enable), rev 10 frame-hold rule, VA from 1 s
 
@@ -1500,15 +1499,14 @@ Hold rule: a frame scheduled in [t_en + 50 µs, t_en + W) starts at WIN fall; ev
 - R10-D-R: 3.18907
 - R10-D-S: 3.18907
 
-_job 16-D-off-b: 1958 s on 4 cores, commit 776d6aa, run https://github.com/sslivins/thermostat/actions/runs/49657644377_
-
+_job 16-D-off-b: 1963 s on 4 cores, commit 0e52064, run https://github.com/sslivins/thermostat/actions/runs/49672454322_
 
 ---
 
 <!-- r11f-17-F2 -->
 # H-VA-FAULT plan rev 11f numbers (va_rev11f.py)
 
-Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.469 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: F2.
+Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.457 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: F2.
 
 ## F2. First second on the rev 11e precharge / closure / enable sequence: control-free DP (ruling 7747049033 item 1)
 
@@ -1552,15 +1550,14 @@ Phase-grid residual: max adjacent Δ 0.053 VA per π/64 step. Grid refinement at
 - R11F-F2-REFINE: 12.351
 - R11F-F2-GAP: +4.5 % vs 11.85
 
-_job 17-F2: 2614 s on 4 cores, commit 776d6aa, run https://github.com/sslivins/thermostat/actions/runs/49657644377_
-
+_job 17-F2: 1686 s on 4 cores, commit 0e52064, run https://github.com/sslivins/thermostat/actions/runs/49672454322_
 
 ---
 
 <!-- r11f-18-HS -->
 # H-VA-FAULT plan rev 11f numbers (va_rev11f.py)
 
-Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.469 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: HS.
+Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000000001 k, REST_RX 1239.2 mW, bulk aux (State D) 31.1 mW / (DP) 34.1 mW at 45.67 V, line aux 1.349 mA rms + C_IN 3.179 mA at 33 VAC, Z152 load 0.457 mA, R_ZS 619 Ω, bypass turn-on ≤ 4.01 ms. Sections: HS.
 
 ## HS. Q166 short (bleeder always on): State D VA (single fault, fault envelope)
 
@@ -1577,8 +1574,7 @@ Calculations, not measurements. Python 3.12.8. P_CAP 1.2360 W, RILIM 69.80000000
 
 - R11F-HS: 3.8554
 
-_job 18-HS: 2 s on 4 cores, commit 776d6aa, run https://github.com/sslivins/thermostat/actions/runs/49657644377_
-
+_job 18-HS: 2 s on 4 cores, commit 0e52064, run https://github.com/sslivins/thermostat/actions/runs/49672454322_
 
 ---
 
