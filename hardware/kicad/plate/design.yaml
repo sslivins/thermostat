@@ -1,0 +1,42 @@
+# thermostat-plate: wall plate, 2-layer 52 x 30 mm ENIG, passive (plan §2.3).
+# Reviewed source while projects.yaml says plate: generated.
+#
+# J1 position -> pad map follows contract §3 / §4: pad Pn mates J2 pin n on
+# the main board.  The DET_A-DET_B bridge is copper on this board (one net,
+# DET), so a fitted body sees DET_A shorted to DET_B (sheet 1 body detect).
+# Mirror geometry and make/break order are phase 2 (plan §10.3).
+project: thermostat-plate
+title: Thermostat wall plate
+rev: g2b-p1
+company: sslivins/thermostat
+comments:
+  - "Gate 2b phase 1 draft - NOT for fabrication"
+  - "Pads P1-P9 mirror J2 pins 1-9 (contract §4); J1 per contract §3"
+  - "LIB PENDING = placeholder symbol, pins unverified (pending/symbols.yaml)"
+lib: ../lib/thermostat.kicad_sym
+pending: ../pending/symbols.yaml
+power_nets: []
+sheets:
+  - name: root
+    title: "plate - J1 field terminal, contact pads, DET bridge"
+    notes:
+      - "Passive board: no supply, no active parts. Field wires land on J1 (WAGO 2601-3107, 7 pos, pos 1 = left, front view)."
+      - "Pads P1-P9 (2.5 mm ENIG) mate the J2 spring pins 1-9 on the main board. P1 and P9 are bridged (net DET) for body detect."
+      - "Pad and J1 rating, creepage and pad pitch are checked in phase 2 [verify]."
+    blocks:
+      - name: j1
+        title: J1 field terminal
+        parts:
+          - {ref: J1, sym: J1_2601-3107, pins: {1: R, 2: C, 3: W1, 4: Y1, 5: G, 6: S1, 7: S2}}
+      - name: pads
+        title: Contact pads (mate J2)
+        parts:
+          - {ref: P1, sym: PLATE_PAD, value: "pad DET_A", pins: {1: DET}}
+          - {ref: P2, sym: PLATE_PAD, value: "pad R", pins: {1: R}}
+          - {ref: P3, sym: PLATE_PAD, value: "pad C", pins: {1: C}}
+          - {ref: P4, sym: PLATE_PAD, value: "pad W1", pins: {1: W1}}
+          - {ref: P5, sym: PLATE_PAD, value: "pad Y1", pins: {1: Y1}}
+          - {ref: P6, sym: PLATE_PAD, value: "pad G", pins: {1: G}}
+          - {ref: P7, sym: PLATE_PAD, value: "pad S1", pins: {1: S1}}
+          - {ref: P8, sym: PLATE_PAD, value: "pad S2", pins: {1: S2}}
+          - {ref: P9, sym: PLATE_PAD, value: "pad DET_B", pins: {1: DET}}

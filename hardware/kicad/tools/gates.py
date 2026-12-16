@@ -28,7 +28,7 @@ from kisexp import parse  # noqa: E402
 
 BOM_FIELDS = ("Reference,Value,Footprint,Manufacturer,MPN,LCSC,JLC_Class,Height_mm,Side,"
               "Mount,Ratings,Alternates,Hand_Class,State,DS_Rev,Datasheet,na_reason,${DNP},"
-              "${EXCLUDE_FROM_BOM},${EXCLUDE_FROM_BOARD},BOM_Qty_Per_Refdes")
+              "${EXCLUDE_FROM_BOM},${EXCLUDE_FROM_BOARD},BOM_Qty_Per_Refdes,LIB_PENDING")
 
 
 def sh(cmd):

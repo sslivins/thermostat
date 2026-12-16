@@ -1,0 +1,32 @@
+# thermostat-main boundary manifest (plan §6.3).  Hand-written; never
+# generated from the schematic.  boundary_check.py compares it with the
+# netlist.  PHASE 1 BATCH 1: stubs and flags only; the net list is
+# completed once sheets 2, 4-10 and 14 are drawn.
+schema: 1
+stubs:
+  A:
+    sheet: ui_branch
+    placeholder: XA1
+    stub_rev: "8r10"
+    state: placeholder
+    owner: "#8"
+    sources: {V_BR: [U90]}
+  B:
+    sheet: energy_store
+    placeholder: XB1
+    stub_rev: "9r6"
+    state: placeholder
+    owner: "#9"
+    sources: {V_BR: [U94]}
+  C:
+    sheet: rs_protect
+    placeholder: XC1
+    stub_rev: "HRS-r0"
+    state: placeholder
+    owner: "H-RS"
+    sources: {}
+flags:
+  pwr_flag: [GND, VBUCK_PRE, VBUCK, VBUCK_SNS, V_BR, CB_P, CB_N]
+  no_connect: []
+chain: []
+nets: []

@@ -1,0 +1,448 @@
+# thermostat-main: Gate 2b phase 1 schematic (plan docs/g2b-schematic-plan.md
+# §2.2; brief sslivins/thermostat#10 comment 7753571078).
+#
+# Reviewed source while projects.yaml says main: generated.  schgen.py
+# writes the .kicad_sch files; CI regenerates and fails on drift.
+#
+# Refdes: the BOM v0 / contract refdes where one exists; new passives are
+# R/C/L/D/TP/RN + two-digit sheet number + two-digit index (R1101 = sheet
+# 11 resistor 1) so they never collide with stub refs (R90..R139).  No
+# auto-annotation.
+#
+# [verify] marks a value or connection this draft chose that no reviewed
+# document fixes yet; each is listed in the #10 review comment.
+project: thermostat-main
+title: Thermostat main board
+rev: g2b-p1
+company: sslivins/thermostat
+comments:
+  - "Gate 2b phase 1 draft - NOT for fabrication"
+  - "Plan docs/g2b-schematic-plan.md; contract docs/interface-contract.md"
+  - "LIB PENDING = placeholder symbol, pins unverified (pending/symbols.yaml)"
+lib: ../lib/thermostat.kicad_sym
+pending: ../pending/symbols.yaml
+paper_max: A1
+power_nets: [GND, V_SYS, VBUCK_PRE, VBUCK, VBUCK_SNS, V_BR, V_bus, CB_P, CB_N, V_1V8R]
+sheets:
+  # ------------------------------------------------------------------ 0
+  - name: root
+    title: "0 root - hierarchy, revision, notes"
+    notes:
+      - "Thermostat main board, 4-layer (contract §1). Gate 2b phase 1 schematic draft - not for fabrication."
+      - "Sheets 1-2 and 4-14 are stable (v0.8m-r3 + CR-3). Sheets 3 / 15 / 16 are stubs C / A / B (plan §2.5):\none placeholder block per stub, pins = plan §3 port tables, in_bom = no, on_board = no."
+      - "Stub power sources are declared, owner- and revision-tagged, in ports.yaml (boundary_check)."
+      - "PWR_FLAG only where a real source exists that ERC cannot see (plan §2.5); each is in the manifest flag set."
+      - "Red LIB PENDING mark = symbol from hardware/kicad/pending/symbols.yaml (not the reviewed library); pins unverified."
+    flags: [GND, VBUCK_PRE, VBUCK, VBUCK_SNS, V_BR, CB_P, CB_N]
+    parts: []
+
+  # ------------------------------------------------------------------ 1
+  - name: field_io
+    file: field_io.kicad_sch
+    title: "1 field_io - J2 spring pins, body detect, field TVS"
+    ports: {R: passive, C: passive, W1: passive, Y1: passive, G: passive, S1: passive,
+            S2: passive, R_SUP: passive, BODY_OK: output}
+    notes:
+      - "J2 = 9 Mill-Max 0914-2 spring pins mating the plate pads (contract §4). BOM v0 cites 0951; the library uses 0914-2 [verify]."
+      - "Body detect (contract §4, parts §14.1): the plate bridges DET_A-DET_B. Plate fitted: BD_NODE = V_SYS x 330k/340k, BODY_OK high."
+      - "R47/R48 ERJ-P08 10k 0.66 W; D18/D19 PESD5V0S1BL; R0101/C0101 filter 33 us [values verify]."
+    blocks:
+      - name: j2
+        title: J2 field contacts (to plate)
+        parts:
+          - {ref: J2, sym: J2_0914-2-15-20-77-14-11-0_x9,
+             pins: {1: DET_A, 2: R, 3: C, 4: W1, 5: Y1, 6: G, 7: S1, 8: S2, 9: DET_B}}
+      - name: tvs
+        title: Field TVS
+        notes: ["D6 master TVS across R-C (contract §11)", "D5 TVS_in after PTC1 (R_SUP) [verify power-arch §2.1]"]
+        parts:
+          - {ref: D6, sym: SMBJ48CA, pins: {1: R, 2: C}}
+          - {ref: D5, sym: SMBJ45CA, pins: {1: R_SUP, 2: C}}
+      - name: body
+        title: Body detect
+        parts:
+          - {ref: R47, sym: ERJ-P08J103V, pins: {1: V_SYS, 2: DET_A}}
+          - {ref: D18, sym: PESD5V0S1BL, pins: {1: DET_A, 2: GND}}
+          - {ref: R48, sym: ERJ-P08J103V, pins: {1: DET_B, 2: BD_NODE}}
+          - {ref: D19, sym: PESD5V0S1BL, pins: {1: BD_NODE, 2: GND}}
+          - {ref: R0101, sym: R, value: "330k 1%", pins: {1: BD_NODE, 2: GND}}
+          - {ref: C0101, sym: GRM1885C1H101GA01D, pins: {1: BD_NODE, 2: GND}}
+          - {ref: U38, sym: SN74LVC1G17DBVR, pins: {1: NC, 2: BD_NODE, 3: GND, 4: BODY_OK, 5: V_SYS}}
+          - {ref: C0102, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+
+  # ------------------------------------------------------------------ 3
+  - name: rs_protect
+    file: rs_protect.kicad_sch
+    title: "3 rs_protect - STUB C (H-RS, H-RS-ST)"
+    ports: {RS_K1: passive, RS_K2: passive, NODE_N: passive, RS_ST_INJECT: input,
+            RS_ST_BLOCK: input, SCR_G: output, RS_ST_GATE_RB: output, RS_ST_BLOCK_RB: output}
+    notes:
+      - "STUB C (plan §3.3). Owner H-RS. R_S RMS^2 replica, aux LDO, comparator, Q_H, self-fire and H-RS-ST self-test: not drawn."
+      - "RS_ST_BLOCK: only a qualified pulse train opens the block; static or reset = block conducts (RS-6)."
+      - "RS_ST_INJECT on U150 P0.7 is a candidate, subject to RS-1..RS-12. TCO1 and all protection stay provisional."
+    parts:
+      - {ref: XC1, sym: STUB_C, fields: {Stub_Rev: "HRS-r0", Owner: "H-RS", Sources: ""},
+         pins: {1: RS_K1, 2: RS_K2, 3: NODE_N, 4: CB_P, 5: CB_N, 6: RS_ST_INJECT, 7: RS_ST_BLOCK,
+                8: SCR_G, 9: RS_ST_GATE_RB, 10: RS_ST_BLOCK_RB}}
+
+  # ------------------------------------------------------------------ 11
+  - name: mcu
+    file: mcu.kicad_sch
+    title: "11 mcu - ESP32-S31 module, straps, debug, expander, BOARD_ID"
+    ports:
+      AC_FAIL: input
+      PFB_OK: input
+      SPI_MISO: input
+      WDO_N: input
+      TOUCH_INT: input
+      RECOVERY_BTN: input
+      CHIP_PU: bidirectional
+      I2C_SDA: bidirectional
+      I2C_SCL: output
+      SPI_SCK: output
+      SPI_MOSI: output
+      ADC_CS: output
+      STAT_LD: output
+      FW_CHG_INH: output
+      BL_PWM: output
+      BL_EN: output
+      CSX: output
+      PCLK: output
+      HS: output
+      VS: output
+      R3: output
+      R4: output
+      R5: output
+      R6: output
+      R7: output
+      G2: output
+      G3: output
+      G4: output
+      G5: output
+      G6: output
+      G7: output
+      B3: output
+      B4: output
+      B5: output
+      B6: output
+      B7: output
+      REQ_W1: output
+      REQ_Y1: output
+      REQ_G: output
+      REQ_M: output
+      ARM_SET: output
+      WDI: output
+      CLR_GAP: output
+      RUN_HOLD: output
+      CLR_WDR: output
+      DISCH_CMD: output
+      CHG_CMD: output
+      RADAR_EN: output
+      RS_ST_BLOCK: output
+      RS_ST_INJECT: output
+      PANEL_RST: output
+      TOUCH_RST: output
+      DCX: output
+    notes:
+      - "Pin allocation: parts §14.7 with plan §4.1 rev 5 (24 PFB_OK, 43 EXP_RST_N, 54 DISCH_CMD, 55 CHG_CMD, 56 RADAR_EN, 57 RS_ST_BLOCK). Native spare GPIO: 0."
+      - "Module 3V3 = V_SYS. USB is on module pads DM/DP (54/55); IO33/IO34 NC [verify §14.7 'USB 33/34']. UART0 = module RX0/TX0 (plan says 58/59) [verify]."
+      - "IO37 NC (JTAG strap ignored with default eFuses, plan §4.1). IO36 / IO60 / IO61 straps 10k up [levels verify S31 DS v0.6]."
+      - "U150 TCA6416A at 0x20 (ADDR = GND); RESET = EXP_RST_N AND WDO_N (U152). Init: latch first, read back, then direction (plan §4.2)."
+      - "BOARD_ID (plan §4.5): '1' = 1.00k to V_SYS, '0' = 10.0k to GND, 100k each to ID_PROBE; 2-of-4 code, drawn 0b0011 [ID value: firmware to assign]."
+    blocks:
+      - name: module
+        title: U40 ESP32-S31-WROOM-1U-N16R16V
+        parts:
+          - ref: U40
+            sym: ESP32-S31-WROOM-1U-N16R16V
+            pins:
+              2: V_SYS
+              3: CHIP_PU
+              8: AC_FAIL
+              9: FW_CHG_INH
+              4: STAT_LD
+              5: R7
+              6: SPI_SCK
+              7: SPI_MOSI
+              10: SPI_MISO
+              11: ADC_CS
+              42: B3
+              43: B4
+              44: B5
+              45: B6
+              46: B7
+              47: G2
+              48: G3
+              49: G4
+              50: G5
+              51: G6
+              52: G7
+              53: R3
+              15: I2C_SDA
+              16: I2C_SCL
+              17: BL_PWM
+              18: BL_EN
+              19: PFB_OK
+              20: CSX
+              54: USB_DM
+              55: USB_DP
+              36: U0RXD
+              37: U0TXD
+              63: NC
+              13: NC
+              14: NC
+              12: R4
+              21: STRAP_IO36
+              22: NC
+              23: R5
+              24: R6
+              25: PCLK
+              28: REQ_W1
+              29: EXP_RST_N
+              30: HS
+              31: VS
+              32: REQ_Y1
+              33: REQ_G
+              56: REQ_M
+              57: ARM_SET
+              58: WDI
+              59: CLR_GAP
+              60: RUN_HOLD
+              61: CLR_WDR
+              34: DISCH_CMD
+              35: CHG_CMD
+              38: RADAR_EN
+              39: RS_ST_BLOCK
+              26: STRAP_IO60
+              27: BOOT
+              1: GND
+              40: GND
+              41: GND
+              62: GND
+              64: GND
+          - {ref: C1101, sym: C, value: "10u X5R 10V", pins: {1: V_SYS, 2: GND}}
+          - {ref: C1102, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+      - name: reset
+        title: CHIP_PU, straps, debug
+        notes: ["CHIP_PU is also pulled low by U79 (open drain, safety_logic)", "J1101 TC2030 map [new, verify]: 1 V_SYS 2 CHIP_PU 3 GND 4 TX0 5 RX0 6 BOOT"]
+        parts:
+          - {ref: R1101, sym: R, value: "10k 1%", pins: {1: V_SYS, 2: CHIP_PU}}
+          - {ref: C1103, sym: C, value: "1u X7R 16V", pins: {1: CHIP_PU, 2: GND}}
+          - {ref: R1102, sym: R, value: "10k 1%", pins: {1: V_SYS, 2: BOOT}}
+          - {ref: R1103, sym: R, value: "10k 1%", pins: {1: V_SYS, 2: STRAP_IO60}}
+          - {ref: R1104, sym: R, value: "10k 1%", pins: {1: V_SYS, 2: STRAP_IO36}}
+          - {ref: J1101, sym: TC2030-IDC-NL, dnp: true,
+             pins: {1: V_SYS, 2: CHIP_PU, 3: GND, 4: U0TXD, 5: U0RXD, 6: BOOT}}
+          - {ref: TP1101, sym: TP, value: USB_DM, pins: {1: USB_DM}}
+          - {ref: TP1102, sym: TP, value: USB_DP, pins: {1: USB_DP}}
+      - name: pulls
+        title: Native pin pulls (parts §14.7, plan §4.1)
+        parts:
+          - {ref: R1105, sym: R, value: "10k 1%", pins: {1: V_SYS, 2: FW_CHG_INH}}
+          - {ref: R1106, sym: R, value: "10k 1%", pins: {1: V_SYS, 2: STAT_LD}}
+          - {ref: R1107, sym: R, value: "10k 1%", pins: {1: V_SYS, 2: ADC_CS}}
+          - {ref: R1108, sym: R, value: "10k 1%", pins: {1: V_SYS, 2: CSX}}
+          - {ref: R1109, sym: R, value: "4k7 1%", pins: {1: V_SYS, 2: I2C_SDA}}
+          - {ref: R1110, sym: R, value: "4k7 1%", pins: {1: V_SYS, 2: I2C_SCL}}
+          - {ref: R1111, sym: R, value: "10k 1%", pins: {1: BL_PWM, 2: GND}}
+          - {ref: R1112, sym: R, value: "10k 1%", pins: {1: BL_EN, 2: GND}}
+          - {ref: R1113, sym: R, value: "39k 1%", pins: {1: PFB_OK, 2: GND}}
+          - {ref: R1114, sym: R, value: "10k 1%", pins: {1: REQ_W1, 2: GND}}
+          - {ref: R1115, sym: R, value: "10k 1%", pins: {1: REQ_Y1, 2: GND}}
+          - {ref: R1116, sym: R, value: "10k 1%", pins: {1: REQ_G, 2: GND}}
+          - {ref: R1117, sym: R, value: "10k 1%", pins: {1: REQ_M, 2: GND}}
+          - {ref: R1118, sym: R, value: "10k 1%", pins: {1: ARM_SET, 2: GND}}
+          - {ref: R1119, sym: R, value: "10k 1%", pins: {1: WDI, 2: GND}}
+          - {ref: R1120, sym: R, value: "10k 1%", pins: {1: CLR_GAP, 2: GND}}
+          - {ref: R1121, sym: R, value: "10k 1%", pins: {1: RUN_HOLD, 2: GND}}
+          - {ref: R1122, sym: R, value: "10k 1%", pins: {1: CLR_WDR, 2: GND}}
+          - {ref: R1123, sym: R, value: "10k 1%", pins: {1: EXP_RST_N, 2: GND}}
+          - {ref: R1124, sym: R, value: "100k 1%", pins: {1: DISCH_CMD, 2: GND}}
+          - {ref: R1125, sym: R, value: "100k 1%", pins: {1: CHG_CMD, 2: GND}}
+          - {ref: R1126, sym: R, value: "10k 1%", pins: {1: RADAR_EN, 2: GND}}
+          - {ref: R1127, sym: R, value: "10k 1%", pins: {1: RS_ST_BLOCK, 2: GND}}
+      - name: expander
+        title: U150 TCA6416A expander + U152 reset gate
+        parts:
+          - ref: U150
+            sym: TCA6416APWR
+            pins: {2: V_SYS, 24: V_SYS, 23: I2C_SDA, 22: I2C_SCL, 1: NC, 3: EXP_RESET_N, 21: GND, 12: GND,
+                   4: PANEL_RST, 5: TOUCH_RST, 6: DCX, 7: EXP_P03, 8: EXP_P04, 9: EXP_P05, 10: EXP_P06,
+                   11: RS_ST_INJECT, 13: TOUCH_INT, 14: RECOVERY_BTN, 15: ID_PROBE,
+                   16: BOARD_ID0, 17: BOARD_ID1, 18: BOARD_ID2, 19: BOARD_ID3, 20: ID_PROBE}
+          - {ref: C1104, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+          - {ref: U152, sym: SN74LVC1G08DBVR, pins: {1: EXP_RST_N, 2: WDO_N, 3: GND, 4: EXP_RESET_N, 5: V_SYS}}
+          - {ref: C1105, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+          - {ref: R1128, sym: R, value: "10k 1%", pins: {1: PANEL_RST, 2: GND}}
+          - {ref: R1129, sym: R, value: "10k 1%", pins: {1: TOUCH_RST, 2: GND}}
+          - {ref: R1130, sym: R, value: "10k 1%", pins: {1: DCX, 2: GND}}
+          - {ref: R1131, sym: R, value: "10k 1%", pins: {1: EXP_P03, 2: GND}}
+          - {ref: R1132, sym: R, value: "10k 1%", pins: {1: EXP_P04, 2: GND}}
+          - {ref: R1133, sym: R, value: "10k 1%", pins: {1: EXP_P05, 2: GND}}
+          - {ref: R1134, sym: R, value: "10k 1%", pins: {1: EXP_P06, 2: GND}}
+          - {ref: R1135, sym: R, value: "10k 1%", pins: {1: RS_ST_INJECT, 2: GND}}
+          - {ref: R1136, sym: R, value: "10k 1%", pins: {1: V_SYS, 2: TOUCH_INT}}
+          - {ref: R1137, sym: R, value: "10k 1%", pins: {1: V_SYS, 2: RECOVERY_BTN}}
+      - name: board_id
+        title: BOARD_ID straps and probe (plan §4.5)
+        notes: ["ID_PROBE_RB (P1.7, pin 20) taps the FAR end of the ID_PROBE trace (layout rule)"]
+        parts:
+          - {ref: R1138, sym: R, value: "1.00k 1%", pins: {1: V_SYS, 2: ID_PROBE}}
+          - {ref: R1139, sym: R, value: "10.0k 1%", pins: {1: ID_PROBE, 2: GND}}
+          - {ref: R1140, sym: R, value: "1.00k 1%", pins: {1: V_SYS, 2: BOARD_ID0}}
+          - {ref: R1141, sym: R, value: "1.00k 1%", pins: {1: V_SYS, 2: BOARD_ID1}}
+          - {ref: R1142, sym: R, value: "10.0k 1%", pins: {1: BOARD_ID2, 2: GND}}
+          - {ref: R1143, sym: R, value: "10.0k 1%", pins: {1: BOARD_ID3, 2: GND}}
+          - {ref: R1144, sym: R, value: "100k 1%", pins: {1: BOARD_ID0, 2: ID_PROBE}}
+          - {ref: R1145, sym: R, value: "100k 1%", pins: {1: BOARD_ID1, 2: ID_PROBE}}
+          - {ref: R1146, sym: R, value: "100k 1%", pins: {1: BOARD_ID2, 2: ID_PROBE}}
+          - {ref: R1147, sym: R, value: "100k 1%", pins: {1: BOARD_ID3, 2: ID_PROBE}}
+
+  # ------------------------------------------------------------------ 12
+  - name: display
+    file: display.kicad_sch
+    title: "12 display - J3 panel FFC, J4 touch FFC, backlight U37"
+    ports:
+      R3: input
+      R4: input
+      R5: input
+      R6: input
+      R7: input
+      G2: input
+      G3: input
+      G4: input
+      G5: input
+      G6: input
+      G7: input
+      B3: input
+      B4: input
+      B5: input
+      B6: input
+      B7: input
+      PCLK: input
+      HS: input
+      VS: input
+      CSX: input
+      DCX: input
+      SPI_SCK: input
+      SPI_MOSI: input
+      PANEL_RST: input
+      TOUCH_RST: input
+      WDO_N: input
+      BL_CTRL: input
+      I2C_SCL: input
+      I2C_SDA: bidirectional
+      TOUCH_INT: output
+    notes:
+      - "Panel NHD-4.0-480480AF-ASXP-CTP (contract §5): unused colour LSB lines are GND on the FFC (pins 5-7, 13-14, 21-23)."
+      - "RGB/PCLK/HS/VS through 33R series arrays (BOM MISC6, MPN open). DE (34) 10k to GND (HV mode)."
+      - "Panel SPI (init only): SCL <- SPI_SCK, SDA <- SPI_MOSI via 1k (write-only)."
+      - "RESETX = PANEL_RST AND WDO_N (U1201). U37 TPS61169: VIN = V_BR (plan §2.2; contract says VBUCK) [R], CTRL = BL_CTRL (stub A)."
+      - "LED current = V_FB 0.2 V / R1203 10R = 20 mA [verify panel LED rating and TPS61169 V_FB]. LED_K returns to FB."
+    blocks:
+      - name: j3
+        title: J3 panel FFC 40p
+        parts:
+          - ref: J3
+            sym: J3_5051104091
+            pins: {1: BL_FB, 2: LED_A, 3: GND, 4: V_SYS, 5: GND, 6: GND, 7: GND,
+                   8: R3_P, 9: R4_P, 10: R5_P, 11: R6_P, 12: R7_P, 13: GND, 14: GND,
+                   15: G2_P, 16: G3_P, 17: G4_P, 18: G5_P, 19: G6_P, 20: G7_P, 21: GND, 22: GND, 23: GND,
+                   24: B3_P, 25: B4_P, 26: B5_P, 27: B6_P, 28: B7_P, 29: GND, 30: PCLK_P,
+                   31: RESETX, 32: HS_P, 33: VS_P, 34: PNL_DE, 35: NC, 36: GND, 37: CSX, 38: DCX,
+                   39: SPI_SCK, 40: PNL_SDA}
+          - {ref: C1201, sym: C, value: "10u X5R 10V", pins: {1: V_SYS, 2: GND}}
+          - {ref: C1202, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+          - {ref: R1201, sym: R, value: "10k 1%", pins: {1: PNL_DE, 2: GND}}
+          - {ref: R1202, sym: R, value: "1k 1%", pins: {1: SPI_MOSI, 2: PNL_SDA}}
+      - name: rgb
+        title: RGB series 33R (MISC6)
+        parts:
+          - {ref: RN1201, sym: RN4, pins: {1: R3, 2: R4, 3: R5, 4: R6, 8: R3_P, 7: R4_P, 6: R5_P, 5: R6_P}}
+          - {ref: RN1202, sym: RN4, pins: {1: R7, 2: G2, 3: G3, 4: G4, 8: R7_P, 7: G2_P, 6: G3_P, 5: G4_P}}
+          - {ref: RN1203, sym: RN4, pins: {1: G5, 2: G6, 3: G7, 4: B3, 8: G5_P, 7: G6_P, 6: G7_P, 5: B3_P}}
+          - {ref: RN1204, sym: RN4, pins: {1: B4, 2: B5, 3: B6, 4: B7, 8: B4_P, 7: B5_P, 6: B6_P, 5: B7_P}}
+          - {ref: RN1205, sym: RN4, pins: {1: PCLK, 2: HS, 3: VS, 4: NC, 8: PCLK_P, 7: HS_P, 6: VS_P, 5: NC}}
+      - name: resetx
+        title: RESETX = PANEL_RST AND WDO_N
+        parts:
+          - {ref: U1201, sym: SN74LVC1G08DBVR, pins: {1: PANEL_RST, 2: WDO_N, 3: GND, 4: RESETX, 5: V_SYS}}
+          - {ref: C1203, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+      - name: touch
+        title: J4 touch FFC 6p
+        parts:
+          - {ref: J4, sym: J4_522710679, pins: {1: V_SYS, 2: GND, 3: I2C_SCL, 4: I2C_SDA, 5: TOUCH_INT, 6: TOUCH_RST}}
+          - {ref: C1204, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+      - name: backlight
+        title: U37 TPS61169 backlight boost
+        parts:
+          - {ref: U37, sym: TPS61169DCKR, pins: {5: V_BR, 4: BL_CTRL, 2: GND, 1: BL_SW, 3: BL_FB}}
+          - {ref: C1205, sym: C, value: "4u7 X7R 16V", pins: {1: V_BR, 2: GND}}
+          - {ref: L1201, sym: L, value: "10uH SWPA4030S100MT", pins: {1: V_BR, 2: BL_SW}}
+          - {ref: D1201, sym: D_SCHOTTKY, value: "Schottky (MISC1, MPN open)", pins: {1: LED_A, 2: BL_SW}}
+          - {ref: C1206, sym: C, value: "1u X7R 50V", pins: {1: LED_A, 2: GND}}
+          - {ref: R1203, sym: R, value: "10R 1%", pins: {1: BL_FB, 2: GND}}
+
+  # ------------------------------------------------------------------ 13
+  - name: sensor_tabs
+    file: sensor_tabs.kicad_sch
+    title: "13 sensor_tabs - B2 SHT45, B18 OPT3001 / VEML7700, B3 button"
+    ports: {I2C_SCL: input, I2C_SDA: bidirectional, RECOVERY_BTN: output}
+    notes:
+      - "Tabs per contract §6. I2C: SHT45-AD1B 0x44; OPT3001 ADDR = VDD gives 0x45 (ADDR = GND would collide with the SHT45); VEML7700 0x10; U150 0x20."
+      - "U39 VEML7700 = DNP second-source footprint of U35 (BOM v0 'U35B'); pins LIB PENDING [verify]."
+      - "OPT3001 INT not used (no native spare): NC. SW2 EVQP7C01P = DNP alternate of SW1."
+    blocks:
+      - name: b2
+        title: B2 SHT45 (room T/RH)
+        parts:
+          - {ref: U34, sym: SHT45-AD1B-R2, pins: {3: V_SYS, 4: GND, 1: I2C_SDA, 2: I2C_SCL}}
+          - {ref: C1301, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+      - name: b18
+        title: B18 ambient light
+        parts:
+          - {ref: U35, sym: OPT3001DNPR, pins: {1: V_SYS, 2: V_SYS, 3: GND, 7: GND, 6: I2C_SDA, 4: I2C_SCL, 5: NC}}
+          - {ref: C1302, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+          - {ref: U39, sym: VEML7700-TT, dnp: true, pins: {2: V_SYS, 3: GND, 1: I2C_SCL, 4: I2C_SDA}}
+          - {ref: C1303, sym: C, value: "100n X7R 16V", dnp: true, pins: {1: V_SYS, 2: GND}}
+      - name: b3
+        title: B3 button
+        parts:
+          - {ref: SW1, sym: SKRTLAE010, pins: {1: RECOVERY_BTN, 2: GND}}
+          - {ref: SW2, sym: EVQP7C01P, dnp: true, pins: {1: RECOVERY_BTN, 3: RECOVERY_BTN, 2: GND, 4: GND}}
+
+  # ------------------------------------------------------------------ 15
+  - name: ui_branch
+    file: ui_branch.kicad_sch
+    title: "15 ui_branch - STUB A (#8 rev 10)"
+    ports: {VREF_2V5: passive, BRANCH_ON: input, SUP_OK: input, BL_PWM: input, BL_EN: input,
+            BL_EN_OUT: input, RS_ST_GATE_RB: input, RS_ST_BLOCK_RB: input, SPI_SCK: input,
+            STAT_LD: input, STORE_OK: input, BL_PERMIT: passive, BL_CTRL: output,
+            I_VBUCK: passive, WIN: output, SR_QH_A: output}
+    notes:
+      - "STUB A (plan §3.1). Owner #8, rev 10. VBUCK_PRE -> R96 trip -> VBUCK; R90 -> VBUCK_SNS; U90 -> V_BR; BL_PERMIT/BL_CTRL; WIN; U123 status bits."
+      - "Power pins are passive: the U90 V_BR source and VBUCK/VBUCK_SNS are declared in ports.yaml and flagged on root."
+      - "Stub pin SR_CLK = net SPI_SCK. SR_QH_A = U123 QH to SER of the tail 165 (status_chain)."
+    parts:
+      - {ref: XA1, sym: STUB_A, fields: {Stub_Rev: "8r10", Owner: "#8", Sources: "V_BR:U90"},
+         pins: {1: VBUCK_PRE, 2: VBUCK, 3: VBUCK_SNS, 4: V_BR, 5: V_SYS, 6: GND, 7: VREF_2V5,
+                8: BRANCH_ON, 9: SUP_OK, 10: BL_PWM, 11: BL_EN, 12: BL_EN_OUT, 13: RS_ST_GATE_RB,
+                14: RS_ST_BLOCK_RB, 15: SPI_SCK, 16: STAT_LD, 17: STORE_OK, 18: BL_PERMIT,
+                19: BL_CTRL, 20: I_VBUCK, 21: WIN, 22: SR_QH_A}}
+
+  # ------------------------------------------------------------------ 16
+  - name: energy_store
+    file: energy_store.kicad_sch
+    title: "16 energy_store - STUB B (#9 round 6)"
+    ports: {VREF_2V5: passive, BL_EN_OUT: input, RUN_ON_AC: input, CHG_CMD: input, DISCH_CMD: input,
+            WDO_N: input, FW_CHG_INH: input, STORE_OK: output, VBR_OK: output, CHG_INH: output,
+            CELL_P_S: passive, CELL_N_S: passive, STORE_NTC: passive, UP_FLT_N: output}
+    notes:
+      - "STUB B (plan §3.2). Owner #9, round 6. LIC store, protection, BST2, U_P, charger, U94 store boost to V_BR, interlock."
+      - "FW_CHG_INH withdrawn (lead rev 8); listed until #9 round 7 removes it. CHG_INH: charge-allowed by default in hardware."
+      - "CHG_CMD / DISCH_CMD are dynamic (activity = request); the permit circuit is owned by #9 (BR-P1..P9)."
+    parts:
+      - {ref: XB1, sym: STUB_B, fields: {Stub_Rev: "9r6", Owner: "#9", Sources: "V_BR:U94"},
+         pins: {1: V_BR, 2: V_SYS, 3: GND, 4: VREF_2V5, 5: BL_EN_OUT, 6: RUN_ON_AC, 7: CHG_CMD,
+                8: DISCH_CMD, 9: WDO_N, 10: FW_CHG_INH, 11: STORE_OK, 12: VBR_OK, 13: CHG_INH,
+                14: CELL_P_S, 15: CELL_N_S, 16: STORE_NTC, 17: UP_FLT_N}}

@@ -65,7 +65,7 @@ PRJ_KEYS = {"dir", "root", "status", "design", "ports", "waivers", "board"}
 HANDOFF = "FROZEN.md"
 # hand-kept files a generated project dir may hold besides generator output
 PRJ_INPUTS = {"design.yaml", "ports.yaml", "waivers.yaml", "README.md", HANDOFF}
-GEN_SUFFIX = (".kicad_sch", ".kicad_pro")
+GEN_SUFFIX = (".kicad_sch", ".kicad_pro", ".kicad_sym")
 GEN_NAMES = ("sym-lib-table", "fp-lib-table")
 # product policy: project id -> fixed board and whether a ports manifest
 # (the contract boundary gate) is mandatory in every state
@@ -267,7 +267,11 @@ def check_state(ki, lib, prjs):
     return bad
 
 
-def regen(ki, lib, prjs):
+def regen(ki, lib, prjs, keep=None):
+    """keep: if given, every project's fresh generator output is copied to
+    keep/<dir>/ with its hand-kept inputs, so the artifact carries the
+    generated files for review and commit.  The copy is evidence only; the
+    check below still compares the committed tree."""
     bad = []
     with tempfile.TemporaryDirectory(prefix="elec-sch-regen-") as td:
         td = pathlib.Path(td)
@@ -311,6 +315,12 @@ def regen(ki, lib, prjs):
                 bad.append(f"REGEN_DIFF: {name}: generator failed: {e}")
                 continue
             expect = set(schgen.generated_files(design))
+            if keep is not None:
+                kd = keep / pr["dir"]
+                shutil.copytree(gen, kd, dirs_exist_ok=True)
+                for f in (pr.get("design", "design.yaml"), pr.get("ports"), pr.get("waivers", "waivers.yaml")):
+                    if f and (d / f).is_file():
+                        shutil.copy2(d / f, kd / f)
             if written != expect:
                 bad.append(f"REGEN_DIFF: {name}: generator wrote {sorted(written)} != declared {sorted(expect)}")
             if pr["root"] not in expect:
@@ -361,7 +371,7 @@ def main():
         run.record("gates", "SKIP: blocked by state (registry/identity invalid)", [])
         prjs, lib = {}, None
     else:
-        run.inline("regen", regen(ki, lib, prjs) if lib is not None else
+        run.inline("regen", regen(ki, lib, prjs, out / "regen") if lib is not None else
                    ["PROJECT_STATE: regen not run (projects.yaml invalid)"])
 
     mandatory = ["steps.tsv", "kicad-version.txt", "ci-findings.json"]
@@ -418,6 +428,42 @@ def main():
         raws.append(f"{out / name / (stem + '-bom-raw.csv')}={pr.get('board', name)}")
         mandatory += [f"{name}/{stem}.pdf", f"{name}/{stem}.net", f"{name}/{stem}-bom-raw.csv",
                       f"{name}/erc.json", f"{name}/findings.json"]
+
+    # preview (informational, never a gate result): when the committed tree
+    # drifts from the generator, the same gates run on the fresh output in
+    # regen/ so one CI run shows the ERC, boundary, PDF and BOM of the
+    # design under review.  The regen step has already failed this run.
+    regen_bad = any(s == "regen" and st not in ("0", "ok") for s, st in run.rows)
+    if regen_bad and (out / "regen").is_dir():
+        link = out / "regen" / (lib or {}).get("dir", "lib")
+        if not link.exists():
+            link.symlink_to(lib_dir, target_is_directory=True)
+        praws = []
+        for name, pr in prjs.items():
+            pd = out / "regen" / str(pr.get("dir", "")) if isinstance(pr, dict) else None
+            if pd is None or pr.get("status") != "generated" or not (pd / pr["root"]).is_file():
+                continue
+            args = [sys.executable, HERE / "gates.py", pd / pr["root"], "--waivers",
+                    pd / pr.get("waivers", "waivers.yaml"), "--out", out / "preview" / name, "--exports"]
+            if "ports" in pr:
+                args += ["--ports", pd / str(pr["ports"])]
+            r = subprocess.run([str(a) for a in args], capture_output=True, text=True)
+            (out / f"preview-{name}.log").write_text(r.stdout + r.stderr)
+            print(f"::group::preview-{name}\n{r.stdout}{r.stderr}::endgroup::")
+            run.record(f"preview-{name}", f"SKIP: preview of uncommitted generator output, rc={r.returncode} "
+                       "(informational; regen already fails this run)", [])
+            praws.append(f"{out / 'preview' / name / (pathlib.Path(pr['root']).stem + '-bom-raw.csv')}"
+                         f"={pr.get('board', name)}")
+        if praws:
+            stub = ki.parent / "bom" / "bom-g2b-stub.csv"
+            args = [sys.executable, HERE / "bom_build.py", "--raw"] + praws + [
+                "--out", out / "preview" / "bom", "--prereq-failed", "regen"]
+            if stub.exists():
+                args += ["--stub", stub]
+            r = subprocess.run([str(a) for a in args], capture_output=True, text=True)
+            (out / "preview-bom.log").write_text(r.stdout + r.stderr)
+            run.record("preview-bom", f"SKIP: preview BOM, rc={r.returncode} (informational)", [])
+        link.unlink()
 
     if raws:
         stub = ki.parent / "bom" / "bom-g2b-stub.csv"

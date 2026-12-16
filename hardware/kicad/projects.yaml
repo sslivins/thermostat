@@ -11,7 +11,7 @@ projects:
   main:
     dir: main
     root: thermostat-main.kicad_sch
-    status: skeleton
+    status: generated
     design: design.yaml
     ports: ports.yaml
     waivers: waivers.yaml
@@ -19,7 +19,7 @@ projects:
   plate:
     dir: plate
     root: thermostat-plate.kicad_sch
-    status: skeleton
+    status: generated
     design: design.yaml
     waivers: waivers.yaml
     board: plate

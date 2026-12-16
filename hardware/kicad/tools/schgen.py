@@ -32,7 +32,9 @@ Design keys: project, title, rev, company, comments [..], lib (generator
 input: thermostat.kicad_sym relative to the design file), lib_uri (the
 literal sym-lib-table URI, default ${KIPRJMOD}/../lib/thermostat.kicad_sym),
 fp_lib_uri (default ${KIPRJMOD}/../lib/thermostat.pretty), paper_max
-(default A3), power_nets [..], sheets [..].
+(default A3), pending (optional: YAML pin tables of LIB_PENDING placeholder
+symbols, written to the project as pending.kicad_sym), power_nets [..],
+sheets [..].
 Sheet keys: name, file (root: omit), title, ports {NAME: shape}, notes
 [..], flags [net, ..] (PWR_FLAG), blocks [..] (or parts [..] for one
 implicit block).
@@ -134,10 +136,55 @@ def union(boxes):
     return b
 
 
+PENDING_NICK = "pending"
+PENDING_FILE = "pending.kicad_sym"
+
+
+def pending_symbols(path):
+    """Marked placeholder symbols (plan §2: a part the project library does
+    not have yet).  Drawn by symgen.build_symbol from a reviewed YAML pin
+    table, then tagged: hidden field LIB_PENDING = 1 (the BOM counts these
+    and exempts them from the sourcing fields) and a red "LIB PENDING"
+    mark in the body.  They are written to the project as pending.kicad_sym
+    (nickname ``pending``) and never enter the shared library."""
+    import strictyaml  # noqa: E402  (tools/ loader, as symgen)
+    import symgen  # noqa: E402
+    data = strictyaml.load(pathlib.Path(path).read_text())
+    out = []
+    for d in data if isinstance(data, list) else [data]:
+        s = symgen.build_symbol(d)
+        tpl = d.get("template", "ic")
+        k = next(i for i, x in enumerate(s) if isinstance(x, list) and x[:1] == ["symbol"])
+        s.insert(k, symgen.prop("LIB_PENDING", "1", hide=True))
+        if tpl not in ("power", "flag"):
+            body = s[k + 1]
+            small = tpl in symgen.TWO_PIN or tpl in ("tp", "fet_n", "fet_p", "darray")
+            at = ["at", "-3.81", "0", "900"] if small else ["at", "0", "0", "0"]
+            body.append(["text", Q("LIB PENDING" if not small else "LIB PEND."), at,
+                         ["effects", ["font", ["size", "0.889" if small else "1.27",
+                                               "0.889" if small else "1.27"],
+                                      ["color", "200", "0", "0", "1"]]]])
+        out.append(s)
+    return out
+
+
 class Lib:
-    def __init__(self, path):
+    def __init__(self, path, pending=None):
         tree = parse(pathlib.Path(path).read_text())
         self.syms = {str(s[1]): s for s in find_all(tree, "symbol")}
+        self.nick = {n: "thermostat" for n in self.syms}
+        self.pending = []
+        for s in pending or []:
+            n = str(s[1])
+            if n in self.syms:
+                raise GenError("DESIGN", f"pending symbol {n!r} is already in the project library "
+                               "(delete it from the pending list)")
+            self.syms[n] = s
+            self.nick[n] = PENDING_NICK
+            self.pending.append(s)
+
+    def lib_id(self, name):
+        return f"{self.nick[name]}:{name}"
 
     def get(self, name):
         if name not in self.syms:
@@ -184,7 +231,7 @@ class Lib:
 
     def embedded(self, name):
         s = list(self.get(name))
-        s[1] = Q(f"thermostat:{name}")
+        s[1] = Q(self.lib_id(name))
         return s
 
 
@@ -260,7 +307,7 @@ class Sheet:
         libsym = self.lib.get(lib_name)
         in_bom = find(libsym, "in_bom")[1]
         on_board = find(libsym, "on_board")[1]
-        sym = ["symbol", ["lib_id", Q(f"thermostat:{lib_name}")], ["at", f(x), f(y), str(a)],
+        sym = ["symbol", ["lib_id", Q(self.lib.lib_id(lib_name))], ["at", f(x), f(y), str(a)],
                ["unit", "1"], ["body_style", "1"], ["exclude_from_sim", "yes"],
                ["in_bom", in_bom], ["on_board", on_board], ["in_pos_files", on_board],
                ["dnp", "yes" if dnp else "no"], ["uuid", uid(self.key, "s", tag)]]
@@ -672,7 +719,8 @@ def build(design_path, out_dir):
     d = yaml.safe_load(design_path.read_text())
     out = pathlib.Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    lib = Lib((design_path.parent / d["lib"]).resolve())
+    pend = pending_symbols((design_path.parent / d["pending"]).resolve()) if d.get("pending") else None
+    lib = Lib((design_path.parent / d["lib"]).resolve(), pend)
     proj = d["project"]
     pmax = d.get("paper_max", "A3")
     paper(pmax)
@@ -704,9 +752,18 @@ def build(design_path, out_dir):
            "schematic": {"legacy_lib_dir": "", "legacy_lib_list": []},
            "text_variables": {}}
     (out / f"{proj}.kicad_pro").write_text(json.dumps(pro, indent=2) + "\n", newline="\n")
+    pend_row = ""
+    if pend is not None:
+        doc = ["kicad_symbol_lib", ["version", "20251024"], ["generator", Q("thermostat_schgen")],
+               ["generator_version", Q("10.0")]] + sorted(pend, key=lambda s: str(s[1]))
+        (out / PENDING_FILE).write_text(dumps(doc) + "\n", newline="\n")
+        written.append(PENDING_FILE)
+        pend_row = (f"\t(lib (name \"{PENDING_NICK}\") (type \"KiCad\") (uri \"${{KIPRJMOD}}/{PENDING_FILE}\") "
+                    "(options \"\") (descr \"LIB_PENDING placeholders, not the project library\"))\n")
     (out / "sym-lib-table").write_text(
         "(sym_lib_table\n\t(version 7)\n\t(lib (name \"thermostat\") (type \"KiCad\") "
-        f"(uri \"{d.get('lib_uri', DEFAULT_LIB_URI)}\") (options \"\") (descr \"project library\"))\n)\n",
+        f"(uri \"{d.get('lib_uri', DEFAULT_LIB_URI)}\") (options \"\") (descr \"project library\"))\n"
+        + pend_row + ")\n",
         newline="\n")
     (out / "fp-lib-table").write_text(
         "(fp_lib_table\n\t(version 7)\n\t(lib (name \"thermostat\") (type \"KiCad\") "
@@ -722,7 +779,7 @@ def generated_files(design_path):
     d = yaml.safe_load(pathlib.Path(design_path).read_text())
     subs = [s["file"] for s in d["sheets"] if s.get("name") != "root"]
     return sorted([f"{d['project']}.kicad_sch", f"{d['project']}.kicad_pro", "sym-lib-table",
-                   "fp-lib-table"] + subs)
+                   "fp-lib-table"] + subs + ([PENDING_FILE] if d.get("pending") else []))
 
 
 if __name__ == "__main__":

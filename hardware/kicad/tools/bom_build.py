@@ -45,7 +45,8 @@ import sys
 
 COLS = ["refdes", "board", "population", "evidence", "manufacturer", "mpn", "value",
         "footprint", "side", "mount", "height_mm", "ratings", "lcsc", "jlc_class",
-        "hand_class", "alternates", "datasheet", "ds_rev_access", "state", "na_reason", "source", "qty"]
+        "hand_class", "alternates", "datasheet", "ds_rev_access", "state", "na_reason", "source", "qty",
+        "lib_pending"]
 RAW_COLS = ["Reference", "Value", "Footprint", "Manufacturer", "MPN", "LCSC", "JLC_Class",
             "Height_mm", "Side", "Mount", "Ratings", "Alternates", "Hand_Class", "State",
             "DS_Rev", "Datasheet", "na_reason", "DNP", "EXCLUDE_FROM_BOM", "EXCLUDE_FROM_BOARD"]
@@ -108,13 +109,21 @@ def read_raw(p: pathlib.Path, board: str, findings):
                 "alternates": r["Alternates"], "datasheet": r["Datasheet"],
                 "ds_rev_access": r["DS_Rev"], "state": state,
                 "na_reason": (r.get("na_reason") or "").strip(), "source": p.name,
-                "qty": (r.get("BOM_Qty_Per_Refdes") or "").strip() or "1"}
+                "qty": (r.get("BOM_Qty_Per_Refdes") or "").strip() or "1",
+                "lib_pending": (r.get("LIB_PENDING") or "").strip() == "1"}
             # parts per refdes (lead ruling, J2 = 9 contacts on one footprint;
             # lib_catalog CATALOG_QTY ties it to the plated pad count)
             if not row["qty"].isdigit() or int(row["qty"]) < 1:
                 findings.append({"code": "BOM_FIELD", "msg": f"{board}/{ref}: BOM_Qty_Per_Refdes "
                                  f"{row['qty']!r} is not a positive integer"})
-            if pop != "mechanical":
+            if pop != "mechanical" and row["lib_pending"]:
+                # a LIB_PENDING placeholder symbol (plan §2): the part is not
+                # in the project library yet, so its sourcing fields do not
+                # exist; it is counted and can never be verified
+                if state == "verified":
+                    findings.append({"code": "BOM_EVIDENCE", "msg": f"{board}/{ref}: LIB_PENDING "
+                                     "placeholder cannot be State=verified"})
+            elif pop != "mechanical":
                 empty = [k for k in NEED if not str(row.get(k) or "").strip()]
                 if empty:
                     findings.append({"code": "BOM_FIELD", "msg": f"{board}/{ref}: empty {empty}"})
@@ -185,6 +194,9 @@ def build(raws, stub, out: pathlib.Path, eligible=False, prereq_failed=()):
     nv = [r["refdes"] for r in rows if r["evidence"] != "verified"]
     if nv:
         reasons.append(f"{len(nv)} row(s) not verified")
+    lp = [r["refdes"] for r in rows if r.get("lib_pending") is True]
+    if lp:
+        reasons.append(f"{len(lp)} LIB_PENDING placeholder part(s)")
     if prereq_failed:
         reasons.append(f"prerequisite gate(s) failed: {', '.join(prereq_failed)}")
     if PENDING_SCHEMA:
@@ -203,6 +215,8 @@ def build(raws, stub, out: pathlib.Path, eligible=False, prereq_failed=()):
                "rows": len(rows),
                "by_evidence": {e: sum(r["evidence"] == e for r in rows)
                                for e in ("verified", "provisional", "unknown")},
+               "lib_pending": len(lp),
+               "lib_pending_refs": sorted(lp),
                "findings": findings}
     (out / "bom-g2b-summary.json").write_text(json.dumps(summary, indent=1) + "\n")
     return findings, summary
