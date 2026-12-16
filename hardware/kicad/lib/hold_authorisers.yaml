@@ -1,0 +1,12 @@
+# Accounts whose #10 comments may clear a library hold (lib/holds.yaml) or
+# change the consignment policy (critical.yaml consigned:): the lead posts
+# under sslivins (lead ruling on the fbb4b40 review).  lib_check reads this
+# list from the merge base only (lead ruling on the 738580e review).  An edit
+# here counts only with an optional
+#   changes: [{issue: 10, comment: <id>}]
+# entry whose #10 comment, by a merge-base approver, carries
+#   AUTHORISER-CHANGE: add|remove <login>
+# (verified through the GitHub API); otherwise it is AUTHORISERS and ignored.
+schema: 1
+authorisers:
+  - sslivins
