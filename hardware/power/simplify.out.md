@@ -69,6 +69,12 @@ From the loaded valley to the EN stop 14.0 V, C x0.8, eta 0.75.
 | 24 VAC, 2 ohm, fuse max | full backlight + max | 26.8 | 39 |
 | 24 VAC, 2 ohm, fuse max | awake, backlight off | 28.8 | 86 |
 
+The rows above are examples. Bounds (round 3, review 7757144486 item 7):
+
+- Lower bound (guaranteed-operation line 17.5 VAC, full load, C x0.8, eta 0.75): 5 ms.
+- Upper bound: bulk charged to the 33 VAC + 10 % crest 51.3 V with no bridge drop, C x1.2, eta 1.0, rail load 0.25 W idle [E] + 0.005 W aux: 0.483 J / 0.255 W = **1.89 s**.
+- General form: t_hold <= 0.483 J / P_rail; a lower idle load gives a longer hold.
+
 ## F. LM5164 rail design vs the TX peak (finding 3)
 
 - Vout nominal 3.386 V; static band 3.290-3.482 V (VREF +/-1.5 %, 1 % divider); f_sw 295 kHz.

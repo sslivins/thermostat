@@ -337,6 +337,21 @@ def main():
             e = 0.5 * C_BULK * 0.8 * max(vmin ** 2 - V_EN_OFF ** 2, 0.0)
             print(f"| {v:g} VAC, 2 ohm, fuse max | {lname} | {vmin:.1f} | {e/(p/ETA_MIN)*1e3:.0f} |")
     print()
+    print("The rows above are examples. Bounds (round 3, review 7757144486 item 7):\n")
+    lo = None
+    for v in (17.5,):
+        vmin = run(v, 60.0, 2.0, R_FUSE[2], R_S * (1 + R_S_TOL), C_BULK * 0.8, p_full, ETA_MIN,
+                   "MB2S max")[4]
+        lo = 0.5 * C_BULK * 0.8 * max(vmin ** 2 - V_EN_OFF ** 2, 0.0) / (p_full / ETA_MIN)
+    v_hi = 33.0 * 1.10 * math.sqrt(2)  # crest at 33 VAC + 10 %, no bridge drop (upper bound)
+    e_hi = 0.5 * C_BULK * 1.2 * (v_hi ** 2 - V_EN_OFF ** 2)
+    hi = e_hi / (P_IDLE + P_AUX)        # eta = 1 (upper bound), lowest rail load P_IDLE [E]
+    print(f"- Lower bound (guaranteed-operation line 17.5 VAC, full load, C x0.8, eta {ETA_MIN}): "
+          f"{lo*1e3:.0f} ms.")
+    print(f"- Upper bound: bulk charged to the 33 VAC + 10 % crest {v_hi:.1f} V with no bridge drop, "
+          f"C x1.2, eta 1.0, rail load {P_IDLE} W idle [E] + {P_AUX} W aux: {e_hi:.3f} J / "
+          f"{P_IDLE + P_AUX:.3f} W = **{hi:.2f} s**.")
+    print(f"- General form: t_hold <= {e_hi:.3f} J / P_rail; a lower idle load gives a longer hold.\n")
 
     # ---- F. LM5164 rail design ---------------------------------------------------------
     print("## F. LM5164 rail design vs the TX peak (finding 3)\n")

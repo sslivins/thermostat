@@ -5,7 +5,7 @@
 | plate | 8 | 17.16 | 15.46 |
 | front end | 6 | 4.62 | 3.52 |
 | buck | 15 | 2.99 | 2.28 |
-| watchdog | 4 | 0.93 | 0.73 |
+| watchdog | 4 | 1.33 | 1.03 |
 | interlock | 7 | 0.25 | 0.21 |
 | outputs | 30 | 20.94 | 18.21 |
 | sense | 19 | 0.55 | 0.35 |
@@ -14,10 +14,10 @@
 | mcu | 25 | 60.70 | 59.49 |
 | radar | 25 | 18.95 | 15.60 |
 | misc | 8 | 0.16 | 0.12 |
-| **placed total** | **160** | **133.49** | **121.60** |
+| **placed total** | **160** | **133.89** | **121.90** |
 | fuse clips (separate) | 2 | 0.40 | 0.30 |
 | non-placed (absorber) | 1 | 2.00 | 1.00 |
-| **unit parts cost incl. clips and absorber** | | **135.89** | **122.90** |
+| **unit parts cost incl. clips and absorber** | | **136.29** | **123.20** |
 | DNP | 0 | | |
 
 Options not fitted by default: TCA6416ARTWR + 3 passives - only if S31 pins run short (+4 parts); ADS7038 8-ch 12-bit ADC (orderable code at schematic) + 2 passives - only if S31 ADC channels run short (+3 parts)
@@ -43,4 +43,4 @@ Options not fitted by default: TCA6416ARTWR + 3 passives - only if S31 pins run 
 
 Baseline rows sum to 553; rev 11f total is 553 [C]; reconciled. The #9 LIC store is not built and is not subtracted.
 
-Parts cost: baseline $301.77 / $243.63 -> proposed $135.89 / $122.90 (qty 10 / qty 100); delta $-165.88 / $-120.73.
+Parts cost: baseline $301.77 / $243.63 -> proposed $136.29 / $123.20 (qty 10 / qty 100); delta $-165.48 / $-120.43.

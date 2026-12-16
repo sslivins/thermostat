@@ -15,8 +15,8 @@ buck,C3-C4,2,placed,generic,22 uF 10 V X7R 1210,Active,0.15,0.10,est,COUT
 buck,C5,1,placed,generic,2.2 nF 0402 X7R,Active,0.01,0.01,est,CBST
 buck,C6-C7,2,placed,generic,3.3 nF X7R / 330 pF C0G 0402,Active,0.01,0.01,est,CA / CB ripple injection
 buck,R1-R6,6,placed,generic,0402 1 %: RRON 28.7k; RFB 90.9k / 49.9k; RA 150k; EN 2 x (MPN at schematic),Active,0.01,0.01,est,
-watchdog,U2,1,placed,TI,TPS3828-33DBVR,Active [S],0.90,0.70,est,supervisor 2.93 V + 1.6 s watchdog SLVS165O
-watchdog,R7-R8,2,placed,generic,0402: WDI 1 k to GND (TI 7.3.4); /RESET pull-up 10 k,Active,0.01,0.01,est,
+watchdog,U2,1,placed,TI,TPS3851H33EDRBR,Active [S],1.30,1.00,est,SBVS300B: V_ITN 3.044-3.094 V; CWD NC + SET1 high = 1.36-1.84 s watchdog; RESET and WDO wire-ORed to CHIP_PU
+watchdog,R7-R8,2,placed,generic,0402: WDI 10 k to GND (defined while S31 pad is high-Z); RESET/WDO pull-up 10 k,Active,0.01,0.01,est,
 watchdog,C8,1,placed,generic,100 nF 0402,Active,0.01,0.01,est,decap
 interlock,U3-U4,2,placed,TI,SN74LVC1G97DBVR,Active [S],0.10,0.08,est,configured as A AND NOT B
 interlock,C9-C10,2,placed,generic,100 nF 0402,Active,0.01,0.01,est,
