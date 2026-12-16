@@ -522,13 +522,18 @@ refuses the whole manifest before any request or write if:
 - a URL is not https;
 - a `strip` regex is not already on main for that id.
 
-Downloads follow only https redirects (no file:, ftp: or http:) and stop at
-64 MiB. All writes are confined to the scratch and cache directories. The
+Downloads follow only https redirects (no file:, ftp: or http:). Every
+body, redirect responses included, stops at 64 MiB. Before each connection,
+the first request and every redirect hop, the host is resolved. Any
+loopback, private, link-local, CGNAT, multicast, unspecified or reserved
+address (v4 or v6, including v4-mapped) is refused. The socket connects to
+the checked address, with TLS verified for the host name. All writes are confined to the scratch and cache directories. The
 cache is saved only after an offline `verify` of the PR's whole manifest
 passes against the filled cache. A doc that is unreachable and has no valid
 cached copy fails the dispatch and leaves no partial key. Covered by
-test_ds_text `pr_*`, `redirect_to_another_scheme_is_refused` and
-`oversize_body_is_refused`.
+test_ds_text `pr_*`, `redirect_to_another_scheme_is_refused`,
+`oversize_body_is_refused`, `oversize_redirect_body_is_refused` and
+`address_classes_are_refused_v4_and_v6`.
 Still deferred, with the reason: the parts listed in
 `datasheets/inbox/README.md` (maker document not retrievable or ambiguous:
 Molex FFCs, WAGO 2601, AC05, BT1, HSH1840, F1 clips, AON5820, VEML7700,

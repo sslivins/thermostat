@@ -44,7 +44,9 @@ Pull-request CI and the live check are split (lead ruling #10 7749625624):
       review).  The PR's manifest is untrusted data: schema-checked, every
       URL https, no strip regex that main does not already carry for that
       id, and refused BEFORE any request or write.  Downloads follow only
-      https redirects and stop at MAX_BYTES.  Success requires an offline
+      https redirects; every body (redirects included) stops at MAX_BYTES;
+      each connection (first request and every hop) resolves the host and
+      refuses loopback/private/link-local/CGNAT/multicast addresses.  Success requires an offline
       verify of the PR's whole manifest against the filled cache (an
       unreachable doc with no valid cached copy fails), so the workflow
       never saves a partial cache key.
@@ -59,11 +61,15 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
+import ipaddress
 import json
 import os
 import pathlib
 import re
 import shutil
+import socket
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -120,12 +126,64 @@ def hashes(pdf, strip=()):
 
 MAX_BYTES = 64 << 20     # no datasheet here is near this; a larger body is refused
 MAX_REDIRECTS = 5
+CGNAT = ipaddress.ip_network("100.64.0.0/10")
 
 
 def redirect_ok(url, https_only):
     """a redirect target is followed only to http(s) (https only in pr mode)"""
     s = urllib.parse.urlsplit(url).scheme.lower()
     return s == "https" or (s == "http" and not https_only)
+
+
+def address_refusal(ip):
+    """why a resolved address may not be contacted in pr mode, else None
+    (lead ruling on the 3cc662b review: loopback, private, link-local,
+    CGNAT and multicast, v4 and v6; also unspecified and reserved)"""
+    a = ipaddress.ip_address(ip.split("%", 1)[0])
+    if isinstance(a, ipaddress.IPv6Address) and a.ipv4_mapped:
+        a = a.ipv4_mapped
+    # most specific first (169.254/16 and 0.0.0.0 are also is_private)
+    for what, hit in (("loopback", a.is_loopback), ("link-local", a.is_link_local),
+                      ("CGNAT", isinstance(a, ipaddress.IPv4Address) and a in CGNAT),
+                      ("multicast", a.is_multicast), ("unspecified", a.is_unspecified),
+                      ("private", a.is_private), ("reserved", a.is_reserved)):
+        if hit:
+            return f"{a} is {what}"
+    return None
+
+
+def public_address(host, port):
+    """resolve host; refuse if ANY address is non-public; -> the address to
+    connect to (the connection is pinned to it: no second lookup)"""
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except socket.gaierror as e:
+        raise OSError(f"resolve {host}: {e}") from e
+    addrs = [i[4][0] for i in infos]
+    for ip in addrs:
+        why = address_refusal(ip)
+        if why:
+            raise OSError(f"destination {host} refused: {why} (pr mode contacts public addresses only)")
+    return addrs[0]
+
+
+class _PublicHTTPSConnection(http.client.HTTPSConnection):
+    """every connection, so the first request AND each redirect hop: the host
+    is resolved and checked before connecting, the socket goes to the checked
+    address, and TLS still verifies the certificate for the host name"""
+
+    def connect(self):
+        ip = public_address(self.host, self.port)
+        sock = socket.create_connection((ip, self.port), self.timeout)
+        self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
+
+
+class _PublicHTTPSHandler(urllib.request.HTTPSHandler):
+    def __init__(self):
+        super().__init__(context=ssl.create_default_context())
+
+    def https_open(self, req):
+        return self.do_open(_PublicHTTPSConnection, req, context=self._context)
 
 
 class _Redirects(urllib.request.HTTPRedirectHandler):
@@ -139,27 +197,32 @@ class _Redirects(urllib.request.HTTPRedirectHandler):
         if not redirect_ok(newurl, self.https_only):
             raise urllib.error.URLError(f"redirect to {newurl!r} refused "
                                         f"({'https only' if self.https_only else 'http(s) only'})")
+        # the base handler reads the redirect body unbounded after this call;
+        # drain it here under the cap first (3cc662b review 1), so its read
+        # finds nothing left
+        _read_capped(fp, MAX_BYTES, "redirect body")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 def _opener(https_only):
-    # only the http(s) handlers: no file:, ftp: or data: (build_opener adds those)
+    # only the http(s) handlers: no file:, ftp: or data: (build_opener adds
+    # those).  pr mode: https only, through the public-address connection
     o = urllib.request.OpenerDirector()
-    for h in (urllib.request.HTTPHandler(), urllib.request.HTTPSHandler(), _Redirects(https_only),
-              urllib.request.HTTPErrorProcessor(), urllib.request.HTTPDefaultErrorHandler()):
+    hs = [_PublicHTTPSHandler()] if https_only else [urllib.request.HTTPHandler(), urllib.request.HTTPSHandler()]
+    for h in hs + [_Redirects(https_only), urllib.request.HTTPErrorProcessor(),
+                   urllib.request.HTTPDefaultErrorHandler()]:
         o.add_handler(h)
     return o
 
 
-def _read_capped(r, cap):
-    n = r.headers.get("Content-Length")
+def _read_capped(r, cap, what="body"):
+    n = r.headers.get("Content-Length") if r.headers is not None else None
     if n and n.isdigit() and int(n) > cap:
-        raise ValueError(f"Content-Length {n} exceeds the {cap}-byte cap")
+        raise ValueError(f"{what}: Content-Length {n} exceeds the {cap}-byte cap")
     body = r.read(cap + 1)
     if len(body) > cap:
-        raise ValueError(f"body exceeds the {cap}-byte cap")
+        raise ValueError(f"{what} exceeds the {cap}-byte cap")
     return body
-
 
 def fetch(url, dest, tries=2, timeout=90, https_only=False):
     """None on success (dest written), else the reason (str)."""

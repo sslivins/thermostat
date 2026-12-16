@@ -91,14 +91,24 @@ class Env:
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
     requests = 0  # every request the stand-in vendor server receives
-    redirects = {}  # path -> Location (a 302)
+    connections = 0  # every TCP connection it accepts (a refused destination gets none)
+    redirects = {}  # path -> Location, or (Location, body, send Content-Length): a 302
+
+    def handle(self):
+        Quiet.connections += 1
+        super().handle()
 
     def do_GET(self):
         Quiet.requests += 1
         if self.path in Quiet.redirects:
+            r = Quiet.redirects[self.path]
+            loc, body, with_len = (r, b"", True) if isinstance(r, str) else r
             self.send_response(302)
-            self.send_header("Location", Quiet.redirects[self.path])
+            self.send_header("Location", loc)
+            if with_len:
+                self.send_header("Content-Length", str(len(body)))
             self.end_headers()
+            self.wfile.write(body)
             return
         super().do_GET()
 
@@ -370,6 +380,71 @@ def oversize_body_is_refused(e):
         assert "exceeds the 100-byte cap" in out and not list(e.cache.glob("*.pdf")), out
     finally:
         ds_text.MAX_BYTES = cap
+
+
+# ---------------------------------------------------------------- 3cc662b review (lead ruling)
+@case
+def oversize_redirect_body_is_refused(e):
+    # (a) the cap covers every body read, redirect responses included; with and without Content-Length
+    cap = ds_text.MAX_BYTES
+    ds_text.MAX_BYTES = len(A) + 64
+    e.serve("a.pdf", A)
+    big = b"x" * (4 * ds_text.MAX_BYTES)
+    Quiet.redirects = {"/r-len.pdf": (f"{e.base}/a.pdf", big, True),
+                       "/r-nolen.pdf": (f"{e.base}/a.pdf", big, False),
+                       "/r-ok.pdf": (f"{e.base}/a.pdf", b"moved", True)}
+    try:
+        th = e.text_hash(A)
+        y = e.yaml({"a": (f"{e.base}/r-len.pdf", th, 1), "b": (f"{e.base}/r-nolen.pdf", th, 1)})
+        rc, out = e.run("live", y, "--cache", str(e.cache), "--report", str(e.root / "r"))
+        assert "redirect body: Content-Length" in out and "redirect body exceeds" in out, out
+        assert "0 verified, 2 not verified" in out and not list(e.cache.glob("*.pdf")), out
+        y = e.yaml({"a": (f"{e.base}/r-ok.pdf", th, 1)})   # control: a small redirect body is followed
+        rc, out = e.run("live", y, "--cache", str(e.cache), "--report", str(e.root / "r"))
+        assert rc == 0 and "1 verified" in out, out
+    finally:
+        ds_text.MAX_BYTES = cap
+        Quiet.redirects = {}
+
+
+@case
+def pr_non_public_destination_gets_no_connection(e):
+    # (b) pr mode resolves the host before each connection (first request and
+    # every redirect hop) and refuses non-public addresses: the listener sees nothing
+    port = e.srv.server_address[1]
+    trusted = e.yaml({"a": (f"{DEAD}/a.pdf", e.text_hash(A), 1)}, name="main.yaml")
+    y = e.yaml({"a": (f"https://127.0.0.1:{port}/a.pdf", e.text_hash(A), 1),
+                "b": (f"https://localhost:{port}/b.pdf", e.text_hash(A), 1)})
+    n = Quiet.connections
+    rc, out = pr_live(e, y, trusted)
+    assert rc == 1 and out.count("is loopback") >= 2 and "pr fill incomplete" in out, out
+    assert Quiet.connections == n, f"{Quiet.connections - n} connection(s) reached a refused destination"
+    # a redirect hop opens its connection through the same class; a direct hop to it is refused too
+    try:
+        ds_text._PublicHTTPSConnection("127.0.0.1", port, timeout=5).connect()
+    except OSError as x:
+        assert "is loopback" in str(x), x
+    else:
+        raise AssertionError("connected to loopback")
+    assert Quiet.connections == n
+    hs = ds_text._opener(True).handlers
+    assert not any(type(h) is ds_text.urllib.request.HTTPHandler for h in hs), "pr opener has plain http"
+    assert sum(isinstance(h, ds_text.urllib.request.HTTPSHandler) for h in hs) == 1
+    assert any(type(h) is ds_text._PublicHTTPSHandler for h in hs)
+
+
+@case
+def address_classes_are_refused_v4_and_v6(e):
+    bad = {"127.0.0.1": "loopback", "10.1.2.3": "private", "172.16.0.1": "private", "192.168.1.1": "private",
+           "169.254.169.254": "link-local", "100.64.0.1": "CGNAT", "100.127.255.254": "CGNAT",
+           "224.0.0.1": "multicast", "0.0.0.0": "unspecified", "::1": "loopback", "fe80::1": "link-local",
+           "fc00::1": "private", "fd12:3456::1": "private", "ff02::1": "multicast", "::": "unspecified",
+           "::ffff:127.0.0.1": "loopback", "::ffff:10.0.0.1": "private"}
+    for ip, what in bad.items():
+        why = ds_text.address_refusal(ip)
+        assert why and what in why, (ip, why)
+    for ip in ("8.8.8.8", "1.1.1.1", "100.63.255.255", "100.128.0.1", "2001:4860:4860::8888"):
+        assert ds_text.address_refusal(ip) is None, (ip, ds_text.address_refusal(ip))
 
 
 def main():
