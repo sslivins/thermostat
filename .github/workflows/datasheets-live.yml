@@ -33,12 +33,16 @@ on:
       - hardware/kicad/tools/ds_schema.py
       - hardware/kicad/lib/datasheets.yaml
 
-permissions:
-  contents: read
-  issues: write
+# each job sets its own; the pr-fill job (PR data) gets read-only
+permissions: {}
 
 jobs:
   live:
+    # schedule, push and a dispatch without pr: main's own reviewed manifest
+    if: ${{ !inputs.pr }}
+    permissions:
+      contents: read
+      issues: write
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     container:
@@ -46,38 +50,6 @@ jobs:
       options: --user root
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: datasheet manifest source
-        id: src
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ inputs.pr }}
-        run: |
-          set -euo pipefail
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          if [ -z "${PR:-}" ]; then
-            echo "yaml=hardware/kicad/lib/datasheets.yaml" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          [[ "$PR" =~ ^[0-9]+$ ]] || { echo "pr must be a PR number, got: $PR"; exit 1; }
-          [ "$GITHUB_REF" = refs/heads/main ] || { echo "pr: dispatch on main (it fills main's cache); ref is $GITHUB_REF"; exit 1; }
-          head=$(python3 - "$PR" <<'PY'
-          import json, os, sys, urllib.request
-          req = urllib.request.Request(f"{os.environ['GITHUB_API_URL']}/repos/{os.environ['GITHUB_REPOSITORY']}/pulls/{sys.argv[1]}",
-                                       headers={"Authorization": f"Bearer {os.environ['GH_TOKEN']}",
-                                                "Accept": "application/vnd.github+json"})
-          with urllib.request.urlopen(req, timeout=60) as r:
-              p = json.load(r)
-          assert p["base"]["repo"]["full_name"] == os.environ["GITHUB_REPOSITORY"], "PR is for another repo"
-          print(p["head"]["sha"])
-          PY
-          )
-          git fetch -q origin "refs/pull/$PR/head"
-          [ "$(git rev-parse FETCH_HEAD)" = "$head" ] || { echo "pull/$PR/head moved; re-run"; exit 1; }
-          git show "$head:hardware/kicad/lib/datasheets.yaml" > "$RUNNER_TEMP/pr-datasheets.yaml"
-          echo "yaml=$RUNNER_TEMP/pr-datasheets.yaml" >> "$GITHUB_OUTPUT"
-          echo "### datasheets for PR #$PR @ ${head::7} (tools from main ${GITHUB_SHA::7})" >> "$GITHUB_STEP_SUMMARY"
       - name: poppler
         shell: bash
         run: |
@@ -86,7 +58,7 @@ jobs:
       - name: cache key
         id: key
         shell: bash
-        run: echo "key=$(python3 hardware/kicad/tools/ds_text.py cache-key "${{ steps.src.outputs.yaml }}")" >> "$GITHUB_OUTPUT"
+        run: echo "key=$(python3 hardware/kicad/tools/ds_text.py cache-key hardware/kicad/lib/datasheets.yaml)" >> "$GITHUB_OUTPUT"
       - name: restore earlier verified copies
         # a doc unreachable today keeps its earlier verified copy (PR verify
         # re-hashes every cached copy, so a stale file cannot pass)
@@ -103,7 +75,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          python3 hardware/kicad/tools/ds_text.py live "${{ steps.src.outputs.yaml }}" \
+          python3 hardware/kicad/tools/ds_text.py live hardware/kicad/lib/datasheets.yaml \
             --cache ds-cache --keep ds-mismatch --report ds-report.md | tee ds_live.txt
           { echo "### live datasheet check"; echo '```'; tail -n 1 ds_live.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: save verified copies
@@ -123,8 +95,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 90
       - name: open or update the issue
-        # a PR's own fill failing is reported by this run, not as a maker change
-        if: steps.live.outcome != 'success' && inputs.pr == ''
+        if: steps.live.outcome != 'success'
         env:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -155,3 +126,90 @@ jobs:
         if: steps.live.outcome != 'success'
         shell: bash
         run: exit 1
+
+  pr-fill:
+    # dispatch on main with pr: <N> (lead ruling on the 81af588 review).
+    # The PR's datasheets.yaml is untrusted DATA: main's tools validate it
+    # (ds_text live --pr-trusted: schema, safe ids, https only, no PR strip
+    # regex) before any request or write; nothing from the PR is executed.
+    # The cache is saved only if an offline verify of the PR's WHOLE
+    # manifest against the filled cache passes, so no partial key exists.
+    # Least privilege: read-only token, not persisted in the checkout.
+    if: ${{ inputs.pr }}
+    permissions:
+      contents: read
+      pull-requests: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: kicad/kicad@sha256:95b9db852c7025111dcbe2cd774e2a102522fad71d74c0257807368513180793
+      options: --user root
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: PR manifest (data only)
+        id: src
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          [[ "$PR" =~ ^[0-9]{1,7}$ ]] || { echo "pr must be a PR number, got: $PR"; exit 1; }
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "pr: dispatch on main (it fills main's cache); ref is $GITHUB_REF"; exit 1; }
+          head=$(python3 - "$PR" <<'PY'
+          import json, os, re, sys, urllib.request
+          req = urllib.request.Request(f"{os.environ['GITHUB_API_URL']}/repos/{os.environ['GITHUB_REPOSITORY']}/pulls/{sys.argv[1]}",
+                                       headers={"Authorization": f"Bearer {os.environ['GH_TOKEN']}",
+                                                "Accept": "application/vnd.github+json"})
+          with urllib.request.urlopen(req, timeout=60) as r:
+              p = json.load(r)
+          assert p["base"]["repo"]["full_name"] == os.environ["GITHUB_REPOSITORY"], "PR is for another repo"
+          assert re.fullmatch(r"[0-9a-f]{40}", p["head"]["sha"]), "bad head sha"
+          print(p["head"]["sha"])
+          PY
+          )
+          git fetch -q origin "refs/pull/$PR/head"
+          [ "$(git rev-parse FETCH_HEAD)" = "$head" ] || { echo "pull/$PR/head moved; re-run"; exit 1; }
+          # one blob, read as data; the PR's tools and workflows are never checked out
+          git cat-file blob "$head:hardware/kicad/lib/datasheets.yaml" > "$RUNNER_TEMP/pr-datasheets.yaml"
+          echo "yaml=$RUNNER_TEMP/pr-datasheets.yaml" >> "$GITHUB_OUTPUT"
+          echo "### datasheets for PR #$PR @ ${head::7} (tools from main ${GITHUB_SHA::7})" >> "$GITHUB_STEP_SUMMARY"
+      - name: poppler
+        shell: bash
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends poppler-utils=25.03.0-5+deb13u4 >/dev/null
+      - name: cache key
+        id: key
+        shell: bash
+        run: echo "key=$(python3 hardware/kicad/tools/ds_text.py cache-key "${{ steps.src.outputs.yaml }}")" >> "$GITHUB_OUTPUT"
+      - name: restore earlier verified copies
+        uses: actions/cache/restore@v4
+        with:
+          path: ds-cache
+          key: ${{ steps.key.outputs.key }}-live-${{ github.run_id }}
+          restore-keys: |
+            ${{ steps.key.outputs.key }}-live-
+            ds-verified-
+      - name: fill (validated, https only, capped)
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 hardware/kicad/tools/ds_text.py live "${{ steps.src.outputs.yaml }}" \
+            --pr-trusted hardware/kicad/lib/datasheets.yaml --cache ds-cache | tee ds_fill.txt
+          { echo '```'; tail -n 1 ds_fill.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: offline verify of the whole PR manifest
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 hardware/kicad/tools/ds_text.py verify "${{ steps.src.outputs.yaml }}" --cache ds-cache | tee ds_verify.txt
+          { echo '```'; tail -n 1 ds_verify.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: save (only after both steps above passed)
+        uses: actions/cache/save@v4
+        with:
+          path: ds-cache
+          key: ${{ steps.key.outputs.key }}-live-${{ github.run_id }}

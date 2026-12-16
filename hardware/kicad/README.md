@@ -512,6 +512,23 @@ than one copy of the same revision, `text_sha256_also` lists the other
 accepted text hashes, each with `why` the copies differ and the `ruling`,
 added in a reviewed commit; any other hash still fails (tps3840, #14).
 
+A PR that adds a datasheet or hash misses, because PR runs see only their
+own ref's and main's caches. To onboard it, dispatch `datasheets-live` on
+main with `pr: <N>`. The `pr-fill` job runs with a read-only token that is
+not persisted, and executes nothing from the PR. It reads that PR head's
+`datasheets.yaml` as one blob of data. `ds_text live --pr-trusted` then
+refuses the whole manifest before any request or write if:
+- the schema fails, or an id is not a safe file name;
+- a URL is not https;
+- a `strip` regex is not already on main for that id.
+
+Downloads follow only https redirects (no file:, ftp: or http:) and stop at
+64 MiB. All writes are confined to the scratch and cache directories. The
+cache is saved only after an offline `verify` of the PR's whole manifest
+passes against the filled cache. A doc that is unreachable and has no valid
+cached copy fails the dispatch and leaves no partial key. Covered by
+test_ds_text `pr_*`, `redirect_to_another_scheme_is_refused` and
+`oversize_body_is_refused`.
 Still deferred, with the reason: the parts listed in
 `datasheets/inbox/README.md` (maker document not retrievable or ambiguous:
 Molex FFCs, WAGO 2601, AC05, BT1, HSH1840, F1 clips, AON5820, VEML7700,

@@ -3,7 +3,8 @@ ds_text.py (1cf360b review 2): a value of the wrong YAML type is an error,
 never coerced (``bytes_vary: "true"`` is a string, not the boolean, and is
 rejected rather than read as either).
 
-Top level: exactly schema (1), text_tool ("pdftotext <version>"), fetched
+Doc ids match SAFE_ID (lowercase letters, digits, _ and -; they name
+files).  Top level: exactly schema (1), text_tool ("pdftotext <version>"), fetched
 (text) and docs (map id -> entry).  Entry keys:
 
   url       http(s) URL the copy was fetched from          required
@@ -33,6 +34,9 @@ REQ = ("url", "doc", "pages", "sha256")
 OPT = {"bytes_vary", "rev", "text_sha256", "text_sha256_also", "strip", "no_paste"}
 ALSO = {"text_sha256", "why", "ruling"}
 HEX = re.compile(r"[0-9a-f]{64}")
+# a doc id is also a file name (ds_text scratch and mismatch copies): no
+# path separators, dots, "..", or absolute paths (81af588 review 1)
+SAFE_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 
 
 def errors(d):
@@ -54,8 +58,8 @@ def errors(d):
         return out + ["datasheets.yaml: docs must be a non-empty map"]
     for k, v in docs.items():
         w = f"datasheets.yaml {k}"
-        if not isinstance(k, str):
-            out.append(f"{w}: id must be text")
+        if not isinstance(k, str) or not SAFE_ID.fullmatch(k):
+            out.append(f"{w}: id must match {SAFE_ID.pattern} (it is used as a file name)")
         if not isinstance(v, dict):
             out.append(f"{w}: entry must be a map")
             continue

@@ -39,6 +39,15 @@ Pull-request CI and the live check are split (lead ruling #10 7749625624):
       re-downloads every bytes_vary doc; matching copies fill the cache, a
       mismatch is kept, written to the report and exits 1 (the workflow
       opens or updates an issue); unreachable URLs are reported.
+  ds_text.py live PR/datasheets.yaml --pr-trusted MAIN/datasheets.yaml --cache DIR
+      the main-scoped `pr: <N>` dispatch (lead ruling on the 81af588
+      review).  The PR's manifest is untrusted data: schema-checked, every
+      URL https, no strip regex that main does not already carry for that
+      id, and refused BEFORE any request or write.  Downloads follow only
+      https redirects and stop at MAX_BYTES.  Success requires an offline
+      verify of the PR's whole manifest against the filled cache (an
+      unreachable doc with no valid cached copy fails), so the workflow
+      never saves a partial cache key.
   ds_text.py survey LIB/datasheets.yaml          fetch every entry and
       report byte match / text hash / pages (maintenance; no exit status)
 
@@ -60,6 +69,7 @@ import sys
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -108,14 +118,59 @@ def hashes(pdf, strip=()):
     return {"bytes_sha256": hashlib.sha256(b).hexdigest(), "text_sha256": th, "pages": pages(pdf)}
 
 
-def fetch(url, dest, tries=2, timeout=90):
+MAX_BYTES = 64 << 20     # no datasheet here is near this; a larger body is refused
+MAX_REDIRECTS = 5
+
+
+def redirect_ok(url, https_only):
+    """a redirect target is followed only to http(s) (https only in pr mode)"""
+    s = urllib.parse.urlsplit(url).scheme.lower()
+    return s == "https" or (s == "http" and not https_only)
+
+
+class _Redirects(urllib.request.HTTPRedirectHandler):
+    max_redirections = MAX_REDIRECTS
+
+    def __init__(self, https_only):
+        super().__init__()
+        self.https_only = https_only
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not redirect_ok(newurl, self.https_only):
+            raise urllib.error.URLError(f"redirect to {newurl!r} refused "
+                                        f"({'https only' if self.https_only else 'http(s) only'})")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _opener(https_only):
+    # only the http(s) handlers: no file:, ftp: or data: (build_opener adds those)
+    o = urllib.request.OpenerDirector()
+    for h in (urllib.request.HTTPHandler(), urllib.request.HTTPSHandler(), _Redirects(https_only),
+              urllib.request.HTTPErrorProcessor(), urllib.request.HTTPDefaultErrorHandler()):
+        o.add_handler(h)
+    return o
+
+
+def _read_capped(r, cap):
+    n = r.headers.get("Content-Length")
+    if n and n.isdigit() and int(n) > cap:
+        raise ValueError(f"Content-Length {n} exceeds the {cap}-byte cap")
+    body = r.read(cap + 1)
+    if len(body) > cap:
+        raise ValueError(f"body exceeds the {cap}-byte cap")
+    return body
+
+
+def fetch(url, dest, tries=2, timeout=90, https_only=False):
     """None on success (dest written), else the reason (str)."""
+    if not redirect_ok(url, https_only):
+        return f"{url!r} refused ({'https only' if https_only else 'http(s) only'})"
     why = "?"
     for i in range(tries):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/pdf,*/*"})
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                body = r.read()
+            with _opener(https_only).open(req, timeout=timeout) as r:
+                body = _read_capped(r, MAX_BYTES)
             if not body.startswith(b"%PDF"):
                 why = f"body is not a PDF ({len(body)} bytes, starts {body[:20]!r})"
             else:
@@ -178,10 +233,21 @@ def mismatch(pdf, v):
     return bad
 
 
+def confined(d, name):
+    """d/name, refusing any name that could leave d (81af588 review 1)"""
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}(\.cached)?\.pdf|[0-9a-f]{64}\.pdf", name):
+        raise ValueError(f"refused file name {name!r}")
+    d = pathlib.Path(d).resolve()
+    p = (d / name).resolve()
+    if p.parent != d:
+        raise ValueError(f"refused file name {name!r}: leaves {d}")
+    return p
+
+
 def keep(src, keep_dir, name):
     if keep_dir:
         pathlib.Path(keep_dir).mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(src, pathlib.Path(keep_dir) / name)
+        shutil.copyfile(src, confined(keep_dir, name))
 
 
 def preflight(a):
@@ -245,7 +311,16 @@ def cmd_verify(a):
     todo = text_docs(docs)
     cache = pathlib.Path(a.cache)
     cache.mkdir(parents=True, exist_ok=True)
-    ok, warns = [], []
+    ok, more = verify_docs(todo, cache, a.keep)
+    fails += more
+    report(ok, [], fails, len(todo), "verify")
+    gh_output(complete="true" if len(ok) == len(todo) else "false")
+    return 1 if fails else 0
+
+
+def verify_docs(todo, cache, keep_dir):
+    """offline: each doc against a cached copy -> (ok, fails); no network"""
+    ok, fails, warns = [], [], []
     for k, v in sorted(todo.items()):
         c = next((cache / f"{h}.pdf" for h in accepted(v) if (cache / f"{h}.pdf").exists()), None)
         if c is None:
@@ -255,26 +330,52 @@ def cmd_verify(a):
             continue
         bad = mismatch(c, v)
         if bad:
-            keep(c, a.keep, f"{k}.cached.pdf")
+            keep(c, keep_dir, f"{k}.cached.pdf")
             fails.append(f"{k} ({v['rev']}): cached copy {c.name} does not verify: " + "; ".join(bad))
         else:
             ok.append(f"{k}: verified from the cache (a previously verified download)")
     assert len(ok) + len(warns) + len(fails) == len(todo), "every doc is in exactly one bucket"
-    report(ok, warns, fails, len(todo), "verify")
-    gh_output(complete="true" if len(ok) == len(todo) else "false")
-    return 1 if fails else 0
+    return ok, fails
+
+
+def pr_refusals(docs, trusted_path):
+    """the PR manifest is untrusted data (81af588 review 1): every reason to
+    refuse it, found before any request or write"""
+    try:
+        _t, trusted = load(trusted_path)
+    except SchemaError as e:
+        return [f"trusted (main) manifest: schema: {e}"]
+    bad = []
+    for k, v in sorted(docs.items()):
+        if not str(v.get("url", "")).startswith("https://"):
+            bad.append(f"{k}: url {v.get('url')!r} is not https (pr mode allows https only)")
+        st = list(v.get("strip") or [])
+        known = list((trusted.get(k) or {}).get("strip") or [])
+        if any(s not in known for s in st):
+            bad.append(f"{k}: strip regex(es) {[s for s in st if s not in known]} are not on main for this id "
+                       "(pr mode runs no PR-supplied pattern)")
+    return bad
 
 
 def cmd_live(a):
     docs, fails = preflight(a)
+    if docs is None:
+        report([], [], fails, 0, "live")
+        return 1
     ok, warns = [], []
+    pr = bool(a.pr_trusted)
+    if pr and docs is not None:
+        refused = pr_refusals(docs, a.pr_trusted)
+        if refused:
+            report([], [], [f"pr manifest refused: {m}" for m in refused], len(text_docs(docs)), "live")
+            return 1
     todo = text_docs(docs) if docs is not None else {}
     cache = pathlib.Path(a.cache)
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as td:
         for k, v in sorted(todo.items()):
-            pdf = pathlib.Path(td) / f"{k}.pdf"
-            why = fetch(v["url"], pdf)
+            pdf = confined(td, f"{k}.pdf")
+            why = fetch(v["url"], pdf, https_only=pr)
             if why:
                 warns.append(f"{k}: not verified, {v['url']} unreachable ({why})")
                 continue
@@ -283,8 +384,13 @@ def cmd_live(a):
                 keep(pdf, a.keep, f"{k}.pdf")
                 fails.append(f"{k} ({v['rev']}) {v['url']}: " + "; ".join(bad))
             else:
-                shutil.copyfile(pdf, cache / f"{hashes(pdf, v.get('strip') or ())['text_sha256']}.pdf")
+                shutil.copyfile(pdf, confined(cache, f"{hashes(pdf, v.get('strip') or ())['text_sha256']}.pdf"))
                 ok.append(f"{k}: live download verified, cached")
+    if pr and docs is not None:
+        # 81af588 review 2: the fill counts only if the PR's whole manifest
+        # verifies offline against the prospective cache
+        _ok, vf = verify_docs(todo, cache, None)
+        fails += [f"pr fill incomplete (no cache is saved): {m}" for m in vf]
     line = report(ok, warns, fails, len(todo), "live")
     if a.report:
         body = [line, ""]
@@ -329,6 +435,7 @@ def main(argv=None):
     lv.add_argument("--cache", required=True)
     lv.add_argument("--keep")
     lv.add_argument("--report")
+    lv.add_argument("--pr-trusted", help="pr mode: main's datasheets.yaml (YAML is the PR's, untrusted)")
     s = sub.add_parser("survey")
     s.add_argument("yaml")
     a = ap.parse_args(argv)

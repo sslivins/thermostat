@@ -1627,6 +1627,17 @@ def n63_11(lib):
     return {"baseline": bl["keys"]}
 
 
+# 81af588 review 1: a doc id names files; it cannot leave the cache directory
+@fixture("N73", "LANDPATTERN", kind="prodlib", reason="it is used as a file name")
+def n73(lib):
+    """a datasheets.yaml id that is a path ("../../evil") is a schema error"""
+    p = lib / "datasheets.yaml"
+    t = p.read_text()
+    i = t.index("\n  tps3840: {")
+    p.write_text(t[:i] + "\n  \"../../evil\": {url: \"https://example.invalid/a.pdf\", doc: \"R1\", pages: 1, "
+                 "sha256: \"" + "0" * 64 + "\"}" + t[i:])
+
+
 # 1cf360b review 2: one strict datasheets.yaml schema (tools/ds_schema.py)
 @fixture("N69", "LANDPATTERN", kind="prodlib", reason="why must say")
 def n69(lib):

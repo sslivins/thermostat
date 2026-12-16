@@ -68,7 +68,7 @@ class Env:
         p.write_bytes(body)
         return ds_text.hashes(p)["text_sha256"]
 
-    def yaml(self, docs, bytes_vary="true"):
+    def yaml(self, docs, bytes_vary="true", name="datasheets.yaml", strip=None):
         lines = ["schema: 1", f'text_tool: "{self.tool}"', 'fetched: "test"', "docs:"]
         for k, (url, th, n, *also) in docs.items():
             extra = ""
@@ -76,8 +76,9 @@ class Env:
                 extra = ", text_sha256_also: [" + ", ".join(
                     f'{{text_sha256: "{a[0]}", why: "{a[1]}", ruling: "#10 7752472985"}}' for a in also[0]) + "]"
             lines.append(f'  {k}: {{url: "{url}", doc: "R1", pages: {n}, sha256: \"{"0" * 64}\", '
-                         f'bytes_vary: {bytes_vary}, rev: "R1", text_sha256: \"{th}\"{extra}}}')
-        p = self.root / "datasheets.yaml"
+                         f'bytes_vary: {bytes_vary}, rev: "R1", text_sha256: \"{th}\"{extra}'
+                         + (f", strip: ['{strip}']" if strip else "") + "}")
+        p = self.root / name
         p.write_text("\n".join(lines) + "\n")
         return str(p)
 
@@ -90,9 +91,15 @@ class Env:
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
     requests = 0  # every request the stand-in vendor server receives
+    redirects = {}  # path -> Location (a 302)
 
     def do_GET(self):
         Quiet.requests += 1
+        if self.path in Quiet.redirects:
+            self.send_response(302)
+            self.send_header("Location", Quiet.redirects[self.path])
+            self.end_headers()
+            return
         super().do_GET()
 
     def do_HEAD(self):
@@ -267,6 +274,102 @@ def cache_key_follows_accepted_hashes(e):
     k1 = e.run("cache-key", e.yaml({"a": ("http://x/a.pdf", ha, 1)}))[1].strip()
     k2 = e.run("cache-key", e.yaml({"a": ("http://x/a.pdf", ha, 1, [(e.text_hash(B), WHY)])}))[1].strip()
     assert k1 != k2, (k1, k2)
+
+
+# ---------------------------------------------------------------- 81af588 review: the pr: fill
+DEAD = "https://127.0.0.1:1"   # https, nothing listening: unreachable without a server
+
+
+def pr_live(e, y, trusted):
+    return e.run("live", y, "--pr-trusted", trusted, "--cache", str(e.cache), "--keep", str(e.keep),
+                 "--report", str(e.root / "r"))
+
+
+def nothing_written(e):
+    return not (e.cache.exists() and any(e.cache.iterdir())) and not e.keep.exists()
+
+
+@case
+def pr_path_traversal_id_refused_before_any_request(e):
+    trusted = e.yaml({"a": (f"{DEAD}/a.pdf", e.text_hash(A), 1)}, name="main.yaml")
+    for bad in ("../../evil", "a/b", "/abs", "x.pdf"):
+        n = Quiet.requests
+        y = e.yaml({f'"{bad}"': (e.serve("a.pdf", A), e.text_hash(A), 1)})
+        rc, out = pr_live(e, y, trusted)
+        assert rc == 1 and "it is used as a file name" in out, (bad, out)
+        assert Quiet.requests == n and nothing_written(e), bad
+    try:
+        ds_text.confined(e.root, "../x.pdf")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("confined accepted ../x.pdf")
+
+
+@case
+def pr_non_https_url_refused_before_any_request(e):
+    trusted = e.yaml({"a": (f"{DEAD}/a.pdf", e.text_hash(A), 1)}, name="main.yaml")
+    y = e.yaml({"a": (e.serve("a.pdf", A), e.text_hash(A), 1)})   # http:// stub
+    n = Quiet.requests
+    rc, out = pr_live(e, y, trusted)
+    assert rc == 1 and "is not https" in out and "pr manifest refused" in out, out
+    assert Quiet.requests == n and nothing_written(e)
+
+
+@case
+def pr_strip_not_on_main_refused(e):
+    trusted = e.yaml({"a": (f"{DEAD}/a.pdf", e.text_hash(A), 1)}, name="main.yaml")
+    y = e.yaml({"a": (f"{DEAD}/a.pdf", e.text_hash(A), 1)}, strip="(a+)+$")
+    rc, out = pr_live(e, y, trusted)
+    assert rc == 1 and "are not on main for this id" in out and nothing_written(e), out
+
+
+@case
+def pr_unreachable_new_doc_fails_and_saves_nothing(e):
+    trusted = e.yaml({"a": (f"{DEAD}/a.pdf", e.text_hash(A), 1)}, name="main.yaml")
+    y = e.yaml({"a": (f"{DEAD}/a.pdf", e.text_hash(A), 1), "b": (f"{DEAD}/b.pdf", e.text_hash(B), 1)})
+    rc, out = pr_live(e, y, trusted)
+    assert rc == 1 and "pr fill incomplete (no cache is saved)" in out and "cache miss" in out, out
+    assert not list(e.cache.glob("*.pdf"))
+
+
+@case
+def pr_unreachable_doc_with_valid_cached_copy_passes(e):
+    ha, hb = e.text_hash(A), e.text_hash(B)
+    trusted = e.yaml({"a": (f"{DEAD}/a.pdf", ha, 1)}, name="main.yaml")
+    e.cache.mkdir()
+    (e.cache / f"{ha}.pdf").write_bytes(A)
+    (e.cache / f"{hb}.pdf").write_bytes(B)
+    y = e.yaml({"a": (f"{DEAD}/a.pdf", ha, 1), "b": (f"{DEAD}/b.pdf", hb, 1)})
+    rc, out = pr_live(e, y, trusted)
+    assert rc == 0 and "pr fill incomplete" not in out and "2 not verified" in out, out
+    rc, out = e.run("verify", y, "--cache", str(e.cache))
+    assert rc == 0 and "2 verified" in out, out
+
+
+@case
+def redirect_to_another_scheme_is_refused(e):
+    Quiet.redirects = {"/r1.pdf": "ftp://127.0.0.1/a.pdf", "/r2.pdf": "file:///etc/passwd"}
+    try:
+        y = e.yaml({"a": (f"{e.base}/r1.pdf", e.text_hash(A), 1), "b": (f"{e.base}/r2.pdf", e.text_hash(A), 1)})
+        rc, out = e.run("live", y, "--cache", str(e.cache), "--report", str(e.root / "r"))
+        assert out.count("refused") >= 2 and "0 verified" in out, out
+        assert not list(e.cache.glob("*.pdf"))
+    finally:
+        Quiet.redirects = {}
+    assert ds_text.redirect_ok("https://x/a.pdf", True) and not ds_text.redirect_ok("http://x/a.pdf", True)
+
+
+@case
+def oversize_body_is_refused(e):
+    cap = ds_text.MAX_BYTES
+    ds_text.MAX_BYTES = 100
+    try:
+        y = e.yaml({"a": (e.serve("a.pdf", A), e.text_hash(A), 1)})
+        rc, out = e.run("live", y, "--cache", str(e.cache), "--report", str(e.root / "r"))
+        assert "exceeds the 100-byte cap" in out and not list(e.cache.glob("*.pdf")), out
+    finally:
+        ds_text.MAX_BYTES = cap
 
 
 def main():
