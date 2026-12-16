@@ -77,12 +77,18 @@ jobs:
     # the gate fixtures (lib) and CI fixtures (ci), round-robin sharded by
     # registration index (tests/shard.py); fixtures-merge proves that every
     # registered id ran exactly once, on this commit, and passed
+    # measured on 619a6a5: the lib suite is ~5 min serial, the CI suite
+    # ~40 min (each case is a child ci.py run), so lib 2 and ci 3 shards
     strategy:
       fail-fast: false
       matrix:
-        suite: [lib, ci]
-        shard: [1, 2, 3]
-    name: fixtures (${{ matrix.suite }} ${{ matrix.shard }}/3)
+        include:
+          - {suite: lib, shard: 1, of: 2}
+          - {suite: lib, shard: 2, of: 2}
+          - {suite: ci, shard: 1, of: 3}
+          - {suite: ci, shard: 2, of: 3}
+          - {suite: ci, shard: 3, of: 3}
+    name: fixtures (${{ matrix.suite }} ${{ matrix.shard }}/${{ matrix.of }})
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     container:
@@ -103,7 +109,7 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           T=hardware/kicad/tools/tests
           R=$([ "${{ matrix.suite }}" = lib ] && echo run_fixtures.py || echo run_ci_fixtures.py)
-          python3 "$T/$R" --out "$GITHUB_WORKSPACE/fx" --shard "${{ matrix.shard }}/3" --commit "$GITHUB_SHA"
+          python3 "$T/$R" --out "$GITHUB_WORKSPACE/fx" --shard "${{ matrix.shard }}/${{ matrix.of }}" --commit "$GITHUB_SHA"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

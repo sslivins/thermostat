@@ -34,8 +34,8 @@ from the gates, so that no job exceeds 45 minutes:
 
 - `gates` runs `ci.sh OUT --fixtures-external`. The fixtures step is
   recorded as `SKIP: external`, and the flag is refused on the demo tree.
-- `fixtures` is a matrix of {lib, ci} × shards 1..3. Each job runs
-  `run_fixtures.py` or `run_ci_fixtures.py --shard K/3 --commit $GITHUB_SHA`.
+- `fixtures` is a matrix: lib in 2 shards, ci in 3. Each job runs
+  `run_fixtures.py` or `run_ci_fixtures.py --shard K/N --commit $GITHUB_SHA`.
   Shards are round robin by registration index (`tests/shard.py`). Each
   shard writes `shard.json` (suite, commit, shard, every registered id)
   and a per-fixture `seconds`.
