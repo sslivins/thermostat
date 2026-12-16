@@ -1,0 +1,186 @@
+{
+ "fetched_utc": "2026-12-11T20:45:11Z",
+ "parts": {
+  "EKZN630ELL561MK25S": [
+   {
+    "lcsc": "C1669404",
+    "library": "expand",
+    "manufacturer": "NCC(Nippon Chemi-Con)",
+    "p10": 0.4054,
+    "p100": 0.3073,
+    "stock": 137,
+    "url": "https://www.lcsc.com/product-detail/aluminum-electrolytic-capacitors-leaded_ncc-nippon-chemi-con-ekzn630ell561mk25s_C1669404.html"
+   }
+  ],
+  "ERJ-P08J103V": [],
+  "OPA4388IPWR": [
+   {
+    "lcsc": "C2058586",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 3.753,
+    "p100": 3.1776,
+    "stock": 269,
+    "url": "https://www.lcsc.com/product-detail/precision-op-amps_texas-instruments-opa4388ipwr_C2058586.html"
+   }
+  ],
+  "PESD5V0S1BL,315": [
+   {
+    "lcsc": "C84374",
+    "library": "expand",
+    "manufacturer": "Nexperia",
+    "p10": 0.0332,
+    "p100": 0.0332,
+    "stock": 60916,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_nexperia-pesd5v0s1bl-315_C84374.html"
+   }
+  ],
+  "REF3125AIDBZR": [
+   {
+    "lcsc": "C33297",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.8713,
+    "p100": 0.6457,
+    "stock": 28112,
+    "url": "https://www.lcsc.com/product-detail/voltage-reference_texas-instruments-ref3125aidbzr_C33297.html"
+   }
+  ],
+  "SN74HC165PWR": [
+   {
+    "lcsc": "C43420",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.1959,
+    "p100": 0.154,
+    "stock": 15,
+    "url": "https://www.lcsc.com/product-detail/shift-registers_texas-instruments-sn74hc165pwr_C43420.html"
+   }
+  ],
+  "SN74LVC1G08DBVR": [
+   {
+    "lcsc": "C7666",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.047,
+    "p100": 0.0368,
+    "stock": 205780,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_texas-instruments-sn74lvc1g08dbvr_C7666.html"
+   },
+   {
+    "lcsc": "C5250997",
+    "library": "expand",
+    "manufacturer": "TWGMC",
+    "p10": 0.0661,
+    "p100": 0.0558,
+    "stock": 2853,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_twgmc-sn74lvc1g08dbvr_C5250997.html"
+   },
+   {
+    "lcsc": "C19829660",
+    "library": "expand",
+    "manufacturer": "TECH PUBLIC",
+    "p10": 0.0412,
+    "p100": 0.0324,
+    "stock": 5677,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_tech-public-sn74lvc1g08dbvr_C19829660.html"
+   }
+  ],
+  "SN74LVC1G11DBVR": [
+   {
+    "lcsc": "C22046",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.1367,
+    "p100": 0.1083,
+    "stock": 26381,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_texas-instruments-sn74lvc1g11dbvr_C22046.html"
+   }
+  ],
+  "SN74LVC1G123DCUR": [
+   {
+    "lcsc": "C352969",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 1.4466,
+    "p100": 1.1312,
+    "stock": 1370,
+    "url": "https://www.lcsc.com/product-detail/monostable-multivibrators_texas-instruments-sn74lvc1g123dcur_C352969.html"
+   }
+  ],
+  "SN74LVC1G126DBVR": [
+   {
+    "lcsc": "C7834",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.0676,
+    "p100": 0.0533,
+    "stock": 21914,
+    "url": "https://www.lcsc.com/product-detail/buffers-drivers-receivers-transceivers_texas-instruments-sn74lvc1g126dbvr_C7834.html"
+   }
+  ],
+  "SN74LVC1G17DBVR": [
+   {
+    "lcsc": "C7836",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.1709,
+    "p100": 0.1356,
+    "stock": 2,
+    "url": "https://www.lcsc.com/product-detail/buffers-drivers-receivers-transceivers_texas-instruments-sn74lvc1g17dbvr_C7836.html"
+   },
+   {
+    "lcsc": "C19829662",
+    "library": "expand",
+    "manufacturer": "TECH PUBLIC",
+    "p10": 0.0463,
+    "p100": 0.0362,
+    "stock": 44533,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_tech-public-sn74lvc1g17dbvr_C19829662.html"
+   }
+  ],
+  "SN74LVC1G32DBVR": [
+   {
+    "lcsc": "C10096",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.0628,
+    "p100": 0.0499,
+    "stock": 125015,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_texas-instruments-sn74lvc1g32dbvr_C10096.html"
+   },
+   {
+    "lcsc": "C19829663",
+    "library": "expand",
+    "manufacturer": "TECH PUBLIC",
+    "p10": 0.0502,
+    "p100": 0.0399,
+    "stock": 7888,
+    "url": null
+   }
+  ],
+  "SN74LVC1G74DCUR": [
+   {
+    "lcsc": "C70285",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.4348,
+    "p100": 0.3384,
+    "stock": 8490,
+    "url": "https://www.lcsc.com/product-detail/flip-flops_texas-instruments-sn74lvc1g74dcur_C70285.html"
+   }
+  ],
+  "TPS61169DCKR": [
+   {
+    "lcsc": "C71045",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.4886,
+    "p100": 0.3824,
+    "stock": 10228,
+    "url": "https://www.lcsc.com/product-detail/led-drivers_texas-instruments-tps61169dckr_C71045.html"
+   }
+  ]
+ },
+ "source": "jlcpcb parts library (LCSC prices, USD)"
+}

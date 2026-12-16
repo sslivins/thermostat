@@ -1,0 +1,63 @@
+# Demo fixture library (not product parts).  Every symbol is drawn by
+# symgen; two-pin parts use the stock-convention templates that lib_check
+# CONVENTION compares with KiCad's Device library.  Fields are filled with
+# explicit demo values so --require-fields passes without inventing MPNs.
+- &f
+  name: R_0402
+  template: r
+  ref: R
+  value: R
+  footprint: thermostat:R_0402_1005Metric
+  fields: &fd
+    Manufacturer: demo
+    MPN: DEMO-R0402
+    Datasheet: n/a
+    DS_Rev: n/a
+    LCSC: n/a
+    na_reason: demo fixture, not a real part
+    JLC_Class: basic
+    Height_mm: "0.40"
+    Side: top
+    Mount: SMT
+    Ratings: "50 V 1/16 W"
+    Alternates: none
+    Hand_Class: H1
+    State: fixture
+- {name: C_0402, template: c, ref: C, value: C, footprint: thermostat:C_0402_1005Metric,
+   fields: {<<: *fd, MPN: DEMO-C0402, Ratings: "16 V X7R"}}
+- {name: CP_6.3, template: c_pol, ref: C, value: CP, footprint: thermostat:CP_Elec_6.3x5.4,
+   fields: {<<: *fd, MPN: DEMO-CP-6.3, Ratings: "25 V", Height_mm: "5.4", Hand_Class: H2}}
+- {name: D_SOD123, template: d, ref: D, value: D, footprint: thermostat:D_SOD-123,
+   fields: {<<: *fd, MPN: DEMO-D-SOD123, Ratings: "40 V 1 A", Height_mm: "1.35"}}
+- {name: TVS_BI_SMA, template: d_tvs_bi, ref: D, value: TVS, footprint: thermostat:D_SMA,
+   fields: {<<: *fd, MPN: DEMO-TVS-SMA, Ratings: "24 V bidirectional", Height_mm: "2.3", Hand_Class: H2}}
+- {name: LED_0603, template: led, ref: D, value: LED, footprint: thermostat:LED_0603_1608Metric,
+   fields: {<<: *fd, MPN: DEMO-LED-0603, Ratings: "20 mA", Height_mm: "0.8"}}
+- name: LDO_SOT23-5
+  template: ic
+  ref: U
+  value: LDO
+  footprint: thermostat:SOT-23-5
+  description: demo 3.3 V LDO, SOT-23-5 (pin table in provenance.yaml)
+  fields: {<<: *fd, MPN: DEMO-LDO-SOT23-5, Ratings: "6 V in, 3.3 V 600 mA out", Height_mm: "1.45"}
+  pins:
+    - [1, VIN, power_in, L]
+    - [2, GND, power_in, L]
+    - [3, EN, input, L]
+    - [5, VOUT, power_out, R]
+    - [4, NC, no_connect, R]
+- name: CONN_1x02
+  template: conn
+  ref: J
+  value: CONN
+  footprint: thermostat:PinHeader_1x02_P2.54mm_Vertical
+  fields: {<<: *fd, MPN: DEMO-HDR-1x02, Ratings: "3 A", Height_mm: "8.5", Mount: THT, Hand_Class: H1}
+  pins:
+    - [1, P1, passive, R]
+    - [2, P2, passive, R]
+- {name: TP, template: tp, ref: TP, value: TP, footprint: thermostat:TestPoint_Pad_D1.0mm,
+   fields: {<<: *fd, MPN: DEMO-TP-1.0, Ratings: n/a, Height_mm: "0"}}
+- {name: PWR_FLAG, template: flag}
+- {name: GND, template: power, power_net: GND}
+- {name: VIN, template: power, power_net: VIN}
+- {name: V3V3, template: power, power_net: V3V3}

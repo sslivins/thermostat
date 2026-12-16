@@ -1,0 +1,327 @@
+# Batch 2b: modules, sensors and drawn mechanical/test parts in frozen
+# blocks (Gate 2a v0.8m-r3 + CR-3).  Pin tables: the maker document in
+# DS_Rev (lib/datasheets.yaml has URL + SHA-256); every part here is
+# critical (lib/critical.yaml) and carries a provenance pin_table.
+# LCSC / JLC_Class: hardware/bom/evidence/jlc-2026-12-15b.json
+# (2026-12-14 22:43 PT, 06:43:21Z).  "n/a" + JLC_Class not-listed = the
+# exact-MPN query ran and returned no row (lib_catalog CATALOG_QUERY).
+# Hand_Class: H3 leadless / bottom-terminated (hot plate or hot air with
+# stencil), H0 no component (bare pads).
+# STM32L431CBU6 (end of file): batch 2b/C, LCSC from jlc-2026-12-15e.json.
+# EVQP7C01P and the ECS crystal are in discretes.yaml.  Still deferred
+# (implementing comment on #10; hardware/kicad/datasheets/inbox/README.md):
+# SKRTLAE010 (2017 web drawing ambiguous), the Molex FFCs, WAGO 2601,
+# HSH1840, SHT45, VEML7700 (pin 1 ambiguous), F1 clips, AC05, BT1 and AON5820.
+- name: ESP32-S31-WROOM-1U-N16R16V
+  template: ic
+  ref: U
+  value: ESP32-S31-WROOM-1U
+  footprint: thermostat:Espressif_ESP32-S31-WROOM-1U
+  description: ESP32-S31 module, 16 MB flash, 16 MB PSRAM, U.FL antenna (ANT1)
+  fields:
+    Manufacturer: Espressif Systems
+    MPN: ESP32-S31-WROOM-1U-N16R16V
+    Datasheet: https://documentation.espressif.com/esp32-s31-wroom-1_wroom-1u_datasheet_en.pdf
+    DS_Rev: "ESP32-S31-WROOM-1 & WROOM-1U Datasheet v0.5 PRELIMINARY, accessed 2026-12-14 PT"
+    LCSC: n/a
+    JLC_Class: not-listed
+    na_reason: "exact-MPN JLC query returned no row (jlc-2026-12-15b); Digi-Key listing per Stefan, not machine-verified (Q-M2-1)"
+    Height_mm: "3.35"
+    Side: top
+    Mount: SMT
+    Ratings: "VDD33 3.0-3.6 V, -40..85 C (Table 6-2); abs max VDD33 3.6 V (Table 6-1)"
+    Alternates: none
+    Hand_Class: H3
+    State: library-2b
+  pins:
+    - [2, "3V3", power_in, L]
+    - [3, EN, input, L]
+    - [8, IO0, bidirectional, L]
+    - [9, IO1, bidirectional, L]
+    - [4, IO2, bidirectional, L]
+    - [5, IO3, bidirectional, L]
+    - [6, IO4, bidirectional, L]
+    - [7, IO5, bidirectional, L]
+    - [10, IO6, bidirectional, L]
+    - [11, IO7, bidirectional, L]
+    - [42, IO8, bidirectional, L]
+    - [43, IO9, bidirectional, L]
+    - [44, IO10, bidirectional, L]
+    - [45, IO11, bidirectional, L]
+    - [46, IO12, bidirectional, L]
+    - [47, IO13, bidirectional, L]
+    - [48, IO14, bidirectional, L]
+    - [49, IO15, bidirectional, L]
+    - [50, IO16, bidirectional, L]
+    - [51, IO17, bidirectional, L]
+    - [52, IO18, bidirectional, L]
+    - [53, IO19, bidirectional, L]
+    - [15, IO20, bidirectional, L]
+    - [16, IO21, bidirectional, L]
+    - [17, IO22, bidirectional, L]
+    - [18, IO23, bidirectional, L]
+    - [19, IO24, bidirectional, L]
+    - [20, IO25, bidirectional, L]
+    - [54, DM, bidirectional, L]
+    - [55, DP, bidirectional, L]
+    - [36, RX0, bidirectional, L]
+    - [37, TX0, bidirectional, L]
+    - [63, ANT2, passive, L]
+    - [13, IO33, bidirectional, R]
+    - [14, IO34, bidirectional, R]
+    - [12, IO35, bidirectional, R]
+    - [21, IO36, bidirectional, R]
+    - [22, IO37, bidirectional, R]
+    - [23, IO38, bidirectional, R]
+    - [24, IO39, bidirectional, R]
+    - [25, IO40, bidirectional, R]
+    - [28, IO42, bidirectional, R]
+    - [29, IO43, bidirectional, R]
+    - [30, IO44, bidirectional, R]
+    - [31, IO45, bidirectional, R]
+    - [32, IO46, bidirectional, R]
+    - [33, IO47, bidirectional, R]
+    - [56, IO48, bidirectional, R]
+    - [57, IO49, bidirectional, R]
+    - [58, IO50, bidirectional, R]
+    - [59, IO51, bidirectional, R]
+    - [60, IO52, bidirectional, R]
+    - [61, IO53, bidirectional, R]
+    - [34, IO54, bidirectional, R]
+    - [35, IO55, bidirectional, R]
+    - [38, IO56, bidirectional, R]
+    - [39, IO57, bidirectional, R]
+    - [26, IO60, bidirectional, R]
+    - [27, IO61, bidirectional, R]
+    - [1, GND, power_in, R]
+    - [40, GND, power_in, R]
+    - [41, GND, power_in, R]
+    - [62, GND, power_in, R]
+    - [64, GND, power_in, R]
+- name: A121-001-T&R
+  template: ic
+  ref: U
+  value: A121
+  footprint: thermostat:Acconeer_A121_fcCSP50
+  description: Acconeer A121 60 GHz pulsed coherent radar, fcCSP-50 5.2 x 5.5 mm
+  fields:
+    Manufacturer: Acconeer
+    MPN: A121-001-T&R
+    Datasheet: https://developer.acconeer.com/download/a121-datasheet/
+    DS_Rev: "A121 Datasheet v1.8 (2025-02-03), accessed 2026-12-14 PT"
+    LCSC: C5828704
+    JLC_Class: extended
+    Height_mm: "0.899"
+    Side: top
+    Mount: SMT
+    Ratings: "VRX/VTX/VDIG 1.71-1.89 V, VIO 1.8 V or 3.3 V, -40..105 C (Table 4); MSL3"
+    Alternates: none
+    Hand_Class: H3
+    State: library-2b
+  pins:
+    - [C2, VRX, power_in, L]
+    - [D1, VRX, power_in, L]
+    - [C9, VTX, power_in, L]
+    - [D10, VTX, power_in, L]
+    - [J9, VDIG, power_in, L]
+    - [K9, VIO, power_in, L]
+    - [F10, ENABLE, input, L]
+    - [J1, RESET_N, input, L]
+    - [J2, SPI_SS, input, L]
+    - [K2, SPI_CLK, input, L]
+    - [K6, SPI_MOSI, input, L]
+    - [K3, SPI_MISO, tri_state, L]
+    - [K8, INTERRUPT, output, L]
+    - [J10, XIN, passive, L]
+    - [H10, XOUT, passive, L]
+    - [F1, GPIO1, bidirectional, L]
+    - [H1, GPIO2, bidirectional, L]
+    - [B10, GPIO3, bidirectional, L]
+    - [K5, GPIO4, bidirectional, L]
+    - [A9, CTRL, bidirectional, L]
+    - [A2, Analog0, passive, L]
+    - [B1, Analog1, passive, L]
+    - [E10, PLL_RF_TEST, passive, L]
+    - [A3, GND, power_in, R]
+    - [A4, GND, power_in, R]
+    - [A5, GND, power_in, R]
+    - [A6, GND, power_in, R]
+    - [A7, GND, power_in, R]
+    - [A8, GND, power_in, R]
+    - [B2, GND, power_in, R]
+    - [B9, GND, power_in, R]
+    - [C1, GND, power_in, R]
+    - [C10, GND, power_in, R]
+    - [D2, GND, power_in, R]
+    - [D9, GND, power_in, R]
+    - [E1, GND, power_in, R]
+    - [E2, GND, power_in, R]
+    - [E9, GND, power_in, R]
+    - [F2, GND, power_in, R]
+    - [F9, GND, power_in, R]
+    - [G1, GND, power_in, R]
+    - [G10, GND, power_in, R]
+    - [H2, GND, power_in, R]
+    - [H9, GND, power_in, R]
+    - [J3, GND, power_in, R]
+    - [J5, GND, power_in, R]
+    - [J6, GND, power_in, R]
+    - [J8, GND, power_in, R]
+    - [K4, GND, power_in, R]
+    - [K7, GND, power_in, R]
+- name: TC2030-IDC-NL
+  template: conn
+  ref: J
+  value: TC2030-NL
+  footprint: thermostat:TagConnect_TC2030-IDC-NL
+  description: Tag-Connect TC2030-IDC-NL 6-pad plug-of-nails footprint (no legs); bare pads, DNP (cable is not placed)
+  fields:
+    Manufacturer: Tag-Connect
+    MPN: TC2030-IDC-NL
+    Datasheet: https://www.tag-connect.com/wp-content/uploads/bsk-pdf-manager/2019/12/TC2030-IDC-NL-Datasheet-Rev-B.pdf
+    DS_Rev: "TC2030-IDC-NL-FP Rev B (12/05/19), accessed 2026-12-14 PT"
+    LCSC: n/a
+    JLC_Class: not-listed
+    na_reason: "programming cable, not a placed part: the board carries bare pads only (drawing note 4 / DNP); exact-MPN JLC query returned no row (jlc-2026-12-15b)"
+    Height_mm: "0"
+    Side: top
+    Mount: SMT
+    Ratings: "pads only; signal assignment at sheet time (contract has no TC2030 pin map)"
+    Alternates: none
+    Hand_Class: H0
+    State: library-2b
+  pins:
+    - [1, "1", passive, L]
+    - [2, "2", passive, L]
+    - [3, "3", passive, L]
+    - [4, "4", passive, R]
+    - [5, "5", passive, R]
+    - [6, "6", passive, R]
+- name: J2_0914-2-15-20-77-14-11-0_x9
+  template: conn
+  ref: J
+  value: J2 0914-2 x9
+  footprint: thermostat:MillMax_0914-2_J2_1x09
+  description: "J2 plate-to-body contacts: 9 x Mill-Max 0914-2-15-20-77-14-11-0 long-stroke spring pins in one row (BOM_Qty_Per_Refdes 9)"
+  fields:
+    Manufacturer: Mill-Max
+    MPN: 0914-2-15-20-77-14-11-0
+    Datasheet: https://www.mill-max.com/products/discrete-spring-loaded-pins/spring-loaded-pin-with-standard-tail/0914/0914-2-15-20-77-14-11-0
+    DS_Rev: "0914-X-15-20-77-14-11-0 drawing (0914-x.svg 2020-02) and part page, accessed 2026-12-15 PT; pin order contract section 4"
+    LCSC: C21432417
+    JLC_Class: extended
+    Height_mm: "8.48"
+    Side: bottom
+    Mount: THT
+    Ratings: "per contact 7 A at 30 C rise, 5.6 A derated; 1,000,000 cycles at mid stroke; -55..125 C [maker web, series data; per-part certificate requested]; quantity 9 per J2"
+    Alternates: none
+    Hand_Class: H1
+    State: library-2b
+    BOM_Qty_Per_Refdes: "9"
+  pins:
+    - [1, DET_A, passive, L]
+    - [2, R, passive, L]
+    - [3, C, passive, L]
+    - [4, W1, passive, L]
+    - [5, Y1, passive, L]
+    - [6, G, passive, R]
+    - [7, S1, passive, R]
+    - [8, S2, passive, R]
+    - [9, DET_B, passive, R]
+# batch 2b/C (hw-electronics 2026-12-15 PT): LCSC / JLC_Class from
+# hardware/bom/evidence/jlc-2026-12-15e.json (2026-12-15T18:18:49Z).
+- name: STM32L431CBU6
+  template: ic
+  ref: U
+  value: STM32L431CBU6
+  footprint: thermostat:ST_UFQFPN48_A0B9
+  description: Arm Cortex-M4 MCU, 128 KB flash, 64 KB SRAM, UFQFPN48 7 x 7 mm (EP = pin 49, solder to ground)
+  fields:
+    Manufacturer: STMicroelectronics
+    MPN: STM32L431CBU6
+    Datasheet: https://www.st.com/resource/en/datasheet/stm32l431cb.pdf
+    DS_Rev: "ST DS11453 Rev 3, accessed 2026-12-15 PT"
+    LCSC: C915967
+    JLC_Class: extended
+    Height_mm: "0.60"
+    Side: top
+    Mount: SMT
+    Ratings: "VDD 1.71-3.6 V (p1); suffix 6 = -40..85 C ambient, 105 C junction (p206 ordering information)"
+    Alternates: none
+    Hand_Class: H3
+    State: library-2b
+  pins:
+    - [1, "VBAT", power_in, L]
+    - [24, "VDD", power_in, L]
+    - [36, "VDD", power_in, L]
+    - [48, "VDD", power_in, L]
+    - [9, "VDDA/VREF+", power_in, L]
+    - [7, "NRST", bidirectional, L]
+    - [44, "PH3/BOOT0", bidirectional, L]
+    - [5, "PH0-OSC_IN", bidirectional, L]
+    - [6, "PH1-OSC_OUT", bidirectional, L]
+    - [3, "PC14-OSC32_IN", bidirectional, L]
+    - [4, "PC15-OSC32_OUT", bidirectional, L]
+    - [2, "PC13", bidirectional, L]
+    - [8, "VSSA/VREF-", power_in, L]
+    - [23, "VSS", power_in, L]
+    - [35, "VSS", power_in, L]
+    - [47, "VSS", power_in, L]
+    - [49, "EP", passive, L]
+    - [10, "PA0", bidirectional, R]
+    - [11, "PA1", bidirectional, R]
+    - [12, "PA2", bidirectional, R]
+    - [13, "PA3", bidirectional, R]
+    - [14, "PA4", bidirectional, R]
+    - [15, "PA5", bidirectional, R]
+    - [16, "PA6", bidirectional, R]
+    - [17, "PA7", bidirectional, R]
+    - [29, "PA8", bidirectional, R]
+    - [30, "PA9", bidirectional, R]
+    - [31, "PA10", bidirectional, R]
+    - [32, "PA11", bidirectional, R]
+    - [33, "PA12", bidirectional, R]
+    - [34, "PA13", bidirectional, R]
+    - [37, "PA14", bidirectional, R]
+    - [38, "PA15", bidirectional, R]
+    - [18, "PB0", bidirectional, R]
+    - [19, "PB1", bidirectional, R]
+    - [20, "PB2", bidirectional, R]
+    - [39, "PB3", bidirectional, R]
+    - [40, "PB4", bidirectional, R]
+    - [41, "PB5", bidirectional, R]
+    - [42, "PB6", bidirectional, R]
+    - [43, "PB7", bidirectional, R]
+    - [45, "PB8", bidirectional, R]
+    - [46, "PB9", bidirectional, R]
+    - [21, "PB10", bidirectional, R]
+    - [22, "PB11", bidirectional, R]
+    - [25, "PB12", bidirectional, R]
+    - [26, "PB13", bidirectional, R]
+    - [27, "PB14", bidirectional, R]
+    - [28, "PB15", bidirectional, R]
+- name: SHT45-AD1B-R2
+  template: ic
+  ref: U
+  value: SHT45
+  footprint: thermostat:Sensirion_SHT4x_DFN4
+  description: humidity and temperature sensor, +/-1.0 %RH +/-0.1 C, I2C 0x44, DFN-4 1.5 x 1.5 mm (die pad not soldered)
+  fields:
+    Manufacturer: Sensirion
+    MPN: SHT45-AD1B-R2
+    Datasheet: https://sensirion.com/media/documents/33FD6951/6555C40E/Sensirion_Datasheet_SHT4x.pdf
+    DS_Rev: "Sensirion SHT4x datasheet Version 6.4 (November 2023), accessed 2026-12-15 PT"
+    LCSC: C5221601
+    JLC_Class: extended
+    Height_mm: "0.59"
+    Side: top
+    Mount: SMT
+    Ratings: "VDD 1.08-3.6 V (Table 5); I2C address 0x44 (A, Table 11); blank package B, no membrane (Table 11/12); MSL 1 (5.1)"
+    Alternates: none
+    Hand_Class: H3
+    State: library-2b
+  pins:
+    - [3, VDD, power_in, L]
+    - [4, VSS, power_in, L]
+    - [1, SDA, bidirectional, R]
+    - [2, SCL, input, R]

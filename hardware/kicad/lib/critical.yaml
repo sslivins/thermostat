@@ -1,0 +1,76 @@
+# Critical parts (plan §5.1): the independent list lib_check holds the
+# per-symbol provenance flag to.  Every listed symbol needs a datasheet
+# pin_table that matches the native symbol pin for pin; removing the flag
+# (or the table) from a listed part fails, and so does flagging a part
+# that is not listed.
+# Plan §5 list: S31, A121, FFC connectors, J2/plate pads, WAGO, TC2030,
+# TPSI3050, CSD19538Q3A, TPS2553, stub-B power parts at the freeze, U150
+# (TCA6416A).  The other listed parts are flagged critical by the library
+# batches (2a-1/2a-2/2a-3 pin tables; 2a-3: every three-lead discrete, whose
+# pin order differs between makers) and are held to the same rule.
+schema: 1
+critical:
+  - A121-001-T&R
+  - ADS7953SDBTR
+  - AZ23C12
+  - BAS21
+  - BSS123
+  - BAT54C
+  - CSD19538Q3A
+  - DMG2305UX
+  - DMP10H400SE-13
+  - ECS-240-8-36-RWN-TR
+  - ESP32-S31-WROOM-1U-N16R16V
+  - EVQP7C01P
+  - J2_0914-2-15-20-77-14-11-0_x9
+  - LMR38020FSDDAR
+  - MMBZ5242BLT1G
+  - OPA4388IPWR
+  - PCSR2512BR020M6
+  - REF3125AIDBZR
+  - REF3425IDBVR
+  - SHT45-AD1B-R2
+  - SQD40P10-40L_GE3
+  - STM32L431CBU6
+  - SUM90P10-19L-E3
+  - TC2030-IDC-NL
+  - TCA6416APWR
+  - TPS22918DBVR
+  - TPS3430WDRCR
+  - TPS3808G01DBVR
+  - TPS3808G01DRVR
+  - TPS389001DSER
+  - TPS61094DSSR
+  - TPSI3050DWZR
+  - TS820-600B-TR
+# Plan §5 critical parts not drawn yet; frozen mode fails while any remain.
+pending:
+  - {name: FFC connectors, why: "Molex FFC connectors (contact side); deferred from 2b: Molex drawings time out (LCSC copies are not maker-hosted)"}
+  - {name: plate pads, why: "plate-side ENIG target lands for J2 (contract section 4): phase 2 (plate board)"}
+  - {name: WAGO 2601-3107, why: "terminal block; deferred from 2b: WAGO datasheet fetch returns HTML, retry"}
+  - {name: TPS2553, why: "U90; deferred with #8 H-VA-FAULT stub A, rev 11 (planning comment 7722099800)"}
+  - {name: stub-B power parts, why: "#9 store, round 9 in flux; at the freeze"}
+# Consigned supply (e9a27b4 review 1): the governed list of parts JLC does
+# not source.  lib_catalog holds every native symbol to it, independently of
+# the symbol's optional Supply / Supply_Note fields: a listed part must say
+# Supply consigned with a real Supply_Note quoting the ruling; deleting the
+# fields, a placeholder note (TBD, TODO, n/a, ...) or a consigned symbol not
+# listed here fails.  The catalog takes maker, distributor and ruling from
+# here.  Adding an entry needs a lead ruling on the issue.
+#
+# The policy is merge-base protected like the hold registry (1cf360b review
+# 1, lead ruling): lib_check CONSIGN_POLICY compares every entry with its
+# reference state (the merge base with origin/main, else its first branch
+# commit).  An entry is never deleted (status: removed instead).  A field
+# that differs from the reference (status, maker, distributor, ruling)
+# needs an entry in changes: [{issue: 10, comment: N}] whose comment, read
+# through the GitHub API, is on #10, by an author in hold_authorisers.yaml,
+# and has the line 'POLICY-CHANGE: <MPN> <field>=<new value>'.  A lookup
+# failure fails.
+consigned:
+  SQD40P10-40L_GE3:
+    status: active
+    changes: []
+    maker: Vishay
+    distributor: "Digi-Key or Mouser (authorised Vishay distributors)"
+    ruling: "#10 7744387513"

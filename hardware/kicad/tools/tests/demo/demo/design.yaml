@@ -1,0 +1,58 @@
+# Demo fixture project: a small 3.3 V LDO board drawn by schgen v2, used
+# (a) as the readability exhibit (PDF in the CI artifact) and (b) as the
+# relocatable tree for the ci.py end-to-end fixtures (C*).
+project: demo
+title: schgen demo - 3.3 V LDO
+rev: fixture
+company: sslivins/thermostat (gate fixture, not a product)
+comments:
+  - "Basis: tools/tests/demo/demo/design.yaml"
+lib: ../lib/thermostat.kicad_sym
+power_nets: [GND, VIN, V3V3]
+paper_max: A3
+sheets:
+  - name: root
+    title: schgen demo - 3.3 V LDO
+    notes:
+      - "Demo of the readable layout rules: blocks left to right, rails up, GND down, labels not wires."
+    flags: [GND, VIN]
+    blocks:
+      - name: input
+        title: Input and protection
+        notes: ["J1: 5 V in; D1 reverse-polarity; D2 bidirectional TVS"]
+        parts:
+          - {ref: J1, sym: CONN_1x02, value: 5V_IN, pins: {1: VIN_RAW, 2: GND}}
+          - {ref: D2, sym: TVS_BI_SMA, value: SMAJ6.0CA, pins: {1: VIN_RAW, 2: GND}}
+          - {ref: D1, sym: D_SOD123, value: SS14, pins: {1: VIN, 2: VIN_RAW}}
+          - {ref: C1, sym: CP_6.3, value: 22u, pins: {1: VIN, 2: GND}}
+      - name: reg
+        title: 3.3 V regulator
+        notes: ["EN pulled up to VIN (always on)"]
+        parts:
+          - {ref: R1, sym: R_0402, value: 100k, pins: {1: VIN, 2: EN}}
+          - {ref: U1, sym: LDO_SOT23-5, value: LDO_3V3, pins: {1: VIN, 2: GND, 3: EN, 4: NC, 5: V3V3}}
+          - {ref: C2, sym: C_0402, value: 1u, pins: {1: V3V3, 2: GND}}
+      - name: ind
+        title: Power indicator
+        parts:
+          - {ref: R2, sym: R_0402, value: 1k, pins: {1: V3V3, 2: LED_A}}
+          - {ref: D3, sym: LED_0603, value: GREEN, pins: {1: GND, 2: LED_A}}
+      - name: div
+        title: VIN sense divider
+        notes: ["VSENSE = VIN x 10k/(10k+33k)"]
+        parts:
+          - {ref: R3, sym: R_0402, value: 33k, pins: {1: VIN, 2: VSENSE}}
+          - {ref: R4, sym: R_0402, value: 10k, pins: {1: VSENSE, 2: GND}}
+          - {ref: TP1, sym: TP, value: SENSE_F, pins: {1: SENSE_F}}
+  - name: sense
+    file: sense.kicad_sch
+    title: schgen demo - sense filter
+    notes: ["Sub-sheet: input port on the left of its symbol, output on the right."]
+    ports: {VSENSE: input, SENSE_F: output}
+    blocks:
+      - name: rc
+        title: RC filter
+        parts:
+          - {ref: R5, sym: R_0402, value: 1k, pins: {1: VSENSE, 2: SENSE_F}}
+          - {ref: C3, sym: C_0402, value: 100n, pins: {1: SENSE_F, 2: GND}}
+          - {ref: J2, sym: CONN_1x02, value: PROBE, pins: {1: SENSE_F, 2: GND}}

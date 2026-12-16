@@ -1,0 +1,251 @@
+name: kicad
+
+# Gate 2b KiCad gates (docs/g2b-schematic-plan.md §6.2): project state,
+# regeneration, library integrity, ERC gate, stub boundary check, exports,
+# BOM, mandatory-output check, run manifest; the gate and CI fixtures run
+# in a sharded matrix whose merge job proves full coverage; then an
+# independent job verifies both artifacts against their manifests and the
+# commit.  Rule checks, not measurements.
+on:
+  workflow_dispatch:
+  push:
+    # no path filter: every hw/** revision gets a revision-matched run
+    branches: ["hw/**"]
+  pull_request:
+    paths:
+      - hardware/**
+      - docs/interface-contract.md
+      - docs/parts-selection.md
+      - docs/studies/**
+      - docs/cr3-*.md
+      - docs/g2b-*.md
+      - .github/workflows/kicad.yml
+
+permissions:
+  contents: read
+  # lib_check reads the #10 comment that authorises a cleared hold
+  # (lib/holds.yaml, CLEAR-HOLD); read-only
+  issues: read
+
+env:
+  KICAD_IMAGE: kicad/kicad@sha256:95b9db852c7025111dcbe2cd774e2a102522fad71d74c0257807368513180793
+
+jobs:
+  gates:
+    runs-on: ubuntu-24.04
+    # gates without the fixture suites (those run in the fixtures matrix
+    # below; lead ruling on the ffc7e9c round: split, no loss of coverage)
+    timeout-minutes: 45
+    container:
+      # tag 10.0.9-amd64, pinned by digest (plan §6.1)
+      image: kicad/kicad@sha256:95b9db852c7025111dcbe2cd774e2a102522fad71d74c0257807368513180793
+      options: --user root
+      env:
+        HOME: /tmp
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # lib_check's hold baseline: the registry at the merge base with
+          # origin/main and at every branch commit (holds are never deleted)
+          fetch-depth: 0
+      - name: gates
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          bash hardware/kicad/tools/ci.sh "$GITHUB_WORKSPACE/kicad-out" --fixtures-external
+      - name: summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### KiCad gates @ ${GITHUB_SHA::7}"
+            echo '```'
+            cat kicad-out/kicad-version.txt kicad-out/steps.tsv 2>/dev/null
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kicad-${{ github.sha }}
+          path: kicad-out/
+          if-no-files-found: error
+          retention-days: 90
+
+  fixtures:
+    # the gate fixtures (lib) and CI fixtures (ci), round-robin sharded by
+    # registration index (tests/shard.py); fixtures-merge proves that every
+    # registered id ran exactly once, on this commit, and passed
+    # measured on 619a6a5: the lib suite is ~5 min serial, the CI suite
+    # ~40 min (each case is a child ci.py run), so lib 2 and ci 3 shards
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {suite: lib, shard: 1, of: 2}
+          - {suite: lib, shard: 2, of: 2}
+          - {suite: ci, shard: 1, of: 3}
+          - {suite: ci, shard: 2, of: 3}
+          - {suite: ci, shard: 3, of: 3}
+    name: fixtures (${{ matrix.suite }} ${{ matrix.shard }}/${{ matrix.of }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    container:
+      image: kicad/kicad@sha256:95b9db852c7025111dcbe2cd774e2a102522fad71d74c0257807368513180793
+      options: --user root
+      env:
+        HOME: /tmp
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: fixtures
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          T=hardware/kicad/tools/tests
+          R=$([ "${{ matrix.suite }}" = lib ] && echo run_fixtures.py || echo run_ci_fixtures.py)
+          python3 "$T/$R" --out "$GITHUB_WORKSPACE/fx" --shard "${{ matrix.shard }}/${{ matrix.of }}" --commit "$GITHUB_SHA"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fx-${{ matrix.suite }}-${{ matrix.shard }}-${{ github.sha }}
+          path: fx/
+          if-no-files-found: error
+          retention-days: 7
+
+  fixtures-merge:
+    needs: fixtures
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container:
+      image: kicad/kicad@sha256:95b9db852c7025111dcbe2cd774e2a102522fad71d74c0257807368513180793
+      options: --user root
+      env:
+        HOME: /tmp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: fx-*-${{ github.sha }}
+          path: shards
+      - name: merge tests
+        shell: bash
+        run: python3 hardware/kicad/tools/tests/test_merge_fixtures.py
+      - name: merge
+        shell: bash
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          T=hardware/kicad/tools/tests
+          # the expected ids come from the runners at this commit, not from the shards
+          python3 $T/run_fixtures.py --list > /tmp/lib.ids
+          python3 $T/run_ci_fixtures.py --list > /tmp/ci.ids
+          rc=0
+          python3 $T/merge_fixtures.py --suite lib --commit "$GITHUB_SHA" --expect-ids /tmp/lib.ids \
+            --out fx-out/fixtures shards/fx-lib-*-"$GITHUB_SHA" || rc=1
+          python3 $T/merge_fixtures.py --suite ci --commit "$GITHUB_SHA" --expect-ids /tmp/ci.ids \
+            --out fx-out/ci_fixtures shards/fx-ci-*-"$GITHUB_SHA" || rc=1
+          for f in fixtures/fixtures.json fixtures/fixtures.md ci_fixtures/ci_fixtures.json \
+                   ci_fixtures/ci_fixtures.md ci_fixtures/demo/demo/demo.pdf; do
+            [ -s "fx-out/$f" ] || { echo "OUTPUT_MISSING: $f"; rc=1; }
+          done
+          python3 hardware/kicad/tools/manifest.py --repo "$GITHUB_WORKSPACE" --out fx-out || rc=1
+          exit $rc
+      - name: summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### KiCad fixtures @ ${GITHUB_SHA::7}"
+            [ -f fx-out/fixtures/fixtures.md ] && cat fx-out/fixtures/fixtures.md
+            [ -f fx-out/ci_fixtures/ci_fixtures.md ] && cat fx-out/ci_fixtures/ci_fixtures.md
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kicad-fixtures-${{ github.sha }}
+          path: fx-out/
+          if-no-files-found: error
+          retention-days: 90
+
+  datasheets:
+    # bytes_vary datasheets (TI stamps every download): normalised-text hash
+    # + page count (tools/ds_text.py; rulings #10 7746880999, 7749625624).
+    # The PR gate never downloads (lead ruling on the 738580e review): it
+    # reads the Actions cache of VERIFIED downloads that only the
+    # datasheets-live workflow writes (weekly, workflow_dispatch, and pushes
+    # to hw/** touching the library).  A doc missing from the cache FAILS
+    # with "cache miss: run datasheets-live".
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      image: kicad/kicad@sha256:95b9db852c7025111dcbe2cd774e2a102522fad71d74c0257807368513180793
+      options: --user root
+    steps:
+      - uses: actions/checkout@v4
+      - name: poppler
+        shell: bash
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends poppler-utils=25.03.0-5+deb13u4 >/dev/null
+      - name: ds_text tests
+        shell: bash
+        run: python3 hardware/kicad/tools/tests/test_ds_text.py
+      - name: cache key
+        id: key
+        shell: bash
+        run: echo "key=$(python3 hardware/kicad/tools/ds_text.py cache-key hardware/kicad/lib/datasheets.yaml)" >> "$GITHUB_OUTPUT"
+      - name: restore verified copies
+        id: restore
+        uses: actions/cache/restore@v4
+        with:
+          path: ds-cache
+          key: ${{ steps.key.outputs.key }}
+          restore-keys: |
+            ${{ steps.key.outputs.key }}-live-
+            ds-verified-
+      - name: text hashes
+        id: verify
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 hardware/kicad/tools/ds_text.py verify hardware/kicad/lib/datasheets.yaml --cache ds-cache --keep ds-mismatch | tee ds_text.txt
+          { echo "### datasheet text hashes"; echo '```'; tail -n 1 ds_text.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: keep mismatching cached copies
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ds-mismatch-${{ github.sha }}
+          path: ds-mismatch/
+          if-no-files-found: ignore
+          retention-days: 30
+  verify:
+    # independent check that the artifact is exactly what the manifest
+    # says, for exactly this commit (plan §6.2)
+    needs: [gates, fixtures-merge]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: kicad-${{ github.sha }}
+          path: artifact
+      - uses: actions/download-artifact@v4
+        with:
+          name: kicad-fixtures-${{ github.sha }}
+          path: fixtures-artifact
+      - name: verify manifests
+        shell: bash
+        run: |
+          rc=0
+          python3 hardware/kicad/tools/manifest.py --repo "$GITHUB_WORKSPACE" --out artifact --verify --commit "$GITHUB_SHA" || rc=1
+          python3 hardware/kicad/tools/manifest.py --repo "$GITHUB_WORKSPACE" --out fixtures-artifact --verify --commit "$GITHUB_SHA" || rc=1
+          exit $rc

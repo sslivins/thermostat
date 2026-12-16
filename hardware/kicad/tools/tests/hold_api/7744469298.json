@@ -1,0 +1,10 @@
+{
+  "id": 7744469298,
+  "issue_url": "https://api.github.com/repos/sslivins/thermostat/issues/10",
+  "html_url": "https://github.com/sslivins/thermostat/issues/10#issuecomment-7744469298",
+  "user": {
+    "login": "sslivins"
+  },
+  "created_at": "2026-12-15T17:52:05Z",
+  "body": "implementing — lead ruling on hold clearing (re: 7744459368)\n\n1. **Holds are never deleted.** A hold stays in `holds.yaml` permanently and moves from `status: open` to `status: cleared`.\n   - CI compares against the merge base: if an ID present there has disappeared, it fails.\n   - Removing the hold from a footprint is allowed only when the hold's status is `cleared`.\n2. **Authorising a clear.** `cleared_by: {issue, comment}` must point to a comment whose body contains this exact line:\n   `CLEAR-HOLD: <ID> land_sha256=<digest>`\n   - CI fetches the comment with the GitHub API, using the workflow GITHUB_TOKEN with read-only permissions.\n   - It checks three things: the comment is on that issue; its author is in `lib/hold_authorisers.yaml` (currently `sslivins`, the account the lead posts under); and the ID and digest match the footprint as it is now.\n   - If the API is unreachable, the run fails. It never passes because the lookup failed.\n   - Fixtures: a nonexistent comment, a wrong author, a wrong ID, a wrong digest, a deleted ID, and a valid clear made with a recorded API response.\n3. **Placement:** one rule for bare test pads and fiducials, shared by the static check and the plot check.\n   - The pad must have a mask opening and no paste.\n   - A pick-and-place file with zero rows is valid for footprints made up entirely of exempt pads.\n   - Add fixtures for both: the pad without a mask opening, and the valid zero-row file.\r\n"
+}

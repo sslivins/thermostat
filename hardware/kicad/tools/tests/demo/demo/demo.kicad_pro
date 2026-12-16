@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "filename": "demo.kicad_pro",
+    "version": 3
+  },
+  "sheets": [
+    [
+      "f6043681-e2bc-54a8-9f0f-5ae5c9f8f8eb",
+      "Root"
+    ],
+    [
+      "019a5a56-e45a-57b1-8548-9f685ef1897d",
+      "sense"
+    ]
+  ],
+  "schematic": {
+    "legacy_lib_dir": "",
+    "legacy_lib_list": []
+  },
+  "text_variables": {}
+}

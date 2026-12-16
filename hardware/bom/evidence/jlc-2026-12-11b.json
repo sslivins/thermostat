@@ -1,0 +1,177 @@
+{
+ "fetched_utc": "2026-12-11T18:15:03Z",
+ "parts": {
+  "0154002.DRT": [
+   {
+    "lcsc": "C206911",
+    "library": "expand",
+    "manufacturer": "Littelfuse",
+    "p10": 1.9435,
+    "p100": 1.6215,
+    "stock": 1,
+    "url": "https://www.lcsc.com/product-detail/disposable-fuses_littelfuse-0154002-drt_C206911.html"
+   }
+  ],
+  "0454002.MR": [
+   {
+    "lcsc": "C179005",
+    "library": "expand",
+    "manufacturer": "Littelfuse",
+    "p10": 0.3227,
+    "p100": 0.2536,
+    "stock": 1247,
+    "url": "https://www.lcsc.com/product-detail/disposable-fuses_littelfuse-0454002-mr_C179005.html"
+   }
+  ],
+  "04542.50MR": [],
+  "1206L050/60WR": [
+   {
+    "lcsc": "C56200199",
+    "library": "expand",
+    "manufacturer": "LUTE",
+    "p10": 0.1351,
+    "p100": 0.1076,
+    "stock": 20062,
+    "url": null
+   }
+  ],
+  "CSD19538Q3AT": [
+   {
+    "lcsc": "C2861556",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 1.3273,
+    "p100": 1.1802,
+    "stock": 6,
+    "url": "https://www.lcsc.com/product-detail/mosfets_texas-instruments-csd19538q3at_C2861556.html"
+   }
+  ],
+  "EEU-FR1J331": [],
+  "EEU-FR1J331B": [
+   {
+    "lcsc": "C1587298",
+    "library": "expand",
+    "manufacturer": "PANASONIC",
+    "p10": 0.2768,
+    "p100": 0.2768,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/aluminum-electrolytic-capacitors-leaded_panasonic-eeu-fr1j331b_C1587298.html"
+   }
+  ],
+  "ESP32-C6-WROOM-1-N4": [
+   {
+    "lcsc": "C6034714",
+    "library": "expand",
+    "manufacturer": "Espressif Systems",
+    "p10": 3.4898,
+    "p100": 2.9995,
+    "stock": 654,
+    "url": "https://www.lcsc.com/product-detail/wifi-modules_espressif-systems-esp32-c6-wroom-1-n4_C6034714.html"
+   }
+  ],
+  "MF-MSMF050-2": [
+   {
+    "lcsc": "C17313",
+    "library": "expand",
+    "manufacturer": "BOURNS",
+    "p10": 0.0788,
+    "p100": 0.061,
+    "stock": 92744,
+    "url": "https://www.lcsc.com/product-detail/resettable-fuses_bourns-mf-msmf050-2_C17313.html"
+   },
+   {
+    "lcsc": "C17190",
+    "library": "expand",
+    "manufacturer": "BOURNS",
+    "p10": 0.0425,
+    "p100": 0.036,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/resettable-fuses_bourns-mf-msmf050-2_C17190.html"
+   }
+  ],
+  "MF-MSMF050/60X": [],
+  "Q22FA12800025": [
+   {
+    "lcsc": "C187794",
+    "library": "expand",
+    "manufacturer": "Seiko Epson",
+    "p10": 0.3021,
+    "p100": 0.2362,
+    "stock": 10580,
+    "url": "https://www.lcsc.com/product-detail/crystals_seiko-epson-q22fa12800025_C187794.html"
+   }
+  ],
+  "SN74LVC1G123DCTR": [
+   {
+    "lcsc": "C123302",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 1.2243,
+    "p100": 1.0315,
+    "stock": 1071,
+    "url": "https://www.lcsc.com/product-detail/monostable-multivibrators_texas-instruments-sn74lvc1g123dctr_C123302.html"
+   }
+  ],
+  "ST7703": [],
+  "SWPA3015S2R2MT": [
+   {
+    "lcsc": "C43389",
+    "library": "expand",
+    "manufacturer": "Sunlord",
+    "p10": 0.0372,
+    "p100": 0.0296,
+    "stock": 167332,
+    "url": "https://www.lcsc.com/product-detail/power-inductors_sunlord-swpa3015s2r2mt_C43389.html"
+   }
+  ],
+  "SWPA4020S1R0NT": [
+   {
+    "lcsc": "C91254",
+    "library": "expand",
+    "manufacturer": "Sunlord",
+    "p10": 0.0553,
+    "p100": 0.0447,
+    "stock": 7139,
+    "url": "https://www.lcsc.com/product-detail/power-inductors_sunlord-swpa4020s1r0nt_C91254.html"
+   }
+  ],
+  "SWPA4030S100MT": [
+   {
+    "lcsc": "C38117",
+    "library": "expand",
+    "manufacturer": "Sunlord",
+    "p10": 0.0478,
+    "p100": 0.0385,
+    "stock": 36482,
+    "url": "https://www.lcsc.com/product-detail/power-inductors_sunlord-swpa4030s100mt_C38117.html"
+   }
+  ],
+  "SWPA4030S150MT": [
+   {
+    "lcsc": "C83475",
+    "library": "expand",
+    "manufacturer": "Sunlord",
+    "p10": 0.0684,
+    "p100": 0.0566,
+    "stock": 2608,
+    "url": "https://www.lcsc.com/product-detail/power-inductors_sunlord-swpa4030s150mt_C83475.html"
+   }
+  ],
+  "TC2030-IDC-NL": [],
+  "TPS3430WDRCT": [],
+  "UVZ1J331MPD": [
+   {
+    "lcsc": "C445111",
+    "library": "expand",
+    "manufacturer": "Nichicon",
+    "p10": 0.3198,
+    "p100": 0.2539,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/aluminum-electrolytic-capacitors-leaded_nichicon-uvz1j331mpd_C445111.html"
+   }
+  ],
+  "X322540MLB4SI": [],
+  "X322540MOB4SI": []
+ },
+ "source": "jlcpcb parts library (LCSC prices, USD)"
+}

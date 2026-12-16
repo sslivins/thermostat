@@ -1,0 +1,80 @@
+# P0 boundary manifest (hand-written; never generated from the schematic).
+schema: 1
+stubs:
+  A:
+    sheet: ui_branch
+    placeholder: XA1
+    stub_rev: "8r10"
+    state: placeholder
+    owner: "#8"
+    sources: {V_BR: [U90]}
+  B:
+    sheet: energy_store
+    placeholder: XB1
+    stub_rev: "9r6"
+    state: placeholder
+    owner: "#9"
+    sources: {V_BR: [U94]}
+flags:
+  pwr_flag: [GND, V_BR]
+  no_connect: []
+chain:
+  - [XA1:6, U4:3]
+  - [U4:4, U5:3]
+  - [U5:4, U2:9]
+nets:
+  - name: CTRL
+    stub: A
+    class: push_pull
+    endpoints: ["U2:3 CTRL"]
+    declared: ["XA1:3 CTRL"]
+    drivers: [XA1:3]
+  - name: nFLT
+    stub: A
+    class: open_drain
+    endpoints: ["U2:4 nFLT", "R1:2"]
+    declared: ["XA1:4 nFLT"]
+    pulls: [{ref: R1, rail: VSYS}]
+  - name: I_SNS
+    stub: A
+    class: analog
+    endpoints: ["U2:5 CH0"]
+    declared: ["XA1:5 I_SNS"]
+    observed_driver: null
+  - name: QH_A
+    stub: A
+    class: push_pull
+    endpoints: ["U4:3 SER"]
+    declared: ["XA1:6 QH"]
+    drivers: [XA1:6]
+  - name: V_BR
+    class: power
+    endpoints: ["U1:1 VIN"]
+    declared: ["XA1:1 V_BR", "XB1:1 V_BR"]
+    expected_sources:
+      - {id: U90, owner: "#8", stub: A, rev: "8r10", state: declared}
+      - {id: U94, owner: "#9", stub: B, rev: "9r6", state: declared}
+  - name: VSYS
+    class: power
+    endpoints: "*"
+    endpoints_reason: rail with many stable loads; ERC covers loads, the check covers stub pins and sources
+    declared: ["XA1:7 VSYS"]
+    expected_sources:
+      - {id: U1, endpoint: "U1:3", state: observed}
+  - name: GND
+    class: ground
+    endpoints: "*"
+    endpoints_reason: ground
+    declared: ["XA1:2 GND", "XB1:2 GND"]
+    expected_sources: []
+  # resistive ID divider shared with the stub's BID strap
+  - name: ID
+    stub: A
+    class: resistive
+    endpoints: ["R2:2", "R3:1", "U2:6 CH1", "U3:3 IN"]
+    declared: ["XA1:8 BID"]
+  # analog net with an observed (stable) driver, for the analog rule
+  - name: AOUT
+    class: analog
+    endpoints: ["U2:7 CH2", "U3:4 OUT"]
+    observed_driver: "U3:4"

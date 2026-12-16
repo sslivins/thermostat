@@ -1,0 +1,89 @@
+{
+ "fetched_utc": "2026-12-11T20:29:07Z",
+ "parts": {
+  "0454002.5MR": [],
+  "04542.5MR": [],
+  "744383560 22": [],
+  "EEU-FC1J561": [
+   {
+    "lcsc": "C4155565",
+    "library": "expand",
+    "manufacturer": "PANASONIC",
+    "p10": 0.8042,
+    "p100": 0.8042,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/aluminum-electrolytic-capacitors-leaded_panasonic-eeu-fc1j561_C4155565.html"
+   }
+  ],
+  "EEU-FR1J561": [],
+  "EEU-FR1J561L": [],
+  "LMR38020FSDDAR": [
+   {
+    "lcsc": "C5219334",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 3.8314,
+    "p100": 3.1204,
+    "stock": 0,
+    "url": "https://www.lcsc.com/product-detail/dc-dc-converters_texas-instruments-lmr38020fsddar_C5219334.html"
+   }
+  ],
+  "MF-MSMF050/60X": [],
+  "PESD5V0S1BL,315": [
+   {
+    "lcsc": "C84374",
+    "library": "expand",
+    "manufacturer": "Nexperia",
+    "p10": 0.0332,
+    "p100": 0.0332,
+    "stock": 60916,
+    "url": "https://www.lcsc.com/product-detail/esd-and-surge-protection-tvs-esd_nexperia-pesd5v0s1bl-315_C84374.html"
+   }
+  ],
+  "SN74LVC1G17DBVR": [
+   {
+    "lcsc": "C7836",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.1709,
+    "p100": 0.1356,
+    "stock": 2,
+    "url": "https://www.lcsc.com/product-detail/buffers-drivers-receivers-transceivers_texas-instruments-sn74lvc1g17dbvr_C7836.html"
+   },
+   {
+    "lcsc": "C19829662",
+    "library": "expand",
+    "manufacturer": "TECH PUBLIC",
+    "p10": 0.0463,
+    "p100": 0.0362,
+    "stock": 44533,
+    "url": "https://www.lcsc.com/product-detail/logic-gates_tech-public-sn74lvc1g17dbvr_C19829662.html"
+   }
+  ],
+  "SN74LVC1G74DCUR": [
+   {
+    "lcsc": "C70285",
+    "library": "expand",
+    "manufacturer": "Texas Instruments",
+    "p10": 0.4348,
+    "p100": 0.3384,
+    "stock": 8485,
+    "url": "https://www.lcsc.com/product-detail/flip-flops_texas-instruments-sn74lvc1g74dcur_C70285.html"
+   }
+  ],
+  "UHW1J561MHD": [],
+  "UPW1J561MHD": [],
+  "XGL4020-222MEC": [
+   {
+    "lcsc": "C6012410",
+    "library": "expand",
+    "manufacturer": "Coilcraft",
+    "p10": 4.2809,
+    "p100": 3.4326,
+    "stock": 2104,
+    "url": "https://www.lcsc.com/product-detail/power-inductors_coilcraft-xgl4020-222mec_C6012410.html"
+   }
+  ]
+ },
+ "source": "jlcpcb parts library (LCSC prices, USD)"
+}

@@ -1,0 +1,1474 @@
+# Product library provenance (plan §5; lib_check PROVENANCE, PIN_TABLE,
+# LANDPATTERN).  Footprints with generator: fpgen are generated from the
+# land_pattern record below (tools/fpgen.py); lib_check LANDPATTERN
+# re-expands each record and compares it with the committed .kicad_mod.
+# A land_pattern record is a transcription of the maker's recommended
+# land pattern: drawing number + revision (as printed on the drawing),
+# the document id in datasheets.yaml and the PDF page.  Dimensions are
+# the drawing's reference values (mm), KiCad orientation (y down), pin 1
+# top left.  envelope = package outline [x, y] used for the fab outline
+# and the courtyard (pads ∪ envelope + 0.25 mm); source: the datasheet's
+# Device/Package Information table unless noted.
+# Reviewer check: compare each record with the cited page.
+schema: 1
+symbols:
+  # pin names/types transcribed from each datasheet's "Pin Configuration
+  # and Functions" section (document in the symbol's DS_Rev field)
+  SN74LVC1G08DBVR: &ti {source: "symgen, pins from datasheet pin table", licence: project, checked_by: "hw-electronics 2026-12-14 PT; PADMAP vs its footprint"}
+  SN74LVC1G32DBVR: *ti
+  SN74LVC1G11DBVR: *ti
+  SN74LVC1G17DBVR: *ti
+  SN74LVC1G04DBVR: *ti
+  SN74LVC1G07DBVR: *ti
+  SN74LVC1G126DBVR: *ti
+  SN74LVC1G123DCUR: *ti
+  SN74LVC1G74DCUR: *ti
+  SN74LVC1T45DBVR: *ti
+  TLV7011DCKR: *ti
+  TLV3012AIDBVR: *ti
+  TPS3840PL30DBVR: *ti
+  TLV75518PDBVR: *ti
+  TPS61169DCKR: *ti
+  # critical (power / reset / reference paths): lib_check PIN_TABLE
+  REF3125AIDBZR:
+    {<<: *ti, critical: true, pin_table: [[1, IN, power_in], [2, OUT, power_out], [3, GND, power_in]]}
+  REF3425IDBVR:
+    {<<: *ti, critical: true, pin_table: [[1, GND_F, power_in], [2, GND_S, input], [3, EN, input], [4, IN, power_in], [5, OUT_S, input], [6, OUT_F, power_out]]}
+  TPS3808G01DBVR:
+    <<: *ti
+    critical: true
+    erc_notes: "CT is passive (the datasheet: a capacitor to GND sets the delay; not a logic input), so ERC does not demand a driver"
+    pin_table: [[1, "~{RESET}", open_collector], [2, GND, power_in], [3, "~{MR}", input],
+                [4, CT, passive], [5, SENSE, input], [6, VDD, power_in]]
+  TPS22918DBVR:
+    <<: *ti
+    critical: true
+    erc_notes: "CT (slew capacitor) and QOD (quick-output-discharge resistor or tie) are passive: component terminals, not logic pins"
+    pin_table: [[1, VIN, power_in], [2, GND, power_in], [3, "ON", input],
+                [4, CT, passive], [5, QOD, passive], [6, VOUT, power_out]]
+  # batch 2a-2
+  OPA4388IPWR:
+    <<: *ti
+    critical: true
+    # SBOS777D section 5 Pin Functions, OPA4388 PW (TSSOP) column
+    pin_table: [["1", "OUT A", output], ["2", "-IN A", input], ["3", "+IN A", input], ["4", "V+", power_in], ["5", "+IN B", input], ["6", "-IN B", input], ["7", "OUT B", output], ["8", "OUT C", output], ["9", "-IN C", input], ["10", "+IN C", input], ["11", "V-", power_in], ["12", "+IN D", input], ["13", "-IN D", input], ["14", "OUT D", output]]
+    erc_notes: "V+/V- power_in; outputs push-pull"
+  TLV7034PWR: *ti
+  SN74HC165PWR: *ti
+  TCA9803DGKR: *ti
+  OPT3001DNPR: *ti
+  TCA6416APWR:
+    <<: *ti
+    critical: true
+    pin_table: [[1, "~{INT}", open_collector], [2, VCCI, power_in], [3, "~{RESET}", input],
+                [4, P00, bidirectional], [5, P01, bidirectional], [6, P02, bidirectional], [7, P03, bidirectional],
+                [8, P04, bidirectional], [9, P05, bidirectional], [10, P06, bidirectional], [11, P07, bidirectional],
+                [12, GND, power_in],
+                [13, P10, bidirectional], [14, P11, bidirectional], [15, P12, bidirectional], [16, P13, bidirectional],
+                [17, P14, bidirectional], [18, P15, bidirectional], [19, P16, bidirectional], [20, P17, bidirectional],
+                [21, ADDR, input], [22, SCL, input], [23, SDA, bidirectional], [24, VCCP, power_in]]
+  ADS7953SDBTR:
+    <<: *ti
+    critical: true
+    erc_notes: "REFM is passive (tied to AGND per the datasheet); the two +VA and five AGND pins are separate pins on one net each"
+    pin_table: [[1, GPIO2/RANGE, bidirectional], [2, "GPIO3/~{PD}", bidirectional], [3, REFM, passive], [4, REFP, input],
+                [5, "+VA", power_in], [6, AGND, power_in], [7, MXO, output], [8, AINP, input], [9, AINM, input],
+                [10, AGND, power_in], [11, Ch15, input], [12, Ch14, input], [13, Ch13, input], [14, Ch12, input],
+                [15, Ch11, input], [16, Ch10, input], [17, Ch9, input], [18, Ch8, input], [19, AGND, power_in],
+                [20, AGND, power_in], [21, Ch7, input], [22, Ch6, input], [23, Ch5, input], [24, Ch4, input],
+                [25, Ch3, input], [26, Ch2, input], [27, Ch1, input], [28, Ch0, input], [29, "+VA", power_in],
+                [30, AGND, power_in], [31, "~{CS}", input], [32, SCLK, input], [33, SDI, input], [34, SDO, tri_state],
+                [35, BDGND, power_in], [36, "+VBD", power_in], [37, GPIO0/ALARM, bidirectional], [38, GPIO1, bidirectional]]
+  TPS3430WDRCR:
+    <<: *ti
+    critical: true
+    erc_notes: "CWD and CRST are passive (a capacitor to GND, NC or VDD selects the timing; not logic inputs). NC (pin 9) must be left floating: no_connect. VDD2 must be tied to VDD1 externally (SBVS366A pin table). EP is internally GND."
+    pin_table: [[1, VDD1, power_in], [2, CWD, passive], [3, SET0, input], [4, CRST, passive], [5, GND, power_in],
+                [6, SET1, input], [7, WDI, input], [8, "~{WDO}", open_collector], [9, NC, no_connect],
+                [10, VDD2, power_in], [11, EP, passive]]
+  TPS389001DSER:
+    <<: *ti
+    critical: true
+    erc_notes: "CT is passive (a capacitor to GND or open sets the delay)"
+    pin_table: [[1, SENSE, input], [2, GND, power_in], [3, "~{MR}", input], [4, VDD, power_in],
+                [5, CT, passive], [6, "~{RESET}", open_collector]]
+  TPS61094DSSR:
+    <<: *ti
+    critical: true
+    erc_notes: "SW, SUP (supercap terminal, charge and discharge), ICHG/VCHG (programming resistors) and EP are passive; VOUT pin 10 is passive so two power outputs are not tied (pins 9 and 10 are both VOUT)"
+    pin_table: [[1, OSEL, input], [2, MODE, input], [3, EN, input], [4, VIN, power_in], [5, SW, passive],
+                [6, SUP, passive], [7, PGND, power_in], [8, AGND, power_in], [9, VOUT, power_out],
+                [10, VOUT, passive], [11, ICHG, passive], [12, VCHG, passive], [13, EP, passive]]
+  LMR38020FSDDAR:
+    <<: *ti
+    critical: true
+    erc_notes: "SW and BOOT are passive (switch node and bootstrap capacitor); EP is GND per the datasheet"
+    pin_table: [[1, GND, power_in], [2, EN, input], [3, VIN, power_in], [4, RT/SYNC, input], [5, FB, input],
+                [6, PG, open_collector], [7, BOOT, passive], [8, SW, passive], [9, EP, passive]]
+  TPSI3050DWZR:
+    <<: *ti
+    critical: true
+    erc_notes: "VSSS is the isolated secondary reference, passive so ERC does not demand a supply on the isolated side; VDDH/VDDM are generated on the secondary (power_out); PXFR is a power-transfer programming resistor (passive)"
+    pin_table: [[1, EN, input], [2, PXFR, passive], [3, VDDP, power_in], [4, VSSP, power_in],
+                [5, VSSS, passive], [6, VDDM, power_out], [7, VDDH, power_out], [8, VDRV, output]]
+  CSD19538Q3A:
+    <<: *ti
+    critical: true
+    pin_table: [[1, S, passive], [2, S, passive], [3, S, passive], [4, G, passive],
+                [5, D, passive], [6, D, passive], [7, D, passive], [8, D, passive], [9, D, passive]]
+  # batch 2a-3: candidate second package for the TPS3808G01 (lead ruling:
+  # a separate part, not a drop-in; the sheet picks the variant)
+  TPS3808G01DRVR:
+    <<: *ti
+    critical: true
+    erc_notes: "CT is passive (capacitor to GND sets the delay); EP (pin 7) is passive: SBVS050N leaves it unconnected or tied to GND"
+    # SBVS050N Pin Functions table, DRV (WSON-6) column
+    pin_table: [[1, VDD, power_in], [2, SENSE, input], [3, CT, passive], [4, "~{MR}", input],
+                [5, GND, power_in], [6, "~{RESET}", open_collector], [7, EP, passive]]
+  # batch 2a-3 discretes: two-pin parts use the stock Device conventions
+  # (lib_check CONVENTION: pad 1 = K / pin 1); three-lead parts carry a
+  # pin_table from the datasheet's pinout figure (critical)
+  MBRS2H100T3G: &disc {source: "symgen, pins from the datasheet pinout / marking figure", licence: project, checked_by: "hw-electronics 2026-12-14 PT; PADMAP vs its footprint"}
+  SMBJ45CA: *disc
+  SMBJ48CA: *disc
+  SMAJ48CA: *disc
+  PESD5V0S1BL: *disc
+  MCA1206MD5004BP500: *disc
+  TNPW12061M00BEEA: *disc
+  CRCW12064M70FKEA: *disc
+  GRM1885C1H101GA01D: *disc
+  BAT54C:
+    <<: *disc
+    critical: true
+    # BAT54 series section 5 Table 2 Pinning information, BAT54C (SOT23): 1 anode 1, 2 anode 2, 3 common cathode
+    pin_table: [[1, A1, passive], [2, A2, passive], [3, K, passive]]
+  AZ23C12:
+    <<: *disc
+    critical: true
+    # DS18003 p1 Device Schematic: 1 and 2 cathodes, 3 common anode
+    pin_table: [[1, K1, passive], [2, K2, passive], [3, A, passive]]
+  BAS21:
+    <<: *disc
+    critical: true
+    erc_notes: "pin 2 is not connected inside the package (DS12004 p1 top view): a hidden no_connect pin so the pad maps to a pin"
+    # DS12004 p1 Top View Internal Schematic: 1 anode, 2 NC, 3 cathode
+    pin_table: [[1, A, passive], [2, NC, no_connect], [3, K, passive]]
+  DMG2305UX:
+    <<: *disc
+    critical: true
+    # DS36196 p1 Top View: 1 gate (bottom left), 2 source (bottom right), 3 drain (top)
+    pin_table: [[1, G, passive], [2, S, passive], [3, D, passive]]
+  # batch 2b: modules and drawn test pads (critical; pin tables from the
+  # maker pin list named in each DS_Rev)
+  ESP32-S31-WROOM-1U-N16R16V:
+    source: "symgen, pins from ESP32-S31-WROOM-1 & WROOM-1U datasheet v0.5 Table 3-2 (WROOM-1U pin definitions, pp15-17)"
+    licence: project
+    checked_by: "hw-electronics 2026-12-14 PT; PADMAP vs its footprint; cross-checked with the Espressif KiCad footprint pad numbers (espressif/kicad-libraries d8c0bb9)"
+    critical: true
+    erc_notes: "GPIOs are I/O/T (bidirectional); pin 63 ANT2 is the disabled second RF port (Table 3-2 note 3: ANT1/U.FL is the default), passive, no-connect at sheet time; pin 41 is the 9-pad EP (one pin, nine pads); IO36 has a module pull-up (note 2)"
+    pin_table: [[1, "GND", power_in], [2, "3V3", power_in], [3, "EN", input], [4, "IO2", bidirectional], [5, "IO3", bidirectional], [6, "IO4", bidirectional], [7, "IO5", bidirectional], [8, "IO0", bidirectional], [9, "IO1", bidirectional], [10, "IO6", bidirectional], [11, "IO7", bidirectional], [12, "IO35", bidirectional], [13, "IO33", bidirectional], [14, "IO34", bidirectional], [15, "IO20", bidirectional], [16, "IO21", bidirectional], [17, "IO22", bidirectional], [18, "IO23", bidirectional], [19, "IO24", bidirectional], [20, "IO25", bidirectional], [21, "IO36", bidirectional], [22, "IO37", bidirectional], [23, "IO38", bidirectional], [24, "IO39", bidirectional], [25, "IO40", bidirectional], [26, "IO60", bidirectional], [27, "IO61", bidirectional], [28, "IO42", bidirectional], [29, "IO43", bidirectional], [30, "IO44", bidirectional], [31, "IO45", bidirectional], [32, "IO46", bidirectional], [33, "IO47", bidirectional], [34, "IO54", bidirectional], [35, "IO55", bidirectional], [36, "RX0", bidirectional], [37, "TX0", bidirectional], [38, "IO56", bidirectional], [39, "IO57", bidirectional], [40, "GND", power_in], [41, "GND", power_in], [42, "IO8", bidirectional], [43, "IO9", bidirectional], [44, "IO10", bidirectional], [45, "IO11", bidirectional], [46, "IO12", bidirectional], [47, "IO13", bidirectional], [48, "IO14", bidirectional], [49, "IO15", bidirectional], [50, "IO16", bidirectional], [51, "IO17", bidirectional], [52, "IO18", bidirectional], [53, "IO19", bidirectional], [54, "DM", bidirectional], [55, "DP", bidirectional], [56, "IO48", bidirectional], [57, "IO49", bidirectional], [58, "IO50", bidirectional], [59, "IO51", bidirectional], [60, "IO52", bidirectional], [61, "IO53", bidirectional], [62, "GND", power_in], [63, "ANT2", passive], [64, "GND", power_in]]
+  A121-001-T&R:
+    source: "symgen, pins from Acconeer A121 datasheet v1.8 Table 1 (sensor pin list, pp7-8)"
+    licence: project
+    checked_by: "hw-electronics 2026-12-14 PT; PADMAP vs its footprint; ball map vs the Acconeer Altium library BGA50C50P10X10_520X550X90 (converted with kicad-cli fp upgrade)"
+    critical: true
+    erc_notes: "Table 1 types most digital pins I/O; the symbol uses the functional direction for ERC: ENABLE, RESET_N and the SPI slave inputs are input, SPI_MISO tri_state, INTERRUPT output; GPIO1-4 and CTRL (for future use, connect to ground) bidirectional; Analog0/1, PLL_RF_TEST (ground) and the crystal pins passive"
+    pin_table: [[A2, Analog0, passive], [A3, GND, power_in], [A4, GND, power_in], [A5, GND, power_in], [A6, GND, power_in],
+                [A7, GND, power_in], [A8, GND, power_in], [A9, CTRL, bidirectional],
+                [B1, Analog1, passive], [B2, GND, power_in], [B9, GND, power_in], [B10, GPIO3, bidirectional],
+                [C1, GND, power_in], [C2, VRX, power_in], [C9, VTX, power_in], [C10, GND, power_in],
+                [D1, VRX, power_in], [D2, GND, power_in], [D9, GND, power_in], [D10, VTX, power_in],
+                [E1, GND, power_in], [E2, GND, power_in], [E9, GND, power_in], [E10, PLL_RF_TEST, passive],
+                [F1, GPIO1, bidirectional], [F2, GND, power_in], [F9, GND, power_in], [F10, ENABLE, input],
+                [G1, GND, power_in], [G10, GND, power_in],
+                [H1, GPIO2, bidirectional], [H2, GND, power_in], [H9, GND, power_in], [H10, XOUT, passive],
+                [J1, RESET_N, input], [J2, SPI_SS, input], [J3, GND, power_in], [J5, GND, power_in],
+                [J6, GND, power_in], [J8, GND, power_in], [J9, VDIG, power_in], [J10, XIN, passive],
+                [K2, SPI_CLK, input], [K3, SPI_MISO, tri_state], [K4, GND, power_in], [K5, GPIO4, bidirectional],
+                [K6, SPI_MOSI, input], [K7, GND, power_in], [K8, INTERRUPT, output], [K9, VIO, power_in]]
+  TC2030-IDC-NL:
+    source: "symgen, generic 6-pad connector; pad numbers from TC2030-IDC-NL-FP rev B sheet 1"
+    licence: project
+    checked_by: "hw-electronics 2026-12-14 PT; PADMAP vs its footprint"
+    critical: true
+    erc_notes: "pads only (no part placed); pin names are the pad numbers: the contract assigns no TC2030 signals, the sheet does"
+    pin_table: [[1, "1", passive], [2, "2", passive], [3, "3", passive], [4, "4", passive], [5, "5", passive], [6, "6", passive]]
+  # batch 2b rulings (lead 2026-12-14 23:34 PT)
+  ERJ-P08J103V: *disc
+  TS820-600B-TR:
+    <<: *disc
+    critical: true
+    # DS2118 Rev 9 p1 DPAK package figure: leads K, A (cut centre lead = tab), G
+    # left to right seen from the top with the leads towards the viewer; the
+    # standard DPAK (TO-252) numbering is 1, 2 (tab), 3 in that order (lead
+    # ruling), so 1 K, 2 A, 3 G.  Fig 16 p8 places the lead lands at the
+    # tab's +x side: pad 1 (K) at +y, pad 3 (G) at -y in the top view.
+    pin_table: [[1, K, passive], [2, A, passive], [3, G, input]]
+  J2_0914-2-15-20-77-14-11-0_x9:
+    source: "symgen, 9-contact row; numbers and signals from docs/interface-contract.md section 4 (pin 1 DET_A ... pin 9 DET_B)"
+    licence: project
+    checked_by: "hw-electronics 2026-12-15 PT; PADMAP vs MillMax_0914-2_J2_1x09"
+    critical: true
+    erc_notes: "spring contacts to the wall plate: every pin passive (24 VAC terminals and the body-detect loop)"
+    pin_table: [[1, DET_A, passive], [2, R, passive], [3, C, passive], [4, W1, passive], [5, Y1, passive],
+                [6, G, passive], [7, S1, passive], [8, S2, passive], [9, DET_B, passive]]
+  # batch 2b/C (hw-electronics 2026-12-15 PT; pins from the figure named)
+  MF-MSMF035/60X-2: *disc
+  SHT45-AD1B-R2:
+    source: "symgen, pins from the Sensirion SHT4x datasheet v6.4 section 5.4 pin assignment table and Figure 18 (p16, transparent top view)"
+    licence: project
+    checked_by: "hw-electronics 2026-12-15 PT; PADMAP vs Sensirion_SHT4x_DFN4"
+    critical: true
+    erc_notes: "SCL is a unidirectional input (5.4 table); the die pad is not connected to any pin and is not soldered (5.3), so it has no pad"
+    # v6.4 p16 table: 1 SDA, 2 SCL, 3 VDD, 4 VSS
+    pin_table: [[1, SDA, bidirectional], [2, SCL, input], [3, VDD, power_in], [4, VSS, power_in]]
+  STM32L431CBU6:
+    source: "symgen, pins from ST DS11453 Rev 3 Figure 13 UFQFPN48 pinout (p58, top view)"
+    licence: project
+    checked_by: "hw-electronics 2026-12-15 PT; PADMAP vs ST_UFQFPN48_A0B9"
+    critical: true
+    erc_notes: "GPIOs bidirectional; NRST bidirectional (open-drain reset I/O with internal pull-up); PH3/BOOT0 bidirectional; pin 49 is the exposed pad, passive (p197 note 3: solder to PCB ground)"
+    pin_table: [[1, VBAT, power_in], [2, PC13, bidirectional], [3, PC14-OSC32_IN, bidirectional], [4, PC15-OSC32_OUT, bidirectional],
+                [5, PH0-OSC_IN, bidirectional], [6, PH1-OSC_OUT, bidirectional], [7, NRST, bidirectional], [8, VSSA/VREF-, power_in],
+                [9, VDDA/VREF+, power_in], [10, PA0, bidirectional], [11, PA1, bidirectional], [12, PA2, bidirectional],
+                [13, PA3, bidirectional], [14, PA4, bidirectional], [15, PA5, bidirectional], [16, PA6, bidirectional],
+                [17, PA7, bidirectional], [18, PB0, bidirectional], [19, PB1, bidirectional], [20, PB2, bidirectional],
+                [21, PB10, bidirectional], [22, PB11, bidirectional], [23, VSS, power_in], [24, VDD, power_in],
+                [25, PB12, bidirectional], [26, PB13, bidirectional], [27, PB14, bidirectional], [28, PB15, bidirectional],
+                [29, PA8, bidirectional], [30, PA9, bidirectional], [31, PA10, bidirectional], [32, PA11, bidirectional],
+                [33, PA12, bidirectional], [34, PA13, bidirectional], [35, VSS, power_in], [36, VDD, power_in],
+                [37, PA14, bidirectional], [38, PA15, bidirectional], [39, PB3, bidirectional], [40, PB4, bidirectional],
+                [41, PB5, bidirectional], [42, PB6, bidirectional], [43, PB7, bidirectional], [44, PH3/BOOT0, bidirectional],
+                [45, PB8, bidirectional], [46, PB9, bidirectional], [47, VSS, power_in], [48, VDD, power_in], [49, EP, passive]]
+  ECS-240-8-36-RWN-TR:
+    <<: *disc
+    critical: true
+    # ECX-2236 Rev.2021 p1 Figure 1: #1 and #3 crystal (In/Out, interchangeable), #2 and #4 ground (lid); names X1/X3 = crystal terminal #1/#3
+    pin_table: [[1, X1, passive], [2, GND, passive], [3, X3, passive], [4, GND, passive]]
+  EVQP7C01P:
+    <<: *disc
+    critical: true
+    # ANCTB21E 201703-Fd p2 No. 2 circuit diagram: (1)-(1') common, (2)-(2') common, the switch joins them; names T1/T2/T1'/T2' = terminal (1)/(2)/(1')/(2')
+    pin_table: [[1, T1, passive], [2, T2, passive], [3, "T1'", passive], [4, "T2'", passive]]
+  BSS123:
+    <<: *disc
+    critical: true
+    # BSS123/D Rev 12 p1 marking diagram (case 318 style 21): 1 gate, 2 source, 3 drain
+    pin_table: [[1, G, passive], [2, S, passive], [3, D, passive]]
+  MMBZ5242BLT1G:
+    <<: *disc
+    critical: true
+    erc_notes: "pin 2 is not connected (case 318 style 8, p8): a hidden no_connect pin so the pad maps to a pin"
+    # MMBZ5221BLT1/D Rev 17 p1 (SOT-23 case 318 style 8: 3 cathode, 1 anode) and p8 STYLE 8: 1 anode, 2 no connection, 3 cathode
+    pin_table: [[1, A, passive], [2, NC, no_connect], [3, K, passive]]
+  DMP10H400SE-13:
+    <<: *disc
+    critical: true
+    # DS37841 Rev 3-2 p1 Pin Out - Top View (names only; numbering per the Diodes_SOT223 record): 1 G, 2 D (and tab), 3 S
+    pin_table: [[1, G, passive], [2, D, passive], [3, S, passive]]
+  SUM90P10-19L-E3:
+    <<: *disc
+    critical: true
+    # 73474 Rev F p1 TO-263 Top View (tab at the back): G, D (cut, tab), S left to right; numbering as the DPAK: 1 G, 2 D (tab), 3 S
+    pin_table: [[1, G, passive], [2, D, passive], [3, S, passive]]
+  PCSR2512BR020M6:
+    <<: *disc
+    critical: true
+    # C16009 V8 p3 recommended land: each end split into an "I" (current) and a "V" (sense) pad; the maker numbers none.
+    # Numbered as KiCad's R_Shunt: 1 and 4 the current pads, 2 and 3 the sense pads; 1-2 one end, 3-4 the other
+    pin_table: [[1, I1, passive], [2, V1, passive], [3, V2, passive], [4, I2, passive]]
+  SQD40P10-40L_GE3:
+    <<: *disc
+    critical: true
+    # 67022 Rev B p1 TO-252 Top View (tab up): G, D (tab), S left to right; DPAK numbering 1 G, 2 D (tab), 3 S
+    pin_table: [[1, G, passive], [2, D, passive], [3, S, passive]]
+footprints:
+  # mask/paste/corner per the land page's SOLDER MASK DETAILS, the
+  # "(R0.05) TYP" corner note and the stencil page (stencil_page).  EP paste
+  # windowing and thermal vias are owned holds (lib_check: an open hold fails
+  # a frozen library, so fab eligibility).
+  TI_DBV0005A:
+    source: "fpgen from TI land pattern DBV0005A (SOT-23-5)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT from the rendered page; mask/corner/stencil audit 2026-12-14 PT"
+    generator: fpgen
+    descr: "TI DBV0005A SOT-23-5, 1.45 mm max height"
+    envelope: [1.60, 2.90]
+    land_pattern:
+      drawing: "4214839"
+      rev: "K (08/2024)"
+      document: sn74lvc1g08
+      page: 38
+      stencil_page: 39
+      corner_r: 0.05
+      mask: {type: nsmd, margin: 0.07}
+      paste: land
+      pads:
+        - {grid: dual, n: 6, pitch: 0.95, span: 2.6, size: [1.1, 0.6], pins: [1, 2, 3, 4, null, 5]}
+  TI_DBV0006A:
+    source: "fpgen from TI land pattern DBV0006A (SOT-23-6); REF3425IDBVR prints the same drawing 4214840/G 08/2024 (SBAS804G p27)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-14 PT"
+    generator: fpgen
+    descr: "TI DBV0006A SOT-23-6, 1.45 mm max height"
+    envelope: [1.60, 2.90]
+    land_pattern:
+      drawing: "4214840"
+      rev: "G (08/2024)"
+      document: sn74lvc1g11
+      page: 35
+      stencil_page: 36
+      corner_r: 0.05
+      mask: {type: nsmd, margin: 0.07}
+      paste: land
+      pads:
+        - {grid: dual, n: 6, pitch: 0.95, span: 2.6, size: [1.1, 0.6]}
+  TI_DBZ0003A:
+    source: "fpgen from TI land pattern DBZ0003A (SOT-23-3)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-14 PT"
+    generator: fpgen
+    descr: "TI DBZ0003A SOT-23-3, 1.12 mm max height"
+    envelope: [2.37, 2.92]
+    envelope_note: "REF31xx Device Information package size 2.92 x 2.37 mm (includes leads)"
+    land_pattern:
+      drawing: "4214838"
+      rev: "F (08/2024)"
+      document: ref31
+      page: 29
+      stencil_page: 30
+      corner_r: 0.05
+      mask: {type: nsmd, margin: 0.07}
+      paste: land
+      pads:
+        - {num: 1, at: [-1.05, -0.95], size: [1.3, 0.6]}
+        - {num: 2, at: [-1.05, 0.95], size: [1.3, 0.6]}
+        - {num: 3, at: [1.05, 0], size: [1.3, 0.6]}
+  TI_DCK0005A:
+    source: "fpgen from TI land pattern DCK0005A (SC70-5)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-14 PT"
+    generator: fpgen
+    descr: "TI DCK0005A SC70-5, 1.1 mm max height"
+    envelope: [1.25, 2.00]
+    land_pattern:
+      drawing: "4214834"
+      rev: "G (11/2024)"
+      document: tlv7011
+      page: 35
+      stencil_page: 36
+      corner_r: 0.05
+      mask: {type: nsmd, margin: 0.07}
+      paste: land
+      pads:
+        - {grid: dual, n: 6, pitch: 0.65, span: 2.2, size: [0.95, 0.4], pins: [1, 2, 3, 4, null, 5]}
+  TI_DCU0008A:
+    source: "fpgen from TI land pattern DCU0008A (VSSOP-8, 0.5 mm)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-14 PT"
+    generator: fpgen
+    descr: "TI DCU0008A VSSOP-8 0.5 mm pitch, 0.9 mm max height"
+    envelope: [2.00, 2.30]
+    land_pattern:
+      drawing: "4225266"
+      rev: "A (09/2014)"
+      document: sn74lvc1g123
+      page: 27
+      stencil_page: 28
+      corner_r: 0.05
+      mask: {type: nsmd, margin: 0.05}
+      paste: land
+      pads:
+        - {grid: dual, n: 8, pitch: 0.5, span: 3.1, size: [0.85, 0.3]}
+  TI_PW0014A:
+    source: "fpgen from TI land pattern PW0014A (TSSOP-14)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-14 PT"
+    generator: fpgen
+    descr: "TI PW0014A TSSOP-14, 1.2 mm max height"
+    envelope: [4.40, 5.00]
+    land_pattern:
+      drawing: "4220202"
+      rev: "B (12/2023)"
+      document: opa4388
+      page: 42
+      stencil_page: 43
+      corner_r: 0.05
+      mask: {type: nsmd, margin: 0.05}
+      paste: land
+      pads:
+        - {grid: dual, n: 14, pitch: 0.65, span: 5.8, size: [1.5, 0.45]}
+  TI_PW0016A:
+    source: "fpgen from TI land pattern PW0016A (TSSOP-16)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-14 PT"
+    generator: fpgen
+    descr: "TI PW0016A TSSOP-16, 1.2 mm max height"
+    envelope: [4.40, 5.10]
+    envelope_note: "length 5.10 conservative (SCLS116H lists 6.60 x 5.10 incl. leads); width 4.40 PW family body"
+    land_pattern:
+      drawing: "4220204"
+      rev: "B (12/2023)"
+      document: sn74hc165
+      page: 27
+      stencil_page: 28
+      corner_r: 0.05
+      mask: {type: nsmd, margin: 0.05}
+      paste: land
+      pads:
+        - {grid: dual, n: 16, pitch: 0.65, span: 5.8, size: [1.5, 0.45]}
+  TI_PW0024A:
+    source: "fpgen from TI land pattern PW0024A (TSSOP-24)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-14 PT"
+    generator: fpgen
+    descr: "TI PW0024A TSSOP-24, 1.2 mm max height"
+    envelope: [4.40, 7.80]
+    land_pattern:
+      drawing: "4220208"
+      rev: "A (02/2017)"
+      document: tca6416a
+      page: 39
+      stencil_page: 40
+      corner_r: 0.05
+      mask: {type: nsmd, margin: 0.05}
+      paste: land
+      pads:
+        - {grid: dual, n: 24, pitch: 0.65, span: 5.8, size: [1.5, 0.45]}
+  TI_DBT0038A:
+    source: "fpgen from TI land pattern DBT0038A (TSSOP-38, 0.5 mm)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-14 PT (stencil 38X 1.5 x 0.3 = land)"
+    generator: fpgen
+    descr: "TI DBT0038A TSSOP-38 0.5 mm pitch, 1.2 mm max height"
+    envelope: [4.40, 9.70]
+    land_pattern:
+      drawing: "4220221"
+      rev: "A (05/2020)"
+      document: ads7953
+      page: 85
+      stencil_page: 86
+      corner_r: 0.05
+      mask: {type: nsmd, margin: 0.05}
+      paste: land
+      pads:
+        - {grid: dual, n: 38, pitch: 0.5, span: 5.8, size: [1.5, 0.3]}
+  TI_DGK0008A:
+    source: "fpgen from TI land pattern DGK0008A (VSSOP-8)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-14 PT"
+    generator: fpgen
+    descr: "TI DGK0008A VSSOP-8 0.65 mm pitch, 1.1 mm max height"
+    envelope: [3.00, 3.00]
+    land_pattern:
+      drawing: "4214862"
+      rev: "A (04/2023)"
+      document: tca9803
+      page: 36
+      stencil_page: 37
+      corner_r: 0.05
+      mask: {type: nsmd, margin: 0.05}
+      paste: land
+      pads:
+        - {grid: dual, n: 8, pitch: 0.65, span: 4.4, size: [1.4, 0.45]}
+  TI_DRC0010J:
+    source: "fpgen from TI land pattern DRC0010J (VSON-10 3x3, exposed pad with four tabs)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT (tab offsets read at 220 dpi: centres ±0.25, 0.25 x 0.5 mm, total EP height 3.4); mask/corner/stencil audit 2026-12-14 PT"
+    generator: fpgen
+    descr: "TI DRC0010J VSON-10 3x3 mm, 1 mm max height"
+    envelope: [3.00, 3.00]
+    land_pattern:
+      drawing: "4218878"
+      rev: "B (07/2018)"
+      document: tps3430
+      page: 35
+      stencil_page: 36
+      corner_r: 0.05
+      mask: {type: nsmd, margin: 0.07}
+      paste: land
+      pads:
+        - {grid: dual, n: 10, pitch: 0.5, span: 2.8, size: [0.6, 0.24]}
+        - {num: 11, at: [0, 0], size: [1.65, 2.4], paste: hold}
+        - {num: 11, at: [-0.25, -1.45], size: [0.25, 0.5], paste: hold}
+        - {num: 11, at: [0.25, -1.45], size: [0.25, 0.5], paste: hold}
+        - {num: 11, at: [-0.25, 1.45], size: [0.25, 0.5], paste: hold}
+        - {num: 11, at: [0.25, 1.45], size: [0.25, 0.5], paste: hold}
+    holds:
+      - {id: PASTE-EP, what: "EP stencil per p36 (80 % coverage, windowed apertures); no EP paste emitted", owner: hw-electronics, until: "phase 2 layout"}
+      - {id: VIA-EP, what: "EP thermal vias per the land drawing", owner: hw-electronics, until: "phase 2 layout"}
+    notes: "the drawn EP silhouette (body + four tabs) is the union of five copper pads numbered 11 (abutting, same pad number); each tab corner has R0.05 so the union has 0.05 mm notches at the tab roots, within the drawing's TYP radius note"
+  TI_DSE0006A:
+    source: "fpgen from TI land pattern DSE0006A (WSON-6 1.5x1.5)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT (pad 1 0.8 mm, outer edge aligned with pads 2-3, read at 200 dpi); mask/corner/stencil audit 2026-12-14 PT"
+    generator: fpgen
+    descr: "TI DSE0006A WSON-6 1.5 x 1.5 mm, 0.8 mm max height"
+    envelope: [1.50, 1.50]
+    land_pattern:
+      drawing: "4220552"
+      rev: "B (01/2024)"
+      document: tps3890
+      page: 25
+      stencil_page: 26
+      corner_r: 0.05
+      mask: {type: nsmd, margin: 0.05}
+      paste: land
+      pads:
+        # pads 1-3: solder-mask defined, 0.05 min metal under mask; the
+        # printed size is the opening (copper = opening + 0.1)
+        - {num: 1, at: [-0.55, -0.5], size: [0.8, 0.25], mask: {type: smd, under: 0.05}}
+        - {num: 2, at: [-0.6, 0], size: [0.7, 0.25], mask: {type: smd, under: 0.05}}
+        - {num: 3, at: [-0.6, 0.5], size: [0.7, 0.25], mask: {type: smd, under: 0.05}}
+        # pads 4-6: non-solder-mask defined, 0.05 max; printed size = metal
+        - {num: 4, at: [0.6, 0.5], size: [0.7, 0.25]}
+        - {num: 5, at: [0.6, 0], size: [0.7, 0.25]}
+        - {num: 6, at: [0.6, -0.5], size: [0.7, 0.25]}
+  TI_DSS0012B:
+    source: "fpgen from TI land pattern DSS0012B (WSON-12 2x3)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-14 PT"
+    generator: fpgen
+    descr: "TI DSS0012B WSON-12 2 x 3 mm, 0.8 mm max height"
+    envelope: [2.00, 3.00]
+    land_pattern:
+      drawing: "4218908"
+      rev: "A (01/2017)"
+      document: tps61094
+      page: 39
+      stencil_page: 40
+      corner_r: 0.05
+      mask: {type: nsmd, margin: 0.05}
+      paste: land
+      pads:
+        - {grid: dual, n: 12, pitch: 0.5, span: 1.9, size: [0.5, 0.25]}
+        - {num: 13, at: [0, 0], size: [1.0, 2.65], paste: hold}
+    holds:
+      - {id: PASTE-EP, what: "EP stencil per p40 (83 %, 2X 0.95 x 1.17); no EP paste emitted", owner: hw-electronics, until: "phase 2 layout"}
+      - {id: VIA-EP, what: "EP thermal vias per the land drawing", owner: hw-electronics, until: "phase 2 layout"}
+  TI_DDA0008B:
+    source: "fpgen from TI land pattern DDA0008B (SO-8 PowerPAD)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-14 PT"
+    generator: fpgen
+    descr: "TI DDA0008B HSOIC-8 PowerPAD, 1.7 mm max height"
+    envelope: [3.90, 4.89]
+    land_pattern:
+      drawing: "4214849"
+      rev: "B (09/2025)"
+      document: lmr38020
+      page: 38
+      stencil_page: 39
+      corner_r: 0.05
+      mask: {type: nsmd, margin: 0.07}
+      paste: land
+      pads:
+        - {grid: dual, n: 8, pitch: 1.27, span: 5.4, size: [1.55, 0.6]}
+        # pad 9: metal 2.95 x 4.9 (note 9: may vary for creepage), solder-
+        # mask opening 2.71 x 3.4; stencil p39: 100 % of the opening
+        - {num: 9, at: [0, 0], size: [2.95, 4.9], mask: {type: aperture, size: [2.71, 3.4]}, paste: {size: [2.71, 3.4]}}
+    holds:
+      - {id: VIA-EP, what: "EP thermal vias per the land drawing", owner: hw-electronics, until: "phase 2 layout"}
+  TI_DNP0006A:
+    source: "fpgen from TI land pattern DNP0006A (USON-6 2x2)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-14 PT"
+    generator: fpgen
+    descr: "TI DNP0006A USON-6 2 x 2 mm, 0.65 mm max height"
+    envelope: [2.00, 2.00]
+    land_pattern:
+      drawing: "4221434"
+      rev: "C (01/2018)"
+      document: opt3001
+      page: 42
+      stencil_page: 43
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.07}
+      paste: land
+      pads:
+        # leads drawn obround (full-radius ends): KiCad oval
+        - {grid: dual, n: 6, pitch: 0.65, span: 1.9, size: [0.5, 0.25], shape: oval}
+        - {num: 7, at: [0, 0], size: [0.65, 1.35], paste: hold}
+    holds:
+      - {id: PASTE-EP, what: "EP stencil per p43 (88 %); no EP paste emitted", owner: hw-electronics, until: "phase 2 layout"}
+  TI_DWZ0008A:
+    source: "fpgen from TI land pattern DWZ0008A (SOIC-8 wide body, 9.1 mm clearance/creepage)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-14 PT (no corner radius printed: square)"
+    generator: fpgen
+    descr: "TI DWZ0008A SOIC-8 wide, 2.8 mm max height"
+    envelope: [7.50, 5.85]
+    land_pattern:
+      drawing: "4226306"
+      rev: "A (09/2020)"
+      document: tpsi3050
+      page: 40
+      stencil_page: 41
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.07}
+      paste: land
+      pads:
+        - {grid: dual, n: 8, pitch: 1.27, span: 10.9, size: [1.8, 0.6]}
+      # isolation barrier: no copper of any kind between the primary (1-4)
+      # and secondary (5-8) pad rows, inner pad edges x = +-4.55, over the
+      # package width plus courtyard; board DRC enforces it.  A board-level
+      # barrier extension beyond the package (slot / pour pull-back per
+      # the creepage table) is a phase-2 layout item.
+      keepouts:
+        - name: "TPSI3050 isolation barrier"
+          layers: ["*.Cu"]
+          rules: {tracks: not_allowed, vias: not_allowed, pads: not_allowed, copperpour: not_allowed, footprints: allowed}
+          polygon: [[-4.55, -3.175], [4.55, -3.175], [4.55, 3.175], [-4.55, 3.175]]
+  TI_DNH0008A:
+    source: "fpgen from TI land pattern DNH0008A (VSONP-8 3.3x3.3, CSD19538Q3A)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN + lp_plot; transcription by hw-electronics 2026-12-14 PT (pad 9 x from -0.56 to +1.215; fingers 5-8 0.635 x 0.3 beyond pad 9); joined comb and p12 stencil windows 2026-12-14 PT"
+    generator: fpgen
+    descr: "TI DNH0008A VSONP-8 3.3 x 3.3 mm, 0.9 mm max height"
+    envelope: [3.30, 3.30]
+    land_pattern:
+      drawing: "4222499"
+      rev: "C (02/2025)"
+      document: csd19538q3a
+      page: 11
+      stencil_page: 12
+      corner_r: 0.05
+      # whole pattern SOLDER MASK DEFINED, 0.05 min metal under mask: the
+      # printed sizes are the openings (R0.05); copper = opening + 0.1.
+      # The drain window is one comb (p11/p12 green mask edge): each finger
+      # opening 5-8 runs from the pad 9 opening edge (x 1.215) to x 1.85
+      # and is extended 0.1 into pad 9 (x from 1.115) so the union has no
+      # radius notches at the finger roots; finger and pad 9 copper overlap
+      # (same net, D).
+      mask: {type: smd, under: 0.05}
+      paste: land
+      pads:
+        - {num: 1, at: [-1.55, -0.975], size: [0.6, 0.3]}
+        - {num: 2, at: [-1.55, -0.325], size: [0.6, 0.3]}
+        - {num: 3, at: [-1.55, 0.325], size: [0.6, 0.3]}
+        - {num: 4, at: [-1.55, 0.975], size: [0.6, 0.3]}
+        # stencil p12: 8X 0.6 x 0.3 at x = +-1.55 (3.1 span); fingers
+        # 5-8 printed 0.6 x 0.3 at x 1.55 = finger centre + 0.0675
+        - {num: 5, at: [1.4825, 0.975], size: [0.735, 0.3], paste: {size: [0.6, 0.3], at: [0.0675, 0]}}
+        - {num: 6, at: [1.4825, 0.325], size: [0.735, 0.3], paste: {size: [0.6, 0.3], at: [0.0675, 0]}}
+        - {num: 7, at: [1.4825, -0.325], size: [0.735, 0.3], paste: {size: [0.6, 0.3], at: [0.0675, 0]}}
+        - {num: 8, at: [1.4825, -0.975], size: [0.735, 0.3], paste: {size: [0.6, 0.3], at: [0.0675, 0]}}
+        # pad 9 opening x -0.56..1.215; stencil p12: 4X 0.705 x 1.125 at
+        # x -0.208 and -0.208 + 0.905 = 0.697, y +-0.663 (76 %), R0.05
+        - {num: 9, at: [0.3275, 0], size: [1.775, 2.45], paste: {windows: [{size: [0.705, 1.125], at: [-0.5355, -0.663]}, {size: [0.705, 1.125], at: [-0.5355, 0.663]}, {size: [0.705, 1.125], at: [0.3695, -0.663]}, {size: [0.705, 1.125], at: [0.3695, 0.663]}]}}
+    holds:
+      - {id: VIA-EP, what: "drain-pad thermal vias per the land drawing", owner: hw-electronics, until: "phase 2 layout"}
+  # batch 2a-3.  Discrete makers print one land outline and no solder-mask
+  # definition: those records use the project default mask (nsmd, 0.05 mm
+  # all round; mask_note) and paste = the land.  corner_r 0 where the
+  # drawing is square.
+  TI_DRV0006A:
+    source: "fpgen from TI land pattern DRV0006A (WSON-6 2x2, TPS3808G01DRVR)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; mask/corner/stencil audit 2026-12-14 PT"
+    generator: fpgen
+    descr: "TI DRV0006A WSON-6 2 x 2 mm, 0.8 mm max height"
+    envelope: [2.00, 2.00]
+    land_pattern:
+      drawing: "4222173"
+      rev: "D (09/2026)"
+      document: tps3808
+      page: 34
+      stencil_page: 35
+      corner_r: 0.05
+      mask: {type: nsmd, margin: 0.07}
+      paste: land
+      pads:
+        - {grid: dual, n: 6, pitch: 0.65, span: 1.95, size: [0.45, 0.3]}
+        # EP: p35 prints two 1.0 x 0.7 windows (2X, 0.2 web): stencil coverage per the example
+        - {num: 7, at: [0, 0], size: [1.0, 1.6], paste: {windows: [{size: [1.0, 0.7], at: [0, -0.45]}, {size: [1.0, 0.7], at: [0, 0.45]}]}}
+    holds:
+      - {id: VIA-EP, what: "EP thermal vias per the land drawing (optional for this part)", owner: hw-electronics, until: "phase 2 layout"}
+  Diodes_SOT23:
+    source: "fpgen from the Diodes Incorporated SOT23 Suggested Pad Layout (AZ23C12, BAS21, DMG2305UX)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; the same SOT23 table is printed in DS12004 p4 and DS36196 p5"
+    generator: fpgen
+    descr: "Diodes SOT23 (3-lead), 1.15 mm max height"
+    envelope: [2.40, 2.90]
+    envelope_note: "E 2.40 max (incl. leads) x D 2.90 max (DS18003 SOT23 package outline)"
+    land_pattern:
+      drawing: "SOT23 Suggested Pad Layout"
+      rev: "DS18003 Rev 17-2"
+      document: az23
+      page: 6
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default"
+      paste: land
+      pads:
+        # C 2.0 (pad row centres), X 0.8 (pad width), Y 0.9 (pad length), pitch 1.9 (pads 1-2)
+        - {num: 1, at: [-1.0, -0.95], size: [0.9, 0.8]}
+        - {num: 2, at: [-1.0, 0.95], size: [0.9, 0.8]}
+        - {num: 3, at: [1.0, 0], size: [0.9, 0.8]}
+  Nexperia_SOT23:
+    source: "fpgen from the Nexperia SOT23 reflow soldering footprint sot023_fr (BAT54C)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT"
+    generator: fpgen
+    descr: "Nexperia SOT23 (TO-236AB), 1.1 mm max height"
+    envelope: [2.40, 2.90]
+    land_pattern:
+      drawing: "sot023_fr"
+      rev: "BAT54 series 1 July 2022, Fig. 6"
+      document: bat54c
+      page: 6
+      corner_r: 0
+      # solder lands 0.7 x 0.6 (copper), solder paste 0.6 x 0.5; the resist
+      # opening is drawn but not dimensioned: 0.075 all round scaled from
+      # the figure (mask_note)
+      mask: {type: nsmd, margin: 0.075}
+      mask_note: "solder resist drawn, not dimensioned in sot023_fr: margin scaled from the figure"
+      paste: {size: [0.6, 0.5]}
+      pads:
+        - {num: 1, at: [-1.0, -0.95], size: [0.7, 0.6]}
+        - {num: 2, at: [-1.0, 0.95], size: [0.7, 0.6]}
+        - {num: 3, at: [1.0, 0], size: [0.7, 0.6]}
+  Nexperia_SOD882:
+    source: "fpgen from the Nexperia SOD882 reflow soldering footprint (PESD5V0S1BL)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT"
+    generator: fpgen
+    descr: "Nexperia SOD882 (DFN1006-2), 0.5 mm max height"
+    envelope: [1.00, 0.60]
+    land_pattern:
+      drawing: "SOD882 reflow soldering footprint"
+      rev: "PESD5V0S1BL 29 April 2024, Fig. 10"
+      document: pesd5v0s1bl
+      page: 8
+      corner_r: 0.05
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "resist opening drawn square, 0.05 all round; KiCad's pad-to-mask offset rounds its corners to r 0.10"
+      paste: {size: [0.3, 0.6]}
+      pads:
+        - {grid: chip, span: 0.7, size: [0.4, 0.7]}
+  onsemi_SMB_403A:
+    source: "fpgen from the onsemi SMB recommended mounting footprint, case 403A-03 (MBRS2H100T3G; also SMBJ45CA/SMBJ48CA)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT; checked against Bourns SMBJ p3 (gap <= 2.69, pad h >= 2.10, w >= 1.27) and Littelfuse SMBJ p5 (I >= 2.26, J/L >= 2.16, K <= 2.74)"
+    generator: fpgen
+    descr: "SMB (DO-214AA), pad 1 = cathode (band), 2.61 mm max height (worst of the makers using it)"
+    envelope: [4.75, 3.95]
+    envelope_note: >-
+      body worst case of every part on this footprint: length 4.75 max
+      (Littelfuse SMBJ p5 B; onsemi 403A-03 4.57, Bourns SMBJ p3 A 4.57),
+      width 3.95 max (onsemi E; Littelfuse C 3.94, Bourns B 3.94).  Height
+      per part in its symbol Height_mm: Littelfuse 2.61 (p5 D), onsemi 2.47,
+      Bourns 2.44 (p3 G).  Lead tip-to-tip 5.59 max (all three) lies inside
+      the 6.58 pad span.
+    land_pattern:
+      drawing: "98ASB42669B"
+      rev: "case 403A-03 issue J"
+      document: mbrs2h100
+      page: 7
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default"
+      paste: land
+      pads:
+        # 2.261 gap, pads 2.159 x 2.743 (0.085 x 0.108 in)
+        - {grid: chip, span: 4.42, size: [2.159, 2.743]}
+  Littelfuse_SMA:
+    source: "fpgen from the Littelfuse SMA (DO-214AC) solder pad table (SMAJ48CA)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT"
+    generator: fpgen
+    descr: "SMA (DO-214AC), pad 1 = cathode side (bidirectional part: no polarity), 2.29 mm max height"
+    envelope: [4.60, 2.79]
+    envelope_note: "B max x C max (Littelfuse SMA dimensions table)"
+    land_pattern:
+      drawing: "SMA solder pads (I, J, K, L)"
+      rev: "Littelfuse SMAJ revised 11/20/15"
+      document: smaj_lf
+      page: 5
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default"
+      paste: land
+      notes: "the table gives bounds (I >= 1.80 pad height, J/L >= 2.10 pad length, K <= 2.30 gap); the record takes them at the bound: pads 2.10 x 1.80, gap 2.30 (span 4.40). onsemi 403D (2.0 x 2.0 at 4.0) does not meet J >= 2.10."
+      pads:
+        - {grid: chip, span: 4.40, size: [2.10, 1.80]}
+  Vishay_CRCW1206:
+    source: "fpgen from Vishay 20035 recommended solder pad dimensions, reflow (CRCW1206 e3)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT"
+    generator: fpgen
+    descr: "Vishay CRCW1206 e3, 0.60 mm max height"
+    envelope: [3.20, 1.60]
+    land_pattern:
+      drawing: "Recommended solder pad dimensions, reflow (CRCW1206)"
+      rev: "20035 14-Apr-2026"
+      document: crcw
+      page: 11
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default"
+      paste: land
+      pads:
+        # G 1.50 (inner gap), X 1.80, Y 1.05: span = G + Y
+        - {grid: chip, span: 2.55, size: [1.05, 1.80]}
+  Vishay_TNPW1206:
+    source: "fpgen from Vishay 28758 solder pad dimensions (TNPW1206 e3)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT"
+    generator: fpgen
+    descr: "Vishay TNPW1206 e3, 0.65 mm max height"
+    envelope: [3.20, 1.60]
+    land_pattern:
+      drawing: "Solder pad dimensions (TNPW1206)"
+      rev: "28758 23-Sep-2021"
+      document: tnpw
+      page: 13
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default"
+      paste: land
+      pads:
+        # a 0.9 (pad length), b 1.7 (pad width), l 2.0 (inner gap): span = l + a
+        - {grid: chip, span: 2.9, size: [0.9, 1.7]}
+  Vishay_MCA1206:
+    source: "fpgen from Vishay 28950 recommended solder pad dimensions, IPC-7351 reflow (MCA 1206 AT, referenced by 28952 p12)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT"
+    generator: fpgen
+    descr: "Vishay MCA1206 AT, 0.65 mm max height"
+    envelope: [3.20, 1.60]
+    land_pattern:
+      drawing: "Recommended solder pad dimensions, IPC-7351 reflow (1206)"
+      rev: "28950 12-Jul-2022"
+      document: vishay28950
+      page: 1
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default"
+      paste: land
+      pads:
+        # G 1.75, Y 1.15, X 1.80, Z 4.05: span = G + Y = 2.90
+        - {grid: chip, span: 2.90, size: [1.15, 1.80]}
+  Murata_GRM18:
+    source: "fpgen from the Murata GRM18 reflow land dimensions (GRM1885C1H101GA01D reference sheet Table 2)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-14 PT"
+    generator: fpgen
+    descr: "Murata GRM18 (0603), 0.9 mm max height"
+    envelope: [1.60, 0.80]
+    land_pattern:
+      drawing: "Land dimensions, reflow (GRM18, Table 2)"
+      rev: "GRM1885C1H101GA01-01A, specs as of Jun.17,2026"
+      document: grm188
+      page: 27
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default"
+      paste: land
+      notes: "Table 2 gives ranges a 0.6-0.8 (gap), b 0.6-0.7 (pad length), c 0.6-0.8 (pad width); the record takes the midpoints a 0.7, b 0.65, c 0.7 (span = a + b = 1.35)"
+      pads:
+        - {grid: chip, span: 1.35, size: [0.65, 0.7]}
+  # batch 2b: modules, sensors and test pads
+  Espressif_ESP32-S31-WROOM-1U:
+    source: "fpgen from the Espressif ESP32-S31-WROOM-1U recommended PCB land pattern (datasheet v0.5 Fig 11-2)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN + lp_plot; transcription by hw-electronics 2026-12-14 PT; every pad centre and size cross-checked with the Espressif KiCad footprint ESP32-S31-WROOM-1U (espressif/kicad-libraries d8c0bb9159e2559f7d61762a42413d7a8a9633fc, 2026-11-13; read only, not copied: licence NOASSERTION)"
+    generator: fpgen
+    descr: "Espressif ESP32-S31-WROOM-1U module 18 x 20.5 mm, 3.35 mm max height, U.FL (no PCB antenna keepout)"
+    envelope: [18.0, 20.5]
+    envelope_note: "18.0 x 20.5 (+/-0.15) x 3.2 (+/-0.15), Fig 11-1 module dimensions"
+    land_pattern:
+      drawing: "Fig 11-2 Recommended PCB Land Pattern (ESP32-S31-WROOM-1U)"
+      rev: "datasheet v0.5 PRELIMINARY"
+      document: s31wroom
+      page: 68
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default"
+      paste: land
+      notes: >-
+        origin at the module centre, pin 1 top left (KiCad y down).  Printed
+        dimensions checked: 16.51 (13 x 1.27 edge pitch), 2.49, 10.29,
+        2.015, 7.5, 5.6, 5.2, 17.5, 18, 20.5.  The printed 2.6 (inner top
+        row to the EP centre row) gives y -2.64; Espressif's footprint uses
+        -2.65 (within the drawing's 0.01 precision; -2.65 is kept).  The EP
+        centre row is at -0.04 while the inner side rows start at -0.05 in
+        Espressif's own footprint; kept as published.  Pin 41 is nine 0.9 mm
+        EP squares on 1.4 mm pitch (one pin, nine pads).  EP thermal vias
+        are a board item (hold VIA-EP).
+      pads:
+        - {grid: row, n: 14, start: [-8.75, -7.76], step: [0, 1.27], size: [1.5, 0.9], pins: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]}
+        - {grid: row, n: 12, start: [-6.985, 10.0], step: [1.27, 0], size: [0.9, 1.5], pins: [15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26]}
+        - {grid: row, n: 14, start: [8.75, 8.75], step: [0, -1.27], size: [1.5, 0.9], pins: [27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]}
+        - {num: 62, at: [4.0, -10.0], size: [0.9, 1.5]}
+        - {num: 63, at: [2.73, -10.0], size: [0.9, 1.5]}
+        - {num: 64, at: [1.46, -10.0], size: [0.9, 1.5]}
+        - {num: 41, at: [-2.9, -1.44], size: [0.9, 0.9]}
+        - {num: 41, at: [-1.5, -1.44], size: [0.9, 0.9]}
+        - {num: 41, at: [-0.1, -1.44], size: [0.9, 0.9]}
+        - {num: 41, at: [-2.9, -0.04], size: [0.9, 0.9]}
+        - {num: 41, at: [-1.5, -0.04], size: [0.9, 0.9]}
+        - {num: 41, at: [-0.1, -0.04], size: [0.9, 0.9]}
+        - {num: 41, at: [-2.9, 1.36], size: [0.9, 0.9]}
+        - {num: 41, at: [-1.5, 1.36], size: [0.9, 0.9]}
+        - {num: 41, at: [-0.1, 1.36], size: [0.9, 0.9]}
+        - {grid: row, n: 8, start: [1.3, -2.65], step: [-0.8, 0], size: [0.4, 0.8], pins: [42, 43, 44, 45, 46, 47, 48, 49]}
+        - {grid: row, n: 6, start: [-4.1, -1.65], step: [0, 0.8], size: [0.8, 0.4], pins: [50, 51, 52, 53, 54, 55]}
+        - {grid: row, n: 6, start: [1.1, 2.35], step: [0, -0.8], size: [0.8, 0.4], pins: [56, 57, 58, 59, 60, 61]}
+    holds:
+      - {id: S31-PRELIM, what: "land pattern from a PRELIMINARY datasheet (v0.5): re-verify against the first released revision", owner: hw-electronics, until: "fabrication readiness"}
+      - {id: VIA-EP, what: "EP (pin 41) thermal vias / GND stitching", owner: hw-electronics, until: "phase 2 layout"}
+  Acconeer_A121_fcCSP50:
+    source: "fpgen from the Acconeer A121 recommended land pattern (datasheet v1.8 Fig 9.1); ball map cross-checked with the Acconeer Altium library BGA50C50P10X10_520X550X90 (acconeer_a121_sensor_altium_lib zip sha256 dc956186db7c405b87509793ffb85443faba6ff6c87f8acf49c3c73c7758b120, converted read-only with kicad-cli 10.0.9 fp upgrade)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN + lp_plot; transcription by hw-electronics 2026-12-14 PT; every ball position equals the converted Acconeer footprint (A2 at (-1.75, -2.25))"
+    generator: fpgen
+    descr: "Acconeer A121 fcCSP-50, 0.5 mm pitch, 5.2 x 5.5 mm, 0.899 mm max height"
+    envelope: [5.2, 5.5]
+    envelope_note: "5.2 x 5.5, height 0.821 typ / 0.899 max (datasheet v1.8 Table 15)"
+    land_pattern:
+      drawing: "Fig 9.1 recommended land pattern"
+      rev: "A121 datasheet v1.8 (2025-02-03)"
+      document: a121
+      page: 32
+      corner_r: 0
+      # copper 0.30 round, solder mask opening 0.40 (NSMD, 0.05 all round),
+      # stencil 0.30 = the land
+      mask: {type: nsmd, margin: 0.05}
+      paste: land
+      notes: >-
+        top view, row A at the top, column 1 at the left; 10 x 10 grid with
+        the 50 populated balls of Table 1.  Fig 3.1 (pinout) is labelled
+        bottom view; Fig 9.1 and the Altium library are top-view land
+        patterns and agree with each other, so the record follows them.
+        Contract placement is rotated 180 deg on the chin tab (CR-3): pin
+        A1 corner orientation is checked at placement.
+      pads:
+        - {grid: array, rows: "ABCDEFGHJK", cols: 10, pitch: 0.5, size: [0.3, 0.3], shape: circle,
+           pins: [A2, A3, A4, A5, A6, A7, A8, A9, B1, B2, B9, B10, C1, C2, C9, C10, D1, D2, D9, D10,
+                  E1, E2, E9, E10, F1, F2, F9, F10, G1, G10, H1, H2, H9, H10,
+                  J1, J2, J3, J5, J6, J8, J9, J10, K2, K3, K4, K5, K6, K7, K8, K9]}
+  TagConnect_TC2030-IDC-NL:
+    source: "fpgen from the Tag-Connect TC2030-IDC-NL footprint drawing (TC2030-IDC-NL-FP rev B, sheet 1)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN + lp_plot; transcription by hw-electronics 2026-12-14 PT"
+    generator: fpgen
+    descr: "Tag-Connect TC2030-IDC-NL plug-of-nails footprint: 6 x 0.787 mm pads, 3 x 0.991 mm NPTH alignment holes, no paste"
+    envelope: [6.07, 3.02]
+    envelope_note: "pads and alignment holes (no body on the board); the cable footprint keep-out of note 1 is the declared keep-out"
+    land_pattern:
+      drawing: "TC2030-IDC-NL-FP"
+      rev: "B (12/05/19)"
+      document: tc2030nl
+      page: 1
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default (pads and NPTH)"
+      paste: none
+      paste_note: {document: tc2030nl, page: 1, rev: "B (12/05/19)", note: "TC2030-IDC-NL-FP note 3: no solder paste on the contact pads"}
+      notes: >-
+        note 2 (0.51 mm min clearance from the pads to other tracks) is a
+        board DRC rule, set in phase 2 as a netclass / custom rule; note 4
+        (do not load) is the BOM DNP.
+      pads:
+        - {num: 1, at: [-1.27, 0.635], size: [0.787, 0.787], shape: circle}
+        - {num: 2, at: [-1.27, -0.635], size: [0.787, 0.787], shape: circle}
+        - {num: 3, at: [0.0, 0.635], size: [0.787, 0.787], shape: circle}
+        - {num: 4, at: [0.0, -0.635], size: [0.787, 0.787], shape: circle}
+        - {num: 5, at: [1.27, 0.635], size: [0.787, 0.787], shape: circle}
+        - {num: 6, at: [1.27, -0.635], size: [0.787, 0.787], shape: circle}
+        - {npth: 0.991, at: [-2.54, 0.0], mask_margin: 0.05}
+        - {npth: 0.991, at: [2.54, -1.016], mask_margin: 0.05}
+        - {npth: 0.991, at: [2.54, 1.016], mask_margin: 0.05}
+      keepouts:
+        - name: "TC2030 contact area (note 1)"
+          layers: ["F.Cu"]
+          rules: {tracks: not_allowed, vias: not_allowed, pads: allowed, copperpour: allowed, footprints: allowed}
+          polygon: [[-1.27, -0.635], [1.27, -0.635], [1.27, 0.635], [-1.27, 0.635]]
+    holds:
+      - {id: TC-CLR, what: "note 2: 0.51 mm pad-to-track clearance as a board rule", owner: hw-electronics, until: "phase 2 layout"}
+      - {id: TC-PLACE, what: "phase-2 placement handoff: back side, DNP, mating orientation vs the cable keyed side, no paste on the flipped (B.Paste) output, TC-CLR rule, cable and alignment-pin access", owner: hw-electronics, until: "phase 2 placement"}
+  Panasonic_ERJP08:
+    source: "fpgen from an IPC-7351B density-B land computed from the Panasonic ERJP08 body dimensions (deviation LIB-DEV-ERJP08)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; calculation by hw-electronics 2026-12-15 PT"
+    generator: fpgen
+    descr: "Panasonic ERJP08 (1206) anti-surge chip resistor, 0.70 mm max height"
+    envelope: [3.25, 1.65]
+    envelope_note: "L 3.20 +0.05/-0.20, W 1.60 +0.05/-0.15 (ERJP08 dimensions table, p3)"
+    land_pattern:
+      drawing: "IPC-7351B RESC3216 density level B, from the ERJP08 dimensions table"
+      rev: "datasheet 10-Feb-20 p3; IPC-7351B (2010)"
+      document: erjp08
+      page: 3
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default"
+      paste: land
+      deviation:
+        id: LIB-DEV-ERJP08
+        basis: >-
+          Lead ruling 2026-12-14 23:34 PT: Panasonic's recommended land
+          (chip-resistor general technical document) was not retrievable;
+          industrial.panasonic.com timed out from builder.mi (curl, browser
+          UA, 40 s x 5 document URLs) and from the laptop (HTTP/1.1, 90 s)
+          on 2026-12-14 23:58 to 2026-12-15 00:20 PT.  The ERJP08 datasheet
+          refers land patterns to that document.
+        calc: >-
+          ERJP08 p3: L 3.00-3.25, W 1.45-1.65, b (terminal) 0.30-0.70.
+          Smin = Lmin - 2 Tmax = 1.60, Smax = Lmax - 2 Tmin = 2.65; S RMS
+          tol = sqrt(0.25^2 + 2 x 0.40^2) = 0.618 -> S 1.816-2.434.  IPC-7351B
+          density B, chip >= 0603: toe 0.35, heel 0.00, side 0.00; F 0.05,
+          P 0.025.  Zmax = 3.00 + 0.70 + sqrt(0.25^2+F^2+P^2) = 3.956 -> 4.00;
+          Gmin = 2.434 - 0.621 = 1.813 -> 1.80; Xmax = 1.45 + sqrt(0.20^2+F^2+P^2)
+          = 1.658 -> 1.70 (Z up, G down, X up to 0.05).  Pad (Z-G)/2 = 1.10
+          x 1.70, centres (Z+G)/2 = 2.90 apart.
+      pads:
+        - {grid: chip, span: 2.90, size: [1.10, 1.70]}
+    holds:
+      - {id: LIB-DEV-ERJP08, what: "IPC-7351B land in place of Panasonic's recommended ERJP08 land: verify against the Panasonic chip-resistor land document", owner: hw-electronics, until: "fabrication readiness"}
+  ST_DPAK:
+    source: "fpgen from ST DS2118 Rev 9 Figure 16 DPAK recommended footprint (TS820-600B)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-15 PT from the rendered page"
+    generator: fpgen
+    descr: "ST DPAK (TO-252), 2.40 mm max height"
+    envelope: [10.40, 6.73]
+    envelope_note: "H 10.40 max (lead tip to tab end) x E 6.73 max (Table 5 p8); centred on the land (Fig 16 gives no package-to-land offset)"
+    land_pattern:
+      drawing: "Figure 16 DPAK recommended footprint"
+      rev: "DS2118 Rev 9"
+      document: ts820
+      page: 8
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default"
+      paste: land
+      pads:
+        # 12.7 overall = tab land 6.7 + gap 3.0 + lead land 3.0; tab land
+        # 6.7 x 6.7; lead lands 1.6 high, centres 4.572 apart (2 e),
+        # symmetric about the tab centreline A; origin = centre of the 12.7
+        - {num: 2, at: [-3.0, 0], size: [6.7, 6.7]}
+        - {num: 1, at: [4.85, 2.286], size: [3.0, 1.6]}
+        - {num: 3, at: [4.85, -2.286], size: [3.0, 1.6]}
+  MillMax_0914-2-15-20-77-14-11-0:
+    source: "fpgen from the Mill-Max 0914-X-15-20-77-14-11-0 Long stroke product drawing (0914-x.svg 2020-02): solder mount in a .029 min. mounting hole"
+    licence: project
+    checked_by: "lib_check LANDPATTERN + lp_plot; transcription by hw-electronics 2026-12-15 PT from the rendered drawing"
+    generator: fpgen
+    mount: THT
+    descr: "Mill-Max 0914-2-15-20-77-14-11-0 long-stroke spring-loaded pin, solder tail (one J2 contact; the 9-pin row is placed on the board)"
+    envelope: [1.83, 1.83]
+    envelope_note: ".072 dia flange (1.83); the .055 dia shoulder (1.40) seats on the board; 0914-2 A .334 (8.48) seat to tip, B .272 (6.91), full stroke .090 +/-.005 (2.29), mid stroke .045; tail .025 dia x .115 (2.92) below the seat; lengths +/-.006, diameters +/-.002"
+    land_pattern:
+      drawing: "0914-X-15-20-77-14-11-0 Long stroke, solder mount in .029 min. mounting hole"
+      rev: "0914-x.svg 2020-02"
+      document: millmax0914
+      page: 1
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default"
+      notes: >-
+        The maker fixes only the mounting hole (.029 in = 0.737 mm minimum)
+        for a .025 +/- .002 in tail (0.5842 to 0.6858 mm).  Finished hole
+        0.85 mm, fab tolerance +/-0.08 assumed (0.77 to 0.93, >= the 0.737
+        minimum).  Stack-up (2f0dbd5 review 4): radial gap tail-to-hole
+        from (0.77 - 0.6858)/2 = 0.042 to (0.93 - 0.5842)/2 = 0.173 mm; no
+        maximum gap is proven (the earlier "<= 0.15" was wrong: the
+        smallest tail in the largest hole gives 0.173).  Copper 1.40 mm
+        round = the .055 seating-shoulder diameter: annular ring 0.275 at
+        the nominal hole, 0.235 at the 0.93 maximum, before drill
+        registration.  Neither the drill nor the ring is a maker land, and
+        the acceptable gap for the solder process is unconfirmed: hold
+        MM-HOLE stays open.
+      pads:
+        - {num: 1, at: [0, 0], size: [1.40, 1.40], drill: 0.85}
+    holds:
+      - {id: MM-HOLE, what: "0.85 finished hole / 1.40 ring chosen against the maker's .029 min hole: confirm the finished-hole tolerance with the selected fab and that a radial gap up to 0.173 (min tail in max hole) suits the solder process (THT on the back face); 0.15 unproven", owner: hw-electronics, until: "fabrication readiness"}
+  MillMax_0914-2_J2_1x09:
+    source: "fpgen: nine Mill-Max 0914-2-15-20-77-14-11-0 contacts (land as MillMax_0914-2-15-20-77-14-11-0) at the contract J2 pitch"
+    licence: project
+    checked_by: "lib_check LANDPATTERN + lp_plot; positions by hw-electronics 2026-12-15 PT from contract section 4 and the lead pitch ruling (#10 7740984693)"
+    generator: fpgen
+    mount: THT
+    descr: "J2 plate-to-body contact row: 9 x Mill-Max 0914-2-15-20-77-14-11-0, pin order DET_A R C W1 Y1 G S1 S2 DET_B; drawn as seen from the component (back) face, so place on B.Cu"
+    envelope: [28.15, 1.83]
+    envelope_note: "hull of the nine .072 (1.83) flanges: centre span 26.32 + 1.83; each contact as MillMax_0914-2-15-20-77-14-11-0 (seat to tip .334 = 8.48 free)"
+    land_pattern:
+      drawing: "0914-X-15-20-77-14-11-0 Long stroke, solder mount in .029 min. mounting hole"
+      rev: "0914-x.svg 2020-02"
+      document: millmax0914
+      page: 1
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default"
+      notes: >-
+        Each land as MillMax_0914-2-15-20-77-14-11-0 (0.85 hole, 1.40 land;
+        radial gap 0.042 to 0.173, ring 0.235 at the maximum hole before
+        registration; hold MM-HOLE).  Positions: contract section 4 pitch 2.54 mm with
+        +1.5 mm on both sides of R (pin 2) and C (pin 3), extras adding (lead
+        ruling #10 7740984693): gaps 1-2 4.04, 2-3 5.54, 3-4 4.04, then
+        2.54; span 26.32, centred on the origin (pin 1 at -13.16).  Pad
+        edges reach x +/-13.86 and the flange hull +/-14.075, inside zone B9
+        x +/-17 if the row centre is placed at x 0 (layout).
+      pads:
+        - {num: 1, at: [-13.16, 0], size: [1.40, 1.40], drill: 0.85}
+        - {num: 2, at: [-9.12, 0], size: [1.40, 1.40], drill: 0.85}
+        - {num: 3, at: [-3.58, 0], size: [1.40, 1.40], drill: 0.85}
+        - {num: 4, at: [0.46, 0], size: [1.40, 1.40], drill: 0.85}
+        - {num: 5, at: [3.00, 0], size: [1.40, 1.40], drill: 0.85}
+        - {num: 6, at: [5.54, 0], size: [1.40, 1.40], drill: 0.85}
+        - {num: 7, at: [8.08, 0], size: [1.40, 1.40], drill: 0.85}
+        - {num: 8, at: [10.62, 0], size: [1.40, 1.40], drill: 0.85}
+        - {num: 9, at: [13.16, 0], size: [1.40, 1.40], drill: 0.85}
+    holds:
+      - {id: MM-HOLE, what: "0.85 finished hole / 1.40 ring chosen against the maker's .029 min hole (as the single contact): confirm the fab hole tolerance and that a radial gap up to 0.173 suits the solder process; 0.15 unproven", owner: hw-electronics, until: "fabrication readiness"}
+      - {id: J2-VIEW, what: "pin 1 at -x in the component (back) face view, i.e. contract 'back view' left to right; layout and mechanical confirm the mirrored front view before placement", owner: hw-electronics, until: "phase 2 layout"}
+  # batch 2b/C (hw-electronics 2026-12-15 PT, transcribed from the rendered pages)
+  ST_UFQFPN48_A0B9:
+    source: "fpgen from ST DS11453 Rev 3 Figure 65 UFQFPN48 recommended footprint (A0B9_FP_V2) (STM32L431CBU6)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-15 PT from the rendered page"
+    generator: fpgen
+    descr: "ST UFQFPN48 7 x 7 mm, 0.5 mm pitch, exposed pad, 0.60 mm max height"
+    envelope: [7.10, 7.10]
+    envelope_note: "D, E 7.100 max (Table 102 p198)"
+    land_pattern:
+      drawing: "A0B9_FP_V2 (Figure 65)"
+      rev: "DS11453 Rev 3"
+      document: stm32l431
+      page: 198
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default"
+      paste: land
+      notes: >-
+        Figure 65: pad 0.30 x 0.55, pitch 0.50, 12 per side; outer extent
+        7.30 and inner 6.20 across the pad rows, so pad centres at +/-3.375;
+        5.80 = 11 x 0.50 + 0.30 along each row; exposed pad 5.60 x 5.60.
+        Pin 1 top left, counter-clockwise (13 bottom left, 25 bottom right,
+        37 top right) as drawn.  Land 1 has its inner corner on the pin-2
+        side clipped (the drawing's pin-1 cue; not dimensioned): read from
+        the vector drawing on p198 as a 45-degree clip with 0.10 mm legs (the
+        clip line spans 2.14 pt in x and y where the 0.55 x 0.30 land spans
+        11.75 x 6.40 pt, 21.35 pt/mm), drawn as chamfer bottom_right 0.10.
+        p197 note 3: solder the exposed pad to PCB ground.
+      pads:
+        - {num: 1, at: [-3.375, -2.75], size: [0.55, 0.30], chamfer: {corner: bottom_right, size: 0.10}}
+        - {grid: row, n: 11, start: [-3.375, -2.25], step: [0, 0.5], size: [0.55, 0.30], pins: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]}
+        - {grid: row, n: 12, start: [-2.75, 3.375], step: [0.5, 0], size: [0.30, 0.55], pins: [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]}
+        - {grid: row, n: 12, start: [3.375, 2.75], step: [0, -0.5], size: [0.55, 0.30], pins: [25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36]}
+        - {grid: row, n: 12, start: [2.75, -3.375], step: [-0.5, 0], size: [0.30, 0.55], pins: [37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48]}
+        - {num: 49, at: [0, 0], size: [5.60, 5.60], paste: hold}
+    holds:
+      - {id: PASTE-EP, what: "EP stencil (windowed apertures, coverage to be set with the assembler); no EP paste emitted", owner: hw-electronics, until: "phase 2 layout"}
+      - {id: VIA-EP, what: "EP ground vias (p197 note 3: solder the pad to PCB ground)", owner: hw-electronics, until: "phase 2 layout"}
+  ECS_ECX-2236:
+    source: "fpgen from the ECS ECX-2236 suggested land pattern (Figure 2) (ECS-240-8-36-RWN-TR)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-15 PT from the rendered page"
+    generator: fpgen
+    descr: "ECS ECX-2236 2.5 x 2.0 mm 4-pad SMD crystal, 0.60 mm max height"
+    envelope: [2.60, 2.10]
+    envelope_note: "2.5 +/-0.1 x 2.0 +/-0.1 (Figure 1 p1); height 0.5 +/-0.1"
+    land_pattern:
+      drawing: "ECX-2236 Figure 2 suggested land pattern"
+      rev: "Rev.2021"
+      document: ecx2236
+      page: 1
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default"
+      paste: land
+      notes: >-
+        Figure 2: pads 1.2 (x) x 1.0 (y), centres 1.7 apart in x and 1.3
+        apart in y.  Figure 1 has three plan drawings: the outline at left
+        (#4 top left, #3 top right, #1 bottom left, #2 bottom right), the
+        pad drawing labelled <Top View> (#1 top left, #2 top right, #4
+        bottom left, #3 bottom right) and the drawing below it with dashed
+        (hidden) pads and the internal crystal, "#2 & #4: grounded to metal
+        lid" (numbered as the outline).  Pad connections: 1 In/Out, 2 Gnd,
+        3 Out/In, 4 Gnd.  "Pad 1 & 3 are interchangeable" allows only 1
+        with 3 (and 2 with 4) within one view.  The <Top View> drawing is
+        the vertical mirror of the other two, and a vertical mirror moves
+        the crystal pads onto the ground diagonal, so the readings are not
+        electrically the same.  The land follows the outline and the
+        hidden-pad drawing, which agree with each other (#1 bottom left, #2
+        bottom right, #3 top right, #4 top left, viewed from the top;
+        crystal on the 1-3 diagonal, ground on 2-4); the <Top View> label
+        is read as the pad side seen from below.  That reading is a hold
+        (ECS-ORIENT) until the maker confirms it or first-article
+        continuity (1-3 open, 2-4 to lid) checks it.
+      pads:
+        - {num: 1, at: [-0.85, 0.65], size: [1.2, 1.0]}
+        - {num: 2, at: [0.85, 0.65], size: [1.2, 1.0]}
+        - {num: 3, at: [0.85, -0.65], size: [1.2, 1.0]}
+        - {num: 4, at: [-0.85, -0.65], size: [1.2, 1.0]}
+    holds:
+      - {id: ECS-ORIENT, what: "pad numbering follows the outline and hidden-pad drawings (#1 bottom left, crystal on 1-3); the <Top View> pad drawing is their mirror; confirm with ECS or at first article", owner: hw-electronics, until: "first article", verify_at: "first-article continuity: 1-3 open (crystal), 2-4 to the lid"}
+  Bourns_MF-MSMF_Style2:
+    source: "fpgen from the Bourns MF-MSMF recommended pad layout, Style 2 (MF-MSMF035/60X-2)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-15 PT from the rendered page"
+    generator: fpgen
+    descr: "Bourns MF-MSMF 1812 PPTC, Style 2 terminations, 1.80 mm max height"
+    envelope: [4.83, 3.41]
+    envelope_note: "A 4.37-4.83, B 3.07-3.41, C 1.80 max (p7 product dimensions, MF-MSMF035/60X)"
+    land_pattern:
+      drawing: "MF-MSMF recommended pad layout, Style 2"
+      rev: "Bourns MF-MSMF datasheet (PDF modified 2026-09-10)"
+      document: mfmsmf
+      page: 7
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default"
+      paste: land
+      notes: "pads 1.68 (x) x 2.95 (y), 3.10 apart inside, so centres 4.78 apart; non-polar (pad 1 = pin 1 of the two-pin symbol)"
+      pads:
+        - {grid: chip, span: 4.78, size: [1.68, 2.95]}
+  Panasonic_EVQP7C:
+    source: "fpgen from the Panasonic EVQP7 No. 2 (with boss) PWB land pattern for reference (EVQP7C01P)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-15 PT from the rendered page"
+    generator: fpgen
+    descr: "Panasonic EVQP7C side-push light-touch switch with boss, 1.35 mm height"
+    envelope: [4.70, 4.20]
+    envelope_note: "4.7 across the terminals; 3.55 overall in y including the knob, 2.9 without it (No. 2 drawing p2, +/-0.2 general).  The drawing gives no body-to-land offset, so the envelope is conservative: the 2.9 frame centred on the land plus the 0.65 knob on both sides (2 x 2.10)"
+    land_pattern:
+      drawing: "EVQP7C/EVQP7L (No. 2) PWB land pattern for reference"
+      rev: "ANCTB21E 201703-Fd"
+      document: evqp7
+      page: 2
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default (pads and NPTH)"
+      paste: land
+      notes: >-
+        Land: 5.0 +/-0.1 outside and 2.2 +/-0.1 inside across x, so pads
+        1.4 wide at x +/-1.8; 2.5 +/-0.1 outside and 0.4 +/-0.1 between
+        rows in y, so pads 1.05 high at y +/-0.725; two boss holes 2-dia
+        0.7 +0.2/0 at 1.8 +/-0.05 apart on the centreline (drilled at the
+        0.7 minimum; boss dia 0.65 +0/-0.1).  Terminals as the top view:
+        1 = (1) top left, 3 = (1') top right, 2 = (2) bottom left, 4 = (2')
+        bottom right; (1)-(1') and (2)-(2') are common, the switch joins
+        the two pairs.  The land figure is assumed drawn in the top-view
+        orientation (not stated); a top/bottom mirror only swaps the two
+        common pairs, which is electrically the same.  The side-push knob
+        is the 1.7-wide tab at +y in the top view.
+      pads:
+        - {num: 1, at: [-1.8, -0.725], size: [1.4, 1.05]}
+        - {num: 2, at: [-1.8, 0.725], size: [1.4, 1.05]}
+        - {num: 3, at: [1.8, -0.725], size: [1.4, 1.05]}
+        - {num: 4, at: [1.8, 0.725], size: [1.4, 1.05]}
+        - {npth: 0.7, at: [0, -0.9], mask_margin: 0.05}
+        - {npth: 0.7, at: [0, 0.9], mask_margin: 0.05}
+    holds:
+      - {id: EVQ-ORIENT, what: "the land figure is assumed drawn in the top-view orientation (not stated); the side-push knob direction and the 1-3 / 2-4 common pairs are checked on the part", owner: hw-electronics, until: "first article", verify_at: "first-article continuity (1-3 and 2-4 common, pairs joined when pressed) and a fit check of the knob direction"}
+  onsemi_SOT23_318:
+    source: "fpgen from the onsemi SOT-23-3 case 318 recommended mounting footprint (98ASB42226B issue AV) (BSS123, MMBZ5242BLT1G)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-15 PT from the rendered page (printed in BSS123/D Rev 12 p7 and MMBZ5221BLT1/D Rev 17 p7)"
+    generator: fpgen
+    descr: "onsemi SOT-23-3 (TO-236) case 318, 1.11 mm max height"
+    envelope: [2.64, 3.04]
+    envelope_note: "HE 2.64 max x D 3.04 max (case 318 issue AV table), drawing rotated 90 deg clockwise"
+    land_pattern:
+      drawing: "98ASB42226B recommended mounting footprint"
+      rev: "case 318 issue AV (01 DEC 2026)"
+      document: bss123_on
+      page: 7
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default"
+      paste: land
+      notes: >-
+        As drawn (pin 3 up): 3x pads 0.56 wide x 0.95 long, 2.90 overall, so
+        row centres +/-0.975; pins 1 and 2 at -/+0.95 (0.95 pitch about the
+        centreline).  Rotated 90 deg clockwise (no mirror) to the library
+        SOT23 orientation: pins 1-2 on the left, 3 on the right; pads 0.95
+        (x) x 0.56 (y).
+      pads:
+        - {num: 1, at: [-0.975, -0.95], size: [0.95, 0.56]}
+        - {num: 2, at: [-0.975, 0.95], size: [0.95, 0.56]}
+        - {num: 3, at: [0.975, 0], size: [0.95, 0.56]}
+  Diodes_SOT223:
+    source: "fpgen from the Diodes SOT223 suggested pad layout (DMP10H400SE-13)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-15 PT from the rendered page"
+    generator: fpgen
+    descr: "Diodes SOT223, 1.65 mm max height"
+    envelope: [7.10, 6.55]
+    envelope_note: "E1 7.10 max (lead tip to tab) x D 6.55 max (DS37841 p6 SOT223 table)"
+    land_pattern:
+      drawing: "SOT223 Suggested Pad Layout"
+      rev: "DS37841 Rev 3-2"
+      document: dmp10h400se
+      page: 6
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default"
+      paste: land
+      notes: >-
+        C 2.30 (lead pitch), C1 6.40 (lead-row to tab-row centres), X 1.20 x
+        Y 1.60 (lead pads), X1 3.30 x Y1 1.60 (tab pad), Y2 8.00 overall
+        (= 6.40 + 0.80 + 0.80).  Drawn tab up; rotated 90 deg clockwise
+        (no mirror) so the leads are on the left, origin at the C1
+        midpoint.  Pin numbers are not printed: the p1 "Pin Out - Top View"
+        (tab left, leads right, top to bottom S, D, G) rotated 180 deg
+        gives leads top to bottom G, D, S on the left, numbered 1, 2, 3
+        (JEDEC: lead 1 leftmost with the tab up); the tab is drain and
+        carries pad number 2 with the centre lead.
+      pads:
+        - {num: 1, at: [-3.2, -2.3], size: [1.60, 1.20]}
+        - {num: 2, at: [-3.2, 0], size: [1.60, 1.20]}
+        - {num: 3, at: [-3.2, 2.3], size: [1.60, 1.20]}
+        - {num: 2, at: [3.2, 0], size: [1.60, 3.30]}
+    holds:
+      - {id: DMP-PINNUM, what: "DS37841 prints pin names only (G, D, S); numbers 1-3 are assigned by the JEDEC SOT223 convention", owner: hw-electronics, until: "first article", verify_at: "first-article X-ray or continuity: G on pad 1, D on pad 2 and the tab, S on pad 3"}
+  Vishay_DPAK_AN826:
+    source: "fpgen from Vishay AN826 recommended minimum pads for DPAK (TO-252) (SQD40P10-40L_GE3)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-15 PT from the rendered page"
+    generator: fpgen
+    descr: "Vishay DPAK (TO-252AA), 2.38 mm max height"
+    envelope: [10.41, 6.73]
+    envelope_note: "H 10.41 max (lead tip to tab end) x E 6.73 max (p8 TO-252AA outline 64424); centred on the land (AN826 gives no package-to-land offset)"
+    land_pattern:
+      drawing: "AN826 recommended minimum pads for DPAK"
+      rev: "72594 (21-Jan-08)"
+      document: sqd40p10
+      page: 9
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default"
+      paste: land
+      notes: >-
+        Tab pad 6.180 (x) x 5.690 (y), gap 2.202, lead pads 2.286 (x) x
+        1.397 (y) at +/-2.286 in y; 10.668 overall, origin at its centre:
+        tab centre x -2.244, lead centres x +4.191.  Orientation as ST_DPAK:
+        tab left; with the tab up the leads read 1 G (left), 3 S (right),
+        rotated 90 deg counter-clockwise (no mirror) G is at +y.  Pin 2
+        (drain) is the tab; the centre lead is cut.
+      pads:
+        - {num: 2, at: [-2.244, 0], size: [6.180, 5.690]}
+        - {num: 1, at: [4.191, 2.286], size: [2.286, 1.397]}
+        - {num: 3, at: [4.191, -2.286], size: [2.286, 1.397]}
+  Vishay_D2PAK_AN826:
+    source: "fpgen from Vishay AN826 recommended minimum pads for D2PAK 3-lead (73397) (SUM90P10-19L-E3)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-15 PT from the rendered page"
+    generator: fpgen
+    descr: "Vishay D2PAK (TO-263) 3-lead, 4.83 mm max height"
+    envelope: [15.88, 10.55]
+    envelope_note: "combined body envelope of both factory packages in TO-263 outline 71198 Rev L (S24-1080, 28-Oct-2024) of the hashed 73474 Rev F (1cf360b review 4): overall length max(facility T L 15.875 (p6), facility N H 15.6 (p7)) = 15.875 x width max(T E 10.414, N E 10.55) = 10.55; height max(T A 4.826, N A 4.56) = 4.826; centred on the land (AN826 gives no package-to-land offset)"
+    land_pattern:
+      drawing: "AN826 recommended minimum pads for D2PAK: 3-Lead"
+      rev: "73397 (11-Apr-05)"
+      document: sum90p10
+      page: 8
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default"
+      paste: land
+      notes: >-
+        Drawn tab up, inches primary (mm in brackets): tab pad 0.420
+        (10.668) wide x 0.355 (9.017) high; gap 0.145 (3.683); lead pads
+        0.135 (3.429) high, 16.129 overall; lead pads 0.200 (5.080) apart
+        edge to edge (= centre pitch) and 0.050 (printed 1.257) wide.  The
+        bracketed 1.257 is used, as for the other figures (0.050 in is
+        1.270; the drawing scales to 1.25; the 0.013 mm difference is recorded,
+        not resolved: the narrower printed mm figure is drawn).  Lead pair centred on the tab
+        (as drawn; not dimensioned).  Origin at the overall centre: tab
+        centre -3.556, lead centres +6.350 from it.  Orientation as
+        Vishay_DPAK_AN826: tab left; with the tab up the leads read 1 G
+        (left), 3 S (right), rotated 90 deg counter-clockwise (no mirror) G
+        is at +y.  Pin 2 (drain) is the tab; the centre lead is cut.
+      pads:
+        - {num: 2, at: [-3.556, 0], size: [9.017, 10.668]}
+        - {num: 1, at: [6.350, 2.54], size: [3.429, 1.257]}
+        - {num: 3, at: [6.350, -2.54], size: [3.429, 1.257]}
+  RESI_PCSR2512:
+    source: "fpgen from the RESI PCSR2512 recommended land (spec C16009 V8 p3) (PCSR2512BR020M6)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-15 PT from the rendered page"
+    generator: fpgen
+    descr: "RESI PCSR2512 moulded alloy shunt, four-pad Kelvin land, 0.90 mm max height"
+    envelope: [6.60, 3.40]
+    envelope_note: "L 6.4 +/-0.2 x W 3.2 +/-0.2, T 0.8 +/-0.1 (p3 table)"
+    land_pattern:
+      drawing: "PCSR2512 recommended land (推荐焊盘尺寸)"
+      rev: "C16009 V8 (2025-10-29)"
+      document: pcsr2512
+      page: 3
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default"
+      paste: land
+      notes: >-
+        Table p3: a 4.0 (between the inner edges of the two "I" current
+        pads), d 1.65 x c 2.0 ("I" pads), e 1.4 x b 1.2 ("V" sense pads), f
+        0.5 (I to V gap within one end).  As drawn (not dimensioned) each
+        end's I and V pads share their outer edge and the two ends span the
+        same c + f + b = 3.7 in y; the ends are point-symmetric (left: I
+        top, V below; right: V top, I below).  So outer edges +/-3.65; I
+        centres x +/-2.825, V centres x +/-2.95; left I y -0.85, left V
+        y +1.25, right V y -1.25, right I y +0.85.  The sheet warns that a
+        different land degrades TCR and current-sense accuracy.
+      pads:
+        - {num: 1, at: [-2.825, -0.85], size: [1.65, 2.0]}
+        - {num: 2, at: [-2.95, 1.25], size: [1.4, 1.2]}
+        - {num: 3, at: [2.95, -1.25], size: [1.4, 1.2]}
+        - {num: 4, at: [2.825, 0.85], size: [1.65, 2.0]}
+    holds:
+      - {id: PCSR-ALIGN, what: "ASSUMPTION: the I/V pad alignment within each end (shared outer edge, point-symmetric ends) is read from the p3 drawing, not dimensioned (1cf360b review 5, lead ruling #10 7749625624)", owner: hw-electronics, until: "first article", verify_at: "first article: (1) inspect pad-to-contact overlap at each of the four terminations (X-ray or top-down optical; each I and V contact fully on its pad, no I-V bridge across the 0.5 f gap); (2) solder seating: wetted fillet at every termination, part flat (no tilt or tombstone); (3) Kelvin 4-wire resistance at the V pads equals 20 mOhm within the 0.1 % (B) tolerance plus meter uncertainty, with current through the I pads"}
+  Sensirion_SHT4x_DFN4:
+    source: "fpgen from the Sensirion SHT4x recommended land pattern (Figure 17) (SHT45-AD1B-R2)"
+    licence: project
+    checked_by: "lib_check LANDPATTERN; transcription by hw-electronics 2026-12-15 PT from the rendered page (200 dpi)"
+    generator: fpgen
+    descr: "Sensirion SHT4x DFN-4 1.5 x 1.5 mm (blank package), 0.59 mm max height"
+    envelope: [1.60, 1.60]
+    envelope_note: "1.5 +/-0.1 x 1.5 +/-0.1, height 0.54 +/-0.05 (Figure 15, blank package; SHT45-AD1B is option B, Table 11)"
+    land_pattern:
+      drawing: "SHT4x Figure 17 recommended land pattern"
+      rev: "Version 6.4 (November 2023)"
+      document: sht4x
+      page: 16
+      corner_r: 0
+      mask: {type: nsmd, margin: 0.05}
+      mask_note: "not specified by the maker: project default"
+      paste: land
+      notes: >-
+        Figure 17 (p16): pads 0.5 (x) x 0.3 (y); centres 1.4 apart in x
+        and 0.8 in y; each pad extends (0.2) beyond the dashed package
+        outline (1.5 wide), so its inner edge (0.45 from the centre)
+        meets the package contact (0.3 x 0.4, Figure 15).  Pin 1 top
+        left, 2 bottom left, 3 bottom right, 4 top right (Figure 18,
+        transparent top view; KiCad y down).  The central die pad is not
+        soldered (5.3: Sensirion recommends against it; the heater can
+        raise the sensor temperature) and "there shall be no copper under
+        the sensor other than at the pin pads": no die-pad land, and a
+        keep-out over the package body (max 1.6 x 1.6) on every copper
+        layer (lead ruling on the 738580e review: the conservative
+        reading, no layer exception): no tracks, vias or pour.  Pads stay
+        "allowed" because KiCad DRC counts this footprint's own four pin
+        lands against its own rule area (tried pads not_allowed: the bare
+        footprint trips items_not_allowed).  Foreign pads on the front are
+        caught by courtyard overlap, but a foreign pad on the BACK side
+        under the sensor trips neither courtyard nor this area (ffc7e9c
+        review 3): hold SHT45-PADS blocks layout signoff until a board
+        check flags it.  lp_plot checks tracks across the area with KiCad
+        DRC on F.Cu, In1.Cu, In2.Cu and B.Cu.
+      pads:
+        - {num: 1, at: [-0.7, -0.4], size: [0.5, 0.3]}
+        - {num: 2, at: [-0.7, 0.4], size: [0.5, 0.3]}
+        - {num: 3, at: [0.7, 0.4], size: [0.5, 0.3]}
+        - {num: 4, at: [0.7, -0.4], size: [0.5, 0.3]}
+      keepouts:
+        - name: "SHT4x no copper under the sensor (5.3)"
+          layers: ["*.Cu"]
+          rules: {tracks: not_allowed, vias: not_allowed, pads: allowed, copperpour: not_allowed, footprints: allowed}
+          polygon: [[-0.8, -0.8], [0.8, -0.8], [0.8, 0.8], [-0.8, 0.8]]
+    holds:
+      - {id: SHT45-PADS, what: "no copper under the sensor except its four lands (5.3): the rule area allows pads (its own four would trip it), and a foreign pad on the back side under the body trips neither courtyard overlap nor the area (ffc7e9c review 3, lead ruling #10 7755763046). Clears at layout signoff (phase 2 layout) when a negative board fixture (a foreign pad on B.Cu under the SHT45 body) is flagged by the board check, and the same board without it is clean; it does not block the library", owner: hw-electronics, until: "phase 2 layout"}

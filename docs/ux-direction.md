@@ -393,7 +393,9 @@ ends. Values are proposals for prototype tuning.
 
 ### 3.3 Wake sources
 
-- **Approach** at 1–2 m (far-field, PIR class; UX recommendation). At most one
+- **Approach** at 1–2 m (far-field, PIR class; UX recommendation). **Superseded by
+  CR-3 (interface contract v0.9): the PIR is removed; radar wake is ≤ 1.5 m, in
+  front only. hw-ux is rewriting this rule.** At most one
   approach-GLANCE per 60 s; none at night.
 - **Touch**, always.
 - **Alert:** with an active alert (not info), the next approach wakes to

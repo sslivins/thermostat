@@ -1,0 +1,333 @@
+# Batch 2a-2: the remaining TI ICs of the frozen blocks (v0.8m-r3 + CR-3):
+# op-amp, comparator, shift register, I/O expander, ADC, I2C buffer,
+# watchdog, supervisor, boost, buck, light sensor, isolated switch driver
+# and the CR-3 N-FET.  Pin tables: the datasheet "Pin Configuration and
+# Functions" section of the document in DS_Rev (lib/datasheets.yaml has
+# the URL and SHA-256).  Ratings: only values printed on page 1.
+# LCSC = the maker-matched (Texas Instruments) row of
+# hardware/bom/evidence/jlc-2026-12-14a.json; JLC_Class from its
+# componentLibraryType (expand -> extended).
+# Hand_Class: H2 leaded, pitch <= 0.65 mm; H3 leadless / thermal pad;
+# H1 leaded, pitch >= 0.95 mm (DWZ SOIC-8 wide, 1.27 mm).
+# Pin types: open-drain outputs are open_collector; exposed pads,
+# timing/programming terminals and switch nodes are passive; where a
+# part has two pins on one output rail, the second is passive so ERC
+# does not see two power outputs tied together.
+- name: OPA4388IPWR
+  template: ic
+  ref: U
+  value: OPA4388
+  footprint: thermostat:TI_PW0014A
+  description: quad zero-drift RRIO precision op-amp, TSSOP-14
+  fields: &f
+    Manufacturer: Texas Instruments
+    MPN: OPA4388IPWR
+    Datasheet: https://www.ti.com/lit/ds/symlink/opa4388.pdf
+    DS_Rev: "SBOS777D, accessed 2026-12-14 PT"
+    LCSC: C2058586
+    JLC_Class: extended
+    Height_mm: "1.2"
+    Side: top
+    Mount: SMT
+    Ratings: "single supply 2.5 V to 5.5 V; offset +/-0.25 uV; GBW 10 MHz"
+    Alternates: none
+    Hand_Class: H2
+    State: library-2a
+  pins:
+    - [3, "+IN A", input, L]
+    - [2, "-IN A", input, L]
+    - [5, "+IN B", input, L]
+    - [6, "-IN B", input, L]
+    - [10, "+IN C", input, L]
+    - [9, "-IN C", input, L]
+    - [12, "+IN D", input, L]
+    - [13, "-IN D", input, L]
+    - [4, "V+", power_in, R]
+    - [1, OUT A, output, R]
+    - [7, OUT B, output, R]
+    - [8, OUT C, output, R]
+    - [14, OUT D, output, R]
+    - [11, "V-", power_in, R]
+- name: TLV7034PWR
+  template: ic
+  ref: U
+  value: TLV7034
+  footprint: thermostat:TI_PW0014A
+  description: quad nanopower push-pull comparator, TSSOP-14
+  fields: {<<: *f, MPN: TLV7034PWR, Datasheet: "https://www.ti.com/lit/ds/symlink/tlv7034.pdf",
+           DS_Rev: "SLVSE13J, accessed 2026-12-14 PT", LCSC: C3658291,
+           Ratings: "supply 1.6 V to 6.5 V; IQ 315 nA"}
+  pins:
+    - [3, "+IN A", input, L]
+    - [2, "-IN A", input, L]
+    - [5, "+IN B", input, L]
+    - [6, "-IN B", input, L]
+    - [10, "+IN C", input, L]
+    - [9, "-IN C", input, L]
+    - [12, "+IN D", input, L]
+    - [13, "-IN D", input, L]
+    - [4, VCC, power_in, R]
+    - [1, OUT A, output, R]
+    - [7, OUT B, output, R]
+    - [8, OUT C, output, R]
+    - [14, OUT D, output, R]
+    - [11, VEE, power_in, R]
+- name: SN74HC165PWR
+  template: ic
+  ref: U
+  value: SN74HC165
+  footprint: thermostat:TI_PW0016A
+  description: 8-bit parallel-load shift register, TSSOP-16
+  fields: {<<: *f, MPN: SN74HC165PWR, Datasheet: "https://www.ti.com/lit/ds/symlink/sn74hc165.pdf",
+           DS_Rev: "SCLS116H, accessed 2026-12-14 PT", LCSC: C43420,
+           Ratings: "supply 2 V to 6 V; ICC 80 uA max; +/-4 mA at 5 V"}
+  pins:
+    - [11, A, input, L]
+    - [12, B, input, L]
+    - [13, C, input, L]
+    - [14, D, input, L]
+    - [3, E, input, L]
+    - [4, F, input, L]
+    - [5, G, input, L]
+    - [6, H, input, L]
+    - [10, SER, input, L]
+    - [8, GND, power_in, L]
+    - [16, VCC, power_in, R]
+    - [1, "SH/~{LD}", input, R]
+    - [2, CLK, input, R]
+    - [15, CLK INH, input, R]
+    - [9, QH, output, R]
+    - [7, "~{QH}", output, R]
+- name: TCA6416APWR
+  template: ic
+  ref: U
+  value: TCA6416A
+  footprint: thermostat:TI_PW0024A
+  description: 16-bit I2C I/O expander with level translation, TSSOP-24
+  fields: {<<: *f, MPN: TCA6416APWR, Datasheet: "https://www.ti.com/lit/ds/symlink/tca6416a.pdf",
+           DS_Rev: "SCPS194F, accessed 2026-12-14 PT", LCSC: C130203,
+           Ratings: "supply 1.65 V to 5.5 V; 5 V tolerant I/O; 400 kHz I2C"}
+  pins:
+    - [2, VCCI, power_in, L]
+    - [23, SDA, bidirectional, L]
+    - [22, SCL, input, L]
+    - [1, "~{INT}", open_collector, L]
+    - [3, "~{RESET}", input, L]
+    - [21, ADDR, input, L]
+    - [12, GND, power_in, L]
+    - [24, VCCP, power_in, R]
+    - [4, P00, bidirectional, R]
+    - [5, P01, bidirectional, R]
+    - [6, P02, bidirectional, R]
+    - [7, P03, bidirectional, R]
+    - [8, P04, bidirectional, R]
+    - [9, P05, bidirectional, R]
+    - [10, P06, bidirectional, R]
+    - [11, P07, bidirectional, R]
+    - [13, P10, bidirectional, R]
+    - [14, P11, bidirectional, R]
+    - [15, P12, bidirectional, R]
+    - [16, P13, bidirectional, R]
+    - [17, P14, bidirectional, R]
+    - [18, P15, bidirectional, R]
+    - [19, P16, bidirectional, R]
+    - [20, P17, bidirectional, R]
+- name: ADS7953SDBTR
+  template: ic
+  ref: U
+  value: ADS7953
+  footprint: thermostat:TI_DBT0038A
+  description: 12-bit 1 MSPS 16-channel SAR ADC, SPI, TSSOP-38
+  fields: {<<: *f, MPN: ADS7953SDBTR, Datasheet: "https://www.ti.com/lit/ds/symlink/ads7953.pdf",
+           DS_Rev: "SLAS605C, accessed 2026-12-14 PT", LCSC: C701670,
+           Ratings: "analog supply 2.7 V to 5.25 V; I/O supply 1.7 V to 5.25 V; 20 MHz SPI"}
+  pins:
+    - [28, Ch0, input, L]
+    - [27, Ch1, input, L]
+    - [26, Ch2, input, L]
+    - [25, Ch3, input, L]
+    - [24, Ch4, input, L]
+    - [23, Ch5, input, L]
+    - [22, Ch6, input, L]
+    - [21, Ch7, input, L]
+    - [18, Ch8, input, L]
+    - [17, Ch9, input, L]
+    - [16, Ch10, input, L]
+    - [15, Ch11, input, L]
+    - [14, Ch12, input, L]
+    - [13, Ch13, input, L]
+    - [12, Ch14, input, L]
+    - [11, Ch15, input, L]
+    - [7, MXO, output, L]
+    - [8, AINP, input, L]
+    - [9, AINM, input, L]
+    - [4, REFP, input, L]
+    - [3, REFM, passive, L]
+    - [5, "+VA", power_in, R]
+    - [29, "+VA", power_in, R]
+    - [36, "+VBD", power_in, R]
+    - [31, "~{CS}", input, R]
+    - [32, SCLK, input, R]
+    - [33, SDI, input, R]
+    - [34, SDO, tri_state, R]
+    - [37, GPIO0/ALARM, bidirectional, R]
+    - [38, GPIO1, bidirectional, R]
+    - [1, GPIO2/RANGE, bidirectional, R]
+    - [2, "GPIO3/~{PD}", bidirectional, R]
+    - [6, AGND, power_in, R]
+    - [10, AGND, power_in, R]
+    - [19, AGND, power_in, R]
+    - [20, AGND, power_in, R]
+    - [30, AGND, power_in, R]
+    - [35, BDGND, power_in, R]
+- name: TCA9803DGKR
+  template: ic
+  ref: U
+  value: TCA9803
+  footprint: thermostat:TI_DGK0008A
+  description: 2-channel I2C buffer / level translator, VSSOP-8
+  fields: {<<: *f, MPN: TCA9803DGKR, Datasheet: "https://www.ti.com/lit/ds/symlink/tca9803.pdf",
+           DS_Rev: "SCPS267B, accessed 2026-12-14 PT", LCSC: C2687966, Height_mm: "1.1",
+           Ratings: "supply 0.8 V to 3.6 V; B-side 1.65 V to 3.6 V"}
+  pins:
+    - [1, VCCA, power_in, L]
+    - [2, SCLA, bidirectional, L]
+    - [3, SDAA, bidirectional, L]
+    - [5, EN, input, L]
+    - [4, GND, power_in, L]
+    - [8, VCCB, power_in, R]
+    - [7, SCLB, bidirectional, R]
+    - [6, SDAB, bidirectional, R]
+- name: TPS3430WDRCR
+  template: ic
+  ref: U
+  value: TPS3430W
+  footprint: thermostat:TI_DRC0010J
+  description: window watchdog timer, programmable delay, VSON-10
+  fields: {<<: *f, MPN: TPS3430WDRCR, Datasheet: "https://www.ti.com/lit/ds/symlink/tps3430.pdf",
+           DS_Rev: "SBVS366A, accessed 2026-12-14 PT", LCSC: C2870545, Height_mm: "1.0",
+           Hand_Class: H3, Ratings: "VDD 1.6 V to 6.5 V; IDD 10 uA typ"}
+  pins:
+    - [1, VDD1, power_in, L]
+    - [10, VDD2, power_in, L]
+    - [7, WDI, input, L]
+    - [3, SET0, input, L]
+    - [6, SET1, input, L]
+    - [5, GND, power_in, L]
+    - [11, EP, passive, L]
+    - [8, "~{WDO}", open_collector, R]
+    - [2, CWD, passive, R]
+    - [4, CRST, passive, R]
+    - [9, NC, no_connect, R]
+- name: TPS389001DSER
+  template: ic
+  ref: U
+  value: TPS389001
+  footprint: thermostat:TI_DSE0006A
+  description: adjustable 1% supervisor, programmable delay, WSON-6
+  fields: {<<: *f, MPN: TPS389001DSER, Datasheet: "https://www.ti.com/lit/ds/symlink/tps3890.pdf",
+           DS_Rev: "SLVSD65A, accessed 2026-12-14 PT", LCSC: C1509297, Height_mm: "0.8",
+           Hand_Class: H3, Ratings: "threshold accuracy 1% max; IQ 2.1 uA typ; delay 40 us to 30 s"}
+  pins:
+    - [4, VDD, power_in, L]
+    - [1, SENSE, input, L]
+    - [3, "~{MR}", input, L]
+    - [2, GND, power_in, L]
+    - [6, "~{RESET}", open_collector, R]
+    - [5, CT, passive, R]
+- name: TPS61094DSSR
+  template: ic
+  ref: U
+  value: TPS61094
+  footprint: thermostat:TI_DSS0012B
+  description: 60 nA IQ boost converter with supercap buck charger, WSON-12
+  fields: {<<: *f, MPN: TPS61094DSSR, Datasheet: "https://www.ti.com/lit/ds/symlink/tps61094.pdf",
+           DS_Rev: "SLVSFH6C, accessed 2026-12-14 PT", LCSC: C3034939, Height_mm: "0.8",
+           Hand_Class: H3, Ratings: "VIN 0.7 V to 5.5 V (1.8 V start-up); VOUT 2.7 V to 5.4 V"}
+  pins:
+    - [4, VIN, power_in, L]
+    - [5, SW, passive, L]
+    - [3, EN, input, L]
+    - [2, MODE, input, L]
+    - [1, OSEL, input, L]
+    - [11, ICHG, passive, L]
+    - [12, VCHG, passive, L]
+    - [7, PGND, power_in, L]
+    - [8, AGND, power_in, L]
+    - [9, VOUT, power_out, R]
+    - [10, VOUT, passive, R]
+    - [6, SUP, passive, R]
+    - [13, EP, passive, R]
+- name: LMR38020FSDDAR
+  template: ic
+  ref: U
+  value: LMR38020FS
+  footprint: thermostat:TI_DDA0008B
+  description: 4.2-80 V 2 A synchronous buck converter, HSOIC-8 PowerPAD
+  fields: {<<: *f, MPN: LMR38020FSDDAR, Datasheet: "https://www.ti.com/lit/ds/symlink/lmr38020.pdf",
+           DS_Rev: "SNVSC40E, accessed 2026-12-14 PT", LCSC: C5219334, Height_mm: "1.7",
+           Hand_Class: H3, Ratings: "VIN 4.2 V to 80 V; 2 A continuous; IQ 40 uA; fsw 200 kHz to 2.2 MHz"}
+  pins:
+    - [3, VIN, power_in, L]
+    - [2, EN, input, L]
+    - [4, RT/SYNC, input, L]
+    - [1, GND, power_in, L]
+    - [9, EP, passive, L]
+    - [8, SW, passive, R]
+    - [7, BOOT, passive, R]
+    - [5, FB, input, R]
+    - [6, PG, open_collector, R]
+- name: OPT3001DNPR
+  template: ic
+  ref: U
+  value: OPT3001
+  footprint: thermostat:TI_DNP0006A
+  description: ambient light sensor, I2C, USON-6
+  fields: {<<: *f, MPN: OPT3001DNPR, Datasheet: "https://www.ti.com/lit/ds/symlink/opt3001.pdf",
+           DS_Rev: "SBOS681C, accessed 2026-12-14 PT", LCSC: C90462, Height_mm: "0.65",
+           Hand_Class: H3, Ratings: "0.01 lux to 83 k lux; IR rejection > 99% typ"}
+  pins:
+    - [1, VDD, power_in, L]
+    - [2, ADDR, input, L]
+    - [3, GND, power_in, L]
+    - [7, EP, passive, L]
+    - [6, SDA, bidirectional, R]
+    - [4, SCL, input, R]
+    - [5, INT, open_collector, R]
+- name: TPSI3050DWZR
+  template: ic
+  ref: U
+  value: TPSI3050
+  footprint: thermostat:TI_DWZ0008A
+  description: isolated switch driver with integrated 10 V gate supply, SOIC-8 wide
+  fields: {<<: *f, MPN: TPSI3050DWZR, Datasheet: "https://www.ti.com/lit/ds/symlink/tpsi3050.pdf",
+           DS_Rev: "SLVSGO9C, accessed 2026-12-14 PT", LCSC: C17227641, Height_mm: "2.8",
+           Hand_Class: H1, Ratings: "3 kVRMS basic isolation; 10 V gate drive, 1.5/3 A peak; 50 mW aux"}
+  pins:
+    - [3, VDDP, power_in, L]
+    - [1, EN, input, L]
+    - [2, PXFR, passive, L]
+    - [4, VSSP, power_in, L]
+    - [7, VDDH, power_out, R]
+    - [6, VDDM, power_out, R]
+    - [8, VDRV, output, R]
+    - [5, VSSS, passive, R]
+- name: CSD19538Q3A
+  template: fet_n
+  ref: Q
+  value: CSD19538Q3A
+  footprint: thermostat:TI_DNH0008A
+  description: 100 V N-channel NexFET, 49 mOhm at VGS 10 V, VSONP-8 3.3 x 3.3
+  fields: {<<: *f, MPN: CSD19538Q3A, Datasheet: "https://www.ti.com/lit/ds/symlink/csd19538q3a.pdf",
+           DS_Rev: "SLPS583B, accessed 2026-12-14 PT", LCSC: C478471, Height_mm: "0.9",
+           Hand_Class: H3, Ratings: "VDS 100 V; RDS(on) 49 mOhm typ at VGS 10 V, 58 mOhm at 6 V"}
+  pins:
+    - [4, G, passive, G]
+    - [5, D, passive, D]
+    - [6, D, passive, D]
+    - [7, D, passive, D]
+    - [8, D, passive, D]
+    - [9, D, passive, D]
+    - [1, S, passive, S]
+    - [2, S, passive, S]
+    - [3, S, passive, S]

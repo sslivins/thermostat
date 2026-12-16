@@ -1,0 +1,88 @@
+- name: FX_R
+  template: r
+  ref: R
+  value: 10k
+  footprint: thermostat:FX_R0402
+  fields:
+    Manufacturer: Fixture
+    MPN: FX-R-0402
+    Datasheet: https://example.invalid/fx
+    DS_Rev: "fixture"
+    LCSC: "n/a"
+    na_reason: fixture part
+    JLC_Class: basic
+    Height_mm: "0.4"
+    Side: top
+    Mount: SMT
+    Ratings: "50 V"
+    Alternates: none
+    Hand_Class: H1
+    State: verified
+- name: FX_D
+  template: d
+  ref: D
+  value: FXD
+  footprint: thermostat:FX_R0402
+  fields:
+    Manufacturer: Fixture
+    MPN: FX-D-0402
+    Datasheet: https://example.invalid/fx
+    DS_Rev: "fixture"
+    LCSC: "n/a"
+    na_reason: fixture part
+    JLC_Class: basic
+    Height_mm: "0.4"
+    Side: top
+    Mount: SMT
+    Ratings: "50 V 0.2 A"
+    Alternates: none
+    Hand_Class: H1
+    State: verified
+- name: FX_DA
+  template: darray
+  kind: schottky
+  common_is: K
+  common: [3, K]
+  arms: [[1, A1], [2, A2]]
+  ref: D
+  value: FXDA
+  footprint: thermostat:FX_SOT23
+  fields:
+    Manufacturer: Fixture
+    MPN: FX-DA-SOT23
+    Datasheet: https://example.invalid/fx
+    DS_Rev: "fixture"
+    LCSC: "n/a"
+    na_reason: fixture part
+    JLC_Class: basic
+    Height_mm: "0.4"
+    Side: top
+    Mount: SMT
+    Ratings: "30 V 0.2 A"
+    Alternates: none
+    Hand_Class: H1
+    State: verified
+- name: FX_Q
+  template: ic
+  ref: Q
+  value: FXQ
+  footprint: thermostat:FX_SOT23
+  pins:
+    - [1, G, input, L]
+    - [2, S, passive, L]
+    - [3, D, passive, R]
+  fields:
+    Manufacturer: Fixture
+    MPN: FX-Q-SOT23
+    Datasheet: https://example.invalid/fx
+    DS_Rev: "fixture"
+    LCSC: "n/a"
+    na_reason: fixture part
+    JLC_Class: basic
+    Height_mm: "0.4"
+    Side: top
+    Mount: SMT
+    Ratings: "20 V 1 A"
+    Alternates: none
+    Hand_Class: H1
+    State: verified

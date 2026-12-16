@@ -1,0 +1,3837 @@
+[
+ {
+  "candidates": [
+   "0451.250MR",
+   "0451.250MRL",
+   "C02400451250M",
+   "C03600451250M",
+   "C04200451250M",
+   "C04800451250M",
+   "E04200451250M",
+   "MH05000451250M"
+  ],
+  "mpn": "04542.50MR",
+  "status": "no exact match"
+ },
+ {
+  "authorized_stock_total": 1391,
+  "best_p10": {
+   "p10": 0.65,
+   "seller": "RS (Formerly Allied Electronics)",
+   "sku": "70411098",
+   "stock": 0,
+   "updated": "2026-12-10T20:15:25Z"
+  },
+  "best_p100": {
+   "p100": 0.458,
+   "seller": "Mouser",
+   "sku": "594-AC030008208JAC00",
+   "stock": 1390,
+   "updated": "2026-12-10T02:16:21Z"
+  },
+  "manufacturer": "Vishay",
+  "median_price_1000": 0.33342499999999997,
+  "mpn": "AC03000008208JAC00",
+  "offers": [
+   {
+    "moq": 1,
+    "p10": 0.706,
+    "p100": 0.497,
+    "packaging": null,
+    "seller": "Newark",
+    "sku": "AC03000008208JAC00",
+    "stock": 1,
+    "updated": "2026-12-10T15:30:45Z"
+   },
+   {
+    "moq": 500,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "TME",
+    "sku": "AC03000008208JAC00",
+    "stock": 0,
+    "updated": "2026-12-11T11:21:33Z"
+   },
+   {
+    "moq": 500,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "TME",
+    "sku": "AC03000008208JAC00",
+    "stock": 0,
+    "updated": "2026-12-11T11:19:31Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.667,
+    "p100": 0.458,
+    "packaging": "Ammo Pack",
+    "seller": "Mouser",
+    "sku": "594-AC030008208JAC00",
+    "stock": 1390,
+    "updated": "2026-12-10T02:16:21Z"
+   },
+   {
+    "moq": 10,
+    "p10": 0.65,
+    "p100": 0.58,
+    "packaging": "Bulk",
+    "seller": "RS (Formerly Allied Electronics)",
+    "sku": "70411098",
+    "stock": 0,
+    "updated": "2026-12-10T20:15:25Z"
+   },
+   {
+    "moq": 1000,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Avnet",
+    "sku": "AC03000008208JAC00",
+    "stock": 0,
+    "updated": "2026-12-09T07:15:45Z"
+   },
+   {
+    "moq": 1000,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "AC03000008208JAC00",
+    "stock": 0,
+    "updated": "2026-12-11T16:15:29Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 170242,
+  "best_p10": {
+   "p10": 9.614,
+   "seller": "DigiKey",
+   "sku": "296-23505-5-ND",
+   "stock": 68,
+   "updated": "2026-12-11T03:13:33Z"
+  },
+  "best_p100": {
+   "p100": 6.68,
+   "seller": "Rochester Electronics",
+   "sku": "ADS7953SDBT",
+   "stock": 169841,
+   "updated": "2026-12-11T10:07:51Z"
+  },
+  "manufacturer": "Texas Instruments",
+  "median_price_1000": 7.08899,
+  "mpn": "ADS7953SDBT",
+  "offers": [
+   {
+    "moq": null,
+    "p10": null,
+    "p100": 6.68,
+    "packaging": null,
+    "seller": "Rochester Electronics",
+    "sku": "ADS7953SDBT",
+    "stock": 169841,
+    "updated": "2026-12-11T10:07:51Z"
+   },
+   {
+    "moq": 1,
+    "p10": 12.54,
+    "p100": 10.3,
+    "packaging": "Tube",
+    "seller": "Mouser",
+    "sku": "595-ADS7953SDBT",
+    "stock": 333,
+    "updated": "2026-12-11T03:04:51Z"
+   },
+   {
+    "moq": 1,
+    "p10": 9.614,
+    "p100": 8.2299,
+    "packaging": "Tube",
+    "seller": "DigiKey",
+    "sku": "296-23505-5-ND",
+    "stock": 68,
+    "updated": "2026-12-11T03:13:33Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 5944,
+  "best_p10": {
+   "p10": 7.853,
+   "seller": "DigiKey",
+   "sku": "296-ADS7953SDBTRCT-ND",
+   "stock": 554,
+   "updated": "2026-12-10T13:33:51Z"
+  },
+  "best_p100": {
+   "p100": 5.04,
+   "seller": "Rochester Electronics",
+   "sku": "ADS7953SDBTR",
+   "stock": 4836,
+   "updated": "2026-12-11T10:07:51Z"
+  },
+  "manufacturer": "Texas Instruments",
+  "median_price_1000": 5.62116,
+  "mpn": "ADS7953SDBTR",
+  "offers": [
+   {
+    "moq": null,
+    "p10": null,
+    "p100": 5.04,
+    "packaging": null,
+    "seller": "Rochester Electronics",
+    "sku": "ADS7953SDBTR",
+    "stock": 4836,
+    "updated": "2026-12-11T10:07:51Z"
+   },
+   {
+    "moq": 2000,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "ADS7953SDBTR",
+    "stock": 0,
+    "updated": "2026-12-11T16:15:29Z"
+   },
+   {
+    "moq": 1,
+    "p10": 7.853,
+    "p100": 6.6781,
+    "packaging": "Cut Tape",
+    "seller": "DigiKey",
+    "sku": "296-ADS7953SDBTRCT-ND",
+    "stock": 554,
+    "updated": "2026-12-10T13:33:51Z"
+   },
+   {
+    "moq": 1,
+    "p10": 7.853,
+    "p100": 6.6781,
+    "packaging": "Custom Reel",
+    "seller": "DigiKey",
+    "sku": "296-ADS7953SDBTRDKR-ND",
+    "stock": 554,
+    "updated": "2026-12-10T13:33:51Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 4075,
+  "best_p10": {
+   "p10": 0.177,
+   "seller": "Mouser",
+   "sku": "621-AZ23C12-F",
+   "stock": 19,
+   "updated": "2026-12-10T02:16:21Z"
+  },
+  "best_p100": {
+   "p100": 0.115,
+   "seller": "TME",
+   "sku": "AZ23C12-7-F",
+   "stock": 2027,
+   "updated": "2026-12-11T11:21:33Z"
+  },
+  "manufacturer": "Diodes Inc.",
+  "median_price_1000": 0.13465,
+  "mpn": "AZ23C12-7-F",
+  "offers": [
+   {
+    "moq": 5,
+    "p10": 0.219,
+    "p100": 0.161,
+    "packaging": "Cut Tape",
+    "seller": "Newark",
+    "sku": "AZ23C12-7-F",
+    "stock": 1,
+    "updated": "2026-12-10T15:30:45Z"
+   },
+   {
+    "moq": 100,
+    "p10": null,
+    "p100": 0.161,
+    "packaging": null,
+    "seller": "Newark",
+    "sku": "AZ23C12-7-F",
+    "stock": 1,
+    "updated": "2026-12-10T15:30:45Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.185,
+    "p100": 0.115,
+    "packaging": null,
+    "seller": "TME",
+    "sku": "AZ23C12-7-F",
+    "stock": 2027,
+    "updated": "2026-12-11T11:21:33Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.185,
+    "p100": 0.115,
+    "packaging": null,
+    "seller": "TME",
+    "sku": "AZ23C12-7-F",
+    "stock": 2027,
+    "updated": "2026-12-11T11:19:31Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.177,
+    "p100": 0.154,
+    "packaging": "Tape & Reel",
+    "seller": "Mouser",
+    "sku": "621-AZ23C12-F",
+    "stock": 19,
+    "updated": "2026-12-10T02:16:21Z"
+   },
+   {
+    "moq": 50,
+    "p10": null,
+    "p100": 0.34,
+    "packaging": "Bulk",
+    "seller": "RS (Formerly Allied Electronics)",
+    "sku": "70437502",
+    "stock": 0,
+    "updated": "2026-12-10T20:15:25Z"
+   },
+   {
+    "moq": 3000,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "Future Electronics",
+    "sku": "AZ23C12-7-F",
+    "stock": 0,
+    "updated": "2026-12-11T14:30:39Z"
+   },
+   {
+    "moq": 3000,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Avnet",
+    "sku": "AZ23C12-7-F",
+    "stock": 0,
+    "updated": "2026-12-09T07:15:45Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 185609,
+  "best_p10": {
+   "p10": 0.01,
+   "seller": "RS (Formerly Allied Electronics)",
+   "sku": "70437589",
+   "stock": 4400,
+   "updated": "2026-12-10T20:15:25Z"
+  },
+  "best_p100": {
+   "p100": 0.01,
+   "seller": "RS (Formerly Allied Electronics)",
+   "sku": "70437589",
+   "stock": 4400,
+   "updated": "2026-12-10T20:15:25Z"
+  },
+  "manufacturer": "Diodes Inc.",
+  "median_price_1000": 0.07255,
+  "mpn": "BAS21-7-F",
+  "offers": [
+   {
+    "moq": 3000,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Avnet",
+    "sku": "BAS21-7-F",
+    "stock": 72000,
+    "updated": "2026-12-09T07:15:45Z"
+   },
+   {
+    "moq": 5,
+    "p10": 0.123,
+    "p100": 0.09,
+    "packaging": "Cut Tape",
+    "seller": "Newark",
+    "sku": "BAS21-7-F",
+    "stock": 3,
+    "updated": "2026-12-11T13:12:16Z"
+   },
+   {
+    "moq": 100,
+    "p10": null,
+    "p100": 0.09,
+    "packaging": null,
+    "seller": "Newark",
+    "sku": "BAS21-7-F",
+    "stock": 3,
+    "updated": "2026-12-11T13:12:16Z"
+   },
+   {
+    "moq": 3000,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "Newark",
+    "sku": "BAS21-7-F",
+    "stock": 0,
+    "updated": "2026-12-11T13:12:16Z"
+   },
+   {
+    "moq": 3000,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "Future Electronics",
+    "sku": "BAS21-7-F",
+    "stock": 96000,
+    "updated": "2026-12-11T14:30:39Z"
+   },
+   {
+    "moq": 3000,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "Future Electronics",
+    "sku": "BAS21-7-F",
+    "stock": 12000,
+    "updated": "2026-12-11T14:30:39Z"
+   },
+   {
+    "moq": 3000,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "Future Electronics",
+    "sku": "BAS21-7-F",
+    "stock": 0,
+    "updated": "2026-12-11T14:30:39Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.01,
+    "p100": 0.01,
+    "packaging": "Bulk",
+    "seller": "RS (Formerly Allied Electronics)",
+    "sku": "70437589",
+    "stock": 4400,
+    "updated": "2026-12-10T20:15:25Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.0953,
+    "p100": 0.0582,
+    "packaging": null,
+    "seller": "TME",
+    "sku": "BAS21-7-F",
+    "stock": 2,
+    "updated": "2026-12-11T11:21:33Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.096,
+    "p100": 0.0582,
+    "packaging": null,
+    "seller": "TME",
+    "sku": "BAS21-7-F",
+    "stock": 2,
+    "updated": "2026-12-11T11:19:31Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.113,
+    "p100": 0.077,
+    "packaging": "Tape & Reel",
+    "seller": "Mouser",
+    "sku": "621-BAS21-F",
+    "stock": 1199,
+    "updated": "2026-12-11T00:19:50Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 2084,
+  "best_p10": {
+   "p10": 1.356,
+   "seller": "DigiKey",
+   "sku": "296-44351-1-ND",
+   "stock": 245,
+   "updated": "2026-12-11T17:27:00Z"
+  },
+  "best_p100": {
+   "p100": 0.9126,
+   "seller": "DigiKey",
+   "sku": "296-44351-1-ND",
+   "stock": 245,
+   "updated": "2026-12-11T17:27:00Z"
+  },
+  "manufacturer": "Texas Instruments",
+  "median_price_1000": 0.72276,
+  "mpn": "CSD19537Q3",
+  "offers": [
+   {
+    "moq": 1,
+    "p10": 1.56,
+    "p100": 1.07,
+    "packaging": "Tape & Reel",
+    "seller": "Mouser",
+    "sku": "595-CSD19537Q3",
+    "stock": 1092,
+    "updated": "2026-12-11T17:27:00Z"
+   },
+   {
+    "moq": 1,
+    "p10": 1.356,
+    "p100": 0.9126,
+    "packaging": "Cut Tape",
+    "seller": "DigiKey",
+    "sku": "296-44351-1-ND",
+    "stock": 245,
+    "updated": "2026-12-11T17:27:00Z"
+   },
+   {
+    "moq": 1,
+    "p10": 1.653,
+    "p100": 1.1244,
+    "packaging": "Custom Reel",
+    "seller": "DigiKey",
+    "sku": "296-44351-6-ND",
+    "stock": 747,
+    "updated": "2026-12-10T13:33:51Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 0,
+  "best_p10": null,
+  "best_p100": null,
+  "manufacturer": "Texas Instruments",
+  "median_price_1000": 0.34668,
+  "mpn": "CSD19538Q3A",
+  "offers": [],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 76824,
+  "best_p10": {
+   "p10": 0.1,
+   "seller": "TME",
+   "sku": "DMG2305UX-7",
+   "stock": 0,
+   "updated": "2026-12-11T11:19:31Z"
+  },
+  "best_p100": {
+   "p100": 0.0767,
+   "seller": "TME",
+   "sku": "DMG2305UX-7",
+   "stock": 0,
+   "updated": "2026-12-11T11:19:31Z"
+  },
+  "manufacturer": "Diodes Inc.",
+  "median_price_1000": 0.1485,
+  "mpn": "DMG2305UX-7",
+  "offers": [
+   {
+    "moq": 1,
+    "p10": 0.396,
+    "p100": 0.161,
+    "packaging": null,
+    "seller": "Avnet",
+    "sku": "DMG2305UX-7",
+    "stock": 1090,
+    "updated": "2026-12-09T07:15:45Z"
+   },
+   {
+    "moq": 3000,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Avnet",
+    "sku": "DMG2305UX-7",
+    "stock": 0,
+    "updated": "2026-12-09T07:15:45Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.542,
+    "p100": 0.218,
+    "packaging": "Cut Tape",
+    "seller": "Newark",
+    "sku": "DMG2305UX-7",
+    "stock": 24367,
+    "updated": "2026-12-11T14:20:44Z"
+   },
+   {
+    "moq": 100,
+    "p10": null,
+    "p100": 0.218,
+    "packaging": null,
+    "seller": "Newark",
+    "sku": "DMG2305UX-7",
+    "stock": 24367,
+    "updated": "2026-12-11T14:20:44Z"
+   },
+   {
+    "moq": 3000,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "Newark",
+    "sku": "DMG2305UX-7",
+    "stock": 0,
+    "updated": "2026-12-11T14:20:44Z"
+   },
+   {
+    "moq": 3000,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Verical",
+    "sku": "DMG2305UX-7",
+    "stock": 27000,
+    "updated": "2026-12-11T14:25:46Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.1,
+    "p100": 0.0767,
+    "packaging": null,
+    "seller": "TME",
+    "sku": "DMG2305UX-7",
+    "stock": 0,
+    "updated": "2026-12-11T11:19:31Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.1004,
+    "p100": 0.0767,
+    "packaging": null,
+    "seller": "TME",
+    "sku": "DMG2305UX-7",
+    "stock": 0,
+    "updated": "2026-12-11T11:21:33Z"
+   },
+   {
+    "moq": 100,
+    "p10": null,
+    "p100": 0.16,
+    "packaging": "Bulk",
+    "seller": "RS (Formerly Allied Electronics)",
+    "sku": "70550282",
+    "stock": 0,
+    "updated": "2026-12-10T20:15:25Z"
+   },
+   {
+    "moq": 3000,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "Future Electronics",
+    "sku": "DMG2305UX-7",
+    "stock": 0,
+    "updated": "2026-12-11T14:30:39Z"
+   },
+   {
+    "moq": 3000,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "Future Electronics",
+    "sku": "DMG2305UX-7",
+    "stock": 0,
+    "updated": "2026-12-11T14:30:39Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "candidates": [
+   "EEU-FC1J331B",
+   "EEUFC1J331",
+   "EEUFC1J331 XXX",
+   "EEUFC1J331B",
+   "EEUFC1J331C",
+   "EEUFC1J331C3",
+   "EEUFC1J331E",
+   "EEUFC1J331LC",
+   "EEUFC1J331LY",
+   "PICEEUFC1J331"
+  ],
+  "mpn": "EEU-FC1J331",
+  "status": "no exact match"
+ },
+ {
+  "candidates": [
+   "EEUFR1J331",
+   "EEUFR1J331B",
+   "EEUFR1J331C",
+   "EEUFR1J331C3",
+   "EEUFR1J331CY",
+   "EEUFR1J331E",
+   "PICEEUFR1J331",
+   "PICEEUFR1J331B"
+  ],
+  "mpn": "EEU-FR1J331",
+  "status": "no exact match"
+ },
+ {
+  "authorized_stock_total": 8444,
+  "best_p10": {
+   "p10": 2.79,
+   "seller": "Schukat",
+   "sku": "ESP32-C6-MINI-1-N4",
+   "stock": 3495,
+   "updated": "2026-12-11T08:30:24Z"
+  },
+  "best_p100": {
+   "p100": 2.55,
+   "seller": "Schukat",
+   "sku": "ESP32-C6-MINI-1-N4",
+   "stock": 3495,
+   "updated": "2026-12-11T08:30:24Z"
+  },
+  "manufacturer": "Espressif Systems",
+  "median_price_1000": 2.5,
+  "mpn": "ESP32-C6-MINI-1-N4",
+  "offers": [
+   {
+    "moq": 1,
+    "p10": 3.71,
+    "p100": 3.07,
+    "packaging": null,
+    "seller": "TME",
+    "sku": "ESP32-C6-MINI-1-N4",
+    "stock": 49,
+    "updated": "2026-12-11T11:21:33Z"
+   },
+   {
+    "moq": 1,
+    "p10": 3.71,
+    "p100": 3.07,
+    "packaging": null,
+    "seller": "TME",
+    "sku": "ESP32-C6-MINI-1-N4",
+    "stock": 49,
+    "updated": "2026-12-11T11:19:31Z"
+   },
+   {
+    "moq": 1,
+    "p10": 3.93,
+    "p100": 3.42,
+    "packaging": "Tape & Reel",
+    "seller": "Mouser",
+    "sku": "356-ESP32C6MINI-1-N4",
+    "stock": 3287,
+    "updated": "2026-12-11T01:35:27Z"
+   },
+   {
+    "moq": 1,
+    "p10": 2.79,
+    "p100": 2.55,
+    "packaging": null,
+    "seller": "Schukat",
+    "sku": "ESP32-C6-MINI-1-N4",
+    "stock": 3495,
+    "updated": "2026-12-11T08:30:24Z"
+   },
+   {
+    "moq": 1,
+    "p10": 3.921,
+    "p100": 3.4145,
+    "packaging": "Cut Tape",
+    "seller": "DigiKey",
+    "sku": "1965-ESP32-C6-MINI-1-N4CT-ND",
+    "stock": 594,
+    "updated": "2026-12-11T01:35:27Z"
+   },
+   {
+    "moq": 1,
+    "p10": 3.921,
+    "p100": 3.4145,
+    "packaging": "Custom Reel",
+    "seller": "DigiKey",
+    "sku": "1965-ESP32-C6-MINI-1-N4DKR-ND",
+    "stock": 605,
+    "updated": "2026-12-10T13:33:51Z"
+   },
+   {
+    "moq": 650,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "DigiKey",
+    "sku": "1965-ESP32-C6-MINI-1-N4TR-ND",
+    "stock": 365,
+    "updated": "2026-12-10T13:33:51Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 0,
+  "best_p10": {
+   "p10": 3.39,
+   "seller": "Schukat",
+   "sku": "ESP32-P4NRW16X",
+   "stock": 0,
+   "updated": "2026-12-11T08:30:24Z"
+  },
+  "best_p100": {
+   "p100": 3.23,
+   "seller": "Schukat",
+   "sku": "ESP32-P4NRW16X",
+   "stock": 0,
+   "updated": "2026-12-11T08:30:24Z"
+  },
+  "manufacturer": "Espressif Systems",
+  "median_price_1000": 3.7332,
+  "mpn": "ESP32-P4NRW16X",
+  "offers": [
+   {
+    "moq": 1,
+    "p10": 3.39,
+    "p100": 3.23,
+    "packaging": null,
+    "seller": "Schukat",
+    "sku": "ESP32-P4NRW16X",
+    "stock": 0,
+    "updated": "2026-12-11T08:30:24Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 0,
+  "best_p10": {
+   "p10": 4.14,
+   "seller": "Schukat",
+   "sku": "ESP32-P4NRW32X",
+   "stock": 0,
+   "updated": "2026-12-11T08:30:24Z"
+  },
+  "best_p100": {
+   "p100": 3.95,
+   "seller": "Schukat",
+   "sku": "ESP32-P4NRW32X",
+   "stock": 0,
+   "updated": "2026-12-11T08:30:24Z"
+  },
+  "manufacturer": "Espressif Systems",
+  "median_price_1000": 4.4485,
+  "mpn": "ESP32-P4NRW32X",
+  "offers": [
+   {
+    "moq": 1,
+    "p10": 5.407,
+    "p100": 4.5099,
+    "packaging": null,
+    "seller": "Zephyr Technologies",
+    "sku": "ESP32-P4NRW32X",
+    "stock": 0,
+    "updated": "2026-12-11T02:36:19Z"
+   },
+   {
+    "moq": 1,
+    "p10": 4.14,
+    "p100": 3.95,
+    "packaging": null,
+    "seller": "Schukat",
+    "sku": "ESP32-P4NRW32X",
+    "stock": 0,
+    "updated": "2026-12-11T08:30:24Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 4639,
+  "best_p10": {
+   "p10": 4.41,
+   "seller": "Schukat",
+   "sku": "ESP32S3WROOM1N16R2",
+   "stock": 1835,
+   "updated": "2026-12-11T08:30:24Z"
+  },
+  "best_p100": {
+   "p100": 4.04,
+   "seller": "Schukat",
+   "sku": "ESP32S3WROOM1N16R2",
+   "stock": 1835,
+   "updated": "2026-12-11T08:30:24Z"
+  },
+  "manufacturer": "Espressif Systems",
+  "median_price_1000": 4.12437,
+  "mpn": "ESP32-S3-WROOM-1-N16R2",
+  "offers": [
+   {
+    "moq": 1,
+    "p10": 5.21,
+    "p100": 4.5,
+    "packaging": null,
+    "seller": "TME",
+    "sku": "ESP32S3-WRM1-16R2",
+    "stock": 0,
+    "updated": "2026-12-11T11:21:33Z"
+   },
+   {
+    "moq": 1,
+    "p10": 5.21,
+    "p100": 4.5,
+    "packaging": null,
+    "seller": "TME",
+    "sku": "ESP32S3-WRM1-16R2",
+    "stock": 0,
+    "updated": "2026-12-11T11:19:31Z"
+   },
+   {
+    "moq": 1,
+    "p10": 5.76,
+    "p100": 4.92,
+    "packaging": "Tape & Reel",
+    "seller": "Mouser",
+    "sku": "356-ESP32S3WRM1N16R2",
+    "stock": 2804,
+    "updated": "2026-12-11T09:17:56Z"
+   },
+   {
+    "moq": 650,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "Future Electronics",
+    "sku": "ESP32-S3-WROOM-1-N16R2",
+    "stock": 0,
+    "updated": "2026-12-11T14:30:39Z"
+   },
+   {
+    "moq": 1,
+    "p10": 4.41,
+    "p100": 4.04,
+    "packaging": null,
+    "seller": "Schukat",
+    "sku": "ESP32S3WROOM1N16R2",
+    "stock": 1835,
+    "updated": "2026-12-11T08:30:24Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 28659,
+  "best_p10": {
+   "p10": 4.08,
+   "seller": "Schukat",
+   "sku": "ESP32S3WROOM1N8R2",
+   "stock": 1790,
+   "updated": "2026-12-11T08:30:24Z"
+  },
+  "best_p100": {
+   "p100": 3.73,
+   "seller": "Schukat",
+   "sku": "ESP32S3WROOM1N8R2",
+   "stock": 1790,
+   "updated": "2026-12-11T08:30:24Z"
+  },
+  "manufacturer": "Espressif Systems",
+  "median_price_1000": 3.99458,
+  "mpn": "ESP32-S3-WROOM-1-N8R2",
+  "offers": [
+   {
+    "moq": 1,
+    "p10": 6,
+    "p100": 4.86,
+    "packaging": "Tape & Reel",
+    "seller": "Mouser",
+    "sku": "356-ESP32-S3WRM1N8R2",
+    "stock": 9287,
+    "updated": "2026-12-11T01:07:36Z"
+   },
+   {
+    "moq": 1,
+    "p10": 4.08,
+    "p100": 3.73,
+    "packaging": null,
+    "seller": "Schukat",
+    "sku": "ESP32S3WROOM1N8R2",
+    "stock": 1790,
+    "updated": "2026-12-11T08:30:24Z"
+   },
+   {
+    "moq": 1,
+    "p10": 5.089,
+    "p100": 4.438,
+    "packaging": "Cut Tape",
+    "seller": "DigiKey",
+    "sku": "5407-ESP32-S3-WROOM-1-N8R2CT-ND",
+    "stock": 5863,
+    "updated": "2026-12-11T01:07:36Z"
+   },
+   {
+    "moq": 1,
+    "p10": 5.089,
+    "p100": 4.438,
+    "packaging": "Custom Reel",
+    "seller": "DigiKey",
+    "sku": "5407-ESP32-S3-WROOM-1-N8R2DKR-ND",
+    "stock": 5869,
+    "updated": "2026-12-10T13:33:51Z"
+   },
+   {
+    "moq": 650,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "DigiKey",
+    "sku": "5407-ESP32-S3-WROOM-1-N8R2TR-ND",
+    "stock": 5850,
+    "updated": "2026-12-10T13:33:51Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 0,
+  "best_p10": null,
+  "best_p100": null,
+  "manufacturer": "Texas Instruments",
+  "median_price_1000": 2.1466,
+  "mpn": "LMR38010SDDAR",
+  "offers": [
+   {
+    "moq": 2500,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "LMR38010SDDAR",
+    "stock": 0,
+    "updated": "2026-12-11T16:15:29Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 2485,
+  "best_p10": {
+   "p10": 3.251,
+   "seller": "DigiKey",
+   "sku": "296-LMR38020SDDARCT-ND",
+   "stock": 2485,
+   "updated": "2026-12-11T17:42:47Z"
+  },
+  "best_p100": {
+   "p100": 2.7031,
+   "seller": "DigiKey",
+   "sku": "296-LMR38020SDDARCT-ND",
+   "stock": 2485,
+   "updated": "2026-12-11T17:42:47Z"
+  },
+  "manufacturer": "Texas Instruments",
+  "median_price_1000": 2.55908,
+  "mpn": "LMR38020SDDAR",
+  "offers": [
+   {
+    "moq": 1,
+    "p10": 3.251,
+    "p100": 2.7031,
+    "packaging": "Cut Tape",
+    "seller": "DigiKey",
+    "sku": "296-LMR38020SDDARCT-ND",
+    "stock": 2485,
+    "updated": "2026-12-11T17:42:47Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 25943,
+  "best_p10": {
+   "p10": 0.357,
+   "seller": "Arrow Electronics",
+   "sku": "MBRA1H100T3G",
+   "stock": 3634,
+   "updated": "2026-12-11T16:15:29Z"
+  },
+  "best_p100": {
+   "p100": 0.346,
+   "seller": "Arrow Electronics",
+   "sku": "MBRA1H100T3G",
+   "stock": 3634,
+   "updated": "2026-12-11T16:15:29Z"
+  },
+  "manufacturer": "onsemi",
+  "median_price_1000": 0.37075,
+  "mpn": "MBRA1H100T3G",
+  "offers": [
+   {
+    "moq": 5000,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Avnet",
+    "sku": "MBRA1H100T3G",
+    "stock": 5000,
+    "updated": "2026-12-09T07:15:45Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.6106,
+    "p100": 0.5003,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "MBRA1H100T3G",
+    "stock": 5000,
+    "updated": "2026-12-11T16:15:29Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.357,
+    "p100": 0.346,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "MBRA1H100T3G",
+    "stock": 3634,
+    "updated": "2026-12-11T16:15:29Z"
+   },
+   {
+    "moq": 19,
+    "p10": null,
+    "p100": 0.346,
+    "packaging": null,
+    "seller": "Verical",
+    "sku": "MBRA1H100T3G",
+    "stock": 3634,
+    "updated": "2026-12-10T18:45:32Z"
+   },
+   {
+    "moq": 5000,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "Newark",
+    "sku": "MBRA1H100T3G",
+    "stock": 0,
+    "updated": "2026-12-10T15:30:45Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.67,
+    "p100": 0.532,
+    "packaging": "Tape & Reel",
+    "seller": "Mouser",
+    "sku": "863-MBRA1H100T3G",
+    "stock": 8675,
+    "updated": "2026-12-10T02:16:21Z"
+   },
+   {
+    "moq": 1250,
+    "p10": null,
+    "p100": null,
+    "packaging": "Bulk",
+    "seller": "Onlinecomponents.com",
+    "sku": "MBRA1H100T3G",
+    "stock": 0,
+    "updated": "2026-12-11T09:10:23Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 18496,
+  "best_p10": {
+   "p10": 0.3722,
+   "seller": "Arrow Electronics",
+   "sku": "MF-MSMF050/60X-2",
+   "stock": 1000,
+   "updated": "2026-12-11T16:15:29Z"
+  },
+  "best_p100": {
+   "p100": 0.2735,
+   "seller": "Arrow Electronics",
+   "sku": "MF-MSMF050/60X-2",
+   "stock": 1000,
+   "updated": "2026-12-11T16:15:29Z"
+  },
+  "manufacturer": "Bourns",
+  "median_price_1000": 0.33140000000000003,
+  "mpn": "MF-MSMF050/60X-2",
+  "offers": [
+   {
+    "moq": 10,
+    "p10": 0.562,
+    "p100": 0.535,
+    "packaging": "Cut Tape",
+    "seller": "Newark",
+    "sku": "MF-MSMF050/60X-2",
+    "stock": 3890,
+    "updated": "2026-12-11T10:50:55Z"
+   },
+   {
+    "moq": 100,
+    "p10": null,
+    "p100": 0.535,
+    "packaging": null,
+    "seller": "Newark",
+    "sku": "MF-MSMF050/60X-2",
+    "stock": 3890,
+    "updated": "2026-12-11T10:50:55Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.3722,
+    "p100": 0.2735,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "MF-MSMF050/60X-2",
+    "stock": 1000,
+    "updated": "2026-12-11T16:15:29Z"
+   },
+   {
+    "moq": 55,
+    "p10": null,
+    "p100": 0.2735,
+    "packaging": null,
+    "seller": "Verical",
+    "sku": "MF-MSMF050/60X-2",
+    "stock": 1000,
+    "updated": "2026-12-11T10:50:55Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.43,
+    "p100": 0.329,
+    "packaging": "Tape & Reel",
+    "seller": "Mouser",
+    "sku": "652-MF-MSMF050/60X-2",
+    "stock": 8716,
+    "updated": "2026-12-10T02:16:21Z"
+   },
+   {
+    "moq": 1000,
+    "p10": null,
+    "p100": null,
+    "packaging": "Bulk",
+    "seller": "Onlinecomponents.com",
+    "sku": "MF-MSMF050/60X-2",
+    "stock": 0,
+    "updated": "2026-12-11T09:10:23Z"
+   },
+   {
+    "moq": 4000,
+    "p10": null,
+    "p100": null,
+    "packaging": "Bulk",
+    "seller": "RS (Formerly Allied Electronics)",
+    "sku": "75941111",
+    "stock": 0,
+    "updated": "2026-12-10T20:15:25Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 77646,
+  "best_p10": {
+   "p10": 0.12788,
+   "seller": "Avnet",
+   "sku": "MF-R040",
+   "stock": 2866,
+   "updated": "2026-12-09T07:15:45Z"
+  },
+  "best_p100": {
+   "p100": 0.12788,
+   "seller": "Avnet",
+   "sku": "MF-R040",
+   "stock": 2866,
+   "updated": "2026-12-09T07:15:45Z"
+  },
+  "manufacturer": "Bourns",
+  "median_price_1000": 0.212,
+  "mpn": "MF-R040",
+  "offers": [
+   {
+    "moq": 1,
+    "p10": 0.12788,
+    "p100": 0.12788,
+    "packaging": null,
+    "seller": "Avnet",
+    "sku": "MF-R040",
+    "stock": 2866,
+    "updated": "2026-12-09T07:15:45Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.515,
+    "p100": 0.484,
+    "packaging": null,
+    "seller": "Avnet",
+    "sku": "MF-R040",
+    "stock": 3290,
+    "updated": "2026-12-09T07:15:45Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.515,
+    "p100": 0.484,
+    "packaging": null,
+    "seller": "Newark",
+    "sku": "MF-R040",
+    "stock": 3290,
+    "updated": "2026-12-11T09:37:04Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.492,
+    "p100": 0.462,
+    "packaging": null,
+    "seller": "Newark",
+    "sku": "MF-R040.",
+    "stock": 0,
+    "updated": "2026-12-11T09:37:04Z"
+   },
+   {
+    "moq": 100,
+    "p10": null,
+    "p100": 0.2808,
+    "packaging": "Bulk",
+    "seller": "Onlinecomponents.com",
+    "sku": "MF-R040",
+    "stock": 3000,
+    "updated": "2026-12-11T09:10:23Z"
+   },
+   {
+    "moq": 533,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Verical",
+    "sku": "MF-R040",
+    "stock": 2180,
+    "updated": "2026-12-11T09:37:04Z"
+   },
+   {
+    "moq": 6,
+    "p10": 0.3471,
+    "p100": 0.2656,
+    "packaging": null,
+    "seller": "Verical",
+    "sku": "MF-R040",
+    "stock": 9,
+    "updated": "2026-12-11T09:37:04Z"
+   },
+   {
+    "moq": 3000,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Verical",
+    "sku": "MF-R040",
+    "stock": 30000,
+    "updated": "2026-12-11T09:37:04Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.3792,
+    "p100": 0.3792,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "MF-R040",
+    "stock": 9,
+    "updated": "2026-12-11T16:15:29Z"
+   },
+   {
+    "moq": 2,
+    "p10": 0.1483,
+    "p100": 0.1483,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "MF-R040",
+    "stock": 2,
+    "updated": "2026-12-11T16:15:29Z"
+   },
+   {
+    "moq": 3000,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "MF-R040",
+    "stock": 30000,
+    "updated": "2026-12-11T16:15:29Z"
+   },
+   {
+    "moq": 100,
+    "p10": null,
+    "p100": 0.2808,
+    "packaging": null,
+    "seller": "Master Electronics",
+    "sku": "MF-R040",
+    "stock": 3000,
+    "updated": "2026-12-11T08:46:02Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 11167,
+  "best_p10": {
+   "p10": 4.01,
+   "seller": "Mouser",
+   "sku": "595-OPA4388IPWR",
+   "stock": 3687,
+   "updated": "2026-12-11T16:41:46Z"
+  },
+  "best_p100": {
+   "p100": 3.35,
+   "seller": "Mouser",
+   "sku": "595-OPA4388IPWR",
+   "stock": 3687,
+   "updated": "2026-12-11T16:41:46Z"
+  },
+  "manufacturer": "Texas Instruments",
+  "median_price_1000": 3.12,
+  "mpn": "OPA4388IPWR",
+  "offers": [
+   {
+    "moq": 1,
+    "p10": 4.01,
+    "p100": 3.35,
+    "packaging": "Tape & Reel",
+    "seller": "Mouser",
+    "sku": "595-OPA4388IPWR",
+    "stock": 3687,
+    "updated": "2026-12-11T16:41:46Z"
+   },
+   {
+    "moq": 1,
+    "p10": 4.057,
+    "p100": 3.3947,
+    "packaging": "Cut Tape",
+    "seller": "DigiKey",
+    "sku": "296-OPA4388IPWRCT-ND",
+    "stock": 2680,
+    "updated": "2026-12-11T16:41:46Z"
+   },
+   {
+    "moq": 1,
+    "p10": 4.057,
+    "p100": 3.3947,
+    "packaging": "Custom Reel",
+    "seller": "DigiKey",
+    "sku": "296-OPA4388IPWRDKR-ND",
+    "stock": 2800,
+    "updated": "2026-12-10T13:33:51Z"
+   },
+   {
+    "moq": 2000,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "DigiKey",
+    "sku": "296-OPA4388IPWRTR-ND",
+    "stock": 2000,
+    "updated": "2026-12-10T13:33:51Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 0,
+  "best_p10": null,
+  "best_p100": null,
+  "manufacturer": "Texas Instruments",
+  "median_price_1000": 1.06575,
+  "mpn": "OPT3001DNPR",
+  "offers": [
+   {
+    "moq": 3000,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "OPT3001DNPR",
+    "stock": 0,
+    "updated": "2026-12-11T16:15:29Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 119820,
+  "best_p10": {
+   "p10": 1.131,
+   "seller": "DigiKey",
+   "sku": "296-26322-1-ND",
+   "stock": 40400,
+   "updated": "2026-12-10T21:43:36Z"
+  },
+  "best_p100": {
+   "p100": 0.9095,
+   "seller": "DigiKey",
+   "sku": "296-26322-1-ND",
+   "stock": 40400,
+   "updated": "2026-12-10T21:43:36Z"
+  },
+  "manufacturer": "Texas Instruments",
+  "median_price_1000": 0.765,
+  "mpn": "REF3025AIDBZR",
+  "offers": [
+   {
+    "moq": 1,
+    "p10": 1.131,
+    "p100": 0.9095,
+    "packaging": "Cut Tape",
+    "seller": "DigiKey",
+    "sku": "296-26322-1-ND",
+    "stock": 40400,
+    "updated": "2026-12-10T21:43:36Z"
+   },
+   {
+    "moq": 1,
+    "p10": 1.131,
+    "p100": 0.9095,
+    "packaging": "Custom Reel",
+    "seller": "DigiKey",
+    "sku": "296-26322-6-ND",
+    "stock": 40420,
+    "updated": "2026-12-10T13:33:51Z"
+   },
+   {
+    "moq": 3000,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "DigiKey",
+    "sku": "296-26322-2-ND",
+    "stock": 39000,
+    "updated": "2026-12-10T13:33:51Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 101559,
+  "best_p10": {
+   "p10": 0.8172,
+   "seller": "Verical",
+   "sku": "REF3030AIDBZR",
+   "stock": 582,
+   "updated": "2026-12-11T11:48:09Z"
+  },
+  "best_p100": {
+   "p100": 0.6632,
+   "seller": "Verical",
+   "sku": "REF3030AIDBZR",
+   "stock": 582,
+   "updated": "2026-12-11T11:48:09Z"
+  },
+  "manufacturer": "Texas Instruments",
+  "median_price_1000": 0.5957,
+  "mpn": "REF3030AIDBZR",
+  "offers": [
+   {
+    "moq": 1,
+    "p10": 0.8177,
+    "p100": 0.6636,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "REF3030AIDBZR",
+    "stock": 582,
+    "updated": "2026-12-11T16:15:29Z"
+   },
+   {
+    "moq": 5,
+    "p10": 0.8172,
+    "p100": 0.6632,
+    "packaging": null,
+    "seller": "Verical",
+    "sku": "REF3030AIDBZR",
+    "stock": 582,
+    "updated": "2026-12-11T11:48:09Z"
+   },
+   {
+    "moq": 10,
+    "p10": 1.0649,
+    "p100": 0.8563,
+    "packaging": null,
+    "seller": "Verical",
+    "sku": "REF3030AIDBZR",
+    "stock": 12,
+    "updated": "2026-12-10T18:45:32Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.923,
+    "p100": 0.737,
+    "packaging": "Tape & Reel",
+    "seller": "Mouser",
+    "sku": "595-REF3030AIDBZR",
+    "stock": 345,
+    "updated": "2026-12-10T02:16:21Z"
+   },
+   {
+    "moq": 1,
+    "p10": 1.067,
+    "p100": 0.858,
+    "packaging": "Cut Tape",
+    "seller": "DigiKey",
+    "sku": "296-26323-1-ND",
+    "stock": 33519,
+    "updated": "2026-12-10T13:33:51Z"
+   },
+   {
+    "moq": 1,
+    "p10": 1.067,
+    "p100": 0.858,
+    "packaging": "Custom Reel",
+    "seller": "DigiKey",
+    "sku": "296-26323-6-ND",
+    "stock": 33519,
+    "updated": "2026-12-10T13:33:51Z"
+   },
+   {
+    "moq": 3000,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "DigiKey",
+    "sku": "296-26323-2-ND",
+    "stock": 33000,
+    "updated": "2026-12-10T13:33:51Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 2686,
+  "best_p10": {
+   "p10": 2.82,
+   "seller": "Mouser",
+   "sku": "581-SCCS30B126SRB",
+   "stock": 1246,
+   "updated": "2026-12-10T18:01:38Z"
+  },
+  "best_p100": {
+   "p100": 2.15,
+   "seller": "Mouser",
+   "sku": "581-SCCS30B126SRB",
+   "stock": 1246,
+   "updated": "2026-12-10T18:01:38Z"
+  },
+  "manufacturer": "KYOCERA AVX",
+  "median_price_1000": 1.74199,
+  "mpn": "SCCS30B126SRB",
+  "offers": [
+   {
+    "moq": 720,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Avnet",
+    "sku": "SCCS30B126SRB",
+    "stock": 1440,
+    "updated": "2026-12-09T07:15:45Z"
+   },
+   {
+    "moq": 1,
+    "p10": 2.82,
+    "p100": 2.15,
+    "packaging": "Bulk",
+    "seller": "Mouser",
+    "sku": "581-SCCS30B126SRB",
+    "stock": 1246,
+    "updated": "2026-12-10T18:01:38Z"
+   },
+   {
+    "moq": 720,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Richardson RFPD",
+    "sku": "SCCS30B126SRB",
+    "stock": -3,
+    "updated": "2026-12-11T03:30:48Z"
+   },
+   {
+    "moq": 720,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "SCCS30B126SRB",
+    "stock": 0,
+    "updated": "2026-12-11T16:15:29Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 1106,
+  "best_p10": {
+   "p10": 2.51,
+   "seller": "Avnet",
+   "sku": "SCCT30B156SRB",
+   "stock": 344,
+   "updated": "2026-12-09T07:15:45Z"
+  },
+  "best_p100": {
+   "p100": 1.27,
+   "seller": "Arrow Electronics",
+   "sku": "SCCT30B156SRB",
+   "stock": 104,
+   "updated": "2026-12-11T16:15:29Z"
+  },
+  "manufacturer": "KYOCERA AVX",
+  "median_price_1000": 1.59446,
+  "mpn": "SCCT30B156SRB",
+  "offers": [
+   {
+    "moq": 59,
+    "p10": null,
+    "p100": 1.27,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "SCCT30B156SRB",
+    "stock": 104,
+    "updated": "2026-12-11T16:15:29Z"
+   },
+   {
+    "moq": 1,
+    "p10": 2.51,
+    "p100": 1.92,
+    "packaging": null,
+    "seller": "Avnet",
+    "sku": "SCCT30B156SRB",
+    "stock": 344,
+    "updated": "2026-12-09T07:15:45Z"
+   },
+   {
+    "moq": 480,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Avnet",
+    "sku": "SCCT30B156SRB",
+    "stock": 0,
+    "updated": "2026-12-09T07:15:45Z"
+   },
+   {
+    "moq": 59,
+    "p10": null,
+    "p100": 1.27,
+    "packaging": null,
+    "seller": "Verical",
+    "sku": "SCCT30B156SRB",
+    "stock": 104,
+    "updated": "2026-12-10T18:45:32Z"
+   },
+   {
+    "moq": 1,
+    "p10": 2.51,
+    "p100": 1.92,
+    "packaging": null,
+    "seller": "Newark",
+    "sku": "SCCT30B156SRB",
+    "stock": 344,
+    "updated": "2026-12-10T15:30:45Z"
+   },
+   {
+    "moq": 2,
+    "p10": 2.59,
+    "p100": 1.87,
+    "packaging": "Bulk",
+    "seller": "TTI",
+    "sku": "SCCT30B156SRB",
+    "stock": 210,
+    "updated": "2026-12-11T08:50:27Z"
+   },
+   {
+    "moq": 480,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "TME",
+    "sku": "SCCT30B156SRB",
+    "stock": 0,
+    "updated": "2026-12-11T11:21:33Z"
+   },
+   {
+    "moq": 480,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "TME",
+    "sku": "SCCT30B156SRB",
+    "stock": 0,
+    "updated": "2026-12-11T11:19:31Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 80577,
+  "best_p10": {
+   "p10": 1.6,
+   "seller": "Braemac",
+   "sku": "SHT41-AD1B-R2",
+   "stock": 0,
+   "updated": "2026-12-11T09:18:01Z"
+  },
+  "best_p100": {
+   "p100": 1.6,
+   "seller": "Braemac",
+   "sku": "SHT41-AD1B-R2",
+   "stock": 0,
+   "updated": "2026-12-11T09:18:01Z"
+  },
+  "manufacturer": "Sensirion",
+  "median_price_1000": 1.9449999999999998,
+  "mpn": "SHT41-AD1B-R2",
+  "offers": [
+   {
+    "moq": 2500,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "Future Electronics",
+    "sku": "SHT41-AD1B-R2",
+    "stock": 20000,
+    "updated": "2026-12-11T14:30:39Z"
+   },
+   {
+    "moq": 1,
+    "p10": 3.22,
+    "p100": 2.75,
+    "packaging": "Cut Tape",
+    "seller": "Future Electronics",
+    "sku": "SHT41-AD1B-R2",
+    "stock": 2000,
+    "updated": "2026-12-11T14:30:39Z"
+   },
+   {
+    "moq": 1,
+    "p10": 2.259,
+    "p100": 2.035,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "SHT41-AD1B-R2",
+    "stock": 2136,
+    "updated": "2026-12-11T16:15:29Z"
+   },
+   {
+    "moq": 1,
+    "p10": 2.51,
+    "p100": 2.19,
+    "packaging": "Cut Tape",
+    "seller": "Newark",
+    "sku": "SHT41-AD1B-R2",
+    "stock": 2111,
+    "updated": "2026-12-11T09:25:37Z"
+   },
+   {
+    "moq": 1,
+    "p10": 2.38,
+    "p100": 2.19,
+    "packaging": "Cut Tape",
+    "seller": "Newark",
+    "sku": "SHT41-AD1B-R2",
+    "stock": 6123,
+    "updated": "2026-12-11T09:25:37Z"
+   },
+   {
+    "moq": 100,
+    "p10": null,
+    "p100": 2.19,
+    "packaging": null,
+    "seller": "Newark",
+    "sku": "SHT41-AD1B-R2",
+    "stock": 6123,
+    "updated": "2026-12-11T09:25:37Z"
+   },
+   {
+    "moq": 10,
+    "p10": 2.51,
+    "p100": 2.19,
+    "packaging": null,
+    "seller": "Newark",
+    "sku": "SHT41-AD1B-R2",
+    "stock": 2111,
+    "updated": "2026-12-11T09:25:37Z"
+   },
+   {
+    "moq": 2500,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "Newark",
+    "sku": "SHT41-AD1B-R2",
+    "stock": 0,
+    "updated": "2026-12-11T09:25:37Z"
+   },
+   {
+    "moq": null,
+    "p10": 1.6,
+    "p100": 1.6,
+    "packaging": null,
+    "seller": "Braemac",
+    "sku": "SHT41-AD1B-R2",
+    "stock": 0,
+    "updated": "2026-12-11T09:18:01Z"
+   },
+   {
+    "moq": 1,
+    "p10": 2.5,
+    "p100": 2.31,
+    "packaging": "Tape & Reel",
+    "seller": "Mouser",
+    "sku": "403-SHT41-AD1B-R2",
+    "stock": 17479,
+    "updated": "2026-12-11T05:53:31Z"
+   },
+   {
+    "moq": 1,
+    "p10": 2.803,
+    "p100": 2.4397,
+    "packaging": "Cut Tape",
+    "seller": "DigiKey",
+    "sku": "1649-SHT41-AD1B-R2CT-ND",
+    "stock": 7498,
+    "updated": "2026-12-11T05:53:31Z"
+   },
+   {
+    "moq": 1,
+    "p10": 2.644,
+    "p100": 2.3016,
+    "packaging": "Custom Reel",
+    "seller": "DigiKey",
+    "sku": "1649-SHT41-AD1B-R2DKR-ND",
+    "stock": 7498,
+    "updated": "2026-12-10T13:33:51Z"
+   },
+   {
+    "moq": 2500,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "DigiKey",
+    "sku": "1649-SHT41-AD1B-R2TR-ND",
+    "stock": 7498,
+    "updated": "2026-12-10T13:33:51Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 97237,
+  "best_p10": {
+   "p10": 3.45,
+   "seller": "Braemac",
+   "sku": "SHT45-AD1B-R2",
+   "stock": 0,
+   "updated": "2026-12-11T09:18:01Z"
+  },
+  "best_p100": {
+   "p100": 3.45,
+   "seller": "Braemac",
+   "sku": "SHT45-AD1B-R2",
+   "stock": 0,
+   "updated": "2026-12-11T09:18:01Z"
+  },
+  "manufacturer": "Sensirion",
+  "median_price_1000": 4.1899999999999995,
+  "mpn": "SHT45-AD1B-R2",
+  "offers": [
+   {
+    "moq": 2500,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "Future Electronics",
+    "sku": "SHT45-AD1B-R2",
+    "stock": 17500,
+    "updated": "2026-12-11T14:30:39Z"
+   },
+   {
+    "moq": 2500,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "SHT45-AD1B-R2",
+    "stock": 10000,
+    "updated": "2026-12-11T16:15:29Z"
+   },
+   {
+    "moq": 1,
+    "p10": 5.27,
+    "p100": 4.64,
+    "packaging": "Cut Tape",
+    "seller": "Newark",
+    "sku": "SHT45-AD1B-R2",
+    "stock": 3019,
+    "updated": "2026-12-11T13:24:43Z"
+   },
+   {
+    "moq": 1,
+    "p10": 6.11,
+    "p100": 4.64,
+    "packaging": "Cut Tape",
+    "seller": "Newark",
+    "sku": "SHT45-AD1B-R2",
+    "stock": 1497,
+    "updated": "2026-12-11T13:24:43Z"
+   },
+   {
+    "moq": 10,
+    "p10": 5.27,
+    "p100": 4.64,
+    "packaging": null,
+    "seller": "Newark",
+    "sku": "SHT45-AD1B-R2",
+    "stock": 3019,
+    "updated": "2026-12-11T13:24:43Z"
+   },
+   {
+    "moq": 10,
+    "p10": 6.11,
+    "p100": 4.64,
+    "packaging": null,
+    "seller": "Newark",
+    "sku": "SHT45-AD1B-R2",
+    "stock": 1497,
+    "updated": "2026-12-11T13:24:43Z"
+   },
+   {
+    "moq": null,
+    "p10": 3.45,
+    "p100": 3.45,
+    "packaging": null,
+    "seller": "Braemac",
+    "sku": "SHT45-AD1B-R2",
+    "stock": 0,
+    "updated": "2026-12-11T09:18:01Z"
+   },
+   {
+    "moq": 1,
+    "p10": 5,
+    "p100": 4.58,
+    "packaging": "Tape & Reel",
+    "seller": "Mouser",
+    "sku": "403-SHT45-AD1B-R2",
+    "stock": 18265,
+    "updated": "2026-12-10T02:16:21Z"
+   },
+   {
+    "moq": 1,
+    "p10": 5.271,
+    "p100": 4.6418,
+    "packaging": "Cut Tape",
+    "seller": "DigiKey",
+    "sku": "1649-SHT45-AD1B-R2CT-ND",
+    "stock": 14970,
+    "updated": "2026-12-10T13:33:51Z"
+   },
+   {
+    "moq": 1,
+    "p10": 5.271,
+    "p100": 4.6418,
+    "packaging": "Custom Reel",
+    "seller": "DigiKey",
+    "sku": "1649-SHT45-AD1B-R2DKR-ND",
+    "stock": 14970,
+    "updated": "2026-12-10T13:33:51Z"
+   },
+   {
+    "moq": 2500,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "DigiKey",
+    "sku": "1649-SHT45-AD1B-R2TR-ND",
+    "stock": 12500,
+    "updated": "2026-12-10T13:33:51Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 56494,
+  "best_p10": {
+   "p10": 0.272,
+   "seller": "TME",
+   "sku": "SMAJ48CA-BOU",
+   "stock": 0,
+   "updated": "2026-12-11T11:19:31Z"
+  },
+  "best_p100": {
+   "p100": 0.171,
+   "seller": "TME",
+   "sku": "SMAJ48CA-BOU",
+   "stock": 0,
+   "updated": "2026-12-11T11:19:31Z"
+  },
+  "manufacturer": "Bourns",
+  "median_price_1000": 0.1775,
+  "mpn": "SMAJ48CA",
+  "offers": [
+   {
+    "moq": 1,
+    "p10": 0.54,
+    "p100": 0.244,
+    "packaging": "Cut Tape",
+    "seller": "Newark",
+    "sku": "SMAJ48CA",
+    "stock": 5741,
+    "updated": "2026-12-11T14:46:27Z"
+   },
+   {
+    "moq": 100,
+    "p10": null,
+    "p100": 0.244,
+    "packaging": null,
+    "seller": "Newark",
+    "sku": "SMAJ48CA",
+    "stock": 5741,
+    "updated": "2026-12-11T14:46:27Z"
+   },
+   {
+    "moq": 5000,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "Newark",
+    "sku": "SMAJ48CA.",
+    "stock": 0,
+    "updated": "2026-12-11T14:46:27Z"
+   },
+   {
+    "moq": 10000,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "Newark",
+    "sku": "SMAJ48CA",
+    "stock": 0,
+    "updated": "2026-12-11T14:46:27Z"
+   },
+   {
+    "moq": 10000,
+    "p10": null,
+    "p100": null,
+    "packaging": "Cut Tape",
+    "seller": "Newark",
+    "sku": "SMAJ48CA",
+    "stock": 0,
+    "updated": "2026-12-11T14:46:27Z"
+   },
+   {
+    "moq": 5000,
+    "p10": null,
+    "p100": null,
+    "packaging": "Bulk",
+    "seller": "Onlinecomponents.com",
+    "sku": "SMAJ48CA",
+    "stock": 15006,
+    "updated": "2026-12-11T14:52:14Z"
+   },
+   {
+    "moq": 5000,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Master Electronics",
+    "sku": "SMAJ48CA",
+    "stock": 15006,
+    "updated": "2026-12-11T12:20:23Z"
+   },
+   {
+    "moq": 5000,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Verical",
+    "sku": "SMAJ48CA",
+    "stock": 15000,
+    "updated": "2026-12-11T14:52:14Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.272,
+    "p100": 0.171,
+    "packaging": null,
+    "seller": "TME",
+    "sku": "SMAJ48CA-BOU",
+    "stock": 0,
+    "updated": "2026-12-11T11:19:31Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.272,
+    "p100": 0.171,
+    "packaging": null,
+    "seller": "TME",
+    "sku": "SMAJ48CA-BOU",
+    "stock": 0,
+    "updated": "2026-12-11T11:21:33Z"
+   },
+   {
+    "moq": 10000,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "TTI",
+    "sku": "SMAJ48CA",
+    "stock": 0,
+    "updated": "2026-12-11T08:50:27Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 62726,
+  "best_p10": {
+   "p10": 0.0212,
+   "seller": "Arrow Electronics",
+   "sku": "SMBJ45CA",
+   "stock": 4363,
+   "updated": "2026-12-11T16:15:29Z"
+  },
+  "best_p100": {
+   "p100": 0.0206,
+   "seller": "Arrow Electronics",
+   "sku": "SMBJ45CA",
+   "stock": 4363,
+   "updated": "2026-12-11T16:15:29Z"
+  },
+  "manufacturer": "Bourns",
+  "median_price_1000": 0.0698,
+  "mpn": "SMBJ45CA",
+  "offers": [
+   {
+    "moq": 3000,
+    "p10": null,
+    "p100": null,
+    "packaging": "Bulk",
+    "seller": "Onlinecomponents.com",
+    "sku": "SMBJ45CA",
+    "stock": 18000,
+    "updated": "2026-12-11T09:10:23Z"
+   },
+   {
+    "moq": 3000,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Master Electronics",
+    "sku": "SMBJ45CA",
+    "stock": 18000,
+    "updated": "2026-12-11T08:46:02Z"
+   },
+   {
+    "moq": 305,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Verical",
+    "sku": "SMBJ45CA",
+    "stock": 4363,
+    "updated": "2026-12-11T11:06:11Z"
+   },
+   {
+    "moq": 3000,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Verical",
+    "sku": "SMBJ45CA",
+    "stock": 18000,
+    "updated": "2026-12-11T11:06:11Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.0212,
+    "p100": 0.0206,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "SMBJ45CA",
+    "stock": 4363,
+    "updated": "2026-12-11T16:15:29Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.317,
+    "p100": 0.178,
+    "packaging": null,
+    "seller": "TME",
+    "sku": "SMBJ45CA-BOU",
+    "stock": 0,
+    "updated": "2026-12-11T11:21:33Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.317,
+    "p100": 0.178,
+    "packaging": null,
+    "seller": "TME",
+    "sku": "SMBJ45CA-BOU",
+    "stock": 0,
+    "updated": "2026-12-11T11:19:31Z"
+   },
+   {
+    "moq": 12000,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "TTI",
+    "sku": "SMBJ45CA",
+    "stock": 0,
+    "updated": "2026-12-11T08:50:27Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 336583,
+  "best_p10": {
+   "p10": 0.0552,
+   "seller": "Arrow Electronics",
+   "sku": "SMBJ48CA",
+   "stock": 8839,
+   "updated": "2026-12-11T16:15:29Z"
+  },
+  "best_p100": {
+   "p100": 0.052,
+   "seller": "Arrow Electronics",
+   "sku": "SMBJ48CA",
+   "stock": 8839,
+   "updated": "2026-12-11T16:15:29Z"
+  },
+  "manufacturer": "Littelfuse",
+  "median_price_1000": 0.169,
+  "mpn": "SMBJ48CA",
+  "offers": [
+   {
+    "moq": 5,
+    "p10": 0.39,
+    "p100": 0.295,
+    "packaging": null,
+    "seller": "Newark",
+    "sku": "SMBJ48CA",
+    "stock": 9292,
+    "updated": "2026-12-11T11:10:22Z"
+   },
+   {
+    "moq": 3000,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "Newark",
+    "sku": "SMBJ48CA",
+    "stock": 0,
+    "updated": "2026-12-11T11:10:22Z"
+   },
+   {
+    "moq": 3000,
+    "p10": null,
+    "p100": null,
+    "packaging": "Cut Tape",
+    "seller": "Newark",
+    "sku": "SMBJ48CA",
+    "stock": 0,
+    "updated": "2026-12-11T08:42:48Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.327,
+    "p100": 0.294,
+    "packaging": null,
+    "seller": "CoreStaff",
+    "sku": "ST47922315",
+    "stock": 4327,
+    "updated": "2026-12-11T15:15:52Z"
+   },
+   {
+    "moq": 135,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Verical",
+    "sku": "SMBJ48CA",
+    "stock": 8839,
+    "updated": "2026-12-11T08:50:04Z"
+   },
+   {
+    "moq": 325,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Verical",
+    "sku": "SMBJ48CA",
+    "stock": 2328,
+    "updated": "2026-12-11T08:50:04Z"
+   },
+   {
+    "moq": 3000,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Verical",
+    "sku": "SMBJ48CA",
+    "stock": 144000,
+    "updated": "2026-12-11T08:50:04Z"
+   },
+   {
+    "moq": 229,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Verical",
+    "sku": "SMBJ48CA",
+    "stock": 4327,
+    "updated": "2026-12-11T08:50:04Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.0552,
+    "p100": 0.052,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "SMBJ48CA",
+    "stock": 8839,
+    "updated": "2026-12-11T16:15:29Z"
+   },
+   {
+    "moq": 3000,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "SMBJ48CA",
+    "stock": 144000,
+    "updated": "2026-12-11T16:15:29Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.263,
+    "p100": 0.182,
+    "packaging": null,
+    "seller": "TME",
+    "sku": "SMBJ48CA-LF",
+    "stock": 2328,
+    "updated": "2026-12-11T11:19:31Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.263,
+    "p100": 0.182,
+    "packaging": null,
+    "seller": "TME",
+    "sku": "SMBJ48CA-LF",
+    "stock": 2328,
+    "updated": "2026-12-11T11:21:33Z"
+   },
+   {
+    "moq": 1,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Fuses Unlimited",
+    "sku": "SMBJ48CA",
+    "stock": 5975,
+    "updated": "2026-12-11T13:15:32Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 16053,
+  "best_p10": {
+   "p10": 0.333,
+   "seller": "DigiKey",
+   "sku": "296-8253-1-ND",
+   "stock": 5447,
+   "updated": "2026-12-10T13:33:51Z"
+  },
+  "best_p100": {
+   "p100": 0.2577,
+   "seller": "DigiKey",
+   "sku": "296-8253-1-ND",
+   "stock": 5447,
+   "updated": "2026-12-10T13:33:51Z"
+  },
+  "manufacturer": "Texas Instruments",
+  "median_price_1000": 0.21894,
+  "mpn": "SN74HC165PWR",
+  "offers": [
+   {
+    "moq": 2000,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "SN74HC165PWR",
+    "stock": 0,
+    "updated": "2026-12-11T16:15:29Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.333,
+    "p100": 0.2577,
+    "packaging": "Cut Tape",
+    "seller": "DigiKey",
+    "sku": "296-8253-1-ND",
+    "stock": 5447,
+    "updated": "2026-12-10T13:33:51Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.333,
+    "p100": 0.2577,
+    "packaging": "Custom Reel",
+    "seller": "DigiKey",
+    "sku": "296-8253-6-ND",
+    "stock": 5447,
+    "updated": "2026-12-10T13:33:51Z"
+   },
+   {
+    "moq": 2000,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "DigiKey",
+    "sku": "296-8253-2-ND",
+    "stock": 5159,
+    "updated": "2026-12-10T13:33:51Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 1209171,
+  "best_p10": {
+   "p10": 0.0988,
+   "seller": "Arrow Electronics",
+   "sku": "SN74LVC1G04DBVR",
+   "stock": 55,
+   "updated": "2026-12-11T16:15:29Z"
+  },
+  "best_p100": {
+   "p100": 0.0735,
+   "seller": "DigiKey",
+   "sku": "296-11599-1-ND",
+   "stock": 396026,
+   "updated": "2026-12-11T13:10:22Z"
+  },
+  "manufacturer": "Texas Instruments",
+  "median_price_1000": 0.06954,
+  "mpn": "SN74LVC1G04DBVR",
+  "offers": [
+   {
+    "moq": 1,
+    "p10": 0.0988,
+    "p100": 0.0866,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "SN74LVC1G04DBVR",
+    "stock": 55,
+    "updated": "2026-12-11T16:15:29Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.131,
+    "p100": 0.097,
+    "packaging": "Tape & Reel",
+    "seller": "Mouser",
+    "sku": "595-SN74LVC1G04DBVR",
+    "stock": 20605,
+    "updated": "2026-12-11T13:10:22Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.099,
+    "p100": 0.0735,
+    "packaging": "Cut Tape",
+    "seller": "DigiKey",
+    "sku": "296-11599-1-ND",
+    "stock": 396026,
+    "updated": "2026-12-11T13:10:22Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.099,
+    "p100": 0.0735,
+    "packaging": "Custom Reel",
+    "seller": "DigiKey",
+    "sku": "296-11599-6-ND",
+    "stock": 396375,
+    "updated": "2026-12-10T13:33:51Z"
+   },
+   {
+    "moq": 3000,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "DigiKey",
+    "sku": "296-11599-2-ND",
+    "stock": 396110,
+    "updated": "2026-12-10T13:33:51Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 796351,
+  "best_p10": {
+   "p10": 0.0731,
+   "seller": "Arrow Electronics",
+   "sku": "SN74LVC1G08DBVR",
+   "stock": 59,
+   "updated": "2026-12-11T16:15:29Z"
+  },
+  "best_p100": {
+   "p100": 0.0527,
+   "seller": "Verical",
+   "sku": "SN74LVC1G08DBVR",
+   "stock": 59,
+   "updated": "2026-12-11T16:31:22Z"
+  },
+  "manufacturer": "Texas Instruments",
+  "median_price_1000": 0.04861,
+  "mpn": "SN74LVC1G08DBVR",
+  "offers": [
+   {
+    "moq": 46,
+    "p10": null,
+    "p100": 0.0527,
+    "packaging": null,
+    "seller": "Verical",
+    "sku": "SN74LVC1G08DBVR",
+    "stock": 59,
+    "updated": "2026-12-11T16:31:22Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.0731,
+    "p100": 0.0635,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "SN74LVC1G08DBVR",
+    "stock": 59,
+    "updated": "2026-12-11T16:15:29Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.103,
+    "p100": 0.076,
+    "packaging": "Tape & Reel",
+    "seller": "Mouser",
+    "sku": "595-SN74LVC1G08DBVR",
+    "stock": 120609,
+    "updated": "2026-12-11T15:33:14Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.081,
+    "p100": 0.0599,
+    "packaging": "Cut Tape",
+    "seller": "DigiKey",
+    "sku": "296-11601-1-ND",
+    "stock": 224786,
+    "updated": "2026-12-11T15:33:14Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.081,
+    "p100": 0.0599,
+    "packaging": "Custom Reel",
+    "seller": "DigiKey",
+    "sku": "296-11601-6-ND",
+    "stock": 225419,
+    "updated": "2026-12-10T13:33:51Z"
+   },
+   {
+    "moq": 3000,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "DigiKey",
+    "sku": "296-11601-2-ND",
+    "stock": 225419,
+    "updated": "2026-12-10T13:33:51Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 412219,
+  "best_p10": {
+   "p10": 0.141,
+   "seller": "Arrow Electronics",
+   "sku": "SN74LVC1G11DBVR",
+   "stock": 2976,
+   "updated": "2026-12-11T16:15:29Z"
+  },
+  "best_p100": {
+   "p100": 0.1409,
+   "seller": "Verical",
+   "sku": "SN74LVC1G11DBVR",
+   "stock": 2976,
+   "updated": "2026-12-11T16:40:55Z"
+  },
+  "manufacturer": "Texas Instruments",
+  "median_price_1000": 0.1334,
+  "mpn": "SN74LVC1G11DBVR",
+  "offers": [
+   {
+    "moq": 1,
+    "p10": 0.141,
+    "p100": 0.141,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "SN74LVC1G11DBVR",
+    "stock": 2976,
+    "updated": "2026-12-11T16:15:29Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.2208,
+    "p100": 0.1672,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "SN74LVC1G11DBVR",
+    "stock": 1650,
+    "updated": "2026-12-11T16:15:29Z"
+   },
+   {
+    "moq": 20,
+    "p10": null,
+    "p100": 0.1409,
+    "packaging": null,
+    "seller": "Verical",
+    "sku": "SN74LVC1G11DBVR",
+    "stock": 2976,
+    "updated": "2026-12-11T16:40:55Z"
+   },
+   {
+    "moq": 48,
+    "p10": null,
+    "p100": 0.1672,
+    "packaging": null,
+    "seller": "Verical",
+    "sku": "SN74LVC1G11DBVR",
+    "stock": 1650,
+    "updated": "2026-12-11T16:40:55Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.248,
+    "p100": 0.191,
+    "packaging": "Tape & Reel",
+    "seller": "Mouser",
+    "sku": "595-SN74LVC1G11DBVR",
+    "stock": 24725,
+    "updated": "2026-12-11T16:40:55Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.248,
+    "p100": 0.1905,
+    "packaging": "Cut Tape",
+    "seller": "DigiKey",
+    "sku": "296-16810-1-ND",
+    "stock": 125854,
+    "updated": "2026-12-11T16:40:55Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.248,
+    "p100": 0.1905,
+    "packaging": "Custom Reel",
+    "seller": "DigiKey",
+    "sku": "296-16810-6-ND",
+    "stock": 126194,
+    "updated": "2026-12-10T13:33:51Z"
+   },
+   {
+    "moq": 3000,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "DigiKey",
+    "sku": "296-16810-2-ND",
+    "stock": 126194,
+    "updated": "2026-12-10T13:33:51Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 18,
+  "best_p10": {
+   "p10": 1.0555,
+   "seller": "Verical",
+   "sku": "SN74LVC1G123DCUR",
+   "stock": 18,
+   "updated": "2026-12-10T18:45:32Z"
+  },
+  "best_p100": {
+   "p100": 0.9357,
+   "seller": "Verical",
+   "sku": "SN74LVC1G123DCUR",
+   "stock": 18,
+   "updated": "2026-12-10T18:45:32Z"
+  },
+  "manufacturer": "Texas Instruments",
+  "median_price_1000": 0.8991100000000001,
+  "mpn": "SN74LVC1G123DCUR",
+  "offers": [
+   {
+    "moq": 7,
+    "p10": 1.0555,
+    "p100": 0.9357,
+    "packaging": null,
+    "seller": "Verical",
+    "sku": "SN74LVC1G123DCUR",
+    "stock": 18,
+    "updated": "2026-12-10T18:45:32Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 2358,
+  "best_p10": {
+   "p10": 0.3736,
+   "seller": "Verical",
+   "sku": "SN74LVC1G74DCUR",
+   "stock": 1179,
+   "updated": "2026-12-11T17:17:42Z"
+  },
+  "best_p100": {
+   "p100": 0.2977,
+   "seller": "Verical",
+   "sku": "SN74LVC1G74DCUR",
+   "stock": 1179,
+   "updated": "2026-12-11T17:17:42Z"
+  },
+  "manufacturer": "Texas Instruments",
+  "median_price_1000": 0.2483,
+  "mpn": "SN74LVC1G74DCUR",
+  "offers": [
+   {
+    "moq": 1,
+    "p10": 0.3738,
+    "p100": 0.2979,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "SN74LVC1G74DCUR",
+    "stock": 1179,
+    "updated": "2026-12-11T16:15:29Z"
+   },
+   {
+    "moq": 10,
+    "p10": 0.3736,
+    "p100": 0.2977,
+    "packaging": null,
+    "seller": "Verical",
+    "sku": "SN74LVC1G74DCUR",
+    "stock": 1179,
+    "updated": "2026-12-11T17:17:42Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 0,
+  "best_p10": null,
+  "best_p100": null,
+  "manufacturer": "Texas Instruments",
+  "median_price_1000": 0.20349,
+  "mpn": "SN74LVC2G74DCUR",
+  "offers": [],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 573921,
+  "best_p10": {
+   "p10": 0.1812,
+   "seller": "Arrow Electronics",
+   "sku": "SS1H10-E3/61T",
+   "stock": 334,
+   "updated": "2026-12-11T16:15:29Z"
+  },
+  "best_p100": {
+   "p100": 0.1677,
+   "seller": "Verical",
+   "sku": "SS1H10-E3/61T",
+   "stock": 334,
+   "updated": "2026-12-11T11:55:17Z"
+  },
+  "manufacturer": "Vishay",
+  "median_price_1000": 0.146,
+  "mpn": "SS1H10-E3/61T",
+  "offers": [
+   {
+    "moq": 1,
+    "p10": 0.638,
+    "p100": 0.275,
+    "packaging": null,
+    "seller": "Avnet",
+    "sku": "SS1H10-E3/61T",
+    "stock": 14830,
+    "updated": "2026-12-09T07:15:45Z"
+   },
+   {
+    "moq": 1800,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Avnet",
+    "sku": "SS1H10-E3/61T",
+    "stock": 0,
+    "updated": "2026-12-09T07:15:45Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.638,
+    "p100": 0.275,
+    "packaging": "Cut Tape",
+    "seller": "Newark",
+    "sku": "SS1H10-E3/61T",
+    "stock": 14710,
+    "updated": "2026-12-11T11:55:17Z"
+   },
+   {
+    "moq": 5,
+    "p10": 0.427,
+    "p100": 0.325,
+    "packaging": "Cut Tape",
+    "seller": "Newark",
+    "sku": "SS1H10-E3/61T",
+    "stock": 20342,
+    "updated": "2026-12-11T11:55:17Z"
+   },
+   {
+    "moq": 100,
+    "p10": null,
+    "p100": 0.325,
+    "packaging": null,
+    "seller": "Newark",
+    "sku": "SS1H10-E3/61T",
+    "stock": 20342,
+    "updated": "2026-12-11T11:55:17Z"
+   },
+   {
+    "moq": 10,
+    "p10": 0.638,
+    "p100": 0.275,
+    "packaging": null,
+    "seller": "Newark",
+    "sku": "SS1H10-E3/61T",
+    "stock": 14710,
+    "updated": "2026-12-11T11:55:17Z"
+   },
+   {
+    "moq": 1800,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "Newark",
+    "sku": "SS1H10-E3/61T.",
+    "stock": 0,
+    "updated": "2026-12-11T11:55:17Z"
+   },
+   {
+    "moq": 3600,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "Newark",
+    "sku": "SS1H10-E3/61T",
+    "stock": 0,
+    "updated": "2026-12-11T11:55:17Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.211,
+    "p100": 0.19,
+    "packaging": null,
+    "seller": "CoreStaff",
+    "sku": "ST75012150",
+    "stock": 3275,
+    "updated": "2026-12-11T15:15:52Z"
+   },
+   {
+    "moq": 1800,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "Future Electronics",
+    "sku": "SS1H10-E3/61T",
+    "stock": 446400,
+    "updated": "2026-12-11T14:30:39Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.2467,
+    "p100": 0.1826,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "SS1H10-E3/61T",
+    "stock": 823,
+    "updated": "2026-12-11T16:15:29Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.1812,
+    "p100": 0.1678,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "SS1H10-E3/61T",
+    "stock": 334,
+    "updated": "2026-12-11T16:15:29Z"
+   },
+   {
+    "moq": 1800,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "SS1H10-E3/61T",
+    "stock": 14400,
+    "updated": "2026-12-11T16:15:29Z"
+   },
+   {
+    "moq": 1800,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "SS1H10-E3/61T",
+    "stock": 3600,
+    "updated": "2026-12-11T16:15:29Z"
+   },
+   {
+    "moq": 1800,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Verical",
+    "sku": "SS1H10-E3/61T",
+    "stock": 3600,
+    "updated": "2026-12-11T11:55:17Z"
+   },
+   {
+    "moq": 19,
+    "p10": null,
+    "p100": 0.1677,
+    "packaging": null,
+    "seller": "Verical",
+    "sku": "SS1H10-E3/61T",
+    "stock": 334,
+    "updated": "2026-12-11T11:55:17Z"
+   },
+   {
+    "moq": 1800,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Verical",
+    "sku": "SS1H10-E3/61T",
+    "stock": 14400,
+    "updated": "2026-12-11T11:55:17Z"
+   },
+   {
+    "moq": 61,
+    "p10": null,
+    "p100": 0.1826,
+    "packaging": null,
+    "seller": "Verical",
+    "sku": "SS1H10-E3/61T",
+    "stock": 823,
+    "updated": "2026-12-11T11:55:17Z"
+   },
+   {
+    "moq": 313,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Verical",
+    "sku": "SS1H10-E3/61T",
+    "stock": 998,
+    "updated": "2026-12-11T11:55:17Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 54814,
+  "best_p10": {
+   "p10": 1.909,
+   "seller": "DigiKey",
+   "sku": "296-39261-1-ND",
+   "stock": 16048,
+   "updated": "2026-12-10T13:33:51Z"
+  },
+  "best_p100": {
+   "p100": 1.563,
+   "seller": "DigiKey",
+   "sku": "296-39261-1-ND",
+   "stock": 16048,
+   "updated": "2026-12-10T13:33:51Z"
+  },
+  "manufacturer": "Texas Instruments",
+  "median_price_1000": 1.37,
+  "mpn": "TLV3012AIDBVR",
+  "offers": [
+   {
+    "moq": null,
+    "p10": null,
+    "p100": 1.6,
+    "packaging": null,
+    "seller": "Rochester Electronics",
+    "sku": "TLV3012AIDBVR",
+    "stock": 448,
+    "updated": "2026-12-11T10:07:51Z"
+   },
+   {
+    "moq": 1,
+    "p10": 1.91,
+    "p100": 1.57,
+    "packaging": "Tape & Reel",
+    "seller": "Mouser",
+    "sku": "595-TLV3012AIDBVR",
+    "stock": 7270,
+    "updated": "2026-12-10T02:16:21Z"
+   },
+   {
+    "moq": 1,
+    "p10": 1.909,
+    "p100": 1.563,
+    "packaging": "Cut Tape",
+    "seller": "DigiKey",
+    "sku": "296-39261-1-ND",
+    "stock": 16048,
+    "updated": "2026-12-10T13:33:51Z"
+   },
+   {
+    "moq": 1,
+    "p10": 1.909,
+    "p100": 1.563,
+    "packaging": "Custom Reel",
+    "seller": "DigiKey",
+    "sku": "296-39261-6-ND",
+    "stock": 16048,
+    "updated": "2026-12-10T13:33:51Z"
+   },
+   {
+    "moq": 3000,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "DigiKey",
+    "sku": "296-39261-2-ND",
+    "stock": 15000,
+    "updated": "2026-12-10T13:33:51Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 9095,
+  "best_p10": {
+   "p10": 1.762,
+   "seller": "DigiKey",
+   "sku": "296-TLV7034PWRCT-ND",
+   "stock": 2091,
+   "updated": "2026-12-10T21:36:33Z"
+  },
+  "best_p100": {
+   "p100": 1.4396,
+   "seller": "DigiKey",
+   "sku": "296-TLV7034PWRCT-ND",
+   "stock": 2091,
+   "updated": "2026-12-10T21:36:33Z"
+  },
+  "manufacturer": "Texas Instruments",
+  "median_price_1000": 1.3,
+  "mpn": "TLV7034PWR",
+  "offers": [
+   {
+    "moq": 1,
+    "p10": 1.77,
+    "p100": 1.44,
+    "packaging": "Tape & Reel",
+    "seller": "Mouser",
+    "sku": "595-TLV7034PWR",
+    "stock": 2913,
+    "updated": "2026-12-10T21:36:33Z"
+   },
+   {
+    "moq": 1,
+    "p10": 1.762,
+    "p100": 1.4396,
+    "packaging": "Cut Tape",
+    "seller": "DigiKey",
+    "sku": "296-TLV7034PWRCT-ND",
+    "stock": 2091,
+    "updated": "2026-12-10T21:36:33Z"
+   },
+   {
+    "moq": 1,
+    "p10": 1.762,
+    "p100": 1.4396,
+    "packaging": "Custom Reel",
+    "seller": "DigiKey",
+    "sku": "296-TLV7034PWRDKR-ND",
+    "stock": 2091,
+    "updated": "2026-12-10T13:33:51Z"
+   },
+   {
+    "moq": 2000,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "DigiKey",
+    "sku": "296-TLV7034PWRTR-ND",
+    "stock": 2000,
+    "updated": "2026-12-10T13:33:51Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 349478,
+  "best_p10": {
+   "p10": 0.942,
+   "seller": "Verical",
+   "sku": "TLV9064IPWR",
+   "stock": 1011,
+   "updated": "2026-12-11T09:28:55Z"
+  },
+  "best_p100": {
+   "p100": 0.785,
+   "seller": "Verical",
+   "sku": "TLV9064IPWR",
+   "stock": 1011,
+   "updated": "2026-12-11T09:28:55Z"
+  },
+  "manufacturer": "Texas Instruments",
+  "median_price_1000": 0.696,
+  "mpn": "TLV9064IPWR",
+  "offers": [
+   {
+    "moq": 1,
+    "p10": 0.9426,
+    "p100": 0.7855,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "TLV9064IPWR",
+    "stock": 1011,
+    "updated": "2026-12-11T16:15:29Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.9606,
+    "p100": 0.8851,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "TLV9064IPWR",
+    "stock": 57,
+    "updated": "2026-12-11T16:15:29Z"
+   },
+   {
+    "moq": 2000,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "TLV9064IPWR",
+    "stock": 232000,
+    "updated": "2026-12-11T16:15:29Z"
+   },
+   {
+    "moq": 5,
+    "p10": 0.942,
+    "p100": 0.785,
+    "packaging": null,
+    "seller": "Verical",
+    "sku": "TLV9064IPWR",
+    "stock": 1011,
+    "updated": "2026-12-11T09:28:55Z"
+   },
+   {
+    "moq": 7,
+    "p10": 0.9606,
+    "p100": 0.8851,
+    "packaging": null,
+    "seller": "Verical",
+    "sku": "TLV9064IPWR",
+    "stock": 57,
+    "updated": "2026-12-11T09:28:55Z"
+   },
+   {
+    "moq": 1,
+    "p10": 1.38,
+    "p100": 1.12,
+    "packaging": "Tape & Reel",
+    "seller": "Mouser",
+    "sku": "595-TLV9064IPWR",
+    "stock": 4088,
+    "updated": "2026-12-10T02:16:21Z"
+   },
+   {
+    "moq": 1,
+    "p10": 1.347,
+    "p100": 1.0893,
+    "packaging": "Cut Tape",
+    "seller": "DigiKey",
+    "sku": "296-50014-1-ND",
+    "stock": 37627,
+    "updated": "2026-12-10T13:33:51Z"
+   },
+   {
+    "moq": 1,
+    "p10": 1.347,
+    "p100": 1.0893,
+    "packaging": "Custom Reel",
+    "seller": "DigiKey",
+    "sku": "296-50014-6-ND",
+    "stock": 37627,
+    "updated": "2026-12-10T13:33:51Z"
+   },
+   {
+    "moq": 2000,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "DigiKey",
+    "sku": "296-50014-2-ND",
+    "stock": 36000,
+    "updated": "2026-12-10T13:33:51Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 50560,
+  "best_p10": {
+   "p10": 0.353,
+   "seller": "Arrow Electronics",
+   "sku": "TPS22918DBVR",
+   "stock": 1727,
+   "updated": "2026-12-11T16:15:29Z"
+  },
+  "best_p100": {
+   "p100": 0.2758,
+   "seller": "Verical",
+   "sku": "TPS22918DBVR",
+   "stock": 1727,
+   "updated": "2026-12-11T10:45:58Z"
+  },
+  "manufacturer": "Texas Instruments",
+  "median_price_1000": 0.2265,
+  "mpn": "TPS22918DBVR",
+  "offers": [
+   {
+    "moq": 26,
+    "p10": null,
+    "p100": 0.2758,
+    "packaging": null,
+    "seller": "Verical",
+    "sku": "TPS22918DBVR",
+    "stock": 1727,
+    "updated": "2026-12-11T10:45:58Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.353,
+    "p100": 0.2758,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "TPS22918DBVR",
+    "stock": 1727,
+    "updated": "2026-12-11T16:15:29Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.408,
+    "p100": 0.318,
+    "packaging": "Tape & Reel",
+    "seller": "Mouser",
+    "sku": "595-TPS22918DBVR",
+    "stock": 15112,
+    "updated": "2026-12-11T06:35:25Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.414,
+    "p100": 0.3221,
+    "packaging": "Cut Tape",
+    "seller": "DigiKey",
+    "sku": "296-46278-1-ND",
+    "stock": 10674,
+    "updated": "2026-12-10T13:47:54Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.414,
+    "p100": 0.3221,
+    "packaging": "Custom Reel",
+    "seller": "DigiKey",
+    "sku": "296-46278-6-ND",
+    "stock": 10682,
+    "updated": "2026-12-10T13:33:51Z"
+   },
+   {
+    "moq": 3000,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "DigiKey",
+    "sku": "296-46278-2-ND",
+    "stock": 10638,
+    "updated": "2026-12-10T13:33:51Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 18135,
+  "best_p10": {
+   "p10": 2,
+   "seller": "Mouser",
+   "sku": "595-TPS3430WDRCR",
+   "stock": 13639,
+   "updated": "2026-12-11T16:48:16Z"
+  },
+  "best_p100": {
+   "p100": 1.64,
+   "seller": "Mouser",
+   "sku": "595-TPS3430WDRCR",
+   "stock": 13639,
+   "updated": "2026-12-11T16:48:16Z"
+  },
+  "manufacturer": "Texas Instruments",
+  "median_price_1000": 1.46,
+  "mpn": "TPS3430WDRCR",
+  "offers": [
+   {
+    "moq": 1,
+    "p10": 2,
+    "p100": 1.64,
+    "packaging": "Tape & Reel",
+    "seller": "Mouser",
+    "sku": "595-TPS3430WDRCR",
+    "stock": 13639,
+    "updated": "2026-12-11T16:48:16Z"
+   },
+   {
+    "moq": 1,
+    "p10": 2.013,
+    "p100": 1.6496,
+    "packaging": "Cut Tape",
+    "seller": "DigiKey",
+    "sku": "296-51907-1-ND",
+    "stock": 2064,
+    "updated": "2026-12-11T16:58:24Z"
+   },
+   {
+    "moq": 1,
+    "p10": 2.013,
+    "p100": 1.6496,
+    "packaging": "Custom Reel",
+    "seller": "DigiKey",
+    "sku": "296-51907-6-ND",
+    "stock": 2432,
+    "updated": "2026-12-10T13:33:51Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 6186,
+  "best_p10": {
+   "p10": 0.626,
+   "seller": "DigiKey",
+   "sku": "296-TPS3840PL30DBVRCT-ND",
+   "stock": 143,
+   "updated": "2026-12-10T13:33:51Z"
+  },
+  "best_p100": {
+   "p100": 0.4948,
+   "seller": "DigiKey",
+   "sku": "296-TPS3840PL30DBVRCT-ND",
+   "stock": 143,
+   "updated": "2026-12-10T13:33:51Z"
+  },
+  "manufacturer": "Texas Instruments",
+  "median_price_1000": 0.42687,
+  "mpn": "TPS3840PL30DBVR",
+  "offers": [
+   {
+    "moq": 1,
+    "p10": 0.653,
+    "p100": 0.514,
+    "packaging": "Tape & Reel",
+    "seller": "Mouser",
+    "sku": "595-TPS3840PL30DBVR",
+    "stock": 5900,
+    "updated": "2026-12-10T02:16:21Z"
+   },
+   {
+    "moq": 3000,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "TPS3840PL30DBVR",
+    "stock": 0,
+    "updated": "2026-12-11T16:15:29Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.626,
+    "p100": 0.4948,
+    "packaging": "Cut Tape",
+    "seller": "DigiKey",
+    "sku": "296-TPS3840PL30DBVRCT-ND",
+    "stock": 143,
+    "updated": "2026-12-10T13:33:51Z"
+   },
+   {
+    "moq": 1,
+    "p10": 0.626,
+    "p100": 0.4948,
+    "packaging": "Custom Reel",
+    "seller": "DigiKey",
+    "sku": "296-TPS3840PL30DBVRDKR-ND",
+    "stock": 143,
+    "updated": "2026-12-10T13:33:51Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 599,
+  "best_p10": {
+   "p10": 1.2763,
+   "seller": "Verical",
+   "sku": "TPS389001DSER",
+   "stock": 42,
+   "updated": "2026-12-10T18:45:32Z"
+  },
+  "best_p100": {
+   "p100": 1.0432,
+   "seller": "Verical",
+   "sku": "TPS389001DSER",
+   "stock": 42,
+   "updated": "2026-12-10T18:45:32Z"
+  },
+  "manufacturer": "Texas Instruments",
+  "median_price_1000": 1.02051,
+  "mpn": "TPS389001DSER",
+  "offers": [
+   {
+    "moq": 1,
+    "p10": 1.2771,
+    "p100": 1.168,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "TPS389001DSER",
+    "stock": 42,
+    "updated": "2026-12-11T16:15:29Z"
+   },
+   {
+    "moq": 3,
+    "p10": 1.2763,
+    "p100": 1.0432,
+    "packaging": null,
+    "seller": "Verical",
+    "sku": "TPS389001DSER",
+    "stock": 42,
+    "updated": "2026-12-10T18:45:32Z"
+   },
+   {
+    "moq": 1,
+    "p10": 1.65,
+    "p100": 1.34,
+    "packaging": "Tape & Reel",
+    "seller": "Mouser",
+    "sku": "595-TPS389001DSER",
+    "stock": 125,
+    "updated": "2026-12-10T05:35:02Z"
+   },
+   {
+    "moq": 1,
+    "p10": 1.39,
+    "p100": 1.1273,
+    "packaging": "Cut Tape",
+    "seller": "DigiKey",
+    "sku": "296-48740-1-ND",
+    "stock": 195,
+    "updated": "2026-12-10T13:33:51Z"
+   },
+   {
+    "moq": 1,
+    "p10": 1.39,
+    "p100": 1.1273,
+    "packaging": "Custom Reel",
+    "seller": "DigiKey",
+    "sku": "296-48740-6-ND",
+    "stock": 195,
+    "updated": "2026-12-10T13:33:51Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 71418,
+  "best_p10": {
+   "p10": 3.15,
+   "seller": "Mouser",
+   "sku": "595-TPS61094DSSR",
+   "stock": 11744,
+   "updated": "2026-12-10T02:16:21Z"
+  },
+  "best_p100": {
+   "p100": 2.6128,
+   "seller": "DigiKey",
+   "sku": "296-TPS61094DSSRCT-ND",
+   "stock": 17837,
+   "updated": "2026-12-10T13:33:51Z"
+  },
+  "manufacturer": "Texas Instruments",
+  "median_price_1000": 2.4619,
+  "mpn": "TPS61094DSSR",
+  "offers": [
+   {
+    "moq": 3000,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "TPS61094DSSR",
+    "stock": 9000,
+    "updated": "2026-12-11T16:15:29Z"
+   },
+   {
+    "moq": 1,
+    "p10": 3.15,
+    "p100": 2.62,
+    "packaging": "Tape & Reel",
+    "seller": "Mouser",
+    "sku": "595-TPS61094DSSR",
+    "stock": 11744,
+    "updated": "2026-12-10T02:16:21Z"
+   },
+   {
+    "moq": 1,
+    "p10": 3.15,
+    "p100": 2.6128,
+    "packaging": "Cut Tape",
+    "seller": "DigiKey",
+    "sku": "296-TPS61094DSSRCT-ND",
+    "stock": 17837,
+    "updated": "2026-12-10T13:33:51Z"
+   },
+   {
+    "moq": 1,
+    "p10": 3.15,
+    "p100": 2.6128,
+    "packaging": "Custom Reel",
+    "seller": "DigiKey",
+    "sku": "296-TPS61094DSSRDKR-ND",
+    "stock": 17837,
+    "updated": "2026-12-10T13:33:51Z"
+   },
+   {
+    "moq": 3000,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "DigiKey",
+    "sku": "296-TPS61094DSSRTR-ND",
+    "stock": 15000,
+    "updated": "2026-12-10T13:33:51Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 426,
+  "best_p10": {
+   "p10": 4.61,
+   "seller": "Mouser",
+   "sku": "595-TPSI3050DWZR",
+   "stock": 426,
+   "updated": "2026-12-10T02:16:21Z"
+  },
+  "best_p100": {
+   "p100": 3.88,
+   "seller": "Mouser",
+   "sku": "595-TPSI3050DWZR",
+   "stock": 426,
+   "updated": "2026-12-10T02:16:21Z"
+  },
+  "manufacturer": "Texas Instruments",
+  "median_price_1000": 3.13502,
+  "mpn": "TPSI3050DWZR",
+  "offers": [
+   {
+    "moq": 1,
+    "p10": 4.61,
+    "p100": 3.88,
+    "packaging": "Tape & Reel",
+    "seller": "Mouser",
+    "sku": "595-TPSI3050DWZR",
+    "stock": 426,
+    "updated": "2026-12-10T02:16:21Z"
+   },
+   {
+    "moq": 1000,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Arrow Electronics",
+    "sku": "TPSI3050DWZR",
+    "stock": 0,
+    "updated": "2026-12-11T16:15:29Z"
+   }
+  ],
+  "status": "ok"
+ },
+ {
+  "authorized_stock_total": 208874,
+  "best_p10": {
+   "p10": 1.09,
+   "seller": "Mouser",
+   "sku": "78-VEML7700-TT",
+   "stock": 149372,
+   "updated": "2026-12-10T02:16:21Z"
+  },
+  "best_p100": {
+   "p100": 1.04,
+   "seller": "Mouser",
+   "sku": "78-VEML7700-TT",
+   "stock": 149372,
+   "updated": "2026-12-10T02:16:21Z"
+  },
+  "manufacturer": "Vishay",
+  "median_price_1000": 0.858,
+  "mpn": "VEML7700-TT",
+  "offers": [
+   {
+    "moq": 1,
+    "p10": 1.35,
+    "p100": 1.07,
+    "packaging": null,
+    "seller": "Avnet",
+    "sku": "VEML7700-TT",
+    "stock": 3262,
+    "updated": "2026-12-09T07:15:45Z"
+   },
+   {
+    "moq": 2200,
+    "p10": null,
+    "p100": null,
+    "packaging": null,
+    "seller": "Avnet",
+    "sku": "VEML7700-TT",
+    "stock": 0,
+    "updated": "2026-12-09T07:15:45Z"
+   },
+   {
+    "moq": 1,
+    "p10": 1.15,
+    "p100": 1.07,
+    "packaging": "Cut Tape",
+    "seller": "Newark",
+    "sku": "VEML7700-TT",
+    "stock": 8358,
+    "updated": "2026-12-10T15:30:45Z"
+   },
+   {
+    "moq": 1,
+    "p10": 1.35,
+    "p100": 1.07,
+    "packaging": "Cut Tape",
+    "seller": "Newark",
+    "sku": "VEML7700-TT",
+    "stock": 3262,
+    "updated": "2026-12-10T15:30:45Z"
+   },
+   {
+    "moq": 100,
+    "p10": null,
+    "p100": 1.07,
+    "packaging": null,
+    "seller": "Newark",
+    "sku": "VEML7700-TT",
+    "stock": 8358,
+    "updated": "2026-12-10T15:30:45Z"
+   },
+   {
+    "moq": 10,
+    "p10": 1.35,
+    "p100": 1.07,
+    "packaging": null,
+    "seller": "Newark",
+    "sku": "VEML7700-TT",
+    "stock": 3262,
+    "updated": "2026-12-10T15:30:45Z"
+   },
+   {
+    "moq": 2200,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "TTI",
+    "sku": "VEML7700-TT",
+    "stock": 33000,
+    "updated": "2026-12-11T08:50:27Z"
+   },
+   {
+    "moq": 1,
+    "p10": 1.09,
+    "p100": 1.04,
+    "packaging": "Tape & Reel",
+    "seller": "Mouser",
+    "sku": "78-VEML7700-TT",
+    "stock": 149372,
+    "updated": "2026-12-10T02:16:21Z"
+   },
+   {
+    "moq": 2200,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "Future Electronics",
+    "sku": "VEML7700-TT",
+    "stock": 0,
+    "updated": "2026-12-11T14:30:39Z"
+   },
+   {
+    "moq": 2200,
+    "p10": null,
+    "p100": null,
+    "packaging": "Tape & Reel",
+    "seller": "TTI Europe",
+    "sku": "VEML7700-TT",
+    "stock": 0,
+    "updated": "2026-12-11T06:45:38Z"
+   }
+  ],
+  "status": "ok"
+ }
+]

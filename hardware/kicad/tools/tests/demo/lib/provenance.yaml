@@ -1,0 +1,27 @@
+# Demo fixture provenance (lib_check PROVENANCE / PIN_TABLE).
+schema: 1
+symbols:
+  R_0402: {source: "drawn by symgen, template r (stock Device:R pin convention)", licence: project, checked_by: lib_check CONVENTION}
+  C_0402: {source: "drawn by symgen, template c (stock Device:C)", licence: project, checked_by: lib_check CONVENTION}
+  CP_6.3: {source: "drawn by symgen, template c_pol (stock Device:C_Polarized, pin 1 = +)", licence: project, checked_by: lib_check CONVENTION}
+  D_SOD123: {source: "drawn by symgen, template d (stock Device:D, 1 = K)", licence: project, checked_by: lib_check CONVENTION}
+  TVS_BI_SMA: {source: "drawn by symgen, template d_tvs_bi (stock Device:D_TVS, A1/A2)", licence: project, checked_by: lib_check CONVENTION}
+  LED_0603: {source: "drawn by symgen, template led (stock Device:LED, 1 = K)", licence: project, checked_by: lib_check CONVENTION}
+  LDO_SOT23-5:
+    source: demo pin table (fixture, not a datasheet)
+    licence: project
+    checked_by: lib_check PIN_TABLE
+    critical: true
+    pin_table: [["1", VIN, power_in], ["2", GND, power_in], ["3", EN, input], ["4", NC, no_connect], ["5", VOUT, power_out]]
+  CONN_1x02: {source: drawn by symgen, licence: project, checked_by: fixture}
+  TP: {source: drawn by symgen, licence: project, checked_by: fixture}
+footprints:
+  R_0402_1005Metric: {source: "KiCad 10.0.9 stock Resistor_SMD.pretty/R_0402_1005Metric.kicad_mod sha256 e05c7605248c220836f642ed1f526133edf0374acdfd5bb2631e58b4e377acfb, model removed (import_stock.sh)", licence: CC-BY-SA-4.0 with KiCad library exception, checked_by: import_stock.sh}
+  C_0402_1005Metric: {source: "KiCad 10.0.9 stock Capacitor_SMD.pretty/C_0402_1005Metric.kicad_mod sha256 0403382fc4583ed510b461b1fa4a36dfaec6f4c0d9b1a67e6b0027837a54e1b5, model removed", licence: CC-BY-SA-4.0 with KiCad library exception, checked_by: import_stock.sh}
+  CP_Elec_6.3x5.4: {source: "KiCad 10.0.9 stock Capacitor_SMD.pretty/CP_Elec_6.3x5.4.kicad_mod sha256 9f97966ab858d4b901ff5749b8a00c0a4d36ae679b0106ff4b1e4dd22ce51859, model removed", licence: CC-BY-SA-4.0 with KiCad library exception, checked_by: import_stock.sh}
+  D_SOD-123: {source: "KiCad 10.0.9 stock Diode_SMD.pretty/D_SOD-123.kicad_mod sha256 fd16785935b01254e1076f490e12f0f096da73cf087adefce51225585c62557a, model removed", licence: CC-BY-SA-4.0 with KiCad library exception, checked_by: import_stock.sh}
+  D_SMA: {source: "KiCad 10.0.9 stock Diode_SMD.pretty/D_SMA.kicad_mod sha256 f7cba3b52ed8b34dce89170722de58324eac04e9e61a095e0eab37b9ca93cb7f, model removed", licence: CC-BY-SA-4.0 with KiCad library exception, checked_by: import_stock.sh}
+  LED_0603_1608Metric: {source: "KiCad 10.0.9 stock LED_SMD.pretty/LED_0603_1608Metric.kicad_mod sha256 7931ed1efba34cb13c8d74a60eb1dca4b0be57d950c38e08c3e7f007db500a1c, model removed", licence: CC-BY-SA-4.0 with KiCad library exception, checked_by: import_stock.sh}
+  SOT-23-5: {source: "KiCad 10.0.9 stock Package_TO_SOT_SMD.pretty/SOT-23-5.kicad_mod sha256 455a3f7c3e5eb5b8847eaa5df23e18651e78ab9f75afd09a0883758a0d901761, model removed", licence: CC-BY-SA-4.0 with KiCad library exception, checked_by: import_stock.sh}
+  PinHeader_1x02_P2.54mm_Vertical: {source: "KiCad 10.0.9 stock Connector_PinHeader_2.54mm.pretty/PinHeader_1x02_P2.54mm_Vertical.kicad_mod sha256 5301303268f72ba9cc94b7fdbac355951933e6854272ce8d300b679b86b5d45d, model removed", licence: CC-BY-SA-4.0 with KiCad library exception, checked_by: import_stock.sh}
+  TestPoint_Pad_D1.0mm: {source: "KiCad 10.0.9 stock TestPoint.pretty/TestPoint_Pad_D1.0mm.kicad_mod sha256 6d602c576b4ab0de29fa4cc096f419a62e828ba45ceee30c1263d86b420b2b12, model removed", licence: CC-BY-SA-4.0 with KiCad library exception, checked_by: import_stock.sh}
