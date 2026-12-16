@@ -22,7 +22,7 @@ comments:
 lib: ../lib/thermostat.kicad_sym
 pending: ../pending/symbols.yaml
 paper_max: A1
-power_nets: [GND, V_SYS, VBUCK_PRE, VBUCK, VBUCK_SNS, V_BR, V_bus, CB_P, CB_N, V_1V8R]
+power_nets: [GND, V_SYS, VBUCK_PRE, VBUCK, VBUCK_SNS, V_BR, V_bus, CB_P, CB_N, V_1V8R, V_1V8T, RAD_VIN, VREF_2V5, V_DRV, V_SUP]
 sheets:
   # ------------------------------------------------------------------ 0
   - name: root
@@ -33,7 +33,7 @@ sheets:
       - "Stub power sources are declared, owner- and revision-tagged, in ports.yaml (boundary_check)."
       - "PWR_FLAG only where a real source exists that ERC cannot see (plan §2.5); each is in the manifest flag set."
       - "Red LIB PENDING mark = symbol from hardware/kicad/pending/symbols.yaml (not the reviewed library); pins unverified."
-    flags: [GND, VBUCK_PRE, VBUCK, VBUCK_SNS, V_BR, CB_P, CB_N]
+    flags: [GND, VBUCK_PRE, VBUCK, VBUCK_SNS, V_BR, CB_P, CB_N, V_bus, RAD_VIN, V_1V8T]
     parts: []
 
   # ------------------------------------------------------------------ 1
@@ -41,7 +41,7 @@ sheets:
     file: field_io.kicad_sch
     title: "1 field_io - J2 spring pins, body detect, field TVS"
     ports: {R: passive, C: passive, W1: passive, Y1: passive, G: passive, S1: passive,
-            S2: passive, R_SUP: passive, BODY_OK: output}
+            S2: passive, NODE_N: passive, RH_SW: passive, BODY_OK: output}
     notes:
       - "J2 = 9 Mill-Max 0914-2 spring pins mating the plate pads (contract §4). BOM v0 cites 0951; the library uses 0914-2 [verify]."
       - "Body detect (contract §4, parts §14.1): the plate bridges DET_A-DET_B. Plate fitted: BD_NODE = V_SYS x 330k/340k, BODY_OK high."
@@ -54,10 +54,10 @@ sheets:
              pins: {1: DET_A, 2: R, 3: C, 4: W1, 5: Y1, 6: G, 7: S1, 8: S2, 9: DET_B}}
       - name: tvs
         title: Field TVS
-        notes: ["D6 master TVS across R-C (contract §11)", "D5 TVS_in after PTC1 (R_SUP) [verify power-arch §2.1]"]
+        notes: ["D6 SMBJ48CA = Q_M switch clamp, R to RH_SW (power-arch §5.2)", "D5 TVS_in, node N (after F1 + PTC1 link) to C (power-arch §2.1)"]
         parts:
-          - {ref: D6, sym: SMBJ48CA, pins: {1: R, 2: C}}
-          - {ref: D5, sym: SMBJ45CA, pins: {1: R_SUP, 2: C}}
+          - {ref: D6, sym: SMBJ48CA, pins: {1: R, 2: RH_SW}}
+          - {ref: D5, sym: SMBJ45CA, pins: {1: NODE_N, 2: C}}
       - name: body
         title: Body detect
         parts:
@@ -69,6 +69,51 @@ sheets:
           - {ref: C0101, sym: GRM1885C1H101GA01D, pins: {1: BD_NODE, 2: GND}}
           - {ref: U38, sym: SN74LVC1G17DBVR, pins: {1: NC, 2: BD_NODE, 3: GND, 4: BODY_OK, 5: V_SYS}}
           - {ref: C0102, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+
+  # ------------------------------------------------------------------ 2
+  - name: ac_front_end
+    file: ac_front_end.kicad_sch
+    title: "2 ac_front_end - F1, node N, TCO1, R_S, crowbar power path, bridge, C_BULK"
+    ports: {R: passive, C: passive, NODE_N: passive, RS_K1: passive, RS_K2: passive, SCR_G: input}
+    notes:
+      - "Supply path (parts §17.4, §19.1, §20.1; contract §11 fault protection): R - F1 - PTC1 link - node N - TCO1 - R_S - main bridge - V_bus."
+      - "Crowbar (power path only): bridge D22-D25 from node N and C, floating CB_P / CB_N (NOT bus minus), R_CB 0.5R, Q95 TS820. Gate + replica = stub C."
+      - "RS_K1 / RS_K2 = R_S Kelvin pair (FX-RS). TCO1: generic 2-pin, MPN open (H-RS); one sleeve with R_S."
+      - "Logic ground GND = main bridge minus (power-arch §2.1)."
+      - "BOM refdes map: R0201 = R_S, R0202 = R_CB, C0201 = C_BULK."
+    blocks:
+      - name: supply
+        title: Supply path
+        parts:
+          - {ref: F1, sym: FUSE, value: "T 0.25A 5x20 Schurter 0034.3111", fields: {MPN: "0034.3111"}, pins: {1: R, 2: F1_OUT}}
+          - {ref: PTC1, sym: R, value: "0R link 1812 (PTC1 position)", pins: {1: F1_OUT, 2: NODE_N}}
+          - {ref: TCO1, sym: TCO, value: "TCO Tf 98C (MPN open, H-RS)", pins: {1: NODE_N, 2: RS_K1}}
+          - {ref: R0201, sym: R, value: "8.2R 5W AC05-CS", fields: {MPN: AC05000008208JACCS}, pins: {1: RS_K1, 2: RS_K2}}
+          - {ref: TP0201, sym: TP, value: F1_OUT, pins: {1: F1_OUT}}
+          - {ref: TP0202, sym: TP, value: NODE_N, pins: {1: NODE_N}}
+          - {ref: TP0203, sym: TP, value: RS_K1, pins: {1: RS_K1}}
+          - {ref: TP0204, sym: TP, value: RS_K2, pins: {1: RS_K2}}
+      - name: crowbar
+        title: Crowbar power path (Q95, D22-D25, R_CB)
+        parts:
+          - {ref: D22, sym: MBRS2H100T3G, pins: {1: CB_P, 2: NODE_N}}
+          - {ref: D23, sym: MBRS2H100T3G, pins: {1: CB_P, 2: C}}
+          - {ref: D24, sym: MBRS2H100T3G, pins: {1: NODE_N, 2: CB_N}}
+          - {ref: D25, sym: MBRS2H100T3G, pins: {1: C, 2: CB_N}}
+          - {ref: R0202, sym: R, value: "0.5R pulse (R_CB, MPN open)", pins: {1: CB_P, 2: CB_A}}
+          - {ref: Q95, sym: TS820-600B-TR, pins: {2: CB_A, 1: CB_N, 3: SCR_G}}
+          - {ref: TP0205, sym: TP, value: SCR_G, pins: {1: SCR_G}}
+      - name: bridge
+        title: Main bridge and C_BULK
+        parts:
+          - {ref: D1, sym: MBRS2H100T3G, pins: {1: V_bus, 2: RS_K2}}
+          - {ref: D2, sym: MBRS2H100T3G, pins: {1: V_bus, 2: C}}
+          - {ref: D3, sym: MBRS2H100T3G, pins: {1: RS_K2, 2: GND}}
+          - {ref: D4, sym: MBRS2H100T3G, pins: {1: C, 2: GND}}
+          - {ref: C0201, sym: C_POL, value: "330u 63V EEU-FR1J331", fields: {MPN: EEUFR1J331}, pins: {1: V_bus, 2: GND}}
+          - {ref: C0202, sym: C, value: "100n 100V X7R 1206", pins: {1: V_bus, 2: GND}}
+          - {ref: TP0206, sym: TP, value: V_bus, pins: {1: V_bus}}
+          - {ref: TP0207, sym: TP, value: GND, pins: {1: GND}}
 
   # ------------------------------------------------------------------ 3
   - name: rs_protect
@@ -85,13 +130,526 @@ sheets:
          pins: {1: RS_K1, 2: RS_K2, 3: NODE_N, 4: CB_P, 5: CB_N, 6: RS_ST_INJECT, 7: RS_ST_BLOCK,
                 8: SCR_G, 9: RS_ST_GATE_RB, 10: RS_ST_BLOCK_RB}}
 
+  # ------------------------------------------------------------------ 4
+  - name: power
+    file: power.kicad_sch
+    title: "4 power - LMR38020 buck, TPS61094 + cell, supervisors, V_DRV switch"
+    ports: {ARM: input, MODE: input, Q_CELL_OPEN: input, RUN_HOLD: input, SUP_OK: output, VIN_OK: output, CELL_OV_N: output, CELL_P: passive, CELL_NTC: passive}
+    notes:
+      - "Topology power-arch §3.1 / parts §14.3: V_bus -> U1 LMR38020FSDDAR 3.45 V -> VBUCK_PRE -> (stub A R96 trip) -> VBUCK -> U2 TPS61094 VIN; VOUT = V_SYS 3.3 V; SUP -> Q_CELL -> BT1."
+      - "U1 FB: 24.6k / 10.0k 0.1 % gives 3.46 V at V_FB 1.000 V [verify SNVSC40E V_FB and the 3.45 V pair]. EN 100k / 11.0k [UVLO verify]. RT and C_BOOT [verify SNVSC40E]."
+      - "U2: EN = VIN_OK OR RUN_HOLD, drawn as a BAT54C diode-OR + 100k (power-arch §3.6 does not fix the OR part) [new, verify EN V_IH]. MODE = NOT RUN_ON_AC (U76, sheet 8) with 100k to V_SYS."
+      - "U2 OSEL 3.3 V, VCHG 2.5 V, ICHG 50 mA: setting resistors per SLVSFH6C Tables 7-1..7-3 [values verify]. L2 XGL4020-222MEC drawn SW - SUP [placement verify SLVSFH6C typical application]."
+      - "Q_CELL = Q1 DMG2305UX: D = cell +, S = SUP (body diode cell -> SUP; open blocks charging). Gate high = open (Q_CELL_OPEN, sheet 8)."
+      - "U7 TLV3012 cell OV 2.65 V: 113k / 100k vs its 1.242 V REF gives 2.645 V; CELL_OV_N low = OV -> M18 latch (sheet 8)."
+      - "U3 TPS389001 V_SYS 3.10 V: 169k / 100k 0.1 % vs VIT 1.15 V gives 3.094 V; CT for >= 300 ms [value verify SLVSD65A]. U4 TPS3840PL30: VIN_OK on VBUCK."
+      - "U6 TPS22918: V_DRV = V_SYS switched by ARM (driver VDDP supply), QOD on."
+    blocks:
+      - name: buck
+        title: U1 LMR38020FSDDAR buck (V_bus -> VBUCK_PRE)
+        parts:
+          - {ref: U1, sym: LMR38020FSDDAR, pins: {1: GND, 2: BUCK_EN, 3: V_bus, 4: BUCK_RT, 5: BUCK_FB, 6: NC, 7: BUCK_BOOT, 8: BUCK_SW, 9: GND}}
+          - {ref: C0401, sym: C, value: "2u2 100V X7R 1210", pins: {1: V_bus, 2: GND}}
+          - {ref: C0402, sym: C, value: "100n 100V X7R 0805", pins: {1: V_bus, 2: GND}}
+          - {ref: R0401, sym: R, value: "100k 1%", pins: {1: V_bus, 2: BUCK_EN}}
+          - {ref: R0402, sym: R, value: "11.0k 1%", pins: {1: BUCK_EN, 2: GND}}
+          - {ref: R0403, sym: R, value: "RT [verify]", pins: {1: BUCK_RT, 2: GND}}
+          - {ref: C0403, sym: C, value: "100n X7R 16V", pins: {1: BUCK_BOOT, 2: BUCK_SW}}
+          - {ref: L1, sym: L, value: "15uH SWPA4030S150MT", fields: {MPN: SWPA4030S150MT}, pins: {1: BUCK_SW, 2: VBUCK_PRE}}
+          - {ref: R0404, sym: R, value: "24.6k 0.1%", pins: {1: VBUCK_PRE, 2: BUCK_FB}}
+          - {ref: R0405, sym: R, value: "10.0k 0.1%", pins: {1: BUCK_FB, 2: GND}}
+          - {ref: C0404, sym: C, value: "22u X5R 10V 0805", pins: {1: VBUCK_PRE, 2: GND}}
+          - {ref: C0405, sym: C, value: "22u X5R 10V 0805", pins: {1: VBUCK_PRE, 2: GND}}
+          - {ref: TP0401, sym: TP, value: VBUCK_PRE, pins: {1: VBUCK_PRE}}
+          - {ref: TP0402, sym: TP, value: VBUCK, pins: {1: VBUCK}}
+      - name: holdup
+        title: U2 TPS61094 hold-up converter, Q_CELL, BT1
+        parts:
+          - {ref: U2, sym: TPS61094DSSR, pins: {1: BST_OSEL, 2: MODE, 3: BOOST_EN, 4: VBUCK, 5: BST_SW, 6: V_SUP, 7: GND, 8: GND, 9: V_SYS, 10: V_SYS, 11: BST_ICHG, 12: BST_VCHG, 13: GND}}
+          - {ref: C0406, sym: C, value: "10u X5R 10V", pins: {1: VBUCK, 2: GND}}
+          - {ref: L2, sym: L, value: "2.2uH XGL4020-222MEC", fields: {MPN: XGL4020-222MEC}, pins: {1: BST_SW, 2: V_SUP}}
+          - {ref: C0407, sym: C, value: "22u X5R 10V 0805", pins: {1: V_SYS, 2: GND}}
+          - {ref: C0408, sym: C, value: "22u X5R 10V 0805", pins: {1: V_SYS, 2: GND}}
+          - {ref: C0409, sym: C, value: "10u X5R 10V", pins: {1: V_SUP, 2: GND}}
+          - {ref: R0406, sym: R, value: "OSEL 3.3V [verify]", pins: {1: BST_OSEL, 2: GND}}
+          - {ref: R0407, sym: R, value: "ICHG 50mA [verify]", pins: {1: BST_ICHG, 2: GND}}
+          - {ref: R0408, sym: R, value: "VCHG 2.5V [verify]", pins: {1: BST_VCHG, 2: GND}}
+          - {ref: R0409, sym: R, value: "100k 1%", pins: {1: V_SYS, 2: MODE}}
+          - {ref: D0401, sym: BAT54C, pins: {1: VIN_OK, 2: RUN_HOLD, 3: BOOST_EN}}
+          - {ref: R0410, sym: R, value: "100k 1%", pins: {1: BOOST_EN, 2: GND}}
+          - {ref: Q1, sym: DMG2305UX, pins: {1: Q_CELL_OPEN, 2: V_SUP, 3: CELL_P}}
+          - {ref: BT1, sym: C_POL, value: "15F 2.7V SCCT30B156SRB", fields: {MPN: SCCT30B156SRB}, pins: {1: CELL_P, 2: GND}}
+          - {ref: TP0403, sym: TP, value: TP_VCELL, pins: {1: CELL_P}}
+          - {ref: TP0404, sym: TP, value: V_SUP, pins: {1: V_SUP}}
+          - {ref: TP0405, sym: TP, value: Q_CELL_G, pins: {1: Q_CELL_OPEN}}
+          - {ref: TP0406, sym: TP, value: MODE, pins: {1: MODE}}
+          - {ref: TP0407, sym: TP, value: V_SYS, pins: {1: V_SYS}}
+      - name: cellov
+        title: U7 cell OV comparator, cell NTC
+        parts:
+          - {ref: U7, sym: TLV3012AIDBVR, pins: {1: CELL_OV_N, 2: GND, 3: TLV_REF, 4: CELL_DIV, 5: TLV_REF, 6: V_SYS}}
+          - {ref: C0410, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+          - {ref: R0411, sym: R, value: "113k 0.1%", pins: {1: CELL_P, 2: CELL_DIV}}
+          - {ref: R0412, sym: R, value: "100k 0.1%", pins: {1: CELL_DIV, 2: GND}}
+          - {ref: R0413, sym: R, value: "100k 1%", pins: {1: V_SYS, 2: CELL_OV_N}}
+          - {ref: R0414, sym: R, value: "10.0k 0.1%", pins: {1: VREF_2V5, 2: CELL_NTC}}
+          - {ref: TH0401, sym: NTC, value: "NTC 10k B3435 (MPN open)", pins: {1: CELL_NTC, 2: GND}}
+      - name: supervisors
+        title: U3 V_SYS supervisor (SUP_OK), U4 VIN_OK
+        parts:
+          - {ref: U3, sym: TPS389001DSER, pins: {1: SUP_SENSE, 2: GND, 3: V_SYS, 4: V_SYS, 5: SUP_CT, 6: SUP_OK}}
+          - {ref: R0415, sym: R, value: "169k 0.1%", pins: {1: V_SYS, 2: SUP_SENSE}}
+          - {ref: R0416, sym: R, value: "100k 0.1%", pins: {1: SUP_SENSE, 2: GND}}
+          - {ref: C0411, sym: C, value: "CT >=300ms [verify]", pins: {1: SUP_CT, 2: GND}}
+          - {ref: R0417, sym: R, value: "10k 1%", pins: {1: V_SYS, 2: SUP_OK}}
+          - {ref: C0412, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+          - {ref: U4, sym: TPS3840PL30DBVR, pins: {1: VIN_OK, 2: VBUCK, 3: GND, 4: VBUCK, 5: NC}}
+          - {ref: C0413, sym: C, value: "100n X7R 16V", pins: {1: VBUCK, 2: GND}}
+          - {ref: TP0408, sym: TP, value: SUP_OK, pins: {1: SUP_OK}}
+          - {ref: TP0409, sym: TP, value: VIN_OK, pins: {1: VIN_OK}}
+      - name: vdrv
+        title: U6 TPS22918 V_DRV switch
+        parts:
+          - {ref: U6, sym: TPS22918DBVR, pins: {1: V_SYS, 2: GND, 3: ARM, 4: VDRV_CT, 5: V_DRV, 6: V_DRV}}
+          - {ref: C0414, sym: C, value: "1u X7R 16V", pins: {1: V_SYS, 2: GND}}
+          - {ref: C0415, sym: C, value: "1n C0G", pins: {1: VDRV_CT, 2: GND}}
+          - {ref: C0416, sym: C, value: "1u X7R 16V", pins: {1: V_DRV, 2: GND}}
+          - {ref: TP0410, sym: TP, value: V_DRV, pins: {1: V_DRV}}
+
+  # ------------------------------------------------------------------ 5
+  - name: ac_switches
+    file: ac_switches.kicad_sch
+    title: "5 ac_switches - Q_M, Q_W, Q_Y, Q_G back-to-back FETs, TPSI3050 drivers, TVS"
+    ports: {EN_M: input, EN_W: input, EN_Y: input, EN_G: input, R: passive, RH_SW: passive, W1: passive, Y1: passive, G: passive}
+    notes:
+      - "Each switch: two CSD19538Q3A common-source (back-to-back), TPSI3050 isolated driver (VDDP = V_DRV, VSSP = GND, R_PXFR 7.32k), C_DIV 220n x2, R_GS 100k, AZ23C12 G-S clamp (pin 3 NC), C_GS 4.7n DNP."
+      - "Q_M = R -> RH_SW (master). Q_W / Q_Y / Q_G = RH_SW -> W1 / Y1 / G. EN_* gating is on safety_logic (plan lists it here; drawn on sheet 8)."
+      - "Q_M MPN: BOM CSD19538Q3A; power-arch names CSD19537 [verify]. D7-D9 SMAJ48CA across each output switch; D6 (Q_M clamp) is on field_io."
+    blocks:
+      - name: qm
+        title: Q_M master switch (U30, Q2/Q3)
+        parts:
+          - {ref: U30, sym: TPSI3050DWZR, pins: {1: EN_M, 2: M_PXFR, 3: V_DRV, 4: GND, 5: M_S, 6: M_VDDM, 7: M_VDDH, 8: M_G}}
+          - {ref: R0501, sym: R, value: "7.32k 1%", pins: {1: M_PXFR, 2: GND}}
+          - {ref: C0501, sym: C, value: "220n X7R 25V", pins: {1: M_VDDH, 2: M_VDDM}}
+          - {ref: C0502, sym: C, value: "220n X7R 25V", pins: {1: M_VDDM, 2: M_S}}
+          - {ref: C0503, sym: C, value: "1u X7R 16V", pins: {1: V_DRV, 2: GND}}
+          - {ref: Q2, sym: CSD19538Q3A, pins: {1: M_S, 2: M_S, 3: M_S, 4: M_G, 5: R, 6: R, 7: R, 8: R, 9: R}}
+          - {ref: Q3, sym: CSD19538Q3A, pins: {1: M_S, 2: M_S, 3: M_S, 4: M_G, 5: RH_SW, 6: RH_SW, 7: RH_SW, 8: RH_SW, 9: RH_SW}}
+          - {ref: R0502, sym: R, value: "100k 1%", pins: {1: M_G, 2: M_S}}
+          - {ref: D10, sym: AZ23C12, pins: {1: M_G, 2: M_S, 3: NC}}
+          - {ref: C0504, sym: C, value: "4n7 X7R 50V", dnp: true, pins: {1: M_G, 2: M_S}}
+          - {ref: TP0501, sym: TP, value: EN_M, pins: {1: EN_M}}
+          - {ref: TP0502, sym: TP, value: QM_G, pins: {1: M_G}}
+          - {ref: TP0503, sym: TP, value: QM_S, pins: {1: M_S}}
+          - {ref: TP0504, sym: TP, value: RH_SW, pins: {1: RH_SW}}
+      - name: qw
+        title: Q_W (U31, Q4/Q5)
+        parts:
+          - {ref: U31, sym: TPSI3050DWZR, pins: {1: EN_W, 2: W_PXFR, 3: V_DRV, 4: GND, 5: W_S, 6: W_VDDM, 7: W_VDDH, 8: W_G}}
+          - {ref: R0503, sym: R, value: "7.32k 1%", pins: {1: W_PXFR, 2: GND}}
+          - {ref: C0505, sym: C, value: "220n X7R 25V", pins: {1: W_VDDH, 2: W_VDDM}}
+          - {ref: C0506, sym: C, value: "220n X7R 25V", pins: {1: W_VDDM, 2: W_S}}
+          - {ref: C0507, sym: C, value: "1u X7R 16V", pins: {1: V_DRV, 2: GND}}
+          - {ref: Q4, sym: CSD19538Q3A, pins: {1: W_S, 2: W_S, 3: W_S, 4: W_G, 5: RH_SW, 6: RH_SW, 7: RH_SW, 8: RH_SW, 9: RH_SW}}
+          - {ref: Q5, sym: CSD19538Q3A, pins: {1: W_S, 2: W_S, 3: W_S, 4: W_G, 5: W1, 6: W1, 7: W1, 8: W1, 9: W1}}
+          - {ref: R0504, sym: R, value: "100k 1%", pins: {1: W_G, 2: W_S}}
+          - {ref: D11, sym: AZ23C12, pins: {1: W_G, 2: W_S, 3: NC}}
+          - {ref: C0508, sym: C, value: "4n7 X7R 50V", dnp: true, pins: {1: W_G, 2: W_S}}
+          - {ref: D7, sym: SMAJ48CA, pins: {1: RH_SW, 2: W1}}
+          - {ref: TP0505, sym: TP, value: EN_W, pins: {1: EN_W}}
+          - {ref: TP0506, sym: TP, value: QW_G, pins: {1: W_G}}
+          - {ref: TP0507, sym: TP, value: QW_S, pins: {1: W_S}}
+      - name: qy
+        title: Q_Y (U32, Q6/Q7)
+        parts:
+          - {ref: U32, sym: TPSI3050DWZR, pins: {1: EN_Y, 2: Y_PXFR, 3: V_DRV, 4: GND, 5: Y_S, 6: Y_VDDM, 7: Y_VDDH, 8: Y_G}}
+          - {ref: R0505, sym: R, value: "7.32k 1%", pins: {1: Y_PXFR, 2: GND}}
+          - {ref: C0509, sym: C, value: "220n X7R 25V", pins: {1: Y_VDDH, 2: Y_VDDM}}
+          - {ref: C0510, sym: C, value: "220n X7R 25V", pins: {1: Y_VDDM, 2: Y_S}}
+          - {ref: C0511, sym: C, value: "1u X7R 16V", pins: {1: V_DRV, 2: GND}}
+          - {ref: Q6, sym: CSD19538Q3A, pins: {1: Y_S, 2: Y_S, 3: Y_S, 4: Y_G, 5: RH_SW, 6: RH_SW, 7: RH_SW, 8: RH_SW, 9: RH_SW}}
+          - {ref: Q7, sym: CSD19538Q3A, pins: {1: Y_S, 2: Y_S, 3: Y_S, 4: Y_G, 5: Y1, 6: Y1, 7: Y1, 8: Y1, 9: Y1}}
+          - {ref: R0506, sym: R, value: "100k 1%", pins: {1: Y_G, 2: Y_S}}
+          - {ref: D12, sym: AZ23C12, pins: {1: Y_G, 2: Y_S, 3: NC}}
+          - {ref: C0512, sym: C, value: "4n7 X7R 50V", dnp: true, pins: {1: Y_G, 2: Y_S}}
+          - {ref: D8, sym: SMAJ48CA, pins: {1: RH_SW, 2: Y1}}
+          - {ref: TP0508, sym: TP, value: EN_Y, pins: {1: EN_Y}}
+          - {ref: TP0509, sym: TP, value: QY_G, pins: {1: Y_G}}
+          - {ref: TP0510, sym: TP, value: QY_S, pins: {1: Y_S}}
+      - name: qg
+        title: Q_G (U33, Q8/Q9)
+        parts:
+          - {ref: U33, sym: TPSI3050DWZR, pins: {1: EN_G, 2: G_PXFR, 3: V_DRV, 4: GND, 5: G_S, 6: G_VDDM, 7: G_VDDH, 8: G_G}}
+          - {ref: R0507, sym: R, value: "7.32k 1%", pins: {1: G_PXFR, 2: GND}}
+          - {ref: C0513, sym: C, value: "220n X7R 25V", pins: {1: G_VDDH, 2: G_VDDM}}
+          - {ref: C0514, sym: C, value: "220n X7R 25V", pins: {1: G_VDDM, 2: G_S}}
+          - {ref: C0515, sym: C, value: "1u X7R 16V", pins: {1: V_DRV, 2: GND}}
+          - {ref: Q8, sym: CSD19538Q3A, pins: {1: G_S, 2: G_S, 3: G_S, 4: G_G, 5: RH_SW, 6: RH_SW, 7: RH_SW, 8: RH_SW, 9: RH_SW}}
+          - {ref: Q9, sym: CSD19538Q3A, pins: {1: G_S, 2: G_S, 3: G_S, 4: G_G, 5: G, 6: G, 7: G, 8: G, 9: G}}
+          - {ref: R0508, sym: R, value: "100k 1%", pins: {1: G_G, 2: G_S}}
+          - {ref: D13, sym: AZ23C12, pins: {1: G_G, 2: G_S, 3: NC}}
+          - {ref: C0516, sym: C, value: "4n7 X7R 50V", dnp: true, pins: {1: G_G, 2: G_S}}
+          - {ref: D9, sym: SMAJ48CA, pins: {1: RH_SW, 2: G}}
+          - {ref: TP0511, sym: TP, value: EN_G, pins: {1: EN_G}}
+          - {ref: TP0512, sym: TP, value: QG_G, pins: {1: G_G}}
+          - {ref: TP0513, sym: TP, value: QG_S, pins: {1: G_S}}
+
+  # ------------------------------------------------------------------ 6
+  - name: terminal_sense
+    file: terminal_sense.kicad_sch
+    title: "6 terminal_sense - TS strings, OPA4388 buffers, V_OFS, R_probe, R_pd, ACS diodes"
+    ports: {R: passive, C: passive, W1: passive, Y1: passive, G: passive, RH_SW: passive, ACS_HV: passive, TS_R: output, TS_C: output, TS_W1: output, TS_Y1: output, TS_G: output, TS_RHSW: output}
+    notes:
+      - "Each TS string: 5 x 5 Mohm MCA1206 (25 Mohm) to the tap, 1.00 Mohm TNPW1206 to V_OFS, 100 pF C0G across the 1 Mohm. Buffers U10 / U11 OPA4388 on V_SYS."
+      - "V_OFS = 0.30 V from VREF (22.0k / 3.00k 0.1 %), buffered by U11C. U11D unused: follower to GND."
+      - "R_probe = R37 + R38 (2 x 4.7 Mohm, R to RH_SW). R_pd R39-R42 (4.7 Mohm, W1 / Y1 / G / RH_SW to C)."
+      - "ACS: D14 (from R), D15 (from C) BAS21 to ACS_HV (CH0 divider on sheet 7). D16 / D17 and R43-R46 (BOM 'count provisional') are not drawn [verify]."
+    blocks:
+      - name: str_r
+        title: TS_R / TS_C strings
+        parts:
+          - {ref: R1, sym: MCA1206MD5004BP500, pins: {1: R, 2: TSR_1}}
+          - {ref: R2, sym: MCA1206MD5004BP500, pins: {1: TSR_1, 2: TSR_2}}
+          - {ref: R3, sym: MCA1206MD5004BP500, pins: {1: TSR_2, 2: TSR_3}}
+          - {ref: R4, sym: MCA1206MD5004BP500, pins: {1: TSR_3, 2: TSR_4}}
+          - {ref: R5, sym: MCA1206MD5004BP500, pins: {1: TSR_4, 2: TSN_R}}
+          - {ref: R31, sym: TNPW12061M00BEEA, pins: {1: TSN_R, 2: V_OFS}}
+          - {ref: C1, sym: GRM1885C1H101GA01D, pins: {1: TSN_R, 2: V_OFS}}
+          - {ref: R6, sym: MCA1206MD5004BP500, pins: {1: C, 2: TSC_1}}
+          - {ref: R7, sym: MCA1206MD5004BP500, pins: {1: TSC_1, 2: TSC_2}}
+          - {ref: R8, sym: MCA1206MD5004BP500, pins: {1: TSC_2, 2: TSC_3}}
+          - {ref: R9, sym: MCA1206MD5004BP500, pins: {1: TSC_3, 2: TSC_4}}
+          - {ref: R10, sym: MCA1206MD5004BP500, pins: {1: TSC_4, 2: TSN_C}}
+          - {ref: R32, sym: TNPW12061M00BEEA, pins: {1: TSN_C, 2: V_OFS}}
+          - {ref: C2, sym: GRM1885C1H101GA01D, pins: {1: TSN_C, 2: V_OFS}}
+      - name: str_w
+        title: TS_W1 / TS_Y1 strings
+        parts:
+          - {ref: R11, sym: MCA1206MD5004BP500, pins: {1: W1, 2: TSW_1}}
+          - {ref: R12, sym: MCA1206MD5004BP500, pins: {1: TSW_1, 2: TSW_2}}
+          - {ref: R13, sym: MCA1206MD5004BP500, pins: {1: TSW_2, 2: TSW_3}}
+          - {ref: R14, sym: MCA1206MD5004BP500, pins: {1: TSW_3, 2: TSW_4}}
+          - {ref: R15, sym: MCA1206MD5004BP500, pins: {1: TSW_4, 2: TSN_W1}}
+          - {ref: R33, sym: TNPW12061M00BEEA, pins: {1: TSN_W1, 2: V_OFS}}
+          - {ref: C3, sym: GRM1885C1H101GA01D, pins: {1: TSN_W1, 2: V_OFS}}
+          - {ref: R16, sym: MCA1206MD5004BP500, pins: {1: Y1, 2: TSY_1}}
+          - {ref: R17, sym: MCA1206MD5004BP500, pins: {1: TSY_1, 2: TSY_2}}
+          - {ref: R18, sym: MCA1206MD5004BP500, pins: {1: TSY_2, 2: TSY_3}}
+          - {ref: R19, sym: MCA1206MD5004BP500, pins: {1: TSY_3, 2: TSY_4}}
+          - {ref: R20, sym: MCA1206MD5004BP500, pins: {1: TSY_4, 2: TSN_Y1}}
+          - {ref: R34, sym: TNPW12061M00BEEA, pins: {1: TSN_Y1, 2: V_OFS}}
+          - {ref: C4, sym: GRM1885C1H101GA01D, pins: {1: TSN_Y1, 2: V_OFS}}
+      - name: str_g
+        title: TS_G / TS_RHSW strings
+        parts:
+          - {ref: R21, sym: MCA1206MD5004BP500, pins: {1: G, 2: TSG_1}}
+          - {ref: R22, sym: MCA1206MD5004BP500, pins: {1: TSG_1, 2: TSG_2}}
+          - {ref: R23, sym: MCA1206MD5004BP500, pins: {1: TSG_2, 2: TSG_3}}
+          - {ref: R24, sym: MCA1206MD5004BP500, pins: {1: TSG_3, 2: TSG_4}}
+          - {ref: R25, sym: MCA1206MD5004BP500, pins: {1: TSG_4, 2: TSN_G}}
+          - {ref: R35, sym: TNPW12061M00BEEA, pins: {1: TSN_G, 2: V_OFS}}
+          - {ref: C5, sym: GRM1885C1H101GA01D, pins: {1: TSN_G, 2: V_OFS}}
+          - {ref: R26, sym: MCA1206MD5004BP500, pins: {1: RH_SW, 2: TSH_1}}
+          - {ref: R27, sym: MCA1206MD5004BP500, pins: {1: TSH_1, 2: TSH_2}}
+          - {ref: R28, sym: MCA1206MD5004BP500, pins: {1: TSH_2, 2: TSH_3}}
+          - {ref: R29, sym: MCA1206MD5004BP500, pins: {1: TSH_3, 2: TSH_4}}
+          - {ref: R30, sym: MCA1206MD5004BP500, pins: {1: TSH_4, 2: TSN_RHSW}}
+          - {ref: R36, sym: TNPW12061M00BEEA, pins: {1: TSN_RHSW, 2: V_OFS}}
+          - {ref: C6, sym: GRM1885C1H101GA01D, pins: {1: TSN_RHSW, 2: V_OFS}}
+      - name: buffers
+        title: U10 / U11 OPA4388 buffers, V_OFS
+        parts:
+          - {ref: U10, sym: OPA4388IPWR, pins: {3: TSN_R, 2: TS_R, 1: TS_R, 5: TSN_C, 6: TS_C, 7: TS_C,
+                                               10: TSN_W1, 9: TS_W1, 8: TS_W1, 12: TSN_Y1, 13: TS_Y1, 14: TS_Y1, 4: V_SYS, 11: GND}}
+          - {ref: U11, sym: OPA4388IPWR, pins: {3: TSN_G, 2: TS_G, 1: TS_G, 5: TSN_RHSW, 6: TS_RHSW, 7: TS_RHSW,
+                                               10: VOFS_DIV, 9: V_OFS, 8: V_OFS, 12: GND, 13: U11D_OUT, 14: U11D_OUT, 4: V_SYS, 11: GND}}
+          - {ref: C0601, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+          - {ref: C0602, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+          - {ref: R0601, sym: R, value: "22.0k 0.1%", pins: {1: VREF_2V5, 2: VOFS_DIV}}
+          - {ref: R0602, sym: R, value: "3.00k 0.1%", pins: {1: VOFS_DIV, 2: GND}}
+          - {ref: C0603, sym: C, value: "100n X7R 16V", pins: {1: VOFS_DIV, 2: GND}}
+          - {ref: TP0601, sym: TP, value: V_OFS, pins: {1: V_OFS}}
+          - {ref: TP0602, sym: TP, value: TS_R, pins: {1: TS_R}}
+          - {ref: TP0603, sym: TP, value: VREF, pins: {1: VREF_2V5}}
+      - name: probe
+        title: R_probe, R_pd, ACS diodes
+        parts:
+          - {ref: R37, sym: CRCW12064M70FKEA, pins: {1: R, 2: RP_MID}}
+          - {ref: R38, sym: CRCW12064M70FKEA, pins: {1: RP_MID, 2: RH_SW}}
+          - {ref: R39, sym: CRCW12064M70FKEA, pins: {1: W1, 2: C}}
+          - {ref: R40, sym: CRCW12064M70FKEA, pins: {1: Y1, 2: C}}
+          - {ref: R41, sym: CRCW12064M70FKEA, pins: {1: G, 2: C}}
+          - {ref: R42, sym: CRCW12064M70FKEA, pins: {1: RH_SW, 2: C}}
+          - {ref: D14, sym: BAS21, pins: {1: R, 2: NC, 3: ACS_HV}}
+          - {ref: D15, sym: BAS21, pins: {1: C, 2: NC, 3: ACS_HV}}
+          - {ref: TP0604, sym: TP, value: R_PROBE, pins: {1: RP_MID}}
+
+  # ------------------------------------------------------------------ 7
+  - name: adc
+    file: adc.kicad_sch
+    title: "7 adc - REF3125 VREF, ADS7953 16-ch ADC"
+    ports: {ADC_CS: input, SPI_SCK: input, SPI_MOSI: input, TS_R: input, TS_C: input, TS_W1: input, TS_Y1: input, TS_G: input, TS_RHSW: input, SPI_MISO: output, ACS_SNS: output, ACS_HV: passive, CELL_P: passive, CELL_NTC: passive, CELL_N_S: passive, CELL_P_S: passive, STORE_NTC: passive, I_VBUCK: passive}
+    notes:
+      - "Channel map: contract §11a with plan §4.3 (CH11 CELL-_S, CH12 STORE_NTC, CH13 CELL+_S, CH14 I_VBUCK from stubs; CH15 spare, tied to GND)."
+      - "CH0 ACS and CH1 V_bus: 105k / 5.00k 0.1 % 25 ppm/K (1/22) + 1 nF C0G. CH2 V_SUP and CH10 V_CELL: 249k / 750k 0.1 % (CH10 + 100 nF)."
+      - "MXO tied to AINP (no external buffer), AINM = GND. GPIO0-3 unused."
+    blocks:
+      - name: vref
+        title: U8 REF3125 2.5 V reference
+        parts:
+          - {ref: U8, sym: REF3125AIDBZR, pins: {1: V_SYS, 2: VREF_2V5, 3: GND}}
+          - {ref: C0701, sym: C, value: "1u X7R 16V", pins: {1: V_SYS, 2: GND}}
+          - {ref: C0702, sym: C, value: "1u X7R 16V", pins: {1: VREF_2V5, 2: GND}}
+      - name: adc
+        title: U9 ADS7953
+        parts:
+          - ref: U9
+            sym: ADS7953SDBTR
+            pins: {28: ACS_SNS, 27: VBUS_ADC, 26: VSUP_ADC, 25: CELL_NTC, 24: TS_R, 23: TS_C, 22: TS_W1, 21: TS_Y1,
+                   18: TS_G, 17: TS_RHSW, 16: VCELL_ADC, 15: CELL_N_S, 14: STORE_NTC, 13: CELL_P_S, 12: I_VBUCK, 11: GND,
+                   7: ADC_MUX, 8: ADC_MUX, 9: GND, 4: VREF_2V5, 3: GND, 5: V_SYS, 29: V_SYS, 36: V_SYS,
+                   31: ADC_CS, 32: SPI_SCK, 33: SPI_MOSI, 34: SPI_MISO, 37: NC, 38: NC, 1: NC, 2: NC,
+                   6: GND, 10: GND, 19: GND, 20: GND, 30: GND, 35: GND}
+          - {ref: C0703, sym: C, value: "10u X5R 10V", pins: {1: VREF_2V5, 2: GND}}
+          - {ref: C0704, sym: C, value: "1u X7R 16V", pins: {1: V_SYS, 2: GND}}
+          - {ref: C0705, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+          - {ref: TP0701, sym: TP, value: ADC_CS, pins: {1: ADC_CS}}
+      - name: scaling
+        title: Input scaling
+        parts:
+          - {ref: R0701, sym: R, value: "105k 0.1% 25ppm", pins: {1: ACS_HV, 2: ACS_SNS}}
+          - {ref: R0702, sym: R, value: "5.00k 0.1% 25ppm", pins: {1: ACS_SNS, 2: GND}}
+          - {ref: C0706, sym: C, value: "1n C0G", pins: {1: ACS_SNS, 2: GND}}
+          - {ref: R0703, sym: R, value: "105k 0.1% 25ppm", pins: {1: V_bus, 2: VBUS_ADC}}
+          - {ref: R0704, sym: R, value: "5.00k 0.1% 25ppm", pins: {1: VBUS_ADC, 2: GND}}
+          - {ref: C0707, sym: C, value: "1n C0G", pins: {1: VBUS_ADC, 2: GND}}
+          - {ref: R0705, sym: R, value: "249k 0.1%", pins: {1: V_SUP, 2: VSUP_ADC}}
+          - {ref: R0706, sym: R, value: "750k 0.1%", pins: {1: VSUP_ADC, 2: GND}}
+          - {ref: R0707, sym: R, value: "249k 0.1%", pins: {1: CELL_P, 2: VCELL_ADC}}
+          - {ref: R0708, sym: R, value: "750k 0.1%", pins: {1: VCELL_ADC, 2: GND}}
+          - {ref: C0708, sym: C, value: "100n X7R 16V", pins: {1: VCELL_ADC, 2: GND}}
+          - {ref: TP0702, sym: TP, value: VCELL_TAP, pins: {1: VCELL_ADC}}
+          - {ref: TP0703, sym: TP, value: ACS_SNS, pins: {1: ACS_SNS}}
+
+  # ------------------------------------------------------------------ 8
+  - name: safety_logic
+    file: safety_logic.kicad_sch
+    title: "8 safety_logic - ACS / PF / HOLD / LL comparators, latches, watchdog, enable gating"
+    ports: {ACS_SNS: input, ARM_SET: input, BL_EN: input, BL_PERMIT: input, BODY_OK: input, CELL_OV_N: input, CHG_INH: input, CLR_GAP: input, CLR_WDR: input, PFB_LOSS: input, PFB_OK: input, REQ_G: input, REQ_M: input, REQ_W1: input, REQ_Y1: input, SUP_OK: input, VIN_OK: input, WDI: input, ACF_SEEN: output, AC_FAIL: output, ARM: output, BL_EN_OUT: output, BRANCH_ON: output, EN_G: output, EN_M: output, EN_W: output, EN_Y: output, GAP: output, HT_OK: output, LL_SHED: output, LOCKOUT_BOTH: output, M18_Q: output, MODE: output, PF_OK: output, Q_CELL_OPEN: output, RUN_ON_AC: output, WDO_N: output, WDT_RST: output, CHIP_PU: bidirectional}
+    notes:
+      - "Comparators on V_SYS, thresholds from VREF_2V5 (0.1 % dividers, MISC3). [All threshold values verify against power-arch §4-§5 / parts §17.]"
+      - "AC_OK = NOT_DEAD AND PK_OK AND PF_OK (new U0802); AC_FAIL = NOT AC_OK (new U0803). PK_OK peak stretch D0801 + 1M / 47n is a drafting choice [new, verify]."
+      - "REF_LOWPK 0.869 V = 14.5 VAC (BOM retune; power-arch says 16.0 VAC) [verify]. V_LL 16.5 V: U78 122k / 10.0k vs REF_1V25 (hysteresis per parts §16.3 [verify])."
+      - "HOLD_TRIP: D21 BAT54C OR (MODE, PFB_LOSS) -> 1.33M / 1u / 10M, U12C vs REF_HOLD 1.90 V; HT_OK low = trip (clears ARM <= 1.6 s)."
+      - "BRANCH_ON = SHED_N AND RUN_ON_AC (new U0801). Enable gating EN_M / EN_W / EN_Y / EN_G drawn here (plan lists it on sheet 5)."
+      - "Latch defaults: ARM clears on OK_ALL low; GAP / WDT_RST / ACF_SEEN / LL_SHED / M18 set by their PRE inputs, cleared by CLR_GAP / CLR_WDR / BL_EN / SUP_OK_DLY edges."
+    blocks:
+      - name: refs
+        title: Thresholds (from VREF_2V5 and V_bus)
+        parts:
+          - {ref: R0801, sym: R, value: "75.0k 0.1%", pins: {1: VREF_2V5, 2: REF_DEAD}}
+          - {ref: R0802, sym: R, value: "10.0k 0.1%", pins: {1: REF_DEAD, 2: GND}}
+          - {ref: R0803, sym: R, value: "18.7k 0.1%", pins: {1: VREF_2V5, 2: REF_LOWPK}}
+          - {ref: R0804, sym: R, value: "10.0k 0.1%", pins: {1: REF_LOWPK, 2: GND}}
+          - {ref: R0805, sym: R, value: "10.0k 0.1%", pins: {1: VREF_2V5, 2: REF_1V25}}
+          - {ref: R0806, sym: R, value: "10.0k 0.1%", pins: {1: REF_1V25, 2: GND}}
+          - {ref: R0807, sym: R, value: "3.16k 0.1%", pins: {1: VREF_2V5, 2: REF_HOLD}}
+          - {ref: R0808, sym: R, value: "10.0k 0.1%", pins: {1: REF_HOLD, 2: GND}}
+          - {ref: R0809, sym: R, value: "98.0k 0.1%", pins: {1: V_bus, 2: VBUS_PF}}
+          - {ref: R0810, sym: R, value: "10.0k 0.1%", pins: {1: VBUS_PF, 2: GND}}
+          - {ref: R0811, sym: R, value: "122k 0.1%", pins: {1: V_bus, 2: VBUS_LL}}
+          - {ref: R0812, sym: R, value: "10.0k 0.1%", pins: {1: VBUS_LL, 2: GND}}
+      - name: comps
+        title: U12 TLV7034, U78 TLV7011, U13 dead-time one-shot
+        parts:
+          - {ref: U12, sym: TLV7034PWR, pins: {3: ACS_SNS, 2: REF_DEAD, 1: ACS_LIVE, 5: VBUS_PF, 6: REF_1V25, 7: PF_OK,
+                                              10: REF_HOLD, 9: HOLD_C, 8: HT_OK, 12: ACS_SNS, 13: REF_LOWPK, 14: PK_PULSE, 4: V_SYS, 11: GND}}
+          - {ref: C0801, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+          - {ref: U78, sym: TLV7011DCKR, pins: {1: LL_OK, 2: GND, 3: VBUS_LL, 4: REF_1V25, 5: V_SYS}}
+          - {ref: C0802, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+          - {ref: U13, sym: SN74LVC1G123DCUR, pins: {1: GND, 2: ACS_LIVE, 3: V_SYS, 4: GND, 5: NOT_DEAD, 6: U13_CX, 7: U13_RC, 8: V_SYS}}
+          - {ref: R0813, sym: R, value: "30.1k 1%", pins: {1: V_SYS, 2: U13_RC}}
+          - {ref: C0803, sym: C, value: "100n C0G", pins: {1: U13_CX, 2: U13_RC}}
+          - {ref: C0804, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+          - {ref: D0801, sym: BAS21, pins: {1: PK_PULSE, 2: NC, 3: PK_OK}}
+          - {ref: R0814, sym: R, value: "1M 1%", pins: {1: PK_OK, 2: GND}}
+          - {ref: C0805, sym: C, value: "47n X7R 16V", pins: {1: PK_OK, 2: GND}}
+          - {ref: TP0801, sym: TP, value: ACS_OUT, pins: {1: ACS_LIVE}}
+          - {ref: TP0802, sym: TP, value: PF_OK, pins: {1: PF_OK}}
+          - {ref: TP0803, sym: TP, value: HOLD_TRIP, pins: {1: HT_OK}}
+          - {ref: TP0804, sym: TP, value: LL_OK, pins: {1: LL_OK}}
+      - name: hold
+        title: HOLD_TRIP timer
+        parts:
+          - {ref: D21, sym: BAT54C, pins: {1: MODE, 2: PFB_LOSS, 3: HOLD_CHG}}
+          - {ref: R0815, sym: R, value: "1.33M 1%", pins: {1: HOLD_CHG, 2: HOLD_C}}
+          - {ref: C0806, sym: C, value: "1u X7R 16V", pins: {1: HOLD_C, 2: GND}}
+          - {ref: R0816, sym: R, value: "10M 1%", pins: {1: HOLD_C, 2: GND}}
+          - {ref: TP0805, sym: TP, value: HOLD_START, pins: {1: HOLD_CHG}}
+          - {ref: TP0806, sym: TP, value: HOLD_RC, pins: {1: HOLD_C}}
+      - name: acok
+        title: AC_OK, AC_FAIL, RUN_ON_AC, MODE, BRANCH_ON
+        parts:
+          - {ref: U0802, sym: SN74LVC1G11DBVR, pins: {1: NOT_DEAD, 3: PK_OK, 6: PF_OK, 2: GND, 5: V_SYS, 4: AC_OK}}
+          - {ref: U0803, sym: SN74LVC1G04DBVR, pins: {1: NC, 2: AC_OK, 3: GND, 4: AC_FAIL, 5: V_SYS}}
+          - {ref: U66, sym: SN74LVC1G11DBVR, pins: {1: AC_OK, 3: PF_OK, 6: PFB_OK, 2: GND, 5: V_SYS, 4: RUN_ON_AC}}
+          - {ref: U76, sym: SN74LVC1G04DBVR, pins: {1: NC, 2: RUN_ON_AC, 3: GND, 4: MODE, 5: V_SYS}}
+          - {ref: U0801, sym: SN74LVC1G08DBVR, pins: {1: SHED_N, 2: RUN_ON_AC, 3: GND, 4: BRANCH_ON, 5: V_SYS}}
+          - {ref: C0807, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+          - {ref: C0808, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+          - {ref: C0809, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+          - {ref: TP0807, sym: TP, value: AC_FAIL, pins: {1: AC_FAIL}}
+          - {ref: TP0808, sym: TP, value: RUN_ON_AC, pins: {1: RUN_ON_AC}}
+      - name: okchain
+        title: OK3, OK_ALL, ARM latch, V_SYS / WDO qualifiers
+        parts:
+          - {ref: U70, sym: SN74LVC1G11DBVR, pins: {1: WDO_N, 3: SUP_OK, 6: HT_OK, 2: GND, 5: V_SYS, 4: OK3}}
+          - {ref: U64, sym: SN74LVC1G08DBVR, pins: {1: OK3, 2: BODY_OK, 3: GND, 4: OK_ALL, 5: V_SYS}}
+          - {ref: U65, sym: SN74LVC1G08DBVR, pins: {1: OK_ALL, 2: AC_OK, 3: GND, 4: ARM_D, 5: V_SYS}}
+          - {ref: U15, sym: SN74LVC1G74DCUR, pins: {1: ARM_SET, 2: ARM_D, 3: NC, 4: GND, 5: ARM, 6: OK_ALL, 7: V_SYS, 8: V_SYS}}
+          - {ref: C0810, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+          - {ref: TP0809, sym: TP, value: ARM, pins: {1: ARM}}
+          - {ref: TP0810, sym: TP, value: WDT_RST_D, pins: {1: SUP_OK_DLY}}
+      - name: enables
+        title: Call enables and W/Y lockout
+        parts:
+          - {ref: U74, sym: SN74LVC1G04DBVR, pins: {1: NC, 2: REQ_W1, 3: GND, 4: REQ_W1_N, 5: V_SYS}}
+          - {ref: U75, sym: SN74LVC1G04DBVR, pins: {1: NC, 2: REQ_Y1, 3: GND, 4: REQ_Y1_N, 5: V_SYS}}
+          - {ref: U67, sym: SN74LVC1G11DBVR, pins: {1: REQ_W1, 3: REQ_Y1_N, 6: ARM, 2: GND, 5: V_SYS, 4: EN_W}}
+          - {ref: U68, sym: SN74LVC1G11DBVR, pins: {1: REQ_Y1, 3: REQ_W1_N, 6: ARM, 2: GND, 5: V_SYS, 4: EN_Y1}}
+          - {ref: U69, sym: SN74LVC1G11DBVR, pins: {1: EN_Y1, 3: AC_OK, 6: GAP_N, 2: GND, 5: V_SYS, 4: EN_Y}}
+          - {ref: U60, sym: SN74LVC1G08DBVR, pins: {1: REQ_G, 2: ARM, 3: GND, 4: EN_G, 5: V_SYS}}
+          - {ref: U61, sym: SN74LVC1G08DBVR, pins: {1: REQ_M, 2: ARM, 3: GND, 4: EN_M, 5: V_SYS}}
+          - {ref: U62, sym: SN74LVC1G08DBVR, pins: {1: REQ_W1, 2: REQ_Y1, 3: GND, 4: LOCKOUT_BOTH, 5: V_SYS}}
+          - {ref: C0811, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+          - {ref: C0812, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+          - {ref: TP0811, sym: TP, value: REQ_W1, pins: {1: REQ_W1}}
+          - {ref: TP0812, sym: TP, value: REQ_Y1, pins: {1: REQ_Y1}}
+          - {ref: TP0813, sym: TP, value: REQ_G, pins: {1: REQ_G}}
+          - {ref: TP0814, sym: TP, value: REQ_M, pins: {1: REQ_M}}
+      - name: gap
+        title: GAP latch (Y compressor min-off)
+        parts:
+          - {ref: U71, sym: SN74LVC1G11DBVR, pins: {1: AC_OK, 3: WDO_N, 6: SUP_OK, 2: GND, 5: V_SYS, 4: GAP_PRE}}
+          - {ref: U16, sym: SN74LVC1G74DCUR, pins: {1: CLR_GAP, 2: GND, 3: GAP_N, 4: GND, 5: GAP, 6: V_SYS, 7: GAP_PRE, 8: V_SYS}}
+          - {ref: C0813, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+      - name: wdt
+        title: U5 TPS3430 watchdog, WDT_RST / ACF_SEEN latches, CHIP_PU pull
+        parts:
+          - {ref: U5, sym: TPS3430WDRCR, pins: {1: V_SYS, 2: NC, 3: V_SYS, 4: NC, 5: GND, 6: V_SYS, 7: WDI, 8: WDO_N, 9: NC, 10: V_SYS, 11: GND}}
+          - {ref: R0817, sym: R, value: "10k 1%", pins: {1: V_SYS, 2: WDO_N}}
+          - {ref: C0814, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+          - {ref: U79, sym: SN74LVC1G07DBVR, pins: {1: NC, 2: WDO_N, 3: GND, 4: CHIP_PU, 5: V_SYS}}
+          - {ref: R0818, sym: R, value: "100k 1%", pins: {1: SUP_OK, 2: SUP_OK_DLY}}
+          - {ref: C0815, sym: C, value: "100n X7R 16V", pins: {1: SUP_OK_DLY, 2: GND}}
+          - {ref: U17, sym: SN74LVC1G74DCUR, pins: {1: CLR_WDR, 2: GND, 3: NC, 4: GND, 5: WDT_RST, 6: SUP_OK_DLY, 7: WDO_N, 8: V_SYS}}
+          - {ref: U18, sym: SN74LVC1G74DCUR, pins: {1: CLR_WDR, 2: GND, 3: NC, 4: GND, 5: ACF_SEEN, 6: V_SYS, 7: AC_OK, 8: V_SYS}}
+          - {ref: C0816, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+          - {ref: TP0815, sym: TP, value: WDI, pins: {1: WDI}}
+          - {ref: TP0816, sym: TP, value: WDO, pins: {1: WDO_N}}
+          - {ref: TP0817, sym: TP, value: WDT_RST, pins: {1: WDT_RST}}
+      - name: lowline
+        title: Low-line SHED latch, charge inhibit, Q_CELL, M18
+        parts:
+          - {ref: U73, sym: SN74LVC1G11DBVR, pins: {1: LL_OK, 3: SUP_OK, 6: WDO_N, 2: GND, 5: V_SYS, 4: LL_PRE}}
+          - {ref: U19, sym: SN74LVC1G74DCUR, pins: {1: BL_EN, 2: GND, 3: SHED_N, 4: GND, 5: LL_SHED, 6: V_SYS, 7: LL_PRE, 8: V_SYS}}
+          - {ref: U72, sym: SN74LVC1G11DBVR, pins: {1: BL_EN, 3: WDO_N, 6: BL_PERMIT, 2: GND, 5: V_SYS, 4: BL_EN_OUT}}
+          - {ref: U77, sym: SN74LVC1G32DBVR, pins: {1: CHG_INH, 2: LL_SHED, 3: GND, 4: CHG_OR, 5: V_SYS}}
+          - {ref: U80, sym: SN74LVC1G11DBVR, pins: {1: CHG_OR, 3: RUN_ON_AC, 6: VIN_OK, 2: GND, 5: V_SYS, 4: QC_INH}}
+          - {ref: U20, sym: SN74LVC1G74DCUR, pins: {1: GND, 2: GND, 3: NC, 4: GND, 5: M18_Q, 6: SUP_OK_DLY, 7: CELL_OV_N, 8: V_SYS}}
+          - {ref: U81, sym: SN74LVC1G32DBVR, pins: {1: M18_Q, 2: QC_INH, 3: GND, 4: Q_CELL_OPEN, 5: V_SYS}}
+          - {ref: C0817, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+          - {ref: C0818, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+          - {ref: C0819, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+          - {ref: TP0818, sym: TP, value: LL_SHED, pins: {1: LL_SHED}}
+          - {ref: TP0819, sym: TP, value: BL_EN_OUT, pins: {1: BL_EN_OUT}}
+          - {ref: TP0820, sym: TP, value: CHG_INH, pins: {1: CHG_INH}}
+
+  # ------------------------------------------------------------------ 9
+  - name: pf_backup
+    file: pf_backup.kicad_sch
+    title: "9 pf_backup - terminal peak detector, TLV7011, LVC1G123 PFB_OK"
+    ports: {SUP_OK: input, R: passive, C: passive, PFB_OK: output, PFB_LOSS: output, PFB_OK_IO: output}
+    notes:
+      - "Parts §17.3 / MISC9: each arm 2 x 15.0k 0.1 % 1206 in series, 2.00k 0.1 % to GND (1/16); D20 BAT54C OR to PFB_SNS. Bleed 1M [verify]."
+      - "U97 TLV7011 vs PFB_REF 0.50 V (56.2k / 10.0k from V_SYS; reference source per parts §17.3 [verify])."
+      - "U98 LVC1G123: t_w from R_T 182k / C_T 0.22 uF C0G [verify K]; Q = PFB_OK, 10.0k 1 % pull-down. U99 1G04 -> PFB_LOSS (100k pull-up). U101 1G17 -> 1k -> PFB_OK_IO (39k at the GPIO, sheet 11; MISC9 says 22k [verify])."
+    blocks:
+      - name: sense
+        title: Terminal peak sense
+        parts:
+          - {ref: R0901, sym: R, value: "15.0k 0.1% 1206", pins: {1: R, 2: PFB_R1}}
+          - {ref: R0902, sym: R, value: "15.0k 0.1% 1206", pins: {1: PFB_R1, 2: PFB_RT}}
+          - {ref: R0903, sym: R, value: "2.00k 0.1%", pins: {1: PFB_RT, 2: GND}}
+          - {ref: R0904, sym: R, value: "15.0k 0.1% 1206", pins: {1: C, 2: PFB_C1}}
+          - {ref: R0905, sym: R, value: "15.0k 0.1% 1206", pins: {1: PFB_C1, 2: PFB_CT}}
+          - {ref: R0906, sym: R, value: "2.00k 0.1%", pins: {1: PFB_CT, 2: GND}}
+          - {ref: D20, sym: BAT54C, pins: {1: PFB_RT, 2: PFB_CT, 3: PFB_SNS}}
+          - {ref: R0907, sym: R, value: "1M 1% [verify]", pins: {1: PFB_SNS, 2: GND}}
+          - {ref: TP0901, sym: TP, value: PFB_SNS, pins: {1: PFB_SNS}}
+      - name: cmp
+        title: U97 comparator, U98 one-shot
+        parts:
+          - {ref: R0908, sym: R, value: "56.2k 0.1%", pins: {1: V_SYS, 2: PFB_REF}}
+          - {ref: R0909, sym: R, value: "10.0k 0.1%", pins: {1: PFB_REF, 2: GND}}
+          - {ref: U97, sym: TLV7011DCKR, pins: {1: PFB_CMP, 2: GND, 3: PFB_SNS, 4: PFB_REF, 5: V_SYS}}
+          - {ref: C0901, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+          - {ref: U98, sym: SN74LVC1G123DCUR, pins: {1: GND, 2: PFB_CMP, 3: SUP_OK, 4: GND, 5: PFB_OK, 6: PFB_CX, 7: PFB_RCX, 8: V_SYS}}
+          - {ref: R0910, sym: R, value: "182k 1%", pins: {1: V_SYS, 2: PFB_RCX}}
+          - {ref: C0902, sym: C, value: "0.22u C0G 1206", pins: {1: PFB_CX, 2: PFB_RCX}}
+          - {ref: R0911, sym: R, value: "10.0k 1%", pins: {1: PFB_OK, 2: GND}}
+          - {ref: C0903, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+          - {ref: TP0902, sym: TP, value: TP_PFB, pins: {1: PFB_CMP}}
+          - {ref: TP0903, sym: TP, value: TP_PFBQ, pins: {1: PFB_OK}}
+          - {ref: TP0904, sym: TP, value: PFB_RT_CT, pins: {1: PFB_RCX}}
+      - name: out
+        title: PFB_LOSS, PFB_OK to MCU
+        parts:
+          - {ref: U99, sym: SN74LVC1G04DBVR, pins: {1: NC, 2: PFB_OK, 3: GND, 4: PFB_LOSS, 5: V_SYS}}
+          - {ref: R0912, sym: R, value: "100k 1%", pins: {1: V_SYS, 2: PFB_LOSS}}
+          - {ref: U101, sym: SN74LVC1G17DBVR, pins: {1: NC, 2: PFB_OK, 3: GND, 4: PFB_OK_BUF, 5: V_SYS}}
+          - {ref: R0913, sym: R, value: "1k 1%", pins: {1: PFB_OK_BUF, 2: PFB_OK_IO}}
+          - {ref: C0904, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+          - {ref: TP0905, sym: TP, value: NOT_PFB_OK, pins: {1: PFB_LOSS}}
+
+  # ------------------------------------------------------------------ 10
+  - name: status_chain
+    file: status_chain.kicad_sch
+    title: "10 status_chain - two 74HC165 status registers, U27 MISO buffer"
+    ports: {ACF_SEEN: input, AC_FAIL: input, ADC_CS: input, ARM: input, BODY_OK: input, GAP: input, HT_OK: input, LL_SHED: input, LOCKOUT_BOTH: input, M18_Q: input, MODE: input, PF_OK: input, RADAR_WAKE: input, SPI_SCK: input, SR_QH_A: input, STAT_LD: input, UP_FLT_N: input, VBR_OK: input, WDT_RST: input, SPI_MISO: output}
+    notes:
+      - "Byte 0 (U28, read first): A..H = ARM, AC_FAIL, GAP, HOLD_TRIP (HT_OK, inverted sense), PF, LOCKOUT_BOTH, CELL_OV (M18_Q), V_DRV_PG (power-arch §11 list) [bit order / polarity verify vs firmware]."
+      - "Byte 1 (U29): bits 0-7 = WDT_RST, ACF_SEEN, BODY_OK, LL_SHED, MODE, UP_FLT_N, VBR_OK, RADAR_WAKE (plan §4.4). SER = SR_QH_A from stub A U123."
+      - "U27 LVC1G126: OE = ADC_CS, so the 165 drives MISO only while the ADC is deselected."
+    blocks:
+      - name: regs
+        title: U28 / U29 SN74HC165
+        parts:
+          - {ref: U28, sym: SN74HC165PWR, pins: {11: ARM, 12: AC_FAIL, 13: GAP, 14: HT_OK, 3: PF_OK, 4: LOCKOUT_BOTH, 5: M18_Q, 6: V_DRV_PG,
+                                                10: SR_QH_B, 8: GND, 16: V_SYS, 1: STAT_LD, 2: SPI_SCK, 15: GND, 9: SR_QH_0, 7: NC}}
+          - {ref: U29, sym: SN74HC165PWR, pins: {11: WDT_RST, 12: ACF_SEEN, 13: BODY_OK, 14: LL_SHED, 3: MODE, 4: UP_FLT_N, 5: VBR_OK_B, 6: RADAR_WAKE,
+                                                10: SR_QH_A, 8: GND, 16: V_SYS, 1: STAT_LD, 2: SPI_SCK, 15: GND, 9: SR_QH_B, 7: NC}}
+          - {ref: R1001, sym: R, value: "10k 1%", pins: {1: V_DRV, 2: V_DRV_PG}}
+          - {ref: R1002, sym: R, value: "1k 1%", pins: {1: VBR_OK, 2: VBR_OK_B}}
+          - {ref: R1003, sym: R, value: "100k 1%", pins: {1: RADAR_WAKE, 2: GND}}
+          - {ref: R1004, sym: R, value: "100k 1%", pins: {1: V_SYS, 2: UP_FLT_N}}
+          - {ref: C1001, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+          - {ref: C1002, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+          - {ref: TP1001, sym: TP, value: STAT_LD, pins: {1: STAT_LD}}
+      - name: miso
+        title: U27 MISO buffer
+        parts:
+          - {ref: U27, sym: SN74LVC1G126DBVR, pins: {1: ADC_CS, 2: SR_QH_0, 3: GND, 4: SPI_MISO, 5: V_SYS}}
+          - {ref: C1003, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+
   # ------------------------------------------------------------------ 11
   - name: mcu
     file: mcu.kicad_sch
     title: "11 mcu - ESP32-S31 module, straps, debug, expander, BOARD_ID"
     ports:
       AC_FAIL: input
-      PFB_OK: input
+      PFB_OK_IO: input
       SPI_MISO: input
       WDO_N: input
       TOUCH_INT: input
@@ -182,7 +740,7 @@ sheets:
               16: I2C_SCL
               17: BL_PWM
               18: BL_EN
-              19: PFB_OK
+              19: PFB_OK_IO
               20: CSX
               54: USB_DM
               55: USB_DP
@@ -246,7 +804,7 @@ sheets:
           - {ref: R1110, sym: R, value: "4k7 1%", pins: {1: V_SYS, 2: I2C_SCL}}
           - {ref: R1111, sym: R, value: "10k 1%", pins: {1: BL_PWM, 2: GND}}
           - {ref: R1112, sym: R, value: "10k 1%", pins: {1: BL_EN, 2: GND}}
-          - {ref: R1113, sym: R, value: "39k 1%", pins: {1: PFB_OK, 2: GND}}
+          - {ref: R1113, sym: R, value: "39k 1%", pins: {1: PFB_OK_IO, 2: GND}}
           - {ref: R1114, sym: R, value: "10k 1%", pins: {1: REQ_W1, 2: GND}}
           - {ref: R1115, sym: R, value: "10k 1%", pins: {1: REQ_Y1, 2: GND}}
           - {ref: R1116, sym: R, value: "10k 1%", pins: {1: REQ_G, 2: GND}}
@@ -337,7 +895,7 @@ sheets:
       - "Panel NHD-4.0-480480AF-ASXP-CTP (contract §5): unused colour LSB lines are GND on the FFC (pins 5-7, 13-14, 21-23)."
       - "RGB/PCLK/HS/VS through 33R series arrays (BOM MISC6, MPN open). DE (34) 10k to GND (HV mode)."
       - "Panel SPI (init only): SCL <- SPI_SCK, SDA <- SPI_MOSI via 1k (write-only)."
-      - "RESETX = PANEL_RST AND WDO_N (U1201). U37 TPS61169: VIN = V_BR (plan §2.2; contract says VBUCK) [R], CTRL = BL_CTRL (stub A)."
+      - "RESETX = PANEL_RST AND WDO_N (U63, BOM 'PANEL_RST_out'). U37 TPS61169: VIN = V_BR (plan §2.2; contract says VBUCK) [R], CTRL = BL_CTRL (stub A)."
       - "LED current = V_FB 0.2 V / R1203 10R = 20 mA [verify panel LED rating and TPS61169 V_FB]. LED_K returns to FB."
     blocks:
       - name: j3
@@ -366,7 +924,7 @@ sheets:
       - name: resetx
         title: RESETX = PANEL_RST AND WDO_N
         parts:
-          - {ref: U1201, sym: SN74LVC1G08DBVR, pins: {1: PANEL_RST, 2: WDO_N, 3: GND, 4: RESETX, 5: V_SYS}}
+          - {ref: U63, sym: SN74LVC1G08DBVR, pins: {1: PANEL_RST, 2: WDO_N, 3: GND, 4: RESETX, 5: V_SYS}}
           - {ref: C1203, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
       - name: touch
         title: J4 touch FFC 6p
@@ -411,11 +969,106 @@ sheets:
           - {ref: SW1, sym: SKRTLAE010, pins: {1: RECOVERY_BTN, 2: GND}}
           - {ref: SW2, sym: EVQP7C01P, dnp: true, pins: {1: RECOVERY_BTN, 3: RECOVERY_BTN, 2: GND, 4: GND}}
 
+  # ------------------------------------------------------------------ 14
+  - name: radar
+    file: radar.kicad_sch
+    title: "14 radar - CR-3 island: U112 LDO, U111 STM32L431 companion, A121, gating, translators"
+    ports: {BRANCH_ON: input, I2C_SCL: input, RADAR_EN: input, RUN_ON_AC: input, WIN: input, I2C_SDA: bidirectional, RADAR_WAKE: output}
+    notes:
+      - "CR-3 (docs/cr3-radar.md, contract v0.9 radar row): VBUCK_SNS -> R117 0.5R -> RAD_VIN -> U112 TLV75518 -> V_1V8R (island) -> R118 0.2R -> V_1V8T (A121 tab)."
+      - "EN_LDO = RADAR_EN AND RADAR_ARM AND RADAR_LATCH (U116); U117 latches the RADAR_EN edge and is cleared by BRANCH_ON low (shed); U115 TPS3808 RADAR_ARM hold-off, MR = RUN_ON_AC, CT 470 nF."
+      - "U113 TCA9803: A side = 1.8 V island, B side = V_SYS main I2C [side assignment verify SCPS265 VCCA/VCCB rule]. U114 1T45: RAD_WAKE 1.8 V -> RADAR_WAKE 3.3 V (100k down on sheet 10)."
+      - "U111 pin choice [all verify vs XM125 reference + AN2606]: SPI1 PA4-PA7 to A121, I2C1 PB6/PB7, PB0 A121 ENABLE, PB1 RESET_N, PB2 INTERRUPT, PA8 RAD_WAKE, PA9 (FT) WIN via 100k, SWD PA13/PA14."
+      - "Y110 24 MHz ECS-240-8-36: A121 XIN / XOUT, load caps 12 pF [verify A121 HW guide]."
+    blocks:
+      - name: ldo
+        title: Island supply (U112, R117, R118)
+        parts:
+          - {ref: R117, sym: R, value: "0.5R 1% Kelvin", pins: {1: VBUCK_SNS, 2: RAD_VIN}}
+          - {ref: C1401, sym: C, value: "1u X7R 16V", pins: {1: RAD_VIN, 2: GND}}
+          - {ref: U112, sym: TLV75518PDBVR, pins: {1: RAD_VIN, 2: GND, 3: EN_LDO, 4: NC, 5: V_1V8R}}
+          - {ref: C1402, sym: C, value: "1u X7R 16V", pins: {1: V_1V8R, 2: GND}}
+          - {ref: R118, sym: R, value: "0.2R 1% Kelvin", pins: {1: V_1V8R, 2: V_1V8T}}
+          - {ref: C1403, sym: C, value: "10u X5R 10V", pins: {1: V_1V8T, 2: GND}}
+          - {ref: R1401, sym: R, value: "100k 1%", pins: {1: EN_LDO, 2: GND}}
+          - {ref: TP1401, sym: TP, value: RAD_VIN, pins: {1: RAD_VIN}}
+          - {ref: TP1402, sym: TP, value: V_1V8R, pins: {1: V_1V8R}}
+          - {ref: TP1403, sym: TP, value: V_1V8T, pins: {1: V_1V8T}}
+          - {ref: TP1404, sym: TP, value: EN_LDO, pins: {1: EN_LDO}}
+      - name: gate
+        title: Island gating (U115, U116, U117)
+        parts:
+          - {ref: U116, sym: SN74LVC1G11DBVR, pins: {1: RADAR_EN, 3: RADAR_ARM, 6: RADAR_LATCH, 2: GND, 5: V_SYS, 4: EN_LDO}}
+          - {ref: U117, sym: SN74LVC1G74DCUR, pins: {1: RADAR_EN, 2: V_SYS, 3: NC, 4: GND, 5: RADAR_LATCH, 6: BRANCH_ON, 7: V_SYS, 8: V_SYS}}
+          - {ref: U115, sym: TPS3808G01DBVR, pins: {1: RADAR_ARM, 2: GND, 3: RUN_ON_AC, 4: RAD_CT, 5: RAD_SENSE, 6: V_SYS}}
+          - {ref: R1402, sym: R, value: "100k 1%", pins: {1: V_SYS, 2: RAD_SENSE}}
+          - {ref: R1403, sym: R, value: "15.6k 1%", pins: {1: RAD_SENSE, 2: GND}}
+          - {ref: C1404, sym: C, value: "470n X7R 10%", pins: {1: RAD_CT, 2: GND}}
+          - {ref: R1404, sym: R, value: "100k 1%", pins: {1: V_SYS, 2: RADAR_ARM}}
+          - {ref: R1405, sym: R, value: "10k 1%", pins: {1: RUN_ON_AC, 2: GND}}
+          - {ref: C1405, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+          - {ref: C1406, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+          - {ref: TP1405, sym: TP, value: RADAR_EN, pins: {1: RADAR_EN}}
+          - {ref: TP1406, sym: TP, value: RADAR_LATCH, pins: {1: RADAR_LATCH}}
+          - {ref: TP1407, sym: TP, value: RADAR_ARM, pins: {1: RADAR_ARM}}
+      - name: xlate
+        title: Level translators (U113, U114)
+        parts:
+          - {ref: U113, sym: TCA9803DGKR, pins: {1: V_1V8R, 2: RAD_SCL, 3: RAD_SDA, 4: GND, 5: V_1V8R, 6: I2C_SDA, 7: I2C_SCL, 8: V_SYS}}
+          - {ref: R1406, sym: R, value: "10k 1%", pins: {1: V_1V8R, 2: RAD_SCL}}
+          - {ref: R1407, sym: R, value: "10k 1%", pins: {1: V_1V8R, 2: RAD_SDA}}
+          - {ref: C1407, sym: C, value: "100n X7R 16V", pins: {1: V_1V8R, 2: GND}}
+          - {ref: C1408, sym: C, value: "100n X7R 16V", pins: {1: V_SYS, 2: GND}}
+          - {ref: U114, sym: SN74LVC1T45DBVR, pins: {1: V_1V8R, 2: GND, 3: RAD_WAKE_1V8, 4: RADAR_WAKE, 5: V_1V8R, 6: V_SYS}}
+          - {ref: C1409, sym: C, value: "100n X7R 16V", pins: {1: V_1V8R, 2: GND}}
+          - {ref: R1408, sym: R, value: "100k 1%", pins: {1: WIN, 2: WIN_1V8}}
+          - {ref: TP1408, sym: TP, value: RADAR_WAKE_1V8, pins: {1: RAD_WAKE_1V8}}
+      - name: mcu
+        title: U111 STM32L431CBU6 companion
+        parts:
+          - ref: U111
+            sym: STM32L431CBU6
+            pins: {1: V_1V8R, 24: V_1V8R, 36: V_1V8R, 48: V_1V8R, 9: V_1V8R, 8: GND, 23: GND, 35: GND, 47: GND, 49: GND,
+                   7: RAD_NRST, 44: RAD_BOOT0, 5: NC, 6: NC, 3: NC, 4: NC, 2: NC,
+                   10: NC, 11: NC, 12: NC, 13: NC, 14: RAD_SS, 15: RAD_SCK, 16: RAD_MISO, 17: RAD_MOSI,
+                   29: RAD_WAKE_1V8, 30: WIN_1V8, 31: NC, 32: NC, 33: NC, 34: RAD_SWDIO, 37: RAD_SWCLK, 38: NC,
+                   18: A_EN, 19: A_RSTN, 20: A_INT, 39: NC, 40: NC, 41: NC, 42: RAD_SCL, 43: RAD_SDA,
+                   45: NC, 46: NC, 21: NC, 22: NC, 25: NC, 26: NC, 27: NC, 28: NC}
+          - {ref: C1410, sym: C, value: "4u7 X5R 10V", pins: {1: V_1V8R, 2: GND}}
+          - {ref: C1411, sym: C, value: "100n X7R 16V", pins: {1: V_1V8R, 2: GND}}
+          - {ref: C1412, sym: C, value: "100n X7R 16V", pins: {1: V_1V8R, 2: GND}}
+          - {ref: C1413, sym: C, value: "100n X7R 16V", pins: {1: V_1V8R, 2: GND}}
+          - {ref: C1414, sym: C, value: "1u X7R 16V (VDDA)", pins: {1: V_1V8R, 2: GND}}
+          - {ref: C1415, sym: C, value: "100n X7R 16V", pins: {1: RAD_NRST, 2: GND}}
+          - {ref: R1409, sym: R, value: "10k 1%", pins: {1: RAD_BOOT0, 2: GND}}
+          - {ref: TP1409, sym: TP, value: RAD_NRST, pins: {1: RAD_NRST}}
+          - {ref: TP1410, sym: TP, value: RAD_SWDIO, pins: {1: RAD_SWDIO}}
+          - {ref: TP1411, sym: TP, value: RAD_SWCLK, pins: {1: RAD_SWCLK}}
+          - {ref: TP1412, sym: TP, value: RAD_BOOT0, pins: {1: RAD_BOOT0}}
+      - name: a121
+        title: U110 A121 60 GHz radar (tab B20), Y110
+        parts:
+          - ref: U110
+            sym: A121-001-T&R
+            pins: {C2: V_1V8T, D1: V_1V8T, C9: V_1V8T, D10: V_1V8T, J9: V_1V8T, K9: V_1V8T,
+                   F10: A_EN, J1: A_RSTN, J2: RAD_SS, K2: RAD_SCK, K6: RAD_MOSI, K3: RAD_MISO, K8: A_INT,
+                   J10: A_XIN, H10: A_XOUT, F1: NC, H1: NC, B10: NC, K5: NC, A9: NC, A2: NC, B1: NC, E10: NC,
+                   A3: GND, A4: GND, A5: GND, A6: GND, A7: GND, A8: GND, B2: GND, B9: GND, C1: GND, C10: GND,
+                   D2: GND, D9: GND, E1: GND, E2: GND, E9: GND, F2: GND, F9: GND, G1: GND, G10: GND, H2: GND,
+                   H9: GND, J3: GND, J5: GND, J6: GND, J8: GND, K4: GND, K7: GND}
+          - {ref: C1416, sym: C, value: "1u X5R 6.3V (VRX)", pins: {1: V_1V8T, 2: GND}}
+          - {ref: C1417, sym: C, value: "1u X5R 6.3V (VTX)", pins: {1: V_1V8T, 2: GND}}
+          - {ref: C1418, sym: C, value: "100n X7R (VDIG)", pins: {1: V_1V8T, 2: GND}}
+          - {ref: C1419, sym: C, value: "100n X7R (VIO)", pins: {1: V_1V8T, 2: GND}}
+          - {ref: Y110, sym: ECS-240-8-36-RWN-TR, pins: {1: A_XIN, 2: GND, 3: A_XOUT, 4: GND}}
+          - {ref: C1420, sym: C, value: "12p C0G [verify]", pins: {1: A_XIN, 2: GND}}
+          - {ref: C1421, sym: C, value: "12p C0G [verify]", pins: {1: A_XOUT, 2: GND}}
+
   # ------------------------------------------------------------------ 15
   - name: ui_branch
     file: ui_branch.kicad_sch
     title: "15 ui_branch - STUB A (#8 rev 10)"
-    ports: {VREF_2V5: passive, BRANCH_ON: input, SUP_OK: input, BL_PWM: input, BL_EN: input,
+    ports: {BRANCH_ON: input, SUP_OK: input, BL_PWM: input, BL_EN: input,
             BL_EN_OUT: input, RS_ST_GATE_RB: input, RS_ST_BLOCK_RB: input, SPI_SCK: input,
             STAT_LD: input, STORE_OK: input, BL_PERMIT: passive, BL_CTRL: output,
             I_VBUCK: passive, WIN: output, SR_QH_A: output}
@@ -434,7 +1087,7 @@ sheets:
   - name: energy_store
     file: energy_store.kicad_sch
     title: "16 energy_store - STUB B (#9 round 6)"
-    ports: {VREF_2V5: passive, BL_EN_OUT: input, RUN_ON_AC: input, CHG_CMD: input, DISCH_CMD: input,
+    ports: {BL_EN_OUT: input, RUN_ON_AC: input, CHG_CMD: input, DISCH_CMD: input,
             WDO_N: input, FW_CHG_INH: input, STORE_OK: output, VBR_OK: output, CHG_INH: output,
             CELL_P_S: passive, CELL_N_S: passive, STORE_NTC: passive, UP_FLT_N: output}
     notes:

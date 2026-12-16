@@ -24,6 +24,11 @@
 - {name: CB_P, template: power, power_net: CB_P}
 - {name: CB_N, template: power, power_net: CB_N}
 - {name: V_1V8R, template: power, power_net: V_1V8R}
+- {name: V_1V8T, template: power, power_net: V_1V8T}
+- {name: RAD_VIN, template: power, power_net: RAD_VIN}
+- {name: VREF_2V5, template: power, power_net: VREF_2V5}
+- {name: V_DRV, template: power, power_net: V_DRV}
+- {name: V_SUP, template: power, power_net: V_SUP}
 
 # ---- generic passives
 - {name: R, template: r, ref: R, value: R, description: "generic resistor; value/tolerance/MPN on the instance and BOM", fields: {State: lib-pending}}
@@ -32,6 +37,9 @@
 - {name: L, template: l, ref: L, value: L, description: "generic inductor", fields: {State: lib-pending}}
 - {name: D_SCHOTTKY, template: d_schottky, ref: D, value: D_SCHOTTKY, description: "generic Schottky, pin 1 = K", fields: {State: lib-pending}}
 - {name: TP, template: tp, ref: TP, value: TP, description: "test pad", fields: {State: lib-pending}}
+- {name: FUSE, template: r, ref: F, value: FUSE, description: "generic 2-pin fuse (drawn with the resistor body until the library has a fuse template)", fields: {State: lib-pending}}
+- {name: TCO, template: r, ref: TCO, value: TCO, description: "generic 2-pin thermal cutoff, MPN open (H-RS)", fields: {State: lib-pending}}
+- {name: NTC, template: r, ref: TH, value: NTC, description: "generic 2-pin NTC thermistor, MPN open", fields: {State: lib-pending}}
 
 # ---- 4-element 33 ohm array (BOM MISC6; MPN open)
 - name: RN4

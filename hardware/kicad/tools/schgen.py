@@ -714,6 +714,41 @@ def sheet_cells(root, subs, proj, root_uuid):
     return cells, children
 
 
+def sheet_nets(s):
+    """Signal nets used by a sheet's parts (blocks or flat parts)."""
+    parts = list(s.get("parts") or [])
+    for b in s.get("blocks") or []:
+        parts += list(b.get("parts") or [])
+    nets = set()
+    for p in parts:
+        for n in (p.get("pins") or {}).values():
+            nets.add(str(n))
+    return nets
+
+
+def check_cross_sheet(d, subs):
+    """A non-power net used on two or more sheets must be a port on every one
+    of them; otherwise each sheet would get a separate local net silently."""
+    power = set(d.get("power_nets") or []) | {"NC"}
+    where = {}
+    for s in subs:
+        for n in sheet_nets(s) - power:
+            where.setdefault(n, []).append(s)
+    bad = []
+    for n, ss in sorted(where.items()):
+        if len(ss) < 2:
+            continue
+        missing = [s["name"] for s in ss if n not in (s.get("ports") or {})]
+        if missing:
+            bad.append(f"{n} (not a port on {', '.join(missing)})")
+    for s in subs:
+        for n in (s.get("ports") or {}):
+            if n not in sheet_nets(s):
+                bad.append(f"{n} (port on {s['name']} but no pin uses it)")
+    if bad:
+        raise GenError("DESIGN", "cross-sheet nets: " + "; ".join(bad))
+
+
 def build(design_path, out_dir):
     design_path = pathlib.Path(design_path)
     d = yaml.safe_load(design_path.read_text())
@@ -728,8 +763,9 @@ def build(design_path, out_dir):
     sheets = d["sheets"]
     root_def = next(s for s in sheets if s.get("name") == "root")
     subs = [s for s in sheets if s.get("name") != "root"]
-
+    check_cross_sheet(d, subs)
     written = []
+
     root = Sheet(d, root_def, lib, root_uuid, f"/{root_uuid}", pmax)
     cells, children = sheet_cells(root, subs, proj, root_uuid)
     root.layout(cells or None, "Sub-sheets")

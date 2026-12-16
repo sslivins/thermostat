@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "filename": "thermostat-plate.kicad_pro",
+    "version": 3
+  },
+  "sheets": [
+    [
+      "961dcb26-af53-512c-9067-cba45dc2c830",
+      "Root"
+    ]
+  ],
+  "schematic": {
+    "legacy_lib_dir": "",
+    "legacy_lib_list": []
+  },
+  "text_variables": {}
+}

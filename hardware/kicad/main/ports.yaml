@@ -2,6 +2,11 @@
 # generated from the schematic.  boundary_check.py compares it with the
 # netlist.  PHASE 1 BATCH 1: stubs and flags only; the net list is
 # completed once sheets 2, 4-10 and 14 are drawn.
+# PHASE 1: nets transcribed from plan §3.1.2 / §3.2.2 / §3.3 port tables;
+# stable endpoint refdes:pin read off the drawn sheets at drawing time.
+# MCU / expander driven nets are class resistive: the lib types ESP32 and
+# TCA6424 GPIOs bidirectional, and the checker counts only output /
+# tri_state as a push-pull driver (open item for the checker owner).
 schema: 1
 stubs:
   A:
@@ -26,7 +31,260 @@ stubs:
     owner: "H-RS"
     sources: {}
 flags:
-  pwr_flag: [GND, VBUCK_PRE, VBUCK, VBUCK_SNS, V_BR, CB_P, CB_N]
+  pwr_flag: [GND, VBUCK_PRE, VBUCK, VBUCK_SNS, V_BR, CB_P, CB_N, V_bus, RAD_VIN, V_1V8T]
   no_connect: []
-chain: []
-nets: []
+chain:
+  # 165 chain (plan §4.4): stub A U123 QH -> U29 SER -> U29 QH -> U28 SER -> U28 QH -> U27 -> MISO
+  - [XA1:22, U29:10]
+  - [U29:9, U28:10]
+  - [U28:9, U27:2]
+nets:
+  # ---------------- stub A (plan §3.1.2) ----------------
+  - name: VBUCK_PRE
+    class: power
+    endpoints: ["L1:2", "R0404:1", "C0404:1", "C0405:1", "TP0401:1"]
+    declared: ["XA1:1"]
+    expected_sources: []        # U1 SW via L1 (passive); PWR_FLAG on root
+  - name: VBUCK
+    class: power
+    endpoints: "*"
+    endpoints_reason: stable REST loads (U2 VIN, U4 VDD, decoupling); ERC covers loads, the check covers stub pins and sources
+    declared: ["XA1:2"]
+    expected_sources: []        # R96 trip inside stub A; PWR_FLAG on root
+  - name: VBUCK_SNS
+    class: power
+    endpoints: ["R117:1"]
+    declared: ["XA1:3"]
+    expected_sources: []        # R90 inside stub A; PWR_FLAG on root
+  - name: V_BR
+    class: power
+    endpoints: ["U37:5", "C1205:1", "L1201:1"]
+    declared: ["XA1:4", "XB1:1"]
+    expected_sources:
+      - {id: U90, owner: "#8", stub: A, rev: "8r10", state: declared}
+      - {id: U94, owner: "#9", stub: B, rev: "9r6", state: declared}
+  - name: V_SYS
+    class: power
+    endpoints: "*"
+    endpoints_reason: 3V3 rail with many stable loads; ERC covers loads, the check covers stub pins and sources
+    declared: ["XA1:5", "XB1:2"]
+    expected_sources:
+      - {id: U2, endpoint: "U2:9", state: observed}
+  - name: GND
+    class: ground
+    endpoints: "*"
+    endpoints_reason: ground
+    declared: ["XA1:6", "XB1:3"]
+    expected_sources: []
+  - name: VREF_2V5
+    class: power
+    endpoints: "*"
+    endpoints_reason: 2.5 V reference with stable divider and ADC loads; the check covers stub pins and the U8 source
+    declared: ["XA1:7", "XB1:4"]
+    expected_sources:
+      - {id: U8, endpoint: "U8:2", state: observed}
+  - name: BRANCH_ON
+    stub: A
+    class: push_pull
+    endpoints: ["U0801:4", "U117:6"]
+    declared: ["XA1:8"]
+    drivers: [U0801:4]
+  - name: SUP_OK
+    stub: A
+    class: open_drain
+    endpoints: ["U3:6", "R0417:2", "TP0408:1", "U70:3", "U71:6", "R0818:1", "U73:3", "U98:3"]
+    declared: ["XA1:9"]
+    pulls:
+      - {ref: R0417, rail: V_SYS}
+      - {ref: R0818, rail: SUP_OK_DLY}   # 100k into the SUP_OK_DLY RC, not a pull
+  - name: BL_PWM
+    stub: A
+    class: resistive
+    endpoints: ["U40:17", "R1111:1"]      # GPIO22, 10k down
+    declared: ["XA1:10"]
+  - name: BL_EN
+    stub: A
+    class: resistive
+    endpoints: ["U40:18", "R1112:1", "U19:1", "U72:1"]   # GPIO23, 10k down
+    declared: ["XA1:11"]
+  - name: BL_EN_OUT
+    class: push_pull
+    endpoints: ["U72:4", "TP0819:1"]
+    declared: ["XA1:12", "XB1:5"]
+    drivers: [U72:4]
+  - name: RS_ST_GATE_RB
+    stub: C
+    class: push_pull
+    endpoints: []
+    declared: ["XC1:9", "XA1:13"]
+    drivers: [XC1:9]
+  - name: RS_ST_BLOCK_RB
+    stub: C
+    class: push_pull
+    endpoints: []
+    declared: ["XC1:10", "XA1:14"]
+    drivers: [XC1:10]
+  - name: SPI_SCK                         # SR_CLK on stub A
+    stub: A
+    class: resistive
+    endpoints: ["U40:6", "U9:32", "U28:2", "U29:2", "J3:39"]
+    declared: ["XA1:15"]
+  - name: STAT_LD
+    stub: A
+    class: resistive
+    endpoints: ["U40:4", "R1106:2", "U28:1", "U29:1", "TP1001:1"]   # GPIO2, 10k up
+    declared: ["XA1:16"]
+  - name: STORE_OK
+    stub: B
+    class: push_pull
+    endpoints: []
+    declared: ["XB1:11", "XA1:17"]
+    drivers: [XB1:11]
+  - name: BL_PERMIT
+    stub: A
+    class: resistive
+    endpoints: ["U72:6"]                  # 10k up / 47k down and Q99 are inside stub A
+    declared: ["XA1:18"]
+  - name: BL_CTRL
+    stub: A
+    class: push_pull
+    endpoints: ["U37:4"]
+    declared: ["XA1:19"]
+    drivers: [XA1:19]
+  - name: I_VBUCK
+    stub: A
+    class: analog
+    endpoints: ["U9:12"]                  # ADS7953 CH14
+    declared: ["XA1:20"]
+    observed_driver: null
+  - name: WIN
+    stub: A
+    class: push_pull
+    endpoints: ["R1408:1"]
+    declared: ["XA1:21"]
+    drivers: [XA1:21]
+    pulls:
+      - {ref: R1408, rail: WIN_1V8}       # the single 100k FT series resistor, not a pull
+  - name: SR_QH_A                         # SR_QH_OUT on stub A
+    stub: A
+    class: push_pull
+    endpoints: ["U29:10"]
+    declared: ["XA1:22"]
+    drivers: [XA1:22]
+  # ---------------- stub B (plan §3.2.2) ----------------
+  - name: RUN_ON_AC
+    stub: B
+    class: push_pull
+    endpoints: ["U66:4", "U76:2", "U0801:2", "TP0808:1", "U80:3", "U115:3", "R1405:1"]
+    declared: ["XB1:6"]
+    drivers: [U66:4]
+    pulls:
+      - {ref: R1405, rail: GND}
+  - name: CHG_CMD
+    stub: B
+    class: resistive
+    endpoints: ["U40:35", "R1125:1"]      # GPIO55, 100k down
+    declared: ["XB1:7"]
+  - name: DISCH_CMD
+    stub: B
+    class: resistive
+    endpoints: ["U40:34", "R1124:1"]      # GPIO54, 100k down
+    declared: ["XB1:8"]
+  - name: WDO_N
+    stub: B
+    class: open_drain
+    endpoints: ["U5:8", "R0817:2", "U70:1", "U71:3", "U79:2", "U17:7", "TP0816:1", "U73:6", "U72:3", "U152:2", "U63:2"]
+    declared: ["XB1:9"]
+    pulls:
+      - {ref: R0817, rail: V_SYS}
+  - name: FW_CHG_INH
+    stub: B
+    class: resistive
+    endpoints: ["U40:9", "R1105:2"]       # GPIO1, round-6 10k up (withdrawn rev 8, kept until #9 round 7)
+    declared: ["XB1:10"]
+  - name: VBR_OK
+    stub: B
+    class: push_pull
+    endpoints: ["R1002:1"]
+    declared: ["XB1:12"]
+    drivers: [XB1:12]
+    pulls:
+      - {ref: R1002, rail: VBR_OK_B}      # 1k series into the 165, not a pull
+  - name: CHG_INH
+    stub: B
+    class: push_pull
+    endpoints: ["U77:1", "TP0820:1"]
+    declared: ["XB1:13"]
+    drivers: [XB1:13]
+  - name: CELL_P_S
+    stub: B
+    class: analog
+    endpoints: ["U9:13"]
+    declared: ["XB1:14"]
+    observed_driver: null
+  - name: CELL_N_S
+    stub: B
+    class: analog
+    endpoints: ["U9:15"]
+    declared: ["XB1:15"]
+    observed_driver: null
+  - name: STORE_NTC
+    stub: B
+    class: analog
+    endpoints: ["U9:14"]
+    declared: ["XB1:16"]
+    observed_driver: null
+  - name: UP_FLT_N
+    stub: B
+    class: open_drain
+    endpoints: ["U29:4", "R1004:2"]
+    declared: ["XB1:17"]
+    pulls:
+      - {ref: R1004, rail: V_SYS}
+  # ---------------- stub C (plan §3.3) ----------------
+  - name: RS_K1
+    stub: C
+    class: analog
+    endpoints: ["TCO1:2", "R0201:1", "TP0203:1"]
+    declared: ["XC1:1"]
+    observed_driver: null
+  - name: RS_K2
+    stub: C
+    class: analog
+    endpoints: ["R0201:2", "TP0204:1", "D1:2", "D3:1"]
+    declared: ["XC1:2"]
+    observed_driver: null
+  - name: NODE_N
+    stub: C
+    class: analog
+    endpoints: ["D5:1", "PTC1:2", "TCO1:1", "TP0202:1", "D22:2", "D24:1"]
+    declared: ["XC1:3"]
+    observed_driver: null
+  - name: CB_P
+    stub: C
+    class: analog
+    endpoints: ["D22:1", "D23:1", "R0202:1"]
+    declared: ["XC1:4"]
+    observed_driver: null
+  - name: CB_N
+    stub: C
+    class: analog
+    endpoints: ["D24:2", "D25:2", "Q95:1"]
+    declared: ["XC1:5"]
+    observed_driver: null
+  - name: RS_ST_INJECT
+    stub: C
+    class: resistive
+    endpoints: ["U150:11", "R1135:1"]     # expander P0.7, 10k down
+    declared: ["XC1:6"]
+  - name: RS_ST_BLOCK
+    stub: C
+    class: resistive
+    endpoints: ["U40:39", "R1127:1"]      # GPIO57, 10k down
+    declared: ["XC1:7"]
+  - name: SCR_G
+    stub: C
+    class: push_pull
+    endpoints: ["Q95:3", "TP0205:1"]
+    declared: ["XC1:8"]
+    drivers: [XC1:8]

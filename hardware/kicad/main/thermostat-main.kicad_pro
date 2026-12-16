@@ -1,0 +1,81 @@
+{
+  "meta": {
+    "filename": "thermostat-main.kicad_pro",
+    "version": 3
+  },
+  "sheets": [
+    [
+      "426b5e99-9923-5ccb-a3d6-9f1f66bad330",
+      "Root"
+    ],
+    [
+      "0537c6ac-f170-529f-838c-93babcba3f00",
+      "field_io"
+    ],
+    [
+      "dc38a335-495b-5339-9d98-f2e0fa3c62ad",
+      "ac_front_end"
+    ],
+    [
+      "eb163b26-7811-58a0-998f-fc2151ae4aed",
+      "rs_protect"
+    ],
+    [
+      "fe85552a-ce46-5efb-abfe-ad36f73a3f00",
+      "power"
+    ],
+    [
+      "bd76b20a-2b17-579d-8d67-0fe8d5d5eebf",
+      "ac_switches"
+    ],
+    [
+      "40d37afa-5f40-5c7e-bc39-3e15763c7243",
+      "terminal_sense"
+    ],
+    [
+      "c9f3510a-ff75-5203-b8bd-83a5013a62b6",
+      "adc"
+    ],
+    [
+      "19204fb4-7430-552a-a4c3-7f5c2bd4ea09",
+      "safety_logic"
+    ],
+    [
+      "31d146a6-d74c-5d54-81a8-066e60b85ca7",
+      "pf_backup"
+    ],
+    [
+      "e3053de8-6a63-5227-88e4-f9989e7deee4",
+      "status_chain"
+    ],
+    [
+      "bfe48cc7-33a7-54fc-87af-64e703a40a0f",
+      "mcu"
+    ],
+    [
+      "e36c65bf-f7e7-5481-a779-d758e0f7f471",
+      "display"
+    ],
+    [
+      "198076ee-1ab7-5fc2-b7be-bd7d7f753b04",
+      "sensor_tabs"
+    ],
+    [
+      "25a8cdae-afe6-5c90-9bed-789b0e8994aa",
+      "radar"
+    ],
+    [
+      "3a17ad0f-1bf6-51cf-a62c-73d8fa4ade71",
+      "ui_branch"
+    ],
+    [
+      "add30ee9-b011-5080-8836-fba01b1af477",
+      "energy_store"
+    ]
+  ],
+  "schematic": {
+    "legacy_lib_dir": "",
+    "legacy_lib_list": []
+  },
+  "text_variables": {}
+}
